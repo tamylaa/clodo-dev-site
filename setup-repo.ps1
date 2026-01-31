@@ -25,7 +25,7 @@ param(
 # Colors for output
 $Success = @{ForegroundColor = "Green"}
 $Warning = @{ForegroundColor = "Yellow"}
-$Error = @{ForegroundColor = "Red"}
+$ErrorColor = @{ForegroundColor = "Red"}
 $Info = @{ForegroundColor = "Cyan"}
 
 Write-Host "`n🚀 Initializing $RepositoryName Private Repository" @Info
@@ -49,8 +49,8 @@ foreach ($file in $requiredFiles) {
 }
 
 if ($missingFiles.count -gt 0) {
-    Write-Host "❌ Missing files:" @Error
-    $missingFiles | ForEach-Object { Write-Host "   - $_" @Error }
+    Write-Host "❌ Missing files:" @ErrorColor
+    $missingFiles | ForEach-Object { Write-Host "   - $_" @ErrorColor }
     Write-Host "`n⚠️  Proceeding anyway (some files may not be required)" @Warning
 } else {
     Write-Host "✅ All required files present" @Success
@@ -66,7 +66,7 @@ if (Test-Path ".git") {
     if ($LASTEXITCODE -eq 0) {
         Write-Host "✅ Git initialized" @Success
     } else {
-        Write-Host "❌ Git initialization failed" @Error
+        Write-Host "❌ Git initialization failed" @ErrorColor
         exit 1
     }
 }
