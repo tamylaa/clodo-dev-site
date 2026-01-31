@@ -1,0 +1,59 @@
+name = "visibility-analytics"
+main = "src/workers/index-notification.mjs"
+compatibility_date = "2024-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+# KV Namespaces for analytics, notifications, and history
+[[kv_namespaces]]
+binding = "KV_ANALYTICS"
+id = "analytics-consolidated-data"
+preview_id = "analytics-consolidated-data-preview"
+
+[[kv_namespaces]]
+binding = "KV_NOTIFICATIONS"
+id = "analytics-notifications"
+preview_id = "analytics-notifications-preview"
+
+[[kv_namespaces]]
+binding = "KV_HISTORY"
+id = "analytics-history"
+preview_id = "analytics-history-preview"
+
+# Scheduled handlers - Run every day at 9 AM UTC
+[[triggers.crons]]
+cron = "0 9 * * *"
+
+# Scheduled handlers - Run every Sunday at 6 AM UTC (for weekly reports)
+[[triggers.crons]]
+cron = "0 6 * * 0"
+
+# Environment variables (set in Cloudflare dashboard)
+[vars]
+ANALYTICS_RETENTION_DAYS = "90"
+CACHE_TTL_SECONDS = "3600"
+EXTRACTION_TIMEOUT = "30000"
+AI_ANALYSIS_ENABLED = "true"
+NOTIFICATION_FREQUENCY = "weekly"
+NOTIFY_EMAIL = "true"
+NOTIFY_WHATSAPP = "false"
+NOTIFY_SLACK = "false"
+EMAIL_PROVIDER = "brevo"
+
+# Production environment
+[env.production]
+name = "visibility-analytics-prod"
+routes = [
+  { pattern = "analytics.clodo.dev/*", zone_name = "clodo.dev" }
+]
+vars = { 
+  CACHE_TTL_SECONDS = "7200"
+  DEBUG = "false"
+}
+
+# Development environment  
+[env.development]
+name = "visibility-analytics-dev"
+vars = { 
+  DEBUG = "true"
+  VERBOSE = "true"
+}

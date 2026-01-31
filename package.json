@@ -1,0 +1,42 @@
+{
+  "name": "visibility-analytics",
+  "version": "1.0.0",
+  "description": "AI-powered analytics consolidation and recommendation system for Cloudflare Workers",
+  "type": "module",
+  "main": "src/workers/index.mjs",
+  "scripts": {
+    "setup": "node generate-service.mjs && npm install",
+    "dev": "wrangler dev --config config/wrangler.toml",
+    "deploy": "wrangler deploy --config config/wrangler.toml",
+    "test": "node --test tests/**/*.test.mjs",
+    "test:watch": "node --watch --test tests/**/*.test.mjs",
+    "extract": "node src/cli/extract.mjs",
+    "analyze": "node src/cli/analyze.mjs",
+    "build": "npm run validate",
+    "validate": "node src/cli/validate.mjs",
+    "lint": "eslint src/ client/"
+  },
+  "keywords": [
+    "cloudflare-workers",
+    "analytics",
+    "seo",
+    "ai",
+    "consolidation",
+    "recommendations"
+  ],
+  "author": "Clodo Dev",
+  "license": "MIT",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.24.0",
+    "@tamyla/clodo-framework": "^4.0.11",
+    "dotenv": "^16.4.5",
+    "node-fetch": "^3.3.2",
+    "openai": "^4.52.0"
+  },
+  "devDependencies": {
+    "wrangler": "^3.57.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

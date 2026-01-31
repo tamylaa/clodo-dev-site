@@ -1,0 +1,229 @@
+/**
+ * Notification dispatcher
+ * Routes recommendations to appropriate channels (Email, WhatsApp, Slack)
+ */
+
+import { formatEmailNotification, formatEmailNotificationPlainText } from './email-formatter.js';
+import { sendEmailNotification } from './email-sender.js';
+import { formatWhatsAppNotification, sendWhatsAppNotification } from './whatsapp-sender.js';
+import { sendSlackNotification, formatSlackText } from './slack-sender.js';
+
+/**
+ * Send recommendations via configured notification channels
+ * @param {Object} env - Cloudflare environment
+ * @param {import('../types/analysis.js').AIRecommendation[]} recommendations
+ * @param {import('../types/analysis.js').ConsolidatedData} consolidatedData
+ * @param {Object} contacts - Contact configuration
+ */
+export async function dispatchNotifications(env, recommendations, consolidatedData, contacts = {}) {
+  const results = {
+    email: null,
+    whatsapp: null,
+    slack: null,
+    errors: []
+  };
+
+  // Email notification
+  if (contacts.email?.enabled && contacts.email?.recipient) {
+    try {
+      const htmlBody = formatEmailNotification(recommendations, consolidatedData);
+      const textBody = formatEmailNotificationPlainText(recommendations, consolidatedData);
+
+      const emailConfig = {
+        provider: env.EMAIL_PROVIDER || 'brevo',
+        apiKey: env.EMAIL_API_KEY
+      };
+
+      const emailResult = await sendEmailNotification(
+        emailConfig,
+        contacts.email.recipient,
+        htmlBody,
+        textBody,
+        env
+      );
+
+      results.email = {
+        success: true,
+        recipient: contacts.email.recipient,
+        provider: emailConfig.provider,
+        messageId: emailResult.messageId
+      };
+
+      console.log(`✅ Email sent to ${contacts.email.recipient}`);
+    } catch (error) {
+      console.error('❌ Email notification failed:', error.message);
+      results.errors.push({
+        channel: 'email',
+        error: error.message
+      });
+    }
+  }
+
+  // WhatsApp notification
+  if (contacts.whatsapp?.enabled && contacts.whatsapp?.phoneNumber) {
+    try {
+      const message = formatWhatsAppNotification(recommendations, consolidatedData);
+      
+      const whatsappConfig = {
+        twilioAccountSid: env.TWILIO_ACCOUNT_SID,
+        twilioAuthToken: env.TWILIO_AUTH_TOKEN,
+        twilioPhoneNumber: env.TWILIO_WHATSAPP_NUMBER
+      };
+
+      const whatsappResult = await sendWhatsAppNotification(
+        whatsappConfig,
+        contacts.whatsapp.phoneNumber,
+        message
+      );
+
+      results.whatsapp = {
+        success: true,
+        recipient: contacts.whatsapp.phoneNumber,
+        provider: 'twilio',
+        messageSid: whatsappResult.messageSid
+      };
+
+      console.log(`✅ WhatsApp sent to ${contacts.whatsapp.phoneNumber}`);
+    } catch (error) {
+      console.error('❌ WhatsApp notification failed:', error.message);
+      results.errors.push({
+        channel: 'whatsapp',
+        error: error.message
+      });
+    }
+  }
+
+  // Slack notification
+  if (contacts.slack?.enabled && contacts.slack?.webhookUrl) {
+    try {
+      const slackResult = await sendSlackNotification(
+        contacts.slack.webhookUrl,
+        recommendations,
+        consolidatedData,
+        {
+          channel: contacts.slack.channel || '#analytics'
+        }
+      );
+
+      results.slack = {
+        success: true,
+        channel: contacts.slack.channel || '#analytics',
+        provider: 'slack'
+      };
+
+      console.log(`✅ Slack notification sent to ${contacts.slack.channel || '#analytics'}`);
+    } catch (error) {
+      console.error('❌ Slack notification failed:', error.message);
+      results.errors.push({
+        channel: 'slack',
+        error: error.message
+      });
+    }
+  }
+
+  return results;
+}
+
+/**
+ * Parse contacts from environment variables
+ */
+export function parseContactsFromEnv(env) {
+  return {
+    email: {
+      enabled: env.NOTIFY_EMAIL === 'true',
+      recipient: env.WEBMASTER_EMAIL
+    },
+    whatsapp: {
+      enabled: env.NOTIFY_WHATSAPP === 'true',
+      phoneNumber: env.WEBMASTER_WHATSAPP
+    },
+    slack: {
+      enabled: env.NOTIFY_SLACK === 'true',
+      webhookUrl: env.SLACK_WEBHOOK_URL,
+      channel: env.SLACK_CHANNEL
+    }
+  };
+}
+
+/**
+ * Send test notification to verify setup
+ */
+export async function sendTestNotification(env, channel = 'all') {
+  const testData = {
+    timestamp: new Date().toISOString(),
+    period: {
+      start: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+      end: new Date().toISOString().split('T')[0]
+    },
+    summary: {
+      topPerformingPages: ['/blog/cloudflare-workers', '/docs/api'],
+      lowPerformingPages: ['/pricing', '/about'],
+      topQueries: ['cloudflare workers', 'api documentation'],
+      trafficTrend: 'increasing',
+      avgCTR: 0.034,
+      avgPosition: 5.2
+    }
+  };
+
+  const testRecommendations = [
+    {
+      type: 'seo',
+      priority: 'high',
+      title: 'Test: Improve title tags for high-impression queries',
+      description: 'You have 8 queries with high impressions but low CTR',
+      context: {},
+      recommendations: [
+        {
+          action: 'Update title tags to include target keyword',
+          rationale: 'Better CTR',
+          expectedImpact: '+15% CTR',
+          complexity: 'low'
+        }
+      ]
+    }
+  ];
+
+  const contacts = parseContactsFromEnv(env);
+
+  if (channel === 'all' || channel === 'email') {
+    console.log('📧 Sending test email...');
+    try {
+      const results = await dispatchNotifications(env, testRecommendations, testData, {
+        email: contacts.email
+      });
+      console.log('✅ Test email sent');
+    } catch (error) {
+      console.error('❌ Test email failed:', error.message);
+    }
+  }
+
+  if (channel === 'all' || channel === 'whatsapp') {
+    console.log('💬 Sending test WhatsApp...');
+    try {
+      const results = await dispatchNotifications(env, testRecommendations, testData, {
+        whatsapp: contacts.whatsapp
+      });
+      console.log('✅ Test WhatsApp sent');
+    } catch (error) {
+      console.error('❌ Test WhatsApp failed:', error.message);
+    }
+  }
+
+  if (channel === 'all' || channel === 'slack') {
+    console.log('🔔 Sending test Slack...');
+    try {
+      const results = await dispatchNotifications(env, testRecommendations, testData, {
+        slack: contacts.slack
+      });
+      console.log('✅ Test Slack sent');
+    } catch (error) {
+      console.error('❌ Test Slack failed:', error.message);
+    }
+  }
+}
+
+export default {
+  dispatchNotifications,
+  parseContactsFromEnv,
+  sendTestNotification
+};

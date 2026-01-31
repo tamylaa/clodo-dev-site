@@ -1,0 +1,37 @@
+name: Run Scheduled Tests
+
+on:
+  schedule:
+    # Run daily at 6 AM UTC
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run integration tests
+        run: npm run test:integration
+        continue-on-error: true
+
+      - name: Test notification system
+        run: |
+          echo "Testing notification formatters..."
+          npm run test -- --grep "notification"
+        continue-on-error: true
+
+      - name: Generate report
+        if: always()
+        run: |
+          echo "Test run completed at $(date)"
