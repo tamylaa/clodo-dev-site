@@ -14,7 +14,7 @@
     "analyze": "node src/cli/analyze.mjs",
     "build": "npm run validate",
     "validate": "node src/cli/validate.mjs",
-    "lint": "eslint src/ client/"
+    "lint": "eslint src/"
   },
   "keywords": [
     "cloudflare-workers",
