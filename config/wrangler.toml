@@ -39,13 +39,14 @@ NOTIFY_WHATSAPP = "false"
 NOTIFY_SLACK = "false"
 EMAIL_PROVIDER = "brevo"
 
-# Production environment
+# Production environment (configure routes for your domain)
 [env.production]
 name = "visibility-analytics-prod"
-routes = [
-  { pattern = "analytics.clodo.dev/*", zone_name = "clodo.dev" }
-]
-vars = { 
+# routes = [
+#   { pattern = "analytics.your-site.com/*", zone_name = "your-site.com" }
+# ]
+# Uncomment and modify the routes above for your domain
+vars = {
   CACHE_TTL_SECONDS = "7200"
   DEBUG = "false"
 }
