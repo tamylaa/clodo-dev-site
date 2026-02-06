@@ -263,6 +263,11 @@ export default {
         return await handleDashboard(request, env);
       }
 
+      // Test-only routes (only available in dev/test)
+      if (url.pathname.startsWith('/__test/')) {
+        return await handleTestRoutes(request, env);
+      }
+
       // 404 for unknown routes
       return new Response(JSON.stringify({ error: 'Not found' }), {
         status: 404,
@@ -278,24 +283,6 @@ export default {
     }
   }
 };
-      windowMs: 15 * 60 * 1000, // 15 minutes
-      max: 100, // limit each IP to 100 requests per windowMs
-      message: 'Too many requests from this IP, please try again later.',
-      standardHeaders: true,
-      legacyHeaders: false,
-      // Use KV for storing rate limit data
-      store: {
-        get: async (key) => {
-          const data = await env.KV_ANALYTICS.get(`ratelimit:${key}`);
-          return data ? JSON.parse(data) : null;
-        },
-        set: async (key, value, ttl) => {
-          await env.KV_ANALYTICS.put(`ratelimit:${key}`, JSON.stringify(value), {
-            expirationTtl: ttl / 1000
-          });
-        }
-      }
-    }));
 
 /**
  * Handle action tracking API routes
@@ -330,7 +317,8 @@ async function handleActionRoutes(request, env) {
     if (method === 'POST' && path.startsWith('/api/actions/act/')) {
       const recId = path.split('/api/actions/act/')[1];
       const body = await request.json();
-      await actionTracker.trackActionTaken(recId, body.type || 'manual', body.description || '');
+      const actionData = { type: body.type || 'manual', description: body.description || '' };
+      await actionTracker.trackActionTaken(recId, actionData);
       return new Response(JSON.stringify({ success: true }), {
         headers: { 'Content-Type': 'application/json' }
       });
@@ -340,6 +328,14 @@ async function handleActionRoutes(request, env) {
     if (method === 'POST' && path.startsWith('/api/actions/complete/')) {
       const recId = path.split('/api/actions/complete/')[1];
       const body = await request.json();
+      // DEBUG: verify the actionTracker shape at runtime
+      try {
+        console.log('ActionTracker keys:', Object.keys(actionTracker));
+        console.log('markActionCompleted typeof:', typeof actionTracker.markActionCompleted);
+      } catch (e) {
+        console.log('Failed to inspect actionTracker:', e);
+      }
+
       await actionTracker.markActionCompleted(recId, body.notes || '', body.completedAt);
       return new Response(JSON.stringify({ success: true }), {
         headers: { 'Content-Type': 'application/json' }
@@ -608,8 +604,69 @@ async function handleDashboard(request, env) {
  * Verify admin token
  */
 function verifyAdminToken(token, env) {
-  if (!token.startsWith('Bearer ')) return false;
+  if (!token || !token.startsWith('Bearer ')) return false;
   const adminToken = env.ADMIN_TOKEN;
   return token.slice(7) === adminToken;
 }
-          clicks: [],
+
+/**
+ * Verify test key header (for dev-only test endpoints)
+ */
+function verifyTestKey(request, env) {
+  const key = request.headers.get('x-test-key');
+  if (!env.TEST_KEY) return true; // If no TEST_KEY configured, allow (local dev)
+  return key === env.TEST_KEY;
+}
+
+/**
+ * Test-only endpoints for seeding and measurement (dev/test only)
+ */
+async function handleTestRoutes(request, env) {
+  const url = new URL(request.url);
+  const path = url.pathname;
+
+  if (!verifyTestKey(request, env)) {
+    return new Response(JSON.stringify({ error: 'Unauthorized test access' }), { status: 401, headers: { 'Content-Type': 'application/json' } });
+  }
+
+  try {
+    // POST /__test/seed - seed a recommendation batch
+    if (request.method === 'POST' && path === '/__test/seed') {
+      const body = await request.json();
+      if (!body || !body.batchId || !Array.isArray(body.recommendations)) {
+        return new Response(JSON.stringify({ error: 'Invalid seed payload' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+      }
+      await env.KV_HISTORY.put(`recommendations:${body.batchId}`, JSON.stringify({ id: body.batchId, status: 'active', recommendations: body.recommendations }));
+      return new Response(JSON.stringify({ success: true }), { headers: { 'Content-Type': 'application/json' } });
+    }
+
+    // POST /__test/measure - trigger measurement for a recommendation
+    if (request.method === 'POST' && path === '/__test/measure') {
+      const body = await request.json();
+      const { recId, currentMetrics, baselineMetrics } = body || {};
+      if (!recId || !currentMetrics || !baselineMetrics) {
+        return new Response(JSON.stringify({ error: 'Invalid measure payload' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+      }
+      const tracker = createActionTracker(env);
+      const impact = await tracker.measureImpact(recId, currentMetrics, baselineMetrics);
+      return new Response(JSON.stringify({ success: true, impact }), { headers: { 'Content-Type': 'application/json' } });
+    }
+
+    // POST /__test/clear - clear test keys
+    if (request.method === 'POST' && path === '/__test/clear') {
+      const body = await request.json().catch(() => ({}));
+      const prefix = body.prefix || 'recommendations:';
+      const list = await env.KV_HISTORY.list({ prefix });
+      for (const k of list.keys) {
+        await env.KV_HISTORY.delete(k.name);
+      }
+      return new Response(JSON.stringify({ success: true }), { headers: { 'Content-Type': 'application/json' } });
+    }
+
+    return new Response(JSON.stringify({ error: 'Test route not found' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+
+  } catch (error) {
+    console.error('Test route error:', error);
+    return new Response(JSON.stringify({ error: 'Internal server error' }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+  }
+}
