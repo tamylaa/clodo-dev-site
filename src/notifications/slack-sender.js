@@ -183,7 +183,7 @@ function getTrendEmoji(trend) {
 /**
  * Format recommendations as plain text for Slack message
  */
-export function formatSlackText(recommendations, consolidatedData) {
+export function formatSlackText(recommendations, _consolidatedData) {
   const critical = recommendations.filter(r => r.priority === 'critical');
   const high = recommendations.filter(r => r.priority === 'high');
   

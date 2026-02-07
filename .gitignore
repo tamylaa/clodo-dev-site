@@ -5,6 +5,8 @@
 .env.local
 .env.*.local
 .env*.production
+.dev.vars
+config/.dev.vars
 
 # Dependencies
 node_modules/
@@ -17,11 +19,13 @@ dist/
 build/
 .wrangler/
 .wrangler-cache/
+.clodo-cache/
 
 # Test outputs
 .test-output/
 coverage/
 .nyc_output/
+vitest.config.mjs
 
 # IDE
 .vscode/
@@ -42,7 +46,19 @@ yarn-error.log*
 tmp/
 temp/
 *.tmp
+*.bak
+*.backup
 
 # OS
 .DS_Store
 Thumbs.db
+
+# Project specific
+backups/
+migrations/
+"google secrets/"
+dashboard.html
+
+# Cloudflare Workers
+*.wasm
+*.wat

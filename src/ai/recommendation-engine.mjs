@@ -1,6 +1,6 @@
 /**
  * AI Recommendation Engine
- * Generates contextual recommendations using Anthropic or OpenAI
+ * Generates contextual recommendations using Anthropic, OpenAI, or Azure OpenAI
  */
 
 export async function generateRecommendations(consolidatedData, env) {
@@ -11,6 +11,8 @@ export async function generateRecommendations(consolidatedData, env) {
       return await generateWithAnthropic(consolidatedData, env);
     } else if (provider === 'openai') {
       return await generateWithOpenAI(consolidatedData, env);
+    } else if (provider === 'azure') {
+      return await generateWithAzureOpenAI(consolidatedData, env);
     } else {
       throw new Error(`Unknown AI provider: ${provider}`);
     }
@@ -18,6 +20,40 @@ export async function generateRecommendations(consolidatedData, env) {
     console.error('[AI] Recommendation generation failed:', error);
     throw error;
   }
+}
+
+/**
+ * Generate recommendations with tracking metadata
+ */
+export function createTrackedRecommendations(recommendations, consolidatedData) {
+  const baseId = `rec-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+
+  return recommendations.map((rec, index) => ({
+    ...rec,
+    id: `${baseId}-${index}`,
+    generatedAt: new Date().toISOString(),
+    status: 'generated', // generated -> sent -> viewed -> acted -> completed
+    priority: rec.priority || 'medium',
+    category: rec.category || 'general',
+    estimatedImpact: rec.estimatedImpact || 'medium',
+    timeToImplement: rec.timeToImplement || 'medium',
+    tracking: {
+      sentAt: null,
+      viewedAt: null,
+      actedAt: null,
+      completedAt: null,
+      impactMeasured: false,
+      baselineMetrics: {
+        date: consolidatedData.period?.end,
+        impressions: consolidatedData.summary?.totalImpressions || 0,
+        clicks: consolidatedData.summary?.totalClicks || 0,
+        ctr: consolidatedData.summary?.avgCTR || 0,
+        position: consolidatedData.summary?.avgPosition || 0
+      }
+    },
+    actions: rec.actions || [],
+    successMetrics: rec.successMetrics || []
+  }));
 }
 
 async function generateWithAnthropic(consolidatedData, env) {
@@ -136,6 +172,62 @@ async function generateWithOpenAI(consolidatedData, env) {
 
   } catch (error) {
     console.error('[OpenAI] Error:', error);
+    throw error;
+  }
+}
+
+async function generateWithAzureOpenAI(consolidatedData, env) {
+  const apiKey = env.AZURE_OPENAI_API_KEY;
+  const endpoint = env.AZURE_OPENAI_ENDPOINT;
+  const deployment = env.AZURE_OPENAI_DEPLOYMENT || 'gpt-4';
+  const apiVersion = env.AZURE_OPENAI_API_VERSION || '2023-12-01-preview';
+
+  if (!apiKey || !endpoint) {
+    throw new Error('AZURE_OPENAI_API_KEY and AZURE_OPENAI_ENDPOINT not configured');
+  }
+
+  const prompt = buildAnalysisPrompt(consolidatedData);
+
+  try {
+    const response = await fetch(`${endpoint}/openai/deployments/${deployment}/chat/completions?api-version=${apiVersion}`, {
+      method: 'POST',
+      headers: {
+        'api-key': apiKey,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        messages: [{
+          role: 'user',
+          content: prompt
+        }],
+        max_tokens: 4096,
+        temperature: 0.7
+      })
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(`Azure OpenAI API error: ${error.error?.message || response.statusText}`);
+    }
+
+    const result = await response.json();
+    const responseText = result.choices[0]?.message?.content || '';
+
+    const recommendations = parseRecommendations(responseText);
+
+    return {
+      recommendations,
+      metadata: {
+        analysisTimeMs: 0,
+        tokensUsed: {
+          input: result.usage?.prompt_tokens || 0,
+          output: result.usage?.completion_tokens || 0
+        }
+      }
+    };
+
+  } catch (error) {
+    console.error('[Azure OpenAI] Error:', error);
     throw error;
   }
 }

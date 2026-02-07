@@ -6,7 +6,8 @@
 import { formatEmailNotification, formatEmailNotificationPlainText } from './email-formatter.js';
 import { sendEmailNotification } from './email-sender.js';
 import { formatWhatsAppNotification, sendWhatsAppNotification } from './whatsapp-sender.js';
-import { sendSlackNotification, formatSlackText } from './slack-sender.js';
+import { sendSlackNotification } from './slack-sender.js';
+import { createActionTracker } from '../ai/action-tracker.mjs';
 
 /**
  * Send recommendations via configured notification channels
@@ -16,12 +17,21 @@ import { sendSlackNotification, formatSlackText } from './slack-sender.js';
  * @param {Object} contacts - Contact configuration
  */
 export async function dispatchNotifications(env, recommendations, consolidatedData, contacts = {}) {
+  const actionTracker = createActionTracker(env);
   const results = {
     email: null,
     whatsapp: null,
     slack: null,
     errors: []
   };
+
+  // Mark recommendations as sent
+  for (const rec of recommendations) {
+    await actionTracker.updateRecommendationStatus(rec.id, {
+      status: 'sent',
+      sentAt: new Date().toISOString()
+    });
+  }
 
   // Email notification
   if (contacts.email?.enabled && contacts.email?.recipient) {
@@ -96,7 +106,7 @@ export async function dispatchNotifications(env, recommendations, consolidatedDa
   // Slack notification
   if (contacts.slack?.enabled && contacts.slack?.webhookUrl) {
     try {
-      const slackResult = await sendSlackNotification(
+      await sendSlackNotification(
         contacts.slack.webhookUrl,
         recommendations,
         consolidatedData,
@@ -188,7 +198,7 @@ export async function sendTestNotification(env, channel = 'all') {
   if (channel === 'all' || channel === 'email') {
     console.log('📧 Sending test email...');
     try {
-      const results = await dispatchNotifications(env, testRecommendations, testData, {
+      await dispatchNotifications(env, testRecommendations, testData, {
         email: contacts.email
       });
       console.log('✅ Test email sent');
@@ -200,7 +210,7 @@ export async function sendTestNotification(env, channel = 'all') {
   if (channel === 'all' || channel === 'whatsapp') {
     console.log('💬 Sending test WhatsApp...');
     try {
-      const results = await dispatchNotifications(env, testRecommendations, testData, {
+      await dispatchNotifications(env, testRecommendations, testData, {
         whatsapp: contacts.whatsapp
       });
       console.log('✅ Test WhatsApp sent');
@@ -212,7 +222,7 @@ export async function sendTestNotification(env, channel = 'all') {
   if (channel === 'all' || channel === 'slack') {
     console.log('🔔 Sending test Slack...');
     try {
-      const results = await dispatchNotifications(env, testRecommendations, testData, {
+      await dispatchNotifications(env, testRecommendations, testData, {
         slack: contacts.slack
       });
       console.log('✅ Test Slack sent');

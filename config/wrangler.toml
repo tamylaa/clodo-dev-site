@@ -1,31 +1,33 @@
 name = "visibility-analytics"
-main = "src/workers/index-notification.mjs"
-compatibility_date = "2024-01-01"
+main = "../src/workers/index-notification.mjs"
+compatibility_date = "2024-09-23"
 compatibility_flags = ["nodejs_compat"]
 
 # KV Namespaces for analytics, notifications, and history
 [[kv_namespaces]]
 binding = "KV_ANALYTICS"
-id = "analytics-consolidated-data"
-preview_id = "analytics-consolidated-data-preview"
+id = "584cbdd8c1e247f7bef07a7e4f6545bc"
 
 [[kv_namespaces]]
 binding = "KV_NOTIFICATIONS"
-id = "analytics-notifications"
-preview_id = "analytics-notifications-preview"
+id = "be15eb9c71fd49d0a08c7a5bb9aa4032"
 
 [[kv_namespaces]]
 binding = "KV_HISTORY"
-id = "analytics-history"
-preview_id = "analytics-history-preview"
+id = "817e4e6cfc304fcb8c168390386c765a"
 
-# Scheduled handlers - Run every day at 9 AM UTC
-[[triggers.crons]]
-cron = "0 9 * * *"
+# R2 bucket for time-series analytics data storage
+[[r2_buckets]]
+binding = "R2_ANALYTICS"
+bucket_name = "visibility-analytics-data"
+preview_bucket_name = "visibility-analytics-data-preview"
 
-# Scheduled handlers - Run every Sunday at 6 AM UTC (for weekly reports)
-[[triggers.crons]]
-cron = "0 6 * * 0"
+# Scheduled handlers — three-tier cron strategy
+# Daily:   9 AM UTC — extraction + analysis + indexing inspection
+# Weekly:  3 AM UTC Sunday — lifecycle rollups + re-validation
+# Monthly: 4 AM UTC 1st of month — deep cleanup + archive
+[triggers]
+crons = ["0 9 * * *", "0 3 * * 7", "0 4 1 * *"]
 
 # Environment variables (set in Cloudflare dashboard)
 [vars]
@@ -46,15 +48,13 @@ name = "visibility-analytics-prod"
 #   { pattern = "analytics.your-site.com/*", zone_name = "your-site.com" }
 # ]
 # Uncomment and modify the routes above for your domain
-vars = {
-  CACHE_TTL_SECONDS = "7200"
-  DEBUG = "false"
-}
+[env.production.vars]
+CACHE_TTL_SECONDS = "7200"
+DEBUG = "false"
 
 # Development environment  
 [env.development]
 name = "visibility-analytics-dev"
-vars = { 
-  DEBUG = "true"
-  VERBOSE = "true"
-}
+[env.development.vars]
+DEBUG = "true"
+VERBOSE = "true"

@@ -19,6 +19,10 @@ Notes:
 - During development you may see a warning about an older `wrangler` version; for CI stability we install `wrangler@4` in the workflow.
 - The E2E test uses dev-only endpoints (`/__test/seed`, `/__test/measure`, `/__test/clear`) and respects a `TEST_KEY` if configured in the environment.
 
+Notes on payloads:
+- Test endpoints expect valid JSON bodies when `Content-Type: application/json` is set. Malformed JSON will return a 400 response with an `Invalid JSON` error and a `raw` field containing the received payload (when readable).
+- In some development runtimes the `clear` endpoint may not surface malformed request bodies consistently; the E2E scripts tolerate either a 400 for malformed `POST /__test/clear` or a 200 when the clear succeeds without a readable body.
+
 ## Quick smoke tests
 
 - npm run test:endpoints  — run quick endpoint checks against a running server

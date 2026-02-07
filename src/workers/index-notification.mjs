@@ -17,16 +17,38 @@ import { createActionTracker } from '../ai/action-tracker.mjs';
 
 /**
  * Main scheduled handler - runs cron job
+ * Supports 3-tier cron strategy:
+ *   "0 9 * * *"   → Daily extraction + analysis + indexing inspection
+ *   "0 3 * * 7"   → Weekly lifecycle rollups + re-validation
+ *   "0 4 1 * *"   → Monthly deep cleanup + archive
  */
 export async function scheduled(event, env, ctx) {
   const logger = createLogger('analytics-scheduler');
   const executionId = `exec-${Date.now()}`;
+  const cron = event.cron || 'manual';
 
-  logger.info('Starting analytics cycle with orchestrator', { executionId });
+  logger.info('Starting analytics cycle with orchestrator', { executionId, cron });
 
   try {
-    // Initialize services
     const orchestrator = createAnalyticsOrchestrator(env);
+
+    // ── Weekly lifecycle: rollups + re-validation ─────────────────────
+    if (cron === '0 3 * * 7') {
+      console.log('[Scheduled] Running weekly lifecycle management...');
+      await orchestrator.executeWorkflow('lifecycle', { dryRun: false });
+      console.log('[Scheduled] ✓ Weekly lifecycle complete');
+      return;
+    }
+
+    // ── Monthly deep cleanup: archive + purge ─────────────────────────
+    if (cron === '0 4 1 * *') {
+      console.log('[Scheduled] Running monthly deep cleanup...');
+      await orchestrator.executeWorkflow('lifecycle', { dryRun: false, deep: true });
+      console.log('[Scheduled] ✓ Monthly cleanup complete');
+      return;
+    }
+
+    // ── Daily: extraction + analysis (default) ────────────────────────
     const featureFlags = createAnalyticsFeatureFlags(env);
     const configManager = createAnalyticsConfigManager(env);
 
@@ -49,6 +71,36 @@ export async function scheduled(event, env, ctx) {
     // Measure impact for completed actions
     const actionTracker = createActionTracker(env);
     await measureActionImpacts(actionTracker, result.extract, env);
+
+    // Auto-crawl content audit (runs after analytics to have fresh GSC data)
+    try {
+      const existingAudit = await env.KV_ANALYTICS.get('latest-content-audit', 'json');
+      const auditAge = existingAudit?.analyzedAt ? (Date.now() - new Date(existingAudit.analyzedAt).getTime()) : Infinity;
+      const THREE_DAYS = 3 * 24 * 60 * 60 * 1000;
+
+      if (!existingAudit || auditAge > THREE_DAYS) {
+        const { analyzePages } = await import('../extractors/content-analyzer.mjs');
+        const consolidatedData = await env.KV_ANALYTICS.get('latest-consolidated', 'json');
+        const gscPages = consolidatedData?.gscData?.pages || consolidatedData?.pages || [];
+        let pageUrls = gscPages.map(p => p.page || p.url).filter(Boolean);
+
+        if (pageUrls.length === 0 && env.SITE_URL) {
+          pageUrls = [env.SITE_URL];
+        }
+
+        if (pageUrls.length > 0) {
+          const audit = await analyzePages(pageUrls.slice(0, 15), { concurrency: 2, timeout: 8000 });
+          await env.KV_ANALYTICS.put('latest-content-audit', JSON.stringify(audit), {
+            expirationTtl: 7 * 24 * 60 * 60
+          });
+          console.log(`[Scheduled] ✓ Content audit: ${audit.successfulPages} pages crawled`);
+        }
+      } else {
+        console.log('[Scheduled] Content audit still fresh, skipping crawl');
+      }
+    } catch (crawlErr) {
+      console.warn('[Scheduled] Content auto-crawl failed (non-critical):', crawlErr.message);
+    }
 
     logger.info('Analytics workflow completed successfully', {
       executionId,
@@ -253,14 +305,34 @@ export default {
         return await handleManualTrigger(request, env);
       }
 
+      // Analytics data API (for charts/visualizations)
+      if (url.pathname.startsWith('/api/analytics/')) {
+        return await handleAnalyticsAPI(request, env);
+      }
+
       // Action tracking routes
       if (url.pathname.startsWith('/api/actions/')) {
         return await handleActionRoutes(request, env);
       }
 
-      // Dashboard route
+      // Feedback & learning loop routes (Phase 5)
+      if (url.pathname.startsWith('/api/feedback/')) {
+        return await handleFeedbackRoutes(request, env);
+      }
+
+      // Data management routes (admin only)
+      if (url.pathname.startsWith('/api/data-') || url.pathname.startsWith('/admin/')) {
+        return await handleDataManagementRoutes(request, env);
+      }
+
+      // Dashboard action routes (no token — accessible from dashboard UI)
+      if (url.pathname.startsWith('/dashboard/') && method === 'POST') {
+        return await handleDashboardActions(request, env);
+      }
+
+      // Dashboard route — Phase 4 visualization dashboard
       if (method === 'GET' && url.pathname === '/dashboard') {
-        return await handleDashboard(request, env);
+        return await handleVisualizationDashboard(request, env);
       }
 
       // Test-only routes (only available in dev/test)
@@ -337,6 +409,32 @@ async function handleActionRoutes(request, env) {
       }
 
       await actionTracker.markActionCompleted(recId, body.notes || '', body.completedAt);
+
+      // Phase 5: capture granular baseline for impact attribution
+      try {
+        const { captureGranularBaseline } = await import('../feedback/impact-tracker.mjs');
+        const consolidatedData = await env.KV_ANALYTICS.get('latest-consolidated', 'json') || {};
+        // Build a minimal recommendation object for baseline capture
+        const rec = { id: recId, ...body };
+        await captureGranularBaseline(rec, consolidatedData, env);
+      } catch (err) {
+        console.warn('[Phase 5] Granular baseline capture failed (non-critical):', err);
+      }
+
+      return new Response(JSON.stringify({ success: true }), {
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    // POST /api/actions/dismiss/:id - Dismiss a recommendation
+    if (method === 'POST' && path.startsWith('/api/actions/dismiss/')) {
+      const recId = path.split('/api/actions/dismiss/')[1];
+      const body = await request.json().catch(() => ({}));
+      await actionTracker.updateRecommendationStatus(recId, {
+        status: 'dismissed',
+        dismissedAt: new Date().toISOString(),
+        reason: body.reason || 'not_relevant'
+      });
       return new Response(JSON.stringify({ success: true }), {
         headers: { 'Content-Type': 'application/json' }
       });
@@ -367,7 +465,348 @@ async function handleActionRoutes(request, env) {
 }
 
 /**
- * Handle dashboard route
+ * Handle feedback & learning loop API routes (Phase 5)
+ */
+async function handleFeedbackRoutes(request, env) {
+  const url = new URL(request.url);
+  const method = request.method;
+  const path = url.pathname;
+
+  try {
+    // GET /api/feedback/effectiveness - Impact attribution summary
+    if (method === 'GET' && path === '/api/feedback/effectiveness') {
+      const { getEffectivenessSummary } = await import('../feedback/impact-tracker.mjs');
+      const days = parseInt(url.searchParams.get('days')) || 90;
+      const limit = parseInt(url.searchParams.get('limit')) || 50;
+      const summary = await getEffectivenessSummary(env, { days, limit });
+      return new Response(JSON.stringify({ success: true, summary }), {
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    // GET /api/feedback/impact/:id - Impact data for a single recommendation
+    if (method === 'GET' && path.startsWith('/api/feedback/impact/')) {
+      const recId = path.split('/api/feedback/impact/')[1];
+      const { getRecommendationImpact } = await import('../feedback/impact-tracker.mjs');
+      const impact = await getRecommendationImpact(recId, env);
+      return new Response(JSON.stringify({ success: true, impact }), {
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    // GET /api/feedback/quality - Quality scores & lifecycle metrics
+    if (method === 'GET' && path === '/api/feedback/quality') {
+      const { computeQualityScores } = await import('../feedback/quality-scorer.mjs');
+      const days = parseInt(url.searchParams.get('days')) || 90;
+      const scores = await computeQualityScores(env, { days });
+      return new Response(JSON.stringify({ success: true, scores }), {
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    // GET /api/feedback/anomalies - Latest detected anomalies
+    if (method === 'GET' && path === '/api/feedback/anomalies') {
+      const anomalies = await env.KV_ANALYTICS.get('latest-anomalies', 'json');
+      return new Response(JSON.stringify({
+        success: true,
+        anomalies: anomalies || { anomalies: [], stats: { total: 0 } }
+      }), {
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    // GET /api/feedback/learning-memory - Current AI learning memory
+    if (method === 'GET' && path === '/api/feedback/learning-memory') {
+      const { loadLearningMemory } = await import('../feedback/quality-scorer.mjs');
+      const memory = await loadLearningMemory(env);
+      return new Response(JSON.stringify({
+        success: true,
+        learningMemory: memory || null,
+        hasMemory: !!memory
+      }), {
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    return new Response(JSON.stringify({ error: 'Feedback route not found' }), {
+      status: 404,
+      headers: { 'Content-Type': 'application/json' }
+    });
+
+  } catch (error) {
+    console.error('Feedback route error:', error);
+    return new Response(JSON.stringify({ error: 'Internal server error' }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
+}
+
+/**
+ * Handle analytics data API — serves chart-ready data for visualizations
+ */
+async function handleAnalyticsAPI(request, env) {
+  const url = new URL(request.url);
+  const path = url.pathname;
+
+  try {
+    // GET /api/analytics/overview — all chart data in one call
+    if (request.method === 'GET' && path === '/api/analytics/overview') {
+      return await handleAnalyticsOverview(env);
+    }
+
+    return new Response(JSON.stringify({ error: 'Analytics route not found' }), {
+      status: 404,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  } catch (error) {
+    console.error('[Analytics API] Error:', error);
+    return new Response(JSON.stringify({ error: 'Internal server error' }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
+}
+
+/**
+ * Load latest analytics data from KV and return formatted overview
+ */
+async function handleAnalyticsOverview(env) {
+  const data = await loadLatestAnalyticsData(env);
+
+  return new Response(JSON.stringify({
+    success: true,
+    data,
+    generatedAt: new Date().toISOString()
+  }), {
+    headers: {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'public, max-age=300' // 5min cache
+    }
+  });
+}
+
+/**
+ * Load latest consolidated + intelligence + AI data from KV storage
+ */
+export async function loadLatestAnalyticsData(env) {
+  const result = {
+    consolidatedData: null,
+    opportunities: null,
+    trends: null,
+    clusters: null,
+    aiResult: null,
+    recommendationBatches: [],
+    contentAudit: null
+  };
+
+  try {
+    // Load latest consolidated data
+    result.consolidatedData = await env.KV_ANALYTICS.get('latest-consolidated', 'json') || {};
+
+    // Load latest intelligence results
+    result.opportunities = await env.KV_ANALYTICS.get('latest-opportunities', 'json');
+    result.trends = await env.KV_ANALYTICS.get('latest-trends', 'json');
+    result.clusters = await env.KV_ANALYTICS.get('latest-clusters', 'json');
+
+    // Load latest AI result
+    result.aiResult = await env.KV_ANALYTICS.get('latest-ai-result', 'json');
+
+    // Load latest content audit
+    result.contentAudit = await env.KV_ANALYTICS.get('latest-content-audit', 'json');
+
+    // Load recommendation batches for timeline
+    const list = await env.KV_HISTORY.list({ prefix: 'recommendations:', limit: 20 });
+    for (const key of list.keys) {
+      const batch = await env.KV_HISTORY.get(key.name, 'json');
+      if (batch) result.recommendationBatches.push(batch);
+    }
+  } catch (error) {
+    console.error('[Analytics API] Failed to load data:', error);
+  }
+
+  return result;
+}
+
+/**
+ * Handle dashboard action routes — accessible from the dashboard UI without admin token.
+ * These routes perform the same actions as admin routes but are scoped to the dashboard.
+ */
+async function handleDashboardActions(request, env) {
+  const url = new URL(request.url);
+  const path = url.pathname;
+
+  // Verify the request comes from our own dashboard (same origin)
+  const origin = request.headers.get('Origin') || '';
+  const referer = request.headers.get('Referer') || '';
+  const isSameOrigin = origin.includes(url.hostname) || referer.includes(url.hostname) || !origin;
+
+  if (!isSameOrigin) {
+    return new Response(JSON.stringify({ error: 'Forbidden' }), {
+      status: 403,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
+
+  try {
+    // POST /dashboard/crawl-content — crawl website pages (no admin token needed)
+    if (path === '/dashboard/crawl-content') {
+      try {
+        const { analyzePages } = await import('../extractors/content-analyzer.mjs');
+
+        // Get page URLs from consolidated data or from request body
+        const body = await request.json().catch(() => ({}));
+        let pageUrls = body.urls || [];
+
+        if (pageUrls.length === 0) {
+          // Auto-discover pages from GSC data
+          const consolidatedData = await env.KV_ANALYTICS.get('latest-consolidated', 'json');
+          const gscPages = consolidatedData?.gscData?.pages || consolidatedData?.pages || [];
+          pageUrls = gscPages.map(p => p.page || p.url).filter(Boolean);
+
+          // Also check for site URL pattern
+          if (pageUrls.length === 0) {
+            const siteUrl = env.SITE_URL || '';
+            if (siteUrl) {
+              pageUrls = [siteUrl];
+            }
+          }
+        }
+
+        if (pageUrls.length === 0) {
+          return new Response(JSON.stringify({
+            success: false,
+            error: 'No pages to crawl. Run analytics extraction first, or wait for the daily cron job to collect data.'
+          }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+        }
+
+        // Limit to 20 pages per crawl
+        const limitedUrls = pageUrls.slice(0, 20);
+
+        const audit = await analyzePages(limitedUrls, {
+          concurrency: 3,
+          timeout: 8000
+        });
+
+        // Store in KV with 7-day TTL
+        await env.KV_ANALYTICS.put('latest-content-audit', JSON.stringify(audit), {
+          expirationTtl: 7 * 24 * 60 * 60
+        });
+
+        return new Response(JSON.stringify({
+          success: true,
+          pagesAnalyzed: audit.successfulPages,
+          pagesFailed: audit.failedPages,
+          totalIssues: audit.summary?.totalIssues || 0,
+          totalSuggestions: audit.summary?.totalSuggestions || 0,
+          analyzedAt: audit.analyzedAt
+        }), { headers: { 'Content-Type': 'application/json' } });
+      } catch (error) {
+        console.error('[DashboardCrawl] Error:', error);
+        return new Response(JSON.stringify({
+          success: false,
+          error: error.message
+        }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+      }
+    }
+
+    // POST /dashboard/reset — reset analytics data (no admin token needed)
+    if (path === '/dashboard/reset') {
+      try {
+        const body = await request.json().catch(() => ({}));
+        const scopes = body.scopes || ['analytics', 'ai', 'content'];
+        let deleted = 0;
+
+        if (scopes.includes('analytics')) {
+          const analyticsKeys = [
+            'latest-consolidated', 'previous-consolidated',
+            'latest-opportunities', 'latest-trends', 'latest-clusters',
+            'latest-anomalies'
+          ];
+          for (const key of analyticsKeys) {
+            try { await env.KV_ANALYTICS.delete(key); deleted++; } catch { /* key may not exist */ }
+          }
+        }
+
+        if (scopes.includes('ai')) {
+          for (const key of ['latest-ai-result', 'learning-memory']) {
+            try { await env.KV_ANALYTICS.delete(key); deleted++; } catch { /* */ }
+          }
+        }
+
+        if (scopes.includes('content')) {
+          try { await env.KV_ANALYTICS.delete('latest-content-audit'); deleted++; } catch { /* */ }
+        }
+
+        if (scopes.includes('history')) {
+          const prefixes = ['recommendations:', 'analysis:', 'notification:', 'consolidated:', 'execution:'];
+          for (const prefix of prefixes) {
+            try {
+              const list = await env.KV_HISTORY.list({ prefix, limit: 100 });
+              for (const key of list.keys) { await env.KV_HISTORY.delete(key.name); deleted++; }
+            } catch { /* */ }
+          }
+        }
+
+        if (scopes.includes('r2') && env.R2_ANALYTICS) {
+          try {
+            const listed = await env.R2_ANALYTICS.list({ limit: 100 });
+            for (const obj of listed.objects || []) { await env.R2_ANALYTICS.delete(obj.key); deleted++; }
+          } catch { /* */ }
+        }
+
+        return new Response(JSON.stringify({
+          success: true,
+          deleted,
+          scopes,
+          timestamp: new Date().toISOString()
+        }), { headers: { 'Content-Type': 'application/json' } });
+      } catch (error) {
+        console.error('[DashboardReset] Error:', error);
+        return new Response(JSON.stringify({
+          success: false,
+          error: error.message
+        }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+      }
+    }
+
+    return new Response(JSON.stringify({ error: 'Not found' }), {
+      status: 404,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  } catch (error) {
+    console.error('[DashboardActions] Error:', error);
+    return new Response(JSON.stringify({ error: error.message }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
+}
+
+/**
+ * Handle visualization dashboard — Phase 4 interactive analytics dashboard
+ */
+async function handleVisualizationDashboard(request, env) {
+  try {
+    const { renderDashboard } = await import('../visualization/dashboard-renderer.mjs');
+    const analyticsData = await loadLatestAnalyticsData(env);
+    const html = renderDashboard(analyticsData);
+
+    return new Response(html, {
+      headers: {
+        'Content-Type': 'text/html',
+        'Cache-Control': 'public, max-age=60' // 1min cache
+      }
+    });
+  } catch (error) {
+    console.error('[Dashboard] Render failed:', error);
+    // Fallback to old dashboard
+    return await handleDashboard(request, env);
+  }
+}
+
+/**
+ * Handle dashboard route (legacy fallback)
  */
 async function handleDashboard(request, env) {
   try {
@@ -601,6 +1040,232 @@ async function handleDashboard(request, env) {
 }
 
 /**
+ * Handle data management routes (admin only)
+ */
+async function handleDataManagementRoutes(request, env) {
+  const url = new URL(request.url);
+  const method = request.method;
+  const path = url.pathname;
+
+  // All data management routes require admin auth
+  const token = request.headers.get('Authorization');
+  if (!token || !verifyAdminToken(token, env)) {
+    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+      status: 401,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
+
+  try {
+    // GET /api/data-status — show catalog status for all sources
+    if (method === 'GET' && path === '/api/data-status') {
+      const { getDataStatus } = await import('../storage/data-catalog.mjs');
+      const status = await getDataStatus(env);
+      return new Response(JSON.stringify(status), {
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    // GET /api/data-storage-report — show R2 storage usage
+    if (method === 'GET' && path === '/api/data-storage-report') {
+      const { getStorageReport } = await import('../storage/data-lifecycle.mjs');
+      const report = await getStorageReport(env);
+      return new Response(JSON.stringify(report || { error: 'No R2 bucket available' }), {
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    // POST /admin/backfill — trigger manual backfill iteration
+    if (method === 'POST' && path === '/admin/backfill') {
+      const orchestrator = createAnalyticsOrchestrator(env);
+      const body = await request.json().catch(() => ({}));
+      const result = await orchestrator.executeWorkflow('backfill', body);
+      return new Response(JSON.stringify({ success: true, result }), {
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    // POST /admin/lifecycle — trigger manual lifecycle run
+    if (method === 'POST' && path === '/admin/lifecycle') {
+      const orchestrator = createAnalyticsOrchestrator(env);
+      const body = await request.json().catch(() => ({}));
+      const result = await orchestrator.executeWorkflow('lifecycle', body);
+      return new Response(JSON.stringify({ success: true, result }), {
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    // POST /admin/rebuild-catalog — rebuild catalog from R2 data
+    if (method === 'POST' && path === '/admin/rebuild-catalog') {
+      const { rebuildAllCatalogs } = await import('../storage/data-catalog.mjs');
+      const result = await rebuildAllCatalogs(env);
+      return new Response(JSON.stringify({ success: true, result }), {
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    // POST /admin/crawl-content — crawl website pages and store content audit
+    if (method === 'POST' && path === '/admin/crawl-content') {
+      try {
+        const { analyzePages } = await import('../extractors/content-analyzer.mjs');
+
+        // Get page URLs from consolidated data or from request body
+        const body = await request.json().catch(() => ({}));
+        let pageUrls = body.urls || [];
+
+        if (pageUrls.length === 0) {
+          // Auto-discover pages from GSC data
+          const consolidatedData = await env.KV_ANALYTICS.get('latest-consolidated', 'json');
+          const gscPages = consolidatedData?.gscData?.pages || consolidatedData?.pages || [];
+          pageUrls = gscPages.map(p => p.page || p.url).filter(Boolean);
+
+          // Also check for site URL pattern
+          if (pageUrls.length === 0) {
+            const siteUrl = env.SITE_URL || '';
+            if (siteUrl) {
+              // At minimum crawl the homepage
+              pageUrls = [siteUrl];
+            }
+          }
+        }
+
+        if (pageUrls.length === 0) {
+          return new Response(JSON.stringify({
+            success: false,
+            error: 'No pages to crawl. Run analytics extraction first, or provide URLs in the request body: { "urls": ["https://..."] }'
+          }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+        }
+
+        // Limit to 20 pages per crawl to stay within Worker CPU limits
+        const limitedUrls = pageUrls.slice(0, 20);
+
+        const audit = await analyzePages(limitedUrls, {
+          concurrency: 3,
+          timeout: 8000
+        });
+
+        // Store in KV with 7-day TTL
+        await env.KV_ANALYTICS.put('latest-content-audit', JSON.stringify(audit), {
+          expirationTtl: 7 * 24 * 60 * 60
+        });
+
+        return new Response(JSON.stringify({
+          success: true,
+          pagesAnalyzed: audit.successfulPages,
+          pagesFailed: audit.failedPages,
+          totalIssues: audit.summary?.totalIssues || 0,
+          totalSuggestions: audit.summary?.totalSuggestions || 0,
+          analyzedAt: audit.analyzedAt
+        }), { headers: { 'Content-Type': 'application/json' } });
+      } catch (error) {
+        console.error('[ContentCrawl] Error:', error);
+        return new Response(JSON.stringify({
+          success: false,
+          error: error.message
+        }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+      }
+    }
+
+    // POST /admin/reset — reset analytics data (partial or full)
+    if (method === 'POST' && path === '/admin/reset') {
+      try {
+        const body = await request.json().catch(() => ({}));
+        const scopes = body.scopes || ['analytics', 'ai', 'content'];
+        let deleted = 0;
+
+        // Reset analytics data
+        if (scopes.includes('analytics')) {
+          const analyticsKeys = [
+            'latest-consolidated', 'previous-consolidated',
+            'latest-opportunities', 'latest-trends', 'latest-clusters',
+            'latest-anomalies'
+          ];
+          for (const key of analyticsKeys) {
+            try {
+              await env.KV_ANALYTICS.delete(key);
+              deleted++;
+            } catch { /* key may not exist */ }
+          }
+        }
+
+        // Reset AI recommendations
+        if (scopes.includes('ai')) {
+          const aiKeys = ['latest-ai-result'];
+          for (const key of aiKeys) {
+            try {
+              await env.KV_ANALYTICS.delete(key);
+              deleted++;
+            } catch { /* key may not exist */ }
+          }
+          // Also clear learning memory
+          try {
+            await env.KV_ANALYTICS.delete('learning-memory');
+            deleted++;
+          } catch { /* */ }
+        }
+
+        // Reset content audit
+        if (scopes.includes('content')) {
+          try {
+            await env.KV_ANALYTICS.delete('latest-content-audit');
+            deleted++;
+          } catch { /* */ }
+        }
+
+        // Reset history (recommendation batches, execution logs)
+        if (scopes.includes('history')) {
+          const prefixes = ['recommendations:', 'analysis:', 'notification:', 'consolidated:', 'execution:'];
+          for (const prefix of prefixes) {
+            try {
+              const list = await env.KV_HISTORY.list({ prefix, limit: 100 });
+              for (const key of list.keys) {
+                await env.KV_HISTORY.delete(key.name);
+                deleted++;
+              }
+            } catch { /* */ }
+          }
+        }
+
+        // Reset R2 raw data
+        if (scopes.includes('r2') && env.R2_ANALYTICS) {
+          try {
+            const listed = await env.R2_ANALYTICS.list({ limit: 100 });
+            for (const obj of listed.objects || []) {
+              await env.R2_ANALYTICS.delete(obj.key);
+              deleted++;
+            }
+          } catch { /* */ }
+        }
+
+        return new Response(JSON.stringify({
+          success: true,
+          deleted,
+          scopes,
+          timestamp: new Date().toISOString()
+        }), { headers: { 'Content-Type': 'application/json' } });
+      } catch (error) {
+        console.error('[Reset] Error:', error);
+        return new Response(JSON.stringify({
+          success: false,
+          error: error.message
+        }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+      }
+    }
+
+    return new Response(JSON.stringify({ error: 'Not found' }), {
+      status: 404,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  } catch (error) {
+    console.error('[DataManagement] Error:', error);
+    return new Response(JSON.stringify({ error: error.message }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
+}
+
+/**
  * Verify admin token
  */
 function verifyAdminToken(token, env) {
@@ -632,17 +1297,34 @@ async function handleTestRoutes(request, env) {
   try {
     // POST /__test/seed - seed a recommendation batch
     if (request.method === 'POST' && path === '/__test/seed') {
-      const body = await request.json();
+      let body;
+      try {
+        body = await request.json();
+      } catch (err) {
+        const raw = await request.text().catch(() => '<unreadable>');
+        console.error('Test seed JSON parse error:', err && err.message, 'raw:', raw);
+        return new Response(JSON.stringify({ error: 'Invalid JSON', details: err && err.message, raw }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+      }
+
       if (!body || !body.batchId || !Array.isArray(body.recommendations)) {
         return new Response(JSON.stringify({ error: 'Invalid seed payload' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
       }
+
       await env.KV_HISTORY.put(`recommendations:${body.batchId}`, JSON.stringify({ id: body.batchId, status: 'active', recommendations: body.recommendations }));
       return new Response(JSON.stringify({ success: true }), { headers: { 'Content-Type': 'application/json' } });
     }
 
     // POST /__test/measure - trigger measurement for a recommendation
     if (request.method === 'POST' && path === '/__test/measure') {
-      const body = await request.json();
+      let body;
+      try {
+        body = await request.json();
+      } catch (err) {
+        const raw = await request.text().catch(() => '<unreadable>');
+        console.error('Test measure JSON parse error:', err && err.message, 'raw:', raw);
+        return new Response(JSON.stringify({ error: 'Invalid JSON', details: err && err.message, raw }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+      }
+
       const { recId, currentMetrics, baselineMetrics } = body || {};
       if (!recId || !currentMetrics || !baselineMetrics) {
         return new Response(JSON.stringify({ error: 'Invalid measure payload' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
@@ -654,7 +1336,28 @@ async function handleTestRoutes(request, env) {
 
     // POST /__test/clear - clear test keys
     if (request.method === 'POST' && path === '/__test/clear') {
-      const body = await request.json().catch(() => ({}));
+      // Read raw body to detect malformed JSON reliably
+      let raw = '';
+      try {
+        raw = await request.text();
+      } catch (e) {
+        raw = '';
+      }
+
+      let body = {};
+      if (raw && raw.trim().length > 0) {
+        try {
+          body = JSON.parse(raw);
+        } catch (err) {
+          console.error('Test clear JSON parse error:', err && err.message, 'raw:', raw);
+          return new Response(JSON.stringify({ error: 'Invalid JSON', details: err && err.message, raw }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+        }
+      } else {
+        // Treat empty body as malformed JSON for test endpoints to catch malformed clients
+        console.error('Test clear received empty body');
+        return new Response(JSON.stringify({ error: 'Invalid JSON', details: 'empty body', raw }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+      }
+
       const prefix = body.prefix || 'recommendations:';
       const list = await env.KV_HISTORY.list({ prefix });
       for (const k of list.keys) {

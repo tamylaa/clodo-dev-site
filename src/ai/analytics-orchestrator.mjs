@@ -1,0 +1,439 @@
+export class AnalyticsOrchestrator {
+  constructor(env) {
+    this.env = env;
+  }
+
+  async executeWorkflow(workflowName, params) {
+    try {
+      const result = {};
+
+      if (workflowName === 'full-analytics') {
+        result.extract = await this.runExtraction(params);
+        result.consolidate = await this.runConsolidation(result.extract);
+        result.intelligence = await this.runDeepAnalysis(result.consolidate);
+        result.predictions = await this.runPredictiveAnalysis();
+        result.anomalies = await this.runAnomalyDetection(result.consolidate);
+        result.indexing = await this.runIndexingInspection(result.consolidate);
+        result.analyze = await this.runAnalysis(result.consolidate, result.predictions, result.intelligence);
+        result.feedback = await this.runFeedbackLoop(result.consolidate);
+        result.notify = await this.runNotifications(result.analyze, params.contacts);
+      } else if (workflowName === 'lifecycle') {
+        result.lifecycle = await this.runLifecycle(params);
+      } else if (workflowName === 'backfill') {
+        result.backfill = await this.runBackfill(params);
+      } else if (workflowName === 'quick-analysis') {
+        result.extract = await this.runQuickExtraction(params);
+        result.consolidate = await this.runConsolidation(result.extract);
+        result.intelligence = await this.runDeepAnalysis(result.consolidate);
+        result.anomalies = await this.runAnomalyDetection(result.consolidate);
+        result.analyze = await this.runAnalysis(result.consolidate, null, result.intelligence);
+      } else if (workflowName === 'notification-only') {
+        result.notify = await this.runNotifications(params.analysis, params.contacts);
+      }
+
+      return result;
+    } catch (error) {
+      console.error(`Workflow execution failed: ${workflowName}`, error);
+      throw error;
+    }
+  }
+
+  async runExtraction(params) {
+    const { determineExtractionRange, recordExtraction, updateCatalog } = await import('../storage/data-catalog.mjs');
+    const { extractData } = await import('../workers/extract.mjs');
+    const { mergeWithHistory } = await import('../storage/delta-merger.mjs');
+
+    // Determine if we need backfill or delta
+    const gscRange = await determineExtractionRange(this.env, 'gsc');
+    console.log(`[Orchestrator] GSC extraction mode: ${gscRange.mode} — ${gscRange.reason}`);
+
+    if (gscRange.mode === 'backfill') {
+      // First run or gaps — run backfill iteration instead of normal extraction
+      const { runBackfillIteration } = await import('../extractors/backfill-manager.mjs');
+      const backfillResult = await runBackfillIteration(this.env);
+      console.log(`[Orchestrator] Backfill: ${backfillResult.progress}% — ${backfillResult.message}`);
+
+      // After backfill, do a normal extraction for the current window
+      const rawData = await extractData(this.env, { mode: 'delta' });
+      return await mergeWithHistory(this.env, rawData);
+    }
+
+    // Normal delta extraction
+    const rawData = await extractData(this.env, { mode: 'delta' });
+
+    // Record extraction timestamps
+    const today = new Date().toISOString().split('T')[0];
+    await Promise.allSettled([
+      recordExtraction(this.env, 'gsc'),
+      recordExtraction(this.env, 'bing'),
+      recordExtraction(this.env, 'cloudflare'),
+      updateCatalog(this.env, 'gsc', [today]),
+      updateCatalog(this.env, 'bing', [today]),
+      updateCatalog(this.env, 'cloudflare', [today])
+    ]);
+
+    // Merge fresh delta with R2 historical data
+    return await mergeWithHistory(this.env, rawData);
+  }
+
+  async runQuickExtraction(params) {
+    // Only extract from GSC for quick analysis
+    const { extractGoogleSearchConsole } = await import('../extractors/gsc.mjs');
+    const gscData = await extractGoogleSearchConsole(this.env);
+    return { gsc: gscData };
+  }
+
+  /**
+   * Run URL Inspection to check indexing status of key pages
+   */
+  async runIndexingInspection(consolidatedData) {
+    try {
+      const { inspectURLs } = await import('../extractors/gsc-indexing.mjs');
+      const report = await inspectURLs(this.env, {
+        consolidatedData,
+        budget: 50 // Inspect up to 50 URLs per daily run
+      });
+
+      if (report && report.inspected > 0) {
+        console.log(`[Orchestrator] ✓ Indexing inspection: ${report.summary.indexed} indexed, ${report.summary.notIndexed} not indexed`);
+
+        // Check for indexing changes (newly deindexed pages)
+        const { loadIndexingHistory, detectIndexingChanges } = await import('../extractors/gsc-indexing.mjs');
+        const history = await loadIndexingHistory(this.env, 7);
+        if (history.length > 0) {
+          const changes = detectIndexingChanges(report, history);
+          if (changes.length > 0) {
+            console.warn(`[Orchestrator] ⚠ ${changes.length} indexing changes detected`);
+            report.changes = changes;
+          }
+        }
+      }
+
+      return report;
+    } catch (error) {
+      console.warn('[Orchestrator] Indexing inspection failed:', error.message);
+      return null;
+    }
+  }
+
+  /**
+   * Run data lifecycle management (rollups + purging)
+   */
+  async runLifecycle(params) {
+    try {
+      const { runLifecycle } = await import('../storage/data-lifecycle.mjs');
+      return await runLifecycle(this.env, params);
+    } catch (error) {
+      console.warn('[Orchestrator] Lifecycle failed:', error.message);
+      return null;
+    }
+  }
+
+  /**
+   * Run a backfill iteration
+   */
+  async runBackfill(params) {
+    try {
+      const { runBackfillIteration } = await import('../extractors/backfill-manager.mjs');
+      return await runBackfillIteration(this.env, params);
+    } catch (error) {
+      console.warn('[Orchestrator] Backfill failed:', error.message);
+      return null;
+    }
+  }
+
+  async runConsolidation(extractedData) {
+    const { consolidateData } = await import('../consolidation/consolidator.mjs');
+    return consolidateData(extractedData);
+  }
+
+  async runDeepAnalysis(consolidatedData) {
+    try {
+      const [clusterModule, scorerModule, trendModule] = await Promise.all([
+        import('../analysis/keyword-clusters.mjs'),
+        import('../analysis/opportunity-scorer.mjs'),
+        import('../analysis/trend-detector.mjs')
+      ]);
+
+      const clusters = clusterModule.clusterKeywords(consolidatedData);
+      const opportunities = scorerModule.scoreOpportunities(consolidatedData);
+      const trends = trendModule.detectTrends(consolidatedData);
+
+      console.log(`[Orchestrator] ✓ Deep analysis complete — ${clusters.stats.clusterCount} clusters, ${opportunities.stats.scoredKeywords} scored keywords, ${trends.stats.alertCount} alerts`);
+
+      // Store intelligence for dashboard visualization (Phase 4)
+      await this.storeIntelligenceForDashboard(consolidatedData, clusters, opportunities, trends);
+
+      return { clusters, opportunities, trends };
+    } catch (error) {
+      console.error('[Orchestrator] Deep analysis failed:', error);
+      return null; // Don't break the workflow
+    }
+  }
+
+  async runPredictiveAnalysis() {
+    try {
+      const { createPredictiveAnalyticsService } = await import('./predictive-analytics.mjs');
+      const predictiveService = createPredictiveAnalyticsService(this.env);
+      const result = await predictiveService.analyzeTrends({ days: 30, forecastDays: 7 });
+
+      if (result.error) {
+        console.warn('[Orchestrator] Predictive analysis skipped:', result.error);
+        return null;
+      }
+
+      // Store predictions for historical tracking
+      try {
+        await predictiveService.storePredictions(result, { workflow: 'full-analytics' });
+      } catch (storeError) {
+        console.warn('[Orchestrator] Failed to store predictions:', storeError.message);
+      }
+
+      console.log(`[Orchestrator] ✓ Predictive analysis complete — ${result.opportunities?.length || 0} opportunities identified`);
+      return result;
+    } catch (error) {
+      console.error('[Orchestrator] Predictive analysis failed:', error);
+      return null; // Don't break the workflow
+    }
+  }
+
+  async runAnalysis(consolidatedData, predictions = null, intelligence = null) {
+    const { generateRecommendations, createTrackedRecommendations } = await import('./recommendation-engine-v2.mjs');
+    const { deduplicateRecommendations } = await import('./recommendation-dedup.mjs');
+    const { loadLearningMemory } = await import('../feedback/quality-scorer.mjs');
+    const { enrichWithLearningContext } = await import('../feedback/learning-context.mjs');
+
+    // Enrich consolidated data with all analysis intelligence
+    let enrichedData = { ...consolidatedData };
+
+    if (predictions) {
+      enrichedData.predictions = predictions.predictions;
+      enrichedData.predictedTrends = predictions.trends;
+      enrichedData.predictedOpportunities = predictions.opportunities;
+    }
+
+    if (intelligence) {
+      enrichedData.keywordClusters = intelligence.clusters;
+      enrichedData.scoredOpportunities = intelligence.opportunities;
+      enrichedData.trendAnalysis = intelligence.trends;
+    }
+
+    // Phase 5: Inject learning memory into prompt context
+    try {
+      const learningMemory = await loadLearningMemory(this.env);
+      if (learningMemory) {
+        enrichedData = enrichWithLearningContext(enrichedData, learningMemory);
+        console.log('[Orchestrator] ✓ Learning memory injected into AI prompt context');
+      }
+    } catch (err) {
+      console.warn('[Orchestrator] Learning memory load failed:', err.message);
+    }
+
+    // Generate structured recommendations via AI
+    const aiResult = await generateRecommendations(enrichedData, this.env);
+
+    // Load prior recommendation batches for dedup
+    const priorBatches = await this.loadPriorBatches();
+
+    // Deduplicate: skip acted-on, escalate ignored, merge overlapping
+    const { recommendations: dedupedRecs, stats: dedupStats } = deduplicateRecommendations(
+      aiResult.recommendations,
+      priorBatches
+    );
+
+    console.log(`[Orchestrator] Dedup: ${dedupStats.total} → ${dedupStats.kept} kept, ${dedupStats.escalated} escalated, ${dedupStats.skipped} skipped, ${dedupStats.merged} merged`);
+
+    // Add tracking metadata
+    const trackedRecommendations = createTrackedRecommendations(
+      { recommendations: dedupedRecs },
+      consolidatedData
+    );
+
+    // Store recommendations for tracking
+    await this.storeRecommendations(trackedRecommendations, consolidatedData);
+
+    const analysisResult = {
+      recommendations: trackedRecommendations,
+      predictions: predictions || null,
+      model: aiResult.model || this.env.AI_PROVIDER || 'openai',
+      provider: aiResult.provider,
+      generatedAt: aiResult.timestamp || new Date().toISOString(),
+      dataPeriod: consolidatedData.period,
+      aiMetadata: aiResult.metadata,
+      dedupStats
+    };
+
+    // Store AI result for dashboard visualization (Phase 4)
+    await this.storeAIResultForDashboard(analysisResult);
+
+    return analysisResult;
+  }
+
+  /**
+   * Phase 5: Detect anomalies by comparing current data to previous cycle
+   */
+  async runAnomalyDetection(consolidatedData) {
+    try {
+      const { detectAnomalies, storeAnomalies } = await import('../feedback/anomaly-detector.mjs');
+
+      // Load previous cycle's consolidated data for comparison
+      let previousData = null;
+      try {
+        previousData = await this.env.KV_ANALYTICS.get('previous-consolidated', 'json');
+      } catch { /* first run — no previous data */ }
+
+      const result = detectAnomalies(consolidatedData, previousData);
+
+      if (result.anomalies.length > 0) {
+        console.log(`[Orchestrator] ⚠ ${result.stats.total} anomalies detected (${result.stats.critical} critical, ${result.stats.warning} warning)`);
+        await storeAnomalies(result.anomalies, this.env);
+      }
+
+      // Rotate: current becomes previous for next cycle
+      try {
+        await this.env.KV_ANALYTICS.put(
+          'previous-consolidated',
+          JSON.stringify(consolidatedData),
+          { expirationTtl: 86400 * 14 }
+        );
+      } catch { /* non-critical */ }
+
+      return result;
+    } catch (error) {
+      console.warn('[Orchestrator] Anomaly detection failed:', error.message);
+      return { anomalies: [], stats: { total: 0 } };
+    }
+  }
+
+  /**
+   * Phase 5: Run the feedback loop — impact measurements + quality scoring + learning memory
+   */
+  async runFeedbackLoop(consolidatedData) {
+    try {
+      const { runScheduledMeasurements } = await import('../feedback/impact-tracker.mjs');
+      const { computeQualityScores, storeLearningMemory } = await import('../feedback/quality-scorer.mjs');
+
+      // 1. Run any pending impact measurements
+      const measurements = await runScheduledMeasurements(consolidatedData, this.env);
+      if (measurements.measured > 0) {
+        console.log(`[Orchestrator] ✓ Measured impact for ${measurements.measured} recommendations`);
+      }
+
+      // 2. Compute quality scores and update learning memory
+      const quality = await computeQualityScores(this.env, { days: 90 });
+      await storeLearningMemory(quality.learningMemory, this.env);
+      console.log('[Orchestrator] ✓ Learning memory updated');
+
+      return { measurements, quality };
+    } catch (error) {
+      console.warn('[Orchestrator] Feedback loop failed:', error.message);
+      return null;
+    }
+  }
+
+  async loadPriorBatches() {
+    try {
+      const list = await this.env.KV_HISTORY.list({ prefix: 'recommendations:', limit: 10 });
+      const batches = [];
+      for (const key of list.keys) {
+        const batch = await this.env.KV_HISTORY.get(key.name, 'json');
+        if (batch) batches.push(batch);
+      }
+      return batches;
+    } catch (error) {
+      console.warn('[Orchestrator] Failed to load prior batches for dedup:', error.message);
+      return [];
+    }
+  }
+
+  async storeRecommendations(recommendations, consolidatedData) {
+    try {
+      const recommendationBatch = {
+        id: `batch-${Date.now()}`,
+        recommendations,
+        consolidatedDataId: consolidatedData.id || `data-${Date.now()}`,
+        createdAt: new Date().toISOString(),
+        status: 'active'
+      };
+
+      await this.env.KV_HISTORY.put(
+        `recommendations:${recommendationBatch.id}`,
+        JSON.stringify(recommendationBatch),
+        { expirationTtl: 86400 * 90 } // 90 days
+      );
+
+      console.log(`[Orchestrator] Stored ${recommendations.length} recommendations for tracking`);
+    } catch (error) {
+      console.error('[Orchestrator] Failed to store recommendations:', error);
+    }
+  }
+
+  /**
+   * Store intelligence results in KV_ANALYTICS for dashboard visualization (Phase 4)
+   */
+  async storeIntelligenceForDashboard(consolidatedData, clusters, opportunities, trends) {
+    try {
+      const ttl = { expirationTtl: 86400 * 7 }; // 7 days
+      await Promise.all([
+        this.env.KV_ANALYTICS.put('latest-consolidated', JSON.stringify(consolidatedData), ttl),
+        this.env.KV_ANALYTICS.put('latest-clusters', JSON.stringify(clusters), ttl),
+        this.env.KV_ANALYTICS.put('latest-opportunities', JSON.stringify(opportunities), ttl),
+        this.env.KV_ANALYTICS.put('latest-trends', JSON.stringify(trends), ttl)
+      ]);
+    } catch (error) {
+      console.warn('[Orchestrator] Failed to store intelligence for dashboard:', error.message);
+    }
+  }
+
+  /**
+   * Store AI analysis result in KV_ANALYTICS for dashboard visualization (Phase 4)
+   */
+  async storeAIResultForDashboard(analysisResult) {
+    try {
+      await this.env.KV_ANALYTICS.put(
+        'latest-ai-result',
+        JSON.stringify(analysisResult),
+        { expirationTtl: 86400 * 7 } // 7 days
+      );
+    } catch (error) {
+      console.warn('[Orchestrator] Failed to store AI result for dashboard:', error.message);
+    }
+  }
+
+  async runNotifications(analysis, contacts) {
+    const { dispatchNotifications, parseContactsFromEnv } = await import('../notifications/index.js');
+
+    const notificationContacts = contacts || parseContactsFromEnv(this.env);
+    const contactConfig = {
+      email: {
+        enabled: this.env.NOTIFY_EMAIL === 'true',
+        recipient: this.env.WEBMASTER_EMAIL
+      },
+      whatsapp: {
+        enabled: this.env.NOTIFY_WHATSAPP === 'true',
+        phoneNumber: this.env.WEBMASTER_WHATSAPP
+      },
+      slack: {
+        enabled: this.env.NOTIFY_SLACK === 'true',
+        webhookUrl: this.env.SLACK_WEBHOOK_URL,
+        channel: this.env.SLACK_CHANNEL
+      }
+    };
+
+    return await dispatchNotifications(this.env, analysis.recommendations, {}, contactConfig);
+  }
+
+  async getWorkflowStatus(workflowId) {
+    // Simple implementation - in a real system this would track running workflows
+    return { status: 'unknown', workflowId };
+  }
+
+  async cancelWorkflow(workflowId) {
+    // Simple implementation
+    return { cancelled: true, workflowId };
+  }
+}
+
+export function createAnalyticsOrchestrator(env) {
+  return new AnalyticsOrchestrator(env);
+}

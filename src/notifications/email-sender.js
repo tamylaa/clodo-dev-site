@@ -13,7 +13,7 @@
  * @param {string} textBody - Plain text email body
  * @param {Object} env - Cloudflare environment
  */
-export async function sendEmailNotification(config, recipientEmail, htmlBody, textBody, env) {
+export async function sendEmailNotification(config, recipientEmail, htmlBody, textBody, _env) {
   try {
     switch (config.provider?.toLowerCase()) {
       case 'sendgrid':

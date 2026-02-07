@@ -1,18 +1,30 @@
 /**
  * Data Consolidation Engine
- * Normalizes and layers data from multiple sources
+ * Normalizes, layers, and cross-references multi-dimensional data from all sources.
+ * Produces a rich consolidated dataset for analysis engines and AI prompt construction.
  */
 
 export async function consolidateData(extractionResults, env) {
   const { gsc, bing, cloudflare } = extractionResults;
 
-  // Extract summaries from each source
-  const gscSummary = gsc && !gsc.error ? extractGSCSummary(gsc) : null;
-  const bingSummary = bing && !bing.error ? extractBingSummary(bing) : null;
-  const cfSummary = cloudflare && !cloudflare.error ? extractCloudFlareSummary(cloudflare) : null;
+  const hasGsc = gsc && !gsc.error;
+  const hasBing = bing && !bing.error;
+  const hasCf = cloudflare && !cloudflare.error;
 
-  // Build overall summary
-  const summary = buildSummary(gscSummary, bingSummary, cfSummary);
+  // ── Source summaries ──────────────────────────────────────────────────
+  const gscSummary = hasGsc ? extractGSCSummary(gsc) : null;
+  const bingSummary = hasBing ? extractBingSummary(bing) : null;
+  const cfSummary = hasCf ? extractCloudFlareSummary(cloudflare) : null;
+
+  // ── Cross-dimensional analysis ────────────────────────────────────────
+  const deviceBreakdown = hasGsc ? buildDeviceBreakdown(gsc) : null;
+  const geoBreakdown = hasGsc ? buildGeoBreakdown(gsc) : null;
+  const queryPageMapping = hasGsc ? buildQueryPageMapping(gsc) : null;
+  const dailyTrends = buildDailyTrends(hasGsc ? gsc : null, hasCf ? cloudflare : null, hasBing ? bing : null);
+  const searchAppearances = hasGsc && gsc.searchAppearance ? gsc.searchAppearance : [];
+
+  // ── Top-level summary ─────────────────────────────────────────────────
+  const summary = buildSummary(gscSummary, bingSummary, cfSummary, dailyTrends);
 
   const consolidated = {
     timestamp: new Date().toISOString(),
@@ -21,23 +33,43 @@ export async function consolidateData(extractionResults, env) {
       end: new Date().toISOString()
     },
     summary,
-    gsc: gsc && !gsc.error ? gsc : null,
-    bing: bing && !bing.error ? bing : null,
-    cloudflare: cloudflare && !cloudflare.error ? cloudflare : null,
+
+    // Cross-dimensional insights
+    deviceBreakdown,
+    geoBreakdown,
+    queryPageMapping,
+    dailyTrends,
+    searchAppearances,
+
+    // Raw source data (for downstream analysis engines)
+    gsc: hasGsc ? gsc : null,
+    bing: hasBing ? bing : null,
+    cloudflare: hasCf ? cloudflare : null,
+
     metadata: {
       extractedAt: new Date().toISOString(),
       dataAgeInHours: 0,
-      sourceCount: [gsc && !gsc.error, bing && !bing.error, cloudflare && !cloudflare.error].filter(Boolean).length
+      sourceCount: [hasGsc, hasBing, hasCf].filter(Boolean).length,
+      dimensions: {
+        gscQueries: hasGsc ? (gsc.queries?.length || 0) : 0,
+        gscPages: hasGsc ? (gsc.pages?.length || 0) : 0,
+        gscQueryPagePairs: hasGsc ? (gsc.queryPageMap?.length || 0) : 0,
+        gscDays: hasGsc ? (gsc.dailyTotals?.length || 0) : 0,
+        bingQueries: hasBing ? (bing.queries?.length || 0) : 0,
+        bingDays: hasBing ? (bing.dateSeries?.length || 0) : 0,
+        cfTopPages: hasCf ? (cloudflare.topPages?.length || 0) : 0,
+        cfCountries: hasCf ? (cloudflare.topCountries?.length || 0) : 0
+      }
     }
   };
 
   return consolidated;
 }
 
+// ─── GSC Summary ────────────────────────────────────────────────────────────
+
 function extractGSCSummary(gsc) {
-  if (!gsc.queries || gsc.queries.length === 0) {
-    return null;
-  }
+  if (!gsc.queries || gsc.queries.length === 0) return null;
 
   const topQueries = gsc.queries
     .sort((a, b) => b.impressions - a.impressions)
@@ -46,64 +78,254 @@ function extractGSCSummary(gsc) {
 
   const avgCTR = gsc.queries.reduce((sum, q) => sum + q.ctr, 0) / gsc.queries.length;
   const avgPosition = gsc.queries.reduce((sum, q) => sum + q.position, 0) / gsc.queries.length;
+  const totalClicks = gsc.queries.reduce((sum, q) => sum + q.clicks, 0);
+  const totalImpressions = gsc.queries.reduce((sum, q) => sum + q.impressions, 0);
 
   const lowPerformingPages = (gsc.pages || [])
-    .filter(p => p.ctr < 0.02)
-    .map(p => p.page);
+    .filter(p => p.ctr < 0.02 && p.impressions > 50)
+    .sort((a, b) => b.impressions - a.impressions)
+    .map(p => ({ page: p.page, impressions: p.impressions, ctr: p.ctr, position: p.position }));
+
+  const highImpLowCtr = gsc.queries
+    .filter(q => q.impressions > 100 && q.ctr < 0.03)
+    .sort((a, b) => b.impressions - a.impressions)
+    .slice(0, 20)
+    .map(q => ({ query: q.query, impressions: q.impressions, ctr: q.ctr, position: q.position }));
+
+  const strikingDistance = gsc.queries
+    .filter(q => q.position >= 4 && q.position <= 15 && q.impressions > 50)
+    .sort((a, b) => a.position - b.position)
+    .slice(0, 20)
+    .map(q => ({ query: q.query, position: q.position, impressions: q.impressions, clicks: q.clicks }));
 
   return {
     topQueries,
     avgCTR: parseFloat(avgCTR.toFixed(4)),
     avgPosition: parseFloat(avgPosition.toFixed(1)),
-    lowPerformingPages
+    totalClicks,
+    totalImpressions,
+    lowPerformingPages,
+    highImpLowCtr,
+    strikingDistance,
+    queryCount: gsc.queries.length,
+    pageCount: (gsc.pages || []).length
   };
 }
 
+// ─── Bing Summary ───────────────────────────────────────────────────────────
+
 function extractBingSummary(bing) {
-  if (!bing.queries || bing.queries.length === 0) {
-    return null;
-  }
+  if (!bing.queries || bing.queries.length === 0) return null;
 
   const topQueries = bing.queries
-    .sort((a, b) => b.clicks - a.clicks)
+    .sort((a, b) => (b.clicks || 0) - (a.clicks || 0))
     .slice(0, 5)
     .map(q => q.query);
 
   const avgCTR = bing.queries.reduce((sum, q) => sum + q.ctr, 0) / bing.queries.length;
+  const totalClicks = bing.queries.reduce((sum, q) => sum + q.clicks, 0);
+  const totalImpressions = bing.queries.reduce((sum, q) => sum + q.impressions, 0);
 
   return {
     topQueries,
     avgCTR: parseFloat(avgCTR.toFixed(4)),
-    trafficBreakdown: bing.traffic
+    totalClicks,
+    totalImpressions,
+    trafficBreakdown: bing.traffic,
+    dateSeries: bing.dateSeries || [],
+    pageStats: bing.pageStats || []
   };
 }
+
+// ─── Cloudflare Summary ─────────────────────────────────────────────────────
 
 function extractCloudFlareSummary(cloudflare) {
   return {
-    totalRequests: cloudflare.traffic.requests,
-    pageViews: cloudflare.traffic.pageViews,
-    visitors: cloudflare.traffic.visitors,
-    bounceRate: cloudflare.traffic.bounceRate,
-    cacheHitRate: cloudflare.cacheStats.cacheHitRate
+    totalRequests: cloudflare.traffic?.requests || 0,
+    pageViews: cloudflare.traffic?.pageViews || 0,
+    visitors: cloudflare.traffic?.visitors || 0,
+    bounceRate: cloudflare.traffic?.bounceRate || 0,
+    dataTransferred: cloudflare.traffic?.dataTransferred || 0,
+    cacheHitRate: cloudflare.cacheStats?.cacheHitRate || 0,
+    topPages: (cloudflare.topPages || []).slice(0, 20),
+    topCountries: (cloudflare.topCountries || []).slice(0, 15),
+    dailyTraffic: cloudflare.dailyTraffic || []
   };
 }
 
-function buildSummary(gscSummary, bingSummary, cfSummary) {
-  const topPerformingPages = extractTopPerformingPages(gscSummary, bingSummary);
-  const lowPerformingPages = gscSummary?.lowPerformingPages || [];
+// ─── Device Breakdown (from GSC query×device) ──────────────────────────────
+
+function buildDeviceBreakdown(gsc) {
+  const deviceData = gsc.queryDeviceMap || [];
+  if (deviceData.length === 0) return null;
+
+  const byDevice = {};
+  for (const row of deviceData) {
+    const device = row.device || 'UNKNOWN';
+    if (!byDevice[device]) {
+      byDevice[device] = { clicks: 0, impressions: 0, ctrSum: 0, posSum: 0, count: 0 };
+    }
+    byDevice[device].clicks += row.clicks;
+    byDevice[device].impressions += row.impressions;
+    byDevice[device].ctrSum += row.ctr;
+    byDevice[device].posSum += row.position;
+    byDevice[device].count++;
+  }
+
+  return Object.entries(byDevice).map(([device, data]) => ({
+    device,
+    clicks: data.clicks,
+    impressions: data.impressions,
+    avgCTR: data.count > 0 ? parseFloat((data.ctrSum / data.count).toFixed(4)) : 0,
+    avgPosition: data.count > 0 ? parseFloat((data.posSum / data.count).toFixed(1)) : 0,
+    queryCount: data.count
+  })).sort((a, b) => b.impressions - a.impressions);
+}
+
+// ─── Geo Breakdown (from GSC query×country + page×country) ────────────────
+
+function buildGeoBreakdown(gsc) {
+  const countryData = gsc.queryCountryMap || [];
+  if (countryData.length === 0) return null;
+
+  const byCountry = {};
+  for (const row of countryData) {
+    const country = row.country || 'ZZ';
+    if (!byCountry[country]) {
+      byCountry[country] = { clicks: 0, impressions: 0, ctrSum: 0, posSum: 0, count: 0 };
+    }
+    byCountry[country].clicks += row.clicks;
+    byCountry[country].impressions += row.impressions;
+    byCountry[country].ctrSum += row.ctr;
+    byCountry[country].posSum += row.position;
+    byCountry[country].count++;
+  }
+
+  return Object.entries(byCountry)
+    .map(([country, data]) => ({
+      country,
+      clicks: data.clicks,
+      impressions: data.impressions,
+      avgCTR: data.count > 0 ? parseFloat((data.ctrSum / data.count).toFixed(4)) : 0,
+      avgPosition: data.count > 0 ? parseFloat((data.posSum / data.count).toFixed(1)) : 0,
+      queryCount: data.count
+    }))
+    .sort((a, b) => b.impressions - a.impressions)
+    .slice(0, 30);
+}
+
+// ─── Query → Page Mapping (from GSC query×page) ────────────────────────────
+
+function buildQueryPageMapping(gsc) {
+  const qpData = gsc.queryPageMap || [];
+  if (qpData.length === 0) return null;
+
+  // Group by query — which pages rank for each keyword?
+  const byQuery = {};
+  for (const row of qpData) {
+    const q = row.query;
+    if (!byQuery[q]) byQuery[q] = [];
+    byQuery[q].push({
+      page: row.page,
+      clicks: row.clicks,
+      impressions: row.impressions,
+      ctr: row.ctr,
+      position: row.position
+    });
+  }
+
+  // Identify cannibalization: queries with multiple ranking pages
+  const cannibalization = [];
+  for (const [query, pages] of Object.entries(byQuery)) {
+    if (pages.length >= 2) {
+      const sorted = pages.sort((a, b) => a.position - b.position);
+      cannibalization.push({
+        query,
+        pages: sorted.slice(0, 5),
+        pageCount: pages.length,
+        totalImpressions: pages.reduce((s, p) => s + p.impressions, 0)
+      });
+    }
+  }
+
+  return {
+    totalPairs: qpData.length,
+    uniqueQueries: Object.keys(byQuery).length,
+    cannibalization: cannibalization
+      .sort((a, b) => b.totalImpressions - a.totalImpressions)
+      .slice(0, 20)
+  };
+}
+
+// ─── Daily Trends (merged from all sources) ────────────────────────────────
+
+function buildDailyTrends(gsc, cloudflare, bing) {
+  const dateMap = {};
+
+  // GSC daily totals
+  if (gsc?.dailyTotals) {
+    for (const day of gsc.dailyTotals) {
+      if (!dateMap[day.date]) dateMap[day.date] = {};
+      dateMap[day.date].gsc = {
+        clicks: day.clicks,
+        impressions: day.impressions,
+        ctr: day.ctr,
+        position: day.position
+      };
+    }
+  }
+
+  // Cloudflare daily traffic
+  if (cloudflare?.dailyTraffic) {
+    for (const day of cloudflare.dailyTraffic) {
+      if (!dateMap[day.date]) dateMap[day.date] = {};
+      dateMap[day.date].cloudflare = {
+        requests: day.requests,
+        bytes: day.bytes
+      };
+    }
+  }
+
+  // Bing date series
+  if (bing?.dateSeries) {
+    for (const day of bing.dateSeries) {
+      if (!dateMap[day.date]) dateMap[day.date] = {};
+      dateMap[day.date].bing = {
+        clicks: day.clicks,
+        impressions: day.impressions,
+        ctr: day.ctr,
+        position: day.position
+      };
+    }
+  }
+
+  return Object.entries(dateMap)
+    .map(([date, sources]) => ({ date, ...sources }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+// ─── Top-Level Summary ──────────────────────────────────────────────────────
+
+function buildSummary(gscSummary, bingSummary, cfSummary, dailyTrends) {
+  // Merge top queries from both search engines
   const topQueries = [
     ...(gscSummary?.topQueries || []),
     ...(bingSummary?.topQueries || [])
   ].filter((v, i, a) => a.indexOf(v) === i).slice(0, 15);
 
+  // Top performing pages (from GSC pages data)
+  const topPerformingPages = gscSummary?.lowPerformingPages
+    ? gscSummary.lowPerformingPages.slice(0, 10).map(p => p.page)
+    : [];
+
+  // Low performing pages (high impressions, low CTR)
+  const lowPerformingPages = (gscSummary?.lowPerformingPages || []).map(p => p.page);
+
   const avgCTR = gscSummary?.avgCTR || 0;
   const avgPosition = gscSummary?.avgPosition || 0;
 
-  // Determine traffic trend
-  let trafficTrend = 'stable';
-  if (cfSummary && cfSummary.pageViews > 5000) {
-    trafficTrend = 'increasing'; // Placeholder
-  }
+  // Compute traffic trend from daily data
+  const trafficTrend = computeTrafficTrend(dailyTrends);
 
   return {
     topPerformingPages,
@@ -111,18 +333,44 @@ function buildSummary(gscSummary, bingSummary, cfSummary) {
     topQueries,
     trafficTrend,
     avgCTR,
-    avgPosition
+    avgPosition,
+    totalClicks: (gscSummary?.totalClicks || 0) + (bingSummary?.totalClicks || 0),
+    totalImpressions: (gscSummary?.totalImpressions || 0) + (bingSummary?.totalImpressions || 0),
+    strikingDistance: gscSummary?.strikingDistance || [],
+    highImpLowCtr: gscSummary?.highImpLowCtr || [],
+    cfPageViews: cfSummary?.pageViews || 0,
+    cfVisitors: cfSummary?.visitors || 0,
+    cfCacheHitRate: cfSummary?.cacheHitRate || 0
   };
 }
 
-function extractTopPerformingPages(gscSummary, bingSummary) {
-  if (!gscSummary || !gscSummary.pages) {
-    return [];
-  }
+// ─── Traffic Trend Computation ──────────────────────────────────────────────
 
-  // Placeholder - would need full pages data
-  return [];
+function computeTrafficTrend(dailyTrends) {
+  if (!dailyTrends || dailyTrends.length < 7) return 'insufficient_data';
+
+  // Compare last 7 days to previous 7 days using GSC clicks
+  const sorted = [...dailyTrends].sort((a, b) => a.date.localeCompare(b.date));
+  const recent = sorted.slice(-7);
+  const previous = sorted.slice(-14, -7);
+
+  if (previous.length < 7) return 'insufficient_data';
+
+  const recentSum = recent.reduce((s, d) => s + (d.gsc?.clicks || 0) + (d.cloudflare?.requests || 0), 0);
+  const previousSum = previous.reduce((s, d) => s + (d.gsc?.clicks || 0) + (d.cloudflare?.requests || 0), 0);
+
+  if (previousSum === 0) return 'no_baseline';
+
+  const changeRate = (recentSum - previousSum) / previousSum;
+
+  if (changeRate > 0.15) return 'increasing';
+  if (changeRate > 0.05) return 'slightly_increasing';
+  if (changeRate < -0.15) return 'decreasing';
+  if (changeRate < -0.05) return 'slightly_decreasing';
+  return 'stable';
 }
+
+// ─── Helpers ────────────────────────────────────────────────────────────────
 
 function getPeriodStart() {
   const date = new Date();

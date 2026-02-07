@@ -12,7 +12,7 @@
  */
 export async function storeAnalysisResult(kv, analysisResult, options = {}) {
   const {
-    namespace = 'analytics',
+    namespace: _namespace = 'analytics',
     ttl = 86400 * 30  // 30 days default
   } = options;
 

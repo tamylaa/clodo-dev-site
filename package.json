@@ -7,13 +7,21 @@
   "scripts": {
     "setup": "node generate-service.mjs && npm install",
     "dev": "wrangler dev --config config/wrangler.toml",
+    "dev:wrangler": "npx wrangler dev -c config/wrangler.toml",
+    "start-and-test": "node scripts/start-and-test.mjs",
+    "test:endpoints": "node scripts/test-endpoints.mjs",
+    "test:api-flow": "node scripts/manual-api-test.mjs",
+    "validate": "node scripts/validate-local.mjs",
+    "validate:env": "node scripts/validate-local.mjs --env-check",
+    "validate:no-trigger": "node scripts/validate-local.mjs --skip-trigger",
     "deploy": "wrangler deploy --config config/wrangler.toml",
-    "test": "node --test tests/**/*.test.mjs",
-    "test:watch": "node --watch --test tests/**/*.test.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:ui": "vitest --ui",
     "extract": "node src/cli/extract.mjs",
     "analyze": "node src/cli/analyze.mjs",
-    "build": "npm run validate",
-    "validate": "node src/cli/validate.mjs",
+    "setup:gsc": "node setup-service-account.mjs",
+    "build": "npm run test",
     "lint": "eslint src/"
   },
   "keywords": [
@@ -28,12 +36,16 @@
   "license": "MIT",
   "dependencies": {
     "@anthropic-ai/sdk": "^0.24.0",
-    "@tamyla/clodo-framework": "^4.0.11",
+    "@tamyla/clodo-framework": "^4.4.1",
     "dotenv": "^16.4.5",
+    "googleapis": "^139.0.0",
     "node-fetch": "^3.3.2",
+    "open": "^10.1.0",
     "openai": "^4.52.0"
   },
   "devDependencies": {
+    "@vitest/ui": "^4.0.18",
+    "vitest": "^4.0.18",
     "wrangler": "^3.57.0"
   },
   "engines": {

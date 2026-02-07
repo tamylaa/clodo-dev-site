@@ -53,6 +53,83 @@ router.get('/api/metrics', handleAPIRequest);
 router.get('/api/insights', handleAPIRequest);
 
 /**
+ * Data management endpoints
+ */
+router.get('/api/data-status', async (req, env) => {
+  const token = req.headers.get('Authorization');
+  if (!token || !await verifyAdminToken(token, env)) {
+    return new Response('Unauthorized', { status: 401 });
+  }
+
+  const { getDataStatus } = await import('../storage/data-catalog.mjs');
+  const status = await getDataStatus(env);
+
+  return new Response(JSON.stringify(status), {
+    headers: { 'Content-Type': 'application/json' }
+  });
+});
+
+router.get('/api/storage-report', async (req, env) => {
+  const token = req.headers.get('Authorization');
+  if (!token || !await verifyAdminToken(token, env)) {
+    return new Response('Unauthorized', { status: 401 });
+  }
+
+  const { getStorageReport } = await import('../storage/data-lifecycle.mjs');
+  const report = await getStorageReport(env);
+
+  return new Response(JSON.stringify(report), {
+    headers: { 'Content-Type': 'application/json' }
+  });
+});
+
+router.post('/admin/backfill', async (req, env) => {
+  const token = req.headers.get('Authorization');
+  if (!token || !await verifyAdminToken(token, env)) {
+    return new Response('Unauthorized', { status: 401 });
+  }
+
+  const body = await req.json().catch(() => ({}));
+  const { createAnalyticsOrchestrator } = await import('../ai/analytics-orchestrator.mjs');
+  const orchestrator = createAnalyticsOrchestrator(env);
+  const result = await orchestrator.executeWorkflow('backfill', body);
+
+  return new Response(JSON.stringify({ success: true, result }), {
+    headers: { 'Content-Type': 'application/json' }
+  });
+});
+
+router.post('/admin/lifecycle', async (req, env) => {
+  const token = req.headers.get('Authorization');
+  if (!token || !await verifyAdminToken(token, env)) {
+    return new Response('Unauthorized', { status: 401 });
+  }
+
+  const body = await req.json().catch(() => ({}));
+  const { createAnalyticsOrchestrator } = await import('../ai/analytics-orchestrator.mjs');
+  const orchestrator = createAnalyticsOrchestrator(env);
+  const result = await orchestrator.executeWorkflow('lifecycle', body);
+
+  return new Response(JSON.stringify({ success: true, result }), {
+    headers: { 'Content-Type': 'application/json' }
+  });
+});
+
+router.post('/admin/rebuild-catalog', async (req, env) => {
+  const token = req.headers.get('Authorization');
+  if (!token || !await verifyAdminToken(token, env)) {
+    return new Response('Unauthorized', { status: 401 });
+  }
+
+  const { rebuildAllCatalogs } = await import('../storage/data-catalog.mjs');
+  const result = await rebuildAllCatalogs(env, env.R2_ANALYTICS);
+
+  return new Response(JSON.stringify({ success: true, result }), {
+    headers: { 'Content-Type': 'application/json' }
+  });
+});
+
+/**
  * Admin endpoints
  */
 router.post('/admin/cache/clear', async (req, env) => {
@@ -76,30 +153,78 @@ router.post('/admin/cache/clear', async (req, env) => {
 });
 
 /**
- * Scheduled handler - runs every 6 hours
+ * Scheduled handler — differentiates between cron patterns:
+ *   "0 9 * * *"   → Daily extraction + analysis
+ *   "0 3 * * 7"   → Weekly re-validation + lifecycle rollups
+ *   "0 4 1 * *"   → Monthly deep cleanup + archive
  */
 export async function scheduled(event, env, ctx) {
-  console.log('[Scheduled] Running analytics extraction and analysis');
-  
+  const cron = event.cron;
+  console.log(`[Scheduled] Triggered by cron: ${cron}`);
+
   try {
-    // Extract data from all sources
-    await handleExtractRequest(new Request('http://localhost/extract', {
-      method: 'POST',
-      body: JSON.stringify({ source: 'all' })
-    }), env);
+    if (cron === '0 3 * * 7') {
+      // ── Weekly: lifecycle rollups + re-validation ────────────────────
+      console.log('[Scheduled] Running weekly lifecycle management...');
+      const { createAnalyticsOrchestrator } = await import('../ai/analytics-orchestrator.mjs');
+      const orchestrator = createAnalyticsOrchestrator(env);
+      await orchestrator.executeWorkflow('lifecycle', { dryRun: false });
+      console.log('[Scheduled] ✓ Weekly lifecycle complete');
 
-    // Run AI analysis on consolidated data
-    await handleAnalyzeRequest(new Request('http://localhost/analyze', {
-      method: 'POST'
-    }), env);
+    } else if (cron === '0 4 1 * *') {
+      // ── Monthly: deep cleanup + archive ─────────────────────────────
+      console.log('[Scheduled] Running monthly deep cleanup...');
+      const { createAnalyticsOrchestrator } = await import('../ai/analytics-orchestrator.mjs');
+      const orchestrator = createAnalyticsOrchestrator(env);
+      await orchestrator.executeWorkflow('lifecycle', { dryRun: false, deep: true });
+      console.log('[Scheduled] ✓ Monthly cleanup complete');
 
-    console.log('[Scheduled] Analytics cycle completed successfully');
+    } else {
+      // ── Daily: extraction + analysis (default) ──────────────────────
+      console.log('[Scheduled] Running daily analytics extraction and analysis');
+
+      // Check if backfill is needed (first run or gaps)
+      const { getBackfillStatus } = await import('../storage/data-catalog.mjs');
+      const backfillStatus = await getBackfillStatus(env);
+
+      if (backfillStatus.state === 'running' || backfillStatus.state === 'idle') {
+        // Run backfill iteration first
+        const { getDataStatus } = await import('../storage/data-catalog.mjs');
+        const status = await getDataStatus(env);
+        const needsBackfill = !status.sources.gsc?.catalog?.latest;
+
+        if (needsBackfill || backfillStatus.state === 'running') {
+          console.log('[Scheduled] Running backfill iteration...');
+          const { runBackfillIteration } = await import('../extractors/backfill-manager.mjs');
+          const result = await runBackfillIteration(env);
+          console.log(`[Scheduled] Backfill: ${result.progress}% — ${result.message}`);
+
+          if (!result.done) {
+            // Backfill not complete — skip full analysis this cycle
+            return;
+          }
+        }
+      }
+
+      // Normal daily pipeline
+      await handleExtractRequest(new Request('http://localhost/extract', {
+        method: 'POST',
+        body: JSON.stringify({ source: 'all' })
+      }), env);
+
+      await handleAnalyzeRequest(new Request('http://localhost/analyze', {
+        method: 'POST'
+      }), env);
+
+      console.log('[Scheduled] ✓ Daily analytics cycle completed');
+    }
+
   } catch (error) {
-    console.error('[Scheduled] Analytics cycle failed:', error);
-    
-    // Store error for monitoring
-    await env.KV_CACHE.put('last-error', JSON.stringify({
+    console.error('[Scheduled] Cycle failed:', error);
+
+    await env.KV_ANALYTICS.put('last-error', JSON.stringify({
       error: error.message,
+      cron,
       timestamp: new Date().toISOString(),
       stack: error.stack
     }));
