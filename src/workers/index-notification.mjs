@@ -659,7 +659,8 @@ async function handleDashboardActions(request, env) {
       const actionTracker = createActionTracker(env);
       await actionTracker.trackActionTaken(recId, {
         type: body.type || 'manual',
-        description: body.description || 'Started from dashboard'
+        description: body.description || 'Started from dashboard',
+        title: body.title || undefined
       });
       return new Response(JSON.stringify({ success: true, status: 'acted' }), {
         headers: { 'Content-Type': 'application/json' }

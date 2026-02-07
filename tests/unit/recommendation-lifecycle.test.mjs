@@ -354,4 +354,77 @@ describe('Recommendation Lifecycle', () => {
       expect(showDismiss).toBe(true);
     });
   });
+
+  describe('Computed insights (ad-hoc recommendations)', () => {
+    it('should auto-create a batch when acting on an unknown recommendation ID', async () => {
+      // Computed insights have IDs like "insight-ctr-crisis" but no pre-existing batch
+      const insightId = 'insight-ctr-crisis';
+
+      // Start working on an insight that doesn't exist in any batch
+      await tracker.trackActionTaken(insightId, {
+        type: 'manual',
+        description: 'Rewriting meta descriptions',
+        title: 'Fix Your Search Snippets'
+      });
+
+      // The action tracker should have auto-created a batch
+      const rec = await tracker.getRecommendation(insightId);
+      expect(rec).toBeTruthy();
+      expect(rec.status).toBe('acted');
+      expect(rec.title).toBe('Fix Your Search Snippets');
+      expect(rec.source).toBe('computed-insight');
+    });
+
+    it('should allow full lifecycle on auto-created records', async () => {
+      const insightId = 'insight-page1-keywords';
+
+      // Start
+      await tracker.trackActionTaken(insightId, {
+        type: 'manual',
+        description: 'Working on titles',
+        title: 'Optimize Titles for Page-1 Keywords'
+      });
+
+      // Add progress
+      const note = await tracker.addProgressNote(insightId, 'Rewrote 3 titles');
+      expect(note).toBeTruthy();
+      expect(note.text).toBe('Rewrote 3 titles');
+
+      // Complete
+      await tracker.trackActionCompleted(insightId, { notes: 'All titles updated' });
+
+      const rec = await tracker.getRecommendation(insightId);
+      expect(rec.status).toBe('completed');
+      expect(rec.completedAt).toBeTruthy();
+      expect(rec.progressNotes).toHaveLength(1);
+    });
+
+    it('should auto-create when dismissing an unknown recommendation', async () => {
+      const insightId = 'insight-striking-distance';
+
+      await tracker.updateRecommendationStatus(insightId, {
+        status: 'dismissed',
+        dismissedAt: new Date().toISOString(),
+        reason: 'Already handled manually'
+      });
+
+      const rec = await tracker.getRecommendation(insightId);
+      expect(rec).toBeTruthy();
+      expect(rec.status).toBe('dismissed');
+      expect(rec.reason).toBe('Already handled manually');
+    });
+
+    it('should count auto-created recs in the summary', async () => {
+      // Act on two computed insights
+      await tracker.trackActionTaken('insight-a', { type: 'manual', title: 'Insight A' });
+      await tracker.trackActionCompleted('insight-a', { notes: 'Done' });
+
+      await tracker.trackActionTaken('insight-b', { type: 'manual', title: 'Insight B' });
+
+      // Check active recommendations
+      const active = await tracker.getActiveRecommendations();
+      expect(active.find(r => r.id === 'insight-b')).toBeTruthy();
+      expect(active.find(r => r.id === 'insight-a')).toBeUndefined(); // completed
+    });
+  });
 });

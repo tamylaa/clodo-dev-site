@@ -1290,6 +1290,10 @@ export function renderDashboard(analyticsData = {}) {
       btn.disabled = true;
       btn.textContent = '⏳...';
 
+      // Find the parent card (works for both .action-item and .insight-card)
+      const card = btn.closest('.action-item') || btn.closest('.insight-card');
+      const cardTitle = card ? (card.querySelector('.action-title') || card.querySelector('.insight-title'))?.textContent : '';
+
       try {
         let body = {};
         if (action === 'complete') {
@@ -1302,7 +1306,7 @@ export function renderDashboard(analyticsData = {}) {
           body = { reason };
         } else if (action === 'start') {
           const desc = prompt('Brief description of what you plan to do (optional):') || 'Started from dashboard';
-          body = { description: desc };
+          body = { description: desc, title: cardTitle };
         }
 
         const resp = await fetch('/dashboard/actions/' + action + '/' + recId, {
@@ -1314,7 +1318,6 @@ export function renderDashboard(analyticsData = {}) {
 
         if (result.success) {
           // Update the card visually
-          const card = btn.closest('.action-item');
           if (card) {
             const badge = card.querySelector('.rec-status-badge');
             const statusMap = { start: 'acted', complete: 'completed', dismiss: 'dismissed' };
@@ -1380,17 +1383,17 @@ export function renderDashboard(analyticsData = {}) {
         const result = await resp.json();
 
         if (result.success) {
-          // Add note to the card
-          const card = btn.closest('.action-item');
+          // Add note to the card (works for both .action-item and .insight-card)
+          const card = btn.closest('.action-item') || btn.closest('.insight-card');
           let notesContainer = card.querySelector('.rec-progress-notes');
           if (!notesContainer) {
             notesContainer = document.createElement('div');
             notesContainer.className = 'rec-progress-notes';
             notesContainer.innerHTML = '<div style="font-size: 0.75rem; font-weight: 600; color: var(--text-light); margin-bottom: 0.3rem;">📝 Progress Notes</div>';
-            const outcome = card.querySelector('.action-outcome');
+            const outcome = card.querySelector('.action-outcome') || card.querySelector('.insight-evidence');
             if (outcome) { outcome.after(notesContainer); }
             else {
-              const steps = card.querySelector('.action-steps');
+              const steps = card.querySelector('.action-steps') || card.querySelector('.insight-actions');
               if (steps) steps.after(notesContainer);
             }
           }
@@ -1682,7 +1685,7 @@ function renderActionPlan(recommendations, computedInsights, opportunities, cons
 
   // Data-driven computed insights (always available when data exists)
   const insightCards = computedInsights?.insights?.length
-    ? computedInsights.insights.map(renderInsightCard).join('')
+    ? computedInsights.insights.map(insight => renderInsightCard(insight, recStatusMap)).join('')
     : '';
 
   if (!aiSection && !insightCards) {
@@ -1788,7 +1791,7 @@ function renderAIRecommendations(recommendations, recStatusMap = new Map()) {
   return recommendations.map(renderActionItem).join('');
 }
 
-function renderInsightCard(insight) {
+function renderInsightCard(insight, recStatusMap = new Map()) {
   const severityStyles = {
     critical: { bg: '#fef2f2', color: '#dc2626', label: 'Critical' },
     high: { bg: '#fffbeb', color: '#d97706', label: 'High Priority' },
@@ -1797,11 +1800,28 @@ function renderInsightCard(insight) {
   };
   const style = severityStyles[insight.severity] || severityStyles.medium;
 
+  // Lifecycle tracking for computed insights
+  const tracked = insight.id ? (recStatusMap.get(insight.id) || {}) : {};
+  const status = tracked.status || 'generated';
+  const progressNotes = tracked.progressNotes || [];
+  const statusLabels = {
+    generated: '🆕 New', viewed: '👁 Viewed', acted: '🔧 In Progress',
+    completed: '✅ Completed', dismissed: '⏭ Dismissed', expired: '⏰ Expired'
+  };
+  const showStart = ['generated', 'viewed'].includes(status);
+  const showProgress = status === 'acted';
+  const showComplete = status === 'acted';
+  const showDismiss = !['completed', 'dismissed', 'expired'].includes(status);
+  const isResolved = ['completed', 'dismissed', 'expired'].includes(status);
+
   return `
-    <div class="insight-card severity-${insight.severity}">
+    <div class="insight-card severity-${insight.severity}" data-rec-id="${escHtml(insight.id || '')}" data-rec-status="${status}" style="${isResolved ? 'opacity: 0.7;' : ''}">
       <div class="insight-header">
         <div class="insight-title">${escHtml(insight.title)}</div>
-        <span class="insight-severity" style="background: ${style.bg}; color: ${style.color};">${style.label}</span>
+        <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+          <span class="insight-severity" style="background: ${style.bg}; color: ${style.color};">${style.label}</span>
+          ${insight.id ? `<span class="rec-status-badge rec-status-${status}">${statusLabels[status] || status}</span>` : ''}
+        </div>
       </div>
       <div class="insight-why">${escHtml(insight.why)}</div>
       <div class="insight-actions">
@@ -1814,6 +1834,30 @@ function renderInsightCard(insight) {
         `).join('')}
       </div>
       ${insight.evidence ? `<div class="insight-evidence">📊 ${escHtml(insight.evidence)}</div>` : ''}
+      ${progressNotes.length > 0 ? `
+        <div class="rec-progress-notes">
+          <div style="font-size: 0.75rem; font-weight: 600; color: var(--text-light); margin-bottom: 0.3rem;">📝 Progress Notes</div>
+          ${progressNotes.map(note => `
+            <div class="rec-progress-note">
+              <span class="rec-note-time">${formatTimeAgo(note.addedAt)}</span>
+              <span>${escHtml(note.text)}</span>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+      ${insight.id ? `
+        <div class="rec-lifecycle-bar">
+          ${showStart ? `<button class="rec-btn rec-btn-start" onclick="recAction('start', '${escAttr(insight.id)}', this)">🚀 Start Working</button>` : ''}
+          ${showProgress ? `<button class="rec-btn rec-btn-progress" onclick="recAddNote('${escAttr(insight.id)}', this)">📝 Add Note</button>` : ''}
+          ${showComplete ? `<button class="rec-btn rec-btn-complete" onclick="recAction('complete', '${escAttr(insight.id)}', this)">✅ Mark Complete</button>` : ''}
+          ${showDismiss ? `<button class="rec-btn rec-btn-dismiss" onclick="recAction('dismiss', '${escAttr(insight.id)}', this)">⏭ Dismiss</button>` : ''}
+          ${isResolved ? `<span style="font-size: 0.8rem; color: var(--text-light);">
+            ${status === 'completed' ? '🎯 Impact will be measured at 7, 14, and 28 days' : ''}
+            ${status === 'dismissed' ? 'Reason: ' + escHtml(tracked.reason || 'not specified') : ''}
+            ${status === 'expired' ? 'Auto-expired — no action taken' : ''}
+          </span>` : ''}
+        </div>
+      ` : ''}
     </div>
   `;
 }
@@ -2176,6 +2220,7 @@ function computeDataDrivenInsights(scatterData, pageData, sparklineData, geoData
   // Insight 1: CTR Crisis (if applicable)
   if (totalImpressions >= 50 && totalClicks === 0) {
     insights.push({
+      id: 'insight-ctr-crisis',
       severity: 'critical',
       title: 'Fix Your Search Snippets — You\'re Invisible Despite Ranking',
       why: `Google is showing your pages ${totalImpressions} times but nobody clicks. Your page titles and meta descriptions aren't compelling enough to earn clicks. This is the #1 thing holding your site back right now.`,
@@ -2196,6 +2241,7 @@ function computeDataDrivenInsights(scatterData, pageData, sparklineData, geoData
     const keywordList = topOps.map(p => `"${p.query}" (pos ${p.y.toFixed(1)}, ${p.x} imp)`);
 
     insights.push({
+      id: 'insight-page1-keywords',
       severity: 'high',
       title: 'Optimize Titles for Your Page-1 Keywords',
       why: `You have ${page1NoClicks.length} keywords ranking on page 1 with zero clicks. These are your fastest path to traffic — they already rank well, they just need better search snippets.`,
@@ -2218,6 +2264,7 @@ function computeDataDrivenInsights(scatterData, pageData, sparklineData, geoData
     });
 
     insights.push({
+      id: 'insight-critical-pages',
       severity: 'high',
       title: `${criticalPages.length} Pages Need Urgent Attention`,
       why: `These pages are underperforming significantly — declining positions, zero CTR, or both. Without action, they'll continue to lose visibility.`,
@@ -2230,6 +2277,7 @@ function computeDataDrivenInsights(scatterData, pageData, sparklineData, geoData
   const harvestOpps = points.filter(p => p.quadrant === 'HARVEST' || (p.y <= 3 && p.x >= 10));
   if (harvestOpps.length > 0) {
     insights.push({
+      id: 'insight-intent-mismatch',
       severity: 'medium',
       title: 'Top-3 Rankings Not Converting to Clicks',
       why: `You have ${harvestOpps.length} keywords in the top 3 positions that aren't generating clicks. This usually means the search result snippet doesn't match what the searcher is looking for, or competitors have richer snippets (FAQ dropdowns, star ratings, etc).`,
@@ -2247,6 +2295,7 @@ function computeDataDrivenInsights(scatterData, pageData, sparklineData, geoData
   const strikingDistance = points.filter(p => p.y > 10 && p.y <= 20 && p.x >= 5);
   if (strikingDistance.length > 0) {
     insights.push({
+      id: 'insight-striking-distance',
       severity: 'medium',
       title: `${strikingDistance.length} Keywords in Striking Distance (Positions 11-20)`,
       why: `These keywords are just off page 1. Pushing them onto page 1 could dramatically increase visibility and clicks, since page 1 results get ~90% of all clicks.`,
@@ -2264,6 +2313,7 @@ function computeDataDrivenInsights(scatterData, pageData, sparklineData, geoData
   const decliningKeywords = (sparklineData?.sparklines || []).filter(s => s.direction === 'declining' || s.direction === 'slightly_declining');
   if (decliningKeywords.length >= 3) {
     insights.push({
+      id: 'insight-declining-keywords',
       severity: 'medium',
       title: `${decliningKeywords.length} Keywords Are Losing Position`,
       why: `${decliningKeywords.length} keywords show a declining position trend. If this continues, you'll lose impressions and any chance of earning clicks from these terms.`,

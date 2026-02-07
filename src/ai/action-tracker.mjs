@@ -37,6 +37,7 @@ export class ActionTracker {
       actionDetails: actionData,
       actionType: actionData && actionData.type,
       actionDescription: actionData && actionData.description,
+      title: actionData?.title || undefined,
       progressNotes: actionData?.progressNotes || []
     };
 
@@ -285,9 +286,10 @@ export class ActionTracker {
       // Find the recommendation in batches
       const list = await this.env.KV_HISTORY.list({
         prefix: 'recommendations:',
-        limit: 10
+        limit: 20
       });
 
+      let found = false;
       for (const key of list.keys) {
         const batch = await this.env.KV_HISTORY.get(key.name, 'json');
         if (batch) {
@@ -304,9 +306,32 @@ export class ActionTracker {
               expirationTtl: 86400 * 90
             });
 
+            found = true;
             break;
           }
         }
+      }
+
+      // Auto-create a tracking record for computed insights or ad-hoc recommendations
+      if (!found) {
+        const newBatch = {
+          id: `batch-adhoc-${Date.now()}`,
+          recommendations: [{
+            id: recommendationId,
+            title: updates.title || recommendationId,
+            status: 'generated',
+            generatedAt: new Date().toISOString(),
+            source: 'computed-insight',
+            ...updates
+          }],
+          createdAt: new Date().toISOString(),
+          status: 'active'
+        };
+        await this.env.KV_HISTORY.put(
+          `recommendations:${newBatch.id}`,
+          JSON.stringify(newBatch),
+          { expirationTtl: 86400 * 90 }
+        );
       }
     } catch (error) {
       console.error('[ActionTracker] Failed to update recommendation status:', error);
