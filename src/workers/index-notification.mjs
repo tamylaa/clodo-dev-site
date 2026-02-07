@@ -326,7 +326,7 @@ export default {
       }
 
       // Dashboard action routes (no token — accessible from dashboard UI)
-      if (url.pathname.startsWith('/dashboard/') && method === 'POST') {
+      if (url.pathname.startsWith('/dashboard/') && (method === 'POST' || method === 'GET') && url.pathname !== '/dashboard') {
         return await handleDashboardActions(request, env);
       }
 
@@ -649,6 +649,153 @@ async function handleDashboardActions(request, env) {
   }
 
   try {
+    // ── Recommendation lifecycle actions (accessible from dashboard UI) ──
+    // These enable the full Recommendation → Action → Progress → Impact → Closure loop
+
+    // POST /dashboard/actions/start/:id — Start working on a recommendation
+    if (path.startsWith('/dashboard/actions/start/')) {
+      const recId = path.split('/dashboard/actions/start/')[1];
+      const body = await request.json().catch(() => ({}));
+      const actionTracker = createActionTracker(env);
+      await actionTracker.trackActionTaken(recId, {
+        type: body.type || 'manual',
+        description: body.description || 'Started from dashboard'
+      });
+      return new Response(JSON.stringify({ success: true, status: 'acted' }), {
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    // POST /dashboard/actions/progress/:id — Add a progress note
+    if (path.startsWith('/dashboard/actions/progress/')) {
+      const recId = path.split('/dashboard/actions/progress/')[1];
+      const body = await request.json().catch(() => ({}));
+      if (!body.note) {
+        return new Response(JSON.stringify({ error: 'Note text is required' }), {
+          status: 400, headers: { 'Content-Type': 'application/json' }
+        });
+      }
+      const actionTracker = createActionTracker(env);
+      const progressNote = await actionTracker.addProgressNote(recId, body.note);
+      return new Response(JSON.stringify({ success: true, progressNote }), {
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    // POST /dashboard/actions/complete/:id — Mark recommendation as completed (closes the loop)
+    if (path.startsWith('/dashboard/actions/complete/')) {
+      const recId = path.split('/dashboard/actions/complete/')[1];
+      const body = await request.json().catch(() => ({}));
+      const actionTracker = createActionTracker(env);
+      await actionTracker.markActionCompleted(recId, body.notes || '', new Date().toISOString());
+
+      // Phase 5: capture granular baseline for impact attribution
+      try {
+        const { captureGranularBaseline } = await import('../feedback/impact-tracker.mjs');
+        const consolidatedData = await env.KV_ANALYTICS.get('latest-consolidated', 'json') || {};
+        const rec = await actionTracker.getRecommendation(recId);
+        if (rec) {
+          await captureGranularBaseline(rec, consolidatedData, env);
+        }
+      } catch (err) {
+        console.warn('[Dashboard] Granular baseline capture failed (non-critical):', err.message);
+      }
+
+      return new Response(JSON.stringify({
+        success: true,
+        status: 'completed',
+        message: 'Recommendation closed. Impact will be measured automatically at 7, 14, and 28 days.'
+      }), {
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    // POST /dashboard/actions/dismiss/:id — Dismiss a recommendation with reason
+    if (path.startsWith('/dashboard/actions/dismiss/')) {
+      const recId = path.split('/dashboard/actions/dismiss/')[1];
+      const body = await request.json().catch(() => ({}));
+      const actionTracker = createActionTracker(env);
+      await actionTracker.updateRecommendationStatus(recId, {
+        status: 'dismissed',
+        dismissedAt: new Date().toISOString(),
+        reason: body.reason || 'not_relevant'
+      });
+      return new Response(JSON.stringify({ success: true, status: 'dismissed' }), {
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    // GET /dashboard/actions/lifecycle/:id — Get full lifecycle for a recommendation
+    if (request.method === 'GET' && path.startsWith('/dashboard/actions/lifecycle/')) {
+      const recId = path.split('/dashboard/actions/lifecycle/')[1];
+      const actionTracker = createActionTracker(env);
+      const lifecycle = await actionTracker.getRecommendationWithLifecycle(recId);
+      if (!lifecycle) {
+        return new Response(JSON.stringify({ error: 'Recommendation not found' }), {
+          status: 404, headers: { 'Content-Type': 'application/json' }
+        });
+      }
+      // Also load impact data if available
+      let impact = null;
+      try {
+        const { getRecommendationImpact } = await import('../feedback/impact-tracker.mjs');
+        impact = await getRecommendationImpact(recId, env);
+      } catch { /* */ }
+
+      return new Response(JSON.stringify({ success: true, lifecycle, impact }), {
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    // GET /dashboard/actions/summary — Get lifecycle summary for the feedback loop section
+    if (request.method === 'GET' && path === '/dashboard/actions/summary') {
+      try {
+        const { computeQualityScores } = await import('../feedback/quality-scorer.mjs');
+        const { getEffectivenessSummary } = await import('../feedback/impact-tracker.mjs');
+
+        const [quality, effectiveness] = await Promise.allSettled([
+          computeQualityScores(env, { days: 90 }),
+          getEffectivenessSummary(env, { days: 90 })
+        ]);
+
+        // Load all recommendations with their statuses
+        const actionTracker = createActionTracker(env);
+        const allRecs = [];
+        const list = await env.KV_HISTORY.list({ prefix: 'recommendations:', limit: 20 });
+        for (const key of list.keys) {
+          const batch = await env.KV_HISTORY.get(key.name, 'json');
+          if (batch?.recommendations) {
+            for (const rec of batch.recommendations) {
+              allRecs.push({ ...rec, batchId: batch.id });
+            }
+          }
+        }
+
+        // Count by status
+        const statusCounts = { generated: 0, viewed: 0, acted: 0, completed: 0, dismissed: 0, expired: 0 };
+        for (const rec of allRecs) {
+          const s = rec.status || 'generated';
+          if (statusCounts[s] !== undefined) statusCounts[s]++;
+        }
+
+        return new Response(JSON.stringify({
+          success: true,
+          statusCounts,
+          totalRecommendations: allRecs.length,
+          quality: quality.status === 'fulfilled' ? quality.value : null,
+          effectiveness: effectiveness.status === 'fulfilled' ? effectiveness.value : null,
+          activeRecommendations: allRecs.filter(r => !['completed', 'dismissed', 'expired'].includes(r.status))
+        }), {
+          headers: { 'Content-Type': 'application/json' }
+        });
+      } catch (error) {
+        console.error('[Dashboard] Summary error:', error);
+        return new Response(JSON.stringify({ success: true, statusCounts: {}, totalRecommendations: 0 }), {
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+    }
+
     // POST /dashboard/crawl-content — crawl website pages (no admin token needed)
     if (path === '/dashboard/crawl-content') {
       try {

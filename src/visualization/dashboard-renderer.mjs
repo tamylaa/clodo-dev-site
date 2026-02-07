@@ -64,6 +64,16 @@ export function renderDashboard(analyticsData = {}) {
   const recs = aiResult?.recommendations || [];
   const distData = formatDistributionData(recs);
 
+  // Build a lookup of recommendation statuses from batches
+  const recStatusMap = new Map();
+  for (const batch of recommendationBatches) {
+    for (const rec of (batch.recommendations || [])) {
+      if (rec.id) {
+        recStatusMap.set(rec.id, rec);
+      }
+    }
+  }
+
   // Generate SVG fallbacks (server-side rendering)
   const svgKPIs = renderKPIStrip(kpiData.kpis, { width: 900 });
   const svgScatter = renderScatterPlot(scatterData, { width: 700, height: 450, title: 'Keyword Opportunity Map' });
@@ -349,6 +359,106 @@ export function renderDashboard(analyticsData = {}) {
     .action-outcome strong {
       color: var(--accent);
     }
+    /* Recommendation lifecycle controls */
+    .rec-lifecycle-bar {
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
+      margin-top: 0.75rem;
+      padding-top: 0.75rem;
+      border-top: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .rec-btn {
+      padding: 5px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.8rem;
+      font-weight: 600;
+      border: 1px solid;
+      transition: all 0.2s;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .rec-btn:hover { transform: translateY(-1px); box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
+    .rec-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+    .rec-btn-start { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+    .rec-btn-start:hover { background: #dbeafe; }
+    .rec-btn-progress { background: #fefce8; color: #a16207; border-color: #fde68a; }
+    .rec-btn-progress:hover { background: #fef9c3; }
+    .rec-btn-complete { background: #f0fdf4; color: #15803d; border-color: #bbf7d0; }
+    .rec-btn-complete:hover { background: #dcfce7; }
+    .rec-btn-dismiss { background: #fef2f2; color: #991b1b; border-color: #fecaca; font-weight: 400; }
+    .rec-btn-dismiss:hover { background: #fee2e2; }
+    .rec-status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 10px;
+      border-radius: 12px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .rec-status-generated { background: #f1f5f9; color: #64748b; }
+    .rec-status-viewed { background: #ede9fe; color: #7c3aed; }
+    .rec-status-acted { background: #dbeafe; color: #1d4ed8; }
+    .rec-status-completed { background: #dcfce7; color: #15803d; }
+    .rec-status-dismissed { background: #f1f5f9; color: #94a3b8; }
+    .rec-status-expired { background: #fef2f2; color: #dc2626; }
+    .rec-progress-notes {
+      margin-top: 0.5rem;
+      padding: 0.5rem 0.75rem;
+      background: #fffbeb;
+      border-left: 3px solid #f59e0b;
+      border-radius: 0 6px 6px 0;
+      font-size: 0.85rem;
+    }
+    .rec-progress-note {
+      display: flex;
+      gap: 0.5rem;
+      margin-bottom: 0.3rem;
+      color: var(--text);
+    }
+    .rec-progress-note:last-child { margin-bottom: 0; }
+    .rec-note-time { color: var(--text-light); font-size: 0.75rem; white-space: nowrap; }
+    .rec-impact-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 10px;
+      border-radius: 12px;
+      font-size: 0.7rem;
+      font-weight: 700;
+    }
+    .rec-impact-positive { background: #dcfce7; color: #15803d; }
+    .rec-impact-neutral { background: #f1f5f9; color: #64748b; }
+    .rec-impact-pending { background: #fefce8; color: #a16207; }
+    /* Feedback loop section */
+    .lifecycle-funnel {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin: 1rem 0;
+      flex-wrap: wrap;
+    }
+    .funnel-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 0.75rem 1rem;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      min-width: 80px;
+      text-align: center;
+    }
+    .funnel-stage-active { border-color: var(--accent); background: #eff6ff; }
+    .funnel-count { font-size: 1.3rem; font-weight: 700; color: var(--text); }
+    .funnel-label { font-size: 0.7rem; color: var(--text-light); margin-top: 2px; }
+    .funnel-arrow { color: var(--text-light); font-size: 1.2rem; }
     .timestamp { font-size: 0.75rem; color: var(--text-light); text-align: right; margin-top: 1rem; }
     noscript .svg-container { display: block !important; }
     /* Executive Summary */
@@ -878,7 +988,7 @@ export function renderDashboard(analyticsData = {}) {
           <input type="text" class="search-input" placeholder="🔍 Search actions..." oninput="searchInsights(this.value)" />
         </div>
         <div class="action-plan" id="action-plan-list">
-          ${renderActionPlan(recs, computedInsights, opportunities, consolidatedData)}
+          ${renderActionPlan(recs, computedInsights, opportunities, consolidatedData, recStatusMap)}
         </div>
       </div>
     </div>
@@ -938,6 +1048,16 @@ export function renderDashboard(analyticsData = {}) {
       <div class="section-title" onclick="toggleSection(this)">📅 Recommendation Timeline</div>
       <div class="section-body">
       <div class="svg-container">${svgTimeline}</div>
+      </div>
+    </div>
+
+    <!-- Recommendation Lifecycle & Feedback Loop -->
+    <div class="section" id="lifecycle-section">
+      <div class="section-title" onclick="toggleSection(this)">🔄 Recommendation Lifecycle — Feedback Loop</div>
+      <div class="section-body">
+        <div id="lifecycle-content" style="min-height: 80px;">
+          <p style="color: var(--text-light); padding: 0.5rem 0;">Loading lifecycle data...</p>
+        </div>
       </div>
     </div>
 
@@ -1164,6 +1284,248 @@ export function renderDashboard(analyticsData = {}) {
       if (e.target === e.currentTarget) closeResetModal();
     });
 
+    // ── Recommendation lifecycle actions ─────────────────────────────
+    async function recAction(action, recId, btn) {
+      const originalText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = '⏳...';
+
+      try {
+        let body = {};
+        if (action === 'complete') {
+          const notes = prompt('Completion notes (what did you do?):');
+          if (notes === null) { btn.disabled = false; btn.textContent = originalText; return; }
+          body = { notes };
+        } else if (action === 'dismiss') {
+          const reason = prompt('Why are you dismissing this? (e.g. not relevant, already done, too complex)');
+          if (reason === null) { btn.disabled = false; btn.textContent = originalText; return; }
+          body = { reason };
+        } else if (action === 'start') {
+          const desc = prompt('Brief description of what you plan to do (optional):') || 'Started from dashboard';
+          body = { description: desc };
+        }
+
+        const resp = await fetch('/dashboard/actions/' + action + '/' + recId, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        const result = await resp.json();
+
+        if (result.success) {
+          // Update the card visually
+          const card = btn.closest('.action-item');
+          if (card) {
+            const badge = card.querySelector('.rec-status-badge');
+            const statusMap = { start: 'acted', complete: 'completed', dismiss: 'dismissed' };
+            const labelMap = { start: '🔧 In Progress', complete: '✅ Completed', dismiss: '⏭ Dismissed' };
+            const newStatus = statusMap[action];
+
+            if (badge) {
+              badge.className = 'rec-status-badge rec-status-' + newStatus;
+              badge.textContent = labelMap[action];
+            }
+            card.dataset.recStatus = newStatus;
+
+            // Update buttons
+            const bar = card.querySelector('.rec-lifecycle-bar');
+            if (bar) {
+              if (action === 'complete') {
+                bar.innerHTML = '<span style="font-size: 0.8rem; color: var(--text-light);">🎯 Impact will be measured at 7, 14, and 28 days</span>';
+                card.style.opacity = '0.7';
+              } else if (action === 'dismiss') {
+                bar.innerHTML = '<span style="font-size: 0.8rem; color: var(--text-light);">Dismissed: ' + escHtmlJS(body.reason || 'not specified') + '</span>';
+                card.style.opacity = '0.7';
+              } else if (action === 'start') {
+                bar.innerHTML = '<button class="rec-btn rec-btn-progress" onclick="recAddNote(\\'+ recId + '\\', this)">📝 Add Note</button>' +
+                  '<button class="rec-btn rec-btn-complete" onclick="recAction(\\'complete\\', \\'' + recId + '\\', this)">✅ Mark Complete</button>' +
+                  '<button class="rec-btn rec-btn-dismiss" onclick="recAction(\\'dismiss\\', \\'' + recId + '\\', this)">⏭ Dismiss</button>';
+              }
+            }
+
+            if (result.message) {
+              const msg = document.createElement('div');
+              msg.style.cssText = 'font-size: 0.8rem; color: #15803d; padding: 0.5rem; background: #f0fdf4; border-radius: 6px; margin-top: 0.5rem;';
+              msg.textContent = '✓ ' + result.message;
+              card.appendChild(msg);
+              setTimeout(() => msg.remove(), 5000);
+            }
+          }
+        } else {
+          alert('Action failed: ' + (result.error || 'Unknown error'));
+          btn.disabled = false;
+          btn.textContent = originalText;
+        }
+      } catch (e) {
+        alert('Error: ' + e.message);
+        btn.disabled = false;
+        btn.textContent = originalText;
+      }
+    }
+
+    async function recAddNote(recId, btn) {
+      const note = prompt('Add a progress note:');
+      if (!note) return;
+
+      const originalText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = '⏳...';
+
+      try {
+        const resp = await fetch('/dashboard/actions/progress/' + recId, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ note })
+        });
+        const result = await resp.json();
+
+        if (result.success) {
+          // Add note to the card
+          const card = btn.closest('.action-item');
+          let notesContainer = card.querySelector('.rec-progress-notes');
+          if (!notesContainer) {
+            notesContainer = document.createElement('div');
+            notesContainer.className = 'rec-progress-notes';
+            notesContainer.innerHTML = '<div style="font-size: 0.75rem; font-weight: 600; color: var(--text-light); margin-bottom: 0.3rem;">📝 Progress Notes</div>';
+            const outcome = card.querySelector('.action-outcome');
+            if (outcome) { outcome.after(notesContainer); }
+            else {
+              const steps = card.querySelector('.action-steps');
+              if (steps) steps.after(notesContainer);
+            }
+          }
+          const noteEl = document.createElement('div');
+          noteEl.className = 'rec-progress-note';
+          noteEl.innerHTML = '<span class="rec-note-time">just now</span><span>' + escHtmlJS(note) + '</span>';
+          notesContainer.appendChild(noteEl);
+
+          btn.disabled = false;
+          btn.textContent = originalText;
+        } else {
+          alert('Failed to add note: ' + (result.error || 'Unknown'));
+          btn.disabled = false;
+          btn.textContent = originalText;
+        }
+      } catch (e) {
+        alert('Error: ' + e.message);
+        btn.disabled = false;
+        btn.textContent = originalText;
+      }
+    }
+
+    function escHtmlJS(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    // ── Load recommendation lifecycle summary ────────────────────────
+    async function loadLifecycleSummary() {
+      const container = document.getElementById('lifecycle-content');
+      if (!container) return;
+
+      try {
+        const resp = await fetch('/dashboard/actions/summary');
+        const data = await resp.json();
+
+        if (!data.success || data.totalRecommendations === 0) {
+          container.innerHTML = '<p style="color: var(--text-light); padding: 0.5rem 0;">No recommendations tracked yet. Once the AI generates recommendations and you start acting on them, the full lifecycle loop will be visible here.</p>';
+          return;
+        }
+
+        const sc = data.statusCounts || {};
+        const q = data.quality;
+        const lifecycle = q?.lifecycle || {};
+        const eff = data.effectiveness;
+
+        // Funnel visualization
+        const totalRecs = data.totalRecommendations;
+        const funnel = [
+          { label: 'Generated', count: totalRecs, icon: '🆕' },
+          { label: 'Viewed', count: sc.viewed + sc.acted + sc.completed, icon: '👁' },
+          { label: 'In Progress', count: sc.acted, icon: '🔧' },
+          { label: 'Completed', count: sc.completed, icon: '✅' },
+          { label: 'Impact Measured', count: lifecycle.completed || 0, icon: '📊' }
+        ];
+
+        let html = '<div style="margin-bottom: 1.5rem;">';
+        html += '<div style="font-size: 0.85rem; font-weight: 600; color: var(--text-light); margin-bottom: 0.75rem;">RECOMMENDATION → ACTION → IMPACT → LEARNING LOOP</div>';
+        html += '<div class="lifecycle-funnel">';
+        funnel.forEach((stage, i) => {
+          html += '<div class="funnel-stage' + (stage.count > 0 ? ' funnel-stage-active' : '') + '">';
+          html += '<div class="funnel-count">' + stage.count + '</div>';
+          html += '<div class="funnel-label">' + stage.icon + ' ' + stage.label + '</div>';
+          html += '</div>';
+          if (i < funnel.length - 1) html += '<div class="funnel-arrow">→</div>';
+        });
+        html += '</div>';
+
+        // Dismissal & expiry stats
+        if (sc.dismissed > 0 || sc.expired > 0) {
+          html += '<div style="font-size: 0.8rem; color: var(--text-light); margin-top: 0.25rem;">';
+          if (sc.dismissed) html += '⏭ ' + sc.dismissed + ' dismissed';
+          if (sc.dismissed && sc.expired) html += ' · ';
+          if (sc.expired) html += '⏰ ' + sc.expired + ' expired';
+          html += '</div>';
+        }
+        html += '</div>';
+
+        // Quality scores (if available)
+        if (lifecycle.totalRecommendations > 0) {
+          html += '<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; margin-bottom: 1.5rem;">';
+          const metrics = [
+            { label: 'Action Rate', value: lifecycle.actionRate?.toFixed(0) + '%', color: lifecycle.actionRate > 30 ? '#15803d' : '#dc2626' },
+            { label: 'Completion Rate', value: lifecycle.completionRate?.toFixed(0) + '%', color: lifecycle.completionRate > 20 ? '#15803d' : '#d97706' },
+            { label: 'Avg Time to Action', value: lifecycle.avgTimeToAction ? lifecycle.avgTimeToAction.toFixed(1) + 'd' : 'N/A', color: 'var(--text)' },
+            { label: 'Avg Time to Complete', value: lifecycle.avgTimeToCompletion ? lifecycle.avgTimeToCompletion.toFixed(1) + 'd' : 'N/A', color: 'var(--text)' }
+          ];
+          metrics.forEach(m => {
+            html += '<div class="kpi-card"><div class="kpi-value" style="color:' + m.color + ';">' + m.value + '</div><div class="kpi-label">' + m.label + '</div></div>';
+          });
+          html += '</div>';
+        }
+
+        // Learning memory status
+        if (q?.learningMemory) {
+          const lm = q.learningMemory;
+          html += '<div style="background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 1rem; font-size: 0.85rem;">';
+          html += '<div style="font-weight: 600; margin-bottom: 0.5rem;">🧠 AI Learning Memory</div>';
+          html += '<div style="color: var(--text-light);">The AI learns from your actions. ';
+          if (lm.topInsight) {
+            html += escHtmlJS(lm.topInsight);
+          } else {
+            html += 'Start completing recommendations to build the learning loop.';
+          }
+          html += '</div>';
+          if (lm.actionabilityScore) {
+            html += '<div style="margin-top: 0.5rem;">Actionability score: <strong>' + (lm.actionabilityScore * 100).toFixed(0) + '%</strong></div>';
+          }
+          html += '</div>';
+        }
+
+        // Impact effectiveness
+        if (eff?.overall?.total > 0) {
+          html += '<div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 1rem; font-size: 0.85rem; margin-top: 0.75rem;">';
+          html += '<div style="font-weight: 600; margin-bottom: 0.5rem;">📈 Impact Effectiveness</div>';
+          html += '<div>' + eff.overall.successful + ' of ' + eff.overall.total + ' measured recommendations showed positive impact';
+          html += ' (' + ((eff.overall.successful / eff.overall.total) * 100).toFixed(0) + '% success rate)</div>';
+
+          if (eff.recentWins?.length > 0) {
+            html += '<div style="margin-top: 0.5rem; color: #15803d;">Recent wins: ' + eff.recentWins.slice(0, 3).map(w => escHtmlJS(w.title || w.recommendationId)).join(', ') + '</div>';
+          }
+          html += '</div>';
+        }
+
+        container.innerHTML = html;
+      } catch (e) {
+        container.innerHTML = '<p style="color: var(--text-light); padding: 0.5rem 0;">Could not load lifecycle data.</p>';
+        console.warn('Lifecycle load failed:', e);
+      }
+    }
+
+    // Load lifecycle data on page load
+    loadLifecycleSummary();
+
     // Chart.js interactive charts
     const chartData = ${chartDataJSON};
 
@@ -1314,9 +1676,9 @@ function renderAlertsList(alerts) {
 /**
  * Render detailed action plan — combines AI recommendations with computed data-driven insights
  */
-function renderActionPlan(recommendations, computedInsights, opportunities, consolidatedData) {
+function renderActionPlan(recommendations, computedInsights, opportunities, consolidatedData, recStatusMap) {
   // AI recommendations (if available)
-  const aiSection = recommendations?.length ? renderAIRecommendations(recommendations) : '';
+  const aiSection = recommendations?.length ? renderAIRecommendations(recommendations, recStatusMap) : '';
 
   // Data-driven computed insights (always available when data exists)
   const insightCards = computedInsights?.insights?.length
@@ -1336,14 +1698,39 @@ function renderActionPlan(recommendations, computedInsights, opportunities, cons
   `;
 }
 
-function renderAIRecommendations(recommendations) {
+function renderAIRecommendations(recommendations, recStatusMap = new Map()) {
   const renderActionItem = (rec) => {
     const priorityClass = `priority-${rec.priority || 'medium'}`;
     const impactText = rec.estimated_impact ? `${rec.estimated_impact} impact` : 'medium impact';
     const steps = rec.implementation_steps || rec.steps || ['Research and implement this recommendation'];
 
+    // Get lifecycle status from batch data
+    const tracked = recStatusMap.get(rec.id) || rec;
+    const status = tracked.status || 'generated';
+    const progressNotes = tracked.progressNotes || [];
+    const hasImpact = tracked.impactMeasured;
+    const impactSuccess = tracked.impact?.success;
+
+    // Status badge rendering
+    const statusLabels = {
+      generated: '🆕 New',
+      viewed: '👁 Viewed',
+      acted: '🔧 In Progress',
+      completed: '✅ Completed',
+      dismissed: '⏭ Dismissed',
+      expired: '⏰ Expired'
+    };
+    const statusLabel = statusLabels[status] || status;
+
+    // Determine which action buttons to show
+    const showStart = ['generated', 'viewed'].includes(status);
+    const showProgress = status === 'acted';
+    const showComplete = status === 'acted';
+    const showDismiss = !['completed', 'dismissed', 'expired'].includes(status);
+    const isResolved = ['completed', 'dismissed', 'expired'].includes(status);
+
     return `
-      <div class="action-item">
+      <div class="action-item" data-rec-id="${escHtml(rec.id || '')}" data-rec-status="${status}" style="${isResolved ? 'opacity: 0.7;' : ''}">
         <div class="action-header">
           <div>
             <div class="action-title">${escHtml(rec.title || rec.recommendation)}</div>
@@ -1351,6 +1738,9 @@ function renderAIRecommendations(recommendations) {
               <span class="action-priority ${priorityClass}">${rec.priority || 'medium'}</span>
               <span class="action-impact">${impactText}</span>
               ${rec.category ? `<span style="color: var(--text-light);">${escHtml(rec.category)}</span>` : ''}
+              <span class="rec-status-badge rec-status-${status}">${statusLabel}</span>
+              ${hasImpact ? `<span class="rec-impact-badge ${impactSuccess ? 'rec-impact-positive' : 'rec-impact-neutral'}">${impactSuccess ? '📈 Positive Impact' : '📊 No Impact Yet'}</span>` : ''}
+              ${status === 'completed' && !hasImpact ? '<span class="rec-impact-badge rec-impact-pending">⏳ Measuring impact...</span>' : ''}
             </div>
           </div>
         </div>
@@ -1365,6 +1755,30 @@ function renderAIRecommendations(recommendations) {
         ${rec.expected_outcome ? `
           <div class="action-outcome">
             <strong>Expected Outcome:</strong> ${escHtml(rec.expected_outcome)}
+          </div>
+        ` : ''}
+        ${progressNotes.length > 0 ? `
+          <div class="rec-progress-notes">
+            <div style="font-size: 0.75rem; font-weight: 600; color: var(--text-light); margin-bottom: 0.3rem;">📝 Progress Notes</div>
+            ${progressNotes.map(note => `
+              <div class="rec-progress-note">
+                <span class="rec-note-time">${formatTimeAgo(note.addedAt)}</span>
+                <span>${escHtml(note.text)}</span>
+              </div>
+            `).join('')}
+          </div>
+        ` : ''}
+        ${rec.id ? `
+          <div class="rec-lifecycle-bar">
+            ${showStart ? `<button class="rec-btn rec-btn-start" onclick="recAction('start', '${escAttr(rec.id)}', this)">🚀 Start Working</button>` : ''}
+            ${showProgress ? `<button class="rec-btn rec-btn-progress" onclick="recAddNote('${escAttr(rec.id)}', this)">📝 Add Note</button>` : ''}
+            ${showComplete ? `<button class="rec-btn rec-btn-complete" onclick="recAction('complete', '${escAttr(rec.id)}', this)">✅ Mark Complete</button>` : ''}
+            ${showDismiss ? `<button class="rec-btn rec-btn-dismiss" onclick="recAction('dismiss', '${escAttr(rec.id)}', this)">⏭ Dismiss</button>` : ''}
+            ${isResolved ? `<span style="font-size: 0.8rem; color: var(--text-light);">
+              ${status === 'completed' ? '🎯 Impact will be measured at 7, 14, and 28 days' : ''}
+              ${status === 'dismissed' ? `Reason: ${escHtml(tracked.reason || 'not specified')}` : ''}
+              ${status === 'expired' ? 'Auto-expired — no action taken' : ''}
+            </span>` : ''}
           </div>
         ` : ''}
       </div>
@@ -1587,6 +2001,21 @@ function safeURLPath(url) {
 
 function escAttr(str) {
   return String(str || '').replace(/'/g, "\\'").replace(/\n/g, ' ');
+}
+
+function formatTimeAgo(dateStr) {
+  if (!dateStr) return '';
+  try {
+    const diff = Date.now() - new Date(dateStr).getTime();
+    const mins = Math.floor(diff / 60000);
+    if (mins < 1) return 'just now';
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h ago`;
+    const days = Math.floor(hrs / 24);
+    if (days < 7) return `${days}d ago`;
+    return new Date(dateStr).toLocaleDateString();
+  } catch { return ''; }
 }
 
 /**

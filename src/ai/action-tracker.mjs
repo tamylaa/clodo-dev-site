@@ -1,6 +1,14 @@
 /**
  * Action Tracking & Impact Measurement System
- * Tracks the complete recommendation -> action -> activity -> impact cycle
+ * Tracks the complete recommendation -> action -> progress -> impact -> closure cycle
+ * 
+ * Lifecycle states:
+ *   generated → viewed → acted → completed → [impact measured]
+ *                 ↓                               ↓
+ *             dismissed                    → feeds learning memory
+ * 
+ * The "acted" state supports progress notes — a lightweight timeline
+ * of updates before the recommendation is finally marked "completed".
  */
 
 export class ActionTracker {
@@ -20,21 +28,47 @@ export class ActionTracker {
   }
 
   /**
-   * Track when action is taken on a recommendation
+   * Track when action is taken on a recommendation (starts working on it)
    */
   async trackActionTaken(recommendationId, actionData) {
     const update = {
       status: 'acted',
       actedAt: new Date().toISOString(),
       actionDetails: actionData,
-      actionType: actionData && actionData.type, // 'page_optimization', 'content_creation', 'technical_fix', etc.
-      actionDescription: actionData && actionData.description
+      actionType: actionData && actionData.type,
+      actionDescription: actionData && actionData.description,
+      progressNotes: actionData?.progressNotes || []
     };
 
     await this.updateRecommendationStatus(recommendationId, update);
 
     // Create action record for impact tracking
     await this.createActionRecord(recommendationId, actionData);
+  }
+
+  /**
+   * Add a progress note to an in-progress (acted) recommendation.
+   * Progress notes create a lightweight timeline of updates.
+   */
+  async addProgressNote(recommendationId, note) {
+    const rec = await this.getRecommendation(recommendationId);
+    if (!rec) return null;
+
+    const progressNote = {
+      id: `note-${Date.now()}`,
+      text: note,
+      addedAt: new Date().toISOString()
+    };
+
+    const existingNotes = rec.progressNotes || [];
+    existingNotes.push(progressNote);
+
+    await this.updateRecommendationStatus(recommendationId, {
+      progressNotes: existingNotes,
+      lastProgressAt: progressNote.addedAt
+    });
+
+    return progressNote;
   }
 
   /**
@@ -54,6 +88,101 @@ export class ActionTracker {
   async markActionCompleted(recommendationId, notes = '', completedAt) {
     const completionData = { notes: notes || '', completedAt };
     return this.trackActionCompleted(recommendationId, completionData);
+  }
+
+  /**
+   * Get a single recommendation with full lifecycle details including
+   * progress notes, impact data, and timeline.
+   */
+  async getRecommendationWithLifecycle(recommendationId) {
+    const rec = await this.getRecommendation(recommendationId);
+    if (!rec) return null;
+
+    // Build timeline from lifecycle events
+    const timeline = [];
+    if (rec.generatedAt) timeline.push({ event: 'generated', at: rec.generatedAt, label: 'Recommendation created' });
+    if (rec.viewedAt) timeline.push({ event: 'viewed', at: rec.viewedAt, label: 'Viewed by ' + (rec.viewedBy || 'user') });
+    if (rec.actedAt) timeline.push({ event: 'started', at: rec.actedAt, label: rec.actionDescription || 'Work started' });
+    for (const note of (rec.progressNotes || [])) {
+      timeline.push({ event: 'progress', at: note.addedAt, label: note.text });
+    }
+    if (rec.completedAt) timeline.push({ event: 'completed', at: rec.completedAt, label: rec.completionDetails?.notes || 'Marked complete' });
+    if (rec.dismissedAt) timeline.push({ event: 'dismissed', at: rec.dismissedAt, label: 'Dismissed: ' + (rec.reason || 'no reason') });
+    if (rec.impactMeasured) timeline.push({ event: 'impact', at: rec.measuredAt, label: rec.impact?.success ? '✅ Positive impact' : '⚠ No measurable impact' });
+
+    timeline.sort((a, b) => new Date(a.at) - new Date(b.at));
+
+    // Calculate age and staleness
+    const ageMs = Date.now() - new Date(rec.generatedAt || Date.now()).getTime();
+    const ageDays = Math.floor(ageMs / (1000 * 60 * 60 * 24));
+    const isStale = (rec.status === 'generated' || rec.status === 'viewed') && ageDays > 14;
+
+    return {
+      ...rec,
+      timeline,
+      ageDays,
+      isStale
+    };
+  }
+
+  /**
+   * Auto-expire stale recommendations that have been ignored for too long.
+   * Recommendations in "generated" or "viewed" state for > maxAgeDays are
+   * marked as "expired" (a form of dismissal).
+   * 
+   * @returns {{ expired: number, checked: number }}
+   */
+  async autoExpireStale(maxAgeDays = 21) {
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - maxAgeDays);
+    let expired = 0;
+    let checked = 0;
+
+    try {
+      const list = await this.env.KV_HISTORY.list({
+        prefix: 'recommendations:',
+        limit: 20
+      });
+
+      for (const key of list.keys) {
+        const batch = await this.env.KV_HISTORY.get(key.name, 'json');
+        if (!batch) continue;
+
+        let updated = false;
+        for (const rec of batch.recommendations) {
+          checked++;
+          if ((rec.status === 'generated' || rec.status === 'viewed') && rec.generatedAt) {
+            if (new Date(rec.generatedAt) < cutoff) {
+              rec.status = 'expired';
+              rec.expiredAt = new Date().toISOString();
+              rec.reason = `Auto-expired after ${maxAgeDays} days without action`;
+              expired++;
+              updated = true;
+            }
+          }
+        }
+
+        if (updated) {
+          // Update batch status if all recs are resolved
+          const allResolved = batch.recommendations.every(
+            r => ['completed', 'dismissed', 'expired'].includes(r.status)
+          );
+          if (allResolved) batch.status = 'resolved';
+
+          await this.env.KV_HISTORY.put(key.name, JSON.stringify(batch), {
+            expirationTtl: 86400 * 90
+          });
+        }
+      }
+    } catch (error) {
+      console.error('[ActionTracker] Auto-expire failed:', error);
+    }
+
+    if (expired > 0) {
+      console.log(`[ActionTracker] Auto-expired ${expired} stale recommendations (checked ${checked})`);
+    }
+
+    return { expired, checked };
   }
 
   /**

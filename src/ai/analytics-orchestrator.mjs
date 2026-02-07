@@ -312,6 +312,14 @@ export class AnalyticsOrchestrator {
     try {
       const { runScheduledMeasurements } = await import('../feedback/impact-tracker.mjs');
       const { computeQualityScores, storeLearningMemory } = await import('../feedback/quality-scorer.mjs');
+      const { createActionTracker } = await import('./action-tracker.mjs');
+
+      // 0. Auto-expire stale recommendations (21 days without action)
+      const tracker = createActionTracker(this.env);
+      const expiry = await tracker.autoExpireStale(21);
+      if (expiry.expired > 0) {
+        console.log(`[Orchestrator] ✓ Auto-expired ${expiry.expired} stale recommendations`);
+      }
 
       // 1. Run any pending impact measurements
       const measurements = await runScheduledMeasurements(consolidatedData, this.env);
@@ -324,7 +332,7 @@ export class AnalyticsOrchestrator {
       await storeLearningMemory(quality.learningMemory, this.env);
       console.log('[Orchestrator] ✓ Learning memory updated');
 
-      return { measurements, quality };
+      return { measurements, quality, expiry };
     } catch (error) {
       console.warn('[Orchestrator] Feedback loop failed:', error.message);
       return null;
