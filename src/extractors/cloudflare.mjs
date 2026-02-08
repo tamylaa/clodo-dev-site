@@ -1,6 +1,9 @@
 /**
  * Cloudflare Analytics Data Extractor
  * Fetches real data from Cloudflare GraphQL Analytics API
+ * 
+ * Uses httpRequests1dGroups (daily rollup, up to 365 days) for aggregated data.
+ * Falls back to httpRequestsAdaptiveGroups (1-day window) only when needed.
  */
 
 export async function extractCloudflareAnalytics(env) {
@@ -13,24 +16,28 @@ export async function extractCloudflareAnalytics(env) {
     return null;
   }
 
-  const periodStart = getPeriodStart();
-  const periodEnd = new Date().toISOString();
+  // Use a 30-day window (Cloudflare free/pro plans keep ~30 days of daily data)
+  const endDate = new Date();
+  const startDate = new Date();
+  startDate.setDate(startDate.getDate() - 30);
+  const startStr = startDate.toISOString().split('T')[0];
+  const endStr = endDate.toISOString().split('T')[0];
 
   try {
-    console.log('[Cloudflare] Fetching analytics via GraphQL API...');
+    console.log(`[Cloudflare] Fetching analytics via GraphQL API (${startStr} → ${endStr})...`);
 
     // Run all fetches in parallel — they're independent GraphQL queries
     const [traffic, dailyTraffic, topPages, topCountries, cacheStats] = await Promise.allSettled([
-      fetchTrafficMetrics(apiToken, zoneId),
-      fetchDailyTraffic(apiToken, zoneId),
-      fetchTopPages(apiToken, zoneId),
-      fetchTopCountries(apiToken, zoneId),
-      fetchCacheStats(apiToken, zoneId)
+      fetchTrafficMetrics(apiToken, zoneId, startStr, endStr),
+      fetchDailyTraffic(apiToken, zoneId, startStr, endStr),
+      fetchTopPages(apiToken, zoneId, startStr, endStr),
+      fetchTopCountries(apiToken, zoneId, startStr, endStr),
+      fetchCacheStats(apiToken, zoneId, startStr, endStr)
     ]);
 
     const result = {
       timestamp: new Date().toISOString(),
-      period: { start: periodStart, end: periodEnd },
+      period: { start: startStr, end: endStr },
       traffic: traffic.status === 'fulfilled' ? traffic.value : getDefaultTraffic(),
       dailyTraffic: dailyTraffic.status === 'fulfilled' ? dailyTraffic.value : [],
       topPages: topPages.status === 'fulfilled' ? topPages.value : [],
@@ -65,30 +72,24 @@ function getDefaultCacheStats() {
   return { cachedBytes: 0, uncachedBytes: 0, cacheHitRate: 0 };
 }
 
-async function fetchTrafficMetrics(apiToken, accountId, zoneId) {
-  const thirtyDaysAgo = new Date();
-  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-  const dateFilter = thirtyDaysAgo.toISOString().split('T')[0];
+// ─── Data Fetchers (using httpRequests1dGroups — daily rollups, up to 365 days) ──
 
+/**
+ * Fetch aggregate traffic metrics over the full window
+ */
+async function fetchTrafficMetrics(apiToken, zoneId, startDate, endDate) {
   const query = `
     query {
       viewer {
         zones(filter: { zoneTag: "${zoneId}" }) {
-          httpRequestsAdaptiveGroups(
-            limit: 30
-            filter: { date_geq: "${dateFilter}" }
+          httpRequests1dGroups(
+            limit: 60
+            filter: { date_geq: "${startDate}", date_leq: "${endDate}" }
             orderBy: [date_DESC]
           ) {
-            dimensions {
-              date
-            }
-            sum {
-              requestCount
-              responseBytes
-              cachedResponseBytes
-              uncachedResponseBytes
-              threatCount
-            }
+            dimensions { date }
+            sum { requests bytes cachedBytes threats }
+            uniq { uniques }
           }
         }
       }
@@ -96,20 +97,20 @@ async function fetchTrafficMetrics(apiToken, accountId, zoneId) {
   `;
 
   const data = await cfGraphQL(apiToken, query);
-  const groups = data?.viewer?.zones?.[0]?.httpRequestsAdaptiveGroups || [];
+  const groups = data?.viewer?.zones?.[0]?.httpRequests1dGroups || [];
 
   const totals = groups.reduce((acc, group) => {
-    acc.requests += group.sum?.requestCount || 0;
-    acc.bytes += group.sum?.responseBytes || 0;
-    acc.cachedBytes += group.sum?.cachedResponseBytes || 0;
-    acc.uncachedBytes += group.sum?.uncachedResponseBytes || 0;
-    acc.threats += group.sum?.threatCount || 0;
+    acc.requests += group.sum?.requests || 0;
+    acc.bytes += group.sum?.bytes || 0;
+    acc.cachedBytes += group.sum?.cachedBytes || 0;
+    acc.threats += group.sum?.threats || 0;
+    acc.visitors += group.uniq?.uniques || 0;
     return acc;
-  }, { requests: 0, bytes: 0, cachedBytes: 0, uncachedBytes: 0, threats: 0 });
+  }, { requests: 0, bytes: 0, cachedBytes: 0, threats: 0, visitors: 0 });
 
   return {
     pageViews: totals.requests || 0,
-    visitors: Math.round((totals.requests || 0) * 0.1),
+    visitors: totals.visitors || 0,
     requests: totals.requests || 0,
     dataTransferred: totals.bytes || 0,
     bounceRate: 0,
@@ -120,29 +121,19 @@ async function fetchTrafficMetrics(apiToken, accountId, zoneId) {
 /**
  * Fetch daily traffic breakdown (for date-series/trend analysis)
  */
-async function fetchDailyTraffic(apiToken, zoneId) {
-  const startDate = new Date();
-  startDate.setDate(startDate.getDate() - 28);
-
+async function fetchDailyTraffic(apiToken, zoneId, startDate, endDate) {
   const query = `
     query {
       viewer {
         zones(filter: { zoneTag: "${zoneId}" }) {
-          httpRequestsAdaptiveGroups(
-            filter: {
-              date_geq: "${startDate.toISOString().split('T')[0]}"
-              date_leq: "${new Date().toISOString().split('T')[0]}"
-            }
-            limit: 28
+          httpRequests1dGroups(
+            filter: { date_geq: "${startDate}", date_leq: "${endDate}" }
+            limit: 60
             orderBy: [date_ASC]
           ) {
-            dimensions {
-              date
-            }
-            sum {
-              requestCount
-              responseBytes
-            }
+            dimensions { date }
+            sum { requests bytes }
+            uniq { uniques }
           }
         }
       }
@@ -150,21 +141,25 @@ async function fetchDailyTraffic(apiToken, zoneId) {
   `;
 
   const data = await cfGraphQL(apiToken, query);
-  const groups = data?.viewer?.zones?.[0]?.httpRequestsAdaptiveGroups || [];
+  const groups = data?.viewer?.zones?.[0]?.httpRequests1dGroups || [];
 
   return groups.map(g => ({
     date: g.dimensions?.date,
-    requests: g.sum?.requestCount || 0,
-    bytes: g.sum?.responseBytes || 0
+    requests: g.sum?.requests || 0,
+    bytes: g.sum?.bytes || 0,
+    visitors: g.uniq?.uniques || 0
   }));
 }
 
 /**
- * Fetch top pages by request count
+ * Fetch top pages by request count (1-day snapshot using adaptive groups)
  */
-async function fetchTopPages(apiToken, zoneId) {
-  const startDate = new Date();
-  startDate.setDate(startDate.getDate() - 28);
+async function fetchTopPages(apiToken, zoneId, startDate, endDate) {
+  // httpRequestsAdaptiveGroups has a tight time-range limit on many plans,
+  // so we use a single-day filter for the most recent complete day.
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const dayStr = yesterday.toISOString().split('T')[0];
 
   const query = `
     query {
@@ -172,21 +167,15 @@ async function fetchTopPages(apiToken, zoneId) {
         zones(filter: { zoneTag: "${zoneId}" }) {
           httpRequestsAdaptiveGroups(
             filter: {
-              date_geq: "${startDate.toISOString().split('T')[0]}"
-              date_leq: "${new Date().toISOString().split('T')[0]}"
+              date: "${dayStr}"
               requestSource: "eyeball"
               edgeResponseContentTypeName: "html"
             }
             limit: 50
             orderBy: [count_DESC]
           ) {
-            dimensions {
-              clientRequestPath
-            }
+            dimensions { clientRequestPath }
             count
-            sum {
-              responseBytes
-            }
           }
         }
       }
@@ -201,16 +190,17 @@ async function fetchTopPages(apiToken, zoneId) {
     .map(g => ({
       path: g.dimensions.clientRequestPath,
       requests: g.count || 0,
-      bytes: g.sum?.responseBytes || 0
+      bytes: 0
     }));
 }
 
 /**
- * Fetch top countries by request count
+ * Fetch top countries by request count (1-day snapshot using adaptive groups)
  */
-async function fetchTopCountries(apiToken, zoneId) {
-  const startDate = new Date();
-  startDate.setDate(startDate.getDate() - 28);
+async function fetchTopCountries(apiToken, zoneId, startDate, endDate) {
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const dayStr = yesterday.toISOString().split('T')[0];
 
   const query = `
     query {
@@ -218,16 +208,13 @@ async function fetchTopCountries(apiToken, zoneId) {
         zones(filter: { zoneTag: "${zoneId}" }) {
           httpRequestsAdaptiveGroups(
             filter: {
-              date_geq: "${startDate.toISOString().split('T')[0]}"
-              date_leq: "${new Date().toISOString().split('T')[0]}"
+              date: "${dayStr}"
               requestSource: "eyeball"
             }
             limit: 30
             orderBy: [count_DESC]
           ) {
-            dimensions {
-              clientCountryName
-            }
+            dimensions { clientCountryName }
             count
           }
         }
@@ -247,27 +234,18 @@ async function fetchTopCountries(apiToken, zoneId) {
 }
 
 /**
- * Fetch cache performance stats
+ * Fetch cache performance stats (30-day aggregate)
  */
-async function fetchCacheStats(apiToken, zoneId) {
-  const startDate = new Date();
-  startDate.setDate(startDate.getDate() - 28);
-
+async function fetchCacheStats(apiToken, zoneId, startDate, endDate) {
   const query = `
     query {
       viewer {
         zones(filter: { zoneTag: "${zoneId}" }) {
-          httpRequestsAdaptiveGroups(
-            filter: {
-              date_geq: "${startDate.toISOString().split('T')[0]}"
-              date_leq: "${new Date().toISOString().split('T')[0]}"
-            }
-            limit: 1
+          httpRequests1dGroups(
+            filter: { date_geq: "${startDate}", date_leq: "${endDate}" }
+            limit: 60
           ) {
-            sum {
-              cachedResponseBytes
-              uncachedResponseBytes
-            }
+            sum { cachedBytes bytes }
           }
         }
       }
@@ -275,19 +253,19 @@ async function fetchCacheStats(apiToken, zoneId) {
   `;
 
   const data = await cfGraphQL(apiToken, query);
-  const groups = data?.viewer?.zones?.[0]?.httpRequestsAdaptiveGroups || [];
+  const groups = data?.viewer?.zones?.[0]?.httpRequests1dGroups || [];
 
   const totals = groups.reduce((acc, g) => {
-    acc.cached += g.sum?.cachedResponseBytes || 0;
-    acc.uncached += g.sum?.uncachedResponseBytes || 0;
+    acc.cached += g.sum?.cachedBytes || 0;
+    acc.total += g.sum?.bytes || 0;
     return acc;
-  }, { cached: 0, uncached: 0 });
+  }, { cached: 0, total: 0 });
 
-  const total = totals.cached + totals.uncached;
+  const uncached = totals.total - totals.cached;
   return {
     cachedBytes: totals.cached,
-    uncachedBytes: totals.uncached,
-    cacheHitRate: total > 0 ? totals.cached / total : 0
+    uncachedBytes: uncached > 0 ? uncached : 0,
+    cacheHitRate: totals.total > 0 ? totals.cached / totals.total : 0
   };
 }
 
@@ -317,10 +295,4 @@ async function cfGraphQL(apiToken, query) {
     console.error('[Cloudflare GraphQL] Error:', error);
     throw error;
   }
-}
-
-function getPeriodStart() {
-  const date = new Date();
-  date.setDate(date.getDate() - 28);
-  return date.toISOString();
 }

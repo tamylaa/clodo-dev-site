@@ -140,12 +140,27 @@ export function renderDashboard(analyticsData = {}) {
   const auditTime = contentAudit?.metadata?.scannedAt ? new Date(contentAudit.metadata.scannedAt).toLocaleString() : 'Not audited';
   const contentAuditHTML = renderContentAuditSection(contentInsights, contentAudit);
 
+  // Build per-source status breakdown for the data range banner
+  const dims = consolidatedData?.metadata?.dimensions || {};
+  const summary = consolidatedData?.summary || {};
+  const sourceParts = [];
+  if (dims.gscQueries > 0 || dims.gscDays > 0)
+    sourceParts.push(`GSC: ${dims.gscQueries || 0} queries, ${dims.gscDays || 0} days`);
+  else sourceParts.push('GSC: no data');
+  if (dims.bingQueries > 0 || dims.bingDays > 0)
+    sourceParts.push(`Bing: ${dims.bingQueries || 0} queries`);
+  else sourceParts.push('Bing: no data');
+  if (summary.cfVisitors > 0 || summary.cfPageViews > 0 || dims.cfTopPages > 0)
+    sourceParts.push(`CF: ${(summary.cfVisitors || 0).toLocaleString()} visitors`);
+  else sourceParts.push('CF: no data');
+  const sourceBreakdown = sourceParts.join(' · ');
+
   // Build complete HTML with inlined CSS and JS (Cloudflare Workers have no filesystem)
   return buildDashboardHTML({
     timestamp, kpiStripHTML, executiveSummaryHTML, actionPlanHTML, contentAuditHTML,
     svgScatter, svgCategories, svgPriorities, svgTimeline,
     svgGeo, geoTableHTML, svgPages, svgSparklines,
-    chartDataJSON, dataRange, auditTime
+    chartDataJSON, dataRange, auditTime, sourceBreakdown
   });
 }
 
@@ -188,7 +203,7 @@ function buildDashboardHTML(d) {
       ${d.kpiStripHTML}
     </div>
     <div style="text-align:center;padding:0.25rem 0 0.5rem;font-size:0.82rem;color:var(--text-light);opacity:0.85">
-      📅 Data window: <strong>${d.dataRange}</strong> · Updated ${d.timestamp}
+      📅 <strong>${d.dataRange}</strong> · ${d.sourceBreakdown} · Updated ${d.timestamp}
     </div>
 
     <!-- Executive Summary -->

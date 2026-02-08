@@ -545,6 +545,18 @@ export function formatKPICards(consolidatedData, opportunities, trends, aiResult
     icon: '⚠️'
   });
 
+  // Cloudflare site-wide traffic (different from search impressions)
+  if (summary.cfPageViews > 0 || summary.cfVisitors > 0) {
+    kpis.push({
+      label: 'Site Visitors',
+      value: summary.cfVisitors || 0,
+      format: 'number',
+      trend: 'stable',
+      trendColor: '#8b5cf6',
+      icon: '🌐'
+    });
+  }
+
   if (aiResult?.recommendations) {
     const recs = Array.isArray(aiResult.recommendations) ? aiResult.recommendations : [];
     kpis.push({
