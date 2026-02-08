@@ -895,6 +895,169 @@ function generateHyperSpecificActions(insight) {
     }
   }
 
+  // Action: Missing H1
+  if (el.h1Count === 0) {
+    actions.push({
+      type: 'add_h1',
+      priority: 'high',
+      before: '(no H1 heading)',
+      after: topKeyword ? incorporateKeyword(el.title || 'Page Heading', topKeyword.query) : (el.title || 'Add a descriptive H1'),
+      why: 'Every page must have exactly one H1 heading. It signals the primary topic to both users and search engines.',
+      estimatedImpact: 'Improved crawlability and topical clarity'
+    });
+  }
+
+  // Action: Heading structure (no H2s on long content)
+  if (el.h2Count === 0 && el.wordCount > 200) {
+    actions.push({
+      type: 'add_heading_structure',
+      priority: 'medium',
+      before: `${el.wordCount} words with no H2 subheadings`,
+      after: 'Add 3-5 H2 subheadings to break up content into scannable sections',
+      why: 'Content without subheadings is harder to scan, less likely to rank for long-tail queries, and less likely to win featured snippets.',
+      estimatedImpact: 'Better featured snippet eligibility + user engagement'
+    });
+  }
+
+  // Action: Image alt text
+  if (el.totalImages > 0 && el.imagesWithoutAlt > 0) {
+    const pct = Math.round((el.imagesWithoutAlt / el.totalImages) * 100);
+    actions.push({
+      type: 'fix_image_alt_text',
+      priority: el.imagesWithoutAlt >= 3 ? 'high' : 'medium',
+      before: `${el.imagesWithoutAlt} of ${el.totalImages} images (${pct}%) missing alt text`,
+      after: `Add descriptive alt text to all ${el.imagesWithoutAlt} images${topKeyword ? ` — include "${topKeyword.query}" in the most relevant image` : ''}`,
+      why: 'Missing alt text hurts accessibility, image search visibility, and overall SEO. Google Images is a significant traffic source.',
+      estimatedImpact: `Image search visibility for ${el.imagesWithoutAlt} images`
+    });
+  }
+
+  // Action: No images at all
+  if (el.totalImages === 0 && el.wordCount > 200) {
+    actions.push({
+      type: 'add_images',
+      priority: 'medium',
+      before: 'No images on page',
+      after: 'Add 2-4 relevant images with descriptive alt text, captions, and compressed file sizes',
+      why: 'Pages with images get more engagement, longer dwell time, and can rank in Google Image Search. Visual content also improves social sharing.',
+      estimatedImpact: 'Increased engagement + image search traffic'
+    });
+  }
+
+  // Action: Thin content
+  if (el.wordCount < 300 && el.wordCount > 0) {
+    actions.push({
+      type: 'expand_thin_content',
+      priority: 'high',
+      before: `Only ${el.wordCount} words`,
+      after: 'Expand to 800-1500 words with FAQs, examples, case studies, or step-by-step instructions',
+      why: `Pages with ${el.wordCount} words rarely rank competitively. Thin content signals low value to Google. Add depth with FAQ sections, examples, data, or expert quotes.`,
+      estimatedImpact: 'Significantly improved ranking potential'
+    });
+  }
+
+  // Action: Low internal links
+  if (el.internalLinks < 3) {
+    actions.push({
+      type: 'improve_internal_linking',
+      priority: 'medium',
+      before: `Only ${el.internalLinks} internal link${el.internalLinks !== 1 ? 's' : ''}`,
+      after: 'Add 5-10 contextual internal links to related pages/articles',
+      why: 'Internal links help Google discover and understand your site structure, pass link equity between pages, and keep users engaged longer.',
+      estimatedImpact: 'Better crawlability + improved link equity distribution'
+    });
+  }
+
+  // Action: Missing Open Graph tags
+  if (!el.ogTitle || !el.ogDescription || !el.ogImage) {
+    const missing = [];
+    if (!el.ogTitle) missing.push('og:title');
+    if (!el.ogDescription) missing.push('og:description');
+    if (!el.ogImage) missing.push('og:image');
+    actions.push({
+      type: 'add_open_graph',
+      priority: 'medium',
+      before: `Missing: ${missing.join(', ')}`,
+      after: `Add ${missing.join(', ')} meta tags for rich social sharing previews`,
+      why: 'Without Open Graph tags, social platforms (Facebook, LinkedIn, Twitter) show ugly or missing previews when your page is shared, reducing click-throughs from social traffic.',
+      estimatedImpact: 'Better social sharing appearance → more referral traffic'
+    });
+  }
+
+  // Action: Missing canonical tag
+  if (!el.canonical) {
+    actions.push({
+      type: 'add_canonical',
+      priority: 'low',
+      before: 'No canonical tag',
+      after: `<link rel="canonical" href="${insight.url}" />`,
+      why: 'Without a canonical tag, Google may see duplicate versions of your page (www vs non-www, trailing slash variants) and split your ranking signals.',
+      estimatedImpact: 'Consolidated ranking signals + prevented duplicate content'
+    });
+  }
+
+  // Action: No external links (low authority signal)
+  if (el.externalLinks === 0 && el.wordCount > 300) {
+    actions.push({
+      type: 'add_external_links',
+      priority: 'low',
+      before: 'No outbound links to external resources',
+      after: 'Add 2-3 links to authoritative external sources (studies, statistics, official docs)',
+      why: 'Pages that link to authoritative sources signal topical expertise. Google\'s algorithms reward pages that cite credible references.',
+      estimatedImpact: 'Improved topical authority signals'
+    });
+  }
+
+  // Action: Missing viewport (not mobile-friendly)
+  if (!el.hasViewport) {
+    actions.push({
+      type: 'add_viewport',
+      priority: 'critical',
+      before: 'No viewport meta tag',
+      after: '<meta name="viewport" content="width=device-width, initial-scale=1">',
+      why: 'Without a viewport tag, your page is not mobile-friendly. Google uses mobile-first indexing — this directly hurts your rankings on all devices.',
+      estimatedImpact: 'Critical for mobile-first indexing compliance'
+    });
+  }
+
+  // Action: Schema — suggest specific rich snippet opportunities
+  if (!el.hasSchema && perf.impressions > 0) {
+    const schemaType = inferSchemaType(el, insight.path);
+    const schemaOpps = [];
+    if (el.h2Count >= 3) schemaOpps.push('FAQ schema (your H2s could become FAQ items → dropdown rich snippets)');
+    if (el.wordCount > 500) schemaOpps.push('Article/BlogPosting schema (enables author + date in search results)');
+    if (schemaType === 'HowTo') schemaOpps.push('HowTo schema (step-by-step display in search results)');
+    if (schemaType === 'Review') schemaOpps.push('Review schema (star ratings in search results)');
+    if (schemaType === 'Product') schemaOpps.push('Product schema (price, availability, ratings in search)');
+
+    if (schemaOpps.length > 0) {
+      actions.push({
+        type: 'add_rich_snippet_schema',
+        priority: 'high',
+        before: 'No structured data markup',
+        after: schemaOpps.join('; '),
+        why: `Rich snippets occupy 2-3x more visual space in search results, increasing CTR by 20-30%. With ${perf.impressions} impressions, this could mean ${Math.max(1, Math.round(perf.impressions * 0.05))}+ additional clicks/month.`,
+        estimatedImpact: `+${Math.max(1, Math.round(perf.impressions * 0.05))} clicks/month from rich snippets`
+      });
+    }
+  }
+
+  // Action: No CTA (call-to-action) detected
+  if (el.wordCount > 200) {
+    const bodyLower = (el.bodyTextPreview || '').toLowerCase();
+    const hasCTA = /sign up|subscribe|get started|learn more|contact us|try free|download|buy now|book a|schedule|request a/i.test(bodyLower);
+    if (!hasCTA) {
+      actions.push({
+        type: 'add_call_to_action',
+        priority: 'medium',
+        before: 'No clear call-to-action detected',
+        after: 'Add a compelling CTA above the fold and at the end of content (e.g., "Get Started Free", "Download the Guide", "Book a Demo")',
+        why: 'Pages without a clear CTA have higher bounce rates and lower conversion rates. Even informational pages should guide the user to a next step.',
+        estimatedImpact: 'Improved conversion rate + reduced bounce rate'
+      });
+    }
+  }
+
   return actions;
 }
 

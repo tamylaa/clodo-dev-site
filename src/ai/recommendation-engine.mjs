@@ -236,16 +236,87 @@ function buildAnalysisPrompt(consolidatedData) {
   const summary = consolidatedData.summary || {};
   const gsc = consolidatedData.gsc || {};
   const cloudflare = consolidatedData.cloudflare || {};
+  const contentAudit = consolidatedData.contentAudit || {};
 
-  return `You are an expert SEO and content strategist analyzing website analytics data. Generate strategic, actionable recommendations to improve search performance, content, and user experience.
+  // Build content audit section if available
+  let contentAuditSection = '';
+  if (contentAudit.pages?.length > 0) {
+    const auditSummary = contentAudit.summary || {};
+    const pageSummaries = contentAudit.pages.slice(0, 8).map(p => {
+      const el = p.elements || {};
+      const issues = (p.issues || []).map(i => `${i.severity}: ${i.message}`).join('; ');
+      return `  - ${p.url}
+    Title: ${el.title || 'MISSING'} (${el.titleLength || 0} chars)
+    Meta Desc: ${el.metaDescription ? el.metaDescription.substring(0, 80) + '...' : 'MISSING'}
+    H1: ${el.h1s?.[0] || 'MISSING'} | H2s: ${el.h2Count || 0} | Words: ${el.wordCount || 0}
+    Schema: ${el.hasSchema ? el.schemas?.map(s => s.type).join(', ') : 'NONE'}
+    Images: ${el.totalImages || 0} total, ${el.imagesWithoutAlt || 0} missing alt text
+    Links: ${el.internalLinks || 0} internal, ${el.externalLinks || 0} external
+    OG Tags: ${el.ogTitle ? 'yes' : 'missing'} title, ${el.ogImage ? 'yes' : 'missing'} image
+    Canonical: ${el.canonical || 'MISSING'}
+    Issues: ${issues || 'none detected'}`;
+    }).join('\n');
+
+    contentAuditSection = `
+
+CONTENT AUDIT RESULTS (${contentAudit.successfulPages || 0} pages crawled):
+Summary:
+  - Missing titles: ${auditSummary.pagesWithMissingTitle || 0}
+  - Missing meta descriptions: ${auditSummary.pagesWithMissingDescription || 0}
+  - Missing H1: ${auditSummary.pagesWithMissingH1 || 0}
+  - No schema markup: ${auditSummary.pagesWithNoSchema || 0}
+  - Thin content (<300 words): ${auditSummary.pagesWithThinContent || 0}
+  - Average word count: ${auditSummary.avgWordCount || 0}
+  - Total issues: ${auditSummary.totalIssues || 0} (${auditSummary.criticalIssues || 0} critical, ${auditSummary.warningIssues || 0} warnings)
+
+Per-Page Details:
+${pageSummaries}`;
+  }
+
+  // Build keyword data section
+  const queries = gsc.queries || [];
+  const topQueries = queries.sort((a, b) => (b.impressions || 0) - (a.impressions || 0)).slice(0, 15);
+  const zeroClickQueries = queries.filter(q => (q.impressions || 0) > 5 && (q.clicks || 0) === 0);
+  const page1Queries = queries.filter(q => (q.position || 100) <= 10);
+
+  let keywordSection = '';
+  if (topQueries.length > 0) {
+    keywordSection = `
+
+KEYWORD DATA (${queries.length} total keywords):
+Top 15 by impressions:
+${topQueries.map(q => `  - "${q.query}" — pos ${(q.position || 0).toFixed(1)}, ${q.impressions || 0} imp, ${q.clicks || 0} clicks, ${((q.ctr || 0) * 100).toFixed(1)}% CTR`).join('\n')}
+
+Page 1 Keywords (pos 1-10): ${page1Queries.length}
+Zero-Click Keywords (5+ impressions, 0 clicks): ${zeroClickQueries.length}`;
+  }
+
+  return `You are an expert SEO strategist, technical SEO specialist, and UX consultant analyzing a comprehensive website audit. Generate diverse, strategic recommendations covering ALL aspects of SEO — not just titles and descriptions.
+
+IMPORTANT: Your recommendations MUST cover a DIVERSE range of SEO factors including:
+- On-page SEO (titles, descriptions, headings, keyword optimization)
+- Structured data / Schema markup (FAQ, Article, HowTo, Product, Review schema)
+- Content quality (depth, freshness, E-E-A-T signals, multimedia)
+- Technical SEO (mobile-friendliness, Core Web Vitals, canonical tags, crawlability)
+- Image SEO (alt text, file names, compression, lazy loading)
+- Internal linking strategy (link equity distribution, topical clusters, hub pages)
+- Social / Open Graph optimization (sharing previews, social signals)
+- Rich snippets & SERP features (featured snippets, People Also Ask, video carousels)
+- User experience (CTAs, page layout, above-the-fold content, navigation)
+- Backlink opportunities (link-worthy content, digital PR, guest posting angles)
+- Content gaps and competitor analysis angles
+- Local SEO signals (if applicable)
+
+DO NOT focus only on titles and meta descriptions. Those are just one small piece.
 
 CURRENT METRICS:
 - Average CTR: ${(summary.avgCTR || 0).toFixed(2)}%
 - Average Position: ${(summary.avgPosition || 0).toFixed(1)}
-- Top Queries: ${(summary.topQueries || []).join(', ')}
 - Traffic Trend: ${summary.trafficTrend || 'unknown'}
 - Page Views: ${cloudflare.traffic?.pageViews || 0}
 - Bounce Rate: ${(cloudflare.traffic?.bounceRate || 0).toFixed(2)}
+${keywordSection}
+${contentAuditSection}
 
 LOW PERFORMING PAGES:
 ${(summary.lowPerformingPages || []).slice(0, 5).map(p => `- ${p}`).join('\n') || 'None identified'}
@@ -254,40 +325,43 @@ Please provide recommendations in JSON format:
 {
   "recommendations": [
     {
-      "type": "content|seo|technical|visual|performance|ux|messaging",
+      "type": "content|seo|technical|schema|images|linking|social|ux|performance|rich-snippets",
       "priority": "critical|high|medium|low",
       "title": "Clear action title",
-      "description": "Detailed description",
+      "description": "Detailed description of the issue and why it matters",
+      "category": "on-page|structured-data|content-quality|technical|image-seo|internal-linking|social|serp-features|ux|backlinks|content-gap",
       "context": {
         "affectedPages": ["URL1", "URL2"],
         "affectedQueries": ["query1", "query2"],
-        "currentMetrics": {"metric": value}
+        "currentMetrics": {"metric": "value"}
       },
       "recommendations": [
         {
           "action": "Specific action to take",
-          "rationale": "Why this matters",
-          "expectedImpact": "How this improves metrics",
+          "rationale": "Why this matters for rankings/traffic",
+          "expectedImpact": "Quantified if possible (e.g., +20% CTR, +500 clicks/month)",
           "complexity": "low|medium|high"
         }
       ],
       "examples": [
         {
-          "title": "Example title",
-          "description": "What to do",
-          "implementation": "How to implement"
+          "title": "Before/After example",
+          "description": "What to change",
+          "implementation": "Step-by-step how to implement"
         }
       ]
     }
   ],
   "insights": {
-    "topOpportunities": ["Opportunity 1", "Opportunity 2"],
+    "topOpportunities": ["Opportunity 1", "Opportunity 2", "Opportunity 3"],
     "riskAreas": ["Risk 1", "Risk 2"],
-    "successMetrics": ["Metric to track 1", "Metric to track 2"]
+    "successMetrics": ["Metric to track 1", "Metric to track 2"],
+    "quickWins": ["Quick win 1", "Quick win 2"],
+    "longTermPlays": ["Long term strategy 1"]
   }
 }
 
-Generate 5-8 recommendations prioritized by impact. Focus on actionable insights specific to clodo.dev's content and audience.`;
+Generate 8-12 recommendations prioritized by impact. ENSURE diversity across categories — at minimum cover: on-page, structured data, content depth, images, internal linking, and one technical or UX recommendation. Be specific to this site's actual data.`;
 }
 
 function parseRecommendations(responseText) {

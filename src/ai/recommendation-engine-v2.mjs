@@ -354,8 +354,8 @@ function deriveInsights(recommendations) {
   return {
     topOpportunities: [...critical, ...high].slice(0, 3).map(r => r.title),
     riskAreas: recommendations
-      .filter(r => r.category === 'technical_seo' || r.category === 'cannibalization')
-      .slice(0, 3)
+      .filter(r => ['technical_seo', 'cannibalization', 'schema_markup', 'content_depth', 'image_seo'].includes(r.category))
+      .slice(0, 5)
       .map(r => r.title),
     criticalCount: critical.length,
     categories

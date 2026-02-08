@@ -70,19 +70,37 @@ export function buildStructuredPrompt(enrichedData, options = {}) {
 // ── System prompt ──────────────────────────────────────────────────────
 
 function buildSystemPrompt(siteUrl) {
-  return `You are an expert SEO strategist analyzing ${siteUrl}. You have been given a comprehensive data analysis brief with scored opportunities, keyword clusters, trend data, and device/geo breakdowns.
+  return `You are an expert SEO strategist analyzing ${siteUrl}. You have been given a comprehensive data analysis brief with scored opportunities, keyword clusters, trend data, device/geo breakdowns, AND a detailed content audit showing each page's technical SEO state.
 
-YOUR TASK: Generate specific, evidence-backed recommendations as a JSON array.
+YOUR TASK: Generate 8-12 specific, evidence-backed recommendations as a JSON array.
+
+CRITICAL — RECOMMENDATION DIVERSITY:
+You MUST cover a BROAD range of SEO categories. DO NOT focus only on titles and meta descriptions — those are just one small piece of SEO. Your recommendations MUST span at least 5 of these categories:
+- Schema / Structured Data: Add JSON-LD schemas (FAQ, Article, HowTo, Product, Review, LocalBusiness) for rich snippet eligibility
+- Image SEO: Add missing alt text, optimize image filenames, add images to text-heavy pages, consider video embeds
+- Internal Linking: Build hub-and-spoke structures, add contextual internal links between related pages
+- Content Depth: Expand thin content (<300 words), add sections, FAQs, examples, data tables
+- Technical SEO: Fix missing canonical tags, viewport meta, Open Graph tags, Twitter cards, hreflang
+- Rich Snippets: Target featured snippets, People Also Ask, knowledge panels via structured content
+- Call-to-Action: Add clear CTAs, improve conversion elements, add lead magnets
+- Heading Structure: Fix missing/duplicate H1s, improve H2/H3 hierarchy for featured snippets
+- Social Meta: Add/fix Open Graph and Twitter Card meta tags for social sharing
+- External Authority: Add authoritative outbound links, fix broken external links
+- Backlink Strategy: Identify link-worthy content, suggest outreach targets
+- Content Gaps: Find topics competitors cover that this site doesn't
+- On-Page: Title and meta description optimization (limit to 2-3 of these maximum)
 
 RULES:
 1. Every recommendation MUST reference specific pages and/or keywords from the data
-2. Every recommendation MUST include a specific change to make (exact title text, schema to add, content to write, etc.)
-3. Projected impact MUST be quantified (e.g. "+15% CTR", "+200 clicks/month")
+2. Every recommendation MUST include a specific change to make (exact schema JSON to add, specific alt text, specific internal link to create, etc.)
+3. Projected impact MUST be quantified (e.g. "+15% CTR", "+200 clicks/month", "eligible for rich snippets")
 4. Include 3-5 specific implementation steps for each recommendation
 5. Include expected outcome with timeline and measurable results
 6. Never give generic advice — every recommendation must be traceable to data provided
 7. Prioritize by opportunity score (highest first)
 8. If cannibalization is detected, the FIRST recommendation must address it
+9. MAXIMUM 2-3 recommendations about titles/meta descriptions — the rest MUST be about other SEO factors
+10. Use the content audit data to identify pages missing schema, images, internal links, etc.
 
 RESPOND WITH ONLY this JSON structure (no markdown, no wrapping):
 {
@@ -90,17 +108,17 @@ RESPOND WITH ONLY this JSON structure (no markdown, no wrapping):
     {
       "id": "rec-1",
       "priority": "critical|high|medium|low",
-      "category": "content_optimization|keyword_targeting|technical_seo|cannibalization|device_optimization|geo_targeting",
+      "category": "schema_markup|image_seo|internal_linking|content_depth|technical_seo|rich_snippets|social_meta|heading_structure|call_to_action|backlinks|content_gap|on_page|cannibalization|device_optimization|geo_targeting",
       "title": "Concise action title",
       "description": "What to do and why",
       "affectedPages": ["/page-url"],
       "affectedKeywords": ["keyword"],
       "currentMetrics": { "position": 5.2, "ctr": 0.031, "impressions": 1200 },
-      "specificChange": "Change title from 'X' to 'Y' because Z",
-      "implementation_steps": ["Step 1: Do this", "Step 2: Do that", "Step 3: Verify results"],
-      "expected_outcome": "Expected to increase CTR by 15% within 2 weeks",
+      "specificChange": "Add FAQ schema with 3 questions extracted from H2 headings: {exact JSON-LD to add}",
+      "implementation_steps": ["Step 1: Do this", "Step 2: Do that", "Step 3: Verify with Rich Results Test"],
+      "expected_outcome": "Expected to gain FAQ rich snippet within 2 weeks, increasing CTR by 20%",
       "projectedImpact": { "metric": "ctr", "currentValue": 0.031, "projectedValue": 0.078, "confidence": 0.7 },
-      "evidence": "This keyword has 1200 impressions at position 5.2 but only 3.1% CTR vs 7.8% expected",
+      "evidence": "Page has 3 H2 headings in question format but no FAQ schema — 0% of pages have structured data",
       "complexity": "low|medium|high",
       "timeToImplement": "1 hour|1 day|1 week"
     }
@@ -109,7 +127,8 @@ RESPOND WITH ONLY this JSON structure (no markdown, no wrapping):
     "totalOpportunityScore": 0,
     "criticalIssues": 0,
     "quickWins": 0,
-    "estimatedTotalImpact": "description of aggregate expected improvement"
+    "estimatedTotalImpact": "description of aggregate expected improvement",
+    "categoryBreakdown": { "schema_markup": 2, "image_seo": 1, "internal_linking": 1 }
   }
 }`;
 }
@@ -355,41 +374,87 @@ function buildQueryPageSection(data) {
 }
 
 function buildContentAuditSection(data) {
-  // Content audit data — current titles, descriptions, and known issues
+  // Content audit data — comprehensive SEO element analysis per page
   const audit = data.contentAudit;
   if (!audit?.pages?.length) {
-    return { heading: 'Content Audit (Current Page Titles & Descriptions)', content: '' };
+    return { heading: 'Content Audit (Page-Level SEO Analysis)', content: '' };
   }
 
-  const lines = [`${audit.pages.length} pages crawled. Current titles and meta descriptions:`];
+  const lines = [`${audit.pages.length} pages crawled. Full SEO element analysis:`];
   lines.push('');
 
   // Sort by those with most GSC impressions first (if we can match)
   const pagesWithMetrics = audit.pages.slice(0, 15);
 
+  // Track site-wide issues for summary
+  let pagesNoSchema = 0, pagesNoImages = 0, pagesMissingAlt = 0;
+  let pagesThinContent = 0, pagesLowInternalLinks = 0, pagesMissingOG = 0;
+  let pagesMissingCanonical = 0, pagesMissingH1 = 0, pagesMissingViewport = 0;
+
   for (const page of pagesWithMetrics) {
     if (!page.elements) continue;
+    const el = page.elements;
     const pagePath = page.url?.replace(/^https?:\/\/[^/]+/, '') || page.url;
-    const title = page.elements.title || '(no title)';
-    const desc = page.elements.metaDescription || '(no meta description)';
-    const h1 = page.elements.h1s?.[0] || '(no H1)';
-    const wordCount = page.elements.wordCount || 0;
-    const hasSchema = page.elements.hasSchema ? 'yes' : 'no';
+    const title = el.title || '(no title)';
+    const desc = el.metaDescription || '(no meta description)';
+    const h1 = el.h1s?.[0] || '(no H1)';
+    const h2Count = el.h2s?.length || 0;
+    const h3Count = el.h3s?.length || 0;
+    const wordCount = el.wordCount || 0;
+    const hasSchema = el.hasSchema;
+    const schemaTypes = el.schemas?.map(s => s.type || s['@type']).filter(Boolean) || [];
+    const imageCount = el.images?.length || 0;
+    const imagesWithAlt = el.images?.filter(img => img.alt && img.alt.trim()).length || 0;
+    const imagesMissingAlt = imageCount - imagesWithAlt;
+    const internalLinks = el.internalLinks?.length || 0;
+    const externalLinks = el.externalLinks?.length || 0;
+    const hasOG = el.ogTags && Object.keys(el.ogTags).length >= 2;
+    const hasTwitterCards = el.twitterCards && Object.keys(el.twitterCards).length >= 1;
+    const hasCanonical = !!el.canonical;
+    const hasViewport = !!el.viewport;
+    const lang = el.language || '(not set)';
+
+    // Track site-wide issues
+    if (!hasSchema) pagesNoSchema++;
+    if (imageCount === 0) pagesNoImages++;
+    if (imagesMissingAlt > 0) pagesMissingAlt++;
+    if (wordCount < 300) pagesThinContent++;
+    if (internalLinks < 3) pagesLowInternalLinks++;
+    if (!hasOG) pagesMissingOG++;
+    if (!hasCanonical) pagesMissingCanonical++;
+    if (!el.h1s?.length) pagesMissingH1++;
+    if (!hasViewport) pagesMissingViewport++;
 
     lines.push(`• ${pagePath}`);
-    lines.push(`  title: "${title}" (${page.elements.titleLength || title.length} chars)`);
-    lines.push(`  description: "${desc.substring(0, 120)}${desc.length > 120 ? '...' : ''}" (${page.elements.metaDescriptionLength || desc.length} chars)`);
-    lines.push(`  H1: "${h1}", words: ${wordCount}, schema: ${hasSchema}`);
+    lines.push(`  Title: "${title}" (${el.titleLength || title.length} chars)`);
+    lines.push(`  Meta desc: "${desc.substring(0, 100)}${desc.length > 100 ? '...' : ''}" (${el.metaDescriptionLength || desc.length} chars)`);
+    lines.push(`  H1: "${h1}" | H2s: ${h2Count} | H3s: ${h3Count}`);
+    lines.push(`  Words: ${wordCount} | Schema: ${hasSchema ? schemaTypes.join(', ') || 'yes (unknown type)' : 'NONE'}`);
+    lines.push(`  Images: ${imageCount} (${imagesMissingAlt} missing alt text) | Internal links: ${internalLinks} | External links: ${externalLinks}`);
+    lines.push(`  OG tags: ${hasOG ? 'yes' : 'MISSING'} | Twitter card: ${hasTwitterCards ? 'yes' : 'MISSING'} | Canonical: ${hasCanonical ? 'yes' : 'MISSING'} | Viewport: ${hasViewport ? 'yes' : 'MISSING'}`);
 
-    // Include critical issues
-    const criticalIssues = (page.issues || []).filter(i => i.severity === 'critical');
-    if (criticalIssues.length > 0) {
-      lines.push(`  ⚠ issues: ${criticalIssues.map(i => i.title).join(', ')}`);
+    // Include all issues (not just critical)
+    const issues = page.issues || [];
+    if (issues.length > 0) {
+      lines.push(`  ⚠ Issues: ${issues.map(i => `[${i.severity}] ${i.title}`).join(', ')}`);
     }
     lines.push('');
   }
 
-  return { heading: 'Content Audit (Current Page Titles & Descriptions)', content: lines.join('\n') };
+  // Add site-wide issue summary
+  const total = pagesWithMetrics.length;
+  lines.push('── SITE-WIDE ISSUE SUMMARY ──');
+  if (pagesNoSchema > 0) lines.push(`⚠ ${pagesNoSchema}/${total} pages have NO structured data/schema markup → missing rich snippet opportunities`);
+  if (pagesNoImages > 0) lines.push(`⚠ ${pagesNoImages}/${total} pages have ZERO images → poor engagement, missing image search traffic`);
+  if (pagesMissingAlt > 0) lines.push(`⚠ ${pagesMissingAlt}/${total} pages have images with MISSING alt text → accessibility + image SEO issue`);
+  if (pagesThinContent > 0) lines.push(`⚠ ${pagesThinContent}/${total} pages have THIN content (<300 words) → unlikely to rank well`);
+  if (pagesLowInternalLinks > 0) lines.push(`⚠ ${pagesLowInternalLinks}/${total} pages have <3 internal links → weak internal link structure`);
+  if (pagesMissingOG > 0) lines.push(`⚠ ${pagesMissingOG}/${total} pages are MISSING Open Graph tags → poor social sharing appearance`);
+  if (pagesMissingCanonical > 0) lines.push(`⚠ ${pagesMissingCanonical}/${total} pages are MISSING canonical tags → duplicate content risk`);
+  if (pagesMissingH1 > 0) lines.push(`⚠ ${pagesMissingH1}/${total} pages are MISSING H1 tags → critical heading structure issue`);
+  if (pagesMissingViewport > 0) lines.push(`⚠ ${pagesMissingViewport}/${total} pages are MISSING viewport meta → mobile rendering issues`);
+
+  return { heading: 'Content Audit — Full Page-Level SEO Analysis', content: lines.join('\n') };
 }
 
 function buildHistoricalSection(data, maxCategories) {
