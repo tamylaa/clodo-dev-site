@@ -735,8 +735,9 @@ export function mergeContentWithPerformance(contentAudit, gscData) {
   const pagePerformance = {};
 
   // Build performance map from GSC data
-  const queries = gscData?.gscData?.queries || gscData?.queries || [];
-  const pages = gscData?.gscData?.pages || gscData?.pages || [];
+  // Check all possible paths: gsc.queries (consolidatedData), gscData.queries, or direct
+  const queries = gscData?.gsc?.queries || gscData?.gscData?.queries || gscData?.queries || [];
+  const pages = gscData?.gsc?.pages || gscData?.gscData?.pages || gscData?.pages || [];
 
   for (const page of pages) {
     const url = page.page || page.url;

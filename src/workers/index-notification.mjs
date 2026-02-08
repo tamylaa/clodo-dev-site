@@ -81,14 +81,15 @@ export async function scheduled(event, env, ctx) {
       if (!existingAudit || auditAge > THREE_DAYS) {
         const { analyzePages } = await import('../extractors/content-analyzer.mjs');
         const consolidatedData = await env.KV_ANALYTICS.get('latest-consolidated', 'json');
-        const gscPages = consolidatedData?.gscData?.pages || consolidatedData?.pages || [];
-        let pageUrls = gscPages.map(p => p.page || p.url).filter(Boolean);
+        const gscPages = consolidatedData?.gsc?.pages || consolidatedData?.gscData?.pages || consolidatedData?.pages || [];
+        let pageUrls = [...new Set(gscPages.map(p => p.page || p.url).filter(Boolean))];
 
         if (pageUrls.length === 0 && env.SITE_URL) {
           pageUrls = [env.SITE_URL];
         }
 
         if (pageUrls.length > 0) {
+          console.log(`[Scheduled] Crawling ${Math.min(pageUrls.length, 15)} pages for content audit`);
           const audit = await analyzePages(pageUrls.slice(0, 15), { concurrency: 2, timeout: 8000 });
           await env.KV_ANALYTICS.put('latest-content-audit', JSON.stringify(audit), {
             expirationTtl: 7 * 24 * 60 * 60
@@ -809,8 +810,12 @@ async function handleDashboardActions(request, env) {
         if (pageUrls.length === 0) {
           // Auto-discover pages from GSC data
           const consolidatedData = await env.KV_ANALYTICS.get('latest-consolidated', 'json');
-          const gscPages = consolidatedData?.gscData?.pages || consolidatedData?.pages || [];
+          // Check all possible paths where pages might be stored
+          const gscPages = consolidatedData?.gsc?.pages || consolidatedData?.gscData?.pages || consolidatedData?.pages || [];
           pageUrls = gscPages.map(p => p.page || p.url).filter(Boolean);
+
+          // Deduplicate (same page may appear with/without trailing slash or www)
+          pageUrls = [...new Set(pageUrls)];
 
           // Also check for site URL pattern
           if (pageUrls.length === 0) {
@@ -820,6 +825,8 @@ async function handleDashboardActions(request, env) {
             }
           }
         }
+
+        console.log(`[DashboardCrawl] Discovered ${pageUrls.length} pages to crawl`);
 
         if (pageUrls.length === 0) {
           return new Response(JSON.stringify({
@@ -1381,8 +1388,8 @@ async function handleDataManagementRoutes(request, env) {
         if (pageUrls.length === 0) {
           // Auto-discover pages from GSC data
           const consolidatedData = await env.KV_ANALYTICS.get('latest-consolidated', 'json');
-          const gscPages = consolidatedData?.gscData?.pages || consolidatedData?.pages || [];
-          pageUrls = gscPages.map(p => p.page || p.url).filter(Boolean);
+          const gscPages = consolidatedData?.gsc?.pages || consolidatedData?.gscData?.pages || consolidatedData?.pages || [];
+          pageUrls = [...new Set(gscPages.map(p => p.page || p.url).filter(Boolean))];
 
           // Also check for site URL pattern
           if (pageUrls.length === 0) {

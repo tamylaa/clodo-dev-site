@@ -44,7 +44,13 @@ export function buildStructuredPrompt(enrichedData, options = {}) {
   // ── Section 6: Quick wins ────────────────────────────────────────────
   sections.push(buildQuickWinsSection(enrichedData));
 
-  // ── Section 7: Historical effectiveness (Phase 5 — adaptive learning) ──
+  // ── Section 7: Raw query-page pairs (most important for page-specific recs) ──
+  sections.push(buildQueryPageSection(enrichedData));
+
+  // ── Section 8: Content audit (current titles & descriptions) ─────────
+  sections.push(buildContentAuditSection(enrichedData));
+
+  // ── Section 9: Historical effectiveness (Phase 5 — adaptive learning) ──
   sections.push(buildHistoricalSection(enrichedData, options.maxHistoricalCategories || 6));
 
   // Filter out empty sections
@@ -291,6 +297,99 @@ function buildQuickWinsSection(data) {
   }
 
   return { heading: 'Quick Wins (Low Effort, High Impact)', content: lines.join('\n') };
+}
+
+function buildQueryPageSection(data) {
+  // Raw query-page pairs — critical for page-specific recommendations
+  const qpMap = data.gsc?.queryPageMap || [];
+  if (qpMap.length === 0) {
+    // Fallback to striking distance + high-imp-low-ctr from summary
+    const sd = data.summary?.strikingDistance || [];
+    const hilc = data.summary?.highImpLowCtr || [];
+    if (sd.length === 0 && hilc.length === 0) {
+      return { heading: 'Query-Page Pairs', content: '' };
+    }
+
+    const lines = [];
+    if (sd.length > 0) {
+      lines.push(`Striking distance keywords (positions 4-15, >50 imp):`);
+      for (const kw of sd.slice(0, 10)) {
+        lines.push(`• "${kw.query}" — pos: ${safe(kw.position)}, imp: ${fmt(kw.impressions)}, clicks: ${fmt(kw.clicks || 0)}`);
+      }
+    }
+    if (hilc.length > 0) {
+      lines.push('');
+      lines.push(`High-impression / low-CTR keywords:`);
+      for (const kw of hilc.slice(0, 10)) {
+        lines.push(`• "${kw.query}" — pos: ${safe(kw.position)}, imp: ${fmt(kw.impressions)}, CTR: ${pct(kw.ctr)}`);
+      }
+    }
+    return { heading: 'Query-Page Pairs', content: lines.join('\n') };
+  }
+
+  // Sort by impressions descending, take top 25
+  const sorted = [...qpMap].sort((a, b) => (b.impressions || 0) - (a.impressions || 0)).slice(0, 25);
+
+  const lines = [`Top ${sorted.length} query-page pairs by impressions (CRITICAL — use these for page-specific recommendations):`];
+  lines.push('');
+
+  for (const row of sorted) {
+    const pagePath = row.page?.replace(/^https?:\/\/[^/]+/, '') || row.page;
+    lines.push(
+      `• "${row.query}" → ${pagePath}` +
+      `\n  pos: ${safe(row.position)}, imp: ${fmt(row.impressions)}, clicks: ${fmt(row.clicks || 0)}, CTR: ${pct(row.ctr || 0)}`
+    );
+  }
+
+  // Add cannibalization from queryPageMapping
+  const cannibal = data.queryPageMapping?.cannibalization || [];
+  if (cannibal.length > 0) {
+    lines.push('');
+    lines.push(`⚠ CANNIBALIZATION: ${cannibal.length} queries rank on multiple pages:`);
+    for (const c of cannibal.slice(0, 5)) {
+      lines.push(`• "${c.query}" ranks on ${c.pageCount} pages: ${c.pages.slice(0, 3).map(p => p.page?.replace(/^https?:\/\/[^/]+/, '')).join(', ')}`);
+    }
+  }
+
+  return { heading: 'Query-Page Pairs (for page-specific recommendations)', content: lines.join('\n') };
+}
+
+function buildContentAuditSection(data) {
+  // Content audit data — current titles, descriptions, and known issues
+  const audit = data.contentAudit;
+  if (!audit?.pages?.length) {
+    return { heading: 'Content Audit (Current Page Titles & Descriptions)', content: '' };
+  }
+
+  const lines = [`${audit.pages.length} pages crawled. Current titles and meta descriptions:`];
+  lines.push('');
+
+  // Sort by those with most GSC impressions first (if we can match)
+  const pagesWithMetrics = audit.pages.slice(0, 15);
+
+  for (const page of pagesWithMetrics) {
+    if (!page.elements) continue;
+    const pagePath = page.url?.replace(/^https?:\/\/[^/]+/, '') || page.url;
+    const title = page.elements.title || '(no title)';
+    const desc = page.elements.metaDescription || '(no meta description)';
+    const h1 = page.elements.h1s?.[0] || '(no H1)';
+    const wordCount = page.elements.wordCount || 0;
+    const hasSchema = page.elements.hasSchema ? 'yes' : 'no';
+
+    lines.push(`• ${pagePath}`);
+    lines.push(`  title: "${title}" (${page.elements.titleLength || title.length} chars)`);
+    lines.push(`  description: "${desc.substring(0, 120)}${desc.length > 120 ? '...' : ''}" (${page.elements.metaDescriptionLength || desc.length} chars)`);
+    lines.push(`  H1: "${h1}", words: ${wordCount}, schema: ${hasSchema}`);
+
+    // Include critical issues
+    const criticalIssues = (page.issues || []).filter(i => i.severity === 'critical');
+    if (criticalIssues.length > 0) {
+      lines.push(`  ⚠ issues: ${criticalIssues.map(i => i.title).join(', ')}`);
+    }
+    lines.push('');
+  }
+
+  return { heading: 'Content Audit (Current Page Titles & Descriptions)', content: lines.join('\n') };
 }
 
 function buildHistoricalSection(data, maxCategories) {

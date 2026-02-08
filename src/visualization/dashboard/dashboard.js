@@ -1,4 +1,5 @@
 // Dashboard JavaScript - Interactive functionality for the SEO Analytics Dashboard
+/* global Chart */
 
 // ── Tab switching ────────────────────────────────────────────────
 document.querySelectorAll('.tab').forEach(tab => {

@@ -64,8 +64,17 @@ export function renderDashboard(analyticsData = {}) {
   const recs = aiResult?.recommendations || [];
   const distData = formatDistributionData(recs);
 
+  // Merge content audit with performance data FIRST — needed for hyper-specific insights
+  let contentInsights = null;
+  if (contentAudit?.pages?.length) {
+    try {
+      contentInsights = mergeContentWithPerformance(contentAudit, consolidatedData);
+    } catch { /* content analyzer merge failed */ }
+  }
+
   // Compute data-driven insights (always available, no AI dependency)
-  const computedInsights = computeDataDrivenInsights(scatterData, pageData, sparklineData, geoData, kpiData, consolidatedData);
+  // Pass contentInsights for page-specific title/description recommendations
+  const computedInsights = computeDataDrivenInsights(scatterData, pageData, sparklineData, geoData, kpiData, consolidatedData, contentInsights);
 
   // Combine AI recommendations and computed insights for distribution charts
   const allInsights = [
@@ -110,14 +119,6 @@ export function renderDashboard(analyticsData = {}) {
   const svgCategories = renderDonutChart(updatedDistData.categories, { width: 240, title: 'By Category' });
   const svgPriorities = renderDonutChart(updatedDistData.priorities, { width: 240, title: 'By Priority' });
 
-  // Merge content audit with performance data for hyper-specific recommendations
-  let contentInsights = null;
-  if (contentAudit?.pages?.length) {
-    try {
-      contentInsights = mergeContentWithPerformance(contentAudit, consolidatedData);
-    } catch { /* content analyzer merge failed */ }
-  }
-
   // Serialize chart data for client-side Chart.js interactivity
   const chartDataJSON = JSON.stringify({
     scatter: scatterData,
@@ -137,7 +138,7 @@ export function renderDashboard(analyticsData = {}) {
   const actionPlanHTML = renderActionPlanHTML(recs, computedInsights, recStatusMap);
   const geoTableHTML = renderGeoTable(geoData);
   const dataRange = consolidatedData?.metadata?.dateRange || 'Unknown';
-  const auditTime = contentAudit?.metadata?.scannedAt ? new Date(contentAudit.metadata.scannedAt).toLocaleString() : 'Not audited';
+  const auditTime = contentAudit?.analyzedAt ? new Date(contentAudit.analyzedAt).toLocaleString() : 'Not audited';
   const contentAuditHTML = renderContentAuditSection(contentInsights, contentAudit);
 
   // Build per-source status breakdown for the data range banner
@@ -189,10 +190,10 @@ function buildDashboardHTML(d) {
       <div class="header-controls">
         <span class="site-info">Visibility Analytics · ${d.timestamp}</span>
         <div class="header-buttons">
-          <button class="admin-btn admin-btn-crawl" onclick="triggerContentCrawl()">🔍 Scan My Pages</button>
-          <button class="admin-btn admin-btn-crawl" onclick="triggerAnalysis()">🚀 Run Analysis</button>
-          <button class="admin-btn admin-btn-crawl" onclick="location.reload()">↻ Refresh</button>
-          <button class="admin-btn admin-btn-reset" onclick="openResetModal()">🗑️ Reset</button>
+          <button class="admin-btn admin-btn-crawl" onclick="triggerContentCrawl()" title="Crawls your website pages to read their titles, meta descriptions, and content — needed for tailored before/after rewrite suggestions">🔍 Scan My Pages</button>
+          <button class="admin-btn admin-btn-crawl" onclick="triggerAnalysis()" title="Pulls fresh data from Google Search Console, Bing, and Cloudflare, then generates new AI recommendations">🚀 Pull Fresh Data &amp; AI Recs</button>
+          <button class="admin-btn admin-btn-crawl" onclick="location.reload()" title="Reload the dashboard to see updated data">↻ Refresh</button>
+          <button class="admin-btn admin-btn-reset" onclick="openResetModal()" title="Delete stored analytics data">🗑️ Reset</button>
           <button class="admin-btn admin-btn-reset" onclick="toggleTheme()">🌓 Theme</button>
         </div>
       </div>
@@ -499,7 +500,7 @@ function renderExecutiveSummary(computedInsights, kpiData, pageData) {
  * Compute data-driven insights directly from the analytics data.
  * These are always available when data exists — no AI dependency.
  */
-function computeDataDrivenInsights(scatterData, pageData, sparklineData, geoData, kpiData, consolidatedData) {
+function computeDataDrivenInsights(scatterData, pageData, sparklineData, geoData, kpiData, consolidatedData, contentInsights) {
   const insights = [];
   const findings = [];
   const kpis = kpiData?.kpis || [];
@@ -515,6 +516,61 @@ function computeDataDrivenInsights(scatterData, pageData, sparklineData, geoData
 
   if (!totalImpressions && !points.length) {
     return { verdict: null, findings: [], insights: [] };
+  }
+
+  // ── Build lookup maps for page-specific insights ────────────────────
+
+  // Query → Pages lookup from raw GSC queryPageMap
+  const qpMap = consolidatedData?.gsc?.queryPageMap || [];
+  const queryToPages = {};
+  for (const row of qpMap) {
+    if (!queryToPages[row.query]) queryToPages[row.query] = [];
+    queryToPages[row.query].push({
+      page: row.page,
+      clicks: row.clicks || 0,
+      impressions: row.impressions || 0,
+      ctr: row.ctr || 0,
+      position: row.position || 0
+    });
+  }
+
+  // Page URL → content audit data (titles, descriptions, specific actions)
+  const pageContentMap = {};
+  if (contentInsights && Array.isArray(contentInsights)) {
+    for (const ci of contentInsights) {
+      if (ci.url) {
+        pageContentMap[ci.url] = ci;
+        // Also map without trailing slash and by path
+        const noSlash = ci.url.endsWith('/') ? ci.url.slice(0, -1) : ci.url + '/';
+        pageContentMap[noSlash] = ci;
+      }
+    }
+  }
+
+  /** Look up content audit for a page URL */
+  function getPageContent(pageUrl) {
+    if (!pageUrl) return null;
+    return pageContentMap[pageUrl] || pageContentMap[pageUrl.replace(/\/$/, '')] || pageContentMap[pageUrl + '/'] || null;
+  }
+
+  /** Get the best page for a query from queryPageMap */
+  function getBestPageForQuery(query) {
+    const pages = queryToPages[query];
+    if (!pages || pages.length === 0) return null;
+    return pages.sort((a, b) => a.position - b.position)[0]; // best position first
+  }
+
+  /** Estimate clicks from position (average CTR curves) */
+  function estimateClicksFromPosition(position, impressions) {
+    const ctrByPosition = { 1: 0.28, 2: 0.15, 3: 0.11, 4: 0.08, 5: 0.06, 6: 0.05, 7: 0.04, 8: 0.03, 9: 0.03, 10: 0.02, 15: 0.005, 20: 0.002 };
+    const pos = Math.round(position);
+    const expectedCTR = ctrByPosition[pos] || (pos <= 10 ? 0.02 : 0.003);
+    return Math.max(1, Math.round(impressions * expectedCTR));
+  }
+
+  /** Capitalize first letter of each word */
+  function capitalizeKeyword(kw) {
+    return kw.replace(/\b\w/g, c => c.toUpperCase());
   }
 
   // ── Build Executive Summary Verdict ──────────────────────────────────
@@ -620,115 +676,309 @@ function computeDataDrivenInsights(scatterData, pageData, sparklineData, geoData
     });
   }
 
-  // ── Build Actionable Insights ──────────────────────────────────────
+  // ── Build Actionable Insights (PAGE-SPECIFIC) ─────────────────────
 
-  // Insight 1: CTR Crisis (if applicable)
+  // Insight 1: CTR Crisis — now with page-specific fixes
   if (totalImpressions >= 50 && totalClicks === 0) {
+    // Get the pages with most impressions and zero clicks
+    const zeroClickPages = (consolidatedData?.gsc?.pages || [])
+      .filter(p => p.impressions > 0 && (p.clicks || 0) === 0)
+      .sort((a, b) => b.impressions - a.impressions)
+      .slice(0, 5);
+
+    const pageDetails = zeroClickPages.map(p => {
+      const content = getPageContent(p.page);
+      const pageQueries = qpMap
+        .filter(qp => qp.page === p.page)
+        .sort((a, b) => b.impressions - a.impressions)
+        .slice(0, 3);
+      const topKeyword = pageQueries[0];
+      const projectedClicks = estimateClicksFromPosition(p.position || 20, p.impressions);
+      const pagePath = p.page.replace(/^https?:\/\/[^/]+/, '') || '/';
+
+      // Find title rewrite from content audit
+      const titleAction = content?.specificActions?.find(a => a.type === 'rewrite_title');
+      const descAction = content?.specificActions?.find(a => a.type === 'add_meta_description' || a.type === 'improve_meta_description');
+
+      return {
+        url: p.page,
+        path: pagePath,
+        position: p.position || 0,
+        impressions: p.impressions,
+        clicks: 0,
+        ctr: 0,
+        topKeyword: topKeyword?.query || null,
+        keywords: pageQueries.map(q => ({ query: q.query, position: q.position, impressions: q.impressions })),
+        currentTitle: content?.elements?.title || null,
+        suggestedTitle: titleAction?.after || null,
+        titleProblem: titleAction?.why || (content?.elements?.title ? null : 'No title tag found'),
+        currentDescription: content?.elements?.metaDescription || null,
+        suggestedDescription: descAction?.after || null,
+        descProblem: descAction?.why || (content?.elements?.metaDescription ? null : 'No meta description — Google auto-generates snippet'),
+        projectedClicks,
+        effort: 'low',
+        effortTime: '15 min per page'
+      };
+    });
+
     insights.push({
       id: 'insight-ctr-crisis',
       severity: 'critical',
       title: 'Fix Your Search Snippets — You\'re Invisible Despite Ranking',
-      why: `Google is showing your pages ${totalImpressions} times but nobody clicks. Your page titles and meta descriptions aren't compelling enough to earn clicks. This is the #1 thing holding your site back right now.`,
-      actions: [
-        'Audit every page title — make them specific, benefit-oriented, and include your target keyword naturally',
-        'Write unique meta descriptions (150-160 chars) for every page that include a clear value proposition and call-to-action',
-        'Add structured data (FAQ schema, How-to schema) to earn rich snippets that stand out in search results',
-        'Study the top-ranking competitors for your keywords — what do their titles and descriptions say that yours don\'t?',
-        'Consider adding the current year, numbers, or power words ("Complete Guide", "Step-by-Step") to titles'
-      ],
-      evidence: `${totalImpressions} impressions, 0 clicks, 0.0% CTR across all pages and all countries`
+      why: `Google is showing your pages ${totalImpressions.toLocaleString()} times but nobody clicks. Your page titles and meta descriptions aren't compelling enough to earn clicks. Below are your highest-impression pages with zero clicks — fix these first.`,
+      actions: pageDetails.length > 0
+        ? pageDetails.map(p => `${p.path}: ${p.impressions} impressions, 0 clicks — ${p.titleProblem || p.descProblem || 'rewrite title and meta description'}`)
+        : [
+            'Audit every page title — make them specific, benefit-oriented, and include your target keyword naturally',
+            'Write unique meta descriptions (150-160 chars) for every page with a clear value proposition',
+            'Add structured data (FAQ schema, How-to schema) to earn rich snippets',
+            'Study the top-ranking competitors for your keywords — what do their titles say?'
+          ],
+      evidence: `${totalImpressions.toLocaleString()} impressions, 0 clicks, 0.0% CTR across all pages and all countries`,
+      pageDetails
     });
   }
 
-  // Insight 2: Page-1 keyword opportunities
+  // Insight 2: Page-1 keyword opportunities — GROUPED BY PAGE for clear action
   if (page1NoClicks.length > 0) {
-    const topOps = page1NoClicks.sort((a, b) => b.x - a.x).slice(0, 5);
-    const keywordList = topOps.map(p => `"${p.query}" (pos ${p.y.toFixed(1)}, ${p.x} imp)`);
+    // Group keywords by the page they rank on (avoid showing same page N times)
+    const pageGroupMap = {};
+    for (const p of page1NoClicks) {
+      const bestPage = getBestPageForQuery(p.query);
+      const pageUrl = bestPage?.page || 'unknown';
+      if (!pageGroupMap[pageUrl]) {
+        pageGroupMap[pageUrl] = { page: pageUrl, kws: [], totalImp: 0, bestPos: Infinity };
+      }
+      pageGroupMap[pageUrl].kws.push({ query: p.query, position: p.y, impressions: p.x });
+      pageGroupMap[pageUrl].totalImp += p.x;
+      pageGroupMap[pageUrl].bestPos = Math.min(pageGroupMap[pageUrl].bestPos, p.y);
+    }
+
+    const sortedGroups = Object.values(pageGroupMap).sort((a, b) => b.totalImp - a.totalImp);
+
+    const pageDetails = sortedGroups.map(group => {
+      const content = getPageContent(group.page);
+      const pagePath = group.page !== 'unknown' ? group.page.replace(/^https?:\/\/[^/]+/, '') || '/' : 'unknown page';
+      const kwsSorted = group.kws.sort((a, b) => b.impressions - a.impressions);
+      const topKw = kwsSorted[0];
+      const projectedClicks = kwsSorted.reduce((sum, k) => sum + estimateClicksFromPosition(k.position, k.impressions), 0);
+
+      const titleAction = content?.specificActions?.find(a => a.type === 'rewrite_title');
+      const descAction = content?.specificActions?.find(a => a.type === 'add_meta_description' || a.type === 'improve_meta_description');
+
+      const currentTitle = content?.elements?.title || null;
+      const currentDesc = content?.elements?.metaDescription || null;
+
+      // Fallback: keyword-based title/description suggestions when no content audit
+      let suggestedTitle = titleAction?.after || null;
+      let suggestedDescription = descAction?.after || null;
+      if (!suggestedTitle && !currentTitle && topKw) {
+        const slug = pagePath === '/' ? 'Home' : pagePath.split('/').filter(Boolean).pop()?.replace(/-/g, ' ') || '';
+        suggestedTitle = capitalizeKeyword(topKw.query) + (slug ? ' | ' + capitalizeKeyword(slug) : '') + ' — [Your Brand]';
+      }
+      if (!suggestedDescription && !currentDesc && topKw) {
+        suggestedDescription = `[What you offer about "${topKw.query}"]. [Your unique advantage]. [Call to action].`;
+      }
+
+      return {
+        url: group.page !== 'unknown' ? group.page : null,
+        path: pagePath,
+        position: group.bestPos,
+        impressions: group.totalImp,
+        clicks: 0,
+        ctr: 0,
+        keywords: kwsSorted,
+        currentTitle,
+        suggestedTitle,
+        titleProblem: titleAction?.why ||
+          (!currentTitle
+            ? `Page title not scanned yet — click "🔍 Scan My Pages" for your actual title, then we can suggest a rewrite`
+            : `Title may not be compelling enough for "${topKw.query}" searchers`),
+        currentDescription: currentDesc,
+        suggestedDescription,
+        descProblem: descAction?.why ||
+          (!currentDesc
+            ? `Meta description not scanned — click "🔍 Scan My Pages" to check. Add a 150-char description mentioning "${topKw.query}"`
+            : null),
+        whatToDo: [
+          `Open ${pagePath} in your CMS or HTML editor`,
+          `Rewrite the <title> tag to naturally include "${topKw.query}" (aim for 50-60 characters)`,
+          `Write a meta description (150-160 chars) that mentions the keyword and gives a clear reason to click`,
+          kwsSorted.length > 1 ? `This page ranks for ${kwsSorted.length} keywords — cover the main theme they share: ${kwsSorted.slice(0, 3).map(k => '"' + k.query + '"').join(', ')}` : null,
+          `Consider adding FAQ schema or How-to schema to earn rich snippets in Google`
+        ].filter(Boolean),
+        projectedClicks,
+        effort: 'low',
+        effortTime: '15 min per page'
+      };
+    });
+
+    const totalProjectedClicks = pageDetails.reduce((s, p) => s + p.projectedClicks, 0);
+    const pageCount = sortedGroups.length;
 
     insights.push({
       id: 'insight-page1-keywords',
       severity: 'high',
-      title: 'Optimize Titles for Your Page-1 Keywords',
-      why: `You have ${page1NoClicks.length} keywords ranking on page 1 with zero clicks. These are your fastest path to traffic — they already rank well, they just need better search snippets.`,
-      actions: [
-        ...keywordList.map(kw => `Rewrite title/description for: ${kw}`),
-        'For each keyword, search Google yourself and compare your snippet against competitors — what makes theirs more clickable?'
-      ],
-      evidence: `${page1NoClicks.length} page-1 keywords generating ${page1NoClicks.reduce((s, p) => s + p.x, 0)} impressions with 0 clicks`
+      title: `${page1NoClicks.length} Page-1 Keywords on ${pageCount} Page${pageCount !== 1 ? 's' : ''} Getting Zero Clicks`,
+      why: `You have <strong>${page1NoClicks.length} keywords</strong> ranking on page 1 across <strong>${pageCount} page${pageCount !== 1 ? 's' : ''}</strong> — all with zero clicks. Below is each page with ALL its ranking keywords grouped together. Fix the title and meta description for each page to start earning clicks. Estimated <strong>${totalProjectedClicks} clicks/month</strong> achievable.`,
+      actions: pageDetails.map(p =>
+        `${p.path} (${p.keywords.length} keyword${p.keywords.length !== 1 ? 's' : ''}, ${p.impressions} imp) — ${p.currentTitle ? 'rewrite title to be more compelling' : 'add title targeting "' + p.keywords[0].query + '"'}`
+      ),
+      evidence: `${page1NoClicks.length} page-1 keywords across ${pageCount} pages, ${page1NoClicks.reduce((s, p) => s + p.x, 0)} total impressions, 0 clicks. Estimated ${totalProjectedClicks} clicks/month achievable.`,
+      pageDetails,
+      totalProjectedClicks
     });
   }
 
-  // Insight 3: Critical pages
+  // Insight 3: Critical pages — now with content audit data
   if (criticalPages.length > 0) {
-    const pageActions = criticalPages.slice(0, 3).map(p => {
-      const url = p.page.replace(/^https?:\/\/[^/]+/, '');
-      const reason = p.metrics.clicks === 0 && p.metrics.impressions > 0
-        ? `${p.metrics.impressions} impressions, 0 clicks — rewrite title and meta description`
-        : `Position ${p.metrics.position?.toFixed(1)} — improve content depth and internal linking`;
-      return `${url}: ${reason}`;
+    const pageDetails = criticalPages.slice(0, 5).map(p => {
+      const content = getPageContent(p.page);
+      const pagePath = p.page.replace(/^https?:\/\/[^/]+/, '') || '/';
+      const pageQueries = qpMap
+        .filter(qp => qp.page === p.page)
+        .sort((a, b) => b.impressions - a.impressions)
+        .slice(0, 3);
+      const projectedClicks = estimateClicksFromPosition(p.metrics.position || 20, p.metrics.impressions || 0);
+
+      const titleAction = content?.specificActions?.find(a => a.type === 'rewrite_title');
+
+      return {
+        url: p.page,
+        path: pagePath,
+        position: p.metrics.position || 0,
+        impressions: p.metrics.impressions || 0,
+        clicks: p.metrics.clicks || 0,
+        healthLevel: p.health?.level || 'unknown',
+        keywords: pageQueries.map(q => ({ query: q.query, position: q.position, impressions: q.impressions })),
+        currentTitle: content?.elements?.title || null,
+        suggestedTitle: titleAction?.after || null,
+        currentDescription: content?.elements?.metaDescription || null,
+        problem: p.metrics.clicks === 0 && p.metrics.impressions > 0
+          ? 'High impressions but zero clicks — title/description failing to convert'
+          : `Position ${(p.metrics.position || 0).toFixed(1)} — content not competitive enough`,
+        projectedClicks,
+        effort: 'medium',
+        effortTime: '30 min – 1 hour'
+      };
     });
 
     insights.push({
       id: 'insight-critical-pages',
       severity: 'high',
       title: `${criticalPages.length} Pages Need Urgent Attention`,
-      why: `These pages are underperforming significantly — declining positions, zero CTR, or both. Without action, they'll continue to lose visibility.`,
-      actions: pageActions,
-      evidence: `${criticalPages.length} pages flagged as critical based on position trends, CTR, and impression volume`
+      why: `These pages are underperforming significantly — declining positions, zero CTR, or both. Below are the specific pages with their problems and what to fix.`,
+      actions: pageDetails.map(p => `${p.path}: ${p.problem}`),
+      evidence: `${criticalPages.length} pages flagged as critical based on position trends, CTR, and impression volume`,
+      pageDetails
     });
   }
 
-  // Insight 4: Content-intent mismatch (high position, high impressions, 0 clicks)
+  // Insight 4: Content-intent mismatch — now with page-specific data
   const harvestOpps = points.filter(p => p.quadrant === 'HARVEST' || (p.y <= 3 && p.x >= 10));
   if (harvestOpps.length > 0) {
+    const pageDetails = harvestOpps.slice(0, 5).map(p => {
+      const bestPage = getBestPageForQuery(p.query);
+      const pageUrl = bestPage?.page || null;
+      const content = pageUrl ? getPageContent(pageUrl) : null;
+      const pagePath = pageUrl ? pageUrl.replace(/^https?:\/\/[^/]+/, '') || '/' : 'unknown';
+      const projectedClicks = estimateClicksFromPosition(p.y, p.x);
+
+      return {
+        url: pageUrl,
+        path: pagePath,
+        query: p.query,
+        position: p.y,
+        impressions: p.x,
+        currentTitle: content?.elements?.title || null,
+        currentDescription: content?.elements?.metaDescription || null,
+        projectedClicks,
+        problem: 'Top-3 position but zero clicks — search intent mismatch or competitors have richer snippets',
+        effort: 'medium',
+        effortTime: '30 min'
+      };
+    });
+
     insights.push({
       id: 'insight-intent-mismatch',
       severity: 'medium',
       title: 'Top-3 Rankings Not Converting to Clicks',
-      why: `You have ${harvestOpps.length} keywords in the top 3 positions that aren't generating clicks. This usually means the search result snippet doesn't match what the searcher is looking for, or competitors have richer snippets (FAQ dropdowns, star ratings, etc).`,
-      actions: [
-        'Search for these keywords in Google and screenshot your result vs competitors',
-        'Add FAQ schema markup to pages ranking for question-based queries',
-        'Ensure your page titles exactly match the search intent — informational queries need "What is..." or "How to..." phrasing',
-        'Check if Google is showing a featured snippet above your result — if so, format your content to win it'
-      ],
-      evidence: `${harvestOpps.length} top-3 keywords: ${harvestOpps.slice(0, 3).map(p => `"${p.query}"`).join(', ')}`
+      why: `You have ${harvestOpps.length} keywords in the top 3 positions that aren't generating clicks. This usually means your search snippet doesn't match what the searcher is looking for, or competitors have richer snippets (FAQ dropdowns, star ratings, etc).`,
+      actions: pageDetails.map(p =>
+        `${p.path} → "${p.query}" at #${p.position.toFixed(0)} — ${p.currentTitle ? 'title may not match search intent' : 'check title and snippet'}`
+      ),
+      evidence: `${harvestOpps.length} top-3 keywords: ${harvestOpps.slice(0, 3).map(p => `"${p.query}"`).join(', ')}`,
+      pageDetails
     });
   }
 
-  // Insight 5: Striking distance keywords
+  // Insight 5: Striking distance keywords — now with pages
   const strikingDistance = points.filter(p => p.y > 10 && p.y <= 20 && p.x >= 5);
   if (strikingDistance.length > 0) {
+    const pageDetails = strikingDistance.sort((a, b) => a.y - b.y).slice(0, 5).map(p => {
+      const bestPage = getBestPageForQuery(p.query);
+      const pageUrl = bestPage?.page || null;
+      const content = pageUrl ? getPageContent(pageUrl) : null;
+      const pagePath = pageUrl ? pageUrl.replace(/^https?:\/\/[^/]+/, '') || '/' : 'unknown';
+
+      return {
+        url: pageUrl,
+        path: pagePath,
+        query: p.query,
+        position: p.y,
+        impressions: p.x,
+        currentTitle: content?.elements?.title || null,
+        projectedClicks: estimateClicksFromPosition(8, p.x), // projected if moved to page 1
+        positionGap: Math.round(p.y) - 10, // how many positions away from page 1
+        effort: p.y <= 15 ? 'low' : 'medium',
+        effortTime: p.y <= 15 ? '1-2 hours of content work' : '2-5 hours of content + link building'
+      };
+    });
+
     insights.push({
       id: 'insight-striking-distance',
       severity: 'medium',
-      title: `${strikingDistance.length} Keywords in Striking Distance (Positions 11-20)`,
-      why: `These keywords are just off page 1. Pushing them onto page 1 could dramatically increase visibility and clicks, since page 1 results get ~90% of all clicks.`,
-      actions: [
-        'Add more comprehensive, in-depth content to the pages ranking for these keywords',
-        'Build internal links from your stronger pages pointing to these pages using the target keyword as anchor text',
-        'Update the content with fresh data, examples, or case studies to signal relevance to Google',
-        ...strikingDistance.slice(0, 3).map(p => `Target: "${p.query}" (currently position ${p.y.toFixed(1)}, ${p.x} impressions)`)
-      ],
-      evidence: `${strikingDistance.length} keywords on page 2, total ${strikingDistance.reduce((s, p) => s + p.x, 0)} impressions`
+      title: `${strikingDistance.length} Keywords Just Off Page 1 — Push Them Over`,
+      why: `These keywords are on page 2 (positions 11-20). Page 1 gets ~90% of all clicks. Pushing just one keyword from position 11 to position 10 can increase clicks by 5-10x.`,
+      actions: pageDetails.map(p =>
+        `"${p.query}" at pos ${p.position.toFixed(1)} → ${p.path}: needs ${p.positionGap} position${p.positionGap === 1 ? '' : 's'} improvement (${p.effortTime})`
+      ),
+      evidence: `${strikingDistance.length} keywords on page 2, ${strikingDistance.reduce((s, p) => s + p.x, 0)} total impressions. Moving to page 1 could yield ${pageDetails.reduce((s, p) => s + p.projectedClicks, 0)} clicks/month.`,
+      pageDetails
     });
   }
 
-  // Insight 6: Declining keywords
+  // Insight 6: Declining keywords — now with pages
   const decliningKeywords = (sparklineData?.sparklines || []).filter(s => s.direction === 'declining' || s.direction === 'slightly_declining');
   if (decliningKeywords.length >= 3) {
+    const pageDetails = decliningKeywords.slice(0, 5).map(s => {
+      const bestPage = getBestPageForQuery(s.query);
+      const pageUrl = bestPage?.page || null;
+      const pagePath = pageUrl ? pageUrl.replace(/^https?:\/\/[^/]+/, '') || '/' : 'unknown';
+      const content = pageUrl ? getPageContent(pageUrl) : null;
+
+      return {
+        url: pageUrl,
+        path: pagePath,
+        query: s.query,
+        position: s.currentPosition || 0,
+        direction: s.direction,
+        currentTitle: content?.elements?.title || null,
+        effort: 'medium',
+        effortTime: '1-3 hours of content refresh'
+      };
+    });
+
     insights.push({
       id: 'insight-declining-keywords',
       severity: 'medium',
       title: `${decliningKeywords.length} Keywords Are Losing Position`,
-      why: `${decliningKeywords.length} keywords show a declining position trend. If this continues, you'll lose impressions and any chance of earning clicks from these terms.`,
-      actions: [
-        'Refresh the content for pages ranking for declining keywords — add new sections, update statistics, improve examples',
-        'Check if competitors have published newer, better content for these topics',
-        'Strengthen internal linking to pages with declining keywords',
-        ...decliningKeywords.slice(0, 3).map(s => `Declining: "${s.query}" — currently position ${s.currentPosition?.toFixed(1)}`)
-      ],
-      evidence: `${decliningKeywords.length} of ${sparklineData?.sparklines?.length || 0} tracked keywords showing negative position trends`
+      why: `${decliningKeywords.length} keywords show a declining position trend. Without action, you'll lose impressions and any chance of earning clicks.`,
+      actions: pageDetails.map(p =>
+        `"${p.query}" (pos ${p.position.toFixed(1)}, ${p.direction}) → ${p.path}: refresh content, add new sections`
+      ),
+      evidence: `${decliningKeywords.length} of ${sparklineData?.sparklines?.length || 0} tracked keywords declining`,
+      pageDetails
     });
   }
 
@@ -746,16 +996,28 @@ function renderComputedInsights(insights, recStatusMap) {
                        effectiveStatus === 'acted' ? '🔧 In Progress' :
                        effectiveStatus === 'dismissed' ? '⏭ Dismissed' : '🆕 New';
 
+    const hasPageDetails = insight.pageDetails && insight.pageDetails.length > 0;
+
+    // Render page-specific recommendation cards (the NEW rich format)
+    const pageCardsHTML = hasPageDetails ? renderPageDetailCards(insight.pageDetails) : '';
+
+    // Render generic action list (fallback when no page details)
+    const genericActionsHTML = !hasPageDetails && insight.actions?.length ? `
+      <div class="insight-actions">
+        ${insight.actions.slice(0, 5).map(action => `<div class="action-step">• ${escHtml(action)}</div>`).join('')}
+      </div>
+    ` : '';
+
     return `
       <div class="insight-card severity-${insight.severity}" data-rec-status="${effectiveStatus}">
         <div class="insight-header">
           <div class="insight-title">${escHtml(insight.title)}</div>
           <div class="rec-status-badge ${statusClass}">${statusLabel}</div>
         </div>
-        <div class="insight-evidence">${insight.evidence}</div>
-        <div class="insight-actions">
-          ${insight.actions?.slice(0, 3).map(action => `<div class="action-step">• ${escHtml(action)}</div>`).join('') || ''}
-        </div>
+        <div class="insight-why">${insight.why || ''}</div>
+        ${pageCardsHTML}
+        ${genericActionsHTML}
+        <div class="insight-evidence">${escHtml(insight.evidence || '')}</div>
         <div class="rec-lifecycle-bar">
           ${effectiveStatus === 'generated' || effectiveStatus === 'viewed' ? `
             <button class="rec-btn rec-btn-start" onclick="recAction('start', '${insight.id}', this)">🚀 Start Working</button>
@@ -790,6 +1052,140 @@ function renderComputedInsights(insights, recStatusMap) {
   }).join('');
 }
 
+/**
+ * Render page-specific recommendation cards within an insight.
+ * Shows before/after titles, affected keywords, effort badges, copy buttons.
+ */
+function renderPageDetailCards(pageDetails) {
+  if (!pageDetails || pageDetails.length === 0) return '';
+
+  return `
+    <div class="page-recommendations">
+      ${pageDetails.map(pd => {
+        const pageLink = pd.url
+          ? `<a href="${escHtml(pd.url)}" target="_blank" rel="noopener" class="page-rec-url">${escHtml(pd.path || pd.url)}</a>`
+          : `<span class="page-rec-url">${escHtml(pd.path || 'Unknown page')}</span>`;
+
+        // Metrics badges
+        const metricsBadges = [
+          pd.position ? `<span class="metric-badge">Pos ${pd.position.toFixed(1)}</span>` : '',
+          pd.impressions ? `<span class="metric-badge">${pd.impressions.toLocaleString()} imp</span>` : '',
+          pd.clicks !== undefined ? `<span class="metric-badge ${pd.clicks === 0 ? 'metric-badge-critical' : ''}">${pd.clicks} clicks</span>` : ''
+        ].filter(Boolean).join('');
+
+        // Keywords section — rich display for grouped cards with per-keyword metrics
+        let keywordsHTML = '';
+        if (pd.keywords?.length > 1) {
+          keywordsHTML = `
+            <div class="page-rec-keywords-list">
+              <div class="keywords-list-title">🔑 ${pd.keywords.length} keywords ranking on this page:</div>
+              ${pd.keywords.map(k => `
+                <div class="keyword-row">
+                  <span class="keyword-tag">"${escHtml(k.query)}"</span>
+                  <span class="metric-badge">pos ${(k.position != null ? k.position.toFixed(1) : '?')}</span>
+                  <span class="metric-badge">${k.impressions || 0} imp</span>
+                </div>
+              `).join('')}
+            </div>
+          `;
+        } else if (pd.query) {
+          keywordsHTML = `<div class="page-rec-keyword">🔑 "${escHtml(pd.query)}"</div>`;
+        } else if (pd.keywords?.length === 1) {
+          keywordsHTML = `<div class="page-rec-keyword">🔑 "${escHtml(pd.keywords[0].query)}" — pos ${(pd.keywords[0].position != null ? pd.keywords[0].position.toFixed(1) : '?')}, ${pd.keywords[0].impressions || 0} imp</div>`;
+        }
+
+        // What to do — clear numbered action steps
+        const whatToDoHTML = pd.whatToDo?.length ? `
+          <div class="action-steps-box">
+            <div class="action-steps-title">✅ What to do:</div>
+            ${pd.whatToDo.map((step, i) => `<div class="action-step-item"><strong>${i + 1}.</strong> ${escHtml(step)}</div>`).join('')}
+          </div>
+        ` : '';
+
+        // Before/After title comparison
+        const titleCompare = (pd.currentTitle || pd.suggestedTitle) ? `
+          <div class="before-after">
+            ${pd.currentTitle ? `
+              <div class="before-box">
+                <div class="ba-label">Current Title</div>
+                <div class="ba-text">${escHtml(pd.currentTitle)}</div>
+                <button class="copy-btn" onclick="copyText('${escHtml(pd.currentTitle).replace(/'/g, "\\'")}', this)">📋</button>
+              </div>
+            ` : `
+              <div class="before-box">
+                <div class="ba-label">Current Title</div>
+                <div class="ba-text" style="opacity:0.6;font-style:italic">Not yet scanned — click "🔍 Scan My Pages" above to see your actual title</div>
+              </div>
+            `}
+            ${pd.suggestedTitle ? `
+              <div class="after-box">
+                <div class="ba-label">${pd.currentTitle ? '✨ Suggested Title' : '✨ Suggested Title (template — scan pages for a tailored rewrite)'}</div>
+                <div class="ba-text">${escHtml(pd.suggestedTitle)}</div>
+                <button class="copy-btn" onclick="copyText('${escHtml(pd.suggestedTitle).replace(/'/g, "\\'")}', this)">📋 Copy</button>
+              </div>
+            ` : ''}
+          </div>
+        ` : '';
+
+        // Before/After description comparison
+        const descCompare = (pd.currentDescription || pd.suggestedDescription) ? `
+          <div class="before-after" style="margin-top:0.5rem">
+            ${pd.currentDescription ? `
+              <div class="before-box">
+                <div class="ba-label">Current Description</div>
+                <div class="ba-text" style="font-size:0.85rem">${escHtml(pd.currentDescription.substring(0, 160))}</div>
+              </div>
+            ` : `
+              <div class="before-box">
+                <div class="ba-label">Meta Description</div>
+                <div class="ba-text" style="opacity:0.6;font-style:italic">${escHtml(pd.descProblem || 'Not set — scan pages to check')}</div>
+              </div>
+            `}
+            ${pd.suggestedDescription ? `
+              <div class="after-box">
+                <div class="ba-label">${pd.currentDescription ? '✨ Suggested Description' : '✨ Description Template'}</div>
+                <div class="ba-text" style="font-size:0.85rem">${escHtml(pd.suggestedDescription.substring(0, 160))}</div>
+                <button class="copy-btn" onclick="copyText('${escHtml(pd.suggestedDescription).replace(/'/g, "\\'")}', this)">📋 Copy</button>
+              </div>
+            ` : ''}
+          </div>
+        ` : '';
+
+        // Problem diagnosis
+        const problemHTML = pd.titleProblem || pd.problem
+          ? `<div class="action-reason">💡 ${escHtml(pd.titleProblem || pd.problem)}</div>`
+          : '';
+
+        // Impact and effort badges
+        const impactHTML = pd.projectedClicks
+          ? `<span class="impact-estimate">📈 +${pd.projectedClicks} clicks/month projected</span>`
+          : '';
+        const effortHTML = pd.effort
+          ? `<span class="effort-badge effort-${pd.effort}">${pd.effort === 'low' ? '⚡' : pd.effort === 'medium' ? '🔧' : '🏗️'} ${escHtml(pd.effortTime || pd.effort)}</span>`
+          : '';
+
+        return `
+          <div class="page-rec-card">
+            <div class="page-rec-header">
+              ${pageLink}
+              <div class="page-rec-metrics">${metricsBadges}</div>
+            </div>
+            ${keywordsHTML}
+            ${whatToDoHTML}
+            ${titleCompare}
+            ${descCompare}
+            ${problemHTML}
+            <div class="page-rec-footer">
+              ${impactHTML}
+              ${effortHTML}
+            </div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+}
+
 function renderAIRecommendations(recommendations, recStatusMap) {
   if (!recommendations?.length) return '';
 
@@ -801,16 +1197,70 @@ function renderAIRecommendations(recommendations, recStatusMap) {
                        effectiveStatus === 'acted' ? '🔧 In Progress' :
                        effectiveStatus === 'dismissed' ? '⏭ Dismissed' : '🆕 New';
 
+    // Try to render page-specific details if the AI returned them
+    const affectedPages = rec.affectedPages || [];
+    const affectedKeywords = rec.affectedKeywords || [];
+    const specificChange = rec.specificChange || '';
+
+    // Build page detail cards from AI recommendation data
+    let pageCardsHTML = '';
+    if (affectedPages.length > 0 || specificChange) {
+      const pageDetails = affectedPages.slice(0, 3).map(pageUrl => {
+        const pagePath = typeof pageUrl === 'string' ? pageUrl.replace(/^https?:\/\/[^/]+/, '') || pageUrl : '';
+        return {
+          url: typeof pageUrl === 'string' ? pageUrl : '',
+          path: pagePath,
+          query: affectedKeywords[0] || null,
+          currentTitle: null,
+          suggestedTitle: null,
+          impressions: rec.currentMetrics?.impressions || 0,
+          position: rec.currentMetrics?.position || 0,
+          clicks: rec.currentMetrics?.clicks || 0,
+          projectedClicks: rec.projectedImpact?.projectedValue ? Math.round(rec.projectedImpact.projectedValue * (rec.currentMetrics?.impressions || 0)) : 0,
+          problem: rec.description || '',
+          effort: rec.complexity || 'medium',
+          effortTime: rec.timeToImplement || ''
+        };
+      });
+
+      if (pageDetails.length > 0) {
+        pageCardsHTML = renderPageDetailCards(pageDetails);
+      }
+    }
+
+    // Specific change callout
+    const specificChangeHTML = specificChange ? `
+      <div class="action-reason" style="background:#eff6ff;padding:.75rem 1rem;border-radius:6px;border-left:3px solid var(--accent);margin:.5rem 0">
+        <strong>🎯 Specific change:</strong> ${escHtml(specificChange)}
+      </div>
+    ` : '';
+
+    // Evidence callout
+    const evidenceHTML = rec.evidence ? `
+      <div class="insight-evidence">📊 ${escHtml(rec.evidence)}</div>
+    ` : '';
+
     return `
-      <div class="insight-card severity-${rec.priority === 'high' ? 'high' : rec.priority === 'medium' ? 'medium' : 'low'}" data-rec-status="${effectiveStatus}">
+      <div class="insight-card severity-${rec.priority === 'critical' ? 'critical' : rec.priority === 'high' ? 'high' : rec.priority === 'medium' ? 'medium' : 'low'}" data-rec-status="${effectiveStatus}">
         <div class="insight-header">
           <div class="insight-title">${escHtml(rec.title || rec.recommendation)}</div>
           <div class="rec-status-badge ${statusClass}">${statusLabel}</div>
         </div>
-        <div class="insight-evidence">${escHtml(rec.rationale || rec.explanation || 'AI-generated recommendation')}</div>
-        <div class="insight-actions">
-          ${rec.implementation_steps?.slice(0, 3).map(step => `<div class="action-step">• ${escHtml(step)}</div>`).join('') || ''}
-        </div>
+        <div class="insight-why">${escHtml(rec.description || rec.rationale || rec.explanation || '')}</div>
+        ${specificChangeHTML}
+        ${pageCardsHTML}
+        ${!pageCardsHTML && rec.implementation_steps?.length ? `
+          <div class="insight-actions">
+            ${rec.implementation_steps.slice(0, 4).map(step => `<div class="action-step">• ${escHtml(step)}</div>`).join('')}
+          </div>
+        ` : ''}
+        ${evidenceHTML}
+        ${rec.projectedImpact?.metric ? `
+          <div class="page-rec-footer" style="margin-top:.5rem">
+            <span class="impact-estimate">📈 ${escHtml(rec.projectedImpact.metric)}: ${(rec.projectedImpact.currentValue || 0)} → ${(rec.projectedImpact.projectedValue || '?')}</span>
+            ${rec.complexity ? `<span class="effort-badge effort-${rec.complexity === 'low' ? 'low' : rec.complexity === 'high' ? 'high' : 'medium'}">${rec.complexity === 'low' ? '⚡' : rec.complexity === 'high' ? '🏗️' : '🔧'} ${escHtml(rec.timeToImplement || rec.complexity)}</span>` : ''}
+          </div>
+        ` : ''}
         <div class="rec-lifecycle-bar">
           ${effectiveStatus === 'generated' || effectiveStatus === 'viewed' ? `
             <button class="rec-btn rec-btn-start" onclick="recAction('start', '${rec.id}', this)">🚀 Start Working</button>
@@ -895,7 +1345,7 @@ function renderContentCTABanner() {
 // ══════════════════════════════════════════════════════════════════════════════
 
 function getDashboardCSS() {
-  return `:root{--bg:#f8fafc;--card:#fff;--border:#e2e8f0;--text:#1e293b;--text-light:#64748b;--accent:#3b82f6;--green:#22c55e;--red:#ef4444;--yellow:#f59e0b;--radius:12px;--shadow:0 1px 3px rgba(0,0,0,.08),0 1px 2px rgba(0,0,0,.06)}*{margin:0;padding:0;box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',sans-serif;background:var(--bg);color:var(--text);line-height:1.5}.dashboard{max-width:1200px;margin:0 auto;padding:20px}.header{background:linear-gradient(135deg,#3b82f6 0%,#8b5cf6 100%);color:#fff;padding:2rem;border-radius:var(--radius);margin-bottom:1.5rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem}.header h1{font-size:1.5rem;font-weight:700}.header .meta,.header .site-info{font-size:.85rem;opacity:.85}.header-controls{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}.header-buttons{display:flex;gap:.5rem;flex-wrap:wrap}.section{background:var(--card);border-radius:var(--radius);border:1px solid var(--border);padding:1.5rem;margin-bottom:1.5rem;box-shadow:var(--shadow)}.section-title{font-size:1.1rem;font-weight:600;margin-bottom:1rem;display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none}.section-title::after{content:'▼';font-size:.65rem;margin-left:auto;transition:transform .2s;color:var(--text-light);flex-shrink:0}.section-title.collapsed::after{transform:rotate(-90deg)}.section-title:hover{color:var(--accent)}.section-body{overflow:hidden;transition:max-height .3s ease}.section-body.collapsed{max-height:0!important;padding-top:0;padding-bottom:0}.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem}.grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1.5rem}@media(max-width:768px){.grid-2,.grid-3{grid-template-columns:1fr}}.svg-container{overflow-x:auto}.svg-container svg{max-width:100%;height:auto}.chart-canvas{position:relative;width:100%;max-height:450px}.alert-list{list-style:none}.alert-item{display:flex;align-items:flex-start;gap:10px;padding:.75rem 0;border-bottom:1px solid var(--border)}.alert-item:last-child{border-bottom:none}.alert-badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:.75rem;font-weight:600;white-space:nowrap}.severity-critical{background:#fee2e2;color:#dc2626}.severity-warning{background:#fef3c7;color:#d97706}.severity-opportunity{background:#dcfce7;color:#16a34a}.severity-info{background:#e0f2fe;color:#0284c7}.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:1rem;margin-bottom:1.5rem}.kpi-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:1rem;text-align:center;box-shadow:var(--shadow)}.kpi-icon{font-size:1.3rem;margin-bottom:4px}.kpi-value{font-size:1.5rem;font-weight:700;color:var(--text)}.kpi-label{font-size:.75rem;color:var(--text-light);margin-top:2px}.kpi-trend{font-size:.85rem;margin-top:2px}.tab-bar{display:flex;gap:4px;margin-bottom:1rem;border-bottom:2px solid var(--border)}.tab{padding:.5rem 1rem;cursor:pointer;border:none;background:none;font-size:.9rem;color:var(--text-light);border-bottom:2px solid transparent;margin-bottom:-2px;transition:all .2s}.tab.active{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}.tab:hover{color:var(--text)}.tab-content{display:none}.tab-content.active{display:block}.action-plan{display:grid;gap:1rem}.action-category{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:1.5rem;box-shadow:var(--shadow)}.action-category-title{font-size:1.1rem;font-weight:600;color:var(--text);margin-bottom:1rem;display:flex;align-items:center;gap:.5rem}.action-item{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:1rem;margin-bottom:.75rem;transition:all .2s}.action-item:hover{border-color:var(--accent);box-shadow:0 2px 8px rgba(59,130,246,.1)}.action-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:.75rem}.action-title{font-weight:600;color:var(--text);margin-bottom:.25rem}.action-meta{display:flex;gap:.5rem;align-items:center;font-size:.8rem}.action-priority{padding:2px 8px;border-radius:12px;font-weight:600;text-transform:uppercase;font-size:.7rem}.priority-high{background:#fee2e2;color:#dc2626}.priority-medium{background:#fef3c7;color:#d97706}.priority-low{background:#dcfce7;color:#16a34a}.action-impact{background:#e0f2fe;color:#0284c7;padding:2px 8px;border-radius:12px;font-weight:600;font-size:.7rem}.action-steps{margin:.75rem 0}.action-step{display:flex;align-items:flex-start;gap:.5rem;margin-bottom:.5rem;font-size:.9rem;color:var(--text-light)}.action-step-number{background:var(--accent);color:#fff;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.8rem;font-weight:600;flex-shrink:0;margin-top:1px}.action-outcome{background:#f0f9ff;border-left:3px solid var(--accent);padding:.75rem;margin-top:.75rem;font-size:.9rem;color:var(--text)}.action-outcome strong{color:var(--accent)}.rec-lifecycle-bar{display:flex;gap:.5rem;align-items:center;margin-top:.75rem;padding-top:.75rem;border-top:1px solid var(--border);flex-wrap:wrap}.rec-btn{padding:5px 14px;border-radius:6px;cursor:pointer;font-size:.8rem;font-weight:600;border:1px solid;transition:all .2s;display:inline-flex;align-items:center;gap:4px}.rec-btn:hover{transform:translateY(-1px);box-shadow:0 2px 6px rgba(0,0,0,.1)}.rec-btn:disabled{opacity:.5;cursor:not-allowed;transform:none;box-shadow:none}.rec-btn-start{background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe}.rec-btn-start:hover{background:#dbeafe}.rec-btn-progress{background:#fefce8;color:#a16207;border-color:#fde68a}.rec-btn-progress:hover{background:#fef9c3}.rec-btn-complete{background:#f0fdf4;color:#15803d;border-color:#bbf7d0}.rec-btn-complete:hover{background:#dcfce7}.rec-btn-dismiss{background:#fef2f2;color:#991b1b;border-color:#fecaca;font-weight:400}.rec-btn-dismiss:hover{background:#fee2e2}.rec-status-badge{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:12px;font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.03em}.rec-status-generated{background:#f1f5f9;color:#64748b}.rec-status-viewed{background:#ede9fe;color:#7c3aed}.rec-status-acted{background:#dbeafe;color:#1d4ed8}.rec-status-completed{background:#dcfce7;color:#15803d}.rec-status-dismissed{background:#f1f5f9;color:#94a3b8}.rec-status-expired{background:#fef2f2;color:#dc2626}.rec-progress-notes{margin-top:.5rem;padding:.5rem .75rem;background:#fffbeb;border-left:3px solid #f59e0b;border-radius:0 6px 6px 0;font-size:.85rem}.rec-progress-note{display:flex;gap:.5rem;margin-bottom:.3rem;color:var(--text)}.rec-progress-note:last-child{margin-bottom:0}.rec-note-time{color:var(--text-light);font-size:.75rem;white-space:nowrap}.rec-impact-badge{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:12px;font-size:.7rem;font-weight:700}.rec-impact-positive{background:#dcfce7;color:#15803d}.rec-impact-neutral{background:#f1f5f9;color:#64748b}.rec-impact-pending{background:#fefce8;color:#a16207}.lifecycle-funnel{display:flex;align-items:center;gap:4px;margin:1rem 0;flex-wrap:wrap}.funnel-stage{display:flex;flex-direction:column;align-items:center;padding:.75rem 1rem;background:var(--card);border:1px solid var(--border);border-radius:8px;min-width:80px;text-align:center}.funnel-stage-active{border-color:var(--accent);background:#eff6ff}.funnel-count{font-size:1.3rem;font-weight:700;color:var(--text)}.funnel-label{font-size:.7rem;color:var(--text-light);margin-top:2px}.funnel-arrow{color:var(--text-light);font-size:1.2rem}.timestamp{font-size:.75rem;color:var(--text-light);text-align:right;margin-top:1rem}.exec-summary{background:linear-gradient(135deg,#1e293b 0%,#334155 100%);color:#f8fafc;border-radius:var(--radius);padding:2rem;margin-bottom:1.5rem}.exec-summary h2{font-size:1.2rem;font-weight:700;margin-bottom:1rem;display:flex;align-items:center;gap:.5rem}.exec-verdict{font-size:1.05rem;line-height:1.7;margin-bottom:1.25rem;color:#e2e8f0}.exec-verdict strong{color:#fbbf24}.exec-verdict .metric-highlight{color:#f87171;font-weight:700}.exec-verdict .metric-positive{color:#4ade80;font-weight:700}.exec-findings{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:1rem}.exec-finding{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:1rem}.exec-finding-icon{font-size:1.3rem;margin-bottom:.5rem}.exec-finding-title{font-weight:600;font-size:.95rem;margin-bottom:.25rem}.exec-finding-detail{font-size:.85rem;color:#94a3b8;line-height:1.5}.exec-finding-detail strong{color:#fbbf24}.insight-card{background:#fff;border:1px solid var(--border);border-left:4px solid var(--accent);border-radius:8px;padding:1.25rem;margin-bottom:1rem}.insight-card.severity-critical{border-left-color:#ef4444}.insight-card.severity-high{border-left-color:#f59e0b}.insight-card.severity-medium{border-left-color:#3b82f6}.insight-card.severity-low{border-left-color:#22c55e}.insight-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:.5rem}.insight-title{font-size:1rem;font-weight:700;color:var(--text)}.insight-severity{font-size:.7rem;font-weight:700;text-transform:uppercase;padding:2px 8px;border-radius:12px;white-space:nowrap}.insight-why{font-size:.9rem;color:var(--text-light);margin-bottom:.75rem;line-height:1.6}.insight-actions{background:#f8fafc;border-radius:6px;padding:.75rem 1rem}.insight-actions-title{font-size:.8rem;font-weight:600;color:var(--text);margin-bottom:.5rem;text-transform:uppercase;letter-spacing:.05em}.insight-action-item{display:flex;align-items:flex-start;gap:.5rem;margin-bottom:.4rem;font-size:.9rem;color:var(--text);line-height:1.5}.insight-action-bullet{color:var(--accent);font-weight:700;flex-shrink:0;margin-top:1px}.insight-evidence{font-size:.8rem;color:var(--text-light);margin-top:.75rem;font-style:italic}.content-audit-card{background:#fff;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:1rem;overflow:hidden;transition:box-shadow .2s}.content-audit-card:hover{box-shadow:0 4px 12px rgba(0,0,0,.08)}.content-audit-header{display:flex;justify-content:space-between;align-items:center;padding:1rem 1.25rem;cursor:pointer;user-select:none}.content-audit-header:hover{background:#f8fafc}.content-audit-url{font-weight:600;font-size:.95rem;color:var(--accent);word-break:break-all}.content-audit-badges{display:flex;gap:.5rem;align-items:center;flex-shrink:0;margin-left:1rem}.content-audit-badge{font-size:.7rem;font-weight:700;padding:2px 8px;border-radius:12px;white-space:nowrap}.content-audit-body{display:none;padding:0 1.25rem 1.25rem;border-top:1px solid var(--border)}.content-audit-body.open{display:block}.before-after{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin:.75rem 0}@media(max-width:768px){.before-after{grid-template-columns:1fr}}.before-box,.after-box{border-radius:8px;padding:.75rem 1rem;font-size:.9rem;line-height:1.5;position:relative}.before-box{background:#fef2f2;border:1px solid #fecaca;color:#991b1b}.after-box{background:#f0fdf4;border:1px solid #bbf7d0;color:#166534}.ba-label{font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-bottom:.25rem;opacity:.7}.ba-text{word-break:break-word}.copy-btn{position:absolute;top:6px;right:6px;background:rgba(0,0,0,.05);border:none;border-radius:4px;padding:2px 8px;font-size:.7rem;cursor:pointer;opacity:0;transition:opacity .2s}.before-box:hover .copy-btn,.after-box:hover .copy-btn{opacity:1}.copy-btn:hover{background:rgba(0,0,0,.1)}.impact-estimate{display:inline-block;background:#e0f2fe;color:#0369a1;padding:2px 8px;border-radius:12px;font-size:.75rem;font-weight:600;margin-left:.5rem}.action-reason{font-size:.85rem;color:var(--text-light);margin-top:.5rem;line-height:1.5}.filter-bar{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1rem;align-items:center}.filter-btn{padding:4px 12px;border:1px solid var(--border);border-radius:20px;background:var(--card);cursor:pointer;font-size:.8rem;transition:all .2s}.filter-btn.active{background:var(--accent);color:#fff;border-color:var(--accent)}.filter-btn:hover{border-color:var(--accent)}.search-input{padding:6px 12px;border:1px solid var(--border);border-radius:20px;font-size:.85rem;outline:none;width:200px;transition:border-color .2s}.search-input:focus{border-color:var(--accent)}.admin-btn{padding:.5rem 1.2rem;border-radius:8px;cursor:pointer;font-size:.9rem;font-weight:600;border:1px solid;transition:all .2s}.admin-btn-crawl{background:rgba(255,255,255,.95);color:#1d4ed8;border-color:rgba(255,255,255,.5);box-shadow:0 0 12px rgba(255,255,255,.3)}.admin-btn-crawl:hover{background:#fff;transform:translateY(-1px);box-shadow:0 2px 16px rgba(255,255,255,.4)}.admin-btn-reset{background:rgba(255,255,255,.15);color:rgba(255,255,255,.9);border-color:rgba(255,255,255,.3)}.admin-btn-reset:hover{background:rgba(255,255,255,.25)}.admin-btn:disabled{opacity:.5;cursor:not-allowed}.geo-table{width:100%;border-collapse:collapse;margin-top:1rem;font-size:.9rem}.geo-table th{text-align:left;padding:.5rem;border-bottom:2px solid var(--border);color:var(--text-light);font-weight:600}.geo-table td{padding:.5rem;border-bottom:1px solid var(--border)}.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1000;align-items:center;justify-content:center}.modal-overlay.open{display:flex}.modal{background:var(--card);border-radius:var(--radius);padding:2rem;max-width:500px;width:90%;box-shadow:0 20px 60px rgba(0,0,0,.3)}.modal h3{margin-bottom:1rem}.modal-actions{display:flex;gap:.5rem;margin-top:1.5rem;justify-content:flex-end}.modal-btn{padding:.5rem 1.5rem;border-radius:6px;cursor:pointer;font-size:.9rem;font-weight:600;border:1px solid var(--border)}.modal-btn-cancel{background:var(--card);color:var(--text)}.modal-btn-danger{background:#dc2626;color:#fff;border-color:#dc2626}.modal-btn-danger:hover{background:#b91c1c}.reset-options{margin:1rem 0}.reset-option{display:flex;align-items:center;gap:.5rem;padding:.5rem 0;font-size:.9rem}.reset-option input{accent-color:#dc2626}.chevron{font-size:.8rem;transition:transform .2s;flex-shrink:0}.chevron.open{transform:rotate(90deg)}.funnel-stage{cursor:pointer;transition:transform .15s,box-shadow .15s}.funnel-stage:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(59,130,246,.15)}`;
+  return `:root{--bg:#f8fafc;--card:#fff;--border:#e2e8f0;--text:#1e293b;--text-light:#64748b;--accent:#3b82f6;--green:#22c55e;--red:#ef4444;--yellow:#f59e0b;--radius:12px;--shadow:0 1px 3px rgba(0,0,0,.08),0 1px 2px rgba(0,0,0,.06)}*{margin:0;padding:0;box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',sans-serif;background:var(--bg);color:var(--text);line-height:1.5}.dashboard{max-width:1200px;margin:0 auto;padding:20px}.header{background:linear-gradient(135deg,#3b82f6 0%,#8b5cf6 100%);color:#fff;padding:2rem;border-radius:var(--radius);margin-bottom:1.5rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem}.header h1{font-size:1.5rem;font-weight:700}.header .meta,.header .site-info{font-size:.85rem;opacity:.85}.header-controls{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}.header-buttons{display:flex;gap:.5rem;flex-wrap:wrap}.section{background:var(--card);border-radius:var(--radius);border:1px solid var(--border);padding:1.5rem;margin-bottom:1.5rem;box-shadow:var(--shadow)}.section-title{font-size:1.1rem;font-weight:600;margin-bottom:1rem;display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none}.section-title::after{content:'▼';font-size:.65rem;margin-left:auto;transition:transform .2s;color:var(--text-light);flex-shrink:0}.section-title.collapsed::after{transform:rotate(-90deg)}.section-title:hover{color:var(--accent)}.section-body{overflow:hidden;transition:max-height .3s ease}.section-body.collapsed{max-height:0!important;padding-top:0;padding-bottom:0}.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem}.grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1.5rem}@media(max-width:768px){.grid-2,.grid-3{grid-template-columns:1fr}}.svg-container{overflow-x:auto}.svg-container svg{max-width:100%;height:auto}.chart-canvas{position:relative;width:100%;max-height:450px}.alert-list{list-style:none}.alert-item{display:flex;align-items:flex-start;gap:10px;padding:.75rem 0;border-bottom:1px solid var(--border)}.alert-item:last-child{border-bottom:none}.alert-badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:.75rem;font-weight:600;white-space:nowrap}.severity-critical{background:#fee2e2;color:#dc2626}.severity-warning{background:#fef3c7;color:#d97706}.severity-opportunity{background:#dcfce7;color:#16a34a}.severity-info{background:#e0f2fe;color:#0284c7}.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:1rem;margin-bottom:1.5rem}.kpi-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:1rem;text-align:center;box-shadow:var(--shadow)}.kpi-icon{font-size:1.3rem;margin-bottom:4px}.kpi-value{font-size:1.5rem;font-weight:700;color:var(--text)}.kpi-label{font-size:.75rem;color:var(--text-light);margin-top:2px}.kpi-trend{font-size:.85rem;margin-top:2px}.tab-bar{display:flex;gap:4px;margin-bottom:1rem;border-bottom:2px solid var(--border)}.tab{padding:.5rem 1rem;cursor:pointer;border:none;background:none;font-size:.9rem;color:var(--text-light);border-bottom:2px solid transparent;margin-bottom:-2px;transition:all .2s}.tab.active{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}.tab:hover{color:var(--text)}.tab-content{display:none}.tab-content.active{display:block}.action-plan{display:grid;gap:1rem}.action-category{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:1.5rem;box-shadow:var(--shadow)}.action-category-title{font-size:1.1rem;font-weight:600;color:var(--text);margin-bottom:1rem;display:flex;align-items:center;gap:.5rem}.action-item{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:1rem;margin-bottom:.75rem;transition:all .2s}.action-item:hover{border-color:var(--accent);box-shadow:0 2px 8px rgba(59,130,246,.1)}.action-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:.75rem}.action-title{font-weight:600;color:var(--text);margin-bottom:.25rem}.action-meta{display:flex;gap:.5rem;align-items:center;font-size:.8rem}.action-priority{padding:2px 8px;border-radius:12px;font-weight:600;text-transform:uppercase;font-size:.7rem}.priority-high{background:#fee2e2;color:#dc2626}.priority-medium{background:#fef3c7;color:#d97706}.priority-low{background:#dcfce7;color:#16a34a}.action-impact{background:#e0f2fe;color:#0284c7;padding:2px 8px;border-radius:12px;font-weight:600;font-size:.7rem}.action-steps{margin:.75rem 0}.action-step{display:flex;align-items:flex-start;gap:.5rem;margin-bottom:.5rem;font-size:.9rem;color:var(--text-light)}.action-step-number{background:var(--accent);color:#fff;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.8rem;font-weight:600;flex-shrink:0;margin-top:1px}.action-outcome{background:#f0f9ff;border-left:3px solid var(--accent);padding:.75rem;margin-top:.75rem;font-size:.9rem;color:var(--text)}.action-outcome strong{color:var(--accent)}.rec-lifecycle-bar{display:flex;gap:.5rem;align-items:center;margin-top:.75rem;padding-top:.75rem;border-top:1px solid var(--border);flex-wrap:wrap}.rec-btn{padding:5px 14px;border-radius:6px;cursor:pointer;font-size:.8rem;font-weight:600;border:1px solid;transition:all .2s;display:inline-flex;align-items:center;gap:4px}.rec-btn:hover{transform:translateY(-1px);box-shadow:0 2px 6px rgba(0,0,0,.1)}.rec-btn:disabled{opacity:.5;cursor:not-allowed;transform:none;box-shadow:none}.rec-btn-start{background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe}.rec-btn-start:hover{background:#dbeafe}.rec-btn-progress{background:#fefce8;color:#a16207;border-color:#fde68a}.rec-btn-progress:hover{background:#fef9c3}.rec-btn-complete{background:#f0fdf4;color:#15803d;border-color:#bbf7d0}.rec-btn-complete:hover{background:#dcfce7}.rec-btn-dismiss{background:#fef2f2;color:#991b1b;border-color:#fecaca;font-weight:400}.rec-btn-dismiss:hover{background:#fee2e2}.rec-status-badge{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:12px;font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.03em}.rec-status-generated{background:#f1f5f9;color:#64748b}.rec-status-viewed{background:#ede9fe;color:#7c3aed}.rec-status-acted{background:#dbeafe;color:#1d4ed8}.rec-status-completed{background:#dcfce7;color:#15803d}.rec-status-dismissed{background:#f1f5f9;color:#94a3b8}.rec-status-expired{background:#fef2f2;color:#dc2626}.rec-progress-notes{margin-top:.5rem;padding:.5rem .75rem;background:#fffbeb;border-left:3px solid #f59e0b;border-radius:0 6px 6px 0;font-size:.85rem}.rec-progress-note{display:flex;gap:.5rem;margin-bottom:.3rem;color:var(--text)}.rec-progress-note:last-child{margin-bottom:0}.rec-note-time{color:var(--text-light);font-size:.75rem;white-space:nowrap}.rec-impact-badge{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:12px;font-size:.7rem;font-weight:700}.rec-impact-positive{background:#dcfce7;color:#15803d}.rec-impact-neutral{background:#f1f5f9;color:#64748b}.rec-impact-pending{background:#fefce8;color:#a16207}.lifecycle-funnel{display:flex;align-items:center;gap:4px;margin:1rem 0;flex-wrap:wrap}.funnel-stage{display:flex;flex-direction:column;align-items:center;padding:.75rem 1rem;background:var(--card);border:1px solid var(--border);border-radius:8px;min-width:80px;text-align:center}.funnel-stage-active{border-color:var(--accent);background:#eff6ff}.funnel-count{font-size:1.3rem;font-weight:700;color:var(--text)}.funnel-label{font-size:.7rem;color:var(--text-light);margin-top:2px}.funnel-arrow{color:var(--text-light);font-size:1.2rem}.timestamp{font-size:.75rem;color:var(--text-light);text-align:right;margin-top:1rem}.exec-summary{background:linear-gradient(135deg,#1e293b 0%,#334155 100%);color:#f8fafc;border-radius:var(--radius);padding:2rem;margin-bottom:1.5rem}.exec-summary h2{font-size:1.2rem;font-weight:700;margin-bottom:1rem;display:flex;align-items:center;gap:.5rem}.exec-verdict{font-size:1.05rem;line-height:1.7;margin-bottom:1.25rem;color:#e2e8f0}.exec-verdict strong{color:#fbbf24}.exec-verdict .metric-highlight{color:#f87171;font-weight:700}.exec-verdict .metric-positive{color:#4ade80;font-weight:700}.exec-findings{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:1rem}.exec-finding{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:1rem}.exec-finding-icon{font-size:1.3rem;margin-bottom:.5rem}.exec-finding-title{font-weight:600;font-size:.95rem;margin-bottom:.25rem}.exec-finding-detail{font-size:.85rem;color:#94a3b8;line-height:1.5}.exec-finding-detail strong{color:#fbbf24}.insight-card{background:#fff;border:1px solid var(--border);border-left:4px solid var(--accent);border-radius:8px;padding:1.25rem;margin-bottom:1rem}.insight-card.severity-critical{border-left-color:#ef4444}.insight-card.severity-high{border-left-color:#f59e0b}.insight-card.severity-medium{border-left-color:#3b82f6}.insight-card.severity-low{border-left-color:#22c55e}.insight-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:.5rem}.insight-title{font-size:1rem;font-weight:700;color:var(--text)}.insight-severity{font-size:.7rem;font-weight:700;text-transform:uppercase;padding:2px 8px;border-radius:12px;white-space:nowrap}.insight-why{font-size:.9rem;color:var(--text-light);margin-bottom:.75rem;line-height:1.6}.insight-actions{background:#f8fafc;border-radius:6px;padding:.75rem 1rem}.insight-actions-title{font-size:.8rem;font-weight:600;color:var(--text);margin-bottom:.5rem;text-transform:uppercase;letter-spacing:.05em}.insight-action-item{display:flex;align-items:flex-start;gap:.5rem;margin-bottom:.4rem;font-size:.9rem;color:var(--text);line-height:1.5}.insight-action-bullet{color:var(--accent);font-weight:700;flex-shrink:0;margin-top:1px}.insight-evidence{font-size:.8rem;color:var(--text-light);margin-top:.75rem;font-style:italic}.page-recommendations{display:grid;gap:.75rem;margin:.75rem 0}.page-rec-card{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:1rem;transition:border-color .2s}.page-rec-card:hover{border-color:var(--accent)}.page-rec-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem;flex-wrap:wrap;gap:.5rem}.page-rec-url{font-weight:600;color:var(--accent);text-decoration:none;font-size:.95rem;word-break:break-all}.page-rec-url:hover{text-decoration:underline}.page-rec-metrics{display:flex;gap:.4rem;flex-wrap:wrap}.metric-badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:.7rem;font-weight:600;background:#f1f5f9;color:#475569}.metric-badge-critical{background:#fee2e2;color:#dc2626}.page-rec-keyword{font-size:.85rem;color:var(--text-light);margin-bottom:.5rem}.page-rec-footer{display:flex;gap:.75rem;align-items:center;margin-top:.75rem;flex-wrap:wrap}.effort-badge{display:inline-block;padding:2px 10px;border-radius:12px;font-size:.75rem;font-weight:600}.effort-low{background:#dcfce7;color:#15803d}.effort-medium{background:#fef3c7;color:#a16207}.effort-high{background:#fee2e2;color:#dc2626}.page-rec-keywords-list{margin:.5rem 0}.keywords-list-title{font-size:.8rem;font-weight:600;color:var(--text-light);margin-bottom:.4rem}.keyword-row{display:flex;align-items:center;gap:.4rem;margin-bottom:.3rem;flex-wrap:wrap}.keyword-tag{font-size:.85rem;color:var(--text);background:#f0f9ff;padding:2px 8px;border-radius:4px;border:1px solid #bfdbfe}.action-steps-box{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:.75rem 1rem;margin:.75rem 0}.action-steps-title{font-weight:700;font-size:.85rem;color:#15803d;margin-bottom:.5rem}.action-step-item{font-size:.85rem;color:var(--text);margin-bottom:.3rem;padding-left:.25rem;line-height:1.5}.content-audit-card{background:#fff;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:1rem;overflow:hidden;transition:box-shadow .2s}.content-audit-card:hover{box-shadow:0 4px 12px rgba(0,0,0,.08)}.content-audit-header{display:flex;justify-content:space-between;align-items:center;padding:1rem 1.25rem;cursor:pointer;user-select:none}.content-audit-header:hover{background:#f8fafc}.content-audit-url{font-weight:600;font-size:.95rem;color:var(--accent);word-break:break-all}.content-audit-badges{display:flex;gap:.5rem;align-items:center;flex-shrink:0;margin-left:1rem}.content-audit-badge{font-size:.7rem;font-weight:700;padding:2px 8px;border-radius:12px;white-space:nowrap}.content-audit-body{display:none;padding:0 1.25rem 1.25rem;border-top:1px solid var(--border)}.content-audit-body.open{display:block}.before-after{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin:.75rem 0}@media(max-width:768px){.before-after{grid-template-columns:1fr}}.before-box,.after-box{border-radius:8px;padding:.75rem 1rem;font-size:.9rem;line-height:1.5;position:relative}.before-box{background:#fef2f2;border:1px solid #fecaca;color:#991b1b}.after-box{background:#f0fdf4;border:1px solid #bbf7d0;color:#166534}.ba-label{font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-bottom:.25rem;opacity:.7}.ba-text{word-break:break-word}.copy-btn{position:absolute;top:6px;right:6px;background:rgba(0,0,0,.05);border:none;border-radius:4px;padding:2px 8px;font-size:.7rem;cursor:pointer;opacity:0;transition:opacity .2s}.before-box:hover .copy-btn,.after-box:hover .copy-btn{opacity:1}.copy-btn:hover{background:rgba(0,0,0,.1)}.impact-estimate{display:inline-block;background:#e0f2fe;color:#0369a1;padding:2px 8px;border-radius:12px;font-size:.75rem;font-weight:600;margin-left:.5rem}.action-reason{font-size:.85rem;color:var(--text-light);margin-top:.5rem;line-height:1.5}.filter-bar{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1rem;align-items:center}.filter-btn{padding:4px 12px;border:1px solid var(--border);border-radius:20px;background:var(--card);cursor:pointer;font-size:.8rem;transition:all .2s}.filter-btn.active{background:var(--accent);color:#fff;border-color:var(--accent)}.filter-btn:hover{border-color:var(--accent)}.search-input{padding:6px 12px;border:1px solid var(--border);border-radius:20px;font-size:.85rem;outline:none;width:200px;transition:border-color .2s}.search-input:focus{border-color:var(--accent)}.admin-btn{padding:.5rem 1.2rem;border-radius:8px;cursor:pointer;font-size:.9rem;font-weight:600;border:1px solid;transition:all .2s}.admin-btn-crawl{background:rgba(255,255,255,.95);color:#1d4ed8;border-color:rgba(255,255,255,.5);box-shadow:0 0 12px rgba(255,255,255,.3)}.admin-btn-crawl:hover{background:#fff;transform:translateY(-1px);box-shadow:0 2px 16px rgba(255,255,255,.4)}.admin-btn-reset{background:rgba(255,255,255,.15);color:rgba(255,255,255,.9);border-color:rgba(255,255,255,.3)}.admin-btn-reset:hover{background:rgba(255,255,255,.25)}.admin-btn:disabled{opacity:.5;cursor:not-allowed}.geo-table{width:100%;border-collapse:collapse;margin-top:1rem;font-size:.9rem}.geo-table th{text-align:left;padding:.5rem;border-bottom:2px solid var(--border);color:var(--text-light);font-weight:600}.geo-table td{padding:.5rem;border-bottom:1px solid var(--border)}.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1000;align-items:center;justify-content:center}.modal-overlay.open{display:flex}.modal{background:var(--card);border-radius:var(--radius);padding:2rem;max-width:500px;width:90%;box-shadow:0 20px 60px rgba(0,0,0,.3)}.modal h3{margin-bottom:1rem}.modal-actions{display:flex;gap:.5rem;margin-top:1.5rem;justify-content:flex-end}.modal-btn{padding:.5rem 1.5rem;border-radius:6px;cursor:pointer;font-size:.9rem;font-weight:600;border:1px solid var(--border)}.modal-btn-cancel{background:var(--card);color:var(--text)}.modal-btn-danger{background:#dc2626;color:#fff;border-color:#dc2626}.modal-btn-danger:hover{background:#b91c1c}.reset-options{margin:1rem 0}.reset-option{display:flex;align-items:center;gap:.5rem;padding:.5rem 0;font-size:.9rem}.reset-option input{accent-color:#dc2626}.chevron{font-size:.8rem;transition:transform .2s;flex-shrink:0}.chevron.open{transform:rotate(90deg)}.funnel-stage{cursor:pointer;transition:transform .15s,box-shadow .15s}.funnel-stage:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(59,130,246,.15)}`;
 }
 
 function getDashboardJS() {
@@ -907,8 +1357,8 @@ document.querySelectorAll('.content-audit-header').forEach(header=>{header.addEv
 function filterInsights(severity){document.querySelectorAll('.action-plan-filters .filter-btn').forEach(b=>{b.classList.toggle('active',b.dataset.filter===severity)});document.querySelectorAll('#action-plan-list .insight-card').forEach(card=>{if(severity==='all'){card.style.display=''}else{card.style.display=card.classList.contains('severity-'+severity)?'':'none'}})}
 function searchInsights(query){const q=query.toLowerCase();document.querySelectorAll('#action-plan-list .insight-card').forEach(card=>{card.style.display=card.textContent.toLowerCase().includes(q)?'':'none'});document.querySelectorAll('.action-plan-filters .filter-btn').forEach(b=>{b.classList.toggle('active',b.dataset.filter==='all')})}
 function copyText(text,btn){navigator.clipboard.writeText(text).then(()=>{const original=btn.textContent;btn.textContent='✓ Copied';setTimeout(()=>{btn.textContent=original},1500)}).catch(()=>{const ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();document.execCommand('copy');document.body.removeChild(ta);const original=btn.textContent;btn.textContent='✓ Copied';setTimeout(()=>{btn.textContent=original},1500)})}
-async function triggerContentCrawl(){const btn=event?.target||document.querySelector('button[onclick*="triggerContentCrawl"]');if(!btn){alert('Could not find scan button');return}const originalText=btn.textContent;btn.disabled=true;btn.textContent='⏳ Scanning...';try{const resp=await fetch('/dashboard/crawl-content',{method:'POST',headers:{'Content-Type':'application/json'}});if(!resp.ok)throw new Error('HTTP '+resp.status+': '+resp.statusText);const result=await resp.json();if(result.success){btn.textContent='✅ '+(result.pagesAnalyzed||0)+' pages scanned! Reloading...';btn.style.background='#dcfce7';btn.style.color='#16a34a';btn.style.borderColor='#bbf7d0';setTimeout(()=>location.reload(),2000)}else{throw new Error(result.error||'Unknown error')}}catch(e){alert('Scan failed: '+e.message);btn.disabled=false;btn.textContent=originalText;console.error('Scan error:',e)}}
-async function triggerAnalysis(){const btn=event?.target||document.querySelector('button[onclick*="triggerAnalysis"]');if(!btn){alert('Button not found');return}const originalText=btn.textContent;btn.disabled=true;btn.textContent='⏳ Analyzing...';try{const resp=await fetch('/dashboard/trigger-analysis',{method:'POST',headers:{'Content-Type':'application/json'}});if(!resp.ok)throw new Error('HTTP '+resp.status+': '+resp.statusText);const result=await resp.json();if(result.success){btn.textContent='✅ Done! Reloading...';btn.style.background='#dcfce7';btn.style.color='#16a34a';btn.style.borderColor='#bbf7d0';setTimeout(()=>location.reload(),3000)}else{throw new Error(result.error||'Unknown error')}}catch(e){alert('Analysis failed: '+e.message);btn.disabled=false;btn.textContent=originalText;console.error('Analysis error:',e)}}
+async function triggerContentCrawl(){const btn=event?.target||document.querySelector('button[onclick*="triggerContentCrawl"]');if(!btn){alert('Could not find scan button');return}const originalText=btn.textContent;btn.disabled=true;btn.textContent='⏳ Scanning your pages...';try{const resp=await fetch('/dashboard/crawl-content',{method:'POST',headers:{'Content-Type':'application/json'}});if(!resp.ok)throw new Error('HTTP '+resp.status+': '+resp.statusText);const result=await resp.json();if(result.success&&(result.pagesAnalyzed||0)>0){btn.textContent='✅ '+result.pagesAnalyzed+' pages scanned! Reloading...';btn.style.background='#dcfce7';btn.style.color='#16a34a';btn.style.borderColor='#bbf7d0';setTimeout(()=>location.reload(),2000)}else if(result.success&&(result.pagesAnalyzed||0)===0){btn.textContent='⚠️ 0 pages scanned';btn.style.background='#fef3c7';btn.style.color='#a16207';btn.style.borderColor='#fde68a';const msg=result.pagesFailed>0?result.pagesFailed+' page(s) failed to load. ':'';alert(msg+'No pages were scanned successfully. Try clicking "Pull Fresh Data" first to load GSC data, then scan again.');btn.disabled=false;setTimeout(()=>{btn.textContent=originalText;btn.style.background='';btn.style.color='';btn.style.borderColor=''},3000)}else{throw new Error(result.error||'Unknown error')}}catch(e){alert('Scan failed: '+e.message);btn.disabled=false;btn.textContent=originalText;console.error('Scan error:',e)}}
+async function triggerAnalysis(){const btn=event?.target||document.querySelector('button[onclick*="triggerAnalysis"]');if(!btn){alert('Button not found');return}const originalText=btn.textContent;btn.disabled=true;btn.textContent='⏳ Pulling data from GSC, Bing, Cloudflare...';try{const resp=await fetch('/dashboard/trigger-analysis',{method:'POST',headers:{'Content-Type':'application/json'}});if(!resp.ok)throw new Error('HTTP '+resp.status+': '+resp.statusText);const result=await resp.json();if(result.success){const parts=['✅ Done!'];if(result.hasData)parts.push('Data refreshed.');if(result.hasRecommendations)parts.push('New AI recs generated.');parts.push('Reloading...');btn.textContent=parts.join(' ');btn.style.background='#dcfce7';btn.style.color='#16a34a';btn.style.borderColor='#bbf7d0';setTimeout(()=>location.reload(),3000)}else{throw new Error(result.error||'Unknown error')}}catch(e){alert('Analysis failed: '+e.message);btn.disabled=false;btn.textContent=originalText;console.error('Analysis error:',e)}}
 function openResetModal(){document.getElementById('reset-modal').classList.add('open')}
 function closeResetModal(){document.getElementById('reset-modal').classList.remove('open');document.getElementById('reset-status').style.display='none'}
 async function executeReset(){const scopes=Array.from(document.querySelectorAll('input[name="reset-scope"]:checked')).map(c=>c.value);if(scopes.length===0){alert('Select at least one category to reset.');return}if(!confirm('Are you sure you want to reset the selected data? This cannot be undone.'))return;const statusEl=document.getElementById('reset-status');const btn=document.getElementById('reset-confirm-btn');if(!statusEl||!btn){alert('Modal elements not found');return}btn.disabled=true;statusEl.style.display='block';statusEl.textContent='⏳ Resetting...';statusEl.style.color='var(--text-light)';try{const resp=await fetch('/dashboard/reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scopes})});if(!resp.ok)throw new Error('HTTP '+resp.status+': '+resp.statusText);const result=await resp.json();if(result.success){statusEl.textContent='✅ Reset complete! '+(result.deleted||0)+' items removed. Reloading...';statusEl.style.color='#16a34a';setTimeout(()=>location.reload(),2000)}else{throw new Error(result.error||'Unknown error')}}catch(e){statusEl.textContent='❌ Reset failed: '+e.message;statusEl.style.color='#dc2626';btn.disabled=false;console.error('Reset error:',e)}}

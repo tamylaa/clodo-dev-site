@@ -240,6 +240,17 @@ export class AnalyticsOrchestrator {
       console.warn('[Orchestrator] Learning memory load failed:', err.message);
     }
 
+    // Phase 11: Inject content audit for page-specific title/description recommendations
+    try {
+      const contentAudit = await this.env.KV_ANALYTICS.get('latest-content-audit', 'json');
+      if (contentAudit?.pages?.length) {
+        enrichedData.contentAudit = contentAudit;
+        console.log(`[Orchestrator] ✓ Content audit injected (${contentAudit.pages.length} pages)`);
+      }
+    } catch (err) {
+      console.warn('[Orchestrator] Content audit load failed:', err.message);
+    }
+
     // Generate structured recommendations via AI
     const aiResult = await generateRecommendations(enrichedData, this.env);
 
