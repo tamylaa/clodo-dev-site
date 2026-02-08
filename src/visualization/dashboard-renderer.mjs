@@ -28,12 +28,6 @@ import {
 } from './data-formatter.mjs';
 
 import { mergeContentWithPerformance } from '../extractors/content-analyzer.mjs';
-import { readFileSync } from 'fs';
-import { fileURLToPath } from 'url';
-import { dirname, join } from 'path';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
 
 /**
  * Render the full analytics dashboard HTML page.
@@ -136,35 +130,217 @@ export function renderDashboard(analyticsData = {}) {
     contentInsights: contentInsights
   });
 
-  // Read template file
-  const templatePath = join(__dirname, 'dashboard', 'template.html');
-  let html = readFileSync(templatePath, 'utf8');
+  // Build replacements
+  const timestamp = consolidatedData?.metadata?.extractedAt ? new Date(consolidatedData.metadata.extractedAt).toLocaleString() : 'No data yet';
+  const kpiStripHTML = renderKPIStripHTML(kpiData);
+  const executiveSummaryHTML = renderExecutiveSummary(computedInsights, kpiData, pageData);
+  const actionPlanHTML = renderActionPlanHTML(recs, computedInsights, recStatusMap);
+  const geoTableHTML = renderGeoTable(geoData);
+  const dataRange = consolidatedData?.metadata?.dateRange || 'Unknown';
+  const auditTime = contentAudit?.metadata?.scannedAt ? new Date(contentAudit.metadata.scannedAt).toLocaleString() : 'Not audited';
 
-  // Replace placeholders with actual content
-  const replacements = {
-    timestamp: consolidatedData?.metadata?.extractedAt ? new Date(consolidatedData.metadata.extractedAt).toLocaleString() : 'No data yet',
-    kpi_strip: renderKPIStripHTML(kpiData),
-    executive_summary: renderExecutiveSummary(computedInsights, kpiData, pageData),
-    action_plan: renderActionPlanHTML(recs, computedInsights, recStatusMap),
-    scatter_svg: svgScatter,
-    categories_svg: svgCategories,
-    priorities_svg: svgPriorities,
-    timeline_svg: svgTimeline,
-    geo_svg: svgGeo,
-    geo_table: renderGeoTable(geoData),
-    page_health: svgPages,
-    sparklines_svg: svgSparklines,
-    chart_data_json: chartDataJSON,
-    data_range: consolidatedData?.metadata?.dateRange || 'Unknown',
-    audit_time: contentAudit?.metadata?.scannedAt ? new Date(contentAudit.metadata.scannedAt).toLocaleString() : 'Not audited'
-  };
+  // Build complete HTML with inlined CSS and JS (Cloudflare Workers have no filesystem)
+  return buildDashboardHTML({
+    timestamp, kpiStripHTML, executiveSummaryHTML, actionPlanHTML,
+    svgScatter, svgCategories, svgPriorities, svgTimeline,
+    svgGeo, geoTableHTML, svgPages, svgSparklines,
+    chartDataJSON, dataRange, auditTime
+  });
+}
 
-  // Apply replacements
-  for (const [placeholder, content] of Object.entries(replacements)) {
-    html = html.replace(new RegExp(`{{${placeholder}}}`, 'g'), content);
-  }
+// ── Inlined CSS for Cloudflare Workers (no filesystem access) ────────────
+const DASHBOARD_CSS = `${getDashboardCSS()}`;
+const DASHBOARD_JS = `${getDashboardJS()}`;
 
-  return html;
+/**
+ * Build complete dashboard HTML with all CSS and JS inlined.
+ * Cloudflare Workers have no filesystem, so everything must be embedded.
+ */
+function buildDashboardHTML(d) {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SEO Analytics Dashboard — Visibility Analytics</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"><\/script>
+  <style>${DASHBOARD_CSS}</style>
+</head>
+<body>
+  <div class="dashboard">
+    <div class="header">
+      <h1>📊 SEO Analytics Dashboard</h1>
+      <div class="header-controls">
+        <span class="site-info">Visibility Analytics · ${d.timestamp}</span>
+        <div class="header-buttons">
+          <button class="admin-btn admin-btn-crawl" onclick="triggerContentCrawl()">🔍 Scan My Pages</button>
+          <button class="admin-btn admin-btn-crawl" onclick="location.reload()">↻ Refresh</button>
+          <button class="admin-btn admin-btn-reset" onclick="openResetModal()">🗑️ Reset</button>
+          <button class="admin-btn admin-btn-reset" onclick="toggleTheme()">🌓 Theme</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- KPI Strip -->
+    <div class="kpi-grid">
+      ${d.kpiStripHTML}
+    </div>
+
+    <!-- Executive Summary -->
+    <div class="section">
+      <div class="section-title" onclick="toggleSection(this)">📋 Executive Summary</div>
+      <div class="section-body">
+        ${d.executiveSummaryHTML}
+      </div>
+    </div>
+
+    <!-- Action Plan -->
+    <div class="section">
+      <div class="section-title" onclick="toggleSection(this)">🎯 Action Plan — What To Do Next</div>
+      <div class="section-body">
+        <div class="action-plan-filters filter-bar">
+          <button class="filter-btn active" data-filter="all" onclick="filterInsights('all')">All</button>
+          <button class="filter-btn" data-filter="critical" onclick="filterInsights('critical')">🔴 Critical</button>
+          <button class="filter-btn" data-filter="high" onclick="filterInsights('high')">🟡 High</button>
+          <button class="filter-btn" data-filter="medium" onclick="filterInsights('medium')">🔵 Medium</button>
+          <input type="text" class="search-input" placeholder="🔍 Search actions..." oninput="searchInsights(this.value)" />
+        </div>
+        <div class="action-plan" id="action-plan-list">
+          ${d.actionPlanHTML}
+        </div>
+      </div>
+    </div>
+
+    <!-- Charts Grid -->
+    <div class="grid-2">
+      <!-- Keyword Opportunity Map -->
+      <div class="section">
+        <div class="section-title" onclick="toggleSection(this)">🎯 Keyword Opportunity Map</div>
+        <div class="section-body">
+          <div class="tab-bar">
+            <button class="tab active" data-tab="scatter-interactive">Interactive</button>
+            <button class="tab" data-tab="scatter-svg">Static</button>
+          </div>
+          <div class="tab-content active" id="scatter-interactive">
+            <div class="chart-canvas"><canvas id="scatterChart"></canvas></div>
+          </div>
+          <div class="tab-content" id="scatter-svg">
+            <div class="svg-container">${d.svgScatter}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recommendation Categories -->
+      <div class="section">
+        <div class="section-title" onclick="toggleSection(this)">📋 Recommendation Categories</div>
+        <div class="section-body">
+          <div class="tab-bar">
+            <button class="tab active" data-tab="cat-interactive">Interactive</button>
+            <button class="tab" data-tab="cat-svg">Static</button>
+          </div>
+          <div class="tab-content active" id="cat-interactive">
+            <div class="chart-canvas"><canvas id="categoryChart"></canvas></div>
+          </div>
+          <div class="tab-content" id="cat-svg">
+            <div class="svg-container">${d.svgCategories}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Priority Breakdown -->
+      <div class="section">
+        <div class="section-title" onclick="toggleSection(this)">🔴 Priority Breakdown</div>
+        <div class="section-body">
+          <div class="tab-bar">
+            <button class="tab active" data-tab="pri-interactive">Interactive</button>
+            <button class="tab" data-tab="pri-svg">Static</button>
+          </div>
+          <div class="tab-content active" id="pri-interactive">
+            <div class="chart-canvas"><canvas id="priorityChart"></canvas></div>
+          </div>
+          <div class="tab-content" id="pri-svg">
+            <div class="svg-container">${d.svgPriorities}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recommendation Timeline -->
+      <div class="section">
+        <div class="section-title" onclick="toggleSection(this)">📈 Recommendation Timeline</div>
+        <div class="section-body">
+          <div class="svg-container">${d.svgTimeline}</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Geographic Performance -->
+    <div class="section">
+      <div class="section-title" onclick="toggleSection(this)">🌍 Geographic Performance</div>
+      <div class="section-body">
+        <div class="svg-container">${d.svgGeo}</div>
+        ${d.geoTableHTML}
+      </div>
+    </div>
+
+    <!-- Page Health Overview -->
+    <div class="section">
+      <div class="section-title" onclick="toggleSection(this)">🏥 Page Health Overview</div>
+      <div class="section-body">
+        ${d.svgPages}
+      </div>
+    </div>
+
+    <!-- Keyword Trends -->
+    <div class="section">
+      <div class="section-title" onclick="toggleSection(this)">📈 Keyword Trends</div>
+      <div class="section-body">
+        <div class="svg-container">${d.svgSparklines}</div>
+      </div>
+    </div>
+
+    <!-- Recommendation Lifecycle -->
+    <div class="section">
+      <div class="section-title" onclick="toggleSection(this)">🔄 Recommendation Lifecycle</div>
+      <div class="section-body">
+        <div id="lifecycle-content">
+          <p style="color: var(--text-light); padding: 0.5rem 0;">Loading lifecycle data...</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="timestamp">
+      Dashboard generated at ${d.timestamp} · Data from ${d.dataRange} · Content audited at ${d.auditTime}
+    </div>
+
+    <!-- Reset Modal -->
+    <div class="modal-overlay" id="reset-modal">
+      <div class="modal">
+        <h3>🗑️ Reset Analytics Data</h3>
+        <p style="color: var(--text-light); margin-bottom: 0.5rem;">Select what to reset. This action cannot be undone.</p>
+        <div class="reset-options">
+          <label class="reset-option"><input type="checkbox" name="reset-scope" value="analytics" checked /> Analytics data (consolidated, trends, opportunities)</label>
+          <label class="reset-option"><input type="checkbox" name="reset-scope" value="ai" checked /> AI recommendations & learning memory</label>
+          <label class="reset-option"><input type="checkbox" name="reset-scope" value="content" checked /> Content audit cache</label>
+          <label class="reset-option"><input type="checkbox" name="reset-scope" value="history" /> History & recommendation batches</label>
+          <label class="reset-option"><input type="checkbox" name="reset-scope" value="r2" /> Raw extraction data (R2 storage)</label>
+        </div>
+        <div class="modal-actions">
+          <button class="modal-btn modal-btn-cancel" onclick="closeResetModal()">Cancel</button>
+          <button class="modal-btn modal-btn-danger" onclick="executeReset()" id="reset-confirm-btn">Reset Selected</button>
+        </div>
+        <div id="reset-status" style="margin-top: 0.75rem; font-size: 0.85rem; display: none;"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>${DASHBOARD_JS}<\/script>
+  <script>
+    const chartData = JSON.parse('${d.chartDataJSON.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}');
+    initializeDashboard(chartData);
+  <\/script>
+</body>
+</html>`;
 }
 
 // ── Helper functions for template rendering ────────────────────────────────
@@ -651,4 +827,39 @@ function renderContentCTABanner() {
       <button class="btn btn-primary" onclick="triggerContentCrawl()">🔍 Scan My Website Pages</button>
     </div>
   `;
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// Inlined assets for Cloudflare Workers (no filesystem access)
+// These functions return the CSS and JS as strings to be embedded in the HTML.
+// The separate dashboard/dashboard.css and dashboard/dashboard.js files remain
+// as source-of-truth for development, but the deployed worker uses these inlined
+// versions since CF Workers cannot read files at runtime.
+// ══════════════════════════════════════════════════════════════════════════════
+
+function getDashboardCSS() {
+  return `:root{--bg:#f8fafc;--card:#fff;--border:#e2e8f0;--text:#1e293b;--text-light:#64748b;--accent:#3b82f6;--green:#22c55e;--red:#ef4444;--yellow:#f59e0b;--radius:12px;--shadow:0 1px 3px rgba(0,0,0,.08),0 1px 2px rgba(0,0,0,.06)}*{margin:0;padding:0;box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',sans-serif;background:var(--bg);color:var(--text);line-height:1.5}.dashboard{max-width:1200px;margin:0 auto;padding:20px}.header{background:linear-gradient(135deg,#3b82f6 0%,#8b5cf6 100%);color:#fff;padding:2rem;border-radius:var(--radius);margin-bottom:1.5rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem}.header h1{font-size:1.5rem;font-weight:700}.header .meta,.header .site-info{font-size:.85rem;opacity:.85}.header-controls{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}.header-buttons{display:flex;gap:.5rem;flex-wrap:wrap}.section{background:var(--card);border-radius:var(--radius);border:1px solid var(--border);padding:1.5rem;margin-bottom:1.5rem;box-shadow:var(--shadow)}.section-title{font-size:1.1rem;font-weight:600;margin-bottom:1rem;display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none}.section-title::after{content:'▼';font-size:.65rem;margin-left:auto;transition:transform .2s;color:var(--text-light);flex-shrink:0}.section-title.collapsed::after{transform:rotate(-90deg)}.section-title:hover{color:var(--accent)}.section-body{overflow:hidden;transition:max-height .3s ease}.section-body.collapsed{max-height:0!important;padding-top:0;padding-bottom:0}.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem}.grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1.5rem}@media(max-width:768px){.grid-2,.grid-3{grid-template-columns:1fr}}.svg-container{overflow-x:auto}.svg-container svg{max-width:100%;height:auto}.chart-canvas{position:relative;width:100%;max-height:450px}.alert-list{list-style:none}.alert-item{display:flex;align-items:flex-start;gap:10px;padding:.75rem 0;border-bottom:1px solid var(--border)}.alert-item:last-child{border-bottom:none}.alert-badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:.75rem;font-weight:600;white-space:nowrap}.severity-critical{background:#fee2e2;color:#dc2626}.severity-warning{background:#fef3c7;color:#d97706}.severity-opportunity{background:#dcfce7;color:#16a34a}.severity-info{background:#e0f2fe;color:#0284c7}.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:1rem;margin-bottom:1.5rem}.kpi-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:1rem;text-align:center;box-shadow:var(--shadow)}.kpi-icon{font-size:1.3rem;margin-bottom:4px}.kpi-value{font-size:1.5rem;font-weight:700;color:var(--text)}.kpi-label{font-size:.75rem;color:var(--text-light);margin-top:2px}.kpi-trend{font-size:.85rem;margin-top:2px}.tab-bar{display:flex;gap:4px;margin-bottom:1rem;border-bottom:2px solid var(--border)}.tab{padding:.5rem 1rem;cursor:pointer;border:none;background:none;font-size:.9rem;color:var(--text-light);border-bottom:2px solid transparent;margin-bottom:-2px;transition:all .2s}.tab.active{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}.tab:hover{color:var(--text)}.tab-content{display:none}.tab-content.active{display:block}.action-plan{display:grid;gap:1rem}.action-category{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:1.5rem;box-shadow:var(--shadow)}.action-category-title{font-size:1.1rem;font-weight:600;color:var(--text);margin-bottom:1rem;display:flex;align-items:center;gap:.5rem}.action-item{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:1rem;margin-bottom:.75rem;transition:all .2s}.action-item:hover{border-color:var(--accent);box-shadow:0 2px 8px rgba(59,130,246,.1)}.action-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:.75rem}.action-title{font-weight:600;color:var(--text);margin-bottom:.25rem}.action-meta{display:flex;gap:.5rem;align-items:center;font-size:.8rem}.action-priority{padding:2px 8px;border-radius:12px;font-weight:600;text-transform:uppercase;font-size:.7rem}.priority-high{background:#fee2e2;color:#dc2626}.priority-medium{background:#fef3c7;color:#d97706}.priority-low{background:#dcfce7;color:#16a34a}.action-impact{background:#e0f2fe;color:#0284c7;padding:2px 8px;border-radius:12px;font-weight:600;font-size:.7rem}.action-steps{margin:.75rem 0}.action-step{display:flex;align-items:flex-start;gap:.5rem;margin-bottom:.5rem;font-size:.9rem;color:var(--text-light)}.action-step-number{background:var(--accent);color:#fff;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.8rem;font-weight:600;flex-shrink:0;margin-top:1px}.action-outcome{background:#f0f9ff;border-left:3px solid var(--accent);padding:.75rem;margin-top:.75rem;font-size:.9rem;color:var(--text)}.action-outcome strong{color:var(--accent)}.rec-lifecycle-bar{display:flex;gap:.5rem;align-items:center;margin-top:.75rem;padding-top:.75rem;border-top:1px solid var(--border);flex-wrap:wrap}.rec-btn{padding:5px 14px;border-radius:6px;cursor:pointer;font-size:.8rem;font-weight:600;border:1px solid;transition:all .2s;display:inline-flex;align-items:center;gap:4px}.rec-btn:hover{transform:translateY(-1px);box-shadow:0 2px 6px rgba(0,0,0,.1)}.rec-btn:disabled{opacity:.5;cursor:not-allowed;transform:none;box-shadow:none}.rec-btn-start{background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe}.rec-btn-start:hover{background:#dbeafe}.rec-btn-progress{background:#fefce8;color:#a16207;border-color:#fde68a}.rec-btn-progress:hover{background:#fef9c3}.rec-btn-complete{background:#f0fdf4;color:#15803d;border-color:#bbf7d0}.rec-btn-complete:hover{background:#dcfce7}.rec-btn-dismiss{background:#fef2f2;color:#991b1b;border-color:#fecaca;font-weight:400}.rec-btn-dismiss:hover{background:#fee2e2}.rec-status-badge{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:12px;font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.03em}.rec-status-generated{background:#f1f5f9;color:#64748b}.rec-status-viewed{background:#ede9fe;color:#7c3aed}.rec-status-acted{background:#dbeafe;color:#1d4ed8}.rec-status-completed{background:#dcfce7;color:#15803d}.rec-status-dismissed{background:#f1f5f9;color:#94a3b8}.rec-status-expired{background:#fef2f2;color:#dc2626}.rec-progress-notes{margin-top:.5rem;padding:.5rem .75rem;background:#fffbeb;border-left:3px solid #f59e0b;border-radius:0 6px 6px 0;font-size:.85rem}.rec-progress-note{display:flex;gap:.5rem;margin-bottom:.3rem;color:var(--text)}.rec-progress-note:last-child{margin-bottom:0}.rec-note-time{color:var(--text-light);font-size:.75rem;white-space:nowrap}.rec-impact-badge{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:12px;font-size:.7rem;font-weight:700}.rec-impact-positive{background:#dcfce7;color:#15803d}.rec-impact-neutral{background:#f1f5f9;color:#64748b}.rec-impact-pending{background:#fefce8;color:#a16207}.lifecycle-funnel{display:flex;align-items:center;gap:4px;margin:1rem 0;flex-wrap:wrap}.funnel-stage{display:flex;flex-direction:column;align-items:center;padding:.75rem 1rem;background:var(--card);border:1px solid var(--border);border-radius:8px;min-width:80px;text-align:center}.funnel-stage-active{border-color:var(--accent);background:#eff6ff}.funnel-count{font-size:1.3rem;font-weight:700;color:var(--text)}.funnel-label{font-size:.7rem;color:var(--text-light);margin-top:2px}.funnel-arrow{color:var(--text-light);font-size:1.2rem}.timestamp{font-size:.75rem;color:var(--text-light);text-align:right;margin-top:1rem}.exec-summary{background:linear-gradient(135deg,#1e293b 0%,#334155 100%);color:#f8fafc;border-radius:var(--radius);padding:2rem;margin-bottom:1.5rem}.exec-summary h2{font-size:1.2rem;font-weight:700;margin-bottom:1rem;display:flex;align-items:center;gap:.5rem}.exec-verdict{font-size:1.05rem;line-height:1.7;margin-bottom:1.25rem;color:#e2e8f0}.exec-verdict strong{color:#fbbf24}.exec-verdict .metric-highlight{color:#f87171;font-weight:700}.exec-verdict .metric-positive{color:#4ade80;font-weight:700}.exec-findings{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:1rem}.exec-finding{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:1rem}.exec-finding-icon{font-size:1.3rem;margin-bottom:.5rem}.exec-finding-title{font-weight:600;font-size:.95rem;margin-bottom:.25rem}.exec-finding-detail{font-size:.85rem;color:#94a3b8;line-height:1.5}.exec-finding-detail strong{color:#fbbf24}.insight-card{background:#fff;border:1px solid var(--border);border-left:4px solid var(--accent);border-radius:8px;padding:1.25rem;margin-bottom:1rem}.insight-card.severity-critical{border-left-color:#ef4444}.insight-card.severity-high{border-left-color:#f59e0b}.insight-card.severity-medium{border-left-color:#3b82f6}.insight-card.severity-low{border-left-color:#22c55e}.insight-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:.5rem}.insight-title{font-size:1rem;font-weight:700;color:var(--text)}.insight-severity{font-size:.7rem;font-weight:700;text-transform:uppercase;padding:2px 8px;border-radius:12px;white-space:nowrap}.insight-why{font-size:.9rem;color:var(--text-light);margin-bottom:.75rem;line-height:1.6}.insight-actions{background:#f8fafc;border-radius:6px;padding:.75rem 1rem}.insight-actions-title{font-size:.8rem;font-weight:600;color:var(--text);margin-bottom:.5rem;text-transform:uppercase;letter-spacing:.05em}.insight-action-item{display:flex;align-items:flex-start;gap:.5rem;margin-bottom:.4rem;font-size:.9rem;color:var(--text);line-height:1.5}.insight-action-bullet{color:var(--accent);font-weight:700;flex-shrink:0;margin-top:1px}.insight-evidence{font-size:.8rem;color:var(--text-light);margin-top:.75rem;font-style:italic}.content-audit-card{background:#fff;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:1rem;overflow:hidden;transition:box-shadow .2s}.content-audit-card:hover{box-shadow:0 4px 12px rgba(0,0,0,.08)}.content-audit-header{display:flex;justify-content:space-between;align-items:center;padding:1rem 1.25rem;cursor:pointer;user-select:none}.content-audit-header:hover{background:#f8fafc}.content-audit-url{font-weight:600;font-size:.95rem;color:var(--accent);word-break:break-all}.content-audit-badges{display:flex;gap:.5rem;align-items:center;flex-shrink:0;margin-left:1rem}.content-audit-badge{font-size:.7rem;font-weight:700;padding:2px 8px;border-radius:12px;white-space:nowrap}.content-audit-body{display:none;padding:0 1.25rem 1.25rem;border-top:1px solid var(--border)}.content-audit-body.open{display:block}.before-after{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin:.75rem 0}@media(max-width:768px){.before-after{grid-template-columns:1fr}}.before-box,.after-box{border-radius:8px;padding:.75rem 1rem;font-size:.9rem;line-height:1.5;position:relative}.before-box{background:#fef2f2;border:1px solid #fecaca;color:#991b1b}.after-box{background:#f0fdf4;border:1px solid #bbf7d0;color:#166534}.ba-label{font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-bottom:.25rem;opacity:.7}.ba-text{word-break:break-word}.copy-btn{position:absolute;top:6px;right:6px;background:rgba(0,0,0,.05);border:none;border-radius:4px;padding:2px 8px;font-size:.7rem;cursor:pointer;opacity:0;transition:opacity .2s}.before-box:hover .copy-btn,.after-box:hover .copy-btn{opacity:1}.copy-btn:hover{background:rgba(0,0,0,.1)}.impact-estimate{display:inline-block;background:#e0f2fe;color:#0369a1;padding:2px 8px;border-radius:12px;font-size:.75rem;font-weight:600;margin-left:.5rem}.action-reason{font-size:.85rem;color:var(--text-light);margin-top:.5rem;line-height:1.5}.filter-bar{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1rem;align-items:center}.filter-btn{padding:4px 12px;border:1px solid var(--border);border-radius:20px;background:var(--card);cursor:pointer;font-size:.8rem;transition:all .2s}.filter-btn.active{background:var(--accent);color:#fff;border-color:var(--accent)}.filter-btn:hover{border-color:var(--accent)}.search-input{padding:6px 12px;border:1px solid var(--border);border-radius:20px;font-size:.85rem;outline:none;width:200px;transition:border-color .2s}.search-input:focus{border-color:var(--accent)}.admin-btn{padding:.5rem 1.2rem;border-radius:8px;cursor:pointer;font-size:.9rem;font-weight:600;border:1px solid;transition:all .2s}.admin-btn-crawl{background:rgba(255,255,255,.95);color:#1d4ed8;border-color:rgba(255,255,255,.5);box-shadow:0 0 12px rgba(255,255,255,.3)}.admin-btn-crawl:hover{background:#fff;transform:translateY(-1px);box-shadow:0 2px 16px rgba(255,255,255,.4)}.admin-btn-reset{background:rgba(255,255,255,.15);color:rgba(255,255,255,.9);border-color:rgba(255,255,255,.3)}.admin-btn-reset:hover{background:rgba(255,255,255,.25)}.admin-btn:disabled{opacity:.5;cursor:not-allowed}.geo-table{width:100%;border-collapse:collapse;margin-top:1rem;font-size:.9rem}.geo-table th{text-align:left;padding:.5rem;border-bottom:2px solid var(--border);color:var(--text-light);font-weight:600}.geo-table td{padding:.5rem;border-bottom:1px solid var(--border)}.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1000;align-items:center;justify-content:center}.modal-overlay.open{display:flex}.modal{background:var(--card);border-radius:var(--radius);padding:2rem;max-width:500px;width:90%;box-shadow:0 20px 60px rgba(0,0,0,.3)}.modal h3{margin-bottom:1rem}.modal-actions{display:flex;gap:.5rem;margin-top:1.5rem;justify-content:flex-end}.modal-btn{padding:.5rem 1.5rem;border-radius:6px;cursor:pointer;font-size:.9rem;font-weight:600;border:1px solid var(--border)}.modal-btn-cancel{background:var(--card);color:var(--text)}.modal-btn-danger{background:#dc2626;color:#fff;border-color:#dc2626}.modal-btn-danger:hover{background:#b91c1c}.reset-options{margin:1rem 0}.reset-option{display:flex;align-items:center;gap:.5rem;padding:.5rem 0;font-size:.9rem}.reset-option input{accent-color:#dc2626}.chevron{font-size:.8rem;transition:transform .2s;flex-shrink:0}.chevron.open{transform:rotate(90deg)}`;
+}
+
+function getDashboardJS() {
+  return `// Dashboard JS — Inlined for Cloudflare Workers
+document.querySelectorAll('.tab').forEach(tab=>{tab.addEventListener('click',()=>{const parent=tab.closest('.section');parent.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));parent.querySelectorAll('.tab-content').forEach(c=>c.classList.remove('active'));tab.classList.add('active');const target=document.getElementById(tab.dataset.tab);if(target)target.classList.add('active')})});
+function toggleSection(titleEl){const body=titleEl.nextElementSibling;if(!body||!body.classList.contains('section-body'))return;const isCollapsed=body.classList.contains('collapsed');if(isCollapsed){body.classList.remove('collapsed');body.style.maxHeight=body.scrollHeight+'px';titleEl.classList.remove('collapsed');setTimeout(()=>{body.style.maxHeight='none'},300)}else{body.style.maxHeight=body.scrollHeight+'px';requestAnimationFrame(()=>{body.classList.add('collapsed');titleEl.classList.add('collapsed')})}}
+document.querySelectorAll('.collapsible-trigger').forEach(trigger=>{trigger.addEventListener('click',()=>{const targetId=trigger.dataset.collapse;const body=document.getElementById(targetId);if(!body)return;const isCollapsed=body.classList.contains('collapsed');if(isCollapsed){body.classList.remove('collapsed');body.style.maxHeight=body.scrollHeight+'px';trigger.classList.remove('collapsed')}else{body.style.maxHeight=body.scrollHeight+'px';requestAnimationFrame(()=>{body.classList.add('collapsed');trigger.classList.add('collapsed')})}})});
+document.querySelectorAll('.content-audit-header').forEach(header=>{header.addEventListener('click',()=>{const body=header.nextElementSibling;const chevron=header.querySelector('.chevron');if(!body)return;body.classList.toggle('open');if(chevron)chevron.classList.toggle('open')})});
+function filterInsights(severity){document.querySelectorAll('.action-plan-filters .filter-btn').forEach(b=>{b.classList.toggle('active',b.dataset.filter===severity)});document.querySelectorAll('#action-plan-list .insight-card').forEach(card=>{if(severity==='all'){card.style.display=''}else{card.style.display=card.classList.contains('severity-'+severity)?'':'none'}})}
+function searchInsights(query){const q=query.toLowerCase();document.querySelectorAll('#action-plan-list .insight-card').forEach(card=>{card.style.display=card.textContent.toLowerCase().includes(q)?'':'none'});document.querySelectorAll('.action-plan-filters .filter-btn').forEach(b=>{b.classList.toggle('active',b.dataset.filter==='all')})}
+function copyText(text,btn){navigator.clipboard.writeText(text).then(()=>{const original=btn.textContent;btn.textContent='✓ Copied';setTimeout(()=>{btn.textContent=original},1500)}).catch(()=>{const ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();document.execCommand('copy');document.body.removeChild(ta);const original=btn.textContent;btn.textContent='✓ Copied';setTimeout(()=>{btn.textContent=original},1500)})}
+async function triggerContentCrawl(){const btn=event?.target||document.querySelector('button[onclick*="triggerContentCrawl"]');if(!btn){alert('Could not find scan button');return}const originalText=btn.textContent;btn.disabled=true;btn.textContent='⏳ Scanning...';try{const resp=await fetch('/dashboard/crawl-content',{method:'POST',headers:{'Content-Type':'application/json'}});if(!resp.ok)throw new Error('HTTP '+resp.status+': '+resp.statusText);const result=await resp.json();if(result.success){btn.textContent='✅ '+(result.pagesAnalyzed||0)+' pages scanned! Reloading...';btn.style.background='#dcfce7';btn.style.color='#16a34a';btn.style.borderColor='#bbf7d0';setTimeout(()=>location.reload(),2000)}else{throw new Error(result.error||'Unknown error')}}catch(e){alert('Scan failed: '+e.message);btn.disabled=false;btn.textContent=originalText;console.error('Scan error:',e)}}
+function openResetModal(){document.getElementById('reset-modal').classList.add('open')}
+function closeResetModal(){document.getElementById('reset-modal').classList.remove('open');document.getElementById('reset-status').style.display='none'}
+async function executeReset(){const scopes=Array.from(document.querySelectorAll('input[name="reset-scope"]:checked')).map(c=>c.value);if(scopes.length===0){alert('Select at least one category to reset.');return}if(!confirm('Are you sure you want to reset the selected data? This cannot be undone.'))return;const statusEl=document.getElementById('reset-status');const btn=document.getElementById('reset-confirm-btn');if(!statusEl||!btn){alert('Modal elements not found');return}btn.disabled=true;statusEl.style.display='block';statusEl.textContent='⏳ Resetting...';statusEl.style.color='var(--text-light)';try{const resp=await fetch('/dashboard/reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scopes})});if(!resp.ok)throw new Error('HTTP '+resp.status+': '+resp.statusText);const result=await resp.json();if(result.success){statusEl.textContent='✅ Reset complete! '+(result.deleted||0)+' items removed. Reloading...';statusEl.style.color='#16a34a';setTimeout(()=>location.reload(),2000)}else{throw new Error(result.error||'Unknown error')}}catch(e){statusEl.textContent='❌ Reset failed: '+e.message;statusEl.style.color='#dc2626';btn.disabled=false;console.error('Reset error:',e)}}
+(function(){const resetModal=document.getElementById('reset-modal');if(resetModal){resetModal.addEventListener('click',e=>{if(e.target===e.currentTarget)closeResetModal()})}})();
+function toggleTheme(){const isDark=document.documentElement.getAttribute('data-theme')==='dark';const newTheme=isDark?'light':'dark';document.documentElement.setAttribute('data-theme',newTheme);localStorage.setItem('dashboard-theme',newTheme)}
+(function(){const savedTheme=localStorage.getItem('dashboard-theme')||'light';document.documentElement.setAttribute('data-theme',savedTheme)})();
+async function recAction(action,recId,btn){const originalText=btn.textContent;btn.disabled=true;btn.textContent='⏳...';const card=btn.closest('.action-item')||btn.closest('.insight-card');const cardTitle=card?(card.querySelector('.action-title')||card.querySelector('.insight-title'))?.textContent:'';try{let body={};if(action==='complete'){const notes=prompt('Completion notes (what did you do?):');if(notes===null){btn.disabled=false;btn.textContent=originalText;return}body={notes}}else if(action==='dismiss'){const reason=prompt('Why are you dismissing this?');if(reason===null){btn.disabled=false;btn.textContent=originalText;return}body={reason}}else if(action==='start'){const desc=prompt('Brief description of what you plan to do (optional):')||'Started from dashboard';body={description:desc,title:cardTitle}}const resp=await fetch('/dashboard/actions/'+action+'/'+recId,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!resp.ok)throw new Error('HTTP '+resp.status+': '+resp.statusText);const result=await resp.json();if(result.success){if(card){const badge=card.querySelector('.rec-status-badge');const statusMap={start:'acted',complete:'completed',dismiss:'dismissed'};const labelMap={start:'🔧 In Progress',complete:'✅ Completed',dismiss:'⏭ Dismissed'};const newStatus=statusMap[action];if(badge){badge.className='rec-status-badge rec-status-'+newStatus;badge.textContent=labelMap[action]}card.dataset.recStatus=newStatus;const bar=card.querySelector('.rec-lifecycle-bar');if(bar){if(action==='complete'){bar.innerHTML='<span style="font-size:0.8rem;color:var(--text-light)">🎯 Impact will be measured at 7, 14, and 28 days</span>';card.style.opacity='0.7'}else if(action==='dismiss'){bar.innerHTML='<span style="font-size:0.8rem;color:var(--text-light)">Dismissed: '+escHtmlJS(body.reason||'not specified')+'</span>';card.style.opacity='0.7'}else if(action==='start'){bar.innerHTML='<button class="rec-btn rec-btn-progress" onclick="recAddNote(\\''+recId+'\\',this)">📝 Add Note</button><button class="rec-btn rec-btn-complete" onclick="recAction(\\'complete\\',\\''+recId+'\\',this)">✅ Mark Complete</button><button class="rec-btn rec-btn-dismiss" onclick="recAction(\\'dismiss\\',\\''+recId+'\\',this)">⏭ Dismiss</button>'}}if(result.message){const msg=document.createElement('div');msg.style.cssText='font-size:0.8rem;color:#15803d;padding:0.5rem;background:#f0fdf4;border-radius:6px;margin-top:0.5rem';msg.textContent='✓ '+result.message;card.appendChild(msg);setTimeout(()=>msg.remove(),5000)}}}else{alert('Action failed: '+(result.error||'Unknown error'));btn.disabled=false;btn.textContent=originalText}}catch(e){alert('Error: '+e.message);btn.disabled=false;btn.textContent=originalText}}
+async function recAddNote(recId,btn){const note=prompt('Add a progress note:');if(!note)return;const originalText=btn.textContent;btn.disabled=true;btn.textContent='⏳...';try{const resp=await fetch('/dashboard/actions/progress/'+recId,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({note})});if(!resp.ok)throw new Error('HTTP '+resp.status+': '+resp.statusText);const result=await resp.json();if(result.success){const card=btn.closest('.action-item')||btn.closest('.insight-card');let notesContainer=card.querySelector('.rec-progress-notes');if(!notesContainer){notesContainer=document.createElement('div');notesContainer.className='rec-progress-notes';notesContainer.innerHTML='<div style="font-size:0.75rem;font-weight:600;color:var(--text-light);margin-bottom:0.3rem">📝 Progress Notes</div>';const outcome=card.querySelector('.action-outcome')||card.querySelector('.insight-evidence');if(outcome){outcome.after(notesContainer)}else{const steps=card.querySelector('.action-steps')||card.querySelector('.insight-actions');if(steps)steps.after(notesContainer)}}const noteEl=document.createElement('div');noteEl.className='rec-progress-note';noteEl.innerHTML='<span class="rec-note-time">just now</span><span>'+escHtmlJS(note)+'</span>';notesContainer.appendChild(noteEl);btn.disabled=false;btn.textContent=originalText}else{alert('Failed to add note: '+(result.error||'Unknown'));btn.disabled=false;btn.textContent=originalText}}catch(e){alert('Error: '+e.message);btn.disabled=false;btn.textContent=originalText}}
+function escHtmlJS(str){const div=document.createElement('div');div.textContent=str;return div.innerHTML}
+async function loadLifecycleSummary(){const container=document.getElementById('lifecycle-content');if(!container)return;try{const resp=await fetch('/dashboard/actions/summary');if(!resp.ok)throw new Error('HTTP '+resp.status+': '+resp.statusText);const data=await resp.json();if(!data.success){container.innerHTML='<p style="color:var(--text-light);padding:0.5rem 0">Failed to load lifecycle data: '+(data.error||'Unknown error')+'</p>';return}if(data.totalRecommendations===0){container.innerHTML='<p style="color:var(--text-light);padding:0.5rem 0">No recommendations tracked yet. Once the AI generates recommendations and you start acting on them, the full lifecycle loop will be visible here.</p>';return}const sc=data.statusCounts||{};const q=data.quality;const lifecycle=q?.lifecycle||{};const eff=data.effectiveness;const totalRecs=data.totalRecommendations;const funnel=[{label:'Generated',count:totalRecs,icon:'🆕'},{label:'Viewed',count:(sc.viewed||0)+(sc.acted||0)+(sc.completed||0),icon:'👁'},{label:'In Progress',count:sc.acted||0,icon:'🔧'},{label:'Completed',count:sc.completed||0,icon:'✅'},{label:'Impact Measured',count:lifecycle.completed||0,icon:'📊'}];let html='<div style="margin-bottom:1.5rem"><div style="font-size:0.85rem;font-weight:600;color:var(--text-light);margin-bottom:0.75rem">RECOMMENDATION → ACTION → IMPACT → LEARNING LOOP</div><div class="lifecycle-funnel">';funnel.forEach((stage,i)=>{html+='<div class="funnel-stage'+(stage.count>0?' funnel-stage-active':'')+'"><div class="funnel-count">'+stage.count+'</div><div class="funnel-label">'+stage.icon+' '+stage.label+'</div></div>';if(i<funnel.length-1)html+='<div class="funnel-arrow">→</div>'});html+='</div>';if((sc.dismissed||0)>0||(sc.expired||0)>0){html+='<div style="font-size:0.8rem;color:var(--text-light);margin-top:0.25rem">';if(sc.dismissed)html+='⏭ '+sc.dismissed+' dismissed';if(sc.dismissed&&sc.expired)html+=' · ';if(sc.expired)html+='⏰ '+sc.expired+' expired';html+='</div>'}html+='</div>';if(lifecycle.totalRecommendations>0){html+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:0.75rem;margin-bottom:1.5rem">';const metrics=[{label:'Action Rate',value:(lifecycle.actionRate?.toFixed(0)||0)+'%',color:lifecycle.actionRate>30?'#15803d':'#dc2626'},{label:'Completion Rate',value:(lifecycle.completionRate?.toFixed(0)||0)+'%',color:lifecycle.completionRate>20?'#15803d':'#d97706'},{label:'Avg Time to Action',value:lifecycle.avgTimeToAction?lifecycle.avgTimeToAction.toFixed(1)+'d':'N/A',color:'var(--text)'},{label:'Avg Time to Complete',value:lifecycle.avgTimeToCompletion?lifecycle.avgTimeToCompletion.toFixed(1)+'d':'N/A',color:'var(--text)'}];metrics.forEach(m=>{html+='<div class="kpi-card"><div class="kpi-value" style="color:'+m.color+'">'+m.value+'</div><div class="kpi-label">'+m.label+'</div></div>'});html+='</div>'}if(q?.learningMemory){const lm=q.learningMemory;html+='<div style="background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:1rem;font-size:0.85rem"><div style="font-weight:600;margin-bottom:0.5rem">🧠 AI Learning Memory</div><div style="color:var(--text-light)">The AI learns from your actions. ';if(lm.topInsight){html+=escHtmlJS(lm.topInsight)}else{html+='Start completing recommendations to build the learning loop.'}html+='</div>';if(lm.actionabilityScore){html+='<div style="margin-top:0.5rem">Actionability score: <strong>'+(lm.actionabilityScore*100).toFixed(0)+'%</strong></div>'}html+='</div>'}if(eff?.overall?.total>0){html+='<div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:1rem;font-size:0.85rem;margin-top:0.75rem"><div style="font-weight:600;margin-bottom:0.5rem">📈 Impact Effectiveness</div><div>'+eff.overall.successful+' of '+eff.overall.total+' measured recommendations showed positive impact ('+((eff.overall.successful/eff.overall.total)*100).toFixed(0)+'% success rate)</div>';if(eff.recentWins?.length>0){html+='<div style="margin-top:0.5rem;color:#15803d">Recent wins: '+eff.recentWins.slice(0,3).map(w=>escHtmlJS(w.title||w.recommendationId)).join(', ')+'</div>'}html+='</div>'}container.innerHTML=html}catch(e){container.innerHTML='<p style="color:var(--text-light);padding:0.5rem 0">Could not load lifecycle data: '+e.message+'</p>';console.warn('Lifecycle load failed:',e)}}
+function initializeDashboard(chartData){if(!chartData){console.warn('No chart data provided');return}loadLifecycleSummary();try{const scatterCtx=document.getElementById('scatterChart');if(scatterCtx&&chartData.scatter?.points?.length>0){const quadrantColors={QUICK_WINS:'rgba(34,197,94,0.7)',HARVEST:'rgba(59,130,246,0.7)',LONG_SHOTS:'rgba(245,158,11,0.7)',MAINTAIN:'rgba(107,114,128,0.5)'};const datasets={};for(const p of chartData.scatter.points){if(!datasets[p.quadrant]){datasets[p.quadrant]={label:chartData.scatter.quadrants?.[p.quadrant]?.label||p.quadrant,data:[],backgroundColor:quadrantColors[p.quadrant]||'rgba(107,114,128,0.5)',pointRadius:[],pointHoverRadius:[]}}datasets[p.quadrant].data.push({x:p.x,y:p.y,query:p.query,score:p.score});datasets[p.quadrant].pointRadius.push(Math.max(4,p.size||5));datasets[p.quadrant].pointHoverRadius.push(Math.max(6,(p.size||5)+2))}new Chart(scatterCtx,{type:'scatter',data:{datasets:Object.values(datasets)},options:{responsive:true,maintainAspectRatio:true,plugins:{tooltip:{callbacks:{label:ctx=>{const d=ctx.raw;return(d.query||'Unknown')+' — Pos: '+d.y.toFixed(1)+', Imp: '+d.x}}},legend:{position:'top'}},scales:{x:{title:{display:true,text:'Impressions'},beginAtZero:true},y:{title:{display:true,text:'Position (lower = better)'},reverse:true,beginAtZero:true}}}})}}catch(e){console.warn('Scatter chart failed:',e)}try{const catCtx=document.getElementById('categoryChart');if(catCtx&&chartData.distribution?.categories?.length>0){new Chart(catCtx,{type:'doughnut',data:{labels:chartData.distribution.categories.map(c=>c.name||'Unknown'),datasets:[{data:chartData.distribution.categories.map(c=>c.count||0),backgroundColor:chartData.distribution.categories.map(c=>c.color||'#ccc'),borderWidth:2,borderColor:'#fff'}]},options:{responsive:true,plugins:{legend:{position:'bottom'}}}})}}catch(e){console.warn('Category chart failed:',e)}try{const priCtx=document.getElementById('priorityChart');if(priCtx&&chartData.distribution?.priorities?.length>0){new Chart(priCtx,{type:'doughnut',data:{labels:chartData.distribution.priorities.map(p=>p.name||'Unknown'),datasets:[{data:chartData.distribution.priorities.map(p=>p.count||0),backgroundColor:chartData.distribution.priorities.map(p=>p.color||'#ccc'),borderWidth:2,borderColor:'#fff'}]},options:{responsive:true,plugins:{legend:{position:'bottom'}}}})}}catch(e){console.warn('Priority chart failed:',e)}}`;
 }
