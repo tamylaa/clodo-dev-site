@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SEO Analytics Dashboard — Visibility Analytics</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="/dashboard/dashboard.css">
+</head>
+<body>
+  <div class="dashboard">
+    <div class="header">
+      <h1>📊 SEO Analytics Dashboard</h1>
+      <div class="header-controls">
+        <span class="site-info">Visibility Analytics · {{timestamp}}</span>
+        <div class="header-buttons">
+          <button class="btn" onclick="triggerContentCrawl()">🔍 Scan My Pages</button>
+          <button class="btn" onclick="location.reload()">↻ Refresh</button>
+          <button class="btn btn-danger" onclick="openResetModal()">🗑️ Reset</button>
+          <button class="btn" onclick="toggleTheme()">🌓 Theme</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- KPI Strip -->
+    <div class="kpi-strip">
+      {{kpi_strip}}
+    </div>
+
+    <!-- Executive Summary -->
+    <div class="section">
+      <div class="section-title" onclick="toggleSection(this)">📋 Executive Summary</div>
+      <div class="section-body">
+        <div class="executive-summary">
+          {{executive_summary}}
+        </div>
+      </div>
+    </div>
+
+    <!-- Action Plan -->
+    <div class="section">
+      <div class="section-title" onclick="toggleSection(this)">🎯 Action Plan — What To Do Next</div>
+      <div class="section-body">
+        <div class="action-plan-filters">
+          <button class="filter-btn active" data-filter="all" onclick="filterInsights('all')">All</button>
+          <button class="filter-btn" data-filter="critical" onclick="filterInsights('critical')">🔴 Critical</button>
+          <button class="filter-btn" data-filter="high" onclick="filterInsights('high')">🟡 High</button>
+          <button class="filter-btn" data-filter="medium" onclick="filterInsights('medium')">🔵 Medium</button>
+          <input type="text" class="search-input" placeholder="🔍 Search actions..." oninput="searchInsights(this.value)" />
+        </div>
+        <div class="action-plan" id="action-plan-list">
+          {{action_plan}}
+        </div>
+      </div>
+    </div>
+
+    <!-- Charts Grid -->
+    <div class="charts-grid">
+      <!-- Keyword Opportunity Map -->
+      <div class="section chart-section">
+        <div class="section-title" onclick="toggleSection(this)">🎯 Keyword Opportunity Map</div>
+        <div class="section-body">
+          <div class="tab-bar">
+            <button class="tab active" data-tab="scatter-interactive">Interactive</button>
+            <button class="tab" data-tab="scatter-svg">Static</button>
+          </div>
+          <div class="tab-content active" id="scatter-interactive">
+            <div class="chart-canvas"><canvas id="scatterChart"></canvas></div>
+          </div>
+          <div class="tab-content" id="scatter-svg">
+            <div class="svg-container">{{scatter_svg}}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recommendation Categories -->
+      <div class="section chart-section">
+        <div class="section-title" onclick="toggleSection(this)">📋 Recommendation Categories</div>
+        <div class="section-body">
+          <div class="tab-bar">
+            <button class="tab active" data-tab="cat-interactive">Interactive</button>
+            <button class="tab" data-tab="cat-svg">Static</button>
+          </div>
+          <div class="tab-content active" id="cat-interactive">
+            <div class="chart-canvas"><canvas id="categoryChart"></canvas></div>
+          </div>
+          <div class="tab-content" id="cat-svg">
+            <div class="svg-container">{{categories_svg}}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Priority Breakdown -->
+      <div class="section chart-section">
+        <div class="section-title" onclick="toggleSection(this)">🔴 Priority Breakdown</div>
+        <div class="section-body">
+          <div class="tab-bar">
+            <button class="tab active" data-tab="pri-interactive">Interactive</button>
+            <button class="tab" data-tab="pri-svg">Static</button>
+          </div>
+          <div class="tab-content active" id="pri-interactive">
+            <div class="chart-canvas"><canvas id="priorityChart"></canvas></div>
+          </div>
+          <div class="tab-content" id="pri-svg">
+            <div class="svg-container">{{priorities_svg}}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recommendation Timeline -->
+      <div class="section chart-section">
+        <div class="section-title" onclick="toggleSection(this)">📈 Recommendation Timeline</div>
+        <div class="section-body">
+          <div class="svg-container">{{timeline_svg}}</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Geographic Performance -->
+    <div class="section">
+      <div class="section-title" onclick="toggleSection(this)">🌍 Geographic Performance</div>
+      <div class="section-body">
+        <div class="geo-heatmap">{{geo_svg}}</div>
+        <div class="geo-table">{{geo_table}}</div>
+      </div>
+    </div>
+
+    <!-- Page Health Overview -->
+    <div class="section">
+      <div class="section-title" onclick="toggleSection(this)">🏥 Page Health Overview</div>
+      <div class="section-body">
+        <div class="page-health">{{page_health}}</div>
+      </div>
+    </div>
+
+    <!-- Keyword Trends -->
+    <div class="section">
+      <div class="section-title" onclick="toggleSection(this)">📈 Keyword Trends</div>
+      <div class="section-body">
+        <div class="sparklines">{{sparklines_svg}}</div>
+      </div>
+    </div>
+
+    <!-- Recommendation Lifecycle -->
+    <div class="section">
+      <div class="section-title" onclick="toggleSection(this)">🔄 Recommendation Lifecycle</div>
+      <div class="section-body">
+        <div id="lifecycle-content">
+          <p style="color: var(--text-light); padding: 0.5rem 0;">Loading lifecycle data...</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="footer">
+      <div class="timestamp">
+        Dashboard generated at {{timestamp}} · Data from {{data_range}} · Content audited at {{audit_time}}
+      </div>
+    </div>
+
+    <!-- Modals -->
+    <div class="modal-overlay" id="reset-modal">
+      <div class="modal">
+        <h3>🗑️ Reset Analytics Data</h3>
+        <p style="color: var(--text-light); margin-bottom: 0.5rem;">Select what to reset. This action cannot be undone.</p>
+        <div class="reset-options">
+          <label class="reset-option"><input type="checkbox" name="reset-scope" value="analytics" checked /> Analytics data (consolidated, trends, opportunities)</label>
+          <label class="reset-option"><input type="checkbox" name="reset-scope" value="ai" checked /> AI recommendations & learning memory</label>
+          <label class="reset-option"><input type="checkbox" name="reset-scope" value="content" checked /> Content audit cache</label>
+          <label class="reset-option"><input type="checkbox" name="reset-scope" value="history" /> History & recommendation batches</label>
+          <label class="reset-option"><input type="checkbox" name="reset-scope" value="r2" /> Raw extraction data (R2 storage)</label>
+        </div>
+        <div class="modal-actions">
+          <button class="modal-btn modal-btn-cancel" onclick="closeResetModal()">Cancel</button>
+          <button class="modal-btn modal-btn-danger" onclick="executeReset()" id="reset-confirm-btn">Reset Selected</button>
+        </div>
+        <div id="reset-status" style="margin-top: 0.75rem; font-size: 0.85rem; display: none;"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/dashboard/dashboard.js"></script>
+  <script>
+    // Initialize with data
+    const chartData = JSON.parse('{{chart_data_json}}');
+    initializeDashboard(chartData);
+  </script>
+</body>
+</html>
