@@ -190,11 +190,14 @@ function getDateRange(since, explicitStart = null, explicitEnd = null) {
     ? new Date(explicitEnd)
     : new Date(Date.now() - 2 * 24 * 60 * 60 * 1000); // 2-day lag
 
+  // When no 'since' or explicit start: use full platform history (~16 months).
+  // GSC API efficiently aggregates any date range in a single API call.
+  // Using the full window ensures KPIs reflect ALL available data.
   const startDate = explicitStart
     ? new Date(explicitStart)
     : since
       ? new Date(since)
-      : new Date(endDate.getTime() - 90 * 24 * 60 * 60 * 1000);
+      : new Date(endDate.getTime() - 480 * 24 * 60 * 60 * 1000);
 
   return {
     startDate: startDate.toISOString().split('T')[0],

@@ -8,29 +8,16 @@ import { extractBingWebmaster } from '../extractors/bing.mjs';
 import { extractCloudflareAnalytics } from '../extractors/cloudflare.mjs';
 
 export async function extractData(env, options = {}) {
-  const { mode = 'full' } = options;
   const results = {};
 
-  // For delta mode, determine what dates need fetching
-  let gscSince = null;
-  if (mode === 'delta') {
-    try {
-      const { getLastExtraction } = await import('../storage/data-catalog.mjs');
-      const lastGSC = await getLastExtraction(env, 'gsc');
-      if (lastGSC) {
-        gscSince = new Date(lastGSC);
-        console.log(`[Extract] Delta mode — GSC since: ${lastGSC}`);
-      }
-    } catch {
-      // Catalog not available, fall back to full extraction
-    }
-  }
-
-  // Extract from all sources
+  // GSC: Always extract with full platform window (no 'since' parameter).
+  // The GSC API efficiently returns data aggregated over any date range (~16 months max)
+  // in the same 9 API calls. This ensures query/page aggregates and dailyTotals are
+  // always complete and accurate — no destructive delta merge needed.
   try {
-    console.log('[Extract] Extracting Google Search Console data...');
-    results.gsc = await extractGoogleSearchConsole(env, { since: gscSince });
-    console.log('[Extract] ✓ GSC extraction complete');
+    console.log('[Extract] Extracting Google Search Console data (full window)...');
+    results.gsc = await extractGoogleSearchConsole(env);
+    console.log(`[Extract] ✓ GSC: ${results.gsc.queries?.length || 0} queries, ${results.gsc.dailyTotals?.length || 0} days (${results.gsc.period?.startDate} → ${results.gsc.period?.endDate})`);
   } catch (error) {
     console.error('[Extract] GSC extraction failed:', error);
     results.gsc = { error: error.message };
@@ -263,16 +250,12 @@ export async function handleExtractRequest(request, env) {
     const results = {};
     const startTime = Date.now();
 
-    // Get last extraction date for incremental updates
-    const lastExtraction = await env.KV_CACHE.get('last-full-extraction');
-    const lastExtractionDate = lastExtraction ? new Date(JSON.parse(lastExtraction).timestamp) : null;
-
-    // Extract from requested sources
+    // Extract from requested sources (GSC always uses full platform window)
     if (source === 'all' || source === 'gsc') {
       try {
-        console.log('[Extract] Extracting Google Search Console data...');
-        results.gsc = await extractGoogleSearchConsole(env, { since: lastExtractionDate });
-        console.log('[Extract] ✓ GSC extraction complete');
+        console.log('[Extract] Extracting Google Search Console data (full window)...');
+        results.gsc = await extractGoogleSearchConsole(env);
+        console.log(`[Extract] ✓ GSC: ${results.gsc.queries?.length || 0} queries, ${results.gsc.dailyTotals?.length || 0} days`);
       } catch (error) {
         console.error('[Extract] GSC extraction failed:', error);
         results.gsc = { error: error.message };

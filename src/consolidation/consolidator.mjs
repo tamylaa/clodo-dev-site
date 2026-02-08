@@ -29,7 +29,9 @@ export async function consolidateData(extractionResults, env) {
   const consolidated = {
     timestamp: new Date().toISOString(),
     period: {
-      start: getPeriodStart(),
+      start: hasGsc && gsc.period?.startDate
+        ? new Date(gsc.period.startDate).toISOString()
+        : getPeriodStart(),
       end: new Date().toISOString()
     },
     summary,
@@ -72,17 +74,30 @@ export async function consolidateData(extractionResults, env) {
 // ─── GSC Summary ────────────────────────────────────────────────────────────
 
 function extractGSCSummary(gsc) {
-  if (!gsc.queries || gsc.queries.length === 0) return null;
+  const hasQueries = gsc.queries && gsc.queries.length > 0;
+  const hasDailyTotals = gsc.dailyTotals && gsc.dailyTotals.length > 0;
 
-  const topQueries = gsc.queries
-    .sort((a, b) => b.impressions - a.impressions)
-    .slice(0, 10)
-    .map(q => q.query);
+  if (!hasQueries && !hasDailyTotals) return null;
 
-  const avgCTR = gsc.queries.reduce((sum, q) => sum + q.ctr, 0) / gsc.queries.length;
-  const avgPosition = gsc.queries.reduce((sum, q) => sum + q.position, 0) / gsc.queries.length;
-  const totalClicks = gsc.queries.reduce((sum, q) => sum + q.clicks, 0);
-  const totalImpressions = gsc.queries.reduce((sum, q) => sum + q.impressions, 0);
+  const topQueries = hasQueries
+    ? gsc.queries.sort((a, b) => b.impressions - a.impressions).slice(0, 10).map(q => q.query)
+    : [];
+
+  const avgCTR = hasQueries
+    ? gsc.queries.reduce((sum, q) => sum + q.ctr, 0) / gsc.queries.length : 0;
+  const avgPosition = hasQueries
+    ? gsc.queries.reduce((sum, q) => sum + q.position, 0) / gsc.queries.length : 0;
+
+  // CRITICAL: Use dailyTotals for click/impression totals.
+  // dailyTotals are per-day records (date-keyed) that accumulate correctly across
+  // delta merges. Query aggregates cover only the extraction window and get corrupted
+  // when a 1-day delta overwrites multi-month historical data.
+  const totalClicks = hasDailyTotals
+    ? gsc.dailyTotals.reduce((sum, d) => sum + (d.clicks || 0), 0)
+    : hasQueries ? gsc.queries.reduce((sum, q) => sum + q.clicks, 0) : 0;
+  const totalImpressions = hasDailyTotals
+    ? gsc.dailyTotals.reduce((sum, d) => sum + (d.impressions || 0), 0)
+    : hasQueries ? gsc.queries.reduce((sum, q) => sum + q.impressions, 0) : 0;
 
   const lowPerformingPages = (gsc.pages || [])
     .filter(p => p.ctr < 0.02 && p.impressions > 50)

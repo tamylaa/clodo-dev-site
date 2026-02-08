@@ -25,20 +25,32 @@ import { listStoredDates, getCatalog, addDays } from './data-catalog.mjs';
  * @returns {Promise<Object>} Merged extraction results
  */
 export async function mergeWithHistory(env, deltaResults, options = {}) {
-  const { windowDays = 90 } = options;
-
   if (!env.R2_ANALYTICS) {
     console.warn('[DeltaMerger] No R2 bucket available, using delta-only data');
     return deltaResults;
   }
 
+  // Determine merge window from catalog (full available history) instead of fixed days.
+  // This ensures ALL accumulated R2 data is included in the merge.
   const today = new Date();
-  const windowStart = new Date(today);
-  windowStart.setDate(windowStart.getDate() - windowDays);
-  const startDate = windowStart.toISOString().split('T')[0];
   const endDate = today.toISOString().split('T')[0];
+  let startDate;
 
-  console.log(`[DeltaMerger] Merging delta with R2 history (${startDate} → ${endDate})`);
+  try {
+    const gscCatalog = await getCatalog(env, 'gsc');
+    if (gscCatalog?.earliest) {
+      startDate = gscCatalog.earliest;
+    }
+  } catch { /* catalog unavailable */ }
+
+  if (!startDate) {
+    // Fallback: use the extraction's own period, or 90 days
+    const gscPeriod = deltaResults.gsc?.period;
+    startDate = gscPeriod?.startDate
+      || new Date(today.getTime() - 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+  }
+
+  console.log(`[DeltaMerger] Merging with full R2 history (${startDate} → ${endDate})`);
 
   const merged = { ...deltaResults };
 
@@ -265,28 +277,34 @@ async function loadR2JSON(r2, key) {
 // ─── Array Merge Helpers ────────────────────────────────────────────────────
 
 /**
- * Merge two query arrays — fresh data wins for duplicates, combine for unique
+ * Merge two query arrays — keep the entry with MORE data for each key.
+ * When fresh extraction covers the full platform window, fresh naturally wins
+ * (higher impressions from wider range). When fresh is just a 1-day delta,
+ * historical wins (preserving multi-month aggregates).
  */
 function mergeQueryArrays(historical, fresh) {
   const map = new Map();
 
-  // Add historical first
   for (const q of historical) {
     const key = q.query || q.keyword;
     if (key) map.set(key, q);
   }
 
-  // Fresh overwrites historical (more recent data is more accurate)
   for (const q of fresh) {
     const key = q.query || q.keyword;
-    if (key) map.set(key, q);
+    if (!key) continue;
+    const existing = map.get(key);
+    // Keep whichever entry has more impressions (proxy for wider date range)
+    if (!existing || (q.impressions || 0) >= (existing.impressions || 0)) {
+      map.set(key, q);
+    }
   }
 
   return [...map.values()].sort((a, b) => (b.impressions || 0) - (a.impressions || 0));
 }
 
 /**
- * Merge two page arrays — fresh data wins for duplicates
+ * Merge two page arrays — keep the entry with more data for each key.
  */
 function mergePageArrays(historical, fresh) {
   const map = new Map();
@@ -296,7 +314,11 @@ function mergePageArrays(historical, fresh) {
   }
 
   for (const p of fresh) {
-    if (p.page) map.set(p.page, p);
+    if (!p.page) continue;
+    const existing = map.get(p.page);
+    if (!existing || (p.impressions || 0) >= (existing.impressions || 0)) {
+      map.set(p.page, p);
+    }
   }
 
   return [...map.values()].sort((a, b) => (b.impressions || 0) - (a.impressions || 0));

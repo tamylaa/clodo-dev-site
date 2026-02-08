@@ -43,54 +43,52 @@ export class AnalyticsOrchestrator {
     const { extractData } = await import('../workers/extract.mjs');
     const { mergeWithHistory } = await import('../storage/delta-merger.mjs');
 
-    // Determine if we need backfill or delta
+    // Determine if we need backfill (for per-day R2 granularity) or normal extraction
     const gscRange = await determineExtractionRange(this.env, 'gsc');
-    console.log(`[Orchestrator] GSC extraction mode: ${gscRange.mode} — ${gscRange.reason}`);
+    console.log(`[Orchestrator] GSC range: ${gscRange.mode} — ${gscRange.reason}`);
 
     if (gscRange.mode === 'backfill') {
-      // First run or gaps — run backfill iteration instead of normal extraction
+      // First run or gaps — run backfill iteration for per-day R2 storage
       const { runBackfillIteration } = await import('../extractors/backfill-manager.mjs');
       const backfillResult = await runBackfillIteration(this.env);
       console.log(`[Orchestrator] Backfill: ${backfillResult.progress}% — ${backfillResult.message}`);
-
-      // After backfill, do a normal extraction for the current window
-      const rawData = await extractData(this.env, { mode: 'delta' });
-      return await mergeWithHistory(this.env, rawData);
     }
 
-    // Normal delta extraction
-    const rawData = await extractData(this.env, { mode: 'delta' });
+    // Always extract full GSC window (up to 16 months).
+    // GSC API efficiently returns aggregate data over any date range.
+    const rawData = await extractData(this.env);
 
-    // Record extraction timestamps
+    // Record extraction + update catalog with all days from dailyTotals
+    const gscDates = (rawData.gsc?.dailyTotals || []).map(d => d.date).filter(Boolean);
     const today = new Date().toISOString().split('T')[0];
     await Promise.allSettled([
       recordExtraction(this.env, 'gsc'),
       recordExtraction(this.env, 'bing'),
       recordExtraction(this.env, 'cloudflare'),
-      updateCatalog(this.env, 'gsc', [today]),
+      updateCatalog(this.env, 'gsc', gscDates.length > 0 ? gscDates : [today]),
       updateCatalog(this.env, 'bing', [today]),
       updateCatalog(this.env, 'cloudflare', [today])
     ]);
 
-    // Merge fresh delta with R2 historical data
+    // Merge with R2 historical data (primarily for Bing/CF daily accumulation)
     return await mergeWithHistory(this.env, rawData);
   }
 
   async runQuickExtraction(params) {
-    // Extract from all sources using delta mode + merge with R2 history
     const { extractData } = await import('../workers/extract.mjs');
     const { mergeWithHistory } = await import('../storage/delta-merger.mjs');
     const { recordExtraction, updateCatalog } = await import('../storage/data-catalog.mjs');
 
-    const rawData = await extractData(this.env, { mode: 'delta' });
+    // Full window extraction (same as daily cron, but skips backfill iteration)
+    const rawData = await extractData(this.env);
 
-    // Record extraction timestamps
+    const gscDates = (rawData.gsc?.dailyTotals || []).map(d => d.date).filter(Boolean);
     const today = new Date().toISOString().split('T')[0];
     await Promise.allSettled([
       recordExtraction(this.env, 'gsc'),
       recordExtraction(this.env, 'bing'),
       recordExtraction(this.env, 'cloudflare'),
-      updateCatalog(this.env, 'gsc', [today]),
+      updateCatalog(this.env, 'gsc', gscDates.length > 0 ? gscDates : [today]),
     ]);
 
     return await mergeWithHistory(this.env, rawData);
