@@ -187,6 +187,9 @@ function buildDashboardHTML(d) {
     <div class="kpi-grid">
       ${d.kpiStripHTML}
     </div>
+    <div style="text-align:center;padding:0.25rem 0 0.5rem;font-size:0.82rem;color:var(--text-light);opacity:0.85">
+      📅 Data window: <strong>${d.dataRange}</strong> · Updated ${d.timestamp}
+    </div>
 
     <!-- Executive Summary -->
     <div class="section">

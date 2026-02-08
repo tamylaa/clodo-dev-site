@@ -194,7 +194,7 @@ function getDateRange(since, explicitStart = null, explicitEnd = null) {
     ? new Date(explicitStart)
     : since
       ? new Date(since)
-      : new Date(endDate.getTime() - 28 * 24 * 60 * 60 * 1000);
+      : new Date(endDate.getTime() - 90 * 24 * 60 * 60 * 1000);
 
   return {
     startDate: startDate.toISOString().split('T')[0],
@@ -308,7 +308,7 @@ async function fetchAllDimensions(accessToken, config) {
     // 9. date — daily totals for trend line
     gscQuery(accessToken, siteUrl, {
       dimensions: ['date'],
-      rowLimit: 90,
+      rowLimit: 500,
       startDate, endDate
     })
   ]);

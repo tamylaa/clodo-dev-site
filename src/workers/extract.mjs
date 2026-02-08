@@ -69,31 +69,52 @@ async function storeRawDataToR2(r2Bucket, results, timestamp) {
 
     // Store GSC data as optimized JSON objects
     if (results.gsc && !results.gsc.error) {
-      // Store daily aggregated metrics
-      const gscMetrics = {
-        date: results.gsc.date,
-        totalClicks: results.gsc.queries?.reduce((sum, q) => sum + q.clicks, 0) || 0,
-        totalImpressions: results.gsc.queries?.reduce((sum, q) => sum + q.impressions, 0) || 0,
-        avgCTR: results.gsc.queries?.length ?
-          results.gsc.queries.reduce((sum, q) => sum + q.ctr, 0) / results.gsc.queries.length : 0,
-        avgPosition: results.gsc.queries?.length ?
-          results.gsc.queries.reduce((sum, q) => sum + q.position, 0) / results.gsc.queries.length : 0,
-        queryCount: results.gsc.queries?.length || 0,
-        pageCount: results.gsc.pages?.length || 0,
-        extractedAt: timestamp
-      };
-
-      // Store aggregated metrics
-      await r2Bucket.put(
-        `gsc/daily/${dateKey}.json`,
-        JSON.stringify(gscMetrics),
-        {
-          httpMetadata: {
-            contentType: 'application/json',
-            cacheControl: 'max-age=3600'
-          }
+      // Store ACTUAL per-day data from dailyTotals (from GSC date dimension).
+      // Each file uses { date, clicks, impressions, ctr, position } matching
+      // what delta-merger's mergeGSCData() expects.
+      if (results.gsc.dailyTotals && results.gsc.dailyTotals.length > 0) {
+        // Write per-day files in parallel batches of 10
+        const days = results.gsc.dailyTotals;
+        const batchSize = 10;
+        for (let i = 0; i < days.length; i += batchSize) {
+          await Promise.allSettled(
+            days.slice(i, i + batchSize).map(day =>
+              r2Bucket.put(
+                `gsc/daily/${day.date}.json`,
+                JSON.stringify({
+                  date: day.date,
+                  clicks: day.clicks || 0,
+                  impressions: day.impressions || 0,
+                  ctr: day.ctr || 0,
+                  position: day.position || 0,
+                  extractedAt: timestamp
+                }),
+                { httpMetadata: { contentType: 'application/json', cacheControl: 'max-age=86400' } }
+              )
+            )
+          );
         }
-      );
+      } else {
+        // Fallback: store today's aggregate as a single daily file
+        const gscMetrics = {
+          date: dateKey,
+          clicks: results.gsc.queries?.reduce((sum, q) => sum + q.clicks, 0) || 0,
+          impressions: results.gsc.queries?.reduce((sum, q) => sum + q.impressions, 0) || 0,
+          ctr: results.gsc.queries?.length ?
+            results.gsc.queries.reduce((sum, q) => sum + q.ctr, 0) / results.gsc.queries.length : 0,
+          position: results.gsc.queries?.length ?
+            results.gsc.queries.reduce((sum, q) => sum + q.position, 0) / results.gsc.queries.length : 0,
+          queryCount: results.gsc.queries?.length || 0,
+          pageCount: results.gsc.pages?.length || 0,
+          extractedAt: timestamp
+        };
+
+        await r2Bucket.put(
+          `gsc/daily/${dateKey}.json`,
+          JSON.stringify(gscMetrics),
+          { httpMetadata: { contentType: 'application/json', cacheControl: 'max-age=86400' } }
+        );
+      }
 
       // Store detailed query data (compressed for storage efficiency)
       if (results.gsc.queries && results.gsc.queries.length > 0) {

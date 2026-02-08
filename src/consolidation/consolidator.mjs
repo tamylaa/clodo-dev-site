@@ -50,6 +50,9 @@ export async function consolidateData(extractionResults, env) {
       extractedAt: new Date().toISOString(),
       dataAgeInHours: 0,
       sourceCount: [hasGsc, hasBing, hasCf].filter(Boolean).length,
+      dateRange: hasGsc && gsc.period
+        ? `${gsc.period.startDate} → ${gsc.period.endDate}`
+        : `Last 90 days`,
       dimensions: {
         gscQueries: hasGsc ? (gsc.queries?.length || 0) : 0,
         gscPages: hasGsc ? (gsc.pages?.length || 0) : 0,
@@ -374,6 +377,6 @@ function computeTrafficTrend(dailyTrends) {
 
 function getPeriodStart() {
   const date = new Date();
-  date.setDate(date.getDate() - 28);
+  date.setDate(date.getDate() - 90);
   return date.toISOString();
 }

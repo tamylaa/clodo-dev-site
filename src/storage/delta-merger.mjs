@@ -25,7 +25,7 @@ import { listStoredDates, getCatalog, addDays } from './data-catalog.mjs';
  * @returns {Promise<Object>} Merged extraction results
  */
 export async function mergeWithHistory(env, deltaResults, options = {}) {
-  const { windowDays = 28 } = options;
+  const { windowDays = 90 } = options;
 
   if (!env.R2_ANALYTICS) {
     console.warn('[DeltaMerger] No R2 bucket available, using delta-only data');
@@ -312,7 +312,7 @@ function mergePageArrays(historical, fresh) {
  * @param {number} windowDays
  * @returns {Promise<Object>} Same shape as extractData() results
  */
-export async function loadHistoricalWindow(env, windowDays = 28) {
+export async function loadHistoricalWindow(env, windowDays = 90) {
   if (!env.R2_ANALYTICS) return null;
 
   const today = new Date();

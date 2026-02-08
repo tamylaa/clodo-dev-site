@@ -77,10 +77,23 @@ export class AnalyticsOrchestrator {
   }
 
   async runQuickExtraction(params) {
-    // Only extract from GSC for quick analysis
-    const { extractGoogleSearchConsole } = await import('../extractors/gsc.mjs');
-    const gscData = await extractGoogleSearchConsole(this.env);
-    return { gsc: gscData };
+    // Extract from all sources using delta mode + merge with R2 history
+    const { extractData } = await import('../workers/extract.mjs');
+    const { mergeWithHistory } = await import('../storage/delta-merger.mjs');
+    const { recordExtraction, updateCatalog } = await import('../storage/data-catalog.mjs');
+
+    const rawData = await extractData(this.env, { mode: 'delta' });
+
+    // Record extraction timestamps
+    const today = new Date().toISOString().split('T')[0];
+    await Promise.allSettled([
+      recordExtraction(this.env, 'gsc'),
+      recordExtraction(this.env, 'bing'),
+      recordExtraction(this.env, 'cloudflare'),
+      updateCatalog(this.env, 'gsc', [today]),
+    ]);
+
+    return await mergeWithHistory(this.env, rawData);
   }
 
   /**
