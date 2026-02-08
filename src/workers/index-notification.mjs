@@ -858,6 +858,39 @@ async function handleDashboardActions(request, env) {
       }
     }
 
+    // POST /dashboard/trigger-analysis — trigger a full analytics cycle from the dashboard
+    // Useful after a reset to kick off data repopulation immediately
+    if (path === '/dashboard/trigger-analysis') {
+      try {
+        const orchestrator = createAnalyticsOrchestrator(env);
+
+        // Get site config
+        const configManager = createAnalyticsConfigManager(env);
+        const siteConfig = await configManager.getSiteConfig('default-site');
+        const workflowParams = {
+          siteUrl: siteConfig.siteUrl || env.SITE_URL || 'https://example.com',
+          contacts: siteConfig.contacts || parseContactsFromEnv(env)
+        };
+
+        // Run quick analysis (lighter than full — avoids CPU timeout)
+        const result = await orchestrator.executeWorkflow('quick-analysis', workflowParams);
+
+        return new Response(JSON.stringify({
+          success: true,
+          message: 'Analysis cycle completed. Dashboard will show updated data on next refresh.',
+          hasData: !!result.consolidate,
+          hasRecommendations: !!result.analyze,
+          timestamp: new Date().toISOString()
+        }), { headers: { 'Content-Type': 'application/json' } });
+      } catch (error) {
+        console.error('[DashboardTrigger] Error:', error);
+        return new Response(JSON.stringify({
+          success: false,
+          error: error.message
+        }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+      }
+    }
+
     // POST /dashboard/reset — comprehensive data reset
     // Clears ALL data stores completely, with pagination to avoid orphaned keys
     if (path === '/dashboard/reset') {
