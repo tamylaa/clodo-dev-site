@@ -306,11 +306,40 @@ export async function handleDashboardActions(request, env) {
 
         const result = await orchestrator.executeWorkflow('quick-analysis', workflowParams);
 
+        // Auto-crawl content if no content audit exists yet (runs in background, non-blocking)
+        let contentAuditRan = false;
+        try {
+          const existingAudit = await env.KV_ANALYTICS.get('latest-content-audit', 'json');
+          const auditAge = existingAudit?.analyzedAt ? (Date.now() - new Date(existingAudit.analyzedAt).getTime()) : Infinity;
+          const THREE_DAYS = 3 * 24 * 60 * 60 * 1000;
+
+          if (!existingAudit || auditAge > THREE_DAYS) {
+            const { analyzePages } = await import('../extractors/content-analyzer.mjs');
+            const consolidatedData = await env.KV_ANALYTICS.get('latest-consolidated', 'json');
+            const gscPages = consolidatedData?.gsc?.pages || consolidatedData?.gscData?.pages || consolidatedData?.pages || [];
+            let pageUrls = [...new Set(gscPages.map(p => p.page || p.url).filter(Boolean))];
+            if (pageUrls.length === 0 && env.SITE_URL) pageUrls = [env.SITE_URL];
+
+            if (pageUrls.length > 0) {
+              console.log(`[TriggerAnalysis] Auto-crawling ${Math.min(pageUrls.length, 15)} pages for content audit`);
+              const audit = await analyzePages(pageUrls.slice(0, 15), { concurrency: 2, timeout: 8000 });
+              await env.KV_ANALYTICS.put('latest-content-audit', JSON.stringify(audit), {
+                expirationTtl: 7 * 24 * 60 * 60
+              });
+              console.log(`[TriggerAnalysis] ✓ Content audit: ${audit.successfulPages} pages crawled`);
+              contentAuditRan = true;
+            }
+          }
+        } catch (crawlErr) {
+          console.warn('[TriggerAnalysis] Auto-crawl failed (non-critical):', crawlErr.message);
+        }
+
         return new Response(JSON.stringify({
           success: true,
-          message: 'Analysis cycle completed. Dashboard will show updated data on next refresh.',
+          message: 'Analysis cycle completed.' + (contentAuditRan ? ' Content audit also refreshed.' : '') + ' Dashboard will show updated data on next refresh.',
           hasData: !!result.consolidate,
           hasRecommendations: !!result.analyze,
+          contentAuditRan,
           timestamp: new Date().toISOString()
         }), { headers: { 'Content-Type': 'application/json' } });
       } catch (error) {

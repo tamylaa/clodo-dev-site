@@ -470,7 +470,7 @@ async function loadLifecycleSummary() {
       }
       html += '</div>';
       if (lm.actionabilityScore) {
-        html += '<div style="margin-top: 0.5rem;">Actionability score: <strong>' + (lm.actionabilityScore * 100).toFixed(0) + '%</strong></div>';
+        html += '<div style="margin-top: 0.5rem;">Actionability score: <strong>' + (lm.actionabilityScore).toFixed(0) + '%</strong></div>';
       }
       html += '</div>';
     }
