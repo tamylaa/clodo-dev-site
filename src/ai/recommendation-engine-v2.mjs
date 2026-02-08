@@ -122,7 +122,7 @@ async function callAnthropic(systemPrompt, userPrompt, env) {
     },
     body: JSON.stringify({
       model,
-      max_tokens: 4096,
+      max_tokens: 8192,
       system: systemPrompt,
       messages: [{ role: 'user', content: userPrompt }]
     })
@@ -163,7 +163,7 @@ async function callOpenAI(systemPrompt, userPrompt, env) {
     },
     body: JSON.stringify({
       model,
-      max_tokens: 4096,
+      max_tokens: 8192,
       response_format: { type: 'json_object' },
       messages: [
         { role: 'system', content: systemPrompt },
@@ -211,7 +211,7 @@ async function callAzureOpenAI(systemPrompt, userPrompt, env) {
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt }
         ],
-        max_tokens: 4096,
+        max_tokens: 8192,
         temperature: 0.7,
         response_format: { type: 'json_object' }
       })

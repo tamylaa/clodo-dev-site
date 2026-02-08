@@ -53,6 +53,24 @@ export function buildStructuredPrompt(enrichedData, options = {}) {
   // ── Section 9: Historical effectiveness (Phase 5 — adaptive learning) ──
   sections.push(buildHistoricalSection(enrichedData, options.maxHistoricalCategories || 6));
 
+  // ── Section 10: Keyword Intent Classification (Phase 17) ─────────────
+  sections.push(buildKeywordIntentSection(enrichedData));
+
+  // ── Section 11: SERP Features & Search Appearances (Phase 17) ────────
+  sections.push(buildSearchAppearancesSection(enrichedData));
+
+  // ── Section 12: SERP Competitive Intelligence (Phase 17) ─────────────
+  sections.push(buildSERPCompetitiveSection(enrichedData));
+
+  // ── Section 13: Indexing Status (Phase 17) ───────────────────────────
+  sections.push(buildIndexingSection(enrichedData));
+
+  // ── Section 14: Anomaly Alerts (Phase 17) ────────────────────────────
+  sections.push(buildAnomalySection(enrichedData));
+
+  // ── Section 15: Cross-Platform Analysis — Google vs Bing (Phase 17) ──
+  sections.push(buildCrossPlatformSection(enrichedData));
+
   // Filter out empty sections
   const filledSections = sections.filter(s => s.content.trim().length > 0);
 
@@ -70,37 +88,26 @@ export function buildStructuredPrompt(enrichedData, options = {}) {
 // ── System prompt ──────────────────────────────────────────────────────
 
 function buildSystemPrompt(siteUrl) {
-  return `You are an expert SEO strategist analyzing ${siteUrl}. You have been given a comprehensive data analysis brief with scored opportunities, keyword clusters, trend data, device/geo breakdowns, AND a detailed content audit showing each page's technical SEO state.
+  return `You are an expert SEO strategist analyzing ${siteUrl}. You have comprehensive data: keyword performance, content audits, keyword intent classifications, SERP competitive intelligence, indexing status, anomaly alerts, cross-platform (Google vs Bing) comparisons, and predictive forecasts.
 
 YOUR TASK: Generate 8-12 specific, evidence-backed recommendations as a JSON array.
 
-CRITICAL — RECOMMENDATION DIVERSITY:
-You MUST cover a BROAD range of SEO categories. DO NOT focus only on titles and meta descriptions — those are just one small piece of SEO. Your recommendations MUST span at least 5 of these categories:
-- Schema / Structured Data: Add JSON-LD schemas (FAQ, Article, HowTo, Product, Review, LocalBusiness) for rich snippet eligibility
-- Image SEO: Add missing alt text, optimize image filenames, add images to text-heavy pages, consider video embeds
-- Internal Linking: Build hub-and-spoke structures, add contextual internal links between related pages
-- Content Depth: Expand thin content (<300 words), add sections, FAQs, examples, data tables
-- Technical SEO: Fix missing canonical tags, viewport meta, Open Graph tags, Twitter cards, hreflang
-- Rich Snippets: Target featured snippets, People Also Ask, knowledge panels via structured content
-- Call-to-Action: Add clear CTAs, improve conversion elements, add lead magnets
-- Heading Structure: Fix missing/duplicate H1s, improve H2/H3 hierarchy for featured snippets
-- Social Meta: Add/fix Open Graph and Twitter Card meta tags for social sharing
-- External Authority: Add authoritative outbound links, fix broken external links
-- Backlink Strategy: Identify link-worthy content, suggest outreach targets
-- Content Gaps: Find topics competitors cover that this site doesn't
-- On-Page: Title and meta description optimization (limit to 2-3 of these maximum)
+ANALYSIS APPROACH — OUTSIDE-IN + INSIDE-OUT HYBRID:
+1. OUTSIDE-IN (Competitive Reality): Start with what the SERP demands. What content types, SERP features, and user intents dominate? How do competitors compare? What gaps exist?
+2. INSIDE-OUT (Technical Audit): Then assess the site's technical health — what's broken, missing, or underperforming internally?
+3. HYBRID SYNTHESIS: Merge both perspectives — prioritize fixes that close competitive gaps AND fix technical issues simultaneously.
 
-RULES:
-1. Every recommendation MUST reference specific pages and/or keywords from the data
-2. Every recommendation MUST include a specific change to make (exact schema JSON to add, specific alt text, specific internal link to create, etc.)
-3. Projected impact MUST be quantified (e.g. "+15% CTR", "+200 clicks/month", "eligible for rich snippets")
-4. Include 3-5 specific implementation steps for each recommendation
-5. Include expected outcome with timeline and measurable results
-6. Never give generic advice — every recommendation must be traceable to data provided
-7. Prioritize by opportunity score (highest first)
-8. If cannibalization is detected, the FIRST recommendation must address it
-9. MAXIMUM 2-3 recommendations about titles/meta descriptions — the rest MUST be about other SEO factors
-10. Use the content audit data to identify pages missing schema, images, internal links, etc.
+CRITICAL RULES:
+1. PRIORITIZE BY BUSINESS VALUE: Use keyword intent data to focus on transactional/commercial keywords first — these drive revenue. Informational keywords matter for funnel building.
+2. EVERY recommendation MUST reference specific pages AND/OR keywords from the data — no generic advice.
+3. EVERY recommendation MUST include a concrete, implementable change (exact schema JSON, specific alt text, specific internal link, etc.).
+4. PROJECTED IMPACT must be quantified ("+15% CTR", "+200 clicks/month", "eligible for rich snippets").
+5. Include 3-5 specific implementation steps per recommendation.
+6. If intent mismatches are found (e.g., transactional query → informational page), prioritize these as they represent the highest ROI fixes.
+7. If indexing issues are detected, address them first — content that isn't indexed has zero value.
+8. If anomalies are detected (sudden ranking drops, traffic changes), investigate and address immediately.
+9. Use cross-platform gaps (Google vs Bing divergence) to identify content signal issues.
+10. Let the DATA drive which categories of recommendations you make — do NOT force artificial category diversity. If the data shows 5 critical schema issues and 0 title issues, recommend 5 schema fixes and 0 title changes.
 
 RESPOND WITH ONLY this JSON structure (no markdown, no wrapping):
 {
@@ -108,27 +115,30 @@ RESPOND WITH ONLY this JSON structure (no markdown, no wrapping):
     {
       "id": "rec-1",
       "priority": "critical|high|medium|low",
-      "category": "schema_markup|image_seo|internal_linking|content_depth|technical_seo|rich_snippets|social_meta|heading_structure|call_to_action|backlinks|content_gap|on_page|cannibalization|device_optimization|geo_targeting",
+      "category": "schema_markup|image_seo|internal_linking|content_depth|technical_seo|rich_snippets|social_meta|heading_structure|call_to_action|backlinks|content_gap|on_page|cannibalization|device_optimization|geo_targeting|intent_mismatch|indexing|competitive_gap",
       "title": "Concise action title",
-      "description": "What to do and why",
+      "description": "What to do and why — reference competitive context when available",
       "affectedPages": ["/page-url"],
       "affectedKeywords": ["keyword"],
+      "keywordIntent": "transactional|commercial|informational|navigational",
       "currentMetrics": { "position": 5.2, "ctr": 0.031, "impressions": 1200 },
-      "specificChange": "Add FAQ schema with 3 questions extracted from H2 headings: {exact JSON-LD to add}",
-      "implementation_steps": ["Step 1: Do this", "Step 2: Do that", "Step 3: Verify with Rich Results Test"],
-      "expected_outcome": "Expected to gain FAQ rich snippet within 2 weeks, increasing CTR by 20%",
+      "specificChange": "Exact implementation detail (schema JSON, alt text, link target, etc.)",
+      "implementation_steps": ["Step 1", "Step 2", "Step 3"],
+      "expected_outcome": "Expected result with timeline",
       "projectedImpact": { "metric": "ctr", "currentValue": 0.031, "projectedValue": 0.078, "confidence": 0.7 },
-      "evidence": "Page has 3 H2 headings in question format but no FAQ schema — 0% of pages have structured data",
+      "evidence": "Data-backed reasoning referencing specific metrics, competitive gaps, or intent mismatches",
       "complexity": "low|medium|high",
-      "timeToImplement": "1 hour|1 day|1 week"
+      "timeToImplement": "1 hour|1 day|1 week",
+      "businessValueScore": 8
     }
   ],
   "summary": {
     "totalOpportunityScore": 0,
     "criticalIssues": 0,
     "quickWins": 0,
-    "estimatedTotalImpact": "description of aggregate expected improvement",
-    "categoryBreakdown": { "schema_markup": 2, "image_seo": 1, "internal_linking": 1 }
+    "estimatedTotalImpact": "aggregate expected improvement",
+    "topThreePriorities": ["most impactful fix 1", "fix 2", "fix 3"],
+    "competitivePosition": "brief assessment of competitive standing"
   }
 }`;
 }
@@ -507,6 +517,248 @@ function buildAdaptiveRules(data) {
     rules.push('Past action rate was low — be more specific and prefer quick wins under 1 hour.');
   }
   return rules.length ? '\n\n' + rules.join('\n') : '';
+}
+
+// ── Phase 17: Keyword Intent Section ────────────────────────────────────
+
+function buildKeywordIntentSection(data) {
+  const intents = data.keywordIntents;
+  if (!intents || !intents.totalClassified) {
+    return { heading: 'Keyword Intent Analysis', content: '' };
+  }
+
+  const lines = [];
+  lines.push(intents.summary || '');
+
+  // High-value underperforming queries
+  if (intents.highValueQueries?.length > 0) {
+    lines.push('');
+    lines.push(`🎯 HIGH-VALUE QUERIES NEEDING ATTENTION (transactional/commercial intent, underperforming):`);
+    for (const q of intents.highValueQueries.slice(0, 8)) {
+      lines.push(`• "${q.query}" [${q.intent}] — pos: ${safe(q.position)}, imp: ${fmt(q.impressions)}, biz value: ${q.businessValue}/10`);
+      lines.push(`  Recommended content type: ${q.contentType}, likely SERP features: ${q.serpFeatures?.join(', ') || 'standard'}`);
+    }
+  }
+
+  // Intent mismatches — highest ROI fixes
+  if (intents.intentMismatches?.length > 0) {
+    lines.push('');
+    lines.push(`⚠ INTENT MISMATCHES (page content doesn't match search intent — fix these for highest ROI):`);
+    for (const m of intents.intentMismatches.slice(0, 8)) {
+      lines.push(`• "${m.query}" [${m.intent}] → ${m.page}`);
+      lines.push(`  Problem: ${m.explanation}`);
+      lines.push(`  Fix: ${m.fix}`);
+    }
+  }
+
+  return { heading: 'Keyword Intent Analysis (Business Value Prioritization)', content: lines.join('\n') };
+}
+
+// ── Phase 17: Search Appearances (SERP Features) ───────────────────────
+
+function buildSearchAppearancesSection(data) {
+  const appearances = data.searchAppearances || [];
+  if (appearances.length === 0) {
+    return { heading: 'SERP Features & Search Appearances', content: '' };
+  }
+
+  const lines = [];
+  lines.push(`Your site appears in ${appearances.length} different SERP feature types:`);
+  lines.push('');
+
+  for (const sa of appearances) {
+    const type = sa.searchAppearance || sa.type || 'unknown';
+    lines.push(`• ${type}: ${fmt(sa.impressions || 0)} impressions, ${fmt(sa.clicks || 0)} clicks, CTR: ${pct(sa.ctr || 0)}, pos: ${safe(sa.position)}`);
+  }
+
+  // Missing features analysis
+  const hasFeature = new Set(appearances.map(a => (a.searchAppearance || a.type || '').toUpperCase()));
+  const missingFeatures = [];
+  if (!hasFeature.has('RICH_RESULT') && !hasFeature.has('FAQ_RICH_RESULT')) {
+    missingFeatures.push('FAQ/Rich Results (add FAQ schema to eligible pages)');
+  }
+  if (!hasFeature.has('VIDEO')) {
+    missingFeatures.push('Video Results (add video content + VideoObject schema)');
+  }
+  if (!hasFeature.has('REVIEW_SNIPPET')) {
+    missingFeatures.push('Review Snippets (add Review/AggregateRating schema)');
+  }
+
+  if (missingFeatures.length > 0) {
+    lines.push('');
+    lines.push('MISSING SERP features (opportunities to capture):');
+    for (const f of missingFeatures) {
+      lines.push(`• ${f}`);
+    }
+  }
+
+  return { heading: 'SERP Features & Search Appearances', content: lines.join('\n') };
+}
+
+// ── Phase 17: SERP Competitive Intelligence ─────────────────────────────
+
+function buildSERPCompetitiveSection(data) {
+  const serp = data.serpCompetition;
+  if (!serp) return { heading: 'Competitive SERP Intelligence', content: '' };
+
+  const lines = [];
+  lines.push(`Analysis mode: ${serp.mode}`);
+
+  // Competitor domains
+  if (serp.competitors?.length > 0) {
+    lines.push('');
+    lines.push('Top competing domains in your keyword space:');
+    for (const c of serp.competitors.slice(0, 5)) {
+      lines.push(`• ${c.domain}: appears ${c.appearances}x, avg pos ${safe(c.avgPosition)}, keywords: ${c.keywords.slice(0, 3).join(', ')}`);
+    }
+  }
+
+  // Content gaps
+  if (serp.contentGaps?.length > 0) {
+    lines.push('');
+    lines.push(`⚠ CONTENT GAPS (${serp.contentGaps.length} keywords where competitors outrank you):`);
+    for (const gap of serp.contentGaps.slice(0, 8)) {
+      lines.push(`• "${gap.query}" — ${gap.explanation}`);
+      if (gap.recommendation) lines.push(`  → ${gap.recommendation}`);
+    }
+  }
+
+  // SERP feature opportunities
+  if (serp.serpFeatures?.length > 0) {
+    lines.push('');
+    lines.push('SERP feature opportunities:');
+    for (const f of serp.serpFeatures.slice(0, 8)) {
+      lines.push(`• [${f.feature}] "${f.keyword}" — ${f.opportunity}`);
+    }
+  }
+
+  // Competitive edges (protect these)
+  if (serp.competitiveEdges?.length > 0) {
+    lines.push('');
+    lines.push('✅ COMPETITIVE EDGES (protect these positions):');
+    for (const e of serp.competitiveEdges.slice(0, 5)) {
+      lines.push(`• ${e.edge}`);
+    }
+  }
+
+  // Cross-platform gaps
+  if (serp.crossPlatformGaps?.length > 0) {
+    lines.push('');
+    lines.push('🔄 CROSS-PLATFORM GAPS (Google vs Bing divergence):');
+    for (const g of serp.crossPlatformGaps.slice(0, 5)) {
+      lines.push(`• ${g.explanation}`);
+    }
+  }
+
+  return { heading: 'Competitive SERP Intelligence', content: lines.join('\n') };
+}
+
+// ── Phase 17: Indexing Status ───────────────────────────────────────────
+
+function buildIndexingSection(data) {
+  const idx = data.indexingResults;
+  if (!idx || !idx.inspected) {
+    return { heading: 'Indexing Status', content: '' };
+  }
+
+  const lines = [];
+  lines.push(`${idx.inspected} URLs inspected:`);
+  lines.push(`• Indexed: ${idx.summary?.indexed || 0}`);
+  lines.push(`• Not indexed: ${idx.summary?.notIndexed || 0}`);
+  if (idx.summary?.crawled) lines.push(`• Crawled (not yet indexed): ${idx.summary.crawled}`);
+
+  // Indexing issues
+  if (idx.issues?.length > 0) {
+    lines.push('');
+    lines.push('⚠ INDEXING ISSUES (fix these first — non-indexed pages get ZERO traffic):');
+    for (const issue of idx.issues.slice(0, 10)) {
+      lines.push(`• ${issue.url}: ${issue.status} — ${issue.reason || 'unknown reason'}`);
+    }
+  }
+
+  // Indexing changes (newly deindexed)
+  if (idx.changes?.length > 0) {
+    lines.push('');
+    lines.push('🚨 RECENT INDEXING CHANGES:');
+    for (const change of idx.changes.slice(0, 5)) {
+      lines.push(`• ${change.url}: ${change.previousStatus} → ${change.currentStatus}`);
+    }
+  }
+
+  return { heading: 'Indexing Status (Pages Not Indexed = Zero Traffic)', content: lines.join('\n') };
+}
+
+// ── Phase 17: Anomaly Alerts ────────────────────────────────────────────
+
+function buildAnomalySection(data) {
+  const anomalies = data.anomalyResults;
+  if (!anomalies?.anomalies?.length) {
+    return { heading: 'Anomaly Alerts', content: '' };
+  }
+
+  const lines = [];
+  const stats = anomalies.stats || {};
+  lines.push(`${stats.total || anomalies.anomalies.length} anomalies detected (${stats.critical || 0} critical, ${stats.warning || 0} warning):`);
+  lines.push('');
+
+  for (const a of anomalies.anomalies.slice(0, 10)) {
+    const severity = a.severity || 'info';
+    const emoji = severity === 'critical' ? '🚨' : severity === 'warning' ? '⚠' : 'ℹ';
+    lines.push(`${emoji} [${severity}] ${a.metric || a.type}: ${a.message || a.description}`);
+    if (a.currentValue !== undefined && a.previousValue !== undefined) {
+      lines.push(`  Previous: ${a.previousValue} → Current: ${a.currentValue} (${a.changePercent ? a.changePercent + '%' : 'changed'})`);
+    }
+  }
+
+  return { heading: 'Anomaly Alerts (Sudden Changes Requiring Investigation)', content: lines.join('\n') };
+}
+
+// ── Phase 17: Cross-Platform Section (Google vs Bing) ───────────────────
+
+function buildCrossPlatformSection(data) {
+  const bing = data.bing;
+  if (!bing?.queries?.length) {
+    return { heading: 'Cross-Platform Analysis', content: '' };
+  }
+
+  const bingQueries = bing.queries || [];
+  const gscQueries = data.gsc?.queries || [];
+
+  const lines = [];
+  lines.push(`Bing data: ${bingQueries.length} keywords tracked`);
+
+  // Overall Bing stats
+  const bingTotalClicks = bingQueries.reduce((s, q) => s + (q.clicks || 0), 0);
+  const bingTotalImp = bingQueries.reduce((s, q) => s + (q.impressions || 0), 0);
+  const bingAvgPos = bingQueries.length > 0 ? bingQueries.reduce((s, q) => s + (q.position || 0), 0) / bingQueries.length : 0;
+  lines.push(`Bing totals: ${fmt(bingTotalImp)} impressions, ${fmt(bingTotalClicks)} clicks, avg pos ${safe(bingAvgPos)}`);
+
+  // Top Bing queries not in GSC top queries
+  const gscQuerySet = new Set(gscQueries.map(q => q.query?.toLowerCase()));
+  const bingOnly = bingQueries
+    .filter(q => !gscQuerySet.has((q.query || q.keyword || '').toLowerCase()))
+    .sort((a, b) => (b.impressions || 0) - (a.impressions || 0))
+    .slice(0, 5);
+
+  if (bingOnly.length > 0) {
+    lines.push('');
+    lines.push('Bing-only keywords (not tracked in Google — potential Google opportunities):');
+    for (const q of bingOnly) {
+      lines.push(`• "${q.query || q.keyword}" — ${fmt(q.impressions || 0)} imp, pos: ${safe(q.position)}`);
+    }
+  }
+
+  // Bing top performers
+  const bingTop = bingQueries.sort((a, b) => (b.clicks || 0) - (a.clicks || 0)).slice(0, 5);
+  if (bingTop.length > 0) {
+    lines.push('');
+    lines.push('Top Bing keywords by clicks:');
+    for (const q of bingTop) {
+      lines.push(`• "${q.query || q.keyword}" — ${fmt(q.clicks || 0)} clicks, ${fmt(q.impressions || 0)} imp, pos: ${safe(q.position)}`);
+    }
+  }
+
+  return { heading: 'Cross-Platform Analysis: Google vs Bing', content: lines.join('\n') };
 }
 
 // ── Formatting helpers ─────────────────────────────────────────────────

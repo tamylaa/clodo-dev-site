@@ -29,6 +29,11 @@ export function buildDashboardHTML(d, cssString, jsString) {
           <button class="admin-btn admin-btn-crawl" onclick="location.reload()" title="Reload the dashboard to see updated data">↻ Refresh</button>
           <button class="admin-btn admin-btn-reset" onclick="openResetModal()" title="Delete stored analytics data">🗑️ Reset</button>
           <button class="admin-btn admin-btn-reset" onclick="toggleTheme()">🌓 Theme</button>
+          <div class="export-divider"></div>
+          <button class="export-btn" onclick="downloadReport()" title="Download a clean HTML report you can share with your team"><span class="export-icon">📥</span> Download</button>
+          <button class="export-btn" onclick="printReport()" title="Print this report or save as PDF"><span class="export-icon">🖨️</span> Print / PDF</button>
+          <button class="export-btn" onclick="shareReport()" title="Copy a shareable link to this dashboard"><span class="export-icon">🔗</span> Share</button>
+          <button class="export-btn" onclick="exportJSON()" title="Export raw chart data as JSON for further analysis"><span class="export-icon">📊</span> Export Data</button>
         </div>
       </div>
     </div>

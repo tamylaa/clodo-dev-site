@@ -240,7 +240,11 @@ export async function loadLatestAnalyticsData(env) {
     clusters: null,
     aiResult: null,
     recommendationBatches: [],
-    contentAudit: null
+    contentAudit: null,
+    intentAnalysis: null,
+    serpAnalysis: null,
+    indexingResults: null,
+    anomalyResults: null
   };
 
   try {
@@ -250,6 +254,12 @@ export async function loadLatestAnalyticsData(env) {
     result.clusters = await env.KV_ANALYTICS.get('latest-clusters', 'json');
     result.aiResult = await env.KV_ANALYTICS.get('latest-ai-result', 'json');
     result.contentAudit = await env.KV_ANALYTICS.get('latest-content-audit', 'json');
+
+    // Phase 17: Competitive intelligence data
+    result.intentAnalysis = await env.KV_ANALYTICS.get('latest-intent-analysis', 'json');
+    result.serpAnalysis = await env.KV_ANALYTICS.get('latest-serp-analysis', 'json');
+    result.indexingResults = await env.KV_ANALYTICS.get('latest-indexing', 'json');
+    result.anomalyResults = await env.KV_ANALYTICS.get('latest-anomalies', 'json');
 
     const list = await env.KV_HISTORY.list({ prefix: 'recommendations:', limit: 20 });
     for (const key of list.keys) {

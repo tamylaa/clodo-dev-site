@@ -14,7 +14,14 @@ export class AnalyticsOrchestrator {
         result.predictions = await this.runPredictiveAnalysis();
         result.anomalies = await this.runAnomalyDetection(result.consolidate);
         result.indexing = await this.runIndexingInspection(result.consolidate);
-        result.analyze = await this.runAnalysis(result.consolidate, result.predictions, result.intelligence);
+        result.intentAnalysis = await this.runIntentClassification(result.consolidate);
+        result.serpAnalysis = await this.runSERPAnalysis(result.consolidate, result.intentAnalysis);
+        result.analyze = await this.runAnalysis(result.consolidate, result.predictions, result.intelligence, {
+          indexing: result.indexing,
+          anomalies: result.anomalies,
+          intentAnalysis: result.intentAnalysis,
+          serpAnalysis: result.serpAnalysis
+        });
         result.feedback = await this.runFeedbackLoop(result.consolidate);
         result.notify = await this.runNotifications(result.analyze, params.contacts);
       } else if (workflowName === 'lifecycle') {
@@ -26,7 +33,13 @@ export class AnalyticsOrchestrator {
         result.consolidate = await this.runConsolidation(result.extract);
         result.intelligence = await this.runDeepAnalysis(result.consolidate);
         result.anomalies = await this.runAnomalyDetection(result.consolidate);
-        result.analyze = await this.runAnalysis(result.consolidate, null, result.intelligence);
+        result.intentAnalysis = await this.runIntentClassification(result.consolidate);
+        result.serpAnalysis = await this.runSERPAnalysis(result.consolidate, result.intentAnalysis);
+        result.analyze = await this.runAnalysis(result.consolidate, null, result.intelligence, {
+          anomalies: result.anomalies,
+          intentAnalysis: result.intentAnalysis,
+          serpAnalysis: result.serpAnalysis
+        });
       } else if (workflowName === 'notification-only') {
         result.notify = await this.runNotifications(params.analysis, params.contacts);
       }
@@ -208,7 +221,7 @@ export class AnalyticsOrchestrator {
     }
   }
 
-  async runAnalysis(consolidatedData, predictions = null, intelligence = null) {
+  async runAnalysis(consolidatedData, predictions = null, intelligence = null, extras = {}) {
     const { generateRecommendations, createTrackedRecommendations } = await import('./recommendation-engine-v2.mjs');
     const { deduplicateRecommendations } = await import('./recommendation-dedup.mjs');
     const { loadLearningMemory } = await import('../feedback/quality-scorer.mjs');
@@ -227,6 +240,30 @@ export class AnalyticsOrchestrator {
       enrichedData.keywordClusters = intelligence.clusters;
       enrichedData.scoredOpportunities = intelligence.opportunities;
       enrichedData.trendAnalysis = intelligence.trends;
+    }
+
+    // Phase 17: Inject indexing inspection data
+    if (extras.indexing) {
+      enrichedData.indexingResults = extras.indexing;
+      console.log(`[Orchestrator] ✓ Indexing data injected (${extras.indexing.inspected || 0} URLs inspected)`);
+    }
+
+    // Phase 17: Inject anomaly detection data
+    if (extras.anomalies?.anomalies?.length > 0) {
+      enrichedData.anomalyResults = extras.anomalies;
+      console.log(`[Orchestrator] ✓ Anomaly data injected (${extras.anomalies.stats?.total || 0} anomalies)`);
+    }
+
+    // Phase 17: Inject keyword intent classification
+    if (extras.intentAnalysis) {
+      enrichedData.keywordIntents = extras.intentAnalysis;
+      console.log(`[Orchestrator] ✓ Keyword intent data injected (${extras.intentAnalysis.totalClassified || 0} queries classified)`);
+    }
+
+    // Phase 17: Inject SERP competitive analysis
+    if (extras.serpAnalysis) {
+      enrichedData.serpCompetition = extras.serpAnalysis;
+      console.log(`[Orchestrator] ✓ SERP competitive data injected (mode: ${extras.serpAnalysis.mode})`);
     }
 
     // Phase 5: Inject learning memory into prompt context
@@ -288,7 +325,72 @@ export class AnalyticsOrchestrator {
     // Store AI result for dashboard visualization (Phase 4)
     await this.storeAIResultForDashboard(analysisResult);
 
+    // Phase 17: Store intent + SERP data for dashboard visualization
+    await this.storePhase17DataForDashboard(extras);
+
     return analysisResult;
+  }
+
+  /**
+   * Phase 17: Classify keyword intent for all queries (zero API cost)
+   */
+  async runIntentClassification(consolidatedData) {
+    try {
+      const { classifyAllQueries } = await import('./keyword-intent.mjs');
+      const result = classifyAllQueries(consolidatedData);
+
+      console.log(`[Orchestrator] ✓ Keyword intent classification: ${result.totalClassified} queries — ` +
+        `${result.distribution.transactional}T/${result.distribution.commercial}C/${result.distribution.informational}I/${result.distribution.navigational}N`);
+
+      return result;
+    } catch (error) {
+      console.warn('[Orchestrator] Keyword intent classification failed:', error.message);
+      return null;
+    }
+  }
+
+  /**
+   * Phase 17: Run SERP competitive analysis
+   */
+  async runSERPAnalysis(consolidatedData, intentAnalysis) {
+    try {
+      const { analyzeSERPCompetition } = await import('../extractors/serp-analyzer.mjs');
+      const result = await analyzeSERPCompetition(consolidatedData, intentAnalysis, this.env);
+
+      const featureCount = result.serpFeatures?.length || 0;
+      const gapCount = result.contentGaps?.length || 0;
+      console.log(`[Orchestrator] ✓ SERP analysis (${result.mode}): ${featureCount} feature opportunities, ${gapCount} content gaps`);
+
+      return result;
+    } catch (error) {
+      console.warn('[Orchestrator] SERP analysis failed:', error.message);
+      return null;
+    }
+  }
+
+  /**
+   * Phase 17: Store intent, SERP, indexing, anomaly data for dashboard
+   */
+  async storePhase17DataForDashboard(extras) {
+    try {
+      const ttl = { expirationTtl: 86400 * 7 };
+      const stores = [];
+      if (extras.intentAnalysis) {
+        stores.push(this.env.KV_ANALYTICS.put('latest-intent-analysis', JSON.stringify(extras.intentAnalysis), ttl));
+      }
+      if (extras.serpAnalysis) {
+        stores.push(this.env.KV_ANALYTICS.put('latest-serp-analysis', JSON.stringify(extras.serpAnalysis), ttl));
+      }
+      if (extras.indexing) {
+        stores.push(this.env.KV_ANALYTICS.put('latest-indexing', JSON.stringify(extras.indexing), ttl));
+      }
+      if (extras.anomalies) {
+        stores.push(this.env.KV_ANALYTICS.put('latest-anomalies', JSON.stringify(extras.anomalies), ttl));
+      }
+      if (stores.length > 0) await Promise.allSettled(stores);
+    } catch (error) {
+      console.warn('[Orchestrator] Phase 17 data storage failed:', error.message);
+    }
   }
 
   /**

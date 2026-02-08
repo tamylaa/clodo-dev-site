@@ -66,7 +66,11 @@ export function renderDashboard(analyticsData = {}) {
     clusters = null,
     aiResult = null,
     recommendationBatches = [],
-    contentAudit = null
+    contentAudit = null,
+    intentAnalysis = null,
+    serpAnalysis = null,
+    indexingResults = null,
+    anomalyResults = null
   } = data;
 
   // ── Prepare chart data ──────────────────────────────────────────────────
@@ -88,8 +92,9 @@ export function renderDashboard(analyticsData = {}) {
   }
 
   // ── Compute data-driven insights (always available, no AI dependency) ───
+  const extras = { intentAnalysis, serpAnalysis, indexingResults, anomalyResults };
   const computedInsights = computeDataDrivenInsights(
-    scatterData, pageData, sparklineData, geoData, kpiData, consolidatedData, contentInsights
+    scatterData, pageData, sparklineData, geoData, kpiData, consolidatedData, contentInsights, extras
   );
 
   // ── Combine AI + computed insights for distribution charts ──────────────

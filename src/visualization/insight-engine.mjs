@@ -738,7 +738,7 @@ function buildDecliningKeywordsInsight(decliningKeywords, sparklineData, lookups
  * Compute data-driven insights directly from the analytics data.
  * These are always available when data exists — no AI dependency.
  */
-export function computeDataDrivenInsights(scatterData, pageData, sparklineData, geoData, kpiData, consolidatedData, contentInsights) {
+export function computeDataDrivenInsights(scatterData, pageData, sparklineData, geoData, kpiData, consolidatedData, contentInsights, extras = {}) {
   const insights = [];
   const kpis = kpiData?.kpis || [];
 
@@ -830,6 +830,42 @@ export function computeDataDrivenInsights(scatterData, pageData, sparklineData, 
   const techIssueCount = siteIssues.noViewport.length + siteIssues.noCanonical.length + siteIssues.missingOG.length;
   if (techIssueCount >= 2) {
     insights.push(buildTechnicalSEOInsight(siteIssues));
+  }
+
+  // ── Phase 17: Competitive & Intelligence Insights ───────────────────
+
+  // Insight 12: Keyword Intent Mismatches
+  const intentData = extras.intentAnalysis;
+  if (intentData?.intentMismatches?.length > 0) {
+    insights.push(buildIntentMismatchCompetitiveInsight(intentData));
+  }
+
+  // Insight 13: SERP Feature Opportunities
+  const serpData = extras.serpAnalysis;
+  if (serpData?.serpFeatures?.length > 0) {
+    insights.push(buildSERPFeatureInsight(serpData));
+  }
+
+  // Insight 14: Content Gaps (competitive)
+  if (serpData?.contentGaps?.length > 0) {
+    insights.push(buildContentGapInsight(serpData));
+  }
+
+  // Insight 15: Cross-Platform Gaps (Google vs Bing)
+  if (serpData?.crossPlatformGaps?.length > 0) {
+    insights.push(buildCrossPlatformInsight(serpData));
+  }
+
+  // Insight 16: Indexing Issues
+  const indexingData = extras.indexingResults;
+  if (indexingData?.summary?.notIndexed > 0) {
+    insights.push(buildIndexingInsight(indexingData));
+  }
+
+  // Insight 17: Anomaly Alerts
+  const anomalyData = extras.anomalyResults;
+  if (anomalyData?.anomalies?.length > 0) {
+    insights.push(buildAnomalyInsight(anomalyData));
   }
 
   return { verdict, findings, insights };
@@ -1013,6 +1049,194 @@ function buildTechnicalSEOInsight(siteIssues) {
     why: `Your site has ${totalIssueCount} technical SEO issues that can be fixed quickly: ${techIssues.map(i => `${i.count} ${i.desc}`).join('; ')}. These are foundational issues — fixing them improves your overall site quality signals.`,
     actions: techIssues.map(i => `${i.type}: ${i.count} ${i.desc}`),
     evidence: `${totalIssueCount} issues across ${techIssues.length} categories: ${techIssues.map(i => i.type).join(', ')}`,
+    pageDetails
+  };
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// Phase 17: Competitive & Intelligence Insight Builders
+// ══════════════════════════════════════════════════════════════════════════
+
+function buildIntentMismatchCompetitiveInsight(intentData) {
+  const mismatches = intentData.intentMismatches || [];
+  const pageDetails = mismatches.slice(0, 5).map(m => ({
+    url: m.page,
+    path: m.page?.replace(/^https?:\/\/[^\/]+/, '') || m.page,
+    problem: `"${m.query}" [${m.intent}] → ${m.mismatch}`,
+    whatToDo: [
+      m.fix,
+      m.intent === 'transactional' ? 'Add pricing, CTA buttons, trust badges, and conversion elements above the fold' : null,
+      m.intent === 'commercial' ? 'Add comparison tables, pros/cons lists, review schema, and clear recommendations' : null,
+      m.intent === 'informational' ? 'Expand content with FAQs, step-by-step guides, examples, and comprehensive coverage' : null,
+      'Test with real users — does the page answer what the searcher is looking for?'
+    ].filter(Boolean),
+    effort: 'medium',
+    effortTime: '1-2 hours'
+  }));
+
+  return {
+    id: 'insight-intent-mismatches',
+    severity: 'critical',
+    title: `${mismatches.length} Pages Don't Match Search Intent — Highest ROI Fixes`,
+    why: `When a user searches with transactional intent ("buy X", "pricing") but lands on an informational blog post, they bounce immediately. These ${mismatches.length} intent mismatches are likely your #1 reason for low CTR and high bounce rates. Fixing intent alignment is the single highest-ROI SEO improvement.`,
+    actions: mismatches.slice(0, 5).map(m => `"${m.query}": ${m.explanation}`),
+    evidence: `${mismatches.length} queries where page content type doesn't match search intent`,
+    pageDetails
+  };
+}
+
+function buildSERPFeatureInsight(serpData) {
+  const features = serpData.serpFeatures || [];
+  const candidates = features.filter(f =>
+    f.feature?.includes('candidate') || f.feature?.includes('featured') || f.feature?.includes('people')
+  );
+  const existing = features.filter(f => !f.feature?.includes('candidate'));
+
+  const pageDetails = features.slice(0, 5).map(f => ({
+    url: f.keyword,
+    path: f.keyword,
+    problem: `[${f.feature}] opportunity`,
+    whatToDo: [
+      f.opportunity,
+      f.feature?.includes('featured-snippet') ? 'Structure content as clear Q&A — put the answer in the first paragraph after each H2 question heading' : null,
+      f.feature?.includes('people-also-ask') ? 'Add an FAQ section with 5-7 related questions — use <h3> for each question, answer directly below' : null,
+      f.feature?.includes('RICH_RESULT') ? 'Expand structured data to more pages — each rich result appearance increases CTR by 20-30%' : null,
+      'Monitor results weekly using Google Search Console Search Appearances report'
+    ].filter(Boolean),
+    effort: 'medium',
+    effortTime: '30-60 min'
+  }));
+
+  return {
+    id: 'insight-serp-features',
+    severity: 'high',
+    title: `${features.length} SERP Feature Opportunities — Dominate Search Visually`,
+    why: `SERP features (rich snippets, featured snippets, People Also Ask, video carousels) take up 2-3x more space in search results than standard blue links. ${existing.length > 0 ? `You already appear in ${existing.length} feature types — ` : ''}${candidates.length} keywords are eligible for features you're not yet capturing. Winning these means more clicks even without ranking higher.`,
+    actions: features.slice(0, 5).map(f => `[${f.feature}] "${f.keyword}": ${f.opportunity}`),
+    evidence: `${features.length} SERP feature opportunities identified`,
+    pageDetails
+  };
+}
+
+function buildContentGapInsight(serpData) {
+  const gaps = serpData.contentGaps || [];
+
+  const pageDetails = gaps.slice(0, 5).map(g => ({
+    url: g.query,
+    path: g.query,
+    problem: g.explanation || `Competitors outranking for "${g.query}"`,
+    whatToDo: [
+      g.recommendation,
+      `Analyze top-ranking content for "${g.query}" — identify what they cover that you don't`,
+      'Create or significantly expand content specifically targeting this keyword',
+      'Add internal links from existing pages to the new/updated content',
+      'Include unique value — original data, expert insights, or comprehensive coverage competitors lack'
+    ],
+    effort: 'high',
+    effortTime: '2-4 hours'
+  }));
+
+  return {
+    id: 'insight-content-gaps',
+    severity: 'high',
+    title: `${gaps.length} Content Gaps Where Competitors Are Winning`,
+    why: `You have ${gaps.length} keywords where competitors significantly outrank you or where you have no ranking page at all. These gaps represent traffic you're losing to competitors daily. Closing even 2-3 of these gaps could drive meaningful traffic increases.`,
+    actions: gaps.slice(0, 5).map(g => `"${g.query}": ${g.explanation}`),
+    evidence: `${gaps.length} content gaps identified through competitive analysis`,
+    pageDetails
+  };
+}
+
+function buildCrossPlatformInsight(serpData) {
+  const gaps = serpData.crossPlatformGaps || [];
+
+  const pageDetails = gaps.slice(0, 5).map(g => ({
+    url: g.query,
+    path: g.query,
+    problem: g.explanation,
+    whatToDo: [
+      g.gap === 'bing-better'
+        ? `Ranks well on Bing (#${Math.round(g.bingPosition || 0)}) but poorly on Google (#${Math.round(g.googlePosition || 0)}) — Google may want different content signals`
+        : g.gap === 'google-better'
+          ? `Ranks well on Google (#${Math.round(g.googlePosition || 0)}) but poorly on Bing (#${Math.round(g.bingPosition || 0)}) — consider Bing Webmaster Tools optimization`
+          : `This keyword ranks on Bing but not tracked in Google — submit to Google Search Console`,
+      'Compare your page against what ranks well on each engine for this keyword',
+      'Bing favors social signals, exact-match domains, and multimedia content',
+      'Google favors E-E-A-T (Experience, Expertise, Authoritativeness, Trustworthiness)'
+    ],
+    effort: 'medium',
+    effortTime: '1-2 hours'
+  }));
+
+  return {
+    id: 'insight-cross-platform-gaps',
+    severity: 'medium',
+    title: `${gaps.length} Cross-Platform Ranking Gaps (Google vs Bing)`,
+    why: `${gaps.length} keywords show significant ranking differences between Google and Bing. This reveals which ranking signals you're strong/weak on. Bing sends 6-12% of search traffic globally — optimizing for both engines doubles your keyword portfolio.`,
+    actions: gaps.slice(0, 5).map(g => g.explanation),
+    evidence: `${gaps.length} keywords with 10+ position difference between Google and Bing`,
+    pageDetails
+  };
+}
+
+function buildIndexingInsight(indexingData) {
+  const notIndexed = indexingData.summary?.notIndexed || 0;
+  const issues = indexingData.issues || [];
+  const changes = indexingData.changes || [];
+
+  const pageDetails = issues.slice(0, 5).map(i => ({
+    url: i.url,
+    path: i.url?.replace(/^https?:\/\/[^\/]+/, '') || i.url,
+    problem: `Not indexed: ${i.reason || i.status}`,
+    whatToDo: [
+      `Fix indexing issue: ${i.reason || 'Unknown reason'} — pages not indexed get ZERO search traffic`,
+      'Submit URL via Google Search Console URL Inspection tool after fixing',
+      'Check robots.txt and meta robots tags — ensure the page isn\'t accidentally blocked',
+      'Verify the page has unique, valuable content (not thin or duplicate)',
+      'Ensure the page is linked from other indexed pages on your site'
+    ],
+    effort: 'medium',
+    effortTime: '15-30 min'
+  }));
+
+  return {
+    id: 'insight-indexing-issues',
+    severity: 'critical',
+    title: `🚨 ${notIndexed} Pages Not Indexed — Zero Search Traffic`,
+    why: `${notIndexed} of your pages are NOT indexed by Google, meaning they receive absolutely zero organic search traffic regardless of how good the content is. This is the most fundamental issue — all other SEO improvements are meaningless for non-indexed pages. ${changes.length > 0 ? `Additionally, ${changes.length} pages recently changed indexing status — investigate immediately.` : ''}`,
+    actions: issues.slice(0, 5).map(i => `${i.url}: ${i.reason || i.status}`),
+    evidence: `${notIndexed} pages not indexed out of ${indexingData.inspected || 0} inspected`,
+    pageDetails
+  };
+}
+
+function buildAnomalyInsight(anomalyData) {
+  const anomalies = anomalyData.anomalies || [];
+  const critical = anomalies.filter(a => a.severity === 'critical');
+  const warnings = anomalies.filter(a => a.severity === 'warning');
+
+  const pageDetails = anomalies.slice(0, 5).map(a => ({
+    url: a.metric || a.type,
+    path: a.metric || a.type,
+    problem: a.message || a.description,
+    whatToDo: [
+      `Investigate ${a.severity} anomaly: ${a.message || a.description}`,
+      a.currentValue !== undefined ? `Changed from ${a.previousValue} to ${a.currentValue}${a.changePercent ? ` (${a.changePercent}%)` : ''}` : null,
+      'Check Google Search Console for manual actions or algorithm update notifications',
+      'Review recent site changes (content edits, technical deployments, URL changes)',
+      'Compare with industry-wide changes — is this a site-specific or broad search algorithm update?'
+    ].filter(Boolean),
+    effort: 'medium',
+    effortTime: '30-60 min investigation'
+  }));
+
+  return {
+    id: 'insight-anomaly-alerts',
+    severity: critical.length > 0 ? 'critical' : 'high',
+    title: `⚡ ${anomalies.length} Anomalies Detected — ${critical.length} Critical`,
+    why: `Sudden changes in your search metrics suggest something significant happened. ${critical.length} critical anomalies and ${warnings.length} warnings detected compared to the previous analysis cycle. This could indicate algorithm updates, technical issues, competitor actions, or content changes. Investigate immediately — early response is crucial.`,
+    actions: anomalies.slice(0, 5).map(a => `[${a.severity}] ${a.metric || a.type}: ${a.message || a.description}`),
+    evidence: `${anomalies.length} anomalies: ${critical.length} critical, ${warnings.length} warning`,
     pageDetails
   };
 }
