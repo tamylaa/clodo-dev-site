@@ -858,55 +858,139 @@ async function handleDashboardActions(request, env) {
       }
     }
 
-    // POST /dashboard/reset — reset analytics data (no admin token needed)
+    // POST /dashboard/reset — comprehensive data reset
+    // Clears ALL data stores completely, with pagination to avoid orphaned keys
     if (path === '/dashboard/reset') {
       try {
         const body = await request.json().catch(() => ({}));
         const scopes = body.scopes || ['analytics', 'ai', 'content'];
         let deleted = 0;
+        const details = {};
 
+        // ── Helper: paginated KV deletion by prefix ──
+        async function deleteAllByPrefix(kvNamespace, prefix, namespaceName) {
+          let count = 0;
+          let cursor;
+          do {
+            const listOpts = { prefix, limit: 1000 };
+            if (cursor) listOpts.cursor = cursor;
+            const list = await kvNamespace.list(listOpts);
+            for (const key of list.keys) {
+              await kvNamespace.delete(key.name);
+              count++;
+            }
+            cursor = list.list_complete === false ? list.cursor : null;
+          } while (cursor);
+          if (count > 0) console.log(`[Reset] Deleted ${count} keys with prefix "${prefix}" from ${namespaceName}`);
+          return count;
+        }
+
+        // ── Helper: delete specific KV keys ──
+        async function deleteKeys(kvNamespace, keys, namespaceName) {
+          let count = 0;
+          for (const key of keys) {
+            try { await kvNamespace.delete(key); count++; } catch { /* key may not exist */ }
+          }
+          if (count > 0) console.log(`[Reset] Deleted ${count} named keys from ${namespaceName}`);
+          return count;
+        }
+
+        // ── SCOPE: analytics — consolidated data + extraction state ──
         if (scopes.includes('analytics')) {
           const analyticsKeys = [
+            // Core analytics outputs
             'latest-consolidated', 'previous-consolidated',
             'latest-opportunities', 'latest-trends', 'latest-clusters',
-            'latest-anomalies'
+            'latest-anomalies',
+            // Data catalog & extraction tracking (critical for clean repopulation)
+            'catalog:gsc', 'catalog:bing', 'catalog:cloudflare',
+            'extraction:last:gsc', 'extraction:last:bing', 'extraction:last:cloudflare',
+            // Backfill state
+            'backfill:status', 'backfill:gsc', 'backfill:bing', 'backfill:cloudflare',
+            // Indexing data
+            'latest-indexing-report', 'indexing:history'
           ];
-          for (const key of analyticsKeys) {
-            try { await env.KV_ANALYTICS.delete(key); deleted++; } catch { /* key may not exist */ }
-          }
+          const count = await deleteKeys(env.KV_ANALYTICS, analyticsKeys, 'KV_ANALYTICS');
+          deleted += count;
+          details.analytics = count;
         }
 
+        // ── SCOPE: ai — recommendations, learning memory, quality scores ──
         if (scopes.includes('ai')) {
-          for (const key of ['latest-ai-result', 'learning-memory']) {
-            try { await env.KV_ANALYTICS.delete(key); deleted++; } catch { /* */ }
-          }
+          const aiKeys = [
+            'latest-ai-result', 'learning-memory',
+            'quality-scores', 'recommendation-quality'
+          ];
+          const count = await deleteKeys(env.KV_ANALYTICS, aiKeys, 'KV_ANALYTICS');
+          deleted += count;
+          details.ai = count;
         }
 
+        // ── SCOPE: content — content audit cache ──
         if (scopes.includes('content')) {
-          try { await env.KV_ANALYTICS.delete('latest-content-audit'); deleted++; } catch { /* */ }
+          const count = await deleteKeys(env.KV_ANALYTICS, ['latest-content-audit'], 'KV_ANALYTICS');
+          deleted += count;
+          details.content = count;
         }
 
+        // ── SCOPE: history — ALL prefixed keys in KV_HISTORY with full pagination ──
         if (scopes.includes('history')) {
-          const prefixes = ['recommendations:', 'analysis:', 'notification:', 'consolidated:', 'execution:'];
+          let historyCount = 0;
+          // All known prefixes used by history-manager, action-tracker, impact-tracker
+          const prefixes = [
+            'recommendations:', 'analysis:', 'notification:', 'consolidated:', 'execution:',
+            'action:', 'impact:', 'baseline:', 'impact-v2:'
+          ];
           for (const prefix of prefixes) {
             try {
-              const list = await env.KV_HISTORY.list({ prefix, limit: 100 });
-              for (const key of list.keys) { await env.KV_HISTORY.delete(key.name); deleted++; }
-            } catch { /* */ }
+              historyCount += await deleteAllByPrefix(env.KV_HISTORY, prefix, 'KV_HISTORY');
+            } catch { /* namespace may not have these */ }
           }
+          deleted += historyCount;
+          details.history = historyCount;
         }
 
+        // ── SCOPE: r2 — ALL objects in R2 with full pagination ──
         if (scopes.includes('r2') && env.R2_ANALYTICS) {
+          let r2Count = 0;
           try {
-            const listed = await env.R2_ANALYTICS.list({ limit: 100 });
-            for (const obj of listed.objects || []) { await env.R2_ANALYTICS.delete(obj.key); deleted++; }
-          } catch { /* */ }
+            let cursor;
+            do {
+              const listOpts = { limit: 1000 };
+              if (cursor) listOpts.cursor = cursor;
+              const listed = await env.R2_ANALYTICS.list(listOpts);
+              for (const obj of listed.objects || []) {
+                await env.R2_ANALYTICS.delete(obj.key);
+                r2Count++;
+              }
+              cursor = listed.truncated ? listed.cursor : null;
+            } while (cursor);
+          } catch (e) {
+            console.warn('[Reset] R2 deletion error:', e.message);
+          }
+          deleted += r2Count;
+          details.r2 = r2Count;
+          console.log(`[Reset] Deleted ${r2Count} objects from R2_ANALYTICS`);
         }
+
+        // ── SCOPE: notifications — delivery records in KV_NOTIFICATIONS ──
+        if (scopes.includes('history') && env.KV_NOTIFICATIONS) {
+          let notifCount = 0;
+          try {
+            notifCount = await deleteAllByPrefix(env.KV_NOTIFICATIONS, '', 'KV_NOTIFICATIONS');
+          } catch { /* */ }
+          deleted += notifCount;
+          details.notifications = notifCount;
+        }
+
+        console.log(`[Reset] Complete: ${deleted} total items deleted across scopes: ${scopes.join(', ')}`);
 
         return new Response(JSON.stringify({
           success: true,
           deleted,
+          details,
           scopes,
+          message: `Full reset complete. ${deleted} items deleted. Next cron run will repopulate from fresh API data.`,
           timestamp: new Date().toISOString()
         }), { headers: { 'Content-Type': 'application/json' } });
       } catch (error) {
