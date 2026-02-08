@@ -655,7 +655,7 @@ async function handleDashboardActions(request, env) {
 
     // POST /dashboard/actions/start/:id — Start working on a recommendation
     if (path.startsWith('/dashboard/actions/start/')) {
-      const recId = path.split('/dashboard/actions/start/')[1];
+      const recId = decodeURIComponent(path.split('/dashboard/actions/start/')[1]);
       const body = await request.json().catch(() => ({}));
       const actionTracker = createActionTracker(env);
       await actionTracker.trackActionTaken(recId, {
@@ -670,7 +670,7 @@ async function handleDashboardActions(request, env) {
 
     // POST /dashboard/actions/progress/:id — Add a progress note
     if (path.startsWith('/dashboard/actions/progress/')) {
-      const recId = path.split('/dashboard/actions/progress/')[1];
+      const recId = decodeURIComponent(path.split('/dashboard/actions/progress/')[1]);
       const body = await request.json().catch(() => ({}));
       if (!body.note) {
         return new Response(JSON.stringify({ error: 'Note text is required' }), {
@@ -686,7 +686,7 @@ async function handleDashboardActions(request, env) {
 
     // POST /dashboard/actions/complete/:id — Mark recommendation as completed (closes the loop)
     if (path.startsWith('/dashboard/actions/complete/')) {
-      const recId = path.split('/dashboard/actions/complete/')[1];
+      const recId = decodeURIComponent(path.split('/dashboard/actions/complete/')[1]);
       const body = await request.json().catch(() => ({}));
       const actionTracker = createActionTracker(env);
       await actionTracker.markActionCompleted(recId, body.notes || '', new Date().toISOString());
@@ -714,7 +714,7 @@ async function handleDashboardActions(request, env) {
 
     // POST /dashboard/actions/dismiss/:id — Dismiss a recommendation with reason
     if (path.startsWith('/dashboard/actions/dismiss/')) {
-      const recId = path.split('/dashboard/actions/dismiss/')[1];
+      const recId = decodeURIComponent(path.split('/dashboard/actions/dismiss/')[1]);
       const body = await request.json().catch(() => ({}));
       const actionTracker = createActionTracker(env);
       await actionTracker.updateRecommendationStatus(recId, {
@@ -729,7 +729,7 @@ async function handleDashboardActions(request, env) {
 
     // GET /dashboard/actions/lifecycle/:id — Get full lifecycle for a recommendation
     if (request.method === 'GET' && path.startsWith('/dashboard/actions/lifecycle/')) {
-      const recId = path.split('/dashboard/actions/lifecycle/')[1];
+      const recId = decodeURIComponent(path.split('/dashboard/actions/lifecycle/')[1]);
       const actionTracker = createActionTracker(env);
       const lifecycle = await actionTracker.getRecommendationWithLifecycle(recId);
       if (!lifecycle) {
