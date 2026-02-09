@@ -14,14 +14,16 @@ describe('Cloudflare Analytics Extractor', () => {
     data: {
       viewer: {
         zones: [{
-          httpRequestsAdaptiveGroups: [
+          httpRequests1dGroups: [
             {
               dimensions: { date: '2024-12-01' },
-              sum: { requestCount: 500, responseBytes: 50000, cachedResponseBytes: 40000, uncachedResponseBytes: 10000, threatCount: 2 }
+              sum: { requests: 500, bytes: 50000, cachedBytes: 40000, threats: 2 },
+              uniq: { uniques: 300 }
             },
             {
               dimensions: { date: '2024-12-02' },
-              sum: { requestCount: 800, responseBytes: 80000, cachedResponseBytes: 60000, uncachedResponseBytes: 20000, threatCount: 0 }
+              sum: { requests: 800, bytes: 80000, cachedBytes: 60000, threats: 0 },
+              uniq: { uniques: 500 }
             }
           ]
         }]
@@ -35,9 +37,9 @@ describe('Cloudflare Analytics Extractor', () => {
       viewer: {
         zones: [{
           httpRequestsAdaptiveGroups: [
-            { dimensions: { clientRequestPath: '/blog/seo-tips' }, count: 450, sum: { responseBytes: 45000 } },
-            { dimensions: { clientRequestPath: '/about' }, count: 200, sum: { responseBytes: 20000 } },
-            { dimensions: { clientRequestPath: '/' }, count: 1200, sum: { responseBytes: 120000 } }
+            { dimensions: { clientRequestPath: '/blog/seo-tips' }, count: 450 },
+            { dimensions: { clientRequestPath: '/about' }, count: 200 },
+            { dimensions: { clientRequestPath: '/' }, count: 1200 }
           ]
         }]
       }
@@ -64,8 +66,8 @@ describe('Cloudflare Analytics Extractor', () => {
     data: {
       viewer: {
         zones: [{
-          httpRequestsAdaptiveGroups: [
-            { sum: { cachedResponseBytes: 100000, uncachedResponseBytes: 30000 } }
+          httpRequests1dGroups: [
+            { sum: { cachedBytes: 100000, bytes: 130000 } }
           ]
         }]
       }
@@ -81,10 +83,10 @@ describe('Cloudflare Analytics Extractor', () => {
       const query = body.query || ''
 
       // Determine which query this is based on content
-      if (query.includes('date_DESC') || query.includes('threatCount')) {
+      if (query.includes('httpRequests1dGroups') && query.includes('date_DESC')) {
         return { ok: true, json: async () => mockTrafficResponse }
       }
-      if (query.includes('date_ASC')) {
+      if (query.includes('httpRequests1dGroups') && query.includes('date_ASC')) {
         return { ok: true, json: async () => mockTrafficResponse } // daily traffic uses same structure
       }
       if (query.includes('clientRequestPath')) {
@@ -179,15 +181,15 @@ describe('Cloudflare Analytics Extractor', () => {
       const query = body.query || ''
 
       if (query.includes('clientRequestPath')) {
-        return { ok: false, status: 500 }
+        return { ok: false, status: 500, text: async () => 'Internal Server Error' }
       }
       if (query.includes('clientCountryName')) {
         return { ok: true, json: async () => mockTopCountriesResponse }
       }
-      if (query.includes('date_ASC')) {
+      if (query.includes('httpRequests1dGroups') && query.includes('date_DESC')) {
         return { ok: true, json: async () => mockTrafficResponse }
       }
-      if (query.includes('threatCount')) {
+      if (query.includes('httpRequests1dGroups') && query.includes('date_ASC')) {
         return { ok: true, json: async () => mockTrafficResponse }
       }
       return { ok: true, json: async () => mockCacheStatsResponse }

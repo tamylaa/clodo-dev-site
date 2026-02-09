@@ -124,8 +124,8 @@ describe('Enriched Consolidation Engine', () => {
     it('should compute total clicks and impressions across engines', async () => {
       const result = await consolidateData({ gsc: mockGsc, bing: mockBing, cloudflare: mockCloudflare })
 
-      // GSC: 30+20+5+8 = 63 clicks, Bing: 5+3 = 8 clicks → 71 total
-      expect(result.summary.totalClicks).toBe(71)
+      // GSC dailyTotals: sum of 14 days (10 + i*2 for i=0 to 13) = 322 clicks, Bing: 5+3 = 8 clicks → 330 total
+      expect(result.summary.totalClicks).toBe(330)
     })
 
     it('should identify striking distance queries (position 4-15, >50 imp)', async () => {

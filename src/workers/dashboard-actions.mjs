@@ -485,6 +485,119 @@ export async function handleDashboardActions(request, env) {
       }
     }
 
+    // ── AI Engine proxy routes ─────────────────────────────────────────
+    if (path.startsWith('/dashboard/ai-')) {
+      const { AIEngineClient } = await import('../ai/ai-engine-client.mjs');
+      const client = new AIEngineClient(env);
+
+      const jsonResp = (data, status = 200) => new Response(JSON.stringify(data), {
+        status, headers: { 'Content-Type': 'application/json' }
+      });
+
+      try {
+        // POST /dashboard/ai-check — availability + capabilities
+        if (path === '/dashboard/ai-check') {
+          if (!client.isAvailable()) {
+            return jsonResp({ success: true, available: false, message: 'AI Engine not configured. Deploy ai-engine worker and set AI_ENGINE service binding or AI_ENGINE_URL.' });
+          }
+          const caps = await client.getCapabilities();
+          return jsonResp({ success: true, available: true, capabilities: caps.capabilities || [], providers: caps.providers || {} });
+        }
+
+        if (!client.isAvailable()) {
+          return jsonResp({ success: false, error: 'AI Engine not configured' }, 503);
+        }
+
+        const consolidatedData = await env.KV_ANALYTICS.get('latest-consolidated', 'json') || {};
+        const gsc = consolidatedData.gsc || consolidatedData.gscData || {};
+
+        // POST /dashboard/ai-intent — keyword intent classification
+        if (path === '/dashboard/ai-intent') {
+          const keywords = (gsc.queries || gsc.keywords || []).slice(0, 100).map(q => q.query || q.keyword).filter(Boolean);
+          if (!keywords.length) return jsonResp({ success: false, error: 'No keywords available. Run "Pull Fresh Data" first.' }, 400);
+          const result = await client.classifyIntent(keywords, { siteUrl: env.SITE_URL || '' });
+          return jsonResp({ success: true, ...result });
+        }
+
+        // POST /dashboard/ai-anomaly — anomaly diagnosis
+        if (path === '/dashboard/ai-anomaly') {
+          const anomalies = consolidatedData.anomalies || consolidatedData.anomalyResults?.anomalies || [];
+          if (!anomalies.length) return jsonResp({ success: false, error: 'No anomalies detected. Your metrics look stable!' }, 400);
+          const result = await client.diagnoseAnomalies(anomalies, consolidatedData);
+          return jsonResp({ success: true, ...result });
+        }
+
+        // POST /dashboard/ai-cluster — semantic keyword clustering
+        if (path === '/dashboard/ai-cluster') {
+          const keywords = (gsc.queries || gsc.keywords || []).slice(0, 200).map(q => ({
+            query: q.query || q.keyword, clicks: q.clicks || 0,
+            impressions: q.impressions || 0, ctr: q.ctr || 0, position: q.position || 0
+          })).filter(k => k.query);
+          if (keywords.length < 5) return jsonResp({ success: false, error: 'Need at least 5 keywords. Run analytics first.' }, 400);
+          const result = await client.clusterKeywords(keywords);
+          return jsonResp({ success: true, ...result });
+        }
+
+        // POST /dashboard/ai-chat — conversational AI
+        if (path === '/dashboard/ai-chat') {
+          const body = await request.json().catch(() => ({}));
+          if (!body.message) return jsonResp({ success: false, error: 'Message is required.' }, 400);
+          const aiResult = await env.KV_ANALYTICS.get('latest-ai-result', 'json') || {};
+          const analyticsContext = {
+            summary: consolidatedData.summary || {},
+            topQueries: (gsc.queries || []).slice(0, 20),
+            topPages: (gsc.pages || []).slice(0, 10),
+            anomalies: consolidatedData.anomalies || consolidatedData.anomalyResults?.anomalies || [],
+            recommendations: (aiResult.recommendations || []).slice(0, 10)
+          };
+          const result = await client.chat(body.message, analyticsContext, body.history || []);
+          return jsonResp({ success: true, ...result });
+        }
+
+        // POST /dashboard/ai-rewrite — content rewrite suggestions
+        if (path === '/dashboard/ai-rewrite') {
+          const audit = await env.KV_ANALYTICS.get('latest-content-audit', 'json');
+          const pages = (audit?.pages || []).slice(0, 10).map(p => ({
+            url: p.url, title: p.title || p.seo?.title || '',
+            description: p.description || p.seo?.metaDescription || '',
+            h1: p.h1 || p.seo?.h1 || '',
+            targetKeywords: (gsc.queries || []).filter(q => (q.page || q.url) === p.url).slice(0, 5).map(q => q.query || q.keyword)
+          }));
+          if (!pages.length) return jsonResp({ success: false, error: 'No content audit data. Click "Scan My Pages" first.' }, 400);
+          const result = await client.generateRewrites(pages);
+          return jsonResp({ success: true, ...result });
+        }
+
+        // POST /dashboard/ai-refine — recommendation refinement
+        if (path === '/dashboard/ai-refine') {
+          const aiResult = await env.KV_ANALYTICS.get('latest-ai-result', 'json') || {};
+          const recs = (aiResult.recommendations || []).slice(0, 10).map(r => ({
+            title: r.title || r.recommendation, description: r.description || r.why || '',
+            category: r.category || '', priority: r.priority || r.severity || 'medium',
+            actions: r.actions || r.steps || []
+          }));
+          if (!recs.length) return jsonResp({ success: false, error: 'No recommendations to refine. Run analytics first.' }, 400);
+          const result = await client.refineRecommendations(recs, { summary: consolidatedData.summary || {} });
+          return jsonResp({ success: true, ...result });
+        }
+
+        // POST /dashboard/ai-forecast — smart forecasting
+        if (path === '/dashboard/ai-forecast') {
+          const trends = consolidatedData.trends || consolidatedData.trendData || {};
+          const timeSeries = (trends.dailyData || trends.timeSeries || []).map(d => ({
+            date: d.date, impressions: d.impressions || 0, clicks: d.clicks || 0,
+            ctr: d.ctr || 0, position: d.position || 0
+          }));
+          if (timeSeries.length < 7) return jsonResp({ success: false, error: 'Need 7+ days of data for forecasting.' }, 400);
+          const result = await client.forecast(timeSeries, 14, 'Site: ' + (env.SITE_URL || 'unknown'));
+          return jsonResp({ success: true, ...result });
+        }
+      } catch (error) {
+        console.error('[AI-Engine] Error on ' + path + ':', error);
+        return jsonResp({ success: false, error: error.message }, 500);
+      }
+    }
+
     return new Response(JSON.stringify({ error: 'Not found' }), {
       status: 404,
       headers: { 'Content-Type': 'application/json' }

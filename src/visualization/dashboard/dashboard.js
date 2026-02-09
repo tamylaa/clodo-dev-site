@@ -607,3 +607,255 @@ function initializeDashboard(chartData) {
     }
   } catch (e) { console.warn('Priority chart failed:', e); }
 }
+
+// ── AI Engine Dashboard Functions ────────────────────────────────
+// These are the readable source for functions inlined via dashboard-ai-assets.mjs.
+// The deployed dashboard uses the inlined version from getAIDashboardJS().
+
+var aiChatHistory = [];
+
+/**
+ * Check if the AI Engine worker is available and update the status bar.
+ * Called on dashboard init. Enables/disables capability buttons accordingly.
+ */
+function checkAIEngine() {
+  fetch('/dashboard/ai-check', { method: 'POST', headers: { 'Content-Type': 'application/json' } })
+    .then(r => r.json())
+    .then(data => {
+      const bar = document.getElementById('ai-status-bar');
+      const text = document.getElementById('ai-status-text');
+      if (!bar || !text) return;
+
+      if (data.available) {
+        bar.className = 'ai-status-bar ai-status-online';
+        text.textContent = '✅ AI Engine connected — ' + (data.capabilities || []).length + ' capabilities available';
+        document.querySelectorAll('.ai-cap-btn').forEach(b => { b.disabled = false; });
+        const ci = document.getElementById('ai-chat-input');
+        const cs = document.getElementById('ai-chat-send');
+        if (ci) ci.disabled = false;
+        if (cs) cs.disabled = false;
+      } else {
+        bar.className = 'ai-status-bar ai-status-offline';
+        text.textContent = '⚠️ AI Engine not available — ' + (data.message || 'Not configured');
+      }
+    })
+    .catch(e => {
+      const bar = document.getElementById('ai-status-bar');
+      const text = document.getElementById('ai-status-text');
+      if (bar) bar.className = 'ai-status-bar ai-status-offline';
+      if (text) text.textContent = '⚠️ AI Engine offline — ' + e.message;
+    });
+}
+
+/**
+ * Trigger an AI capability. Shows loading on the button, POSTs to the
+ * dashboard proxy route, and displays the result.
+ */
+async function triggerAICap(cap) {
+  const btn = document.getElementById('ai-btn-' + cap);
+  if (!btn) return;
+  const origHTML = btn.innerHTML;
+  btn.disabled = true;
+  btn.classList.add('ai-cap-loading');
+  const nameEl = btn.querySelector('.ai-cap-name');
+  if (nameEl) nameEl.textContent = '⏳ Processing...';
+
+  const capMap = {
+    intent:   { url: '/dashboard/ai-intent',   title: '🎯 Intent Classification' },
+    anomaly:  { url: '/dashboard/ai-anomaly',  title: '🔍 Anomaly Diagnosis' },
+    cluster:  { url: '/dashboard/ai-cluster',  title: '🔗 Keyword Clusters' },
+    rewrite:  { url: '/dashboard/ai-rewrite',  title: '✍️ Content Rewrites' },
+    refine:   { url: '/dashboard/ai-refine',   title: '💎 Refined Recommendations' },
+    forecast: { url: '/dashboard/ai-forecast', title: '📈 Smart Forecast' }
+  };
+  const cfg = capMap[cap];
+  if (!cfg) { btn.innerHTML = origHTML; btn.disabled = false; btn.classList.remove('ai-cap-loading'); return; }
+
+  try {
+    const resp = await fetch(cfg.url, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+    const data = await resp.json();
+    btn.innerHTML = origHTML;
+    btn.disabled = false;
+    btn.classList.remove('ai-cap-loading');
+    if (data.success) {
+      showAIResult(cfg.title, data);
+    } else {
+      showAIResult('❌ Error', { _error: data.error || 'Unknown error' });
+    }
+  } catch (e) {
+    btn.innerHTML = origHTML;
+    btn.disabled = false;
+    btn.classList.remove('ai-cap-loading');
+    showAIResult('❌ Error', { _error: e.message });
+  }
+}
+
+/**
+ * Display an AI result in the results panel.
+ */
+function showAIResult(title, data) {
+  const panel = document.getElementById('ai-result-panel');
+  const titleEl = document.getElementById('ai-result-title');
+  const body = document.getElementById('ai-result-body');
+  if (!panel || !body) return;
+
+  titleEl.textContent = title;
+  if (data._error) {
+    body.innerHTML = '<div style="color:#dc2626;padding:.5rem">' + escHtmlJS(data._error) + '</div>';
+  } else {
+    body.innerHTML = formatAIResult(data);
+  }
+  panel.style.display = 'block';
+  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+/**
+ * Format structured AI response data into readable HTML.
+ * Handles: classifications, diagnoses, clusters, rewrites, refined recs, forecasts.
+ */
+function formatAIResult(data) {
+  let html = '';
+
+  // Intent classifications
+  if (data.classifications && data.classifications.length) {
+    html += '<table><tr><th>Keyword</th><th>Intent</th><th>Confidence</th></tr>';
+    data.classifications.forEach(c => {
+      html += '<tr><td>' + escHtmlJS(c.keyword || c.query || '') + '</td>';
+      html += '<td><strong>' + escHtmlJS(c.intent || c.classification || '') + '</strong></td>';
+      html += '<td>' + ((c.confidence || 0) * 100).toFixed(0) + '%</td></tr>';
+    });
+    html += '</table>';
+  }
+
+  // Anomaly diagnoses
+  if (data.diagnoses && data.diagnoses.length) {
+    data.diagnoses.forEach(d => {
+      html += '<div style="background:#fef2f2;border-left:3px solid #ef4444;padding:.75rem;margin-bottom:.75rem;border-radius:0 8px 8px 0">';
+      html += '<strong>' + escHtmlJS(d.anomaly || d.metric || '') + '</strong>';
+      if (d.likelyCause) html += '<div style="margin-top:.25rem">Likely cause: ' + escHtmlJS(d.likelyCause) + '</div>';
+      if (d.immediateAction) html += '<div style="margin-top:.25rem;color:#15803d">➡ ' + escHtmlJS(d.immediateAction) + '</div>';
+      html += '</div>';
+    });
+  }
+
+  // Clusters
+  if (data.clusters && data.clusters.length) {
+    html += '<div style="font-weight:600;margin-bottom:.5rem">' + data.clusters.length + ' semantic clusters found</div>';
+    data.clusters.forEach((cl, i) => {
+      html += '<div style="background:#f0f9ff;border:1px solid #bfdbfe;padding:.75rem;margin-bottom:.5rem;border-radius:8px">';
+      html += '<strong>' + escHtmlJS(cl.label || cl.name || 'Cluster ' + (i + 1)) + '</strong>';
+      if (cl.keywords) {
+        html += ' (' + cl.keywords.length + ' keywords)';
+        html += '<div style="margin-top:.25rem;color:var(--text-light);font-size:.85rem">';
+        html += cl.keywords.slice(0, 8).map(k => escHtmlJS(typeof k === 'string' ? k : k.query || '')).join(', ');
+        if (cl.keywords.length > 8) html += ' …';
+        html += '</div>';
+      }
+      html += '</div>';
+    });
+  }
+
+  // Content rewrites
+  if (data.rewrites && data.rewrites.length) {
+    data.rewrites.forEach(r => {
+      html += '<div style="border:1px solid var(--border);padding:1rem;margin-bottom:.75rem;border-radius:8px">';
+      html += '<div style="font-weight:600;color:var(--accent);margin-bottom:.5rem">' + escHtmlJS(r.url || '') + '</div>';
+      if (r.title) {
+        html += '<div class="before-after"><div class="before-box"><div class="ba-label">Current Title</div><div class="ba-text">' + escHtmlJS(r.title.before || '') + '</div></div>';
+        html += '<div class="after-box"><div class="ba-label">Suggested Title</div><div class="ba-text">' + escHtmlJS(r.title.after || '') + '</div></div></div>';
+      }
+      if (r.description) {
+        html += '<div class="before-after"><div class="before-box"><div class="ba-label">Current Meta</div><div class="ba-text">' + escHtmlJS(r.description.before || '') + '</div></div>';
+        html += '<div class="after-box"><div class="ba-label">Suggested Meta</div><div class="ba-text">' + escHtmlJS(r.description.after || '') + '</div></div></div>';
+      }
+      if (r.estimatedCTRLift) html += '<div style="margin-top:.5rem"><span class="impact-estimate">Est. CTR lift: ' + escHtmlJS(r.estimatedCTRLift) + '</span></div>';
+      html += '</div>';
+    });
+  }
+
+  // Refined recommendations
+  if (data.refined && data.refined.length) {
+    data.refined.forEach(r => {
+      html += '<div style="border-left:3px solid #8b5cf6;padding:.75rem;margin-bottom:.75rem;background:#f5f3ff;border-radius:0 8px 8px 0">';
+      html += '<strong>' + escHtmlJS(r.title || '') + '</strong>';
+      if (r.critique) html += '<div style="margin-top:.25rem;color:var(--text-light);font-size:.85rem">Critique: ' + escHtmlJS(r.critique) + '</div>';
+      if (r.improved) html += '<div style="margin-top:.5rem">' + escHtmlJS(r.improved) + '</div>';
+      html += '</div>';
+    });
+  }
+
+  // Forecast
+  if (data.forecast) {
+    const f = data.forecast;
+    html += '<div style="background:#f0fdf4;border:1px solid #bbf7d0;padding:1rem;border-radius:8px;margin-bottom:.75rem">';
+    html += '<strong>14-Day Forecast</strong>';
+    if (f.interpretation) html += '<div style="margin-top:.5rem">' + escHtmlJS(f.interpretation) + '</div>';
+    if (f.ranges) {
+      html += '<table style="margin-top:.75rem"><tr><th>Metric</th><th>Low</th><th>Expected</th><th>High</th></tr>';
+      Object.keys(f.ranges).forEach(k => {
+        const v = f.ranges[k];
+        html += '<tr><td>' + escHtmlJS(k) + '</td><td>' + (v.low || 0).toLocaleString() + '</td>';
+        html += '<td><strong>' + (v.expected || 0).toLocaleString() + '</strong></td>';
+        html += '<td>' + (v.high || 0).toLocaleString() + '</td></tr>';
+      });
+      html += '</table>';
+    }
+    if (f.confidence) html += '<div style="margin-top:.5rem;font-size:.85rem;color:var(--text-light)">Confidence: ' + escHtmlJS(f.confidence) + '</div>';
+    html += '</div>';
+  }
+
+  // Fallback — raw JSON
+  if (!html) {
+    html = '<pre>' + escHtmlJS(JSON.stringify(data, null, 2)) + '</pre>';
+  }
+  return html;
+}
+
+/**
+ * Send a message to the AI chat and display the response.
+ */
+async function sendAIChat() {
+  const input = document.getElementById('ai-chat-input');
+  const container = document.getElementById('ai-chat-messages');
+  if (!input || !container) return;
+  const message = input.value.trim();
+  if (!message) return;
+
+  // Clear placeholder
+  const ph = container.querySelector('.ai-chat-placeholder');
+  if (ph) ph.remove();
+
+  // User bubble
+  const userDiv = document.createElement('div');
+  userDiv.className = 'ai-chat-msg ai-chat-msg-user';
+  userDiv.textContent = message;
+  container.appendChild(userDiv);
+  input.value = '';
+
+  // Loading bubble
+  const loadDiv = document.createElement('div');
+  loadDiv.className = 'ai-chat-msg ai-chat-msg-ai';
+  loadDiv.textContent = '⏳ Thinking...';
+  container.appendChild(loadDiv);
+  container.scrollTop = container.scrollHeight;
+
+  try {
+    const resp = await fetch('/dashboard/ai-chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message, history: aiChatHistory })
+    });
+    const data = await resp.json();
+
+    if (data.success && data.response) {
+      loadDiv.innerHTML = data.response.replace(/\n/g, '<br>');
+      aiChatHistory.push({ role: 'user', content: message }, { role: 'assistant', content: data.response });
+      if (aiChatHistory.length > 10) aiChatHistory = aiChatHistory.slice(-10);
+    } else {
+      loadDiv.innerHTML = '<span style="color:#dc2626">' + escHtmlJS(data.error || 'No response from AI') + '</span>';
+    }
+  } catch (e) {
+    loadDiv.innerHTML = '<span style="color:#dc2626">Error: ' + escHtmlJS(e.message) + '</span>';
+  }
+  container.scrollTop = container.scrollHeight;
+}

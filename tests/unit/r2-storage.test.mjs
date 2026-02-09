@@ -77,8 +77,8 @@ describe('R2 Storage Integration', () => {
     expect(gscDailyCalls.length).toBe(1)
 
     const storedData = JSON.parse(gscDailyCalls[0][1])
-    expect(storedData.totalClicks).toBe(35) // 25 + 10
-    expect(storedData.totalImpressions).toBe(700) // 500 + 200
+    expect(storedData.clicks).toBe(35) // 25 + 10
+    expect(storedData.impressions).toBe(700) // 500 + 200
     expect(storedData.queryCount).toBe(2)
     expect(storedData.pageCount).toBe(1)
   })

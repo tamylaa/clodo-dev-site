@@ -3,6 +3,8 @@
  * Receives all pre-rendered sections and chart data as arguments.
  */
 
+import { getAIDashboardCSS, getAIDashboardJS } from './dashboard-ai-assets.mjs';
+
 /**
  * Build complete dashboard HTML with all CSS and JS inlined.
  * Cloudflare Workers have no filesystem, so everything must be embedded.
@@ -16,8 +18,16 @@ export function buildDashboardHTML(d, cssString, jsString) {
   <title>SEO Analytics Dashboard — Visibility Analytics</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"><\/script>
   <style>${cssString}</style>
+  <style>${getAIDashboardCSS()}</style>
 </head>
 <body>
+  <noscript>
+    <div style="text-align:center;padding:2rem;font-family:Arial,sans-serif;background:#f8fafc;color:#1e293b;min-height:100vh;display:flex;flex-direction:column;justify-content:center;">
+      <h1 style="color:#ef4444;margin-bottom:1rem;">⚠️ JavaScript Required</h1>
+      <p style="font-size:1.1rem;margin-bottom:1rem;">This dashboard requires JavaScript to display interactive charts and analytics.</p>
+      <p style="color:#64748b;">Please enable JavaScript in your browser to view the SEO Analytics Dashboard.</p>
+    </div>
+  </noscript>
   <div class="dashboard">
     <div class="header">
       <h1>📊 SEO Analytics Dashboard</h1>
@@ -164,6 +174,65 @@ export function buildDashboardHTML(d, cssString, jsString) {
       </div>
     </div>` : ''}
 
+    <!-- AI Engine — Premium Capabilities -->
+    <div class="section" id="ai-engine-section">
+      <div class="section-title" onclick="toggleSection(this)">🤖 AI Engine — Premium Capabilities</div>
+      <div class="section-body">
+        <div id="ai-status-bar" class="ai-status-bar ai-status-checking">
+          <span id="ai-status-text">⏳ Checking AI Engine availability...</span>
+        </div>
+        <div class="ai-grid">
+          <button class="ai-cap-btn" onclick="triggerAICap('intent')" id="ai-btn-intent" disabled title="LLM-powered keyword intent analysis — replaces regex heuristics with real AI classification">
+            <span class="ai-cap-icon">🎯</span>
+            <span class="ai-cap-name">Classify Intent</span>
+            <span class="ai-cap-desc">LLM keyword intent analysis</span>
+          </button>
+          <button class="ai-cap-btn" onclick="triggerAICap('anomaly')" id="ai-btn-anomaly" disabled title="AI root-cause analysis for metric anomalies — identifies why metrics changed">
+            <span class="ai-cap-icon">🔍</span>
+            <span class="ai-cap-name">Diagnose Anomalies</span>
+            <span class="ai-cap-desc">Root-cause analysis for changes</span>
+          </button>
+          <button class="ai-cap-btn" onclick="triggerAICap('cluster')" id="ai-btn-cluster" disabled title="Semantic keyword clustering using AI embeddings — groups by meaning, not text">
+            <span class="ai-cap-icon">🔗</span>
+            <span class="ai-cap-name">Cluster Keywords</span>
+            <span class="ai-cap-desc">Semantic grouping via embeddings</span>
+          </button>
+          <button class="ai-cap-btn" onclick="triggerAICap('rewrite')" id="ai-btn-rewrite" disabled title="AI-generated title, meta description, and H1 rewrites for better CTR">
+            <span class="ai-cap-icon">✍️</span>
+            <span class="ai-cap-name">Content Rewrites</span>
+            <span class="ai-cap-desc">AI title &amp; meta suggestions</span>
+          </button>
+          <button class="ai-cap-btn" onclick="triggerAICap('refine')" id="ai-btn-refine" disabled title="Multi-pass AI critique and improvement of existing recommendations">
+            <span class="ai-cap-icon">💎</span>
+            <span class="ai-cap-name">Refine Recs</span>
+            <span class="ai-cap-desc">Multi-pass critique &amp; improvement</span>
+          </button>
+          <button class="ai-cap-btn" onclick="triggerAICap('forecast')" id="ai-btn-forecast" disabled title="Context-aware trend prediction — considers seasonality, algorithm updates, competition">
+            <span class="ai-cap-icon">📈</span>
+            <span class="ai-cap-name">Smart Forecast</span>
+            <span class="ai-cap-desc">Context-aware trend prediction</span>
+          </button>
+        </div>
+        <div class="ai-chat-box">
+          <div class="ai-chat-label">💬 Ask AI About Your Analytics</div>
+          <div id="ai-chat-messages" class="ai-chat-messages">
+            <div class="ai-chat-placeholder">Ask questions like "Why did my impressions drop?" or "Which keywords should I focus on?"</div>
+          </div>
+          <div class="ai-chat-input-row">
+            <input type="text" id="ai-chat-input" class="ai-chat-input" placeholder="Ask about your SEO data..." onkeydown="if(event.key==='Enter')sendAIChat()" disabled />
+            <button onclick="sendAIChat()" id="ai-chat-send" class="ai-chat-send" disabled>Send</button>
+          </div>
+        </div>
+        <div id="ai-result-panel" class="ai-result-panel" style="display:none">
+          <div class="ai-result-header">
+            <span id="ai-result-title" class="ai-result-title">AI Result</span>
+            <button onclick="document.getElementById('ai-result-panel').style.display='none'" class="ai-result-close">✕</button>
+          </div>
+          <div id="ai-result-body" class="ai-result-body"></div>
+        </div>
+      </div>
+    </div>
+
     <!-- Keyword Trends -->
     <div class="section">
       <div class="section-title" onclick="toggleSection(this)">📈 Keyword Trends</div>
@@ -222,9 +291,11 @@ export function buildDashboardHTML(d, cssString, jsString) {
   </div>
 
   <script>${jsString}<\/script>
+  <script>${getAIDashboardJS()}<\/script>
   <script>
     const chartData = JSON.parse('${d.chartDataJSON.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}');
     initializeDashboard(chartData);
+    checkAIEngine();
   <\/script>
 </body>
 </html>`;

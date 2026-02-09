@@ -56,8 +56,19 @@ Thumbs.db
 # Project specific
 backups/
 migrations/
-"google secrets/"
 dashboard.html
+
+# Secrets & credentials (NEVER commit these)
+google secrets/
+google\ secrets/
+*.secret
+*.key
+*.pem
+*.p12
+*.pfx
+client_secret*.json
+service_account*.json
+credentials*.json
 
 # Cloudflare Workers
 *.wasm

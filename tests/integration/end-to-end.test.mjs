@@ -24,6 +24,7 @@ const mockEnv = {
   ANTHROPIC_API_KEY: 'test-anthropic-key',
   AI_PROVIDER: 'anthropic',
   EMAIL_PROVIDER: 'brevo',
+  EMAIL_API_KEY: 'test-email-api-key',
   NOTIFY_EMAIL: 'true',
   WEBMASTER_EMAIL: 'test@example.com'
 }

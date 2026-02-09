@@ -29,6 +29,12 @@ preview_bucket_name = "visibility-analytics-data-preview"
 [triggers]
 crons = ["0 9 * * *", "0 3 * * 7", "0 4 1 * *"]
 
+# Service binding to AI Engine worker (zero-latency, preferred)
+# Uncomment after deploying ai-engine as a separate worker:
+# [[services]]
+# binding = "AI_ENGINE"
+# service = "ai-engine-production"
+
 # Environment variables (set in Cloudflare dashboard)
 [vars]
 ANALYTICS_RETENTION_DAYS = "90"
@@ -40,6 +46,9 @@ NOTIFY_EMAIL = "true"
 NOTIFY_WHATSAPP = "false"
 NOTIFY_SLACK = "false"
 EMAIL_PROVIDER = "brevo"
+# AI Engine connection (set via `wrangler secret put AI_ENGINE_TOKEN`)
+# URL: set to your deployed ai-engine worker URL
+AI_ENGINE_URL = ""
 
 # Production environment (configure routes for your domain)
 [env.production]

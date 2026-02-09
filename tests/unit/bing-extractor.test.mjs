@@ -10,20 +10,20 @@ describe('Bing Multi-Dimensional Extractor', () => {
 
   const mockBingResponses = {
     queries: { value: [
-      { query: 'seo tips', clicks: 10, impressions: 200, ctr: 0.05, position: 5.0 },
-      { query: 'cloudflare', clicks: 5, impressions: 100, ctr: 0.05, position: 8.0 }
+      { Query: 'seo tips', Clicks: 10, Impressions: 200, Ctr: 0.05, AvgImpressionPosition: 5.0 },
+      { Query: 'cloudflare', Clicks: 5, Impressions: 100, Ctr: 0.05, AvgImpressionPosition: 8.0 }
     ]},
     pages: { value: [
-      { page: '/blog/seo', clicks: 8, impressions: 150, ctr: 0.053, position: 4.5 }
+      { Url: '/blog/seo', Clicks: 8, Impressions: 150, Ctr: 0.053, AvgImpressionPosition: 4.5 }
     ]},
-    traffic: { organic: 100, referral: 20, direct: 50 },
+    traffic: { OrganicClicks: 100, ReferralClicks: 20, DirectClicks: 50 },
     dateSeries: { value: [
-      { date: '2026-01-01', clicks: 5, impressions: 100, ctr: 0.05, position: 5.0 },
-      { date: '2026-01-02', clicks: 7, impressions: 120, ctr: 0.058, position: 4.8 },
-      { date: '2026-01-03', clicks: 6, impressions: 110, ctr: 0.055, position: 4.9 }
+      { Date: '/Date(1767225600000)/', Clicks: 5, Impressions: 100, Ctr: 0.05, AvgImpressionPosition: 5.0 },
+      { Date: '/Date(1767312000000)/', Clicks: 7, Impressions: 120, Ctr: 0.058, AvgImpressionPosition: 4.8 },
+      { Date: '/Date(1767398400000)/', Clicks: 6, Impressions: 110, Ctr: 0.055, AvgImpressionPosition: 4.9 }
     ]},
     pageStats: { value: [
-      { url: '/blog/seo', crawledDate: '2026-01-01', httpStatus: 200, inIndex: true, issues: [] }
+      { Url: '/blog/seo', Date: '/Date(1767225600000)/', HttpStatus: 200, InIndex: true }
     ]}
   }
 
@@ -31,22 +31,25 @@ describe('Bing Multi-Dimensional Extractor', () => {
     vi.resetModules()
 
     global.fetch = vi.fn().mockImplementation(async (url) => {
-      if (url.includes('/search-analytics/queries')) {
-        return { ok: true, json: async () => mockBingResponses.queries }
+      if (url.includes('GetUserSites')) {
+        return { ok: true, json: async () => ({ d: [{ Url: 'https://clodo.dev', IsVerified: true }] }), text: async () => JSON.stringify({ d: [{ Url: 'https://clodo.dev', IsVerified: true }] }) }
       }
-      if (url.includes('/search-analytics/pages')) {
-        return { ok: true, json: async () => mockBingResponses.pages }
+      if (url.includes('GetQueryStats')) {
+        return { ok: true, json: async () => ({ d: mockBingResponses.queries.value }), text: async () => JSON.stringify({ d: mockBingResponses.queries.value }) }
       }
-      if (url.includes('/search-analytics/date-series')) {
-        return { ok: true, json: async () => mockBingResponses.dateSeries }
+      if (url.includes('GetPageStats')) {
+        return { ok: true, json: async () => ({ d: mockBingResponses.pages.value }), text: async () => JSON.stringify({ d: mockBingResponses.pages.value }) }
       }
-      if (url.includes('/page-stats')) {
-        return { ok: true, json: async () => mockBingResponses.pageStats }
+      if (url.includes('GetRankAndTrafficStats')) {
+        return { ok: true, json: async () => ({ d: mockBingResponses.dateSeries.value }), text: async () => JSON.stringify({ d: mockBingResponses.dateSeries.value }) }
       }
-      if (url.includes('/traffic')) {
-        return { ok: true, json: async () => mockBingResponses.traffic }
+      if (url.includes('GetCrawlStats')) {
+        return { ok: true, json: async () => ({ d: mockBingResponses.pageStats.value }), text: async () => JSON.stringify({ d: mockBingResponses.pageStats.value }) }
       }
-      return { ok: false, status: 404 }
+      if (url.includes('GetTrafficSummary')) {
+        return { ok: true, json: async () => ({ d: mockBingResponses.traffic }), text: async () => JSON.stringify({ d: mockBingResponses.traffic }) }
+      }
+      return { ok: false, status: 404, text: async () => 'Not found' }
     })
 
     const mod = await import('../../src/extractors/bing.mjs')
@@ -64,7 +67,7 @@ describe('Bing Multi-Dimensional Extractor', () => {
 
   it('should fetch all 5 data types in parallel', async () => {
     await extractBingWebmaster(mockEnv)
-    expect(global.fetch).toHaveBeenCalledTimes(5)
+    expect(global.fetch).toHaveBeenCalledTimes(6)
   })
 
   it('should include queries with position field', async () => {
@@ -89,29 +92,32 @@ describe('Bing Multi-Dimensional Extractor', () => {
 
     expect(result.pageStats).toBeDefined()
     expect(result.pageStats.length).toBe(1)
-    expect(result.pageStats[0]).toHaveProperty('crawledDate')
+    expect(result.pageStats[0]).toHaveProperty('date')
     expect(result.pageStats[0]).toHaveProperty('httpStatus')
     expect(result.pageStats[0]).toHaveProperty('inIndex')
   })
 
   it('should handle partial API failures gracefully', async () => {
     global.fetch = vi.fn().mockImplementation(async (url) => {
-      if (url.includes('/date-series')) {
-        return { ok: false, status: 500 }
+      if (url.includes('GetUserSites')) {
+        return { ok: true, json: async () => ({ d: [{ Url: 'https://clodo.dev', IsVerified: true }] }) }
       }
-      if (url.includes('/search-analytics/queries')) {
-        return { ok: true, json: async () => mockBingResponses.queries }
+      if (url.includes('GetRankAndTrafficStats')) {
+        return { ok: false, status: 500, text: async () => 'Internal Server Error' }
       }
-      if (url.includes('/search-analytics/pages')) {
-        return { ok: true, json: async () => mockBingResponses.pages }
+      if (url.includes('GetQueryStats')) {
+        return { ok: true, json: async () => ({ d: mockBingResponses.queries.value }), text: async () => JSON.stringify({ d: mockBingResponses.queries.value }) }
       }
-      if (url.includes('/page-stats')) {
-        return { ok: true, json: async () => mockBingResponses.pageStats }
+      if (url.includes('GetPageStats')) {
+        return { ok: true, json: async () => ({ d: mockBingResponses.pages.value }), text: async () => JSON.stringify({ d: mockBingResponses.pages.value }) }
       }
-      if (url.includes('/traffic')) {
-        return { ok: true, json: async () => mockBingResponses.traffic }
+      if (url.includes('GetCrawlStats')) {
+        return { ok: true, json: async () => ({ d: mockBingResponses.pageStats.value }), text: async () => JSON.stringify({ d: mockBingResponses.pageStats.value }) }
       }
-      return { ok: false, status: 404 }
+      if (url.includes('GetTrafficSummary')) {
+        return { ok: true, json: async () => ({ d: mockBingResponses.traffic }), text: async () => JSON.stringify({ d: mockBingResponses.traffic }) }
+      }
+      return { ok: false, status: 404, text: async () => 'Not found' }
     })
 
     const result = await extractBingWebmaster(mockEnv)

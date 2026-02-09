@@ -32,11 +32,12 @@ export async function extractBingWebmaster(env) {
     console.log('[Bing] Starting multi-dimensional extraction...');
 
     // Step 2: Fetch all data in parallel
-    const [queryStats, rankTraffic, pageStats, crawlStats] = await Promise.allSettled([
+    const [queryStats, rankTraffic, pageStats, crawlStats, trafficSummary] = await Promise.allSettled([
       fetchQueryStats(apiKey, siteUrl),
       fetchRankAndTrafficStats(apiKey, siteUrl),
       fetchPageStats(apiKey, siteUrl),
-      fetchCrawlStats(apiKey, siteUrl)
+      fetchCrawlStats(apiKey, siteUrl),
+      fetchTrafficSummary(apiKey, siteUrl)
     ]);
 
     const unwrap = (r, name, fallback) => {
@@ -49,6 +50,7 @@ export async function extractBingWebmaster(env) {
     const traffic = unwrap(rankTraffic, 'rankTraffic', []);
     const pages = unwrap(pageStats, 'pageStats', []);
     const crawl = unwrap(crawlStats, 'crawlStats', []);
+    const trafficBreakdown = unwrap(trafficSummary, 'trafficSummary', { organic: 0, referral: 0, direct: 0 });
 
     // Build date series from rank/traffic stats (they come as daily entries)
     const dateSeries = traffic.map(row => ({
@@ -62,15 +64,15 @@ export async function extractBingWebmaster(env) {
       date: new Date().toISOString().split('T')[0],
       queries,
       pages,
-      traffic: summarizeTraffic(traffic),
+      traffic: trafficBreakdown,
       dateSeries,
       pageStats: crawl,
       errors: []
     };
 
     // Log any partial failures
-    [queryStats, rankTraffic, pageStats, crawlStats].forEach((r, i) => {
-      const names = ['queryStats', 'rankTraffic', 'pageStats', 'crawlStats'];
+    [queryStats, rankTraffic, pageStats, crawlStats, trafficSummary].forEach((r, i) => {
+      const names = ['queryStats', 'rankTraffic', 'pageStats', 'crawlStats', 'trafficSummary'];
       if (r.status === 'rejected') {
         result.errors.push({ source: names[i], error: r.reason?.message });
       }
@@ -231,6 +233,23 @@ async function fetchCrawlStats(apiKey, siteUrl) {
     httpStatus: row.HttpStatus || 0,
     crawlErrors: row.CrawlErrors || 0
   })).slice(0, 500);
+}
+
+/**
+ * GetTrafficSummary — traffic breakdown by source
+ * Response: { d: { OrganicClicks, ReferralClicks, DirectClicks, ... } }
+ */
+async function fetchTrafficSummary(apiKey, siteUrl) {
+  const data = await bingGet(apiKey,
+    `${BING_API_BASE}/GetTrafficSummary?siteUrl=${encodeURIComponent(siteUrl)}`
+  );
+
+  const summary = data?.d || data || {};
+  return {
+    organic: summary.OrganicClicks || summary.Organic || 0,
+    referral: summary.ReferralClicks || summary.Referral || 0,
+    direct: summary.DirectClicks || summary.Direct || 0
+  };
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
