@@ -47,6 +47,32 @@ export async function generateRecommendations(enrichedData, env) {
     // Parse and validate structured output
     const parsed = parseStructuredResponse(result.responseText);
 
+    let finalRecommendations = parsed.recommendations;
+
+    // Try AI Engine for recommendation refinement if available
+    if (env.AI_ENGINE_URL && env.AI_ENGINE_TOKEN) {
+      try {
+        const { createAiEngineClient } = await import('./ai-engine-client.mjs');
+        const aiEngine = createAiEngineClient(env);
+
+        const refined = await aiEngine.refineRecommendations(finalRecommendations, {
+          siteUrl: env.SITE_URL,
+          industry: enrichedData.metadata?.industry,
+          currentMetrics: {
+            totalClicks: enrichedData.totalClicks,
+            totalImpressions: enrichedData.totalImpressions
+          }
+        });
+
+        if (refined) {
+          finalRecommendations = refined;
+          console.log(`[AI] ✓ Recommendations refined by AI Engine`);
+        }
+      } catch (aiError) {
+        console.warn('[AI] Recommendation refinement failed, using original:', aiError.message);
+      }
+    }
+
     return {
       timestamp: new Date().toISOString(),
       version: '2.0',

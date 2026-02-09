@@ -1,6 +1,18 @@
 export class AnalyticsOrchestrator {
   constructor(env) {
     this.env = env;
+    this.aiEngine = null; // Lazy-loaded AI engine client
+  }
+
+  /**
+   * Get AI Engine client (lazy-loaded)
+   */
+  async getAiEngineClient() {
+    if (this.aiEngine === null) {
+      const { createAiEngineClient } = await import('./ai-engine-client.mjs');
+      this.aiEngine = createAiEngineClient(this.env);
+    }
+    return this.aiEngine;
   }
 
   async executeWorkflow(workflowName, params) {
@@ -181,9 +193,31 @@ export class AnalyticsOrchestrator {
         import('../analysis/trend-detector.mjs')
       ]);
 
+      // Get basic clusters using existing logic
       const clusters = clusterModule.clusterKeywords(consolidatedData);
       const opportunities = scorerModule.scoreOpportunities(consolidatedData);
       const trends = trendModule.detectTrends(consolidatedData);
+
+      // Try AI Engine for enhanced semantic clustering
+      const aiEngine = await this.getAiEngineClient();
+      const aiClusters = await aiEngine.clusterKeywords(
+        consolidatedData.queries?.map(q => q.query) || [],
+        {
+          maxClusters: 10,
+          minClusterSize: 3,
+          context: {
+            siteUrl: this.env.SITE_URL,
+            industry: consolidatedData.metadata?.industry
+          }
+        }
+      );
+
+      if (aiClusters) {
+        // Merge AI clusters with existing clusters
+        clusters.aiEnhanced = true;
+        clusters.semanticClusters = aiClusters;
+        console.log(`[Orchestrator] ✓ AI-enhanced semantic clustering: ${aiClusters.length} semantic clusters`);
+      }
 
       console.log(`[Orchestrator] ✓ Deep analysis complete — ${clusters.stats.clusterCount} clusters, ${opportunities.stats.scoredKeywords} scored keywords, ${trends.stats.alertCount} alerts`);
 
@@ -338,6 +372,24 @@ export class AnalyticsOrchestrator {
    */
   async runIntentClassification(consolidatedData) {
     try {
+      // Try AI Engine first for enhanced classification
+      const aiEngine = await this.getAiEngineClient();
+      const aiResult = await aiEngine.classifyIntents(
+        consolidatedData.queries?.map(q => q.query) || [],
+        {
+          siteUrl: this.env.SITE_URL,
+          industry: consolidatedData.metadata?.industry,
+          targetAudience: consolidatedData.metadata?.audience
+        }
+      );
+
+      if (aiResult) {
+        console.log(`[Orchestrator] ✓ AI Engine intent classification: ${aiResult.length} queries enhanced`);
+        // Merge AI results with existing data structure
+        return this.mergeIntentResults(consolidatedData, aiResult);
+      }
+
+      // Fallback to existing classification logic
       const { classifyAllQueries } = await import('./keyword-intent.mjs');
       const result = classifyAllQueries(consolidatedData);
 
@@ -410,8 +462,32 @@ export class AnalyticsOrchestrator {
 
       const result = detectAnomalies(consolidatedData, previousData);
 
+      // Enhance anomalies with AI-powered root-cause analysis
       if (result.anomalies.length > 0) {
         console.log(`[Orchestrator] ⚠ ${result.stats.total} anomalies detected (${result.stats.critical} critical, ${result.stats.warning} warning)`);
+
+        // Try AI Engine for enhanced diagnosis
+        const aiEngine = await this.getAiEngineClient();
+        const aiDiagnosis = await aiEngine.diagnoseAnomalies(
+          result.anomalies,
+          {
+            currentClicks: consolidatedData.totalClicks,
+            currentImpressions: consolidatedData.totalImpressions,
+            previousClicks: previousData?.totalClicks,
+            previousImpressions: previousData?.totalImpressions
+          }
+        );
+
+        if (aiDiagnosis) {
+          // Merge AI diagnosis into anomalies
+          result.anomalies = result.anomalies.map((anomaly, index) => ({
+            ...anomaly,
+            aiDiagnosis: aiDiagnosis[index] || null,
+            aiEnhanced: true
+          }));
+          console.log(`[Orchestrator] ✓ AI-enhanced anomaly diagnosis completed`);
+        }
+
         await storeAnomalies(result.anomalies, this.env);
       }
 
@@ -565,6 +641,46 @@ export class AnalyticsOrchestrator {
   async cancelWorkflow(workflowId) {
     // Simple implementation
     return { cancelled: true, workflowId };
+  }
+
+  /**
+   * Merge AI Engine intent results with existing data structure
+   */
+  mergeIntentResults(consolidatedData, aiClassifications) {
+    // Create enhanced result structure
+    const result = {
+      totalClassified: aiClassifications.length,
+      distribution: {
+        transactional: 0,
+        commercial: 0,
+        informational: 0,
+        navigational: 0
+      },
+      classifications: [],
+      aiEnhanced: true
+    };
+
+    // Map AI classifications to our expected format
+    aiClassifications.forEach((classification, index) => {
+      const intent = classification.intent || classification.category || 'informational';
+      const confidence = classification.confidence || classification.score || 0.8;
+
+      // Count distribution
+      if (intent.toLowerCase().includes('transactional')) result.distribution.transactional++;
+      else if (intent.toLowerCase().includes('commercial')) result.distribution.commercial++;
+      else if (intent.toLowerCase().includes('navigational')) result.distribution.navigational++;
+      else result.distribution.informational++;
+
+      result.classifications.push({
+        query: consolidatedData.queries?.[index]?.query || classification.query,
+        intent: intent,
+        confidence: confidence,
+        reasoning: classification.reasoning || classification.explanation,
+        aiEnhanced: true
+      });
+    });
+
+    return result;
   }
 }
 

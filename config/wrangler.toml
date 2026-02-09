@@ -48,7 +48,7 @@ NOTIFY_SLACK = "false"
 EMAIL_PROVIDER = "brevo"
 # AI Engine connection (set via `wrangler secret put AI_ENGINE_TOKEN`)
 # URL: set to your deployed ai-engine worker URL
-AI_ENGINE_URL = ""
+AI_ENGINE_URL = "https://ai-engine.tamylatrading.workers.dev"
 
 # Production environment (configure routes for your domain)
 [env.production]
