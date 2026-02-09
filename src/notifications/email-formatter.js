@@ -10,8 +10,11 @@
  * @returns {string} HTML email body
  */
 export function formatEmailNotification(recommendations, consolidatedData) {
-  const { summary, period } = consolidatedData;
-  
+  const summary = consolidatedData?.summary || {};
+  const period = consolidatedData?.period || {};
+  const periodStart = period.start ? new Date(period.start).toISOString().split('T')[0] : 'N/A';
+  const periodEnd = period.end ? new Date(period.end).toISOString().split('T')[0] : new Date().toISOString().split('T')[0];
+
   // Separate recommendations by priority
   const byPriority = {
     critical: recommendations.filter(r => r.priority === 'critical'),
@@ -19,6 +22,38 @@ export function formatEmailNotification(recommendations, consolidatedData) {
     medium: recommendations.filter(r => r.priority === 'medium'),
     low: recommendations.filter(r => r.priority === 'low')
   };
+
+  // Build performance metrics section (only if data exists)
+  const hasPerformanceData = summary.avgCTR || summary.avgPosition || summary.totalClicks;
+  const performanceSection = hasPerformanceData ? `
+    <div class="section">
+      <div class="section-title">📈 Current Performance</div>
+      ${summary.topPerformingPages?.length > 0 ? `
+      <div class="metric-box">
+        <div class="metric-label">Top Performing Pages</div>
+        <div class="metric-value">${summary.topPerformingPages.slice(0, 3).join(', ')}</div>
+      </div>` : ''}
+      ${summary.totalClicks ? `
+      <div class="metric-box">
+        <div class="metric-label">Total Clicks / Impressions</div>
+        <div class="metric-value">${(summary.totalClicks || 0).toLocaleString()} / ${(summary.totalImpressions || 0).toLocaleString()}</div>
+      </div>` : ''}
+      ${summary.avgCTR ? `
+      <div class="metric-box">
+        <div class="metric-label">Avg CTR</div>
+        <div class="metric-value">${(summary.avgCTR * 100).toFixed(2)}%</div>
+      </div>` : ''}
+      ${summary.avgPosition ? `
+      <div class="metric-box">
+        <div class="metric-label">Avg Position</div>
+        <div class="metric-value">#${summary.avgPosition.toFixed(1)}</div>
+      </div>` : ''}
+      ${summary.trafficTrend && summary.trafficTrend !== 'insufficient_data' ? `
+      <div class="metric-box">
+        <div class="metric-label">Traffic Trend</div>
+        <div class="metric-value">${summary.trafficTrend === 'increasing' ? '📈 Increasing' : summary.trafficTrend === 'decreasing' ? '📉 Decreasing' : '➡️ Stable'}</div>
+      </div>` : ''}
+    </div>` : '';
 
   const html = `
 <!DOCTYPE html>
@@ -48,34 +83,17 @@ export function formatEmailNotification(recommendations, consolidatedData) {
     .action-item { padding: 8px 0; font-size: 14px; }
     .action-item:before { content: "→ "; color: #667eea; font-weight: bold; }
     .footer { text-align: center; margin-top: 30px; padding-top: 20px; border-top: 1px solid #ddd; font-size: 12px; color: #999; }
+    .dashboard-link { display: inline-block; margin-top: 15px; padding: 10px 24px; background: #667eea; color: #fff; text-decoration: none; border-radius: 6px; font-weight: 600; }
   </style>
 </head>
 <body>
   <div class="container">
     <div class="header">
-      <h1>📊 Weekly SEO & Analytics Recommendations</h1>
-      <p>Week of ${period.start} to ${period.end}</p>
+      <h1>📊 Daily SEO Analytics Report</h1>
+      <p>${periodStart} to ${periodEnd} · ${recommendations.length} recommendation${recommendations.length !== 1 ? 's' : ''}</p>
     </div>
 
-    <div class="section">
-      <div class="section-title">📈 Current Performance</div>
-      <div class="metric-box">
-        <div class="metric-label">Top Performing Pages</div>
-        <div class="metric-value">${summary.topPerformingPages.slice(0, 3).join(', ')}</div>
-      </div>
-      <div class="metric-box">
-        <div class="metric-label">Avg CTR</div>
-        <div class="metric-value">${(summary.avgCTR * 100).toFixed(2)}%</div>
-      </div>
-      <div class="metric-box">
-        <div class="metric-label">Avg Position</div>
-        <div class="metric-value">#${summary.avgPosition.toFixed(1)}</div>
-      </div>
-      <div class="metric-box">
-        <div class="metric-label">Traffic Trend</div>
-        <div class="metric-value">${summary.trafficTrend === 'increasing' ? '📈 Increasing' : summary.trafficTrend === 'decreasing' ? '📉 Decreasing' : '➡️ Stable'}</div>
-      </div>
-    </div>
+    ${performanceSection}
 
     ${byPriority.critical.length > 0 ? `
     <div class="section">
@@ -93,25 +111,35 @@ export function formatEmailNotification(recommendations, consolidatedData) {
 
     ${byPriority.medium.length > 0 ? `
     <div class="section">
-      <div class="section-title">💡 Medium Priority (Next Week)</div>
+      <div class="section-title">💡 Medium Priority</div>
       ${byPriority.medium.map(rec => formatRecommendationBlock(rec)).join('')}
     </div>
     ` : ''}
 
+    ${byPriority.low.length > 0 ? `
     <div class="section">
-      <div class="section-title">🎯 Quick Wins This Week</div>
+      <div class="section-title">📋 Low Priority</div>
+      ${byPriority.low.map(rec => formatRecommendationBlock(rec)).join('')}
+    </div>
+    ` : ''}
+
+    <div class="section">
+      <div class="section-title">🎯 Quick Wins</div>
       <div class="action-items">
         ${recommendations
           .filter(r => r.priority === 'high' || r.priority === 'critical')
           .slice(0, 5)
-          .map(r => `<div class="action-item">${r.recommendations[0]?.action || 'Review recommendations'}</div>`)
-          .join('')}
+          .map(r => {
+            const action = getFirstAction(r);
+            return `<div class="action-item">${action}</div>`;
+          })
+          .join('') || '<div class="action-item">Review the full dashboard for details</div>'}
       </div>
     </div>
 
     <div class="footer">
       <p>Generated at ${new Date().toISOString().split('T')[0]}</p>
-      <p>This report is generated automatically. Contact your analytics team for questions.</p>
+      <p>View the full interactive dashboard for details, action buttons, and lifecycle tracking.</p>
     </div>
   </div>
 </body>
@@ -122,25 +150,49 @@ export function formatEmailNotification(recommendations, consolidatedData) {
 }
 
 /**
- * Format a single recommendation block
+ * Get the first actionable step from a recommendation (handles both v1 and v2 formats)
+ */
+function getFirstAction(rec) {
+  // v2 format: steps array
+  if (rec.steps?.length > 0) return rec.steps[0];
+  // v1 format: nested recommendations array
+  if (rec.recommendations?.length > 0) return rec.recommendations[0]?.action || rec.recommendations[0];
+  // Fallback
+  return rec.description || rec.title || 'Review recommendation';
+}
+
+/**
+ * Format a single recommendation block (handles both v1 and v2 formats)
  */
 function formatRecommendationBlock(recommendation) {
+  const typeLabel = recommendation.category || recommendation.type || 'seo';
+  const priorityLabel = (recommendation.priority || 'medium').toUpperCase();
+
+  // Get action steps — v2 uses steps[], v1 uses recommendations[]
+  const steps = recommendation.steps || (recommendation.recommendations || []).map(a => a.action || a);
+
   return `
-    <div class="recommendation ${recommendation.priority}">
-      <div class="rec-title">${recommendation.title}</div>
+    <div class="recommendation ${recommendation.priority || 'medium'}">
+      <div class="rec-title">${recommendation.title || 'Recommendation'}</div>
       <div>
-        <span class="rec-type">${recommendation.type}</span>
-        <span class="rec-priority">${recommendation.priority.toUpperCase()}</span>
+        <span class="rec-type">${typeLabel}</span>
+        <span class="rec-priority">${priorityLabel}</span>
+        ${recommendation.primaryPage ? `<span class="rec-type" style="margin-left:4px">📄 ${recommendation.primaryPage}</span>` : ''}
       </div>
-      <p style="margin: 10px 0; font-size: 13px;">${recommendation.description}</p>
-      ${recommendation.recommendations.length > 0 ? `
+      <p style="margin: 10px 0; font-size: 13px;">${recommendation.description || ''}</p>
+      ${steps.length > 0 ? `
         <div style="font-size: 12px; color: #555;">
-          <strong>Actions:</strong>
+          <strong>Steps:</strong>
           <ul style="margin: 5px 0; padding-left: 20px;">
-            ${recommendation.recommendations.slice(0, 2).map(a => `
-              <li>${a.action}</li>
+            ${steps.slice(0, 3).map(s => `
+              <li>${typeof s === 'string' ? s : s.action || JSON.stringify(s)}</li>
             `).join('')}
           </ul>
+        </div>
+      ` : ''}
+      ${recommendation.expectedOutcome ? `
+        <div style="font-size: 12px; color: #667eea; margin-top: 8px;">
+          <strong>Expected Impact:</strong> ${recommendation.expectedOutcome}
         </div>
       ` : ''}
     </div>
@@ -151,39 +203,64 @@ function formatRecommendationBlock(recommendation) {
  * Generate plain text version for email fallback
  */
 export function formatEmailNotificationPlainText(recommendations, consolidatedData) {
-  const { summary, period } = consolidatedData;
-  
+  const summary = consolidatedData?.summary || {};
+  const period = consolidatedData?.period || {};
+  const periodStart = period.start ? new Date(period.start).toISOString().split('T')[0] : 'N/A';
+  const periodEnd = period.end ? new Date(period.end).toISOString().split('T')[0] : new Date().toISOString().split('T')[0];
+
   let text = `
-WEEKLY SEO & ANALYTICS RECOMMENDATIONS
-Week of ${period.start} to ${period.end}
-
-CURRENT PERFORMANCE
--------------------
-Top Performing Pages: ${summary.topPerformingPages.slice(0, 3).join(', ')}
-Average CTR: ${(summary.avgCTR * 100).toFixed(2)}%
-Average Position: #${summary.avgPosition.toFixed(1)}
-Traffic Trend: ${summary.trafficTrend}
-
-CRITICAL ISSUES (ACT IMMEDIATELY)
+DAILY SEO ANALYTICS REPORT
+${periodStart} to ${periodEnd}
 `;
 
+  if (summary.avgCTR || summary.avgPosition || summary.totalClicks) {
+    text += `
+CURRENT PERFORMANCE
+-------------------`;
+    if (summary.topPerformingPages?.length > 0) {
+      text += `\nTop Performing Pages: ${summary.topPerformingPages.slice(0, 3).join(', ')}`;
+    }
+    if (summary.totalClicks) {
+      text += `\nTotal Clicks: ${(summary.totalClicks || 0).toLocaleString()}`;
+    }
+    if (summary.avgCTR) {
+      text += `\nAverage CTR: ${(summary.avgCTR * 100).toFixed(2)}%`;
+    }
+    if (summary.avgPosition) {
+      text += `\nAverage Position: #${summary.avgPosition.toFixed(1)}`;
+    }
+    if (summary.trafficTrend && summary.trafficTrend !== 'insufficient_data') {
+      text += `\nTraffic Trend: ${summary.trafficTrend}`;
+    }
+    text += '\n';
+  }
+
   const critical = recommendations.filter(r => r.priority === 'critical');
-  if (critical.length === 0) {
-    text += 'None - Great job maintaining site health!\n';
-  } else {
+  if (critical.length > 0) {
+    text += `\nCRITICAL ISSUES (ACT IMMEDIATELY)\n`;
     critical.forEach(r => {
       text += `\n• ${r.title}\n  ${r.description}\n`;
     });
   }
 
-  text += `\nHIGH PRIORITY (THIS WEEK)
-`;
   const high = recommendations.filter(r => r.priority === 'high');
-  high.forEach(r => {
-    text += `\n• ${r.title}\n  ${r.description}\n`;
-  });
+  if (high.length > 0) {
+    text += `\nHIGH PRIORITY\n`;
+    high.forEach(r => {
+      text += `\n• ${r.title}\n  ${r.description}\n`;
+    });
+  }
+
+  const medium = recommendations.filter(r => r.priority === 'medium');
+  if (medium.length > 0) {
+    text += `\nMEDIUM PRIORITY\n`;
+    medium.forEach(r => {
+      text += `\n• ${r.title}\n  ${r.description}\n`;
+    });
+  }
 
   text += `\n---\nGenerated: ${new Date().toISOString().split('T')[0]}\n`;
+  text += `View the full interactive dashboard for details.\n`;
 
   return text;
 }

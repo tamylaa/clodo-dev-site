@@ -23,7 +23,7 @@ export class AnalyticsOrchestrator {
           serpAnalysis: result.serpAnalysis
         });
         result.feedback = await this.runFeedbackLoop(result.consolidate);
-        result.notify = await this.runNotifications(result.analyze, params.contacts);
+        result.notify = await this.runNotifications(result.analyze, result.consolidate, params.contacts);
       } else if (workflowName === 'lifecycle') {
         result.lifecycle = await this.runLifecycle(params);
       } else if (workflowName === 'backfill') {
@@ -40,6 +40,8 @@ export class AnalyticsOrchestrator {
           intentAnalysis: result.intentAnalysis,
           serpAnalysis: result.serpAnalysis
         });
+        result.feedback = await this.runFeedbackLoop(result.consolidate);
+        result.notify = await this.runNotifications(result.analyze, result.consolidate, params.contacts);
       } else if (workflowName === 'notification-only') {
         result.notify = await this.runNotifications(params.analysis, params.contacts);
       }
@@ -532,7 +534,7 @@ export class AnalyticsOrchestrator {
     }
   }
 
-  async runNotifications(analysis, contacts) {
+  async runNotifications(analysis, consolidatedData, contacts) {
     const { dispatchNotifications, parseContactsFromEnv } = await import('../notifications/index.js');
 
     const notificationContacts = contacts || parseContactsFromEnv(this.env);
@@ -552,7 +554,7 @@ export class AnalyticsOrchestrator {
       }
     };
 
-    return await dispatchNotifications(this.env, analysis.recommendations, {}, contactConfig);
+    return await dispatchNotifications(this.env, analysis.recommendations, consolidatedData || {}, contactConfig);
   }
 
   async getWorkflowStatus(workflowId) {

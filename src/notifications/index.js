@@ -17,6 +17,8 @@ import { createActionTracker } from '../ai/action-tracker.mjs';
  * @param {Object} contacts - Contact configuration
  */
 export async function dispatchNotifications(env, recommendations, consolidatedData, contacts = {}) {
+  console.log(`[Notification] Dispatching to ${recommendations.length} recommendations. Channels: email=${contacts.email?.enabled && contacts.email?.recipient ? 'YES' : 'NO'}, whatsapp=${contacts.whatsapp?.enabled ? 'YES' : 'NO'}, slack=${contacts.slack?.enabled ? 'YES' : 'NO'}`);
+
   const actionTracker = createActionTracker(env);
   const results = {
     email: null,
@@ -36,6 +38,7 @@ export async function dispatchNotifications(env, recommendations, consolidatedDa
   // Email notification
   if (contacts.email?.enabled && contacts.email?.recipient) {
     try {
+      console.log(`[Notification] Preparing email for ${contacts.email.recipient} with ${recommendations.length} recommendations...`);
       const htmlBody = formatEmailNotification(recommendations, consolidatedData);
       const textBody = formatEmailNotificationPlainText(recommendations, consolidatedData);
 
@@ -43,6 +46,10 @@ export async function dispatchNotifications(env, recommendations, consolidatedDa
         provider: env.EMAIL_PROVIDER || 'brevo',
         apiKey: env.EMAIL_API_KEY
       };
+
+      if (!emailConfig.apiKey) {
+        throw new Error('EMAIL_API_KEY secret is not set');
+      }
 
       const emailResult = await sendEmailNotification(
         emailConfig,

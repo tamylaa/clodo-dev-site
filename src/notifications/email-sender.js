@@ -46,7 +46,7 @@ async function sendViaSendGrid(apiKey, recipientEmail, htmlBody, textBody) {
     body: JSON.stringify({
       personalizations: [{
         to: [{ email: recipientEmail }],
-        subject: '📊 Weekly SEO Recommendations - Clodo'
+        subject: '📊 Daily SEO Analytics Report - Clodo'
       }],
       from: {
         email: 'analytics@clodo.dev',
@@ -86,16 +86,17 @@ async function sendViaBrevo(apiKey, recipientEmail, htmlBody, textBody) {
         name: 'Clodo Analytics',
         email: 'analytics@clodo.dev'
       },
-      subject: '📊 Weekly SEO Recommendations - Clodo',
+      subject: '📊 Daily SEO Analytics Report - Clodo',
       htmlContent: htmlBody,
       textContent: textBody,
-      tags: ['analytics', 'recommendations'],
+      tags: ['analytics', 'daily-report'],
       trackingEnabled: true
     })
   });
 
   if (!response.ok) {
-    throw new Error(`Brevo error: ${response.statusText}`);
+    const errorBody = await response.text().catch(() => 'no body');
+    throw new Error(`Brevo error (${response.status}): ${response.statusText} — ${errorBody}`);
   }
 
   const data = await response.json();
@@ -109,7 +110,7 @@ async function sendViaMailgun(apiKey, domain, recipientEmail, htmlBody, textBody
   const formData = new FormData();
   formData.append('from', 'Clodo Analytics <analytics@' + domain + '>');
   formData.append('to', recipientEmail);
-  formData.append('subject', '📊 Weekly SEO Recommendations - Clodo');
+  formData.append('subject', '📊 Daily SEO Analytics Report - Clodo');
   formData.append('text', textBody);
   formData.append('html', htmlBody);
   formData.append('o:tracking', 'yes');
@@ -145,7 +146,7 @@ async function sendViaResend(apiKey, recipientEmail, htmlBody, textBody) {
     body: JSON.stringify({
       from: 'Clodo Analytics <analytics@clodo.dev>',
       to: recipientEmail,
-      subject: '📊 Weekly SEO Recommendations - Clodo',
+      subject: '📊 Daily SEO Analytics Report - Clodo',
       html: htmlBody,
       text: textBody,
       tags: [
