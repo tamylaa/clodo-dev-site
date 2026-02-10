@@ -1,0 +1,542 @@
+/**
+ * Cockpit Client-Side Scripts
+ *
+ * Handles:
+ *   - View switching (Pulse / Action / Explore)
+ *   - Priority → Action flow (guided task execution)
+ *   - Inline note modal (no browser prompt())
+ *   - Step checkbox toggling
+ *   - Page navigation (Done → Next)
+ *   - Celebration animations on completion
+ *   - Toast notifications
+ *   - Theme persistence
+ *   - Keyboard shortcuts
+ *   - Explore chart rendering
+ *   - Filter controls
+ */
+
+export function getCockpitJS() {
+  return `
+(function() {
+  'use strict';
+
+  const D = window.__cockpitData || {};
+  const ranked = D.ranked || [];
+  let currentPriority = null;
+  let currentPageIndex = 0;
+  let stepStates = {};
+
+  // ══════════════════════════════════════════════════════════════
+  // THEME
+  // ══════════════════════════════════════════════════════════════
+
+  (function initTheme() {
+    const saved = localStorage.getItem('cockpit-theme');
+    if (saved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+  })();
+
+  window.toggleCockpitTheme = function() {
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    if (isDark) {
+      document.documentElement.removeAttribute('data-theme');
+      localStorage.setItem('cockpit-theme', 'light');
+    } else {
+      document.documentElement.setAttribute('data-theme', 'dark');
+      localStorage.setItem('cockpit-theme', 'dark');
+    }
+  };
+
+
+  // ══════════════════════════════════════════════════════════════
+  // VIEW SWITCHING
+  // ══════════════════════════════════════════════════════════════
+
+  window.switchView = function(view) {
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+    const el = document.getElementById('view-' + view);
+    if (el) el.classList.add('active');
+    const tab = document.querySelector('.nav-tab[data-view="' + view + '"]');
+    if (tab) tab.classList.add('active');
+
+    // Lazy-load explore charts
+    if (view === 'explore' && !window.__exploreLoaded) {
+      renderExploreCharts();
+      window.__exploreLoaded = true;
+    }
+  };
+
+
+  // ══════════════════════════════════════════════════════════════
+  // PRIORITY → ACTION FLOW
+  // ══════════════════════════════════════════════════════════════
+
+  window.startPriority = function(id) {
+    const priority = ranked.find(p => p.id === id);
+    if (!priority) return showToast('Priority not found');
+
+    currentPriority = priority;
+    currentPageIndex = 0;
+    stepStates = {};
+
+    // Switch to action view
+    switchView('action');
+    document.getElementById('action-empty').style.display = 'none';
+    document.getElementById('action-flow').style.display = 'block';
+
+    // Set header
+    document.getElementById('action-title').textContent = priority.title;
+    document.getElementById('action-meta').textContent =
+      (priority.pageCount > 0 ? priority.pageCount + ' pages' : '') +
+      (priority.effortTime ? ' · ' + priority.effortTime : '') +
+      (priority.severity ? ' · ' + priority.severity + ' priority' : '');
+
+    renderCurrentPage();
+  };
+
+  window.startQuickWin = function(insightId, url) {
+    const priority = ranked.find(p => p.id === insightId);
+    if (!priority || !priority.pageDetails?.length) return showToast('Task not found');
+
+    currentPriority = priority;
+    // Find the page index matching the URL
+    const idx = priority.pageDetails.findIndex(pd => pd.url === url);
+    currentPageIndex = idx >= 0 ? idx : 0;
+    stepStates = {};
+
+    switchView('action');
+    document.getElementById('action-empty').style.display = 'none';
+    document.getElementById('action-flow').style.display = 'block';
+
+    document.getElementById('action-title').textContent = priority.title;
+    document.getElementById('action-meta').textContent =
+      priority.pageCount + ' pages · ' + (priority.effortTime || '');
+
+    renderCurrentPage();
+  };
+
+  function renderCurrentPage() {
+    const p = currentPriority;
+    if (!p) return;
+
+    const pages = p.pageDetails || [];
+    const total = Math.max(pages.length, 1);
+    const idx = currentPageIndex;
+
+    // Progress bar
+    const pct = total > 0 ? Math.round(((idx) / total) * 100) : 0;
+    document.getElementById('action-progress-fill').style.width = pct + '%';
+
+    // If no page details, show the insight-level actions
+    if (pages.length === 0) {
+      const card = document.getElementById('action-page-card');
+      card.innerHTML = renderInsightActions(p);
+      document.getElementById('action-done').textContent = 'Mark Complete';
+      document.getElementById('action-skip').style.display = 'none';
+      return;
+    }
+
+    // If we've gone past the last page
+    if (idx >= pages.length) {
+      allPagesComplete();
+      return;
+    }
+
+    const page = pages[idx];
+    document.getElementById('action-page-card').innerHTML = renderPageCard(page, idx, total);
+    document.getElementById('action-done').textContent =
+      idx < pages.length - 1 ? 'Done → Next Page' : 'Done — Complete!';
+    document.getElementById('action-skip').style.display = '';
+  }
+
+  function renderPageCard(page, idx, total) {
+    const url = page.url || '';
+    const path = page.path || url.replace(/^https?:\\/\\/[^/]+/, '') || '/';
+    const steps = page.whatToDo || [];
+    const problem = page.problem || '';
+    const stepKey = currentPriority.id + '::' + idx;
+
+    // Before/After sections
+    let compareHTML = '';
+    if (page.currentTitle && page.suggestedTitle) {
+      compareHTML += '<div class="apc-compare">';
+      compareHTML += '<div class="apc-compare-label">Current title</div>';
+      compareHTML += '<div class="apc-compare-box before">' + escH(page.currentTitle) + '</div>';
+      compareHTML += '</div>';
+      compareHTML += '<div class="apc-compare">';
+      compareHTML += '<div class="apc-compare-label">Suggested title <button class="copy-btn" onclick="copyText(this, \\'' + escAttr(page.suggestedTitle) + '\\')">📋 Copy</button></div>';
+      compareHTML += '<div class="apc-compare-box after">' + escH(page.suggestedTitle) + '</div>';
+      compareHTML += '</div>';
+    }
+    if (page.currentDescription && page.suggestedDescription) {
+      compareHTML += '<div class="apc-compare">';
+      compareHTML += '<div class="apc-compare-label">Current description</div>';
+      compareHTML += '<div class="apc-compare-box before">' + escH(page.currentDescription) + '</div>';
+      compareHTML += '</div>';
+      compareHTML += '<div class="apc-compare">';
+      compareHTML += '<div class="apc-compare-label">Suggested description <button class="copy-btn" onclick="copyText(this, \\'' + escAttr(page.suggestedDescription) + '\\')">📋 Copy</button></div>';
+      compareHTML += '<div class="apc-compare-box after">' + escH(page.suggestedDescription) + '</div>';
+      compareHTML += '</div>';
+    }
+
+    // Keywords
+    let kwHTML = '';
+    const kws = page.keywords || [];
+    if (kws.length > 0) {
+      kwHTML = '<div style="margin-bottom:var(--space-md)">';
+      kwHTML += '<span style="font-size:var(--text-xs);color:var(--text-tertiary);font-weight:600">RANKING KEYWORDS</span>';
+      kwHTML += '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">';
+      kws.slice(0, 8).forEach(function(kw) {
+        const q = typeof kw === 'string' ? kw : kw.query || '';
+        kwHTML += '<span style="font-size:var(--text-xs);padding:2px 8px;background:var(--bg-inset);border-radius:var(--radius-full);color:var(--text-secondary)">' + escH(q) + '</span>';
+      });
+      if (kws.length > 8) kwHTML += '<span style="font-size:var(--text-xs);color:var(--text-tertiary)">+' + (kws.length - 8) + ' more</span>';
+      kwHTML += '</div></div>';
+    }
+
+    // Metrics
+    let metricsHTML = '';
+    if (page.position || page.impressions || page.clicks !== undefined) {
+      metricsHTML = '<div style="display:flex;gap:var(--space-md);margin-bottom:var(--space-md);font-size:var(--text-xs);color:var(--text-tertiary)">';
+      if (page.position) metricsHTML += '<span>Position ' + page.position.toFixed(1) + '</span>';
+      if (page.impressions) metricsHTML += '<span>' + page.impressions.toLocaleString() + ' impressions</span>';
+      if (page.clicks !== undefined) metricsHTML += '<span>' + page.clicks + ' clicks</span>';
+      metricsHTML += '</div>';
+    }
+
+    return '<div class="apc-url"><a href="' + escH(url) + '" target="_blank" rel="noopener">' + escH(path) + '</a> <span style="font-size:var(--text-xs);color:var(--text-tertiary)">Page ' + (idx + 1) + ' of ' + total + '</span></div>'
+      + metricsHTML
+      + (problem ? '<div class="apc-problem">' + escH(problem) + '</div>' : '')
+      + kwHTML
+      + compareHTML
+      + '<div class="apc-steps">'
+      + steps.map(function(step, si) {
+          var key = stepKey + '::' + si;
+          var checked = stepStates[key] || false;
+          return '<div class="apc-step">'
+            + '<div class="apc-step-check' + (checked ? ' checked' : '') + '" onclick="toggleStep(\\'' + key + '\\', this)">' + (checked ? '✓' : '') + '</div>'
+            + '<span class="apc-step-text' + (checked ? ' checked' : '') + '">' + escH(step) + '</span></div>';
+        }).join('')
+      + '</div>'
+      + '<div class="apc-note-area"><input class="apc-note-input" placeholder="📝 Add a note about this page..." id="page-note-input"></div>';
+  }
+
+  function renderInsightActions(p) {
+    var actions = p.actions || [];
+    return '<div style="padding:var(--space-md)">'
+      + '<p style="color:var(--text-secondary);margin-bottom:var(--space-lg)">' + escH(p.why || '') + '</p>'
+      + '<div class="apc-steps">'
+      + actions.map(function(a, i) {
+          return '<div class="apc-step"><div class="apc-step-check" onclick="toggleStep(\\'action-' + i + '\\', this)"></div><span class="apc-step-text">' + escH(a) + '</span></div>';
+        }).join('')
+      + '</div></div>';
+  }
+
+  window.toggleStep = function(key, el) {
+    stepStates[key] = !stepStates[key];
+    if (stepStates[key]) {
+      el.classList.add('checked');
+      el.textContent = '✓';
+      el.nextElementSibling.classList.add('checked');
+    } else {
+      el.classList.remove('checked');
+      el.textContent = '';
+      el.nextElementSibling.classList.remove('checked');
+    }
+  };
+
+  window.actionDonePage = function() {
+    var p = currentPriority;
+    if (!p) return;
+
+    var note = document.getElementById('page-note-input')?.value || '';
+    var pages = p.pageDetails || [];
+
+    // Record status via API
+    var subId = p.id + '::page-' + currentPageIndex;
+    callAPI('POST', '/dashboard/recommendation-status', {
+      id: subId,
+      status: 'completed',
+      note: note || 'Completed from cockpit'
+    });
+
+    currentPageIndex++;
+
+    if (currentPageIndex >= pages.length || pages.length === 0) {
+      allPagesComplete();
+    } else {
+      renderCurrentPage();
+      showToast('Page marked done — ' + (pages.length - currentPageIndex) + ' remaining');
+    }
+  };
+
+  window.actionSkipPage = function() {
+    var p = currentPriority;
+    if (!p) return;
+    var pages = p.pageDetails || [];
+
+    var subId = p.id + '::page-' + currentPageIndex;
+    callAPI('POST', '/dashboard/recommendation-status', {
+      id: subId,
+      status: 'dismissed',
+      note: 'Skipped from cockpit'
+    });
+
+    currentPageIndex++;
+
+    if (currentPageIndex >= pages.length) {
+      allPagesComplete();
+    } else {
+      renderCurrentPage();
+    }
+  };
+
+  function allPagesComplete() {
+    // Mark the parent insight as completed
+    callAPI('POST', '/dashboard/recommendation-status', {
+      id: currentPriority.id,
+      status: 'completed',
+      note: 'All pages processed from cockpit'
+    });
+
+    celebrate();
+    showToast('🎉 Priority completed! Great work.');
+
+    // Return to pulse after a moment
+    setTimeout(function() {
+      currentPriority = null;
+      exitActionView();
+    }, 2000);
+  }
+
+  window.exitActionView = function() {
+    document.getElementById('action-flow').style.display = 'none';
+    document.getElementById('action-empty').style.display = '';
+    switchView('pulse');
+  };
+
+
+  // ══════════════════════════════════════════════════════════════
+  // NOTE MODAL (replaces browser prompt)
+  // ══════════════════════════════════════════════════════════════
+
+  var pendingNoteCallback = null;
+
+  window.openNoteModal = function(title, callback) {
+    document.getElementById('note-modal-title').textContent = title || 'Add a note';
+    document.getElementById('note-modal-input').value = '';
+    document.getElementById('note-modal').classList.add('open');
+    document.getElementById('note-modal-input').focus();
+    pendingNoteCallback = callback;
+  };
+
+  window.closeNoteModal = function() {
+    document.getElementById('note-modal').classList.remove('open');
+    pendingNoteCallback = null;
+  };
+
+  window.submitNote = function() {
+    var text = document.getElementById('note-modal-input').value.trim();
+    if (pendingNoteCallback) pendingNoteCallback(text);
+    closeNoteModal();
+  };
+
+
+  // ══════════════════════════════════════════════════════════════
+  // SHOW ALL PRIORITIES
+  // ══════════════════════════════════════════════════════════════
+
+  window.showAllPriorities = function() {
+    document.getElementById('priorities-all').style.display = '';
+    document.querySelector('.show-all-btn')?.style && (document.querySelector('.priorities .show-all-btn').style.display = 'none');
+  };
+
+  window.hideAllPriorities = function() {
+    document.getElementById('priorities-all').style.display = 'none';
+    var btn = document.querySelector('.priorities .show-all-btn');
+    if (btn) btn.style.display = '';
+  };
+
+
+  // ══════════════════════════════════════════════════════════════
+  // EXPLORE CHARTS
+  // ══════════════════════════════════════════════════════════════
+
+  function renderExploreCharts() {
+    // Scatter plot (SVG)
+    var scatter = D.scatter || {};
+    var points = scatter.points || [];
+    var container = document.getElementById('explore-scatter');
+    if (points.length === 0) {
+      container.innerHTML = '<p class="empty-state">No keyword data yet. Run an analysis first.</p>';
+    } else {
+      var w = 700, h = 400, pad = 50;
+      var maxImp = Math.max.apply(null, points.map(function(p) { return p.x; })) || 100;
+      var maxPos = Math.min.apply(null, points.map(function(p) { return p.y; })) || 1;
+      var svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:auto">';
+      // Axes
+      svg += '<line x1="' + pad + '" y1="' + (h - pad) + '" x2="' + (w - 20) + '" y2="' + (h - pad) + '" stroke="var(--border)" stroke-width="1"/>';
+      svg += '<line x1="' + pad + '" y1="20" x2="' + pad + '" y2="' + (h - pad) + '" stroke="var(--border)" stroke-width="1"/>';
+      svg += '<text x="' + (w / 2) + '" y="' + (h - 8) + '" text-anchor="middle" fill="var(--text-tertiary)" font-size="11">Impressions</text>';
+      svg += '<text x="14" y="' + (h / 2) + '" text-anchor="middle" fill="var(--text-tertiary)" font-size="11" transform="rotate(-90 14 ' + (h / 2) + ')">Position</text>';
+      points.forEach(function(p) {
+        var x = pad + ((p.x / maxImp) * (w - pad - 30));
+        var y = 30 + ((p.y / 50) * (h - pad - 40));
+        var col = p.y <= 3 ? 'var(--success)' : p.y <= 10 ? 'var(--sev-medium)' : p.y <= 20 ? 'var(--sev-high)' : 'var(--sev-critical)';
+        var r = Math.max(4, Math.min(10, p.x / maxImp * 12));
+        svg += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + r.toFixed(1) + '" fill="' + col + '" opacity="0.65"><title>' + escH(p.keyword || '') + ' — Pos: ' + (p.y || 0).toFixed(1) + ', Imp: ' + (p.x || 0) + '</title></circle>';
+      });
+      svg += '</svg>';
+      container.innerHTML = svg;
+    }
+
+    // Geo table
+    var geo = D.geo || {};
+    var countries = geo.countries || [];
+    var geoContainer = document.getElementById('explore-geo');
+    if (countries.length === 0) {
+      geoContainer.innerHTML = '<p class="empty-state">No geographic data available.</p>';
+    } else {
+      var table = '<table class="geo-table"><thead><tr><th>Country</th><th>Clicks</th><th>Impressions</th><th>CTR</th><th>Position</th></tr></thead><tbody>';
+      countries.slice(0, 15).forEach(function(c) {
+        table += '<tr><td>' + escH(c.country || c.name || '') + '</td><td>' + (c.clicks || 0) + '</td><td>' + (c.impressions || 0).toLocaleString() + '</td><td>' + ((c.ctr || 0) * 100).toFixed(1) + '%</td><td>' + (c.position || 0).toFixed(1) + '</td></tr>';
+      });
+      table += '</tbody></table>';
+      geoContainer.innerHTML = table;
+    }
+  }
+
+
+  // ══════════════════════════════════════════════════════════════
+  // EXPLORE FILTERS
+  // ══════════════════════════════════════════════════════════════
+
+  window.filterExplore = function(severity, btn) {
+    document.querySelectorAll('.explore-filter-bar .filter-btn').forEach(function(b) { b.classList.remove('active'); });
+    btn.classList.add('active');
+    document.querySelectorAll('.explore-row').forEach(function(row) {
+      if (severity === 'all' || row.dataset.severity === severity) {
+        row.style.display = '';
+      } else {
+        row.style.display = 'none';
+      }
+    });
+  };
+
+
+  // ══════════════════════════════════════════════════════════════
+  // REFRESH
+  // ══════════════════════════════════════════════════════════════
+
+  window.triggerRefresh = function() {
+    var btn = document.querySelector('.topbar-right .icon-btn');
+    if (btn) { btn.style.opacity = '0.5'; btn.style.pointerEvents = 'none'; }
+    showToast('Pulling fresh data…');
+    callAPI('POST', '/dashboard/trigger-analysis', null, function(ok) {
+      if (ok) {
+        showToast('Analysis complete — reloading…');
+        setTimeout(function() { location.reload(); }, 1000);
+      } else {
+        showToast('Analysis failed. Try again.');
+        if (btn) { btn.style.opacity = ''; btn.style.pointerEvents = ''; }
+      }
+    });
+  };
+
+
+  // ══════════════════════════════════════════════════════════════
+  // TOAST
+  // ══════════════════════════════════════════════════════════════
+
+  function showToast(msg) {
+    var el = document.getElementById('cockpit-toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(window.__toastTimer);
+    window.__toastTimer = setTimeout(function() { el.classList.remove('show'); }, 3000);
+  }
+  window.showToast = showToast;
+
+
+  // ══════════════════════════════════════════════════════════════
+  // CELEBRATION
+  // ══════════════════════════════════════════════════════════════
+
+  function celebrate() {
+    var container = document.getElementById('celebration');
+    container.classList.add('active');
+    container.innerHTML = '';
+    var colors = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899'];
+    for (var i = 0; i < 40; i++) {
+      var conf = document.createElement('div');
+      conf.className = 'confetti';
+      conf.style.left = (Math.random() * 100) + '%';
+      conf.style.top = '-10px';
+      conf.style.background = colors[Math.floor(Math.random() * colors.length)];
+      conf.style.animationDelay = (Math.random() * 0.5) + 's';
+      conf.style.animationDuration = (1 + Math.random()) + 's';
+      container.appendChild(conf);
+    }
+    setTimeout(function() { container.classList.remove('active'); container.innerHTML = ''; }, 2500);
+  }
+
+
+  // ══════════════════════════════════════════════════════════════
+  // COPY
+  // ══════════════════════════════════════════════════════════════
+
+  window.copyText = function(btn, text) {
+    navigator.clipboard.writeText(text).then(function() {
+      var orig = btn.textContent;
+      btn.textContent = '✓ Copied';
+      setTimeout(function() { btn.textContent = orig; }, 1500);
+    }).catch(function() {
+      showToast('Copy failed — try manually');
+    });
+  };
+
+
+  // ══════════════════════════════════════════════════════════════
+  // KEYBOARD SHORTCUTS
+  // ══════════════════════════════════════════════════════════════
+
+  document.addEventListener('keydown', function(e) {
+    // Don't capture when typing in inputs
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+
+    if (e.key === '1') switchView('pulse');
+    if (e.key === '2') switchView('action');
+    if (e.key === '3') switchView('explore');
+    if (e.key === 'Escape') {
+      if (document.getElementById('note-modal').classList.contains('open')) {
+        closeNoteModal();
+      } else if (document.getElementById('action-flow').style.display !== 'none') {
+        exitActionView();
+      }
+    }
+  });
+
+
+  // ══════════════════════════════════════════════════════════════
+  // API HELPER
+  // ══════════════════════════════════════════════════════════════
+
+  function callAPI(method, path, body, callback) {
+    var opts = { method: method, headers: { 'Content-Type': 'application/json' } };
+    if (body) opts.body = JSON.stringify(body);
+    fetch(path, opts).then(function(r) { return r.json(); }).then(function(data) {
+      if (callback) callback(data.success !== false);
+    }).catch(function() { if (callback) callback(false); });
+  }
+
+
+  // ══════════════════════════════════════════════════════════════
+  // HELPERS
+  // ══════════════════════════════════════════════════════════════
+
+  function escH(s) { var d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
+  function escAttr(s) { return (s || '').replace(/'/g, "\\\\'").replace(/"/g, '&quot;'); }
+
+})();
+`;
+}

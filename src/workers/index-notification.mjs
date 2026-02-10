@@ -302,6 +302,25 @@ async function handleVisualizationDashboard(request, env) {
   }
 }
 
+async function handleCockpit(request, env) {
+  try {
+    const { renderCockpit } = await import('../visualization/cockpit/cockpit-renderer.mjs');
+    const analyticsData = await loadLatestAnalyticsData(env);
+    const html = renderCockpit(analyticsData);
+
+    return new Response(html, {
+      headers: {
+        'Content-Type': 'text/html',
+        'Cache-Control': 'public, max-age=60'
+      }
+    });
+  } catch (error) {
+    console.error('[Cockpit] Render failed:', error);
+    // Fallback to full dashboard if cockpit fails
+    return await handleVisualizationDashboard(request, env);
+  }
+}
+
 
 // ═══════════════════════════════════════════════════════════════════
 // AUTH HELPERS
@@ -330,9 +349,13 @@ export default {
     const method = request.method;
 
     try {
-      // Health check routes
-      if ((method === 'GET' && url.pathname === '/health') ||
-          (method === 'GET' && url.pathname === '/')) {
+      // Root → redirect to cockpit
+      if (method === 'GET' && url.pathname === '/') {
+        return Response.redirect(new URL('/cockpit', request.url).toString(), 302);
+      }
+
+      // Health check route
+      if (method === 'GET' && url.pathname === '/health') {
         return await handleHealthCheck(request, env);
       }
 
@@ -369,6 +392,11 @@ export default {
       // Dashboard route — Phase 4 visualization dashboard
       if (method === 'GET' && url.pathname === '/dashboard') {
         return await handleVisualizationDashboard(request, env);
+      }
+
+      // Cockpit route — focused progressive-disclosure command center
+      if (method === 'GET' && url.pathname === '/cockpit') {
+        return await handleCockpit(request, env);
       }
 
       // Test-only routes (only available in dev/test)
