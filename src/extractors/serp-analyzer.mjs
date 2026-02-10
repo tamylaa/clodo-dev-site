@@ -486,15 +486,18 @@ function detectTitlePatterns(titles, query) {
 }
 
 function getSERPFeatureOpportunity(type, stats) {
+  const c = stats.clicks || 0;
+  const i = stats.impressions || 0;
+  const ctr = i > 0 ? ((c / i) * 100).toFixed(1) : '0.0';
   const typeMap = {
-    'RICH_RESULT': `You have rich results generating ${stats.clicks} clicks — expand structured data to more pages`,
-    'AMP_BLUE_LINK': `AMP pages getting ${stats.impressions} impressions — ensure AMP versions are optimized`,
-    'VIDEO': `Video results generating ${stats.impressions} impressions — add video schema to more pages`,
-    'REVIEW_SNIPPET': `Review snippets active — add review schema to more product/service pages`,
-    'FAQ_RICH_RESULT': `FAQ rich results active — add FAQ schema to all informational pages`,
-    'BREADCRUMB': `Breadcrumb rich results active — ensure all pages have breadcrumb schema`,
-    'SITELINKS_SEARCHBOX': `Sitelinks searchbox active — high domain authority signal`,
-    'MERCHANT_LISTINGS': `Shopping listings active — optimize product feed for more visibility`
+    'RICH_RESULT': `Rich results: ${c} clicks, ${i} impressions (${ctr}% CTR) — expand structured data to pages without schema to multiply this`,
+    'AMP_BLUE_LINK': `AMP pages: ${i} impressions, ${c} clicks — ${c === 0 ? 'AMP pages showing but not getting clicks — check titles/descriptions on AMP versions' : 'ensure all key pages have AMP versions'}`,
+    'VIDEO': `Video results: ${i} impressions, ${c} clicks — ${c === 0 ? 'videos appearing but not clicked — improve video thumbnails and titles' : 'add VideoObject schema to more pages with embedded videos'}`,
+    'REVIEW_SNIPPET': `Review snippets: ${c} clicks from ${i} impressions (${ctr}% CTR) — add Review/AggregateRating schema to all product and service pages that don't have it yet`,
+    'FAQ_RICH_RESULT': `FAQ rich results: ${c} clicks, ${i} impressions (${ctr}% CTR) — add FAQPage schema to all informational pages (each FAQ dropdown takes up 2x more SERP space)`,
+    'BREADCRUMB': `Breadcrumb rich results: ${i} impressions — helps search appearance but not a direct click driver. Ensure all pages have BreadcrumbList schema for consistent display`,
+    'SITELINKS_SEARCHBOX': `Sitelinks searchbox active (${i} impressions) — a strong domain authority signal. Focus on other SERP features for click growth`,
+    'MERCHANT_LISTINGS': `Shopping listings: ${c} clicks from ${i} impressions (${ctr}% CTR) — ${c === 0 ? 'listings showing but not converting — optimize product titles, prices, and images in your feed' : 'expand product feed coverage to all products'}`
   };
-  return typeMap[type] || `${type} feature generating ${stats.impressions} impressions — explore expansion opportunities`;
+  return typeMap[type] || `${type}: ${i} impressions, ${c} clicks (${ctr}% CTR) — explore expansion opportunities`;
 }

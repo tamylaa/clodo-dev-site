@@ -977,7 +977,7 @@ export function computeDataDrivenInsights(scatterData, pageData, sparklineData, 
   // Insight 13: SERP Feature Opportunities
   const serpData = extras.serpAnalysis;
   if (serpData?.serpFeatures?.length > 0) {
-    insights.push(buildSERPFeatureInsight(serpData));
+    insights.push(buildSERPFeatureInsight(serpData, contentInsights, lookups));
   }
 
   // Insight 14: Content Gaps (competitive)
@@ -1509,64 +1509,177 @@ function buildIntentMismatchCompetitiveInsight(intentData) {
   };
 }
 
-function buildSERPFeatureInsight(serpData) {
+function buildSERPFeatureInsight(serpData, contentInsights, lookups) {
   const features = serpData.serpFeatures || [];
   const candidates = features.filter(f =>
     f.feature?.includes('candidate') || f.feature?.includes('featured') || f.feature?.includes('people')
   );
   const existing = features.filter(f => !f.feature?.includes('candidate'));
 
+  // Cross-reference with content audit: find pages WITH and WITHOUT schema
+  const pagesWithSchema = [];
+  const pagesWithoutSchema = [];
+  if (contentInsights && Array.isArray(contentInsights)) {
+    for (const ci of contentInsights) {
+      const path = (ci.url || '').replace(/^https?:\/\/[^/]+/, '') || '/';
+      if (ci.elements?.hasSchema) {
+        pagesWithSchema.push({ url: ci.url, path, schemaTypes: ci.elements?.schemaTypes || [] });
+      } else {
+        pagesWithoutSchema.push({ url: ci.url, path, title: ci.elements?.title || path, wordCount: ci.elements?.wordCount || 0, h2Count: ci.elements?.h2Count || 0 });
+      }
+    }
+  }
+
   const pageDetails = features.slice(0, 5).map(f => {
     const featureType = (f.feature || '').toLowerCase();
+    const clicks = f.clicks || 0;
+    const impressions = f.impressions || 0;
+    const isSiteWide = f.keyword === '(site-wide)' || !f.keyword;
 
     // Build feature-type-specific, actionable steps
-    const whatToDo = [`"${f.keyword}" — ${f.feature} opportunity${f.page ? ' on ' + (f.page?.replace(/^https?:\/\/[^\/]+/, '') || f.page) : ''}`];
+    const whatToDo = [];
+
+    // Header: contextualize with real stats
+    if (isSiteWide) {
+      whatToDo.push(`${f.feature}: ${clicks} clicks from ${impressions} impressions across your site`);
+    } else {
+      whatToDo.push(`"${f.keyword}" — ${f.feature} opportunity${f.page ? ' on ' + (f.page?.replace(/^https?:\/\/[^\/]+/, '') || f.page) : ''}`);
+    }
     if (f.opportunity) whatToDo.push(f.opportunity);
 
-    if (featureType.includes('featured-snippet') || featureType.includes('featured_snippet')) {
+    // ── Feature-type-specific guidance ──
+    if (featureType.includes('review_snippet') || featureType.includes('review')) {
+      whatToDo.push('You already have review snippets working. To expand:');
+      if (pagesWithoutSchema.length > 0) {
+        const candidates = pagesWithoutSchema.filter(p =>
+          p.path.match(/product|service|pricing|review|testimonial|case.study/i) || p.wordCount > 300
+        ).slice(0, 3);
+        if (candidates.length > 0) {
+          whatToDo.push(`Add Review/AggregateRating schema to these pages: ${candidates.map(p => p.path).join(', ')}`);
+          whatToDo.push(`<script type="application/ld+json">\n{"@context":"https://schema.org","@type":"Product","name":"${candidates[0].title}","aggregateRating":{"@type":"AggregateRating","ratingValue":"4.8","reviewCount":"12"}}\n</script>`);
+        } else {
+          whatToDo.push(`All ${pagesWithoutSchema.length} pages without schema: ${pagesWithoutSchema.slice(0,3).map(p => p.path).join(', ')} — add review schema where applicable`);
+        }
+      }
+      whatToDo.push('Validate at: search.google.com/test/rich-results');
+
+    } else if (featureType.includes('faq_rich_result') || featureType.includes('faq')) {
+      whatToDo.push('FAQ rich results are working. To expand:');
+      const infoPages = pagesWithoutSchema.filter(p => p.h2Count >= 2 || p.wordCount > 400).slice(0, 3);
+      if (infoPages.length > 0) {
+        whatToDo.push(`These pages have H2s/content that qualify for FAQ schema: ${infoPages.map(p => p.path).join(', ')}`);
+        whatToDo.push('Add FAQPage schema using the existing H2 headings as questions:');
+        const samplePage = infoPages[0];
+        whatToDo.push(`<script type="application/ld+json">\n{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"[Your H2 question]","acceptedAnswer":{"@type":"Answer","text":"[Your answer]"}}]}\n</script>`);
+      }
+      whatToDo.push('Each FAQ dropdown takes ~2x more vertical space in search results');
+
+    } else if (featureType.includes('rich_result') || featureType === 'rich') {
+      whatToDo.push('Rich results active. To earn more:');
+      if (pagesWithoutSchema.length > 0) {
+        whatToDo.push(`${pagesWithoutSchema.length} pages have NO schema yet: ${pagesWithoutSchema.slice(0, 5).map(p => p.path).join(', ')}`);
+        whatToDo.push('Add the most appropriate schema type per page:');
+        whatToDo.push('• Pages with H2 questions → FAQPage schema');
+        whatToDo.push('• How-to/tutorial pages → HowTo schema');
+        whatToDo.push('• Product/service pages → Product + AggregateRating schema');
+        whatToDo.push('• Blog/article pages → Article schema');
+      }
+      if (pagesWithSchema.length > 0) {
+        whatToDo.push(`Currently ${pagesWithSchema.length} pages have schema: ${pagesWithSchema.slice(0,3).map(p => p.path).join(', ')}`);
+      }
+      whatToDo.push('Validate all at: search.google.com/test/rich-results');
+
+    } else if (featureType.includes('video')) {
+      whatToDo.push('Video results appearing. To maximize:');
+      whatToDo.push('1. Add VideoObject schema to every page with an embedded video');
+      whatToDo.push(`<script type="application/ld+json">\n{"@context":"https://schema.org","@type":"VideoObject","name":"Video Title","description":"Brief description","thumbnailUrl":"https://example.com/thumb.jpg","uploadDate":"${new Date().toISOString().split('T')[0]}"}\n</script>`);
+      whatToDo.push('2. Use eye-catching custom thumbnails (not auto-generated)');
+      if (clicks === 0 && impressions > 0) {
+        whatToDo.push(`${impressions} impressions but 0 clicks — your video titles/thumbnails aren't compelling enough. Rewrite video titles to include the search query and a benefit`);
+      }
+
+    } else if (featureType.includes('amp')) {
+      whatToDo.push('AMP pages appearing in results:');
+      if (clicks === 0 && impressions > 0) {
+        whatToDo.push(`${impressions} impressions but 0 clicks from AMP — check that AMP page titles and descriptions match the canonical versions`);
+        whatToDo.push('Verify AMP pages load correctly: search.google.com/test/amp');
+      } else {
+        whatToDo.push('Ensure all content-heavy pages have AMP versions for faster mobile loading');
+      }
+
+    } else if (featureType.includes('breadcrumb')) {
+      whatToDo.push('Breadcrumbs appearing in search — this improves click-through by showing site structure');
+      if (pagesWithoutSchema.length > 0) {
+        whatToDo.push(`${pagesWithoutSchema.length} pages may not have breadcrumb schema: ${pagesWithoutSchema.slice(0,3).map(p => p.path).join(', ')}`);
+        whatToDo.push('Add BreadcrumbList schema to ensure consistent breadcrumb display across all pages');
+      }
+
+    } else if (featureType.includes('sitelinks')) {
+      whatToDo.push('Sitelinks searchbox active — this is a strong domain authority signal from Google');
+      whatToDo.push('No action needed on sitelinks — focus on other SERP features for click growth');
+
+    } else if (featureType.includes('merchant') || featureType.includes('shopping')) {
+      whatToDo.push('Shopping/merchant listings appearing:');
+      if (clicks === 0 && impressions > 0) {
+        whatToDo.push(`${impressions} impressions but 0 clicks — optimize your product feed:`);
+        whatToDo.push('1. Use high-quality product images (white background, 800x800px+)');
+        whatToDo.push('2. Include price, availability, and brand in feed titles');
+        whatToDo.push('3. Add gtins/MPNs for better matching');
+      } else {
+        whatToDo.push('Expand product feed to cover all products and product variants');
+      }
+
+    } else if (featureType.includes('featured-snippet') || featureType.includes('featured_snippet')) {
       whatToDo.push('To win the featured snippet:');
       whatToDo.push(`1. Add an H2 that IS the question: <h2>${f.keyword}</h2>`);
       whatToDo.push('2. Answer directly in the next paragraph (40-50 words, factual)');
       whatToDo.push('3. Format as a list or table if the current snippet uses that format');
       whatToDo.push(`4. Search "${f.keyword}" — note the current snippet format and mirror it`);
+
     } else if (featureType.includes('people') || featureType.includes('paa')) {
       whatToDo.push('To appear in People Also Ask:');
       whatToDo.push('1. Add an FAQ section with 5-7 H3 questions related to this topic');
       whatToDo.push('2. Keep each answer to 40-60 words (Google prefers concise answers)');
       whatToDo.push('3. Add FAQ schema markup so Google can parse the Q&A structure');
-    } else if (featureType.includes('rich') || featureType.includes('RICH')) {
-      whatToDo.push('To earn rich results:');
-      whatToDo.push('1. Add the appropriate schema type (FAQ, HowTo, Review, Product)');
-      whatToDo.push('2. Validate at: search.google.com/test/rich-results');
-      whatToDo.push('3. Rich results increase visible size by 2-3x = more clicks at same position');
-    } else if (featureType.includes('video')) {
-      whatToDo.push('To appear in video carousel:');
-      whatToDo.push('1. Create a short (3-5 min) video covering this topic');
-      whatToDo.push('2. Host on YouTube with the keyword in the title');
-      whatToDo.push('3. Embed the video on your page + add VideoObject schema');
+
     } else {
-      whatToDo.push('Research what format this SERP feature requires and implement on your page');
+      // Unknown feature type — still contextualize with real data
+      whatToDo.push(`This is a ${f.feature} result type with ${impressions} impressions and ${clicks} clicks`);
+      if (pagesWithoutSchema.length > 0) {
+        whatToDo.push(`${pagesWithoutSchema.length} pages have no structured data — adding schema is the first step to earning more SERP features`);
+      }
+    }
+
+    // Cross-reference context: how many pages have schema vs don't
+    if (isSiteWide && pagesWithSchema.length + pagesWithoutSchema.length > 0) {
+      const total = pagesWithSchema.length + pagesWithoutSchema.length;
+      const coverage = ((pagesWithSchema.length / total) * 100).toFixed(0);
+      whatToDo.push(`Schema coverage: ${pagesWithSchema.length}/${total} pages (${coverage}%) — ${pagesWithoutSchema.length} pages still need structured data`);
     }
 
     whatToDo.push('Monitor weekly in Google Search Console → Search Appearance report');
 
     return {
-      url: f.page || f.keyword,
-      path: f.page ? (f.page.replace(/^https?:\/\/[^\/]+/, '') || f.page) : f.keyword,
-      problem: `[${f.feature}] opportunity for "${f.keyword}"`,
+      url: f.page || (isSiteWide ? null : f.keyword),
+      path: f.page ? (f.page.replace(/^https?:\/\/[^\/]+/, '') || f.page) : (isSiteWide ? '(site-wide)' : f.keyword),
+      problem: `[${f.feature}] ${isSiteWide ? clicks + ' clicks, ' + impressions + ' impressions' : 'opportunity for "' + f.keyword + '"'}`,
       whatToDo,
       effort: 'medium',
       effortTime: '30-60 min'
     };
   });
 
+  // Build a better "why" using real numbers
+  const totalSerpClicks = features.reduce((s, f) => s + (f.clicks || 0), 0);
+  const totalSerpImpressions = features.reduce((s, f) => s + (f.impressions || 0), 0);
+
   return {
     id: 'insight-serp-features',
     severity: 'high',
     title: `${features.length} SERP Feature Opportunities — Dominate Search Visually`,
-    why: `SERP features (rich snippets, featured snippets, People Also Ask, video carousels) take up 2-3x more space in search results than standard blue links. ${existing.length > 0 ? `You already appear in ${existing.length} feature types — ` : ''}${candidates.length} keywords are eligible for features you're not yet capturing. Winning these means more clicks even without ranking higher.`,
-    actions: features.slice(0, 5).map(f => `[${f.feature}] "${f.keyword}": ${f.opportunity}`),
-    evidence: `${features.length} SERP feature opportunities identified`,
+    why: `SERP features (rich snippets, featured snippets, People Also Ask) take up 2-3x more space in search results. ${existing.length > 0 ? `You already appear in ${existing.length} feature type${existing.length !== 1 ? 's' : ''} (${totalSerpClicks} clicks, ${totalSerpImpressions} impressions). ` : ''}${candidates.length > 0 ? `${candidates.length} keywords are eligible for features you're not yet capturing. ` : ''}${pagesWithoutSchema.length > 0 ? `${pagesWithoutSchema.length} pages still have no structured data — each one is a missed opportunity.` : ''}`,
+    actions: features.slice(0, 5).map(f => `[${f.feature}] ${f.keyword === '(site-wide)' ? (f.clicks || 0) + ' clicks, ' + (f.impressions || 0) + ' imp' : '"' + f.keyword + '"'}: ${f.opportunity}`),
+    evidence: `${features.length} SERP feature opportunities. Schema coverage: ${pagesWithSchema.length}/${pagesWithSchema.length + pagesWithoutSchema.length} pages.`,
     pageDetails
   };
 }
