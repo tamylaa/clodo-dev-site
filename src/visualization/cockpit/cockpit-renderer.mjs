@@ -296,7 +296,13 @@ function computeHealthScore(consolidatedData, kpiData, insights, contentInsights
     score >= 65 ? '🟡' :
     score >= 50 ? '🟠' : '🔴';
 
-  return { score, grade, emoji, breakdown };
+  const ringColor =
+    score >= 80 ? 'var(--ring-good)' :
+    score >= 65 ? 'var(--ring-ok)' :
+    score >= 50 ? 'var(--ring-ok)' :
+    score >= 35 ? 'var(--ring-warn)' : 'var(--ring-bad)';
+
+  return { score, grade, emoji, breakdown, ringColor };
 }
 
 

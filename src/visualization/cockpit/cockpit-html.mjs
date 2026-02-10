@@ -12,6 +12,13 @@ import { getCockpitJS } from './cockpit-scripts.mjs';
 
 function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
+function formatCTR(val) {
+  if (!val || val === 0) return '0%';
+  if (val < 0.1) return '< 0.1%';
+  if (val < 1) return val.toFixed(2) + '%';
+  return val.toFixed(1) + '%';
+}
+
 export function buildCockpitHTML(d) {
   const { health, kpis, ranked, quickWins, progress, meta } = d;
   const top3 = ranked.slice(0, 3);
@@ -69,7 +76,7 @@ export function buildCockpitHTML(d) {
     <div class="health-ring" data-score="${health.score}">
       <svg viewBox="0 0 120 120" class="ring-svg">
         <circle cx="60" cy="60" r="52" class="ring-bg"/>
-        <circle cx="60" cy="60" r="52" class="ring-fill" style="--score: ${health.score}"/>
+        <circle cx="60" cy="60" r="52" class="ring-fill" style="--score: ${health.score}; stroke: ${health.ringColor}"/>
       </svg>
       <div class="ring-label">
         <span class="ring-number">${health.score}</span>
@@ -82,7 +89,7 @@ export function buildCockpitHTML(d) {
   <section class="kpi-strip">
     ${renderKPICard('Clicks', kpis.clicks, kpis.clicksDelta, '')}
     ${renderKPICard('Impressions', kpis.impressions?.toLocaleString(), null, '')}
-    ${renderKPICard('CTR', kpis.ctr ? kpis.ctr.toFixed(1) + '%' : '0%', kpis.ctrDelta, '')}
+    ${renderKPICard('CTR', formatCTR(kpis.ctr), kpis.ctrDelta, '')}
     ${renderKPICard('Avg Position', kpis.position ? kpis.position.toFixed(1) : '—', kpis.positionDelta, 'lower-better')}
   </section>
 
@@ -201,6 +208,7 @@ export function buildCockpitHTML(d) {
       <button class="filter-btn" data-filter="critical" onclick="filterExplore('critical', this)">Critical</button>
       <button class="filter-btn" data-filter="high" onclick="filterExplore('high', this)">High</button>
       <button class="filter-btn" data-filter="medium" onclick="filterExplore('medium', this)">Medium</button>
+      <button class="filter-btn" data-filter="low" onclick="filterExplore('low', this)">Low</button>
     </div>
     <div class="explore-insights" id="explore-insights">
       ${ranked.map((p, i) => renderExploreRow(p, i)).join('')}
@@ -311,5 +319,5 @@ function buildClientDataJSON(d) {
     progress: d.progress,
     meta: d.meta
   };
-  return JSON.stringify(payload).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/<\//g, '<\\/');
+  return JSON.stringify(payload).replace(/<\//g, '<\\/');
 }

@@ -79,6 +79,13 @@ export function getCockpitJS() {
     currentPageIndex = 0;
     stepStates = {};
 
+    // Track the start action via API
+    callAPI('POST', '/dashboard/actions/start/' + encodeURIComponent(id), {
+      type: 'cockpit',
+      description: 'Started from cockpit: ' + priority.title,
+      title: priority.title
+    });
+
     // Switch to action view
     switchView('action');
     document.getElementById('action-empty').style.display = 'none';
@@ -196,15 +203,26 @@ export function getCockpitJS() {
 
     // Metrics
     let metricsHTML = '';
-    if (page.position || page.impressions || page.clicks !== undefined) {
+    var pos = parseFloat(page.position);
+    var imp = parseInt(page.impressions);
+    var clk = parseInt(page.clicks);
+    if (pos || imp || !isNaN(clk)) {
       metricsHTML = '<div style="display:flex;gap:var(--space-md);margin-bottom:var(--space-md);font-size:var(--text-xs);color:var(--text-tertiary)">';
-      if (page.position) metricsHTML += '<span>Position ' + page.position.toFixed(1) + '</span>';
-      if (page.impressions) metricsHTML += '<span>' + page.impressions.toLocaleString() + ' impressions</span>';
-      if (page.clicks !== undefined) metricsHTML += '<span>' + page.clicks + ' clicks</span>';
+      if (pos) metricsHTML += '<span>Position ' + pos.toFixed(1) + '</span>';
+      if (imp) metricsHTML += '<span>' + imp.toLocaleString() + ' impressions</span>';
+      if (!isNaN(clk)) metricsHTML += '<span>' + clk + ' clicks</span>';
       metricsHTML += '</div>';
     }
 
-    return '<div class="apc-url"><a href="' + escH(url) + '" target="_blank" rel="noopener">' + escH(path) + '</a> <span style="font-size:var(--text-xs);color:var(--text-tertiary)">Page ' + (idx + 1) + ' of ' + total + '</span></div>'
+    // Handle (site-wide) or non-URL entries
+    var urlHTML;
+    if (url && url.match(/^https?:\/\//)) {
+      urlHTML = '<a href="' + escH(url) + '" target="_blank" rel="noopener">' + escH(path) + '</a>';
+    } else {
+      urlHTML = '<span class="apc-scope">' + escH(path || url || 'Site-wide') + '</span>';
+    }
+
+    return '<div class="apc-url">' + urlHTML + ' <span style="font-size:var(--text-xs);color:var(--text-tertiary)">Page ' + (idx + 1) + ' of ' + total + '</span></div>'
       + metricsHTML
       + (problem ? '<div class="apc-problem">' + escH(problem) + '</div>' : '')
       + kwHTML
@@ -252,12 +270,10 @@ export function getCockpitJS() {
     var note = document.getElementById('page-note-input')?.value || '';
     var pages = p.pageDetails || [];
 
-    // Record status via API
-    var subId = p.id + '::page-' + currentPageIndex;
-    callAPI('POST', '/dashboard/recommendation-status', {
-      id: subId,
-      status: 'completed',
-      note: note || 'Completed from cockpit'
+    // Record status via API (use real dashboard action endpoints)
+    var subId = encodeURIComponent(p.id + '::page-' + currentPageIndex);
+    callAPI('POST', '/dashboard/actions/complete/' + subId, {
+      notes: note || 'Completed from cockpit'
     });
 
     currentPageIndex++;
@@ -275,11 +291,9 @@ export function getCockpitJS() {
     if (!p) return;
     var pages = p.pageDetails || [];
 
-    var subId = p.id + '::page-' + currentPageIndex;
-    callAPI('POST', '/dashboard/recommendation-status', {
-      id: subId,
-      status: 'dismissed',
-      note: 'Skipped from cockpit'
+    var subId = encodeURIComponent(p.id + '::page-' + currentPageIndex);
+    callAPI('POST', '/dashboard/actions/dismiss/' + subId, {
+      reason: 'skipped_from_cockpit'
     });
 
     currentPageIndex++;
@@ -292,11 +306,10 @@ export function getCockpitJS() {
   };
 
   function allPagesComplete() {
-    // Mark the parent insight as completed
-    callAPI('POST', '/dashboard/recommendation-status', {
-      id: currentPriority.id,
-      status: 'completed',
-      note: 'All pages processed from cockpit'
+    // Mark the parent insight as completed (use real dashboard action endpoint)
+    var parentId = encodeURIComponent(currentPriority.id);
+    callAPI('POST', '/dashboard/actions/complete/' + parentId, {
+      notes: 'All pages processed from cockpit'
     });
 
     celebrate();
@@ -392,14 +405,14 @@ export function getCockpitJS() {
 
     // Geo table
     var geo = D.geo || {};
-    var countries = geo.countries || [];
+    var geoRows = geo.rows || [];
     var geoContainer = document.getElementById('explore-geo');
-    if (countries.length === 0) {
+    if (geoRows.length === 0) {
       geoContainer.innerHTML = '<p class="empty-state">No geographic data available.</p>';
     } else {
       var table = '<table class="geo-table"><thead><tr><th>Country</th><th>Clicks</th><th>Impressions</th><th>CTR</th><th>Position</th></tr></thead><tbody>';
-      countries.slice(0, 15).forEach(function(c) {
-        table += '<tr><td>' + escH(c.country || c.name || '') + '</td><td>' + (c.clicks || 0) + '</td><td>' + (c.impressions || 0).toLocaleString() + '</td><td>' + ((c.ctr || 0) * 100).toFixed(1) + '%</td><td>' + (c.position || 0).toFixed(1) + '</td></tr>';
+      geoRows.slice(0, 15).forEach(function(c) {
+        table += '<tr><td>' + escH(c.country || '') + '</td><td>' + (c.clicks || 0) + '</td><td>' + (c.impressions || 0).toLocaleString() + '</td><td>' + ((c.avgCTR || 0) * 100).toFixed(1) + '%</td><td>' + (c.avgPosition || 0).toFixed(1) + '</td></tr>';
       });
       table += '</tbody></table>';
       geoContainer.innerHTML = table;
@@ -495,6 +508,20 @@ export function getCockpitJS() {
     });
   };
 
+  window.copySibling = function(btn) {
+    var container = btn.closest('.apc-compare');
+    var box = container ? container.querySelector('.apc-compare-box') : null;
+    var text = box ? box.textContent.trim() : '';
+    if (!text) { showToast('Nothing to copy'); return; }
+    navigator.clipboard.writeText(text).then(function() {
+      var orig = btn.textContent;
+      btn.textContent = '✓ Copied';
+      setTimeout(function() { btn.textContent = orig; }, 1500);
+    }).catch(function() {
+      showToast('Copy failed — try manually');
+    });
+  };
+
 
   // ══════════════════════════════════════════════════════════════
   // KEYBOARD SHORTCUTS
@@ -535,7 +562,7 @@ export function getCockpitJS() {
   // ══════════════════════════════════════════════════════════════
 
   function escH(s) { var d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
-  function escAttr(s) { return (s || '').replace(/'/g, "\\\\'").replace(/"/g, '&quot;'); }
+  function escAttr(s) { return (s || '').replace(/\\/g, '\\\\\').replace(/'/g, "\\\'").replace(/"/g, '&quot;'); }
 
 })();
 `;

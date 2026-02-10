@@ -237,13 +237,7 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
   stroke: var(--ring-good);
   transition: stroke-dashoffset 1.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
-.health-ring[data-score^="2"] .ring-fill,
-.health-ring[data-score^="1"] .ring-fill,
-.health-ring[data-score="0"] .ring-fill      { stroke: var(--ring-bad); }
-.health-ring[data-score^="3"] .ring-fill      { stroke: var(--ring-warn); }
-.health-ring[data-score^="4"] .ring-fill      { stroke: var(--ring-warn); }
-.health-ring[data-score^="5"] .ring-fill      { stroke: var(--ring-ok); }
-.health-ring[data-score^="6"] .ring-fill      { stroke: var(--ring-ok); }
+/* Ring color is now set via inline style from the renderer */
 
 .ring-label {
   position: absolute; top: 50%; left: 50%;
@@ -506,6 +500,7 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
 }
 .apc-url a { color: inherit; text-decoration: none; }
 .apc-url a:hover { text-decoration: underline; }
+.apc-scope { color: var(--text-secondary); font-style: italic; }
 
 .apc-problem {
   font-size: var(--text-sm);
