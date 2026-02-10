@@ -1024,21 +1024,70 @@ function buildTechnicalSEOInsight(siteIssues) {
     techIssues.push({ type: 'CTA', severity: 'medium', count: siteIssues.noCTA.length, desc: 'pages without a clear call-to-action' });
   }
 
-  const pageDetails = techIssues.map(issue => ({
-    path: `${issue.count} pages`,
-    problem: `${issue.type}: ${issue.desc}`,
-    whatToDo: issue.type === 'Mobile'
-      ? ['Add <meta name="viewport" content="width=device-width, initial-scale=1"> to all pages', 'Test with Google Mobile-Friendly Test', 'This is CRITICAL — Google uses mobile-first indexing']
-      : issue.type === 'Canonical'
-        ? ['Add <link rel="canonical"> to prevent duplicate content issues', 'Point to the preferred URL version (www vs non-www, https vs http)']
-        : issue.type === 'Social'
-          ? ['Add og:title, og:description, and og:image tags', 'Create a compelling sharing image (1200x630px)', 'Test with Facebook Sharing Debugger and Twitter Card Validator']
-          : issue.type === 'H1'
-            ? ['Add exactly one H1 heading per page', 'Make the H1 descriptive and include your primary keyword']
-            : ['Add a clear CTA above the fold', 'Add a secondary CTA at the end of content', 'Use action-oriented language: "Get Started", "Learn More", "Download Free"'],
-    effort: issue.severity === 'critical' ? 'low' : 'low',
-    effortTime: '5-10 min per page'
-  }));
+  // ── Build per-page detail cards (one card per actual affected page) ──────
+  const pageDetails = [];
+
+  // Helper to build what-to-do steps for each issue type
+  const whatToDoByType = {
+    Mobile: (p) => [
+      `Open ${p.path} and add: <meta name="viewport" content="width=device-width, initial-scale=1">`,
+      'Test with Google Mobile-Friendly Test',
+      'CRITICAL — Google uses mobile-first indexing; without this tag, the page may rank poorly on mobile searches'
+    ],
+    Canonical: (p) => [
+      `Open ${p.path} and add: <link rel="canonical" href="${p.url}">`,
+      'Point to the preferred URL version (www vs non-www, https vs http)',
+      'This prevents Google from treating URL variations as duplicate content'
+    ],
+    Social: (p) => {
+      const el = p.el || {};
+      const missing = [];
+      if (!el.ogTitle) missing.push('og:title');
+      if (!el.ogDescription) missing.push('og:description');
+      if (!el.ogImage) missing.push('og:image');
+      return [
+        `Open ${p.path} and add the missing tags: ${missing.join(', ')}`,
+        el.title ? `Suggested og:title: "${el.title}"` : 'Add an og:title matching your page title',
+        el.metaDescription ? `Suggested og:description: "${el.metaDescription}"` : 'Add an og:description matching your meta description',
+        !el.ogImage ? 'Create a sharing image (1200×630px) and set it as og:image' : null,
+        'Test with Facebook Sharing Debugger and Twitter Card Validator'
+      ].filter(Boolean);
+    },
+    H1: (p) => [
+      `Open ${p.path} and add an H1 heading`,
+      p.el?.title ? `Suggested H1: "${p.el.title}" (based on your page title)` : 'Make the H1 descriptive and include your primary keyword',
+      'Each page should have exactly one H1 that describes its main topic'
+    ],
+    CTA: (p) => [
+      `Open ${p.path} and add a clear call-to-action above the fold`,
+      'Add a secondary CTA at the end of content',
+      `Content length: ${p.el?.wordCount || '?'} words — long enough to warrant clear CTAs`,
+      'Use action-oriented language: "Get Started", "Learn More", "Download Free", "Contact Us"'
+    ]
+  };
+
+  // Flatten all issue types into per-page cards
+  const issueMap = {
+    Mobile: siteIssues.noViewport,
+    Canonical: siteIssues.noCanonical,
+    Social: siteIssues.missingOG,
+    H1: siteIssues.noH1,
+    CTA: siteIssues.noCTA
+  };
+
+  for (const issue of techIssues) {
+    const pages = issueMap[issue.type] || [];
+    for (const p of pages) {
+      pageDetails.push({
+        url: p.url,
+        path: p.path || p.url?.replace(/^https?:\/\/[^/]+/, '') || '/',
+        problem: `${issue.type}: ${issue.desc}`,
+        whatToDo: whatToDoByType[issue.type]?.(p) || [],
+        effort: 'low',
+        effortTime: '5-10 min'
+      });
+    }
+  }
 
   const totalIssueCount = techIssues.reduce((s, i) => s + i.count, 0);
 
