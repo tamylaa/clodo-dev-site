@@ -580,8 +580,14 @@ export function getCockpitJS() {
   };
 
   window.copySibling = function(btn) {
+    // Try .apc-compare context first (for before/after comparisons)
     var container = btn.closest('.apc-compare');
     var box = container ? container.querySelector('.apc-compare-box') : null;
+    // Fall back to sibling <pre> code block
+    if (!box) {
+      var parent = btn.parentElement;
+      box = parent ? parent.querySelector('pre, .apc-code-block') : null;
+    }
     var text = box ? box.textContent.trim() : '';
     if (!text) { showToast('Nothing to copy'); return; }
     navigator.clipboard.writeText(text).then(function() {

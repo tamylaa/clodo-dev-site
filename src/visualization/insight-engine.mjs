@@ -1137,24 +1137,50 @@ function buildTechnicalSEOInsight(siteIssues, lookups) {
       const el = p.el || {};
       const topKw = gsc.keywords[0];
       const ogTitle = el.title || (topKw ? topKw.query : 'Page Title');
-      const ogDesc = el.metaDescription || (el.bodyTextPreview ? el.bodyTextPreview.substring(0, 150) : '');
+      // Build a social-friendly description (conversational, not SEO-stuffed)
+      let ogDesc = '';
+      if (el.metaDescription) {
+        // Take first sentence or first 120 chars, whichever is shorter
+        const firstSentence = el.metaDescription.split(/\.\s/)[0];
+        ogDesc = firstSentence.length <= 120 ? firstSentence + '.' : el.metaDescription.substring(0, 120).trim() + '...';
+      } else if (el.bodyTextPreview) {
+        ogDesc = el.bodyTextPreview.substring(0, 120).trim() + '...';
+      }
       const missing = [];
-      if (!el.ogTitle) missing.push('og:title');
-      if (!el.ogDescription) missing.push('og:description');
-      if (!el.ogImage) missing.push('og:image');
-      return [
-        `Add these Open Graph tags to the <head> of ${p.path}:`,
-        !el.ogTitle ? `<meta property="og:title" content="${ogTitle}">` : null,
-        !el.ogDescription && ogDesc ? `<meta property="og:description" content="${ogDesc.substring(0, 155)}">` : null,
-        !el.ogDescription && !ogDesc ? `<meta property="og:description" content="Write a compelling 1-2 sentence description for social sharing">` : null,
-        !el.ogImage ? `<meta property="og:image" content="${p.url}/og-image.png">` : null,
-        `<meta property="og:url" content="${p.url}">`,
-        `<meta property="og:type" content="website">`,
-        !el.ogImage ? 'Create a 1200×630px sharing image — use Canva or similar tool' : null,
-        topKw ? `Top keyword: "${topKw.query}" (pos ${topKw.position.toFixed(1)}, ${topKw.impressions} impressions) — reflect this in your OG tags` : null,
-        gsc.totalImpressions ? `This page gets ${gsc.totalImpressions} impressions — social sharing can amplify this significantly` : null,
-        'Test at: developers.facebook.com/tools/debug/'
-      ].filter(Boolean);
+      const existing = [];
+      if (!el.ogTitle) missing.push('og:title'); else existing.push('og:title');
+      if (!el.ogDescription) missing.push('og:description'); else existing.push('og:description');
+      if (!el.ogImage) missing.push('og:image'); else existing.push('og:image');
+
+      // Build ONE combined code block with all needed tags
+      const tagLines = [];
+      tagLines.push('<!-- Open Graph Tags -->');
+      if (!el.ogTitle) tagLines.push(`<meta property="og:title" content="${ogTitle}">`);
+      if (!el.ogDescription) tagLines.push(`<meta property="og:description" content="${ogDesc || 'A brief, compelling description for social sharing'}">`);
+      if (!el.ogImage) tagLines.push('<meta property="og:image" content="https://yourdomain.com/images/og-' + (p.path || '').replace(/^\//,'').replace(/\//g, '-') + '.png">');
+      tagLines.push(`<meta property="og:url" content="${p.url}">`);
+      tagLines.push('<meta property="og:type" content="website">');
+      const combinedBlock = tagLines.join('\n');
+
+      const steps = [];
+      // Current state
+      if (existing.length) steps.push(`Already present: ${existing.join(', ')}. Missing: ${missing.join(', ')}`);
+      else steps.push(`Missing all Open Graph tags: ${missing.join(', ')}`);
+
+      // One combined code block
+      steps.push('Add this to the <head> section — copy the entire block:');
+      steps.push(combinedBlock);
+
+      // Image guidance specific to this page
+      if (!el.ogImage) {
+        const pageSlug = (p.path || '').replace(/^\//,'').replace(/\//g, ' ').trim() || 'page';
+        steps.push(`Create a 1200×630px sharing image for "${pageSlug}": use your brand colors, include the title "${ogTitle.substring(0,50)}", and add your logo. Save as og-${pageSlug.replace(/\s+/g,'-')}.png`);
+      }
+
+      if (topKw) steps.push(`This page's top keyword is "${topKw.query}" (pos ${topKw.position.toFixed(1)}, ${topKw.impressions} imp) — the OG title should include this naturally`);
+      if (gsc.totalImpressions) steps.push(`${gsc.totalImpressions} search impressions — adding OG tags means shared links show rich previews instead of blank cards`);
+      steps.push('Validate at: developers.facebook.com/tools/debug/');
+      return steps;
     },
     H1: (p, gsc) => {
       const el = p.el || {};
@@ -1171,14 +1197,60 @@ function buildTechnicalSEOInsight(siteIssues, lookups) {
     CTA: (p, gsc) => {
       const el = p.el || {};
       const topKw = gsc.keywords[0];
-      return [
-        `${p.path} has no clear call-to-action (${el.wordCount || '?'} words of content)`,
-        'Add a primary CTA above the fold. Example:',
-        topKw ? `<a href="/get-started" class="cta-button">Get Started with ${topKw.query}</a>` : '<a href="/get-started" class="cta-button">Get Started Now</a>',
-        'Add a secondary CTA at the end of content:',
-        '<div class="cta-section"><h3>Ready to take action?</h3><a href="/contact">Contact Us</a></div>',
-        gsc.totalImpressions > 20 ? `This page gets ${gsc.totalImpressions} impressions — CTAs convert visitors into customers` : null
-      ].filter(Boolean);
+      const pageTitle = el.title || el.h1s?.[0] || (topKw ? topKw.query : '');
+      // Infer page purpose from slug and title
+      const slug = (p.path || '').toLowerCase();
+      const title = (pageTitle || '').toLowerCase();
+      const combined = slug + ' ' + title;
+      let ctaText = 'Get Started';
+      let ctaHref = '#contact';
+      let ctaContext = '';
+      if (combined.match(/doc|guide|tutorial|learn|how/)) {
+        ctaText = 'Try It Now';
+        ctaHref = '#getting-started';
+        ctaContext = 'documentation/learning page';
+      } else if (combined.match(/pric|plan|buy|order/)) {
+        ctaText = 'Start Free Trial';
+        ctaHref = '#signup';
+        ctaContext = 'pricing/sales page';
+      } else if (combined.match(/blog|article|post|news/)) {
+        ctaText = 'Read More';
+        ctaHref = '#subscribe';
+        ctaContext = 'blog/content page';
+      } else if (combined.match(/about|team|company|story/)) {
+        ctaText = 'Contact Us';
+        ctaHref = '#contact';
+        ctaContext = 'about page';
+      } else if (combined.match(/feature|product|service|solution/)) {
+        ctaText = 'See How It Works';
+        ctaHref = '#demo';
+        ctaContext = 'product/feature page';
+      } else if (combined.match(/comparison|vs|alternative/)) {
+        ctaText = 'Try It Free';
+        ctaHref = '#signup';
+        ctaContext = 'comparison page';
+      } else {
+        ctaContext = 'general page';
+      }
+
+      const steps = [
+        `${p.path} (${ctaContext}, ${el.wordCount || '?'} words) — no call-to-action detected`,
+      ];
+      // Current state context
+      if (el.h1s?.[0]) steps.push(`Page heading: "${el.h1s[0]}"`);
+      if (topKw) steps.push(`Top keyword: "${topKw.query}" (pos ${topKw.position.toFixed(1)}) — ${gsc.totalImpressions || 0} impressions, ${gsc.totalClicks || 0} clicks`);
+
+      // Primary CTA — page-aware
+      steps.push(`Add a primary CTA above the fold:`);
+      steps.push(`<a href="${ctaHref}" class="cta-button">${ctaText}</a>`);
+
+      // Secondary CTA
+      steps.push('Add a secondary CTA after the main content:');
+      const h3Text = pageTitle ? `Ready to ${ctaText.toLowerCase().replace('see ', '').replace('read ', '')}?` : 'Ready to take the next step?';
+      steps.push(`<div class="cta-section"><h3>${h3Text}</h3><p>Brief value proposition here.</p><a href="${ctaHref}" class="cta-button">${ctaText}</a></div>`);
+
+      if (gsc.totalImpressions > 20) steps.push(`${gsc.totalImpressions} impressions but ${gsc.totalClicks || 0} clicks — a clear CTA helps convert visitors who find this page`);
+      return steps;
     }
   };
 
@@ -1191,6 +1263,28 @@ function buildTechnicalSEOInsight(siteIssues, lookups) {
     CTA: siteIssues.noCTA
   };
 
+  // Page-specific problem descriptions instead of generic category labels
+  const problemByType = {
+    Mobile: (p) => `No viewport meta tag — this page is not mobile-friendly`,
+    Canonical: (p) => `No canonical tag — Google may treat URL variants as duplicates`,
+    Social: (p) => {
+      const el = p.el || {};
+      const missing = [];
+      if (!el.ogTitle) missing.push('og:title');
+      if (!el.ogDescription) missing.push('og:description');
+      if (!el.ogImage) missing.push('og:image');
+      return `Missing ${missing.join(', ')} — shared links show blank previews`;
+    },
+    H1: (p) => {
+      const el = p.el || {};
+      return el.h2Count > 0 ? `No H1 heading (has ${el.h2Count} H2s — needs a primary heading)` : `No H1 heading — page has no heading hierarchy`;
+    },
+    CTA: (p) => {
+      const el = p.el || {};
+      return `No call-to-action detected (${el.wordCount || '?'} words of content, 0 CTA elements)`;
+    }
+  };
+
   for (const issue of techIssues) {
     const pages = issueMap[issue.type] || [];
     for (const p of pages) {
@@ -1198,7 +1292,7 @@ function buildTechnicalSEOInsight(siteIssues, lookups) {
       pageDetails.push({
         url: p.url,
         path: p.path || p.url?.replace(/^https?:\/\/[^/]+/, '') || '/',
-        problem: `${issue.type}: ${issue.desc}`,
+        problem: problemByType[issue.type]?.(p) || `${issue.type}: ${issue.desc}`,
         keywords: gsc.keywords,
         position: gsc.avgPosition,
         impressions: gsc.totalImpressions,
