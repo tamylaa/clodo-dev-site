@@ -383,10 +383,30 @@ export function getCockpitJS() {
   // EXPLORE CHARTS
   // ══════════════════════════════════════════════════════════════
 
+  // ── Country code mapping ──────────────────────────────────────
+  var COUNTRY_NAMES = {
+    usa:'United States',gbr:'United Kingdom',can:'Canada',aus:'Australia',deu:'Germany',
+    fra:'France',jpn:'Japan',bra:'Brazil',ind:'India',nld:'Netherlands',ita:'Italy',
+    esp:'Spain',mex:'Mexico',kor:'South Korea',idn:'Indonesia',tur:'Turkey',phl:'Philippines',
+    tha:'Thailand',vnm:'Vietnam',pol:'Poland',arg:'Argentina',col:'Colombia',zaf:'South Africa',
+    chn:'China',twn:'Taiwan',hkg:'Hong Kong',sgp:'Singapore',mys:'Malaysia',swe:'Sweden',
+    nor:'Norway',dnk:'Denmark',fin:'Finland',bel:'Belgium',aut:'Austria',che:'Switzerland',
+    irl:'Ireland',prt:'Portugal',cze:'Czechia',rou:'Romania',hun:'Hungary',grc:'Greece',
+    isr:'Israel',are:'United Arab Emirates',sau:'Saudi Arabia',egy:'Egypt',nga:'Nigeria',
+    ken:'Kenya',pak:'Pakistan',bgd:'Bangladesh',lka:'Sri Lanka',nzl:'New Zealand',
+    chl:'Chile',per:'Peru',ukr:'Ukraine',rus:'Russia',bgr:'Bulgaria',hrv:'Croatia',
+    srb:'Serbia',svk:'Slovakia',svn:'Slovenia',ltu:'Lithuania',lva:'Latvia',est:'Estonia'
+  };
+  function countryName(code) {
+    if (!code) return 'Unknown';
+    var lower = code.toLowerCase();
+    return COUNTRY_NAMES[lower] || code.toUpperCase();
+  }
+
   function renderExploreCharts() {
     // Sparklines
     var sparklines = D.sparklines || {};
-    var sparkKws = sparklines.keywords || [];
+    var sparkKws = sparklines.sparklines || sparklines.keywords || [];
     var sparkContainer = document.getElementById('explore-sparklines');
     if (sparkContainer) {
       if (sparkKws.length === 0) {
@@ -413,7 +433,7 @@ export function getCockpitJS() {
             miniSvg = '<svg viewBox="0 0 ' + sw + ' ' + sh + '" class="spark-svg"><polyline points="' + pts + '" fill="none" stroke="' + lineColor + '" stroke-width="1.5"/></svg>';
           }
           html += '<div class="spark-card ' + dirClass + '">';
-          html += '<div class="spark-kw">' + escH(kw.keyword || '') + '</div>';
+          html += '<div class="spark-kw">' + escH(kw.query || kw.keyword || '') + '</div>';
           html += '<div class="spark-middle">' + miniSvg + '</div>';
           html += '<div class="spark-pos">' + (current !== null ? current.toFixed(1) : '—') + ' <span class="spark-dir">' + dirIcon + '</span></div>';
           html += '</div>';
@@ -459,7 +479,7 @@ export function getCockpitJS() {
     } else {
       var table = '<table class="geo-table"><thead><tr><th>Country</th><th>Clicks</th><th>Impressions</th><th>CTR</th><th>Position</th></tr></thead><tbody>';
       geoRows.slice(0, 15).forEach(function(c) {
-        table += '<tr><td>' + escH(c.country || '') + '</td><td>' + (c.clicks || 0) + '</td><td>' + (c.impressions || 0).toLocaleString() + '</td><td>' + ((c.avgCTR || 0) * 100).toFixed(1) + '%</td><td>' + (c.avgPosition || 0).toFixed(1) + '</td></tr>';
+        table += '<tr><td>' + escH(countryName(c.country)) + '</td><td>' + (c.clicks || 0) + '</td><td>' + (c.impressions || 0).toLocaleString() + '</td><td>' + ((c.avgCTR || 0) * 100).toFixed(1) + '%</td><td>' + (c.avgPosition || 0).toFixed(1) + '</td></tr>';
       });
       table += '</tbody></table>';
       geoContainer.innerHTML = table;
