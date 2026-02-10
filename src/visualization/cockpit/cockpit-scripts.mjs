@@ -166,7 +166,7 @@ export function getCockpitJS() {
 
   function renderPageCard(page, idx, total) {
     const url = page.url || '';
-    const path = page.path || url.replace(/^https?:\\/\\/[^/]+/, '') || '/';
+    const path = page.path || url.replace(new RegExp('^https?://[^/]+'), '') || '/';
     const steps = page.whatToDo || [];
     const problem = page.problem || '';
     const stepKey = currentPriority.id + '::' + idx;
@@ -224,7 +224,7 @@ export function getCockpitJS() {
 
     // Handle (site-wide) or non-URL entries
     var urlHTML;
-    if (url && url.match(/^https?:\/\//)) {
+    if (url && (url.indexOf('http://') === 0 || url.indexOf('https://') === 0)) {
       urlHTML = '<a href="' + escH(url) + '" target="_blank" rel="noopener">' + escH(path) + '</a>';
     } else {
       urlHTML = '<span class="apc-scope">' + escH(path || url || 'Site-wide') + '</span>';
