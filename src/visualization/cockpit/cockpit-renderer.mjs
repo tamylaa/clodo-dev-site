@@ -91,19 +91,57 @@ export function renderCockpit(analyticsData = {}) {
   const progress = computeProgress(allInsights, aiRecs, recStatusMap);
 
   // ── Metadata ────────────────────────────────────────────────────────
+  const summary = consolidatedData?.summary || {};
+  const dimensions = consolidatedData?.metadata?.dimensions || {};
+
+  // Derive site domain from page URLs
+  const firstPage = consolidatedData?.gsc?.pages?.[0]?.page || '';
+  const siteUrl = firstPage ? new URL(firstPage).origin : '';
+  const siteDomain = siteUrl ? new URL(siteUrl).hostname : 'your site';
+
   const meta = {
     timestamp: consolidatedData?.metadata?.extractedAt
       ? new Date(consolidatedData.metadata.extractedAt).toLocaleString()
       : 'No data yet',
     gscEndDate: consolidatedData?.metadata?.gscEndDate || null,
+    dateRange: consolidatedData?.metadata?.dateRange || null,
     sourceCount: consolidatedData?.metadata?.sourceCount || 0,
-    totalInsights: allInsights.length + aiRecs.length
+    totalInsights: allInsights.length + aiRecs.length,
+    siteDomain,
+    siteUrl,
+    dimensions: {
+      queries: (dimensions.gscQueries || 0) + (dimensions.bingQueries || 0),
+      pages: dimensions.gscPages || 0,
+      countries: dimensions.cfCountries || 0
+    }
   };
+
+  // ── Summary stats for context ────────────────────────────────────────
+  const siteStats = {
+    totalPages: dimensions.gscPages || 0,
+    totalQueries: (dimensions.gscQueries || 0) + (dimensions.bingQueries || 0),
+    trafficTrend: summary.trafficTrend || 'stable',
+    topQueries: (summary.topQueries || []).slice(0, 5),
+    strikingDistance: (summary.strikingDistance || []).slice(0, 5),
+    highImpLowCtr: (summary.highImpLowCtr || []).slice(0, 5),
+    devices: consolidatedData?.deviceBreakdown || null,
+    cfVisitors: summary.cfVisitors || 0,
+    cfPageViews: summary.cfPageViews || 0,
+    cfCacheHitRate: summary.cfCacheHitRate || 0
+  };
+
+  // ── Keyword trend summary ────────────────────────────────────────────
+  const sparklines = sparklineData?.sparklines || [];
+  const improving = sparklines.filter(s => s.direction === 'improving').length;
+  const declining = sparklines.filter(s => s.direction === 'declining').length;
+  const stable = sparklines.length - improving - declining;
+  const keywordTrends = { total: sparklines.length, improving, declining, stable };
 
   return buildCockpitHTML({
     health, kpis, ranked, quickWins, progress, meta,
     allInsights, aiRecs, recStatusMap,
-    scatterData, sparklineData, geoData
+    scatterData, sparklineData, geoData,
+    siteStats, keywordTrends
   });
 }
 

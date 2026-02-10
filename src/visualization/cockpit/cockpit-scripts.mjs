@@ -98,6 +98,14 @@ export function getCockpitJS() {
       (priority.effortTime ? ' · ' + priority.effortTime : '') +
       (priority.severity ? ' · ' + priority.severity + ' priority' : '');
 
+    // Set context/explanation
+    var ctxEl = document.getElementById('action-context');
+    if (ctxEl && priority.why) {
+      ctxEl.innerHTML = '<div class="action-context-box"><strong>Why this matters:</strong> ' + escH(priority.why) + '</div>';
+    } else if (ctxEl) {
+      ctxEl.innerHTML = '';
+    }
+
     renderCurrentPage();
   };
 
@@ -171,7 +179,7 @@ export function getCockpitJS() {
       compareHTML += '<div class="apc-compare-box before">' + escH(page.currentTitle) + '</div>';
       compareHTML += '</div>';
       compareHTML += '<div class="apc-compare">';
-      compareHTML += '<div class="apc-compare-label">Suggested title <button class="copy-btn" onclick="copyText(this, \\'' + escAttr(page.suggestedTitle) + '\\')">📋 Copy</button></div>';
+      compareHTML += '<div class="apc-compare-label">Suggested title <button class="copy-btn" onclick="copySibling(this)">📋 Copy</button></div>';
       compareHTML += '<div class="apc-compare-box after">' + escH(page.suggestedTitle) + '</div>';
       compareHTML += '</div>';
     }
@@ -181,7 +189,7 @@ export function getCockpitJS() {
       compareHTML += '<div class="apc-compare-box before">' + escH(page.currentDescription) + '</div>';
       compareHTML += '</div>';
       compareHTML += '<div class="apc-compare">';
-      compareHTML += '<div class="apc-compare-label">Suggested description <button class="copy-btn" onclick="copyText(this, \\'' + escAttr(page.suggestedDescription) + '\\')">📋 Copy</button></div>';
+      compareHTML += '<div class="apc-compare-label">Suggested description <button class="copy-btn" onclick="copySibling(this)">📋 Copy</button></div>';
       compareHTML += '<div class="apc-compare-box after">' + escH(page.suggestedDescription) + '</div>';
       compareHTML += '</div>';
     }
@@ -376,6 +384,45 @@ export function getCockpitJS() {
   // ══════════════════════════════════════════════════════════════
 
   function renderExploreCharts() {
+    // Sparklines
+    var sparklines = D.sparklines || {};
+    var sparkKws = sparklines.keywords || [];
+    var sparkContainer = document.getElementById('explore-sparklines');
+    if (sparkContainer) {
+      if (sparkKws.length === 0) {
+        sparkContainer.innerHTML = '<p class="empty-state">No keyword trend data yet.</p>';
+      } else {
+        var html = '<div class="sparkline-grid">';
+        sparkKws.forEach(function(kw) {
+          var dir = kw.direction || 'stable';
+          var dirClass = dir === 'improving' ? 'spark-up' : dir === 'declining' ? 'spark-down' : 'spark-stable';
+          var dirIcon = dir === 'improving' ? '↑' : dir === 'declining' ? '↓' : '→';
+          var positions = kw.positions || kw.values || [];
+          var current = positions.length > 0 ? positions[positions.length - 1] : null;
+          // Mini SVG sparkline
+          var miniSvg = '';
+          if (positions.length >= 2) {
+            var minV = Math.min.apply(null, positions);
+            var maxV = Math.max.apply(null, positions);
+            var range = maxV - minV || 1;
+            var sw = 80, sh = 24;
+            var pts = positions.map(function(v, i) {
+              return (i / (positions.length - 1) * sw).toFixed(1) + ',' + (sh - (v - minV) / range * sh).toFixed(1);
+            }).join(' ');
+            var lineColor = dir === 'improving' ? 'var(--success)' : dir === 'declining' ? 'var(--sev-critical)' : 'var(--text-tertiary)';
+            miniSvg = '<svg viewBox="0 0 ' + sw + ' ' + sh + '" class="spark-svg"><polyline points="' + pts + '" fill="none" stroke="' + lineColor + '" stroke-width="1.5"/></svg>';
+          }
+          html += '<div class="spark-card ' + dirClass + '">';
+          html += '<div class="spark-kw">' + escH(kw.keyword || '') + '</div>';
+          html += '<div class="spark-middle">' + miniSvg + '</div>';
+          html += '<div class="spark-pos">' + (current !== null ? current.toFixed(1) : '—') + ' <span class="spark-dir">' + dirIcon + '</span></div>';
+          html += '</div>';
+        });
+        html += '</div>';
+        sparkContainer.innerHTML = html;
+      }
+    }
+
     // Scatter plot (SVG)
     var scatter = D.scatter || {};
     var points = scatter.points || [];
@@ -562,7 +609,6 @@ export function getCockpitJS() {
   // ══════════════════════════════════════════════════════════════
 
   function escH(s) { var d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
-  function escAttr(s) { return (s || '').replace(/\\/g, '\\\\\').replace(/'/g, "\\\'").replace(/"/g, '&quot;'); }
 
 })();
 `;
