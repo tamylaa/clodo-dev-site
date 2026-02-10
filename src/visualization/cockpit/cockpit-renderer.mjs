@@ -75,6 +75,10 @@ export function renderCockpit(analyticsData = {}) {
     }
   }
 
+  // ── Executive summary (verdict + findings from insight engine) ──────
+  const verdict = computedResult?.verdict || null;
+  const findings = computedResult?.findings || [];
+
   // ── Rank priorities ─────────────────────────────────────────────────
   const allInsights = computedResult?.insights || [];
   const aiRecs = aiResult?.recommendations || [];
@@ -141,7 +145,10 @@ export function renderCockpit(analyticsData = {}) {
     health, kpis, ranked, quickWins, progress, meta,
     allInsights, aiRecs, recStatusMap,
     scatterData, sparklineData, geoData,
-    siteStats, keywordTrends
+    siteStats, keywordTrends,
+    verdict, findings,
+    contentAudit: contentAudit || null,
+    aiSummary: aiResult?.analysis?.substring?.(0, 500) || null
   });
 }
 

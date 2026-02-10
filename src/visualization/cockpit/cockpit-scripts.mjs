@@ -472,15 +472,9 @@ export function getCockpitJS() {
   // ══════════════════════════════════════════════════════════════
 
   window.filterExplore = function(severity, btn) {
-    document.querySelectorAll('.explore-filter-bar .filter-btn').forEach(function(b) { b.classList.remove('active'); });
+    document.querySelectorAll('.explore-filter-bar .filter-btn[data-type="severity"]').forEach(function(b) { b.classList.remove('active'); });
     btn.classList.add('active');
-    document.querySelectorAll('.explore-row').forEach(function(row) {
-      if (severity === 'all' || row.dataset.severity === severity) {
-        row.style.display = '';
-      } else {
-        row.style.display = 'none';
-      }
-    });
+    applyExploreFilters();
   };
 
 
@@ -568,6 +562,178 @@ export function getCockpitJS() {
       showToast('Copy failed — try manually');
     });
   };
+
+
+  // ══════════════════════════════════════════════════════════════
+  // CONTENT CRAWL
+  // ══════════════════════════════════════════════════════════════
+
+  window.triggerContentCrawl = function() {
+    showToast('Scanning pages for SEO issues…');
+    callAPI('POST', '/dashboard/crawl-content', null, function(ok) {
+      if (ok) {
+        showToast('Content scan complete — reloading…');
+        setTimeout(function() { location.reload(); }, 1500);
+      } else {
+        showToast('Content scan failed. Try again.');
+      }
+    });
+  };
+
+
+  // ══════════════════════════════════════════════════════════════
+  // EXPORT / SHARE
+  // ══════════════════════════════════════════════════════════════
+
+  window.openExportMenu = function() {
+    var menu = document.getElementById('export-menu');
+    menu.style.display = menu.style.display === 'none' ? 'flex' : 'none';
+  };
+
+  window.closeExportMenu = function() {
+    document.getElementById('export-menu').style.display = 'none';
+  };
+
+  window.exportPrint = function() {
+    closeExportMenu();
+    window.print();
+  };
+
+  window.exportJSON = function() {
+    closeExportMenu();
+    var json = JSON.stringify(D, null, 2);
+    var blob = new Blob([json], { type: 'application/json' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'visibility-cockpit-' + new Date().toISOString().split('T')[0] + '.json';
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('JSON downloaded');
+  };
+
+  window.shareURL = function() {
+    closeExportMenu();
+    navigator.clipboard.writeText(location.href).then(function() {
+      showToast('Link copied to clipboard');
+    }).catch(function() {
+      showToast('Copy failed — URL: ' + location.href);
+    });
+  };
+
+
+  // ══════════════════════════════════════════════════════════════
+  // PROGRESS NOTES (mid-task)
+  // ══════════════════════════════════════════════════════════════
+
+  window.addProgressNote = function() {
+    if (!currentPriority) return showToast('No active task');
+    openNoteModal('Add Progress Note', function(text) {
+      if (!text) return;
+      var noteId = encodeURIComponent(currentPriority.id);
+      callAPI('POST', '/dashboard/actions/progress/' + noteId, {
+        note: text,
+        source: 'cockpit',
+        page: currentPageIndex
+      }, function(ok) {
+        if (ok) showToast('Note saved');
+        else showToast('Failed to save note');
+      });
+    });
+  };
+
+
+  // ══════════════════════════════════════════════════════════════
+  // LIFECYCLE FUNNEL
+  // ══════════════════════════════════════════════════════════════
+
+  window.loadLifecycleSummary = function() {
+    var section = document.getElementById('lifecycle-section');
+    var content = document.getElementById('lifecycle-content');
+    if (section.style.display !== 'none') {
+      section.style.display = 'none';
+      return;
+    }
+    content.innerHTML = '<p class="help-text">Loading lifecycle data…</p>';
+    section.style.display = '';
+
+    fetch('/dashboard/actions/summary').then(function(r) { return r.json(); }).then(function(data) {
+      if (!data.success) { content.innerHTML = '<p class="help-text">No lifecycle data yet.</p>'; return; }
+      var s = data.summary || {};
+      var stages = [
+        { label: 'Generated', count: s.total || 0 },
+        { label: 'Viewed', count: s.viewed || 0 },
+        { label: 'In Progress', count: s.inProgress || 0 },
+        { label: 'Completed', count: s.completed || 0 },
+        { label: 'Dismissed', count: s.dismissed || 0 }
+      ];
+      var maxCount = Math.max.apply(null, stages.map(function(st) { return st.count; })) || 1;
+      var html = '<div class="lifecycle-funnel">';
+      stages.forEach(function(st) {
+        var pct = Math.round(st.count / maxCount * 100);
+        html += '<div class="lf-row"><span class="lf-label">' + st.label + '</span>';
+        html += '<div class="lf-bar-track"><div class="lf-bar-fill" style="width:' + pct + '%"></div></div>';
+        html += '<span class="lf-count">' + st.count + '</span></div>';
+      });
+      html += '</div>';
+      // KPIs
+      if (s.actionRate || s.completionRate || s.avgTimeToAction) {
+        html += '<div class="lf-kpis">';
+        if (s.actionRate != null) html += '<span class="lf-kpi"><strong>' + s.actionRate + '%</strong> Action Rate</span>';
+        if (s.completionRate != null) html += '<span class="lf-kpi"><strong>' + s.completionRate + '%</strong> Completion Rate</span>';
+        if (s.avgTimeToAction) html += '<span class="lf-kpi"><strong>' + s.avgTimeToAction + '</strong> Avg Time to Act</span>';
+        html += '</div>';
+      }
+      content.innerHTML = html;
+    }).catch(function() {
+      content.innerHTML = '<p class="help-text">Failed to load lifecycle data.</p>';
+    });
+  };
+
+
+  // ══════════════════════════════════════════════════════════════
+  // EXPLORE STATUS FILTER + SEARCH
+  // ══════════════════════════════════════════════════════════════
+
+  var activeStatusFilter = 'all';
+
+  window.filterExploreStatus = function(status, btn) {
+    // Toggle status buttons
+    document.querySelectorAll('.explore-filter-bar .filter-btn[data-type="status"]').forEach(function(b) { b.classList.remove('active'); });
+    if (activeStatusFilter === status) {
+      activeStatusFilter = 'all';
+    } else {
+      activeStatusFilter = status;
+      btn.classList.add('active');
+    }
+    applyExploreFilters();
+  };
+
+  window.searchExplore = function(text) {
+    var q = (text || '').toLowerCase();
+    document.querySelectorAll('.explore-row').forEach(function(row) {
+      var title = (row.querySelector('.er-title')?.textContent || '').toLowerCase();
+      if (!q || title.indexOf(q) >= 0) {
+        row.dataset.searchHidden = '';
+      } else {
+        row.dataset.searchHidden = 'true';
+      }
+    });
+    applyExploreFilters();
+  };
+
+  function applyExploreFilters() {
+    var sevFilter = 'all';
+    var activeSevBtn = document.querySelector('.explore-filter-bar .filter-btn[data-type="severity"].active');
+    if (activeSevBtn) sevFilter = activeSevBtn.dataset.filter;
+
+    document.querySelectorAll('.explore-row').forEach(function(row) {
+      var sevOk = sevFilter === 'all' || row.dataset.severity === sevFilter;
+      var statOk = activeStatusFilter === 'all' || row.dataset.status === activeStatusFilter;
+      var searchOk = row.dataset.searchHidden !== 'true';
+      row.style.display = (sevOk && statOk && searchOk) ? '' : 'none';
+    });
+  }
 
 
   // ══════════════════════════════════════════════════════════════

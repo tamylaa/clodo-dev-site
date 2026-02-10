@@ -20,7 +20,7 @@ function formatCTR(val) {
 }
 
 export function buildCockpitHTML(d) {
-  const { health, kpis, ranked, quickWins, progress, meta, siteStats, keywordTrends } = d;
+  const { health, kpis, ranked, quickWins, progress, meta, siteStats, keywordTrends, verdict, findings, contentAudit, aiSummary } = d;
   const top3 = ranked.slice(0, 3);
   const rest = ranked.slice(3);
   const hour = new Date().getHours();
@@ -63,7 +63,9 @@ export function buildCockpitHTML(d) {
     </button>
   </nav>
   <div class="topbar-right">
+    <button class="icon-btn" onclick="triggerContentCrawl()" title="Scan pages for SEO issues">🔍</button>
     <button class="icon-btn" onclick="triggerRefresh()" title="Pull fresh data & re-analyze">⟳</button>
+    <button class="icon-btn" onclick="openExportMenu()" title="Export / Share">↗</button>
     <button class="icon-btn" onclick="toggleCockpitTheme()" title="Toggle dark mode">◐</button>
     <a href="/dashboard" class="icon-btn" title="Full dashboard (advanced)">⊞</a>
   </div>
@@ -200,9 +202,53 @@ export function buildCockpitHTML(d) {
       <div class="progress-bar-bg">
         <div class="progress-bar-fill" style="width:${progress.pct}%"></div>
       </div>
-      <span class="progress-text">${progress.completed} of ${progress.total} tasks completed${progress.inProgress > 0 ? ' · ' + progress.inProgress + ' in progress' : ''}${progress.pct === 0 ? ' — click "Start →" on any priority to begin' : ''}</span>
+      <span class="progress-text">${progress.completed} of ${progress.total} tasks completed${progress.inProgress > 0 ? ' \u00b7 ' + progress.inProgress + ' in progress' : ''}${progress.dismissed > 0 ? ' \u00b7 ' + progress.dismissed + ' dismissed' : ''}${progress.pct === 0 ? ' \u2014 click \u201cStart \u2192\u201d on any priority to begin' : ''}</span>
+    </div>
+    <div class="progress-actions">
+      <button class="btn-small" onclick="loadLifecycleSummary()">View Lifecycle Funnel</button>
     </div>
   </section>
+
+  <!-- Lifecycle Funnel (loaded on demand) -->
+  <section class="lifecycle-section" id="lifecycle-section" style="display:none">
+    <h3 class="subsection-heading">Recommendation Lifecycle</h3>
+    <div id="lifecycle-content"></div>
+  </section>
+
+  <!-- Executive Summary -->
+  ${verdict ? `
+  <section class="exec-summary-section">
+    <h3 class="subsection-heading">Executive Summary</h3>
+    <div class="exec-verdict">${verdict}</div>
+    ${findings?.length ? `
+    <div class="exec-findings">
+      ${findings.map(f => `
+        <div class="exec-finding">
+          <span class="exec-finding-icon">${f.icon || '\u2022'}</span>
+          <div><strong>${esc(f.title || '')}</strong><br><span class="exec-finding-detail">${f.detail || ''}</span></div>
+        </div>
+      `).join('')}
+    </div>` : ''}
+  </section>` : ''}
+
+  <!-- Content Audit Summary -->
+  ${contentAudit?.pages?.length ? `
+  <section class="content-audit-section">
+    <h3 class="subsection-heading">Content Audit <span class="help-text">${contentAudit.pages.length} pages scanned</span></h3>
+    <div class="ca-grid">
+      ${contentAudit.pages.slice(0, 5).map(p => {
+        const score = p.seoScore || p.score || 0;
+        const color = score >= 80 ? 'var(--success)' : score >= 50 ? 'var(--sev-medium)' : 'var(--sev-critical)';
+        const path = (p.url || '').replace(new RegExp('^https?://[^/]+'), '') || '/';
+        return `<div class="ca-card"><span class="ca-score" style="color:${color}">${score}</span><span class="ca-path">${esc(path)}</span></div>`;
+      }).join('')}
+    </div>
+    ${contentAudit.pages.length > 5 ? '<p class="help-text">Showing top 5 of ' + contentAudit.pages.length + ' pages</p>' : ''}
+  </section>` : `
+  <section class="content-audit-section">
+    <h3 class="subsection-heading">Content Audit</h3>
+    <div class="empty-state-card"><p>No pages scanned yet.</p><button class="btn-small" onclick="triggerContentCrawl()">Scan My Pages</button></div>
+  </section>`}
 
   <!-- Data source footer -->
   <footer class="pulse-footer">
@@ -252,8 +298,7 @@ export function buildCockpitHTML(d) {
       <!-- Rendered dynamically per page -->
     </div>
     <div class="action-nav">
-      <button class="btn-secondary" id="action-skip" onclick="actionSkipPage()">Skip this page</button>
-      <button class="btn-primary" id="action-done" onclick="actionDonePage()">Done → Next Page</button>
+      <button class="btn-secondary" id="action-skip" onclick="actionSkipPage()">Skip this page</button>      <button class="btn-small" id="action-note" onclick="addProgressNote()">Add Note</button>      <button class="btn-primary" id="action-done" onclick="actionDonePage()">Done → Next Page</button>
     </div>
   </div>
 </main>
@@ -325,6 +370,14 @@ export function buildCockpitHTML(d) {
 <!-- Toast -->
 <div id="cockpit-toast" class="toast"></div>
 
+<!-- Export menu -->
+<div class="export-menu" id="export-menu" style="display:none">
+  <button onclick="exportPrint()">🖨️ Print / PDF</button>
+  <button onclick="exportJSON()">📋 Export JSON</button>
+  <button onclick="shareURL()">🔗 Copy Share Link</button>
+  <button onclick="closeExportMenu()">Cancel</button>
+</div>
+
 <!-- Celebration -->
 <div id="celebration" class="celebration"></div>
 
@@ -377,10 +430,12 @@ function renderPriorityCard(p, index) {
 
 function renderExploreRow(p, index) {
   const severityDot = p.severity === 'critical' ? '🔴' : p.severity === 'high' ? '🟠' : p.severity === 'medium' ? '🟡' : '🟢';
+  const statusLabel = p.status === 'completed' ? '\u2705' : p.status === 'acted' ? '\ud83d\udfe6' : p.status === 'dismissed' ? '\u274c' : '';
   return `
-    <div class="explore-row" data-severity="${p.severity}" data-id="${esc(p.id)}">
+    <div class="explore-row" data-severity="${p.severity}" data-status="${p.status || 'not-started'}" data-id="${esc(p.id)}">
       <span class="er-dot">${severityDot}</span>
       <span class="er-title">${esc(p.title)}</span>
+      <span class="er-status">${statusLabel}</span>
       <span class="er-pages">${p.pageCount > 0 ? p.pageCount + ' pages' : ''}</span>
       <span class="er-effort">${esc(p.effortTime)}</span>
       <button class="er-start" onclick="startPriority('${esc(p.id)}')">Start →</button>
@@ -409,7 +464,9 @@ function buildClientDataJSON(d) {
     progress: d.progress,
     meta: d.meta,
     siteStats: d.siteStats || {},
-    keywordTrends: d.keywordTrends || {}
+    keywordTrends: d.keywordTrends || {},
+    verdict: d.verdict || null,
+    aiSummary: d.aiSummary || null
   };
   return JSON.stringify(payload).replace(/<\//g, '<\\/');
 }
