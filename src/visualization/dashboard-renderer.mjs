@@ -157,6 +157,7 @@ export function renderDashboard(analyticsData = {}) {
   const actionPlanHTML = renderActionPlanHTML(recs, computedInsights, recStatusMap, renderComputedInsights, renderAIRecommendations);
   const geoTableHTML = renderGeoTable(geoData);
   const dataRange = consolidatedData?.metadata?.dateRange || 'Unknown';
+  const gscEndDate = consolidatedData?.metadata?.gscEndDate || null;
   const auditTime = contentAudit?.analyzedAt ? new Date(contentAudit.analyzedAt).toLocaleString() : 'Not audited';
   const contentAuditHTML = renderContentAuditSection(contentInsights, contentAudit);
 
@@ -180,6 +181,6 @@ export function renderDashboard(analyticsData = {}) {
     timestamp, kpiStripHTML, executiveSummaryHTML, actionPlanHTML, contentAuditHTML,
     svgScatter, svgCategories, svgPriorities, svgTimeline,
     svgGeo, geoTableHTML, svgPages, svgSparklines,
-    chartDataJSON, dataRange, auditTime, sourceBreakdown
+    chartDataJSON, dataRange, gscEndDate, auditTime, sourceBreakdown
   }, getDashboardCSS(), getDashboardJS());
 }

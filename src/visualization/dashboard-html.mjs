@@ -32,7 +32,7 @@ export function buildDashboardHTML(d, cssString, jsString) {
     <div class="header">
       <h1>📊 SEO Analytics Dashboard</h1>
       <div class="header-controls">
-        <span class="site-info">Visibility Analytics · ${d.timestamp}</span>
+        <span class="site-info">Visibility Analytics · Last analyzed: ${d.timestamp}</span>
         <div class="header-buttons">
           <button class="admin-btn admin-btn-crawl" onclick="triggerContentCrawl()" title="Crawls your website pages to read their titles, meta descriptions, and content — needed for tailored before/after rewrite suggestions">🔍 Scan My Pages</button>
           <button class="admin-btn admin-btn-crawl" onclick="triggerAnalysis()" title="Pulls fresh data from Google Search Console, Bing, and Cloudflare, then generates new AI recommendations">🚀 Pull Fresh Data &amp; AI Recs</button>
@@ -266,7 +266,7 @@ export function buildDashboardHTML(d, cssString, jsString) {
 
     <!-- Footer -->
     <div class="timestamp">
-      Dashboard generated at ${d.timestamp} · Data from ${d.dataRange} · Content audited at ${d.auditTime}
+      Last analyzed: ${d.timestamp}${d.gscEndDate ? ` · Google Search data through ${d.gscEndDate} <span style="opacity:0.7;font-size:0.85em">(Google has a 2–3 day processing delay — this is normal)</span>` : ` · Data from ${d.dataRange}`} · Content audited: ${d.auditTime} · ${d.sourceBreakdown || ''}
     </div>
 
     <!-- Reset Modal -->

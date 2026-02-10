@@ -55,6 +55,7 @@ export async function consolidateData(extractionResults, env) {
       dateRange: hasGsc && gsc.period
         ? `${gsc.period.startDate} → ${gsc.period.endDate}`
         : `Last 90 days`,
+      gscEndDate: hasGsc && gsc.period ? gsc.period.endDate : null,
       dimensions: {
         gscQueries: hasGsc ? (gsc.queries?.length || 0) : 0,
         gscPages: hasGsc ? (gsc.pages?.length || 0) : 0,
