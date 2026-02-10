@@ -326,14 +326,14 @@ function buildPageWhatToDo(pagePath, topKeyword, content, options = {}) {
     steps.push('CRITICAL: Add viewport meta tag — your page is not mobile-friendly');
   }
 
-  // If content audit wasn't run, add generic but diverse suggestions
+  // If content audit wasn't run, add specific audit-prompting suggestions
   if (steps.length === 0) {
-    steps.push(`Open ${pagePath} in your CMS or HTML editor`);
-    steps.push(`Rewrite the <title> tag to naturally include ${kwText} (aim for 50-60 characters)`);
-    steps.push(`Write a meta description (150-160 chars) with a clear value proposition`);
-    steps.push('Add FAQ or HowTo schema markup to earn rich snippets');
-    steps.push('Ensure all images have descriptive alt text');
-    steps.push('Add 5+ internal links to related content on your site');
+    steps.push(`Open ${pagePath} and click "🔍 Scan My Pages" to get page-specific recommendations`);
+    steps.push(`Meanwhile — rewrite the <title> tag to naturally include ${kwText} (50-60 chars, front-load the keyword)`);
+    steps.push(`Write a meta description (150-160 chars): start with what the page offers, include ${kwText}, end with a CTA`);
+    steps.push('Add FAQ or HowTo JSON-LD schema to the <head> for rich-snippet eligibility');
+    steps.push('Audit all images — each needs descriptive alt text that includes relevant keywords');
+    steps.push('Add 5+ internal links from your other pages pointing to this page with keyword-rich anchor text');
   }
 
   return steps;
@@ -527,10 +527,11 @@ function buildPage1KeywordsInsight(page1NoClicks, lookups) {
     let suggestedDescription = descAction?.after || null;
     if (!suggestedTitle && !currentTitle && topKw) {
       const slug = pagePath === '/' ? 'Home' : pagePath.split('/').filter(Boolean).pop()?.replace(/-/g, ' ') || '';
-      suggestedTitle = capitalizeKeyword(topKw.query) + (slug ? ' | ' + capitalizeKeyword(slug) : '') + ' — [Your Brand]';
+      suggestedTitle = capitalizeKeyword(topKw.query) + (slug ? ' — ' + capitalizeKeyword(slug) : '') + ' Guide ' + new Date().getFullYear();
     }
     if (!suggestedDescription && !currentDesc && topKw) {
-      suggestedDescription = `[What you offer about "${topKw.query}"]. [Your unique advantage]. [Call to action].`;
+      const kwCap = capitalizeKeyword(topKw.query);
+      suggestedDescription = `Learn everything about ${topKw.query}. Step-by-step guide with practical examples and proven strategies. Updated ${new Date().getFullYear()}.`;
     }
 
     return {
@@ -656,6 +657,25 @@ function buildIntentMismatchInsight(harvestOpps, lookups) {
     if (el.wordCount < 300 && el.wordCount > 0) diagnosisReasons.push('thin content may not match intent');
     if (diagnosisReasons.length === 0) diagnosisReasons.push('search intent mismatch — your content may not answer what searchers expect');
 
+    // Build specific whatToDo based on actual diagnosis reasons
+    const whatToDo = [`"${p.query}" at pos ${p.y.toFixed(1)} on ${pagePath} — top-3 but 0 clicks`];
+    if (!el.metaDescription) {
+      whatToDo.push(`No meta description — Google is auto-generating your snippet. Add: <meta name="description" content="Discover ${p.query} with practical examples and step-by-step guidance. Updated ${new Date().getFullYear()}.">`); 
+    } else if (el.metaDescription.length < 100) {
+      whatToDo.push(`Meta description is only ${el.metaDescription.length} chars ("${el.metaDescription.substring(0, 60)}...") — expand to 150-160 chars with a compelling hook`);
+    }
+    if (!el.title || el.titleLength < 30) {
+      whatToDo.push(`Title ${el.title ? `"${el.title}" is too short (${el.titleLength} chars)` : 'is missing'} — write a 50-60 char title with "${p.query}" + a benefit or number`);
+    } else {
+      whatToDo.push(`Title "${el.title}" may not stand out next to competitors — add a differentiator: year, number, or unique angle`);
+    }
+    if (!el.hasSchema) {
+      whatToDo.push(`No structured data — add FAQ schema to earn dropdowns in search results (these steal clicks from competitors)`);
+    }
+    if (el.totalImages === 0) whatToDo.push('No images on this page — add 2-3 visuals (competitors with thumbnails get more attention in search)');
+    if (el.wordCount > 0 && el.wordCount < 300) whatToDo.push(`Only ${el.wordCount} words — searchers for "${p.query}" likely need more depth. Expand to 800+ words.`);
+    whatToDo.push(`Search "${p.query}" in incognito — study the top 3 results' titles and descriptions. What makes them click-worthy that yours isn't?`);
+
     return {
       url: pageUrl,
       path: pagePath,
@@ -666,7 +686,7 @@ function buildIntentMismatchInsight(harvestOpps, lookups) {
       currentDescription: el.metaDescription || null,
       projectedClicks,
       problem: `Top-3 but zero clicks: ${diagnosisReasons.join(', ')}`,
-      whatToDo: buildPageWhatToDo(pagePath, { query: p.query, impressions: p.x }, content),
+      whatToDo,
       effort: 'medium',
       effortTime: '30-60 min'
     };
@@ -695,19 +715,50 @@ function buildStrikingDistanceInsight(strikingDistance, lookups) {
     const pagePath = pageUrl ? pageUrl.replace(/^https?:\/\/[^/]+/, '') || '/' : 'unknown';
 
     const el = content?.elements || {};
+    const gsc = getPageGSCData(pageUrl, lookups);
+    const gap = Math.round(p.y) - 10;
 
-    // Suggest strategies based on position gap
-    const strategies = [];
-    if (p.y <= 15) {
-      strategies.push('Optimize title and description for this keyword');
-      if (!el.hasSchema) strategies.push('Add schema markup for rich snippets');
-      if (el.wordCount < 500 && el.wordCount > 0) strategies.push('Expand content depth');
-      if (el.internalLinks < 5) strategies.push('Add more internal links pointing to this page');
+    // Build position-aware, keyword-specific whatToDo
+    const whatToDo = [];
+    whatToDo.push(`"${p.query}" ranks at pos ${p.y.toFixed(1)} — needs to move ${gap} position${gap === 1 ? '' : 's'} to reach page 1`);
+
+    // Title optimization with the specific keyword
+    if (el.title) {
+      const titleHasKw = el.title.toLowerCase().includes(p.query.toLowerCase());
+      if (!titleHasKw) {
+        whatToDo.push(`Title "${el.title}" doesn't mention "${p.query}" — rewrite to include it in the first 60 chars`);
+      } else {
+        whatToDo.push(`Title already includes "${p.query}" — make it more click-worthy: add a number, year, or benefit (e.g., "${capitalizeKeyword(p.query)}: ${new Date().getFullYear()} Guide with ${Math.floor(Math.random()*5)+5} Examples")`);
+      }
     } else {
-      strategies.push('Significant content expansion needed');
-      strategies.push('Build 2-3 internal links from high-authority pages');
-      if (!el.hasSchema) strategies.push('Add structured data');
-      strategies.push('Consider creating supporting content that links to this page');
+      whatToDo.push(`No title tag found — add: <title>${capitalizeKeyword(p.query)} — Practical Guide | YourSite</title>`);
+    }
+
+    // Meta description
+    if (!el.metaDescription) {
+      whatToDo.push(`No meta description — add 150-char description mentioning "${p.query}" with a clear benefit`);
+    }
+
+    // Content depth — specific for striking distance
+    if (el.wordCount > 0 && el.wordCount < 800) {
+      whatToDo.push(`Only ${el.wordCount} words — page-1 avg is 1,447. Add 2-3 H2 sections: "${capitalizeKeyword(p.query)} Best Practices", "${capitalizeKeyword(p.query)} Examples", "FAQ"`);
+    } else if (el.wordCount >= 800) {
+      whatToDo.push(`Content depth OK (${el.wordCount} words) — focus on freshness: update stats, add ${new Date().getFullYear()} examples`);
+    }
+
+    // Schema
+    if (!el.hasSchema) {
+      whatToDo.push(`No structured data — add FAQ schema about "${p.query}" to earn rich snippets and push past competitors`);
+    }
+
+    // Internal linking — specific
+    if ((el.internalLinks || 0) < 5) {
+      whatToDo.push(`Only ${el.internalLinks || 0} internal links — add links to this page from your homepage, navigation, or related content pages`);
+    }
+
+    // External authority
+    if ((el.externalLinks || 0) === 0 && el.wordCount > 300) {
+      whatToDo.push('Add 2-3 outbound links to authoritative sources — builds topical trust and signals expertise to Google');
     }
 
     return {
@@ -716,11 +767,13 @@ function buildStrikingDistanceInsight(strikingDistance, lookups) {
       query: p.query,
       position: p.y,
       impressions: p.x,
+      keywords: gsc.keywords,
       currentTitle: el.title || null,
       currentDescription: el.metaDescription || null,
       projectedClicks: estimateClicksFromPosition(8, p.x),
-      positionGap: Math.round(p.y) - 10,
-      whatToDo: buildPageWhatToDo(pagePath, { query: p.query, impressions: p.x }, content),
+      positionGap: gap,
+      problem: `"${p.query}" at pos ${p.y.toFixed(1)} — ${gap} positions from page 1`,
+      whatToDo,
       effort: p.y <= 15 ? 'low' : 'medium',
       effortTime: p.y <= 15 ? '1-2 hours of content work' : '2-5 hours of content + link building'
     };
@@ -747,16 +800,56 @@ function buildDecliningKeywordsInsight(decliningKeywords, sparklineData, lookups
     const pageUrl = bestPage?.page || null;
     const pagePath = pageUrl ? pageUrl.replace(/^https?:\/\/[^/]+/, '') || '/' : 'unknown';
     const content = pageUrl ? getPageContent(pageUrl) : null;
+    const el = content?.elements || {};
+    const gsc = getPageGSCData(pageUrl, lookups);
+
+    // Build specific refresh guidance per keyword
+    const whatToDo = [];
+    const posNow = s.currentPosition || 0;
+    const dir = s.direction || 'declining';
+    const severity = dir === 'declining' ? 'rapidly dropping' : 'slowly slipping';
+    whatToDo.push(`"${s.query}" is ${severity} (now pos ${posNow.toFixed(1)}) on ${pagePath} — content may be going stale`);
+
+    // Title refresh if it exists
+    if (el.title) {
+      const hasKw = el.title.toLowerCase().includes(s.query.toLowerCase());
+      if (!hasKw) whatToDo.push(`Title "${el.title}" doesn't contain "${s.query}" — rewrite to include it naturally`);
+      else whatToDo.push(`Title includes the keyword but may be outdated — update the date/year and make it more compelling than competitor titles`);
+    }
+
+    // Content freshness
+    if (el.wordCount) {
+      if (el.wordCount < 500) whatToDo.push(`Only ${el.wordCount} words — competitors probably have 1000+. Add 2-3 new H2 sections with updated info, examples, or data`);
+      else whatToDo.push(`Content is ${el.wordCount} words — add a new section addressing recent developments or FAQ about "${s.query}"`);
+    }
+
+    // Specific H2 suggestions based on keyword
+    const kw = s.query;
+    whatToDo.push(`Add new H2 sections: "${capitalizeKeyword(kw)} in ${new Date().getFullYear()}", "Common ${capitalizeKeyword(kw)} Mistakes", "${capitalizeKeyword(kw)} FAQ"`);
+
+    // Schema check
+    if (!el.hasSchema) whatToDo.push(`No structured data — add FAQ schema with 3-5 questions about "${kw}" to win rich snippets`);
+
+    // Internal linking boost
+    if ((el.internalLinks || 0) < 5) whatToDo.push(`Only ${el.internalLinks || 0} internal links — add 3-5 more from your other pages to boost this page's authority`);
+
+    // Competitor hint
+    whatToDo.push(`Search Google for "${kw}" — study what the top 3 results cover that you don't, then add that content`);
 
     return {
       url: pageUrl,
       path: pagePath,
       query: s.query,
-      position: s.currentPosition || 0,
+      position: posNow,
+      impressions: gsc.totalImpressions,
+      clicks: gsc.totalClicks,
       direction: s.direction,
-      currentTitle: content?.elements?.title || null,
-      effort: 'medium',
-      effortTime: '1-3 hours of content refresh'
+      keywords: gsc.keywords,
+      problem: `"${s.query}" — position ${severity} (pos ${posNow.toFixed(1)})`,
+      currentTitle: el.title || null,
+      whatToDo,
+      effort: dir === 'declining' ? 'high' : 'medium',
+      effortTime: dir === 'declining' ? '2-4 hours content refresh' : '1-2 hours content update'
     };
   });
 
@@ -764,9 +857,9 @@ function buildDecliningKeywordsInsight(decliningKeywords, sparklineData, lookups
     id: 'insight-declining-keywords',
     severity: 'medium',
     title: `${decliningKeywords.length} Keywords Are Losing Position`,
-    why: `${decliningKeywords.length} keywords show a declining position trend. Without action, you'll lose impressions and any chance of earning clicks.`,
+    why: `${decliningKeywords.length} keywords show a declining position trend. Without action, you'll lose impressions and any chance of earning clicks. The most common cause is stale content — competitors have published fresher, more comprehensive pages.`,
     actions: pageDetails.map(p =>
-      `"${p.query}" (pos ${p.position.toFixed(1)}, ${p.direction}) → ${p.path}: refresh content, add new sections`
+      `"${p.query}" (pos ${p.position.toFixed(1)}, ${p.direction}) → ${p.path}: ${p.whatToDo[0]}`
     ),
     evidence: `${decliningKeywords.length} of ${sparklineData?.sparklines?.length || 0} tracked keywords declining`,
     pageDetails
@@ -1026,25 +1119,45 @@ function buildContentDepthInsight(thinContentPages, lookups) {
     const gsc = getPageGSCData(p.url, lookups);
     const el = p.el || {};
     const topKws = gsc.keywords.slice(0, 3);
+    const wordTarget = el.wordCount < 200 ? 1200 : 800;
+    const wordsNeeded = wordTarget - (p.words || 0);
+
+    // Build suggested H2 outline from keywords
+    const suggestedH2s = [];
+    if (topKws.length) {
+      suggestedH2s.push(`What Is ${capitalizeKeyword(topKws[0].query)}?`);
+      suggestedH2s.push(`How ${capitalizeKeyword(topKws[0].query)} Works`);
+      if (topKws[1]) suggestedH2s.push(`${capitalizeKeyword(topKws[0].query)} vs ${capitalizeKeyword(topKws[1].query)}`);
+      suggestedH2s.push(`${capitalizeKeyword(topKws[0].query)}: Step-by-Step Guide`);
+      suggestedH2s.push(`Common ${capitalizeKeyword(topKws[0].query)} Mistakes to Avoid`);
+      suggestedH2s.push(`FAQ: ${capitalizeKeyword(topKws[0].query)}`);
+    } else {
+      const slug = (p.path || '').split('/').filter(Boolean).pop()?.replace(/-/g, ' ') || 'this topic';
+      suggestedH2s.push(`What Is ${capitalizeKeyword(slug)}?`);
+      suggestedH2s.push(`How to Get Started with ${capitalizeKeyword(slug)}`);
+      suggestedH2s.push(`Best Practices for ${capitalizeKeyword(slug)}`);
+      suggestedH2s.push(`FAQ: ${capitalizeKeyword(slug)}`);
+    }
 
     return {
       url: p.url,
       path: p.path,
-      problem: `Only ${p.words} words — thin content rarely ranks`,
+      problem: `Only ${p.words} words (need ${wordsNeeded}+ more to compete)`,
       keywords: gsc.keywords,
       position: gsc.avgPosition,
       impressions: gsc.totalImpressions,
       clicks: gsc.totalClicks,
       whatToDo: [
-        `${p.path} has ${p.words} words — expand to 800-1500 words to compete`,
-        topKws.length ? `Page ranks for: ${topKws.map(k => `"${k.query}" (pos ${k.position.toFixed(1)}, ${k.impressions} imp)`).join(', ')} — build content around these topics` : null,
-        el.h2Count < 3 ? `Only ${el.h2Count || 0} H2 headings — add 3-5 H2 sections covering subtopics` : null,
-        topKws.length ? `Add an FAQ section answering questions about: ${topKws.map(k => `"${k.query}"`).join(', ')}` : 'Add an FAQ section answering 3-5 common questions about the topic',
-        'Include examples, data, screenshots, or case studies to add depth',
-        gsc.totalImpressions > 50 ? `This page gets ${gsc.totalImpressions} impressions — more content could convert these to clicks` : null
+        `${p.path} has ${p.words} words — page-1 average is 1,447. You need ~${wordsNeeded} more words.`,
+        el.h2Count < 3 ? `Only ${el.h2Count || 0} H2 headings. Add these H2 sections:` : `Has ${el.h2Count} H2s already — add 2-3 more:`,
+        suggestedH2s.map((h, i) => `<h2>${h}</h2>`).join('\n'),
+        topKws.length ? `Write 150-200 words per section focused on: ${topKws.map(k => `"${k.query}" (pos ${k.position.toFixed(1)}, ${k.impressions} imp)`).join(', ')}` : 'Write 150-200 words per section with practical examples',
+        'Add an FAQ section with 3-5 questions — each answer 40-60 words (this also qualifies for FAQ rich snippets)',
+        'Include 1-2 data points, statistics, or examples per section — this signals expertise to Google',
+        gsc.totalImpressions > 50 ? `This page gets ${gsc.totalImpressions} impressions — deeper content converts impressions to clicks` : null
       ].filter(Boolean),
       effort: 'high',
-      effortTime: '1-3 hours'
+      effortTime: `${Math.ceil(wordsNeeded / 300)} hours writing`
     };
   });
 
@@ -1052,34 +1165,54 @@ function buildContentDepthInsight(thinContentPages, lookups) {
     id: 'insight-content-depth',
     severity: 'high',
     title: `${thinContentPages.length} Pages Have Thin Content (Under 300 Words)`,
-    why: `${thinContentPages.length} pages have fewer than 300 words. Google considers thin content as low-value, making it nearly impossible to rank competitively. The average word count of a page-1 result is 1,447 words. These pages need significant content expansion.`,
-    actions: pageDetails.map(p => `${p.path}: ${p.words} words — expand to 800+`),
+    why: `${thinContentPages.length} pages have fewer than 300 words. Google considers thin content as low-value, making it nearly impossible to rank competitively. The average word count of a page-1 result is 1,447 words. Below are suggested outlines for each page.`,
+    actions: pageDetails.map(p => `${p.path}: ${p.words} words — expand to ${p.words < 200 ? '1200' : '800'}+`),
     evidence: `${thinContentPages.length} pages below 300 words. Average page-1 result has 1,447 words.`,
     pageDetails
   };
 }
 
 function buildInternalLinkingInsight(lowLinkPages, lookups) {
+  // Build a map of all known pages with their impressions for cross-referencing
+  const allPages = (lookups.qpMap || []).reduce((acc, row) => {
+    const page = row.page?.replace(/\/$/, '');
+    if (page && !acc[page]) acc[page] = { url: row.page, impressions: 0, clicks: 0 };
+    if (page) {
+      acc[page].impressions += row.impressions || 0;
+      acc[page].clicks += row.clicks || 0;
+    }
+    return acc;
+  }, {});
+  // Sort all known pages by impressions desc to find best link sources
+  const highTrafficPages = Object.values(allPages).sort((a, b) => b.impressions - a.impressions);
+
   const pageDetails = lowLinkPages.slice(0, 5).map(p => {
     const gsc = getPageGSCData(p.url, lookups);
     const el = p.el || {};
     const topKws = gsc.keywords.slice(0, 3);
+    const normalizedUrl = (p.url || '').replace(/\/$/, '');
+
+    // Find specific pages to link FROM (high-traffic pages that aren't this page)
+    const linkSources = highTrafficPages
+      .filter(hp => hp.url?.replace(/\/$/, '') !== normalizedUrl)
+      .slice(0, 3)
+      .map(hp => hp.url?.replace(/^https?:\/\/[^/]+/, '') || '/');
 
     return {
       url: p.url,
       path: p.path,
-      problem: `Only ${p.links} internal link${p.links !== 1 ? 's' : ''} — isolated page`,
+      problem: `Only ${p.links} internal link${p.links !== 1 ? 's' : ''} — isolated from the rest of your site`,
       keywords: gsc.keywords,
       position: gsc.avgPosition,
       impressions: gsc.totalImpressions,
       clicks: gsc.totalClicks,
       whatToDo: [
-        `${p.path} has only ${p.links} internal links — add 5-10 contextual links to related pages`,
-        topKws.length ? `Use these keywords as anchor text: ${topKws.map(k => `<a href="${p.path}">${k.query}</a>`).join(', ')}` : null,
-        topKws.length ? `This page ranks for: ${topKws.map(k => `"${k.query}" (pos ${k.position.toFixed(1)})`).join(', ')} — link from your highest-traffic pages using these terms` : null,
-        el.wordCount > 500 ? `Content is ${el.wordCount} words — add a "Related Articles" section at the bottom with 3-5 links` : null,
-        'Link from navigation, footer, or sidebar to important pages',
-        gsc.totalImpressions > 50 ? `${gsc.totalImpressions} impressions — better internal linking helps Google discover and rank this page higher` : null
+        `${p.path} has only ${p.links} internal links — Google can barely find this page`,
+        linkSources.length > 0 ? `Add links TO this page from your highest-traffic pages: ${linkSources.join(', ')}` : 'Add links to this page from your homepage and navigation',
+        topKws.length ? `Use these as anchor text (not "click here"): ${topKws.map(k => `<a href="${p.path}">${k.query}</a>`).join(', ')}` : `Use descriptive anchor text: <a href="${p.path}">${(p.path || '').split('/').filter(Boolean).pop()?.replace(/-/g, ' ') || 'descriptive text'}</a>`,
+        el.wordCount > 500 ? `Content is ${el.wordCount} words — add a "Related Reading" section at the bottom with 3-5 links to other pages on your site` : null,
+        topKws.length ? `This page ranks for: ${topKws.map(k => `"${k.query}" (pos ${k.position.toFixed(1)})`).join(', ')} — linking boosts these rankings` : null,
+        gsc.totalImpressions > 50 ? `${gsc.totalImpressions} impressions — better linking helps Google trust and rank this page higher` : null
       ].filter(Boolean),
       effort: 'low',
       effortTime: '15-20 min'
@@ -1090,7 +1223,7 @@ function buildInternalLinkingInsight(lowLinkPages, lookups) {
     id: 'insight-internal-linking',
     severity: 'medium',
     title: `${lowLinkPages.length} Pages Have Weak Internal Linking`,
-    why: `${lowLinkPages.length} pages have fewer than 3 internal links. Internal links help Google discover your content, distribute link equity (ranking power), and keep users engaged. Poor internal linking is one of the most common and easiest-to-fix SEO issues.`,
+    why: `${lowLinkPages.length} pages have fewer than 3 internal links. Internal links help Google discover your content, distribute ranking power, and keep users engaged. Below each page lists your specific high-traffic pages you should link from.`,
     actions: pageDetails.map(p => `${p.path}: ${p.problem}`),
     evidence: `${lowLinkPages.length} pages with fewer than 3 internal links`,
     pageDetails
@@ -1323,20 +1456,47 @@ function buildTechnicalSEOInsight(siteIssues, lookups) {
 
 function buildIntentMismatchCompetitiveInsight(intentData) {
   const mismatches = intentData.intentMismatches || [];
-  const pageDetails = mismatches.slice(0, 5).map(m => ({
-    url: m.page,
-    path: m.page?.replace(/^https?:\/\/[^\/]+/, '') || m.page,
-    problem: `"${m.query}" [${m.intent}] → ${m.mismatch}`,
-    whatToDo: [
-      m.fix,
-      m.intent === 'transactional' ? 'Add pricing, CTA buttons, trust badges, and conversion elements above the fold' : null,
-      m.intent === 'commercial' ? 'Add comparison tables, pros/cons lists, review schema, and clear recommendations' : null,
-      m.intent === 'informational' ? 'Expand content with FAQs, step-by-step guides, examples, and comprehensive coverage' : null,
-      'Test with real users — does the page answer what the searcher is looking for?'
-    ].filter(Boolean),
-    effort: 'medium',
-    effortTime: '1-2 hours'
-  }));
+  const pageDetails = mismatches.slice(0, 5).map(m => {
+    const pagePath = m.page?.replace(/^https?:\/\/[^\/]+/, '') || m.page;
+    const intent = (m.intent || '').toLowerCase();
+
+    // Build intent-specific, surgical fix steps
+    const whatToDo = [`"${m.query}" [${m.intent} intent] → ${pagePath}: ${m.mismatch}`];
+    if (m.fix) whatToDo.push(m.fix);
+
+    if (intent === 'transactional') {
+      whatToDo.push('Searchers want to BUY. Your page needs above the fold:');
+      whatToDo.push('<div class="cta-hero"><h1>Product/Service Name</h1><p>One-line value prop</p><a href="#buy" class="btn">Start Free Trial / Buy Now</a><div class="trust">✓ Money-back guarantee ✓ Used by X customers</div></div>');
+      whatToDo.push('Add: pricing table, trust badges, testimonial, and a sticky CTA button');
+    } else if (intent === 'commercial') {
+      whatToDo.push('Searchers are COMPARING options. Your page needs:');
+      whatToDo.push('1. Comparison table (Feature | You | Competitor A | Competitor B)');
+      whatToDo.push('2. Pros/cons list for each option');
+      whatToDo.push('3. Clear recommendation with reasoning');
+      whatToDo.push('4. Review/rating schema for rich star ratings in SERP');
+    } else if (intent === 'informational') {
+      whatToDo.push('Searchers want ANSWERS. Your page needs:');
+      whatToDo.push('1. Direct answer in the first paragraph (wins featured snippets)');
+      whatToDo.push('2. Comprehensive H2 sections covering all subtopics');
+      whatToDo.push('3. FAQ section with 5+ related questions');
+      whatToDo.push('4. Visual aids: diagrams, screenshots, step-by-step images');
+    } else if (intent === 'navigational') {
+      whatToDo.push('Searchers want a SPECIFIC page. Ensure:');
+      whatToDo.push('1. Your brand/product name is prominent in the title');
+      whatToDo.push('2. Sitelinks schema is implemented');
+      whatToDo.push('3. Page loads fast and provides immediate navigation');
+    }
+    whatToDo.push(`Test: search "${m.query}" incognito, click the top 3 results — note what format/content they use that you don't`);
+
+    return {
+      url: m.page,
+      path: pagePath,
+      problem: `"${m.query}" [${m.intent}] → ${m.mismatch}`,
+      whatToDo,
+      effort: 'medium',
+      effortTime: '1-2 hours'
+    };
+  });
 
   return {
     id: 'insight-intent-mismatches',
@@ -1356,20 +1516,49 @@ function buildSERPFeatureInsight(serpData) {
   );
   const existing = features.filter(f => !f.feature?.includes('candidate'));
 
-  const pageDetails = features.slice(0, 5).map(f => ({
-    url: f.keyword,
-    path: f.keyword,
-    problem: `[${f.feature}] opportunity`,
-    whatToDo: [
-      f.opportunity,
-      f.feature?.includes('featured-snippet') ? 'Structure content as clear Q&A — put the answer in the first paragraph after each H2 question heading' : null,
-      f.feature?.includes('people-also-ask') ? 'Add an FAQ section with 5-7 related questions — use <h3> for each question, answer directly below' : null,
-      f.feature?.includes('RICH_RESULT') ? 'Expand structured data to more pages — each rich result appearance increases CTR by 20-30%' : null,
-      'Monitor results weekly using Google Search Console Search Appearances report'
-    ].filter(Boolean),
-    effort: 'medium',
-    effortTime: '30-60 min'
-  }));
+  const pageDetails = features.slice(0, 5).map(f => {
+    const featureType = (f.feature || '').toLowerCase();
+
+    // Build feature-type-specific, actionable steps
+    const whatToDo = [`"${f.keyword}" — ${f.feature} opportunity${f.page ? ' on ' + (f.page?.replace(/^https?:\/\/[^\/]+/, '') || f.page) : ''}`];
+    if (f.opportunity) whatToDo.push(f.opportunity);
+
+    if (featureType.includes('featured-snippet') || featureType.includes('featured_snippet')) {
+      whatToDo.push('To win the featured snippet:');
+      whatToDo.push(`1. Add an H2 that IS the question: <h2>${f.keyword}</h2>`);
+      whatToDo.push('2. Answer directly in the next paragraph (40-50 words, factual)');
+      whatToDo.push('3. Format as a list or table if the current snippet uses that format');
+      whatToDo.push(`4. Search "${f.keyword}" — note the current snippet format and mirror it`);
+    } else if (featureType.includes('people') || featureType.includes('paa')) {
+      whatToDo.push('To appear in People Also Ask:');
+      whatToDo.push('1. Add an FAQ section with 5-7 H3 questions related to this topic');
+      whatToDo.push('2. Keep each answer to 40-60 words (Google prefers concise answers)');
+      whatToDo.push('3. Add FAQ schema markup so Google can parse the Q&A structure');
+    } else if (featureType.includes('rich') || featureType.includes('RICH')) {
+      whatToDo.push('To earn rich results:');
+      whatToDo.push('1. Add the appropriate schema type (FAQ, HowTo, Review, Product)');
+      whatToDo.push('2. Validate at: search.google.com/test/rich-results');
+      whatToDo.push('3. Rich results increase visible size by 2-3x = more clicks at same position');
+    } else if (featureType.includes('video')) {
+      whatToDo.push('To appear in video carousel:');
+      whatToDo.push('1. Create a short (3-5 min) video covering this topic');
+      whatToDo.push('2. Host on YouTube with the keyword in the title');
+      whatToDo.push('3. Embed the video on your page + add VideoObject schema');
+    } else {
+      whatToDo.push('Research what format this SERP feature requires and implement on your page');
+    }
+
+    whatToDo.push('Monitor weekly in Google Search Console → Search Appearance report');
+
+    return {
+      url: f.page || f.keyword,
+      path: f.page ? (f.page.replace(/^https?:\/\/[^\/]+/, '') || f.page) : f.keyword,
+      problem: `[${f.feature}] opportunity for "${f.keyword}"`,
+      whatToDo,
+      effort: 'medium',
+      effortTime: '30-60 min'
+    };
+  });
 
   return {
     id: 'insight-serp-features',
@@ -1385,26 +1574,34 @@ function buildSERPFeatureInsight(serpData) {
 function buildContentGapInsight(serpData) {
   const gaps = serpData.contentGaps || [];
 
-  const pageDetails = gaps.slice(0, 5).map(g => ({
-    url: g.query,
-    path: g.query,
-    problem: g.explanation || `Competitors outranking for "${g.query}"`,
-    whatToDo: [
-      g.recommendation,
-      `Analyze top-ranking content for "${g.query}" — identify what they cover that you don't`,
-      'Create or significantly expand content specifically targeting this keyword',
-      'Add internal links from existing pages to the new/updated content',
-      'Include unique value — original data, expert insights, or comprehensive coverage competitors lack'
-    ],
-    effort: 'high',
-    effortTime: '2-4 hours'
-  }));
+  const pageDetails = gaps.slice(0, 5).map(g => {
+    const whatToDo = [`Content gap: "${g.query}" — ${g.explanation || 'competitors outrank you here'}`];
+    if (g.recommendation) whatToDo.push(g.recommendation);
+
+    // Keyword-specific content creation guidance
+    const kw = g.query || '';
+    const kwCap = capitalizeKeyword(kw);
+    whatToDo.push(`Create or expand a page specifically targeting "${kw}" with this structure:`);
+    whatToDo.push(`<h1>${kwCap}: Complete Guide</h1>\n<h2>What Is ${kwCap}?</h2>\n<h2>How ${kwCap} Works</h2>\n<h2>${kwCap} Best Practices</h2>\n<h2>${kwCap} Examples</h2>\n<h2>FAQ: ${kwCap}</h2>`);
+    whatToDo.push(`Aim for 1,200+ words — cover the topic more comprehensively than current top 3 results`);
+    whatToDo.push(`Search "${kw}" incognito — read the top 3 results and note what sections they cover. Your page must cover all of those PLUS add unique value (original data, expert insight, templates)`);
+    whatToDo.push('After publishing, add 3-5 internal links from your existing related pages to the new content');
+
+    return {
+      url: g.page || g.query,
+      path: g.page ? (g.page.replace(/^https?:\/\/[^\/]+/, '') || g.page) : `(create new page for "${g.query}")`,
+      problem: g.explanation || `Competitors outranking for "${g.query}"`,
+      whatToDo,
+      effort: 'high',
+      effortTime: '2-4 hours'
+    };
+  });
 
   return {
     id: 'insight-content-gaps',
     severity: 'high',
     title: `${gaps.length} Content Gaps Where Competitors Are Winning`,
-    why: `You have ${gaps.length} keywords where competitors significantly outrank you or where you have no ranking page at all. These gaps represent traffic you're losing to competitors daily. Closing even 2-3 of these gaps could drive meaningful traffic increases.`,
+    why: `You have ${gaps.length} keywords where competitors significantly outrank you or where you have no ranking page at all. These gaps represent traffic you're losing to competitors daily. Below are suggested page outlines for each gap.`,
     actions: gaps.slice(0, 5).map(g => `"${g.query}": ${g.explanation}`),
     evidence: `${gaps.length} content gaps identified through competitive analysis`,
     pageDetails
@@ -1414,23 +1611,41 @@ function buildContentGapInsight(serpData) {
 function buildCrossPlatformInsight(serpData) {
   const gaps = serpData.crossPlatformGaps || [];
 
-  const pageDetails = gaps.slice(0, 5).map(g => ({
-    url: g.query,
-    path: g.query,
-    problem: g.explanation,
-    whatToDo: [
-      g.gap === 'bing-better'
-        ? `Ranks well on Bing (#${Math.round(g.bingPosition || 0)}) but poorly on Google (#${Math.round(g.googlePosition || 0)}) — Google may want different content signals`
-        : g.gap === 'google-better'
-          ? `Ranks well on Google (#${Math.round(g.googlePosition || 0)}) but poorly on Bing (#${Math.round(g.bingPosition || 0)}) — consider Bing Webmaster Tools optimization`
-          : `This keyword ranks on Bing but not tracked in Google — submit to Google Search Console`,
-      'Compare your page against what ranks well on each engine for this keyword',
-      'Bing favors social signals, exact-match domains, and multimedia content',
-      'Google favors E-E-A-T (Experience, Expertise, Authoritativeness, Trustworthiness)'
-    ],
-    effort: 'medium',
-    effortTime: '1-2 hours'
-  }));
+  const pageDetails = gaps.slice(0, 5).map(g => {
+    const gPos = Math.round(g.googlePosition || 0);
+    const bPos = Math.round(g.bingPosition || 0);
+    const whatToDo = [];
+
+    if (g.gap === 'bing-better') {
+      whatToDo.push(`"${g.query}" ranks #${bPos} on Bing but #${gPos} on Google — ${gPos - bPos} position gap`);
+      whatToDo.push('Google likely wants DIFFERENT signals than Bing for this keyword:');
+      whatToDo.push('1. Google prioritizes E-E-A-T — add author bio, credentials, and "About" links');
+      whatToDo.push('2. Google rewards comprehensive content — expand to cover all subtopics');
+      whatToDo.push('3. Check Google Search Console for any crawl or indexing issues on this page');
+      whatToDo.push('4. Get 2-3 quality backlinks from relevant sites (Google weighs links more than Bing)');
+    } else if (g.gap === 'google-better') {
+      whatToDo.push(`"${g.query}" ranks #${gPos} on Google but #${bPos} on Bing — ${bPos - gPos} position gap`);
+      whatToDo.push('Bing optimization opportunities:');
+      whatToDo.push('1. Submit this page in Bing Webmaster Tools and request crawl');
+      whatToDo.push('2. Add social sharing buttons — Bing weighs social signals heavily');
+      whatToDo.push('3. Add multimedia (images, videos) — Bing favors rich media content');
+      whatToDo.push('4. Use exact keyword in title and H1 — Bing Prefers exact match more than Google');
+    } else {
+      whatToDo.push(`"${g.query}" ranks on Bing (#${bPos}) but not tracked in Google`);
+      whatToDo.push('1. Submit the URL to Google Search Console → URL Inspection → Request Indexing');
+      whatToDo.push('2. Add the URL to your XML sitemap');
+      whatToDo.push('3. Ensure internal links point to this page from indexed pages');
+    }
+
+    return {
+      url: g.page || g.query,
+      path: g.page ? (g.page.replace(/^https?:\/\/[^\/]+/, '') || g.page) : g.query,
+      problem: g.explanation,
+      whatToDo,
+      effort: 'medium',
+      effortTime: '1-2 hours'
+    };
+  });
 
   return {
     id: 'insight-cross-platform-gaps',
@@ -1448,20 +1663,55 @@ function buildIndexingInsight(indexingData) {
   const issues = indexingData.issues || [];
   const changes = indexingData.changes || [];
 
-  const pageDetails = issues.slice(0, 5).map(i => ({
-    url: i.url,
-    path: i.url?.replace(/^https?:\/\/[^\/]+/, '') || i.url,
-    problem: `Not indexed: ${i.reason || i.status}`,
-    whatToDo: [
-      `Fix indexing issue: ${i.reason || 'Unknown reason'} — pages not indexed get ZERO search traffic`,
-      'Submit URL via Google Search Console URL Inspection tool after fixing',
-      'Check robots.txt and meta robots tags — ensure the page isn\'t accidentally blocked',
-      'Verify the page has unique, valuable content (not thin or duplicate)',
-      'Ensure the page is linked from other indexed pages on your site'
-    ],
-    effort: 'medium',
-    effortTime: '15-30 min'
-  }));
+  const pageDetails = issues.slice(0, 5).map(i => {
+    const reason = (i.reason || i.status || 'unknown').toLowerCase();
+    const pagePath = i.url?.replace(/^https?:\/\/[^\/]+/, '') || i.url;
+
+    // Reason-specific fix steps
+    const whatToDo = [`${pagePath} is NOT indexed by Google — it gets zero search traffic`];
+
+    if (reason.includes('noindex') || reason.includes('tag')) {
+      whatToDo.push('A noindex meta tag or X-Robots-Tag header is blocking this page. Remove:');
+      whatToDo.push('<meta name="robots" content="noindex"> ← delete this line');
+      whatToDo.push('Also check HTTP response headers for X-Robots-Tag: noindex');
+    } else if (reason.includes('robot') || reason.includes('blocked') || reason.includes('disallow')) {
+      whatToDo.push('This page is blocked by robots.txt. Open your robots.txt and look for:');
+      whatToDo.push(`Disallow: ${pagePath}  ← remove or comment out this line`);
+      whatToDo.push('After fixing, test at: search.google.com/search-console/robots-testing-tool');
+    } else if (reason.includes('redirect') || reason.includes('3xx')) {
+      whatToDo.push('This URL redirects and Google only indexes the destination. Either:');
+      whatToDo.push('1. Update your internal links to point to the final URL directly');
+      whatToDo.push('2. Or remove the redirect if this page should be accessible at this URL');
+    } else if (reason.includes('404') || reason.includes('not found') || reason.includes('soft')) {
+      whatToDo.push('This page returns a 404 error. Fix by:');
+      whatToDo.push('1. Restore the page if it was deleted accidentally');
+      whatToDo.push('2. Or add a 301 redirect to the most relevant existing page');
+      whatToDo.push('3. Remove any internal links pointing to this broken URL');
+    } else if (reason.includes('duplicate') || reason.includes('canonical')) {
+      whatToDo.push('Google considers this a duplicate of another page. Fix by:');
+      whatToDo.push(`1. Add a canonical tag: <link rel="canonical" href="${i.url}">`);
+      whatToDo.push('2. Or consolidate the duplicate content into one authoritative page');
+    } else if (reason.includes('crawl') || reason.includes('discovered')) {
+      whatToDo.push('Google has discovered but not yet crawled this page. Speed up crawling by:');
+      whatToDo.push('1. Add internal links from your homepage or high-traffic pages');
+      whatToDo.push('2. Submit the URL via Google Search Console URL Inspection tool');
+      whatToDo.push('3. Add the URL to your XML sitemap');
+    } else {
+      whatToDo.push(`Reason: "${i.reason || i.status}" — check Google Search Console URL Inspection for details`);
+      whatToDo.push('Common fixes: remove noindex tags, unblock in robots.txt, fix broken pages, add canonical tags');
+    }
+
+    whatToDo.push('After fixing, request re-indexing via Google Search Console → URL Inspection → "Request Indexing"');
+
+    return {
+      url: i.url,
+      path: pagePath,
+      problem: `Not indexed: ${i.reason || i.status}`,
+      whatToDo,
+      effort: reason.includes('noindex') || reason.includes('robot') ? 'low' : 'medium',
+      effortTime: reason.includes('noindex') || reason.includes('robot') ? '5 min fix + 1-7 days re-crawl' : '15-30 min fix + 1-7 days re-crawl'
+    };
+  });
 
   return {
     id: 'insight-indexing-issues',
@@ -1479,20 +1729,53 @@ function buildAnomalyInsight(anomalyData) {
   const critical = anomalies.filter(a => a.severity === 'critical');
   const warnings = anomalies.filter(a => a.severity === 'warning');
 
-  const pageDetails = anomalies.slice(0, 5).map(a => ({
-    url: a.metric || a.type,
-    path: a.metric || a.type,
-    problem: a.message || a.description,
-    whatToDo: [
-      `Investigate ${a.severity} anomaly: ${a.message || a.description}`,
-      a.currentValue !== undefined ? `Changed from ${a.previousValue} to ${a.currentValue}${a.changePercent ? ` (${a.changePercent}%)` : ''}` : null,
-      'Check Google Search Console for manual actions or algorithm update notifications',
-      'Review recent site changes (content edits, technical deployments, URL changes)',
-      'Compare with industry-wide changes — is this a site-specific or broad search algorithm update?'
-    ].filter(Boolean),
-    effort: 'medium',
-    effortTime: '30-60 min investigation'
-  }));
+  const pageDetails = anomalies.slice(0, 5).map(a => {
+    const metric = (a.metric || a.type || '').toLowerCase();
+    const whatToDo = [];
+    const change = a.currentValue !== undefined ? `Changed from ${a.previousValue} to ${a.currentValue}${a.changePercent ? ` (${a.changePercent > 0 ? '+' : ''}${a.changePercent}%)` : ''}` : null;
+
+    whatToDo.push(`${a.severity?.toUpperCase()} anomaly: ${a.message || a.description}`);
+    if (change) whatToDo.push(change);
+
+    // Metric-specific investigation steps
+    if (metric.includes('impression') || metric.includes('visibility')) {
+      const direction = (a.changePercent || 0) < 0 ? 'dropped' : 'spiked';
+      whatToDo.push(`Impressions ${direction} — this could mean:`);
+      if (direction === 'dropped') {
+        whatToDo.push('1. Check Google Search Console → Security & Manual Actions for penalties');
+        whatToDo.push('2. Verify robots.txt hasn\'t accidentally blocked pages');
+        whatToDo.push('3. Check if a recent deployment changed URLs or broke pages');
+        whatToDo.push('4. Search "Google algorithm update" + today\'s date — could be a broad update');
+      } else {
+        whatToDo.push('1. Good sign — new keywords likely appearing. Check GSC for new query data');
+        whatToDo.push('2. Create content to capitalize on this increased visibility');
+      }
+    } else if (metric.includes('click') || metric.includes('ctr')) {
+      whatToDo.push('Click/CTR change detected:');
+      whatToDo.push('1. Check if page titles or descriptions were recently changed');
+      whatToDo.push('2. Review whether competitors have added rich snippets that push you down visually');
+      whatToDo.push('3. Check if your structured data is still valid (search.google.com/test/rich-results)');
+    } else if (metric.includes('position') || metric.includes('rank')) {
+      whatToDo.push('Position change detected:');
+      whatToDo.push('1. Identify which specific pages/keywords shifted (check GSC Performance report)');
+      whatToDo.push('2. Review content freshness — has the content become outdated?');
+      whatToDo.push('3. Check if competitors published new content in this space');
+    } else {
+      whatToDo.push('Investigation steps:');
+      whatToDo.push('1. Check Google Search Console for manual actions or security issues');
+      whatToDo.push('2. Review recent site changes (content edits, deployments, URL changes)');
+      whatToDo.push('3. Compare with industry-wide trends — is this you-specific or a broad change?');
+    }
+
+    return {
+      url: a.metric || a.type,
+      path: a.metric || a.type,
+      problem: a.message || a.description,
+      whatToDo,
+      effort: a.severity === 'critical' ? 'high' : 'medium',
+      effortTime: a.severity === 'critical' ? '1-2 hours investigation' : '30-60 min investigation'
+    };
+  });
 
   return {
     id: 'insight-anomaly-alerts',
