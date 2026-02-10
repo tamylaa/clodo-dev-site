@@ -485,6 +485,12 @@ export async function handleDashboardActions(request, env) {
       }
     }
 
+    // ── AI Engine Test Harness (GET) ──────────────────────────────────
+    if (path === '/dashboard/test-ai-engine') {
+      const { handleAIEngineTest } = await import('./ai-engine-test.mjs');
+      return await handleAIEngineTest(request, env);
+    }
+
     // ── AI Engine proxy routes ─────────────────────────────────────────
     if (path.startsWith('/dashboard/ai-')) {
       const { AIEngineClient } = await import('../ai/ai-engine-client.mjs');
