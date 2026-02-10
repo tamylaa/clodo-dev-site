@@ -540,6 +540,21 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
 }
 .apc-step-text.checked { text-decoration: line-through; color: var(--text-tertiary); }
 
+.apc-code-block {
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-sm) var(--space-md);
+  font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--accent);
+  white-space: pre-wrap;
+  word-break: break-all;
+  margin: 0;
+  overflow-x: auto;
+}
+
 .apc-note-area { margin-top: var(--space-md); }
 .apc-note-input {
   width: 100%;

@@ -71,6 +71,47 @@ function buildLookupMaps(consolidatedData, contentInsights) {
   return { qpMap, queryToPages, getPageContent, getBestPageForQuery };
 }
 
+// ── Page GSC Performance Lookup ────────────────────────────────────────────
+
+/**
+ * Look up GSC search performance data for a specific page URL.
+ * Returns top keywords, total impressions/clicks, and avg position.
+ */
+function getPageGSCData(pageUrl, lookups) {
+  const empty = { keywords: [], totalImpressions: 0, totalClicks: 0, avgPosition: 0 };
+  if (!pageUrl || !lookups?.qpMap) return empty;
+
+  // Find all query-page rows matching this URL (handle trailing slash variants)
+  const normalizedUrl = pageUrl.replace(/\/$/, '');
+  const matches = lookups.qpMap.filter(row => {
+    const rowPage = (row.page || '').replace(/\/$/, '');
+    return rowPage === normalizedUrl || rowPage === normalizedUrl + '/';
+  });
+
+  if (matches.length === 0) return empty;
+
+  // Sort by impressions desc to get top keywords
+  const sorted = [...matches].sort((a, b) => (b.impressions || 0) - (a.impressions || 0));
+  const totalImpressions = sorted.reduce((s, r) => s + (r.impressions || 0), 0);
+  const totalClicks = sorted.reduce((s, r) => s + (r.clicks || 0), 0);
+  const avgPosition = sorted.length > 0
+    ? sorted.reduce((s, r) => s + (r.position || 0), 0) / sorted.length
+    : 0;
+
+  return {
+    keywords: sorted.slice(0, 5).map(r => ({
+      query: r.query,
+      impressions: r.impressions || 0,
+      clicks: r.clicks || 0,
+      position: r.position || 0,
+      ctr: r.ctr || 0
+    })),
+    totalImpressions,
+    totalClicks,
+    avgPosition
+  };
+}
+
 // ── Executive Summary Verdict Builder ─────────────────────────────────────
 
 function buildVerdict(totalImpressions, totalClicks, avgCTR, avgPosition, page1NoClicks, potentialClicks, kpis) {
@@ -806,30 +847,30 @@ export function computeDataDrivenInsights(scatterData, pageData, sparklineData, 
 
   // Insight 7: Schema / Rich Snippet opportunities
   if (siteIssues.noSchema.length > 0) {
-    insights.push(buildSchemaOpportunityInsight(siteIssues.noSchema, totalImpressions));
+    insights.push(buildSchemaOpportunityInsight(siteIssues.noSchema, totalImpressions, lookups));
   }
 
   // Insight 8: Image SEO issues
   const imageIssuePages = [...siteIssues.missingAltText, ...siteIssues.noImages];
   const uniqueImageIssuePages = [...new Map(imageIssuePages.map(p => [p.url, p])).values()];
   if (uniqueImageIssuePages.length > 0) {
-    insights.push(buildImageSEOInsight(siteIssues.missingAltText, siteIssues.noImages));
+    insights.push(buildImageSEOInsight(siteIssues.missingAltText, siteIssues.noImages, lookups));
   }
 
   // Insight 9: Content depth issues
   if (siteIssues.thinContent.length > 0) {
-    insights.push(buildContentDepthInsight(siteIssues.thinContent));
+    insights.push(buildContentDepthInsight(siteIssues.thinContent, lookups));
   }
 
   // Insight 10: Internal linking deficiency
   if (siteIssues.lowInternalLinks.length > 0) {
-    insights.push(buildInternalLinkingInsight(siteIssues.lowInternalLinks));
+    insights.push(buildInternalLinkingInsight(siteIssues.lowInternalLinks, lookups));
   }
 
   // Insight 11: Technical SEO (viewport, canonical, OG)
   const techIssueCount = siteIssues.noViewport.length + siteIssues.noCanonical.length + siteIssues.missingOG.length;
   if (techIssueCount >= 2) {
-    insights.push(buildTechnicalSEOInsight(siteIssues));
+    insights.push(buildTechnicalSEOInsight(siteIssues, lookups));
   }
 
   // ── Phase 17: Competitive & Intelligence Insights ───────────────────
@@ -873,9 +914,10 @@ export function computeDataDrivenInsights(scatterData, pageData, sparklineData, 
 
 // ── Site-Wide Insight Builders ────────────────────────────────────────────
 
-function buildSchemaOpportunityInsight(noSchemaPages, totalImpressions) {
+function buildSchemaOpportunityInsight(noSchemaPages, totalImpressions, lookups) {
   const pageDetails = noSchemaPages.slice(0, 5).map(p => {
     const el = p.el || {};
+    const gsc = getPageGSCData(p.url, lookups);
     const schemaTypes = [];
     if (el.h2Count >= 3) schemaTypes.push('FAQ');
     if (el.wordCount > 500) schemaTypes.push('Article');
@@ -884,15 +926,33 @@ function buildSchemaOpportunityInsight(noSchemaPages, totalImpressions) {
     if (slug.includes('review') || slug.includes('vs') || slug.includes('comparison')) schemaTypes.push('Review');
     if (schemaTypes.length === 0) schemaTypes.push('Article');
 
+    const primaryType = schemaTypes[0];
+    // Build actual JSON-LD snippet
+    let jsonLdExample = '';
+    if (primaryType === 'FAQ' && el.h2s?.length) {
+      const faqItems = (el.h2s || []).slice(0, 3).map(h => `    {"@type":"Question","name":"${h}","acceptedAnswer":{"@type":"Answer","text":"Your answer here"}}`);
+      jsonLdExample = `<script type="application/ld+json">\\n{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[\\n${faqItems.join(',\\n')}\\n]}\\n</script>`;
+    } else if (primaryType === 'HowTo') {
+      jsonLdExample = `<script type="application/ld+json">\\n{"@context":"https://schema.org","@type":"HowTo","name":"${el.title || 'Page Title'}","step":[{"@type":"HowToStep","name":"Step 1","text":"Description"}]}\\n</script>`;
+    } else {
+      jsonLdExample = `<script type="application/ld+json">\\n{"@context":"https://schema.org","@type":"Article","headline":"${el.title || 'Page Title'}","description":"${(el.metaDescription || '').substring(0, 100)}","author":{"@type":"Organization","name":"Your Site"}}\\n</script>`;
+    }
+
     return {
       url: p.url,
       path: p.path,
       problem: `No structured data — missing ${schemaTypes.join(' or ')} schema`,
+      keywords: gsc.keywords,
+      position: gsc.avgPosition,
+      impressions: gsc.totalImpressions,
+      clicks: gsc.totalClicks,
       whatToDo: [
-        `Add ${schemaTypes[0]} JSON-LD schema to ${p.path}`,
-        schemaTypes.length > 1 ? `Also consider ${schemaTypes.slice(1).join(', ')} schema` : null,
-        'Rich snippets can increase CTR by 20-30% — FAQ dropdowns, star ratings, step-by-step displays',
-        'Use Google\'s Rich Results Test (search.google.com/test/rich-results) to validate your markup'
+        `Add ${primaryType} JSON-LD schema to the <head> of ${p.path}`,
+        `Copy this ${primaryType} schema template:`,
+        jsonLdExample,
+        schemaTypes.length > 1 ? `Also consider adding ${schemaTypes.slice(1).join(', ')} schema for additional rich snippets` : null,
+        gsc.keywords.length ? `Target keywords for this page: ${gsc.keywords.map(k => `"${k.query}" (pos ${k.position.toFixed(1)}, ${k.impressions} imp)`).join(', ')}` : null,
+        'Validate at: search.google.com/test/rich-results'
       ].filter(Boolean),
       effort: 'medium',
       effortTime: '20-30 min per page'
@@ -912,27 +972,38 @@ function buildSchemaOpportunityInsight(noSchemaPages, totalImpressions) {
   };
 }
 
-function buildImageSEOInsight(missingAltPages, noImagePages) {
+function buildImageSEOInsight(missingAltPages, noImagePages, lookups) {
   const totalAltIssues = missingAltPages.reduce((s, p) => s + p.count, 0);
   const allPages = [...missingAltPages.map(p => ({ ...p, issue: 'missing-alt' })), ...noImagePages.map(p => ({ ...p, issue: 'no-images' }))];
   const uniquePages = [...new Map(allPages.map(p => [p.url, p])).values()];
 
   const pageDetails = uniquePages.slice(0, 5).map(p => {
     const el = p.el || {};
+    const gsc = getPageGSCData(p.url, lookups);
     const issues = [];
     if (el.imagesWithoutAlt > 0) issues.push(`${el.imagesWithoutAlt} images missing alt text`);
     if (el.totalImages === 0) issues.push('no images at all');
+
+    // Build specific alt text suggestions based on page keywords
+    const altSuggestions = gsc.keywords.slice(0, 3).map(k =>
+      `alt="${k.query} - ${el.title || 'descriptive context'}"`
+    );
 
     return {
       url: p.url,
       path: p.path,
       problem: issues.join(', '),
+      keywords: gsc.keywords,
+      position: gsc.avgPosition,
+      impressions: gsc.totalImpressions,
+      clicks: gsc.totalClicks,
       whatToDo: [
-        el.imagesWithoutAlt > 0 ? `Add descriptive alt text to ${el.imagesWithoutAlt} images — describe what the image shows, include keywords naturally` : null,
-        el.totalImages === 0 ? 'Add 2-4 relevant images (screenshots, diagrams, infographics, photos)' : null,
-        'Compress images to under 100KB for fast loading (use WebP format)',
-        'Add descriptive file names (e.g., "seo-keyword-research-tool.webp" not "IMG_1234.jpg")',
-        'Consider adding video content — pages with video have 53x higher chance of ranking on page 1'
+        el.imagesWithoutAlt > 0 ? `Fix ${el.imagesWithoutAlt} images on ${p.path} missing alt text` : null,
+        altSuggestions.length > 0 ? `Use page keywords in alt text. Examples: ${altSuggestions.join(', ')}` : null,
+        el.totalImages === 0 ? `${p.path} has zero images — add 2-4 visuals (screenshots, diagrams, infographics)` : null,
+        el.totalImages === 0 ? `Suggested filenames: ${gsc.keywords.slice(0, 2).map(k => `"${k.query.replace(/\\s+/g, '-')}.webp"`).join(', ') || '"descriptive-name.webp"'}` : null,
+        gsc.keywords.length ? `This page ranks for: ${gsc.keywords.map(k => `"${k.query}" (pos ${k.position.toFixed(1)})`).join(', ')}` : null,
+        'Compress all images to <100KB using WebP format for faster loading'
       ].filter(Boolean),
       effort: el.totalImages === 0 ? 'medium' : 'low',
       effortTime: el.totalImages === 0 ? '30-60 min' : '10-15 min'
@@ -950,22 +1021,32 @@ function buildImageSEOInsight(missingAltPages, noImagePages) {
   };
 }
 
-function buildContentDepthInsight(thinContentPages) {
-  const pageDetails = thinContentPages.slice(0, 5).map(p => ({
-    url: p.url,
-    path: p.path,
-    problem: `Only ${p.words} words — thin content rarely ranks`,
-    whatToDo: [
-      `Expand from ${p.words} words to 800-1500 words minimum`,
-      'Add an FAQ section answering 3-5 common questions about the topic',
-      'Include examples, case studies, data, or expert quotes',
-      'Add comparison tables, step-by-step instructions, or how-to sections',
-      'Consider adding original research, statistics, or unique insights',
-      'Break up content with H2/H3 subheadings for better readability'
-    ],
-    effort: 'high',
-    effortTime: '1-3 hours'
-  }));
+function buildContentDepthInsight(thinContentPages, lookups) {
+  const pageDetails = thinContentPages.slice(0, 5).map(p => {
+    const gsc = getPageGSCData(p.url, lookups);
+    const el = p.el || {};
+    const topKws = gsc.keywords.slice(0, 3);
+
+    return {
+      url: p.url,
+      path: p.path,
+      problem: `Only ${p.words} words — thin content rarely ranks`,
+      keywords: gsc.keywords,
+      position: gsc.avgPosition,
+      impressions: gsc.totalImpressions,
+      clicks: gsc.totalClicks,
+      whatToDo: [
+        `${p.path} has ${p.words} words — expand to 800-1500 words to compete`,
+        topKws.length ? `Page ranks for: ${topKws.map(k => `"${k.query}" (pos ${k.position.toFixed(1)}, ${k.impressions} imp)`).join(', ')} — build content around these topics` : null,
+        el.h2Count < 3 ? `Only ${el.h2Count || 0} H2 headings — add 3-5 H2 sections covering subtopics` : null,
+        topKws.length ? `Add an FAQ section answering questions about: ${topKws.map(k => `"${k.query}"`).join(', ')}` : 'Add an FAQ section answering 3-5 common questions about the topic',
+        'Include examples, data, screenshots, or case studies to add depth',
+        gsc.totalImpressions > 50 ? `This page gets ${gsc.totalImpressions} impressions — more content could convert these to clicks` : null
+      ].filter(Boolean),
+      effort: 'high',
+      effortTime: '1-3 hours'
+    };
+  });
 
   return {
     id: 'insight-content-depth',
@@ -978,22 +1059,32 @@ function buildContentDepthInsight(thinContentPages) {
   };
 }
 
-function buildInternalLinkingInsight(lowLinkPages) {
-  const pageDetails = lowLinkPages.slice(0, 5).map(p => ({
-    url: p.url,
-    path: p.path,
-    problem: `Only ${p.links} internal link${p.links !== 1 ? 's' : ''} — isolated page`,
-    whatToDo: [
-      `Add 5-10 contextual internal links to related pages on your site`,
-      'Link from your highest-traffic pages to pages that need a ranking boost',
-      'Use descriptive anchor text (not "click here") — include target keywords naturally',
-      'Create a "Related Articles" or "Further Reading" section at the end of each page',
-      'Ensure your navigation and footer include links to important pages',
-      'Consider creating hub/pillar pages that link to all related content'
-    ],
-    effort: 'low',
-    effortTime: '15-20 min'
-  }));
+function buildInternalLinkingInsight(lowLinkPages, lookups) {
+  const pageDetails = lowLinkPages.slice(0, 5).map(p => {
+    const gsc = getPageGSCData(p.url, lookups);
+    const el = p.el || {};
+    const topKws = gsc.keywords.slice(0, 3);
+
+    return {
+      url: p.url,
+      path: p.path,
+      problem: `Only ${p.links} internal link${p.links !== 1 ? 's' : ''} — isolated page`,
+      keywords: gsc.keywords,
+      position: gsc.avgPosition,
+      impressions: gsc.totalImpressions,
+      clicks: gsc.totalClicks,
+      whatToDo: [
+        `${p.path} has only ${p.links} internal links — add 5-10 contextual links to related pages`,
+        topKws.length ? `Use these keywords as anchor text: ${topKws.map(k => `<a href="${p.path}">${k.query}</a>`).join(', ')}` : null,
+        topKws.length ? `This page ranks for: ${topKws.map(k => `"${k.query}" (pos ${k.position.toFixed(1)})`).join(', ')} — link from your highest-traffic pages using these terms` : null,
+        el.wordCount > 500 ? `Content is ${el.wordCount} words — add a "Related Articles" section at the bottom with 3-5 links` : null,
+        'Link from navigation, footer, or sidebar to important pages',
+        gsc.totalImpressions > 50 ? `${gsc.totalImpressions} impressions — better internal linking helps Google discover and rank this page higher` : null
+      ].filter(Boolean),
+      effort: 'low',
+      effortTime: '15-20 min'
+    };
+  });
 
   return {
     id: 'insight-internal-linking',
@@ -1006,7 +1097,7 @@ function buildInternalLinkingInsight(lowLinkPages) {
   };
 }
 
-function buildTechnicalSEOInsight(siteIssues) {
+function buildTechnicalSEOInsight(siteIssues, lookups) {
   const techIssues = [];
   if (siteIssues.noViewport.length > 0) {
     techIssues.push({ type: 'Mobile', severity: 'critical', count: siteIssues.noViewport.length, desc: 'pages not mobile-friendly (missing viewport meta tag)' });
@@ -1027,43 +1118,68 @@ function buildTechnicalSEOInsight(siteIssues) {
   // ── Build per-page detail cards (one card per actual affected page) ──────
   const pageDetails = [];
 
-  // Helper to build what-to-do steps for each issue type
+  // Helper to build what-to-do steps for each issue type — now with copy-pasteable code
   const whatToDoByType = {
-    Mobile: (p) => [
-      `Open ${p.path} and add: <meta name="viewport" content="width=device-width, initial-scale=1">`,
-      'Test with Google Mobile-Friendly Test',
-      'CRITICAL — Google uses mobile-first indexing; without this tag, the page may rank poorly on mobile searches'
-    ],
-    Canonical: (p) => [
-      `Open ${p.path} and add: <link rel="canonical" href="${p.url}">`,
-      'Point to the preferred URL version (www vs non-www, https vs http)',
-      'This prevents Google from treating URL variations as duplicate content'
-    ],
-    Social: (p) => {
+    Mobile: (p, gsc) => [
+      `Add this tag to the <head> of ${p.path}:`,
+      `<meta name="viewport" content="width=device-width, initial-scale=1">`,
+      'CRITICAL — Google uses mobile-first indexing; without this tag, the page ranks poorly on mobile',
+      gsc.keywords.length ? `This page ranks for: ${gsc.keywords.map(k => `"${k.query}" (pos ${k.position.toFixed(1)}, ${k.impressions} imp)`).join(', ')}` : null,
+      'Test at: search.google.com/test/mobile-friendly'
+    ].filter(Boolean),
+    Canonical: (p, gsc) => [
+      `Add this tag to the <head> of ${p.path}:`,
+      `<link rel="canonical" href="${p.url}">`,
+      'This tells Google which URL version is the "real" one — prevents duplicate content penalties',
+      gsc.keywords.length ? `Page keywords: ${gsc.keywords.map(k => `"${k.query}" (pos ${k.position.toFixed(1)})`).join(', ')}` : null
+    ].filter(Boolean),
+    Social: (p, gsc) => {
       const el = p.el || {};
+      const topKw = gsc.keywords[0];
+      const ogTitle = el.title || (topKw ? topKw.query : 'Page Title');
+      const ogDesc = el.metaDescription || (el.bodyTextPreview ? el.bodyTextPreview.substring(0, 150) : '');
       const missing = [];
       if (!el.ogTitle) missing.push('og:title');
       if (!el.ogDescription) missing.push('og:description');
       if (!el.ogImage) missing.push('og:image');
       return [
-        `Open ${p.path} and add the missing tags: ${missing.join(', ')}`,
-        el.title ? `Suggested og:title: "${el.title}"` : 'Add an og:title matching your page title',
-        el.metaDescription ? `Suggested og:description: "${el.metaDescription}"` : 'Add an og:description matching your meta description',
-        !el.ogImage ? 'Create a sharing image (1200×630px) and set it as og:image' : null,
-        'Test with Facebook Sharing Debugger and Twitter Card Validator'
+        `Add these Open Graph tags to the <head> of ${p.path}:`,
+        !el.ogTitle ? `<meta property="og:title" content="${ogTitle}">` : null,
+        !el.ogDescription && ogDesc ? `<meta property="og:description" content="${ogDesc.substring(0, 155)}">` : null,
+        !el.ogDescription && !ogDesc ? `<meta property="og:description" content="Write a compelling 1-2 sentence description for social sharing">` : null,
+        !el.ogImage ? `<meta property="og:image" content="${p.url}/og-image.png">` : null,
+        `<meta property="og:url" content="${p.url}">`,
+        `<meta property="og:type" content="website">`,
+        !el.ogImage ? 'Create a 1200×630px sharing image — use Canva or similar tool' : null,
+        topKw ? `Top keyword: "${topKw.query}" (pos ${topKw.position.toFixed(1)}, ${topKw.impressions} impressions) — reflect this in your OG tags` : null,
+        gsc.totalImpressions ? `This page gets ${gsc.totalImpressions} impressions — social sharing can amplify this significantly` : null,
+        'Test at: developers.facebook.com/tools/debug/'
       ].filter(Boolean);
     },
-    H1: (p) => [
-      `Open ${p.path} and add an H1 heading`,
-      p.el?.title ? `Suggested H1: "${p.el.title}" (based on your page title)` : 'Make the H1 descriptive and include your primary keyword',
-      'Each page should have exactly one H1 that describes its main topic'
-    ],
-    CTA: (p) => [
-      `Open ${p.path} and add a clear call-to-action above the fold`,
-      'Add a secondary CTA at the end of content',
-      `Content length: ${p.el?.wordCount || '?'} words — long enough to warrant clear CTAs`,
-      'Use action-oriented language: "Get Started", "Learn More", "Download Free", "Contact Us"'
-    ]
+    H1: (p, gsc) => {
+      const el = p.el || {};
+      const topKw = gsc.keywords[0];
+      const suggestedH1 = el.title || (topKw ? topKw.query : null);
+      return [
+        `Add an H1 heading to ${p.path}:`,
+        suggestedH1 ? `<h1>${suggestedH1}</h1>` : '<h1>Your descriptive page heading here</h1>',
+        topKw ? `Primary keyword: "${topKw.query}" (pos ${topKw.position.toFixed(1)}) — include it naturally in the H1` : null,
+        'Each page should have exactly one H1. It should describe the page\'s main topic.',
+        el.h2Count > 0 ? `Page currently has ${el.h2Count} H2s but no H1 — the H1 should come before any H2s` : null
+      ].filter(Boolean);
+    },
+    CTA: (p, gsc) => {
+      const el = p.el || {};
+      const topKw = gsc.keywords[0];
+      return [
+        `${p.path} has no clear call-to-action (${el.wordCount || '?'} words of content)`,
+        'Add a primary CTA above the fold. Example:',
+        topKw ? `<a href="/get-started" class="cta-button">Get Started with ${topKw.query}</a>` : '<a href="/get-started" class="cta-button">Get Started Now</a>',
+        'Add a secondary CTA at the end of content:',
+        '<div class="cta-section"><h3>Ready to take action?</h3><a href="/contact">Contact Us</a></div>',
+        gsc.totalImpressions > 20 ? `This page gets ${gsc.totalImpressions} impressions — CTAs convert visitors into customers` : null
+      ].filter(Boolean);
+    }
   };
 
   // Flatten all issue types into per-page cards
@@ -1078,11 +1194,16 @@ function buildTechnicalSEOInsight(siteIssues) {
   for (const issue of techIssues) {
     const pages = issueMap[issue.type] || [];
     for (const p of pages) {
+      const gsc = getPageGSCData(p.url, lookups);
       pageDetails.push({
         url: p.url,
         path: p.path || p.url?.replace(/^https?:\/\/[^/]+/, '') || '/',
         problem: `${issue.type}: ${issue.desc}`,
-        whatToDo: whatToDoByType[issue.type]?.(p) || [],
+        keywords: gsc.keywords,
+        position: gsc.avgPosition,
+        impressions: gsc.totalImpressions,
+        clicks: gsc.totalClicks,
+        whatToDo: whatToDoByType[issue.type]?.(p, gsc) || [],
         effort: 'low',
         effortTime: '5-10 min'
       });

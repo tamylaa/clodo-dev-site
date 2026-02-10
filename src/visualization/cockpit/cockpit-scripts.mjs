@@ -194,7 +194,7 @@ export function getCockpitJS() {
       compareHTML += '</div>';
     }
 
-    // Keywords
+    // Keywords — show query with position/impressions for richer context
     let kwHTML = '';
     const kws = page.keywords || [];
     if (kws.length > 0) {
@@ -203,7 +203,9 @@ export function getCockpitJS() {
       kwHTML += '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">';
       kws.slice(0, 8).forEach(function(kw) {
         const q = typeof kw === 'string' ? kw : kw.query || '';
-        kwHTML += '<span style="font-size:var(--text-xs);padding:2px 8px;background:var(--bg-inset);border-radius:var(--radius-full);color:var(--text-secondary)">' + escH(q) + '</span>';
+        const pos = typeof kw === 'object' && kw.position ? ' pos ' + kw.position.toFixed(1) : '';
+        const imp = typeof kw === 'object' && kw.impressions ? ' · ' + kw.impressions + ' imp' : '';
+        kwHTML += '<span style="font-size:var(--text-xs);padding:2px 8px;background:var(--bg-inset);border-radius:var(--radius-full);color:var(--text-secondary)">' + escH(q) + '<small style="opacity:0.7">' + pos + imp + '</small></span>';
       });
       if (kws.length > 8) kwHTML += '<span style="font-size:var(--text-xs);color:var(--text-tertiary)">+' + (kws.length - 8) + ' more</span>';
       kwHTML += '</div></div>';
@@ -239,6 +241,14 @@ export function getCockpitJS() {
       + steps.map(function(step, si) {
           var key = stepKey + '::' + si;
           var checked = stepStates[key] || false;
+          // Detect code-like steps (HTML tags, JSON-LD, CSS) and render as copyable code blocks
+          var isCode = step.indexOf('<') === 0 || step.indexOf('{') === 0 || step.indexOf('<meta') >= 0 || step.indexOf('<link') >= 0 || step.indexOf('<script') >= 0 || step.indexOf('<h1') >= 0 || step.indexOf('<a ') >= 0 || step.indexOf('<div') >= 0;
+          if (isCode) {
+            return '<div class="apc-step">'
+              + '<div class="apc-step-check' + (checked ? ' checked' : '') + '" onclick="toggleStep(\\'' + key + '\\', this)">' + (checked ? '✓' : '') + '</div>'
+              + '<div style="flex:1;position:relative"><pre class="apc-code-block">' + escH(step) + '</pre>'
+              + '<button class="copy-btn" onclick="copySibling(this)" style="position:absolute;top:4px;right:4px">📋 Copy</button></div></div>';
+          }
           return '<div class="apc-step">'
             + '<div class="apc-step-check' + (checked ? ' checked' : '') + '" onclick="toggleStep(\\'' + key + '\\', this)">' + (checked ? '✓' : '') + '</div>'
             + '<span class="apc-step-text' + (checked ? ' checked' : '') + '">' + escH(step) + '</span></div>';
