@@ -39,6 +39,7 @@
     "@tamyla/clodo-framework": "^4.4.1",
     "dotenv": "^16.4.5",
     "googleapis": "^139.0.0",
+    "itty-router": "^4.2.2",
     "node-fetch": "^3.3.2",
     "open": "^10.1.0",
     "openai": "^4.52.0"

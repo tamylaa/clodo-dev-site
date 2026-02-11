@@ -1,11 +1,74 @@
 /**
  * API Routes — Handler for /api/* endpoints
  *
- * Contains action tracking, feedback/learning loop, and analytics data API routes.
- * Also exports loadLatestAnalyticsData() used by dashboard visualization.
+ * Contains action tracking, feedback/learning loop, analytics data,
+ * and AI Engine API routes.
  */
 
 import { createActionTracker } from '../ai/action-tracker.mjs';
+
+/** Extract a plain string from an AI rewrite field that may be a nested object */
+function rwStr(v) {
+  if (v == null) return '';
+  if (typeof v === 'string') return v;
+  if (typeof v === 'object') return v.suggested || v.rewrite || v.new || v.text || v.value || v.content || v.title || v.description || '';
+  return String(v);
+}
+
+/** Normalize rewrite entries so title/description are always strings */
+function normalizeRewrites(rewrites) {
+  if (!Array.isArray(rewrites)) return [];
+  return rewrites.map(rw => ({
+    ...rw,
+    title: rwStr(rw.title),
+    description: rwStr(rw.description),
+    originalTitle: rwStr(rw.originalTitle),
+    currentTitle: rwStr(rw.currentTitle),
+    originalDescription: rwStr(rw.originalDescription),
+    currentDescription: rwStr(rw.currentDescription),
+    reasoning: rwStr(rw.reasoning)
+  }));
+}
+
+/**
+ * Normalize predictions: convert the object-keyed format
+ * { clicks: { forecast: [...], confidence }, impressions: { ... } }
+ * into the flat array format the client expects:
+ * [{ metric: 'clicks', currentValue, predictedValue, changePercent, confidence }]
+ * If already an array, return as-is.
+ */
+function normalizePredictions(predictions) {
+  if (!predictions) return null;
+  if (Array.isArray(predictions)) return predictions;
+  if (typeof predictions !== 'object') return null;
+
+  // Convert object-keyed predictions to array
+  const arr = [];
+  for (const [metric, data] of Object.entries(predictions)) {
+    if (!data || typeof data !== 'object') continue;
+    const forecast = data.forecast || [];
+    if (forecast.length === 0) continue;
+
+    const first = forecast[0];
+    const last = forecast[forecast.length - 1];
+    const currentValue = first.value != null ? Math.round(first.value) : 0;
+    const predictedValue = last.value != null ? Math.round(last.value) : 0;
+    const changePercent = currentValue > 0
+      ? ((predictedValue - currentValue) / currentValue) * 100
+      : 0;
+
+    arr.push({
+      metric: metric.charAt(0).toUpperCase() + metric.slice(1),
+      keyword: metric,
+      currentValue,
+      predictedValue,
+      changePercent,
+      confidence: data.confidence || 0,
+      reasoning: `${data.trendStrength || 'stable'} trend over analysis period`
+    });
+  }
+  return arr.length > 0 ? arr : null;
+}
 
 /**
  * Handle action tracking API routes
@@ -241,10 +304,14 @@ export async function loadLatestAnalyticsData(env) {
     aiResult: null,
     recommendationBatches: [],
     contentAudit: null,
+    contentRewrites: null,
     intentAnalysis: null,
     serpAnalysis: null,
     indexingResults: null,
-    anomalyResults: null
+    anomalyResults: null,
+    aiEngineStatus: null,
+    impactData: null,
+    predictions: null
   };
 
   try {
@@ -254,21 +321,211 @@ export async function loadLatestAnalyticsData(env) {
     result.clusters = await env.KV_ANALYTICS.get('latest-clusters', 'json');
     result.aiResult = await env.KV_ANALYTICS.get('latest-ai-result', 'json');
     result.contentAudit = await env.KV_ANALYTICS.get('latest-content-audit', 'json');
+    const rawRewrites = await env.KV_ANALYTICS.get('latest-content-rewrites', 'json');
+    if (rawRewrites) {
+      result.contentRewrites = {
+        ...rawRewrites,
+        rewrites: normalizeRewrites(rawRewrites.rewrites || rawRewrites.pages || (Array.isArray(rawRewrites) ? rawRewrites : []))
+      };
+    }
 
     // Phase 17: Competitive intelligence data
     result.intentAnalysis = await env.KV_ANALYTICS.get('latest-intent-analysis', 'json');
     result.serpAnalysis = await env.KV_ANALYTICS.get('latest-serp-analysis', 'json');
     result.indexingResults = await env.KV_ANALYTICS.get('latest-indexing', 'json');
     result.anomalyResults = await env.KV_ANALYTICS.get('latest-anomalies', 'json');
+    result.predictions = await env.KV_ANALYTICS.get('latest-predictions', 'json');
+
+    // AI Engine status
+    try {
+      const { createAiEngineClient } = await import('../ai/ai-engine-client.mjs');
+      const aiEngine = createAiEngineClient(env);
+      if (aiEngine.enabled) {
+        const available = await aiEngine.isAvailable();
+        const capabilities = available ? await aiEngine.getCapabilities() : null;
+        result.aiEngineStatus = {
+          enabled: true,
+          available,
+          connectionMethod: env.AI_ENGINE ? 'service-binding' : 'http',
+          capabilities: capabilities?.capabilities || [],
+          providers: capabilities?.providers || {}
+        };
+      } else {
+        result.aiEngineStatus = { enabled: false, available: false };
+      }
+    } catch { result.aiEngineStatus = { enabled: false, available: false }; }
 
     const list = await env.KV_HISTORY.list({ prefix: 'recommendations:', limit: 20 });
     for (const key of list.keys) {
       const batch = await env.KV_HISTORY.get(key.name, 'json');
       if (batch) result.recommendationBatches.push(batch);
     }
+
+    // Load impact attribution data for the virtuous cycle
+    try {
+      const { getEffectivenessSummary } = await import('../feedback/impact-tracker.mjs');
+      const effectiveness = await getEffectivenessSummary(env, { days: 90 });
+      result.impactData = effectiveness;
+    } catch (err) {
+      console.warn('[Analytics API] Impact data load failed (non-critical):', err.message);
+      result.impactData = null;
+    }
   } catch (error) {
     console.error('[Analytics API] Failed to load data:', error);
   }
 
   return result;
+}
+
+/**
+ * Handle AI Engine API routes — conversational AI, status, and capabilities
+ */
+export async function handleAIRoutes(request, env) {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  const method = request.method;
+
+  const jsonResp = (data, status = 200) => new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store'
+    }
+  });
+
+  try {
+    const { createAiEngineClient } = await import('../ai/ai-engine-client.mjs');
+    const aiEngine = createAiEngineClient(env);
+
+    // GET /api/ai/status — AI Engine status + capabilities
+    if (method === 'GET' && path === '/api/ai/status') {
+      const status = await aiEngine.getStatus();
+      return jsonResp({ success: true, ...status });
+    }
+
+    // POST /api/ai/chat — Conversational AI about your analytics
+    if (method === 'POST' && path === '/api/ai/chat') {
+      if (!aiEngine.enabled) {
+        return jsonResp({
+          success: false,
+          error: 'AI Engine not configured. Set AI_ENGINE service binding or AI_ENGINE_URL + AI_ENGINE_TOKEN.'
+        }, 503);
+      }
+
+      const body = await request.json().catch(() => ({}));
+      if (!body.message || typeof body.message !== 'string') {
+        return jsonResp({ success: false, error: 'Message is required.' }, 400);
+      }
+
+      // Build rich analytics context for the AI to reason about
+      const [consolidatedData, aiResult, contentAudit, anomalies] = await Promise.all([
+        env.KV_ANALYTICS.get('latest-consolidated', 'json').catch(() => ({})),
+        env.KV_ANALYTICS.get('latest-ai-result', 'json').catch(() => null),
+        env.KV_ANALYTICS.get('latest-content-audit', 'json').catch(() => null),
+        env.KV_ANALYTICS.get('latest-anomalies', 'json').catch(() => null)
+      ]);
+
+      const gsc = consolidatedData?.gsc || consolidatedData?.gscData || {};
+      const analyticsContext = {
+        siteUrl: env.SITE_URL || 'unknown',
+        summary: consolidatedData?.summary || {},
+        topQueries: (gsc.queries || []).slice(0, 20).map(q => ({
+          query: q.query, clicks: q.clicks, impressions: q.impressions,
+          ctr: q.ctr, position: q.position
+        })),
+        topPages: (gsc.pages || []).slice(0, 10).map(p => ({
+          page: p.page, clicks: p.clicks, impressions: p.impressions
+        })),
+        anomalies: anomalies?.anomalies?.slice(0, 5) || [],
+        recommendations: (aiResult?.recommendations || []).slice(0, 10).map(r => ({
+          title: r.title, category: r.category, priority: r.priority,
+          status: r.status
+        })),
+        contentPages: (contentAudit?.pages || []).slice(0, 5).map(p => ({
+          url: p.url, title: p.elements?.title, wordCount: p.elements?.wordCount
+        })),
+        history: body.history || []
+      };
+
+      const result = await aiEngine.converse(body.message, analyticsContext);
+
+      if (!result) {
+        return jsonResp({
+          success: false,
+          error: 'AI Engine did not return a response. It may be temporarily unavailable.'
+        }, 502);
+      }
+
+      // Normalize the response field — AI Engine may return different field names
+      const responseText = result.response || result.message || result.reply || result.text || result.content || '';
+      return jsonResp({ success: true, ...result, response: responseText });
+    }
+
+    // GET /api/ai/content-rewrites — Get stored AI content rewrites
+    if (method === 'GET' && path === '/api/ai/content-rewrites') {
+      const stored = await env.KV_ANALYTICS.get('latest-content-rewrites', 'json');
+      const rawRewrites = stored?.rewrites || stored?.pages || (Array.isArray(stored) ? stored : []);
+      return jsonResp({
+        success: true,
+        rewrites: normalizeRewrites(rawRewrites),
+        hasData: !!stored
+      });
+    }
+
+    // POST /api/ai/generate-rewrites — Trigger AI content rewrite generation on demand
+    if (method === 'POST' && path === '/api/ai/generate-rewrites') {
+      if (!aiEngine.enabled) {
+        return jsonResp({ success: false, error: 'AI Engine not configured' }, 503);
+      }
+
+      const { createAnalyticsOrchestrator } = await import('../ai/analytics-orchestrator.mjs');
+      const orchestrator = createAnalyticsOrchestrator(env);
+      const consolidatedData = await env.KV_ANALYTICS.get('latest-consolidated', 'json') || {};
+      const result = await orchestrator.runContentRewrites(consolidatedData);
+
+      const rewrites = normalizeRewrites(result?.rewrites || result?.pages || []);
+      return jsonResp({
+        success: !!result,
+        message: result ? 'Content rewrites generated successfully' : 'No content audit data or AI Engine unavailable',
+        rewrites,
+        pagesProcessed: rewrites.length
+      });
+    }
+
+    // GET /api/ai/forecasts — Load stored AI forecasts
+    if (method === 'GET' && path === '/api/ai/forecasts') {
+      const stored = await env.KV_ANALYTICS.get('latest-predictions', 'json');
+      return jsonResp({
+        success: true,
+        forecasts: stored?.aiForecasts || null,
+        predictions: normalizePredictions(stored?.predictions),
+        opportunities: stored?.opportunities || null,
+        hasData: !!(stored?.aiForecasts || stored?.predictions)
+      });
+    }
+
+    // POST /api/ai/generate-forecasts — Trigger on-demand forecast generation
+    if (method === 'POST' && path === '/api/ai/generate-forecasts') {
+      if (!aiEngine.enabled) {
+        return jsonResp({ success: false, error: 'AI Engine not configured' }, 503);
+      }
+      const { createAnalyticsOrchestrator } = await import('../ai/analytics-orchestrator.mjs');
+      const orchestrator = createAnalyticsOrchestrator(env);
+      const result = await orchestrator.runPredictiveAnalysis();
+      const forecasts = result?.aiForecasts || null;
+      return jsonResp({
+        success: !!result,
+        message: result ? 'Forecasts generated successfully' : 'Forecast generation failed — check AI Engine connection',
+        forecasts,
+        predictions: normalizePredictions(result?.predictions),
+        opportunities: result?.opportunities || null
+      });
+    }
+
+    return jsonResp({ error: 'AI route not found' }, 404);
+
+  } catch (error) {
+    console.error('[AI Routes] Error:', error);
+    return jsonResp({ error: error.message }, 500);
+  }
 }

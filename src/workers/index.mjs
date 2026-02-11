@@ -206,10 +206,10 @@ export async function scheduled(event, env, ctx) {
         }
       }
 
-      // Normal daily pipeline
+      // Normal daily pipeline — force refresh to bypass the 2-hour cache check
       await handleExtractRequest(new Request('http://localhost/extract', {
         method: 'POST',
-        body: JSON.stringify({ source: 'all' })
+        body: JSON.stringify({ source: 'all', forceRefresh: true })
       }), env);
 
       await handleAnalyzeRequest(new Request('http://localhost/analyze', {

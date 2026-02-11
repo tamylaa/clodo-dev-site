@@ -83,8 +83,40 @@ export class PredictiveAnalyticsService {
       // Calculate trends
       const trends = this.calculateTrends(historicalData);
 
-      // Generate predictions
+      // Generate local predictions first
       const predictions = this.generatePredictions(trends, forecastDays, confidence);
+
+      // Try AI Engine for enhanced smart forecasting
+      let aiForecasts = null;
+      try {
+        const { createAiEngineClient } = await import('./ai-engine-client.mjs');
+        const aiEngine = createAiEngineClient(this.env);
+
+        if (aiEngine.enabled) {
+          // Build time series data from historical records
+          const timeSeries = historicalData.map(d => ({
+            date: d.timestamp || d.period?.end,
+            impressions: d.summary?.totalImpressions || 0,
+            clicks: d.summary?.totalClicks || 0,
+            ctr: d.summary?.avgCTR || 0,
+            position: d.summary?.avgPosition || 0
+          })).filter(d => d.date);
+
+          if (timeSeries.length >= 7) {
+            aiForecasts = await aiEngine.generateForecast(timeSeries, {
+              forecastDays,
+              siteUrl: this.env.SITE_URL || 'unknown',
+              confidence
+            });
+
+            if (aiForecasts) {
+              console.log(`[PredictiveAnalytics] ✓ AI Engine smart forecast received (${forecastDays} days)`);
+            }
+          }
+        }
+      } catch (aiErr) {
+        console.warn('[PredictiveAnalytics] AI Engine forecast unavailable, using local predictions:', aiErr.message);
+      }
 
       // Identify opportunities
       const opportunities = this.identifyOpportunities(trends, predictions);
@@ -92,8 +124,10 @@ export class PredictiveAnalyticsService {
       return {
         trends,
         predictions,
+        aiForecasts,
         opportunities,
         confidence,
+        aiEnhanced: !!aiForecasts,
         analysisPeriod: {
           days,
           dataPoints: historicalData.length

@@ -40,10 +40,14 @@ export function renderCockpit(analyticsData = {}) {
     aiResult = null,
     recommendationBatches = [],
     contentAudit = null,
+    contentRewrites = null,
     intentAnalysis = null,
     serpAnalysis = null,
     indexingResults = null,
-    anomalyResults = null
+    anomalyResults = null,
+    aiEngineStatus = null,
+    impactData = null,
+    predictions = null
   } = analyticsData || {};
 
   // ── Reuse existing data formatters ──────────────────────────────────
@@ -141,6 +145,18 @@ export function renderCockpit(analyticsData = {}) {
   const stable = sparklines.length - improving - declining;
   const keywordTrends = { total: sparklines.length, improving, declining, stable };
 
+  // ── AI Engine forecasts (from predictions or trend analysis) ────
+  const aiForecasts = predictions?.aiForecasts || trends?.aiForecasts || null;
+
+  // ── Site-wide KPI trend (daily aggregates for chart) ─────────────
+  const kpiTrend = computeKPITrend(consolidatedData);
+
+  // ── Action event markers (for sparkline overlays) ───────────────
+  const actionEvents = extractActionEvents(recommendationBatches);
+
+  // ── Geo opportunity scoring ─────────────────────────────────────
+  const geoOpportunities = computeGeoOpportunities(geoData);
+
   return buildCockpitHTML({
     health, kpis, ranked, quickWins, progress, meta,
     allInsights, aiRecs, recStatusMap,
@@ -148,7 +164,21 @@ export function renderCockpit(analyticsData = {}) {
     siteStats, keywordTrends,
     verdict, findings,
     contentAudit: contentAudit || null,
-    aiSummary: aiResult?.analysis?.substring?.(0, 500) || null
+    contentRewrites: contentRewrites || null,
+    aiEngineStatus: aiEngineStatus || null,
+    aiForecasts: aiForecasts || null,
+    aiSummary: aiResult?.analysis?.substring?.(0, 500) || null,
+    impactData: impactData || null,
+    kpiTrend,
+    actionEvents,
+    geoOpportunities,
+    // ── Newly surfaced data ──────────────────────────────────
+    intentAnalysis: intentAnalysis || null,
+    serpAnalysis: serpAnalysis || null,
+    indexingResults: indexingResults || null,
+    pageData: pageData || null,
+    contentInsights: contentInsights || null,
+    opportunities: opportunities || null
   });
 }
 
@@ -229,7 +259,15 @@ function rankPriorities(insights, aiRecs, recStatusMap) {
       })),
       status,
       actions: rec.specificChange ? [rec.specificChange] : [],
-      evidence: rec.currentMetrics ? JSON.stringify(rec.currentMetrics) : ''
+      evidence: rec.currentMetrics ? JSON.stringify(rec.currentMetrics) : '',
+      // ── User-journey & behavioral enrichment ──
+      keywordIntent: rec.keywordIntent || null,
+      category: rec.category || null,
+      businessValueScore: rec.businessValueScore || null,
+      expectedOutcome: rec.expected_outcome || null,
+      implementationSteps: rec.implementation_steps || null,
+      projectedImpact: rec.projectedImpact || null,
+      affectedKeywords: rec.affectedKeywords || []
     });
   }
 
@@ -422,4 +460,110 @@ function estimateEffortTime(insight) {
   if (totalMin <= 60) return `${totalMin} min`;
   const hours = Math.round(totalMin / 60 * 10) / 10;
   return `~${hours} hrs`;
+}
+
+
+/**
+ * Extract action events from recommendation batches for sparkline overlays.
+ * Returns array of { date, title, keywords[] } for completed/acted recommendations.
+ */
+function extractActionEvents(batches) {
+  const events = [];
+  for (const batch of (batches || [])) {
+    for (const rec of (batch.recommendations || [])) {
+      const date = rec.completedAt || rec.actionedAt || rec.actedAt;
+      if (!date) continue;
+      const keywords = rec.affectedKeywords || [];
+      const pages = rec.affectedPages || [];
+      if (keywords.length > 0 || pages.length > 0) {
+        events.push({
+          date: date.split('T')[0], // just the date part
+          title: rec.title || 'Action taken',
+          keywords: keywords.slice(0, 10),
+          pages: pages.slice(0, 5),
+          status: rec.status || 'acted'
+        });
+      }
+    }
+  }
+  return events;
+}
+
+
+/**
+ * Compute daily KPI aggregates for a trend chart.
+ * Aggregates queryDateSeries by date into daily clicks/impressions/CTR.
+ */
+function computeKPITrend(consolidatedData) {
+  const qds = consolidatedData?.gsc?.queryDateSeries || [];
+  if (qds.length === 0) return { days: [], hasData: false };
+
+  // Aggregate by date
+  const byDate = new Map();
+  for (const entry of qds) {
+    if (!entry.date) continue;
+    const existing = byDate.get(entry.date) || { date: entry.date, clicks: 0, impressions: 0 };
+    existing.clicks += entry.clicks || 0;
+    existing.impressions += entry.impressions || 0;
+    byDate.set(entry.date, existing);
+  }
+
+  const days = [...byDate.values()]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map(d => ({
+      date: d.date,
+      clicks: d.clicks,
+      impressions: d.impressions,
+      ctr: d.impressions > 0 ? ((d.clicks / d.impressions) * 100) : 0
+    }));
+
+  return { days, hasData: days.length > 0 };
+}
+
+
+/**
+ * Compute geo-specific opportunities from geographic data.
+ * Identifies countries with high impressions but low CTR — potential for localization.
+ */
+function computeGeoOpportunities(geoData) {
+  const rows = geoData?.rows || [];
+  if (rows.length < 2) return [];
+
+  // Calculate average CTR across all countries
+  const totalImpressions = rows.reduce((s, r) => s + (r.impressions || 0), 0);
+  const totalClicks = rows.reduce((s, r) => s + (r.clicks || 0), 0);
+  const avgCTR = totalImpressions > 0 ? totalClicks / totalImpressions : 0;
+
+  // Find countries with significant impressions but below-average CTR
+  return rows
+    .filter(r => (r.impressions || 0) > 10 && (r.avgCTR || 0) < avgCTR * 0.7)
+    .sort((a, b) => (b.impressions || 0) - (a.impressions || 0))
+    .slice(0, 5)
+    .map(r => ({
+      country: r.country,
+      clicks: r.clicks || 0,
+      impressions: r.impressions || 0,
+      ctr: r.avgCTR || 0,
+      position: r.avgPosition || 0,
+      avgCTR,
+      gapPercent: avgCTR > 0 ? Math.round(((avgCTR - (r.avgCTR || 0)) / avgCTR) * 100) : 0,
+      recommendation: generateGeoRecommendation(r, avgCTR)
+    }));
+}
+
+function generateGeoRecommendation(row, avgCTR) {
+  const ctr = row.avgCTR || 0;
+  const pos = row.avgPosition || 0;
+  const imp = row.impressions || 0;
+  
+  if (ctr === 0 && imp > 50) {
+    return 'You appear in ' + imp + ' searches but get zero clicks. Your titles/descriptions likely don\'t resonate in this market. Consider localizing content.';
+  }
+  if (pos > 20) {
+    return 'Average position ' + pos.toFixed(0) + ' means most users never see you. Focus on content relevance and authority for this market.';
+  }
+  if (ctr < avgCTR * 0.5) {
+    return 'CTR is less than half your average. Consider translating meta descriptions or adding location-specific content to attract these users.';
+  }
+  return 'CTR is ' + Math.round(((avgCTR - ctr) / avgCTR) * 100) + '% below your site average. Localized content could capture more of these ' + imp + ' monthly impressions.';
 }

@@ -81,14 +81,16 @@ describe('API endpoint integration', () => {
     expect(res.status).toBe(200)
     expect(res.body.status).toBe('healthy')
     expect(res.body.service).toBe('visibility-analytics')
-    expect(res.body.checks).toHaveLength(3)
-    expect(res.body.checks.every(c => c.status === 'healthy')).toBe(true)
+    // 3 KV checks + 1 AI Engine check (not_configured counts as healthy)
+    expect(res.body.checks).toHaveLength(4)
+    expect(res.body.checks.every(c => c.status === 'healthy' || c.status === 'not_configured')).toBe(true)
   })
 
-  it('should return healthy status from / root', async () => {
-    const res = await callWorker(env, '/')
-    expect(res.status).toBe(200)
-    expect(res.body.status).toBe('healthy')
+  it('should redirect / root to /cockpit', async () => {
+    const req = makeRequest('/')
+    const res = await worker.fetch(req, env, {})
+    expect(res.status).toBe(302)
+    expect(res.headers.get('Location')).toContain('/cockpit')
   })
 
   // ── 404 for unknown routes ─────────────────────────────────────

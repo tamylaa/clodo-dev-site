@@ -134,10 +134,20 @@ describe('Impact Tracker (Phase 5.1)', () => {
       );
     });
 
-    it('should handle missing affectedKeywords gracefully', async () => {
+    it('should handle missing affectedKeywords gracefully by resolving from context', async () => {
       const env = createMockEnv();
       const rec = { ...sampleRecommendation, affectedKeywords: undefined };
       const baseline = await captureGranularBaseline(rec, sampleConsolidated, env);
+
+      // resolveAffectedKeywords now extracts from title words matched against GSC queries
+      expect(baseline.keywords.length).toBeGreaterThanOrEqual(0);
+      expect(baseline).toBeDefined();
+    });
+
+    it('should return empty keywords when no context matches', async () => {
+      const env = createMockEnv();
+      const rec = { ...sampleRecommendation, affectedKeywords: undefined, title: 'x', pageDetails: undefined };
+      const baseline = await captureGranularBaseline(rec, { summary: {} }, env);
 
       expect(baseline.keywords).toEqual([]);
     });

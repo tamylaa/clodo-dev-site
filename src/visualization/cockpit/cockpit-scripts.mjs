@@ -68,8 +68,25 @@ export function getCockpitJS() {
 
 
   // ══════════════════════════════════════════════════════════════
-  // PRIORITY → ACTION FLOW
+  // PRIORITY → ACTION FLOW (with resume + co-pilot rewrites)
   // ══════════════════════════════════════════════════════════════
+
+  // Content rewrites lookup — map page URLs to AI rewrites
+  var contentRewrites = D.contentRewrites || {};
+  var rewritesByUrl = {};
+  (function buildRewriteIndex() {
+    var rws = contentRewrites.rewrites || contentRewrites.pages || [];
+    if (Array.isArray(rws)) {
+      rws.forEach(function(rw) {
+        if (rw.url) {
+          rewritesByUrl[rw.url] = rw;
+          // Also index by path for matching
+          var path = rw.url.replace(new RegExp('^https?://[^/]+'), '');
+          if (path) rewritesByUrl[path] = rw;
+        }
+      });
+    }
+  })();
 
   window.startPriority = function(id) {
     const priority = ranked.find(p => p.id === id);
@@ -79,14 +96,7 @@ export function getCockpitJS() {
     currentPageIndex = 0;
     stepStates = {};
 
-    // Track the start action via API
-    callAPI('POST', '/dashboard/actions/start/' + encodeURIComponent(id), {
-      type: 'cockpit',
-      description: 'Started from cockpit: ' + priority.title,
-      title: priority.title
-    });
-
-    // Switch to action view
+    // Switch to action view immediately
     switchView('action');
     document.getElementById('action-empty').style.display = 'none';
     document.getElementById('action-flow').style.display = 'block';
@@ -106,7 +116,39 @@ export function getCockpitJS() {
       ctxEl.innerHTML = '';
     }
 
-    renderCurrentPage();
+    // Try to resume from KV-backed progress
+    fetch('/dashboard/actions/progress-state/' + encodeURIComponent(id))
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        if (data.success && data.progress) {
+          var pg = data.progress;
+          // Resume from saved position
+          if (pg.currentPageIndex != null && pg.currentPageIndex > 0) {
+            currentPageIndex = pg.currentPageIndex;
+            showToast('📋 Resuming from page ' + (currentPageIndex + 1) + ' — your progress was saved');
+          }
+          if (pg.stepStates) {
+            stepStates = pg.stepStates;
+          }
+          // Skip already-completed pages
+          var pages = priority.pageDetails || [];
+          while (currentPageIndex < pages.length && pg.pages && pg.pages[currentPageIndex] && pg.pages[currentPageIndex].status === 'completed') {
+            currentPageIndex++;
+          }
+        }
+        renderCurrentPage();
+      })
+      .catch(function() {
+        // No saved progress — start fresh
+        renderCurrentPage();
+      });
+
+    // Track the start action via API (won't block rendering)
+    callAPI('POST', '/dashboard/actions/start/' + encodeURIComponent(id), {
+      type: 'cockpit',
+      description: 'Started from cockpit: ' + priority.title,
+      title: priority.title
+    });
   };
 
   window.startQuickWin = function(insightId, url) {
@@ -114,6 +156,18 @@ export function getCockpitJS() {
     if (!priority || !priority.pageDetails?.length) return showToast('Task not found');
 
     currentPriority = priority;
+
+    // Build rewrite index for this priority
+    if (D.contentRewrites && D.contentRewrites.length) {
+      D.contentRewrites.forEach(function(rw) {
+        if (rw.url) {
+          window.rewritesByUrl = window.rewritesByUrl || {};
+          window.rewritesByUrl[rw.url] = rw;
+          try { var u = new URL(rw.url); window.rewritesByUrl[u.pathname] = rw; } catch(e) {}
+        }
+      });
+    }
+
     // Find the page index matching the URL
     const idx = priority.pageDetails.findIndex(pd => pd.url === url);
     currentPageIndex = idx >= 0 ? idx : 0;
@@ -126,6 +180,20 @@ export function getCockpitJS() {
     document.getElementById('action-title').textContent = priority.title;
     document.getElementById('action-meta').textContent =
       priority.pageCount + ' pages · ' + (priority.effortTime || '');
+
+    // Try to resume saved progress (non-blocking)
+    callAPI('GET', '/dashboard/actions/progress-state/' + encodeURIComponent(priority.id), null, function(ok, data) {
+      if (ok && data && data.progress) {
+        var saved = data.progress;
+        if (saved.stepStates) stepStates = saved.stepStates;
+        // If the requested URL page hasn't been started yet, use saved position only if ahead
+        if (saved.currentPageIndex > currentPageIndex) {
+          currentPageIndex = saved.currentPageIndex;
+          showToast('📋 Resuming from page ' + (currentPageIndex + 1) + ' — progress was saved');
+          renderCurrentPage();
+        }
+      }
+    });
 
     renderCurrentPage();
   };
@@ -171,17 +239,34 @@ export function getCockpitJS() {
     const problem = page.problem || '';
     const stepKey = currentPriority.id + '::' + idx;
 
-    // Before/After sections
+    // ── Co-pilot: Match AI content rewrites to this page ──
+    var aiRewrite = rewritesByUrl[url] || rewritesByUrl[path] || null;
+
+    // Before/After sections — prefer recommendation's own, fall back to AI Engine rewrites
     let compareHTML = '';
     if (page.currentTitle && page.suggestedTitle) {
       compareHTML += '<div class="apc-compare">';
       compareHTML += '<div class="apc-compare-label">Current title</div>';
-      compareHTML += '<div class="apc-compare-box before">' + escH(page.currentTitle) + '</div>';
+      compareHTML += '<div class="apc-compare-box before">' + escH(rwStr(page.currentTitle)) + '</div>';
       compareHTML += '</div>';
       compareHTML += '<div class="apc-compare">';
       compareHTML += '<div class="apc-compare-label">Suggested title <button class="copy-btn" onclick="copySibling(this)">📋 Copy</button></div>';
-      compareHTML += '<div class="apc-compare-box after">' + escH(page.suggestedTitle) + '</div>';
+      compareHTML += '<div class="apc-compare-box after">' + escH(rwStr(page.suggestedTitle)) + '</div>';
       compareHTML += '</div>';
+    } else if (aiRewrite && rwStr(aiRewrite.title)) {
+      // Inject AI Engine rewrite
+      compareHTML += '<div class="apc-ai-rewrite-badge">⬡ AI Engine Suggestion</div>';
+      compareHTML += '<div class="apc-compare">';
+      compareHTML += '<div class="apc-compare-label">Current title</div>';
+      compareHTML += '<div class="apc-compare-box before">' + escH(rwStr(aiRewrite.originalTitle) || rwStr(aiRewrite.currentTitle) || '(unknown)') + '</div>';
+      compareHTML += '</div>';
+      compareHTML += '<div class="apc-compare">';
+      compareHTML += '<div class="apc-compare-label">AI-written title <button class="copy-btn" onclick="copySibling(this)">📋 Copy</button></div>';
+      compareHTML += '<div class="apc-compare-box after">' + escH(rwStr(aiRewrite.title)) + '</div>';
+      compareHTML += '</div>';
+      if (aiRewrite.confidence) {
+        compareHTML += '<div class="apc-ai-confidence">' + Math.round(aiRewrite.confidence * 100) + '% confidence</div>';
+      }
     }
     if (page.currentDescription && page.suggestedDescription) {
       compareHTML += '<div class="apc-compare">';
@@ -190,8 +275,22 @@ export function getCockpitJS() {
       compareHTML += '</div>';
       compareHTML += '<div class="apc-compare">';
       compareHTML += '<div class="apc-compare-label">Suggested description <button class="copy-btn" onclick="copySibling(this)">📋 Copy</button></div>';
-      compareHTML += '<div class="apc-compare-box after">' + escH(page.suggestedDescription) + '</div>';
+      compareHTML += '<div class="apc-compare-box after">' + escH(rwStr(page.suggestedDescription)) + '</div>';
       compareHTML += '</div>';
+    } else if (aiRewrite && rwStr(aiRewrite.description) && !page.currentDescription) {
+      compareHTML += (compareHTML.indexOf('AI Engine') < 0 ? '<div class="apc-ai-rewrite-badge">⬡ AI Engine Suggestion</div>' : '');
+      compareHTML += '<div class="apc-compare">';
+      compareHTML += '<div class="apc-compare-label">Current description</div>';
+      compareHTML += '<div class="apc-compare-box before">' + escH(rwStr(aiRewrite.originalDescription) || rwStr(aiRewrite.currentDescription) || '(unknown)') + '</div>';
+      compareHTML += '</div>';
+      compareHTML += '<div class="apc-compare">';
+      compareHTML += '<div class="apc-compare-label">AI-written description <button class="copy-btn" onclick="copySibling(this)">📋 Copy</button></div>';
+      compareHTML += '<div class="apc-compare-box after">' + escH(rwStr(aiRewrite.description)) + '</div>';
+      compareHTML += '</div>';
+    }
+    // Show AI reasoning if available
+    if (aiRewrite && rwStr(aiRewrite.reasoning) && compareHTML.indexOf('AI Engine') >= 0) {
+      compareHTML += '<div class="apc-ai-reasoning"><strong>AI reasoning:</strong> ' + escH(rwStr(aiRewrite.reasoning)) + '</div>';
     }
 
     // Keywords — show query with position/impressions for richer context
@@ -268,6 +367,16 @@ export function getCockpitJS() {
       + '</div></div>';
   }
 
+  // ── Persist progress to KV for resume capability ──
+  function saveProgress() {
+    if (!currentPriority) return;
+    var id = currentPriority.id;
+    callAPI('POST', '/dashboard/actions/progress-state/' + encodeURIComponent(id), {
+      currentPageIndex: currentPageIndex,
+      stepStates: stepStates
+    });
+  }
+
   window.toggleStep = function(key, el) {
     stepStates[key] = !stepStates[key];
     if (stepStates[key]) {
@@ -279,6 +388,8 @@ export function getCockpitJS() {
       el.textContent = '';
       el.nextElementSibling.classList.remove('checked');
     }
+    // Persist step state for resume
+    saveProgress();
   };
 
   window.actionDonePage = function() {
@@ -292,9 +403,13 @@ export function getCockpitJS() {
     var subId = encodeURIComponent(p.id + '::page-' + currentPageIndex);
     callAPI('POST', '/dashboard/actions/complete/' + subId, {
       notes: note || 'Completed from cockpit'
+    }, function(ok) {
+      if (!ok) showToast('⚠️ Page completion may not have been saved — check your connection');
     });
 
     currentPageIndex++;
+    // Persist progress for resume
+    saveProgress();
 
     if (currentPageIndex >= pages.length || pages.length === 0) {
       allPagesComplete();
@@ -315,6 +430,8 @@ export function getCockpitJS() {
     });
 
     currentPageIndex++;
+    // Persist progress for resume
+    saveProgress();
 
     if (currentPageIndex >= pages.length) {
       allPagesComplete();
@@ -328,17 +445,115 @@ export function getCockpitJS() {
     var parentId = encodeURIComponent(currentPriority.id);
     callAPI('POST', '/dashboard/actions/complete/' + parentId, {
       notes: 'All pages processed from cockpit'
+    }, function(ok) {
+      if (!ok) {
+        showToast('⚠️ Completion may not have been recorded — please check and retry');
+      }
     });
 
     celebrate();
-    showToast('🎉 Priority completed! Great work.');
+    showToast('🎉 Priority completed! Impact will be measured at 7, 14, and 28 days.');
 
-    // Return to pulse after a moment
-    setTimeout(function() {
+    // Show impact measurement + pattern propagation
+    var card = document.getElementById('action-page-card');
+    if (card) {
+      var html = '';
+
+      // Impact measurement note
+      html += '<div class="impact-pending-note" style="flex-direction:column;align-items:flex-start;gap:var(--space-sm)">' +
+        '<div style="display:flex;align-items:center;gap:var(--space-sm)"><span class="ipn-icon">📐</span><strong>Impact measurement started</strong></div>' +
+        '<p style="margin:0;font-size:var(--text-sm);color:var(--text-secondary)">The system captured a baseline snapshot. ' +
+        'It will compare against fresh data at <strong>7</strong>, <strong>14</strong>, and <strong>28 days</strong>. ' +
+        'Results appear in the Impact Ledger and your Pulse overview.</p>' +
+        '</div>';
+
+      // Pattern propagation — find similar pages that could benefit from same fix
+      var similarPages = findSimilarPages(currentPriority);
+      if (similarPages.length > 0) {
+        html += '<div class="pattern-propagation">';
+        html += '<div class="pp-header"><span class="pp-icon">🔁</span> <strong>Apply this pattern to ' + similarPages.length + ' similar page' + (similarPages.length !== 1 ? 's' : '') + '?</strong></div>';
+        html += '<p class="pp-desc">These pages have similar issues. The same fix could work.</p>';
+        html += '<div class="pp-pages">';
+        similarPages.slice(0, 5).forEach(function(sp) {
+          var spPath = sp.url ? sp.url.replace(new RegExp('^https?://[^/]+'), '') || '/' : sp.path || '/';
+          html += '<div class="pp-page">';
+          html += '<span class="pp-page-path">' + escH(spPath) + '</span>';
+          if (sp.problem) html += '<span class="pp-page-problem">' + escH(sp.problem) + '</span>';
+          html += '</div>';
+        });
+        if (similarPages.length > 5) html += '<div class="pp-more">+' + (similarPages.length - 5) + ' more pages</div>';
+        html += '</div>';
+        html += '<div class="pp-actions">';
+        html += '<button class="btn-small pp-apply" onclick="applyPatternToSimilar()">Apply to all ' + similarPages.length + ' pages</button>';
+        html += '<button class="btn-small pp-dismiss" onclick="dismissPattern()">Not now</button>';
+        html += '</div>';
+        html += '</div>';
+      }
+
+      card.innerHTML = html;
+    }
+
+    // Return to pulse after delay (longer if pattern propagation is shown)
+    var delay = card && card.querySelector('.pattern-propagation') ? 12000 : 5000;
+    window.__completionTimer = setTimeout(function() {
       currentPriority = null;
       exitActionView();
-    }, 2000);
+    }, delay);
   }
+
+  // ── Pattern propagation: find similar pages ──
+  function findSimilarPages(priority) {
+    var completedPages = {};
+    var pages = priority.pageDetails || [];
+    pages.forEach(function(pg) { if (pg.url) completedPages[pg.url] = true; });
+
+    var similar = [];
+    var category = priority.category || '';
+    var severity = priority.severity || '';
+
+    // Look through other ranked items for pages with similar issues
+    ranked.forEach(function(r) {
+      if (r.id === priority.id) return;
+      if (r.status === 'completed' || r.status === 'dismissed') return;
+      // Match by category or similar title
+      var catMatch = category && r.category === category;
+      var titleMatch = priority.title && r.title && (
+        r.title.toLowerCase().indexOf(priority.title.toLowerCase().split(' ').slice(0, 3).join(' ')) >= 0 ||
+        priority.title.toLowerCase().indexOf(r.title.toLowerCase().split(' ').slice(0, 3).join(' ')) >= 0
+      );
+      if (catMatch || titleMatch) {
+        (r.pageDetails || []).forEach(function(pd) {
+          if (pd.url && !completedPages[pd.url]) {
+            similar.push({ url: pd.url, path: pd.path, problem: pd.problem, parentId: r.id, parentTitle: r.title });
+          }
+        });
+      }
+    });
+
+    return similar;
+  }
+
+  window.applyPatternToSimilar = function() {
+    // Clear the auto-return timer
+    if (window.__completionTimer) clearTimeout(window.__completionTimer);
+
+    var similar = findSimilarPages(currentPriority);
+    if (similar.length === 0) return showToast('No similar pages found');
+
+    // Start the first similar item
+    var firstParent = similar[0].parentId;
+    if (firstParent) {
+      showToast('Starting next similar task…');
+      currentPriority = null;
+      startPriority(firstParent);
+    }
+  };
+
+  window.dismissPattern = function() {
+    if (window.__completionTimer) clearTimeout(window.__completionTimer);
+    currentPriority = null;
+    exitActionView();
+  };
 
   window.exitActionView = function() {
     document.getElementById('action-flow').style.display = 'none';
@@ -440,7 +655,33 @@ export function getCockpitJS() {
               return (i / (positions.length - 1) * sw).toFixed(1) + ',' + (sh - (v - minV) / range * sh).toFixed(1);
             }).join(' ');
             var lineColor = dir === 'improving' ? 'var(--success)' : dir === 'declining' ? 'var(--sev-critical)' : 'var(--text-tertiary)';
-            miniSvg = '<svg viewBox="0 0 ' + sw + ' ' + sh + '" class="spark-svg"><polyline points="' + pts + '" fill="none" stroke="' + lineColor + '" stroke-width="1.5"/></svg>';
+            miniSvg = '<svg viewBox="0 0 ' + sw + ' ' + sh + '" class="spark-svg"><polyline points="' + pts + '" fill="none" stroke="' + lineColor + '" stroke-width="1.5"/>';
+            
+            // Action markers — check if any actions targeted this keyword
+            var kwName = (kw.query || kw.keyword || '').toLowerCase();
+            var events = D.actionEvents || [];
+            var dates = kw.dates || [];
+            events.forEach(function(evt) {
+              if (!evt.keywords) return;
+              var match = evt.keywords.some(function(k) { return k.toLowerCase() === kwName; });
+              if (!match) return;
+              // Find position on sparkline — approximate by date or fraction
+              var evtIdx = -1;
+              if (dates.length > 0) {
+                for (var di = 0; di < dates.length; di++) {
+                  if (dates[di] >= evt.date) { evtIdx = di; break; }
+                }
+                if (evtIdx < 0) evtIdx = dates.length - 1;
+              } else {
+                evtIdx = Math.floor(positions.length * 0.7); // approximate 70% mark
+              }
+              if (evtIdx >= 0 && evtIdx < positions.length) {
+                var mx = (evtIdx / (positions.length - 1) * sw);
+                var my = (sh - (positions[evtIdx] - minV) / range * sh);
+                miniSvg += '<circle cx="' + mx.toFixed(1) + '" cy="' + my.toFixed(1) + '" r="3" fill="var(--accent)" stroke="#fff" stroke-width="1"><title>Action: ' + escH(evt.title) + '</title></circle>';
+              }
+            });
+            miniSvg += '</svg>';
           }
           html += '<div class="spark-card ' + dirClass + '">';
           html += '<div class="spark-kw">' + escH(kw.query || kw.keyword || '') + '</div>';
@@ -495,6 +736,74 @@ export function getCockpitJS() {
       geoContainer.innerHTML = table;
     }
   }
+
+
+  // ══════════════════════════════════════════════════════════════
+  // KPI TREND CHART (site-wide daily clicks/impressions)
+  // ══════════════════════════════════════════════════════════════
+
+  (function renderKPITrendChart() {
+    var trend = D.kpiTrend;
+    if (!trend || !trend.hasData || !trend.days || trend.days.length < 2) return;
+
+    var container = document.getElementById('kpi-trend-chart');
+    if (!container) return;
+
+    var days = trend.days;
+    var w = 600, h = 140, pad = 30;
+    var maxClicks = Math.max.apply(null, days.map(function(d) { return d.clicks; })) || 1;
+    var maxImpDiv = Math.max.apply(null, days.map(function(d) { return d.impressions / 10; })) || 1;
+    var maxY = Math.max(maxClicks, maxImpDiv);
+
+    var svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:auto">';
+    // Grid lines
+    for (var g = 0; g <= 3; g++) {
+      var gy = pad + ((h - pad * 2) * (1 - g / 3));
+      svg += '<line x1="' + pad + '" y1="' + gy.toFixed(1) + '" x2="' + (w - 10) + '" y2="' + gy.toFixed(1) + '" stroke="var(--border)" stroke-dasharray="3"/>';
+      svg += '<text x="' + (pad - 4) + '" y="' + (gy + 4).toFixed(1) + '" text-anchor="end" fill="var(--text-tertiary)" font-size="9">' + Math.round(maxY * g / 3) + '</text>';
+    }
+
+    // Click line
+    var clickPoints = days.map(function(d, i) {
+      var x = pad + (i / (days.length - 1)) * (w - pad - 10);
+      var y = pad + (h - pad * 2) * (1 - d.clicks / maxY);
+      return x.toFixed(1) + ',' + y.toFixed(1);
+    }).join(' ');
+    svg += '<polyline points="' + clickPoints + '" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+
+    // Impressions/10 line
+    var impPoints = days.map(function(d, i) {
+      var x = pad + (i / (days.length - 1)) * (w - pad - 10);
+      var y = pad + (h - pad * 2) * (1 - (d.impressions / 10) / maxY);
+      return x.toFixed(1) + ',' + y.toFixed(1);
+    }).join(' ');
+    svg += '<polyline points="' + impPoints + '" fill="none" stroke="var(--sev-medium)" stroke-width="1.5" stroke-dasharray="4" stroke-linecap="round" stroke-linejoin="round" opacity="0.7"/>';
+
+    // Date labels (first, middle, last)
+    var dateIdxs = [0, Math.floor(days.length / 2), days.length - 1];
+    dateIdxs.forEach(function(idx) {
+      var x = pad + (idx / (days.length - 1)) * (w - pad - 10);
+      var label = days[idx].date.replace(/^\\d{4}-/, '');
+      svg += '<text x="' + x.toFixed(1) + '" y="' + (h - 4) + '" text-anchor="middle" fill="var(--text-tertiary)" font-size="9">' + label + '</text>';
+    });
+
+    // Action event markers on KPI trend
+    var events = D.actionEvents || [];
+    events.forEach(function(evt) {
+      // Find the day index matching this event date
+      for (var ei = 0; ei < days.length; ei++) {
+        if (days[ei].date === evt.date) {
+          var ex = pad + (ei / (days.length - 1)) * (w - pad - 10);
+          svg += '<line x1="' + ex.toFixed(1) + '" y1="' + pad + '" x2="' + ex.toFixed(1) + '" y2="' + (h - pad) + '" stroke="var(--accent)" stroke-width="1" stroke-dasharray="2" opacity="0.5"/>';
+          svg += '<circle cx="' + ex.toFixed(1) + '" cy="' + (pad - 5) + '" r="4" fill="var(--accent)"><title>' + escH(evt.title) + '</title></circle>';
+          break;
+        }
+      }
+    });
+
+    svg += '</svg>';
+    container.innerHTML = svg;
+  })();
 
 
   // ══════════════════════════════════════════════════════════════
@@ -587,6 +896,27 @@ export function getCockpitJS() {
     if (!box) {
       var parent = btn.parentElement;
       box = parent ? parent.querySelector('pre, .apc-code-block') : null;
+    }
+    // Fall back to AI rewrite card context — read parent's text minus the button
+    if (!box && btn.parentElement) {
+      var rwParent = btn.closest('.ai-rw-after');
+      if (rwParent) {
+        // Clone the node and remove the button to get just the rewrite text
+        var clone = rwParent.cloneNode(true);
+        var btns = clone.querySelectorAll('button');
+        btns.forEach(function(b) { b.remove(); });
+        var text = clone.textContent.trim();
+        if (text) {
+          navigator.clipboard.writeText(text).then(function() {
+            var orig = btn.textContent;
+            btn.textContent = '✓ Copied';
+            setTimeout(function() { btn.textContent = orig; }, 1500);
+          }).catch(function() {
+            showToast('Copy failed — try manually');
+          });
+          return;
+        }
+      }
     }
     var text = box ? box.textContent.trim() : '';
     if (!text) { showToast('Nothing to copy'); return; }
@@ -695,11 +1025,12 @@ export function getCockpitJS() {
 
     fetch('/dashboard/actions/summary').then(function(r) { return r.json(); }).then(function(data) {
       if (!data.success) { content.innerHTML = '<p class="help-text">No lifecycle data yet.</p>'; return; }
-      var s = data.summary || {};
+      var s = data.statusCounts || {};
+      var total = data.totalRecommendations || 0;
       var stages = [
-        { label: 'Generated', count: s.total || 0 },
+        { label: 'Generated', count: s.generated || total || 0 },
         { label: 'Viewed', count: s.viewed || 0 },
-        { label: 'In Progress', count: s.inProgress || 0 },
+        { label: 'In Progress', count: s.acted || 0 },
         { label: 'Completed', count: s.completed || 0 },
         { label: 'Dismissed', count: s.dismissed || 0 }
       ];
@@ -712,12 +1043,30 @@ export function getCockpitJS() {
         html += '<span class="lf-count">' + st.count + '</span></div>';
       });
       html += '</div>';
-      // KPIs
-      if (s.actionRate || s.completionRate || s.avgTimeToAction) {
+      // KPIs computed from counts
+      var actionRate = total > 0 ? Math.round(((s.acted || 0) + (s.completed || 0)) / total * 100) : 0;
+      var completionRate = total > 0 ? Math.round((s.completed || 0) / total * 100) : 0;
+      if (actionRate > 0 || completionRate > 0) {
         html += '<div class="lf-kpis">';
-        if (s.actionRate != null) html += '<span class="lf-kpi"><strong>' + s.actionRate + '%</strong> Action Rate</span>';
-        if (s.completionRate != null) html += '<span class="lf-kpi"><strong>' + s.completionRate + '%</strong> Completion Rate</span>';
-        if (s.avgTimeToAction) html += '<span class="lf-kpi"><strong>' + s.avgTimeToAction + '</strong> Avg Time to Act</span>';
+        html += '<span class="lf-kpi"><strong>' + actionRate + '%</strong> Action Rate</span>';
+        html += '<span class="lf-kpi"><strong>' + completionRate + '%</strong> Completion Rate</span>';
+        html += '<span class="lf-kpi"><strong>' + total + '</strong> Total Recommendations</span>';
+        html += '</div>';
+      }
+      // Effectiveness data from impact tracker
+      var eff = data.effectiveness;
+      if (eff && eff.overall && eff.overall.total > 0) {
+        html += '<div class="lf-effectiveness">';
+        html += '<h4 style="margin:var(--space-md) 0 var(--space-sm);font-size:var(--text-sm)">Impact Effectiveness</h4>';
+        html += '<span class="lf-kpi"><strong>' + eff.overall.successRate + '%</strong> Success Rate</span>';
+        html += '<span class="lf-kpi"><strong>' + eff.overall.total + '</strong> Impacts Measured</span>';
+        if (eff.recentWins && eff.recentWins.length > 0) {
+          html += '<div style="margin-top:var(--space-sm)">';
+          eff.recentWins.slice(0, 3).forEach(function(w) {
+            html += '<div class="lf-win">' + escH(w.narrative || w.title) + '</div>';
+          });
+          html += '</div>';
+        }
         html += '</div>';
       }
       content.innerHTML = html;
@@ -773,6 +1122,149 @@ export function getCockpitJS() {
 
 
   // ══════════════════════════════════════════════════════════════
+  // AI ENGINE — Chat, Content Rewrites, Forecasts
+  // ══════════════════════════════════════════════════════════════
+
+  var aiChatHistory = [];
+
+  window.sendAIChat = function() {
+    var input = document.getElementById('ai-chat-input');
+    var msg = (input.value || '').trim();
+    if (!msg) return;
+    input.value = '';
+
+    var messages = document.getElementById('ai-chat-messages');
+
+    // Add user message
+    var userDiv = document.createElement('div');
+    userDiv.className = 'ai-chat-msg ai-msg-user';
+    userDiv.innerHTML = '<span class="ai-msg-icon">You</span><div class="ai-msg-body">' + escH(msg) + '</div>';
+    messages.appendChild(userDiv);
+    messages.scrollTop = messages.scrollHeight;
+
+    // Add loading indicator
+    var loadDiv = document.createElement('div');
+    loadDiv.className = 'ai-chat-msg ai-msg-system ai-msg-loading';
+    loadDiv.innerHTML = '<span class="ai-msg-icon">⬡</span><div class="ai-msg-body"><span class="ai-typing">Thinking…</span></div>';
+    messages.appendChild(loadDiv);
+    messages.scrollTop = messages.scrollHeight;
+
+    aiChatHistory.push({ role: 'user', content: msg });
+
+    fetch('/api/ai/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: msg,
+        history: aiChatHistory.slice(-10),
+        context: {
+          health: D.health,
+          kpis: D.kpis,
+          siteStats: D.siteStats,
+          keywordTrends: D.keywordTrends
+        }
+      })
+    }).then(function(r) { return r.json(); }).then(function(data) {
+      messages.removeChild(loadDiv);
+      var reply = (data.response || data.message || data.reply || 'Sorry, I could not generate a response.').trim();
+      aiChatHistory.push({ role: 'assistant', content: reply });
+
+      var aiDiv = document.createElement('div');
+      aiDiv.className = 'ai-chat-msg ai-msg-system';
+      aiDiv.innerHTML = '<span class="ai-msg-icon">⬡</span><div class="ai-msg-body">' + escH(reply) + '</div>';
+      messages.appendChild(aiDiv);
+      messages.scrollTop = messages.scrollHeight;
+    }).catch(function(err) {
+      messages.removeChild(loadDiv);
+      var errDiv = document.createElement('div');
+      errDiv.className = 'ai-chat-msg ai-msg-system ai-msg-error';
+      errDiv.innerHTML = '<span class="ai-msg-icon">⬡</span><div class="ai-msg-body">Failed to reach AI Engine. Please try again.</div>';
+      messages.appendChild(errDiv);
+      messages.scrollTop = messages.scrollHeight;
+    });
+  };
+
+  window.askAISuggestion = function(text) {
+    document.getElementById('ai-chat-input').value = text;
+    sendAIChat();
+  };
+
+  window.generateContentRewrites = function() {
+    showToast('Generating AI content rewrites…');
+    var btn = document.querySelector('.ai-rewrites-controls .btn-small');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Generating…'; }
+
+    fetch('/api/ai/generate-rewrites', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    }).then(function(r) { return r.json(); }).then(function(data) {
+      if (data.success && data.rewrites) {
+        renderRewritesList(data.rewrites);
+        showToast('Content rewrites generated — ' + (data.rewrites.length || 0) + ' pages');
+      } else {
+        showToast(data.error || 'Failed to generate rewrites');
+      }
+      if (btn) { btn.disabled = false; btn.textContent = '🔄 Generate New Rewrites'; }
+    }).catch(function() {
+      showToast('Failed to generate rewrites — check AI Engine connection');
+      if (btn) { btn.disabled = false; btn.textContent = '🔄 Generate New Rewrites'; }
+    });
+  };
+
+  window.loadContentRewrites = function() {
+    showToast('Loading content rewrites…');
+    fetch('/api/ai/content-rewrites').then(function(r) { return r.json(); }).then(function(data) {
+      if (data.success && data.rewrites) {
+        renderRewritesList(data.rewrites);
+        showToast('Loaded ' + (data.rewrites.length || 0) + ' rewrites');
+      } else {
+        showToast('No rewrites found');
+      }
+    }).catch(function() {
+      showToast('Failed to load rewrites');
+    });
+  };
+
+  function renderRewritesList(rewrites) {
+    var container = document.getElementById('ai-rewrites-list');
+    if (!container) return;
+    if (!rewrites || rewrites.length === 0) {
+      container.innerHTML = '<div class="empty-state-card"><span class="empty-icon">⬡</span><p>No content rewrites available.</p></div>';
+      return;
+    }
+    var html = '';
+    rewrites.forEach(function(rw) {
+      var path = (rw.url || '').replace(new RegExp('^https?://[^/]+'), '') || '/';
+      var titleVal = rwStr(rw.title);
+      var descVal = rwStr(rw.description);
+      var origTitle = rwStr(rw.originalTitle) || rwStr(rw.currentTitle) || '—';
+      var origDesc = rwStr(rw.originalDescription) || rwStr(rw.currentDescription) || '—';
+      var reasonVal = rwStr(rw.reasoning);
+      html += '<div class="ai-rewrite-card-full">';
+      html += '<div class="ai-rw-url-full">' + (rw.url ? '<a href="' + escH(rw.url) + '" target="_blank" rel="noopener">' + escH(path) + '</a>' : escH(path)) + '</div>';
+      if (titleVal) {
+        html += '<div class="ai-rw-field"><span class="ai-rw-label">Title</span>';
+        html += '<div class="ai-rw-before">' + escH(origTitle) + '</div>';
+        html += '<div class="ai-rw-after">' + escH(titleVal) + ' <button class="copy-btn" onclick="copySibling(this)">📋</button></div></div>';
+      }
+      if (descVal) {
+        html += '<div class="ai-rw-field"><span class="ai-rw-label">Description</span>';
+        html += '<div class="ai-rw-before">' + escH(origDesc) + '</div>';
+        html += '<div class="ai-rw-after">' + escH(descVal) + ' <button class="copy-btn" onclick="copySibling(this)">📋</button></div></div>';
+      }
+      if (reasonVal) {
+        html += '<div class="ai-rw-reasoning"><strong>AI Reasoning:</strong> ' + escH(reasonVal) + '</div>';
+      }
+      if (rw.confidence) {
+        html += '<div class="ai-rw-confidence"><span class="ai-confidence-bar" style="--confidence: ' + Math.round(rw.confidence * 100) + '%"></span> ' + Math.round(rw.confidence * 100) + '% confidence</div>';
+      }
+      html += '</div>';
+    });
+    container.innerHTML = html;
+  }
+
+
+  // ══════════════════════════════════════════════════════════════
   // KEYBOARD SHORTCUTS
   // ══════════════════════════════════════════════════════════════
 
@@ -783,6 +1275,7 @@ export function getCockpitJS() {
     if (e.key === '1') switchView('pulse');
     if (e.key === '2') switchView('action');
     if (e.key === '3') switchView('explore');
+    if (e.key === '4') switchView('ai');
     if (e.key === 'Escape') {
       if (document.getElementById('note-modal').classList.contains('open')) {
         closeNoteModal();
@@ -794,15 +1287,52 @@ export function getCockpitJS() {
 
 
   // ══════════════════════════════════════════════════════════════
-  // API HELPER
+  // API HELPER — with retry, error feedback, and save indicator
   // ══════════════════════════════════════════════════════════════
 
+  var saveIndicator = null;
+  function showSaveStatus(status) {
+    if (!saveIndicator) {
+      saveIndicator = document.createElement('div');
+      saveIndicator.className = 'save-indicator';
+      document.body.appendChild(saveIndicator);
+    }
+    saveIndicator.textContent = status === 'saving' ? '💾 Saving…' : status === 'saved' ? '✓ Saved' : '✗ Save failed';
+    saveIndicator.className = 'save-indicator si-' + status;
+    saveIndicator.style.display = 'block';
+    if (status === 'saved') {
+      setTimeout(function() { saveIndicator.style.display = 'none'; }, 2000);
+    }
+  }
+
   function callAPI(method, path, body, callback) {
-    var opts = { method: method, headers: { 'Content-Type': 'application/json' } };
-    if (body) opts.body = JSON.stringify(body);
-    fetch(path, opts).then(function(r) { return r.json(); }).then(function(data) {
-      if (callback) callback(data.success !== false);
-    }).catch(function() { if (callback) callback(false); });
+    var attempts = 0;
+    var maxRetries = 2;
+
+    function attempt() {
+      attempts++;
+      showSaveStatus('saving');
+      var opts = { method: method, headers: { 'Content-Type': 'application/json' } };
+      if (body) opts.body = JSON.stringify(body);
+      fetch(path, opts).then(function(r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      }).then(function(data) {
+        if (data.success === false) throw new Error(data.error || 'Server error');
+        showSaveStatus('saved');
+        if (callback) callback(true, data);
+      }).catch(function(err) {
+        if (attempts <= maxRetries) {
+          // Exponential backoff retry
+          setTimeout(attempt, attempts * 1000);
+        } else {
+          showSaveStatus('failed');
+          showToast('⚠️ Failed to save: ' + (err.message || 'network error') + '. Your progress may not be recorded.');
+          if (callback) callback(false, null);
+        }
+      });
+    }
+    attempt();
   }
 
 
@@ -811,6 +1341,108 @@ export function getCockpitJS() {
   // ══════════════════════════════════════════════════════════════
 
   function escH(s) { var d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
+
+  /** Extract a plain string from an AI field that may be a nested object */
+  function rwStr(v) {
+    if (v == null) return '';
+    if (typeof v === 'string') return v;
+    if (typeof v === 'object') return v.suggested || v.rewrite || v.new || v.text || v.value || v.content || v.title || v.description || JSON.stringify(v);
+    return String(v);
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // AI FORECASTS
+  // ══════════════════════════════════════════════════════════════
+
+  window.generateForecasts = function() {
+    showToast('Generating AI forecasts…');
+    var btn = document.querySelector('.ai-forecast-controls .btn-small');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Generating…'; }
+
+    fetch('/api/ai/generate-forecasts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    }).then(function(r) { return r.json(); }).then(function(data) {
+      if (data.success) {
+        // Build a unified forecasts object from the response
+        var forecasts = data.forecasts || {};
+        if (typeof forecasts !== 'object' || Array.isArray(forecasts)) forecasts = { predictions: Array.isArray(forecasts) ? forecasts : [] };
+        if (data.predictions && !forecasts.predictions) forecasts.predictions = data.predictions;
+        if (data.opportunities && !forecasts.opportunities) forecasts.opportunities = data.opportunities;
+        if ((forecasts.predictions && forecasts.predictions.length) || (Array.isArray(data.forecasts) && data.forecasts.length)) {
+          renderForecastCards(forecasts);
+          showToast('Forecasts generated successfully');
+        } else {
+          showToast(data.message || 'Forecast generated but no prediction data returned');
+        }
+      } else {
+        showToast(data.error || 'Failed to generate forecasts');
+      }
+      if (btn) { btn.disabled = false; btn.textContent = '🔮 Generate Forecasts'; }
+    }).catch(function(err) {
+      showToast('Failed to generate forecasts — ' + (err.message || 'check AI Engine connection'));
+      if (btn) { btn.disabled = false; btn.textContent = '🔮 Generate Forecasts'; }
+    });
+  };
+
+  window.loadForecasts = function() {
+    showToast('Loading forecasts…');
+    fetch('/api/ai/forecasts').then(function(r) { return r.json(); }).then(function(data) {
+      if (data.success) {
+        var forecasts = data.forecasts || {};
+        if (typeof forecasts !== 'object' || Array.isArray(forecasts)) forecasts = { predictions: Array.isArray(forecasts) ? forecasts : [] };
+        if (data.predictions && !forecasts.predictions) forecasts.predictions = data.predictions;
+        if (data.opportunities && !forecasts.opportunities) forecasts.opportunities = data.opportunities;
+        if ((forecasts.predictions && forecasts.predictions.length) || (Array.isArray(data.forecasts) && data.forecasts.length)) {
+          renderForecastCards(forecasts);
+          showToast('Forecasts loaded');
+        } else {
+          showToast('No forecasts available yet');
+        }
+      } else {
+        showToast('No forecasts available yet');
+      }
+    }).catch(function() {
+      showToast('Failed to load forecasts');
+    });
+  };
+
+  function renderForecastCards(forecasts) {
+    var container = document.getElementById('ai-forecast-container');
+    if (!container) return;
+    // Handle both { predictions: [...] } and direct array formats
+    var preds = forecasts.predictions || (Array.isArray(forecasts) ? forecasts : []);
+    if (!Array.isArray(preds)) preds = [];
+    if (!preds.length) {
+      container.innerHTML = '<div class="empty-state-card"><span class="empty-icon">📊</span><p>No predictions in the forecast data.</p></div>';
+      return;
+    }
+    var html = '<div class="ai-forecast-grid">';
+    preds.slice(0, 6).forEach(function(f) {
+      var changeClass = (f.changePercent || 0) >= 0 ? 'positive' : 'negative';
+      var sign = (f.changePercent || 0) >= 0 ? '+' : '';
+      html += '<div class="ai-forecast-card">';
+      html += '<div class="ai-fc-metric">' + escH(f.metric || f.keyword || 'Traffic') + '</div>';
+      html += '<div class="ai-fc-values">';
+      html += '<span class="ai-fc-current">' + (f.currentValue != null ? f.currentValue.toLocaleString() : '—') + '</span>';
+      html += '<span class="ai-fc-arrow">→</span>';
+      html += '<span class="ai-fc-predicted">' + (f.predictedValue != null ? f.predictedValue.toLocaleString() : '—') + '</span>';
+      html += '</div>';
+      html += '<div class="ai-fc-change ' + changeClass + '">' + sign + (f.changePercent || 0).toFixed(1) + '% predicted</div>';
+      if (f.confidence) {
+        html += '<div class="ai-rw-confidence"><span class="ai-confidence-bar" style="--confidence: ' + Math.round(f.confidence * 100) + '%"></span> ' + Math.round(f.confidence * 100) + '%</div>';
+      }
+      if (f.reasoning) {
+        html += '<div class="ai-fc-reasoning">' + escH(f.reasoning) + '</div>';
+      }
+      html += '</div>';
+    });
+    html += '</div>';
+    if (forecasts.summary) {
+      html += '<div class="ai-forecast-summary"><strong>Summary:</strong> ' + escH(forecasts.summary) + '</div>';
+    }
+    container.innerHTML = html;
+  }
 
 })();
 `;

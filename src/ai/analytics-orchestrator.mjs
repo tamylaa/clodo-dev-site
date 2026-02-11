@@ -1,3 +1,11 @@
+/** Extract a plain string from an AI field that may be a nested object */
+function _rwStr(v) {
+  if (v == null) return '';
+  if (typeof v === 'string') return v;
+  if (typeof v === 'object') return v.suggested || v.rewrite || v.new || v.text || v.value || v.content || '';
+  return String(v);
+}
+
 export class AnalyticsOrchestrator {
   constructor(env) {
     this.env = env;
@@ -34,6 +42,7 @@ export class AnalyticsOrchestrator {
           intentAnalysis: result.intentAnalysis,
           serpAnalysis: result.serpAnalysis
         });
+        result.contentRewrites = await this.runContentRewrites(result.consolidate);
         result.feedback = await this.runFeedbackLoop(result.consolidate);
         result.notify = await this.runNotifications(result.analyze, result.consolidate, params.contacts);
       } else if (workflowName === 'lifecycle') {
@@ -52,6 +61,8 @@ export class AnalyticsOrchestrator {
           intentAnalysis: result.intentAnalysis,
           serpAnalysis: result.serpAnalysis
         });
+        result.predictions = await this.runPredictiveAnalysis();
+        result.contentRewrites = await this.runContentRewrites(result.consolidate);
         result.feedback = await this.runFeedbackLoop(result.consolidate);
         result.notify = await this.runNotifications(result.analyze, result.consolidate, params.contacts);
       } else if (workflowName === 'notification-only') {
@@ -249,6 +260,17 @@ export class AnalyticsOrchestrator {
         console.warn('[Orchestrator] Failed to store predictions:', storeError.message);
       }
 
+      // Store to well-known KV key so the cockpit can read forecasts
+      try {
+        await this.env.KV_ANALYTICS.put(
+          'latest-predictions',
+          JSON.stringify(result),
+          { expirationTtl: 86400 * 7 }
+        );
+      } catch (kvErr) {
+        console.warn('[Orchestrator] Failed to store predictions to KV:', kvErr.message);
+      }
+
       console.log(`[Orchestrator] ✓ Predictive analysis complete — ${result.opportunities?.length || 0} opportunities identified`);
       return result;
     } catch (error) {
@@ -418,6 +440,95 @@ export class AnalyticsOrchestrator {
       return result;
     } catch (error) {
       console.warn('[Orchestrator] SERP analysis failed:', error.message);
+      return null;
+    }
+  }
+
+  /**
+   * AI Engine: Generate content rewrites for audited pages
+   * Uses AI Engine to produce AI-powered title, description, and H2 improvements
+   * for top pages, stored to KV for dashboard display.
+   */
+  async runContentRewrites(consolidatedData) {
+    try {
+      const aiEngine = await this.getAiEngineClient();
+      if (!aiEngine.enabled) {
+        console.log('[Orchestrator] Content rewrites skipped — AI Engine not available');
+        return null;
+      }
+
+      // Load content audit
+      const contentAudit = await this.env.KV_ANALYTICS.get('latest-content-audit', 'json');
+      if (!contentAudit?.pages?.length) {
+        console.log('[Orchestrator] Content rewrites skipped — no content audit data');
+        return null;
+      }
+
+      const gsc = consolidatedData.gsc || consolidatedData.gscData || {};
+      const qpMap = gsc.queryPageMap || gsc.queryPages || [];
+
+      // Build page payloads for the top pages (by GSC data volume)
+      const pages = contentAudit.pages
+        .map(p => {
+          const url = p.url || '';
+          const matchingQueries = qpMap.filter(r => r.page === url)
+            .sort((a, b) => b.impressions - a.impressions);
+          const score = matchingQueries.reduce((s, r) => s + (r.impressions || 0) + (r.clicks || 0) * 10, 0);
+          return {
+            url,
+            title: p.elements?.title || p.title || '',
+            description: p.elements?.metaDescription || p.description || '',
+            h1: p.elements?.h1s?.[0] || p.h1 || '',
+            wordCount: p.elements?.wordCount || 0,
+            h2s: (p.elements?.h2s || []).slice(0, 5),
+            targetKeywords: matchingQueries.slice(0, 5).map(q => q.query),
+            score
+          };
+        })
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 15); // Top 15 pages
+
+      if (pages.length === 0) {
+        console.log('[Orchestrator] Content rewrites skipped — no pages with enough data');
+        return null;
+      }
+
+      const result = await aiEngine.rewriteContent(pages, {
+        siteUrl: this.env.SITE_URL || '',
+        mode: 'production'
+      });
+
+      if (result) {
+        // Normalize rewrite fields to plain strings BEFORE storing to KV
+        // AI Engine may return { suggested: "...", reasoning: "..." } objects
+        const rawRewrites = result.rewrites || result.pages || (Array.isArray(result) ? result : []);
+        const normalizedRewrites = Array.isArray(rawRewrites)
+          ? rawRewrites.map(rw => ({
+              ...rw,
+              title: _rwStr(rw.title),
+              description: _rwStr(rw.description),
+              originalTitle: _rwStr(rw.originalTitle),
+              currentTitle: _rwStr(rw.currentTitle),
+              originalDescription: _rwStr(rw.originalDescription),
+              currentDescription: _rwStr(rw.currentDescription),
+              reasoning: _rwStr(rw.reasoning)
+            }))
+          : [];
+
+        // Store rewrites for dashboard
+        await this.env.KV_ANALYTICS.put('latest-content-rewrites', JSON.stringify({
+          rewrites: normalizedRewrites,
+          generatedAt: new Date().toISOString(),
+          pagesProcessed: pages.length,
+          aiEnhanced: true
+        }), { expirationTtl: 86400 * 7 });
+
+        console.log(`[Orchestrator] ✓ AI content rewrites: ${normalizedRewrites.length} pages enhanced`);
+      }
+
+      return result;
+    } catch (error) {
+      console.warn('[Orchestrator] Content rewrites failed:', error.message);
       return null;
     }
   }

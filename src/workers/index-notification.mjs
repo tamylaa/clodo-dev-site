@@ -15,7 +15,7 @@ import { createActionTracker } from '../ai/action-tracker.mjs';
 
 // ── Route handler modules ──────────────────────────────────────────
 import { handleDashboardActions } from './dashboard-actions.mjs';
-import { handleActionRoutes, handleFeedbackRoutes, handleAnalyticsAPI, loadLatestAnalyticsData } from './api-routes.mjs';
+import { handleActionRoutes, handleFeedbackRoutes, handleAnalyticsAPI, handleAIRoutes, loadLatestAnalyticsData } from './api-routes.mjs';
 import { handleDataManagementRoutes, handleTestRoutes, handleLegacyDashboard } from './admin-routes.mjs';
 
 
@@ -217,7 +217,26 @@ export async function handleHealthCheck(request, env) {
       checks.push({ name: 'kv_history', status: 'unhealthy', error: error.message });
     }
 
-    const allHealthy = checks.every(check => check.status === 'healthy');
+    // AI Engine health check
+    try {
+      const { createAiEngineClient } = await import('../ai/ai-engine-client.mjs');
+      const aiEngine = createAiEngineClient(env);
+      if (aiEngine.enabled) {
+        const available = await aiEngine.isAvailable();
+        checks.push({
+          name: 'ai_engine',
+          status: available ? 'healthy' : 'degraded',
+          connectionMethod: env.AI_ENGINE ? 'service-binding' : 'http',
+          message: available ? 'AI Engine responding' : 'AI Engine unreachable'
+        });
+      } else {
+        checks.push({ name: 'ai_engine', status: 'not_configured', message: 'AI Engine not configured (optional)' });
+      }
+    } catch (error) {
+      checks.push({ name: 'ai_engine', status: 'unhealthy', error: error.message });
+    }
+
+    const allHealthy = checks.every(check => check.status === 'healthy' || check.status === 'not_configured');
 
     const response = {
       status: allHealthy ? 'healthy' : 'unhealthy',
@@ -367,6 +386,11 @@ export default {
       // Analytics data API (for charts/visualizations)
       if (url.pathname.startsWith('/api/analytics/')) {
         return await handleAnalyticsAPI(request, env);
+      }
+
+      // AI Engine API routes (conversational AI, status, etc.)
+      if (url.pathname.startsWith('/api/ai/')) {
+        return await handleAIRoutes(request, env);
       }
 
       // Action tracking routes

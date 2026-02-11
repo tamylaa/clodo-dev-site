@@ -10,7 +10,37 @@ export class AiEngineClient {
     this.env = env;
     this.baseUrl = env.AI_ENGINE_URL;
     this.token = env.AI_ENGINE_TOKEN;
-    this.enabled = !!(this.baseUrl && this.token);
+    this.serviceBinding = env.AI_ENGINE; // Cloudflare Service Binding (preferred)
+    this.enabled = !!(this.serviceBinding || (this.baseUrl && this.token));
+  }
+
+  /**
+   * Internal fetch that prefers the Service Binding (zero-latency, same-zone safe)
+   * and falls back to public URL + Bearer token for external/dev use.
+   */
+  async _fetch(path, options = {}) {
+    const headers = {
+      'Content-Type': 'application/json',
+      ...(options.headers || {})
+    };
+
+    if (this.serviceBinding) {
+      // Service Binding: call worker directly, no HTTP round-trip
+      headers['x-ai-engine-service'] = 'visibility-analytics';
+      return this.serviceBinding.fetch(new Request(`https://ai-engine${path}`, {
+        method: options.method || 'GET',
+        headers,
+        body: options.body
+      }));
+    }
+
+    // Fallback: public URL + Bearer token (works from external clients)
+    headers['Authorization'] = `Bearer ${this.token}`;
+    return fetch(`${this.baseUrl}${path}`, {
+      method: options.method || 'GET',
+      headers,
+      body: options.body
+    });
   }
 
   /**
@@ -20,13 +50,7 @@ export class AiEngineClient {
     if (!this.enabled) return false;
 
     try {
-      const response = await fetch(`${this.baseUrl}/ai/capabilities`, {
-        headers: {
-          'Authorization': `Bearer ${this.token}`,
-          'Content-Type': 'application/json'
-        }
-      });
-
+      const response = await this._fetch('/ai/capabilities');
       return response.ok;
     } catch (error) {
       console.warn('[AI Engine] Service unavailable:', error.message);
@@ -41,13 +65,7 @@ export class AiEngineClient {
     if (!this.enabled) return null;
 
     try {
-      const response = await fetch(`${this.baseUrl}/ai/capabilities`, {
-        headers: {
-          'Authorization': `Bearer ${this.token}`,
-          'Content-Type': 'application/json'
-        }
-      });
-
+      const response = await this._fetch('/ai/capabilities');
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
       return await response.json();
@@ -64,15 +82,10 @@ export class AiEngineClient {
     if (!this.enabled) return null;
 
     try {
-      const response = await fetch(`${this.baseUrl}/ai/intent-classify`, {
+      const response = await this._fetch('/ai/intent-classify', {
         method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${this.token}`,
-          'Content-Type': 'application/json'
-        },
         body: JSON.stringify({ keywords, context })
       });
-
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
       const result = await response.json();
@@ -90,15 +103,10 @@ export class AiEngineClient {
     if (!this.enabled) return null;
 
     try {
-      const response = await fetch(`${this.baseUrl}/ai/anomaly-diagnose`, {
+      const response = await this._fetch('/ai/anomaly-diagnose', {
         method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${this.token}`,
-          'Content-Type': 'application/json'
-        },
         body: JSON.stringify({ anomalies, currentData })
       });
-
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
       return await response.json();
@@ -115,15 +123,10 @@ export class AiEngineClient {
     if (!this.enabled) return null;
 
     try {
-      const response = await fetch(`${this.baseUrl}/ai/embedding-cluster`, {
+      const response = await this._fetch('/ai/embedding-cluster', {
         method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${this.token}`,
-          'Content-Type': 'application/json'
-        },
         body: JSON.stringify({ keywords, ...options })
       });
-
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
       const result = await response.json();
@@ -137,19 +140,14 @@ export class AiEngineClient {
   /**
    * Generate content rewrites
    */
-  async rewriteContent(content, options = {}) {
+  async rewriteContent(pages, options = {}) {
     if (!this.enabled) return null;
 
     try {
-      const response = await fetch(`${this.baseUrl}/ai/content-rewrites`, {
+      const response = await this._fetch('/ai/content-rewrite', {
         method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${this.token}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ content, ...options })
+        body: JSON.stringify({ pages, ...options })
       });
-
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
       return await response.json();
@@ -166,15 +164,10 @@ export class AiEngineClient {
     if (!this.enabled) return null;
 
     try {
-      const response = await fetch(`${this.baseUrl}/ai/recommendation-refine`, {
+      const response = await this._fetch('/ai/refine-recs', {
         method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${this.token}`,
-          'Content-Type': 'application/json'
-        },
         body: JSON.stringify({ recommendations, context })
       });
-
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
       const result = await response.json();
@@ -192,15 +185,10 @@ export class AiEngineClient {
     if (!this.enabled) return null;
 
     try {
-      const response = await fetch(`${this.baseUrl}/ai/smart-forecast`, {
+      const response = await this._fetch('/ai/smart-forecast', {
         method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${this.token}`,
-          'Content-Type': 'application/json'
-        },
         body: JSON.stringify({ data, ...options })
       });
-
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
       return await response.json();
@@ -211,27 +199,69 @@ export class AiEngineClient {
   }
 
   /**
-   * Conversational AI for user queries
+   * Conversational AI for user queries about their analytics data
    */
   async converse(message, context = {}) {
     if (!this.enabled) return null;
 
     try {
-      const response = await fetch(`${this.baseUrl}/ai/conversational`, {
+      const response = await this._fetch('/ai/chat', {
         method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${this.token}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ message, context })
+        body: JSON.stringify({
+          message,
+          analyticsContext: context,
+          history: context.history || []
+        })
       });
-
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
       return await response.json();
     } catch (error) {
       console.warn('[AI Engine] Conversational AI failed:', error.message);
       return null;
+    }
+  }
+
+  /**
+   * Batch analysis: Run multiple AI capabilities in a single call
+   * Useful for the daily cron to minimize round-trips.
+   */
+  async batchAnalyze(payload) {
+    if (!this.enabled) return null;
+
+    try {
+      const response = await this._fetch('/ai/batch-analyze', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+      return await response.json();
+    } catch (error) {
+      console.warn('[AI Engine] Batch analysis failed:', error.message);
+      return null;
+    }
+  }
+
+  /**
+   * Get AI Engine status and version info
+   */
+  async getStatus() {
+    if (!this.enabled) return { enabled: false };
+
+    try {
+      const response = await this._fetch('/ai/capabilities');
+      if (!response.ok) return { enabled: true, available: false };
+
+      const data = await response.json();
+      return {
+        enabled: true,
+        available: true,
+        connectionMethod: this.serviceBinding ? 'service-binding' : 'http',
+        ...data
+      };
+    } catch (error) {
+      return { enabled: true, available: false, error: error.message };
     }
   }
 }

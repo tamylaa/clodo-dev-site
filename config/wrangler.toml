@@ -29,11 +29,10 @@ preview_bucket_name = "visibility-analytics-data-preview"
 [triggers]
 crons = ["0 9 * * *", "0 3 * * 7", "0 4 1 * *"]
 
-# Service binding to AI Engine worker (zero-latency, preferred)
-# Uncomment after deploying ai-engine as a separate worker:
-# [[services]]
-# binding = "AI_ENGINE"
-# service = "ai-engine-production"
+# Service binding to AI Engine worker (zero-latency, no HTTP overhead)
+[[services]]
+binding = "AI_ENGINE"
+service = "ai-engine"
 
 # Environment variables (set in Cloudflare dashboard)
 [vars]

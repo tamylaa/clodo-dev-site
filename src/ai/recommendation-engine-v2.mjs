@@ -50,7 +50,7 @@ export async function generateRecommendations(enrichedData, env) {
     let finalRecommendations = parsed.recommendations;
 
     // Try AI Engine for recommendation refinement if available
-    if (env.AI_ENGINE_URL && env.AI_ENGINE_TOKEN) {
+    if (env.AI_ENGINE || env.AI_ENGINE_URL) {
       try {
         const { createAiEngineClient } = await import('./ai-engine-client.mjs');
         const aiEngine = createAiEngineClient(env);
@@ -78,7 +78,7 @@ export async function generateRecommendations(enrichedData, env) {
       version: '2.0',
       model: result.model,
       provider,
-      recommendations: parsed.recommendations,
+      recommendations: finalRecommendations,
       summary: parsed.summary || null,
       insights: deriveInsights(parsed.recommendations),
       metadata: {

@@ -24,15 +24,21 @@ export async function captureGranularBaseline(recommendation, consolidatedData, 
   const now = new Date().toISOString();
   const recId = recommendation.id;
 
+  // Resolve keywords — fall back to extracting from recommendation context if affectedKeywords is empty
+  const resolvedKeywords = resolveAffectedKeywords(recommendation, consolidatedData);
+
+  // Resolve pages — fall back to extracting from recommendation context
+  const resolvedPages = resolveAffectedPages(recommendation);
+
   // Extract per-keyword metrics from consolidated data
   const keywordBaselines = extractKeywordBaselines(
-    recommendation.affectedKeywords || [],
+    resolvedKeywords,
     consolidatedData
   );
 
   // Extract per-page metrics
   const pageBaselines = extractPageBaselines(
-    recommendation.affectedPages || [],
+    resolvedPages,
     consolidatedData
   );
 
@@ -468,6 +474,76 @@ function aggregateEffectiveness(impacts) {
   }));
 
   return { overall, byCategory, byPriority, recentWins, recentFailures };
+}
+
+// ── Keyword / Page Resolution ───────────────────────────────────────────
+
+/**
+ * Resolve affected keywords for a recommendation.
+ * When affectedKeywords is empty (common for AI recs), extract from:
+ *   1. recommendation.affectedKeywords (explicit)
+ *   2. recommendation.keywordIntent keys
+ *   3. recommendation.pageDetails — queries within page details
+ *   4. recommendation.title / description — match against known GSC queries
+ */
+function resolveAffectedKeywords(recommendation, consolidatedData) {
+  // Try explicit list first
+  const explicit = recommendation.affectedKeywords || [];
+  if (explicit.length > 0) return explicit;
+
+  const found = new Set();
+
+  // From keywordIntent map (e.g. { "buy shoes": "transactional", ... })
+  if (recommendation.keywordIntent && typeof recommendation.keywordIntent === 'object') {
+    for (const kw of Object.keys(recommendation.keywordIntent)) {
+      found.add(kw.toLowerCase());
+    }
+  }
+
+  // From pageDetails — some contain queries
+  for (const pd of (recommendation.pageDetails || [])) {
+    if (pd.query) found.add(pd.query.toLowerCase());
+    if (pd.topQueries) {
+      for (const q of pd.topQueries) {
+        found.add((typeof q === 'string' ? q : q.query || '').toLowerCase());
+      }
+    }
+  }
+
+  // Match title/description tokens against actual GSC queries
+  if (found.size === 0 && consolidatedData?.gsc?.queries?.length) {
+    const titleWords = (recommendation.title || '').toLowerCase().split(/\s+/).filter(w => w.length > 3);
+    const gscQueries = consolidatedData.gsc.queries;
+    for (const q of gscQueries) {
+      const queryLower = (q.query || '').toLowerCase();
+      for (const word of titleWords) {
+        if (queryLower.includes(word)) {
+          found.add(queryLower);
+          break;
+        }
+      }
+      if (found.size >= 10) break; // Cap to avoid over-matching
+    }
+  }
+
+  return [...found];
+}
+
+/**
+ * Resolve affected pages for a recommendation.
+ * Extract from explicit list or pageDetails URLs.
+ */
+function resolveAffectedPages(recommendation) {
+  const explicit = recommendation.affectedPages || [];
+  if (explicit.length > 0) return explicit;
+
+  const pages = new Set();
+  for (const pd of (recommendation.pageDetails || [])) {
+    if (pd.url) pages.add(pd.url);
+    if (pd.page) pages.add(pd.page);
+  }
+
+  return [...pages];
 }
 
 // ── Utilities ───────────────────────────────────────────────────────────

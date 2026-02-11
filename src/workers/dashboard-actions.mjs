@@ -34,6 +34,51 @@ export async function handleDashboardActions(request, env) {
   try {
     // ── Recommendation lifecycle actions ─────────────────────────────────
 
+    // GET /dashboard/actions/progress-state/:id — Load in-flight action progress for resume
+    if (request.method === 'GET' && path.startsWith('/dashboard/actions/progress-state/')) {
+      const parentId = decodeURIComponent(path.split('/dashboard/actions/progress-state/')[1]);
+      try {
+        const progressKey = `page-progress:${parentId}`;
+        const progress = await env.KV_HISTORY.get(progressKey, 'json');
+        if (progress) {
+          return new Response(JSON.stringify({ success: true, progress }), {
+            headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        return new Response(JSON.stringify({ success: true, progress: null }), {
+          headers: { 'Content-Type': 'application/json' }
+        });
+      } catch (err) {
+        return new Response(JSON.stringify({ success: false, error: err.message }), {
+          status: 500, headers: { 'Content-Type': 'application/json' }
+        });
+      }
+    }
+
+    // POST /dashboard/actions/progress-state/:id — Save in-flight action progress for resume
+    if (path.startsWith('/dashboard/actions/progress-state/')) {
+      const parentId = decodeURIComponent(path.split('/dashboard/actions/progress-state/')[1]);
+      const body = await request.json().catch(() => ({}));
+      try {
+        const progressKey = `page-progress:${parentId}`;
+        const existing = await env.KV_HISTORY.get(progressKey, 'json') || { pages: {} };
+        // Merge: body can contain { currentPageIndex, stepStates, pages }
+        if (body.currentPageIndex != null) existing.currentPageIndex = body.currentPageIndex;
+        if (body.stepStates) existing.stepStates = body.stepStates;
+        if (body.pages) Object.assign(existing.pages || {}, body.pages);
+        existing.lastUpdated = new Date().toISOString();
+        existing.priorityId = parentId;
+        await env.KV_HISTORY.put(progressKey, JSON.stringify(existing), { expirationTtl: 86400 * 90 });
+        return new Response(JSON.stringify({ success: true, saved: true }), {
+          headers: { 'Content-Type': 'application/json' }
+        });
+      } catch (err) {
+        return new Response(JSON.stringify({ success: false, error: err.message }), {
+          status: 500, headers: { 'Content-Type': 'application/json' }
+        });
+      }
+    }
+
     // POST /dashboard/actions/start/:id — Start working on a recommendation
     if (path.startsWith('/dashboard/actions/start/')) {
       const recId = decodeURIComponent(path.split('/dashboard/actions/start/')[1]);
@@ -44,6 +89,24 @@ export async function handleDashboardActions(request, env) {
         description: body.description || 'Started from dashboard',
         title: body.title || undefined
       });
+
+      // Capture baseline at ACTION START — this is the "before" snapshot
+      // so we can measure actual impact of the user's changes
+      try {
+        const existingBaseline = await env.KV_HISTORY.get(`baseline:${recId}`, 'json');
+        if (!existingBaseline) {
+          const { captureGranularBaseline } = await import('../feedback/impact-tracker.mjs');
+          const consolidatedData = await env.KV_ANALYTICS.get('latest-consolidated', 'json') || {};
+          const rec = await actionTracker.getRecommendation(recId);
+          if (rec) {
+            await captureGranularBaseline(rec, consolidatedData, env);
+            console.log(`[Dashboard] Baseline captured at action start for ${recId}`);
+          }
+        }
+      } catch (err) {
+        console.warn('[Dashboard] Baseline capture at start failed (non-critical):', err.message);
+      }
+
       return new Response(JSON.stringify({ success: true, status: 'acted' }), {
         headers: { 'Content-Type': 'application/json' }
       });
@@ -66,19 +129,50 @@ export async function handleDashboardActions(request, env) {
     }
 
     // POST /dashboard/actions/complete/:id — Mark recommendation as completed
+    // Handles both full IDs and sub-page IDs (parentId::page-N)
     if (path.startsWith('/dashboard/actions/complete/')) {
-      const recId = decodeURIComponent(path.split('/dashboard/actions/complete/')[1]);
+      const rawId = decodeURIComponent(path.split('/dashboard/actions/complete/')[1]);
       const body = await request.json().catch(() => ({}));
       const actionTracker = createActionTracker(env);
-      await actionTracker.markActionCompleted(recId, body.notes || '', new Date().toISOString());
 
-      // Phase 5: capture granular baseline for impact attribution
+      // Check if this is a sub-page completion (e.g. "recId::page-0")
+      const subPageMatch = rawId.match(/^(.+)::page-(\d+)$/);
+      if (subPageMatch) {
+        const parentId = subPageMatch[1];
+        const pageIdx = parseInt(subPageMatch[2], 10);
+        // Store sub-page progress under the parent recommendation
+        try {
+          const progressKey = `page-progress:${parentId}`;
+          const existing = await env.KV_HISTORY.get(progressKey, 'json') || { pages: {} };
+          existing.pages[pageIdx] = {
+            status: 'completed',
+            completedAt: new Date().toISOString(),
+            notes: body.notes || ''
+          };
+          existing.lastUpdated = new Date().toISOString();
+          await env.KV_HISTORY.put(progressKey, JSON.stringify(existing), { expirationTtl: 86400 * 90 });
+        } catch (err) {
+          console.warn('[Dashboard] Sub-page progress save failed:', err.message);
+        }
+        return new Response(JSON.stringify({ success: true, status: 'page-completed', pageIndex: pageIdx }), {
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+
+      // Full recommendation completion
+      await actionTracker.markActionCompleted(rawId, body.notes || '', new Date().toISOString());
+
+      // Phase 5: capture granular baseline for impact attribution (fallback — in case start didn't capture it)
       try {
-        const { captureGranularBaseline } = await import('../feedback/impact-tracker.mjs');
-        const consolidatedData = await env.KV_ANALYTICS.get('latest-consolidated', 'json') || {};
-        const rec = await actionTracker.getRecommendation(recId);
-        if (rec) {
-          await captureGranularBaseline(rec, consolidatedData, env);
+        const existingBaseline = await env.KV_HISTORY.get(`baseline:${rawId}`, 'json');
+        if (!existingBaseline) {
+          const { captureGranularBaseline } = await import('../feedback/impact-tracker.mjs');
+          const consolidatedData = await env.KV_ANALYTICS.get('latest-consolidated', 'json') || {};
+          const rec = await actionTracker.getRecommendation(rawId);
+          if (rec) {
+            await captureGranularBaseline(rec, consolidatedData, env);
+            console.log(`[Dashboard] Fallback baseline captured at completion for ${rawId}`);
+          }
         }
       } catch (err) {
         console.warn('[Dashboard] Granular baseline capture failed (non-critical):', err.message);
@@ -94,11 +188,36 @@ export async function handleDashboardActions(request, env) {
     }
 
     // POST /dashboard/actions/dismiss/:id — Dismiss a recommendation with reason
+    // Handles both full IDs and sub-page IDs (parentId::page-N)
     if (path.startsWith('/dashboard/actions/dismiss/')) {
-      const recId = decodeURIComponent(path.split('/dashboard/actions/dismiss/')[1]);
+      const rawId = decodeURIComponent(path.split('/dashboard/actions/dismiss/')[1]);
       const body = await request.json().catch(() => ({}));
       const actionTracker = createActionTracker(env);
-      await actionTracker.updateRecommendationStatus(recId, {
+
+      // Check if this is a sub-page skip
+      const subPageMatch = rawId.match(/^(.+)::page-(\d+)$/);
+      if (subPageMatch) {
+        const parentId = subPageMatch[1];
+        const pageIdx = parseInt(subPageMatch[2], 10);
+        try {
+          const progressKey = `page-progress:${parentId}`;
+          const existing = await env.KV_HISTORY.get(progressKey, 'json') || { pages: {} };
+          existing.pages[pageIdx] = {
+            status: 'skipped',
+            skippedAt: new Date().toISOString(),
+            reason: body.reason || 'skipped_from_cockpit'
+          };
+          existing.lastUpdated = new Date().toISOString();
+          await env.KV_HISTORY.put(progressKey, JSON.stringify(existing), { expirationTtl: 86400 * 90 });
+        } catch (err) {
+          console.warn('[Dashboard] Sub-page dismiss save failed:', err.message);
+        }
+        return new Response(JSON.stringify({ success: true, status: 'page-skipped', pageIndex: pageIdx }), {
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+
+      await actionTracker.updateRecommendationStatus(rawId, {
         status: 'dismissed',
         dismissedAt: new Date().toISOString(),
         reason: body.reason || 'not_relevant'
@@ -493,8 +612,8 @@ export async function handleDashboardActions(request, env) {
 
     // ── AI Engine proxy routes ─────────────────────────────────────────
     if (path.startsWith('/dashboard/ai-')) {
-      const { AIEngineClient } = await import('../ai/ai-engine-client.mjs');
-      const client = new AIEngineClient(env);
+      const { AiEngineClient } = await import('../ai/ai-engine-client.mjs');
+      const client = new AiEngineClient(env);
 
       const jsonResp = (data, status = 200) => new Response(JSON.stringify(data), {
         status, headers: { 'Content-Type': 'application/json' }
@@ -503,14 +622,14 @@ export async function handleDashboardActions(request, env) {
       try {
         // POST /dashboard/ai-check — availability + capabilities
         if (path === '/dashboard/ai-check') {
-          if (!client.isAvailable()) {
+          if (!(await client.isAvailable())) {
             return jsonResp({ success: true, available: false, message: 'AI Engine not configured. Deploy ai-engine worker and set AI_ENGINE service binding or AI_ENGINE_URL.' });
           }
           const caps = await client.getCapabilities();
           return jsonResp({ success: true, available: true, capabilities: caps.capabilities || [], providers: caps.providers || {} });
         }
 
-        if (!client.isAvailable()) {
+        if (!(await client.isAvailable())) {
           return jsonResp({ success: false, error: 'AI Engine not configured' }, 503);
         }
 
@@ -521,7 +640,7 @@ export async function handleDashboardActions(request, env) {
         if (path === '/dashboard/ai-intent') {
           const keywords = (gsc.queries || gsc.keywords || []).slice(0, 100).map(q => q.query || q.keyword).filter(Boolean);
           if (!keywords.length) return jsonResp({ success: false, error: 'No keywords available. Run "Pull Fresh Data" first.' }, 400);
-          const result = await client.classifyIntent(keywords, { siteUrl: env.SITE_URL || '' });
+          const result = await client.classifyIntents(keywords, { siteUrl: env.SITE_URL || '' });
           return jsonResp({ success: true, ...result });
         }
 
@@ -556,7 +675,10 @@ export async function handleDashboardActions(request, env) {
             anomalies: consolidatedData.anomalies || consolidatedData.anomalyResults?.anomalies || [],
             recommendations: (aiResult.recommendations || []).slice(0, 10)
           };
-          const result = await client.chat(body.message, analyticsContext, body.history || []);
+          const result = await client.converse(body.message, {
+            ...analyticsContext,
+            history: body.history || []
+          });
           return jsonResp({ success: true, ...result });
         }
 
@@ -570,7 +692,7 @@ export async function handleDashboardActions(request, env) {
             targetKeywords: (gsc.queries || []).filter(q => (q.page || q.url) === p.url).slice(0, 5).map(q => q.query || q.keyword)
           }));
           if (!pages.length) return jsonResp({ success: false, error: 'No content audit data. Click "Scan My Pages" first.' }, 400);
-          const result = await client.generateRewrites(pages);
+          const result = await client.rewriteContent(pages, { siteUrl: env.SITE_URL || '' });
           return jsonResp({ success: true, ...result });
         }
 
@@ -595,7 +717,10 @@ export async function handleDashboardActions(request, env) {
             ctr: d.ctr || 0, position: d.position || 0
           }));
           if (timeSeries.length < 7) return jsonResp({ success: false, error: 'Need 7+ days of data for forecasting.' }, 400);
-          const result = await client.forecast(timeSeries, 14, 'Site: ' + (env.SITE_URL || 'unknown'));
+          const result = await client.generateForecast(timeSeries, {
+            forecastDays: 14,
+            siteUrl: env.SITE_URL || 'unknown'
+          });
           return jsonResp({ success: true, ...result });
         }
       } catch (error) {
