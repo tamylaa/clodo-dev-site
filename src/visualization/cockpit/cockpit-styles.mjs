@@ -3762,6 +3762,13 @@ button:focus-visible {
 .cb-related { display: flex; flex-wrap: wrap; gap: 4px; font-size: var(--text-xs); }
 .cb-kw-chip { padding: 2px 8px; background: color-mix(in srgb, var(--accent) 10%, var(--bg-card)); border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--border)); border-radius: 999px; color: var(--text-secondary); }
 
+/* ── Empty state cards ────────────────────────────────────────────── */
+.empty-state-card { text-align: center; padding: var(--space-xl) var(--space-lg); }
+.empty-state-icon { font-size: 3rem; margin-bottom: var(--space-md); opacity: 0.5; }
+.empty-state-title { font-size: var(--text-lg); font-weight: 600; color: var(--text-primary); margin: 0 0 var(--space-sm); }
+.empty-state-desc { color: var(--text-secondary); font-size: var(--text-sm); line-height: 1.6; max-width: 520px; margin: 0 auto var(--space-md); }
+.empty-state-hint { font-size: var(--text-xs); color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--bg-card)); padding: var(--space-sm) var(--space-md); border-radius: var(--radius-md); display: inline-block; max-width: 480px; line-height: 1.5; }
+
 @media (max-width: 640px) {
   .cwv-summary-grid { grid-template-columns: 1fr; }
   .content-briefs-grid { grid-template-columns: 1fr; }

@@ -1212,7 +1212,25 @@ export function buildCockpitHTML(d) {
           <span>Google uses Core Web Vitals as a ranking signal. Pages scoring below 50 are actively penalized in search results. Fast, smooth pages earn higher positions AND more engagement — people don't wait for slow sites.</span>
         </div>
       </div>
-    </details>` : ''}
+    </details>` : `
+    <details class="explore-card">
+      <summary class="ec-summary">
+        <span class="ec-icon">⚡</span>
+        <div class="ec-info">
+          <span class="ec-title">Core Web Vitals</span>
+          <span class="ec-hook">Awaiting first analysis run</span>
+        </div>
+        <span class="ec-chevron">▸</span>
+      </summary>
+      <div class="ec-body">
+        <div class="empty-state-card">
+          <div class="empty-state-icon">⚡</div>
+          <h3 class="empty-state-title">Page Speed & Core Web Vitals</h3>
+          <p class="empty-state-desc">After the next analysis run, this section will show your Lighthouse performance scores, LCP, INP, CLS metrics per page, and the top fixable speed issues across your site.</p>
+          <p class="empty-state-hint">Google uses CWV as a ranking signal — slow pages get penalized in search results.</p>
+        </div>
+      </div>
+    </details>`}
 
     <!-- Domain Authority & Backlinks -->
     ${d.backlinks ? `
@@ -1271,7 +1289,25 @@ export function buildCockpitHTML(d) {
           <span>Domain authority represents how much others trust your site. High authority = higher rankings for competitive keywords. Build it through quality content others want to reference and strategic outreach to industry sites.</span>
         </div>
       </div>
-    </details>` : ''}
+    </details>` : `
+    <details class="explore-card">
+      <summary class="ec-summary">
+        <span class="ec-icon">🔗</span>
+        <div class="ec-info">
+          <span class="ec-title">Domain Authority</span>
+          <span class="ec-hook">Awaiting first analysis run</span>
+        </div>
+        <span class="ec-chevron">▸</span>
+      </summary>
+      <div class="ec-body">
+        <div class="empty-state-card">
+          <div class="empty-state-icon">🔗</div>
+          <h3 class="empty-state-title">Domain Authority & Backlink Analysis</h3>
+          <p class="empty-state-desc">After the next analysis, this section will estimate your domain authority score, show authority signals, identify pages bottlenecked by weak backlinks, and give link-building recommendations.</p>
+          <p class="empty-state-hint">Authority determines how well you compete for high-value keywords — it's the #1 off-page ranking factor.</p>
+        </div>
+      </div>
+    </details>`}
 
     <!-- Content Briefs — Gaps to Fill -->
     ${d.contentBriefs?.briefs?.length ? `
@@ -1321,7 +1357,25 @@ export function buildCockpitHTML(d) {
           <span>Each brief represents people who are searching for answers you could provide — but currently can't find you. Creating this content captures traffic your competitors are getting by default. Start with the highest-traffic-potential brief.</span>
         </div>
       </div>
-    </details>` : ''}
+    </details>` : `
+    <details class="explore-card">
+      <summary class="ec-summary">
+        <span class="ec-icon">📝</span>
+        <div class="ec-info">
+          <span class="ec-title">Content Briefs</span>
+          <span class="ec-hook">Awaiting first analysis run</span>
+        </div>
+        <span class="ec-chevron">▸</span>
+      </summary>
+      <div class="ec-body">
+        <div class="empty-state-card">
+          <div class="empty-state-icon">📝</div>
+          <h3 class="empty-state-title">Content Briefs & Opportunities</h3>
+          <p class="empty-state-desc">After the next analysis, this section will present ready-to-write article blueprints — complete with titles, outlines, word count targets, and keyword clusters — for topics your audience searches but you haven't covered yet.</p>
+          <p class="empty-state-hint">Each brief is a gap where your competitors are capturing traffic by default. Start with the highest-potential one.</p>
+        </div>
+      </div>
+    </details>`}
 
   </div><!-- end explore-cards -->
 
