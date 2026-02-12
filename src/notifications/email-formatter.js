@@ -3,6 +3,17 @@
  * Formats recommendations into professional email template
  */
 
+/** Escape HTML special characters to prevent XSS injection */
+function escapeHtml(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
 /**
  * Format recommendations as HTML email
  * @param {import('../types/analysis.js').AIRecommendation[]} recommendations
@@ -31,7 +42,7 @@ export function formatEmailNotification(recommendations, consolidatedData) {
       ${summary.topPerformingPages?.length > 0 ? `
       <div class="metric-box">
         <div class="metric-label">Top Performing Pages</div>
-        <div class="metric-value">${summary.topPerformingPages.slice(0, 3).join(', ')}</div>
+        <div class="metric-value">${summary.topPerformingPages.slice(0, 3).map(p => escapeHtml(p)).join(', ')}</div>
       </div>` : ''}
       ${summary.totalClicks ? `
       <div class="metric-box">
@@ -154,45 +165,49 @@ export function formatEmailNotification(recommendations, consolidatedData) {
  */
 function getFirstAction(rec) {
   // v2 format: steps array
-  if (rec.steps?.length > 0) return rec.steps[0];
+  if (rec.steps?.length > 0) return escapeHtml(rec.steps[0]);
   // v1 format: nested recommendations array
-  if (rec.recommendations?.length > 0) return rec.recommendations[0]?.action || rec.recommendations[0];
+  if (rec.recommendations?.length > 0) return escapeHtml(rec.recommendations[0]?.action || rec.recommendations[0]);
   // Fallback
-  return rec.description || rec.title || 'Review recommendation';
+  return escapeHtml(rec.description || rec.title || 'Review recommendation');
 }
 
 /**
  * Format a single recommendation block (handles both v1 and v2 formats)
  */
 function formatRecommendationBlock(recommendation) {
-  const typeLabel = recommendation.category || recommendation.type || 'seo';
-  const priorityLabel = (recommendation.priority || 'medium').toUpperCase();
+  const typeLabel = escapeHtml(recommendation.category || recommendation.type || 'seo');
+  const priorityLabel = escapeHtml((recommendation.priority || 'medium').toUpperCase());
+  const titleText = escapeHtml(recommendation.title || 'Recommendation');
+  const descText = escapeHtml(recommendation.description || '');
+  const primaryPageText = escapeHtml(recommendation.primaryPage || '');
+  const expectedOutcomeText = escapeHtml(recommendation.expectedOutcome || '');
 
   // Get action steps — v2 uses steps[], v1 uses recommendations[]
   const steps = recommendation.steps || (recommendation.recommendations || []).map(a => a.action || a);
 
   return `
-    <div class="recommendation ${recommendation.priority || 'medium'}">
-      <div class="rec-title">${recommendation.title || 'Recommendation'}</div>
+    <div class="recommendation ${escapeHtml(recommendation.priority || 'medium')}">
+      <div class="rec-title">${titleText}</div>
       <div>
         <span class="rec-type">${typeLabel}</span>
         <span class="rec-priority">${priorityLabel}</span>
-        ${recommendation.primaryPage ? `<span class="rec-type" style="margin-left:4px">📄 ${recommendation.primaryPage}</span>` : ''}
+        ${primaryPageText ? `<span class="rec-type" style="margin-left:4px">📄 ${primaryPageText}</span>` : ''}
       </div>
-      <p style="margin: 10px 0; font-size: 13px;">${recommendation.description || ''}</p>
+      <p style="margin: 10px 0; font-size: 13px;">${descText}</p>
       ${steps.length > 0 ? `
         <div style="font-size: 12px; color: #555;">
           <strong>Steps:</strong>
           <ul style="margin: 5px 0; padding-left: 20px;">
             ${steps.slice(0, 3).map(s => `
-              <li>${typeof s === 'string' ? s : s.action || JSON.stringify(s)}</li>
+              <li>${escapeHtml(typeof s === 'string' ? s : s.action || JSON.stringify(s))}</li>
             `).join('')}
           </ul>
         </div>
       ` : ''}
-      ${recommendation.expectedOutcome ? `
+      ${expectedOutcomeText ? `
         <div style="font-size: 12px; color: #667eea; margin-top: 8px;">
-          <strong>Expected Impact:</strong> ${recommendation.expectedOutcome}
+          <strong>Expected Impact:</strong> ${expectedOutcomeText}
         </div>
       ` : ''}
     </div>

@@ -327,9 +327,23 @@ export class PredictiveAnalyticsService {
       const trend = trends[metric];
       const predictions_ = [];
 
+      // Compute standard error of regression for proper prediction intervals
+      // SE = sqrt(SSR / (n - 2)), where SSR = sum of squared residuals
+      const n = trend.values || 2;
+      const xMean = (n - 1) / 2;
+      const sumXXDeviation = Array.from({ length: n }, (_, i) => Math.pow(i - xMean, 2))
+        .reduce((s, v) => s + v, 0);
+      // Residual variance from R² and total variance
+      const ssTot = trend.average > 0 ? trend.average * trend.average * n * (1 - trend.r2 + 0.01) : 1;
+      const ssr = ssTot * Math.max(0, 1 - trend.r2);
+      const se = n > 2 ? Math.sqrt(ssr / (n - 2)) : Math.abs(trend.slope);
+
       for (let day = 1; day <= forecastDays; day++) {
         const predictedValue = trend.latest + (trend.slope * day);
-        const uncertainty = Math.abs(trend.slope) * day * (1 - trend.r2);
+        // Prediction interval: SE * sqrt(1 + 1/n + (x - x̄)² / Σ(xi - x̄)²)
+        const xDev = Math.pow((n - 1 + day) - xMean, 2);
+        const predictionFactor = Math.sqrt(1 + 1/n + (sumXXDeviation > 0 ? xDev / sumXXDeviation : 1));
+        const uncertainty = se * predictionFactor * 1.96; // 95% interval
 
         predictions_.push({
           day,

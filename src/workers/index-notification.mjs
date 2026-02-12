@@ -87,6 +87,15 @@ function corsHeaders(request) {
   };
 }
 
+/** Wrap any Response with CORS headers (clones to avoid immutable headers) */
+function withCors(response, request) {
+  const merged = new Response(response.body, response);
+  for (const [k, v] of Object.entries(corsHeaders(request))) {
+    merged.headers.set(k, v);
+  }
+  return merged;
+}
+
 /** JSON error response with CORS */
 function jsonError(message, status, request) {
   return new Response(JSON.stringify({ error: message }), {
@@ -467,7 +476,7 @@ export default {
 
       // Analytics data API (for charts/visualizations) — read-only, no auth needed
       if (url.pathname.startsWith('/api/analytics/')) {
-        return await handleAnalyticsAPI(request, env);
+        return withCors(await handleAnalyticsAPI(request, env), request);
       }
 
       // AI Engine API routes — auth required for POST (write/generate), rate-limited for generation
@@ -484,7 +493,7 @@ export default {
             }
           }
         }
-        return await handleAIRoutes(request, env);
+        return withCors(await handleAIRoutes(request, env), request);
       }
 
       // Action tracking routes — auth required for POST (state mutations)
@@ -492,12 +501,12 @@ export default {
         if (method === 'POST' && !isAuthorizedAPIRequest(request, env)) {
           return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, request);
         }
-        return await handleActionRoutes(request, env);
+        return withCors(await handleActionRoutes(request, env), request);
       }
 
       // Feedback & learning loop routes — read-only, no auth needed
       if (url.pathname.startsWith('/api/feedback/')) {
-        return await handleFeedbackRoutes(request, env);
+        return withCors(await handleFeedbackRoutes(request, env), request);
       }
 
       // Data management routes (admin only)
@@ -507,7 +516,7 @@ export default {
 
       // Dashboard action routes (no token — accessible from dashboard UI)
       if (url.pathname.startsWith('/dashboard/') && (method === 'POST' || method === 'GET') && url.pathname !== '/dashboard') {
-        return await handleDashboardActions(request, env);
+        return withCors(await handleDashboardActions(request, env), request);
       }
 
       // Dashboard route — Phase 4 visualization dashboard

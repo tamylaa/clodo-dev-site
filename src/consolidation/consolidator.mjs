@@ -24,7 +24,7 @@ export async function consolidateData(extractionResults, env) {
   const searchAppearances = hasGsc && gsc.searchAppearance ? gsc.searchAppearance : [];
 
   // ── Top-level summary ─────────────────────────────────────────────────
-  const summary = buildSummary(gscSummary, bingSummary, cfSummary, dailyTrends);
+  const summary = buildSummary(gscSummary, bingSummary, cfSummary, dailyTrends, hasGsc ? gsc : null);
 
   const consolidated = {
     timestamp: new Date().toISOString(),
@@ -84,10 +84,13 @@ function extractGSCSummary(gsc) {
     ? gsc.queries.sort((a, b) => b.impressions - a.impressions).slice(0, 10).map(q => q.query)
     : [];
 
-  const avgCTR = hasQueries
-    ? gsc.queries.reduce((sum, q) => sum + q.ctr, 0) / gsc.queries.length : 0;
-  const avgPosition = hasQueries
-    ? gsc.queries.reduce((sum, q) => sum + q.position, 0) / gsc.queries.length : 0;
+  // Weighted CTR = totalClicks / totalImpressions (not arithmetic mean of per-row CTRs)
+  const totalClicksForCTR = hasQueries ? gsc.queries.reduce((sum, q) => sum + (q.clicks || 0), 0) : 0;
+  const totalImpressionsForCTR = hasQueries ? gsc.queries.reduce((sum, q) => sum + (q.impressions || 0), 0) : 0;
+  const avgCTR = totalImpressionsForCTR > 0 ? totalClicksForCTR / totalImpressionsForCTR : 0;
+  // Weighted position by impressions (high-impression queries matter more)
+  const avgPosition = hasQueries && totalImpressionsForCTR > 0
+    ? gsc.queries.reduce((sum, q) => sum + q.position * (q.impressions || 0), 0) / totalImpressionsForCTR : 0;
 
   // CRITICAL: Use dailyTotals for click/impression totals.
   // dailyTotals are per-day records (date-keyed) that accumulate correctly across
@@ -141,9 +144,10 @@ function extractBingSummary(bing) {
     .slice(0, 5)
     .map(q => q.query);
 
-  const avgCTR = bing.queries.reduce((sum, q) => sum + q.ctr, 0) / bing.queries.length;
-  const totalClicks = bing.queries.reduce((sum, q) => sum + q.clicks, 0);
-  const totalImpressions = bing.queries.reduce((sum, q) => sum + q.impressions, 0);
+  const totalClicks = bing.queries.reduce((sum, q) => sum + (q.clicks || 0), 0);
+  const totalImpressions = bing.queries.reduce((sum, q) => sum + (q.impressions || 0), 0);
+  // Weighted CTR = totalClicks / totalImpressions
+  const avgCTR = totalImpressions > 0 ? totalClicks / totalImpressions : 0;
 
   return {
     topQueries,
@@ -182,12 +186,11 @@ function buildDeviceBreakdown(gsc) {
   for (const row of deviceData) {
     const device = row.device || 'UNKNOWN';
     if (!byDevice[device]) {
-      byDevice[device] = { clicks: 0, impressions: 0, ctrSum: 0, posSum: 0, count: 0 };
+      byDevice[device] = { clicks: 0, impressions: 0, posWeightedSum: 0, count: 0 };
     }
     byDevice[device].clicks += row.clicks;
     byDevice[device].impressions += row.impressions;
-    byDevice[device].ctrSum += row.ctr;
-    byDevice[device].posSum += row.position;
+    byDevice[device].posWeightedSum += row.position * (row.impressions || 1);
     byDevice[device].count++;
   }
 
@@ -195,8 +198,8 @@ function buildDeviceBreakdown(gsc) {
     device,
     clicks: data.clicks,
     impressions: data.impressions,
-    avgCTR: data.count > 0 ? parseFloat((data.ctrSum / data.count).toFixed(4)) : 0,
-    avgPosition: data.count > 0 ? parseFloat((data.posSum / data.count).toFixed(1)) : 0,
+    avgCTR: data.impressions > 0 ? parseFloat((data.clicks / data.impressions).toFixed(4)) : 0,
+    avgPosition: data.impressions > 0 ? parseFloat((data.posWeightedSum / data.impressions).toFixed(1)) : 0,
     queryCount: data.count
   })).sort((a, b) => b.impressions - a.impressions);
 }
@@ -211,12 +214,11 @@ function buildGeoBreakdown(gsc) {
   for (const row of countryData) {
     const country = row.country || 'ZZ';
     if (!byCountry[country]) {
-      byCountry[country] = { clicks: 0, impressions: 0, ctrSum: 0, posSum: 0, count: 0 };
+      byCountry[country] = { clicks: 0, impressions: 0, posWeightedSum: 0, count: 0 };
     }
     byCountry[country].clicks += row.clicks;
     byCountry[country].impressions += row.impressions;
-    byCountry[country].ctrSum += row.ctr;
-    byCountry[country].posSum += row.position;
+    byCountry[country].posWeightedSum += row.position * (row.impressions || 1);
     byCountry[country].count++;
   }
 
@@ -225,8 +227,8 @@ function buildGeoBreakdown(gsc) {
       country,
       clicks: data.clicks,
       impressions: data.impressions,
-      avgCTR: data.count > 0 ? parseFloat((data.ctrSum / data.count).toFixed(4)) : 0,
-      avgPosition: data.count > 0 ? parseFloat((data.posSum / data.count).toFixed(1)) : 0,
+      avgCTR: data.impressions > 0 ? parseFloat((data.clicks / data.impressions).toFixed(4)) : 0,
+      avgPosition: data.impressions > 0 ? parseFloat((data.posWeightedSum / data.impressions).toFixed(1)) : 0,
       queryCount: data.count
     }))
     .sort((a, b) => b.impressions - a.impressions)
@@ -325,16 +327,19 @@ function buildDailyTrends(gsc, cloudflare, bing) {
 
 // ─── Top-Level Summary ──────────────────────────────────────────────────────
 
-function buildSummary(gscSummary, bingSummary, cfSummary, dailyTrends) {
+function buildSummary(gscSummary, bingSummary, cfSummary, dailyTrends, gsc) {
   // Merge top queries from both search engines
   const topQueries = [
     ...(gscSummary?.topQueries || []),
     ...(bingSummary?.topQueries || [])
   ].filter((v, i, a) => a.indexOf(v) === i).slice(0, 15);
 
-  // Top performing pages (from GSC pages data)
-  const topPerformingPages = gscSummary?.lowPerformingPages
-    ? gscSummary.lowPerformingPages.slice(0, 10).map(p => p.page)
+  // Top performing pages — highest clicks, sorted descending (from raw GSC pages)
+  const topPerformingPages = gsc?.pages?.length > 0
+    ? [...gsc.pages]
+        .sort((a, b) => (b.clicks || 0) - (a.clicks || 0))
+        .slice(0, 10)
+        .map(p => p.page)
     : [];
 
   // Low performing pages (high impressions, low CTR)
@@ -375,8 +380,10 @@ function computeTrafficTrend(dailyTrends) {
 
   if (previous.length < 7) return 'insufficient_data';
 
-  const recentSum = recent.reduce((s, d) => s + (d.gsc?.clicks || 0) + (d.cloudflare?.requests || 0), 0);
-  const previousSum = previous.reduce((s, d) => s + (d.gsc?.clicks || 0) + (d.cloudflare?.requests || 0), 0);
+  // Use only GSC clicks (organic search) for traffic trend — don't mix with Cloudflare
+  // requests which include bots, assets, and API calls at a completely different scale
+  const recentSum = recent.reduce((s, d) => s + (d.gsc?.clicks || 0), 0);
+  const previousSum = previous.reduce((s, d) => s + (d.gsc?.clicks || 0), 0);
 
   if (previousSum === 0) return 'no_baseline';
 

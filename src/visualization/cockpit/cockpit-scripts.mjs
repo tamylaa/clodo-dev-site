@@ -1385,6 +1385,22 @@ export function getCockpitJS() {
   function callAPI(method, path, body, callback) {
     var attempts = 0;
     var maxRetries = 2;
+    var triggerBtn = document.activeElement;
+
+    // Disable the trigger button to prevent double-clicks
+    if (triggerBtn && triggerBtn.tagName === 'BUTTON') {
+      triggerBtn.disabled = true;
+      triggerBtn.dataset.originalText = triggerBtn.textContent;
+      triggerBtn.textContent = '⏳ Working…';
+    }
+
+    function restoreButton() {
+      if (triggerBtn && triggerBtn.tagName === 'BUTTON' && triggerBtn.dataset.originalText) {
+        triggerBtn.disabled = false;
+        triggerBtn.textContent = triggerBtn.dataset.originalText;
+        delete triggerBtn.dataset.originalText;
+      }
+    }
 
     function attempt() {
       attempts++;
@@ -1397,6 +1413,7 @@ export function getCockpitJS() {
       }).then(function(data) {
         if (data.success === false) throw new Error(data.error || 'Server error');
         showSaveStatus('saved');
+        restoreButton();
         if (callback) callback(true, data);
       }).catch(function(err) {
         if (attempts <= maxRetries) {
@@ -1404,6 +1421,7 @@ export function getCockpitJS() {
           setTimeout(attempt, attempts * 1000);
         } else {
           showSaveStatus('failed');
+          restoreButton();
           showToast('⚠️ Failed to save: ' + (err.message || 'network error') + '. Your progress may not be recorded.');
           if (callback) callback(false, null);
         }
