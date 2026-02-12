@@ -71,6 +71,15 @@ export function buildStructuredPrompt(enrichedData, options = {}) {
   // ── Section 15: Cross-Platform Analysis — Google vs Bing (Phase 17) ──
   sections.push(buildCrossPlatformSection(enrichedData));
 
+  // ── Section 16: Core Web Vitals / PageSpeed ──────────────────────────
+  sections.push(buildPageSpeedSection(enrichedData));
+
+  // ── Section 17: Domain Authority / Backlinks ─────────────────────────
+  sections.push(buildBacklinkSection(enrichedData));
+
+  // ── Section 18: Content Briefs (Gaps to Fill) ────────────────────────
+  sections.push(buildContentBriefSection(enrichedData));
+
   // Filter out empty sections
   const filledSections = sections.filter(s => s.content.trim().length > 0);
 
@@ -88,7 +97,7 @@ export function buildStructuredPrompt(enrichedData, options = {}) {
 // ── System prompt ──────────────────────────────────────────────────────
 
 function buildSystemPrompt(siteUrl) {
-  return `You are an expert SEO strategist analyzing ${siteUrl}. You have comprehensive data: keyword performance, content audits, keyword intent classifications, SERP competitive intelligence, indexing status, anomaly alerts, cross-platform (Google vs Bing) comparisons, and predictive forecasts.
+  return `You are an expert SEO strategist analyzing ${siteUrl}. You have comprehensive data: keyword performance, content audits, keyword intent classifications, SERP competitive intelligence, indexing status, anomaly alerts, cross-platform (Google vs Bing) comparisons, predictive forecasts, Core Web Vitals / page speed audits, domain authority / backlink analysis, and content brief opportunities (gaps to fill).
 
 YOUR TASK: Generate 8-12 specific, evidence-backed recommendations as a JSON array.
 
@@ -107,7 +116,10 @@ CRITICAL RULES:
 7. If indexing issues are detected, address them first — content that isn't indexed has zero value.
 8. If anomalies are detected (sudden ranking drops, traffic changes), investigate and address immediately.
 9. Use cross-platform gaps (Google vs Bing divergence) to identify content signal issues.
-10. Let the DATA drive which categories of recommendations you make — do NOT force artificial category diversity. If the data shows 5 critical schema issues and 0 title issues, recommend 5 schema fixes and 0 title changes.
+10. If Core Web Vitals data is present, prioritize performance fixes that affect ranking — Google uses CWV as a ranking signal. Pages scoring below 50 need urgent attention.
+11. If domain authority / backlink data is present, identify pages where authority (not content quality) is the ranking bottleneck — recommend link-building strategies for those pages specifically.
+12. If content briefs are present, highlight the highest-traffic-potential content gaps and recommend creating the top 2-3 content pieces first.
+13. Let the DATA drive which categories of recommendations you make — do NOT force artificial category diversity. If the data shows 5 critical schema issues and 0 title issues, recommend 5 schema fixes and 0 title changes.
 
 RESPOND WITH ONLY this JSON structure (no markdown, no wrapping):
 {
@@ -115,7 +127,7 @@ RESPOND WITH ONLY this JSON structure (no markdown, no wrapping):
     {
       "id": "rec-1",
       "priority": "critical|high|medium|low",
-      "category": "schema_markup|image_seo|internal_linking|content_depth|technical_seo|rich_snippets|social_meta|heading_structure|call_to_action|backlinks|content_gap|on_page|cannibalization|device_optimization|geo_targeting|intent_mismatch|indexing|competitive_gap",
+      "category": "schema_markup|image_seo|internal_linking|content_depth|technical_seo|rich_snippets|social_meta|heading_structure|call_to_action|backlinks|content_gap|on_page|cannibalization|device_optimization|geo_targeting|intent_mismatch|indexing|competitive_gap|core_web_vitals|page_speed|domain_authority|content_creation",
       "title": "Concise action title",
       "description": "What to do and why — reference competitive context when available",
       "affectedPages": ["/page-url"],
@@ -759,6 +771,187 @@ function buildCrossPlatformSection(data) {
   }
 
   return { heading: 'Cross-Platform Analysis: Google vs Bing', content: lines.join('\n') };
+}
+
+// ── Section 16: Core Web Vitals / PageSpeed ─────────────────────────────
+
+function buildPageSpeedSection(data) {
+  const ps = data.pageSpeedResults;
+  if (!ps?.pages?.length) {
+    return { heading: 'Core Web Vitals & Page Speed', content: '' };
+  }
+
+  const lines = [];
+  const summary = ps.summary || {};
+
+  // Site-wide summary
+  if (summary.avgPerformanceScore !== undefined) {
+    const avgScore = Math.round(summary.avgPerformanceScore);
+    const scoreLabel = avgScore >= 90 ? 'GOOD' : avgScore >= 50 ? 'NEEDS WORK' : 'POOR';
+    lines.push(`Site-wide performance score: ${avgScore}/100 (${scoreLabel})`);
+  }
+
+  // CWV pass/fail overview
+  if (summary.cwvPassing !== undefined || summary.cwvFailing !== undefined) {
+    const total = (summary.cwvPassing || 0) + (summary.cwvFailing || 0);
+    const passRate = total > 0 ? ((summary.cwvPassing || 0) / total * 100).toFixed(0) : '?';
+    lines.push(`CWV pass rate: ${passRate}% of pages pass all Core Web Vitals (${summary.cwvPassing || 0}/${total})`);
+  }
+
+  // Per-page breakdown
+  lines.push('');
+  lines.push('Per-page breakdown (top pages by traffic):');
+  for (const page of ps.pages.slice(0, 10)) {
+    const score = page.performanceScore !== undefined ? Math.round(page.performanceScore) : '?';
+    const path = page.url ? new URL(page.url).pathname : page.url;
+    const cwv = page.cwv || {};
+
+    const parts = [`Score: ${score}/100`];
+    if (cwv.lcp?.value !== undefined) parts.push(`LCP: ${safe(cwv.lcp.value / 1000, 2)}s [${cwv.lcp.rating || '?'}]`);
+    if (cwv.inp?.value !== undefined) parts.push(`INP: ${safe(cwv.inp.value, 0)}ms [${cwv.inp.rating || '?'}]`);
+    if (cwv.cls?.value !== undefined) parts.push(`CLS: ${safe(cwv.cls.value, 3)} [${cwv.cls.rating || '?'}]`);
+    if (cwv.fcp?.value !== undefined) parts.push(`FCP: ${safe(cwv.fcp.value / 1000, 2)}s`);
+
+    lines.push(`• ${path} — ${parts.join(', ')}`);
+  }
+
+  // Top issues across all pages
+  if (summary.topIssues?.length) {
+    lines.push('');
+    lines.push('Top issues (site-wide):');
+    for (const issue of summary.topIssues.slice(0, 8)) {
+      lines.push(`• ${issue.title} — affects ${issue.count} page(s), severity: ${issue.severity}`);
+    }
+  }
+
+  // CWV failing summary
+  if (summary.cwvFailing > 0) {
+    lines.push('');
+    const total = (summary.cwvPassing || 0) + summary.cwvFailing;
+    lines.push(`⚠ ${summary.cwvFailing} of ${total} pages failing Core Web Vitals thresholds`);
+  }
+
+  return { heading: 'Core Web Vitals & Page Speed', content: lines.join('\n') };
+}
+
+// ── Section 17: Domain Authority / Backlinks ────────────────────────────
+
+function buildBacklinkSection(data) {
+  const bl = data.backlinkAnalysis;
+  if (!bl) {
+    return { heading: 'Domain Authority & Backlink Analysis', content: '' };
+  }
+
+  const lines = [];
+
+  // Authority overview
+  const mode = bl.mode === 'api' ? 'API data' : 'GSC-estimated heuristic';
+  lines.push(`Analysis mode: ${mode}`);
+  lines.push(`Domain authority score: ${safe(bl.authorityScore, 0)}/100 (${bl.estimatedAuthority || '?'})`);
+
+  // Authority signals
+  if (bl.signals?.length) {
+    lines.push('');
+    lines.push('Authority signals:');
+    for (const sig of bl.signals) {
+      lines.push(`• ${sig.name}: ${sig.value} — ${sig.interpretation || ''}`);
+    }
+  }
+
+  // API-specific metrics
+  if (bl.mode === 'api' && bl.metrics) {
+    const m = bl.metrics;
+    lines.push('');
+    lines.push('Backlink metrics:');
+    if (m.totalBacklinks !== undefined) lines.push(`• Total backlinks: ${fmt(m.totalBacklinks)}`);
+    if (m.referringDomains !== undefined) lines.push(`• Referring domains: ${fmt(m.referringDomains)}`);
+    if (m.domainRating !== undefined) lines.push(`• Domain rating: ${safe(m.domainRating, 0)}`);
+    if (m.domainAuthority !== undefined) lines.push(`• Domain authority: ${safe(m.domainAuthority, 0)}`);
+  }
+
+  // Page-level bottlenecks
+  if (bl.pageBottlenecks?.length) {
+    lines.push('');
+    lines.push('Pages where authority (not content) is the ranking bottleneck:');
+    for (const pb of bl.pageBottlenecks.slice(0, 8)) {
+      const path = pb.page ? new URL(pb.page).pathname : pb.page;
+      lines.push(`• ${path} — avg pos: ${safe(pb.avgPosition)}, imp: ${fmt(pb.impressions)}, reason: ${pb.bottleneck || 'low authority'}`);
+    }
+  }
+
+  // Recommendations
+  if (bl.recommendations?.length) {
+    lines.push('');
+    lines.push('Authority-building recommendations:');
+    for (const rec of bl.recommendations.slice(0, 5)) {
+      lines.push(`• [${rec.priority || 'medium'}] ${rec.action}`);
+    }
+  }
+
+  return { heading: 'Domain Authority & Backlink Analysis', content: lines.join('\n') };
+}
+
+// ── Section 18: Content Briefs (Opportunity-driven) ─────────────────────
+
+function buildContentBriefSection(data) {
+  const briefs = data.contentBriefs;
+  if (!briefs?.briefs?.length) {
+    return { heading: 'Content Brief Opportunities', content: '' };
+  }
+
+  const lines = [];
+  const summary = briefs.summary || {};
+
+  lines.push(`Content briefs generated: ${briefs.briefs.length} (from ${summary.totalCandidates || '?'} candidates)`);
+  if (summary.estimatedTotalTrafficPotential) {
+    lines.push(`Estimated total traffic potential: ${fmt(summary.estimatedTotalTrafficPotential)} monthly visits`);
+  }
+
+  // Top briefs
+  lines.push('');
+  lines.push('Top content opportunities to create:');
+  for (const brief of briefs.briefs.slice(0, 8)) {
+    lines.push('');
+    // Use titles array (first option) or primaryKeyword as fallback
+    const displayTitle = (brief.titles && brief.titles[0]) || brief.title || brief.primaryKeyword || 'Untitled';
+    lines.push(`■ "${displayTitle}"`);
+    const intentType = brief.intent?.type || brief.searchIntent || 'informational';
+    if (brief.primaryKeyword) lines.push(`  Primary keyword: "${brief.primaryKeyword}" (${intentType} intent)`);
+    if (brief.trafficPotential) lines.push(`  Estimated traffic: ${fmt(brief.trafficPotential)}/mo`);
+    if (brief.estimatedTraffic) lines.push(`  Estimated traffic: ${fmt(brief.estimatedTraffic)}/mo`);
+    const wordCount = typeof brief.wordCountTarget === 'object' ? brief.wordCountTarget?.target : (brief.wordCountTarget || brief.recommendedWordCount);
+    if (wordCount) lines.push(`  Recommended length: ${fmt(wordCount)} words`);
+    if (brief.outline?.length) {
+      lines.push('  Suggested outline:');
+      for (const h2 of brief.outline.slice(0, 5)) {
+        lines.push(`    - ${h2}`);
+      }
+    }
+    if (brief.relatedKeywords?.length) {
+      lines.push(`  Related keywords to include: ${brief.relatedKeywords.slice(0, 5).map(k => `"${k}"`).join(', ')}`);
+    }
+    const links = brief.internalLinks || brief.internalLinkTargets || [];
+    if (links.length) {
+      const linkTargets = links.slice(0, 3).map(l => typeof l === 'string' ? l : l.target || l.page || '').filter(Boolean);
+      if (linkTargets.length) lines.push(`  Internal link to: ${linkTargets.join(', ')}`);
+    }
+    const schema = brief.schemaType || brief.schemaRecommendation;
+    if (schema) {
+      lines.push(`  Schema markup: ${schema}`);
+    }
+  }
+
+  // Sources breakdown
+  if (summary.topicSources) {
+    lines.push('');
+    lines.push('Brief sources:');
+    const src = summary.topicSources;
+    if (src.contentGaps) lines.push(`• Content gaps: ${src.contentGaps}`);
+    if (src.clusterGaps) lines.push(`• Cluster/pillar gaps: ${src.clusterGaps}`);
+    if (src.strikingDistance) lines.push(`• Striking-distance opportunities: ${src.strikingDistance}`);
+  }
+
+  return { heading: 'Content Brief Opportunities', content: lines.join('\n') };
 }
 
 // ── Formatting helpers ─────────────────────────────────────────────────

@@ -337,7 +337,10 @@ export async function loadLatestAnalyticsData(env) {
     anomalyResults: null,
     aiEngineStatus: null,
     impactData: null,
-    predictions: null
+    predictions: null,
+    pageSpeed: null,
+    backlinks: null,
+    contentBriefs: null
   };
 
   try {
@@ -361,6 +364,11 @@ export async function loadLatestAnalyticsData(env) {
     result.indexingResults = await env.KV_ANALYTICS.get('latest-indexing', 'json');
     result.anomalyResults = await env.KV_ANALYTICS.get('latest-anomalies', 'json');
     result.predictions = await env.KV_ANALYTICS.get('latest-predictions', 'json');
+
+    // New intelligence modules: CWV, backlinks, content briefs
+    result.pageSpeed = await env.KV_ANALYTICS.get('latest-pagespeed', 'json');
+    result.backlinks = await env.KV_ANALYTICS.get('latest-backlinks', 'json');
+    result.contentBriefs = await env.KV_ANALYTICS.get('latest-content-briefs', 'json');
 
     // AI Engine status
     try {

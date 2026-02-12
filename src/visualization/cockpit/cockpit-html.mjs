@@ -33,7 +33,7 @@ function formatCTR(val) {
 }
 
 export function buildCockpitHTML(d) {
-  const { health, kpis, ranked, quickWins, progress, meta, siteStats, keywordTrends, verdict, findings, contentAudit, contentRewrites, aiEngineStatus, aiForecasts, aiSummary, impactData, kpiTrend, wowDeltas, actionEvents, geoOpportunities, intentAnalysis, serpAnalysis, indexingResults, pageData, contentInsights, opportunities } = d;
+  const { health, kpis, ranked, quickWins, progress, meta, siteStats, keywordTrends, verdict, findings, contentAudit, contentRewrites, aiEngineStatus, aiForecasts, aiSummary, impactData, kpiTrend, wowDeltas, actionEvents, geoOpportunities, intentAnalysis, serpAnalysis, indexingResults, pageData, contentInsights, opportunities, pageSpeed, backlinks, contentBriefs } = d;
   const top3 = ranked.slice(0, 3);
   const rest = ranked.slice(3);
   const hour = new Date().getHours();
@@ -1159,6 +1159,166 @@ export function buildCockpitHTML(d) {
         <div class="ec-so-what">
           <span class="ec-sw-icon">💡</span>
           <span>Each mismatch is a broken promise. The searcher expected X, you delivered Y. Aligning content to intent is the single highest-ROI SEO activity.</span>
+        </div>
+      </div>
+    </details>` : ''}
+
+    <!-- Core Web Vitals & Page Speed -->
+    ${d.pageSpeed?.pages?.length ? `
+    <details class="explore-card">
+      <summary class="ec-summary">
+        <span class="ec-icon">⚡</span>
+        <div class="ec-info">
+          <span class="ec-title">Core Web Vitals</span>
+          <span class="ec-hook">${d.pageSpeed.pages.length} pages audited${d.pageSpeed.summary?.avgPerformanceScore != null ? ' · Avg score: ' + Math.round(d.pageSpeed.summary.avgPerformanceScore) + '/100' : ''}${d.pageSpeed.summary?.cwvFailing ? ' · ' + d.pageSpeed.summary.cwvFailing + ' pages failing CWV' : ''}</span>
+        </div>
+        <span class="ec-chevron">▸</span>
+      </summary>
+      <div class="ec-body">
+        <div class="cwv-summary-grid">
+          ${d.pageSpeed.pages.slice(0, 8).map(p => {
+            const path = p.url ? (() => { try { return new URL(p.url).pathname; } catch { return p.url; } })() : '?';
+            const score = p.performanceScore != null ? Math.round(p.performanceScore) : '?';
+            const cwv = p.cwv || {};
+            const scoreColor = score >= 90 ? 'var(--success)' : score >= 50 ? 'var(--sev-medium)' : 'var(--sev-critical)';
+            return `<div class="cwv-page-card">
+              <div class="cwv-page-header">
+                <span class="cwv-page-path">${esc(path)}</span>
+                <span class="cwv-page-score" style="color:${scoreColor}">${score}/100</span>
+              </div>
+              <div class="cwv-metrics">
+                ${cwv.lcp?.value != null ? `<span class="cwv-metric cwv-${cwv.lcp.rating || 'unknown'}">LCP ${(cwv.lcp.value / 1000).toFixed(2)}s</span>` : ''}
+                ${cwv.inp?.value != null ? `<span class="cwv-metric cwv-${cwv.inp.rating || 'unknown'}">INP ${Math.round(cwv.inp.value)}ms</span>` : ''}
+                ${cwv.cls?.value != null ? `<span class="cwv-metric cwv-${cwv.cls.rating || 'unknown'}">CLS ${cwv.cls.value.toFixed(3)}</span>` : ''}
+                ${cwv.fcp?.value != null ? `<span class="cwv-metric">FCP ${(cwv.fcp.value / 1000).toFixed(2)}s</span>` : ''}
+              </div>
+            </div>`;
+          }).join('')}
+        </div>
+        ${d.pageSpeed.summary?.topIssues?.length ? `
+        <div class="cwv-opportunities">
+          <h3 class="subsection-heading" style="margin-top:var(--space-lg)">🔧 Top Fixable Issues</h3>
+          <div class="cwv-opp-list">
+            ${d.pageSpeed.summary.topIssues.slice(0, 6).map(issue => `
+            <div class="cwv-opp-row">
+              <span class="cwv-opp-title">${esc(issue.title)}</span>
+              ${issue.count ? `<span class="cwv-opp-pages">${issue.count} pages</span>` : ''}
+              ${issue.severity ? `<span class="cwv-opp-savings">${issue.severity}</span>` : ''}
+            </div>`).join('')}
+          </div>
+        </div>` : ''}
+        <div class="ec-so-what">
+          <span class="ec-sw-icon">💡</span>
+          <span>Google uses Core Web Vitals as a ranking signal. Pages scoring below 50 are actively penalized in search results. Fast, smooth pages earn higher positions AND more engagement — people don't wait for slow sites.</span>
+        </div>
+      </div>
+    </details>` : ''}
+
+    <!-- Domain Authority & Backlinks -->
+    ${d.backlinks ? `
+    <details class="explore-card">
+      <summary class="ec-summary">
+        <span class="ec-icon">🔗</span>
+        <div class="ec-info">
+          <span class="ec-title">Domain Authority</span>
+          <span class="ec-hook">Authority score: ${d.backlinks.authorityScore != null ? Math.round(d.backlinks.authorityScore) + '/100' : '?'} (${esc(d.backlinks.estimatedAuthority || 'unknown')})${d.backlinks.pageBottlenecks?.length ? ' · ' + d.backlinks.pageBottlenecks.length + ' pages bottlenecked by authority' : ''}</span>
+        </div>
+        <span class="ec-chevron">▸</span>
+      </summary>
+      <div class="ec-body">
+        <div class="authority-overview">
+          <div class="authority-score-ring">
+            <span class="authority-score-value" style="color:${d.backlinks.authorityScore >= 60 ? 'var(--success)' : d.backlinks.authorityScore >= 30 ? 'var(--sev-medium)' : 'var(--sev-critical)'}">${Math.round(d.backlinks.authorityScore || 0)}</span>
+            <span class="authority-score-label">Authority</span>
+          </div>
+          <div class="authority-mode-badge">${d.backlinks.mode === 'api' ? '📡 API Data' : '📊 GSC Estimate'}</div>
+        </div>
+        ${d.backlinks.signals?.length ? `
+        <div class="authority-signals">
+          <h3 class="subsection-heading">Authority Signals</h3>
+          ${d.backlinks.signals.map(sig => `
+          <div class="auth-signal-row">
+            <span class="auth-signal-name">${esc(sig.name)}</span>
+            <span class="auth-signal-value">${esc(String(sig.value))}</span>
+            <span class="auth-signal-interp">${esc(sig.interpretation || '')}</span>
+          </div>`).join('')}
+        </div>` : ''}
+        ${d.backlinks.pageBottlenecks?.length ? `
+        <div class="authority-bottlenecks">
+          <h3 class="subsection-heading" style="margin-top:var(--space-lg)">🚧 Authority Bottlenecks</h3>
+          <p class="section-desc">Pages where content is good but backlinks are limiting rankings</p>
+          ${d.backlinks.pageBottlenecks.slice(0, 6).map(pb => {
+            const path = pb.page ? (() => { try { return new URL(pb.page).pathname; } catch { return pb.page; } })() : '?';
+            return `<div class="auth-bn-row">
+              <span class="auth-bn-path">${esc(path)}</span>
+              <span class="auth-bn-pos">pos ${pb.avgPosition?.toFixed(1) || '?'}</span>
+              <span class="auth-bn-imp">${(pb.impressions || 0).toLocaleString()} imp</span>
+              <span class="auth-bn-reason">${esc(pb.bottleneck || '')}</span>
+            </div>`;
+          }).join('')}
+        </div>` : ''}
+        ${d.backlinks.recommendations?.length ? `
+        <div class="authority-recs">
+          <h3 class="subsection-heading" style="margin-top:var(--space-lg)">📋 Recommendations</h3>
+          ${d.backlinks.recommendations.slice(0, 4).map(rec => `
+          <div class="auth-rec-row">
+            <span class="auth-rec-priority" style="color:${rec.priority === 'high' ? 'var(--sev-high)' : rec.priority === 'critical' ? 'var(--sev-critical)' : 'var(--sev-medium)'}">${esc(rec.priority || 'medium')}</span>
+            <span class="auth-rec-action">${esc(rec.action)}</span>
+          </div>`).join('')}
+        </div>` : ''}
+        <div class="ec-so-what">
+          <span class="ec-sw-icon">💡</span>
+          <span>Domain authority represents how much others trust your site. High authority = higher rankings for competitive keywords. Build it through quality content others want to reference and strategic outreach to industry sites.</span>
+        </div>
+      </div>
+    </details>` : ''}
+
+    <!-- Content Briefs — Gaps to Fill -->
+    ${d.contentBriefs?.briefs?.length ? `
+    <details class="explore-card">
+      <summary class="ec-summary">
+        <span class="ec-icon">📝</span>
+        <div class="ec-info">
+          <span class="ec-title">Content Briefs</span>
+          <span class="ec-hook">${d.contentBriefs.briefs.length} content opportunities${d.contentBriefs.summary?.estimatedTotalTrafficPotential ? ' · ~' + Math.round(d.contentBriefs.summary.estimatedTotalTrafficPotential).toLocaleString() + ' potential monthly visits' : ''}</span>
+        </div>
+        <span class="ec-chevron">▸</span>
+      </summary>
+      <div class="ec-body">
+        <p class="section-desc">These are topics your audience searches for but you haven't covered yet. Each brief is a ready-to-write article blueprint.</p>
+        <div class="content-briefs-grid">
+          ${d.contentBriefs.briefs.slice(0, 6).map(brief => {
+            const displayTitle = (brief.titles && brief.titles[0]) || brief.title || brief.primaryKeyword || 'Untitled';
+            const intentType = brief.intent?.type || brief.searchIntent || '';
+            const traffic = brief.trafficPotential || brief.estimatedTraffic;
+            const wordCount = typeof brief.wordCountTarget === 'object' ? brief.wordCountTarget?.target : (brief.wordCountTarget || brief.recommendedWordCount);
+            return `
+          <div class="cb-card">
+            <div class="cb-header">
+              <span class="cb-title">${esc(displayTitle)}</span>
+              ${intentType ? `<span class="cb-intent cb-intent-${intentType.toLowerCase()}">${esc(intentType)}</span>` : ''}
+            </div>
+            ${brief.primaryKeyword ? `<div class="cb-keyword">🎯 "${esc(brief.primaryKeyword)}"</div>` : ''}
+            <div class="cb-meta">
+              ${traffic ? `<span class="cb-traffic">~${Math.round(traffic).toLocaleString()} visits/mo</span>` : ''}
+              ${wordCount ? `<span class="cb-length">${wordCount.toLocaleString()} words</span>` : ''}
+              ${brief.competitionLevel ? `<span class="cb-comp">${esc(brief.competitionLevel)} competition</span>` : ''}
+            </div>
+            ${brief.outline?.length ? `
+            <div class="cb-outline">
+              <strong>Outline:</strong>
+              <ol class="cb-outline-list">
+                ${brief.outline.slice(0, 4).map(h => `<li>${esc(h)}</li>`).join('')}
+                ${brief.outline.length > 4 ? `<li class="cb-more">+${brief.outline.length - 4} more sections</li>` : ''}
+              </ol>
+            </div>` : ''}
+            ${brief.relatedKeywords?.length ? `<div class="cb-related">Related: ${brief.relatedKeywords.slice(0, 4).map(k => '<span class="cb-kw-chip">' + esc(k) + '</span>').join('')}</div>` : ''}
+          </div>`;
+          }).join('')}
+        </div>
+        <div class="ec-so-what">
+          <span class="ec-sw-icon">💡</span>
+          <span>Each brief represents people who are searching for answers you could provide — but currently can't find you. Creating this content captures traffic your competitors are getting by default. Start with the highest-traffic-potential brief.</span>
         </div>
       </div>
     </details>` : ''}

@@ -1,0 +1,599 @@
+/**
+ * Content Brief Generator
+ *
+ * Transforms content gaps and keyword opportunities into actionable
+ * article blueprints that a writer can execute immediately.
+ *
+ * Inputs:
+ *  - Keyword clusters (from keyword-clusters.mjs)
+ *  - Content gaps (from serp-analyzer.mjs or opportunity-scorer.mjs)
+ *  - Query-page mapping (from GSC)
+ *  - Content audit (existing pages)
+ *  - Intent classification (from keyword-intent.mjs)
+ *  - PageSpeed data (performance constraints)
+ *
+ * Output per brief:
+ *  - Target primary keyword + related keywords
+ *  - 3 title options
+ *  - Meta description draft
+ *  - H2 outline (6-10 headings)
+ *  - Word count target (based on topic / competitors)
+ *  - Internal links to weave in (from/to)
+ *  - Schema type to add
+ *  - Business value score
+ *  - Estimated traffic potential
+ */
+
+/**
+ * Generate content briefs from consolidated analytics data.
+ *
+ * @param {object} consolidatedData - Consolidated analytics data
+ * @param {object} [intelligence] - Deep analysis results (clusters, opportunities, trends)
+ * @param {object} [intentAnalysis] - Keyword intent classification results
+ * @param {object} [serpAnalysis] - SERP competitive analysis results
+ * @param {object} [contentAudit] - Existing content audit data
+ * @param {object} [options]
+ * @returns {{ briefs: ContentBrief[], summary: BriefSummary }}
+ */
+export function generateContentBriefs(
+  consolidatedData,
+  intelligence = null,
+  intentAnalysis = null,
+  serpAnalysis = null,
+  contentAudit = null,
+  options = {}
+) {
+  const { maxBriefs = 10, siteUrl = '' } = options;
+
+  const gsc = consolidatedData?.gsc || {};
+  const queries = gsc.queries || [];
+  const pages = gsc.pages || [];
+  const queryPageMap = gsc.queryPageMap || [];
+  const clusters = intelligence?.clusters?.clusters || [];
+  const opportunities = intelligence?.opportunities?.keywordOpportunities || [];
+  const contentGaps = serpAnalysis?.contentGaps || [];
+  const intents = intentAnalysis?.classifications || [];
+
+  // Build lookup maps
+  const queryIntentMap = buildIntentMap(intents);
+  const existingPageUrls = new Set(pages.map(p => p.page));
+  const existingContentMap = buildContentMap(contentAudit);
+  const queryMetricsMap = buildQueryMetricsMap(queries);
+
+  // ── Find brief-worthy topics ──────────────────────────────────────
+  const candidates = [];
+
+  // Source 1: Content gaps — keywords with impressions but no/weak content
+  for (const gap of contentGaps) {
+    const query = gap.query || gap.keyword;
+    if (!query) continue;
+    const metrics = queryMetricsMap.get(query) || gap;
+    candidates.push({
+      source: 'content-gap',
+      primaryKeyword: query,
+      impressions: metrics.impressions || gap.impressions || 0,
+      clicks: metrics.clicks || 0,
+      position: metrics.position || gap.position || 50,
+      intent: queryIntentMap.get(query) || null,
+      relatedQueries: [],
+      existingPage: gap.page || null,
+      gapType: gap.type || 'missing'
+    });
+  }
+
+  // Source 2: Keyword clusters without a clear pillar page
+  for (const cluster of clusters) {
+    const clusterQueries = cluster.queries || [];
+    if (clusterQueries.length < 2) continue;
+
+    // Check if there's already a strong page for this cluster
+    const topQuery = clusterQueries[0]?.query || cluster.theme || '';
+    const hasStrongPage = clusterQueries.some(q => {
+      const mapping = queryPageMap.find(m => m.query === q.query);
+      return mapping && mapping.position <= 5;
+    });
+    if (hasStrongPage) continue; // Already ranking well
+
+    const totalImpressions = clusterQueries.reduce((s, q) => s + (q.impressions || 0), 0);
+    const relatedQueries = clusterQueries.slice(1, 8).map(q => q.query);
+
+    candidates.push({
+      source: 'cluster-gap',
+      primaryKeyword: topQuery,
+      impressions: totalImpressions,
+      clicks: clusterQueries.reduce((s, q) => s + (q.clicks || 0), 0),
+      position: clusterQueries[0]?.position || 20,
+      intent: queryIntentMap.get(topQuery) || null,
+      relatedQueries,
+      existingPage: null,
+      gapType: 'topic-authority',
+      clusterTheme: cluster.theme || topQuery,
+      clusterSize: clusterQueries.length,
+      cannibalized: cluster.cannibalization?.detected || false
+    });
+  }
+
+  // Source 3: High-impression striking-distance keywords that could be upgraded with dedicated content
+  for (const opp of opportunities) {
+    if (opp.tier !== 'striking_distance' && opp.tier !== 'almost_page_one') continue;
+    if (opp.impressions < 100) continue;
+
+    // Skip if already covered
+    if (candidates.some(c => c.primaryKeyword === opp.query)) continue;
+
+    candidates.push({
+      source: 'opportunity',
+      primaryKeyword: opp.query,
+      impressions: opp.impressions || 0,
+      clicks: opp.clicks || 0,
+      position: opp.position || 15,
+      intent: queryIntentMap.get(opp.query) || null,
+      relatedQueries: [],
+      existingPage: opp.page || null,
+      gapType: opp.tier,
+      potentialClicks: opp.potentialClicks || 0
+    });
+  }
+
+  // ── Score and rank candidates ─────────────────────────────────────
+  const scored = candidates.map(c => ({
+    ...c,
+    score: scoreBriefCandidate(c, queryIntentMap)
+  }));
+
+  scored.sort((a, b) => b.score - a.score);
+
+  // ── Generate briefs for top candidates ────────────────────────────
+  const briefs = scored
+    .slice(0, maxBriefs)
+    .map((candidate, index) => buildBrief(
+      candidate, index + 1, queryPageMap, queries, existingContentMap, siteUrl
+    ));
+
+  const summary = {
+    totalCandidates: candidates.length,
+    briefsGenerated: briefs.length,
+    topicSources: {
+      contentGaps: briefs.filter(b => b.source === 'content-gap').length,
+      clusterGaps: briefs.filter(b => b.source === 'cluster-gap').length,
+      opportunities: briefs.filter(b => b.source === 'opportunity').length
+    },
+    estimatedTotalTrafficPotential: briefs.reduce((s, b) => s + (b.trafficPotential || 0), 0),
+    generatedAt: new Date().toISOString()
+  };
+
+  return { briefs, summary };
+}
+
+// ─── Scoring ────────────────────────────────────────────────────────────────
+
+function scoreBriefCandidate(candidate, intentMap) {
+  let score = 0;
+
+  // Traffic potential (impressions × CTR opportunity)
+  const expectedCTR = candidate.position <= 3 ? 0.05 : candidate.position <= 10 ? 0.15 : 0.25;
+  score += candidate.impressions * expectedCTR * 0.4;
+
+  // Business value from intent
+  const intent = candidate.intent;
+  if (intent) {
+    const intentMultiplier = {
+      transactional: 3.0,
+      commercial: 2.5,
+      informational: 1.0,
+      navigational: 0.5
+    }[intent.intent?.toLowerCase()] || 1.0;
+    score *= intentMultiplier;
+  }
+
+  // Cluster bonus (more keywords = more topical coverage)
+  if (candidate.relatedQueries?.length > 3) score *= 1.3;
+
+  // Already have some ranking = easier to improve
+  if (candidate.position > 0 && candidate.position <= 20) score *= 1.2;
+
+  // Cannibalization penalty (harder to tackle)
+  if (candidate.cannibalized) score *= 0.8;
+
+  return Math.round(score);
+}
+
+// ─── Brief Builder ──────────────────────────────────────────────────────────
+
+function buildBrief(candidate, rank, queryPageMap, allQueries, existingContentMap, siteUrl) {
+  const { primaryKeyword, relatedQueries, impressions, clicks, position, intent, existingPage } = candidate;
+
+  // Find related keywords from queries that share pages with the primary keyword
+  const enhancedRelated = findRelatedKeywords(primaryKeyword, relatedQueries, queryPageMap, allQueries);
+
+  // Generate title options
+  const titles = generateTitleOptions(primaryKeyword, intent, enhancedRelated);
+
+  // Generate meta description
+  const metaDescription = generateMetaDescription(primaryKeyword, intent);
+
+  // Generate H2 outline
+  const outline = generateOutline(primaryKeyword, enhancedRelated, intent);
+
+  // Determine word count target
+  const wordCountTarget = estimateWordCount(intent, enhancedRelated.length);
+
+  // Find internal linking opportunities
+  const internalLinks = findInternalLinkOpportunities(primaryKeyword, enhancedRelated, queryPageMap, existingContentMap, siteUrl);
+
+  // Determine best schema type
+  const schemaType = recommendSchema(primaryKeyword, intent, outline);
+
+  // Estimate traffic potential
+  const trafficPotential = estimateTrafficPotential(impressions, position);
+
+  return {
+    rank,
+    source: candidate.source,
+    gapType: candidate.gapType,
+    primaryKeyword,
+    relatedKeywords: enhancedRelated.slice(0, 10),
+    titles,
+    metaDescription,
+    outline,
+    wordCountTarget,
+    internalLinks,
+    schemaType,
+    trafficPotential,
+    currentMetrics: {
+      impressions,
+      clicks,
+      position: Math.round(position * 10) / 10,
+      existingPage
+    },
+    intent: intent ? {
+      type: intent.intent,
+      confidence: intent.confidence,
+      businessValue: intent.businessValue
+    } : null,
+    clusterInfo: candidate.clusterTheme ? {
+      theme: candidate.clusterTheme,
+      size: candidate.clusterSize,
+      cannibalized: candidate.cannibalized
+    } : null,
+    score: candidate.score
+  };
+}
+
+// ─── Title Generation ───────────────────────────────────────────────────────
+
+function generateTitleOptions(keyword, intent, relatedKeywords) {
+  const year = new Date().getFullYear();
+  const kw = capitalize(keyword);
+  const intentType = intent?.intent?.toLowerCase() || 'informational';
+
+  const templates = {
+    transactional: [
+      `Best ${kw}: Top Picks for ${year}`,
+      `${kw} — Compare Prices & Features [${year}]`,
+      `Where to Get the Best ${kw} (Expert Tested)`
+    ],
+    commercial: [
+      `${kw}: Complete Buyer's Guide [${year}]`,
+      `${kw} Review — Is It Worth It?`,
+      `Top 10 ${kw} Options Compared (${year})`
+    ],
+    informational: [
+      `${kw}: The Complete Guide [${year}]`,
+      `What Is ${kw}? Everything You Need to Know`,
+      `How to ${kw}: A Step-by-Step Guide`
+    ],
+    navigational: [
+      `${kw} — Official Guide & Resources`,
+      `Getting Started with ${kw}`,
+      `${kw}: Quick Start Guide`
+    ]
+  };
+
+  return templates[intentType] || templates.informational;
+}
+
+// ─── Meta Description ───────────────────────────────────────────────────────
+
+function generateMetaDescription(keyword, intent) {
+  const intentType = intent?.intent?.toLowerCase() || 'informational';
+  const year = new Date().getFullYear();
+
+  const templates = {
+    transactional: `Looking for the best ${keyword}? Compare top options, prices, and features. Updated for ${year} with expert recommendations.`,
+    commercial: `Our comprehensive ${keyword} guide covers everything you need to decide. Reviews, comparisons, and expert insights for ${year}.`,
+    informational: `Learn everything about ${keyword} in this complete guide. Step-by-step instructions, examples, and expert tips for ${year}.`,
+    navigational: `Your complete resource for ${keyword}. Find guides, documentation, and everything you need to get started.`
+  };
+
+  const desc = templates[intentType] || templates.informational;
+  return desc.substring(0, 155);
+}
+
+// ─── Outline Generation ─────────────────────────────────────────────────────
+
+function generateOutline(keyword, relatedKeywords, intent) {
+  const intentType = intent?.intent?.toLowerCase() || 'informational';
+
+  // Base outline structure by intent
+  const baseOutline = {
+    transactional: [
+      `What to Look for in ${capitalize(keyword)}`,
+      `Top ${capitalize(keyword)} Options`,
+      `Feature Comparison`,
+      `Pricing & Value Analysis`,
+      `How to Choose the Right Option`,
+      `Frequently Asked Questions`
+    ],
+    commercial: [
+      `What Is ${capitalize(keyword)}?`,
+      `Key Features & Benefits`,
+      `How ${capitalize(keyword)} Compares to Alternatives`,
+      `Real-World Use Cases`,
+      `Pros and Cons`,
+      `Who Should Consider ${capitalize(keyword)}?`,
+      `Frequently Asked Questions`
+    ],
+    informational: [
+      `What Is ${capitalize(keyword)}?`,
+      `Why ${capitalize(keyword)} Matters`,
+      `How ${capitalize(keyword)} Works`,
+      `Step-by-Step Guide`,
+      `Common Mistakes to Avoid`,
+      `Best Practices & Tips`,
+      `Frequently Asked Questions`
+    ],
+    navigational: [
+      `Getting Started with ${capitalize(keyword)}`,
+      `Key Features Overview`,
+      `How to Set Up ${capitalize(keyword)}`,
+      `Configuration Guide`,
+      `Troubleshooting Common Issues`,
+      `Next Steps & Resources`
+    ]
+  };
+
+  const outline = [...(baseOutline[intentType] || baseOutline.informational)];
+
+  // Inject related keyword topics as additional sections
+  const topRelated = relatedKeywords
+    .filter(rk => !outline.some(h => h.toLowerCase().includes(rk.toLowerCase())))
+    .slice(0, 3);
+
+  for (const rk of topRelated) {
+    // Insert before FAQ (second-to-last position)
+    const faqIdx = outline.findIndex(h => h.toLowerCase().includes('frequently'));
+    const insertIdx = faqIdx >= 0 ? faqIdx : outline.length;
+    outline.splice(insertIdx, 0, capitalize(rk));
+  }
+
+  return outline.map((heading, i) => ({
+    order: i + 1,
+    heading,
+    targetKeywords: i === 0 ? [keyword] : relatedKeywords.slice(i - 1, i + 1).filter(Boolean),
+    estimatedWords: i === 0 ? 200 : 150
+  }));
+}
+
+// ─── Word Count Estimation ──────────────────────────────────────────────────
+
+function estimateWordCount(intent, relatedCount) {
+  const intentType = intent?.intent?.toLowerCase() || 'informational';
+
+  const baseCounts = {
+    transactional: 1500,
+    commercial: 2000,
+    informational: 2500,
+    navigational: 1000
+  };
+
+  const base = baseCounts[intentType] || 2000;
+  // More related keywords = broader topic = more content needed
+  const topicBreadth = Math.min(relatedCount * 100, 1500);
+
+  return {
+    minimum: base,
+    target: base + topicBreadth,
+    maximum: base + topicBreadth + 1000,
+    reasoning: `${intentType} intent content + ${relatedCount} related subtopics`
+  };
+}
+
+// ─── Internal Linking ───────────────────────────────────────────────────────
+
+function findInternalLinkOpportunities(keyword, relatedKeywords, queryPageMap, existingContentMap, siteUrl) {
+  const links = { from: [], to: [] };
+
+  // Find existing pages that rank for related keywords — link FROM them
+  const allKeywords = [keyword, ...relatedKeywords];
+  const linkedFrom = new Set();
+
+  for (const kw of allKeywords) {
+    const mappings = queryPageMap.filter(m => m.query === kw || m.query?.includes(kw));
+    for (const mapping of mappings) {
+      if (linkedFrom.has(mapping.page)) continue;
+      linkedFrom.add(mapping.page);
+
+      links.from.push({
+        page: mapping.page,
+        path: mapping.page.replace(/^https?:\/\/[^/]+/, '') || '/',
+        anchorText: kw,
+        reason: `This page ranks for "${kw}" — add a contextual link to the new article`,
+        metrics: {
+          clicks: mapping.clicks || 0,
+          impressions: mapping.impressions || 0
+        }
+      });
+    }
+  }
+
+  // Find pages to link TO from the new article (high-authority related pages)
+  for (const [url, content] of existingContentMap.entries()) {
+    if (linkedFrom.has(url)) continue;
+
+    // Check if this page covers a related topic
+    const title = (content.title || '').toLowerCase();
+    const isRelated = allKeywords.some(kw => title.includes(kw.toLowerCase()));
+    if (isRelated) {
+      links.to.push({
+        page: url,
+        path: url.replace(/^https?:\/\/[^/]+/, '') || '/',
+        anchorText: content.title || url,
+        reason: `Related content — link to establish topical cluster`
+      });
+    }
+  }
+
+  // Sort by authority (clicks)
+  links.from.sort((a, b) => (b.metrics?.clicks || 0) - (a.metrics?.clicks || 0));
+
+  return {
+    linkFrom: links.from.slice(0, 5),
+    linkTo: links.to.slice(0, 5),
+    totalOpportunities: links.from.length + links.to.length
+  };
+}
+
+// ─── Schema Recommendation ─────────────────────────────────────────────────
+
+function recommendSchema(keyword, intent, outline) {
+  const intentType = intent?.intent?.toLowerCase() || 'informational';
+  const hasFAQ = outline.some(h => h.heading?.toLowerCase().includes('faq') || h.heading?.toLowerCase().includes('frequently'));
+  const hasHowTo = outline.some(h => h.heading?.toLowerCase().includes('step') || h.heading?.toLowerCase().includes('how to'));
+
+  const schemas = [];
+
+  // Always recommend Article schema
+  schemas.push({
+    type: 'Article',
+    subtype: intentType === 'informational' ? 'Article' : 'Review',
+    priority: 'required',
+    reason: 'Base schema for all content — helps Google understand the article type'
+  });
+
+  // FAQ schema if outline has FAQ section
+  if (hasFAQ) {
+    schemas.push({
+      type: 'FAQPage',
+      priority: 'high',
+      reason: 'FAQ section detected — FAQPage schema can earn rich snippet with expandable questions in SERP'
+    });
+  }
+
+  // HowTo schema for step-by-step content
+  if (hasHowTo) {
+    schemas.push({
+      type: 'HowTo',
+      priority: 'high',
+      reason: 'Step-by-step content detected — HowTo schema enables rich step-by-step display in search'
+    });
+  }
+
+  // Product/Review schema for commercial/transactional
+  if (intentType === 'transactional' || intentType === 'commercial') {
+    schemas.push({
+      type: 'Product',
+      priority: 'high',
+      reason: 'Commercial intent — Product schema enables star ratings and price display in SERP'
+    });
+  }
+
+  // BreadcrumbList (always useful)
+  schemas.push({
+    type: 'BreadcrumbList',
+    priority: 'medium',
+    reason: 'Helps Google understand site structure — shows breadcrumb trail in SERP'
+  });
+
+  return schemas;
+}
+
+// ─── Traffic Potential Estimation ───────────────────────────────────────────
+
+function estimateTrafficPotential(impressions, currentPosition) {
+  // If we can reach position 1-3, what clicks can we expect?
+  const targetCTR = 0.15; // ~15% CTR for position 2-3 average
+  const currentCTR = getEstimatedCTR(currentPosition);
+
+  // Potential = impressions × (targetCTR - currentCTR)
+  const potential = Math.round(impressions * (targetCTR - currentCTR));
+  return Math.max(0, potential);
+}
+
+function getEstimatedCTR(position) {
+  const curve = [0.316, 0.241, 0.186, 0.108, 0.078, 0.063, 0.051, 0.041, 0.032, 0.031];
+  if (position <= 0) return 0;
+  if (position <= 10) return curve[Math.round(position) - 1] || 0.03;
+  if (position <= 20) return 0.021;
+  return 0.005;
+}
+
+// ─── Helpers ────────────────────────────────────────────────────────────────
+
+function buildIntentMap(intents) {
+  const map = new Map();
+  for (const item of intents) {
+    if (item.query) map.set(item.query, item);
+  }
+  return map;
+}
+
+function buildContentMap(contentAudit) {
+  const map = new Map();
+  if (!contentAudit?.pages) return map;
+  for (const page of contentAudit.pages) {
+    if (page.url) {
+      map.set(page.url, {
+        title: page.elements?.title || page.title || '',
+        wordCount: page.elements?.wordCount || 0,
+        h1: page.elements?.h1s?.[0] || '',
+        schemaTypes: page.elements?.schemaTypes || []
+      });
+    }
+  }
+  return map;
+}
+
+function buildQueryMetricsMap(queries) {
+  const map = new Map();
+  for (const q of queries) {
+    if (q.query) map.set(q.query, q);
+  }
+  return map;
+}
+
+function findRelatedKeywords(primary, existing, queryPageMap, allQueries) {
+  const related = new Set(existing);
+
+  // Find queries that co-occur on same pages as the primary keyword
+  const primaryPages = queryPageMap
+    .filter(m => m.query === primary)
+    .map(m => m.page);
+
+  for (const page of primaryPages) {
+    const coQueries = queryPageMap.filter(m => m.page === page && m.query !== primary);
+    for (const cq of coQueries.slice(0, 5)) {
+      related.add(cq.query);
+    }
+  }
+
+  // Find queries with shared words
+  const primaryWords = new Set(primary.toLowerCase().split(/\s+/));
+  for (const q of allQueries) {
+    if (q.query === primary) continue;
+    const words = q.query.toLowerCase().split(/\s+/);
+    const overlap = words.filter(w => primaryWords.has(w) && w.length > 3).length;
+    if (overlap > 0 && q.impressions > 10) {
+      related.add(q.query);
+    }
+  }
+
+  // Remove primary and deduplicate
+  related.delete(primary);
+  return [...related].slice(0, 15);
+}
+
+function capitalize(str) {
+  if (!str) return '';
+  return str.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+}

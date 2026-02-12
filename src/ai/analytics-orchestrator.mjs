@@ -71,12 +71,17 @@ export class AnalyticsOrchestrator {
         result.indexing = await this.runIndexingInspection(result.consolidate);
         result.intentAnalysis = await this.runIntentClassification(result.consolidate);
         result.serpAnalysis = await this.runSERPAnalysis(result.consolidate, result.intentAnalysis);
+        result.pageSpeed = await this.runPageSpeedAudit(result.consolidate);
+        result.backlinks = await this.runBacklinkAnalysis(result.consolidate);
         result.analyze = await this.runAnalysis(result.consolidate, result.predictions, result.intelligence, {
           indexing: result.indexing,
           anomalies: result.anomalies,
           intentAnalysis: result.intentAnalysis,
-          serpAnalysis: result.serpAnalysis
+          serpAnalysis: result.serpAnalysis,
+          pageSpeed: result.pageSpeed,
+          backlinks: result.backlinks
         });
+        result.contentBriefs = await this.runContentBriefGeneration(result.consolidate, result.intelligence, result.intentAnalysis, result.serpAnalysis);
         result.contentRewrites = await this.runContentRewrites(result.consolidate);
         result.feedback = await this.runFeedbackLoop(result.consolidate);
         result.notify = await this.runNotifications(result.analyze, result.consolidate, params.contacts);
@@ -103,12 +108,15 @@ export class AnalyticsOrchestrator {
         result.anomalies = await this.runAnomalyDetection(result.consolidate);
         result.intentAnalysis = await this.runIntentClassification(result.consolidate);
         result.serpAnalysis = await this.runSERPAnalysis(result.consolidate, result.intentAnalysis);
+        result.backlinks = await this.runBacklinkAnalysis(result.consolidate);
         result.analyze = await this.runAnalysis(result.consolidate, null, result.intelligence, {
           anomalies: result.anomalies,
           intentAnalysis: result.intentAnalysis,
-          serpAnalysis: result.serpAnalysis
+          serpAnalysis: result.serpAnalysis,
+          backlinks: result.backlinks
         });
         result.predictions = await this.runPredictiveAnalysis();
+        result.contentBriefs = await this.runContentBriefGeneration(result.consolidate, result.intelligence, result.intentAnalysis, result.serpAnalysis);
         result.contentRewrites = await this.runContentRewrites(result.consolidate);
         result.feedback = await this.runFeedbackLoop(result.consolidate);
         result.notify = await this.runNotifications(result.analyze, result.consolidate, params.contacts);
@@ -371,6 +379,27 @@ export class AnalyticsOrchestrator {
       console.log(`[Orchestrator] ✓ SERP competitive data injected (mode: ${extras.serpAnalysis.mode})`);
     }
 
+    // Inject PageSpeed / Core Web Vitals data
+    if (extras.pageSpeed?.pages?.length) {
+      enrichedData.pageSpeedResults = extras.pageSpeed;
+      console.log(`[Orchestrator] ✓ PageSpeed data injected (${extras.pageSpeed.pages.length} pages, avg score ${extras.pageSpeed.summary.avgPerformanceScore}/100)`);
+    } else {
+      // Try loading from KV if not freshly run
+      try {
+        const cached = await this.env.KV_ANALYTICS.get('latest-pagespeed', 'json');
+        if (cached?.pages?.length) {
+          enrichedData.pageSpeedResults = cached;
+          console.log(`[Orchestrator] ✓ PageSpeed data loaded from cache (${cached.pages.length} pages)`);
+        }
+      } catch { /* non-critical */ }
+    }
+
+    // Inject backlink/authority analysis
+    if (extras.backlinks && !extras.backlinks.error) {
+      enrichedData.backlinkAnalysis = extras.backlinks;
+      console.log(`[Orchestrator] ✓ Backlink data injected (mode: ${extras.backlinks.mode}, authority: ${extras.backlinks.estimatedAuthority})`);
+    }
+
     // Phase 5: Inject learning memory into prompt context
     try {
       const learningMemory = await loadLearningMemory(this.env);
@@ -576,6 +605,108 @@ export class AnalyticsOrchestrator {
       return result;
     } catch (error) {
       console.warn('[Orchestrator] Content rewrites failed:', error.message);
+      return null;
+    }
+  }
+
+  /**
+   * Run PageSpeed Insights audit for top pages.
+   * Uses Google's free PSI API to get Core Web Vitals + performance scores.
+   */
+  async runPageSpeedAudit(consolidatedData) {
+    try {
+      const { runPageSpeedAudit } = await import('../extractors/pagespeed.mjs');
+
+      // Pick top pages by clicks (most impactful to optimize)
+      const pages = consolidatedData?.gsc?.pages || [];
+      const topUrls = pages
+        .filter(p => p.page && (p.clicks || 0) > 0)
+        .sort((a, b) => (b.clicks || 0) - (a.clicks || 0))
+        .slice(0, 10)
+        .map(p => p.page);
+
+      if (topUrls.length === 0) {
+        console.log('[Orchestrator] PageSpeed audit skipped — no pages with clicks');
+        return null;
+      }
+
+      const result = await runPageSpeedAudit(topUrls, {
+        apiKey: this.env.PAGESPEED_API_KEY || null,
+        strategy: 'mobile',
+        concurrency: 2,
+        timeout: 30000
+      });
+
+      if (result.successfulPages > 0) {
+        // Store for dashboard
+        await this.env.KV_ANALYTICS.put('latest-pagespeed', JSON.stringify(result), {
+          expirationTtl: 86400 * 3 // 3 days (CWV doesn't change daily)
+        });
+        console.log(`[Orchestrator] ✓ PageSpeed audit: ${result.successfulPages} pages — avg score ${result.summary.avgPerformanceScore}/100, CWV: ${result.summary.cwvPassing} pass / ${result.summary.cwvFailing} fail`);
+      }
+
+      return result;
+    } catch (error) {
+      console.warn('[Orchestrator] PageSpeed audit failed:', error.message);
+      return null;
+    }
+  }
+
+  /**
+   * Run backlink/authority analysis.
+   * Uses Ahrefs/Moz if configured, otherwise estimates from GSC data.
+   */
+  async runBacklinkAnalysis(consolidatedData) {
+    try {
+      const { analyzeBacklinks } = await import('../extractors/backlinks.mjs');
+      const result = await analyzeBacklinks(consolidatedData, this.env);
+
+      if (result && !result.error) {
+        await this.env.KV_ANALYTICS.put('latest-backlinks', JSON.stringify(result), {
+          expirationTtl: 86400 * 7
+        });
+        console.log(`[Orchestrator] ✓ Backlink analysis (${result.mode}): authority=${result.estimatedAuthority}, score=${result.authorityScore || result.domainRating || 'N/A'}`);
+      }
+
+      return result;
+    } catch (error) {
+      console.warn('[Orchestrator] Backlink analysis failed:', error.message);
+      return null;
+    }
+  }
+
+  /**
+   * Generate content briefs from identified gaps and opportunities.
+   */
+  async runContentBriefGeneration(consolidatedData, intelligence, intentAnalysis, serpAnalysis) {
+    try {
+      const { generateContentBriefs } = await import('../analysis/content-briefs.mjs');
+
+      // Load content audit if available
+      let contentAudit = null;
+      try {
+        contentAudit = await this.env.KV_ANALYTICS.get('latest-content-audit', 'json');
+      } catch { /* not critical */ }
+
+      const result = generateContentBriefs(
+        consolidatedData,
+        intelligence,
+        intentAnalysis,
+        serpAnalysis,
+        contentAudit,
+        { maxBriefs: 10, siteUrl: this.env.SITE_URL || '' }
+      );
+
+      if (result.briefs.length > 0) {
+        await this.env.KV_ANALYTICS.put('latest-content-briefs', JSON.stringify(result), {
+          expirationTtl: 86400 * 7
+        });
+        console.log(`[Orchestrator] ✓ Content briefs: ${result.briefs.length} briefs generated (traffic potential: +${result.summary.estimatedTotalTrafficPotential} clicks)`);
+      }
+
+      return result;
+    } catch (error) {
+      console.warn('[Orchestrator] Content brief generation failed:', error.message);
       return null;
     }
   }

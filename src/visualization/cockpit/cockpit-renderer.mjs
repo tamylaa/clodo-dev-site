@@ -47,7 +47,10 @@ export function renderCockpit(analyticsData = {}) {
     anomalyResults = null,
     aiEngineStatus = null,
     impactData = null,
-    predictions = null
+    predictions = null,
+    pageSpeed = null,
+    backlinks = null,
+    contentBriefs = null
   } = analyticsData || {};
 
   // ── Reuse existing data formatters ──────────────────────────────────
@@ -90,7 +93,7 @@ export function renderCockpit(analyticsData = {}) {
   const quickWins = extractQuickWins(allInsights, recStatusMap);
 
   // ── Health score ────────────────────────────────────────────────────
-  const health = computeHealthScore(consolidatedData, kpiData, allInsights, contentInsights);
+  const health = computeHealthScore(consolidatedData, kpiData, allInsights, contentInsights, pageSpeed);
 
   // ── KPI summary ─────────────────────────────────────────────────────
   const kpis = extractKPIs(kpiData);
@@ -182,7 +185,11 @@ export function renderCockpit(analyticsData = {}) {
     indexingResults: indexingResults || null,
     pageData: pageData || null,
     contentInsights: contentInsights || null,
-    opportunities: opportunities || null
+    opportunities: opportunities || null,
+    // ── New intelligence modules ────────────────────────────
+    pageSpeed: pageSpeed || null,
+    backlinks: backlinks || null,
+    contentBriefs: contentBriefs || null
   });
 }
 
@@ -320,12 +327,13 @@ function extractQuickWins(insights, recStatusMap) {
  * Compute a 0-100 health score from multiple signals.
  *
  * Scoring breakdown:
- *   CTR performance (25 pts) — vs industry benchmarks
- *   Position quality (25 pts) — % of keywords on page 1
- *   Technical health  (25 pts) — issues found / pages audited
- *   Trend direction   (25 pts) — improving / stable / declining
+ *   CTR performance  (20 pts) — vs industry benchmarks
+ *   Position quality (20 pts) — % of keywords on page 1
+ *   Technical health  (20 pts) — issues found / pages audited
+ *   Trend direction   (20 pts) — improving / stable / declining
+ *   Core Web Vitals   (20 pts) — page speed & CWV pass rate
  */
-function computeHealthScore(consolidatedData, kpiData, insights, contentInsights) {
+function computeHealthScore(consolidatedData, kpiData, insights, contentInsights, pageSpeed) {
   let score = 50; // baseline
   const breakdown = [];
 
@@ -335,40 +343,58 @@ function computeHealthScore(consolidatedData, kpiData, insights, contentInsights
   const totalClicks = kpis.find(k => k.label === 'Total Clicks')?.value || 0;
   const totalImp = kpis.find(k => k.label === 'Total Impressions')?.value || 0;
 
-  // CTR scoring (25 pts)
+  // CTR scoring (20 pts)
   let ctrScore;
-  if (avgCTR >= 5) ctrScore = 25;
-  else if (avgCTR >= 3) ctrScore = 20;
-  else if (avgCTR >= 1) ctrScore = 12;
-  else if (totalClicks > 0) ctrScore = 8;
+  if (avgCTR >= 5) ctrScore = 20;
+  else if (avgCTR >= 3) ctrScore = 16;
+  else if (avgCTR >= 1) ctrScore = 10;
+  else if (totalClicks > 0) ctrScore = 6;
   else ctrScore = 2;
-  breakdown.push({ label: 'CTR Performance', score: ctrScore, max: 25 });
+  breakdown.push({ label: 'CTR Performance', score: ctrScore, max: 20 });
 
-  // Position scoring (25 pts)
+  // Position scoring (20 pts)
   let posScore;
-  if (avgPos <= 5) posScore = 25;
-  else if (avgPos <= 10) posScore = 20;
-  else if (avgPos <= 20) posScore = 12;
-  else if (avgPos <= 50) posScore = 6;
+  if (avgPos <= 5) posScore = 20;
+  else if (avgPos <= 10) posScore = 16;
+  else if (avgPos <= 20) posScore = 10;
+  else if (avgPos <= 50) posScore = 5;
   else posScore = 2;
-  breakdown.push({ label: 'Search Positions', score: posScore, max: 25 });
+  breakdown.push({ label: 'Search Positions', score: posScore, max: 20 });
 
-  // Technical health (25 pts)
+  // Technical health (20 pts)
   const criticalInsights = insights.filter(i => i.severity === 'critical').length;
   const highInsights = insights.filter(i => i.severity === 'high').length;
-  const techDeduction = Math.min(25, criticalInsights * 8 + highInsights * 4);
-  const techScore = Math.max(0, 25 - techDeduction);
-  breakdown.push({ label: 'Technical Health', score: techScore, max: 25 });
+  const techDeduction = Math.min(20, criticalInsights * 6 + highInsights * 3);
+  const techScore = Math.max(0, 20 - techDeduction);
+  breakdown.push({ label: 'Technical Health', score: techScore, max: 20 });
 
-  // Trend direction (25 pts)
+  // Trend direction (20 pts)
   const trendKpi = kpis.find(k => k.delta !== undefined);
   let trendScore;
-  if (!trendKpi) trendScore = 12;
-  else if (trendKpi.delta > 20) trendScore = 25;
-  else if (trendKpi.delta > 0) trendScore = 18;
-  else if (trendKpi.delta > -10) trendScore = 10;
-  else trendScore = 4;
-  breakdown.push({ label: 'Trend Direction', score: trendScore, max: 25 });
+  if (!trendKpi) trendScore = 10;
+  else if (trendKpi.delta > 20) trendScore = 20;
+  else if (trendKpi.delta > 0) trendScore = 15;
+  else if (trendKpi.delta > -10) trendScore = 8;
+  else trendScore = 3;
+  breakdown.push({ label: 'Trend Direction', score: trendScore, max: 20 });
+
+  // Core Web Vitals scoring (20 pts)
+  let cwvScore;
+  if (pageSpeed?.summary) {
+    const avgPerf = pageSpeed.summary.avgPerformanceScore;
+    if (avgPerf !== undefined) {
+      if (avgPerf >= 90) cwvScore = 20;
+      else if (avgPerf >= 70) cwvScore = 15;
+      else if (avgPerf >= 50) cwvScore = 10;
+      else if (avgPerf >= 30) cwvScore = 5;
+      else cwvScore = 2;
+    } else {
+      cwvScore = 10; // no data — neutral
+    }
+  } else {
+    cwvScore = 10; // no CWV data — neutral
+  }
+  breakdown.push({ label: 'Core Web Vitals', score: cwvScore, max: 20 });
 
   score = breakdown.reduce((s, b) => s + b.score, 0);
 
