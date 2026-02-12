@@ -627,12 +627,17 @@ export class AnalyticsOrchestrator {
 
       if (topUrls.length === 0) {
         // No pages with clicks — fall back to site URL homepage
-        const siteUrl = this.env.SITE_URL;
-        if (siteUrl) {
-          console.log('[Orchestrator] PageSpeed: no clicked pages — auditing site homepage');
+        let siteUrl = this.env.SITE_URL || '';
+        // Convert GSC property identifiers to real URLs
+        // sc-domain:example.com → https://example.com
+        if (siteUrl.startsWith('sc-domain:')) {
+          siteUrl = 'https://' + siteUrl.replace('sc-domain:', '');
+        }
+        if (siteUrl && siteUrl.startsWith('http')) {
+          console.log(`[Orchestrator] PageSpeed: no clicked pages — auditing site homepage: ${siteUrl}`);
           topUrls.push(siteUrl);
         } else {
-          console.log('[Orchestrator] PageSpeed audit skipped — no pages with clicks and no SITE_URL');
+          console.log('[Orchestrator] PageSpeed audit skipped — no pages with clicks and no valid SITE_URL');
           return null;
         }
       }
