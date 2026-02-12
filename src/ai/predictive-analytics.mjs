@@ -63,6 +63,12 @@ export class PredictiveAnalyticsService {
               confidence
             });
 
+            // Guard: AI Engine may return { error: "..." } as HTTP 200
+            if (aiForecasts?.error) {
+              console.warn(`[PredictiveAnalytics] AI Engine returned error: ${aiForecasts.error}`);
+              aiForecasts = null;
+            }
+
             if (aiForecasts) {
               console.log(`[PredictiveAnalytics] ✓ AI Engine smart forecast received (${forecastDays} days)`);
             }
