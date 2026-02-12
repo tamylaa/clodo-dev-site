@@ -1,53 +1,8 @@
 /**
  * Predictive Analytics Service
- * Uses Clodo Framework's GenericDataService for advanced data operations
  * Provides trend analysis and forecasting capabilities
+ * Reads historical data from R2 daily files, stores results to KV
  */
-
-import { createDataService, schemaManager } from '@tamyla/clodo-framework';
-
-// Register analytics data model
-const analyticsDataModel = {
-  name: 'analytics_data',
-  schema: {
-    id: { type: 'string', required: true },
-    timestamp: { type: 'date', required: true },
-    period: {
-      type: 'object',
-      properties: {
-        start: { type: 'date' },
-        end: { type: 'date' }
-      }
-    },
-    summary: {
-      type: 'object',
-      properties: {
-        totalImpressions: { type: 'number' },
-        totalClicks: { type: 'number' },
-        avgPosition: { type: 'number' },
-        avgCTR: { type: 'number' },
-        trafficTrend: { type: 'string' }
-      }
-    },
-    gsc: { type: 'object' },
-    bing: { type: 'object' },
-    cloudflare: { type: 'object' },
-    metadata: { type: 'object' }
-  },
-  indexes: [
-    { fields: ['timestamp'], unique: false },
-    { fields: ['period.start'], unique: false }
-  ]
-};
-
-// Register the model
-schemaManager.registerModel(analyticsDataModel);
-
-// Create data service instance
-const analyticsDataService = createDataService({
-  modelName: 'analytics_data',
-  kvNamespace: 'KV_ANALYTICS'
-});
 
 /**
  * Predictive Analytics Engine
@@ -55,7 +10,6 @@ const analyticsDataService = createDataService({
 export class PredictiveAnalyticsService {
   constructor(env) {
     this.env = env;
-    this.dataService = analyticsDataService;
   }
 
   /**
@@ -475,24 +429,30 @@ export class PredictiveAnalyticsService {
   }
 
   /**
-   * Store prediction results using framework data service
+   * Store prediction results to KV for historical tracking
+   * Note: The orchestrator also stores to 'latest-predictions' KV key separately.
+   * This method stores a timestamped snapshot for audit/history purposes.
    */
   async storePredictions(predictions, metadata = {}) {
     try {
+      const id = `prediction-${Date.now()}`;
       const predictionRecord = {
-        id: `prediction-${Date.now()}`,
+        id,
         timestamp: new Date().toISOString(),
         type: 'predictive_analysis',
         data: predictions,
         metadata: {
           ...metadata,
-          framework: 'clodo',
           version: '2.0.0'
         }
       };
 
-      await this.dataService.create(predictionRecord);
-      return predictionRecord.id;
+      await this.env.KV_ANALYTICS.put(
+        id,
+        JSON.stringify(predictionRecord),
+        { expirationTtl: 86400 * 30 } // 30 day retention for historical snapshots
+      );
+      return id;
     } catch (error) {
       console.error('[PredictiveAnalytics] Failed to store predictions:', error);
       throw error;

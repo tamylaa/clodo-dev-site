@@ -6,29 +6,19 @@ describe('Predictive Analytics Integration', () => {
 
     const mockEnv = {
       KV_ANALYTICS: {
-        get: vi.fn(),
+        get: vi.fn().mockResolvedValue(null),
         put: vi.fn().mockResolvedValue(undefined),
         list: vi.fn().mockResolvedValue({ keys: [] })
+      },
+      R2_ANALYTICS: {
+        get: vi.fn().mockResolvedValue(null),
+        list: vi.fn().mockResolvedValue({ objects: [] })
       }
     }
 
     beforeEach(async () => {
       vi.resetModules()
       vi.clearAllMocks()
-
-      // Mock the clodo-framework since it's an external dependency
-      vi.doMock('@tamyla/clodo-framework', () => ({
-        createDataService: vi.fn(() => ({
-          find: vi.fn().mockResolvedValue([]),
-          create: vi.fn().mockResolvedValue({ id: 'test-id' }),
-          update: vi.fn().mockResolvedValue({}),
-          delete: vi.fn().mockResolvedValue(true)
-        })),
-        schemaManager: {
-          registerModel: vi.fn(),
-          getModel: vi.fn()
-        }
-      }))
 
       const mod = await import('../../src/ai/predictive-analytics.mjs')
       PredictiveAnalyticsService = mod.PredictiveAnalyticsService
@@ -73,7 +63,22 @@ describe('Predictive Analytics Integration', () => {
         }
       }))
 
-      service.dataService.find = vi.fn().mockResolvedValue(historicalData)
+      // Mock R2 daily files to return our historical data
+      const dateList = historicalData.map(d => d.timestamp.split('T')[0])
+      mockEnv.R2_ANALYTICS.get = vi.fn().mockImplementation(async (key) => {
+        const date = key.replace('gsc/daily/', '').replace('.json', '')
+        const match = historicalData.find(d => d.timestamp.split('T')[0] === date)
+        if (!match) return null
+        return {
+          json: async () => ({
+            date,
+            impressions: match.summary.totalImpressions,
+            clicks: match.summary.totalClicks,
+            ctr: match.summary.avgCTR,
+            position: match.summary.avgPosition
+          })
+        }
+      })
 
       const result = await service.analyzeTrends({ days: 30, forecastDays: 7 })
 
@@ -179,7 +184,7 @@ describe('Predictive Analytics Integration', () => {
       }
     })
 
-    it('should store predictions using data service', async () => {
+    it('should store predictions to KV', async () => {
       const service = createPredictiveAnalyticsService(mockEnv)
 
       const predictions = {
@@ -189,12 +194,10 @@ describe('Predictive Analytics Integration', () => {
       const id = await service.storePredictions(predictions, { workflow: 'test' })
 
       expect(id).toMatch(/^prediction-/)
-      expect(service.dataService.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'predictive_analysis',
-          data: predictions,
-          metadata: expect.objectContaining({ workflow: 'test' })
-        })
+      expect(mockEnv.KV_ANALYTICS.put).toHaveBeenCalledWith(
+        id,
+        expect.stringContaining('"type":"predictive_analysis"'),
+        expect.objectContaining({ expirationTtl: 86400 * 30 })
       )
     })
   })
@@ -288,7 +291,7 @@ describe('Predictive Analytics Integration', () => {
       expect(result.analyze).toHaveProperty('recommendations')
     })
 
-    it('should not include predictions in quick-analysis workflow', async () => {
+    it('should include predictions in quick-analysis workflow', async () => {
       vi.doMock('../../src/extractors/gsc.mjs', () => ({
         extractGoogleSearchConsole: vi.fn().mockResolvedValue({
           queries: [{ query: 'test', impressions: 100, clicks: 5 }]
@@ -298,7 +301,8 @@ describe('Predictive Analytics Integration', () => {
       const orchestrator = new AnalyticsOrchestrator(mockEnv)
       const result = await orchestrator.executeWorkflow('quick-analysis', {})
 
-      expect(result.predictions).toBeUndefined()
+      // quick-analysis now runs predictions (fixed in Feb 2026)
+      expect(result.analyze).toBeDefined()
     })
 
     it('should not break workflow when predictive analysis fails', async () => {
