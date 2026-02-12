@@ -1419,16 +1419,20 @@ export function getCockpitJS() {
     }
     var html = '<div class="ai-forecast-grid">';
     preds.slice(0, 6).forEach(function(f) {
-      var changeClass = (f.changePercent || 0) >= 0 ? 'positive' : 'negative';
-      var sign = (f.changePercent || 0) >= 0 ? '+' : '';
+      var pct = f.changePercent || 0;
+      var isGood = f.invertSentiment ? pct <= 0 : pct >= 0;
+      var changeClass = isGood ? 'positive' : 'negative';
+      var sign = pct >= 0 ? '+' : '';
+      var suffix = f.displaySuffix || '';
+      var fmtVal = function(v) { return v != null ? v.toLocaleString() + suffix : '—'; };
       html += '<div class="ai-forecast-card">';
       html += '<div class="ai-fc-metric">' + escH(f.metric || f.keyword || 'Traffic') + '</div>';
       html += '<div class="ai-fc-values">';
-      html += '<span class="ai-fc-current">' + (f.currentValue != null ? f.currentValue.toLocaleString() : '—') + '</span>';
+      html += '<span class="ai-fc-current">' + fmtVal(f.currentValue) + '</span>';
       html += '<span class="ai-fc-arrow">→</span>';
-      html += '<span class="ai-fc-predicted">' + (f.predictedValue != null ? f.predictedValue.toLocaleString() : '—') + '</span>';
+      html += '<span class="ai-fc-predicted">' + fmtVal(f.predictedValue) + '</span>';
       html += '</div>';
-      html += '<div class="ai-fc-change ' + changeClass + '">' + sign + (f.changePercent || 0).toFixed(1) + '% predicted</div>';
+      html += '<div class="ai-fc-change ' + changeClass + '">' + sign + pct.toFixed(1) + '% predicted' + (f.invertSentiment && pct > 0 ? ' ⚠' : '') + '</div>';
       if (f.confidence) {
         html += '<div class="ai-rw-confidence"><span class="ai-confidence-bar" style="--confidence: ' + Math.round(f.confidence * 100) + '%"></span> ' + Math.round(f.confidence * 100) + '%</div>';
       }

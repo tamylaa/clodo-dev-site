@@ -42,6 +42,11 @@ function normalizePredictions(predictions) {
   if (Array.isArray(predictions)) return predictions;
   if (typeof predictions !== 'object') return null;
 
+  // Metrics where lower values are better (position)
+  const lowerIsBetter = new Set(['position']);
+  // Metrics that are ratios (0-1 scale) → display as percentages
+  const isRatioMetric = new Set(['ctr']);
+
   // Convert object-keyed predictions to array
   const arr = [];
   for (const [metric, data] of Object.entries(predictions)) {
@@ -51,11 +56,30 @@ function normalizePredictions(predictions) {
 
     const first = forecast[0];
     const last = forecast[forecast.length - 1];
-    const currentValue = first.value != null ? Math.round(first.value) : 0;
-    const predictedValue = last.value != null ? Math.round(last.value) : 0;
+    const rawCurrent = first.value ?? 0;
+    const rawPredicted = last.value ?? 0;
+
+    let currentValue, predictedValue, displaySuffix = '';
+    if (isRatioMetric.has(metric)) {
+      // CTR: convert ratio (0.024) → display value (2.4), suffix %
+      currentValue = +(rawCurrent * 100).toFixed(2);
+      predictedValue = +(rawPredicted * 100).toFixed(2);
+      displaySuffix = '%';
+    } else if (lowerIsBetter.has(metric)) {
+      // Position: 1 decimal, no rounding to integer
+      currentValue = +rawCurrent.toFixed(1);
+      predictedValue = +rawPredicted.toFixed(1);
+    } else {
+      currentValue = Math.round(rawCurrent);
+      predictedValue = Math.round(rawPredicted);
+    }
+
     const changePercent = currentValue > 0
       ? ((predictedValue - currentValue) / currentValue) * 100
-      : 0;
+      : (predictedValue > 0 ? 100 : 0);
+
+    // For position, invert the sentiment: going up is bad
+    const invertedForPosition = lowerIsBetter.has(metric);
 
     arr.push({
       metric: metric.charAt(0).toUpperCase() + metric.slice(1),
@@ -63,6 +87,8 @@ function normalizePredictions(predictions) {
       currentValue,
       predictedValue,
       changePercent,
+      displaySuffix,
+      invertSentiment: invertedForPosition,
       confidence: data.confidence || 0,
       reasoning: `${data.trendStrength || 'stable'} trend over analysis period`
     });

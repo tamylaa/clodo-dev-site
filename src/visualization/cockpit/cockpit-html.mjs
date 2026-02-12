@@ -1224,21 +1224,28 @@ export function buildCockpitHTML(d) {
     <div class="ai-forecast-container" id="ai-forecast-container">
       ${aiForecasts?.predictions?.length ? `
       <div class="ai-forecast-grid">
-        ${aiForecasts.predictions.slice(0, 6).map(f => `
+        ${aiForecasts.predictions.slice(0, 6).map(f => {
+          const pct = f.changePercent || 0;
+          // For position, positive change = worse (invert sentiment)
+          const isGood = f.invertSentiment ? pct <= 0 : pct >= 0;
+          const changeClass = isGood ? 'positive' : 'negative';
+          const suffix = f.displaySuffix || '';
+          const fmtVal = (v) => v != null ? v.toLocaleString() + suffix : '—';
+          return `
           <div class="ai-forecast-card">
             <div class="ai-fc-metric">${esc(f.metric || f.keyword || 'Traffic')}</div>
             <div class="ai-fc-values">
-              <span class="ai-fc-current">${f.currentValue != null ? f.currentValue.toLocaleString() : '—'}</span>
+              <span class="ai-fc-current">${fmtVal(f.currentValue)}</span>
               <span class="ai-fc-arrow">→</span>
-              <span class="ai-fc-predicted">${f.predictedValue != null ? f.predictedValue.toLocaleString() : '—'}</span>
+              <span class="ai-fc-predicted">${fmtVal(f.predictedValue)}</span>
             </div>
-            <div class="ai-fc-change ${(f.changePercent || 0) >= 0 ? 'positive' : 'negative'}">
-              ${(f.changePercent || 0) >= 0 ? '+' : ''}${(f.changePercent || 0).toFixed(1)}% predicted
+            <div class="ai-fc-change ${changeClass}">
+              ${pct >= 0 ? '+' : ''}${pct.toFixed(1)}% predicted${f.invertSentiment && pct > 0 ? ' ⚠' : ''}
             </div>
             ${f.confidence ? `<div class="ai-rw-confidence"><span class="ai-confidence-bar" style="--confidence: ${Math.round(f.confidence * 100)}%"></span> ${Math.round(f.confidence * 100)}%</div>` : ''}
             ${f.reasoning ? `<div class="ai-fc-reasoning">${esc(f.reasoning)}</div>` : ''}
-          </div>
-        `).join('')}
+          </div>`;
+        }).join('')}
       </div>
       ${aiForecasts.summary ? `<div class="ai-forecast-summary"><strong>Summary:</strong> ${esc(aiForecasts.summary)}</div>` : ''}
       ` : '<div class="empty-state-card"><span class="empty-icon">📊</span><p>No AI forecasts available yet.</p><p class="help-text">Click "🔮 Generate Forecasts" to have the AI Engine predict your traffic trends.</p></div>'}

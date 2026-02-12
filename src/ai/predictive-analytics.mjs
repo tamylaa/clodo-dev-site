@@ -241,11 +241,18 @@ export class PredictiveAnalyticsService {
       traffic: this.calculateTrafficTrend(historicalData)
     };
 
-    // Calculate trend strength and direction
+    // Calculate trend strength and direction using R² (scale-independent)
+    // and relative slope (slope / average) for direction assessment
     Object.keys(trends).forEach(metric => {
       const trend = trends[metric];
-      trend.strength = Math.abs(trend.slope) > 0.1 ? 'strong' : Math.abs(trend.slope) > 0.05 ? 'moderate' : 'weak';
-      trend.direction = trend.slope > 0.01 ? 'increasing' : trend.slope < -0.01 ? 'decreasing' : 'stable';
+      const r2 = trend.r2 || 0;
+
+      // R²-based strength: how well the linear model fits the data
+      trend.strength = r2 > 0.6 ? 'strong' : r2 > 0.3 ? 'moderate' : 'weak';
+
+      // Direction: use relative slope (slope / average) to avoid scale issues
+      const relSlope = trend.average ? trend.slope / trend.average : 0;
+      trend.direction = relSlope > 0.005 ? 'increasing' : relSlope < -0.005 ? 'decreasing' : 'stable';
     });
 
     return trends;
