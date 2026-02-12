@@ -641,7 +641,7 @@ export class AnalyticsOrchestrator {
         apiKey: this.env.PAGESPEED_API_KEY || null,
         strategy: 'mobile',
         concurrency: 2,
-        timeout: 30000
+        timeout: 15000
       });
 
       if (result.successfulPages > 0) {

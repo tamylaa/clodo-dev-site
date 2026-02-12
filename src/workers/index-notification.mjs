@@ -353,7 +353,7 @@ export async function handleHealthCheck(request, env) {
   }
 }
 
-export async function handleManualTrigger(request, env) {
+export async function handleManualTrigger(request, env, ctx) {
   const token = request.headers.get('Authorization');
   if (!token || !verifyAdminToken(token, env)) {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), {
@@ -362,26 +362,31 @@ export async function handleManualTrigger(request, env) {
     });
   }
 
-  try {
-    await scheduled({ waitUntil: () => {} }, env, null);
-    return new Response(JSON.stringify({
-      success: true,
-      message: 'Analytics cycle triggered manually',
-      timestamp: new Date().toISOString()
-    }), {
-      headers: { 'Content-Type': 'application/json' }
-    });
-  } catch (error) {
-    console.error('Manual trigger workflow failed:', error);
-    return new Response(JSON.stringify({
-      success: true,
-      message: 'Analytics cycle triggered manually (workflow may have failed due to missing credentials)',
-      warning: error.message,
-      timestamp: new Date().toISOString()
-    }), {
-      headers: { 'Content-Type': 'application/json' }
-    });
+  // Use ctx.waitUntil() to run the full pipeline in the background
+  // so the response returns immediately — PageSpeed API calls can take 30s+
+  const bgPromise = (async () => {
+    try {
+      await scheduled({ waitUntil: () => {} }, env, null);
+      console.log('[Trigger] Background analytics cycle completed successfully');
+    } catch (error) {
+      console.error('[Trigger] Background analytics cycle failed:', error.message);
+    }
+  })();
+
+  if (ctx?.waitUntil) {
+    ctx.waitUntil(bgPromise);
+  } else {
+    // Fallback for tests or missing ctx
+    await bgPromise;
   }
+
+  return new Response(JSON.stringify({
+    success: true,
+    message: 'Analytics cycle triggered — running in background. Check /cockpit in ~60s for results.',
+    timestamp: new Date().toISOString()
+  }), {
+    headers: { 'Content-Type': 'application/json' }
+  });
 }
 
 
@@ -471,7 +476,7 @@ export default {
 
       // Manual trigger route
       if (method === 'POST' && url.pathname === '/trigger') {
-        return await handleManualTrigger(request, env);
+        return await handleManualTrigger(request, env, ctx);
       }
 
       // Analytics data API (for charts/visualizations) — read-only, no auth needed

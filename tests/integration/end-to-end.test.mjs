@@ -291,7 +291,7 @@ describe('End-to-End Analytics Workflow', () => {
 
       const body = await responseWithValidAuth.json()
       expect(body.success).toBe(true)
-      expect(body.message).toContain('Analytics cycle triggered manually')
+      expect(body.message).toContain('Analytics cycle triggered')
     })
   })
 })
