@@ -265,7 +265,8 @@ export function getCockpitJS() {
       compareHTML += '<div class="apc-compare-box after">' + escH(rwStr(aiRewrite.title)) + '</div>';
       compareHTML += '</div>';
       if (aiRewrite.confidence) {
-        compareHTML += '<div class="apc-ai-confidence">' + Math.round(aiRewrite.confidence * 100) + '% confidence</div>';
+        var rwConf = Math.round(aiRewrite.confidence > 1 ? aiRewrite.confidence : aiRewrite.confidence * 100);
+        compareHTML += '<div class="apc-ai-confidence">' + rwConf + '% confidence</div>';
       }
     }
     if (page.currentDescription && page.suggestedDescription) {
@@ -807,6 +808,61 @@ export function getCockpitJS() {
 
 
   // ══════════════════════════════════════════════════════════════
+  // MINI TREND CHART (always visible in Pulse Layer 1)
+  // ══════════════════════════════════════════════════════════════
+
+  (function renderMiniTrendChart() {
+    var trend = D.kpiTrend;
+    if (!trend || !trend.hasData || !trend.days || trend.days.length < 3) return;
+
+    var container = document.getElementById('mini-trend-chart');
+    if (!container) return;
+
+    var days = trend.days;
+    var w = 400, h = 60, padL = 4, padR = 4, padT = 6, padB = 14;
+    var plotW = w - padL - padR;
+    var plotH = h - padT - padB;
+    var maxClicks = Math.max.apply(null, days.map(function(d) { return d.clicks; })) || 1;
+    var maxImpDiv = Math.max.apply(null, days.map(function(d) { return d.impressions / 10; })) || 1;
+    var maxY = Math.max(maxClicks, maxImpDiv);
+
+    var svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:auto" role="img" aria-label="Traffic trend">';
+
+    // Subtle gradient fill under clicks line
+    svg += '<defs><linearGradient id="mtg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--accent)" stop-opacity="0.15"/><stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>';
+
+    // Clicks area fill
+    var clickPts = [];
+    days.forEach(function(d, i) {
+      var x = padL + (i / (days.length - 1)) * plotW;
+      var y = padT + plotH * (1 - d.clicks / maxY);
+      clickPts.push(x.toFixed(1) + ',' + y.toFixed(1));
+    });
+    svg += '<polygon points="' + padL + ',' + (padT + plotH) + ' ' + clickPts.join(' ') + ' ' + (padL + plotW) + ',' + (padT + plotH) + '" fill="url(#mtg)"/>';
+
+    // Click line
+    svg += '<polyline points="' + clickPts.join(' ') + '" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>';
+
+    // Impressions/10 line (dashed)
+    var impPts = days.map(function(d, i) {
+      var x = padL + (i / (days.length - 1)) * plotW;
+      var y = padT + plotH * (1 - (d.impressions / 10) / maxY);
+      return x.toFixed(1) + ',' + y.toFixed(1);
+    }).join(' ');
+    svg += '<polyline points="' + impPts + '" fill="none" stroke="var(--sev-medium)" stroke-width="1" stroke-dasharray="3" opacity="0.6"/>';
+
+    // Date labels (first + last)
+    var firstDate = days[0].date.replace(/^\d{4}-/, '');
+    var lastDate = days[days.length - 1].date.replace(/^\d{4}-/, '');
+    svg += '<text x="' + padL + '" y="' + (h - 2) + '" fill="var(--text-tertiary)" font-size="8" text-anchor="start">' + firstDate + '</text>';
+    svg += '<text x="' + (w - padR) + '" y="' + (h - 2) + '" fill="var(--text-tertiary)" font-size="8" text-anchor="end">' + lastDate + '</text>';
+
+    svg += '</svg>';
+    container.innerHTML = svg;
+  })();
+
+
+  // ══════════════════════════════════════════════════════════════
   // EXPLORE FILTERS
   // ══════════════════════════════════════════════════════════════
 
@@ -1256,7 +1312,8 @@ export function getCockpitJS() {
         html += '<div class="ai-rw-reasoning"><strong>AI Reasoning:</strong> ' + escH(reasonVal) + '</div>';
       }
       if (rw.confidence) {
-        html += '<div class="ai-rw-confidence"><span class="ai-confidence-bar" style="--confidence: ' + Math.round(rw.confidence * 100) + '%"></span> ' + Math.round(rw.confidence * 100) + '% confidence</div>';
+        var rwC = Math.round(rw.confidence > 1 ? rw.confidence : rw.confidence * 100);
+        html += '<div class="ai-rw-confidence"><span class="ai-confidence-bar" style="--confidence: ' + rwC + '%"></span> ' + rwC + '% confidence</div>';
       }
       html += '</div>';
     });
@@ -1417,7 +1474,15 @@ export function getCockpitJS() {
       container.innerHTML = '<div class="empty-state-card"><span class="empty-icon">📊</span><p>No predictions in the forecast data.</p></div>';
       return;
     }
-    var html = '<div class="ai-forecast-grid">';
+
+    var html = '';
+
+    // AI Outlook (from AI Engine)
+    if (forecasts.overallOutlook) {
+      html += '<div class="ai-fc-outlook"><span class="ai-fc-outlook-icon">⬡</span><p>' + escH(forecasts.overallOutlook) + '</p></div>';
+    }
+
+    html += '<div class="ai-forecast-grid">';
     preds.slice(0, 6).forEach(function(f) {
       var pct = f.changePercent || 0;
       var isGood = f.invertSentiment ? pct <= 0 : pct >= 0;
@@ -1425,6 +1490,7 @@ export function getCockpitJS() {
       var sign = pct >= 0 ? '+' : '';
       var suffix = f.displaySuffix || '';
       var fmtVal = function(v) { return v != null ? v.toLocaleString() + suffix : '—'; };
+      var confPct = f.confidence ? Math.round(f.confidence > 1 ? f.confidence : f.confidence * 100) : 0;
       html += '<div class="ai-forecast-card">';
       html += '<div class="ai-fc-metric">' + escH(f.metric || f.keyword || 'Traffic') + '</div>';
       html += '<div class="ai-fc-values">';
@@ -1433,8 +1499,8 @@ export function getCockpitJS() {
       html += '<span class="ai-fc-predicted">' + fmtVal(f.predictedValue) + '</span>';
       html += '</div>';
       html += '<div class="ai-fc-change ' + changeClass + '">' + sign + pct.toFixed(1) + '% predicted' + (f.invertSentiment && pct > 0 ? ' ⚠' : '') + '</div>';
-      if (f.confidence) {
-        html += '<div class="ai-rw-confidence"><span class="ai-confidence-bar" style="--confidence: ' + Math.round(f.confidence * 100) + '%"></span> ' + Math.round(f.confidence * 100) + '%</div>';
+      if (confPct > 0) {
+        html += '<div class="ai-rw-confidence"><span class="ai-confidence-bar" style="--confidence: ' + confPct + '%"></span> ' + confPct + '% confidence</div>';
       }
       if (f.reasoning) {
         html += '<div class="ai-fc-reasoning">' + escH(f.reasoning) + '</div>';
@@ -1442,6 +1508,25 @@ export function getCockpitJS() {
       html += '</div>';
     });
     html += '</div>';
+
+    // Risks & opportunities
+    var risks = forecasts.risks || [];
+    var opps = forecasts.opportunities || [];
+    if (risks.length || opps.length) {
+      html += '<div class="ai-fc-signals">';
+      if (risks.length) {
+        html += '<div class="ai-fc-signal-group"><h4 class="ai-fc-signal-heading ai-fc-risks-heading">⚠ Risks</h4><ul class="ai-fc-signal-list">';
+        risks.forEach(function(r) { html += '<li>' + escH(r) + '</li>'; });
+        html += '</ul></div>';
+      }
+      if (opps.length) {
+        html += '<div class="ai-fc-signal-group"><h4 class="ai-fc-signal-heading ai-fc-opps-heading">✦ Opportunities</h4><ul class="ai-fc-signal-list">';
+        opps.forEach(function(o) { html += '<li>' + escH(o) + '</li>'; });
+        html += '</ul></div>';
+      }
+      html += '</div>';
+    }
+
     if (forecasts.summary) {
       html += '<div class="ai-forecast-summary"><strong>Summary:</strong> ' + escH(forecasts.summary) + '</div>';
     }

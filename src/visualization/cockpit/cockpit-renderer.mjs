@@ -151,6 +151,9 @@ export function renderCockpit(analyticsData = {}) {
   // ── Site-wide KPI trend (daily aggregates for chart) ─────────────
   const kpiTrend = computeKPITrend(consolidatedData);
 
+  // ── Week-over-week comparison deltas ────────────────────────────
+  const wowDeltas = computeWoWDeltas(kpiTrend);
+
   // ── Action event markers (for sparkline overlays) ───────────────
   const actionEvents = extractActionEvents(recommendationBatches);
 
@@ -170,6 +173,7 @@ export function renderCockpit(analyticsData = {}) {
     aiSummary: aiResult?.analysis?.substring?.(0, 500) || null,
     impactData: impactData || null,
     kpiTrend,
+    wowDeltas,
     actionEvents,
     geoOpportunities,
     // ── Newly surfaced data ──────────────────────────────────
@@ -566,4 +570,44 @@ function generateGeoRecommendation(row, avgCTR) {
     return 'CTR is less than half your average. Consider translating meta descriptions or adding location-specific content to attract these users.';
   }
   return 'CTR is ' + Math.round(((avgCTR - ctr) / avgCTR) * 100) + '% below your site average. Localized content could capture more of these ' + imp + ' monthly impressions.';
+}
+
+
+/**
+ * Compute week-over-week deltas from daily KPI trend data.
+ * Compares the most recent 7 days vs the prior 7 days.
+ */
+function computeWoWDeltas(kpiTrend) {
+  if (!kpiTrend?.hasData || !kpiTrend.days || kpiTrend.days.length < 8) {
+    return null;
+  }
+
+  const days = kpiTrend.days;
+  const len = days.length;
+  const recentDays = days.slice(Math.max(0, len - 7));
+  const priorDays = days.slice(Math.max(0, len - 14), Math.max(0, len - 7));
+
+  if (priorDays.length === 0 || recentDays.length === 0) return null;
+
+  const sum = (arr, key) => arr.reduce((s, d) => s + (d[key] || 0), 0);
+  const avg = (arr, key) => arr.length > 0 ? sum(arr, key) / arr.length : 0;
+
+  const recentClicks = sum(recentDays, 'clicks');
+  const priorClicks = sum(priorDays, 'clicks');
+  const recentImpressions = sum(recentDays, 'impressions');
+  const priorImpressions = sum(priorDays, 'impressions');
+  const recentCTR = avg(recentDays, 'ctr');
+  const priorCTR = avg(priorDays, 'ctr');
+
+  const pctChange = (current, previous) => {
+    if (previous === 0) return current > 0 ? null : 0; // null = "new" (no prior baseline)
+    return ((current - previous) / previous) * 100;
+  };
+
+  return {
+    clicks: { current: recentClicks, previous: priorClicks, delta: pctChange(recentClicks, priorClicks) },
+    impressions: { current: recentImpressions, previous: priorImpressions, delta: pctChange(recentImpressions, priorImpressions) },
+    ctr: { current: recentCTR, previous: priorCTR, delta: pctChange(recentCTR, priorCTR) },
+    periodLabel: `${recentDays[0]?.date || ''} — ${recentDays[recentDays.length - 1]?.date || ''}`
+  };
 }

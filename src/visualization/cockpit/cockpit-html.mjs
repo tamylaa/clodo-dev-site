@@ -33,7 +33,7 @@ function formatCTR(val) {
 }
 
 export function buildCockpitHTML(d) {
-  const { health, kpis, ranked, quickWins, progress, meta, siteStats, keywordTrends, verdict, findings, contentAudit, contentRewrites, aiEngineStatus, aiForecasts, aiSummary, impactData, kpiTrend, actionEvents, geoOpportunities, intentAnalysis, serpAnalysis, indexingResults, pageData, contentInsights, opportunities } = d;
+  const { health, kpis, ranked, quickWins, progress, meta, siteStats, keywordTrends, verdict, findings, contentAudit, contentRewrites, aiEngineStatus, aiForecasts, aiSummary, impactData, kpiTrend, wowDeltas, actionEvents, geoOpportunities, intentAnalysis, serpAnalysis, indexingResults, pageData, contentInsights, opportunities } = d;
   const top3 = ranked.slice(0, 3);
   const rest = ranked.slice(3);
   const hour = new Date().getHours();
@@ -165,6 +165,61 @@ export function buildCockpitHTML(d) {
     ${siteStats.cfVisitors > 0 ? renderKPICard('Direct Visitors', siteStats.cfVisitors.toLocaleString(), null, '', 'People who came directly or via referral — these already know you') : ''}
     ${siteStats.cfCacheHitRate > 0 ? renderKPICard('Speed Score', (siteStats.cfCacheHitRate * 100).toFixed(0) + '%', null, '', 'Cache hit rate: ' + (siteStats.cfCacheHitRate >= 0.8 ? 'Fast — users get instant responses, which Google rewards with better rankings' : 'Slow pages lose 50% of visitors. Improve caching to keep impatient users')) : ''}
   </section>
+
+  <!-- Mini Trend Chart (always visible in Layer 1) -->
+  ${kpiTrend?.hasData && kpiTrend.days.length >= 3 ? `
+  <section class="mini-trend-section">
+    <div class="mini-trend-chart" id="mini-trend-chart"></div>
+    <div class="mini-trend-legend">
+      <span class="mtl-item"><span class="mtl-dot" style="background:var(--accent)"></span> Clicks</span>
+      <span class="mtl-item"><span class="mtl-dot" style="background:var(--sev-medium)"></span> Impressions ÷10</span>
+      <span class="mtl-item mtl-period">${kpiTrend.days.length} days</span>
+    </div>
+  </section>` : ''}
+
+  <!-- Week-over-Week Comparison -->
+  ${wowDeltas ? (() => {
+    const wowDelta = (d) => d == null ? '<span class="wow-delta wow-new">New</span>' : `<span class="wow-delta ${d >= 0 ? 'positive' : 'negative'}">${d >= 0 ? '+' : ''}${d.toFixed(1)}%</span>`;
+    return `
+  <section class="wow-strip">
+    <h3 class="wow-heading">This Week vs Last Week</h3>
+    <div class="wow-cards">
+      <div class="wow-card">
+        <span class="wow-label">Clicks</span>
+        <span class="wow-values">${wowDeltas.clicks.current} <span class="wow-vs">vs</span> ${wowDeltas.clicks.previous}</span>
+        ${wowDelta(wowDeltas.clicks.delta)}
+      </div>
+      <div class="wow-card">
+        <span class="wow-label">Impressions</span>
+        <span class="wow-values">${wowDeltas.impressions.current.toLocaleString()} <span class="wow-vs">vs</span> ${wowDeltas.impressions.previous.toLocaleString()}</span>
+        ${wowDelta(wowDeltas.impressions.delta)}
+      </div>
+      <div class="wow-card">
+        <span class="wow-label">CTR</span>
+        <span class="wow-values">${wowDeltas.ctr.current.toFixed(2)}% <span class="wow-vs">vs</span> ${wowDeltas.ctr.previous.toFixed(2)}%</span>
+        ${wowDelta(wowDeltas.ctr.delta)}
+      </div>
+    </div>
+  </section>`;
+  })() : ''}
+
+  <!-- AI Outlook (from AI Engine forecasts) -->
+  ${aiForecasts?.overallOutlook ? `
+  <section class="ai-outlook-section">
+    <div class="ai-outlook-card">
+      <div class="ai-outlook-header">
+        <span class="ai-outlook-icon">⬡</span>
+        <span class="ai-outlook-title">AI Outlook</span>
+        <span class="ai-badge-sm">AI Engine</span>
+      </div>
+      <p class="ai-outlook-text">${esc(aiForecasts.overallOutlook)}</p>
+      ${aiForecasts.risks?.length || aiForecasts.opportunities?.length ? `
+      <div class="ai-outlook-signals">
+        ${(aiForecasts.risks || []).slice(0, 3).map(r => `<span class="ai-signal ai-signal-risk">⚠ ${esc(r)}</span>`).join('')}
+        ${(aiForecasts.opportunities || []).slice(0, 3).map(o => `<span class="ai-signal ai-signal-opp">✦ ${esc(o)}</span>`).join('')}
+      </div>` : ''}
+    </div>
+  </section>` : ''}
 
   <!-- Executive Summary -->
   ${verdict ? `
@@ -574,7 +629,7 @@ export function buildCockpitHTML(d) {
                 <div class="ai-rw-url">${esc(path)}</div>
                 ${titleStr ? `<div class="ai-rw-field"><span class="ai-rw-label">Title</span><div class="ai-rw-before">${esc(rwStr(rw.originalTitle) || rwStr(rw.currentTitle) || '—')}</div><div class="ai-rw-after">${esc(titleStr)} <button class="copy-btn" onclick="copySibling(this)">📋</button></div></div>` : ''}
                 ${descStr ? `<div class="ai-rw-field"><span class="ai-rw-label">Description</span><div class="ai-rw-before">${esc(rwStr(rw.originalDescription) || rwStr(rw.currentDescription) || '—')}</div><div class="ai-rw-after">${esc(descStr)} <button class="copy-btn" onclick="copySibling(this)">📋</button></div></div>` : ''}
-                ${rw.confidence ? `<div class="ai-rw-confidence"><span class="ai-confidence-bar" style="--confidence: ${Math.round(rw.confidence * 100)}%"></span> ${Math.round(rw.confidence * 100)}% confidence</div>` : ''}
+                ${rw.confidence ? (() => { const c = Math.round(rw.confidence > 1 ? rw.confidence : rw.confidence * 100); return `<div class="ai-rw-confidence"><span class="ai-confidence-bar" style="--confidence: ${c}%"></span> ${c}% confidence</div>`; })() : ''}
               </div>`;
             }).join('')}
           </div>
@@ -1203,7 +1258,7 @@ export function buildCockpitHTML(d) {
             <div class="ai-rw-after">${esc(descStr)} <button class="copy-btn" onclick="copySibling(this)">📋</button></div>
           </div>` : ''}
           ${rw.reasoning ? `<div class="ai-rw-reasoning"><strong>AI Reasoning:</strong> ${esc(rwStr(rw.reasoning))}</div>` : ''}
-          ${rw.confidence ? `<div class="ai-rw-confidence"><span class="ai-confidence-bar" style="--confidence: ${Math.round(rw.confidence * 100)}%"></span> ${Math.round(rw.confidence * 100)}% confidence</div>` : ''}
+          ${rw.confidence ? (() => { const c = Math.round(rw.confidence > 1 ? rw.confidence : rw.confidence * 100); return `<div class="ai-rw-confidence"><span class="ai-confidence-bar" style="--confidence: ${c}%"></span> ${c}% confidence</div>`; })() : ''}
         </div>`;
       }).join('') : '<div class="empty-state-card"><span class="empty-icon">⬡</span><p>No content rewrites yet.</p><p class="help-text">Click "Generate New Rewrites" to have the AI Engine optimize your page titles and descriptions.</p></div>'}
     </div>
@@ -1223,6 +1278,11 @@ export function buildCockpitHTML(d) {
     </div>
     <div class="ai-forecast-container" id="ai-forecast-container">
       ${aiForecasts?.predictions?.length ? `
+      ${aiForecasts.overallOutlook ? `
+      <div class="ai-fc-outlook">
+        <span class="ai-fc-outlook-icon">⬡</span>
+        <p>${esc(aiForecasts.overallOutlook)}</p>
+      </div>` : ''}
       <div class="ai-forecast-grid">
         ${aiForecasts.predictions.slice(0, 6).map(f => {
           const pct = f.changePercent || 0;
@@ -1231,6 +1291,7 @@ export function buildCockpitHTML(d) {
           const changeClass = isGood ? 'positive' : 'negative';
           const suffix = f.displaySuffix || '';
           const fmtVal = (v) => v != null ? v.toLocaleString() + suffix : '—';
+          const confPct = f.confidence ? Math.round((f.confidence > 1 ? f.confidence : f.confidence * 100)) : 0;
           return `
           <div class="ai-forecast-card">
             <div class="ai-fc-metric">${esc(f.metric || f.keyword || 'Traffic')}</div>
@@ -1242,11 +1303,24 @@ export function buildCockpitHTML(d) {
             <div class="ai-fc-change ${changeClass}">
               ${pct >= 0 ? '+' : ''}${pct.toFixed(1)}% predicted${f.invertSentiment && pct > 0 ? ' ⚠' : ''}
             </div>
-            ${f.confidence ? `<div class="ai-rw-confidence"><span class="ai-confidence-bar" style="--confidence: ${Math.round(f.confidence * 100)}%"></span> ${Math.round(f.confidence * 100)}%</div>` : ''}
+            ${confPct > 0 ? `<div class="ai-rw-confidence"><span class="ai-confidence-bar" style="--confidence: ${confPct}%"></span> ${confPct}% confidence</div>` : ''}
             ${f.reasoning ? `<div class="ai-fc-reasoning">${esc(f.reasoning)}</div>` : ''}
           </div>`;
         }).join('')}
       </div>
+      ${(aiForecasts.risks?.length || aiForecasts.opportunities?.length) ? `
+      <div class="ai-fc-signals">
+        ${aiForecasts.risks?.length ? `
+        <div class="ai-fc-signal-group">
+          <h4 class="ai-fc-signal-heading ai-fc-risks-heading">⚠ Risks</h4>
+          <ul class="ai-fc-signal-list">${aiForecasts.risks.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
+        </div>` : ''}
+        ${aiForecasts.opportunities?.length ? `
+        <div class="ai-fc-signal-group">
+          <h4 class="ai-fc-signal-heading ai-fc-opps-heading">✦ Opportunities</h4>
+          <ul class="ai-fc-signal-list">${aiForecasts.opportunities.map(o => `<li>${esc(o)}</li>`).join('')}</ul>
+        </div>` : ''}
+      </div>` : ''}
       ${aiForecasts.summary ? `<div class="ai-forecast-summary"><strong>Summary:</strong> ${esc(aiForecasts.summary)}</div>` : ''}
       ` : '<div class="empty-state-card"><span class="empty-icon">📊</span><p>No AI forecasts available yet.</p><p class="help-text">Click "🔮 Generate Forecasts" to have the AI Engine predict your traffic trends.</p></div>'}
     </div>
@@ -1392,6 +1466,7 @@ function buildClientDataJSON(d) {
     aiEngineStatus: d.aiEngineStatus || null,
     contentRewrites: d.contentRewrites || null,
     aiForecasts: d.aiForecasts || null,
+    wowDeltas: d.wowDeltas || null,
     impactData: d.impactData || null,
     kpiTrend: d.kpiTrend || null,
     actionEvents: d.actionEvents || [],

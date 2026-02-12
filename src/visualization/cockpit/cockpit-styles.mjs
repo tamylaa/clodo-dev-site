@@ -270,6 +270,232 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
 .kpi-delta.negative { color: var(--sev-critical); }
 
 
+/* ════════════════════════════════════════════════════════════════ */
+/* MINI TREND CHART (Pulse Layer 1 — always visible)               */
+/* ════════════════════════════════════════════════════════════════ */
+
+.mini-trend-section {
+  margin-bottom: var(--space-lg);
+  padding: var(--space-sm) var(--space-md);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.mini-trend-chart {
+  margin-bottom: 2px;
+}
+.mini-trend-legend {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  justify-content: center;
+}
+.mtl-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.65rem;
+  color: var(--text-tertiary);
+}
+.mtl-dot {
+  width: 10px;
+  height: 2px;
+  border-radius: 1px;
+}
+.mtl-period {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+
+/* ════════════════════════════════════════════════════════════════ */
+/* WEEK-OVER-WEEK COMPARISON STRIP                                 */
+/* ════════════════════════════════════════════════════════════════ */
+
+.wow-strip {
+  margin-bottom: var(--space-lg);
+}
+.wow-heading {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: var(--space-sm);
+}
+.wow-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-sm);
+}
+.wow-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: var(--space-sm) var(--space-md);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  text-align: center;
+}
+.wow-label {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  font-weight: 500;
+}
+.wow-values {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.wow-vs {
+  color: var(--text-tertiary);
+  font-size: 0.65rem;
+  margin: 0 2px;
+}
+.wow-delta {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.wow-delta.positive { color: var(--success); }
+.wow-delta.negative { color: var(--sev-critical); }
+.wow-delta.wow-new { color: var(--text-tertiary); font-weight: 500; font-size: var(--text-xs); }
+
+
+/* ════════════════════════════════════════════════════════════════ */
+/* AI OUTLOOK CARD (Pulse — from AI Engine forecasts)              */
+/* ════════════════════════════════════════════════════════════════ */
+
+.ai-outlook-section {
+  margin-bottom: var(--space-lg);
+}
+.ai-outlook-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-left: 3px solid #6366f1;
+  border-radius: var(--radius-md);
+  padding: var(--space-md) var(--space-lg);
+}
+.ai-outlook-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-sm);
+}
+.ai-outlook-icon {
+  font-size: var(--text-lg);
+  color: #6366f1;
+}
+.ai-outlook-title {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.ai-badge-sm {
+  font-size: 0.6rem;
+  font-weight: 600;
+  color: #6366f1;
+  background: rgba(99, 102, 241, 0.1);
+  padding: 1px 6px;
+  border-radius: var(--radius-full);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.ai-outlook-text {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  line-height: var(--leading-normal);
+  margin-bottom: var(--space-sm);
+}
+.ai-outlook-signals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+.ai-signal {
+  font-size: var(--text-xs);
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  line-height: 1.3;
+}
+.ai-signal-risk {
+  color: var(--sev-high);
+  background: rgba(245, 158, 11, 0.08);
+  border: 1px solid rgba(245, 158, 11, 0.2);
+}
+.ai-signal-opp {
+  color: var(--success);
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(16, 185, 129, 0.2);
+}
+
+
+/* ════════════════════════════════════════════════════════════════ */
+/* AI FORECAST OUTLOOK & SIGNALS (in AI View)                      */
+/* ════════════════════════════════════════════════════════════════ */
+
+.ai-fc-outlook {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  background: var(--bg-inset);
+  border-radius: var(--radius-md);
+  margin-bottom: var(--space-md);
+  border-left: 3px solid #6366f1;
+}
+.ai-fc-outlook-icon {
+  font-size: var(--text-lg);
+  color: #6366f1;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.ai-fc-outlook p {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  line-height: var(--leading-normal);
+  margin: 0;
+}
+.ai-fc-signals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-md);
+  margin-top: var(--space-md);
+  margin-bottom: var(--space-md);
+}
+.ai-fc-signal-group {
+  padding: var(--space-md);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.ai-fc-signal-heading {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: var(--space-sm);
+}
+.ai-fc-risks-heading {
+  color: var(--sev-high);
+}
+.ai-fc-opps-heading {
+  color: var(--success);
+}
+.ai-fc-signal-list {
+  margin: 0;
+  padding-left: var(--space-md);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+.ai-fc-signal-list li {
+  margin-bottom: 2px;
+}
+
+
 /* Health breakdown */
 .health-breakdown {
   display: grid;
@@ -1694,6 +1920,8 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
   .lf-label { min-width: 60px; font-size: 0.68rem; }
   .exec-findings { gap: var(--space-xs); }
   .ai-forecast-grid { grid-template-columns: 1fr; }
+  .ai-fc-signals { grid-template-columns: 1fr; }
+  .wow-cards { grid-template-columns: 1fr; }
   .ai-rewrites-grid { grid-template-columns: 1fr; }
   .ai-chat-suggestions { flex-wrap: wrap; }
   .ai-suggest-chip { font-size: var(--text-xs); }
