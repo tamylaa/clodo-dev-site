@@ -181,13 +181,13 @@ export class AiEngineClient {
   /**
    * Generate smart forecasts
    */
-  async generateForecast(data, options = {}) {
+  async generateForecast(timeSeries, options = {}) {
     if (!this.enabled) return null;
 
     try {
       const response = await this._fetch('/ai/smart-forecast', {
         method: 'POST',
-        body: JSON.stringify({ data, ...options })
+        body: JSON.stringify({ timeSeries, ...options })
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
