@@ -140,24 +140,133 @@ export class PredictiveAnalyticsService {
   }
 
   /**
-   * Get historical analytics data
+   * Get historical analytics data from R2 daily files.
+   *
+   * Previous implementation queried the `analytics_data` framework model which
+   * was never populated — daily data actually lives in R2 as
+   * `gsc/daily/YYYY-MM-DD.json` files containing { date, clicks, impressions,
+   * ctr, position }.  We load those and reshape them into the format
+   * `analyzeTrends` expects: `{ timestamp, summary: { totalImpressions, … } }`.
    */
   async getHistoricalData(days) {
+    const endDate = new Date();
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - days);
 
     try {
-      // Use framework's data service to query historical data
-      const results = await this.dataService.find({
-        timestamp: { $gte: startDate.toISOString() }
-      }, {
-        sort: { timestamp: 1 },
-        limit: 100
-      });
+      const r2 = this.env.R2_ANALYTICS;
+      if (!r2) {
+        console.warn('[PredictiveAnalytics] No R2_ANALYTICS bucket — falling back to KV');
+        return this._getHistoricalFromKV();
+      }
 
-      return results || [];
+      // Generate date list for the window
+      const dates = [];
+      for (let d = new Date(startDate); d <= endDate; d.setDate(d.getDate() + 1)) {
+        dates.push(d.toISOString().split('T')[0]);
+      }
+
+      // Batch-load R2 daily files (10 at a time to respect Worker limits)
+      const records = [];
+      const batchSize = 10;
+      for (let i = 0; i < dates.length; i += batchSize) {
+        const batch = dates.slice(i, i + batchSize);
+        const results = await Promise.allSettled(
+          batch.map(async date => {
+            try {
+              const obj = await r2.get(`gsc/daily/${date}.json`);
+              if (!obj) return null;
+              const data = await obj.json();
+              return { date, ...data };
+            } catch { return null; }
+          })
+        );
+        for (const result of results) {
+          if (result.status === 'fulfilled' && result.value) {
+            records.push(result.value);
+          }
+        }
+      }
+
+      if (records.length === 0) {
+        console.warn('[PredictiveAnalytics] No R2 daily files found — falling back to KV');
+        return this._getHistoricalFromKV();
+      }
+
+      // Reshape R2 records into the format analyzeTrends expects
+      return records
+        .sort((a, b) => (a.date || '').localeCompare(b.date || ''))
+        .map(r => ({
+          timestamp: r.date,
+          period: { start: r.date, end: r.date },
+          summary: {
+            totalImpressions: r.impressions ?? r.totalImpressions ?? 0,
+            totalClicks: r.clicks ?? r.totalClicks ?? 0,
+            avgCTR: r.ctr ?? r.avgCTR ?? 0,
+            avgPosition: r.position ?? r.avgPosition ?? 0
+          }
+        }));
     } catch (error) {
       console.error('[PredictiveAnalytics] Failed to fetch historical data:', error);
+      return this._getHistoricalFromKV();
+    }
+  }
+
+  /**
+   * Fallback: build a minimal time-series from KV consolidated snapshots.
+   * Only yields 1-2 data points (latest + previous) so won't satisfy the
+   * 7-point threshold on its own, but better than nothing.
+   */
+  async _getHistoricalFromKV() {
+    try {
+      const records = [];
+      const kv = this.env.KV_ANALYTICS;
+      if (!kv) return [];
+
+      for (const key of ['previous-consolidated', 'latest-consolidated']) {
+        const data = await kv.get(key, 'json');
+        if (data) {
+          const gsc = data.gsc || data.gscData || {};
+          // Use dailyTotals if available — they give us per-day granularity
+          if (gsc.dailyTotals?.length) {
+            for (const day of gsc.dailyTotals) {
+              records.push({
+                timestamp: day.date,
+                period: { start: day.date, end: day.date },
+                summary: {
+                  totalImpressions: day.impressions ?? 0,
+                  totalClicks: day.clicks ?? 0,
+                  avgCTR: day.ctr ?? 0,
+                  avgPosition: day.position ?? 0
+                }
+              });
+            }
+          } else {
+            records.push({
+              timestamp: data.timestamp || data.extractedAt || new Date().toISOString(),
+              summary: {
+                totalImpressions: data.summary?.totalImpressions || gsc.totalImpressions || 0,
+                totalClicks: data.summary?.totalClicks || gsc.totalClicks || 0,
+                avgCTR: data.summary?.avgCTR || gsc.avgCTR || 0,
+                avgPosition: data.summary?.avgPosition || gsc.avgPosition || 0
+              }
+            });
+          }
+        }
+      }
+
+      // Deduplicate by date
+      const seen = new Set();
+      return records
+        .filter(r => {
+          const key = r.timestamp?.split('T')[0] || '';
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        })
+        .sort((a, b) => (a.timestamp || '').localeCompare(b.timestamp || ''));
+    } catch (error) {
+      console.error('[PredictiveAnalytics] KV fallback failed:', error);
       return [];
     }
   }

@@ -712,10 +712,23 @@ export async function handleDashboardActions(request, env) {
         // POST /dashboard/ai-forecast — smart forecasting
         if (path === '/dashboard/ai-forecast') {
           const trends = consolidatedData.trends || consolidatedData.trendData || {};
-          const timeSeries = (trends.dailyData || trends.timeSeries || []).map(d => ({
+          let timeSeries = (trends.dailyData || trends.timeSeries || []).map(d => ({
             date: d.date, impressions: d.impressions || 0, clicks: d.clicks || 0,
             ctr: d.ctr || 0, position: d.position || 0
           }));
+
+          // Fallback: build time-series from GSC dailyTotals if trends is empty
+          if (timeSeries.length < 7) {
+            const gsc = consolidatedData.gsc || consolidatedData.gscData || {};
+            const dailyTotals = gsc.dailyTotals || [];
+            if (dailyTotals.length >= 7) {
+              timeSeries = dailyTotals.map(d => ({
+                date: d.date, impressions: d.impressions || 0, clicks: d.clicks || 0,
+                ctr: d.ctr || 0, position: d.position || 0
+              }));
+            }
+          }
+
           if (timeSeries.length < 7) return jsonResp({ success: false, error: 'Need 7+ days of data for forecasting.' }, 400);
           const result = await client.generateForecast(timeSeries, {
             forecastDays: 14,
