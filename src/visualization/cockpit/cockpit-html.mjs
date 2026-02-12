@@ -1349,7 +1349,7 @@ export function buildCockpitHTML(d) {
             <div class="cb-outline">
               <strong>Outline:</strong>
               <ol class="cb-outline-list">
-                ${brief.outline.slice(0, 4).map(h => `<li>${esc(h)}</li>`).join('')}
+                ${brief.outline.slice(0, 4).map(h => `<li>${esc(h.heading || h)}</li>`).join('')}
                 ${brief.outline.length > 4 ? `<li class="cb-more">+${brief.outline.length - 4} more sections</li>` : ''}
               </ol>
             </div>` : ''}
