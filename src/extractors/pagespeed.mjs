@@ -92,7 +92,7 @@ export async function runPageSpeedAudit(urls, options = {}) {
 }
 
 /**
- * Fetch PageSpeed Insights for a single URL.
+ * Fetch PageSpeed Insights for a single URL with retry on 429.
  */
 async function fetchPageSpeed(url, { apiKey, timeout, strategy }) {
   const params = new URLSearchParams({
@@ -102,24 +102,35 @@ async function fetchPageSpeed(url, { apiKey, timeout, strategy }) {
   });
   if (apiKey) params.set('key', apiKey);
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeout);
+  const maxRetries = 3;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeout);
 
-  try {
-    const response = await fetch(`${PSI_API}?${params}`, {
-      signal: controller.signal,
-      headers: { 'Accept': 'application/json' }
-    });
+    try {
+      const response = await fetch(`${PSI_API}?${params}`, {
+        signal: controller.signal,
+        headers: { 'Accept': 'application/json' }
+      });
 
-    if (!response.ok) {
-      const errBody = await response.text().catch(() => '');
-      throw new Error(`PSI API ${response.status}: ${errBody.substring(0, 200)}`);
+      if (response.status === 429 && attempt < maxRetries) {
+        clearTimeout(timer);
+        const backoff = (attempt + 1) * 10000; // 10s, 20s, 30s
+        console.log(`[PageSpeed] 429 rate limited for ${url} — retrying in ${backoff / 1000}s (attempt ${attempt + 1}/${maxRetries})`);
+        await new Promise(r => setTimeout(r, backoff));
+        continue;
+      }
+
+      if (!response.ok) {
+        const errBody = await response.text().catch(() => '');
+        throw new Error(`PSI API ${response.status}: ${errBody.substring(0, 200)}`);
+      }
+
+      const data = await response.json();
+      return parsePageSpeedResult(url, data);
+    } finally {
+      clearTimeout(timer);
     }
-
-    const data = await response.json();
-    return parsePageSpeedResult(url, data);
-  } finally {
-    clearTimeout(timer);
   }
 }
 

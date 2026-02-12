@@ -645,8 +645,8 @@ export class AnalyticsOrchestrator {
       const result = await runPageSpeedAudit(topUrls, {
         apiKey: this.env.PAGESPEED_API_KEY || null,
         strategy: 'mobile',
-        concurrency: 2,
-        timeout: 15000
+        concurrency: 1,
+        timeout: 30000
       });
 
       if (result.successfulPages > 0) {
@@ -655,6 +655,8 @@ export class AnalyticsOrchestrator {
           expirationTtl: 86400 * 3 // 3 days (CWV doesn't change daily)
         });
         console.log(`[Orchestrator] ✓ PageSpeed audit: ${result.successfulPages} pages — avg score ${result.summary.avgPerformanceScore}/100, CWV: ${result.summary.cwvPassing} pass / ${result.summary.cwvFailing} fail`);
+      } else {
+        console.warn(`[Orchestrator] PageSpeed audit returned 0 successful pages. Errors: ${JSON.stringify(result.errors)}`);
       }
 
       return result;
