@@ -117,6 +117,67 @@ async function analyzeSinglePage(url, { timeout, userAgent }) {
 }
 
 /**
+ * Compute Flesch-Kincaid readability score from plain text.
+ * Score range: 0-100 (higher = easier to read).
+ *   90-100 = very easy (5th grade)
+ *   60-70  = standard (8th-9th grade)
+ *   30-60  = difficult (college level)
+ *   0-30   = very difficult (graduate level)
+ *
+ * @param {string} text - Plain text (HTML already stripped)
+ * @returns {{ score: number, grade: string }}
+ */
+function computeReadabilityScore(text) {
+  const sentences = text.split(/[.!?]+/).filter(s => s.trim().length > 0);
+  const words = text.split(/\s+/).filter(w => w.length > 0);
+  const sentenceCount = Math.max(sentences.length, 1);
+  const wordCount = Math.max(words.length, 1);
+
+  // Count syllables using a simple heuristic
+  let totalSyllables = 0;
+  for (const word of words) {
+    totalSyllables += countSyllables(word);
+  }
+
+  // Flesch Reading Ease formula
+  const score = Math.max(0, Math.min(100, Math.round(
+    206.835 - 1.015 * (wordCount / sentenceCount) - 84.6 * (totalSyllables / wordCount)
+  )));
+
+  let grade;
+  if (score >= 90) grade = 'very easy';
+  else if (score >= 80) grade = 'easy';
+  else if (score >= 70) grade = 'fairly easy';
+  else if (score >= 60) grade = 'standard';
+  else if (score >= 50) grade = 'fairly difficult';
+  else if (score >= 30) grade = 'difficult';
+  else grade = 'very difficult';
+
+  return { score, grade };
+}
+
+/**
+ * Estimate syllable count for a single word.
+ * Uses vowel-group counting with common English corrections.
+ *
+ * @param {string} word
+ * @returns {number}
+ */
+function countSyllables(word) {
+  word = word.toLowerCase().replace(/[^a-z]/g, '');
+  if (word.length <= 2) return 1;
+
+  // Remove trailing silent 'e'
+  word = word.replace(/e$/, '');
+
+  // Count vowel groups
+  const vowelGroups = word.match(/[aeiouy]+/g);
+  const count = vowelGroups ? vowelGroups.length : 1;
+
+  return Math.max(count, 1);
+}
+
+/**
  * Extract SEO-relevant elements from raw HTML.
  * Uses string parsing (no DOM parser needed in Workers).
  *
@@ -183,7 +244,7 @@ function extractSEOElements(html, url) {
   }
   elements.hasSchema = elements.schemas.length > 0;
 
-  // ── Word Count (body text) ────────────────────────────────────────
+  // ── Word Count & Readability (body text) ────────────────────────────
   const bodyMatch = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
   if (bodyMatch) {
     const bodyText = bodyMatch[1]
@@ -194,9 +255,21 @@ function extractSEOElements(html, url) {
       .trim();
     elements.wordCount = bodyText.split(/\s+/).filter(w => w.length > 0).length;
     elements.bodyTextPreview = bodyText.substring(0, 300);
+
+    // Flesch-Kincaid readability (needs ≥30 words for meaningful score)
+    if (elements.wordCount >= 30) {
+      const readability = computeReadabilityScore(bodyText);
+      elements.readabilityScore = readability.score;
+      elements.readabilityGrade = readability.grade;
+    } else {
+      elements.readabilityScore = null;
+      elements.readabilityGrade = null;
+    }
   } else {
     elements.wordCount = 0;
     elements.bodyTextPreview = '';
+    elements.readabilityScore = null;
+    elements.readabilityGrade = null;
   }
 
   // ── Images & Alt Text ─────────────────────────────────────────────
@@ -317,6 +390,15 @@ function detectSEOIssues(el, url) {
   // Internal linking
   if (el.internalLinks < 3) {
     issues.push({ type: 'low_internal_links', severity: 'warning', message: `Only ${el.internalLinks} internal links. Add more to improve crawlability and link equity flow.` });
+  }
+
+  // Readability
+  if (el.readabilityScore !== null && el.readabilityScore !== undefined) {
+    if (el.readabilityScore < 30) {
+      issues.push({ type: 'poor_readability', severity: 'warning', message: `Readability score is ${el.readabilityScore}/100 (${el.readabilityGrade}). Aim for 60+ by using shorter sentences and simpler words.` });
+    } else if (el.readabilityScore < 50) {
+      issues.push({ type: 'low_readability', severity: 'info', message: `Readability score is ${el.readabilityScore}/100 (${el.readabilityGrade}). Consider simplifying for a broader audience.` });
+    }
   }
 
   return issues;

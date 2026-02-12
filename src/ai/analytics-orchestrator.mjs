@@ -6,6 +6,29 @@ function _rwStr(v) {
   return String(v);
 }
 
+/**
+ * Retry a function with exponential backoff.
+ * @param {Function} fn - async function to retry
+ * @param {number} maxAttempts - max retry attempts (default 3)
+ * @param {number} baseDelay - base delay in ms (default 2000)
+ * @returns {Promise<*>}
+ */
+async function withRetry(fn, { maxAttempts = 3, baseDelay = 2000, label = 'operation' } = {}) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await fn();
+    } catch (error) {
+      if (attempt === maxAttempts) {
+        console.error(`[Retry] ${label} failed after ${maxAttempts} attempts:`, error.message);
+        throw error;
+      }
+      const delay = baseDelay * Math.pow(2, attempt - 1) + Math.random() * 500;
+      console.warn(`[Retry] ${label} attempt ${attempt}/${maxAttempts} failed: ${error.message}. Retrying in ${Math.round(delay)}ms...`);
+      await new Promise(r => setTimeout(r, delay));
+    }
+  }
+}
+
 export class AnalyticsOrchestrator {
   constructor(env) {
     this.env = env;
@@ -28,8 +51,20 @@ export class AnalyticsOrchestrator {
       const result = {};
 
       if (workflowName === 'full-analytics') {
-        result.extract = await this.runExtraction(params);
-        result.consolidate = await this.runConsolidation(result.extract);
+        // Extraction with retry (GSC/Cloudflare APIs can be flaky)
+        try {
+          result.extract = await withRetry(() => this.runExtraction(params), { label: 'extraction' });
+          result.consolidate = await this.runConsolidation(result.extract);
+        } catch (extractErr) {
+          console.error('[Orchestrator] Extraction failed after retries:', extractErr.message);
+          result.extractionError = extractErr.message;
+          // Load last known data so downstream steps can still run
+          try {
+            result.consolidate = await this.env.KV_ANALYTICS.get('latest-consolidated', 'json') || {};
+            console.log('[Orchestrator] Using cached consolidated data for downstream steps');
+          } catch { result.consolidate = {}; }
+        }
+        // Independent steps: run even if extraction failed (they use R2/KV data)
         result.intelligence = await this.runDeepAnalysis(result.consolidate);
         result.predictions = await this.runPredictiveAnalysis();
         result.anomalies = await this.runAnomalyDetection(result.consolidate);
@@ -45,13 +80,25 @@ export class AnalyticsOrchestrator {
         result.contentRewrites = await this.runContentRewrites(result.consolidate);
         result.feedback = await this.runFeedbackLoop(result.consolidate);
         result.notify = await this.runNotifications(result.analyze, result.consolidate, params.contacts);
+        // Alert on extraction failure (after notifications are set up)
+        if (result.extractionError) {
+          console.error(`[Orchestrator] ⚠ Pipeline completed with extraction error: ${result.extractionError}`);
+        }
       } else if (workflowName === 'lifecycle') {
         result.lifecycle = await this.runLifecycle(params);
       } else if (workflowName === 'backfill') {
         result.backfill = await this.runBackfill(params);
       } else if (workflowName === 'quick-analysis') {
-        result.extract = await this.runQuickExtraction(params);
-        result.consolidate = await this.runConsolidation(result.extract);
+        try {
+          result.extract = await withRetry(() => this.runQuickExtraction(params), { maxAttempts: 2, label: 'quick-extraction' });
+          result.consolidate = await this.runConsolidation(result.extract);
+        } catch (extractErr) {
+          console.error('[Orchestrator] Quick extraction failed after retries:', extractErr.message);
+          result.extractionError = extractErr.message;
+          try {
+            result.consolidate = await this.env.KV_ANALYTICS.get('latest-consolidated', 'json') || {};
+          } catch { result.consolidate = {}; }
+        }
         result.intelligence = await this.runDeepAnalysis(result.consolidate);
         result.anomalies = await this.runAnomalyDetection(result.consolidate);
         result.intentAnalysis = await this.runIntentClassification(result.consolidate);

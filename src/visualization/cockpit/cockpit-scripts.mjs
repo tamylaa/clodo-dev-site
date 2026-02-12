@@ -52,12 +52,18 @@ export function getCockpitJS() {
   // ══════════════════════════════════════════════════════════════
 
   window.switchView = function(view) {
-    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-    document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.view').forEach(function(v) {
+      v.classList.remove('active');
+      v.setAttribute('aria-hidden', 'true');
+    });
+    document.querySelectorAll('.nav-tab').forEach(function(t) {
+      t.classList.remove('active');
+      t.setAttribute('aria-selected', 'false');
+    });
     const el = document.getElementById('view-' + view);
-    if (el) el.classList.add('active');
+    if (el) { el.classList.add('active'); el.removeAttribute('aria-hidden'); }
     const tab = document.querySelector('.nav-tab[data-view="' + view + '"]');
-    if (tab) tab.classList.add('active');
+    if (tab) { tab.classList.add('active'); tab.setAttribute('aria-selected', 'true'); }
 
     // Lazy-load explore charts
     if (view === 'explore' && !window.__exploreLoaded) {
@@ -819,24 +825,26 @@ export function getCockpitJS() {
     if (!container) return;
 
     var days = trend.days;
-    var w = 400, h = 60, padL = 4, padR = 4, padT = 6, padB = 14;
+    var w = 400, h = 80, padL = 4, padR = 4, padT = 6, padB = 14;
     var plotW = w - padL - padR;
     var plotH = h - padT - padB;
     var maxClicks = Math.max.apply(null, days.map(function(d) { return d.clicks; })) || 1;
     var maxImpDiv = Math.max.apply(null, days.map(function(d) { return d.impressions / 10; })) || 1;
     var maxY = Math.max(maxClicks, maxImpDiv);
 
-    var svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:auto" role="img" aria-label="Traffic trend">';
+    var svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:auto" role="img" aria-label="Traffic trend — clicks and impressions over time">';
 
-    // Subtle gradient fill under clicks line
+    // Definitions: gradient fill + tooltip styles
     svg += '<defs><linearGradient id="mtg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--accent)" stop-opacity="0.15"/><stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>';
 
     // Clicks area fill
     var clickPts = [];
+    var clickCoords = []; // store x,y for hover dots
     days.forEach(function(d, i) {
       var x = padL + (i / (days.length - 1)) * plotW;
       var y = padT + plotH * (1 - d.clicks / maxY);
       clickPts.push(x.toFixed(1) + ',' + y.toFixed(1));
+      clickCoords.push({ x: x, y: y, date: d.date, clicks: d.clicks, impressions: d.impressions });
     });
     svg += '<polygon points="' + padL + ',' + (padT + plotH) + ' ' + clickPts.join(' ') + ' ' + (padL + plotW) + ',' + (padT + plotH) + '" fill="url(#mtg)"/>';
 
@@ -851,11 +859,23 @@ export function getCockpitJS() {
     }).join(' ');
     svg += '<polyline points="' + impPts + '" fill="none" stroke="var(--sev-medium)" stroke-width="1" stroke-dasharray="3" opacity="0.6"/>';
 
+    // Interactive hover dots with tooltip (clicks line)
+    clickCoords.forEach(function(pt) {
+      var dateLabel = pt.date.replace(/^\d{4}-/, '');
+      svg += '<circle cx="' + pt.x.toFixed(1) + '" cy="' + pt.y.toFixed(1) + '" r="6" fill="transparent" class="trend-hover-dot">';
+      svg += '<title>' + dateLabel + ': ' + pt.clicks + ' clicks, ' + pt.impressions + ' impressions</title>';
+      svg += '</circle>';
+    });
+
     // Date labels (first + last)
     var firstDate = days[0].date.replace(/^\d{4}-/, '');
     var lastDate = days[days.length - 1].date.replace(/^\d{4}-/, '');
     svg += '<text x="' + padL + '" y="' + (h - 2) + '" fill="var(--text-tertiary)" font-size="8" text-anchor="start">' + firstDate + '</text>';
     svg += '<text x="' + (w - padR) + '" y="' + (h - 2) + '" fill="var(--text-tertiary)" font-size="8" text-anchor="end">' + lastDate + '</text>';
+
+    // Legend
+    svg += '<text x="' + (w / 2 - 30) + '" y="' + (h - 2) + '" fill="var(--accent)" font-size="7" text-anchor="end">● clicks</text>';
+    svg += '<text x="' + (w / 2 + 30) + '" y="' + (h - 2) + '" fill="var(--sev-medium)" font-size="7" text-anchor="start">┄ imp÷10</text>';
 
     svg += '</svg>';
     container.innerHTML = svg;

@@ -181,6 +181,67 @@ describe('AnalyticsOrchestrator', () => {
       await orch.executeWorkflow('full-analytics', { contacts: [] })
       expect(orch.runConsolidation).toHaveBeenCalledWith(extractResult)
     })
+
+    it('retries extraction on failure and uses cached data as fallback', async () => {
+      const cachedData = JSON.stringify({ gsc: { queries: [{ query: 'cached' }] } })
+      const env = makeEnv()
+      await env.KV_ANALYTICS.put('latest-consolidated', cachedData)
+
+      const orch = new AnalyticsOrchestrator(env)
+
+      // Extraction fails every time (triggers fallback after retries)
+      orch.runExtraction = vi.fn(async () => { throw new Error('GSC API timeout') })
+      orch.runConsolidation = vi.fn(async () => ({}))
+      orch.runDeepAnalysis = vi.fn(async () => ({}))
+      orch.runPredictiveAnalysis = vi.fn(async () => ({}))
+      orch.runAnomalyDetection = vi.fn(async () => ({}))
+      orch.runIndexingInspection = vi.fn(async () => ({}))
+      orch.runIntentClassification = vi.fn(async () => ({}))
+      orch.runSERPAnalysis = vi.fn(async () => ({}))
+      orch.runAnalysis = vi.fn(async () => ({}))
+      orch.runContentRewrites = vi.fn(async () => ({}))
+      orch.runFeedbackLoop = vi.fn(async () => ({}))
+      orch.runNotifications = vi.fn(async () => ({}))
+
+      const result = await orch.executeWorkflow('full-analytics', { contacts: [] })
+
+      // Extraction was retried 3 times (maxAttempts default)
+      expect(orch.runExtraction.mock.calls.length).toBe(3)
+      // Fallback to cached data
+      expect(result.extractionError).toContain('GSC API timeout')
+      expect(result.consolidate).toBeDefined()
+      // Downstream steps still ran
+      expect(orch.runDeepAnalysis).toHaveBeenCalled()
+      expect(orch.runNotifications).toHaveBeenCalled()
+    }, 30000) // longer timeout for retries with delays
+
+    it('succeeds on retry after initial failure', async () => {
+      const orch = new AnalyticsOrchestrator(makeEnv())
+      let callCount = 0
+
+      orch.runExtraction = vi.fn(async () => {
+        callCount++
+        if (callCount < 2) throw new Error('Transient failure')
+        return { gsc: { queries: [] } }
+      })
+      orch.runConsolidation = vi.fn(async () => ({}))
+      orch.runDeepAnalysis = vi.fn(async () => ({}))
+      orch.runPredictiveAnalysis = vi.fn(async () => ({}))
+      orch.runAnomalyDetection = vi.fn(async () => ({}))
+      orch.runIndexingInspection = vi.fn(async () => ({}))
+      orch.runIntentClassification = vi.fn(async () => ({}))
+      orch.runSERPAnalysis = vi.fn(async () => ({}))
+      orch.runAnalysis = vi.fn(async () => ({}))
+      orch.runContentRewrites = vi.fn(async () => ({}))
+      orch.runFeedbackLoop = vi.fn(async () => ({}))
+      orch.runNotifications = vi.fn(async () => ({}))
+
+      const result = await orch.executeWorkflow('full-analytics', { contacts: [] })
+
+      expect(orch.runExtraction.mock.calls.length).toBe(2) // first fails, second works
+      expect(result.extractionError).toBeUndefined()
+      expect(result.extract).toBeDefined()
+    }, 15000)
   })
 
   // ── Quick Analysis Workflow ──────────────────────────────────────

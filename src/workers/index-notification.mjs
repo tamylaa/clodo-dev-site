@@ -20,6 +20,83 @@ import { handleDataManagementRoutes, handleTestRoutes, handleLegacyDashboard } f
 
 
 // ═══════════════════════════════════════════════════════════════════
+// API SECURITY — Auth, Rate Limiting, CORS
+// ═══════════════════════════════════════════════════════════════════
+
+/**
+ * Check whether a request is from the same-origin dashboard (Referer/Origin match)
+ * or carries a valid bearer token.
+ */
+function isAuthorizedAPIRequest(request, env) {
+  // Bearer token always works (for external tools / scripts)
+  const auth = request.headers.get('Authorization');
+  if (auth && verifyAdminToken(auth, env)) return true;
+
+  // Same-origin: the browser sends Origin or Referer from the cockpit/dashboard
+  const origin = request.headers.get('Origin') || '';
+  const referer = request.headers.get('Referer') || '';
+  const workerUrl = new URL(request.url);
+  const self = workerUrl.origin; // e.g. https://visibility-analytics.wetechfounders.workers.dev
+
+  if (origin === self || referer.startsWith(self + '/')) return true;
+
+  return false;
+}
+
+/**
+ * KV-backed rate limiter for expensive operations (AI generation).
+ * Returns { allowed: boolean, retryAfter?: number }.
+ */
+async function checkRateLimit(env, key, maxRequests, windowSeconds) {
+  const kvKey = `ratelimit:${key}`;
+  try {
+    const stored = await env.KV_ANALYTICS.get(kvKey, 'json');
+    const now = Date.now();
+
+    if (!stored || now - stored.windowStart > windowSeconds * 1000) {
+      // New window
+      await env.KV_ANALYTICS.put(kvKey, JSON.stringify({ count: 1, windowStart: now }), {
+        expirationTtl: windowSeconds + 60
+      });
+      return { allowed: true };
+    }
+
+    if (stored.count >= maxRequests) {
+      const retryAfter = Math.ceil((stored.windowStart + windowSeconds * 1000 - now) / 1000);
+      return { allowed: false, retryAfter };
+    }
+
+    stored.count++;
+    await env.KV_ANALYTICS.put(kvKey, JSON.stringify(stored), {
+      expirationTtl: windowSeconds + 60
+    });
+    return { allowed: true };
+  } catch {
+    return { allowed: true }; // fail-open: don't block on KV errors
+  }
+}
+
+/** Standard CORS headers for API responses */
+function corsHeaders(request) {
+  const origin = request.headers.get('Origin') || '*';
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Max-Age': '86400'
+  };
+}
+
+/** JSON error response with CORS */
+function jsonError(message, status, request) {
+  return new Response(JSON.stringify({ error: message }), {
+    status,
+    headers: { 'Content-Type': 'application/json', ...corsHeaders(request) }
+  });
+}
+
+
+// ═══════════════════════════════════════════════════════════════════
 // SCHEDULED HANDLER — Cron job entry point
 // ═══════════════════════════════════════════════════════════════════
 
@@ -368,6 +445,11 @@ export default {
     const method = request.method;
 
     try {
+      // CORS preflight
+      if (method === 'OPTIONS' && url.pathname.startsWith('/api/')) {
+        return new Response(null, { status: 204, headers: corsHeaders(request) });
+      }
+
       // Root → redirect to cockpit
       if (method === 'GET' && url.pathname === '/') {
         return Response.redirect(new URL('/cockpit', request.url).toString(), 302);
@@ -383,22 +465,37 @@ export default {
         return await handleManualTrigger(request, env);
       }
 
-      // Analytics data API (for charts/visualizations)
+      // Analytics data API (for charts/visualizations) — read-only, no auth needed
       if (url.pathname.startsWith('/api/analytics/')) {
         return await handleAnalyticsAPI(request, env);
       }
 
-      // AI Engine API routes (conversational AI, status, etc.)
+      // AI Engine API routes — auth required for POST (write/generate), rate-limited for generation
       if (url.pathname.startsWith('/api/ai/')) {
+        if (method === 'POST') {
+          if (!isAuthorizedAPIRequest(request, env)) {
+            return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, request);
+          }
+          // Rate limit AI generation endpoints (5 per hour)
+          if (url.pathname === '/api/ai/generate-forecasts' || url.pathname === '/api/ai/generate-rewrites') {
+            const rl = await checkRateLimit(env, 'ai-generate', 5, 3600);
+            if (!rl.allowed) {
+              return jsonError(`Rate limited — try again in ${rl.retryAfter}s`, 429, request);
+            }
+          }
+        }
         return await handleAIRoutes(request, env);
       }
 
-      // Action tracking routes
+      // Action tracking routes — auth required for POST (state mutations)
       if (url.pathname.startsWith('/api/actions/')) {
+        if (method === 'POST' && !isAuthorizedAPIRequest(request, env)) {
+          return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, request);
+        }
         return await handleActionRoutes(request, env);
       }
 
-      // Feedback & learning loop routes
+      // Feedback & learning loop routes — read-only, no auth needed
       if (url.pathname.startsWith('/api/feedback/')) {
         return await handleFeedbackRoutes(request, env);
       }

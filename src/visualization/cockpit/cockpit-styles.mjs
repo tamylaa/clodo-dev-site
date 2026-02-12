@@ -1902,6 +1902,16 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
 /* RESPONSIVE                                                      */
 /* ════════════════════════════════════════════════════════════════ */
 
+/* ── Tablet breakpoint ── */
+@media (max-width: 1024px) {
+  .kpi-strip { grid-template-columns: repeat(2, 1fr); }
+  .ai-forecast-grid { grid-template-columns: repeat(2, 1fr); }
+  .ai-rewrites-grid { grid-template-columns: 1fr; }
+  .ca-grid { grid-template-columns: 1fr; }
+  .wow-cards { grid-template-columns: repeat(2, 1fr); }
+  .ai-fc-signals { grid-template-columns: 1fr; }
+}
+
 @media (max-width: 640px) {
   .topbar { padding: var(--space-sm); }
   .logo-text { display: none; }
@@ -3616,6 +3626,63 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
   bottom: calc(var(--space-md) + 30px);
   right: var(--space-md);
   z-index: 999;
+}
+
+/* ── Skip to content (a11y) ── */
+.skip-link {
+  position: absolute;
+  top: -100%;
+  left: var(--space-sm);
+  background: var(--accent);
+  color: #fff;
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-sm);
+  z-index: 10000;
+  font-size: var(--text-sm);
+}
+.skip-link:focus {
+  top: var(--space-sm);
+}
+
+/* ── Trend chart hover dots ── */
+.trend-hover-dot {
+  cursor: pointer;
+  transition: r 0.15s ease;
+}
+.trend-hover-dot:hover {
+  r: 4;
+  fill: var(--accent);
+  opacity: 0.8;
+}
+
+/* ── Severity color contrast fix (WCAG AA) ── */
+.sev-medium, .mm-type-commercial {
+  color: #92400e; /* darker amber for AA contrast on light backgrounds */
+}
+[data-theme="dark"] .sev-medium,
+[data-theme="dark"] .mm-type-commercial {
+  color: #fbbf24; /* brighter amber on dark backgrounds */
+}
+
+/* ── Focus visible outlines (keyboard navigation) ── */
+.nav-tab:focus-visible,
+.icon-btn:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ── Live region for dynamic content ── */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 @media (max-width: 640px) {

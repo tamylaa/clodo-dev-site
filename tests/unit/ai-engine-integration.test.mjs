@@ -299,6 +299,7 @@ describe('API AI Routes (/api/ai/*)', () => {
       generatedAt: '2025-01-01T00:00:00Z'
     }))
     return {
+      ADMIN_TOKEN: 'test-admin-token',
       KV_ANALYTICS: makeKV(store),
       KV_NOTIFICATIONS: makeKV(),
       KV_HISTORY: makeKV(),
@@ -342,7 +343,7 @@ describe('API AI Routes (/api/ai/*)', () => {
     const env = makeEnv({ AI_ENGINE: sb })
     const req = new Request('http://localhost/api/ai/chat', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer test-admin-token' },
       body: JSON.stringify({})
     })
     const res = await worker.fetch(req, env, {})
@@ -353,7 +354,7 @@ describe('API AI Routes (/api/ai/*)', () => {
     const env = makeEnv()
     const req = new Request('http://localhost/api/ai/chat', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer test-admin-token' },
       body: JSON.stringify({ message: 'Hello' })
     })
     const res = await worker.fetch(req, env, {})
@@ -371,7 +372,7 @@ describe('API AI Routes (/api/ai/*)', () => {
     const env = makeEnv({ AI_ENGINE: sb })
     const req = new Request('http://localhost/api/ai/chat', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer test-admin-token' },
       body: JSON.stringify({ message: 'How is my traffic?' })
     })
     const res = await worker.fetch(req, env, {})

@@ -154,7 +154,7 @@ describe('API endpoint integration', () => {
     // Mark viewed
     const v = await callWorker(env, '/api/actions/view/e2e-rec-1', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer test-admin-token' },
       body: JSON.stringify({ contact: 'e2e' })
     })
     expect(v.status).toBe(200)
@@ -162,7 +162,7 @@ describe('API endpoint integration', () => {
     // Act
     const a = await callWorker(env, '/api/actions/act/e2e-rec-1', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer test-admin-token' },
       body: JSON.stringify({ type: 'manual', description: 'done' })
     })
     expect(a.status).toBe(200)
@@ -170,7 +170,7 @@ describe('API endpoint integration', () => {
     // Complete
     const c = await callWorker(env, '/api/actions/complete/e2e-rec-1', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer test-admin-token' },
       body: JSON.stringify({ notes: 'finished', completedAt: new Date().toISOString() })
     })
     expect(c.status).toBe(200)

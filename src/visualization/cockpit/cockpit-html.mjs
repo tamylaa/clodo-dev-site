@@ -81,34 +81,37 @@ export function buildCockpitHTML(d) {
 </head>
 <body>
 
+<a href="#view-pulse" class="skip-link">Skip to main content</a>
+<div id="live-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
 <!-- ═══════ TOP BAR ═══════ -->
-<header class="topbar">
+<header class="topbar" role="banner">
   <div class="topbar-left">
-    <span class="logo">◉</span>
+    <span class="logo" aria-hidden="true">◉</span>
     <span class="logo-text">Visibility Cockpit</span>
     <span class="site-badge" title="${esc(meta.siteUrl)}">${esc(meta.siteDomain)}</span>
   </div>
-  <nav class="topbar-nav">
-    <button class="nav-tab active" data-view="pulse" onclick="switchView('pulse')">
-      <span class="nav-icon">◎</span> Pulse
+  <nav class="topbar-nav" role="tablist" aria-label="Dashboard views">
+    <button class="nav-tab active" data-view="pulse" onclick="switchView('pulse')" role="tab" aria-selected="true" aria-controls="view-pulse" id="tab-pulse">
+      <span class="nav-icon" aria-hidden="true">◎</span> Pulse
     </button>
-    <button class="nav-tab" data-view="action" onclick="switchView('action')">
-      <span class="nav-icon">▶</span> Action
+    <button class="nav-tab" data-view="action" onclick="switchView('action')" role="tab" aria-selected="false" aria-controls="view-action" id="tab-action">
+      <span class="nav-icon" aria-hidden="true">▶</span> Action
     </button>
-    <button class="nav-tab" data-view="explore" onclick="switchView('explore')">
-      <span class="nav-icon">◈</span> Explore
+    <button class="nav-tab" data-view="explore" onclick="switchView('explore')" role="tab" aria-selected="false" aria-controls="view-explore" id="tab-explore">
+      <span class="nav-icon" aria-hidden="true">◈</span> Explore
     </button>
-    <button class="nav-tab" data-view="ai" onclick="switchView('ai')">
-      <span class="nav-icon">⬡</span> AI
+    <button class="nav-tab" data-view="ai" onclick="switchView('ai')" role="tab" aria-selected="false" aria-controls="view-ai" id="tab-ai">
+      <span class="nav-icon" aria-hidden="true">⬡</span> AI
     </button>
   </nav>
   <div class="topbar-right">
-    ${aiEngineStatus?.available ? '<span class="ai-status-dot ai-online" title="AI Engine connected via ' + esc(aiEngineStatus.connectionMethod || 'http') + '">⬡ AI</span>' : '<span class="ai-status-dot ai-offline" title="AI Engine offline">⬡ AI</span>'}
-    <button class="icon-btn" onclick="triggerContentCrawl()" title="Scan pages for SEO issues">🔍</button>
-    <button class="icon-btn" onclick="triggerRefresh()" title="Pull fresh data & re-analyze">⟳</button>
-    <button class="icon-btn" onclick="openExportMenu()" title="Export / Share">↗</button>
-    <button class="icon-btn" onclick="toggleCockpitTheme()" title="Toggle dark mode">◐</button>
-    <a href="/dashboard" class="icon-btn" title="Full dashboard (advanced)">⊞</a>
+    ${aiEngineStatus?.available ? '<span class="ai-status-dot ai-online" title="AI Engine connected via ' + esc(aiEngineStatus.connectionMethod || 'http') + '" role="status">⬡ AI</span>' : '<span class="ai-status-dot ai-offline" title="AI Engine offline" role="status">⬡ AI</span>'}
+    <button class="icon-btn" onclick="triggerContentCrawl()" title="Scan pages for SEO issues" aria-label="Scan pages">🔍</button>
+    <button class="icon-btn" onclick="triggerRefresh()" title="Pull fresh data & re-analyze" aria-label="Refresh data">⟳</button>
+    <button class="icon-btn" onclick="openExportMenu()" title="Export / Share" aria-label="Export">↗</button>
+    <button class="icon-btn" onclick="toggleCockpitTheme()" title="Toggle dark mode" aria-label="Toggle dark mode">◐</button>
+    <a href="/dashboard" class="icon-btn" title="Full dashboard (advanced)" aria-label="Full dashboard">⊞</a>
   </div>
 </header>
 
@@ -117,7 +120,7 @@ export function buildCockpitHTML(d) {
      Layer 1: Glanceable overview (always visible)
      Layer 2: Dig deeper sections (collapsed by default)
      ═══════════════════════════════════════════════════════════════ -->
-<main class="view view-pulse active" id="view-pulse">
+<main class="view view-pulse active" id="view-pulse" role="tabpanel" aria-labelledby="tab-pulse">
 
   <!-- ─── LAYER 1: The 5-Second Scan ─── -->
 
@@ -674,7 +677,7 @@ export function buildCockpitHTML(d) {
      Default: Dashboard showing active, completed, and ready priorities
      Active: Step-by-step guided task flow (unchanged)
      ═══════════════════════════════════════════════════════════════ -->
-<main class="view view-action" id="view-action">
+<main class="view view-action" id="view-action" role="tabpanel" aria-labelledby="tab-action" aria-hidden="true">
   <div class="action-empty" id="action-empty">
     <div class="action-dashboard">
 
@@ -833,7 +836,7 @@ export function buildCockpitHTML(d) {
      Card-based discovery: each section has a hook summary
      that expands to reveal full analysis + "so what" action link
      ═══════════════════════════════════════════════════════════════ -->
-<main class="view view-explore" id="view-explore">
+<main class="view view-explore" id="view-explore" role="tabpanel" aria-labelledby="tab-explore" aria-hidden="true">
 
   <section class="explore-header">
     <h2>Understand Your Audience</h2>
@@ -1182,7 +1185,7 @@ export function buildCockpitHTML(d) {
 
 
 <!-- ═══════ AI VIEW ═══════ -->
-<main class="view view-ai" id="view-ai">
+<main class="view view-ai" id="view-ai" role="tabpanel" aria-labelledby="tab-ai" aria-hidden="true">
 
   <!-- AI Engine Status -->
   <section class="ai-header-section">

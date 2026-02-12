@@ -335,3 +335,70 @@ describe('analyzePages', () => {
     }
   })
 })
+
+// ── Readability Scoring ─────────────────────────────────────────────
+
+describe('Readability scoring via analyzePages', () => {
+  function makeHtml(bodyText) {
+    return `<html><head><title>Test Page</title><meta name="description" content="A test page"></head><body><h1>Test</h1><p>${bodyText}</p></body></html>`
+  }
+
+  it('computes readability score for pages with enough content', async () => {
+    // ~50 simple words → should get a high readability score
+    const simpleText = 'The cat sat on the mat. It was a good day. The sun was out. The dog ran in the yard. They played all day long. The sky was blue and clear. Birds sang in the trees. It was fun to watch them play in the warm sun.'
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(makeHtml(simpleText), { status: 200, headers: { 'Content-Type': 'text/html' } })
+    )
+
+    try {
+      const result = await analyzePages(['https://example.com/simple'], { timeout: 5000 })
+      const page = result.pages[0]
+      expect(page.elements.readabilityScore).toBeTypeOf('number')
+      expect(page.elements.readabilityScore).toBeGreaterThanOrEqual(60) // simple text should be easy
+      expect(page.elements.readabilityGrade).toBeDefined()
+      expect(['very easy', 'easy', 'fairly easy', 'standard']).toContain(page.elements.readabilityGrade)
+    } finally {
+      globalThis.fetch = originalFetch
+    }
+  })
+
+  it('returns null readability for pages with too few words', async () => {
+    const shortText = 'Hello world. Short page.'
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(makeHtml(shortText), { status: 200, headers: { 'Content-Type': 'text/html' } })
+    )
+
+    try {
+      const result = await analyzePages(['https://example.com/short'], { timeout: 5000 })
+      const page = result.pages[0]
+      expect(page.elements.readabilityScore).toBeNull()
+      expect(page.elements.readabilityGrade).toBeNull()
+    } finally {
+      globalThis.fetch = originalFetch
+    }
+  })
+
+  it('detects poor readability as an SEO issue', async () => {
+    // Dense academic-style text with long sentences and complex words
+    const complexText = 'The epistemological ramifications of contemporary hermeneutical phenomenology constitute an extraordinarily multifaceted philosophical investigation into the methodological presuppositions underlying interpretive consciousness and the consequential implications for understanding intersubjective communicative praxis within institutionalized sociolinguistic frameworks. Furthermore the ontological underpinnings of transcendental idealism necessitate a comprehensive reexamination of the relationship between categorical imperatives and teleological considerations.'
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(makeHtml(complexText), { status: 200, headers: { 'Content-Type': 'text/html' } })
+    )
+
+    try {
+      const result = await analyzePages(['https://example.com/academic'], { timeout: 5000 })
+      const page = result.pages[0]
+      expect(page.elements.readabilityScore).toBeLessThan(30)
+      expect(page.elements.readabilityGrade).toBe('very difficult')
+      // Should have a readability issue
+      const readabilityIssue = page.issues.find(i => i.type === 'poor_readability')
+      expect(readabilityIssue).toBeDefined()
+      expect(readabilityIssue.severity).toBe('warning')
+    } finally {
+      globalThis.fetch = originalFetch
+    }
+  })
+})

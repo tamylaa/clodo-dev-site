@@ -27,13 +27,9 @@ export async function dispatchNotifications(env, recommendations, consolidatedDa
     errors: []
   };
 
-  // Mark recommendations as sent
-  for (const rec of recommendations) {
-    await actionTracker.updateRecommendationStatus(rec.id, {
-      status: 'sent',
-      sentAt: new Date().toISOString()
-    });
-  }
+  // NOTE: Recommendations are marked 'sent' AFTER at least one channel succeeds.
+  // Previously they were marked before dispatch, causing permanently lost recs on failure.
+  let anyChannelSucceeded = false;
 
   // Email notification
   if (contacts.email?.enabled && contacts.email?.recipient) {
@@ -65,6 +61,7 @@ export async function dispatchNotifications(env, recommendations, consolidatedDa
         provider: emailConfig.provider,
         messageId: emailResult.messageId
       };
+      anyChannelSucceeded = true;
 
       console.log(`✅ Email sent to ${contacts.email.recipient}`);
     } catch (error) {
@@ -99,6 +96,7 @@ export async function dispatchNotifications(env, recommendations, consolidatedDa
         provider: 'twilio',
         messageSid: whatsappResult.messageSid
       };
+      anyChannelSucceeded = true;
 
       console.log(`✅ WhatsApp sent to ${contacts.whatsapp.phoneNumber}`);
     } catch (error) {
@@ -127,6 +125,7 @@ export async function dispatchNotifications(env, recommendations, consolidatedDa
         channel: contacts.slack.channel || '#analytics',
         provider: 'slack'
       };
+      anyChannelSucceeded = true;
 
       console.log(`✅ Slack notification sent to ${contacts.slack.channel || '#analytics'}`);
     } catch (error) {
@@ -136,6 +135,18 @@ export async function dispatchNotifications(env, recommendations, consolidatedDa
         error: error.message
       });
     }
+  }
+
+  // Mark recommendations as sent ONLY if at least one channel succeeded
+  if (anyChannelSucceeded) {
+    for (const rec of recommendations) {
+      await actionTracker.updateRecommendationStatus(rec.id, {
+        status: 'sent',
+        sentAt: new Date().toISOString()
+      });
+    }
+  } else if (results.errors.length > 0) {
+    console.warn(`[Notification] All ${results.errors.length} channel(s) failed — recommendations NOT marked as sent (will retry next cycle)`);
   }
 
   return results;
