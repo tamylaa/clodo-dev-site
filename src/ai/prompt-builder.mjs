@@ -854,7 +854,7 @@ function buildBacklinkSection(data) {
     lines.push('');
     lines.push('Authority signals:');
     for (const sig of bl.signals) {
-      lines.push(`• ${sig.name}: ${sig.value} — ${sig.interpretation || ''}`);
+      lines.push(`• ${sig.signal || sig.name}: ${sig.description || sig.value} — ${sig.impact || sig.interpretation || ''}`);
     }
   }
 
@@ -884,7 +884,11 @@ function buildBacklinkSection(data) {
     lines.push('');
     lines.push('Authority-building recommendations:');
     for (const rec of bl.recommendations.slice(0, 5)) {
-      lines.push(`• [${rec.priority || 'medium'}] ${rec.action}`);
+      if (typeof rec === 'string') {
+        lines.push(`• ${rec}`);
+      } else {
+        lines.push(`• [${rec.priority || 'medium'}] ${rec.action}`);
+      }
     }
   }
 

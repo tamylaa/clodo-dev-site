@@ -1256,9 +1256,9 @@ export function buildCockpitHTML(d) {
           <h3 class="subsection-heading">Authority Signals</h3>
           ${d.backlinks.signals.map(sig => `
           <div class="auth-signal-row">
-            <span class="auth-signal-name">${esc(sig.name)}</span>
-            <span class="auth-signal-value">${esc(String(sig.value))}</span>
-            <span class="auth-signal-interp">${esc(sig.interpretation || '')}</span>
+            <span class="auth-signal-name">${esc(sig.signal || sig.name || '')}</span>
+            <span class="auth-signal-value">${esc(String(sig.description || sig.value || ''))}</span>
+            <span class="auth-signal-interp ${sig.impact === 'positive' ? 'auth-positive' : sig.impact === 'negative' ? 'auth-negative' : ''}">${esc(sig.impact || sig.interpretation || '')}</span>
           </div>`).join('')}
         </div>` : ''}
         ${d.backlinks.pageBottlenecks?.length ? `
@@ -1278,11 +1278,16 @@ export function buildCockpitHTML(d) {
         ${d.backlinks.recommendations?.length ? `
         <div class="authority-recs">
           <h3 class="subsection-heading" style="margin-top:var(--space-lg)">📋 Recommendations</h3>
-          ${d.backlinks.recommendations.slice(0, 4).map(rec => `
+          ${d.backlinks.recommendations.slice(0, 4).map(rec => {
+            const isString = typeof rec === 'string';
+            const action = isString ? rec : (rec.action || '');
+            const priority = isString ? 'medium' : (rec.priority || 'medium');
+            return `
           <div class="auth-rec-row">
-            <span class="auth-rec-priority" style="color:${rec.priority === 'high' ? 'var(--sev-high)' : rec.priority === 'critical' ? 'var(--sev-critical)' : 'var(--sev-medium)'}">${esc(rec.priority || 'medium')}</span>
-            <span class="auth-rec-action">${esc(rec.action)}</span>
-          </div>`).join('')}
+            <span class="auth-rec-priority" style="color:${priority === 'high' ? 'var(--sev-high)' : priority === 'critical' ? 'var(--sev-critical)' : 'var(--sev-medium)'}">${esc(priority)}</span>
+            <span class="auth-rec-action">${esc(action)}</span>
+          </div>`;
+          }).join('')}
         </div>` : ''}
         <div class="ec-so-what">
           <span class="ec-sw-icon">💡</span>

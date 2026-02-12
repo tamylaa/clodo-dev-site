@@ -60,10 +60,10 @@ describe('Prompt Builder — New Intelligence Sections', () => {
         authorityScore: 42,
         estimatedAuthority: 'medium',
         signals: [
-          { name: 'Page 1 Coverage', value: '60%', interpretation: 'Decent visibility' }
+          { signal: 'moderate_page1', description: '60% of keywords on page 1', impact: 'neutral' }
         ],
         recommendations: [
-          { priority: 'high', action: 'Build more backlinks to main pages' }
+          'Build more backlinks to main pages'
         ],
         pageBottlenecks: []
       }

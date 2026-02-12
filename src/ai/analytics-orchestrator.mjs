@@ -626,8 +626,15 @@ export class AnalyticsOrchestrator {
         .map(p => p.page);
 
       if (topUrls.length === 0) {
-        console.log('[Orchestrator] PageSpeed audit skipped — no pages with clicks');
-        return null;
+        // No pages with clicks — fall back to site URL homepage
+        const siteUrl = this.env.SITE_URL;
+        if (siteUrl) {
+          console.log('[Orchestrator] PageSpeed: no clicked pages — auditing site homepage');
+          topUrls.push(siteUrl);
+        } else {
+          console.log('[Orchestrator] PageSpeed audit skipped — no pages with clicks and no SITE_URL');
+          return null;
+        }
       }
 
       const result = await runPageSpeedAudit(topUrls, {
