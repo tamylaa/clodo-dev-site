@@ -70,6 +70,8 @@ export class PredictiveAnalyticsService {
             }
 
             if (aiForecasts) {
+              // Enrich AI forecasts with narrative insights derived from stats
+              this._enrichWithInsights(aiForecasts);
               console.log(`[PredictiveAnalytics] ✓ AI Engine smart forecast received (${forecastDays} days)`);
             }
           }
@@ -432,6 +434,113 @@ export class PredictiveAnalyticsService {
       const priorityOrder = { critical: 3, high: 2, medium: 1, low: 0 };
       return priorityOrder[b.priority] - priorityOrder[a.priority];
     });
+  }
+
+  /**
+   * Enrich AI Engine forecast response with narrative insights.
+   *
+   * The AI Engine returns Claude-powered insights (overallOutlook, risks,
+   * opportunities) nested inside `forecast`, but the dashboard expects them
+   * at the top level of `aiForecasts`.  This method:
+   *
+   * 1) Promotes Claude's insights from `forecast` to the top level (preferred)
+   * 2) Falls back to stats-based generation when Claude insights are absent
+   *
+   * Zero additional API cost in either case.
+   */
+  _enrichWithInsights(aiForecasts) {
+    if (!aiForecasts) return;
+
+    // ── Step 1: Promote Claude insights from nested forecast object ───
+    const nested = aiForecasts.forecast;
+    if (nested?.overallOutlook && !aiForecasts.overallOutlook) {
+      aiForecasts.overallOutlook = nested.overallOutlook;
+    }
+    if (nested?.risks?.length && !aiForecasts.risks?.length) {
+      aiForecasts.risks = nested.risks;
+    }
+    if (nested?.opportunities?.length && !aiForecasts.opportunities?.length) {
+      aiForecasts.opportunities = nested.opportunities;
+    }
+
+    // If we got Claude's insights, we're done — they're superior
+    if (aiForecasts.overallOutlook) return;
+
+    // ── Step 2: Fallback — generate from stats ────────────────────
+    const stats = aiForecasts?.stats;
+    if (!stats) return;
+
+    const imp = stats.impressions || {};
+    const clk = stats.clicks || {};
+    const ctr = stats.ctr || {};
+    const pos = stats.position || {};
+
+    // ── Overall Outlook ───────────────────────────────────────────
+    const parts = [];
+
+    if (imp.direction === 'rising' && imp.weekOverWeek > 0) {
+      parts.push(`Impressions are rising (+${imp.weekOverWeek.toFixed(1)}% WoW) at ${Math.round(imp.current)}/day`);
+    } else if (imp.direction === 'falling') {
+      parts.push(`Impressions are declining (${imp.weekOverWeek?.toFixed(1)}% WoW) at ${Math.round(imp.current)}/day`);
+    } else {
+      parts.push(`Impressions are stable at ~${Math.round(imp.current || imp.mean || 0)}/day`);
+    }
+
+    if (pos.current && pos.current < pos.mean) {
+      parts.push(`position has improved to ${pos.current.toFixed(1)} (avg was ${pos.mean.toFixed(1)})`);
+    } else if (pos.current > pos.mean) {
+      parts.push(`position has slipped to ${pos.current.toFixed(1)} (avg was ${pos.mean.toFixed(1)})`);
+    }
+
+    if (clk.current === 0 && imp.current > 50) {
+      parts.push('but clicks remain at zero — CTR optimization is critical');
+    } else if (ctr.current > 0 && ctr.current < 0.02) {
+      parts.push(`CTR is low at ${(ctr.current * 100).toFixed(2)}%`);
+    }
+
+    aiForecasts.overallOutlook = parts.join(', ') + '.';
+
+    // ── Risks ─────────────────────────────────────────────────────
+    const risks = [];
+
+    if (clk.current === 0 && imp.current > 0) {
+      risks.push('Zero clicks despite visible impressions — titles/descriptions may not be compelling');
+    }
+    if (pos.direction === 'rising' || pos.weekOverWeek > 2) {
+      risks.push(`Position trending worse (${pos.direction}, +${(pos.weekOverWeek || 0).toFixed(1)}% WoW) — rankings slipping`);
+    }
+    if (imp.direction === 'falling' && (imp.weekOverWeek || 0) < -5) {
+      risks.push(`Impression volume dropping ${imp.weekOverWeek.toFixed(1)}% week-over-week`);
+    }
+    if (pos.stdDev > 5) {
+      risks.push('High position volatility — rankings are unstable across queries');
+    }
+    if (imp.current > 100 && ctr.max < 0.02) {
+      risks.push('CTR has never exceeded 2% — possible search intent mismatch');
+    }
+
+    aiForecasts.risks = risks;
+
+    // ── Opportunities ─────────────────────────────────────────────
+    const opps = [];
+
+    if (imp.direction === 'rising') {
+      opps.push('Impressions are growing — good time to optimize titles for clicks');
+    }
+    if (pos.current < 15 && pos.current > 5) {
+      opps.push(`Position ${pos.current.toFixed(1)} is within striking distance of page 1 top spots`);
+    }
+    if (pos.current <= 5) {
+      opps.push(`Ranking in top 5 — focus on rich snippets and CTR to convert visibility to traffic`);
+    }
+    if (clk.current === 0 && imp.current > 50) {
+      opps.push('Even a 1% CTR at current impressions would yield meaningful click volume');
+    }
+    if (imp.slope > 0 && pos.current < pos.mean) {
+      opps.push('Both visibility and position are improving — momentum is on your side');
+    }
+
+    aiForecasts.opportunities = opps;
   }
 
   /**
