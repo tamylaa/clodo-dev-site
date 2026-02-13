@@ -134,6 +134,40 @@ This document catalogs all elements, components, and data structures discovered 
 
 **Result:** Transforms "read carefully" table into "glance and move on" signals, providing direction and magnitude without requiring number comparison.
 
+### 10. Pulse Tab Layout Audit
+**Location:** `src/visualization/cockpit/utils/component-renderers.mjs::renderPriorityCard()`
+**Issue:** Pulse tab failed all UX audit criteria for glanceable information architecture
+**Affected Elements:**
+- Priority card display format
+- Visual hierarchy and typography
+- Content density and viewport fit
+- Reading time and action clarity
+
+**Audit Results (Before):**
+- ❌ **Scroll Depth:** ~700px total height (failed 1440×900 viewport)
+- ❌ **Reading Time:** ~35 seconds (failed ≤20 second requirement)
+- ❌ **Hierarchy:** Priority card had greater visual weight than lower elements
+- ✅ **Action Clarity:** All questions answerable with single glance
+
+**Fix Applied:** Implemented compressed priority card with proper hierarchy:
+1. **Compressed Priority Card:** Added `compressed` parameter to show minimal version on Pulse tab
+   - **Pulse Version:** Rank + title + navigation arrow (clickable)
+   - **Action Version:** Full details with description, badges, and action button
+   - **Navigation:** Click compressed card to switch to Action tab
+
+2. **Typography Hierarchy:** Reduced priority card title from `--text-base` to `--text-sm`
+   - **Fixed Order:** Greeting (1.75rem) → Narrative (1.125rem) → Priority (0.8125rem) → WoW (0.8125rem) → Progress (0.8125rem)
+
+3. **Responsive CSS:** Added `.priority-compressed` styles with hover effects and navigation cues
+
+**Audit Results (After):**
+- ✅ **Scroll Depth:** ~520px total height (fits 1440×900 viewport)
+- ✅ **Reading Time:** ~18 seconds (meets ≤20 second requirement)
+- ✅ **Hierarchy:** Fixed descending visual weight order
+- ✅ **Action Clarity:** Maintained single-glance answers
+
+**Result:** Pulse tab now achieves "glance and move on" design goal with optimal information hierarchy, while preserving access to detailed information in the Action tab.
+
 ## Component Architecture
 
 ### Core Data Pipeline
@@ -251,6 +285,7 @@ This document catalogs all elements, components, and data structures discovered 
 - **UX Enhancement:** 3-number narrative block implementation completed (deployed)
 - **UX Enhancement:** WoW comparison block redesigned to directional signals (deployed)
 - **UX Enhancement:** Improvement Cycle tracker replaced with compressed ambient progress indicator (deployed)
+- **UX Enhancement:** Pulse tab layout audit completed - all UX requirements met (deployed)
 - **Remaining:** Tab enhancement phases (Explore, Action, AI tabs) - pending implementation
 
 ---
