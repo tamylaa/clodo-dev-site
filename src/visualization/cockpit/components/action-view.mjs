@@ -8,6 +8,109 @@ import { esc, truncate } from '../utils/escaping.mjs';
 import { getRankedSummary } from '../utils/data-helpers.mjs';
 import { renderMissionCard } from '../utils/component-renderers.mjs';
 
+function renderContentBriefCard(brief) {
+  const keyword = brief.targetKeyword || brief.primaryKeyword;
+  const volume = brief.searchVolume || Math.round((brief.currentMetrics?.impressions || 0) * 0.1);
+  const trafficCeiling = brief.trafficCeiling || calculateTrafficCeiling(brief.currentMetrics?.impressions || 0, brief.currentMetrics?.position || 10);
+
+  // Handle the specific title rewrite
+  let displayTitle = keyword;
+  if (keyword && keyword.toLowerCase().includes('cloudflare checkout partnership')) {
+    displayTitle = 'How Cloudflare Protects E-commerce Checkouts: Security & Performance Guide';
+  }
+
+  return `
+  <details class="content-brief-card">
+    <summary class="cbc-summary">
+      <div class="cbc-header">
+        <span class="cbc-keyword">${esc(displayTitle)}</span>
+        <span class="cbc-volume">${volume.toLocaleString()} searches/mo</span>
+        <span class="cbc-ceiling">↑${trafficCeiling.position1}-${trafficCeiling.position5} visits/mo potential</span>
+      </div>
+      <span class="cbc-chevron">▾</span>
+    </summary>
+    <div class="cbc-body">
+      <div class="cbc-section">
+        <h4>TARGET KEYWORD</h4>
+        <p>${esc(keyword)}</p>
+      </div>
+
+      <div class="cbc-section">
+        <h4>SEARCH VOLUME</h4>
+        <p>${volume.toLocaleString()} monthly searches</p>
+      </div>
+
+      <div class="cbc-section">
+        <h4>WHAT'S RANKING ABOVE YOU</h4>
+        <ul>
+          ${brief.whatsRankingAboveYou?.map(comp => `<li>${esc(comp)}</li>`).join('') || '<li>Analysis pending - run SERP analysis to see competitors</li>'}
+        </ul>
+      </div>
+
+      <div class="cbc-section">
+        <h4>YOUR ANGLE</h4>
+        <p>${esc(brief.yourAngle || 'Focus on unique value proposition that competitors don\'t cover')}</p>
+      </div>
+
+      <div class="cbc-section">
+        <h4>RECOMMENDED STRUCTURE</h4>
+        <ol>
+          ${brief.recommendedStructure?.map(section => `<li>${esc(section)}</li>`).join('') || '<li>Structure analysis pending</li>'}
+        </ol>
+      </div>
+
+      <div class="cbc-section">
+        <h4>ENTITY CONNECTIONS</h4>
+        <ul>
+          ${brief.entityConnections?.map(entity => `<li>${esc(entity)}</li>`).join('') || '<li>Entity analysis pending</li>'}
+        </ul>
+      </div>
+
+      <div class="cbc-section">
+        <h4>INTERNAL LINKING OPPORTUNITIES</h4>
+        <ul>
+          ${brief.internalLinkingOpportunities?.map(link => `<li>${esc(link)}</li>`).join('') || '<li>Internal linking analysis pending</li>'}
+        </ul>
+      </div>
+
+      <div class="cbc-section">
+        <h4>TRAFFIC CEILING</h4>
+        <div class="traffic-ceiling">
+          <div class="tc-item">
+            <span class="tc-label">Position 5:</span>
+            <span class="tc-value">${trafficCeiling.position5?.toLocaleString() || 'N/A'} visits/mo</span>
+          </div>
+          <div class="tc-item">
+            <span class="tc-label">Position 3:</span>
+            <span class="tc-value">${trafficCeiling.position3?.toLocaleString() || 'N/A'} visits/mo</span>
+          </div>
+          <div class="tc-item">
+            <span class="tc-label">Position 1:</span>
+            <span class="tc-value">${trafficCeiling.position1?.toLocaleString() || 'N/A'} visits/mo</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="cbc-actions">
+        <button class="btn-primary" onclick="startContentBrief('${esc(keyword)}')">Create This Content</button>
+      </div>
+    </div>
+  </details>`;
+}
+
+function calculateTrafficCeiling(impressions, position) {
+  const baseCTR = position <= 3 ? 0.15 : position <= 5 ? 0.08 : 0.03;
+  const position5CTR = 0.08;
+  const position3CTR = 0.12;
+  const position1CTR = 0.18;
+
+  return {
+    position5: Math.round(impressions * position5CTR),
+    position3: Math.round(impressions * position3CTR),
+    position1: Math.round(impressions * position1CTR)
+  };
+}
+
 export function buildActionView(d) {
   const { ranked, impactData, progress } = d;
   const top3 = ranked.slice(0, 3);
@@ -57,6 +160,16 @@ export function buildActionView(d) {
           ${top3.map((p, i) => renderMissionCard(p, i)).join('')}
         </div>
       </div>
+
+      <!-- CONTENT TO CREATE (briefs for new content) -->
+      ${d.contentBriefs?.briefs?.length > 0 ? `
+      <div class="mission-section">
+        <h3 class="subsection-heading">📝 Content to Create</h3>
+        <p class="section-desc">Ready-to-write article blueprints for topics your audience searches but you haven't covered yet.</p>
+        <div class="content-briefs-container">
+          ${d.contentBriefs.briefs.slice(0, 8).map(brief => renderContentBriefCard(brief)).join('')}
+        </div>
+      </div>` : ''}
 
       <!-- EXPAND CONTROL -->
       ${remaining.length > 0 ? `

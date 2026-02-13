@@ -220,7 +220,13 @@ This document catalogs all elements, components, and data structures discovered 
   pageDetails: PageDetail[],
   status: 'generated' | 'acted' | 'completed' | 'dismissed',
   actions: string[],
-  evidence: string
+  evidence: string,
+  // Outcome Preview Fields (added for task detail views)
+  projectedOutcome: string,  // Estimated clicks/impressions gained
+  confidence: string,        // Confidence percentage as string
+  whatDoneLooksLike: string, // Completion description
+  reversibility: string,     // Reversibility indicator with 3 states
+  requiresConfirmation: boolean  // Whether task requires confirmation
 }
 ```
 
@@ -273,6 +279,30 @@ This document catalogs all elements, components, and data structures discovered 
 - **Implementation Timeline:** 4-week phased approach
 - **Success Criteria:** Each tab has clear, focused purpose with no content loss
 
+### 11. Content Briefs Redesign and Relocation
+**Location:** `src/analysis/content-briefs.mjs::generateNewBriefStructure()`
+**Issue:** Briefs moved from Explore to Action tab with complete structure redesign
+**New Structure Fields:**
+- `whatsRankingAboveYou`: Array of competitor analysis strings
+- `yourAngle`: Intent-specific unique content angle
+- `recommendedStructure`: Array of section headings tailored to intent type
+- `entityConnections`: Array of semantic entity connections
+- `internalLinkingOpportunities`: Array of internal linking suggestions
+- `trafficCeiling`: Calculated maximum traffic potential number
+
+**Intent-Based Structures:**
+- **Transactional:** Implementation-focused sections (requirements, integration, ROI)
+- **Commercial:** Comparison-focused sections (features, pricing, decision framework)
+- **Informational:** Educational sections (concepts, best practices, resources)
+- **Navigational:** Reference sections (getting started, configuration, troubleshooting)
+
+**UI Changes:**
+- `src/visualization/cockpit/components/action-view.mjs`: Added `renderContentBriefCard()` and `calculateTrafficCeiling()`
+- `src/visualization/cockpit/components/explore-view.mjs`: Removed brief rendering logic
+- Card-based presentation with collapsible sections in Action tab
+
+**Status:** ✅ Redesigned and relocated - fully deterministic with no AI integration
+
 ## Audit Timeline
 - **Started:** Comprehensive data integrity audit
 - **Issue 1 Fixed:** Word count calculation (deployed)
@@ -286,7 +316,8 @@ This document catalogs all elements, components, and data structures discovered 
 - **UX Enhancement:** WoW comparison block redesigned to directional signals (deployed)
 - **UX Enhancement:** Improvement Cycle tracker replaced with compressed ambient progress indicator (deployed)
 - **UX Enhancement:** Pulse tab layout audit completed - all UX requirements met (deployed)
-- **Remaining:** Tab enhancement phases (Explore, Action, AI tabs) - pending implementation
+- **UX Enhancement:** Action tab redesigned with daily mission view (deployed)
+- **Remaining:** Tab enhancement phases (Explore, AI tabs) - pending implementation
 
 ---
 *Updated from audit findings on February 13, 2026*

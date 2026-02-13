@@ -18,7 +18,7 @@ export function buildExploreView(d) {
   const mismatched = buildMismatchCard(mismatches);
   const vitals = buildVitalsCard(d.pageSpeed);
   const authority = buildAuthorityCard(d.backlinks);
-  const briefs = buildBriefsCard(d.contentBriefs);
+  const briefs = ''; // Moved to Action tab
 
   return `<!-- ═══════════════════════════════════════════════════════════════
      EXPLORE VIEW — Data Laboratory
@@ -118,9 +118,6 @@ export function buildExploreView(d) {
 
     <!-- Domain Authority & Backlinks -->
     ${authority}
-
-    <!-- Content Briefs — Gaps to Fill -->
-    ${briefs}
 
   </div><!-- end explore-cards -->
 

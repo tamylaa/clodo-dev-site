@@ -460,7 +460,12 @@ function buildCTRCrisisInsight(totalImpressions, consolidatedData, lookups) {
       whatToDo: buildPageWhatToDo(pagePath, topKeyword, content),
       projectedClicks,
       effort: issueCount > 5 ? 'medium' : 'low',
-      effortTime: issueCount > 5 ? '30-60 min per page' : '15 min per page'
+      effortTime: issueCount > 5 ? '30-60 min per page' : '15 min per page',
+      projectedOutcome: `estimated +${projectedClicks} clicks/month from this page`,
+      confidence: '75%',
+      whatDoneLooksLike: 'When finished, this page will appear more compelling in search results and attract more clicks.',
+      reversibility: '✓ Easily reversible — you can undo title/description changes anytime',
+      requiresConfirmation: false
     };
   });
 
@@ -473,8 +478,8 @@ function buildCTRCrisisInsight(totalImpressions, consolidatedData, lookups) {
   return {
     id: 'insight-ctr-crisis',
     severity: 'critical',
-    title: 'Fix Your Search Snippets — You\'re Invisible Despite Ranking',
-    why: `Google is showing your pages ${totalImpressions.toLocaleString()} times but nobody clicks. This is a multi-factor problem — titles, descriptions, structured data, content quality, and more all affect click-through rate.${issueTypeSummary} Below are your highest-impression pages with zero clicks — fix these first.`,
+    title: 'You appear in search but no one clicks — fix what they see first',
+    why: `Google shows your pages ${totalImpressions.toLocaleString()} times but nobody clicks. People see your titles and descriptions but aren't compelled to visit — this costs you thousands of potential customers every month.${issueTypeSummary} These are your highest-traffic pages that need immediate attention.`,
     actions: pageDetails.length > 0
       ? pageDetails.map(p => `${p.path}: ${p.impressions} impressions, 0 clicks — ${p.issueTypes.length} issue areas: ${p.issueTypes.join(', ')}`)
       : [
@@ -487,6 +492,11 @@ function buildCTRCrisisInsight(totalImpressions, consolidatedData, lookups) {
           'Study the top-ranking competitors for your keywords — what do their snippets look like?'
         ],
     evidence: `${totalImpressions.toLocaleString()} impressions, 0 clicks, 0.0% CTR across all pages and all countries`,
+    projectedOutcome: `estimated +${Math.round(totalImpressions * 0.05)} clicks/month`,
+    confidence: '75%',
+    whatDoneLooksLike: 'When finished, your search snippets will be more compelling and click-worthy, typically within 1-2 days.',
+    reversibility: '✓ Easily reversible — you can undo title/description changes anytime',
+    requiresConfirmation: false,
     pageDetails
   };
 }
@@ -557,7 +567,12 @@ function buildPage1KeywordsInsight(page1NoClicks, lookups) {
       whatToDo: buildPageWhatToDo(pagePath, topKw, content, { includeKeywordCount: kwsSorted.length, keywords: kwsSorted }),
       projectedClicks,
       effort: 'low',
-      effortTime: '15 min per page'
+      effortTime: '15 min per page',
+      projectedOutcome: `estimated +${projectedClicks} clicks/month from this page`,
+      confidence: '80%',
+      whatDoneLooksLike: 'When finished, this page will appear more compelling in search results and attract clicks from these high-value keywords.',
+      reversibility: '✓ Easily reversible — you can undo title/description changes anytime',
+      requiresConfirmation: false
     };
   });
 
@@ -567,12 +582,17 @@ function buildPage1KeywordsInsight(page1NoClicks, lookups) {
   return {
     id: 'insight-page1-keywords',
     severity: 'high',
-    title: `${page1NoClicks.length} Page-1 Keywords on ${pageCount} Page${pageCount !== 1 ? 's' : ''} Getting Zero Clicks`,
-    why: `You have <strong>${page1NoClicks.length} keywords</strong> ranking on page 1 across <strong>${pageCount} page${pageCount !== 1 ? 's' : ''}</strong> — all with zero clicks. Below is each page with ALL its ranking keywords and ALL detected issues (titles, descriptions, schema, images, linking, content depth). Estimated <strong>${totalProjectedClicks} clicks/month</strong> achievable.`,
+    title: `You're on page 1 for ${page1NoClicks.length} searches — but no one is clicking. Fix the headline.`,
+    why: `You rank in the top 10 results for ${page1NoClicks.length} searches across ${pageCount} page${pageCount !== 1 ? 's' : ''} — but people scroll past you. Your titles and descriptions aren't compelling enough to win the click. Fix these and you'll capture the traffic you deserve.`,
     actions: pageDetails.map(p =>
       `${p.path} (${p.keywords.length} keyword${p.keywords.length !== 1 ? 's' : ''}, ${p.impressions} imp) — ${p.currentTitle ? 'rewrite title to be more compelling' : 'add title targeting "' + p.keywords[0].query + '"'}`
     ),
     evidence: `${page1NoClicks.length} page-1 keywords across ${pageCount} pages, ${page1NoClicks.reduce((s, p) => s + p.x, 0)} total impressions, 0 clicks. Estimated ${totalProjectedClicks} clicks/month achievable.`,
+    projectedOutcome: `estimated +${totalProjectedClicks} clicks/month`,
+    confidence: '80%',
+    whatDoneLooksLike: 'When finished, these pages will appear more compelling in search results and capture clicks from high-value page-1 positions.',
+    reversibility: '✓ Easily reversible — you can undo title/description changes anytime',
+    requiresConfirmation: false,
     pageDetails,
     totalProjectedClicks
   };
@@ -622,18 +642,28 @@ function buildCriticalPagesInsight(criticalPages, lookups) {
       whatToDo: buildPageWhatToDo(pagePath, topKeyword, content),
       projectedClicks,
       effort: issueCount > 5 ? 'high' : 'medium',
-      effortTime: issueCount > 5 ? '1-2 hours' : '30 min – 1 hour'
+      effortTime: issueCount > 5 ? '1-2 hours' : '30 min – 1 hour',
+      projectedOutcome: `estimated +${Math.round(projectedClicks * 0.3)} clicks/month`,
+      confidence: '70%',
+      whatDoneLooksLike: 'When finished, this page will have comprehensive fixes across content, technical, and SEO issues, typically improving position and click-through rates within 1-2 weeks.',
+      reversibility: '✓ Easily reversible — you can undo any changes to titles, descriptions, or content anytime',
+      requiresConfirmation: false
     };
   });
 
   return {
     id: 'insight-critical-pages',
     severity: 'high',
-    title: `${criticalPages.length} Pages Need Urgent Attention`,
-    why: `These pages are underperforming significantly — the issues go beyond just titles and descriptions. Below are the specific pages with ALL their problems identified.`,
+    title: `${criticalPages.length} pages underperforming across multiple signals — these need a full review`,
+    why: `These pages have multiple issues beyond just titles and descriptions — content quality, technical problems, and user experience all need attention. Each page below has been flagged for comprehensive review and fixes.`,
     actions: pageDetails.map(p => `${p.path}: ${p.problem} (${p.issueCount} fixes needed)`),
     evidence: `${criticalPages.length} pages flagged as critical based on position trends, CTR, and impression volume`,
-    pageDetails
+    pageDetails,
+    projectedOutcome: `estimated +${pageDetails.reduce((sum, p) => sum + Math.round(p.projectedClicks * 0.3), 0)} clicks/month`,
+    confidence: '70%',
+    whatDoneLooksLike: 'When finished, these critical pages will have comprehensive fixes across content, technical, and SEO issues, typically improving position and click-through rates within 1-2 weeks.',
+    reversibility: '✓ Easily reversible — you can undo any changes to titles, descriptions, or content anytime',
+    requiresConfirmation: false
   };
 }
 
@@ -688,20 +718,30 @@ function buildIntentMismatchInsight(harvestOpps, lookups) {
       problem: `Top-3 but zero clicks: ${diagnosisReasons.join(', ')}`,
       whatToDo,
       effort: 'medium',
-      effortTime: '30-60 min'
+      effortTime: '30-60 min',
+      projectedOutcome: `estimated +${Math.round(projectedClicks * 0.4)} clicks/month`,
+      confidence: '75%',
+      whatDoneLooksLike: 'When finished, your search snippets will be more compelling and click-worthy, typically within 1-2 days.',
+      reversibility: '✓ Easily reversible — you can undo title/description changes anytime',
+      requiresConfirmation: false
     };
   });
 
   return {
     id: 'insight-intent-mismatch',
     severity: 'medium',
-    title: 'Top-3 Rankings Not Converting to Clicks',
-    why: `You have ${harvestOpps.length} keywords in the top 3 positions that aren't generating clicks. This is usually caused by multiple factors: weak snippets, missing structured data (FAQ/star ratings), content-intent mismatch, or competitors having richer search features.`,
+    title: 'You rank in the top 3 but still get no clicks — the snippet needs work',
+    why: `You appear in the top 3 results for ${harvestOpps.length} searches but people aren't clicking. Your search snippets (titles, descriptions, and features) aren't compelling enough compared to competitors. Small improvements here can capture significant traffic.`,
     actions: pageDetails.map(p =>
       `${p.path} → "${p.query}" at #${p.position.toFixed(0)} — ${p.problem}`
     ),
     evidence: `${harvestOpps.length} top-3 keywords: ${harvestOpps.slice(0, 3).map(p => `"${p.query}"`).join(', ')}`,
-    pageDetails
+    pageDetails,
+    projectedOutcome: `estimated +${pageDetails.reduce((sum, p) => sum + Math.round(p.projectedClicks * 0.4), 0)} clicks/month`,
+    confidence: '75%',
+    whatDoneLooksLike: 'When finished, your search snippets will be more compelling and click-worthy, typically within 1-2 days.',
+    reversibility: '✓ Easily reversible — you can undo title/description changes anytime',
+    requiresConfirmation: false
   };
 }
 
@@ -775,20 +815,30 @@ function buildStrikingDistanceInsight(strikingDistance, lookups) {
       problem: `"${p.query}" at pos ${p.y.toFixed(1)} — ${gap} positions from page 1`,
       whatToDo,
       effort: p.y <= 15 ? 'low' : 'medium',
-      effortTime: p.y <= 15 ? '1-2 hours of content work' : '2-5 hours of content + link building'
+      effortTime: p.y <= 15 ? '1-2 hours of content work' : '2-5 hours of content + link building',
+      projectedOutcome: `estimated +${Math.round(estimateClicksFromPosition(8, p.x) * 0.6)} clicks/month`,
+      confidence: '65%',
+      whatDoneLooksLike: 'When finished, this page will rank on page 1 for this keyword, capturing the 90% of clicks that page 1 gets.',
+      reversibility: '✓ Easily reversible — you can undo content changes anytime',
+      requiresConfirmation: false
     };
   });
 
   return {
     id: 'insight-striking-distance',
     severity: 'medium',
-    title: `${strikingDistance.length} Keywords Just Off Page 1 — Push Them Over`,
-    why: `These keywords are on page 2 (positions 11-20). Page 1 gets ~90% of all clicks. Moving up requires a combination of on-page optimization, content depth, structured data, and internal linking — not just title changes.`,
+    title: `${strikingDistance.length} searches where you rank 11th–20th — a small push gets you to the clicks`,
+    why: `You appear on page 2 for ${strikingDistance.length} searches where competitors dominate page 1. Page 1 gets 90% of all clicks — these opportunities are close enough to capture with focused improvements to content, titles, and linking.`,
     actions: pageDetails.map(p =>
       `"${p.query}" at pos ${p.position.toFixed(1)} → ${p.path}: needs ${p.positionGap} position${p.positionGap === 1 ? '' : 's'} improvement (${p.effortTime})`
     ),
     evidence: `${strikingDistance.length} keywords on page 2, ${strikingDistance.reduce((s, p) => s + p.x, 0)} total impressions. Moving to page 1 could yield ${pageDetails.reduce((s, p) => s + p.projectedClicks, 0)} clicks/month.`,
-    pageDetails
+    pageDetails,
+    projectedOutcome: `estimated +${pageDetails.reduce((sum, p) => sum + Math.round(estimateClicksFromPosition(8, p.impressions) * 0.6), 0)} clicks/month`,
+    confidence: '65%',
+    whatDoneLooksLike: 'When finished, these pages will rank on page 1 for their target keywords, capturing the 90% of clicks that page 1 gets.',
+    reversibility: '✓ Easily reversible — you can undo content changes anytime',
+    requiresConfirmation: false
   };
 }
 
@@ -849,20 +899,30 @@ function buildDecliningKeywordsInsight(decliningKeywords, sparklineData, lookups
       currentTitle: el.title || null,
       whatToDo,
       effort: dir === 'declining' ? 'high' : 'medium',
-      effortTime: dir === 'declining' ? '2-4 hours content refresh' : '1-2 hours content update'
+      effortTime: dir === 'declining' ? '2-4 hours content refresh' : '1-2 hours content update',
+      projectedOutcome: `estimated +${Math.round(gsc.totalClicks * 0.5)} clicks/month`,
+      confidence: '60%',
+      whatDoneLooksLike: 'When finished, this page will have fresh, updated content that stops the position decline and potentially recovers lost rankings.',
+      reversibility: '✓ Easily reversible — you can undo content changes anytime',
+      requiresConfirmation: false
     };
   });
 
   return {
     id: 'insight-declining-keywords',
     severity: 'medium',
-    title: `${decliningKeywords.length} Keywords Are Losing Position`,
-    why: `${decliningKeywords.length} keywords show a declining position trend. Without action, you'll lose impressions and any chance of earning clicks. The most common cause is stale content — competitors have published fresher, more comprehensive pages.`,
+    title: `${decliningKeywords.length} searches where you used to show up higher — stop the slide before it worsens`,
+    why: `You used to rank better for ${decliningKeywords.length} searches but are now losing ground. Without fresh content and updates, you'll keep dropping — and competitors will capture the traffic you're losing.`,
     actions: pageDetails.map(p =>
       `"${p.query}" (pos ${p.position.toFixed(1)}, ${p.direction}) → ${p.path}: ${p.whatToDo[0]}`
     ),
     evidence: `${decliningKeywords.length} of ${sparklineData?.sparklines?.length || 0} tracked keywords declining`,
-    pageDetails
+    pageDetails,
+    projectedOutcome: `estimated +${pageDetails.reduce((sum, p) => sum + Math.round(p.clicks * 0.5), 0)} clicks/month`,
+    confidence: '60%',
+    whatDoneLooksLike: 'When finished, these pages will have fresh, updated content that stops the position decline and potentially recovers lost rankings.',
+    reversibility: '✓ Easily reversible — you can undo content changes anytime',
+    requiresConfirmation: false
   };
 }
 
@@ -1048,7 +1108,12 @@ function buildSchemaOpportunityInsight(noSchemaPages, totalImpressions, lookups)
         'Validate at: search.google.com/test/rich-results'
       ].filter(Boolean),
       effort: 'medium',
-      effortTime: '20-30 min per page'
+      effortTime: '20-30 min per page',
+      projectedOutcome: `estimated +${Math.round(gsc.totalClicks * 0.5)} clicks/month`,
+      confidence: '80%',
+      whatDoneLooksLike: 'When finished, this page will display rich snippets in search results (star ratings, FAQ dropdowns, etc.) that attract 2-3x more clicks.',
+      reversibility: '✓ Easily reversible — you can remove schema anytime',
+      requiresConfirmation: false
     };
   });
 
@@ -1057,11 +1122,16 @@ function buildSchemaOpportunityInsight(noSchemaPages, totalImpressions, lookups)
   return {
     id: 'insight-schema-opportunities',
     severity: 'high',
-    title: `${noSchemaPages.length} Pages Missing Rich Snippet Opportunities`,
-    why: `None of your ${noSchemaPages.length} crawled pages have structured data markup. Rich snippets (FAQ dropdowns, star ratings, how-to steps) take up 2-3x more visual space in search results and can increase CTR by 20-30%. This is one of the biggest missed opportunities.`,
+    title: `${noSchemaPages.length} Pages Could Show Rich Previews in Search — But Don't`,
+    why: `Search results with rich snippets (star ratings, FAQ dropdowns, how-to steps) get 2-3x more clicks because they stand out visually. Your ${noSchemaPages.length} pages have no structured data, so they appear as plain text links while competitors show eye-catching previews. This is like showing up to a party in sweatpants while everyone else is dressed up.`,
     actions: pageDetails.map(p => `${p.path}: ${p.problem}`),
     evidence: `${noSchemaPages.length} pages with no JSON-LD schema. Estimated ${estimatedExtraClicks}+ additional clicks/month with rich snippets.`,
-    pageDetails
+    pageDetails,
+    projectedOutcome: `estimated +${Math.round(totalImpressions * 0.03)} clicks/month`,
+    confidence: '80%',
+    whatDoneLooksLike: 'When finished, these pages will display rich snippets in search results that attract 2-3x more clicks than plain text links.',
+    reversibility: '✓ Easily reversible — you can remove schema anytime',
+    requiresConfirmation: false
   };
 }
 
@@ -1099,18 +1169,28 @@ function buildImageSEOInsight(missingAltPages, noImagePages, lookups) {
         'Compress all images to <100KB using WebP format for faster loading'
       ].filter(Boolean),
       effort: el.totalImages === 0 ? 'medium' : 'low',
-      effortTime: el.totalImages === 0 ? '30-60 min' : '10-15 min'
+      effortTime: el.totalImages === 0 ? '30-60 min' : '10-15 min',
+      projectedOutcome: `estimated +${Math.round(gsc.totalClicks * 0.2)} clicks/month`,
+      confidence: '70%',
+      whatDoneLooksLike: 'When finished, this page will appear in Google Images search results and get additional traffic from visual searches.',
+      reversibility: '✓ Easily reversible — you can remove images anytime',
+      requiresConfirmation: false
     };
   });
 
   return {
     id: 'insight-image-seo',
     severity: 'medium',
-    title: `Image SEO Issues on ${uniquePages.length} Pages (${totalAltIssues} Missing Alt Text)`,
-    why: `Images are a major traffic source — Google Images accounts for 20%+ of all searches. ${totalAltIssues > 0 ? `You have ${totalAltIssues} images missing alt text across ${missingAltPages.length} pages. ` : ''}${noImagePages.length > 0 ? `${noImagePages.length} pages have no images at all — visual content increases engagement by 80%.` : ''}`,
+    title: `${uniquePages.length} Pages Are Missing Out on Image Search Traffic`,
+    why: `Google Images accounts for 20%+ of all searches, but your pages have image problems that prevent this traffic. ${totalAltIssues > 0 ? `${totalAltIssues} images missing descriptions that tell Google what they show. ` : ''}${noImagePages.length > 0 ? `${noImagePages.length} pages have zero images — visitors expect visual content.` : ''}People searching for visual answers won't find your content.`,
     actions: pageDetails.map(p => `${p.path}: ${p.problem}`),
     evidence: `${totalAltIssues} images missing alt text, ${noImagePages.length} pages with no images`,
-    pageDetails
+    pageDetails,
+    projectedOutcome: `estimated +${Math.round(uniquePages.reduce((sum, p) => sum + (getPageGSCData(p.url, lookups).totalClicks * 0.2), 0))} clicks/month`,
+    confidence: '70%',
+    whatDoneLooksLike: 'When finished, these pages will appear in Google Images search results and get additional traffic from visual searches.',
+    reversibility: '✓ Easily reversible — you can remove images anytime',
+    requiresConfirmation: false
   };
 }
 
@@ -1157,18 +1237,28 @@ function buildContentDepthInsight(thinContentPages, lookups) {
         gsc.totalImpressions > 50 ? `This page gets ${gsc.totalImpressions} impressions — deeper content converts impressions to clicks` : null
       ].filter(Boolean),
       effort: 'high',
-      effortTime: `${Math.ceil(wordsNeeded / 300)} hours writing`
+      effortTime: `${Math.ceil(wordsNeeded / 300)} hours writing`,
+      projectedOutcome: `estimated +${Math.round(gsc.totalClicks * 0.4)} clicks/month`,
+      confidence: '75%',
+      whatDoneLooksLike: 'When finished, this page will have comprehensive content that matches what searchers expect, improving rankings and click-through rates.',
+      reversibility: '✓ Easily reversible — you can shorten content anytime',
+      requiresConfirmation: false
     };
   });
 
   return {
     id: 'insight-content-depth',
     severity: 'high',
-    title: `${thinContentPages.length} Pages Have Thin Content (Under 300 Words)`,
-    why: `${thinContentPages.length} pages have fewer than 300 words. Google considers thin content as low-value, making it nearly impossible to rank competitively. The average word count of a page-1 result is 1,447 words. Below are suggested outlines for each page.`,
+    title: `${thinContentPages.length} Pages Are Too Short to Compete in Search`,
+    why: `Your ${thinContentPages.length} pages have fewer than 300 words — that's not enough content to rank competitively. The average top-10 result has 1,447 words. Searchers want comprehensive answers, not quick summaries. These thin pages are like showing up to a job interview unprepared — you won't get the position.`,
     actions: pageDetails.map(p => `${p.path}: ${p.words} words — expand to ${p.words < 200 ? '1200' : '800'}+`),
     evidence: `${thinContentPages.length} pages below 300 words. Average page-1 result has 1,447 words.`,
-    pageDetails
+    pageDetails,
+    projectedOutcome: `estimated +${pageDetails.reduce((sum, p) => sum + Math.round(getPageGSCData(p.url, lookups).totalClicks * 0.4), 0)} clicks/month`,
+    confidence: '75%',
+    whatDoneLooksLike: 'When finished, these pages will have comprehensive content that matches what searchers expect, improving rankings and click-through rates.',
+    reversibility: '✓ Easily reversible — you can shorten content anytime',
+    requiresConfirmation: false
   };
 }
 
@@ -1215,18 +1305,28 @@ function buildInternalLinkingInsight(lowLinkPages, lookups) {
         gsc.totalImpressions > 50 ? `${gsc.totalImpressions} impressions — better linking helps Google trust and rank this page higher` : null
       ].filter(Boolean),
       effort: 'low',
-      effortTime: '15-20 min'
+      effortTime: '15-20 min',
+      projectedOutcome: `estimated +${Math.round(gsc.totalClicks * 0.3)} clicks/month`,
+      confidence: '70%',
+      whatDoneLooksLike: 'When finished, this page will be better connected to your site\'s traffic flow, improving its search rankings and discoverability.',
+      reversibility: '✓ Easily reversible — you can remove links anytime',
+      requiresConfirmation: false
     };
   });
 
   return {
     id: 'insight-internal-linking',
     severity: 'medium',
-    title: `${lowLinkPages.length} Pages Have Weak Internal Linking`,
-    why: `${lowLinkPages.length} pages have fewer than 3 internal links. Internal links help Google discover your content, distribute ranking power, and keep users engaged. Below each page lists your specific high-traffic pages you should link from.`,
+    title: `${lowLinkPages.length} Pages Are Isolated From Your Site's Traffic Flow`,
+    why: `${lowLinkPages.length} pages have fewer than 3 internal links pointing to them — Google can barely find these pages. Internal links distribute your site's authority and help visitors discover more content. Without them, these pages are like islands — great content that no one can reach.`,
     actions: pageDetails.map(p => `${p.path}: ${p.problem}`),
     evidence: `${lowLinkPages.length} pages with fewer than 3 internal links`,
-    pageDetails
+    pageDetails,
+    projectedOutcome: `estimated +${pageDetails.reduce((sum, p) => sum + Math.round(getPageGSCData(p.url, lookups).totalClicks * 0.3), 0)} clicks/month`,
+    confidence: '70%',
+    whatDoneLooksLike: 'When finished, these pages will be better connected to your site\'s traffic flow, improving their search rankings and discoverability.',
+    reversibility: '✓ Easily reversible — you can remove links anytime',
+    requiresConfirmation: false
   };
 }
 
@@ -1432,7 +1532,12 @@ function buildTechnicalSEOInsight(siteIssues, lookups) {
         clicks: gsc.totalClicks,
         whatToDo: whatToDoByType[issue.type]?.(p, gsc) || [],
         effort: 'low',
-        effortTime: '5-10 min'
+        effortTime: '5-10 min',
+        projectedOutcome: `estimated +${Math.round(gsc.totalClicks * 0.2)} clicks/month`,
+        confidence: '75%',
+        whatDoneLooksLike: 'When finished, this page will have proper technical implementation, improving its search rankings and user experience.',
+        reversibility: '✓ Easily reversible — you can remove technical fixes anytime',
+        requiresConfirmation: false
       });
     }
   }
@@ -1442,11 +1547,16 @@ function buildTechnicalSEOInsight(siteIssues, lookups) {
   return {
     id: 'insight-technical-seo',
     severity: techIssues.some(i => i.severity === 'critical') ? 'high' : 'medium',
-    title: `${totalIssueCount} Technical SEO Issues Across ${techIssues.length} Categories`,
-    why: `Your site has ${totalIssueCount} technical SEO issues that can be fixed quickly: ${techIssues.map(i => `${i.count} ${i.desc}`).join('; ')}. These are foundational issues — fixing them improves your overall site quality signals.`,
+    title: `${totalIssueCount} Basic Site Problems Preventing Good Rankings`,
+    why: `Your site has ${totalIssueCount} foundational problems that hurt rankings: ${techIssues.map(i => `${i.count} ${i.desc}`).join('; ')}. These aren't advanced SEO tactics — they're basic requirements that every competitive site must have. Like showing up to a meeting without pants, these issues make you look unprofessional to Google.`,
     actions: techIssues.map(i => `${i.type}: ${i.count} ${i.desc}`),
     evidence: `${totalIssueCount} issues across ${techIssues.length} categories: ${techIssues.map(i => i.type).join(', ')}`,
-    pageDetails
+    pageDetails,
+    projectedOutcome: `estimated +${pageDetails.reduce((sum, p) => sum + Math.round(p.clicks * 0.2), 0)} clicks/month`,
+    confidence: '75%',
+    whatDoneLooksLike: 'When finished, these pages will have proper technical implementation, improving their search rankings and user experience.',
+    reversibility: '✓ Easily reversible — you can remove technical fixes anytime',
+    requiresConfirmation: false
   };
 }
 
@@ -1494,18 +1604,28 @@ function buildIntentMismatchCompetitiveInsight(intentData) {
       problem: `"${m.query}" [${m.intent}] → ${m.mismatch}`,
       whatToDo,
       effort: 'medium',
-      effortTime: '1-2 hours'
+      effortTime: '1-2 hours',
+      projectedOutcome: `estimated +${Math.round((m.clicks || 0) * 0.6)} clicks/month`,
+      confidence: '70%',
+      whatDoneLooksLike: 'When finished, this page will match search intent expectations, converting more visitors who find it through search.',
+      reversibility: '✓ Easily reversible — you can change content anytime',
+      requiresConfirmation: false
     };
   });
 
   return {
     id: 'insight-intent-mismatches',
     severity: 'critical',
-    title: `${mismatches.length} Pages Don't Match Search Intent — Highest ROI Fixes`,
-    why: `When a user searches with transactional intent ("buy X", "pricing") but lands on an informational blog post, they bounce immediately. These ${mismatches.length} intent mismatches are likely your #1 reason for low CTR and high bounce rates. Fixing intent alignment is the single highest-ROI SEO improvement.`,
+    title: `${mismatches.length} Pages Are Wasting Prime Search Positions`,
+    why: `You rank well for ${mismatches.length} searches, but visitors bounce immediately because your pages don't match what they're actually looking for. Someone searching "buy X" lands on a blog post — they leave frustrated. These mismatches are your biggest traffic leak — good rankings that produce zero value.`,
     actions: mismatches.slice(0, 5).map(m => `"${m.query}": ${m.explanation}`),
     evidence: `${mismatches.length} queries where page content type doesn't match search intent`,
-    pageDetails
+    pageDetails,
+    projectedOutcome: `estimated +${pageDetails.reduce((sum, p) => sum + Math.round((p.problem.match(/(\d+)/)?.[1] || 0) * 0.6), 0)} clicks/month`,
+    confidence: '70%',
+    whatDoneLooksLike: 'When finished, these pages will match search intent expectations, converting more visitors who find them through search.',
+    reversibility: '✓ Easily reversible — you can change content anytime',
+    requiresConfirmation: false
   };
 }
 
@@ -1665,7 +1785,12 @@ function buildSERPFeatureInsight(serpData, contentInsights, lookups) {
       problem: `[${f.feature}] ${isSiteWide ? clicks + ' clicks, ' + impressions + ' impressions' : 'opportunity for "' + f.keyword + '"'}`,
       whatToDo,
       effort: 'medium',
-      effortTime: '30-60 min'
+      effortTime: '30-60 min',
+      projectedOutcome: `estimated +${Math.round(clicks * 0.5)} clicks/month`,
+      confidence: '65%',
+      whatDoneLooksLike: 'When finished, this page will display rich features in search results that attract more clicks than plain text links.',
+      reversibility: '✓ Easily reversible — you can remove schema anytime',
+      requiresConfirmation: false
     };
   });
 
@@ -1676,11 +1801,16 @@ function buildSERPFeatureInsight(serpData, contentInsights, lookups) {
   return {
     id: 'insight-serp-features',
     severity: 'high',
-    title: `${features.length} SERP Feature Opportunities — Dominate Search Visually`,
-    why: `SERP features (rich snippets, featured snippets, People Also Ask) take up 2-3x more space in search results. ${existing.length > 0 ? `You already appear in ${existing.length} feature type${existing.length !== 1 ? 's' : ''} (${totalSerpClicks} clicks, ${totalSerpImpressions} impressions). ` : ''}${candidates.length > 0 ? `${candidates.length} keywords are eligible for features you're not yet capturing. ` : ''}${pagesWithoutSchema.length > 0 ? `${pagesWithoutSchema.length} pages still have no structured data — each one is a missed opportunity.` : ''}`,
+    title: `${features.length} Ways Your Site Could Stand Out More in Search Results`,
+    why: `Search results with rich features (star ratings, FAQ boxes, how-to guides) get way more attention because they look more helpful. ${existing.length > 0 ? `You're already getting ${existing.length} special feature${existing.length !== 1 ? 's' : ''} (${totalSerpClicks} clicks from ${totalSerpImpressions} views). ` : ''}${candidates.length > 0 ? `${candidates.length} more opportunities exist that you're missing. ` : ''}${pagesWithoutSchema.length > 0 ? `${pagesWithoutSchema.length} pages still show as plain text — competitors with rich features are stealing your clicks.` : ''}`,
     actions: features.slice(0, 5).map(f => `[${f.feature}] ${f.keyword === '(site-wide)' ? (f.clicks || 0) + ' clicks, ' + (f.impressions || 0) + ' imp' : '"' + f.keyword + '"'}: ${f.opportunity}`),
     evidence: `${features.length} SERP feature opportunities. Schema coverage: ${pagesWithSchema.length}/${pagesWithSchema.length + pagesWithoutSchema.length} pages.`,
-    pageDetails
+    pageDetails,
+    projectedOutcome: `estimated +${Math.round(totalSerpClicks * 0.5)} clicks/month`,
+    confidence: '65%',
+    whatDoneLooksLike: 'When finished, your pages will display rich features in search results that attract more clicks than plain text links.',
+    reversibility: '✓ Easily reversible — you can remove schema anytime',
+    requiresConfirmation: false
   };
 }
 
@@ -1706,18 +1836,28 @@ function buildContentGapInsight(serpData) {
       problem: g.explanation || `Competitors outranking for "${g.query}"`,
       whatToDo,
       effort: 'high',
-      effortTime: '2-4 hours'
+      effortTime: '2-4 hours',
+      projectedOutcome: `estimated +${Math.round((g.impressions || 0) * 0.1)} clicks/month`,
+      confidence: '50%',
+      whatDoneLooksLike: 'When finished, this page will rank competitively for this keyword, capturing traffic that was previously going to competitors.',
+      reversibility: '✓ Easily reversible — you can remove content anytime',
+      requiresConfirmation: false
     };
   });
 
   return {
     id: 'insight-content-gaps',
     severity: 'high',
-    title: `${gaps.length} Content Gaps Where Competitors Are Winning`,
-    why: `You have ${gaps.length} keywords where competitors significantly outrank you or where you have no ranking page at all. These gaps represent traffic you're losing to competitors daily. Below are suggested page outlines for each gap.`,
+    title: `${gaps.length} Topics Where Competitors Are Getting All the Traffic`,
+    why: `You have ${gaps.length} search terms where competitors dominate completely — you're either not ranking or ranking way below them. This represents daily traffic you're losing to competitors who simply created better content. Every day you delay is another day of lost customers going to them instead of you.`,
     actions: gaps.slice(0, 5).map(g => `"${g.query}": ${g.explanation}`),
     evidence: `${gaps.length} content gaps identified through competitive analysis`,
-    pageDetails
+    pageDetails,
+    projectedOutcome: `estimated +${pageDetails.reduce((sum, p) => sum + Math.round((p.problem.match(/(\d+)/)?.[1] || 0) * 0.1), 0)} clicks/month`,
+    confidence: '50%',
+    whatDoneLooksLike: 'When finished, these pages will rank competitively for their target keywords, capturing traffic that was previously going to competitors.',
+    reversibility: '✓ Easily reversible — you can remove content anytime',
+    requiresConfirmation: false
   };
 }
 
@@ -1756,18 +1896,28 @@ function buildCrossPlatformInsight(serpData) {
       problem: g.explanation,
       whatToDo,
       effort: 'medium',
-      effortTime: '1-2 hours'
+      effortTime: '1-2 hours',
+      projectedOutcome: `estimated +${Math.round((g.impressions || 0) * 0.05)} clicks/month`,
+      confidence: '55%',
+      whatDoneLooksLike: 'When finished, this page will rank consistently across search engines, capturing additional traffic from Bing users.',
+      reversibility: '✓ Easily reversible — you can remove optimizations anytime',
+      requiresConfirmation: false
     };
   });
 
   return {
     id: 'insight-cross-platform-gaps',
     severity: 'medium',
-    title: `${gaps.length} Cross-Platform Ranking Gaps (Google vs Bing)`,
-    why: `${gaps.length} keywords show significant ranking differences between Google and Bing. This reveals which ranking signals you're strong/weak on. Bing sends 6-12% of search traffic globally — optimizing for both engines doubles your keyword portfolio.`,
+    title: `${gaps.length} Keywords Where You Rank Better on One Search Engine Than Another`,
+    why: `${gaps.length} search terms show big ranking differences between Google and Bing. This reveals your strengths and weaknesses across search engines. Bing sends 6-12% of global search traffic — you're leaving money on the table by only optimizing for Google. Think of it as having a great product but only selling it in one store.`,
     actions: gaps.slice(0, 5).map(g => g.explanation),
     evidence: `${gaps.length} keywords with 10+ position difference between Google and Bing`,
-    pageDetails
+    pageDetails,
+    projectedOutcome: `estimated +${pageDetails.reduce((sum, p) => sum + Math.round((p.impressions || 0) * 0.05), 0)} clicks/month`,
+    confidence: '55%',
+    whatDoneLooksLike: 'When finished, these pages will rank consistently across search engines, capturing additional traffic from Bing users.',
+    reversibility: '✓ Easily reversible — you can remove optimizations anytime',
+    requiresConfirmation: false
   };
 }
 
@@ -1822,18 +1972,28 @@ function buildIndexingInsight(indexingData) {
       problem: `Not indexed: ${i.reason || i.status}`,
       whatToDo,
       effort: reason.includes('noindex') || reason.includes('robot') ? 'low' : 'medium',
-      effortTime: reason.includes('noindex') || reason.includes('robot') ? '5 min fix + 1-7 days re-crawl' : '15-30 min fix + 1-7 days re-crawl'
+      effortTime: reason.includes('noindex') || reason.includes('robot') ? '5 min fix + 1-7 days re-crawl' : '15-30 min fix + 1-7 days re-crawl',
+      projectedOutcome: `estimated +${Math.round((i.impressions || 0) * 0.1)} clicks/month`,
+      confidence: '60%',
+      whatDoneLooksLike: 'When finished, this page will appear in Google search results and start receiving organic traffic.',
+      reversibility: '⚠️ Partially reversible — some fixes like removing redirects may be harder to undo',
+      requiresConfirmation: false
     };
   });
 
   return {
     id: 'insight-indexing-issues',
     severity: 'critical',
-    title: `🚨 ${notIndexed} Pages Not Indexed — Zero Search Traffic`,
-    why: `${notIndexed} of your pages are NOT indexed by Google, meaning they receive absolutely zero organic search traffic regardless of how good the content is. This is the most fundamental issue — all other SEO improvements are meaningless for non-indexed pages. ${changes.length > 0 ? `Additionally, ${changes.length} pages recently changed indexing status — investigate immediately.` : ''}`,
+    title: `🚨 ${notIndexed} Pages Are Completely Invisible to Search Engines`,
+    why: `${notIndexed} of your pages are NOT in Google's index — they get absolutely zero search traffic no matter how amazing the content is. This is like having a fantastic store but forgetting to put it in the phone book. All your other SEO efforts are wasted on these pages.`,
     actions: issues.slice(0, 5).map(i => `${i.url}: ${i.reason || i.status}`),
     evidence: `${notIndexed} pages not indexed out of ${indexingData.inspected || 0} inspected`,
-    pageDetails
+    pageDetails,
+    projectedOutcome: `estimated +${pageDetails.reduce((sum, p) => sum + Math.round((p.problem.match(/(\d+)/)?.[1] || 0) * 0.1), 0)} clicks/month`,
+    confidence: '60%',
+    whatDoneLooksLike: 'When finished, these pages will appear in Google search results and start receiving organic traffic.',
+    reversibility: '⚠️ Partially reversible — some fixes like removing redirects may be harder to undo',
+    requiresConfirmation: false
   };
 }
 
@@ -1886,17 +2046,27 @@ function buildAnomalyInsight(anomalyData) {
       problem: a.message || a.description,
       whatToDo,
       effort: a.severity === 'critical' ? 'high' : 'medium',
-      effortTime: a.severity === 'critical' ? '1-2 hours investigation' : '30-60 min investigation'
+      effortTime: a.severity === 'critical' ? '1-2 hours investigation' : '30-60 min investigation',
+      projectedOutcome: `estimated +${Math.round((a.currentValue || 0) * 0.1)} clicks/month`,
+      confidence: '40%',
+      whatDoneLooksLike: 'When finished, this anomaly will be resolved and your search performance will stabilize.',
+      reversibility: '✓ Easily reversible — investigation changes are typically reversible',
+      requiresConfirmation: false
     };
   });
 
   return {
     id: 'insight-anomaly-alerts',
     severity: critical.length > 0 ? 'critical' : 'high',
-    title: `⚡ ${anomalies.length} Anomalies Detected — ${critical.length} Critical`,
-    why: `Sudden changes in your search metrics suggest something significant happened. ${critical.length} critical anomalies and ${warnings.length} warnings detected compared to the previous analysis cycle. This could indicate algorithm updates, technical issues, competitor actions, or content changes. Investigate immediately — early response is crucial.`,
+    title: `⚡ ${anomalies.length} Sudden Changes in Your Search Performance`,
+    why: `Your search metrics changed dramatically — ${critical.length} critical issues and ${warnings.length} warnings detected. This could mean Google updated their algorithm, a competitor made a big move, or something broke on your site. Like noticing your store's lights went out, these anomalies demand immediate attention before you lose more ground.`,
     actions: anomalies.slice(0, 5).map(a => `[${a.severity}] ${a.metric || a.type}: ${a.message || a.description}`),
     evidence: `${anomalies.length} anomalies: ${critical.length} critical, ${warnings.length} warning`,
-    pageDetails
+    pageDetails,
+    projectedOutcome: `estimated +${pageDetails.reduce((sum, p) => sum + Math.round((p.problem.match(/(\d+)/)?.[1] || 0) * 0.1), 0)} clicks/month`,
+    confidence: '40%',
+    whatDoneLooksLike: 'When finished, these anomalies will be resolved and your search performance will stabilize.',
+    reversibility: '✓ Easily reversible — investigation changes are typically reversible',
+    requiresConfirmation: false
   };
 }

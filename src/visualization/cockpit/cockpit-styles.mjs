@@ -4047,6 +4047,33 @@ button:focus-visible {
 .cb-related { display: flex; flex-wrap: wrap; gap: 4px; font-size: var(--text-xs); }
 .cb-kw-chip { padding: 2px 8px; background: color-mix(in srgb, var(--accent) 10%, var(--bg-card)); border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--border)); border-radius: 999px; color: var(--text-secondary); }
 
+/* ═══════════════════════════════════════════════════════════════════
+   ACTION TAB CONTENT BRIEFS
+   ═══════════════════════════════════════════════════════════════════ */
+.content-briefs-container { display: flex; flex-direction: column; gap: var(--space-md); }
+.content-brief-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.cbc-summary { display: flex; justify-content: space-between; align-items: center; padding: var(--space-md); cursor: pointer; background: var(--bg-card); border: none; width: 100%; text-align: left; }
+.cbc-summary:hover { background: color-mix(in srgb, var(--bg-hover) 50%, var(--bg-card)); }
+.cbc-header { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+.cbc-keyword { font-weight: 600; font-size: var(--text-base); color: var(--text-primary); line-height: 1.3; }
+.cbc-volume { font-size: var(--text-sm); color: var(--text-secondary); }
+.cbc-ceiling { font-size: var(--text-sm); color: var(--success); font-weight: 500; }
+.cbc-chevron { font-size: var(--text-lg); color: var(--text-tertiary); transition: transform 0.2s ease; margin-left: var(--space-sm); }
+.content-brief-card[open] .cbc-chevron { transform: rotate(180deg); }
+.cbc-body { padding: var(--space-md); border-top: 1px solid var(--border); background: var(--bg-secondary); }
+.cbc-section { margin-bottom: var(--space-lg); }
+.cbc-section h4 { font-size: var(--text-sm); font-weight: 700; color: var(--text-primary); margin: 0 0 var(--space-xs) 0; text-transform: uppercase; letter-spacing: 0.5px; }
+.cbc-section p { margin: 0; color: var(--text-primary); line-height: 1.5; }
+.cbc-section ul { margin: var(--space-xs) 0 0; padding-left: 1.2em; }
+.cbc-section li { margin-bottom: 4px; color: var(--text-primary); line-height: 1.4; }
+.cbc-section ol { margin: var(--space-xs) 0 0; padding-left: 1.2em; }
+.traffic-ceiling { display: flex; gap: var(--space-md); flex-wrap: wrap; }
+.tc-item { display: flex; flex-direction: column; gap: 2px; }
+.tc-label { font-size: var(--text-xs); color: var(--text-tertiary); font-weight: 500; }
+.tc-value { font-size: var(--text-sm); color: var(--text-primary); font-weight: 600; }
+.cbc-actions { margin-top: var(--space-lg); padding-top: var(--space-md); border-top: 1px solid var(--border-light); }
+.cbc-actions .btn-primary { width: 100%; }
+
 /* ── Empty state cards ────────────────────────────────────────────── */
 .empty-state-card { text-align: center; padding: var(--space-xl) var(--space-lg); }
 .empty-state-icon { font-size: 3rem; margin-bottom: var(--space-md); opacity: 0.5; }

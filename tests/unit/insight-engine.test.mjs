@@ -229,7 +229,7 @@ describe('Insight Engine', () => {
       const crisis = result.insights.find(i => i.id === 'insight-ctr-crisis')
       expect(crisis).toBeDefined()
       expect(crisis.severity).toBe('critical')
-      expect(crisis.title).toContain('Fix Your Search Snippets')
+      expect(crisis.title).toContain('You appear in search but no one clicks')
     })
 
     it('does NOT trigger when clicks > 0', () => {
@@ -796,6 +796,38 @@ describe('Insight Engine', () => {
         expect(insight.severity).toBeDefined()
         expect(insight.title).toBeDefined()
         expect(insight.why).toBeDefined()
+      }
+    })
+
+    it('all insights have outcome preview fields', () => {
+      const points = [
+        { x: 20, y: 5, query: 'test', quadrant: 'HARVEST' },
+        { x: 50, y: 15, query: 'test2' }
+      ]
+      const sparklines = [
+        { query: 'dec1', direction: 'declining', currentPosition: 18 },
+        { query: 'dec2', direction: 'declining', currentPosition: 22 },
+        { query: 'dec3', direction: 'declining', currentPosition: 28 }
+      ]
+      const contentInsights = [
+        { url: 'https://example.com/p1', elements: { hasSchema: false, title: 'T' }, issues: [{ type: 'missing_schema' }] }
+      ]
+      const result = computeDataDrivenInsights(
+        makeScatter(points), makePages(), makeSparklines(sparklines), makeGeo(),
+        makeKPIs({ impressions: 200, clicks: 0, ctr: 0 }),
+        makeConsolidated(), contentInsights
+      )
+      for (const insight of result.insights) {
+        expect(insight.projectedOutcome).toBeDefined()
+        expect(typeof insight.projectedOutcome).toBe('string')
+        expect(insight.confidence).toBeDefined()
+        expect(typeof insight.confidence).toBe('string')
+        expect(insight.whatDoneLooksLike).toBeDefined()
+        expect(typeof insight.whatDoneLooksLike).toBe('string')
+        expect(insight.reversibility).toBeDefined()
+        expect(typeof insight.reversibility).toBe('string')
+        expect(insight.requiresConfirmation).toBeDefined()
+        expect(typeof insight.requiresConfirmation).toBe('boolean')
       }
     })
   })

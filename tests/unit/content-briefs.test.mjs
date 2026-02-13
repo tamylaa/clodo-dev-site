@@ -224,4 +224,104 @@ describe('Content Brief Generator', () => {
       }
     }
   });
+
+  it('should generate new brief structure with professional sections', () => {
+    // Test the new generateNewBriefStructure function indirectly through generateContentBriefs
+    const data = makeConsolidatedData();
+    const intel = makeIntelligence();
+    const intent = makeIntentAnalysis();
+
+    const result = generateContentBriefs(data, intel, intent, null, null);
+
+    if (result.briefs.length > 0) {
+      const brief = result.briefs[0];
+      // Check if the new structure fields are present
+      expect(brief).toHaveProperty('whatsRankingAboveYou');
+      expect(brief).toHaveProperty('yourAngle');
+      expect(brief).toHaveProperty('recommendedStructure');
+      expect(brief).toHaveProperty('entityConnections');
+      expect(brief).toHaveProperty('internalLinkingOpportunities');
+      expect(brief).toHaveProperty('trafficCeiling');
+
+      // Validate structure types
+      expect(Array.isArray(brief.whatsRankingAboveYou)).toBe(true);
+      expect(typeof brief.yourAngle).toBe('string');
+      expect(Array.isArray(brief.recommendedStructure)).toBe(true);
+      expect(Array.isArray(brief.entityConnections)).toBe(true);
+      expect(Array.isArray(brief.internalLinkingOpportunities)).toBe(true);
+      expect(typeof brief.trafficCeiling).toBe('object');
+      expect(brief.trafficCeiling).toHaveProperty('position1');
+      expect(brief.trafficCeiling).toHaveProperty('position3');
+      expect(brief.trafficCeiling).toHaveProperty('position5');
+    }
+  });
+
+  it('should generate competitor analysis for different positions', () => {
+    const data = makeConsolidatedData();
+    const intel = makeIntelligence();
+    const intent = makeIntentAnalysis();
+
+    const result = generateContentBriefs(data, intel, intent, null, null);
+
+    for (const brief of result.briefs) {
+      if (brief.whatsRankingAboveYou && brief.whatsRankingAboveYou.length > 0) {
+        const competitor = brief.whatsRankingAboveYou[0];
+        expect(competitor).toMatch(/ranks due to/);
+        expect(typeof competitor).toBe('string');
+      }
+    }
+  });
+
+  it('should provide intent-specific content angles', () => {
+    const data = makeConsolidatedData();
+    const intel = makeIntelligence();
+    const intent = makeIntentAnalysis();
+
+    const result = generateContentBriefs(data, intel, intent, null, null);
+
+    for (const brief of result.briefs) {
+      if (brief.yourAngle) {
+        expect(typeof brief.yourAngle).toBe('string');
+        expect(brief.yourAngle.length).toBeGreaterThan(10); // Should be substantial
+      }
+    }
+  });
+
+  it('should generate specific structure outlines based on intent', () => {
+    const data = makeConsolidatedData();
+    const intel = makeIntelligence();
+    const intent = makeIntentAnalysis();
+
+    const result = generateContentBriefs(data, intel, intent, null, null);
+
+    for (const brief of result.briefs) {
+      if (brief.recommendedStructure && brief.recommendedStructure.length > 0) {
+        expect(Array.isArray(brief.recommendedStructure)).toBe(true);
+        expect(brief.recommendedStructure.length).toBeGreaterThan(3); // Should have multiple sections
+        brief.recommendedStructure.forEach(section => {
+          expect(typeof section).toBe('string');
+          expect(section.length).toBeGreaterThan(5);
+        });
+      }
+    }
+  });
+
+  it('should calculate traffic ceiling estimates', () => {
+    const data = makeConsolidatedData();
+    const intel = makeIntelligence();
+
+    const result = generateContentBriefs(data, intel, null, null, null);
+
+    for (const brief of result.briefs) {
+      if (brief.trafficCeiling !== undefined) {
+        expect(typeof brief.trafficCeiling).toBe('object');
+        expect(brief.trafficCeiling).toHaveProperty('position1');
+        expect(brief.trafficCeiling).toHaveProperty('position3');
+        expect(brief.trafficCeiling).toHaveProperty('position5');
+        expect(typeof brief.trafficCeiling.position1).toBe('number');
+        expect(typeof brief.trafficCeiling.position3).toBe('number');
+        expect(typeof brief.trafficCeiling.position5).toBe('number');
+      }
+    }
+  });
 });
