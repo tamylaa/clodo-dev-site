@@ -1,21 +1,25 @@
 /**
  * Action View Component — Mission control + step-by-step guided task flow
- * Default: Dashboard showing active, completed, and ready priorities
+ * Default: Daily Mission view showing 3 prioritized tasks
  * Active: Step-by-step page-by-page task guidance
  */
 
 import { esc, truncate } from '../utils/escaping.mjs';
 import { getRankedSummary } from '../utils/data-helpers.mjs';
+import { renderMissionCard } from '../utils/component-renderers.mjs';
 
 export function buildActionView(d) {
   const { ranked, impactData, progress } = d;
   const top3 = ranked.slice(0, 3);
-  const rest = ranked.slice(3);
+  const remaining = ranked.slice(3);
   const { activeCount, completedCount, readyCount } = getRankedSummary(ranked);
 
+  // Check if there are any in-progress tasks
+  const inProgressTasks = ranked.filter(p => p.status === 'acted' || p.status === 'in-progress');
+
   return `<!-- ═══════════════════════════════════════════════════════════════
-     ACTION VIEW — Mission Control
-     Default: Dashboard showing active, completed, and ready priorities
+     ACTION VIEW — Daily Mission Control
+     Default: Daily Mission view (3 tasks) + expandable full list
      Active: Step-by-step guided task flow (unchanged)
      ═══════════════════════════════════════════════════════════════ -->
 <main class="view view-action" id="view-action" role="tabpanel" aria-labelledby="tab-action" aria-hidden="true">
@@ -24,122 +28,86 @@ export function buildActionView(d) {
 
       <!-- Mission Control Header -->
       <div class="mission-header">
-        <h2>Your Improvement Cycle</h2>
-        <p class="section-desc">Each task you complete teaches the system what works for your audience. Active work gets measured, wins get celebrated, and patterns get applied to future recommendations.</p>
+        <h2>Action Center</h2>
+        <p class="section-desc">Your daily mission to improve search visibility. Complete these high-impact tasks to drive more organic traffic.</p>
       </div>
 
-      <!-- Mission Stats -->
-      <div class="mission-stats">
-        <div class="ms-card ${activeCount > 0 ? 'ms-active' : ''}">
-          <span class="ms-value">${activeCount}</span>
-          <span class="ms-label">In Progress</span>
-        </div>
-        <div class="ms-card ms-done">
-          <span class="ms-value">${completedCount}</span>
-          <span class="ms-label">Completed</span>
-        </div>
-        <div class="ms-card">
-          <span class="ms-value">${readyCount}</span>
-          <span class="ms-label">Ready</span>
-        </div>
-        <div class="ms-card">
-          <span class="ms-value">${progress.pct}%</span>
-          <span class="ms-label">Overall</span>
-        </div>
-      </div>
-
-      ${ranked.filter(p => p.status === 'acted' || p.status === 'in-progress').length > 0 ? `
-      <!-- Active Missions -->
+      <!-- IN PROGRESS (only if tasks are active) -->
+      ${inProgressTasks.length > 0 ? `
       <div class="mission-section">
         <h3 class="subsection-heading">🔧 In Progress</h3>
         <div class="mission-list">
-          ${ranked.filter(p => p.status === 'acted' || p.status === 'in-progress').map(p => `
+          ${inProgressTasks.map(p => `
           <div class="mission-item mission-active">
             <div class="mi-status-dot mi-dot-active"></div>
             <div class="mi-body">
               <span class="mi-title">${esc(p.title)}</span>
-              <span class="mi-meta">${p.pageCount > 0 ? p.pageCount + ' pages' : ''} · ${esc(p.effortTime)}</span>
+              <span class="mi-meta">Last touched: ${p.lastTouched ? new Date(p.lastTouched).toLocaleDateString() : 'Recently'} · ${p.pageCount > 0 ? p.pageCount + ' pages' : ''}</span>
             </div>
             <button class="mi-resume" onclick="startPriority('${esc(p.id)}')">Resume →</button>
           </div>`).join('')}
         </div>
       </div>` : ''}
 
-      ${impactData?.recentWins?.length ? `
-      <!-- Recent Wins -->
+      <!-- TODAY'S MISSION (3 tasks by default) -->
       <div class="mission-section">
-        <h3 class="subsection-heading">✅ Recent Wins</h3>
-        <div class="mission-wins">
-          ${impactData.recentWins.slice(0, 3).map(w => `
-          <div class="mission-win">
-            <span class="mw-icon">✅</span>
-            <span class="mw-text">${esc(w.narrative || w.title)}</span>
-          </div>`).join('')}
+        <h3 class="subsection-heading">🎯 Today's Mission</h3>
+        <p class="section-desc">Focus on these top 3 opportunities to maximize your impact.</p>
+        <div class="mission-cards">
+          ${top3.map((p, i) => renderMissionCard(p, i)).join('')}
         </div>
+      </div>
+
+      <!-- EXPAND CONTROL -->
+      ${remaining.length > 0 ? `
+      <div class="expand-control">
+        <button class="expand-btn" onclick="toggleFullList()">
+          ${remaining.length} more opportunities → See all
+        </button>
       </div>` : ''}
 
-      <!-- Impact Ledger — every action → measured result -->
-      ${impactData?.overall?.total > 0 ? `
-      <div class="mission-section">
-        <h3 class="subsection-heading">📊 Impact Ledger</h3>
-        <p class="section-desc">Every action you completed → what the data shows after 7, 14, and 28 days.</p>
-        <div class="impact-ledger">
-          ${[...(impactData.recentWins || []), ...(impactData.recentFailures || [])].sort((a, b) => new Date(b.measuredAt || 0) - new Date(a.measuredAt || 0)).slice(0, 8).map(entry => `
-          <div class="il-entry ${entry.success !== false ? 'il-success' : 'il-failure'}">
-            <span class="il-icon">${entry.success !== false ? '✅' : '⚠️'}</span>
-            <div class="il-body">
-              <div class="il-narrative">${esc(entry.narrative || entry.title)}</div>
-              <div class="il-meta">
-                <span class="il-category-badge">${esc((entry.category || 'general').replace(/_/g, ' '))}</span>
-                ${entry.measuredAt ? `<span>${new Date(entry.measuredAt).toLocaleDateString()}</span>` : ''}
-              </div>
-            </div>
-          </div>`).join('')}
-        </div>
-      </div>` : `
-      <div class="mission-section">
-        <div class="impact-pending-note">
-          <span class="ipn-icon">📐</span>
-          <span>Complete a recommendation to start the measurement cycle. Impact is automatically tracked at 7, 14, and 28 days — you'll see results right here.</span>
-        </div>
-      </div>`}
+      <!-- FULL LIST (collapsed by default) -->
+      <div class="full-list-container" id="full-list-container" style="display: none;">
+        <div class="mission-section">
+          <h3 class="subsection-heading">📋 All Opportunities</h3>
 
-      <!-- Ready to Start -->
-      <div class="mission-section">
-        <h3 class="subsection-heading">🎯 Ready to Start</h3>
-        <p class="section-desc">Pick any priority to get step-by-step guidance for each page.</p>
-        <div class="mission-list">
-          ${top3.map((p, i) => `
-          <div class="mission-item">
-            <div class="mi-rank">#${i+1}</div>
-            <div class="mi-body">
-              <span class="mi-title">${esc(truncate(p.title, 60))}</span>
-              <span class="mi-meta">
-                <span class="mi-severity mi-sev-${p.severity}">${p.severity}</span>
-                · ${esc(p.effortTime)}${p.pageCount > 0 ? ' · ' + p.pageCount + ' pages' : ''}
-              </span>
-            </div>
-            <button class="mi-start" onclick="startPriority('${esc(p.id)}')">Start →</button>
-          </div>`).join('')}
-        </div>
-        ${rest.length > 0 ? `
-        <details class="mission-more">
-          <summary class="show-all-btn">Show all ${ranked.length} priorities</summary>
-          <div class="mission-list" style="margin-top:var(--space-sm)">
-            ${rest.slice(0, 10).map((p, i) => `
-            <div class="mission-item">
-              <div class="mi-rank">#${i+4}</div>
-              <div class="mi-body">
-                <span class="mi-title">${esc(truncate(p.title, 60))}</span>
-                <span class="mi-meta">
-                  <span class="mi-severity mi-sev-${p.severity}">${p.severity}</span>
-                  · ${esc(p.effortTime)}
-                </span>
-              </div>
-              <button class="mi-start" onclick="startPriority('${esc(p.id)}')">Start →</button>
-            </div>`).join('')}
+          <!-- Filter Tabs -->
+          <div class="filter-tabs">
+            <button class="filter-tab active" data-filter="all" onclick="filterOpportunities('all')">All (${ranked.length})</button>
+            <button class="filter-tab" data-filter="critical" onclick="filterOpportunities('critical')">Critical (${ranked.filter(p => p.severity === 'critical').length})</button>
+            <button class="filter-tab" data-filter="high" onclick="filterOpportunities('high')">High (${ranked.filter(p => p.severity === 'high').length})</button>
+            <button class="filter-tab" data-filter="medium" onclick="filterOpportunities('medium')">Medium (${ranked.filter(p => p.severity === 'medium').length})</button>
+            <button class="filter-tab" data-filter="low" onclick="filterOpportunities('low')">Low (${ranked.filter(p => p.severity === 'low').length})</button>
           </div>
-        </details>` : ''}
+
+          <!-- Table Header -->
+          <div class="fl-header">
+            <div>Rank</div>
+            <div>Title</div>
+            <div>Impact</div>
+            <div>Time</div>
+            <div>Pages</div>
+            <div>Action</div>
+          </div>
+
+          <!-- Table Rows -->
+          <div class="full-list-table" id="full-list-table">
+            ${ranked.map((p, i) => {
+              const impactLabel = p.estimatedImpact >= 3 ? 'High' : p.estimatedImpact >= 2 ? 'Med' : 'Low';
+              return `
+              <div class="fl-row" data-severity="${p.severity}">
+                <div class="fl-rank">#${i + 1}</div>
+                <div class="fl-title" title="${esc(p.title)}">${esc(truncate(p.title, 50))}</div>
+                <div class="fl-impact">${impactLabel}</div>
+                <div class="fl-time">${esc(p.effortTime)}</div>
+                <div class="fl-pages">${p.pageCount || 0}</div>
+                <div class="fl-start">
+                  <button onclick="startPriority('${esc(p.id)}')">Start</button>
+                </div>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>
       </div>
 
     </div>

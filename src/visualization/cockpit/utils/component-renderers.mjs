@@ -124,3 +124,38 @@ export function renderExploreRow(p, index) {
       <button class="er-start" onclick="startPriority('${esc(p.id)}')">Start →</button>
     </div>`;
 }
+
+export function renderMissionCard(p, index) {
+  const severityClass =
+    p.severity === 'critical'
+      ? 'sev-critical'
+      : p.severity === 'high'
+      ? 'sev-high'
+      : p.severity === 'medium'
+      ? 'sev-medium'
+      : 'sev-low';
+
+  return `
+    <div class="mission-card ${severityClass}" data-priority-id="${esc(p.id)}">
+      <div class="mc-header">
+        <h4 class="mc-title">${esc(p.title)}</h4>
+        <div class="mc-rank">#${index + 1}</div>
+      </div>
+      <p class="mc-why">${esc(truncate(p.why, 120))}</p>
+      <div class="mc-details">
+        <div class="mc-detail">
+          <span class="mc-detail-icon">📄</span>
+          <span class="mc-detail-text">${p.pageCount || 0} pages affected</span>
+        </div>
+        <div class="mc-detail">
+          <span class="mc-detail-icon">⏱️</span>
+          <span class="mc-detail-text">${esc(p.effortTime)}</span>
+        </div>
+        <div class="mc-detail mc-outcome">
+          <span class="mc-detail-icon">📈</span>
+          <span class="mc-detail-text">Est. +${Math.round(p.estimatedImpact || 0)} clicks if fixed</span>
+        </div>
+      </div>
+      <button class="mc-start" onclick="startPriority('${esc(p.id)}')">Start →</button>
+    </div>`;
+}
