@@ -146,23 +146,19 @@ export function buildPulseView(d) {
     ${ranked.length > 0 ? renderPriorityCard(ranked[0], 0) : ''}
   </section>
 
-  <!-- Progress — Compressed Tracker -->
-  <section class="progress-section">
-    <h2 class="section-heading">Your Improvement Cycle</h2>
-    <div class="progress-stats">
-      <div class="progress-stat">
-        <span class="progress-value">${readyCount}</span>
-        <span class="progress-label">Ready to Fix</span>
+  <!-- Progress — Ambient Indicator -->
+  <section class="progress-ambient">
+    <a href="#view-action" class="progress-link" onclick="switchView('action')">
+      <div class="progress-bar-mini">
+        <div class="progress-bar-bg">
+          <div class="progress-bar-fill" style="width:${Math.round((completedCount / (readyCount + activeCount + completedCount)) * 100) || 0}%"></div>
+        </div>
+        <span class="progress-pct">${Math.round((completedCount / (readyCount + activeCount + completedCount)) * 100) || 0}%</span>
       </div>
-      <div class="progress-stat">
-        <span class="progress-value">${activeCount}</span>
-        <span class="progress-label">Being Measured</span>
+      <div class="progress-numbers">
+        ${activeCount} in progress · ${completedCount} complete · ${readyCount} ready →
       </div>
-      <div class="progress-stat">
-        <span class="progress-value">${completedCount}</span>
-        <span class="progress-label">Proven Wins</span>
-      </div>
-    </div>
+    </a>
   </section>
 
   <!-- ─── LAYER 2: Dig Deeper ─── -->
