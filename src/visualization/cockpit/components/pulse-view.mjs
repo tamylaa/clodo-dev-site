@@ -66,13 +66,13 @@ export function buildPulseView(d) {
   const { contentIssueCount } = getContentAuditSummary(contentAudit);
   const { activeCount, completedCount, readyCount } = getRankedSummary(ranked);
 
-  // Journey lens
-  const journeyData = getJourneyLensData(intentAnalysis);
-  const totalIntentQueries = journeyData.totalIntentQueries;
-  const mismatches = intentAnalysis?.intentMismatches || [];
-  const highValueQueries = intentAnalysis?.highValueQueries || (intentAnalysis?.queries?.filter((q) => (q.businessValue || 0) >= 7) || []);
-  const journeyStrength = formatJourneyStrength(journeyData.bottomFunnel, journeyData.topFunnel);
-  const journeyNarrative = formatJourneyNarrative(journeyStrength);
+  // Journey lens (removed from Pulse view)
+  // const journeyData = getJourneyLensData(intentAnalysis);
+  // const totalIntentQueries = journeyData.totalIntentQueries;
+  // const mismatches = intentAnalysis?.intentMismatches || [];
+  // const highValueQueries = intentAnalysis?.highValueQueries || (intentAnalysis?.queries?.filter((q) => (q.businessValue || 0) >= 7) || []);
+  // const journeyStrength = formatJourneyStrength(journeyData.bottomFunnel, journeyData.topFunnel);
+  // const journeyNarrative = formatJourneyNarrative(journeyStrength);
 
   // ─ LAYER 1: The 5-Second Scan ─
   const pulseLayer1 = `
@@ -137,73 +137,32 @@ export function buildPulseView(d) {
   <!-- Week-over-Week Comparison -->
   ${wowDeltas ? buildWowStrip(wowDeltas) : ''}
 
-  <!-- AI Outlook (from AI Engine forecasts) -->
-  ${aiForecasts?.overallOutlook ? buildAIOutlook(aiForecasts) : ''}
-
-  <!-- Executive Summary -->
-  ${verdict ? buildExecutiveSummary(verdict, findings) : ''}
-
-  <!-- ─── USER JOURNEY LENS: Where are you in the customer's mind? ─── -->
-  ${totalIntentQueries > 0 ? buildJourneyLens(journeyData, journeyNarrative, highValueQueries) : ''}
-
-  <!-- ─── INTENT MISMATCHES: Your page says X but the user wants Y ─── -->
-  ${mismatches.length > 0 ? buildIntentMismatches(mismatches) : ''}
-
-  <!-- Top 3 Priorities -->
+  <!-- Top Priority -->
   <section class="priorities">
     <h2 class="section-heading">
       What to Fix Next
       <span class="help-text">${ranked.length} opportunities — ranked by how many more people will choose you</span>
     </h2>
-    ${top3.length === 0 ? '<div class="empty-state-card"><span class="empty-icon">🎉</span><p>No gaps found — people searching for what you offer are finding you and clicking through. Keep doing what you\'re doing.</p></div>' : ''}
-    ${top3.map((p, i) => renderPriorityCard(p, i)).join('')}
-    ${rest.length > 0 ? `<button class="show-all-btn" onclick="showAllPriorities()">Show all ${ranked.length} insights →</button>` : ''}
+    ${ranked.length === 0 ? '<div class="empty-state-card"><span class="empty-icon">🎉</span><p>No gaps found — people searching for what you offer are finding you and clicking through. Keep doing what you\'re doing.</p></div>' : ''}
+    ${ranked.length > 0 ? renderPriorityCard(ranked[0], 0) : ''}
   </section>
 
-  <!-- Hidden: All priorities -->
-  <section class="priorities-all" id="priorities-all" style="display:none">
-    <h2 class="section-heading">All Insights <span class="count-badge">${ranked.length}</span></h2>
-    ${rest.map((p, i) => renderPriorityCard(p, i + 3)).join('')}
-    <button class="show-all-btn" onclick="hideAllPriorities()">← Show top 3 only</button>
-  </section>
-
-  <!-- Quick Wins -->
-  ${quickWins.length > 0 ? buildQuickWins(quickWins) : ''}
-
-  <!-- Progress — The Virtuous Cycle -->
+  <!-- Progress — Compressed Tracker -->
   <section class="progress-section">
     <h2 class="section-heading">Your Improvement Cycle</h2>
-    <p class="section-desc">${progress.pct === 0 ? 'Start the cycle: fix something → we measure the impact → you learn what works → apply to similar pages.' : progress.pct < 30 ? 'You\'ve started the cycle. Each fix teaches us what works for your audience.' : progress.pct < 70 ? 'The cycle is working — each completed fix informs smarter future recommendations.' : 'Strong momentum. The system is learning from your wins and applying those patterns.'}</p>
-    <div class="cycle-steps">
-      <div class="cycle-step ${readyCount > 0 ? 'cs-active' : 'cs-done'}">
-        <span class="cs-num">1</span>
-        <span class="cs-label">Fix</span>
-        <span class="cs-detail">${readyCount} ready</span>
+    <div class="progress-stats">
+      <div class="progress-stat">
+        <span class="progress-value">${readyCount}</span>
+        <span class="progress-label">Ready to Fix</span>
       </div>
-      <span class="cycle-arrow">→</span>
-      <div class="cycle-step ${activeCount > 0 ? 'cs-active' : ''}">
-        <span class="cs-num">2</span>
-        <span class="cs-label">Measure</span>
-        <span class="cs-detail">${activeCount} tracking</span>
+      <div class="progress-stat">
+        <span class="progress-value">${activeCount}</span>
+        <span class="progress-label">Being Measured</span>
       </div>
-      <span class="cycle-arrow">→</span>
-      <div class="cycle-step ${completedCount > 0 ? 'cs-done' : ''}">
-        <span class="cs-num">3</span>
-        <span class="cs-label">Learn</span>
-        <span class="cs-detail">${completedCount} measured</span>
+      <div class="progress-stat">
+        <span class="progress-value">${completedCount}</span>
+        <span class="progress-label">Proven Wins</span>
       </div>
-      <span class="cycle-arrow">→</span>
-      <div class="cycle-step">
-        <span class="cs-num">4</span>
-        <span class="cs-label">Apply</span>
-        <span class="cs-detail">patterns</span>
-      </div>
-    </div>
-    <div class="progress-bar-container">
-      <div class="progress-bar-bg">
-        <div class="progress-bar-fill" style="width:${progress.pct}%"></div>
-      </div>
-      <span class="progress-text">${progress.completed} of ${progress.total} completed${progress.inProgress > 0 ? ' \u00b7 ' + progress.inProgress + ' in progress' : ''}${progress.pct === 0 ? ' \u2014 click \u201cStart \u2192\u201d above to begin' : ''}</span>
     </div>
   </section>
 
@@ -213,18 +172,7 @@ export function buildPulseView(d) {
       <span class="layer2-label">Dig deeper</span>
     </div>
 
-    ${buildHealthBreakdown(health)}
-    ${buildTrafficTrend(kpiTrend, trendArrow, trendWord)}
-    ${buildKeywordIntelligence(keywordTrends, siteStats)}
-    ${buildSiteOverview(siteStats, d.geoData)}
-    ${buildImpactHero(impactData)}
-    ${buildContentHealth(contentAudit, contentRewrites, contentIssueCount)}
-    
-    <!-- Lifecycle Funnel (loaded on demand) -->
-    <section class="lifecycle-section" id="lifecycle-section" style="display:none">
-      <h3 class="subsection-heading">Recommendation Lifecycle</h3>
-      <div id="lifecycle-content"></div>
-    </section>
+    <!-- Layer 2 sections moved to other tabs -->
 
   </div><!-- end pulse-layer2 -->
 
