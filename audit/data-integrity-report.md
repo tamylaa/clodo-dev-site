@@ -338,20 +338,21 @@ Implement priority-based dynamic greeting system:
 
 **Specific Fixes Applied:**
 1. **Ranking Engine Fallbacks:** Added title fallbacks in `ranking-engine.mjs`:
-   - Insights: `insight.title || 'SEO Insight: ' + insight.id`
-   - AI Recommendations: `rec.title || 'AI Recommendation: ' + rec.id`
+   - Insights: `(insight.title && insight.title.trim()) || 'SEO Insight: ' + insight.id`
+   - AI Recommendations: `(rec.title && rec.title.trim()) || 'AI Recommendation: ' + rec.id`
 2. **UI Display Fallbacks:** Added display fallbacks in `action-view.mjs`:
    - Format: `'SEO Insight #' + (i + 1)` or `'AI Recommendation #' + (i + 1)`
-   - Applied when `p.title` is falsy
-3. **Double Protection:** Both data layer and UI layer now have fallbacks to prevent empty titles
+   - Applied when `p.title` is falsy or empty/whitespace-only
+   - Uses `trim()` to handle whitespace-only strings
+3. **Double Protection:** Both data layer and UI layer now have robust fallbacks to prevent empty titles
 
 **Code Changes:**
-- `src/visualization/cockpit/utils/ranking-engine.mjs`: Added title fallbacks in priority scoring
-- `src/visualization/cockpit/components/action-view.mjs`: Added display fallbacks in full list table
+- `src/visualization/cockpit/utils/ranking-engine.mjs`: Added title fallbacks with trim() checks
+- `src/visualization/cockpit/components/action-view.mjs`: Added display fallbacks with trim() checks
 
 **Status: ✅ COMPLETED**
 - All opportunities now display meaningful titles in Action tab
-- Fallback system prevents empty title cells
+- Handles empty strings, whitespace-only strings, and undefined/null values
 - All tests pass (1095/1095)
-- Deployed successfully</content>
+- Deployed successfully (Version ID: 9be75ed3-a964-4b50-9297-78c845411a4a)</content>
 <parameter name="filePath">g:\coding\clodo-dev-site\visibility-analytics\audit\data-integrity-report.md

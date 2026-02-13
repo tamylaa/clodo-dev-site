@@ -282,12 +282,12 @@ This document catalogs all elements, components, and data structures discovered 
 ### 12. Action Tab Title Display Fix
 **Location:** `src/visualization/cockpit/components/action-view.mjs::buildActionView()` and `src/visualization/cockpit/utils/ranking-engine.mjs::rankPriorities()`
 **Issue:** Empty title cells in "All Opportunities" full list table
-**Fix Applied:** Added double-layer fallback system:
-- **Data Layer:** Ranking engine ensures all priorities have titles with fallbacks like "SEO Insight: {id}" or "AI Recommendation: {id}"
-- **UI Layer:** Action view displays "SEO Insight #{n}" or "AI Recommendation #{n}" when title is empty
-- **Result:** No empty title cells in Action tab full list
+**Fix Applied:** Added robust double-layer fallback system:
+- **Data Layer:** Ranking engine ensures all priorities have titles with fallbacks like "SEO Insight: {id}" or "AI Recommendation: {id}" using `(title && title.trim())` checks
+- **UI Layer:** Action view displays "SEO Insight #{n}" or "AI Recommendation #{n}" when title is empty, null, undefined, or whitespace-only
+- **Result:** No empty title cells in Action tab full list, handles all edge cases
 
-**Status:** ✅ Fixed - all opportunities display meaningful titles
+**Status:** ✅ Fixed - all opportunities display meaningful titles, handles empty strings and whitespace
 **Issue:** Briefs moved from Explore to Action tab with complete structure redesign
 **New Structure Fields:**
 - `whatsRankingAboveYou`: Array of competitor analysis strings
