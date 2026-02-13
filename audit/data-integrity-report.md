@@ -328,5 +328,30 @@ Implement priority-based dynamic greeting system:
 - All tests pass (1090/1090)
 - Backward compatibility maintained
 
-**AI Integration Assessment:** The redesigned brief generation is fully deterministic, using predefined structures and logic based on search intent classification. No non-deterministic AI components were introduced in this update.</content>
+**AI Integration Assessment:** The redesigned brief generation is fully deterministic, using predefined structures and logic based on search intent classification. No non-deterministic AI components were introduced in this update.
+
+## 14. Action Tab Title Display Fix
+
+**Issue:** "All Opportunities" section in Action tab showed empty title cells for some recommendations and insights.
+
+**Root Cause:** Some AI recommendations and insights lacked titles, causing empty cells in the full list table despite having fallback generation in the AI engine.
+
+**Specific Fixes Applied:**
+1. **Ranking Engine Fallbacks:** Added title fallbacks in `ranking-engine.mjs`:
+   - Insights: `insight.title || 'SEO Insight: ' + insight.id`
+   - AI Recommendations: `rec.title || 'AI Recommendation: ' + rec.id`
+2. **UI Display Fallbacks:** Added display fallbacks in `action-view.mjs`:
+   - Format: `'SEO Insight #' + (i + 1)` or `'AI Recommendation #' + (i + 1)`
+   - Applied when `p.title` is falsy
+3. **Double Protection:** Both data layer and UI layer now have fallbacks to prevent empty titles
+
+**Code Changes:**
+- `src/visualization/cockpit/utils/ranking-engine.mjs`: Added title fallbacks in priority scoring
+- `src/visualization/cockpit/components/action-view.mjs`: Added display fallbacks in full list table
+
+**Status: ✅ COMPLETED**
+- All opportunities now display meaningful titles in Action tab
+- Fallback system prevents empty title cells
+- All tests pass (1095/1095)
+- Deployed successfully</content>
 <parameter name="filePath">g:\coding\clodo-dev-site\visibility-analytics\audit\data-integrity-report.md

@@ -279,8 +279,15 @@ This document catalogs all elements, components, and data structures discovered 
 - **Implementation Timeline:** 4-week phased approach
 - **Success Criteria:** Each tab has clear, focused purpose with no content loss
 
-### 11. Content Briefs Redesign and Relocation
-**Location:** `src/analysis/content-briefs.mjs::generateNewBriefStructure()`
+### 12. Action Tab Title Display Fix
+**Location:** `src/visualization/cockpit/components/action-view.mjs::buildActionView()` and `src/visualization/cockpit/utils/ranking-engine.mjs::rankPriorities()`
+**Issue:** Empty title cells in "All Opportunities" full list table
+**Fix Applied:** Added double-layer fallback system:
+- **Data Layer:** Ranking engine ensures all priorities have titles with fallbacks like "SEO Insight: {id}" or "AI Recommendation: {id}"
+- **UI Layer:** Action view displays "SEO Insight #{n}" or "AI Recommendation #{n}" when title is empty
+- **Result:** No empty title cells in Action tab full list
+
+**Status:** ✅ Fixed - all opportunities display meaningful titles
 **Issue:** Briefs moved from Explore to Action tab with complete structure redesign
 **New Structure Fields:**
 - `whatsRankingAboveYou`: Array of competitor analysis strings
