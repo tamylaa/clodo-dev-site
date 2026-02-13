@@ -98,6 +98,23 @@ This document catalogs all elements, components, and data structures discovered 
 
 **Result:** Greeting now provides personalized, actionable messages like "Good morning. Impressions dropped 28% since Tuesday — here's what changed."
 
+### 8. 3-Number Narrative Block Implementation
+**Location:** `src/visualization/cockpit/components/pulse-view.mjs::buildPulseView()`
+**Issue:** Pulse tab lacked emotional impact and clear data storytelling
+**Affected Elements:**
+- Pulse tab hero section narrative
+- User engagement and data comprehension
+- Visual hierarchy and content emphasis
+
+**Fix Applied:** Implemented the 3-number narrative block as the largest text on Pulse tab with exact copy preservation:
+- **Line 1:** "X people searched for what you offer recently." (X = total impressions)
+- **Line 2:** "Y chose you." (Y = total clicks)
+- **Line 3:** "Z could have, but didn't." (Z = estimated missed clicks + embedded trend indicator)
+- **Date Range:** "Based on [start date] → [end date]" in small muted text below
+- **Tooltip:** Explains missed clicks calculation (additional clicks if CTR reached 5% benchmark)
+
+**Result:** Narrative block sets emotional stakes with human-scale storytelling, largest text on Pulse tab, dynamic GSC data updates every session.
+
 ## Component Architecture
 
 ### Core Data Pipeline
@@ -212,6 +229,7 @@ This document catalogs all elements, components, and data structures discovered 
 - **Issue 5:** Duplicate content - no issues found in codebase
 - **UX Enhancement:** Pulse tab content migration completed (deployed)
 - **UX Enhancement:** Dynamic greeting implementation completed (deployed)
+- **UX Enhancement:** 3-number narrative block implementation completed (deployed)
 - **Remaining:** Tab enhancement phases (Explore, Action, AI tabs) - pending implementation
 
 ---
