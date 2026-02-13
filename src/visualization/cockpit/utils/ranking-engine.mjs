@@ -39,7 +39,7 @@ export function rankPriorities(insights, aiRecs, recStatusMap) {
     scored.push({
       type: 'insight',
       id: insight.id,
-      title: insight.title,
+      title: insight.title || `SEO Insight: ${insight.id}`,
       why: insight.why,
       severity: insight.severity, // Will be reassigned based on score percentiles
       score,
@@ -71,7 +71,7 @@ export function rankPriorities(insights, aiRecs, recStatusMap) {
     scored.push({
       type: 'ai',
       id: rec.id,
-      title: rec.title,
+      title: rec.title || `AI Recommendation: ${rec.id}`,
       why: rec.explanation || rec.rationale,
       severity: rec.priority, // Will be reassigned based on score percentiles
       score,

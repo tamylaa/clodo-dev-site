@@ -207,10 +207,11 @@ export function buildActionView(d) {
           <div class="full-list-table" id="full-list-table">
             ${ranked.map((p, i) => {
               const impactLabel = p.estimatedImpact >= 3 ? 'High' : p.estimatedImpact >= 2 ? 'Med' : 'Low';
+              const displayTitle = p.title || `${p.type === 'insight' ? 'SEO Insight' : 'AI Recommendation'} #${i + 1}`;
               return `
               <div class="fl-row" data-severity="${p.severity}">
                 <div class="fl-rank">#${i + 1}</div>
-                <div class="fl-title" title="${esc(p.title)}">${esc(truncate(p.title, 50))}</div>
+                <div class="fl-title" title="${esc(displayTitle)}">${esc(truncate(displayTitle, 50))}</div>
                 <div class="fl-impact">${impactLabel}</div>
                 <div class="fl-time">${esc(p.effortTime)}</div>
                 <div class="fl-pages">${p.pageCount || 0}</div>
