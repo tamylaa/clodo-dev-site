@@ -65,6 +65,8 @@ This document catalogs all elements, components, and data structures discovered 
 
 **Investigation Result:** No duplicate rendering found in codebase. May be visual artifact or user misidentification.
 
+**Resolution:** Replaced detailed Improvement Cycle tracker with compressed ambient progress indicator showing progress bar, percentage, and three status numbers (in progress · complete · ready). Links to Action tab for full workflow details.
+
 ### 6. Pulse Tab Content Migration
 **Location:** `src/visualization/cockpit/components/pulse-view.mjs`
 **Issue:** Pulse tab contained too much content, requiring scrolling on desktop
@@ -248,6 +250,7 @@ This document catalogs all elements, components, and data structures discovered 
 - **UX Enhancement:** Dynamic greeting implementation completed (deployed)
 - **UX Enhancement:** 3-number narrative block implementation completed (deployed)
 - **UX Enhancement:** WoW comparison block redesigned to directional signals (deployed)
+- **UX Enhancement:** Improvement Cycle tracker replaced with compressed ambient progress indicator (deployed)
 - **Remaining:** Tab enhancement phases (Explore, Action, AI tabs) - pending implementation
 
 ---

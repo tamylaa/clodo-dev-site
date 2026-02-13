@@ -99,13 +99,11 @@ Either:
 
 **Issue:** The Improvement Cycle tracker appears twice on the Pulse tab with different levels of detail.
 
-**Investigation Result:** The Improvement Cycle section appears only once in the Pulse view code (`buildProgress(progress)` in `pulse-view.mjs`). No duplicate rendering was found in the codebase. The user's observation may be a misidentification of the progress bar within the cycle section itself, or confusion with similar UI elements in other tabs.
+**Investigation Result:** The Improvement Cycle section appeared only once in the Pulse view code (`buildProgress(progress)` in `pulse-view.mjs`). No duplicate rendering was found in the codebase. The user's observation may be a misidentification of the progress bar within the cycle section itself, or confusion with similar UI elements in other tabs.
 
-**Specific Fix Required:**
-If duplicates exist in the live site but not in code, investigate:
-1. Check for duplicate IDs in the rendered HTML
-2. Verify no JavaScript is cloning the element
-3. Confirm the element positioning in CSS doesn't create visual duplication
+**Resolution Applied:** Replaced the detailed Improvement Cycle tracker with a compressed ambient progress indicator showing progress bar, percentage, and three status numbers (in progress · complete · ready). This eliminates any potential confusion and provides ambient status information that links to the Action tab for full workflow details.
+
+**Specific Fix Required:** N/A - Issue resolved by redesigning the progress indicator to be more concise and less prone to misidentification.
 
 **Status: ✅ RESOLVED**
 - No duplicate rendering found in codebase
