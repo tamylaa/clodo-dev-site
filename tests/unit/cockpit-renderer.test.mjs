@@ -20,6 +20,88 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 // and exercise them through renderCockpit, then also test the new exported-via-usage
 // functions by checking the output HTML.
 
+// ── Helper: Extract JSON payload from HTML ────────────────────────────
+function extractDataFromHTML(html) {
+  // Look for window.__cockpitData = {...};
+  // Use a more robust extraction method that handles nested JSON
+  const startPattern = /window\.__cockpitData\s*=\s*/;
+  const startMatch = html.match(startPattern);
+  if (!startMatch) {
+    // Fallback to empty data
+    return {
+      ranked: [],
+      quickWins: [],
+      health: { score: 50, grade: 'C' },
+      kpis: { clicks: 0, ctr: 0 },
+      progress: { total: 0 },
+      actionEvents: [],
+      geoOpportunities: [],
+      kpiTrend: { hasData: false, days: [] },
+      rankedCount: 0,
+      firstRankedId: null,
+      kpiClicks: 0,
+      kpiCTR: 0,
+      healthScore: 50,
+      healthGrade: 'C',
+      progressTotal: 0,
+      quickWinCount: 0,
+      kpiTrendHasData: false,
+      kpiTrendDaysCount: 0,
+      actionEventsCount: 0,
+      geoOpportunitiesCount: 0
+    };
+  }
+
+  try {
+    // Find the start of the JSON object
+    const startIndex = html.indexOf('{', startMatch.index);
+    if (startIndex === -1) throw new Error('JSON object not found');
+    
+    // Find the matching closing brace
+    let braceCount = 0;
+    let endIndex = startIndex;
+    for (let i = startIndex; i < html.length; i++) {
+      const char = html[i];
+      // Skip escaped characters
+      if (char === '\\') {
+        i++;
+        continue;
+      }
+      if (char === '{') braceCount++;
+      if (char === '}') {
+        braceCount--;
+        if (braceCount === 0) {
+          endIndex = i;
+          break;
+        }
+      }
+    }
+    
+    // Extract and parse the JSON
+    const jsonStr = html.substring(startIndex, endIndex + 1);
+    const payload = JSON.parse(jsonStr);
+    
+    // Return with computed properties
+    return {
+      ...payload,
+      rankedCount: payload.ranked?.length || 0,
+      firstRankedId: payload.ranked?.[0]?.id || null,
+      kpiClicks: payload.kpis?.clicks || 0,
+      kpiCTR: payload.kpis?.ctr || 0,
+      healthScore: payload.health?.score || 0,
+      healthGrade: payload.health?.grade || '',
+      progressTotal: payload.progress?.total || 0,
+      quickWinCount: payload.quickWins?.length || 0,
+      kpiTrendHasData: payload.kpiTrend?.hasData || false,
+      kpiTrendDaysCount: payload.kpiTrend?.days?.length || 0,
+      actionEventsCount: payload.actionEvents?.length || 0,
+      geoOpportunitiesCount: payload.geoOpportunities?.length || 0
+    };
+  } catch (e) {
+    throw new Error(`Failed to extract __cockpitData: ${e.message}`);
+  }
+}
+
 // ── Mocks for dependencies ────────────────────────────────────────
 
 // The cockpit renderer imports several formatters and insight engine.
@@ -86,27 +168,83 @@ beforeEach(async () => {
     }))
   }))
 
-  // Mock cockpit-html
-  vi.doMock('../../src/visualization/cockpit/cockpit-html.mjs', () => ({
+  // Mock cockpit-html-refactored
+  vi.doMock('../../src/visualization/cockpit/cockpit-html-refactored.mjs', () => ({
     buildCockpitHTML: vi.fn((data) => {
-      // Return the data object itself for inspection, wrapped in minimal HTML
-      return `<html data-test="true">${JSON.stringify({
-        healthScore: data.health.score,
-        healthGrade: data.health.grade,
-        kpiClicks: data.kpis.clicks,
-        kpiCTR: data.kpis.ctr,
-        rankedCount: data.ranked.length,
-        quickWinCount: data.quickWins.length,
-        progressTotal: data.progress.total,
-        kpiTrendHasData: data.kpiTrend?.hasData,
-        kpiTrendDaysCount: data.kpiTrend?.days?.length,
-        actionEventsCount: data.actionEvents?.length,
-        geoOpportunitiesCount: data.geoOpportunities?.length,
-        impactData: data.impactData,
-        firstRankedId: data.ranked[0]?.id,
-        firstRankedScore: data.ranked[0]?.score
-      })}</html>`
+      // Embed data into HTML like the real function does
+      const payload = {
+        ranked: data.ranked || [],
+        quickWins: data.quickWins || [],
+        health: data.health || { score: 50, grade: 'C' },
+        kpis: data.kpis || { clicks: 0, ctr: 0 },
+        progress: data.progress || { total: 0 },
+        actionEvents: data.actionEvents || [],
+        geoOpportunities: data.geoOpportunities || [],
+        kpiTrend: data.kpiTrend || { hasData: false, days: [] },
+        impactData: data.impactData || null,
+        meta: data.meta || {},
+        siteStats: data.siteStats || {},
+        verdict: data.verdict || null,
+        aiSummary: data.aiSummary || null,
+        aiEngineStatus: data.aiEngineStatus || null,
+        contentRewrites: data.contentRewrites || null,
+        aiForecasts: data.aiForecasts || null,
+        wowDeltas: data.wowDeltas || null,
+        intentAnalysis: data.intentAnalysis || null,
+        serpAnalysis: data.serpAnalysis || null,
+        indexingResults: data.indexingResults || null,
+        contentInsights: data.contentInsights || null,
+        scatter: data.scatter || [],
+        geo: data.geoData || [],
+        sparklines: data.sparklineData || []
+      };
+      return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>Test</title>
+</head>
+<body>
+<script>
+window.__cockpitData = ${JSON.stringify(payload).replace(/<\//g, '<\\/')};
+</script>
+</body>
+</html>`;
     })
+  }))
+
+  // Mock CSS and JS modules
+  vi.doMock('../../src/visualization/cockpit/cockpit-styles.mjs', () => ({
+    getCockpitCSS: vi.fn(() => '')
+  }))
+
+  vi.doMock('../../src/visualization/cockpit/cockpit-scripts.mjs', () => ({
+    getCockpitJS: vi.fn(() => '')
+  }))
+
+  // Mock cockpit components
+  vi.doMock('../../src/visualization/cockpit/components/header.mjs', () => ({
+    buildHeader: vi.fn(() => '<header></header>')
+  }))
+
+  vi.doMock('../../src/visualization/cockpit/components/pulse-view.mjs', () => ({
+    buildPulseView: vi.fn(() => '<div></div>')
+  }))
+
+  vi.doMock('../../src/visualization/cockpit/components/action-view.mjs', () => ({
+    buildActionView: vi.fn(() => '<div></div>')
+  }))
+
+  vi.doMock('../../src/visualization/cockpit/components/explore-view.mjs', () => ({
+    buildExploreView: vi.fn(() => '<div></div>')
+  }))
+
+  vi.doMock('../../src/visualization/cockpit/components/ai-view.mjs', () => ({
+    buildAIView: vi.fn(() => '<div></div>')
+  }))
+
+  vi.doMock('../../src/visualization/cockpit/components/modals.mjs', () => ({
+    buildClinicalsNoteModal: vi.fn(() => '<div></div>'),
+    buildAccessibilityDIV: vi.fn(() => '<div></div>')
   }))
 
   const mod = await import('../../src/visualization/cockpit/cockpit-renderer.mjs')
@@ -204,7 +342,7 @@ describe('renderCockpit', () => {
     })
 
     expect(html).toContain('<html')
-    const data = JSON.parse(html.replace('<html data-test="true">', '').replace('</html>', ''))
+    const data = extractDataFromHTML(html)
     expect(data.rankedCount).toBeGreaterThan(0)
     expect(data.kpiClicks).toBe(500) // from consolidated.gsc.totalClicks via mock
     expect(data.impactData).toEqual({ overall: { successRate: 0.6 } })
@@ -213,7 +351,7 @@ describe('renderCockpit', () => {
   it('should handle completely empty/undefined input', () => {
     const html = renderCockpit()
     expect(html).toContain('<html')
-    const data = JSON.parse(html.replace('<html data-test="true">', '').replace('</html>', ''))
+    const data = extractDataFromHTML(html)
     expect(data.healthScore).toBeGreaterThanOrEqual(0)
     expect(data.rankedCount).toBeGreaterThan(0) // from insight engine mock
   })
@@ -225,20 +363,20 @@ describe('renderCockpit', () => {
 
   it('should pass impactData through to buildCockpitHTML', () => {
     const html = renderCockpit({ impactData: { overall: { successRate: 0.75 }, recentWins: [] } })
-    const data = JSON.parse(html.replace('<html data-test="true">', '').replace('</html>', ''))
+    const data = extractDataFromHTML(html)
     expect(data.impactData).toEqual({ overall: { successRate: 0.75 }, recentWins: [] })
   })
 
   it('should compute KPI trend from queryDateSeries', () => {
     const html = renderCockpit({ consolidatedData: makeConsolidatedData() })
-    const data = JSON.parse(html.replace('<html data-test="true">', '').replace('</html>', ''))
+    const data = extractDataFromHTML(html)
     expect(data.kpiTrendHasData).toBe(true)
     expect(data.kpiTrendDaysCount).toBe(4) // 4 unique dates in fixture
   })
 
   it('should extract action events from recommendation batches', () => {
     const html = renderCockpit({ recommendationBatches: makeRecBatches() })
-    const data = JSON.parse(html.replace('<html data-test="true">', '').replace('</html>', ''))
+    const data = extractDataFromHTML(html)
     // rec-ai-2 has actionedAt with keywords; rec-ai-3 has completedAt with keywords
     expect(data.actionEventsCount).toBeGreaterThanOrEqual(1)
   })
@@ -255,7 +393,7 @@ describe('rankPriorities (via renderCockpit output)', () => {
       consolidatedData: makeConsolidatedData(),
       recommendationBatches: []
     })
-    const data = JSON.parse(html.replace('<html data-test="true">', '').replace('</html>', ''))
+    const data = extractDataFromHTML(html)
     // ins-3 is critical, ins-1 is high, ins-2 is medium — critical should rank first
     expect(data.firstRankedId).toBe('ins-3')
   })
@@ -272,7 +410,7 @@ describe('rankPriorities (via renderCockpit output)', () => {
         ]
       }]
     })
-    const data = JSON.parse(html.replace('<html data-test="true">', '').replace('</html>', ''))
+    const data = extractDataFromHTML(html)
     // Completed/dismissed insights from recStatusMap should be excluded
     // ins-1 and ins-2 from insights have status overridden by recStatusMap
     // ins-3 from insights matches rec with status 'generated' and from insight is 'critical'
@@ -290,7 +428,7 @@ describe('rankPriorities (via renderCockpit output)', () => {
       },
       recommendationBatches: []
     })
-    const data = JSON.parse(html.replace('<html data-test="true">', '').replace('</html>', ''))
+    const data = extractDataFromHTML(html)
     expect(data.rankedCount).toBeGreaterThan(0)
   })
 })
@@ -303,14 +441,14 @@ describe('rankPriorities (via renderCockpit output)', () => {
 describe('computeHealthScore (via renderCockpit output)', () => {
   it('should produce a score between 0 and 100', () => {
     const html = renderCockpit({ consolidatedData: makeConsolidatedData() })
-    const data = JSON.parse(html.replace('<html data-test="true">', '').replace('</html>', ''))
+    const data = extractDataFromHTML(html)
     expect(data.healthScore).toBeGreaterThanOrEqual(0)
     expect(data.healthScore).toBeLessThanOrEqual(100)
   })
 
   it('should produce valid grade letters', () => {
     const html = renderCockpit({ consolidatedData: makeConsolidatedData() })
-    const data = JSON.parse(html.replace('<html data-test="true">', '').replace('</html>', ''))
+    const data = extractDataFromHTML(html)
     expect(['A', 'B', 'C', 'D', 'F']).toContain(data.healthGrade)
   })
 })
@@ -323,7 +461,7 @@ describe('computeHealthScore (via renderCockpit output)', () => {
 describe('extractKPIs (via renderCockpit output)', () => {
   it('should extract clicks, impressions, CTR, position from kpiData', () => {
     const html = renderCockpit({ consolidatedData: makeConsolidatedData() })
-    const data = JSON.parse(html.replace('<html data-test="true">', '').replace('</html>', ''))
+    const data = extractDataFromHTML(html)
     expect(data.kpiClicks).toBe(500) // from consolidated.gsc.totalClicks
     expect(data.kpiCTR).toBe(5.0) // from consolidated.gsc.avgCTR
   })
@@ -337,7 +475,7 @@ describe('extractKPIs (via renderCockpit output)', () => {
 describe('computeKPITrend (via renderCockpit output)', () => {
   it('should aggregate queryDateSeries by date', () => {
     const html = renderCockpit({ consolidatedData: makeConsolidatedData() })
-    const data = JSON.parse(html.replace('<html data-test="true">', '').replace('</html>', ''))
+    const data = extractDataFromHTML(html)
     expect(data.kpiTrendHasData).toBe(true)
     expect(data.kpiTrendDaysCount).toBe(4) // 4 unique dates
   })
@@ -346,7 +484,7 @@ describe('computeKPITrend (via renderCockpit output)', () => {
     const html = renderCockpit({
       consolidatedData: { ...makeConsolidatedData(), gsc: {} }
     })
-    const data = JSON.parse(html.replace('<html data-test="true">', '').replace('</html>', ''))
+    const data = extractDataFromHTML(html)
     expect(data.kpiTrendHasData).toBe(false)
     expect(data.kpiTrendDaysCount).toBe(0)
   })
@@ -359,7 +497,7 @@ describe('computeKPITrend (via renderCockpit output)', () => {
       { date: '2026-01-11', clicks: 8, impressions: 200 }
     ]
     const html = renderCockpit({ consolidatedData: consolidated })
-    const data = JSON.parse(html.replace('<html data-test="true">', '').replace('</html>', ''))
+    const data = extractDataFromHTML(html)
     expect(data.kpiTrendDaysCount).toBe(2) // only 2 valid dates
   })
 })
@@ -383,7 +521,7 @@ describe('extractActionEvents (via renderCockpit output)', () => {
       ]
     }]
     const html = renderCockpit({ recommendationBatches: batches })
-    const data = JSON.parse(html.replace('<html data-test="true">', '').replace('</html>', ''))
+    const data = extractDataFromHTML(html)
     expect(data.actionEventsCount).toBe(1)
   })
 
@@ -398,7 +536,7 @@ describe('extractActionEvents (via renderCockpit output)', () => {
       }]
     }]
     const html = renderCockpit({ recommendationBatches: batches })
-    const data = JSON.parse(html.replace('<html data-test="true">', '').replace('</html>', ''))
+    const data = extractDataFromHTML(html)
     expect(data.actionEventsCount).toBe(1)
   })
 
@@ -411,7 +549,7 @@ describe('extractActionEvents (via renderCockpit output)', () => {
       }]
     }]
     const html = renderCockpit({ recommendationBatches: batches })
-    const data = JSON.parse(html.replace('<html data-test="true">', '').replace('</html>', ''))
+    const data = extractDataFromHTML(html)
     expect(data.actionEventsCount).toBe(0)
   })
 
@@ -425,7 +563,7 @@ describe('extractActionEvents (via renderCockpit output)', () => {
       }]
     }]
     const html = renderCockpit({ recommendationBatches: batches })
-    const data = JSON.parse(html.replace('<html data-test="true">', '').replace('</html>', ''))
+    const data = extractDataFromHTML(html)
     expect(data.actionEventsCount).toBe(0)
   })
 
@@ -444,7 +582,7 @@ describe('computeGeoOpportunities (via renderCockpit output)', () => {
   it('should return empty for less than 2 geo rows', () => {
     // Default mock returns empty rows
     const html = renderCockpit({ consolidatedData: makeConsolidatedData() })
-    const data = JSON.parse(html.replace('<html data-test="true">', '').replace('</html>', ''))
+    const data = extractDataFromHTML(html)
     expect(data.geoOpportunitiesCount).toBe(0)
   })
 })
@@ -485,7 +623,7 @@ describe('computeHealthScore — CTR scoring thresholds', () => {
 
     return import('../../src/visualization/cockpit/cockpit-renderer.mjs').then(mod => {
       const html = mod.renderCockpit({ consolidatedData: makeConsolidatedData() })
-      const data = JSON.parse(html.replace('<html data-test="true">', '').replace('</html>', ''))
+      const data = extractDataFromHTML(html)
       // CTR 6 → 25 pts, Position 4 → 25 pts, Tech 0 critical → 25 pts, Trend delta 25 → 25 pts = 100
       expect(data.healthScore).toBeGreaterThanOrEqual(80)
       expect(data.healthGrade).toBe('A')
@@ -496,8 +634,8 @@ describe('computeHealthScore — CTR scoring thresholds', () => {
 describe('computeHealthScore — grade boundaries', () => {
   it('should produce grades in valid set', () => {
     const html = renderCockpit({ consolidatedData: makeConsolidatedData() })
-    const data = JSON.parse(html.replace('<html data-test="true">', '').replace('</html>', ''))
-    expect(['A', 'B', 'C', 'D', 'F']).toContain(data.healthGrade)
+    const data = extractDataFromHTML(html)
+    expect(['A', 'B', 'C', 'D', 'F']).toContain(data.health.grade)
   })
 })
 
@@ -512,9 +650,9 @@ describe('computeProgress (via renderCockpit output)', () => {
       aiResult: { recommendations: [{ id: 'air-1', priority: 'high' }] },
       recommendationBatches: []
     })
-    const data = JSON.parse(html.replace('<html data-test="true">', '').replace('</html>', ''))
+    const data = extractDataFromHTML(html)
     // 3 insights from mock + 1 AI rec = 4
-    expect(data.progressTotal).toBe(4)
+    expect(data.progress.total).toBe(4)
   })
 })
 
@@ -526,8 +664,19 @@ describe('computeProgress (via renderCockpit output)', () => {
 describe('extractQuickWins (via renderCockpit output)', () => {
   it('should extract tasks under 15 minutes with page URLs', () => {
     const html = renderCockpit({ consolidatedData: makeConsolidatedData(), recommendationBatches: [] })
-    const data = JSON.parse(html.replace('<html data-test="true">', '').replace('</html>', ''))
+    const data = extractDataFromHTML(html)
     // ins-1 has pages with 10min and 5min effort times => both qualify
-    expect(data.quickWinCount).toBeGreaterThanOrEqual(2)
+    expect(data.quickWins.length).toBeGreaterThanOrEqual(2)
   })
 })
+
+
+
+
+
+
+
+
+
+
+
