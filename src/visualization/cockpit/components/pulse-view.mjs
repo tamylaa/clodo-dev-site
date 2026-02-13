@@ -11,6 +11,7 @@ import {
   formatTrendColor,
   formatHealthExplain,
   formatGreeting,
+  formatDynamicGreeting,
   formatJourneyStrength,
   formatJourneyNarrative,
 } from '../utils/formatters.mjs';
@@ -58,6 +59,7 @@ export function buildPulseView(d) {
   // Helper data
   const hour = new Date().getHours();
   const greeting = formatGreeting(hour);
+  const dynamicGreeting = formatDynamicGreeting(hour, kpis, ranked, wowDeltas, meta);
   const healthExplain = formatHealthExplain(health.score);
   const trendArrow = formatTrendArrow(siteStats.trafficTrend);
   const trendWord = formatTrendWord(siteStats.trafficTrend);
@@ -81,12 +83,7 @@ export function buildPulseView(d) {
   <!-- Hero: Greeting + Site context + Health -->
   <section class="pulse-hero">
     <div class="hero-greeting">
-      <h1>${greeting}.</h1>
-      <p class="hero-sub">
-        ${kpis.impressions > 0 ? '<strong>' + kpis.impressions.toLocaleString() + ' people</strong> searched for what you offer recently.' : 'Here\'s how people are finding <strong>' + esc(meta.siteDomain) + '</strong>.'}
-        ${kpis.clicks > 0 ? ' <strong>' + kpis.clicks.toLocaleString() + '</strong> chose you.' : ''}
-        ${missedClicks > 0 ? ' <span style="color:var(--sev-medium)">' + missedClicks.toLocaleString() + ' could have, but didn\'t.</span>' : ''}
-      </p>
+      <h1>${dynamicGreeting}</h1>
       <div class="hero-meta">
         <span class="meta-chip" title="Data sources: Google Search Console, Bing Webmaster, Cloudflare Analytics">
           ${meta.sourceCount} data source${meta.sourceCount !== 1 ? 's' : ''}
