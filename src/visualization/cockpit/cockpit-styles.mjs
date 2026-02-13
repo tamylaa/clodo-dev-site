@@ -210,6 +210,26 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
   color: var(--text-primary);
   margin-bottom: var(--space-xs);
 }
+.narrative-block {
+  font-size: var(--text-xl);
+  color: var(--text-primary);
+  line-height: 1.4;
+  margin-bottom: var(--space-md);
+  font-weight: 500;
+}
+.narrative-line {
+  margin-bottom: var(--space-xs);
+}
+.narrative-meta {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  margin-top: var(--space-sm);
+}
+.trend-indicator {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  margin-left: var(--space-sm);
+}
 .hero-sub {
   font-size: var(--text-sm);
   color: var(--text-tertiary);

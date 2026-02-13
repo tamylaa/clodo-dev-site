@@ -116,33 +116,33 @@ This document tracks all content that was removed from the Pulse tab during the 
 
 | Destination Tab | Items Moving | Status | Priority |
 |----------------|-------------|--------|----------|
-| **Explore** | Health Breakdown, Traffic Trends, Keyword Intelligence, Site Overview, Executive Summary (partial) | Planned | High |
-| **Action** | Content Health Issues, Full Opportunity List, Quick Wins, Executive Summary (partial) | Planned | High |
-| **AI** | AI Outlook, Content Health Rewrites | Planned | Medium |
-| **Footer** | Recommendation Lifecycle | Planned | Low |
+| **Explore** | Health Breakdown, Traffic Trends, Keyword Intelligence, Site Overview, Executive Summary (partial) | Pending Implementation | High |
+| **Action** | Content Health Issues, Full Opportunity List, Quick Wins, Executive Summary (partial) | Pending Implementation | High |
+| **AI** | AI Outlook, Content Health Rewrites | Pending Implementation | Medium |
+| **Footer** | Recommendation Lifecycle | Pending Implementation | Low |
 | **Removed** | User Journey Lens, Intent Mismatches | Complete | N/A |
 
 ## Implementation Timeline
 
-### Phase 1: Explore Tab Enhancements (Week 1)
+### Phase 1: Explore Tab Enhancements (Next Sprint)
 - Add Health Score Breakdown accordion
 - Add Traffic Trend chart
 - Add Keyword Intelligence section
 - Add Site Overview dashboard
 - Integrate Executive Summary CTR analysis
 
-### Phase 2: Action Tab Enhancements (Week 2)
+### Phase 2: Action Tab Enhancements (Following Sprint)
 - Enhance Content Health issues integration
 - Add Quick Wins section
 - Improve Executive Summary page-1 keyword context
 - Ensure full opportunity list prominence
 
-### Phase 3: AI Tab Enhancements (Week 3)
+### Phase 3: AI Tab Enhancements (Subsequent Sprint)
 - Add AI Outlook panel
 - Merge Content Health rewrites
 - Improve AI content workflow
 
-### Phase 4: Polish & Testing (Week 4)
+### Phase 4: Polish & Testing (Final Sprint)
 - Add footer tooltips
 - Cross-tab navigation improvements
 - User testing and refinements
