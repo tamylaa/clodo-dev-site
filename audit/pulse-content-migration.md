@@ -1,0 +1,168 @@
+# Pulse Tab Content Migration Tracker
+
+**Date:** February 13, 2026  
+**Status:** Active Migration  
+**Purpose:** Track content removed from Pulse tab and planned destinations
+
+## Overview
+
+This document tracks all content that was removed from the Pulse tab during the UX cleanup on February 13, 2026. The Pulse tab was streamlined to contain only essential glanceable information, with detailed content moved to more appropriate specialized tabs.
+
+## Removed Content Inventory
+
+### 1. Health Score Breakdown Accordion
+**Original Location:** Pulse tab Layer 2  
+**Status:** ✅ Removed from Pulse  
+**Planned Destination:** Explore tab  
+**Content:** 5 sub-scores (CTR Performance, Position Quality, Technical Health, Trend Direction, Core Web Vitals)  
+**Rationale:** Detailed scoring analysis belongs with other data exploration content  
+**Implementation Notes:** Will be added as expandable section in Explore tab's data analysis area
+
+### 2. Traffic Trend Chart Accordion
+**Original Location:** Pulse tab Layer 2  
+**Status:** ✅ Removed from Pulse  
+**Planned Destination:** Explore tab  
+**Content:** 7-day KPI trend chart with clicks/impressions overlay  
+**Rationale:** Trend analysis is exploratory data visualization  
+**Implementation Notes:** Will replace or complement existing mini-trend chart in Explore view
+
+### 3. Keyword Intelligence Accordion
+**Original Location:** Pulse tab Layer 2  
+**Status:** ✅ Removed from Pulse  
+**Planned Destination:** Explore tab  
+**Content:** Top keywords, striking distance opportunities, high-impression low-CTR alerts  
+**Rationale:** Keyword analysis is core to data exploration workflow  
+**Implementation Notes:** Will be primary content in Explore tab's keyword section
+
+### 4. Site Overview Accordion
+**Original Location:** Pulse tab Layer 2  
+**Status:** ✅ Removed from Pulse  
+**Planned Destination:** Explore tab  
+**Content:** Page count, keyword count, geographic reach, visitor metrics  
+**Rationale:** Site-wide statistics belong with exploratory data  
+**Implementation Notes:** Will be dashboard-style overview in Explore tab header
+
+### 5. Content Health Accordion
+**Original Location:** Pulse tab Layer 2  
+**Status:** ✅ Removed from Pulse  
+**Planned Destination:** Split - Issues to Action tab, Rewrites to AI tab  
+**Content:** Page scan results, SEO issues, AI-generated content rewrites  
+**Rationale:** Issues are actionable tasks, rewrites are AI-generated content  
+**Implementation Notes:**
+- Issues: Integrate with Action tab's priority system
+- Rewrites: Merge with existing AI tab content rewrite section
+
+### 6. AI Outlook Panel
+**Original Location:** Pulse tab Layer 1  
+**Status:** ✅ Removed from Pulse  
+**Planned Destination:** AI tab  
+**Content:** AI forecast summary, risk/opportunity signals  
+**Rationale:** AI predictions belong with other AI-generated content  
+**Implementation Notes:** Will be prominent section in AI tab header
+
+### 7. Executive Summary Block
+**Original Location:** Pulse tab Layer 1  
+**Status:** ✅ Removed from Pulse  
+**Planned Destination:** Distributed to Action and Explore tabs  
+**Content:** CTR analysis, page-1 keywords, critical pages, geographic insights  
+**Rationale:** Summary data should enhance relevant workflows  
+**Implementation Notes:**
+- CTR analysis → Explore tab KPI section
+- Page-1 keywords → Action tab priority context
+- Critical pages → Action tab task details
+- Geographic insights → Explore tab overview
+
+### 8. Full 18-Item Opportunity List
+**Original Location:** Pulse tab (hidden "Show all 18 insights" section)  
+**Status:** ✅ Removed from Pulse  
+**Planned Destination:** Action tab only  
+**Content:** Complete ranked list of all SEO opportunities  
+**Rationale:** Full opportunity list is the core of Action tab workflow  
+**Implementation Notes:** Already exists in Action tab - no duplication needed
+
+### 9. Quick Wins Section
+**Original Location:** Pulse tab  
+**Status:** ✅ Removed from Pulse  
+**Planned Destination:** Action tab  
+**Content:** 6 page-level tasks with time estimates under 15 minutes  
+**Rationale:** Quick wins are actionable tasks that fit Action tab workflow  
+**Implementation Notes:** Will be featured section in Action tab
+
+### 10. Recommendation Lifecycle Section
+**Original Location:** Pulse tab Layer 2 (hidden)  
+**Status:** ✅ Removed from Pulse  
+**Planned Destination:** Footer tooltip only  
+**Content:** Data sources paragraph explaining where recommendations come from  
+**Rationale:** Background information should be discoverable but not prominent  
+**Implementation Notes:** Convert to help tooltip in global footer
+
+### 11. User Journey Lens
+**Original Location:** Pulse tab Layer 1  
+**Status:** ✅ Removed from Pulse  
+**Planned Destination:** Removed entirely  
+**Content:** Journey funnel visualization, intent distribution  
+**Rationale:** Redundant with Search Intent Distribution in Explore tab  
+**Implementation Notes:** Content absorbed by Explore tab's intent analysis
+
+### 12. Intent Mismatches
+**Original Location:** Pulse tab Layer 1  
+**Status:** ✅ Removed from Pulse  
+**Planned Destination:** Removed entirely  
+**Content:** Page-query intent alignment issues  
+**Rationale:** Too detailed for overview, better handled in specific contexts  
+**Implementation Notes:** May be reintroduced in Action tab for specific page issues
+
+## Migration Status Summary
+
+| Destination Tab | Items Moving | Status | Priority |
+|----------------|-------------|--------|----------|
+| **Explore** | Health Breakdown, Traffic Trends, Keyword Intelligence, Site Overview, Executive Summary (partial) | Planned | High |
+| **Action** | Content Health Issues, Full Opportunity List, Quick Wins, Executive Summary (partial) | Planned | High |
+| **AI** | AI Outlook, Content Health Rewrites | Planned | Medium |
+| **Footer** | Recommendation Lifecycle | Planned | Low |
+| **Removed** | User Journey Lens, Intent Mismatches | Complete | N/A |
+
+## Implementation Timeline
+
+### Phase 1: Explore Tab Enhancements (Week 1)
+- Add Health Score Breakdown accordion
+- Add Traffic Trend chart
+- Add Keyword Intelligence section
+- Add Site Overview dashboard
+- Integrate Executive Summary CTR analysis
+
+### Phase 2: Action Tab Enhancements (Week 2)
+- Enhance Content Health issues integration
+- Add Quick Wins section
+- Improve Executive Summary page-1 keyword context
+- Ensure full opportunity list prominence
+
+### Phase 3: AI Tab Enhancements (Week 3)
+- Add AI Outlook panel
+- Merge Content Health rewrites
+- Improve AI content workflow
+
+### Phase 4: Polish & Testing (Week 4)
+- Add footer tooltips
+- Cross-tab navigation improvements
+- User testing and refinements
+
+## Success Criteria
+
+- **Pulse Tab:** Fits in 1440px viewport without scrolling
+- **Explore Tab:** Comprehensive data exploration experience
+- **Action Tab:** Complete task management workflow
+- **AI Tab:** Unified AI assistance experience
+- **No Content Loss:** All removed content accessible in appropriate locations
+- **Improved UX:** Each tab has clear, focused purpose
+
+## Notes
+
+- All removed components are preserved in the codebase for migration
+- Migration will be tracked in individual implementation tasks
+- User feedback will be collected after each phase
+- Performance impact will be monitored during migration
+
+---
+*Migration tracking started February 13, 2026*</content>
+<parameter name="filePath">g:\coding\clodo-dev-site\visibility-analytics\audit\pulse-content-migration.md
