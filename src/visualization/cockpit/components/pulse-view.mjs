@@ -199,26 +199,44 @@ ${pulseLayer1}
 // ─────────────────────────────────────────────────────────────
 
 function buildWowStrip(wowDeltas) {
-  const wowDelta = (d) => d == null ? '<span class="wow-delta wow-new">New</span>' : `<span class="wow-delta ${d >= 0 ? 'positive' : 'negative'}">${d >= 0 ? '+' : ''}${d.toFixed(1)}%</span>`;
+  // Only show metrics with meaningful changes (>5% threshold)
+  const signals = [];
+  const threshold = 5;
+
+  if (Math.abs(wowDeltas.impressions.delta) >= threshold) {
+    const color = wowDeltas.impressions.delta > 0 ? 'var(--success)' : 'var(--sev-critical)';
+    const arrow = wowDeltas.impressions.delta > 0 ? '↑' : '↓';
+    signals.push(`<span style="color:${color}">Impressions ${arrow}${Math.abs(wowDeltas.impressions.delta).toFixed(0)}%</span>`);
+  }
+
+  if (Math.abs(wowDeltas.ctr.delta) >= threshold) {
+    const color = wowDeltas.ctr.delta > 0 ? 'var(--success)' : 'var(--sev-critical)';
+    const arrow = wowDeltas.ctr.delta > 0 ? '↑' : '↓';
+    signals.push(`<span style="color:${color}">CTR ${arrow}${Math.abs(wowDeltas.ctr.delta).toFixed(0)}%</span>`);
+  }
+
+  if (Math.abs(wowDeltas.clicks.delta) >= threshold) {
+    const color = wowDeltas.clicks.delta > 0 ? 'var(--success)' : 'var(--sev-critical)';
+    const arrow = wowDeltas.clicks.delta > 0 ? '↑' : '↓';
+    signals.push(`<span style="color:${color}">Clicks ${arrow}${Math.abs(wowDeltas.clicks.delta).toFixed(0)}%</span>`);
+  }
+
+  // If no meaningful changes, show stable message
+  if (signals.length === 0) {
+    return `
+  <section class="wow-strip">
+    <div class="wow-compact">
+      <span style="color:var(--text-tertiary)">→ Stable week. No significant changes.</span>
+      <span class="wow-period">vs last week</span>
+    </div>
+  </section>`;
+  }
+
   return `
   <section class="wow-strip">
-    <h3 class="wow-heading">This Week vs Last Week</h3>
-    <div class="wow-cards">
-      <div class="wow-card">
-        <span class="wow-label">Clicks</span>
-        <span class="wow-values">${wowDeltas.clicks.current} <span class="wow-vs">vs</span> ${wowDeltas.clicks.previous}</span>
-        ${wowDelta(wowDeltas.clicks.delta)}
-      </div>
-      <div class="wow-card">
-        <span class="wow-label">Impressions</span>
-        <span class="wow-values">${wowDeltas.impressions.current.toLocaleString()} <span class="wow-vs">vs</span> ${wowDeltas.impressions.previous.toLocaleString()}</span>
-        ${wowDelta(wowDeltas.impressions.delta)}
-      </div>
-      <div class="wow-card">
-        <span class="wow-label">CTR</span>
-        <span class="wow-values">${wowDeltas.ctr.current.toFixed(2)}% <span class="wow-vs">vs</span> ${wowDeltas.ctr.previous.toFixed(2)}%</span>
-        ${wowDelta(wowDeltas.ctr.delta)}
-      </div>
+    <div class="wow-compact">
+      ${signals.join(' · ')}
+      <span class="wow-period">vs last week</span>
     </div>
   </section>`;
 }

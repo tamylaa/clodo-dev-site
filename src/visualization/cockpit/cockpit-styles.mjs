@@ -335,53 +335,29 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
 .wow-strip {
   margin-bottom: var(--space-lg);
 }
-.wow-heading {
-  font-size: var(--text-xs);
-  font-weight: 600;
-  color: var(--text-tertiary);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  margin-bottom: var(--space-sm);
-}
-.wow-cards {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--space-sm);
-}
-.wow-card {
+.wow-compact {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: var(--space-sm) var(--space-md);
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  text-align: center;
-}
-.wow-label {
-  font-size: var(--text-xs);
-  color: var(--text-tertiary);
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  font-size: var(--text-sm);
+  color: var(--text-primary);
   font-weight: 500;
 }
-.wow-values {
-  font-size: var(--text-sm);
-  color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
-}
-.wow-vs {
+.wow-period {
+  font-size: var(--text-xs);
   color: var(--text-tertiary);
-  font-size: 0.65rem;
-  margin: 0 2px;
+  font-weight: 400;
+  white-space: nowrap;
 }
-.wow-delta {
-  font-size: var(--text-sm);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+@media (max-width: 768px) {
+  .wow-compact {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-xs);
+  }
 }
-.wow-delta.positive { color: var(--success); }
-.wow-delta.negative { color: var(--sev-critical); }
-.wow-delta.wow-new { color: var(--text-tertiary); font-weight: 500; font-size: var(--text-xs); }
 
 
 /* ════════════════════════════════════════════════════════════════ */
