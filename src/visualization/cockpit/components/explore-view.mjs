@@ -144,7 +144,7 @@ export function buildExploreView(d) {
 }
 
 function buildIntentDistributionCard(intentAnalysis) {
-  if (!intentAnalysis?.distribution && !intentAnalysis?.queries?.length) return '';
+  if (!intentAnalysis?.distribution || Object.keys(intentAnalysis.distribution).length === 0) return '';
   const summary = intentAnalysis.distribution ? Object.entries(intentAnalysis.distribution).map(([k,v]) => {
     const count = typeof v === 'number' ? v : v.count || 0;
     return count + ' ' + k;
@@ -370,24 +370,7 @@ function buildMismatchCard(mismatches) {
 
 function buildVitalsCard(pageSpeed) {
   if (!pageSpeed?.pages?.length) {
-    return `<details class="explore-card">
-      <summary class="ec-summary">
-        <span class="ec-icon">⚡</span>
-        <div class="ec-info">
-          <span class="ec-title">Core Web Vitals</span>
-          <span class="ec-hook">Awaiting first analysis run</span>
-        </div>
-        <span class="ec-chevron">▸</span>
-      </summary>
-      <div class="ec-body">
-        <div class="empty-state-card">
-          <div class="empty-state-icon">⚡</div>
-          <h3 class="empty-state-title">Page Speed & Core Web Vitals</h3>
-          <p class="empty-state-desc">After the next analysis run, this section will show your Lighthouse performance scores, LCP, INP, CLS metrics per page, and the top fixable speed issues across your site.</p>
-          <p class="empty-state-hint">Google uses CWV as a ranking signal — slow pages get penalized in search results.</p>
-        </div>
-      </div>
-    </details>`;
+    return '<div class="explore-card connect-prompt">⚡ Connect Pagespeed API to see per-page LCP, INP, and CLS scores →</div>';
   }
 
   const pageCards = pageSpeed.pages.slice(0, 8).map(p => {

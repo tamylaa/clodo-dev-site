@@ -244,21 +244,74 @@ function extractSEOElements(html, url) {
   }
   elements.hasSchema = elements.schemas.length > 0;
 
-  // ── Word Count & Readability (body text) ────────────────────────────
-  const bodyMatch = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
-  if (bodyMatch) {
-    const bodyText = bodyMatch[1]
+  // ── Word Count & Readability (main content only) ────────────────────────────
+  let mainContentText = '';
+  
+  // Priority order: main, article, [role="main"], or largest content div
+  const mainMatch = html.match(/<main[^>]*>([\s\S]*?)<\/main>/i);
+  const articleMatch = html.match(/<article[^>]*>([\s\S]*?)<\/article>/i);
+  const roleMainMatch = html.match(/<[^>]+role=["']main["'][^>]*>([\s\S]*?)<\/[^>]+>/i);
+  
+  if (mainMatch) {
+    mainContentText = mainMatch[1];
+  } else if (articleMatch) {
+    mainContentText = articleMatch[1];
+  } else if (roleMainMatch) {
+    mainContentText = roleMainMatch[1];
+  } else {
+    // Fallback: find the largest text-containing div that's not navigation/header/footer
+    const divMatches = html.match(/<div[^>]*>([\s\S]*?)<\/div>/gi) || [];
+    let maxTextLength = 0;
+    let bestContent = '';
+    
+    for (const divMatch of divMatches) {
+      const divContent = divMatch.replace(/<div[^>]*>/i, '').replace(/<\/div>/i, '');
+      // Skip if it contains navigation/header/footer indicators
+      if (/<nav/i.test(divMatch) || /<header/i.test(divMatch) || /<footer/i.test(divMatch) ||
+          /class=["'][^"']*nav[^"']*["']/i.test(divMatch) || 
+          /class=["'][^"']*header[^"']*["']/i.test(divMatch) ||
+          /class=["'][^"']*footer[^"']*["']/i.test(divMatch) ||
+          /id=["'][^"']*nav[^"']*["']/i.test(divMatch)) {
+        continue;
+      }
+      
+      // Extract text content (remove tags)
+      const textContent = divContent
+        .replace(/<script[\s\S]*?<\/script>/gi, '')
+        .replace(/<style[\s\S]*?<\/style>/gi, '')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      
+      if (textContent.length > maxTextLength && textContent.split(/\s+/).length > 50) {
+        maxTextLength = textContent.length;
+        bestContent = textContent;
+      }
+    }
+    
+    mainContentText = bestContent || html.match(/<body[^>]*>([\s\S]*?)<\/body>/i)?.[1] || '';
+  }
+  
+  // Extract clean text from main content
+  if (mainContentText) {
+    const cleanText = mainContentText
       .replace(/<script[\s\S]*?<\/script>/gi, '')
       .replace(/<style[\s\S]*?<\/style>/gi, '')
       .replace(/<[^>]+>/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
-    elements.wordCount = bodyText.split(/\s+/).filter(w => w.length > 0).length;
-    elements.bodyTextPreview = bodyText.substring(0, 300);
+    
+    const wordCount = cleanText.split(/\s+/).filter(w => w.length > 0).length;
+    
+    // Cap at 50,000 words - anything higher indicates selector is too broad
+    elements.wordCount = Math.min(wordCount, 50000);
+    elements.wordCountCapped = wordCount > 50000;
+    
+    elements.bodyTextPreview = cleanText.substring(0, 300);
 
     // Flesch-Kincaid readability (needs ≥30 words for meaningful score)
     if (elements.wordCount >= 30) {
-      const readability = computeReadabilityScore(bodyText);
+      const readability = computeReadabilityScore(cleanText);
       elements.readabilityScore = readability.score;
       elements.readabilityGrade = readability.grade;
     } else {
@@ -267,6 +320,7 @@ function extractSEOElements(html, url) {
     }
   } else {
     elements.wordCount = 0;
+    elements.wordCountCapped = false;
     elements.bodyTextPreview = '';
     elements.readabilityScore = null;
     elements.readabilityGrade = null;

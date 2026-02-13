@@ -599,6 +599,7 @@ export function buildCockpitHTML(d) {
               const path = (p.url || '').replace(new RegExp('^https?://[^/]+'), '') || '/';
               const issues = p.issues || p.seoIssues || [];
               const wordCount = p.wordCount || p.contentLength || 0;
+              const wordCountCapped = p.wordCountCapped || false;
               const suggestions = p.suggestions || p.recommendations || [];
               const title = p.title || p.pageTitle || '';
               return `<div class="ca-card-enhanced">
@@ -610,7 +611,7 @@ export function buildCockpitHTML(d) {
                   </div>
                 </div>
                 <div class="ca-card-meta">
-                  ${wordCount > 0 ? `<span class="ca-meta-chip">${wordCount.toLocaleString()} words</span>` : ''}
+                  ${wordCount > 0 ? `<span class="ca-meta-chip" title="${wordCountCapped ? 'Word count capped at 50,000 - content area detection may be too broad' : ''}">${wordCount.toLocaleString()} words${wordCountCapped ? ' ⚠️' : ''}</span>` : ''}
                   ${issues.length > 0 ? `<span class="ca-meta-chip ca-issues">${issues.length} issue${issues.length !== 1 ? 's' : ''}</span>` : '<span class="ca-meta-chip ca-ok">No issues</span>'}
                 </div>
                 ${issues.length > 0 ? `<div class="ca-issues-list">${issues.slice(0, 3).map(i => `<span class="ca-issue-item">• ${esc(typeof i === 'string' ? i : i.message || i.description || '')}</span>`).join('')}${issues.length > 3 ? `<span class="ca-issue-more">+${issues.length - 3} more</span>` : ''}</div>` : ''}

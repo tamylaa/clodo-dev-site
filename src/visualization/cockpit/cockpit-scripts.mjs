@@ -70,6 +70,15 @@ export function getCockpitJS() {
       renderExploreCharts();
       window.__exploreLoaded = true;
     }
+
+    // Auto-generate AI forecasts on first AI tab visit
+    if (view === 'ai' && !window.__aiForecastsLoaded) {
+      const forecastContainer = document.getElementById('ai-forecast-container');
+      if (forecastContainer && forecastContainer.querySelector('.empty-state-card')) {
+        generateForecasts();
+        window.__aiForecastsLoaded = true;
+      }
+    }
   };
 
 

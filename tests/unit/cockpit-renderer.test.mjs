@@ -388,14 +388,15 @@ describe('renderCockpit', () => {
 // ═══════════════════════════════════════════════════════════════════
 
 describe('rankPriorities (via renderCockpit output)', () => {
-  it('should rank critical insights above medium ones', () => {
+  it('should rank by unified priority score (highest impact + ease + confidence)', () => {
     const html = renderCockpit({
       consolidatedData: makeConsolidatedData(),
       recommendationBatches: []
     })
     const data = extractDataFromHTML(html)
-    // ins-3 is critical, ins-1 is high, ins-2 is medium — critical should rank first
-    expect(data.firstRankedId).toBe('ins-3')
+    // With unified scoring: ins-1 has highest projected impact (80 clicks * 1.5 severity boost = 120)
+    // ins-3 has medium impact (50), ins-2 has low impact (15) — so ins-1 should rank first
+    expect(data.firstRankedId).toBe('ins-1')
   })
 
   it('should exclude completed and dismissed recommendations from ranking', () => {

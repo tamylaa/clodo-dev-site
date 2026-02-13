@@ -84,6 +84,7 @@ export function computeHealthScore(consolidatedData, kpiData, insights, contentI
 
   // ─── CORE WEB VITALS (20 pts) ───────────────────────────────────
   let cwvScore;
+  let hasCWVData = false;
   if (pageSpeed?.summary) {
     const passing = pageSpeed.summary.cwvPassing || 0;
     const total = pageSpeed.summary.cwvTotal || 1;
@@ -93,19 +94,24 @@ export function computeHealthScore(consolidatedData, kpiData, insights, contentI
     // Combine CWV pass rate (50%) + performance score (50%)
     cwvScore = Math.round((passRate * 50) + (perfScore * 0.1));
     cwvScore = Math.min(20, Math.max(0, cwvScore));
-  } else {
-    cwvScore = 10; // no data
+    hasCWVData = true;
+    breakdown.push({ label: 'Core Web Vitals', score: cwvScore, max: 20 });
   }
-  breakdown.push({ label: 'Core Web Vitals', score: cwvScore, max: 20 });
+  // If no CWV data, suppress the sub-score entirely
 
   score = breakdown.reduce((s, b) => s + b.score, 0);
 
+  // Calculate maximum possible score based on available categories
+  const maxScore = breakdown.reduce((s, b) => s + b.max, 0);
+
   // ─── GRADE & STYLING ──────────────────────────────────────────
+  // Grade based on percentage of available points achieved
+  const scorePercentage = maxScore > 0 ? (score / maxScore) * 100 : 0;
   const grade =
-    score >= 80 ? 'A' :
-    score >= 65 ? 'B' :
-    score >= 50 ? 'C' :
-    score >= 35 ? 'D' : 'F';
+    scorePercentage >= 80 ? 'A' :
+    scorePercentage >= 65 ? 'B' :
+    scorePercentage >= 50 ? 'C' :
+    scorePercentage >= 35 ? 'D' : 'F';
 
   const emoji =
     score >= 80 ? '🟢' :

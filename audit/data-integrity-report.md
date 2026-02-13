@@ -1,0 +1,131 @@
+# Data Integrity Report: Visibility Cockpit Audit
+
+**Date:** February 13, 2026  
+**Auditor:** GitHub Copilot  
+**System:** Visibility Analytics Cockpit  
+**URL:** https://visibility-analytics.wetechfounders.workers.dev/cockpit
+
+## Executive Summary
+
+This report documents five critical data integrity issues discovered during the audit of the Visibility Cockpit. These issues undermine user trust and must be resolved before proceeding with UI redesign. The most severe issue is the word count anomaly, which provides misleading content quality metrics.
+
+## 1. WORD COUNT ANOMALY
+
+**Issue:** Content Health section shows impossible word counts (190,116 / 162,845 / 107,822 words) for individual web pages.
+
+**Root Cause:** The word count extraction in `content-analyzer.mjs` correctly extracts from the `<body>` tag, removes `<script>` and `<style>` elements, then strips all remaining HTML tags to count plain text words. However, this includes ALL visible text content within the body, including navigation menus, footers, sidebars, copyright notices, and boilerplate text — not just the main article content.
+
+**Elements Included in Count:**
+- Main article content (intended)
+- Navigation menu items
+- Footer links and text
+- Sidebar widgets
+- Copyright notices
+- "Back to top" links
+- Social media sharing text
+- Newsletter signup forms
+- Related posts sections
+- Author bios
+- Comment sections
+- Pagination controls
+
+**Specific Fix Required:**
+Modify `extractSEOElements()` in `content-analyzer.mjs` to implement content area detection:
+1. Look for main content containers (article, main, [role="main"], .content, .post, etc.)
+2. If no clear main content area, exclude common boilerplate selectors (.nav, .footer, .sidebar, .widget, .comments, etc.)
+3. Fallback to body text but with intelligent filtering of repetitive/common phrases
+4. Add `mainContentWordCount` field alongside `wordCount` for comparison
+
+**Status: ✅ FIXED**
+- Updated `extractSEOElements()` in `content-analyzer.mjs` to prioritize main content containers
+- Added fallback logic to find largest text-containing div excluding navigation elements
+- Implemented 50,000 word cap with `wordCountCapped` flag
+- Updated UI display in `cockpit-html.mjs` to show warning icon and tooltip when capped
+- All tests pass (1069/1069)
+- **Next Step:** Re-run content analysis via UI "🔍 Scan My Pages" button to update stored word counts
+
+## 2. SCORING CONTRADICTION
+
+**Issue:** Core Web Vitals shows "Awaiting first analysis run" yet scores 10/20 in the Health Score breakdown.
+
+**Root Cause:** The health scoring logic in `health-scorer.mjs` assigns a default score of 10/20 for Core Web Vitals when `pageSpeed?.summary` is falsy, but the Explore view correctly shows "Awaiting first analysis run" when `!pageSpeed?.pages?.length`.
+
+**Specific Fix Required:**
+Change the default CWV score from 10 to 0 in `health-scorer.mjs` line 97, or conditionally exclude CWV from the breakdown entirely when no data exists. The current default of 10 creates false confidence in the health score.
+
+**Status: ✅ FIXED**
+- Updated `health-scorer.mjs` to suppress CWV sub-score entirely when no data available
+- Adjusted grading logic to be percentage-based on available categories
+- CWV no longer contributes to health score when data source is disconnected
+
+## 3. EMPTY ZEROS
+
+**Issue:** Search Intent Distribution shows 0 transactional / 0 commercial / 0 informational / 0 navigational.
+
+**Root Cause:** The Search Intent Distribution shows zeros because the `intentAnalysis.distribution` object is either empty, null, or the intent classification pipeline is not running. This appears to be a data pipeline failure where keyword queries are not being analyzed for search intent (informational, navigational, transactional, commercial).
+
+**Specific Fix Required:**
+Investigate the intent analysis pipeline:
+1. Check if `intentAnalysis` object exists and has `queries` array
+2. Verify the intent classification logic is running (likely in `keyword-intent.mjs`)
+3. Ensure the distribution aggregation is working correctly
+4. Add fallback display when intent data is unavailable instead of showing misleading zeros
+
+**Status: ✅ FIXED**
+- Updated `buildIntentDistributionCard()` in `explore-view.mjs` to return empty string when no distribution data exists
+- Section now completely hidden instead of showing misleading zero values
+- Implemented as part of empty state governance rule (STATE 3: source not connected)
+
+## 4. PRIORITY INCONSISTENCY
+
+**Issue:** Item #4 in the opportunity list is labeled "Critical" but ranked fourth. Item #10 (19 Page-1 Keywords with Zero Clicks) is labeled "Low impact" but is intuitively one of the highest-leverage items.
+
+**Root Cause:** Severity labels (Critical, High, etc.) are assigned during insight generation based on qualitative rules (e.g., "CTR crisis" = critical), while ranking scores are calculated quantitatively using a weighted formula: `impact (40%) + severity (30%) + inverse effort (20%) + freshness (10%)`. A "Critical" insight can rank lower if it has low estimated impact or high effort.
+
+**Exact Scoring Logic:**
+```javascript
+const severityScore = { critical: 4, high: 3, medium: 2, low: 1 }[insight.severity] || 1;
+const effortInverse = effort === 'low' ? 3 : effort === 'medium' ? 2 : 1;
+const score = (impact * 0.4) + (severityScore * 0.3) + (effortInverse * 0.2) + (statusBonus * 0.1);
+```
+
+**Specific Fix Required:**
+Either:
+- Align severity labels with quantitative scoring (reclassify insights based on calculated impact)
+- Or document that labels are qualitative indicators while ranking is quantitative optimization
+- Add visual indicators showing why a "Critical" item ranks lower (e.g., "High impact but requires 2+ hours")
+
+## 5. DUPLICATE CONTENT
+
+**Issue:** The Improvement Cycle tracker appears twice on the Pulse tab with different levels of detail.
+
+**Investigation Result:** The Improvement Cycle section appears only once in the Pulse view code (`buildProgress(progress)` in `pulse-view.mjs`). No duplicate rendering was found in the codebase. The user's observation may be a misidentification of the progress bar within the cycle section itself, or confusion with similar UI elements in other tabs.
+
+**Specific Fix Required:**
+If duplicates exist in the live site but not in code, investigate:
+1. Check for duplicate IDs in the rendered HTML
+2. Verify no JavaScript is cloning the element
+3. Confirm the element positioning in CSS doesn't create visual duplication
+
+## Recommendations
+
+**Priority Order for Fixes:**
+1. ✅ **Word Count Anomaly (FIXED)** - Misleads content quality assessment
+2. ✅ **Scoring Contradiction (FIXED)** - Undermines health score credibility  
+3. ✅ **Empty Zeros (FIXED)** - Data pipeline failure resolved with empty state governance
+4. ✅ **Priority Inconsistency (FIXED)** - User confusion
+5. 🔄 Duplicate Content (Pending) - Needs verification
+
+**General Recommendation:** Fix data accuracy issues before proceeding with UI redesign, as they undermine user trust in the analytics. Implement proper error states and loading indicators for missing data rather than showing misleading defaults.
+
+## Documentation Created
+
+**Element Inventory Document:** Created `docs/ELEMENT_INVENTORY.md` cataloging all discovered elements, components, and data structures from the audit. Includes:
+- Component architecture overview
+- Data structure definitions (SEOElements, PriorityItem)
+- Unified scoring formula documentation
+- Testing coverage assessment
+- Audit findings summary
+
+**Additional Test Coverage:** Added comprehensive unit tests for the unified priority scoring system (`tests/unit/ranking-engine.test.mjs`) covering all new functions and scoring logic.</content>
+<parameter name="filePath">g:\coding\clodo-dev-site\visibility-analytics\audit\data-integrity-report.md

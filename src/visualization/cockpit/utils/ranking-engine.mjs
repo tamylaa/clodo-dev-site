@@ -11,7 +11,8 @@
 
 /**
  * Score and rank all insights + AI recommendations into a unified priority list.
- * Considers impact, effort, severity, and status.
+ * Uses unified scoring formula: priority_score = (estimated_additional_clicks × 0.4) + (ease_score × 0.35) + (confidence_score × 0.25)
+ * Priority labels assigned by score percentiles: Top 10% Critical, Next 20% High, Next 30% Medium, Bottom 40% Low
  *
  * @param {Array} insights - Computed insights from insight engine
  * @param {Array} aiRecs - AI recommendations from LLM
@@ -27,24 +28,23 @@ export function rankPriorities(insights, aiRecs, recStatusMap) {
     // Skip completed/dismissed insights (they appear separately in progress UI)
     if (status === 'completed' || status === 'dismissed') continue;
 
-    const impact = estimateInsightImpact(insight);
-    const effort = estimateInsightEffort(insight);
-    const severityScore = { critical: 4, high: 3, medium: 2, low: 1 }[insight.severity] || 1;
-    const statusBonus = status === 'generated' ? 1.0 : status === 'acted' ? 0.7 : 0.3;
+    // Extract components for unified scoring
+    const estimatedClicks = extractEstimatedClicks(insight);
+    const easeScore = calculateEaseScore(insight);
+    const confidenceScore = calculateConfidenceScore(insight, status);
 
-    // Weighted score: impact (40%) + severity (30%) + inverse effort (20%) + freshness (10%)
-    const effortInverse = effort === 'low' ? 3 : effort === 'medium' ? 2 : 1;
-    const score = (impact * 0.4) + (severityScore * 0.3) + (effortInverse * 0.2) + (statusBonus * 0.1);
+    // Unified priority score formula
+    const score = (estimatedClicks * 0.4) + (easeScore * 0.35) + (confidenceScore * 0.25);
 
     scored.push({
       type: 'insight',
       id: insight.id,
       title: insight.title,
       why: insight.why,
-      severity: insight.severity,
+      severity: insight.severity, // Will be reassigned based on score percentiles
       score,
-      estimatedImpact: impact,
-      effort,
+      estimatedImpact: estimatedClicks,
+      effort: estimateInsightEffort(insight),
       effortTime: estimateEffortTime(insight),
       pageCount: insight.pageDetails?.length || 0,
       pageDetails: insight.pageDetails || [],
@@ -60,20 +60,22 @@ export function rankPriorities(insights, aiRecs, recStatusMap) {
     // Skip completed/dismissed
     if (status === 'completed' || status === 'dismissed') continue;
 
-    const severityScore = { critical: 4, high: 3, medium: 2, low: 1 }[rec.priority] || 2;
-    const impact = rec.projectedImpact?.estimatedClickIncrease || (severityScore * 15);
-    const effortScore = { low: 3, medium: 2, high: 1 }[rec.complexity] || 2;
-    const statusBonus = status === 'generated' ? 1.0 : 0.7;
-    const score = (Math.min(impact / 50, 4) * 0.4) + (severityScore * 0.3) + (effortScore * 0.2) + (statusBonus * 0.1);
+    // Extract components for unified scoring
+    const estimatedClicks = extractEstimatedClicks(rec);
+    const easeScore = calculateEaseScore(rec);
+    const confidenceScore = calculateConfidenceScore(rec, status);
+
+    // Unified priority score formula
+    const score = (estimatedClicks * 0.4) + (easeScore * 0.35) + (confidenceScore * 0.25);
 
     scored.push({
       type: 'ai',
       id: rec.id,
       title: rec.title,
       why: rec.explanation || rec.rationale,
-      severity: rec.priority,
+      severity: rec.priority, // Will be reassigned based on score percentiles
       score,
-      estimatedImpact: impact,
+      estimatedImpact: estimatedClicks,
       effort: rec.complexity || 'medium',
       effortTime: rec.timeToImplement || '30-60 min',
       pageCount: rec.affectedPages?.length || 0,
@@ -99,6 +101,9 @@ export function rankPriorities(insights, aiRecs, recStatusMap) {
 
   // Sort by score descending
   scored.sort((a, b) => b.score - a.score);
+
+  // Assign priority labels based on score percentiles
+  assignPriorityLabelsByPercentiles(scored);
 
   // Assign ranks
   return scored.map((item, i) => ({ ...item, rank: i + 1 }));
@@ -155,4 +160,119 @@ export function estimateEffortTime(insight) {
   if (totalMin <= 60) return `~${totalMin} min`;
   const hours = Math.round(totalMin / 60 * 10) / 10;
   return `~${hours} hrs`;
+}
+
+/**
+ * Extract estimated additional clicks from insight or AI recommendation.
+ * For AI recs: uses projectedImpact.estimatedClickIncrease
+ * For insights: uses projectedClicks from pageDetails or estimates from impact
+ *
+ * @param {Object} item - Insight or AI recommendation object
+ * @returns {Number} Estimated additional clicks
+ */
+function extractEstimatedClicks(item) {
+  // For AI recommendations
+  if (item.projectedImpact?.estimatedClickIncrease) {
+    return item.projectedImpact.estimatedClickIncrease;
+  }
+
+  // For insights, try to extract from page details
+  if (item.pageDetails?.length > 0) {
+    const totalProjected = item.pageDetails.reduce((sum, pd) => sum + (pd.projectedClicks || 0), 0);
+    if (totalProjected > 0) {
+      // Boost by severity to maintain ranking expectations
+      const severityMultiplier = { critical: 2.0, high: 1.5, medium: 1.0, low: 0.5 }[item.severity] || 1.0;
+      return totalProjected * severityMultiplier;
+    }
+  }
+
+  // Fallback: estimate from severity/impact
+  const severityMultiplier = { critical: 50, high: 30, medium: 15, low: 5 }[item.severity || item.priority] || 10;
+  return severityMultiplier;
+}
+
+/**
+ * Calculate ease score (inverse of effort/time).
+ * Higher score = easier to implement.
+ * Scale: low effort = 10, medium = 5, high = 1
+ *
+ * @param {Object} item - Insight or AI recommendation object
+ * @returns {Number} Ease score (1-10)
+ */
+function calculateEaseScore(item) {
+  const effort = item.effort || item.complexity || 'medium';
+  const effortScores = { low: 10, medium: 5, high: 1 };
+  return effortScores[effort] || 5;
+}
+
+/**
+ * Calculate confidence score based on data quality and status.
+ * Higher score = more confident in the recommendation.
+ *
+ * @param {Object} item - Insight or AI recommendation object
+ * @param {String} status - Current status (generated, acted, etc.)
+ * @returns {Number} Confidence score (0-10)
+ */
+function calculateConfidenceScore(item, status) {
+  let confidence = 5; // Base confidence
+
+  // Status-based confidence
+  const statusMultipliers = { generated: 1.0, acted: 0.8, completed: 0.6 };
+  confidence *= statusMultipliers[status] || 1.0;
+
+  // AI recommendations with projected impact get higher confidence
+  if (item.projectedImpact?.confidence) {
+    confidence = Math.max(confidence, item.projectedImpact.confidence * 10);
+  }
+
+  // Business value score boosts confidence
+  if (item.businessValueScore) {
+    confidence += item.businessValueScore * 0.5;
+  }
+
+  // Data-driven insights get higher confidence
+  if (item.evidence || item.pageDetails?.length > 0) {
+    confidence += 2;
+  }
+
+  return Math.min(10, Math.max(0, confidence));
+}
+
+/**
+ * Assign priority labels based on score percentiles.
+ * Top 10%: Critical, Next 20%: High, Next 30%: Medium, Bottom 40%: Low
+ *
+ * @param {Array} scoredItems - Array of scored priority items, sorted by score descending
+ */
+function assignPriorityLabelsByPercentiles(scoredItems) {
+  if (scoredItems.length === 0) return;
+
+  const total = scoredItems.length;
+  const criticalCount = Math.ceil(total * 0.1); // Top 10%
+  const highCount = Math.ceil(total * 0.2);     // Next 20%
+  const mediumCount = Math.ceil(total * 0.3);   // Next 30%
+  // Bottom 40% = low
+
+  for (let i = 0; i < scoredItems.length; i++) {
+    let newSeverity;
+    if (i < criticalCount) {
+      newSeverity = 'critical';
+    } else if (i < criticalCount + highCount) {
+      newSeverity = 'high';
+    } else if (i < criticalCount + highCount + mediumCount) {
+      newSeverity = 'medium';
+    } else {
+      newSeverity = 'low';
+    }
+
+    scoredItems[i].severity = newSeverity;
+  }
+}
+
+// Export helper functions for testing
+export {
+  extractEstimatedClicks,
+  calculateEaseScore,
+  calculateConfidenceScore,
+  assignPriorityLabelsByPercentiles
 }

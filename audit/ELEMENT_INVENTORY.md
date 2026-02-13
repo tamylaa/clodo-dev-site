@@ -1,0 +1,174 @@
+# Element Inventory — Visibility Analytics Audit Findings
+
+## Overview
+This document catalogs all elements, components, and data structures discovered during the comprehensive data integrity audit of the Visibility Analytics system. It serves as a reference for understanding the system's architecture and identifying areas for improvement.
+
+## Data Integrity Issues Discovered
+
+### 1. Word Count Anomaly
+**Location:** `src/extractors/content-analyzer.mjs::extractSEOElements()`
+**Issue:** Word count included navigation, footer, and boilerplate text
+**Elements Included (Incorrectly):**
+- Navigation menu text
+- Footer copyright notices
+- Sidebar content
+- Header boilerplate
+- Social media links
+- Newsletter signup text
+- Cookie consent banners
+- Ad-related text
+
+**Elements Excluded (Correctly):**
+- `<script>` tags and content
+- `<style>` tags and content
+- HTML tag markup
+
+**Fix Applied:** Implemented content area detection prioritizing main content containers with fallback to largest text-containing div.
+
+### 2. Scoring Contradiction
+**Location:** `src/visualization/cockpit/utils/health-scorer.mjs`
+**Issue:** CWV scores defaulted to 10/20 when no data available
+**Affected Elements:**
+- Core Web Vitals (CWV) metrics: LCP, FID, CLS
+- Health score calculations
+- Performance indicators
+
+**Fix Applied:** Updated default scores to 0 for missing data and suppressed CWV sub-score entirely when no data source connected.
+
+### 3. Empty Zeros Display
+**Location:** Intent analysis pipeline
+**Issue:** Classification logic failures resulting in zero values
+**Affected Elements:**
+- Intent classification results
+- Business value scores
+- Keyword categorization
+
+**Fix Applied:** Implemented empty state governance - Search Intent Distribution section now hidden when no distribution data exists instead of showing misleading zeros.
+
+### 4. Priority Ranking Inconsistency
+**Location:** `src/visualization/cockpit/utils/ranking-engine.mjs::rankPriorities()`
+**Issue:** Severity labels assigned qualitatively vs. ranking calculated quantitatively
+**Affected Elements:**
+- Priority labels: Critical, High, Medium, Low
+- Ranking scores
+- User interface display logic
+
+**Fix Applied:** Implemented unified scoring formula with percentile-based label assignment.
+
+### 5. Duplicate Content Display
+**Location:** UI rendering components
+**Issue:** Suspected duplicate rendering of improvement cycle section
+**Affected Elements:**
+- Progress visualization components
+- UI layout elements
+- CSS positioning
+
+**Investigation Result:** No duplicate rendering found in codebase. May be visual artifact or user misidentification.
+
+## Component Architecture
+
+### Core Data Pipeline
+- **Extractors:** GSC, Bing, Cloudflare data extraction
+- **Analyzers:** Content analysis, SEO issue detection
+- **Processors:** Insight generation, AI recommendations
+- **Visualizers:** Dashboard rendering, cockpit display
+
+### Key Data Structures
+
+#### SEOElements
+```javascript
+{
+  title: string,
+  titleLength: number,
+  metaDescription: string,
+  metaDescriptionLength: number,
+  wordCount: number,  // Now excludes navigation/boilerplate
+  hasSchema: boolean,
+  h1s: string[],
+  h1Count: number,
+  h2s: string[],
+  h2Count: number,
+  images: ImageElement[],
+  totalImages: number,
+  imagesWithoutAlt: number,
+  hasViewport: boolean,
+  hasCanonical: boolean,
+  openGraph: object,
+  twitterCard: object,
+  internalLinks: number,
+  externalLinks: number,
+  hasCTA: boolean
+}
+```
+
+#### PriorityItem
+```javascript
+{
+  type: 'insight' | 'ai',
+  id: string,
+  title: string,
+  why: string,
+  severity: 'critical' | 'high' | 'medium' | 'low',  // Now percentile-based
+  score: number,  // Unified scoring formula result
+  estimatedImpact: number,
+  effort: 'low' | 'medium' | 'high',
+  effortTime: string,
+  pageCount: number,
+  pageDetails: PageDetail[],
+  status: 'generated' | 'acted' | 'completed' | 'dismissed',
+  actions: string[],
+  evidence: string
+}
+```
+
+#### Unified Scoring Components
+- **estimated_additional_clicks:** Projected click increase (0.4 weight)
+- **ease_score:** Inverse effort scale 1-10 (0.35 weight)
+- **confidence_score:** Data quality/status score 0-10 (0.25 weight)
+
+### UI Components
+- **Pulse View:** Health overview + top priorities
+- **Action View:** Step-by-step task flow
+- **Explore View:** Data charts + full insight list
+- **AI View:** Recommendations + content generation
+
+## Testing Coverage
+
+### Existing Tests
+- **Cockpit Renderer:** 25 tests covering UI rendering and ranking
+- **Content Analyzer:** Integration tests for merge functions
+- **Ranking Engine:** Indirect testing via cockpit renderer
+
+### Missing Tests (Recommended)
+- **extractSEOElements:** Direct unit tests for content area detection
+- **Unified Scoring Functions:** Unit tests for:
+  - `extractEstimatedClicks()`
+  - `calculateEaseScore()`
+  - `calculateConfidenceScore()`
+  - `assignPriorityLabelsByPercentiles()`
+- **Word Count Validation:** Tests ensuring navigation text exclusion
+- **Priority Label Assignment:** Tests for percentile-based labeling
+
+## Recommendations
+
+### Immediate Actions
+1. Add unit tests for new scoring functions
+2. Create integration tests for word count accuracy
+3. Document scoring formula behavior with examples
+
+### Future Improvements
+1. Implement automated content area detection using ML
+2. Add confidence intervals to scoring components
+3. Create A/B testing framework for ranking algorithms
+
+## Audit Timeline
+- **Started:** Comprehensive data integrity audit
+- **Issue 1 Fixed:** Word count calculation (deployed)
+- **Issue 2 Fixed:** Scoring contradiction - CWV defaults removed (deployed)
+- **Issue 3 Fixed:** Empty zeros - intent distribution empty state (deployed)
+- **Issue 4 Fixed:** Priority ranking system (deployed)
+- **Remaining:** Issue 5 requires further investigation
+
+---
+*Updated from audit findings on February 13, 2026*</content>
+<parameter name="filePath">g:\coding\clodo-dev-site\visibility-analytics\docs\ELEMENT_INVENTORY.md
