@@ -596,6 +596,32 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
 }
 .pc-start:hover { background: var(--accent-hover); box-shadow: var(--shadow-md); transform: translateY(-1px); }
 
+/* Compressed priority card for Pulse tab */
+.priority-compressed {
+  padding: var(--space-md);
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.priority-compressed:hover {
+  background: var(--bg-card-hover);
+  transform: translateX(2px);
+}
+.priority-compressed .pc-title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0;
+  flex: 1;
+}
+.priority-compressed .pc-arrow {
+  font-size: var(--text-sm);
+  color: var(--text-tertiary);
+  font-weight: 500;
+}
+
 .show-all-btn {
   display: block;
   width: 100%;

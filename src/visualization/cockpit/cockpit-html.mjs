@@ -1608,8 +1608,20 @@ function renderKPICard(label, value, delta, modifier, context) {
     </div>`;
 }
 
-function renderPriorityCard(p, index) {
+function renderPriorityCard(p, index, compressed = false) {
   const severityClass = p.severity === 'critical' ? 'sev-critical' : p.severity === 'high' ? 'sev-high' : p.severity === 'medium' ? 'sev-medium' : 'sev-low';
+
+  // Compressed version for Pulse tab
+  if (compressed) {
+    return `
+    <div class="priority-card ${severityClass} priority-compressed" onclick="switchView('action')" style="cursor: pointer;">
+      <div class="pc-rank">#${index + 1}</div>
+      <div class="pc-title">${esc(truncate(p.title, 60))}</div>
+      <div class="pc-arrow">→</div>
+    </div>`;
+  }
+
+  // Full version for Action tab
   const effortIcon = p.effort === 'low' ? '⚡' : p.effort === 'medium' ? '🔧' : '🏗️';
   const impactLabel = p.estimatedImpact >= 3 ? 'High impact' : p.estimatedImpact >= 2 ? 'Medium impact' : 'Low impact';
   const intentIcons = { transactional: '💰', commercial: '🛒', informational: 'ℹ️', navigational: '🧭' };

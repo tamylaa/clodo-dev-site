@@ -143,7 +143,7 @@ export function buildPulseView(d) {
       <span class="help-text">${ranked.length} opportunities — ranked by how many more people will choose you</span>
     </h2>
     ${ranked.length === 0 ? '<div class="empty-state-card"><span class="empty-icon">🎉</span><p>No gaps found — people searching for what you offer are finding you and clicking through. Keep doing what you\'re doing.</p></div>' : ''}
-    ${ranked.length > 0 ? renderPriorityCard(ranked[0], 0) : ''}
+    ${ranked.length > 0 ? renderPriorityCard(ranked[0], 0, true) : ''}
   </section>
 
   <!-- Progress — Ambient Indicator -->
