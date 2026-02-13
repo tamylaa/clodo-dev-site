@@ -84,13 +84,15 @@ export function buildPulseView(d) {
   <section class="pulse-hero">
     <div class="hero-greeting">
       <h1>${dynamicGreeting}</h1>
+      <div class="narrative-block">
+        <div class="narrative-line">${kpis.impressions.toLocaleString()} people searched for what you offer recently.</div>
+        <div class="narrative-line">${kpis.clicks.toLocaleString()} chose you.</div>
+        <div class="narrative-line" title="Estimated untapped potential: additional clicks if your CTR reached a 5% industry benchmark (your current CTR: ${(kpis.ctr || 0).toFixed(1)}%)">${missedClicks.toLocaleString()} could have, but didn't. <span class="trend-indicator" style="color:${trendColor}">${trendArrow} ${trendWord}</span></div>
+        <div class="narrative-meta">Based on ${meta.dateRange ? esc(meta.dateRange) : esc(meta.timestamp)}</div>
+      </div>
       <div class="hero-meta">
         <span class="meta-chip" title="Data sources: Google Search Console, Bing Webmaster, Cloudflare Analytics">
           ${meta.sourceCount} data source${meta.sourceCount !== 1 ? 's' : ''}
-        </span>
-        <span class="meta-chip" title="Date range of search data">${meta.dateRange ? esc(meta.dateRange) : esc(meta.timestamp)}</span>
-        <span class="meta-chip" title="Traffic trend direction" style="color:${trendColor}">
-          ${trendArrow} ${trendWord}
         </span>
       </div>
     </div>
