@@ -115,6 +115,23 @@ This document catalogs all elements, components, and data structures discovered 
 
 **Result:** Narrative block sets emotional stakes with human-scale storytelling, largest text on Pulse tab, dynamic GSC data updates every session.
 
+### 9. WoW Comparison Block Redesign
+**Location:** `src/visualization/cockpit/components/pulse-view.mjs::buildWowStrip()`
+**Issue:** Week-over-week comparison used table format requiring careful reading instead of glanceable signals
+**Affected Elements:**
+- Pulse tab week-over-week comparison display
+- User scanning efficiency
+- Data presentation density
+
+**Fix Applied:** Redesigned from table format to single-line directional signals:
+- **Format:** `Impressions ↓28% · CTR → flat · Clicks → flat vs last week`
+- **Filtering:** Only shows metrics with >5% meaningful changes
+- **Visual Design:** Colored directional arrows (red ↓ decline, green ↑ improvement, grey → stable)
+- **Fallback:** Shows `→ Stable week. No significant changes.` when all metrics flat
+- **Responsive:** Single line on desktop, wraps to two lines on mobile
+
+**Result:** Transforms "read carefully" table into "glance and move on" signals, providing direction and magnitude without requiring number comparison.
+
 ## Component Architecture
 
 ### Core Data Pipeline
@@ -230,6 +247,7 @@ This document catalogs all elements, components, and data structures discovered 
 - **UX Enhancement:** Pulse tab content migration completed (deployed)
 - **UX Enhancement:** Dynamic greeting implementation completed (deployed)
 - **UX Enhancement:** 3-number narrative block implementation completed (deployed)
+- **UX Enhancement:** WoW comparison block redesigned to directional signals (deployed)
 - **Remaining:** Tab enhancement phases (Explore, Action, AI tabs) - pending implementation
 
 ---
