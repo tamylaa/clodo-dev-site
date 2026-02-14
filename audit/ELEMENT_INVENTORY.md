@@ -168,12 +168,40 @@ This document catalogs all elements, components, and data structures discovered 
 
 **Result:** Pulse tab now achieves "glance and move on" design goal with optimal information hierarchy, while preserving access to detailed information in the Action tab.
 
+### 15. Measurement Feedback Loop
+**Location:** `src/feedback/impact-tracker.mjs`, `src/visualization/cockpit/cockpit-scripts.mjs`, `src/workers/api-routes.mjs`
+**Issue:** No mechanism to measure real-world impact of completed recommendations
+**Affected Elements:**
+- Impact measurement engine (baseline capture, scheduled measurements)
+- Check-in UI cards (Pulse tab)
+- Completion confirmation flow
+- API endpoints for dismissal and learning
+- Client-side JS function registrations
+
+**Fix Applied:** Implemented comprehensive measurement feedback loop:
+- `generateCheckIns(env)` — reads KV_HISTORY baselines, generates check-in objects at 7/14/28-day intervals
+- `generateCheckInMessage()` — produces success/message/recommendation/metrics per measurement
+- `showCompletionConfirmation()` — immediate visual feedback on task completion
+- `updateProgressTracker()` / `unlockNextPriority()` — progress tracking and task sequencing
+- `POST /api/feedback/dismiss-checkin` — dismiss check-in with 30-day TTL
+- `POST /api/feedback/apply-to-similar` — store learning for similar page recommendations
+- ~180 lines of CSS for check-in cards
+
+**Critical Deployment Bugs Fixed:**
+- Missing CSS for check-in cards
+- Wrong API endpoint URLs (`/api/impact/` → `/api/feedback/`)
+- 21 lines of orphaned code crashing the IIFE (undefined `html`, `similarPages`, `card` variables)
+- Unescaped single quote in template literal (`We\'ll` → `We will`)
+
+**Status:** ✅ Completed — all 1,099 tests pass, deployed (Version ID: 34dab428)
+
 ## Component Architecture
 
 ### Core Data Pipeline
 - **Extractors:** GSC, Bing, Cloudflare data extraction
 - **Analyzers:** Content analysis, SEO issue detection
 - **Processors:** Insight generation, AI recommendations
+- **Feedback:** Impact measurement, check-in generation, learning loop
 - **Visualizers:** Dashboard rendering, cockpit display
 
 ### Key Data Structures
@@ -235,28 +263,48 @@ This document catalogs all elements, components, and data structures discovered 
 - **ease_score:** Inverse effort scale 1-10 (0.35 weight)
 - **confidence_score:** Data quality/status score 0-10 (0.25 weight)
 
+#### ImpactCheckIn (New)
+```javascript
+{
+  id: string,              // Unique check-in identifier
+  recommendationId: string, // Linked recommendation
+  daysSince: number,        // Days since completion (7, 14, or 28)
+  success: boolean,         // Whether metrics improved
+  message: string,          // Human-readable summary
+  recommendation: string,   // Next action suggestion
+  applyToSimilar: boolean,  // Whether learning applies to similar pages
+  metrics: {
+    before: number,         // Baseline metric value
+    after: number,          // Current metric value
+    change: number          // Percentage change
+  }
+}
+```
+
 ### UI Components
-- **Pulse View:** Health overview + top priorities
-- **Action View:** Step-by-step task flow
+- **Pulse View:** Health overview + top priorities + impact check-ins
+- **Action View:** Daily mission view + step-by-step task flow
 - **Explore View:** Data charts + full insight list
 - **AI View:** Recommendations + content generation
 
 ## Testing Coverage
 
-### Existing Tests
-- **Cockpit Renderer:** 25 tests covering UI rendering and ranking
+### Current Tests (56 test files, 1,099 tests)
+- **Cockpit Renderer:** UI rendering, ranking, and check-in integration
+- **Impact Tracker:** Baseline capture, measurement generation, check-in creation
+- **API Routes:** Feedback endpoints, action tracking, dismiss/apply handlers
 - **Content Analyzer:** Integration tests for merge functions
-- **Ranking Engine:** Indirect testing via cockpit renderer
+- **Ranking Engine:** Scoring, percentile-based labels, title fallbacks
+- **AI Engine Client:** Provider routing, rate limiting
+- **Analytics Orchestrator:** Deep analysis pipeline
+- **Anomaly Detector:** Traffic anomaly detection
+- **Feedback/Learning:** Quality scoring, learning context, recommendation lifecycle
+- **56 total test files** covering all major modules
 
 ### Missing Tests (Recommended)
 - **extractSEOElements:** Direct unit tests for content area detection
-- **Unified Scoring Functions:** Unit tests for:
-  - `extractEstimatedClicks()`
-  - `calculateEaseScore()`
-  - `calculateConfidenceScore()`
-  - `assignPriorityLabelsByPercentiles()`
-- **Word Count Validation:** Tests ensuring navigation text exclusion
-- **Priority Label Assignment:** Tests for percentile-based labeling
+- **Browser-level JS validation:** Automated `new Function(getCockpitJS())` check in CI
+- **End-to-end check-in flow:** Full lifecycle test (complete → baseline → measure → check-in)
 
 ## Recommendations
 
@@ -266,13 +314,16 @@ This document catalogs all elements, components, and data structures discovered 
 3. ✅ **Document scoring formula behavior with examples** - Completed
 4. ✅ **Implement Pulse tab content migration** - Completed
 5. ✅ **Implement dynamic greeting system** - Completed
-6. **Begin Phase 1 of tab enhancements** - Add migrated content to Explore tab
+6. ✅ **Implement measurement feedback loop** - Completed
+7. **Begin Phase 1 of tab enhancements** - Add migrated content to Explore tab
 
 ### Future Improvements
 1. Implement automated content area detection using ML
 2. Add confidence intervals to scoring components
 3. Create A/B testing framework for ranking algorithms
-4. Complete remaining tab enhancement phases (Action, AI, Polish)
+4. Complete remaining tab enhancement phases (Explore, AI, Polish)
+5. Add automated `new Function(getCockpitJS())` validation to CI pipeline
+6. Implement circuit breakers for AI service reliability
 
 ### Migration Resources
 - **Pulse Content Migration Tracker:** `audit/pulse-content-migration.md`
@@ -324,8 +375,12 @@ This document catalogs all elements, components, and data structures discovered 
 - **UX Enhancement:** Improvement Cycle tracker replaced with compressed ambient progress indicator (deployed)
 - **UX Enhancement:** Pulse tab layout audit completed - all UX requirements met (deployed)
 - **UX Enhancement:** Action tab redesigned with daily mission view (deployed)
+- **Feature:** Content Briefs redesigned and relocated to Action tab (deployed)
+- **Fix:** Action tab title display — double-layer fallback for empty titles (deployed)
+- **Feature:** Measurement feedback loop — impact tracking at 7/14/28 days (deployed)
+- **Fix:** 4 critical deployment bugs — CSS, API URLs, orphaned code, template escape (deployed)
 - **Remaining:** Tab enhancement phases (Explore, AI tabs) - pending implementation
 
 ---
-*Updated from audit findings on February 13, 2026*
+*Updated from audit findings on February 14, 2026*
 <parameter name="filePath">g:\coding\clodo-dev-site\visibility-analytics\docs\ELEMENT_INVENTORY.md

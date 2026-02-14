@@ -1,15 +1,17 @@
-# AI Engine — Multi-Model AI Worker
+# Visibility Analytics — AI-Powered SEO Analytics Platform
 
-Standalone AI service for SEO analytics, built on Cloudflare Workers with support for 6 AI providers.
+Comprehensive SEO analytics system built on Cloudflare Workers, featuring a 4-tab Visibility Cockpit, automated impact measurement feedback loop, multi-channel notifications, and AI-powered recommendations via 6 providers.
 
 ## Features
 
-- **6 AI Providers**: Claude (recommended), OpenAI, Google Gemini, Mistral, DeepSeek, Cloudflare Workers AI (free fallback)
-- **7 Capabilities**: Intent classification, anomaly diagnosis, embedding clustering, conversational AI, content rewriting, recommendation refinement, smart forecasting
-- **Smart Routing**: Automatic model selection based on task complexity and provider availability
-- **Cost Tracking**: Per-request cost estimation and usage logging
-- **Rate Limiting**: KV-backed hourly limits with configurable thresholds
-- **Zero-Trust Auth**: Service binding, bearer token, or dev mode
+- **Visibility Cockpit:** 4-tab progressive-disclosure dashboard (Pulse, Action, Explore, AI)
+- **Measurement Feedback Loop:** Automated 7/14/28-day impact tracking after task completion
+- **6 AI Providers:** Claude (recommended), OpenAI, Google Gemini, Mistral, DeepSeek, Cloudflare Workers AI (free fallback)
+- **7 Data Extractors:** GSC, Bing, Cloudflare, PageSpeed, Content Analysis, Backlinks, Backfill
+- **Multi-Channel Notifications:** Email (Brevo/SendGrid/Mailgun/Resend), WhatsApp (Twilio), Slack
+- **1,099 Tests:** 56 test files with comprehensive coverage
+- **Smart Routing:** Automatic AI model selection based on task complexity and provider availability
+- **Deterministic Fallbacks:** All AI features gracefully degrade to rule-based alternatives
 
 ## Quick Start
 
@@ -80,13 +82,19 @@ npm run setup:ps:local
 
 ## API Endpoints
 
-### Discovery
-- `GET /` - Health check
-- `GET /ai/capabilities` - List available capabilities
-- `GET /ai/providers` - List configured providers
-- `GET /ai/usage` - Usage statistics
+### Cockpit & Dashboard
+- `GET /cockpit` - Visibility Cockpit (4-tab progressive dashboard)
+- `GET /dashboard` - Legacy dashboard view
+- `GET /` or `GET /health` - Health check
 
-### Capabilities
+### Actions & Feedback
+- `POST /api/actions/start` - Start a task
+- `POST /api/actions/complete` - Complete a task (captures baseline)
+- `POST /api/actions/dismiss` - Dismiss a task
+- `POST /api/feedback/dismiss-checkin` - Dismiss an impact check-in
+- `POST /api/feedback/apply-to-similar` - Apply learning to similar pages
+
+### AI Capabilities
 - `POST /ai/intent-classify` - Classify keyword intents
 - `POST /ai/anomaly-diagnose` - Diagnose traffic anomalies
 - `POST /ai/embedding-cluster` - Cluster keywords by embeddings
@@ -94,6 +102,11 @@ npm run setup:ps:local
 - `POST /ai/content-rewrite` - Rewrite page titles/descriptions
 - `POST /ai/recommendation-refine` - Refine SEO recommendations
 - `POST /ai/smart-forecast` - Forecast metrics with AI insights
+
+### Discovery
+- `GET /ai/capabilities` - List available capabilities
+- `GET /ai/providers` - List configured providers
+- `GET /ai/usage` - Usage statistics
 
 ## Configuration
 
@@ -131,31 +144,56 @@ The `auto` mode routes requests based on:
 # Local development
 npm run dev
 
-# Run tests
+# Run all 1,099 tests
 npm test
 
-# Test specific capability
-curl -X POST http://localhost:8787/ai/intent-classify \
-  -H "Authorization: Bearer your-token" \
-  -H "Content-Type: application/json" \
-  -d '{"keywords": ["buy shoes online", "running shoes"]}'
+# Deploy to production
+npm run deploy
+
+# Monitor live logs
+wrangler tail
+
+# Test cockpit
+curl https://visibility-analytics.wetechfounders.workers.dev/cockpit
+
+# Test health
+curl https://visibility-analytics.wetechfounders.workers.dev/health
 ```
 
 ## Architecture
 
 ```
-┌─────────────────┐    ┌──────────────────┐    ┌─────────────────┐
-│ visibility-     │    │   AI Engine      │    │   AI Providers  │
-│ analytics       │◄──►│  Cloudflare      │◄──►│ Claude, OpenAI, │
-│ (dashboard)     │    │  Worker          │    │ Gemini, etc.    │
-└─────────────────┘    └──────────────────┘    └─────────────────┘
-                              │
-                              ▼
-                       ┌──────────────────┐
-                       │   Storage        │
-                       │ KV (usage)       │
-                       │ Vectorize (opt.) │
-                       └──────────────────┘
+┌─────────────────────────────────────────────────────────────────┐
+│                    Cloudflare Worker                            │
+│                                                                 │
+│  ┌──────────┐    ┌──────────────┐    ┌─────────────────────┐   │
+│  │Extractors│───>│Consolidation │───>│  AI + Deterministic │   │
+│  │GSC, Bing │    │Data Merge    │    │  Recommendations    │   │
+│  │CF, PSI   │    └──────────────┘    └─────────┬───────────┘   │
+│  └──────────┘                                  │               │
+│                    ┌───────────────────────────┬┘               │
+│                    ▼                           ▼                │
+│  ┌──────────────────────────┐  ┌──────────────────────────┐   │
+│  │   Visibility Cockpit     │  │    Notification System   │   │
+│  │ Pulse│Action│Explore│AI  │  │  Email│WhatsApp│Slack    │   │
+│  └──────────────────────────┘  └──────────────────────────┘   │
+│                    │                                            │
+│                    ▼                                            │
+│  ┌──────────────────────────┐                                  │
+│  │    Feedback Loop         │                                  │
+│  │ Baseline → 7/14/28 day  │                                  │
+│  │ Impact Measurement       │                                  │
+│  └──────────────────────────┘                                  │
+│                                                                 │
+│  Storage: KV_ANALYTICS │ KV_NOTIFICATIONS │ KV_HISTORY         │
+└─────────────────────────────────────────────────────────────────┘
+         │                                          │
+         ▼                                          ▼
+  ┌──────────────────┐                    ┌─────────────────┐
+  │   AI Providers   │                    │   External APIs │
+  │ Claude, OpenAI,  │                    │ GSC, Bing, CF,  │
+  │ Gemini, etc.     │                    │ PageSpeed       │
+  └──────────────────┘                    └─────────────────┘
 ```
 
 ## Security
@@ -199,11 +237,8 @@ Approximate costs per 1K tokens (as of 2025):
 ### Health Check
 
 ```bash
-# Local
-curl http://localhost:8787/
-
 # Production
-curl https://your-worker.workers.dev/
+curl https://visibility-analytics.wetechfounders.workers.dev/health
 ```
 
 Response includes:
@@ -211,3 +246,16 @@ Response includes:
 - Provider availability
 - KV connectivity
 - Configuration validation
+
+## Project Stats
+
+| Metric | Value |
+|--------|-------|
+| Source files | 58 |
+| Test files | 56 |
+| Tests | 1,099 |
+| AI providers | 6 |
+| Data extractors | 7 |
+| Cockpit tabs | 4 |
+| Notification channels | 3 |
+| KV namespaces | 3 |

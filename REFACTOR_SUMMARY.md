@@ -1,289 +1,137 @@
-# Visibility Analytics - Refactor Complete ✅
+# Visibility Analytics - Evolution Summary
 
-**Completion Date:** January 31, 2026  
-**Status:** Production-Ready for Notifications
+**Last Updated:** February 14, 2026  
+**Status:** Production-Ready — Cockpit + Feedback Loop + Notifications
 
-## What Changed
+## System Evolution
 
-### Removed ❌
-- **client/** - Dashboard component (not needed for notifications)
-- **src/workers/api.mjs** - REST API endpoints 
-- **src/workers/analyze.mjs** - Separate analysis handler
-- **REST API layer** - No longer needed for internal cron jobs
+### Phase 1: Dashboard → Notifications (January 2026)
+Transitioned from a client-side dashboard to a notification-driven weekly recommendation system.
 
-### Added ✅
+### Phase 2: Visibility Cockpit (February 2026)
+Built a 4-tab progressive-disclosure cockpit replacing the static dashboard with an interactive command center.
 
-#### Notification System (5 files, ~900 lines)
-- **src/notifications/email-formatter.js** - HTML/text email templates
-- **src/notifications/email-sender.js** - SendGrid, Brevo, Mailgun, Resend support
-- **src/notifications/whatsapp-sender.js** - Twilio WhatsApp integration
-- **src/notifications/slack-sender.js** - Slack webhooks and bots
-- **src/notifications/index.js** - Notification dispatcher
+### Phase 3: Data Integrity Audit (February 13, 2026)
+Resolved 14 issues including word count anomalies, scoring contradictions, empty states, priority ranking, Pulse tab UX overhaul, dynamic greeting, 3-number narrative, WoW comparison redesign, layout audit, Action tab daily mission view, content briefs redesign, and title display fixes.
 
-#### Storage Managers (2 files, ~350 lines)
-- **src/storage/history-manager.js** - KV archive, execution logs, stats
-- **src/storage/contact-manager.js** - Webmaster contact management
-
-#### New Worker Handler
-- **src/workers/index-notification.mjs** - Simplified scheduled job handler
-
-### Updated ✅
-- **README.md** - Focused on notification use case
-- **docs/NOTIFICATION_SETUP.md** - Complete setup guide
-- **config/wrangler.toml** - Notification-based cron triggers
-- **.env.example** - All notification provider credentials
+### Phase 4: Measurement Feedback Loop (February 14, 2026)
+Implemented closed-loop impact measurement — tasks now capture baselines on completion and automatically measure impact at 7/14/28-day intervals with check-in cards on the Pulse tab.
 
 ## Architecture
 
-### Before (Dashboard-Focused)
 ```
-REST API → Extract → Consolidate → Analyze → Cache
-    ↑
-Client Dashboard ← API Calls
-```
-
-### After (Notification-Focused)  
-```
-Cron Job
+Cron Job / Manual Trigger
     ↓
-Extract (GSC, Bing, Cloudflare)
+Extract (GSC, Bing, Cloudflare, PageSpeed, Content, Backlinks)
     ↓
-Consolidate (Data merge)
+Consolidate (Multi-source data merge)
     ↓
-Analyze (AI recommendations)
+Analyze (AI recommendations via 6 providers + deterministic rules)
     ↓
-Notify (Email, WhatsApp, Slack)
+┌──────────────────────────────────────────────┐
+│              Visibility Cockpit              │
+│  ┌─────────┬────────┬─────────┬──────────┐  │
+│  │  Pulse  │ Action │ Explore │    AI    │  │
+│  │Greeting │ Daily  │ Charts  │ Recs &   │  │
+│  │Narrative│Mission │ Insights│ Content  │  │
+│  │Check-ins│ Briefs │ Data    │ Forecast │  │
+│  └─────────┴────────┴─────────┴──────────┘  │
+└──────────────────────────────────────────────┘
+    ↓                          ↓
+Feedback Loop              Notifications
+(7/14/28-day impact)    (Email, WhatsApp, Slack)
     ↓
 Archive (KV history)
 ```
 
-## New Capabilities
+## Current Feature Set
 
-### Email Notifications
-- **Providers:** Brevo, SendGrid, Mailgun, Resend
-- **Format:** Beautiful HTML + plain text fallback
-- **Content:** Metrics, critical issues, high priority items, quick wins
-- **Frequency:** Weekly (configurable to daily/bi-weekly)
+### Visibility Cockpit (4 tabs)
+| Tab | Purpose | Key Features |
+|-----|---------|-------------|
+| **Pulse** | Glanceable overview | Dynamic greeting, 3-number narrative, KPI cards, WoW signals, compressed priority card, impact check-ins, ambient progress |
+| **Action** | Task management | Daily mission view (3-item focus), detailed mission cards, content briefs, expandable full list with severity filters |
+| **Explore** | Data exploration | Charts, keyword intelligence, health breakdown, full insight list |
+| **AI** | AI assistance | Recommendations, content generation, forecasting |
 
-### WhatsApp Notifications
-- **Provider:** Twilio
-- **Format:** Concise, mobile-friendly summaries
-- **Content:** Key metrics + top issues + email link
-- **Timing:** Synchronized with email delivery
+### Measurement Feedback Loop
+- Immediate completion confirmation with visual feedback
+- Baseline metric capture on task completion
+- Automated impact measurement at 7, 14, and 28 days
+- Check-in cards on Pulse tab showing before/after metrics
+- Dismiss and apply-to-similar learning actions via API
 
-### Slack Notifications
-- **Formats:** Webhook or Bot token
-- **Format:** Threaded rich messages with blocks
-- **Channels:** Single or multiple channels
-- **Audience:** Team-wide visibility
+### Notification System
+- **Email:** Brevo, SendGrid, Mailgun, Resend
+- **WhatsApp:** Twilio integration
+- **Slack:** Webhooks and bot tokens
 
-### Execution History
-- Store all analysis results (30 days)
-- Track delivery history (90 days)
-- Log execution metrics (processing time, errors)
-- Summary statistics dashboard
+### AI Integration (6 providers)
+- Claude (recommended), OpenAI, Gemini, Mistral, DeepSeek, Cloudflare Workers AI
+- Intent classification, anomaly diagnosis, embedding clustering
+- Content rewriting, recommendation refinement, smart forecasting
+- Deterministic fallbacks for all AI features
 
-## File Structure
+## File Structure Overview
 
 ```
 visibility-analytics/
 ├── src/
-│   ├── workers/
-│   │   ├── index-notification.mjs    ← NEW: Main handler
-│   │   └── extract.mjs               (Keep)
-│   │
-│   ├── notifications/                ← NEW: 5 files
-│   │   ├── email-formatter.js
-│   │   ├── email-sender.js
-│   │   ├── whatsapp-sender.js
-│   │   ├── slack-sender.js
-│   │   └── index.js
-│   │
-│   ├── storage/                      ← NEW: 2 files  
-│   │   ├── history-manager.js
-│   │   └── contact-manager.js
-│   │
-│   ├── extractors/                   (Keep)
-│   ├── consolidation/                (Keep)
-│   ├── ai/                           (Keep)
-│   └── types/                        (Keep)
-│
-├── docs/
-│   ├── NOTIFICATION_SETUP.md         ← NEW
-│   ├── INTEGRATION.md                (Updated)
-│   ├── ARCHITECTURE.md               (Keep)
-│   └── VISUAL_GUIDES.md              (Keep)
-│
-└── config/
-    └── wrangler.toml                 (Updated)
+│   ├── workers/          # 8 files — Handlers, routing, API
+│   ├── extractors/       # 7 files — Data source connectors
+│   ├── consolidation/    # 1 file  — Data normalization
+│   ├── ai/               # 11 files — AI engine, recommendations
+│   ├── analysis/         # 4 files  — Briefs, clusters, scoring
+│   ├── feedback/         # 4 files  — Impact tracking, quality
+│   ├── notifications/    # 5 files  — Email, WhatsApp, Slack
+│   ├── storage/          # 2 files  — KV history, contacts
+│   └── visualization/    # 14 files — Cockpit renderer, views, utils
+├── tests/                # 56 unit test files, 1,099 tests
+├── audit/                # Audit reports & migration tracking
+├── docs/                 # Architecture, integration, setup docs
+├── config/               # Cloudflare Worker configuration
+└── scripts/              # Setup & utility scripts
 ```
 
-## Setup Steps
+## Key Technical Details
 
-### 1. Deploy Worker
+### cockpit-scripts.mjs Architecture
+The cockpit client-side JS is exported as a **template literal IIFE** via `getCockpitJS()`. All JavaScript runs inside a backtick-wrapped string. This means:
+- Escape sequences behave differently than regular strings (`\'` in backticks produces literal `'`)
+- Module-level syntax checking (ESM import) won't catch errors in the generated string
+- **Correct validation:** `new Function(getCockpitJS())` to test browser-level parsing
+- Any changes to this file must be validated with the `new Function()` approach
+
+### API Routing
+```
+/api/actions/*   → handleActionRoutes()   (action-tracker)
+/api/feedback/*  → handleFeedbackRoutes() (dismiss-checkin, apply-to-similar)
+/api/ai/*        → handleAIRoutes()       (AI engine capabilities)
+/api/*           → handleAnalyticsAPI()   (data retrieval)
+```
+
+### KV Namespaces
+- `KV_ANALYTICS` — Analytics data, action states, check-in dismissals
+- `KV_NOTIFICATIONS` — Notification configuration and delivery history
+- `KV_HISTORY` — Historical baselines, execution logs, measurement data
+
+## Testing
+
+- **Framework:** Vitest
+- **Test Files:** 56
+- **Tests:** 1,099
+- **Coverage:** All major modules — cockpit renderer, impact tracker, API routes, AI engine, recommendations, feedback, content analysis, extractors
+
+## Deployment
+
 ```bash
-cd visibility-analytics
 npm install
-npm run deploy
+npm run deploy                    # Deploy to Cloudflare Workers
+npm test                          # Run all 1,099 tests
+wrangler tail                     # Monitor live logs
+curl https://visibility-analytics.wetechfounders.workers.dev/health
 ```
-
-### 2. Configure Notifications
-```bash
-# Edit config/wrangler.toml for cron schedule
-# Edit .env with provider credentials
-
-# Example:
-EMAIL_PROVIDER=brevo
-EMAIL_API_KEY=xxx
-WEBMASTER_EMAIL=admin@site.com
-NOTIFY_EMAIL=true
-```
-
-### 3. Test
-```bash
-curl -X POST https://analytics.domain.com/trigger \
-  -H "Authorization: Bearer ADMIN_TOKEN"
-```
-
-### 4. Schedule
-- Daily: `0 9 * * *` (9 AM UTC)
-- Weekly: `0 6 * * 0` (Sunday 6 AM UTC)
-
-## Configuration
-
-### Email Providers (One Required)
-
-| Provider | Free Tier | Limit | Cost |
-|----------|-----------|-------|------|
-| **Brevo** | Yes | 300/day | $20+/mo |
-| **SendGrid** | Yes | 100/day | Free-$25/mo |
-| **Mailgun** | Yes | 5K/mo | Free-$35/mo |
-| **Resend** | No | - | $0.50/1K emails |
-
-### Notification Channels (Optional)
-
-| Channel | Provider | Setup Time | Cost |
-|---------|----------|-----------|------|
-| Email | Brevo/SendGrid/etc | 5 min | $0-20/mo |
-| WhatsApp | Twilio | 15 min | $0.005/msg |
-| Slack | Built-in webhooks | 2 min | Free |
-
-## Example Output
-
-### Email
-```
-📊 WEEKLY SEO RECOMMENDATIONS
-
-📈 PERFORMANCE
-• CTR: 3.4% (↑ 0.2% from last week)
-• Position: #5.2 (↓ 0.3 improvement)
-• Traffic: 📈 Increasing
-
-⚠️ HIGH PRIORITY
-• Update 8 title tags for high-impression queries
-  Effort: 2 hours | Expected impact: +15% CTR
-
-• Optimize /pricing mobile load time
-  Effort: 1 hour | Expected impact: +8% engagement
-```
-
-### WhatsApp
-```
-📊 Weekly SEO Report
-
-📈 CTR: 3.4% | Position: #5.2 | Trend: 📈
-
-⚠️ High Priority
-• Update title tags for 8 queries
-• Fix mobile load on /pricing
-
-👉 Full report sent via email
-```
-
-### Slack
-```
-📊 Weekly SEO Recommendations
-
-📈 Current Metrics
-CTR: 3.4% | Position: #5.2 | Trend: 📈
-
-⚠️ High Priority (8 items)
-• Update title tags for queries
-• Optimize mobile load
-
-Check email for full details
-```
-
-## Key Improvements
-
-| Aspect | Before | After |
-|--------|--------|-------|
-| **Purpose** | Dashboard visualization | Actionable notifications |
-| **Delivery** | Manual API calls | Automated weekly emails |
-| **Complexity** | REST API + client code | Pure serverless function |
-| **User Experience** | Dashboard visit required | Receives in inbox |
-| **Team Awareness** | Individual contributor | Team-wide visibility |
-| **Action Items** | In dashboard UI | Detailed email/Slack |
-
-## Migration Path
-
-For clodo-dev-site integration:
-
-1. **Deploy visibility-analytics** as standalone Worker
-2. **Configure notifications** in wrangler.toml/.env
-3. **Archive old Dashboard files** (no longer needed)
-4. **Update scripts/analytics** to reference new Worker only
-5. **Remove Dashboard embed** from clodo.dev website
-
-## Next Steps
-
-1. ✅ Review documentation: `docs/NOTIFICATION_SETUP.md`
-2. ✅ Choose notification provider (Brevo recommended)
-3. ✅ Configure .env with credentials
-4. ✅ Deploy to Cloudflare: `npm run deploy`
-5. ✅ Test manually: `curl /trigger`
-6. ✅ Verify weekly reports arrive
-
-## Rollback Plan
-
-If needed, previous version available in git history:
-```bash
-git log --oneline src/workers/
-git checkout <commit-hash> -- src/workers/index.mjs
-```
-
-## Support
-
-**Issue: No emails sent?**
-- Check EMAIL_API_KEY and EMAIL_PROVIDER
-- View logs: `wrangler tail`
-- Test: `curl https://domain.com/trigger`
-
-**Issue: WhatsApp not working?**
-- Verify Twilio credentials and balance
-- Phone format: `whatsapp:+1234567890`
-- Check Twilio dashboard for errors
-
-**Issue: Slack failing?**
-- Test webhook in browser
-- Verify channel exists
-- Check bot permissions
-
-See `docs/NOTIFICATION_SETUP.md` for full troubleshooting.
 
 ---
-
-## Summary
-
-**From:** Dashboard-centric analytics system  
-**To:** Notification-driven weekly recommendations
-
-**Benefits:**
-- ✅ No dashboard needed (simpler)
-- ✅ Automatic delivery (no manual work)
-- ✅ Team awareness (everyone sees it)
-- ✅ Lower infrastructure costs
-- ✅ Better action-oriented format
-
-**Ready?** Start with `docs/NOTIFICATION_SETUP.md`
+*Updated February 14, 2026*
 
