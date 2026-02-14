@@ -4683,6 +4683,23 @@ button:focus-visible {
   border-radius: 50%;
 }
 
+/* Narrative Styles */
+.kom-narrative {
+  background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.1), rgba(var(--accent-rgb), 0.05));
+  border-left: 3px solid var(--accent);
+  padding: var(--space-md);
+  margin-bottom: var(--space-md);
+  border-radius: var(--radius-sm);
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: var(--text-primary);
+}
+
+.kom-narrative strong {
+  color: var(--accent);
+  font-weight: 600;
+}
+
 /* Modal Styles */
 .kom-modal-overlay {
   position: fixed;

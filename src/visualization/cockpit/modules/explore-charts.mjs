@@ -160,6 +160,13 @@ export function getExploreChartsCode() {
       var maxImp = Math.max.apply(null, points.map(function(p) { return p.x; })) || 100;
       var maxPos = Math.max.apply(null, points.map(function(p) { return p.y; })) || 50;
       
+      // Calculate biggest opportunities (bottom-right: high impressions, low position)
+      var biggestOpps = points.filter(function(p) { return p.x > maxImp * 0.5 && p.y > 10; });
+      var narrativeText = '';
+      if (biggestOpps.length > 0) {
+        narrativeText = '<div class="kom-narrative">📌 Your biggest opportunity is in the bottom-right: <strong>' + biggestOpps.length + ' keywords</strong> with high visibility but below page 1. These will drive the most impact.</div>';
+      }
+      
       var svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:500px">';
       
       // Quadrant lines
@@ -184,6 +191,25 @@ export function getExploreChartsCode() {
         svg += '<line x1="' + pad + '" y1="' + gy + '" x2="' + (w - pad) + '" y2="' + gy + '" stroke="var(--border)" stroke-width="0.5" opacity="0.3"/>';
       }
       
+      // Quadrant labels
+      var q1_x = pad + (w - pad * 2) * 0.75, q1_y = pad + (h - pad * 2) * 0.15; // top-right
+      var q2_x = pad + (w - pad * 2) * 0.25, q2_y = pad + (h - pad * 2) * 0.15; // top-left
+      var q3_x = pad + (w - pad * 2) * 0.25, q3_y = pad + (h - pad * 2) * 0.85; // bottom-left
+      var q4_x = pad + (w - pad * 2) * 0.75, q4_y = pad + (h - pad * 2) * 0.85; // bottom-right
+      
+      svg += '<text x="' + q4_x + '" y="' + q4_y + '" text-anchor="middle" fill="var(--accent)" font-size="11" font-weight="bold" opacity="0.8">Biggest opportunities</text>';
+      svg += '<text x="' + q4_x + '" y="' + (q4_y + 14) + '" text-anchor="middle" fill="var(--accent)" font-size="10" opacity="0.6">High visibility, not ranking</text>';
+      
+      svg += '<text x="' + q1_x + '" y="' + q1_y + '" text-anchor="middle" fill="var(--success)" font-size="11" font-weight="bold" opacity="0.8">Your winners</text>';
+      svg += '<text x="' + q1_x + '" y="' + (q1_y + 14) + '" text-anchor="middle" fill="var(--success)" font-size="10" opacity="0.6">Protect these</text>';
+      
+      svg += '<text x="' + q2_x + '" y="' + q2_y + '" text-anchor="middle" fill="var(--text-tertiary)" font-size="11" font-weight="bold" opacity="0.8">Long-tail wins</text>';
+      svg += '<text x="' + q2_x + '" y="' + (q2_y + 14) + '" text-anchor="middle" fill="var(--text-tertiary)" font-size="10" opacity="0.6">Niche but valuable</text>';
+      
+      svg += '<text x="' + q3_x + '" y="' + q3_y + '" text-anchor="middle" fill="var(--text-tertiary)" font-size="11" font-weight="bold" opacity="0.8">Low priority</text>';
+      svg += '<text x="' + q3_x + '" y="' + (q3_y + 14) + '" text-anchor="middle" fill="var(--text-tertiary)" font-size="10" opacity="0.6">Not worth optimizing</text>';
+      
+      
       // Points with interactivity
       points.forEach(function(p, index) {
         var x = pad + ((p.x / maxImp) * (w - pad * 2));
@@ -195,10 +221,11 @@ export function getExploreChartsCode() {
         svg += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + r.toFixed(1) + '" fill="' + col + '" opacity="0.8" class="kom-point" data-index="' + index + '" data-keyword="' + escH(p.keyword || '') + '" data-position="' + (p.y || 0).toFixed(1) + '" data-impressions="' + (p.x || 0) + '" data-clicks="' + (p.clicks || 0) + '" data-ctr="' + ((p.ctr || 0) * 100).toFixed(1) + '" style="cursor:pointer"><title>' + escH(p.keyword || '') + ' — Pos: ' + (p.y || 0).toFixed(1) + ', Imp: ' + (p.x || 0) + '</title></circle>';
       });
       
-      // Callout annotations for top opportunities (bottom-right)
+      // Callout annotations for top opportunities (bottom-right quadrant)
+      // Target: high impressions + low ranking (not on page 1)
       var topOpportunities = points
-        .filter(function(p) { return p.x > maxImp * 0.3 && p.y > maxPos * 0.3; })
-        .sort(function(a, b) { return (b.x * b.y) - (a.x * a.y); })
+        .filter(function(p) { return p.x > maxImp * 0.5 && p.y > 10; })
+        .sort(function(a, b) { return (b.x) - (a.x); })
         .slice(0, 3);
       
       topOpportunities.forEach(function(p, i) {
@@ -218,7 +245,7 @@ export function getExploreChartsCode() {
       svg += '<defs><marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="var(--accent)"/></marker></defs>';
       
       svg += '</svg>';
-      container.innerHTML = svg;
+      container.innerHTML = narrativeText + svg;
       
       // Add click handlers for interactivity
       var svgElement = container.querySelector('svg');
