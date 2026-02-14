@@ -828,7 +828,10 @@ export function getCockpitJS() {
       container.innerHTML = svg;
       
       // Add click handlers for interactivity
-      container.querySelectorAll('.kom-point').forEach(function(circle) {
+      var svgElement = container.querySelector('svg');
+      if (svgElement) {
+        var circles = svgElement.querySelectorAll('circle[data-keyword]');
+        circles.forEach(function(circle) {
         circle.addEventListener('click', function() {
           var keyword = this.getAttribute('data-keyword');
           var position = this.getAttribute('data-position');
