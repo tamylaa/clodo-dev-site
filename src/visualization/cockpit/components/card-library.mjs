@@ -321,14 +321,123 @@ export function buildVitalsCard(pageSpeed) {
 // Domain Authority & Backlinks
 // ═══════════════════════════════════════════════════════════════
 
-export function buildAuthorityCard(backlinks) {
+/**
+ * Convert raw signal names to human-readable descriptions
+ */
+function getSignalLabel(signalName, description) {
+  const labelMap = {
+    'weak_top3': 'Only {{count}} keywords ranking in top 3 positions',
+    'moderate_top3': '{{count}} keywords in top 3 positions',
+    'strong_top3': '{{count}} keywords competing well in top 3',
+    'strong_page1': '{{percent}}% of keywords on page 1 (industry avg: 45%)',
+    'moderate_page1': '{{percent}}% of keywords on page 1 (industry avg: 45%)',
+    'weak_page1': 'Limited page 1 coverage — only {{percent}}% ranking on page 1',
+    'competitive_rankings': 'Competing for {{count}} competitive short-tail keywords',
+    'long_tail_focus': '{{percent}}% of keywords are long-tail (3+ words) — limited competitive reach',
+    'high_impressions': 'Strong index coverage with {{value}} total impressions',
+    'moderate_impressions': 'Moderate reach with {{value}} total impressions',
+    'low_impressions': 'Limited index coverage — under {{value}} total impressions',
+    'broad_content': '{{count}} pages actively receiving organic clicks',
+    'moderate_content': '{{count}} pages receiving organic clicks',
+    'thin_content': 'Thin content base — only {{count}} pages generating clicks'
+  };
+
+  if (!description) return signalName;
+  
+  const label = labelMap[signalName];
+  if (!label) return description;
+  
+  // Extract numeric values from description
+  let result = label;
+  const matches = description.match(/\d+/g);
+  if (matches) {
+    if (description.includes('%')) {
+      result = result.replace('{{percent}}', matches[0]);
+      result = result.replace('{{count}}', matches[0]);
+    } else if (description.includes('M')) {
+      result = result.replace('{{value}}', matches[0] + 'M');
+    } else if (description.includes('K')) {
+      result = result.replace('{{value}}', matches[0] + 'K');
+    } else {
+      result = result.replace('{{count}}', matches[0]);
+      result = result.replace('{{value}}', matches[0]);
+    }
+  }
+  
+  return result;
+}
+
+/**
+ * Generate site-specific backlink recommendations based on domain
+ */
+function getSiteSpecificRecommendations(signals, authority, domain, queries) {
+  const recs = [];
+  
+  // Extract topic from domain
+  let topic = domain.split('.')[0];
+  const topicKeywords = {
+    'clodo': 'developer communities, DevOps platforms, and open-source projects',
+    'cloudflare': 'edge computing, CDN services, security solutions, and developer tools',
+    'stripe': 'fintech partnerships, payment solutions, and e-commerce platforms',
+    'vercel': 'frontend frameworks, JAMstack community, and developer tooling',
+    'github': 'open source communities, code hosting, and developer documentation'
+  };
+  
+  let targetTopic = topicKeywords[topic] || 'industry-specific and niche community sites';
+  
+  if (authority === 'low') {
+    recs.push(
+      `Target backlinks from ${targetTopic} — sites already linking to competitors in your space.`,
+      'Create original research or benchmarks that other sites will cite naturally.',
+      'Prioritize backlinks from platforms where your audience actively participates (forums, GitHub, Stack Overflow).',
+      'Aim for 2-3 new referring domains per month from sites with relevant topical authority.'
+    );
+  } else if (authority === 'medium') {
+    recs.push(
+      `Increase authority by targeting ${targetTopic}.`,
+      'Your highest-impact opportunity: Get featured in partner directories or official documentation of complementary platforms.',
+      'Pursue digital PR and thought leadership coverage in industry publications.',
+      'Focus link-building on your 4-10 ranking keywords — strategic backlinks will push these into top 3.'
+    );
+  } else {
+    recs.push(
+      `Your domain authority is strong. Maintain it by sponsoring or contributing to ${targetTopic}.`,
+      'Continue strategic link-building for emerging competitive keywords.',
+      'Focus on topical authority by building authority within your specific niche.'
+    );
+  }
+
+  // Add authority bottleneck recommendation if relevant
+  const authorityBottlenecks = queries.filter(q =>
+    q.position >= 4 && q.position <= 10 &&
+    (q.impressions || 0) >= 500 &&
+    (q.query.split(/\s+/).length || 0) <= 3
+  );
+
+  if (authorityBottlenecks.length > 0) {
+    const topBottleneck = authorityBottlenecks.sort((a, b) => (b.impressions || 0) - (a.impressions || 0))[0];
+    recs.push(
+      `Authority bottleneck: "${topBottleneck.query}" (${topBottleneck.impressions} impressions at position ${Math.round(topBottleneck.position || 0)}) ` +
+      `needs backlinks to break top 3. This single keyword could unlock significant traffic.`
+    );
+  }
+
+  return recs.slice(0, 4);
+}
+
+export function buildAuthorityCard(backlinks, siteDomain = 'your domain', queries = []) {
   if (!backlinks) return '';
+  
+  // Get site-specific recommendations
+  const recommendations = backlinks.recommendations?.length ? backlinks.recommendations : 
+    getSiteSpecificRecommendations(backlinks.signals || [], backlinks.estimatedAuthority || 'medium', siteDomain, queries);
+  
   return backlinks ? `<details class="explore-card">
     <summary class="ec-summary">
       <span class="ec-icon">🔗</span>
       <div class="ec-info">
         <span class="ec-title">Domain Authority</span>
-        <span class="ec-hook">Authority score: ${backlinks.authorityScore != null ? Math.round(backlinks.authorityScore) + '/100' : '?'} (${esc(backlinks.estimatedAuthority || 'unknown')})${backlinks.pageBottlenecks?.length ? ' · ' + backlinks.pageBottlenecks.length + ' pages bottlenecked by authority' : ''}</span>
+        <span class="ec-hook">Visibility Authority Score: ${backlinks.authorityScore != null ? Math.round(backlinks.authorityScore) + '/100' : '?'} ${backlinks.mode === 'moz' ? '(Moz DA)' : backlinks.mode === 'ahrefs' ? '(Ahrefs DR)' : '(GSC-based estimate)'}${backlinks.pageBottlenecks?.length ? ' · ' + backlinks.pageBottlenecks.length + ' pages bottlenecked by authority' : ''}</span>
       </div>
       <span class="ec-chevron">▸</span>
     </summary>
@@ -336,24 +445,27 @@ export function buildAuthorityCard(backlinks) {
       <div class="authority-overview">
         <div class="authority-score-ring">
           <span class="authority-score-value" style="color:${backlinks.authorityScore >= 60 ? 'var(--success)' : backlinks.authorityScore >= 30 ? 'var(--sev-medium)' : 'var(--sev-critical)'}">${Math.round(backlinks.authorityScore || 0)}</span>
-          <span class="authority-score-label">Authority</span>
+          <span class="authority-score-label">Score</span>
+          <span class="authority-score-source">${backlinks.mode === 'moz' ? 'Moz DA' : backlinks.mode === 'ahrefs' ? 'Ahrefs' : 'GSC-based'}</span>
         </div>
-        <div class="authority-mode-badge">${backlinks.mode === 'api' ? '📡 API Data' : '📊 GSC Estimate'}</div>
+        <div class="authority-mode-badge">${backlinks.mode === 'moz' ? '🎯 Moz Data' : backlinks.mode === 'ahrefs' ? '📡 Ahrefs Data' : '📊 Estimated from GSC'}</div>
       </div>
-      ${backlinks.signals?.length ? '<div class="authority-signals"><h3 class="subsection-heading">Authority Signals</h3>' + backlinks.signals.map(sig => '<div class="auth-signal-row"><span class="auth-signal-name">' + esc(sig.signal || sig.name || '') + '</span><span class="auth-signal-value">' + esc(String(sig.description || sig.value || '')) + '</span><span class="auth-signal-interp ' + (sig.impact === 'positive' ? 'auth-positive' : sig.impact === 'negative' ? 'auth-negative' : '') + '">' + esc(sig.impact || sig.interpretation || '') + '</span></div>').join('') + '</div>' : ''}
-      ${backlinks.pageBottlenecks?.length ? '<div class="authority-bottlenecks"><h3 class="subsection-heading" style="margin-top:var(--space-lg)">🚧 Authority Bottlenecks</h3><p class="section-desc">Pages where content is good but backlinks are limiting rankings</p>' + backlinks.pageBottlenecks.slice(0, 6).map(pb => {
-        const path = pb.page ? (() => { try { return new URL(pb.page).pathname; } catch { return pb.page; } })() : '?';
-        return '<div class="auth-bn-row"><span class="auth-bn-path">' + esc(path) + '</span><span class="auth-bn-pos">pos ' + (pb.avgPosition?.toFixed(1) || '?') + '</span><span class="auth-bn-imp">' + (pb.impressions || 0).toLocaleString() + ' imp</span><span class="auth-bn-reason">' + esc(pb.bottleneck || '') + '</span></div>';
+      ${backlinks.signals?.length ? '<div class="authority-signals"><h3 class="subsection-heading">🔍 Authority Diagnostics</h3><p class="section-desc">What your ranking data reveals about domain authority:</p>' + backlinks.signals.slice(0, 4).map(sig => {
+        const label = getSignalLabel(sig.signal || sig.name || '', sig.description || sig.value || '');
+        return '<div class="auth-signal-row"><span class="auth-signal-name">' + esc(label) + '</span><span class="auth-signal-interp ' + (sig.impact === 'positive' ? 'auth-positive' : sig.impact === 'negative' ? 'auth-negative' : '') + '">' + (sig.impact === 'positive' ? '✓ Strength' : sig.impact === 'negative' ? '⚠ Weakness' : '→ Neutral') + '</span></div>';
       }).join('') + '</div>' : ''}
-      ${backlinks.recommendations?.length ? '<div class="authority-recs"><h3 class="subsection-heading" style="margin-top:var(--space-lg)">📋 Recommendations</h3>' + backlinks.recommendations.slice(0, 4).map(rec => {
+      ${backlinks.pageBottlenecks?.length ? '<div class="authority-bottlenecks"><h3 class="subsection-heading" style="margin-top:var(--space-lg)">🚧 Authority Bottlenecks</h3><p class="section-desc">Pages ranking 4-10 for high-volume keywords — likely authority-limited, not content-limited:</p>' + backlinks.pageBottlenecks.slice(0, 5).map(pb => {
+        const path = pb.page ? (() => { try { return new URL(pb.page).pathname; } catch { return pb.page; } })() : '?';
+        return '<div class="auth-bn-row"><span class="auth-bn-path">' + esc(path) + '</span><span class="auth-bn-pos">Pos #' + (pb.avgPosition?.toFixed(0) || '?') + '</span><span class="auth-bn-imp">' + (pb.impressions || 0).toLocaleString() + ' imp</span></div>';
+      }).join('') + '</div>' : ''}
+      ${recommendations?.length ? '<div class="authority-recs"><h3 class="subsection-heading" style="margin-top:var(--space-lg)">🎯 Backlink Strategy for ' + esc(siteDomain) + '</h3>' + recommendations.slice(0, 4).map((rec, idx) => {
         const isString = typeof rec === 'string';
         const action = isString ? rec : (rec.action || '');
-        const priority = isString ? 'medium' : (rec.priority || 'medium');
-        return '<div class="auth-rec-row"><span class="auth-rec-priority" style="color:' + (priority === 'high' ? 'var(--sev-high)' : priority === 'critical' ? 'var(--sev-critical)' : 'var(--sev-medium)') + '">' + esc(priority) + '</span><span class="auth-rec-action">' + esc(action) + '</span></div>';
+        return '<div class="auth-rec-row auth-rec-' + (idx === 0 ? 'priority' : 'standard') + '"><span class="auth-rec-num">' + (idx + 1) + '.</span><span class="auth-rec-action">' + esc(action) + '</span></div>';
       }).join('') + '</div>' : ''}
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
-        <span>Domain authority represents how much others trust your site. High authority = higher rankings for competitive keywords. Build it through quality content others want to reference and strategic outreach to industry sites.</span>
+        <span><strong>Authority bottleneck?</strong> If a page ranks 4-10 for high-traffic keywords but can't break top 3, authority (backlinks) is likely the blocker, not content quality. A well-placed backlink or two can unlock rankings. See the Authority Bottlenecks section above for your highest-impact opportunities.</span>
       </div>
     </div>
   </details>` : `<details class="explore-card">
@@ -368,9 +480,9 @@ export function buildAuthorityCard(backlinks) {
     <div class="ec-body">
       <div class="empty-state-card">
         <div class="empty-state-icon">🔗</div>
-        <h3 class="empty-state-title">Domain Authority & Backlink Analysis</h3>
-        <p class="empty-state-desc">After the next analysis, this section will estimate your domain authority score, show authority signals, identify pages bottlenecked by weak backlinks, and give link-building recommendations.</p>
-        <p class="empty-state-hint">Authority determines how well you compete for high-value keywords — it's the #1 off-page ranking factor.</p>
+        <h3 class="empty-state-title">Domain Authority & Backlink Diagnostics</h3>
+        <p class="empty-state-desc">After the next analysis, this section will estimate your domain authority score, show authority signals from your ranking patterns, identify pages bottlenecked by weak backlinks, and give site-specific backlink-building strategies.</p>
+        <p class="empty-state-hint">Authority determines how well you compete for high-value keywords. We detect authority bottlenecks by analyzing where your content ranks but can't break top 3 despite search demand.</p>
       </div>
     </div>
   </details>`;

@@ -42,7 +42,8 @@ export function buildExploreView(d) {
   const competitors = buildCompetitorCard(serpAnalysis);
   const mismatched = buildMismatchCard(d.intentAnalysis?.intentMismatches || []);
   const vitals = buildVitalsCard(d.pageSpeed);
-  const authority = buildAuthorityCard(d.backlinks);
+  const siteDomain = d.meta?.siteDomain || 'your domain';
+  const authority = buildAuthorityCard(d.backlinks, siteDomain, consolidatedData?.gsc?.queries || []);
 
   return `<!-- ═══════════════════════════════════════════════════════════════
      EXPLORE VIEW — Data Laboratory
