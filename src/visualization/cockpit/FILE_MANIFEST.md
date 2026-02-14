@@ -27,24 +27,29 @@
   - `renderPriorityCard()` – Insight cards
   - `renderExploreRow()` – Data rows
 
-### Components (6 files - 1027 lines total)
+### Components (7 files - 1508 lines total)
 - ✅ `components/header.mjs` (39 lines)
   - `buildHeader()` – Navigation bar
   
-- ✅ `components/pulse-view.mjs` (620 lines)
+- ✅ `components/pulse-view.mjs` (480 lines)
   - `buildPulseView()` – Overview view
   - 10 helper functions for sections
   
 - ✅ `components/action-view.mjs` (102 lines)
   - `buildActionView()` – Mission control
   
-- ✅ `components/explore-view.mjs` (163 lines)
-  - `buildExploreView()` – Data laboratory
-  - 5 helper functions
+- ✅ `components/explore-view.mjs` (380 lines)
+  - `buildExploreView()` – Data laboratory (14 sections)
+  - 5 local helper functions + 7 card-library imports
   
 - ✅ `components/ai-view.mjs` (76 lines)
   - `buildAIView()` – AI features
   - Chat, rewrites, forecasts
+
+- ✅ `components/card-library.mjs` (404 lines)
+  - 8 shared reusable card builders
+  - Imported by explore-view.mjs, available to any view
+  - Exports: `buildIntentDistributionCard`, `buildDeviceBreakdownCard`, `buildIndexingCard`, `buildCompetitorCard`, `buildMismatchCard`, `buildVitalsCard`, `buildAuthorityCard`, `buildBriefsCard`
   
 - ✅ `components/modals.mjs` (27 lines)
   - `buildAccessibilityDIV()` – Skip link
@@ -94,8 +99,7 @@ src/visualization/cockpit/
     ├── pulse-view.mjs
     ├── action-view.mjs
     ├── explore-view.mjs
-    ├── ai-view.mjs
-    └── modals.mjs
+    ├── ai-view.mjs│   ├── card-library.mjs    └── modals.mjs
 ```
 
 ---
@@ -104,7 +108,7 @@ src/visualization/cockpit/
 
 | Type | Count | Lines |
 |------|-------|-------|
-| New files created | 12 | ~1,640 |
+| New files created | 13 | ~2,120 |
 | Existing files modified | 1 | -1 (import) |
 | Existing files removed | 0 | - |
 | Documentation added | 3 | 850+ |

@@ -46,12 +46,13 @@ src/visualization/cockpit/
 │
 ├── components/ (Self-contained views)
 │   ├── header.mjs (39 lines)
-│   ├── pulse-view.mjs (620 lines)
+│   ├── pulse-view.mjs (480 lines)
 │   ├── action-view.mjs (102 lines)
-│   ├── explore-view.mjs (163 lines)
+│   ├── explore-view.mjs (380 lines)
 │   ├── ai-view.mjs (76 lines)
+│   ├── card-library.mjs (404 lines)
 │   ├── modals.mjs (27 lines)
-│   └── TOTAL: 1027 lines
+│   └── TOTAL: 1508 lines
 │
 ├── cockpit-styles.mjs (CSS - unchanged)
 ├── cockpit-scripts.mjs (JS - unchanged)
@@ -106,13 +107,25 @@ src/visualization/cockpit/
 **pulse-view.mjs** (1 main + 10 helpers)
 - `buildPulseView()` – Complete Pulse view
 - Helpers: WOW strip, AI outlook, exec summary, journey lens, mismatches, quick wins, health breakdown, keyword intel, site overview, impact hero, content health
+- Note: Several helpers migrated to explore-view.mjs (local) and card-library.mjs (shared) — line count reduced from 620 to 480
 
 **action-view.mjs** (1 function)
 - `buildActionView()` – Mission control dashboard
 
-**explore-view.mjs** (1 main + 5 helpers)
-- `buildExploreView()` – Data laboratory
-- Helpers: Intent distribution, devices, indexing, competitors, CWV
+**explore-view.mjs** (1 main + 5 local helpers + 7 card-library imports)
+- `buildExploreView()` – Data laboratory with 14 sections
+- Local helpers: Stats bar, traffic trends, WoW table, health diagnostic, keyword section
+- Imports 7 shared cards from `card-library.mjs`
+
+**card-library.mjs** (8 shared card builders)
+- `buildIntentDistributionCard()` – Search intent breakdown
+- `buildDeviceBreakdownCard()` – Device type analysis
+- `buildIndexingCard()` – Indexing coverage status
+- `buildCompetitorCard()` – Competitor landscape
+- `buildMismatchCard()` – Intent mismatches
+- `buildVitalsCard()` – Core Web Vitals
+- `buildAuthorityCard()` – Domain authority
+- `buildBriefsCard()` – Content briefs (preserved for reuse)
 
 **ai-view.mjs** (1 main + 3 helpers)
 - `buildAIView()` – AI chat, rewrites, forecasts
@@ -128,11 +141,11 @@ src/visualization/cockpit/
 | Metric | Before | After | Change |
 |--------|--------|-------|--------|
 | **Main file lines** | 1704 | 23 | -98.6% |
-| **Total files** | 3 | 13 | +10 |
-| **Total code lines** | 1704 | 1318 | -22.7%* |
+| **Total files** | 3 | 14 | +11 |
+| **Total code lines** | 1704 | 1799 | +5.6%* |
 | **Utilities | 0 | 291 | +291 |
 | **Avg file size** | 568 | 101 | -82% |
-| **Largest file** | 1704 | 620 | -64% |
+| **Largest file** | 1704 | 480 | -72% |
 | **Reusability** | Low | High | ++ |
 | **Maintainability** | Hard | Easy | ++ |
 | **Testability** | Hard | Easy | ++ |

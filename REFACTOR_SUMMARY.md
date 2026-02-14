@@ -17,6 +17,9 @@ Resolved 14 issues including word count anomalies, scoring contradictions, empty
 ### Phase 4: Measurement Feedback Loop (February 14, 2026)
 Implemented closed-loop impact measurement — tasks now capture baselines on completion and automatically measure impact at 7/14/28-day intervals with check-in cards on the Pulse tab.
 
+### Phase 5: Explore Tab Enhancement & Card Library (February 15, 2026)
+Migrated 5 elements into Explore tab (health diagnostic, traffic trends, WoW comparison, keyword intelligence, site overview stats), removed 2 elements (All Opportunities table, Content Briefs), and extracted 8 shared card builders into `card-library.mjs` for reuse across views.
+
 ## Architecture
 
 ```
@@ -32,9 +35,9 @@ Analyze (AI recommendations via 6 providers + deterministic rules)
 │              Visibility Cockpit              │
 │  ┌─────────┬────────┬─────────┬──────────┐  │
 │  │  Pulse  │ Action │ Explore │    AI    │  │
-│  │Greeting │ Daily  │ Charts  │ Recs &   │  │
-│  │Narrative│Mission │ Insights│ Content  │  │
-│  │Check-ins│ Briefs │ Data    │ Forecast │  │
+│  │Greeting │ Daily  │ Stats   │ Recs &   │  │
+│  │Narrative│Mission │ Trends  │ Content  │  │
+│  │Check-ins│ Briefs │ Health  │ Forecast │  │
 │  └─────────┴────────┴─────────┴──────────┘  │
 └──────────────────────────────────────────────┘
     ↓                          ↓
@@ -51,7 +54,7 @@ Archive (KV history)
 |-----|---------|-------------|
 | **Pulse** | Glanceable overview | Dynamic greeting, 3-number narrative, KPI cards, WoW signals, compressed priority card, impact check-ins, ambient progress |
 | **Action** | Task management | Daily mission view (3-item focus), detailed mission cards, content briefs, expandable full list with severity filters |
-| **Explore** | Data exploration | Charts, keyword intelligence, health breakdown, full insight list |
+| **Explore** | Data exploration | Stats bar, traffic trend chart, WoW table, health diagnostic, keyword trends & intelligence, intent distribution, device breakdown, indexing, competitors, CWV, domain authority |
 | **AI** | AI assistance | Recommendations, content generation, forecasting |
 
 ### Measurement Feedback Loop
@@ -85,7 +88,7 @@ visibility-analytics/
 │   ├── feedback/         # 4 files  — Impact tracking, quality
 │   ├── notifications/    # 5 files  — Email, WhatsApp, Slack
 │   ├── storage/          # 2 files  — KV history, contacts
-│   └── visualization/    # 14 files — Cockpit renderer, views, utils
+│   └── visualization/    # 15 files — Cockpit renderer, views, card library, utils
 ├── tests/                # 56 unit test files, 1,099 tests
 ├── audit/                # Audit reports & migration tracking
 ├── docs/                 # Architecture, integration, setup docs
@@ -133,5 +136,5 @@ curl https://visibility-analytics.wetechfounders.workers.dev/health
 ```
 
 ---
-*Updated February 14, 2026*
+*Updated February 15, 2026*
 

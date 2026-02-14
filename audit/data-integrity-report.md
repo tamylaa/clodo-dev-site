@@ -74,7 +74,7 @@ Investigate the intent analysis pipeline:
 4. Add fallback display when intent data is unavailable instead of showing misleading zeros
 
 **Status: ✅ FIXED**
-- Updated `buildIntentDistributionCard()` in `explore-view.mjs` to return empty string when no distribution data exists
+- Updated `buildIntentDistributionCard()` in `card-library.mjs` (previously in `explore-view.mjs`) to return empty string when no distribution data exists
 - Section now completely hidden instead of showing misleading zero values
 - Implemented as part of empty state governance rule (STATE 3: source not connected)
 
@@ -321,8 +321,8 @@ Implement priority-based dynamic greeting system:
 **Code Changes:**
 - `src/analysis/content-briefs.mjs`: Added `generateNewBriefStructure()` with intent-based professional sections
 - `src/visualization/cockpit/components/action-view.mjs`: Added Content to Create section with card rendering
-- `src/visualization/cockpit/components/explore-view.mjs`: Removed briefs rendering logic
-- `src/visualization/cockpit/cockpit-html.mjs`: Removed briefs from explore view
+- `src/visualization/cockpit/components/explore-view.mjs`: Briefs rendering removed (preserved in `card-library.mjs` for reuse)
+- `src/visualization/cockpit/components/card-library.mjs`: Shared card builders pool (8 exports including `buildBriefsCard`)
 
 **Status: ✅ COMPLETED**
 - Content Briefs moved to Action tab as actionable tasks

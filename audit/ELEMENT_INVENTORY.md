@@ -79,8 +79,9 @@ This document catalogs all elements, components, and data structures discovered 
 
 **Migration Summary:**
 - **Removed from Pulse:** 12 content sections
-- **Destinations:** Explore (4 items), Action (4 items), AI (2 items), Footer (1 item), Removed (2 items)
+- **Destinations:** Explore (5 items — ✅ implemented), Action (4 items — ✅ implemented), AI (2 items), Footer (1 item), Removed (2 items)
 - **Result:** Pulse tab now fits 1440px viewport without scrolling
+- **Card Library:** 8 shared card builders extracted to `components/card-library.mjs` for reuse
 
 ### 7. Dynamic Greeting Implementation
 **Location:** `src/visualization/cockpit/utils/formatters.mjs::formatDynamicGreeting()`

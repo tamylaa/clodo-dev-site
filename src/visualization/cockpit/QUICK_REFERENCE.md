@@ -23,8 +23,9 @@ cockpit/
     ├── header.mjs                  ← Top nav
     ├── pulse-view.mjs              ← Overview + details
     ├── action-view.mjs             ← Mission control
-    ├── explore-view.mjs            ← Data lab
+    ├── explore-view.mjs            ← Data lab (14 sections)
     ├── ai-view.mjs                 ← AI features
+    ├── card-library.mjs            ← Shared card builders (8 exports)
     └── modals.mjs                  ← Dialogs
 ```
 
@@ -81,10 +82,11 @@ renderExploreRow(row, index)
 | Component | Exports | Lines | Purpose |
 |-----------|---------|-------|---------|
 | header | `buildHeader(meta, aiEngineStatus)` | 39 | Navigation bar |
-| pulse-view | `buildPulseView(d)` | 620 | Overview + dig deeper |
+| pulse-view | `buildPulseView(d)` | 480 | Overview + dig deeper |
 | action-view | `buildActionView(d)` | 102 | Mission control |
-| explore-view | `buildExploreView(d)` | 163 | Data laboratory |
+| explore-view | `buildExploreView(d)` | 380 | Data laboratory (14 sections) |
 | ai-view | `buildAIView(d)` | 76 | AI features |
+| card-library | 8 shared card builders | 404 | Reusable cards (any view) |
 | modals | `buildAccessibilityDIV()`, `buildClinicalsNoteModal()` | 27 | Dialogs |
 
 ---

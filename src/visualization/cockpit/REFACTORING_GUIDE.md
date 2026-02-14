@@ -25,6 +25,7 @@ src/visualization/cockpit/
     ├── action-view.mjs               ← Action view (mission control)
     ├── explore-view.mjs              ← Explore view (data lab)
     ├── ai-view.mjs                   ← AI view (chat, rewrites, forecast)
+    ├── card-library.mjs              ← Shared reusable card builders (8 exports)
     └── modals.mjs                    ← Modal components (notes, etc)
 ```
 
@@ -147,8 +148,15 @@ mv src/visualization/cockpit/cockpit-html-refactored.mjs src/visualization/cockp
 - `buildActionView(d)` → Mission control + task flow
 
 #### `components/explore-view.mjs`
-- `buildExploreView(d)` → Data laboratory cards
-- Keyword trends, intent, devices, indexing, competitors, etc.
+- `buildExploreView(d)` → Data laboratory with 14 sections
+- 5 local helpers: stats bar, traffic trends, WoW table, health diagnostic, keyword section
+- Imports 7 shared cards from `card-library.mjs`
+
+#### `components/card-library.mjs`
+- 8 shared reusable card builders that can be imported by any view
+- `buildIntentDistributionCard`, `buildDeviceBreakdownCard`, `buildIndexingCard`
+- `buildCompetitorCard`, `buildMismatchCard`, `buildVitalsCard`
+- `buildAuthorityCard`, `buildBriefsCard`
 
 #### `components/ai-view.mjs`
 - `buildAIView(d)` → Chat, rewrites, forecasts
@@ -177,7 +185,8 @@ cockpit-html-refactored.mjs::buildCockpitHTML(d)
         ├── utils/escaping.mjs
         ├── utils/formatters.mjs
         ├── utils/data-helpers.mjs
-        └── utils/component-renderers.mjs
+        ├── utils/component-renderers.mjs
+        └── components/card-library.mjs  (shared card builders)
     ↓
     Complete HTML string
     ↓

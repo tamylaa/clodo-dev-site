@@ -109,11 +109,12 @@ visibility-analytics/
 │   │       ├── cockpit-html.mjs      # HTML assembly
 │   │       ├── cockpit-scripts.mjs   # Client-side JS (template literal IIFE)
 │   │       ├── cockpit-styles.mjs    # CSS styles
-│   │       ├── components/           # View components (6 files)
+│   │       ├── components/           # View components (7 files)
 │   │       │   ├── pulse-view.mjs   # Pulse tab (greeting, narrative, check-ins)
 │   │       │   ├── action-view.mjs  # Action tab (daily missions, content briefs)
-│   │       │   ├── explore-view.mjs # Explore tab (data charts, insights)
+│   │       │   ├── explore-view.mjs # Explore tab (stats, trends, WoW, health, keywords)
 │   │       │   ├── ai-view.mjs      # AI tab (recommendations, content)
+│   │       │   ├── card-library.mjs # Shared reusable card builders (8 exports)
 │   │       │   ├── header.mjs       # Tab navigation header
 │   │       │   └── modals.mjs       # Modal dialogs
 │   │       └── utils/               # Utility modules (8 files)
@@ -157,7 +158,7 @@ visibility-analytics/
 | feedback/ | 4 | Impact tracking, quality scoring, learning, anomaly detection |
 | notifications/ | 5 | Email, WhatsApp, Slack |
 | storage/ | 2 | KV history, contacts |
-| visualization/ | 14 | Cockpit renderer, views, utils |
+| visualization/ | 14 | Cockpit renderer, views, card library, utils |
 | cli/ | 1 | CLI extraction |
 | types/ | 1 | Type definitions |
 | **Total** | **58** | |
@@ -167,7 +168,7 @@ visibility-analytics/
 ### Visibility Cockpit (4 tabs)
 - **Pulse:** Dynamic greeting, 3-number narrative, KPI cards, WoW signals, compressed priority card, impact check-ins, ambient progress
 - **Action:** Daily mission view (3-item focus), detailed mission cards, content briefs, expandable full list with filters
-- **Explore:** Data charts, keyword intelligence, health breakdown, full insight list
+- **Explore:** Stats bar, traffic trend chart, WoW comparison table, health diagnostic, keyword trends & intelligence, intent distribution, device breakdown, indexing, competitors, keyword opportunity map, geographic reach, mismatches, Core Web Vitals, domain authority
 - **AI:** AI recommendations, content generation, forecasting
 
 ### Measurement Feedback Loop
