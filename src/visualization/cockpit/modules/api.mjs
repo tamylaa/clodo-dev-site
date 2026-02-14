@@ -66,5 +66,32 @@ export function getAPICode() {
     attempt();
   }
   window.callAPI = callAPI;
+
+  window.triggerRefresh = function() {
+    var btn = event?.target || document.querySelector('button[onclick*="triggerRefresh"]');
+    if (btn) {
+      btn.disabled = true;
+      btn.dataset.originalText = btn.textContent;
+      btn.textContent = '⏳ Refreshing…';
+    }
+
+    fetch('/dashboard/trigger-analysis', { method: 'POST', headers: { 'Content-Type': 'application/json' } })
+      .then(function(r) { return r.json(); })
+      .then(function(result) {
+        if (result.success) {
+          window.showToast('✓ Data refreshed! Reloading…');
+          setTimeout(function() { location.reload(); }, 1500);
+        } else {
+          throw new Error(result.error || 'Failed to refresh data');
+        }
+      })
+      .catch(function(err) {
+        window.showToast('⚠️ Refresh failed: ' + err.message);
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = btn.dataset.originalText || '⟳';
+        }
+      });
+  };
 `;
 }
