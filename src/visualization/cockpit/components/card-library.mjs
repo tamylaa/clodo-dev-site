@@ -425,7 +425,71 @@ function getSiteSpecificRecommendations(signals, authority, domain, queries) {
   return recs.slice(0, 4);
 }
 
-export function buildAuthorityCard(backlinks, siteDomain = 'your domain', queries = []) {
+/**
+ * Render a small sparkline showing backlink trend over the last 90 days
+ */
+function renderBacklinkSparkline(backlinkTrends) {
+  if (!backlinkTrends?.dataPoints?.length) return '';
+
+  const data = backlinkTrends.dataPoints;
+  if (data.length < 2) return '';
+
+  // Get last 30 days for the sparkline
+  const recentData = data.slice(-30);
+  const values = recentData.map(d => d.referringDomains || 0);
+
+  if (values.length < 2) return '';
+
+  // Calculate dimensions
+  const width = 120;
+  const height = 24;
+  const padding = 2;
+
+  // Scale values to fit in the chart
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const range = max - min || 1;
+
+  // Create SVG path
+  const points = values.map((value, index) => {
+    const x = padding + (index / (values.length - 1)) * (width - 2 * padding);
+    const y = height - padding - ((value - min) / range) * (height - 2 * padding);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+
+  const pathData = points.join(' ');
+
+  // Calculate trend
+  const first = values[0];
+  const last = values[values.length - 1];
+  const change = last - first;
+  const changePercent = first > 0 ? ((change / first) * 100) : 0;
+
+  let trendColor = 'var(--text-tertiary)';
+  let trendSymbol = '→';
+  if (change > 0) {
+    trendColor = 'var(--success)';
+    trendSymbol = '↗';
+  } else if (change < 0) {
+    trendColor = 'var(--sev-medium)';
+    trendSymbol = '↘';
+  }
+
+  return `
+    <div class="backlink-sparkline-container">
+      <div class="backlink-sparkline-label">90d trend</div>
+      <svg class="backlink-sparkline" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">
+        <polyline points="${pathData}" fill="none" stroke="${trendColor}" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>
+      <div class="backlink-sparkline-stats">
+        <span class="backlink-current">${last}</span>
+        <span class="backlink-trend" style="color:${trendColor}">${trendSymbol} ${change >= 0 ? '+' : ''}${change}</span>
+      </div>
+    </div>
+  `;
+}
+
+export function buildAuthorityCard(backlinks, siteDomain = 'your domain', queries = [], backlinkTrends = null) {
   if (!backlinks) return '';
   
   // Get site-specific recommendations
@@ -449,6 +513,7 @@ export function buildAuthorityCard(backlinks, siteDomain = 'your domain', querie
           <span class="authority-score-source">${backlinks.mode === 'moz' ? 'Moz DA' : backlinks.mode === 'ahrefs' ? 'Ahrefs' : 'GSC-based'}</span>
         </div>
         <div class="authority-mode-badge">${backlinks.mode === 'moz' ? '🎯 Moz Data' : backlinks.mode === 'ahrefs' ? '📡 Ahrefs Data' : '📊 Estimated from GSC'}</div>
+        ${backlinkTrends?.dataPoints?.length > 1 ? '<div class="authority-sparkline">' + renderBacklinkSparkline(backlinkTrends) + '</div>' : ''}
       </div>
       ${backlinks.signals?.length ? '<div class="authority-signals"><h3 class="subsection-heading">🔍 Authority Diagnostics</h3><p class="section-desc">What your ranking data reveals about domain authority:</p>' + backlinks.signals.slice(0, 4).map(sig => {
         const label = getSignalLabel(sig.signal || sig.name || '', sig.description || sig.value || '');

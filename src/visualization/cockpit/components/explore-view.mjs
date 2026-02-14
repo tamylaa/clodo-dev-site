@@ -43,7 +43,7 @@ export function buildExploreView(d) {
   const mismatched = buildMismatchCard(d.intentAnalysis?.intentMismatches || []);
   const vitals = buildVitalsCard(d.pageSpeed);
   const siteDomain = d.meta?.siteDomain || 'your domain';
-  const authority = buildAuthorityCard(d.backlinks, siteDomain, consolidatedData?.gsc?.queries || []);
+  const authority = buildAuthorityCard(d.backlinks, siteDomain, consolidatedData?.gsc?.queries || [], d.backlinkTrends);
 
   return `<!-- ═══════════════════════════════════════════════════════════════
      EXPLORE VIEW — Data Laboratory

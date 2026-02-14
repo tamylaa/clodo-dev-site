@@ -1482,6 +1482,48 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
 .spark-down .spark-dir { color: var(--sev-critical); }
 .spark-stable .spark-dir { color: var(--text-tertiary); }
 
+/* Backlink Sparkline */
+.backlink-sparkline-container {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  min-width: 120px;
+}
+.backlink-sparkline-label {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.backlink-sparkline {
+  width: 100%;
+  height: 32px;
+  stroke: var(--accent);
+  stroke-width: 2;
+  fill: none;
+}
+.backlink-sparkline-stats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.72rem;
+}
+.backlink-current-count {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.backlink-trend-indicator {
+  font-weight: 600;
+}
+.backlink-trend-up { color: var(--success); }
+.backlink-trend-down { color: var(--sev-critical); }
+.backlink-trend-stable { color: var(--text-tertiary); }
+
 /* Chart legend */
 .chart-legend {
   display: flex; flex-wrap: wrap; gap: var(--space-md);

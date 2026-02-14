@@ -411,6 +411,7 @@ export async function loadLatestAnalyticsData(env) {
     // New intelligence modules: CWV, backlinks, content briefs
     result.pageSpeed = await env.KV_ANALYTICS.get('latest-pagespeed', 'json');
     result.backlinks = await env.KV_ANALYTICS.get('latest-backlinks', 'json');
+    result.backlinkTrends = await env.KV_ANALYTICS.get('backlink-trends', 'json');
     result.contentBriefs = await env.KV_ANALYTICS.get('latest-content-briefs', 'json');
 
     // AI Engine status

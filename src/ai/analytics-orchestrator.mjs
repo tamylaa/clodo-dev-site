@@ -676,9 +676,14 @@ export class AnalyticsOrchestrator {
       const result = await analyzeBacklinks(consolidatedData, this.env);
 
       if (result && !result.error) {
+        // Store latest backlinks
         await this.env.KV_ANALYTICS.put('latest-backlinks', JSON.stringify(result), {
           expirationTtl: 86400 * 7
         });
+
+        // Store backlink trend data for sparkline
+        await this.storeBacklinkTrend(result);
+
         console.log(`[Orchestrator] ✓ Backlink analysis (${result.mode}): authority=${result.estimatedAuthority}, score=${result.authorityScore || result.domainRating || 'N/A'}`);
       }
 
@@ -686,6 +691,57 @@ export class AnalyticsOrchestrator {
     } catch (error) {
       console.warn('[Orchestrator] Backlink analysis failed:', error.message);
       return null;
+    }
+  }
+
+  /**
+   * Store backlink trend data for historical sparkline visualization.
+   * Maintains 90 days of referring domain counts.
+   */
+  async storeBacklinkTrend(backlinksResult) {
+    try {
+      const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
+      const referringDomains = backlinksResult.referringDomains || 0;
+
+      // Get existing trend data
+      const existingTrend = await this.env.KV_ANALYTICS.get('backlink-trends', 'json') || {
+        dataPoints: [],
+        lastUpdated: null
+      };
+
+      // Add today's data point
+      const newDataPoint = {
+        date: today,
+        referringDomains: referringDomains,
+        authorityScore: backlinksResult.authorityScore || backlinksResult.domainRating || 0
+      };
+
+      // Remove old data points (keep only last 90 days)
+      const cutoffDate = new Date();
+      cutoffDate.setDate(cutoffDate.getDate() - 90);
+      const cutoffString = cutoffDate.toISOString().split('T')[0];
+
+      existingTrend.dataPoints = existingTrend.dataPoints.filter(point => point.date >= cutoffString);
+
+      // Add new data point (avoid duplicates for same day)
+      const existingIndex = existingTrend.dataPoints.findIndex(point => point.date === today);
+      if (existingIndex >= 0) {
+        existingTrend.dataPoints[existingIndex] = newDataPoint;
+      } else {
+        existingTrend.dataPoints.push(newDataPoint);
+      }
+
+      // Sort by date
+      existingTrend.dataPoints.sort((a, b) => a.date.localeCompare(b.date));
+      existingTrend.lastUpdated = new Date().toISOString();
+
+      // Store updated trend data
+      await this.env.KV_ANALYTICS.put('backlink-trends', JSON.stringify(existingTrend), {
+        expirationTtl: 86400 * 100 // Keep for ~100 days
+      });
+
+    } catch (error) {
+      console.warn('[Orchestrator] Failed to store backlink trend:', error.message);
     }
   }
 

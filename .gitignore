@@ -57,6 +57,7 @@ Thumbs.db
 backups/
 migrations/
 dashboard.html
+docs/LINK_PROSPECT_ARCHITECTURE.md
 
 # Secrets & credentials (NEVER commit these)
 google secrets/
