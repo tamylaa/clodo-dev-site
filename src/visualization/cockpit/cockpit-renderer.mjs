@@ -205,6 +205,7 @@ export function renderCockpit(analyticsData = {}) {
     pageData: pageData || null,
     contentInsights: contentInsights || null,
     opportunities: opportunities || null,
+    consolidatedData: consolidatedData || null,
     // ── New intelligence modules ────────────────────────────
     pageSpeed: pageSpeed || null,
     backlinks: backlinks || null,

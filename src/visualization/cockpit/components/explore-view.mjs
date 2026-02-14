@@ -29,13 +29,13 @@ import {
 } from './card-library.mjs';
 
 export function buildExploreView(d) {
-  const { keywordTrends, intentAnalysis, siteStats, pageData, indexingResults, serpAnalysis, geoOpportunities, pageSpeed, health, kpiTrend, wowDeltas } = d;
+  const { keywordTrends, intentAnalysis, siteStats, pageData, indexingResults, serpAnalysis, geoOpportunities, pageSpeed, health, kpiTrend, wowDeltas, sparklineData, consolidatedData } = d;
 
   const statsBar = buildStatsBar(siteStats, d.geoData);
   const trafficTrend = buildTrafficTrendSection(kpiTrend, siteStats);
   const wowTable = buildWowTable(wowDeltas);
   const healthDiag = buildHealthDiagnostic(health);
-  const keywordSection = buildKeywordSection(keywordTrends, siteStats);
+  const keywordSection = buildKeywordSection(sparklineData, siteStats, consolidatedData);
   const intentDistribution = buildIntentDistributionCard(intentAnalysis);
   const deviceBreakdown = buildDeviceBreakdownCard(siteStats, pageData);
   const indexing = buildIndexingCard(indexingResults);
@@ -250,10 +250,39 @@ function buildHealthDiagnostic(health) {
     </details>`;
 }
 
-function buildKeywordSection(keywordTrends, siteStats) {
+function buildKeywordSection(sparklineData, siteStats, consolidatedData) {
   // Enhanced: Full keyword ranking table with filters and sorting
-  // Prepare keyword data for the table
-  const allKeywords = siteStats.allKeywords || siteStats.topQueries || [];
+  // Use GSC query data for accurate keyword metrics (clicks, impressions, CTR, position)
+  const gscQueries = consolidatedData?.gsc?.queries || [];
+  
+  // Create a trend lookup from sparklineData for direction analysis
+  const trendMap = new Map();
+  (sparklineData?.sparklines || []).forEach(spark => {
+    trendMap.set(spark.query, {
+      direction: spark.direction || 'stable',
+      slope7d: spark.slope7d || 0,
+      slope28d: spark.slope28d || 0
+    });
+  });
+  
+  // Map GSC queries to include trend info
+  const allKeywords = gscQueries.map(gsc => {
+    const trend = trendMap.get(gsc.query) || {};
+    const positionChange = trend.slope7d || 0;
+    
+    return {
+      query: gsc.query,
+      keyword: gsc.query,
+      position: gsc.position || 0,
+      positionChange: positionChange,
+      impressions: gsc.impressions || 0,
+      clicks: gsc.clicks || 0,
+      ctr: gsc.ctr || 0,
+      intent: gsc.intent || null,
+      intentType: gsc.intentType || null,
+      trend: trend.direction || 'stable'
+    };
+  });
   
   // Calculate trend data
   const decl = allKeywords.filter(kw => (kw.trend === 'declining' || kw.positionChange < -2));
