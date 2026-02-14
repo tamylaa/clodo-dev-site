@@ -177,7 +177,7 @@ export function buildPulseView(d) {
         </div>
         <div class="checkin-actions">
           <button class="btn btn-secondary" onclick="dismissCheckIn('${checkIn.id}')">Got it</button>
-          ${checkIn.applyToSimilar ? `<button class="btn btn-primary" onclick="applyToSimilar('${checkIn.id}')">Apply to Similar</button>` : ''}
+          ${checkIn.applyToSimilar ? `<button class="btn btn-primary" onclick="applyToSimilar('${checkIn.id}', '${esc(checkIn.recommendation || '')}')">Apply to Similar</button>` : ''}
         </div>
       </div>
     `).join('')}

@@ -1651,7 +1651,7 @@ export function getCockpitJS() {
 
   window.dismissCheckIn = async function(checkInId) {
     try {
-      const response = await fetch('/api/impact/dismiss-checkin', {
+      const response = await fetch('/api/feedback/dismiss-checkin', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ checkInId })
@@ -1676,7 +1676,7 @@ export function getCockpitJS() {
 
   window.applyToSimilar = async function(checkInId, recommendation) {
     try {
-      const response = await fetch('/api/impact/apply-to-similar', {
+      const response = await fetch('/api/feedback/apply-to-similar', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ checkInId, recommendation })
