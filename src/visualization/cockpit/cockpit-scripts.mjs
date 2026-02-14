@@ -1664,13 +1664,13 @@ export function getCockpitJS() {
           card.style.opacity = '0';
           setTimeout(() => card.remove(), 300);
         }
-        showToast('Check-in dismissed', 'success');
+        showToast('✓ Check-in dismissed');
       } else {
         throw new Error('Failed to dismiss check-in');
       }
     } catch (error) {
       console.error('Error dismissing check-in:', error);
-      showToast('Failed to dismiss check-in', 'error');
+      showToast('⚠️ Failed to dismiss check-in');
     }
   };
 
@@ -1683,7 +1683,7 @@ export function getCockpitJS() {
       });
       
       if (response.ok) {
-        showToast('Applied to similar tasks', 'success');
+        showToast('✓ Applied to similar tasks');
         // Optionally refresh the cockpit to show updated priorities
         setTimeout(() => window.location.reload(), 1000);
       } else {
@@ -1691,7 +1691,7 @@ export function getCockpitJS() {
       }
     } catch (error) {
       console.error('Error applying to similar tasks:', error);
-      showToast('Failed to apply to similar tasks', 'error');
+      showToast('⚠️ Failed to apply to similar tasks');
     }
   };
 
