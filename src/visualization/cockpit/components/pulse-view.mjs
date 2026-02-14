@@ -24,7 +24,6 @@ import {
 import {
   renderKPICard,
   renderPriorityCard,
-  renderExploreRow,
 } from '../utils/component-renderers.mjs';
 
 export function buildPulseView(d) {
@@ -396,7 +395,8 @@ function buildQuickWins(quickWins) {
 // ═══════════════════════════════════════════════════════════════
 // buildHealthBreakdown, buildTrafficTrend, buildKeywordIntelligence,
 // buildTopKeywords, buildStrikingDistance, buildHighImpLowCtr,
-// buildSiteOverview — all migrated to explore-view.mjs
+// buildSiteOverview — migrated to explore-view.mjs (local) and
+// card-library.mjs (shared reusable cards)
 // ═══════════════════════════════════════════════════════════════
 
 function buildImpactHero(impactData) {
