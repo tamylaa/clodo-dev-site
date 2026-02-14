@@ -1,24 +1,36 @@
 /**
  * Explore View Component — Data laboratory with card-based discovery
  * Card-based exploration of keywords, intent, devices, competitors, etc.
+ * 
+ * Section order:
+ *   1. Stats bar (4 numbers, compact horizontal row)
+ *   2. Traffic Trend chart (clicks + impressions, above the fold)
+ *   3. Week-on-Week comparison (detailed data table)
+ *   4. Health Score diagnostic panel (collapsed by default)
+ *   5. Keyword Ranking Trends (expanded, merged with keyword intelligence)
+ *   6. Search Intent Distribution (only if data exists)
+ *   7. Device Breakdown
+ *   8. Keyword Opportunity Map
+ *   9. Geographic Reach
+ *  10. Core Web Vitals (only if data exists)
+ *  11. Domain Authority panel
  */
 
 import { esc } from '../utils/escaping.mjs';
-import { formatCTR } from '../utils/formatters.mjs';
-import { renderExploreRow } from '../utils/component-renderers.mjs';
+import { formatCTR, formatTrendArrow, formatTrendWord, formatTrendColor } from '../utils/formatters.mjs';
 
 export function buildExploreView(d) {
-  const { keywordTrends, intentAnalysis, siteStats, pageData, indexingResults, serpAnalysis, geoOpportunities, pageSpeed, ranked = [] } = d;
-  const mismatches = d.intentAnalysis?.intentMismatches || [];
+  const { keywordTrends, intentAnalysis, siteStats, pageData, indexingResults, serpAnalysis, geoOpportunities, pageSpeed, health, kpiTrend, wowDeltas } = d;
 
+  const statsBar = buildStatsBar(siteStats, d.geoData);
+  const trafficTrend = buildTrafficTrendSection(kpiTrend, siteStats);
+  const wowTable = buildWowTable(wowDeltas);
+  const healthDiag = buildHealthDiagnostic(health);
+  const keywordSection = buildKeywordSection(keywordTrends, siteStats);
   const intentDistribution = buildIntentDistributionCard(intentAnalysis);
   const deviceBreakdown = buildDeviceBreakdownCard(siteStats, pageData);
-  const indexing = buildIndexingCard(indexingResults);
-  const competitors = buildCompetitorCard(serpAnalysis);
-  const mismatched = buildMismatchCard(mismatches);
   const vitals = buildVitalsCard(d.pageSpeed);
   const authority = buildAuthorityCard(d.backlinks);
-  const briefs = ''; // Moved to Action tab
 
   return `<!-- ═══════════════════════════════════════════════════════════════
      EXPLORE VIEW — Data Laboratory
@@ -32,40 +44,30 @@ export function buildExploreView(d) {
     <p class="section-desc">Every chart here is a window into how real people search, what they expect, and where you're meeting — or missing — their needs.</p>
   </section>
 
+  <!-- 1. Stats Bar — compact horizontal row -->
+  ${statsBar}
+
+  <!-- 2. Traffic Trend Chart — above the fold -->
+  ${trafficTrend}
+
+  <!-- 3. Week-on-Week Comparison — detailed table -->
+  ${wowTable}
+
   <div class="explore-cards">
 
-    <!-- Keyword Ranking Trends (open by default — most visual) -->
-    <details class="explore-card" open>
-      <summary class="ec-summary">
-        <span class="ec-icon">📈</span>
-        <div class="ec-info">
-          <span class="ec-title">Keyword Ranking Trends</span>
-          <span class="ec-hook">${keywordTrends.improving > 0 ? keywordTrends.improving + ' keywords improving' : ''}${keywordTrends.declining > 0 ? (keywordTrends.improving > 0 ? ', ' : '') + keywordTrends.declining + ' declining' : ''}${keywordTrends.improving === 0 && keywordTrends.declining === 0 ? 'Monitoring ' + keywordTrends.total + ' keywords' : ' — click to see which'}</span>
-        </div>
-        <span class="ec-chevron">▾</span>
-      </summary>
-      <div class="ec-body">
-        <div class="sparkline-container" id="explore-sparklines"></div>
-        <div class="ec-so-what">
-          <span class="ec-sw-icon">💡</span>
-          <span>Declining keywords mean users who used to find you are now finding competitors instead. They're not searching less — they're choosing someone else. <button class="ec-action-btn" onclick="filterExplore('high', document.querySelector('.filter-btn[data-filter=high]'));switchView('explore')">See which ones →</button></span>
-        </div>
-      </div>
-    </details>
+    <!-- 4. Health Score Diagnostic Panel (collapsed by default) -->
+    ${healthDiag}
 
-    <!-- Search Intent Distribution -->
+    <!-- 5. Keyword Ranking Trends + Intelligence (open by default — most visual) -->
+    ${keywordSection}
+
+    <!-- 6. Search Intent Distribution (only if data exists) -->
     ${intentDistribution}
 
-    <!-- Device Breakdown -->
+    <!-- 7. Device Breakdown -->
     ${deviceBreakdown}
 
-    <!-- Indexing & Crawl Status -->
-    ${indexing}
-
-    <!-- Competitor Leaderboard -->
-    ${competitors}
-
-    <!-- Keyword Opportunity Map -->
+    <!-- 8. Keyword Opportunity Map -->
     <details class="explore-card">
       <summary class="ec-summary">
         <span class="ec-icon">🗺️</span>
@@ -90,7 +92,7 @@ export function buildExploreView(d) {
       </div>
     </details>
 
-    <!-- Geographic Reach -->
+    <!-- 9. Geographic Reach -->
     <details class="explore-card">
       <summary class="ec-summary">
         <span class="ec-icon">🌍</span>
@@ -110,34 +112,242 @@ export function buildExploreView(d) {
       </div>
     </details>
 
-    <!-- Intent Mismatches -->
-    ${mismatched}
-
-    <!-- Core Web Vitals & Page Speed -->
+    <!-- 10. Core Web Vitals & Page Speed (only if data exists) -->
     ${vitals}
 
-    <!-- Domain Authority & Backlinks -->
+    <!-- 11. Domain Authority & Backlinks -->
     ${authority}
 
   </div><!-- end explore-cards -->
 
-  <!-- All Insights — the complete action queue -->
-  <section class="explore-section" style="margin-top:var(--space-xl)">
-    <h2 class="section-heading">Every Opportunity <span class="count-badge">${ranked.length}</span></h2>
-    <p class="section-desc">Each row is a gap between what users want and what they get from you right now. Click "Start →" to close that gap, page by page.</p>
-    <div class="explore-filter-bar">
-      <button class="filter-btn active" data-filter="all" data-type="severity" onclick="filterExplore('all', this)">All (${ranked.length})</button>
-      <button class="filter-btn" data-filter="critical" data-type="severity" onclick="filterExplore('critical', this)">Critical</button>
-      <button class="filter-btn" data-filter="high" data-type="severity" onclick="filterExplore('high', this)">High</button>
-      <button class="filter-btn" data-filter="medium" data-type="severity" onclick="filterExplore('medium', this)">Medium</button>
-      <button class="filter-btn" data-filter="low" data-type="severity" onclick="filterExplore('low', this)">Low</button>
-    </div>
-    <div class="explore-insights" id="explore-insights">
-      ${ranked.map((p, i) => renderExploreRow(p, i)).join('')}
-    </div>
-    ${ranked.length === 0 ? '<p class="empty-state">No insights yet — click ⟳ in the top bar to run an analysis.</p>' : ''}
-  </section>
 </main>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// NEW SECTIONS — Migrated from Pulse tab
+// ═══════════════════════════════════════════════════════════════════
+
+function buildStatsBar(siteStats, geoData) {
+  const pages = siteStats.totalPages || 0;
+  const keywords = siteStats.totalQueries || 0;
+  const countries = (geoData?.rows || []).length;
+  const visitors = siteStats.cfVisitors || 0;
+
+  return `
+  <section class="explore-stats-bar">
+    <div class="stats-bar-item">
+      <span class="stats-bar-value">${pages}</span>
+      <span class="stats-bar-label">Pages</span>
+    </div>
+    <div class="stats-bar-item">
+      <span class="stats-bar-value">${keywords.toLocaleString()}</span>
+      <span class="stats-bar-label">Keywords</span>
+    </div>
+    <div class="stats-bar-item">
+      <span class="stats-bar-value">${countries}</span>
+      <span class="stats-bar-label">Countries</span>
+    </div>
+    <div class="stats-bar-item">
+      <span class="stats-bar-value">${visitors > 0 ? visitors.toLocaleString() : '—'}</span>
+      <span class="stats-bar-label">Visitors</span>
+    </div>
+  </section>`;
+}
+
+function buildTrafficTrendSection(kpiTrend, siteStats) {
+  if (!kpiTrend?.hasData || !kpiTrend.days?.length || kpiTrend.days.length < 3) {
+    return '';
+  }
+  const trendArrow = formatTrendArrow(siteStats.trafficTrend);
+  const trendWord = formatTrendWord(siteStats.trafficTrend);
+  return `
+  <section class="explore-traffic-trend">
+    <div class="explore-trend-header">
+      <h3 class="explore-trend-title">📈 Traffic Trend</h3>
+      <span class="explore-trend-period">${kpiTrend.days.length} days · ${trendArrow} ${trendWord}</span>
+    </div>
+    <div class="explore-trend-chart" id="explore-trend-chart"></div>
+    <div class="explore-trend-legend">
+      <span class="mtl-item"><span class="mtl-dot" style="background:var(--accent)"></span> Clicks</span>
+      <span class="mtl-item"><span class="mtl-dot" style="background:var(--sev-medium)"></span> Impressions ÷10</span>
+    </div>
+  </section>`;
+}
+
+function buildWowTable(wowDeltas) {
+  if (!wowDeltas) return '';
+
+  const metrics = [
+    { label: 'Impressions', data: wowDeltas.impressions, format: v => v?.toLocaleString() || '—' },
+    { label: 'Clicks', data: wowDeltas.clicks, format: v => v?.toLocaleString() || '—' },
+    { label: 'CTR', data: wowDeltas.ctr, format: v => v != null ? v.toFixed(2) + '%' : '—' },
+    { label: 'Position', data: wowDeltas.position, format: v => v != null ? v.toFixed(1) : '—', lowerBetter: true },
+  ];
+
+  return `
+  <section class="explore-wow-table">
+    <h3 class="explore-wow-title">Week-on-Week Comparison</h3>
+    <table class="wow-data-table">
+      <thead>
+        <tr>
+          <th>Metric</th>
+          <th>This Week</th>
+          <th>Last Week</th>
+          <th>Change</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${metrics.map(m => {
+          const thisWeek = m.format(m.data?.current);
+          const lastWeek = m.format(m.data?.previous);
+          const delta = m.data?.delta;
+          const isPositive = m.lowerBetter ? delta < 0 : delta > 0;
+          const color = delta == null || Math.abs(delta) < 1 ? 'var(--text-tertiary)' : isPositive ? 'var(--success)' : 'var(--sev-critical)';
+          const arrow = delta == null ? '' : delta > 0 ? '↑' : delta < 0 ? '↓' : '→';
+          return `<tr>
+            <td class="wow-metric-label">${m.label}</td>
+            <td class="wow-metric-value">${thisWeek}</td>
+            <td class="wow-metric-value">${lastWeek}</td>
+            <td class="wow-metric-delta" style="color:${color}">${arrow} ${delta != null ? Math.abs(delta).toFixed(1) + '%' : '—'}</td>
+          </tr>`;
+        }).join('')}
+      </tbody>
+    </table>
+  </section>`;
+}
+
+function buildHealthDiagnostic(health) {
+  if (!health?.breakdown?.length) return '';
+
+  const summaryHint = health.breakdown.map(b => b.label + ' ' + b.score + '/' + b.max).join(' · ');
+
+  return `
+    <details class="explore-card">
+      <summary class="ec-summary">
+        <span class="ec-icon">🩺</span>
+        <div class="ec-info">
+          <span class="ec-title">Health Score Breakdown</span>
+          <span class="ec-hook">Overall: ${health.score}/100 ${health.grade} — ${summaryHint}</span>
+        </div>
+        <span class="ec-chevron">▸</span>
+      </summary>
+      <div class="ec-body">
+        <div class="health-diagnostic-grid">
+          ${health.breakdown.map(b => {
+            const pct = Math.round(b.score / b.max * 100);
+            const barClass = pct < 40 ? 'hb-bar-critical' : pct < 70 ? 'hb-bar-warn' : 'hb-bar-good';
+            return `<div class="hb-item">
+              <div class="hb-bar-track"><div class="hb-bar-fill ${barClass}" style="width:${pct}%"></div></div>
+              <span class="hb-label">${esc(b.label)}</span>
+              <span class="hb-score">${b.score}/${b.max}</span>
+            </div>`;
+          }).join('')}
+        </div>
+        <div class="ec-so-what">
+          <span class="ec-sw-icon">💡</span>
+          <span>Each sub-score reflects a different dimension of your search visibility. Low scores indicate specific areas where targeted improvements will have the most impact on your overall ranking potential.</span>
+        </div>
+      </div>
+    </details>`;
+}
+
+function buildKeywordSection(keywordTrends, siteStats) {
+  // Merged: Keyword Ranking Trends + Keyword Intelligence from Pulse
+  const topQueries = siteStats.topQueries || [];
+  const strikingDistance = siteStats.strikingDistance || [];
+  const highImpLowCtr = siteStats.highImpLowCtr || [];
+
+  // Build sub-sections for keyword intelligence
+  let topKwHtml = '';
+  if (topQueries.length > 0) {
+    topKwHtml = `<div class="kw-intel-section">
+      <h4 class="subsection-heading">🔑 Top Keywords</h4>
+      <div class="top-kw-grid">
+        ${topQueries.slice(0, 10).map(q => {
+          const query = q.query || q;
+          const clicks = q.clicks != null ? q.clicks : '';
+          const imp = q.impressions != null ? q.impressions : '';
+          const ctrVal = q.ctr != null ? formatCTR(q.ctr) : '';
+          return `<div class="top-kw-row">
+            <span class="top-kw-query">${esc(query)}</span>
+            ${clicks ? `<span class="top-kw-stat">${clicks} clicks</span>` : ''}
+            ${imp ? `<span class="top-kw-stat">${imp.toLocaleString()} imp</span>` : ''}
+            ${ctrVal ? `<span class="top-kw-stat">${ctrVal} CTR</span>` : ''}
+          </div>`;
+        }).join('')}
+      </div>
+    </div>`;
+  }
+
+  let strikingHtml = '';
+  if (strikingDistance.length > 0) {
+    strikingHtml = `<div class="kw-intel-section">
+      <h4 class="subsection-heading">🎯 Almost Page 1 — push these to top 10</h4>
+      <div class="sd-grid">
+        ${strikingDistance.slice(0, 8).map(q => {
+          const pos = (q.position || 0).toFixed(1);
+          const gap = q.position ? Math.max(0, q.position - 10).toFixed(1) : '?';
+          const imp = q.impressions || 0;
+          const ctrVal = q.ctr != null ? formatCTR(q.ctr) : '—';
+          const projClicks = imp > 0 && q.position > 10 ? Math.round(imp * 0.05) : 0;
+          return `<div class="sd-row">
+            <span class="sd-query">${esc(q.query || q)}</span>
+            <span class="sd-pos">pos ${pos}</span>
+            <span class="sd-gap">${gap} to page 1</span>
+            <span class="sd-impressions">${imp.toLocaleString()} imp</span>
+            <span class="sd-ctr">${ctrVal}</span>
+            ${projClicks > 0 ? `<span class="sd-projected">+${projClicks} clicks if page 1</span>` : ''}
+          </div>`;
+        }).join('')}
+      </div>
+    </div>`;
+  }
+
+  let hilcHtml = '';
+  if (highImpLowCtr.length > 0) {
+    hilcHtml = `<div class="kw-intel-section">
+      <h4 class="subsection-heading">⚠️ High Impressions, Low CTR — titles/descriptions need work</h4>
+      <div class="hilc-grid">
+        ${highImpLowCtr.slice(0, 5).map(q => {
+          const query = q.query || q;
+          const imp = q.impressions || 0;
+          const ctrVal = q.ctr != null ? formatCTR(q.ctr) : '—';
+          return `<div class="hilc-row">
+            <span class="hilc-query">${esc(query)}</span>
+            <span class="hilc-imp">${imp.toLocaleString()} imp</span>
+            <span class="hilc-ctr" style="color:var(--sev-high)">${ctrVal} CTR</span>
+          </div>`;
+        }).join('')}
+      </div>
+    </div>`;
+  }
+
+  return `
+    <details class="explore-card" open>
+      <summary class="ec-summary">
+        <span class="ec-icon">📈</span>
+        <div class="ec-info">
+          <span class="ec-title">Keyword Ranking Trends</span>
+          <span class="ec-hook">${keywordTrends.total || 0} keywords tracked${keywordTrends.improving > 0 ? ' · ↑ ' + keywordTrends.improving + ' improving' : ''}${keywordTrends.declining > 0 ? ' · ↓ ' + keywordTrends.declining + ' declining' : ''}${strikingDistance.length > 0 ? ' · 🎯 ' + strikingDistance.length + ' almost page 1' : ''}</span>
+        </div>
+        <span class="ec-chevron">▾</span>
+      </summary>
+      <div class="ec-body">
+        <div class="kt-chips">
+          <span class="kt-chip kt-improving">↑ ${keywordTrends.improving} improving</span>
+          <span class="kt-chip kt-stable">→ ${keywordTrends.stable} stable</span>
+          <span class="kt-chip kt-declining">↓ ${keywordTrends.declining} declining</span>
+        </div>
+        <div class="sparkline-container" id="explore-sparklines"></div>
+        ${topKwHtml}
+        ${strikingHtml}
+        ${hilcHtml}
+        <div class="ec-so-what">
+          <span class="ec-sw-icon">💡</span>
+          <span>Declining keywords mean users who used to find you are now finding competitors instead. They're not searching less — they're choosing someone else.</span>
+        </div>
+      </div>
+    </details>`;
 }
 
 function buildIntentDistributionCard(intentAnalysis) {
@@ -236,134 +446,11 @@ function buildDeviceBreakdownCard(siteStats, pageData) {
   </details>`;
 }
 
-function buildIndexingCard(indexingResults) {
-  if (!indexingResults) return '';
-  const summary = (indexingResults.indexed != null ? indexingResults.indexed + ' indexed' : '') + 
-    (indexingResults.notIndexed ? ' · ' + indexingResults.notIndexed + ' not indexed' : '') +
-    (indexingResults.errors ? ' · ' + indexingResults.errors + ' errors' : '');
+// buildIndexingCard removed — not part of Explore tab target layout
 
-  let summaryGrid = '';
-  if (indexingResults.indexed != null) {
-    summaryGrid += '<div class="idx-card idx-ok"><span class="idx-value">' + indexingResults.indexed + '</span><span class="idx-label">Indexed</span></div>';
-  }
-  if (indexingResults.notIndexed != null) {
-    summaryGrid += '<div class="idx-card idx-warn"><span class="idx-value">' + indexingResults.notIndexed + '</span><span class="idx-label">Not Indexed</span></div>';
-  }
-  if (indexingResults.crawled != null) {
-    summaryGrid += '<div class="idx-card"><span class="idx-value">' + indexingResults.crawled + '</span><span class="idx-label">Crawled</span></div>';
-  }
-  if (indexingResults.errors != null) {
-    summaryGrid += '<div class="idx-card idx-bad"><span class="idx-value">' + indexingResults.errors + '</span><span class="idx-label">Errors</span></div>';
-  }
+// buildCompetitorCard removed — not part of Explore tab target layout
 
-  let details = '';
-  if (indexingResults.mobileUsability) {
-    details += '<div class="idx-detail-row"><span class="idx-detail-label">📱 Mobile Usability:</span><span class="idx-detail-value">' + (indexingResults.mobileUsability.valid || 0) + ' valid / ' + (indexingResults.mobileUsability.errors || 0) + ' errors</span></div>';
-  }
-  if (indexingResults.richResults) {
-    details += '<div class="idx-detail-row"><span class="idx-detail-label">⭐ Rich Results:</span><span class="idx-detail-value">' + (indexingResults.richResults.valid || 0) + ' valid / ' + (indexingResults.richResults.errors || 0) + ' errors</span></div>';
-  }
-  if (indexingResults.sitemaps) {
-    const sitemapCount = Array.isArray(indexingResults.sitemaps) ? indexingResults.sitemaps.length : (typeof indexingResults.sitemaps === 'number' ? indexingResults.sitemaps : 'Data available');
-    details += '<div class="idx-detail-row"><span class="idx-detail-label">🗺️ Sitemaps:</span><span class="idx-detail-value">' + sitemapCount + ' submitted</span></div>';
-  }
-  if (indexingResults.canonicalIssues) {
-    const canCount = typeof indexingResults.canonicalIssues === 'number' ? indexingResults.canonicalIssues : (indexingResults.canonicalIssues.count || 0);
-    details += '<div class="idx-detail-row"><span class="idx-detail-label">🔗 Canonical Issues:</span><span class="idx-detail-value" style="color:var(--sev-high)">' + canCount + ' pages</span></div>';
-  }
-
-  let pageList = '';
-  if (indexingResults.pages?.length) {
-    pageList = '<details class="idx-pages-detail"><summary class="subsection-heading" style="cursor:pointer">Page-level indexing status (' + indexingResults.pages.length + ' pages)</summary><div class="idx-pages-grid">' + indexingResults.pages.slice(0, 10).map(p => {
-      const path = (p.url || '').replace(/^https?:\/\/[^/]+/, '') || '/';
-      const status = p.coverageState || p.indexingState || p.status || 'unknown';
-      const color = status === 'Submitted and indexed' || status === 'indexed' ? 'var(--success)' : 'var(--sev-high)';
-      return '<div class="idx-page-row"><span class="idx-page-path">' + esc(path) + '</span><span class="idx-page-status" style="color:' + color + '">' + esc(status) + '</span></div>';
-    }).join('') + '</div></details>';
-  }
-
-  return `<details class="explore-card">
-    <summary class="ec-summary">
-      <span class="ec-icon">🔍</span>
-      <div class="ec-info">
-        <span class="ec-title">Indexing & Crawl Status</span>
-        <span class="ec-hook">${summary}</span>
-      </div>
-      <span class="ec-chevron">▸</span>
-    </summary>
-    <div class="ec-body">
-      <div class="indexing-summary-grid">${summaryGrid}</div>
-      ${details}
-      ${pageList}
-      <div class="ec-so-what">
-        <span class="ec-sw-icon">💡</span>
-        <span>If Google hasn't indexed a page, no one can find it through search — period. It's like having a shop with no door. Fix indexing errors to let people in.</span>
-      </div>
-    </div>
-  </details>`;
-}
-
-function buildCompetitorCard(serpAnalysis) {
-  if (!serpAnalysis?.competitors?.length) return '';
-  const topDomain = serpAnalysis.competitors[0] ? esc(serpAnalysis.competitors[0].domain || '') : '';
-  const compCards = serpAnalysis.competitors.slice(0, 10).map((c, i) => {
-    let stats = '';
-    if (c.overlapCount != null) stats += '<span class="comp-stat">' + c.overlapCount + ' shared keywords</span>';
-    if (c.avgPosition != null) stats += '<span class="comp-stat">avg pos ' + c.avgPosition.toFixed(1) + '</span>';
-    if (c.frequency != null) stats += '<span class="comp-stat">' + c.frequency + '× seen</span>';
-    if (c.threat != null) {
-      const threatColor = c.threat === 'high' ? 'var(--sev-critical)' : c.threat === 'medium' ? 'var(--sev-medium)' : 'var(--success)';
-      stats += '<span class="comp-stat comp-threat" style="color:' + threatColor + '">' + c.threat + ' threat</span>';
-    }
-    return '<div class="competitor-card"><span class="comp-rank">#' + (i + 1) + '</span><span class="comp-domain">' + esc(c.domain || c.url || '') + '</span><div class="comp-stats">' + stats + '</div></div>';
-  }).join('');
-
-  return `<details class="explore-card">
-    <summary class="ec-summary">
-      <span class="ec-icon">🏅</span>
-      <div class="ec-info">
-        <span class="ec-title">Competitor Leaderboard</span>
-        <span class="ec-hook">${serpAnalysis.competitors.length} domains competing for your keywords${topDomain ? ' · Top: ' + topDomain : ''}</span>
-      </div>
-      <span class="ec-chevron">▸</span>
-    </summary>
-    <div class="ec-body">
-      <div class="competitor-grid">${compCards}</div>
-      <div class="ec-so-what">
-        <span class="ec-sw-icon">💡</span>
-        <span>These domains are competing for the same people you want. Study their top-ranking pages — what questions do they answer that you don't? What trust signals do they have that you're missing?</span>
-      </div>
-    </div>
-  </details>`;
-}
-
-function buildMismatchCard(mismatches) {
-  if (mismatches.length === 0) return '';
-  const mmCards = mismatches.map(m => {
-    let impact = '';
-    if (m.impressions) impact = '<span class="mm-impact">' + m.impressions.toLocaleString() + ' people search this way</span>';
-    return '<div class="mismatch-card"><div class="mm-header"><span class="mm-query">"' + esc(m.query) + '"</span><span class="mm-type mm-type-' + (m.intent || '').toLowerCase() + '">' + esc(m.intent || '') + '</span></div><div class="mm-explanation">' + esc(m.explanation || '') + '</div><div class="mm-fix"><span class="mm-fix-icon">🛠️</span><span>' + esc(m.fix || '') + '</span></div>' + impact + '</div>';
-  }).join('');
-
-  return `<details class="explore-card">
-    <summary class="ec-summary">
-      <span class="ec-icon">⚠️</span>
-      <div class="ec-info">
-        <span class="ec-title">Journey-Stage Mismatches</span>
-        <span class="ec-hook">${mismatches.length} pages where your content doesn't match what the user actually wants</span>
-      </div>
-      <span class="ec-chevron">▸</span>
-    </summary>
-    <div class="ec-body">
-      <p class="section-desc">When someone searches with buying intent but lands on an informational page (or vice versa), they bounce. These mismatches are your highest-ROI fixes.</p>
-      <div class="mismatch-list">${mmCards}</div>
-      <div class="ec-so-what">
-        <span class="ec-sw-icon">💡</span>
-        <span>Each mismatch is a broken promise. The searcher expected X, you delivered Y. Aligning content to intent is the single highest-ROI SEO activity.</span>
-      </div>
-    </div>
-  </details>`;
-}
+// buildMismatchCard removed — not part of Explore tab target layout
 
 function buildVitalsCard(pageSpeed) {
   if (!pageSpeed?.pages?.length) {
@@ -468,58 +555,4 @@ function buildAuthorityCard(backlinks) {
   </details>`;
 }
 
-function buildBriefsCard(contentBriefs) {
-  if (!contentBriefs?.briefs?.length) return `<details class="explore-card">
-    <summary class="ec-summary">
-      <span class="ec-icon">📝</span>
-      <div class="ec-info">
-        <span class="ec-title">Content Briefs</span>
-        <span class="ec-hook">Awaiting first analysis run</span>
-      </div>
-      <span class="ec-chevron">▸</span>
-    </summary>
-    <div class="ec-body">
-      <div class="empty-state-card">
-        <div class="empty-state-icon">📝</div>
-        <h3 class="empty-state-title">Content Briefs & Opportunities</h3>
-        <p class="empty-state-desc">After the next analysis, this section will present ready-to-write article blueprints — complete with titles, outlines, word count targets, and keyword clusters — for topics your audience searches but you haven't covered yet.</p>
-        <p class="empty-state-hint">Each brief is a gap where your competitors are capturing traffic by default. Start with the highest-potential one.</p>
-      </div>
-    </div>
-  </details>`;
-
-  const briefCards = contentBriefs.briefs.slice(0, 6).map(brief => {
-    const displayTitle = (brief.titles && brief.titles[0]) || brief.title || brief.primaryKeyword || 'Untitled';
-    const intentType = brief.intent?.type || brief.searchIntent || '';
-    const traffic = brief.trafficPotential || brief.estimatedTraffic;
-    const wordCount = typeof brief.wordCountTarget === 'object' ? brief.wordCountTarget?.target : (brief.wordCountTarget || brief.recommendedWordCount);
-    let outline = '';
-    if (brief.outline?.length) {
-      outline = '<div class="cb-outline"><strong>Outline:</strong><ol class="cb-outline-list">' + brief.outline.slice(0, 4).map(h => '<li>' + esc(h.heading || h) + '</li>').join('') + (brief.outline.length > 4 ? '<li class="cb-more">+' + (brief.outline.length - 4) + ' more sections</li>' : '') + '</ol></div>';
-    }
-    let related = '';
-    if (brief.relatedKeywords?.length) {
-      related = '<div class="cb-related">Related: ' + brief.relatedKeywords.slice(0, 4).map(k => '<span class="cb-kw-chip">' + esc(k) + '</span>').join('') + '</div>';
-    }
-    return '<div class="cb-card"><div class="cb-header"><span class="cb-title">' + esc(displayTitle) + '</span>' + (intentType ? '<span class="cb-intent cb-intent-' + intentType.toLowerCase() + '">' + esc(intentType) + '</span>' : '') + '</div>' + (brief.primaryKeyword ? '<div class="cb-keyword">🎯 "' + esc(brief.primaryKeyword) + '"</div>' : '') + '<div class="cb-meta">' + (traffic ? '<span class="cb-traffic">~' + Math.round(traffic).toLocaleString() + ' visits/mo</span>' : '') + (wordCount ? '<span class="cb-length">' + wordCount.toLocaleString() + ' words</span>' : '') + (brief.competitionLevel ? '<span class="cb-comp">' + esc(brief.competitionLevel) + ' competition</span>' : '') + '</div>' + outline + related + '</div>';
-  }).join('');
-
-  return `<details class="explore-card">
-    <summary class="ec-summary">
-      <span class="ec-icon">📝</span>
-      <div class="ec-info">
-        <span class="ec-title">Content Briefs</span>
-        <span class="ec-hook">${contentBriefs.briefs.length} content opportunities${contentBriefs.summary?.estimatedTotalTrafficPotential ? ' · ~' + Math.round(contentBriefs.summary.estimatedTotalTrafficPotential).toLocaleString() + ' potential monthly visits' : ''}</span>
-      </div>
-      <span class="ec-chevron">▸</span>
-    </summary>
-    <div class="ec-body">
-      <p class="section-desc">These are topics your audience searches for but you haven't covered yet. Each brief is a ready-to-write article blueprint.</p>
-      <div class="content-briefs-grid">${briefCards}</div>
-      <div class="ec-so-what">
-        <span class="ec-sw-icon">💡</span>
-        <span>Each brief represents people who are searching for answers you could provide — but currently can't find you. Creating this content captures traffic your competitors are getting by default. Start with the highest-traffic-potential brief.</span>
-      </div>
-    </div>
-  </details>`;
-}
+// buildBriefsCard removed — content briefs live in Action tab only

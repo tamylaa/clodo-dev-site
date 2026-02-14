@@ -867,6 +867,90 @@ export function getCockpitJS() {
 
 
   // ══════════════════════════════════════════════════════════════
+  // EXPLORE TAB — TRAFFIC TREND CHART (reuses kpiTrend data)
+  // ══════════════════════════════════════════════════════════════
+
+  (function renderExploreTrendChart() {
+    var trend = D.kpiTrend;
+    if (!trend || !trend.hasData || !trend.days || trend.days.length < 3) return;
+
+    var container = document.getElementById('explore-trend-chart');
+    if (!container) return;
+
+    var days = trend.days;
+    var w = 600, h = 180, pad = 30;
+    var maxClicks = Math.max.apply(null, days.map(function(d) { return d.clicks; })) || 1;
+    var maxImpDiv = Math.max.apply(null, days.map(function(d) { return d.impressions / 10; })) || 1;
+    var maxY = Math.max(maxClicks, maxImpDiv);
+
+    var svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:auto" role="img" aria-label="Traffic trend chart for Explore tab">';
+
+    // Area fill gradient
+    svg += '<defs><linearGradient id="etg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--accent)" stop-opacity="0.12"/><stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>';
+
+    // Grid lines
+    for (var g = 0; g <= 4; g++) {
+      var gy = pad + ((h - pad * 2) * (1 - g / 4));
+      svg += '<line x1="' + pad + '" y1="' + gy.toFixed(1) + '" x2="' + (w - 10) + '" y2="' + gy.toFixed(1) + '" stroke="var(--border)" stroke-dasharray="3"/>';
+      svg += '<text x="' + (pad - 4) + '" y="' + (gy + 4).toFixed(1) + '" text-anchor="end" fill="var(--text-tertiary)" font-size="9">' + Math.round(maxY * g / 4) + '</text>';
+    }
+
+    // Click area + line
+    var clickPts = [];
+    var clickCoords = [];
+    days.forEach(function(d, i) {
+      var x = pad + (i / (days.length - 1)) * (w - pad - 10);
+      var y = pad + (h - pad * 2) * (1 - d.clicks / maxY);
+      clickPts.push(x.toFixed(1) + ',' + y.toFixed(1));
+      clickCoords.push({ x: x, y: y, date: d.date, clicks: d.clicks, impressions: d.impressions });
+    });
+    svg += '<polygon points="' + pad + ',' + (h - pad) + ' ' + clickPts.join(' ') + ' ' + (pad + (w - pad - 10) * ((days.length - 1) / (days.length - 1))) + ',' + (h - pad) + '" fill="url(#etg)"/>';
+    svg += '<polyline points="' + clickPts.join(' ') + '" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+
+    // Impressions/10 line
+    var impPoints = days.map(function(d, i) {
+      var x = pad + (i / (days.length - 1)) * (w - pad - 10);
+      var y = pad + (h - pad * 2) * (1 - (d.impressions / 10) / maxY);
+      return x.toFixed(1) + ',' + y.toFixed(1);
+    }).join(' ');
+    svg += '<polyline points="' + impPoints + '" fill="none" stroke="var(--sev-medium)" stroke-width="1.5" stroke-dasharray="4" stroke-linecap="round" stroke-linejoin="round" opacity="0.7"/>';
+
+    // Date labels
+    var dateIdxs = [0, Math.floor(days.length / 4), Math.floor(days.length / 2), Math.floor(days.length * 3 / 4), days.length - 1];
+    dateIdxs.forEach(function(idx) {
+      if (idx >= days.length) return;
+      var x = pad + (idx / (days.length - 1)) * (w - pad - 10);
+      var label = days[idx].date.replace(/^\\d{4}-/, '');
+      svg += '<text x="' + x.toFixed(1) + '" y="' + (h - 4) + '" text-anchor="middle" fill="var(--text-tertiary)" font-size="9">' + label + '</text>';
+    });
+
+    // Hover dots
+    clickCoords.forEach(function(pt) {
+      var dateLabel = pt.date.replace(/^\d{4}-/, '');
+      svg += '<circle cx="' + pt.x.toFixed(1) + '" cy="' + pt.y.toFixed(1) + '" r="6" fill="transparent" class="trend-hover-dot">';
+      svg += '<title>' + dateLabel + ': ' + pt.clicks + ' clicks, ' + pt.impressions + ' impressions</title>';
+      svg += '</circle>';
+    });
+
+    // Action event markers
+    var events = D.actionEvents || [];
+    events.forEach(function(evt) {
+      for (var ei = 0; ei < days.length; ei++) {
+        if (days[ei].date === evt.date) {
+          var ex = pad + (ei / (days.length - 1)) * (w - pad - 10);
+          svg += '<line x1="' + ex.toFixed(1) + '" y1="' + pad + '" x2="' + ex.toFixed(1) + '" y2="' + (h - pad) + '" stroke="var(--accent)" stroke-width="1" stroke-dasharray="2" opacity="0.5"/>';
+          svg += '<circle cx="' + ex.toFixed(1) + '" cy="' + (pad - 5) + '" r="4" fill="var(--accent)"><title>' + escH(evt.title) + '</title></circle>';
+          break;
+        }
+      }
+    });
+
+    svg += '</svg>';
+    container.innerHTML = svg;
+  })();
+
+
+  // ══════════════════════════════════════════════════════════════
   // MINI TREND CHART (always visible in Pulse Layer 1)
   // ══════════════════════════════════════════════════════════════
 

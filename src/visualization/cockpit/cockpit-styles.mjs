@@ -4358,5 +4358,187 @@ button:focus-visible {
     width: 100%;
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   EXPLORE VIEW — Stats Bar, Traffic Trend, WoW Table,
+   Health Diagnostic, Keyword Intelligence sub-sections
+   ═══════════════════════════════════════════════════════════════ */
+
+.explore-stats-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-sm);
+  margin-bottom: var(--space-lg);
+}
+.stats-bar-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--space-md) var(--space-sm);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.stats-bar-value {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1;
+}
+.stats-bar-label {
+  font-size: 0.7rem;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-top: 4px;
+}
+
+/* Traffic Trend */
+.explore-traffic-trend {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-md);
+  margin-bottom: var(--space-lg);
+}
+.explore-trend-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--space-sm);
+}
+.explore-trend-title {
+  font-size: 0.95rem;
+  font-weight: 600;
+  margin: 0;
+}
+.explore-trend-period {
+  font-size: 0.75rem;
+  color: var(--text-tertiary);
+}
+.explore-trend-chart {
+  min-height: 180px;
+}
+.explore-trend-legend {
+  display: flex;
+  gap: var(--space-md);
+  margin-top: var(--space-xs);
+}
+
+/* Week-on-Week Table */
+.explore-wow-table {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-md);
+  margin-bottom: var(--space-lg);
+}
+.explore-wow-title {
+  font-size: 0.95rem;
+  font-weight: 600;
+  margin: 0 0 var(--space-sm);
+}
+.wow-data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+.wow-data-table th {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-tertiary);
+  text-align: left;
+  padding: var(--space-xs) var(--space-sm);
+  border-bottom: 1px solid var(--border);
+}
+.wow-data-table td {
+  padding: var(--space-sm);
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
+}
+.wow-metric-label { font-weight: 600; color: var(--text-primary); }
+.wow-metric-value { color: var(--text-secondary); }
+.wow-metric-delta { font-weight: 600; }
+
+/* Health Diagnostic */
+.health-diagnostic-grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+.hb-item {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.hb-bar-track {
+  height: 6px;
+  background: var(--bg-inset);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.hb-bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.3s ease;
+}
+.hb-bar-good { background: var(--success); }
+.hb-bar-warn { background: var(--sev-medium); }
+.hb-bar-critical { background: var(--sev-critical); }
+.hb-label { font-size: 0.75rem; color: var(--text-secondary); white-space: nowrap; }
+.hb-score { font-size: 0.75rem; font-weight: 600; color: var(--text-primary); min-width: 36px; text-align: right; }
+
+/* Keyword Intelligence sub-sections */
+.kw-intel-section {
+  margin-top: var(--space-lg);
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--border);
+}
+.top-kw-grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin-top: var(--space-xs);
+}
+.top-kw-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--bg-inset);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  flex-wrap: wrap;
+}
+.top-kw-query { font-weight: 600; color: var(--text-primary); flex: 1; min-width: 120px; }
+.top-kw-stat { font-size: var(--text-xs); color: var(--text-secondary); }
+
+.hilc-grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin-top: var(--space-xs);
+}
+.hilc-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--bg-inset);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  flex-wrap: wrap;
+}
+.hilc-query { font-weight: 600; color: var(--text-primary); flex: 1; min-width: 120px; }
+.hilc-imp { font-size: var(--text-xs); color: var(--text-secondary); }
+.hilc-ctr { font-size: var(--text-xs); font-weight: 600; }
+
+@media (max-width: 600px) {
+  .explore-stats-bar { grid-template-columns: repeat(2, 1fr); }
+  .stats-bar-value { font-size: 1.15rem; }
+  .wow-data-table { font-size: 0.75rem; }
+  .hb-item { grid-template-columns: 1fr 90px 36px; }
+}
 `;
 }
