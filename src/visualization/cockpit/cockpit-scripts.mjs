@@ -482,27 +482,6 @@ export function getCockpitJS() {
     });
 
     celebrate();
-  };
-          html += '</div>';
-        });
-        if (similarPages.length > 5) html += '<div class="pp-more">+' + (similarPages.length - 5) + ' more pages</div>';
-        html += '</div>';
-        html += '<div class="pp-actions">';
-        html += '<button class="btn-small pp-apply" onclick="applyPatternToSimilar()">Apply to all ' + similarPages.length + ' pages</button>';
-        html += '<button class="btn-small pp-dismiss" onclick="dismissPattern()">Not now</button>';
-        html += '</div>';
-        html += '</div>';
-      }
-
-      card.innerHTML = html;
-    }
-
-    // Return to pulse after delay (longer if pattern propagation is shown)
-    var delay = card && card.querySelector('.pattern-propagation') ? 12000 : 5000;
-    window.__completionTimer = setTimeout(function() {
-      currentPriority = null;
-      exitActionView();
-    }, delay);
   }
 
   // ── Pattern propagation: find similar pages ──
@@ -580,7 +559,7 @@ export function getCockpitJS() {
         '<h3>"' + taskTitle + '" is marked complete</h3>' +
       '</div>' +
       '<div class="completion-body">' +
-        '<p>We\'ll measure the impact at <strong>7</strong>, <strong>14</strong>, and <strong>28 days</strong>.</p>' +
+        '<p>We will measure the impact at <strong>7</strong>, <strong>14</strong>, and <strong>28 days</strong>.</p>' +
         '<p class="completion-meta">Results will appear in your Pulse overview and Impact Ledger.</p>' +
       '</div>' +
       '<div class="completion-actions">' +
