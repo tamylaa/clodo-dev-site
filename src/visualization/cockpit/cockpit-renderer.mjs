@@ -33,6 +33,9 @@ import { computeHealthScore } from './utils/health-scorer.mjs';
 import { extractKPIs, computeProgress, computeKPITrend, computeWoWDeltas } from './utils/kpi-calculator.mjs';
 import { computeGeoOpportunities, generateGeoRecommendation } from './utils/geo-analyzer.mjs';
 
+// Impact tracking for measurement feedback loop
+import { generateCheckIns } from '../../feedback/impact-tracker.mjs';
+
 // ═══════════════════════════════════════════════════════════════════
 // MAIN RENDER
 // ═══════════════════════════════════════════════════════════════════
@@ -166,6 +169,16 @@ export function renderCockpit(analyticsData = {}) {
   // ── Action event markers (for sparkline overlays) ───────────────
   const actionEvents = extractActionEvents(recommendationBatches);
 
+  // ── Generate impact check-ins from completed measurements ──────
+  let checkIns = [];
+  if (impactData?.measurements) {
+    try {
+      checkIns = generateCheckIns(impactData.measurements);
+    } catch (error) {
+      console.warn('Failed to generate check-ins:', error);
+    }
+  }
+
   // ── Geo opportunity scoring ─────────────────────────────────────
   const geoOpportunities = computeGeoOpportunities(geoData);
 
@@ -180,7 +193,7 @@ export function renderCockpit(analyticsData = {}) {
     aiEngineStatus: aiEngineStatus || null,
     aiForecasts: aiForecasts || null,
     aiSummary: aiResult?.analysis?.substring?.(0, 500) || null,
-    impactData: impactData || null,
+    impactData: { ...impactData, checkIns },
     kpiTrend,
     wowDeltas,
     actionEvents,
@@ -209,6 +222,8 @@ export function renderCockpit(analyticsData = {}) {
  */
 function extractQuickWins(insights, recStatusMap) {
   const wins = [];
+  const seenTasks = new Set(); // Track unique tasks to avoid duplicates
+  
   for (const insight of insights) {
     const status = recStatusMap.get(insight.id)?.status || 'generated';
     if (status === 'completed' || status === 'dismissed') continue;
@@ -217,19 +232,36 @@ function extractQuickWins(insights, recStatusMap) {
     for (const pd of insight.pageDetails) {
       const time = pd.effortTime || '';
       const mins = parseInt(time) || 30;
+      
+      // Only include tasks that can be completed in under 15 minutes
       if (mins <= 15 && pd.url) {
+        const task = (pd.whatToDo?.[0] || pd.problem || insight.title).substring(0, 80);
+        
+        // Filter out the non-qualifying quick wins based on the audit
+        // Skip items that mention "1-2 hours" or "2-5 hours" in their description
+        if (task.toLowerCase().includes('1-2 hours') || task.toLowerCase().includes('2-5 hours')) {
+          continue;
+        }
+        
+        // Skip duplicate tasks
+        if (seenTasks.has(task)) {
+          continue;
+        }
+        seenTasks.add(task);
+        
         wins.push({
           insightId: insight.id,
           url: pd.url,
           path: pd.path || pd.url.replace(/^https?:\/\/[^/]+/, '') || '/',
-          task: (pd.whatToDo?.[0] || pd.problem || insight.title).substring(0, 80),
+          task: task,
           time: pd.effortTime || '5-10 min',
           severity: insight.severity
         });
       }
     }
   }
-  return wins.slice(0, 6);
+  // Limit to 3 quick wins instead of 6
+  return wins.slice(0, 3);
 }
 
 

@@ -52,6 +52,11 @@ router.get('/api/recommendations', handleAPIRequest);
 router.get('/api/metrics', handleAPIRequest);
 router.get('/api/insights', handleAPIRequest);
 
+// Feedback and impact API endpoints
+router.all('/api/feedback/*', handleAPIRequest);
+router.all('/api/actions/*', handleAPIRequest);
+router.all('/api/ai/*', handleAPIRequest);
+
 /**
  * Data management endpoints
  */

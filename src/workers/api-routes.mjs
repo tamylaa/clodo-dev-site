@@ -267,6 +267,49 @@ export async function handleFeedbackRoutes(request, env) {
       });
     }
 
+    // POST /api/feedback/dismiss-checkin - Dismiss an impact check-in notification
+    if (method === 'POST' && path === '/api/feedback/dismiss-checkin') {
+      const { checkInId } = await request.json();
+      if (!checkInId) {
+        return new Response(JSON.stringify({ error: 'checkInId required' }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+
+      // Store dismissal in KV to prevent re-showing
+      const dismissedKey = `dismissed-checkins:${checkInId}`;
+      await env.KV_ANALYTICS.put(dismissedKey, 'true', { expirationTtl: 86400 * 30 }); // 30 days
+
+      return new Response(JSON.stringify({ success: true }), {
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    // POST /api/feedback/apply-to-similar - Apply check-in insights to similar tasks
+    if (method === 'POST' && path === '/api/feedback/apply-to-similar') {
+      const { checkInId, recommendation } = await request.json();
+      if (!checkInId || !recommendation) {
+        return new Response(JSON.stringify({ error: 'checkInId and recommendation required' }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+
+      // Store the learning for future priority scoring
+      const learningKey = `checkin-learning:${checkInId}`;
+      await env.KV_ANALYTICS.put(learningKey, JSON.stringify({
+        checkInId,
+        recommendation,
+        appliedAt: new Date().toISOString(),
+        type: 'apply-to-similar'
+      }));
+
+      return new Response(JSON.stringify({ success: true }), {
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
     return new Response(JSON.stringify({ error: 'Feedback route not found' }), {
       status: 404,
       headers: { 'Content-Type': 'application/json' }

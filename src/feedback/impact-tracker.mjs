@@ -184,6 +184,127 @@ export async function getEffectivenessSummary(env, options = {}) {
   return aggregateEffectiveness(impacts);
 }
 
+/**
+ * Generate check-in notifications for completed measurements that haven't been viewed.
+ * Called when building cockpit data to show results check-ins on Pulse tab visits.
+ * 
+ * @param {Object} env
+ * @returns {Array} Array of check-in objects ready for display
+ */
+export async function generateCheckIns(env) {
+  const checkIns = [];
+  
+  try {
+    const list = await env.KV_HISTORY.list({ prefix: 'baseline:', limit: 100 });
+    
+    for (const key of list.keys) {
+      const baseline = await env.KV_HISTORY.get(key.name, 'json');
+      if (!baseline?.measurementSchedule) continue;
+      
+      // Check each completed measurement for potential check-ins
+      for (const schedule of baseline.measurementSchedule) {
+        if (schedule.status !== 'completed') continue;
+        
+        // Only show check-ins for measurements completed in the last 30 days
+        const completedAt = new Date(schedule.completedAt);
+        const daysSinceMeasurement = Math.floor((Date.now() - completedAt.getTime()) / (1000 * 60 * 60 * 24));
+        if (daysSinceMeasurement > 30) continue;
+        
+        // Check if this check-in has already been viewed (we'll use a simple flag)
+        const checkInId = `${baseline.recommendationId}-${schedule.daysAfter}`;
+        const viewedKey = `checkin-viewed:${checkInId}`;
+        const alreadyViewed = await env.KV_HISTORY.get(viewedKey);
+        if (alreadyViewed) continue;
+        
+        // Generate the check-in message
+        const checkIn = generateCheckInMessage(baseline, schedule, daysSinceMeasurement);
+        if (checkIn) {
+          checkIns.push({
+            id: checkInId,
+            title: baseline.title,
+            daysAfter: schedule.daysAfter,
+            ...checkIn
+          });
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[ImpactTracker] Failed to generate check-ins:', err.message);
+  }
+  
+  // Sort by recency (most recent first)
+  return checkIns.sort((a, b) => {
+    if (a.daysAfter !== b.daysAfter) return b.daysAfter - a.daysAfter; // Higher days first
+    return new Date(b.completedAt) - new Date(a.completedAt);
+  });
+}
+
+function generateCheckInMessage(baseline, schedule, daysSinceMeasurement) {
+  const attribution = schedule.attribution;
+  if (!attribution) return null;
+  
+  const success = attribution.success;
+  const confidence = attribution.confidence || 0;
+  
+  let message, recommendation, applyToSimilar = false;
+  const metrics = [];
+  
+  // Add metrics if available
+  if (attribution.metrics) {
+    for (const [key, values] of Object.entries(attribution.metrics)) {
+      if (values.before !== undefined && values.after !== undefined) {
+        const improved = values.after > values.before;
+        const change = values.after - values.before;
+        const changeStr = change > 0 ? `+${change}` : change.toString();
+        
+        metrics.push({
+          label: key.charAt(0).toUpperCase() + key.slice(1),
+          before: values.before.toString(),
+          after: values.after.toString(),
+          improved,
+          change: changeStr
+        });
+      }
+    }
+  }
+  
+  if (success) {
+    if (schedule.daysAfter === 7) {
+      message = "Great! Your changes are already showing results.";
+      recommendation = "This worked well — consider applying the same approach to similar pages.";
+      applyToSimilar = true;
+    } else if (schedule.daysAfter === 14) {
+      message = "Excellent! The improvement is holding strong.";
+      recommendation = "This pattern is proven effective. Look for other pages with similar issues.";
+      applyToSimilar = true;
+    } else if (schedule.daysAfter === 28) {
+      message = "Outstanding! This change delivered lasting results.";
+      recommendation = "This approach should be prioritized for similar opportunities.";
+      applyToSimilar = true;
+    }
+  } else {
+    if (schedule.daysAfter === 7) {
+      message = "No measurable change yet — this is completely normal.";
+      recommendation = "Content changes often take 2-4 weeks to show in search data. The 14-day check will tell us more.";
+    } else if (schedule.daysAfter === 14) {
+      message = "Still no signal, but that's expected for content changes.";
+      recommendation = "Some improvements take time. We'll check again at 28 days for the final measurement.";
+    } else if (schedule.daysAfter === 28) {
+      message = "No measurable impact detected after 28 days.";
+      recommendation = "This approach didn't move the needle. Try different tactics for similar pages.";
+    }
+  }
+  
+  return {
+    success,
+    message,
+    recommendation,
+    applyToSimilar,
+    metrics: metrics.length > 0 ? metrics : null,
+    completedAt: schedule.completedAt
+  };
+}
+
 
 // ── Internal helpers ────────────────────────────────────────────────────
 

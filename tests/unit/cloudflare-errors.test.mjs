@@ -134,12 +134,12 @@ describe('Cloudflare Errors Extractor', () => {
   });
 
   describe('extractCloudflareErrors', () => {
-    it('returns null when no CF_API_TOKEN', async () => {
+    it('returns null when no CLOUDFLARE_API_TOKEN', async () => {
       const result = await extractCloudflareErrors(makeEnv({ CLOUDFLARE_API_TOKEN: undefined }));
       expect(result).toBeNull();
     });
 
-    it('returns null when no CF_ZONE_ID', async () => {
+    it('returns null when no CLOUDFLARE_ZONE_ID', async () => {
       const result = await extractCloudflareErrors(makeEnv({ CLOUDFLARE_ZONE_ID: undefined }));
       expect(result).toBeNull();
     });

@@ -112,7 +112,7 @@ function calculateTrafficCeiling(impressions, position) {
 }
 
 export function buildActionView(d) {
-  const { ranked, impactData, progress } = d;
+  const { ranked, impactData, progress, quickWins } = d;
   const top3 = ranked.slice(0, 3);
   const remaining = ranked.slice(3);
   const { activeCount, completedCount, readyCount } = getRankedSummary(ranked);
@@ -160,6 +160,25 @@ export function buildActionView(d) {
           ${top3.map((p, i) => renderMissionCard(p, i)).join('')}
         </div>
       </div>
+
+      <!-- WHILE YOU'RE AT IT (Quick Wins) -->
+      ${quickWins?.length > 0 ? `
+      <div class="mission-section">
+        <h3 class="subsection-heading">⚡ While You're At It</h3>
+        <p class="section-desc">Quick wins you can knock out in under 15 minutes each.</p>
+        <div class="quick-wins-container">
+          ${quickWins.slice(0, 3).map(qw => `
+            <div class="qw-card" data-severity="${qw.severity}">
+              <div class="qw-header">
+                <span class="qw-path">${esc(qw.path)}</span>
+                <span class="qw-time">⚡ ${esc(qw.time)}</span>
+              </div>
+              <span class="qw-task">${esc(qw.task)}</span>
+              <button class="qw-go" onclick="startQuickWin('${esc(qw.insightId)}', '${esc(qw.url)}')">Do it →</button>
+            </div>
+          `).join('')}
+        </div>
+      </div>` : ''}
 
       <!-- CONTENT TO CREATE (briefs for new content) -->
       ${d.contentBriefs?.briefs?.length > 0 ? `

@@ -203,50 +203,17 @@ export function getCockpitJS() {
   };
 
   window.startQuickWin = function(insightId, url) {
-    const priority = ranked.find(p => p.id === insightId);
-    if (!priority || !priority.pageDetails?.length) return showToast('Task not found');
-
-    currentPriority = priority;
-
-    // Build rewrite index for this priority
-    if (D.contentRewrites && D.contentRewrites.length) {
-      D.contentRewrites.forEach(function(rw) {
-        if (rw.url) {
-          window.rewritesByUrl = window.rewritesByUrl || {};
-          window.rewritesByUrl[rw.url] = rw;
-          try { var u = new URL(rw.url); window.rewritesByUrl[u.pathname] = rw; } catch(e) {}
-        }
+    // For Quick Wins, directly open the page/tool where the action should be taken
+    // This makes Quick Wins frictionless - no sub-task detail view
+    if (url) {
+      window.open(url, '_blank');
+      
+      // Track that this quick win was started
+      callAPI('POST', '/dashboard/actions/start/' + encodeURIComponent(insightId), {
+        type: 'quick_win',
+        url: url
       });
     }
-
-    // Find the page index matching the URL
-    const idx = priority.pageDetails.findIndex(pd => pd.url === url);
-    currentPageIndex = idx >= 0 ? idx : 0;
-    stepStates = {};
-
-    switchView('action');
-    document.getElementById('action-empty').style.display = 'none';
-    document.getElementById('action-flow').style.display = 'block';
-
-    document.getElementById('action-title').textContent = priority.title;
-    document.getElementById('action-meta').textContent =
-      priority.pageCount + ' pages · ' + (priority.effortTime || '');
-
-    // Try to resume saved progress (non-blocking)
-    callAPI('GET', '/dashboard/actions/progress-state/' + encodeURIComponent(priority.id), null, function(ok, data) {
-      if (ok && data && data.progress) {
-        var saved = data.progress;
-        if (saved.stepStates) stepStates = saved.stepStates;
-        // If the requested URL page hasn't been started yet, use saved position only if ahead
-        if (saved.currentPageIndex > currentPageIndex) {
-          currentPageIndex = saved.currentPageIndex;
-          showToast('📋 Resuming from page ' + (currentPageIndex + 1) + ' — progress was saved');
-          renderCurrentPage();
-        }
-      }
-    });
-
-    renderCurrentPage();
   };
 
   function renderCurrentPage() {
@@ -495,42 +462,27 @@ export function getCockpitJS() {
   function allPagesComplete() {
     // Mark the parent insight as completed (use real dashboard action endpoint)
     var parentId = encodeURIComponent(currentPriority.id);
+    var taskTitle = currentPriority.title || 'Task';
     callAPI('POST', '/dashboard/actions/complete/' + parentId, {
       notes: 'All pages processed from cockpit'
     }, function(ok) {
       if (!ok) {
         showToast('⚠️ Completion may not have been recorded — please check and retry');
+        return;
       }
+
+      // Enhanced completion feedback
+      showCompletionConfirmation(taskTitle);
+      
+      // Update progress tracker
+      updateProgressTracker();
+      
+      // Unlock and surface next priority
+      unlockNextPriority();
     });
 
     celebrate();
-    showToast('🎉 Priority completed! Impact will be measured at 7, 14, and 28 days.');
-
-    // Show impact measurement + pattern propagation
-    var card = document.getElementById('action-page-card');
-    if (card) {
-      var html = '';
-
-      // Impact measurement note
-      html += '<div class="impact-pending-note" style="flex-direction:column;align-items:flex-start;gap:var(--space-sm)">' +
-        '<div style="display:flex;align-items:center;gap:var(--space-sm)"><span class="ipn-icon">📐</span><strong>Impact measurement started</strong></div>' +
-        '<p style="margin:0;font-size:var(--text-sm);color:var(--text-secondary)">The system captured a baseline snapshot. ' +
-        'It will compare against fresh data at <strong>7</strong>, <strong>14</strong>, and <strong>28 days</strong>. ' +
-        'Results appear in the Impact Ledger and your Pulse overview.</p>' +
-        '</div>';
-
-      // Pattern propagation — find similar pages that could benefit from same fix
-      var similarPages = findSimilarPages(currentPriority);
-      if (similarPages.length > 0) {
-        html += '<div class="pattern-propagation">';
-        html += '<div class="pp-header"><span class="pp-icon">🔁</span> <strong>Apply this pattern to ' + similarPages.length + ' similar page' + (similarPages.length !== 1 ? 's' : '') + '?</strong></div>';
-        html += '<p class="pp-desc">These pages have similar issues. The same fix could work.</p>';
-        html += '<div class="pp-pages">';
-        similarPages.slice(0, 5).forEach(function(sp) {
-          var spPath = sp.url ? sp.url.replace(new RegExp('^https?://[^/]+'), '') || '/' : sp.path || '/';
-          html += '<div class="pp-page">';
-          html += '<span class="pp-page-path">' + escH(spPath) + '</span>';
-          if (sp.problem) html += '<span class="pp-page-problem">' + escH(sp.problem) + '</span>';
+  };
           html += '</div>';
         });
         if (similarPages.length > 5) html += '<div class="pp-more">+' + (similarPages.length - 5) + ' more pages</div>';
@@ -612,6 +564,83 @@ export function getCockpitJS() {
     document.getElementById('action-empty').style.display = '';
     switchView('pulse');
   };
+
+
+  // ══════════════════════════════════════════════════════════════
+  // MEASUREMENT FEEDBACK LOOP
+  // ══════════════════════════════════════════════════════════════
+
+  function showCompletionConfirmation(taskTitle) {
+    // Create enhanced completion modal
+    var modal = document.createElement('div');
+    modal.className = 'completion-modal';
+    modal.innerHTML = '<div class="completion-modal-content">' +
+      '<div class="completion-header">' +
+        '<div class="completion-icon">🎉</div>' +
+        '<h3>"' + taskTitle + '" is marked complete</h3>' +
+      '</div>' +
+      '<div class="completion-body">' +
+        '<p>We\'ll measure the impact at <strong>7</strong>, <strong>14</strong>, and <strong>28 days</strong>.</p>' +
+        '<p class="completion-meta">Results will appear in your Pulse overview and Impact Ledger.</p>' +
+      '</div>' +
+      '<div class="completion-actions">' +
+        '<button class="btn btn-primary" onclick="this.parentElement.parentElement.parentElement.remove()">Continue</button>' +
+      '</div>' +
+    '</div>';
+    document.body.appendChild(modal);
+    
+    // Auto-remove after 5 seconds
+    setTimeout(function() {
+      if (modal.parentElement) modal.remove();
+    }, 5000);
+  }
+
+  function updateProgressTracker() {
+    // Update the progress summary to reflect completion
+    var progressEl = document.querySelector('.progress-summary');
+    if (progressEl) {
+      // Trigger a refresh of the progress data
+      callAPI('GET', '/dashboard/actions/summary', null, function(data) {
+        if (data && data.success) {
+          // Update progress numbers
+          var completedEl = progressEl.querySelector('.progress-completed');
+          var readyEl = progressEl.querySelector('.progress-ready');
+          
+          if (completedEl) completedEl.textContent = data.completed || 0;
+          if (readyEl) readyEl.textContent = data.ready || 0;
+        }
+      });
+    }
+  }
+
+  function unlockNextPriority() {
+    // Get the next highest priority task and surface it
+    callAPI('GET', '/api/latest', null, function(data) {
+      if (data && data.ranked && data.ranked.length > 0) {
+        var nextPriority = data.ranked.find(function(p) {
+          return p.status !== 'completed' && p.status !== 'dismissed';
+        });
+        
+        if (nextPriority) {
+          // Show a subtle notification about the next priority
+          showToast('💡 Next priority ready: "' + (nextPriority.title || 'Task') + '"', 4000);
+          
+          // Optionally highlight it in the UI
+          setTimeout(function() {
+            var priorityCards = document.querySelectorAll('.priority-card');
+            priorityCards.forEach(function(card, index) {
+              if (index === 0) { // First card is now the next priority
+                card.style.boxShadow = '0 0 0 2px var(--primary), 0 4px 12px rgba(0,0,0,0.15)';
+                setTimeout(function() {
+                  card.style.boxShadow = '';
+                }, 3000);
+              }
+            });
+          }, 1000);
+        }
+      }
+    });
+  }
 
 
   // ══════════════════════════════════════════════════════════════
@@ -1615,6 +1644,56 @@ export function getCockpitJS() {
     }
     container.innerHTML = html;
   }
+
+  // ══════════════════════════════════════════════════════════════
+  // IMPACT CHECK-IN HANDLERS
+  // ══════════════════════════════════════════════════════════════
+
+  window.dismissCheckIn = async function(checkInId) {
+    try {
+      const response = await fetch('/api/impact/dismiss-checkin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ checkInId })
+      });
+      
+      if (response.ok) {
+        // Remove the check-in card from UI
+        const card = document.querySelector(\`[data-checkin-id="\${checkInId}"]\`);
+        if (card) {
+          card.style.opacity = '0';
+          setTimeout(() => card.remove(), 300);
+        }
+        showToast('Check-in dismissed', 'success');
+      } else {
+        throw new Error('Failed to dismiss check-in');
+      }
+    } catch (error) {
+      console.error('Error dismissing check-in:', error);
+      showToast('Failed to dismiss check-in', 'error');
+    }
+  };
+
+  window.applyToSimilar = async function(checkInId, recommendation) {
+    try {
+      const response = await fetch('/api/impact/apply-to-similar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ checkInId, recommendation })
+      });
+      
+      if (response.ok) {
+        showToast('Applied to similar tasks', 'success');
+        // Optionally refresh the cockpit to show updated priorities
+        setTimeout(() => window.location.reload(), 1000);
+      } else {
+        throw new Error('Failed to apply to similar tasks');
+      }
+    } catch (error) {
+      console.error('Error applying to similar tasks:', error);
+      showToast('Failed to apply to similar tasks', 'error');
+    }
+  };
 
 })();
 `;

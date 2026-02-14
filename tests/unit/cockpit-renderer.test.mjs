@@ -345,7 +345,7 @@ describe('renderCockpit', () => {
     const data = extractDataFromHTML(html)
     expect(data.rankedCount).toBeGreaterThan(0)
     expect(data.kpiClicks).toBe(500) // from consolidated.gsc.totalClicks via mock
-    expect(data.impactData).toEqual({ overall: { successRate: 0.6 } })
+    expect(data.impactData).toEqual({ overall: { successRate: 0.6 }, checkIns: [] })
   })
 
   it('should handle completely empty/undefined input', () => {
@@ -364,7 +364,7 @@ describe('renderCockpit', () => {
   it('should pass impactData through to buildCockpitHTML', () => {
     const html = renderCockpit({ impactData: { overall: { successRate: 0.75 }, recentWins: [] } })
     const data = extractDataFromHTML(html)
-    expect(data.impactData).toEqual({ overall: { successRate: 0.75 }, recentWins: [] })
+    expect(data.impactData).toEqual({ overall: { successRate: 0.75 }, recentWins: [], checkIns: [] })
   })
 
   it('should compute KPI trend from queryDateSeries', () => {
@@ -668,6 +668,131 @@ describe('extractQuickWins (via renderCockpit output)', () => {
     const data = extractDataFromHTML(html)
     // ins-1 has pages with 10min and 5min effort times => both qualify
     expect(data.quickWins.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('should limit Quick Wins to maximum 3 items', () => {
+    vi.resetModules()
+    // Mock insight engine to return many quick wins
+    vi.doMock('../../src/visualization/insight-engine.mjs', () => ({
+      computeDataDrivenInsights: vi.fn(() => ({
+        verdict: { grade: 'B', summary: 'Good' },
+        findings: [],
+        insights: [
+          {
+            id: 'ins-1', title: 'Quick win 1', severity: 'high',
+            pageDetails: [
+              { url: 'https://example.com/1', whatToDo: ['Task 1'], effortTime: '5 min', projectedClicks: 50 },
+              { url: 'https://example.com/2', whatToDo: ['Task 2'], effortTime: '10 min', projectedClicks: 30 },
+              { url: 'https://example.com/3', whatToDo: ['Task 3'], effortTime: '12 min', projectedClicks: 25 },
+              { url: 'https://example.com/4', whatToDo: ['Task 4'], effortTime: '8 min', projectedClicks: 20 },
+              { url: 'https://example.com/5', whatToDo: ['Task 5'], effortTime: '15 min', projectedClicks: 15 }
+            ]
+          }
+        ]
+      }))
+    }))
+
+    return import('../../src/visualization/cockpit/cockpit-renderer.mjs').then(mod => {
+      const html = mod.renderCockpit({ consolidatedData: makeConsolidatedData() })
+      const data = extractDataFromHTML(html)
+      expect(data.quickWins.length).toBe(3) // Should be limited to 3
+    })
+  })
+
+  it('should filter out tasks that mention "1-2 hours" or "2-5 hours"', () => {
+    vi.doMock('../../src/visualization/insight-engine.mjs', () => ({
+      computeDataDrivenInsights: vi.fn(() => ({
+        verdict: { grade: 'B', summary: 'Good' },
+        findings: [],
+        insights: [
+          {
+            id: 'ins-1', title: 'Mixed tasks', severity: 'high',
+            pageDetails: [
+              { url: 'https://example.com/1', whatToDo: ['Quick task'], effortTime: '5 min', projectedClicks: 50 },
+              { url: 'https://example.com/2', whatToDo: ['This will take 1-2 hours'], effortTime: '10 min', projectedClicks: 30 },
+              { url: 'https://example.com/3', whatToDo: ['Another quick task'], effortTime: '8 min', projectedClicks: 25 },
+              { url: 'https://example.com/4', whatToDo: ['Long task taking 2-5 hours'], effortTime: '12 min', projectedClicks: 20 }
+            ]
+          }
+        ]
+      }))
+    }))
+
+    return import('../../src/visualization/cockpit/cockpit-renderer.mjs').then(mod => {
+      const html = mod.renderCockpit({ consolidatedData: makeConsolidatedData() })
+      const data = extractDataFromHTML(html)
+      expect(data.quickWins.length).toBe(2) // Should exclude the 2 long tasks
+      expect(data.quickWins.some(win => win.task.toLowerCase().includes('1-2 hours'))).toBe(false)
+      expect(data.quickWins.some(win => win.task.toLowerCase().includes('2-5 hours'))).toBe(false)
+    })
+  })
+
+  it('should exclude tasks over 15 minutes', () => {
+    vi.doMock('../../src/visualization/insight-engine.mjs', () => ({
+      computeDataDrivenInsights: vi.fn(() => ({
+        verdict: { grade: 'B', summary: 'Good' },
+        findings: [],
+        insights: [
+          {
+            id: 'ins-1', title: 'Time test', severity: 'high',
+            pageDetails: [
+              { url: 'https://example.com/1', whatToDo: ['Quick task'], effortTime: '5 min', projectedClicks: 50 },
+              { url: 'https://example.com/2', whatToDo: ['Medium task'], effortTime: '15 min', projectedClicks: 30 },
+              { url: 'https://example.com/3', whatToDo: ['Long task'], effortTime: '20 min', projectedClicks: 25 }
+            ]
+          }
+        ]
+      }))
+    }))
+
+    return import('../../src/visualization/cockpit/cockpit-renderer.mjs').then(mod => {
+      const html = mod.renderCockpit({ consolidatedData: makeConsolidatedData() })
+      const data = extractDataFromHTML(html)
+      expect(data.quickWins.length).toBe(2) // Should include 5min and 15min, exclude 20min
+      expect(data.quickWins.some(win => win.time === '20 min')).toBe(false)
+    })
+  })
+
+  it('should exclude completed or dismissed insights', () => {
+    vi.resetModules()
+    const batches = [{
+      id: 'batch-1',
+      recommendations: [
+        { id: 'ins-1', status: 'completed' },
+        { id: 'ins-2', status: 'dismissed' }
+      ]
+    }]
+
+    vi.doMock('../../src/visualization/insight-engine.mjs', () => ({
+      computeDataDrivenInsights: vi.fn(() => ({
+        verdict: { grade: 'B', summary: 'Good' },
+        findings: [],
+        insights: [
+          {
+            id: 'ins-1', title: 'Completed task', severity: 'high',
+            pageDetails: [{ url: 'https://example.com/1', whatToDo: ['Task'], effortTime: '5 min' }]
+          },
+          {
+            id: 'ins-2', title: 'Dismissed task', severity: 'high',
+            pageDetails: [{ url: 'https://example.com/2', whatToDo: ['Task'], effortTime: '5 min' }]
+          },
+          {
+            id: 'ins-3', title: 'Active task', severity: 'high',
+            pageDetails: [{ url: 'https://example.com/3', whatToDo: ['Task'], effortTime: '5 min' }]
+          }
+        ]
+      }))
+    }))
+
+    return import('../../src/visualization/cockpit/cockpit-renderer.mjs').then(mod => {
+      const html = mod.renderCockpit({ 
+        consolidatedData: makeConsolidatedData(),
+        recommendationBatches: batches
+      })
+      const data = extractDataFromHTML(html)
+      expect(data.quickWins.length).toBe(1) // Only ins-3 should be included
+      expect(data.quickWins[0].insightId).toBe('ins-3')
+    })
   })
 })
 
