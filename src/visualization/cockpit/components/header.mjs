@@ -13,16 +13,16 @@ export function buildHeader(meta, aiEngineStatus) {
     <span class="site-badge" title="${esc(meta.siteUrl)}">${esc(meta.siteDomain)}</span>
   </div>
   <nav class="topbar-nav" role="tablist" aria-label="Dashboard views">
-    <button class="nav-tab active" data-view="pulse" onclick="switchView('pulse')" role="tab" aria-selected="true" aria-controls="view-pulse" id="tab-pulse">
+    <button class="nav-tab active" data-view="pulse" role="tab" aria-selected="true" aria-controls="view-pulse" id="tab-pulse">
       <span class="nav-icon" aria-hidden="true">◎</span> Pulse
     </button>
-    <button class="nav-tab" data-view="action" onclick="switchView('action')" role="tab" aria-selected="false" aria-controls="view-action" id="tab-action">
+    <button class="nav-tab" data-view="action" role="tab" aria-selected="false" aria-controls="view-action" id="tab-action">
       <span class="nav-icon" aria-hidden="true">▶</span> Action
     </button>
-    <button class="nav-tab" data-view="explore" onclick="switchView('explore')" role="tab" aria-selected="false" aria-controls="view-explore" id="tab-explore">
+    <button class="nav-tab" data-view="explore" role="tab" aria-selected="false" aria-controls="view-explore" id="tab-explore">
       <span class="nav-icon" aria-hidden="true">◈</span> Explore
     </button>
-    <button class="nav-tab" data-view="ai" onclick="switchView('ai')" role="tab" aria-selected="false" aria-controls="view-ai" id="tab-ai">
+    <button class="nav-tab" data-view="ai" role="tab" aria-selected="false" aria-controls="view-ai" id="tab-ai">
       <span class="nav-icon" aria-hidden="true">⬡</span> AI
     </button>
   </nav>

@@ -1,0 +1,450 @@
+/**
+ * Cockpit Actions Module - Priority & Action Flows
+ * Complex priority flow logic, page rendering, step state management
+ */
+
+export function getActionsModule() {
+  return `
+  // ══════════════════════════════════════════════════════════════
+  // PRIORITY → ACTION FLOW (with resume + co-pilot rewrites)
+  // ══════════════════════════════════════════════════════════════
+
+  var contentRewrites = D.contentRewrites || {};
+  var rewritesByUrl = {};
+  (function buildRewriteIndex() {
+    var rws = contentRewrites.rewrites || contentRewrites.pages || [];
+    if (Array.isArray(rws)) {
+      rws.forEach(function(rw) {
+        if (rw.url) {
+          rewritesByUrl[rw.url] = rw;
+          var path = rw.url.replace(new RegExp('^https?://[^/]+'), '');
+          if (path) rewritesByUrl[path] = rw;
+        }
+      });
+    }
+  })();
+
+  window.startPriority = function(id) {
+    const priority = ranked.find(p => p.id === id);
+    if (!priority) return window.showToast('Priority not found');
+
+    currentPriority = priority;
+    currentPageIndex = 0;
+    stepStates = {};
+
+    window.switchView('action');
+    document.getElementById('action-empty').style.display = 'none';
+    document.getElementById('action-flow').style.display = 'block';
+
+    document.getElementById('action-title').textContent = priority.title;
+    document.getElementById('action-meta').textContent =
+      (priority.pageCount > 0 ? priority.pageCount + ' pages' : '') +
+      (priority.effortTime ? ' · ' + priority.effortTime : '') +
+      (priority.severity ? ' · ' + priority.severity + ' priority' : '');
+
+    var ctxEl = document.getElementById('action-context');
+    if (ctxEl && priority.why) {
+      ctxEl.innerHTML = '<div class="action-context-box"><strong>Why this matters:</strong> ' + window.escH(priority.why) + '</div>';
+    } else if (ctxEl) {
+      ctxEl.innerHTML = '';
+    }
+
+    fetch('/dashboard/actions/progress-state/' + encodeURIComponent(id))
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        if (data.success && data.progress) {
+          var pg = data.progress;
+          if (pg.currentPageIndex != null && pg.currentPageIndex > 0) {
+            currentPageIndex = pg.currentPageIndex;
+            window.showToast('📋 Resuming from page ' + (currentPageIndex + 1) + ' — your progress was saved');
+          }
+          if (pg.stepStates) {
+            stepStates = pg.stepStates;
+          }
+          var pages = priority.pageDetails || [];
+          while (currentPageIndex < pages.length && pg.pages && pg.pages[currentPageIndex] && pg.pages[currentPageIndex].status === 'completed') {
+            currentPageIndex++;
+          }
+        }
+        renderCurrentPage();
+      })
+      .catch(function() {
+        renderCurrentPage();
+      });
+
+    window.callAPI('POST', '/dashboard/actions/start/' + encodeURIComponent(id), {
+      type: 'cockpit',
+      description: 'Started from cockpit: ' + priority.title,
+      title: priority.title
+    });
+  };
+
+  window.startQuickWin = function(insightId, url) {
+    if (url) {
+      window.open(url, '_blank');
+      window.callAPI('POST', '/dashboard/actions/start/' + encodeURIComponent(insightId), {
+        type: 'quick_win',
+        url: url
+      });
+    }
+  };
+
+  function renderCurrentPage() {
+    const p = currentPriority;
+    if (!p) return;
+
+    const pages = p.pageDetails || [];
+    const total = Math.max(pages.length, 1);
+    const idx = currentPageIndex;
+
+    const pct = total > 0 ? Math.round(((idx) / total) * 100) : 0;
+    document.getElementById('action-progress-fill').style.width = pct + '%';
+
+    if (pages.length === 0) {
+      const card = document.getElementById('action-page-card');
+      card.innerHTML = renderInsightActions(p);
+      document.getElementById('action-done').textContent = 'Mark Complete';
+      document.getElementById('action-skip').style.display = 'none';
+      return;
+    }
+
+    if (idx >= pages.length) {
+      allPagesComplete();
+      return;
+    }
+
+    const page = pages[idx];
+    document.getElementById('action-page-card').innerHTML = renderPageCard(page, idx, total);
+    document.getElementById('action-done').textContent =
+      idx < pages.length - 1 ? 'Done → Next Page' : 'Done — Complete!';
+    document.getElementById('action-skip').style.display = '';
+  }
+
+  function renderPageCard(page, idx, total) {
+    const url = page.url || '';
+    const path = page.path || url.replace(new RegExp('^https?://[^/]+'), '') || '/';
+    const steps = page.whatToDo || [];
+    const problem = page.problem || '';
+    const stepKey = currentPriority.id + '::' + idx;
+
+    var aiRewrite = rewritesByUrl[url] || rewritesByUrl[path] || null;
+
+    let compareHTML = '';
+    if (page.currentTitle && page.suggestedTitle) {
+      compareHTML += '<div class="apc-compare">';
+      compareHTML += '<div class="apc-compare-label">Current title</div>';
+      compareHTML += '<div class="apc-compare-box before">' + window.escH(window.rwStr(page.currentTitle)) + '</div>';
+      compareHTML += '</div>';
+      compareHTML += '<div class="apc-compare">';
+      compareHTML += '<div class="apc-compare-label">Suggested title <button class="copy-btn" onclick="window.copySibling(this)">📋 Copy</button></div>';
+      compareHTML += '<div class="apc-compare-box after">' + window.escH(window.rwStr(page.suggestedTitle)) + '</div>';
+      compareHTML += '</div>';
+    } else if (aiRewrite && window.rwStr(aiRewrite.title)) {
+      compareHTML += '<div class="apc-ai-rewrite-badge">⬡ AI Engine Suggestion</div>';
+      compareHTML += '<div class="apc-compare">';
+      compareHTML += '<div class="apc-compare-label">Current title</div>';
+      compareHTML += '<div class="apc-compare-box before">' + window.escH(window.rwStr(aiRewrite.originalTitle) || window.rwStr(aiRewrite.currentTitle) || '(unknown)') + '</div>';
+      compareHTML += '</div>';
+      compareHTML += '<div class="apc-compare">';
+      compareHTML += '<div class="apc-compare-label">AI-written title <button class="copy-btn" onclick="window.copySibling(this)">📋 Copy</button></div>';
+      compareHTML += '<div class="apc-compare-box after">' + window.escH(window.rwStr(aiRewrite.title)) + '</div>';
+      compareHTML += '</div>';
+      if (aiRewrite.confidence) {
+        var rwConf = Math.round(aiRewrite.confidence > 1 ? aiRewrite.confidence : aiRewrite.confidence * 100);
+        compareHTML += '<div class="apc-ai-confidence">' + rwConf + '% confidence</div>';
+      }
+    }
+    if (page.currentDescription && page.suggestedDescription) {
+      compareHTML += '<div class="apc-compare">';
+      compareHTML += '<div class="apc-compare-label">Current description</div>';
+      compareHTML += '<div class="apc-compare-box before">' + window.escH(page.currentDescription) + '</div>';
+      compareHTML += '</div>';
+      compareHTML += '<div class="apc-compare">';
+      compareHTML += '<div class="apc-compare-label">Suggested description <button class="copy-btn" onclick="window.copySibling(this)">📋 Copy</button></div>';
+      compareHTML += '<div class="apc-compare-box after">' + window.escH(window.rwStr(page.suggestedDescription)) + '</div>';
+      compareHTML += '</div>';
+    } else if (aiRewrite && window.rwStr(aiRewrite.description) && !page.currentDescription) {
+      compareHTML += (compareHTML.indexOf('AI Engine') < 0 ? '<div class="apc-ai-rewrite-badge">⬡ AI Engine Suggestion</div>' : '');
+      compareHTML += '<div class="apc-compare">';
+      compareHTML += '<div class="apc-compare-label">Current description</div>';
+      compareHTML += '<div class="apc-compare-box before">' + window.escH(window.rwStr(aiRewrite.originalDescription) || window.rwStr(aiRewrite.currentDescription) || '(unknown)') + '</div>';
+      compareHTML += '</div>';
+      compareHTML += '<div class="apc-compare">';
+      compareHTML += '<div class="apc-compare-label">AI-written description <button class="copy-btn" onclick="window.copySibling(this)">📋 Copy</button></div>';
+      compareHTML += '<div class="apc-compare-box after">' + window.escH(window.rwStr(aiRewrite.description)) + '</div>';
+      compareHTML += '</div>';
+    }
+    if (aiRewrite && window.rwStr(aiRewrite.reasoning) && compareHTML.indexOf('AI Engine') >= 0) {
+      compareHTML += '<div class="apc-ai-reasoning"><strong>AI reasoning:</strong> ' + window.escH(window.rwStr(aiRewrite.reasoning)) + '</div>';
+    }
+
+    let kwHTML = '';
+    const kws = page.keywords || [];
+    if (kws.length > 0) {
+      kwHTML = '<div style="margin-bottom:var(--space-md)">';
+      kwHTML += '<span style="font-size:var(--text-xs);color:var(--text-tertiary);font-weight:600">RANKING KEYWORDS</span>';
+      kwHTML += '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">';
+      kws.slice(0, 8).forEach(function(kw) {
+        const q = typeof kw === 'string' ? kw : kw.query || '';
+        const pos = typeof kw === 'object' && kw.position ? ' pos ' + kw.position.toFixed(1) : '';
+        const imp = typeof kw === 'object' && kw.impressions ? ' · ' + kw.impressions + ' imp' : '';
+        kwHTML += '<span style="font-size:var(--text-xs);padding:2px 8px;background:var(--bg-inset);border-radius:var(--radius-full);color:var(--text-secondary)">' + window.escH(q) + '<small style="opacity:0.7">' + pos + imp + '</small></span>';
+      });
+      if (kws.length > 8) kwHTML += '<span style="font-size:var(--text-xs);color:var(--text-tertiary)">+' + (kws.length - 8) + ' more</span>';
+      kwHTML += '</div></div>';
+    }
+
+    let metricsHTML = '';
+    var pos = parseFloat(page.position);
+    var imp = parseInt(page.impressions);
+    var clk = parseInt(page.clicks);
+    if (pos || imp || !isNaN(clk)) {
+      metricsHTML = '<div style="display:flex;gap:var(--space-md);margin-bottom:var(--space-md);font-size:var(--text-xs);color:var(--text-tertiary)">';
+      if (pos) metricsHTML += '<span>Position ' + pos.toFixed(1) + '</span>';
+      if (imp) metricsHTML += '<span>' + imp.toLocaleString() + ' impressions</span>';
+      if (!isNaN(clk)) metricsHTML += '<span>' + clk + ' clicks</span>';
+      metricsHTML += '</div>';
+    }
+
+    var urlHTML;
+    if (url && (url.indexOf('http://') === 0 || url.indexOf('https://') === 0)) {
+      urlHTML = '<a href="' + window.escH(url) + '" target="_blank" rel="noopener">' + window.escH(path) + '</a>';
+    } else {
+      urlHTML = '<span class="apc-scope">' + window.escH(path || url || 'Site-wide') + '</span>';
+    }
+
+    return '<div class="apc-url">' + urlHTML + ' <span style="font-size:var(--text-xs);color:var(--text-tertiary)">Page ' + (idx + 1) + ' of ' + total + '</span></div>'
+      + metricsHTML
+      + (problem ? '<div class="apc-problem">' + window.escH(problem) + '</div>' : '')
+      + kwHTML
+      + compareHTML
+      + '<div class="apc-steps">'
+      + steps.map(function(step, si) {
+          var key = stepKey + '::' + si;
+          var checked = stepStates[key] || false;
+          var isCode = step.indexOf('<') === 0 || step.indexOf('{') === 0 || step.indexOf('<meta') >= 0 || step.indexOf('<link') >= 0 || step.indexOf('<script') >= 0 || step.indexOf('<h1') >= 0 || step.indexOf('<a ') >= 0 || step.indexOf('<div') >= 0;
+          if (isCode) {
+            return '<div class="apc-step">'
+              + '<div class="apc-step-check' + (checked ? ' checked' : '') + '" onclick="window.toggleStep(' + '\\''+key+'\\''+', this)">' + (checked ? '✓' : '') + '</div>'
+              + '<div style="flex:1;position:relative"><pre class="apc-code-block">' + window.escH(step) + '</pre>'
+              + '<button class="copy-btn" onclick="window.copySibling(this)" style="position:absolute;top:4px;right:4px">📋 Copy</button></div></div>';
+          }
+          return '<div class="apc-step">'
+            + '<div class="apc-step-check' + (checked ? ' checked' : '') + '" onclick="window.toggleStep(' + '\\''+key+'\\''+', this)">' + (checked ? '✓' : '') + '</div>'
+            + '<span class="apc-step-text' + (checked ? ' checked' : '') + '">' + window.escH(step) + '</span></div>';
+        }).join('')
+      + '</div>'
+      + '<div class="apc-note-area"><input class="apc-note-input" placeholder="📝 Add a note about this page..." id="page-note-input"></div>';
+  }
+
+  function renderInsightActions(p) {
+    var actions = p.actions || [];
+    return '<div style="padding:var(--space-md)">'
+      + '<p style="color:var(--text-secondary);margin-bottom:var(--space-lg)">' + window.escH(p.why || '') + '</p>'
+      + '<div class="apc-steps">'
+      + actions.map(function(a, i) {
+          return '<div class="apc-step"><div class="apc-step-check" onclick="window.toggleStep(' + '\\'action-'+i+'\\''+', this)"></div><span class="apc-step-text">' + window.escH(a) + '</span></div>';
+        }).join('')
+      + '</div></div>';
+  }
+
+  function saveProgress() {
+    if (!currentPriority) return;
+    var id = currentPriority.id;
+    window.callAPI('POST', '/dashboard/actions/progress-state/' + encodeURIComponent(id), {
+      currentPageIndex: currentPageIndex,
+      stepStates: stepStates
+    });
+  }
+
+  window.toggleStep = function(key, el) {
+    stepStates[key] = !stepStates[key];
+    if (stepStates[key]) {
+      el.classList.add('checked');
+      el.textContent = '✓';
+      el.nextElementSibling.classList.add('checked');
+    } else {
+      el.classList.remove('checked');
+      el.textContent = '';
+      el.nextElementSibling.classList.remove('checked');
+    }
+    saveProgress();
+  };
+
+  window.actionDonePage = function() {
+    var p = currentPriority;
+    if (!p) return;
+
+    var note = document.getElementById('page-note-input')?.value || '';
+    var pages = p.pageDetails || [];
+
+    var subId = encodeURIComponent(p.id + '::page-' + currentPageIndex);
+    window.callAPI('POST', '/dashboard/actions/complete/' + subId, {
+      notes: note || 'Completed from cockpit'
+    }, function(ok) {
+      if (!ok) window.showToast('⚠️ Page completion may not have been saved — check your connection');
+    });
+
+    currentPageIndex++;
+    saveProgress();
+
+    if (currentPageIndex >= pages.length || pages.length === 0) {
+      allPagesComplete();
+    } else {
+      renderCurrentPage();
+      window.showToast('Page marked done — ' + (pages.length - currentPageIndex) + ' remaining');
+    }
+  };
+
+  window.actionSkipPage = function() {
+    var p = currentPriority;
+    if (!p) return;
+    var pages = p.pageDetails || [];
+
+    var subId = encodeURIComponent(p.id + '::page-' + currentPageIndex);
+    window.callAPI('POST', '/dashboard/actions/dismiss/' + subId, {
+      reason: 'skipped_from_cockpit'
+    });
+
+    currentPageIndex++;
+    saveProgress();
+
+    if (currentPageIndex >= pages.length) {
+      allPagesComplete();
+    } else {
+      renderCurrentPage();
+    }
+  };
+
+  function showCompletionConfirmation(taskTitle) {
+    var modal = document.createElement('div');
+    modal.className = 'completion-modal';
+    modal.innerHTML = '<div class="completion-modal-content">' +
+      '<div class="completion-header">' +
+        '<div class="completion-icon">🎉</div>' +
+        '<h3>"' + window.escH(taskTitle) + '" is marked complete</h3>' +
+      '</div>' +
+      '<div class="completion-body">' +
+        '<p>We will measure the impact at <strong>7</strong>, <strong>14</strong>, and <strong>28 days</strong>.</p>' +
+        '<p class="completion-meta">Results will appear in your Pulse overview and Impact Ledger.</p>' +
+      '</div>' +
+      '<div class="completion-actions">' +
+        '<button class="btn btn-primary" onclick="this.parentElement.parentElement.parentElement.remove()">Continue</button>' +
+      '</div>' +
+    '</div>';
+    document.body.appendChild(modal);
+    
+    setTimeout(function() {
+      if (modal.parentElement) modal.remove();
+    }, 5000);
+  }
+
+  function updateProgressTracker() {
+    var progressEl = document.querySelector('.progress-summary');
+    if (progressEl) {
+      window.callAPI('GET', '/dashboard/actions/summary', null, function(data) {
+        if (data && data.success) {
+          var completedEl = progressEl.querySelector('.progress-completed');
+          var readyEl = progressEl.querySelector('.progress-ready');
+          
+          if (completedEl) completedEl.textContent = data.completed || 0;
+          if (readyEl) readyEl.textContent = data.ready || 0;
+        }
+      });
+    }
+  }
+
+  function unlockNextPriority() {
+    window.callAPI('GET', '/api/latest', null, function(data) {
+      if (data && data.ranked && data.ranked.length > 0) {
+        var nextPriority = data.ranked.find(function(p) {
+          return p.status !== 'completed' && p.status !== 'dismissed';
+        });
+        
+        if (nextPriority) {
+          window.showToast('💡 Next priority ready: "' + (nextPriority.title || 'Task') + '"', 4000);
+          
+          setTimeout(function() {
+            var priorityCards = document.querySelectorAll('.priority-card');
+            priorityCards.forEach(function(card, index) {
+              if (index === 0) {
+                card.style.boxShadow = '0 0 0 2px var(--primary), 0 4px 12px rgba(0,0,0,0.15)';
+                setTimeout(function() {
+                  card.style.boxShadow = '';
+                }, 3000);
+              }
+            });
+          }, 1000);
+        }
+      }
+    });
+  }
+
+  function allPagesComplete() {
+    var parentId = encodeURIComponent(currentPriority.id);
+    var taskTitle = currentPriority.title || 'Task';
+    window.callAPI('POST', '/dashboard/actions/complete/' + parentId, {
+      notes: 'All pages processed from cockpit'
+    }, function(ok) {
+      if (!ok) {
+        window.showToast('⚠️ Completion may not have been recorded — please check and retry');
+        return;
+      }
+
+      showCompletionConfirmation(taskTitle);
+      updateProgressTracker();
+      unlockNextPriority();
+    });
+
+    window.celebrate();
+  }
+
+  function findSimilarPages(priority) {
+    var completedPages = {};
+    var pages = priority.pageDetails || [];
+    pages.forEach(function(pg) { if (pg.url) completedPages[pg.url] = true; });
+
+    var similar = [];
+    var category = priority.category || '';
+
+    ranked.forEach(function(r) {
+      if (r.id === priority.id) return;
+      if (r.status === 'completed' || r.status === 'dismissed') return;
+      var catMatch = category && r.category === category;
+      var titleMatch = priority.title && r.title && (
+        r.title.toLowerCase().indexOf(priority.title.toLowerCase().split(' ').slice(0, 3).join(' ')) >= 0 ||
+        priority.title.toLowerCase().indexOf(r.title.toLowerCase().split(' ').slice(0, 3).join(' ')) >= 0
+      );
+      if (catMatch || titleMatch) {
+        (r.pageDetails || []).forEach(function(pd) {
+          if (pd.url && !completedPages[pd.url]) {
+            similar.push({ url: pd.url, path: pd.path, problem: pd.problem, parentId: r.id, parentTitle: r.title });
+          }
+        });
+      }
+    });
+
+    return similar;
+  }
+
+  window.applyPatternToSimilar = function() {
+    if (window.__completionTimer) clearTimeout(window.__completionTimer);
+
+    var similar = findSimilarPages(currentPriority);
+    if (similar.length === 0) return window.showToast('No similar pages found');
+
+    var firstParent = similar[0].parentId;
+    if (firstParent) {
+      window.showToast('Starting next similar task…');
+      currentPriority = null;
+      window.startPriority(firstParent);
+    }
+  };
+
+  window.dismissPattern = function() {
+    if (window.__completionTimer) clearTimeout(window.__completionTimer);
+    currentPriority = null;
+    window.exitActionView();
+  };
+`;
+}

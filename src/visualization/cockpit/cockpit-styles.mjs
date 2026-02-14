@@ -4789,6 +4789,21 @@ button:focus-visible {
   background: color-mix(in srgb, var(--accent) 90%, black);
 }
 
+/* SVG Interaction Styles */
+.kom-chart circle[data-keyword] {
+  cursor: pointer;
+  transition: r 0.2s ease, fill 0.2s ease;
+}
+
+.kom-chart circle[data-keyword]:hover {
+  r: 6;
+  fill: var(--accent-hover);
+}
+
+.kom-chart circle[data-keyword]:active {
+  r: 7;
+}
+
 @media (max-width: 600px) {
   .explore-stats-bar { grid-template-columns: repeat(2, 1fr); }
   .stats-bar-value { font-size: 1.15rem; }
