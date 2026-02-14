@@ -151,7 +151,7 @@ export function buildPulseView(d) {
   <section class="impact-checkins">
     <h2 class="section-heading">📊 Results Check-in</h2>
     ${impactData.checkIns.map(checkIn => `
-      <div class="checkin-card" data-days="${checkIn.daysAfter}">
+      <div class="checkin-card" data-checkin-id="${checkIn.id}" data-days="${checkIn.daysAfter}">
         <div class="checkin-header">
           <span class="checkin-icon">${checkIn.success ? '✅' : checkIn.daysAfter >= 14 ? '⏳' : '📊'}</span>
           <h3 class="checkin-title">${checkIn.daysAfter} days since "${esc(checkIn.title)}"</h3>
