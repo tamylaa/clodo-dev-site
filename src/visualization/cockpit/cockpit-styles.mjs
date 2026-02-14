@@ -2944,6 +2944,16 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
+/* Align headers to match their column alignment */
+.kw-ranking-table thead th:nth-child(1) { text-align: left; }   /* Keyword */
+.kw-ranking-table thead th:nth-child(2) { text-align: center; } /* Position */
+.kw-ranking-table thead th:nth-child(3) { text-align: center; } /* ± */
+.kw-ranking-table thead th:nth-child(4) { text-align: right; }  /* Impressions */
+.kw-ranking-table thead th:nth-child(5) { text-align: right; }  /* Clicks */
+.kw-ranking-table thead th:nth-child(6) { text-align: right; }  /* CTR */
+.kw-ranking-table thead th:nth-child(7) { text-align: center; } /* Intent */
+.kw-ranking-table thead th:nth-child(8) { text-align: center; } /* Action */
+
 .kw-row {
   border-bottom: 1px solid var(--border);
   transition: background-color 0.15s ease;
