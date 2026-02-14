@@ -251,75 +251,103 @@ function buildHealthDiagnostic(health) {
 }
 
 function buildKeywordSection(keywordTrends, siteStats) {
-  // Merged: Keyword Ranking Trends + Keyword Intelligence from Pulse
-  const topQueries = siteStats.topQueries || [];
-  const strikingDistance = siteStats.strikingDistance || [];
-  const highImpLowCtr = siteStats.highImpLowCtr || [];
-
-  // Build sub-sections for keyword intelligence
-  let topKwHtml = '';
-  if (topQueries.length > 0) {
-    topKwHtml = `<div class="kw-intel-section">
-      <h4 class="subsection-heading">🔑 Top Keywords</h4>
-      <div class="top-kw-grid">
-        ${topQueries.slice(0, 10).map(q => {
-          const query = q.query || q;
-          const clicks = q.clicks != null ? q.clicks : '';
-          const imp = q.impressions != null ? q.impressions : '';
-          const ctrVal = q.ctr != null ? formatCTR(q.ctr) : '';
-          return `<div class="top-kw-row">
-            <span class="top-kw-query">${esc(query)}</span>
-            ${clicks ? `<span class="top-kw-stat">${clicks} clicks</span>` : ''}
-            ${imp ? `<span class="top-kw-stat">${imp.toLocaleString()} imp</span>` : ''}
-            ${ctrVal ? `<span class="top-kw-stat">${ctrVal} CTR</span>` : ''}
-          </div>`;
-        }).join('')}
-      </div>
+  // Enhanced: Full keyword ranking table with filters and sorting
+  // Prepare keyword data for the table
+  const allKeywords = siteStats.allKeywords || siteStats.topQueries || [];
+  
+  // Calculate trend data
+  const decl = allKeywords.filter(kw => (kw.trend === 'declining' || kw.positionChange < -2));
+  const impr = allKeywords.filter(kw => (kw.trend === 'improving' || kw.positionChange > 2));
+  const p1NoClicks = allKeywords.filter(kw => (kw.position || 0) <= 10 && (!kw.clicks || kw.clicks === 0));
+  
+  // Build filter tabs HTML
+  const filterTabs = `
+    <div class="kw-filter-tabs">
+      <button class="kw-filter-btn active" data-filter="all">All (${allKeywords.length})</button>
+      <button class="kw-filter-btn" data-filter="declining">↓ Declining (${decl.length})</button>
+      <button class="kw-filter-btn" data-filter="improving">↑ Improving (${impr.length})</button>
+      <button class="kw-filter-btn kw-critical" data-filter="p1-no-clicks">🚨 Page 1 No Clicks (${p1NoClicks.length})</button>
     </div>`;
-  }
-
-  let strikingHtml = '';
-  if (strikingDistance.length > 0) {
-    strikingHtml = `<div class="kw-intel-section">
-      <h4 class="subsection-heading">🎯 Almost Page 1 — push these to top 10</h4>
-      <div class="sd-grid">
-        ${strikingDistance.slice(0, 8).map(q => {
-          const pos = (q.position || 0).toFixed(1);
-          const gap = q.position ? Math.max(0, q.position - 10).toFixed(1) : '?';
-          const imp = q.impressions || 0;
-          const ctrVal = q.ctr != null ? formatCTR(q.ctr) : '—';
-          const projClicks = imp > 0 && q.position > 10 ? Math.round(imp * 0.05) : 0;
-          return `<div class="sd-row">
-            <span class="sd-query">${esc(q.query || q)}</span>
-            <span class="sd-pos">pos ${pos}</span>
-            <span class="sd-gap">${gap} to page 1</span>
-            <span class="sd-impressions">${imp.toLocaleString()} imp</span>
-            <span class="sd-ctr">${ctrVal}</span>
-            ${projClicks > 0 ? `<span class="sd-projected">+${projClicks} clicks if page 1</span>` : ''}
-          </div>`;
-        }).join('')}
-      </div>
-    </div>`;
-  }
-
-  let hilcHtml = '';
-  if (highImpLowCtr.length > 0) {
-    hilcHtml = `<div class="kw-intel-section">
-      <h4 class="subsection-heading">⚠️ High Impressions, Low CTR — titles/descriptions need work</h4>
-      <div class="hilc-grid">
-        ${highImpLowCtr.slice(0, 5).map(q => {
-          const query = q.query || q;
-          const imp = q.impressions || 0;
-          const ctrVal = q.ctr != null ? formatCTR(q.ctr) : '—';
-          return `<div class="hilc-row">
-            <span class="hilc-query">${esc(query)}</span>
-            <span class="hilc-imp">${imp.toLocaleString()} imp</span>
-            <span class="hilc-ctr" style="color:var(--sev-high)">${ctrVal} CTR</span>
-          </div>`;
-        }).join('')}
-      </div>
-    </div>`;
-  }
+  
+  // Build keyword ranking table
+  const buildKeywordTable = (keywords, filterId) => {
+    // Sort keywords: declining first (by magnitude), then stable, then improving
+    const sorted = [...keywords].sort((a, b) => {
+      const aPos = a.positionChange || 0;
+      const bPos = b.positionChange || 0;
+      
+      // Declining keywords first, sorted by magnitude of loss
+      if (aPos < -2 && bPos < -2) return aPos - bPos; // Both declining, most declining first
+      if (aPos < -2) return -1; // a is declining, comes first
+      if (bPos < -2) return 1; // b is declining, comes first
+      
+      // Then improving
+      if (aPos > 2 && bPos > 2) return bPos - aPos; // Both improving, most improving first
+      if (aPos > 2) return 1; // a is improving, comes second
+      if (bPos > 2) return -1; // b is improving, comes second
+      
+      // Stable keywords last
+      return 0;
+    });
+    
+    const rows = sorted.map(kw => {
+      const query = kw.query || kw.keyword || '';
+      const pos = kw.position || 0;
+      const posChange = kw.positionChange || 0;
+      const impressions = kw.impressions || 0;
+      const clicks = kw.clicks || 0;
+      const ctr = kw.ctr || 0;
+      
+      // Determine trend indicator
+      let trendIcon = '→';
+      let trendClass = 'stable';
+      if (posChange > 2) { trendIcon = '↑'; trendClass = 'improving'; }
+      else if (posChange < -2) { trendIcon = '↓'; trendClass = 'declining'; }
+      
+      // Determine row border styling
+      let borderClass = '';
+      if (trendClass === 'declining') borderClass = 'kw-row-declining';
+      else if (trendClass === 'improving') borderClass = 'kw-row-improving';
+      
+      return `
+        <tr class="kw-row ${borderClass}" data-trend="${trendClass}" data-p1-no-clicks="${pos <= 10 && clicks === 0 ? 'true' : 'false'}">
+          <td class="kw-col-keyword">${esc(query)}</td>
+          <td class="kw-col-position">
+            <span class="kw-pos-value">${pos.toFixed(1)}</span>
+            <span class="kw-pos-trend">${trendIcon}</span>
+          </td>
+          <td class="kw-col-change ${posChange > 0 ? 'positive' : posChange < 0 ? 'negative' : ''}" title="Position change since last period">
+            ${posChange > 0 ? '+' : ''}${posChange.toFixed(1)}
+          </td>
+          <td class="kw-col-impressions">${impressions.toLocaleString()}</td>
+          <td class="kw-col-clicks">${clicks.toLocaleString()}</td>
+          <td class="kw-col-ctr">${formatCTR(ctr)}</td>
+          <td class="kw-col-intent">${kw.intent || kw.intentType || '—'}</td>
+          <td class="kw-col-action">
+            <button class="kw-optimize-btn" onclick="window.location.hash='#action'">Optimize →</button>
+          </td>
+        </tr>`;
+    }).join('');
+    
+    return `
+      <table class="kw-ranking-table" id="kw-table-${filterId}">
+        <thead>
+          <tr>
+            <th>Keyword</th>
+            <th>Position</th>
+            <th title="Change since last period">±</th>
+            <th>Impressions</th>
+            <th>Clicks</th>
+            <th>CTR</th>
+            <th>Intent</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows || '<tr><td colspan="8" class="empty">No keywords</td></tr>'}
+        </tbody>
+      </table>`;
+  };
 
   return `
     <details class="explore-card" open>
@@ -327,23 +355,52 @@ function buildKeywordSection(keywordTrends, siteStats) {
         <span class="ec-icon">📈</span>
         <div class="ec-info">
           <span class="ec-title">Keyword Ranking Trends</span>
-          <span class="ec-hook">${keywordTrends.total || 0} keywords tracked${keywordTrends.improving > 0 ? ' · ↑ ' + keywordTrends.improving + ' improving' : ''}${keywordTrends.declining > 0 ? ' · ↓ ' + keywordTrends.declining + ' declining' : ''}${strikingDistance.length > 0 ? ' · 🎯 ' + strikingDistance.length + ' almost page 1' : ''}</span>
+          <span class="ec-hook">${allKeywords.length} keywords · ↓ ${decl.length} declining · ↑ ${impr.length} improving · 🚨 ${p1NoClicks.length} page 1 no-click</span>
         </div>
         <span class="ec-chevron">▾</span>
       </summary>
       <div class="ec-body">
-        <div class="kt-chips">
-          <span class="kt-chip kt-improving">↑ ${keywordTrends.improving} improving</span>
-          <span class="kt-chip kt-stable">→ ${keywordTrends.stable} stable</span>
-          <span class="kt-chip kt-declining">↓ ${keywordTrends.declining} declining</span>
+        ${filterTabs}
+        
+        <div class="kw-table-wrapper" id="kw-table-all">
+          ${buildKeywordTable(allKeywords, 'all')}
         </div>
-        <div class="sparkline-container" id="explore-sparklines"></div>
-        ${topKwHtml}
-        ${strikingHtml}
-        ${hilcHtml}
+        
+        <div class="kw-table-wrapper" id="kw-table-declining" style="display:none;">
+          ${buildKeywordTable(decl, 'declining')}
+        </div>
+        
+        <div class="kw-table-wrapper" id="kw-table-improving" style="display:none;">
+          ${buildKeywordTable(impr, 'improving')}
+        </div>
+        
+        <div class="kw-table-wrapper kw-critical-view" id="kw-table-p1-no-clicks" style="display:none;">
+          <div class="kw-critical-header">
+            <span class="kw-critical-icon">🚨</span>
+            <span class="kw-critical-message"><strong>${p1NoClicks.length} keywords ranking on page 1</strong> but getting <strong>zero clicks</strong>. Your ranking is won but your snippet isn't convincing.</span>
+          </div>
+          ${buildKeywordTable(p1NoClicks, 'p1-no-clicks')}
+        </div>
+        
+        <script>
+          (function() {
+            const tabs = document.querySelectorAll('.kw-filter-btn');
+            tabs.forEach(tab => {
+              tab.addEventListener('click', function() {
+                const filterId = this.dataset.filter;
+                tabs.forEach(t => t.classList.remove('active'));
+                this.classList.add('active');
+                document.querySelectorAll('.kw-table-wrapper').forEach(w => w.style.display = 'none');
+                const target = document.getElementById('kw-table-' + filterId);
+                if (target) target.style.display = 'block';
+              });
+            });
+          })();
+        </script>
+        
         <div class="ec-so-what">
           <span class="ec-sw-icon">💡</span>
-          <span>Declining keywords mean users who used to find you are now finding competitors instead. They're not searching less — they're choosing someone else.</span>
+          <span><strong>Page 1 no-click keywords are your highest-priority fix:</strong> You've won the ranking battle, but your title/description isn't compelling enough to earn the click. Rewrite these snippets and you'll immediately see CTR lift.</span>
         </div>
       </div>
     </details>`;

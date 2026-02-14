@@ -2900,6 +2900,153 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
   color: var(--text-primary);
 }
 
+/* ─── Keyword Ranking Table ─── */
+.kw-filter-tabs {
+  display: flex;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-md);
+  flex-wrap: wrap;
+  font-size: var(--text-xsm);
+}
+.kw-filter-btn {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-xs) var(--space-sm);
+  color: var(--text-secondary);
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.kw-filter-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, var(--bg-secondary));
+}
+.kw-filter-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}
+.kw-ranking-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+.kw-ranking-table thead th {
+  background: var(--bg-secondary);
+  padding: var(--space-sm) var(--space-md);
+  text-align: left;
+  font-weight: 600;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-xsm);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.kw-row {
+  border-bottom: 1px solid var(--border);
+  transition: background-color 0.15s ease;
+}
+.kw-row:hover {
+  background: color-mix(in srgb, var(--text-primary) 3%, transparent);
+}
+.kw-row td {
+  padding: var(--space-sm) var(--space-md);
+  color: var(--text-primary);
+}
+.kw-row-declining {
+  border-left: 3px solid var(--danger);
+}
+.kw-row-declining td:first-child {
+  color: var(--danger);
+  font-weight: 600;
+}
+.kw-row-improving {
+  border-left: 3px solid var(--success);
+}
+.kw-row-improving td:first-child {
+  color: var(--success);
+  font-weight: 600;
+}
+.kw-col-keyword {
+  min-width: 150px;
+  font-weight: 500;
+}
+.kw-col-position {
+  text-align: center;
+  min-width: 80px;
+}
+.kw-col-change {
+  text-align: center;
+  min-width: 70px;
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+.kw-col-impressions {
+  text-align: right;
+  min-width: 90px;
+  font-family: var(--font-mono);
+}
+.kw-col-clicks {
+  text-align: right;
+  min-width: 70px;
+  font-family: var(--font-mono);
+}
+.kw-col-ctr {
+  text-align: right;
+  min-width: 70px;
+  font-family: var(--font-mono);
+}
+.kw-col-intent {
+  min-width: 100px;
+  text-align: center;
+}
+.kw-col-action {
+  text-align: center;
+  min-width: 120px;
+}
+.kw-optimize-btn {
+  background: none;
+  border: none;
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  transition: color 0.15s ease;
+}
+.kw-optimize-btn:hover {
+  color: var(--text-primary);
+}
+.kw-critical-view {
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--danger) 4%, var(--bg-card));
+  padding: var(--space-md);
+  margin-bottom: var(--space-md);
+}
+.kw-critical-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-sm);
+  font-weight: 700;
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+.kw-critical-icon {
+  font-size: 1.2em;
+  line-height: 1;
+}
+.kw-critical-message {
+  font-size: var(--text-xsm);
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
 /* ─── Explore Header ─── */
 .explore-header {
   margin-bottom: var(--space-lg);

@@ -1,0 +1,429 @@
+﻿   1   0 
+   2   0   // ΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉ  
+   3   0   // EXPLORE CHARTS
+   4   0   // ΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉ
+   5   0 
+   6   0   // ΓöÇΓöÇ Country code mapping ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
+   7   0   var COUNTRY_NAMES = {
+   8   0     usa:'United States',gbr:'United Kingdom',can:'Canada',aus:'Australia',deu:'Germany',
+   9   0     fra:'France',jpn:'Japan',bra:'Brazil',ind:'India',nld:'Netherlands',ita:'Italy',
+  10   0     esp:'Spain',mex:'Mexico',kor:'South Korea',idn:'Indonesia',tur:'Turkey',phl:'Philippines',
+  11   0     tha:'Thailand',vnm:'Vietnam',pol:'Poland',arg:'Argentina',col:'Colombia',zaf:'South Africa',
+  12   0     chn:'China',twn:'Taiwan',hkg:'Hong Kong',sgp:'Singapore',mys:'Malaysia',swe:'Sweden',
+  13   0     nor:'Norway',dnk:'Denmark',fin:'Finland',bel:'Belgium',aut:'Austria',che:'Switzerland',
+  14   0     irl:'Ireland',prt:'Portugal',cze:'Czechia',rou:'Romania',hun:'Hungary',grc:'Greece',
+  15   0     isr:'Israel',are:'United Arab Emirates',sau:'Saudi Arabia',egy:'Egypt',nga:'Nigeria',
+  16   0     ken:'Kenya',pak:'Pakistan',bgd:'Bangladesh',lka:'Sri Lanka',nzl:'New Zealand',
+  17   0     chl:'Chile',per:'Peru',ukr:'Ukraine',rus:'Russia',bgr:'Bulgaria',hrv:'Croatia',
+  18   0     srb:'Serbia',svk:'Slovakia',svn:'Slovenia',ltu:'Lithuania',lva:'Latvia',est:'Estonia'
+  19   0   };
+  20   0 
+  21   0   function countryName(code) {
+  22   0     if (!code) return 'Unknown';
+  23   0     var lower = code.toLowerCase();
+  24   0     return COUNTRY_NAMES[lower] || code.toUpperCase();
+  25   0   }
+  26   0 
+  27   0   window.forceRerenderExploreCharts = function() {
+  28   0     window.__exploreLoaded = false;
+  29   0     window.__lastExploreDataHash = null;
+  30   0     renderExploreCharts();
+  31   0     window.__exploreLoaded = true;
+  32   0   };
+  33   0 
+  34   0   window.filterExplore = function(severity, btn) {
+  35   0     document.querySelectorAll('.explore-filter-bar .filter-btn[data-type="severity"]').forEach(function(b) { b.classList.remove('active'); });
+  36   0     btn.classList.add('active');
+  37   0     applyExploreFilters();
+  38   0   };
+  39   0 
+  40   0   var activeStatusFilter = 'all';
+  41   0 
+  42   0   window.filterExploreStatus = function(status, btn) {
+  43   0     document.querySelectorAll('.explore-filter-bar .filter-btn[data-type="status"]').forEach(function(b) { b.classList.remove('active'); });
+  44   0     if (activeStatusFilter === status) {
+  45   0       activeStatusFilter = 'all';
+  46   0     } else {
+  47   0       activeStatusFilter = status;
+  48   0       btn.classList.add('active');
+  49   0     }
+  50   0     applyExploreFilters();
+  51   0   };
+  52   0 
+  53   0   window.searchExplore = function(text) {
+  54   0     var q = (text || '').toLowerCase();
+  55   0     document.querySelectorAll('.explore-row').forEach(function(row) {
+  56   0       var title = (row.querySelector('.er-title')?.textContent || '').toLowerCase();
+  57   0       if (!q || title.indexOf(q) >= 0) {
+  58   0         row.dataset.searchHidden = '';
+  59   0       } else {
+  60   0         row.dataset.searchHidden = 'true';
+  61   0       }
+  62   0     });
+  63   0     applyExploreFilters();
+  64   0   };
+  65   0 
+  66   0   function applyExploreFilters() {
+  67   0     var sevFilter = 'all';
+  68   0     var activeSevBtn = document.querySelector('.explore-filter-bar .filter-btn[data-type="severity"].active');
+  69   0     if (activeSevBtn) sevFilter = activeSevBtn.dataset.filter;
+  70   0 
+  71   0     document.querySelectorAll('.explore-row').forEach(function(row) {
+  72   0       var sevOk = sevFilter === 'all' || row.dataset.severity === sevFilter;
+  73   0       var statOk = activeStatusFilter === 'all' || row.dataset.status === activeStatusFilter;
+  74   0       var searchOk = row.dataset.searchHidden !== 'true';
+  75   0       row.style.display = (sevOk && statOk && searchOk) ? '' : 'none';
+  76   0     });
+  77   0   }
+  78   0 
+  79   0   function renderExploreCharts() {
+  80   0     // Sparklines
+  81   0     var sparklines = D.sparklines || {};
+  82   0     var sparkKws = sparklines.sparklines || sparklines.keywords || [];
+  83   0     var sparkContainer = document.getElementById('explore-sparklines');
+  84   0     if (sparkContainer) {
+  85   0       if (sparkKws.length === 0) {
+  86   0         sparkContainer.innerHTML = '<p class="empty-state">No keyword trend data yet.</p>';
+  87   0       } else {
+  88   0         var html = '<div class="sparkline-grid">';
+  89   0         sparkKws.forEach(function(kw) {
+  90   0           var dir = kw.direction || 'stable';
+  91   0           var dirClass = dir === 'improving' ? 'spark-up' : dir === 'declining' ? 'spark-down' : 'spark-stable';
+  92   0           var dirIcon = dir === 'improving' ? 'Γåæ' : dir === 'declining' ? 'Γåô' : 'ΓåÆ';
+  93   0           var positions = kw.positions || kw.values || [];
+  94   0           var current = positions.length > 0 ? positions[positions.length - 1] : null;
+  95   0           // Mini SVG sparkline
+  96   0           var miniSvg = '';
+  97   0           if (positions.length >= 2) {
+  98   0             var minV = Math.min.apply(null, positions);
+  99   0             var maxV = Math.max.apply(null, positions);
+ 100   0             var range = maxV - minV || 1;
+ 101   0             var sw = 80, sh = 24;
+ 102   0             var pts = positions.map(function(v, i) {
+ 103   0               return (i / (positions.length - 1) * sw).toFixed(1) + ',' + (sh - (v - minV) / range * sh).toFixed(1);
+ 104   0             }).join(' ');
+ 105   0             var lineColor = dir === 'improving' ? 'var(--success)' : dir === 'declining' ? 'var(--sev-critical)' : 'var(--text-tertiary)';
+ 106   0             miniSvg = '<svg viewBox="0 0 ' + sw + ' ' + sh + '" class="spark-svg"><polyline points="' + pts + '" fill="none" stroke="' + lineColor + '" stroke-width="1.5"/>';
+ 107   0             
+ 108   0             // Action markers
+ 109   0             var kwName = (kw.query || kw.keyword || '').toLowerCase();
+ 110   0             var events = D.actionEvents || [];
+ 111   0             var dates = kw.dates || [];
+ 112   0             events.forEach(function(evt) {
+ 113   0               if (!evt.keywords) return;
+ 114   0               var match = evt.keywords.some(function(k) { return k.toLowerCase() === kwName; });
+ 115   0               if (!match) return;
+ 116   0               var evtIdx = -1;
+ 117   0               if (dates.length > 0) {
+ 118   0                 for (var di = 0; di < dates.length; di++) {
+ 119   0                   if (dates[di] >= evt.date) { evtIdx = di; break; }
+ 120   0                 }
+ 121   0                 if (evtIdx < 0) evtIdx = dates.length - 1;
+ 122   0               } else {
+ 123   0                 evtIdx = Math.floor(positions.length * 0.7);
+ 124   0               }
+ 125   0               if (evtIdx >= 0 && evtIdx < positions.length) {
+ 126   0                 var mx = (evtIdx / (positions.length - 1) * sw);
+ 127   0                 var my = (sh - (positions[evtIdx] - minV) / range * sh);
+ 128   0                 miniSvg += '<circle cx="' + mx.toFixed(1) + '" cy="' + my.toFixed(1) + '" r="3" fill="var(--accent)" stroke="#fff" stroke-width="1"><title>Action: ' + escH(evt.title) + '</title></circle>';
+ 129   0               }
+ 130   0             });
+ 131   0             miniSvg += '</svg>';
+ 132   0           }
+ 133   0           html += '<div class="spark-card ' + dirClass + '">';
+ 134   0           html += '<div class="spark-kw">' + escH(kw.query || kw.keyword || '') + '</div>';
+ 135   0           html += '<div class="spark-middle">' + miniSvg + '</div>';
+ 136   0           html += '<div class="spark-pos">' + (current !== null ? current.toFixed(1) : 'ΓÇö') + ' <span class="spark-dir">' + dirIcon + '</span></div>';
+ 137   0           html += '</div>';
+ 138   0         });
+ 139   0         html += '</div>';
+ 140   0         sparkContainer.innerHTML = html;
+ 141   0       }
+ 142   0     }
+ 143   0 
+ 144   0     // Enhanced Keyword Opportunity Map (SVG)
+ 145   0     var scatter = D.scatter || {};
+ 146   0     var points = scatter.points || [];
+ 147   0     var container = document.getElementById('keyword-opportunity-chart');
+ 148   0     if (!container) return;
+ 149   0     
+ 150   0     if (points.length === 0) {
+ 151   0       container.innerHTML = '<p class="empty-state">No keyword data yet. Run an analysis first.</p>';
+ 152   0     } else {
+ 153   0       var w = 800, h = 500, pad = 60;
+ 154   0       var maxImp = Math.max.apply(null, points.map(function(p) { return p.x; })) || 100;
+ 155   0       var maxPos = Math.max.apply(null, points.map(function(p) { return p.y; })) || 50;
+ 156   0       
+ 157   0       var svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:500px">';
+ 158   0       
+ 159   0       // Quadrant lines
+ 160   0       var midX = pad + (w - pad * 2) / 2;
+ 161   0       var midY = pad + (h - pad * 2) / 2;
+ 162   0       svg += '<line x1="' + midX + '" y1="' + pad + '" x2="' + midX + '" y2="' + (h - pad) + '" stroke="var(--border)" stroke-width="1" stroke-dasharray="4"/>';
+ 163   0       svg += '<line x1="' + pad + '" y1="' + midY + '" x2="' + (w - pad) + '" y2="' + midY + '" stroke="var(--border)" stroke-width="1" stroke-dasharray="4"/>';
+ 164   0       
+ 165   0       // Axes
+ 166   0       svg += '<line x1="' + pad + '" y1="' + (h - pad) + '" x2="' + (w - pad) + '" y2="' + (h - pad) + '" stroke="var(--text-secondary)" stroke-width="1"/>';
+ 167   0       svg += '<line x1="' + pad + '" y1="' + pad + '" x2="' + pad + '" y2="' + (h - pad) + '" stroke="var(--text-secondary)" stroke-width="1"/>';
+ 168   0       
+ 169   0       // Axis labels
+ 170   0       svg += '<text x="' + (w / 2) + '" y="' + (h - 15) + '" text-anchor="middle" fill="var(--text-secondary)" font-size="12">Impressions ΓåÆ</text>';
+ 171   0       svg += '<text x="15" y="' + (h / 2) + '" text-anchor="middle" fill="var(--text-secondary)" font-size="12" transform="rotate(-90 15 ' + (h / 2) + ')">Position Γåô</text>';
+ 172   0       
+ 173   0       // Grid lines
+ 174   0       for (var i = 1; i < 4; i++) {
+ 175   0         var gx = pad + (i * (w - pad * 2) / 4);
+ 176   0         var gy = pad + (i * (h - pad * 2) / 4);
+ 177   0         svg += '<line x1="' + gx + '" y1="' + pad + '" x2="' + gx + '" y2="' + (h - pad) + '" stroke="var(--border)" stroke-width="0.5" opacity="0.3"/>';
+ 178   0         svg += '<line x1="' + pad + '" y1="' + gy + '" x2="' + (w - pad) + '" y2="' + gy + '" stroke="var(--border)" stroke-width="0.5" opacity="0.3"/>';
+ 179   0       }
+ 180   0       
+ 181   0       // Points with interactivity
+ 182   0       points.forEach(function(p, index) {
+ 183   0         var x = pad + ((p.x / maxImp) * (w - pad * 2));
+ 184   0         var y = h - pad - ((p.y / maxPos) * (h - pad * 2));
+ 185   0         var col = p.y <= 3 ? 'var(--success)' : p.y <= 10 ? 'var(--sev-medium)' : p.y <= 20 ? 'var(--sev-high)' : 'var(--sev-critical)';
+ 186   0         var r = Math.max(6, Math.min(16, 6 + (p.x / maxImp) * 10));
+ 187   0         
+ 188   0         // Clickable circle with data attributes
+ 189   0         svg += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + r.toFixed(1) + '" fill="' + col + '" opacity="0.8" class="kom-point" data-index="' + index + '" data-keyword="' + escH(p.keyword || '') + '" data-position="' + (p.y || 0).toFixed(1) + '" data-impressions="' + (p.x || 0) + '" data-clicks="' + (p.clicks || 0) + '" data-ctr="' + ((p.ctr || 0) * 100).toFixed(1) + '" style="cursor:pointer"><title>' + escH(p.keyword || '') + ' ΓÇö Pos: ' + (p.y || 0).toFixed(1) + ', Imp: ' + (p.x || 0) + '</title></circle>';
+ 190   0       });
+ 191   0       
+ 192   0       // Callout annotations for top opportunities (bottom-right)
+ 193   0       var topOpportunities = points
+ 194   0         .filter(function(p) { return p.x > maxImp * 0.3 && p.y > maxPos * 0.3; })
+ 195   0         .sort(function(a, b) { return (b.x * b.y) - (a.x * a.y); })
+ 196   0         .slice(0, 3);
+ 197   0       
+ 198   0       topOpportunities.forEach(function(p, i) {
+ 199   0         var x = pad + ((p.x / maxImp) * (w - pad * 2));
+ 200   0         var y = h - pad - ((p.y / maxPos) * (h - pad * 2));
+ 201   0         var offsetX = i === 0 ? 30 : i === 1 ? -30 : 0;
+ 202   0         var offsetY = i === 0 ? -20 : i === 1 ? -20 : -40;
+ 203   0         
+ 204   0         // Callout line
+ 205   0         svg += '<line x1="' + x + '" y1="' + y + '" x2="' + (x + offsetX) + '" y2="' + (y + offsetY) + '" stroke="var(--accent)" stroke-width="2" marker-end="url(#arrowhead)"/>';
+ 206   0         
+ 207   0         // Callout text
+ 208   0         svg += '<text x="' + (x + offsetX + 5) + '" y="' + (y + offsetY - 5) + '" fill="var(--accent)" font-size="11" font-weight="bold">Start here</text>';
+ 209   0       });
+ 210   0       
+ 211   0       // Arrow marker for callouts
+ 212   0       svg += '<defs><marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="var(--accent)"/></marker></defs>';
+ 213   0       
+ 214   0       svg += '</svg>';
+ 215   0       container.innerHTML = svg;
+ 216   0       
+ 217   0       // Add click handlers for interactivity
+ 218   0       var svgElement = container.querySelector('svg');
+ 219   0       if (svgElement) {
+ 220   0         var circles = svgElement.querySelectorAll('circle[data-keyword]');
+ 221   0         circles.forEach(function(circle) {
+ 222   0         circle.addEventListener('click', function() {
+ 223   0           var keyword = this.getAttribute('data-keyword');
+ 224   0           var position = this.getAttribute('data-position');
+ 225   0           var impressions = this.getAttribute('data-impressions');
+ 226   0           var clicks = this.getAttribute('data-clicks');
+ 227   0           var ctr = this.getAttribute('data-ctr');
+ 228   0           
+ 229   0           // Create modal
+ 230   0           var modal = document.createElement('div');
+ 231   0           modal.className = 'kom-modal-overlay';
+ 232   0           modal.innerHTML = '<div class="kom-modal">' +
+ 233   0             '<div class="kom-modal-header">' +
+ 234   0               '<h3>' + escH(keyword) + '</h3>' +
+ 235   0               '<button class="kom-modal-close">&times;</button>' +
+ 236   0             '</div>' +
+ 237   0             '<div class="kom-modal-body">' +
+ 238   0               '<div class="kom-modal-stat">' +
+ 239   0                 '<span class="kom-modal-label">Current Position:</span>' +
+ 240   0                 '<span class="kom-modal-value">' + position + '</span>' +
+ 241   0               '</div>' +
+ 242   0               '<div class="kom-modal-stat">' +
+ 243   0                 '<span class="kom-modal-label">Impressions:</span>' +
+ 244   0                 '<span class="kom-modal-value">' + parseInt(impressions).toLocaleString() + '</span>' +
+ 245   0               '</div>' +
+ 246   0               '<div class="kom-modal-stat">' +
+ 247   0                 '<span class="kom-modal-label">Clicks:</span>' +
+ 248   0                 '<span class="kom-modal-value">' + clicks + '</span>' +
+ 249   0               '</div>' +
+ 250   0               '<div class="kom-modal-stat">' +
+ 251   0                 '<span class="kom-modal-label">CTR:</span>' +
+ 252   0                 '<span class="kom-modal-value">' + ctr + '%</span>' +
+ 253   0               '</div>' +
+ 254   0             '</div>' +
+ 255   0             '<div class="kom-modal-footer">' +
+ 256   0               '<button class="kom-modal-action" onclick="window.location.hash=' + "'#action'" + '">Optimize this keyword ΓåÆ</button>' +
+ 257   0             '</div>' +
+ 258   0           '</div>';
+ 259   0           
+ 260   0           document.body.appendChild(modal);
+ 261   0           
+ 262   0           // Close modal handlers
+ 263   0           modal.querySelector('.kom-modal-close').addEventListener('click', function() {
+ 264   0             document.body.removeChild(modal);
+ 265   0           });
+ 266   0           modal.addEventListener('click', function(e) {
+ 267   0             if (e.target === modal) {
+ 268   0               document.body.removeChild(modal);
+ 269   0             }
+ 270   0           });
+ 271   0         });
+ 272   0       });
+ 273   0     }
+ 274   0 
+ 275   0     // Geo table
+ 276   0     var geo = D.geo || {};
+ 277   0     var geoRows = geo.rows || [];
+ 278   0     var geoContainer = document.getElementById('explore-geo');
+ 279   0     if (geoRows.length === 0) {
+ 280   0       geoContainer.innerHTML = '<p class="empty-state">No geographic data available.</p>';
+ 281   0     } else {
+ 282   0       var table = '<table class="geo-table"><thead><tr><th>Country</th><th>Clicks</th><th>Impressions</th><th>CTR</th><th>Position</th></tr></thead><tbody>';
+ 283   0       geoRows.slice(0, 15).forEach(function(c) {
+ 284   0         table += '<tr><td>' + escH(countryName(c.country)) + '</td><td>' + (c.clicks || 0) + '</td><td>' + (c.impressions || 0).toLocaleString() + '</td><td>' + ((c.avgCTR || 0) * 100).toFixed(1) + '%</td><td>' + (c.avgPosition || 0).toFixed(1) + '</td></tr>';
+ 285   0       });
+ 286   0       table += '</tbody></table>';
+ 287   0       geoContainer.innerHTML = table;
+ 288   0     }
+ 289   0 
+ 290   0     // KPI Trend Chart
+ 291   0     var trend = D.kpiTrend;
+ 292   0     if (trend && trend.hasData && trend.days && trend.days.length >= 2) {
+ 293   0       var kpiContainer = document.getElementById('kpi-trend-chart');
+ 294   0       if (kpiContainer) {
+ 295   0         var days = trend.days;
+ 296   0         var w = 600, h = 140, pad = 30;
+ 297   0         var maxClicks = Math.max.apply(null, days.map(function(d) { return d.clicks; })) || 1;
+ 298   0         var maxImpDiv = Math.max.apply(null, days.map(function(d) { return d.impressions / 10; })) || 1;
+ 299   0         var maxY = Math.max(maxClicks, maxImpDiv);
+ 300   0 
+ 301   0         var kpiSvg = '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:auto">';
+ 302   0         // Grid lines
+ 303   0         for (var g = 0; g <= 3; g++) {
+ 304   0           var gy = pad + ((h - pad * 2) * (1 - g / 3));
+ 305   0           kpiSvg += '<line x1="' + pad + '" y1="' + gy.toFixed(1) + '" x2="' + (w - 10) + '" y2="' + gy.toFixed(1) + '" stroke="var(--border)" stroke-dasharray="3"/>';
+ 306   0           kpiSvg += '<text x="' + (pad - 4) + '" y="' + (gy + 4).toFixed(1) + '" text-anchor="end" fill="var(--text-tertiary)" font-size="9">' + Math.round(maxY * g / 3) + '</text>';
+ 307   0         }
+ 308   0 
+ 309   0         // Click line
+ 310   0         var clickPoints = days.map(function(d, i) {
+ 311   0           var x = pad + (i / (days.length - 1)) * (w - pad - 10);
+ 312   0           var y = pad + (h - pad * 2) * (1 - d.clicks / maxY);
+ 313   0           return x.toFixed(1) + ',' + y.toFixed(1);
+ 314   0         }).join(' ');
+ 315   0         kpiSvg += '<polyline points="' + clickPoints + '" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+ 316   0 
+ 317   0         // Impressions/10 line
+ 318   0         var impPoints = days.map(function(d, i) {
+ 319   0           var x = pad + (i / (days.length - 1)) * (w - pad - 10);
+ 320   0           var y = pad + (h - pad * 2) * (1 - (d.impressions / 10) / maxY);
+ 321   0           return x.toFixed(1) + ',' + y.toFixed(1);
+ 322   0         }).join(' ');
+ 323   0         kpiSvg += '<polyline points="' + impPoints + '" fill="none" stroke="var(--sev-medium)" stroke-width="1.5" stroke-dasharray="4" stroke-linecap="round" stroke-linejoin="round" opacity="0.7"/>';
+ 324   0 
+ 325   0         // Date labels (first, middle, last)
+ 326   0         var dateIdxs = [0, Math.floor(days.length / 2), days.length - 1];
+ 327   0         dateIdxs.forEach(function(idx) {
+ 328   0           var x = pad + (idx / (days.length - 1)) * (w - pad - 10);
+ 329   0           var label = days[idx].date.replace(/^\d{4}-/, '');
+ 330   0           kpiSvg += '<text x="' + x.toFixed(1) + '" y="' + (h - 4) + '" text-anchor="middle" fill="var(--text-tertiary)" font-size="9">' + label + '</text>';
+ 331   0         });
+ 332   0 
+ 333   0         // Action event markers on KPI trend
+ 334   0         var events = D.actionEvents || [];
+ 335   0         events.forEach(function(evt) {
+ 336   0           for (var ei = 0; ei < days.length; ei++) {
+ 337   0             if (days[ei].date === evt.date) {
+ 338   0               var ex = pad + (ei / (days.length - 1)) * (w - pad - 10);
+ 339   0               kpiSvg += '<line x1="' + ex.toFixed(1) + '" y1="' + pad + '" x2="' + ex.toFixed(1) + '" y2="' + (h - pad) + '" stroke="var(--accent)" stroke-width="1" stroke-dasharray="2" opacity="0.5"/>';
+ 340   0               kpiSvg += '<circle cx="' + ex.toFixed(1) + '" cy="' + (pad - 5) + '" r="4" fill="var(--accent)"><title>' + escH(evt.title) + '</title></circle>';
+ 341   0               break;
+ 342   0             }
+ 343   0           }
+ 344   0         });
+ 345   0 
+ 346   0         kpiSvg += '</svg>';
+ 347   0         kpiContainer.innerHTML = kpiSvg;
+ 348   0       }
+ 349   0     }
+ 350   0 
+ 351   0     // Explore trend chart (reuses kpiTrend data)
+ 352   0     if (trend && trend.hasData && trend.days && trend.days.length >= 3) {
+ 353   0       var exploreTrendContainer = document.getElementById('explore-trend-chart');
+ 354   0       if (exploreTrendContainer) {
+ 355   0         var days = trend.days;
+ 356   0         var w = 600, h = 180, pad = 30;
+ 357   0         var maxClicks = Math.max.apply(null, days.map(function(d) { return d.clicks; })) || 1;
+ 358   0         var maxImpDiv = Math.max.apply(null, days.map(function(d) { return d.impressions / 10; })) || 1;
+ 359   0         var maxY = Math.max(maxClicks, maxImpDiv);
+ 360   0 
+ 361   0         var exploreSvg = '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:auto" role="img" aria-label="Traffic trend chart for Explore tab">';
+ 362   0 
+ 363   0         // Area fill gradient
+ 364   0         exploreSvg += '<defs><linearGradient id="etg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--accent)" stop-opacity="0.12"/><stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>';
+ 365   0 
+ 366   0         // Grid lines
+ 367   0         for (var g = 0; g <= 4; g++) {
+ 368   0           var gy = pad + ((h - pad * 2) * (1 - g / 4));
+ 369   0           exploreSvg += '<line x1="' + pad + '" y1="' + gy.toFixed(1) + '" x2="' + (w - 10) + '" y2="' + gy.toFixed(1) + '" stroke="var(--border)" stroke-dasharray="3"/>';
+ 370   0           exploreSvg += '<text x="' + (pad - 4) + '" y="' + (gy + 4).toFixed(1) + '" text-anchor="end" fill="var(--text-tertiary)" font-size="9">' + Math.round(maxY * g / 4) + '</text>';
+ 371   0         }
+ 372   0 
+ 373   0         // Click area + line
+ 374   0         var clickPts = [];
+ 375   0         var clickCoords = [];
+ 376   0         days.forEach(function(d, i) {
+ 377   0           var x = pad + (i / (days.length - 1)) * (w - pad - 10);
+ 378   0           var y = pad + (h - pad * 2) * (1 - d.clicks / maxY);
+ 379   0           clickPts.push(x.toFixed(1) + ',' + y.toFixed(1));
+ 380   0           clickCoords.push({ x: x, y: y, date: d.date, clicks: d.clicks, impressions: d.impressions });
+ 381   0         });
+ 382   0         exploreSvg += '<polygon points="' + pad + ',' + (h - pad) + ' ' + clickPts.join(' ') + ' ' + (pad + (w - pad - 10) * ((days.length - 1) / (days.length - 1))) + ',' + (h - pad) + '" fill="url(#etg)"/>';
+ 383   0         exploreSvg += '<polyline points="' + clickPts.join(' ') + '" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+ 384   0 
+ 385   0         // Impressions/10 line
+ 386   0         var impPoints = days.map(function(d, i) {
+ 387   0           var x = pad + (i / (days.length - 1)) * (w - pad - 10);
+ 388   0           var y = pad + (h - pad * 2) * (1 - (d.impressions / 10) / maxY);
+ 389   0           return x.toFixed(1) + ',' + y.toFixed(1);
+ 390   0         }).join(' ');
+ 391   0         exploreSvg += '<polyline points="' + impPoints + '" fill="none" stroke="var(--sev-medium)" stroke-width="1.5" stroke-dasharray="4" stroke-linecap="round" stroke-linejoin="round" opacity="0.7"/>';
+ 392   0 
+ 393   0         // Date labels
+ 394   0         var dateIdxs = [0, Math.floor(days.length / 4), Math.floor(days.length / 2), Math.floor(days.length * 3 / 4), days.length - 1];
+ 395   0         dateIdxs.forEach(function(idx) {
+ 396   0           if (idx >= days.length) return;
+ 397   0           var x = pad + (idx / (days.length - 1)) * (w - pad - 10);
+ 398   0           var label = days[idx].date.replace(/^\d{4}-/, '');
+ 399   0           exploreSvg += '<text x="' + x.toFixed(1) + '" y="' + (h - 4) + '" text-anchor="middle" fill="var(--text-tertiary)" font-size="9">' + label + '</text>';
+ 400   0         });
+ 401   0 
+ 402   0         // Hover dots
+ 403   0         clickCoords.forEach(function(pt) {
+ 404   0           var dateLabel = pt.date.replace(/^\d{4}-/, '');
+ 405   0           exploreSvg += '<circle cx="' + pt.x.toFixed(1) + '" cy="' + pt.y.toFixed(1) + '" r="6" fill="transparent" class="trend-hover-dot">';
+ 406   0           exploreSvg += '<title>' + dateLabel + ': ' + pt.clicks + ' clicks, ' + pt.impressions + ' impressions</title>';
+ 407   0           exploreSvg += '</circle>';
+ 408   0         });
+ 409   0 
+ 410   0         // Action event markers
+ 411   0         var events = D.actionEvents || [];
+ 412   0         events.forEach(function(evt) {
+ 413   0           for (var ei = 0; ei < days.length; ei++) {
+ 414   0             if (days[ei].date === evt.date) {
+ 415   0               var ex = pad + (ei / (days.length - 1)) * (w - pad - 10);
+ 416   0               exploreSvg += '<line x1="' + ex.toFixed(1) + '" y1="' + pad + '" x2="' + ex.toFixed(1) + '" y2="' + (h - pad) + '" stroke="var(--accent)" stroke-width="1" stroke-dasharray="2" opacity="0.5"/>';
+ 417   0               exploreSvg += '<circle cx="' + ex.toFixed(1) + '" cy="' + (pad - 5) + '" r="4" fill="var(--accent)"><title>' + escH(evt.title) + '</title></circle>';
+ 418   0               break;
+ 419   0             }
+ 420   0           }
+ 421   0         });
+ 422   0 
+ 423   0         exploreSvg += '</svg>';
+ 424   0         exploreTrendContainer.innerHTML = exploreSvg;
+ 425   0       }
+ 426   0     }
+ 427   0   }
+ 428   0 
+FINAL depth for explore-charts.mjs = 0
