@@ -754,31 +754,132 @@ export function getCockpitJS() {
       }
     }
 
-    // Scatter plot (SVG)
+    // Enhanced Keyword Opportunity Map (SVG)
     var scatter = D.scatter || {};
     var points = scatter.points || [];
-    var container = document.getElementById('explore-scatter');
+    var container = document.getElementById('keyword-opportunity-chart');
+    if (!container) return; // New chart not present yet
+    
     if (points.length === 0) {
       container.innerHTML = '<p class="empty-state">No keyword data yet. Run an analysis first.</p>';
     } else {
-      var w = 700, h = 400, pad = 50;
+      var w = 800, h = 500, pad = 60;
       var maxImp = Math.max.apply(null, points.map(function(p) { return p.x; })) || 100;
-      var maxPos = Math.min.apply(null, points.map(function(p) { return p.y; })) || 1;
-      var svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:auto">';
+      var maxPos = Math.max.apply(null, points.map(function(p) { return p.y; })) || 50;
+      
+      var svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:500px">';
+      
+      // Quadrant lines
+      var midX = pad + (w - pad * 2) / 2;
+      var midY = pad + (h - pad * 2) / 2;
+      svg += '<line x1="' + midX + '" y1="' + pad + '" x2="' + midX + '" y2="' + (h - pad) + '" stroke="var(--border)" stroke-width="1" stroke-dasharray="4"/>';
+      svg += '<line x1="' + pad + '" y1="' + midY + '" x2="' + (w - pad) + '" y2="' + midY + '" stroke="var(--border)" stroke-width="1" stroke-dasharray="4"/>';
+      
       // Axes
-      svg += '<line x1="' + pad + '" y1="' + (h - pad) + '" x2="' + (w - 20) + '" y2="' + (h - pad) + '" stroke="var(--border)" stroke-width="1"/>';
-      svg += '<line x1="' + pad + '" y1="20" x2="' + pad + '" y2="' + (h - pad) + '" stroke="var(--border)" stroke-width="1"/>';
-      svg += '<text x="' + (w / 2) + '" y="' + (h - 8) + '" text-anchor="middle" fill="var(--text-tertiary)" font-size="11">Impressions</text>';
-      svg += '<text x="14" y="' + (h / 2) + '" text-anchor="middle" fill="var(--text-tertiary)" font-size="11" transform="rotate(-90 14 ' + (h / 2) + ')">Position</text>';
-      points.forEach(function(p) {
-        var x = pad + ((p.x / maxImp) * (w - pad - 30));
-        var y = 30 + ((p.y / 50) * (h - pad - 40));
+      svg += '<line x1="' + pad + '" y1="' + (h - pad) + '" x2="' + (w - pad) + '" y2="' + (h - pad) + '" stroke="var(--text-secondary)" stroke-width="1"/>';
+      svg += '<line x1="' + pad + '" y1="' + pad + '" x2="' + pad + '" y2="' + (h - pad) + '" stroke="var(--text-secondary)" stroke-width="1"/>';
+      
+      // Axis labels
+      svg += '<text x="' + (w / 2) + '" y="' + (h - 15) + '" text-anchor="middle" fill="var(--text-secondary)" font-size="12">Impressions →</text>';
+      svg += '<text x="15" y="' + (h / 2) + '" text-anchor="middle" fill="var(--text-secondary)" font-size="12" transform="rotate(-90 15 ' + (h / 2) + ')">Position ↓</text>';
+      
+      // Grid lines
+      for (var i = 1; i < 4; i++) {
+        var gx = pad + (i * (w - pad * 2) / 4);
+        var gy = pad + (i * (h - pad * 2) / 4);
+        svg += '<line x1="' + gx + '" y1="' + pad + '" x2="' + gx + '" y2="' + (h - pad) + '" stroke="var(--border)" stroke-width="0.5" opacity="0.3"/>';
+        svg += '<line x1="' + pad + '" y1="' + gy + '" x2="' + (w - pad) + '" y2="' + gy + '" stroke="var(--border)" stroke-width="0.5" opacity="0.3"/>';
+      }
+      
+      // Points with interactivity
+      points.forEach(function(p, index) {
+        var x = pad + ((p.x / maxImp) * (w - pad * 2));
+        var y = h - pad - ((p.y / maxPos) * (h - pad * 2));
         var col = p.y <= 3 ? 'var(--success)' : p.y <= 10 ? 'var(--sev-medium)' : p.y <= 20 ? 'var(--sev-high)' : 'var(--sev-critical)';
-        var r = Math.max(4, Math.min(10, p.x / maxImp * 12));
-        svg += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + r.toFixed(1) + '" fill="' + col + '" opacity="0.65"><title>' + escH(p.keyword || '') + ' — Pos: ' + (p.y || 0).toFixed(1) + ', Imp: ' + (p.x || 0) + '</title></circle>';
+        var r = Math.max(6, Math.min(16, 6 + (p.x / maxImp) * 10));
+        
+        // Clickable circle with data attributes
+        svg += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + r.toFixed(1) + '" fill="' + col + '" opacity="0.8" class="kom-point" data-index="' + index + '" data-keyword="' + escH(p.keyword || '') + '" data-position="' + (p.y || 0).toFixed(1) + '" data-impressions="' + (p.x || 0) + '" data-clicks="' + (p.clicks || 0) + '" data-ctr="' + ((p.ctr || 0) * 100).toFixed(1) + '" style="cursor:pointer"><title>' + escH(p.keyword || '') + ' — Pos: ' + (p.y || 0).toFixed(1) + ', Imp: ' + (p.x || 0) + '</title></circle>';
       });
+      
+      // Callout annotations for top opportunities (bottom-right)
+      var topOpportunities = points
+        .filter(function(p) { return p.x > maxImp * 0.3 && p.y > maxPos * 0.3; }) // Bottom-right quadrant
+        .sort(function(a, b) { return (b.x * b.y) - (a.x * a.y); }) // Sort by opportunity score
+        .slice(0, 3);
+      
+      topOpportunities.forEach(function(p, i) {
+        var x = pad + ((p.x / maxImp) * (w - pad * 2));
+        var y = h - pad - ((p.y / maxPos) * (h - pad * 2));
+        var offsetX = i === 0 ? 30 : i === 1 ? -30 : 0;
+        var offsetY = i === 0 ? -20 : i === 1 ? -20 : -40;
+        
+        // Callout line
+        svg += '<line x1="' + x + '" y1="' + y + '" x2="' + (x + offsetX) + '" y2="' + (y + offsetY) + '" stroke="var(--accent)" stroke-width="2" marker-end="url(#arrowhead)"/>';
+        
+        // Callout text
+        svg += '<text x="' + (x + offsetX + 5) + '" y="' + (y + offsetY - 5) + '" fill="var(--accent)" font-size="11" font-weight="bold">Start here</text>';
+      });
+      
+      // Arrow marker for callouts
+      svg += '<defs><marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="var(--accent)"/></marker></defs>';
+      
       svg += '</svg>';
       container.innerHTML = svg;
+      
+      // Add click handlers for interactivity
+      container.querySelectorAll('.kom-point').forEach(function(circle) {
+        circle.addEventListener('click', function() {
+          var keyword = this.getAttribute('data-keyword');
+          var position = this.getAttribute('data-position');
+          var impressions = this.getAttribute('data-impressions');
+          var clicks = this.getAttribute('data-clicks');
+          var ctr = this.getAttribute('data-ctr');
+          
+          // Create modal
+          var modal = document.createElement('div');
+          modal.className = 'kom-modal-overlay';
+          modal.innerHTML = '<div class="kom-modal">' +
+            '<div class="kom-modal-header">' +
+              '<h3>' + escH(keyword) + '</h3>' +
+              '<button class="kom-modal-close">&times;</button>' +
+            '</div>' +
+            '<div class="kom-modal-body">' +
+              '<div class="kom-modal-stat">' +
+                '<span class="kom-modal-label">Current Position:</span>' +
+                '<span class="kom-modal-value">' + position + '</span>' +
+              '</div>' +
+              '<div class="kom-modal-stat">' +
+                '<span class="kom-modal-label">Impressions:</span>' +
+                '<span class="kom-modal-value">' + parseInt(impressions).toLocaleString() + '</span>' +
+              '</div>' +
+              '<div class="kom-modal-stat">' +
+                '<span class="kom-modal-label">Clicks:</span>' +
+                '<span class="kom-modal-value">' + clicks + '</span>' +
+              '</div>' +
+              '<div class="kom-modal-stat">' +
+                '<span class="kom-modal-label">CTR:</span>' +
+                '<span class="kom-modal-value">' + ctr + '%</span>' +
+              '</div>' +
+            '</div>' +
+            '<div class="kom-modal-footer">' +
+              '<button class="kom-modal-action" onclick="window.location.hash=\'#action\'">Optimize this keyword →</button>' +
+            '</div>' +
+          '</div>';
+          
+          document.body.appendChild(modal);
+          
+          // Close modal handlers
+          modal.querySelector('.kom-modal-close').addEventListener('click', function() {
+            document.body.removeChild(modal);
+          });
+          modal.addEventListener('click', function(e) {
+            if (e.target === modal) {
+              document.body.removeChild(modal);
+            }
+          });
+        });
+      });
     }
 
     // Geo table

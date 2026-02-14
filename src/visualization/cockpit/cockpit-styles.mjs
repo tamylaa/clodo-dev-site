@@ -4534,11 +4534,286 @@ button:focus-visible {
 .hilc-imp { font-size: var(--text-xs); color: var(--text-secondary); }
 .hilc-ctr { font-size: var(--text-xs); font-weight: 600; }
 
+/* ═══════════════════════════════════════════════════════════════
+   KEYWORD OPPORTUNITY MAP — THE BIG INSIGHT
+   ═══════════════════════════════════════════════════════════════ */
+
+.keyword-opportunity-map {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-lg);
+  margin-bottom: var(--space-lg);
+}
+
+.kom-header {
+  text-align: center;
+  margin-bottom: var(--space-lg);
+}
+
+.kom-title {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0 0 var(--space-xs);
+}
+
+.kom-narrative {
+  font-size: 0.95rem;
+  color: var(--text-secondary);
+  margin: 0;
+  font-style: italic;
+}
+
+.kom-chart-container {
+  position: relative;
+  margin-bottom: var(--space-md);
+}
+
+.kom-quadrants {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 500px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.kom-quadrant {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  opacity: 0.7;
+}
+
+.kom-quadrant-tl {
+  top: 10px;
+  left: 10px;
+  width: calc(50% - 30px);
+  height: calc(50% - 30px);
+}
+
+.kom-quadrant-tr {
+  top: 10px;
+  right: 10px;
+  width: calc(50% - 30px);
+  height: calc(50% - 30px);
+}
+
+.kom-quadrant-bl {
+  bottom: 10px;
+  left: 10px;
+  width: calc(50% - 30px);
+  height: calc(50% - 30px);
+}
+
+.kom-quadrant-br {
+  bottom: 10px;
+  right: 10px;
+  width: calc(50% - 30px);
+  height: calc(50% - 30px);
+}
+
+.kom-quadrant-label {
+  font-size: 0.75rem;
+  color: var(--text-tertiary);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.kom-quadrant-label small {
+  font-weight: 400;
+  font-size: 0.65rem;
+}
+
+.kom-callout {
+  position: absolute;
+  top: -25px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--accent);
+  color: white;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+}
+
+.kom-callout::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 4px solid transparent;
+  border-top-color: var(--accent);
+}
+
+.kom-chart {
+  width: 100%;
+  height: 500px;
+  background: var(--bg-primary);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.kom-legend {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-lg);
+  flex-wrap: wrap;
+}
+
+.kom-legend-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.kom-legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+/* Modal Styles */
+.kom-modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0,0,0,0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.kom-modal {
+  background: var(--bg-primary);
+  border-radius: var(--radius-md);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+  max-width: 400px;
+  width: 90%;
+  max-height: 80vh;
+  overflow-y: auto;
+}
+
+.kom-modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--space-md);
+  border-bottom: 1px solid var(--border);
+}
+
+.kom-modal-header h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.kom-modal-close {
+  background: none;
+  border: none;
+  font-size: 1.5rem;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  padding: 0;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.kom-modal-close:hover {
+  color: var(--text-primary);
+}
+
+.kom-modal-body {
+  padding: var(--space-md);
+}
+
+.kom-modal-stat {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--space-xs) 0;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.kom-modal-stat:last-child {
+  border-bottom: none;
+}
+
+.kom-modal-label {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.kom-modal-value {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.kom-modal-footer {
+  padding: var(--space-md);
+  border-top: 1px solid var(--border);
+  text-align: center;
+}
+
+.kom-modal-action {
+  background: var(--accent);
+  color: white;
+  border: none;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.kom-modal-action:hover {
+  background: color-mix(in srgb, var(--accent) 90%, black);
+}
+
 @media (max-width: 600px) {
   .explore-stats-bar { grid-template-columns: repeat(2, 1fr); }
   .stats-bar-value { font-size: 1.15rem; }
   .wow-data-table { font-size: 0.75rem; }
   .hb-item { grid-template-columns: 1fr 90px 36px; }
+  
+  .keyword-opportunity-map {
+    padding: var(--space-md);
+  }
+  
+  .kom-chart {
+    height: 350px;
+  }
+  
+  .kom-quadrants {
+    height: 350px;
+  }
+  
+  .kom-legend {
+    gap: var(--space-md);
+  }
+  
+  .kom-legend-item {
+    font-size: 0.7rem;
+  }
 }
 `;
 }

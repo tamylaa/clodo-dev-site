@@ -62,7 +62,10 @@ export function buildExploreView(d) {
   <!-- 2. Traffic Trend Chart — above the fold -->
   ${trafficTrend}
 
-  <!-- 3. Week-on-Week Comparison — detailed table -->
+  <!-- 3. Keyword Opportunity Map — THE BIG INSIGHT -->
+  ${buildKeywordOpportunityMap(d)}
+
+  <!-- 4. Week-on-Week Comparison — detailed table -->
   ${wowTable}
 
   <div class="explore-cards">
@@ -85,32 +88,7 @@ export function buildExploreView(d) {
     <!-- 9. Competitor Leaderboard -->
     ${competitors}
 
-    <!-- 10. Keyword Opportunity Map -->
-    <details class="explore-card">
-      <summary class="ec-summary">
-        <span class="ec-icon">🗺️</span>
-        <div class="ec-info">
-          <span class="ec-title">Keyword Opportunity Map</span>
-          <span class="ec-hook">Visual map of impressions vs. position — find your biggest opportunities in the bottom-right quadrant</span>
-        </div>
-        <span class="ec-chevron">▸</span>
-      </summary>
-      <div class="ec-body">
-        <div class="chart-legend">
-          <span class="legend-item"><span class="legend-dot" style="background:var(--success)"></span> Top 3</span>
-          <span class="legend-item"><span class="legend-dot" style="background:var(--sev-medium)"></span> Page 1 (4-10)</span>
-          <span class="legend-item"><span class="legend-dot" style="background:var(--sev-high)"></span> Page 2 (11-20)</span>
-          <span class="legend-item"><span class="legend-dot" style="background:var(--sev-critical)"></span> Page 3+ (20+)</span>
-        </div>
-        <div class="chart-container" id="explore-scatter"></div>
-        <div class="ec-so-what">
-          <span class="ec-sw-icon">💡</span>
-          <span>Bottom-right dots = people who are searching for what you offer but choosing competitors because your result isn't on page 1. These are the easiest wins — they're already looking for you.</span>
-        </div>
-      </div>
-    </details>
-
-    <!-- 11. Geographic Reach -->
+    <!-- 10. Geographic Reach -->
     <details class="explore-card">
       <summary class="ec-summary">
         <span class="ec-icon">🌍</span>
@@ -369,6 +347,55 @@ function buildKeywordSection(keywordTrends, siteStats) {
         </div>
       </div>
     </details>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// KEYWORD OPPORTUNITY MAP — THE BIG INSIGHT
+// ═══════════════════════════════════════════════════════════════════
+
+function buildKeywordOpportunityMap(d) {
+  const scatter = d.scatter || {};
+  const points = scatter.points || [];
+  
+  // Calculate bottom-right opportunities (high impressions, low position)
+  const bottomRightOpportunities = points
+    .filter(p => p.x > 1000 && p.y > 10) // High impressions, below page 1
+    .sort((a, b) => (b.x * (b.y - 10)) - (a.x * (a.y - 10))) // Sort by opportunity score
+    .slice(0, 3); // Top 3
+  
+  const opportunityCount = points.filter(p => p.x > 1000 && p.y > 10).length;
+  
+  return `
+  <section class="keyword-opportunity-map">
+    <div class="kom-header">
+      <h3 class="kom-title">🎯 Keyword Opportunity Map</h3>
+      <p class="kom-narrative">Your biggest opportunity is in the bottom-right — ${opportunityCount} keywords with high visibility but below page 1.</p>
+    </div>
+    <div class="kom-chart-container">
+      <div class="kom-quadrants">
+        <div class="kom-quadrant kom-quadrant-tl">
+          <span class="kom-quadrant-label">Long-tail wins<br><small>niche but valuable</small></span>
+        </div>
+        <div class="kom-quadrant kom-quadrant-tr">
+          <span class="kom-quadrant-label">Your winners<br><small>protect these</small></span>
+        </div>
+        <div class="kom-quadrant kom-quadrant-bl">
+          <span class="kom-quadrant-label">Low priority<br><small>not worth optimizing yet</small></span>
+        </div>
+        <div class="kom-quadrant kom-quadrant-br">
+          <span class="kom-quadrant-label">Biggest opportunities<br><small>high visibility, not ranking</small></span>
+          ${bottomRightOpportunities.length > 0 ? '<div class="kom-callout">💡 Start here</div>' : ''}
+        </div>
+      </div>
+      <div class="kom-chart" id="keyword-opportunity-chart"></div>
+    </div>
+    <div class="kom-legend">
+      <span class="kom-legend-item"><span class="kom-legend-dot" style="background:var(--success)"></span> Top 3</span>
+      <span class="kom-legend-item"><span class="kom-legend-dot" style="background:var(--sev-medium)"></span> Page 1 (4-10)</span>
+      <span class="kom-legend-item"><span class="kom-legend-dot" style="background:var(--sev-high)"></span> Page 2 (11-20)</span>
+      <span class="kom-legend-item"><span class="kom-legend-dot" style="background:var(--sev-critical)"></span> Page 3+ (20+)</span>
+    </div>
+  </section>`;
 }
 
 // ═══════════════════════════════════════════════════════════════
