@@ -298,8 +298,11 @@ function buildKeywordSection(sparklineData, siteStats, consolidatedData) {
       <button class="kw-filter-btn kw-critical" data-filter="p1-no-clicks">🚨 Page 1 No Clicks (${p1NoClicks.length})</button>
     </div>`;
   
-  // Build keyword ranking table
+  // Build keyword ranking table with sorting, pagination, and tooltips
   const buildKeywordTable = (keywords, filterId) => {
+    const ROWS_PER_PAGE = 25;
+    const tableId = `kw-table-${filterId}`;
+    
     // Sort keywords: declining first (by magnitude), then stable, then improving
     const sorted = [...keywords].sort((a, b) => {
       const aPos = a.positionChange || 0;
@@ -319,7 +322,9 @@ function buildKeywordSection(sparklineData, siteStats, consolidatedData) {
       return 0;
     });
     
-    const rows = sorted.map(kw => {
+    const totalPages = Math.ceil(sorted.length / ROWS_PER_PAGE);
+    
+    const rows = sorted.map((kw, idx) => {
       const query = kw.query || kw.keyword || '';
       const pos = kw.position || 0;
       const posChange = kw.positionChange || 0;
@@ -338,44 +343,61 @@ function buildKeywordSection(sparklineData, siteStats, consolidatedData) {
       if (trendClass === 'declining') borderClass = 'kw-row-declining';
       else if (trendClass === 'improving') borderClass = 'kw-row-improving';
       
+      const page = Math.floor(idx / ROWS_PER_PAGE) + 1;
+      
       return `
-        <tr class="kw-row ${borderClass}" data-trend="${trendClass}" data-p1-no-clicks="${pos <= 10 && clicks === 0 ? 'true' : 'false'}">
-          <td class="kw-col-keyword">${esc(query)}</td>
-          <td class="kw-col-position">
+        <tr class="kw-row ${borderClass}" data-trend="${trendClass}" data-p1-no-clicks="${pos <= 10 && clicks === 0 ? 'true' : 'false'}" data-page="${page}">
+          <td class="kw-col-keyword" title="${esc(query)}">${esc(query)}</td>
+          <td class="kw-col-position" title="Current ranking position on Google">
             <span class="kw-pos-value">${pos.toFixed(1)}</span>
-            <span class="kw-pos-trend">${trendIcon}</span>
+            <span class="kw-pos-trend" title="7-day trend indicator">${trendIcon}</span>
           </td>
-          <td class="kw-col-change ${posChange > 0 ? 'positive' : posChange < 0 ? 'negative' : ''}" title="Position change since last period">
+          <td class="kw-col-change ${posChange > 0 ? 'positive' : posChange < 0 ? 'negative' : ''}" title="Position change: negative=dropped ranking, positive=improved ranking">
             ${posChange > 0 ? '+' : ''}${posChange.toFixed(1)}
           </td>
-          <td class="kw-col-impressions">${impressions.toLocaleString()}</td>
-          <td class="kw-col-clicks">${clicks.toLocaleString()}</td>
-          <td class="kw-col-ctr">${formatCTR(ctr)}</td>
-          <td class="kw-col-intent">${kw.intent || kw.intentType || '—'}</td>
+          <td class="kw-col-impressions" title="Search impressions this month (times your result appeared in search)">${impressions.toLocaleString()}</td>
+          <td class="kw-col-clicks" title="Clicks from search results this month">${clicks.toLocaleString()}</td>
+          <td class="kw-col-ctr" title="Click-through rate: (clicks ÷ impressions) — higher is better">${formatCTR(ctr)}</td>
+          <td class="kw-col-intent" title="Search intent: what action the searcher likely wants (data not yet available)">${kw.intent || kw.intentType || '—'}</td>
           <td class="kw-col-action">
-            <button class="kw-optimize-btn" onclick="window.location.hash='#action'">Optimize →</button>
+            <button class="kw-optimize-btn" onclick="window.location.hash='#action'" title="Jump to Action tab to optimize this keyword">Opt. →</button>
           </td>
         </tr>`;
     }).join('');
     
+    // Build pagination controls
+    const paginationHtml = totalPages > 1 ? `
+      <div class="kw-pagination">
+        <button class="kw-page-btn kw-page-prev" data-table="${tableId}" disabled>← Prev</button>
+        <span class="kw-page-info"><span class="kw-current-page">1</span> / ${totalPages}</span>
+        <button class="kw-page-btn kw-page-next" data-table="${tableId}" ${totalPages <= 1 ? 'disabled' : ''}>Next →</button>
+      </div>` : '';
+    
+    // Build column headers with sort capability
+    const headerHtml = `
+      <tr>
+        <th class="kw-col-header" data-sort="keyword">Keyword</th>
+        <th class="kw-col-header" data-sort="position" title="Click to sort by position">Position</th>
+        <th class="kw-col-header" data-sort="change" title="Click to sort by position change">±</th>
+        <th class="kw-col-header" data-sort="impressions" title="Click to sort by impressions">Impressions</th>
+        <th class="kw-col-header" data-sort="clicks" title="Click to sort by clicks">Clicks</th>
+        <th class="kw-col-header" data-sort="ctr" title="Click to sort by CTR">CTR</th>
+        <th class="kw-col-header" data-sort="intent">Intent</th>
+        <th>Action</th>
+      </tr>`;
+    
     return `
-      <table class="kw-ranking-table" id="kw-table-${filterId}">
-        <thead>
-          <tr>
-            <th>Keyword</th>
-            <th>Position</th>
-            <th title="Change since last period">±</th>
-            <th>Impressions</th>
-            <th>Clicks</th>
-            <th>CTR</th>
-            <th>Intent</th>
-            <th>Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${rows || '<tr><td colspan="8" class="empty">No keywords</td></tr>'}
-        </tbody>
-      </table>`;
+      <div class="kw-table-container" id="${tableId}-container">
+        <table class="kw-ranking-table" id="${tableId}" data-total-rows="${sorted.length}" data-rows-per-page="${ROWS_PER_PAGE}">
+          <thead>
+            ${headerHtml}
+          </thead>
+          <tbody>
+            ${rows || '<tr><td colspan="8" class="kw-empty-state">No keywords found</td></tr>'}
+          </tbody>
+        </table>
+        ${paginationHtml}
+      </div>`;
   };
 
   return `
@@ -413,6 +435,7 @@ function buildKeywordSection(sparklineData, siteStats, consolidatedData) {
         
         <script>
           (function() {
+            // ── Tab Switching ──
             const tabs = document.querySelectorAll('.kw-filter-btn');
             tabs.forEach(tab => {
               tab.addEventListener('click', function() {
@@ -422,7 +445,62 @@ function buildKeywordSection(sparklineData, siteStats, consolidatedData) {
                 document.querySelectorAll('.kw-table-wrapper').forEach(w => w.style.display = 'none');
                 const target = document.getElementById('kw-table-' + filterId);
                 if (target) target.style.display = 'block';
+                // Reset pagination when tab changes
+                const table = target?.querySelector('.kw-ranking-table');
+                if (table) {
+                  table.dataset.currentPage = '1';
+                  showPage(table, 1);
+                }
               });
+            });
+            
+            // ── Pagination ──
+            function showPage(table, pageNum) {
+              const rows = table.querySelectorAll('tbody tr');
+              const rowsPerPage = parseInt(table.dataset.rowsPerPage);
+              const totalPages = Math.ceil(rows.length / rowsPerPage);
+              
+              pageNum = Math.max(1, Math.min(pageNum, totalPages));
+              table.dataset.currentPage = pageNum;
+              
+              rows.forEach(row => {
+                const page = parseInt(row.dataset.page);
+                row.style.display = (page === pageNum) ? '' : 'none';
+              });
+              
+              const container = table.closest('.kw-table-container');
+              const pageInfo = container?.querySelector('.kw-current-page');
+              const prevBtn = container?.querySelector('.kw-page-prev');
+              const nextBtn = container?.querySelector('.kw-page-next');
+              
+              if (pageInfo) pageInfo.textContent = pageNum;
+              if (prevBtn) prevBtn.disabled = pageNum === 1;
+              if (nextBtn) nextBtn.disabled = pageNum === totalPages;
+            }
+            
+            // Pagination button listeners
+            document.querySelectorAll('.kw-page-prev').forEach(btn => {
+              btn.addEventListener('click', function() {
+                const tableId = this.dataset.table;
+                const table = document.getElementById(tableId);
+                const currentPage = parseInt(table.dataset.currentPage) || 1;
+                showPage(table, currentPage - 1);
+              });
+            });
+            
+            document.querySelectorAll('.kw-page-next').forEach(btn => {
+              btn.addEventListener('click', function() {
+                const tableId = this.dataset.table;
+                const table = document.getElementById(tableId);
+                const currentPage = parseInt(table.dataset.currentPage) || 1;
+                showPage(table, currentPage + 1);
+              });
+            });
+            
+            // Initialize pagination for all tables
+            document.querySelectorAll('.kw-ranking-table').forEach(table => {
+              table.dataset.currentPage = '1';
+              showPage(table, 1);
             });
           })();
         </script>

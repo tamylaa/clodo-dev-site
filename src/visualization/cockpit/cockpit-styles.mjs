@@ -3047,6 +3047,140 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
   line-height: 1.5;
 }
 
+/* ─── Pagination Controls ─── */
+.kw-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-md);
+  margin-top: var(--space-lg);
+  padding: var(--space-md);
+  border-top: 1px solid var(--border);
+  font-size: var(--text-xsm);
+}
+.kw-page-btn {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-xs) var(--space-sm);
+  color: var(--text-secondary);
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  font-size: var(--text-xsm);
+}
+.kw-page-btn:hover:not(:disabled) {
+  background: var(--bg-tertiary);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.kw-page-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.kw-page-info {
+  color: var(--text-secondary);
+  font-weight: 500;
+  min-width: 50px;
+  text-align: center;
+}
+
+/* ─── Mobile Responsiveness ─── */
+.kw-table-container {
+  position: relative;
+  overflow-x: auto;
+  overflow-y: visible;
+  -webkit-overflow-scrolling: touch;
+  border-radius: var(--radius-md);
+}
+.kw-ranking-table {
+  min-width: 100%;
+  width: 100%;
+}
+@media (max-width: 768px) {
+  .kw-ranking-table {
+    font-size: var(--text-xsm);
+  }
+  .kw-col-keyword {
+    min-width: 120px;
+  }
+  .kw-col-position {
+    min-width: 60px;
+  }
+  .kw-col-change {
+    min-width: 50px;
+  }
+  .kw-col-impressions,
+  .kw-col-clicks {
+    min-width: 70px;
+  }
+  .kw-col-ctr {
+    min-width: 50px;
+  }
+  .kw-col-intent {
+    min-width: 70px;
+  }
+  .kw-col-action {
+    min-width: 80px;
+  }
+  .kw-optimize-btn {
+    font-size: var(--text-xsm);
+    padding: 2px 4px;
+  }
+}
+@media (max-width: 480px) {
+  .kw-filter-tabs {
+    flex-direction: column;
+    gap: var(--space-xs);
+  }
+  .kw-filter-btn {
+    width: 100%;
+    text-align: center;
+  }
+  .kw-pagination {
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+  }
+  .kw-page-btn {
+    flex: 1;
+    min-width: 60px;
+  }
+}
+
+/* ─── Column Headers (Sortable) ─── */
+.kw-col-header {
+  cursor: pointer;
+  user-select: none;
+  position: relative;
+}
+.kw-col-header:hover {
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-secondary));
+}
+.kw-col-header::after {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 4px;
+  vertical-align: middle;
+  opacity: 0.3;
+}
+
+/* ─── Empty State ─── */
+.kw-empty-state {
+  text-align: center;
+  padding: var(--space-lg) !important;
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+/* ─── Tooltip Support ─── */
+/* Browsers with title attribute auto-show tooltips; this adds styling */
+td[title]::after,
+th[title]::after {
+  content: '';
+}
+
 /* ─── Explore Header ─── */
 .explore-header {
   margin-bottom: var(--space-lg);
