@@ -347,6 +347,17 @@ export async function handleAnalyticsAPI(request, env) {
       });
     }
 
+    // GET /api/latest — consolidated data + recommendations (legacy endpoint)
+    if (request.method === 'GET' && path === '/api/latest') {
+      const data = await loadLatestAnalyticsData(env);
+      return new Response(JSON.stringify(data), {
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'public, max-age=3600' // 1 hour cache
+        }
+      });
+    }
+
     return new Response(JSON.stringify({ error: 'Analytics route not found' }), {
       status: 404,
       headers: { 'Content-Type': 'application/json' }
