@@ -73,7 +73,7 @@ npm run dev
 Test in another terminal:
 ```bash
 curl http://localhost:8787/health
-curl http://localhost:8787/api/latest
+curl http://localhost:8787/api/analytics-consolidated
 ```
 
 ### Step 6: Deploy (1 min)
@@ -97,7 +97,7 @@ Your system is now:
 ## 📊 Next Steps
 
 1. **Verify deployment:** `curl https://analytics.clodo.dev/health`
-2. **Check extraction:** `curl https://analytics.clodo.dev/api/latest`
+2. **Check extraction:** `curl https://analytics.clodo.dev/api/analytics-consolidated`
 3. **Add to clodo.dev:**
    ```html
    <div id="analytics-dashboard"></div>

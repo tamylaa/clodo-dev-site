@@ -219,7 +219,9 @@ function buildWowTable(wowDeltas) {
 function buildHealthDiagnostic(health) {
   if (!health?.breakdown?.length) return '';
 
-  const summaryHint = health.breakdown.map(b => b.label + ' ' + b.score + '/' + b.max).join(' · ');
+  // Remove letter grade if Core Web Vitals is artificially suppressing due to missing data
+  const showGrade = health.hasCWVData || health.score >= 50;
+  const gradeDisplay = showGrade ? ` ${health.grade}` : '';
 
   return `
     <details class="explore-card">
@@ -227,22 +229,42 @@ function buildHealthDiagnostic(health) {
         <span class="ec-icon">🩺</span>
         <div class="ec-info">
           <span class="ec-title">Health Score Breakdown</span>
-          <span class="ec-hook">Overall: ${health.score}/100 ${health.grade} — ${summaryHint}</span>
+          <span class="ec-hook">${health.score}/100${gradeDisplay} ▾</span>
         </div>
         <span class="ec-chevron">▸</span>
       </summary>
       <div class="ec-body">
-        <div class="health-diagnostic-grid">
+        <div class="health-overall">
+          <div class="health-score-display">
+            <div class="health-score-number">${health.score}/100</div>
+            ${showGrade ? `<div class="health-score-grade">${health.grade}</div>` : ''}
+          </div>
+          ${health.score < 50 ? `<div class="health-path-to-c">
+            <strong>What gets you to a C (50+):</strong> ${esc(health.pathToC)}
+          </div>` : ''}
+        </div>
+
+        <div class="health-breakdown-detailed">
           ${health.breakdown.map(b => {
             const pct = Math.round(b.score / b.max * 100);
             const barClass = pct < 40 ? 'hb-bar-critical' : pct < 70 ? 'hb-bar-warn' : 'hb-bar-good';
-            return `<div class="hb-item">
-              <div class="hb-bar-track"><div class="hb-bar-fill ${barClass}" style="width:${pct}%"></div></div>
-              <span class="hb-label">${esc(b.label)}</span>
-              <span class="hb-score">${b.score}/${b.max}</span>
+            // TODO: Add task links when priority ID mapping is implemented
+            // const taskLink = b.taskId ? `<a href="#" onclick="window.startPriority('${b.taskId}'); return false;" class="health-task-link">→ See task #${b.taskId} in Action tab</a>` : '';
+
+            return `<div class="hb-detailed-item">
+              <div class="hb-header">
+                <span class="hb-label">${esc(b.label)}</span>
+                <span class="hb-score">${b.score}/${b.max}</span>
+              </div>
+              <div class="hb-bar-track">
+                <div class="hb-bar-fill ${barClass}" style="width:${pct}%"></div>
+              </div>
+              <div class="hb-meaning">${esc(b.meaning)}</div>
+              <div class="hb-action">${esc(b.action)}</div>
             </div>`;
           }).join('')}
         </div>
+
         <div class="ec-so-what">
           <span class="ec-sw-icon">💡</span>
           <span>Each sub-score reflects a different dimension of your search visibility. Low scores indicate specific areas where targeted improvements will have the most impact on your overall ranking potential.</span>

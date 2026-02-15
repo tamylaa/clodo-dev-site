@@ -355,29 +355,29 @@ export function getActionsModule() {
   }
 
   function unlockNextPriority() {
-    window.callAPI('GET', '/api/latest', null, function(data) {
-      if (data && data.ranked && data.ranked.length > 0) {
-        var nextPriority = data.ranked.find(function(p) {
-          return p.status !== 'completed' && p.status !== 'dismissed';
-        });
+    // Use the existing ranked data instead of making an API call
+    // since ranked is computed client-side from the consolidated data
+    if (ranked && ranked.length > 0) {
+      var nextPriority = ranked.find(function(p) {
+        return p.status !== 'completed' && p.status !== 'dismissed';
+      });
+      
+      if (nextPriority) {
+        window.showToast('💡 Next priority ready: "' + (nextPriority.title || 'Task') + '"', 4000);
         
-        if (nextPriority) {
-          window.showToast('💡 Next priority ready: "' + (nextPriority.title || 'Task') + '"', 4000);
-          
-          setTimeout(function() {
-            var priorityCards = document.querySelectorAll('.priority-card');
-            priorityCards.forEach(function(card, index) {
-              if (index === 0) {
-                card.style.boxShadow = '0 0 0 2px var(--primary), 0 4px 12px rgba(0,0,0,0.15)';
-                setTimeout(function() {
-                  card.style.boxShadow = '';
-                }, 3000);
-              }
-            });
-          }, 1000);
-        }
+        setTimeout(function() {
+          var priorityCards = document.querySelectorAll('.priority-card');
+          priorityCards.forEach(function(card, index) {
+            if (index === 0) {
+              card.style.boxShadow = '0 0 0 2px var(--primary), 0 4px 12px rgba(0,0,0,0.15)';
+              setTimeout(function() {
+                card.style.boxShadow = '';
+              }, 3000);
+            }
+          });
+        }, 1000);
       }
-    });
+    }
   }
 
   function allPagesComplete() {

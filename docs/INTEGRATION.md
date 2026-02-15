@@ -122,7 +122,7 @@ Test endpoints:
 - `GET http://localhost:8787/health` - Health check
 - `POST http://localhost:8787/extract` - Trigger extraction
 - `POST http://localhost:8787/analyze` - Trigger AI analysis
-- `GET http://localhost:8787/api/latest` - Get latest data
+- `GET http://localhost:8787/api/analytics-consolidated` - Get latest data
 
 ### 5. Deploy to Cloudflare
 
@@ -209,7 +209,7 @@ export function AnalyticsPage() {
 
 ## API Endpoints
 
-### GET `/api/latest`
+### GET `/api/analytics-consolidated`
 Returns consolidated data and latest recommendations.
 
 **Response:**
@@ -413,7 +413,7 @@ async function getCachedData() {
     }
   }
   
-  const data = await fetch('/api/latest').then(r => r.json());
+  const data = await fetch('/api/analytics-consolidated').then(r => r.json());
   cache.set(cacheKey, { data, timestamp: now });
   return data;
 }

@@ -47,7 +47,7 @@ router.get('/analyze/status', async (req, env) => {
 /**
  * API endpoints (public-facing)
  */
-router.get('/api/latest', handleAPIRequest);
+router.get('/api/analytics-consolidated', handleAPIRequest);
 router.get('/api/recommendations', handleAPIRequest);
 router.get('/api/metrics', handleAPIRequest);
 router.get('/api/insights', handleAPIRequest);

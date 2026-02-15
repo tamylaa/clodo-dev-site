@@ -289,6 +289,22 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
 .kpi-delta.positive { color: var(--success); }
 .kpi-delta.negative { color: var(--sev-critical); }
 
+/* Sparkline for trend visualization */
+.sparkline {
+  display: inline-block;
+  vertical-align: middle;
+  margin-left: var(--space-xs);
+}
+.sparkline-placeholder {
+  display: inline-block;
+  width: 60px;
+  height: 20px;
+  text-align: center;
+  color: var(--text-tertiary);
+  font-size: var(--text-xs);
+  line-height: 20px;
+}
+
 
 /* ════════════════════════════════════════════════════════════════ */
 /* MINI TREND CHART (Pulse Layer 1 — always visible)               */
@@ -505,6 +521,103 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
 .hb-label { font-size: var(--text-xs); color: var(--text-secondary); min-width: 100px; }
 .hb-score { font-size: var(--text-xs); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 
+/* Health diagnostic panel (Explore tab) */
+.health-overall {
+  text-align: center;
+  margin-bottom: var(--space-xl);
+  padding: var(--space-lg);
+  background: var(--bg-inset);
+  border-radius: var(--radius-lg);
+}
+.health-score-display {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-md);
+}
+.health-score-number {
+  font-size: 2.5rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.health-score-grade {
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.health-path-to-c {
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+  line-height: 1.4;
+}
+
+.health-breakdown-detailed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  margin-bottom: var(--space-xl);
+}
+.hb-detailed-item {
+  padding: var(--space-md);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+.hb-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--space-sm);
+}
+.hb-detailed-item .hb-label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.hb-detailed-item .hb-score {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.hb-detailed-item .hb-bar-track {
+  height: 8px;
+  background: var(--bg-inset);
+  border-radius: 4px;
+  overflow: hidden;
+  margin-bottom: var(--space-md);
+}
+.hb-detailed-item .hb-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.8s ease;
+}
+.hb-bar-critical { background: var(--sev-critical); }
+.hb-bar-warn { background: var(--sev-high); }
+.hb-bar-good { background: var(--success); }
+.hb-meaning {
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+  line-height: 1.4;
+  margin-bottom: var(--space-sm);
+}
+.hb-action {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  line-height: 1.4;
+  margin-bottom: var(--space-sm);
+  font-style: italic;
+}
+.health-task-link {
+  font-size: var(--text-xs);
+  color: var(--primary);
+  text-decoration: none;
+  font-weight: 500;
+}
+.health-task-link:hover {
+  text-decoration: underline;
+}
 
 /* Section headings */
 .section-heading {

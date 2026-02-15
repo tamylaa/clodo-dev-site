@@ -211,7 +211,7 @@ Browser requests dashboard load
     ↓
 Dashboard component initializes
     ↓
-Fetch `/api/latest` from Worker
+Fetch `/api/analytics-consolidated` from Worker
     ↓
 Worker returns cached data from KV:
 ├── Latest consolidated metrics
@@ -230,7 +230,7 @@ User can:
 
 ### Public Endpoints
 
-**GET `/api/latest`**
+**GET `/api/analytics-consolidated`**
 - Returns consolidated data + recommendations
 - Cache: 1 hour
 - CORS: Enabled for clodo.dev

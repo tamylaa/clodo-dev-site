@@ -479,8 +479,11 @@ export default {
         return await handleManualTrigger(request, env, ctx);
       }
 
-      // Analytics data API (for charts/visualizations) — read-only, no auth needed
-      if (url.pathname.startsWith('/api/analytics/')) {
+      if (url.pathname.startsWith('/api/analytics/') || 
+          url.pathname === '/api/analytics-consolidated' ||
+          url.pathname === '/api/recommendations' ||
+          url.pathname === '/api/metrics' ||
+          url.pathname === '/api/insights') {
         return withCors(await handleAnalyticsAPI(request, env), request);
       }
 

@@ -29,29 +29,33 @@ import { buildClinicalsNoteModal, buildAccessibilityDIV } from './components/mod
 import { buildClientDataJSON } from './utils/data-helpers.mjs';
 
 export function buildCockpitHTML(d) {
+  const jsonData = buildClientDataJSON(d);
+  const jsCode = getCockpitJS();
+  const title = d.meta?.siteDomain || 'Analytics';
+  
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Visibility Cockpit · ${d.meta?.siteDomain || 'Analytics'}</title>
-  <style>${getCockpitCSS()}</style>
+  <title>Visibility Cockpit · ` + title + `</title>
+  <style>` + getCockpitCSS() + `</style>
 </head>
 <body>
 
-${buildAccessibilityDIV()}
+` + buildAccessibilityDIV() + `
 
-${buildHeader(d.meta, d.aiEngineStatus)}
+` + buildHeader(d.meta, d.aiEngineStatus) + `
 
-${buildPulseView(d)}
+` + buildPulseView(d) + `
 
-${buildActionView(d)}
+` + buildActionView(d) + `
 
-${buildExploreView(d)}
+` + buildExploreView(d) + `
 
-${buildAIView(d)}
+` + buildAIView(d) + `
 
-${buildClinicalsNoteModal()}
+` + buildClinicalsNoteModal() + `
 
 <!-- Toast notifications -->
 <div id="cockpit-toast" class="toast"></div>
@@ -68,9 +72,11 @@ ${buildClinicalsNoteModal()}
 <div id="celebration" class="celebration"></div>
 
 <script>
-window.__cockpitData = ${buildClientDataJSON(d)};
+window.__cockpitData = ` + jsonData + `;
 </script>
-<script>${getCockpitJS()}</script>
+<script>
+` + jsCode + `
+</script>
 
 </body>
 </html>`;

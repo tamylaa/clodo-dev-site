@@ -380,27 +380,6 @@ export function buildCockpitHTML(d) {
       <span class="layer2-label">Dig deeper</span>
     </div>
 
-    <!-- Health Score Breakdown -->
-    <details class="pulse-reveal">
-      <summary class="pulse-reveal-summary">
-        <span class="pr-icon">📊</span>
-        <span class="pr-title">Health Score Breakdown</span>
-        <span class="pr-hint">${health.breakdown.map(b => b.label + ' ' + b.score + '/' + b.max).join(' · ')}</span>
-        <span class="pr-chevron">▸</span>
-      </summary>
-      <div class="pulse-reveal-body">
-        <section class="health-breakdown">
-          ${health.breakdown.map(b => `
-            <div class="hb-item">
-              <div class="hb-bar-track"><div class="hb-bar-fill ${b.score < b.max * 0.4 ? 'hb-bar-warn' : ''}" style="width:${Math.round(b.score/b.max*100)}%"></div></div>
-              <span class="hb-label">${esc(b.label)}</span>
-              <span class="hb-score">${b.score}/${b.max}</span>
-            </div>
-          `).join('')}
-        </section>
-      </div>
-    </details>
-
     <!-- Traffic Trend -->
     ${kpiTrend?.hasData ? `
     <details class="pulse-reveal">

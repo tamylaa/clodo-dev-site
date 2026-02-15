@@ -159,3 +159,35 @@ export function renderMissionCard(p, index) {
       <button class="mc-start" onclick="startPriority('${esc(p.id)}')">Start →</button>
     </div>`;
 }
+
+/**
+ * Render a mini sparkline chart for trends
+ */
+export function renderSparkline(data, width = 60, height = 20) {
+  if (!data || !Array.isArray(data) || data.length < 2) {
+    return '<div class="sparkline-placeholder">—</div>';
+  }
+
+  const values = data.map(d => typeof d === 'object' ? d.value : d).filter(v => typeof v === 'number' && !isNaN(v));
+  if (values.length < 2) return '<div class="sparkline-placeholder">—</div>';
+
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const range = max - min || 1;
+
+  // Create SVG path
+  const points = values.map((value, index) => {
+    const x = (index / (values.length - 1)) * width;
+    const y = height - ((value - min) / range) * height;
+    return `${x},${y}`;
+  });
+
+  const path = `M${points.join(' L')}`;
+  const color = values[values.length - 1] >= values[0] ? '#10b981' : '#ef4444'; // green if trending up, red if down
+
+  return `
+    <svg class="sparkline" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+      <path d="${path}" stroke="${color}" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  `;
+}

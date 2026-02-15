@@ -347,8 +347,9 @@ export async function handleAnalyticsAPI(request, env) {
       });
     }
 
-    // GET /api/latest — consolidated data + recommendations (legacy endpoint)
-    if (request.method === 'GET' && path === '/api/latest') {
+    // GET /api/analytics-consolidated — consolidated dashboard data
+    if (request.method === 'GET' && path === '/api/analytics-consolidated') {
+      console.log('[Analytics API] Handling /api/analytics-consolidated');
       const data = await loadLatestAnalyticsData(env);
       return new Response(JSON.stringify(data), {
         headers: {

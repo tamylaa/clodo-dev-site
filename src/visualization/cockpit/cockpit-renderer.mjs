@@ -59,7 +59,8 @@ export function renderCockpit(analyticsData = {}) {
     predictions = null,
     pageSpeed = null,
     backlinks = null,
-    contentBriefs = null
+    contentBriefs = null,
+    backlinkTrends = null
   } = analyticsData || {};
 
   // ── Reuse existing data formatters ──────────────────────────────────
@@ -209,6 +210,7 @@ export function renderCockpit(analyticsData = {}) {
     // ── New intelligence modules ────────────────────────────
     pageSpeed: pageSpeed || null,
     backlinks: backlinks || null,
+    backlinkTrends: backlinkTrends || null,
     contentBriefs: contentBriefs || null
   });
 }

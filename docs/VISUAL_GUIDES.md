@@ -59,7 +59,7 @@
       ┌──────────────────────────┐
       │    REST API ENDPOINTS    │
       ├──────────────────────────┤
-      │ GET /api/latest          │
+      │ GET /api/analytics-consolidated │
       │ GET /api/recommendations │
       │ GET /api/metrics         │
       │ GET /api/insights        │
@@ -187,17 +187,17 @@
     └──────────────┬────────────────────┘
                    │
     ┌──────────────▼────────────────────┐
-    │  Fetch /api/latest from Worker    │
+    │  Fetch /api/analytics-consolidated from Worker    │
     ├─────────────────────────────────────┤
     │ GET https://analytics.clodo.dev/   │
-    │     api/latest                      │
+    │     api/analytics-consolidated      │
     │ Headers: Accept: application/json   │
     └──────────────┬────────────────────┘
                    │
     ┌──────────────▼────────────────────┐
     │  Worker Receives Request           │
     ├─────────────────────────────────────┤
-    │ 1. Match route to /api/latest       │
+    │ 1. Match route to /api/analytics-consolidated       │
     │ 2. Check CORS (allow clodo.dev)     │
     │ 3. Query KV_ANALYTICS               │
     │ 4. Query KV_CACHE                   │
@@ -332,7 +332,7 @@
     ├───────────────────────────────────────┤
     │ Key: 'latest-analysis'                │
     │ TTL: 1 hour                           │
-    │ Accessible via /api/latest            │
+    │ Accessible via /api/analytics-consolidated            │
     └───────────────────────────────────────┘
 ```
 
@@ -393,7 +393,7 @@
 CLIENT REQUESTS:
 
 1. Get Latest Data & Recommendations
-   GET /api/latest
+   GET /api/analytics-consolidated
    ↓
    Response: {
      consolidated: {...},

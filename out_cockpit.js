@@ -211,6 +211,33 @@
   }
   window.callAPI = callAPI;
 
+  window.triggerRefresh = function() {
+    var btn = event?.target || document.querySelector('button[onclick*="triggerRefresh"]');
+    if (btn) {
+      btn.disabled = true;
+      btn.dataset.originalText = btn.textContent;
+      btn.textContent = '⏳ Refreshing…';
+    }
+
+    fetch('/dashboard/trigger-analysis', { method: 'POST', headers: { 'Content-Type': 'application/json' } })
+      .then(function(r) { return r.json(); })
+      .then(function(result) {
+        if (result.success) {
+          window.showToast('✓ Data refreshed! Reloading…');
+          setTimeout(function() { location.reload(); }, 1500);
+        } else {
+          throw new Error(result.error || 'Failed to refresh data');
+        }
+      })
+      .catch(function(err) {
+        window.showToast('⚠️ Refresh failed: ' + err.message);
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = btn.dataset.originalText || '⟳';
+        }
+      });
+  };
+
 
   // 4. KEYBOARD MODULE - Keyboard shortcuts (1-4, ESC)
   
@@ -676,30 +703,29 @@
   }
 
   function unlockNextPriority() {
-    window.callAPI('GET', '/api/latest', null, function(data) {
-      if (data && data.ranked && data.ranked.length > 0) {
-        var nextPriority = data.ranked.find(function(p) {
-          return p.status !== 'completed' && p.status !== 'dismissed';
-        });
+    // Use the existing ranked data instead of making an API call
+    // since ranked is computed client-side from the consolidated data
+    if (ranked && ranked.length > 0) {
+      var nextPriority = ranked.find(function(p) {
+        return p.status !== 'completed' && p.status !== 'dismissed';
+      });
+      
+      if (nextPriority) {
+        window.showToast('💡 Next priority ready: "' + (nextPriority.title || 'Task') + '"', 4000);
         
-        if (nextPriority) {
-          window.showToast('💡 Next priority ready: "' + (nextPriority.title || 'Task') + '"', 4000);
-          
-          setTimeout(function() {
-            var priorityCards = document.querySelectorAll('.priority-card');
-            priorityCards.forEach(function(card, index) {
-              if (index === 0) {
-                card.style.boxShadow = '0 0 0 2px var(--primary), 0 4px 12px rgba(0,0,0,0.15)';
-                setTimeout(function() {
-                  card.style.boxShadow = '';
-                }, 3000);
-              }
-            });
-          }, 1000);
-        }
+        setTimeout(function() {
+          var priorityCards = document.querySelectorAll('.priority-card');
+          priorityCards.forEach(function(card, index) {
+            if (index === 0) {
+              card.style.boxShadow = '0 0 0 2px var(--primary), 0 4px 12px rgba(0,0,0,0.15)';
+              setTimeout(function() {
+                card.style.boxShadow = '';
+              }, 3000);
+            }
+          });
+        }, 1000);
       }
-    });
-  }
+    }
 
   function allPagesComplete() {
     var parentId = encodeURIComponent(currentPriority.id);
