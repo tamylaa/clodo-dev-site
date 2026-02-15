@@ -458,6 +458,9 @@ export function getExploreChartsCode() {
       }
     }
   }
+
+  // Expose renderExploreCharts globally
+  window.renderExploreCharts = renderExploreCharts;
   }
 `;
 }

@@ -272,6 +272,18 @@ export function buildActionView(d) {
         <span class="action-meta" id="action-meta"></span>
       </div>
     </div>
+    
+    <!-- Projected Outcome - Show BEFORE instructions -->
+    <div class="action-outcome-preview" id="action-outcome-preview" style="display: none;">
+      <div class="outcome-card">
+        <div class="outcome-header">
+          <span class="outcome-icon">🎯</span>
+          <h3>What You'll Achieve</h3>
+        </div>
+        <div class="outcome-content" id="outcome-content"></div>
+      </div>
+    </div>
+    
     <div class="action-progress-bar">
       <div class="action-progress-fill" id="action-progress-fill"></div>
     </div>

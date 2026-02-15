@@ -49,6 +49,26 @@ export function getActionsModule() {
       ctxEl.innerHTML = '';
     }
 
+    // Show projected outcome BEFORE instructions
+    var outcomeEl = document.getElementById('action-outcome-preview');
+    var outcomeContentEl = document.getElementById('outcome-content');
+    if (outcomeEl && outcomeContentEl) {
+      var outcomeHTML = '';
+      if (priority.projectedImpact && priority.projectedImpact.projectedValue && priority.projectedImpact.currentValue) {
+        var metric = priority.projectedImpact.metric || 'clicks';
+        var current = priority.projectedImpact.currentValue;
+        var projected = priority.projectedImpact.projectedValue;
+        var confidence = priority.projectedImpact.confidence ? ' (' + Math.round(priority.projectedImpact.confidence * 100) + '% confidence)' : '';
+        outcomeHTML = '<div class="outcome-metric"><strong>' + metric + ' expected:</strong> ' + current + ' → ' + projected + confidence + '</div>';
+      } else if (priority.expectedOutcome) {
+        outcomeHTML = '<div class="outcome-description">' + window.escH(priority.expectedOutcome) + '</div>';
+      } else {
+        outcomeHTML = '<div class="outcome-description">Complete this task to improve your search visibility and drive more organic traffic.</div>';
+      }
+      outcomeContentEl.innerHTML = outcomeHTML;
+      outcomeEl.style.display = 'block';
+    }
+
     fetch('/dashboard/actions/progress-state/' + encodeURIComponent(id))
       .then(function(r) { return r.json(); })
       .then(function(data) {

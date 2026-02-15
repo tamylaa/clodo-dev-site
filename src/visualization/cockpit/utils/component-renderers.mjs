@@ -43,10 +43,18 @@ export function renderPriorityCard(p, index, compressed = false) {
 
   // Compressed version for Pulse tab
   if (compressed) {
+    const projectedOutcome =
+      p.projectedImpact?.projectedValue && p.projectedImpact?.currentValue
+        ? `${p.projectedImpact.metric || 'clicks'} from ${p.projectedImpact.currentValue} → ${p.projectedImpact.projectedValue}`
+        : p.expectedOutcome
+        ? truncate(p.expectedOutcome, 40)
+        : 'Improve search performance';
+    
     return `
-    <div class="priority-card ${severityClass} priority-compressed" onclick="switchView('action', 'task-1')" style="cursor: pointer;">
+    <div class="priority-card ${severityClass} priority-compressed" onclick="startPriority('${esc(p.id)}')" style="cursor: pointer;">
       <div class="pc-rank">#${index + 1}</div>
-      <div class="pc-title">${esc(truncate(p.title, 60))}</div>
+      <div class="pc-outcome">${projectedOutcome}</div>
+      <div class="pc-title">${esc(truncate(p.title, 50))}</div>
       <div class="pc-arrow">Start this now →</div>
     </div>`;
   }

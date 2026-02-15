@@ -229,7 +229,7 @@ export function buildPulseView(d) {
         <span class="progress-pct">${Math.round((completedCount / (readyCount + activeCount + completedCount)) * 100) || 0}%</span>
       </div>
       <div class="progress-numbers">
-        ${activeCount} in progress · ${completedCount} complete · ${readyCount} ready →
+        ${completedCount}/${readyCount + activeCount + completedCount} priorities →
       </div>
     </a>
   </section>
