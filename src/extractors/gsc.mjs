@@ -29,7 +29,7 @@ async function extractWithOAuth(env, options = {}) {
     clientId: env.GOOGLE_SEARCH_CONSOLE_CLIENT_ID,
     clientSecret: env.GOOGLE_SEARCH_CONSOLE_CLIENT_SECRET,
     refreshToken: env.GOOGLE_SEARCH_CONSOLE_REFRESH_TOKEN,
-    siteUrl: env.SITE_URL || 'https://clodo.dev'
+    siteUrl: env.SITE_URL || 'sc-domain:clodo.dev'
   };
 
   if (!config.clientId || !config.clientSecret) {
@@ -53,7 +53,7 @@ async function extractWithOAuth(env, options = {}) {
 
 async function extractWithServiceAccount(env, options = {}) {
   const serviceAccountKey = env.GOOGLE_SEARCH_CONSOLE_SERVICE_ACCOUNT_KEY;
-  const siteUrl = env.SITE_URL || 'https://clodo.dev';
+  const siteUrl = env.SITE_URL || 'sc-domain:clodo.dev';
   const { since } = options;
 
   if (!serviceAccountKey) {

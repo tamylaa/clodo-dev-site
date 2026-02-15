@@ -36,7 +36,7 @@ router.post('/extract/:source', handleExtractRequest);
  */
 router.post('/analyze', handleAnalyzeRequest);
 router.get('/analyze/status', async (req, env) => {
-  const status = await env.KV_CACHE.get('analysis-status');
+  const status = await env.KV_ANALYTICS.get('analysis-status');
   return new Response(JSON.stringify({
     status: status ? JSON.parse(status) : { state: 'idle' }
   }), {
@@ -145,8 +145,8 @@ router.post('/admin/cache/clear', async (req, env) => {
   }
 
   // Clear all cache keys matching pattern
-  await env.KV_CACHE.delete('recommendations');
-  await env.KV_CACHE.delete('consolidated');
+  await env.KV_ANALYTICS.delete('recommendations');
+  await env.KV_ANALYTICS.delete('consolidated');
   
   return new Response(JSON.stringify({
     success: true,

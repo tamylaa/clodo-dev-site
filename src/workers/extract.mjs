@@ -227,7 +227,7 @@ export async function handleExtractRequest(request, env) {
 
     // Check if recent extraction exists (unless forcing refresh)
     if (!forceRefresh) {
-      const cached = await env.KV_CACHE.get('last-extraction-time');
+      const cached = await env.KV_ANALYTICS.get('last-extraction-time');
       if (cached) {
         const lastTime = new Date(cached);
         const hoursSince = (new Date() - lastTime) / (1000 * 60 * 60);
@@ -297,17 +297,17 @@ export async function handleExtractRequest(request, env) {
       await storeRawDataToR2(env.R2_ANALYTICS, results, extractionData.timestamp);
     }
 
-    await env.KV_CACHE.put(
+    await env.KV_ANALYTICS.put(
       'last-extraction',
       JSON.stringify(extractionData),
       { expirationTtl: 86400 * 7 } // 7 days
     );
 
-    await env.KV_CACHE.put('last-extraction-time', new Date().toISOString());
+    await env.KV_ANALYTICS.put('last-extraction-time', new Date().toISOString());
 
     // Store last full extraction timestamp for incremental updates
     if (source === 'all') {
-      await env.KV_CACHE.put('last-full-extraction', JSON.stringify({
+      await env.KV_ANALYTICS.put('last-full-extraction', JSON.stringify({
         timestamp: extractionData.timestamp,
         source: 'all'
       }));

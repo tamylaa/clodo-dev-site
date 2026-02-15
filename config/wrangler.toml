@@ -9,6 +9,10 @@ binding = "KV_ANALYTICS"
 id = "584cbdd8c1e247f7bef07a7e4f6545bc"
 
 [[kv_namespaces]]
+binding = "KV_CACHE"
+id = "584cbdd8c1e247f7bef07a7e4f6545bc"
+
+[[kv_namespaces]]
 binding = "KV_NOTIFICATIONS"
 id = "be15eb9c71fd49d0a08c7a5bb9aa4032"
 
@@ -45,6 +49,7 @@ NOTIFY_EMAIL = "true"
 NOTIFY_WHATSAPP = "false"
 NOTIFY_SLACK = "false"
 EMAIL_PROVIDER = "brevo"
+SITE_URL = "sc-domain:clodo.dev"
 # AI Engine connection (set via `wrangler secret put AI_ENGINE_TOKEN`)
 # URL: set to your deployed ai-engine worker URL
 AI_ENGINE_URL = "https://ai-engine.wetechfounders.workers.dev"
