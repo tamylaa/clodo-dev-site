@@ -93,27 +93,41 @@ export function buildExploreView(d) {
   <!-- 4. Week-on-Week Comparison — detailed table -->
   ${wowTable}
 
+  <!-- 5. Keyword Ranking Trends with Sparklines (open by default — most visual) -->
   <div class="explore-cards">
+    <details class="explore-card" open>
+      <summary class="ec-summary">
+        <span class="ec-icon">📊</span>
+        <div class="ec-info">
+          <span class="ec-title">Keyword Trends (Last 28 Days)</span>
+          <span class="ec-hook">Visual trends for each keyword</span>
+        </div>
+        <span class="ec-chevron">▾</span>
+      </summary>
+      <div class="ec-body">
+        <div id="explore-sparklines" class="sparklines-container"></div>
+      </div>
+    </details>
 
-    <!-- 4. Health Score Diagnostic Panel (collapsed by default) -->
-    ${healthDiag}
-
-    <!-- 5. Keyword Ranking Trends + Intelligence (open by default — most visual) -->
+    <!-- 6. Full Keyword Ranking Table (collapse by default) -->
     ${keywordSection}
 
-    <!-- 6. Search Intent Distribution (only if data exists) -->
+    <!-- 7. Health Score Diagnostic Panel (collapsed by default) -->
+    ${healthDiag}
+
+    <!-- 8. Search Intent Distribution (only if data exists) -->
     ${intentDistribution}
 
-    <!-- 7. Device Breakdown -->
+    <!-- 9. Device Breakdown -->
     ${deviceBreakdown}
 
-    <!-- 8. Indexing & Crawl Status -->
+    <!-- 10. Indexing & Crawl Status -->
     ${indexing}
 
-    <!-- 9. Competitor Leaderboard -->
+    <!-- 11. Competitor Leaderboard -->
     ${competitors}
 
-    <!-- 10. Geographic Reach -->
+    <!-- 12. Geographic Reach -->
     <details class="explore-card">
       <summary class="ec-summary">
         <span class="ec-icon">🌍</span>
@@ -133,13 +147,13 @@ export function buildExploreView(d) {
       </div>
     </details>
 
-    <!-- 12. Intent Mismatches -->
+    <!-- 13. Intent Mismatches -->
     ${mismatched}
 
-    <!-- 13. Core Web Vitals & Page Speed (only if data exists) -->
+    <!-- 14. Core Web Vitals & Page Speed (only if data exists) -->
     ${vitals}
 
-    <!-- 14. Domain Authority & Backlinks -->
+    <!-- 15. Domain Authority & Backlinks -->
     ${authority}
 
   </div><!-- end explore-cards -->
