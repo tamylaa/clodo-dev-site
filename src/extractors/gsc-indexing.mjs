@@ -32,7 +32,7 @@ export async function inspectURLs(env, options = {}) {
   const { budget = 50 } = options;
 
   const authMethod = env.GOOGLE_SEARCH_CONSOLE_AUTH_METHOD || 'oauth';
-  const siteUrl = env.SITE_URL || 'https://clodo.dev';
+  const siteUrl = env.SITE_URL || 'sc-domain:clodo.dev';
 
   // Get access token (reuse the same auth as the main GSC extractor)
   let accessToken;
@@ -242,7 +242,7 @@ async function prioritizeURLs(env, consolidatedData, budget) {
 
   // 3. Lower priority: Pages from Cloudflare with traffic but not in GSC
   if (consolidatedData?.cloudflare?.topPages) {
-    const siteUrl = env.SITE_URL || 'https://clodo.dev';
+    const siteUrl = 'https://clodo.dev';
     for (const page of consolidatedData.cloudflare.topPages) {
       if (page.path) {
         const fullUrl = `${siteUrl}${page.path}`;
