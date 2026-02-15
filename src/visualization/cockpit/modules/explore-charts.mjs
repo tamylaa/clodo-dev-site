@@ -83,7 +83,22 @@ export function getExploreChartsCode() {
   }
 
   function renderExploreCharts() {
-    // Sparklines
+    // Hide skeletons and show content containers for explore charts
+    var exploreTrendSkeleton = document.getElementById('explore-traffic-trend-skeleton');
+    var exploreTrendContent = document.getElementById('explore-traffic-trend-content');
+    if (exploreTrendSkeleton && exploreTrendContent) {
+      exploreTrendSkeleton.style.display = 'none';
+      exploreTrendContent.style.display = 'block';
+    }
+
+    var komSkeleton = document.getElementById('keyword-opportunity-skeleton');
+    var komContent = document.getElementById('keyword-opportunity-content');
+    if (komSkeleton && komContent) {
+      komSkeleton.style.display = 'none';
+      komContent.style.display = 'block';
+    }
+
+    // Sparklines (optional - for keyword ranking section if implemented)
     var sparklines = D.sparklines || {};
     var sparkKws = sparklines.sparklines || sparklines.keywords || [];
     var sparkContainer = document.getElementById('explore-sparklines');
