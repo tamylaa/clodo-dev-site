@@ -34,7 +34,7 @@ import { getLifecycleCode } from './modules/lifecycle.mjs';
 import { getFullListCode } from './modules/full-list.mjs';
 import { getContentCrawlCode } from './modules/content-crawl.mjs';
 import { getProgressNotesCode } from './modules/progress-notes.mjs';
-import { getImpactCheckinCode } from './modules/impact-checkin.mjs';
+import { getProgressiveLoadingCode } from './modules/progressive-loading.mjs';
 
 export function getCockpitJS() {
   return `
@@ -70,6 +70,9 @@ export function getCockpitJS() {
   // 6. ACTIONS MODULE - Priority flows, step management, task completion
   ${getActionsModule()}
 
+  // 7. PROGRESSIVE LOADING - Prioritized content loading with skeletons
+  ${getProgressiveLoadingCode()}
+
   // ═════════════════════════════════════════════════════════════
   // WIP MODULES - To be extracted
   // ═════════════════════════════════════════════════════════════
@@ -95,12 +98,16 @@ export function getCockpitJS() {
   // 13. PROGRESS NOTES - Mid-task progress tracking
   // ${getProgressNotesCode()}  /* temporarily disabled */
 
-  // 14. IMPACT CHECK-IN - Feedback handlers
-  // ${getImpactCheckinCode()}  /* temporarily disabled */
+  // ═════════════════════════════════════════════════════════════
+  // INITIALIZATION - Start progressive loading
+  // ═════════════════════════════════════════════════════════════
 
-  // ═════════════════════════════════════════════════════════════
-  // ALL MODULES COMPLETE - FULL MODULARIZATION ACHIEVED
-  // ═════════════════════════════════════════════════════════════
+  // Initialize progressive loading on page load
+  window.addEventListener('DOMContentLoaded', function() {
+    if (window.initializeProgressiveLoading) {
+      window.initializeProgressiveLoading();
+    }
+  });
 
 })();
 `;

@@ -394,6 +394,7 @@ export function buildCockpitHTML(d) {
         <div class="progress-bar-fill" style="width:${progress.pct}%"></div>
       </div>
       <span class="progress-text">${progress.completed} of ${progress.total} completed${progress.inProgress > 0 ? ' \u00b7 ' + progress.inProgress + ' in progress' : ''}${progress.pct === 0 ? ' \u2014 click \u201cStart \u2192\u201d above to begin' : ''}</span>
+      <span class="progress-tracker">${activeCount} active · ${readyCount} ready</span>
     </div>
   </section>
 

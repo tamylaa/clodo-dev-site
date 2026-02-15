@@ -113,14 +113,39 @@ export function buildPulseView(d) {
 
   <!-- Mini Trend Chart (always visible in Layer 1) -->
   ${kpiTrend?.hasData && kpiTrend.days.length >= 3 ? `
-  <section class="mini-trend-section">
-    <div class="mini-trend-chart" id="mini-trend-chart"></div>
-    <div class="mini-trend-legend">
-      <span class="mtl-item"><span class="mtl-dot" style="background:var(--accent)"></span> Clicks</span>
-      <span class="mtl-item"><span class="mtl-dot" style="background:var(--sev-medium)"></span> Impressions ÷10</span>
-      <span class="mtl-item mtl-period">${kpiTrend.days.length} days</span>
-    </div>
-  </section>` : ''}
+  <!-- Mini Trend Chart Skeleton (shown initially, replaced by content) -->
+  <div id="mini-trend-skeleton" class="skeleton-container" style="display: block;">
+    <section class="mini-trend-section">
+      <div class="skeleton-chart">
+        <div class="skeleton-chart-bars">
+          <div class="skeleton-bar"></div>
+          <div class="skeleton-bar"></div>
+          <div class="skeleton-bar"></div>
+          <div class="skeleton-bar"></div>
+          <div class="skeleton-bar"></div>
+          <div class="skeleton-bar"></div>
+          <div class="skeleton-bar"></div>
+        </div>
+      </div>
+      <div class="mini-trend-legend">
+        <span class="mtl-item"><span class="mtl-dot" style="background:var(--skeleton)"></span> Loading...</span>
+        <span class="mtl-item"><span class="mtl-dot" style="background:var(--skeleton)"></span> Loading...</span>
+        <span class="mtl-period">Loading...</span>
+      </div>
+    </section>
+  </div>
+  
+  <!-- Mini Trend Chart Container (hidden initially, shown after loading) -->
+  <div id="mini-trend-container" style="display: none;">
+    <section class="mini-trend-section">
+      <div class="mini-trend-chart" id="mini-trend-chart"></div>
+      <div class="mini-trend-legend">
+        <span class="mtl-item"><span class="mtl-dot" style="background:var(--accent)"></span> Clicks</span>
+        <span class="mtl-item"><span class="mtl-dot" style="background:var(--sev-medium)"></span> Impressions ÷10</span>
+        <span class="mtl-item mtl-period">${kpiTrend.days.length} days</span>
+      </div>
+    </section>
+  </div>` : ''}
 
   <!-- Week-over-Week Comparison -->
   ${wowDeltas ? buildWowStrip(wowDeltas) : ''}
@@ -132,7 +157,29 @@ export function buildPulseView(d) {
       <span class="help-text">${ranked.length} opportunities — ranked by how many more people will choose you</span>
     </h2>
     ${ranked.length === 0 ? '<div class="empty-state-card"><span class="empty-icon">🎉</span><p>No gaps found — people searching for what you offer are finding you and clicking through. Keep doing what you\'re doing.</p></div>' : ''}
-    ${ranked.length > 0 ? renderPriorityCard(ranked[0], 0, true) : ''}
+    
+    <!-- Priority Cards Skeleton (shown initially, replaced by content) -->
+    <div id="priority-card-skeleton" class="skeleton-container" style="display: block;">
+      <div class="skeleton-card priority-skeleton">
+        <div class="skeleton-header">
+          <div class="skeleton-avatar"></div>
+          <div class="skeleton-title"></div>
+        </div>
+        <div class="skeleton-content">
+          <div class="skeleton-line"></div>
+          <div class="skeleton-line short"></div>
+        </div>
+        <div class="skeleton-actions">
+          <div class="skeleton-button"></div>
+          <div class="skeleton-button small"></div>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Priority Cards Container (hidden initially, shown after loading) -->
+    <div id="priority-cards-container" style="display: none;">
+      ${ranked.length > 0 ? renderPriorityCard(ranked[0], 0, true) : ''}
+    </div>
   </section>
 
   <!-- Impact Check-ins -->

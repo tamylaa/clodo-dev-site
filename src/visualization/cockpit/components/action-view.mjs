@@ -185,8 +185,25 @@ export function buildActionView(d) {
       <div class="mission-section">
         <h3 class="subsection-heading">📝 Content to Create</h3>
         <p class="section-desc">Ready-to-write article blueprints for topics your audience searches but you haven't covered yet.</p>
-        <div class="content-briefs-container">
-          ${d.contentBriefs.briefs.slice(0, 8).map(brief => renderContentBriefCard(brief)).join('')}
+        <div id="content-briefs-placeholder" class="lazy-load-placeholder">
+          <div class="skeleton-table">
+            <div class="skeleton-table-header">
+              <div class="skeleton-text"></div>
+            </div>
+            <div class="skeleton-table-row">
+              <div class="skeleton wide"></div>
+              <div class="skeleton narrow"></div>
+            </div>
+            <div class="skeleton-table-row">
+              <div class="skeleton wide"></div>
+              <div class="skeleton narrow"></div>
+            </div>
+          </div>
+        </div>
+        <div id="content-briefs-content" style="display: none;">
+          <div class="content-briefs-container">
+            ${d.contentBriefs.briefs.slice(0, 8).map(brief => renderContentBriefCard(brief)).join('')}
+          </div>
         </div>
       </div>` : ''}
 

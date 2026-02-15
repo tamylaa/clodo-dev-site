@@ -260,7 +260,32 @@ export function buildAIView(d) {
 <main class="view view-ai" id="view-ai" role="tabpanel" aria-labelledby="tab-ai" aria-hidden="true">
 
   <!-- AI Briefing (compact, at very top) -->
-  ${buildAIOutlookBriefing(aiForecasts, kpis, siteStats, ranked)}
+  <!-- AI Outlook Skeleton (shown initially, replaced by content) -->
+  <div id="ai-outlook-skeleton" class="skeleton-container" style="display: block;">
+    <section class="ai-briefing-section">
+      <div class="skeleton-card ai-briefing-skeleton">
+        <div class="skeleton-header">
+          <div class="skeleton-avatar small"></div>
+          <div class="skeleton-title"></div>
+          <div class="skeleton-badge"></div>
+        </div>
+        <div class="skeleton-content">
+          <div class="skeleton-line"></div>
+          <div class="skeleton-line medium"></div>
+          <div class="skeleton-line short"></div>
+        </div>
+        <div class="skeleton-details">
+          <div class="skeleton-line"></div>
+          <div class="skeleton-line medium"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+  
+  <!-- AI Outlook Container (hidden initially, shown after loading) -->
+  <div id="ai-outlook-container" style="display: none;">
+    ${buildAIOutlookBriefing(aiForecasts, kpis, siteStats, ranked)}
+  </div>
 
   <!-- AI Chat (prominent, 50% viewport height) -->
   <section class="ai-chat-section ai-chat-primary">

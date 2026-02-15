@@ -61,10 +61,34 @@ export function buildExploreView(d) {
   ${statsBar}
 
   <!-- 2. Traffic Trend Chart — above the fold -->
-  ${trafficTrend}
+  <div id="explore-traffic-trend-skeleton" class="skeleton-chart">
+    <div class="skeleton-chart-header">
+      <div class="skeleton-text"></div>
+    </div>
+    <div class="skeleton-chart-body">
+      <div class="skeleton-chart-placeholder">
+        <div class="skeleton"></div>
+      </div>
+    </div>
+  </div>
+  <div id="explore-traffic-trend-content" style="display: none;">
+    ${trafficTrend}
+  </div>
 
   <!-- 3. Keyword Opportunity Map — THE BIG INSIGHT -->
-  ${buildKeywordOpportunityMap(d)}
+  <div id="keyword-opportunity-skeleton" class="skeleton-chart">
+    <div class="skeleton-chart-header">
+      <div class="skeleton-text"></div>
+    </div>
+    <div class="skeleton-chart-body">
+      <div class="skeleton-chart-placeholder">
+        <div class="skeleton"></div>
+      </div>
+    </div>
+  </div>
+  <div id="keyword-opportunity-content" style="display: none;">
+    ${buildKeywordOpportunityMap(d)}
+  </div>
 
   <!-- 4. Week-on-Week Comparison — detailed table -->
   ${wowTable}
