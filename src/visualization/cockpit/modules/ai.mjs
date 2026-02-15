@@ -93,6 +93,17 @@ export function getAICode() {
       role: 'assistant',
       content: proactiveMessage
     }];
+
+    // Setup mobile scroll-to-input behavior
+    var input = document.getElementById('ai-chat-input');
+    if (input) {
+      input.addEventListener('focus', function() {
+        // Delay to allow keyboard to appear
+        setTimeout(function() {
+          input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 300);
+      });
+    }
   };
 
   window.sendAIChat = function() {

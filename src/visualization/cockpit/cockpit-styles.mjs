@@ -1026,8 +1026,6 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
 /* ACTION VIEW                                                     */
 /* ════════════════════════════════════════════════════════════════ */
 
-.view-action { max-width: 640px; }
-
 .action-empty {
   text-align: center;
   padding: var(--space-3xl) var(--space-lg);
@@ -1162,8 +1160,6 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
 /* ════════════════════════════════════════════════════════════════ */
 /* EXPLORE VIEW                                                    */
 /* ════════════════════════════════════════════════════════════════ */
-
-.view-explore { max-width: 860px; }
 
 .explore-section {
   margin-bottom: var(--space-2xl);
@@ -2390,6 +2386,27 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
   .priority-card { flex-direction: column; }
   .pc-rank { display: none; }
   .pc-start { align-self: stretch; text-align: center; }
+
+  /* Pulse mobile enhancements */
+  .narrative-block {
+    font-size: var(--text-2xl);
+    line-height: 1.3;
+    margin-bottom: var(--space-lg);
+  }
+  .narrative-line {
+    margin-bottom: var(--space-sm);
+    font-weight: 600;
+  }
+  .trend-indicator-area {
+    margin-top: var(--space-md);
+  }
+  .progress-tracker {
+    font-size: var(--text-sm);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .qw-grid { grid-template-columns: 1fr; }
   .explore-row { flex-wrap: wrap; }
   .er-pages, .er-effort { display: none; }
@@ -2403,6 +2420,68 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
   .ai-rewrites-grid { grid-template-columns: 1fr; }
   .ai-chat-suggestions { flex-wrap: wrap; }
   .ai-suggest-chip { font-size: var(--text-xs); }
+
+  /* Action tab mobile styles */
+  .mission-cards { gap: var(--space-sm); }
+  .mission-card { width: 100%; }
+  .action-nav {
+    flex-direction: column;
+    gap: var(--space-sm);
+    width: 100%;
+  }
+  .action-nav button {
+    min-height: 44px;
+    font-size: 16px;
+    padding: var(--space-sm) var(--space-md);
+  }
+  .full-list-container { display: none !important; } /* Hide full list on mobile */
+  .expand-control { display: none; } /* Hide expand control on mobile */
+
+  /* Explore tab mobile styles */
+  .keyword-opportunity-map .kom-chart-container { display: none; }
+  .keyword-opportunity-map .kom-header::after {
+    content: "Full opportunity map available on desktop →";
+    display: block;
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+    margin-top: var(--space-sm);
+    padding: var(--space-sm);
+    background: var(--bg-inset);
+    border-radius: var(--radius-md);
+    text-align: center;
+  }
+  .explore-section { overflow-x: auto; } /* Allow horizontal scrolling for charts */
+
+  /* AI tab mobile styles */
+  .ai-chat-primary {
+    min-height: 100vh;
+    margin: 0;
+  }
+  .ai-chat-primary .ai-chat-container {
+    min-height: 100vh;
+  }
+  .ai-chat-primary .ai-chat-messages {
+    min-height: calc(100vh - 160px);
+  }
+  .ai-chat-input {
+    font-size: 16px; /* Prevent iOS zoom */
+    min-height: 44px; /* Touch target minimum */
+  }
+  .ai-chat-send {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .ai-chat-suggestions {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    -webkit-overflow-scrolling: touch;
+  }
+  .ai-suggest-chip {
+    flex-shrink: 0;
+    font-size: 16px; /* Prevent iOS zoom */
+    min-height: 44px;
+    padding: var(--space-sm) var(--space-md);
+  }
 }
 
 @media print {
@@ -6007,5 +6086,41 @@ button:focus-visible {
   color: white;
   text-decoration: none;
 }
+
+/* ════════════════════════════════════════════════════════════════ */
+/* MOBILE NAVIGATION (Bottom Tab Bar)                             */
+/* ════════════════════════════════════════════════════════════════ */
+
+@media (max-width: 768px) {
+  .topbar-nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: var(--bg-primary);
+    border-top: 1px solid var(--border);
+    padding: var(--space-sm) var(--space-md);
+    z-index: 1000;
+    justify-content: space-around;
+  }
+
+  .nav-tab {
+    flex: 1;
+    justify-content: center;
+    padding: var(--space-sm) var(--space-xs);
+    min-height: 44px; /* Touch target minimum */
+    font-size: 16px; /* Prevent iOS zoom */
+  }
+
+  .nav-tab span.nav-label { display: block; }
+  .nav-tab span.nav-subtitle { display: none; }
+
+  /* Add padding to body to account for fixed nav */
+  body { padding-bottom: 80px; }
+
+  /* Ensure views don't get hidden behind nav */
+  .view { padding-bottom: var(--space-xl); }
+}
 `;
+;
 }
