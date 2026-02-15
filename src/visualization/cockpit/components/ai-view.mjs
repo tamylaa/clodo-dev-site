@@ -251,7 +251,7 @@ export function buildAIView(d) {
     return html;
   })() : `<div class="empty-state-card">
     <div class="empty-state-icon">📈</div>
-    <h3 class="empty-state-heading">7-day traffic predictions with confidence ranges</h3>
+    <h3 class="empty-state-heading">7-day visitor predictions with confidence ranges</h3>
     <p class="empty-state-body">AI-powered forecasts help you anticipate trends and plan content calendar adjustments.</p>
     <button class="empty-state-cta" onclick="generateTrafficForecasts()">Generate forecasts →</button>
   </div>`;
@@ -304,8 +304,8 @@ export function buildAIView(d) {
 
   <!-- AI Forecasts -->
   <section class="ai-forecast-section">
-    <h3 class="subsection-heading">AI Traffic Forecasts <span class="ai-badge">⬡ Predictive</span></h3>
-    <p class="section-desc">AI-powered predictions for your search traffic based on current trends, seasonality, and optimization potential.</p>
+    <h3 class="subsection-heading">AI Visitor Forecasts <span class="ai-badge">⬡ Predictive</span></h3>
+    <p class="section-desc">AI-powered predictions for your search visitors based on current trends, seasonality, and optimization potential.</p>
     ${aiForecasts && (aiForecasts.predictions?.length || aiForecasts.overallOutlook) ? (
       `<div class="ai-forecast-meta">
         <span class="ai-forecast-sync">✓ Auto-generated daily · ${formatTimeAgo(aiForecasts.generatedAt) || 'Last updated recently'}</span>

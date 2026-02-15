@@ -70,7 +70,7 @@ export function buildIntentDistributionCard(intentAnalysis) {
     return buildEmptyStateCard({
       icon: '🧭',
       heading: 'Search intent analysis for every keyword',
-      body: 'Understand whether users want to buy, learn, or find your location — this drives content strategy.',
+      body: 'People search with different goals — some want to buy, others want to learn, others want your location. Understanding this drives your content strategy.',
       ctaText: 'Run first analysis →',
       ctaAction: 'triggerContentCrawl()',
       sectionTitle: 'Search Intent Distribution',
@@ -113,7 +113,7 @@ export function buildIntentDistributionCard(intentAnalysis) {
       ${hvqList}
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
-        <span>Transactional and commercial keywords are people ready to act — buy, sign up, contact you. If you're not visible here, competitors close the deal instead. Prioritize these in your content calendar.</span>
+        <span>Transactional and commercial searches are people ready to act — buy, sign up, contact you. If you're not visible here, competitors close the deal instead. Prioritize these in your content calendar.</span>
       </div>
     </div>
   </details>`;
@@ -127,8 +127,8 @@ export function buildDeviceBreakdownCard(siteStats, pageData) {
   if (!siteStats.devices && !pageData?.cards?.length) return '';
   const deviceSummary = siteStats.devices ? Object.entries(siteStats.devices).map(([dev, data]) => {
     const clicks = typeof data === 'number' ? data : data.clicks || 0;
-    return clicks + ' ' + dev.toLowerCase() + ' clicks';
-  }).join(' · ') : 'See how users access your site by device';
+    return clicks + ' ' + dev.toLowerCase() + ' visitors';
+  }).join(' · ') : 'See how people access you by device';
 
   let deviceGrid = '';
   if (siteStats.devices) {
@@ -138,7 +138,7 @@ export function buildDeviceBreakdownCard(siteStats, pageData) {
       const ctr = typeof data === 'object' && data.ctr != null ? data.ctr : 0;
       const pos = typeof data === 'object' && data.position != null ? data.position : 0;
       const icons = { MOBILE: '📱', DESKTOP: '💻', TABLET: '📲', mobile: '📱', desktop: '💻', tablet: '📲' };
-      return '<div class="device-card"><div class="device-icon">' + (icons[device] || '🖥️') + '</div><div class="device-name">' + esc(device.toLowerCase()) + '</div><div class="device-stats"><span>' + clicks.toLocaleString() + ' clicks</span>' + (imp > 0 ? '<span>' + imp.toLocaleString() + ' imp</span>' : '') + (ctr > 0 ? '<span>' + formatCTR(ctr) + ' CTR</span>' : '') + (pos > 0 ? '<span>pos ' + pos.toFixed(1) + '</span>' : '') + '</div></div>';
+      return '<div class="device-card"><div class="device-icon">' + (icons[device] || '🖥️') + '</div><div class="device-name">' + esc(device.toLowerCase()) + '</div><div class="device-stats"><span>' + clicks.toLocaleString() + ' visitors</span>' + (imp > 0 ? '<span>' + imp.toLocaleString() + ' searches</span>' : '') + (ctr > 0 ? '<span>' + formatCTR(ctr) + ' chose you</span>' : '') + (pos > 0 ? '<span>rank #' + pos.toFixed(1) + '</span>' : '') + '</div></div>';
     }).join('') + '</div>';
   }
 
@@ -169,7 +169,7 @@ export function buildDeviceBreakdownCard(siteStats, pageData) {
       ${pageDetails}
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
-        <span>People on phones have less patience and smaller screens. If your mobile CTR is lower than desktop, your titles are too long or your page loads too slowly for them.</span>
+        <span>Mobile visitors have less patience and smaller screens. If your mobile choice rate is lower than desktop, your titles are too long or your pages load too slowly for them.</span>
       </div>
     </div>
   </details>`;
@@ -181,16 +181,16 @@ export function buildDeviceBreakdownCard(siteStats, pageData) {
 
 export function buildIndexingCard(indexingResults) {
   if (!indexingResults) return '';
-  const summary = (indexingResults.indexed != null ? indexingResults.indexed + ' indexed' : '') + 
-    (indexingResults.notIndexed ? ' · ' + indexingResults.notIndexed + ' not indexed' : '') +
+  const summary = (indexingResults.indexed != null ? indexingResults.indexed + ' pages found' : '') + 
+    (indexingResults.notIndexed ? ' · ' + indexingResults.notIndexed + ' pages missing' : '') +
     (indexingResults.errors ? ' · ' + indexingResults.errors + ' errors' : '');
 
   let summaryGrid = '';
   if (indexingResults.indexed != null) {
-    summaryGrid += '<div class="idx-card idx-ok"><span class="idx-value">' + indexingResults.indexed + '</span><span class="idx-label">Indexed</span></div>';
+    summaryGrid += '<div class="idx-card idx-ok"><span class="idx-value">' + indexingResults.indexed + '</span><span class="idx-label">Found</span></div>';
   }
   if (indexingResults.notIndexed != null) {
-    summaryGrid += '<div class="idx-card idx-warn"><span class="idx-value">' + indexingResults.notIndexed + '</span><span class="idx-label">Not Indexed</span></div>';
+    summaryGrid += '<div class="idx-card idx-warn"><span class="idx-value">' + indexingResults.notIndexed + '</span><span class="idx-label">Missing</span></div>';
   }
   if (indexingResults.crawled != null) {
     summaryGrid += '<div class="idx-card"><span class="idx-value">' + indexingResults.crawled + '</span><span class="idx-label">Crawled</span></div>';
@@ -240,7 +240,7 @@ export function buildIndexingCard(indexingResults) {
       ${pageList}
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
-        <span>If Google hasn't indexed a page, no one can find it through search — period. It's like having a shop with no door. Fix indexing errors to let people in.</span>
+        <span>If Google hasn't found a page, no one can find it through search — period. It's like having a shop with no door. Fix indexing errors to let people in.</span>
       </div>
     </div>
   </details>`;
@@ -255,8 +255,8 @@ export function buildCompetitorCard(serpAnalysis) {
   const topDomain = serpAnalysis.competitors[0] ? esc(serpAnalysis.competitors[0].domain || '') : '';
   const compCards = serpAnalysis.competitors.slice(0, 10).map((c, i) => {
     let stats = '';
-    if (c.overlapCount != null) stats += '<span class="comp-stat">' + c.overlapCount + ' shared keywords</span>';
-    if (c.avgPosition != null) stats += '<span class="comp-stat">avg pos ' + c.avgPosition.toFixed(1) + '</span>';
+    if (c.overlapCount != null) stats += '<span class="comp-stat">' + c.overlapCount + ' shared searches</span>';
+    if (c.avgPosition != null) stats += '<span class="comp-stat">avg rank #' + c.avgPosition.toFixed(1) + '</span>';
     if (c.frequency != null) stats += '<span class="comp-stat">' + c.frequency + '× seen</span>';
     if (c.threat != null) {
       const threatColor = c.threat === 'high' ? 'var(--sev-critical)' : c.threat === 'medium' ? 'var(--sev-medium)' : 'var(--success)';
@@ -270,7 +270,7 @@ export function buildCompetitorCard(serpAnalysis) {
       <span class="ec-icon">🏅</span>
       <div class="ec-info">
         <span class="ec-title">Competitor Leaderboard</span>
-        <span class="ec-hook">${serpAnalysis.competitors.length} domains competing for your keywords${topDomain ? ' · Top: ' + topDomain : ''}</span>
+        <span class="ec-hook">${serpAnalysis.competitors.length} domains competing for your visitors${topDomain ? ' · Top: ' + topDomain : ''}</span>
       </div>
       <span class="ec-chevron">▸</span>
     </summary>
@@ -301,7 +301,7 @@ export function buildMismatchCard(mismatches) {
       <span class="ec-icon">⚠️</span>
       <div class="ec-info">
         <span class="ec-title">Journey-Stage Mismatches</span>
-        <span class="ec-hook">${mismatches.length} pages where your content doesn't match what the user actually wants</span>
+        <span class="ec-hook">${mismatches.length} pages where your content doesn't match what people actually want</span>
       </div>
       <span class="ec-chevron">▸</span>
     </summary>
@@ -310,7 +310,7 @@ export function buildMismatchCard(mismatches) {
       <div class="mismatch-list">${mmCards}</div>
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
-        <span>Each mismatch is a broken promise. The searcher expected X, you delivered Y. Aligning content to intent is the single highest-ROI SEO activity.</span>
+        <span>Each mismatch is a broken promise. People expected X, you delivered Y. Aligning content to intent is the single highest-ROI SEO activity.</span>
       </div>
     </div>
   </details>`;
@@ -324,7 +324,7 @@ export function buildVitalsCard(pageSpeed) {
   if (!pageSpeed?.pages?.length) {
     return buildEmptyStateCard({
       icon: '⚡',
-      heading: 'Page speed scores for every URL on your site',
+      heading: 'Page speed scores for every page on your site',
       body: 'Google uses speed as a ranking signal — slow pages lose ground to faster competitors.',
       ctaText: 'Connect Pagespeed API →',
       ctaAction: 'connectPagespeedAPI()',
@@ -361,7 +361,7 @@ export function buildVitalsCard(pageSpeed) {
       <span class="ec-icon">⚡</span>
       <div class="ec-info">
         <span class="ec-title">Core Web Vitals</span>
-        <span class="ec-hook">${pageSpeed.pages.length} pages audited${pageSpeed.summary?.avgPerformanceScore != null ? ' · Avg score: ' + Math.round(pageSpeed.summary.avgPerformanceScore) + '/100' : ''}${pageSpeed.summary?.cwvFailing ? ' · ' + pageSpeed.summary.cwvFailing + ' pages failing CWV' : ''}</span>
+        <span class="ec-hook">${pageSpeed.pages.length} pages tested${pageSpeed.summary?.avgPerformanceScore != null ? ' · Avg score: ' + Math.round(pageSpeed.summary.avgPerformanceScore) + '/100' : ''}${pageSpeed.summary?.cwvFailing ? ' · ' + pageSpeed.summary.cwvFailing + ' pages need work' : ''}</span>
       </div>
       <span class="ec-chevron">▸</span>
     </summary>
@@ -385,20 +385,20 @@ export function buildVitalsCard(pageSpeed) {
  */
 function getSignalLabel(signalName, description) {
   const labelMap = {
-    'weak_top3': 'Only {{count}} keywords ranking in top 3 positions',
-    'moderate_top3': '{{count}} keywords in top 3 positions',
-    'strong_top3': '{{count}} keywords competing well in top 3',
-    'strong_page1': '{{percent}}% of keywords on page 1 (industry avg: 45%)',
-    'moderate_page1': '{{percent}}% of keywords on page 1 (industry avg: 45%)',
+    'weak_top3': 'Only {{count}} searches ranking in top 3 positions',
+    'moderate_top3': '{{count}} searches in top 3 positions',
+    'strong_top3': '{{count}} searches competing well in top 3',
+    'strong_page1': '{{percent}}% of searches on page 1 (industry avg: 45%)',
+    'moderate_page1': '{{percent}}% of searches on page 1 (industry avg: 45%)',
     'weak_page1': 'Limited page 1 coverage — only {{percent}}% ranking on page 1',
-    'competitive_rankings': 'Competing for {{count}} competitive short-tail keywords',
-    'long_tail_focus': '{{percent}}% of keywords are long-tail (3+ words) — limited competitive reach',
-    'high_impressions': 'Strong index coverage with {{value}} total impressions',
-    'moderate_impressions': 'Moderate reach with {{value}} total impressions',
-    'low_impressions': 'Limited index coverage — under {{value}} total impressions',
-    'broad_content': '{{count}} pages actively receiving organic clicks',
-    'moderate_content': '{{count}} pages receiving organic clicks',
-    'thin_content': 'Thin content base — only {{count}} pages generating clicks'
+    'competitive_rankings': 'Competing for {{count}} competitive short-tail searches',
+    'long_tail_focus': '{{percent}}% of searches are long-tail (3+ words) — limited competitive reach',
+    'high_impressions': 'Strong index coverage with {{value}} total searches',
+    'moderate_impressions': 'Moderate reach with {{value}} total searches',
+    'low_impressions': 'Limited index coverage — under {{value}} total searches',
+    'broad_content': '{{count}} pages actively receiving organic visitors',
+    'moderate_content': '{{count}} pages receiving organic visitors',
+    'thin_content': 'Thin content base — only {{count}} pages generating visitors'
   };
 
   if (!description) return signalName;
@@ -456,12 +456,12 @@ function getSiteSpecificRecommendations(signals, authority, domain, queries) {
       `Increase authority by targeting ${targetTopic}.`,
       'Your highest-impact opportunity: Get featured in partner directories or official documentation of complementary platforms.',
       'Pursue digital PR and thought leadership coverage in industry publications.',
-      'Focus link-building on your 4-10 ranking keywords — strategic backlinks will push these into top 3.'
+      'Focus link-building on your 4-10 ranking searches — strategic backlinks will push these into top 3.'
     );
   } else {
     recs.push(
       `Your domain authority is strong. Maintain it by sponsoring or contributing to ${targetTopic}.`,
-      'Continue strategic link-building for emerging competitive keywords.',
+      'Continue strategic link-building for emerging competitive searches.',
       'Focus on topical authority by building authority within your specific niche.'
     );
   }
@@ -476,8 +476,8 @@ function getSiteSpecificRecommendations(signals, authority, domain, queries) {
   if (authorityBottlenecks.length > 0) {
     const topBottleneck = authorityBottlenecks.sort((a, b) => (b.impressions || 0) - (a.impressions || 0))[0];
     recs.push(
-      `Authority bottleneck: "${topBottleneck.query}" (${topBottleneck.impressions} impressions at position ${Math.round(topBottleneck.position || 0)}) ` +
-      `needs backlinks to break top 3. This single keyword could unlock significant traffic.`
+      `Authority bottleneck: "${topBottleneck.query}" (${topBottleneck.impressions} searches at position ${Math.round(topBottleneck.position || 0)}) ` +
+      `needs backlinks to break top 3. This single search could unlock significant visitors.`
     );
   }
 
@@ -570,7 +570,7 @@ export function buildAuthorityCard(backlinks, siteDomain = 'your domain', querie
       <span class="ec-icon">🔗</span>
       <div class="ec-info">
         <span class="ec-title">Domain Authority</span>
-        <span class="ec-hook">Visibility Authority Score: ${backlinks.authorityScore != null ? Math.round(backlinks.authorityScore) + '/100' : '?'} ${backlinks.mode === 'moz' ? '(Moz DA)' : backlinks.mode === 'ahrefs' ? '(Ahrefs DR)' : '(GSC-based estimate)'}${backlinks.pageBottlenecks?.length ? ' · ' + backlinks.pageBottlenecks.length + ' pages bottlenecked by authority' : ''}</span>
+        <span class="ec-hook">Visibility Authority Score: ${backlinks.authorityScore != null ? Math.round(backlinks.authorityScore) + '/100' : '?'} ${backlinks.mode === 'moz' ? '(Moz DA)' : backlinks.mode === 'ahrefs' ? '(Ahrefs DR)' : '(GSC-based estimate)'}${backlinks.pageBottlenecks?.length ? ' · ' + backlinks.pageBottlenecks.length + ' pages need backlinks' : ''}</span>
       </div>
       <span class="ec-chevron">▸</span>
     </summary>
@@ -588,7 +588,7 @@ export function buildAuthorityCard(backlinks, siteDomain = 'your domain', querie
         const label = getSignalLabel(sig.signal || sig.name || '', sig.description || sig.value || '');
         return '<div class="auth-signal-row"><span class="auth-signal-name">' + esc(label) + '</span><span class="auth-signal-interp ' + (sig.impact === 'positive' ? 'auth-positive' : sig.impact === 'negative' ? 'auth-negative' : '') + '">' + (sig.impact === 'positive' ? '✓ Strength' : sig.impact === 'negative' ? '⚠ Weakness' : '→ Neutral') + '</span></div>';
       }).join('') + '</div>' : ''}
-      ${backlinks.pageBottlenecks?.length ? '<div class="authority-bottlenecks"><h3 class="subsection-heading" style="margin-top:var(--space-lg)">🚧 Authority Bottlenecks</h3><p class="section-desc">Pages ranking 4-10 for high-volume keywords — likely authority-limited, not content-limited:</p>' + backlinks.pageBottlenecks.slice(0, 5).map(pb => {
+      ${backlinks.pageBottlenecks?.length ? '<div class="authority-bottlenecks"><h3 class="subsection-heading" style="margin-top:var(--space-lg)">🚧 Authority Bottlenecks</h3><p class="section-desc">Pages ranking 4-10 for high-volume searches — likely need backlinks, not content changes:</p>' + backlinks.pageBottlenecks.slice(0, 5).map(pb => {
         const path = pb.page ? (() => { try { return new URL(pb.page).pathname; } catch { return pb.page; } })() : '?';
         return '<div class="auth-bn-row"><span class="auth-bn-path">' + esc(path) + '</span><span class="auth-bn-pos">Pos #' + (pb.avgPosition?.toFixed(0) || '?') + '</span><span class="auth-bn-imp">' + (pb.impressions || 0).toLocaleString() + ' imp</span></div>';
       }).join('') + '</div>' : ''}
@@ -599,7 +599,7 @@ export function buildAuthorityCard(backlinks, siteDomain = 'your domain', querie
       }).join('') + '</div>' : ''}
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
-        <span><strong>Authority bottleneck?</strong> If a page ranks 4-10 for high-traffic keywords but can't break top 3, authority (backlinks) is likely the blocker, not content quality. A well-placed backlink or two can unlock rankings. See the Authority Bottlenecks section above for your highest-impact opportunities.</span>
+        <span><strong>Authority bottleneck?</strong> If a page ranks 4-10 for high-traffic searches but can't break top 3, backlinks are likely the blocker, not content quality. A well-placed backlink or two can unlock rankings. See the Authority Bottlenecks section above for your highest-impact opportunities.</span>
       </div>
     </div>
   </details>` : buildEmptyStateCard({
@@ -651,12 +651,12 @@ export function buildBriefsCard(contentBriefs) {
       <span class="ec-icon">📝</span>
       <div class="ec-info">
         <span class="ec-title">Content Briefs</span>
-        <span class="ec-hook">${contentBriefs.briefs.length} content opportunities${contentBriefs.summary?.estimatedTotalTrafficPotential ? ' · ~' + Math.round(contentBriefs.summary.estimatedTotalTrafficPotential).toLocaleString() + ' potential monthly visits' : ''}</span>
+        <span class="ec-hook">${contentBriefs.briefs.length} content opportunities${contentBriefs.summary?.estimatedTotalTrafficPotential ? ' · ~' + Math.round(contentBriefs.summary.estimatedTotalTrafficPotential).toLocaleString() + ' potential monthly visitors' : ''}</span>
       </div>
       <span class="ec-chevron">▸</span>
     </summary>
     <div class="ec-body">
-      <p class="section-desc">These are topics your audience searches for but you haven't covered yet. Each brief is a ready-to-write article blueprint.</p>
+      <p class="section-desc">These are topics people search for but you haven't covered yet. Each brief is a ready-to-write article blueprint.</p>
       <div class="content-briefs-grid">${briefCards}</div>
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
