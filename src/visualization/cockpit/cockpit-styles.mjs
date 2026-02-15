@@ -5872,5 +5872,140 @@ button:focus-visible {
 [data-theme="dark"] .empty-state-cta:hover {
   background: var(--primary-hover);
 }
+
+/* ════════════════════════════════════════════════════════════════ */
+/* CROSS-TAB NAVIGATION STYLES                                    */
+/* ════════════════════════════════════════════════════════════════ */
+
+.nav-highlight {
+  animation: nav-highlight-pulse 2s ease-in-out;
+  border-left: 3px solid var(--accent);
+  padding-left: var(--space-sm);
+}
+
+@keyframes nav-highlight-pulse {
+  0% { background-color: rgba(59, 130, 246, 0.1); }
+  50% { background-color: rgba(59, 130, 246, 0.2); }
+  100% { background-color: transparent; }
+}
+
+.cross-tab-link {
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 500;
+  transition: all 0.2s ease;
+  border-radius: var(--radius-sm);
+  padding: 2px 6px;
+}
+
+.cross-tab-link:hover {
+  background: var(--accent-light);
+  color: var(--accent-dark);
+  text-decoration: underline;
+}
+
+.fix-link {
+  background: var(--sev-high-bg);
+  color: var(--sev-high);
+  font-size: var(--text-sm);
+  padding: 4px 8px;
+  margin-left: var(--space-sm);
+  border-radius: var(--radius-sm);
+}
+
+.fix-link:hover {
+  background: var(--sev-high);
+  color: white;
+}
+
+/* ════════════════════════════════════════════════════════════════ */
+/* KPI EXPLORE LINKS                                              */
+/* ════════════════════════════════════════════════════════════════ */
+
+.kpi-explore-link {
+  display: inline-block;
+  margin-left: var(--space-xs);
+  color: var(--text-muted);
+  text-decoration: none;
+  font-size: 0.8em;
+  transition: all 0.2s ease;
+  opacity: 0.6;
+}
+
+.kpi-card:hover .kpi-explore-link {
+  opacity: 1;
+  color: var(--accent);
+}
+
+.kpi-explore-link:hover {
+  color: var(--accent);
+  transform: scale(1.1);
+}
+
+.trend-explore-link {
+  display: inline-block;
+  margin-left: var(--space-xs);
+  color: var(--text-muted);
+  text-decoration: none;
+  font-size: 0.9em;
+  transition: all 0.2s ease;
+  opacity: 0.7;
+}
+
+.trend-indicator:hover .trend-explore-link {
+  opacity: 1;
+  color: var(--accent);
+}
+
+.trend-explore-link:hover {
+  color: var(--accent);
+  transform: scale(1.1);
+}
+
+/* ════════════════════════════════════════════════════════════════ */
+/* MISSION CARD EXPLORE LINKS                                    */
+/* ════════════════════════════════════════════════════════════════ */
+
+.mc-explore-link {
+  display: block;
+  margin: var(--space-sm) 0;
+  color: var(--accent);
+  text-decoration: none;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  transition: all 0.2s ease;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  background: rgba(59, 130, 246, 0.1);
+}
+
+.mc-explore-link:hover {
+  background: var(--accent);
+  color: white;
+  text-decoration: none;
+}
+
+/* ════════════════════════════════════════════════════════════════ */
+/* KEYWORD FIX LINKS                                              */
+/* ════════════════════════════════════════════════════════════════ */
+
+.kw-fix-link {
+  display: inline-block;
+  margin-left: var(--space-sm);
+  color: var(--sev-critical);
+  text-decoration: none;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  transition: all 0.2s ease;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  background: rgba(239, 68, 68, 0.1);
+}
+
+.kw-fix-link:hover {
+  background: var(--sev-critical);
+  color: white;
+  text-decoration: none;
+}
 `;
 }

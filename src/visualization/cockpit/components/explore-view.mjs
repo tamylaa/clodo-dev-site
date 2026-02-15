@@ -319,6 +319,7 @@ function buildKeywordSection(sparklineData, siteStats, consolidatedData) {
       <button class="kw-filter-btn" data-filter="declining">↓ Declining (${decl.length})</button>
       <button class="kw-filter-btn" data-filter="improving">↑ Improving (${impr.length})</button>
       <button class="kw-filter-btn kw-critical" data-filter="p1-no-clicks">🚨 Page 1 No Clicks (${p1NoClicks.length})</button>
+      ${p1NoClicks.length > 0 ? `<a href="#" class="kw-fix-link" onclick="switchView('action', 'task-10')" title="Fix page 1 no-click keywords">→ Fix this</a>` : ''}
     </div>`;
   
   // Build keyword ranking table with sorting, pagination, and tooltips

@@ -94,6 +94,7 @@ export function buildPulseView(d) {
       <div class="trend-indicator">
         <span class="trend-arrow">${trendArrow}</span>
         <span class="trend-status">${trendWord}</span>
+        <a href="#" class="trend-explore-link" onclick="switchView('explore', 'traffic-trend')" title="View detailed trends">◈</a>
       </div>
       <p class="trend-explain">${trendWord === 'Growing' ? 'Your search visibility is improving — keep up the good work!' : trendWord === 'Declining' ? 'Your search traffic is declining. Check the Action tab for priorities to fix.' : 'Your search performance is stable. Monitor trends and optimize when ready.'}</p>
     </div>
@@ -102,8 +103,8 @@ export function buildPulseView(d) {
   <!-- KPI Strip -->
   <section class="kpi-strip">
     ${renderKPICard('People Who Chose You', kpis.clicks, kpis.clicksDelta, '', 'People who clicked your search result instead of competitors. Good: 50+ daily. Moves when: titles and descriptions match what searchers expect to find.')}
-    ${renderKPICard('People Who Saw You', kpis.impressions?.toLocaleString() || '0', null, '', 'People who saw your result while searching. Good: 1,000+ daily for established sites. Moves when: you rank higher for relevant searches.')}
-    ${renderKPICard('Chose You Rate', formatCTR(kpis.ctr), kpis.ctrDelta, '', 'How often people who see your result actually click it. Industry average for informational content: 2–5%. Yours: ' + (kpis.ctr || 0).toFixed(1) + '%. Moves when: you rewrite titles and descriptions to match what searchers expect.')}
+    ${renderKPICard('People Who Saw You', kpis.impressions?.toLocaleString() || '0', null, '', 'People who saw your result while searching. Good: 1,000+ daily for established sites. Moves when: you rank higher for relevant searches.', '', "switchView('explore', 'traffic-trend')")}
+    ${renderKPICard('Chose You Rate', formatCTR(kpis.ctr), kpis.ctrDelta, '', 'How often people who see your result actually click it. Industry average for informational content: 2–5%. Yours: ' + (kpis.ctr || 0).toFixed(1) + '%. Moves when: you rewrite titles and descriptions to match what searchers expect.', '', "switchView('explore', 'traffic-trend')")}
     ${renderKPICard('How Visible', kpis.position ? kpis.position.toFixed(1) : '—', kpis.positionDelta, 'lower-better', 'Your average position across all searches. Good: below 3.0 (top 3 results). Moves when: content quality and backlinks improve.')}
     ${kpis.potential > 0 ? renderKPICard('Untapped Potential', '+' + kpis.potential, null, '', 'Additional people who would choose you if your almost-top-3 keywords reached the top. Good: any positive number. Moves when: you optimize those near-miss keywords.') : ''}
     ${siteStats.cfVisitors > 0 ? renderKPICard('People Who Already Know You', siteStats.cfVisitors.toLocaleString(), null, '', 'People who came directly to your site or via referral links. Good: growing steadily. Moves when: your brand recognition and referral traffic increase.') : ''}
@@ -173,7 +174,7 @@ export function buildPulseView(d) {
 
   <!-- Progress — Ambient Indicator -->
   <section class="progress-ambient">
-    <a href="#view-action" class="progress-link" onclick="switchView('action')">
+    <a href="#view-action" class="progress-link" onclick="switchView('action', 'filter-ready')">
       <div class="progress-bar-mini">
         <div class="progress-bar-bg">
           <div class="progress-bar-fill" style="width:${Math.round((completedCount / (readyCount + activeCount + completedCount)) * 100) || 0}%"></div>

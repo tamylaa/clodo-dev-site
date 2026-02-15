@@ -157,9 +157,12 @@ export function getAICode() {
       var reply = (data.response || data.message || data.reply || 'Sorry, I could not generate a response.').trim();
       aiChatHistory.push({ role: 'assistant', content: reply });
 
+      // Process AI response to add task links and formatting
+      var processedReply = processAIResponse(reply);
+
       var aiDiv = document.createElement('div');
       aiDiv.className = 'ai-chat-msg ai-msg-system';
-      aiDiv.innerHTML = '<span class="ai-msg-icon">⬡</span><div class="ai-msg-body">' + escH(reply) + '</div>';
+      aiDiv.innerHTML = '<span class="ai-msg-icon">⬡</span><div class="ai-msg-body">' + processedReply + '</div>';
       messages.appendChild(aiDiv);
       messages.scrollTop = messages.scrollHeight;
     }).catch(function(err) {

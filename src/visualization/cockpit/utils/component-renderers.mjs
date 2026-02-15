@@ -4,7 +4,7 @@
 
 import { esc, truncate } from './escaping.mjs';
 
-export function renderKPICard(label, value, delta, modifier, context, sublabel) {
+export function renderKPICard(label, value, delta, modifier, context, sublabel, crossTabLink) {
   const deltaHTML =
     delta != null
       ? `<span class="kpi-delta ${
@@ -21,9 +21,10 @@ export function renderKPICard(label, value, delta, modifier, context, sublabel) 
             : ''
         }">${delta > 0 ? '+' : ''}${typeof delta === 'number' ? delta.toFixed(1) : delta}%</span>`
       : '';
+  const linkHTML = crossTabLink ? `<a href="#" class="kpi-explore-link" onclick="${crossTabLink}" title="View in Explore tab">◈</a>` : '';
   return `
     <div class="kpi-card" ${context ? `title="${esc(context)}"` : ''}>
-      <span class="kpi-value">${value}</span>
+      <span class="kpi-value">${value} ${linkHTML}</span>
       <span class="kpi-label">${label} ${deltaHTML}</span>
       ${sublabel ? `<span class="kpi-sublabel">${esc(sublabel)}</span>` : ''}
       ${context ? `<span class="kpi-context">${esc(context)}</span>` : ''}
@@ -43,10 +44,10 @@ export function renderPriorityCard(p, index, compressed = false) {
   // Compressed version for Pulse tab
   if (compressed) {
     return `
-    <div class="priority-card ${severityClass} priority-compressed" onclick="switchView('action')" style="cursor: pointer;">
+    <div class="priority-card ${severityClass} priority-compressed" onclick="switchView('action', 'task-1')" style="cursor: pointer;">
       <div class="pc-rank">#${index + 1}</div>
       <div class="pc-title">${esc(truncate(p.title, 60))}</div>
-      <div class="pc-arrow">→</div>
+      <div class="pc-arrow">Start this now →</div>
     </div>`;
   }
 
@@ -136,6 +137,10 @@ export function renderMissionCard(p, index) {
       ? 'sev-medium'
       : 'sev-low';
 
+  // Add explore link for keyword-related tasks
+  const hasKeywordData = p.title && (p.title.toLowerCase().includes('keyword') || p.title.toLowerCase().includes('rank') || p.title.toLowerCase().includes('position'));
+  const exploreLink = hasKeywordData ? `<a href="#" class="mc-explore-link" onclick="switchView('explore', 'keyword-opportunity')" title="See keyword data in Explore">See in Explore ◈</a>` : '';
+
   return `
     <div class="mission-card ${severityClass}" data-priority-id="${esc(p.id)}">
       <div class="mc-header">
@@ -157,6 +162,7 @@ export function renderMissionCard(p, index) {
           <span class="mc-detail-text">Est. +${Math.round(p.estimatedImpact || 0)} clicks if fixed</span>
         </div>
       </div>
+      ${exploreLink}
       <button class="mc-start" onclick="startPriority('${esc(p.id)}')">Start →</button>
     </div>`;
 }

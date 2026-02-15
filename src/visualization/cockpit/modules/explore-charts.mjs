@@ -286,7 +286,7 @@ export function getExploreChartsCode() {
               '</div>' +
             '</div>' +
             '<div class="kom-modal-footer">' +
-              '<button class="kom-modal-action" onclick="window.location.hash=' + "'#action'" + '">Optimize this keyword →</button>' +
+              '<button class="kom-modal-action" onclick="switchView("action", "task-1")">→ Fix this keyword</button>' +
             '</div>' +
           '</div>';
           

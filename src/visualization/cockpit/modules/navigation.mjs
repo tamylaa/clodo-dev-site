@@ -4,7 +4,8 @@
 
 export function getNavigationCode() {
   return `
-  window.switchView = function(view) {
+  window.switchView = function(view, section) {
+    // Support both switchView('tab') and switchView('tab', 'section')
     document.querySelectorAll('.view').forEach(function(v) {
       v.classList.remove('active');
       v.setAttribute('aria-hidden', 'true');
@@ -51,6 +52,87 @@ export function getNavigationCode() {
       initializeAIChat();
       window.__aiChatInitialized = true;
     }
+
+    // Handle section scrolling after view switch
+    if (section) {
+      setTimeout(() => scrollToSection(view, section), 100);
+    }
+  };
+
+  // ══════════════════════════════════════════════════════════════
+  // CROSS-TAB NAVIGATION SYSTEM
+  // ══════════════════════════════════════════════════════════════
+
+  window.scrollToSection = function(view, section) {
+    const sectionId = getSectionId(view, section);
+    const element = document.getElementById(sectionId);
+    if (element) {
+      element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      // Add highlight effect
+      element.classList.add('nav-highlight');
+      setTimeout(() => element.classList.remove('nav-highlight'), 2000);
+    }
+  };
+
+  window.getSectionId = function(view, section) {
+    // Map logical section names to actual DOM IDs
+    const sectionMap = {
+      // Action tab sections
+      'action': {
+        'task-1': 'action-flow',
+        'task-10': 'action-flow',
+        'filter-ready': 'full-list-container',
+        'full-list': 'full-list-container'
+      },
+      // Explore tab sections
+      'explore': {
+        'traffic-trend': 'explore-trend-chart',
+        'keyword-opportunity': 'keyword-opportunity-chart',
+        'domain-authority': 'explore-authority',
+        'geo-opportunities': 'explore-geo',
+        'page1-no-clicks': 'kw-table-p1-no-clicks'
+      },
+      // Pulse tab sections
+      'pulse': {
+        'kpi-strip': 'kpi-strip',
+        'mini-trend': 'mini-trend-chart'
+      },
+      // AI tab sections
+      'ai': {
+        'chat': 'ai-chat-container',
+        'rewrites': 'ai-rewrites-list',
+        'forecasts': 'ai-forecast-container'
+      }
+    };
+    return sectionMap[view]?.[section] || section;
+  };
+
+  // ══════════════════════════════════════════════════════════════
+  // CROSS-TAB LINK GENERATION HELPERS
+  // ══════════════════════════════════════════════════════════════
+
+  window.createCrossTabLink = function(targetView, targetSection, linkText, options = {}) {
+    const { className = 'cross-tab-link', icon = '→' } = options;
+    const onclick = targetSection
+      ? 'switchView("' + targetView + '", "' + targetSection + '")'
+      : 'switchView("' + targetView + '")';
+
+    return '<a href="#" class="' + className + '" onclick="' + onclick + '" role="button">' +
+           linkText + ' ' + icon +
+           '</a>';
+  };
+
+  window.createActionTaskLink = function(taskId, taskName) {
+    return createCrossTabLink('action', 'task-' + taskId, 'Start task: ' + taskName, { icon: '▶' });
+  };
+
+  window.createExploreKeywordLink = function(keyword) {
+    const section = 'keyword-' + keyword.replace(/\s+/g, '-').toLowerCase();
+    return createCrossTabLink('explore', section, 'See keyword in Explore', { icon: '◈' });
+  };
+
+  window.createFixThisLink = function(taskId) {
+    return createCrossTabLink('action', 'task-' + taskId, '→ Fix this', { className: 'fix-link' });
   };
 
   window.toggleFullList = function() {
