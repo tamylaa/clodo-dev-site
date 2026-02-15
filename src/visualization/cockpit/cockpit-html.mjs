@@ -33,6 +33,41 @@ function formatCTR(val) {
   return val.toFixed(1) + '%';
 }
 
+function getRelativeTime(timestamp) {
+  if (!timestamp) return 'recently';
+  const now = new Date();
+  const then = new Date(timestamp);
+  const diffMs = now - then;
+  const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+  const diffDays = Math.floor(diffHours / 24);
+  
+  if (diffHours < 1) return 'just now';
+  if (diffHours < 24) return `${diffHours} hour${diffHours !== 1 ? 's' : ''} ago`;
+  return `${diffDays} day${diffDays !== 1 ? 's' : ''} ago`;
+}
+
+function formatTimeAgo(isoString) {
+  if (!isoString) return null;
+  try {
+    const date = new Date(isoString);
+    const now = new Date();
+    const ms = now.getTime() - date.getTime();
+    const seconds = Math.floor(ms / 1000);
+    const minutes = Math.floor(seconds / 60);
+    const hours = Math.floor(minutes / 60);
+    const days = Math.floor(hours / 24);
+    
+    if (seconds < 60) return 'just now';
+    if (minutes < 60) return minutes + 'm ago';
+    if (hours < 24) return hours + 'h ago';
+    if (days < 7) return days + 'd ago';
+    
+    return date.toLocaleDateString();
+  } catch (e) {
+    return null;
+  }
+}
+
 export function buildCockpitHTML(d) {
   const { health, kpis, ranked, quickWins, progress, meta, siteStats, keywordTrends, verdict, findings, contentAudit, contentRewrites, aiEngineStatus, aiForecasts, aiSummary, impactData, kpiTrend, wowDeltas, actionEvents, geoOpportunities, intentAnalysis, serpAnalysis, indexingResults, pageData, contentInsights, opportunities, pageSpeed, backlinks, contentBriefs } = d;
   const top3 = ranked.slice(0, 3);
@@ -135,24 +170,13 @@ export function buildCockpitHTML(d) {
         <div class="narrative-line" title="Estimated untapped potential: additional clicks if your CTR reached a 5% industry benchmark (your current CTR: ${(kpis.ctr || 0).toFixed(1)}%)">${missedClicks.toLocaleString()} could have, but didn't. <span class="trend-indicator" style="color:${trendColor}">${trendArrow} ${trendWord}</span></div>
         <div class="narrative-meta">Based on ${meta.dateRange ? esc(meta.dateRange) : esc(meta.timestamp)}</div>
       </div>
-      <div class="hero-meta">
-        <span class="meta-chip" title="Data sources: Google Search Console, Bing Webmaster, Cloudflare Analytics">
-          ${meta.sourceCount} data source${meta.sourceCount !== 1 ? 's' : ''}
-        </span>
-      </div>
     </div>
-    <div class="health-ring-area">
-      <div class="health-ring" data-score="${health.score}">
-        <svg viewBox="0 0 120 120" class="ring-svg">
-          <circle cx="60" cy="60" r="52" class="ring-bg"/>
-          <circle cx="60" cy="60" r="52" class="ring-fill" style="--score: ${health.score}; stroke: ${health.ringColor}"/>
-        </svg>
-        <div class="ring-label">
-          <span class="ring-number">${health.score}</span>
-          <span class="ring-grade">${health.grade}</span>
-        </div>
+    <div class="trend-indicator-area">
+      <div class="trend-indicator">
+        <span class="trend-arrow">${trendArrow}</span>
+        <span class="trend-status">${trendWord}</span>
       </div>
-      <p class="health-explain">${healthExplain}</p>
+      <p class="trend-explain">${trendWord === 'Growing' ? 'Your search visibility is improving — keep up the good work!' : trendWord === 'Declining' ? 'Your search traffic is declining. Check the Action tab for priorities to fix.' : 'Your search performance is stable. Monitor trends and optimize when ready.'}</p>
     </div>
   </section>
 
@@ -639,13 +663,6 @@ export function buildCockpitHTML(d) {
     </section>
 
   </div><!-- end pulse-layer2 -->
-
-  <!-- Data source footer -->
-  <footer class="pulse-footer">
-    <span>Data: Google Search Console${meta.gscEndDate ? ' (through ' + esc(meta.gscEndDate) + ' — Google has a 2-3 day processing delay, this is normal)' : ''}, Bing Webmaster Tools, Cloudflare Analytics${aiEngineStatus?.available ? ', AI Engine' : ''}</span>
-    <span>·</span>
-    <span>Last analyzed: ${esc(meta.timestamp)}</span>
-  </footer>
 
 </main>
 
@@ -1347,6 +1364,28 @@ main class="view view-action" id="view-action" role="tabpanel" aria-labelledby="
 
 </main>
 
+<!-- ═══════ GLOBAL DATA SOURCES FOOTER ═══════ -->
+<footer class="global-footer">
+  <button class="data-info-btn" onclick="toggleDataSourcesTooltip()" title="Data sources and freshness" aria-label="Show data sources information">
+    <span class="info-icon">ⓘ</span>
+    <span class="data-summary">Data from: GSC · Bing · Cloudflare · AI Engine — refreshed ${formatTimeAgo(meta.timestamp) || 'recently'}</span>
+  </button>
+</footer>
+
+<!-- Data Sources Tooltip -->
+<div class="data-tooltip" id="data-tooltip" style="display:none">
+  <div class="data-tooltip-content">
+    <h4>Data Sources</h4>
+    <ul>
+      <li><strong>Google Search Console (GSC)</strong> — Search performance data</li>
+      <li><strong>Bing Webmaster Tools</strong> — Additional search engine data</li>
+      <li><strong>Cloudflare Analytics</strong> — Website traffic and performance</li>
+      <li><strong>AI Engine</strong> — Intelligent analysis and recommendations</li>
+    </ul>
+    <p><strong>Last refreshed:</strong> ${formatTimeAgo(meta.timestamp) || 'Recently'}</p>
+    <p class="data-note"><span class="warning-icon">⚠</span> <strong>GSC data delayed 2–3 days</strong> — This is normal Google processing time. If data appears stale, it's because Google hasn't updated their reports yet.</p>
+  </div>
+</div>
 
 <!-- ═══════ NOTE MODAL ═══════ -->
 <div class="modal-overlay" id="note-modal">
@@ -1373,6 +1412,26 @@ main class="view view-action" id="view-action" role="tabpanel" aria-labelledby="
 
 <!-- Celebration -->
 <div id="celebration" class="celebration"></div>
+
+<!-- Persistent Data Attribution Footer -->
+<footer class="data-attribution-footer" id="data-attribution-footer">
+  <button class="data-attribution-btn" onclick="toggleDataAttribution()" aria-label="Data sources and refresh info">
+    <span class="data-attribution-icon">ⓘ</span>
+  </button>
+  <div class="data-attribution-tooltip" id="data-attribution-tooltip">
+    <div class="data-attribution-content">
+      <div class="data-sources">
+        <strong>Data from:</strong> GSC · Bing · Cloudflare · AI Engine
+      </div>
+      <div class="data-refresh">
+        <strong>Refreshed:</strong> ${getRelativeTime(meta?.timestamp)}
+      </div>
+      <div class="data-note">
+        <span class="warning-icon">⚠</span> GSC data delayed 2–3 days — this is normal
+      </div>
+    </div>
+  </div>
+</footer>
 
 <!-- Data payload -->
 <script>

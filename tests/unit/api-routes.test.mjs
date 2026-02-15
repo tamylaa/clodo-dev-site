@@ -348,35 +348,35 @@ describe('AI Chat Response Normalization', () => {
   })
 
   it('should normalize "message" field', async () => {
-    await setupAIRoutes({ message: 'Traffic is up 20%' })()
+    await setupAIRoutes({ message: 'Traffic is up 20%.' })()
     const env = makeEnv({ 'latest-consolidated': JSON.stringify({}) })
     const res = await handleAIRoutes(chatRequest(env), env)
     const body = await res.json()
-    expect(body.response).toBe('Traffic is up 20%')
+    expect(body.response).toBe('Traffic is up 20%.')
   })
 
   it('should normalize "reply" field', async () => {
-    await setupAIRoutes({ reply: 'Here is my analysis' })()
+    await setupAIRoutes({ reply: 'Here is my analysis.' })()
     const env = makeEnv({ 'latest-consolidated': JSON.stringify({}) })
     const res = await handleAIRoutes(chatRequest(env), env)
     const body = await res.json()
-    expect(body.response).toBe('Here is my analysis')
+    expect(body.response).toBe('Here is my analysis.')
   })
 
   it('should normalize "text" field', async () => {
-    await setupAIRoutes({ text: 'Analysis complete' })()
+    await setupAIRoutes({ text: 'Analysis complete.' })()
     const env = makeEnv({ 'latest-consolidated': JSON.stringify({}) })
     const res = await handleAIRoutes(chatRequest(env), env)
     const body = await res.json()
-    expect(body.response).toBe('Analysis complete')
+    expect(body.response).toBe('Analysis complete.')
   })
 
   it('should normalize "content" field', async () => {
-    await setupAIRoutes({ content: 'Site looks healthy' })()
+    await setupAIRoutes({ content: 'Site looks healthy.' })()
     const env = makeEnv({ 'latest-consolidated': JSON.stringify({}) })
     const res = await handleAIRoutes(chatRequest(env), env)
     const body = await res.json()
-    expect(body.response).toBe('Site looks healthy')
+    expect(body.response).toBe('Site looks healthy.')
   })
 
   it('should return empty string when no recognized field', async () => {
@@ -388,11 +388,11 @@ describe('AI Chat Response Normalization', () => {
   })
 
   it('should prefer "response" over "message" when both present', async () => {
-    await setupAIRoutes({ response: 'From response', message: 'From message' })()
+    await setupAIRoutes({ response: 'From response.', message: 'From message' })()
     const env = makeEnv({ 'latest-consolidated': JSON.stringify({}) })
     const res = await handleAIRoutes(chatRequest(env), env)
     const body = await res.json()
-    expect(body.response).toBe('From response')
+    expect(body.response).toBe('From response.')
   })
 
   it('should return 400 when message is missing', async () => {
@@ -512,7 +512,13 @@ describe('AI content-rewrites & generate-rewrites', () => {
   })
 
   it('POST /api/ai/generate-rewrites — triggers rewrite generation', async () => {
-    const env = makeEnv({ 'latest-consolidated': JSON.stringify({}) })
+    const env = makeEnv({
+      'latest-consolidated': JSON.stringify({}),
+      'latest-content-rewrites': JSON.stringify({
+        rewrites: [{ url: 'https://example.com/a', title: { before: 'Old', after: 'New' } }],
+        pages: [{ url: 'https://example.com/a' }]
+      })
+    })
     const req = makeRequest('/api/ai/generate-rewrites', { method: 'POST' })
     const res = await handleAIRoutes(req, env)
     const body = await res.json()

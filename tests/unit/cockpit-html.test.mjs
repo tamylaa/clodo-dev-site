@@ -112,9 +112,10 @@ describe('buildCockpitHTML', () => {
     expect(html).toContain('id="view-ai"')
   })
 
-  it('should render the health ring with correct score', () => {
+  it('should render the trend indicator with correct status', () => {
     const html = buildCockpitHTML(makeMinimalData())
-    expect(html).toContain('data-score="72"')
+    expect(html).toContain('trend-indicator-area')
+    expect(html).toContain('Growing')
   })
 
   it('should render the site domain in the title', () => {
@@ -150,10 +151,12 @@ describe('buildCockpitHTML', () => {
 // ═══════════════════════════════════════════════════════════════════
 
 describe('Value correctness — KPI numbers match input', () => {
-  it('should render the exact health score from input', () => {
-    const data = makeMinimalData({ health: { score: 87, grade: 'A', emoji: '🟢', breakdown: [], ringColor: 'var(--ring-good)' } })
+  it('should render trend indicator instead of health score', () => {
+    const data = makeMinimalData({ siteStats: { ...makeMinimalData().siteStats, trafficTrend: 'increasing' } })
     const html = buildCockpitHTML(data)
-    expect(html).toContain('data-score="87"')
+    expect(html).toContain('trend-indicator-area')
+    expect(html).toContain('Growing')
+    expect(html).toContain('↑')
   })
 
   it('should render clicks value matching input kpis.clicks', () => {
@@ -186,10 +189,12 @@ describe('Value correctness — KPI numbers match input', () => {
     expect(html).toContain('50%')
   })
 
-  it('should render health grade letter matching input', () => {
-    const data = makeMinimalData({ health: { score: 42, grade: 'D', emoji: '🔴', breakdown: [], ringColor: 'var(--ring-warn)' } })
+  it('should render trend indicator for declining traffic', () => {
+    const data = makeMinimalData({ siteStats: { ...makeMinimalData().siteStats, trafficTrend: 'decreasing' } })
     const html = buildCockpitHTML(data)
-    expect(html).toContain('>D<')
+    expect(html).toContain('Declining')
+    expect(html).toContain('↓')
+    expect(html).toContain('Your search traffic is declining')
   })
 
   it('should render correct number of priority cards matching ranked count', () => {

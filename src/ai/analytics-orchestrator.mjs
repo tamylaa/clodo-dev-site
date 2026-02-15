@@ -6,6 +6,22 @@ function _rwStr(v) {
   return String(v);
 }
 
+/** Normalize a URL for duplicate detection */
+function normalizeUrl(url) {
+  if (!url || typeof url !== 'string') return '';
+  try {
+    // Remove protocol and www
+    let normalized = url.replace(/^https?:\/\/(www\.)?/, '').toLowerCase();
+    // Remove trailing slash
+    normalized = normalized.replace(/\/$/, '');
+    // Remove query strings and fragments
+    normalized = normalized.split(/[?#]/)[0];
+    return normalized;
+  } catch (e) {
+    return url.toLowerCase();
+  }
+}
+
 /**
  * Retry a function with exponential backoff.
  * @param {Function} fn - async function to retry
@@ -317,9 +333,13 @@ export class AnalyticsOrchestrator {
 
       // Store to well-known KV key so the cockpit can read forecasts
       try {
+        const toStore = {
+          ...result,
+          generatedAt: new Date().toISOString()
+        };
         await this.env.KV_ANALYTICS.put(
           'latest-predictions',
-          JSON.stringify(result),
+          JSON.stringify(toStore),
           { expirationTtl: 86400 * 7 }
         );
       } catch (kvErr) {
@@ -578,22 +598,39 @@ export class AnalyticsOrchestrator {
         // Normalize rewrite fields to plain strings BEFORE storing to KV
         // AI Engine may return { suggested: "...", reasoning: "..." } objects
         const rawRewrites = result.rewrites || result.pages || (Array.isArray(result) ? result : []);
+        
+        // CRITICAL FIX: Pair each rewrite with original page data by INDEX
+        // AI Engine should return rewrites in same order as pages sent
         const normalizedRewrites = Array.isArray(rawRewrites)
-          ? rawRewrites.map(rw => ({
-              ...rw,
-              title: _rwStr(rw.title),
-              description: _rwStr(rw.description),
-              originalTitle: _rwStr(rw.originalTitle),
-              currentTitle: _rwStr(rw.currentTitle),
-              originalDescription: _rwStr(rw.originalDescription),
-              currentDescription: _rwStr(rw.currentDescription),
-              reasoning: _rwStr(rw.reasoning)
-            }))
+          ? rawRewrites.map((rw, idx) => {
+              const originalPage = pages[idx]; // Get page by same index
+              
+              return {
+                ...rw,
+                // ALWAYS use original page title/description (most reliable)
+                originalTitle: (originalPage?.title) || _rwStr(rw.originalTitle) || _rwStr(rw.currentTitle) || '',
+                currentTitle: (originalPage?.title) || _rwStr(rw.currentTitle) || _rwStr(rw.originalTitle) || '',
+                originalDescription: (originalPage?.description) || _rwStr(rw.originalDescription) || _rwStr(rw.currentDescription) || '',
+                currentDescription: (originalPage?.description) || _rwStr(rw.currentDescription) || _rwStr(rw.originalDescription) || '',
+                title: _rwStr(rw.title) || _rwStr(rw.suggested) || _rwStr(rw.rewrite),
+                description: _rwStr(rw.description) || _rwStr(rw.suggestedDescription) || _rwStr(rw.suggestedMeta) || '',
+                reasoning: _rwStr(rw.reasoning) || _rwStr(rw.reason) || '',
+                url: rw.url || (originalPage?.url) || ''
+              };
+            })
           : [];
+
+        // Store pages reference for fallback
+        const simplifiedPages = pages.map(p => ({
+          url: p.url,
+          title: p.title,
+          description: p.description
+        }));
 
         // Store rewrites for dashboard
         await this.env.KV_ANALYTICS.put('latest-content-rewrites', JSON.stringify({
           rewrites: normalizedRewrites,
+          pages: simplifiedPages,
           generatedAt: new Date().toISOString(),
           pagesProcessed: pages.length,
           aiEnhanced: true

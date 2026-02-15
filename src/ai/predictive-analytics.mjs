@@ -60,7 +60,8 @@ export class PredictiveAnalyticsService {
             aiForecasts = await aiEngine.generateForecast(timeSeries, {
               forecastDays,
               siteUrl: this.env.SITE_URL || 'unknown',
-              confidence
+              confidence,
+              includeBriefing: true  // Request AI to generate structured briefing
             });
 
             // Guard: AI Engine may return { error: "..." } as HTTP 200
@@ -477,10 +478,14 @@ export class PredictiveAnalyticsService {
       aiForecasts.opportunities = nested.opportunities;
     }
 
-    // If we got Claude's insights, we're done — they're superior
-    if (aiForecasts.overallOutlook) return;
+    // If we got Claude's insights, extract briefing components
+    // But continue with stats-based enrichment for any missing components
+    if (aiForecasts.overallOutlook) {
+      this._extractBriefingFromOutlook(aiForecasts);
+      // Continue to stats-based enrichment below for any missing components
+    }
 
-    // ── Step 2: Fallback — generate from stats ────────────────────
+    // ── Stats-based enrichment for missing AI components ────────
     const stats = aiForecasts?.stats;
     if (!stats) return;
 
@@ -488,6 +493,57 @@ export class PredictiveAnalyticsService {
     const clk = stats.clicks || {};
     const ctr = stats.ctr || {};
     const pos = stats.position || {};
+
+    // ── Generate Briefing Components (only if not provided by AI) ──
+
+    // SITUATION: 2 sentences with specific numbers
+    if (!aiForecasts.situation) {
+      const situationParts = [];
+      situationParts.push(`Your site reached ${Math.round(imp.current || 0)} people this period but converted only ${Math.round(clk.current || 0)} of them.`);
+      if (ctr.current > 0) {
+        situationParts.push(`The gap is ${ctr.current < 0.02 ? 'almost entirely' : 'largely'} a ${ctr.current < 0.02 ? 'click-through' : 'conversion'} problem${pos.current && pos.current > 10 ? ', not a ranking problem' : ''} — you're ${pos.current && pos.current <= 10 ? 'visible' : 'somewhat visible'}, but ${ctr.current < 0.02 ? 'not compelling' : 'could be more compelling'}.`);
+      } else {
+        situationParts.push(`The gap is entirely a click-through problem — you're visible, but not compelling.`);
+      }
+      aiForecasts.situation = situationParts.join(' ');
+    }
+
+    // CHANGE SINCE LAST BRIEFING: most significant change
+    if (!aiForecasts.changeSinceLast) {
+      let changeSinceLast = '';
+      if (imp.weekOverWeek && Math.abs(imp.weekOverWeek) > 5) {
+        changeSinceLast = `Impressions ${imp.weekOverWeek > 0 ? 'increased' : 'dropped'} ${Math.abs(imp.weekOverWeek).toFixed(0)}% week-over-week${Math.abs(imp.weekOverWeek) > 20 ? ' — this is a significant shift' : ''}.`;
+      } else if (pos.weekOverWeek && Math.abs(pos.weekOverWeek) > 1) {
+        changeSinceLast = `Average position ${pos.weekOverWeek > 0 ? 'slipped' : 'improved'} by ${Math.abs(pos.weekOverWeek).toFixed(1)} points week-over-week.`;
+      } else if (ctr.weekOverWeek && Math.abs(ctr.weekOverWeek) > 10) {
+        changeSinceLast = `Click-through rate ${ctr.weekOverWeek > 0 ? 'improved' : 'declined'} ${Math.abs(ctr.weekOverWeek).toFixed(0)}% week-over-week.`;
+      } else {
+        changeSinceLast = 'Performance has been relatively stable with no major changes since the last briefing.';
+      }
+      aiForecasts.changeSinceLast = changeSinceLast;
+    }
+
+    // THE ONE THING: top recommendation with conviction
+    if (!aiForecasts.theOneThing) {
+      let theOneThing = '';
+      let taskLink = null;
+
+      if (ctr.current < 0.02 && pos.current <= 20) {
+        theOneThing = 'The highest-leverage action is rewriting title tags on your zero-click page-1 keywords — this could recover significant click volume with minimal effort.';
+        taskLink = { text: '→ Start optimizing titles', onclick: 'switchView(\'action\');' };
+      } else if (pos.current > 15) {
+        theOneThing = 'Focus on technical SEO fixes to improve your search rankings — better visibility will drive more traffic.';
+        taskLink = { text: '→ View technical issues', onclick: 'switchView(\'action\');' };
+      } else if (imp.current > 1000 && ctr.current < 0.03) {
+        theOneThing = 'Optimize your meta descriptions to improve click-through rates — small changes here can yield big traffic gains.';
+        taskLink = { text: '→ Generate description rewrites', onclick: 'switchView(\'ai\'); document.querySelector(\'button[onclick*=\"generateContentRewrites\"]\')?.click();' };
+      } else {
+        theOneThing = 'Continue monitoring your performance and be ready to act on emerging opportunities.';
+      }
+
+      aiForecasts.theOneThing = theOneThing;
+      if (taskLink) aiForecasts.taskLink = taskLink;
+    }
 
     // ── Overall Outlook ───────────────────────────────────────────
     const parts = [];
@@ -555,6 +611,125 @@ export class PredictiveAnalyticsService {
     }
 
     aiForecasts.opportunities = opps;
+  }
+
+  /**
+   * Extract briefing components from AI-generated overallOutlook
+   * Maximizes use of real AI insights rather than falling back to heuristics
+   */
+  _extractBriefingFromOutlook(aiForecasts) {
+    const outlook = aiForecasts.overallOutlook || '';
+
+    // Always parse and distribute AI outlook content for proper briefing structure
+    // Even if AI provided some structure, ensure intelligent distribution across sections
+    if (outlook) {
+      const sentences = outlook.split(/[.!?]+/).filter(s => s.trim().length > 0);
+
+      if (sentences.length >= 3) {
+        // Distribute across all three sections for comprehensive briefing
+        aiForecasts.situation = sentences.slice(0, Math.min(2, sentences.length)).join('. ').trim() + '.';
+        aiForecasts.changeSinceLast = sentences.slice(1, sentences.length - 1).join('. ').trim() + '.';
+        aiForecasts.theOneThing = sentences[sentences.length - 1].trim() + '.';
+      } else if (sentences.length === 2) {
+        // Two sentences: situation and one thing
+        aiForecasts.situation = sentences[0].trim() + '.';
+        aiForecasts.changeSinceLast = 'Performance trends indicate evolving opportunities in search visibility.';
+        aiForecasts.theOneThing = sentences[1].trim() + '.';
+      } else if (sentences.length === 1) {
+        // Single sentence: use for situation and derive others
+        aiForecasts.situation = sentences[0].trim() + '.';
+        aiForecasts.changeSinceLast = 'Recent performance shows steady development in key metrics.';
+        aiForecasts.theOneThing = 'Continue optimizing based on current performance insights.';
+      }
+      return; // Successfully parsed and distributed
+    }
+
+    // Fallback logic when no overallOutlook is available
+    const risks = aiForecasts.risks || [];
+    const opportunities = aiForecasts.opportunities || [];
+
+    // ── Extract SITUATION from AI outlook ──────────────────────────
+    if (!aiForecasts.situation) {
+      // Split AI outlook into sentences for intelligent distribution
+      const sentences = outlook.split(/[.!?]+/).filter(s => s.trim().length > 0);
+
+      if (sentences.length >= 3) {
+        // Use first 1-2 sentences for situation (current state)
+        aiForecasts.situation = sentences.slice(0, Math.min(2, sentences.length)).join('. ').trim() + '.';
+      } else if (sentences.length === 2) {
+        // Use first sentence for situation
+        aiForecasts.situation = sentences[0].trim() + '.';
+      } else if (outlook) {
+        // Use entire outlook as situation if it's short
+        aiForecasts.situation = outlook;
+      } else {
+        // Fallback to generic but still AI-informed situation
+        aiForecasts.situation = `AI analysis shows ${outlook.toLowerCase().includes('improving') ? 'positive momentum' : outlook.toLowerCase().includes('declining') ? 'areas needing attention' : 'opportunities for optimization'} in your search visibility.`;
+      }
+    }
+
+    // ── Extract THE ONE THING from AI insights ────────────────────
+    if (!aiForecasts.theOneThing) {
+      const sentences = outlook.split(/[.!?]+/).filter(s => s.trim().length > 0);
+
+      if (sentences.length >= 3) {
+        // Use last sentence as the key action/recommendation
+        aiForecasts.theOneThing = sentences[sentences.length - 1].trim() + '.';
+      } else if (sentences.length === 2) {
+        // Use second sentence as the one thing
+        aiForecasts.theOneThing = sentences[1].trim() + '.';
+      } else if (outlook) {
+        // If only one sentence, use it as the one thing
+        aiForecasts.theOneThing = outlook;
+      } else if (risks.length > 0) {
+        // Use the first risk as the thing to address
+        aiForecasts.theOneThing = `Address this critical issue: ${risks[0]}`;
+      } else if (opportunities.length > 0) {
+        // Use the first opportunity as the thing to pursue
+        aiForecasts.theOneThing = `Capitalize on this opportunity: ${opportunities[0]}`;
+      } else {
+        aiForecasts.theOneThing = 'Continue monitoring your search performance for emerging opportunities.';
+      }
+    }
+
+    // ── Generate CHANGE SINCE LAST BRIEFING from AI data ────────
+    if (!aiForecasts.changeSinceLast) {
+      const sentences = outlook.split(/[.!?]+/).filter(s => s.trim().length > 0);
+
+      if (sentences.length >= 3) {
+        // Use middle sentence(s) for change description
+        const middleStart = Math.min(2, sentences.length - 1);
+        const middleEnd = Math.max(middleStart + 1, sentences.length - 1);
+        aiForecasts.changeSinceLast = sentences.slice(middleStart, middleEnd).join('. ').trim() + '.';
+      } else {
+        // Look for trend information in the AI outlook
+        if (outlook.toLowerCase().includes('rising') || outlook.toLowerCase().includes('increasing')) {
+          aiForecasts.changeSinceLast = 'Performance has been trending upward recently.';
+        } else if (outlook.toLowerCase().includes('falling') || outlook.toLowerCase().includes('declining')) {
+          aiForecasts.changeSinceLast = 'Recent performance shows a declining trend that needs attention.';
+        } else if (outlook.toLowerCase().includes('stable')) {
+          aiForecasts.changeSinceLast = 'Performance has remained stable in recent periods.';
+        } else {
+          aiForecasts.changeSinceLast = 'Recent changes indicate evolving opportunities in your search visibility.';
+        }
+      }
+    }
+
+    // ── Use AI-generated risks (limit to 2) ──────────────────────
+    if (aiForecasts.risks && aiForecasts.risks.length > 2) {
+      aiForecasts.risks = aiForecasts.risks.slice(0, 2);
+    }
+
+    // ── Generate task link based on AI insights ─────────────────
+    if (!aiForecasts.taskLink) {
+      if (aiForecasts.theOneThing.toLowerCase().includes('title') || aiForecasts.theOneThing.toLowerCase().includes('meta')) {
+        aiForecasts.taskLink = { text: '→ Generate content rewrites', onclick: 'switchView(\'ai\'); document.querySelector(\'button[onclick*=\"generateContentRewrites\"]\')?.click();' };
+      } else if (aiForecasts.theOneThing.toLowerCase().includes('technical') || aiForecasts.theOneThing.toLowerCase().includes('seo')) {
+        aiForecasts.taskLink = { text: '→ View technical issues', onclick: 'switchView(\'action\');' };
+      } else {
+        aiForecasts.taskLink = { text: '→ Start optimizing', onclick: 'switchView(\'action\');' };
+      }
+    }
   }
 
   /**

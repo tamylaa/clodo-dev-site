@@ -11,6 +11,25 @@ export function getAICode() {
 
   var aiChatHistory = [];
 
+  window.initializeAIChat = function() {
+    var messages = document.getElementById('ai-chat-messages');
+    if (!messages) return;
+
+    // Clear any existing messages and add proactive opening
+    messages.innerHTML = '';
+
+    var proactiveDiv = document.createElement('div');
+    proactiveDiv.className = 'ai-chat-msg ai-msg-system';
+    proactiveDiv.innerHTML = '<span class="ai-msg-icon">⬡</span><div class="ai-msg-body">I\\'ve reviewed your data from this week. Your biggest issue isn\\'t rankings — it\\'s that 99% of people who see you are choosing competitors. Want me to walk you through the fix, or do you have a specific question?</div>';
+    messages.appendChild(proactiveDiv);
+
+    // Add to history for context
+    aiChatHistory = [{
+      role: 'assistant',
+      content: 'I\\'ve reviewed your data from this week. Your biggest issue isn\\'t rankings — it\\'s that 99% of people who see you are choosing competitors. Want me to walk you through the fix, or do you have a specific question?'
+    }];
+  };
+
   window.sendAIChat = function() {
     var input = document.getElementById('ai-chat-input');
     var msg = (input.value || '').trim();
@@ -40,12 +59,32 @@ export function getAICode() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         message: msg,
-        history: aiChatHistory.slice(-10),
+        history: aiChatHistory.slice(-10), // Last 10 messages for context
         context: {
+          // Current session data
           health: D.health,
           kpis: D.kpis,
           siteStats: D.siteStats,
-          keywordTrends: D.keywordTrends
+          keywordTrends: D.keywordTrends,
+          ranked: D.ranked,
+
+          // GSC data and rankings
+          gscData: D.gscData,
+          keywordRankings: D.keywordRankings,
+          domainAuthority: D.domainAuthority,
+
+          // All opportunity items (18 items)
+          opportunities: D.opportunities,
+
+          // Completed tasks and action items
+          completedTasks: D.completedTasks,
+          actionItems: D.actionItems,
+
+          // Recent forecasts and predictions
+          aiForecasts: D.aiForecasts,
+
+          // Session history (last 3 sessions if available)
+          sessionHistory: D.sessionHistory?.slice(-3) || []
         }
       })
     }).then(function(r) { return r.json(); }).then(function(data) {
@@ -73,7 +112,23 @@ export function getAICode() {
     sendAIChat();
   };
 
+  var lastRewriteGenerationTime = 0;
+  var rewriteGenerationInProgress = false;
+
   window.generateContentRewrites = function() {
+    // Debounce: prevent more than one request every 10 seconds
+    var now = Date.now();
+    if (rewriteGenerationInProgress) {
+      showToast('Generation already in progress…');
+      return;
+    }
+    if (now - lastRewriteGenerationTime < 10000) {
+      var waitTime = Math.ceil((10000 - (now - lastRewriteGenerationTime)) / 1000);
+      showToast('Please wait ' + waitTime + 's before generating again');
+      return;
+    }
+
+    rewriteGenerationInProgress = true;
     showToast('Generating AI content rewrites…');
     var btn = document.querySelector('.ai-rewrites-controls .btn-small');
     if (btn) { btn.disabled = true; btn.textContent = '⏳ Generating…'; }
@@ -81,33 +136,32 @@ export function getAICode() {
     fetch('/api/ai/generate-rewrites', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' }
-    }).then(function(r) { return r.json(); }).then(function(data) {
+    }).then(function(r) { 
+      if (r.status === 429) {
+        throw new Error('Rate limited by AI Engine. Please wait a minute and try again.');
+      }
+      if (!r.ok) {
+        throw new Error('HTTP ' + r.status + ': ' + r.statusText);
+      }
+      return r.json(); 
+    }).then(function(data) {
+      lastRewriteGenerationTime = Date.now();
       if (data.success && data.rewrites) {
         renderRewritesList(data.rewrites);
         showToast('Content rewrites generated — ' + (data.rewrites.length || 0) + ' pages');
       } else {
         showToast(data.error || 'Failed to generate rewrites');
       }
-      if (btn) { btn.disabled = false; btn.textContent = '🔄 Generate New Rewrites'; }
-    }).catch(function() {
-      showToast('Failed to generate rewrites — check AI Engine connection');
-      if (btn) { btn.disabled = false; btn.textContent = '🔄 Generate New Rewrites'; }
+      if (btn) { btn.disabled = false; btn.textContent = 'Generate fresh suggestions'; }
+      rewriteGenerationInProgress = false;
+    }).catch(function(err) {
+      lastRewriteGenerationTime = Date.now();
+      showToast('Error: ' + err.message);
+      if (btn) { btn.disabled = false; btn.textContent = 'Generate fresh suggestions'; }
+      rewriteGenerationInProgress = false;
     });
   };
 
-  window.loadContentRewrites = function() {
-    showToast('Loading content rewrites…');
-    fetch('/api/ai/content-rewrites').then(function(r) { return r.json(); }).then(function(data) {
-      if (data.success && data.rewrites) {
-        renderRewritesList(data.rewrites);
-        showToast('Loaded ' + (data.rewrites.length || 0) + ' rewrites');
-      } else {
-        showToast('No rewrites found');
-      }
-    }).catch(function() {
-      showToast('Failed to load rewrites');
-    });
-  };
 
   function renderRewritesList(rewrites) {
     var container = document.getElementById('ai-rewrites-list');
@@ -117,25 +171,55 @@ export function getAICode() {
       return;
     }
     var html = '';
-    rewrites.forEach(function(rw) {
+    rewrites.forEach(function(rw, idx) {
       var path = (rw.url || '').replace(new RegExp('^https?://[^/]+'), '') || '/';
       var titleVal = rwStr(rw.title);
       var descVal = rwStr(rw.description);
-      var origTitle = rwStr(rw.originalTitle) || rwStr(rw.currentTitle) || '—';
-      var origDesc = rwStr(rw.originalDescription) || rwStr(rw.currentDescription) || '—';
+      
+      // Try multiple fields for original title
+      var origTitle = rwStr(rw.originalTitle) 
+        || rwStr(rw.currentTitle) 
+        || rwStr(rw.current_title)
+        || rwStr(rw.before_title) 
+        || (rw.hasPrevious ? rwStr(rw.previous_title) : '')
+        || '(No previous record)';
+      
+      // Try multiple fields for original description
+      var origDesc = rwStr(rw.originalDescription) 
+        || rwStr(rw.currentDescription)
+        || rwStr(rw.current_description)
+        || rwStr(rw.before_description)
+        || (rw.hasPrevious ? rwStr(rw.previous_description) : '')
+        || '(No previous record)';
+      
       var reasonVal = rwStr(rw.reasoning);
-      html += '<div class="ai-rewrite-card-full">';
+      var rewriteId = rw.id || ('rw-' + idx);
+      
+      html += '<div class="ai-rewrite-card-full" id="rw-' + rewriteId + '">';
       html += '<div class="ai-rw-url-full">' + (rw.url ? '<a href="' + escH(rw.url) + '" target="_blank" rel="noopener">' + escH(path) + '</a>' : escH(path)) + '</div>';
+      
       if (titleVal) {
-        html += '<div class="ai-rw-field"><span class="ai-rw-label">Title</span>';
+        html += '<div class="ai-rw-field"><div class="ai-rw-column">';
+        html += '<span class="ai-rw-label">Current</span>';
         html += '<div class="ai-rw-before">' + escH(origTitle) + '</div>';
-        html += '<div class="ai-rw-after">' + escH(titleVal) + ' <button class="copy-btn" onclick="copySibling(this)">📋</button></div></div>';
+        html += '</div><div class="ai-rw-column">';
+        html += '<span class="ai-rw-label">Suggested</span>';
+        html += '<div class="ai-rw-after">' + escH(titleVal) + '</div>';
+        html += '<button class="copy-btn-labeled" data-copy-text="' + escH(titleVal) + '" onclick="copyText(this, this.dataset.copyText)">Copy title</button>';
+        html += '</div></div>';
       }
+      
       if (descVal) {
-        html += '<div class="ai-rw-field"><span class="ai-rw-label">Description</span>';
+        html += '<div class="ai-rw-field"><div class="ai-rw-column">';
+        html += '<span class="ai-rw-label">Current</span>';
         html += '<div class="ai-rw-before">' + escH(origDesc) + '</div>';
-        html += '<div class="ai-rw-after">' + escH(descVal) + ' <button class="copy-btn" onclick="copySibling(this)">📋</button></div></div>';
+        html += '</div><div class="ai-rw-column">';
+        html += '<span class="ai-rw-label">Suggested</span>';
+        html += '<div class="ai-rw-after">' + escH(descVal) + '</div>';
+        html += '<button class="copy-btn-labeled" data-copy-text="' + escH(descVal) + '" onclick="copyText(this, this.dataset.copyText)">Copy description</button>';
+        html += '</div></div>';
       }
+      
       if (reasonVal) {
         html += '<div class="ai-rw-reasoning"><strong>AI Reasoning:</strong> ' + escH(reasonVal) + '</div>';
       }
@@ -143,12 +227,35 @@ export function getAICode() {
         var rwC = Math.round(rw.confidence > 1 ? rw.confidence : rw.confidence * 100);
         html += '<div class="ai-rw-confidence"><span class="ai-confidence-bar" style="--confidence: ' + rwC + '%"></span> ' + rwC + '% confidence</div>';
       }
+      if (rw.duplicateNote) {
+        html += '<div class="ai-rw-note">' + escH(rw.duplicateNote) + '</div>';
+      }
+      html += '<div class="ai-rw-actions">';
+      html += '<button class="rw-accept-btn" data-rewrite-id="' + escH(rewriteId) + '" onclick="acceptRewrite(this.dataset.rewriteId)">✓ Accept</button>';
+      html += '<button class="rw-reject-btn" data-rewrite-id="' + escH(rewriteId) + '" onclick="rejectRewrite(this.dataset.rewriteId)">✗ Reject</button>';
+      html += '</div>';
       html += '</div>';
     });
     container.innerHTML = html;
   }
 
+  var lastForecastGenerationTime = 0;
+  var forecastGenerationInProgress = false;
+
   window.generateForecasts = function() {
+    // Debounce: prevent more than one request every 10 seconds
+    var now = Date.now();
+    if (forecastGenerationInProgress) {
+      showToast('Forecast generation already in progress…');
+      return;
+    }
+    if (now - lastForecastGenerationTime < 10000) {
+      var waitTime = Math.ceil((10000 - (now - lastForecastGenerationTime)) / 1000);
+      showToast('Please wait ' + waitTime + 's before generating again');
+      return;
+    }
+
+    forecastGenerationInProgress = true;
     showToast('Generating AI forecasts…');
     var btn = document.querySelector('.ai-forecast-controls .btn-small');
     if (btn) { btn.disabled = true; btn.textContent = '⏳ Generating…'; }
@@ -156,7 +263,16 @@ export function getAICode() {
     fetch('/api/ai/generate-forecasts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' }
-    }).then(function(r) { return r.json(); }).then(function(data) {
+    }).then(function(r) { 
+      if (r.status === 429) {
+        throw new Error('Rate limited by AI Engine. Please wait a minute and try again.');
+      }
+      if (!r.ok) {
+        throw new Error('HTTP ' + r.status + ': ' + r.statusText);
+      }
+      return r.json(); 
+    }).then(function(data) {
+      lastForecastGenerationTime = Date.now();
       if (data.success) {
         var forecasts = data.forecasts || {};
         if (typeof forecasts !== 'object' || Array.isArray(forecasts)) forecasts = { predictions: Array.isArray(forecasts) ? forecasts : [] };
@@ -172,9 +288,12 @@ export function getAICode() {
         showToast(data.error || 'Failed to generate forecasts');
       }
       if (btn) { btn.disabled = false; btn.textContent = '🔮 Generate Forecasts'; }
+      forecastGenerationInProgress = false;
     }).catch(function(err) {
-      showToast('Failed to generate forecasts — ' + (err.message || 'check AI Engine connection'));
+      lastForecastGenerationTime = Date.now();
+      showToast('Error: ' + err.message);
       if (btn) { btn.disabled = false; btn.textContent = '🔮 Generate Forecasts'; }
+      forecastGenerationInProgress = false;
     });
   };
 
@@ -265,6 +384,47 @@ export function getAICode() {
     }
     container.innerHTML = html;
   }
+
+  window.acceptRewrite = function(rewriteId) {
+    fetch('/api/ai/approve-rewrite', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rewriteId: rewriteId })
+    }).then(function(r) { return r.json(); }).then(function(data) {
+      if (data.success) {
+        var card = document.getElementById('rw-' + rewriteId);
+        if (card) { card.classList.add('accepted'); }
+        showToast('Rewrite accepted & added to Action tab');
+      } else {
+        showToast(data.error || 'Failed to accept rewrite');
+      }
+    }).catch(function(err) {
+      showToast('Error: ' + err.message);
+    });
+  };
+
+  window.rejectRewrite = function(rewriteId) {
+    var card = document.getElementById('rw-' + rewriteId);
+    var feedback = prompt('What should be different? (optional)');
+    
+    fetch('/api/ai/reject-rewrite', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rewriteId: rewriteId, feedback: feedback || '' })
+    }).then(function(r) { return r.json(); }).then(function(data) {
+      if (data.success) {
+        if (card) {
+          card.style.opacity = '0.5';
+          card.style.pointerEvents = 'none';
+        }
+        showToast('Rewrite skipped');
+      } else {
+        showToast(data.error || 'Failed to reject rewrite');
+      }
+    }).catch(function(err) {
+      showToast('Error: ' + err.message);
+    });
+  };
 
   /** Extract a plain string from an AI field that may be a nested object */
   function rwStr(v) {

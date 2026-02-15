@@ -16,18 +16,33 @@ function rwStr(v) {
 }
 
 /** Normalize rewrite entries so title/description are always strings */
-function normalizeRewrites(rewrites) {
+function normalizeRewrites(rewrites, pagesReference) {
   if (!Array.isArray(rewrites)) return [];
-  return rewrites.map(rw => ({
-    ...rw,
-    title: rwStr(rw.title),
-    description: rwStr(rw.description),
-    originalTitle: rwStr(rw.originalTitle),
-    currentTitle: rwStr(rw.currentTitle),
-    originalDescription: rwStr(rw.originalDescription),
-    currentDescription: rwStr(rw.currentDescription),
-    reasoning: rwStr(rw.reasoning)
-  }));
+  
+  // Create a map of original pages for fallback lookup
+  const pagesMap = {};
+  if (Array.isArray(pagesReference)) {
+    pagesReference.forEach(p => {
+      pagesMap[p.url] = p;
+    });
+  }
+  
+  return rewrites.map(rw => {
+    // Try to get original data from rewrite itself, then fall back to pagesReference
+    const originalPage = pagesMap[rw.url];
+    
+    return {
+      ...rw,
+      title: rwStr(rw.title),
+      description: rwStr(rw.description),
+      // Prioritize data that's already on the rewrite
+      originalTitle: rwStr(rw.originalTitle) || (originalPage?.title ? rwStr(originalPage.title) : ''),
+      currentTitle: rwStr(rw.currentTitle) || (originalPage?.title ? rwStr(originalPage.title) : ''),
+      originalDescription: rwStr(rw.originalDescription) || (originalPage?.description ? rwStr(originalPage.description) : ''),
+      currentDescription: rwStr(rw.currentDescription) || (originalPage?.description ? rwStr(originalPage.description) : ''),
+      reasoning: rwStr(rw.reasoning)
+    };
+  });
 }
 
 /**
@@ -94,6 +109,43 @@ function normalizePredictions(predictions) {
     });
   }
   return arr.length > 0 ? arr : null;
+}
+
+/**
+ * Process AI chat responses to ensure conversational format and remove passive endings
+ */
+function processAIResponse(response) {
+  if (!response || typeof response !== 'string') return response;
+
+  let processed = response.trim();
+
+  // Limit to max 3 short paragraphs
+  const paragraphs = processed.split('\n\n').filter(p => p.trim().length > 0);
+  if (paragraphs.length > 3) {
+    processed = paragraphs.slice(0, 3).join('\n\n');
+  }
+
+  // Remove passive endings like "Would you like me to..." or "Let me know if..."
+  const passivePatterns = [
+    /\s+Would you like me to[^?]*\?/gi,
+    /\s+Let me know if[^.]*\./gi,
+    /\s+Do you want me to[^?]*\?/gi,
+    /\s+Should I[^?]*\?/gi,
+    /\s+Is there anything else[^?]*\?/gi,
+    /\s+Would you like to[^?]*\?/gi
+  ];
+
+  passivePatterns.forEach(pattern => {
+    processed = processed.replace(pattern, '');
+  });
+
+  // Ensure the response ends with a direct recommendation or specific question
+  const lastChar = processed[processed.length - 1];
+  if (!lastChar || !['.', '!', '?'].includes(lastChar)) {
+    processed += '.';
+  }
+
+  return processed.trim();
 }
 
 /**
@@ -548,16 +600,21 @@ export async function handleAIRoutes(request, env) {
 
       // Normalize the response field — AI Engine may return different field names
       const responseText = result.response || result.message || result.reply || result.text || result.content || '';
-      return jsonResp({ success: true, ...result, response: responseText });
+
+      // Post-process response to ensure conversational format
+      const processedResponse = processAIResponse(responseText);
+
+      return jsonResp({ success: true, ...result, response: processedResponse });
     }
 
     // GET /api/ai/content-rewrites — Get stored AI content rewrites
     if (method === 'GET' && path === '/api/ai/content-rewrites') {
       const stored = await env.KV_ANALYTICS.get('latest-content-rewrites', 'json');
       const rawRewrites = stored?.rewrites || stored?.pages || (Array.isArray(stored) ? stored : []);
+      const pagesRef = stored?.pages || [];
       return jsonResp({
         success: true,
-        rewrites: normalizeRewrites(rawRewrites),
+        rewrites: normalizeRewrites(rawRewrites, pagesRef),
         hasData: !!stored
       });
     }
@@ -573,23 +630,134 @@ export async function handleAIRoutes(request, env) {
       const consolidatedData = await env.KV_ANALYTICS.get('latest-consolidated', 'json') || {};
       const result = await orchestrator.runContentRewrites(consolidatedData);
 
-      const rewrites = normalizeRewrites(result?.rewrites || result?.pages || []);
+      console.log('[API] Generate rewrites result:', result ? 'success' : 'failed');
+
+      // Try to fetch the stored, normalized rewrites from KV (has original values properly set)
+      let rewrites = [];
+      if (result) {
+        const stored = await env.KV_ANALYTICS.get('latest-content-rewrites', 'json');
+        console.log('[API] Stored from KV:', stored ? 'found' : 'not found');
+        if (stored?.rewrites?.[0]) {
+          console.log('[API] First stored rewrite:', stored.rewrites[0]);
+        }
+        rewrites = normalizeRewrites(stored?.rewrites || [], stored?.pages || []);
+        console.log('[API] After normalization, first rewrite:', rewrites[0]);
+      }
+
+      // Success only if both generation AND storage succeeded
+      const success = !!result && rewrites.length > 0;
+      
       return jsonResp({
-        success: !!result,
-        message: result ? 'Content rewrites generated successfully' : 'No content audit data or AI Engine unavailable',
+        success,
+        message: success 
+          ? 'Content rewrites generated successfully' 
+          : (result ? 'Generated but failed to store rewrites' : 'No content audit data or AI Engine unavailable'),
         rewrites,
         pagesProcessed: rewrites.length
       });
     }
 
+    // POST /api/ai/approve-rewrite — Approve a content rewrite and create action item
+    if (method === 'POST' && path === '/api/ai/approve-rewrite') {
+      const body = await request.json();
+      const { rewriteId } = body;
+      if (!rewriteId) {
+        return jsonResp({ success: false, error: 'rewriteId is required' }, 400);
+      }
+
+      try {
+        // Get current rewrites from KV
+        const current = await env.KV_ANALYTICS.get('latest-content-rewrites', 'json') || { rewrites: [] };
+        
+        // Find and update the rewrite
+        const rewriteIndex = current.rewrites?.findIndex(r => r.id === rewriteId);
+        if (rewriteIndex === -1) {
+          return jsonResp({ success: false, error: 'Rewrite not found' }, 404);
+        }
+
+        current.rewrites[rewriteIndex].status = 'approved';
+        current.rewrites[rewriteIndex].approvedAt = new Date().toISOString();
+
+        // Save updated rewrites
+        await env.KV_ANALYTICS.put('latest-content-rewrites', JSON.stringify(current), { expirationTtl: 86400 * 30 });
+
+        // Create action item in Action tab
+        const actions = await env.KV_ANALYTICS.get('latest-actions', 'json') || { actions: [] };
+        const rewrite = current.rewrites[rewriteIndex];
+        
+        actions.actions.push({
+          id: `action-${rewriteId}`,
+          type: 'approved_rewrite',
+          title: `Approve content rewrite: ${rewrite.field}`,
+          description: `URL: ${rewrite.url}\nOriginal: ${rewrite.before}\nSuggestion: ${rewrite.after}`,
+          status: 'pending',
+          createdAt: new Date().toISOString(),
+          rewriteId: rewriteId
+        });
+
+        await env.KV_ANALYTICS.put('latest-actions', JSON.stringify(actions), { expirationTtl: 86400 * 30 });
+
+        return jsonResp({
+          success: true,
+          message: 'Rewrite approved and action item created'
+        });
+      } catch (error) {
+        console.error('Error approving rewrite:', error);
+        return jsonResp({ success: false, error: error.message }, 500);
+      }
+    }
+
+    // POST /api/ai/reject-rewrite — Reject a content rewrite with optional feedback
+    if (method === 'POST' && path === '/api/ai/reject-rewrite') {
+      const body = await request.json();
+      const { rewriteId, feedback } = body;
+      if (!rewriteId) {
+        return jsonResp({ success: false, error: 'rewriteId is required' }, 400);
+      }
+
+      try {
+        // Get current rewrites from KV
+        const current = await env.KV_ANALYTICS.get('latest-content-rewrites', 'json') || { rewrites: [] };
+        
+        // Find and update the rewrite
+        const rewriteIndex = current.rewrites?.findIndex(r => r.id === rewriteId);
+        if (rewriteIndex === -1) {
+          return jsonResp({ success: false, error: 'Rewrite not found' }, 404);
+        }
+
+        current.rewrites[rewriteIndex].status = 'rejected';
+        current.rewrites[rewriteIndex].rejectedAt = new Date().toISOString();
+        if (feedback) {
+          current.rewrites[rewriteIndex].rejectionFeedback = feedback;
+        }
+
+        // Save updated rewrites
+        await env.KV_ANALYTICS.put('latest-content-rewrites', JSON.stringify(current), { expirationTtl: 86400 * 30 });
+
+        return jsonResp({
+          success: true,
+          message: 'Rewrite rejected' + (feedback ? ' with feedback' : '')
+        });
+      } catch (error) {
+        console.error('Error rejecting rewrite:', error);
+        return jsonResp({ success: false, error: error.message }, 500);
+      }
+    }
+
     // GET /api/ai/forecasts — Load stored AI forecasts
     if (method === 'GET' && path === '/api/ai/forecasts') {
       const stored = await env.KV_ANALYTICS.get('latest-predictions', 'json');
+      // Add generatedAt timestamp if not present
+      const forecasts = stored?.aiForecasts || null;
+      if (forecasts && !forecasts.generatedAt) {
+        forecasts.generatedAt = stored?.generatedAt || new Date().toISOString();
+      }
       return jsonResp({
         success: true,
-        forecasts: stored?.aiForecasts || null,
+        forecasts,
         predictions: normalizePredictions(stored?.predictions),
         opportunities: stored?.opportunities || null,
+        generatedAt: stored?.generatedAt,
         hasData: !!(stored?.aiForecasts || stored?.predictions)
       });
     }

@@ -14,16 +14,25 @@ export function buildHeader(meta, aiEngineStatus) {
   </div>
   <nav class="topbar-nav" role="tablist" aria-label="Dashboard views">
     <button class="nav-tab active" data-view="pulse" role="tab" aria-selected="true" aria-controls="view-pulse" id="tab-pulse">
-      <span class="nav-icon" aria-hidden="true">◎</span> Pulse
+      <span class="nav-icon" aria-hidden="true">◎</span> 
+      <span class="nav-label">Pulse</span>
+      <span class="nav-subtitle">Status</span>
     </button>
     <button class="nav-tab" data-view="action" role="tab" aria-selected="false" aria-controls="view-action" id="tab-action">
-      <span class="nav-icon" aria-hidden="true">▶</span> Action
+      <span class="nav-icon" aria-hidden="true">▶</span> 
+      <span class="nav-label">Action</span>
+      <span class="nav-subtitle">Today's Work</span>
+      <span class="nav-notification-dot" id="action-notification-dot" style="display: none;"></span>
     </button>
     <button class="nav-tab" data-view="explore" role="tab" aria-selected="false" aria-controls="view-explore" id="tab-explore">
-      <span class="nav-icon" aria-hidden="true">◈</span> Explore
+      <span class="nav-icon" aria-hidden="true">◈</span> 
+      <span class="nav-label">Explore</span>
+      <span class="nav-subtitle">Deep Dive</span>
     </button>
     <button class="nav-tab" data-view="ai" role="tab" aria-selected="false" aria-controls="view-ai" id="tab-ai">
-      <span class="nav-icon" aria-hidden="true">⬡</span> AI
+      <span class="nav-icon" aria-hidden="true">⬡</span> 
+      <span class="nav-label">AI</span>
+      <span class="nav-subtitle">Ask Anything</span>
     </button>
   </nav>
   <div class="topbar-right">

@@ -89,24 +89,13 @@ export function buildPulseView(d) {
         <div class="narrative-line" title="Estimated untapped potential: additional clicks if your CTR reached a 5% industry benchmark (your current CTR: ${(kpis.ctr || 0).toFixed(1)}%)">${missedClicks.toLocaleString()} could have, but didn't. <span class="trend-indicator" style="color:${trendColor}">${trendArrow} ${trendWord}</span></div>
         <div class="narrative-meta">Based on ${meta.dateRange ? esc(meta.dateRange) : esc(meta.timestamp)}</div>
       </div>
-      <div class="hero-meta">
-        <span class="meta-chip" title="Data sources: Google Search Console, Bing Webmaster, Cloudflare Analytics">
-          ${meta.sourceCount} data source${meta.sourceCount !== 1 ? 's' : ''}
-        </span>
-      </div>
     </div>
-    <div class="health-ring-area">
-      <div class="health-ring" data-score="${health.score}">
-        <svg viewBox="0 0 120 120" class="ring-svg">
-          <circle cx="60" cy="60" r="52" class="ring-bg"/>
-          <circle cx="60" cy="60" r="52" class="ring-fill" style="--score: ${health.score}; stroke: ${health.ringColor}"/>
-        </svg>
-        <div class="ring-label">
-          <span class="ring-number">${health.score}</span>
-          <span class="ring-grade">${health.grade}</span>
-        </div>
+    <div class="trend-indicator-area">
+      <div class="trend-indicator">
+        <span class="trend-arrow">${trendArrow}</span>
+        <span class="trend-status">${trendWord}</span>
       </div>
-      <p class="health-explain">${healthExplain}</p>
+      <p class="trend-explain">${trendWord === 'Growing' ? 'Your search visibility is improving — keep up the good work!' : trendWord === 'Declining' ? 'Your search traffic is declining. Check the Action tab for priorities to fix.' : 'Your search performance is stable. Monitor trends and optimize when ready.'}</p>
     </div>
   </section>
 
@@ -206,13 +195,6 @@ export function buildPulseView(d) {
     <!-- Layer 2 sections moved to other tabs -->
 
   </div><!-- end pulse-layer2 -->
-
-  <!-- Data source footer -->
-  <footer class="pulse-footer">
-    <span>Data: Google Search Console${meta.gscEndDate ? ' (through ' + esc(meta.gscEndDate) + ' — Google has a 2-3 day processing delay, this is normal)' : ''}, Bing Webmaster Tools, Cloudflare Analytics${aiEngineStatus?.available ? ', AI Engine' : ''}</span>
-    <span>·</span>
-    <span>Last analyzed: ${esc(meta.timestamp)}</span>
-  </footer>
   `;
 
   return `
@@ -269,25 +251,6 @@ function buildWowStrip(wowDeltas) {
     <div class="wow-compact">
       ${signals.join(' · ')}
       <span class="wow-period">vs last week</span>
-    </div>
-  </section>`;
-}
-
-function buildAIOutlook(aiForecasts) {
-  return `
-  <section class="ai-outlook-section">
-    <div class="ai-outlook-card">
-      <div class="ai-outlook-header">
-        <span class="ai-outlook-icon">⬡</span>
-        <span class="ai-outlook-title">AI Outlook</span>
-        <span class="ai-badge-sm">AI Engine</span>
-      </div>
-      <p class="ai-outlook-text">${esc(aiForecasts.overallOutlook)}</p>
-      ${aiForecasts.risks?.length || aiForecasts.opportunities?.length ? `
-      <div class="ai-outlook-signals">
-        ${(aiForecasts.risks || []).slice(0, 3).map(r => `<span class="ai-signal ai-signal-risk">⚠ ${esc(r)}</span>`).join('')}
-        ${(aiForecasts.opportunities || []).slice(0, 3).map(o => `<span class="ai-signal ai-signal-opp">✦ ${esc(o)}</span>`).join('')}
-      </div>` : ''}
     </div>
   </section>`;
 }

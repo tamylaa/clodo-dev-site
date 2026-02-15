@@ -114,5 +114,12 @@ export function getUICode() {
     return String(v);
   }
   window.rwStr = rwStr;
+
+  window.toggleDataAttribution = function() {
+    var tooltip = document.getElementById('data-attribution-tooltip');
+    if (tooltip) {
+      tooltip.classList.toggle('show');
+    }
+  };
 `;
 }

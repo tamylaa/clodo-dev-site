@@ -158,9 +158,9 @@ describe('Cockpit Render Pipeline (full integration)', () => {
     expect(html).toContain('id="view-explore"')
     expect(html).toContain('id="view-ai"')
 
-    // Health ring
-    expect(html).toContain('health-ring')
-    expect(html).toContain('data-score=')
+    // Trend indicator (replaced health ring)
+    expect(html).toContain('trend-indicator-area')
+    expect(html).toContain('Growing')
 
     // KPI strip
     expect(html).toContain('kpi-strip')

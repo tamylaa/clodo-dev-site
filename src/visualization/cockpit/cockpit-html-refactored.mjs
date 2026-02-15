@@ -28,6 +28,19 @@ import { buildAIView } from './components/ai-view.mjs';
 import { buildClinicalsNoteModal, buildAccessibilityDIV } from './components/modals.mjs';
 import { buildClientDataJSON } from './utils/data-helpers.mjs';
 
+function getRelativeTime(timestamp) {
+  if (!timestamp) return 'recently';
+  const now = new Date();
+  const then = new Date(timestamp);
+  const diffMs = now - then;
+  const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+  const diffDays = Math.floor(diffHours / 24);
+  
+  if (diffHours < 1) return 'just now';
+  if (diffHours < 24) return `${diffHours} hour${diffHours !== 1 ? 's' : ''} ago`;
+  return `${diffDays} day${diffDays !== 1 ? 's' : ''} ago`;
+}
+
 export function buildCockpitHTML(d) {
   const jsonData = buildClientDataJSON(d);
   const jsCode = getCockpitJS();
@@ -54,6 +67,26 @@ export function buildCockpitHTML(d) {
 ` + buildExploreView(d) + `
 
 ` + buildAIView(d) + `
+
+<!-- Persistent Data Attribution Footer -->
+<footer class="data-attribution-footer" id="data-attribution-footer">
+  <button class="data-attribution-btn" onclick="toggleDataAttribution()" aria-label="Data sources and refresh info">
+    <span class="data-attribution-icon">ⓘ</span>
+  </button>
+  <div class="data-attribution-tooltip" id="data-attribution-tooltip">
+    <div class="data-attribution-content">
+      <div class="data-sources">
+        <strong>Data from:</strong> GSC · Bing · Cloudflare · AI Engine
+      </div>
+      <div class="data-refresh">
+        <strong>Refreshed:</strong> ${getRelativeTime(d.meta?.timestamp)}
+      </div>
+      <div class="data-note">
+        <span class="warning-icon">⚠</span> GSC data delayed 2–3 days — this is normal
+      </div>
+    </div>
+  </div>
+</footer>
 
 ` + buildClinicalsNoteModal() + `
 
