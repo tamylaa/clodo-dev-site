@@ -344,7 +344,7 @@ describe('AI Chat Response Normalization', () => {
     const res = await handleAIRoutes(chatRequest(env), env)
     const body = await res.json()
     expect(body.success).toBe(true)
-    expect(body.response).toBe('Your site is doing great!')
+    expect(body.response).toBe('Your site is doing great.')
   })
 
   it('should normalize "message" field', async () => {
@@ -525,6 +525,99 @@ describe('AI content-rewrites & generate-rewrites', () => {
     expect(body.success).toBe(true)
     expect(body.rewrites).toHaveLength(1)
     expect(body.pagesProcessed).toBe(1)
+  })
+})
+
+
+// ═══════════════════════════════════════════════════════════════════
+// 4.5. processAIResponse — AI response formatting rules
+// ═══════════════════════════════════════════════════════════════════
+
+describe('processAIResponse', () => {
+  let processAIResponse
+
+  beforeEach(async () => {
+    vi.resetModules()
+    const mod = await import('../../src/workers/api-routes.mjs')
+    processAIResponse = mod.processAIResponse
+  })
+
+  it('should remove enthusiastic phrases', () => {
+    const input = 'Great question! That is excellent. Good point about the CTR.'
+    const result = processAIResponse(input)
+    expect(result).toBe('That is. point about the CTR.')
+  })
+
+  it('should convert bullet points to prose', () => {
+    const input = 'Here are the issues:\n- Low CTR\n- Poor titles\n- Missing keywords'
+    const result = processAIResponse(input)
+    expect(result).toBe('Here are the issues: Low CTR Poor titles Missing keywords.')
+  })
+
+  it('should limit to maximum 3 paragraphs', () => {
+    const input = 'Para 1.\n\nPara 2.\n\nPara 3.\n\nPara 4.\n\nPara 5.'
+    const result = processAIResponse(input)
+    const paragraphs = result.split('\n\n')
+    expect(paragraphs.length).toBeLessThanOrEqual(3)
+  })
+
+  it('should remove passive endings', () => {
+    const input = 'Your CTR is low. Would you like me to help? Let me know if you need anything.'
+    const result = processAIResponse(input)
+    expect(result).toBe('Your CTR is low.')
+  })
+
+  it('should format task references with arrow notation', () => {
+    const context = {
+      recommendations: [
+        { title: 'Optimize Title Tags' },
+        { title: 'Improve Meta Descriptions' }
+      ]
+    }
+    const input = 'You should work on Optimize Title Tags and also Improve Meta Descriptions.'
+    const result = processAIResponse(input, context)
+    expect(result).toBe('You should work on → See task: Optimize Title Tags and also → See task: Improve Meta Descriptions.')
+  })
+
+  it('should handle multiple task reference patterns', () => {
+    const context = {
+      recommendations: [{ title: 'Fix Mobile Issues' }]
+    }
+    const inputs = [
+      'Consider the task Fix Mobile Issues.',
+      'Fix Mobile Issues is important.',
+      'You need to Fix Mobile Issues now.'
+    ]
+    inputs.forEach(input => {
+      const result = processAIResponse(input, context)
+      expect(result).toContain('→ See task: Fix Mobile Issues')
+    })
+  })
+
+  it('should clean up extra whitespace and punctuation', () => {
+    const input = '  This   has    extra   spaces!!  '
+    const result = processAIResponse(input)
+    expect(result).toBe('This has extra spaces.')
+  })
+
+  it('should ensure responses end with proper punctuation', () => {
+    const inputs = ['No punctuation', 'Ends with question?', 'Ends with exclamation!']
+    inputs.forEach(input => {
+      const result = processAIResponse(input)
+      expect(result).toMatch(/[.!?]$/)
+    })
+  })
+
+  it('should handle empty or null input', () => {
+    expect(processAIResponse('')).toBe('')
+    expect(processAIResponse(null)).toBe(null)
+    expect(processAIResponse(undefined)).toBe(undefined)
+  })
+
+  it('should preserve exact numbers and data-driven content', () => {
+    const input = 'Your impressions dropped 28% this week from 15,420 to 11,082 clicks.'
+    const result = processAIResponse(input)
+    expect(result).toBe('Your impressions dropped 28% this week from 15,420 to 11,082 clicks.')
   })
 })
 

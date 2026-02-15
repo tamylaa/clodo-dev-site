@@ -306,6 +306,7 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
 }
 .kpi-value { display: block; font-size: 1.25rem; font-weight: 700; color: var(--text-primary); }
 .kpi-label { display: block; font-size: var(--text-xs); color: var(--text-tertiary); margin-top: 2px; }
+.kpi-sublabel { display: block; font-size: 0.65rem; color: var(--text-tertiary); margin-top: 1px; font-weight: 500; }
 .kpi-delta { font-size: var(--text-xs); font-weight: 600; margin-left: 4px; }
 .kpi-delta.positive { color: var(--success); }
 .kpi-delta.negative { color: var(--sev-critical); }

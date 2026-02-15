@@ -114,10 +114,37 @@ function normalizePredictions(predictions) {
 /**
  * Process AI chat responses to ensure conversational format and remove passive endings
  */
-function processAIResponse(response) {
+function processAIResponse(response, context = {}) {
   if (!response || typeof response !== 'string') return response;
 
   let processed = response.trim();
+
+  // Remove enthusiastic phrases like "Great question!" or "Excellent point!"
+  const enthusiasticPatterns = [
+    /Great question[!.]?/gi,
+    /excellent/gi,
+    /Good /gi
+  ];
+
+  enthusiasticPatterns.forEach(pattern => {
+    processed = processed.replace(pattern, '');
+  });
+
+  // Convert bullet points to prose (basic conversion)
+  processed = processed.replace(/^\s*[-*•]\s+/gm, '');
+  processed = processed.replace(/\n\s*[-*•]\s+/g, ' ');
+
+  // Format task references: "→ See task: [task name]"
+  const recommendations = context.recommendations || [];
+  recommendations.forEach(rec => {
+    const taskTitle = rec.title || '';
+    if (taskTitle) {
+      // Replace task title with formatted reference
+      const escapedTitle = taskTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const taskPattern = new RegExp(`\\b${escapedTitle}\\b`, 'gi');
+      processed = processed.replace(taskPattern, `→ See task: ${taskTitle}`);
+    }
+  });
 
   // Limit to max 3 short paragraphs
   const paragraphs = processed.split('\n\n').filter(p => p.trim().length > 0);
@@ -132,12 +159,20 @@ function processAIResponse(response) {
     /\s+Do you want me to[^?]*\?/gi,
     /\s+Should I[^?]*\?/gi,
     /\s+Is there anything else[^?]*\?/gi,
-    /\s+Would you like to[^?]*\?/gi
+    /\s+Would you like to[^?]*\?/gi,
+    /\s+Please let me know[^.]*\./gi,
+    /\s+Feel free to ask[^.]*\./gi
   ];
 
   passivePatterns.forEach(pattern => {
     processed = processed.replace(pattern, '');
   });
+
+  // Clean up extra whitespace and punctuation
+  processed = processed.replace(/\s+/g, ' ').trim();
+  processed = processed.replace(/([.!?])\s*([.!?]+)/g, '$1'); // Remove duplicate punctuation
+  processed = processed.replace(/\s+([.!?])/g, '$1'); // Remove space before punctuation
+  processed = processed.replace(/!+/g, '.'); // Convert exclamation marks to period
 
   // Ensure the response ends with a direct recommendation or specific question
   const lastChar = processed[processed.length - 1];
@@ -147,6 +182,9 @@ function processAIResponse(response) {
 
   return processed.trim();
 }
+
+// Export for testing
+export { processAIResponse };
 
 /**
  * Handle action tracking API routes
@@ -602,7 +640,7 @@ export async function handleAIRoutes(request, env) {
       const responseText = result.response || result.message || result.reply || result.text || result.content || '';
 
       // Post-process response to ensure conversational format
-      const processedResponse = processAIResponse(responseText);
+      const processedResponse = processAIResponse(responseText, analyticsContext);
 
       return jsonResp({ success: true, ...result, response: processedResponse });
     }

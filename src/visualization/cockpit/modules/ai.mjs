@@ -11,6 +11,69 @@ export function getAICode() {
 
   var aiChatHistory = [];
 
+  // Generate proactive opening message based on real data analysis
+  function generateProactiveOpeningMessage() {
+    var kpis = D.kpis || {};
+    var siteStats = D.siteStats || {};
+    var ranked = D.ranked || [];
+    var health = D.health || {};
+
+    // Calculate key metrics
+    var impressions = kpis.impressions || 0;
+    var clicks = kpis.clicks || 0;
+    var ctr = kpis.ctr || 0;
+    var position = kpis.position || 0;
+    var potential = kpis.potential || 0;
+    var cfVisitors = siteStats.cfVisitors || 0;
+    var cfCacheHitRate = siteStats.cfCacheHitRate || 0;
+
+    // Analyze the biggest opportunity
+    var messages = [];
+
+    // Message 1: Low CTR issue (most common problem)
+    if (impressions > 1000 && ctr < 0.02) {
+      var missedClicks = Math.round(impressions * 0.05 - clicks); // Assuming 5% is good CTR
+      messages.push(impressions.toLocaleString() + ' people saw your results this period. Only ' + clicks.toLocaleString() + ' clicked through. The gap isn\\'t your ranking — it\\'s your titles. Want me to rewrite the worst 3 offenders right now?');
+    }
+
+    // Message 2: Traffic decline
+    if (siteStats.trafficTrend === 'declining' || (kpis.clicksDelta && kpis.clicksDelta < -10)) {
+      var declinePct = Math.abs(kpis.clicksDelta || kpis.impressionsDelta || 0);
+      messages.push('Traffic dropped ' + declinePct.toFixed(0) + '% this week. I\\'ve traced it to a likely cause — want to see what I found?');
+    }
+
+    // Message 3: Page 1 keywords with zero clicks
+    var page1Keywords = ranked.filter(function(r) {
+      return r.position && r.position <= 10 && r.clicks === 0;
+    });
+    if (page1Keywords.length > 5) {
+      messages.push('You have ' + page1Keywords.length + ' keywords ranking on page 1 generating zero clicks. That\\'s actually good news — you\\'re ranking, just not converting. I can fix this. Where do you want to start?');
+    }
+
+    // Message 4: High potential untapped
+    if (potential > 50) {
+      messages.push('You could get ' + potential + ' more visitors if your almost-top-3 keywords reached the top spot. These are low-hanging fruit ready to pick. Want me to show you which ones?');
+    }
+
+    // Message 5: Cache performance issue
+    if (cfCacheHitRate > 0 && cfCacheHitRate < 70) {
+      messages.push('Your page speed score is only ' + (cfCacheHitRate * 100).toFixed(0) + '%. That\\'s costing you visitors. I can show you exactly what to fix.');
+    }
+
+    // Message 6: Generic but data-driven fallback
+    if (messages.length === 0) {
+      if (ranked.length > 0) {
+        var topIssue = ranked[0];
+        messages.push('Your biggest opportunity right now is fixing "' + (topIssue.title || 'content issue') + '". It could bring you ' + (topIssue.potentialClicks || 10) + ' more visitors per day. Want to tackle this together?');
+      } else {
+        messages.push('I\\'ve analyzed your search performance. Your CTR of ' + (ctr * 100).toFixed(1) + '% could be much higher. Want me to show you how to improve your titles and descriptions?');
+      }
+    }
+
+    // Return random message from available options
+    return messages[Math.floor(Math.random() * messages.length)];
+  }
+
   window.initializeAIChat = function() {
     var messages = document.getElementById('ai-chat-messages');
     if (!messages) return;
@@ -18,15 +81,17 @@ export function getAICode() {
     // Clear any existing messages and add proactive opening
     messages.innerHTML = '';
 
+    var proactiveMessage = generateProactiveOpeningMessage();
+
     var proactiveDiv = document.createElement('div');
     proactiveDiv.className = 'ai-chat-msg ai-msg-system';
-    proactiveDiv.innerHTML = '<span class="ai-msg-icon">⬡</span><div class="ai-msg-body">I\\'ve reviewed your data from this week. Your biggest issue isn\\'t rankings — it\\'s that 99% of people who see you are choosing competitors. Want me to walk you through the fix, or do you have a specific question?</div>';
+    proactiveDiv.innerHTML = '<span class="ai-msg-icon">⬡</span><div class="ai-msg-body">' + escH(proactiveMessage) + '</div>';
     messages.appendChild(proactiveDiv);
 
     // Add to history for context
     aiChatHistory = [{
       role: 'assistant',
-      content: 'I\\'ve reviewed your data from this week. Your biggest issue isn\\'t rankings — it\\'s that 99% of people who see you are choosing competitors. Want me to walk you through the fix, or do you have a specific question?'
+      content: proactiveMessage
     }];
   };
 

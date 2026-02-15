@@ -4,7 +4,7 @@
 
 import { esc, truncate } from './escaping.mjs';
 
-export function renderKPICard(label, value, delta, modifier, context) {
+export function renderKPICard(label, value, delta, modifier, context, sublabel) {
   const deltaHTML =
     delta != null
       ? `<span class="kpi-delta ${
@@ -25,6 +25,7 @@ export function renderKPICard(label, value, delta, modifier, context) {
     <div class="kpi-card" ${context ? `title="${esc(context)}"` : ''}>
       <span class="kpi-value">${value}</span>
       <span class="kpi-label">${label} ${deltaHTML}</span>
+      ${sublabel ? `<span class="kpi-sublabel">${esc(sublabel)}</span>` : ''}
       ${context ? `<span class="kpi-context">${esc(context)}</span>` : ''}
     </div>`;
 }
