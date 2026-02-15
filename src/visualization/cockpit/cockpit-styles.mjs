@@ -5805,5 +5805,71 @@ button:focus-visible {
   background: var(--bg-card);
   border-color: var(--border);
 }
+
+/* ════════════════════════════════════════════════════════════════ */
+/* EMPTY STATE COMPONENT                                          */
+/* ════════════════════════════════════════════════════════════════ */
+
+.empty-state-card {
+  text-align: center;
+  padding: var(--space-xl);
+  background: var(--bg-inset);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+}
+
+.empty-state-icon {
+  font-size: 3rem;
+  margin-bottom: var(--space-md);
+  display: block;
+}
+
+.empty-state-heading {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: var(--space-sm);
+  line-height: var(--leading-tight);
+}
+
+.empty-state-body {
+  font-size: var(--text-base);
+  color: var(--text-secondary);
+  margin-bottom: var(--space-lg);
+  line-height: var(--leading-normal);
+  max-width: 480px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.empty-state-cta {
+  display: inline-block;
+  background: var(--primary);
+  color: white;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+  font-weight: 500;
+  font-size: var(--text-sm);
+  transition: background-color 0.2s ease;
+  cursor: pointer;
+  border: none;
+}
+
+.empty-state-cta:hover {
+  background: var(--primary-hover);
+}
+
+[data-theme="dark"] .empty-state-card {
+  background: var(--bg-card);
+}
+
+[data-theme="dark"] .empty-state-cta {
+  background: var(--primary);
+}
+
+[data-theme="dark"] .empty-state-cta:hover {
+  background: var(--primary-hover);
+}
 `;
 }

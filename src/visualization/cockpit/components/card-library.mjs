@@ -21,11 +21,62 @@ import { esc } from '../utils/escaping.mjs';
 import { formatCTR } from '../utils/formatters.mjs';
 
 // ═══════════════════════════════════════════════════════════════
+// Empty State Component — Consistent empty states across sections
+// ═══════════════════════════════════════════════════════════════
+
+/**
+ * Builds a consistent empty state card following the spec:
+ * - Context-specific icon
+ * - 3-line hierarchy: heading (what), body (why), CTA (how)
+ * - Actionable guidance for users
+ */
+export function buildEmptyStateCard(config) {
+  const {
+    icon,
+    heading,
+    body,
+    ctaText,
+    ctaAction,
+    sectionTitle,
+    sectionIcon
+  } = config;
+
+  return `<details class="explore-card">
+    <summary class="ec-summary">
+      <span class="ec-icon">${sectionIcon || icon}</span>
+      <div class="ec-info">
+        <span class="ec-title">${sectionTitle || heading.split(' ').slice(0, 3).join(' ')}</span>
+        <span class="ec-hook">Setup required</span>
+      </div>
+      <span class="ec-chevron">▸</span>
+    </summary>
+    <div class="ec-body">
+      <div class="empty-state-card">
+        <div class="empty-state-icon">${icon}</div>
+        <h3 class="empty-state-heading">${heading}</h3>
+        <p class="empty-state-body">${body}</p>
+        <button class="empty-state-cta" onclick="${ctaAction}">${ctaText}</button>
+      </div>
+    </div>
+  </details>`;
+}
+
+// ═══════════════════════════════════════════════════════════════
 // Search Intent Distribution
 // ═══════════════════════════════════════════════════════════════
 
 export function buildIntentDistributionCard(intentAnalysis) {
-  if (!intentAnalysis?.distribution || Object.keys(intentAnalysis.distribution).length === 0) return '';
+  if (!intentAnalysis?.distribution || Object.keys(intentAnalysis.distribution).length === 0) {
+    return buildEmptyStateCard({
+      icon: '🧭',
+      heading: 'Search intent analysis for every keyword',
+      body: 'Understand whether users want to buy, learn, or find your location — this drives content strategy.',
+      ctaText: 'Run first analysis →',
+      ctaAction: 'triggerContentCrawl()',
+      sectionTitle: 'Search Intent Distribution',
+      sectionIcon: '🧭'
+    });
+  }
   const summary = intentAnalysis.distribution ? Object.entries(intentAnalysis.distribution).map(([k,v]) => {
     const count = typeof v === 'number' ? v : v.count || 0;
     return count + ' ' + k;
@@ -271,7 +322,15 @@ export function buildMismatchCard(mismatches) {
 
 export function buildVitalsCard(pageSpeed) {
   if (!pageSpeed?.pages?.length) {
-    return '<div class="explore-card connect-prompt">⚡ Connect Pagespeed API to see per-page LCP, INP, and CLS scores →</div>';
+    return buildEmptyStateCard({
+      icon: '⚡',
+      heading: 'Page speed scores for every URL on your site',
+      body: 'Google uses speed as a ranking signal — slow pages lose ground to faster competitors.',
+      ctaText: 'Connect Pagespeed API →',
+      ctaAction: 'connectPagespeedAPI()',
+      sectionTitle: 'Core Web Vitals',
+      sectionIcon: '⚡'
+    });
   }
 
   const pageCards = pageSpeed.pages.slice(0, 8).map(p => {
@@ -490,7 +549,17 @@ function renderBacklinkSparkline(backlinkTrends) {
 }
 
 export function buildAuthorityCard(backlinks, siteDomain = 'your domain', queries = [], backlinkTrends = null) {
-  if (!backlinks) return '';
+  if (!backlinks) {
+    return buildEmptyStateCard({
+      icon: '🔗',
+      heading: 'Domain Authority Analysis',
+      body: 'Connect your backlink data to see domain authority scores, identify authority bottlenecks, and get personalized backlink strategies.',
+      ctaText: 'Connect Backlink API',
+      ctaAction: 'connectBacklinkAPI()',
+      sectionTitle: 'Domain Authority',
+      sectionIcon: '🔗'
+    });
+  }
   
   // Get site-specific recommendations
   const recommendations = backlinks.recommendations?.length ? backlinks.recommendations : 
@@ -533,24 +602,15 @@ export function buildAuthorityCard(backlinks, siteDomain = 'your domain', querie
         <span><strong>Authority bottleneck?</strong> If a page ranks 4-10 for high-traffic keywords but can't break top 3, authority (backlinks) is likely the blocker, not content quality. A well-placed backlink or two can unlock rankings. See the Authority Bottlenecks section above for your highest-impact opportunities.</span>
       </div>
     </div>
-  </details>` : `<details class="explore-card">
-    <summary class="ec-summary">
-      <span class="ec-icon">🔗</span>
-      <div class="ec-info">
-        <span class="ec-title">Domain Authority</span>
-        <span class="ec-hook">Awaiting first analysis run</span>
-      </div>
-      <span class="ec-chevron">▸</span>
-    </summary>
-    <div class="ec-body">
-      <div class="empty-state-card">
-        <div class="empty-state-icon">🔗</div>
-        <h3 class="empty-state-title">Domain Authority & Backlink Diagnostics</h3>
-        <p class="empty-state-desc">After the next analysis, this section will estimate your domain authority score, show authority signals from your ranking patterns, identify pages bottlenecked by weak backlinks, and give site-specific backlink-building strategies.</p>
-        <p class="empty-state-hint">Authority determines how well you compete for high-value keywords. We detect authority bottlenecks by analyzing where your content ranks but can't break top 3 despite search demand.</p>
-      </div>
-    </div>
-  </details>`;
+  </details>` : buildEmptyStateCard({
+    icon: '🔗',
+    heading: 'Domain Authority Analysis',
+    body: 'Connect your backlink data to see domain authority scores, identify authority bottlenecks, and get personalized backlink strategies.',
+    ctaText: 'Connect Backlink API',
+    ctaAction: 'connectBacklinkAPI()',
+    sectionTitle: 'Domain Authority',
+    sectionIcon: '🔗'
+  });
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -558,24 +618,17 @@ export function buildAuthorityCard(backlinks, siteDomain = 'your domain', querie
 // ═══════════════════════════════════════════════════════════════
 
 export function buildBriefsCard(contentBriefs) {
-  if (!contentBriefs?.briefs?.length) return `<details class="explore-card">
-    <summary class="ec-summary">
-      <span class="ec-icon">📝</span>
-      <div class="ec-info">
-        <span class="ec-title">Content Briefs</span>
-        <span class="ec-hook">Awaiting first analysis run</span>
-      </div>
-      <span class="ec-chevron">▸</span>
-    </summary>
-    <div class="ec-body">
-      <div class="empty-state-card">
-        <div class="empty-state-icon">📝</div>
-        <h3 class="empty-state-title">Content Briefs & Opportunities</h3>
-        <p class="empty-state-desc">After the next analysis, this section will present ready-to-write article blueprints — complete with titles, outlines, word count targets, and keyword clusters — for topics your audience searches but you haven't covered yet.</p>
-        <p class="empty-state-hint">Each brief is a gap where your competitors are capturing traffic by default. Start with the highest-potential one.</p>
-      </div>
-    </div>
-  </details>`;
+  if (!contentBriefs?.briefs?.length) {
+    return buildEmptyStateCard({
+      icon: '📝',
+      heading: 'Content Gap Analysis',
+      body: 'Discover topics your audience searches for but you haven\'t covered yet. Get ready-to-write article blueprints with titles, outlines, and keyword strategies.',
+      ctaText: 'Run Content Analysis',
+      ctaAction: 'runContentAnalysis()',
+      sectionTitle: 'Content Briefs',
+      sectionIcon: '📝'
+    });
+  }
 
   const briefCards = contentBriefs.briefs.slice(0, 6).map(brief => {
     const displayTitle = (brief.titles && brief.titles[0]) || brief.title || brief.primaryKeyword || 'Untitled';

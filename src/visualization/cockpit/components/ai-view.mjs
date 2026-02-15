@@ -3,6 +3,7 @@
  */
 
 import { esc } from '../utils/escaping.mjs';
+import { buildEmptyStateCard } from './card-library.mjs';
 
 function rwStr(v) {
   if (v == null) return '';
@@ -248,7 +249,12 @@ export function buildAIView(d) {
     }
     
     return html;
-  })() : '<div class="empty-state-card"><span class="empty-icon">📊</span><p>Traffic Forecasts are auto-generated daily at 9 AM UTC.</p><p class="help-text">Your first forecast will appear once the system completes the daily analysis cycle.</p></div>';
+  })() : `<div class="empty-state-card">
+    <div class="empty-state-icon">📈</div>
+    <h3 class="empty-state-heading">7-day traffic predictions with confidence ranges</h3>
+    <p class="empty-state-body">AI-powered forecasts help you anticipate trends and plan content calendar adjustments.</p>
+    <button class="empty-state-cta" onclick="generateTrafficForecasts()">Generate forecasts →</button>
+  </div>`;
 
   return `<!-- ═══════ AI VIEW ═══════ -->
 <main class="view view-ai" id="view-ai" role="tabpanel" aria-labelledby="tab-ai" aria-hidden="true">
