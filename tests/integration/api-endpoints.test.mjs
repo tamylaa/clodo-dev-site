@@ -86,11 +86,12 @@ describe('API endpoint integration', () => {
     expect(res.body.checks.every(c => c.status === 'healthy' || c.status === 'not_configured')).toBe(true)
   })
 
-  it('should redirect / root to /cockpit', async () => {
+  it('should serve cockpit at root', async () => {
     const req = makeRequest('/')
     const res = await worker.fetch(req, env, {})
-    expect(res.status).toBe(302)
-    expect(res.headers.get('Location')).toContain('/cockpit')
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Content-Type')).toBe('text/html')
+    expect(await res.text()).toContain('cockpit') // Should contain cockpit HTML
   })
 
   // ── 404 for unknown routes ─────────────────────────────────────

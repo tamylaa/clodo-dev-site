@@ -1,12 +1,146 @@
 /**
  * Analyze request handler
  * Handles /analyze endpoint
+ * Runs consolidation and analysis on recently extracted data
  */
 export async function handleAnalyzeRequest(request, env) {
-  return new Response(JSON.stringify({
-    error: 'Analyze endpoint not yet implemented'
-  }), {
-    status: 501,
-    headers: { 'Content-Type': 'application/json' }
-  });
+  try {
+    console.log('[Analyze] Starting analysis pipeline...');
+
+    // Load the most recent extraction data
+    const lastExtraction = await env.KV_ANALYTICS.get('last-extraction', 'json');
+    if (!lastExtraction || !lastExtraction.results) {
+      return new Response(JSON.stringify({
+        error: 'No recent extraction data found. Run extraction first.'
+      }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    const extractedData = lastExtraction.results;
+    console.log(`[Analyze] Loaded extraction data from ${lastExtraction.timestamp}`);
+
+    // Create analytics orchestrator
+    const { createAnalyticsOrchestrator } = await import('../ai/analytics-orchestrator.mjs');
+    const orchestrator = createAnalyticsOrchestrator(env);
+
+    // Run consolidation
+    console.log('[Analyze] Running data consolidation...');
+    const consolidatedData = await orchestrator.runConsolidation(extractedData);
+
+    // Store consolidated data
+    await env.KV_ANALYTICS.put('latest-consolidated', JSON.stringify(consolidatedData), {
+      expirationTtl: 86400 * 7 // 7 days
+    });
+    console.log('[Analyze] ✓ Consolidation complete');
+
+    // Run analysis steps
+    const analysisResults = {};
+
+    // Deep analysis (clusters, opportunities, trends)
+    console.log('[Analyze] Running deep analysis...');
+    analysisResults.intelligence = await orchestrator.runDeepAnalysis(consolidatedData);
+
+    // Predictive analysis
+    console.log('[Analyze] Running predictive analysis...');
+    analysisResults.predictions = await orchestrator.runPredictiveAnalysis();
+
+    // Anomaly detection
+    console.log('[Analyze] Running anomaly detection...');
+    analysisResults.anomalies = await orchestrator.runAnomalyDetection(consolidatedData);
+
+    // Indexing inspection
+    console.log('[Analyze] Running indexing inspection...');
+    analysisResults.indexing = await orchestrator.runIndexingInspection(consolidatedData);
+
+    // Intent classification
+    console.log('[Analyze] Running intent classification...');
+    analysisResults.intentAnalysis = await orchestrator.runIntentClassification(consolidatedData);
+
+    // SERP analysis
+    console.log('[Analyze] Running SERP analysis...');
+    analysisResults.serpAnalysis = await orchestrator.runSERPAnalysis(consolidatedData, analysisResults.intentAnalysis);
+
+    // PageSpeed audit (this is the missing piece!)
+    console.log('[Analyze] Running PageSpeed audit...');
+    analysisResults.pageSpeed = await orchestrator.runPageSpeedAudit(consolidatedData);
+
+    // Backlink analysis
+    console.log('[Analyze] Running backlink analysis...');
+    analysisResults.backlinks = await orchestrator.runBacklinkAnalysis(consolidatedData);
+
+    // Main analysis (recommendations)
+    console.log('[Analyze] Running main analysis and recommendations...');
+    analysisResults.analyze = await orchestrator.runAnalysis(consolidatedData, analysisResults.predictions, analysisResults.intelligence, {
+      indexing: analysisResults.indexing,
+      anomalies: analysisResults.anomalies,
+      intentAnalysis: analysisResults.intentAnalysis,
+      serpAnalysis: analysisResults.serpAnalysis,
+      pageSpeed: analysisResults.pageSpeed,
+      backlinks: analysisResults.backlinks
+    });
+
+    // Content briefs
+    console.log('[Analyze] Generating content briefs...');
+    analysisResults.contentBriefs = await orchestrator.runContentBriefGeneration(consolidatedData, analysisResults.intelligence, analysisResults.intentAnalysis, analysisResults.serpAnalysis);
+
+    // Content rewrites
+    console.log('[Analyze] Running content rewrites...');
+    analysisResults.contentRewrites = await orchestrator.runContentRewrites(consolidatedData);
+
+    // Store analysis results
+    const analysisData = {
+      timestamp: new Date().toISOString(),
+      consolidatedData,
+      ...analysisResults
+    };
+
+    // Store individual results for API access
+    await env.KV_ANALYTICS.put('latest-intelligence', JSON.stringify(analysisResults.intelligence), { expirationTtl: 86400 * 7 });
+    await env.KV_ANALYTICS.put('latest-predictions', JSON.stringify(analysisResults.predictions), { expirationTtl: 86400 * 7 });
+    await env.KV_ANALYTICS.put('latest-anomalies', JSON.stringify(analysisResults.anomalies), { expirationTtl: 86400 * 7 });
+    await env.KV_ANALYTICS.put('latest-indexing', JSON.stringify(analysisResults.indexing), { expirationTtl: 86400 * 7 });
+    await env.KV_ANALYTICS.put('latest-intent-analysis', JSON.stringify(analysisResults.intentAnalysis), { expirationTtl: 86400 * 7 });
+    await env.KV_ANALYTICS.put('latest-serp-analysis', JSON.stringify(analysisResults.serpAnalysis), { expirationTtl: 86400 * 7 });
+    await env.KV_ANALYTICS.put('latest-backlinks', JSON.stringify(analysisResults.backlinks), { expirationTtl: 86400 * 7 });
+    await env.KV_ANALYTICS.put('latest-content-briefs', JSON.stringify(analysisResults.contentBriefs), { expirationTtl: 86400 * 7 });
+    await env.KV_ANALYTICS.put('latest-content-rewrites', JSON.stringify(analysisResults.contentRewrites), { expirationTtl: 86400 * 7 });
+
+    // Store full analysis for debugging
+    await env.KV_ANALYTICS.put('last-analysis', JSON.stringify(analysisData), { expirationTtl: 86400 * 7 });
+
+    console.log('[Analyze] ✓ Analysis pipeline completed successfully');
+
+    return new Response(JSON.stringify({
+      success: true,
+      analysis: {
+        timestamp: analysisData.timestamp,
+        hasIntelligence: !!analysisResults.intelligence,
+        hasPredictions: !!analysisResults.predictions,
+        hasAnomalies: !!analysisResults.anomalies,
+        hasIndexing: !!analysisResults.indexing,
+        hasIntentAnalysis: !!analysisResults.intentAnalysis,
+        hasSerpAnalysis: !!analysisResults.serpAnalysis,
+        hasPageSpeed: !!analysisResults.pageSpeed,
+        hasBacklinks: !!analysisResults.backlinks,
+        hasContentBriefs: !!analysisResults.contentBriefs,
+        hasContentRewrites: !!analysisResults.contentRewrites,
+        recommendationsCount: analysisResults.analyze?.recommendations?.length || 0
+      }
+    }), {
+      headers: { 'Content-Type': 'application/json' }
+    });
+
+  } catch (error) {
+    console.error('[Analyze] Pipeline failed:', error);
+    return new Response(JSON.stringify({
+      success: false,
+      error: error.message,
+      stack: error.stack
+    }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
 }
