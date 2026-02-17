@@ -121,5 +121,17 @@ export function getUICode() {
       tooltip.classList.toggle('show');
     }
   };
+
+  window.toggleSiteHealthPanel = function() {
+    var panel = document.getElementById('site-health-drilldown');
+    var card = panel ? panel.closest('.site-health-card') : null;
+    var trigger = card ? card.querySelector('.sh-card-clickable') : null;
+    if (!panel) return;
+    var isOpen = panel.style.display !== 'none';
+    panel.style.display = isOpen ? 'none' : 'block';
+    if (trigger) trigger.setAttribute('aria-expanded', String(!isOpen));
+    var hint = card ? card.querySelector('.sh-expand-hint') : null;
+    if (hint) hint.textContent = isOpen ? '▾' : '▴';
+  };
 `;
 }

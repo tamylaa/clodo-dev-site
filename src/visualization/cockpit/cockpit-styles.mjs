@@ -335,6 +335,12 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
   padding-top: var(--space-md);
   border-top: 1px dashed var(--border);
 }
+.kpi-section-explainer {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  margin: -4px 0 var(--space-sm) 0;
+  line-height: 1.4;
+}
 .kpi-strip-compact {
   grid-template-columns: repeat(2, 1fr);
 }
@@ -2619,13 +2625,8 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
 }
 
 @media (max-width: 640px) {
-  .topbar { padding: var(--space-sm); }
-  .logo-text { display: none; }
-  .topbar-nav { flex: 1; min-width: 0; }
-  .nav-tab span.nav-icon { display: none; }
-  .nav-tab span.nav-label { display: block; }
-  .nav-tab { flex: 1; min-width: 0; text-align: center; font-size: 16px; }
-  .nav-subtitle { display: none; }
+  /* Nav + topbar + labels handled by 768px bottom-bar breakpoint */
+  /* Only content layout overrides here */
   .kpi-strip { grid-template-columns: repeat(2, 1fr); }
   .kpi-strip-compact { grid-template-columns: 1fr; }
   .health-breakdown { grid-template-columns: 1fr; }
@@ -2633,10 +2634,6 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
   .priority-card { flex-direction: column; }
   .pc-rank { display: none; }
   .pc-start { align-self: stretch; text-align: center; }
-
-  /* Hide toolbar text labels on mobile — keep icons only */
-  .icon-btn .btn-label { display: none; }
-  .icon-btn { padding: 0; width: 34px; }
 
   /* Pulse mobile enhancements */
   .narrative-block {
@@ -6423,29 +6420,42 @@ button:focus-visible {
     bottom: 0;
     left: 0;
     right: 0;
-    background: var(--bg-primary);
+    background: var(--bg-topbar);
     border-top: 1px solid var(--border);
     padding: var(--space-sm) var(--space-md);
     z-index: 1000;
+    display: flex;
     justify-content: space-around;
   }
 
   .nav-tab {
     flex: 1;
+    flex-direction: column;
     justify-content: center;
-    padding: var(--space-sm) var(--space-xs);
+    align-items: center;
+    padding: var(--space-xs) var(--space-xs);
     min-height: 44px; /* Touch target minimum */
     font-size: 16px; /* Prevent iOS zoom */
+    gap: 2px;
   }
 
-  .nav-tab span.nav-label { display: block; }
+  .nav-tab span.nav-icon { display: block; font-size: 1rem; }
+  .nav-tab span.nav-label { display: block; font-size: 0.65rem; }
   .nav-tab span.nav-subtitle { display: none; }
 
+  /* Hide toolbar text labels at this breakpoint too */
+  .icon-btn .btn-label { display: none; }
+  .icon-btn { padding: 0; width: 34px; }
+
   /* Add padding to body to account for fixed nav */
-  body { padding-bottom: 80px; }
+  body { padding-bottom: 72px; }
 
   /* Ensure views don't get hidden behind nav */
   .view { padding-bottom: var(--space-xl); }
+
+  /* Topbar: hide logo text, compact right section */
+  .logo-text { display: none; }
+  .topbar-right { gap: 2px; }
 }
 
 /* ════════════════════════════════════════════════════════════════ */

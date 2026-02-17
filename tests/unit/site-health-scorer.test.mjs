@@ -216,4 +216,47 @@ describe('renderSiteHealthCard', () => {
     expect(html).toContain(`width:${health.subscales.tech}%`);
     expect(html).toContain(`width:${health.subscales.server}%`);
   });
+
+  it('renders inline drill-down panel (hidden by default)', () => {
+    const health = computeSiteHealth({ cwvScore: 80 });
+    const html = renderSiteHealthCard(health);
+    expect(html).toContain('id="site-health-drilldown"');
+    expect(html).toContain('display:none');
+    expect(html).toContain('toggleSiteHealthPanel');
+    expect(html).toContain('sh-subscale-table');
+    expect(html).toContain('Core Web Vitals');
+    expect(html).toContain('Technical SEO');
+    expect(html).toContain('Server Performance');
+  });
+
+  it('renders expand hint arrow', () => {
+    const health = computeSiteHealth({ cwvScore: 80 });
+    const html = renderSiteHealthCard(health);
+    expect(html).toContain('sh-expand-hint');
+    expect(html).toContain('aria-expanded="false"');
+  });
+
+  it('renders "Fix this" link when ranked insights provided', () => {
+    const health = computeSiteHealth({ cwvScore: 50 });
+    const ranked = [
+      { title: 'Fix mobile viewport issue', category: 'technical', severity: 'critical' },
+      { title: 'Improve CTR on top keywords', category: 'content', severity: 'medium' }
+    ];
+    const html = renderSiteHealthCard(health, ranked);
+    expect(html).toContain('Fix this →');
+    expect(html).toContain('Fix mobile viewport issue');
+  });
+
+  it('omits "Fix this" link when no ranked insights', () => {
+    const health = computeSiteHealth({ cwvScore: 80 });
+    const html = renderSiteHealthCard(health, []);
+    expect(html).not.toContain('Fix this →');
+  });
+
+  it('renders overall score in drill-down', () => {
+    const health = computeSiteHealth({ cwvScore: 70, criticalIssues: 1, cacheHitRate: 0.5 });
+    const html = renderSiteHealthCard(health);
+    expect(html).toContain(`${health.score}/100`);
+    expect(html).toContain('sh-drilldown-overall');
+  });
 });

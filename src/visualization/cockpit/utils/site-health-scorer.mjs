@@ -134,11 +134,13 @@ function clamp(n, min, max) {
 /**
  * Render the Site Health KPI card HTML.
  * Replaces the old cache hit rate card in the Pulse KPI strip.
+ * Includes an inline drill-down expansion panel (not tab navigation).
  *
  * @param {SiteHealthResult} health
+ * @param {Array} [ranked] - Ranked insight list for "Fix this" link
  * @returns {string} HTML
  */
-export function renderSiteHealthCard(health) {
+export function renderSiteHealthCard(health, ranked) {
   if (!health) return '';
 
   const { score, color, statusLine, subscales } = health;
@@ -148,30 +150,98 @@ export function renderSiteHealthCard(health) {
     color === 'amber' ? 'var(--sev-medium)' :
     'var(--sev-critical)';
 
+  // Find the top actionable technical issue for the drill-down
+  const topTechFix = _findTopTechFix(ranked);
+
   return `
     <div class="kpi-card site-health-card" data-health-color="${color}"
-         style="border-left: 3px solid ${accentColor}; cursor: pointer;"
-         onclick="switchView('explore', 'pagespeed')"
-         title="Click to see full breakdown in Explore tab">
-      <span class="kpi-value">${score}<small style="font-size:0.55em;color:var(--text-tertiary)">/100</small></span>
-      <span class="kpi-label">Site Health</span>
-      <span class="kpi-sublabel" style="color:${accentColor}">${statusLine}</span>
-      <div class="site-health-bars">
-        <div class="sh-bar" title="Core Web Vitals: ${subscales.cwv}/100">
-          <span class="sh-bar-label">CWV</span>
-          <div class="sh-bar-track"><div class="sh-bar-fill" style="width:${subscales.cwv}%;background:${subscaleColor(subscales.cwv)}"></div></div>
+         style="border-left: 3px solid ${accentColor};">
+      <div class="sh-card-clickable" onclick="toggleSiteHealthPanel()" 
+           role="button" tabindex="0" aria-expanded="false"
+           title="Click to expand health breakdown">
+        <span class="kpi-value">${score}<small style="font-size:0.55em;color:var(--text-tertiary)">/100</small></span>
+        <span class="kpi-label">Site Health <span class="sh-expand-hint" aria-hidden="true">▾</span></span>
+        <span class="kpi-sublabel" style="color:${accentColor}">${statusLine}</span>
+        <div class="site-health-bars">
+          <div class="sh-bar" title="Core Web Vitals: ${subscales.cwv}/100">
+            <span class="sh-bar-label">CWV</span>
+            <div class="sh-bar-track"><div class="sh-bar-fill" style="width:${subscales.cwv}%;background:${subscaleColor(subscales.cwv)}"></div></div>
+          </div>
+          <div class="sh-bar" title="Technical SEO: ${subscales.tech}/100">
+            <span class="sh-bar-label">Tech</span>
+            <div class="sh-bar-track"><div class="sh-bar-fill" style="width:${subscales.tech}%;background:${subscaleColor(subscales.tech)}"></div></div>
+          </div>
+          <div class="sh-bar" title="Server Performance: ${subscales.server}/100">
+            <span class="sh-bar-label">Server</span>
+            <div class="sh-bar-track"><div class="sh-bar-fill" style="width:${subscales.server}%;background:${subscaleColor(subscales.server)}"></div></div>
+          </div>
         </div>
-        <div class="sh-bar" title="Technical SEO: ${subscales.tech}/100">
-          <span class="sh-bar-label">Tech</span>
-          <div class="sh-bar-track"><div class="sh-bar-fill" style="width:${subscales.tech}%;background:${subscaleColor(subscales.tech)}"></div></div>
-        </div>
-        <div class="sh-bar" title="Server Performance: ${subscales.server}/100">
-          <span class="sh-bar-label">Server</span>
-          <div class="sh-bar-track"><div class="sh-bar-fill" style="width:${subscales.server}%;background:${subscaleColor(subscales.server)}"></div></div>
+      </div>
+      <!-- Inline drill-down expansion panel (hidden by default) -->
+      <div class="sh-drilldown" id="site-health-drilldown" style="display:none;">
+        <div class="sh-drilldown-inner">
+          <table class="sh-subscale-table">
+            <tr onclick="switchView('explore', 'pagespeed')" class="sh-subscale-row" title="View Core Web Vitals details">
+              <td class="sh-subscale-name">Core Web Vitals</td>
+              <td class="sh-subscale-score">${subscales.cwv}/100</td>
+              <td><span class="sh-subscale-dot" style="background:${subscaleColor(subscales.cwv)}"></span></td>
+            </tr>
+            <tr onclick="switchView('explore', 'technical-seo')" class="sh-subscale-row" title="View Technical SEO details">
+              <td class="sh-subscale-name">Technical SEO</td>
+              <td class="sh-subscale-score">${subscales.tech}/100</td>
+              <td><span class="sh-subscale-dot" style="background:${subscaleColor(subscales.tech)}"></span></td>
+            </tr>
+            <tr onclick="switchView('explore', 'pagespeed')" class="sh-subscale-row" title="View Server Performance details">
+              <td class="sh-subscale-name">Server Performance</td>
+              <td class="sh-subscale-score">${subscales.server}/100</td>
+              <td><span class="sh-subscale-dot" style="background:${subscaleColor(subscales.server)}"></span></td>
+            </tr>
+          </table>
+          <div class="sh-drilldown-overall">
+            <span>Overall</span>
+            <strong>${score}/100</strong>
+          </div>
+          ${topTechFix ? `
+          <div class="sh-drilldown-fix">
+            <span class="sh-fix-label">${_escHtml(topTechFix.title)}</span>
+            <a href="#" class="sh-fix-link" onclick="event.preventDefault();switchView('action', 'task-${topTechFix.index + 1}')">Fix this →</a>
+          </div>` : ''}
         </div>
       </div>
     </div>`;
 }
+
+/**
+ * Find the top actionable technical/health-related issue from ranked priorities.
+ * @param {Array} ranked
+ * @returns {{ title: string, index: number }|null}
+ */
+function _findTopTechFix(ranked) {
+  if (!ranked?.length) return null;
+  for (let i = 0; i < ranked.length; i++) {
+    const r = ranked[i];
+    const cat = (r.category || r.title || '').toLowerCase();
+    const sev = r.severity || '';
+    // Match technical, performance, CWV, indexing, or speed-related issues
+    if (
+      cat.includes('technical') || cat.includes('cwv') || cat.includes('speed') ||
+      cat.includes('index') || cat.includes('mobile') || cat.includes('performance') ||
+      cat.includes('core web') || cat.includes('cache') || cat.includes('vitals') ||
+      (sev === 'critical' || sev === 'high')
+    ) {
+      return { title: (r.title || 'Fix technical issue').substring(0, 60), index: i };
+    }
+  }
+  // Fallback: just use the first ranked item if nothing matches
+  return ranked[0] ? { title: (ranked[0].title || 'Top priority').substring(0, 60), index: 0 } : null;
+}
+
+/** Minimal HTML escaping for inline text */
+function _escHtml(str) {
+  if (!str) return '';
+  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
 
 /** Color for a subscale bar based on its score */
 function subscaleColor(score) {

@@ -44,7 +44,7 @@ export function buildHeader(meta, aiEngineStatus) {
     <button class="icon-btn" onclick="triggerContentCrawl()" title="Scan pages for SEO issues" aria-label="Scan pages"><span class="btn-icon">🔍</span><span class="btn-label">Scan</span></button>
     <button class="icon-btn" id="refresh-btn" onclick="triggerRefresh()" title="Pull fresh data & re-analyze" aria-label="Refresh data"><span class="btn-icon">⟳</span><span class="btn-label">Refresh</span></button>
     <button class="icon-btn" onclick="openExportMenu()" title="Export / Share" aria-label="Export"><span class="btn-icon">↗</span><span class="btn-label">Export</span></button>
-    <button class="icon-btn" onclick="toggleCockpitTheme()" title="Toggle dark mode" aria-label="Toggle dark mode"><span class="btn-icon">◐</span><span class="btn-label">Theme</span></button>
+    <button class="icon-btn" onclick="toggleCockpitTheme()" title="Toggle appearance" aria-label="Toggle appearance"><span class="btn-icon">◐</span><span class="btn-label">Theme</span></button>
     <a href="/dashboard" class="icon-btn" title="Full dashboard (advanced)" aria-label="Full dashboard"><span class="btn-icon">⊞</span><span class="btn-label">Dashboard</span></a>
   </div>
 </header>`;

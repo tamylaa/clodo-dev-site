@@ -102,7 +102,7 @@ export function buildPulseView(d) {
       ${renderKPICard('Chose You Rate', formatCTR(pk.ctr), pk.ctrDelta, '', 'How often people who see your result actually click it. Industry average for informational content: 2–5%. Yours: ' + (pk.ctr || 0).toFixed(1) + '%. Moves when: you rewrite titles and descriptions to match what searchers expect.', '', "switchView('explore', 'traffic-trend')")}
       ${renderKPICard('How Visible', pk.position ? pk.position.toFixed(1) : '—', pk.positionDelta, 'lower-better', 'Your average position across all searches. Good: below 3.0 (top 3 results). Moves when: content quality and backlinks improve.')}
       ${pk.potential > 0 ? renderKPICard('Untapped Potential', '+' + pk.potential, null, '', 'Additional people who would choose you if your almost-top-3 keywords reached the top. Good: any positive number. Moves when: you optimize those near-miss keywords.') : ''}
-      ${renderSiteHealthCard(siteHealth)}
+      ${renderSiteHealthCard(siteHealth, ranked)}
     </section>
   </div>
 
@@ -110,6 +110,7 @@ export function buildPulseView(d) {
   <!-- KPI Strip — All Traffic Sources -->
   <div class="kpi-section kpi-section-secondary">
     <h3 class="kpi-section-heading">All Traffic Sources</h3>
+    <p class="kpi-section-explainer">These visitors already knew your site. Growth here reflects brand recognition, not search performance.</p>
     <section class="kpi-strip kpi-strip-compact">
       ${renderKPICard('People Who Already Know You', siteStats.cfVisitors.toLocaleString(), null, '', 'People who came directly to your site or via referral links. Good: growing steadily. Moves when: your brand recognition and referral traffic increase.')}
       ${pk.clicks > 0 ? `<div class="kpi-card traffic-breakdown-card">
