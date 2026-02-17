@@ -6423,9 +6423,12 @@ button:focus-visible {
     background: var(--bg-topbar);
     border-top: 1px solid var(--border);
     padding: var(--space-sm) var(--space-md);
-    z-index: 1000;
+    z-index: 1100; /* ensure nav sits above attribution footer (1000) */
     display: flex;
     justify-content: space-around;
+    /* DEBUG: temporary visual aid so testers can see the mobile nav */
+    outline: 3px solid rgba(59,130,246,0.10);
+    box-shadow: 0 0 0 3px rgba(59,130,246,0.06) inset;
   }
 
   .nav-tab {
@@ -6447,8 +6450,8 @@ button:focus-visible {
   .icon-btn .btn-label { display: none; }
   .icon-btn { padding: 0; width: 34px; }
 
-  /* Add padding to body to account for fixed nav */
-  body { padding-bottom: 72px; }
+  /* Add padding to body to account for fixed nav (and bottom footer) */
+  body { padding-bottom: 120px; }
 
   /* Ensure views don't get hidden behind nav */
   .view { padding-bottom: var(--space-xl); }
