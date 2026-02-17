@@ -150,6 +150,9 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
 .logo-text { font-weight: 600; font-size: var(--text-sm); color: var(--text-secondary); letter-spacing: 0.02em; }
 
 .topbar-nav { display: flex; gap: var(--space-xs); }
+
+/* Mobile-only footer nav (hidden by default on desktop) */
+.footer-nav { display: none; }
 .nav-tab {
   display: flex; align-items: center; gap: 6px;
   padding: 6px 14px;
