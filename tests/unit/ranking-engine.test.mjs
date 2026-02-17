@@ -188,14 +188,16 @@ describe('Unified Priority Scoring System', () => {
         }
       ]
 
-      const result = rankPriorities(insights, aiRecs, recStatusMap)
+      // Pass siteMetrics so impactCeiling doesn't clamp estimated clicks
+      const result = rankPriorities(insights, aiRecs, recStatusMap, { totalImpressions: 1000, totalClicks: 100 })
 
-      // ins-1: estimatedClicks=75 (50*1.5), easeScore=5 (default), confidenceScore=5
-      // score = (75*0.4) + (5*0.35) + (5*0.25) = 30 + 1.75 + 1.25 = 33
-      // ai-1: estimatedClicks=30, easeScore=10 (low), confidenceScore=5
+      // impactCeiling = max(10, 1000*0.3, 100*3) = 300 — no clamping
+      // ins-1: estimatedClicks=75 (50*1.5 high sev), easeScore=5, confidenceScore=7 (5+2 pageDetails)
+      // score = (75*0.4) + (5*0.35) + (7*0.25) = 30 + 1.75 + 1.75 = 33.5
+      // ai-1: estimatedClicks=30 (projectedImpact), easeScore=10 (low), confidenceScore=5
       // score = (30*0.4) + (10*0.35) + (5*0.25) = 12 + 3.5 + 1.25 = 16.75
-      // ins-2: estimatedClicks=20, easeScore=5, confidenceScore=5
-      // score = (20*0.4) + (5*0.35) + (5*0.25) = 8 + 1.75 + 1.25 = 11
+      // ins-2: estimatedClicks=20 (20*1.0 med sev), easeScore=5, confidenceScore=7 (5+2 pageDetails)
+      // score = (20*0.4) + (5*0.35) + (7*0.25) = 8 + 1.75 + 1.75 = 11.5
 
       expect(result[0].id).toBe('ins-1') // Highest score
       expect(result[1].id).toBe('ai-1')  // Medium score

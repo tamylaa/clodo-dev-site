@@ -312,6 +312,161 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
 .kpi-delta.positive { color: var(--success); }
 .kpi-delta.negative { color: var(--sev-critical); }
 
+/* ════════════════════════════════════════════════════════════════ */
+/* PERIOD TOGGLE                                                    */
+/* ════════════════════════════════════════════════════════════════ */
+
+.period-toggle-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--space-sm);
+}
+.period-toggle {
+  display: inline-flex;
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.period-btn {
+  padding: 6px 16px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.period-btn:hover {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.period-btn.active {
+  background: var(--accent);
+  color: #fff;
+}
+
+/* ════════════════════════════════════════════════════════════════ */
+/* PULSE LEDE — Headline + Diagnosis + Badge + Meta                */
+/* ════════════════════════════════════════════════════════════════ */
+
+.pulse-lede {
+  margin-bottom: var(--space-xl);
+  padding: var(--space-lg);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  border-left: 4px solid var(--success);
+  transition: border-color 0.3s ease;
+}
+.pulse-lede[data-severity="needs_attention"] {
+  border-left-color: var(--sev-critical);
+}
+.pulse-lede[data-severity="watch_this"] {
+  border-left-color: var(--sev-medium);
+}
+.pulse-lede[data-severity="on_track"] {
+  border-left-color: var(--success);
+}
+
+.lede-greeting {
+  font-size: var(--text-sm);
+  color: var(--text-tertiary);
+  margin-bottom: var(--space-xs);
+  font-weight: 500;
+}
+
+.lede-headline {
+  font-size: var(--text-hero);
+  color: var(--text-primary);
+  margin: 0 0 var(--space-sm) 0;
+  line-height: 1.2;
+  font-weight: 700;
+}
+
+.lede-diagnosis {
+  font-size: var(--text-base);
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin: 0 0 var(--space-sm) 0;
+}
+
+.lede-secondary {
+  font-size: var(--text-sm);
+  color: var(--text-tertiary);
+  font-style: italic;
+  margin-bottom: var(--space-sm);
+  padding-left: var(--space-sm);
+  border-left: 2px solid var(--border);
+}
+
+.lede-context {
+  margin-bottom: var(--space-sm);
+}
+.lede-numbers {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+/* Status badge */
+.lede-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: 6px 14px;
+  border-radius: var(--radius-full, 99px);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  margin-bottom: var(--space-md);
+}
+.lede-badge-needs-attention {
+  background: color-mix(in srgb, var(--sev-critical) 12%, var(--bg-card));
+  color: var(--sev-critical);
+  border: 1px solid color-mix(in srgb, var(--sev-critical) 30%, transparent);
+}
+.lede-badge-watch-this {
+  background: color-mix(in srgb, var(--sev-medium) 12%, var(--bg-card));
+  color: var(--sev-medium);
+  border: 1px solid color-mix(in srgb, var(--sev-medium) 30%, transparent);
+}
+.lede-badge-on-track {
+  background: color-mix(in srgb, var(--success) 12%, var(--bg-card));
+  color: var(--success);
+  border: 1px solid color-mix(in srgb, var(--success) 30%, transparent);
+}
+.badge-icon { font-size: 0.9rem; }
+.badge-label { font-weight: 700; }
+.badge-summary { font-weight: 400; opacity: 0.85; }
+.badge-confidence {
+  font-size: 0.65rem;
+  opacity: 0.6;
+  font-style: italic;
+  margin-left: var(--space-xs);
+}
+
+/* Metadata line */
+.lede-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  flex-wrap: wrap;
+}
+.lede-period {
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.lede-sources {
+  padding: 2px 8px;
+  background: var(--bg-inset);
+  border-radius: var(--radius-sm);
+  font-weight: 500;
+}
+.lede-refresh { opacity: 0.7; }
+
 /* Sparkline for trend visualization */
 .sparkline {
   display: inline-block;
@@ -395,6 +550,20 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
     flex-direction: column;
     align-items: flex-start;
     gap: var(--space-xs);
+  }
+  .pulse-lede {
+    padding: var(--space-md);
+  }
+  .lede-headline {
+    font-size: 1.25rem;
+  }
+  .lede-meta {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-xs);
+  }
+  .period-toggle-bar {
+    justify-content: center;
   }
 }
 

@@ -32,6 +32,8 @@ import { rankPriorities, estimateInsightImpact, estimateInsightEffort, estimateE
 import { computeHealthScore } from './utils/health-scorer.mjs';
 import { extractKPIs, computeProgress, computeKPITrend, computeWoWDeltas } from './utils/kpi-calculator.mjs';
 import { computeGeoOpportunities, generateGeoRecommendation } from './utils/geo-analyzer.mjs';
+import { buildTimeContext, computePeriodKPIs } from './utils/time-context.mjs';
+import { diagnose, extractDiagnosticSignals } from '../../analysis/diagnostic-engine.mjs';
 
 // Impact tracking for measurement feedback loop
 import { generateCheckIns } from '../../feedback/impact-tracker.mjs';
@@ -170,6 +172,24 @@ export function renderCockpit(analyticsData = {}) {
   // ── Week-over-week comparison deltas ────────────────────────────
   const wowDeltas = computeWoWDeltas(kpiTrend);
 
+  // ── Time context (canonical period for all Pulse components) ────
+  const timeContext = buildTimeContext(kpiTrend, '7d');
+
+  // ── Period-scoped KPIs (replace cumulative totals for Pulse) ────
+  const periodKPIs = computePeriodKPIs(timeContext);
+
+  // ── Diagnostic Engine ───────────────────────────────────────────
+  const diagnosticSignals = extractDiagnosticSignals({
+    periodKPIs,
+    indexingResults,
+    scatterData,
+    sparklineData,
+    insights: allInsights,
+    ranked,
+    consolidatedData
+  });
+  const diagnosis = diagnose(diagnosticSignals);
+
   // ── Action event markers (for sparkline overlays) ───────────────
   const actionEvents = extractActionEvents(recommendationBatches);
 
@@ -214,7 +234,11 @@ export function renderCockpit(analyticsData = {}) {
     pageSpeed: pageSpeed || null,
     backlinks: backlinks || null,
     backlinkTrends: backlinkTrends || null,
-    contentBriefs: contentBriefs || null
+    contentBriefs: contentBriefs || null,
+    // ── Diagnostic engine outputs ───────────────────────────
+    timeContext: timeContext || null,
+    periodKPIs: periodKPIs || null,
+    diagnosis: diagnosis || null
   });
 }
 

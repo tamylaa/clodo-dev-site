@@ -101,6 +101,10 @@ export function buildClientDataJSON(d) {
       ? { summary: d.contentInsights.summary || null, pages: (d.contentInsights.pages || []).slice(0, 20) }
       : null,
     pageSpeed: d.pageSpeed || null,
+    // ── Diagnostic engine outputs ───────────────────────────
+    timeContext: d.timeContext || null,
+    periodKPIs: d.periodKPIs || null,
+    diagnosis: d.diagnosis || null,
   };
   return JSON.stringify(payload).replace(/<\//g, '<\\/');
 }

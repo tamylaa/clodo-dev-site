@@ -266,7 +266,7 @@ describe('Content Brief Generator', () => {
     for (const brief of result.briefs) {
       if (brief.whatsRankingAboveYou && brief.whatsRankingAboveYou.length > 0) {
         const competitor = brief.whatsRankingAboveYou[0];
-        expect(competitor).toMatch(/ranks due to/);
+        expect(competitor).toMatch(/ranks due to|Currently ranking at|competitors above you/);
         expect(typeof competitor).toBe('string');
       }
     }

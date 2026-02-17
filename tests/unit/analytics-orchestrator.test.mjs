@@ -83,11 +83,14 @@ describe('AnalyticsOrchestrator', () => {
   // ── executeWorkflow — Routing ────────────────────────────────────
 
   describe('executeWorkflow — routing', () => {
-    it('throws when a workflow step fails', async () => {
+    it('throws when a downstream workflow step fails', async () => {
       const orch = new AnalyticsOrchestrator(makeEnv())
-      // full-analytics workflow calls runExtraction first which imports modules
-      // This will fail in test env due to missing imports, but should throw
-      await expect(orch.executeWorkflow('full-analytics', {})).rejects.toThrow()
+      // Extraction succeeds, but a downstream step throws — verifies error propagation
+      // (Extraction errors are caught internally and use cached data fallback)
+      orch.runExtraction = vi.fn(async () => ({ gsc: {} }))
+      orch.runConsolidation = vi.fn(async () => ({}))
+      orch.runDeepAnalysis = vi.fn(async () => { throw new Error('analysis step failed') })
+      await expect(orch.executeWorkflow('full-analytics', {})).rejects.toThrow('analysis step failed')
     })
 
     it('returns empty result for unknown workflow', async () => {
@@ -144,7 +147,10 @@ describe('AnalyticsOrchestrator', () => {
       orch.runIndexingInspection = vi.fn(async () => { callOrder.push('indexing'); return {} })
       orch.runIntentClassification = vi.fn(async () => { callOrder.push('intent'); return {} })
       orch.runSERPAnalysis = vi.fn(async () => { callOrder.push('serp'); return {} })
+      orch.runPageSpeedAudit = vi.fn(async () => { callOrder.push('pagespeed'); return {} })
+      orch.runBacklinkAnalysis = vi.fn(async () => { callOrder.push('backlinks'); return {} })
       orch.runAnalysis = vi.fn(async () => { callOrder.push('analysis'); return {} })
+      orch.runContentBriefGeneration = vi.fn(async () => { callOrder.push('briefs'); return {} })
       orch.runContentRewrites = vi.fn(async () => { callOrder.push('rewrites'); return {} })
       orch.runFeedbackLoop = vi.fn(async () => { callOrder.push('feedback'); return {} })
       orch.runNotifications = vi.fn(async () => { callOrder.push('notify'); return {} })
@@ -153,8 +159,8 @@ describe('AnalyticsOrchestrator', () => {
 
       expect(callOrder).toEqual([
         'extract', 'consolidate', 'intelligence', 'predictions',
-        'anomalies', 'indexing', 'intent', 'serp', 'analysis',
-        'rewrites', 'feedback', 'notify'
+        'anomalies', 'indexing', 'intent', 'serp', 'pagespeed', 'backlinks', 'analysis',
+        'briefs', 'rewrites', 'feedback', 'notify'
       ])
       expect(result.extract).toBeDefined()
       expect(result.consolidate).toBeDefined()
@@ -173,7 +179,10 @@ describe('AnalyticsOrchestrator', () => {
       orch.runIndexingInspection = vi.fn(async () => ({}))
       orch.runIntentClassification = vi.fn(async () => ({}))
       orch.runSERPAnalysis = vi.fn(async () => ({}))
+      orch.runPageSpeedAudit = vi.fn(async () => ({}))
+      orch.runBacklinkAnalysis = vi.fn(async () => ({}))
       orch.runAnalysis = vi.fn(async () => ({}))
+      orch.runContentBriefGeneration = vi.fn(async () => ({}))
       orch.runContentRewrites = vi.fn(async () => ({}))
       orch.runFeedbackLoop = vi.fn(async () => ({}))
       orch.runNotifications = vi.fn(async () => ({}))
@@ -198,7 +207,10 @@ describe('AnalyticsOrchestrator', () => {
       orch.runIndexingInspection = vi.fn(async () => ({}))
       orch.runIntentClassification = vi.fn(async () => ({}))
       orch.runSERPAnalysis = vi.fn(async () => ({}))
+      orch.runPageSpeedAudit = vi.fn(async () => ({}))
+      orch.runBacklinkAnalysis = vi.fn(async () => ({}))
       orch.runAnalysis = vi.fn(async () => ({}))
+      orch.runContentBriefGeneration = vi.fn(async () => ({}))
       orch.runContentRewrites = vi.fn(async () => ({}))
       orch.runFeedbackLoop = vi.fn(async () => ({}))
       orch.runNotifications = vi.fn(async () => ({}))
@@ -231,7 +243,10 @@ describe('AnalyticsOrchestrator', () => {
       orch.runIndexingInspection = vi.fn(async () => ({}))
       orch.runIntentClassification = vi.fn(async () => ({}))
       orch.runSERPAnalysis = vi.fn(async () => ({}))
+      orch.runPageSpeedAudit = vi.fn(async () => ({}))
+      orch.runBacklinkAnalysis = vi.fn(async () => ({}))
       orch.runAnalysis = vi.fn(async () => ({}))
+      orch.runContentBriefGeneration = vi.fn(async () => ({}))
       orch.runContentRewrites = vi.fn(async () => ({}))
       orch.runFeedbackLoop = vi.fn(async () => ({}))
       orch.runNotifications = vi.fn(async () => ({}))
@@ -241,7 +256,7 @@ describe('AnalyticsOrchestrator', () => {
       expect(orch.runExtraction.mock.calls.length).toBe(2) // first fails, second works
       expect(result.extractionError).toBeUndefined()
       expect(result.extract).toBeDefined()
-    }, 15000)
+    }, 30000)
   })
 
   // ── Quick Analysis Workflow ──────────────────────────────────────

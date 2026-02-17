@@ -25,6 +25,7 @@ import {
   renderKPICard,
   renderPriorityCard,
 } from '../utils/component-renderers.mjs';
+import { renderPulseLede } from './pulse-lede.mjs';
 
 export function buildPulseView(d) {
   const {
@@ -49,6 +50,10 @@ export function buildPulseView(d) {
     intentAnalysis,
     pageData,
     pageSpeed,
+    // New diagnostic engine outputs
+    timeContext,
+    periodKPIs,
+    diagnosis,
   } = d;
 
   // Top 3 priorities for display
@@ -67,46 +72,31 @@ export function buildPulseView(d) {
   const { contentIssueCount } = getContentAuditSummary(contentAudit);
   const { activeCount, completedCount, readyCount } = getRankedSummary(ranked);
 
-  // Journey lens (removed from Pulse view)
-  // const journeyData = getJourneyLensData(intentAnalysis);
-  // const totalIntentQueries = journeyData.totalIntentQueries;
-  // const mismatches = intentAnalysis?.intentMismatches || [];
-  // const highValueQueries = intentAnalysis?.highValueQueries || (intentAnalysis?.queries?.filter((q) => (q.businessValue || 0) >= 7) || []);
-  // const journeyStrength = formatJourneyStrength(journeyData.bottomFunnel, journeyData.topFunnel);
-  // const journeyNarrative = formatJourneyNarrative(journeyStrength);
+  // Use period-scoped KPIs for Pulse display (unified time window)
+  const pk = periodKPIs || kpis;
 
   // ─ LAYER 1: The 5-Second Scan ─
   const pulseLayer1 = `
   <!-- ─── LAYER 1: The 5-Second Scan ─── -->
 
-  <!-- Hero: Greeting + Site context + Health -->
-  <section class="pulse-hero">
-    <div class="hero-greeting">
-      <h1>${dynamicGreeting}</h1>
-      <div class="narrative-block">
-        <div class="narrative-line">${kpis.impressions.toLocaleString()} people searched for what you offer recently.</div>
-        <div class="narrative-line">${kpis.clicks.toLocaleString()} chose you.</div>
-        <div class="narrative-line" title="Estimated untapped potential: additional clicks if your CTR reached a 5% industry benchmark (your current CTR: ${(kpis.ctr || 0).toFixed(1)}%)">${missedClicks.toLocaleString()} could have, but didn't. <span class="trend-indicator" style="color:${trendColor}">${trendArrow} ${trendWord}</span></div>
-        <div class="narrative-meta">Based on ${meta.dateRange ? esc(meta.dateRange) : esc(meta.timestamp)}</div>
-      </div>
+  <!-- Period Toggle -->
+  <div class="period-toggle-bar">
+    <div class="period-toggle" id="period-toggle">
+      <button class="period-btn active" data-period="7d" onclick="switchPeriod('7d')">7 days</button>
+      <button class="period-btn" data-period="28d" onclick="switchPeriod('28d')">28 days</button>
     </div>
-    <div class="trend-indicator-area">
-      <div class="trend-indicator">
-        <span class="trend-arrow">${trendArrow}</span>
-        <span class="trend-status">${trendWord}</span>
-        <a href="#" class="trend-explore-link" onclick="switchView('explore', 'traffic-trend')" title="View detailed trends">◈</a>
-      </div>
-      <p class="trend-explain">${trendWord === 'Growing' ? 'Your search visibility is improving — keep up the good work!' : trendWord === 'Declining' ? 'Your search traffic is declining. Check the Action tab for priorities to fix.' : 'Your search performance is stable. Monitor trends and optimize when ready.'}</p>
-    </div>
-  </section>
+  </div>
 
-  <!-- KPI Strip -->
-  <section class="kpi-strip">
-    ${renderKPICard('People Who Chose You', kpis.clicks, kpis.clicksDelta, '', 'People who clicked your search result instead of competitors. Good: 50+ daily. Moves when: titles and descriptions match what searchers expect to find.')}
-    ${renderKPICard('People Who Saw You', kpis.impressions?.toLocaleString() || '0', null, '', 'People who saw your result while searching. Good: 1,000+ daily for established sites. Moves when: you rank higher for relevant searches.', '', "switchView('explore', 'traffic-trend')")}
-    ${renderKPICard('Chose You Rate', formatCTR(kpis.ctr), kpis.ctrDelta, '', 'How often people who see your result actually click it. Industry average for informational content: 2–5%. Yours: ' + (kpis.ctr || 0).toFixed(1) + '%. Moves when: you rewrite titles and descriptions to match what searchers expect.', '', "switchView('explore', 'traffic-trend')")}
-    ${renderKPICard('How Visible', kpis.position ? kpis.position.toFixed(1) : '—', kpis.positionDelta, 'lower-better', 'Your average position across all searches. Good: below 3.0 (top 3 results). Moves when: content quality and backlinks improve.')}
-    ${kpis.potential > 0 ? renderKPICard('Untapped Potential', '+' + kpis.potential, null, '', 'Additional people who would choose you if your almost-top-3 keywords reached the top. Good: any positive number. Moves when: you optimize those near-miss keywords.') : ''}
+  <!-- PulseLede: Headline + Diagnosis + Badge + Meta -->
+  ${renderPulseLede({ diagnosis, timeContext, meta, periodKPIs: pk })}
+
+  <!-- KPI Strip (period-scoped) -->
+  <section class="kpi-strip" id="pulse-kpi-strip">
+    ${renderKPICard('People Who Chose You', pk.clicks, pk.clicksDelta, '', 'People who clicked your search result instead of competitors. Good: 50+ daily. Moves when: titles and descriptions match what searchers expect to find.')}
+    ${renderKPICard('People Who Saw You', pk.impressions?.toLocaleString() || '0', pk.impressionsDelta, '', 'People who saw your result while searching. Good: 1,000+ daily for established sites. Moves when: you rank higher for relevant searches.', '', "switchView('explore', 'traffic-trend')")}
+    ${renderKPICard('Chose You Rate', formatCTR(pk.ctr), pk.ctrDelta, '', 'How often people who see your result actually click it. Industry average for informational content: 2–5%. Yours: ' + (pk.ctr || 0).toFixed(1) + '%. Moves when: you rewrite titles and descriptions to match what searchers expect.', '', "switchView('explore', 'traffic-trend')")}
+    ${renderKPICard('How Visible', pk.position ? pk.position.toFixed(1) : '—', pk.positionDelta, 'lower-better', 'Your average position across all searches. Good: below 3.0 (top 3 results). Moves when: content quality and backlinks improve.')}
+    ${pk.potential > 0 ? renderKPICard('Untapped Potential', '+' + pk.potential, null, '', 'Additional people who would choose you if your almost-top-3 keywords reached the top. Good: any positive number. Moves when: you optimize those near-miss keywords.') : ''}
     ${siteStats.cfVisitors > 0 ? renderKPICard('People Who Already Know You', siteStats.cfVisitors.toLocaleString(), null, '', 'People who came directly to your site or via referral links. Good: growing steadily. Moves when: your brand recognition and referral traffic increase.') : ''}
     ${siteStats.cfCacheHitRate > 0 ? renderKPICard('Page Speed', (siteStats.cfCacheHitRate * 100).toFixed(0) + '%', null, '', 'How often your pages load instantly from cache. Good: 80%+. Moves when: you optimize caching and reduce server response time. Cache hit rate: ' + (siteStats.cfCacheHitRate * 100).toFixed(0) + '%', 'Cache hit rate') : ''}
   </section>

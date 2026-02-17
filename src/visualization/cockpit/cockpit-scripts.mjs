@@ -36,6 +36,7 @@ import { getContentCrawlCode } from './modules/content-crawl.mjs';
 import { getProgressNotesCode } from './modules/progress-notes.mjs';
 import { getProgressiveLoadingCode } from './modules/progressive-loading.mjs';
 import { getPageSpeedCode } from './modules/pagespeed.mjs';
+import { getPeriodToggleCode } from './modules/period-toggle.mjs';
 
 export function getCockpitJS() {
   return `
@@ -84,7 +85,10 @@ export function getCockpitJS() {
   // 8. PAGESPEED MODULE - On-demand testing, trends, custom URLs
   ${getPageSpeedCode()}
 
-  // 9. AI MODULE - Chat, content rewrites, forecasts
+  // 9. PERIOD TOGGLE MODULE - 7d/28d period switching for Pulse
+  ${getPeriodToggleCode()}
+
+  // 10. AI MODULE - Chat, content rewrites, forecasts
   ${getAICode()}
 
   // 9. EXPORT SHARE - Print, JSON export, URL sharing
