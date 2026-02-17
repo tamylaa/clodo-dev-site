@@ -10,19 +10,27 @@ export function formatCTR(val) {
 }
 
 export function formatTrendArrow(trafficTrend) {
-  return trafficTrend === 'increasing' ? '↑' : trafficTrend === 'decreasing' ? '↓' : '→';
+  if (trafficTrend === 'increasing' || trafficTrend === 'slightly_increasing') return '↑';
+  if (trafficTrend === 'decreasing' || trafficTrend === 'slightly_decreasing') return '↓';
+  return '→';
 }
 
 export function formatTrendWord(trafficTrend) {
-  return trafficTrend === 'increasing' ? 'Growing' : trafficTrend === 'decreasing' ? 'Declining' : 'Stable';
+  if (trafficTrend === 'increasing') return 'Growing';
+  if (trafficTrend === 'slightly_increasing') return 'Slightly Growing';
+  if (trafficTrend === 'slightly_decreasing') return 'Slightly Declining';
+  if (trafficTrend === 'decreasing') return 'Declining';
+  if (trafficTrend === 'no_baseline') return 'New';
+  if (trafficTrend === 'insufficient_data') return 'Insufficient Data';
+  return 'Stable';
 }
 
 export function formatTrendColor(trafficTrend) {
-  return trafficTrend === 'increasing'
-    ? 'var(--success)'
-    : trafficTrend === 'decreasing'
-    ? 'var(--sev-critical)'
-    : 'var(--text-tertiary)';
+  if (trafficTrend === 'increasing') return 'var(--success)';
+  if (trafficTrend === 'slightly_increasing') return 'var(--success)';
+  if (trafficTrend === 'slightly_decreasing') return 'var(--sev-medium)';
+  if (trafficTrend === 'decreasing') return 'var(--sev-critical)';
+  return 'var(--text-tertiary)';
 }
 
 export function formatHealthExplain(score) {
@@ -51,7 +59,7 @@ export function formatDynamicGreeting(hour, kpis, ranked, wowDeltas, meta) {
   if (wowDeltas) {
     const significantChanges = [];
     
-    if (Math.abs(wowDeltas.impressions.delta) >= 20) {
+    if (wowDeltas.impressions?.delta != null && Math.abs(wowDeltas.impressions.delta) >= 20) {
       significantChanges.push({
         type: 'impressions',
         delta: wowDeltas.impressions.delta,
@@ -59,7 +67,7 @@ export function formatDynamicGreeting(hour, kpis, ranked, wowDeltas, meta) {
       });
     }
     
-    if (Math.abs(wowDeltas.ctr.delta) >= 15) {
+    if (wowDeltas.ctr?.delta != null && Math.abs(wowDeltas.ctr.delta) >= 15) {
       significantChanges.push({
         type: 'CTR',
         delta: wowDeltas.ctr.delta,

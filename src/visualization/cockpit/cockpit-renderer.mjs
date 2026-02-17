@@ -99,7 +99,10 @@ export function renderCockpit(analyticsData = {}) {
   // ── Rank priorities ─────────────────────────────────────────────────
   const allInsights = computedResult?.insights || [];
   const aiRecs = aiResult?.recommendations || [];
-  const ranked = rankPriorities(allInsights, aiRecs, recStatusMap);
+  const ranked = rankPriorities(allInsights, aiRecs, recStatusMap, {
+    totalImpressions: consolidatedData?.summary?.totalImpressions || 0,
+    totalClicks: consolidatedData?.summary?.totalClicks || 0
+  });
   const quickWins = extractQuickWins(allInsights, recStatusMap);
 
   // ── Health score ────────────────────────────────────────────────────

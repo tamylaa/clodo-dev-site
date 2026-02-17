@@ -19,8 +19,12 @@
  * @param {Map} recStatusMap - Status lookup (completed, acted, generated, etc.)
  * @returns {Array} Ranked priorities with { rank, type, id, title, why, severity, score, ... }
  */
-export function rankPriorities(insights, aiRecs, recStatusMap) {
+export function rankPriorities(insights, aiRecs, recStatusMap, siteMetrics = {}) {
   const scored = [];
+  // Site-level ceiling for impact projections — prevents "+50 clicks" on a 0-click site
+  const totalImpressions = siteMetrics.totalImpressions || 0;
+  const totalClicks = siteMetrics.totalClicks || 0;
+  const impactCeiling = Math.max(10, totalImpressions * 0.3, totalClicks * 3);
 
   // Score computed insights
   for (const insight of insights) {
@@ -29,7 +33,8 @@ export function rankPriorities(insights, aiRecs, recStatusMap) {
     if (status === 'completed' || status === 'dismissed') continue;
 
     // Extract components for unified scoring
-    const estimatedClicks = extractEstimatedClicks(insight);
+    const rawClicks = extractEstimatedClicks(insight);
+    const estimatedClicks = Math.min(rawClicks, impactCeiling); // Clamp to plausible ceiling
     const easeScore = calculateEaseScore(insight);
     const confidenceScore = calculateConfidenceScore(insight, status);
 
@@ -50,7 +55,10 @@ export function rankPriorities(insights, aiRecs, recStatusMap) {
       pageDetails: insight.pageDetails || [],
       status,
       actions: insight.actions || [],
-      evidence: insight.evidence
+      evidence: insight.evidence,
+      confidence: insight.confidence || null,
+      reversibility: insight.reversibility || null,
+      dataSource: 'computed'
     });
   }
 
@@ -61,7 +69,8 @@ export function rankPriorities(insights, aiRecs, recStatusMap) {
     if (status === 'completed' || status === 'dismissed') continue;
 
     // Extract components for unified scoring
-    const estimatedClicks = extractEstimatedClicks(rec);
+    const rawClicks = extractEstimatedClicks(rec);
+    const estimatedClicks = Math.min(rawClicks, impactCeiling); // Clamp to plausible ceiling
     const easeScore = calculateEaseScore(rec);
     const confidenceScore = calculateConfidenceScore(rec, status);
 
@@ -95,7 +104,10 @@ export function rankPriorities(insights, aiRecs, recStatusMap) {
       expectedOutcome: rec.expected_outcome || null,
       implementationSteps: rec.implementation_steps || null,
       projectedImpact: rec.projectedImpact || null,
-      affectedKeywords: rec.affectedKeywords || []
+      affectedKeywords: rec.affectedKeywords || [],
+      confidence: rec.projectedImpact?.confidence ? Math.round(rec.projectedImpact.confidence * 100) + '%' : null,
+      reversibility: null,
+      dataSource: 'ai-engine'
     });
   }
 

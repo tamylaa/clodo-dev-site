@@ -100,6 +100,7 @@ export function buildClientDataJSON(d) {
     contentInsights: d.contentInsights
       ? { summary: d.contentInsights.summary || null, pages: (d.contentInsights.pages || []).slice(0, 20) }
       : null,
+    pageSpeed: d.pageSpeed || null,
   };
   return JSON.stringify(payload).replace(/<\//g, '<\\/');
 }

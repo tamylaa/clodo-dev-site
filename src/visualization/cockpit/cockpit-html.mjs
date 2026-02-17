@@ -1040,19 +1040,48 @@ main class="view view-action" id="view-action" role="tabpanel" aria-labelledby="
     </details>` : ''}
 
     <!-- Core Web Vitals & Page Speed -->
-    ${d.pageSpeed?.pages?.length ? `
+    ${d.pageSpeed?.pages?.length ? (() => {
+      const ps = d.pageSpeed;
+      const auditedAt = ps.auditedAt ? new Date(ps.auditedAt) : null;
+      let freshness = '';
+      if (auditedAt) {
+        const mins = Math.floor((Date.now() - auditedAt.getTime()) / 60000);
+        if (mins < 2) freshness = 'just now';
+        else if (mins < 60) freshness = mins + 'm ago';
+        else if (mins < 1440) freshness = Math.floor(mins / 60) + 'h ago';
+        else freshness = Math.floor(mins / 1440) + 'd ago';
+      }
+      const strategy = ps.strategy || 'mobile';
+      return `
     <details class="explore-card">
       <summary class="ec-summary">
         <span class="ec-icon">⚡</span>
         <div class="ec-info">
           <span class="ec-title">Core Web Vitals</span>
-          <span class="ec-hook">${d.pageSpeed.pages.length} pages audited${d.pageSpeed.summary?.avgPerformanceScore != null ? ' · Avg score: ' + Math.round(d.pageSpeed.summary.avgPerformanceScore) + '/100' : ''}${d.pageSpeed.summary?.cwvFailing ? ' · ' + d.pageSpeed.summary.cwvFailing + ' pages failing CWV' : ''}</span>
+          <span class="ec-hook">${ps.pages.length} pages audited${ps.summary?.avgPerformanceScore != null ? ' · Avg ' + Math.round(ps.summary.avgPerformanceScore) + '/100' : ''}${ps.summary?.cwvFailing ? ' · ' + ps.summary.cwvFailing + ' need work' : ''}${freshness ? ' · <span class="cwv-freshness">' + freshness + '</span>' : ''}</span>
         </div>
         <span class="ec-chevron">▸</span>
       </summary>
       <div class="ec-body">
-        <div class="cwv-summary-grid">
-          ${d.pageSpeed.pages.slice(0, 8).map(p => {
+        <div class="cwv-toolbar">
+          <div class="cwv-toolbar-left">
+            <div class="cwv-strategy-toggle">
+              <button class="cwv-strat-btn ${strategy === 'mobile' ? 'active' : ''}" onclick="retestPageSpeed('mobile')">📱 Mobile</button>
+              <button class="cwv-strat-btn ${strategy === 'desktop' ? 'active' : ''}" onclick="retestPageSpeed('desktop')">🖥 Desktop</button>
+            </div>
+            <button class="cwv-retest-btn" onclick="retestPageSpeed()" id="cwv-retest-btn2" title="Re-run speed test">⟳ Retest</button>
+            <button class="cwv-trend-btn" onclick="loadPageSpeedTrends()" id="cwv-trend-btn2" title="Show trends">📈 Trends</button>
+          </div>
+          <div class="cwv-toolbar-right">
+            <form class="cwv-url-form" onsubmit="testCustomUrl(event)">
+              <input type="url" class="cwv-url-input" placeholder="https://example.com/page" />
+              <button type="submit" class="cwv-url-go">Test →</button>
+            </form>
+          </div>
+        </div>
+        <div id="cwv-trend-area" class="cwv-trend-area" style="display:none"></div>
+        <div class="cwv-summary-grid" id="cwv-results-grid">
+          ${ps.pages.slice(0, 8).map(p => {
             const path = p.url ? (() => { try { return new URL(p.url).pathname; } catch { return p.url; } })() : '?';
             const score = p.performanceScore != null ? Math.round(p.performanceScore) : '?';
             const cwv = p.cwv || {};
@@ -1071,11 +1100,11 @@ main class="view view-action" id="view-action" role="tabpanel" aria-labelledby="
             </div>`;
           }).join('')}
         </div>
-        ${d.pageSpeed.summary?.topIssues?.length ? `
+        ${ps.summary?.topIssues?.length ? `
         <div class="cwv-opportunities">
           <h3 class="subsection-heading" style="margin-top:var(--space-lg)">🔧 Top Fixable Issues</h3>
           <div class="cwv-opp-list">
-            ${d.pageSpeed.summary.topIssues.slice(0, 6).map(issue => `
+            ${ps.summary.topIssues.slice(0, 6).map(issue => `
             <div class="cwv-opp-row">
               <span class="cwv-opp-title">${esc(issue.title)}</span>
               ${issue.count ? `<span class="cwv-opp-pages">${issue.count} pages</span>` : ''}
@@ -1085,16 +1114,17 @@ main class="view view-action" id="view-action" role="tabpanel" aria-labelledby="
         </div>` : ''}
         <div class="ec-so-what">
           <span class="ec-sw-icon">💡</span>
-          <span>Google uses Core Web Vitals as a ranking signal. Pages scoring below 50 are actively penalized in search results. Fast, smooth pages earn higher positions AND more engagement — people don't wait for slow sites.</span>
+          <span>Google uses Core Web Vitals as a ranking signal. Pages scoring below 50 are actively penalized in search results.</span>
         </div>
       </div>
-    </details>` : `
+    </details>`;
+    })() : `
     <details class="explore-card">
       <summary class="ec-summary">
         <span class="ec-icon">⚡</span>
         <div class="ec-info">
           <span class="ec-title">Core Web Vitals</span>
-          <span class="ec-hook">Awaiting first analysis run</span>
+          <span class="ec-hook">Awaiting first test</span>
         </div>
         <span class="ec-chevron">▸</span>
       </summary>
@@ -1102,8 +1132,8 @@ main class="view view-action" id="view-action" role="tabpanel" aria-labelledby="
         <div class="empty-state-card">
           <div class="empty-state-icon">⚡</div>
           <h3 class="empty-state-title">Page Speed & Core Web Vitals</h3>
-          <p class="empty-state-desc">After the next analysis run, this section will show your Lighthouse performance scores, LCP, INP, CLS metrics per page, and the top fixable speed issues across your site.</p>
-          <p class="empty-state-hint">Google uses CWV as a ranking signal — slow pages get penalized in search results.</p>
+          <p class="empty-state-desc">Click below to run your first speed test, or it will auto-run on the next analytics cycle.</p>
+          <button class="btn-small" onclick="retestPageSpeed()">Run Speed Test →</button>
         </div>
       </div>
     </details>`}
@@ -1496,7 +1526,10 @@ function renderPriorityCard(p, index, compressed = false) {
           <span class="pc-badge pc-effort">${effortIcon} ${esc(p.effortTime)}</span>
           ${p.pageCount > 0 ? `<span class="pc-badge pc-pages">${p.pageCount} page${p.pageCount !== 1 ? 's' : ''}</span>` : ''}
           ${p.businessValueScore >= 7 ? '<span class="pc-badge pc-bv">💎 Revenue-critical</span>' : ''}
+          ${p.confidence ? `<span class="pc-badge pc-confidence">${p.confidence} confidence</span>` : ''}
+          ${p.dataSource === 'computed' ? '<span class="pc-badge pc-source">📊 Data-driven</span>' : p.dataSource === 'ai-engine' ? '<span class="pc-badge pc-source">🤖 AI analysis</span>' : ''}
         </div>
+        ${p.reversibility ? `<div class="pc-reversibility">${esc(p.reversibility)}</div>` : ''}
       </div>
       <button class="pc-start" onclick="startPriority('${esc(p.id)}')">Start →</button>
     </div>`;

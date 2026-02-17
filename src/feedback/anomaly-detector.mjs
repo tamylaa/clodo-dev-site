@@ -9,6 +9,7 @@
  * - Traffic surges: country/page traffic increases ≥ 200% vs 7-day baseline
  * - CTR collapses: CTR drops ≥ 40% for a high-impression keyword
  * - Impression spikes: sudden new visibility (keyword appears in data for first time with 100+ impressions)
+ * - Contradictory signals: cross-metric paradoxes (e.g., impressions ↓ but position ↑)
  * 
  * Each anomaly gets a severity (critical/warning/info) and an AI-ready
  * diagnosis context block for immediate analysis.
@@ -47,6 +48,9 @@ export function detectAnomalies(currentData, previousData, options = {}) {
 
   // 4. New keyword appearances (impression spikes)
   anomalies.push(...detectNewKeywords(currentData, previousData, thresholds));
+
+  // 5. Contradictory signals (e.g., impressions down + position up)
+  anomalies.push(...detectContradictorySignals(currentData, previousData, thresholds));
 
   // Sort by severity, then by magnitude
   const severityOrder = { critical: 0, warning: 1, info: 2 };
@@ -300,6 +304,112 @@ function detectNewKeywords(current, previous, thresholds) {
         clicks: curr.clicks,
         position: curr.position,
         ctr: curr.ctr
+      }
+    });
+  }
+
+  return anomalies;
+}
+
+
+// ── Contradictory Signal Detection ──────────────────────────────────────
+
+/**
+ * Detect contradictory metric movements that indicate non-obvious problems.
+ * Patterns:
+ *   - Impressions ↓ significantly but position ↑ (index coverage loss or search volume drop)
+ *   - Position ↑ but CTR ↓ (SERP feature displacement or snippet degradation)
+ *   - Impressions ↑ but clicks ↓ (snippet quality declining, competitors stealing clicks)
+ */
+function detectContradictorySignals(current, previous, thresholds) {
+  const anomalies = [];
+  if (!current || !previous) return anomalies;
+
+  const currSummary = current.summary || {};
+  const prevSummary = previous.summary || {};
+
+  // Need both periods to have meaningful data
+  const currImp = currSummary.totalImpressions || 0;
+  const prevImp = prevSummary.totalImpressions || 0;
+  const currClicks = currSummary.totalClicks || 0;
+  const prevClicks = prevSummary.totalClicks || 0;
+  const currPos = currSummary.avgPosition || 0;
+  const prevPos = prevSummary.avgPosition || 0;
+  const currCTR = currSummary.avgCTR || 0;
+  const prevCTR = prevSummary.avgCTR || 0;
+
+  if (prevImp < 20) return anomalies; // Not enough baseline data
+
+  const impChange = prevImp > 0 ? ((currImp - prevImp) / prevImp) * 100 : 0;
+  const posChange = prevPos > 0 ? prevPos - currPos : 0; // positive = improved (lower number)
+  const ctrChange = prevCTR > 0 ? ((currCTR - prevCTR) / prevCTR) * 100 : 0;
+  const clickChange = prevClicks > 0 ? ((currClicks - prevClicks) / prevClicks) * 100 : 0;
+
+  // Pattern 1: Impressions dropped significantly but position improved
+  // Suggests: index coverage loss, search volume decline, or algorithm filtering
+  if (impChange <= -20 && posChange >= 2) {
+    anomalies.push({
+      id: `contradictory-imp-down-pos-up`,
+      type: 'contradictory_signal',
+      severity: Math.abs(impChange) >= 35 ? 'critical' : 'warning',
+      magnitude: Math.abs(impChange),
+      description: `Impressions dropped ${Math.abs(impChange).toFixed(0)}% while position improved by ${posChange.toFixed(1)} — this paradox suggests index coverage loss, search volume decline, or algorithm changes rather than a ranking problem.`,
+      context: {
+        pattern: 'impressions_down_position_up',
+        impressionChange: impChange,
+        positionImprovement: posChange,
+        possibleCauses: [
+          'Pages may have dropped from Google index (check Coverage report)',
+          'Seasonal search volume decline for your keyword set',
+          'Google algorithm update filtering low-authority results from broader queries',
+          'Lost visibility on high-volume queries while retaining niche ones'
+        ]
+      }
+    });
+  }
+
+  // Pattern 2: Position improved but CTR declined
+  // Suggests: SERP feature displacement, snippet quality, or competitor snippets improving
+  if (posChange >= 2 && ctrChange <= -15) {
+    anomalies.push({
+      id: `contradictory-pos-up-ctr-down`,
+      type: 'contradictory_signal',
+      severity: 'warning',
+      magnitude: Math.abs(ctrChange),
+      description: `Position improved by ${posChange.toFixed(1)} but CTR dropped ${Math.abs(ctrChange).toFixed(0)}% — higher rankings aren't converting to clicks. Likely snippet quality issue or SERP feature displacement.`,
+      context: {
+        pattern: 'position_up_ctr_down',
+        positionImprovement: posChange,
+        ctrChange: ctrChange,
+        possibleCauses: [
+          'New SERP features (featured snippets, PAA) pushing organic results below the fold',
+          'Competitor snippets became more compelling (better titles/descriptions)',
+          'Your meta titles/descriptions may not match current search intent',
+          'Google may be showing site-links or other rich results that reduce standard CTR'
+        ]
+      }
+    });
+  }
+
+  // Pattern 3: Impressions up but clicks down
+  // Suggests: visibility expanding to irrelevant queries or snippet degradation
+  if (impChange >= 20 && clickChange <= -10) {
+    anomalies.push({
+      id: `contradictory-imp-up-clicks-down`,
+      type: 'contradictory_signal',
+      severity: 'warning',
+      magnitude: impChange,
+      description: `Impressions grew ${impChange.toFixed(0)}% but clicks dropped ${Math.abs(clickChange).toFixed(0)}% — you're showing for more searches but converting fewer. Review which new queries you're appearing for.`,
+      context: {
+        pattern: 'impressions_up_clicks_down',
+        impressionChange: impChange,
+        clickChange: clickChange,
+        possibleCauses: [
+          'Ranking for new irrelevant or low-intent queries',
+          'Position on new queries is too low (page 3+) for meaningful clicks',
+          'Meta descriptions may not match the expanded query set',
+          'Competitor content is more compelling for the new query types'
+        ]
       }
     });
   }

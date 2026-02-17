@@ -143,6 +143,19 @@ export async function scheduled(event, env, ctx) {
     }
 
     // ── Daily: extraction + analysis (default) ────────────────────────
+    // Staleness guard: detect if the last successful run was >26 hours ago.
+    // Cloudflare cron can silently skip or delay — log a warning so it
+    // shows up in the Worker logs dashboard.
+    try {
+      const lastRun = await env.KV_ANALYTICS.get('cron:last-daily-success');
+      if (lastRun) {
+        const hoursSince = (Date.now() - new Date(lastRun).getTime()) / (1000 * 60 * 60);
+        if (hoursSince > 26) {
+          console.warn(`[Scheduled] ⚠ Stale data detected: last successful daily run was ${hoursSince.toFixed(1)}h ago (expected ~24h). Cron may have been delayed or skipped.`);
+        }
+      }
+    } catch { /* non-critical */ }
+
     const featureFlags = createAnalyticsFeatureFlags(env);
     const configManager = createAnalyticsConfigManager(env);
 
@@ -157,6 +170,11 @@ export async function scheduled(event, env, ctx) {
     };
 
     const result = await orchestrator.executeWorkflow(workflowName, workflowParams);
+
+    // Record successful run timestamp for staleness detection
+    await env.KV_ANALYTICS.put('cron:last-daily-success', new Date().toISOString(), {
+      expirationTtl: 86400 * 7  // Keep for 7 days
+    });
 
     // Measure impact for completed actions
     const actionTracker = createActionTracker(env);
@@ -464,9 +482,9 @@ export default {
         return new Response(null, { status: 204, headers: corsHeaders(request) });
       }
 
-      // Root → redirect to cockpit
+      // Root → serve cockpit directly
       if (method === 'GET' && url.pathname === '/') {
-        return Response.redirect(new URL('/cockpit', request.url).toString(), 302);
+        return await handleCockpit(request, env);
       }
 
       // Health check route

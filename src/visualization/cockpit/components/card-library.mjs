@@ -41,7 +41,7 @@ export function buildEmptyStateCard(config) {
     sectionIcon
   } = config;
 
-  return `<details class="explore-card">
+  return `<details class="explore-card" open>
     <summary class="ec-summary">
       <span class="ec-icon">${sectionIcon || icon}</span>
       <div class="ec-info">
@@ -77,11 +77,35 @@ export function buildIntentDistributionCard(intentAnalysis) {
       sectionIcon: '🧭'
     });
   }
+  
+  // Check if all distribution values are zero (classifier ran but found nothing)
+  const totalClassified = intentAnalysis.totalClassified || Object.values(intentAnalysis.distribution).reduce((s, v) => s + (typeof v === 'number' ? v : v.count || 0), 0);
+  if (totalClassified === 0) {
+    return `<details class="explore-card">
+      <summary class="ec-summary">
+        <span class="ec-icon">🧭</span>
+        <div class="ec-info">
+          <span class="ec-title">Search Intent Distribution</span>
+          <span class="ec-hook">Intent classification will populate on next analysis run</span>
+        </div>
+        <span class="ec-chevron">▸</span>
+      </summary>
+      <div class="ec-body">
+        <div class="ec-so-what">
+          <span class="ec-sw-icon">⏳</span>
+          <span>Intent classification needs to run against your search queries. This happens automatically during the next scheduled analysis, or you can trigger a full analysis from your dashboard.</span>
+        </div>
+      </div>
+    </details>`;
+  }
   const summary = intentAnalysis.distribution ? Object.entries(intentAnalysis.distribution).map(([k,v]) => {
     const count = typeof v === 'number' ? v : v.count || 0;
     return count + ' ' + k;
   }).join(', ') : 'Understanding why users search for you';
-  const highValue = intentAnalysis.queries?.filter(q => (q.businessValue || 0) >= 7)?.length || 0;
+  // Support both .queries (legacy) and .highValueQueries (classifyAllQueries output)
+  const allQueries = intentAnalysis.queries || intentAnalysis.highValueQueries || [];
+  const highValueQueries = intentAnalysis.highValueQueries || allQueries.filter(q => (q.businessValue || 0) >= 7);
+  const highValue = highValueQueries.length;
   
   let distGrid = '';
   if (intentAnalysis.distribution) {
@@ -96,7 +120,7 @@ export function buildIntentDistributionCard(intentAnalysis) {
 
   let hvqList = '';
   if (highValue > 0) {
-    hvqList = '<div class="high-value-queries"><h3 class="subsection-heading">💎 High-Value Keywords <span class="help-text">business value ≥ 7/10</span></h3><div class="hvq-grid">' + intentAnalysis.queries.filter(q => (q.businessValue || 0) >= 7).slice(0, 10).map(q => '<div class="hvq-card"><span class="hvq-query">"' + esc(q.query) + '"</span><span class="hvq-intent">' + esc(q.intent || '') + '</span><span class="hvq-value">' + q.businessValue + '/10</span>' + (q.contentType ? '<span class="hvq-content-type">' + esc(q.contentType) + '</span>' : '') + '</div>').join('') + '</div></div>';
+    hvqList = '<div class="high-value-queries"><h3 class="subsection-heading">💎 High-Value Keywords <span class="help-text">business value ≥ 7/10</span></h3><div class="hvq-grid">' + highValueQueries.slice(0, 10).map(q => '<div class="hvq-card"><span class="hvq-query">"' + esc(q.query) + '"</span><span class="hvq-intent">' + esc(q.intent || '') + '</span><span class="hvq-value">' + q.businessValue + '/10</span>' + (q.contentType ? '<span class="hvq-content-type">' + esc(q.contentType) + '</span>' : '') + '</div>').join('') + '</div></div>';
   }
 
   return `<details class="explore-card">
@@ -125,20 +149,37 @@ export function buildIntentDistributionCard(intentAnalysis) {
 
 export function buildDeviceBreakdownCard(siteStats, pageData) {
   if (!siteStats.devices && !pageData?.cards?.length) return '';
-  const deviceSummary = siteStats.devices ? Object.entries(siteStats.devices).map(([dev, data]) => {
+  
+  // Normalize devices: handle both array [{device:"DESKTOP",...}] and object {DESKTOP:{...}} formats
+  let devicesObj = siteStats.devices;
+  if (Array.isArray(devicesObj)) {
+    const normalized = {};
+    for (const entry of devicesObj) {
+      const key = entry.device || entry.name || 'unknown';
+      normalized[key] = entry;
+    }
+    devicesObj = normalized;
+  }
+  
+  const deviceSummary = devicesObj ? Object.entries(devicesObj).map(([dev, data]) => {
     const clicks = typeof data === 'number' ? data : data.clicks || 0;
-    return clicks + ' ' + dev.toLowerCase() + ' visitors';
+    const imp = typeof data === 'object' ? data.impressions || 0 : 0;
+    // Show impressions when clicks are 0 (site may have visibility but no clicks yet)
+    if (clicks > 0) return clicks + ' ' + dev.toLowerCase() + ' visitors';
+    if (imp > 0) return imp + ' ' + dev.toLowerCase() + ' searches';
+    return dev.toLowerCase();
   }).join(' · ') : 'See how people access you by device';
 
   let deviceGrid = '';
-  if (siteStats.devices) {
-    deviceGrid = '<div class="device-dist-grid">' + Object.entries(siteStats.devices).map(([device, data]) => {
+  if (devicesObj) {
+    deviceGrid = '<div class="device-dist-grid">' + Object.entries(devicesObj).map(([device, data]) => {
       const clicks = typeof data === 'number' ? data : data.clicks || 0;
       const imp = typeof data === 'object' ? data.impressions || 0 : 0;
-      const ctr = typeof data === 'object' && data.ctr != null ? data.ctr : 0;
-      const pos = typeof data === 'object' && data.position != null ? data.position : 0;
+      const ctr = typeof data === 'object' && data.ctr != null ? data.ctr : (typeof data === 'object' && data.avgCTR != null ? data.avgCTR : 0);
+      const pos = typeof data === 'object' && data.position != null ? data.position : (typeof data === 'object' && data.avgPosition != null ? data.avgPosition : 0);
+      const qCount = typeof data === 'object' ? data.queryCount || 0 : 0;
       const icons = { MOBILE: '📱', DESKTOP: '💻', TABLET: '📲', mobile: '📱', desktop: '💻', tablet: '📲' };
-      return '<div class="device-card"><div class="device-icon">' + (icons[device] || '🖥️') + '</div><div class="device-name">' + esc(device.toLowerCase()) + '</div><div class="device-stats"><span>' + clicks.toLocaleString() + ' visitors</span>' + (imp > 0 ? '<span>' + imp.toLocaleString() + ' searches</span>' : '') + (ctr > 0 ? '<span>' + formatCTR(ctr) + ' chose you</span>' : '') + (pos > 0 ? '<span>rank #' + pos.toFixed(1) + '</span>' : '') + '</div></div>';
+      return '<div class="device-card"><div class="device-icon">' + (icons[device] || '🖥️') + '</div><div class="device-name">' + esc(device.toLowerCase()) + '</div><div class="device-stats">' + (clicks > 0 ? '<span>' + clicks.toLocaleString() + ' visitors</span>' : '') + (imp > 0 ? '<span>' + imp.toLocaleString() + ' searches</span>' : '') + (qCount > 0 ? '<span>' + qCount + ' keywords</span>' : '') + (ctr > 0 ? '<span>' + formatCTR(ctr) + ' chose you</span>' : '') + (pos > 0 ? '<span>rank #' + pos.toFixed(1) + '</span>' : '') + (clicks === 0 && imp === 0 ? '<span class="text-muted">No data yet</span>' : '') + '</div></div>';
     }).join('') + '</div>';
   }
 
@@ -181,46 +222,50 @@ export function buildDeviceBreakdownCard(siteStats, pageData) {
 
 export function buildIndexingCard(indexingResults) {
   if (!indexingResults) return '';
-  const summary = (indexingResults.indexed != null ? indexingResults.indexed + ' pages found' : '') + 
-    (indexingResults.notIndexed ? ' · ' + indexingResults.notIndexed + ' pages missing' : '') +
-    (indexingResults.errors ? ' · ' + indexingResults.errors + ' errors' : '');
+
+  // Handle both direct properties and nested summary structure
+  const summary = indexingResults.summary || indexingResults;
+
+  const summaryText = (summary.indexed != null ? summary.indexed + ' pages found' : '') +
+    (summary.notIndexed ? ' · ' + summary.notIndexed + ' pages missing' : '') +
+    (summary.errors ? ' · ' + summary.errors + ' errors' : '');
 
   let summaryGrid = '';
-  if (indexingResults.indexed != null) {
-    summaryGrid += '<div class="idx-card idx-ok"><span class="idx-value">' + indexingResults.indexed + '</span><span class="idx-label">Found</span></div>';
+  if (summary.indexed != null) {
+    summaryGrid += '<div class="idx-card idx-ok"><span class="idx-value">' + summary.indexed + '</span><span class="idx-label">Found</span></div>';
   }
-  if (indexingResults.notIndexed != null) {
-    summaryGrid += '<div class="idx-card idx-warn"><span class="idx-value">' + indexingResults.notIndexed + '</span><span class="idx-label">Missing</span></div>';
+  if (summary.notIndexed != null) {
+    summaryGrid += '<div class="idx-card idx-warn"><span class="idx-value">' + summary.notIndexed + '</span><span class="idx-label">Missing</span></div>';
   }
-  if (indexingResults.crawled != null) {
-    summaryGrid += '<div class="idx-card"><span class="idx-value">' + indexingResults.crawled + '</span><span class="idx-label">Crawled</span></div>';
+  if (summary.crawled != null) {
+    summaryGrid += '<div class="idx-card"><span class="idx-value">' + summary.crawled + '</span><span class="idx-label">Crawled</span></div>';
   }
-  if (indexingResults.errors != null) {
-    summaryGrid += '<div class="idx-card idx-bad"><span class="idx-value">' + indexingResults.errors + '</span><span class="idx-label">Errors</span></div>';
+  if (summary.errors != null) {
+    summaryGrid += '<div class="idx-card idx-bad"><span class="idx-value">' + summary.errors + '</span><span class="idx-label">Errors</span></div>';
   }
 
   let details = '';
-  if (indexingResults.mobileUsability) {
-    details += '<div class="idx-detail-row"><span class="idx-detail-label">📱 Mobile Usability:</span><span class="idx-detail-value">' + (indexingResults.mobileUsability.valid || 0) + ' valid / ' + (indexingResults.mobileUsability.errors || 0) + ' errors</span></div>';
+  if (summary.mobileFriendly != null || summary.mobileIssueCount != null) {
+    details += '<div class="idx-detail-row"><span class="idx-detail-label">📱 Mobile Usability:</span><span class="idx-detail-value">' + (summary.mobileFriendly || 0) + ' valid / ' + (summary.mobileIssueCount || 0) + ' issues</span></div>';
   }
-  if (indexingResults.richResults) {
-    details += '<div class="idx-detail-row"><span class="idx-detail-label">⭐ Rich Results:</span><span class="idx-detail-value">' + (indexingResults.richResults.valid || 0) + ' valid / ' + (indexingResults.richResults.errors || 0) + ' errors</span></div>';
+  if (summary.withRichResults != null) {
+    details += '<div class="idx-detail-row"><span class="idx-detail-label">⭐ Rich Results:</span><span class="idx-detail-value">' + (summary.withRichResults || 0) + ' pages with structured data</span></div>';
   }
-  if (indexingResults.sitemaps) {
-    const sitemapCount = Array.isArray(indexingResults.sitemaps) ? indexingResults.sitemaps.length : (typeof indexingResults.sitemaps === 'number' ? indexingResults.sitemaps : 'Data available');
+  if (summary.sitemaps) {
+    const sitemapCount = Array.isArray(summary.sitemaps) ? summary.sitemaps.length : (typeof summary.sitemaps === 'number' ? summary.sitemaps : 'Data available');
     details += '<div class="idx-detail-row"><span class="idx-detail-label">🗺️ Sitemaps:</span><span class="idx-detail-value">' + sitemapCount + ' submitted</span></div>';
   }
-  if (indexingResults.canonicalIssues) {
-    const canCount = typeof indexingResults.canonicalIssues === 'number' ? indexingResults.canonicalIssues : (indexingResults.canonicalIssues.count || 0);
+  if (summary.canonicalIssues) {
+    const canCount = typeof summary.canonicalIssues === 'number' ? summary.canonicalIssues : (summary.canonicalIssues.count || 0);
     details += '<div class="idx-detail-row"><span class="idx-detail-label">🔗 Canonical Issues:</span><span class="idx-detail-value" style="color:var(--sev-high)">' + canCount + ' pages</span></div>';
   }
 
   let pageList = '';
-  if (indexingResults.pages?.length) {
-    pageList = '<details class="idx-pages-detail"><summary class="subsection-heading" style="cursor:pointer">Page-level indexing status (' + indexingResults.pages.length + ' pages)</summary><div class="idx-pages-grid">' + indexingResults.pages.slice(0, 10).map(p => {
+  if (indexingResults.results?.length) {
+    pageList = '<details class="idx-pages-detail"><summary class="subsection-heading" style="cursor:pointer">Page-level indexing status (' + indexingResults.results.length + ' pages)</summary><div class="idx-pages-grid">' + indexingResults.results.slice(0, 10).map(p => {
       const path = (p.url || '').replace(/^https?:\/\/[^/]+/, '') || '/';
-      const status = p.coverageState || p.indexingState || p.status || 'unknown';
-      const color = status === 'Submitted and indexed' || status === 'indexed' ? 'var(--success)' : 'var(--sev-high)';
+      const status = p.indexingState || p.coverageState || p.verdict || p.status || 'unknown';
+      const color = status === 'Submitted and indexed' || status === 'indexed' || status === 'PASS' ? 'var(--success)' : status === 'FAIL' ? 'var(--sev-high)' : 'var(--text-muted)';
       return '<div class="idx-page-row"><span class="idx-page-path">' + esc(path) + '</span><span class="idx-page-status" style="color:' + color + '">' + esc(status) + '</span></div>';
     }).join('') + '</div></details>';
   }
@@ -230,7 +275,7 @@ export function buildIndexingCard(indexingResults) {
       <span class="ec-icon">🔍</span>
       <div class="ec-info">
         <span class="ec-title">Indexing & Crawl Status</span>
-        <span class="ec-hook">${summary}</span>
+        <span class="ec-hook">${summaryText}</span>
       </div>
       <span class="ec-chevron">▸</span>
     </summary>
@@ -320,17 +365,55 @@ export function buildMismatchCard(mismatches) {
 // Core Web Vitals & Page Speed
 // ═══════════════════════════════════════════════════════════════
 
-export function buildVitalsCard(pageSpeed) {
+export function buildVitalsCard(pageSpeed, systemStatus) {
+  // If we have PageSpeed data with API errors, show error state
+  if (pageSpeed?.apiError) {
+    return buildEmptyStateCard({
+      icon: '⚡',
+      heading: 'PageSpeed API temporarily unavailable',
+      body: 'Google\'s PageSpeed Insights API is currently rate limiting requests. Core Web Vitals data will be available once the API quota resets. This usually resolves within a few hours.',
+      ctaText: 'Retest Now',
+      ctaAction: 'retestPageSpeed()',
+      sectionTitle: 'Core Web Vitals',
+      sectionIcon: '⚡'
+    });
+  }
+
   if (!pageSpeed?.pages?.length) {
+    const hasRunAnalytics = systemStatus?.hasRunAnalytics || false;
+
+    if (!hasRunAnalytics) {
+      return buildEmptyStateCard({
+        icon: '⚡',
+        heading: 'Page speed analysis pending',
+        body: 'Core Web Vitals data will be available after the analytics pipeline runs. This requires Google Search Console data to identify pages with search traffic. Set up GSC integration first, then analytics will run automatically.',
+        ctaText: 'Run First Test →',
+        ctaAction: 'retestPageSpeed()',
+        sectionTitle: 'Core Web Vitals',
+        sectionIcon: '⚡'
+      });
+    }
+
     return buildEmptyStateCard({
       icon: '⚡',
       heading: 'Page speed scores for every page on your site',
       body: 'Google uses speed as a ranking signal — slow pages lose ground to faster competitors.',
-      ctaText: 'Connect Pagespeed API →',
-      ctaAction: 'connectPagespeedAPI()',
+      ctaText: 'Run Speed Test →',
+      ctaAction: 'retestPageSpeed()',
       sectionTitle: 'Core Web Vitals',
       sectionIcon: '⚡'
     });
+  }
+
+  // Timestamp display
+  const auditedAt = pageSpeed.auditedAt ? new Date(pageSpeed.auditedAt) : null;
+  let freshness = '';
+  if (auditedAt) {
+    const mins = Math.floor((Date.now() - auditedAt.getTime()) / 60000);
+    if (mins < 2) freshness = 'just now';
+    else if (mins < 60) freshness = mins + 'm ago';
+    else if (mins < 1440) freshness = Math.floor(mins / 60) + 'h ago';
+    else freshness = Math.floor(mins / 1440) + 'd ago';
   }
 
   const pageCards = pageSpeed.pages.slice(0, 8).map(p => {
@@ -356,17 +439,41 @@ export function buildVitalsCard(pageSpeed) {
     }).join('') + '</div></div>';
   }
 
-  return `<details class="explore-card">
+  const strategy = pageSpeed.strategy || 'mobile';
+
+  return `<details class="explore-card" open>
     <summary class="ec-summary">
       <span class="ec-icon">⚡</span>
       <div class="ec-info">
         <span class="ec-title">Core Web Vitals</span>
-        <span class="ec-hook">${pageSpeed.pages.length} pages tested${pageSpeed.summary?.avgPerformanceScore != null ? ' · Avg score: ' + Math.round(pageSpeed.summary.avgPerformanceScore) + '/100' : ''}${pageSpeed.summary?.cwvFailing ? ' · ' + pageSpeed.summary.cwvFailing + ' pages need work' : ''}</span>
+        <span class="ec-hook">${pageSpeed.pages.length} pages tested${pageSpeed.summary?.avgPerformanceScore != null ? ' · Avg ' + Math.round(pageSpeed.summary.avgPerformanceScore) + '/100' : ''}${pageSpeed.summary?.cwvFailing ? ' · ' + pageSpeed.summary.cwvFailing + ' need work' : ''}${freshness ? ' · <span class="cwv-freshness">' + freshness + '</span>' : ''}</span>
       </div>
       <span class="ec-chevron">▸</span>
     </summary>
     <div class="ec-body">
-      <div class="cwv-summary-grid">${pageCards}</div>
+      <!-- Controls toolbar -->
+      <div class="cwv-toolbar">
+        <div class="cwv-toolbar-left">
+          <div class="cwv-strategy-toggle">
+            <button class="cwv-strat-btn ${strategy === 'mobile' ? 'active' : ''}" onclick="retestPageSpeed('mobile')" title="Test mobile performance">📱 Mobile</button>
+            <button class="cwv-strat-btn ${strategy === 'desktop' ? 'active' : ''}" onclick="retestPageSpeed('desktop')" title="Test desktop performance">🖥 Desktop</button>
+          </div>
+          <button class="cwv-retest-btn" onclick="retestPageSpeed()" id="cwv-retest-btn" title="Re-run speed test on current pages">⟳ Retest</button>
+          <button class="cwv-trend-btn" onclick="loadPageSpeedTrends()" id="cwv-trend-btn" title="Show score trends over time">📈 Trends</button>
+        </div>
+        <div class="cwv-toolbar-right">
+          <form class="cwv-url-form" onsubmit="testCustomUrl(event)">
+            <input type="url" class="cwv-url-input" id="cwv-url-input" placeholder="https://example.com/page" title="Test a specific URL" />
+            <button type="submit" class="cwv-url-go" title="Test this URL">Test →</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Trend chart area (hidden until loaded) -->
+      <div id="cwv-trend-area" class="cwv-trend-area" style="display:none"></div>
+
+      <!-- Page score cards -->
+      <div class="cwv-summary-grid" id="cwv-results-grid">${pageCards}</div>
       ${issues}
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>

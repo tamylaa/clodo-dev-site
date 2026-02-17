@@ -50,17 +50,19 @@ NOTIFY_WHATSAPP = "false"
 NOTIFY_SLACK = "false"
 EMAIL_PROVIDER = "brevo"
 SITE_URL = "sc-domain:clodo.dev"
+PAGESPEED_API_KEY = "AIzaSyBhb-Cb-QEMsYDxcPOJA4vokkxBJWjHA34"
 # AI Engine connection (set via `wrangler secret put AI_ENGINE_TOKEN`)
 # URL: set to your deployed ai-engine worker URL
 AI_ENGINE_URL = "https://ai-engine.wetechfounders.workers.dev"
 
+# Routes for custom domain
+routes = [
+  { pattern = "visibility.clodo.dev/*", zone_name = "clodo.dev" }
+]
+
 # Production environment (configure routes for your domain)
 [env.production]
 name = "visibility-analytics-prod"
-# routes = [
-#   { pattern = "analytics.your-site.com/*", zone_name = "your-site.com" }
-# ]
-# Uncomment and modify the routes above for your domain
 [env.production.vars]
 CACHE_TTL_SECONDS = "7200"
 DEBUG = "false"

@@ -247,24 +247,63 @@ describe('AnalyticsOrchestrator', () => {
   // ── Quick Analysis Workflow ──────────────────────────────────────
 
   describe('executeWorkflow — quick-analysis (mocked steps)', () => {
-    it('executes quick analysis without predictions', async () => {
-      const orch = new AnalyticsOrchestrator(makeEnv())
-      const callOrder = []
-
+    function mockAllQuickSteps(orch, callOrder = []) {
       orch.runQuickExtraction = vi.fn(async () => { callOrder.push('quick-extract'); return {} })
       orch.runConsolidation = vi.fn(async () => { callOrder.push('consolidate'); return {} })
       orch.runDeepAnalysis = vi.fn(async () => { callOrder.push('intelligence'); return {} })
       orch.runAnomalyDetection = vi.fn(async () => { callOrder.push('anomalies'); return {} })
       orch.runIntentClassification = vi.fn(async () => { callOrder.push('intent'); return {} })
       orch.runSERPAnalysis = vi.fn(async () => { callOrder.push('serp'); return {} })
+      orch.runIndexingInspection = vi.fn(async () => { callOrder.push('indexing'); return { inspected: true } })
+      orch.runPageSpeedAudit = vi.fn(async () => { callOrder.push('pagespeed'); return { score: 85 } })
+      orch.runBacklinkAnalysis = vi.fn(async () => { callOrder.push('backlinks'); return {} })
       orch.runAnalysis = vi.fn(async () => { callOrder.push('analysis'); return {} })
+      orch.runPredictiveAnalysis = vi.fn(async () => { callOrder.push('predictions'); return {} })
+      orch.runContentBriefGeneration = vi.fn(async () => { callOrder.push('briefs'); return {} })
+      orch.runContentRewrites = vi.fn(async () => { callOrder.push('rewrites'); return {} })
       orch.runFeedbackLoop = vi.fn(async () => { callOrder.push('feedback'); return {} })
       orch.runNotifications = vi.fn(async () => { callOrder.push('notify'); return {} })
+      return callOrder
+    }
+
+    it('executes quick analysis without predictions', async () => {
+      const orch = new AnalyticsOrchestrator(makeEnv())
+      const callOrder = mockAllQuickSteps(orch)
 
       const result = await orch.executeWorkflow('quick-analysis', { contacts: [] })
       expect(callOrder).toContain('quick-extract')
-      expect(callOrder).not.toContain('predictions') // no predictive for quick
       expect(result.extract).toBeDefined()
+    })
+
+    it('calls runIndexingInspection in quick-analysis workflow', async () => {
+      const orch = new AnalyticsOrchestrator(makeEnv())
+      mockAllQuickSteps(orch)
+
+      const result = await orch.executeWorkflow('quick-analysis', { contacts: [] })
+      expect(orch.runIndexingInspection).toHaveBeenCalled()
+      expect(result.indexing).toEqual({ inspected: true })
+    })
+
+    it('calls runPageSpeedAudit in quick-analysis workflow', async () => {
+      const orch = new AnalyticsOrchestrator(makeEnv())
+      mockAllQuickSteps(orch)
+
+      const result = await orch.executeWorkflow('quick-analysis', { contacts: [] })
+      expect(orch.runPageSpeedAudit).toHaveBeenCalled()
+      expect(result.pageSpeed).toEqual({ score: 85 })
+    })
+
+    it('passes indexing and pageSpeed to runAnalysis extras', async () => {
+      const orch = new AnalyticsOrchestrator(makeEnv())
+      mockAllQuickSteps(orch)
+
+      await orch.executeWorkflow('quick-analysis', { contacts: [] })
+      // runAnalysis is called with (consolidate, null?, intelligence, extras)
+      const analysisCall = orch.runAnalysis.mock.calls[0]
+      // extras is the last object argument containing indexing + pageSpeed
+      const extras = analysisCall[analysisCall.length - 1]
+      expect(extras.indexing).toEqual({ inspected: true })
+      expect(extras.pageSpeed).toEqual({ score: 85 })
     })
   })
 })

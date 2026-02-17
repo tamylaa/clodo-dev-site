@@ -1,0 +1,32 @@
+=== DIAGNOSTIC LOG ===
+  Starting PageSpeed diagnostic...
+  PAGESPEED_API_KEY present: false
+  SITE_URL: sc-domain:clodo.dev
+  Consolidated data exists: true
+  GSC pages count: 15
+  Top GSC page: https://www.clodo.dev/saas-product-startups-cloudflare-case-studies (impressions: 517)
+  Fetching PSI for: https://clodo.dev
+  PSI status: 429 (364ms)
+  PSI error: {
+  "error": {
+    "code": 429,
+    "message": "Quota exceeded for quota metric 'Queries' and limit 'Queries per day' of service 'pagespeedonline.googleapis.com' for consumer 'project_number:583797351490'.",
+    "errors": [
+      {
+        "message": "Quota exceeded for quota metric 'Queries' and li
+  KV latest-pagespeed: EXISTS (pages:0, success:0)
+  KV write/read test: OK
+=== storedInKV: undefined
+=== rawResult.score: N/A
+=== rawResult.status: 429
+=== rawResult.error: {
+  "error": {
+    "code": 429,
+    "message": "Quota exceeded for quota metric 'Queries' and limit 'Queries per day' of service 'pagespeedonline.googleapis.com' for consumer 'project_number:583797351490'.",
+    "errors": [
+      {
+        "message": "Quota exceeded for quota metric 'Queries' and li
+=== audit.successfulPages: N/A
+=== audit.failedPages: N/A
+=== audit.errors: []
+=== audit.pages.length: 0

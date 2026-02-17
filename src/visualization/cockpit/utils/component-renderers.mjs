@@ -101,7 +101,10 @@ export function renderPriorityCard(p, index, compressed = false) {
           <span class="pc-badge pc-effort">${effortIcon} ${esc(p.effortTime)}</span>
           ${p.pageCount > 0 ? `<span class="pc-badge pc-pages">${p.pageCount} page${p.pageCount !== 1 ? 's' : ''}</span>` : ''}
           ${p.businessValueScore >= 7 ? '<span class="pc-badge pc-bv">💎 Revenue-critical</span>' : ''}
+          ${p.confidence ? `<span class="pc-badge pc-confidence">${p.confidence} confidence</span>` : ''}
+          ${p.dataSource === 'computed' ? '<span class="pc-badge pc-source">📊 Data-driven</span>' : p.dataSource === 'ai-engine' ? '<span class="pc-badge pc-source">🤖 AI analysis</span>' : ''}
         </div>
+        ${p.reversibility ? `<div class="pc-reversibility">${esc(p.reversibility)}</div>` : ''}
       </div>
       <button class="pc-start" onclick="startPriority('${esc(p.id)}')">Start →</button>
     </div>`;
@@ -169,7 +172,10 @@ export function renderMissionCard(p, index) {
           <span class="mc-detail-icon">📈</span>
           <span class="mc-detail-text">Est. +${Math.round(p.estimatedImpact || 0)} clicks if fixed</span>
         </div>
+        ${p.confidence ? `<div class="mc-detail"><span class="mc-detail-icon">🎯</span><span class="mc-detail-text">${p.confidence} confidence</span></div>` : ''}
+        ${p.dataSource === 'computed' ? `<div class="mc-detail"><span class="mc-detail-icon">📊</span><span class="mc-detail-text">Data-driven</span></div>` : p.dataSource === 'ai-engine' ? `<div class="mc-detail"><span class="mc-detail-icon">🤖</span><span class="mc-detail-text">AI analysis</span></div>` : ''}
       </div>
+      ${p.reversibility ? `<div class="mc-reversibility" style="font-size:0.75rem;color:var(--text-tertiary);margin-top:4px;">${esc(p.reversibility)}</div>` : ''}
       ${exploreLink}
       <button class="mc-start" onclick="startPriority('${esc(p.id)}')">Start →</button>
     </div>`;

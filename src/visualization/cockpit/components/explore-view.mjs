@@ -35,13 +35,13 @@ export function buildExploreView(d) {
   const trafficTrend = buildTrafficTrendSection(kpiTrend, siteStats);
   const wowTable = buildWowTable(wowDeltas);
   const healthDiag = buildHealthDiagnostic(health);
-  const keywordSection = buildKeywordSection(sparklineData, siteStats, consolidatedData);
+  const keywordSection = buildKeywordSection(sparklineData, siteStats, consolidatedData, intentAnalysis);
   const intentDistribution = buildIntentDistributionCard(intentAnalysis);
   const deviceBreakdown = buildDeviceBreakdownCard(siteStats, pageData);
   const indexing = buildIndexingCard(indexingResults);
   const competitors = buildCompetitorCard(serpAnalysis);
   const mismatched = buildMismatchCard(d.intentAnalysis?.intentMismatches || []);
-  const vitals = buildVitalsCard(d.pageSpeed);
+  const vitals = buildVitalsCard(d.pageSpeed, { hasRunAnalytics: !!consolidatedData && Object.keys(consolidatedData).length > 0 });
   const siteDomain = d.meta?.siteDomain || 'your domain';
   const authority = buildAuthorityCard(d.backlinks, siteDomain, consolidatedData?.gsc?.queries || [], d.backlinkTrends);
 
@@ -222,9 +222,15 @@ function buildWowTable(wowDeltas) {
     { label: 'Position', data: wowDeltas.position, format: v => v != null ? v.toFixed(1) : '—', lowerBetter: true },
   ];
 
+  const dq = wowDeltas.dataQuality;
+  const lagNote = dq?.dataLagDays > 3
+    ? `<p class="wow-lag-warning" style="color:var(--sev-high);font-size:0.8rem;margin-top:0.5rem;">⚠ Data is ${dq.dataLagDays} days behind (latest: ${dq.latestDataDate}). The cron job may have missed a cycle.</p>`
+    : '';
+
   return `
   <section class="explore-wow-table">
     <h3 class="explore-wow-title">Week-on-Week Comparison</h3>
+    ${wowDeltas.periodLabel ? `<p class="wow-period-label" style="font-size:0.8rem;color:var(--text-tertiary);margin:0 0 0.5rem 0;">${esc(wowDeltas.periodLabel)}${dq ? ' · ' + dq.recentDaysCount + '/7 days with data' : ''}</p>` : ''}
     <table class="wow-data-table">
       <thead>
         <tr>
@@ -251,6 +257,7 @@ function buildWowTable(wowDeltas) {
         }).join('')}
       </tbody>
     </table>
+    ${lagNote}
   </section>`;
 }
 
@@ -311,10 +318,13 @@ function buildHealthDiagnostic(health) {
     </details>`;
 }
 
-function buildKeywordSection(sparklineData, siteStats, consolidatedData) {
+function buildKeywordSection(sparklineData, siteStats, consolidatedData, intentAnalysis) {
   // Enhanced: Full keyword ranking table with filters and sorting
   // Use GSC query data for accurate keyword metrics (clicks, impressions, CTR, position)
   const gscQueries = consolidatedData?.gsc?.queries || [];
+  
+  // Build intent lookup from intentAnalysis.intentMap (populated by keyword-intent.mjs)
+  const intentMap = intentAnalysis?.intentMap || {};
   
   // Create a trend lookup from sparklineData for direction analysis
   const trendMap = new Map();
@@ -326,10 +336,11 @@ function buildKeywordSection(sparklineData, siteStats, consolidatedData) {
     });
   });
   
-  // Map GSC queries to include trend info
+  // Map GSC queries to include trend info + intent classification
   const allKeywords = gscQueries.map(gsc => {
     const trend = trendMap.get(gsc.query) || {};
     const positionChange = trend.slope7d || 0;
+    const intentData = intentMap[gsc.query] || null;
     
     return {
       query: gsc.query,
@@ -339,8 +350,9 @@ function buildKeywordSection(sparklineData, siteStats, consolidatedData) {
       impressions: gsc.impressions || 0,
       clicks: gsc.clicks || 0,
       ctr: gsc.ctr || 0,
-      intent: gsc.intent || null,
-      intentType: gsc.intentType || null,
+      intent: intentData?.intent || gsc.intent || null,
+      intentType: intentData?.intent || gsc.intentType || null,
+      businessValue: intentData?.businessValue || null,
       trend: trend.direction || 'stable'
     };
   });
@@ -420,7 +432,7 @@ function buildKeywordSection(sparklineData, siteStats, consolidatedData) {
           <td class="kw-col-impressions" title="Search impressions this month (times your result appeared in search)">${impressions.toLocaleString()}</td>
           <td class="kw-col-clicks" title="Clicks from search results this month">${clicks.toLocaleString()}</td>
           <td class="kw-col-ctr" title="Click-through rate: (clicks ÷ impressions) — higher is better">${formatCTR(ctr)}</td>
-          <td class="kw-col-intent" title="Search intent: what action the searcher likely wants (data not yet available)">${kw.intent || kw.intentType || '—'}</td>
+          <td class="kw-col-intent" title="Search intent classification">${kw.intent ? `<span class="kw-intent-badge kw-intent-${kw.intent}">${kw.intent.slice(0, 5)}</span>` : '—'}</td>
           <td class="kw-col-action">
             <button class="kw-optimize-btn" onclick="window.location.hash='#action'" title="Jump to Action tab to optimize this keyword">Opt. →</button>
           </td>

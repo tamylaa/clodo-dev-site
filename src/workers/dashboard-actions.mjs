@@ -359,6 +359,115 @@ export async function handleDashboardActions(request, env) {
       }
     }
 
+    // ── PageSpeed On-Demand Testing ─────────────────────────────────
+
+    // POST /dashboard/pagespeed-test — run PSI on specific URLs (or default top pages)
+    if (path === '/dashboard/pagespeed-test' && request.method === 'POST') {
+      try {
+        const { runPageSpeedAudit } = await import('../extractors/pagespeed.mjs');
+        const { AnalyticsOrchestrator } = await import('../ai/analytics-orchestrator.mjs');
+        const body = await request.json().catch(() => ({}));
+        const strategy = body.strategy || 'mobile';
+        let urls = body.urls || [];
+
+        // If no URLs provided, pick top pages from consolidated data
+        if (urls.length === 0) {
+          const consolidated = await env.KV_ANALYTICS.get('latest-consolidated', 'json');
+          const gscPages = consolidated?.gsc?.pages || [];
+          urls = gscPages
+            .filter(p => p.page && (p.impressions || 0) > 0)
+            .sort((a, b) => (b.impressions || 0) - (a.impressions || 0))
+            .slice(0, 5)
+            .map(p => p.page);
+        }
+
+        // Ensure we have at least something
+        if (urls.length === 0) {
+          let siteUrl = env.SITE_URL || '';
+          if (siteUrl.startsWith('sc-domain:')) siteUrl = 'https://' + siteUrl.replace('sc-domain:', '');
+          urls = siteUrl ? [siteUrl] : ['https://clodo.dev'];
+        }
+
+        // Cap at 10 pages to stay within Worker CPU limits
+        urls = urls.slice(0, 10);
+
+        const result = await runPageSpeedAudit(urls, {
+          apiKey: env.PAGESPEED_API_KEY || null,
+          strategy,
+          concurrency: 2,
+          timeout: 30000
+        });
+
+        // Store as latest + append to history
+        await env.KV_ANALYTICS.put('latest-pagespeed', JSON.stringify(result), {
+          expirationTtl: result.successfulPages > 0 ? 86400 * 3 : 86400
+        });
+        if (result.successfulPages > 0) {
+          await AnalyticsOrchestrator.appendHistory(env, result);
+        }
+
+        return new Response(JSON.stringify({
+          success: true,
+          pagesAudited: result.successfulPages,
+          pagesFailed: result.failedPages,
+          avgScore: result.summary?.avgPerformanceScore,
+          strategy,
+          auditedAt: result.auditedAt,
+          pages: (result.pages || []).map(p => ({
+            url: p.url,
+            score: p.performanceScore,
+            cwv: p.cwv
+          }))
+        }), { headers: { 'Content-Type': 'application/json' } });
+      } catch (error) {
+        console.error('[PageSpeedTest] Error:', error);
+        return new Response(JSON.stringify({ success: false, error: error.message }), {
+          status: 500, headers: { 'Content-Type': 'application/json' }
+        });
+      }
+    }
+
+    // GET /dashboard/pagespeed-history — return rolling PSI trend data
+    if (path === '/dashboard/pagespeed-history' && request.method === 'GET') {
+      try {
+        const history = await env.KV_ANALYTICS.get('pagespeed-history', 'json') || [];
+        return new Response(JSON.stringify({ success: true, history }), {
+          headers: { 'Content-Type': 'application/json' }
+        });
+      } catch (error) {
+        return new Response(JSON.stringify({ success: false, error: error.message }), {
+          status: 500, headers: { 'Content-Type': 'application/json' }
+        });
+      }
+    }
+
+    // POST /dashboard/classify-intents — run keyword intent classification against stored data
+    if (path === '/dashboard/classify-intents' && request.method === 'POST') {
+      try {
+        const consolidatedData = await env.KV_ANALYTICS.get('latest-consolidated', 'json') || {};
+        const queries = consolidatedData?.gsc?.queries || [];
+        if (!queries.length) {
+          return new Response(JSON.stringify({ success: false, error: 'No queries in consolidated data. Run analytics first.' }), {
+            status: 400, headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        const { classifyAllQueries } = await import('../ai/keyword-intent.mjs');
+        const result = classifyAllQueries(consolidatedData);
+        // Persist to KV so cockpit picks it up
+        await env.KV_ANALYTICS.put('latest-intent-analysis', JSON.stringify(result), { expirationTtl: 90 * 86400 });
+        return new Response(JSON.stringify({
+          success: true,
+          totalClassified: result.totalClassified,
+          distribution: result.distribution,
+          highValueCount: result.highValueQueries?.length || 0
+        }), { headers: { 'Content-Type': 'application/json' } });
+      } catch (error) {
+        return new Response(JSON.stringify({ success: false, error: error.message }), {
+          status: 500, headers: { 'Content-Type': 'application/json' }
+        });
+      }
+    }
+
     // POST /dashboard/crawl-content — crawl website pages
     if (path === '/dashboard/crawl-content') {
       try {

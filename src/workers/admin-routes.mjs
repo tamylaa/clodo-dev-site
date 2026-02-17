@@ -63,6 +63,17 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken)
       });
     }
 
+    // POST /admin/run-analytics — trigger manual analytics workflow
+    if (method === 'POST' && path === '/admin/run-analytics') {
+      const orchestrator = createAnalyticsOrchestrator(env);
+      const body = await request.json().catch(() => ({}));
+      const workflowName = body.workflow || 'quick-analysis'; // default to quick-analysis
+      const result = await orchestrator.executeWorkflow(workflowName, body);
+      return new Response(JSON.stringify({ success: true, workflow: workflowName, result }), {
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
     // POST /admin/rebuild-catalog — rebuild catalog from R2 data
     if (method === 'POST' && path === '/admin/rebuild-catalog') {
       const { rebuildAllCatalogs } = await import('../storage/data-catalog.mjs');

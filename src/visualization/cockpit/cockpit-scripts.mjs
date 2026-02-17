@@ -35,6 +35,7 @@ import { getFullListCode } from './modules/full-list.mjs';
 import { getContentCrawlCode } from './modules/content-crawl.mjs';
 import { getProgressNotesCode } from './modules/progress-notes.mjs';
 import { getProgressiveLoadingCode } from './modules/progressive-loading.mjs';
+import { getPageSpeedCode } from './modules/pagespeed.mjs';
 
 export function getCockpitJS() {
   return `
@@ -80,7 +81,10 @@ export function getCockpitJS() {
   // 7. EXPLORE CHARTS - Chart rendering, filtering, sparklines, trends
   // ${getExploreChartsCode()}  /* temporarily disabled */
 
-  // 8. AI MODULE - Chat, content rewrites, forecasts
+  // 8. PAGESPEED MODULE - On-demand testing, trends, custom URLs
+  ${getPageSpeedCode()}
+
+  // 9. AI MODULE - Chat, content rewrites, forecasts
   ${getAICode()}
 
   // 9. EXPORT SHARE - Print, JSON export, URL sharing

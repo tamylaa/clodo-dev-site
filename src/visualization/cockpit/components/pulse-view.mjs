@@ -265,22 +265,29 @@ function buildWowStrip(wowDeltas) {
   const signals = [];
   const threshold = 5;
 
-  if (Math.abs(wowDeltas.impressions.delta) >= threshold) {
+  if (wowDeltas.impressions?.delta != null && Math.abs(wowDeltas.impressions.delta) >= threshold) {
     const color = wowDeltas.impressions.delta > 0 ? 'var(--success)' : 'var(--sev-critical)';
     const arrow = wowDeltas.impressions.delta > 0 ? '↑' : '↓';
     signals.push(`<span style="color:${color}">Impressions ${arrow}${Math.abs(wowDeltas.impressions.delta).toFixed(0)}%</span>`);
   }
 
-  if (Math.abs(wowDeltas.ctr.delta) >= threshold) {
+  if (wowDeltas.ctr?.delta != null && Math.abs(wowDeltas.ctr.delta) >= threshold) {
     const color = wowDeltas.ctr.delta > 0 ? 'var(--success)' : 'var(--sev-critical)';
     const arrow = wowDeltas.ctr.delta > 0 ? '↑' : '↓';
     signals.push(`<span style="color:${color}">CTR ${arrow}${Math.abs(wowDeltas.ctr.delta).toFixed(0)}%</span>`);
   }
 
-  if (Math.abs(wowDeltas.clicks.delta) >= threshold) {
+  if (wowDeltas.clicks?.delta != null && Math.abs(wowDeltas.clicks.delta) >= threshold) {
     const color = wowDeltas.clicks.delta > 0 ? 'var(--success)' : 'var(--sev-critical)';
     const arrow = wowDeltas.clicks.delta > 0 ? '↑' : '↓';
     signals.push(`<span style="color:${color}">Clicks ${arrow}${Math.abs(wowDeltas.clicks.delta).toFixed(0)}%</span>`);
+  }
+
+  // Position: lower is better, so invert the color logic
+  if (wowDeltas.position?.delta != null && Math.abs(wowDeltas.position.delta) >= threshold) {
+    const color = wowDeltas.position.delta < 0 ? 'var(--success)' : 'var(--sev-critical)';
+    const arrow = wowDeltas.position.delta < 0 ? '↑' : '↓';
+    signals.push(`<span style="color:${color}">Rank ${arrow}${Math.abs(wowDeltas.position.delta).toFixed(0)}%</span>`);
   }
 
   // If no meaningful changes, show stable message

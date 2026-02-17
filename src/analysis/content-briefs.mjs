@@ -144,11 +144,17 @@ export function generateContentBriefs(
   scored.sort((a, b) => b.score - a.score);
 
   // ── Generate briefs for top candidates ────────────────────────────
+  // Build per-keyword SERP data lookup for real competitor info
+  const serpCompetitors = serpAnalysis?.competitorAnalysis || serpAnalysis?.competitors || {};
+  
   const briefs = scored
     .slice(0, maxBriefs)
-    .map((candidate, index) => buildBrief(
-      candidate, index + 1, queryPageMap, queries, existingContentMap, siteUrl
-    ));
+    .map((candidate, index) => {
+      const kwSerpData = serpCompetitors[candidate.primaryKeyword] || null;
+      return buildBrief(
+        candidate, index + 1, queryPageMap, queries, existingContentMap, siteUrl, kwSerpData
+      );
+    });
 
   const summary = {
     totalCandidates: candidates.length,
@@ -200,14 +206,14 @@ function scoreBriefCandidate(candidate, intentMap) {
 
 // ─── Brief Builder ──────────────────────────────────────────────────────────
 
-function buildBrief(candidate, rank, queryPageMap, allQueries, existingContentMap, siteUrl) {
+function buildBrief(candidate, rank, queryPageMap, allQueries, existingContentMap, siteUrl, serpData) {
   const { primaryKeyword, relatedQueries, impressions, clicks, position, intent, existingPage } = candidate;
 
   // Find related keywords from queries that share pages with the primary keyword
   const enhancedRelated = findRelatedKeywords(primaryKeyword, relatedQueries, queryPageMap, allQueries);
 
-  // Generate the new brief structure
-  const brief = generateNewBriefStructure(primaryKeyword, enhancedRelated, impressions, position, intent, existingContentMap, siteUrl);
+  // Generate the new brief structure (passes queryPageMap + serpData for real data)
+  const brief = generateNewBriefStructure(primaryKeyword, enhancedRelated, impressions, position, intent, existingContentMap, siteUrl, queryPageMap, serpData);
 
   // Estimate traffic potential
   const trafficPotential = estimateTrafficPotential(impressions, position);
@@ -255,23 +261,23 @@ function buildBrief(candidate, rank, queryPageMap, allQueries, existingContentMa
 
 // ─── New Brief Structure Generation ────────────────────────────────────────
 
-function generateNewBriefStructure(primaryKeyword, relatedKeywords, impressions, position, intent, existingContentMap, siteUrl) {
+function generateNewBriefStructure(primaryKeyword, relatedKeywords, impressions, position, intent, existingContentMap, siteUrl, queryPageMap, serpData) {
   const intentType = intent?.intent?.toLowerCase() || 'informational';
 
-  // Generate competitor analysis
-  const whatsRankingAboveYou = generateCompetitorAnalysis(primaryKeyword, position);
+  // Generate competitor analysis (uses real SERP data when available)
+  const whatsRankingAboveYou = generateCompetitorAnalysis(primaryKeyword, position, serpData);
 
   // Generate unique angle
   const yourAngle = generateUniqueAngle(primaryKeyword, intentType, relatedKeywords);
 
-  // Generate specific structure (not generic templates)
+  // Generate specific structure (keyword-aware, not generic templates)
   const recommendedStructure = generateSpecificStructure(primaryKeyword, intentType, relatedKeywords);
 
   // Generate entity connections
   const entityConnections = generateEntityConnections(primaryKeyword, intentType);
 
-  // Generate internal linking opportunities
-  const internalLinkingOpportunities = generateInternalLinking(primaryKeyword, existingContentMap, siteUrl);
+  // Generate internal linking opportunities (uses real page data)
+  const internalLinkingOpportunities = generateInternalLinking(primaryKeyword, relatedKeywords, queryPageMap, existingContentMap, siteUrl);
 
   // Calculate traffic ceiling
   const trafficCeiling = calculateTrafficCeiling(impressions, position);
@@ -286,16 +292,22 @@ function generateNewBriefStructure(primaryKeyword, relatedKeywords, impressions,
   };
 }
 
-function generateCompetitorAnalysis(keyword, position) {
-  // Mock competitor analysis - in real implementation, this would use SERP data
-  const competitors = [
-    { name: 'TechCrunch', advantage: 'strong domain authority and frequent publishing' },
-    { name: 'Wired.com', advantage: 'comprehensive coverage and expert journalism' }
-  ];
+function generateCompetitorAnalysis(keyword, position, serpData) {
+  // Use real SERP data if available (from serp-analyzer.mjs)
+  if (serpData?.competitors?.length) {
+    return serpData.competitors.slice(0, 5).map(comp => {
+      const domain = comp.domain || comp.name || 'unknown';
+      const reason = comp.advantage || comp.reason || `ranks at position ${comp.position || '?'}`;
+      return `${domain} — ${reason}`;
+    });
+  }
 
-  return competitors.map(comp =>
-    `${comp.name} - ranks due to ${comp.advantage}`
-  );
+  // Honest fallback when no SERP data available (no API key configured)
+  const posRange = position <= 10 ? 'page 1' : position <= 20 ? 'page 2' : 'page 3+';
+  return [
+    `Currently ranking at ${posRange} (position ${Math.round(position)}) — competitors above you likely have stronger backlink profiles and more topical depth for "${keyword}"`,
+    'Run SERP analysis with a Google CSE API key to identify specific competitors and their ranking advantages'
+  ];
 }
 
 function generateUniqueAngle(keyword, intentType, relatedKeywords) {
@@ -310,62 +322,156 @@ function generateUniqueAngle(keyword, intentType, relatedKeywords) {
 }
 
 function generateSpecificStructure(keyword, intentType, relatedKeywords) {
-  const structures = {
+  const kw = keyword.toLowerCase();
+  const related = (relatedKeywords || []).map(r => (typeof r === 'string' ? r : r.query || r.keyword || '')).filter(Boolean);
+  const capitalize = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+  // Detect query pattern to pick the right structure shape
+  const isComparison = /\bvs\.?\b|versus|compared?\s+to|difference\b/.test(kw);
+  const isHowTo = /^how\s+(to|do|does|can|should)\b/.test(kw);
+  const isWhatIs = /^what\s+(is|are|does)\b/.test(kw);
+  const isList = /^(best|top\s+\d+|\d+\s+(?:best|top|ways|tips|tools))\b/.test(kw);
+  const isWho = /^who\s/.test(kw);
+
+  // Comparison queries ("X vs Y")
+  if (isComparison) {
+    const parts = kw.split(/\s+(?:vs\.?|versus|compared?\s+to)\s+/);
+    const a = capitalize(parts[0]?.trim() || 'Option A');
+    const b = capitalize(parts[1]?.trim() || 'Option B');
+    return [
+      `What is ${a}? (Core Concepts)`,
+      `What is ${b}? (Core Concepts)`,
+      `${a} vs ${b}: Key Differences`,
+      'Feature-by-Feature Comparison Table',
+      `When to Choose ${a} Over ${b} (and Vice Versa)`,
+      `Real-World Use Cases & Recommendations`
+    ];
+  }
+
+  // How-to queries
+  if (isHowTo) {
+    return [
+      `${capitalize(keyword)}: Quick Answer`,
+      'Prerequisites & What You Need',
+      'Step-by-Step Process',
+      'Common Mistakes to Avoid',
+      related.length > 0 ? `Related: ${related.slice(0, 3).map(capitalize).join(', ')}` : 'Advanced Tips & Optimization',
+      'FAQ & Troubleshooting'
+    ];
+  }
+
+  // "What is" definition queries
+  if (isWhatIs) {
+    return [
+      `${capitalize(keyword)}: Definition`,
+      'How It Works (Explained Simply)',
+      'Why It Matters for Your Business',
+      'Practical Examples & Use Cases',
+      related.length > 0 ? `Related Concepts: ${related.slice(0, 3).map(capitalize).join(', ')}` : 'Key Benefits & Limitations',
+      'Getting Started & Next Steps'
+    ];
+  }
+
+  // "Best X" / list queries
+  if (isList) {
+    return [
+      `How We Evaluated (Selection Criteria)`,
+      `Top Picks: ${capitalize(keyword)}`,
+      'Detailed Comparison Table',
+      'Best for Different Use Cases',
+      'What to Look For When Choosing',
+      'Our Recommendation'
+    ];
+  }
+
+  // "Who uses/does" queries
+  if (isWho) {
+    return [
+      `${capitalize(keyword)}: Overview`,
+      'Notable Companies & Organizations',
+      'Industry Breakdown by Sector',
+      'Why They Chose It (Decision Factors)',
+      'Case Studies & Results',
+      'How to Evaluate It for Your Needs'
+    ];
+  }
+
+  // Intent-based fallbacks (still better — use keyword in headings)
+  const intentStructures = {
     transactional: [
-      'Core Requirements & Must-Have Features',
-      'Implementation Options & Pricing Models',
-      'Integration Capabilities & Compatibility',
-      'Security & Compliance Considerations',
-      'ROI Measurement & Success Metrics',
-      'Vendor Selection Framework'
+      `${capitalize(keyword)}: What You Need to Know Before Buying`,
+      'Pricing & Plan Comparison',
+      'Implementation Requirements',
+      'Integration & Compatibility',
+      'ROI Expectations & Success Metrics',
+      'How to Get Started'
     ],
     commercial: [
-      'Market Overview & Current Landscape',
-      'Key Features & Capabilities Comparison',
-      'Pricing Models & Total Cost Analysis',
-      'Implementation Timeline & Resources Required',
-      'Risk Assessment & Mitigation Strategies',
-      'Decision Framework for Selection'
+      `${capitalize(keyword)}: Market Overview`,
+      'Key Features Compared',
+      'Pricing Analysis',
+      'Pros & Cons',
+      related.length > 0 ? `Alternatives: ${related.slice(0, 3).map(capitalize).join(', ')}` : 'Alternative Options',
+      'Our Verdict'
     ],
     informational: [
-      'Foundational Concepts & Core Principles',
-      'Current Best Practices & Industry Standards',
-      'Implementation Strategies & Methodologies',
-      'Common Challenges & Solutions',
-      'Future Trends & Emerging Developments',
-      'Resources & Further Reading'
+      `What is ${capitalize(keyword)}?`,
+      'How It Works',
+      `Best Practices for ${capitalize(keyword)}`,
+      'Common Challenges & How to Solve Them',
+      related.length > 0 ? `Related Topics: ${related.slice(0, 3).map(capitalize).join(', ')}` : 'Advanced Considerations',
+      'Key Takeaways & Next Steps'
     ],
     navigational: [
-      'Getting Started Guide & Prerequisites',
-      'Core Features & Functionality Overview',
-      'Configuration & Setup Instructions',
-      'Advanced Usage & Optimization Tips',
-      'Troubleshooting & Common Issues',
-      'Community Resources & Support'
+      `${capitalize(keyword)}: Getting Started`,
+      'Core Features Overview',
+      'Setup & Configuration Guide',
+      'Tips for Power Users',
+      'Troubleshooting Common Issues',
+      'Support & Community Resources'
     ]
   };
 
-  return structures[intentType] || structures.informational;
+  return intentStructures[intentType] || intentStructures.informational;
 }
 
 function generateEntityConnections(keyword, intentType) {
-  const entities = {
-    transactional: ['Enterprise Software', 'Cloud Infrastructure', 'API Integration', 'Compliance Standards'],
-    commercial: ['Market Analysis', 'Vendor Landscape', 'Pricing Models', 'Service Level Agreements'],
-    informational: ['Industry Standards', 'Best Practices', 'Implementation Frameworks', 'Case Studies'],
-    navigational: ['Documentation', 'Community Resources', 'Support Channels', 'Training Materials']
+  // Extract meaningful entity topics from the keyword itself
+  const kw = keyword.toLowerCase();
+  const words = kw.split(/\s+/).filter(w => w.length > 3 && !['what', 'how', 'when', 'where', 'which', 'best', 'this', 'that', 'with', 'from', 'your', 'does'].includes(w));
+  const keyEntities = words.slice(0, 3).map(w => w.charAt(0).toUpperCase() + w.slice(1));
+  
+  // Build contextual entity list from keyword + intent
+  const contextEntities = {
+    transactional: ['Pricing', 'ROI', 'Implementation', 'Vendor Comparison'],
+    commercial: ['Feature Comparison', 'User Reviews', 'Market Position', 'Total Cost of Ownership'],
+    informational: ['Concepts', 'Best Practices', 'Use Cases', 'Industry Trends'],
+    navigational: ['Documentation', 'Configuration', 'API Reference', 'Community']
   };
-
-  return entities[intentType] || entities.informational;
+  
+  const intentEntities = (contextEntities[intentType] || contextEntities.informational).slice(0, 2);
+  // Combine keyword-derived entities with intent-based ones (no duplicates)
+  const combined = [...new Set([...keyEntities, ...intentEntities])];
+  return combined.slice(0, 5);
 }
 
-function generateInternalLinking(primaryKeyword, existingContentMap, siteUrl) {
-  // Mock internal linking - would analyze existing content
-  return [
-    '/blog/enterprise-software-guide - comprehensive software overview',
-    '/resources/case-studies - real-world implementation examples',
-    '/services/consulting - expert guidance offerings'
-  ];
+function generateInternalLinking(primaryKeyword, relatedKeywords, queryPageMap, existingContentMap, siteUrl) {
+  // Use the real internal link finder that checks actual site pages
+  const result = findInternalLinkOpportunities(primaryKeyword, relatedKeywords || [], queryPageMap || [], existingContentMap, siteUrl);
+  
+  const links = [];
+  for (const link of (result.linkFrom || [])) {
+    links.push(`${link.path} — link FROM this page (anchor: "${link.anchorText}")`);
+  }
+  for (const link of (result.linkTo || [])) {
+    links.push(`${link.path} — link TO this page (${link.reason || 'related content'})`);
+  }
+  
+  if (links.length === 0) {
+    links.push('No existing pages found to link from/to. Consider creating hub content to establish topical clusters.');
+  }
+  
+  return links;
 }
 
 function calculateTrafficCeiling(impressions, position) {

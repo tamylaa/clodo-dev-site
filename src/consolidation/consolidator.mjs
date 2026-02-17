@@ -56,6 +56,12 @@ export async function consolidateData(extractionResults, env) {
         ? `${gsc.period.startDate} → ${gsc.period.endDate}`
         : `Last 90 days`,
       gscEndDate: hasGsc && gsc.period ? gsc.period.endDate : null,
+      // Data freshness: how many calendar days between the most recent data
+      // point and today. GSC has an inherent 2-day lag; anything >3 means
+      // the cron likely missed a run or the API returned stale data.
+      dataLagDays: hasGsc && gsc.period?.endDate
+        ? Math.max(0, Math.round((Date.now() - new Date(gsc.period.endDate).getTime()) / 86400000))
+        : null,
       dimensions: {
         gscQueries: hasGsc ? (gsc.queries?.length || 0) : 0,
         gscPages: hasGsc ? (gsc.pages?.length || 0) : 0,

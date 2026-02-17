@@ -79,10 +79,10 @@ export function buildCockpitHTML(d) {
         <strong>Data from:</strong> GSC · Bing · Cloudflare · AI Engine
       </div>
       <div class="data-refresh">
-        <strong>Refreshed:</strong> ${getRelativeTime(d.meta?.timestamp)}
+        <strong>Refreshed:</strong> ${getRelativeTime(d.meta?.timestamp)}${d.consolidatedData?.metadata?.dataLagDays > 3 ? ' <span style="color:var(--sev-high)">(data is ' + d.consolidatedData.metadata.dataLagDays + ' days behind — cron may have missed a run)</span>' : ''}
       </div>
       <div class="data-note">
-        <span class="warning-icon">⚠</span> GSC data delayed 2–3 days — this is normal
+        <span class="warning-icon">⚠</span> GSC data delayed 2–3 days — this is normal${d.wowDeltas?.dataQuality ? ' · WoW using ' + d.wowDeltas.dataQuality.recentDaysCount + '/7 recent days' : ''}
       </div>
     </div>
   </div>

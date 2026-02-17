@@ -46,6 +46,36 @@ async function withRetry(fn, { maxAttempts = 3, baseDelay = 2000, label = 'opera
 }
 
 export class AnalyticsOrchestrator {
+
+  /**
+   * Append a slim PSI snapshot to rolling history.
+   * Keeps last 30 entries in a single KV key (90-day TTL).
+   * Only stores scores + CWV values — no opportunities/diagnostics.
+   */
+  static async appendHistory(env, result) {
+    const historyKey = 'pagespeed-history';
+    const existing = await env.KV_ANALYTICS.get(historyKey, 'json') || [];
+    const snapshot = {
+      auditedAt: result.auditedAt,
+      strategy: result.strategy,
+      avgScore: result.summary?.avgPerformanceScore || 0,
+      pages: (result.pages || []).map(p => ({
+        url: p.url,
+        score: p.performanceScore,
+        lcp: p.cwv?.lcp?.value ?? null,
+        inp: p.cwv?.inp?.value ?? null,
+        cls: p.cwv?.cls?.value ?? null,
+        fcp: p.cwv?.fcp?.value ?? null
+      }))
+    };
+    existing.push(snapshot);
+    // Keep last 30 entries
+    const trimmed = existing.slice(-30);
+    await env.KV_ANALYTICS.put(historyKey, JSON.stringify(trimmed), {
+      expirationTtl: 86400 * 90
+    });
+  }
+
   constructor(env) {
     this.env = env;
     this.aiEngine = null; // Lazy-loaded AI engine client
@@ -124,11 +154,15 @@ export class AnalyticsOrchestrator {
         result.anomalies = await this.runAnomalyDetection(result.consolidate);
         result.intentAnalysis = await this.runIntentClassification(result.consolidate);
         result.serpAnalysis = await this.runSERPAnalysis(result.consolidate, result.intentAnalysis);
+        result.indexing = await this.runIndexingInspection(result.consolidate);
+        result.pageSpeed = await this.runPageSpeedAudit(result.consolidate);
         result.backlinks = await this.runBacklinkAnalysis(result.consolidate);
         result.analyze = await this.runAnalysis(result.consolidate, null, result.intelligence, {
+          indexing: result.indexing,
           anomalies: result.anomalies,
           intentAnalysis: result.intentAnalysis,
           serpAnalysis: result.serpAnalysis,
+          pageSpeed: result.pageSpeed,
           backlinks: result.backlinks
         });
         result.predictions = await this.runPredictiveAnalysis();
@@ -492,8 +526,9 @@ export class AnalyticsOrchestrator {
     try {
       // Try AI Engine first for enhanced classification
       const aiEngine = await this.getAiEngineClient();
+      const queries = consolidatedData?.gsc?.queries || consolidatedData?.queries || [];
       const aiResult = await aiEngine.classifyIntents(
-        consolidatedData.queries?.map(q => q.query) || [],
+        queries.map(q => q.query),
         {
           siteUrl: this.env.SITE_URL,
           industry: consolidatedData.metadata?.industry,
@@ -501,7 +536,7 @@ export class AnalyticsOrchestrator {
         }
       );
 
-      if (aiResult) {
+      if (aiResult && aiResult.length > 0) {
         console.log(`[Orchestrator] ✓ AI Engine intent classification: ${aiResult.length} queries enhanced`);
         // Merge AI results with existing data structure
         return this.mergeIntentResults(consolidatedData, aiResult);
@@ -651,19 +686,43 @@ export class AnalyticsOrchestrator {
    * Uses Google's free PSI API to get Core Web Vitals + performance scores.
    */
   async runPageSpeedAudit(consolidatedData) {
+    let result;
     try {
       const { runPageSpeedAudit } = await import('../extractors/pagespeed.mjs');
 
-      // Pick top pages by clicks (most impactful to optimize)
+      // Pick top pages by clicks OR impressions (pages that appear in search need optimization too)
       const pages = consolidatedData?.gsc?.pages || [];
-      const topUrls = pages
+      let topUrls = pages
         .filter(p => p.page && (p.clicks || 0) > 0)
         .sort((a, b) => (b.clicks || 0) - (a.clicks || 0))
-        .slice(0, 10)
+        .slice(0, 5)
         .map(p => p.page);
 
+      // If no clicked pages, include pages with impressions (they still need optimization)
       if (topUrls.length === 0) {
-        // No pages with clicks — fall back to site URL homepage
+        topUrls = pages
+          .filter(p => p.page && (p.impressions || 0) > 0)
+          .sort((a, b) => (b.impressions || 0) - (a.impressions || 0))
+          .slice(0, 5)
+          .map(p => p.page);
+      }
+
+      if (topUrls.length === 0) {
+        // No pages with clicks or impressions — try cached data
+        const cached = await this.env.KV_ANALYTICS.get('latest-consolidated', 'json');
+        const cachedPages = cached?.gsc?.pages || cached?.gscData?.pages || cached?.pages || [];
+        if (cachedPages.length > 0) {
+          topUrls = cachedPages
+            .filter(p => p.page && (p.impressions || 0) > 0)
+            .sort((a, b) => (b.impressions || 0) - (a.impressions || 0))
+            .slice(0, 5)
+            .map(p => p.page || p.url);
+          console.log(`[Orchestrator] PageSpeed: using ${topUrls.length} pages from cached data`);
+        }
+      }
+
+      if (topUrls.length === 0) {
+        // No pages with clicks or impressions — fall back to site URL homepage
         let siteUrl = this.env.SITE_URL || '';
         // Convert GSC property identifiers to real URLs
         // sc-domain:example.com → https://example.com
@@ -671,36 +730,63 @@ export class AnalyticsOrchestrator {
           siteUrl = 'https://' + siteUrl.replace('sc-domain:', '');
         }
         if (siteUrl && siteUrl.startsWith('http')) {
-          console.log(`[Orchestrator] PageSpeed: no clicked pages — auditing site homepage: ${siteUrl}`);
+          console.log(`[Orchestrator] PageSpeed: no pages with clicks/impressions — auditing site homepage: ${siteUrl}`);
           topUrls.push(siteUrl);
         } else {
-          console.log('[Orchestrator] PageSpeed audit skipped — no pages with clicks and no valid SITE_URL');
-          return null;
+          // Hardcoded fallback if SITE_URL is not available
+          console.log('[Orchestrator] PageSpeed: no SITE_URL available — using hardcoded fallback');
+          topUrls.push('https://clodo.dev');
         }
       }
 
-      const result = await runPageSpeedAudit(topUrls, {
+      result = await runPageSpeedAudit(topUrls, {
         apiKey: this.env.PAGESPEED_API_KEY || null,
         strategy: 'mobile',
-        concurrency: 1,
+        concurrency: 2,
         timeout: 30000
       });
 
       if (result.successfulPages > 0) {
-        // Store for dashboard
-        await this.env.KV_ANALYTICS.put('latest-pagespeed', JSON.stringify(result), {
-          expirationTtl: 86400 * 3 // 3 days (CWV doesn't change daily)
-        });
         console.log(`[Orchestrator] ✓ PageSpeed audit: ${result.successfulPages} pages — avg score ${result.summary.avgPerformanceScore}/100, CWV: ${result.summary.cwvPassing} pass / ${result.summary.cwvFailing} fail`);
       } else {
         console.warn(`[Orchestrator] PageSpeed audit returned 0 successful pages. Errors: ${JSON.stringify(result.errors)}`);
       }
 
-      return result;
     } catch (error) {
       console.warn('[Orchestrator] PageSpeed audit failed:', error.message);
-      return null;
+      // Return error result instead of null so the system knows the audit was attempted
+      result = {
+        pages: [],
+        errors: [{ url: 'system', error: error.message }],
+        summary: { avgPerformanceScore: 0, cwvPassing: 0, cwvFailing: 0, topIssues: [] },
+        auditedAt: new Date().toISOString(),
+        strategy: 'mobile',
+        totalPages: 0,
+        successfulPages: 0,
+        failedPages: 1,
+        apiError: error.message
+      };
     }
+
+    // Always store the result, whether success or error
+    try {
+      await this.env.KV_ANALYTICS.put('latest-pagespeed', JSON.stringify(result), {
+        expirationTtl: result.successfulPages > 0 ? 86400 * 3 : 86400 * 1
+      });
+    } catch (kvErr) {
+      console.error('[Orchestrator] PageSpeed KV write failed:', kvErr.message);
+    }
+
+    // Append slim snapshot to rolling history (30 entries, 90-day TTL)
+    if (result.successfulPages > 0) {
+      try {
+        await AnalyticsOrchestrator.appendHistory(this.env, result);
+      } catch (histErr) {
+        console.warn('[Orchestrator] PageSpeed history append failed:', histErr.message);
+      }
+    }
+
+    return result;
   }
 
   /**
