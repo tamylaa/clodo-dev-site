@@ -80,7 +80,7 @@ export function getCockpitJS() {
   // ═════════════════════════════════════════════════════════════
 
   // 7. EXPLORE CHARTS - Chart rendering, filtering, sparklines, trends
-  // ${getExploreChartsCode()}  /* temporarily disabled */
+  ${getExploreChartsCode()}
 
   // 8. PAGESPEED MODULE - On-demand testing, trends, custom URLs
   ${getPageSpeedCode()}
