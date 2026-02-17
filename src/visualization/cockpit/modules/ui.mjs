@@ -133,5 +133,69 @@ export function getUICode() {
     var hint = card ? card.querySelector('.sh-expand-hint') : null;
     if (hint) hint.textContent = isOpen ? '▾' : '▴';
   };
+
+  // ── Weekly Mission: Inline Expansion ──────────────────────────
+  window.expandWeeklyMission = function(taskId) {
+    var panel = document.getElementById('wm-expand-' + taskId);
+    var btn = document.getElementById('wm-start-' + taskId);
+    if (!panel) return;
+    var isOpen = panel.style.display !== 'none';
+    panel.style.display = isOpen ? 'none' : 'block';
+    if (btn) btn.textContent = isOpen ? 'Start this task' : 'Collapse';
+    // Persist expanded state
+    try { localStorage.setItem('wm-expanded-' + taskId, String(!isOpen)); } catch(e) {}
+  };
+
+  // ── Weekly Mission: Mark Complete ─────────────────────────────
+  window.completeWeeklyMission = function(taskId) {
+    var section = document.querySelector('.weekly-mission[data-task-id="' + taskId + '"]');
+    if (!section) return;
+    // Store completion
+    var weekKey = _getWeekKey();
+    var state = _loadWeekState(weekKey);
+    state.completed.push(taskId);
+    _saveWeekState(weekKey, state);
+    // Animate out
+    section.style.transition = 'opacity 0.3s, transform 0.3s';
+    section.style.opacity = '0';
+    section.style.transform = 'translateY(-20px)';
+    setTimeout(function() {
+      // Update the card to show next task or complete state
+      if (typeof showToast === 'function') showToast('Task marked complete! 🎉');
+      // Trigger page refresh to show next mission (simpler than DOM manipulation)
+      location.reload();
+    }, 400);
+  };
+
+  // ── Weekly Mission: State Persistence ─────────────────────────
+  function _getWeekKey() {
+    var now = new Date();
+    var dayOfWeek = now.getDay();
+    var mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    var monday = new Date(now.getTime() + mondayOffset * 86400000);
+    return 'wm-week-' + monday.toISOString().split('T')[0];
+  }
+  function _loadWeekState(key) {
+    try {
+      var raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : { completed: [] };
+    } catch(e) { return { completed: [] }; }
+  }
+  function _saveWeekState(key, state) {
+    try { localStorage.setItem(key, JSON.stringify(state)); } catch(e) {}
+  }
+
+  // Hydrate expansion state on load
+  document.querySelectorAll('.weekly-mission[data-task-id]').forEach(function(section) {
+    var taskId = section.getAttribute('data-task-id');
+    try {
+      if (localStorage.getItem('wm-expanded-' + taskId) === 'true') {
+        var panel = document.getElementById('wm-expand-' + taskId);
+        var btn = document.getElementById('wm-start-' + taskId);
+        if (panel) panel.style.display = 'block';
+        if (btn) btn.textContent = 'Collapse';
+      }
+    } catch(e) {}
+  });
 `;
 }

@@ -4,31 +4,268 @@
 
 import { esc, truncate } from './escaping.mjs';
 
-export function renderKPICard(label, value, delta, modifier, context, sublabel, crossTabLink) {
-  const deltaHTML =
-    delta != null
-      ? `<span class="kpi-delta ${
-          modifier === 'lower-better'
-            ? delta < 0
-              ? 'positive'
-              : delta > 0
-              ? 'negative'
-              : ''
-            : delta > 0
-            ? 'positive'
-            : delta < 0
-            ? 'negative'
-            : ''
-        }">${delta > 0 ? '+' : ''}${typeof delta === 'number' ? delta.toFixed(1) : delta}%</span>`
+/**
+ * Enhanced KPI Card component with delta arrows, sparklines, milestones, and action links.
+ *
+ * @param {Object} opts - Card configuration
+ * @param {string} opts.label - Card label (plain English)
+ * @param {string|number} opts.value - Primary metric value
+ * @param {number|null} [opts.delta] - Period-over-period percentage change
+ * @param {string} [opts.modifier] - 'lower-better' for position metrics
+ * @param {string} [opts.context] - Tooltip/context text
+ * @param {string} [opts.sublabel] - Secondary label text
+ * @param {string} [opts.actionText] - Specific action link text (e.g. "See which pages earned these clicks →")
+ * @param {string} [opts.actionOnClick] - onclick handler for the action link
+ * @param {string} [opts.sparklineSVG] - Pre-rendered sparkline SVG string
+ * @param {string} [opts.milestoneText] - Dynamic next milestone text
+ * @param {string} [opts.cardClass] - Additional CSS class for the card
+ * @returns {string} HTML
+ */
+export function renderKPICard(opts) {
+  // Support legacy positional API: renderKPICard(label, value, delta, modifier, context, sublabel, crossTabLink)
+  if (typeof opts === 'string') {
+    const [label, value, delta, modifier, context, sublabel, crossTabLink] = arguments;
+    return renderKPICard({ label, value, delta, modifier, context, sublabel, actionOnClick: crossTabLink });
+  }
+
+  const { label, value, delta, modifier, context, sublabel, actionText, actionOnClick, sparklineSVG, milestoneText, cardClass } = opts;
+
+  // Delta with directional arrow
+  let deltaHTML = '';
+  if (delta != null) {
+    const isLowerBetter = modifier === 'lower-better';
+    const isPositive = isLowerBetter ? delta < 0 : delta > 0;
+    const isNegative = isLowerBetter ? delta > 0 : delta < 0;
+    const colorClass = isPositive ? 'positive' : isNegative ? 'negative' : '';
+    const arrow = isPositive ? '↑' : isNegative ? '↓' : '→';
+    const absVal = Math.abs(typeof delta === 'number' ? delta : 0);
+    deltaHTML = `<span class="kpi-delta ${colorClass}">${arrow} ${absVal.toFixed(0)}%</span>`;
+  }
+
+  // Sparkline (inline SVG, below delta)
+  const sparklineHTML = sparklineSVG || '';
+
+  // Dynamic milestone (replaces static benchmark)
+  const milestoneHTML = milestoneText
+    ? `<span class="kpi-milestone">Next: ${esc(milestoneText)}</span>`
+    : context
+      ? `<span class="kpi-context">${esc(context)}</span>`
       : '';
-  const linkHTML = crossTabLink ? `<a href="#" class="kpi-explore-link" onclick="${crossTabLink}" title="View in Explore tab">◈</a>` : '';
+
+  // Specific action link
+  const actionHTML = actionText && actionOnClick
+    ? `<a href="#" class="kpi-action-link" onclick="${actionOnClick}; return false;">${esc(actionText)}</a>`
+    : actionOnClick
+      ? `<a href="#" class="kpi-explore-link" onclick="${actionOnClick}; return false;" title="View in Explore tab">◈</a>`
+      : '';
+
   return `
-    <div class="kpi-card" ${context ? `title="${esc(context)}"` : ''}>
-      <span class="kpi-value">${value} ${linkHTML}</span>
-      <span class="kpi-label">${label} ${deltaHTML}</span>
+    <div class="kpi-card${cardClass ? ' ' + cardClass : ''}" ${context && !milestoneText ? `title="${esc(context)}"` : ''}>
+      <span class="kpi-value">${value}</span>
+      ${deltaHTML}
+      ${sparklineHTML}
+      <span class="kpi-label">${label}</span>
       ${sublabel ? `<span class="kpi-sublabel">${esc(sublabel)}</span>` : ''}
-      ${context ? `<span class="kpi-context">${esc(context)}</span>` : ''}
+      ${milestoneHTML}
+      ${actionHTML}
     </div>`;
+}
+
+/**
+ * Render the CTR card as "Unconverted Rankings" — special variant.
+ * Shows zero-click keyword count as primary, CTR as secondary.
+ * Amber color treatment (opportunity, not failure).
+ *
+ * @param {Object} opts
+ * @param {number} opts.zeroClickCount - Number of page-1 keywords with 0 clicks
+ * @param {number} opts.zeroClickCountPrev - Previous period count (for delta)
+ * @param {number} opts.ctr - Current CTR percentage
+ * @param {string} [opts.sparklineSVG] - Sparkline for the zero-click count trend
+ * @param {string} [opts.milestoneText] - Dynamic milestone
+ * @returns {string} HTML
+ */
+export function renderUnconvertedRankingsCard(opts) {
+  const { zeroClickCount = 0, zeroClickCountPrev, ctr = 0, sparklineSVG, milestoneText } = opts;
+
+  // Delta: falling count = improvement (green), rising count = worsening (red)
+  let deltaHTML = '';
+  if (zeroClickCountPrev != null) {
+    const diff = zeroClickCount - zeroClickCountPrev;
+    if (diff !== 0) {
+      const isImproving = diff < 0; // fewer zero-click keywords = good
+      const colorClass = isImproving ? 'positive' : 'negative';
+      const arrow = isImproving ? '↓' : '↑';
+      deltaHTML = `<span class="kpi-delta ${colorClass}">${arrow} ${Math.abs(diff)}</span>`;
+    }
+  }
+
+  const sparklineHTML = sparklineSVG || '';
+  const milestoneHTML = milestoneText
+    ? `<span class="kpi-milestone">Next: ${esc(milestoneText)}</span>`
+    : '';
+
+  return `
+    <div class="kpi-card kpi-card-amber" title="Rankings that exist but aren't converting to clicks. These are keywords where you appear on page 1 but get zero clicks.">
+      <span class="kpi-value">${zeroClickCount}</span>
+      ${deltaHTML}
+      ${sparklineHTML}
+      <span class="kpi-label">Unconverted Rankings</span>
+      <span class="kpi-sublabel" style="color:var(--text-tertiary)">Current CTR: ${ctr.toFixed(1)}%</span>
+      ${milestoneHTML}
+      <a href="#" class="kpi-action-link" onclick="switchView('explore', 'keyword-opportunity'); return false;">Fix these ${zeroClickCount} rankings →</a>
+    </div>`;
+}
+
+/**
+ * Render the Untapped Potential card — elevated emotional anchor.
+ * 2-column span, larger type, human language, explanation of computation.
+ *
+ * @param {Object} opts
+ * @param {number} opts.potential - Additional visitors from near-miss optimization
+ * @param {number|null} opts.potentialDelta - Change from previous period (absolute number, not %)
+ * @param {number} opts.nearMissCount - Count of keywords positioned 4–10 feeding the calculation
+ * @param {string} [opts.sparklineSVG] - Sparkline showing potential over time
+ * @returns {string} HTML
+ */
+export function renderUntappedPotentialCard(opts) {
+  const { potential = 0, potentialDelta, nearMissCount = 0, sparklineSVG } = opts;
+
+  // Delta as absolute number, not percentage
+  let deltaHTML = '';
+  if (potentialDelta != null && potentialDelta !== 0) {
+    const isGrowing = potentialDelta > 0;
+    // Growing potential = more opportunities accumulating (neutral/amber, not red)
+    // Shrinking = keywords improving into top 3 (green, positive)
+    const arrow = isGrowing ? '↑' : '↓';
+    const text = isGrowing
+      ? `${arrow} ${potentialDelta} more than last week`
+      : `${arrow} ${Math.abs(potentialDelta)} fewer than last week`;
+    deltaHTML = `<span class="kpi-delta ${isGrowing ? 'neutral' : 'positive'}" title="This number grows when keywords approach the top 3, and shrinks when you optimize them into top positions.">${text}</span>`;
+  }
+
+  const sparklineHTML = sparklineSVG || '';
+
+  return `
+    <div class="kpi-card kpi-card-untapped" title="Additional people who would find you if your near-miss keywords reached the top 3">
+      <span class="kpi-value kpi-value-hero">+${potential.toLocaleString()}</span>
+      ${deltaHTML}
+      ${sparklineHTML}
+      <span class="kpi-label kpi-label-hero">People you could be reaching</span>
+      <span class="kpi-sublabel kpi-explanation">If your ${nearMissCount} near-miss keywords reached the top 3, +${potential.toLocaleString()} more people would find you each week.</span>
+      <a href="#" class="kpi-action-link" onclick="switchView('explore', 'keyword-opportunity'); return false;">See these ${nearMissCount} keywords →</a>
+    </div>`;
+}
+
+/**
+ * Render the Weekly Mission Card — replaces "What to Fix Next" on Pulse.
+ * Shows one task at a time, scoped to a weekly goal of 3 tasks.
+ * Includes inline expansion for full task detail.
+ *
+ * @param {Object} opts
+ * @param {Object} opts.task - Current mission task from ranked priorities
+ * @param {number} opts.weekIndex - 1-based index of this task in the week (1 of 3)
+ * @param {number} opts.weekTotal - Total tasks for this week (usually 3)
+ * @param {number} opts.weekCompleted - Tasks already completed this week
+ * @param {boolean} opts.weekDone - True if all weekly tasks are completed
+ * @param {number} opts.totalImpactLow - Sum of low estimates for completed tasks
+ * @param {number} opts.totalImpactHigh - Sum of high estimates for completed tasks
+ * @returns {string} HTML
+ */
+export function renderWeeklyMissionCard(opts) {
+  const {
+    task, weekIndex = 1, weekTotal = 3, weekCompleted = 0,
+    weekDone = false, totalImpactLow = 0, totalImpactHigh = 0
+  } = opts;
+
+  // Week complete state
+  if (weekDone) {
+    return `
+    <section class="weekly-mission weekly-mission-complete">
+      <div class="wm-header">
+        <span class="wm-badge wm-badge-complete">Week complete</span>
+      </div>
+      <div class="wm-body">
+        <p class="wm-complete-message">${weekCompleted} tasks completed this week. Estimated impact: +${totalImpactLow}–${totalImpactHigh} additional clicks recovering over the next 2–4 weeks.</p>
+        <a href="#" class="wm-action-link" onclick="switchView('action'); return false;">Preview next week's priorities →</a>
+      </div>
+    </section>`;
+  }
+
+  if (!task) return '';
+
+  // Effort in human terms
+  const effortTime = _humanizeEffort(task.effortTime);
+
+  // Impact as range (±30%)
+  const impactBase = Math.round(task.estimatedImpact || 0);
+  const impactLow = Math.max(1, Math.round(impactBase * 0.7));
+  const impactHigh = Math.round(impactBase * 1.3);
+  const impactStr = impactBase > 0 ? `+${impactLow}–${impactHigh} clicks` : 'Improved visibility';
+
+  // Confidence label
+  const confidence = task.confidence || (task.dataSource === 'computed' ? 'High' : 'Moderate');
+  const confidenceLabel = typeof confidence === 'string'
+    ? confidence.charAt(0).toUpperCase() + confidence.slice(1) + ' confidence'
+    : confidence >= 0.7 ? 'High confidence' : confidence >= 0.4 ? 'Moderate confidence' : 'Exploratory';
+
+  // Build step list from task actions
+  const steps = (task.actions || []).map((a, i) =>
+    `<li class="wm-step" data-step="${i + 1}"><span class="wm-step-num">${i + 1}</span> ${esc(typeof a === 'string' ? a : a.text || a.description || '')}</li>`
+  ).join('');
+
+  // Page list
+  const pages = (task.pageDetails || []).slice(0, 5).map(p =>
+    `<a href="${esc(p.url || p.path || '')}" target="_blank" class="wm-page-link">${esc(p.path || p.url || '')}</a>`
+  ).join('');
+
+  // Reversibility warning
+  const reversibilityHTML = task.reversibility
+    ? `<div class="wm-warning">⚠️ ${esc(task.reversibility)}</div>`
+    : '';
+
+  return `
+    <section class="weekly-mission" data-task-id="${esc(task.id)}">
+      <div class="wm-header">
+        <span class="wm-badge">${weekIndex} of ${weekTotal} this week</span>
+        <div class="wm-progress-dots">
+          ${Array.from({ length: weekTotal }, (_, i) =>
+            `<span class="wm-dot ${i < weekCompleted ? 'wm-dot-done' : i === weekCompleted ? 'wm-dot-active' : ''}"></span>`
+          ).join('')}
+        </div>
+      </div>
+      <div class="wm-body">
+        <h3 class="wm-title">${esc(task.title)}</h3>
+        <div class="wm-meta">
+          <span class="wm-meta-item" title="Estimated time">⏱ ${effortTime}</span>
+          <span class="wm-meta-item" title="Estimated impact">📈 Estimated ${impactStr}</span>
+          <span class="wm-meta-item" title="${esc(confidenceLabel)}">${confidence === 'High' || confidence >= 0.7 ? '🎯' : '🔍'} ${confidenceLabel}</span>
+        </div>
+        <button class="wm-start-btn" onclick="expandWeeklyMission('${esc(task.id)}')" id="wm-start-${esc(task.id)}">Start this task</button>
+      </div>
+      <!-- Inline expansion (hidden by default, shown on Start click) -->
+      <div class="wm-expansion" id="wm-expand-${esc(task.id)}" style="display:none;">
+        <div class="wm-expansion-inner">
+          <p class="wm-why">${esc(task.why || '')}</p>
+          ${pages ? `<div class="wm-pages"><strong>Pages affected:</strong> ${pages}</div>` : ''}
+          ${reversibilityHTML}
+          ${steps ? `<ol class="wm-steps">${steps}</ol>` : ''}
+          <button class="wm-complete-btn" onclick="completeWeeklyMission('${esc(task.id)}')">Mark complete ✓</button>
+        </div>
+      </div>
+    </section>`;
+}
+
+/** Convert effort strings to human-friendly format */
+function _humanizeEffort(effortTime) {
+  if (!effortTime) return 'About 30 minutes';
+  const str = String(effortTime).toLowerCase();
+  if (str.includes('15') || str.includes('quick')) return 'About 15 minutes';
+  if (str.includes('30')) return 'About 30 minutes';
+  if (str.includes('1') && str.includes('hour')) return 'About an hour';
+  if (str.includes('2') && str.includes('hour')) return 'About 2 hours';
+  if (str.includes('60') || str.includes('1h')) return 'About an hour';
+  if (str.includes('day') || str.includes('week') || str.includes('month')) return 'Multi-session task';
+  return `About ${effortTime}`;
 }
 
 export function renderPriorityCard(p, index, compressed = false) {

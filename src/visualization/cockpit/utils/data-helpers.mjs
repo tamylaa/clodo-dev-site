@@ -105,6 +105,11 @@ export function buildClientDataJSON(d) {
     timeContext: d.timeContext || null,
     periodKPIs: d.periodKPIs || null,
     diagnosis: d.diagnosis || null,
+    // ── New Pulse card data ─────────────────────────────────
+    page1ZeroClickCount: d.page1ZeroClickCount || 0,
+    nearMissCount: d.nearMissCount || 0,
+    weeklyAggregates: d.weeklyAggregates || [],
+    siteTier: d.siteTier || 'nascent',
   };
   return JSON.stringify(payload).replace(/<\//g, '<\\/');
 }

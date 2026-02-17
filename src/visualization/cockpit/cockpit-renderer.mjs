@@ -35,6 +35,7 @@ import { extractKPIs, computeProgress, computeKPITrend, computeWoWDeltas } from 
 import { computeGeoOpportunities, generateGeoRecommendation } from './utils/geo-analyzer.mjs';
 import { buildTimeContext, computePeriodKPIs } from './utils/time-context.mjs';
 import { diagnose, extractDiagnosticSignals } from '../../analysis/diagnostic-engine.mjs';
+import { assignTier, computeWeeklyAggregates } from './utils/milestone-tiers.mjs';
 
 // Impact tracking for measurement feedback loop
 import { generateCheckIns } from '../../feedback/impact-tracker.mjs';
@@ -216,6 +217,25 @@ export function renderCockpit(analyticsData = {}) {
   // ── Geo opportunity scoring ─────────────────────────────────────
   const geoOpportunities = computeGeoOpportunities(geoData);
 
+  // ── Page-1 zero-click keywords (for Unconverted Rankings card) ──
+  const scatterPoints = scatterData?.points || scatterData || [];
+  const page1ZeroClicks = Array.isArray(scatterPoints)
+    ? scatterPoints.filter(p => p.y <= 10 && (p.clicks === 0 || p.x >= 5))
+    : [];
+  const page1ZeroClickCount = page1ZeroClicks.length;
+
+  // ── Near-miss keywords (position 4–10 for Untapped Potential) ───
+  const nearMissKeywords = Array.isArray(scatterPoints)
+    ? scatterPoints.filter(p => p.y >= 4 && p.y <= 10)
+    : [];
+  const nearMissCount = nearMissKeywords.length;
+
+  // ── Weekly aggregates for KPI sparklines ────────────────────────
+  const weeklyAggregates = computeWeeklyAggregates(kpiTrend, 8);
+
+  // ── Site performance tier (for milestone computation) ───────────
+  const siteTier = assignTier(periodKPIs?.impressions || kpis.impressions || 0);
+
   return buildCockpitHTML({
     health, kpis, ranked, quickWins, progress, meta,
     allInsights, aiRecs, recStatusMap,
@@ -250,7 +270,12 @@ export function renderCockpit(analyticsData = {}) {
     periodKPIs: periodKPIs || null,
     diagnosis: diagnosis || null,
     // ── Site Health composite ───────────────────────────────────
-    siteHealth: siteHealth || null
+    siteHealth: siteHealth || null,
+    // ── New Pulse card data ─────────────────────────────────────
+    page1ZeroClickCount,
+    nearMissCount,
+    weeklyAggregates,
+    siteTier
   });
 }
 

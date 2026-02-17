@@ -23,10 +23,14 @@ import {
 } from '../utils/data-helpers.mjs';
 import {
   renderKPICard,
+  renderUnconvertedRankingsCard,
+  renderUntappedPotentialCard,
+  renderWeeklyMissionCard,
   renderPriorityCard,
 } from '../utils/component-renderers.mjs';
 import { renderPulseLede } from './pulse-lede.mjs';
 import { renderSiteHealthCard } from '../utils/site-health-scorer.mjs';
+import { getNextMilestone, renderSparklineSVG } from '../utils/milestone-tiers.mjs';
 
 export function buildPulseView(d) {
   const {
@@ -57,6 +61,11 @@ export function buildPulseView(d) {
     diagnosis,
     // Site Health composite score
     siteHealth,
+    // New Pulse card data
+    page1ZeroClickCount = 0,
+    nearMissCount = 0,
+    weeklyAggregates = [],
+    siteTier = 'nascent',
   } = d;
 
   // Top 3 priorities for display
@@ -78,6 +87,36 @@ export function buildPulseView(d) {
   // Use period-scoped KPIs for Pulse display (unified time window)
   const pk = periodKPIs || kpis;
 
+  // ── Build sparklines from weekly aggregates ──────────────────────
+  const clicksSparkline = renderSparklineSVG(
+    weeklyAggregates.map(w => w.clicks),
+    { color: 'var(--accent)', highlightColor: 'var(--accent)' }
+  );
+  const impressionsSparkline = renderSparklineSVG(
+    weeklyAggregates.map(w => w.impressions),
+    { color: 'var(--accent)', highlightColor: 'var(--accent)' }
+  );
+  const ctrSparkline = renderSparklineSVG(
+    weeklyAggregates.map(w => w.ctr),
+    { color: 'var(--sev-medium)', highlightColor: 'var(--sev-medium)' }
+  );
+  const positionSparkline = renderSparklineSVG(
+    weeklyAggregates.filter(w => w.position != null).map(w => w.position),
+    { color: 'var(--accent)', highlightColor: 'var(--accent)', lowerBetter: true }
+  );
+  const potentialSparkline = ''; // Potential is computed, not tracked historically yet
+
+  // ── Compute dynamic milestones per card ──────────────────────────
+  const clicksMilestone = getNextMilestone('clicks', pk.clicks, siteTier);
+  const impressionsMilestone = getNextMilestone('impressions', pk.impressions, siteTier);
+  const ctrMilestone = getNextMilestone('ctr', pk.ctr, siteTier);
+  const positionMilestone = getNextMilestone('position', pk.position || 0, siteTier);
+
+  // ── Weekly Mission: select up to 3 weekly-achievable tasks ───────
+  const WEEKLY_MAX_HOURS = 4;
+  const weeklyMissionTasks = _selectWeeklyTasks(ranked, WEEKLY_MAX_HOURS);
+  const weekState = _getWeekState(); // from localStorage (rendered server-side with defaults)
+
   // ─ LAYER 1: The 5-Second Scan ─
   const pulseLayer1 = `
   <!-- ─── LAYER 1: The 5-Second Scan ─── -->
@@ -97,13 +136,51 @@ export function buildPulseView(d) {
   <div class="kpi-section">
     <h3 class="kpi-section-heading">Organic Search <span class="kpi-section-period">${timeContext?.label || 'Last 7 days'}</span></h3>
     <section class="kpi-strip" id="pulse-kpi-strip">
-      ${renderKPICard('People Who Chose You', pk.clicks, pk.clicksDelta, '', 'People who clicked your search result instead of competitors. Good: 50+ daily. Moves when: titles and descriptions match what searchers expect to find.')}
-      ${renderKPICard('People Who Saw You', pk.impressions?.toLocaleString() || '0', pk.impressionsDelta, '', 'People who saw your result while searching. Good: 1,000+ daily for established sites. Moves when: you rank higher for relevant searches.', '', "switchView('explore', 'traffic-trend')")}
-      ${renderKPICard('Chose You Rate', formatCTR(pk.ctr), pk.ctrDelta, '', 'How often people who see your result actually click it. Industry average for informational content: 2–5%. Yours: ' + (pk.ctr || 0).toFixed(1) + '%. Moves when: you rewrite titles and descriptions to match what searchers expect.', '', "switchView('explore', 'traffic-trend')")}
-      ${renderKPICard('How Visible', pk.position ? pk.position.toFixed(1) : '—', pk.positionDelta, 'lower-better', 'Your average position across all searches. Good: below 3.0 (top 3 results). Moves when: content quality and backlinks improve.')}
-      ${pk.potential > 0 ? renderKPICard('Untapped Potential', '+' + pk.potential, null, '', 'Additional people who would choose you if your almost-top-3 keywords reached the top. Good: any positive number. Moves when: you optimize those near-miss keywords.') : ''}
+      ${renderKPICard({
+        label: 'People Who Chose You',
+        value: pk.clicks,
+        delta: pk.clicksDelta,
+        sparklineSVG: clicksSparkline,
+        milestoneText: clicksMilestone?.label || null,
+        context: 'People who clicked your search result instead of competitors.',
+        actionText: 'See which pages earned these clicks →',
+        actionOnClick: "switchView('explore', 'traffic-trend')"
+      })}
+      ${renderKPICard({
+        label: 'People Who Saw You',
+        value: pk.impressions?.toLocaleString() || '0',
+        delta: pk.impressionsDelta,
+        sparklineSVG: impressionsSparkline,
+        milestoneText: impressionsMilestone?.label || null,
+        context: 'People who saw your result while searching.',
+        actionText: 'See which searches showed you →',
+        actionOnClick: "switchView('explore', 'traffic-trend')"
+      })}
+      ${renderUnconvertedRankingsCard({
+        zeroClickCount: page1ZeroClickCount,
+        ctr: pk.ctr || 0,
+        sparklineSVG: ctrSparkline,
+        milestoneText: ctrMilestone?.label || null
+      })}
+      ${renderKPICard({
+        label: 'How Visible',
+        value: pk.position ? pk.position.toFixed(1) : '—',
+        delta: pk.positionDelta,
+        modifier: 'lower-better',
+        sparklineSVG: positionSparkline,
+        milestoneText: positionMilestone?.label || null,
+        context: 'Your average position across all searches.',
+        actionText: 'See your top-ranked searches →',
+        actionOnClick: "switchView('explore', 'keyword-opportunity')"
+      })}
       ${renderSiteHealthCard(siteHealth, ranked)}
     </section>
+    ${pk.potential > 0 ? renderUntappedPotentialCard({
+      potential: pk.potential,
+      potentialDelta: null,
+      nearMissCount: nearMissCount,
+      sparklineSVG: potentialSparkline
+    }) : ''}
   </div>
 
   ${siteStats.cfVisitors > 0 ? `
@@ -152,11 +229,20 @@ export function buildPulseView(d) {
   <!-- Mini Trend Chart Container (hidden initially, shown after loading) -->
   <div id="mini-trend-container" style="display: none;">
     <section class="mini-trend-section">
+      <div class="mini-trend-header">
+        <span class="mini-trend-title">Traffic Trend</span>
+        <div class="chart-range-selector" id="chart-range-selector">
+          <button class="range-btn${kpiTrend.days.length <= 7 ? ' active' : ''}" data-range="7" onclick="setChartRange(7)">7d</button>
+          <button class="range-btn${kpiTrend.days.length > 7 && kpiTrend.days.length <= 28 ? ' active' : ''}" data-range="28" onclick="setChartRange(28)">28d</button>
+          <button class="range-btn${kpiTrend.days.length > 28 && kpiTrend.days.length <= 57 ? ' active' : ''}" data-range="57" onclick="setChartRange(57)">57d</button>
+          <button class="range-btn${kpiTrend.days.length > 57 ? ' active' : ''}" data-range="${kpiTrend.days.length}" onclick="setChartRange(${kpiTrend.days.length})">All</button>
+        </div>
+      </div>
       <div class="mini-trend-chart" id="mini-trend-chart"></div>
       <div class="mini-trend-legend">
-        <span class="mtl-item"><span class="mtl-dot" style="background:var(--accent)"></span> Clicks</span>
-        <span class="mtl-item"><span class="mtl-dot" style="background:var(--sev-medium)"></span> Impressions ÷10</span>
-        <span class="mtl-item mtl-period">${kpiTrend.days.length} days</span>
+        <span class="mtl-item"><span class="mtl-dot" style="background:var(--accent)"></span> Clicks (left)</span>
+        <span class="mtl-item"><span class="mtl-dot" style="background:var(--sev-medium)"></span> Impressions (right)</span>
+        <span class="mtl-item mtl-period" id="chart-day-count">${kpiTrend.days.length} days</span>
       </div>
     </section>
   </div>` : ''}
@@ -164,11 +250,11 @@ export function buildPulseView(d) {
   <!-- Week-over-Week Comparison -->
   ${wowDeltas ? buildWowStrip(wowDeltas) : ''}
 
-  <!-- Top Priority -->
-  <section class="priorities">
+  <!-- Weekly Mission -->
+  <section class="priorities" id="weekly-mission-section">
     <h2 class="section-heading">
-      What to Fix Next
-      <span class="help-text">${ranked.length} opportunities — ranked by how many more people will choose you</span>
+      This Week's Mission
+      <span class="help-text">Focus on one task at a time — 3 per week</span>
     </h2>
     ${ranked.length === 0 ? '<div class="empty-state-card"><span class="empty-icon">🎉</span><p>No gaps found — people searching for what you offer are finding you and clicking through. Keep doing what you\'re doing.</p></div>' : ''}
     
@@ -190,9 +276,17 @@ export function buildPulseView(d) {
       </div>
     </div>
     
-    <!-- Priority Cards Container (hidden initially, shown after loading) -->
+    <!-- Weekly Mission Card (hidden initially, shown after loading) -->
     <div id="priority-cards-container" style="display: none;">
-      ${ranked.length > 0 ? renderPriorityCard(ranked[0], 0, true) : ''}
+      ${weeklyMissionTasks.length > 0 ? renderWeeklyMissionCard({
+        task: weeklyMissionTasks[weekState.currentIndex] || weeklyMissionTasks[0],
+        weekIndex: weekState.currentIndex + 1,
+        weekTotal: weeklyMissionTasks.length,
+        weekCompleted: weekState.completed,
+        weekDone: weekState.completed >= weeklyMissionTasks.length,
+        totalImpactLow: weekState.totalImpactLow,
+        totalImpactHigh: weekState.totalImpactHigh
+      }) : (ranked.length > 0 ? renderPriorityCard(ranked[0], 0, true) : '')}
     </div>
   </section>
 
@@ -233,18 +327,10 @@ export function buildPulseView(d) {
     `).join('')}
   </section>` : ''}
 
-  <!-- Progress — Ambient Indicator -->
+  <!-- Progress — Ambient (weekly-scoped, not full backlog) -->
   <section class="progress-ambient">
-    <a href="#view-action" class="progress-link" onclick="switchView('action', 'filter-ready')">
-      <div class="progress-bar-mini">
-        <div class="progress-bar-bg">
-          <div class="progress-bar-fill" style="width:${Math.round((completedCount / (readyCount + activeCount + completedCount)) * 100) || 0}%"></div>
-        </div>
-        <span class="progress-pct">${Math.round((completedCount / (readyCount + activeCount + completedCount)) * 100) || 0}%</span>
-      </div>
-      <div class="progress-numbers">
-        ${completedCount}/${readyCount + activeCount + completedCount} priorities →
-      </div>
+    <a href="#view-action" class="progress-link" onclick="switchView('action')">
+      View all ${ranked.length} opportunities in Action tab →
     </a>
   </section>
 
@@ -508,4 +594,75 @@ function buildContentHealth(contentAudit, contentRewrites, contentIssueCount) {
         <!-- Trimmed for brevity - full content in original file -->
       </div>
     </details>`;
+}
+
+// ─────────────────────────────────────────────────────────────
+// Weekly Mission Helpers
+// ─────────────────────────────────────────────────────────────
+
+/**
+ * Select up to 3 tasks from ranked priorities that fit a weekly time budget.
+ * Excludes tasks with very long time estimates (multi-week/month scope).
+ *
+ * @param {Array} ranked - Ranked priority list
+ * @param {number} maxHours - Maximum combined hours for the week
+ * @returns {Array} Up to 3 tasks
+ */
+function _selectWeeklyTasks(ranked, maxHours = 4) {
+  if (!ranked || ranked.length === 0) return [];
+
+  const candidates = ranked.filter(r => {
+    // Exclude completed/dismissed
+    if (r.status === 'completed' || r.status === 'dismissed') return false;
+    // Exclude tasks with very long effort (multi-week or month)
+    const time = String(r.effortTime || '').toLowerCase();
+    if (time.includes('month') || time.includes('week') || time.includes('ongoing')) return false;
+    return true;
+  });
+
+  // Pick top 3 that fit within the weekly budget
+  const selected = [];
+  let totalMinutes = 0;
+  const budgetMinutes = maxHours * 60;
+
+  for (const task of candidates) {
+    if (selected.length >= 3) break;
+    const minutes = _parseMinutes(task.effortTime);
+    if (totalMinutes + minutes <= budgetMinutes) {
+      selected.push(task);
+      totalMinutes += minutes;
+    }
+  }
+
+  // If we couldn't fit 3, just take the top ones regardless
+  if (selected.length === 0 && candidates.length > 0) {
+    return candidates.slice(0, 3);
+  }
+
+  return selected;
+}
+
+/** Parse effort time string to approximate minutes */
+function _parseMinutes(effortTime) {
+  if (!effortTime) return 30;
+  const str = String(effortTime).toLowerCase();
+  const numMatch = str.match(/(\d+)/);
+  const num = numMatch ? parseInt(numMatch[1]) : 30;
+  if (str.includes('hour')) return num * 60;
+  if (str.includes('min')) return num;
+  if (str.includes('day')) return num * 480;
+  return num;
+}
+
+/**
+ * Get weekly mission state — returns defaults for server-side rendering.
+ * Client-side JavaScript will hydrate from localStorage.
+ */
+function _getWeekState() {
+  return {
+    currentIndex: 0,
+    completed: 0,
+    totalImpactLow: 0,
+    totalImpactHigh: 0
+  };
 }

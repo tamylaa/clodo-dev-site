@@ -299,7 +299,7 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
 /* KPI strip */
 .kpi-strip {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: var(--space-sm);
   margin-bottom: var(--space-xl);
 }
@@ -313,9 +313,246 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
 .kpi-value { display: block; font-size: 1.25rem; font-weight: 700; color: var(--text-primary); }
 .kpi-label { display: block; font-size: var(--text-xs); color: var(--text-tertiary); margin-top: 2px; }
 .kpi-sublabel { display: block; font-size: 0.65rem; color: var(--text-tertiary); margin-top: 1px; font-weight: 500; }
-.kpi-delta { font-size: var(--text-xs); font-weight: 600; margin-left: 4px; }
+.kpi-delta { display: block; font-size: var(--text-xs); font-weight: 600; margin-top: 2px; }
 .kpi-delta.positive { color: var(--success); }
 .kpi-delta.negative { color: var(--sev-critical); }
+.kpi-delta.neutral { color: var(--sev-medium); }
+
+/* ── KPI Card Sparkline ────────────────────────────────────────── */
+.kpi-sparkline { display: block; margin: 4px auto 2px; }
+
+/* ── KPI Card Milestone ────────────────────────────────────────── */
+.kpi-milestone {
+  display: block;
+  font-size: 0.6rem;
+  color: var(--accent);
+  margin-top: 4px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+/* ── KPI Card Action Link ──────────────────────────────────────── */
+.kpi-action-link {
+  display: block;
+  font-size: 0.6rem;
+  color: var(--accent);
+  text-decoration: none;
+  margin-top: 6px;
+  font-weight: 500;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.kpi-card:hover .kpi-action-link { opacity: 1; }
+.kpi-action-link:hover { text-decoration: underline; }
+
+/* ── Unconverted Rankings (CTR) Card — Amber Treatment ─────────── */
+.kpi-card-amber {
+  border-left: 3px solid var(--sev-medium);
+  background: color-mix(in srgb, var(--sev-medium) 4%, var(--bg-card));
+}
+.kpi-card-amber .kpi-value { color: var(--sev-medium); }
+.kpi-card-amber .kpi-action-link { opacity: 1; color: var(--sev-medium); }
+
+/* ── Untapped Potential — Elevated Anchor Card ─────────────────── */
+.kpi-card-untapped {
+  grid-column: span 2;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 6%, var(--bg-card)), var(--bg-card));
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--border));
+  text-align: left;
+  padding: var(--space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.kpi-value-hero { font-size: 2rem !important; font-weight: 800 !important; color: var(--accent) !important; }
+.kpi-label-hero { font-size: var(--text-sm) !important; color: var(--text-secondary) !important; font-weight: 600 !important; }
+.kpi-explanation {
+  font-size: 0.7rem !important;
+  color: var(--text-tertiary) !important;
+  line-height: 1.5 !important;
+  margin-top: 4px !important;
+}
+.kpi-card-untapped .kpi-action-link {
+  opacity: 1;
+  font-size: 0.72rem;
+  margin-top: 8px;
+}
+.kpi-card-untapped .kpi-delta { font-size: 0.72rem; }
+
+/* ── Weekly Mission Card ───────────────────────────────────────── */
+.weekly-mission {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-lg);
+  margin-bottom: var(--space-md);
+  transition: box-shadow 0.2s;
+}
+.weekly-mission:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.06); }
+
+.wm-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--space-md);
+}
+.wm-badge {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-card));
+  padding: 3px 10px;
+  border-radius: 12px;
+}
+.wm-badge-complete {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 10%, var(--bg-card));
+}
+.wm-progress-dots { display: flex; gap: 6px; }
+.wm-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--bg-inset);
+  transition: background 0.3s;
+}
+.wm-dot-done { background: var(--success); }
+.wm-dot-active { background: var(--accent); }
+
+.wm-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0 0 8px 0;
+}
+.wm-meta {
+  display: flex;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-md);
+}
+.wm-meta-item {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+.wm-start-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 20px;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: var(--radius-md);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.wm-start-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(59,130,246,0.25);
+}
+
+/* Weekly Mission — Expansion Panel */
+.wm-expansion {
+  border-top: 1px solid var(--border);
+  margin-top: var(--space-md);
+  padding-top: var(--space-md);
+  animation: wm-expand 0.3s ease;
+}
+@keyframes wm-expand {
+  from { opacity: 0; max-height: 0; }
+  to { opacity: 1; max-height: 800px; }
+}
+.wm-expansion-inner { padding: 0 var(--space-sm); }
+.wm-why {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  line-height: 1.6;
+  margin: 0 0 var(--space-md) 0;
+}
+.wm-pages {
+  font-size: 0.8rem;
+  margin-bottom: var(--space-sm);
+}
+.wm-page-link {
+  display: inline-block;
+  color: var(--accent);
+  text-decoration: none;
+  font-size: 0.75rem;
+  margin-right: 8px;
+}
+.wm-page-link:hover { text-decoration: underline; }
+.wm-warning {
+  font-size: 0.8rem;
+  color: var(--sev-medium);
+  background: color-mix(in srgb, var(--sev-medium) 8%, var(--bg-card));
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  margin-bottom: var(--space-sm);
+}
+.wm-steps {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space-md) 0;
+  counter-reset: wm-step;
+}
+.wm-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 0;
+  font-size: 0.85rem;
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--bg-inset);
+}
+.wm-step:last-child { border-bottom: none; }
+.wm-step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px; height: 22px;
+  background: var(--accent);
+  color: #fff;
+  border-radius: 50%;
+  font-size: 0.7rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.wm-complete-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 20px;
+  background: var(--success);
+  color: #fff;
+  border: none;
+  border-radius: var(--radius-md);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.15s;
+}
+.wm-complete-btn:hover { transform: translateY(-1px); }
+
+/* Weekly Mission — Complete State */
+.weekly-mission-complete {
+  border-color: color-mix(in srgb, var(--success) 30%, var(--border));
+  background: color-mix(in srgb, var(--success) 3%, var(--bg-card));
+}
+.wm-complete-message {
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  line-height: 1.6;
+  margin: 0 0 var(--space-sm) 0;
+}
+.wm-action-link {
+  font-size: 0.8rem;
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 500;
+}
+.wm-action-link:hover { text-decoration: underline; }
 
 /* ── KPI Section Headings ──────────────────────────────────────── */
 .kpi-section { margin-bottom: var(--space-lg); }
@@ -568,6 +805,44 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
+}
+.mini-trend-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-xs);
+}
+.mini-trend-title {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  letter-spacing: 0.02em;
+}
+.chart-range-selector {
+  display: flex;
+  gap: 2px;
+  background: var(--bg-body);
+  border-radius: var(--radius-sm);
+  padding: 2px;
+}
+.range-btn {
+  background: none;
+  border: none;
+  padding: 2px 8px;
+  font-size: 0.65rem;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.range-btn:hover {
+  color: var(--text-secondary);
+  background: var(--bg-card);
+}
+.range-btn.active {
+  background: var(--accent);
+  color: #fff;
 }
 .mini-trend-chart {
   margin-bottom: 2px;
@@ -2619,7 +2894,8 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
 
 /* ── Tablet breakpoint ── */
 @media (max-width: 1024px) {
-  .kpi-strip { grid-template-columns: repeat(2, 1fr); }
+  .kpi-strip { grid-template-columns: repeat(3, 1fr); }
+  .kpi-card-untapped { grid-column: span 2; }
   .ai-forecast-grid { grid-template-columns: repeat(2, 1fr); }
   .ai-rewrites-grid { grid-template-columns: 1fr; }
   .ca-grid { grid-template-columns: 1fr; }
@@ -2632,6 +2908,9 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
   /* Only content layout overrides here */
   .kpi-strip { grid-template-columns: repeat(2, 1fr); }
   .kpi-strip-compact { grid-template-columns: 1fr; }
+  .kpi-card-untapped { grid-column: span 2; }
+  .kpi-value-hero { font-size: 1.5rem !important; }
+  .wm-meta { flex-direction: column; gap: 4px; }
   .health-breakdown { grid-template-columns: 1fr; }
   .pulse-hero { flex-direction: column-reverse; align-items: center; text-align: center; gap: var(--space-md); }
   .priority-card { flex-direction: column; }
