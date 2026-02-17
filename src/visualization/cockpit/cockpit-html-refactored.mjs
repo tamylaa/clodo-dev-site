@@ -70,6 +70,27 @@ export function buildCockpitHTML(d) {
 
 <!-- Persistent Data Attribution Footer -->
 <footer class="data-attribution-footer" id="data-attribution-footer">
+  <!-- Mobile footer nav (visible ≤768px) -->
+  <nav class="footer-nav" role="navigation" aria-label="Primary navigation (mobile)">
+    <button class="nav-tab" data-view="pulse" role="tab" aria-selected="true">
+      <span class="nav-icon" aria-hidden="true">◎</span>
+      <span class="nav-label">Pulse</span>
+    </button>
+    <button class="nav-tab" data-view="action" role="tab" aria-selected="false">
+      <span class="nav-icon" aria-hidden="true">▶</span>
+      <span class="nav-label">Action</span>
+      <span id="action-notification-dot-footer" class="nav-notification-dot" style="display:none; position: absolute; top:6px; right:10px; width:6px; height:6px; background:var(--danger); border-radius:50%; border:1px solid var(--bg-card);"></span>
+    </button>
+    <button class="nav-tab" data-view="explore" role="tab" aria-selected="false">
+      <span class="nav-icon" aria-hidden="true">◈</span>
+      <span class="nav-label">Explore</span>
+    </button>
+    <button class="nav-tab" data-view="ai" role="tab" aria-selected="false">
+      <span class="nav-icon" aria-hidden="true">⬡</span>
+      <span class="nav-label">AI</span>
+    </button>
+  </nav>
+
   <button class="data-attribution-btn" onclick="toggleDataAttribution()" aria-label="Data sources and refresh info">
     <span class="data-attribution-icon">ⓘ</span>
   </button>

@@ -6415,21 +6415,28 @@ button:focus-visible {
 /* ════════════════════════════════════════════════════════════════ */
 
 @media (max-width: 768px) {
-  .topbar-nav {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    background: var(--bg-topbar);
-    border-top: 1px solid var(--border);
-    padding: var(--space-sm) var(--space-md);
-    z-index: 1100; /* ensure nav sits above attribution footer (1000) */
-    display: flex;
-    justify-content: space-around;
-    /* DEBUG: temporary visual aid so testers can see the mobile nav */
-    outline: 3px solid rgba(59,130,246,0.10);
-    box-shadow: 0 0 0 3px rgba(59,130,246,0.06) inset;
-  }
+  /* Hide topbar nav on mobile — footer contains the mobile tabs */
+  .topbar-nav { display: none; }
+
+  /* Footer becomes primary mobile nav container */
+  .data-attribution-footer { justify-content: space-between; padding: 8px 14px; z-index: 1100; }
+
+  .footer-nav { display: flex; gap: var(--space-sm); align-items: center; }
+  .footer-nav .nav-tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 6px 8px; border-radius: var(--radius-sm); background: transparent; border: none; min-width: 56px; position: relative; }
+  .footer-nav .nav-tab .nav-icon { font-size: 1rem; }
+  .footer-nav .nav-tab .nav-label { font-size: 0.65rem; color: var(--text-secondary); }
+  .footer-nav .nav-tab.active { background: transparent; color: var(--accent); }
+  .footer-nav .nav-tab:active { transform: translateY(1px); }
+
+  /* Keep attribution button compact on mobile */
+  .data-attribution-btn { padding: 6px; margin-left: 6px; }
+
+  /* Add safe bottom padding so content never hides behind footer */
+  body { padding-bottom: 120px; }
+
+  /* Ensure views don't get hidden behind footer */
+  .view { padding-bottom: var(--space-xl); }
+
 
   .nav-tab {
     flex: 1;

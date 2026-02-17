@@ -16,8 +16,11 @@ export function getNavigationCode() {
     });
     const el = document.getElementById('view-' + view);
     if (el) { el.classList.add('active'); el.removeAttribute('aria-hidden'); }
-    const tab = document.querySelector('.nav-tab[data-view="' + view + '"]');
-    if (tab) { tab.classList.add('active'); tab.setAttribute('aria-selected', 'true'); }
+    // Mark all matching nav buttons (header + footer) as active
+    document.querySelectorAll('.nav-tab[data-view="' + view + '"]').forEach(function(t) {
+      t.classList.add('active');
+      t.setAttribute('aria-selected', 'true');
+    });
 
     // Dismiss notification dot when Action tab is clicked
     if (view === 'action') {
@@ -189,9 +192,9 @@ export function getNavigationCode() {
     const hasNewRecommendations = currentIds.some(id => !viewedIds.includes(id));
     
     const dot = document.getElementById('action-notification-dot');
-    if (dot) {
-      dot.style.display = hasNewRecommendations ? 'block' : 'none';
-    }
+    const footerDot = document.getElementById('action-notification-dot-footer');
+    if (dot) { dot.style.display = hasNewRecommendations ? 'block' : 'none'; }
+    if (footerDot) { footerDot.style.display = hasNewRecommendations ? 'block' : 'none'; }
   };
 
   window.dismissActionNotification = function() {
