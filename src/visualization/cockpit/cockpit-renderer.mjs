@@ -30,6 +30,7 @@ import { buildCockpitHTML } from './cockpit-html-refactored.mjs';
 // Domain-specific computation modules
 import { rankPriorities, estimateInsightImpact, estimateInsightEffort, estimateEffortTime } from './utils/ranking-engine.mjs';
 import { computeHealthScore } from './utils/health-scorer.mjs';
+import { computeSiteHealth } from './utils/site-health-scorer.mjs';
 import { extractKPIs, computeProgress, computeKPITrend, computeWoWDeltas } from './utils/kpi-calculator.mjs';
 import { computeGeoOpportunities, generateGeoRecommendation } from './utils/geo-analyzer.mjs';
 import { buildTimeContext, computePeriodKPIs } from './utils/time-context.mjs';
@@ -109,6 +110,15 @@ export function renderCockpit(analyticsData = {}) {
 
   // ── Health score ────────────────────────────────────────────────────
   const health = computeHealthScore(consolidatedData, kpiData, allInsights, contentInsights, pageSpeed);
+
+  // ── Site Health composite score (CWV + technical + server) ─────────
+  const siteHealth = computeSiteHealth({
+    cwvScore: pageSpeed?.summary?.avgPerformanceScore ?? null,
+    criticalIssues: allInsights.filter(i => i.severity === 'critical').length,
+    highIssues: allInsights.filter(i => i.severity === 'high').length,
+    mediumIssues: allInsights.filter(i => i.severity === 'medium').length,
+    cacheHitRate: (consolidatedData?.summary?.cfCacheHitRate) ?? null
+  });
 
   // ── KPI summary ─────────────────────────────────────────────────────
   const kpis = extractKPIs(kpiData);
@@ -238,7 +248,9 @@ export function renderCockpit(analyticsData = {}) {
     // ── Diagnostic engine outputs ───────────────────────────
     timeContext: timeContext || null,
     periodKPIs: periodKPIs || null,
-    diagnosis: diagnosis || null
+    diagnosis: diagnosis || null,
+    // ── Site Health composite ───────────────────────────────────
+    siteHealth: siteHealth || null
   });
 }
 

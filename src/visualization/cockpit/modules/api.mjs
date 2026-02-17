@@ -68,19 +68,28 @@ export function getAPICode() {
   window.callAPI = callAPI;
 
   window.triggerRefresh = function() {
-    var btn = event?.target || document.querySelector('button[onclick*="triggerRefresh"]');
+    var btn = document.getElementById('refresh-btn') || event?.target?.closest?.('.icon-btn') || document.querySelector('button[onclick*="triggerRefresh"]');
+    var labelEl = btn ? btn.querySelector('.btn-label') : null;
+    var originalLabel = labelEl ? labelEl.textContent : null;
+    var startTime = Date.now();
+
     if (btn) {
       btn.disabled = true;
-      btn.dataset.originalText = btn.textContent;
-      btn.textContent = '⏳ Refreshing…';
+      btn.classList.add('refreshing');
+      if (labelEl) labelEl.textContent = 'Refreshing…';
     }
 
     fetch('/dashboard/trigger-analysis', { method: 'POST', headers: { 'Content-Type': 'application/json' } })
       .then(function(r) { return r.json(); })
       .then(function(result) {
         if (result.success) {
+          var elapsed = Math.round((Date.now() - startTime) / 1000);
+          var timeStr = elapsed < 2 ? 'just now' : elapsed + 's';
+          if (labelEl) labelEl.textContent = 'Updated ' + timeStr;
+          if (btn) btn.classList.remove('refreshing');
+          if (btn) btn.classList.add('refresh-done');
           window.showToast('✓ Data refreshed! Reloading…');
-          setTimeout(function() { location.reload(); }, 1500);
+          setTimeout(function() { location.reload(); }, 2000);
         } else {
           throw new Error(result.error || 'Failed to refresh data');
         }
@@ -89,7 +98,8 @@ export function getAPICode() {
         window.showToast('⚠️ Refresh failed: ' + err.message);
         if (btn) {
           btn.disabled = false;
-          btn.textContent = btn.dataset.originalText || '⟳';
+          btn.classList.remove('refreshing');
+          if (labelEl) labelEl.textContent = originalLabel || 'Refresh';
         }
       });
   };

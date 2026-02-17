@@ -26,6 +26,7 @@ import {
   renderPriorityCard,
 } from '../utils/component-renderers.mjs';
 import { renderPulseLede } from './pulse-lede.mjs';
+import { renderSiteHealthCard } from '../utils/site-health-scorer.mjs';
 
 export function buildPulseView(d) {
   const {
@@ -54,6 +55,8 @@ export function buildPulseView(d) {
     timeContext,
     periodKPIs,
     diagnosis,
+    // Site Health composite score
+    siteHealth,
   } = d;
 
   // Top 3 priorities for display
@@ -90,16 +93,36 @@ export function buildPulseView(d) {
   <!-- PulseLede: Headline + Diagnosis + Badge + Meta -->
   ${renderPulseLede({ diagnosis, timeContext, meta, periodKPIs: pk })}
 
-  <!-- KPI Strip (period-scoped) -->
-  <section class="kpi-strip" id="pulse-kpi-strip">
-    ${renderKPICard('People Who Chose You', pk.clicks, pk.clicksDelta, '', 'People who clicked your search result instead of competitors. Good: 50+ daily. Moves when: titles and descriptions match what searchers expect to find.')}
-    ${renderKPICard('People Who Saw You', pk.impressions?.toLocaleString() || '0', pk.impressionsDelta, '', 'People who saw your result while searching. Good: 1,000+ daily for established sites. Moves when: you rank higher for relevant searches.', '', "switchView('explore', 'traffic-trend')")}
-    ${renderKPICard('Chose You Rate', formatCTR(pk.ctr), pk.ctrDelta, '', 'How often people who see your result actually click it. Industry average for informational content: 2–5%. Yours: ' + (pk.ctr || 0).toFixed(1) + '%. Moves when: you rewrite titles and descriptions to match what searchers expect.', '', "switchView('explore', 'traffic-trend')")}
-    ${renderKPICard('How Visible', pk.position ? pk.position.toFixed(1) : '—', pk.positionDelta, 'lower-better', 'Your average position across all searches. Good: below 3.0 (top 3 results). Moves when: content quality and backlinks improve.')}
-    ${pk.potential > 0 ? renderKPICard('Untapped Potential', '+' + pk.potential, null, '', 'Additional people who would choose you if your almost-top-3 keywords reached the top. Good: any positive number. Moves when: you optimize those near-miss keywords.') : ''}
-    ${siteStats.cfVisitors > 0 ? renderKPICard('People Who Already Know You', siteStats.cfVisitors.toLocaleString(), null, '', 'People who came directly to your site or via referral links. Good: growing steadily. Moves when: your brand recognition and referral traffic increase.') : ''}
-    ${siteStats.cfCacheHitRate > 0 ? renderKPICard('Page Speed', (siteStats.cfCacheHitRate * 100).toFixed(0) + '%', null, '', 'How often your pages load instantly from cache. Good: 80%+. Moves when: you optimize caching and reduce server response time. Cache hit rate: ' + (siteStats.cfCacheHitRate * 100).toFixed(0) + '%', 'Cache hit rate') : ''}
-  </section>
+  <!-- KPI Strip — Organic Search (period-scoped) -->
+  <div class="kpi-section">
+    <h3 class="kpi-section-heading">Organic Search <span class="kpi-section-period">${timeContext?.label || 'Last 7 days'}</span></h3>
+    <section class="kpi-strip" id="pulse-kpi-strip">
+      ${renderKPICard('People Who Chose You', pk.clicks, pk.clicksDelta, '', 'People who clicked your search result instead of competitors. Good: 50+ daily. Moves when: titles and descriptions match what searchers expect to find.')}
+      ${renderKPICard('People Who Saw You', pk.impressions?.toLocaleString() || '0', pk.impressionsDelta, '', 'People who saw your result while searching. Good: 1,000+ daily for established sites. Moves when: you rank higher for relevant searches.', '', "switchView('explore', 'traffic-trend')")}
+      ${renderKPICard('Chose You Rate', formatCTR(pk.ctr), pk.ctrDelta, '', 'How often people who see your result actually click it. Industry average for informational content: 2–5%. Yours: ' + (pk.ctr || 0).toFixed(1) + '%. Moves when: you rewrite titles and descriptions to match what searchers expect.', '', "switchView('explore', 'traffic-trend')")}
+      ${renderKPICard('How Visible', pk.position ? pk.position.toFixed(1) : '—', pk.positionDelta, 'lower-better', 'Your average position across all searches. Good: below 3.0 (top 3 results). Moves when: content quality and backlinks improve.')}
+      ${pk.potential > 0 ? renderKPICard('Untapped Potential', '+' + pk.potential, null, '', 'Additional people who would choose you if your almost-top-3 keywords reached the top. Good: any positive number. Moves when: you optimize those near-miss keywords.') : ''}
+      ${renderSiteHealthCard(siteHealth)}
+    </section>
+  </div>
+
+  ${siteStats.cfVisitors > 0 ? `
+  <!-- KPI Strip — All Traffic Sources -->
+  <div class="kpi-section kpi-section-secondary">
+    <h3 class="kpi-section-heading">All Traffic Sources</h3>
+    <section class="kpi-strip kpi-strip-compact">
+      ${renderKPICard('People Who Already Know You', siteStats.cfVisitors.toLocaleString(), null, '', 'People who came directly to your site or via referral links. Good: growing steadily. Moves when: your brand recognition and referral traffic increase.')}
+      ${pk.clicks > 0 ? `<div class="kpi-card traffic-breakdown-card">
+        <span class="kpi-value">${(pk.clicks + siteStats.cfVisitors).toLocaleString()}</span>
+        <span class="kpi-label">Total Visitors</span>
+        <div class="traffic-breakdown">
+          <span class="tb-segment tb-organic" title="From search engines">Search: ${pk.clicks.toLocaleString()}</span>
+          <span class="tb-sep">·</span>
+          <span class="tb-segment tb-direct" title="Direct &amp; referral">Other: ${siteStats.cfVisitors.toLocaleString()}</span>
+        </div>
+      </div>` : ''}
+    </section>
+  </div>` : ''}
 
   <!-- Mini Trend Chart (always visible in Layer 1) -->
   ${kpiTrend?.hasData && kpiTrend.days.length >= 3 ? `

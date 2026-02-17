@@ -187,8 +187,9 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
 
 .topbar-right { display: flex; gap: var(--space-xs); align-items: center; }
 .icon-btn {
-  display: flex; align-items: center; justify-content: center;
-  width: 34px; height: 34px;
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 34px; height: 34px;
+  padding: 0 8px;
   border: 1px solid var(--border); border-radius: var(--radius-sm);
   background: var(--bg-card);
   color: var(--text-secondary);
@@ -196,6 +197,7 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
   cursor: pointer;
   text-decoration: none;
   transition: all 0.2s ease;
+  white-space: nowrap;
 }
 .icon-btn:hover { border-color: var(--border-focus); color: var(--accent); box-shadow: var(--shadow-glow); }
 
@@ -311,6 +313,69 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
 .kpi-delta { font-size: var(--text-xs); font-weight: 600; margin-left: 4px; }
 .kpi-delta.positive { color: var(--success); }
 .kpi-delta.negative { color: var(--sev-critical); }
+
+/* ── KPI Section Headings ──────────────────────────────────────── */
+.kpi-section { margin-bottom: var(--space-lg); }
+.kpi-section .kpi-strip { margin-bottom: 0; }
+.kpi-section-heading {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin: 0 0 var(--space-sm) 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+}
+.kpi-section-period {
+  font-weight: 400;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+.kpi-section-secondary {
+  padding-top: var(--space-md);
+  border-top: 1px dashed var(--border);
+}
+.kpi-strip-compact {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+/* ── Traffic Breakdown Card ────────────────────────────────────── */
+.traffic-breakdown {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 0.65rem;
+  color: var(--text-tertiary);
+}
+.tb-segment { font-weight: 500; }
+.tb-organic { color: var(--accent); }
+.tb-direct { color: var(--text-secondary); }
+.tb-sep { opacity: 0.5; }
+
+/* ── Site Health Card ──────────────────────────────────────────── */
+.site-health-card { text-align: left; position: relative; }
+.site-health-bars { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.sh-bar { display: flex; align-items: center; gap: 6px; }
+.sh-bar-label { font-size: 0.6rem; font-weight: 600; color: var(--text-tertiary); width: 36px; flex-shrink: 0; }
+.sh-bar-track { flex: 1; height: 4px; background: var(--bg-inset); border-radius: 2px; overflow: hidden; }
+.sh-bar-fill { height: 100%; border-radius: 2px; transition: width 0.6s ease; }
+
+/* ── Toolbar Button Labels ─────────────────────────────────────── */
+.icon-btn .btn-label {
+  font-size: 0.65rem;
+  font-weight: 500;
+  margin-left: 4px;
+  color: inherit;
+}
+.icon-btn .btn-icon { flex-shrink: 0; }
+
+/* ── Refresh Animation ─────────────────────────────────────────── */
+.icon-btn.refreshing .btn-icon { animation: spin 1s linear infinite; }
+.icon-btn.refresh-done { border-color: var(--success); color: var(--success); }
+.icon-btn.refresh-done .btn-label { color: var(--success); }
+@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
 /* ════════════════════════════════════════════════════════════════ */
 /* PERIOD TOGGLE                                                    */
@@ -2562,11 +2627,16 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
   .nav-tab { flex: 1; min-width: 0; text-align: center; font-size: 16px; }
   .nav-subtitle { display: none; }
   .kpi-strip { grid-template-columns: repeat(2, 1fr); }
+  .kpi-strip-compact { grid-template-columns: 1fr; }
   .health-breakdown { grid-template-columns: 1fr; }
   .pulse-hero { flex-direction: column-reverse; align-items: center; text-align: center; gap: var(--space-md); }
   .priority-card { flex-direction: column; }
   .pc-rank { display: none; }
   .pc-start { align-self: stretch; text-align: center; }
+
+  /* Hide toolbar text labels on mobile — keep icons only */
+  .icon-btn .btn-label { display: none; }
+  .icon-btn { padding: 0; width: 34px; }
 
   /* Pulse mobile enhancements */
   .narrative-block {

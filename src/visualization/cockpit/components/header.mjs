@@ -41,11 +41,11 @@ export function buildHeader(meta, aiEngineStatus) {
         ? '<span class="ai-status-dot ai-online" title="AI Engine connected via ' + esc(aiEngineStatus.connectionMethod || 'http') + '" role="status">⬡ AI</span>'
         : '<span class="ai-status-dot ai-offline" title="AI Engine offline" role="status">⬡ AI</span>'
     }
-    <button class="icon-btn" onclick="triggerContentCrawl()" title="Scan pages for SEO issues" aria-label="Scan pages">🔍</button>
-    <button class="icon-btn" onclick="triggerRefresh()" title="Pull fresh data & re-analyze" aria-label="Refresh data">⟳</button>
-    <button class="icon-btn" onclick="openExportMenu()" title="Export / Share" aria-label="Export">↗</button>
-    <button class="icon-btn" onclick="toggleCockpitTheme()" title="Toggle dark mode" aria-label="Toggle dark mode">◐</button>
-    <a href="/dashboard" class="icon-btn" title="Full dashboard (advanced)" aria-label="Full dashboard">⊞</a>
+    <button class="icon-btn" onclick="triggerContentCrawl()" title="Scan pages for SEO issues" aria-label="Scan pages"><span class="btn-icon">🔍</span><span class="btn-label">Scan</span></button>
+    <button class="icon-btn" id="refresh-btn" onclick="triggerRefresh()" title="Pull fresh data & re-analyze" aria-label="Refresh data"><span class="btn-icon">⟳</span><span class="btn-label">Refresh</span></button>
+    <button class="icon-btn" onclick="openExportMenu()" title="Export / Share" aria-label="Export"><span class="btn-icon">↗</span><span class="btn-label">Export</span></button>
+    <button class="icon-btn" onclick="toggleCockpitTheme()" title="Toggle dark mode" aria-label="Toggle dark mode"><span class="btn-icon">◐</span><span class="btn-label">Theme</span></button>
+    <a href="/dashboard" class="icon-btn" title="Full dashboard (advanced)" aria-label="Full dashboard"><span class="btn-icon">⊞</span><span class="btn-label">Dashboard</span></a>
   </div>
 </header>`;
 }
