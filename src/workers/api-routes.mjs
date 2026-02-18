@@ -516,6 +516,16 @@ export async function loadLatestAnalyticsData(env) {
     result.backlinkTrends = await env.KV_ANALYTICS.get('backlink-trends', 'json');
     result.contentBriefs = await env.KV_ANALYTICS.get('latest-content-briefs', 'json');
 
+    // Weekly mission state (cross-device sync)
+    try {
+      const now = new Date();
+      const day = now.getUTCDay();
+      const monday = new Date(now);
+      monday.setUTCDate(now.getUTCDate() - ((day + 6) % 7));
+      const weekKey = 'wm-week-' + monday.toISOString().slice(0, 10);
+      result.weeklyMissionState = await env.KV_HISTORY.get('weekly-mission:' + weekKey, 'json') || null;
+    } catch { result.weeklyMissionState = null; }
+
     // AI Engine status
     try {
       const { createAiEngineClient } = await import('../ai/ai-engine-client.mjs');

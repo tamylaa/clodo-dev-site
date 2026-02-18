@@ -79,6 +79,56 @@ export async function handleDashboardActions(request, env) {
       }
     }
 
+    // ── Weekly Mission State ─────────────────────────────────────────────
+
+    // GET /dashboard/weekly-mission/state — Load weekly mission state from KV
+    if (request.method === 'GET' && path === '/dashboard/weekly-mission/state') {
+      try {
+        const weekKey = _getWeekKeyServer();
+        const kvKey = `weekly-mission:${weekKey}`;
+        const state = await env.KV_HISTORY.get(kvKey, 'json');
+        return new Response(JSON.stringify({
+          success: true,
+          weekKey,
+          state: state || { completed: [], startedAt: {} }
+        }), { headers: { 'Content-Type': 'application/json' } });
+      } catch (err) {
+        return new Response(JSON.stringify({ success: false, error: err.message }), {
+          status: 500, headers: { 'Content-Type': 'application/json' }
+        });
+      }
+    }
+
+    // POST /dashboard/weekly-mission/state — Save/merge weekly mission state to KV
+    if (path === '/dashboard/weekly-mission/state') {
+      try {
+        const body = await request.json().catch(() => ({}));
+        const weekKey = body.weekKey || _getWeekKeyServer();
+        const kvKey = `weekly-mission:${weekKey}`;
+        const existing = await env.KV_HISTORY.get(kvKey, 'json') || { completed: [], startedAt: {} };
+
+        // Merge completed arrays (union)
+        if (body.completed && Array.isArray(body.completed)) {
+          const merged = new Set([...existing.completed, ...body.completed]);
+          existing.completed = [...merged];
+        }
+        // Merge started-at timestamps
+        if (body.startedAt && typeof body.startedAt === 'object') {
+          existing.startedAt = { ...(existing.startedAt || {}), ...body.startedAt };
+        }
+        existing.lastUpdated = new Date().toISOString();
+
+        await env.KV_HISTORY.put(kvKey, JSON.stringify(existing), { expirationTtl: 86400 * 14 });
+        return new Response(JSON.stringify({ success: true, state: existing }), {
+          headers: { 'Content-Type': 'application/json' }
+        });
+      } catch (err) {
+        return new Response(JSON.stringify({ success: false, error: err.message }), {
+          status: 500, headers: { 'Content-Type': 'application/json' }
+        });
+      }
+    }
+
     // POST /dashboard/actions/start/:id — Start working on a recommendation
     if (path.startsWith('/dashboard/actions/start/')) {
       const recId = decodeURIComponent(path.split('/dashboard/actions/start/')[1]);
@@ -862,4 +912,13 @@ export async function handleDashboardActions(request, env) {
       headers: { 'Content-Type': 'application/json' }
     });
   }
+}
+
+/** Server-side week key (Monday-anchored, matches client _getWeekKey) */
+function _getWeekKeyServer() {
+  const now = new Date();
+  const dayOfWeek = now.getDay();
+  const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+  const monday = new Date(now.getTime() + mondayOffset * 86400000);
+  return 'wm-week-' + monday.toISOString().split('T')[0];
 }

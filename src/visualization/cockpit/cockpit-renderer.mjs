@@ -64,7 +64,8 @@ export function renderCockpit(analyticsData = {}) {
     pageSpeed = null,
     backlinks = null,
     contentBriefs = null,
-    backlinkTrends = null
+    backlinkTrends = null,
+    weeklyMissionState = null
   } = analyticsData || {};
 
   // ── Reuse existing data formatters ──────────────────────────────────
@@ -290,7 +291,8 @@ export function renderCockpit(analyticsData = {}) {
     nearMissCount,
     potentialDelta,
     weeklyAggregates,
-    siteTier
+    siteTier,
+    weeklyMissionState
   });
 }
 

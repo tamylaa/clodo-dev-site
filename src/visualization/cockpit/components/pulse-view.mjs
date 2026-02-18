@@ -71,6 +71,8 @@ export function buildPulseView(d) {
     siteTier = 'nascent',
     // Anomaly detection
     anomalyResults = null,
+    // Weekly mission KV state (cross-device sync)
+    weeklyMissionState = null,
   } = d;
 
   // Top 3 priorities for display
@@ -120,7 +122,7 @@ export function buildPulseView(d) {
   // ── Weekly Mission: select up to 3 weekly-achievable tasks ───────
   const WEEKLY_MAX_HOURS = 4;
   const weeklyMissionTasks = _selectWeeklyTasks(ranked, WEEKLY_MAX_HOURS);
-  const weekState = _getWeekState(); // from localStorage (rendered server-side with defaults)
+  const weekState = _getWeekState(weeklyMissionState); // from KV (or defaults if unavailable)
 
   // ─ LAYER 1: The 5-Second Scan ─
   const pulseLayer1 = `
@@ -671,13 +673,25 @@ function _parseMinutes(effortTime) {
 }
 
 /**
- * Get weekly mission state — returns defaults for server-side rendering.
- * Client-side JavaScript will hydrate from localStorage.
+ * Get weekly mission state from KV-backed data or sensible defaults.
+ * Server-side uses KV state; client-side JS syncs localStorage ↔ KV.
+ * @param {Object|null} kvState - State from KV_HISTORY (via loadLatestAnalyticsData)
  */
-function _getWeekState() {
+function _getWeekState(kvState) {
+  if (kvState && typeof kvState === 'object') {
+    const completedArr = Array.isArray(kvState.completed) ? kvState.completed : [];
+    return {
+      currentIndex: completedArr.length,
+      completed: completedArr.length,
+      completedIds: completedArr,
+      totalImpactLow: kvState.totalImpactLow || 0,
+      totalImpactHigh: kvState.totalImpactHigh || 0
+    };
+  }
   return {
     currentIndex: 0,
     completed: 0,
+    completedIds: [],
     totalImpactLow: 0,
     totalImpactHigh: 0
   };

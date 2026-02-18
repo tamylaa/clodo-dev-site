@@ -144,25 +144,51 @@ export function getUICode() {
     if (btn) btn.textContent = isOpen ? 'Start this task' : 'Collapse';
     // Persist expanded state
     try { localStorage.setItem('wm-expanded-' + taskId, String(!isOpen)); } catch(e) {}
-  };
+    // Notify backend on FIRST expand (start action → captures baseline)
+    if (!isOpen) {
+      var startedKey = 'wm-started-' + taskId;
+      try {
+        if (!localStorage.getItem(startedKey)) {
+          localStorage.setItem(startedKey, Date.now().toString());
+          fetch('/dashboard/actions/start/' + encodeURIComponent(taskId), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ type: 'weekly-mission', description: 'Started from weekly mission card' })
+          }).catch(function() { /* silent — best-effort */ });
+        }
+      } catch(e) {}
+    }  };
 
   // ── Weekly Mission: Mark Complete ─────────────────────────────
   window.completeWeeklyMission = function(taskId) {
     var section = document.querySelector('.weekly-mission[data-task-id="' + taskId + '"]');
     if (!section) return;
-    // Store completion
+    // Store completion in localStorage
     var weekKey = _getWeekKey();
     var state = _loadWeekState(weekKey);
     state.completed.push(taskId);
     _saveWeekState(weekKey, state);
+
+    // Notify backend: mark recommendation as completed (triggers impact tracking)
+    fetch('/dashboard/actions/complete/' + encodeURIComponent(taskId), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ notes: 'Completed via weekly mission card' })
+    }).catch(function() { /* silent */ });
+
+    // Sync weekly state to KV for cross-device persistence
+    fetch('/dashboard/weekly-mission/state', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ weekKey: weekKey, completed: state.completed })
+    }).catch(function() { /* silent */ });
+
     // Animate out
     section.style.transition = 'opacity 0.3s, transform 0.3s';
     section.style.opacity = '0';
     section.style.transform = 'translateY(-20px)';
     setTimeout(function() {
-      // Update the card to show next task or complete state
       if (typeof showToast === 'function') showToast('Task marked complete! 🎉');
-      // Trigger page refresh to show next mission (simpler than DOM manipulation)
       location.reload();
     }, 400);
   };
@@ -184,6 +210,31 @@ export function getUICode() {
   function _saveWeekState(key, state) {
     try { localStorage.setItem(key, JSON.stringify(state)); } catch(e) {}
   }
+
+  // ── Weekly Mission: KV Sync Hydration ─────────────────────────
+  // Merge KV-stored state with localStorage on page load
+  // This enables cross-device progress sync.
+  (function syncWeeklyMissionFromKV() {
+    fetch('/dashboard/weekly-mission/state')
+      .then(function(r) { return r.ok ? r.json() : null; })
+      .then(function(data) {
+        if (!data || !data.success || !data.state) return;
+        var weekKey = _getWeekKey();
+        var local = _loadWeekState(weekKey);
+        var kv = data.state;
+        // Merge: union of completed arrays
+        var merged = new Set(local.completed.concat(kv.completed || []));
+        var mergedArr = Array.from(merged);
+        if (mergedArr.length > local.completed.length) {
+          // KV had completions we didn't know about — update localStorage
+          local.completed = mergedArr;
+          _saveWeekState(weekKey, local);
+          // Re-hydrate the UI with updated state
+          window.__weeklyMissionKVSynced = true;
+        }
+      })
+      .catch(function() { /* silent — offline or API unavailable */ });
+  })();
 
   // Hydrate expansion state on load
   document.querySelectorAll('.weekly-mission[data-task-id]').forEach(function(section) {

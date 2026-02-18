@@ -574,6 +574,116 @@ describe('POST /dashboard/reset', () => {
 
 
 // ═══════════════════════════════════════════════════════════════════
+// Weekly Mission State (KV-backed cross-device sync)
+// ═══════════════════════════════════════════════════════════════════
+
+describe('Weekly Mission State', () => {
+  function getExpectedWeekKey() {
+    const now = new Date()
+    const day = now.getUTCDay()
+    const monday = new Date(now)
+    monday.setUTCDate(now.getUTCDate() - ((day + 6) % 7))
+    return 'wm-week-' + monday.toISOString().slice(0, 10)
+  }
+
+  it('GET /dashboard/weekly-mission/state returns empty state when no KV data', async () => {
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/weekly-mission/state', { method: 'GET' })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.success).toBe(true)
+    expect(body.state).toEqual({ completed: [], startedAt: {} })
+    expect(body.weekKey).toBe(getExpectedWeekKey())
+  })
+
+  it('GET /dashboard/weekly-mission/state returns existing state from KV', async () => {
+    const weekKey = getExpectedWeekKey()
+    const storedState = { completed: ['rec-1', 'rec-2'], startedAt: { 'rec-1': 1700000000 } }
+    const env = makeEnv({ ['weekly-mission:' + weekKey]: JSON.stringify(storedState) })
+    const req = makeRequest('/dashboard/weekly-mission/state', { method: 'GET' })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.success).toBe(true)
+    expect(body.state.completed).toEqual(['rec-1', 'rec-2'])
+    expect(body.state.startedAt['rec-1']).toBe(1700000000)
+  })
+
+  it('POST /dashboard/weekly-mission/state saves new state to KV', async () => {
+    const env = makeEnv()
+    const weekKey = getExpectedWeekKey()
+    const req = makeRequest('/dashboard/weekly-mission/state', {
+      method: 'POST',
+      body: { weekKey, completed: ['rec-1'] }
+    })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.success).toBe(true)
+
+    // Verify KV was written
+    expect(env.KV_HISTORY.put).toHaveBeenCalled()
+    const putCall = env.KV_HISTORY.put.mock.calls.find(c => c[0].startsWith('weekly-mission:'))
+    expect(putCall).toBeDefined()
+    const saved = JSON.parse(putCall[1])
+    expect(saved.completed).toContain('rec-1')
+  })
+
+  it('POST /dashboard/weekly-mission/state merges completed arrays', async () => {
+    const weekKey = getExpectedWeekKey()
+    const existingState = { completed: ['rec-1'], startedAt: { 'rec-1': 1700000000 } }
+    const env = makeEnv({ ['weekly-mission:' + weekKey]: JSON.stringify(existingState) })
+    const req = makeRequest('/dashboard/weekly-mission/state', {
+      method: 'POST',
+      body: { weekKey, completed: ['rec-2', 'rec-3'] }
+    })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.success).toBe(true)
+
+    const putCall = env.KV_HISTORY.put.mock.calls.find(c => c[0].startsWith('weekly-mission:'))
+    const saved = JSON.parse(putCall[1])
+    // Should contain all three (union)
+    expect(saved.completed).toContain('rec-1')
+    expect(saved.completed).toContain('rec-2')
+    expect(saved.completed).toContain('rec-3')
+  })
+
+  it('POST /dashboard/weekly-mission/state preserves startedAt timestamps', async () => {
+    const weekKey = getExpectedWeekKey()
+    const existingState = { completed: ['rec-1'], startedAt: { 'rec-1': 1700000000 } }
+    const env = makeEnv({ ['weekly-mission:' + weekKey]: JSON.stringify(existingState) })
+    const req = makeRequest('/dashboard/weekly-mission/state', {
+      method: 'POST',
+      body: { weekKey, completed: ['rec-2'], startedAt: { 'rec-2': 1700001000 } }
+    })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+
+    const putCall = env.KV_HISTORY.put.mock.calls.find(c => c[0].startsWith('weekly-mission:'))
+    const saved = JSON.parse(putCall[1])
+    expect(saved.startedAt['rec-1']).toBe(1700000000)
+    expect(saved.startedAt['rec-2']).toBe(1700001000)
+  })
+
+  it('POST /dashboard/weekly-mission/state sets 14-day TTL', async () => {
+    const env = makeEnv()
+    const weekKey = getExpectedWeekKey()
+    const req = makeRequest('/dashboard/weekly-mission/state', {
+      method: 'POST',
+      body: { weekKey, completed: ['rec-1'] }
+    })
+    await handleDashboardActions(req, env)
+
+    const putCall = env.KV_HISTORY.put.mock.calls.find(c => c[0].startsWith('weekly-mission:'))
+    expect(putCall[2]).toEqual({ expirationTtl: 1209600 })
+  })
+})
+
+
+// ═══════════════════════════════════════════════════════════════════
 // 404 fallback
 // ═══════════════════════════════════════════════════════════════════
 
