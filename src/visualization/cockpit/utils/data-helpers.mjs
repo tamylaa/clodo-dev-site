@@ -107,7 +107,9 @@ export function buildClientDataJSON(d) {
     diagnosis: d.diagnosis || null,
     // ── New Pulse card data ─────────────────────────────────
     page1ZeroClickCount: d.page1ZeroClickCount || 0,
+    page1ZeroClickCountPrev: d.page1ZeroClickCountPrev ?? null,
     nearMissCount: d.nearMissCount || 0,
+    potentialDelta: d.potentialDelta ?? null,
     weeklyAggregates: d.weeklyAggregates || [],
     siteTier: d.siteTier || 'nascent',
   };

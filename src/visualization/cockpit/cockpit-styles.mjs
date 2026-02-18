@@ -825,6 +825,55 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
   border-radius: var(--radius-sm);
   padding: 2px;
 }
+.chart-controls {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: center;
+}
+.chart-view-toggle {
+  display: flex;
+  gap: 2px;
+  background: var(--bg-body);
+  border-radius: var(--radius-sm);
+  padding: 2px;
+}
+.view-btn {
+  background: none;
+  border: none;
+  padding: 2px 8px;
+  font-size: 0.65rem;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.view-btn:hover {
+  color: var(--text-secondary);
+  background: var(--bg-card);
+}
+.view-btn.active {
+  background: var(--accent);
+  color: #fff;
+}
+.chart-tooltip {
+  position: absolute;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+  font-size: 0.72rem;
+  color: var(--text-primary);
+  line-height: 1.5;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+  pointer-events: none;
+  z-index: 100;
+  max-width: 260px;
+  white-space: nowrap;
+}
+#mini-trend-container {
+  position: relative;
+}
 .range-btn {
   background: none;
   border: none;

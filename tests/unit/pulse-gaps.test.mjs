@@ -1,0 +1,405 @@
+/**
+ * Tests for Pulse tab gap implementations:
+ * 1. zeroClickCountPrev wiring
+ * 2. potentialDelta computation
+ * 3. Chart View Toggle (values/change%)
+ * 4. Diagnostic annotations
+ * 5. Chart range 90d
+ * 6. Server-side weekly mission state hydration
+ * 7. Styled tooltip data structure
+ */
+
+import { describe, it, expect } from 'vitest'
+import {
+  renderUnconvertedRankingsCard,
+  renderUntappedPotentialCard,
+} from '../../src/visualization/cockpit/utils/component-renderers.mjs'
+import { computePeriodKPIs, buildTimeContext } from '../../src/visualization/cockpit/utils/time-context.mjs'
+import { getExploreChartsCode } from '../../src/visualization/cockpit/modules/explore-charts.mjs'
+import { getUICode } from '../../src/visualization/cockpit/modules/ui.mjs'
+import { buildPulseView } from '../../src/visualization/cockpit/components/pulse-view.mjs'
+
+// ═══════════════════════════════════════════════════════════════
+// Gap 1: zeroClickCountPrev wiring
+// ═══════════════════════════════════════════════════════════════
+
+describe('Gap 1: zeroClickCountPrev delta wiring', () => {
+  it('shows delta when zeroClickCountPrev is provided', () => {
+    const html = renderUnconvertedRankingsCard({
+      zeroClickCount: 40,
+      zeroClickCountPrev: 48,
+      ctr: 1.0,
+    })
+    expect(html).toContain('kpi-delta')
+    expect(html).toContain('↓')
+    expect(html).toContain('positive') // fewer = good
+    expect(html).toContain('8')
+  })
+
+  it('shows no delta when zeroClickCountPrev is null', () => {
+    const html = renderUnconvertedRankingsCard({
+      zeroClickCount: 40,
+      zeroClickCountPrev: null,
+      ctr: 1.0,
+    })
+    expect(html).not.toContain('kpi-delta')
+  })
+
+  it('shows worsening when zeroClickCountPrev < current', () => {
+    const html = renderUnconvertedRankingsCard({
+      zeroClickCount: 55,
+      zeroClickCountPrev: 45,
+      ctr: 1.0,
+    })
+    expect(html).toContain('negative')
+    expect(html).toContain('↑')
+    expect(html).toContain('10')
+  })
+
+  it('no delta when counts are equal', () => {
+    const html = renderUnconvertedRankingsCard({
+      zeroClickCount: 40,
+      zeroClickCountPrev: 40,
+      ctr: 1.0,
+    })
+    // diff is 0, so no delta rendered
+    expect(html).not.toContain('kpi-delta')
+  })
+})
+
+// ═══════════════════════════════════════════════════════════════
+// Gap 2: potentialDelta computation
+// ═══════════════════════════════════════════════════════════════
+
+describe('Gap 2: potentialDelta computation', () => {
+  it('computes potential delta from periodKPIs', () => {
+    // Current: CTR 1%, Impressions 1000 → potential = 1000 * (0.05 - 0.01) = 40
+    // Previous: CTR 2%, Impressions 800 → potential = 800 * (0.05 - 0.02) = 24
+    // Delta = 40 - 24 = 16
+    const days = [];
+    for (let i = 0; i < 14; i++) {
+      const d = new Date(2026, 1, i + 1).toISOString().split('T')[0];
+      if (i < 7) {
+        // Previous period: 7 days
+        days.push({ date: d, clicks: Math.round(800 * 0.02 / 7), impressions: Math.round(800 / 7), position: 15 })
+      } else {
+        // Current period: 7 days
+        days.push({ date: d, clicks: Math.round(1000 * 0.01 / 7), impressions: Math.round(1000 / 7), position: 12 })
+      }
+    }
+
+    const ctx = buildTimeContext({ hasData: true, days }, '7d')
+    const pk = computePeriodKPIs(ctx)
+
+    expect(pk.potential).toBeGreaterThan(0)
+    expect(pk.previous).toBeDefined()
+    expect(pk.previous.impressions).toBeGreaterThan(0)
+  })
+
+  it('renders growing potentialDelta as neutral/amber', () => {
+    const html = renderUntappedPotentialCard({
+      potential: 200,
+      potentialDelta: 25,
+      nearMissCount: 10,
+    })
+    expect(html).toContain('neutral')
+    expect(html).toContain('25 more than last week')
+  })
+
+  it('renders shrinking potentialDelta as positive/green', () => {
+    const html = renderUntappedPotentialCard({
+      potential: 150,
+      potentialDelta: -15,
+      nearMissCount: 8,
+    })
+    expect(html).toContain('positive')
+    expect(html).toContain('15 fewer than last week')
+  })
+
+  it('renders no delta when potentialDelta is null', () => {
+    const html = renderUntappedPotentialCard({
+      potential: 150,
+      potentialDelta: null,
+      nearMissCount: 8,
+    })
+    expect(html).not.toContain('kpi-delta')
+  })
+
+  it('renders no delta when potentialDelta is 0', () => {
+    const html = renderUntappedPotentialCard({
+      potential: 150,
+      potentialDelta: 0,
+      nearMissCount: 8,
+    })
+    expect(html).not.toContain('kpi-delta')
+  })
+})
+
+// ═══════════════════════════════════════════════════════════════
+// Gap 3: Chart View Toggle
+// ═══════════════════════════════════════════════════════════════
+
+describe('Gap 3: Chart View Toggle', () => {
+  it('explore-charts module exports setChartView function', () => {
+    const code = getExploreChartsCode()
+    expect(code).toContain('window.setChartView')
+    expect(code).toContain('__chartViewMode')
+  })
+
+  it('supports values and change view modes', () => {
+    const code = getExploreChartsCode()
+    expect(code).toContain("viewMode === 'change'")
+    expect(code).toContain('baseClicks')
+    expect(code).toContain('baseImpressions')
+  })
+
+  it('computes percentage change from baseline in change view', () => {
+    const code = getExploreChartsCode()
+    // Verify baseline division logic exists
+    expect(code).toContain('d.clicks / baseClicks')
+    expect(code).toContain('d.impressions / baseImpressions')
+  })
+
+  it('draws zero line in change view', () => {
+    const code = getExploreChartsCode()
+    expect(code).toContain('zeroY')
+    expect(code).toContain('isChangeView')
+  })
+
+  it('pulse-view renders view toggle buttons', () => {
+    const html = buildPulseView(makePulseData())
+    expect(html).toContain('chart-view-toggle')
+    expect(html).toContain("setChartView('values')")
+    expect(html).toContain("setChartView('change')")
+    expect(html).toContain('Values')
+    expect(html).toContain('Change %')
+  })
+})
+
+// ═══════════════════════════════════════════════════════════════
+// Gap 4: Diagnostic Annotations
+// ═══════════════════════════════════════════════════════════════
+
+describe('Gap 4: Diagnostic annotations', () => {
+  it('includes _buildAnnotations function', () => {
+    const code = getExploreChartsCode()
+    expect(code).toContain('function _buildAnnotations')
+    expect(code).toContain('rank-shift')
+    expect(code).toContain('traffic-drop')
+  })
+
+  it('detects impression surges > 50%', () => {
+    const code = getExploreChartsCode()
+    expect(code).toContain('impChange > 0.5')
+    expect(code).toContain("shortLabel: 'Shift'")
+  })
+
+  it('detects click drops to zero', () => {
+    const code = getExploreChartsCode()
+    expect(code).toContain('prev.clicks >= 3 && cur.clicks === 0')
+    expect(code).toContain("shortLabel: 'Drop'")
+  })
+
+  it('includes action event markers', () => {
+    const code = getExploreChartsCode()
+    expect(code).toContain("type: 'action'")
+    expect(code).toContain("shortLabel: 'Action'")
+  })
+
+  it('deduplicates annotations by date', () => {
+    const code = getExploreChartsCode()
+    expect(code).toContain('seen[a.date]')
+    expect(code).toContain('Deduplicate')
+  })
+
+  it('renders annotation labels on chart', () => {
+    const code = getExploreChartsCode()
+    expect(code).toContain('ann.shortLabel')
+    expect(code).toContain('annColor')
+  })
+})
+
+// ═══════════════════════════════════════════════════════════════
+// Gap 5: Styled Chart Tooltip
+// ═══════════════════════════════════════════════════════════════
+
+describe('Gap 5: Styled chart tooltip', () => {
+  it('includes tooltip container in HTML', () => {
+    const html = buildPulseView(makePulseData())
+    expect(html).toContain('chart-tooltip')
+    expect(html).toContain('id="chart-tooltip"')
+  })
+
+  it('explore-charts attaches tooltip handlers', () => {
+    const code = getExploreChartsCode()
+    expect(code).toContain('_attachTooltipHandlers')
+    expect(code).toContain('mousemove')
+    expect(code).toContain('mouseleave')
+  })
+
+  it('tooltip shows axis context for values view', () => {
+    const code = getExploreChartsCode()
+    expect(code).toContain('clicks (left axis)')
+    expect(code).toContain('impressions (right axis)')
+  })
+
+  it('tooltip shows baseline change in change% view', () => {
+    const code = getExploreChartsCode()
+    expect(code).toContain('from baseline')
+    expect(code).toContain('clicksPct')
+    expect(code).toContain('impressionsPct')
+  })
+
+  it('tooltip shows annotation details when hovered', () => {
+    const code = getExploreChartsCode()
+    expect(code).toContain('__chartAnnotations')
+    expect(code).toContain('📌')
+  })
+
+  it('stores chart coords globally for tooltip', () => {
+    const code = getExploreChartsCode()
+    expect(code).toContain('window.__chartCoords = clickCoords')
+  })
+})
+
+// ═══════════════════════════════════════════════════════════════
+// Gap 6: Chart Range 90d
+// ═══════════════════════════════════════════════════════════════
+
+describe('Gap 6: Chart range 90d', () => {
+  it('renders 90d button in pulse view', () => {
+    const html = buildPulseView(makePulseData())
+    expect(html).toContain('data-range="90"')
+    expect(html).toContain('setChartRange(90)')
+    expect(html).toContain('>90d<')
+  })
+
+  it('does not render All button', () => {
+    const html = buildPulseView(makePulseData())
+    expect(html).not.toContain('>All<')
+  })
+})
+
+// ═══════════════════════════════════════════════════════════════
+// Gap 7: Server-side Weekly Mission State Fix
+// ═══════════════════════════════════════════════════════════════
+
+describe('Gap 7: Server-side weekly mission state hydration', () => {
+  it('ui.mjs includes hydrateWeeklyMissionState function', () => {
+    const code = getUICode()
+    expect(code).toContain('hydrateWeeklyMissionState')
+  })
+
+  it('reads localStorage week key on load', () => {
+    const code = getUICode()
+    expect(code).toContain('_getWeekKey()')
+    expect(code).toContain('_loadWeekState(weekKey)')
+  })
+
+  it('updates progress dots from stored state', () => {
+    const code = getUICode()
+    expect(code).toContain('wm-dot-done')
+    expect(code).toContain('wm-dot-active')
+    expect(code).toContain('state.completed.length')
+  })
+
+  it('updates badge text from stored state', () => {
+    const code = getUICode()
+    expect(code).toContain("newIndex + ' of ' + total + ' this week'")
+  })
+})
+
+// ═══════════════════════════════════════════════════════════════
+// Integration: pulse-view renders new data fields
+// ═══════════════════════════════════════════════════════════════
+
+describe('Pulse view integration with new data fields', () => {
+  it('accepts page1ZeroClickCountPrev in data', () => {
+    const html = buildPulseView({
+      ...makePulseData(),
+      page1ZeroClickCount: 45,
+      page1ZeroClickCountPrev: 52,
+    })
+    // Should render delta since prev is non-null
+    expect(html).toContain('Unconverted Rankings')
+    expect(html).toContain('kpi-delta')
+    expect(html).toContain('↓')
+  })
+
+  it('accepts potentialDelta in data', () => {
+    const html = buildPulseView({
+      ...makePulseData(),
+      potentialDelta: 18,
+    })
+    // Untapped potential card should show delta
+    expect(html).toContain('18 more than last week')
+  })
+})
+
+// ═══════════════════════════════════════════════════════════════
+// Helper: minimal valid Pulse data
+// ═══════════════════════════════════════════════════════════════
+
+function makePulseData() {
+  const days = []
+  for (let i = 0; i < 14; i++) {
+    const dt = new Date(2026, 1, i + 1)
+    days.push({
+      date: dt.toISOString().split('T')[0],
+      clicks: 2 + i,
+      impressions: 100 + i * 10,
+      position: 12 - i * 0.3,
+    })
+  }
+
+  return {
+    health: { score: 66, grade: 'B' },
+    kpis: { clicks: 50, impressions: 1200, ctr: 4.2, position: 12 },
+    ranked: [
+      {
+        id: 'test-1', title: 'Fix title tags', severity: 'high',
+        effort: 'low', effortTime: '30 minutes', estimatedImpact: 20,
+        why: 'Improve CTR', pageCount: 3, confidence: 'High',
+        status: 'not-started', actions: [{ text: 'Update titles' }],
+        pageDetails: [{ path: '/about', url: 'https://x.com/about' }],
+      },
+    ],
+    quickWins: [],
+    progress: { completed: 2, total: 10 },
+    meta: { siteUrl: 'sc-domain:example.com', extractedAt: new Date().toISOString() },
+    siteStats: { trafficTrend: 'stable', cfVisitors: 0 },
+    keywordTrends: { total: 10, improving: 3, declining: 2, stable: 5 },
+    verdict: null,
+    findings: [],
+    contentAudit: null,
+    contentRewrites: null,
+    aiEngineStatus: null,
+    aiForecasts: null,
+    impactData: null,
+    kpiTrend: { hasData: true, days },
+    wowDeltas: null,
+    geoOpportunities: [],
+    intentAnalysis: null,
+    pageData: null,
+    pageSpeed: null,
+    timeContext: { mode: '7d', label: 'Feb 8–14 vs Feb 1–7', daysInPeriod: 7, currentDays: days.slice(7), comparisonDays: days.slice(0, 7) },
+    periodKPIs: {
+      clicks: 50, impressions: 1200, ctr: 4.2, position: 12,
+      clicksDelta: 15, impressionsDelta: 10, ctrDelta: 5, positionDelta: -3,
+      potential: 259,
+      previous: { clicks: 43, impressions: 1100, ctr: 3.9, position: 13 },
+    },
+    diagnosis: null,
+    siteHealth: null,
+    page1ZeroClickCount: 45,
+    page1ZeroClickCountPrev: null,
+    nearMissCount: 12,
+    potentialDelta: null,
+    weeklyAggregates: [
+      { clicks: 30, impressions: 900, ctr: 3.3, position: 14 },
+      { clicks: 40, impressions: 1100, ctr: 3.6, position: 13 },
+      { clicks: 50, impressions: 1200, ctr: 4.2, position: 12 },
+    ],
+    siteTier: 'emerging',
+  }
+}

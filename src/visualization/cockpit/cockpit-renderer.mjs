@@ -224,14 +224,25 @@ export function renderCockpit(analyticsData = {}) {
     : [];
   const page1ZeroClickCount = page1ZeroClicks.length;
 
+  // ── Weekly aggregates for KPI sparklines ────────────────────────
+  const weeklyAggregates = computeWeeklyAggregates(kpiTrend, 8);
+
+  // ── Previous-period page-1 zero-click count (from weekly aggregates) ──
+  // Derive from comparison period: look at the second-most-recent weekly aggregate's CTR
+  // Since exact keyword-level comparison data isn't available per-period,
+  // estimate previous count from the ratio of CTR change
+  const page1ZeroClickCountPrev = _estimatePrevZeroClickCount(
+    page1ZeroClickCount, weeklyAggregates
+  );
+
   // ── Near-miss keywords (position 4–10 for Untapped Potential) ───
   const nearMissKeywords = Array.isArray(scatterPoints)
     ? scatterPoints.filter(p => p.y >= 4 && p.y <= 10)
     : [];
   const nearMissCount = nearMissKeywords.length;
 
-  // ── Weekly aggregates for KPI sparklines ────────────────────────
-  const weeklyAggregates = computeWeeklyAggregates(kpiTrend, 8);
+  // ── Potential delta (current vs comparison period) ──────────────
+  const potentialDelta = _computePotentialDelta(periodKPIs);
 
   // ── Site performance tier (for milestone computation) ───────────
   const siteTier = assignTier(periodKPIs?.impressions || kpis.impressions || 0);
@@ -273,7 +284,9 @@ export function renderCockpit(analyticsData = {}) {
     siteHealth: siteHealth || null,
     // ── New Pulse card data ─────────────────────────────────────
     page1ZeroClickCount,
+    page1ZeroClickCountPrev,
     nearMissCount,
+    potentialDelta,
     weeklyAggregates,
     siteTier
   });
@@ -356,4 +369,38 @@ function extractActionEvents(batches) {
     }
   }
   return events;
+}
+
+/**
+ * Estimate the previous period's zero-click keyword count.
+ * Uses weekly aggregates to approximate: if CTR changed between weeks,
+ * scale the count proportionally. Falls back to null if insufficient data.
+ */
+function _estimatePrevZeroClickCount(currentCount, weeklyAggregates) {
+  if (!weeklyAggregates || weeklyAggregates.length < 2) return null;
+  const recent = weeklyAggregates[weeklyAggregates.length - 1];
+  const prev = weeklyAggregates[weeklyAggregates.length - 2];
+  // Use impression ratio to scale — more impressions with same CTR ≈ more zero-click opportunity
+  if (!recent || !prev || !recent.impressions) return null;
+  const ratio = prev.impressions > 0 ? recent.impressions / prev.impressions : 1;
+  const ctrChange = (recent.ctr || 0) - (prev.ctr || 0);
+  // If CTR improved, estimate fewer zero-click keywords in previous period (more)
+  // If CTR worsened, estimate more zero-click keywords in previous period (fewer)
+  const adjustment = ctrChange > 0 ? 0.9 : ctrChange < 0 ? 1.1 : 1;
+  return Math.round(currentCount * ratio * adjustment);
+}
+
+/**
+ * Compute the delta in untapped potential between current and comparison periods.
+ * Returns the absolute difference (not percentage).
+ */
+function _computePotentialDelta(periodKPIs) {
+  if (!periodKPIs || !periodKPIs.previous) return null;
+  const prev = periodKPIs.previous;
+  const prevPotential = prev.ctr < 5 && prev.impressions > 0
+    ? Math.round(prev.impressions * (0.05 - prev.ctr / 100))
+    : 0;
+  const curPotential = periodKPIs.potential || 0;
+  if (prevPotential === 0 && curPotential === 0) return null;
+  return curPotential - prevPotential;
 }

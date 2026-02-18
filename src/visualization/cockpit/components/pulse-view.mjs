@@ -63,7 +63,9 @@ export function buildPulseView(d) {
     siteHealth,
     // New Pulse card data
     page1ZeroClickCount = 0,
+    page1ZeroClickCountPrev = null,
     nearMissCount = 0,
+    potentialDelta = null,
     weeklyAggregates = [],
     siteTier = 'nascent',
   } = d;
@@ -158,6 +160,7 @@ export function buildPulseView(d) {
       })}
       ${renderUnconvertedRankingsCard({
         zeroClickCount: page1ZeroClickCount,
+        zeroClickCountPrev: page1ZeroClickCountPrev,
         ctr: pk.ctr || 0,
         sparklineSVG: ctrSparkline,
         milestoneText: ctrMilestone?.label || null
@@ -177,7 +180,7 @@ export function buildPulseView(d) {
     </section>
     ${pk.potential > 0 ? renderUntappedPotentialCard({
       potential: pk.potential,
-      potentialDelta: null,
+      potentialDelta: potentialDelta,
       nearMissCount: nearMissCount,
       sparklineSVG: potentialSparkline
     }) : ''}
@@ -231,14 +234,21 @@ export function buildPulseView(d) {
     <section class="mini-trend-section">
       <div class="mini-trend-header">
         <span class="mini-trend-title">Traffic Trend</span>
-        <div class="chart-range-selector" id="chart-range-selector">
-          <button class="range-btn${kpiTrend.days.length <= 7 ? ' active' : ''}" data-range="7" onclick="setChartRange(7)">7d</button>
-          <button class="range-btn${kpiTrend.days.length > 7 && kpiTrend.days.length <= 28 ? ' active' : ''}" data-range="28" onclick="setChartRange(28)">28d</button>
-          <button class="range-btn${kpiTrend.days.length > 28 && kpiTrend.days.length <= 57 ? ' active' : ''}" data-range="57" onclick="setChartRange(57)">57d</button>
-          <button class="range-btn${kpiTrend.days.length > 57 ? ' active' : ''}" data-range="${kpiTrend.days.length}" onclick="setChartRange(${kpiTrend.days.length})">All</button>
+        <div class="chart-controls">
+          <div class="chart-view-toggle" id="chart-view-toggle">
+            <button class="view-btn active" data-view="values" onclick="setChartView('values')">Values</button>
+            <button class="view-btn" data-view="change" onclick="setChartView('change')">Change %</button>
+          </div>
+          <div class="chart-range-selector" id="chart-range-selector">
+            <button class="range-btn${kpiTrend.days.length <= 7 ? ' active' : ''}" data-range="7" onclick="setChartRange(7)">7d</button>
+            <button class="range-btn${kpiTrend.days.length > 7 && kpiTrend.days.length <= 28 ? ' active' : ''}" data-range="28" onclick="setChartRange(28)">28d</button>
+            <button class="range-btn${kpiTrend.days.length > 28 && kpiTrend.days.length <= 57 ? ' active' : ''}" data-range="57" onclick="setChartRange(57)">57d</button>
+            <button class="range-btn${kpiTrend.days.length > 57 && kpiTrend.days.length <= 90 ? ' active' : ''}" data-range="90" onclick="setChartRange(90)">90d</button>
+          </div>
         </div>
       </div>
       <div class="mini-trend-chart" id="mini-trend-chart"></div>
+      <div class="chart-tooltip" id="chart-tooltip" style="display:none;"></div>
       <div class="mini-trend-legend">
         <span class="mtl-item"><span class="mtl-dot" style="background:var(--accent)"></span> Clicks (left)</span>
         <span class="mtl-item"><span class="mtl-dot" style="background:var(--sev-medium)"></span> Impressions (right)</span>

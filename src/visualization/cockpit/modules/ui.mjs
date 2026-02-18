@@ -197,5 +197,44 @@ export function getUICode() {
       }
     } catch(e) {}
   });
+
+  // Hydrate weekly mission completion state from localStorage before card is shown.
+  // This prevents the flash of "1 of 3" when user already completed tasks.
+  (function hydrateWeeklyMissionState() {
+    try {
+      var weekKey = _getWeekKey();
+      var state = _loadWeekState(weekKey);
+      if (!state.completed || state.completed.length === 0) return;
+
+      var missionContainer = document.getElementById('priority-cards-container');
+      if (!missionContainer) return;
+
+      var currentSection = missionContainer.querySelector('.weekly-mission[data-task-id]');
+      if (!currentSection) return;
+
+      var currentTaskId = currentSection.getAttribute('data-task-id');
+      var isCurrentCompleted = state.completed.indexOf(currentTaskId) >= 0;
+
+      // Update progress dots
+      var dots = currentSection.querySelectorAll('.wm-dot');
+      dots.forEach(function(dot, i) {
+        if (i < state.completed.length) {
+          dot.classList.add('wm-dot-done');
+          dot.classList.remove('wm-dot-active');
+        } else if (i === state.completed.length) {
+          dot.classList.add('wm-dot-active');
+          dot.classList.remove('wm-dot-done');
+        }
+      });
+
+      // Update badge text
+      var badge = currentSection.querySelector('.wm-badge');
+      if (badge && !badge.classList.contains('wm-badge-complete')) {
+        var newIndex = state.completed.length + 1;
+        var total = dots.length || 3;
+        badge.textContent = newIndex + ' of ' + total + ' this week';
+      }
+    } catch(e) {}
+  })();
 `;
 }

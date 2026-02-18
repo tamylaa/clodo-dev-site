@@ -508,59 +508,128 @@ export function getExploreChartsCode() {
     return String(val);
   }
 
-  function _renderMiniTrendSlice(days) {
+  function _renderMiniTrendSlice(days, viewMode) {
     var container = document.getElementById('mini-trend-chart');
     if (!container || !days || days.length < 2) return;
 
+    var isChangeView = viewMode === 'change';
     var w = 400, h = 100, padL = 30, padR = 40, padT = 6, padB = 18;
     var plotW = w - padL - padR;
     var plotH = h - padT - padB;
 
-    var maxClicks = Math.max.apply(null, days.map(function(d) { return d.clicks; })) || 1;
-    var maxImpressions = Math.max.apply(null, days.map(function(d) { return d.impressions; })) || 1;
-    var clicksCeiling = _niceCeiling(maxClicks);
-    var impressionsCeiling = _niceCeiling(maxImpressions);
+    // Transform data for Change % view
+    var plotDays = days;
+    if (isChangeView) {
+      var baseClicks = days[0].clicks || 1;
+      var baseImpressions = days[0].impressions || 1;
+      plotDays = days.map(function(d) {
+        return {
+          date: d.date,
+          clicks: ((d.clicks / baseClicks) - 1) * 100,
+          impressions: ((d.impressions / baseImpressions) - 1) * 100,
+          rawClicks: d.clicks,
+          rawImpressions: d.impressions
+        };
+      });
+    }
 
-    var svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:auto" role="img" aria-label="Traffic trend — clicks (left axis) and impressions (right axis)">';
+    var clickVals = plotDays.map(function(d) { return d.clicks; });
+    var impVals = plotDays.map(function(d) { return d.impressions; });
+
+    var maxClicks, maxImpressions, minClicks, minImpressions, clicksCeiling, impressionsCeiling, clicksFloor, impressionsFloor;
+    if (isChangeView) {
+      maxClicks = Math.max.apply(null, clickVals);
+      minClicks = Math.min.apply(null, clickVals);
+      maxImpressions = Math.max.apply(null, impVals);
+      minImpressions = Math.min.apply(null, impVals);
+      var absMaxC = Math.max(Math.abs(maxClicks), Math.abs(minClicks), 10);
+      var absMaxI = Math.max(Math.abs(maxImpressions), Math.abs(minImpressions), 10);
+      clicksCeiling = _niceCeiling(absMaxC);
+      impressionsCeiling = _niceCeiling(absMaxI);
+      clicksFloor = -clicksCeiling;
+      impressionsFloor = -impressionsCeiling;
+    } else {
+      maxClicks = Math.max.apply(null, clickVals) || 1;
+      maxImpressions = Math.max.apply(null, impVals) || 1;
+      clicksCeiling = _niceCeiling(maxClicks);
+      impressionsCeiling = _niceCeiling(maxImpressions);
+      clicksFloor = 0;
+      impressionsFloor = 0;
+    }
+
+    var clickRange = clicksCeiling - clicksFloor;
+    var impRange = impressionsCeiling - impressionsFloor;
+
+    var svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:auto;cursor:crosshair" role="img" aria-label="Traffic trend — clicks (left axis) and impressions (right axis)" id="mini-trend-svg">';
     svg += '<defs><linearGradient id="mtg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--accent)" stop-opacity="0.15"/><stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>';
 
     // Left Y-axis
-    svg += '<text x="2" y="' + (padT + plotH / 2) + '" fill="var(--accent)" font-size="7" text-anchor="start" transform="rotate(-90, 8, ' + (padT + plotH / 2) + ')">Clicks</text>';
-    svg += '<text x="' + (padL - 2) + '" y="' + (padT + 4) + '" fill="var(--text-tertiary)" font-size="6" text-anchor="end">' + clicksCeiling + '</text>';
-    svg += '<text x="' + (padL - 2) + '" y="' + (padT + plotH) + '" fill="var(--text-tertiary)" font-size="6" text-anchor="end">0</text>';
+    var leftLabel = isChangeView ? 'Clicks %' : 'Clicks';
+    var rightLabel = isChangeView ? 'Imp %' : 'Impressions';
+    svg += '<text x="2" y="' + (padT + plotH / 2) + '" fill="var(--accent)" font-size="7" text-anchor="start" transform="rotate(-90, 8, ' + (padT + plotH / 2) + ')">' + leftLabel + '</text>';
+    svg += '<text x="' + (padL - 2) + '" y="' + (padT + 4) + '" fill="var(--text-tertiary)" font-size="6" text-anchor="end">' + (isChangeView ? '+' + clicksCeiling + '%' : clicksCeiling) + '</text>';
+    svg += '<text x="' + (padL - 2) + '" y="' + (padT + plotH) + '" fill="var(--text-tertiary)" font-size="6" text-anchor="end">' + (isChangeView ? clicksFloor + '%' : '0') + '</text>';
 
     // Right Y-axis
-    svg += '<text x="' + (w - 2) + '" y="' + (padT + plotH / 2) + '" fill="var(--sev-medium)" font-size="7" text-anchor="end" transform="rotate(90, ' + (w - 8) + ', ' + (padT + plotH / 2) + ')">Impressions</text>';
-    svg += '<text x="' + (w - padR + 2) + '" y="' + (padT + 4) + '" fill="var(--text-tertiary)" font-size="6" text-anchor="start">' + _formatAxisLabel(impressionsCeiling) + '</text>';
-    svg += '<text x="' + (w - padR + 2) + '" y="' + (padT + plotH) + '" fill="var(--text-tertiary)" font-size="6" text-anchor="start">0</text>';
+    svg += '<text x="' + (w - 2) + '" y="' + (padT + plotH / 2) + '" fill="var(--sev-medium)" font-size="7" text-anchor="end" transform="rotate(90, ' + (w - 8) + ', ' + (padT + plotH / 2) + ')">' + rightLabel + '</text>';
+    svg += '<text x="' + (w - padR + 2) + '" y="' + (padT + 4) + '" fill="var(--text-tertiary)" font-size="6" text-anchor="start">' + (isChangeView ? '+' + impressionsCeiling + '%' : _formatAxisLabel(impressionsCeiling)) + '</text>';
+    svg += '<text x="' + (w - padR + 2) + '" y="' + (padT + plotH) + '" fill="var(--text-tertiary)" font-size="6" text-anchor="start">' + (isChangeView ? impressionsFloor + '%' : '0') + '</text>';
+
+    // Zero line for Change % view
+    if (isChangeView) {
+      var zeroY = padT + plotH * (1 - (0 - clicksFloor) / clickRange);
+      svg += '<line x1="' + padL + '" y1="' + zeroY.toFixed(1) + '" x2="' + (w - padR) + '" y2="' + zeroY.toFixed(1) + '" stroke="var(--text-tertiary)" stroke-width="0.5" stroke-dasharray="2" opacity="0.5"/>';
+    }
 
     // Clicks area + line
     var clickPts = [];
     var clickCoords = [];
-    days.forEach(function(d, i) {
+    plotDays.forEach(function(d, i) {
       var x = padL + (i / (days.length - 1)) * plotW;
-      var y = padT + plotH * (1 - d.clicks / clicksCeiling);
+      var y = padT + plotH * (1 - (d.clicks - clicksFloor) / clickRange);
       clickPts.push(x.toFixed(1) + ',' + y.toFixed(1));
-      clickCoords.push({ x: x, y: y, date: d.date, clicks: d.clicks, impressions: d.impressions });
+      clickCoords.push({
+        x: x, y: y, date: d.date,
+        clicks: isChangeView ? d.rawClicks : d.clicks,
+        impressions: isChangeView ? d.rawImpressions : d.impressions,
+        clicksPct: isChangeView ? d.clicks : null,
+        impressionsPct: isChangeView ? d.impressions : null
+      });
     });
-    svg += '<polygon points="' + padL + ',' + (padT + plotH) + ' ' + clickPts.join(' ') + ' ' + (padL + plotW) + ',' + (padT + plotH) + '" fill="url(#mtg)"/>';
+
+    if (!isChangeView) {
+      svg += '<polygon points="' + padL + ',' + (padT + plotH) + ' ' + clickPts.join(' ') + ' ' + (padL + plotW) + ',' + (padT + plotH) + '" fill="url(#mtg)"/>';
+    }
     svg += '<polyline points="' + clickPts.join(' ') + '" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>';
 
     // Impressions line
-    var impPts = days.map(function(d, i) {
+    var impPts = plotDays.map(function(d, i) {
       var x = padL + (i / (days.length - 1)) * plotW;
-      var y = padT + plotH * (1 - d.impressions / impressionsCeiling);
+      var y = padT + plotH * (1 - (d.impressions - impressionsFloor) / impRange);
       return x.toFixed(1) + ',' + y.toFixed(1);
     }).join(' ');
     svg += '<polyline points="' + impPts + '" fill="none" stroke="var(--sev-medium)" stroke-width="1.2" stroke-dasharray="4,2" opacity="0.7"/>';
 
-    // Hover dots
-    clickCoords.forEach(function(pt) {
-      var dateLabel = pt.date.replace(/^\d{4}-/, '');
-      var dow = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(pt.date + 'T00:00:00').getDay()];
-      svg += '<circle cx="' + pt.x.toFixed(1) + '" cy="' + pt.y.toFixed(1) + '" r="6" fill="transparent" class="trend-hover-dot">';
-      svg += '<title>' + dow + ' ' + dateLabel + ': ' + pt.clicks + ' clicks · ' + pt.impressions + ' impressions</title>';
-      svg += '</circle>';
+    // Diagnostic annotations (from actionEvents + detected events)
+    var events = D.actionEvents || [];
+    var annotations = _buildAnnotations(days, events);
+    annotations.forEach(function(ann) {
+      for (var ai = 0; ai < days.length; ai++) {
+        if (days[ai].date === ann.date) {
+          var ax = padL + (ai / (days.length - 1)) * plotW;
+          var annColor = ann.type === 'action' ? 'var(--accent)' : ann.type === 'rank-shift' ? 'var(--sev-medium)' : 'var(--sev-critical)';
+          svg += '<line x1="' + ax.toFixed(1) + '" y1="' + padT + '" x2="' + ax.toFixed(1) + '" y2="' + (padT + plotH) + '" stroke="' + annColor + '" stroke-width="0.8" stroke-dasharray="2" opacity="0.6"/>';
+          svg += '<text x="' + ax.toFixed(1) + '" y="' + (padT - 1) + '" fill="' + annColor + '" font-size="5" text-anchor="middle">' + escH(ann.shortLabel) + '</text>';
+          break;
+        }
+      }
+    });
+
+    // Interactive hover zones (invisible rects for each day, trigger styled tooltip)
+    clickCoords.forEach(function(pt, idx) {
+      var barW = plotW / days.length;
+      var rx = pt.x - barW / 2;
+      svg += '<rect x="' + rx.toFixed(1) + '" y="' + padT + '" width="' + barW.toFixed(1) + '" height="' + plotH + '" fill="transparent" class="chart-hover-zone" data-idx="' + idx + '" />';
     });
 
     // Date labels
@@ -570,17 +639,126 @@ export function getExploreChartsCode() {
     svg += '<text x="' + (w - padR) + '" y="' + (h - 2) + '" fill="var(--text-tertiary)" font-size="7" text-anchor="end">' + lastDate + '</text>';
 
     // Legend
-    svg += '<text x="' + (w / 2 - 25) + '" y="' + (h - 2) + '" fill="var(--accent)" font-size="7" text-anchor="end">● Clicks</text>';
-    svg += '<text x="' + (w / 2 + 25) + '" y="' + (h - 2) + '" fill="var(--sev-medium)" font-size="7" text-anchor="start">┄ Impressions</text>';
+    svg += '<text x="' + (w / 2 - 25) + '" y="' + (h - 2) + '" fill="var(--accent)" font-size="7" text-anchor="end">● ' + leftLabel + '</text>';
+    svg += '<text x="' + (w / 2 + 25) + '" y="' + (h - 2) + '" fill="var(--sev-medium)" font-size="7" text-anchor="start">┄ ' + rightLabel + '</text>';
 
     svg += '</svg>';
     container.innerHTML = svg;
+
+    // Store coords for tooltip handler
+    window.__chartCoords = clickCoords;
+    window.__chartAnnotations = annotations;
+    window.__chartIsChangeView = isChangeView;
+    _attachTooltipHandlers();
   }
+
+  /** Build diagnostic annotations from events + inferred signals */
+  function _buildAnnotations(days, actionEvents) {
+    var annotations = [];
+    // User action events
+    (actionEvents || []).forEach(function(evt) {
+      annotations.push({ date: evt.date, type: 'action', shortLabel: 'Action', detail: evt.title || 'Action taken' });
+    });
+    // Detect rank shifts: >30% change in clicks day-over-day
+    for (var di = 1; di < days.length; di++) {
+      var prev = days[di - 1];
+      var cur = days[di];
+      if (prev.impressions > 10 && cur.impressions > 10) {
+        var impChange = Math.abs(cur.impressions - prev.impressions) / prev.impressions;
+        if (impChange > 0.5) {
+          annotations.push({
+            date: cur.date, type: 'rank-shift', shortLabel: 'Shift',
+            detail: 'Impressions ' + (cur.impressions > prev.impressions ? 'surged' : 'dropped') + ' ' + Math.round(impChange * 100) + '%'
+          });
+        }
+      }
+      if (prev.clicks >= 3 && cur.clicks === 0) {
+        annotations.push({ date: cur.date, type: 'traffic-drop', shortLabel: 'Drop', detail: 'Clicks dropped to zero (was ' + prev.clicks + ')' });
+      }
+    }
+    // Deduplicate by date (keep first per date)
+    var seen = {};
+    return annotations.filter(function(a) {
+      if (seen[a.date]) return false;
+      seen[a.date] = true;
+      return true;
+    });
+  }
+
+  /** Attach mouseover/mouseout handlers for styled tooltip */
+  function _attachTooltipHandlers() {
+    var tooltip = document.getElementById('chart-tooltip');
+    var svgEl = document.getElementById('mini-trend-svg');
+    if (!tooltip || !svgEl) return;
+
+    svgEl.addEventListener('mousemove', function(e) {
+      var zones = svgEl.querySelectorAll('.chart-hover-zone');
+      var rect = svgEl.getBoundingClientRect();
+      var scaleX = 400 / rect.width;
+      var localX = (e.clientX - rect.left) * scaleX;
+
+      // Find closest day index
+      var coords = window.__chartCoords || [];
+      if (!coords.length) return;
+      var closest = 0;
+      var minDist = Infinity;
+      for (var ci = 0; ci < coords.length; ci++) {
+        var dist = Math.abs(coords[ci].x - localX);
+        if (dist < minDist) { minDist = dist; closest = ci; }
+      }
+      var pt = coords[closest];
+      if (!pt) return;
+
+      var dow = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(pt.date + 'T00:00:00').getDay()];
+      var dateLabel = pt.date.replace(/^\d{4}-/, '');
+      var isChange = window.__chartIsChangeView;
+
+      var html = '<strong>' + dow + ' ' + dateLabel + '</strong>';
+      if (isChange && pt.clicksPct != null) {
+        html += '<br><span style="color:var(--accent)">Clicks: ' + pt.clicks + ' (' + (pt.clicksPct >= 0 ? '+' : '') + pt.clicksPct.toFixed(1) + '% from baseline)</span>';
+        html += '<br><span style="color:var(--sev-medium)">Impressions: ' + pt.impressions.toLocaleString() + ' (' + (pt.impressionsPct >= 0 ? '+' : '') + pt.impressionsPct.toFixed(1) + '% from baseline)</span>';
+      } else {
+        html += '<br><span style="color:var(--accent)">' + pt.clicks + ' clicks (left axis)</span>';
+        html += '<br><span style="color:var(--sev-medium)">' + pt.impressions.toLocaleString() + ' impressions (right axis)</span>';
+      }
+
+      // Check for annotations on this date
+      var anns = window.__chartAnnotations || [];
+      for (var ai = 0; ai < anns.length; ai++) {
+        if (anns[ai].date === pt.date) {
+          html += '<br><span style="color:var(--sev-medium);font-style:italic">📌 ' + escH(anns[ai].detail) + '</span>';
+        }
+      }
+
+      tooltip.innerHTML = html;
+      tooltip.style.display = 'block';
+
+      // Position tooltip near cursor
+      var container = document.getElementById('mini-trend-container');
+      if (container) {
+        var contRect = container.getBoundingClientRect();
+        var left = e.clientX - contRect.left + 12;
+        var top = e.clientY - contRect.top - 10;
+        if (left + 200 > contRect.width) left = left - 220;
+        tooltip.style.left = left + 'px';
+        tooltip.style.top = top + 'px';
+      }
+    });
+
+    svgEl.addEventListener('mouseleave', function() {
+      if (tooltip) tooltip.style.display = 'none';
+    });
+  }
+
+  // ── Chart view mode state ──────────────────────────────────────
+  var __chartViewMode = 'values';
+  var __chartRangeDays = null;
 
   window.renderMiniTrendChart = function() {
     var trend = D.kpiTrend;
     if (!trend || !trend.hasData || !trend.days || trend.days.length < 3) return;
-    _renderMiniTrendSlice(trend.days);
+    __chartRangeDays = trend.days.length;
+    _renderMiniTrendSlice(trend.days, __chartViewMode);
   };
 
   window.setChartRange = function(rangeDays) {
@@ -589,18 +767,35 @@ export function getExploreChartsCode() {
 
     var allDays = trend.days;
     var days = rangeDays >= allDays.length ? allDays : allDays.slice(allDays.length - rangeDays);
+    __chartRangeDays = rangeDays;
 
     // Update active button
     document.querySelectorAll('.chart-range-selector .range-btn').forEach(function(btn) {
-      btn.classList.toggle('active', parseInt(btn.getAttribute('data-range'), 10) === rangeDays ||
-        (rangeDays >= allDays.length && btn.getAttribute('data-range') === String(allDays.length)));
+      var btnRange = parseInt(btn.getAttribute('data-range'), 10);
+      btn.classList.toggle('active', btnRange === rangeDays);
     });
 
     // Update day count label
     var dayLabel = document.getElementById('chart-day-count');
     if (dayLabel) dayLabel.textContent = days.length + ' days';
 
-    _renderMiniTrendSlice(days);
+    _renderMiniTrendSlice(days, __chartViewMode);
+  };
+
+  window.setChartView = function(mode) {
+    __chartViewMode = mode;
+    // Update active button
+    document.querySelectorAll('.chart-view-toggle .view-btn').forEach(function(btn) {
+      btn.classList.toggle('active', btn.getAttribute('data-view') === mode);
+    });
+    // Re-render with current range
+    var trend = D.kpiTrend;
+    if (!trend || !trend.hasData || !trend.days) return;
+    var allDays = trend.days;
+    var days = __chartRangeDays && __chartRangeDays < allDays.length
+      ? allDays.slice(allDays.length - __chartRangeDays)
+      : allDays;
+    _renderMiniTrendSlice(days, mode);
   };
 
   // Expose renderExploreCharts globally
