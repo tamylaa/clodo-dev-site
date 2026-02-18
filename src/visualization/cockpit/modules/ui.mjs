@@ -236,5 +236,42 @@ export function getUICode() {
       }
     } catch(e) {}
   })();
+
+  // ── Alert Banner: Dismiss + Hydration ─────────────────────────
+  window.dismissAlert = function(alertId) {
+    var banner = document.getElementById('alert-banner');
+    if (banner) {
+      banner.style.transition = 'opacity 0.3s, transform 0.3s';
+      banner.style.opacity = '0';
+      banner.style.transform = 'translateY(-10px)';
+      setTimeout(function() { banner.style.display = 'none'; }, 300);
+    }
+    try { localStorage.setItem('dismissed-' + alertId, Date.now().toString()); } catch(e) {}
+  };
+
+  // Show alert banner if not previously dismissed
+  (function hydrateAlertBanner() {
+    var banner = document.getElementById('alert-banner');
+    if (!banner) return;
+    var alertId = banner.getAttribute('data-alert-id');
+    if (!alertId) return;
+    try {
+      var dismissedAt = localStorage.getItem('dismissed-' + alertId);
+      if (dismissedAt) {
+        // Stay hidden if dismissed within the last 24 hours
+        var elapsed = Date.now() - parseInt(dismissedAt, 10);
+        if (elapsed < 86400000) return;
+      }
+    } catch(e) {}
+    // Show the banner with a subtle slide-in
+    banner.style.display = 'block';
+    banner.style.opacity = '0';
+    banner.style.transform = 'translateY(-10px)';
+    requestAnimationFrame(function() {
+      banner.style.transition = 'opacity 0.3s, transform 0.3s';
+      banner.style.opacity = '1';
+      banner.style.transform = 'translateY(0)';
+    });
+  })();
 `;
 }

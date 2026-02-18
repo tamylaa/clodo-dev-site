@@ -7101,5 +7101,108 @@ button:focus-visible {
   border-radius: var(--radius-md);
   flex-shrink: 0;
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   ALERT BANNER — Critical Change Alert
+   ═══════════════════════════════════════════════════════════════ */
+.alert-banner {
+  margin: 0 0 var(--space-md) 0;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.alert-banner-content {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+}
+.alert-banner-critical {
+  background: color-mix(in srgb, var(--sev-critical) 8%, var(--bg-card));
+  border: 1px solid color-mix(in srgb, var(--sev-critical) 30%, var(--border));
+}
+.alert-banner-warning {
+  background: color-mix(in srgb, var(--sev-medium) 8%, var(--bg-card));
+  border: 1px solid color-mix(in srgb, var(--sev-medium) 30%, var(--border));
+}
+.alert-icon { font-size: 1.25rem; flex-shrink: 0; margin-top: 1px; }
+.alert-body { flex: 1; min-width: 0; }
+.alert-title {
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 2px;
+}
+.alert-detail {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  line-height: 1.4;
+  margin-bottom: 4px;
+}
+.alert-action {
+  font-size: var(--text-xs);
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 500;
+}
+.alert-action:hover { text-decoration: underline; }
+.alert-others {
+  display: block;
+  font-size: 0.65rem;
+  color: var(--text-tertiary);
+  margin-top: 4px;
+}
+.alert-dismiss {
+  background: none;
+  border: none;
+  color: var(--text-tertiary);
+  font-size: 1rem;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  flex-shrink: 0;
+}
+.alert-dismiss:hover {
+  background: var(--bg-inset);
+  color: var(--text-primary);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   NARRATIVE PARAGRAPH — Week-in-Review
+   ═══════════════════════════════════════════════════════════════ */
+.lede-narrative {
+  margin: var(--space-sm) 0 var(--space-md) 0;
+  padding: var(--space-sm) var(--space-md);
+  background: color-mix(in srgb, var(--accent) 4%, var(--bg-card));
+  border-left: 3px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+.narrative-text {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  line-height: 1.6;
+  margin: 0;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   KPI CONTEXT — "Why This Matters" tooltip line
+   ═══════════════════════════════════════════════════════════════ */
+.kpi-card .kpi-context {
+  display: block;
+  font-size: 0.6rem;
+  color: var(--text-tertiary);
+  margin-top: 3px;
+  line-height: 1.35;
+  max-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: max-height 0.2s ease, opacity 0.2s ease;
+}
+.kpi-card:hover .kpi-context,
+.kpi-card:focus-within .kpi-context {
+  max-height: 60px;
+  opacity: 1;
+}
 `;
 }

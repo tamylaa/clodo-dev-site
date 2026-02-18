@@ -63,14 +63,16 @@ describe('renderKPICard', () => {
     expect(html).toContain('Good progress')
   })
 
-  it('prefers milestoneText over context', () => {
+  it('shows both context and milestone when both provided', () => {
     const html = renderKPICard({
       label: 'Clicks', value: '42',
       context: 'Good progress',
       milestoneText: '50 clicks',
     })
     expect(html).toContain('kpi-milestone')
-    expect(html).not.toContain('kpi-context')
+    expect(html).toContain('kpi-context')
+    expect(html).toContain('Good progress')
+    expect(html).toContain('50 clicks')
   })
 
   it('renders action link with specific text', () => {

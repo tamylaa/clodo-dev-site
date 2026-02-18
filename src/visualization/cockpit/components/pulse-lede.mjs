@@ -54,6 +54,9 @@ export function renderPulseLede({ diagnosis, timeContext, meta, periodKPIs }) {
   const clicks = periodKPIs?.clicks || 0;
   const potential = periodKPIs?.potential || 0;
 
+  // ── Week-in-Review narrative paragraph ────────────────────────
+  const narrative = _composeNarrative(diagnosis, periodKPIs, timeContext);
+
   return `
   <section class="pulse-lede" data-severity="${diagnosis?.severity || 'on_track'}">
     <div class="lede-greeting">${greeting}.</div>
@@ -61,6 +64,7 @@ export function renderPulseLede({ diagnosis, timeContext, meta, periodKPIs }) {
     <p class="lede-diagnosis">${diagnosisText}</p>
     ${secondaryHTML}
     ${badge}
+    ${narrative}
     <div class="lede-context">
       <span class="lede-numbers">${impressions.toLocaleString()} saw you · ${clicks.toLocaleString()} chose you${potential > 0 ? ` · ${potential.toLocaleString()} untapped` : ''}</span>
     </div>
@@ -135,4 +139,84 @@ function _buildSourcePills(meta) {
   // Always show at least one source
   if (sources.length === 0) sources.push('GSC');
   return `<span class="lede-sources">${sources.join(' · ')}</span>`;
+}
+
+/**
+ * Compose a multi-sentence "Week in Review" narrative paragraph.
+ *
+ * Threads the primary diagnosis, secondary signal, and KPI context
+ * into a flowing, human-readable paragraph that answers:
+ *   "What happened this week, and what should I focus on?"
+ *
+ * @param {Object} diagnosis - DiagnosisResult from diagnostic engine
+ * @param {Object} periodKPIs - Period-scoped KPI values
+ * @param {Object} timeContext - { label, startDate, endDate, days }
+ * @returns {string} HTML string (empty if insufficient data)
+ */
+function _composeNarrative(diagnosis, periodKPIs, timeContext) {
+  if (!diagnosis || !periodKPIs) return '';
+
+  const sentences = [];
+  const pk = periodKPIs;
+
+  // Sentence 1: Contextual performance summary
+  const clicks = pk.clicks || 0;
+  const impressions = pk.impressions || 0;
+  const ctr = pk.ctr || 0;
+
+  if (impressions > 0 && clicks > 0) {
+    const ctrFormatted = ctr.toFixed(1);
+    if (pk.clicksDelta != null && Math.abs(pk.clicksDelta) >= 5) {
+      const direction = pk.clicksDelta > 0 ? 'up' : 'down';
+      const pct = Math.abs(Math.round(pk.clicksDelta));
+      sentences.push(
+        `This ${timeContext?.label || 'week'}, ${clicks.toLocaleString()} people chose your site from search results (${direction} ${pct}%), with a ${ctrFormatted}% click-through rate across ${impressions.toLocaleString()} appearances.`
+      );
+    } else {
+      sentences.push(
+        `This ${timeContext?.label || 'week'}, ${clicks.toLocaleString()} people chose your site out of ${impressions.toLocaleString()} search appearances — a ${ctrFormatted}% click-through rate.`
+      );
+    }
+  }
+
+  // Sentence 2: Root cause thread (from primary diagnosis)
+  if (diagnosis.causeLabel && diagnosis.severity !== 'on_track') {
+    const cause = diagnosis.causeLabel;
+    const fixTime = diagnosis.estimatedFixTime;
+    if (fixTime) {
+      sentences.push(`The main factor is ${cause} — and it's fixable in about ${fixTime}.`);
+    } else {
+      sentences.push(`The main factor appears to be ${cause}.`);
+    }
+  } else if (diagnosis.severity === 'on_track' && diagnosis.templateId !== 'no-significant-change') {
+    sentences.push(`Things are moving in the right direction.`);
+  }
+
+  // Sentence 3: Secondary signal thread
+  if (diagnosis.secondary) {
+    const sec = diagnosis.secondary;
+    if (sec.causeLabel) {
+      sentences.push(`Also worth noting: ${sec.causeLabel} — ${_lowerFirst(sec.diagnosisText?.split('.')[0] || '')}.`);
+    }
+  }
+
+  // Sentence 4: Untapped potential call-to-action
+  const potential = pk.potential || 0;
+  if (potential > 50) {
+    sentences.push(`There are an estimated ${potential.toLocaleString()} additional visitors within reach from near-miss keywords.`);
+  }
+
+  // Only render if we have at least 2 sentences for a real narrative
+  if (sentences.length < 2) return '';
+
+  return `
+    <div class="lede-narrative">
+      <p class="narrative-text">${sentences.join(' ')}</p>
+    </div>`;
+}
+
+/** Lowercase the first character of a string */
+function _lowerFirst(str) {
+  if (!str) return '';
+  return str.charAt(0).toLowerCase() + str.slice(1);
 }

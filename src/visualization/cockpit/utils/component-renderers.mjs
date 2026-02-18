@@ -45,12 +45,15 @@ export function renderKPICard(opts) {
   // Sparkline (inline SVG, below delta)
   const sparklineHTML = sparklineSVG || '';
 
-  // Dynamic milestone (replaces static benchmark)
+  // Dynamic milestone (shown alongside context, not replacing it)
   const milestoneHTML = milestoneText
     ? `<span class="kpi-milestone">Next: ${esc(milestoneText)}</span>`
-    : context
-      ? `<span class="kpi-context">${esc(context)}</span>`
-      : '';
+    : '';
+
+  // Contextual tooltip — always rendered when available, providing "why this matters"
+  const contextHTML = context
+    ? `<span class="kpi-context" title="${esc(context)}">${esc(context)}</span>`
+    : '';
 
   // Specific action link
   const actionHTML = actionText && actionOnClick
@@ -60,12 +63,13 @@ export function renderKPICard(opts) {
       : '';
 
   return `
-    <div class="kpi-card${cardClass ? ' ' + cardClass : ''}" ${context && !milestoneText ? `title="${esc(context)}"` : ''}>
+    <div class="kpi-card${cardClass ? ' ' + cardClass : ''}">
       <span class="kpi-value">${value}</span>
       ${deltaHTML}
       ${sparklineHTML}
       <span class="kpi-label">${label}</span>
       ${sublabel ? `<span class="kpi-sublabel">${esc(sublabel)}</span>` : ''}
+      ${contextHTML}
       ${milestoneHTML}
       ${actionHTML}
     </div>`;

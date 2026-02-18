@@ -29,6 +29,7 @@ import {
   renderPriorityCard,
 } from '../utils/component-renderers.mjs';
 import { renderPulseLede } from './pulse-lede.mjs';
+import { renderAlertBanner } from './alert-banner.mjs';
 import { renderSiteHealthCard } from '../utils/site-health-scorer.mjs';
 import { getNextMilestone, renderSparklineSVG } from '../utils/milestone-tiers.mjs';
 
@@ -68,6 +69,8 @@ export function buildPulseView(d) {
     potentialDelta = null,
     weeklyAggregates = [],
     siteTier = 'nascent',
+    // Anomaly detection
+    anomalyResults = null,
   } = d;
 
   // Top 3 priorities for display
@@ -123,6 +126,9 @@ export function buildPulseView(d) {
   const pulseLayer1 = `
   <!-- ─── LAYER 1: The 5-Second Scan ─── -->
 
+  <!-- Critical Alert Banner (shown only when anomaly detected, dismissable) -->
+  ${renderAlertBanner(anomalyResults)}
+
   <!-- Period Toggle -->
   <div class="period-toggle-bar">
     <div class="period-toggle" id="period-toggle">
@@ -144,7 +150,7 @@ export function buildPulseView(d) {
         delta: pk.clicksDelta,
         sparklineSVG: clicksSparkline,
         milestoneText: clicksMilestone?.label || null,
-        context: 'People who clicked your search result instead of competitors.',
+        context: _dynamicContext('clicks', pk),
         actionText: 'See which pages earned these clicks →',
         actionOnClick: "switchView('explore', 'traffic-trend')"
       })}
@@ -154,7 +160,7 @@ export function buildPulseView(d) {
         delta: pk.impressionsDelta,
         sparklineSVG: impressionsSparkline,
         milestoneText: impressionsMilestone?.label || null,
-        context: 'People who saw your result while searching.',
+        context: _dynamicContext('impressions', pk),
         actionText: 'See which searches showed you →',
         actionOnClick: "switchView('explore', 'traffic-trend')"
       })}
@@ -172,7 +178,7 @@ export function buildPulseView(d) {
         modifier: 'lower-better',
         sparklineSVG: positionSparkline,
         milestoneText: positionMilestone?.label || null,
-        context: 'Your average position across all searches.',
+        context: _dynamicContext('position', pk),
         actionText: 'See your top-ranked searches →',
         actionOnClick: "switchView('explore', 'keyword-opportunity')"
       })}
@@ -675,4 +681,48 @@ function _getWeekState() {
     totalImpactLow: 0,
     totalImpactHigh: 0
   };
+}
+
+/**
+ * Generate dynamic, data-aware context text for KPI cards.
+ *
+ * Instead of static strings like "People who clicked your search result",
+ * produces context that reflects the user's actual numbers and trends.
+ * This powers the "Why This Matters" tooltip on each card.
+ *
+ * @param {'clicks'|'impressions'|'position'} metric - Which metric
+ * @param {Object} pk - Period-scoped KPIs
+ * @returns {string} Dynamic context string
+ */
+function _dynamicContext(metric, pk) {
+  switch (metric) {
+    case 'clicks': {
+      const clicks = pk.clicks || 0;
+      const impressions = pk.impressions || 0;
+      const ctr = pk.ctr || 0;
+      if (clicks === 0) return 'No clicks yet. Focus on getting your first page indexed and appearing in search results.';
+      if (ctr < 2) return `${clicks.toLocaleString()} people chose you, but your click rate is low (${ctr.toFixed(1)}%). Improving your search snippets could convert more of your ${impressions.toLocaleString()} appearances into visits.`;
+      if (pk.clicksDelta != null && pk.clicksDelta > 10) return `Clicks are growing — up ${Math.round(pk.clicksDelta)}% this period. Keep doing what\'s working.`;
+      if (pk.clicksDelta != null && pk.clicksDelta < -10) return `Clicks dropped ${Math.abs(Math.round(pk.clicksDelta))}% this period. Check whether rankings or CTR is the cause.`;
+      return `${clicks.toLocaleString()} people chose your result over competitors this period.`;
+    }
+    case 'impressions': {
+      const impressions = pk.impressions || 0;
+      if (impressions === 0) return 'No search appearances yet. New sites typically take 2-4 weeks to start appearing.';
+      if (impressions < 100) return `${impressions.toLocaleString()} appearances is a starting point. Publishing consistently will grow this.`;
+      if (pk.impressionsDelta != null && pk.impressionsDelta > 15) return `Visibility is expanding — ${Math.round(pk.impressionsDelta)}% more people saw you in search. You\'re reaching new audiences.`;
+      if (pk.impressionsDelta != null && pk.impressionsDelta < -15) return `Visibility contracted ${Math.abs(Math.round(pk.impressionsDelta))}%. Check whether you lost keyword coverage or ranking positions.`;
+      return `${impressions.toLocaleString()} times people saw your site in search results this period.`;
+    }
+    case 'position': {
+      const pos = pk.position || 0;
+      if (pos === 0) return 'Average position will appear once you have search data.';
+      if (pos <= 3) return `Position ${pos.toFixed(1)} means you\'re in the top 3 — prime real estate. Most clicks go to these results.`;
+      if (pos <= 10) return `Position ${pos.toFixed(1)} means you\'re on page 1. Moving into the top 3 would significantly increase your click share.`;
+      if (pos <= 20) return `Position ${pos.toFixed(1)} means you\'re on page 2. Getting to page 1 (under 10) is the most impactful move.`;
+      return `Position ${pos.toFixed(1)} is beyond page 2. Focus on your strongest keywords first to build momentum.`;
+    }
+    default:
+      return '';
+  }
 }

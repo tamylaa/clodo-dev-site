@@ -280,6 +280,8 @@ export function renderCockpit(analyticsData = {}) {
     timeContext: timeContext || null,
     periodKPIs: periodKPIs || null,
     diagnosis: diagnosis || null,
+    // ── Anomaly detection results (for alert banner) ────────
+    anomalyResults: anomalyResults || null,
     // ── Site Health composite ───────────────────────────────────
     siteHealth: siteHealth || null,
     // ── New Pulse card data ─────────────────────────────────────
