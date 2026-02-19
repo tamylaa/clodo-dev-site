@@ -6,6 +6,7 @@
 import { extractGoogleSearchConsole } from '../extractors/gsc.mjs';
 import { extractBingWebmaster } from '../extractors/bing.mjs';
 import { extractCloudflareAnalytics } from '../extractors/cloudflare.mjs';
+import { extractShopifyData } from '../extractors/shopify.mjs';
 
 export async function extractData(env, options = {}) {
   const results = {};
@@ -39,6 +40,20 @@ export async function extractData(env, options = {}) {
   } catch (error) {
     console.error('[Extract] Cloudflare extraction failed:', error);
     results.cloudflare = { error: error.message };
+  }
+
+  // Shopify: Extract if configured
+  try {
+    console.log('[Extract] Extracting Shopify data...');
+    results.shopify = await extractShopifyData(env);
+    if (results.shopify) {
+      console.log(`[Extract] ✓ Shopify: ${results.shopify.products?.length || 0} products, ${results.shopify.collections?.length || 0} collections`);
+    } else {
+      console.log('[Extract] ⊘ Shopify not configured, skipped');
+    }
+  } catch (error) {
+    console.error('[Extract] Shopify extraction failed:', error);
+    results.shopify = { error: error.message };
   }
 
   // Store raw data to R2 for historical time-series analysis
@@ -210,6 +225,31 @@ async function storeRawDataToR2(r2Bucket, results, timestamp) {
       );
     }
 
+    // Store Shopify data
+    if (results.shopify && !results.shopify.error) {
+      const shopifyData = {
+        date: dateKey,
+        shopDomain: results.shopify.shopDomain || '',
+        products: results.shopify.products || [],
+        collections: results.shopify.collections || [],
+        pages: results.shopify.pages || [],
+        blogPosts: results.shopify.blogPosts || [],
+        stats: results.shopify.stats || {},
+        extractedAt: timestamp
+      };
+
+      await r2Bucket.put(
+        `shopify/daily/${dateKey}.json`,
+        JSON.stringify(shopifyData),
+        {
+          httpMetadata: {
+            contentType: 'application/json',
+            cacheControl: 'max-age=86400'
+          }
+        }
+      );
+    }
+
     console.log('[Extract] Raw data stored in R2 object storage');
   } catch (error) {
     console.error('[Extract] Failed to store raw data to R2:', error);
@@ -281,6 +321,21 @@ export async function handleExtractRequest(request, env) {
       } catch (error) {
         console.error('[Extract] Cloudflare extraction failed:', error);
         results.cloudflare = { error: error.message };
+      }
+    }
+
+    if (source === 'all' || source === 'shopify') {
+      try {
+        console.log('[Extract] Extracting Shopify data...');
+        results.shopify = await extractShopifyData(env);
+        if (results.shopify) {
+          console.log(`[Extract] ✓ Shopify: ${results.shopify.products?.length || 0} products`);
+        } else {
+          console.log('[Extract] ⊘ Shopify not configured, skipped');
+        }
+      } catch (error) {
+        console.error('[Extract] Shopify extraction failed:', error);
+        results.shopify = { error: error.message };
       }
     }
 

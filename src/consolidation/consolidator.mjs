@@ -5,16 +5,18 @@
  */
 
 export async function consolidateData(extractionResults, env) {
-  const { gsc, bing, cloudflare } = extractionResults;
+  const { gsc, bing, cloudflare, shopify } = extractionResults;
 
   const hasGsc = gsc && !gsc.error;
   const hasBing = bing && !bing.error;
   const hasCf = cloudflare && !cloudflare.error;
+  const hasShopify = shopify && !shopify.error && shopify.products;
 
   // ── Source summaries ──────────────────────────────────────────────────
   const gscSummary = hasGsc ? extractGSCSummary(gsc) : null;
   const bingSummary = hasBing ? extractBingSummary(bing) : null;
   const cfSummary = hasCf ? extractCloudFlareSummary(cloudflare) : null;
+  const shopifySummary = hasShopify ? extractShopifySummary(shopify) : null;
 
   // ── Cross-dimensional analysis ────────────────────────────────────────
   const deviceBreakdown = hasGsc ? buildDeviceBreakdown(gsc) : null;
@@ -23,8 +25,16 @@ export async function consolidateData(extractionResults, env) {
   const dailyTrends = buildDailyTrends(hasGsc ? gsc : null, hasCf ? cloudflare : null, hasBing ? bing : null);
   const searchAppearances = hasGsc && gsc.searchAppearance ? gsc.searchAppearance : [];
 
+  // ── Shopify ↔ GSC cross-referencing ───────────────────────────────────
+  const shopifySearchCorrelation = (hasShopify && hasGsc)
+    ? buildShopifySearchCorrelation(shopify, gsc)
+    : null;
+
   // ── Top-level summary ─────────────────────────────────────────────────
   const summary = buildSummary(gscSummary, bingSummary, cfSummary, dailyTrends, hasGsc ? gsc : null);
+  if (shopifySummary) {
+    summary.shopify = shopifySummary;
+  }
 
   const consolidated = {
     timestamp: new Date().toISOString(),
@@ -43,15 +53,19 @@ export async function consolidateData(extractionResults, env) {
     dailyTrends,
     searchAppearances,
 
+    // Shopify-specific
+    shopifySearchCorrelation,
+
     // Raw source data (for downstream analysis engines)
     gsc: hasGsc ? gsc : null,
     bing: hasBing ? bing : null,
     cloudflare: hasCf ? cloudflare : null,
+    shopify: hasShopify ? shopify : null,
 
     metadata: {
       extractedAt: new Date().toISOString(),
       dataAgeInHours: 0,
-      sourceCount: [hasGsc, hasBing, hasCf].filter(Boolean).length,
+      sourceCount: [hasGsc, hasBing, hasCf, hasShopify].filter(Boolean).length,
       dateRange: hasGsc && gsc.period
         ? `${gsc.period.startDate} → ${gsc.period.endDate}`
         : `Last 90 days`,
@@ -70,7 +84,11 @@ export async function consolidateData(extractionResults, env) {
         bingQueries: hasBing ? (bing.queries?.length || 0) : 0,
         bingDays: hasBing ? (bing.dateSeries?.length || 0) : 0,
         cfTopPages: hasCf ? (cloudflare.topPages?.length || 0) : 0,
-        cfCountries: hasCf ? (cloudflare.topCountries?.length || 0) : 0
+        cfCountries: hasCf ? (cloudflare.topCountries?.length || 0) : 0,
+        shopifyProducts: hasShopify ? (shopify.products?.length || 0) : 0,
+        shopifyCollections: hasShopify ? (shopify.collections?.length || 0) : 0,
+        shopifyPages: hasShopify ? (shopify.pages?.length || 0) : 0,
+        shopifyBlogPosts: hasShopify ? (shopify.blogPosts?.length || 0) : 0,
       }
     }
   };
@@ -408,4 +426,100 @@ function getPeriodStart() {
   const date = new Date();
   date.setDate(date.getDate() - 90);
   return date.toISOString();
+}
+
+
+// ─── Shopify Summary ────────────────────────────────────────────────────────
+
+function extractShopifySummary(shopify) {
+  const stats = shopify.stats || {};
+  return {
+    totalProducts: stats.totalProducts || 0,
+    totalCollections: stats.totalCollections || 0,
+    totalPages: stats.totalPages || 0,
+    totalBlogPosts: stats.totalBlogPosts || 0,
+    totalContentItems: stats.totalContentItems || 0,
+    totalWordCount: stats.totalWordCount || 0,
+    avgWordCount: stats.avgWordCount || 0,
+    productDescriptionCoverage: stats.productDescriptionCoverage || 0,
+    imageAltCoverage: stats.imageAltCoverage || 0,
+    productsWithoutDescription: stats.productsWithoutDescription || 0,
+    imagesWithoutAlt: stats.imagesWithoutAlt || 0,
+  };
+}
+
+
+// ─── Shopify ↔ GSC Cross-Referencing ────────────────────────────────────────
+
+/**
+ * Correlate Shopify product/page URLs with GSC search performance data.
+ * This enables product-level SEO insights: which products rank, which don't,
+ * and where the content gaps are.
+ */
+function buildShopifySearchCorrelation(shopify, gsc) {
+  const allContent = [
+    ...(shopify.products || []),
+    ...(shopify.collections || []),
+    ...(shopify.pages || []),
+    ...(shopify.blogPosts || []),
+  ];
+
+  const gscPages = gsc.pages || [];
+
+  // Build a map of GSC page paths → performance
+  const gscPageMap = new Map();
+  for (const page of gscPages) {
+    try {
+      const path = new URL(page.page).pathname;
+      gscPageMap.set(path, page);
+    } catch {
+      // Skip malformed URLs
+    }
+  }
+
+  // Match Shopify content items to GSC search data
+  const matched = [];
+  const unmatched = [];
+
+  for (const item of allContent) {
+    const gscData = gscPageMap.get(item.url);
+    if (gscData) {
+      matched.push({
+        type: item.type || 'product',
+        handle: item.handle,
+        url: item.url,
+        title: item.title,
+        wordCount: item.bodyWordCount || 0,
+        clicks: gscData.clicks || 0,
+        impressions: gscData.impressions || 0,
+        ctr: gscData.ctr || 0,
+        position: gscData.position || 0,
+      });
+    } else {
+      unmatched.push({
+        type: item.type || 'product',
+        handle: item.handle,
+        url: item.url,
+        title: item.title,
+        wordCount: item.bodyWordCount || 0,
+      });
+    }
+  }
+
+  return {
+    totalContent: allContent.length,
+    matchedWithSearch: matched.length,
+    unmatchedNoSearch: unmatched.length,
+    coveragePercent: allContent.length > 0
+      ? Math.round((matched.length / allContent.length) * 100)
+      : 0,
+    topPerformers: matched
+      .sort((a, b) => b.clicks - a.clicks)
+      .slice(0, 10),
+    noSearchVisibility: unmatched.slice(0, 20),
+    lowContent: matched
+      .filter(m => m.wordCount < 50 && m.impressions > 100)
+      .sort((a, b) => b.impressions - a.impressions)
+      .slice(0, 10),
+  };
 }
