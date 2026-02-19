@@ -261,6 +261,82 @@ function buildContentDepthSection(contentInsights, contentAudit) {
   </section>`;
 }
 
+/**
+ * Build Schema Markup Generator section — lets users pick pages
+ * and generate copy-pasteable JSON-LD structured data.
+ */
+function buildSchemaGeneratorSection(contentInsights, contentAudit, aiEngineStatus, meta) {
+  const pages = contentInsights?.pages || contentAudit?.pages || [];
+  const siteDomain = meta?.siteDomain || '';
+  const available = aiEngineStatus?.available;
+
+  // Build page checkboxes from crawled/analysed pages
+  const pageListHtml = pages.length > 0 ? pages.slice(0, 20).map((p, i) => {
+    const url = p.url || p.page || '';
+    const path = url.replace(/^https?:\/\/[^/]+/, '') || '/';
+    const title = esc(p.seoElements?.title || p.title || path);
+    const h2Count = p.seoElements?.h2Count ?? p.seoElements?.h2s?.length ?? 0;
+    return `<label class="schema-page-option">
+      <input type="checkbox" class="schema-page-cb" value="${i}" data-url="${esc(url)}" data-title="${title}" data-h2s='${esc(JSON.stringify((p.seoElements?.h2s || []).slice(0, 8)))}' data-desc="${esc(p.seoElements?.description || p.description || '')}" data-words="${p.seoElements?.wordCount || 0}">
+      <span class="schema-page-path">${esc(path)}</span>
+      <span class="schema-page-title">${title}</span>
+      ${h2Count > 0 ? `<span class="schema-page-meta">${h2Count} H2s</span>` : ''}
+    </label>`;
+  }).join('\n') : '';
+
+  const emptyHtml = pages.length === 0 ? `
+    <div class="schema-manual-entry">
+      <p class="help-text">No crawled pages available. Enter a URL manually:</p>
+      <div class="schema-manual-row">
+        <input type="text" id="schema-manual-url" class="schema-input" placeholder="https://example.com/page">
+        <input type="text" id="schema-manual-title" class="schema-input" placeholder="Page title">
+      </div>
+    </div>` : '';
+
+  return `<section class="ai-schema-section">
+    <h3 class="subsection-heading">Schema Markup Generator <span class="ai-badge">⬡ JSON-LD</span></h3>
+    <p class="section-desc">Generate structured data markup for your pages. Google uses schema to show rich results — FAQ dropdowns, article cards, how-to steps, and more.</p>
+
+    <div class="schema-gen-card">
+      <!-- Page selection -->
+      <div class="schema-page-selector">
+        <div class="schema-selector-header">
+          <h4>Select pages</h4>
+          ${pages.length > 1 ? '<button class="btn-ghost-xs" onclick="toggleAllSchemaPages()">Select all</button>' : ''}
+        </div>
+        <div class="schema-page-list" id="schema-page-list">
+          ${pageListHtml}
+          ${emptyHtml}
+        </div>
+      </div>
+
+      <!-- Schema type preferences -->
+      <div class="schema-type-prefs">
+        <h4>Schema types <span class="help-text">(auto-detected if empty)</span></h4>
+        <div class="schema-type-chips" id="schema-type-chips">
+          <label class="schema-type-chip"><input type="checkbox" value="Article" class="schema-type-cb"> Article</label>
+          <label class="schema-type-chip"><input type="checkbox" value="FAQPage" class="schema-type-cb"> FAQ</label>
+          <label class="schema-type-chip"><input type="checkbox" value="HowTo" class="schema-type-cb"> How-To</label>
+          <label class="schema-type-chip"><input type="checkbox" value="BreadcrumbList" class="schema-type-cb"> Breadcrumbs</label>
+          <label class="schema-type-chip"><input type="checkbox" value="Review" class="schema-type-cb"> Review</label>
+          <label class="schema-type-chip"><input type="checkbox" value="Product" class="schema-type-cb"> Product</label>
+        </div>
+      </div>
+
+      <!-- Generate button -->
+      <div class="schema-gen-controls">
+        <button class="btn-small schema-gen-btn" id="schema-gen-btn" onclick="generateSchemaForSelected()" ${!available ? 'disabled title="AI Engine offline"' : ''}>
+          Generate Schema Markup
+        </button>
+        <span class="schema-gen-hint" id="schema-gen-hint"></span>
+      </div>
+    </div>
+
+    <!-- Results container (populated by JS) -->
+    <div class="schema-results" id="schema-results" style="display:none;"></div>
+  </section>`;
+}
+
 export function buildAIView(d) {
   const { aiEngineStatus, contentRewrites, aiForecasts, aiSummary, kpis, siteStats, ranked, contentInsights, contentAudit } = d;
 
@@ -484,6 +560,9 @@ export function buildAIView(d) {
       ${rewritesHtml}
     </div>
   </section>
+
+  <!-- Schema Markup Generator -->
+  ${buildSchemaGeneratorSection(contentInsights, contentAudit, aiEngineStatus, d.meta)}
 
   <!-- Content Depth Analysis -->
   ${buildContentDepthSection(contentInsights, contentAudit)}

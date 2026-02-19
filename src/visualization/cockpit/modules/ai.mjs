@@ -505,6 +505,227 @@ export function getAICode() {
     });
   };
 
+  // ══════════════════════════════════════════════════════════════
+  // SCHEMA MARKUP GENERATOR
+  // ══════════════════════════════════════════════════════════════
+
+  var schemaGenerationInProgress = false;
+
+  window.toggleAllSchemaPages = function() {
+    var cbs = document.querySelectorAll('.schema-page-cb');
+    var allChecked = Array.from(cbs).every(function(cb) { return cb.checked; });
+    cbs.forEach(function(cb) { cb.checked = !allChecked; });
+  };
+
+  window.generateSchemaForSelected = function() {
+    if (schemaGenerationInProgress) {
+      showToast('Schema generation already in progress…');
+      return;
+    }
+
+    // Collect selected pages
+    var selectedCbs = document.querySelectorAll('.schema-page-cb:checked');
+    var pages = [];
+
+    if (selectedCbs.length > 0) {
+      selectedCbs.forEach(function(cb) {
+        var h2sRaw = cb.getAttribute('data-h2s');
+        var h2s = [];
+        try { h2s = JSON.parse(h2sRaw || '[]'); } catch(e) {}
+        pages.push({
+          url: cb.getAttribute('data-url') || '',
+          title: cb.getAttribute('data-title') || '',
+          description: cb.getAttribute('data-desc') || '',
+          h2s: h2s,
+          wordCount: parseInt(cb.getAttribute('data-words') || '0', 10)
+        });
+      });
+    } else {
+      // Manual entry fallback
+      var manualUrl = document.getElementById('schema-manual-url');
+      var manualTitle = document.getElementById('schema-manual-title');
+      if (manualUrl && manualUrl.value.trim()) {
+        pages.push({
+          url: manualUrl.value.trim(),
+          title: (manualTitle && manualTitle.value.trim()) || '',
+          description: '',
+          h2s: []
+        });
+      }
+    }
+
+    if (pages.length === 0) {
+      showToast('Select at least one page to generate schema for');
+      return;
+    }
+
+    // Collect selected schema types
+    var typeCbs = document.querySelectorAll('.schema-type-cb:checked');
+    var schemaTypes = Array.from(typeCbs).map(function(cb) { return cb.value; });
+
+    schemaGenerationInProgress = true;
+    var btn = document.getElementById('schema-gen-btn');
+    var hint = document.getElementById('schema-gen-hint');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Generating…'; }
+    if (hint) { hint.textContent = 'Analyzing ' + pages.length + ' page' + (pages.length > 1 ? 's' : '') + '…'; }
+
+    var payload = { pages: pages, enhance: true };
+    if (schemaTypes.length > 0) payload.schemaTypes = schemaTypes;
+
+    fetch('/api/ai/generate-schema', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).then(function(r) {
+      if (r.status === 429) throw new Error('Rate limited. Please wait a minute.');
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function(data) {
+      if (data.success && data.schemas) {
+        renderSchemaResults(data.schemas, data.summary);
+        showToast('Schema markup generated — ' + (data.summary?.totalSchemas || 0) + ' schemas for ' + (data.summary?.totalPages || 0) + ' page(s)');
+      } else {
+        showToast(data.error || 'Schema generation failed');
+      }
+      if (btn) { btn.disabled = false; btn.textContent = 'Generate Schema Markup'; }
+      if (hint) { hint.textContent = ''; }
+      schemaGenerationInProgress = false;
+    }).catch(function(err) {
+      showToast('Error: ' + err.message);
+      if (btn) { btn.disabled = false; btn.textContent = 'Generate Schema Markup'; }
+      if (hint) { hint.textContent = ''; }
+      schemaGenerationInProgress = false;
+    });
+  };
+
+  function renderSchemaResults(schemas, summary) {
+    var container = document.getElementById('schema-results');
+    if (!container) return;
+
+    var html = '';
+
+    // Summary bar
+    if (summary) {
+      html += '<div class="schema-summary-bar">';
+      html += '<span class="schema-summary-stat"><strong>' + (summary.totalSchemas || 0) + '</strong> schemas</span>';
+      html += '<span class="schema-summary-stat"><strong>' + (summary.totalPages || 0) + '</strong> page' + ((summary.totalPages || 0) !== 1 ? 's' : '') + '</span>';
+      if (summary.typesGenerated && summary.typesGenerated.length) {
+        html += '<span class="schema-summary-types">' + summary.typesGenerated.map(function(t) { return '<span class="schema-type-tag">' + escH(t) + '</span>'; }).join('') + '</span>';
+      }
+      html += '</div>';
+    }
+
+    // Per-page schema results
+    schemas.forEach(function(pageResult) {
+      var url = pageResult.url || '';
+      var path = url.replace(/^https?:\/\/[^/]+/, '') || '/';
+
+      html += '<div class="schema-result-card">';
+      html += '<div class="schema-result-url">' + (url ? '<a href="' + escH(url) + '" target="_blank" rel="noopener">' + escH(path) + '</a>' : escH(path)) + '</div>';
+
+      // Detected types badge
+      if (pageResult.detected) {
+        html += '<div class="schema-detected">';
+        html += '<span class="schema-detected-label">Detected:</span> ';
+        html += '<span class="schema-type-tag schema-type-primary">' + escH(pageResult.detected.primary) + '</span>';
+        if (pageResult.detected.secondary && pageResult.detected.secondary.length) {
+          pageResult.detected.secondary.forEach(function(s) {
+            html += '<span class="schema-type-tag">' + escH(s) + '</span>';
+          });
+        }
+        html += '</div>';
+      }
+
+      // Generated schemas
+      if (pageResult.generated && pageResult.generated.length) {
+        pageResult.generated.forEach(function(schema, idx) {
+          html += '<div class="schema-markup-block">';
+          html += '<div class="schema-markup-header">';
+          html += '<span class="schema-type-tag schema-type-primary">' + escH(schema.type) + '</span>';
+          html += '<span class="schema-priority schema-priority-' + (schema.priority || 'optional') + '">' + escH(schema.priority || 'optional') + '</span>';
+          html += '<button class="copy-btn-labeled schema-copy-btn" onclick="copySchemaMarkup(this)" data-schema-markup="' + escH(schema.markup) + '">Copy markup</button>';
+          html += '</div>';
+
+          // Reason / business value
+          if (schema.reason) {
+            html += '<div class="schema-reason">' + escH(schema.reason) + '</div>';
+          }
+
+          // The actual markup in a code block
+          html += '<details class="schema-code-details">';
+          html += '<summary>View JSON-LD code</summary>';
+          html += '<pre class="schema-code-block"><code>' + escH(schema.markup) + '</code></pre>';
+          html += '</details>';
+
+          html += '</div>'; // .schema-markup-block
+        });
+      }
+
+      html += '</div>'; // .schema-result-card
+    });
+
+    // CMS paste instructions
+    html += '<div class="schema-paste-guide">';
+    html += '<h4>How to add schema to your site</h4>';
+    html += '<div class="schema-cms-tabs">';
+    html += '<button class="schema-cms-tab active" onclick="showCMSGuide(this, \'wordpress\')" data-cms="wordpress">WordPress</button>';
+    html += '<button class="schema-cms-tab" onclick="showCMSGuide(this, \'shopify\')" data-cms="shopify">Shopify</button>';
+    html += '<button class="schema-cms-tab" onclick="showCMSGuide(this, \'squarespace\')" data-cms="squarespace">Squarespace</button>';
+    html += '<button class="schema-cms-tab" onclick="showCMSGuide(this, \'html\')" data-cms="html">Raw HTML</button>';
+    html += '</div>';
+    html += '<div class="schema-cms-content" id="schema-cms-content">';
+    html += getCMSGuideHTML('wordpress');
+    html += '</div>';
+    html += '</div>';
+
+    container.innerHTML = html;
+    container.style.display = 'block';
+  }
+
+  function getCMSGuideHTML(cms) {
+    var guides = {
+      wordpress: '<ol><li>Go to <strong>Appearance → Theme Editor</strong> (or use a plugin like "Insert Headers and Footers")</li><li>Paste the <code>&lt;script type="application/ld+json"&gt;</code> block into your page\'s <code>&lt;head&gt;</code></li><li>For per-page schema, use a plugin like <strong>Rank Math</strong> or <strong>Yoast SEO</strong> → paste into the "Custom Schema" field</li></ol>',
+      shopify: '<ol><li>Go to <strong>Online Store → Themes → Edit Code</strong></li><li>Open <code>theme.liquid</code> and paste the markup just before <code>&lt;/head&gt;</code></li><li>For page-specific schema, edit the relevant template (e.g. <code>article.liquid</code>)</li></ol>',
+      squarespace: '<ol><li>Go to <strong>Settings → Advanced → Code Injection</strong></li><li>Paste the markup into the <strong>Header</strong> section</li><li>For per-page: Edit page → Settings (gear icon) → Advanced → Page Header Code Injection</li></ol>',
+      html: '<ol><li>Open your HTML file in a code editor</li><li>Paste the <code>&lt;script type="application/ld+json"&gt;</code> block inside the <code>&lt;head&gt;</code> section</li><li>Deploy & validate at <a href="https://search.google.com/test/rich-results" target="_blank" rel="noopener">Google Rich Results Test</a></li></ol>'
+    };
+    return guides[cms] || guides.html;
+  }
+
+  window.showCMSGuide = function(btn, cms) {
+    // Toggle active tab
+    var tabs = document.querySelectorAll('.schema-cms-tab');
+    tabs.forEach(function(t) { t.classList.remove('active'); });
+    btn.classList.add('active');
+    // Show guide
+    var content = document.getElementById('schema-cms-content');
+    if (content) content.innerHTML = getCMSGuideHTML(cms);
+  };
+
+  window.copySchemaMarkup = function(btn) {
+    var markup = btn.getAttribute('data-schema-markup');
+    if (!markup) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(markup).then(function() {
+        var orig = btn.textContent;
+        btn.textContent = '✓ Copied!';
+        btn.classList.add('copied');
+        setTimeout(function() { btn.textContent = orig; btn.classList.remove('copied'); }, 2000);
+      });
+    } else {
+      // Fallback
+      var ta = document.createElement('textarea');
+      ta.value = markup;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      var orig = btn.textContent;
+      btn.textContent = '✓ Copied!';
+      setTimeout(function() { btn.textContent = orig; }, 2000);
+    }
+  };
+
   /** Extract a plain string from an AI field that may be a nested object */
   function rwStr(v) {
     if (v == null) return '';
