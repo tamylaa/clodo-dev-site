@@ -389,34 +389,37 @@ export function renderMissionCard(p, index) {
       ? 'sev-medium'
       : 'sev-low';
 
+  const sevLabel = (p.severity || 'low').charAt(0).toUpperCase() + (p.severity || 'low').slice(1);
+
   // Add explore link for keyword-related tasks
   const hasKeywordData = p.title && (p.title.toLowerCase().includes('keyword') || p.title.toLowerCase().includes('rank') || p.title.toLowerCase().includes('position'));
   const exploreLink = hasKeywordData ? `<a href="#" class="mc-explore-link" onclick="switchView('explore', 'keyword-opportunity')" title="See keyword data in Explore">See in Explore ◈</a>` : '';
 
+  // Determine if there's expandable content
+  const hasExpandable = p.why || p.confidence || p.whatDoneLooksLike || p.reversibility;
+
   return `
-    <div class="mission-card ${severityClass}" data-priority-id="${esc(p.id)}">
+    <div class="mission-card ${severityClass}" data-priority-id="${esc(p.id)}" data-status="${p.status || 'ready'}">
       <div class="mc-header">
         <h4 class="mc-title">${esc(p.title)}</h4>
         <div class="mc-rank">#${index + 1}</div>
       </div>
-      <p class="mc-why">${esc(truncate(p.why, 120))}</p>
-      <div class="mc-details">
-        <div class="mc-detail">
-          <span class="mc-detail-icon">📄</span>
-          <span class="mc-detail-text">${p.pageCount || 0} pages affected</span>
-        </div>
-        <div class="mc-detail">
-          <span class="mc-detail-icon">⏱️</span>
-          <span class="mc-detail-text">${esc(p.effortTime)}</span>
-        </div>
-        <div class="mc-detail mc-outcome">
-          <span class="mc-detail-icon">📈</span>
-          <span class="mc-detail-text">Est. +${Math.round(p.estimatedImpact || 0)} clicks if fixed</span>
-        </div>
-        ${p.confidence ? `<div class="mc-detail"><span class="mc-detail-icon">🎯</span><span class="mc-detail-text">${p.confidence} confidence</span></div>` : ''}
-        ${p.dataSource === 'computed' ? `<div class="mc-detail"><span class="mc-detail-icon">📊</span><span class="mc-detail-text">Data-driven</span></div>` : p.dataSource === 'ai-engine' ? `<div class="mc-detail"><span class="mc-detail-icon">🤖</span><span class="mc-detail-text">AI analysis</span></div>` : ''}
+      <div class="mc-summary-meta">
+        <span class="mc-sev-pill mc-sev-${p.severity || 'low'}">${sevLabel}</span>
+        <span class="mc-meta-item">⏱️ ${esc(p.effortTime)}</span>
+        ${p.pageCount > 0 ? `<span class="mc-meta-item">📄 ${p.pageCount} pages</span>` : ''}
+        ${p.dataSource === 'computed' ? '<span class="mc-meta-item">📊 Data-driven</span>' : p.dataSource === 'ai-engine' ? '<span class="mc-meta-item">🤖 AI analysis</span>' : ''}
       </div>
-      ${p.reversibility ? `<div class="mc-reversibility" style="font-size:0.75rem;color:var(--text-tertiary);margin-top:4px;">${esc(p.reversibility)}</div>` : ''}
+      ${hasExpandable ? `
+      <details class="mc-expand">
+        <summary class="mc-expand-toggle">Why this matters <span class="mc-expand-chevron">▾</span></summary>
+        <div class="mc-expand-body">
+          ${p.why ? `<p class="mc-why">${esc(p.why)}</p>` : ''}
+          ${p.confidence ? `<div class="mc-detail"><span class="mc-detail-icon">🎯</span><span class="mc-detail-text">${p.confidence} confidence</span></div>` : ''}
+          ${p.whatDoneLooksLike ? `<div class="mc-done-looks-like"><span class="mc-done-icon">🏁</span><span class="mc-done-text">${esc(p.whatDoneLooksLike)}</span></div>` : ''}
+          ${p.reversibility ? `<div class="mc-reversibility">${esc(p.reversibility)}</div>` : ''}
+        </div>
+      </details>` : ''}
       ${exploreLink}
       <button class="mc-start" onclick="startPriority('${esc(p.id)}')">Start →</button>
     </div>`;

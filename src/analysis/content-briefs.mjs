@@ -264,8 +264,8 @@ function buildBrief(candidate, rank, queryPageMap, allQueries, existingContentMa
 function generateNewBriefStructure(primaryKeyword, relatedKeywords, impressions, position, intent, existingContentMap, siteUrl, queryPageMap, serpData) {
   const intentType = intent?.intent?.toLowerCase() || 'informational';
 
-  // Generate competitor analysis (uses real SERP data when available)
-  const whatsRankingAboveYou = generateCompetitorAnalysis(primaryKeyword, position, serpData);
+  // Generate competitor analysis (uses real SERP data when available, falls back to queryPageMap)
+  const whatsRankingAboveYou = generateCompetitorAnalysis(primaryKeyword, position, serpData, queryPageMap);
 
   // Generate unique angle
   const yourAngle = generateUniqueAngle(primaryKeyword, intentType, relatedKeywords);
@@ -273,8 +273,8 @@ function generateNewBriefStructure(primaryKeyword, relatedKeywords, impressions,
   // Generate specific structure (keyword-aware, not generic templates)
   const recommendedStructure = generateSpecificStructure(primaryKeyword, intentType, relatedKeywords);
 
-  // Generate entity connections
-  const entityConnections = generateEntityConnections(primaryKeyword, intentType);
+  // Generate entity connections (using related keywords for richer entities)
+  const entityConnections = generateEntityConnections(primaryKeyword, intentType, relatedKeywords);
 
   // Generate internal linking opportunities (uses real page data)
   const internalLinkingOpportunities = generateInternalLinking(primaryKeyword, relatedKeywords, queryPageMap, existingContentMap, siteUrl);
@@ -292,7 +292,7 @@ function generateNewBriefStructure(primaryKeyword, relatedKeywords, impressions,
   };
 }
 
-function generateCompetitorAnalysis(keyword, position, serpData) {
+function generateCompetitorAnalysis(keyword, position, serpData, queryPageMap) {
   // Use real SERP data if available (from serp-analyzer.mjs)
   if (serpData?.competitors?.length) {
     return serpData.competitors.slice(0, 5).map(comp => {
@@ -302,20 +302,79 @@ function generateCompetitorAnalysis(keyword, position, serpData) {
     });
   }
 
-  // Honest fallback when no SERP data available (no API key configured)
+  // Use queryPageMap to find which of YOUR pages compete for this keyword and related terms
+  const competingPages = [];
+  if (queryPageMap && typeof queryPageMap === 'object') {
+    const kwLower = keyword.toLowerCase();
+    for (const [query, pages] of Object.entries(queryPageMap)) {
+      if (query.toLowerCase().includes(kwLower) || kwLower.includes(query.toLowerCase())) {
+        for (const page of (Array.isArray(pages) ? pages : [])) {
+          const url = typeof page === 'string' ? page : page?.page || page?.url;
+          if (url && !competingPages.some(p => p.url === url)) {
+            const pos = typeof page === 'object' ? (page.position || page.avgPosition) : null;
+            competingPages.push({ url, position: pos });
+          }
+        }
+      }
+    }
+  }
+
   const posRange = position <= 10 ? 'page 1' : position <= 20 ? 'page 2' : 'page 3+';
-  return [
-    `Currently ranking at ${posRange} (position ${Math.round(position)}) — competitors above you likely have stronger backlink profiles and more topical depth for "${keyword}"`,
-    'Run SERP analysis with a Google CSE API key to identify specific competitors and their ranking advantages'
+  const analysis = [
+    `Currently at ${posRange} (position ${Math.round(position)}) for "${keyword}"`
   ];
+
+  if (competingPages.length > 1) {
+    analysis.push(`${competingPages.length} of your pages rank for this keyword or variants — review for potential cannibalization`);
+    const urls = competingPages.slice(0, 3).map(p => {
+      const path = p.url.replace(/^https?:\/\/[^/]+/, '') || '/';
+      return p.position ? `${path} (pos ${Math.round(p.position)})` : path;
+    });
+    analysis.push(`Competing pages: ${urls.join(', ')}`);
+  } else if (competingPages.length === 0 && position > 20) {
+    analysis.push('No existing page is strongly targeting this keyword — a dedicated page could capture this traffic');
+  }
+
+  if (position > 3) {
+    analysis.push('Top-ranking pages likely have stronger topical depth and backlink profiles — consider comprehensive content that covers subtopics competitors miss');
+  }
+
+  return analysis;
 }
 
 function generateUniqueAngle(keyword, intentType, relatedKeywords) {
+  const kw = keyword.toLowerCase();
+  const related = (relatedKeywords || []).map(r => (typeof r === 'string' ? r : r.query || r.keyword || '')).filter(Boolean);
+
+  // Extract topic modifiers from related keywords to find a specific angle
+  const modifiers = related
+    .flatMap(r => r.toLowerCase().split(/\s+/))
+    .filter(w => w.length > 3 && !kw.includes(w))
+    .reduce((acc, w) => { acc[w] = (acc[w] || 0) + 1; return acc; }, {});
+
+  // Find the most common modifier theme (appears in 2+ related keywords)
+  const topModifiers = Object.entries(modifiers)
+    .filter(([, count]) => count >= 2)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([word]) => word);
+
+  // Build a specific angle using the keyword + modifier context
+  if (topModifiers.length >= 2) {
+    const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+    return `Your audience is searching for "${keyword}" alongside themes like ${topModifiers.slice(0, 2).map(cap).join(' and ')}. Cover their intersection — most competitors treat them separately.`;
+  }
+
+  if (related.length >= 3) {
+    return `Cover the topic from ${related.length} angles people actually search for: ${related.slice(0, 3).map(r => `"${r}"`).join(', ')}. This breadth is what none of the current top results provide.`;
+  }
+
+  // Intent-specific but keyword-aware fallbacks
   const angles = {
-    transactional: 'Focus on practical implementation and real-world ROI metrics that enterprise decision-makers care about',
-    commercial: 'Emphasize cost-benefit analysis and feature comparisons that help businesses make informed purchasing decisions',
-    informational: 'Provide actionable frameworks and step-by-step processes that professionals can immediately apply',
-    navigational: 'Create comprehensive resource hubs that serve as authoritative references for the entire topic ecosystem'
+    transactional: `People searching "${keyword}" are ready to act — focus on real pricing data, implementation timelines, and ROI metrics that close the decision gap`,
+    commercial: `Searchers comparing options around "${keyword}" need specifics — cost breakdowns, feature matrices, and honest pros/cons that generic reviews skip`,
+    informational: `For "${keyword}", readers want depth that AI-generated overviews can't match — original data, first-hand experience, or a unique framework`,
+    navigational: `Be the definitive reference for "${keyword}" — aggregate official docs, community solutions, and advanced use cases in one place`
   };
 
   return angles[intentType] || angles.informational;
@@ -435,24 +494,58 @@ function generateSpecificStructure(keyword, intentType, relatedKeywords) {
   return intentStructures[intentType] || intentStructures.informational;
 }
 
-function generateEntityConnections(keyword, intentType) {
-  // Extract meaningful entity topics from the keyword itself
+function generateEntityConnections(keyword, intentType, relatedKeywords) {
   const kw = keyword.toLowerCase();
-  const words = kw.split(/\s+/).filter(w => w.length > 3 && !['what', 'how', 'when', 'where', 'which', 'best', 'this', 'that', 'with', 'from', 'your', 'does'].includes(w));
-  const keyEntities = words.slice(0, 3).map(w => w.charAt(0).toUpperCase() + w.slice(1));
-  
-  // Build contextual entity list from keyword + intent
-  const contextEntities = {
-    transactional: ['Pricing', 'ROI', 'Implementation', 'Vendor Comparison'],
-    commercial: ['Feature Comparison', 'User Reviews', 'Market Position', 'Total Cost of Ownership'],
-    informational: ['Concepts', 'Best Practices', 'Use Cases', 'Industry Trends'],
-    navigational: ['Documentation', 'Configuration', 'API Reference', 'Community']
-  };
-  
-  const intentEntities = (contextEntities[intentType] || contextEntities.informational).slice(0, 2);
-  // Combine keyword-derived entities with intent-based ones (no duplicates)
-  const combined = [...new Set([...keyEntities, ...intentEntities])];
-  return combined.slice(0, 5);
+  const stopWords = new Set(['what', 'how', 'when', 'where', 'which', 'best', 'this', 'that', 'with', 'from', 'your', 'does', 'about', 'like', 'good', 'need', 'make', 'work', 'more', 'most', 'just', 'very', 'also', 'than', 'them', 'then', 'into', 'over', 'only']);
+  const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+  // Extract multi-word entities from the keyword (2-3 word noun phrases)
+  const kwWords = kw.split(/\s+/).filter(w => w.length > 2 && !stopWords.has(w));
+  const keyEntities = [];
+  // Extract bigrams as potential entities
+  for (let i = 0; i < kwWords.length - 1; i++) {
+    keyEntities.push(cap(kwWords[i]) + ' ' + cap(kwWords[i + 1]));
+  }
+  // Also keep individual significant words
+  for (const w of kwWords) {
+    if (w.length > 4) keyEntities.push(cap(w));
+  }
+
+  // Mine related keywords for entity phrases not in the primary keyword
+  const related = (relatedKeywords || []).map(r => (typeof r === 'string' ? r : r.query || r.keyword || '')).filter(Boolean);
+  const relatedEntities = [];
+  for (const rel of related.slice(0, 10)) {
+    const relWords = rel.toLowerCase().split(/\s+/).filter(w => w.length > 3 && !stopWords.has(w) && !kw.includes(w));
+    for (const w of relWords) {
+      relatedEntities.push(cap(w));
+    }
+  }
+
+  // Count frequency of related entities and pick most common
+  const entityFreq = {};
+  for (const e of relatedEntities) {
+    entityFreq[e] = (entityFreq[e] || 0) + 1;
+  }
+  const topRelatedEntities = Object.entries(entityFreq)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4)
+    .map(([e]) => e);
+
+  // Combine: keyword-derived entities + frequent related entities (deduplicated)
+  const allEntities = [...new Set([...keyEntities.slice(0, 3), ...topRelatedEntities])];
+
+  if (allEntities.length === 0) {
+    // Fallback to intent-based entities
+    const contextEntities = {
+      transactional: ['Pricing', 'ROI', 'Implementation'],
+      commercial: ['Feature Comparison', 'User Reviews', 'Market Position'],
+      informational: ['Concepts', 'Best Practices', 'Use Cases'],
+      navigational: ['Documentation', 'Configuration', 'API Reference']
+    };
+    return contextEntities[intentType] || contextEntities.informational;
+  }
+
+  return allEntities.slice(0, 6);
 }
 
 function generateInternalLinking(primaryKeyword, relatedKeywords, queryPageMap, existingContentMap, siteUrl) {

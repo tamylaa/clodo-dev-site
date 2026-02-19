@@ -95,16 +95,16 @@ export function getCockpitJS() {
   // ${getExportCode()}  /* temporarily disabled */
 
   // 10. LIFECYCLE FUNNEL - Action funnel metrics & effectiveness
-  // ${getLifecycleCode()}  /* temporarily disabled */
+  ${getLifecycleCode()}
 
   // 11. FULL LIST TOGGLE - Show/hide full opportunities list
-  // ${getFullListCode()}  /* temporarily disabled */
+  ${getFullListCode()}
 
   // 12. CONTENT CRAWL - SEO content scanning trigger
   // ${getContentCrawlCode()}  /* temporarily disabled */
 
   // 13. PROGRESS NOTES - Mid-task progress tracking
-  // ${getProgressNotesCode()}  /* temporarily disabled */
+  ${getProgressNotesCode()}
 
   // ═════════════════════════════════════════════════════════════
   // INITIALIZATION - Start progressive loading

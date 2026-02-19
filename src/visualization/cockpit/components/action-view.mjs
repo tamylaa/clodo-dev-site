@@ -112,7 +112,7 @@ function calculateTrafficCeiling(impressions, position) {
 }
 
 export function buildActionView(d) {
-  const { ranked, impactData, progress, quickWins } = d;
+  const { ranked, impactData, progress, quickWins, opportunities } = d;
   const top3 = ranked.slice(0, 3);
   const remaining = ranked.slice(3);
   const { activeCount, completedCount, readyCount } = getRankedSummary(ranked);
@@ -122,20 +122,46 @@ export function buildActionView(d) {
 
   return `<!-- ═══════════════════════════════════════════════════════════════
      ACTION VIEW — Daily Mission Control
-     Default: Daily Mission view (3 tasks) + expandable full list
-     Active: Step-by-step guided task flow (unchanged)
+     Flow: Orient → Decide → Act → Track
+     1. Header + Progress Strip (where am I?)
+     2. AI Feedback Hint (what's working?)
+     3. In Progress (resume first)
+     4. Today's Mission (top 3 new tasks)
+     5. Quick Wins (low-effort, high-reward)
+     6. Full List toggle (everything else)
+     7. Content to Create (separate workflow)
+     8. AI Learning detail (full panel, async)
      ═══════════════════════════════════════════════════════════════ -->
 <main class="view view-action" id="view-action" role="tabpanel" aria-labelledby="tab-action" aria-hidden="true">
   <div class="action-empty" id="action-empty">
     <div class="action-dashboard">
 
-      <!-- Mission Control Header -->
+      <!-- ─── 1. HEADER + PROGRESS STRIP ─── -->
       <div class="mission-header">
         <h2>Action Center</h2>
-        <p class="section-desc">Your daily mission to improve search visibility. Complete these high-impact tasks to drive more organic traffic.</p>
+        <p class="section-desc">Complete high-impact tasks to drive more organic traffic.</p>
       </div>
 
-      <!-- IN PROGRESS (only if tasks are active) -->
+      ${ranked.length > 0 ? `
+      <div class="progress-strip">
+        <div class="ps-bar-track">
+          <div class="ps-bar-fill" style="width: ${ranked.length > 0 ? Math.round((completedCount / ranked.length) * 100) : 0}%"></div>
+        </div>
+        <div class="ps-stats">
+          <span class="ps-stat">${completedCount} <span class="ps-label">done</span></span>
+          <span class="ps-divider">·</span>
+          <span class="ps-stat">${activeCount} <span class="ps-label">in progress</span></span>
+          <span class="ps-divider">·</span>
+          <span class="ps-stat">${readyCount} <span class="ps-label">ready</span></span>
+          <span class="ps-divider">·</span>
+          <span class="ps-stat ps-stat-highlight">${ranked.filter(p => p.severity === 'critical' || p.severity === 'high').length} <span class="ps-label">high priority</span></span>
+        </div>
+      </div>` : ''}
+
+      <!-- ─── 2. AI FEEDBACK HINT (1-liner if data exists) ─── -->
+      <div class="ai-feedback-hint" id="ai-feedback-hint" style="display:none"></div>
+
+      <!-- ─── 3. IN PROGRESS (resume first — reduces decision paralysis) ─── -->
       ${inProgressTasks.length > 0 ? `
       <div class="mission-section">
         <h3 class="subsection-heading">🔧 In Progress</h3>
@@ -152,35 +178,129 @@ export function buildActionView(d) {
         </div>
       </div>` : ''}
 
-      <!-- TODAY'S MISSION (3 tasks by default) -->
+      <!-- ─── 4. TODAY'S MISSION (top 3 new tasks) ─── -->
       <div class="mission-section">
         <h3 class="subsection-heading">🎯 Today's Mission</h3>
-        <p class="section-desc">Focus on these top 3 opportunities to maximize your impact.</p>
+        <p class="section-desc">Focus on these top 3 opportunities for maximum impact.</p>
         <div class="mission-cards">
           ${top3.map((p, i) => renderMissionCard(p, i)).join('')}
         </div>
       </div>
 
-      <!-- WHILE YOU'RE AT IT (Quick Wins) -->
-      ${quickWins?.length > 0 ? `
+      <!-- ─── 5. QUICK WINS — grouped by page ─── -->
+      ${(() => {
+        if (!quickWins?.length) return '';
+        const byPage = {};
+        for (const qw of quickWins.slice(0, 6)) {
+          const key = qw.path || '/';
+          if (!byPage[key]) byPage[key] = { path: key, url: qw.url, wins: [] };
+          byPage[key].wins.push(qw);
+        }
+        const groups = Object.values(byPage);
+        return `
       <div class="mission-section">
         <h3 class="subsection-heading">⚡ While You're At It</h3>
         <p class="section-desc">Quick wins you can knock out in under 15 minutes each.</p>
         <div class="quick-wins-container">
-          ${quickWins.slice(0, 3).map(qw => `
-            <div class="qw-card" data-severity="${qw.severity}">
-              <div class="qw-header">
-                <span class="qw-path">${esc(qw.path)}</span>
-                <span class="qw-time">⚡ ${esc(qw.time)}</span>
+          ${groups.map(g => `
+            <div class="qw-page-group">
+              <div class="qw-page-header">
+                <span class="qw-path">${esc(g.path)}</span>
+                ${g.wins.length > 1 ? `<span class="qw-count">${g.wins.length} wins</span>` : ''}
               </div>
-              <span class="qw-task">${esc(qw.task)}</span>
-              <button class="qw-go" onclick="startQuickWin('${esc(qw.insightId)}', '${esc(qw.url)}')">Do it →</button>
+              ${g.wins.map(qw => `
+              <div class="qw-task-row" data-severity="${qw.severity}">
+                <span class="qw-task">${esc(qw.task)}</span>
+                <div class="qw-task-actions">
+                  <span class="qw-time">⚡ ${esc(qw.time)}</span>
+                  <button class="qw-go" onclick="startQuickWin('${esc(qw.insightId)}', '${esc(qw.url)}')">Do it →</button>
+                </div>
+              </div>`).join('')}
             </div>
           `).join('')}
         </div>
+      </div>`;
+      })()}
+
+      <!-- ─── 6. FULL LIST TOGGLE (all tasks, collapsed) ─── -->
+      ${remaining.length > 0 ? `
+      <div class="expand-control">
+        <button class="expand-btn" onclick="toggleFullList()">
+          ${remaining.length} more opportunities → See all
+        </button>
       </div>` : ''}
 
-      <!-- CONTENT TO CREATE (briefs for new content) -->
+      <div class="full-list-container" id="full-list-container" style="display: none;">
+        <div class="mission-section">
+          <h3 class="subsection-heading">📋 All Opportunities</h3>
+
+          ${opportunities?.stats?.totalPotentialClicks > 0 ? `
+          <div class="impact-kpi-banner">
+            <span class="ikb-icon">🚀</span>
+            <span class="ikb-text">Complete all → estimated <strong>+${Math.round(opportunities.stats.totalPotentialClicks).toLocaleString()}</strong> clicks/month</span>
+          </div>` : ''}
+
+          <div class="filter-tabs">
+            <button class="filter-tab active" data-filter="all" onclick="filterOpportunities('all')">All (${ranked.length})</button>
+            <button class="filter-tab" data-filter="critical" onclick="filterOpportunities('critical')">Critical (${ranked.filter(p => p.severity === 'critical').length})</button>
+            <button class="filter-tab" data-filter="high" onclick="filterOpportunities('high')">High (${ranked.filter(p => p.severity === 'high').length})</button>
+            <button class="filter-tab" data-filter="medium" onclick="filterOpportunities('medium')">Medium (${ranked.filter(p => p.severity === 'medium').length})</button>
+            <button class="filter-tab" data-filter="low" onclick="filterOpportunities('low')">Low (${ranked.filter(p => p.severity === 'low').length})</button>
+          </div>
+
+          <div class="advanced-filters">
+            <input type="text" class="af-search" id="af-search" placeholder="Search tasks…" oninput="filterBySearch(this.value)" />
+            <select class="af-select" id="af-effort" onchange="filterByEffort(this.value)">
+              <option value="all">All effort</option>
+              <option value="low">Quick (&lt;15 min)</option>
+              <option value="medium">Task (15-60 min)</option>
+              <option value="high">Project (1hr+)</option>
+            </select>
+            <select class="af-select" id="af-category" onchange="filterByCategory(this.value)">
+              <option value="all">All types</option>
+              ${[...new Set(ranked.map(p => p.category || 'general'))].map(cat => `<option value="${cat}">${cat.replace(/_/g, ' ')}</option>`).join('')}
+            </select>
+          </div>
+
+          <div class="fl-header">
+            <div>Rank</div>
+            <div>Sev</div>
+            <div>Title</div>
+            <div>Impact</div>
+            <div>Time</div>
+            <div>Pages</div>
+            <div>Action</div>
+          </div>
+
+          <div class="full-list-table" id="full-list-table">
+            ${ranked.map((p, i) => {
+              const displayTitle = p.title && p.title.trim() ? p.title : `Task #${i + 1}`;
+              const sevDot = p.severity === 'critical' ? '🔴' : p.severity === 'high' ? '🟠' : p.severity === 'medium' ? '🟡' : '🟢';
+              const sevLabel = (p.severity || 'low').charAt(0).toUpperCase() + (p.severity || 'low').slice(1);
+              const effortVal = p.effort || 'medium';
+              const catVal = p.category || 'general';
+              const isActed = p.status === 'acted' || p.status === 'in-progress';
+              return `
+              <div class="fl-row" data-severity="${p.severity}" data-effort="${effortVal}" data-category="${catVal}" data-status="${p.status || 'ready'}">
+                <div class="fl-rank">#${i + 1}</div>
+                <div class="fl-severity" title="${sevLabel} priority"><span class="fl-sev-dot">${sevDot}</span></div>
+                <div class="fl-title" title="${esc(displayTitle)}">${esc(truncate(displayTitle, 50))}</div>
+                <div class="fl-impact fl-impact-${p.severity || 'low'}">${sevLabel}</div>
+                <div class="fl-time">${esc(p.effortTime)}</div>
+                <div class="fl-pages">${p.pageCount || 0}</div>
+                <div class="fl-start">
+                  <button onclick="startPriority('${esc(p.id)}')">${isActed ? 'Resume' : 'Start'}</button>
+                </div>
+              </div>`;
+            }).join('')}
+            <div class="fl-empty-state" id="fl-empty-state">
+              🔍 No tasks match your current filters. Try broadening your search or resetting filters.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ─── 7. CONTENT TO CREATE (separate workflow — new content, not fixes) ─── -->
       ${d.contentBriefs?.briefs?.length > 0 ? `
       <div class="mission-section">
         <h3 class="subsection-heading">📝 Content to Create</h3>
@@ -207,57 +327,9 @@ export function buildActionView(d) {
         </div>
       </div>` : ''}
 
-      <!-- EXPAND CONTROL -->
-      ${remaining.length > 0 ? `
-      <div class="expand-control">
-        <button class="expand-btn" onclick="toggleFullList()">
-          ${remaining.length} more opportunities → See all
-        </button>
-      </div>` : ''}
-
-      <!-- FULL LIST (collapsed by default) -->
-      <div class="full-list-container" id="full-list-container" style="display: none;">
-        <div class="mission-section">
-          <h3 class="subsection-heading">📋 All Opportunities</h3>
-
-          <!-- Filter Tabs -->
-          <div class="filter-tabs">
-            <button class="filter-tab active" data-filter="all" onclick="filterOpportunities('all')">All (${ranked.length})</button>
-            <button class="filter-tab" data-filter="critical" onclick="filterOpportunities('critical')">Critical (${ranked.filter(p => p.severity === 'critical').length})</button>
-            <button class="filter-tab" data-filter="high" onclick="filterOpportunities('high')">High (${ranked.filter(p => p.severity === 'high').length})</button>
-            <button class="filter-tab" data-filter="medium" onclick="filterOpportunities('medium')">Medium (${ranked.filter(p => p.severity === 'medium').length})</button>
-            <button class="filter-tab" data-filter="low" onclick="filterOpportunities('low')">Low (${ranked.filter(p => p.severity === 'low').length})</button>
-          </div>
-
-          <!-- Table Header -->
-          <div class="fl-header">
-            <div>Rank</div>
-            <div>Title</div>
-            <div>Impact</div>
-            <div>Time</div>
-            <div>Pages</div>
-            <div>Action</div>
-          </div>
-
-          <!-- Table Rows -->
-          <div class="full-list-table" id="full-list-table">
-            ${ranked.map((p, i) => {
-              const impactLabel = p.estimatedImpact >= 3 ? 'High' : p.estimatedImpact >= 2 ? 'Med' : 'Low';
-              const displayTitle = p.title && p.title.trim() ? p.title : `Task #${i + 1}`;
-              return `
-              <div class="fl-row" data-severity="${p.severity}">
-                <div class="fl-rank">#${i + 1}</div>
-                <div class="fl-title" title="${esc(displayTitle)}">${esc(truncate(displayTitle, 50))}</div>
-                <div class="fl-impact">${impactLabel}</div>
-                <div class="fl-time">${esc(p.effortTime)}</div>
-                <div class="fl-pages">${p.pageCount || 0}</div>
-                <div class="fl-start">
-                  <button onclick="startPriority('${esc(p.id)}')">Start</button>
-                </div>
-              </div>`;
-            }).join('')}
-          </div>
-        </div>
+      <!-- ─── 8. AI LEARNING & EFFECTIVENESS (async, full panel) ─── -->
+      <div class="mission-section ai-learning-section" id="ai-learning-section" style="display:none">
+        <div id="ai-learning-content"></div>
       </div>
 
     </div>

@@ -1,11 +1,12 @@
 /**
  * Cockpit Lifecycle Funnel Module
+ * Now also powers: AI Learning Transparency, Category Effectiveness, Impact Narratives
  */
 
 export function getLifecycleCode() {
   return `
   // ══════════════════════════════════════════════════════════════
-  // LIFECYCLE FUNNEL
+  // LIFECYCLE FUNNEL + AI LEARNING + EFFECTIVENESS
   // ══════════════════════════════════════════════════════════════
 
   window.loadLifecycleSummary = function() {
@@ -63,9 +64,178 @@ export function getLifecycleCode() {
         html += '</div>';
       }
       content.innerHTML = html;
+
+      // Also populate the AI Learning section on the Action tab
+      window._renderAILearningPanel(data);
     }).catch(function() {
       content.innerHTML = '<p class="help-text">Failed to load lifecycle data.</p>';
     });
+  };
+
+  // ══════════════════════════════════════════════════════════════
+  // AI LEARNING PANEL — Auto-load on Action tab visit
+  // ══════════════════════════════════════════════════════════════
+
+  window._aiLearnLoaded = false;
+  window._loadAILearningOnce = function() {
+    if (window._aiLearnLoaded) return;
+    window._aiLearnLoaded = true;
+    fetch('/dashboard/actions/summary').then(function(r) { return r.json(); }).then(function(data) {
+      if (data.success) {
+        window._renderAIFeedbackHint(data);
+        window._renderAILearningPanel(data);
+      }
+    }).catch(function() {});
+  };
+
+  // ── AI Feedback Hint — 1-line summary above tasks ────────
+  window._renderAIFeedbackHint = function(data) {
+    var hint = document.getElementById('ai-feedback-hint');
+    if (!hint) return;
+
+    var q = data.quality;
+    var eff = data.effectiveness;
+    var msg = '';
+
+    // Build a meaningful 1-liner from the data
+    if (q && q.learningMemory && q.learningMemory.topInsight) {
+      msg = q.learningMemory.topInsight;
+    } else if (eff && eff.recentWins && eff.recentWins.length > 0) {
+      msg = 'Your recent actions are showing results — keep going!';
+    } else if (q && q.learningMemory && q.learningMemory.overallSuccessRate != null) {
+      var rate = q.learningMemory.overallSuccessRate;
+      if (rate === 0) {
+        msg = 'No measurable impact from past actions yet. The AI is recalibrating recommendations.';
+      } else if (rate < 30) {
+        msg = rate + '% of past actions showed impact. Focus on high-confidence tasks first.';
+      } else {
+        msg = rate + '% success rate on past actions. Your strategy is working.';
+      }
+    }
+
+    if (!msg) return;
+
+    hint.innerHTML = '<span class="afh-icon">💡</span>'
+      + '<span class="afh-text">' + escH(msg) + '</span>'
+      + '<a class="afh-cta" onclick="document.getElementById(\\'ai-learning-section\\').scrollIntoView({behavior:\\'smooth\\'})">See details ↓</a>';
+    hint.style.display = '';
+  };
+
+  window._renderAILearningPanel = function(data) {
+    var section = document.getElementById('ai-learning-section');
+    var container = document.getElementById('ai-learning-content');
+    if (!section || !container) return;
+
+    var q = data.quality;
+    var eff = data.effectiveness;
+    var hasQuality = q && q.learningMemory;
+    var hasEff = eff && eff.overall && eff.overall.total > 0;
+    if (!hasQuality && !hasEff) return; // Nothing to show yet
+
+    var html = '';
+
+    // ── AI Learning Transparency ─────────────────────────
+    if (hasQuality) {
+      var lm = q.learningMemory;
+      html += '<div class="al-card">';
+      html += '<div class="al-header"><span class="al-icon">🧠</span><h3>What the AI Learned From Your Actions</h3></div>';
+      html += '<div class="al-body">';
+      if (lm.topInsight) {
+        html += '<p class="al-top-insight">' + escH(lm.topInsight) + '</p>';
+      }
+      if (lm.actionabilityScore != null) {
+        html += '<div class="al-stat-row">';
+        html += '<span class="al-stat"><strong>' + lm.actionabilityScore + '%</strong> of recommendations acted on</span>';
+        if (lm.overallSuccessRate != null) {
+          html += '<span class="al-stat"><strong>' + lm.overallSuccessRate + '%</strong> showed positive impact</span>';
+        }
+        html += '</div>';
+      }
+
+      // Priority calibration warnings
+      var priInsights = lm.priorityInsights || [];
+      var miscalibrated = priInsights.filter(function(p) { return p.calibration === 'over_prioritized' || p.calibration === 'under_prioritized'; });
+      if (miscalibrated.length > 0) {
+        html += '<div class="al-calibration">';
+        html += '<span class="al-cal-label">⚖️ Priority Calibration:</span>';
+        miscalibrated.forEach(function(p) {
+          if (p.calibration === 'over_prioritized') {
+            html += '<span class="al-cal-warn">"' + p.priority + '" tasks have only ' + p.successRate + '% success — AI is adjusting</span>';
+          } else {
+            html += '<span class="al-cal-good">"' + p.priority + '" tasks have ' + p.successRate + '% success — outperforms expectations, AI will prioritize more</span>';
+          }
+        });
+        html += '</div>';
+      }
+
+      html += '<p class="al-adapt-notice">The AI automatically adjusts its recommendations based on what works for your site.</p>';
+      html += '</div></div>';
+    }
+
+    // ── Category Effectiveness ───────────────────────────
+    if (hasEff && eff.byCategory && Object.keys(eff.byCategory).length > 0) {
+      html += '<div class="al-card">';
+      html += '<div class="al-header"><span class="al-icon">📊</span><h3>What Works For Your Site</h3></div>';
+      html += '<div class="al-body">';
+      html += '<div class="ce-grid">';
+
+      var cats = Object.entries(eff.byCategory)
+        .sort(function(a, b) { return b[1].successRate - a[1].successRate; });
+      cats.forEach(function(entry) {
+        var cat = entry[0];
+        var stats = entry[1];
+        var barColor = stats.successRate >= 60 ? 'var(--success)' : stats.successRate >= 30 ? 'var(--sev-medium)' : 'var(--sev-critical)';
+        var catLabel = cat.replace(/_/g, ' ').replace(/\\b[a-z]/g, function(l) { return l.toUpperCase(); });
+        html += '<div class="ce-row">';
+        html += '<span class="ce-cat">' + escH(catLabel) + '</span>';
+        html += '<div class="ce-bar-track"><div class="ce-bar-fill" style="width:' + Math.min(stats.successRate, 100) + '%;background:' + barColor + '"></div></div>';
+        html += '<span class="ce-pct">' + stats.successRate + '%</span>';
+        html += '<span class="ce-n">n=' + stats.total + '</span>';
+        html += '</div>';
+      });
+
+      html += '</div></div></div>';
+    }
+
+    // ── Recent Impact Narratives ─────────────────────────
+    if (hasEff && (eff.recentWins?.length > 0 || eff.recentFailures?.length > 0)) {
+      html += '<div class="al-card">';
+      html += '<div class="al-header"><span class="al-icon">📈</span><h3>Recent Impact Results</h3></div>';
+      html += '<div class="al-body">';
+
+      if (eff.recentWins && eff.recentWins.length > 0) {
+        html += '<div class="ir-section">';
+        html += '<span class="ir-label ir-wins-label">✅ Actions That Worked</span>';
+        eff.recentWins.slice(0, 5).forEach(function(w) {
+          html += '<div class="ir-item ir-win">';
+          html += '<span class="ir-narrative">' + escH(w.narrative || w.title) + '</span>';
+          if (w.measuredAt) {
+            var daysAgo = Math.floor((Date.now() - new Date(w.measuredAt).getTime()) / (1000*60*60*24));
+            html += '<span class="ir-date">' + daysAgo + 'd ago</span>';
+          }
+          html += '</div>';
+        });
+        html += '</div>';
+      }
+
+      if (eff.recentFailures && eff.recentFailures.length > 0) {
+        html += '<div class="ir-section">';
+        html += '<span class="ir-label ir-fail-label">⚠️ No Measurable Impact</span>';
+        eff.recentFailures.slice(0, 3).forEach(function(f) {
+          html += '<div class="ir-item ir-fail">';
+          html += '<span class="ir-narrative">' + escH(f.narrative || f.title) + '</span>';
+          html += '</div>';
+        });
+        html += '</div>';
+      }
+
+      html += '</div></div>';
+    }
+
+    if (html) {
+      container.innerHTML = html;
+      section.style.display = '';
+    }
   };
 `;
 }

@@ -57,6 +57,8 @@ export async function captureGranularBaseline(recommendation, consolidatedData, 
     },
     keywords: keywordBaselines,
     pages: pageBaselines,
+    // For schema-type actions: store expected types for verification on next crawl
+    ...(recommendation.expectedSchemaTypes ? { expectedSchemaTypes: recommendation.expectedSchemaTypes } : {}),
     // Schedule future measurements
     measurementSchedule: [
       { daysAfter: 7, scheduledAt: addDays(now, 7), status: 'pending' },
@@ -665,6 +667,107 @@ function resolveAffectedPages(recommendation) {
   }
 
   return [...pages];
+}
+
+// ── Schema Verification ────────────────────────────────────────────────
+
+/**
+ * Verify that schema markup was actually implemented on pages that had
+ * schema-related actions completed. Compares expected types against
+ * what the crawler actually found.
+ *
+ * @param {Object} consolidatedData - Latest crawl data with contentInsights per page
+ * @param {Object} env - Worker env with KV_HISTORY binding
+ * @returns {{ verified: number, missing: number, partial: number, results: Array }}
+ */
+export async function verifySchemaImplementation(consolidatedData, env) {
+  const results = { verified: 0, missing: 0, partial: 0, results: [] };
+
+  try {
+    const list = await env.KV_HISTORY.list({ prefix: 'baseline:', limit: 100 });
+
+    for (const key of list.keys) {
+      const baseline = await env.KV_HISTORY.get(key.name, 'json');
+      if (!baseline) continue;
+
+      // Only check baselines for schema-related recommendations
+      const isSchemaRec = baseline.category === 'schema' ||
+        baseline.title?.toLowerCase().includes('schema') ||
+        baseline.title?.toLowerCase().includes('rich snippet') ||
+        baseline.title?.toLowerCase().includes('structured data');
+      if (!isSchemaRec) continue;
+
+      // Get the expected schema types from the baseline (if stored)
+      const expectedTypes = baseline.expectedSchemaTypes || [];
+
+      // Check each affected page
+      for (const pageUrl of (baseline.pages?.map(p => p.url || p) || [])) {
+        const ci = findContentInsight(consolidatedData, pageUrl);
+        if (!ci) continue;
+
+        const el = ci.elements || ci.el || {};
+        const foundTypes = (el.schemas || []).map(s => s.type);
+
+        if (!el.hasSchema || foundTypes.length === 0) {
+          results.missing++;
+          results.results.push({
+            url: pageUrl,
+            status: 'missing',
+            expected: expectedTypes,
+            found: [],
+            message: 'Schema markup not yet detected on this page'
+          });
+        } else if (expectedTypes.length > 0) {
+          const matched = expectedTypes.filter(t =>
+            foundTypes.some(f => f.toLowerCase() === t.toLowerCase())
+          );
+          if (matched.length === expectedTypes.length) {
+            results.verified++;
+            results.results.push({
+              url: pageUrl,
+              status: 'verified',
+              expected: expectedTypes,
+              found: foundTypes,
+              message: `All expected schema types confirmed: ${matched.join(', ')}`
+            });
+          } else {
+            results.partial++;
+            const missingTypes = expectedTypes.filter(t => !matched.includes(t));
+            results.results.push({
+              url: pageUrl,
+              status: 'partial',
+              expected: expectedTypes,
+              found: foundTypes,
+              missing: missingTypes,
+              message: `Found ${foundTypes.join(', ')} but still missing: ${missingTypes.join(', ')}`
+            });
+          }
+        } else {
+          // No expected types stored, but has schema → verified generically
+          results.verified++;
+          results.results.push({
+            url: pageUrl,
+            status: 'verified',
+            expected: [],
+            found: foundTypes,
+            message: `Schema markup detected: ${foundTypes.join(', ')}`
+          });
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[ImpactTracker] Schema verification failed:', err.message);
+  }
+
+  return results;
+}
+
+/**
+ * Find a content insight for a URL in consolidated data.
+ */
+function findContentInsight(consolidatedData, url) {
+  const insights = consolidatedData?.contentInsights || [];
+  return insights.find(ci => ci.url === url || ci.page === url);
 }
 
 // ── Utilities ───────────────────────────────────────────────────────────

@@ -3,7 +3,8 @@ import {
   captureGranularBaseline,
   runScheduledMeasurements,
   getRecommendationImpact,
-  getEffectivenessSummary
+  getEffectivenessSummary,
+  verifySchemaImplementation
 } from '../../src/feedback/impact-tracker.mjs';
 
 // ── Mock env ────────────────────────────────────────────────────────────
@@ -664,5 +665,138 @@ describe('Impact Tracker (Phase 5.1)', () => {
       expect(narr).toContain('Narrative test rec');
       expect(narr).toContain('7d');
     });
+  });
+});
+
+// ── Schema Verification ─────────────────────────────────────────────────
+
+describe('verifySchemaImplementation', () => {
+  it('returns verified when expected schemas are found on page', async () => {
+    const baseline = {
+      recommendationId: 'schema-rec-1',
+      category: 'schema',
+      title: 'Add Article schema to /blog/post',
+      expectedSchemaTypes: ['Article', 'BreadcrumbList'],
+      pages: [{ url: 'https://example.com/blog/post' }],
+      measurementSchedule: []
+    };
+
+    const env = createMockEnv({
+      'baseline:schema-rec-1': JSON.stringify(baseline)
+    });
+
+    const consolidatedData = {
+      contentInsights: [
+        {
+          url: 'https://example.com/blog/post',
+          elements: {
+            hasSchema: true,
+            schemas: [
+              { type: 'Article', summary: 'Blog post schema' },
+              { type: 'BreadcrumbList', summary: 'Breadcrumb trail' }
+            ]
+          }
+        }
+      ]
+    };
+
+    const result = await verifySchemaImplementation(consolidatedData, env);
+    expect(result.verified).toBe(1);
+    expect(result.missing).toBe(0);
+    expect(result.results[0].status).toBe('verified');
+  });
+
+  it('returns missing when schema not yet added', async () => {
+    const baseline = {
+      recommendationId: 'schema-rec-2',
+      category: 'schema',
+      title: 'Add FAQ schema to /faq',
+      expectedSchemaTypes: ['FAQPage'],
+      pages: [{ url: 'https://example.com/faq' }],
+      measurementSchedule: []
+    };
+
+    const env = createMockEnv({
+      'baseline:schema-rec-2': JSON.stringify(baseline)
+    });
+
+    const consolidatedData = {
+      contentInsights: [
+        {
+          url: 'https://example.com/faq',
+          elements: { hasSchema: false, schemas: [] }
+        }
+      ]
+    };
+
+    const result = await verifySchemaImplementation(consolidatedData, env);
+    expect(result.missing).toBe(1);
+    expect(result.results[0].status).toBe('missing');
+  });
+
+  it('returns partial when some types are missing', async () => {
+    const baseline = {
+      recommendationId: 'schema-rec-3',
+      category: 'schema',
+      title: 'Add HowTo + BreadcrumbList schema',
+      expectedSchemaTypes: ['HowTo', 'BreadcrumbList'],
+      pages: [{ url: 'https://example.com/guide' }],
+      measurementSchedule: []
+    };
+
+    const env = createMockEnv({
+      'baseline:schema-rec-3': JSON.stringify(baseline)
+    });
+
+    const consolidatedData = {
+      contentInsights: [
+        {
+          url: 'https://example.com/guide',
+          elements: {
+            hasSchema: true,
+            schemas: [{ type: 'HowTo', summary: 'How-to steps' }]
+          }
+        }
+      ]
+    };
+
+    const result = await verifySchemaImplementation(consolidatedData, env);
+    expect(result.partial).toBe(1);
+    expect(result.results[0].status).toBe('partial');
+    expect(result.results[0].missing).toContain('BreadcrumbList');
+  });
+
+  it('skips non-schema baselines', async () => {
+    const baseline = {
+      recommendationId: 'content-rec-1',
+      category: 'content',
+      title: 'Improve meta descriptions',
+      pages: [{ url: 'https://example.com/about' }],
+      measurementSchedule: []
+    };
+
+    const env = createMockEnv({
+      'baseline:content-rec-1': JSON.stringify(baseline)
+    });
+
+    const result = await verifySchemaImplementation({}, env);
+    expect(result.verified).toBe(0);
+    expect(result.missing).toBe(0);
+    expect(result.results).toHaveLength(0);
+  });
+
+  it('captures expectedSchemaTypes in baseline', async () => {
+    const rec = {
+      id: 'schema-test-1',
+      title: 'Add Article schema',
+      category: 'schema',
+      priority: 'high',
+      expectedSchemaTypes: ['Article', 'BreadcrumbList'],
+      pageDetails: [{ url: 'https://example.com/blog/post' }]
+    };
+
+    const env = createMockEnv();
+    const baseline = await captureGranularBaseline(rec, sampleConsolidated, env);
+    expect(baseline.expectedSchemaTypes).toEqual(['Article', 'BreadcrumbList']);
   });
 });

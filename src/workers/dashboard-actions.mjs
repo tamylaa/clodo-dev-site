@@ -116,6 +116,17 @@ export async function handleDashboardActions(request, env) {
         if (body.startedAt && typeof body.startedAt === 'object') {
           existing.startedAt = { ...(existing.startedAt || {}), ...body.startedAt };
         }
+        // Merge completion records (enriched schema)
+        if (body.completionRecords && Array.isArray(body.completionRecords)) {
+          if (!existing.completionRecords) existing.completionRecords = [];
+          const existingIds = new Set(existing.completionRecords.map(r => r.taskId));
+          for (const rec of body.completionRecords) {
+            if (rec.taskId && !existingIds.has(rec.taskId)) {
+              existing.completionRecords.push(rec);
+              existingIds.add(rec.taskId);
+            }
+          }
+        }
         existing.lastUpdated = new Date().toISOString();
 
         await env.KV_HISTORY.put(kvKey, JSON.stringify(existing), { expirationTtl: 86400 * 14 });
@@ -622,6 +633,35 @@ export async function handleDashboardActions(request, env) {
         }), { headers: { 'Content-Type': 'application/json' } });
       } catch (error) {
         console.error('[DashboardTrigger] Error:', error);
+        return new Response(JSON.stringify({
+          success: false,
+          error: error.message
+        }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+      }
+    }
+
+    // POST /dashboard/trigger-refresh — lightweight data refresh (extract + consolidate only, no AI analysis)
+    if (path === '/dashboard/trigger-refresh') {
+      try {
+        const orchestrator = createAnalyticsOrchestrator(env);
+        const configManager = createAnalyticsConfigManager(env);
+        const siteConfig = await configManager.getSiteConfig('default-site');
+        const workflowParams = {
+          siteUrl: siteConfig.siteUrl || env.SITE_URL || 'https://example.com',
+          contacts: siteConfig.contacts || parseContactsFromEnv(env)
+        };
+
+        // Run extract + consolidate only (skip AI analysis for speed)
+        const result = await orchestrator.executeWorkflow('quick-analysis', workflowParams);
+
+        return new Response(JSON.stringify({
+          success: true,
+          message: 'Data refreshed. Dashboard will show updated data on reload.',
+          hasData: !!result.consolidate,
+          timestamp: new Date().toISOString()
+        }), { headers: { 'Content-Type': 'application/json' } });
+      } catch (error) {
+        console.error('[DashboardRefresh] Error:', error);
         return new Response(JSON.stringify({
           success: false,
           error: error.message

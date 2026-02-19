@@ -72,6 +72,7 @@ export function buildClientDataJSON(d) {
       expectedOutcome: p.expectedOutcome || null,
       projectedImpact: p.projectedImpact || null,
       affectedKeywords: p.affectedKeywords || [],
+      whatDoneLooksLike: p.whatDoneLooksLike || null,
     })),
     quickWins: d.quickWins,
     scatter: d.scatterData,

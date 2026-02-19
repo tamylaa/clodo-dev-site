@@ -219,6 +219,20 @@ function extractSEOElements(html, url) {
   elements.ogImage = extractMetaProperty(html, 'og:image');
   elements.ogType = extractMetaProperty(html, 'og:type');
 
+  // ── CMS / Generator Detection ────────────────────────────────────
+  elements.metaGenerator = extractMetaContent(html, 'generator') || '';
+  // Lightweight HTML signals for platform detection (wp-content, shopify, etc.)
+  const rawSignals = [];
+  if (/wp-content|wp-includes/i.test(html)) rawSignals.push('wp-content');
+  if (/cdn\.shopify\.com|shopify-section/i.test(html)) rawSignals.push('shopify');
+  if (/webflow|wf-page/i.test(html)) rawSignals.push('webflow');
+  if (/wixstatic|wix\.com/i.test(html)) rawSignals.push('wix');
+  if (/squarespace/i.test(html)) rawSignals.push('squarespace');
+  if (/astro-/i.test(html)) rawSignals.push('astro');
+  if (/__next|_next\/static/i.test(html)) rawSignals.push('next');
+  if (/___gatsby/i.test(html)) rawSignals.push('gatsby');
+  elements._rawHtmlSignals = rawSignals.join(' ');
+
   // ── Twitter Card ──────────────────────────────────────────────────
   elements.twitterCard = extractMetaContent(html, 'twitter:card')
     || extractMetaProperty(html, 'twitter:card');
@@ -307,7 +321,7 @@ function extractSEOElements(html, url) {
     elements.wordCount = Math.min(wordCount, 50000);
     elements.wordCountCapped = wordCount > 50000;
     
-    elements.bodyTextPreview = cleanText.substring(0, 300);
+    elements.bodyTextPreview = cleanText.substring(0, 800);
 
     // Flesch-Kincaid readability (needs ≥30 words for meaningful score)
     if (elements.wordCount >= 30) {
@@ -1010,7 +1024,8 @@ function generateHyperSpecificActions(insight) {
       before: '(no structured data)',
       after: `Add ${schemaType} schema`,
       why: `Pages with rich snippets get 20-30% higher CTR. With ${perf.impressions} impressions, schema could generate ${Math.max(1, Math.round(perf.impressions * 0.05))} additional clicks.`,
-      estimatedImpact: `+${Math.max(1, Math.round(perf.impressions * 0.05))} clicks/month`
+      estimatedImpact: `+${Math.max(1, Math.round(perf.impressions * 0.05))} clicks/month`,
+      expectedSchemaTypes: [schemaType, 'BreadcrumbList']
     });
   }
 
@@ -1173,7 +1188,8 @@ function generateHyperSpecificActions(insight) {
         before: 'No structured data markup',
         after: schemaOpps.join('; '),
         why: `Rich snippets occupy 2-3x more visual space in search results, increasing CTR by 20-30%. With ${perf.impressions} impressions, this could mean ${Math.max(1, Math.round(perf.impressions * 0.05))}+ additional clicks/month.`,
-        estimatedImpact: `+${Math.max(1, Math.round(perf.impressions * 0.05))} clicks/month from rich snippets`
+        estimatedImpact: `+${Math.max(1, Math.round(perf.impressions * 0.05))} clicks/month from rich snippets`,
+        expectedSchemaTypes: [schemaType, 'BreadcrumbList']
       });
     }
   }

@@ -36,6 +36,7 @@ export function buildExploreView(d) {
   const wowTable = buildWowTable(wowDeltas);
   const healthDiag = buildHealthDiagnostic(health);
   const keywordSection = buildKeywordSection(sparklineData, siteStats, consolidatedData, intentAnalysis);
+  const keywordClusters = buildKeywordClusterCard(consolidatedData, intentAnalysis);
   const intentDistribution = buildIntentDistributionCard(intentAnalysis);
   const deviceBreakdown = buildDeviceBreakdownCard(siteStats, pageData);
   const indexing = buildIndexingCard(indexingResults);
@@ -111,6 +112,12 @@ export function buildExploreView(d) {
 
     <!-- 6. Full Keyword Ranking Table (collapse by default) -->
     ${keywordSection}
+
+    <!-- 6b. Keyword Topic Clusters -->
+    ${keywordClusters}
+
+    <!-- 6c. Page-Level Dashboard -->
+    ${buildPageDashboard(pageData, consolidatedData)}
 
     <!-- 7. Health Score Diagnostic Panel (collapsed by default) -->
     ${healthDiag}
@@ -588,6 +595,255 @@ function buildKeywordSection(sparklineData, siteStats, consolidatedData, intentA
 }
 
 // ═══════════════════════════════════════════════════════════════════
+// KEYWORD TOPIC CLUSTERS — Semantic Grouping
+// ═══════════════════════════════════════════════════════════════════
+
+/**
+ * Groups keywords into topic clusters based on shared n-grams (bigrams).
+ * Pure client-side clustering — no ML needed, just shared word overlap.
+ *
+ * Approach:
+ *   1. Extract 2-word phrases (bigrams) from each keyword
+ *   2. Group keywords sharing the same bigram
+ *   3. Score clusters by total impressions + keyword count
+ *   4. Render as expandable cards showing cluster health
+ *
+ * @param {Object} consolidatedData - Full data payload
+ * @param {Object} intentAnalysis - Intent classification data
+ * @returns {string} HTML
+ */
+function buildKeywordClusterCard(consolidatedData, intentAnalysis) {
+  const gscQueries = consolidatedData?.gsc?.queries || [];
+  if (gscQueries.length < 5) return ''; // Need enough keywords to cluster
+
+  const intentMap = intentAnalysis?.intentMap || {};
+  const queryPageMap = consolidatedData?.gsc?.queryPageMap || {};
+  const sparklines = consolidatedData?.gsc?.querySparklines || {};
+
+  const STOP_WORDS = new Set([
+    'a', 'an', 'the', 'and', 'or', 'but', 'in', 'on', 'at', 'to', 'for',
+    'of', 'with', 'by', 'from', 'is', 'it', 'as', 'be', 'was', 'are',
+    'that', 'this', 'how', 'what', 'why', 'when', 'where', 'which', 'who',
+    'do', 'does', 'can', 'vs', 'my', 'your', 'i', 'you', 'we', 'they'
+  ]);
+
+  // Step 1: Extract bigrams from each keyword
+  const bigramToKeywords = new Map();
+
+  for (const q of gscQueries) {
+    const words = (q.query || '').toLowerCase().split(/\s+/).filter(w => w.length > 1 && !STOP_WORDS.has(w));
+    if (words.length < 2) {
+      // Single meaningful word — use it as its own "unigram cluster"
+      if (words.length === 1) {
+        const key = words[0];
+        if (!bigramToKeywords.has(key)) bigramToKeywords.set(key, []);
+        bigramToKeywords.get(key).push(q);
+      }
+      continue;
+    }
+
+    // Generate bigrams
+    for (let i = 0; i < words.length - 1; i++) {
+      const bigram = words[i] + ' ' + words[i + 1];
+      if (!bigramToKeywords.has(bigram)) bigramToKeywords.set(bigram, []);
+      bigramToKeywords.get(bigram).push(q);
+    }
+
+    // Also single significant words for broader grouping
+    for (const word of words) {
+      if (word.length >= 4) { // Only cluster on words with 4+ chars
+        if (!bigramToKeywords.has(word)) bigramToKeywords.set(word, []);
+        bigramToKeywords.get(word).push(q);
+      }
+    }
+  }
+
+  // Step 2: Score clusters, deduplicate keywords within clusters
+  const clusters = [];
+  const usedKeywords = new Set();
+
+  for (const [phrase, keywords] of bigramToKeywords) {
+    // Deduplicate keywords in this cluster
+    const unique = [];
+    const seen = new Set();
+    for (const kw of keywords) {
+      if (!seen.has(kw.query)) {
+        seen.add(kw.query);
+        unique.push(kw);
+      }
+    }
+
+    if (unique.length < 2) continue; // Need at least 2 keywords to form a cluster
+
+    const totalImpressions = unique.reduce((s, k) => s + (k.impressions || 0), 0);
+    const totalClicks = unique.reduce((s, k) => s + (k.clicks || 0), 0);
+    const avgPosition = unique.reduce((s, k) => s + (k.position || 0), 0) / unique.length;
+    const avgCTR = totalImpressions > 0 ? (totalClicks / totalImpressions) * 100 : 0;
+
+    // Dominant intent
+    const intents = {};
+    for (const kw of unique) {
+      const intent = intentMap[kw.query]?.intent || 'unknown';
+      intents[intent] = (intents[intent] || 0) + 1;
+    }
+    const dominantIntent = Object.entries(intents).sort((a, b) => b[1] - a[1])[0]?.[0] || 'unknown';
+
+    clusters.push({
+      phrase,
+      keywords: unique,
+      keywordCount: unique.length,
+      totalImpressions,
+      totalClicks,
+      avgPosition,
+      avgCTR,
+      dominantIntent,
+      score: totalImpressions * 0.5 + unique.length * 100 // Prioritize high-impression, large clusters
+    });
+  }
+
+  // Step 3: Sort by score and pick top clusters, avoiding excessive overlap
+  clusters.sort((a, b) => b.score - a.score);
+
+  const finalClusters = [];
+  for (const cluster of clusters) {
+    if (finalClusters.length >= 8) break;
+
+    // Check overlap with already-selected clusters
+    const clusterKeywordSet = new Set(cluster.keywords.map(k => k.query));
+    const overlapRatio = finalClusters.length > 0
+      ? Math.max(...finalClusters.map(fc => {
+          const fcSet = new Set(fc.keywords.map(k => k.query));
+          const overlap = [...clusterKeywordSet].filter(k => fcSet.has(k)).length;
+          return overlap / Math.min(clusterKeywordSet.size, fcSet.size);
+        }))
+      : 0;
+
+    if (overlapRatio < 0.6) { // Less than 60% overlap with existing clusters
+      finalClusters.push(cluster);
+    }
+  }
+
+  if (finalClusters.length === 0) return '';
+
+  // Step 4: Enrich clusters with page mapping and trend data
+  for (const cluster of finalClusters) {
+    // Find pages that rank for keywords in this cluster
+    const clusterPages = new Map(); // url → { count, bestPosition }
+    for (const kw of cluster.keywords) {
+      const pages = queryPageMap[kw.query] || queryPageMap[kw.query?.toLowerCase()];
+      if (Array.isArray(pages)) {
+        for (const page of pages) {
+          const url = typeof page === 'string' ? page : page?.page || page?.url || '';
+          if (!url) continue;
+          const existing = clusterPages.get(url) || { count: 0, bestPosition: 999 };
+          existing.count++;
+          const pos = typeof page === 'object' ? (page.position || page.avgPosition || 999) : 999;
+          if (pos < existing.bestPosition) existing.bestPosition = pos;
+          clusterPages.set(url, existing);
+        }
+      }
+    }
+    cluster.pages = [...clusterPages.entries()]
+      .sort((a, b) => b[1].count - a[1].count)
+      .slice(0, 3)
+      .map(([url, info]) => ({ url, count: info.count, position: info.bestPosition }));
+
+    // Compute cluster trend from keyword position changes
+    let improvingKWs = 0, decliningKWs = 0;
+    for (const kw of cluster.keywords) {
+      const spark = sparklines[kw.query];
+      if (spark?.direction === 'improving') improvingKWs++;
+      else if (spark?.direction === 'declining') decliningKWs++;
+    }
+    if (improvingKWs > decliningKWs * 1.5) cluster.trend = 'improving';
+    else if (decliningKWs > improvingKWs * 1.5) cluster.trend = 'declining';
+    else cluster.trend = 'stable';
+
+    // Detect cannibalization (multiple pages targeting same cluster)
+    cluster.cannibalizationRisk = cluster.pages.length > 1 && cluster.pages.filter(p => p.position < 30).length > 1;
+  }
+
+  // Step 5: Render
+  const clusterCards = finalClusters.map((c, idx) => {
+    const intentIcon = c.dominantIntent === 'transactional' ? '💰'
+      : c.dominantIntent === 'commercial' ? '🛒'
+      : c.dominantIntent === 'informational' ? 'ℹ️'
+      : '🔍';
+
+    const posClass = c.avgPosition <= 10 ? 'cluster-pos-good' : c.avgPosition <= 20 ? 'cluster-pos-mid' : 'cluster-pos-low';
+
+    const trendIcon = c.trend === 'improving' ? '<span class="page-trend-up" title="Cluster trending up">↑</span>'
+      : c.trend === 'declining' ? '<span class="page-trend-down" title="Cluster trending down">↓</span>'
+      : '<span class="page-trend-flat" title="Cluster stable">→</span>';
+
+    const topKeywords = c.keywords
+      .sort((a, b) => (b.impressions || 0) - (a.impressions || 0))
+      .slice(0, 5)
+      .map(k => `<span class="cluster-kw" title="pos ${(k.position || 0).toFixed(1)} · ${(k.impressions || 0).toLocaleString()} imp">${esc(k.query)}</span>`)
+      .join('');
+
+    // Page mapping section
+    const pagesHtml = c.pages.length > 0 ? `<div class="cluster-pages">
+      <span class="cluster-pages-label">Pages:</span>
+      ${c.pages.map(p => {
+        const path = p.url.replace(/^https?:\/\/[^/]+/, '') || '/';
+        return `<a class="cluster-page-link" href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(p.url)} (${p.count} keywords, pos ${p.position < 999 ? p.position.toFixed(1) : '?'})">${esc(path.length > 30 ? '…' + path.slice(-28) : path)}</a>`;
+      }).join('')}
+      ${c.cannibalizationRisk ? '<span class="cd-issue-chip cd-issue-warning" style="font-size:0.6rem">⚠ cannibalization</span>' : ''}
+    </div>` : '';
+
+    // Action buttons
+    const encodedPhrase = encodeURIComponent(c.phrase);
+    const actionsHtml = `<div class="cluster-actions">
+      <button class="cluster-action-btn" onclick="askAISuggestion('How should I optimize my content for the topic cluster: ${esc(c.phrase).replace(/'/g, "\\'")}? I have ${c.keywordCount} keywords with avg position ${c.avgPosition.toFixed(1)}')" title="Ask AI for optimization advice">Optimize cluster</button>
+      <button class="cluster-action-btn cluster-action-secondary" onclick="switchToTab('action')" title="Go to Action tab for guided tasks">→ Actions</button>
+    </div>`;
+
+    return `
+      <div class="cluster-card">
+        <div class="cluster-header">
+          <span class="cluster-topic">${esc(c.phrase)} ${trendIcon}</span>
+          <span class="cluster-count">${c.keywordCount} keywords</span>
+        </div>
+        <div class="cluster-metrics">
+          <span class="cluster-metric">${c.totalImpressions.toLocaleString()} imp</span>
+          <span class="cluster-metric">${c.totalClicks.toLocaleString()} clicks</span>
+          <span class="cluster-metric ${posClass}">avg #${c.avgPosition.toFixed(1)}</span>
+          <span class="cluster-metric">${c.avgCTR.toFixed(1)}% CTR</span>
+          <span class="cluster-intent">${intentIcon} ${c.dominantIntent}</span>
+        </div>
+        <div class="cluster-keywords">${topKeywords}${c.keywordCount > 5 ? `<span class="cluster-more">+${c.keywordCount - 5} more</span>` : ''}</div>
+        ${pagesHtml}
+        ${actionsHtml}
+      </div>`;
+  }).join('');
+
+  const totalClustered = new Set(finalClusters.flatMap(c => c.keywords.map(k => k.query))).size;
+
+  return `
+    <details class="explore-card">
+      <summary class="ec-summary">
+        <span class="ec-icon">🧩</span>
+        <div class="ec-info">
+          <span class="ec-title">Keyword Topic Clusters</span>
+          <span class="ec-hook">${finalClusters.length} topic groups covering ${totalClustered} keywords</span>
+        </div>
+        <span class="ec-chevron">▸</span>
+      </summary>
+      <div class="ec-body">
+        <p class="section-desc">Keywords grouped by shared topics. Optimize whole clusters at once instead of one keyword at a time for compound ranking gains.</p>
+        <div class="cluster-grid">
+          ${clusterCards}
+        </div>
+        <div class="ec-so-what">
+          <span class="ec-sw-icon">💡</span>
+          <span><strong>Topic authority compounds.</strong> When you rank for multiple keywords in the same cluster, Google treats you as an authority on that topic, boosting all related keywords together.</span>
+        </div>
+      </div>
+    </details>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════
 // KEYWORD OPPORTUNITY MAP — THE BIG INSIGHT
 // ═══════════════════════════════════════════════════════════════════
 
@@ -634,6 +890,108 @@ function buildKeywordOpportunityMap(d) {
       <span class="kom-legend-item"><span class="kom-legend-dot" style="background:var(--sev-critical)"></span> Page 3+ (20+)</span>
     </div>
   </section>`;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// PAGE-LEVEL DASHBOARD
+// ═══════════════════════════════════════════════════════════════
+
+function buildPageDashboard(pageData, consolidatedData) {
+  const pages = pageData?.pages || [];
+  if (!pages.length) {
+    return `<details class="explore-card">
+      <summary class="ec-summary">
+        <span class="ec-icon">📄</span>
+        <div class="ec-info">
+          <span class="ec-title">Page Performance</span>
+          <span class="ec-hook">No page data available yet — run analytics to populate</span>
+        </div>
+        <span class="ec-chevron">▸</span>
+      </summary>
+      <div class="ec-body">
+        <div class="page-empty-state">Run the analytics pipeline to see per-page health, metrics, and keyword data.</div>
+      </div>
+    </details>`;
+  }
+
+  const greenCount = pages.filter(p => p.health === 'green').length;
+  const yellowCount = pages.filter(p => p.health === 'yellow').length;
+  const redCount = pages.filter(p => p.health === 'red').length;
+
+  const trendLabel = (dir) => {
+    if (dir === 'improving') return '<span class="page-trend-up">↑ improving</span>';
+    if (dir === 'declining') return '<span class="page-trend-down">↓ declining</span>';
+    return '<span class="page-trend-flat">→ stable</span>';
+  };
+
+  const formatPos = (p) => p != null ? p.toFixed(1) : '—';
+  const formatCtrVal = (c) => c != null ? (c < 1 ? c.toFixed(2) : c.toFixed(1)) + '%' : '—';
+
+  const pageCardsHtml = pages.map((pg, idx) => {
+    const url = pg.page || '';
+    const path = url.replace(/^https?:\/\/[^/]+/, '') || '/';
+    const m = pg.metrics || {};
+    const keywords = pg.keywords || [];
+    const deviceInfo = (pg.devices || []).map(dv => {
+      const dev = dv.device || dv.type || 'unknown';
+      return dev.charAt(0).toUpperCase() + dev.slice(1);
+    }).join(', ');
+
+    return `<div class="page-card" data-page-index="${idx}" data-page-url="${esc(path).toLowerCase()}">
+      <div class="page-card-header">
+        <a class="page-card-url" href="${esc(url)}" target="_blank" rel="noopener" title="${esc(url)}">${esc(path)}</a>
+        <span class="page-health-dot ${esc(pg.health || 'yellow')}" title="${esc(pg.health || 'unknown')} health"></span>
+      </div>
+      <div class="page-metrics-row">
+        <span class="page-metric">Pos <strong>${formatPos(m.position)}</strong></span>
+        <span class="page-metric">Imp <strong>${m.impressions != null ? m.impressions.toLocaleString() : '—'}</strong></span>
+        <span class="page-metric">Clicks <strong>${m.clicks != null ? m.clicks.toLocaleString() : '—'}</strong></span>
+        <span class="page-metric">CTR <strong>${formatCtrVal(m.ctr)}</strong></span>
+        ${m.keywordCount ? `<span class="page-metric">KWs <strong>${m.keywordCount}</strong></span>` : ''}
+      </div>
+      <div class="page-trend-indicator">
+        Position ${trendLabel(pg.positionTrend)} · Clicks ${trendLabel(pg.clicksTrend)}
+        ${pg.volatility > 3 ? ' · <span style="color:var(--sev-high)">⚡ volatile</span>' : ''}
+      </div>
+      ${keywords.length > 0 ? `<div class="page-keywords-row">${keywords.slice(0, 6).map(kw => {
+        const kwText = typeof kw === 'string' ? kw : kw.query || kw.keyword || '';
+        return `<span class="page-kw-tag">${esc(kwText)}</span>`;
+      }).join('')}${keywords.length > 6 ? `<span class="page-kw-tag">+${keywords.length - 6}</span>` : ''}</div>` : ''}
+      ${m.opportunityScore > 0 || m.potentialClicks > 0 ? `<div class="page-card-details">
+        ${m.opportunityScore > 0 ? `Opportunity: <strong>${Math.round(m.opportunityScore)}</strong>` : ''}
+        ${m.potentialClicks > 0 ? ` · Potential: <strong>+${Math.round(m.potentialClicks)} clicks</strong>` : ''}
+        ${deviceInfo ? ` · Devices: ${esc(deviceInfo)}` : ''}
+      </div>` : ''}
+    </div>`;
+  }).join('');
+
+  return `<details class="explore-card" open>
+    <summary class="ec-summary">
+      <span class="ec-icon">📄</span>
+      <div class="ec-info">
+        <span class="ec-title">Page Performance Dashboard</span>
+        <span class="ec-hook">${pages.length} pages · ${greenCount} healthy · ${yellowCount} needs attention · ${redCount} critical</span>
+      </div>
+      <span class="ec-chevron">▾</span>
+    </summary>
+    <div class="ec-body page-dashboard-section">
+      <div class="page-dashboard-controls">
+        <input type="text" class="page-search-input" placeholder="Filter pages…"
+          oninput="(function(v){document.querySelectorAll('.page-card').forEach(function(c){c.style.display=c.dataset.pageUrl.includes(v.toLowerCase())?'':'none'});})(this.value)">
+        <select class="page-sort-select" onchange="(function(s){var g=document.querySelector('.page-health-grid');if(!g)return;var cards=[].slice.call(g.children);cards.sort(function(a,b){var ai=+a.dataset.pageIndex,bi=+b.dataset.pageIndex;return ai-bi;});if(s==='position'){cards.sort(function(a,b){return a.querySelector('.page-metric strong').textContent-b.querySelector('.page-metric strong').textContent;});}cards.forEach(function(c){g.appendChild(c);});})(this.value)">
+          <option value="default">Sort: Default</option>
+          <option value="position">Sort: Best Position</option>
+        </select>
+      </div>
+      <div class="page-health-grid">
+        ${pageCardsHtml}
+      </div>
+      <div class="ec-so-what">
+        <span class="ec-sw-icon">💡</span>
+        <span>Pages with red health scores and declining trends are your highest-priority optimization targets. Click through to see which keywords each page ranks for.</span>
+      </div>
+    </div>
+  </details>`;
 }
 
 // ═══════════════════════════════════════════════════════════════

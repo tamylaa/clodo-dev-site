@@ -36,6 +36,7 @@ import { computeGeoOpportunities, generateGeoRecommendation } from './utils/geo-
 import { buildTimeContext, computePeriodKPIs } from './utils/time-context.mjs';
 import { diagnose, extractDiagnosticSignals } from '../../analysis/diagnostic-engine.mjs';
 import { assignTier, computeWeeklyAggregates } from './utils/milestone-tiers.mjs';
+import { buildSessionState } from './utils/session-state.mjs';
 
 // Impact tracking for measurement feedback loop
 import { generateCheckIns } from '../../feedback/impact-tracker.mjs';
@@ -142,6 +143,7 @@ export function renderCockpit(analyticsData = {}) {
       ? new Date(consolidatedData.metadata.extractedAt).toLocaleString()
       : 'No data yet',
     gscEndDate: consolidatedData?.metadata?.gscEndDate || null,
+    dataLagDays: consolidatedData?.metadata?.dataLagDays ?? null,
     dateRange: consolidatedData?.metadata?.dateRange || null,
     sourceCount: consolidatedData?.metadata?.sourceCount || 0,
     totalInsights: allInsights.length + aiRecs.length,
@@ -248,6 +250,14 @@ export function renderCockpit(analyticsData = {}) {
   // ── Site performance tier (for milestone computation) ───────────
   const siteTier = assignTier(periodKPIs?.impressions || kpis.impressions || 0);
 
+  // ── Session state (returning-user detection + impact measurement) ──
+  const sessionState = buildSessionState({
+    weeklyMissionState,
+    impactData,
+    periodKPIs,
+    recommendationBatches
+  });
+
   return buildCockpitHTML({
     health, kpis, ranked, quickWins, progress, meta,
     allInsights, aiRecs, recStatusMap,
@@ -292,7 +302,8 @@ export function renderCockpit(analyticsData = {}) {
     potentialDelta,
     weeklyAggregates,
     siteTier,
-    weeklyMissionState
+    weeklyMissionState,
+    sessionState
   });
 }
 

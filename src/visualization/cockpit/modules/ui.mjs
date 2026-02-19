@@ -211,6 +211,22 @@ export function getUICode() {
     try { localStorage.setItem(key, JSON.stringify(state)); } catch(e) {}
   }
 
+  // Infer which metrics a task category is expected to impact
+  function _inferImpactedMetrics(category) {
+    var map = {
+      snippet_optimization: ['ctr', 'clicks'],
+      meta_description: ['ctr', 'clicks'],
+      title_tag: ['ctr', 'clicks'],
+      content_optimization: ['impressions', 'position', 'clicks'],
+      content_creation: ['impressions', 'position'],
+      technical_seo: ['impressions', 'position'],
+      indexing: ['impressions'],
+      internal_linking: ['position', 'impressions'],
+      backlinks: ['position', 'impressions']
+    };
+    return map[category] || ['clicks', 'impressions'];
+  }
+
   // ── Weekly Mission: KV Sync Hydration ─────────────────────────
   // Merge KV-stored state with localStorage on page load
   // This enables cross-device progress sync.
@@ -324,5 +340,58 @@ export function getUICode() {
       banner.style.transform = 'translateY(0)';
     });
   })();
+
+  // ── First-Visit Banner: show on first visit, dismiss forever ──
+  window.dismissFirstVisitBanner = function() {
+    var banner = document.getElementById('first-visit-banner');
+    if (banner) {
+      banner.style.transition = 'opacity 0.3s, transform 0.3s';
+      banner.style.opacity = '0';
+      banner.style.transform = 'translateY(-8px)';
+      setTimeout(function() { banner.style.display = 'none'; }, 300);
+    }
+    try { localStorage.setItem('va-first-visit-dismissed', '1'); } catch(e) {}
+  };
+
+  (function hydrateFirstVisitBanner() {
+    var banner = document.getElementById('first-visit-banner');
+    if (!banner) return;
+    try {
+      if (localStorage.getItem('va-first-visit-dismissed')) return;
+    } catch(e) {}
+    banner.style.display = 'flex';
+    banner.style.opacity = '0';
+    banner.style.transform = 'translateY(-8px)';
+    requestAnimationFrame(function() {
+      banner.style.transition = 'opacity 0.4s, transform 0.4s';
+      banner.style.opacity = '1';
+      banner.style.transform = 'translateY(0)';
+    });
+  })();
+
+  // ── Manual Refresh: trigger data re-fetch from sources ────────
+  window.triggerManualRefresh = function() {
+    var btn = document.querySelector('.freshness-refresh-btn');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Refreshing\u2026';
+    }
+    showToast('Starting data refresh\u2026');
+    fetch('/dashboard/trigger-refresh', { method: 'POST' })
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        if (data.success) {
+          showToast('Data refreshed — reloading\u2026');
+          setTimeout(function() { location.reload(); }, 1500);
+        } else {
+          showToast('Refresh failed: ' + (data.error || 'unknown'));
+          if (btn) { btn.disabled = false; btn.textContent = '\u21bb'; }
+        }
+      })
+      .catch(function(err) {
+        showToast('Refresh error: ' + err.message);
+        if (btn) { btn.disabled = false; btn.textContent = '\u21bb'; }
+      });
+  };
 `;
 }

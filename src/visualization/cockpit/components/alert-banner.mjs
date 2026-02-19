@@ -56,6 +56,9 @@ export function renderAlertBanner(anomalyResults) {
   const actionLink = _buildActionLink(alert);
   const othersCount = actionable.length - 1;
 
+  // Build diagnosis detail for contradictory signals
+  const diagnosisDetail = _buildDiagnosisDetail(alert);
+
   return `
   <div class="alert-banner alert-banner-${alert.severity}"
        id="alert-banner"
@@ -68,6 +71,7 @@ export function renderAlertBanner(anomalyResults) {
       <div class="alert-body">
         <span class="alert-title">${esc(summary.title)}</span>
         <span class="alert-detail">${esc(summary.detail)}</span>
+        ${diagnosisDetail}
         ${actionLink}
         ${othersCount > 0 ? `<span class="alert-others">${othersCount} more change${othersCount !== 1 ? 's' : ''} detected</span>` : ''}
       </div>
@@ -158,6 +162,22 @@ function _buildActionLink(anomaly) {
     return `<a href="#" class="alert-action" onclick="switchView('explore'); return false;">Investigate →</a>`;
   }
   return '';
+}
+
+/**
+ * Build expanded diagnosis detail for anomalies with possibleCauses.
+ * Particularly valuable for contradictory signals where causes are non-obvious.
+ */
+function _buildDiagnosisDetail(anomaly) {
+  const causes = anomaly.context?.possibleCauses;
+  if (!causes || !Array.isArray(causes) || causes.length === 0) return '';
+
+  const causeItems = causes.slice(0, 3).map(c => `<li>${esc(c)}</li>`).join('');
+  return `
+    <details class="alert-diagnosis">
+      <summary class="alert-diagnosis-toggle">Why is this happening?</summary>
+      <ul class="alert-diagnosis-list">${causeItems}</ul>
+    </details>`;
 }
 
 /** Slugify a string for use in IDs */

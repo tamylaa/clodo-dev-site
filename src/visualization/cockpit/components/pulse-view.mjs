@@ -32,6 +32,8 @@ import { renderPulseLede } from './pulse-lede.mjs';
 import { renderAlertBanner } from './alert-banner.mjs';
 import { renderSiteHealthCard } from '../utils/site-health-scorer.mjs';
 import { getNextMilestone, renderSparklineSVG } from '../utils/milestone-tiers.mjs';
+import { generateTooltip } from '../utils/contextual-tooltips.mjs';
+import { renderFirstVisitBanner, renderGscDelayNote } from './trust-signals.mjs';
 
 export function buildPulseView(d) {
   const {
@@ -73,6 +75,8 @@ export function buildPulseView(d) {
     anomalyResults = null,
     // Weekly mission KV state (cross-device sync)
     weeklyMissionState = null,
+    // Session state (returning-user detection)
+    sessionState = null,
   } = d;
 
   // Top 3 priorities for display
@@ -93,6 +97,12 @@ export function buildPulseView(d) {
 
   // Use period-scoped KPIs for Pulse display (unified time window)
   const pk = periodKPIs || kpis;
+
+  // Enrich pk with page-1 keyword counts for cross-metric tooltips
+  const enrichedPK = { ...pk, page1ZeroClickCount, page1Keywords: page1ZeroClickCount + (pk.clicks > 0 ? Math.round(pk.clicks / Math.max(pk.ctr || 1, 0.01) * 100) : 0), nearMissCount };
+
+  // Site profile for contextual tooltips
+  const siteProfile = { siteTier, page1ZeroClickCount, page1Keywords: enrichedPK.page1Keywords, nearMissCount };
 
   // ── Build sparklines from weekly aggregates ──────────────────────
   const clicksSparkline = renderSparklineSVG(
@@ -128,6 +138,9 @@ export function buildPulseView(d) {
   const pulseLayer1 = `
   <!-- ─── LAYER 1: The 5-Second Scan ─── -->
 
+  <!-- First-Visit Orientation Banner (dismissable, localStorage-persisted) -->
+  ${renderFirstVisitBanner()}
+
   <!-- Critical Alert Banner (shown only when anomaly detected, dismissable) -->
   ${renderAlertBanner(anomalyResults)}
 
@@ -140,7 +153,10 @@ export function buildPulseView(d) {
   </div>
 
   <!-- PulseLede: Headline + Diagnosis + Badge + Meta -->
-  ${renderPulseLede({ diagnosis, timeContext, meta, periodKPIs: pk })}
+  ${renderPulseLede({ diagnosis, timeContext, meta, periodKPIs: pk, sessionState })}
+
+  <!-- GSC Delay Note (informational, shown when period includes last 2-3 days) -->
+  ${renderGscDelayNote({ timeContext, gscEndDate: meta?.gscEndDate })}
 
   <!-- KPI Strip — Organic Search (period-scoped) -->
   <div class="kpi-section">
@@ -152,9 +168,9 @@ export function buildPulseView(d) {
         delta: pk.clicksDelta,
         sparklineSVG: clicksSparkline,
         milestoneText: clicksMilestone?.label || null,
-        context: _dynamicContext('clicks', pk),
+        context: generateTooltip('clicks', enrichedPK, siteProfile),
         actionText: 'See which pages earned these clicks →',
-        actionOnClick: "switchView('explore', 'traffic-trend')"
+        actionOnClick: "switchViewWithContext('explore', 'traffic-trend', { highlightMetric: 'clicks' })"
       })}
       ${renderKPICard({
         label: 'People Who Saw You',
@@ -162,7 +178,7 @@ export function buildPulseView(d) {
         delta: pk.impressionsDelta,
         sparklineSVG: impressionsSparkline,
         milestoneText: impressionsMilestone?.label || null,
-        context: _dynamicContext('impressions', pk),
+        context: generateTooltip('impressions', enrichedPK, siteProfile),
         actionText: 'See which searches showed you →',
         actionOnClick: "switchView('explore', 'traffic-trend')"
       })}
@@ -180,7 +196,7 @@ export function buildPulseView(d) {
         modifier: 'lower-better',
         sparklineSVG: positionSparkline,
         milestoneText: positionMilestone?.label || null,
-        context: _dynamicContext('position', pk),
+        context: generateTooltip('position', enrichedPK, siteProfile),
         actionText: 'See your top-ranked searches →',
         actionOnClick: "switchView('explore', 'keyword-opportunity')"
       })}
@@ -309,6 +325,7 @@ export function buildPulseView(d) {
   </section>
 
   <!-- Impact Check-ins -->
+  ${_buildImpactResultsBanner(sessionState)}
   ${impactData?.checkIns?.length > 0 ? `
   <section class="impact-checkins">
     <h2 class="section-heading">📊 Results Check-in</h2>
@@ -615,6 +632,91 @@ function buildContentHealth(contentAudit, contentRewrites, contentIssueCount) {
 }
 
 // ─────────────────────────────────────────────────────────────
+// Impact Results Banner (proactive narrative from session state)
+// ─────────────────────────────────────────────────────────────
+
+/**
+ * Surfaces proactive impact narratives for returning users whose
+ * completed tasks have passed the observation window and show
+ * measurable positive impact. This is the missing "feedback loop"
+ * that transforms the tool from a to-do list into a learning system.
+ *
+ * @param {Object|null} sessionState - From buildSessionState()
+ * @returns {string} HTML
+ */
+function _buildImpactResultsBanner(sessionState) {
+  if (!sessionState?.isReturning) return '';
+
+  const tasksWithImpact = (sessionState.completedTasks || [])
+    .filter(t => t.isPastWindow && t.impact && t.impact.direction === 'positive');
+
+  const tasksStillWaiting = (sessionState.completedTasks || [])
+    .filter(t => !t.isPastWindow && t.daysSince != null);
+
+  if (tasksWithImpact.length === 0 && tasksStillWaiting.length === 0) return '';
+
+  let html = '<section class="impact-results-banner">';
+
+  // Proactive wins
+  if (tasksWithImpact.length > 0) {
+    const totalAdditionalVisitors = tasksWithImpact.reduce((sum, t) => sum + (t.impact.additionalVisitors || 0), 0);
+
+    html += `
+      <div class="irb-header">
+        <span class="irb-icon">🏆</span>
+        <h3 class="irb-title">Your Work Is Paying Off</h3>
+      </div>
+      <div class="irb-wins">`;
+
+    for (const task of tasksWithImpact) {
+      const imp = task.impact;
+      const metricLabel = imp.metric === 'clicks' ? 'clicks'
+        : imp.metric === 'impressions' ? 'impressions'
+        : imp.metric === 'ctr' ? 'CTR'
+        : imp.metric === 'position' ? 'ranking'
+        : imp.metric;
+
+      const fromStr = imp.metric === 'ctr'
+        ? imp.fromValue.toFixed(1) + '%'
+        : imp.metric === 'position'
+          ? '#' + imp.fromValue.toFixed(1)
+          : imp.fromValue.toLocaleString();
+      const toStr = imp.metric === 'ctr'
+        ? imp.toValue.toFixed(1) + '%'
+        : imp.metric === 'position'
+          ? '#' + imp.toValue.toFixed(1)
+          : imp.toValue.toLocaleString();
+
+      html += `
+        <div class="irb-win-card">
+          <span class="irb-win-days">${task.daysSince}d ago</span>
+          <span class="irb-win-metric">${metricLabel}: ${fromStr} → <strong class="irb-positive">${toStr}</strong></span>
+          ${imp.additionalVisitors > 0 ? `<span class="irb-win-visitors">+${imp.additionalVisitors} additional visitors</span>` : ''}
+        </div>`;
+    }
+
+    html += '</div>';
+
+    if (totalAdditionalVisitors > 0) {
+      html += `<p class="irb-summary">Your optimizations have driven an estimated <strong>+${totalAdditionalVisitors}</strong> additional visitors since you made the changes.</p>`;
+    }
+  }
+
+  // Tasks still within observation window
+  if (tasksStillWaiting.length > 0) {
+    const soonest = Math.min(...tasksStillWaiting.map(t => t.observationWindowDays - t.daysSince));
+    html += `
+      <div class="irb-waiting">
+        <span class="irb-waiting-icon">⏳</span>
+        <span class="irb-waiting-text">${tasksStillWaiting.length} completed task${tasksStillWaiting.length !== 1 ? 's' : ''} still within observation window. Earliest results expected in ~${Math.max(1, soonest)} day${soonest !== 1 ? 's' : ''}.</span>
+      </div>`;
+  }
+
+  html += '</section>';
+  return html;
+}
+
+// ─────────────────────────────────────────────────────────────
 // Weekly Mission Helpers
 // ─────────────────────────────────────────────────────────────
 
@@ -697,46 +799,4 @@ function _getWeekState(kvState) {
   };
 }
 
-/**
- * Generate dynamic, data-aware context text for KPI cards.
- *
- * Instead of static strings like "People who clicked your search result",
- * produces context that reflects the user's actual numbers and trends.
- * This powers the "Why This Matters" tooltip on each card.
- *
- * @param {'clicks'|'impressions'|'position'} metric - Which metric
- * @param {Object} pk - Period-scoped KPIs
- * @returns {string} Dynamic context string
- */
-function _dynamicContext(metric, pk) {
-  switch (metric) {
-    case 'clicks': {
-      const clicks = pk.clicks || 0;
-      const impressions = pk.impressions || 0;
-      const ctr = pk.ctr || 0;
-      if (clicks === 0) return 'No clicks yet. Focus on getting your first page indexed and appearing in search results.';
-      if (ctr < 2) return `${clicks.toLocaleString()} people chose you, but your click rate is low (${ctr.toFixed(1)}%). Improving your search snippets could convert more of your ${impressions.toLocaleString()} appearances into visits.`;
-      if (pk.clicksDelta != null && pk.clicksDelta > 10) return `Clicks are growing — up ${Math.round(pk.clicksDelta)}% this period. Keep doing what\'s working.`;
-      if (pk.clicksDelta != null && pk.clicksDelta < -10) return `Clicks dropped ${Math.abs(Math.round(pk.clicksDelta))}% this period. Check whether rankings or CTR is the cause.`;
-      return `${clicks.toLocaleString()} people chose your result over competitors this period.`;
-    }
-    case 'impressions': {
-      const impressions = pk.impressions || 0;
-      if (impressions === 0) return 'No search appearances yet. New sites typically take 2-4 weeks to start appearing.';
-      if (impressions < 100) return `${impressions.toLocaleString()} appearances is a starting point. Publishing consistently will grow this.`;
-      if (pk.impressionsDelta != null && pk.impressionsDelta > 15) return `Visibility is expanding — ${Math.round(pk.impressionsDelta)}% more people saw you in search. You\'re reaching new audiences.`;
-      if (pk.impressionsDelta != null && pk.impressionsDelta < -15) return `Visibility contracted ${Math.abs(Math.round(pk.impressionsDelta))}%. Check whether you lost keyword coverage or ranking positions.`;
-      return `${impressions.toLocaleString()} times people saw your site in search results this period.`;
-    }
-    case 'position': {
-      const pos = pk.position || 0;
-      if (pos === 0) return 'Average position will appear once you have search data.';
-      if (pos <= 3) return `Position ${pos.toFixed(1)} means you\'re in the top 3 — prime real estate. Most clicks go to these results.`;
-      if (pos <= 10) return `Position ${pos.toFixed(1)} means you\'re on page 1. Moving into the top 3 would significantly increase your click share.`;
-      if (pos <= 20) return `Position ${pos.toFixed(1)} means you\'re on page 2. Getting to page 1 (under 10) is the most impactful move.`;
-      return `Position ${pos.toFixed(1)} is beyond page 2. Focus on your strongest keywords first to build momentum.`;
-    }
-    default:
-      return '';
-  }
-}
+

@@ -25,6 +25,8 @@ export function getNavigationCode() {
     // Dismiss notification dot when Action tab is clicked
     if (view === 'action') {
       dismissActionNotification();
+      // Lazy-load AI learning panel
+      if (window._loadAILearningOnce) window._loadAILearningOnce();
     }
 
     // Lazy-load explore charts
@@ -60,7 +62,68 @@ export function getNavigationCode() {
     if (section) {
       setTimeout(() => scrollToSection(view, section), 100);
     }
+
+    // Apply cross-tab context if present
+    if (window.__crossTabContext) {
+      setTimeout(() => _applyCrossTabContext(window.__crossTabContext), 200);
+      window.__crossTabContext = null;
+    }
   };
+
+  // ══════════════════════════════════════════════════════════════
+  // CROSS-TAB CONTEXT PASSING
+  // ══════════════════════════════════════════════════════════════
+
+  /**
+   * Navigate to a view with context data that highlights/filters
+   * relevant content on arrival. Solves the "tabs are islands" problem.
+   *
+   * Examples:
+   *   switchViewWithContext('explore', 'keyword-opportunity', { highlightKeyword: 'cloudflare' })
+   *   switchViewWithContext('action', null, { filterSeverity: 'critical' })
+   *   switchViewWithContext('explore', 'traffic-trend', { highlightMetric: 'clicks' })
+   */
+  window.switchViewWithContext = function(view, section, context) {
+    window.__crossTabContext = context || {};
+    window.switchView(view, section);
+  };
+
+  /**
+   * Apply context data after a cross-tab navigation.
+   * Highlights matching keywords, filters by severity, etc.
+   */
+  function _applyCrossTabContext(ctx) {
+    // Highlight a specific keyword in keyword tables
+    if (ctx.highlightKeyword) {
+      const keyword = ctx.highlightKeyword.toLowerCase();
+      document.querySelectorAll('.kw-row').forEach(function(row) {
+        var kwCell = row.querySelector('.kw-col-keyword');
+        if (kwCell && kwCell.textContent.toLowerCase().includes(keyword)) {
+          row.classList.add('nav-highlight');
+          row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          setTimeout(function() { row.classList.remove('nav-highlight'); }, 3000);
+        }
+      });
+    }
+
+    // Auto-filter severity in action tab
+    if (ctx.filterSeverity) {
+      var filterBtn = document.querySelector('[data-filter="' + ctx.filterSeverity + '"]');
+      if (filterBtn) filterBtn.click();
+    }
+
+    // Highlight a specific metric in KPI cards
+    if (ctx.highlightMetric) {
+      var cards = document.querySelectorAll('.kpi-card');
+      cards.forEach(function(card) {
+        var label = card.querySelector('.kpi-label');
+        if (label && label.textContent.toLowerCase().includes(ctx.highlightMetric.toLowerCase())) {
+          card.classList.add('nav-highlight');
+          setTimeout(function() { card.classList.remove('nav-highlight'); }, 2500);
+        }
+      });
+    }
+  }
 
   // ══════════════════════════════════════════════════════════════
   // CROSS-TAB NAVIGATION SYSTEM
@@ -138,38 +201,12 @@ export function getNavigationCode() {
     return createCrossTabLink('action', 'task-' + taskId, '→ Fix this', { className: 'fix-link' });
   };
 
-  window.toggleFullList = function() {
-    const container = document.getElementById('full-list-container');
-    const btn = document.querySelector('.expand-btn');
-    if (container.style.display === 'none') {
-      container.style.display = 'block';
-      if (btn) btn.textContent = '15 more opportunities → Hide list';
-    } else {
-      container.style.display = 'none';
-      if (btn) btn.textContent = '15 more opportunities → See all';
-    }
-  };
-
-  window.filterOpportunities = function(filter) {
-    const rows = document.querySelectorAll('.fl-row');
-    const tabs = document.querySelectorAll('.filter-tab');
-
-    tabs.forEach(tab => tab.classList.remove('active'));
-    document.querySelector('[data-filter="' + filter + '"]').classList.add('active');
-
-    rows.forEach(row => {
-      if (filter === 'all') {
-        row.style.display = 'grid';
-      } else {
-        row.style.display = row.getAttribute('data-severity') === filter ? 'grid' : 'none';
-      }
-    });
-  };
+  // toggleFullList and filterOpportunities are defined in full-list.mjs
 
   window.exitActionView = function() {
     document.getElementById('action-flow').style.display = 'none';
     document.getElementById('action-empty').style.display = '';
-    window.switchView('pulse');
+    // Stay on Action tab — don't switch to Pulse
   };
 
   // ══════════════════════════════════════════════════════════════

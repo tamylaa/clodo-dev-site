@@ -30,11 +30,15 @@ export function getActionsModule() {
 
     currentPriority = priority;
     currentPageIndex = 0;
-    stepStates = {};
+    var previousStepStates = {};
 
     window.switchView('action');
     document.getElementById('action-empty').style.display = 'none';
     document.getElementById('action-flow').style.display = 'block';
+
+    // Hide progress bar until fetch restores actual position (prevents 0% flash)
+    var progressFill = document.getElementById('action-progress-fill');
+    if (progressFill) progressFill.style.transition = 'none';
 
     document.getElementById('action-title').textContent = priority.title;
     document.getElementById('action-meta').textContent =
@@ -54,15 +58,22 @@ export function getActionsModule() {
     var outcomeContentEl = document.getElementById('outcome-content');
     if (outcomeEl && outcomeContentEl) {
       var outcomeHTML = '';
+      // Show whatDoneLooksLike (definition of done) first
+      if (priority.whatDoneLooksLike) {
+        outcomeHTML += '<div class="outcome-done-looks-like">' +
+          '<span class="outcome-done-label">🏁 Definition of Done</span>' +
+          '<p>' + window.escH(priority.whatDoneLooksLike) + '</p>' +
+          '</div>';
+      }
       if (priority.projectedImpact && priority.projectedImpact.projectedValue && priority.projectedImpact.currentValue) {
         var metric = priority.projectedImpact.metric || 'clicks';
         var current = priority.projectedImpact.currentValue;
         var projected = priority.projectedImpact.projectedValue;
         var confidence = priority.projectedImpact.confidence ? ' (' + Math.round(priority.projectedImpact.confidence * 100) + '% confidence)' : '';
-        outcomeHTML = '<div class="outcome-metric"><strong>' + metric + ' expected:</strong> ' + current + ' → ' + projected + confidence + '</div>';
+        outcomeHTML += '<div class="outcome-metric"><strong>' + metric + ' expected:</strong> ' + current + ' → ' + projected + confidence + '</div>';
       } else if (priority.expectedOutcome) {
-        outcomeHTML = '<div class="outcome-description">' + window.escH(priority.expectedOutcome) + '</div>';
-      } else {
+        outcomeHTML += '<div class="outcome-description">' + window.escH(priority.expectedOutcome) + '</div>';
+      } else if (!priority.whatDoneLooksLike) {
         outcomeHTML = '<div class="outcome-description">Complete this task to improve your search visibility and drive more organic traffic.</div>';
       }
       outcomeContentEl.innerHTML = outcomeHTML;
@@ -85,10 +96,18 @@ export function getActionsModule() {
           while (currentPageIndex < pages.length && pg.pages && pg.pages[currentPageIndex] && pg.pages[currentPageIndex].status === 'completed') {
             currentPageIndex++;
           }
+        } else {
+          stepStates = {};
         }
+        // Restore smooth transitions after initial render
+        var pf = document.getElementById('action-progress-fill');
+        if (pf) setTimeout(function() { pf.style.transition = ''; }, 50);
         renderCurrentPage();
       })
       .catch(function() {
+        stepStates = {};
+        var pf = document.getElementById('action-progress-fill');
+        if (pf) setTimeout(function() { pf.style.transition = ''; }, 50);
         renderCurrentPage();
       });
 
@@ -201,16 +220,27 @@ export function getActionsModule() {
     let kwHTML = '';
     const kws = page.keywords || [];
     if (kws.length > 0) {
-      kwHTML = '<div style="margin-bottom:var(--space-md)">';
-      kwHTML += '<span style="font-size:var(--text-xs);color:var(--text-tertiary);font-weight:600">RANKING KEYWORDS</span>';
-      kwHTML += '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">';
-      kws.slice(0, 8).forEach(function(kw) {
+      var kwLimit = 4;
+      kwHTML = '<div class="apc-keywords">';
+      kwHTML += '<span class="apc-keywords-label">RANKING KEYWORDS</span>';
+      kwHTML += '<div class="apc-keywords-list">';
+      kws.slice(0, kwLimit).forEach(function(kw) {
         const q = typeof kw === 'string' ? kw : kw.query || '';
         const pos = typeof kw === 'object' && kw.position ? ' pos ' + kw.position.toFixed(1) : '';
         const imp = typeof kw === 'object' && kw.impressions ? ' · ' + kw.impressions + ' imp' : '';
-        kwHTML += '<span style="font-size:var(--text-xs);padding:2px 8px;background:var(--bg-inset);border-radius:var(--radius-full);color:var(--text-secondary)">' + window.escH(q) + '<small style="opacity:0.7">' + pos + imp + '</small></span>';
+        kwHTML += '<span class="apc-keyword-pill">' + window.escH(q) + '<small class="apc-keyword-detail">' + pos + imp + '</small></span>';
       });
-      if (kws.length > 8) kwHTML += '<span style="font-size:var(--text-xs);color:var(--text-tertiary)">+' + (kws.length - 8) + ' more</span>';
+      if (kws.length > kwLimit) {
+        kwHTML += '<details class="apc-kw-more"><summary class="apc-kw-toggle">+' + (kws.length - kwLimit) + ' more</summary><div class="apc-kw-expanded">';
+        kws.slice(kwLimit, 12).forEach(function(kw) {
+          const q = typeof kw === 'string' ? kw : kw.query || '';
+          const pos = typeof kw === 'object' && kw.position ? ' pos ' + kw.position.toFixed(1) : '';
+          const imp = typeof kw === 'object' && kw.impressions ? ' · ' + kw.impressions + ' imp' : '';
+          kwHTML += '<span class="apc-keyword-pill">' + window.escH(q) + '<small class="apc-keyword-detail">' + pos + imp + '</small></span>';
+        });
+        if (kws.length > 12) kwHTML += '<span class="apc-keywords-overflow">+' + (kws.length - 12) + ' more</span>';
+        kwHTML += '</div></details>';
+      }
       kwHTML += '</div></div>';
     }
 
@@ -219,7 +249,7 @@ export function getActionsModule() {
     var imp = parseInt(page.impressions);
     var clk = parseInt(page.clicks);
     if (pos || imp || !isNaN(clk)) {
-      metricsHTML = '<div style="display:flex;gap:var(--space-md);margin-bottom:var(--space-md);font-size:var(--text-xs);color:var(--text-tertiary)">';
+      metricsHTML = '<div class="apc-metrics-row">';
       if (pos) metricsHTML += '<span>Position ' + pos.toFixed(1) + '</span>';
       if (imp) metricsHTML += '<span>' + imp.toLocaleString() + ' impressions</span>';
       if (!isNaN(clk)) metricsHTML += '<span>' + clk + ' clicks</span>';
@@ -233,37 +263,68 @@ export function getActionsModule() {
       urlHTML = '<span class="apc-scope">' + window.escH(path || url || 'Site-wide') + '</span>';
     }
 
-    return '<div class="apc-url">' + urlHTML + ' <span style="font-size:var(--text-xs);color:var(--text-tertiary)">Page ' + (idx + 1) + ' of ' + total + '</span></div>'
+    return '<div class="apc-url">' + urlHTML + ' <span class="apc-page-counter">Page ' + (idx + 1) + ' of ' + total + '</span></div>'
       + metricsHTML
       + (problem ? '<div class="apc-problem">' + window.escH(problem) + '</div>' : '')
       + kwHTML
       + compareHTML
       + '<div class="apc-steps">'
-      + steps.map(function(step, si) {
-          var key = stepKey + '::' + si;
-          var checked = stepStates[key] || false;
-          var isCode = step.indexOf('<') === 0 || step.indexOf('{') === 0 || step.indexOf('<meta') >= 0 || step.indexOf('<link') >= 0 || step.indexOf('<script') >= 0 || step.indexOf('<h1') >= 0 || step.indexOf('<a ') >= 0 || step.indexOf('<div') >= 0;
-          if (isCode) {
+      + (function() {
+          var stepLimit = 3;
+          var visibleSteps = steps.slice(0, steps.length > stepLimit + 1 ? stepLimit : steps.length);
+          var hiddenSteps = steps.length > stepLimit + 1 ? steps.slice(stepLimit) : [];
+          var html = visibleSteps.map(function(step, si) {
+            var key = stepKey + '::' + si;
+            var checked = stepStates[key] || false;
+            var isCode = step.charAt(0) === '<' || step.charAt(0) === '{' || step.charAt(0) === '[' || step.indexOf('<meta') >= 0 || step.indexOf('<link') >= 0 || step.indexOf('<script') >= 0 || step.indexOf('<h1') >= 0 || step.indexOf('<a ') >= 0 || step.indexOf('<div') >= 0 || step.indexOf('<title') >= 0 || step.indexOf('<img') >= 0 || step.indexOf('<style') >= 0 || step.indexOf('<p>') >= 0 || step.indexOf('<header') >= 0 || step.indexOf('<nav') >= 0 || step.indexOf('<section') >= 0;
+            if (isCode) {
+              return '<div class="apc-step">'
+                + '<div class="apc-step-check' + (checked ? ' checked' : '') + '" onclick="window.toggleStep(\\'' + key + '\\', this)">' + (checked ? '✓' : '') + '</div>'
+                + '<div class="apc-code-wrapper"><pre class="apc-code-block">' + window.escH(step) + '</pre>'
+                + '<button class="copy-btn apc-code-copy" onclick="window.copySibling(this)">📋 Copy</button></div></div>';
+            }
             return '<div class="apc-step">'
-              + '<div class="apc-step-check' + (checked ? ' checked' : '') + '" onclick="window.toggleStep(' + '\\''+key+'\\''+', this)">' + (checked ? '✓' : '') + '</div>'
-              + '<div style="flex:1;position:relative"><pre class="apc-code-block">' + window.escH(step) + '</pre>'
-              + '<button class="copy-btn" onclick="window.copySibling(this)" style="position:absolute;top:4px;right:4px">📋 Copy</button></div></div>';
+              + '<div class="apc-step-check' + (checked ? ' checked' : '') + '" onclick="window.toggleStep(\\'' + key + '\\', this)">' + (checked ? '✓' : '') + '</div>'
+              + '<span class="apc-step-text' + (checked ? ' checked' : '') + '">' + window.escH(step) + '</span></div>';
+          }).join('');
+          if (hiddenSteps.length > 0) {
+            html += '<details class="apc-steps-more"><summary class="apc-steps-toggle">Show ' + hiddenSteps.length + ' more steps</summary><div class="apc-steps-extra">';
+            html += hiddenSteps.map(function(step, si) {
+              var realIdx = si + stepLimit;
+              var key = stepKey + '::' + realIdx;
+              var checked = stepStates[key] || false;
+              var isCode = step.charAt(0) === '<' || step.charAt(0) === '{' || step.charAt(0) === '[' || step.indexOf('<meta') >= 0 || step.indexOf('<link') >= 0 || step.indexOf('<script') >= 0 || step.indexOf('<h1') >= 0 || step.indexOf('<a ') >= 0 || step.indexOf('<div') >= 0 || step.indexOf('<title') >= 0 || step.indexOf('<img') >= 0 || step.indexOf('<style') >= 0 || step.indexOf('<p>') >= 0 || step.indexOf('<header') >= 0 || step.indexOf('<nav') >= 0 || step.indexOf('<section') >= 0;
+              if (isCode) {
+                return '<div class="apc-step">'
+                  + '<div class="apc-step-check' + (checked ? ' checked' : '') + '" onclick="window.toggleStep(\\'' + key + '\\', this)">' + (checked ? '✓' : '') + '</div>'
+                  + '<div class="apc-code-wrapper"><pre class="apc-code-block">' + window.escH(step) + '</pre>'
+                  + '<button class="copy-btn apc-code-copy" onclick="window.copySibling(this)">📋 Copy</button></div></div>';
+              }
+              return '<div class="apc-step">'
+                + '<div class="apc-step-check' + (checked ? ' checked' : '') + '" onclick="window.toggleStep(\\'' + key + '\\', this)">' + (checked ? '✓' : '') + '</div>'
+                + '<span class="apc-step-text' + (checked ? ' checked' : '') + '">' + window.escH(step) + '</span></div>';
+            }).join('');
+            html += '</div></details>';
           }
-          return '<div class="apc-step">'
-            + '<div class="apc-step-check' + (checked ? ' checked' : '') + '" onclick="window.toggleStep(' + '\\''+key+'\\''+', this)">' + (checked ? '✓' : '') + '</div>'
-            + '<span class="apc-step-text' + (checked ? ' checked' : '') + '">' + window.escH(step) + '</span></div>';
-        }).join('')
+          return html;
+        })()
       + '</div>'
       + '<div class="apc-note-area"><input class="apc-note-input" placeholder="📝 Add a note about this page..." id="page-note-input"></div>';
   }
 
   function renderInsightActions(p) {
     var actions = p.actions || [];
-    return '<div style="padding:var(--space-md)">'
-      + '<p style="color:var(--text-secondary);margin-bottom:var(--space-lg)">' + window.escH(p.why || '') + '</p>'
+    if (actions.length === 0 && !p.why) {
+      return '<div class="apc-insight-empty">'
+        + '<p class="apc-insight-empty-icon">📋</p>'
+        + '<p class="apc-insight-empty-text">No specific steps for this task. Review the guidance above and mark as complete when done.</p>'
+        + '</div>';
+    }
+    return '<div class="apc-insight-fallback">'
+      + (p.why ? '<p class="apc-insight-why">' + window.escH(p.why) + '</p>' : '')
       + '<div class="apc-steps">'
       + actions.map(function(a, i) {
-          return '<div class="apc-step"><div class="apc-step-check" onclick="window.toggleStep(' + '\\'action-'+i+'\\''+', this)"></div><span class="apc-step-text">' + window.escH(a) + '</span></div>';
+          return '<div class="apc-step"><div class="apc-step-check" onclick="window.toggleStep(' + '\\'action-'+i+'\\'' + ', this)"></div><span class="apc-step-text">' + window.escH(a) + '</span></div>';
         }).join('')
       + '</div></div>';
   }
@@ -416,7 +477,22 @@ export function getActionsModule() {
       unlockNextPriority();
     });
 
+    // Return to the Action dashboard after a brief celebration
     window.celebrate();
+
+    // Update local state so dashboard reflects completion without reload
+    if (currentPriority) {
+      currentPriority.status = 'completed';
+      window._updateDashboardStatus(currentPriority.id, 'completed');
+    }
+
+    // Reset AI Learning cache so next Action tab visit re-fetches fresh data
+    window._aiLearnLoaded = false;
+    var finishedId = currentPriority ? currentPriority.id : null;
+    currentPriority = null;
+    setTimeout(function() {
+      window.exitActionView();
+    }, 1200);
   }
 
   function findSimilarPages(priority) {
@@ -465,6 +541,40 @@ export function getActionsModule() {
     if (window.__completionTimer) clearTimeout(window.__completionTimer);
     currentPriority = null;
     window.exitActionView();
+  };
+
+  // ══════════════════════════════════════════════════════════════
+  // CLIENT-SIDE STATUS UPDATES (avoid stale UI)
+  // ══════════════════════════════════════════════════════════════
+
+  window._updateDashboardStatus = function(taskId, newStatus) {
+    // Update mission cards
+    var card = document.querySelector('.mission-card[data-priority-id="' + taskId + '"]');
+    if (card) {
+      card.setAttribute('data-status', newStatus);
+      var btn = card.querySelector('.mc-start');
+      if (btn && newStatus === 'completed') {
+        btn.textContent = 'Done';
+      } else if (btn && (newStatus === 'acted' || newStatus === 'in-progress')) {
+        btn.textContent = 'Resume →';
+      }
+    }
+    // Update full-list rows
+    var rows = document.querySelectorAll('.fl-row');
+    rows.forEach(function(row) {
+      var startBtn = row.querySelector('.fl-start button');
+      if (startBtn && startBtn.getAttribute('onclick') && startBtn.getAttribute('onclick').indexOf(taskId) >= 0) {
+        row.setAttribute('data-status', newStatus);
+        if (newStatus === 'completed') {
+          startBtn.textContent = 'Done';
+        } else if (newStatus === 'acted' || newStatus === 'in-progress') {
+          startBtn.textContent = 'Resume';
+        }
+      }
+    });
+    // Update local ranked array
+    var item = ranked.find(function(p) { return p.id === taskId; });
+    if (item) item.status = newStatus;
   };
 `;
 }

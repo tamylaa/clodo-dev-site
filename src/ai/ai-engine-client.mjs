@@ -244,6 +244,32 @@ export class AiEngineClient {
   }
 
   /**
+   * Generate AI-enhanced schema markup for pages.
+   * The AI Engine fills placeholder text (FAQ answers, HowTo steps) using bodyPreview.
+   * Falls back to null so the caller can use deterministic output instead.
+   *
+   * @param {object[]} pages — [{ url, path, title, description, h2s, wordCount, keywords, bodyPreview, siteName, language }]
+   * @param {object}   [options] — { schemaTypes, enhance }
+   * @returns {object|null} — { schemas, summary, metadata } or null on failure
+   */
+  async generateSchema(pages, options = {}) {
+    if (!this.enabled) return null;
+
+    try {
+      const response = await this._fetch('/ai/generate-schema', {
+        method: 'POST',
+        body: JSON.stringify({ pages, ...options })
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+      return await response.json();
+    } catch (error) {
+      console.warn('[AI Engine] Schema generation failed:', error.message);
+      return null;
+    }
+  }
+
+  /**
    * Get AI Engine status and version info
    */
   async getStatus() {

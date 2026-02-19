@@ -828,6 +828,28 @@ export async function handleAIRoutes(request, env) {
       });
     }
 
+    // POST /api/ai/generate-schema — AI-enhanced JSON-LD schema generation
+    // Accepts pages array from the insight engine and returns LLM-filled schemas.
+    if (method === 'POST' && path === '/api/ai/generate-schema') {
+      if (!aiEngine.enabled) {
+        return jsonResp({ success: false, error: 'AI Engine not configured' }, 503);
+      }
+
+      const body = await request.json();
+      const { pages, schemaTypes, enhance = true } = body;
+
+      if (!pages || !Array.isArray(pages) || pages.length === 0) {
+        return jsonResp({ error: 'pages array required' }, 400);
+      }
+
+      const result = await aiEngine.generateSchema(pages, { schemaTypes, enhance });
+      if (!result) {
+        return jsonResp({ success: false, error: 'Schema generation failed — check AI Engine connection' }, 502);
+      }
+
+      return jsonResp({ success: true, ...result });
+    }
+
     return jsonResp({ error: 'AI route not found' }, 404);
 
   } catch (error) {

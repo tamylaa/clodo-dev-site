@@ -103,8 +103,166 @@ function buildAIOutlookBriefing(aiForecasts, kpis, siteStats, ranked) {
   </section>`;
 }
 
+/**
+ * Build Content Depth Analysis section — surfaces heading hierarchy,
+ * word count, readability, and internal link data with actionable recommendations.
+ */
+function buildContentDepthSection(contentInsights, contentAudit) {
+  // Merge sources: contentInsights has performance-merged data, contentAudit has raw crawl data
+  const pages = contentInsights?.pages || contentAudit?.pages || [];
+  if (!pages.length) {
+    return `<section class="ai-content-depth-section">
+      <h3 class="subsection-heading">Content Depth Analysis <span class="ai-badge">Beyond Meta</span></h3>
+      <div class="empty-state-card">
+        <span class="empty-icon">📄</span>
+        <p>No content audit data available yet.</p>
+        <p class="help-text">Content depth analysis requires a site crawl. Run the analytics pipeline to analyze your page structure.</p>
+      </div>
+    </section>`;
+  }
+
+  // Compute site-wide content health metrics
+  const totalPages = pages.length;
+  let missingH1 = 0, multipleH1 = 0, thinContent = 0, lowReadability = 0;
+  let totalWordCount = 0, totalH2Count = 0, totalInternalLinks = 0;
+  const pageIssues = [];
+
+  for (const page of pages) {
+    const seo = page.seoElements || page;
+    const url = page.url || page.page || '';
+    const path = url.replace(/^https?:\/\/[^/]+/, '') || '/';
+    const wordCount = seo.wordCount || 0;
+    const h1Count = seo.h1Count ?? (seo.h1s?.length ?? 0);
+    const h2Count = seo.h2Count ?? (seo.h2s?.length ?? 0);
+    const h3Count = seo.h3Count ?? (seo.h3s?.length ?? 0);
+    const readability = seo.readabilityScore ?? null;
+    const internalLinkCount = seo.internalLinks?.length ?? seo.internalLinkCount ?? 0;
+
+    totalWordCount += wordCount;
+    totalH2Count += h2Count;
+    totalInternalLinks += internalLinkCount;
+
+    const issues = [];
+    if (h1Count === 0) { missingH1++; issues.push('Missing H1'); }
+    if (h1Count > 1) { multipleH1++; issues.push(h1Count + ' H1 tags (should be 1)'); }
+    if (wordCount > 0 && wordCount < 300) { thinContent++; issues.push('Thin content (' + wordCount + ' words)'); }
+    if (readability !== null && readability < 30) { lowReadability++; issues.push('Low readability (score ' + Math.round(readability) + ')'); }
+    if (h2Count === 0 && wordCount > 500) { issues.push('No H2 headings despite ' + wordCount + '+ word count'); }
+    if (internalLinkCount === 0) { issues.push('No internal links — orphan page risk'); }
+
+    if (issues.length > 0) {
+      pageIssues.push({ path, issues, wordCount, h1Count, h2Count, h3Count, readability, internalLinkCount });
+    }
+  }
+
+  const avgWordCount = totalPages > 0 ? Math.round(totalWordCount / totalPages) : 0;
+  const avgH2 = totalPages > 0 ? (totalH2Count / totalPages).toFixed(1) : '0';
+  const avgInternal = totalPages > 0 ? (totalInternalLinks / totalPages).toFixed(1) : '0';
+
+  // Score content depth (0–100)
+  let depthScore = 100;
+  if (missingH1 > 0) depthScore -= Math.min(25, missingH1 * 5);
+  if (multipleH1 > 0) depthScore -= Math.min(10, multipleH1 * 3);
+  if (thinContent > 0) depthScore -= Math.min(20, thinContent * 5);
+  if (lowReadability > 0) depthScore -= Math.min(15, lowReadability * 5);
+  if (avgWordCount < 500) depthScore -= 10;
+  if (parseFloat(avgH2) < 2) depthScore -= 10;
+  depthScore = Math.max(0, Math.min(100, depthScore));
+
+  const scoreColor = depthScore >= 75 ? '#22c55e' : depthScore >= 50 ? '#eab308' : '#ef4444';
+
+  // Build summary stats grid
+  const statsHtml = `<div class="content-depth-stats">
+    <div class="cd-stat">
+      <span class="cd-stat-value">${totalPages}</span>
+      <span class="cd-stat-label">Pages Analyzed</span>
+    </div>
+    <div class="cd-stat">
+      <span class="cd-stat-value">${avgWordCount}</span>
+      <span class="cd-stat-label">Avg Word Count</span>
+    </div>
+    <div class="cd-stat">
+      <span class="cd-stat-value">${avgH2}</span>
+      <span class="cd-stat-label">Avg H2 Headings</span>
+    </div>
+    <div class="cd-stat">
+      <span class="cd-stat-value">${avgInternal}</span>
+      <span class="cd-stat-label">Avg Internal Links</span>
+    </div>
+  </div>`;
+
+  // Build issue summary
+  const issueCountHtml = (missingH1 + multipleH1 + thinContent + lowReadability) > 0 ? `
+    <div class="content-depth-issues-summary">
+      ${missingH1 > 0 ? `<span class="cd-issue-chip cd-issue-critical">${missingH1} missing H1</span>` : ''}
+      ${multipleH1 > 0 ? `<span class="cd-issue-chip cd-issue-warning">${multipleH1} multiple H1s</span>` : ''}
+      ${thinContent > 0 ? `<span class="cd-issue-chip cd-issue-critical">${thinContent} thin content</span>` : ''}
+      ${lowReadability > 0 ? `<span class="cd-issue-chip cd-issue-warning">${lowReadability} low readability</span>` : ''}
+    </div>` : '<div class="cd-all-good"><span>✓</span> No critical content issues found</div>';
+
+  // Build per-page issue table (top 10 worst pages)
+  const sortedIssues = pageIssues.sort((a, b) => b.issues.length - a.issues.length).slice(0, 10);
+  const tableHtml = sortedIssues.length > 0 ? `
+    <details class="cd-page-details">
+      <summary class="cd-page-details-summary">
+        <span>${pageIssues.length} pages with content issues</span>
+      </summary>
+      <div class="cd-page-table-wrap">
+        <table class="cd-page-table">
+          <thead>
+            <tr><th>Page</th><th>Words</th><th>H1</th><th>H2</th><th>Links</th><th>Issues</th></tr>
+          </thead>
+          <tbody>
+            ${sortedIssues.map(p => `<tr>
+              <td class="cd-page-path" title="${esc(p.path)}">${esc(p.path.length > 40 ? '…' + p.path.slice(-38) : p.path)}</td>
+              <td>${p.wordCount || '—'}</td>
+              <td>${p.h1Count}</td>
+              <td>${p.h2Count}</td>
+              <td>${p.internalLinkCount}</td>
+              <td class="cd-issues-cell">${p.issues.map(i => `<span class="cd-issue-tag">${esc(i)}</span>`).join(' ')}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+    </details>` : '';
+
+  // Build actionable recommendations
+  const recommendations = [];
+  if (missingH1 > 0) recommendations.push(`Add H1 tags to ${missingH1} page${missingH1 > 1 ? 's' : ''} — H1 is a critical ranking signal and accessibility landmark`);
+  if (thinContent > 0) recommendations.push(`Expand ${thinContent} thin page${thinContent > 1 ? 's' : ''} (<300 words) — add depth with examples, data, or FAQs`);
+  if (avgWordCount < 500 && avgWordCount > 0) recommendations.push(`Average word count (${avgWordCount}) is below 500 — consider adding more depth to your core pages`);
+  if (parseFloat(avgInternal) < 2) recommendations.push(`Average internal links (${avgInternal}) is low — add contextual links between related pages to improve crawlability`);
+  if (multipleH1 > 0) recommendations.push(`Fix ${multipleH1} page${multipleH1 > 1 ? 's' : ''} with multiple H1 tags — each page should have exactly one H1`);
+  if (lowReadability > 0) recommendations.push(`Improve readability on ${lowReadability} page${lowReadability > 1 ? 's' : ''} — use shorter sentences, simpler words, and break up long paragraphs`);
+
+  const recsHtml = recommendations.length > 0 ? `
+    <div class="cd-recommendations">
+      <h4 class="cd-recs-heading">Recommendations</h4>
+      <ul class="cd-recs-list">
+        ${recommendations.map(r => `<li>${esc(r)}</li>`).join('')}
+      </ul>
+    </div>` : '';
+
+  return `<section class="ai-content-depth-section">
+    <h3 class="subsection-heading">Content Depth Analysis <span class="ai-badge">Beyond Meta</span></h3>
+    <p class="section-desc">Heading hierarchy, content depth, readability, and internal linking analysis across your crawled pages.</p>
+    <div class="content-depth-card">
+      <div class="cd-score-row">
+        <div class="cd-score-circle" style="--cd-score-color: ${scoreColor}">
+          <span class="cd-score-value">${depthScore}</span>
+          <span class="cd-score-label">Content<br>Depth</span>
+        </div>
+        ${statsHtml}
+      </div>
+      ${issueCountHtml}
+      ${tableHtml}
+      ${recsHtml}
+    </div>
+  </section>`;
+}
+
 export function buildAIView(d) {
-  const { aiEngineStatus, contentRewrites, aiForecasts, aiSummary, kpis, siteStats, ranked } = d;
+  const { aiEngineStatus, contentRewrites, aiForecasts, aiSummary, kpis, siteStats, ranked, contentInsights, contentAudit } = d;
 
   if (!aiEngineStatus?.available) {
     return `<!-- ═══════ AI VIEW ═══════ -->
@@ -326,6 +484,9 @@ export function buildAIView(d) {
       ${rewritesHtml}
     </div>
   </section>
+
+  <!-- Content Depth Analysis -->
+  ${buildContentDepthSection(contentInsights, contentAudit)}
 
   <!-- AI Forecasts -->
   <section class="ai-forecast-section">

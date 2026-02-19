@@ -680,7 +680,8 @@ main class="view view-action" id="view-action" role="tabpanel" aria-labelledby="
       impactData,
       progress,
       quickWins,
-      contentBriefs
+      contentBriefs,
+      opportunities
     })}
   </div>
 

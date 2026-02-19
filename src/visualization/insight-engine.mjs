@@ -7,6 +7,7 @@
  */
 
 import { escHtml } from './section-renderers.mjs';
+import { inferSchemaTypes, generateSchemaMarkup, detectPlatform, getCMSInstructions } from '../analysis/schema-generator.mjs';
 
 // ── Helper utilities for insight computation ─────────────────────────────
 
@@ -1068,50 +1069,68 @@ export function computeDataDrivenInsights(scatterData, pageData, sparklineData, 
 // ── Site-Wide Insight Builders ────────────────────────────────────────────
 
 function buildSchemaOpportunityInsight(noSchemaPages, totalImpressions, lookups) {
+  // Detect platform from first page (assume same CMS across site)
+  const firstEl = noSchemaPages[0]?.el || {};
+  const platform = detectPlatform(firstEl);
+  const platformLabel = platform === 'custom' ? '' : ` (${platform.charAt(0).toUpperCase() + platform.slice(1)} detected)`;
+
   const pageDetails = noSchemaPages.slice(0, 5).map(p => {
     const el = p.el || {};
     const gsc = getPageGSCData(p.url, lookups);
-    const schemaTypes = [];
-    if (el.h2Count >= 3) schemaTypes.push('FAQ');
-    if (el.wordCount > 500) schemaTypes.push('Article');
-    const slug = (p.path || '').toLowerCase();
-    if (slug.includes('how') || slug.includes('guide') || slug.includes('tutorial')) schemaTypes.push('HowTo');
-    if (slug.includes('review') || slug.includes('vs') || slug.includes('comparison')) schemaTypes.push('Review');
-    if (schemaTypes.length === 0) schemaTypes.push('Article');
 
-    const primaryType = schemaTypes[0];
-    // Build actual JSON-LD snippet
-    let jsonLdExample = '';
-    if (primaryType === 'FAQ' && el.h2s?.length) {
-      const faqItems = (el.h2s || []).slice(0, 3).map(h => `    {"@type":"Question","name":"${h}","acceptedAnswer":{"@type":"Answer","text":"Your answer here"}}`);
-      jsonLdExample = `<script type="application/ld+json">\\n{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[\\n${faqItems.join(',\\n')}\\n]}\\n</script>`;
-    } else if (primaryType === 'HowTo') {
-      jsonLdExample = `<script type="application/ld+json">\\n{"@context":"https://schema.org","@type":"HowTo","name":"${el.title || 'Page Title'}","step":[{"@type":"HowToStep","name":"Step 1","text":"Description"}]}\\n</script>`;
-    } else {
-      jsonLdExample = `<script type="application/ld+json">\\n{"@context":"https://schema.org","@type":"Article","headline":"${el.title || 'Page Title'}","description":"${(el.metaDescription || '').substring(0, 100)}","author":{"@type":"Organization","name":"Your Site"}}\\n</script>`;
-    }
+    // Use the schema generator for proper type inference
+    const { primary: primaryType, secondary: secondaryTypes } = inferSchemaTypes(el, p.path, gsc.keywords);
+    const allTypes = [primaryType, ...secondaryTypes.filter(t => t !== 'BreadcrumbList')];
+
+    // Build real, copy-pasteable JSON-LD from actual page data
+    const pageData = {
+      url: p.url,
+      path: p.path,
+      title: el.title || '',
+      description: el.metaDescription || '',
+      h2s: el.h2s || [],
+      wordCount: el.wordCount || 0,
+      keywords: gsc.keywords,
+      bodyPreview: el.bodyTextPreview || ''
+    };
+
+    const primaryMarkup = generateSchemaMarkup(primaryType, pageData);
+
+    // Build breadcrumb schema too (separate, always useful)
+    const breadcrumbMarkup = generateSchemaMarkup('BreadcrumbList', pageData);
+
+    // CMS-specific paste instructions
+    const cmsSteps = getCMSInstructions(platform, primaryType);
 
     return {
       url: p.url,
       path: p.path,
-      problem: `No structured data — missing ${schemaTypes.join(' or ')} schema`,
+      problem: `No structured data — missing ${allTypes.join(' + ')} schema`,
+      platform,
+      expectedSchemaTypes: [primaryType, 'BreadcrumbList'],
       keywords: gsc.keywords,
       position: gsc.avgPosition,
       impressions: gsc.totalImpressions,
       clicks: gsc.totalClicks,
       whatToDo: [
-        `Add ${primaryType} JSON-LD schema to the <head> of ${p.path}`,
-        `Copy this ${primaryType} schema template:`,
-        jsonLdExample,
-        schemaTypes.length > 1 ? `Also consider adding ${schemaTypes.slice(1).join(', ')} schema for additional rich snippets` : null,
-        gsc.keywords.length ? `Target keywords for this page: ${gsc.keywords.map(k => `"${k.query}" (pos ${k.position.toFixed(1)}, ${k.impressions} imp)`).join(', ')}` : null,
-        'Validate at: search.google.com/test/rich-results'
+        `Add ${primaryType} JSON-LD schema to the <head> of ${p.path}${platformLabel}`,
+        `Copy this ready-to-use ${primaryType} schema — generated from your actual page content:`,
+        primaryMarkup,
+        `Also add BreadcrumbList schema for cleaner search result URLs:`,
+        breadcrumbMarkup,
+        ...cmsSteps.map(step => `📋 ${step}`),
+        secondaryTypes.filter(t => t !== 'BreadcrumbList').length > 0
+          ? `Consider also adding ${secondaryTypes.filter(t => t !== 'BreadcrumbList').join(', ')} schema for additional rich snippets`
+          : null,
+        gsc.keywords.length
+          ? `Target keywords for this page: ${gsc.keywords.map(k => `"${k.query}" (pos ${k.position.toFixed(1)}, ${k.impressions} imp)`).join(', ')}`
+          : null
       ].filter(Boolean),
-      effort: 'medium',
-      effortTime: '20-30 min per page',
+      effort: 'low',
+      effortTime: '5-10 min per page',
       projectedOutcome: `estimated +${Math.round(gsc.totalClicks * 0.5)} clicks/month`,
       confidence: '80%',
-      whatDoneLooksLike: 'When finished, this page will display rich snippets in search results (star ratings, FAQ dropdowns, etc.) that attract 2-3x more clicks.',
+      whatDoneLooksLike: 'When finished, this page will display rich snippets in search results (FAQ dropdowns, how-to steps, breadcrumbs) that attract 2-3x more clicks.',
       reversibility: '✓ Easily reversible — you can remove schema anytime',
       requiresConfirmation: false
     };
