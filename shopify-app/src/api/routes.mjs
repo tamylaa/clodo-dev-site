@@ -15,6 +15,10 @@
 import { requireAuth } from '../auth/middleware.mjs';
 import { shopKey } from '../auth/oauth.mjs';
 import { jsonResponse, errorResponse } from '../utils/response.mjs';
+import { requireFeature, withBilling, loadBillingContext } from '../billing/middleware.mjs';
+import { createSubscription, activateSubscription, getSubscription, cancelSubscription } from '../billing/subscription.mjs';
+import { PLANS, getPlan } from '../billing/plans.mjs';
+import { getOnboardingState, advanceOnboarding, skipOnboardingStep, resetOnboarding } from '../onboarding/flow.mjs';
 
 /**
  * Route dispatcher for /shopify/api/* requests.
@@ -33,17 +37,25 @@ export async function handleApiRequest(request, env, ctx) {
 
 function matchRoute(method, path) {
   if (method === 'GET') {
-    if (path === '/dashboard')    return getDashboard;
-    if (path === '/improvements') return getImprovements;
+    if (path === '/dashboard')    return withBilling(getDashboard);
+    if (path === '/improvements') return requireFeature('improvementRecords', getImprovements);
     if (path === '/products')     return getProducts;
-    if (path === '/patterns')     return getPatterns;
+    if (path === '/patterns')     return requireFeature('patternDetection', getPatterns);
     if (path === '/settings')     return getSettings;
     if (path === '/changes')      return getChanges;
     if (path === '/status')       return getStatus;
+    if (path === '/billing')      return getBilling;
+    if (path === '/billing/plans') return getBillingPlans;
+    if (path === '/onboarding')   return getOnboarding;
   }
   if (method === 'POST') {
-    if (path === '/settings')     return postSettings;
-    if (path === '/extract')      return triggerExtraction;
+    if (path === '/settings')               return postSettings;
+    if (path === '/extract')                return triggerExtraction;
+    if (path === '/billing/subscribe')      return postBillingSubscribe;
+    if (path === '/billing/cancel')         return postBillingCancel;
+    if (path === '/onboarding/advance')     return postOnboardingAdvance;
+    if (path === '/onboarding/skip')        return postOnboardingSkip;
+    if (path === '/onboarding/reset')       return postOnboardingReset;
   }
   return null;
 }
@@ -438,6 +450,97 @@ function scoreProduct(product) {
 function safeJson(raw, fallback = null) {
   if (!raw) return fallback;
   try { return JSON.parse(raw); } catch { return fallback; }
+}
+
+/* ─── Billing routes ──────────────────────────────────────── */
+
+async function getBilling(request, env, ctx, auth) {
+  const billing = await loadBillingContext(auth, env);
+  return jsonResponse({ billing });
+}
+
+function getBillingPlans(request, env, ctx, auth) {
+  const plans = Object.values(PLANS).map(p => ({
+    id: p.id, name: p.name, price: p.price,
+    features: p.features, limits: p.limits,
+  }));
+  return jsonResponse({ plans });
+}
+
+async function postBillingSubscribe(request, env, ctx, auth) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return errorResponse('Invalid JSON body', 400);
+  }
+
+  const planId = body.plan;
+  if (!getPlan(planId)) {
+    return errorResponse(`Unknown plan: ${planId}`, 400);
+  }
+
+  const result = await createSubscription(
+    auth.shop, auth.session.accessToken, planId, env
+  );
+
+  if (!result) {
+    return errorResponse('Failed to create subscription', 500);
+  }
+
+  return jsonResponse({
+    confirmationUrl: result.confirmationUrl,
+    chargeId: result.chargeId,
+  });
+}
+
+async function postBillingCancel(request, env, ctx, auth) {
+  await cancelSubscription(auth.shop, env);
+  return jsonResponse({ cancelled: true });
+}
+
+/* ─── Onboarding routes ──────────────────────────────────── */
+
+async function getOnboarding(request, env, ctx, auth) {
+  const state = await getOnboardingState(auth.shop, env);
+  return jsonResponse(state);
+}
+
+async function postOnboardingAdvance(request, env, ctx, auth) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return errorResponse('Invalid JSON body', 400);
+  }
+
+  if (!body.step) {
+    return errorResponse('Missing step field', 400);
+  }
+
+  const result = await advanceOnboarding(auth.shop, body.step, env);
+  return jsonResponse(result);
+}
+
+async function postOnboardingSkip(request, env, ctx, auth) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return errorResponse('Invalid JSON body', 400);
+  }
+
+  if (!body.step) {
+    return errorResponse('Missing step field', 400);
+  }
+
+  const result = await skipOnboardingStep(auth.shop, body.step, env);
+  return jsonResponse(result);
+}
+
+async function postOnboardingReset(request, env, ctx, auth) {
+  const result = await resetOnboarding(auth.shop, env);
+  return jsonResponse(result);
 }
 
 export { matchRoute, computeHealthScore, extractTopOpportunities, scoreProduct, refreshShopData };

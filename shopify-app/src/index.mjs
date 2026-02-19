@@ -19,6 +19,9 @@ import { handleWebhook }                  from './webhooks/handler.mjs';
 import { handleGdprRequest }              from './gdpr/endpoints.mjs';
 import { handleApiRequest }               from './api/routes.mjs';
 import { renderAppShell }                 from './frontend/app-shell.mjs';
+import { renderOnboarding }               from './onboarding/wizard.mjs';
+import { isOnboardingComplete, getOnboardingState } from './onboarding/flow.mjs';
+import { activateSubscription }           from './billing/subscription.mjs';
 import { jsonResponse, htmlResponse, redirect, errorResponse, corsPreflightResponse } from './utils/response.mjs';
 
 export default {
@@ -56,6 +59,19 @@ export default {
         return handleGdprRequest(request, env);
       }
 
+      // ── Billing callback (charge approval) ──
+      if (path === '/billing/callback') {
+        return handleBillingCallback(url, env);
+      }
+
+      // ── Privacy / TOS pages ────────────────
+      if (path === '/privacy') {
+        return htmlResponse(renderPrivacyPolicy(env));
+      }
+      if (path === '/terms') {
+        return htmlResponse(renderTermsOfService(env));
+      }
+
       // ── Embedded app (HTML shell) ──────────
       if (path === '/' || path === '/shopify/app') {
         return serveApp(url, env);
@@ -79,6 +95,7 @@ export default {
 /**
  * Serve the embedded app HTML.
  * If the shop doesn't have a session, redirect to OAuth install.
+ * If onboarding isn't complete, render the onboarding wizard.
  */
 async function serveApp(url, env) {
   const shop = url.searchParams.get('shop');
@@ -96,5 +113,121 @@ async function serveApp(url, env) {
     return redirect(`/auth/shopify?shop=${encodeURIComponent(shop)}`);
   }
 
+  // Check if onboarding is complete
+  const onboardingDone = await isOnboardingComplete(shop, env);
+  if (!onboardingDone) {
+    const state = await getOnboardingState(shop, env);
+    return htmlResponse(renderOnboarding(shop, state, env));
+  }
+
   return htmlResponse(renderAppShell(shop, env));
+}
+
+/**
+ * Handle billing callback after Shopify charge approval.
+ * Shopify redirects here with ?charge_id=...&shop=...
+ */
+async function handleBillingCallback(url, env) {
+  const chargeId = url.searchParams.get('charge_id');
+  const shop = url.searchParams.get('shop');
+  const planId = url.searchParams.get('plan');
+
+  if (!chargeId || !shop) {
+    return errorResponse('Missing charge_id or shop', 400);
+  }
+
+  // Get the session for access token
+  const session = await getSession(shop, env);
+  if (!session) {
+    return redirect(`/auth/shopify?shop=${encodeURIComponent(shop)}`);
+  }
+
+  try {
+    const result = await activateSubscription(
+      shop, session.accessToken, chargeId, planId || 'starter', env
+    );
+    if (result?.activated) {
+      // Redirect back to the app
+      return redirect(`/shopify/app?shop=${encodeURIComponent(shop)}`);
+    }
+    // Charge was declined or in unexpected state
+    return redirect(`/shopify/app?shop=${encodeURIComponent(shop)}&billing=declined`);
+  } catch (err) {
+    console.error(`[billing] Activation failed for ${shop}:`, err.message);
+    return redirect(`/shopify/app?shop=${encodeURIComponent(shop)}&billing=error`);
+  }
+}
+
+/* ─── Static pages ───────────────────────────────────────── */
+
+function renderPrivacyPolicy(env) {
+  const appName = 'SEO Visibility Analytics';
+  return `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Privacy Policy — ${appName}</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:700px;margin:2rem auto;padding:0 1rem;line-height:1.7;color:#202223}h1{margin-bottom:.5rem}h2{margin-top:2rem;color:#6d7175;font-size:1.1rem}p,ul{margin:.75rem 0}</style>
+</head><body>
+<h1>Privacy Policy</h1>
+<p>Last updated: ${new Date().toISOString().split('T')[0]}</p>
+
+<h2>What data we collect</h2>
+<p>${appName} accesses the following data from your Shopify store:</p>
+<ul>
+  <li><strong>Product catalog data</strong> — titles, descriptions, handles, images, and meta fields for SEO analysis.</li>
+  <li><strong>Content pages</strong> — page titles, content, and meta tags.</li>
+  <li><strong>Theme data</strong> — theme name and asset metadata (no customer-facing content).</li>
+</ul>
+<p>If you connect Google Search Console, we also access your site's search performance data (clicks, impressions, average position, queries).</p>
+
+<h2>How we use your data</h2>
+<p>We use your store data exclusively to generate SEO health scores, identify optimization opportunities, and track the impact of content changes over time. We do not sell, share, or use your data for advertising purposes.</p>
+
+<h2>Data storage and retention</h2>
+<p>Your data is stored on Cloudflare's global network (Workers KV and R2) and is encrypted at rest. Data is retained for the duration of your subscription plus 30 days after cancellation. You can request immediate deletion at any time.</p>
+
+<h2>Customer data</h2>
+<p>We do <strong>not</strong> access, collect, or store any of your customers' personal data. Our app only reads your product catalog and content data for SEO analysis.</p>
+
+<h2>GDPR compliance</h2>
+<p>We support all mandatory Shopify GDPR webhooks: customer data requests, customer erasure, and shop data erasure. Since we do not collect customer data, customer-related requests are acknowledged without action.</p>
+
+<h2>Data deletion</h2>
+<p>When you uninstall the app, all associated data (analytics, snapshots, settings) is automatically deleted within 48 hours. You can also request manual deletion by contacting us.</p>
+
+<h2>Contact</h2>
+<p>For privacy questions, contact us at the email provided in your Shopify partner account.</p>
+</body></html>`;
+}
+
+function renderTermsOfService(env) {
+  const appName = 'SEO Visibility Analytics';
+  return `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Terms of Service — ${appName}</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:700px;margin:2rem auto;padding:0 1rem;line-height:1.7;color:#202223}h1{margin-bottom:.5rem}h2{margin-top:2rem;color:#6d7175;font-size:1.1rem}p,ul{margin:.75rem 0}</style>
+</head><body>
+<h1>Terms of Service</h1>
+<p>Last updated: ${new Date().toISOString().split('T')[0]}</p>
+
+<h2>Service description</h2>
+<p>${appName} is a Shopify app that analyzes your store's SEO health, tracks content changes, and provides AI-powered recommendations to improve your search visibility.</p>
+
+<h2>Subscription and billing</h2>
+<p>The app offers three plans: Starter ($29/mo), Growth ($79/mo), and Pro ($149/mo). All plans include a 14-day free trial. Billing is handled through Shopify's recurring charge system. You can cancel at any time through the Shopify admin.</p>
+
+<h2>Service availability</h2>
+<p>We strive for 99.9% uptime but do not guarantee uninterrupted service. We are not liable for SEO outcomes, ranking changes, or business losses resulting from use of the app.</p>
+
+<h2>Data and intellectual property</h2>
+<p>You retain all rights to your store data. We retain rights to our analysis algorithms, scoring models, and recommendation engine. Aggregated, anonymized insights may be used to improve our service.</p>
+
+<h2>Acceptable use</h2>
+<p>You agree not to reverse-engineer the app, use it to scrape or spam, or violate Shopify's Terms of Service.</p>
+
+<h2>Limitation of liability</h2>
+<p>Our total liability is limited to the fees you've paid in the 3 months preceding any claim. We are not liable for indirect, incidental, or consequential damages.</p>
+
+<h2>Termination</h2>
+<p>Either party may terminate at any time. Upon termination, your data will be deleted per our Privacy Policy.</p>
+</body></html>`;
 }

@@ -43,6 +43,20 @@ describe('API Routes', () => {
       expect(matchRoute('POST', '/extract')).toBeDefined();
     });
 
+    it('matches billing routes', () => {
+      expect(matchRoute('GET', '/billing')).toBeDefined();
+      expect(matchRoute('GET', '/billing/plans')).toBeDefined();
+      expect(matchRoute('POST', '/billing/subscribe')).toBeDefined();
+      expect(matchRoute('POST', '/billing/cancel')).toBeDefined();
+    });
+
+    it('matches onboarding routes', () => {
+      expect(matchRoute('GET', '/onboarding')).toBeDefined();
+      expect(matchRoute('POST', '/onboarding/advance')).toBeDefined();
+      expect(matchRoute('POST', '/onboarding/skip')).toBeDefined();
+      expect(matchRoute('POST', '/onboarding/reset')).toBeDefined();
+    });
+
     it('returns null for unknown routes', () => {
       expect(matchRoute('GET', '/unknown')).toBeNull();
       expect(matchRoute('DELETE', '/dashboard')).toBeNull();
