@@ -1,0 +1,178 @@
+/**
+ * Shopify webhook receiver — HMAC verification and topic dispatch.
+ *
+ * Webhooks arrive at POST /webhooks/shopify with:
+ *   - X-Shopify-Topic: e.g. "products/update"
+ *   - X-Shopify-Shop-Domain: e.g. "my-store.myshopify.com"
+ *   - X-Shopify-Hmac-Sha256: base64 HMAC of body
+ */
+
+import { verifyWebhookHmac } from '../utils/crypto.mjs';
+import { jsonResponse, errorResponse } from '../utils/response.mjs';
+import { deleteSession, getSession } from '../auth/session.mjs';
+import { shopKey } from '../auth/oauth.mjs';
+
+/**
+ * Main webhook handler — verifies HMAC, dispatches to topic handler.
+ */
+export async function handleWebhook(request, env, ctx) {
+  if (request.method !== 'POST') {
+    return errorResponse('Method not allowed', 405);
+  }
+
+  const topic = request.headers.get('X-Shopify-Topic');
+  const shop  = request.headers.get('X-Shopify-Shop-Domain');
+  const hmac  = request.headers.get('X-Shopify-Hmac-Sha256');
+
+  if (!topic || !shop || !hmac) {
+    return errorResponse('Missing required webhook headers', 400);
+  }
+
+  // Verify HMAC
+  const rawBody = await request.text();
+  const valid = await verifyWebhookHmac(rawBody, hmac, env.SHOPIFY_API_SECRET);
+  if (!valid) {
+    console.warn(`[webhook] HMAC verification failed for ${topic} from ${shop}`);
+    return errorResponse('HMAC verification failed', 401);
+  }
+
+  let payload;
+  try {
+    payload = JSON.parse(rawBody);
+  } catch {
+    return errorResponse('Invalid JSON body', 400);
+  }
+
+  // Dispatch to handler — use waitUntil for async processing
+  const handler = TOPIC_HANDLERS[topic];
+  if (handler) {
+    ctx.waitUntil(
+      handler(payload, shop, env).catch(err =>
+        console.error(`[webhook] Handler error for ${topic}:`, err.message)
+      )
+    );
+  } else {
+    console.warn(`[webhook] Unhandled topic: ${topic}`);
+  }
+
+  // Shopify expects 200 within 5s — always respond immediately
+  return jsonResponse({ received: true, topic });
+}
+
+/* ─── Topic handlers ──────────────────────────────────────── */
+
+const TOPIC_HANDLERS = {
+  'products/create':  handleProductChange,
+  'products/update':  handleProductChange,
+  'products/delete':  handleProductChange,
+  'collections/update': handleCollectionUpdate,
+  'themes/update':    handleThemeUpdate,
+  'app/uninstalled':  handleAppUninstalled,
+};
+
+/**
+ * Product created, updated, or deleted.
+ * Records the change and marks shop data as stale for next dashboard load.
+ */
+async function handleProductChange(payload, shop, env) {
+  const changeRecord = {
+    type: 'product',
+    productId: payload.id,
+    title: payload.title || '',
+    handle: payload.handle || '',
+    action: payload.admin_graphql_api_id ? 'upsert' : 'delete',
+    receivedAt: new Date().toISOString(),
+  };
+
+  // Append to change log (recent 100 changes)
+  await appendChangeLog(shop, changeRecord, env);
+
+  // Mark data as stale — next dashboard load will trigger fresh extraction
+  await env.KV_SHOP_DATA.put(shopKey(shop, 'data-stale'), 'true', {
+    expirationTtl: 86400,
+  });
+
+  console.log(`[webhook] Product change recorded for ${shop}: ${changeRecord.title}`);
+}
+
+/**
+ * Collection updated — mark stale for re-extraction.
+ */
+async function handleCollectionUpdate(payload, shop, env) {
+  const changeRecord = {
+    type: 'collection',
+    collectionId: payload.id,
+    title: payload.title || '',
+    handle: payload.handle || '',
+    receivedAt: new Date().toISOString(),
+  };
+
+  await appendChangeLog(shop, changeRecord, env);
+  await env.KV_SHOP_DATA.put(shopKey(shop, 'data-stale'), 'true', {
+    expirationTtl: 86400,
+  });
+}
+
+/**
+ * Theme updated — SEO-relevant (meta tags, structured data may change).
+ */
+async function handleThemeUpdate(payload, shop, env) {
+  const changeRecord = {
+    type: 'theme',
+    themeId: payload.id,
+    role: payload.role || '',
+    receivedAt: new Date().toISOString(),
+  };
+
+  await appendChangeLog(shop, changeRecord, env);
+  if (payload.role === 'main') {
+    await env.KV_SHOP_DATA.put(shopKey(shop, 'data-stale'), 'true', {
+      expirationTtl: 86400,
+    });
+  }
+}
+
+/**
+ * App uninstalled — clean up all shop data and session.
+ */
+async function handleAppUninstalled(payload, shop, env) {
+  console.log(`[webhook] App uninstalled by ${shop} — cleaning up`);
+
+  // Delete session
+  await deleteSession(shop, env);
+
+  // Mark shop as uninstalled (for GDPR shop/redact within 48h)
+  await env.KV_SHOP_DATA.put(
+    shopKey(shop, 'uninstalled'),
+    JSON.stringify({ at: new Date().toISOString() }),
+    { expirationTtl: 86400 * 60 } // keep for 60 days for GDPR compliance
+  );
+
+  // Data remains in KV_SHOP_DATA until shop/redact GDPR webhook
+}
+
+/* ─── Change log helper ───────────────────────────────────── */
+
+const MAX_CHANGE_LOG = 100;
+
+async function appendChangeLog(shop, record, env) {
+  const key = shopKey(shop, 'change-log');
+  const raw = await env.KV_SHOP_DATA.get(key);
+  const log = raw ? JSON.parse(raw) : [];
+
+  log.unshift(record);
+  if (log.length > MAX_CHANGE_LOG) log.length = MAX_CHANGE_LOG;
+
+  await env.KV_SHOP_DATA.put(key, JSON.stringify(log), {
+    expirationTtl: 86400 * 90,
+  });
+}
+
+export {
+  handleProductChange,
+  handleCollectionUpdate,
+  handleThemeUpdate,
+  handleAppUninstalled,
+  appendChangeLog,
+  TOPIC_HANDLERS,
+};

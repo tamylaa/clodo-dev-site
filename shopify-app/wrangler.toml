@@ -1,0 +1,63 @@
+name = "shopify-seo-app"
+main = "src/index.mjs"
+compatibility_date = "2024-09-23"
+compatibility_flags = ["nodejs_compat"]
+
+# ── Secrets (set via `wrangler secret put`) ──────────────────
+# SHOPIFY_API_KEY        – Shopify Partner app client ID
+# SHOPIFY_API_SECRET     – Shopify Partner app secret
+# These MUST NOT appear as [vars] — use `wrangler secret put` only.
+
+[vars]
+APP_URL           = "https://shopify-seo.clodo.dev"
+SHOPIFY_API_VERSION = "2024-01"
+
+# ── KV Namespaces ────────────────────────────────────────────
+[[kv_namespaces]]
+binding  = "KV_SESSIONS"
+id       = "PLACEHOLDER_SESSIONS_KV_ID"
+preview_id = "PLACEHOLDER_SESSIONS_KV_PREVIEW"
+
+# Shared with analytics Worker (read access for dashboard data)
+[[kv_namespaces]]
+binding  = "KV_ANALYTICS"
+id       = "584cbdd8c1e247f7bef07a7e4f6545bc"
+preview_id = "584cbdd8c1e247f7bef07a7e4f6545bc"
+
+# Per-shop data (extractions, settings, improvement records)
+[[kv_namespaces]]
+binding  = "KV_SHOP_DATA"
+id       = "PLACEHOLDER_SHOP_DATA_KV_ID"
+preview_id = "PLACEHOLDER_SHOP_DATA_KV_PREVIEW"
+
+# ── R2 Buckets ───────────────────────────────────────────────
+[[r2_buckets]]
+binding     = "R2_ANALYTICS"
+bucket_name = "visibility-analytics-data"
+
+[env.development.r2_buckets]
+binding     = "R2_ANALYTICS"
+bucket_name = "visibility-analytics-data-preview"
+
+# ── Service Bindings ─────────────────────────────────────────
+[[services]]
+binding = "AI_ENGINE"
+service = "ai-engine"
+
+# ── Routes ───────────────────────────────────────────────────
+# [routes]
+# pattern = "shopify-seo.clodo.dev/*"
+# zone_name = "clodo.dev"
+
+# ── Environments ─────────────────────────────────────────────
+[env.production]
+name = "shopify-seo-app"
+
+[env.production.vars]
+APP_URL = "https://shopify-seo.clodo.dev"
+
+[env.development]
+name = "shopify-seo-app-dev"
+
+[env.development.vars]
+APP_URL = "http://localhost:8788"
