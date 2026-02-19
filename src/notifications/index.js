@@ -35,12 +35,20 @@ export async function dispatchNotifications(env, recommendations, consolidatedDa
   if (contacts.email?.enabled && contacts.email?.recipient) {
     try {
       console.log(`[Notification] Preparing email for ${contacts.email.recipient} with ${recommendations.length} recommendations...`);
-      const htmlBody = formatEmailNotification(recommendations, consolidatedData);
-      const textBody = formatEmailNotificationPlainText(recommendations, consolidatedData);
+
+      // Pull branding/email config from contacts (set by caller from customer config)
+      const branding = contacts.branding || {};
+      const emailIdentity = contacts.emailIdentity || {};
+
+      const htmlBody = formatEmailNotification(recommendations, consolidatedData, branding);
+      const textBody = formatEmailNotificationPlainText(recommendations, consolidatedData, branding);
 
       const emailConfig = {
-        provider: env.EMAIL_PROVIDER || 'brevo',
-        apiKey: env.EMAIL_API_KEY
+        provider: env.EMAIL_PROVIDER || emailIdentity.provider || 'brevo',
+        apiKey: env.EMAIL_API_KEY,
+        fromAddress: emailIdentity.fromAddress || '',
+        fromName: emailIdentity.fromName || '',
+        subject: emailIdentity.subject || '',
       };
 
       if (!emailConfig.apiKey) {

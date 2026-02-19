@@ -57,7 +57,7 @@ import { getDashboardCSS, getDashboardJS } from './dashboard-assets.mjs';
  *   - recommendationBatches: prior batches from KV_HISTORY
  * @returns {string} Complete HTML page
  */
-export function renderDashboard(analyticsData = {}) {
+export function renderDashboard(analyticsData = {}, branding = {}) {
   const data = analyticsData || {};
   const {
     consolidatedData = {},
@@ -182,5 +182,5 @@ export function renderDashboard(analyticsData = {}) {
     svgScatter, svgCategories, svgPriorities, svgTimeline,
     svgGeo, geoTableHTML, svgPages, svgSparklines,
     chartDataJSON, dataRange, gscEndDate, auditTime, sourceBreakdown
-  }, getDashboardCSS(), getDashboardJS());
+  }, getDashboardCSS(), getDashboardJS(), branding);
 }

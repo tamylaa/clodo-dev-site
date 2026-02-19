@@ -617,7 +617,7 @@ export async function handleAIRoutes(request, env) {
 
       const gsc = consolidatedData?.gsc || consolidatedData?.gscData || {};
       const analyticsContext = {
-        siteUrl: env.SITE_URL || 'unknown',
+        siteUrl: env.SITE_URL || '',
         summary: consolidatedData?.summary || {},
         topQueries: (gsc.queries || []).slice(0, 20).map(q => ({
           query: q.query, clicks: q.clicks, impressions: q.impressions,

@@ -165,7 +165,7 @@ export async function scheduled(event, env, ctx) {
     const workflowName = useParallelProcessing ? 'full-analytics' : 'quick-analysis';
 
     const workflowParams = {
-      siteUrl: siteConfig.siteUrl || env.SITE_URL || 'https://example.com',
+      siteUrl: siteConfig.siteUrl || env.SITE_URL || '',
       contacts: siteConfig.contacts || parseContactsFromEnv(env)
     };
 
@@ -416,7 +416,16 @@ async function handleVisualizationDashboard(request, env) {
   try {
     const { renderDashboard } = await import('../visualization/dashboard-renderer.mjs');
     const analyticsData = await loadLatestAnalyticsData(env);
-    const html = renderDashboard(analyticsData);
+
+    // Load customer branding from config (falls back to defaults if unavailable)
+    let branding = {};
+    try {
+      const { loadConfigFromEnv } = await import('../config/config-loader.mjs');
+      const config = loadConfigFromEnv(env);
+      branding = config.branding || {};
+    } catch (_) { /* config module not available — use defaults */ }
+
+    const html = renderDashboard(analyticsData, branding);
 
     return new Response(html, {
       headers: {

@@ -1,12 +1,32 @@
 /**
  * Data Service for historical analytics data
  * Uses R2 object storage for optimal time-series analytics
+ * 
+ * Supports optional siteId prefix for multi-tenant storage:
+ *   - Without siteId: keys are flat (e.g. 'gsc/daily/2026-02-15.json')  — backward compatible
+ *   - With siteId: keys are prefixed (e.g. 'clodo-dev/gsc/daily/2026-02-15.json') — multi-tenant safe
  */
 
 export class DataService {
-  constructor(env) {
+  /**
+   * @param {Object} env - Worker environment (must have R2_ANALYTICS)
+   * @param {Object} [options]
+   * @param {string} [options.siteId] - Site identifier for key prefixing. If omitted, uses flat keys.
+   */
+  constructor(env, options = {}) {
     this.env = env;
     this.r2Bucket = env.R2_ANALYTICS;
+    this.siteId = options.siteId || '';
+  }
+
+  /**
+   * Build a storage key, optionally prefixed with siteId.
+   * @param {string} key - The base key (e.g. 'gsc/daily/')
+   * @returns {string} Prefixed key if siteId is set
+   */
+  _key(key) {
+    if (!this.siteId) return key;
+    return `${this.siteId}/${key}`;
   }
 
   /**
@@ -25,7 +45,7 @@ export class DataService {
 
       // Get list of daily metric files
       const listResult = await this.r2Bucket.list({
-        prefix: 'gsc/daily/',
+        prefix: this._key('gsc/daily/'),
         limit: days
       });
 
@@ -66,7 +86,7 @@ export class DataService {
 
       // Get recent query files
       const listResult = await this.r2Bucket.list({
-        prefix: 'gsc/queries/',
+        prefix: this._key('gsc/queries/'),
         limit: Math.min(days, 30) // Limit to avoid too many requests
       });
 
@@ -130,7 +150,7 @@ export class DataService {
 
       // Get daily metric files
       const listResult = await this.r2Bucket.list({
-        prefix: 'gsc/daily/',
+        prefix: this._key('gsc/daily/'),
         limit: days
       });
 
@@ -170,7 +190,7 @@ export class DataService {
 
     try {
       const listResult = await this.r2Bucket.list({
-        prefix: 'gsc/daily/',
+        prefix: this._key('gsc/daily/'),
         limit: 30
       });
 
@@ -198,7 +218,7 @@ export class DataService {
 
     try {
       const listResult = await this.r2Bucket.list({
-        prefix: 'gsc/daily/',
+        prefix: this._key('gsc/daily/'),
         limit: 1
       });
 

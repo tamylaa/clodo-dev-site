@@ -18,9 +18,13 @@ function escapeHtml(str) {
  * Format recommendations as HTML email
  * @param {import('../types/analysis.js').AIRecommendation[]} recommendations
  * @param {import('../types/analysis.js').ConsolidatedData} consolidatedData
+ * @param {Object} [branding] - Branding config from customer config
  * @returns {string} HTML email body
  */
-export function formatEmailNotification(recommendations, consolidatedData) {
+export function formatEmailNotification(recommendations, consolidatedData, branding = {}) {
+  const emailHeading = branding.emailHeading || 'SEO Analytics Report';
+  const accentColor = branding.primaryColor || '#667eea';
+  const headerGradient = branding.emailHeaderGradient || 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)';
   const summary = consolidatedData?.summary || {};
   const period = consolidatedData?.period || {};
   const periodStart = period.start ? new Date(period.start).toISOString().split('T')[0] : 'N/A';
@@ -74,15 +78,15 @@ export function formatEmailNotification(recommendations, consolidatedData) {
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.6; color: #333; }
     .container { max-width: 600px; margin: 0 auto; padding: 20px; }
-    .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px; border-radius: 8px; }
+    .header { background: ${headerGradient}; color: white; padding: 30px; border-radius: 8px; }
     .header h1 { margin: 0; font-size: 24px; }
     .header p { margin: 8px 0 0 0; font-size: 14px; opacity: 0.9; }
     .section { margin: 25px 0; }
-    .section-title { font-size: 18px; font-weight: bold; color: #667eea; margin-bottom: 15px; border-bottom: 2px solid #667eea; padding-bottom: 10px; }
-    .metric-box { background: #f5f5f5; padding: 12px; margin: 8px 0; border-left: 4px solid #667eea; }
+    .section-title { font-size: 18px; font-weight: bold; color: ${accentColor}; margin-bottom: 15px; border-bottom: 2px solid ${accentColor}; padding-bottom: 10px; }
+    .metric-box { background: #f5f5f5; padding: 12px; margin: 8px 0; border-left: 4px solid ${accentColor}; }
     .metric-label { font-size: 12px; color: #666; text-transform: uppercase; }
     .metric-value { font-size: 20px; font-weight: bold; color: #333; }
-    .recommendation { background: #fafafa; padding: 15px; margin: 12px 0; border-radius: 6px; border-left: 4px solid #667eea; }
+    .recommendation { background: #fafafa; padding: 15px; margin: 12px 0; border-radius: 6px; border-left: 4px solid ${accentColor}; }
     .recommendation.critical { border-left-color: #e74c3c; background: #fdeaea; }
     .recommendation.high { border-left-color: #f39c12; background: #fef5e7; }
     .recommendation.medium { border-left-color: #3498db; background: #eaf2f8; }
@@ -92,15 +96,15 @@ export function formatEmailNotification(recommendations, consolidatedData) {
     .rec-priority { display: inline-block; font-size: 11px; padding: 3px 8px; background: rgba(0,0,0,0.1); border-radius: 3px; }
     .action-items { background: #ecf0f1; padding: 15px; margin: 12px 0; border-radius: 6px; }
     .action-item { padding: 8px 0; font-size: 14px; }
-    .action-item:before { content: "→ "; color: #667eea; font-weight: bold; }
+    .action-item:before { content: "→ "; color: ${accentColor}; font-weight: bold; }
     .footer { text-align: center; margin-top: 30px; padding-top: 20px; border-top: 1px solid #ddd; font-size: 12px; color: #999; }
-    .dashboard-link { display: inline-block; margin-top: 15px; padding: 10px 24px; background: #667eea; color: #fff; text-decoration: none; border-radius: 6px; font-weight: 600; }
+    .dashboard-link { display: inline-block; margin-top: 15px; padding: 10px 24px; background: ${accentColor}; color: #fff; text-decoration: none; border-radius: 6px; font-weight: 600; }
   </style>
 </head>
 <body>
   <div class="container">
     <div class="header">
-      <h1>📊 Daily SEO Analytics Report</h1>
+      <h1>📊 ${emailHeading}</h1>
       <p>${periodStart} to ${periodEnd} · ${recommendations.length} recommendation${recommendations.length !== 1 ? 's' : ''}</p>
     </div>
 
@@ -217,14 +221,15 @@ function formatRecommendationBlock(recommendation) {
 /**
  * Generate plain text version for email fallback
  */
-export function formatEmailNotificationPlainText(recommendations, consolidatedData) {
+export function formatEmailNotificationPlainText(recommendations, consolidatedData, branding = {}) {
+  const emailHeading = (branding.emailHeading || 'SEO Analytics Report').toUpperCase();
   const summary = consolidatedData?.summary || {};
   const period = consolidatedData?.period || {};
   const periodStart = period.start ? new Date(period.start).toISOString().split('T')[0] : 'N/A';
   const periodEnd = period.end ? new Date(period.end).toISOString().split('T')[0] : new Date().toISOString().split('T')[0];
 
   let text = `
-DAILY SEO ANALYTICS REPORT
+${emailHeading}
 ${periodStart} to ${periodEnd}
 `;
 

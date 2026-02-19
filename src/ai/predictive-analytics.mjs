@@ -59,7 +59,7 @@ export class PredictiveAnalyticsService {
           if (timeSeries.length >= 7) {
             aiForecasts = await aiEngine.generateForecast(timeSeries, {
               forecastDays,
-              siteUrl: this.env.SITE_URL || 'unknown',
+              siteUrl: this.env.SITE_URL || '',
               confidence,
               includeBriefing: true  // Request AI to generate structured briefing
             });

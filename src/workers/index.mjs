@@ -257,8 +257,8 @@ export default {
       headers.set('X-XSS-Protection', '1; mode=block');
       headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
       
-      // Add CORS for clodo.dev
-      if (isAllowedOrigin(request.headers.get('Origin'))) {
+      // Add CORS for configured origins
+      if (isAllowedOrigin(request.headers.get('Origin'), env)) {
         headers.set('Access-Control-Allow-Origin', request.headers.get('Origin'));
         headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
         headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
@@ -300,17 +300,29 @@ function handleCORS() {
   });
 }
 
-function isAllowedOrigin(origin) {
+function isAllowedOrigin(origin, env) {
   if (!origin) return false;
-  
-  const allowed = [
-    'https://clodo.dev',
-    'https://www.clodo.dev',
+
+  // Build allowed origins from config — no hardcoded domains
+  const allowed = new Set([
     'http://localhost:3000',
     'http://localhost:8788'
-  ];
-  
-  return allowed.includes(origin);
+  ]);
+
+  // Add customer domain(s) from env
+  if (env?.ALLOWED_ORIGINS) {
+    // Comma-separated list: "https://example.com,https://www.example.com"
+    env.ALLOWED_ORIGINS.split(',').map(o => o.trim()).filter(Boolean).forEach(o => allowed.add(o));
+  } else if (env?.SITE_URL) {
+    // Derive from SITE_URL if no explicit ALLOWED_ORIGINS
+    const domain = env.SITE_URL.replace(/^sc-domain:/, '').replace(/^https?:\/\//, '').split('/')[0];
+    if (domain) {
+      allowed.add(`https://${domain}`);
+      allowed.add(`https://www.${domain}`);
+    }
+  }
+
+  return allowed.has(origin);
 }
 
 async function verifyAdminToken(token, env) {

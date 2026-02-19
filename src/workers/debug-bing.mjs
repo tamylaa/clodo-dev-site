@@ -16,7 +16,7 @@ const BING_OFFICIAL_BASE = 'https://ssl.bing.com/webmaster/api.svc/json';
 
 export async function handleBingDiagnostic(req, env) {
   const apiKey = env.BING_WEBMASTER_API_KEY;
-  const siteUrl = env.SITE_URL || 'https://clodo.dev';
+  const siteUrl = env.SITE_URL || '';
 
   const results = {
     timestamp: new Date().toISOString(),

@@ -23,7 +23,7 @@ export async function analyzePages(urls, options = {}) {
   const {
     concurrency = 3,
     timeout = 8000,
-    userAgent = 'Mozilla/5.0 (compatible; VisibilityAnalytics/1.0; +https://github.com/clodo-dev)'
+    userAgent = 'Mozilla/5.0 (compatible; VisibilityAnalytics/1.0)'
   } = options;
 
   const results = [];

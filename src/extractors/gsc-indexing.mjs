@@ -32,7 +32,12 @@ export async function inspectURLs(env, options = {}) {
   const { budget = 50 } = options;
 
   const authMethod = env.GOOGLE_SEARCH_CONSOLE_AUTH_METHOD || 'oauth';
-  const siteUrl = env.SITE_URL || 'sc-domain:clodo.dev';
+  const siteUrl = env.SITE_URL;
+
+  if (!siteUrl) {
+    console.warn('[GSC-Indexing] Missing SITE_URL, skipping URL inspection');
+    return { urls: [], summary: { total: 0 }, skipped: true };
+  }
 
   // Get access token (reuse the same auth as the main GSC extractor)
   let accessToken;
@@ -242,7 +247,7 @@ async function prioritizeURLs(env, consolidatedData, budget) {
 
   // 3. Lower priority: Pages from Cloudflare with traffic but not in GSC
   if (consolidatedData?.cloudflare?.topPages) {
-    const siteUrl = 'https://clodo.dev';
+    const siteUrl = env?.SITE_URL ? (env.SITE_URL.startsWith('sc-domain:') ? 'https://' + env.SITE_URL.replace('sc-domain:', '') : env.SITE_URL) : '';
     for (const page of consolidatedData.cloudflare.topPages) {
       if (page.path) {
         const fullUrl = `${siteUrl}${page.path}`;

@@ -8,22 +8,34 @@
  * @param {Object} config - Email configuration
  * @param {string} config.provider - 'sendgrid' | 'brevo' | 'mailgun' | 'smtp'
  * @param {string} config.apiKey - Provider API key
+ * @param {string} [config.fromAddress] - Sender email address
+ * @param {string} [config.fromName] - Sender display name
+ * @param {string} [config.subject] - Email subject line
  * @param {string} recipientEmail - Email to send to
  * @param {string} htmlBody - HTML email body
  * @param {string} textBody - Plain text email body
  * @param {Object} env - Cloudflare environment
  */
 export async function sendEmailNotification(config, recipientEmail, htmlBody, textBody, _env) {
+  const senderConfig = {
+    fromAddress: config.fromAddress || '',
+    fromName: config.fromName || '',
+    subject: config.subject || '',
+  };
+
+  if (!senderConfig.fromAddress) {
+    console.warn('[EmailSender] No fromAddress configured — email may be rejected by provider');
+  }
   try {
     switch (config.provider?.toLowerCase()) {
       case 'sendgrid':
-        return await sendViaSendGrid(config.apiKey, recipientEmail, htmlBody, textBody);
+        return await sendViaSendGrid(config.apiKey, recipientEmail, htmlBody, textBody, senderConfig);
       case 'brevo':
-        return await sendViaBrevo(config.apiKey, recipientEmail, htmlBody, textBody);
+        return await sendViaBrevo(config.apiKey, recipientEmail, htmlBody, textBody, senderConfig);
       case 'mailgun':
-        return await sendViaMailgun(config.apiKey, config.domain, recipientEmail, htmlBody, textBody);
+        return await sendViaMailgun(config.apiKey, config.domain, recipientEmail, htmlBody, textBody, senderConfig);
       case 'resend':
-        return await sendViaResend(config.apiKey, recipientEmail, htmlBody, textBody);
+        return await sendViaResend(config.apiKey, recipientEmail, htmlBody, textBody, senderConfig);
       default:
         throw new Error(`Unknown email provider: ${config.provider}`);
     }
@@ -36,7 +48,7 @@ export async function sendEmailNotification(config, recipientEmail, htmlBody, te
 /**
  * Send via SendGrid API
  */
-async function sendViaSendGrid(apiKey, recipientEmail, htmlBody, textBody) {
+async function sendViaSendGrid(apiKey, recipientEmail, htmlBody, textBody, sender = {}) {
   const response = await fetch('https://api.sendgrid.com/v3/mail/send', {
     method: 'POST',
     headers: {
@@ -46,11 +58,11 @@ async function sendViaSendGrid(apiKey, recipientEmail, htmlBody, textBody) {
     body: JSON.stringify({
       personalizations: [{
         to: [{ email: recipientEmail }],
-        subject: '📊 Daily SEO Analytics Report - Clodo'
+        subject: sender.subject || 'Analytics Report'
       }],
       from: {
-        email: 'analytics@clodo.dev',
-        name: 'Clodo Analytics'
+        email: sender.fromAddress || 'noreply@' + (recipientEmail.split('@')[1] || 'example.com'),
+        name: sender.fromName || 'Analytics'
       },
       content: [
         { type: 'text/plain', value: textBody },
@@ -73,7 +85,7 @@ async function sendViaSendGrid(apiKey, recipientEmail, htmlBody, textBody) {
 /**
  * Send via Brevo API
  */
-async function sendViaBrevo(apiKey, recipientEmail, htmlBody, textBody) {
+async function sendViaBrevo(apiKey, recipientEmail, htmlBody, textBody, sender = {}) {
   const response = await fetch('https://api.brevo.com/v3/smtp/email', {
     method: 'POST',
     headers: {
@@ -83,10 +95,10 @@ async function sendViaBrevo(apiKey, recipientEmail, htmlBody, textBody) {
     body: JSON.stringify({
       to: [{ email: recipientEmail }],
       sender: {
-        name: 'Clodo Analytics',
-        email: 'analytics@clodo.dev'
+        name: sender.fromName || 'Analytics',
+        email: sender.fromAddress || 'noreply@' + (recipientEmail.split('@')[1] || 'example.com')
       },
-      subject: '📊 Daily SEO Analytics Report - Clodo',
+      subject: sender.subject || 'Analytics Report',
       htmlContent: htmlBody,
       textContent: textBody,
       tags: ['analytics', 'daily-report'],
@@ -106,11 +118,11 @@ async function sendViaBrevo(apiKey, recipientEmail, htmlBody, textBody) {
 /**
  * Send via Mailgun API
  */
-async function sendViaMailgun(apiKey, domain, recipientEmail, htmlBody, textBody) {
+async function sendViaMailgun(apiKey, domain, recipientEmail, htmlBody, textBody, sender = {}) {
   const formData = new FormData();
-  formData.append('from', 'Clodo Analytics <analytics@' + domain + '>');
+  formData.append('from', `${sender.fromName || 'Analytics'} <${sender.fromAddress || ('noreply@' + domain)}>`);
   formData.append('to', recipientEmail);
-  formData.append('subject', '📊 Daily SEO Analytics Report - Clodo');
+  formData.append('subject', sender.subject || 'Analytics Report');
   formData.append('text', textBody);
   formData.append('html', htmlBody);
   formData.append('o:tracking', 'yes');
@@ -136,7 +148,7 @@ async function sendViaMailgun(apiKey, domain, recipientEmail, htmlBody, textBody
 /**
  * Send via Resend API (modern, simple alternative)
  */
-async function sendViaResend(apiKey, recipientEmail, htmlBody, textBody) {
+async function sendViaResend(apiKey, recipientEmail, htmlBody, textBody, sender = {}) {
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
@@ -144,9 +156,9 @@ async function sendViaResend(apiKey, recipientEmail, htmlBody, textBody) {
       'Content-Type': 'application/json'
     },
     body: JSON.stringify({
-      from: 'Clodo Analytics <analytics@clodo.dev>',
+      from: `${sender.fromName || 'Analytics'} <${sender.fromAddress || 'noreply@' + (recipientEmail.split('@')[1] || 'example.com')}>`,
       to: recipientEmail,
-      subject: '📊 Daily SEO Analytics Report - Clodo',
+      subject: sender.subject || 'Analytics Report',
       html: htmlBody,
       text: textBody,
       tags: [

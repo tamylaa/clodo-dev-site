@@ -1,0 +1,79 @@
+# Deployment Template: wrangler.toml
+# 
+# This is a TEMPLATE — do not use directly.
+# The deploy script replaces ${VARIABLES} from the customer config JSON.
+# 
+# Usage:
+#   .\deploy\deploy.ps1 -ConfigFile configs\my-store.json
+#   ./deploy/deploy.sh configs/my-store.json
+
+name = "${WORKER_NAME}"
+main = "../src/workers/index-notification.mjs"
+compatibility_date = "2024-09-23"
+compatibility_flags = ["nodejs_compat"]
+
+# KV Namespaces
+[[kv_namespaces]]
+binding = "KV_ANALYTICS"
+id = "${KV_ANALYTICS_ID}"
+
+[[kv_namespaces]]
+binding = "KV_CACHE"
+id = "${KV_CACHE_ID}"
+
+[[kv_namespaces]]
+binding = "KV_NOTIFICATIONS"
+id = "${KV_NOTIFICATIONS_ID}"
+
+[[kv_namespaces]]
+binding = "KV_HISTORY"
+id = "${KV_HISTORY_ID}"
+
+# R2 Bucket
+[[r2_buckets]]
+binding = "R2_ANALYTICS"
+bucket_name = "${R2_BUCKET_NAME}"
+preview_bucket_name = "${R2_BUCKET_NAME}-preview"
+
+# Scheduled handlers
+[triggers]
+crons = ["${DAILY_CRON}", "${WEEKLY_CRON}", "${MONTHLY_CRON}"]
+
+# Service binding to AI Engine worker
+[[services]]
+binding = "AI_ENGINE"
+service = "${AI_ENGINE_SERVICE}"
+
+# Environment variables
+[vars]
+SITE_URL = "${SITE_URL}"
+AI_ENGINE_URL = "${AI_ENGINE_URL}"
+AI_ANALYSIS_ENABLED = "${AI_ANALYSIS_ENABLED}"
+ANALYTICS_RETENTION_DAYS = "${RETENTION_DAYS}"
+CACHE_TTL_SECONDS = "${CACHE_TTL}"
+EXTRACTION_TIMEOUT = "${EXTRACTION_TIMEOUT}"
+NOTIFICATION_FREQUENCY = "${NOTIFICATION_FREQUENCY}"
+NOTIFY_EMAIL = "${NOTIFY_EMAIL}"
+NOTIFY_WHATSAPP = "${NOTIFY_WHATSAPP}"
+NOTIFY_SLACK = "${NOTIFY_SLACK}"
+EMAIL_PROVIDER = "${EMAIL_PROVIDER}"
+CUSTOMER_SITE_ID = "${SITE_ID}"
+
+# Routes (optional — only if using custom domain)
+# routes = [
+#   { pattern = "${DOMAIN}/*", zone_name = "${ZONE_NAME}" }
+# ]
+
+# Production environment overlay
+[env.production]
+name = "${WORKER_NAME}-prod"
+[env.production.vars]
+CACHE_TTL_SECONDS = "7200"
+DEBUG = "false"
+
+# Development environment overlay
+[env.development]
+name = "${WORKER_NAME}-dev"
+[env.development.vars]
+DEBUG = "true"
+VERBOSE = "true"

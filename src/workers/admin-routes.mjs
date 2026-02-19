@@ -335,7 +335,7 @@ export async function handleLegacyDashboard(request, env) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SEO Analytics Dashboard</title>
+    <title>Analytics Dashboard</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f5f5; color: #333; line-height: 1.6; }
@@ -371,7 +371,7 @@ export async function handleLegacyDashboard(request, env) {
 <body>
     <div class="container">
         <div class="header">
-            <h1>🚀 SEO Analytics Dashboard</h1>
+            <h1>🚀 Analytics Dashboard</h1>
             <p>Track recommendations, measure impact, and optimize your SEO strategy</p>
         </div>
         <div id="loading" class="loading">Loading dashboard data...</div>

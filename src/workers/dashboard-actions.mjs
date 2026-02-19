@@ -446,7 +446,10 @@ export async function handleDashboardActions(request, env) {
         if (urls.length === 0) {
           let siteUrl = env.SITE_URL || '';
           if (siteUrl.startsWith('sc-domain:')) siteUrl = 'https://' + siteUrl.replace('sc-domain:', '');
-          urls = siteUrl ? [siteUrl] : ['https://clodo.dev'];
+          if (!siteUrl) {
+            return Response.json({ error: 'No URLs available and SITE_URL not configured' }, { status: 400 });
+          }
+          urls = [siteUrl];
         }
 
         // Cap at 10 pages to stay within Worker CPU limits
@@ -589,7 +592,7 @@ export async function handleDashboardActions(request, env) {
         const configManager = createAnalyticsConfigManager(env);
         const siteConfig = await configManager.getSiteConfig('default-site');
         const workflowParams = {
-          siteUrl: siteConfig.siteUrl || env.SITE_URL || 'https://example.com',
+          siteUrl: siteConfig.siteUrl || env.SITE_URL || '',
           contacts: siteConfig.contacts || parseContactsFromEnv(env)
         };
 
@@ -647,7 +650,7 @@ export async function handleDashboardActions(request, env) {
         const configManager = createAnalyticsConfigManager(env);
         const siteConfig = await configManager.getSiteConfig('default-site');
         const workflowParams = {
-          siteUrl: siteConfig.siteUrl || env.SITE_URL || 'https://example.com',
+          siteUrl: siteConfig.siteUrl || env.SITE_URL || '',
           contacts: siteConfig.contacts || parseContactsFromEnv(env)
         };
 
@@ -931,7 +934,7 @@ export async function handleDashboardActions(request, env) {
           if (timeSeries.length < 7) return jsonResp({ success: false, error: 'Need 7+ days of data for forecasting.' }, 400);
           const result = await client.generateForecast(timeSeries, {
             forecastDays: 14,
-            siteUrl: env.SITE_URL || 'unknown'
+            siteUrl: env.SITE_URL || ''
           });
           return jsonResp({ success: true, ...result });
         }

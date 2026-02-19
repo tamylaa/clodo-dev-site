@@ -24,7 +24,7 @@ export async function generateRecommendations(enrichedData, env) {
   try {
     // Build structured prompt from analysis data
     const { systemPrompt, userPrompt, tokenEstimate } = buildStructuredPrompt(enrichedData, {
-      siteUrl: env.SITE_URL || 'the website',
+      siteUrl: env.SITE_URL || '',
       maxOpportunities: 10,
       maxClusters: 5,
       maxTrends: 8,
