@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import {
   buildHistoricalEffectivenessSection,
   buildAdaptiveSystemRules,
-  enrichWithLearningContext
+  enrichWithLearningContext,
+  enrichWithImprovementPatterns
 } from '../../src/feedback/learning-context.mjs';
 
 // ── Test data ───────────────────────────────────────────────────────────
@@ -220,6 +221,33 @@ describe('Learning Context (Phase 5.3)', () => {
     it('should return data unchanged if memory is undefined', () => {
       const data = { summary: {} };
       const result = enrichWithLearningContext(data, undefined);
+      expect(result).toEqual(data);
+    });
+  });
+
+  describe('enrichWithImprovementPatterns', () => {
+    it('should attach pattern section to enriched data', () => {
+      const data = { summary: { totalClicks: 1000 } };
+      const section = {
+        heading: 'Content Change Impact Patterns',
+        content: 'Title changes have 85% success rate',
+      };
+      const result = enrichWithImprovementPatterns(data, section);
+
+      expect(result.improvementPatterns).toEqual(section);
+      expect(result.summary.totalClicks).toBe(1000);
+    });
+
+    it('should return data unchanged for null section', () => {
+      const data = { summary: {} };
+      const result = enrichWithImprovementPatterns(data, null);
+      expect(result).toEqual(data);
+      expect(result.improvementPatterns).toBeUndefined();
+    });
+
+    it('should return data unchanged for empty content', () => {
+      const data = { summary: {} };
+      const result = enrichWithImprovementPatterns(data, { heading: 'test', content: '' });
       expect(result).toEqual(data);
     });
   });

@@ -152,6 +152,23 @@ export function enrichWithLearningContext(enrichedData, learningMemory) {
   };
 }
 
+/**
+ * Enrich data with content change impact patterns.
+ * Adds an improvementPatterns section that the prompt builder can use.
+ * 
+ * @param {Object} enrichedData - The data object going to buildStructuredPrompt
+ * @param {Object} patternSection - Pre-built { heading, content } from buildPatternPromptSection()
+ * @returns {Object} enrichedData with improvementPatterns attached
+ */
+export function enrichWithImprovementPatterns(enrichedData, patternSection) {
+  if (!patternSection?.content) return enrichedData;
+
+  return {
+    ...enrichedData,
+    improvementPatterns: patternSection,
+  };
+}
+
 
 // ── Helpers ─────────────────────────────────────────────────────────────
 

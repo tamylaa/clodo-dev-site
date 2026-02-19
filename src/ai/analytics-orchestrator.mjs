@@ -76,9 +76,10 @@ export class AnalyticsOrchestrator {
     });
   }
 
-  constructor(env) {
+  constructor(env, customerConfig = null) {
     this.env = env;
     this.aiEngine = null; // Lazy-loaded AI engine client
+    this._customerConfig = customerConfig; // Customer config for branding/email/etc.
   }
 
   /**
@@ -129,6 +130,7 @@ export class AnalyticsOrchestrator {
         });
         result.contentBriefs = await this.runContentBriefGeneration(result.consolidate, result.intelligence, result.intentAnalysis, result.serpAnalysis);
         result.contentRewrites = await this.runContentRewrites(result.consolidate);
+        result.improvements = await this.runImprovementTracking(result.extract, result.consolidate);
         result.feedback = await this.runFeedbackLoop(result.consolidate);
         result.notify = await this.runNotifications(result.analyze, result.consolidate, params.contacts);
         // Alert on extraction failure (after notifications are set up)
@@ -168,6 +170,7 @@ export class AnalyticsOrchestrator {
         result.predictions = await this.runPredictiveAnalysis();
         result.contentBriefs = await this.runContentBriefGeneration(result.consolidate, result.intelligence, result.intentAnalysis, result.serpAnalysis);
         result.contentRewrites = await this.runContentRewrites(result.consolidate);
+        result.improvements = await this.runImprovementTracking(result.extract, result.consolidate);
         result.feedback = await this.runFeedbackLoop(result.consolidate);
         result.notify = await this.runNotifications(result.analyze, result.consolidate, params.contacts);
       } else if (workflowName === 'notification-only') {
@@ -199,7 +202,18 @@ export class AnalyticsOrchestrator {
 
     // Always extract full GSC window (up to 16 months).
     // GSC API efficiently returns aggregate data over any date range.
-    const rawData = await extractData(this.env);
+    // Run Shopify extraction in parallel when configured.
+    const [rawData, shopifyResult] = await Promise.all([
+      extractData(this.env),
+      this.runShopifyExtraction(),
+    ]);
+
+    // Attach Shopify result to raw data for downstream consumption
+    if (shopifyResult) {
+      rawData.shopify = shopifyResult.shopifyData;
+      rawData.shopifySnapshot = shopifyResult.snapshot;
+      rawData.shopifyContentDiff = shopifyResult.contentDiff;
+    }
 
     // Record extraction + update catalog with all days from dailyTotals
     const gscDates = (rawData.gsc?.dailyTotals || []).map(d => d.date).filter(Boolean);
@@ -208,6 +222,7 @@ export class AnalyticsOrchestrator {
       recordExtraction(this.env, 'gsc'),
       recordExtraction(this.env, 'bing'),
       recordExtraction(this.env, 'cloudflare'),
+      rawData.shopify ? recordExtraction(this.env, 'shopify') : Promise.resolve(),
       updateCatalog(this.env, 'gsc', gscDates.length > 0 ? gscDates : [today]),
       updateCatalog(this.env, 'bing', [today]),
       updateCatalog(this.env, 'cloudflare', [today])
@@ -292,6 +307,101 @@ export class AnalyticsOrchestrator {
       return await runBackfillIteration(this.env, params);
     } catch (error) {
       console.warn('[Orchestrator] Backfill failed:', error.message);
+      return null;
+    }
+  }
+
+  /**
+   * Run Shopify extraction, capture snapshot, and compute content diff.
+   * Designed to run in parallel with GSC extraction.
+   * Returns null gracefully when Shopify is not configured.
+   */
+  async runShopifyExtraction() {
+    try {
+      const { extractShopifyData } = await import('../extractors/shopify.mjs');
+      const { captureSnapshot, getPreviousSnapshot } = await import('../storage/shopify-snapshots.mjs');
+      const { diffSnapshots } = await import('../analysis/content-differ.mjs');
+
+      const shopifyData = await extractShopifyData(this.env);
+      if (!shopifyData) {
+        console.log('[Orchestrator] ⊘ Shopify not configured, skipped');
+        return null;
+      }
+
+      // Capture today's snapshot
+      const today = new Date().toISOString().split('T')[0];
+      const snapshotMeta = await captureSnapshot(shopifyData, this.env, { date: today });
+
+      // Diff against previous snapshot for change detection
+      let contentDiff = null;
+      if (snapshotMeta) {
+        const { getSnapshot } = await import('../storage/shopify-snapshots.mjs');
+        const currentSnapshot = await getSnapshot(today, this.env);
+        const previousSnapshot = await getPreviousSnapshot(today, this.env);
+
+        if (previousSnapshot && currentSnapshot) {
+          contentDiff = diffSnapshots(previousSnapshot, currentSnapshot);
+          if (contentDiff.summary.totalChanges > 0) {
+            console.log(`[Orchestrator] 📝 Shopify content changes: ${contentDiff.summary.totalChanges} (${contentDiff.summary.highSeverityCount} high severity)`);
+          }
+        }
+      }
+
+      // Record extraction status
+      if (this.env.KV_ANALYTICS) {
+        await this.env.KV_ANALYTICS.put('extraction:last:shopify', JSON.stringify({
+          timestamp: new Date().toISOString(),
+          products: shopifyData.products?.length || 0,
+          collections: shopifyData.collections?.length || 0,
+          pages: shopifyData.pages?.length || 0,
+          blogPosts: shopifyData.blogPosts?.length || 0,
+          changesDetected: contentDiff?.summary?.totalChanges || 0,
+        }));
+      }
+
+      return {
+        shopifyData,
+        snapshot: snapshotMeta,
+        contentDiff,
+      };
+    } catch (error) {
+      console.warn('[Orchestrator] Shopify extraction failed:', error.message);
+      return null;
+    }
+  }
+
+  /**
+   * Process content changes from Shopify diff and create improvement records.
+   * Runs after extraction + consolidation so GSC baselines are available.
+   * Returns null gracefully if no content diff exists.
+   */
+  async runImprovementTracking(extractedData, consolidatedData) {
+    try {
+      const contentDiff = extractedData?.shopifyContentDiff;
+      if (!contentDiff?.changes?.length) return null;
+
+      const { processContentChanges } = await import('../feedback/improvement-records.mjs');
+
+      // Load recently completed recommendations for URL matching
+      let completedRecs = [];
+      try {
+        const { createActionTracker } = await import('./action-tracker.mjs');
+        const tracker = createActionTracker(this.env);
+        const active = await tracker.getActiveRecommendations();
+        completedRecs = (active || []).filter(r => r.status === 'completed');
+      } catch { /* no-op — recs linking is optional */ }
+
+      const result = await processContentChanges(contentDiff, consolidatedData, this.env, {
+        completedRecommendations: completedRecs,
+      });
+
+      if (result.created > 0) {
+        console.log(`[Orchestrator] ✓ Created ${result.created} improvement records (${result.skipped} low-severity skipped)`);
+      }
+
+      return result;
+    } catch (error) {
+      console.warn('[Orchestrator] Improvement tracking failed:', error.message);
       return null;
     }
   }
@@ -463,6 +573,20 @@ export class AnalyticsOrchestrator {
       }
     } catch (err) {
       console.warn('[Orchestrator] Learning memory load failed:', err.message);
+    }
+
+    // WS3: Inject improvement patterns into prompt context
+    try {
+      const { enrichWithImprovementPatterns } = await import('../feedback/learning-context.mjs');
+      const { buildPatternPromptSection } = await import('../feedback/improvement-patterns.mjs');
+      const patternsData = await this.env.KV_ANALYTICS.get('improvement-patterns', 'json');
+      if (patternsData?.patterns?.length) {
+        const section = buildPatternPromptSection(patternsData);
+        enrichedData = enrichWithImprovementPatterns(enrichedData, section);
+        console.log(`[Orchestrator] ✓ Improvement patterns injected (${patternsData.patterns.length} patterns)`);
+      }
+    } catch (err) {
+      console.warn('[Orchestrator] Improvement patterns load failed:', err.message);
     }
 
     // Phase 11: Inject content audit for page-specific title/description recommendations
@@ -733,9 +857,8 @@ export class AnalyticsOrchestrator {
           console.log(`[Orchestrator] PageSpeed: no pages with clicks/impressions — auditing site homepage: ${siteUrl}`);
           topUrls.push(siteUrl);
         } else {
-          // Hardcoded fallback if SITE_URL is not available
-          console.log('[Orchestrator] PageSpeed: no SITE_URL available — using hardcoded fallback');
-          topUrls.push('https://clodo.dev');
+          // No SITE_URL available — skip PageSpeed audit
+          console.warn('[Orchestrator] PageSpeed: no SITE_URL available — cannot determine homepage URL. Skipping.');
         }
       }
 
@@ -1005,10 +1128,41 @@ export class AnalyticsOrchestrator {
         console.log(`[Orchestrator] ✓ Auto-expired ${expiry.expired} stale recommendations`);
       }
 
-      // 1. Run any pending impact measurements
+      // 1. Run any pending impact measurements (recommendations)
       const measurements = await runScheduledMeasurements(consolidatedData, this.env);
       if (measurements.measured > 0) {
         console.log(`[Orchestrator] ✓ Measured impact for ${measurements.measured} recommendations`);
+      }
+
+      // 1b. Run pending improvement record measurements (content changes)
+      let improvementMeasurements = { measured: 0 };
+      try {
+        const { measureImprovementRecords } = await import('../feedback/improvement-records.mjs');
+        improvementMeasurements = await measureImprovementRecords(consolidatedData, this.env);
+        if (improvementMeasurements.measured > 0) {
+          console.log(`[Orchestrator] ✓ Measured impact for ${improvementMeasurements.measured} content changes`);
+        }
+      } catch (err) {
+        console.warn('[Orchestrator] Improvement measurement failed:', err.message);
+      }
+
+      // 1c. Run pattern detection on measured improvement records
+      let patterns = null;
+      try {
+        const { loadImpactSummaries, detectImprovementPatterns } = await import('../feedback/improvement-patterns.mjs');
+        const summaries = await loadImpactSummaries(this.env, { days: 90 });
+        if (summaries.length > 0) {
+          patterns = detectImprovementPatterns(summaries);
+          if (patterns.patterns.length > 0) {
+            console.log(`[Orchestrator] ✓ Detected ${patterns.patterns.length} improvement patterns`);
+          }
+          // Store patterns for dashboard + prompt injection
+          await this.env.KV_ANALYTICS.put('improvement-patterns', JSON.stringify(patterns), {
+            expirationTtl: 86400 * 7
+          });
+        }
+      } catch (err) {
+        console.warn('[Orchestrator] Pattern detection failed:', err.message);
       }
 
       // 2. Compute quality scores and update learning memory
@@ -1016,7 +1170,7 @@ export class AnalyticsOrchestrator {
       await storeLearningMemory(quality.learningMemory, this.env);
       console.log('[Orchestrator] ✓ Learning memory updated');
 
-      return { measurements, quality, expiry };
+      return { measurements, improvementMeasurements, patterns, quality, expiry };
     } catch (error) {
       console.warn('[Orchestrator] Feedback loop failed:', error.message);
       return null;
@@ -1109,7 +1263,10 @@ export class AnalyticsOrchestrator {
         enabled: this.env.NOTIFY_SLACK === 'true',
         webhookUrl: this.env.SLACK_WEBHOOK_URL,
         channel: this.env.SLACK_CHANNEL
-      }
+      },
+      // Thread branding + email identity from customer config (if available)
+      branding: this._customerConfig?.branding || {},
+      emailIdentity: this._customerConfig?.email || {},
     };
 
     return await dispatchNotifications(this.env, analysis.recommendations, consolidatedData || {}, contactConfig);
