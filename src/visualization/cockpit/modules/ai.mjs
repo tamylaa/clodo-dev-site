@@ -618,7 +618,7 @@ export function getAICode() {
     // Per-page schema results
     schemas.forEach(function(pageResult) {
       var url = pageResult.url || '';
-      var path = url.replace(/^https?:\/\/[^/]+/, '') || '/';
+      var path = url.replace(/^https?:\\/\\/[^/]+/, '') || '/';
 
       html += '<div class="schema-result-card">';
       html += '<div class="schema-result-url">' + (url ? '<a href="' + escH(url) + '" target="_blank" rel="noopener">' + escH(path) + '</a>' : escH(path)) + '</div>';
@@ -668,10 +668,10 @@ export function getAICode() {
     html += '<div class="schema-paste-guide">';
     html += '<h4>How to add schema to your site</h4>';
     html += '<div class="schema-cms-tabs">';
-    html += '<button class="schema-cms-tab active" onclick="showCMSGuide(this, \'wordpress\')" data-cms="wordpress">WordPress</button>';
-    html += '<button class="schema-cms-tab" onclick="showCMSGuide(this, \'shopify\')" data-cms="shopify">Shopify</button>';
-    html += '<button class="schema-cms-tab" onclick="showCMSGuide(this, \'squarespace\')" data-cms="squarespace">Squarespace</button>';
-    html += '<button class="schema-cms-tab" onclick="showCMSGuide(this, \'html\')" data-cms="html">Raw HTML</button>';
+    html += '<button class="schema-cms-tab active" onclick="showCMSGuide(this, \\'wordpress\\')" data-cms="wordpress">WordPress</button>';
+    html += '<button class="schema-cms-tab" onclick="showCMSGuide(this, \\'shopify\\')" data-cms="shopify">Shopify</button>';
+    html += '<button class="schema-cms-tab" onclick="showCMSGuide(this, \\'squarespace\\')" data-cms="squarespace">Squarespace</button>';
+    html += '<button class="schema-cms-tab" onclick="showCMSGuide(this, \\'html\\')" data-cms="html">Raw HTML</button>';
     html += '</div>';
     html += '<div class="schema-cms-content" id="schema-cms-content">';
     html += getCMSGuideHTML('wordpress');
@@ -684,10 +684,10 @@ export function getAICode() {
 
   function getCMSGuideHTML(cms) {
     var guides = {
-      wordpress: '<ol><li>Go to <strong>Appearance → Theme Editor</strong> (or use a plugin like "Insert Headers and Footers")</li><li>Paste the <code>&lt;script type="application/ld+json"&gt;</code> block into your page\'s <code>&lt;head&gt;</code></li><li>For per-page schema, use a plugin like <strong>Rank Math</strong> or <strong>Yoast SEO</strong> → paste into the "Custom Schema" field</li></ol>',
-      shopify: '<ol><li>Go to <strong>Online Store → Themes → Edit Code</strong></li><li>Open <code>theme.liquid</code> and paste the markup just before <code>&lt;/head&gt;</code></li><li>For page-specific schema, edit the relevant template (e.g. <code>article.liquid</code>)</li></ol>',
-      squarespace: '<ol><li>Go to <strong>Settings → Advanced → Code Injection</strong></li><li>Paste the markup into the <strong>Header</strong> section</li><li>For per-page: Edit page → Settings (gear icon) → Advanced → Page Header Code Injection</li></ol>',
-      html: '<ol><li>Open your HTML file in a code editor</li><li>Paste the <code>&lt;script type="application/ld+json"&gt;</code> block inside the <code>&lt;head&gt;</code> section</li><li>Deploy & validate at <a href="https://search.google.com/test/rich-results" target="_blank" rel="noopener">Google Rich Results Test</a></li></ol>'
+      wordpress: '<ol><li>Go to <strong>Appearance \u2192 Theme Editor</strong> (or use a plugin like "Insert Headers and Footers")</li><li>Paste the <code>&lt;script type="application/ld+json"&gt;</code> block into your page\u2019s <code>&lt;head&gt;</code></li><li>For per-page schema, use a plugin like <strong>Rank Math</strong> or <strong>Yoast SEO</strong> \u2192 paste into the "Custom Schema" field</li></ol>',
+      shopify: '<ol><li>Go to <strong>Online Store \u2192 Themes \u2192 Edit Code</strong></li><li>Open <code>theme.liquid</code> and paste the markup just before <code>&lt;/head&gt;</code></li><li>For page-specific schema, edit the relevant template (e.g. <code>article.liquid</code>)</li></ol>',
+      squarespace: '<ol><li>Go to <strong>Settings \u2192 Advanced \u2192 Code Injection</strong></li><li>Paste the markup into the <strong>Header</strong> section</li><li>For per-page: Edit page \u2192 Settings (gear icon) \u2192 Advanced \u2192 Page Header Code Injection</li></ol>',
+      html: '<ol><li>Open your HTML file in a code editor</li><li>Paste the <code>&lt;script type="application/ld+json"&gt;</code> block inside the <code>&lt;head&gt;</code> section</li><li>Deploy &amp; validate at <a href="https://search.google.com/test/rich-results" target="_blank" rel="noopener">Google Rich Results Test</a></li></ol>'
     };
     return guides[cms] || guides.html;
   }
