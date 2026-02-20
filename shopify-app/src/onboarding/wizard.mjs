@@ -400,7 +400,14 @@ function onboardingScript(shop, state) {
     }
 
     function goToDashboard() {
-      window.location.href = '/shopify/app?shop=' + encodeURIComponent(SHOP);
+      // In App Bridge v4 embedded apps, use open() to navigate the parent frame.
+      // window.location.href doesn't work inside the admin iframe.
+      const appUrl = '/shopify/app?shop=' + encodeURIComponent(SHOP);
+      if (window.shopify && window.shopify.loading) {
+        window.shopify.loading.start();
+      }
+      // Redirect the full page (parent frame) to reload the app route
+      window.open(appUrl, '_top');
     }
 
     /* ── Init ─────────────────────────────────── */
