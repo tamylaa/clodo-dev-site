@@ -18,12 +18,6 @@ binding  = "KV_SESSIONS"
 id       = "856c46b719d442aaaa83a5a562a796a6"
 preview_id = "d61bc765515b418c8d5adbf62c07e3d5"
 
-# Shared with analytics Worker (read access for dashboard data)
-[[kv_namespaces]]
-binding  = "KV_ANALYTICS"
-id       = "584cbdd8c1e247f7bef07a7e4f6545bc"
-preview_id = "584cbdd8c1e247f7bef07a7e4f6545bc"
-
 # Per-shop data (extractions, settings, improvement records)
 [[kv_namespaces]]
 binding  = "KV_SHOP_DATA"

@@ -19,7 +19,6 @@ export function createMockEnv(overrides = {}) {
     SHOPIFY_API_VERSION: '2024-01',
     KV_SESSIONS: createMockKV(),
     KV_SHOP_DATA: createMockKV(),
-    KV_ANALYTICS: createMockKV(),
     R2_ANALYTICS: createMockR2(),
     AI_ENGINE: createMockServiceBinding(),
     ...overrides,

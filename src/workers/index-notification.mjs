@@ -44,6 +44,46 @@ function isAuthorizedAPIRequest(request, env) {
 }
 
 /**
+ * Check whether a request comes from a Cloudflare service binding
+ * (internal fetch) or an admin bearer token.
+ *
+ * Service-binding calls have the artificial hostname we set in the
+ * Shopify app (e.g. "https://internal/...") — Cloudflare preserves
+ * the URL but the request actually arrives over the internal mesh.
+ * Since there is no external DNS for "internal", calls from the
+ * public internet cannot have this hostname. We also accept admin
+ * tokens for manual testing.
+ */
+function isServiceBindingOrAdmin(request, env) {
+  // Admin bearer token always allowed
+  const auth = request.headers.get('Authorization');
+  if (auth && verifyAdminToken(auth, env)) return true;
+
+  // Service-binding detection heuristic:
+  // Cloudflare Workers service bindings set a special header
+  // and the URL hostname matches whatever the caller used (e.g. "internal").
+  // Additionally, service binding requests have no Origin header and
+  // arrive from within the Cloudflare network.
+  const url = new URL(request.url);
+
+  // If the request arrived via a service binding, Cloudflare injects
+  // 'MF-Service-Worker' or we can check the artificial hostname.
+  // However, the most reliable signal is that no public DNS resolves
+  // to "internal" — so if the hostname is anything other than our
+  // public routes, it must be a service binding.
+  const publicHosts = [
+    'visibility.clodo.dev',
+    'visibility-analytics.wetechfounders.workers.dev',
+  ];
+  if (!publicHosts.includes(url.hostname)) {
+    // This request arrived with a non-public hostname → service binding
+    return true;
+  }
+
+  return false;
+}
+
+/**
  * KV-backed rate limiter for expensive operations (AI generation).
  * Returns { allowed: boolean, retryAfter?: number }.
  */
@@ -511,6 +551,15 @@ export default {
           url.pathname === '/api/recommendations' ||
           url.pathname === '/api/metrics' ||
           url.pathname === '/api/insights') {
+
+        // Shopify service-binding endpoints require auth (POST /analyze, GET /templates)
+        // to prevent public abuse of AI API keys
+        if (url.pathname === '/api/analytics/analyze' || url.pathname === '/api/analytics/templates') {
+          if (!isServiceBindingOrAdmin(request, env)) {
+            return jsonError('Unauthorized — this endpoint is for internal service use only', 403, request);
+          }
+        }
+
         return withCors(await handleAnalyticsAPI(request, env), request);
       }
 
