@@ -22,6 +22,16 @@ import { loadImpactSummaries, detectImprovementPatterns } from '../feedback/impr
 
 const MIN_RECORDS_FOR_TEMPLATES = 5;
 const TEMPLATE_UPDATE_INTERVAL_MS = 7 * 24 * 3600 * 1000; // 7 days
+const TEMPLATE_LOOKBACK_DAYS = 365;
+const TEMPLATE_CACHE_TTL = 86400 * 30; // 30 days
+
+/** Default benchmarks when no store data is available. */
+const DEFAULT_BENCHMARKS = Object.freeze({
+  titleLength: 55,
+  descriptionLength: 140,
+  bodyWordCount: 300,
+  imageCount: 3,
+});
 
 /* ─── Public API ──────────────────────────────────────────── */
 
@@ -47,7 +57,7 @@ export async function generateTemplates(env, options = {}) {
   }
 
   // Load improvement data
-  const summaries = await loadImpactSummaries(env, { days: 365 });
+  const summaries = await loadImpactSummaries(env, { days: TEMPLATE_LOOKBACK_DAYS });
   if (!summaries || summaries.length < MIN_RECORDS_FOR_TEMPLATES) {
     return {
       templates: [],
@@ -86,7 +96,7 @@ export async function generateTemplates(env, options = {}) {
     await env.KV_SHOP_DATA.put(
       `templates:${shop}`,
       JSON.stringify(result),
-      { expirationTtl: 86400 * 30 }
+      { expirationTtl: TEMPLATE_CACHE_TTL }
     );
   }
 
@@ -190,10 +200,10 @@ function computeEntityBenchmarks(items, entityType) {
     .filter(c => c > 0);
 
   return {
-    titleLength: median(titleLengths) || 55,
-    descriptionLength: median(descLengths) || 140,
-    bodyWordCount: median(bodyWordCounts) || 300,
-    imageCount: median(imageCounts) || 3,
+    titleLength: median(titleLengths) || DEFAULT_BENCHMARKS.titleLength,
+    descriptionLength: median(descLengths) || DEFAULT_BENCHMARKS.descriptionLength,
+    bodyWordCount: median(bodyWordCounts) || DEFAULT_BENCHMARKS.bodyWordCount,
+    imageCount: median(imageCounts) || DEFAULT_BENCHMARKS.imageCount,
     sampleSize: topPerformers.length,
     totalItems: items.length,
   };
@@ -558,4 +568,4 @@ async function loadCachedTemplates(env, shop) {
   }
 }
 
-export { computeBenchmarks, buildTemplates, MIN_RECORDS_FOR_TEMPLATES, TEMPLATE_UPDATE_INTERVAL_MS };
+export { computeBenchmarks, buildTemplates, MIN_RECORDS_FOR_TEMPLATES, TEMPLATE_UPDATE_INTERVAL_MS, TEMPLATE_LOOKBACK_DAYS, TEMPLATE_CACHE_TTL, DEFAULT_BENCHMARKS };

@@ -6,6 +6,7 @@
 import { verifyOAuthHmac, generateNonce } from '../utils/crypto.mjs';
 import { redirect, errorResponse } from '../utils/response.mjs';
 import { createSession, getSession } from './session.mjs';
+import { KV_TTL } from '../config/constants.mjs';
 
 /** Read-only scopes for SEO analysis MVP. Add write_products later for auto-fixes. */
 const REQUIRED_SCOPES = [
@@ -32,7 +33,7 @@ export async function handleInstall(request, env) {
 
   const nonce = generateNonce();
   // Store nonce in KV with 10-minute TTL for callback verification
-  await env.KV_SESSIONS.put(`nonce:${shop}`, nonce, { expirationTtl: 600 });
+  await env.KV_SESSIONS.put(`nonce:${shop}`, nonce, { expirationTtl: KV_TTL.NONCE });
 
   const redirectUri = `${env.APP_URL}/auth/shopify/callback`;
   const installUrl =
@@ -173,7 +174,7 @@ export async function registerWebhooks(shop, accessToken, env) {
   await env.KV_SHOP_DATA.put(
     shopKey(shop, 'webhooks-registered'),
     JSON.stringify({ topics: WEBHOOK_TOPICS, registeredAt: new Date().toISOString(), results }),
-    { expirationTtl: 86400 * 365 }
+    { expirationTtl: KV_TTL.PERSISTENT }
   );
 
   return results;

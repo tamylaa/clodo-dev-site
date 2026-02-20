@@ -8,6 +8,7 @@
 import { verifySessionToken } from '../utils/crypto.mjs';
 import { getSession } from './session.mjs';
 import { errorResponse } from '../utils/response.mjs';
+import { RATE_LIMIT } from '../config/constants.mjs';
 
 /**
  * Authenticate an API request using App Bridge session token.
@@ -61,8 +62,8 @@ export function requireAuth(handler) {
 
 /* ─── Rate limiting per shop ──────────────────────────────── */
 
-const RATE_LIMIT_WINDOW = 60;    // seconds
-const RATE_LIMIT_MAX     = 120;  // requests per window per shop
+const RATE_LIMIT_WINDOW = RATE_LIMIT.WINDOW_SECONDS;
+const RATE_LIMIT_MAX     = RATE_LIMIT.MAX_REQUESTS;
 
 /**
  * Simple KV-backed rate limiter per shop.

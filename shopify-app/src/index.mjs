@@ -23,6 +23,7 @@ import { renderOnboarding }               from './onboarding/wizard.mjs';
 import { isOnboardingComplete, getOnboardingState } from './onboarding/flow.mjs';
 import { activateSubscription }           from './billing/subscription.mjs';
 import { jsonResponse, htmlResponse, redirect, errorResponse, corsPreflightResponse } from './utils/response.mjs';
+import { APP_NAME, planPricingSummary, TRIAL_DAYS, CRON } from './config/constants.mjs';
 
 export default {
   async fetch(request, env, ctx) {
@@ -141,7 +142,7 @@ export default {
           // Skip if extracted within the minimum interval (23 hours for daily)
           if (status?.completedAt) {
             const elapsed = Date.now() - new Date(status.completedAt).getTime();
-            const minInterval = frequency === 'daily' ? 23 * 3600 * 1000 : 6 * 24 * 3600 * 1000;
+            const minInterval = frequency === 'daily' ? CRON.DAILY_MIN_INTERVAL_MS : CRON.WEEKLY_MIN_INTERVAL_MS;
             if (elapsed < minInterval) {
               skipped++;
               continue;
@@ -241,17 +242,16 @@ async function handleBillingCallback(url, env) {
 /* ─── Static pages ───────────────────────────────────────── */
 
 function renderPrivacyPolicy(env) {
-  const appName = 'SEO Visibility Analytics';
   return `<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Privacy Policy — ${appName}</title>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Privacy Policy — ${APP_NAME}</title>
 <style>body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:700px;margin:2rem auto;padding:0 1rem;line-height:1.7;color:#202223}h1{margin-bottom:.5rem}h2{margin-top:2rem;color:#6d7175;font-size:1.1rem}p,ul{margin:.75rem 0}</style>
 </head><body>
 <h1>Privacy Policy</h1>
 <p>Last updated: ${new Date().toISOString().split('T')[0]}</p>
 
 <h2>What data we collect</h2>
-<p>${appName} accesses the following data from your Shopify store:</p>
+<p>${APP_NAME} accesses the following data from your Shopify store:</p>
 <ul>
   <li><strong>Product catalog data</strong> — titles, descriptions, handles, images, and meta fields for SEO analysis.</li>
   <li><strong>Content pages</strong> — page titles, content, and meta tags.</li>
@@ -280,20 +280,19 @@ function renderPrivacyPolicy(env) {
 }
 
 function renderTermsOfService(env) {
-  const appName = 'SEO Visibility Analytics';
   return `<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Terms of Service — ${appName}</title>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Terms of Service — ${APP_NAME}</title>
 <style>body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:700px;margin:2rem auto;padding:0 1rem;line-height:1.7;color:#202223}h1{margin-bottom:.5rem}h2{margin-top:2rem;color:#6d7175;font-size:1.1rem}p,ul{margin:.75rem 0}</style>
 </head><body>
 <h1>Terms of Service</h1>
 <p>Last updated: ${new Date().toISOString().split('T')[0]}</p>
 
 <h2>Service description</h2>
-<p>${appName} is a Shopify app that analyzes your store's SEO health, tracks content changes, and provides AI-powered recommendations to improve your search visibility.</p>
+<p>${APP_NAME} is a Shopify app that analyzes your store's SEO health, tracks content changes, and provides AI-powered recommendations to improve your search visibility.</p>
 
 <h2>Subscription and billing</h2>
-<p>The app offers three plans: Starter ($29/mo), Growth ($79/mo), and Pro ($149/mo). All plans include a 14-day free trial. Billing is handled through Shopify's recurring charge system. You can cancel at any time through the Shopify admin.</p>
+<p>The app offers three plans: ${planPricingSummary()}. All plans include a ${TRIAL_DAYS}-day free trial. Billing is handled through Shopify's recurring charge system. You can cancel at any time through the Shopify admin.</p>
 
 <h2>Service availability</h2>
 <p>We strive for 99.9% uptime but do not guarantee uninterrupted service. We are not liable for SEO outcomes, ranking changes, or business losses resulting from use of the app.</p>

@@ -6,6 +6,8 @@
  * Polaris-inspired CSS (no React dependency — pure HTML/CSS/JS).
  */
 
+import { APP_NAME, PAGINATION, UI } from '../config/constants.mjs';
+
 /**
  * Render the full embedded app HTML shell.
  * @param {string} shop – e.g. "my-store.myshopify.com"
@@ -20,7 +22,7 @@ export function renderAppShell(shop, env) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="shopify-api-key" content="${apiKey}">
-  <title>SEO Visibility Analytics</title>
+  <title>${APP_NAME}</title>
   <script src="https://cdn.shopify.com/shopifycloud/app-bridge.js"></script>
   <style>${appStyles()}</style>
 </head>
@@ -398,7 +400,7 @@ function appScript(shop) {
       html += '<div class="card-title">Top Opportunities</div>';
       if (d.opportunities && d.opportunities.length > 0) {
         html += '<ul class="opp-list">';
-        d.opportunities.slice(0, 10).forEach(o => {
+        d.opportunities.slice(0, ${PAGINATION.DASHBOARD_TOP_OPPORTUNITIES}).forEach(o => {
           html += '<li class="opp-item">';
           html += '<span class="opp-badge priority-' + o.priority + '">' + o.priority + '</span>';
           html += '<div><strong>' + escHtml(o.title) + '</strong>';
@@ -418,7 +420,7 @@ function appScript(shop) {
     async function loadProducts(page) {
       page = page || 1;
       try {
-        const data = await api('/products?page=' + page + '&limit=20');
+        const data = await api('/products?page=' + page + '&limit=' + ${PAGINATION.DEFAULT_LIMIT});
         document.getElementById('page-content').innerHTML = renderProducts(data);
       } catch (err) {
         document.getElementById('page-content').innerHTML =
@@ -437,7 +439,7 @@ function appScript(shop) {
       html += '</tr></thead><tbody>';
 
       d.products.forEach(p => {
-        const color = p.score >= 75 ? 'var(--p-color-success)' : p.score >= 50 ? 'var(--p-color-warning)' : 'var(--p-color-critical)';
+        const color = p.score >= ${UI.SCORE_GOOD} ? 'var(--p-color-success)' : p.score >= ${UI.SCORE_OK} ? 'var(--p-color-warning)' : 'var(--p-color-critical)';
         html += '<tr>';
         html += '<td><strong>' + escHtml(p.title) + '</strong></td>';
         html += '<td><span class="score-bar"><span class="score-fill" style="width:' + p.score + '%;background:' + color + '"></span></span> ' + p.score + '</td>';

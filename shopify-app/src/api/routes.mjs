@@ -19,6 +19,10 @@ import { requireFeature, withBilling, loadBillingContext } from '../billing/midd
 import { createSubscription, activateSubscription, getSubscription, cancelSubscription } from '../billing/subscription.mjs';
 import { PLANS, getPlan } from '../billing/plans.mjs';
 import { getOnboardingState, advanceOnboarding, skipOnboardingStep, resetOnboarding } from '../onboarding/flow.mjs';
+import {
+  KV_TTL, SEO, SCORING, PRODUCT_SCORE, PAGINATION, UI,
+  requireAppUrl,
+} from '../config/constants.mjs';
 
 /**
  * Route dispatcher for /shopify/api/* requests.
@@ -103,8 +107,8 @@ async function getDashboard(request, env, ctx, auth) {
     healthScore,
     opportunities,
     trends,
-    recentImprovements: improvements.slice(0, 5),
-    topPatterns: patterns.slice(0, 3),
+    recentImprovements: improvements.slice(0, UI.DASHBOARD_RECENT_IMPROVEMENTS),
+    topPatterns: patterns.slice(0, UI.DASHBOARD_TOP_PATTERNS),
     lastUpdated: analytics?.timestamp || null,
     dataStale: !!stale,
   });
@@ -116,7 +120,7 @@ async function getImprovements(request, env, ctx, auth) {
   const { shop } = auth;
   const url = new URL(request.url);
   const page = parseInt(url.searchParams.get('page') || '1', 10);
-  const limit = Math.min(parseInt(url.searchParams.get('limit') || '20', 10), 50);
+  const limit = Math.min(parseInt(url.searchParams.get('limit') || String(PAGINATION.DEFAULT_LIMIT), 10), PAGINATION.MAX_LIMIT);
 
   const indexRaw = await env.KV_SHOP_DATA.get(shopKey(shop, 'improvements-index'));
   const index = safeJson(indexRaw, []);
@@ -149,7 +153,7 @@ async function getProducts(request, env, ctx, auth) {
   const { shop } = auth;
   const url = new URL(request.url);
   const page = parseInt(url.searchParams.get('page') || '1', 10);
-  const limit = Math.min(parseInt(url.searchParams.get('limit') || '20', 10), 50);
+  const limit = Math.min(parseInt(url.searchParams.get('limit') || String(PAGINATION.DEFAULT_LIMIT), 10), PAGINATION.MAX_LIMIT);
 
   const raw = await env.KV_SHOP_DATA.get(shopKey(shop, 'shopify-data'));
   const data = safeJson(raw);
@@ -240,7 +244,7 @@ async function postSettings(request, env, ctx, auth) {
   await env.KV_SHOP_DATA.put(
     shopKey(auth.shop, 'settings'),
     JSON.stringify(merged),
-    { expirationTtl: 86400 * 365 }
+    { expirationTtl: KV_TTL.PERSISTENT }
   );
 
   return jsonResponse({ settings: merged, updated: true });
@@ -283,7 +287,7 @@ async function triggerExtraction(request, env, ctx, auth) {
   await env.KV_SHOP_DATA.put(
     shopKey(auth.shop, 'extraction-status'),
     JSON.stringify({ status: 'running', startedAt: new Date().toISOString() }),
-    { expirationTtl: 3600 }
+    { expirationTtl: KV_TTL.EXTRACTION_RUNNING }
   );
 
   // Run extraction in background
@@ -326,7 +330,7 @@ async function refreshShopData(shop, session, env) {
     await env.KV_SHOP_DATA.put(
       shopKey(shop, 'shopify-data'),
       JSON.stringify(result),
-      { expirationTtl: 86400 * 30 }
+      { expirationTtl: KV_TTL.SHOPIFY_DATA }
     );
 
     // ── Step 2: Request AI analysis via analytics worker (if available) ──
@@ -349,7 +353,7 @@ async function refreshShopData(shop, session, env) {
           await env.KV_SHOP_DATA.put(
             shopKey(shop, 'analytics-data'),
             JSON.stringify({ ...analysis, timestamp: new Date().toISOString() }),
-            { expirationTtl: 86400 * 7 }
+            { expirationTtl: KV_TTL.ANALYTICS_DATA }
           );
         }
       } catch (aiErr) {
@@ -364,7 +368,7 @@ async function refreshShopData(shop, session, env) {
     await env.KV_SHOP_DATA.put(
       shopKey(shop, 'extraction-status'),
       JSON.stringify({ status: 'complete', completedAt: new Date().toISOString() }),
-      { expirationTtl: 86400 }
+      { expirationTtl: KV_TTL.EXTRACTION_COMPLETE }
     );
 
     console.log(`[api] Data refresh complete for ${shop}: ${result.stats.totalProducts} products, ${result.stats.totalPages} pages`);
@@ -373,7 +377,7 @@ async function refreshShopData(shop, session, env) {
     await env.KV_SHOP_DATA.put(
       shopKey(shop, 'extraction-status'),
       JSON.stringify({ status: 'error', error: err.message, at: new Date().toISOString() }),
-      { expirationTtl: 3600 }
+      { expirationTtl: KV_TTL.EXTRACTION_ERROR }
     );
   }
 }
@@ -414,45 +418,45 @@ async function fetchShopifyResource(shop, token, apiVersion, resource) {
 function computeHealthScore(shopifyData, analytics) {
   if (!shopifyData) return { score: 0, grade: 'N/A', breakdown: {} };
 
-  let score = 50; // baseline
+  let score = SCORING.BASELINE;
   const breakdown = {};
 
   const products = shopifyData.products || [];
   if (products.length === 0) return { score: 0, grade: 'N/A', breakdown };
 
-  // Title optimization (20 pts)
+  // Title optimization
   const hasTitle = products.filter(p =>
-    p.metafields_global_title_tag && p.metafields_global_title_tag.length >= 20
+    p.metafields_global_title_tag && p.metafields_global_title_tag.length >= SEO.MIN_TITLE_LENGTH
   ).length;
-  breakdown.titles = Math.round((hasTitle / products.length) * 20);
-  score += breakdown.titles - 10;
+  breakdown.titles = Math.round((hasTitle / products.length) * SCORING.TITLE_WEIGHT);
+  score += breakdown.titles - (SCORING.TITLE_WEIGHT / 2);
 
-  // Description optimization (20 pts)
+  // Description optimization
   const hasDesc = products.filter(p =>
-    p.metafields_global_description_tag && p.metafields_global_description_tag.length >= 50
+    p.metafields_global_description_tag && p.metafields_global_description_tag.length >= SEO.MIN_DESCRIPTION_LENGTH
   ).length;
-  breakdown.descriptions = Math.round((hasDesc / products.length) * 20);
-  score += breakdown.descriptions - 10;
+  breakdown.descriptions = Math.round((hasDesc / products.length) * SCORING.DESCRIPTION_WEIGHT);
+  score += breakdown.descriptions - (SCORING.DESCRIPTION_WEIGHT / 2);
 
-  // Image alt text (15 pts)
+  // Image alt text
   const allImages = products.flatMap(p => p.images || []);
   const withAlt = allImages.filter(i => i.alt && i.alt.length > 0).length;
   breakdown.imageAlts = allImages.length > 0
-    ? Math.round((withAlt / allImages.length) * 15)
-    : 15;
-  score += breakdown.imageAlts - 7;
+    ? Math.round((withAlt / allImages.length) * SCORING.IMAGE_ALT_WEIGHT)
+    : SCORING.IMAGE_ALT_WEIGHT;
+  score += breakdown.imageAlts - SCORING.IMAGE_ALT_BASELINE_DEDUCT;
 
-  // GSC data bonus (15 pts)
+  // GSC data bonus
   if (analytics?.gscData) {
-    breakdown.gscConnected = 15;
-    score += 8;
+    breakdown.gscConnected = SCORING.GSC_BONUS;
+    score += Math.round(SCORING.GSC_BONUS * 0.53);
   } else {
     breakdown.gscConnected = 0;
   }
 
   const finalScore = Math.max(0, Math.min(100, score));
-  const grade = finalScore >= 80 ? 'A' : finalScore >= 60 ? 'B'
-    : finalScore >= 40 ? 'C' : finalScore >= 20 ? 'D' : 'F';
+  const grade = finalScore >= SCORING.GRADE_A ? 'A' : finalScore >= SCORING.GRADE_B ? 'B'
+    : finalScore >= SCORING.GRADE_C ? 'C' : finalScore >= SCORING.GRADE_D ? 'D' : 'F';
 
   return { score: finalScore, grade, breakdown };
 }
@@ -461,25 +465,25 @@ function extractTopOpportunities(shopifyData, analytics) {
   if (!shopifyData?.products) return [];
   const opportunities = [];
 
-  for (const product of shopifyData.products.slice(0, 50)) {
-    if (!product.metafields_global_title_tag || product.metafields_global_title_tag.length < 20) {
+  for (const product of shopifyData.products.slice(0, PAGINATION.MAX_LIMIT)) {
+    if (!product.metafields_global_title_tag || product.metafields_global_title_tag.length < SEO.MIN_TITLE_LENGTH) {
       opportunities.push({
         type: 'missing-title',
         entity: 'product',
         title: product.title,
         handle: product.handle,
         priority: 'high',
-        suggestion: `Add an SEO title (50-60 chars) for "${product.title}"`,
+        suggestion: `Add an SEO title (${SEO.IDEAL_TITLE_MIN}-${SEO.IDEAL_TITLE_MAX} chars) for "${product.title}"`,
       });
     }
-    if (!product.metafields_global_description_tag || product.metafields_global_description_tag.length < 50) {
+    if (!product.metafields_global_description_tag || product.metafields_global_description_tag.length < SEO.MIN_DESCRIPTION_LENGTH) {
       opportunities.push({
         type: 'missing-description',
         entity: 'product',
         title: product.title,
         handle: product.handle,
         priority: 'high',
-        suggestion: `Add a meta description (120-160 chars) for "${product.title}"`,
+        suggestion: `Add a meta description (${SEO.IDEAL_DESC_MIN}-${SEO.IDEAL_DESC_MAX} chars) for "${product.title}"`,
       });
     }
     const missingAlts = (product.images || []).filter(i => !i.alt);
@@ -499,7 +503,7 @@ function extractTopOpportunities(shopifyData, analytics) {
   // Sort by priority
   const priorityOrder = { high: 1, medium: 2, low: 3 };
   opportunities.sort((a, b) => (priorityOrder[a.priority] ?? 3) - (priorityOrder[b.priority] ?? 3));
-  return opportunities.slice(0, 20);
+  return opportunities.slice(0, PAGINATION.MAX_OPPORTUNITIES);
 }
 
 function extractTrends(analytics) {
@@ -513,13 +517,13 @@ function extractTrends(analytics) {
 }
 
 function scoreProduct(product) {
-  let score = 100;
-  if (!product.metafields_global_title_tag || product.metafields_global_title_tag.length < 20) score -= 25;
-  if (!product.metafields_global_description_tag || product.metafields_global_description_tag.length < 50) score -= 25;
+  let score = PRODUCT_SCORE.MAX;
+  if (!product.metafields_global_title_tag || product.metafields_global_title_tag.length < SEO.MIN_TITLE_LENGTH) score -= PRODUCT_SCORE.MISSING_TITLE;
+  if (!product.metafields_global_description_tag || product.metafields_global_description_tag.length < SEO.MIN_DESCRIPTION_LENGTH) score -= PRODUCT_SCORE.MISSING_DESCRIPTION;
   const missingAlts = (product.images || []).filter(i => !i.alt).length;
-  if (missingAlts > 0) score -= Math.min(25, missingAlts * 5);
-  if (!product.handle || product.handle.length < 3) score -= 10;
-  if (product.body_html && product.body_html.length < 100) score -= 15;
+  if (missingAlts > 0) score -= Math.min(PRODUCT_SCORE.MISSING_ALT_CAP, missingAlts * PRODUCT_SCORE.MISSING_ALT_PER_IMAGE);
+  if (!product.handle || product.handle.length < SEO.MIN_HANDLE_LENGTH) score -= PRODUCT_SCORE.BAD_HANDLE;
+  if (product.body_html && product.body_html.length < SEO.MIN_BODY_LENGTH) score -= PRODUCT_SCORE.THIN_CONTENT;
   return Math.max(0, score);
 }
 
@@ -673,7 +677,7 @@ async function getConnectGsc(request, env, ctx, auth) {
     return errorResponse('GSC integration not configured — missing GOOGLE_CLIENT_ID', 501);
   }
 
-  const callbackUrl = `${env.APP_URL || 'https://shopify-seo.clodo.dev'}/shopify/api/connect-gsc`;
+  const callbackUrl = `${requireAppUrl(env)}/shopify/api/connect-gsc`;
   const state = JSON.stringify({ shop: auth.shop, ts: Date.now() });
   const stateB64 = btoa(state);
 
@@ -681,7 +685,7 @@ async function getConnectGsc(request, env, ctx, auth) {
   await env.KV_SESSIONS.put(
     `gsc-state:${stateB64}`,
     state,
-    { expirationTtl: 600 }
+    { expirationTtl: KV_TTL.NONCE }
   );
 
   const params = new URLSearchParams({
@@ -740,7 +744,7 @@ async function postConnectGsc(request, env, ctx, auth) {
   await env.KV_SHOP_DATA.put(
     shopKey(auth.shop, 'settings'),
     JSON.stringify(settings),
-    { expirationTtl: 86400 * 365 }
+    { expirationTtl: KV_TTL.PERSISTENT }
   );
 
   return jsonResponse({ connected: true, property: propertyUrl });
@@ -757,7 +761,7 @@ async function handleGscCallback(code, stateB64, env, auth) {
   }
   await env.KV_SESSIONS.delete(`gsc-state:${stateB64}`);
 
-  const callbackUrl = `${env.APP_URL || 'https://shopify-seo.clodo.dev'}/shopify/api/connect-gsc`;
+  const callbackUrl = `${requireAppUrl(env)}/shopify/api/connect-gsc`;
 
   // Exchange authorization code for tokens
   const tokenResp = await fetch('https://oauth2.googleapis.com/token', {
@@ -790,7 +794,7 @@ async function handleGscCallback(code, stateB64, env, auth) {
       scope: tokens.scope,
       connectedAt: new Date().toISOString(),
     }),
-    { expirationTtl: 86400 * 365 }
+    { expirationTtl: KV_TTL.PERSISTENT }
   );
 
   // Update settings to reflect GSC is connected
@@ -803,7 +807,7 @@ async function handleGscCallback(code, stateB64, env, auth) {
   await env.KV_SHOP_DATA.put(
     shopKey(auth.shop, 'settings'),
     JSON.stringify(settings),
-    { expirationTtl: 86400 * 365 }
+    { expirationTtl: KV_TTL.PERSISTENT }
   );
 
   // Return a simple success page that closes itself

@@ -13,6 +13,7 @@
 
 import { PLANS, DEFAULT_PLAN, getPlan } from './plans.mjs';
 import { shopKey } from '../auth/oauth.mjs';
+import { KV_TTL, subscriptionChargeName } from '../config/constants.mjs';
 
 const SUBSCRIPTION_PREFIX = 'subscription:';
 const SUBSCRIPTION_CACHE_TTL = 3600; // 1 hour cache for subscription status
@@ -43,7 +44,7 @@ export async function createSubscription(shop, accessToken, planId, env) {
       },
       body: JSON.stringify({
         recurring_application_charge: {
-          name: `SEO Visibility Analytics — ${plan.name}`,
+          name: subscriptionChargeName(plan),
           price: plan.price,
           trial_days: plan.trialDays,
           return_url: returnUrl,
@@ -240,7 +241,7 @@ async function storeSubscription(shop, subscription, env) {
   await env.KV_SHOP_DATA.put(
     `${SUBSCRIPTION_PREFIX}${shop}`,
     JSON.stringify(subscription),
-    { expirationTtl: 86400 * 365 } // 1 year TTL
+    { expirationTtl: KV_TTL.PERSISTENT } // 1 year TTL
   );
 }
 

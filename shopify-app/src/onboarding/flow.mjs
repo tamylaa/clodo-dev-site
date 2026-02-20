@@ -12,6 +12,7 @@
  */
 
 import { shopKey } from '../auth/oauth.mjs';
+import { KV_TTL } from '../config/constants.mjs';
 
 const ONBOARDING_STEPS = ['welcome', 'plan', 'connect-gsc', 'first-extract', 'complete'];
 
@@ -113,7 +114,7 @@ async function saveOnboardingState(shop, state, env) {
   await env.KV_SHOP_DATA.put(
     shopKey(shop, 'onboarding'),
     JSON.stringify(state),
-    { expirationTtl: 86400 * 365 }
+    { expirationTtl: KV_TTL.PERSISTENT }
   );
 }
 

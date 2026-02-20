@@ -11,6 +11,7 @@ import { verifyWebhookHmac } from '../utils/crypto.mjs';
 import { jsonResponse, errorResponse } from '../utils/response.mjs';
 import { deleteSession, getSession } from '../auth/session.mjs';
 import { shopKey } from '../auth/oauth.mjs';
+import { KV_TTL, WEBHOOK } from '../config/constants.mjs';
 
 /**
  * Main webhook handler — verifies HMAC, dispatches to topic handler.
@@ -89,7 +90,7 @@ async function handleProductChange(payload, shop, env) {
 
   // Mark data as stale — next dashboard load will trigger fresh extraction
   await env.KV_SHOP_DATA.put(shopKey(shop, 'data-stale'), 'true', {
-    expirationTtl: 86400,
+    expirationTtl: KV_TTL.DATA_STALE,
   });
 
   console.log(`[webhook] Product change recorded for ${shop}: ${changeRecord.title}`);
@@ -109,7 +110,7 @@ async function handleCollectionUpdate(payload, shop, env) {
 
   await appendChangeLog(shop, changeRecord, env);
   await env.KV_SHOP_DATA.put(shopKey(shop, 'data-stale'), 'true', {
-    expirationTtl: 86400,
+    expirationTtl: KV_TTL.DATA_STALE,
   });
 }
 
@@ -127,7 +128,7 @@ async function handleThemeUpdate(payload, shop, env) {
   await appendChangeLog(shop, changeRecord, env);
   if (payload.role === 'main') {
     await env.KV_SHOP_DATA.put(shopKey(shop, 'data-stale'), 'true', {
-      expirationTtl: 86400,
+      expirationTtl: KV_TTL.DATA_STALE,
     });
   }
 }
@@ -145,7 +146,7 @@ async function handleAppUninstalled(payload, shop, env) {
   await env.KV_SHOP_DATA.put(
     shopKey(shop, 'uninstalled'),
     JSON.stringify({ at: new Date().toISOString() }),
-    { expirationTtl: 86400 * 60 } // keep for 60 days for GDPR compliance
+    { expirationTtl: KV_TTL.GDPR_UNINSTALL } // keep for 60 days for GDPR compliance
   );
 
   // Data remains in KV_SHOP_DATA until shop/redact GDPR webhook
@@ -153,7 +154,7 @@ async function handleAppUninstalled(payload, shop, env) {
 
 /* ─── Change log helper ───────────────────────────────────── */
 
-const MAX_CHANGE_LOG = 100;
+const MAX_CHANGE_LOG = WEBHOOK.MAX_CHANGE_LOG;
 
 async function appendChangeLog(shop, record, env) {
   const key = shopKey(shop, 'change-log');
@@ -164,7 +165,7 @@ async function appendChangeLog(shop, record, env) {
   if (log.length > MAX_CHANGE_LOG) log.length = MAX_CHANGE_LOG;
 
   await env.KV_SHOP_DATA.put(key, JSON.stringify(log), {
-    expirationTtl: 86400 * 90,
+    expirationTtl: KV_TTL.CHANGE_LOG,
   });
 }
 

@@ -6,6 +6,7 @@
  */
 
 import { PLANS } from '../billing/plans.mjs';
+import { APP_NAME } from '../config/constants.mjs';
 
 /**
  * Render the onboarding wizard HTML.
@@ -22,7 +23,7 @@ export function renderOnboarding(shop, onboardingState, env) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="shopify-api-key" content="${apiKey}">
-  <title>Setup — SEO Visibility Analytics</title>
+  <title>Setup — ${APP_NAME}</title>
   <script src="https://cdn.shopify.com/shopifycloud/app-bridge.js"></script>
   <style>${onboardingStyles()}</style>
 </head>
@@ -250,7 +251,7 @@ function onboardingScript(shop, state) {
     function renderWelcome() {
       return '<div class="step-card">' +
         '<div class="step-icon">📊</div>' +
-        '<div class="step-title">Welcome to SEO Visibility Analytics</div>' +
+        '<div class="step-title">Welcome to ${APP_NAME}</div>' +
         '<div class="step-desc">We analyze your store\\'s SEO health, track improvements over time, and give you actionable recommendations powered by AI.</div>' +
         '<ul class="feature-list">' +
           '<li><span class="feature-icon">🎯</span>SEO health score for every product and page</li>' +
