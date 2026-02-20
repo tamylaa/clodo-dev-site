@@ -1593,7 +1593,12 @@ function buildClientDataJSON(d) {
     serpAnalysis: d.serpAnalysis ? { competitors: (d.serpAnalysis.competitors || []).slice(0, 15) } : null,
     indexingResults: d.indexingResults || null,
     geoOpportunities: d.geoOpportunities || [],
-    contentInsights: d.contentInsights ? { summary: d.contentInsights.summary || null, pages: (d.contentInsights.pages || []).slice(0, 20) } : null
+    contentInsights: d.contentInsights ? { summary: d.contentInsights.summary || null, pages: (d.contentInsights.pages || []).slice(0, 20) } : null,
+    // Diagnostic engine outputs for client-side period toggle
+    diagnosis: d.diagnosis || null,
+    page1ZeroClickCount: d.page1ZeroClickCount || 0,
+    nearMissCount: d.nearMissCount || 0,
+    pageSpeed: d.pageSpeed ? { score: d.pageSpeed.score || null } : null
   };
   return JSON.stringify(payload).replace(/<\//g, '<\\/');
 }

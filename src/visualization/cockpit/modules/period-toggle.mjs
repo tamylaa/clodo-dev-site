@@ -24,6 +24,9 @@ export function getPeriodToggleCode() {
    * Switch the Pulse tab to a different time period.
    * Re-computes all KPIs from the embedded daily data and updates DOM atomically.
    */
+  // Cache the server-rendered 7d diagnosis so we can restore it when toggling back
+  var __serverDiagnosis7d = D.diagnosis || null;
+
   window.switchPeriod = function(mode) {
     if (mode !== '7d' && mode !== '28d') return;
 
@@ -51,8 +54,14 @@ export function getPeriodToggleCode() {
     // Compute period KPIs
     var pk = _computeClientPeriodKPIs(ctx);
 
-    // Run lightweight client-side diagnosis
-    var diagnosis = _clientDiagnose(pk, D);
+    // For 7d: prefer the server-rendered diagnosis (it uses full scatter data)
+    // For 28d: compute client-side since the server only computed 7d
+    var diagnosis;
+    if (mode === '7d' && __serverDiagnosis7d) {
+      diagnosis = __serverDiagnosis7d;
+    } else {
+      diagnosis = _clientDiagnose(pk, D);
+    }
 
     // Update DOM atomically
     _updatePulseDOM(pk, ctx, diagnosis, mode);
@@ -154,6 +163,29 @@ export function getPeriodToggleCode() {
     var clkD = pk.clicksDelta != null ? pk.clicksDelta / 100 : 0;
     var posD = pk.positionDelta != null ? pk.positionDelta / 100 : 0;
     var unindexed = (data.indexingResults && data.indexingResults.summary) ? data.indexingResults.summary.notIndexed || 0 : 0;
+
+    // Derive page-1 zero-click count from scatter data (same logic as server)
+    var scatter = data.scatter || {};
+    var points = scatter.points || [];
+    var page1Keywords = points.filter(function(p) { return p.y <= 10 && p.x >= 1; }).length;
+    var page1ZeroClick = points.filter(function(p) { return p.y <= 10 && p.x >= 1 && (p.clicks || 0) === 0; }).length;
+    // Also check pre-computed count from server
+    if (page1Keywords === 0 && data.page1ZeroClickCount) {
+      page1Keywords = data.page1ZeroClickCount;
+      page1ZeroClick = data.page1ZeroClickCount;
+    }
+
+    // Template 3: Page 1 CTR Collapse (high priority — matches server Template 3)
+    if (page1Keywords >= 10 && page1ZeroClick / page1Keywords > 0.6) {
+      var zeroPct = Math.round((page1ZeroClick / page1Keywords) * 100);
+      return {
+        severity: 'needs_attention',
+        headlineText: page1Keywords + ' page-1 rankings earn zero clicks \\u2014 snippet gap',
+        diagnosisText: 'You\\'re ranking on page 1 for ' + page1Keywords + ' searches but earning clicks on almost none of them (' + zeroPct + '% zero-click). Your titles and descriptions aren\\'t matching what searchers expect to find \\u2014 this is a snippet problem, not a ranking problem.',
+        confidence: 'high',
+        causeLabel: 'snippet gap'
+      };
+    }
 
     // Template 1: Index coverage drop
     if (unindexed > 0 && impD < -0.15) {

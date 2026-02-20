@@ -7235,6 +7235,41 @@ button:focus-visible {
   border-radius: 50%;
 }
 
+/* Chart skeleton bars (mini trend chart) */
+.skeleton-chart-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 80px;
+  padding: 0 var(--space-md);
+}
+
+.skeleton-bar {
+  flex: 1;
+  background: var(--bg-inset);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  animation: skeleton-pulse 1.5s ease-in-out infinite;
+}
+
+.skeleton-bar:nth-child(1) { height: 40%; animation-delay: 0s; }
+.skeleton-bar:nth-child(2) { height: 65%; animation-delay: 0.1s; }
+.skeleton-bar:nth-child(3) { height: 45%; animation-delay: 0.2s; }
+.skeleton-bar:nth-child(4) { height: 80%; animation-delay: 0.3s; }
+.skeleton-bar:nth-child(5) { height: 55%; animation-delay: 0.4s; }
+.skeleton-bar:nth-child(6) { height: 70%; animation-delay: 0.5s; }
+.skeleton-bar:nth-child(7) { height: 50%; animation-delay: 0.6s; }
+
+/* Smooth reveal for loaded content */
+@keyframes fadeInChart {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+#mini-trend-container[style*="display: block"],
+#mini-trend-container[style*="display:block"] {
+  animation: fadeInChart 0.3s ease-out;
+}
+
 /* Table skeleton */
 .skeleton-table {
   background: var(--bg-card);

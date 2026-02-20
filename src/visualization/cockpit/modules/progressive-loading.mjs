@@ -34,19 +34,19 @@ export function getProgressiveLoadingCode() {
 
   // Priority 3: Load within 3 seconds (show skeleton while loading)
   function loadPriority3Content() {
-    // Load mini trend chart
-    setTimeout(() => {
+    // Load mini trend chart — data is already in D, render ASAP
+    requestAnimationFrame(() => {
       const skeleton = document.getElementById('mini-trend-skeleton');
       const content = document.getElementById('mini-trend-container');
       if (skeleton && content) {
-        skeleton.style.display = 'none';
-        content.style.display = 'block';
-        // Trigger chart rendering if explore charts are enabled
+        // Trigger chart rendering first so the SVG is ready before reveal
         if (window.renderMiniTrendChart) {
           window.renderMiniTrendChart();
         }
+        skeleton.style.display = 'none';
+        content.style.display = 'block';
       }
-    }, 500);
+    });
 
     // Load health score breakdown (if exists)
     setTimeout(() => {

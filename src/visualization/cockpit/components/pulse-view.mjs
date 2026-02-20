@@ -234,7 +234,10 @@ export function buildPulseView(d) {
   <!-- Mini Trend Chart Skeleton (shown initially, replaced by content) -->
   <div id="mini-trend-skeleton" class="skeleton-container" style="display: block;">
     <section class="mini-trend-section">
-      <div class="skeleton-chart">
+      <div class="mini-trend-header">
+        <span class="mini-trend-title" style="opacity:0.5">Traffic Trend</span>
+      </div>
+      <div class="skeleton-chart" style="height:auto;border:none;padding:var(--space-sm) var(--space-md)">
         <div class="skeleton-chart-bars">
           <div class="skeleton-bar"></div>
           <div class="skeleton-bar"></div>
@@ -246,9 +249,8 @@ export function buildPulseView(d) {
         </div>
       </div>
       <div class="mini-trend-legend">
-        <span class="mtl-item"><span class="mtl-dot" style="background:var(--skeleton)"></span> Loading...</span>
-        <span class="mtl-item"><span class="mtl-dot" style="background:var(--skeleton)"></span> Loading...</span>
-        <span class="mtl-period">Loading...</span>
+        <span class="mtl-item" style="opacity:0.4"><span class="mtl-dot" style="background:var(--accent)"></span> Clicks</span>
+        <span class="mtl-item" style="opacity:0.4"><span class="mtl-dot" style="background:var(--sev-medium)"></span> Impressions</span>
       </div>
     </section>
   </div>
