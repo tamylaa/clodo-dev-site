@@ -2,11 +2,16 @@
  * Billing plan definitions and feature gating.
  *
  * Three tiers:
- *   Starter ($29/mo) — health score, basic opportunities, weekly email
+ *   Starter ($29/mo) — SEO health score, basic opportunities, product scores
  *   Growth  ($79/mo) — + improvement records, pattern detection, AI recommendations
- *   Pro    ($149/mo) — + predictive templates, custom scoring, priority support
+ *   Pro    ($149/mo) — + predictive templates, anomaly alerts, unlimited extractions
  *
  * All plans include a 14-day free trial.
+ *
+ * IMPORTANT: Only features that are IMPLEMENTED belong here.
+ *   Removed: weeklyEmail (not yet built), customScoring (not built),
+ *            prioritySupport (not built), advancedExport (not built).
+ *   These can be re-added as features are actually implemented.
  */
 
 export const PLANS = {
@@ -18,19 +23,15 @@ export const PLANS = {
     features: {
       healthScore: true,
       basicOpportunities: true,
-      weeklyEmail: true,
       productSeoScores: true,
       changeLog: true,
       // Growth+ only
       improvementRecords: false,
       patternDetection: false,
       aiRecommendations: false,
-      anomalyAlerts: false,
       // Pro only
+      anomalyAlerts: false,
       predictiveTemplates: false,
-      customScoring: false,
-      prioritySupport: false,
-      advancedExport: false,
     },
     limits: {
       productsTracked: 100,
@@ -47,18 +48,14 @@ export const PLANS = {
     features: {
       healthScore: true,
       basicOpportunities: true,
-      weeklyEmail: true,
       productSeoScores: true,
       changeLog: true,
       improvementRecords: true,
       patternDetection: true,
       aiRecommendations: true,
-      anomalyAlerts: true,
       // Pro only
+      anomalyAlerts: false,
       predictiveTemplates: false,
-      customScoring: false,
-      prioritySupport: false,
-      advancedExport: false,
     },
     limits: {
       productsTracked: 1000,
@@ -75,7 +72,6 @@ export const PLANS = {
     features: {
       healthScore: true,
       basicOpportunities: true,
-      weeklyEmail: true,
       productSeoScores: true,
       changeLog: true,
       improvementRecords: true,
@@ -83,9 +79,6 @@ export const PLANS = {
       aiRecommendations: true,
       anomalyAlerts: true,
       predictiveTemplates: true,
-      customScoring: true,
-      prioritySupport: true,
-      advancedExport: true,
     },
     limits: {
       productsTracked: 10000,
@@ -141,17 +134,13 @@ export function getLimit(planId, limitName) {
 export const FEATURE_MINIMUM_PLAN = {
   healthScore: 'starter',
   basicOpportunities: 'starter',
-  weeklyEmail: 'starter',
   productSeoScores: 'starter',
   changeLog: 'starter',
   improvementRecords: 'growth',
   patternDetection: 'growth',
   aiRecommendations: 'growth',
-  anomalyAlerts: 'growth',
+  anomalyAlerts: 'pro',
   predictiveTemplates: 'pro',
-  customScoring: 'pro',
-  prioritySupport: 'pro',
-  advancedExport: 'pro',
 };
 
 /**

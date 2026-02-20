@@ -284,7 +284,10 @@ function appScript(shop) {
         const body = await resp.json().catch(() => ({}));
         throw Object.assign(new Error(body.error || 'Feature not available on your plan'), { upgradeRequired: true, requiredPlan: body.requiredPlan || 'growth' });
       }
-      if (!resp.ok) throw new Error('API error: ' + resp.status);
+      if (!resp.ok) {
+        const errBody = await resp.json().catch(() => ({}));
+        throw new Error(errBody.error || 'API error: ' + resp.status);
+      }
       return resp.json();
     }
 
@@ -302,7 +305,10 @@ function appScript(shop) {
         const data = await resp.json().catch(() => ({}));
         throw Object.assign(new Error(data.error || 'Feature not available on your plan'), { upgradeRequired: true, requiredPlan: data.requiredPlan || 'growth' });
       }
-      if (!resp.ok) throw new Error('API error: ' + resp.status);
+      if (!resp.ok) {
+        const errData = await resp.json().catch(() => ({}));
+        throw new Error(errData.error || 'API error: ' + resp.status);
+      }
       return resp.json();
     }
 
@@ -523,7 +529,7 @@ function appScript(shop) {
 
       html += '<div class="form-group"><label class="form-toggle">';
       html += '<input type="checkbox" id="set-notifications"' + (s.notificationsEnabled ? ' checked' : '') + '>';
-      html += ' Enable notifications</label></div>';
+      html += ' Enable in-app notifications</label></div>';
 
       html += '<div class="form-group"><label class="form-toggle">';
       html += '<input type="checkbox" id="set-auto"' + (s.autoAnalysis ? ' checked' : '') + '>';

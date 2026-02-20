@@ -268,10 +268,10 @@ function onboardingScript(shop, state) {
       PLANS.forEach(p => {
         const sel = p.id === selectedPlan ? ' selected' : '';
         const features = p.id === 'starter'
-          ? ['Health score', 'Basic opportunities', 'Weekly email', 'Product SEO scores']
+          ? ['SEO health score', 'Top opportunities', 'Product SEO scores', 'Content change log']
           : p.id === 'growth'
           ? ['Everything in Starter', 'Improvement tracking', 'Pattern detection', 'AI recommendations']
-          : ['Everything in Growth', 'Predictive templates', 'Custom scoring', 'Priority support'];
+          : ['Everything in Growth', 'Predictive templates', 'Anomaly alerts', 'Unlimited extractions'];
         cards += '<div class="plan-card' + sel + '" onclick="selectPlan(\\'' + p.id + '\\')">' +
           '<div class="plan-name">' + p.name + '</div>' +
           '<div class="plan-price">$' + p.price + '<span>/mo</span></div>' +

@@ -17,7 +17,7 @@ import { shopKey } from '../auth/oauth.mjs';
 import { jsonResponse, errorResponse } from '../utils/response.mjs';
 import { requireFeature, withBilling, loadBillingContext } from '../billing/middleware.mjs';
 import { createSubscription, activateSubscription, getSubscription, cancelSubscription } from '../billing/subscription.mjs';
-import { PLANS, getPlan } from '../billing/plans.mjs';
+import { PLANS, getPlan, hasFeature, getLimit } from '../billing/plans.mjs';
 import { getOnboardingState, advanceOnboarding, skipOnboardingStep, resetOnboarding } from '../onboarding/flow.mjs';
 import {
   KV_TTL, SEO, SCORING, PRODUCT_SCORE, PAGINATION, UI,
@@ -107,10 +107,19 @@ async function getDashboard(request, env, ctx, auth) {
     healthScore,
     opportunities,
     trends,
-    recentImprovements: improvements.slice(0, UI.DASHBOARD_RECENT_IMPROVEMENTS),
-    topPatterns: patterns.slice(0, UI.DASHBOARD_TOP_PATTERNS),
+    recentImprovements: auth.billing.features.improvementRecords
+      ? improvements.slice(0, UI.DASHBOARD_RECENT_IMPROVEMENTS)
+      : [],
+    topPatterns: auth.billing.features.patternDetection
+      ? patterns.slice(0, UI.DASHBOARD_TOP_PATTERNS)
+      : [],
+    // AI recommendations are Growth+ only; Starter sees a stub with upgrade hint
+    aiRecommendations: auth.billing.features.aiRecommendations
+      ? (analytics?.recommendations || [])
+      : null,
     lastUpdated: analytics?.timestamp || null,
     dataStale: !!stale,
+    plan: auth.billing.planId,
   });
 }
 
@@ -276,12 +285,36 @@ async function getStatus(request, env, ctx, auth) {
 /* ─── Manual extraction trigger ───────────────────────────── */
 
 async function triggerExtraction(request, env, ctx, auth) {
+  // Load billing context for limit enforcement
+  const billing = await loadBillingContext(auth, env);
+  auth.billing = billing;
+
+  // Check extraction-per-day limit
+  const today = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+  const counterKey = shopKey(auth.shop, `extractions:${today}`);
+  const countRaw = await env.KV_SHOP_DATA.get(counterKey);
+  const count = parseInt(countRaw || '0', 10);
+  const maxExtractions = billing.limits.extractionsPerDay;
+
+  if (count >= maxExtractions) {
+    return jsonResponse({
+      error: 'Daily extraction limit reached',
+      limit: maxExtractions,
+      used: count,
+      plan: billing.planId,
+      upgradeUrl: '/billing/upgrade',
+    }, 429);
+  }
+
   // Check if extraction is already running
   const statusRaw = await env.KV_SHOP_DATA.get(shopKey(auth.shop, 'extraction-status'));
   const status = safeJson(statusRaw);
   if (status?.status === 'running') {
     return jsonResponse({ message: 'Extraction already in progress', status: 'running' });
   }
+
+  // Increment daily counter (TTL: expire at end of day, ~24h is safe)
+  await env.KV_SHOP_DATA.put(counterKey, String(count + 1), { expirationTtl: 86400 });
 
   // Mark as running
   await env.KV_SHOP_DATA.put(
@@ -310,8 +343,13 @@ async function refreshShopData(shop, session, env) {
     const apiVersion = env.SHOPIFY_API_VERSION || '2024-01';
     const token = session.accessToken;
 
+    // ── Load billing context for limit enforcement ──
+    const billing = await loadBillingContext({ shop, session }, env);
+    const maxProducts = billing.limits.productsTracked;
+
     // ── Step 1: Fetch products directly from Shopify Admin API ──
-    const products = await fetchShopifyResource(shop, token, apiVersion, 'products');
+    const allProducts = await fetchShopifyResource(shop, token, apiVersion, 'products');
+    const products = (allProducts || []).slice(0, maxProducts); // enforce productsTracked limit
     const pages = await fetchShopifyResource(shop, token, apiVersion, 'pages');
     const collections = await fetchShopifyResource(shop, token, apiVersion, 'custom_collections');
 
@@ -333,8 +371,10 @@ async function refreshShopData(shop, session, env) {
       { expirationTtl: KV_TTL.SHOPIFY_DATA }
     );
 
-    // ── Step 2: Request AI analysis via analytics worker (if available) ──
-    if (env.ANALYTICS_ENGINE) {
+    // ── Step 2: Request AI analysis via analytics worker ──
+    // Only call AI for Growth+ plans that have aiRecommendations enabled.
+    // Starter plans get health score & opportunities only (computed locally).
+    if (env.ANALYTICS_ENGINE && billing.features.aiRecommendations) {
       try {
         const analysisResp = await env.ANALYTICS_ENGINE.fetch(
           new Request('https://internal/api/analytics/analyze', {
