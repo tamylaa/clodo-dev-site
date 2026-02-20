@@ -51,9 +51,9 @@ service = "visibility-analytics"
 crons = ["0 6 * * *"]
 
 # ── Routes ───────────────────────────────────────────────────
-# [routes]
-# pattern = "shopify-seo.clodo.dev/*"
-# zone_name = "clodo.dev"
+[[routes]]
+pattern = "shopify-seo.clodo.dev/*"
+zone_name = "clodo.dev"
 
 # ── Environments ─────────────────────────────────────────────
 [env.production]
