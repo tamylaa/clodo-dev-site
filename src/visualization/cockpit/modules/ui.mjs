@@ -381,8 +381,8 @@ export function getUICode() {
       .then(function(r) { return r.json(); })
       .then(function(data) {
         if (data.success) {
-          showToast('Data refreshed — reloading\u2026');
-          setTimeout(function() { location.reload(); }, 1500);
+          showToast('Refresh started — reloading in a moment\u2026');
+          setTimeout(function() { location.reload(); }, 3000);
         } else {
           showToast('Refresh failed: ' + (data.error || 'unknown'));
           if (btn) { btn.disabled = false; btn.textContent = '\u21bb'; }

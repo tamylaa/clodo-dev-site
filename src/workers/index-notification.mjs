@@ -603,7 +603,7 @@ export default {
 
       // Dashboard action routes (accessible from dashboard UI or service binding)
       if (url.pathname.startsWith('/dashboard/') && (method === 'POST' || method === 'GET') && url.pathname !== '/dashboard') {
-        return withCors(await handleDashboardActions(request, env), request);
+        return withCors(await handleDashboardActions(request, env, ctx), request);
       }
 
       // Dashboard route — Phase 4 visualization dashboard

@@ -15,7 +15,7 @@ import { parseContactsFromEnv } from '../notifications/index.js';
  * Handle dashboard action routes — accessible from the dashboard UI without admin token.
  * These routes perform the same actions as admin routes but are scoped to the dashboard.
  */
-export async function handleDashboardActions(request, env) {
+export async function handleDashboardActions(request, env, ctx) {
   const url = new URL(request.url);
   const path = url.pathname;
 
@@ -663,13 +663,19 @@ export async function handleDashboardActions(request, env) {
           contacts: siteConfig.contacts || parseContactsFromEnv(env)
         };
 
-        // Run extract + consolidate only (skip AI analysis for speed)
-        const result = await orchestrator.executeWorkflow('quick-analysis', workflowParams);
+        // Run the workflow in the background via ctx.waitUntil so the response
+        // returns immediately and the worker keeps running behind the scenes.
+        const refreshPromise = orchestrator.executeWorkflow('quick-analysis', workflowParams)
+          .then(() => console.log('[DashboardRefresh] Background refresh completed'))
+          .catch(err => console.error('[DashboardRefresh] Background refresh failed:', err.message));
+
+        if (ctx && ctx.waitUntil) {
+          ctx.waitUntil(refreshPromise);
+        }
 
         return new Response(JSON.stringify({
           success: true,
-          message: 'Data refreshed. Dashboard will show updated data on reload.',
-          hasData: !!result.consolidate,
+          message: 'Refresh started. Data will update in the background — reload in a few seconds.',
           timestamp: new Date().toISOString()
         }), { headers: { 'Content-Type': 'application/json' } });
       } catch (error) {

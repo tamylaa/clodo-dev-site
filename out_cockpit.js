@@ -411,8 +411,8 @@
       .then(function(r) { return r.json(); })
       .then(function(data) {
         if (data.success) {
-          showToast('Data refreshed — reloading…');
-          setTimeout(function() { location.reload(); }, 1500);
+          showToast('Refresh started — reloading in a moment…');
+          setTimeout(function() { location.reload(); }, 3000);
         } else {
           showToast('Refresh failed: ' + (data.error || 'unknown'));
           if (btn) { btn.disabled = false; btn.textContent = '↻'; }
@@ -3081,6 +3081,19 @@
       });
     }
   };
+
+  // Client-side response formatter: escapes HTML, adds line breaks and basic formatting
+  function processAIResponse(text) {
+    if (!text || typeof text !== 'string') return text || '';
+    // Escape HTML entities first (reuse cockpit escH helper)
+    var safe = escH(text);
+    // Convert markdown bold **text** → <strong>
+    safe = safe.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    // Convert double newlines to paragraph breaks, single to <br>
+    safe = safe.replace(/\n\n/g, '<br><br>');
+    safe = safe.replace(/\n/g, '<br>');
+    return safe;
+  }
 
   window.sendAIChat = function() {
     var input = document.getElementById('ai-chat-input');

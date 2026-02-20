@@ -142,6 +142,8 @@ export class AnalyticsOrchestrator {
       } else if (workflowName === 'backfill') {
         result.backfill = await this.runBackfill(params);
       } else if (workflowName === 'quick-analysis') {
+        // Lightweight refresh: extract + consolidate + basic analysis only
+        // Heavy steps (PageSpeed, SERP, backlinks, content briefs, etc.) are left to the daily cron.
         try {
           result.extract = await withRetry(() => this.runQuickExtraction(params), { maxAttempts: 2, label: 'quick-extraction' });
           result.consolidate = await this.runConsolidation(result.extract);
@@ -152,27 +154,13 @@ export class AnalyticsOrchestrator {
             result.consolidate = await this.env.KV_ANALYTICS.get('latest-consolidated', 'json') || {};
           } catch { result.consolidate = {}; }
         }
+        // Only run fast, KV-only steps — skip external API calls (PageSpeed, SERP, backlinks)
         result.intelligence = await this.runDeepAnalysis(result.consolidate);
         result.anomalies = await this.runAnomalyDetection(result.consolidate);
-        result.intentAnalysis = await this.runIntentClassification(result.consolidate);
-        result.serpAnalysis = await this.runSERPAnalysis(result.consolidate, result.intentAnalysis);
-        result.indexing = await this.runIndexingInspection(result.consolidate);
-        result.pageSpeed = await this.runPageSpeedAudit(result.consolidate);
-        result.backlinks = await this.runBacklinkAnalysis(result.consolidate);
         result.analyze = await this.runAnalysis(result.consolidate, null, result.intelligence, {
-          indexing: result.indexing,
           anomalies: result.anomalies,
-          intentAnalysis: result.intentAnalysis,
-          serpAnalysis: result.serpAnalysis,
-          pageSpeed: result.pageSpeed,
-          backlinks: result.backlinks
         });
-        result.predictions = await this.runPredictiveAnalysis();
-        result.contentBriefs = await this.runContentBriefGeneration(result.consolidate, result.intelligence, result.intentAnalysis, result.serpAnalysis);
-        result.contentRewrites = await this.runContentRewrites(result.consolidate);
         result.improvements = await this.runImprovementTracking(result.extract, result.consolidate);
-        result.feedback = await this.runFeedbackLoop(result.consolidate);
-        result.notify = await this.runNotifications(result.analyze, result.consolidate, params.contacts);
       } else if (workflowName === 'notification-only') {
         result.notify = await this.runNotifications(params.analysis, params.contacts);
       }

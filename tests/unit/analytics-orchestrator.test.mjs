@@ -267,12 +267,14 @@ describe('AnalyticsOrchestrator', () => {
       orch.runConsolidation = vi.fn(async () => { callOrder.push('consolidate'); return {} })
       orch.runDeepAnalysis = vi.fn(async () => { callOrder.push('intelligence'); return {} })
       orch.runAnomalyDetection = vi.fn(async () => { callOrder.push('anomalies'); return {} })
-      orch.runIntentClassification = vi.fn(async () => { callOrder.push('intent'); return {} })
-      orch.runSERPAnalysis = vi.fn(async () => { callOrder.push('serp'); return {} })
+      orch.runAnalysis = vi.fn(async () => { callOrder.push('analysis'); return {} })
+      orch.trackImprovements = vi.fn(async () => { callOrder.push('improvements'); return {} })
+      // Heavy steps still exist but should NOT be called in quick-analysis
       orch.runIndexingInspection = vi.fn(async () => { callOrder.push('indexing'); return { inspected: true } })
       orch.runPageSpeedAudit = vi.fn(async () => { callOrder.push('pagespeed'); return { score: 85 } })
+      orch.runIntentClassification = vi.fn(async () => { callOrder.push('intent'); return {} })
+      orch.runSERPAnalysis = vi.fn(async () => { callOrder.push('serp'); return {} })
       orch.runBacklinkAnalysis = vi.fn(async () => { callOrder.push('backlinks'); return {} })
-      orch.runAnalysis = vi.fn(async () => { callOrder.push('analysis'); return {} })
       orch.runPredictiveAnalysis = vi.fn(async () => { callOrder.push('predictions'); return {} })
       orch.runContentBriefGeneration = vi.fn(async () => { callOrder.push('briefs'); return {} })
       orch.runContentRewrites = vi.fn(async () => { callOrder.push('rewrites'); return {} })
@@ -290,35 +292,33 @@ describe('AnalyticsOrchestrator', () => {
       expect(result.extract).toBeDefined()
     })
 
-    it('calls runIndexingInspection in quick-analysis workflow', async () => {
-      const orch = new AnalyticsOrchestrator(makeEnv())
-      mockAllQuickSteps(orch)
-
-      const result = await orch.executeWorkflow('quick-analysis', { contacts: [] })
-      expect(orch.runIndexingInspection).toHaveBeenCalled()
-      expect(result.indexing).toEqual({ inspected: true })
-    })
-
-    it('calls runPageSpeedAudit in quick-analysis workflow', async () => {
-      const orch = new AnalyticsOrchestrator(makeEnv())
-      mockAllQuickSteps(orch)
-
-      const result = await orch.executeWorkflow('quick-analysis', { contacts: [] })
-      expect(orch.runPageSpeedAudit).toHaveBeenCalled()
-      expect(result.pageSpeed).toEqual({ score: 85 })
-    })
-
-    it('passes indexing and pageSpeed to runAnalysis extras', async () => {
+    it('does NOT call heavy steps (indexing, pageSpeed, etc.) in quick-analysis', async () => {
       const orch = new AnalyticsOrchestrator(makeEnv())
       mockAllQuickSteps(orch)
 
       await orch.executeWorkflow('quick-analysis', { contacts: [] })
-      // runAnalysis is called with (consolidate, null?, intelligence, extras)
-      const analysisCall = orch.runAnalysis.mock.calls[0]
-      // extras is the last object argument containing indexing + pageSpeed
-      const extras = analysisCall[analysisCall.length - 1]
-      expect(extras.indexing).toEqual({ inspected: true })
-      expect(extras.pageSpeed).toEqual({ score: 85 })
+      expect(orch.runIndexingInspection).not.toHaveBeenCalled()
+      expect(orch.runPageSpeedAudit).not.toHaveBeenCalled()
+      expect(orch.runBacklinkAnalysis).not.toHaveBeenCalled()
+      expect(orch.runContentBriefGeneration).not.toHaveBeenCalled()
+      expect(orch.runContentRewrites).not.toHaveBeenCalled()
+      expect(orch.runPredictiveAnalysis).not.toHaveBeenCalled()
+    })
+
+    it('runs only fast steps: extract, consolidate, analysis, anomalies, improvements', async () => {
+      const orch = new AnalyticsOrchestrator(makeEnv())
+      const callOrder = mockAllQuickSteps(orch)
+
+      await orch.executeWorkflow('quick-analysis', { contacts: [] })
+      expect(callOrder).toContain('quick-extract')
+      expect(callOrder).toContain('consolidate')
+      expect(callOrder).toContain('intelligence')
+      expect(callOrder).toContain('anomalies')
+      expect(callOrder).toContain('analysis')
+      // Heavy steps should NOT appear
+      expect(callOrder).not.toContain('indexing')
+      expect(callOrder).not.toContain('pagespeed')
+      expect(callOrder).not.toContain('backlinks')
     })
   })
 })

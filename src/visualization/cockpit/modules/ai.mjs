@@ -106,6 +106,19 @@ export function getAICode() {
     }
   };
 
+  // Client-side response formatter: escapes HTML, adds line breaks and basic formatting
+  function processAIResponse(text) {
+    if (!text || typeof text !== 'string') return text || '';
+    // Escape HTML entities first (reuse cockpit escH helper)
+    var safe = escH(text);
+    // Convert markdown bold **text** → <strong>
+    safe = safe.replace(/\\*\\*(.+?)\\*\\*/g, '<strong>$1</strong>');
+    // Convert double newlines to paragraph breaks, single to <br>
+    safe = safe.replace(/\\n\\n/g, '<br><br>');
+    safe = safe.replace(/\\n/g, '<br>');
+    return safe;
+  }
+
   window.sendAIChat = function() {
     var input = document.getElementById('ai-chat-input');
     var msg = (input.value || '').trim();
