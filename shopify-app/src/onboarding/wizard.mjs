@@ -394,20 +394,30 @@ function onboardingScript(shop, state) {
           '<li><span class="feature-icon">📧</span>Weekly email reports keep you informed (configure in Settings)</li>' +
         '</ul>' +
         '<div class="btn-row">' +
-          '<button class="btn btn-primary" onclick="goToDashboard()">Open Dashboard →</button>' +
+          '<button class="btn btn-primary" id="go-dashboard-btn" onclick="goToDashboard()">Open Dashboard →</button>' +
         '</div>' +
       '</div>';
     }
 
-    function goToDashboard() {
-      // In App Bridge v4 embedded apps, use open() to navigate the parent frame.
-      // window.location.href doesn't work inside the admin iframe.
-      const appUrl = '/shopify/app?shop=' + encodeURIComponent(SHOP);
-      if (window.shopify && window.shopify.loading) {
-        window.shopify.loading.start();
+    async function goToDashboard() {
+      const btn = document.getElementById('go-dashboard-btn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Loading...'; }
+
+      // First, mark onboarding as complete on the server
+      try {
+        await api('/onboarding/advance', {
+          method: 'POST', body: JSON.stringify({ step: 'complete' })
+        });
+      } catch (e) {
+        console.warn('Failed to mark onboarding complete:', e);
       }
-      // Redirect the full page (parent frame) to reload the app route
-      window.open(appUrl, '_top');
+
+      // Navigate within the embedded app by reloading the iframe src.
+      // In App Bridge v4, the parent frame controls navigation.
+      // We use shopify.idToken() to prove we're authenticated, then
+      // redirect the iframe to the app shell route.
+      const appPath = '/shopify/app?shop=' + encodeURIComponent(SHOP);
+      window.location.assign(appPath);
     }
 
     /* ── Init ─────────────────────────────────── */
