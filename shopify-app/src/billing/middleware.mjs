@@ -34,6 +34,8 @@ export async function loadBillingContext(auth, env) {
       status: sub?.status || 'none',
       isActive: false,
       inTrial: false,
+      trialEndsAt: null,
+      activatedAt: sub?.activatedAt || null,
       features: plan.features,
       limits: plan.limits,
     };
@@ -48,6 +50,8 @@ export async function loadBillingContext(auth, env) {
     status: sub.status,
     isActive: isActive || inTrial,
     inTrial,
+    trialEndsAt: sub.trialEndsAt || null,
+    activatedAt: sub.activatedAt || null,
     features: effectivePlan.features,
     limits: effectivePlan.limits,
   };

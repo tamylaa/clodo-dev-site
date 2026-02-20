@@ -252,14 +252,16 @@ function onboardingScript(shop, state) {
       return '<div class="step-card">' +
         '<div class="step-icon">📊</div>' +
         '<div class="step-title">Welcome to ${APP_NAME}</div>' +
-        '<div class="step-desc">We analyze your store\\'s SEO health, track improvements over time, and give you actionable recommendations powered by AI.</div>' +
+        '<div class="step-desc" style="font-size:1.05rem;font-weight:500;margin-bottom:0.5rem">Shopify Analytics shows your traffic. We show you how to get more.</div>' +
+        '<div class="step-desc" style="color:var(--p-text-sub);font-size:0.875rem;margin-bottom:1.25rem">53% of all e-commerce traffic comes from Google. In 2 minutes, see exactly what\\'s holding your store back — and let AI fix it.</div>' +
         '<ul class="feature-list">' +
-          '<li><span class="feature-icon">🎯</span>SEO health score for every product and page</li>' +
-          '<li><span class="feature-icon">📈</span>Track which changes actually improve rankings</li>' +
-          '<li><span class="feature-icon">🤖</span>AI-powered recommendations that learn from results</li>' +
-          '<li><span class="feature-icon">🔍</span>Google Search Console integration for real traffic data</li>' +
+          '<li><span class="feature-icon">🔍</span>See what Shopify can\\'t: your Google rankings & SEO issues</li>' +
+          '<li><span class="feature-icon">🤖</span>AI writes your SEO fixes — titles, descriptions, schema</li>' +
+          '<li><span class="feature-icon">⚡</span>Core Web Vitals scores Google uses to rank your store</li>' +
+          '<li><span class="feature-icon">📈</span>Track which changes actually increased your traffic</li>' +
         '</ul>' +
-        '<button class="btn btn-primary" onclick="advance(\\'welcome\\')">Get Started →</button>' +
+        '<button class="btn btn-primary" onclick="advance(\\'welcome\\')">Get Started — 5 Days Free →</button>' +
+        '<div style="text-align:center;margin-top:0.5rem;font-size:0.75rem;color:var(--p-text-sub)">No credit card required</div>' +
       '</div>';
     }
 
@@ -275,7 +277,7 @@ function onboardingScript(shop, state) {
         cards += '<div class="plan-card' + sel + '" onclick="selectPlan(\\'' + p.id + '\\')">' +
           '<div class="plan-name">' + p.name + '</div>' +
           '<div class="plan-price">$' + p.price + '<span>/mo</span></div>' +
-          '<div style="font-size:0.75rem;color:var(--p-text-sub)">14-day free trial</div>' +
+          '<div style="font-size:0.75rem;color:var(--p-text-sub)">5-day free trial · No credit card</div>' +
           '<ul class="plan-features">' + features.map(f => '<li>' + f + '</li>').join('') + '</ul>' +
         '</div>';
       });
@@ -283,7 +285,7 @@ function onboardingScript(shop, state) {
       return '<div class="step-card">' +
         '<div class="step-icon">💳</div>' +
         '<div class="step-title">Choose Your Plan</div>' +
-        '<div class="step-desc">Start with a 14-day free trial on any plan. Cancel anytime.</div>' +
+        '<div class="step-desc">Start with a 5-day free trial on any plan. No credit card required. Cancel anytime.</div>' +
         '<div class="plan-grid">' + cards + '</div>' +
         '<div class="btn-row">' +
           '<button class="btn btn-primary" onclick="choosePlan()">Start Free Trial →</button>' +
@@ -387,12 +389,16 @@ function onboardingScript(shop, state) {
       return '<div class="step-card">' +
         '<div class="step-icon">🎉</div>' +
         '<div class="step-title">You\\'re All Set!</div>' +
-        '<div class="step-desc">Your SEO dashboard is ready. Here\\'s what happens next:</div>' +
+        '<div class="step-desc">Your SEO dashboard is ready. Make the most of your 5-day free trial:</div>' +
         '<ul class="feature-list">' +
-          '<li><span class="feature-icon">📊</span>Your dashboard shows your SEO health score and top opportunities</li>' +
-          '<li><span class="feature-icon">🔄</span>We\\'ll automatically track content changes and measure their impact</li>' +
-          '<li><span class="feature-icon">⚙️</span>Configure extraction frequency and notifications in Settings</li>' +
+          '<li><span class="feature-icon">📊</span><strong>Right now:</strong> Check your SEO health score and top opportunities</li>' +
+          '<li><span class="feature-icon">🤖</span><strong>Today:</strong> Ask AI Chat about your biggest SEO issues</li>' +
+          '<li><span class="feature-icon">✍️</span><strong>This week:</strong> Try AI Content Rewrites on your top products</li>' +
+          '<li><span class="feature-icon">📋</span><strong>Before trial ends:</strong> Generate schema markup for rich snippets</li>' +
         '</ul>' +
+        '<div style="text-align:center;margin:0.75rem 0">' +
+          '<span class="guarantee-badge">🛡️ No credit card charged · 5-day money-back guarantee after trial</span>' +
+        '</div>' +
         '<div class="btn-row">' +
           '<button class="btn btn-primary" id="go-dashboard-btn" onclick="goToDashboard()">Open Dashboard →</button>' +
         '</div>' +

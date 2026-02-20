@@ -267,6 +267,78 @@ function appStyles() {
       background: linear-gradient(135deg, #f6f6f7 0%, #f1f8f5 100%);
     }
 
+    /* Trial banner */
+    .trial-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: var(--p-space-3) var(--p-space-4);
+      border-radius: var(--p-radius);
+      margin-bottom: var(--p-space-4);
+      font-size: 0.875rem;
+      line-height: 1.4;
+    }
+    .trial-banner-info {
+      background: linear-gradient(135deg, #eef6ff 0%, #f0f4ff 100%);
+      border: 1px solid #c4d7f2;
+      color: #1a3a5c;
+    }
+    .trial-banner-warning {
+      background: linear-gradient(135deg, #fef8e8 0%, #fef3d3 100%);
+      border: 1px solid #e8c96b;
+      color: #6b5200;
+    }
+    .trial-banner-urgent {
+      background: linear-gradient(135deg, #fef0f0 0%, #fde8e8 100%);
+      border: 1px solid #f0a0a0;
+      color: #8b1a1a;
+    }
+    .trial-banner .trial-text { flex: 1; }
+    .trial-banner .trial-text strong { font-weight: 600; }
+    .trial-banner .trial-cta {
+      margin-left: var(--p-space-3);
+      white-space: nowrap;
+    }
+
+    /* Review prompt banner */
+    .review-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: var(--p-space-3) var(--p-space-4);
+      border-radius: var(--p-radius);
+      margin-bottom: var(--p-space-4);
+      background: linear-gradient(135deg, #f1f8f5 0%, #e8f5e9 100%);
+      border: 1px solid #a5d6a7;
+      font-size: 0.875rem;
+    }
+    .review-banner .review-text { flex: 1; color: #1b5e20; }
+    .review-banner .review-actions { display: flex; gap: var(--p-space-2); margin-left: var(--p-space-3); }
+    .review-banner .btn-review {
+      background: var(--p-color-primary); color: #fff;
+      border: none; padding: 0.375rem 0.75rem; border-radius: 4px;
+      cursor: pointer; font-size: 0.8125rem; font-weight: 500;
+    }
+    .review-banner .btn-dismiss-review {
+      background: transparent; color: var(--p-color-text-subdued);
+      border: 1px solid var(--p-color-border); padding: 0.375rem 0.75rem;
+      border-radius: 4px; cursor: pointer; font-size: 0.8125rem;
+    }
+
+    /* Guarantee badge */
+    .guarantee-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      padding: 0.25rem 0.625rem;
+      background: #f0faf5;
+      border: 1px solid #c8e6c9;
+      border-radius: 12px;
+      font-size: 0.75rem;
+      color: #2e7d32;
+      font-weight: 500;
+    }
+
     /* Pagination */
     .pagination {
       display: flex; justify-content: center;
@@ -457,11 +529,14 @@ function appScript(shop) {
       return '<div class="card" style="text-align:center;padding:2.5rem">' +
         '<div style="font-size:2rem;margin-bottom:0.75rem">🔒</div>' +
         '<h3 style="margin-bottom:0.5rem">Upgrade Required</h3>' +
-        '<p style="color:var(--p-color-text-subdued);margin-bottom:1.25rem">' +
+        '<p style="color:var(--p-color-text-subdued);margin-bottom:1rem">' +
           'This feature requires the <strong>' + escHtml(planName) + '</strong> plan or higher.</p>' +
         '<button class="btn btn-primary" onclick="upgradePlan(\\'' + escHtml(requiredPlan) + '\\')" style="font-size:1rem;padding:0.75rem 2rem">' +
           'Upgrade to ' + escHtml(planName) + '</button>' +
         '<div style="margin-top:0.75rem">' +
+          '<span class="guarantee-badge">🛡️ 5-day money-back guarantee</span>' +
+        '</div>' +
+        '<div style="margin-top:0.5rem">' +
           '<a href="#" onclick="event.preventDefault();navigateTo(\\'settings\\')" style="color:var(--p-color-text-subdued);font-size:0.8125rem">View current plan</a>' +
         '</div></div>';
     }
@@ -519,7 +594,15 @@ function appScript(shop) {
       const hs = d.healthScore || { score: 0, grade: 'N/A' };
       const staleNote = d.dataStale ? '<p style="font-size:0.75rem;color:var(--p-color-warning)">Data is refreshing in the background...</p>' : '';
 
-      let html = '<div class="grid-2">';
+      let html = '';
+
+      // Trial lifecycle banner
+      html += renderTrialBanner(d.billing);
+
+      // Review prompt banner (shown after enough usage)
+      html += renderReviewBanner(d);
+
+      html += '<div class="grid-2">';
 
       // Health score card
       html += '<div class="card">';
@@ -527,7 +610,15 @@ function appScript(shop) {
       html += '<div class="health-score">';
       html += '<div class="score-circle grade-' + hs.grade + '">' + hs.score + '</div>';
       html += '<div><div style="font-size:1.5rem;font-weight:700">Grade ' + hs.grade + '</div>';
-      html += staleNote + '</div></div></div>';
+      html += staleNote + '</div></div>';
+      // Value context — explains why this matters beyond Shopify Analytics
+      const scoreCtx = hs.score >= 80
+        ? 'Your store is well-optimized for Google. Keep monitoring to maintain your rankings.'
+        : hs.score >= 50
+        ? 'Google may be missing some of your products. Every point higher = more organic traffic Shopify Analytics can\\'t generate on its own.'
+        : 'Your store has significant SEO gaps. Fixing these could unlock the 53% of traffic that comes from Google search.';
+      html += '<div style="font-size:0.8125rem;color:var(--p-color-text-subdued);margin-top:0.5rem;line-height:1.4">' + scoreCtx + '</div>';
+      html += '</div>';
 
       // Quick stats card
       html += '<div class="card">';
@@ -541,7 +632,7 @@ function appScript(shop) {
         }
         html += '</div>';
       } else {
-        html += '<p class="empty-state">Connect Google Search Console for traffic trends</p>';
+        html += '<p class="empty-state">Connect Google Search Console to see the traffic Shopify Analytics doesn\\'t show — clicks, impressions, and your actual Google keyword rankings.</p>';
       }
       html += '</div></div>';
 
@@ -606,6 +697,95 @@ function appScript(shop) {
       html += '</div></div>';
 
       return html;
+    }
+
+    /* ── Trial lifecycle banner ──────────────── */
+    function renderTrialBanner(billing) {
+      if (!billing || !billing.inTrial || !billing.trialEndsAt) return '';
+
+      const trialEnd = new Date(billing.trialEndsAt);
+      const now = new Date();
+      const daysLeft = Math.max(0, Math.ceil((trialEnd - now) / (1000 * 60 * 60 * 24)));
+      const planName = { starter: 'Starter', growth: 'Growth', pro: 'Pro' }[billing.planId] || billing.planId;
+
+      if (daysLeft <= 0) return '';
+
+      let bannerClass, icon, message;
+
+      if (daysLeft >= 4) {
+        // Day 1-2 of trial — welcome + explore (no credit card messaging)
+        bannerClass = 'trial-banner-info';
+        icon = '🎉';
+        message = '<strong>' + daysLeft + ' days left</strong> in your free ' + escHtml(planName) + ' trial — no credit card needed! ' +
+          'Try <a href="#" onclick="event.preventDefault();navigateTo(\\'ai-chat\\')" style="color:inherit;font-weight:600">AI Chat</a>, ' +
+          '<a href="#" onclick="event.preventDefault();navigateTo(\\'rewrites\\')" style="color:inherit;font-weight:600">Content Rewrites</a>, or ' +
+          '<a href="#" onclick="event.preventDefault();navigateTo(\\'audit\\')" style="color:inherit;font-weight:600">SEO Audit</a>.';
+      } else if (daysLeft >= 2) {
+        // Day 3-4 — subscribe nudge with guarantee
+        bannerClass = 'trial-banner-warning';
+        icon = '⏳';
+        message = '<strong>' + daysLeft + ' days left</strong> in your trial. ' +
+          'Subscribe to keep your SEO improvements. ' +
+          '<span class="guarantee-badge">🛡️ 5-day money-back guarantee</span>';
+      } else {
+        // Day 5 — urgent, last chance
+        bannerClass = 'trial-banner-urgent';
+        icon = '🔔';
+        message = '<strong>Trial ends tomorrow!</strong> Subscribe now to keep access to all features. ' +
+          '<span class="guarantee-badge">🛡️ Risk-free — 5-day money-back guarantee</span>';
+      }
+
+      return '<div class="trial-banner ' + bannerClass + '">' +
+        '<div class="trial-text">' + icon + ' ' + message + '</div>' +
+        '<div class="trial-cta">' +
+          '<button class="btn btn-primary" style="font-size:0.8125rem;padding:0.375rem 0.875rem" ' +
+            'onclick="navigateTo(\\'settings\\')">View Plans</button>' +
+        '</div></div>';
+    }
+
+    /* ── Review prompt ───────────────────────── */
+    function renderReviewBanner(dashboardData) {
+      // Only show if: not in trial, subscription active, not already dismissed
+      const billing = dashboardData.billing;
+      if (!billing || billing.inTrial || billing.status !== 'active') return '';
+
+      // Check local storage for dismissal
+      const dismissed = localStorage.getItem('shopifi-seo-review-dismissed');
+      if (dismissed) return '';
+
+      // Check if merchant has used enough features (health score exists + has opportunities)
+      const hs = dashboardData.healthScore;
+      if (!hs || !hs.score || hs.score === 0) return '';
+
+      // Only show after at least 2 days of active usage
+      if (billing.activatedAt) {
+        const activatedDate = new Date(billing.activatedAt);
+        const daysSinceActivation = Math.ceil((new Date() - activatedDate) / (1000 * 60 * 60 * 24));
+        if (daysSinceActivation < 2) return '';
+      }
+
+      return '<div class="review-banner">' +
+        '<div class="review-text">' +
+          '⭐ <strong>Enjoying SHOPIFI SEO?</strong> ' +
+          'A review helps other merchants discover us on the Shopify App Store. It only takes a minute!' +
+        '</div>' +
+        '<div class="review-actions">' +
+          '<button class="btn-review" onclick="openReviewPage()">Write a Review</button>' +
+          '<button class="btn-dismiss-review" onclick="dismissReviewBanner()">Maybe Later</button>' +
+        '</div></div>';
+    }
+
+    function openReviewPage() {
+      // Open the Shopify App Store review page in a new tab
+      window.open('https://apps.shopify.com/shopifi-seo#reviews', '_blank');
+      // Track that they clicked (don\\'t show again for 30 days)
+      localStorage.setItem('shopifi-seo-review-dismissed', Date.now().toString());
+    }
+
+    function dismissReviewBanner() {
+      localStorage.setItem('shopifi-seo-review-dismissed', Date.now().toString());
+      const banner = document.querySelector('.review-banner');
+      if (banner) banner.remove();
     }
 
     /* ── Products page ───────────────────────── */
@@ -1159,16 +1339,44 @@ function appScript(shop) {
     /* ── Settings page ───────────────────────── */
     async function loadSettings() {
       try {
-        const data = await api('/settings');
-        document.getElementById('page-content').innerHTML = renderSettings(data.settings);
+        const [settingsData, billingData] = await Promise.all([
+          api('/settings'),
+          api('/billing'),
+        ]);
+        document.getElementById('page-content').innerHTML = renderSettings(settingsData.settings, billingData.billing);
       } catch (err) {
         document.getElementById('page-content').innerHTML =
           '<div class="card empty-state">Unable to load settings. ' + err.message + '</div>';
       }
     }
 
-    function renderSettings(s) {
-      let html = '<div class="card"><div class="card-title">App Settings</div>';
+    function renderSettings(s, billing) {
+      let html = '';
+
+      // Current plan card
+      if (billing) {
+        const planNames = { starter: 'Starter ($29/mo)', growth: 'Growth ($79/mo)', pro: 'Pro ($149/mo)' };
+        const planLabel = planNames[billing.planId] || billing.planId;
+        html += '<div class="card"><div class="card-title">Current Plan</div>';
+        html += '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--p-space-3)">';
+        html += '<div>';
+        html += '<div style="font-size:1.125rem;font-weight:600">' + escHtml(planLabel) + '</div>';
+        if (billing.inTrial && billing.trialEndsAt) {
+          const daysLeft = Math.max(0, Math.ceil((new Date(billing.trialEndsAt) - new Date()) / (1000 * 60 * 60 * 24)));
+          html += '<div style="font-size:0.8125rem;color:var(--p-color-warning);margin-top:4px">Free trial: ' + daysLeft + ' days remaining · No credit card charged</div>';
+        } else if (billing.isActive) {
+          html += '<div style="font-size:0.8125rem;color:var(--p-color-success);margin-top:4px">✓ Active subscription</div>';
+        }
+        html += '</div>';
+        html += '<div style="display:flex;gap:var(--p-space-2);align-items:center">';
+        html += '<span class="guarantee-badge">🛡️ 5-day money-back guarantee</span>';
+        if (billing.planId !== 'pro') {
+          html += '<button class="btn btn-primary" style="font-size:0.8125rem" onclick="upgradePlan(\\'pro\\')">Upgrade</button>';
+        }
+        html += '</div></div></div>';
+      }
+
+      html += '<div class="card"><div class="card-title">App Settings</div>';
 
       html += '<div class="form-group">';
       html += '<label class="form-label">Extraction Frequency</label>';

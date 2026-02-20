@@ -79,7 +79,7 @@ export function planPricingSummary() {
 /**
  * Trial days (derived from plans — all plans share the same trial length).
  */
-export const TRIAL_DAYS = Object.values(PLANS)[0]?.trialDays ?? 14;
+export const TRIAL_DAYS = Object.values(PLANS)[0]?.trialDays ?? 5;
 
 /* ─── KV TTL Values (seconds) ─────────────────────────────── */
 

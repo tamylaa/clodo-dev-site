@@ -8,7 +8,8 @@
  *   Pro    ($149/mo) — + predictive templates, anomaly alerts, unlimited extractions,
  *                       impact measurement, recommendation lifecycle
  *
- * All plans include a 14-day free trial.
+ * All plans include a 5-day free trial (no credit card required).
+ * 5-day money-back guarantee on all paid subscriptions.
  *
  * IMPORTANT: Only features that are IMPLEMENTED belong here.
  *   Removed: weeklyEmail (not yet built), customScoring (not built),
@@ -21,7 +22,7 @@ export const PLANS = {
     id: 'starter',
     name: 'Starter',
     price: 29.0,
-    trialDays: 14,
+    trialDays: 5,
     features: {
       healthScore: true,
       basicOpportunities: true,
@@ -54,7 +55,7 @@ export const PLANS = {
     id: 'growth',
     name: 'Growth',
     price: 79.0,
-    trialDays: 14,
+    trialDays: 5,
     features: {
       healthScore: true,
       basicOpportunities: true,
@@ -86,7 +87,7 @@ export const PLANS = {
     id: 'pro',
     name: 'Pro',
     price: 149.0,
-    trialDays: 14,
+    trialDays: 5,
     features: {
       healthScore: true,
       basicOpportunities: true,

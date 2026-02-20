@@ -74,7 +74,7 @@ describe('Subscription', () => {
       await createSubscription(TEST_SHOP, TEST_ACCESS_TOKEN, 'pro', env);
 
       const body = JSON.parse(fetch.mock.calls[0][1].body);
-      expect(body.recurring_application_charge.trial_days).toBe(14);
+      expect(body.recurring_application_charge.trial_days).toBe(5);
     });
 
     it('includes return URL', async () => {

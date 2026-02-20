@@ -150,6 +150,14 @@ async function getDashboard(request, env, ctx, auth) {
     lastUpdated: analytics?.timestamp || null,
     dataStale: !!stale,
     plan: auth.billing.planId,
+    billing: {
+      planId: auth.billing.planId,
+      inTrial: auth.billing.inTrial,
+      isActive: auth.billing.isActive,
+      status: auth.billing.status,
+      trialEndsAt: auth.billing.trialEndsAt || null,
+      activatedAt: auth.billing.activatedAt || null,
+    },
   });
 }
 
