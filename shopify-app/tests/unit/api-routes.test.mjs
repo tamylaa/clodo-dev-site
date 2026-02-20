@@ -61,6 +61,55 @@ describe('API Routes', () => {
       expect(matchRoute('GET', '/unknown')).toBeNull();
       expect(matchRoute('DELETE', '/dashboard')).toBeNull();
     });
+
+    /* ── Tier 1 & 2 new routes ──────────────── */
+
+    it('matches POST content-audit', () => {
+      expect(matchRoute('POST', '/content-audit')).toBeDefined();
+    });
+
+    it('matches POST ai-chat', () => {
+      expect(matchRoute('POST', '/ai-chat')).toBeDefined();
+    });
+
+    it('matches POST pagespeed', () => {
+      expect(matchRoute('POST', '/pagespeed')).toBeDefined();
+    });
+
+    it('matches GET content-rewrites', () => {
+      expect(matchRoute('GET', '/content-rewrites')).toBeDefined();
+    });
+
+    it('matches POST content-rewrites/generate', () => {
+      expect(matchRoute('POST', '/content-rewrites/generate')).toBeDefined();
+    });
+
+    it('matches POST content-rewrites/approve', () => {
+      expect(matchRoute('POST', '/content-rewrites/approve')).toBeDefined();
+    });
+
+    it('matches POST content-rewrites/reject', () => {
+      expect(matchRoute('POST', '/content-rewrites/reject')).toBeDefined();
+    });
+
+    it('matches POST schema-generate', () => {
+      expect(matchRoute('POST', '/schema-generate')).toBeDefined();
+    });
+
+    it('matches POST recommendations/:id/start|complete|dismiss', () => {
+      expect(matchRoute('POST', '/recommendations/rec-123/start')).toBeDefined();
+      expect(matchRoute('POST', '/recommendations/rec-456/complete')).toBeDefined();
+      expect(matchRoute('POST', '/recommendations/rec-789/dismiss')).toBeDefined();
+    });
+
+    it('does not match invalid recommendation actions', () => {
+      expect(matchRoute('POST', '/recommendations/rec-123/delete')).toBeNull();
+      expect(matchRoute('GET', '/recommendations/rec-123/start')).toBeNull();
+    });
+
+    it('matches GET impact', () => {
+      expect(matchRoute('GET', '/impact')).toBeDefined();
+    });
   });
 
   /* ── Health score ────────────────────────── */

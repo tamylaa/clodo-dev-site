@@ -2,9 +2,11 @@
  * Billing plan definitions and feature gating.
  *
  * Three tiers:
- *   Starter ($29/mo) — SEO health score, basic opportunities, product scores
- *   Growth  ($79/mo) — + improvement records, pattern detection, AI recommendations
- *   Pro    ($149/mo) — + predictive templates, anomaly alerts, unlimited extractions
+ *   Starter ($29/mo) — SEO health score, basic opportunities, product scores, PageSpeed
+ *   Growth  ($79/mo) — + improvement records, pattern detection, AI recommendations,
+ *                       content audit, AI chat, content rewrites, schema generation
+ *   Pro    ($149/mo) — + predictive templates, anomaly alerts, unlimited extractions,
+ *                       impact measurement, recommendation lifecycle
  *
  * All plans include a 14-day free trial.
  *
@@ -25,18 +27,26 @@ export const PLANS = {
       basicOpportunities: true,
       productSeoScores: true,
       changeLog: true,
+      pageSpeed: true,                // Tier 1: Core Web Vitals for all plans
       // Growth+ only
       improvementRecords: false,
       patternDetection: false,
       aiRecommendations: false,
+      contentAudit: false,
+      aiChat: false,
+      contentRewrites: false,
+      schemaGeneration: false,
       // Pro only
       anomalyAlerts: false,
       predictiveTemplates: false,
+      impactMeasurement: false,
+      recommendationLifecycle: false,
     },
     limits: {
       productsTracked: 100,
       apiRequestsPerMin: 30,
       extractionsPerDay: 1,
+      pageSpeedTestsPerDay: 1,
     },
   },
 
@@ -50,17 +60,25 @@ export const PLANS = {
       basicOpportunities: true,
       productSeoScores: true,
       changeLog: true,
+      pageSpeed: true,
       improvementRecords: true,
       patternDetection: true,
       aiRecommendations: true,
+      contentAudit: true,            // Tier 1: Deep page crawling
+      aiChat: true,                  // Tier 1: Conversational AI
+      contentRewrites: true,         // Tier 2: AI content rewrites
+      schemaGeneration: true,        // Tier 2: JSON-LD schema generation
       // Pro only
       anomalyAlerts: false,
       predictiveTemplates: false,
+      impactMeasurement: false,
+      recommendationLifecycle: false,
     },
     limits: {
       productsTracked: 1000,
       apiRequestsPerMin: 60,
       extractionsPerDay: 3,
+      pageSpeedTestsPerDay: 5,
     },
   },
 
@@ -74,16 +92,24 @@ export const PLANS = {
       basicOpportunities: true,
       productSeoScores: true,
       changeLog: true,
+      pageSpeed: true,
       improvementRecords: true,
       patternDetection: true,
       aiRecommendations: true,
+      contentAudit: true,
+      aiChat: true,
+      contentRewrites: true,
+      schemaGeneration: true,
       anomalyAlerts: true,
       predictiveTemplates: true,
+      impactMeasurement: true,         // Tier 2: Before/after ROI proof
+      recommendationLifecycle: true,   // Tier 2: Full task tracking
     },
     limits: {
       productsTracked: 10000,
       apiRequestsPerMin: 120,
       extractionsPerDay: 10,
+      pageSpeedTestsPerDay: 20,
     },
   },
 };
@@ -136,11 +162,18 @@ export const FEATURE_MINIMUM_PLAN = {
   basicOpportunities: 'starter',
   productSeoScores: 'starter',
   changeLog: 'starter',
+  pageSpeed: 'starter',
   improvementRecords: 'growth',
   patternDetection: 'growth',
   aiRecommendations: 'growth',
+  contentAudit: 'growth',
+  aiChat: 'growth',
+  contentRewrites: 'growth',
+  schemaGeneration: 'growth',
   anomalyAlerts: 'pro',
   predictiveTemplates: 'pro',
+  impactMeasurement: 'pro',
+  recommendationLifecycle: 'pro',
 };
 
 /**

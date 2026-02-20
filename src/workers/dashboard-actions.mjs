@@ -19,12 +19,21 @@ export async function handleDashboardActions(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
 
-  // Verify the request comes from our own dashboard (same origin)
+  // Verify the request comes from our own dashboard (same origin) or a service binding.
+  // Service binding calls use a non-public hostname (e.g. "internal") so they
+  // won't match publicHosts — that's the same heuristic used in the main router.
+  const publicHosts = [
+    'visibility.clodo.dev',
+    'visibility-analytics.wetechfounders.workers.dev',
+    'localhost',
+  ];
+  const isServiceBinding = !publicHosts.includes(url.hostname);
+
   const origin = request.headers.get('Origin') || '';
   const referer = request.headers.get('Referer') || '';
   const isSameOrigin = origin.includes(url.hostname) || referer.includes(url.hostname) || !origin;
 
-  if (!isSameOrigin) {
+  if (!isSameOrigin && !isServiceBinding) {
     return new Response(JSON.stringify({ error: 'Forbidden' }), {
       status: 403,
       headers: { 'Content-Type': 'application/json' }

@@ -20,7 +20,7 @@ export function createMockEnv(overrides = {}) {
     KV_SESSIONS: createMockKV(),
     KV_SHOP_DATA: createMockKV(),
     R2_ANALYTICS: createMockR2(),
-    AI_ENGINE: createMockServiceBinding(),
+    ANALYTICS_ENGINE: createMockServiceBinding(),
     ...overrides,
   };
 }
@@ -107,15 +107,34 @@ export function createMockR2() {
 
 /**
  * Mock service binding.
+ * @param {object} [responseOverride] — optional { status, body } to return
  */
-export function createMockServiceBinding() {
+export function createMockServiceBinding(responseOverride = null) {
+  const calls = [];
   return {
     async fetch(urlOrRequest, init) {
-      return new Response(JSON.stringify({ mock: true }), {
+      const url = typeof urlOrRequest === 'string' ? urlOrRequest : urlOrRequest.url;
+      const method = init?.method || (typeof urlOrRequest === 'object' ? urlOrRequest.method : 'GET');
+      let reqBody = null;
+      if (init?.body) {
+        try { reqBody = JSON.parse(init.body); } catch { reqBody = init.body; }
+      } else if (typeof urlOrRequest === 'object' && urlOrRequest.body) {
+        try { reqBody = await urlOrRequest.clone().json(); } catch { reqBody = null; }
+      }
+      calls.push({ url, method, body: reqBody });
+
+      if (responseOverride) {
+        return new Response(
+          JSON.stringify(responseOverride.body || {}),
+          { status: responseOverride.status || 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ mock: true, success: true }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       });
     },
+    _calls: calls,
   };
 }
 

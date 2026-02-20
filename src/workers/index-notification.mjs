@@ -564,14 +564,17 @@ export default {
       }
 
       // AI Engine API routes — auth required for POST (write/generate), rate-limited for generation
+      // Service binding calls (from Shopify app) bypass public auth but still rate-limit
       if (url.pathname.startsWith('/api/ai/')) {
+        const isServiceCall = isServiceBindingOrAdmin(request, env);
         if (method === 'POST') {
-          if (!isAuthorizedAPIRequest(request, env)) {
+          if (!isServiceCall && !isAuthorizedAPIRequest(request, env)) {
             return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, request);
           }
-          // Rate limit AI generation endpoints (5 per hour)
+          // Rate limit AI generation endpoints (5 per hour per caller)
           if (url.pathname === '/api/ai/generate-forecasts' || url.pathname === '/api/ai/generate-rewrites') {
-            const rl = await checkRateLimit(env, 'ai-generate', 5, 3600);
+            const shopId = request.headers.get('X-Shop') || 'global';
+            const rl = await checkRateLimit(env, `ai-generate:${shopId}`, 5, 3600);
             if (!rl.allowed) {
               return jsonError(`Rate limited — try again in ${rl.retryAfter}s`, 429, request);
             }
@@ -582,7 +585,7 @@ export default {
 
       // Action tracking routes — auth required for POST (state mutations)
       if (url.pathname.startsWith('/api/actions/')) {
-        if (method === 'POST' && !isAuthorizedAPIRequest(request, env)) {
+        if (method === 'POST' && !isServiceBindingOrAdmin(request, env) && !isAuthorizedAPIRequest(request, env)) {
           return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, request);
         }
         return withCors(await handleActionRoutes(request, env), request);
@@ -598,7 +601,7 @@ export default {
         return await handleDataManagementRoutes(request, env, verifyAdminToken);
       }
 
-      // Dashboard action routes (no token — accessible from dashboard UI)
+      // Dashboard action routes (accessible from dashboard UI or service binding)
       if (url.pathname.startsWith('/dashboard/') && (method === 'POST' || method === 'GET') && url.pathname !== '/dashboard') {
         return withCors(await handleDashboardActions(request, env), request);
       }

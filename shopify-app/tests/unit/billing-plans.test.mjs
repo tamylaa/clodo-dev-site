@@ -69,17 +69,33 @@ describe('Billing Plans', () => {
       expect(PLANS.starter.features.patternDetection).toBe(false);
       expect(PLANS.starter.features.aiRecommendations).toBe(false);
       expect(PLANS.starter.features.predictiveTemplates).toBe(false);
+      expect(PLANS.starter.features.contentAudit).toBe(false);
+      expect(PLANS.starter.features.aiChat).toBe(false);
+      expect(PLANS.starter.features.contentRewrites).toBe(false);
+      expect(PLANS.starter.features.schemaGeneration).toBe(false);
+      expect(PLANS.starter.features.impactMeasurement).toBe(false);
+      expect(PLANS.starter.features.recommendationLifecycle).toBe(false);
     });
 
-    it('growth adds improvement tracking and AI', () => {
+    it('starter has PageSpeed (available to all plans)', () => {
+      expect(PLANS.starter.features.pageSpeed).toBe(true);
+    });
+
+    it('growth adds improvement tracking, AI, and Tier 1+2 features', () => {
       expect(PLANS.growth.features.improvementRecords).toBe(true);
       expect(PLANS.growth.features.patternDetection).toBe(true);
       expect(PLANS.growth.features.aiRecommendations).toBe(true);
+      expect(PLANS.growth.features.contentAudit).toBe(true);
+      expect(PLANS.growth.features.aiChat).toBe(true);
+      expect(PLANS.growth.features.contentRewrites).toBe(true);
+      expect(PLANS.growth.features.schemaGeneration).toBe(true);
     });
 
     it('growth lacks pro features', () => {
       expect(PLANS.growth.features.predictiveTemplates).toBe(false);
       expect(PLANS.growth.features.anomalyAlerts).toBe(false);
+      expect(PLANS.growth.features.impactMeasurement).toBe(false);
+      expect(PLANS.growth.features.recommendationLifecycle).toBe(false);
     });
 
     it('pro has all features', () => {
@@ -117,6 +133,12 @@ describe('Billing Plans', () => {
         expect(plan.limits.extractionsPerDay).toBeGreaterThan(0);
       }
     });
+
+    it('each plan has pageSpeedTestsPerDay limit', () => {
+      expect(PLANS.starter.limits.pageSpeedTestsPerDay).toBe(1);
+      expect(PLANS.growth.limits.pageSpeedTestsPerDay).toBe(5);
+      expect(PLANS.pro.limits.pageSpeedTestsPerDay).toBe(20);
+    });
   });
 
   describe('getPlan', () => {
@@ -136,13 +158,24 @@ describe('Billing Plans', () => {
   describe('hasFeature', () => {
     it('returns true when plan has feature', () => {
       expect(hasFeature('starter', 'healthScore')).toBe(true);
+      expect(hasFeature('starter', 'pageSpeed')).toBe(true);
       expect(hasFeature('growth', 'improvementRecords')).toBe(true);
+      expect(hasFeature('growth', 'contentAudit')).toBe(true);
+      expect(hasFeature('growth', 'aiChat')).toBe(true);
+      expect(hasFeature('growth', 'contentRewrites')).toBe(true);
+      expect(hasFeature('growth', 'schemaGeneration')).toBe(true);
       expect(hasFeature('pro', 'predictiveTemplates')).toBe(true);
+      expect(hasFeature('pro', 'impactMeasurement')).toBe(true);
+      expect(hasFeature('pro', 'recommendationLifecycle')).toBe(true);
     });
 
     it('returns false when plan lacks feature', () => {
       expect(hasFeature('starter', 'improvementRecords')).toBe(false);
+      expect(hasFeature('starter', 'contentAudit')).toBe(false);
+      expect(hasFeature('starter', 'aiChat')).toBe(false);
       expect(hasFeature('growth', 'predictiveTemplates')).toBe(false);
+      expect(hasFeature('growth', 'impactMeasurement')).toBe(false);
+      expect(hasFeature('growth', 'recommendationLifecycle')).toBe(false);
     });
 
     it('returns false for unknown plan', () => {
@@ -172,10 +205,17 @@ describe('Billing Plans', () => {
   describe('FEATURE_MINIMUM_PLAN', () => {
     it('maps features to minimum required plan', () => {
       expect(FEATURE_MINIMUM_PLAN.healthScore).toBe('starter');
+      expect(FEATURE_MINIMUM_PLAN.pageSpeed).toBe('starter');
       expect(FEATURE_MINIMUM_PLAN.improvementRecords).toBe('growth');
       expect(FEATURE_MINIMUM_PLAN.aiRecommendations).toBe('growth');
+      expect(FEATURE_MINIMUM_PLAN.contentAudit).toBe('growth');
+      expect(FEATURE_MINIMUM_PLAN.aiChat).toBe('growth');
+      expect(FEATURE_MINIMUM_PLAN.contentRewrites).toBe('growth');
+      expect(FEATURE_MINIMUM_PLAN.schemaGeneration).toBe('growth');
       expect(FEATURE_MINIMUM_PLAN.anomalyAlerts).toBe('pro');
       expect(FEATURE_MINIMUM_PLAN.predictiveTemplates).toBe('pro');
+      expect(FEATURE_MINIMUM_PLAN.impactMeasurement).toBe('pro');
+      expect(FEATURE_MINIMUM_PLAN.recommendationLifecycle).toBe('pro');
     });
 
     it('does not include unimplemented features', () => {
@@ -186,8 +226,8 @@ describe('Billing Plans', () => {
       expect(FEATURE_MINIMUM_PLAN.advancedExport).toBeUndefined();
     });
 
-    it('only contains implemented features (9 total)', () => {
-      expect(Object.keys(FEATURE_MINIMUM_PLAN)).toHaveLength(9);
+    it('contains all 16 implemented features', () => {
+      expect(Object.keys(FEATURE_MINIMUM_PLAN)).toHaveLength(16);
     });
   });
 

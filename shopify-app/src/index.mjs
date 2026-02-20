@@ -260,7 +260,7 @@ function renderPrivacyPolicy(env) {
 <p>If you connect Google Search Console, we also access your site's search performance data (clicks, impressions, average position, queries).</p>
 
 <h2>How we use your data</h2>
-<p>We use your store data exclusively to generate SEO health scores, identify optimization opportunities, and track the impact of content changes over time. We do not sell, share, or use your data for advertising purposes.</p>
+<p>We use your store data exclusively to generate SEO health scores, identify optimization opportunities, generate AI-powered content improvements, test page performance, generate schema markup, and track the impact of content changes over time. Product and page content may be sent to AI providers (Anthropic, OpenAI) for analysis — this data is processed but not stored by AI providers. We do not sell, share, or use your data for advertising purposes.</p>
 
 <h2>Data storage and retention</h2>
 <p>Your data is stored on Cloudflare's global network (Workers KV and R2) and is encrypted at rest. Data is retained for the duration of your subscription plus 30 days after cancellation. You can request immediate deletion at any time.</p>
@@ -289,7 +289,7 @@ function renderTermsOfService(env) {
 <p>Last updated: ${new Date().toISOString().split('T')[0]}</p>
 
 <h2>Service description</h2>
-<p>${APP_NAME} is a Shopify app that analyzes your store's SEO health, tracks content changes, and provides AI-powered recommendations to improve your search visibility.</p>
+<p>${APP_NAME} is a Shopify app that provides comprehensive SEO optimization including: health scoring, deep page crawling audits, AI-powered content rewrites, Core Web Vitals testing, JSON-LD schema generation, conversational AI SEO assistant, recommendation tracking with impact measurement, and Google Search Console integration.</p>
 
 <h2>Subscription and billing</h2>
 <p>The app offers three plans: ${planPricingSummary()}. All plans include a ${TRIAL_DAYS}-day free trial. Billing is handled through Shopify's recurring charge system. You can cancel at any time through the Shopify admin.</p>

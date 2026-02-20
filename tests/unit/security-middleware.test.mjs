@@ -212,8 +212,8 @@ describe('Rate limiting on AI generation', () => {
       }
     });
 
-    // Pre-load the rate limit KV with count at max
-    store.set('ratelimit:ai-generate', JSON.stringify({ count: 5, windowStart: Date.now() }));
+    // Pre-load the rate limit KV with count at max (key is per-shop, defaults to "global")
+    store.set('ratelimit:ai-generate:global', JSON.stringify({ count: 5, windowStart: Date.now() }));
 
     const request = makeRequest('/api/ai/generate-forecasts', {
       method: 'POST',

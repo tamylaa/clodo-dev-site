@@ -10,6 +10,16 @@
  * POST /shopify/api/settings      → update settings
  * GET  /shopify/api/changes       → recent content change log
  * POST /shopify/api/extract       → trigger manual data extraction
+ * POST /shopify/api/content-audit → deep crawl of product/page URLs
+ * POST /shopify/api/ai-chat       → conversational AI about SEO data
+ * POST /shopify/api/pagespeed     → PageSpeed / Core Web Vitals test
+ * GET  /shopify/api/content-rewrites          → stored AI content rewrites
+ * POST /shopify/api/content-rewrites/generate → trigger AI rewrite generation
+ * POST /shopify/api/content-rewrites/approve  → approve a rewrite
+ * POST /shopify/api/content-rewrites/reject   → reject a rewrite
+ * POST /shopify/api/schema-generate           → AI JSON-LD schema generation
+ * POST /shopify/api/recommendations/:id/:action → lifecycle (start/complete/dismiss)
+ * GET  /shopify/api/impact        → impact measurement + effectiveness data
  */
 
 import { requireAuthWithRateLimit } from '../auth/middleware.mjs';
@@ -55,6 +65,9 @@ function matchRoute(method, path) {
     if (path === '/connect-gsc')  return getConnectGsc;
     if (path === '/templates')    return requireFeature('predictiveTemplates', getTemplates);
     if (path === '/checklist')    return requireFeature('predictiveTemplates', getChecklist);
+    // Tier 1 & 2: New capability routes
+    if (path === '/content-rewrites')  return requireFeature('contentRewrites', getContentRewrites);
+    if (path === '/impact')            return requireFeature('impactMeasurement', getImpact);
   }
   if (method === 'POST') {
     if (path === '/settings')               return postSettings;
@@ -66,6 +79,22 @@ function matchRoute(method, path) {
     if (path === '/onboarding/reset')       return postOnboardingReset;
     if (path === '/connect-gsc')            return postConnectGsc;
     if (path === '/checklist/evaluate')     return requireFeature('predictiveTemplates', postChecklistEvaluate);
+    // Tier 1: Content Audit — deep crawl product/page HTML
+    if (path === '/content-audit')          return requireFeature('contentAudit', postContentAudit);
+    // Tier 1: Conversational AI
+    if (path === '/ai-chat')               return requireFeature('aiChat', postAiChat);
+    // Tier 1: PageSpeed / Core Web Vitals
+    if (path === '/pagespeed')             return postPageSpeed;
+    // Tier 2: Content Rewrites
+    if (path === '/content-rewrites/generate') return requireFeature('contentRewrites', postGenerateRewrites);
+    if (path === '/content-rewrites/approve')  return requireFeature('contentRewrites', postApproveRewrite);
+    if (path === '/content-rewrites/reject')   return requireFeature('contentRewrites', postRejectRewrite);
+    // Tier 2: AI Schema Generation
+    if (path === '/schema-generate')        return requireFeature('schemaGeneration', postSchemaGenerate);
+    // Tier 2: Recommendation Lifecycle
+    if (path.match(/^\/recommendations\/[^/]+\/(start|complete|dismiss)$/)) {
+      return requireFeature('recommendationLifecycle', postRecommendationAction);
+    }
   }
   return null;
 }
@@ -575,6 +604,541 @@ function safeJson(raw, fallback = null) {
   try { return JSON.parse(raw); } catch { return fallback; }
 }
 
+/* ─── Service Binding Helper ──────────────────────────────── */
+
+/**
+ * Make a request to the backend analytics engine via service binding.
+ * @param {object} env
+ * @param {string} path - e.g. '/dashboard/crawl-content'
+ * @param {object} [options]
+ * @param {string} [options.method='POST']
+ * @param {object} [options.body]
+ * @param {object} [options.headers]
+ * @returns {Promise<object>} parsed JSON response
+ */
+async function analyticsRequest(env, path, options = {}) {
+  if (!env.ANALYTICS_ENGINE) {
+    throw new Error('Analytics engine not available');
+  }
+  const { method = 'POST', body, headers = {} } = options;
+  const reqInit = {
+    method,
+    headers: { 'Content-Type': 'application/json', ...headers },
+  };
+  if (body && method !== 'GET') {
+    reqInit.body = JSON.stringify(body);
+  }
+  const resp = await env.ANALYTICS_ENGINE.fetch(
+    new Request(`https://internal${path}`, reqInit)
+  );
+  if (!resp.ok) {
+    const errBody = await resp.text().catch(() => '');
+    throw new Error(`Analytics engine error ${resp.status}: ${errBody}`);
+  }
+  return resp.json();
+}
+
+/* ─── Tier 1: Content Audit (Deep Crawl) ──────────────────── */
+
+/**
+ * POST /content-audit — Crawl the shop's storefront product/page URLs
+ * for deep SEO analysis (H1, schema, readability, alt text, etc.)
+ */
+async function postContentAudit(request, env, ctx, auth) {
+  const { shop } = auth;
+
+  // Build URLs from stored shop data
+  const shopifyRaw = await env.KV_SHOP_DATA.get(shopKey(shop, 'shopify-data'));
+  const shopifyData = safeJson(shopifyRaw);
+  if (!shopifyData) {
+    return errorResponse('No shop data available. Run an extraction first.', 400);
+  }
+
+  const urls = [];
+  const shopDomain = shop.replace('.myshopify.com', '');
+  const baseUrl = `https://${shop}`;
+
+  // Product URLs
+  (shopifyData.products || []).slice(0, 20).forEach(p => {
+    if (p.handle) urls.push(`${baseUrl}/products/${p.handle}`);
+  });
+
+  // Page URLs
+  (shopifyData.pages || []).slice(0, 10).forEach(p => {
+    if (p.handle) urls.push(`${baseUrl}/pages/${p.handle}`);
+  });
+
+  if (urls.length === 0) {
+    return errorResponse('No product or page URLs found to audit', 400);
+  }
+
+  try {
+    const result = await analyticsRequest(env, '/dashboard/crawl-content', {
+      body: { urls },
+    });
+
+    // Store the audit result per-shop
+    await env.KV_SHOP_DATA.put(
+      shopKey(shop, 'content-audit'),
+      JSON.stringify({ ...result, auditedAt: new Date().toISOString() }),
+      { expirationTtl: KV_TTL.ANALYTICS_DATA }
+    );
+
+    return jsonResponse(result);
+  } catch (err) {
+    console.error(`[content-audit] Failed for ${shop}:`, err.message);
+    return errorResponse('Content audit failed: ' + err.message, 502);
+  }
+}
+
+/* ─── Tier 1: Conversational AI ───────────────────────────── */
+
+/**
+ * POST /ai-chat — Ask questions about your shop's SEO data.
+ * Injects shop-specific context so the AI has relevant data.
+ */
+async function postAiChat(request, env, ctx, auth) {
+  const { shop } = auth;
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return errorResponse('Invalid JSON body', 400);
+  }
+
+  if (!body.message || typeof body.message !== 'string') {
+    return errorResponse('message is required', 400);
+  }
+
+  // Build shop-specific context for the AI
+  const [analyticsRaw, shopifyRaw, auditRaw] = await Promise.all([
+    env.KV_SHOP_DATA.get(shopKey(shop, 'analytics-data')),
+    env.KV_SHOP_DATA.get(shopKey(shop, 'shopify-data')),
+    env.KV_SHOP_DATA.get(shopKey(shop, 'content-audit')),
+  ]);
+
+  const analytics = safeJson(analyticsRaw);
+  const shopifyData = safeJson(shopifyRaw);
+  const contentAudit = safeJson(auditRaw);
+
+  // Build rich context about the shop for the AI
+  const shopContext = {
+    shop,
+    totalProducts: shopifyData?.products?.length || 0,
+    totalPages: shopifyData?.pages?.length || 0,
+    healthScore: analytics?.healthScore || null,
+    recommendations: (analytics?.recommendations || []).slice(0, 10).map(r => ({
+      title: r.title, category: r.category, priority: r.priority, status: r.status,
+    })),
+    contentAuditSummary: contentAudit ? {
+      pagesAnalyzed: contentAudit.pagesAnalyzed,
+      totalIssues: contentAudit.totalIssues,
+    } : null,
+    productSamples: (shopifyData?.products || []).slice(0, 5).map(p => ({
+      title: p.title,
+      handle: p.handle,
+      hasSeoTitle: !!(p.metafields_global_title_tag),
+      hasSeoDesc: !!(p.metafields_global_description_tag),
+      imageCount: (p.images || []).length,
+      missingAlts: (p.images || []).filter(i => !i.alt).length,
+    })),
+  };
+
+  try {
+    const result = await analyticsRequest(env, '/api/ai/chat', {
+      body: {
+        message: body.message,
+        history: body.history || [],
+        // Inject shop context so the AI engine can reason about this specific store
+        shopContext,
+      },
+      headers: { 'X-Shop': shop },
+    });
+
+    return jsonResponse(result);
+  } catch (err) {
+    console.error(`[ai-chat] Failed for ${shop}:`, err.message);
+    return errorResponse('AI chat failed: ' + err.message, 502);
+  }
+}
+
+/* ─── Tier 1: PageSpeed / Core Web Vitals ─────────────────── */
+
+/**
+ * POST /pagespeed — Run Google PageSpeed Insights on shop URLs.
+ * Available to all plans (Starter gets 1/day, Pro gets 20/day).
+ */
+async function postPageSpeed(request, env, ctx, auth) {
+  const { shop } = auth;
+  const billing = auth.billing;
+
+  // Check daily limit
+  const today = new Date().toISOString().slice(0, 10);
+  const counterKey = shopKey(shop, `pagespeed-tests:${today}`);
+  const countRaw = await env.KV_SHOP_DATA.get(counterKey);
+  const count = parseInt(countRaw || '0', 10);
+  const maxTests = billing.limits.pageSpeedTestsPerDay || 1;
+
+  if (count >= maxTests) {
+    return jsonResponse({
+      error: 'Daily PageSpeed test limit reached',
+      limit: maxTests,
+      used: count,
+      plan: billing.planId,
+    }, 429);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    body = {};
+  }
+
+  // Build URLs to test
+  let urls = body.urls || [];
+  if (urls.length === 0) {
+    const shopifyRaw = await env.KV_SHOP_DATA.get(shopKey(shop, 'shopify-data'));
+    const shopifyData = safeJson(shopifyRaw);
+    const baseUrl = `https://${shop}`;
+    urls = [baseUrl]; // Always test homepage
+    (shopifyData?.products || []).slice(0, 4).forEach(p => {
+      if (p.handle) urls.push(`${baseUrl}/products/${p.handle}`);
+    });
+  }
+
+  // Cap URLs based on plan
+  const maxUrls = billing.planId === 'pro' ? 10 : billing.planId === 'growth' ? 5 : 3;
+  urls = urls.slice(0, maxUrls);
+
+  try {
+    const result = await analyticsRequest(env, '/dashboard/pagespeed-test', {
+      body: { urls, strategy: body.strategy || 'mobile' },
+    });
+
+    // Increment daily counter
+    await env.KV_SHOP_DATA.put(counterKey, String(count + 1), { expirationTtl: 86400 });
+
+    // Store result per-shop
+    await env.KV_SHOP_DATA.put(
+      shopKey(shop, 'pagespeed-data'),
+      JSON.stringify({ ...result, testedAt: new Date().toISOString() }),
+      { expirationTtl: KV_TTL.ANALYTICS_DATA }
+    );
+
+    return jsonResponse(result);
+  } catch (err) {
+    console.error(`[pagespeed] Failed for ${shop}:`, err.message);
+    return errorResponse('PageSpeed test failed: ' + err.message, 502);
+  }
+}
+
+/* ─── Tier 2: Content Rewrites ────────────────────────────── */
+
+/**
+ * GET /content-rewrites — Get stored AI content rewrite suggestions.
+ */
+async function getContentRewrites(request, env, ctx, auth) {
+  const raw = await env.KV_SHOP_DATA.get(shopKey(auth.shop, 'content-rewrites'));
+  const data = safeJson(raw, { rewrites: [] });
+  return jsonResponse(data);
+}
+
+/**
+ * POST /content-rewrites/generate — Generate AI title/description rewrites
+ * based on content audit data. Requires running content audit first.
+ */
+async function postGenerateRewrites(request, env, ctx, auth) {
+  const { shop } = auth;
+
+  // Need content audit data to generate rewrites from
+  const auditRaw = await env.KV_SHOP_DATA.get(shopKey(shop, 'content-audit'));
+  const shopifyRaw = await env.KV_SHOP_DATA.get(shopKey(shop, 'shopify-data'));
+  const shopifyData = safeJson(shopifyRaw);
+  const auditData = safeJson(auditRaw);
+
+  // Build pages data from shopify products for rewriting
+  const pages = (shopifyData?.products || []).slice(0, 20).map(p => ({
+    url: `https://${shop}/products/${p.handle}`,
+    title: p.metafields_global_title_tag || p.title || '',
+    description: p.metafields_global_description_tag || '',
+    wordCount: (p.body_html || '').replace(/<[^>]+>/g, ' ').trim().split(/\s+/).length,
+    // Include audit data if available
+    ...(auditData?.pages?.find(a => a.url?.includes(p.handle)) || {}),
+  }));
+
+  if (pages.length === 0) {
+    return errorResponse('No products available for rewriting', 400);
+  }
+
+  try {
+    const result = await analyticsRequest(env, '/api/ai/generate-rewrites', {
+      body: { pages },
+      headers: { 'X-Shop': shop },
+    });
+
+    // Store rewrites per-shop
+    if (result.rewrites && result.rewrites.length > 0) {
+      await env.KV_SHOP_DATA.put(
+        shopKey(shop, 'content-rewrites'),
+        JSON.stringify({ rewrites: result.rewrites, generatedAt: new Date().toISOString() }),
+        { expirationTtl: KV_TTL.ANALYTICS_DATA }
+      );
+    }
+
+    return jsonResponse(result);
+  } catch (err) {
+    console.error(`[content-rewrites] Failed for ${shop}:`, err.message);
+    return errorResponse('Rewrite generation failed: ' + err.message, 502);
+  }
+}
+
+/**
+ * POST /content-rewrites/approve — Approve a content rewrite.
+ */
+async function postApproveRewrite(request, env, ctx, auth) {
+  let body;
+  try { body = await request.json(); } catch { return errorResponse('Invalid JSON', 400); }
+  if (!body.rewriteId) return errorResponse('rewriteId is required', 400);
+
+  const raw = await env.KV_SHOP_DATA.get(shopKey(auth.shop, 'content-rewrites'));
+  const data = safeJson(raw, { rewrites: [] });
+  const idx = data.rewrites.findIndex(r => r.id === body.rewriteId);
+  if (idx === -1) return errorResponse('Rewrite not found', 404);
+
+  data.rewrites[idx].status = 'approved';
+  data.rewrites[idx].approvedAt = new Date().toISOString();
+  await env.KV_SHOP_DATA.put(shopKey(auth.shop, 'content-rewrites'), JSON.stringify(data), { expirationTtl: KV_TTL.ANALYTICS_DATA });
+
+  return jsonResponse({ success: true, message: 'Rewrite approved' });
+}
+
+/**
+ * POST /content-rewrites/reject — Reject a content rewrite with optional feedback.
+ */
+async function postRejectRewrite(request, env, ctx, auth) {
+  let body;
+  try { body = await request.json(); } catch { return errorResponse('Invalid JSON', 400); }
+  if (!body.rewriteId) return errorResponse('rewriteId is required', 400);
+
+  const raw = await env.KV_SHOP_DATA.get(shopKey(auth.shop, 'content-rewrites'));
+  const data = safeJson(raw, { rewrites: [] });
+  const idx = data.rewrites.findIndex(r => r.id === body.rewriteId);
+  if (idx === -1) return errorResponse('Rewrite not found', 404);
+
+  data.rewrites[idx].status = 'rejected';
+  data.rewrites[idx].rejectedAt = new Date().toISOString();
+  if (body.feedback) data.rewrites[idx].rejectionFeedback = body.feedback;
+  await env.KV_SHOP_DATA.put(shopKey(auth.shop, 'content-rewrites'), JSON.stringify(data), { expirationTtl: KV_TTL.ANALYTICS_DATA });
+
+  return jsonResponse({ success: true, message: 'Rewrite rejected' });
+}
+
+/* ─── Tier 2: AI Schema Generation ────────────────────────── */
+
+/**
+ * POST /schema-generate — Generate ready-to-paste JSON-LD schema markup
+ * (Product, FAQ, HowTo) for the shop's pages/products.
+ */
+async function postSchemaGenerate(request, env, ctx, auth) {
+  const { shop } = auth;
+
+  let body;
+  try { body = await request.json(); } catch { body = {}; }
+
+  // Build page data for schema generation
+  const shopifyRaw = await env.KV_SHOP_DATA.get(shopKey(shop, 'shopify-data'));
+  const shopifyData = safeJson(shopifyRaw);
+
+  const pages = (body.productHandles || []).map(handle => {
+    const product = (shopifyData?.products || []).find(p => p.handle === handle);
+    if (!product) return null;
+    return {
+      url: `https://${shop}/products/${product.handle}`,
+      title: product.metafields_global_title_tag || product.title || '',
+      description: product.metafields_global_description_tag || '',
+      body: (product.body_html || '').replace(/<[^>]+>/g, ' ').trim().slice(0, 500),
+      type: 'product',
+      productData: {
+        name: product.title,
+        price: product.variants?.[0]?.price || '',
+        currency: 'USD',
+        images: (product.images || []).map(i => i.src),
+        sku: product.variants?.[0]?.sku || '',
+        availability: product.status === 'active' ? 'InStock' : 'OutOfStock',
+      },
+    };
+  }).filter(Boolean);
+
+  // If no specific products requested, use top products without schema
+  if (pages.length === 0) {
+    (shopifyData?.products || []).slice(0, 5).forEach(product => {
+      pages.push({
+        url: `https://${shop}/products/${product.handle}`,
+        title: product.metafields_global_title_tag || product.title || '',
+        description: product.metafields_global_description_tag || '',
+        body: (product.body_html || '').replace(/<[^>]+>/g, ' ').trim().slice(0, 500),
+        type: 'product',
+        productData: {
+          name: product.title,
+          price: product.variants?.[0]?.price || '',
+          currency: 'USD',
+          images: (product.images || []).map(i => i.src),
+          sku: product.variants?.[0]?.sku || '',
+          availability: product.status === 'active' ? 'InStock' : 'OutOfStock',
+        },
+      });
+    });
+  }
+
+  if (pages.length === 0) {
+    return errorResponse('No products available for schema generation', 400);
+  }
+
+  try {
+    const result = await analyticsRequest(env, '/api/ai/generate-schema', {
+      body: { pages, schemaTypes: body.schemaTypes || ['Product'], enhance: true },
+      headers: { 'X-Shop': shop },
+    });
+
+    // Store schemas per-shop
+    if (result.success) {
+      await env.KV_SHOP_DATA.put(
+        shopKey(shop, 'generated-schemas'),
+        JSON.stringify({ ...result, generatedAt: new Date().toISOString() }),
+        { expirationTtl: KV_TTL.ANALYTICS_DATA }
+      );
+    }
+
+    return jsonResponse(result);
+  } catch (err) {
+    console.error(`[schema-generate] Failed for ${shop}:`, err.message);
+    return errorResponse('Schema generation failed: ' + err.message, 502);
+  }
+}
+
+/* ─── Tier 2: Recommendation Lifecycle ────────────────────── */
+
+/**
+ * POST /recommendations/:id/:action — Start, complete, or dismiss a recommendation.
+ * Actions: start, complete, dismiss
+ */
+async function postRecommendationAction(request, env, ctx, auth) {
+  const { shop } = auth;
+  const url = new URL(request.url);
+  const path = url.pathname.replace('/shopify/api', '');
+  const match = path.match(/^\/recommendations\/([^/]+)\/(start|complete|dismiss)$/);
+  if (!match) return errorResponse('Invalid recommendation action', 400);
+
+  const [, recId, action] = match;
+
+  let body;
+  try { body = await request.json(); } catch { body = {}; }
+
+  // Load current recommendations from analytics data
+  const analyticsRaw = await env.KV_SHOP_DATA.get(shopKey(shop, 'analytics-data'));
+  const analytics = safeJson(analyticsRaw);
+  const recommendations = analytics?.recommendations || [];
+  const rec = recommendations.find(r => r.id === recId);
+
+  if (!rec) {
+    return errorResponse('Recommendation not found', 404);
+  }
+
+  // Update recommendation status
+  const now = new Date().toISOString();
+  switch (action) {
+    case 'start':
+      rec.status = 'in-progress';
+      rec.startedAt = now;
+      // Capture baseline metrics for impact measurement
+      rec.baseline = {
+        healthScore: analytics?.healthScore?.score || null,
+        timestamp: now,
+      };
+      break;
+    case 'complete':
+      rec.status = 'completed';
+      rec.completedAt = now;
+      rec.completionNote = body.note || '';
+      break;
+    case 'dismiss':
+      rec.status = 'dismissed';
+      rec.dismissedAt = now;
+      rec.dismissReason = body.reason || '';
+      break;
+  }
+
+  // Save back
+  analytics.recommendations = recommendations;
+  await env.KV_SHOP_DATA.put(
+    shopKey(shop, 'analytics-data'),
+    JSON.stringify(analytics),
+    { expirationTtl: KV_TTL.ANALYTICS_DATA }
+  );
+
+  // Track in the lifecycle log
+  const logKey = shopKey(shop, 'recommendation-log');
+  const logRaw = await env.KV_SHOP_DATA.get(logKey);
+  const log = safeJson(logRaw, []);
+  log.push({ recId, action, timestamp: now, note: body.note || body.reason || '' });
+  await env.KV_SHOP_DATA.put(logKey, JSON.stringify(log.slice(-200)), { expirationTtl: KV_TTL.PERSISTENT });
+
+  return jsonResponse({ success: true, recommendation: rec, action });
+}
+
+/* ─── Tier 2: Impact Measurement ──────────────────────────── */
+
+/**
+ * GET /impact — Get impact measurement data showing before/after
+ * results for completed recommendations.
+ */
+async function getImpact(request, env, ctx, auth) {
+  const { shop } = auth;
+
+  const [analyticsRaw, logRaw] = await Promise.all([
+    env.KV_SHOP_DATA.get(shopKey(shop, 'analytics-data')),
+    env.KV_SHOP_DATA.get(shopKey(shop, 'recommendation-log')),
+  ]);
+
+  const analytics = safeJson(analyticsRaw);
+  const log = safeJson(logRaw, []);
+
+  const recommendations = analytics?.recommendations || [];
+  const completed = recommendations.filter(r => r.status === 'completed');
+  const inProgress = recommendations.filter(r => r.status === 'in-progress');
+  const dismissed = recommendations.filter(r => r.status === 'dismissed');
+
+  // Calculate impact for completed recommendations
+  const impacts = completed.map(rec => {
+    const baselineScore = rec.baseline?.healthScore || 0;
+    const currentScore = analytics?.healthScore?.score || 0;
+    return {
+      id: rec.id,
+      title: rec.title,
+      category: rec.category,
+      completedAt: rec.completedAt,
+      baselineScore,
+      currentScore,
+      scoreDelta: currentScore - baselineScore,
+    };
+  });
+
+  return jsonResponse({
+    summary: {
+      totalRecommendations: recommendations.length,
+      completed: completed.length,
+      inProgress: inProgress.length,
+      dismissed: dismissed.length,
+      pending: recommendations.filter(r => !r.status || r.status === 'active').length,
+    },
+    impacts,
+    recentActions: log.slice(-20).reverse(),
+    currentHealthScore: analytics?.healthScore?.score || 0,
+  });
+}
+
 /* ─── Predictive Templates routes ─────────────────────────── */
 
 async function getTemplates(request, env, ctx, auth) {
@@ -957,4 +1521,10 @@ async function postOnboardingReset(request, env, ctx, auth) {
   return jsonResponse(result);
 }
 
-export { matchRoute, computeHealthScore, extractTopOpportunities, scoreProduct, refreshShopData, handleGscCallback };
+export {
+  matchRoute, computeHealthScore, extractTopOpportunities, scoreProduct,
+  refreshShopData, handleGscCallback, analyticsRequest,
+  postContentAudit, postAiChat, postPageSpeed, getContentRewrites,
+  postGenerateRewrites, postApproveRewrite, postRejectRewrite,
+  postSchemaGenerate, postRecommendationAction, getImpact,
+};

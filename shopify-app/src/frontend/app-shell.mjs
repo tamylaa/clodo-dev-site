@@ -31,7 +31,12 @@ export function renderAppShell(shop, env) {
     <nav class="app-nav">
       <button class="nav-btn active" data-page="dashboard">Dashboard</button>
       <button class="nav-btn" data-page="products">Products</button>
-      <button class="nav-btn" data-page="improvements">Improvements</button>
+      <button class="nav-btn" data-page="audit">SEO Audit</button>
+      <button class="nav-btn" data-page="pagespeed">PageSpeed</button>
+      <button class="nav-btn" data-page="ai-chat">AI Chat</button>
+      <button class="nav-btn" data-page="rewrites">Rewrites</button>
+      <button class="nav-btn" data-page="schema">Schema</button>
+      <button class="nav-btn" data-page="improvements">History</button>
       <button class="nav-btn" data-page="settings">Settings</button>
     </nav>
     <main id="page-content" class="page-content">
@@ -93,6 +98,8 @@ function appStyles() {
       margin-bottom: var(--p-space-5);
       border-bottom: 1px solid var(--p-color-border);
       padding-bottom: var(--p-space-3);
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
     }
     .nav-btn {
       padding: var(--p-space-2) var(--p-space-4);
@@ -104,6 +111,7 @@ function appStyles() {
       cursor: pointer;
       border-radius: var(--p-radius);
       transition: all 0.15s;
+      white-space: nowrap;
     }
     .nav-btn:hover { background: var(--p-color-bg); }
     .nav-btn.active {
@@ -264,6 +272,137 @@ function appStyles() {
       display: flex; justify-content: center;
       gap: var(--p-space-2); margin-top: var(--p-space-4);
     }
+
+    /* AI Chat */
+    .chat-container {
+      display: flex; flex-direction: column; height: 500px;
+    }
+    .chat-messages {
+      flex: 1; overflow-y: auto; padding: var(--p-space-3);
+      border: 1px solid var(--p-color-border); border-radius: var(--p-radius);
+      margin-bottom: var(--p-space-3); background: var(--p-color-bg);
+    }
+    .chat-msg { margin-bottom: var(--p-space-3); }
+    .chat-msg.user { text-align: right; }
+    .chat-msg .msg-bubble {
+      display: inline-block; padding: var(--p-space-2) var(--p-space-3);
+      border-radius: 12px; max-width: 80%; text-align: left;
+      font-size: 0.875rem; line-height: 1.5;
+    }
+    .chat-msg.user .msg-bubble {
+      background: var(--p-color-primary); color: white;
+    }
+    .chat-msg.ai .msg-bubble {
+      background: var(--p-color-bg-surface); border: 1px solid var(--p-color-border);
+    }
+    .chat-input-row {
+      display: flex; gap: var(--p-space-2);
+    }
+    .chat-input {
+      flex: 1; padding: var(--p-space-2) var(--p-space-3);
+      border: 1px solid var(--p-color-border); border-radius: var(--p-radius);
+      font-size: 0.875rem; font-family: var(--p-font);
+    }
+
+    /* Audit results */
+    .audit-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: var(--p-space-3);
+    }
+    .audit-page-card {
+      border: 1px solid var(--p-color-border); border-radius: var(--p-radius);
+      padding: var(--p-space-3); background: var(--p-color-bg-surface);
+    }
+    .audit-page-card h4 {
+      font-size: 0.8125rem; margin-bottom: var(--p-space-2);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .issue-tag {
+      display: inline-block; font-size: 0.6875rem; padding: 2px 6px;
+      border-radius: 4px; margin: 2px; font-weight: 500;
+    }
+    .issue-critical { background: #fce4e4; color: var(--p-color-critical); }
+    .issue-warning { background: #fef3cd; color: var(--p-color-warning); }
+    .issue-info { background: #e8f5e9; color: var(--p-color-success); }
+
+    /* PageSpeed */
+    .cwv-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: var(--p-space-3); margin-top: var(--p-space-3);
+    }
+    .cwv-metric {
+      text-align: center; padding: var(--p-space-3);
+      border-radius: var(--p-radius); background: var(--p-color-bg);
+    }
+    .cwv-value { font-size: 1.5rem; font-weight: 700; }
+    .cwv-label { font-size: 0.75rem; color: var(--p-color-text-subdued); margin-top: 4px; }
+
+    /* Rewrites */
+    .rewrite-card {
+      border: 1px solid var(--p-color-border); border-radius: var(--p-radius);
+      padding: var(--p-space-4); margin-bottom: var(--p-space-3);
+    }
+    .rewrite-diff { display: grid; grid-template-columns: 1fr 1fr; gap: var(--p-space-3); margin: var(--p-space-3) 0; }
+    .diff-before, .diff-after {
+      padding: var(--p-space-2); border-radius: var(--p-radius); font-size: 0.8125rem;
+    }
+    .diff-before { background: #fce4e4; }
+    .diff-after { background: #e8f5e9; }
+    .rewrite-actions { display: flex; gap: var(--p-space-2); }
+
+    /* Schema */
+    .schema-output {
+      background: #1e1e1e; color: #d4d4d4; padding: var(--p-space-4);
+      border-radius: var(--p-radius); font-family: 'Consolas', 'Monaco', monospace;
+      font-size: 0.8125rem; overflow-x: auto; white-space: pre-wrap;
+      max-height: 400px; overflow-y: auto;
+    }
+
+    /* Impact / Lifecycle */
+    .impact-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: var(--p-space-3); margin-bottom: var(--p-space-4);
+    }
+    .impact-metric {
+      text-align: center; padding: var(--p-space-4);
+      background: var(--p-color-bg-surface); border: 1px solid var(--p-color-border);
+      border-radius: var(--p-radius);
+    }
+    .impact-metric .metric-value {
+      font-size: 1.75rem; font-weight: 700; color: var(--p-color-primary);
+    }
+    .impact-metric .metric-label {
+      font-size: 0.75rem; color: var(--p-color-text-subdued); margin-top: 4px;
+    }
+
+    /* Recommendation cards (lifecycle) */
+    .rec-card {
+      border: 1px solid var(--p-color-border); border-radius: var(--p-radius);
+      padding: var(--p-space-3); margin-bottom: var(--p-space-2);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .rec-card .rec-info { flex: 1; }
+    .rec-card .rec-actions { display: flex; gap: var(--p-space-2); }
+    .status-badge {
+      font-size: 0.6875rem; font-weight: 600; padding: 2px 8px;
+      border-radius: 10px; display: inline-block; margin-left: var(--p-space-2);
+    }
+    .status-active { background: #e3f2fd; color: #1565c0; }
+    .status-in-progress { background: #fff3e0; color: #e65100; }
+    .status-completed { background: #e8f5e9; color: #2e7d32; }
+    .status-dismissed { background: #f5f5f5; color: #757575; }
+
+    /* Tab bar for sub-navigation */
+    .tab-bar {
+      display: flex; gap: var(--p-space-2); margin-bottom: var(--p-space-4);
+      border-bottom: 1px solid var(--p-color-border); padding-bottom: var(--p-space-2);
+    }
+    .tab-btn {
+      padding: var(--p-space-2) var(--p-space-3); border: none;
+      background: none; cursor: pointer; font-size: 0.8125rem;
+      color: var(--p-color-text-subdued); border-bottom: 2px solid transparent;
+    }
+    .tab-btn.active { color: var(--p-color-primary); border-bottom-color: var(--p-color-primary); }
   `;
 }
 
@@ -355,6 +494,11 @@ function appScript(shop) {
       switch (page) {
         case 'dashboard':    loadDashboard(); break;
         case 'products':     loadProducts(); break;
+        case 'audit':        loadAudit(); break;
+        case 'pagespeed':    loadPageSpeed(); break;
+        case 'ai-chat':      loadAiChat(); break;
+        case 'rewrites':     loadRewrites(); break;
+        case 'schema':       loadSchema(); break;
         case 'improvements': loadImprovements(); break;
         case 'settings':     loadSettings(); break;
       }
@@ -418,6 +562,48 @@ function appScript(shop) {
         html += '<p class="empty-state">No opportunities detected yet. Data will appear after first extraction.</p>';
       }
       html += '</div>';
+
+      // AI Recommendations with lifecycle actions (Growth+ only)
+      if (d.aiRecommendations && d.aiRecommendations.length > 0) {
+        html += '<div class="card">';
+        html += '<div class="card-title">AI Recommendations</div>';
+        d.aiRecommendations.slice(0, 8).forEach(rec => {
+          const status = rec.status || 'active';
+          const statusClass = 'status-' + status.replace(' ', '-');
+          html += '<div class="rec-card">';
+          html += '<div class="rec-info">';
+          html += '<strong>' + escHtml(rec.title) + '</strong>';
+          html += '<span class="status-badge ' + statusClass + '">' + status + '</span>';
+          html += '<div style="font-size:0.8125rem;color:var(--p-color-text-subdued);margin-top:4px">';
+          html += escHtml(rec.category || '') + ' • ' + escHtml(rec.priority || 'medium') + ' priority';
+          html += '</div></div>';
+          if (status === 'active' || !status) {
+            html += '<div class="rec-actions">';
+            html += '<button class="btn btn-primary" style="font-size:0.75rem;padding:4px 10px" onclick="recAction(\\'' + escHtml(rec.id) + '\\', \\'start\\')">Start</button>';
+            html += '<button class="btn btn-outline" style="font-size:0.75rem;padding:4px 10px" onclick="recAction(\\'' + escHtml(rec.id) + '\\', \\'dismiss\\')">Dismiss</button>';
+            html += '</div>';
+          } else if (status === 'in-progress') {
+            html += '<div class="rec-actions">';
+            html += '<button class="btn btn-primary" style="font-size:0.75rem;padding:4px 10px" onclick="recAction(\\'' + escHtml(rec.id) + '\\', \\'complete\\')">Complete</button>';
+            html += '</div>';
+          }
+          html += '</div>';
+        });
+        html += '</div>';
+      } else if (d.aiRecommendations === null) {
+        html += renderUpgradePrompt('AI Recommendations', 'growth');
+      }
+
+      // Quick action buttons
+      html += '<div class="card" style="text-align:center">';
+      html += '<div class="card-title">Quick Actions</div>';
+      html += '<div style="display:flex;gap:var(--p-space-3);flex-wrap:wrap;justify-content:center">';
+      html += '<button class="btn btn-primary" onclick="navigateTo(\\'audit\\')">Run SEO Audit</button>';
+      html += '<button class="btn btn-outline" onclick="navigateTo(\\'pagespeed\\')">Test PageSpeed</button>';
+      html += '<button class="btn btn-outline" onclick="navigateTo(\\'ai-chat\\')">Ask AI</button>';
+      html += '<button class="btn btn-outline" onclick="navigateTo(\\'rewrites\\')">AI Rewrites</button>';
+      html += '<button class="btn btn-outline" onclick="navigateTo(\\'schema\\')">Generate Schema</button>';
+      html += '</div></div>';
 
       return html;
     }
@@ -504,6 +690,470 @@ function appScript(shop) {
       });
       html += '</div>';
       return html;
+    }
+
+    /* ── Recommendation lifecycle actions ──── */
+    async function recAction(recId, action) {
+      try {
+        const body = {};
+        if (action === 'dismiss') {
+          body.reason = prompt('Why are you dismissing this?') || '';
+        }
+        if (action === 'complete') {
+          body.note = prompt('Any notes on what you changed?') || '';
+        }
+        await apiPost('/recommendations/' + encodeURIComponent(recId) + '/' + action, body);
+        shopify.toast.show('Recommendation ' + action + 'ed');
+        loadDashboard();
+      } catch (err) {
+        if (err.upgradeRequired) {
+          shopify.toast.show('Upgrade to Pro for recommendation tracking', { isError: true });
+        } else {
+          shopify.toast.show('Action failed: ' + err.message, { isError: true });
+        }
+      }
+    }
+
+    /* ── SEO Audit page ──────────────────────── */
+    async function loadAudit() {
+      try {
+        // Try to load cached audit first
+        const data = await api('/dashboard').catch(() => null);
+        document.getElementById('page-content').innerHTML = renderAudit(null);
+      } catch (err) {
+        if (err.upgradeRequired) {
+          document.getElementById('page-content').innerHTML = renderUpgradePrompt('Content SEO Audit', err.requiredPlan);
+        } else {
+          document.getElementById('page-content').innerHTML = renderAudit(null);
+        }
+      }
+    }
+
+    function renderAudit(auditData) {
+      let html = '<div class="card">';
+      html += '<div class="card-title">Deep SEO Audit</div>';
+      html += '<p style="margin-bottom:var(--p-space-3);color:var(--p-color-text-subdued)">';
+      html += 'Crawl your store\\'s pages to discover hidden SEO issues: missing H1 tags, thin content, ';
+      html += 'no schema markup, readability problems, missing alt text, and more.</p>';
+      html += '<button class="btn btn-primary" id="run-audit-btn" onclick="runAudit()">Run Full SEO Audit</button>';
+      html += '<div id="audit-results"></div>';
+      html += '</div>';
+      return html;
+    }
+
+    async function runAudit() {
+      const btn = document.getElementById('run-audit-btn');
+      const results = document.getElementById('audit-results');
+      btn.disabled = true;
+      btn.textContent = 'Crawling pages...';
+      results.innerHTML = '<div class="loading-state"><div class="spinner"></div><p>Analyzing your store pages... This may take 30-60 seconds.</p></div>';
+
+      try {
+        const data = await apiPost('/content-audit', {});
+        results.innerHTML = renderAuditResults(data);
+        btn.textContent = 'Run Again';
+        btn.disabled = false;
+        shopify.toast.show('Audit complete: ' + (data.pagesAnalyzed || 0) + ' pages analyzed');
+      } catch (err) {
+        if (err.upgradeRequired) {
+          results.innerHTML = renderUpgradePrompt('Content SEO Audit', err.requiredPlan);
+        } else {
+          results.innerHTML = '<div class="card" style="color:var(--p-color-critical)">Audit failed: ' + escHtml(err.message) + '</div>';
+        }
+        btn.textContent = 'Retry Audit';
+        btn.disabled = false;
+      }
+    }
+
+    function renderAuditResults(data) {
+      if (!data || !data.success) {
+        return '<p class="empty-state">Audit returned no results.</p>';
+      }
+      let html = '<div style="margin-top:var(--p-space-4)">';
+
+      // Summary stats
+      html += '<div class="impact-grid">';
+      html += '<div class="impact-metric"><div class="metric-value">' + (data.pagesAnalyzed || 0) + '</div><div class="metric-label">Pages Analyzed</div></div>';
+      html += '<div class="impact-metric"><div class="metric-value">' + (data.totalIssues || 0) + '</div><div class="metric-label">Issues Found</div></div>';
+      html += '<div class="impact-metric"><div class="metric-value">' + (data.totalSuggestions || 0) + '</div><div class="metric-label">Suggestions</div></div>';
+      html += '</div>';
+
+      // Per-page results
+      if (data.pages && data.pages.length > 0) {
+        html += '<div class="audit-grid">';
+        data.pages.forEach(function(page) {
+          html += '<div class="audit-page-card">';
+          html += '<h4 title="' + escHtml(page.url || '') + '">' + escHtml(page.url || 'Unknown page') + '</h4>';
+
+          // Issues
+          var issues = page.issues || page.suggestions || [];
+          if (issues.length > 0) {
+            issues.forEach(function(issue) {
+              var severity = (issue.severity || issue.priority || 'info').toLowerCase();
+              var cls = severity === 'critical' || severity === 'high' ? 'issue-critical' : severity === 'warning' || severity === 'medium' ? 'issue-warning' : 'issue-info';
+              html += '<span class="issue-tag ' + cls + '">' + escHtml(issue.message || issue.title || issue) + '</span> ';
+            });
+          } else {
+            html += '<span class="issue-tag issue-info">No issues found</span>';
+          }
+
+          html += '</div>';
+        });
+        html += '</div>';
+      }
+      html += '</div>';
+      return html;
+    }
+
+    /* ── PageSpeed page ──────────────────────── */
+    async function loadPageSpeed() {
+      document.getElementById('page-content').innerHTML = renderPageSpeedPage();
+    }
+
+    function renderPageSpeedPage() {
+      let html = '<div class="card">';
+      html += '<div class="card-title">PageSpeed & Core Web Vitals</div>';
+      html += '<p style="margin-bottom:var(--p-space-3);color:var(--p-color-text-subdued)">';
+      html += 'Test your store\\'s page loading speed using Google PageSpeed Insights. ';
+      html += 'Core Web Vitals directly impact your SEO rankings.</p>';
+      html += '<div style="display:flex;gap:var(--p-space-2);margin-bottom:var(--p-space-3)">';
+      html += '<button class="btn btn-primary" onclick="runPageSpeedTest(\\'mobile\\')">Test Mobile</button>';
+      html += '<button class="btn btn-outline" onclick="runPageSpeedTest(\\'desktop\\')">Test Desktop</button>';
+      html += '</div>';
+      html += '<div id="psi-results"></div>';
+      html += '</div>';
+      return html;
+    }
+
+    async function runPageSpeedTest(strategy) {
+      const results = document.getElementById('psi-results');
+      results.innerHTML = '<div class="loading-state"><div class="spinner"></div><p>Running PageSpeed test (' + strategy + ')... This may take 30-60 seconds.</p></div>';
+
+      try {
+        const data = await apiPost('/pagespeed', { strategy: strategy });
+        results.innerHTML = renderPageSpeedResults(data, strategy);
+        shopify.toast.show('PageSpeed test complete');
+      } catch (err) {
+        results.innerHTML = '<div class="card" style="color:var(--p-color-critical)">PageSpeed test failed: ' + escHtml(err.message) + '</div>';
+      }
+    }
+
+    function renderPageSpeedResults(data, strategy) {
+      if (!data || !data.success) {
+        return '<p class="empty-state">No PageSpeed data available.</p>';
+      }
+      let html = '<div style="margin-top:var(--p-space-3)">';
+      html += '<h3 style="margin-bottom:var(--p-space-3)">' + (strategy === 'mobile' ? '📱' : '🖥️') + ' ' + strategy.charAt(0).toUpperCase() + strategy.slice(1) + ' Results</h3>';
+
+      if (data.pages && data.pages.length > 0) {
+        data.pages.forEach(function(page) {
+          var scoreColor = page.score >= 90 ? 'var(--p-color-success)' : page.score >= 50 ? 'var(--p-color-warning)' : 'var(--p-color-critical)';
+          html += '<div class="card" style="margin-bottom:var(--p-space-3)">';
+          html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--p-space-3)">';
+          html += '<strong style="font-size:0.8125rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">' + escHtml(page.url) + '</strong>';
+          html += '<div class="score-circle" style="width:50px;height:50px;font-size:1.25rem;background:' + scoreColor + ';flex-shrink:0;margin-left:var(--p-space-3)">' + (page.score || 0) + '</div>';
+          html += '</div>';
+
+          // Core Web Vitals
+          if (page.cwv) {
+            html += '<div class="cwv-grid">';
+            if (page.cwv.lcp != null) {
+              var lcpColor = page.cwv.lcp <= 2500 ? 'var(--p-color-success)' : page.cwv.lcp <= 4000 ? 'var(--p-color-warning)' : 'var(--p-color-critical)';
+              html += '<div class="cwv-metric"><div class="cwv-value" style="color:' + lcpColor + '">' + (page.cwv.lcp / 1000).toFixed(1) + 's</div><div class="cwv-label">LCP</div></div>';
+            }
+            if (page.cwv.fid != null) {
+              var fidColor = page.cwv.fid <= 100 ? 'var(--p-color-success)' : page.cwv.fid <= 300 ? 'var(--p-color-warning)' : 'var(--p-color-critical)';
+              html += '<div class="cwv-metric"><div class="cwv-value" style="color:' + fidColor + '">' + page.cwv.fid + 'ms</div><div class="cwv-label">FID</div></div>';
+            }
+            if (page.cwv.cls != null) {
+              var clsColor = page.cwv.cls <= 0.1 ? 'var(--p-color-success)' : page.cwv.cls <= 0.25 ? 'var(--p-color-warning)' : 'var(--p-color-critical)';
+              html += '<div class="cwv-metric"><div class="cwv-value" style="color:' + clsColor + '">' + page.cwv.cls.toFixed(3) + '</div><div class="cwv-label">CLS</div></div>';
+            }
+            if (page.cwv.inp != null) {
+              var inpColor = page.cwv.inp <= 200 ? 'var(--p-color-success)' : page.cwv.inp <= 500 ? 'var(--p-color-warning)' : 'var(--p-color-critical)';
+              html += '<div class="cwv-metric"><div class="cwv-value" style="color:' + inpColor + '">' + page.cwv.inp + 'ms</div><div class="cwv-label">INP</div></div>';
+            }
+            html += '</div>';
+          }
+          html += '</div>';
+        });
+      }
+      html += '</div>';
+      return html;
+    }
+
+    /* ── AI Chat page ──────────────────────────── */
+    let chatHistory = [];
+
+    async function loadAiChat() {
+      try {
+        // Test access first
+        document.getElementById('page-content').innerHTML = renderAiChatPage();
+      } catch (err) {
+        if (err.upgradeRequired) {
+          document.getElementById('page-content').innerHTML = renderUpgradePrompt('AI SEO Assistant', err.requiredPlan);
+        }
+      }
+    }
+
+    function renderAiChatPage() {
+      let html = '<div class="card">';
+      html += '<div class="card-title">AI SEO Assistant</div>';
+      html += '<p style="margin-bottom:var(--p-space-3);color:var(--p-color-text-subdued)">';
+      html += 'Ask questions about your store\\'s SEO. The AI has access to your product data, audit results, and recommendations.</p>';
+      html += '<div class="chat-container">';
+      html += '<div class="chat-messages" id="chat-messages">';
+      html += '<div class="chat-msg ai"><div class="msg-bubble">Hi! I\\'m your AI SEO assistant. Ask me anything about your store\\'s SEO — for example:<br><br>';
+      html += '• "Why is my SEO score low?"<br>';
+      html += '• "Which products need the most attention?"<br>';
+      html += '• "How can I improve my product descriptions?"<br>';
+      html += '• "What are my biggest SEO opportunities?"</div></div>';
+      html += '</div>';
+      html += '<div class="chat-input-row">';
+      html += '<input type="text" class="chat-input" id="chat-input" placeholder="Ask about your SEO..." onkeydown="if(event.key===\\'Enter\\')sendChatMessage()">';
+      html += '<button class="btn btn-primary" onclick="sendChatMessage()">Send</button>';
+      html += '</div></div></div>';
+      return html;
+    }
+
+    async function sendChatMessage() {
+      var input = document.getElementById('chat-input');
+      var msg = input.value.trim();
+      if (!msg) return;
+      input.value = '';
+
+      var msgsEl = document.getElementById('chat-messages');
+      msgsEl.innerHTML += '<div class="chat-msg user"><div class="msg-bubble">' + escHtml(msg) + '</div></div>';
+      msgsEl.innerHTML += '<div class="chat-msg ai" id="chat-typing"><div class="msg-bubble"><em>Thinking...</em></div></div>';
+      msgsEl.scrollTop = msgsEl.scrollHeight;
+
+      try {
+        var result = await apiPost('/ai-chat', { message: msg, history: chatHistory.slice(-10) });
+        chatHistory.push({ role: 'user', content: msg });
+        var response = result.response || result.message || 'No response from AI.';
+        chatHistory.push({ role: 'assistant', content: response });
+
+        var typingEl = document.getElementById('chat-typing');
+        if (typingEl) typingEl.remove();
+
+        // Convert markdown-ish to HTML
+        var formatted = escHtml(response).replace(/\\n/g, '<br>');
+        msgsEl.innerHTML += '<div class="chat-msg ai"><div class="msg-bubble">' + formatted + '</div></div>';
+        msgsEl.scrollTop = msgsEl.scrollHeight;
+      } catch (err) {
+        var typingEl2 = document.getElementById('chat-typing');
+        if (typingEl2) typingEl2.remove();
+
+        if (err.upgradeRequired) {
+          msgsEl.innerHTML += '<div class="chat-msg ai"><div class="msg-bubble">🔒 AI Chat requires the Growth plan or higher. <a href="#" onclick="event.preventDefault();upgradePlan(\\'growth\\')">Upgrade now</a></div></div>';
+        } else {
+          msgsEl.innerHTML += '<div class="chat-msg ai"><div class="msg-bubble" style="color:var(--p-color-critical)">Error: ' + escHtml(err.message) + '</div></div>';
+        }
+        msgsEl.scrollTop = msgsEl.scrollHeight;
+      }
+    }
+
+    /* ── Rewrites page ───────────────────────── */
+    async function loadRewrites() {
+      try {
+        var data = await api('/content-rewrites');
+        document.getElementById('page-content').innerHTML = renderRewritesPage(data);
+      } catch (err) {
+        if (err.upgradeRequired) {
+          document.getElementById('page-content').innerHTML = renderUpgradePrompt('AI Content Rewrites', err.requiredPlan);
+        } else {
+          document.getElementById('page-content').innerHTML = '<div class="card empty-state">Unable to load rewrites. ' + err.message + '</div>';
+        }
+      }
+    }
+
+    function renderRewritesPage(data) {
+      let html = '<div class="card">';
+      html += '<div class="card-title">AI Content Rewrites</div>';
+      html += '<p style="margin-bottom:var(--p-space-3);color:var(--p-color-text-subdued)">';
+      html += 'AI-powered title and meta description improvements for your products. ';
+      html += 'Review the before/after suggestions and approve or reject each one.</p>';
+      html += '<button class="btn btn-primary" onclick="generateRewrites()">Generate New Rewrites</button>';
+      html += '</div>';
+
+      html += '<div id="rewrites-list">';
+      if (data && data.rewrites && data.rewrites.length > 0) {
+        html += renderRewritesList(data.rewrites);
+      } else {
+        html += '<div class="card empty-state">No rewrites generated yet. Click "Generate New Rewrites" to start. Runs a content audit first to generate AI-powered suggestions.</div>';
+      }
+      html += '</div>';
+      return html;
+    }
+
+    function renderRewritesList(rewrites) {
+      let html = '';
+      rewrites.forEach(function(rw) {
+        var statusBadge = '';
+        if (rw.status === 'approved') statusBadge = '<span class="status-badge status-completed">Approved</span>';
+        else if (rw.status === 'rejected') statusBadge = '<span class="status-badge status-dismissed">Rejected</span>';
+
+        html += '<div class="rewrite-card">';
+        html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--p-space-2)">';
+        html += '<strong style="font-size:0.8125rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + escHtml(rw.url || 'Product page') + '</strong>';
+        html += statusBadge;
+        html += '</div>';
+
+        // Title rewrite
+        if (rw.title || rw.originalTitle || rw.currentTitle) {
+          html += '<div style="font-size:0.75rem;font-weight:600;margin-bottom:4px">Title</div>';
+          html += '<div class="rewrite-diff">';
+          html += '<div class="diff-before"><strong>Before:</strong><br>' + escHtml(rw.originalTitle || rw.currentTitle || '(none)') + '</div>';
+          html += '<div class="diff-after"><strong>After:</strong><br>' + escHtml(rw.title || '(no change)') + '</div>';
+          html += '</div>';
+        }
+
+        // Description rewrite
+        if (rw.description || rw.originalDescription || rw.currentDescription) {
+          html += '<div style="font-size:0.75rem;font-weight:600;margin-bottom:4px">Description</div>';
+          html += '<div class="rewrite-diff">';
+          html += '<div class="diff-before"><strong>Before:</strong><br>' + escHtml(rw.originalDescription || rw.currentDescription || '(none)') + '</div>';
+          html += '<div class="diff-after"><strong>After:</strong><br>' + escHtml(rw.description || '(no change)') + '</div>';
+          html += '</div>';
+        }
+
+        // Reasoning
+        if (rw.reasoning) {
+          html += '<div style="font-size:0.8125rem;color:var(--p-color-text-subdued);margin-bottom:var(--p-space-2)"><em>' + escHtml(rw.reasoning) + '</em></div>';
+        }
+
+        // Actions
+        if (!rw.status || rw.status === 'pending') {
+          html += '<div class="rewrite-actions">';
+          html += '<button class="btn btn-primary" style="font-size:0.75rem" onclick="approveRewrite(\\'' + escHtml(rw.id) + '\\')">✓ Approve</button>';
+          html += '<button class="btn btn-outline" style="font-size:0.75rem" onclick="rejectRewrite(\\'' + escHtml(rw.id) + '\\')">✗ Reject</button>';
+          html += '</div>';
+        }
+        html += '</div>';
+      });
+      return html;
+    }
+
+    async function generateRewrites() {
+      var list = document.getElementById('rewrites-list');
+      list.innerHTML = '<div class="loading-state"><div class="spinner"></div><p>Generating AI rewrites... This may take 30-60 seconds.</p></div>';
+      try {
+        var data = await apiPost('/content-rewrites/generate', {});
+        if (data.rewrites && data.rewrites.length > 0) {
+          list.innerHTML = renderRewritesList(data.rewrites);
+          shopify.toast.show(data.rewrites.length + ' rewrites generated');
+        } else {
+          list.innerHTML = '<div class="card empty-state">No rewrites could be generated. Try running a content audit first.</div>';
+        }
+      } catch (err) {
+        if (err.upgradeRequired) {
+          list.innerHTML = renderUpgradePrompt('AI Content Rewrites', err.requiredPlan);
+        } else {
+          list.innerHTML = '<div class="card" style="color:var(--p-color-critical)">Generation failed: ' + escHtml(err.message) + '</div>';
+        }
+      }
+    }
+
+    async function approveRewrite(rewriteId) {
+      try {
+        await apiPost('/content-rewrites/approve', { rewriteId: rewriteId });
+        shopify.toast.show('Rewrite approved');
+        loadRewrites();
+      } catch (err) {
+        shopify.toast.show('Failed: ' + err.message, { isError: true });
+      }
+    }
+
+    async function rejectRewrite(rewriteId) {
+      var feedback = prompt('Optional feedback on why you rejected this:') || '';
+      try {
+        await apiPost('/content-rewrites/reject', { rewriteId: rewriteId, feedback: feedback });
+        shopify.toast.show('Rewrite rejected');
+        loadRewrites();
+      } catch (err) {
+        shopify.toast.show('Failed: ' + err.message, { isError: true });
+      }
+    }
+
+    /* ── Schema Generator page ──────────────── */
+    async function loadSchema() {
+      try {
+        var data = await api('/products?page=1&limit=10');
+        document.getElementById('page-content').innerHTML = renderSchemaPage(data);
+      } catch (err) {
+        document.getElementById('page-content').innerHTML = '<div class="card empty-state">Unable to load products for schema generation.</div>';
+      }
+    }
+
+    function renderSchemaPage(data) {
+      let html = '<div class="card">';
+      html += '<div class="card-title">JSON-LD Schema Generator</div>';
+      html += '<p style="margin-bottom:var(--p-space-3);color:var(--p-color-text-subdued)">';
+      html += 'Generate AI-enhanced structured data (JSON-LD) for your products. ';
+      html += 'Rich schema markup helps search engines understand your products and can unlock rich snippets.</p>';
+
+      if (data && data.products && data.products.length > 0) {
+        html += '<div style="margin-bottom:var(--p-space-3)">';
+        html += '<label class="form-label">Select products for schema generation:</label>';
+        data.products.forEach(function(p) {
+          html += '<label class="form-toggle" style="margin-bottom:var(--p-space-2)">';
+          html += '<input type="checkbox" class="schema-product-cb" value="' + escHtml(p.handle) + '" checked>';
+          html += ' ' + escHtml(p.title) + '</label>';
+        });
+        html += '</div>';
+        html += '<button class="btn btn-primary" onclick="generateSchema()">Generate Schema Markup</button>';
+      } else {
+        html += '<p class="empty-state">No products available. Run an extraction first.</p>';
+      }
+
+      html += '<div id="schema-output" style="margin-top:var(--p-space-4)"></div>';
+      html += '</div>';
+      return html;
+    }
+
+    async function generateSchema() {
+      var checkboxes = document.querySelectorAll('.schema-product-cb:checked');
+      var handles = [];
+      checkboxes.forEach(function(cb) { handles.push(cb.value); });
+
+      if (handles.length === 0) {
+        shopify.toast.show('Select at least one product', { isError: true });
+        return;
+      }
+
+      var output = document.getElementById('schema-output');
+      output.innerHTML = '<div class="loading-state"><div class="spinner"></div><p>Generating schema markup with AI...</p></div>';
+
+      try {
+        var result = await apiPost('/schema-generate', { productHandles: handles });
+        if (result.success && result.schemas) {
+          var html = '';
+          (Array.isArray(result.schemas) ? result.schemas : [result.schemas]).forEach(function(schema) {
+            html += '<div style="margin-bottom:var(--p-space-3)">';
+            if (schema.url) html += '<strong style="font-size:0.8125rem">' + escHtml(schema.url) + '</strong>';
+            html += '<div class="schema-output">' + escHtml(JSON.stringify(schema.schema || schema, null, 2)) + '</div>';
+            html += '<button class="btn btn-outline" style="margin-top:var(--p-space-2);font-size:0.75rem" onclick="copySchema(this)">Copy to Clipboard</button>';
+            html += '</div>';
+          });
+          output.innerHTML = html;
+          shopify.toast.show('Schema generated for ' + handles.length + ' product(s)');
+        } else {
+          output.innerHTML = '<div class="card" style="color:var(--p-color-critical)">Schema generation returned no results.</div>';
+        }
+      } catch (err) {
+        if (err.upgradeRequired) {
+          output.innerHTML = renderUpgradePrompt('Schema Generation', err.requiredPlan);
+        } else {
+          output.innerHTML = '<div class="card" style="color:var(--p-color-critical)">Schema generation failed: ' + escHtml(err.message) + '</div>';
+        }
+      }
+    }
+
+    function copySchema(btn) {
+      var pre = btn.previousElementSibling;
+      navigator.clipboard.writeText(pre.textContent).then(function() {
+        shopify.toast.show('Copied to clipboard');
+      });
     }
 
     /* ── Settings page ───────────────────────── */
