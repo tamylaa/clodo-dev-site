@@ -15,8 +15,8 @@ SHOPIFY_API_VERSION = "2024-01"
 # ── KV Namespaces ────────────────────────────────────────────
 [[kv_namespaces]]
 binding  = "KV_SESSIONS"
-id       = "PLACEHOLDER_SESSIONS_KV_ID"
-preview_id = "PLACEHOLDER_SESSIONS_KV_PREVIEW"
+id       = "856c46b719d442aaaa83a5a562a796a6"
+preview_id = "d61bc765515b418c8d5adbf62c07e3d5"
 
 # Shared with analytics Worker (read access for dashboard data)
 [[kv_namespaces]]
@@ -27,8 +27,8 @@ preview_id = "584cbdd8c1e247f7bef07a7e4f6545bc"
 # Per-shop data (extractions, settings, improvement records)
 [[kv_namespaces]]
 binding  = "KV_SHOP_DATA"
-id       = "PLACEHOLDER_SHOP_DATA_KV_ID"
-preview_id = "PLACEHOLDER_SHOP_DATA_KV_PREVIEW"
+id       = "1e472aa59c934fe48743b197a95c542d"
+preview_id = "28b0bc8c0a87456599bcc5f715ec57c2"
 
 # ── R2 Buckets ───────────────────────────────────────────────
 [[r2_buckets]]

@@ -1,0 +1,30 @@
+# Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
+
+client_id = "4999861958ed91b88aebd113c85c84ec"
+name = "SHOPIFI SEO"
+application_url = "https://shopify-seo.clodo.dev"
+embedded = true
+
+[build]
+automatically_update_urls_on_dev = true
+
+[webhooks]
+api_version = "2024-01"
+
+  [webhooks.privacy_compliance]
+  customer_deletion_url = "https://shopify-seo.clodo.dev/gdpr/customers/redact"
+  customer_data_request_url = "https://shopify-seo.clodo.dev/gdpr/customers/data_request"
+  shop_deletion_url = "https://shopify-seo.clodo.dev/gdpr/shop/redact"
+
+[access_scopes]
+scopes = "read_products,read_content,read_themes"
+
+[auth]
+redirect_urls = [
+  "https://shopify-seo.clodo.dev/auth/shopify/callback",
+  "https://shopify-seo.clodo.dev/billing/callback",
+  "https://shopify-seo.clodo.dev/shopify/api/connect-gsc"
+]
+
+[app_preferences]
+url = "https://shopify-seo.clodo.dev/shopify/app"

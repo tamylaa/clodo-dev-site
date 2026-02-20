@@ -28,7 +28,7 @@ import { PLANS } from '../billing/plans.mjs';
 /* ─── App Identity ────────────────────────────────────────── */
 
 /** Display name shown in titles, privacy/TOS pages, subscription charges. */
-export const APP_NAME = 'SEO Visibility Analytics';
+export const APP_NAME = 'SHOPIFI SEO';
 
 /** Used in HTML <title> tags and onboarding. */
 export const APP_TITLE_SETUP = `Setup — ${APP_NAME}`;
