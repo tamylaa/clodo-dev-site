@@ -243,6 +243,20 @@ function appStyles() {
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--p-space-4); }
     @media (max-width: 640px) { .grid-2 { grid-template-columns: 1fr; } }
 
+    /* Trend grid */
+    .trend-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: var(--p-space-3);
+    }
+
+    /* Upgrade prompt */
+    .upgrade-card {
+      text-align: center;
+      padding: 2.5rem;
+      background: linear-gradient(135deg, #f6f6f7 0%, #f1f8f5 100%);
+    }
+
     /* Pagination */
     .pagination {
       display: flex; justify-content: center;
@@ -264,6 +278,10 @@ function appScript(shop) {
       const resp = await fetch('/shopify/api' + path, {
         headers: { 'Authorization': 'Bearer ' + token }
       });
+      if (resp.status === 403) {
+        const body = await resp.json().catch(() => ({}));
+        throw Object.assign(new Error(body.error || 'Feature not available on your plan'), { upgradeRequired: true, requiredPlan: body.requiredPlan || 'growth' });
+      }
       if (!resp.ok) throw new Error('API error: ' + resp.status);
       return resp.json();
     }
@@ -278,8 +296,38 @@ function appScript(shop) {
         },
         body: JSON.stringify(body)
       });
+      if (resp.status === 403) {
+        const data = await resp.json().catch(() => ({}));
+        throw Object.assign(new Error(data.error || 'Feature not available on your plan'), { upgradeRequired: true, requiredPlan: data.requiredPlan || 'growth' });
+      }
       if (!resp.ok) throw new Error('API error: ' + resp.status);
       return resp.json();
+    }
+
+    function renderUpgradePrompt(feature, requiredPlan) {
+      const planNames = { starter: 'Starter', growth: 'Growth', pro: 'Pro' };
+      const planName = planNames[requiredPlan] || 'a higher plan';
+      return '<div class="card" style="text-align:center;padding:2.5rem">' +
+        '<div style="font-size:2rem;margin-bottom:0.75rem">🔒</div>' +
+        '<h3 style="margin-bottom:0.5rem">Upgrade Required</h3>' +
+        '<p style="color:var(--p-color-text-subdued);margin-bottom:1.25rem">' +
+          'This feature requires the <strong>' + escHtml(planName) + '</strong> plan or higher.</p>' +
+        '<button class="btn btn-primary" onclick="upgradePlan(\\'' + escHtml(requiredPlan) + '\\')" style="font-size:1rem;padding:0.75rem 2rem">' +
+          'Upgrade to ' + escHtml(planName) + '</button>' +
+        '<div style="margin-top:0.75rem">' +
+          '<a href="#" onclick="event.preventDefault();navigateTo(\\'settings\\')" style="color:var(--p-color-text-subdued);font-size:0.8125rem">View current plan</a>' +
+        '</div></div>';
+    }
+
+    async function upgradePlan(planId) {
+      try {
+        const result = await apiPost('/billing/subscribe', { plan: planId });
+        if (result.confirmationUrl) {
+          window.top.location.href = result.confirmationUrl;
+        }
+      } catch (err) {
+        shopify.toast.show('Failed to start upgrade: ' + err.message, { isError: true });
+      }
     }
 
     /* ── Navigation ──────────────────────────── */
@@ -333,8 +381,13 @@ function appScript(shop) {
       html += '<div class="card">';
       html += '<div class="card-title">Trends</div>';
       if (d.trends && d.trends.clicks !== null) {
-        html += '<p>Clicks trend: ' + formatTrend(d.trends.clicks) + '</p>';
-        html += '<p>Impressions: ' + formatTrend(d.trends.impressions) + '</p>';
+        html += '<div class="trend-grid">';
+        html += renderTrendCard('Clicks', d.trends.clicks, d.trends.clicksHistory);
+        html += renderTrendCard('Impressions', d.trends.impressions, d.trends.impressionsHistory);
+        if (d.trends.position !== null) {
+          html += renderTrendCard('Avg Position', d.trends.position, d.trends.positionHistory, true);
+        }
+        html += '</div>';
       } else {
         html += '<p class="empty-state">Connect Google Search Console for traffic trends</p>';
       }
@@ -415,8 +468,12 @@ function appScript(shop) {
         const data = await api('/improvements?page=' + page);
         document.getElementById('page-content').innerHTML = renderImprovements(data);
       } catch (err) {
-        document.getElementById('page-content').innerHTML =
-          '<div class="card empty-state">Unable to load improvements. ' + err.message + '</div>';
+        if (err.upgradeRequired) {
+          document.getElementById('page-content').innerHTML = renderUpgradePrompt('Improvement Records', err.requiredPlan);
+        } else {
+          document.getElementById('page-content').innerHTML =
+            '<div class="card empty-state">Unable to load improvements. ' + err.message + '</div>';
+        }
       }
     }
 
@@ -512,11 +569,58 @@ function appScript(shop) {
     }
 
     function connectGsc() {
-      // Redirect to GSC OAuth flow (implemented in analytics Worker)
+      // Redirect to GSC OAuth flow
       window.open('/shopify/api/connect-gsc', '_blank');
     }
 
+    // Listen for GSC connection success from popup
+    window.addEventListener('message', function(event) {
+      if (event.data && event.data.type === 'gsc-connected') {
+        shopify.toast.show('Google Search Console connected!');
+        if (currentPage === 'settings') loadSettings();
+      }
+    });
+
     /* ── Helpers ──────────────────────────────── */
+
+    function renderTrendCard(label, changePercent, history, invertColor) {
+      const arrow = changePercent > 0 ? '↑' : changePercent < 0 ? '↓' : '→';
+      // For position, lower is better → invert color
+      const isPositive = invertColor ? changePercent < 0 : changePercent > 0;
+      const color = isPositive ? 'var(--p-color-success)' : changePercent === 0 ? 'var(--p-color-text-subdued)' : 'var(--p-color-critical)';
+
+      let sparkline = '';
+      if (history && history.length >= 2) {
+        sparkline = renderSparkline(history, isPositive ? '#008060' : '#d72c0d');
+      }
+
+      return '<div style="padding:0.5rem 0">' +
+        '<div style="font-size:0.75rem;color:var(--p-color-text-subdued);margin-bottom:0.25rem">' + escHtml(label) + '</div>' +
+        '<div style="display:flex;align-items:center;gap:0.5rem">' +
+          '<span style="font-size:1.25rem;font-weight:700;color:' + color + '">' + arrow + ' ' + Math.abs(changePercent).toFixed(1) + '%</span>' +
+          sparkline +
+        '</div></div>';
+    }
+
+    function renderSparkline(data, strokeColor) {
+      if (!data || data.length < 2) return '';
+      const w = 80, h = 28, padding = 2;
+      const vals = data.map(d => typeof d === 'number' ? d : (d?.value || 0));
+      const min = Math.min(...vals);
+      const max = Math.max(...vals);
+      const range = max - min || 1;
+
+      const points = vals.map((v, i) => {
+        const x = padding + (i / (vals.length - 1)) * (w - padding * 2);
+        const y = padding + (1 - (v - min) / range) * (h - padding * 2);
+        return x.toFixed(1) + ',' + y.toFixed(1);
+      }).join(' ');
+
+      return '<svg width="' + w + '" height="' + h + '" style="flex-shrink:0">' +
+        '<polyline points="' + points + '" fill="none" stroke="' + strokeColor + '" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '</svg>';
+    }
+
     function escHtml(s) {
       if (!s) return '';
       return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');

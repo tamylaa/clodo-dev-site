@@ -13,11 +13,11 @@
  *   OPTIONS *                       → CORS preflight
  */
 
-import { handleInstall, handleCallback }  from './auth/oauth.mjs';
+import { handleInstall, handleCallback, shopKey }  from './auth/oauth.mjs';
 import { getSession }                     from './auth/session.mjs';
 import { handleWebhook }                  from './webhooks/handler.mjs';
 import { handleGdprRequest }              from './gdpr/endpoints.mjs';
-import { handleApiRequest }               from './api/routes.mjs';
+import { handleApiRequest, refreshShopData } from './api/routes.mjs';
 import { renderAppShell }                 from './frontend/app-shell.mjs';
 import { renderOnboarding }               from './onboarding/wizard.mjs';
 import { isOnboardingComplete, getOnboardingState } from './onboarding/flow.mjs';
@@ -88,6 +88,86 @@ export default {
     } catch (err) {
       console.error(`[shopify-app] ${method} ${path} error:`, err.message, err.stack);
       return errorResponse(err.message || 'Internal server error', err.status || 500);
+    }
+  },
+
+  /**
+   * Scheduled cron handler — triggers data extraction for all active shops.
+   * Configure in wrangler.toml [triggers] crons.
+   *
+   * Iterates shops with active sessions / subscriptions, merges with their
+   * extraction frequency setting, and runs refreshShopData for eligible shops.
+   */
+  async scheduled(event, env, ctx) {
+    console.log('[cron] Scheduled extraction triggered at', new Date().toISOString());
+
+    try {
+      // List all shop sessions (pattern: session:<shop>)
+      const sessionList = await env.KV_SESSIONS.list({ prefix: 'session:' });
+      const shops = sessionList.keys
+        .map(k => k.name.replace('session:', ''))
+        .filter(Boolean);
+
+      console.log(`[cron] Found ${shops.length} shops with active sessions`);
+
+      let extracted = 0;
+      let skipped = 0;
+
+      for (const shop of shops) {
+        try {
+          // Load settings to check extraction frequency
+          const settingsRaw = await env.KV_SHOP_DATA.get(shopKey(shop, 'settings'));
+          const settings = settingsRaw ? JSON.parse(settingsRaw) : {};
+          const frequency = settings.extractionFrequency || 'daily';
+
+          // Check last extraction time
+          const statusRaw = await env.KV_SHOP_DATA.get(shopKey(shop, 'extraction-status'));
+          const status = statusRaw ? JSON.parse(statusRaw) : null;
+
+          if (status?.status === 'running') {
+            skipped++;
+            continue;
+          }
+
+          // Skip weekly shops if it's not the configured day (default: Sunday cron)
+          if (frequency === 'weekly') {
+            const day = new Date().getUTCDay();
+            if (day !== 0) { // 0 = Sunday
+              skipped++;
+              continue;
+            }
+          }
+
+          // Skip if extracted within the minimum interval (23 hours for daily)
+          if (status?.completedAt) {
+            const elapsed = Date.now() - new Date(status.completedAt).getTime();
+            const minInterval = frequency === 'daily' ? 23 * 3600 * 1000 : 6 * 24 * 3600 * 1000;
+            if (elapsed < minInterval) {
+              skipped++;
+              continue;
+            }
+          }
+
+          // Get session for access token
+          const session = await getSession(shop, env);
+          if (!session?.accessToken) {
+            console.warn(`[cron] No valid session for ${shop}, skipping`);
+            skipped++;
+            continue;
+          }
+
+          // Run extraction in background
+          ctx.waitUntil(refreshShopData(shop, session, env));
+          extracted++;
+
+        } catch (shopErr) {
+          console.error(`[cron] Error processing ${shop}:`, shopErr.message);
+        }
+      }
+
+      console.log(`[cron] Extraction triggered for ${extracted} shops, skipped ${skipped}`);
+    } catch (err) {
+      console.error('[cron] Scheduled extraction failed:', err.message);
     }
   },
 };

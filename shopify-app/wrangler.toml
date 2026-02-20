@@ -40,9 +40,15 @@ binding     = "R2_ANALYTICS"
 bucket_name = "visibility-analytics-data-preview"
 
 # ── Service Bindings ─────────────────────────────────────────
+# Analytics engine — for AI analysis, pattern detection, etc.
 [[services]]
-binding = "AI_ENGINE"
-service = "ai-engine"
+binding = "ANALYTICS_ENGINE"
+service = "visibility-analytics"
+
+# ── Scheduled Triggers ───────────────────────────────────────
+# Daily extraction at 06:00 UTC (covers daily + weekly shops)
+[triggers]
+crons = ["0 6 * * *"]
 
 # ── Routes ───────────────────────────────────────────────────
 # [routes]

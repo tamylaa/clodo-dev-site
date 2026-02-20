@@ -47,6 +47,9 @@ function matchRoute(method, path) {
     if (path === '/billing')      return getBilling;
     if (path === '/billing/plans') return getBillingPlans;
     if (path === '/onboarding')   return getOnboarding;
+    if (path === '/connect-gsc')  return getConnectGsc;
+    if (path === '/templates')    return requireFeature('predictiveTemplates', getTemplates);
+    if (path === '/checklist')    return requireFeature('predictiveTemplates', getChecklist);
   }
   if (method === 'POST') {
     if (path === '/settings')               return postSettings;
@@ -56,6 +59,8 @@ function matchRoute(method, path) {
     if (path === '/onboarding/advance')     return postOnboardingAdvance;
     if (path === '/onboarding/skip')        return postOnboardingSkip;
     if (path === '/onboarding/reset')       return postOnboardingReset;
+    if (path === '/connect-gsc')            return postConnectGsc;
+    if (path === '/checklist/evaluate')     return requireFeature('predictiveTemplates', postChecklistEvaluate);
   }
   return null;
 }
@@ -289,25 +294,67 @@ async function triggerExtraction(request, env, ctx, auth) {
 
 /* ─── Data refresh (background) ───────────────────────────── */
 
+/**
+ * Refresh shop data by calling the Shopify Admin API directly.
+ * Uses per-shop access token (from session) — no service binding needed
+ * for basic product/content extraction.
+ *
+ * For AI analysis, calls the analytics worker via ANALYTICS_ENGINE service binding.
+ */
 async function refreshShopData(shop, session, env) {
   try {
-    // Import shared Shopify extractor from the analytics codebase
-    const { extractShopifyData } = await import('../../src/extractors/shopify.mjs');
+    const apiVersion = env.SHOPIFY_API_VERSION || '2024-01';
+    const token = session.accessToken;
 
-    const shopEnv = {
-      SHOPIFY_DOMAIN: shop,
-      SHOPIFY_ACCESS_TOKEN: session.accessToken,
-      SHOPIFY_API_VERSION: env.SHOPIFY_API_VERSION || '2024-01',
+    // ── Step 1: Fetch products directly from Shopify Admin API ──
+    const products = await fetchShopifyResource(shop, token, apiVersion, 'products');
+    const pages = await fetchShopifyResource(shop, token, apiVersion, 'pages');
+    const collections = await fetchShopifyResource(shop, token, apiVersion, 'custom_collections');
+
+    const result = {
+      products: products || [],
+      pages: pages || [],
+      collections: collections || [],
+      stats: {
+        totalProducts: (products || []).length,
+        totalPages: (pages || []).length,
+        totalCollections: (collections || []).length,
+      },
+      timestamp: new Date().toISOString(),
     };
 
-    const result = await extractShopifyData(shopEnv);
+    await env.KV_SHOP_DATA.put(
+      shopKey(shop, 'shopify-data'),
+      JSON.stringify(result),
+      { expirationTtl: 86400 * 30 }
+    );
 
-    if (result) {
-      await env.KV_SHOP_DATA.put(
-        shopKey(shop, 'shopify-data'),
-        JSON.stringify({ ...result, timestamp: new Date().toISOString() }),
-        { expirationTtl: 86400 * 30 }
-      );
+    // ── Step 2: Request AI analysis via analytics worker (if available) ──
+    if (env.ANALYTICS_ENGINE) {
+      try {
+        const analysisResp = await env.ANALYTICS_ENGINE.fetch(
+          new Request('https://internal/api/analytics/analyze', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              shop,
+              products: result.products.slice(0, 100),
+              pages: result.pages,
+              requestType: 'shopify-seo-analysis',
+            }),
+          })
+        );
+        if (analysisResp.ok) {
+          const analysis = await analysisResp.json();
+          await env.KV_SHOP_DATA.put(
+            shopKey(shop, 'analytics-data'),
+            JSON.stringify({ ...analysis, timestamp: new Date().toISOString() }),
+            { expirationTtl: 86400 * 7 }
+          );
+        }
+      } catch (aiErr) {
+        console.warn(`[api] AI analysis skipped for ${shop}:`, aiErr.message);
+      }
     }
 
     // Clear stale flag
@@ -320,7 +367,7 @@ async function refreshShopData(shop, session, env) {
       { expirationTtl: 86400 }
     );
 
-    console.log(`[api] Data refresh complete for ${shop}`);
+    console.log(`[api] Data refresh complete for ${shop}: ${result.stats.totalProducts} products, ${result.stats.totalPages} pages`);
   } catch (err) {
     console.error(`[api] Data refresh failed for ${shop}:`, err.message);
     await env.KV_SHOP_DATA.put(
@@ -329,6 +376,37 @@ async function refreshShopData(shop, session, env) {
       { expirationTtl: 3600 }
     );
   }
+}
+
+/**
+ * Fetch a resource from Shopify Admin API with pagination.
+ * Returns all items across pages.
+ */
+async function fetchShopifyResource(shop, token, apiVersion, resource) {
+  const items = [];
+  let url = `https://${shop}/admin/api/${apiVersion}/${resource}.json?limit=250`;
+
+  while (url) {
+    const resp = await fetch(url, {
+      headers: { 'X-Shopify-Access-Token': token },
+    });
+
+    if (!resp.ok) {
+      console.error(`[api] Shopify ${resource} fetch failed: ${resp.status}`);
+      break;
+    }
+
+    const data = await resp.json();
+    const key = Object.keys(data)[0]; // 'products', 'pages', etc.
+    if (data[key]) items.push(...data[key]);
+
+    // Follow pagination via Link header
+    const linkHeader = resp.headers.get('Link');
+    const nextMatch = linkHeader?.match(/<([^>]+)>;\s*rel="next"/);
+    url = nextMatch ? nextMatch[1] : null;
+  }
+
+  return items;
 }
 
 /* ─── Scoring helpers ─────────────────────────────────────── */
@@ -452,6 +530,297 @@ function safeJson(raw, fallback = null) {
   try { return JSON.parse(raw); } catch { return fallback; }
 }
 
+/* ─── Predictive Templates routes ─────────────────────────── */
+
+async function getTemplates(request, env, ctx, auth) {
+  // Try to load templates from the analytics engine (which has access to improvement data)
+  if (env.ANALYTICS_ENGINE) {
+    try {
+      const resp = await env.ANALYTICS_ENGINE.fetch(
+        new Request('https://internal/api/analytics/templates', {
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Shop': auth.shop,
+          },
+        })
+      );
+      if (resp.ok) {
+        const data = await resp.json();
+        return jsonResponse(data);
+      }
+    } catch (err) {
+      console.warn('[templates] Analytics engine unavailable:', err.message);
+    }
+  }
+
+  // Fallback: load cached templates from KV
+  const raw = await env.KV_SHOP_DATA.get(`templates:${auth.shop}`);
+  if (raw) {
+    return jsonResponse(JSON.parse(raw));
+  }
+
+  return jsonResponse({
+    templates: [],
+    stats: { ready: false, totalRecords: 0, minimumRequired: 5 },
+  });
+}
+
+async function getChecklist(request, env, ctx, auth) {
+  const url = new URL(request.url);
+  const entityType = url.searchParams.get('type') || 'product';
+
+  // Load cached templates
+  const raw = await env.KV_SHOP_DATA.get(`templates:${auth.shop}`);
+  if (!raw) {
+    return jsonResponse({ template: null, evaluation: null, message: 'No templates generated yet.' });
+  }
+
+  const data = JSON.parse(raw);
+  const template = data.templates?.find(t => t.entityType === entityType);
+  if (!template) {
+    return jsonResponse({ template: null, evaluation: null, message: `No template for ${entityType}.` });
+  }
+
+  return jsonResponse({ template, evaluation: null });
+}
+
+async function postChecklistEvaluate(request, env, ctx, auth) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return errorResponse('Invalid JSON body', 400);
+  }
+
+  const { entityType, content } = body;
+  if (!entityType || !content) {
+    return errorResponse('Missing entityType or content', 400);
+  }
+
+  // Load cached templates
+  const raw = await env.KV_SHOP_DATA.get(`templates:${auth.shop}`);
+  if (!raw) {
+    return jsonResponse({ evaluation: null, message: 'No templates available.' });
+  }
+
+  const data = JSON.parse(raw);
+  const template = data.templates?.find(t => t.entityType === entityType);
+  if (!template) {
+    return jsonResponse({ evaluation: null, message: `No template for ${entityType}.` });
+  }
+
+  // Inline evaluation (matches evaluateContent from template-generator.mjs)
+  const evaluated = (template.items || []).map(item => {
+    const met = evaluateItem(item, content);
+    return { ...item, met };
+  });
+
+  const metCount = evaluated.filter(i => i.met).length;
+  const score = evaluated.length > 0 ? Math.round((metCount / evaluated.length) * 100) : 0;
+
+  return jsonResponse({
+    evaluation: {
+      score,
+      items: evaluated,
+      metCount,
+      totalItems: evaluated.length,
+    },
+    template: { entityType: template.entityType, label: template.label },
+  });
+}
+
+function evaluateItem(item, content) {
+  switch (item.check) {
+    case 'titleLength':
+      return (content.seoTitle || content.title || '').length >= (item.threshold?.min || 30);
+    case 'descriptionLength':
+      return (content.seoDescription || content.description || '').length >= (item.threshold?.min || 80);
+    case 'bodyWordCount': {
+      const text = (content.body_html || content.content || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      const words = text ? text.split(' ').length : 0;
+      return words >= (item.threshold?.min || 100);
+    }
+    case 'imageCount':
+      return (content.images || []).length >= (item.threshold?.min || 1);
+    case 'imageAltsComplete':
+      return (content.images || []).length === 0 || (content.images || []).every(i => i.alt);
+    case 'handleOptimized':
+      return (content.handle || '').length >= 3;
+    case 'titleOptimized':
+      return (content.seoTitle || '').length >= 30;
+    case 'contentOptimized': {
+      const t = (content.body_html || content.content || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      return t ? t.split(' ').length >= 150 : false;
+    }
+    case 'hasSchema':
+      return (content.body_html || '').includes('schema.org');
+    default:
+      return false;
+  }
+}
+
+/* ─── GSC connection routes ────────────────────────────────── */
+
+/**
+ * GET /connect-gsc  — Returns GSC OAuth URL for the merchant to authorize.
+ * Uses Google's OAuth2 with consent screen to grant Search Console read access.
+ * The analytics worker will handle the actual OAuth callback and token storage.
+ */
+async function getConnectGsc(request, env, ctx, auth) {
+  // Build Google OAuth URL for GSC read access
+  const clientId = env.GOOGLE_CLIENT_ID;
+  if (!clientId) {
+    return errorResponse('GSC integration not configured — missing GOOGLE_CLIENT_ID', 501);
+  }
+
+  const callbackUrl = `${env.APP_URL || 'https://shopify-seo.clodo.dev'}/shopify/api/connect-gsc`;
+  const state = JSON.stringify({ shop: auth.shop, ts: Date.now() });
+  const stateB64 = btoa(state);
+
+  // Store state for CSRF verification (expires in 10 min)
+  await env.KV_SESSIONS.put(
+    `gsc-state:${stateB64}`,
+    state,
+    { expirationTtl: 600 }
+  );
+
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: callbackUrl,
+    response_type: 'code',
+    scope: 'https://www.googleapis.com/auth/webmasters.readonly',
+    access_type: 'offline',
+    prompt: 'consent',
+    state: stateB64,
+  });
+
+  const oauthUrl = `https://accounts.google.com/o/oauth2/v2/auth?${params}`;
+
+  // Check if this is an OAuth callback (has ?code= param)
+  const url = new URL(request.url);
+  const code = url.searchParams.get('code');
+  const returnedState = url.searchParams.get('state');
+
+  if (code && returnedState) {
+    // This is a callback from Google — exchange code for tokens
+    return handleGscCallback(code, returnedState, env, auth);
+  }
+
+  // Otherwise redirect to Google consent screen
+  return new Response(null, {
+    status: 302,
+    headers: { Location: oauthUrl },
+  });
+}
+
+/**
+ * POST /connect-gsc — Manual GSC property URL submission (alternative to OAuth).
+ */
+async function postConnectGsc(request, env, ctx, auth) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return errorResponse('Invalid JSON body', 400);
+  }
+
+  const { propertyUrl } = body;
+  if (!propertyUrl) {
+    return errorResponse('Missing propertyUrl', 400);
+  }
+
+  // Save GSC property URL in settings
+  const raw = await env.KV_SHOP_DATA.get(shopKey(auth.shop, 'settings'));
+  const settings = raw ? JSON.parse(raw) : { ...DEFAULT_SETTINGS };
+  settings.gscConnected = true;
+  settings.gscProperty = propertyUrl;
+  settings.gscConnectedAt = new Date().toISOString();
+  settings.updatedAt = new Date().toISOString();
+
+  await env.KV_SHOP_DATA.put(
+    shopKey(auth.shop, 'settings'),
+    JSON.stringify(settings),
+    { expirationTtl: 86400 * 365 }
+  );
+
+  return jsonResponse({ connected: true, property: propertyUrl });
+}
+
+/**
+ * Handle the OAuth callback from Google after merchant authorizes GSC access.
+ */
+async function handleGscCallback(code, stateB64, env, auth) {
+  // Verify state for CSRF protection
+  const storedState = await env.KV_SESSIONS.get(`gsc-state:${stateB64}`);
+  if (!storedState) {
+    return errorResponse('Invalid or expired OAuth state', 400);
+  }
+  await env.KV_SESSIONS.delete(`gsc-state:${stateB64}`);
+
+  const callbackUrl = `${env.APP_URL || 'https://shopify-seo.clodo.dev'}/shopify/api/connect-gsc`;
+
+  // Exchange authorization code for tokens
+  const tokenResp = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      code,
+      client_id: env.GOOGLE_CLIENT_ID,
+      client_secret: env.GOOGLE_CLIENT_SECRET,
+      redirect_uri: callbackUrl,
+      grant_type: 'authorization_code',
+    }),
+  });
+
+  if (!tokenResp.ok) {
+    const err = await tokenResp.text();
+    console.error('[GSC] Token exchange failed:', err);
+    return errorResponse('Failed to exchange authorization code', 502);
+  }
+
+  const tokens = await tokenResp.json();
+
+  // Store refresh token securely in KV
+  await env.KV_SHOP_DATA.put(
+    shopKey(auth.shop, 'gsc-tokens'),
+    JSON.stringify({
+      refreshToken: tokens.refresh_token,
+      accessToken: tokens.access_token,
+      expiresAt: Date.now() + (tokens.expires_in || 3600) * 1000,
+      scope: tokens.scope,
+      connectedAt: new Date().toISOString(),
+    }),
+    { expirationTtl: 86400 * 365 }
+  );
+
+  // Update settings to reflect GSC is connected
+  const raw = await env.KV_SHOP_DATA.get(shopKey(auth.shop, 'settings'));
+  const settings = raw ? JSON.parse(raw) : { ...DEFAULT_SETTINGS };
+  settings.gscConnected = true;
+  settings.gscConnectedAt = new Date().toISOString();
+  settings.updatedAt = new Date().toISOString();
+
+  await env.KV_SHOP_DATA.put(
+    shopKey(auth.shop, 'settings'),
+    JSON.stringify(settings),
+    { expirationTtl: 86400 * 365 }
+  );
+
+  // Return a simple success page that closes itself
+  const html = `<!DOCTYPE html><html><body>
+    <h2>✅ Google Search Console connected!</h2>
+    <p>You can close this window and return to the app.</p>
+    <script>
+      if (window.opener) { window.opener.postMessage({ type: 'gsc-connected' }, '*'); }
+      setTimeout(() => window.close(), 2000);
+    </script>
+  </body></html>`;
+
+  return new Response(html, {
+    headers: { 'Content-Type': 'text/html' },
+  });
+}
+
 /* ─── Billing routes ──────────────────────────────────────── */
 
 async function getBilling(request, env, ctx, auth) {
@@ -543,4 +912,4 @@ async function postOnboardingReset(request, env, ctx, auth) {
   return jsonResponse(result);
 }
 
-export { matchRoute, computeHealthScore, extractTopOpportunities, scoreProduct, refreshShopData };
+export { matchRoute, computeHealthScore, extractTopOpportunities, scoreProduct, refreshShopData, handleGscCallback };
