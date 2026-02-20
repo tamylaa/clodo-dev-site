@@ -67,9 +67,13 @@ const RATE_LIMIT_MAX     = RATE_LIMIT.MAX_REQUESTS;
 
 /**
  * Simple KV-backed rate limiter per shop.
- * Returns true if the request is allowed, false if rate-limited.
+ * @param {string} shop
+ * @param {{ KV_SESSIONS: KVNamespace }} env
+ * @param {number} [maxRequests] — per-plan limit; falls back to global RATE_LIMIT_MAX
+ * @returns {Promise<boolean>} true if the request is allowed
  */
-export async function checkRateLimit(shop, env) {
+export async function checkRateLimit(shop, env, maxRequests) {
+  const limit = maxRequests || RATE_LIMIT_MAX;
   const key = `ratelimit:${shop}`;
   const raw = await env.KV_SESSIONS.get(key);
 
@@ -82,7 +86,7 @@ export async function checkRateLimit(shop, env) {
   }
 
   data.count++;
-  const allowed = data.count <= RATE_LIMIT_MAX;
+  const allowed = data.count <= limit;
 
   // Write back with TTL slightly longer than window
   await env.KV_SESSIONS.put(key, JSON.stringify(data), {
@@ -94,6 +98,7 @@ export async function checkRateLimit(shop, env) {
 
 /**
  * Combined auth + rate-limit middleware for API routes.
+ * Loads billing context and applies per-plan apiRequestsPerMin limit.
  */
 export function requireAuthWithRateLimit(handler) {
   return async (request, env, ctx) => {
@@ -102,9 +107,14 @@ export function requireAuthWithRateLimit(handler) {
       return errorResponse('Unauthorized', 401);
     }
 
-    const allowed = await checkRateLimit(auth.shop, env);
+    // Lazy-import to avoid circular dependency
+    const { loadBillingContext } = await import('../billing/middleware.mjs');
+    const billing = await loadBillingContext(auth, env);
+    auth.billing = billing;
+
+    const allowed = await checkRateLimit(auth.shop, env, billing.limits.apiRequestsPerMin);
     if (!allowed) {
-      return errorResponse('Rate limit exceeded', 429);
+      return errorResponse('Rate limit exceeded — upgrade your plan for higher limits', 429);
     }
 
     return handler(request, env, ctx, auth);

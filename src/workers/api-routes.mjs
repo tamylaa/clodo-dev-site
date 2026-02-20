@@ -449,6 +449,19 @@ export async function handleAnalyticsAPI(request, env) {
       });
     }
 
+    // POST /api/analytics/analyze — Shopify SEO analysis via service binding
+    // Accepts: { shop, products, pages, requestType: 'shopify-seo-analysis' }
+    // Returns: { recommendations, insights, timestamp, ... }
+    if (request.method === 'POST' && path === '/api/analytics/analyze') {
+      return await handleShopifyAnalyze(request, env);
+    }
+
+    // GET /api/analytics/templates — Predictive templates for a shop
+    // Expects X-Shop header
+    if (request.method === 'GET' && path === '/api/analytics/templates') {
+      return await handleShopifyTemplates(request, env);
+    }
+
     return new Response(JSON.stringify({ error: 'Analytics route not found' }), {
       status: 404,
       headers: { 'Content-Type': 'application/json' }
@@ -460,6 +473,231 @@ export async function handleAnalyticsAPI(request, env) {
       headers: { 'Content-Type': 'application/json' }
     });
   }
+}
+
+/* ─── Shopify SEO Analysis (service binding endpoint) ─────── */
+
+/**
+ * Analyze Shopify product/page data and generate SEO recommendations.
+ * Called by shopify-seo-app worker via ANALYTICS_ENGINE service binding.
+ *
+ * Converts Shopify product/page format into the consolidatedData structure
+ * the recommendation engine expects, then runs AI analysis.
+ */
+async function handleShopifyAnalyze(request, env) {
+  const json = 'application/json';
+  const headers = { 'Content-Type': json };
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return new Response(JSON.stringify({ error: 'Invalid JSON body' }), { status: 400, headers });
+  }
+
+  const { shop, products, pages, requestType } = body;
+  if (!shop || requestType !== 'shopify-seo-analysis') {
+    return new Response(JSON.stringify({ error: 'Missing shop or invalid requestType' }), { status: 400, headers });
+  }
+
+  console.log(`[Analytics API] Shopify SEO analysis for ${shop}: ${(products || []).length} products, ${(pages || []).length} pages`);
+
+  // ── Convert Shopify data into contentAudit-style format ──
+  const productPages = (products || []).map(p => ({
+    url: `https://${shop}/products/${p.handle}`,
+    elements: {
+      title: p.metafields_global_title_tag || p.title || '',
+      titleLength: (p.metafields_global_title_tag || p.title || '').length,
+      metaDescription: p.metafields_global_description_tag || '',
+      h1s: [p.title || ''],
+      wordCount: p.body_html ? p.body_html.replace(/<[^>]+>/g, '').split(/\s+/).length : 0,
+      totalImages: (p.images || []).length,
+      imagesWithoutAlt: (p.images || []).filter(i => !i.alt).length,
+      hasSchema: false,
+      internalLinks: 0,
+      externalLinks: 0,
+    },
+    issues: buildProductIssues(p),
+  }));
+
+  const cmsPages = (pages || []).map(pg => ({
+    url: `https://${shop}/pages/${pg.handle}`,
+    elements: {
+      title: pg.title || '',
+      titleLength: (pg.title || '').length,
+      metaDescription: pg.metafield?.description_tag || '',
+      h1s: [pg.title || ''],
+      wordCount: pg.body_html ? pg.body_html.replace(/<[^>]+>/g, '').split(/\s+/).length : 0,
+      totalImages: 0,
+      imagesWithoutAlt: 0,
+      hasSchema: false,
+      internalLinks: 0,
+      externalLinks: 0,
+    },
+    issues: [],
+  }));
+
+  const allPages = [...productPages, ...cmsPages];
+  const missingTitle = allPages.filter(p => !p.elements.title || p.elements.titleLength < 10).length;
+  const missingDesc = allPages.filter(p => !p.elements.metaDescription || p.elements.metaDescription.length < 50).length;
+  const thinContent = allPages.filter(p => p.elements.wordCount < 300).length;
+
+  // ── Build consolidatedData for the recommendation engine ──
+  const consolidatedData = {
+    summary: {
+      totalPages: allPages.length,
+      totalProducts: (products || []).length,
+    },
+    gsc: { queries: [] },
+    cloudflare: {},
+    contentAudit: {
+      successfulPages: allPages.length,
+      pages: allPages.slice(0, 20),
+      summary: {
+        pagesWithMissingTitle: missingTitle,
+        pagesWithMissingDescription: missingDesc,
+        pagesWithMissingH1: allPages.filter(p => !p.elements.h1s?.[0]).length,
+        pagesWithNoSchema: allPages.length,
+        pagesWithThinContent: thinContent,
+        avgWordCount: allPages.length > 0
+          ? Math.round(allPages.reduce((s, p) => s + p.elements.wordCount, 0) / allPages.length)
+          : 0,
+        totalIssues: allPages.reduce((s, p) => s + p.issues.length, 0),
+        criticalIssues: allPages.reduce((s, p) => s + p.issues.filter(i => i.severity === 'critical').length, 0),
+        warningIssues: allPages.reduce((s, p) => s + p.issues.filter(i => i.severity === 'warning').length, 0),
+      },
+    },
+  };
+
+  // ── Call the recommendation engine ──
+  try {
+    const { generateRecommendations, createTrackedRecommendations } = await import('../ai/recommendation-engine.mjs');
+    const result = await generateRecommendations(consolidatedData, env);
+    const tracked = createTrackedRecommendations(result.recommendations || [], consolidatedData);
+
+    return new Response(JSON.stringify({
+      recommendations: tracked,
+      insights: result.insights || [],
+      provider: result.provider,
+      model: result.model,
+      timestamp: new Date().toISOString(),
+      shop,
+      summary: consolidatedData.contentAudit.summary,
+    }), { headers });
+  } catch (aiError) {
+    console.error(`[Analytics API] AI analysis failed for ${shop}:`, aiError.message);
+
+    // Useful fallback with local-only analysis
+    return new Response(JSON.stringify({
+      recommendations: [],
+      insights: [],
+      provider: 'local-fallback',
+      timestamp: new Date().toISOString(),
+      shop,
+      summary: consolidatedData.contentAudit.summary,
+      error: 'AI analysis temporarily unavailable',
+    }), { headers });
+  }
+}
+
+/** Build issue list for a Shopify product */
+function buildProductIssues(product) {
+  const issues = [];
+  const title = product.metafields_global_title_tag || product.title || '';
+  const desc = product.metafields_global_description_tag || '';
+
+  if (!title || title.length < 10) {
+    issues.push({ severity: 'critical', message: 'Missing or too-short SEO title' });
+  } else if (title.length > 60) {
+    issues.push({ severity: 'warning', message: `SEO title too long (${title.length} chars, max 60)` });
+  }
+
+  if (!desc || desc.length < 50) {
+    issues.push({ severity: 'critical', message: 'Missing or too-short meta description' });
+  } else if (desc.length > 160) {
+    issues.push({ severity: 'warning', message: `Meta description too long (${desc.length} chars, max 160)` });
+  }
+
+  const images = product.images || [];
+  const missingAlt = images.filter(i => !i.alt).length;
+  if (missingAlt > 0) {
+    issues.push({ severity: 'warning', message: `${missingAlt} image(s) missing alt text` });
+  }
+  if (images.length === 0) {
+    issues.push({ severity: 'warning', message: 'No product images' });
+  }
+
+  const bodyText = product.body_html ? product.body_html.replace(/<[^>]+>/g, '') : '';
+  if (bodyText.split(/\s+/).length < 100) {
+    issues.push({ severity: 'warning', message: 'Thin product description (< 100 words)' });
+  }
+
+  return issues;
+}
+
+/* ─── Shopify Predictive Templates (service binding endpoint) ─ */
+
+/**
+ * Generate or return cached predictive templates for a Shopify shop.
+ * Called by shopify-seo-app worker via ANALYTICS_ENGINE service binding.
+ */
+async function handleShopifyTemplates(request, env) {
+  const json = 'application/json';
+  const headers = { 'Content-Type': json };
+  const shop = request.headers.get('X-Shop');
+
+  if (!shop) {
+    return new Response(JSON.stringify({ error: 'X-Shop header required' }), { status: 400, headers });
+  }
+
+  // Check KV for cached templates
+  const cacheKey = `shopify-templates:${shop}`;
+  const cached = await env.KV_CACHE?.get(cacheKey);
+  if (cached) {
+    return new Response(cached, { headers });
+  }
+
+  // Generate baseline templates from product SEO best practices
+  const templates = [
+    {
+      id: `tmpl-product-seo-${Date.now()}`,
+      name: 'Product SEO Optimization',
+      entityType: 'product',
+      checklist: [
+        { field: 'title', rule: 'length', min: 30, max: 60, label: 'SEO title is 30-60 characters' },
+        { field: 'description', rule: 'length', min: 120, max: 160, label: 'Meta description is 120-160 characters' },
+        { field: 'images', rule: 'hasAltText', label: 'All images have descriptive alt text' },
+        { field: 'body', rule: 'minWords', min: 200, label: 'Product description has 200+ words' },
+        { field: 'title', rule: 'containsKeyword', label: 'Title includes primary keyword' },
+      ],
+      createdAt: new Date().toISOString(),
+    },
+    {
+      id: `tmpl-page-seo-${Date.now()}`,
+      name: 'Page SEO Optimization',
+      entityType: 'page',
+      checklist: [
+        { field: 'title', rule: 'length', min: 30, max: 60, label: 'Page title is 30-60 characters' },
+        { field: 'description', rule: 'length', min: 120, max: 160, label: 'Meta description is 120-160 characters' },
+        { field: 'body', rule: 'minWords', min: 500, label: 'Page content has 500+ words' },
+        { field: 'headings', rule: 'hasH1', label: 'Page has exactly one H1 heading' },
+        { field: 'links', rule: 'hasInternal', min: 3, label: 'Page has 3+ internal links' },
+      ],
+      createdAt: new Date().toISOString(),
+    },
+  ];
+
+  const result = {
+    templates,
+    stats: { ready: true, totalRecords: templates.length, minimumRequired: 5 },
+  };
+
+  // Cache for 1 hour
+  if (env.KV_CACHE) {
+    await env.KV_CACHE.put(cacheKey, JSON.stringify(result), { expirationTtl: 3600 });
+  }
+
+  return new Response(JSON.stringify(result), { headers });
 }
 
 /**

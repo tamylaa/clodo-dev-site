@@ -391,7 +391,7 @@ function onboardingScript(shop, state) {
         '<ul class="feature-list">' +
           '<li><span class="feature-icon">📊</span>Your dashboard shows your SEO health score and top opportunities</li>' +
           '<li><span class="feature-icon">🔄</span>We\\'ll automatically track content changes and measure their impact</li>' +
-          '<li><span class="feature-icon">📧</span>Weekly email reports keep you informed (configure in Settings)</li>' +
+          '<li><span class="feature-icon">⚙️</span>Configure extraction frequency and notifications in Settings</li>' +
         '</ul>' +
         '<div class="btn-row">' +
           '<button class="btn btn-primary" id="go-dashboard-btn" onclick="goToDashboard()">Open Dashboard →</button>' +

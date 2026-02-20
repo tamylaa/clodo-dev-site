@@ -12,7 +12,7 @@
  * POST /shopify/api/extract       → trigger manual data extraction
  */
 
-import { requireAuth } from '../auth/middleware.mjs';
+import { requireAuthWithRateLimit } from '../auth/middleware.mjs';
 import { shopKey } from '../auth/oauth.mjs';
 import { jsonResponse, errorResponse } from '../utils/response.mjs';
 import { requireFeature, withBilling, loadBillingContext } from '../billing/middleware.mjs';
@@ -26,17 +26,18 @@ import {
 
 /**
  * Route dispatcher for /shopify/api/* requests.
+ * All routes go through auth + per-plan rate limiting.
  */
 export async function handleApiRequest(request, env, ctx) {
   const url = new URL(request.url);
   const path = url.pathname.replace('/shopify/api', '');
   const method = request.method;
 
-  // All API routes require auth
+  // All API routes require auth + plan-aware rate limiting
   const handler = matchRoute(method, path);
   if (!handler) return errorResponse('API route not found', 404);
 
-  return requireAuth(handler)(request, env, ctx);
+  return requireAuthWithRateLimit(handler)(request, env, ctx);
 }
 
 function matchRoute(method, path) {
