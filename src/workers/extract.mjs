@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Data Extraction Handler
  * Orchestrates extraction from all analytics sources
  */
@@ -8,64 +8,70 @@ import { extractBingWebmaster } from '../extractors/bing.mjs';
 import { extractCloudflareAnalytics } from '../extractors/cloudflare.mjs';
 import { extractShopifyData } from '../extractors/shopify.mjs';
 
-export async function extractData(env, options = {}) {
+export async function extractData(env, options = {}, tenant = null) {
   const results = {};
+  const tag = tenant ? `[Extract:${tenant.siteId}]` : '[Extract]';
 
   // GSC: Always extract with full platform window (no 'since' parameter).
   // The GSC API efficiently returns data aggregated over any date range (~16 months max)
   // in the same 9 API calls. This ensures query/page aggregates and dailyTotals are
-  // always complete and accurate — no destructive delta merge needed.
+  // always complete and accurate â€” no destructive delta merge needed.
   try {
-    console.log('[Extract] Extracting Google Search Console data (full window)...');
+    console.log(`${tag} Extracting Google Search Console data (full window)...`);
     results.gsc = await extractGoogleSearchConsole(env);
-    console.log(`[Extract] ✓ GSC: ${results.gsc.queries?.length || 0} queries, ${results.gsc.dailyTotals?.length || 0} days (${results.gsc.period?.startDate} → ${results.gsc.period?.endDate})`);
+    console.log(`${tag} âœ“ GSC: ${results.gsc.queries?.length || 0} queries, ${results.gsc.dailyTotals?.length || 0} days (${results.gsc.period?.startDate} â†’ ${results.gsc.period?.endDate})`);
   } catch (error) {
-    console.error('[Extract] GSC extraction failed:', error);
+    console.error(`${tag} GSC extraction failed:`, error);
     results.gsc = { error: error.message };
   }
 
   try {
-    console.log('[Extract] Extracting Bing Webmaster data...');
+    console.log(`${tag} Extracting Bing Webmaster data...`);
     results.bing = await extractBingWebmaster(env);
-    console.log('[Extract] ✓ Bing extraction complete');
+    console.log(`${tag} âœ“ Bing extraction complete`);
   } catch (error) {
-    console.error('[Extract] Bing extraction failed:', error);
+    console.error(`${tag} Bing extraction failed:`, error);
     results.bing = { error: error.message };
   }
 
   try {
-    console.log('[Extract] Extracting Cloudflare Analytics...');
+    console.log(`${tag} Extracting Cloudflare Analytics...`);
     results.cloudflare = await extractCloudflareAnalytics(env);
-    console.log('[Extract] ✓ Cloudflare extraction complete');
+    console.log(`${tag} âœ“ Cloudflare extraction complete`);
   } catch (error) {
-    console.error('[Extract] Cloudflare extraction failed:', error);
+    console.error(`${tag} Cloudflare extraction failed:`, error);
     results.cloudflare = { error: error.message };
   }
 
   // Shopify: Extract if configured
   try {
-    console.log('[Extract] Extracting Shopify data...');
+    console.log(`${tag} Extracting Shopify data...`);
     results.shopify = await extractShopifyData(env);
     if (results.shopify) {
-      console.log(`[Extract] ✓ Shopify: ${results.shopify.products?.length || 0} products, ${results.shopify.collections?.length || 0} collections`);
+      console.log(`${tag} âœ“ Shopify: ${results.shopify.products?.length || 0} products, ${results.shopify.collections?.length || 0} collections`);
     } else {
-      console.log('[Extract] ⊘ Shopify not configured, skipped');
+      console.log(`${tag} âŠ˜ Shopify not configured, skipped`);
     }
   } catch (error) {
-    console.error('[Extract] Shopify extraction failed:', error);
+    console.error(`${tag} Shopify extraction failed:`, error);
     results.shopify = { error: error.message };
   }
 
   // Store raw data to R2 for historical time-series analysis
   if (env.R2_ANALYTICS) {
     const timestamp = new Date().toISOString();
-    await storeRawDataToR2(env.R2_ANALYTICS, results, timestamp);
+    await storeRawDataToR2(env.R2_ANALYTICS, results, timestamp, tenant);
   }
 
   return results;
 }
 
-async function storeRawDataToR2(r2Bucket, results, timestamp) {
+async function storeRawDataToR2(r2Bucket, results, timestamp, tenant = null) {
+  // Helper: prefix R2 key with tenant siteId when in multi-tenant mode
+  const r2Put = tenant
+    ? (key, value, opts) => tenant.r2Put(key, value, opts)
+    : (key, value, opts) => r2Bucket.put(key, value, opts);
+
   try {
     const dateKey = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
 
@@ -81,7 +87,7 @@ async function storeRawDataToR2(r2Bucket, results, timestamp) {
         for (let i = 0; i < days.length; i += batchSize) {
           await Promise.allSettled(
             days.slice(i, i + batchSize).map(day =>
-              r2Bucket.put(
+              r2Put(
                 `gsc/daily/${day.date}.json`,
                 JSON.stringify({
                   date: day.date,
@@ -111,7 +117,7 @@ async function storeRawDataToR2(r2Bucket, results, timestamp) {
           extractedAt: timestamp
         };
 
-        await r2Bucket.put(
+        await r2Put(
           `gsc/daily/${dateKey}.json`,
           JSON.stringify(gscMetrics),
           { httpMetadata: { contentType: 'application/json', cacheControl: 'max-age=86400' } }
@@ -126,7 +132,7 @@ async function storeRawDataToR2(r2Bucket, results, timestamp) {
           extractedAt: timestamp
         };
 
-        await r2Bucket.put(
+        await r2Put(
           `gsc/queries/${dateKey}.json`,
           JSON.stringify(queryData),
           {
@@ -146,7 +152,7 @@ async function storeRawDataToR2(r2Bucket, results, timestamp) {
           extractedAt: timestamp
         };
 
-        await r2Bucket.put(
+        await r2Put(
           `gsc/pages/${dateKey}.json`,
           JSON.stringify(pageData),
           {
@@ -170,7 +176,7 @@ async function storeRawDataToR2(r2Bucket, results, timestamp) {
 
       for (const { key, data } of multiDimSets) {
         if (data && data.length > 0) {
-          await r2Bucket.put(
+          await r2Put(
             `gsc/${key}/${dateKey}.json`,
             JSON.stringify({ date: results.gsc.date, data, extractedAt: timestamp }),
             { httpMetadata: { contentType: 'application/json', cacheControl: 'max-age=86400' } }
@@ -191,7 +197,7 @@ async function storeRawDataToR2(r2Bucket, results, timestamp) {
         extractedAt: timestamp
       };
 
-      await r2Bucket.put(
+      await r2Put(
         `cloudflare/daily/${dateKey}.json`,
         JSON.stringify(cfData),
         {
@@ -213,7 +219,7 @@ async function storeRawDataToR2(r2Bucket, results, timestamp) {
         extractedAt: timestamp
       };
 
-      await r2Bucket.put(
+      await r2Put(
         `bing/daily/${dateKey}.json`,
         JSON.stringify(bingData),
         {
@@ -238,7 +244,7 @@ async function storeRawDataToR2(r2Bucket, results, timestamp) {
         extractedAt: timestamp
       };
 
-      await r2Bucket.put(
+      await r2Put(
         `shopify/daily/${dateKey}.json`,
         JSON.stringify(shopifyData),
         {
@@ -257,7 +263,11 @@ async function storeRawDataToR2(r2Bucket, results, timestamp) {
   }
 }
 
-export async function handleExtractRequest(request, env) {
+export async function handleExtractRequest(request, env, tenant = null) {
+  // Scoped KV helpers
+  const _kvGet = tenant ? (k, t) => tenant.kvGet(k, t) : (k, t) => env.KV_ANALYTICS.get(k, t);
+  const _kvPut = tenant ? (k, v, o) => tenant.kvPut(k, v, o) : (k, v, o) => env.KV_ANALYTICS.put(k, v, o);
+
   try {
     const body = await request.json().catch(() => ({}));
     const source = body.source || 'all';
@@ -267,7 +277,7 @@ export async function handleExtractRequest(request, env) {
 
     // Check if recent extraction exists (unless forcing refresh)
     if (!forceRefresh) {
-      const cached = await env.KV_ANALYTICS.get('last-extraction-time');
+      const cached = await _kvGet('last-extraction-time');
       if (cached) {
         const lastTime = new Date(cached);
         const hoursSince = (new Date() - lastTime) / (1000 * 60 * 60);
@@ -295,7 +305,7 @@ export async function handleExtractRequest(request, env) {
       try {
         console.log('[Extract] Extracting Google Search Console data (full window)...');
         results.gsc = await extractGoogleSearchConsole(env);
-        console.log(`[Extract] ✓ GSC: ${results.gsc.queries?.length || 0} queries, ${results.gsc.dailyTotals?.length || 0} days`);
+        console.log(`[Extract] âœ“ GSC: ${results.gsc.queries?.length || 0} queries, ${results.gsc.dailyTotals?.length || 0} days`);
       } catch (error) {
         console.error('[Extract] GSC extraction failed:', error);
         results.gsc = { error: error.message };
@@ -306,7 +316,7 @@ export async function handleExtractRequest(request, env) {
       try {
         console.log('[Extract] Extracting Bing Webmaster data...');
         results.bing = await extractBingWebmaster(env);
-        console.log('[Extract] ✓ Bing extraction complete');
+        console.log('[Extract] âœ“ Bing extraction complete');
       } catch (error) {
         console.error('[Extract] Bing extraction failed:', error);
         results.bing = { error: error.message };
@@ -317,7 +327,7 @@ export async function handleExtractRequest(request, env) {
       try {
         console.log('[Extract] Extracting Cloudflare Analytics...');
         results.cloudflare = await extractCloudflareAnalytics(env);
-        console.log('[Extract] ✓ Cloudflare extraction complete');
+        console.log('[Extract] âœ“ Cloudflare extraction complete');
       } catch (error) {
         console.error('[Extract] Cloudflare extraction failed:', error);
         results.cloudflare = { error: error.message };
@@ -329,9 +339,9 @@ export async function handleExtractRequest(request, env) {
         console.log('[Extract] Extracting Shopify data...');
         results.shopify = await extractShopifyData(env);
         if (results.shopify) {
-          console.log(`[Extract] ✓ Shopify: ${results.shopify.products?.length || 0} products`);
+          console.log(`[Extract] âœ“ Shopify: ${results.shopify.products?.length || 0} products`);
         } else {
-          console.log('[Extract] ⊘ Shopify not configured, skipped');
+          console.log('[Extract] âŠ˜ Shopify not configured, skipped');
         }
       } catch (error) {
         console.error('[Extract] Shopify extraction failed:', error);
@@ -349,20 +359,20 @@ export async function handleExtractRequest(request, env) {
 
     // Store raw data for historical analysis
     if (env.R2_ANALYTICS) {
-      await storeRawDataToR2(env.R2_ANALYTICS, results, extractionData.timestamp);
+      await storeRawDataToR2(env.R2_ANALYTICS, results, extractionData.timestamp, tenant);
     }
 
-    await env.KV_ANALYTICS.put(
+    await _kvPut(
       'last-extraction',
       JSON.stringify(extractionData),
       { expirationTtl: 86400 * 7 } // 7 days
     );
 
-    await env.KV_ANALYTICS.put('last-extraction-time', new Date().toISOString());
+    await _kvPut('last-extraction-time', new Date().toISOString());
 
     // Store last full extraction timestamp for incremental updates
     if (source === 'all') {
-      await env.KV_ANALYTICS.put('last-full-extraction', JSON.stringify({
+      await _kvPut('last-full-extraction', JSON.stringify({
         timestamp: extractionData.timestamp,
         source: 'all'
       }));
@@ -389,3 +399,4 @@ export async function handleExtractRequest(request, env) {
     });
   }
 }
+

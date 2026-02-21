@@ -18,6 +18,10 @@ import { handleDashboardActions } from './dashboard-actions.mjs';
 import { handleActionRoutes, handleFeedbackRoutes, handleAnalyticsAPI, handleAIRoutes, loadLatestAnalyticsData } from './api-routes.mjs';
 import { handleDataManagementRoutes, handleTestRoutes, handleLegacyDashboard } from './admin-routes.mjs';
 
+// ── Multi-tenancy ──────────────────────────────────────────────────
+import { resolveTenantContext, resolveTenantContextForSite, listAllTenants } from '../tenancy/tenant-context.mjs';
+import { handleTenantRoutes } from '../tenancy/tenant-api.mjs';
+
 
 // ═══════════════════════════════════════════════════════════════════
 // API SECURITY — Auth, Rate Limiting, CORS
@@ -163,110 +167,129 @@ export async function scheduled(event, env, ctx) {
 
   logger.info('Starting analytics cycle with orchestrator', { executionId, cron });
 
+  // ── Multi-tenant iteration ───────────────────────────────────────
+  // In SaaS mode, runs the pipeline for EACH registered tenant.
+  // In dedicated mode, runs for the single tenant derived from env.
+  const tenantIds = await listAllTenants(env);
+  console.log(`[Scheduled] Processing ${tenantIds.length} tenant(s): ${tenantIds.join(', ')}`);
+
+  for (const tenantId of tenantIds) {
+    try {
+      const tenant = await resolveTenantContextForSite(env, tenantId);
+      console.log(`[Scheduled] ── Tenant: ${tenant.siteId} (${tenant.domain}) ──`);
+      await _runScheduledForTenant(tenant, cron, executionId, logger);
+    } catch (error) {
+      console.error(`[Scheduled] ❌ Tenant '${tenantId}' failed: ${error.message}`);
+      // Continue to next tenant — don't let one failure block others
+    }
+  }
+}
+
+/**
+ * Run the scheduled pipeline for a single tenant.
+ * Extracted from the original monolithic scheduled() handler.
+ */
+async function _runScheduledForTenant(tenant, cron, executionId, logger) {
   try {
-    const orchestrator = createAnalyticsOrchestrator(env);
+    const orchestrator = createAnalyticsOrchestrator(tenant.env, null, tenant);
 
     // ── Weekly lifecycle: rollups + re-validation ─────────────────────
     if (cron === '0 3 * * 7') {
-      console.log('[Scheduled] Running weekly lifecycle management...');
+      console.log(`[Scheduled:${tenant.siteId}] Running weekly lifecycle management...`);
       await orchestrator.executeWorkflow('lifecycle', { dryRun: false });
-      console.log('[Scheduled] ✓ Weekly lifecycle complete');
+      console.log(`[Scheduled:${tenant.siteId}] ✓ Weekly lifecycle complete`);
       return;
     }
 
     // ── Monthly deep cleanup: archive + purge ─────────────────────────
     if (cron === '0 4 1 * *') {
-      console.log('[Scheduled] Running monthly deep cleanup...');
+      console.log(`[Scheduled:${tenant.siteId}] Running monthly deep cleanup...`);
       await orchestrator.executeWorkflow('lifecycle', { dryRun: false, deep: true });
-      console.log('[Scheduled] ✓ Monthly cleanup complete');
+      console.log(`[Scheduled:${tenant.siteId}] ✓ Monthly cleanup complete`);
       return;
     }
 
     // ── Daily: extraction + analysis (default) ────────────────────────
-    // Staleness guard: detect if the last successful run was >26 hours ago.
-    // Cloudflare cron can silently skip or delay — log a warning so it
-    // shows up in the Worker logs dashboard.
     try {
-      const lastRun = await env.KV_ANALYTICS.get('cron:last-daily-success');
+      const lastRun = await tenant.kvGet('cron:last-daily-success');
       if (lastRun) {
         const hoursSince = (Date.now() - new Date(lastRun).getTime()) / (1000 * 60 * 60);
         if (hoursSince > 26) {
-          console.warn(`[Scheduled] ⚠ Stale data detected: last successful daily run was ${hoursSince.toFixed(1)}h ago (expected ~24h). Cron may have been delayed or skipped.`);
+          console.warn(`[Scheduled:${tenant.siteId}] ⚠ Stale data detected: last successful daily run was ${hoursSince.toFixed(1)}h ago`);
         }
       }
     } catch { /* non-critical */ }
 
-    const featureFlags = createAnalyticsFeatureFlags(env);
-    const configManager = createAnalyticsConfigManager(env);
-
-    const siteConfig = await configManager.getSiteConfig('default-site');
+    const featureFlags = createAnalyticsFeatureFlags(tenant.env);
 
     const useParallelProcessing = await featureFlags.shouldUseParallelProcessing();
     const workflowName = useParallelProcessing ? 'full-analytics' : 'quick-analysis';
 
     const workflowParams = {
-      siteUrl: siteConfig.siteUrl || env.SITE_URL || '',
-      contacts: siteConfig.contacts || parseContactsFromEnv(env)
+      siteUrl: tenant.getSiteUrl(),
+      contacts: tenant.config?.notifications?.channels?.email?.recipient
+        ? [{ type: 'email', address: tenant.config.notifications.channels.email.recipient }]
+        : parseContactsFromEnv(tenant.env)
     };
 
     const result = await orchestrator.executeWorkflow(workflowName, workflowParams);
 
     // Record successful run timestamp for staleness detection
-    await env.KV_ANALYTICS.put('cron:last-daily-success', new Date().toISOString(), {
-      expirationTtl: 86400 * 7  // Keep for 7 days
+    await tenant.kvPut('cron:last-daily-success', new Date().toISOString(), {
+      expirationTtl: 86400 * 7
     });
 
     // Measure impact for completed actions
-    const actionTracker = createActionTracker(env);
-    await measureActionImpacts(actionTracker, result.extract, env);
+    const actionTracker = createActionTracker(tenant.env);
+    await measureActionImpacts(actionTracker, result.extract, tenant.env, tenant);
 
-    // Auto-crawl content audit (runs after analytics to have fresh GSC data)
+    // Auto-crawl content audit
     try {
-      const existingAudit = await env.KV_ANALYTICS.get('latest-content-audit', 'json');
+      const existingAudit = await tenant.kvGet('latest-content-audit', 'json');
       const auditAge = existingAudit?.analyzedAt ? (Date.now() - new Date(existingAudit.analyzedAt).getTime()) : Infinity;
       const THREE_DAYS = 3 * 24 * 60 * 60 * 1000;
 
       if (!existingAudit || auditAge > THREE_DAYS) {
         const { analyzePages } = await import('../extractors/content-analyzer.mjs');
-        const consolidatedData = await env.KV_ANALYTICS.get('latest-consolidated', 'json');
+        const consolidatedData = await tenant.kvGet('latest-consolidated', 'json');
         const gscPages = consolidatedData?.gsc?.pages || consolidatedData?.gscData?.pages || consolidatedData?.pages || [];
         let pageUrls = [...new Set(gscPages.map(p => p.page || p.url).filter(Boolean))];
 
-        if (pageUrls.length === 0 && env.SITE_URL) {
-          pageUrls = [env.SITE_URL];
+        if (pageUrls.length === 0) {
+          const siteUrl = tenant.getSiteUrl();
+          if (siteUrl) pageUrls = [siteUrl];
         }
 
         if (pageUrls.length > 0) {
-          console.log(`[Scheduled] Crawling ${Math.min(pageUrls.length, 15)} pages for content audit`);
+          console.log(`[Scheduled:${tenant.siteId}] Crawling ${Math.min(pageUrls.length, 15)} pages for content audit`);
           const audit = await analyzePages(pageUrls.slice(0, 15), { concurrency: 2, timeout: 8000 });
-          await env.KV_ANALYTICS.put('latest-content-audit', JSON.stringify(audit), {
+          await tenant.kvPut('latest-content-audit', JSON.stringify(audit), {
             expirationTtl: 7 * 24 * 60 * 60
           });
-          console.log(`[Scheduled] ✓ Content audit: ${audit.successfulPages} pages crawled`);
+          console.log(`[Scheduled:${tenant.siteId}] ✓ Content audit: ${audit.successfulPages} pages crawled`);
         }
-      } else {
-        console.log('[Scheduled] Content audit still fresh, skipping crawl');
       }
     } catch (crawlErr) {
-      console.warn('[Scheduled] Content auto-crawl failed (non-critical):', crawlErr.message);
+      console.warn(`[Scheduled:${tenant.siteId}] Content auto-crawl failed:`, crawlErr.message);
     }
 
-    logger.info('Analytics workflow completed successfully', {
+    logger.info('Analytics workflow completed', {
       executionId,
+      tenant: tenant.siteId,
       workflow: workflowName,
-      result: result
     });
 
-    console.log(`\n✅ Analytics cycle completed using ${workflowName} workflow\n`);
+    console.log(`✅ [${tenant.siteId}] Analytics cycle completed using ${workflowName} workflow`);
 
   } catch (error) {
     logger.error('Analytics workflow failed', {
       executionId,
+      tenant: tenant.siteId,
       error: error.message,
       stack: error.stack
     });
 
-    console.error(`\n❌ Analytics cycle failed: ${error.message}\n`);
+    console.error(`❌ [${tenant.siteId}] Analytics cycle failed: ${error.message}`);
     throw error;
   }
 }
@@ -276,7 +299,7 @@ export async function scheduled(event, env, ctx) {
 // IMPACT MEASUREMENT — Called after daily extraction
 // ═══════════════════════════════════════════════════════════════════
 
-async function measureActionImpacts(actionTracker, extractedData, env) {
+async function measureActionImpacts(actionTracker, extractedData, env, tenant = null) {
   try {
     if (!extractedData?.gsc) return;
 
@@ -290,7 +313,7 @@ async function measureActionImpacts(actionTracker, extractedData, env) {
         extractedData.gsc.queries.reduce((sum, q) => sum + q.position, 0) / extractedData.gsc.queries.length : 0
     };
 
-    const actionsNeedingMeasurement = await getActionsNeedingImpactMeasurement(env);
+    const actionsNeedingMeasurement = await getActionsNeedingImpactMeasurement(env, tenant);
 
     for (const action of actionsNeedingMeasurement) {
       const baselineMetrics = action.baselineMetrics;
@@ -306,13 +329,15 @@ async function measureActionImpacts(actionTracker, extractedData, env) {
   }
 }
 
-async function getActionsNeedingImpactMeasurement(env) {
+async function getActionsNeedingImpactMeasurement(env, tenant = null) {
   try {
     const actions = [];
-    const list = await env.KV_HISTORY.list({ prefix: 'recommendations:', limit: 10 });
+    const _histList = tenant ? (o) => tenant.historyList(o) : (o) => env.KV_HISTORY.list(o);
+    const _histGet = tenant ? (k, t) => tenant.historyGet(k, t) : (k, t) => env.KV_HISTORY.get(k, t);
+    const list = await _histList({ prefix: 'recommendations:', limit: 10 });
 
     for (const key of list.keys) {
-      const batch = await env.KV_HISTORY.get(key.name, 'json');
+      const batch = await _histGet(key.name, 'json');
       if (batch) {
         for (const rec of batch.recommendations) {
           if (rec.status === 'completed' && !rec.impactMeasured) {
@@ -452,18 +477,13 @@ export async function handleManualTrigger(request, env, ctx) {
 // VISUALIZATION DASHBOARD
 // ═══════════════════════════════════════════════════════════════════
 
-async function handleVisualizationDashboard(request, env) {
+async function handleVisualizationDashboard(request, env, tenant) {
   try {
     const { renderDashboard } = await import('../visualization/dashboard-renderer.mjs');
-    const analyticsData = await loadLatestAnalyticsData(env);
+    const analyticsData = await loadLatestAnalyticsData(env, tenant);
 
-    // Load customer branding from config (falls back to defaults if unavailable)
-    let branding = {};
-    try {
-      const { loadConfigFromEnv } = await import('../config/config-loader.mjs');
-      const config = loadConfigFromEnv(env);
-      branding = config.branding || {};
-    } catch (_) { /* config module not available — use defaults */ }
+    // Use tenant branding from resolved config
+    const branding = tenant?.getBranding() || {};
 
     const html = renderDashboard(analyticsData, branding);
 
@@ -479,10 +499,15 @@ async function handleVisualizationDashboard(request, env) {
   }
 }
 
-async function handleCockpit(request, env) {
+async function handleCockpit(request, env, tenant) {
   try {
     const { renderCockpit } = await import('../visualization/cockpit/cockpit-renderer.mjs');
-    const analyticsData = await loadLatestAnalyticsData(env);
+    const analyticsData = await loadLatestAnalyticsData(env, tenant);
+    // Inject tenant branding into analytics data for cockpit rendering
+    if (tenant) {
+      analyticsData.branding = tenant.getBranding();
+      analyticsData.tenantInfo = { siteId: tenant.siteId, domain: tenant.domain, displayName: tenant.displayName };
+    }
     const html = renderCockpit(analyticsData);
 
     return new Response(html, {
@@ -494,7 +519,7 @@ async function handleCockpit(request, env) {
   } catch (error) {
     console.error('[Cockpit] Render failed:', error);
     // Fallback to full dashboard if cockpit fails
-    return await handleVisualizationDashboard(request, env);
+    return await handleVisualizationDashboard(request, env, tenant);
   }
 }
 
@@ -526,6 +551,9 @@ export default {
     const method = request.method;
 
     try {
+      // ── Resolve tenant context for this request ──────────────────────
+      const tenant = await resolveTenantContext(request, env);
+
       // CORS preflight
       if (method === 'OPTIONS' && url.pathname.startsWith('/api/')) {
         return new Response(null, { status: 204, headers: corsHeaders(request) });
@@ -533,7 +561,7 @@ export default {
 
       // Root → serve cockpit directly
       if (method === 'GET' && url.pathname === '/') {
-        return await handleCockpit(request, env);
+        return await handleCockpit(request, env, tenant);
       }
 
       // Health check route
@@ -544,6 +572,14 @@ export default {
       // Manual trigger route
       if (method === 'POST' && url.pathname === '/trigger') {
         return await handleManualTrigger(request, env, ctx);
+      }
+
+      // Tenant management API routes (admin only)
+      if (url.pathname.startsWith('/api/tenants')) {
+        if (!isServiceBindingOrAdmin(request, env)) {
+          return jsonError('Unauthorized — admin access required', 403, request);
+        }
+        return withCors(await handleTenantRoutes(request, env), request);
       }
 
       if (url.pathname.startsWith('/api/analytics/') || 
@@ -560,7 +596,7 @@ export default {
           }
         }
 
-        return withCors(await handleAnalyticsAPI(request, env), request);
+        return withCors(await handleAnalyticsAPI(request, env, tenant), request);
       }
 
       // AI Engine API routes — auth required for POST (write/generate), rate-limited for generation
@@ -580,7 +616,7 @@ export default {
             }
           }
         }
-        return withCors(await handleAIRoutes(request, env), request);
+        return withCors(await handleAIRoutes(request, env, tenant), request);
       }
 
       // Action tracking routes — auth required for POST (state mutations)
@@ -588,17 +624,17 @@ export default {
         if (method === 'POST' && !isServiceBindingOrAdmin(request, env) && !isAuthorizedAPIRequest(request, env)) {
           return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, request);
         }
-        return withCors(await handleActionRoutes(request, env), request);
+        return withCors(await handleActionRoutes(request, env, tenant), request);
       }
 
       // Feedback & learning loop routes — read-only, no auth needed
       if (url.pathname.startsWith('/api/feedback/')) {
-        return withCors(await handleFeedbackRoutes(request, env), request);
+        return withCors(await handleFeedbackRoutes(request, env, tenant), request);
       }
 
       // Data management routes (admin only)
       if (url.pathname.startsWith('/api/data-') || url.pathname.startsWith('/admin/')) {
-        return await handleDataManagementRoutes(request, env, verifyAdminToken);
+        return await handleDataManagementRoutes(request, env, verifyAdminToken, tenant);
       }
 
       // Dashboard action routes (accessible from dashboard UI or service binding)
@@ -608,12 +644,12 @@ export default {
 
       // Dashboard route — Phase 4 visualization dashboard
       if (method === 'GET' && url.pathname === '/dashboard') {
-        return await handleVisualizationDashboard(request, env);
+        return await handleVisualizationDashboard(request, env, tenant);
       }
 
       // Cockpit route — focused progressive-disclosure command center
       if (method === 'GET' && url.pathname === '/cockpit') {
-        return await handleCockpit(request, env);
+        return await handleCockpit(request, env, tenant);
       }
 
       // Test-only routes (only available in dev/test)
