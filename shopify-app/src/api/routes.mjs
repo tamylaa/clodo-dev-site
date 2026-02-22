@@ -29,6 +29,7 @@ import { requireFeature, withBilling, loadBillingContext } from '../billing/midd
 import { createSubscription, activateSubscription, getSubscription, cancelSubscription } from '../billing/subscription.mjs';
 import { PLANS, getPlan, hasFeature, getLimit } from '../billing/plans.mjs';
 import { getOnboardingState, advanceOnboarding, skipOnboardingStep, resetOnboarding } from '../onboarding/flow.mjs';
+import { handleOAuthStatus, handleOAuthInitiate, handleOAuthDisconnect, handleOAuthCallback } from '../oauth/shopify-oauth-client.mjs';
 import {
   KV_TTL, SEO, SCORING, PRODUCT_SCORE, PAGINATION, UI,
   requireAppUrl,
@@ -62,6 +63,8 @@ function matchRoute(method, path) {
     if (path === '/billing')      return getBilling;
     if (path === '/billing/plans') return getBillingPlans;
     if (path === '/onboarding')   return getOnboarding;
+    // OAuth routes for GSC/Gmail integration
+    if (path === '/oauth/status') return handleOAuthStatus;
     if (path === '/connect-gsc')  return getConnectGsc;
     if (path === '/templates')    return requireFeature('predictiveTemplates', getTemplates);
     if (path === '/checklist')    return requireFeature('predictiveTemplates', getChecklist);
@@ -77,6 +80,10 @@ function matchRoute(method, path) {
     if (path === '/onboarding/advance')     return postOnboardingAdvance;
     if (path === '/onboarding/skip')        return postOnboardingSkip;
     if (path === '/onboarding/reset')       return postOnboardingReset;
+    // OAuth routes for GSC/Gmail integration
+    if (path === '/oauth/initiate')         return handleOAuthInitiate;
+    if (path === '/oauth/disconnect')       return handleOAuthDisconnect;
+    if (path === '/oauth/callback')         return handleOAuthCallback;
     if (path === '/connect-gsc')            return postConnectGsc;
     if (path === '/checklist/evaluate')     return requireFeature('predictiveTemplates', postChecklistEvaluate);
     // Tier 1: Content Audit — deep crawl product/page HTML

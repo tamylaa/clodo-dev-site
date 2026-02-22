@@ -756,7 +756,14 @@ export function getExploreChartsCode() {
 
   window.renderMiniTrendChart = function() {
     var trend = D.kpiTrend;
-    if (!trend || !trend.hasData || !trend.days || trend.days.length < 3) return;
+    if (!trend || !trend.hasData || !trend.days || trend.days.length < 3) {
+      // Show helpful empty state instead of blank container
+      var chartEl = document.getElementById('mini-trend-chart');
+      if (chartEl) {
+        chartEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:200px;color:#94a3b8;font-size:0.95rem;text-align:center;padding:2rem;"><div><div style="font-size:2rem;margin-bottom:0.5rem;">📊</div><div>Not enough traffic data yet.<br><span style="font-size:0.85rem;opacity:0.7;">Trends will appear once 3+ days of search data are collected.</span></div></div></div>';
+      }
+      return;
+    }
     __chartRangeDays = trend.days.length;
     _renderMiniTrendSlice(trend.days, __chartViewMode);
   };

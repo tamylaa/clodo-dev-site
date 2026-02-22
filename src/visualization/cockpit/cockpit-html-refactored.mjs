@@ -89,6 +89,10 @@ export function buildCockpitHTML(d) {
       <span class="nav-icon" aria-hidden="true">⬡</span>
       <span class="nav-label">AI</span>
     </button>
+    <a href="/my" class="nav-tab mysite-footer-tab" style="text-decoration:none; background:linear-gradient(135deg,var(--accent),#8b5cf6); color:#fff; border-radius:8px;">
+      <span class="nav-icon" aria-hidden="true">⊕</span>
+      <span class="nav-label">Sign Up</span>
+    </a>
   </nav>
 
   <button class="data-attribution-btn" onclick="toggleDataAttribution()" aria-label="Data sources and refresh info">

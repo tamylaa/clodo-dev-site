@@ -64,9 +64,11 @@ export async function generateRecommendations(enrichedData, env) {
           }
         });
 
-        if (refined) {
+        if (Array.isArray(refined) && refined.length > 0) {
           finalRecommendations = refined;
-          console.log(`[AI] ✓ Recommendations refined by AI Engine`);
+          console.log(`[AI] ✓ Recommendations refined by AI Engine (${refined.length} items)`);
+        } else if (refined) {
+          console.warn('[AI] AI Engine returned non-array refined result, ignoring:', typeof refined);
         }
       } catch (aiError) {
         console.warn('[AI] Recommendation refinement failed, using original:', aiError.message);

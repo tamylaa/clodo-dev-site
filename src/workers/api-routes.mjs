@@ -813,6 +813,75 @@ export async function loadLatestAnalyticsData(env, tenant = null) {
   return result;
 }
 
+
+/**
+ * Direct OpenAI API call using user's own API key.
+ * Provides a fallback when the platform AI Engine isn't available.
+ * Supports OpenAI-compatible endpoints (OpenAI, Azure, etc.)
+ */
+async function _directOpenAIChat(apiKey, message, context) {
+  const systemPrompt = `You are an expert SEO analyst for the website "${context.siteUrl || 'a website'}".
+You have access to the following live data:
+
+SUMMARY: ${JSON.stringify(context.summary || {}, null, 2)}
+
+TOP KEYWORDS (by impressions):
+${(context.topQueries || []).map(q => `- "${q.query}" pos:${q.position?.toFixed(1)} clicks:${q.clicks} imp:${q.impressions}`).join('\n')}
+
+TOP PAGES:
+${(context.topPages || []).map(p => `- ${p.page} clicks:${p.clicks} imp:${p.impressions}`).join('\n')}
+
+${context.anomalies?.length ? `ANOMALIES:\n${context.anomalies.map(a => `- ${a.type}: ${a.description || a.message || JSON.stringify(a)}`).join('\n')}` : ''}
+
+${context.recommendations?.length ? `RECOMMENDATIONS:\n${context.recommendations.map(r => `- [${r.priority}] ${r.title} (${r.category})`).join('\n')}` : ''}
+
+Answer questions about this SEO data conversationally. Be specific with numbers from the data.
+When suggesting improvements, reference actual keywords and pages from the data.
+Keep responses concise and actionable.`;
+
+  try {
+    const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: 'gpt-4o-mini',
+        messages: [
+          { role: 'system', content: systemPrompt },
+          ...(context.history || []).slice(-6).map(h => ({
+            role: h.role === 'user' ? 'user' : 'assistant',
+            content: h.content || h.message || ''
+          })),
+          { role: 'user', content: message }
+        ],
+        temperature: 0.7,
+        max_tokens: 1500,
+      }),
+    });
+
+    if (!resp.ok) {
+      const errText = await resp.text().catch(() => '');
+      console.error(`[DirectAI] OpenAI error ${resp.status}: ${errText}`);
+      return { response: `AI request failed (${resp.status}). Check your API key in Settings.`, source: 'error' };
+    }
+
+    const data = await resp.json();
+    const reply = data.choices?.[0]?.message?.content || '';
+    return {
+      response: reply,
+      source: 'user-openai-key',
+      model: data.model || 'gpt-4o-mini',
+      usage: data.usage || null,
+    };
+  } catch (err) {
+    console.error('[DirectAI] OpenAI call failed:', err.message);
+    return { response: `AI request failed: ${err.message}. Check your API key.`, source: 'error' };
+  }
+}
+
+
 /**
  * Handle AI Engine API routes — conversational AI, status, and capabilities
  */
@@ -843,13 +912,6 @@ export async function handleAIRoutes(request, env, tenant = null) {
 
     // POST /api/ai/chat — Conversational AI about your analytics
     if (method === 'POST' && path === '/api/ai/chat') {
-      if (!aiEngine.enabled) {
-        return jsonResp({
-          success: false,
-          error: 'AI Engine not configured. Set AI_ENGINE service binding or AI_ENGINE_URL + AI_ENGINE_TOKEN.'
-        }, 503);
-      }
-
       const body = await request.json().catch(() => ({}));
       if (!body.message || typeof body.message !== 'string') {
         return jsonResp({ success: false, error: 'Message is required.' }, 400);
@@ -885,7 +947,22 @@ export async function handleAIRoutes(request, env, tenant = null) {
         history: body.history || []
       };
 
-      const result = await aiEngine.converse(body.message, analyticsContext);
+      // ── User's own API key → direct OpenAI call ──────────────────
+      const userAiKey = request._userAiApiKey;
+      let result;
+
+      if (userAiKey) {
+        // Route directly to OpenAI using user's own key
+        result = await _directOpenAIChat(userAiKey, body.message, analyticsContext);
+      } else if (aiEngine.enabled) {
+        // Use the platform AI Engine
+        result = await aiEngine.converse(body.message, analyticsContext);
+      } else {
+        return jsonResp({
+          success: false,
+          error: 'AI not available. Add your own OpenAI API key in Settings, or contact support.'
+        }, 503);
+      }
 
       if (!result) {
         return jsonResp({

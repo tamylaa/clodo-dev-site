@@ -1,0 +1,456 @@
+/**
+ * OAuth Callback Router — Unified Multi-Tenant Callback Handling
+ * 
+ * Routes OAuth callbacks from Google to the correct context:
+ *   - Shopify App (via `/shopify/api/oauth/callback`)
+ *   - Cockpit Dashboard (via `/api/oauth/callback`)
+ *   - Public Dashboard (via `/dashboard/oauth/callback`)
+ * 
+ * Flow:
+ *   1. Initiate request → Generate state, store in KV, redirect to Google
+ *   2. Google OAuth → User consents, redirected to callback URL with `code` + `state`
+ *   3. Callback handler → Validate state, exchange code for tokens, store encrypted tokens
+ *   4. Response → JSON success or HTML auto-close window
+ * 
+ * Usage as middleware in Workers:
+ *   import { handleOAuthCallback, handleOAuthStatus, initiateOAuth } from './oauth-callback-router.mjs';
+ *   
+ *   // In route handler:
+ *   if (pathname === '/api/oauth/google/callback') {
+ *     return handleOAuthCallback(request, env, tenant);
+ *   }
+ *   if (pathname === '/api/oauth/google/status') {
+ *     return handleOAuthStatus(request, env, tenant);
+ *   }
+ *   if (pathname === '/api/oauth/google/initiate') {
+ *     return initiateOAuth(request, env, tenant);
+ *   }
+ */
+
+import {
+  createAuthorizationUrl,
+  generateRandomState,
+  exchangeCodeForTokens,
+  getOAuthErrorMessage
+} from './google-oauth-handler.mjs';
+
+import { TokenManager } from './token-manager.mjs';
+
+// ─── OAuth Initiation ───────────────────────────────────────────────────────
+
+/**
+ * Initiate OAuth flow — Generate authorization URL and redirect.
+ * 
+ * Query Parameters:
+ *   - provider: 'gsc' (default), 'drive', 'gmail'
+ *   - returnUrl: Where to redirect after success (e.g., '/dashboard/settings')
+ * 
+ * @param {Request} request
+ * @param {Object} env         - Worker environment
+ * @param {Object} tenant      - TenantContext instance
+ * 
+ * @returns {Response}
+ */
+export async function initiateOAuth(request, env, tenant) {
+  try {
+    const url = new URL(request.url);
+    const provider = url.searchParams.get('provider') || 'gsc';
+    const returnUrl = url.searchParams.get('returnUrl') || '/settings';
+
+    // Get OAuth config for this tenant
+    const clientId = tenant.getCredential('GOOGLE_CLIENT_ID');
+    const redirectUri = buildRedirectUri(env, tenant, provider);
+
+    if (!clientId) {
+      return jsonResponse(
+        { error: 'OAuth not configured for this account' },
+        { status: 501 }
+      );
+    }
+
+    // Determine scope based on provider
+    const scope = getOAuthScope(provider);
+
+    // Generate state for CSRF protection
+    const state = generateRandomState();
+
+    // Create authorization URL
+    const { url: authUrl } = await createAuthorizationUrl({
+      clientId,
+      redirectUri,
+      scope,
+      state
+    });
+
+    // Store state in KV for verification (10-minute TTL)
+    const stateKey = `oauth-state:${provider}:${tenant.siteId}:${state}`;
+    await env.KV_SESSIONS.put(stateKey, JSON.stringify({
+      state,
+      provider,
+      siteId: tenant.siteId,
+      returnUrl,
+      createdAt: new Date().toISOString()
+    }), { expirationTtl: 600 });
+
+    console.log(`[OAuth] ✓ Initiated flow for ${tenant.siteId}/${provider}`);
+
+    // Return authorization URL (can be used by SPA or for redirect)
+    return jsonResponse({
+      authUrl,
+      state,
+      provider
+    });
+  } catch (error) {
+    console.error('[OAuth] Initiation error:', error.message);
+    return jsonResponse(
+      { error: error.message },
+      { status: 400 }
+    );
+  }
+}
+
+// ─── OAuth Callback Handler ─────────────────────────────────────────────────
+
+/**
+ * Handle OAuth callback from Google.
+ * Exchanges authorization code for tokens and stores them encrypted.
+ * 
+ * Query Parameters:
+ *   - code: Authorization code from Google
+ *   - state: State parameter for CSRF validation
+ *   - error: (if user denied access)
+ * 
+ * @param {Request} request
+ * @param {Object} env         - Worker environment
+ * @param {Object} tenant      - TenantContext instance
+ * 
+ * @returns {Response}
+ */
+export async function handleOAuthCallback(request, env, tenant) {
+  try {
+    const url = new URL(request.url);
+    const code = url.searchParams.get('code');
+    const stateParam = url.searchParams.get('state');
+    const error = url.searchParams.get('error');
+    const errorDescription = url.searchParams.get('error_description');
+
+    // User denied access
+    if (error) {
+      console.warn(`[OAuth] User denied access: ${error} — ${errorDescription}`);
+      return htmlResponse(`
+        <html>
+          <body style="font-family: sans-serif; padding: 20px;">
+            <h2>❌ Authorization Canceled</h2>
+            <p>You denied access to Google Search Console.</p>
+            <p style="color: #666; font-size: 0.9em;">${escapeHtml(errorDescription || '')}</p>
+            <button onclick="window.close()">Close</button>
+          </body>
+        </html>
+      `, 400);
+    }
+
+    if (!code || !stateParam) {
+      return htmlResponse(
+        '<h2>❌ Invalid callback parameters</h2>',
+        400
+      );
+    }
+
+    // Validate state (CSRF protection)
+    // Provider is encoded in state
+    const stateKeyPrefix = `oauth-state:`;
+    const states = await env.KV_SESSIONS.list({ prefix: stateKeyPrefix });
+    
+    let storedState = null;
+    let provider = 'gsc';
+    
+    for (const { name } of states.keys) {
+      const stored = await env.KV_SESSIONS.get(name);
+      if (stored) {
+        const data = JSON.parse(stored);
+        if (data.state === stateParam && data.siteId === tenant.siteId) {
+          storedState = data;
+          provider = data.provider;
+          await env.KV_SESSIONS.delete(name);
+          break;
+        }
+      }
+    }
+
+    if (!storedState) {
+      console.error('[OAuth] State validation failed:', stateParam);
+      return htmlResponse(
+        '<h2>❌ Invalid or expired state parameter (CSRF check failed)</h2>',
+        400
+      );
+    }
+
+    // Exchange code for tokens
+    const clientId = tenant.getCredential('GOOGLE_CLIENT_ID');
+    const clientSecret = tenant.getCredential('GOOGLE_CLIENT_SECRET');
+    const redirectUri = buildRedirectUri(env, tenant, provider);
+
+    const tokens = await exchangeCodeForTokens({
+      code,
+      clientId,
+      clientSecret,
+      redirectUri
+    });
+
+    // Store encrypted tokens
+    const manager = new TokenManager(env, tenant.siteId, provider);
+    await manager.storeTokens({
+      refreshToken: tokens.refresh_token,
+      accessToken: tokens.access_token,
+      expiresIn: tokens.expires_in,
+      scope: tokens.scope,
+      userId: extractEmailFromToken(tokens.id_token)  // if available
+    });
+
+    console.log(`[OAuth] ✓ Tokens stored for ${tenant.siteId}/${provider}`);
+
+    // Determine response format
+    const isPopup = request.headers.get('X-Requested-With') === 'XMLHttpRequest';
+
+    if (isPopup) {
+      // JSON response for AJAX/popup requests
+      return jsonResponse({
+        success: true,
+        provider,
+        returnUrl: storedState.returnUrl || '/'
+      });
+    } else {
+      // HTML response with auto-close
+      return htmlResponse(`
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <style>
+              body {
+                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+                padding: 20px;
+                text-align: center;
+                background: #f5f5f5;
+              }
+              .container {
+                max-width: 400px;
+                margin: 50px auto;
+                background: white;
+                padding: 30px;
+                border-radius: 8px;
+                box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+              }
+              .success {
+                color: #22c55e;
+                font-size: 3em;
+                margin-bottom: 10px;
+              }
+              button {
+                margin-top: 20px;
+                padding: 10px 20px;
+                background: #3b82f6;
+                color: white;
+                border: none;
+                border-radius: 4px;
+                cursor: pointer;
+                font-size: 1em;
+              }
+              button:hover { background: #2563eb; }
+            </style>
+          </head>
+          <body>
+            <div class="container">
+              <div class="success">✓</div>
+              <h2>Connected Successfully!</h2>
+              <p>Google Search Console is now connected to your account.</p>
+              <button onclick="closeOrRedirect()">Continue</button>
+            </div>
+            <script>
+              function closeOrRedirect() {
+                if (window.opener) {
+                  window.opener.postMessage({ 
+                    type: 'oauth-success', 
+                    provider: '${provider}',
+                    returnUrl: '${storedState.returnUrl || '/'}'
+                  }, '*');
+                  window.close();
+                } else {
+                  window.location.href = '${storedState.returnUrl || '/'}';
+                }
+              }
+              // Auto-close after 2 seconds
+              setTimeout(closeOrRedirect, 2000);
+            </script>
+          </body>
+        </html>
+      `);
+    }
+  } catch (error) {
+    console.error('[OAuth] Callback error:', error.message);
+
+    return htmlResponse(`
+      <html>
+        <body style="font-family: sans-serif; padding: 20px;">
+          <h2>❌ Connection Failed</h2>
+          <p>${escapeHtml(getOAuthErrorMessage(error))}</p>
+          <p style="color: #999; font-size: 0.9em; margin-top: 20px;">
+            <button onclick="history.back()">Try Again</button>
+          </p>
+        </body>
+      </html>
+    `, 400);
+  }
+}
+
+// ─── Token Status and Disconnect ────────────────────────────────────────────
+
+/**
+ * Get OAuth token status for current tenant.
+ * 
+ * Query Parameters:
+ *   - provider: 'gsc' (default)
+ * 
+ * Returns: { connected: boolean, userId: string, expiresAt: number, ... }
+ */
+export async function handleOAuthStatus(request, env, tenant) {
+  try {
+    const url = new URL(request.url);
+    const provider = url.searchParams.get('provider') || 'gsc';
+
+    const manager = new TokenManager(env, tenant.siteId, provider);
+    const status = await manager.getTokenStatus();
+
+    return jsonResponse(status);
+  } catch (error) {
+    console.error('[OAuth] Status error:', error.message);
+    return jsonResponse(
+      { error: error.message },
+      { status: 500 }
+    );
+  }
+}
+
+/**
+ * Disconnect OAuth account (revoke and delete tokens).
+ * 
+ * POST body:
+ *   { provider: 'gsc' }
+ */
+export async function handleOAuthDisconnect(request, env, tenant) {
+  try {
+    const body = await request.json().catch(() => ({}));
+    const provider = body.provider || 'gsc';
+
+    const manager = new TokenManager(env, tenant.siteId, provider);
+    const result = await manager.revokeAndDelete();
+
+    return jsonResponse({
+      disconnected: true,
+      provider,
+      message: result.message
+    });
+  } catch (error) {
+    console.error('[OAuth] Disconnect error:', error.message);
+    return jsonResponse(
+      { error: error.message },
+      { status: 500 }
+    );
+  }
+}
+
+// ─── Helper Functions ───────────────────────────────────────────────────────
+
+/**
+ * Determine OAuth scope based on provider.
+ */
+function getOAuthScope(provider) {
+  const scopes = {
+    gsc: 'https://www.googleapis.com/auth/webmasters.readonly',
+    drive: 'https://www.googleapis.com/auth/drive.readonly',
+    gmail: 'https://www.googleapis.com/auth/gmail.readonly'
+  };
+
+  return scopes[provider] || scopes.gsc;
+}
+
+/**
+ * Build the callback URI based on tenant context.
+ * 
+ * Format: https://{app-domain}/api/oauth/callback?provider={provider}
+ */
+function buildRedirectUri(env, tenant, provider) {
+  const appUrl = tenant.getAppUrl?.() || env.APP_URL || 'https://visibility-analytics.wetechfounders.workers.dev';
+  const path = tenant.deployMode === 'saas' 
+    ? `/api/oauth/callback`
+    : `/api/oauth/callback`;
+  
+  return `${appUrl}${path}?provider=${provider}`;
+}
+
+/**
+ * Extract email from Google ID token (JWT).
+ * Format: {header}.{payload}.{signature}
+ * We only care about payload (email claim).
+ */
+function extractEmailFromToken(idToken) {
+  if (!idToken) return null;
+
+  try {
+    const parts = idToken.split('.');
+    if (parts.length !== 3) return null;
+
+    // Decode payload (add padding if needed)
+    let payload = parts[1];
+    payload += '='.repeat((4 - payload.length % 4) % 4);
+    
+    const json = JSON.parse(atob(payload));
+    return json.email || null;
+  } catch (error) {
+    console.warn('[OAuth] Failed to extract email from ID token:', error.message);
+    return null;
+  }
+}
+
+/**
+ * Escape HTML to prevent XSS.
+ */
+function escapeHtml(text) {
+  const map = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#039;'
+  };
+  return text.replace(/[&<>"']/g, m => map[m]);
+}
+
+// ─── Response Helpers ───────────────────────────────────────────────────────
+
+function jsonResponse(data, options = {}) {
+  const status = options.status || 200;
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-cache, no-store, must-revalidate'
+    }
+  });
+}
+
+function htmlResponse(html, status = 200) {
+  return new Response(html, {
+    status,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-cache, no-store, must-revalidate'
+    }
+  });
+}
+
+export default {
+  initiateOAuth,
+  handleOAuthCallback,
+  handleOAuthStatus,
+  handleOAuthDisconnect
+};

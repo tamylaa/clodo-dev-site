@@ -155,8 +155,8 @@ export function getProgressiveLoadingCode() {
     // Start loading priority 2 content immediately
     loadPriority2Content();
 
-    // Load priority 3 content after a short delay
-    setTimeout(loadPriority3Content, 1000);
+    // Load priority 3 content after a brief delay
+    setTimeout(loadPriority3Content, 300);
 
     // Load priority 5 content (lazy loading)
     loadPriority5Content();

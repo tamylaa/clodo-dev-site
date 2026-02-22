@@ -82,7 +82,8 @@ export class AnalyticsOrchestrator {
   constructor(env, customerConfig = null, tenant = null) {
     this.env = env;
     this.aiEngine = null; // Lazy-loaded AI engine client
-    this._customerConfig = customerConfig; // Customer config for branding/email/etc.
+    // Use explicit customerConfig, or fall back to tenant.config if available
+    this._customerConfig = customerConfig || tenant?.config || null;
     this._tenant = tenant; // TenantContext for multi-tenant scoped storage
   }
 
@@ -170,14 +171,19 @@ export class AnalyticsOrchestrator {
         result.serpAnalysis = await this.runSERPAnalysis(result.consolidate, result.intentAnalysis);
         result.pageSpeed = await this.runPageSpeedAudit(result.consolidate);
         result.backlinks = await this.runBacklinkAnalysis(result.consolidate);
-        result.analyze = await this.runAnalysis(result.consolidate, result.predictions, result.intelligence, {
-          indexing: result.indexing,
-          anomalies: result.anomalies,
-          intentAnalysis: result.intentAnalysis,
-          serpAnalysis: result.serpAnalysis,
-          pageSpeed: result.pageSpeed,
-          backlinks: result.backlinks
-        });
+        try {
+          result.analyze = await this.runAnalysis(result.consolidate, result.predictions, result.intelligence, {
+            indexing: result.indexing,
+            anomalies: result.anomalies,
+            intentAnalysis: result.intentAnalysis,
+            serpAnalysis: result.serpAnalysis,
+            pageSpeed: result.pageSpeed,
+            backlinks: result.backlinks
+          });
+        } catch (analysisErr) {
+          console.error('[Orchestrator] Full-analytics AI step failed:', analysisErr.message);
+          result.analysisError = analysisErr.message;
+        }
         result.contentBriefs = await this.runContentBriefGeneration(result.consolidate, result.intelligence, result.intentAnalysis, result.serpAnalysis);
         result.contentRewrites = await this.runContentRewrites(result.consolidate);
         result.improvements = await this.runImprovementTracking(result.extract, result.consolidate);
@@ -191,6 +197,17 @@ export class AnalyticsOrchestrator {
         result.lifecycle = await this.runLifecycle(params);
       } else if (workflowName === 'backfill') {
         result.backfill = await this.runBackfill(params);
+      } else if (workflowName === 'refresh-only') {
+        // Ultra-light refresh: extract + consolidate ONLY — no AI, no analysis.
+        // Designed to complete within Cloudflare waitUntil budget (~30s).
+        try {
+          result.extract = await withRetry(() => this.runQuickExtraction(params), { maxAttempts: 2, label: 'refresh-extraction' });
+          result.consolidate = await this.runConsolidation(result.extract);
+          console.log('[Orchestrator] ✓ Refresh-only workflow complete — data consolidated');
+        } catch (extractErr) {
+          console.error('[Orchestrator] Refresh-only extraction failed:', extractErr.message);
+          result.extractionError = extractErr.message;
+        }
       } else if (workflowName === 'quick-analysis') {
         // Lightweight refresh: extract + consolidate + basic analysis only
         // Heavy steps (PageSpeed, SERP, backlinks, content briefs, etc.) are left to the daily cron.
@@ -207,10 +224,37 @@ export class AnalyticsOrchestrator {
         // Only run fast, KV-only steps â€” skip external API calls (PageSpeed, SERP, backlinks)
         result.intelligence = await this.runDeepAnalysis(result.consolidate);
         result.anomalies = await this.runAnomalyDetection(result.consolidate);
-        result.analyze = await this.runAnalysis(result.consolidate, null, result.intelligence, {
-          anomalies: result.anomalies,
-        });
+        try {
+          result.analyze = await this.runAnalysis(result.consolidate, null, result.intelligence, {
+            anomalies: result.anomalies,
+          });
+        } catch (analysisErr) {
+          console.error('[Orchestrator] Quick-analysis AI step failed:', analysisErr.message);
+          result.analysisError = analysisErr.message;
+        }
         result.improvements = await this.runImprovementTracking(result.extract, result.consolidate);
+      } else if (workflowName === 'analysis-only') {
+        // AI analysis phase only — runs on already-extracted data from KV.
+        // Designed to run via waitUntil() after a fast 'refresh-only' response.
+        try {
+          result.consolidate = await this._kvGet('latest-consolidated', 'json') || {};
+        } catch { result.consolidate = {}; }
+        if (Object.keys(result.consolidate).length === 0) {
+          console.warn('[Orchestrator] analysis-only: no consolidated data found, skipping');
+          return result;
+        }
+        result.intelligence = await this.runDeepAnalysis(result.consolidate);
+        result.anomalies = await this.runAnomalyDetection(result.consolidate);
+        try {
+          result.analyze = await this.runAnalysis(result.consolidate, null, result.intelligence, {
+            anomalies: result.anomalies,
+          });
+        } catch (analysisErr) {
+          console.error('[Orchestrator] analysis-only AI step failed:', analysisErr.message);
+          result.analysisError = analysisErr.message;
+        }
+        result.improvements = await this.runImprovementTracking(null, result.consolidate);
+        console.log('[Orchestrator] ✓ analysis-only workflow complete');
       } else if (workflowName === 'notification-only') {
         result.notify = await this.runNotifications(params.analysis, params.contacts);
       }
@@ -1285,6 +1329,11 @@ export class AnalyticsOrchestrator {
   }
 
   async runNotifications(analysis, consolidatedData, contacts) {
+    if (!analysis && !consolidatedData) {
+      console.warn('[Orchestrator] No analysis or data available for notifications, skipping');
+      return null;
+    }
+
     const { dispatchNotifications, parseContactsFromEnv } = await import('../notifications/index.js');
 
     const notificationContacts = contacts || parseContactsFromEnv(this.env);
@@ -1307,7 +1356,8 @@ export class AnalyticsOrchestrator {
       emailIdentity: this._customerConfig?.email || {},
     };
 
-    return await dispatchNotifications(this.env, analysis.recommendations, consolidatedData || {}, contactConfig);
+    const recommendations = analysis?.recommendations || [];
+    return await dispatchNotifications(this.env, recommendations, consolidatedData || {}, contactConfig);
   }
 
   async getWorkflowStatus(workflowId) {

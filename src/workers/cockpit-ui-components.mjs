@@ -1,0 +1,259 @@
+/**
+ * Cockpit UI Components — Injected HTML elements for user cockpit
+ *
+ * These are injected post-render into the cockpit HTML:
+ *   - Setup status banner (data source progress)
+ *   - Credit balance badge bar
+ *   - Support footer
+ *   - Upgrade nudge toast
+ */
+
+import { escapeHtml } from './middleware.mjs';
+
+/**
+ * Build a setup status banner showing connected/missing data sources.
+ */
+export function buildSetupStatusBanner(workerUrl, siteUrl, userEmail, sources) {
+  const items = [
+    { key: 'gsc', label: 'Google Search Console', icon: '🔍', connected: sources.gsc },
+    { key: 'bing', label: 'Bing Webmaster Tools', icon: '🔎', connected: sources.bing },
+    { key: 'cloudflare', label: 'Cloudflare Analytics', icon: '☁️', connected: sources.cloudflare },
+    { key: 'ai', label: 'AI Engine', icon: '🤖', connected: sources.ai },
+    { key: 'pageSpeed', label: 'PageSpeed Insights', icon: '⚡', connected: sources.pageSpeed },
+    { key: 'contentAudit', label: 'Content Audit', icon: '📝', connected: sources.contentAudit }
+  ];
+
+  const connectedCount = items.filter(i => i.connected).length;
+  const totalCount = items.length;
+  const allConnected = connectedCount === totalCount;
+  const pct = Math.round((connectedCount / totalCount) * 100);
+
+  const pillsHtml = items.map(i => {
+    const cls = i.connected ? 'setup-pill connected' : 'setup-pill missing';
+    const dot = i.connected ? '✓' : '○';
+    return `<span class="${cls}">${dot} ${i.label}</span>`;
+  }).join('');
+
+  if (allConnected) return '';
+
+  return `
+<div id="setup-status-banner" style="
+  background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+  border-bottom: 1px solid #334155;
+  padding: 0.75rem 1.5rem;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  position: relative;
+  z-index: 90;
+">
+  <div style="max-width:1400px; margin:0 auto; display:flex; align-items:center; gap:1rem; flex-wrap:wrap;">
+    <!-- Progress ring -->
+    <div style="flex-shrink:0; position:relative; width:40px; height:40px;">
+      <svg width="40" height="40" viewBox="0 0 40 40">
+        <circle cx="20" cy="20" r="16" fill="none" stroke="#334155" stroke-width="3" />
+        <circle cx="20" cy="20" r="16" fill="none" stroke="${pct >= 50 ? '#3b82f6' : '#f59e0b'}" stroke-width="3"
+          stroke-dasharray="${pct} ${100 - pct}" stroke-dashoffset="25" stroke-linecap="round"
+          transform="rotate(-90 20 20)" />
+      </svg>
+      <span style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:0.65rem; font-weight:700; color:#e2e8f0;">${connectedCount}/${totalCount}</span>
+    </div>
+
+    <!-- Status text -->
+    <div style="flex:1; min-width:200px;">
+      <div style="font-size:0.85rem; font-weight:600; color:#f8fafc; margin-bottom:0.25rem;">
+        Data Sources: ${connectedCount} of ${totalCount} connected
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:0.35rem;">
+        ${pillsHtml}
+      </div>
+    </div>
+
+    <!-- Settings link -->
+    <a href="${workerUrl}/my/settings?site=${encodeURIComponent(siteUrl)}" style="
+      flex-shrink:0; display:inline-flex; align-items:center; gap:0.4rem;
+      background:#3b82f6; color:#fff; padding:0.5rem 1rem; border-radius:8px;
+      font-size:0.85rem; font-weight:600; text-decoration:none; transition:all 0.2s;
+    " onmouseover="this.style.background='#2563eb'" onmouseout="this.style.background='#3b82f6'">
+      ⚙️ Setup Sources
+    </a>
+
+    <!-- Billing link -->
+    <a href="${workerUrl}/my/billing?site=${encodeURIComponent(siteUrl)}" style="
+      flex-shrink:0; display:inline-flex; align-items:center; gap:0.4rem;
+      background:linear-gradient(135deg,#8b5cf6,#3b82f6); color:#fff; padding:0.5rem 1rem; border-radius:8px;
+      font-size:0.85rem; font-weight:600; text-decoration:none; transition:all 0.2s;
+    " onmouseover="this.style.opacity='0.9'" onmouseout="this.style.opacity='1'">
+      &#x1F9E0; AI Credits &amp; Billing
+    </a>
+
+    <!-- Dismiss -->
+    <button onclick="this.closest('#setup-status-banner').style.display='none'" style="
+      background:none; border:none; color:#64748b; font-size:1.2rem; cursor:pointer; padding:0.25rem;
+      line-height:1;
+    " title="Dismiss">&times;</button>
+  </div>
+</div>
+<style>
+  .setup-pill { display:inline-flex; align-items:center; gap:0.2rem; padding:0.15rem 0.5rem; border-radius:99px; font-size:0.7rem; font-weight:500; }
+  .setup-pill.connected { background:#064e3b; color:#6ee7b7; }
+  .setup-pill.missing { background:#451a03; color:#fbbf24; }
+</style>`;
+}
+
+
+/**
+ * Build a credit balance + plan status badge bar.
+ */
+export function buildCreditBadge(workerUrl, siteUrl, subStatus) {
+  const credits = subStatus.credits || 0;
+  const plan = subStatus.plan || 'free';
+  const active = subStatus.active;
+  const remainingDays = subStatus.remainingDays || 0;
+  const sp = siteUrl ? `?site=${encodeURIComponent(siteUrl)}` : '';
+
+  const isLow = credits > 0 && credits <= 5;
+  const isExpiring = active && remainingDays > 0 && remainingDays <= 3;
+  const creditColor = credits === 0 ? '#ef4444' : isLow ? '#f59e0b' : '#3b82f6';
+  const planLabel = plan === 'trial' ? 'Trial' : plan === 'base' ? 'Pro' : plan === 'expired' ? 'Expired' : 'Free';
+  const planColor = active ? '#10b981' : plan === 'expired' ? '#f59e0b' : '#64748b';
+
+  let warningHtml = '';
+  if (credits === 0 && active) {
+    warningHtml = `<span style="color:#ef4444; font-size:0.75rem; font-weight:500;">⚠ No AI credits — <a href="${workerUrl}/my/billing${sp}" style="color:#3b82f6;text-decoration:underline;">top up</a></span>`;
+  } else if (isLow) {
+    warningHtml = `<span style="color:#f59e0b; font-size:0.75rem;">⚠ Low credits — <a href="${workerUrl}/my/billing${sp}" style="color:#3b82f6;text-decoration:underline;">top up</a></span>`;
+  }
+  if (isExpiring) {
+    warningHtml += `<span style="color:#f59e0b; font-size:0.75rem; margin-left:0.5rem;">⏰ ${remainingDays}d remaining — <a href="${workerUrl}/my/billing${sp}" style="color:#3b82f6;text-decoration:underline;">renew</a></span>`;
+  }
+  if (!active && plan !== 'free') {
+    warningHtml = `<span style="color:#f59e0b; font-size:0.75rem;">Plan expired — <a href="${workerUrl}/my/billing${sp}" style="color:#3b82f6;text-decoration:underline;">reactivate</a></span>`;
+  }
+
+  return `
+<div id="credit-status-bar" style="
+  background:#0f172a; border-bottom:1px solid #1e293b;
+  padding:0.4rem 1.5rem;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size:0.8rem; color:#94a3b8;
+  display:flex; align-items:center; gap:1rem; flex-wrap:wrap;
+  justify-content:space-between;
+">
+  <div style="display:flex; align-items:center; gap:1rem; flex-wrap:wrap;">
+    <!-- Plan badge -->
+    <span style="display:inline-flex; align-items:center; gap:0.3rem; padding:0.15rem 0.5rem; border-radius:6px; background:${planColor}22; color:${planColor}; font-weight:600; font-size:0.7rem; letter-spacing:0.3px; text-transform:uppercase;">
+      ${planLabel}${active && remainingDays > 0 ? ` &bull; ${remainingDays}d` : ''}
+    </span>
+
+    <!-- Credit balance -->
+    <a href="${workerUrl}/my/billing${sp}" style="display:inline-flex; align-items:center; gap:0.35rem; color:${creditColor}; text-decoration:none; font-weight:600; transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
+      &#x1F9E0; ${credits} credit${credits !== 1 ? 's' : ''}
+    </a>
+
+    ${warningHtml}
+  </div>
+
+  <a href="${workerUrl}/my/billing${sp}" style="color:#64748b; font-size:0.75rem; text-decoration:none; transition:color 0.2s;" onmouseover="this.style.color='#e2e8f0'" onmouseout="this.style.color='#64748b'">
+    Manage billing &rarr;
+  </a>
+</div>`;
+}
+
+
+/**
+ * Build a slim support & community footer bar for the cockpit.
+ */
+export function buildSupportFooter(workerUrl, siteUrl) {
+  const sp = siteUrl ? `?site=${encodeURIComponent(siteUrl)}` : '';
+  return `
+<div id="cockpit-support-footer" style="
+  background:#0c1222; border-top:1px solid #1e293b;
+  padding:12px 1.5rem;
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+  font-size:0.75rem; color:#64748b;
+  display:flex; align-items:center; justify-content:center;
+  gap:1.5rem; flex-wrap:wrap;
+">
+  <span style="font-weight:600;color:#94a3b8;">Need help?</span>
+  <a href="https://docs.clodo.dev" target="_blank" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
+    📚 Docs
+  </a>
+  <a href="mailto:support@clodo.dev" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
+    📧 Support
+  </a>
+  <a href="https://x.com/AskClodo" target="_blank" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
+    𝕏 @AskClodo
+  </a>
+  <a href="mailto:feedback@clodo.dev?subject=Cockpit%20Feedback" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
+    💬 Feedback
+  </a>
+  <a href="${workerUrl}/my/settings${sp}" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
+    ⚙️ Settings
+  </a>
+</div>`;
+}
+
+
+/**
+ * Build contextual upgrade nudge based on user's plan/credit status.
+ */
+export function buildUpgradeNudge(workerUrl, siteUrl, subStatus) {
+  const credits = subStatus.credits || 0;
+  const plan = subStatus.plan || 'free';
+  const active = subStatus.active;
+  const remainingDays = subStatus.remainingDays || 0;
+  const sp = siteUrl ? `?site=${encodeURIComponent(siteUrl)}` : '';
+  const billingUrl = `${workerUrl}/my/billing${sp}`;
+
+  let nudgeHtml = '';
+  let nudgeBg = '';
+  let nudgeIcon = '';
+
+  if (!active && plan === 'expired') {
+    nudgeIcon = '⏰';
+    nudgeBg = 'linear-gradient(135deg, #dc2626, #b91c1c)';
+    nudgeHtml = `Your plan has expired. <a href="${billingUrl}" style="color:#fff;text-decoration:underline;font-weight:700;">Reactivate now</a> to keep your data.`;
+  } else if (active && plan === 'trial' && remainingDays <= 3) {
+    nudgeIcon = '⏰';
+    nudgeBg = 'linear-gradient(135deg, #f59e0b, #d97706)';
+    nudgeHtml = `${remainingDays} day${remainingDays !== 1 ? 's' : ''} left on trial. <a href="${billingUrl}" style="color:#fff;text-decoration:underline;font-weight:700;">Upgrade to Pro</a> — from $5/mo.`;
+  } else if (active && credits === 0) {
+    nudgeIcon = '🧠';
+    nudgeBg = 'linear-gradient(135deg, #f59e0b, #d97706)';
+    nudgeHtml = `AI credits depleted. <a href="${billingUrl}" style="color:#fff;text-decoration:underline;font-weight:700;">Top up</a> to keep using AI features.`;
+  } else if (active && credits > 0 && credits <= 3) {
+    nudgeIcon = '🧠';
+    nudgeBg = 'linear-gradient(135deg, #3b82f6, #6366f1)';
+    nudgeHtml = `${credits} AI credit${credits !== 1 ? 's' : ''} remaining. <a href="${billingUrl}" style="color:#fff;text-decoration:underline;font-weight:700;">Top up</a> before they run out.`;
+  } else {
+    return '';
+  }
+
+  return `
+<div id="upgrade-nudge" style="
+  position:fixed; bottom:16px; right:16px; z-index:1000;
+  max-width:380px; background:${nudgeBg};
+  border-radius:14px; padding:14px 18px;
+  box-shadow:0 8px 32px rgba(0,0,0,0.4);
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+  font-size:0.85rem; color:#fff; line-height:1.5;
+  display:flex; align-items:flex-start; gap:10px;
+  animation:nudgeSlideIn 0.4s ease-out;
+">
+  <span style="font-size:1.4rem;flex-shrink:0;margin-top:2px;">${nudgeIcon}</span>
+  <div style="flex:1;">${nudgeHtml}</div>
+  <button onclick="this.closest('#upgrade-nudge').style.display='none'" style="
+    background:rgba(255,255,255,0.2);border:none;color:#fff;cursor:pointer;
+    border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;
+    font-size:14px;flex-shrink:0;transition:background 0.2s;
+  " onmouseover="this.style.background='rgba(255,255,255,0.3)'" onmouseout="this.style.background='rgba(255,255,255,0.2)'">&times;</button>
+</div>
+<style>
+  @keyframes nudgeSlideIn {
+    from { transform:translateY(20px) scale(0.95); opacity:0; }
+    to { transform:translateY(0) scale(1); opacity:1; }
+  }
+  @media(max-width:600px) {
+    #upgrade-nudge { bottom:70px; right:8px; left:8px; max-width:none; }
+  }
+</style>`;
+}

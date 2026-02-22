@@ -1,0 +1,130 @@
+/**
+ * AI Route Middleware
+ *
+ * Complex auth + credit gating logic for /api/ai/* routes.
+ * Extracted so the main router stays thin.
+ */
+
+import { getSessionUser, userSiteId } from './session.mjs';
+import {
+  isServiceBindingOrAdmin, isAuthorizedAPIRequest,
+  checkRateLimit, corsHeaders, withCors, jsonError
+} from './middleware.mjs';
+import { handleAIRoutes } from './api-routes.mjs';
+import { checkSubscriptionStatus, consumeCredits } from './payment-handler.mjs';
+
+/**
+ * Full /api/ai/* handler with subscription gate, credit consumption,
+ * rate limiting, and billing-warning injection.
+ */
+export async function handleAIRequest(request, env, tenant) {
+  const url = new URL(request.url);
+  const method = request.method;
+  const isServiceCall = isServiceBindingOrAdmin(request, env);
+
+  // ── Subscription + credit gate for user-cockpit AI requests ──────
+  const referer = request.headers.get('referer') || '';
+  const isUserCockpitRequest = referer.includes('/my');
+
+  if (isUserCockpitRequest && !isServiceCall) {
+    try {
+      const sessionUser = await getSessionUser(request, env);
+      const userEmail = sessionUser?.email || '';
+      const subStatus = await checkSubscriptionStatus(env, userEmail);
+
+      // Attach user's own AI API key if configured
+      try {
+        const siteId = userSiteId(userEmail);
+        const userSettings = await env.KV_ANALYTICS.get(
+          `user-settings:${siteId}:${userEmail}`, 'json'
+        );
+        if (userSettings?.aiApiKey) {
+          request._userAiApiKey = userSettings.aiApiKey;
+        }
+      } catch {}
+
+      // Check 1: active subscription or trial
+      if (!subStatus.active) {
+        return withCors(new Response(JSON.stringify({
+          error: 'Active plan required for AI features',
+          upgradeUrl: `${url.origin}/my/billing`,
+          plan: subStatus.plan,
+          credits: subStatus.credits,
+        }), { status: 403, headers: { 'Content-Type': 'application/json' } }), request);
+      }
+
+      // Check 2: consume AI credits
+      const operation = url.pathname.includes('forecast') ? 'seo_forecast'
+        : url.pathname.includes('rewrite') ? 'content_rewrite'
+        : url.pathname.includes('analysis') || url.pathname.includes('analyze') ? 'deep_analysis'
+        : 'ai_chat';
+      const creditResult = await consumeCredits(env, userEmail, operation);
+      if (!creditResult.allowed) {
+        return withCors(new Response(JSON.stringify({
+          error: 'Insufficient AI credits',
+          balance: creditResult.balance,
+          cost: creditResult.cost,
+          topUpUrl: `${url.origin}/my/billing`,
+        }), { status: 402, headers: { 'Content-Type': 'application/json' } }), request);
+      }
+
+      // Attach credit/plan warnings as request context
+      const warnings = [];
+      if (creditResult.balance <= 5 && creditResult.balance > 0) {
+        warnings.push(`low_credits:${creditResult.balance}`);
+      } else if (creditResult.balance === 0) {
+        warnings.push('zero_credits');
+      }
+      if (subStatus.remainingDays && subStatus.remainingDays <= 3) {
+        warnings.push(`expiring_soon:${subStatus.remainingDays}`);
+      }
+      if (warnings.length > 0) {
+        request._billingWarnings = {
+          warnings,
+          balance: creditResult.balance,
+          cost: creditResult.cost,
+          remainingDays: subStatus.remainingDays || null,
+          topUpUrl: `${url.origin}/my/billing`,
+        };
+      }
+    } catch (e) {
+      console.warn('[AI Gate] Check failed:', e.message);
+    }
+  }
+
+  // ── Auth check for POST requests ─────────────────────────────────
+  if (method === 'POST') {
+    if (!isServiceCall && !isAuthorizedAPIRequest(request, env)) {
+      return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, request);
+    }
+    // Rate limit AI generation endpoints (5/hour per caller)
+    if (url.pathname === '/api/ai/generate-forecasts' || url.pathname === '/api/ai/generate-rewrites') {
+      const shopId = request.headers.get('X-Shop') || 'global';
+      const rl = await checkRateLimit(env, `ai-generate:${shopId}`, 5, 3600);
+      if (!rl.allowed) {
+        return jsonError(`Rate limited — try again in ${rl.retryAfter}s`, 429, request);
+      }
+    }
+  }
+
+  // ── Delegate to AI route handler ─────────────────────────────────
+  let aiResponse = withCors(await handleAIRoutes(request, env, tenant), request);
+
+  // Inject billing warnings into response headers
+  if (request._billingWarnings) {
+    const bw = request._billingWarnings;
+    const newResp = new Response(aiResponse.body, aiResponse);
+    newResp.headers.set('X-Credit-Balance', String(bw.balance));
+    newResp.headers.set('X-Credit-Cost', String(bw.cost));
+    if (bw.warnings.length > 0) {
+      newResp.headers.set('X-Billing-Warning', bw.warnings.join(','));
+    }
+    if (bw.remainingDays !== null) {
+      newResp.headers.set('X-Plan-Remaining-Days', String(bw.remainingDays));
+    }
+    newResp.headers.set('X-TopUp-Url', bw.topUpUrl);
+    return newResp;
+  }
+
+  return aiResponse;
+}

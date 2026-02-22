@@ -121,8 +121,12 @@
     "useServiceBinding": true
   },
 
+  "app": {
+    "url": "https://visibility.clodo.dev"
+  },
+
   "schedule": {
-    "timezone": "UTC",
+    "timezone": "Asia/Kolkata",
     "dailyCron": "0 9 * * *",
     "weeklyCron": "0 3 * * 7",
     "monthlyCron": "0 4 1 * *"

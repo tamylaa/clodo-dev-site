@@ -277,6 +277,69 @@ export class TenantContext {
     return this.config?.features?.[featureName] ?? false;
   }
 
+  // ── OAuth Configuration ────────────────────────────────────────────
+
+  /**
+   * Get an OAuth credential value from environment.
+   * Looks up Wrangler Secret by name.
+   * 
+   * @param {string} secretName - E.g., 'GOOGLE_CLIENT_ID'
+   * @returns {string|null}
+   */
+  getCredential(secretName) {
+    return this.env[secretName] || null;
+  }
+
+  /**
+   * Get the app base URL for OAuth redirect URIs.
+   * Falls back to env.APP_URL if no custom override.
+   * 
+   * @returns {string}
+   */
+  getAppUrl() {
+    return this.config?.app?.url || this.env.APP_URL || 'https://visibility-analytics.wetechfounders.workers.dev';
+  }
+
+  /**
+   * Get OAuth configuration for a given provider.
+   * Returns null if provider not enabled.
+   * 
+   * @param {string} provider - 'gsc', 'drive', 'gmail', etc.
+   * @returns {{clientId: string, clientSecret: string, scopes: string[]}|null}
+   */
+  getOAuthConfig(provider = 'gsc') {
+    const googleConfig = this.config?.oauth?.google?.[provider];
+    
+    if (!googleConfig?.enabled) {
+      return null;
+    }
+
+    const clientId = this.getCredential(googleConfig.clientIdSecret);
+    const clientSecret = this.getCredential(googleConfig.clientSecretSecret);
+
+    if (!clientId || !clientSecret) {
+      console.warn(`[TenantContext] OAuth config incomplete for ${provider}: missing credentials`);
+      return null;
+    }
+
+    return {
+      clientId,
+      clientSecret,
+      scopes: googleConfig.scopes || ['https://www.googleapis.com/auth/webmasters.readonly'],
+      provider
+    };
+  }
+
+  /**
+   * Check if OAuth is configured and enabled for a provider.
+   * 
+   * @param {string} provider - 'gsc' (default)
+   * @returns {boolean}
+   */
+  isOAuthEnabled(provider = 'gsc') {
+    return this.getOAuthConfig(provider) !== null;
+  }
+
   // ── Convenience ───────────────────────────────────────────────────
 
   /** Serialize tenant info for logging. */

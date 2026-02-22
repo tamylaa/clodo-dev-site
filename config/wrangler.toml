@@ -3,6 +3,9 @@ main = "../src/workers/index-notification.mjs"
 compatibility_date = "2024-09-23"
 compatibility_flags = ["nodejs_compat"]
 
+# Static assets - serve HTML files from public directory
+assets = { directory = "../public" }
+
 # KV Namespaces for analytics, notifications, and history
 [[kv_namespaces]]
 binding = "KV_ANALYTICS"
@@ -27,11 +30,11 @@ bucket_name = "visibility-analytics-data"
 preview_bucket_name = "visibility-analytics-data-preview"
 
 # Scheduled handlers — three-tier cron strategy
-# Daily:   9 AM UTC — extraction + analysis + indexing inspection
+# Hourly: check each tenant's preferred daily schedule (timezone-aware)
 # Weekly:  3 AM UTC Sunday — lifecycle rollups + re-validation
 # Monthly: 4 AM UTC 1st of month — deep cleanup + archive
 [triggers]
-crons = ["0 9 * * *", "0 3 * * 7", "0 4 1 * *"]
+crons = ["0 * * * *", "0 3 * * 7", "0 4 1 * *"]
 
 # Service binding to AI Engine worker (zero-latency, no HTTP overhead)
 [[services]]
@@ -54,6 +57,7 @@ PAGESPEED_API_KEY = "AIzaSyBhb-Cb-QEMsYDxcPOJA4vokkxBJWjHA34"
 # AI Engine connection (set via `wrangler secret put AI_ENGINE_TOKEN`)
 # URL: set to your deployed ai-engine worker URL
 AI_ENGINE_URL = "https://ai-engine.wetechfounders.workers.dev"
+APP_URL = "https://visibility.clodo.dev"
 
 # Routes for custom domain
 routes = [

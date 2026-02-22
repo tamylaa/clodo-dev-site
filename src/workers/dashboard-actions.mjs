@@ -652,7 +652,10 @@ export async function handleDashboardActions(request, env, ctx) {
       }
     }
 
-    // POST /dashboard/trigger-refresh — lightweight data refresh (extract + consolidate only, no AI analysis)
+    // POST /dashboard/trigger-refresh — two-phase data refresh
+    // Phase 1 (synchronous):  extract + consolidate → fast response (~15s)
+    // Phase 2 (background):   AI analysis via ctx.waitUntil() → best-effort
+    // If Phase 2 gets killed, worst case: old recommendations stay. Data is fresh.
     if (path === '/dashboard/trigger-refresh') {
       try {
         const orchestrator = createAnalyticsOrchestrator(env);
@@ -663,19 +666,27 @@ export async function handleDashboardActions(request, env, ctx) {
           contacts: siteConfig.contacts || parseContactsFromEnv(env)
         };
 
-        // Run the workflow in the background via ctx.waitUntil so the response
-        // returns immediately and the worker keeps running behind the scenes.
-        const refreshPromise = orchestrator.executeWorkflow('quick-analysis', workflowParams)
-          .then(() => console.log('[DashboardRefresh] Background refresh completed'))
-          .catch(err => console.error('[DashboardRefresh] Background refresh failed:', err.message));
+        // Phase 1: Extract + consolidate (synchronous, fast)
+        const result = await orchestrator.executeWorkflow('refresh-only', workflowParams);
 
+        // Phase 2: AI analysis in background (best-effort)
+        // Uses already-consolidated data from KV, so no dependency on Phase 1 result object.
         if (ctx && ctx.waitUntil) {
-          ctx.waitUntil(refreshPromise);
+          const bgOrchestrator = createAnalyticsOrchestrator(env);
+          ctx.waitUntil(
+            bgOrchestrator.executeWorkflow('analysis-only', workflowParams)
+              .then(r => console.log('[DashboardRefresh] ✓ Background AI analysis complete', r.analyze ? 'with recs' : 'no recs'))
+              .catch(err => console.error('[DashboardRefresh] Background AI analysis failed (non-fatal):', err.message))
+          );
         }
 
         return new Response(JSON.stringify({
           success: true,
-          message: 'Refresh started. Data will update in the background — reload in a few seconds.',
+          message: result.extractionError
+            ? 'Refresh completed with errors — using cached data.'
+            : 'Data refreshed. AI analysis updating in background — reload in ~30s for updated recommendations.',
+          error: result.extractionError || undefined,
+          analysisUpdating: true,
           timestamp: new Date().toISOString()
         }), { headers: { 'Content-Type': 'application/json' } });
       } catch (error) {

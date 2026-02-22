@@ -15,6 +15,10 @@ beforeEach(async () => {
   vi.resetModules();
   vi.clearAllMocks();
 
+  // Pin time to 09:00 UTC so _isTenantDailyScheduleNow() returns true for daily cron
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-02-22T09:00:00Z'));
+
   // Mock the framework logger
   vi.doMock('@tamyla/clodo-framework', () => ({
     createLogger: () => ({
@@ -77,11 +81,78 @@ beforeEach(async () => {
     analyzePages: vi.fn(async () => ({})),
   }));
 
+  // Mock OAuth handler
+  vi.doMock('../../src/workers/oauth-handler.mjs', () => ({
+    handleOAuthRoutes: vi.fn(),
+  }));
+
+  // Mock payment handler
+  vi.doMock('../../src/workers/payment-handler.mjs', () => ({
+    handleBillingPage: vi.fn(),
+    handleCheckout: vi.fn(),
+    handlePaymentVerify: vi.fn(),
+    handleCouponValidate: vi.fn(),
+    handlePortal: vi.fn(),
+    handleStripeWebhook: vi.fn(),
+    handleRazorpayWebhook: vi.fn(),
+    handleBillingStatus: vi.fn(),
+    checkSubscriptionStatus: vi.fn(),
+    consumeCredits: vi.fn(),
+    getCredits: vi.fn(),
+  }));
+
+  // Mock auth gate page
+  vi.doMock('../../src/workers/auth-gate-page.mjs', () => ({
+    serveAuthGatePage: vi.fn(),
+  }));
+
+  // Mock session
+  vi.doMock('../../src/workers/session.mjs', () => ({
+    getSessionUser: vi.fn(async () => null),
+    createSession: vi.fn(),
+    destroySession: vi.fn(),
+    userSiteId: vi.fn(() => 'test-site'),
+  }));
+
+  // Mock tenant context — return a single test tenant
+  vi.doMock('../../src/tenancy/tenant-context.mjs', () => ({
+    resolveTenantContext: vi.fn(),
+    resolveTenantContextForSite: vi.fn(async (env, siteId) => ({
+      siteId,
+      domain: 'test.dev',
+      displayName: 'Test Site',
+      env,
+      config: {},
+      deployMode: 'dedicated',
+      kvKey: (k) => k,
+      kvGet: async (k, type) => env.KV_ANALYTICS.get(k, type),
+      kvPut: async (k, v, opts) => env.KV_ANALYTICS.put(k, v, opts),
+      kvDelete: async (k) => env.KV_ANALYTICS.delete(k),
+      getSiteUrl: () => 'https://test.dev',
+    })),
+    listAllTenants: vi.fn(async () => ['test.dev']),
+  }));
+
+  // Mock tenant API
+  vi.doMock('../../src/tenancy/tenant-api.mjs', () => ({
+    handleTenantRoutes: vi.fn(),
+  }));
+
+  // Mock lifecycle emails / user comms
+  vi.doMock('../../src/notifications/lifecycle-emails.mjs', () => ({}));
+  vi.doMock('../../src/notifications/user-comms.mjs', () => ({
+    processLifecycleEmails: vi.fn(async () => ({})),
+    sendWelcomeEmail: vi.fn(async () => ({})),
+    saveEmailPreferences: vi.fn(async () => ({})),
+    getEmailPreferences: vi.fn(async () => ({})),
+  }));
+
   const mod = await import('../../src/workers/index-notification.mjs');
   scheduled = mod.scheduled;
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
