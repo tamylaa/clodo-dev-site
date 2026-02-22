@@ -4,7 +4,12 @@
 
 import { esc } from '../utils/escaping.mjs';
 
-export function buildHeader(meta, aiEngineStatus) {
+export function buildHeader(meta, aiEngineStatus, authContext) {
+  // Auth-aware button: "Log Out" for authenticated users, "Sign Up" for visitors
+  const authButton = authContext?.isAuthenticated
+    ? `<a href="${esc(authContext.logoutUrl || '/my/logout')}" class="icon-btn mysite-btn" title="Log out" aria-label="Log Out" style="background:linear-gradient(135deg,var(--accent),#8b5cf6);color:#fff;border-color:transparent;"><span class="btn-icon">↪</span><span class="btn-label">Log Out</span></a>`
+    : `<a href="/my" class="icon-btn mysite-btn" title="Connect your Google Search Console" aria-label="Sign Up" style="background:linear-gradient(135deg,var(--accent),#8b5cf6);color:#fff;border-color:transparent;"><span class="btn-icon">⊕</span><span class="btn-label">Sign Up</span></a>`;
+
   return `<!-- ═══════ TOP BAR ═══════ -->
 <header class="topbar" role="banner">
   <div class="topbar-left">
@@ -45,7 +50,7 @@ export function buildHeader(meta, aiEngineStatus) {
     <button class="icon-btn" id="refresh-btn" onclick="triggerRefresh()" title="Pull fresh data & re-analyze" aria-label="Refresh data"><span class="btn-icon">⟳</span><span class="btn-label">Refresh</span></button>
     <button class="icon-btn" onclick="openExportMenu()" title="Export / Share" aria-label="Export"><span class="btn-icon">↗</span><span class="btn-label">Export</span></button>
     <button class="icon-btn" onclick="toggleCockpitTheme()" title="Toggle appearance" aria-label="Toggle appearance"><span class="btn-icon">◐</span><span class="btn-label">Theme</span></button>
-    <a href="/my" class="icon-btn mysite-btn" title="Connect your Google Search Console" aria-label="Sign Up" style="background:linear-gradient(135deg,var(--accent),#8b5cf6);color:#fff;border-color:transparent;"><span class="btn-icon">⊕</span><span class="btn-label">Sign Up</span></a>
+    ${authButton}
   </div>
 </header>`;
 }

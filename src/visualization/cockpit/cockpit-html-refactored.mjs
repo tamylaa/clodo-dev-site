@@ -70,6 +70,19 @@ export function buildCockpitHTML(d) {
   const cssHash = getCSSHash();
   const jsHash = getJSHash();
   const title = esc(d.meta?.siteDomain || 'Analytics');
+  const authContext = d.authContext || null;
+  const injections = d.injections || {};
+
+  // Auth-aware footer tab
+  const footerAuthTab = authContext?.isAuthenticated
+    ? `<a href="${esc(authContext.logoutUrl || '/my/logout')}" class="nav-tab mysite-footer-tab" style="text-decoration:none; background:var(--bg-card); color:var(--text-secondary); border-radius:8px; border:1px solid var(--border);">
+      <span class="nav-icon" aria-hidden="true">↪</span>
+      <span class="nav-label">Log Out</span>
+    </a>`
+    : `<a href="/my" class="nav-tab mysite-footer-tab" style="text-decoration:none; background:linear-gradient(135deg,var(--accent),#8b5cf6); color:#fff; border-radius:8px;">
+      <span class="nav-icon" aria-hidden="true">⊕</span>
+      <span class="nav-label">Sign Up</span>
+    </a>`;
   
   return `<!DOCTYPE html>
 <html lang="en">
@@ -84,7 +97,9 @@ export function buildCockpitHTML(d) {
 
 ` + buildAccessibilityDIV() + `
 
-` + buildHeader(d.meta, d.aiEngineStatus) + `
+` + buildHeader(d.meta, d.aiEngineStatus, authContext) + `
+
+` + (injections.afterHeader || '') + `
 
 ` + buildPulseView(d) + `
 
@@ -115,10 +130,7 @@ export function buildCockpitHTML(d) {
       <span class="nav-icon" aria-hidden="true">⬡</span>
       <span class="nav-label">AI</span>
     </button>
-    <a href="/my" class="nav-tab mysite-footer-tab" style="text-decoration:none; background:linear-gradient(135deg,var(--accent),#8b5cf6); color:#fff; border-radius:8px;">
-      <span class="nav-icon" aria-hidden="true">⊕</span>
-      <span class="nav-label">Sign Up</span>
-    </a>
+    ` + footerAuthTab + `
   </nav>
 
   <button class="data-attribution-btn" onclick="toggleDataAttribution()" aria-label="Data sources and refresh info">
@@ -159,6 +171,8 @@ export function buildCockpitHTML(d) {
 window.__cockpitData = ` + jsonData + `;
 </script>
 <script src="/cockpit.js?v=` + jsHash + `" defer></script>
+
+` + (injections.beforeBody || '') + `
 
 </body>
 </html>`;

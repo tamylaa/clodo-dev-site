@@ -438,6 +438,27 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       })());
     }
 
+    // ── 6. Build auth context & UI injections ──────────────────────
+    let userSettings = {};
+    try {
+      const raw = await env.KV_ANALYTICS.get(`user-settings:${tenant.siteId}:${userEmail}`, 'json');
+      if (raw) userSettings = raw;
+    } catch {}
+
+    const setupBanner = buildSetupStatusBanner(workerUrl, siteUrl, userEmail, {
+      gsc: true,
+      bing: !!userSettings.bingApiKey,
+      cloudflare: !!(userSettings.cloudflareToken && userSettings.cloudflareZoneId),
+      ai: !!userSettings.aiApiKey,
+      pageSpeed: !!userSettings.pageSpeedApiKey,
+      contentAudit: false
+    });
+
+    const subStatus = await checkSubscriptionStatus(env, userEmail);
+    const creditBadge = buildCreditBadge(workerUrl, siteUrl, subStatus);
+    const supportFooter = buildSupportFooter(workerUrl, siteUrl);
+    const upgradeNudge = buildUpgradeNudge(workerUrl, siteUrl, subStatus);
+
     const analyticsData = {
       consolidatedData,
       opportunities: null,
@@ -464,51 +485,20 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         siteId: 'user-oauth',
         domain: siteDomain,
         displayName: siteDomain
-      }
+      },
+      // ── Auth context & injections (rendered directly in template) ──
+      authContext: {
+        isAuthenticated: true,
+        logoutUrl: '/my/logout',
+      },
+      injections: {
+        afterHeader: setupBanner + creditBadge,
+        beforeBody: supportFooter + upgradeNudge,
+      },
     };
 
     const { renderCockpit } = await import('../visualization/cockpit/cockpit-renderer.mjs');
-    let html = renderCockpit(analyticsData);
-
-    // ── 6. Load user settings & inject setup status banner ────────────
-    let userSettings = {};
-    try {
-      const raw = await env.KV_ANALYTICS.get(`user-settings:${tenant.siteId}:${userEmail}`, 'json');
-      if (raw) userSettings = raw;
-    } catch {}
-
-    const setupBanner = buildSetupStatusBanner(workerUrl, siteUrl, userEmail, {
-      gsc: true,
-      bing: !!userSettings.bingApiKey,
-      cloudflare: !!(userSettings.cloudflareToken && userSettings.cloudflareZoneId),
-      ai: !!userSettings.aiApiKey,
-      pageSpeed: !!userSettings.pageSpeedApiKey,
-      contentAudit: false
-    });
-
-    // ── 7. Check subscription & credit balance ──────────────────────
-    const subStatus = await checkSubscriptionStatus(env, userEmail);
-    const creditBadge = buildCreditBadge(workerUrl, siteUrl, subStatus);
-
-    html = html.replace('</header>', '</header>' + setupBanner + creditBadge);
-
-    // ── 7b. Inject support footer & upgrade moments ─────────────────
-    const supportFooter = buildSupportFooter(workerUrl, siteUrl);
-    const upgradeNudge = buildUpgradeNudge(workerUrl, siteUrl, subStatus);
-    html = html.replace('</body>', supportFooter + upgradeNudge + '</body>');
-
-    // ── 8. Swap "Sign Up" button → "Log Out" for authenticated users ──
-    html = html.replace(
-      /(<a[^>]*class="icon-btn mysite-btn"[^>]*>)<span class="btn-icon">[^<]*<\/span><span class="btn-label">Sign Up<\/span><\/a>/,
-      `<a href="/my/logout" class="icon-btn mysite-btn" title="Log out" aria-label="Log Out" style="background:linear-gradient(135deg,var(--accent),#8b5cf6);color:#fff;border-color:transparent;"><span class="btn-icon">↪</span><span class="btn-label">Log Out</span></a>`
-    );
-    html = html.replace(
-      /(<a[^>]*class="nav-tab mysite-footer-tab"[^>]*>)\s*<span[^>]*>[^<]*<\/span>\s*<span class="nav-label">Sign Up<\/span>\s*<\/a>/,
-      `<a href="/my/logout" class="nav-tab mysite-footer-tab" style="text-decoration:none; background:var(--bg-card); color:var(--text-secondary); border-radius:8px; border:1px solid var(--border);">
-      <span class="nav-icon" aria-hidden="true">↪</span>
-      <span class="nav-label">Log Out</span>
-    </a>`
-    );
+    const html = renderCockpit(analyticsData);
 
     return new Response(html, {
       headers: {

@@ -308,7 +308,10 @@ export function renderCockpit(analyticsData = {}) {
     weeklyAggregates,
     siteTier,
     weeklyMissionState,
-    sessionState
+    sessionState,
+    // ── Auth & injection context (pass-through) ─────────────────
+    authContext: (analyticsData || {}).authContext || null,
+    injections: (analyticsData || {}).injections || {},
   });
 }
 
