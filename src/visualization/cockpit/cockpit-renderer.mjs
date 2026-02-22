@@ -45,7 +45,12 @@ import { generateCheckIns } from '../../feedback/impact-tracker.mjs';
 // MAIN RENDER
 // ═══════════════════════════════════════════════════════════════════
 
-export function renderCockpit(analyticsData = {}) {
+/**
+ * Compute all derived cockpit data (insight engine pipeline).
+ * This is the CPU-intensive part — everything except HTML generation.
+ * Returns a plain object suitable for JSON serialization and KV caching.
+ */
+export function computeCockpitData(analyticsData = {}) {
   const {
     consolidatedData = {},
     opportunities = null,
@@ -263,9 +268,12 @@ export function renderCockpit(analyticsData = {}) {
     recommendationBatches
   });
 
-  return buildCockpitHTML({
+  // ── Convert recStatusMap to entries for serialization ──────────
+  const recStatusEntries = Array.from(recStatusMap.entries());
+
+  return {
     health, kpis, ranked, quickWins, progress, meta,
-    allInsights, aiRecs, recStatusMap,
+    allInsights, aiRecs, recStatusEntries,
     scatterData, sparklineData, geoData,
     siteStats, keywordTrends,
     verdict, findings,
@@ -279,7 +287,6 @@ export function renderCockpit(analyticsData = {}) {
     wowDeltas,
     actionEvents,
     geoOpportunities,
-    // ── Newly surfaced data ──────────────────────────────────
     intentAnalysis: intentAnalysis || null,
     serpAnalysis: serpAnalysis || null,
     indexingResults: indexingResults || null,
@@ -287,20 +294,15 @@ export function renderCockpit(analyticsData = {}) {
     contentInsights: contentInsights || null,
     opportunities: opportunities || null,
     consolidatedData: consolidatedData || null,
-    // ── New intelligence modules ────────────────────────────
     pageSpeed: pageSpeed || null,
     backlinks: backlinks || null,
     backlinkTrends: backlinkTrends || null,
     contentBriefs: contentBriefs || null,
-    // ── Diagnostic engine outputs ───────────────────────────
     timeContext: timeContext || null,
     periodKPIs: periodKPIs || null,
     diagnosis: diagnosis || null,
-    // ── Anomaly detection results (for alert banner) ────────
     anomalyResults: anomalyResults || null,
-    // ── Site Health composite ───────────────────────────────────
     siteHealth: siteHealth || null,
-    // ── New Pulse card data ─────────────────────────────────────
     page1ZeroClickCount,
     page1ZeroClickCountPrev,
     nearMissCount,
@@ -309,7 +311,24 @@ export function renderCockpit(analyticsData = {}) {
     siteTier,
     weeklyMissionState,
     sessionState,
-    // ── Auth & injection context (pass-through) ─────────────────
+  };
+}
+
+/**
+ * Render cockpit HTML from analytics data.
+ * Runs the full pipeline: computeCockpitData → buildCockpitHTML.
+ * Optionally accepts precomputed data to skip the insight engine.
+ */
+export function renderCockpit(analyticsData = {}, precomputed = null) {
+  const computed = precomputed || computeCockpitData(analyticsData);
+
+  // Reconstruct Map from serialized entries
+  const recStatusMap = new Map(computed.recStatusEntries || []);
+
+  return buildCockpitHTML({
+    ...computed,
+    recStatusMap,
+    // Auth & injection context (from original analyticsData, not precomputed)
     authContext: (analyticsData || {}).authContext || null,
     injections: (analyticsData || {}).injections || {},
   });

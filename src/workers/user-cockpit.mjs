@@ -17,6 +17,7 @@ import { serveAuthGatePage } from './auth-gate-page.mjs';
 import { checkSubscriptionStatus } from './payment-handler.mjs';
 import { buildSetupStatusBanner, buildCreditBadge, buildSupportFooter, buildUpgradeNudge } from './cockpit-ui-components.mjs';
 import { serveSitePickerPage } from './user-pages.mjs';
+import { precomputeAndCache, loadPrecomputed } from './cockpit-precompute.mjs';
 
 // ─── AI Enrichment Helpers ───────────────────────────────────────────────────
 
@@ -387,8 +388,24 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       },
     };
 
+    // ── 7. Render cockpit (precompute fast-path or full pipeline) ──
     const { renderCockpit } = await import('../visualization/cockpit/cockpit-renderer.mjs');
-    const html = renderCockpit(analyticsData);
+
+    // Try loading precomputed insight data (skips CPU-intensive pipeline)
+    let precomputed = null;
+    if (!forceRefresh) {
+      precomputed = await loadPrecomputed(env, userKvPrefix);
+      if (precomputed) {
+        console.log(`[UserCockpit] ✓ Precomputed insights cache hit for ${userEmail}`);
+      }
+    }
+
+    const html = renderCockpit(analyticsData, precomputed);
+
+    // On cache miss or refresh, precompute insights in background for next request
+    if (!precomputed && ctx?.waitUntil) {
+      ctx.waitUntil(precomputeAndCache(analyticsData, env, userKvPrefix));
+    }
 
     return new Response(html, {
       headers: {
