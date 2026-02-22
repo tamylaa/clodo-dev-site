@@ -27,6 +27,7 @@ import { buildExploreView } from './components/explore-view.mjs';
 import { buildAIView } from './components/ai-view.mjs';
 import { buildClinicalsNoteModal, buildAccessibilityDIV } from './components/modals.mjs';
 import { buildClientDataJSON } from './utils/data-helpers.mjs';
+import { esc } from './utils/escaping.mjs';
 
 function getRelativeTime(timestamp) {
   if (!timestamp) return 'recently';
@@ -44,7 +45,7 @@ function getRelativeTime(timestamp) {
 export function buildCockpitHTML(d) {
   const jsonData = buildClientDataJSON(d);
   const jsCode = getCockpitJS();
-  const title = d.meta?.siteDomain || 'Analytics';
+  const title = esc(d.meta?.siteDomain || 'Analytics');
   
   return `<!DOCTYPE html>
 <html lang="en">

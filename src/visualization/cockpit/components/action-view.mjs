@@ -258,7 +258,7 @@ export function buildActionView(d) {
             </select>
             <select class="af-select" id="af-category" onchange="filterByCategory(this.value)">
               <option value="all">All types</option>
-              ${[...new Set(ranked.map(p => p.category || 'general'))].map(cat => `<option value="${cat}">${cat.replace(/_/g, ' ')}</option>`).join('')}
+              ${[...new Set(ranked.map(p => p.category || 'general'))].map(cat => `<option value="${esc(cat)}">${esc(cat.replace(/_/g, ' '))}</option>`).join('')}
             </select>
           </div>
 
@@ -281,7 +281,7 @@ export function buildActionView(d) {
               const catVal = p.category || 'general';
               const isActed = p.status === 'acted' || p.status === 'in-progress';
               return `
-              <div class="fl-row" data-severity="${p.severity}" data-effort="${effortVal}" data-category="${catVal}" data-status="${p.status || 'ready'}">
+              <div class="fl-row" data-severity="${esc(p.severity)}" data-effort="${esc(effortVal)}" data-category="${esc(catVal)}" data-status="${esc(p.status || 'ready')}">
                 <div class="fl-rank">#${i + 1}</div>
                 <div class="fl-severity" title="${sevLabel} priority"><span class="fl-sev-dot">${sevDot}</span></div>
                 <div class="fl-title" title="${esc(displayTitle)}">${esc(truncate(displayTitle, 50))}</div>

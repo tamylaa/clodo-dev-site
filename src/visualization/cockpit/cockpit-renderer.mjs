@@ -28,11 +28,11 @@ import { computeDataDrivenInsights } from '../insight-engine.mjs';
 import { buildCockpitHTML } from './cockpit-html-refactored.mjs';
 
 // Domain-specific computation modules
-import { rankPriorities, estimateInsightImpact, estimateInsightEffort, estimateEffortTime } from './utils/ranking-engine.mjs';
+import { rankPriorities } from './utils/ranking-engine.mjs';
 import { computeHealthScore } from './utils/health-scorer.mjs';
 import { computeSiteHealth } from './utils/site-health-scorer.mjs';
 import { extractKPIs, computeProgress, computeKPITrend, computeWoWDeltas } from './utils/kpi-calculator.mjs';
-import { computeGeoOpportunities, generateGeoRecommendation } from './utils/geo-analyzer.mjs';
+import { computeGeoOpportunities } from './utils/geo-analyzer.mjs';
 import { buildTimeContext, computePeriodKPIs } from './utils/time-context.mjs';
 import { diagnose, extractDiagnosticSignals } from '../../analysis/diagnostic-engine.mjs';
 import { assignTier, computeWeeklyAggregates } from './utils/milestone-tiers.mjs';

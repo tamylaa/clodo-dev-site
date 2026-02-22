@@ -332,13 +332,13 @@ export function buildPulseView(d) {
   <section class="impact-checkins">
     <h2 class="section-heading">📊 Results Check-in</h2>
     ${impactData.checkIns.map(checkIn => `
-      <div class="checkin-card" data-checkin-id="${checkIn.id}" data-days="${checkIn.daysAfter}">
+      <div class="checkin-card" data-checkin-id="${esc(checkIn.id)}" data-days="${checkIn.daysAfter}">
         <div class="checkin-header">
           <span class="checkin-icon">${checkIn.success ? '✅' : checkIn.daysAfter >= 14 ? '⏳' : '📊'}</span>
           <h3 class="checkin-title">${checkIn.daysAfter} days since "${esc(checkIn.title)}"</h3>
         </div>
         <div class="checkin-body">
-          <p class="checkin-message">${checkIn.message}</p>
+          <p class="checkin-message">${esc(checkIn.message)}</p>
           ${checkIn.metrics ? `
             <div class="checkin-metrics">
               ${checkIn.metrics.map(metric => `
@@ -348,7 +348,7 @@ export function buildPulseView(d) {
                     <span class="metric-before">${esc(metric.before)}</span>
                     <span class="metric-arrow">→</span>
                     <span class="metric-after ${metric.improved ? 'improved' : 'unchanged'}">${esc(metric.after)}</span>
-                    ${metric.change ? `<span class="metric-change">(${metric.change})</span>` : ''}
+                    ${metric.change ? `<span class="metric-change">(${esc(metric.change)})</span>` : ''}
                   </span>
                 </div>
               `).join('')}
@@ -357,8 +357,8 @@ export function buildPulseView(d) {
           ${checkIn.recommendation ? `<p class="checkin-recommendation">${esc(checkIn.recommendation)}</p>` : ''}
         </div>
         <div class="checkin-actions">
-          <button class="btn btn-secondary" onclick="dismissCheckIn('${checkIn.id}')">Got it</button>
-          ${checkIn.applyToSimilar ? `<button class="btn btn-primary" onclick="applyToSimilar('${checkIn.id}', '${esc(checkIn.recommendation || '')}')">Apply to Similar</button>` : ''}
+          <button class="btn btn-secondary" onclick="dismissCheckIn('${esc(checkIn.id)}')">Got it</button>
+          ${checkIn.applyToSimilar ? `<button class="btn btn-primary" onclick="applyToSimilar('${esc(checkIn.id)}', '${esc(checkIn.recommendation || '')}')">Apply to Similar</button>` : ''}
         </div>
       </div>
     `).join('')}
@@ -457,7 +457,7 @@ function buildExecutiveSummary(verdict, findings) {
       ${findings.map(f => `
         <div class="exec-finding">
           <span class="exec-finding-icon">${f.icon || '\u2022'}</span>
-          <div><strong>${esc(f.title || '')}</strong><br><span class="exec-finding-detail">${f.detail || ''}</span></div>
+          <div><strong>${esc(f.title || '')}</strong><br><span class="exec-finding-detail">${esc(f.detail || '')}</span></div>
         </div>
       `).join('')}
     </div>` : ''}

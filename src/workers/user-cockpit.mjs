@@ -336,9 +336,9 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
 
     // ── 5b. Cache consolidated data & load AI enrichment from KV ─────
     const userKvPrefix = `user:${userEmail}`;
-    let aiResult = null, anomalyResults = null, trends = null, clusters = null;
-    let intentAnalysis = null, predictions = null, contentAudit = null;
-    let contentBriefs = null, pageSpeed = null, impactData = null;
+    let aiResult = null, anomalyResults = null, trends = null;
+    let intentAnalysis = null, predictions = null;
+    let pageSpeed = null, impactData = null;
 
     try {
       await env.KV_ANALYTICS.put(
@@ -418,10 +418,10 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       consolidatedData,
       opportunities: null,
       trends,
-      clusters,
+      clusters: null,
       aiResult,
       recommendationBatches: aiResult?.recommendations ? [{ recommendations: aiResult.recommendations, generatedAt: aiResult.timestamp }] : [],
-      contentAudit,
+      contentAudit: null,
       contentRewrites: null,
       intentAnalysis,
       serpAnalysis: null,
@@ -432,7 +432,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       predictions,
       pageSpeed,
       backlinks: null,
-      contentBriefs,
+      contentBriefs: null,
       branding: {
         productName: `${siteDomain} — Visibility Cockpit`,
       },

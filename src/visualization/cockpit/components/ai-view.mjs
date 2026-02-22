@@ -80,7 +80,7 @@ function buildAIOutlookBriefing(aiForecasts, kpis, siteStats, ranked) {
           </summary>
           <div class="briefing-section-content">
             <p class="briefing-text">${esc(aiForecasts.theOneThing || aiForecasts.overallOutlook || 'No specific recommendation available yet.')}</p>
-            ${aiForecasts.taskLink ? `<a href="#" onclick="${aiForecasts.taskLink.onclick || 'return false;'}" class="briefing-task-link">${esc(aiForecasts.taskLink.text || '→ Start this task')}</a>` : ''}
+            ${aiForecasts.taskLink ? `<a href="#" onclick="startPriority('${esc(aiForecasts.taskLink.priorityId || '')}')" class="briefing-task-link">${esc(aiForecasts.taskLink.text || '→ Start this task')}</a>` : ''}
           </div>
         </details>
 

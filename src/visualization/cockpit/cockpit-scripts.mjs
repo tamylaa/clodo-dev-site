@@ -29,10 +29,8 @@ import { getNavigationCode } from './modules/navigation.mjs';
 import { getActionsModule } from './modules/actions.mjs';
 import { getExploreChartsCode } from './modules/explore-charts.mjs';
 import { getAICode } from './modules/ai.mjs';
-import { getExportCode } from './modules/export.mjs';
 import { getLifecycleCode } from './modules/lifecycle.mjs';
 import { getFullListCode } from './modules/full-list.mjs';
-import { getContentCrawlCode } from './modules/content-crawl.mjs';
 import { getProgressNotesCode } from './modules/progress-notes.mjs';
 import { getProgressiveLoadingCode } from './modules/progressive-loading.mjs';
 import { getPageSpeedCode } from './modules/pagespeed.mjs';
@@ -92,7 +90,7 @@ export function getCockpitJS() {
   ${getAICode()}
 
   // 9. EXPORT SHARE - Print, JSON export, URL sharing
-  // ${getExportCode()}  /* temporarily disabled */
+  // (temporarily disabled)
 
   // 10. LIFECYCLE FUNNEL - Action funnel metrics & effectiveness
   ${getLifecycleCode()}
@@ -101,7 +99,7 @@ export function getCockpitJS() {
   ${getFullListCode()}
 
   // 12. CONTENT CRAWL - SEO content scanning trigger
-  // ${getContentCrawlCode()}  /* temporarily disabled */
+  // (temporarily disabled)
 
   // 13. PROGRESS NOTES - Mid-task progress tracking
   ${getProgressNotesCode()}

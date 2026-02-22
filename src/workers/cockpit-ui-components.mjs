@@ -8,7 +8,7 @@
  *   - Upgrade nudge toast
  */
 
-import { escapeHtml } from './middleware.mjs';
+
 
 /**
  * Build a setup status banner showing connected/missing data sources.
