@@ -49,6 +49,10 @@ import { destroySession } from './session.mjs';
 
 // ── Scheduled (cron) ──────────────────────────────────────────────────────
 import { scheduled } from './scheduled-handler.mjs';
+// Re-export named handlers for tests and other modules that import them from
+// the worker entrypoint (keeps compatibility with previous monolith exports)
+export { scheduled };
+export { handleHealthCheck, handleManualTrigger };
 
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -283,6 +287,9 @@ app.all('/admin/*', async (c) => {
 app.all('/__test/*', async (c) => {
   return handleTestRoutes(c.req.raw, c.env, verifyTestKey);
 });
+
+// Default JSON 404 to preserve previous behavior expected by integration tests
+app.notFound((c) => c.json({ error: 'Not found' }, 404));
 
 
 // ═══════════════════════════════════════════════════════════════════════════
