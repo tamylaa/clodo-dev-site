@@ -28,6 +28,7 @@ import {
 import { handleHealthCheck, handleManualTrigger } from './health-routes.mjs';
 import { handleCockpit, handleVisualizationDashboard } from './cockpit-routes.mjs';
 import { handleUserCockpit } from './user-cockpit.mjs';
+import { handleCockpitDataAPI } from './cockpit-data-api.mjs';
 import { handleCockpitCSS, handleCockpitJS } from './cockpit-assets.mjs';
 import { handleUserSettings, handleSaveUserSettings } from './user-settings.mjs';
 import { handleEnterpriseInquiry } from './user-pages.mjs';
@@ -131,6 +132,11 @@ app.get('/my', async (c) => {
 });
 app.get('/my/', async (c) => {
   return handleUserCockpit(c.req.raw, c.env, c.get('tenant'), c.executionCtx);
+});
+
+// Cockpit data API — JSON endpoint for client-side hydration
+app.get('/api/my/cockpit-data', async (c) => {
+  return handleCockpitDataAPI(c.req.raw, c.env, c.get('tenant'));
 });
 
 // User settings

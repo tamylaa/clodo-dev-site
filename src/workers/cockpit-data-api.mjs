@@ -1,0 +1,133 @@
+/**
+ * Cockpit Data API — Lightweight JSON endpoint for client-side hydration
+ *
+ * GET /api/my/cockpit-data
+ *
+ * Returns the same data that powers the cockpit, but as JSON instead
+ * of a full HTML page. Enables:
+ *   - SPA-style client-side updates without full page reload
+ *   - Mobile app or third-party integrations
+ *   - Decoupling data from presentation
+ *
+ * Uses the same cache layer as the full cockpit (4-hour KV cache).
+ * Supports ?refresh=1 to force fresh GSC data.
+ */
+
+import { getSessionUser, userSiteId } from './session.mjs';
+
+export async function handleCockpitDataAPI(request, env, tenant) {
+  const url = new URL(request.url);
+
+  // ── 1. Auth check ──────────────────────────────────────────────────
+  const sessionUser = await getSessionUser(request, env);
+  if (!sessionUser) {
+    return new Response(JSON.stringify({ error: 'Not authenticated' }), {
+      status: 401,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
+
+  try {
+    // ── 2. Resolve OAuth + site ────────────────────────────────────
+    const { OAuthManager } = await import('../oauth/oauth-manager.mjs');
+    const userTenant = { siteId: userSiteId(sessionUser), getOAuthConfig: tenant.getOAuthConfig };
+    const oauth = new OAuthManager(env, userTenant);
+    const accessToken = await oauth.getAccessToken('gsc');
+
+    if (!accessToken) {
+      return new Response(JSON.stringify({ error: 'GSC not connected' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    const siteUrl = url.searchParams.get('site') || await _resolveDefaultSite(accessToken);
+    if (!siteUrl) {
+      return new Response(JSON.stringify({ error: 'No verified GSC sites found' }), {
+        status: 404,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    // ── 3. Check cache ─────────────────────────────────────────────
+    const days = parseInt(url.searchParams.get('days') || '90', 10);
+    const forceRefresh = url.searchParams.get('refresh') === '1';
+    const userKvPrefix = `user:${sessionUser.email}`;
+    let consolidatedData = null;
+
+    if (!forceRefresh) {
+      try {
+        const cached = await env.KV_ANALYTICS.get(`${userKvPrefix}:latest-consolidated`, 'json');
+        if (cached?.cachedAt && cached?.siteUrl === siteUrl && cached?.days === days) {
+          const ageMs = Date.now() - cached.cachedAt;
+          if (ageMs < 4 * 60 * 60 * 1000) {
+            consolidatedData = cached.data;
+          }
+        }
+      } catch {}
+    }
+
+    // ── 4. Fetch if cache miss ─────────────────────────────────────
+    if (!consolidatedData) {
+      const { fetchGSCData } = await import('./gsc-fetcher.mjs');
+      consolidatedData = await fetchGSCData(siteUrl, accessToken, days, env);
+
+      try {
+        await env.KV_ANALYTICS.put(
+          `${userKvPrefix}:latest-consolidated`,
+          JSON.stringify({ data: consolidatedData, cachedAt: Date.now(), siteUrl, days }),
+          { expirationTtl: 86400 * 7 }
+        );
+      } catch {}
+    }
+
+    // ── 5. Load AI enrichment from KV ──────────────────────────────
+    const v = (r) => r.status === 'fulfilled' ? r.value : null;
+    const [cachedAi, cachedTrends] = await Promise.allSettled([
+      env.KV_ANALYTICS.get(`${userKvPrefix}:latest-ai-result`, 'json'),
+      env.KV_ANALYTICS.get(`${userKvPrefix}:latest-trends`, 'json'),
+    ]);
+
+    const siteDomain = siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
+
+    // ── 6. Return JSON ─────────────────────────────────────────────
+    return new Response(JSON.stringify({
+      consolidatedData,
+      aiResult: v(cachedAi),
+      trends: v(cachedTrends),
+      meta: {
+        siteDomain,
+        siteUrl,
+        timestamp: new Date().toISOString(),
+        cached: !!consolidatedData,
+      }
+    }), {
+      headers: {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'private, max-age=300',
+      }
+    });
+
+  } catch (error) {
+    console.error('[CockpitDataAPI] Error:', error);
+    return new Response(JSON.stringify({ error: error.message }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
+}
+
+/** Resolve the user's default (or only) GSC site. */
+async function _resolveDefaultSite(accessToken) {
+  try {
+    const resp = await fetch('https://www.googleapis.com/webmasters/v3/sites', {
+      headers: { 'Authorization': `Bearer ${accessToken}` }
+    });
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    const sites = (data.siteEntry || []).filter(s => s.permissionLevel !== 'siteUnverifiedUser');
+    return sites.length === 1 ? sites[0].siteUrl : null;
+  } catch {
+    return null;
+  }
+}
