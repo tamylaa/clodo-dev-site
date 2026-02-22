@@ -1,0 +1,509 @@
+/**
+ * User Settings Routes
+ *
+ * GET  /my/settings — Settings/configuration page
+ * POST /my/settings — Save user configuration
+ */
+
+import { getSessionUser, userSiteId } from './session.mjs';
+import { serveAuthGatePage } from './auth-gate-page.mjs';
+import { escapeHtml } from './middleware.mjs';
+
+// ─── GET /my/settings ────────────────────────────────────────────────────────
+
+export async function handleUserSettings(request, env, tenant) {
+  try {
+    const sessionUser = await getSessionUser(request, env);
+    if (!sessionUser) return serveAuthGatePage(request);
+
+    const userTenant = { ...tenant, siteId: userSiteId(sessionUser.email) };
+    const { OAuthIntegration } = await import('../oauth/oauth-integration.mjs');
+    const oauth = new OAuthIntegration(env, userTenant);
+
+    let accessToken;
+    try { accessToken = await oauth.getAccessToken('gsc'); } catch { accessToken = null; }
+    if (!accessToken) return serveAuthGatePage(request);
+
+    const userEmail = sessionUser.email;
+
+    const url = new URL(request.url);
+    const siteUrl = url.searchParams.get('site') || '';
+    const siteDomain = siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '') || 'your site';
+    const workerUrl = url.origin;
+
+    let userSettings = {};
+    try {
+      const raw = await env.KV_ANALYTICS.get(`user-settings:${tenant.siteId}:${userEmail}`, 'json');
+      if (raw) userSettings = raw;
+    } catch {}
+
+    const html = buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, userSettings);
+    return new Response(html, {
+      headers: { 'Content-Type': 'text/html', 'Cache-Control': 'private, no-cache' }
+    });
+  } catch (error) {
+    console.error('[UserSettings] Error:', error);
+    return serveAuthGatePage(request, { errorMessage: `Settings error: ${error.message}` });
+  }
+}
+
+// ─── POST /my/settings ───────────────────────────────────────────────────────
+
+export async function handleSaveUserSettings(request, env, tenant) {
+  try {
+    const sessionUser = await getSessionUser(request, env);
+    if (!sessionUser) {
+      return new Response(JSON.stringify({ error: 'Not authenticated' }), {
+        status: 401, headers: { 'Content-Type': 'application/json' }
+      });
+    }
+    const userEmail = sessionUser.email;
+    const body = await request.json();
+
+    await env.KV_ANALYTICS.put(
+      `user-settings:${tenant.siteId}:${userEmail}`,
+      JSON.stringify({
+        ...body,
+        updatedAt: new Date().toISOString()
+      }),
+      { expirationTtl: 365 * 24 * 60 * 60 }
+    );
+
+    if (body.emailPrefs) {
+      await env.KV_ANALYTICS.put(
+        `email-prefs:${userEmail}`,
+        JSON.stringify({
+          lifecycle: body.emailPrefs.lifecycle !== false,
+          productUpdates: body.emailPrefs.productUpdates !== false,
+          seoTips: body.emailPrefs.seoTips !== false,
+          creditAlerts: body.emailPrefs.creditAlerts !== false,
+          allEmails: body.emailPrefs.lifecycle !== false || body.emailPrefs.productUpdates !== false,
+          updatedAt: new Date().toISOString(),
+        }),
+        { expirationTtl: 365 * 24 * 60 * 60 }
+      );
+    }
+
+    if (body.timezone || body.reportHour !== undefined) {
+      const scheduleOverride = {
+        timezone: body.timezone || 'UTC',
+        dailyCron: `0 ${body.reportHour ?? 9} * * *`,
+        updatedBy: userEmail,
+        updatedAt: new Date().toISOString()
+      };
+      await env.KV_ANALYTICS.put(
+        `schedule-override:${tenant.siteId}`,
+        JSON.stringify(scheduleOverride),
+        { expirationTtl: 365 * 24 * 60 * 60 }
+      );
+      console.log(`[UserSettings] Schedule override saved: ${scheduleOverride.timezone} @ hour ${body.reportHour ?? 9}`);
+    }
+
+    return new Response(JSON.stringify({ success: true }), {
+      headers: { 'Content-Type': 'application/json' }
+    });
+  } catch (error) {
+    console.error('[UserSettings] Save error:', error);
+    return new Response(JSON.stringify({ error: error.message }), {
+      status: 500, headers: { 'Content-Type': 'application/json' }
+    });
+  }
+}
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+function _buildTimezoneOptions(selected) {
+  const zones = [
+    'UTC',
+    'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles',
+    'America/Toronto', 'America/Vancouver', 'America/Sao_Paulo', 'America/Mexico_City',
+    'Europe/London', 'Europe/Paris', 'Europe/Berlin', 'Europe/Moscow', 'Europe/Istanbul',
+    'Asia/Kolkata', 'Asia/Dubai', 'Asia/Singapore', 'Asia/Tokyo', 'Asia/Shanghai',
+    'Asia/Seoul', 'Asia/Jakarta', 'Asia/Bangkok', 'Asia/Karachi', 'Asia/Dhaka',
+    'Australia/Sydney', 'Australia/Melbourne', 'Pacific/Auckland',
+    'Africa/Lagos', 'Africa/Cairo', 'Africa/Johannesburg',
+  ];
+  return zones.map(tz => {
+    const sel = tz === selected ? ' selected' : '';
+    const label = tz.replace(/_/g, ' ').replace('/', ' / ');
+    return `<option value="${tz}"${sel}>${label}</option>`;
+  }).join('');
+}
+
+// ─── Settings Page Template ──────────────────────────────────────────────────
+
+function buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, settings) {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Settings — ${escapeHtml(siteDomain)} — Visibility Cockpit</title>
+  <style>
+    :root { --bg: #0f172a; --bg-card: #1e293b; --bg-hover: #334155; --border: #334155; --text: #e2e8f0; --text-muted: #94a3b8; --accent: #3b82f6; --success: #10b981; --warning: #f59e0b; --danger: #ef4444; }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
+    .topbar { background:var(--bg-card); border-bottom:1px solid var(--border); padding:0.75rem 1.5rem; display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:100; }
+    .topbar-left { display:flex; align-items:center; gap:0.75rem; }
+    .topbar-left a { color:var(--text-muted); text-decoration:none; font-size:0.9rem; display:flex; align-items:center; gap:0.4rem; transition:color 0.2s; }
+    .topbar-left a:hover { color:var(--text); }
+    .topbar-title { font-size:1.1rem; font-weight:700; color:var(--text); }
+    .topbar-user { font-size:0.85rem; color:var(--text-muted); }
+    .container { max-width:800px; margin:0 auto; padding:2rem 1.5rem; }
+    h2 { font-size:1.25rem; margin-bottom:1.5rem; color:var(--text); display:flex; align-items:center; gap:0.5rem; }
+    .section { background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:1.5rem; margin-bottom:1.5rem; }
+    .section-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem; }
+    .section-title { font-size:1rem; font-weight:600; display:flex; align-items:center; gap:0.5rem; }
+    .badge { display:inline-flex; align-items:center; padding:0.2rem 0.6rem; border-radius:99px; font-size:0.7rem; font-weight:600; }
+    .badge.on { background:#064e3b; color:#6ee7b7; }
+    .badge.off { background:#451a03; color:#fbbf24; }
+    .source-desc { font-size:0.85rem; color:var(--text-muted); margin-bottom:1rem; line-height:1.5; }
+    .source-impact { font-size:0.8rem; padding:0.75rem; background:rgba(59,130,246,0.1); border:1px solid rgba(59,130,246,0.2); border-radius:8px; margin-bottom:1rem; }
+    .source-impact strong { color:var(--accent); }
+    .field-group { margin-bottom:1rem; }
+    .field-group label { display:block; font-size:0.85rem; font-weight:500; margin-bottom:0.4rem; color:var(--text); }
+    .field-group input, .field-group select { width:100%; padding:0.6rem 0.75rem; background:var(--bg); border:1px solid var(--border); border-radius:8px; color:var(--text); font-size:0.9rem; outline:none; transition:border 0.2s; }
+    .field-group input:focus, .field-group select:focus { border-color:var(--accent); }
+    .field-group .hint { font-size:0.75rem; color:var(--text-muted); margin-top:0.3rem; }
+    .actions { display:flex; gap:0.75rem; margin-top:1rem; }
+    .btn { padding:0.6rem 1.25rem; border-radius:8px; font-size:0.85rem; font-weight:600; cursor:pointer; transition:all 0.2s; border:none; display:inline-flex; align-items:center; gap:0.4rem; }
+    .btn-primary { background:var(--accent); color:#fff; }
+    .btn-primary:hover { background:#2563eb; }
+    .btn-outline { background:transparent; color:var(--text-muted); border:1px solid var(--border); }
+    .btn-outline:hover { border-color:var(--text-muted); color:var(--text); }
+    .btn-danger { background:transparent; color:var(--danger); border:1px solid rgba(239,68,68,0.3); }
+    .btn-danger:hover { background:rgba(239,68,68,0.1); }
+    .toast { position:fixed; bottom:2rem; right:2rem; background:var(--success); color:#fff; padding:0.75rem 1.25rem; border-radius:10px; font-size:0.9rem; font-weight:500; opacity:0; transform:translateY(10px); transition:all 0.3s; z-index:999; pointer-events:none; }
+    .toast.show { opacity:1; transform:translateY(0); }
+    .overview-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:1rem; margin-bottom:1.5rem; }
+    .overview-card { background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:1rem; text-align:center; }
+    .overview-card .icon { font-size:1.5rem; margin-bottom:0.35rem; }
+    .overview-card .label { font-size:0.8rem; color:var(--text-muted); margin-bottom:0.2rem; }
+    .overview-card .status { font-size:0.85rem; font-weight:600; }
+    .overview-card .status.on { color:var(--success); }
+    .overview-card .status.off { color:var(--warning); }
+    .data-note { font-size:0.8rem; color:var(--text-muted); padding:1rem; background:var(--bg); border-radius:8px; line-height:1.6; border-left:3px solid var(--accent); }
+    @media(max-width:600px) { .container { padding:1rem; } .overview-grid { grid-template-columns:1fr 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-left">
+      <a href="${workerUrl}/my${siteUrl ? '?site=' + encodeURIComponent(siteUrl) : ''}">← Back to Cockpit</a>
+      <span style="color:#334155">|</span>
+      <span class="topbar-title">⚙️ Settings</span>
+    </div>
+    <span class="topbar-user">👤 ${escapeHtml(userEmail)}</span>
+  </div>
+
+  <div class="container">
+    <h2>📊 Data Source Configuration</h2>
+    <p style="color:var(--text-muted); margin-bottom:1.5rem; font-size:0.9rem;">
+      The more data sources you connect, the richer your Cockpit insights become.
+      Each source unlocks specific sections of the dashboard.
+    </p>
+
+    <!-- Overview Grid -->
+    <div class="overview-grid">
+      <div class="overview-card">
+        <div class="icon">🔍</div>
+        <div class="label">Search Console</div>
+        <div class="status on">✓ Connected</div>
+      </div>
+      <div class="overview-card">
+        <div class="icon">☁️</div>
+        <div class="label">Cloudflare</div>
+        <div class="status off">Not configured</div>
+      </div>
+      <div class="overview-card">
+        <div class="icon">🤖</div>
+        <div class="label">AI Engine</div>
+        <div class="status off">Not configured</div>
+      </div>
+      <div class="overview-card">
+        <div class="icon">⚡</div>
+        <div class="label">PageSpeed</div>
+        <div class="status off">Not configured</div>
+      </div>
+      <div class="overview-card">
+        <div class="icon">🔎</div>
+        <div class="label">Bing Webmaster</div>
+        <div class="status off">Not configured</div>
+      </div>
+      <div class="overview-card">
+        <div class="icon">📝</div>
+        <div class="label">Content Audit</div>
+        <div class="status off">Not configured</div>
+      </div>
+    </div>
+
+    <!-- GSC Section (Connected) -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-title">🔍 Google Search Console</span>
+        <span class="badge on">✓ Connected</span>
+      </div>
+      <div class="source-desc">
+        Your primary data source. Provides keyword rankings, impressions, clicks, CTR, and position data for your site.
+      </div>
+      <div style="display:flex; gap:1rem; flex-wrap:wrap;">
+        <div style="flex:1; min-width:150px;">
+          <div style="font-size:0.8rem; color:var(--text-muted);">Site</div>
+          <div style="font-size:0.95rem; font-weight:500;">${escapeHtml(siteDomain)}</div>
+        </div>
+        <div style="flex:1; min-width:150px;">
+          <div style="font-size:0.8rem; color:var(--text-muted);">Account</div>
+          <div style="font-size:0.95rem; font-weight:500;">${escapeHtml(userEmail)}</div>
+        </div>
+      </div>
+      <div class="source-impact" style="margin-top:1rem;">
+        <strong>Unlocks:</strong> Pulse KPIs, keyword trends, position tracking, top queries, top pages, device breakdown, geo breakdown, daily trend charts.
+      </div>
+      <div class="actions">
+        <a href="${workerUrl}/my${siteUrl ? '?site=' + encodeURIComponent(siteUrl) : ''}" class="btn btn-outline">View Cockpit</a>
+        <button class="btn btn-danger" onclick="if(confirm('Disconnect your Google account?')) { fetch('${workerUrl}/api/oauth/google/disconnect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({provider:'gsc'})}).then(()=>window.location.href='${workerUrl}/my') }">Disconnect</button>
+      </div>
+    </div>
+
+    <!-- Cloudflare Section -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-title">☁️ Cloudflare Analytics</span>
+        <span class="badge off">Not configured</span>
+      </div>
+      <div class="source-desc">
+        Adds direct visitor counts, page views, cache metrics, and country-level traffic data that GSC doesn't provide.
+      </div>
+      <div class="source-impact">
+        <strong>Unlocks:</strong> Direct Visitors KPI, page view counts, cache hit rate, Cloudflare-sourced geo breakdown, richer daily trends.
+      </div>
+      <div class="field-group">
+        <label>Cloudflare API Token</label>
+        <input type="password" id="cf-token" placeholder="Your Cloudflare API token" value="${escapeHtml(settings.cloudflareToken || '')}" />
+        <div class="hint">Create a token with <em>Analytics Read</em> permission at <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" style="color:var(--accent)">dash.cloudflare.com</a></div>
+      </div>
+      <div class="field-group">
+        <label>Zone ID</label>
+        <input type="text" id="cf-zone" placeholder="Your Cloudflare Zone ID" value="${escapeHtml(settings.cloudflareZoneId || '')}" />
+        <div class="hint">Found on your domain's Overview page in Cloudflare Dashboard</div>
+      </div>
+    </div>
+
+    <!-- AI Engine Section -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-title">🤖 AI Engine</span>
+        <span class="badge off">Not configured</span>
+      </div>
+      <div class="source-desc">
+        Enables AI-powered features: conversational chat about your data, content rewrite suggestions, SEO forecasts, and schema markup generation.
+      </div>
+      <div class="source-impact">
+        <strong>Unlocks:</strong> AI tab (chat, rewrites, forecasts), AI-generated recommendations in Action tab, predictive insights in Pulse.
+      </div>
+      <div class="data-note">
+        The AI Engine is a separate service. Contact the administrator to get access, or provide your own OpenAI-compatible API key below.
+      </div>
+      <div class="field-group" style="margin-top:1rem;">
+        <label>AI API Key (OpenAI-compatible)</label>
+        <input type="password" id="ai-key" placeholder="sk-..." value="${escapeHtml(settings.aiApiKey || '')}" />
+        <div class="hint">Optional. If blank, the system's built-in AI engine will be used (when available).</div>
+      </div>
+    </div>
+
+    <!-- PageSpeed Section -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-title">⚡ PageSpeed Insights</span>
+        <span class="badge off">Not configured</span>
+      </div>
+      <div class="source-desc">
+        Runs Google's PageSpeed Insights on your pages to measure Core Web Vitals (LCP, FID, CLS) and provide speed optimization suggestions.
+      </div>
+      <div class="source-impact">
+        <strong>Unlocks:</strong> Health Score (CWV component), Speed Score KPI, PageSpeed history trends, Core Web Vitals card in Explore.
+      </div>
+      <div class="field-group">
+        <label>PageSpeed API Key</label>
+        <input type="text" id="psi-key" placeholder="AIzaSy..." value="${escapeHtml(settings.pageSpeedApiKey || '')}" />
+        <div class="hint">Get a free key from <a href="https://developers.google.com/speed/docs/insights/v5/get-started" target="_blank" style="color:var(--accent)">Google Developers Console</a></div>
+      </div>
+    </div>
+
+    <!-- Bing Section -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-title">🔎 Bing Webmaster Tools</span>
+        <span class="badge off">Not configured</span>
+      </div>
+      <div class="source-desc">
+        Adds Bing search data which is merged with Google's to give a complete picture of your organic search visibility.
+      </div>
+      <div class="source-impact">
+        <strong>Unlocks:</strong> Bing keyword data merged into queries, broader search visibility picture, Bing-specific ranking insights.
+      </div>
+      <div class="field-group">
+        <label>Bing API Key</label>
+        <input type="password" id="bing-key" placeholder="Your Bing Webmaster API key" value="${escapeHtml(settings.bingApiKey || '')}" />
+        <div class="hint">Get your key from <a href="https://www.bing.com/webmasters" target="_blank" style="color:var(--accent)">Bing Webmaster Tools</a> → API Access</div>
+      </div>
+    </div>
+
+    <!-- Schedule & Timezone Section -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-title">🕐 Report Schedule</span>
+        <span class="badge ${settings.timezone ? 'on' : 'off'}">${settings.timezone ? escapeHtml(settings.timezone) : 'UTC (default)'}</span>
+      </div>
+      <div class="source-desc">
+        Choose when you receive your daily analytics report. The system runs your pipeline at the selected hour in your timezone.
+      </div>
+      <div class="field-group">
+        <label>Timezone</label>
+        <select id="sched-tz">
+          ${_buildTimezoneOptions(settings.timezone || 'UTC')}
+        </select>
+        <div class="hint">Your daily report runs at the hour below, in this timezone.</div>
+      </div>
+      <div class="field-group">
+        <label>Report Hour (0–23)</label>
+        <select id="sched-hour">
+          ${Array.from({length:24}, (_,h) => {
+            const selected = h === (settings.reportHour ?? 9) ? 'selected' : '';
+            const label = h === 0 ? '12 AM (midnight)' : h < 12 ? h + ' AM' : h === 12 ? '12 PM (noon)' : (h-12) + ' PM';
+            return '<option value="' + h + '" ' + selected + '>' + label + '</option>';
+          }).join('')}
+        </select>
+        <div class="hint">Default: 9 AM. Your daily SEO report will be generated and emailed at this hour.</div>
+      </div>
+    </div>
+
+    <!-- Email Preferences Section -->
+    <div class="section" id="email-prefs">
+      <div class="section-header">
+        <span class="section-title">📧 Email Preferences</span>
+        <span class="badge on">Manage</span>
+      </div>
+      <div class="source-desc">
+        Choose which emails you'd like to receive. We respect your inbox.
+      </div>
+      <div style="display:flex; flex-direction:column; gap:0.75rem;">
+        <label style="display:flex; align-items:center; gap:0.75rem; padding:0.75rem; background:var(--bg); border:1px solid var(--border); border-radius:8px; cursor:pointer; transition:border-color 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
+          <input type="checkbox" id="pref-lifecycle" ${(settings.emailPrefs?.lifecycle !== false) ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--accent);cursor:pointer;" />
+          <div>
+            <div style="font-weight:600;font-size:0.9rem;color:var(--text);">🚀 Onboarding & Lifecycle</div>
+            <div style="font-size:0.8rem;color:var(--text-muted);">Welcome email, quick-start tips, weekly recaps, trial reminders</div>
+          </div>
+        </label>
+        <label style="display:flex; align-items:center; gap:0.75rem; padding:0.75rem; background:var(--bg); border:1px solid var(--border); border-radius:8px; cursor:pointer; transition:border-color 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
+          <input type="checkbox" id="pref-product" ${(settings.emailPrefs?.productUpdates !== false) ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--accent);cursor:pointer;" />
+          <div>
+            <div style="font-weight:600;font-size:0.9rem;color:var(--text);">📦 Product Updates</div>
+            <div style="font-size:0.8rem;color:var(--text-muted);">New features, improvements, and changelog highlights</div>
+          </div>
+        </label>
+        <label style="display:flex; align-items:center; gap:0.75rem; padding:0.75rem; background:var(--bg); border:1px solid var(--border); border-radius:8px; cursor:pointer; transition:border-color 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
+          <input type="checkbox" id="pref-seo" ${(settings.emailPrefs?.seoTips !== false) ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--accent);cursor:pointer;" />
+          <div>
+            <div style="font-weight:600;font-size:0.9rem;color:var(--text);">💡 SEO Tips & Insights</div>
+            <div style="font-size:0.8rem;color:var(--text-muted);">Actionable SEO advice tailored to your site data</div>
+          </div>
+        </label>
+        <label style="display:flex; align-items:center; gap:0.75rem; padding:0.75rem; background:var(--bg); border:1px solid var(--border); border-radius:8px; cursor:pointer; transition:border-color 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
+          <input type="checkbox" id="pref-credits" ${(settings.emailPrefs?.creditAlerts !== false) ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--accent);cursor:pointer;" />
+          <div>
+            <div style="font-weight:600;font-size:0.9rem;color:var(--text);">🧠 Credit & Billing Alerts</div>
+            <div style="font-size:0.8rem;color:var(--text-muted);">Low credit warnings, trial expiry notices, payment confirmations</div>
+          </div>
+        </label>
+      </div>
+    </div>
+
+    <!-- Community & Support Section -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-title">🤝 Community & Support</span>
+      </div>
+      <div class="source-desc">
+        Get help, share feedback, and stay connected.
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
+        <a href="https://x.com/AskClodo" target="_blank" style="display:flex;align-items:center;gap:0.6rem;padding:0.85rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;text-decoration:none;color:var(--text);transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
+          <span style="font-size:1.2rem;">𝕏</span>
+          <div>
+            <div style="font-weight:600;font-size:0.85rem;">Follow @AskClodo</div>
+            <div style="font-size:0.75rem;color:var(--text-muted);">SEO tips & product updates</div>
+          </div>
+        </a>
+        <a href="https://docs.clodo.dev" target="_blank" style="display:flex;align-items:center;gap:0.6rem;padding:0.85rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;text-decoration:none;color:var(--text);transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
+          <span style="font-size:1.2rem;">📚</span>
+          <div>
+            <div style="font-weight:600;font-size:0.85rem;">Documentation</div>
+            <div style="font-size:0.75rem;color:var(--text-muted);">Guides & API reference</div>
+          </div>
+        </a>
+        <a href="mailto:support@clodo.dev" style="display:flex;align-items:center;gap:0.6rem;padding:0.85rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;text-decoration:none;color:var(--text);transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
+          <span style="font-size:1.2rem;">📧</span>
+          <div>
+            <div style="font-weight:600;font-size:0.85rem;">Email Support</div>
+            <div style="font-size:0.75rem;color:var(--text-muted);">support@clodo.dev</div>
+          </div>
+        </a>
+        <a href="mailto:feedback@clodo.dev?subject=Visibility%20Cockpit%20Feedback" style="display:flex;align-items:center;gap:0.6rem;padding:0.85rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;text-decoration:none;color:var(--text);transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
+          <span style="font-size:1.2rem;">💬</span>
+          <div>
+            <div style="font-weight:600;font-size:0.85rem;">Send Feedback</div>
+            <div style="font-size:0.75rem;color:var(--text-muted);">We read every message</div>
+          </div>
+        </a>
+      </div>
+    </div>
+
+    <!-- Save Actions -->
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:0.5rem;">
+      <a href="${workerUrl}/my${siteUrl ? '?site=' + encodeURIComponent(siteUrl) : ''}" class="btn btn-outline">← Back to Cockpit</a>
+      <button class="btn btn-primary" id="save-btn" onclick="saveSettings()">💾 Save Settings</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">Settings saved!</div>
+
+  <script>
+    async function saveSettings() {
+      const btn = document.getElementById('save-btn');
+      btn.disabled = true; btn.textContent = 'Saving...';
+      try {
+        const settings = {
+          cloudflareToken: document.getElementById('cf-token').value.trim(),
+          cloudflareZoneId: document.getElementById('cf-zone').value.trim(),
+          aiApiKey: document.getElementById('ai-key').value.trim(),
+          pageSpeedApiKey: document.getElementById('psi-key').value.trim(),
+          bingApiKey: document.getElementById('bing-key').value.trim(),
+          timezone: document.getElementById('sched-tz').value,
+          reportHour: parseInt(document.getElementById('sched-hour').value, 10),
+          emailPrefs: {
+            lifecycle: document.getElementById('pref-lifecycle').checked,
+            productUpdates: document.getElementById('pref-product').checked,
+            seoTips: document.getElementById('pref-seo').checked,
+            creditAlerts: document.getElementById('pref-credits').checked,
+          }
+        };
+        const resp = await fetch('${workerUrl}/my/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(settings)
+        });
+        if (!resp.ok) throw new Error('Save failed');
+        const toast = document.getElementById('toast');
+        toast.classList.add('show');
+        setTimeout(() => toast.classList.remove('show'), 3000);
+      } catch (e) {
+        alert('Failed to save: ' + e.message);
+      } finally {
+        btn.disabled = false; btn.textContent = '💾 Save Settings';
+      }
+    }
+  </script>
+</body>
+</html>`;
+}

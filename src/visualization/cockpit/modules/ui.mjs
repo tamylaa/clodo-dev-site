@@ -376,13 +376,13 @@ export function getUICode() {
       btn.disabled = true;
       btn.textContent = 'Refreshing\u2026';
     }
-    showToast('Starting data refresh\u2026');
+    showToast('Refreshing data from all sources\u2026');
     fetch('/dashboard/trigger-refresh', { method: 'POST' })
       .then(function(r) { return r.json(); })
       .then(function(data) {
         if (data.success) {
-          showToast('Refresh started — reloading in a moment\u2026');
-          setTimeout(function() { location.reload(); }, 3000);
+          showToast(data.message || 'Data refreshed \u2014 reloading\u2026');
+          setTimeout(function() { location.reload(); }, 500);
         } else {
           showToast('Refresh failed: ' + (data.error || 'unknown'));
           if (btn) { btn.disabled = false; btn.textContent = '\u21bb'; }

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Admin Routes — Handler for /admin/*, /api/data-*, and /__test/* endpoints
  *
  * Contains data management routes (require admin auth), test-only routes,
@@ -10,10 +10,17 @@ import { createAnalyticsOrchestrator } from '../ai/analytics-orchestrator.mjs';
 /**
  * Handle data management routes (admin only)
  */
-export async function handleDataManagementRoutes(request, env, verifyAdminToken) {
+export async function handleDataManagementRoutes(request, env, verifyAdminToken, tenant = null) {
   const url = new URL(request.url);
   const method = request.method;
   const path = url.pathname;
+  const _kvGet = tenant ? (k, t) => tenant.kvGet(k, t) : (k, t) => env.KV_ANALYTICS.get(k, t);
+  const _kvPut = tenant ? (k, v, o) => tenant.kvPut(k, v, o) : (k, v, o) => env.KV_ANALYTICS.put(k, v, o);
+  const _kvDel = tenant ? (k) => tenant.kvDelete(k) : (k) => env.KV_ANALYTICS.delete(k);
+  const _histGet = tenant ? (k, t) => tenant.historyGet(k, t) : (k, t) => env.KV_HISTORY.get(k, t);
+  const _histPut = tenant ? (k, v, o) => tenant.historyPut(k, v, o) : (k, v, o) => env.KV_HISTORY.put(k, v, o);
+  const _histDel = tenant ? (k) => tenant.historyDelete(k) : (k) => env.KV_HISTORY.delete(k);
+  const _histList = tenant ? (o) => tenant.historyList(o) : (o) => env.KV_HISTORY.list(o);
 
   // All data management routes require admin auth
   const token = request.headers.get('Authorization');
@@ -45,7 +52,7 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken)
 
     // POST /admin/backfill — trigger manual backfill iteration
     if (method === 'POST' && path === '/admin/backfill') {
-      const orchestrator = createAnalyticsOrchestrator(env);
+      const orchestrator = createAnalyticsOrchestrator(env, null, tenant);
       const body = await request.json().catch(() => ({}));
       const result = await orchestrator.executeWorkflow('backfill', body);
       return new Response(JSON.stringify({ success: true, result }), {
@@ -55,7 +62,7 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken)
 
     // POST /admin/lifecycle — trigger manual lifecycle run
     if (method === 'POST' && path === '/admin/lifecycle') {
-      const orchestrator = createAnalyticsOrchestrator(env);
+      const orchestrator = createAnalyticsOrchestrator(env, null, tenant);
       const body = await request.json().catch(() => ({}));
       const result = await orchestrator.executeWorkflow('lifecycle', body);
       return new Response(JSON.stringify({ success: true, result }), {
@@ -65,7 +72,7 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken)
 
     // POST /admin/run-analytics — trigger manual analytics workflow
     if (method === 'POST' && path === '/admin/run-analytics') {
-      const orchestrator = createAnalyticsOrchestrator(env);
+      const orchestrator = createAnalyticsOrchestrator(env, null, tenant);
       const body = await request.json().catch(() => ({}));
       const workflowName = body.workflow || 'quick-analysis'; // default to quick-analysis
       const result = await orchestrator.executeWorkflow(workflowName, body);
@@ -92,12 +99,12 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken)
         let pageUrls = body.urls || [];
 
         if (pageUrls.length === 0) {
-          const consolidatedData = await env.KV_ANALYTICS.get('latest-consolidated', 'json');
+          const consolidatedData = await _kvGet('latest-consolidated', 'json');
           const gscPages = consolidatedData?.gsc?.pages || consolidatedData?.gscData?.pages || consolidatedData?.pages || [];
           pageUrls = [...new Set(gscPages.map(p => p.page || p.url).filter(Boolean))];
 
           if (pageUrls.length === 0) {
-            const siteUrl = env.SITE_URL || '';
+            const siteUrl = (tenant ? tenant.getSiteUrl() : env.SITE_URL) || '';
             if (siteUrl) pageUrls = [siteUrl];
           }
         }
@@ -112,7 +119,7 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken)
         const limitedUrls = pageUrls.slice(0, 20);
         const audit = await analyzePages(limitedUrls, { concurrency: 3, timeout: 8000 });
 
-        await env.KV_ANALYTICS.put('latest-content-audit', JSON.stringify(audit), {
+        await _kvPut('latest-content-audit', JSON.stringify(audit), {
           expirationTtl: 7 * 24 * 60 * 60
         });
 
@@ -147,27 +154,27 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken)
             'latest-anomalies'
           ];
           for (const key of analyticsKeys) {
-            try { await env.KV_ANALYTICS.delete(key); deleted++; } catch { /* */ }
+            try { await _kvDel(key); deleted++; } catch { /* */ }
           }
         }
 
         if (scopes.includes('ai')) {
           for (const key of ['latest-ai-result', 'learning-memory']) {
-            try { await env.KV_ANALYTICS.delete(key); deleted++; } catch { /* */ }
+            try { await _kvDel(key); deleted++; } catch { /* */ }
           }
         }
 
         if (scopes.includes('content')) {
-          try { await env.KV_ANALYTICS.delete('latest-content-audit'); deleted++; } catch { /* */ }
+          try { await _kvDel('latest-content-audit'); deleted++; } catch { /* */ }
         }
 
         if (scopes.includes('history')) {
           const prefixes = ['recommendations:', 'analysis:', 'notification:', 'consolidated:', 'execution:'];
           for (const prefix of prefixes) {
             try {
-              const list = await env.KV_HISTORY.list({ prefix, limit: 100 });
+              const list = await _histList({ prefix, limit: 100 });
               for (const key of list.keys) {
-                await env.KV_HISTORY.delete(key.name);
+                await _histDel(key.name);
                 deleted++;
               }
             } catch { /* */ }
@@ -176,7 +183,9 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken)
 
         if (scopes.includes('r2') && env.R2_ANALYTICS) {
           try {
-            const listed = await env.R2_ANALYTICS.list({ limit: 100 });
+            // In SaaS mode, only delete tenant-scoped R2 objects
+            const listPrefix = tenant && tenant.deployMode === 'saas' ? { prefix: `${tenant.siteId}/`, limit: 100 } : { limit: 100 };
+            const listed = await env.R2_ANALYTICS.list(listPrefix);
             for (const obj of listed.objects || []) {
               await env.R2_ANALYTICS.delete(obj.key);
               deleted++;

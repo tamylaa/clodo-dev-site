@@ -1,0 +1,114 @@
+/**
+ * Session Management — Per-user cookie-based sessions for /my cockpit.
+ *
+ * Solves: OAuth tokens were stored per-siteId (hostname-scoped), meaning
+ * ALL users of visibility.clodo.dev shared one token. User B would see
+ * User A's data because the KV key was the same.
+ *
+ * Fix: Each user gets a session cookie (`__session`) pointing to their email.
+ * Token storage is scoped by `user:{email}` instead of the hostname-derived siteId.
+ *
+ * KV layout:
+ *   session:{sessionId}  → { email, connectedAt }   (30-day TTL)
+ *
+ * Cookie:
+ *   __session={sessionId}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000
+ */
+
+const SESSION_TTL = 30 * 24 * 60 * 60; // 30 days in seconds
+const COOKIE_NAME = '__session';
+
+// ─── Read ────────────────────────────────────────────────────────────────────
+
+/**
+ * Extract session email from request cookie.
+ * @param {Request} request
+ * @param {Object} env — Worker env (needs KV_ANALYTICS or KV_SESSIONS)
+ * @returns {Promise<{email: string, sessionId: string} | null>}
+ */
+export async function getSessionUser(request, env) {
+  const cookieHeader = request.headers.get('Cookie') || '';
+  const match = cookieHeader.match(new RegExp(`${COOKIE_NAME}=([^;\\s]+)`));
+  if (!match) return null;
+
+  const sessionId = match[1];
+  const kv = env.KV_SESSIONS || env.KV_ANALYTICS;
+
+  try {
+    const data = await kv.get(`session:${sessionId}`, 'json');
+    if (!data?.email) return null;
+    return { email: data.email, sessionId };
+  } catch {
+    return null;
+  }
+}
+
+// ─── Write ───────────────────────────────────────────────────────────────────
+
+/**
+ * Create a new session and return the Set-Cookie header value.
+ * @param {Object} env
+ * @param {string} email — Authenticated user's email
+ * @param {Request} [request] — For extracting origin (secure flag)
+ * @returns {Promise<{sessionId: string, cookieHeader: string}>}
+ */
+export async function createSession(env, email, request) {
+  const sessionId = crypto.randomUUID();
+  const kv = env.KV_SESSIONS || env.KV_ANALYTICS;
+
+  await kv.put(
+    `session:${sessionId}`,
+    JSON.stringify({ email, connectedAt: Date.now() }),
+    { expirationTtl: SESSION_TTL }
+  );
+
+  // Determine if secure (production always is; local dev might not be)
+  const isSecure = request
+    ? new URL(request.url).protocol === 'https:'
+    : true;
+
+  const cookieHeader = [
+    `${COOKIE_NAME}=${sessionId}`,
+    'HttpOnly',
+    isSecure ? 'Secure' : '',
+    'SameSite=Lax',
+    'Path=/',
+    `Max-Age=${SESSION_TTL}`
+  ].filter(Boolean).join('; ');
+
+  return { sessionId, cookieHeader };
+}
+
+// ─── Delete ──────────────────────────────────────────────────────────────────
+
+/**
+ * Destroy session (logout). Returns Set-Cookie header to clear the cookie.
+ * @param {Request} request
+ * @param {Object} env
+ * @returns {Promise<string>} — Set-Cookie header value that expires the cookie
+ */
+export async function destroySession(request, env) {
+  const cookieHeader = request.headers.get('Cookie') || '';
+  const match = cookieHeader.match(new RegExp(`${COOKIE_NAME}=([^;\\s]+)`));
+
+  if (match) {
+    const kv = env.KV_SESSIONS || env.KV_ANALYTICS;
+    try {
+      await kv.delete(`session:${match[1]}`);
+    } catch { /* ignore */ }
+  }
+
+  return `${COOKIE_NAME}=deleted; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`;
+}
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+/**
+ * Build a user-scoped siteId for TokenManager.
+ * This ensures each user's OAuth tokens are stored in their own KV namespace.
+ * @param {string} email
+ * @returns {string} — e.g. 'user:jane@example.com'
+ */
+export function userSiteId(email) {
+  return `user:${email}`;
+}

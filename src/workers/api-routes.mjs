@@ -1,4 +1,4 @@
-/**
+﻿/**
  * API Routes — Handler for /api/* endpoints
  *
  * Contains action tracking, feedback/learning loop, analytics data,
@@ -189,10 +189,11 @@ export { processAIResponse };
 /**
  * Handle action tracking API routes
  */
-export async function handleActionRoutes(request, env) {
+export async function handleActionRoutes(request, env, tenant = null) {
   const url = new URL(request.url);
   const method = request.method;
   const path = url.pathname;
+  const _kvGet = tenant ? (k, t) => tenant.kvGet(k, t) : (k, t) => env.KV_ANALYTICS.get(k, t);
 
   try {
     const actionTracker = createActionTracker(env);
@@ -243,7 +244,7 @@ export async function handleActionRoutes(request, env) {
       // Phase 5: capture granular baseline for impact attribution
       try {
         const { captureGranularBaseline } = await import('../feedback/impact-tracker.mjs');
-        const consolidatedData = await env.KV_ANALYTICS.get('latest-consolidated', 'json') || {};
+        const consolidatedData = await _kvGet('latest-consolidated', 'json') || {};
         const rec = { id: recId, ...body };
         await captureGranularBaseline(rec, consolidatedData, env);
       } catch (err) {
@@ -296,10 +297,12 @@ export async function handleActionRoutes(request, env) {
 /**
  * Handle feedback & learning loop API routes (Phase 5)
  */
-export async function handleFeedbackRoutes(request, env) {
+export async function handleFeedbackRoutes(request, env, tenant = null) {
   const url = new URL(request.url);
   const method = request.method;
   const path = url.pathname;
+  const _kvGet = tenant ? (k, t) => tenant.kvGet(k, t) : (k, t) => env.KV_ANALYTICS.get(k, t);
+  const _kvPut = tenant ? (k, v, o) => tenant.kvPut(k, v, o) : (k, v, o) => env.KV_ANALYTICS.put(k, v, o);
 
   try {
     // GET /api/feedback/effectiveness - Impact attribution summary
@@ -335,7 +338,7 @@ export async function handleFeedbackRoutes(request, env) {
 
     // GET /api/feedback/anomalies - Latest detected anomalies
     if (method === 'GET' && path === '/api/feedback/anomalies') {
-      const anomalies = await env.KV_ANALYTICS.get('latest-anomalies', 'json');
+      const anomalies = await _kvGet('latest-anomalies', 'json');
       return new Response(JSON.stringify({
         success: true,
         anomalies: anomalies || { anomalies: [], stats: { total: 0 } }
@@ -369,7 +372,7 @@ export async function handleFeedbackRoutes(request, env) {
 
       // Store dismissal in KV to prevent re-showing
       const dismissedKey = `dismissed-checkins:${checkInId}`;
-      await env.KV_ANALYTICS.put(dismissedKey, 'true', { expirationTtl: 86400 * 30 }); // 30 days
+      await _kvPut(dismissedKey, 'true', { expirationTtl: 86400 * 30 }); // 30 days
 
       return new Response(JSON.stringify({ success: true }), {
         headers: { 'Content-Type': 'application/json' }
@@ -388,7 +391,7 @@ export async function handleFeedbackRoutes(request, env) {
 
       // Store the learning for future priority scoring
       const learningKey = `checkin-learning:${checkInId}`;
-      await env.KV_ANALYTICS.put(learningKey, JSON.stringify({
+      await _kvPut(learningKey, JSON.stringify({
         checkInId,
         recommendation,
         appliedAt: new Date().toISOString(),
@@ -417,14 +420,14 @@ export async function handleFeedbackRoutes(request, env) {
 /**
  * Handle analytics data API — serves chart-ready data for visualizations
  */
-export async function handleAnalyticsAPI(request, env) {
+export async function handleAnalyticsAPI(request, env, tenant = null) {
   const url = new URL(request.url);
   const path = url.pathname;
 
   try {
     // GET /api/analytics/overview — all chart data in one call
     if (request.method === 'GET' && path === '/api/analytics/overview') {
-      const data = await loadLatestAnalyticsData(env);
+      const data = await loadLatestAnalyticsData(env, tenant);
       return new Response(JSON.stringify({
         success: true,
         data,
@@ -440,7 +443,7 @@ export async function handleAnalyticsAPI(request, env) {
     // GET /api/analytics-consolidated — consolidated dashboard data
     if (request.method === 'GET' && path === '/api/analytics-consolidated') {
       console.log('[Analytics API] Handling /api/analytics-consolidated');
-      const data = await loadLatestAnalyticsData(env);
+      const data = await loadLatestAnalyticsData(env, tenant);
       return new Response(JSON.stringify(data), {
         headers: {
           'Content-Type': 'application/json',
@@ -704,7 +707,12 @@ async function handleShopifyTemplates(request, env) {
  * Load latest consolidated + intelligence + AI data from KV storage.
  * Used by both the analytics API and the dashboard visualization.
  */
-export async function loadLatestAnalyticsData(env) {
+export async function loadLatestAnalyticsData(env, tenant = null) {
+  // Scoped KV helpers — route through tenant context when available
+  const _kvGet = tenant ? (k, t) => tenant.kvGet(k, t) : (k, t) => env.KV_ANALYTICS.get(k, t);
+  const _histGet = tenant ? (k, t) => tenant.historyGet(k, t) : (k, t) => env.KV_HISTORY.get(k, t);
+  const _histList = tenant ? (o) => tenant.historyList(o) : (o) => env.KV_HISTORY.list(o);
+
   const result = {
     consolidatedData: null,
     opportunities: null,
@@ -727,13 +735,13 @@ export async function loadLatestAnalyticsData(env) {
   };
 
   try {
-    result.consolidatedData = await env.KV_ANALYTICS.get('latest-consolidated', 'json') || {};
-    result.opportunities = await env.KV_ANALYTICS.get('latest-opportunities', 'json');
-    result.trends = await env.KV_ANALYTICS.get('latest-trends', 'json');
-    result.clusters = await env.KV_ANALYTICS.get('latest-clusters', 'json');
-    result.aiResult = await env.KV_ANALYTICS.get('latest-ai-result', 'json');
-    result.contentAudit = await env.KV_ANALYTICS.get('latest-content-audit', 'json');
-    const rawRewrites = await env.KV_ANALYTICS.get('latest-content-rewrites', 'json');
+    result.consolidatedData = await _kvGet('latest-consolidated', 'json') || {};
+    result.opportunities = await _kvGet('latest-opportunities', 'json');
+    result.trends = await _kvGet('latest-trends', 'json');
+    result.clusters = await _kvGet('latest-clusters', 'json');
+    result.aiResult = await _kvGet('latest-ai-result', 'json');
+    result.contentAudit = await _kvGet('latest-content-audit', 'json');
+    const rawRewrites = await _kvGet('latest-content-rewrites', 'json');
     if (rawRewrites) {
       result.contentRewrites = {
         ...rawRewrites,
@@ -742,17 +750,17 @@ export async function loadLatestAnalyticsData(env) {
     }
 
     // Phase 17: Competitive intelligence data
-    result.intentAnalysis = await env.KV_ANALYTICS.get('latest-intent-analysis', 'json');
-    result.serpAnalysis = await env.KV_ANALYTICS.get('latest-serp-analysis', 'json');
-    result.indexingResults = await env.KV_ANALYTICS.get('latest-indexing', 'json');
-    result.anomalyResults = await env.KV_ANALYTICS.get('latest-anomalies', 'json');
-    result.predictions = await env.KV_ANALYTICS.get('latest-predictions', 'json');
+    result.intentAnalysis = await _kvGet('latest-intent-analysis', 'json');
+    result.serpAnalysis = await _kvGet('latest-serp-analysis', 'json');
+    result.indexingResults = await _kvGet('latest-indexing', 'json');
+    result.anomalyResults = await _kvGet('latest-anomalies', 'json');
+    result.predictions = await _kvGet('latest-predictions', 'json');
 
     // New intelligence modules: CWV, backlinks, content briefs
-    result.pageSpeed = await env.KV_ANALYTICS.get('latest-pagespeed', 'json');
-    result.backlinks = await env.KV_ANALYTICS.get('latest-backlinks', 'json');
-    result.backlinkTrends = await env.KV_ANALYTICS.get('backlink-trends', 'json');
-    result.contentBriefs = await env.KV_ANALYTICS.get('latest-content-briefs', 'json');
+    result.pageSpeed = await _kvGet('latest-pagespeed', 'json');
+    result.backlinks = await _kvGet('latest-backlinks', 'json');
+    result.backlinkTrends = await _kvGet('backlink-trends', 'json');
+    result.contentBriefs = await _kvGet('latest-content-briefs', 'json');
 
     // Weekly mission state (cross-device sync)
     try {
@@ -761,7 +769,7 @@ export async function loadLatestAnalyticsData(env) {
       const monday = new Date(now);
       monday.setUTCDate(now.getUTCDate() - ((day + 6) % 7));
       const weekKey = 'wm-week-' + monday.toISOString().slice(0, 10);
-      result.weeklyMissionState = await env.KV_HISTORY.get('weekly-mission:' + weekKey, 'json') || null;
+      result.weeklyMissionState = await _histGet('weekly-mission:' + weekKey, 'json') || null;
     } catch { result.weeklyMissionState = null; }
 
     // AI Engine status
@@ -783,9 +791,9 @@ export async function loadLatestAnalyticsData(env) {
       }
     } catch { result.aiEngineStatus = { enabled: false, available: false }; }
 
-    const list = await env.KV_HISTORY.list({ prefix: 'recommendations:', limit: 20 });
+    const list = await _histList({ prefix: 'recommendations:', limit: 20 });
     for (const key of list.keys) {
-      const batch = await env.KV_HISTORY.get(key.name, 'json');
+      const batch = await _histGet(key.name, 'json');
       if (batch) result.recommendationBatches.push(batch);
     }
 
@@ -805,13 +813,84 @@ export async function loadLatestAnalyticsData(env) {
   return result;
 }
 
+
+/**
+ * Direct OpenAI API call using user's own API key.
+ * Provides a fallback when the platform AI Engine isn't available.
+ * Supports OpenAI-compatible endpoints (OpenAI, Azure, etc.)
+ */
+async function _directOpenAIChat(apiKey, message, context) {
+  const systemPrompt = `You are an expert SEO analyst for the website "${context.siteUrl || 'a website'}".
+You have access to the following live data:
+
+SUMMARY: ${JSON.stringify(context.summary || {}, null, 2)}
+
+TOP KEYWORDS (by impressions):
+${(context.topQueries || []).map(q => `- "${q.query}" pos:${q.position?.toFixed(1)} clicks:${q.clicks} imp:${q.impressions}`).join('\n')}
+
+TOP PAGES:
+${(context.topPages || []).map(p => `- ${p.page} clicks:${p.clicks} imp:${p.impressions}`).join('\n')}
+
+${context.anomalies?.length ? `ANOMALIES:\n${context.anomalies.map(a => `- ${a.type}: ${a.description || a.message || JSON.stringify(a)}`).join('\n')}` : ''}
+
+${context.recommendations?.length ? `RECOMMENDATIONS:\n${context.recommendations.map(r => `- [${r.priority}] ${r.title} (${r.category})`).join('\n')}` : ''}
+
+Answer questions about this SEO data conversationally. Be specific with numbers from the data.
+When suggesting improvements, reference actual keywords and pages from the data.
+Keep responses concise and actionable.`;
+
+  try {
+    const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: 'gpt-4o-mini',
+        messages: [
+          { role: 'system', content: systemPrompt },
+          ...(context.history || []).slice(-6).map(h => ({
+            role: h.role === 'user' ? 'user' : 'assistant',
+            content: h.content || h.message || ''
+          })),
+          { role: 'user', content: message }
+        ],
+        temperature: 0.7,
+        max_tokens: 1500,
+      }),
+    });
+
+    if (!resp.ok) {
+      const errText = await resp.text().catch(() => '');
+      console.error(`[DirectAI] OpenAI error ${resp.status}: ${errText}`);
+      return { response: `AI request failed (${resp.status}). Check your API key in Settings.`, source: 'error' };
+    }
+
+    const data = await resp.json();
+    const reply = data.choices?.[0]?.message?.content || '';
+    return {
+      response: reply,
+      source: 'user-openai-key',
+      model: data.model || 'gpt-4o-mini',
+      usage: data.usage || null,
+    };
+  } catch (err) {
+    console.error('[DirectAI] OpenAI call failed:', err.message);
+    return { response: `AI request failed: ${err.message}. Check your API key.`, source: 'error' };
+  }
+}
+
+
 /**
  * Handle AI Engine API routes — conversational AI, status, and capabilities
  */
-export async function handleAIRoutes(request, env) {
+export async function handleAIRoutes(request, env, tenant = null) {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method;
+  const _kvGet = tenant ? (k, t) => tenant.kvGet(k, t) : (k, t) => env.KV_ANALYTICS.get(k, t);
+  const _kvPut = tenant ? (k, v, o) => tenant.kvPut(k, v, o) : (k, v, o) => env.KV_ANALYTICS.put(k, v, o);
 
   const jsonResp = (data, status = 200) => new Response(JSON.stringify(data), {
     status,
@@ -833,13 +912,6 @@ export async function handleAIRoutes(request, env) {
 
     // POST /api/ai/chat — Conversational AI about your analytics
     if (method === 'POST' && path === '/api/ai/chat') {
-      if (!aiEngine.enabled) {
-        return jsonResp({
-          success: false,
-          error: 'AI Engine not configured. Set AI_ENGINE service binding or AI_ENGINE_URL + AI_ENGINE_TOKEN.'
-        }, 503);
-      }
-
       const body = await request.json().catch(() => ({}));
       if (!body.message || typeof body.message !== 'string') {
         return jsonResp({ success: false, error: 'Message is required.' }, 400);
@@ -847,15 +919,15 @@ export async function handleAIRoutes(request, env) {
 
       // Build rich analytics context for the AI to reason about
       const [consolidatedData, aiResult, contentAudit, anomalies] = await Promise.all([
-        env.KV_ANALYTICS.get('latest-consolidated', 'json').catch(() => ({})),
-        env.KV_ANALYTICS.get('latest-ai-result', 'json').catch(() => null),
-        env.KV_ANALYTICS.get('latest-content-audit', 'json').catch(() => null),
-        env.KV_ANALYTICS.get('latest-anomalies', 'json').catch(() => null)
+        _kvGet('latest-consolidated', 'json').catch(() => ({})),
+        _kvGet('latest-ai-result', 'json').catch(() => null),
+        _kvGet('latest-content-audit', 'json').catch(() => null),
+        _kvGet('latest-anomalies', 'json').catch(() => null)
       ]);
 
       const gsc = consolidatedData?.gsc || consolidatedData?.gscData || {};
       const analyticsContext = {
-        siteUrl: env.SITE_URL || '',
+        siteUrl: (tenant ? tenant.getSiteUrl() : env.SITE_URL) || '',
         summary: consolidatedData?.summary || {},
         topQueries: (gsc.queries || []).slice(0, 20).map(q => ({
           query: q.query, clicks: q.clicks, impressions: q.impressions,
@@ -875,7 +947,22 @@ export async function handleAIRoutes(request, env) {
         history: body.history || []
       };
 
-      const result = await aiEngine.converse(body.message, analyticsContext);
+      // ── User's own API key → direct OpenAI call ──────────────────
+      const userAiKey = request._userAiApiKey;
+      let result;
+
+      if (userAiKey) {
+        // Route directly to OpenAI using user's own key
+        result = await _directOpenAIChat(userAiKey, body.message, analyticsContext);
+      } else if (aiEngine.enabled) {
+        // Use the platform AI Engine
+        result = await aiEngine.converse(body.message, analyticsContext);
+      } else {
+        return jsonResp({
+          success: false,
+          error: 'AI not available. Add your own OpenAI API key in Settings, or contact support.'
+        }, 503);
+      }
 
       if (!result) {
         return jsonResp({
@@ -895,7 +982,7 @@ export async function handleAIRoutes(request, env) {
 
     // GET /api/ai/content-rewrites — Get stored AI content rewrites
     if (method === 'GET' && path === '/api/ai/content-rewrites') {
-      const stored = await env.KV_ANALYTICS.get('latest-content-rewrites', 'json');
+      const stored = await _kvGet('latest-content-rewrites', 'json');
       const rawRewrites = stored?.rewrites || stored?.pages || (Array.isArray(stored) ? stored : []);
       const pagesRef = stored?.pages || [];
       return jsonResp({
@@ -912,8 +999,8 @@ export async function handleAIRoutes(request, env) {
       }
 
       const { createAnalyticsOrchestrator } = await import('../ai/analytics-orchestrator.mjs');
-      const orchestrator = createAnalyticsOrchestrator(env);
-      const consolidatedData = await env.KV_ANALYTICS.get('latest-consolidated', 'json') || {};
+      const orchestrator = createAnalyticsOrchestrator(env, null, tenant);
+      const consolidatedData = await _kvGet('latest-consolidated', 'json') || {};
       const result = await orchestrator.runContentRewrites(consolidatedData);
 
       console.log('[API] Generate rewrites result:', result ? 'success' : 'failed');
@@ -921,7 +1008,7 @@ export async function handleAIRoutes(request, env) {
       // Try to fetch the stored, normalized rewrites from KV (has original values properly set)
       let rewrites = [];
       if (result) {
-        const stored = await env.KV_ANALYTICS.get('latest-content-rewrites', 'json');
+        const stored = await _kvGet('latest-content-rewrites', 'json');
         console.log('[API] Stored from KV:', stored ? 'found' : 'not found');
         if (stored?.rewrites?.[0]) {
           console.log('[API] First stored rewrite:', stored.rewrites[0]);
@@ -953,7 +1040,7 @@ export async function handleAIRoutes(request, env) {
 
       try {
         // Get current rewrites from KV
-        const current = await env.KV_ANALYTICS.get('latest-content-rewrites', 'json') || { rewrites: [] };
+        const current = await _kvGet('latest-content-rewrites', 'json') || { rewrites: [] };
         
         // Find and update the rewrite
         const rewriteIndex = current.rewrites?.findIndex(r => r.id === rewriteId);
@@ -965,10 +1052,10 @@ export async function handleAIRoutes(request, env) {
         current.rewrites[rewriteIndex].approvedAt = new Date().toISOString();
 
         // Save updated rewrites
-        await env.KV_ANALYTICS.put('latest-content-rewrites', JSON.stringify(current), { expirationTtl: 86400 * 30 });
+        await _kvPut('latest-content-rewrites', JSON.stringify(current), { expirationTtl: 86400 * 30 });
 
         // Create action item in Action tab
-        const actions = await env.KV_ANALYTICS.get('latest-actions', 'json') || { actions: [] };
+        const actions = await _kvGet('latest-actions', 'json') || { actions: [] };
         const rewrite = current.rewrites[rewriteIndex];
         
         actions.actions.push({
@@ -981,7 +1068,7 @@ export async function handleAIRoutes(request, env) {
           rewriteId: rewriteId
         });
 
-        await env.KV_ANALYTICS.put('latest-actions', JSON.stringify(actions), { expirationTtl: 86400 * 30 });
+        await _kvPut('latest-actions', JSON.stringify(actions), { expirationTtl: 86400 * 30 });
 
         return jsonResp({
           success: true,
@@ -1003,7 +1090,7 @@ export async function handleAIRoutes(request, env) {
 
       try {
         // Get current rewrites from KV
-        const current = await env.KV_ANALYTICS.get('latest-content-rewrites', 'json') || { rewrites: [] };
+        const current = await _kvGet('latest-content-rewrites', 'json') || { rewrites: [] };
         
         // Find and update the rewrite
         const rewriteIndex = current.rewrites?.findIndex(r => r.id === rewriteId);
@@ -1018,7 +1105,7 @@ export async function handleAIRoutes(request, env) {
         }
 
         // Save updated rewrites
-        await env.KV_ANALYTICS.put('latest-content-rewrites', JSON.stringify(current), { expirationTtl: 86400 * 30 });
+        await _kvPut('latest-content-rewrites', JSON.stringify(current), { expirationTtl: 86400 * 30 });
 
         return jsonResp({
           success: true,
@@ -1032,7 +1119,7 @@ export async function handleAIRoutes(request, env) {
 
     // GET /api/ai/forecasts — Load stored AI forecasts
     if (method === 'GET' && path === '/api/ai/forecasts') {
-      const stored = await env.KV_ANALYTICS.get('latest-predictions', 'json');
+      const stored = await _kvGet('latest-predictions', 'json');
       // Add generatedAt timestamp if not present
       const forecasts = stored?.aiForecasts || null;
       if (forecasts && !forecasts.generatedAt) {
@@ -1054,7 +1141,7 @@ export async function handleAIRoutes(request, env) {
         return jsonResp({ success: false, error: 'AI Engine not configured' }, 503);
       }
       const { createAnalyticsOrchestrator } = await import('../ai/analytics-orchestrator.mjs');
-      const orchestrator = createAnalyticsOrchestrator(env);
+      const orchestrator = createAnalyticsOrchestrator(env, null, tenant);
       const result = await orchestrator.runPredictiveAnalysis();
       const forecasts = result?.aiForecasts || null;
       return jsonResp({

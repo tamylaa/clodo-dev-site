@@ -133,10 +133,13 @@ export function renderCockpit(analyticsData = {}) {
   const summary = consolidatedData?.summary || {};
   const dimensions = consolidatedData?.metadata?.dimensions || {};
 
-  // Derive site domain from page URLs
+  // Derive site domain from page URLs, or use tenant branding
+  const branding = consolidatedData?.branding || {};
+  const tenantInfo = consolidatedData?.tenantInfo || {};
   const firstPage = consolidatedData?.gsc?.pages?.[0]?.page || '';
   const siteUrl = firstPage ? new URL(firstPage).origin : '';
-  const siteDomain = siteUrl ? new URL(siteUrl).hostname : 'your site';
+  const siteDomain = tenantInfo.displayName || tenantInfo.domain || (siteUrl ? new URL(siteUrl).hostname : 'your site');
+  const productName = branding.productName || 'Visibility Cockpit';
 
   const meta = {
     timestamp: consolidatedData?.metadata?.extractedAt
@@ -149,6 +152,8 @@ export function renderCockpit(analyticsData = {}) {
     totalInsights: allInsights.length + aiRecs.length,
     siteDomain,
     siteUrl,
+    productName,
+    branding,
     dimensions: {
       queries: (dimensions.gscQueries || 0) + (dimensions.bingQueries || 0),
       pages: dimensions.gscPages || 0,

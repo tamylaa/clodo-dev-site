@@ -45,7 +45,7 @@ export function buildHeader(meta, aiEngineStatus) {
     <button class="icon-btn" id="refresh-btn" onclick="triggerRefresh()" title="Pull fresh data & re-analyze" aria-label="Refresh data"><span class="btn-icon">⟳</span><span class="btn-label">Refresh</span></button>
     <button class="icon-btn" onclick="openExportMenu()" title="Export / Share" aria-label="Export"><span class="btn-icon">↗</span><span class="btn-label">Export</span></button>
     <button class="icon-btn" onclick="toggleCockpitTheme()" title="Toggle appearance" aria-label="Toggle appearance"><span class="btn-icon">◐</span><span class="btn-label">Theme</span></button>
-    <a href="/dashboard" class="icon-btn" title="Full dashboard (advanced)" aria-label="Full dashboard"><span class="btn-icon">⊞</span><span class="btn-label">Dashboard</span></a>
+    <a href="/my" class="icon-btn mysite-btn" title="Connect your Google Search Console" aria-label="Sign Up" style="background:linear-gradient(135deg,var(--accent),#8b5cf6);color:#fff;border-color:transparent;"><span class="btn-icon">⊕</span><span class="btn-label">Sign Up</span></a>
   </div>
 </header>`;
 }

@@ -1,0 +1,2321 @@
+/**
+ * Main Cloudflare Worker Handler - Notification Edition
+ * Thin router that delegates to focused route modules.
+ *
+ * Handles: scheduled cron jobs, health checks, manual triggers,
+ * and routes requests to the appropriate handler module.
+ */
+
+import { createLogger } from '@tamyla/clodo-framework';
+import { createAnalyticsOrchestrator } from '../ai/analytics-orchestrator.mjs';
+import { createAnalyticsFeatureFlags } from '../ai/feature-flags.mjs';
+import { createAnalyticsConfigManager } from '../ai/config-manager.mjs';
+import { parseContactsFromEnv } from '../notifications/index.js';
+import { createActionTracker } from '../ai/action-tracker.mjs';
+
+// ── Route handler modules ──────────────────────────────────────────
+import { handleDashboardActions } from './dashboard-actions.mjs';
+import { handleActionRoutes, handleFeedbackRoutes, handleAnalyticsAPI, handleAIRoutes, loadLatestAnalyticsData } from './api-routes.mjs';
+import { handleDataManagementRoutes, handleTestRoutes, handleLegacyDashboard } from './admin-routes.mjs';
+import { handleOAuthRoutes } from './oauth-handler.mjs';
+import { handleBillingPage, handleCheckout, handlePaymentVerify, handleCouponValidate, handlePortal, handleStripeWebhook, handleRazorpayWebhook, handleBillingStatus, checkSubscriptionStatus, consumeCredits, getCredits } from './payment-handler.mjs';
+import { serveAuthGatePage } from './auth-gate-page.mjs';
+import { getSessionUser, createSession, destroySession, userSiteId } from './session.mjs';
+
+// ── Multi-tenancy ──────────────────────────────────────────────────
+import { resolveTenantContext, resolveTenantContextForSite, listAllTenants } from '../tenancy/tenant-context.mjs';
+import { handleTenantRoutes } from '../tenancy/tenant-api.mjs';
+
+
+// ═══════════════════════════════════════════════════════════════════
+// API SECURITY — Auth, Rate Limiting, CORS
+// ═══════════════════════════════════════════════════════════════════
+
+/**
+ * Check whether a request is from the same-origin dashboard (Referer/Origin match)
+ * or carries a valid bearer token.
+ */
+function isAuthorizedAPIRequest(request, env) {
+  // Bearer token always works (for external tools / scripts)
+  const auth = request.headers.get('Authorization');
+  if (auth && verifyAdminToken(auth, env)) return true;
+
+  // Same-origin: the browser sends Origin or Referer from the cockpit/dashboard
+  const origin = request.headers.get('Origin') || '';
+  const referer = request.headers.get('Referer') || '';
+  const workerUrl = new URL(request.url);
+  const self = workerUrl.origin; // e.g. https://visibility-analytics.wetechfounders.workers.dev
+
+  if (origin === self || referer.startsWith(self + '/')) return true;
+
+  return false;
+}
+
+/**
+ * Check whether a request comes from a Cloudflare service binding
+ * (internal fetch) or an admin bearer token.
+ *
+ * Service-binding calls have the artificial hostname we set in the
+ * Shopify app (e.g. "https://internal/...") — Cloudflare preserves
+ * the URL but the request actually arrives over the internal mesh.
+ * Since there is no external DNS for "internal", calls from the
+ * public internet cannot have this hostname. We also accept admin
+ * tokens for manual testing.
+ */
+function isServiceBindingOrAdmin(request, env) {
+  // Admin bearer token always allowed
+  const auth = request.headers.get('Authorization');
+  if (auth && verifyAdminToken(auth, env)) return true;
+
+  // Service-binding detection heuristic:
+  // Cloudflare Workers service bindings set a special header
+  // and the URL hostname matches whatever the caller used (e.g. "internal").
+  // Additionally, service binding requests have no Origin header and
+  // arrive from within the Cloudflare network.
+  const url = new URL(request.url);
+
+  // If the request arrived via a service binding, Cloudflare injects
+  // 'MF-Service-Worker' or we can check the artificial hostname.
+  // However, the most reliable signal is that no public DNS resolves
+  // to "internal" — so if the hostname is anything other than our
+  // public routes, it must be a service binding.
+  const publicHosts = [
+    'visibility.clodo.dev',
+    'visibility-analytics.wetechfounders.workers.dev',
+  ];
+  if (!publicHosts.includes(url.hostname)) {
+    // This request arrived with a non-public hostname → service binding
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * KV-backed rate limiter for expensive operations (AI generation).
+ * Returns { allowed: boolean, retryAfter?: number }.
+ */
+async function checkRateLimit(env, key, maxRequests, windowSeconds) {
+  const kvKey = `ratelimit:${key}`;
+  try {
+    const stored = await env.KV_ANALYTICS.get(kvKey, 'json');
+    const now = Date.now();
+
+    if (!stored || now - stored.windowStart > windowSeconds * 1000) {
+      // New window
+      await env.KV_ANALYTICS.put(kvKey, JSON.stringify({ count: 1, windowStart: now }), {
+        expirationTtl: windowSeconds + 60
+      });
+      return { allowed: true };
+    }
+
+    if (stored.count >= maxRequests) {
+      const retryAfter = Math.ceil((stored.windowStart + windowSeconds * 1000 - now) / 1000);
+      return { allowed: false, retryAfter };
+    }
+
+    stored.count++;
+    await env.KV_ANALYTICS.put(kvKey, JSON.stringify(stored), {
+      expirationTtl: windowSeconds + 60
+    });
+    return { allowed: true };
+  } catch {
+    return { allowed: true }; // fail-open: don't block on KV errors
+  }
+}
+
+/** Standard CORS headers for API responses */
+function corsHeaders(request) {
+  const origin = request.headers.get('Origin') || '*';
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Max-Age': '86400'
+  };
+}
+
+/** Wrap any Response with CORS headers (clones to avoid immutable headers) */
+function withCors(response, request) {
+  const merged = new Response(response.body, response);
+  for (const [k, v] of Object.entries(corsHeaders(request))) {
+    merged.headers.set(k, v);
+  }
+  return merged;
+}
+
+/** JSON error response with CORS */
+function jsonError(message, status, request) {
+  return new Response(JSON.stringify({ error: message }), {
+    status,
+    headers: { 'Content-Type': 'application/json', ...corsHeaders(request) }
+  });
+}
+
+
+// ═══════════════════════════════════════════════════════════════════
+// SCHEDULED HANDLER — Cron job entry point
+// ═══════════════════════════════════════════════════════════════════
+
+/**
+ * Main scheduled handler - runs cron job
+ * Supports 3-tier cron strategy:
+ *   "0 * * * *"   → Hourly — checks each tenant's preferred daily schedule
+ *   "0 3 * * 7"   → Weekly lifecycle rollups + re-validation
+ *   "0 4 1 * *"   → Monthly deep cleanup + archive
+ */
+export async function scheduled(event, env, ctx) {
+  const logger = createLogger('analytics-scheduler');
+  const executionId = `exec-${Date.now()}`;
+  const cron = event.cron || 'manual';
+
+  logger.info('Starting analytics cycle with orchestrator', { executionId, cron });
+
+  // ── Multi-tenant iteration ───────────────────────────────────────
+  // In SaaS mode, runs the pipeline for EACH registered tenant.
+  // In dedicated mode, runs for the single tenant derived from env.
+  const tenantIds = await listAllTenants(env);
+  console.log(`[Scheduled] Processing ${tenantIds.length} tenant(s): ${tenantIds.join(', ')}`);
+
+  for (const tenantId of tenantIds) {
+    try {
+      const tenant = await resolveTenantContextForSite(env, tenantId);
+      console.log(`[Scheduled] ── Tenant: ${tenant.siteId} (${tenant.domain}) ──`);
+      await _runScheduledForTenant(tenant, cron, executionId, logger);
+    } catch (error) {
+      console.error(`[Scheduled] ❌ Tenant '${tenantId}' failed: ${error.message}`);
+      // Continue to next tenant — don't let one failure block others
+    }
+  }
+}
+
+/**
+ * Check if the current hour (in the tenant's timezone) matches their preferred schedule.
+ * Checks KV override first (from settings page), then falls back to tenant.config.
+ * Returns true if the tenant's daily pipeline should run now.
+ */
+async function _isTenantDailyScheduleNow(tenant) {
+  // Check for user-set schedule override in KV
+  let timezone, preferredHour;
+  try {
+    const override = await tenant.env.KV_ANALYTICS.get(`schedule-override:${tenant.siteId}`, 'json');
+    if (override) {
+      timezone = override.timezone || 'UTC';
+      const cronParts = (override.dailyCron || '0 9 * * *').trim().split(/\s+/);
+      preferredHour = parseInt(cronParts.length >= 2 ? cronParts[1] : '9', 10);
+    }
+  } catch { /* non-critical */ }
+
+  // Fall back to tenant config
+  if (timezone === undefined) {
+    const schedule = tenant.config?.schedule || {};
+    timezone = schedule.timezone || 'UTC';
+    const dailyCron = schedule.dailyCron || '0 9 * * *';
+    const cronParts = dailyCron.trim().split(/\s+/);
+    preferredHour = parseInt(cronParts.length >= 2 ? cronParts[1] : '9', 10);
+  }
+
+  // Get current hour in tenant's configured timezone
+  try {
+    const now = new Date();
+    const currentHour = parseInt(
+      new Intl.DateTimeFormat('en-US', { hour: 'numeric', hour12: false, timeZone: timezone }).format(now),
+      10
+    );
+    // Intl returns 24 for midnight in some cases — normalize
+    const normalizedHour = currentHour === 24 ? 0 : currentHour;
+    return normalizedHour === preferredHour;
+  } catch (tzErr) {
+    // Invalid timezone — fall back to UTC comparison
+    console.warn(`[Schedule] Invalid timezone '${timezone}' for tenant ${tenant.siteId}, falling back to UTC`);
+    return new Date().getUTCHours() === preferredHour;
+  }
+}
+
+/**
+ * Run the scheduled pipeline for a single tenant.
+ * Extracted from the original monolithic scheduled() handler.
+ */
+async function _runScheduledForTenant(tenant, cron, executionId, logger) {
+  try {
+    const orchestrator = createAnalyticsOrchestrator(tenant.env, tenant.config, tenant);
+
+    // ── Weekly lifecycle: rollups + re-validation ─────────────────────
+    if (cron === '0 3 * * 7') {
+      console.log(`[Scheduled:${tenant.siteId}] Running weekly lifecycle management...`);
+      await orchestrator.executeWorkflow('lifecycle', { dryRun: false });
+      console.log(`[Scheduled:${tenant.siteId}] ✓ Weekly lifecycle complete`);
+      return;
+    }
+
+    // ── Monthly deep cleanup: archive + purge ─────────────────────────
+    if (cron === '0 4 1 * *') {
+      console.log(`[Scheduled:${tenant.siteId}] Running monthly deep cleanup...`);
+      await orchestrator.executeWorkflow('lifecycle', { dryRun: false, deep: true });
+      console.log(`[Scheduled:${tenant.siteId}] ✓ Monthly cleanup complete`);
+      return;
+    }
+
+    // ── Hourly: check if it's this tenant's daily schedule ────────────
+    if (!(await _isTenantDailyScheduleNow(tenant))) {
+      const tz = tenant.config?.schedule?.timezone || 'UTC';
+      const hr = tenant.config?.schedule?.dailyCron?.split(/\s+/)?.[1] || '9';
+      console.log(`[Scheduled:${tenant.siteId}] Skipping — not ${hr}:00 in ${tz} yet`);
+      return;
+    }
+    console.log(`[Scheduled:${tenant.siteId}] ✓ Schedule matched — running daily pipeline`);
+
+    // ── Daily: extraction + analysis ──────────────────────────────────
+    try {
+      const lastRun = await tenant.kvGet('cron:last-daily-success');
+      if (lastRun) {
+        const hoursSince = (Date.now() - new Date(lastRun).getTime()) / (1000 * 60 * 60);
+        if (hoursSince > 26) {
+          console.warn(`[Scheduled:${tenant.siteId}] ⚠ Stale data detected: last successful daily run was ${hoursSince.toFixed(1)}h ago`);
+        }
+      }
+    } catch { /* non-critical */ }
+
+    const featureFlags = createAnalyticsFeatureFlags(tenant.env);
+
+    const useParallelProcessing = await featureFlags.shouldUseParallelProcessing();
+    const workflowName = useParallelProcessing ? 'full-analytics' : 'quick-analysis';
+
+    const workflowParams = {
+      siteUrl: tenant.getSiteUrl(),
+      contacts: tenant.config?.notifications?.channels?.email?.recipient
+        ? [{ type: 'email', address: tenant.config.notifications.channels.email.recipient }]
+        : parseContactsFromEnv(tenant.env)
+    };
+
+    const result = await orchestrator.executeWorkflow(workflowName, workflowParams);
+
+    // Record successful run timestamp for staleness detection
+    await tenant.kvPut('cron:last-daily-success', new Date().toISOString(), {
+      expirationTtl: 86400 * 7
+    });
+
+    // Measure impact for completed actions
+    const actionTracker = createActionTracker(tenant.env);
+    await measureActionImpacts(actionTracker, result.extract, tenant.env, tenant);
+
+    // Auto-crawl content audit
+    try {
+      const existingAudit = await tenant.kvGet('latest-content-audit', 'json');
+      const auditAge = existingAudit?.analyzedAt ? (Date.now() - new Date(existingAudit.analyzedAt).getTime()) : Infinity;
+      const THREE_DAYS = 3 * 24 * 60 * 60 * 1000;
+
+      if (!existingAudit || auditAge > THREE_DAYS) {
+        const { analyzePages } = await import('../extractors/content-analyzer.mjs');
+        const consolidatedData = await tenant.kvGet('latest-consolidated', 'json');
+        const gscPages = consolidatedData?.gsc?.pages || consolidatedData?.gscData?.pages || consolidatedData?.pages || [];
+        let pageUrls = [...new Set(gscPages.map(p => p.page || p.url).filter(Boolean))];
+
+        if (pageUrls.length === 0) {
+          const siteUrl = tenant.getSiteUrl();
+          if (siteUrl) pageUrls = [siteUrl];
+        }
+
+        if (pageUrls.length > 0) {
+          console.log(`[Scheduled:${tenant.siteId}] Crawling ${Math.min(pageUrls.length, 15)} pages for content audit`);
+          const audit = await analyzePages(pageUrls.slice(0, 15), { concurrency: 2, timeout: 8000 });
+          await tenant.kvPut('latest-content-audit', JSON.stringify(audit), {
+            expirationTtl: 7 * 24 * 60 * 60
+          });
+          console.log(`[Scheduled:${tenant.siteId}] ✓ Content audit: ${audit.successfulPages} pages crawled`);
+        }
+      }
+    } catch (crawlErr) {
+      console.warn(`[Scheduled:${tenant.siteId}] Content auto-crawl failed:`, crawlErr.message);
+    }
+
+    logger.info('Analytics workflow completed', {
+      executionId,
+      tenant: tenant.siteId,
+      workflow: workflowName,
+    });
+
+    console.log(`✅ [${tenant.siteId}] Analytics cycle completed using ${workflowName} workflow`);
+
+    // ── Lifecycle emails: process drip sequence, trial warnings, re-engagement ──
+    try {
+      const { processLifecycleEmails } = await import('../notifications/user-comms.mjs');
+      const lifecycleResult = await processLifecycleEmails(tenant.env);
+      if (lifecycleResult.sent > 0) {
+        console.log(`[Scheduled:${tenant.siteId}] ✓ Lifecycle emails: ${lifecycleResult.sent} sent (${lifecycleResult.processed} prospects processed)`);
+      }
+    } catch (lcErr) {
+      console.warn(`[Scheduled:${tenant.siteId}] Lifecycle emails failed (non-fatal):`, lcErr.message);
+    }
+
+  } catch (error) {
+    logger.error('Analytics workflow failed', {
+      executionId,
+      tenant: tenant.siteId,
+      error: error.message,
+      stack: error.stack
+    });
+
+    console.error(`❌ [${tenant.siteId}] Analytics cycle failed: ${error.message}`);
+    throw error;
+  }
+}
+
+
+// ═══════════════════════════════════════════════════════════════════
+// IMPACT MEASUREMENT — Called after daily extraction
+// ═══════════════════════════════════════════════════════════════════
+
+async function measureActionImpacts(actionTracker, extractedData, env, tenant = null) {
+  try {
+    if (!extractedData?.gsc) return;
+
+    const currentMetrics = {
+      date: extractedData.gsc.date,
+      impressions: extractedData.gsc.queries?.reduce((sum, q) => sum + q.impressions, 0) || 0,
+      clicks: extractedData.gsc.queries?.reduce((sum, q) => sum + q.clicks, 0) || 0,
+      ctr: extractedData.gsc.queries?.length ?
+        extractedData.gsc.queries.reduce((sum, q) => sum + q.ctr, 0) / extractedData.gsc.queries.length : 0,
+      position: extractedData.gsc.queries?.length ?
+        extractedData.gsc.queries.reduce((sum, q) => sum + q.position, 0) / extractedData.gsc.queries.length : 0
+    };
+
+    const actionsNeedingMeasurement = await getActionsNeedingImpactMeasurement(env, tenant);
+
+    for (const action of actionsNeedingMeasurement) {
+      const baselineMetrics = action.baselineMetrics;
+      if (baselineMetrics) {
+        const impact = await actionTracker.measureImpact(action.id, currentMetrics, baselineMetrics);
+        if (impact) {
+          console.log(`[Impact] Measured impact for recommendation ${action.id}: ${impact.success ? 'SUCCESS' : 'NO IMPACT'}`);
+        }
+      }
+    }
+  } catch (error) {
+    console.error('[Impact] Failed to measure action impacts:', error);
+  }
+}
+
+async function getActionsNeedingImpactMeasurement(env, tenant = null) {
+  try {
+    const actions = [];
+    const _histList = tenant ? (o) => tenant.historyList(o) : (o) => env.KV_HISTORY.list(o);
+    const _histGet = tenant ? (k, t) => tenant.historyGet(k, t) : (k, t) => env.KV_HISTORY.get(k, t);
+    const list = await _histList({ prefix: 'recommendations:', limit: 10 });
+
+    for (const key of list.keys) {
+      const batch = await _histGet(key.name, 'json');
+      if (batch) {
+        for (const rec of batch.recommendations) {
+          if (rec.status === 'completed' && !rec.impactMeasured) {
+            actions.push(rec);
+          }
+        }
+      }
+    }
+
+    return actions;
+  } catch (error) {
+    console.error('[Impact] Failed to get actions needing measurement:', error);
+    return [];
+  }
+}
+
+
+// ═══════════════════════════════════════════════════════════════════
+// HEALTH CHECK & MANUAL TRIGGER
+// ═══════════════════════════════════════════════════════════════════
+
+export async function handleHealthCheck(request, env) {
+  const logger = createLogger('health-check');
+
+  try {
+    const checks = [];
+
+    try {
+      await env.KV_ANALYTICS.get('health-check');
+      checks.push({ name: 'kv_analytics', status: 'healthy' });
+    } catch (error) {
+      checks.push({ name: 'kv_analytics', status: 'unhealthy', error: error.message });
+    }
+
+    try {
+      await env.KV_NOTIFICATIONS.get('health-check');
+      checks.push({ name: 'kv_notifications', status: 'healthy' });
+    } catch (error) {
+      checks.push({ name: 'kv_notifications', status: 'unhealthy', error: error.message });
+    }
+
+    try {
+      await env.KV_HISTORY.get('health-check');
+      checks.push({ name: 'kv_history', status: 'healthy' });
+    } catch (error) {
+      checks.push({ name: 'kv_history', status: 'unhealthy', error: error.message });
+    }
+
+    // AI Engine health check
+    try {
+      const { createAiEngineClient } = await import('../ai/ai-engine-client.mjs');
+      const aiEngine = createAiEngineClient(env);
+      if (aiEngine.enabled) {
+        const available = await aiEngine.isAvailable();
+        checks.push({
+          name: 'ai_engine',
+          status: available ? 'healthy' : 'degraded',
+          connectionMethod: env.AI_ENGINE ? 'service-binding' : 'http',
+          message: available ? 'AI Engine responding' : 'AI Engine unreachable'
+        });
+      } else {
+        checks.push({ name: 'ai_engine', status: 'not_configured', message: 'AI Engine not configured (optional)' });
+      }
+    } catch (error) {
+      checks.push({ name: 'ai_engine', status: 'unhealthy', error: error.message });
+    }
+
+    const allHealthy = checks.every(check => check.status === 'healthy' || check.status === 'not_configured');
+
+    const response = {
+      status: allHealthy ? 'healthy' : 'unhealthy',
+      service: 'visibility-analytics',
+      version: '2.0.0',
+      timestamp: new Date().toISOString(),
+      checks
+    };
+
+    logger.info('Health check completed', { healthy: allHealthy });
+
+    return new Response(JSON.stringify(response), {
+      status: allHealthy ? 200 : 503,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  } catch (error) {
+    logger.error('Health check failed', { error: error.message });
+
+    return new Response(JSON.stringify({
+      status: 'unhealthy',
+      service: 'visibility-analytics',
+      error: error.message,
+      timestamp: new Date().toISOString()
+    }), {
+      status: 503,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
+}
+
+export async function handleManualTrigger(request, env, ctx) {
+  const token = request.headers.get('Authorization');
+  if (!token || !verifyAdminToken(token, env)) {
+    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+      status: 401,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
+
+  // Two-phase trigger: fast extract (sync) + AI analysis (background).
+  // Phase 1 returns quickly. Phase 2 runs via waitUntil() — best-effort.
+  try {
+    const { createAnalyticsOrchestrator } = await import('../ai/analytics-orchestrator.mjs');
+    const orchestrator = createAnalyticsOrchestrator(env);
+    const workflowParams = {
+      siteUrl: env.SITE_URL || '',
+      contacts: parseContactsFromEnv(env)
+    };
+
+    // Phase 1: Extract + consolidate (synchronous, fast ~15s)
+    const result = await orchestrator.executeWorkflow('refresh-only', workflowParams);
+
+    // Phase 2: AI analysis in background (best-effort)
+    if (ctx && ctx.waitUntil) {
+      const bgOrchestrator = createAnalyticsOrchestrator(env);
+      ctx.waitUntil(
+        bgOrchestrator.executeWorkflow('analysis-only', workflowParams)
+          .then(r => console.log('[Trigger] ✓ Background AI analysis complete', r.analyze ? 'with recs' : 'no recs'))
+          .catch(err => console.error('[Trigger] Background AI failed (non-fatal):', err.message))
+      );
+    }
+
+    return new Response(JSON.stringify({
+      success: true,
+      message: result.extractionError
+        ? 'Data refreshed with errors — AI analysis updating in background.'
+        : 'Data refreshed. AI analysis updating in background.',
+      hasExtraction: !result.extractionError,
+      analysisUpdating: true,
+      error: result.extractionError || undefined,
+      timestamp: new Date().toISOString()
+    }), {
+      headers: { 'Content-Type': 'application/json' }
+    });
+  } catch (error) {
+    console.error('[Trigger] Extract failed:', error.message);
+    return new Response(JSON.stringify({
+      success: false,
+      error: error.message,
+      timestamp: new Date().toISOString()
+    }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
+}
+
+
+// ═══════════════════════════════════════════════════════════════════
+// VISUALIZATION DASHBOARD
+// ═══════════════════════════════════════════════════════════════════
+
+async function handleVisualizationDashboard(request, env, tenant) {
+  try {
+    const { renderDashboard } = await import('../visualization/dashboard-renderer.mjs');
+    const analyticsData = await loadLatestAnalyticsData(env, tenant);
+
+    // Use tenant branding from resolved config
+    const branding = tenant?.getBranding() || {};
+
+    const html = renderDashboard(analyticsData, branding);
+
+    return new Response(html, {
+      headers: {
+        'Content-Type': 'text/html',
+        'Cache-Control': 'public, max-age=60'
+      }
+    });
+  } catch (error) {
+    console.error('[Dashboard] Render failed:', error);
+    return await handleLegacyDashboard(request, env);
+  }
+}
+
+async function handleCockpit(request, env, tenant) {
+  try {
+    const { renderCockpit } = await import('../visualization/cockpit/cockpit-renderer.mjs');
+    const analyticsData = await loadLatestAnalyticsData(env, tenant);
+    // Inject tenant branding into analytics data for cockpit rendering
+    if (tenant) {
+      analyticsData.branding = tenant.getBranding();
+      analyticsData.tenantInfo = { siteId: tenant.siteId, domain: tenant.domain, displayName: tenant.displayName };
+    }
+    const html = renderCockpit(analyticsData);
+
+    return new Response(html, {
+      headers: {
+        'Content-Type': 'text/html',
+        'Cache-Control': 'public, max-age=60'
+      }
+    });
+  } catch (error) {
+    console.error('[Cockpit] Render failed:', error);
+    // Fallback to full dashboard if cockpit fails
+    return await handleVisualizationDashboard(request, env, tenant);
+  }
+}
+
+
+// ─── User Cockpit AI Enrichment Helpers ──────────────────────────────────
+
+/** Check if cached AI result is stale (>6 hours old). */
+function _isCacheStale(cachedResult) {
+  if (!cachedResult?.timestamp) return true;
+  const age = Date.now() - new Date(cachedResult.timestamp).getTime();
+  return age > 6 * 60 * 60 * 1000; // 6 hours
+}
+
+/** Build a compact analytics context for the AI prompt (keep token count manageable). */
+function _buildAnalysisContext(consolidatedData) {
+  if (!consolidatedData) return {};
+  const c = consolidatedData;
+  const summary = c.summary || c.gscSummary || {};
+  const queries = (c.queries || c.topQueries || []).slice(0, 20);
+  const pages = (c.pages || c.topPages || []).slice(0, 10);
+  const dailyTotals = (c.dailyTotals || []).slice(-14); // last 14 days
+  return {
+    summary: {
+      totalClicks: summary.totalClicks || summary.clicks || 0,
+      totalImpressions: summary.totalImpressions || summary.impressions || 0,
+      avgCtr: summary.avgCtr || summary.ctr || 0,
+      avgPosition: summary.avgPosition || summary.position || 0,
+    },
+    topKeywords: queries.map(q => ({
+      query: q.query, clicks: q.clicks, impressions: q.impressions,
+      ctr: Math.round((q.ctr || 0) * 10000) / 100,
+      position: Math.round((q.position || 0) * 10) / 10,
+    })),
+    topPages: pages.map(p => ({
+      page: p.page, clicks: p.clicks, impressions: p.impressions,
+    })),
+    trend: dailyTotals.length > 1 ? {
+      first7d: dailyTotals.slice(0, 7).reduce((s, d) => s + (d.clicks || 0), 0),
+      last7d: dailyTotals.slice(-7).reduce((s, d) => s + (d.clicks || 0), 0),
+    } : null,
+  };
+}
+
+/** Extract the first sentence/headline from AI response text. */
+function _extractHeadline(text) {
+  if (!text) return null;
+  // Look for a bolded or prominent first line
+  const lines = text.split('\n').filter(l => l.trim());
+  if (lines.length > 0) {
+    return lines[0].replace(/^[#*\-\s]+/, '').trim().slice(0, 200);
+  }
+  return null;
+}
+
+/** Extract recommendation bullet points from AI response text. */
+function _extractRecommendations(text) {
+  if (!text) return [];
+  const recs = [];
+  const lines = text.split('\n');
+  for (const line of lines) {
+    const trimmed = line.trim();
+    // Match numbered or bulleted list items
+    if (/^[\d]+[.)]\s|^[-*•]\s/.test(trimmed)) {
+      const cleaned = trimmed.replace(/^[\d]+[.)]\s*|^[-*•]\s*/, '').trim();
+      if (cleaned.length > 10 && cleaned.length < 500) {
+        recs.push({
+          text: cleaned,
+          priority: recs.length < 3 ? 'high' : 'medium',
+        });
+      }
+    }
+  }
+  return recs.slice(0, 10);
+}
+
+
+/**
+ * OAuth-authenticated user cockpit — same rendering engine, user's own data.
+ *
+ * Flow:
+ *   1. Check OAuth status → if not connected, serve auth-gate page
+ *   2. Get user's verified GSC sites → let them pick (or auto-select single site)
+ *   3. Fetch GSC search analytics using their OAuth token
+ *   4. Shape into consolidatedData format
+ *   5. Feed into the exact same renderCockpit() pipeline
+ *   5b. Cache consolidated data + load/trigger background AI enrichment (platform key, free)
+ */
+async function handleUserCockpit(request, env, tenant, ctx = null) {
+  const url = new URL(request.url);
+  const workerUrl = url.origin;
+
+  try {
+    // ── 1. Check session cookie → per-user auth ───────────────────────
+    const sessionUser = await getSessionUser(request, env);
+    if (!sessionUser) {
+      return serveAuthGatePage(request);
+    }
+
+    // Use user-scoped siteId so each user's tokens are isolated
+    const userTenant = { ...tenant, siteId: userSiteId(sessionUser.email) };
+    const { OAuthIntegration } = await import('../oauth/oauth-integration.mjs');
+    const oauth = new OAuthIntegration(env, userTenant);
+
+    let accessToken;
+    try {
+      accessToken = await oauth.getAccessToken('gsc');
+    } catch (tokenErr) {
+      console.warn('[UserCockpit] Token retrieval failed:', tokenErr.message);
+      accessToken = null;
+    }
+
+    if (!accessToken) {
+      return serveAuthGatePage(request);
+    }
+
+    // ── Helper: call Google API with auto-refresh retry on 401/403 ────
+    // Google returns 401 for expired tokens and 403 for scope/permission issues.
+    // In both cases, forcing a token refresh and retrying often resolves the problem
+    // (e.g., cached stale token, consent re-grant, transient Google API hiccup).
+    const _fetchGoogleWithRetry = async (apiUrl, fetchOpts = {}) => {
+      const doFetch = (token) => fetch(apiUrl, {
+        ...fetchOpts,
+        headers: { ...fetchOpts.headers, 'Authorization': `Bearer ${token}` }
+      });
+
+      let resp = await doFetch(accessToken);
+
+      if (resp.status === 401 || resp.status === 403) {
+        console.warn(`[UserCockpit] Google API returned ${resp.status}, attempting token refresh…`);
+        try {
+          const { TokenManager } = await import('../oauth/token-manager.mjs');
+          const manager = new TokenManager(env, userTenant.siteId, 'gsc');
+          const oauthConfig = userTenant.getOAuthConfig?.('gsc') || userTenant.oauth?.google?.gsc;
+          await manager.forceRefresh({
+            clientId: oauthConfig?.clientId || env.GOOGLE_CLIENT_ID,
+            clientSecret: oauthConfig?.clientSecret || env.GOOGLE_CLIENT_SECRET
+          });
+          // Re-read the fresh access token
+          const fresh = await oauth.getAccessToken('gsc');
+          if (fresh) {
+            accessToken = fresh;
+            resp = await doFetch(accessToken);
+            if (resp.ok) {
+              console.log('[UserCockpit] ✓ Token refresh resolved the issue');
+            }
+          }
+        } catch (refreshErr) {
+          console.error('[UserCockpit] Token refresh failed:', refreshErr.message);
+        }
+      }
+
+      return resp;
+    };
+
+    // ── 2. Resolve target site ────────────────────────────────────────
+    let siteUrl = url.searchParams.get('site');
+
+    if (!siteUrl) {
+      // Fetch user's verified sites from GSC API
+      const sitesResp = await _fetchGoogleWithRetry('https://www.googleapis.com/webmasters/v3/sites');
+
+      if (!sitesResp.ok) {
+        const statusCode = sitesResp.status;
+        let googleError = '';
+        try { googleError = await sitesResp.text(); } catch {}
+        console.error(`[UserCockpit] Sites API error ${statusCode}:`, googleError);
+
+        // After retry, still failing — show a helpful reconnect message
+        if (statusCode === 401 || statusCode === 403) {
+          const reconnectUrl = `${workerUrl}/api/oauth/google/initiate?provider=gsc&returnUrl=${encodeURIComponent(url.pathname + url.search)}`;
+          return serveAuthGatePage(request, {
+            errorMessage: `Your Google session has expired or permissions have changed. Please reconnect your account to continue.`,
+            reconnectUrl
+          });
+        }
+        return serveAuthGatePage(request, {
+          errorMessage: 'Unable to reach Google Search Console right now. Please try again in a moment or reconnect.',
+          reconnectUrl: `${workerUrl}/api/oauth/google/initiate?provider=gsc&returnUrl=${encodeURIComponent(url.pathname)}`
+        });
+      }
+
+      const sitesData = await sitesResp.json();
+      const sites = (sitesData.siteEntry || []).filter(
+        s => s.permissionLevel !== 'siteUnverifiedUser'
+      );
+
+      if (sites.length === 0) {
+        return serveAuthGatePage(request, {
+          errorMessage: 'No verified sites found in your Google Search Console. You need to add and verify at least one site at search.google.com/search-console before connecting.',
+          reconnectUrl: `${workerUrl}/api/oauth/google/initiate?provider=gsc&returnUrl=${encodeURIComponent(url.pathname)}`
+        });
+      }
+
+      // If multiple sites, show a site picker
+      if (sites.length > 1) {
+        return serveSitePickerPage(request, env, sites);
+      }
+
+      siteUrl = sites[0].siteUrl;
+    } else {
+      // ── Validate token against GSC when site is already specified ──
+      // Without this, an expired token produces an empty cockpit with zero data
+      // (all 9 queries silently return []) — a confusing experience.
+      const validateResp = await _fetchGoogleWithRetry(
+        'https://www.googleapis.com/webmasters/v3/sites/' + encodeURIComponent(siteUrl)
+      );
+      if (!validateResp.ok) {
+        const statusCode = validateResp.status;
+        console.warn(`[UserCockpit] Site validation failed for ${siteUrl}: ${statusCode}`);
+        if (statusCode === 401 || statusCode === 403) {
+          return serveAuthGatePage(request, {
+            errorMessage: 'Your Google session has expired or permissions have changed. Please reconnect to continue viewing your data.',
+            reconnectUrl: `${workerUrl}/api/oauth/google/initiate?provider=gsc&returnUrl=${encodeURIComponent(url.pathname + url.search)}`
+          });
+        }
+        if (statusCode === 404) {
+          return serveAuthGatePage(request, {
+            errorMessage: `The site "${siteUrl}" was not found in your Google Search Console. It may have been removed. Please reconnect to select a different site.`,
+            reconnectUrl: `${workerUrl}/api/oauth/google/initiate?provider=gsc&returnUrl=${encodeURIComponent('/my')}`
+          });
+        }
+      }
+    }
+
+    // ── 3. Fetch GSC data using user's OAuth token ────────────────────
+    const days = parseInt(url.searchParams.get('days') || '90', 10);
+    const endDate = new Date();
+    endDate.setDate(endDate.getDate() - 3); // GSC ~3 day lag
+    const startDate = new Date(endDate);
+    startDate.setDate(startDate.getDate() - days);
+    const startStr = startDate.toISOString().split('T')[0];
+    const endStr = endDate.toISOString().split('T')[0];
+
+    console.log(`[UserCockpit] Fetching GSC data for ${siteUrl}: ${startStr} → ${endStr}`);
+
+    const gscQuery = async (dimensions, rowLimit = 5000) => {
+      const resp = await fetch(
+        'https://www.googleapis.com/webmasters/v3/sites/' +
+          encodeURIComponent(siteUrl) + '/searchAnalytics/query',
+        {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${accessToken}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ startDate: startStr, endDate: endStr, dimensions, rowLimit })
+        }
+      );
+      if (!resp.ok) {
+        console.warn(`[UserCockpit] GSC query ${dimensions.join('×')} failed: ${resp.status}`);
+        return [];
+      }
+      return (await resp.json()).rows || [];
+    };
+
+    // Run the same 9 query sets as the main extractor
+    const [
+      queryPage, queryCountry, queryDevice, queryDate,
+      pageCountry, pageDevice, pageDate,
+      searchAppearance, dailyTotals
+    ] = await Promise.allSettled([
+      gscQuery(['query', 'page'], 5000),
+      gscQuery(['query', 'country'], 5000),
+      gscQuery(['query', 'device'], 10000),
+      gscQuery(['query', 'date'], 10000),
+      gscQuery(['page', 'country'], 5000),
+      gscQuery(['page', 'device'], 5000),
+      gscQuery(['page', 'date'], 10000),
+      gscQuery(['searchAppearance'], 1000),
+      gscQuery(['date'], 500)
+    ]);
+
+    const unwrap = (r) => r.status === 'fulfilled' ? r.value : [];
+
+    // ── 4. Shape into the same GSC data structure ─────────────────────
+    // Parse rows into the format expected by consolidateData / renderCockpit
+    const parseQueryRows = (rows) => {
+      const agg = new Map();
+      for (const row of rows) {
+        const q = row.keys[0];
+        if (!agg.has(q)) agg.set(q, { query: q, clicks: 0, impressions: 0, ctrSum: 0, posSum: 0, count: 0 });
+        const a = agg.get(q);
+        a.clicks += row.clicks; a.impressions += row.impressions;
+        a.ctrSum += row.ctr; a.posSum += row.position; a.count++;
+      }
+      return [...agg.values()].map(a => ({
+        query: a.query, clicks: a.clicks, impressions: a.impressions,
+        ctr: a.count > 0 ? a.ctrSum / a.count : 0,
+        position: a.count > 0 ? a.posSum / a.count : 0
+      }));
+    };
+
+    const parsePageRows = (rows) => {
+      const agg = new Map();
+      for (const row of rows) {
+        const p = row.keys[0];
+        if (!agg.has(p)) agg.set(p, { page: p, clicks: 0, impressions: 0, ctrSum: 0, posSum: 0, count: 0 });
+        const a = agg.get(p);
+        a.clicks += row.clicks; a.impressions += row.impressions;
+        a.ctrSum += row.ctr; a.posSum += row.position; a.count++;
+      }
+      return [...agg.values()].map(a => ({
+        page: a.page, clicks: a.clicks, impressions: a.impressions,
+        ctr: a.count > 0 ? a.ctrSum / a.count : 0,
+        position: a.count > 0 ? a.posSum / a.count : 0
+      }));
+    };
+
+    const parseMultiDim = (rows, dimNames) => rows.map(row => {
+      const obj = { clicks: row.clicks, impressions: row.impressions, ctr: row.ctr, position: row.position };
+      dimNames.forEach((name, i) => { obj[name] = row.keys[i]; });
+      return obj;
+    });
+
+    const parseDailyTotals = (rows) => rows.map(row => ({
+      date: row.keys[0], clicks: row.clicks, impressions: row.impressions,
+      ctr: row.ctr, position: row.position
+    })).sort((a, b) => a.date.localeCompare(b.date));
+
+    const gscData = {
+      timestamp: new Date().toISOString(),
+      date: new Date().toISOString().split('T')[0],
+      period: { startDate: startStr, endDate: endStr },
+      queries: parseQueryRows(unwrap(queryDevice)),
+      pages: parsePageRows(unwrap(pageDevice)),
+      queryPageMap: parseMultiDim(unwrap(queryPage), ['query', 'page']),
+      queryCountryMap: parseMultiDim(unwrap(queryCountry), ['query', 'country']),
+      queryDeviceMap: parseMultiDim(unwrap(queryDevice), ['query', 'device']),
+      queryDateSeries: parseMultiDim(unwrap(queryDate), ['query', 'date']),
+      pageCountryMap: parseMultiDim(unwrap(pageCountry), ['page', 'country']),
+      pageDeviceMap: parseMultiDim(unwrap(pageDevice), ['page', 'device']),
+      pageDateSeries: parseMultiDim(unwrap(pageDate), ['page', 'date']),
+      searchAppearance: parseMultiDim(unwrap(searchAppearance), ['searchAppearance']),
+      dailyTotals: parseDailyTotals(unwrap(dailyTotals)),
+      errors: []
+    };
+
+    // ── 5. Consolidate and render ─────────────────────────────────────
+    const { consolidateData } = await import('../consolidation/consolidator.mjs');
+    const consolidatedData = await consolidateData({ gsc: gscData }, env);
+
+    // Get user identity from OAuth status
+    const status = await oauth.getStatus('gsc');
+    const userEmail = status?.userId || 'User';
+    const siteDomain = siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
+
+    // ── 5b. Cache consolidated data & load AI enrichment from KV ─────
+    // The cockpit should show AI-generated insights (anomalies, recommendations,
+    // trends, etc.) using the PLATFORM AI key — free for all users including trial.
+    // On first visit, these will be null; a background job populates them.
+    // On subsequent visits, cached results are loaded and displayed.
+    const userKvPrefix = `user:${userEmail}`;
+    let aiResult = null, anomalyResults = null, trends = null, clusters = null;
+    let intentAnalysis = null, predictions = null, contentAudit = null;
+    let contentBriefs = null, pageSpeed = null, impactData = null;
+
+    try {
+      // Store fresh consolidated data so background AI can read it
+      await env.KV_ANALYTICS.put(
+        `${userKvPrefix}:latest-consolidated`,
+        JSON.stringify(consolidatedData),
+        { expirationTtl: 86400 * 7 }
+      );
+    } catch (cacheErr) {
+      console.warn('[UserCockpit] Failed to cache consolidated data:', cacheErr.message);
+    }
+
+    // Load any previously-generated AI results from KV
+    try {
+      const [cachedAi, cachedAnomalies, cachedTrends, cachedIntent, cachedPredictions, cachedPageSpeed, cachedImpact] = await Promise.allSettled([
+        env.KV_ANALYTICS.get(`${userKvPrefix}:latest-ai-result`, 'json'),
+        env.KV_ANALYTICS.get(`${userKvPrefix}:latest-anomalies`, 'json'),
+        env.KV_ANALYTICS.get(`${userKvPrefix}:latest-trends`, 'json'),
+        env.KV_ANALYTICS.get(`${userKvPrefix}:latest-intent-analysis`, 'json'),
+        env.KV_ANALYTICS.get(`${userKvPrefix}:latest-predictions`, 'json'),
+        env.KV_ANALYTICS.get(`${userKvPrefix}:latest-pagespeed`, 'json'),
+        env.KV_ANALYTICS.get(`${userKvPrefix}:latest-impact`, 'json'),
+      ]);
+      const v = (r) => r.status === 'fulfilled' ? r.value : null;
+      aiResult = v(cachedAi);
+      anomalyResults = v(cachedAnomalies);
+      trends = v(cachedTrends);
+      intentAnalysis = v(cachedIntent);
+      predictions = v(cachedPredictions);
+      pageSpeed = v(cachedPageSpeed);
+      impactData = v(cachedImpact);
+    } catch (loadErr) {
+      console.warn('[UserCockpit] Failed to load cached AI data:', loadErr.message);
+    }
+
+    // ── 5c. Background AI enrichment using PLATFORM key (free) ───────
+    // Kick off analysis-only workflow in the background so next visit has AI data.
+    // This uses the platform's AI API keys — zero credit cost to the user.
+    // Runs: deep analysis, anomaly detection, basic AI recommendations.
+    if (ctx && ctx.waitUntil && (!aiResult || _isCacheStale(aiResult))) {
+      ctx.waitUntil((async () => {
+        try {
+          console.log(`[UserCockpit] Starting background AI enrichment for ${userEmail}`);
+          const { createAiEngineClient } = await import('../ai/ai-engine-client.mjs');
+          const aiEngine = createAiEngineClient(env);
+          if (!aiEngine?.enabled) {
+            console.log('[UserCockpit] AI engine not configured — skipping enrichment');
+            return;
+          }
+          // Run platform-key analysis steps directly (lighter than full orchestrator)
+          const analysisContext = _buildAnalysisContext(consolidatedData);
+          const aiResponse = await aiEngine.converse(
+            `Analyze this website's search performance data and provide: ` +
+            `1) A one-sentence headline insight, ` +
+            `2) Top 3 actionable recommendations ranked by estimated impact, ` +
+            `3) Any anomalies or concerning trends, ` +
+            `4) Quick wins the site owner can implement today.\n\nData:\n${JSON.stringify(analysisContext, null, 0)}`,
+            { role: 'seo-analyst' }
+          );
+          if (aiResponse?.response) {
+            const enrichedResult = {
+              timestamp: new Date().toISOString(),
+              response: aiResponse.response,
+              source: aiResponse.source || 'platform',
+              model: aiResponse.model || 'platform-ai',
+              summary: _extractHeadline(aiResponse.response),
+              recommendations: _extractRecommendations(aiResponse.response),
+            };
+            await env.KV_ANALYTICS.put(
+              `${userKvPrefix}:latest-ai-result`,
+              JSON.stringify(enrichedResult),
+              { expirationTtl: 86400 * 3 }
+            );
+            console.log(`[UserCockpit] ✓ AI enrichment complete for ${userEmail}`);
+          }
+        } catch (aiErr) {
+          console.warn('[UserCockpit] Background AI enrichment failed (non-fatal):', aiErr.message);
+        }
+      })());
+    }
+
+    const analyticsData = {
+      consolidatedData,
+      opportunities: null,
+      trends,
+      clusters,
+      aiResult,
+      recommendationBatches: aiResult?.recommendations ? [{ recommendations: aiResult.recommendations, generatedAt: aiResult.timestamp }] : [],
+      contentAudit,
+      contentRewrites: null,
+      intentAnalysis,
+      serpAnalysis: null,
+      indexingResults: null,
+      anomalyResults,
+      aiEngineStatus: { enabled: true, source: 'platform' },
+      impactData,
+      predictions,
+      pageSpeed,
+      backlinks: null,
+      contentBriefs,
+      branding: {
+        productName: `${siteDomain} — Visibility Cockpit`,
+      },
+      tenantInfo: {
+        siteId: 'user-oauth',
+        domain: siteDomain,
+        displayName: siteDomain
+      }
+    };
+
+    const { renderCockpit } = await import('../visualization/cockpit/cockpit-renderer.mjs');
+    let html = renderCockpit(analyticsData);
+
+    // ── 6. Load user settings & inject setup status banner ────────────
+    let userSettings = {};
+    try {
+      const raw = await env.KV_ANALYTICS.get(`user-settings:${tenant.siteId}:${userEmail}`, 'json');
+      if (raw) userSettings = raw;
+    } catch {}
+
+    const setupBanner = buildSetupStatusBanner(workerUrl, siteUrl, userEmail, {
+      gsc: true,
+      bing: !!userSettings.bingApiKey,
+      cloudflare: !!(userSettings.cloudflareToken && userSettings.cloudflareZoneId),
+      ai: !!userSettings.aiApiKey,
+      pageSpeed: !!userSettings.pageSpeedApiKey,
+      contentAudit: false  // Requires site crawl — future feature
+    });
+
+    // ── 7. Check subscription & credit balance ──────────────────────
+    const subStatus = await checkSubscriptionStatus(env, userEmail);
+    const creditBadge = buildCreditBadge(workerUrl, siteUrl, subStatus);
+
+    // Inject right after </header>
+    html = html.replace('</header>', '</header>' + setupBanner + creditBadge);
+
+    // ── 7b. Inject support footer & upgrade moments ─────────────────
+    const supportFooter = buildSupportFooter(workerUrl, siteUrl);
+    const upgradeNudge = buildUpgradeNudge(workerUrl, siteUrl, subStatus);
+    html = html.replace('</body>', supportFooter + upgradeNudge + '</body>');
+
+    // ── 8. Swap "Sign Up" button → "Log Out" for authenticated users ──
+    html = html.replace(
+      /(<a[^>]*class="icon-btn mysite-btn"[^>]*>)<span class="btn-icon">[^<]*<\/span><span class="btn-label">Sign Up<\/span><\/a>/,
+      `<a href="/my/logout" class="icon-btn mysite-btn" title="Log out" aria-label="Log Out" style="background:linear-gradient(135deg,var(--accent),#8b5cf6);color:#fff;border-color:transparent;"><span class="btn-icon">↪</span><span class="btn-label">Log Out</span></a>`
+    );
+    // Same for mobile footer nav
+    html = html.replace(
+      /(<a[^>]*class="nav-tab mysite-footer-tab"[^>]*>)\s*<span[^>]*>[^<]*<\/span>\s*<span class="nav-label">Sign Up<\/span>\s*<\/a>/,
+      `<a href="/my/logout" class="nav-tab mysite-footer-tab" style="text-decoration:none; background:var(--bg-card); color:var(--text-secondary); border-radius:8px; border:1px solid var(--border);">
+      <span class="nav-icon" aria-hidden="true">↪</span>
+      <span class="nav-label">Log Out</span>
+    </a>`
+    );
+
+    return new Response(html, {
+      headers: {
+        'Content-Type': 'text/html',
+        'Cache-Control': 'private, no-cache'
+      }
+    });
+
+  } catch (error) {
+    console.error('[UserCockpit] Error:', error);
+    return serveAuthGatePage(request, { errorMessage: `Something went wrong: ${error.message}` });
+  }
+}
+
+
+/**
+ * Build a setup status banner showing connected/missing data sources.
+ * Injected post-render into the cockpit HTML.
+ */
+function buildSetupStatusBanner(workerUrl, siteUrl, userEmail, sources) {
+  const items = [
+    { key: 'gsc', label: 'Google Search Console', icon: '🔍', connected: sources.gsc },
+    { key: 'bing', label: 'Bing Webmaster Tools', icon: '🔎', connected: sources.bing },
+    { key: 'cloudflare', label: 'Cloudflare Analytics', icon: '☁️', connected: sources.cloudflare },
+    { key: 'ai', label: 'AI Engine', icon: '🤖', connected: sources.ai },
+    { key: 'pageSpeed', label: 'PageSpeed Insights', icon: '⚡', connected: sources.pageSpeed },
+    { key: 'contentAudit', label: 'Content Audit', icon: '📝', connected: sources.contentAudit }
+  ];
+
+  const connectedCount = items.filter(i => i.connected).length;
+  const totalCount = items.length;
+  const allConnected = connectedCount === totalCount;
+  const pct = Math.round((connectedCount / totalCount) * 100);
+
+  const pillsHtml = items.map(i => {
+    const cls = i.connected ? 'setup-pill connected' : 'setup-pill missing';
+    const dot = i.connected ? '✓' : '○';
+    return `<span class="${cls}">${dot} ${i.label}</span>`;
+  }).join('');
+
+  // If all connected, show a slim success bar; otherwise show the guidance banner
+  if (allConnected) return '';
+
+  return `
+<div id="setup-status-banner" style="
+  background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+  border-bottom: 1px solid #334155;
+  padding: 0.75rem 1.5rem;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  position: relative;
+  z-index: 90;
+">
+  <div style="max-width:1400px; margin:0 auto; display:flex; align-items:center; gap:1rem; flex-wrap:wrap;">
+    <!-- Progress ring -->
+    <div style="flex-shrink:0; position:relative; width:40px; height:40px;">
+      <svg width="40" height="40" viewBox="0 0 40 40">
+        <circle cx="20" cy="20" r="16" fill="none" stroke="#334155" stroke-width="3" />
+        <circle cx="20" cy="20" r="16" fill="none" stroke="${pct >= 50 ? '#3b82f6' : '#f59e0b'}" stroke-width="3"
+          stroke-dasharray="${pct} ${100 - pct}" stroke-dashoffset="25" stroke-linecap="round"
+          transform="rotate(-90 20 20)" />
+      </svg>
+      <span style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:0.65rem; font-weight:700; color:#e2e8f0;">${connectedCount}/${totalCount}</span>
+    </div>
+
+    <!-- Status text -->
+    <div style="flex:1; min-width:200px;">
+      <div style="font-size:0.85rem; font-weight:600; color:#f8fafc; margin-bottom:0.25rem;">
+        Data Sources: ${connectedCount} of ${totalCount} connected
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:0.35rem;">
+        ${pillsHtml}
+      </div>
+    </div>
+
+    <!-- Settings link -->
+    <a href="${workerUrl}/my/settings?site=${encodeURIComponent(siteUrl)}" style="
+      flex-shrink:0; display:inline-flex; align-items:center; gap:0.4rem;
+      background:#3b82f6; color:#fff; padding:0.5rem 1rem; border-radius:8px;
+      font-size:0.85rem; font-weight:600; text-decoration:none; transition:all 0.2s;
+    " onmouseover="this.style.background='#2563eb'" onmouseout="this.style.background='#3b82f6'">
+      ⚙️ Setup Sources
+    </a>
+
+    <!-- Billing link -->
+    <a href="${workerUrl}/my/billing?site=${encodeURIComponent(siteUrl)}" style="
+      flex-shrink:0; display:inline-flex; align-items:center; gap:0.4rem;
+      background:linear-gradient(135deg,#8b5cf6,#3b82f6); color:#fff; padding:0.5rem 1rem; border-radius:8px;
+      font-size:0.85rem; font-weight:600; text-decoration:none; transition:all 0.2s;
+    " onmouseover="this.style.opacity='0.9'" onmouseout="this.style.opacity='1'">
+      &#x1F9E0; AI Credits &amp; Billing
+    </a>
+
+    <!-- Dismiss -->
+    <button onclick="this.closest('#setup-status-banner').style.display='none'" style="
+      background:none; border:none; color:#64748b; font-size:1.2rem; cursor:pointer; padding:0.25rem;
+      line-height:1;
+    " title="Dismiss">&times;</button>
+  </div>
+</div>
+<style>
+  .setup-pill { display:inline-flex; align-items:center; gap:0.2rem; padding:0.15rem 0.5rem; border-radius:99px; font-size:0.7rem; font-weight:500; }
+  .setup-pill.connected { background:#064e3b; color:#6ee7b7; }
+  .setup-pill.missing { background:#451a03; color:#fbbf24; }
+</style>`;
+}
+
+
+/**
+ * Build a credit balance + plan status badge bar.
+ * Shown below the setup banner in the cockpit.
+ */
+function buildCreditBadge(workerUrl, siteUrl, subStatus) {
+  const credits = subStatus.credits || 0;
+  const plan = subStatus.plan || 'free';
+  const active = subStatus.active;
+  const remainingDays = subStatus.remainingDays || 0;
+  const sp = siteUrl ? `?site=${encodeURIComponent(siteUrl)}` : '';
+
+  // Determine urgency colours
+  const isLow = credits > 0 && credits <= 5;
+  const isExpiring = active && remainingDays > 0 && remainingDays <= 3;
+  const creditColor = credits === 0 ? '#ef4444' : isLow ? '#f59e0b' : '#3b82f6';
+  const planLabel = plan === 'trial' ? 'Trial' : plan === 'base' ? 'Pro' : plan === 'expired' ? 'Expired' : 'Free';
+  const planColor = active ? '#10b981' : plan === 'expired' ? '#f59e0b' : '#64748b';
+
+  // Warning messages
+  let warningHtml = '';
+  if (credits === 0 && active) {
+    warningHtml = `<span style="color:#ef4444; font-size:0.75rem; font-weight:500;">⚠ No AI credits — <a href="${workerUrl}/my/billing${sp}" style="color:#3b82f6;text-decoration:underline;">top up</a></span>`;
+  } else if (isLow) {
+    warningHtml = `<span style="color:#f59e0b; font-size:0.75rem;">⚠ Low credits — <a href="${workerUrl}/my/billing${sp}" style="color:#3b82f6;text-decoration:underline;">top up</a></span>`;
+  }
+  if (isExpiring) {
+    warningHtml += `<span style="color:#f59e0b; font-size:0.75rem; margin-left:0.5rem;">⏰ ${remainingDays}d remaining — <a href="${workerUrl}/my/billing${sp}" style="color:#3b82f6;text-decoration:underline;">renew</a></span>`;
+  }
+  if (!active && plan !== 'free') {
+    warningHtml = `<span style="color:#f59e0b; font-size:0.75rem;">Plan expired — <a href="${workerUrl}/my/billing${sp}" style="color:#3b82f6;text-decoration:underline;">reactivate</a></span>`;
+  }
+
+  return `
+<div id="credit-status-bar" style="
+  background:#0f172a; border-bottom:1px solid #1e293b;
+  padding:0.4rem 1.5rem;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size:0.8rem; color:#94a3b8;
+  display:flex; align-items:center; gap:1rem; flex-wrap:wrap;
+  justify-content:space-between;
+">
+  <div style="display:flex; align-items:center; gap:1rem; flex-wrap:wrap;">
+    <!-- Plan badge -->
+    <span style="display:inline-flex; align-items:center; gap:0.3rem; padding:0.15rem 0.5rem; border-radius:6px; background:${planColor}22; color:${planColor}; font-weight:600; font-size:0.7rem; letter-spacing:0.3px; text-transform:uppercase;">
+      ${planLabel}${active && remainingDays > 0 ? ` &bull; ${remainingDays}d` : ''}
+    </span>
+
+    <!-- Credit balance -->
+    <a href="${workerUrl}/my/billing${sp}" style="display:inline-flex; align-items:center; gap:0.35rem; color:${creditColor}; text-decoration:none; font-weight:600; transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
+      &#x1F9E0; ${credits} credit${credits !== 1 ? 's' : ''}
+    </a>
+
+    ${warningHtml}
+  </div>
+
+  <a href="${workerUrl}/my/billing${sp}" style="color:#64748b; font-size:0.75rem; text-decoration:none; transition:color 0.2s;" onmouseover="this.style.color='#e2e8f0'" onmouseout="this.style.color='#64748b'">
+    Manage billing &rarr;
+  </a>
+</div>`;
+}
+
+
+/**
+ * Build a slim support & community footer bar for the cockpit.
+ * Shown at the bottom of the page with X, docs, support, and feedback links.
+ */
+function buildSupportFooter(workerUrl, siteUrl) {
+  const sp = siteUrl ? `?site=${encodeURIComponent(siteUrl)}` : '';
+  return `
+<div id="cockpit-support-footer" style="
+  background:#0c1222; border-top:1px solid #1e293b;
+  padding:12px 1.5rem;
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+  font-size:0.75rem; color:#64748b;
+  display:flex; align-items:center; justify-content:center;
+  gap:1.5rem; flex-wrap:wrap;
+">
+  <span style="font-weight:600;color:#94a3b8;">Need help?</span>
+  <a href="https://docs.clodo.dev" target="_blank" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
+    📚 Docs
+  </a>
+  <a href="mailto:support@clodo.dev" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
+    📧 Support
+  </a>
+  <a href="https://x.com/AskClodo" target="_blank" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
+    𝕏 @AskClodo
+  </a>
+  <a href="mailto:feedback@clodo.dev?subject=Cockpit%20Feedback" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
+    💬 Feedback
+  </a>
+  <a href="${workerUrl}/my/settings${sp}" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
+    ⚙️ Settings
+  </a>
+</div>`;
+}
+
+
+/**
+ * Build contextual upgrade nudge based on user's plan/credit status.
+ * Shows a floating prompt when credits are low, trial is expiring, or plan is free/expired.
+ */
+function buildUpgradeNudge(workerUrl, siteUrl, subStatus) {
+  const credits = subStatus.credits || 0;
+  const plan = subStatus.plan || 'free';
+  const active = subStatus.active;
+  const remainingDays = subStatus.remainingDays || 0;
+  const sp = siteUrl ? `?site=${encodeURIComponent(siteUrl)}` : '';
+  const billingUrl = `${workerUrl}/my/billing${sp}`;
+
+  let nudgeHtml = '';
+  let nudgeBg = '';
+  let nudgeIcon = '';
+
+  if (!active && plan === 'expired') {
+    nudgeIcon = '⏰';
+    nudgeBg = 'linear-gradient(135deg, #dc2626, #b91c1c)';
+    nudgeHtml = `Your plan has expired. <a href="${billingUrl}" style="color:#fff;text-decoration:underline;font-weight:700;">Reactivate now</a> to keep your data.`;
+  } else if (active && plan === 'trial' && remainingDays <= 3) {
+    nudgeIcon = '⏰';
+    nudgeBg = 'linear-gradient(135deg, #f59e0b, #d97706)';
+    nudgeHtml = `${remainingDays} day${remainingDays !== 1 ? 's' : ''} left on trial. <a href="${billingUrl}" style="color:#fff;text-decoration:underline;font-weight:700;">Upgrade to Pro</a> — from $5/mo.`;
+  } else if (active && credits === 0) {
+    nudgeIcon = '🧠';
+    nudgeBg = 'linear-gradient(135deg, #f59e0b, #d97706)';
+    nudgeHtml = `AI credits depleted. <a href="${billingUrl}" style="color:#fff;text-decoration:underline;font-weight:700;">Top up</a> to keep using AI features.`;
+  } else if (active && credits > 0 && credits <= 3) {
+    nudgeIcon = '🧠';
+    nudgeBg = 'linear-gradient(135deg, #3b82f6, #6366f1)';
+    nudgeHtml = `${credits} AI credit${credits !== 1 ? 's' : ''} remaining. <a href="${billingUrl}" style="color:#fff;text-decoration:underline;font-weight:700;">Top up</a> before they run out.`;
+  } else {
+    return ''; // No nudge needed
+  }
+
+  return `
+<div id="upgrade-nudge" style="
+  position:fixed; bottom:16px; right:16px; z-index:1000;
+  max-width:380px; background:${nudgeBg};
+  border-radius:14px; padding:14px 18px;
+  box-shadow:0 8px 32px rgba(0,0,0,0.4);
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+  font-size:0.85rem; color:#fff; line-height:1.5;
+  display:flex; align-items:flex-start; gap:10px;
+  animation:nudgeSlideIn 0.4s ease-out;
+">
+  <span style="font-size:1.4rem;flex-shrink:0;margin-top:2px;">${nudgeIcon}</span>
+  <div style="flex:1;">${nudgeHtml}</div>
+  <button onclick="this.closest('#upgrade-nudge').style.display='none'" style="
+    background:rgba(255,255,255,0.2);border:none;color:#fff;cursor:pointer;
+    border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;
+    font-size:14px;flex-shrink:0;transition:background 0.2s;
+  " onmouseover="this.style.background='rgba(255,255,255,0.3)'" onmouseout="this.style.background='rgba(255,255,255,0.2)'">&times;</button>
+</div>
+<style>
+  @keyframes nudgeSlideIn {
+    from { transform:translateY(20px) scale(0.95); opacity:0; }
+    to { transform:translateY(0) scale(1); opacity:1; }
+  }
+  @media(max-width:600px) {
+    #upgrade-nudge { bottom:70px; right:8px; left:8px; max-width:none; }
+  }
+</style>`;
+}
+
+
+/**
+ * Handle GET /my/settings — User setup/configuration page
+ */
+async function handleUserSettings(request, env, tenant) {
+  try {
+    const sessionUser = await getSessionUser(request, env);
+    if (!sessionUser) return serveAuthGatePage(request);
+
+    const userTenant = { ...tenant, siteId: userSiteId(sessionUser.email) };
+    const { OAuthIntegration } = await import('../oauth/oauth-integration.mjs');
+    const oauth = new OAuthIntegration(env, userTenant);
+
+    let accessToken;
+    try { accessToken = await oauth.getAccessToken('gsc'); } catch { accessToken = null; }
+    if (!accessToken) return serveAuthGatePage(request);
+
+    const userEmail = sessionUser.email;
+
+    const url = new URL(request.url);
+    const siteUrl = url.searchParams.get('site') || '';
+    const siteDomain = siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '') || 'your site';
+    const workerUrl = url.origin;
+
+    // Load saved user settings from KV if they exist
+    let userSettings = {};
+    try {
+      const raw = await env.KV_ANALYTICS.get(`user-settings:${tenant.siteId}:${userEmail}`, 'json');
+      if (raw) userSettings = raw;
+    } catch {}
+
+    const html = buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, userSettings);
+    return new Response(html, {
+      headers: { 'Content-Type': 'text/html', 'Cache-Control': 'private, no-cache' }
+    });
+  } catch (error) {
+    console.error('[UserSettings] Error:', error);
+    return serveAuthGatePage(request, { errorMessage: `Settings error: ${error.message}` });
+  }
+}
+
+
+/**
+ * Handle POST /my/settings — Save user configuration
+ */
+async function handleSaveUserSettings(request, env, tenant) {
+  try {
+    const sessionUser = await getSessionUser(request, env);
+    if (!sessionUser) {
+      return new Response(JSON.stringify({ error: 'Not authenticated' }), {
+        status: 401, headers: { 'Content-Type': 'application/json' }
+      });
+    }
+    const userEmail = sessionUser.email;
+    const body = await request.json();
+
+    // Save settings to KV (scoped to user)
+    await env.KV_ANALYTICS.put(
+      `user-settings:${tenant.siteId}:${userEmail}`,
+      JSON.stringify({
+        ...body,
+        updatedAt: new Date().toISOString()
+      }),
+      { expirationTtl: 365 * 24 * 60 * 60 } // 1 year
+    );
+
+    // Persist email preferences separately for the lifecycle system
+    if (body.emailPrefs) {
+      await env.KV_ANALYTICS.put(
+        `email-prefs:${userEmail}`,
+        JSON.stringify({
+          lifecycle: body.emailPrefs.lifecycle !== false,
+          productUpdates: body.emailPrefs.productUpdates !== false,
+          seoTips: body.emailPrefs.seoTips !== false,
+          creditAlerts: body.emailPrefs.creditAlerts !== false,
+          allEmails: body.emailPrefs.lifecycle !== false || body.emailPrefs.productUpdates !== false,
+          updatedAt: new Date().toISOString(),
+        }),
+        { expirationTtl: 365 * 24 * 60 * 60 }
+      );
+    }
+
+    // If schedule settings changed, write a tenant-level schedule override
+    // so the cron handler can pick it up without reading per-user settings.
+    if (body.timezone || body.reportHour !== undefined) {
+      const scheduleOverride = {
+        timezone: body.timezone || 'UTC',
+        dailyCron: `0 ${body.reportHour ?? 9} * * *`,
+        updatedBy: userEmail,
+        updatedAt: new Date().toISOString()
+      };
+      await env.KV_ANALYTICS.put(
+        `schedule-override:${tenant.siteId}`,
+        JSON.stringify(scheduleOverride),
+        { expirationTtl: 365 * 24 * 60 * 60 }
+      );
+      console.log(`[UserSettings] Schedule override saved: ${scheduleOverride.timezone} @ hour ${body.reportHour ?? 9}`);
+    }
+
+    return new Response(JSON.stringify({ success: true }), {
+      headers: { 'Content-Type': 'application/json' }
+    });
+  } catch (error) {
+    console.error('[UserSettings] Save error:', error);
+    return new Response(JSON.stringify({ error: error.message }), {
+      status: 500, headers: { 'Content-Type': 'application/json' }
+    });
+  }
+}
+
+
+/**
+ * Build timezone <option> list for the settings page.
+ * Covers major IANA zones grouped by region.
+ */
+function _buildTimezoneOptions(selected) {
+  const zones = [
+    'UTC',
+    'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles',
+    'America/Toronto', 'America/Vancouver', 'America/Sao_Paulo', 'America/Mexico_City',
+    'Europe/London', 'Europe/Paris', 'Europe/Berlin', 'Europe/Moscow', 'Europe/Istanbul',
+    'Asia/Kolkata', 'Asia/Dubai', 'Asia/Singapore', 'Asia/Tokyo', 'Asia/Shanghai',
+    'Asia/Seoul', 'Asia/Jakarta', 'Asia/Bangkok', 'Asia/Karachi', 'Asia/Dhaka',
+    'Australia/Sydney', 'Australia/Melbourne', 'Pacific/Auckland',
+    'Africa/Lagos', 'Africa/Cairo', 'Africa/Johannesburg',
+  ];
+  return zones.map(tz => {
+    const sel = tz === selected ? ' selected' : '';
+    const label = tz.replace(/_/g, ' ').replace('/', ' / ');
+    return `<option value="${tz}"${sel}>${label}</option>`;
+  }).join('');
+}
+
+
+/**
+ * Build the full settings/configuration page HTML
+ */
+function buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, settings) {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Settings — ${escapeHtml(siteDomain)} — Visibility Cockpit</title>
+  <style>
+    :root { --bg: #0f172a; --bg-card: #1e293b; --bg-hover: #334155; --border: #334155; --text: #e2e8f0; --text-muted: #94a3b8; --accent: #3b82f6; --success: #10b981; --warning: #f59e0b; --danger: #ef4444; }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
+    .topbar { background:var(--bg-card); border-bottom:1px solid var(--border); padding:0.75rem 1.5rem; display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:100; }
+    .topbar-left { display:flex; align-items:center; gap:0.75rem; }
+    .topbar-left a { color:var(--text-muted); text-decoration:none; font-size:0.9rem; display:flex; align-items:center; gap:0.4rem; transition:color 0.2s; }
+    .topbar-left a:hover { color:var(--text); }
+    .topbar-title { font-size:1.1rem; font-weight:700; color:var(--text); }
+    .topbar-user { font-size:0.85rem; color:var(--text-muted); }
+    .container { max-width:800px; margin:0 auto; padding:2rem 1.5rem; }
+    h2 { font-size:1.25rem; margin-bottom:1.5rem; color:var(--text); display:flex; align-items:center; gap:0.5rem; }
+    .section { background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:1.5rem; margin-bottom:1.5rem; }
+    .section-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem; }
+    .section-title { font-size:1rem; font-weight:600; display:flex; align-items:center; gap:0.5rem; }
+    .badge { display:inline-flex; align-items:center; padding:0.2rem 0.6rem; border-radius:99px; font-size:0.7rem; font-weight:600; }
+    .badge.on { background:#064e3b; color:#6ee7b7; }
+    .badge.off { background:#451a03; color:#fbbf24; }
+    .source-desc { font-size:0.85rem; color:var(--text-muted); margin-bottom:1rem; line-height:1.5; }
+    .source-impact { font-size:0.8rem; padding:0.75rem; background:rgba(59,130,246,0.1); border:1px solid rgba(59,130,246,0.2); border-radius:8px; margin-bottom:1rem; }
+    .source-impact strong { color:var(--accent); }
+    .field-group { margin-bottom:1rem; }
+    .field-group label { display:block; font-size:0.85rem; font-weight:500; margin-bottom:0.4rem; color:var(--text); }
+    .field-group input, .field-group select { width:100%; padding:0.6rem 0.75rem; background:var(--bg); border:1px solid var(--border); border-radius:8px; color:var(--text); font-size:0.9rem; outline:none; transition:border 0.2s; }
+    .field-group input:focus, .field-group select:focus { border-color:var(--accent); }
+    .field-group .hint { font-size:0.75rem; color:var(--text-muted); margin-top:0.3rem; }
+    .actions { display:flex; gap:0.75rem; margin-top:1rem; }
+    .btn { padding:0.6rem 1.25rem; border-radius:8px; font-size:0.85rem; font-weight:600; cursor:pointer; transition:all 0.2s; border:none; display:inline-flex; align-items:center; gap:0.4rem; }
+    .btn-primary { background:var(--accent); color:#fff; }
+    .btn-primary:hover { background:#2563eb; }
+    .btn-outline { background:transparent; color:var(--text-muted); border:1px solid var(--border); }
+    .btn-outline:hover {  border-color:var(--text-muted); color:var(--text); }
+    .btn-danger { background:transparent; color:var(--danger); border:1px solid rgba(239,68,68,0.3); }
+    .btn-danger:hover { background:rgba(239,68,68,0.1); }
+    .toast { position:fixed; bottom:2rem; right:2rem; background:var(--success); color:#fff; padding:0.75rem 1.25rem; border-radius:10px; font-size:0.9rem; font-weight:500; opacity:0; transform:translateY(10px); transition:all 0.3s; z-index:999; pointer-events:none; }
+    .toast.show { opacity:1; transform:translateY(0); }
+    .overview-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:1rem; margin-bottom:1.5rem; }
+    .overview-card { background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:1rem; text-align:center; }
+    .overview-card .icon { font-size:1.5rem; margin-bottom:0.35rem; }
+    .overview-card .label { font-size:0.8rem; color:var(--text-muted); margin-bottom:0.2rem; }
+    .overview-card .status { font-size:0.85rem; font-weight:600; }
+    .overview-card .status.on { color:var(--success); }
+    .overview-card .status.off { color:var(--warning); }
+    .data-note { font-size:0.8rem; color:var(--text-muted); padding:1rem; background:var(--bg); border-radius:8px; line-height:1.6; border-left:3px solid var(--accent); }
+    @media(max-width:600px) { .container { padding:1rem; } .overview-grid { grid-template-columns:1fr 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-left">
+      <a href="${workerUrl}/my${siteUrl ? '?site=' + encodeURIComponent(siteUrl) : ''}">← Back to Cockpit</a>
+      <span style="color:#334155">|</span>
+      <span class="topbar-title">⚙️ Settings</span>
+    </div>
+    <span class="topbar-user">👤 ${escapeHtml(userEmail)}</span>
+  </div>
+
+  <div class="container">
+    <h2>📊 Data Source Configuration</h2>
+    <p style="color:var(--text-muted); margin-bottom:1.5rem; font-size:0.9rem;">
+      The more data sources you connect, the richer your Cockpit insights become.
+      Each source unlocks specific sections of the dashboard.
+    </p>
+
+    <!-- Overview Grid -->
+    <div class="overview-grid">
+      <div class="overview-card">
+        <div class="icon">🔍</div>
+        <div class="label">Search Console</div>
+        <div class="status on">✓ Connected</div>
+      </div>
+      <div class="overview-card">
+        <div class="icon">☁️</div>
+        <div class="label">Cloudflare</div>
+        <div class="status off">Not configured</div>
+      </div>
+      <div class="overview-card">
+        <div class="icon">🤖</div>
+        <div class="label">AI Engine</div>
+        <div class="status off">Not configured</div>
+      </div>
+      <div class="overview-card">
+        <div class="icon">⚡</div>
+        <div class="label">PageSpeed</div>
+        <div class="status off">Not configured</div>
+      </div>
+      <div class="overview-card">
+        <div class="icon">🔎</div>
+        <div class="label">Bing Webmaster</div>
+        <div class="status off">Not configured</div>
+      </div>
+      <div class="overview-card">
+        <div class="icon">📝</div>
+        <div class="label">Content Audit</div>
+        <div class="status off">Not configured</div>
+      </div>
+    </div>
+
+    <!-- GSC Section (Connected) -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-title">🔍 Google Search Console</span>
+        <span class="badge on">✓ Connected</span>
+      </div>
+      <div class="source-desc">
+        Your primary data source. Provides keyword rankings, impressions, clicks, CTR, and position data for your site.
+      </div>
+      <div style="display:flex; gap:1rem; flex-wrap:wrap;">
+        <div style="flex:1; min-width:150px;">
+          <div style="font-size:0.8rem; color:var(--text-muted);">Site</div>
+          <div style="font-size:0.95rem; font-weight:500;">${escapeHtml(siteDomain)}</div>
+        </div>
+        <div style="flex:1; min-width:150px;">
+          <div style="font-size:0.8rem; color:var(--text-muted);">Account</div>
+          <div style="font-size:0.95rem; font-weight:500;">${escapeHtml(userEmail)}</div>
+        </div>
+      </div>
+      <div class="source-impact" style="margin-top:1rem;">
+        <strong>Unlocks:</strong> Pulse KPIs, keyword trends, position tracking, top queries, top pages, device breakdown, geo breakdown, daily trend charts.
+      </div>
+      <div class="actions">
+        <a href="${workerUrl}/my${siteUrl ? '?site=' + encodeURIComponent(siteUrl) : ''}" class="btn btn-outline">View Cockpit</a>
+        <button class="btn btn-danger" onclick="if(confirm('Disconnect your Google account?')) { fetch('${workerUrl}/api/oauth/google/disconnect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({provider:'gsc'})}).then(()=>window.location.href='${workerUrl}/my') }">Disconnect</button>
+      </div>
+    </div>
+
+    <!-- Cloudflare Section -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-title">☁️ Cloudflare Analytics</span>
+        <span class="badge off">Not configured</span>
+      </div>
+      <div class="source-desc">
+        Adds direct visitor counts, page views, cache metrics, and country-level traffic data that GSC doesn't provide.
+      </div>
+      <div class="source-impact">
+        <strong>Unlocks:</strong> Direct Visitors KPI, page view counts, cache hit rate, Cloudflare-sourced geo breakdown, richer daily trends.
+      </div>
+      <div class="field-group">
+        <label>Cloudflare API Token</label>
+        <input type="password" id="cf-token" placeholder="Your Cloudflare API token" value="${escapeHtml(settings.cloudflareToken || '')}" />
+        <div class="hint">Create a token with <em>Analytics Read</em> permission at <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" style="color:var(--accent)">dash.cloudflare.com</a></div>
+      </div>
+      <div class="field-group">
+        <label>Zone ID</label>
+        <input type="text" id="cf-zone" placeholder="Your Cloudflare Zone ID" value="${escapeHtml(settings.cloudflareZoneId || '')}" />
+        <div class="hint">Found on your domain's Overview page in Cloudflare Dashboard</div>
+      </div>
+    </div>
+
+    <!-- AI Engine Section -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-title">🤖 AI Engine</span>
+        <span class="badge off">Not configured</span>
+      </div>
+      <div class="source-desc">
+        Enables AI-powered features: conversational chat about your data, content rewrite suggestions, SEO forecasts, and schema markup generation.
+      </div>
+      <div class="source-impact">
+        <strong>Unlocks:</strong> AI tab (chat, rewrites, forecasts), AI-generated recommendations in Action tab, predictive insights in Pulse.
+      </div>
+      <div class="data-note">
+        The AI Engine is a separate service. Contact the administrator to get access, or provide your own OpenAI-compatible API key below.
+      </div>
+      <div class="field-group" style="margin-top:1rem;">
+        <label>AI API Key (OpenAI-compatible)</label>
+        <input type="password" id="ai-key" placeholder="sk-..." value="${escapeHtml(settings.aiApiKey || '')}" />
+        <div class="hint">Optional. If blank, the system's built-in AI engine will be used (when available).</div>
+      </div>
+    </div>
+
+    <!-- PageSpeed Section -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-title">⚡ PageSpeed Insights</span>
+        <span class="badge off">Not configured</span>
+      </div>
+      <div class="source-desc">
+        Runs Google's PageSpeed Insights on your pages to measure Core Web Vitals (LCP, FID, CLS) and provide speed optimization suggestions.
+      </div>
+      <div class="source-impact">
+        <strong>Unlocks:</strong> Health Score (CWV component), Speed Score KPI, PageSpeed history trends, Core Web Vitals card in Explore.
+      </div>
+      <div class="field-group">
+        <label>PageSpeed API Key</label>
+        <input type="text" id="psi-key" placeholder="AIzaSy..." value="${escapeHtml(settings.pageSpeedApiKey || '')}" />
+        <div class="hint">Get a free key from <a href="https://developers.google.com/speed/docs/insights/v5/get-started" target="_blank" style="color:var(--accent)">Google Developers Console</a></div>
+      </div>
+    </div>
+
+    <!-- Bing Section -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-title">🔎 Bing Webmaster Tools</span>
+        <span class="badge off">Not configured</span>
+      </div>
+      <div class="source-desc">
+        Adds Bing search data which is merged with Google's to give a complete picture of your organic search visibility.
+      </div>
+      <div class="source-impact">
+        <strong>Unlocks:</strong> Bing keyword data merged into queries, broader search visibility picture, Bing-specific ranking insights.
+      </div>
+      <div class="field-group">
+        <label>Bing API Key</label>
+        <input type="password" id="bing-key" placeholder="Your Bing Webmaster API key" value="${escapeHtml(settings.bingApiKey || '')}" />
+        <div class="hint">Get your key from <a href="https://www.bing.com/webmasters" target="_blank" style="color:var(--accent)">Bing Webmaster Tools</a> → API Access</div>
+      </div>
+    </div>
+
+    <!-- Schedule & Timezone Section -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-title">🕐 Report Schedule</span>
+        <span class="badge ${settings.timezone ? 'on' : 'off'}">${settings.timezone ? escapeHtml(settings.timezone) : 'UTC (default)'}</span>
+      </div>
+      <div class="source-desc">
+        Choose when you receive your daily analytics report. The system runs your pipeline at the selected hour in your timezone.
+      </div>
+      <div class="field-group">
+        <label>Timezone</label>
+        <select id="sched-tz">
+          ${_buildTimezoneOptions(settings.timezone || 'UTC')}
+        </select>
+        <div class="hint">Your daily report runs at the hour below, in this timezone.</div>
+      </div>
+      <div class="field-group">
+        <label>Report Hour (0–23)</label>
+        <select id="sched-hour">
+          ${Array.from({length:24}, (_,h) => {
+            const selected = h === (settings.reportHour ?? 9) ? 'selected' : '';
+            const label = h === 0 ? '12 AM (midnight)' : h < 12 ? h + ' AM' : h === 12 ? '12 PM (noon)' : (h-12) + ' PM';
+            return '<option value="' + h + '" ' + selected + '>' + label + '</option>';
+          }).join('')}
+        </select>
+        <div class="hint">Default: 9 AM. Your daily SEO report will be generated and emailed at this hour.</div>
+      </div>
+    </div>
+
+    <!-- Email Preferences Section -->
+    <div class="section" id="email-prefs">
+      <div class="section-header">
+        <span class="section-title">📧 Email Preferences</span>
+        <span class="badge on">Manage</span>
+      </div>
+      <div class="source-desc">
+        Choose which emails you'd like to receive. We respect your inbox.
+      </div>
+      <div style="display:flex; flex-direction:column; gap:0.75rem;">
+        <label style="display:flex; align-items:center; gap:0.75rem; padding:0.75rem; background:var(--bg); border:1px solid var(--border); border-radius:8px; cursor:pointer; transition:border-color 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
+          <input type="checkbox" id="pref-lifecycle" ${(settings.emailPrefs?.lifecycle !== false) ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--accent);cursor:pointer;" />
+          <div>
+            <div style="font-weight:600;font-size:0.9rem;color:var(--text);">🚀 Onboarding & Lifecycle</div>
+            <div style="font-size:0.8rem;color:var(--text-muted);">Welcome email, quick-start tips, weekly recaps, trial reminders</div>
+          </div>
+        </label>
+        <label style="display:flex; align-items:center; gap:0.75rem; padding:0.75rem; background:var(--bg); border:1px solid var(--border); border-radius:8px; cursor:pointer; transition:border-color 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
+          <input type="checkbox" id="pref-product" ${(settings.emailPrefs?.productUpdates !== false) ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--accent);cursor:pointer;" />
+          <div>
+            <div style="font-weight:600;font-size:0.9rem;color:var(--text);">📦 Product Updates</div>
+            <div style="font-size:0.8rem;color:var(--text-muted);">New features, improvements, and changelog highlights</div>
+          </div>
+        </label>
+        <label style="display:flex; align-items:center; gap:0.75rem; padding:0.75rem; background:var(--bg); border:1px solid var(--border); border-radius:8px; cursor:pointer; transition:border-color 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
+          <input type="checkbox" id="pref-seo" ${(settings.emailPrefs?.seoTips !== false) ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--accent);cursor:pointer;" />
+          <div>
+            <div style="font-weight:600;font-size:0.9rem;color:var(--text);">💡 SEO Tips & Insights</div>
+            <div style="font-size:0.8rem;color:var(--text-muted);">Actionable SEO advice tailored to your site data</div>
+          </div>
+        </label>
+        <label style="display:flex; align-items:center; gap:0.75rem; padding:0.75rem; background:var(--bg); border:1px solid var(--border); border-radius:8px; cursor:pointer; transition:border-color 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
+          <input type="checkbox" id="pref-credits" ${(settings.emailPrefs?.creditAlerts !== false) ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--accent);cursor:pointer;" />
+          <div>
+            <div style="font-weight:600;font-size:0.9rem;color:var(--text);">🧠 Credit & Billing Alerts</div>
+            <div style="font-size:0.8rem;color:var(--text-muted);">Low credit warnings, trial expiry notices, payment confirmations</div>
+          </div>
+        </label>
+      </div>
+    </div>
+
+    <!-- Community & Support Section -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-title">🤝 Community & Support</span>
+      </div>
+      <div class="source-desc">
+        Get help, share feedback, and stay connected.
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
+        <a href="https://x.com/AskClodo" target="_blank" style="display:flex;align-items:center;gap:0.6rem;padding:0.85rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;text-decoration:none;color:var(--text);transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
+          <span style="font-size:1.2rem;">𝕏</span>
+          <div>
+            <div style="font-weight:600;font-size:0.85rem;">Follow @AskClodo</div>
+            <div style="font-size:0.75rem;color:var(--text-muted);">SEO tips & product updates</div>
+          </div>
+        </a>
+        <a href="https://docs.clodo.dev" target="_blank" style="display:flex;align-items:center;gap:0.6rem;padding:0.85rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;text-decoration:none;color:var(--text);transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
+          <span style="font-size:1.2rem;">📚</span>
+          <div>
+            <div style="font-weight:600;font-size:0.85rem;">Documentation</div>
+            <div style="font-size:0.75rem;color:var(--text-muted);">Guides & API reference</div>
+          </div>
+        </a>
+        <a href="mailto:support@clodo.dev" style="display:flex;align-items:center;gap:0.6rem;padding:0.85rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;text-decoration:none;color:var(--text);transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
+          <span style="font-size:1.2rem;">📧</span>
+          <div>
+            <div style="font-weight:600;font-size:0.85rem;">Email Support</div>
+            <div style="font-size:0.75rem;color:var(--text-muted);">support@clodo.dev</div>
+          </div>
+        </a>
+        <a href="mailto:feedback@clodo.dev?subject=Visibility%20Cockpit%20Feedback" style="display:flex;align-items:center;gap:0.6rem;padding:0.85rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;text-decoration:none;color:var(--text);transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
+          <span style="font-size:1.2rem;">💬</span>
+          <div>
+            <div style="font-weight:600;font-size:0.85rem;">Send Feedback</div>
+            <div style="font-size:0.75rem;color:var(--text-muted);">We read every message</div>
+          </div>
+        </a>
+      </div>
+    </div>
+
+    <!-- Save Actions -->
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:0.5rem;">
+      <a href="${workerUrl}/my${siteUrl ? '?site=' + encodeURIComponent(siteUrl) : ''}" class="btn btn-outline">← Back to Cockpit</a>
+      <button class="btn btn-primary" id="save-btn" onclick="saveSettings()">💾 Save Settings</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">Settings saved!</div>
+
+  <script>
+    async function saveSettings() {
+      const btn = document.getElementById('save-btn');
+      btn.disabled = true; btn.textContent = 'Saving...';
+      try {
+        const settings = {
+          cloudflareToken: document.getElementById('cf-token').value.trim(),
+          cloudflareZoneId: document.getElementById('cf-zone').value.trim(),
+          aiApiKey: document.getElementById('ai-key').value.trim(),
+          pageSpeedApiKey: document.getElementById('psi-key').value.trim(),
+          bingApiKey: document.getElementById('bing-key').value.trim(),
+          timezone: document.getElementById('sched-tz').value,
+          reportHour: parseInt(document.getElementById('sched-hour').value, 10),
+          emailPrefs: {
+            lifecycle: document.getElementById('pref-lifecycle').checked,
+            productUpdates: document.getElementById('pref-product').checked,
+            seoTips: document.getElementById('pref-seo').checked,
+            creditAlerts: document.getElementById('pref-credits').checked,
+          }
+        };
+        const resp = await fetch('${workerUrl}/my/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(settings)
+        });
+        if (!resp.ok) throw new Error('Save failed');
+        const toast = document.getElementById('toast');
+        toast.classList.add('show');
+        setTimeout(() => toast.classList.remove('show'), 3000);
+      } catch (e) {
+        alert('Failed to save: ' + e.message);
+      } finally {
+        btn.disabled = false; btn.textContent = '💾 Save Settings';
+      }
+    }
+  </script>
+</body>
+</html>`;
+}
+
+
+/**
+ * Handle POST /my/enterprise — Save enterprise inquiry
+ */
+async function handleEnterpriseInquiry(request, env, tenant) {
+  try {
+    const body = await request.json();
+    const { name, email, phone, company, countryCode } = body;
+
+    if (!name || !email || !phone) {
+      return new Response(JSON.stringify({ error: 'Missing required fields' }), {
+        status: 400, headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    // Store inquiry in KV
+    const inquiryId = Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
+    const inquiry = {
+      id: inquiryId,
+      name, email, phone: `${countryCode || ''} ${phone}`,
+      company: company || '',
+      submittedAt: new Date().toISOString(),
+      status: 'new'
+    };
+
+    // Append to inquiry list
+    let inquiries = [];
+    try {
+      const existing = await env.KV_ANALYTICS.get('enterprise-inquiries', 'json');
+      if (Array.isArray(existing)) inquiries = existing;
+    } catch {}
+    inquiries.unshift(inquiry);
+
+    await env.KV_ANALYTICS.put('enterprise-inquiries', JSON.stringify(inquiries.slice(0, 500)));
+
+    // Also store individually for easy lookup
+    await env.KV_ANALYTICS.put(`enterprise-inquiry:${inquiryId}`, JSON.stringify(inquiry), {
+      expirationTtl: 365 * 24 * 60 * 60
+    });
+
+    console.log(`[Enterprise] New inquiry from ${email} (${name})`);
+
+    return new Response(JSON.stringify({ success: true, id: inquiryId }), {
+      headers: { 'Content-Type': 'application/json' }
+    });
+  } catch (error) {
+    console.error('[Enterprise] Inquiry error:', error);
+    return new Response(JSON.stringify({ error: error.message }), {
+      status: 500, headers: { 'Content-Type': 'application/json' }
+    });
+  }
+}
+
+
+/**
+ * Serve a site picker when user has multiple verified GSC properties.
+ */
+function serveSitePickerPage(request, env, sites) {
+  const workerUrl = new URL(request.url).origin;
+  const siteCards = sites.map(s => {
+    const domain = s.siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
+    const icon = s.siteUrl.startsWith('sc-domain:') ? '🌐' : '🔗';
+    return `<a href="${workerUrl}/my?site=${encodeURIComponent(s.siteUrl)}" class="site-card">
+      <span class="site-icon">${icon}</span>
+      <div>
+        <div class="site-domain">${escapeHtml(domain)}</div>
+        <div class="site-type">${escapeHtml(s.permissionLevel)}</div>
+      </div>
+    </a>`;
+  }).join('');
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Select Site — Visibility Cockpit</title>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; background:#0f172a; color:#e2e8f0; min-height:100vh; display:flex; align-items:center; justify-content:center; }
+    .card { background:#1e293b; border-radius:16px; padding:2.5rem; max-width:500px; width:90%; box-shadow:0 25px 50px rgba(0,0,0,0.5); }
+    h1 { font-size:1.3rem; margin-bottom:0.5rem; color:#f8fafc; text-align:center; }
+    p { color:#94a3b8; margin-bottom:1.5rem; text-align:center; font-size:0.95rem; }
+    .site-card { display:flex; align-items:center; gap:1rem; padding:1rem 1.25rem; background:#334155; border-radius:10px; margin-bottom:0.75rem; text-decoration:none; color:#e2e8f0; transition:all 0.2s; border:1px solid transparent; }
+    .site-card:hover { background:#475569; border-color:#3b82f6; transform:translateX(4px); }
+    .site-icon { font-size:1.5rem; }
+    .site-domain { font-weight:600; font-size:1rem; }
+    .site-type { font-size:0.8rem; color:#94a3b8; margin-top:2px; text-transform:capitalize; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>📊 Select a Site</h1>
+    <p>Choose which property to analyze:</p>
+    ${siteCards}
+  </div>
+</body>
+</html>`;
+  return new Response(html, {
+    headers: { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache' }
+  });
+}
+
+
+/**
+ * HTML-escape helper for user cockpit pages.
+ */
+function escapeHtml(str) {
+  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+
+// ═══════════════════════════════════════════════════════════════════
+// AUTH HELPERS
+// ═══════════════════════════════════════════════════════════════════
+
+function verifyAdminToken(token, env) {
+  if (!token || !token.startsWith('Bearer ')) return false;
+  const adminToken = env.ADMIN_TOKEN;
+  return token.slice(7) === adminToken;
+}
+
+function verifyTestKey(request, env) {
+  const key = request.headers.get('x-test-key');
+  if (!env.TEST_KEY) return true;
+  return key === env.TEST_KEY;
+}
+
+
+// ═══════════════════════════════════════════════════════════════════
+// MAIN FETCH ROUTER
+// ═══════════════════════════════════════════════════════════════════
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    const method = request.method;
+
+    try {
+      // ── Resolve tenant context for this request ──────────────────────
+      const tenant = await resolveTenantContext(request, env);
+
+      // CORS preflight
+      if (method === 'OPTIONS' && url.pathname.startsWith('/api/')) {
+        return new Response(null, { status: 204, headers: corsHeaders(request) });
+      }
+
+      // Root → serve cockpit directly
+      if (method === 'GET' && url.pathname === '/') {
+        return await handleCockpit(request, env, tenant);
+      }
+
+      // Health check route
+      if (method === 'GET' && url.pathname === '/health') {
+        return await handleHealthCheck(request, env);
+      }
+
+      // Manual trigger route
+      if (method === 'POST' && url.pathname === '/trigger') {
+        return await handleManualTrigger(request, env, ctx);
+      }
+
+      // Tenant management API routes (admin only)
+      if (url.pathname.startsWith('/api/tenants')) {
+        if (!isServiceBindingOrAdmin(request, env)) {
+          return jsonError('Unauthorized — admin access required', 403, request);
+        }
+        return withCors(await handleTenantRoutes(request, env), request);
+      }
+
+      // OAuth routes — public endpoints for /api/oauth/*, admin endpoints for /admin/oauth/*
+      if (url.pathname.startsWith('/api/oauth/') || url.pathname.startsWith('/admin/oauth/')) {
+        const isAdmin = isServiceBindingOrAdmin(request, env);
+        return withCors(await handleOAuthRoutes(request, env, tenant, isAdmin, ctx), request);
+      }
+
+      // User cockpit — authenticated user's own data via OAuth
+      if (method === 'GET' && (url.pathname === '/my' || url.pathname === '/my/')) {
+        return await handleUserCockpit(request, env, tenant, ctx);
+      }
+
+      // User settings page
+      if (method === 'GET' && url.pathname === '/my/settings') {
+        return await handleUserSettings(request, env, tenant);
+      }
+
+      // Save user settings (API)
+      if (method === 'POST' && url.pathname === '/my/settings') {
+        return await handleSaveUserSettings(request, env, tenant);
+      }
+
+      // Logout — destroy session and redirect to /my
+      if (method === 'GET' && url.pathname === '/my/logout') {
+        const clearCookie = await destroySession(request, env);
+        return new Response(null, {
+          status: 302,
+          headers: {
+            'Location': '/my',
+            'Set-Cookie': clearCookie,
+            'Cache-Control': 'no-store'
+          }
+        });
+      }
+
+      // Enterprise inquiry submission
+      if (method === 'POST' && url.pathname === '/my/enterprise') {
+        return await handleEnterpriseInquiry(request, env, tenant);
+      }
+
+      // ── Billing & Payment routes ─────────────────────────────────────
+      if (method === 'GET' && url.pathname === '/my/billing') {
+        return await handleBillingPage(request, env, tenant);
+      }
+      if (method === 'POST' && url.pathname === '/my/billing/checkout') {
+        return await handleCheckout(request, env, tenant);
+      }
+      if (method === 'POST' && url.pathname === '/my/billing/verify') {
+        return await handlePaymentVerify(request, env, tenant);
+      }
+      if (method === 'POST' && url.pathname === '/my/billing/coupon') {
+        return await handleCouponValidate(request, env, tenant);
+      }
+      if (method === 'POST' && url.pathname === '/my/billing/portal') {
+        return await handlePortal(request, env, tenant);
+      }
+      if (method === 'GET' && url.pathname === '/api/billing/status') {
+        return withCors(await handleBillingStatus(request, env, tenant), request);
+      }
+
+      // ── Payment Webhooks (no auth — verified by signature) ───────────
+      if (method === 'POST' && url.pathname === '/api/webhooks/stripe') {
+        return await handleStripeWebhook(request, env);
+      }
+      if (method === 'POST' && url.pathname === '/api/webhooks/razorpay') {
+        return await handleRazorpayWebhook(request, env);
+      }
+      // Alias: /webhook/razorpay — for Razorpay dashboard configured URLs
+      if (method === 'POST' && url.pathname === '/webhook/razorpay') {
+        return await handleRazorpayWebhook(request, env);
+      }
+
+      if (url.pathname.startsWith('/api/analytics/') || 
+          url.pathname === '/api/analytics-consolidated' ||
+          url.pathname === '/api/recommendations' ||
+          url.pathname === '/api/metrics' ||
+          url.pathname === '/api/insights') {
+
+        // Shopify service-binding endpoints require auth (POST /analyze, GET /templates)
+        // to prevent public abuse of AI API keys
+        if (url.pathname === '/api/analytics/analyze' || url.pathname === '/api/analytics/templates') {
+          if (!isServiceBindingOrAdmin(request, env)) {
+            return jsonError('Unauthorized — this endpoint is for internal service use only', 403, request);
+          }
+        }
+
+        return withCors(await handleAnalyticsAPI(request, env, tenant), request);
+      }
+
+      // AI Engine API routes — auth required for POST (write/generate), rate-limited for generation
+      // Service binding calls (from Shopify app) bypass public auth but still rate-limit
+      // User cockpit (/my) AI access requires active AI Pro subscription
+      if (url.pathname.startsWith('/api/ai/')) {
+        const isServiceCall = isServiceBindingOrAdmin(request, env);
+
+        // Subscription + credit gate: user cockpit AI requests need active plan + credits
+        const referer = request.headers.get('referer') || '';
+        const isUserCockpitRequest = referer.includes('/my');
+        if (isUserCockpitRequest && !isServiceCall) {
+          try {
+            const sessionUser = await getSessionUser(request, env);
+            const userEmail = sessionUser?.email || '';
+            const subStatus = await checkSubscriptionStatus(env, userEmail);
+
+            // ── Attach user's own AI API key if configured ──────────────
+            try {
+              const siteId = userSiteId(userEmail);
+              const userSettings = await env.KV_ANALYTICS.get(`user-settings:${siteId}:${userEmail}`, 'json');
+              if (userSettings?.aiApiKey) {
+                request._userAiApiKey = userSettings.aiApiKey;
+              }
+            } catch {}
+
+            // Check 1: active subscription or trial
+            if (!subStatus.active) {
+              return withCors(new Response(JSON.stringify({
+                error: 'Active plan required for AI features',
+                upgradeUrl: `${url.origin}/my/billing`,
+                plan: subStatus.plan,
+                credits: subStatus.credits,
+              }), { status: 403, headers: { 'Content-Type': 'application/json' } }), request);
+            }
+            // Check 2: consume AI credits
+            const operation = url.pathname.includes('forecast') ? 'seo_forecast'
+              : url.pathname.includes('rewrite') ? 'content_rewrite'
+              : url.pathname.includes('analysis') || url.pathname.includes('analyze') ? 'deep_analysis'
+              : 'ai_chat';
+            const creditResult = await consumeCredits(env, userEmail, operation);
+            if (!creditResult.allowed) {
+              return withCors(new Response(JSON.stringify({
+                error: 'Insufficient AI credits',
+                balance: creditResult.balance,
+                cost: creditResult.cost,
+                topUpUrl: `${url.origin}/my/billing`,
+              }), { status: 402, headers: { 'Content-Type': 'application/json' } }), request);
+            }
+
+            // Attach credit/plan warnings as response headers (consumed by frontend)
+            // These are picked up by the cockpit JS to show inline warnings
+            const warnings = [];
+            if (creditResult.balance <= 5 && creditResult.balance > 0) {
+              warnings.push(`low_credits:${creditResult.balance}`);
+            } else if (creditResult.balance === 0) {
+              warnings.push('zero_credits');
+            }
+            if (subStatus.remainingDays && subStatus.remainingDays <= 3) {
+              warnings.push(`expiring_soon:${subStatus.remainingDays}`);
+            }
+            if (warnings.length > 0) {
+              // Store warnings in request context so the AI response can be enriched
+              request._billingWarnings = {
+                warnings,
+                balance: creditResult.balance,
+                cost: creditResult.cost,
+                remainingDays: subStatus.remainingDays || null,
+                topUpUrl: `${url.origin}/my/billing`,
+              };
+            }
+          } catch (e) {
+            console.warn('[AI Gate] Check failed:', e.message);
+          }
+        }
+
+        if (method === 'POST') {
+          if (!isServiceCall && !isAuthorizedAPIRequest(request, env)) {
+            return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, request);
+          }
+          // Rate limit AI generation endpoints (5 per hour per caller)
+          if (url.pathname === '/api/ai/generate-forecasts' || url.pathname === '/api/ai/generate-rewrites') {
+            const shopId = request.headers.get('X-Shop') || 'global';
+            const rl = await checkRateLimit(env, `ai-generate:${shopId}`, 5, 3600);
+            if (!rl.allowed) {
+              return jsonError(`Rate limited — try again in ${rl.retryAfter}s`, 429, request);
+            }
+          }
+        }
+        let aiResponse = withCors(await handleAIRoutes(request, env, tenant), request);
+
+        // Inject billing warnings into AI response headers
+        if (request._billingWarnings) {
+          const bw = request._billingWarnings;
+          const newResp = new Response(aiResponse.body, aiResponse);
+          newResp.headers.set('X-Credit-Balance', String(bw.balance));
+          newResp.headers.set('X-Credit-Cost', String(bw.cost));
+          if (bw.warnings.length > 0) {
+            newResp.headers.set('X-Billing-Warning', bw.warnings.join(','));
+          }
+          if (bw.remainingDays !== null) {
+            newResp.headers.set('X-Plan-Remaining-Days', String(bw.remainingDays));
+          }
+          newResp.headers.set('X-TopUp-Url', bw.topUpUrl);
+          return newResp;
+        }
+
+        return aiResponse;
+      }
+
+      // Action tracking routes — auth required for POST (state mutations)
+      if (url.pathname.startsWith('/api/actions/')) {
+        if (method === 'POST' && !isServiceBindingOrAdmin(request, env) && !isAuthorizedAPIRequest(request, env)) {
+          return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, request);
+        }
+        return withCors(await handleActionRoutes(request, env, tenant), request);
+      }
+
+      // Feedback & learning loop routes — read-only, no auth needed
+      if (url.pathname.startsWith('/api/feedback/')) {
+        return withCors(await handleFeedbackRoutes(request, env, tenant), request);
+      }
+
+      // Data management routes (admin only)
+      if (url.pathname.startsWith('/api/data-') || url.pathname.startsWith('/admin/')) {
+        return await handleDataManagementRoutes(request, env, verifyAdminToken, tenant);
+      }
+
+      // Dashboard action routes (accessible from dashboard UI or service binding)
+      if (url.pathname.startsWith('/dashboard/') && (method === 'POST' || method === 'GET') && url.pathname !== '/dashboard') {
+        return withCors(await handleDashboardActions(request, env, ctx), request);
+      }
+
+      // Dashboard route — Phase 4 visualization dashboard
+      if (method === 'GET' && url.pathname === '/dashboard') {
+        return await handleVisualizationDashboard(request, env, tenant);
+      }
+
+      // Cockpit route — focused progressive-disclosure command center
+      if (method === 'GET' && url.pathname === '/cockpit') {
+        return await handleCockpit(request, env, tenant);
+      }
+
+      // Test-only routes (only available in dev/test)
+      if (url.pathname.startsWith('/__test/')) {
+        return await handleTestRoutes(request, env, verifyTestKey);
+      }
+
+      // 404 for unknown routes
+      return new Response(JSON.stringify({ error: 'Not found' }), {
+        status: 404,
+        headers: { 'Content-Type': 'application/json' }
+      });
+
+    } catch (error) {
+      console.error('Request error:', error);
+      return new Response(JSON.stringify({ error: 'Internal server error' }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+  }
+};

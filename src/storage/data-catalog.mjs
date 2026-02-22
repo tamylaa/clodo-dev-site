@@ -25,15 +25,26 @@ const CATALOG_TTL = 86400 * 365; // 1 year
 
 // ─── Catalog CRUD ───────────────────────────────────────────────────────────
 
+// ─── Tenant-scoped KV helpers ───────────────────────────────────────────────
+
+function _kvGet(env, tenant, key, type) {
+  return tenant ? tenant.kvGet(key, type) : env.KV_ANALYTICS.get(key, type);
+}
+
+function _kvPut(env, tenant, key, value, options) {
+  return tenant ? tenant.kvPut(key, value, options) : env.KV_ANALYTICS.put(key, value, options);
+}
+
 /**
  * Get the catalog entry for a source
  * @param {Object} env - Worker environment (KV_ANALYTICS binding)
  * @param {string} source - 'gsc' | 'bing' | 'cloudflare'
+ * @param {Object} [tenant] - Optional TenantContext for multi-tenant scoping
  * @returns {Promise<Object|null>}
  */
-export async function getCatalog(env, source) {
+export async function getCatalog(env, source, tenant = null) {
   try {
-    return await env.KV_ANALYTICS.get(`catalog:${source}`, 'json');
+    return await _kvGet(env, tenant, `catalog:${source}`, 'json');
   } catch {
     return null;
   }
@@ -42,10 +53,10 @@ export async function getCatalog(env, source) {
 /**
  * Get catalogs for all sources
  */
-export async function getAllCatalogs(env) {
+export async function getAllCatalogs(env, tenant = null) {
   const results = {};
   for (const source of SOURCES) {
-    results[source] = await getCatalog(env, source);
+    results[source] = await getCatalog(env, source, tenant);
   }
   return results;
 }
@@ -56,10 +67,10 @@ export async function getAllCatalogs(env) {
  * @param {string} source
  * @param {string[]} newDates - Array of YYYY-MM-DD dates that were stored
  */
-export async function updateCatalog(env, source, newDates) {
+export async function updateCatalog(env, source, newDates, tenant = null) {
   if (!newDates || newDates.length === 0) return;
 
-  const existing = await getCatalog(env, source) || {
+  const existing = await getCatalog(env, source, tenant) || {
     earliest: null,
     latest: null,
     totalDays: 0,
@@ -87,7 +98,7 @@ export async function updateCatalog(env, source, newDates) {
     lastUpdated: new Date().toISOString()
   };
 
-  await env.KV_ANALYTICS.put(`catalog:${source}`, JSON.stringify(catalog), {
+  await _kvPut(env, tenant, `catalog:${source}`, JSON.stringify(catalog), {
     expirationTtl: CATALOG_TTL
   });
 
@@ -97,8 +108,8 @@ export async function updateCatalog(env, source, newDates) {
 /**
  * Record a successful extraction timestamp for a source
  */
-export async function recordExtraction(env, source, timestamp = new Date().toISOString()) {
-  await env.KV_ANALYTICS.put(`extraction:last:${source}`, timestamp, {
+export async function recordExtraction(env, source, timestamp = new Date().toISOString(), tenant = null) {
+  await _kvPut(env, tenant, `extraction:last:${source}`, timestamp, {
     expirationTtl: CATALOG_TTL
   });
 }
@@ -106,17 +117,17 @@ export async function recordExtraction(env, source, timestamp = new Date().toISO
 /**
  * Get the last extraction timestamp for a source
  */
-export async function getLastExtraction(env, source) {
-  return await env.KV_ANALYTICS.get(`extraction:last:${source}`);
+export async function getLastExtraction(env, source, tenant = null) {
+  return await _kvGet(env, tenant, `extraction:last:${source}`);
 }
 
 /**
  * Get the last extraction dates for all sources
  */
-export async function getAllLastExtractions(env) {
+export async function getAllLastExtractions(env, tenant = null) {
   const results = {};
   for (const source of SOURCES) {
-    results[source] = await getLastExtraction(env, source);
+    results[source] = await getLastExtraction(env, source, tenant);
   }
   return results;
 }
@@ -127,22 +138,22 @@ export async function getAllLastExtractions(env) {
  * Get the overall backfill status
  * @returns {Promise<Object>} { state: 'idle'|'running'|'complete'|'error', progress, ... }
  */
-export async function getBackfillStatus(env) {
-  const status = await env.KV_ANALYTICS.get('backfill:status', 'json');
+export async function getBackfillStatus(env, tenant = null) {
+  const status = await _kvGet(env, tenant, 'backfill:status', 'json');
   return status || { state: 'idle', progress: 0 };
 }
 
 /**
  * Update backfill status
  */
-export async function updateBackfillStatus(env, updates) {
-  const current = await getBackfillStatus(env);
+export async function updateBackfillStatus(env, updates, tenant = null) {
+  const current = await getBackfillStatus(env, tenant);
   const newStatus = {
     ...current,
     ...updates,
     lastUpdated: new Date().toISOString()
   };
-  await env.KV_ANALYTICS.put('backfill:status', JSON.stringify(newStatus), {
+  await _kvPut(env, tenant, 'backfill:status', JSON.stringify(newStatus), {
     expirationTtl: CATALOG_TTL
   });
   return newStatus;
@@ -151,8 +162,8 @@ export async function updateBackfillStatus(env, updates) {
 /**
  * Get source-specific backfill progress
  */
-export async function getSourceBackfillProgress(env, source) {
-  return await env.KV_ANALYTICS.get(`backfill:${source}`, 'json') || {
+export async function getSourceBackfillProgress(env, source, tenant = null) {
+  return await _kvGet(env, tenant, `backfill:${source}`, 'json') || {
     completedChunks: [],
     nextStartDate: null,
     totalChunks: 0,
@@ -163,10 +174,10 @@ export async function getSourceBackfillProgress(env, source) {
 /**
  * Update source-specific backfill progress
  */
-export async function updateSourceBackfillProgress(env, source, updates) {
-  const current = await getSourceBackfillProgress(env, source);
+export async function updateSourceBackfillProgress(env, source, updates, tenant = null) {
+  const current = await getSourceBackfillProgress(env, source, tenant);
   const newProgress = { ...current, ...updates, lastUpdated: new Date().toISOString() };
-  await env.KV_ANALYTICS.put(`backfill:${source}`, JSON.stringify(newProgress), {
+  await _kvPut(env, tenant, `backfill:${source}`, JSON.stringify(newProgress), {
     expirationTtl: CATALOG_TTL
   });
   return newProgress;
@@ -253,8 +264,8 @@ export async function checkCompleteness(env, r2, source, startDate, endDate) {
  * Determine what date range needs to be fetched for a source
  * Returns { mode: 'backfill'|'delta'|'none', startDate, endDate, reason }
  */
-export async function determineExtractionRange(env, source) {
-  const catalog = await getCatalog(env, source);
+export async function determineExtractionRange(env, source, tenant = null) {
+  const catalog = await getCatalog(env, source, tenant);
   const limits = SOURCE_LIMITS[source];
 
   if (!limits) return { mode: 'none', reason: `Unknown source: ${source}` };
@@ -314,7 +325,7 @@ export async function determineExtractionRange(env, source) {
 /**
  * Rebuild catalog from actual R2 data (disaster recovery or initial setup)
  */
-export async function rebuildCatalog(env, r2, source) {
+export async function rebuildCatalog(env, r2, source, tenant = null) {
   console.log(`[Catalog] Rebuilding catalog for ${source} from R2...`);
 
   const dates = await listStoredDates(r2, source);
@@ -323,7 +334,7 @@ export async function rebuildCatalog(env, r2, source) {
     return null;
   }
 
-  const catalog = await updateCatalog(env, source, dates);
+  const catalog = await updateCatalog(env, source, dates, tenant);
   console.log(`[Catalog] ✓ ${source}: ${dates.length} days (${catalog.earliest} → ${catalog.latest}), ${catalog.gaps.length} gaps`);
   return catalog;
 }
@@ -331,10 +342,10 @@ export async function rebuildCatalog(env, r2, source) {
 /**
  * Rebuild all catalogs from R2
  */
-export async function rebuildAllCatalogs(env, r2) {
+export async function rebuildAllCatalogs(env, r2, tenant = null) {
   const results = {};
   for (const source of SOURCES) {
-    results[source] = await rebuildCatalog(env, r2, source);
+    results[source] = await rebuildCatalog(env, r2, source, tenant);
   }
   return results;
 }
@@ -344,11 +355,11 @@ export async function rebuildAllCatalogs(env, r2) {
 /**
  * Get a complete data status summary for all sources
  */
-export async function getDataStatus(env) {
+export async function getDataStatus(env, tenant = null) {
   const [catalogs, lastExtractions, backfillStatus] = await Promise.all([
-    getAllCatalogs(env),
-    getAllLastExtractions(env),
-    getBackfillStatus(env)
+    getAllCatalogs(env, tenant),
+    getAllLastExtractions(env, tenant),
+    getBackfillStatus(env, tenant)
   ]);
 
   return {

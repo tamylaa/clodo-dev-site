@@ -18,7 +18,9 @@
  * @returns {{ recommendations: Array, stats: Object }}
  */
 export function deduplicateRecommendations(newRecs, priorBatches = []) {
-  if (!newRecs || newRecs.length === 0) {
+  // Normalize: ensure newRecs is always an array
+  const recsArray = Array.isArray(newRecs) ? newRecs : (newRecs ? [newRecs] : []);
+  if (recsArray.length === 0) {
     return { recommendations: [], stats: { total: 0, kept: 0, escalated: 0, skipped: 0, merged: 0 } };
   }
 
@@ -29,7 +31,7 @@ export function deduplicateRecommendations(newRecs, priorBatches = []) {
   let escalated = 0;
   let skipped = 0;
 
-  for (const rec of newRecs) {
+  for (const rec of recsArray) {
     const key = recKey(rec);
     const prior = history.get(key);
 
@@ -58,7 +60,7 @@ export function deduplicateRecommendations(newRecs, priorBatches = []) {
   return {
     recommendations: merged,
     stats: {
-      total: newRecs.length,
+      total: recsArray.length,
       kept: merged.length,
       escalated,
       skipped,

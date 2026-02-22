@@ -50,6 +50,51 @@ export const customerConfigDefaults = Object.freeze({
     // - ADMIN_TOKEN
   },
 
+  // ── OAuth Configuration ────────────────────────────────────────────
+  // Multi-tenant OAuth apps for Google, Microsoft, etc.
+  // Each provider can have multiple apps (test vs prod vs regional).
+  // Actual credentials stored as Wrangler Secrets.
+  // 
+  // Usage pattern:
+  //   1. Customer initiates OAuth flow → /api/oauth/google/initiate?provider=gsc
+  //   2. System reads oauth.google.gsc config + env secrets
+  //   3. Redirects to Google consent screen
+  //   4. Google redirects back → /api/oauth/callback?code=...&state=...
+  //   5. Tokens encrypted and stored per-tenant in KV
+  oauth: {
+    // Google OAuth apps (can have multiple for test/prod)
+    google: {
+      // GSC (Google Search Console) OAuth app
+      gsc: {
+        enabled: true,
+        clientIdSecret: 'GOOGLE_CLIENT_ID',        // Wrangler secret name for client ID
+        clientSecretSecret: 'GOOGLE_CLIENT_SECRET', // Wrangler secret name for client secret
+        // Refresh tokens stored encrypted in KV per-tenant
+        // Access tokens auto-fetched on first use & cached for 3600s
+        scopes: ['https://www.googleapis.com/auth/webmasters.readonly', 'openid', 'email'],
+      },
+      // Gmail API (optional, for future email integration)
+      gmail: {
+        enabled: false,
+        clientIdSecret: 'GOOGLE_CLIENT_ID',
+        clientSecretSecret: 'GOOGLE_CLIENT_SECRET',
+        scopes: ['https://www.googleapis.com/auth/gmail.readonly'],
+      },
+      // Google Drive (optional, for content backups)
+      drive: {
+        enabled: false,
+        clientIdSecret: 'GOOGLE_CLIENT_ID',
+        clientSecretSecret: 'GOOGLE_CLIENT_SECRET',
+        scopes: ['https://www.googleapis.com/auth/drive.readonly'],
+      },
+    },
+    // Microsoft OAuth (for future Bing Webmaster Tools / Microsoft Graph)
+    microsoft: {
+      enabled: false,
+      // Future support for Microsoft services
+    },
+  },
+
   // ── Data Sources ───────────────────────────────────────────────────
   // Which data sources to extract from on each pipeline run.
   dataSources: {

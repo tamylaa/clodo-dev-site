@@ -171,7 +171,9 @@ export class AiEngineClient {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
       const result = await response.json();
-      return result.refined || result;
+      // Ensure we return an array or null — never a bare response object
+      const refined = result.refined || result.recommendations;
+      return Array.isArray(refined) ? refined : (Array.isArray(result) ? result : null);
     } catch (error) {
       console.warn('[AI Engine] Recommendation refinement failed:', error.message);
       return null;

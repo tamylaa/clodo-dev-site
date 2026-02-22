@@ -1,0 +1,436 @@
+/**
+ * Auth Gate Landing Page — /my for unauthenticated users.
+ *
+ * Extracted from index-notification.mjs for:
+ *   - Independent styling and scripting
+ *   - Easier future customization (A/B tests, localization)
+ *   - Cleaner separation of concerns
+ *
+ * Design language: Uses exact cockpit CSS variables from cockpit-styles.mjs.
+ * Positioning: Shows the product in action (live insight example), articulates
+ *   the moat (interpretations, not charts) without revealing competitive details.
+ */
+
+/**
+ * Escape HTML entities for safe interpolation.
+ */
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+/**
+ * Render the auth gate landing page.
+ * @param {Request} request
+ * @param {Object} [options]
+ * @param {string} [options.errorMessage] — Error to display
+ * @param {string} [options.reconnectUrl] — URL for a "Reconnect" button shown alongside the error
+ * @returns {Response}
+ */
+export function serveAuthGatePage(request, options = {}) {
+  const { errorMessage = null, reconnectUrl = null } = options;
+  const workerUrl = new URL(request.url).origin;
+  const reconnectBtn = reconnectUrl
+    ? ` <a href="${escapeHtml(reconnectUrl)}" style="display:inline-block;margin-top:10px;padding:8px 20px;background:var(--accent);color:#fff;border-radius:var(--radius-md);font-size:var(--text-sm);font-weight:600;text-decoration:none;">Reconnect Google Account</a>`
+    : '';
+  const errorHtml = errorMessage
+    ? `<div class="error-msg">${escapeHtml(errorMessage)}${reconnectBtn}</div>`
+    : '';
+
+  const html = `<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Visibility Cockpit \u2014 Know what changed, why it matters, what to do next</title>
+  <meta name="description" content="Your search data, interpreted. Not another dashboard \u2014 an operating system for organic growth. Connect Google Search Console and get actionable insights in 30 seconds.">
+  <style>
+    /* \u2500\u2500 Design tokens \u2014 same as cockpit \u2500\u2500 */
+    :root {
+      --space-xs:4px; --space-sm:8px; --space-md:16px; --space-lg:24px; --space-xl:32px; --space-2xl:48px;
+      --radius-sm:6px; --radius-md:10px; --radius-lg:16px; --radius-full:999px;
+      --max-width:780px;
+      --font:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',sans-serif;
+      --font-mono:'SF Mono','Fira Code','Consolas',monospace;
+      --text-hero:2.25rem; --text-lg:1.3rem; --text-base:1.0625rem; --text-sm:0.9375rem; --text-xs:0.8125rem;
+      --leading-tight:1.3; --leading-normal:1.55;
+    }
+    [data-theme="dark"] {
+      --bg-body:#0c0f17; --bg-card:#151923; --bg-card-hover:#1c2233; --bg-inset:#1a1f2e; --bg-topbar:#111520;
+      --border:#262d3d; --border-focus:#3b82f6;
+      --text-primary:#e8ecf4; --text-secondary:#94a3b8; --text-tertiary:#64748b; --text-inverse:#ffffff;
+      --shadow-sm:0 1px 2px rgba(0,0,0,0.2); --shadow-md:0 2px 8px rgba(0,0,0,0.25); --shadow-lg:0 8px 24px rgba(0,0,0,0.3);
+      --shadow-glow:0 0 0 3px rgba(59,130,246,0.15);
+      --accent:#3b82f6; --accent-hover:#2563eb; --accent-bg:rgba(59,130,246,0.08);
+      --success:#10b981; --success-bg:rgba(16,185,129,0.08);
+      --warning:#f59e0b; --danger:#ef4444; --purple:#8b5cf6;
+    }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { font-family:var(--font); background:var(--bg-body); color:var(--text-primary); min-height:100vh; -webkit-font-smoothing:antialiased; }
+
+    /* \u2500\u2500 Topbar \u2014 identical to cockpit \u2500\u2500 */
+    .topbar { display:flex; align-items:center; justify-content:space-between; padding:var(--space-sm) var(--space-lg); background:var(--bg-topbar); border-bottom:1px solid var(--border); position:sticky; top:0; z-index:100; height:52px; }
+    .topbar-left { display:flex; align-items:center; gap:0.6rem; }
+    .logo { font-size:1.25rem; color:var(--accent); }
+    .logo-text { font-weight:700; font-size:1rem; }
+    .topbar-right { display:flex; gap:1rem; align-items:center; }
+    .topbar-right a { color:var(--text-secondary); text-decoration:none; font-size:var(--text-sm); transition:color 0.2s; }
+    .topbar-right a:hover { color:var(--text-primary); }
+
+    /* \u2500\u2500 Layout \u2500\u2500 */
+    .page { max-width:var(--max-width); margin:0 auto; padding:var(--space-2xl) var(--space-lg) 4rem; }
+
+    /* \u2500\u2500 Hero \u2500\u2500 */
+    .hero { margin-bottom:var(--space-2xl); }
+    .hero-label { display:inline-flex; align-items:center; gap:6px; padding:4px 14px; border-radius:var(--radius-full); font-size:var(--text-xs); font-weight:600; color:var(--accent); background:var(--accent-bg); border:1px solid rgba(59,130,246,0.15); margin-bottom:var(--space-md); letter-spacing:0.3px; }
+    .hero h1 { font-size:var(--text-hero); font-weight:700; line-height:var(--leading-tight); margin-bottom:var(--space-sm); color:var(--text-primary); }
+    .hero h1 em { font-style:normal; color:var(--accent); }
+    .hero .sub { font-size:var(--text-base); color:var(--text-secondary); line-height:var(--leading-normal); max-width:600px; }
+
+    /* \u2500\u2500 Insight preview \u2500\u2500 */
+    .insight-preview { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-lg); padding:var(--space-lg); margin-bottom:var(--space-xl); position:relative; overflow:hidden; }
+    .insight-preview::before { content:'LIVE EXAMPLE'; position:absolute; top:var(--space-sm); right:var(--space-md); font-size:var(--text-xs); font-weight:600; color:var(--success); letter-spacing:0.5px; opacity:0.7; }
+    .insight-headline { font-size:var(--text-lg); font-weight:700; line-height:var(--leading-tight); margin-bottom:var(--space-sm); }
+    .insight-body { font-size:var(--text-sm); color:var(--text-secondary); line-height:var(--leading-normal); margin-bottom:var(--space-md); }
+    .insight-kpis { display:grid; grid-template-columns:repeat(3,1fr); gap:var(--space-sm); }
+    .insight-kpi { background:var(--bg-inset); border-radius:var(--radius-sm); padding:var(--space-sm) var(--space-md); }
+    .insight-kpi .val { font-size:var(--text-lg); font-weight:700; color:var(--text-primary); }
+    .insight-kpi .lbl { font-size:var(--text-xs); color:var(--text-tertiary); }
+    .insight-kpi .delta { font-size:var(--text-xs); font-weight:600; }
+    .insight-kpi .delta.up { color:var(--success); }
+    .insight-kpi .delta.down { color:var(--danger); }
+    .insight-so-what { font-size:var(--text-sm); color:var(--text-secondary); line-height:var(--leading-normal); padding-top:var(--space-md); border-top:1px solid var(--border); margin-top:var(--space-md); }
+    .insight-so-what strong { color:var(--text-primary); }
+
+    /* \u2500\u2500 CTA section \u2500\u2500 */
+    .cta-section { display:grid; grid-template-columns:1fr 1fr; gap:var(--space-md); margin-bottom:var(--space-2xl); }
+    @media(max-width:640px) { .cta-section { grid-template-columns:1fr; } }
+    .cta-card { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-lg); padding:var(--space-lg); transition:all 0.2s; }
+    .cta-card:hover { border-color:var(--accent); box-shadow:var(--shadow-glow); }
+    .cta-card.primary { border-color:var(--accent); }
+    .cta-badge { display:inline-flex; padding:3px 10px; border-radius:12px; font-size:var(--text-xs); font-weight:600; margin-bottom:var(--space-md); }
+    .cta-badge.trial { background:var(--accent-bg); color:var(--accent); }
+    .cta-badge.enterprise { background:rgba(139,92,246,0.1); color:var(--purple); }
+    .cta-title { font-size:var(--text-base); font-weight:700; margin-bottom:var(--space-xs); }
+    .cta-desc { font-size:var(--text-sm); color:var(--text-secondary); line-height:var(--leading-normal); margin-bottom:var(--space-md); }
+    .cta-steps { list-style:none; margin-bottom:var(--space-lg); }
+    .cta-steps li { font-size:var(--text-sm); color:var(--text-secondary); padding:4px 0; display:flex; gap:8px; align-items:baseline; }
+    .cta-steps li .num { flex-shrink:0; width:20px; height:20px; border-radius:50%; background:var(--accent-bg); color:var(--accent); font-size:var(--text-xs); font-weight:700; display:flex; align-items:center; justify-content:center; }
+
+    /* \u2500\u2500 Buttons \u2500\u2500 */
+    .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:10px 20px; border-radius:var(--radius-md); font-size:var(--text-sm); font-weight:600; cursor:pointer; transition:all 0.2s; border:none; text-decoration:none; width:100%; font-family:var(--font); }
+    .btn:disabled { opacity:0.5; cursor:not-allowed; }
+    .btn-primary { background:var(--accent); color:#fff; }
+    .btn-primary:hover:not(:disabled) { background:var(--accent-hover); transform:translateY(-1px); box-shadow:0 4px 16px rgba(59,130,246,0.25); }
+    .btn-outline { background:transparent; color:var(--purple); border:1px solid var(--border); }
+    .btn-outline:hover { border-color:var(--purple); background:rgba(139,92,246,0.05); }
+    .btn svg { width:16px; height:16px; flex-shrink:0; }
+
+    /* \u2500\u2500 What makes this different \u2500\u2500 */
+    .diff-section { margin-bottom:var(--space-2xl); }
+    .diff-section h2 { font-size:var(--text-base); font-weight:700; margin-bottom:var(--space-md); }
+    .diff-grid { display:grid; grid-template-columns:1fr 1fr; gap:var(--space-sm); }
+    @media(max-width:640px) { .diff-grid { grid-template-columns:1fr; } }
+    .diff-item { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-md); padding:var(--space-md); }
+    .diff-item .icon { font-size:1.25rem; margin-bottom:var(--space-xs); display:block; }
+    .diff-item .title { font-size:var(--text-sm); font-weight:600; margin-bottom:4px; }
+    .diff-item .desc { font-size:var(--text-xs); color:var(--text-tertiary); line-height:var(--leading-normal); }
+    .diff-item .instead { font-size:var(--text-xs); color:var(--text-tertiary); margin-top:6px; padding-top:6px; border-top:1px solid var(--border); font-style:italic; }
+
+    /* \u2500\u2500 What you get \u2500\u2500 */
+    .layers { margin-bottom:var(--space-2xl); }
+    .layers h2 { font-size:var(--text-base); font-weight:700; margin-bottom:var(--space-md); }
+    .layer-card { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-md); padding:var(--space-md); margin-bottom:var(--space-sm); display:flex; gap:var(--space-md); align-items:flex-start; }
+    .layer-icon { flex-shrink:0; width:36px; height:36px; border-radius:var(--radius-sm); display:flex; align-items:center; justify-content:center; font-size:1.1rem; }
+    .layer-icon.pulse { background:var(--accent-bg); }
+    .layer-icon.action { background:var(--success-bg); }
+    .layer-icon.explore { background:rgba(139,92,246,0.08); }
+    .layer-icon.ai { background:rgba(249,115,22,0.08); }
+    .layer-content { flex:1; }
+    .layer-title { font-size:var(--text-sm); font-weight:600; margin-bottom:2px; }
+    .layer-desc { font-size:var(--text-xs); color:var(--text-tertiary); line-height:var(--leading-normal); }
+    .layer-tag { display:inline-flex; padding:2px 8px; border-radius:var(--radius-full); font-size:9px; font-weight:600; margin-left:6px; letter-spacing:0.3px; }
+    .layer-tag.free { background:var(--success-bg); color:var(--success); }
+    .layer-tag.credits { background:rgba(249,115,22,0.08); color:#f97316; }
+
+    /* \u2500\u2500 Data sources \u2500\u2500 */
+    .sources-note { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-md); padding:var(--space-md); margin-bottom:var(--space-2xl); }
+    .sources-note .label { font-size:var(--text-xs); font-weight:600; color:var(--text-tertiary); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:var(--space-sm); }
+    .sources-list { display:flex; flex-wrap:wrap; gap:6px; }
+    .source-pill { display:inline-flex; align-items:center; gap:4px; padding:4px 10px; border-radius:var(--radius-full); font-size:var(--text-xs); font-weight:500; }
+    .source-pill.included { background:var(--success-bg); color:var(--success); }
+    .source-pill.addon { background:var(--bg-inset); color:var(--text-tertiary); border:1px solid var(--border); }
+
+    /* \u2500\u2500 Enterprise form \u2500\u2500 */
+    .ent-form { display:none; margin-top:var(--space-md); }
+    .ent-form.show { display:block; }
+    .form-grid { display:grid; grid-template-columns:1fr 1fr; gap:var(--space-sm); }
+    @media(max-width:500px) { .form-grid { grid-template-columns:1fr; } }
+    .field { display:flex; flex-direction:column; gap:4px; }
+    .field.full { grid-column:1/-1; }
+    .field label { font-size:var(--text-xs); font-weight:500; color:var(--text-secondary); }
+    .field input, .field select { padding:8px 12px; background:var(--bg-body); border:1px solid var(--border); border-radius:var(--radius-sm); color:var(--text-primary); font-size:var(--text-sm); font-family:var(--font); outline:none; transition:border 0.2s; }
+    .field input:focus, .field select:focus { border-color:var(--border-focus); }
+    .field input::placeholder { color:var(--text-tertiary); }
+    .form-success { display:none; text-align:center; padding:var(--space-xl) var(--space-md); }
+    .form-success.show { display:block; }
+
+    /* \u2500\u2500 Error \u2500\u2500 */
+    .error-msg { color:var(--danger); padding:var(--space-md); background:rgba(239,68,68,0.06); border:1px solid rgba(239,68,68,0.15); border-radius:var(--radius-md); font-size:var(--text-sm); margin-bottom:var(--space-lg); text-align:center; }
+
+    /* \u2500\u2500 Footer \u2500\u2500 */
+    .page-footer { text-align:center; padding:var(--space-lg) 0; border-top:1px solid var(--border); margin-top:var(--space-2xl); font-size:var(--text-xs); color:var(--text-tertiary); }
+    .page-footer a { color:var(--text-secondary); text-decoration:none; }
+
+    /* \u2500\u2500 Animations \u2500\u2500 */
+    @keyframes fadeIn { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+    .page > * { animation:fadeIn 0.4s ease both; }
+    .page > *:nth-child(2) { animation-delay:0.05s; }
+    .page > *:nth-child(3) { animation-delay:0.1s; }
+    .page > *:nth-child(4) { animation-delay:0.15s; }
+    .page > *:nth-child(5) { animation-delay:0.2s; }
+    .page > *:nth-child(6) { animation-delay:0.25s; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <span class="logo">\u25C9</span>
+      <span class="logo-text">Visibility Cockpit</span>
+    </div>
+    <div class="topbar-right">
+    </div>
+  </header>
+
+  <div class="page">
+    ${errorHtml}
+
+    <!-- \u2550\u2550\u2550 HERO \u2550\u2550\u2550 -->
+    <div class="hero">
+      <span class="hero-label">\u25C9 For site owners who do their own SEO</span>
+      <h1>Know what changed.<br>Why it matters.<br><em>What to do next.</em></h1>
+      <p class="sub">Most SEO tools show you charts and leave you to figure out what they mean. This one diagnoses what\u2019s happening in your search data, prescribes the single highest-impact action, and measures whether it worked \u2014 so the next recommendation is even better.</p>
+    </div>
+
+    <!-- \u2550\u2550\u2550 INSIGHT PREVIEW \u2550\u2550\u2550 -->
+    <div class="insight-preview">
+      <div class="insight-headline">Impressions grew 36% but clicks didn\u2019t follow \u2014 snippet gap</div>
+      <div class="insight-body">More people are seeing your site in search results but aren\u2019t choosing to click. Your titles and meta descriptions need to be more compelling, or you\u2019re ranking too low for searchers to notice you.</div>
+      <div class="insight-kpis">
+        <div class="insight-kpi">
+          <div class="val">255</div>
+          <div class="lbl">People who saw you</div>
+          <div class="delta up">\u2191 36%</div>
+        </div>
+        <div class="insight-kpi">
+          <div class="val">0</div>
+          <div class="lbl">People who chose you</div>
+          <div class="delta">\u2014</div>
+        </div>
+        <div class="insight-kpi">
+          <div class="val">23.4</div>
+          <div class="lbl">Avg position</div>
+          <div class="delta up">\u2191 18%</div>
+        </div>
+      </div>
+      <div class="insight-so-what"><strong>The interpretation:</strong> This is a real headline from a Visibility Cockpit user. Not a chart. Not a number. A sentence that tells you what happened and why \u2014 so you know what to do without being an SEO expert.</div>
+    </div>
+
+    <!-- \u2550\u2550\u2550 CTA \u2014 two paths \u2550\u2550\u2550 -->
+    <div class="cta-section">
+      <div class="cta-card primary">
+        <span class="cta-badge trial">\u26A1 30-SECOND SETUP</span>
+        <div class="cta-title">Connect your site</div>
+        <div class="cta-desc">Sign in with Google, pick your site, and your cockpit is ready. No installation, no code, no waiting.</div>
+        <ol class="cta-steps">
+          <li><span class="num">1</span>Sign in with your Google account</li>
+          <li><span class="num">2</span>Pick which site to analyze</li>
+          <li><span class="num">3</span>Read this week\u2019s headline \u2014 done</li>
+        </ol>
+        <button class="btn btn-primary" id="connect-btn" onclick="startOAuth()">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+          Connect Google Account
+        </button>
+      </div>
+
+      <div class="cta-card" id="enterprise-card">
+        <span class="cta-badge enterprise">ENTERPRISE</span>
+        <div class="cta-title">Self-hosted deployment</div>
+        <div class="cta-desc">Run the cockpit on your own Cloudflare account. Full data sovereignty, custom domain, white-label branding.</div>
+        <ol class="cta-steps">
+          <li><span class="num">\u2713</span>Your Cloudflare account, your data</li>
+          <li><span class="num">\u2713</span>Custom domain & branding</li>
+          <li><span class="num">\u2713</span>Multi-site management</li>
+        </ol>
+        <button class="btn btn-outline" onclick="toggleEntForm()">Request a call back</button>
+
+        <div class="ent-form" id="ent-form">
+          <div class="form-grid">
+            <div class="field"><label>Name *</label><input id="ent-name" placeholder="Jane Smith"></div>
+            <div class="field"><label>Company</label><input id="ent-company" placeholder="Acme Corp"></div>
+            <div class="field full"><label>Email *</label><input type="email" id="ent-email" placeholder="jane@acme.com"></div>
+            <div class="field">
+              <label>Country Code</label>
+              <select id="ent-country">
+                <option value="+91">\uD83C\uDDEE\uD83C\uDDF3 +91</option>
+                <option value="+1">\uD83C\uDDFA\uD83C\uDDF8 +1</option>
+                <option value="+44">\uD83C\uDDEC\uD83C\uDDE7 +44</option>
+                <option value="+49">\uD83C\uDDE9\uD83C\uDDEA +49</option>
+                <option value="+61">\uD83C\uDDE6\uD83C\uDDFA +61</option>
+                <option value="+971">\uD83C\uDDE6\uD83C\uDDEA +971</option>
+                <option value="+65">\uD83C\uDDF8\uD83C\uDDEC +65</option>
+                <option value="+81">\uD83C\uDDEF\uD83C\uDDF5 +81</option>
+                <option value="+33">\uD83C\uDDEB\uD83C\uDDF7 +33</option>
+                <option value="+55">\uD83C\uDDE7\uD83C\uDDF7 +55</option>
+              </select>
+            </div>
+            <div class="field"><label>Phone *</label><input type="tel" id="ent-phone" placeholder="555-123-4567"></div>
+            <div class="field full" style="margin-top:var(--space-xs);"><button class="btn btn-primary" id="ent-submit" onclick="submitEnterprise()">Submit inquiry</button></div>
+          </div>
+        </div>
+        <div class="form-success" id="ent-success">
+          <span style="font-size:2rem;display:block;margin-bottom:var(--space-sm);">\u2705</span>
+          <div style="font-weight:600;margin-bottom:4px;">Thank you</div>
+          <div style="font-size:var(--text-sm);color:var(--text-secondary);">We\u2019ll get back to you within 24 hours.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- \u2550\u2550\u2550 WHAT MAKES THIS DIFFERENT \u2550\u2550\u2550 -->
+    <div class="diff-section">
+      <h2>This isn\u2019t another SEO dashboard</h2>
+      <div class="diff-grid">
+        <div class="diff-item">
+          <span class="icon">\uD83E\uDE7A</span>
+          <div class="title">Diagnoses, not dashboards</div>
+          <div class="desc">A causal diagnostic engine reads your data and tells you <strong>why</strong> impressions went up but clicks didn\u2019t. Not a chart \u2014 a diagnosis with a next step.</div>
+          <div class="instead">Other tools: \u201CHere\u2019s a graph. You figure it out.\u201D</div>
+        </div>
+        <div class="diff-item">
+          <span class="icon">\uD83D\uDD04</span>
+          <div class="title">It learns from your actions</div>
+          <div class="desc">Complete a task, and the system measures the impact. Did clicks increase? Did rankings improve? That feedback sharpens every future recommendation.</div>
+          <div class="instead">Other tools: give the same advice whether you follow it or not.</div>
+        </div>
+        <div class="diff-item">
+          <span class="icon">\u26A0\uFE0F</span>
+          <div class="title">Spots contradictions</div>
+          <div class="desc">Detects when your metrics don\u2019t add up \u2014 like impressions growing while clicks flatline, or position improving but CTR dropping. Surfaces the real problem, not just the symptom.</div>
+          <div class="instead">Other tools: show each metric in isolation.</div>
+        </div>
+        <div class="diff-item">
+          <span class="icon">\uD83C\uDFAF</span>
+          <div class="title">One action at a time</div>
+          <div class="desc">Today\u2019s single most impactful task, with step-by-step instructions. Three tasks per week. Changes are measured automatically.</div>
+          <div class="instead">Other tools: \u201CWe found 847 issues. Fix them all.\u201D</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- \u2550\u2550\u2550 WHAT YOU GET \u2550\u2550\u2550 -->
+    <div class="layers">
+      <h2>Four views, one cockpit</h2>
+      <div class="layer-card">
+        <div class="layer-icon pulse">\u25C9</div>
+        <div class="layer-content">
+          <div class="layer-title">Pulse <span class="layer-tag free">INCLUDED</span></div>
+          <div class="layer-desc">5-second glance. What happened this week, summarized in a headline. KPI strip with human-readable labels (\u201CPeople who chose you\u201D not \u201CClicks\u201D). Traffic trend. Weekly mission card.</div>
+        </div>
+      </div>
+      <div class="layer-card">
+        <div class="layer-icon action">\u25B6</div>
+        <div class="layer-content">
+          <div class="layer-title">Action <span class="layer-tag free">INCLUDED</span></div>
+          <div class="layer-desc">Today\u2019s work. Three prioritized tasks with step-by-step guides, quick wins grouped by page, progress tracking. Complete one, get the next.</div>
+        </div>
+      </div>
+      <div class="layer-card">
+        <div class="layer-icon explore">\u25C7</div>
+        <div class="layer-content">
+          <div class="layer-title">Explore <span class="layer-tag free">INCLUDED</span></div>
+          <div class="layer-desc">Deep dive when you want it. Keyword rankings, geographic reach, search intent mapping, health diagnostics, competitor leaderboard. 15+ data cards, each with a \u201CSo what?\u201D summary.</div>
+        </div>
+      </div>
+      <div class="layer-card">
+        <div class="layer-icon ai">\u2B21</div>
+        <div class="layer-content">
+          <div class="layer-title">AI <span class="layer-tag credits">AI CREDITS</span></div>
+          <div class="layer-desc">Ask your data anything. Content rewrites with reasoning. SEO forecasts. Schema markup generator. Uses AI credits \u2014 you control exactly how much you spend.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- \u2550\u2550\u2550 DATA SOURCES \u2550\u2550\u2550 -->
+    <div class="sources-note">
+      <div class="label">Data sources</div>
+      <div class="sources-list">
+        <span class="source-pill included">\u2713 Google Search Console</span>
+        <span class="source-pill included">\u2713 PageSpeed Insights</span>
+        <span class="source-pill addon">+ Bing Webmaster</span>
+        <span class="source-pill addon">+ Cloudflare Analytics</span>
+        <span class="source-pill addon">+ Backlink API</span>
+        <span class="source-pill addon">+ AI Engine</span>
+      </div>
+      <div style="font-size:var(--text-xs);color:var(--text-tertiary);margin-top:var(--space-sm);line-height:var(--leading-normal);">
+        Google Search Console powers the core cockpit. Additional sources unlock deeper analysis \u2014 add them anytime from Settings. Each section shows you exactly what\u2019s active and what needs configuration.
+      </div>
+    </div>
+
+    <!-- \u2550\u2550\u2550 Footer \u2550\u2550\u2550 -->
+    <div class="page-footer">
+      <p>Visibility Cockpit \u00B7 Built on Cloudflare Workers \u00B7 <a href="${workerUrl}/cockpit">Demo</a></p>
+    </div>
+  </div>
+
+  <script>
+    function toggleEntForm() {
+      document.getElementById('ent-form').classList.toggle('show');
+    }
+
+    async function submitEnterprise() {
+      var btn = document.getElementById('ent-submit');
+      var name = document.getElementById('ent-name').value.trim();
+      var email = document.getElementById('ent-email').value.trim();
+      var phone = document.getElementById('ent-phone').value.trim();
+      if (!name || !email || !phone) { alert('Please fill in all required fields.'); return; }
+      btn.disabled = true; btn.textContent = 'Submitting...';
+      try {
+        var resp = await fetch('${workerUrl}/my/enterprise', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: name, email: email, phone: phone, company: document.getElementById('ent-company').value.trim(), countryCode: document.getElementById('ent-country').value })
+        });
+        if (!resp.ok) throw new Error('Submission failed');
+        document.getElementById('ent-form').style.display = 'none';
+        document.getElementById('ent-success').classList.add('show');
+      } catch (e) { alert(e.message); btn.disabled = false; btn.textContent = 'Submit inquiry'; }
+    }
+
+    async function startOAuth() {
+      var btn = document.getElementById('connect-btn');
+      btn.disabled = true; btn.innerHTML = 'Opening Google Sign-in\u2026';
+      try {
+        var resp = await fetch('${workerUrl}/api/oauth/google/initiate?provider=gsc&returnUrl=${encodeURIComponent(workerUrl + '/my')}');
+        if (!resp.ok) throw new Error('Failed to start OAuth');
+        var d = await resp.json();
+        var popup = window.open(d.authUrl, 'oauth', 'width=600,height=700');
+        if (!popup) { window.location.href = d.authUrl; return; }
+        var interval = setInterval(async function() {
+          if (popup.closed) {
+            clearInterval(interval);
+            window.location.href = '${workerUrl}/my';
+          }
+        }, 1000);
+        setTimeout(function() { clearInterval(interval); if (!popup.closed) popup.close(); }, 300000);
+      } catch (e) { alert(e.message); btn.disabled = false; btn.innerHTML = 'Connect Google Account'; }
+    }
+  </script>
+</body>
+</html>`;
+  return new Response(html, {
+    headers: { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache' }
+  });
+}

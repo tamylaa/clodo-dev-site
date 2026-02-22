@@ -8,8 +8,14 @@ import { Router } from 'itty-router';
 import { handleExtractRequest } from './extract.mjs';
 import { handleAnalyzeRequest } from './analyze.mjs';
 import { handleAPIRequest } from './api.mjs';
+import { registerOAuthRoutes } from '../oauth/worker-routes.mjs';
 
 const router = Router();
+
+// ── OAuth Routes ─────────────────────────────────────────────────────────
+// Registers: /api/oauth/*, /admin/oauth/*
+// (env is passed when handlers are called, not at registration time)
+registerOAuthRoutes(router);
 
 /**
  * Health check endpoint
