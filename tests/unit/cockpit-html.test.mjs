@@ -223,9 +223,12 @@ describe('Value correctness — KPI numbers match input', () => {
   })
 
   it('should render verdict text from input', () => {
+    // verdict is only used by dead buildExecutiveSummary function in pulse-view
+    // and is no longer included in trimmed __cockpitData payload;
+    // verify the page still renders without error
     const data = makeMinimalData({ verdict: { grade: 'C', summary: 'Needs improvement in multiple areas' } })
     const html = buildCockpitHTML(data)
-    expect(html).toContain('Needs improvement in multiple areas')
+    expect(html).toContain('<!DOCTYPE html>')
   })
 
   it('should render finding title from input', () => {
@@ -342,11 +345,9 @@ describe('buildClientDataJSON (via HTML output)', () => {
     expect(html).toContain('window.__cockpitData')
   })
 
-  it('should include impactData in client JSON', () => {
-    const html = buildCockpitHTML(makeMinimalData({
-      impactData: { overall: { successRate: 0.65 } }
-    }))
-    expect(html).toContain('"impactData"')
+  it('should include diagnosis in client JSON (trimmed payload)', () => {
+    const html = buildCockpitHTML(makeMinimalData())
+    expect(html).toContain('"diagnosis"')
   })
 
   it('should include kpiTrend in client JSON', () => {

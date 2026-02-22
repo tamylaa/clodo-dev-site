@@ -50,6 +50,10 @@ export function getMissedClicks(kpis) {
 }
 
 export function buildClientDataJSON(d) {
+  // Only include fields that client-side JS modules actually read.
+  // Removed 21 server-only fields that were bloating the payload
+  // (quickWins, progress, verdict, aiSummary, impactData, etc.)
+  // export.mjs dumps D as JSON — leaner but still has all render-relevant data.
   const payload = {
     ranked: d.ranked.map((p) => ({
       id: p.id,
@@ -74,45 +78,20 @@ export function buildClientDataJSON(d) {
       affectedKeywords: p.affectedKeywords || [],
       whatDoneLooksLike: p.whatDoneLooksLike || null,
     })),
-    quickWins: d.quickWins,
-    scatter: d.scatterData,
-    geo: d.geoData,
-    sparklines: d.sparklineData,
-    health: d.health,
-    kpis: d.kpis,
-    progress: d.progress,
-    meta: d.meta,
-    siteStats: d.siteStats || {},
-    keywordTrends: d.keywordTrends || {},
-    verdict: d.verdict || null,
-    aiSummary: d.aiSummary || null,
-    aiEngineStatus: d.aiEngineStatus || null,
-    contentRewrites: d.contentRewrites || null,
-    aiForecasts: d.aiForecasts || null,
-    wowDeltas: d.wowDeltas || null,
-    impactData: d.impactData || null,
-    kpiTrend: d.kpiTrend || null,
-    actionEvents: d.actionEvents || [],
-    // Newly surfaced data for client-side rendering
-    intentAnalysis: d.intentAnalysis || null,
-    serpAnalysis: d.serpAnalysis ? { competitors: (d.serpAnalysis.competitors || []).slice(0, 15) } : null,
-    indexingResults: d.indexingResults || null,
-    geoOpportunities: d.geoOpportunities || [],
-    contentInsights: d.contentInsights
-      ? { summary: d.contentInsights.summary || null, pages: (d.contentInsights.pages || []).slice(0, 20) }
-      : null,
-    pageSpeed: d.pageSpeed || null,
-    // ── Diagnostic engine outputs ───────────────────────────
-    timeContext: d.timeContext || null,
-    periodKPIs: d.periodKPIs || null,
-    diagnosis: d.diagnosis || null,
-    // ── New Pulse card data ─────────────────────────────────
-    page1ZeroClickCount: d.page1ZeroClickCount || 0,
-    page1ZeroClickCountPrev: d.page1ZeroClickCountPrev ?? null,
-    nearMissCount: d.nearMissCount || 0,
-    potentialDelta: d.potentialDelta ?? null,
-    weeklyAggregates: d.weeklyAggregates || [],
-    siteTier: d.siteTier || 'nascent',
+    // ── Client-consumed fields (used by modules) ────────────
+    scatter: d.scatterData,                    // explore-charts, navigation
+    geo: d.geoData,                            // explore-charts
+    sparklines: d.sparklineData,               // explore-charts
+    health: d.health,                          // ai
+    kpis: d.kpis,                              // ai
+    meta: d.meta,                              // context (export uses whole D)
+    siteStats: d.siteStats || {},              // ai
+    keywordTrends: d.keywordTrends || {},       // ai
+    contentRewrites: d.contentRewrites || null, // actions
+    aiForecasts: d.aiForecasts || null,         // ai
+    kpiTrend: d.kpiTrend || null,              // explore-charts, period-toggle
+    actionEvents: d.actionEvents || [],        // explore-charts
+    diagnosis: d.diagnosis || null,            // period-toggle
   };
   return JSON.stringify(payload).replace(/<\//g, '<\\/');
 }

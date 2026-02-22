@@ -168,9 +168,10 @@ describe('Cockpit Render Pipeline (full integration)', () => {
     // Priority cards
     expect(html).toContain('Optimize meta descriptions')
 
-    // Wins & Impact — impactData is passed through __cockpitData
-    expect(html).toContain('"impactData"')
-    expect(html).toContain('"recentWins"')
+    // Impact data rendered server-side in pulse view, not in __cockpitData
+    // Check for action events and diagnosis (client-consumed fields)
+    expect(html).toContain('"actionEvents"')
+    expect(html).toContain('"diagnosis"')
 
     // KPI trend data in __cockpitData
     expect(html).toContain('"kpiTrend"')
@@ -186,7 +187,7 @@ describe('Cockpit Render Pipeline (full integration)', () => {
     expect(html).toContain('window.__cockpitData')
     expect(html).toContain('"kpiTrend"')
     expect(html).toContain('"actionEvents"')
-    expect(html).toContain('"impactData"')
+    expect(html).toContain('"diagnosis"')
   })
 
   it('should render safely with completely empty data', () => {
