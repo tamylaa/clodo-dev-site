@@ -29,6 +29,29 @@ import { buildClinicalsNoteModal, buildAccessibilityDIV } from './components/mod
 import { buildClientDataJSON } from './utils/data-helpers.mjs';
 import { esc } from './utils/escaping.mjs';
 
+// ── Asset hashing for cache-busted external CSS/JS ───────────────────────
+let _cssHash = null, _jsHash = null;
+
+/** FNV-1a hash — fast, deterministic, same algo as cockpit-assets.mjs. */
+function fnv1a(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(36);
+}
+
+function getCSSHash() {
+  if (!_cssHash) _cssHash = fnv1a(getCockpitCSS());
+  return _cssHash;
+}
+
+function getJSHash() {
+  if (!_jsHash) _jsHash = fnv1a(getCockpitJS());
+  return _jsHash;
+}
+
 function getRelativeTime(timestamp) {
   if (!timestamp) return 'recently';
   const now = new Date();
@@ -44,7 +67,8 @@ function getRelativeTime(timestamp) {
 
 export function buildCockpitHTML(d) {
   const jsonData = buildClientDataJSON(d);
-  const jsCode = getCockpitJS();
+  const cssHash = getCSSHash();
+  const jsHash = getJSHash();
   const title = esc(d.meta?.siteDomain || 'Analytics');
   
   return `<!DOCTYPE html>
@@ -53,7 +77,8 @@ export function buildCockpitHTML(d) {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Visibility Cockpit · ` + title + `</title>
-  <style>` + getCockpitCSS() + `</style>
+  <link rel="stylesheet" href="/cockpit.css?v=` + cssHash + `">
+  <link rel="preload" href="/cockpit.js?v=` + jsHash + `" as="script">
 </head>
 <body>
 
@@ -133,9 +158,7 @@ export function buildCockpitHTML(d) {
 <script>
 window.__cockpitData = ` + jsonData + `;
 </script>
-<script>
-` + jsCode + `
-</script>
+<script src="/cockpit.js?v=` + jsHash + `" defer></script>
 
 </body>
 </html>`;

@@ -28,6 +28,7 @@ import {
 import { handleHealthCheck, handleManualTrigger } from './health-routes.mjs';
 import { handleCockpit, handleVisualizationDashboard } from './cockpit-routes.mjs';
 import { handleUserCockpit } from './user-cockpit.mjs';
+import { handleCockpitCSS, handleCockpitJS } from './cockpit-assets.mjs';
 import { handleUserSettings, handleSaveUserSettings } from './user-settings.mjs';
 import { handleEnterpriseInquiry } from './user-pages.mjs';
 import { handleAIRequest } from './ai-gate.mjs';
@@ -85,6 +86,14 @@ app.onError((err, c) => {
 app.options('/api/*', (c) => {
   return new Response(null, { status: 204, headers: corsHeaders(c.req.raw) });
 });
+
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Static Assets (cacheable CSS/JS)
+// ═══════════════════════════════════════════════════════════════════════════
+
+app.get('/cockpit.css', (c) => handleCockpitCSS(c.req.raw));
+app.get('/cockpit.js', (c) => handleCockpitJS(c.req.raw));
 
 
 // ═══════════════════════════════════════════════════════════════════════════

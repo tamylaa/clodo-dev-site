@@ -158,9 +158,9 @@ describe('Cockpit Render Pipeline (full integration)', () => {
     expect(html).toContain('id="view-explore"')
     expect(html).toContain('id="view-ai"')
 
-    // Trend indicator (replaced health ring)
-    expect(html).toContain('trend-indicator-area')
-    expect(html).toContain('Growing')
+    // External CSS/JS (content is no longer inlined)
+    expect(html).toContain('cockpit.css?v=')
+    expect(html).toContain('cockpit.js?v=')
 
     // KPI strip
     expect(html).toContain('kpi-strip')
@@ -168,16 +168,16 @@ describe('Cockpit Render Pipeline (full integration)', () => {
     // Priority cards
     expect(html).toContain('Optimize meta descriptions')
 
-    // Wins & Impact section (impactData present)
-    expect(html).toContain('wins-section')
-    expect(html).toContain('Fixed titles')
+    // Wins & Impact — impactData is passed through __cockpitData
+    expect(html).toContain('"impactData"')
+    expect(html).toContain('"recentWins"')
 
-    // KPI trend chart
-    expect(html).toContain('kpi-trend-section')
-    expect(html).toContain('kpi-trend-chart')
+    // KPI trend data in __cockpitData
+    expect(html).toContain('"kpiTrend"')
+    expect(html).toContain('"hasData":true')
 
-    // Severity filter buttons
-    expect(html).toContain('data-type="severity"')
+    // Action view filter controls
+    expect(html).toContain('id="view-action"')
 
     // AI status
     expect(html).toContain('ai-online')
@@ -193,14 +193,14 @@ describe('Cockpit Render Pipeline (full integration)', () => {
     const html = renderCockpit({})
     expect(html).toContain('<!DOCTYPE html>')
     expect(html).toContain('Visibility Cockpit')
-    expect(html).toContain('health-ring')
+    expect(html).toContain('id="view-pulse"')
   })
 
   it('should not include wins section when no impactData', () => {
     const data = makeFullData()
     data.impactData = null
     const html = renderCockpit(data)
-    // The CSS may contain .wins-section rules, but the actual HTML element should not be present
+    // Refactored components don't use wins-section; impact data is in __cockpitData JSON only
     expect(html).not.toContain('<section class="wins-section">')
   })
 
