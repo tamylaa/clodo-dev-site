@@ -215,8 +215,30 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       }
     }
 
-    // ── 3. Fetch GSC data using user's OAuth token ────────────────────
+    // ── 3. Check cache before fetching fresh GSC data ─────────────────
     const days = parseInt(url.searchParams.get('days') || '90', 10);
+    const forceRefresh = url.searchParams.get('refresh') === '1';
+    const userKvPrefix = `user:${sessionUser.email}`;
+    let consolidatedData = null;
+
+    if (!forceRefresh) {
+      try {
+        const cached = await env.KV_ANALYTICS.get(`${userKvPrefix}:latest-consolidated`, 'json');
+        if (cached?.cachedAt && cached?.siteUrl === siteUrl && cached?.days === days) {
+          const ageMs = Date.now() - cached.cachedAt;
+          if (ageMs < 4 * 60 * 60 * 1000) { // 4 hours
+            consolidatedData = cached.data;
+            console.log(`[UserCockpit] ✓ Cache hit (${Math.round(ageMs / 60000)}m old) for ${sessionUser.email}`);
+          }
+        }
+      } catch (cacheErr) {
+        console.warn('[UserCockpit] Cache read failed:', cacheErr.message);
+      }
+    }
+
+    if (!consolidatedData) {
+
+    // ── 3b. Fetch GSC data using user's OAuth token ──────────────────
     const endDate = new Date();
     endDate.setDate(endDate.getDate() - 3);
     const startDate = new Date(endDate);
@@ -328,27 +350,29 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
 
     // ── 5. Consolidate and render ─────────────────────────────────────
     const { consolidateData } = await import('../consolidation/consolidator.mjs');
-    const consolidatedData = await consolidateData({ gsc: gscData }, env);
+    consolidatedData = await consolidateData({ gsc: gscData }, env);
 
-    const status = await oauth.getStatus('gsc');
-    const userEmail = status?.userId || 'User';
-    const siteDomain = siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
-
-    // ── 5b. Cache consolidated data & load AI enrichment from KV ─────
-    const userKvPrefix = `user:${userEmail}`;
-    let aiResult = null, anomalyResults = null, trends = null;
-    let intentAnalysis = null, predictions = null;
-    let pageSpeed = null, impactData = null;
-
+    // Cache fresh data for subsequent requests
     try {
       await env.KV_ANALYTICS.put(
         `${userKvPrefix}:latest-consolidated`,
-        JSON.stringify(consolidatedData),
+        JSON.stringify({ data: consolidatedData, cachedAt: Date.now(), siteUrl, days }),
         { expirationTtl: 86400 * 7 }
       );
     } catch (cacheErr) {
       console.warn('[UserCockpit] Failed to cache consolidated data:', cacheErr.message);
     }
+
+    } // end cache-miss block (steps 3b–5)
+
+    const status = await oauth.getStatus('gsc');
+    const userEmail = status?.userId || 'User';
+    const siteDomain = siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
+
+    // ── 5b. Load AI enrichment from KV ───────────────────────────────
+    let aiResult = null, anomalyResults = null, trends = null;
+    let intentAnalysis = null, predictions = null;
+    let pageSpeed = null, impactData = null;
 
     try {
       const [cachedAi, cachedAnomalies, cachedTrends, cachedIntent, cachedPredictions, cachedPageSpeed, cachedImpact] = await Promise.allSettled([
@@ -489,7 +513,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     return new Response(html, {
       headers: {
         'Content-Type': 'text/html',
-        'Cache-Control': 'private, no-cache'
+        'Cache-Control': 'private, max-age=300, stale-while-revalidate=600'
       }
     });
 
