@@ -35,6 +35,9 @@ import { getProgressNotesCode } from './modules/progress-notes.mjs';
 import { getProgressiveLoadingCode } from './modules/progressive-loading.mjs';
 import { getPageSpeedCode } from './modules/pagespeed.mjs';
 import { getPeriodToggleCode } from './modules/period-toggle.mjs';
+import { getExportCode } from './modules/export.mjs';
+import { getContentCrawlCode } from './modules/content-crawl.mjs';
+import { getImpactCheckinCode } from './modules/impact-checkin.mjs';
 
 export function getCockpitJS() {
   return `
@@ -89,20 +92,23 @@ export function getCockpitJS() {
   // 10. AI MODULE - Chat, content rewrites, forecasts
   ${getAICode()}
 
-  // 9. EXPORT SHARE - Print, JSON export, URL sharing
-  // (temporarily disabled)
-
-  // 10. LIFECYCLE FUNNEL - Action funnel metrics & effectiveness
-  ${getLifecycleCode()}
-
-  // 11. FULL LIST TOGGLE - Show/hide full opportunities list
-  ${getFullListCode()}
+  // 11. EXPORT SHARE - Print, JSON export, URL sharing
+  ${getExportCode()}
 
   // 12. CONTENT CRAWL - SEO content scanning trigger
-  // (temporarily disabled)
+  ${getContentCrawlCode()}
 
-  // 13. PROGRESS NOTES - Mid-task progress tracking
+  // 13. LIFECYCLE FUNNEL - Action funnel metrics & effectiveness
+  ${getLifecycleCode()}
+
+  // 14. FULL LIST TOGGLE - Show/hide full opportunities list
+  ${getFullListCode()}
+
+  // 15. PROGRESS NOTES - Mid-task progress tracking
   ${getProgressNotesCode()}
+
+  // 16. IMPACT CHECK-IN - Track measurement results
+  ${getImpactCheckinCode()}
 
   // ═════════════════════════════════════════════════════════════
   // INITIALIZATION - Start progressive loading

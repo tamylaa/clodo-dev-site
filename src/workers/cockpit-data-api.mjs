@@ -14,9 +14,23 @@
  */
 
 import { getSessionUser, userSiteId } from './session.mjs';
+import { validateQueryParams } from '../validation/middleware.mjs';
+import { CockpitQueryParamsSchema } from '../validation/schemas.mjs';
 
 export async function handleCockpitDataAPI(request, env, tenant) {
   const url = new URL(request.url);
+
+  // ── 0. Validate query parameters ───────────────────────────────────
+  let queryParams;
+  try {
+    const params = Object.fromEntries(url.searchParams);
+    queryParams = CockpitQueryParamsSchema.parse(params);
+  } catch (err) {
+    return new Response(JSON.stringify({ error: 'Invalid query parameters', details: err.message }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
 
   // ── 1. Auth check ──────────────────────────────────────────────────
   const sessionUser = await getSessionUser(request, env);
@@ -41,7 +55,7 @@ export async function handleCockpitDataAPI(request, env, tenant) {
       });
     }
 
-    const siteUrl = url.searchParams.get('site') || await _resolveDefaultSite(accessToken);
+    const siteUrl = queryParams.site || await _resolveDefaultSite(accessToken);
     if (!siteUrl) {
       return new Response(JSON.stringify({ error: 'No verified GSC sites found' }), {
         status: 404,
@@ -50,8 +64,8 @@ export async function handleCockpitDataAPI(request, env, tenant) {
     }
 
     // ── 3. Check cache ─────────────────────────────────────────────
-    const days = parseInt(url.searchParams.get('days') || '90', 10);
-    const forceRefresh = url.searchParams.get('refresh') === '1';
+    const days = queryParams.days;
+    const forceRefresh = queryParams.refresh;
     const userKvPrefix = `user:${sessionUser.email}`;
     let consolidatedData = null;
 

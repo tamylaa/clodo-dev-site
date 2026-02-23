@@ -18,6 +18,7 @@ import { checkSubscriptionStatus } from './payment-handler.mjs';
 import { buildSetupStatusBanner, buildCreditBadge, buildSupportFooter, buildUpgradeNudge } from './cockpit-ui-components.mjs';
 import { serveSitePickerPage } from './user-pages.mjs';
 import { precomputeAndCache, loadPrecomputed } from './cockpit-precompute.mjs';
+import { CockpitQueryParamsSchema } from '../validation/schemas.mjs';
 
 // ─── AI Enrichment Helpers ───────────────────────────────────────────────────
 
@@ -95,6 +96,17 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
   const workerUrl = url.origin;
 
   try {
+    // ── 0. Validate query parameters ──────────────────────────────────
+    let queryParams;
+    try {
+      const params = Object.fromEntries(url.searchParams);
+      queryParams = CockpitQueryParamsSchema.parse(params);
+    } catch (err) {
+      return serveAuthGatePage(request, { 
+        errorMessage: `Invalid parameters: ${err.message}` 
+      });
+    }
+
     // ── 1. Check session cookie → per-user auth ───────────────────────
     const sessionUser = await getSessionUser(request, env);
     if (!sessionUser) {
