@@ -143,7 +143,7 @@ WEBMASTER_WHATSAPP=whatsapp:+11234567890,whatsapp:+14155552671
 ### Send Test Notification
 
 ```bash
-curl -X POST https://analytics.clodo.dev/trigger \
+curl -X POST https://visibility.clodo.dev/trigger \
   -H "Authorization: Bearer YOUR_ADMIN_TOKEN" \
   -H "Content-Type: application/json"
 ```
@@ -229,7 +229,7 @@ CTR: 3.4% | Avg Position: #5.2 | Trend: 📈 Increasing
 1. Verify API key is correct
 2. Check WEBMASTER_EMAIL is valid
 3. Confirm EMAIL_PROVIDER is set
-4. Test with: `curl https://analytics.clodo.dev/trigger`
+4. Test with: `curl https://visibility.clodo.dev/trigger`
 
 ### WhatsApp not working
 

@@ -1,16 +1,21 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import workerModule, { scheduled } from '../../src/workers/index.mjs';
+import workerModule, { scheduled } from '../../src/workers/index-notification.mjs';
 
 // ─── Mock Helpers ────────────────────────────────────────────────────────
 
 function makeEnv(overrides = {}) {
+  const kvMock = () => ({
+    get: vi.fn(async () => null),
+    put: vi.fn(async () => {}),
+    list: vi.fn(async () => ({ keys: [] })),
+    delete: vi.fn(async () => {})
+  });
   return {
     ADMIN_TOKEN: 'test-admin-token',
     SITE_URL: 'https://clodo.dev',
-    KV_ANALYTICS: {
-      get: vi.fn(async () => null),
-      put: vi.fn(async () => {})
-    },
+    KV_ANALYTICS: kvMock(),
+    KV_NOTIFICATIONS: kvMock(),
+    KV_HISTORY: kvMock(),
     R2_ANALYTICS: {
       get: vi.fn(async () => null),
       put: vi.fn(async () => {}),

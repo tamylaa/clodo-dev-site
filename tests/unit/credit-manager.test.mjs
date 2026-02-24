@@ -37,9 +37,12 @@ function createMockDB() {
           return {
             run: vi.fn(async () => {
               // Simulate INSERT
-              if (sql.includes('INSERT INTO credit_balance')) {
+              if (sql.includes('credit_balance') && sql.includes('INSERT')) {
                 const [userId, balance, updatedAt] = args;
-                data.credit_balance.set(userId, { balance, updatedAt });
+                // INSERT OR IGNORE: only insert if not already present
+                if (!data.credit_balance.has(userId)) {
+                  data.credit_balance.set(userId, { balance, updatedAt });
+                }
                 return { success: true };
               }
               if (sql.includes('INSERT INTO credits')) {
@@ -64,7 +67,7 @@ function createMockDB() {
                 return { success: true };
               }
               if (sql.includes('INSERT OR REPLACE INTO subscriptions')) {
-                const [id, userId, plan, creditLimit, activatedAt, expiresAt, status, stripeId, createdAt, updatedAt] = args;
+                const [id, userId, plan, creditLimit, activatedAt, expiresAt, status, stripeId, metadata, createdAt, updatedAt] = args;
                 data.subscriptions.set(userId, {
                   id,
                   userId,
@@ -74,6 +77,7 @@ function createMockDB() {
                   expiresAt,
                   status,
                   stripeId,
+                  metadata,
                   createdAt,
                   updatedAt,
                 });
@@ -158,7 +162,6 @@ describe('D1 Credit Manager', () => {
       // Verify through getCredits
       const balance = await getCredits(db, 'user2@test.com');
       expect(balance).toBe(0);
-      );
     });
   });
 

@@ -128,7 +128,7 @@ wrangler publish
 wrangler tail
 
 # Manual trigger
-curl -X POST https://analytics.clodo.dev/trigger \
+curl -X POST https://visibility.clodo.dev/trigger \
   -H "Authorization: Bearer YOUR_ADMIN_TOKEN"
 ```
 
@@ -283,7 +283,7 @@ wrangler tail --format json | jq '.logs'
 **Solution:**
 ```bash
 # Test manually
-curl -X POST https://analytics.clodo.dev/trigger \
+curl -X POST https://visibility.clodo.dev/trigger \
   -H "Authorization: Bearer YOUR_ADMIN_TOKEN" \
   -H "Content-Type: application/json"
 

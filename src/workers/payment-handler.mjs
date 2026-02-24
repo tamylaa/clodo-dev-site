@@ -15,9 +15,44 @@ import {
   BASE_PRICES_USD, MIN_AMOUNTS, CURRENCY_CONFIG,
   getLocalPricing, validateCoupon, recordCouponUsage, applyCouponToAmount,
 } from './pricing-config.mjs';
+import { z } from 'zod';
+import { CheckoutRequestSchema, UserEmailSchema } from '../validation/schemas.mjs';
+import {
+  initializeCredits as d1InitCredits,
+  getCredits as d1GetCredits,
+  consumeCredits as d1ConsumeCredits,
+  addCredits as d1AddCredits,
+  getSubscription as d1GetSubscription,
+  upsertSubscription as d1UpsertSubscription,
+  logBillingEvent,
+} from '../database/credit-manager.mjs';
 
+// ── Webhook payload validation schemas ────────────────────────────────────
+const RazorpayNotesSchema = z.object({
+  user_email: z.string().email(),
+  purchase_type: z.enum(['trial', 'base', 'credits']),
+  period: z.string().optional().default(''),
+  duration_days: z.string().optional().default('0'),
+  credits: z.string().optional().default('0'),
+  coupon: z.string().optional().default(''),
+}).passthrough();
 
-// =====================================================================
+const StripeMetadataSchema = z.object({
+  user_email: z.string().email(),
+  purchase_type: z.enum(['trial', 'base', 'credits']),
+  period: z.string().optional().default(''),
+  duration_days: z.string().optional().default('0'),
+  credits: z.string().optional().default('0'),
+  coupon: z.string().optional().default(''),
+}).passthrough();
+
+const CheckoutBodySchema = z.object({
+  gateway: z.enum(['razorpay', 'stripe']).default('razorpay'),
+  purchaseType: z.enum(['trial', 'base', 'credits']),
+  period: z.string().optional(),
+  pack: z.string().optional(),
+  coupon: z.string().optional(),
+});
 // 3. RAZORPAY GATEWAY (Order-based — no Plan ID needed)
 // =====================================================================
 
@@ -92,9 +127,13 @@ async function handleRazorpayWebhook(request, env) {
 
   switch (event.event) {
     case 'payment.captured': {
-      const notes = payment?.notes || {};
+      const notesResult = RazorpayNotesSchema.safeParse(payment?.notes);
+      if (!notesResult.success) {
+        console.warn('[RZP Webhook] Invalid payment notes:', notesResult.error.flatten());
+        break;
+      }
+      const notes = notesResult.data;
       const email = notes.user_email;
-      if (!email) break;
       await fulfillPurchase(env, email, {
         purchaseType: notes.purchase_type,
         period: notes.period,
@@ -111,14 +150,18 @@ async function handleRazorpayWebhook(request, env) {
       break;
     }
     case 'payment.failed': {
-      const email = payment?.notes?.user_email;
-      if (email) await logPaymentEvent(env, email, 'payment_failed', { gateway: 'razorpay', paymentId: payment?.id, error: payment?.error_description });
+      const failEmail = UserEmailSchema.safeParse(payment?.notes?.user_email);
+      if (failEmail.success) await logPaymentEvent(env, failEmail.data, 'payment_failed', { gateway: 'razorpay', paymentId: payment?.id, error: payment?.error_description });
       break;
     }
     case 'order.paid': {
-      const notes = order?.notes || {};
+      const orderNotesResult = RazorpayNotesSchema.safeParse(order?.notes);
+      if (!orderNotesResult.success) {
+        console.warn('[RZP Webhook] Invalid order notes:', orderNotesResult.error.flatten());
+        break;
+      }
+      const notes = orderNotesResult.data;
       const email = notes.user_email;
-      if (!email) break;
       await fulfillPurchase(env, email, {
         purchaseType: notes.purchase_type,
         period: notes.period,
@@ -204,21 +247,28 @@ async function handleStripeWebhook(request, env) {
 
   if (event.type === 'checkout.session.completed') {
     const session = event.data.object;
-    const email = session.metadata?.user_email || session.customer_email;
-    if (email) {
-      await fulfillPurchase(env, email, {
-        purchaseType: session.metadata?.purchase_type,
-        period: session.metadata?.period,
-        durationDays: parseInt(session.metadata?.duration_days || '0', 10),
-        credits: parseInt(session.metadata?.credits || '0', 10),
-        coupon: session.metadata?.coupon,
-        gateway: 'stripe',
-        paymentId: session.payment_intent,
-        customerId: session.customer,
-        amount: session.amount_total,
-        currency: session.currency?.toUpperCase() || 'USD',
-      });
+    const metaResult = StripeMetadataSchema.safeParse(
+      session.metadata?.user_email
+        ? session.metadata
+        : { ...session.metadata, user_email: session.customer_email }
+    );
+    if (!metaResult.success) {
+      console.warn('[Stripe Webhook] Invalid session metadata:', metaResult.error.flatten());
+      return jsonResp({ received: true });
     }
+    const meta = metaResult.data;
+    await fulfillPurchase(env, meta.user_email, {
+      purchaseType: meta.purchase_type,
+      period: meta.period,
+      durationDays: parseInt(meta.duration_days || '0', 10),
+      credits: parseInt(meta.credits || '0', 10),
+      coupon: meta.coupon,
+      gateway: 'stripe',
+      paymentId: session.payment_intent,
+      customerId: session.customer,
+      amount: session.amount_total,
+      currency: session.currency?.toUpperCase() || 'USD',
+    });
   }
 
   return jsonResp({ received: true });
@@ -331,22 +381,55 @@ async function fulfillPurchase(env, email, p) {
   }
 }
 
-// ── Subscription KV ──
+// ══ Subscription & Credits — D1-backed (ACID) ══
+// These adapter functions maintain the same (env, email) signature used by
+// all consumers while delegating to the D1 credit-manager for ACID guarantees.
 
 async function getSubscription(env, email) {
-  try { return await env.KV_ANALYTICS.get(`subscription:${email}`, 'json'); } catch { return null; }
+  if (!env.DB) return null;
+  try {
+    const row = await d1GetSubscription(env.DB, email);
+    if (!row) return null;
+    // Reconstruct the rich shape consumers expect by merging metadata
+    const meta = row.metadata ? JSON.parse(row.metadata) : {};
+    return {
+      plan: row.plan,
+      status: row.status,
+      activatedAt: row.activated_at ? new Date(row.activated_at * 1000).toISOString() : null,
+      expiresAt: row.expires_at ? new Date(row.expires_at * 1000).toISOString() : null,
+      creditLimit: row.credit_limit,
+      stripeSubscriptionId: row.stripe_subscription_id,
+      ...meta, // gateway, period, trialUsed, couponUsed, lastPayment, customerId, totalPayments, durationDays
+    };
+  } catch (err) {
+    console.error('[Billing] D1 getSubscription failed:', err.message);
+    return null;
+  }
 }
 
 async function saveSubscription(env, email, data) {
-  await env.KV_ANALYTICS.put(`subscription:${email}`, JSON.stringify(data));
+  if (!env.DB) return;
+  const plan = data.plan || 'free';
+  const creditLimit = data.creditLimit || PLANS[plan]?.limits?.aiCredits || 0;
+  const activatedAt = data.activatedAt ? Math.floor(new Date(data.activatedAt).getTime() / 1000) : Math.floor(Date.now() / 1000);
+  const expiresAt = data.expiresAt ? Math.floor(new Date(data.expiresAt).getTime() / 1000) : null;
+
+  // Store extra fields in metadata JSON column
+  const { plan: _p, status: _s, activatedAt: _a, expiresAt: _e, creditLimit: _cl, stripeSubscriptionId: _si, ...meta } = data;
+
+  await d1UpsertSubscription(env.DB, email, plan, creditLimit, {
+    activatedAt,
+    expiresAt,
+    stripeSubscriptionId: data.customerId || data.stripeSubscriptionId || null,
+    metadata: meta,
+  });
 }
 
 async function checkSubscriptionStatus(env, email) {
   if (!email) return { active: false, plan: 'free', subscription: null, credits: 0 };
 
   const sub = await getSubscription(env, email);
-  const creds = await getCredits(env, email);
-  const credits = creds?.balance || 0;
+  const credits = await getCredits(env, email);
 
   if (!sub) return { active: false, plan: 'free', subscription: null, credits };
 
@@ -364,61 +447,67 @@ async function checkSubscriptionStatus(env, email) {
   return { active: isActive, plan: isActive ? sub.plan : 'free', subscription: sub, credits };
 }
 
-// ── Credits KV ──
+// ── Credits (D1) ──
 
 async function getCredits(env, email) {
-  try { return await env.KV_ANALYTICS.get(`credits:${email}`, 'json'); } catch { return null; }
-}
-
-async function saveCredits(env, email, data) {
-  await env.KV_ANALYTICS.put(`credits:${email}`, JSON.stringify(data));
+  if (!env.DB) return 0;
+  try {
+    return await d1GetCredits(env.DB, email);
+  } catch (err) {
+    console.error('[Billing] D1 getCredits failed:', err.message);
+    return 0;
+  }
 }
 
 async function addCredits(env, email, amount, reason, description) {
-  const creds = (await getCredits(env, email)) || { balance: 0, totalPurchased: 0, totalBonuses: 0, totalUsed: 0, history: [] };
-
-  creds.balance += amount;
-  if (reason === 'purchase') creds.totalPurchased += amount;
-  else creds.totalBonuses += amount;
-  creds.lastTopUp = new Date().toISOString();
-
-  // Keep last 20 history entries in the main record
-  creds.history = [{ type: 'credit', amount, reason, description, date: new Date().toISOString() }, ...(creds.history || [])].slice(0, 20);
-  creds.updatedAt = new Date().toISOString();
-
-  await saveCredits(env, email, creds);
-  return creds;
+  if (!env.DB) return { balance: 0 };
+  const validTypes = ['purchase', 'consumption', 'refund', 'adjustment', 'trial_bonus'];
+  const type = validTypes.includes(reason) ? reason : 'adjustment';
+  try {
+    // Ensure user has a balance row
+    await d1InitCredits(env.DB, email, 0).catch(() => {});
+    const result = await d1AddCredits(env.DB, email, amount, type, description || reason, {});
+    return { balance: result.newBalance };
+  } catch (err) {
+    console.error('[Billing] D1 addCredits failed:', err.message);
+    return { balance: 0 };
+  }
 }
 
 /**
- * Consume AI credits. Returns { allowed, remaining } or throws if insufficient.
- * Called by AI route gate in index-notification.mjs.
+ * Consume AI credits. Returns { allowed, remaining } shape expected by ai-gate.
  */
 async function consumeCredits(env, email, operation) {
   const cost = CREDIT_COSTS[operation] || 1;
-  const creds = (await getCredits(env, email)) || { balance: 0, totalPurchased: 0, totalBonuses: 0, totalUsed: 0, history: [] };
+  if (!env.DB) return { allowed: false, balance: 0, cost, shortfall: cost };
 
-  if (creds.balance < cost) {
-    return { allowed: false, balance: creds.balance, cost, shortfall: cost - creds.balance };
+  try {
+    // Ensure user has a balance row
+    await d1InitCredits(env.DB, email, 0).catch(() => {});
+    const result = await d1ConsumeCredits(env.DB, email, cost, operation, {});
+    if (!result.success) {
+      return { allowed: false, balance: result.have || 0, cost, shortfall: result.need ? result.need - (result.have || 0) : cost };
+    }
+    return { allowed: true, balance: result.newBalance, cost };
+  } catch (err) {
+    console.error('[Billing] D1 consumeCredits failed:', err.message);
+    return { allowed: false, balance: 0, cost, shortfall: cost };
   }
-
-  creds.balance -= cost;
-  creds.totalUsed += cost;
-  creds.history = [{ type: 'debit', amount: -cost, operation, date: new Date().toISOString() }, ...(creds.history || [])].slice(0, 20);
-  creds.updatedAt = new Date().toISOString();
-
-  await saveCredits(env, email, creds);
-  return { allowed: true, balance: creds.balance, cost };
 }
 
-// ── Audit log ──
+// ── Audit log (D1 billing_events) ──
 
 async function logPaymentEvent(env, email, eventType, details) {
-  await env.KV_ANALYTICS.put(
-    `payment-event:${email}:${Date.now()}`,
-    JSON.stringify({ email, eventType, ...details, timestamp: new Date().toISOString() }),
-    { expirationTtl: 90 * 86400 }
-  );
+  if (!env.DB) return;
+  try {
+    await logBillingEvent(env.DB, email, eventType, {
+      amountCents: details.amount ? Math.round(details.amount * 100) : 0,
+      currency: details.currency || 'USD',
+      metadata: { ...details, email },
+    });
+  } catch (err) {
+    console.error('[Billing] D1 logPaymentEvent failed:', err.message);
+  }
 }
 
 
@@ -498,8 +587,13 @@ async function handleCheckout(request, env, tenant) {
   const email = await getAuthEmail(env, tenant);
   if (!email) return jsonResp({ error: 'Not authenticated' }, 401);
 
-  const body = await request.json();
-  const { gateway = 'razorpay', purchaseType, period, pack, coupon } = body;
+  let rawBody;
+  try { rawBody = await request.json(); } catch { return jsonResp({ error: 'Invalid JSON body' }, 400); }
+  const bodyResult = CheckoutBodySchema.safeParse(rawBody);
+  if (!bodyResult.success) {
+    return jsonResp({ error: 'Invalid checkout request', details: bodyResult.error.flatten().fieldErrors }, 400);
+  }
+  const { gateway, purchaseType, period, pack, coupon } = bodyResult.data;
   const countryCode = detectCountry(request);
   const pricing = await getLocalPricing(env, countryCode);
   const currency = pricing.currency;

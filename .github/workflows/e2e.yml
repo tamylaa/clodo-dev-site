@@ -1,3 +1,57 @@
+name: E2E Playwright Tests
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [ main ]
+  pull_request: {}
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: Install dependencies (legacy-peer-deps)
+        run: |
+          npm ci --legacy-peer-deps
+
+      - name: Install Playwright browsers
+        run: |
+          npx playwright install --with-deps
+
+      - name: Decode storageState secret
+        env:
+          E2E_STORAGE_STATE: ${{ secrets.E2E_STORAGE_STATE }}
+        run: |
+          if [ -z "$E2E_STORAGE_STATE" ]; then
+            echo "E2E_STORAGE_STATE secret not set — aborting";
+            exit 1;
+          fi
+          mkdir -p tests/e2e
+          echo "$E2E_STORAGE_STATE" | base64 --decode > tests/e2e/storageState.json
+          echo "Wrote tests/e2e/storageState.json (decoded from secret)"
+
+      - name: Run E2E tests
+        env:
+          TEST_GOOGLE_STORAGE: tests/e2e/storageState.json
+          BASE_URL: ${{ secrets.BASE_URL || 'https://visibility.clodo.dev' }}
+        run: |
+          npm run test:e2e
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: tests/e2e/playwright-report
 name: E2E
 
 on:

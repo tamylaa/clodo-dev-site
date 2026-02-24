@@ -164,7 +164,7 @@ npm install
 npm run deploy
 
 # Verify
-curl https://analytics.clodo.dev/health
+curl https://visibility.clodo.dev/health
 ```
 
 ### Configure Notifications
@@ -187,7 +187,7 @@ wrangler tail
 wrangler analytics --since 7d
 
 # Manual trigger
-curl -X POST https://analytics.clodo.dev/trigger \
+curl -X POST https://visibility.clodo.dev/trigger \
   -H "Authorization: Bearer YOUR_ADMIN_TOKEN"
 ```
 

@@ -71,7 +71,9 @@ export function computeCockpitData(analyticsData = {}) {
     backlinks = null,
     contentBriefs = null,
     backlinkTrends = null,
-    weeklyMissionState = null
+    weeklyMissionState = null,
+    branding: topBranding = {},
+    tenantInfo: topTenantInfo = {},
   } = analyticsData || {};
 
   // ── Reuse existing data formatters ──────────────────────────────────
@@ -139,8 +141,10 @@ export function computeCockpitData(analyticsData = {}) {
   const dimensions = consolidatedData?.metadata?.dimensions || {};
 
   // Derive site domain from page URLs, or use tenant branding
-  const branding = consolidatedData?.branding || {};
-  const tenantInfo = consolidatedData?.tenantInfo || {};
+  // branding & tenantInfo live at the top level of analyticsData (via contract),
+  // NOT inside consolidatedData.
+  const branding = topBranding || {};
+  const tenantInfo = topTenantInfo || {};
   const firstPage = consolidatedData?.gsc?.pages?.[0]?.page || '';
   const siteUrl = firstPage ? new URL(firstPage).origin : '';
   const siteDomain = tenantInfo.displayName || tenantInfo.domain || (siteUrl ? new URL(siteUrl).hostname : 'your site');
@@ -148,8 +152,10 @@ export function computeCockpitData(analyticsData = {}) {
 
   const meta = {
     timestamp: consolidatedData?.metadata?.extractedAt
-      ? new Date(consolidatedData.metadata.extractedAt).toLocaleString()
-      : 'No data yet',
+      ? new Date(consolidatedData.metadata.extractedAt).toISOString()
+      : consolidatedData?.cachedAt
+        ? new Date(consolidatedData.cachedAt).toISOString()
+        : null,
     gscEndDate: consolidatedData?.metadata?.gscEndDate || null,
     dataLagDays: consolidatedData?.metadata?.dataLagDays ?? null,
     dateRange: consolidatedData?.metadata?.dateRange || null,
@@ -311,6 +317,8 @@ export function computeCockpitData(analyticsData = {}) {
     siteTier,
     weeklyMissionState,
     sessionState,
+    // Pass through appState if the caller attached it to analyticsData
+    appState: analyticsData?.appState || null,
   };
 }
 

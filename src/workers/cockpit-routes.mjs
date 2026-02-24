@@ -8,6 +8,7 @@
 
 import { loadLatestAnalyticsData } from './api-routes.mjs';
 import { handleLegacyDashboard } from './admin-routes.mjs';
+import { buildContracts } from '../contracts/index.mjs';
 
 export async function handleVisualizationDashboard(request, env, tenant) {
   try {
@@ -31,11 +32,23 @@ export async function handleVisualizationDashboard(request, env, tenant) {
 export async function handleCockpit(request, env, tenant) {
   try {
     const { renderCockpit } = await import('../visualization/cockpit/cockpit-renderer.mjs');
-    const analyticsData = await loadLatestAnalyticsData(env, tenant);
+    const rawData = await loadLatestAnalyticsData(env, tenant);
+
+    // Apply branding from tenant
     if (tenant) {
-      analyticsData.branding = tenant.getBranding();
-      analyticsData.tenantInfo = { siteId: tenant.siteId, domain: tenant.domain, displayName: tenant.displayName };
+      rawData.branding = tenant.getBranding();
+      rawData.tenantInfo = { siteId: tenant.siteId, domain: tenant.domain, displayName: tenant.displayName };
     }
+
+    // Run through the contract factory — guarantees every field has defaults
+    const { analyticsData, appState } = buildContracts(rawData, {
+      role: 'admin',
+      isAuthenticated: false,
+      siteId: tenant?.siteId || null,
+      pipeline: 'admin',
+    });
+    analyticsData.appState = appState;
+
     const html = renderCockpit(analyticsData);
 
     return new Response(html, {

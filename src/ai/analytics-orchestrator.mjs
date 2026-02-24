@@ -1,4 +1,4 @@
-/** Extract a plain string from an AI field that may be a nested object */
+﻿/** Extract a plain string from an AI field that may be a nested object */
 function _rwStr(v) {
   if (v == null) return '';
   if (typeof v === 'string') return v;
@@ -146,124 +146,105 @@ export class AnalyticsOrchestrator {
 
   async executeWorkflow(workflowName, params) {
     try {
-      const result = {};
-
-      if (workflowName === 'full-analytics') {
-        // Extraction with retry (GSC/Cloudflare APIs can be flaky)
-        try {
-          result.extract = await withRetry(() => this.runExtraction(params), { label: 'extraction' });
-          result.consolidate = await this.runConsolidation(result.extract);
-        } catch (extractErr) {
-          console.error('[Orchestrator] Extraction failed after retries:', extractErr.message);
-          result.extractionError = extractErr.message;
-          // Load last known data so downstream steps can still run
-          try {
-            result.consolidate = await this._kvGet('latest-consolidated', 'json') || {};
-            console.log('[Orchestrator] Using cached consolidated data for downstream steps');
-          } catch { result.consolidate = {}; }
-        }
-        // Independent steps: run even if extraction failed (they use R2/KV data)
-        result.intelligence = await this.runDeepAnalysis(result.consolidate);
-        result.predictions = await this.runPredictiveAnalysis();
-        result.anomalies = await this.runAnomalyDetection(result.consolidate);
-        result.indexing = await this.runIndexingInspection(result.consolidate);
-        result.intentAnalysis = await this.runIntentClassification(result.consolidate);
-        result.serpAnalysis = await this.runSERPAnalysis(result.consolidate, result.intentAnalysis);
-        result.pageSpeed = await this.runPageSpeedAudit(result.consolidate);
-        result.backlinks = await this.runBacklinkAnalysis(result.consolidate);
-        try {
-          result.analyze = await this.runAnalysis(result.consolidate, result.predictions, result.intelligence, {
-            indexing: result.indexing,
-            anomalies: result.anomalies,
-            intentAnalysis: result.intentAnalysis,
-            serpAnalysis: result.serpAnalysis,
-            pageSpeed: result.pageSpeed,
-            backlinks: result.backlinks
-          });
-        } catch (analysisErr) {
-          console.error('[Orchestrator] Full-analytics AI step failed:', analysisErr.message);
-          result.analysisError = analysisErr.message;
-        }
-        result.contentBriefs = await this.runContentBriefGeneration(result.consolidate, result.intelligence, result.intentAnalysis, result.serpAnalysis);
-        result.contentRewrites = await this.runContentRewrites(result.consolidate);
-        result.improvements = await this.runImprovementTracking(result.extract, result.consolidate);
-        result.feedback = await this.runFeedbackLoop(result.consolidate);
-        result.notify = await this.runNotifications(result.analyze, result.consolidate, params.contacts);
-        // Alert on extraction failure (after notifications are set up)
-        if (result.extractionError) {
-          console.error(`[Orchestrator] âš  Pipeline completed with extraction error: ${result.extractionError}`);
-        }
-      } else if (workflowName === 'lifecycle') {
-        result.lifecycle = await this.runLifecycle(params);
-      } else if (workflowName === 'backfill') {
-        result.backfill = await this.runBackfill(params);
-      } else if (workflowName === 'refresh-only') {
-        // Ultra-light refresh: extract + consolidate ONLY — no AI, no analysis.
-        // Designed to complete within Cloudflare waitUntil budget (~30s).
-        try {
-          result.extract = await withRetry(() => this.runQuickExtraction(params), { maxAttempts: 2, label: 'refresh-extraction' });
-          result.consolidate = await this.runConsolidation(result.extract);
-          console.log('[Orchestrator] ✓ Refresh-only workflow complete — data consolidated');
-        } catch (extractErr) {
-          console.error('[Orchestrator] Refresh-only extraction failed:', extractErr.message);
-          result.extractionError = extractErr.message;
-        }
-      } else if (workflowName === 'quick-analysis') {
-        // Lightweight refresh: extract + consolidate + basic analysis only
-        // Heavy steps (PageSpeed, SERP, backlinks, content briefs, etc.) are left to the daily cron.
-        try {
-          result.extract = await withRetry(() => this.runQuickExtraction(params), { maxAttempts: 2, label: 'quick-extraction' });
-          result.consolidate = await this.runConsolidation(result.extract);
-        } catch (extractErr) {
-          console.error('[Orchestrator] Quick extraction failed after retries:', extractErr.message);
-          result.extractionError = extractErr.message;
-          try {
-            result.consolidate = await this._kvGet('latest-consolidated', 'json') || {};
-          } catch { result.consolidate = {}; }
-        }
-        // Only run fast, KV-only steps â€” skip external API calls (PageSpeed, SERP, backlinks)
-        result.intelligence = await this.runDeepAnalysis(result.consolidate);
-        result.anomalies = await this.runAnomalyDetection(result.consolidate);
-        try {
-          result.analyze = await this.runAnalysis(result.consolidate, null, result.intelligence, {
-            anomalies: result.anomalies,
-          });
-        } catch (analysisErr) {
-          console.error('[Orchestrator] Quick-analysis AI step failed:', analysisErr.message);
-          result.analysisError = analysisErr.message;
-        }
-        result.improvements = await this.runImprovementTracking(result.extract, result.consolidate);
-      } else if (workflowName === 'analysis-only') {
-        // AI analysis phase only — runs on already-extracted data from KV.
-        // Designed to run via waitUntil() after a fast 'refresh-only' response.
-        try {
-          result.consolidate = await this._kvGet('latest-consolidated', 'json') || {};
-        } catch { result.consolidate = {}; }
-        if (Object.keys(result.consolidate).length === 0) {
-          console.warn('[Orchestrator] analysis-only: no consolidated data found, skipping');
-          return result;
-        }
-        result.intelligence = await this.runDeepAnalysis(result.consolidate);
-        result.anomalies = await this.runAnomalyDetection(result.consolidate);
-        try {
-          result.analyze = await this.runAnalysis(result.consolidate, null, result.intelligence, {
-            anomalies: result.anomalies,
-          });
-        } catch (analysisErr) {
-          console.error('[Orchestrator] analysis-only AI step failed:', analysisErr.message);
-          result.analysisError = analysisErr.message;
-        }
-        result.improvements = await this.runImprovementTracking(null, result.consolidate);
-        console.log('[Orchestrator] ✓ analysis-only workflow complete');
-      } else if (workflowName === 'notification-only') {
-        result.notify = await this.runNotifications(params.analysis, params.contacts);
+      // ── Specialized workflows — direct execution (not enrichment DAGs) ──
+      if (workflowName === 'lifecycle') {
+        return { lifecycle: await this.runLifecycle(params) };
+      }
+      if (workflowName === 'backfill') {
+        return { backfill: await this.runBackfill(params) };
+      }
+      if (workflowName === 'notification-only') {
+        return { notify: await this.runNotifications(params.analysis, params.contacts) };
       }
 
-      return result;
+      // ── Analytics workflows — delegate to modular workflow runner ───────
+      // Profiles: full-analytics, quick-analysis, refresh-only, analysis-only,
+      //           user-enrichment, intelligence, content (and custom profiles)
+      const { executeWorkflow: runWorkflow } = await import('../workflows/workflow-runner.mjs');
+      const workflowResult = await runWorkflow(workflowName, {
+        env: this.env,
+        tenant: this.tenant,
+        params,
+        customerConfig: this.config,
+        _orchestrator: this,  // Reuse this instance in step executors
+      });
+
+      // Map runner result to legacy flat format for backward compatibility.
+      // Existing call sites (scheduled-handler, admin-routes, dashboard-actions)
+      // expect result.extract, result.consolidate, result.intelligence, etc.
+      return this._mapWorkflowResult(workflowResult);
     } catch (error) {
       console.error(`Workflow execution failed: ${workflowName}`, error);
       throw error;
     }
+  }
+
+  /**
+   * Map a WorkflowResult from the modular runner back to the legacy
+   * flat result format that existing call sites expect.
+   *
+   * @param {import('../workflows/workflow-runner.mjs').WorkflowResult} workflowResult
+   * @returns {Object} Legacy flat result with _workflow metadata attached
+   */
+  _mapWorkflowResult(workflowResult) {
+    /** Step ID → legacy result key */
+    const STEP_TO_LEGACY = {
+      'extract': 'extract',
+      'extract-quick': 'extract',
+      'consolidate': 'consolidate',
+      'deep-analysis': 'intelligence',
+      'anomaly-detection': 'anomalies',
+      'predictive-analysis': 'predictions',
+      'intent-classification': 'intentAnalysis',
+      'serp-analysis': 'serpAnalysis',
+      'indexing-inspection': 'indexing',
+      'pagespeed-audit': 'pageSpeed',
+      'backlink-analysis': 'backlinks',
+      'ai-recommendations': 'analyze',
+      'content-briefs': 'contentBriefs',
+      'content-rewrites': 'contentRewrites',
+      'improvement-tracking': 'improvements',
+      'feedback-loop': 'feedback',
+      'notifications': 'notify',
+    };
+
+    const result = {};
+
+    // Map step results to legacy keys
+    for (const [stepId, data] of Object.entries(workflowResult.data)) {
+      const legacyKey = STEP_TO_LEGACY[stepId] || stepId;
+      // Include null (step ran but failed) — only exclude undefined (step didn't run)
+      if (data !== undefined) {
+        result[legacyKey] = data;
+      }
+    }
+
+    // Extraction errors for legacy consumers
+    const extractErrors = workflowResult.errors.filter(e =>
+      e.startsWith('extract:') || e.startsWith('extract-quick:')
+    );
+    if (extractErrors.length > 0) {
+      result.extractionError = extractErrors[0];
+    }
+
+    // Analysis errors for legacy consumers
+    const analysisErrors = workflowResult.errors.filter(e =>
+      e.startsWith('ai-recommendations:')
+    );
+    if (analysisErrors.length > 0) {
+      result.analysisError = analysisErrors[0];
+    }
+
+    // Attach workflow metadata for callers wanting richer execution info
+    result._workflow = {
+      profileId: workflowResult.profileId,
+      status: workflowResult.status,
+      totalDurationMs: workflowResult.totalDurationMs,
+      steps: workflowResult.steps,
+      errors: workflowResult.errors,
+    };
+
+    return result;
   }
 
   async runExtraction(params) {

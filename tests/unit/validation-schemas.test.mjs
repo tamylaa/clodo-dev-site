@@ -54,9 +54,15 @@ describe('SiteURLSchema', () => {
     expect(() => SiteURLSchema.parse('https://sub.domain.co.uk/path')).not.toThrow();
   });
 
+  it('should accept Google SC domain property format', () => {
+    expect(() => SiteURLSchema.parse('sc-domain:clodo.dev')).not.toThrow();
+    expect(() => SiteURLSchema.parse('sc-domain:example.com')).not.toThrow();
+  });
+
   it('should reject non-URLs', () => {
     expect(() => SiteURLSchema.parse('example.com')).toThrow();
     expect(() => SiteURLSchema.parse('not-a-url')).toThrow();
+    expect(() => SiteURLSchema.parse('')).toThrow();
   });
 });
 

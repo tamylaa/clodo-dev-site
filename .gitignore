@@ -26,6 +26,15 @@ build/
 coverage/
 .nyc_output/
 vitest.config.mjs
+test-results/
+test-results.json
+tr2.json
+
+# E2E generated artifacts (credentials + reports)
+**/storageState.json
+live-check-results.*.json
+e2e-orchestrator-summary-*.json
+**/playwright-report/
 
 # IDE
 .vscode/

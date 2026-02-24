@@ -147,7 +147,7 @@ In Cloudflare Dashboard:
 In Cloudflare Dashboard:
 
 1. Go to Workers > Routes
-2. Add route: `analytics.clodo.dev/*` → visibility-analytics
+2. Add route: `visibility.clodo.dev/*` → visibility-analytics
 3. Set zone to `clodo.dev`
 
 ## Client Integration
@@ -159,12 +159,12 @@ Add to your HTML page:
 ```html
 <div id="analytics-dashboard"></div>
 
-<script src="https://analytics.clodo.dev/dashboard.js"></script>
-<link rel="stylesheet" href="https://analytics.clodo.dev/dashboard.css">
+<script src="https://visibility.clodo.dev/dashboard.js"></script>
+<link rel="stylesheet" href="https://visibility.clodo.dev/dashboard.css">
 
 <script>
   const dashboard = new AnalyticsDashboard({
-    workerUrl: 'https://analytics.clodo.dev',
+    workerUrl: 'https://visibility.clodo.dev',
     containerId: 'analytics-dashboard',
     refreshInterval: 3600000, // 1 hour
     theme: 'auto'
@@ -178,7 +178,7 @@ Add to your HTML page:
 import { AnalyticsDashboard } from './visibility-analytics/client/components/Dashboard.js';
 
 const dashboard = new AnalyticsDashboard({
-  workerUrl: 'https://analytics.clodo.dev',
+  workerUrl: 'https://visibility.clodo.dev',
   containerId: 'analytics-dashboard'
 });
 ```
@@ -196,7 +196,7 @@ export function AnalyticsPage() {
 
   useEffect(() => {
     const dashboard = new AnalyticsDashboard({
-      workerUrl: 'https://analytics.clodo.dev',
+      workerUrl: 'https://visibility.clodo.dev',
       containerId: containerRef.current.id
     });
 

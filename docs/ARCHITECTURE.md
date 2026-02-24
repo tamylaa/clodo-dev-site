@@ -142,7 +142,7 @@ Visibility Analytics is an **AI-powered analytics consolidation and recommendati
 **API:**
 ```javascript
 const dashboard = new AnalyticsDashboard({
-  workerUrl: 'https://analytics.clodo.dev',
+  workerUrl: 'https://visibility.clodo.dev',
   containerId: 'analytics-dashboard',
   refreshInterval: 3600000,
   theme: 'auto'

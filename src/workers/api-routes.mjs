@@ -6,6 +6,37 @@
  */
 
 import { createActionTracker } from '../ai/action-tracker.mjs';
+import { z } from 'zod';
+
+// ── Request body schemas ─────────────────────────────────────────────────
+const ActionViewBody = z.object({ contact: z.string().default('unknown') }).passthrough();
+const ActionActBody = z.object({ type: z.string().default('manual'), description: z.string().default('') }).passthrough();
+const ActionCompleteBody = z.object({ notes: z.string().default(''), completedAt: z.string().optional() }).passthrough();
+const ActionDismissBody = z.object({ reason: z.string().default('not_relevant') }).passthrough();
+const FeedbackDismissBody = z.object({ checkInId: z.string().min(1) });
+const FeedbackApplyBody = z.object({ checkInId: z.string().min(1), recommendation: z.any() });
+const AIChatBody = z.object({ message: z.string().min(1, 'Message is required'), context: z.any().optional() }).passthrough();
+const AIRewriteApproveBody = z.object({ rewriteId: z.string().min(1, 'rewriteId is required') }).passthrough();
+const AIRewriteRejectBody = z.object({ rewriteId: z.string().min(1, 'rewriteId is required'), feedback: z.string().optional() }).passthrough();
+const AISchemaBody = z.object({ pages: z.array(z.any()).min(1, 'pages array required'), schemaTypes: z.any().optional(), enhance: z.boolean().default(true) });
+const ShopifyAnalyzeBody = z.object({ shop: z.string().min(1), requestType: z.literal('shopify-seo-analysis'), products: z.array(z.any()).optional(), pages: z.array(z.any()).optional() }).passthrough();
+
+/** Safe JSON parse — returns null on invalid input */
+async function safeJsonParse(request) {
+  try { return await request.json(); } catch { return null; }
+}
+
+/** Validate body with Zod schema — returns { data } or { error: Response } */
+function validateBody(raw, schema) {
+  if (raw === null) return { error: jsonResp({ error: 'Invalid JSON body' }, 400) };
+  const result = schema.safeParse(raw);
+  if (!result.success) return { error: jsonResp({ error: 'Invalid request', details: result.error.flatten().fieldErrors }, 400) };
+  return { data: result.data };
+}
+
+function jsonResp(data, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+}
 
 /** Extract a plain string from an AI rewrite field that may be a nested object */
 function rwStr(v) {
@@ -16,7 +47,7 @@ function rwStr(v) {
 }
 
 /** Normalize rewrite entries so title/description are always strings */
-function normalizeRewrites(rewrites, pagesReference) {
+export function normalizeRewrites(rewrites, pagesReference) {
   if (!Array.isArray(rewrites)) return [];
   
   // Create a map of original pages for fallback lookup
@@ -209,8 +240,9 @@ export async function handleActionRoutes(request, env, tenant = null) {
     // POST /api/actions/view/:id - Mark recommendation as viewed
     if (method === 'POST' && path.startsWith('/api/actions/view/')) {
       const recId = path.split('/api/actions/view/')[1];
-      const body = await request.json().catch(() => ({}));
-      await actionTracker.trackRecommendationViewed(recId, body.contact || 'unknown');
+      const raw = await safeJsonParse(request);
+      const body = ActionViewBody.safeParse(raw ?? {}).data ?? { contact: 'unknown' };
+      await actionTracker.trackRecommendationViewed(recId, body.contact);
       return new Response(JSON.stringify({ success: true }), {
         headers: { 'Content-Type': 'application/json' }
       });
@@ -219,8 +251,10 @@ export async function handleActionRoutes(request, env, tenant = null) {
     // POST /api/actions/act/:id - Mark as actioned
     if (method === 'POST' && path.startsWith('/api/actions/act/')) {
       const recId = path.split('/api/actions/act/')[1];
-      const body = await request.json();
-      const actionData = { type: body.type || 'manual', description: body.description || '' };
+      const raw = await safeJsonParse(request);
+      const { data: body, error } = validateBody(raw ?? {}, ActionActBody);
+      if (error) return error;
+      const actionData = { type: body.type, description: body.description };
       await actionTracker.trackActionTaken(recId, actionData);
       return new Response(JSON.stringify({ success: true }), {
         headers: { 'Content-Type': 'application/json' }
@@ -230,7 +264,9 @@ export async function handleActionRoutes(request, env, tenant = null) {
     // POST /api/actions/complete/:id - Mark as completed
     if (method === 'POST' && path.startsWith('/api/actions/complete/')) {
       const recId = path.split('/api/actions/complete/')[1];
-      const body = await request.json();
+      const raw = await safeJsonParse(request);
+      const { data: body, error } = validateBody(raw ?? {}, ActionCompleteBody);
+      if (error) return error;
       // DEBUG: verify the actionTracker shape at runtime
       try {
         console.log('ActionTracker keys:', Object.keys(actionTracker));
@@ -259,7 +295,8 @@ export async function handleActionRoutes(request, env, tenant = null) {
     // POST /api/actions/dismiss/:id - Dismiss a recommendation
     if (method === 'POST' && path.startsWith('/api/actions/dismiss/')) {
       const recId = path.split('/api/actions/dismiss/')[1];
-      const body = await request.json().catch(() => ({}));
+      const raw = await safeJsonParse(request);
+      const body = ActionDismissBody.safeParse(raw ?? {}).data ?? { reason: 'not_relevant' };
       await actionTracker.updateRecommendationStatus(recId, {
         status: 'dismissed',
         dismissedAt: new Date().toISOString(),
@@ -362,13 +399,10 @@ export async function handleFeedbackRoutes(request, env, tenant = null) {
 
     // POST /api/feedback/dismiss-checkin - Dismiss an impact check-in notification
     if (method === 'POST' && path === '/api/feedback/dismiss-checkin') {
-      const { checkInId } = await request.json();
-      if (!checkInId) {
-        return new Response(JSON.stringify({ error: 'checkInId required' }), {
-          status: 400,
-          headers: { 'Content-Type': 'application/json' }
-        });
-      }
+      const raw = await safeJsonParse(request);
+      const { data, error } = validateBody(raw, FeedbackDismissBody);
+      if (error) return error;
+      const { checkInId } = data;
 
       // Store dismissal in KV to prevent re-showing
       const dismissedKey = `dismissed-checkins:${checkInId}`;
@@ -381,13 +415,10 @@ export async function handleFeedbackRoutes(request, env, tenant = null) {
 
     // POST /api/feedback/apply-to-similar - Apply check-in insights to similar tasks
     if (method === 'POST' && path === '/api/feedback/apply-to-similar') {
-      const { checkInId, recommendation } = await request.json();
-      if (!checkInId || !recommendation) {
-        return new Response(JSON.stringify({ error: 'checkInId and recommendation required' }), {
-          status: 400,
-          headers: { 'Content-Type': 'application/json' }
-        });
-      }
+      const raw = await safeJsonParse(request);
+      const { data, error } = validateBody(raw, FeedbackApplyBody);
+      if (error) return error;
+      const { checkInId, recommendation } = data;
 
       // Store the learning for future priority scoring
       const learningKey = `checkin-learning:${checkInId}`;
@@ -491,17 +522,11 @@ async function handleShopifyAnalyze(request, env) {
   const json = 'application/json';
   const headers = { 'Content-Type': json };
 
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return new Response(JSON.stringify({ error: 'Invalid JSON body' }), { status: 400, headers });
-  }
+  const raw = await safeJsonParse(request);
+  const { data: body, error } = validateBody(raw, ShopifyAnalyzeBody);
+  if (error) return error;
 
   const { shop, products, pages, requestType } = body;
-  if (!shop || requestType !== 'shopify-seo-analysis') {
-    return new Response(JSON.stringify({ error: 'Missing shop or invalid requestType' }), { status: 400, headers });
-  }
 
   console.log(`[Analytics API] Shopify SEO analysis for ${shop}: ${(products || []).length} products, ${(pages || []).length} pages`);
 
@@ -912,10 +937,9 @@ export async function handleAIRoutes(request, env, tenant = null) {
 
     // POST /api/ai/chat — Conversational AI about your analytics
     if (method === 'POST' && path === '/api/ai/chat') {
-      const body = await request.json().catch(() => ({}));
-      if (!body.message || typeof body.message !== 'string') {
-        return jsonResp({ success: false, error: 'Message is required.' }, 400);
-      }
+      const raw = await safeJsonParse(request);
+      const { data: body, error } = validateBody(raw, AIChatBody);
+      if (error) return error;
 
       // Build rich analytics context for the AI to reason about
       const [consolidatedData, aiResult, contentAudit, anomalies] = await Promise.all([
@@ -1032,11 +1056,10 @@ export async function handleAIRoutes(request, env, tenant = null) {
 
     // POST /api/ai/approve-rewrite — Approve a content rewrite and create action item
     if (method === 'POST' && path === '/api/ai/approve-rewrite') {
-      const body = await request.json();
+      const raw = await safeJsonParse(request);
+      const { data: body, error } = validateBody(raw, AIRewriteApproveBody);
+      if (error) return error;
       const { rewriteId } = body;
-      if (!rewriteId) {
-        return jsonResp({ success: false, error: 'rewriteId is required' }, 400);
-      }
 
       try {
         // Get current rewrites from KV
@@ -1082,7 +1105,9 @@ export async function handleAIRoutes(request, env, tenant = null) {
 
     // POST /api/ai/reject-rewrite — Reject a content rewrite with optional feedback
     if (method === 'POST' && path === '/api/ai/reject-rewrite') {
-      const body = await request.json();
+      const raw = await safeJsonParse(request);
+      const { data: body, error } = validateBody(raw, AIRewriteRejectBody);
+      if (error) return error;
       const { rewriteId, feedback } = body;
       if (!rewriteId) {
         return jsonResp({ success: false, error: 'rewriteId is required' }, 400);
@@ -1160,12 +1185,10 @@ export async function handleAIRoutes(request, env, tenant = null) {
         return jsonResp({ success: false, error: 'AI Engine not configured' }, 503);
       }
 
-      const body = await request.json();
-      const { pages, schemaTypes, enhance = true } = body;
-
-      if (!pages || !Array.isArray(pages) || pages.length === 0) {
-        return jsonResp({ error: 'pages array required' }, 400);
-      }
+      const raw = await safeJsonParse(request);
+      const { data: body, error } = validateBody(raw, AISchemaBody);
+      if (error) return error;
+      const { pages, schemaTypes, enhance } = body;
 
       const result = await aiEngine.generateSchema(pages, { schemaTypes, enhance });
       if (!result) {

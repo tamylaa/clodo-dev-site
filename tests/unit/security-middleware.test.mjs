@@ -105,10 +105,10 @@ afterEach(() => { vi.restoreAllMocks(); });
 // ── CORS ────────────────────────────────────────────────────────────
 
 describe('CORS preflight', () => {
-  it('returns 204 for OPTIONS on /api/* paths', async () => {
+  it('returns 200 for OPTIONS on /api/* paths', async () => {
     const request = makeRequest('/api/ai/chat', { method: 'OPTIONS' });
     const response = await workerModule.fetch(request, makeEnv(), ctx);
-    expect(response.status).toBe(204);
+    expect(response.status).toBe(200);
     expect(response.headers.get('Access-Control-Allow-Methods')).toContain('POST');
     expect(response.headers.get('Access-Control-Allow-Headers')).toContain('Authorization');
   });

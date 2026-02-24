@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Error Monitoring & Logging — Centralized error handling
  *
@@ -65,21 +66,42 @@ export async function captureError(err, context, options = {}) {
     }
   }
 
-  // Send to Sentry (if configured in production)
-  if (options.env?.SENTRY_DSN && severity === ErrorSeverity.CRITICAL) {
+  // Send to Sentry (if configured — CRITICAL and HIGH only)
+  if (options.env?.SENTRY_DSN && (severity === ErrorSeverity.CRITICAL || severity === ErrorSeverity.HIGH)) {
     try {
-      await fetch(options.env.SENTRY_DSN, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          dsn: options.env.SENTRY_DSN,
-          level: severity,
-          message: errorLog.message,
-          extra: errorLog.metadata,
-          user: { id: userId },
-          request: { id: requestId },
-        }),
-      }).catch(() => {}); // Silent fail
+      // Parse DSN: https://<public_key>@<host>/<project_id>
+      const dsn = options.env.SENTRY_DSN;
+      const dsnMatch = dsn.match(/^https?:\/\/([^@]+)@([^/]+)\/(.+)$/);
+      if (dsnMatch) {
+        const [, publicKey, host, projectId] = dsnMatch;
+        const sentryUrl = `https://${host}/api/${projectId}/store/`;
+        await fetch(sentryUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Sentry-Auth': `Sentry sentry_version=7, sentry_client=visibility-analytics/1.0, sentry_key=${publicKey}`,
+          },
+          body: JSON.stringify({
+            event_id: crypto.randomUUID().replace(/-/g, ''),
+            timestamp: new Date().toISOString(),
+            level: severity === ErrorSeverity.CRITICAL ? 'fatal' : 'error',
+            platform: 'javascript',
+            logger: context,
+            message: { formatted: errorLog.message },
+            exception: err?.stack ? {
+              values: [{
+                type: err.constructor?.name || 'Error',
+                value: err.message,
+                stacktrace: { frames: [{ filename: context, function: 'unknown', in_app: true }] },
+              }],
+            } : undefined,
+            extra: errorLog.metadata,
+            user: { id: userId },
+            tags: { context, requestId, severity },
+            environment: errorLog.environment,
+          }),
+        }).catch(() => {}); // Silent fail
+      }
     } catch {}
   }
 

@@ -1,0 +1,259 @@
+/**
+ * Admin User Journey Dashboard — /admin/users
+ *
+ * Shows:
+ *   1. All registered users with funnel stage, last activity, error count
+ *   2. Recent journey events across all users (live feed)
+ *   3. Funnel conversion metrics
+ *   4. Platform API cost summary
+ *   5. Individual user drill-down
+ *
+ * Extracted as a focused module per the routing architecture.
+ */
+
+import { verifyAdminToken } from './middleware.mjs';
+import { getRecentJourneyEvents, getUserJourney } from './journey-tracker.mjs';
+
+// ── Route Handlers ────────────────────────────────────────────────────────
+
+/**
+ * GET /admin/users — Full dashboard HTML or JSON API
+ * Query: ?format=json → JSON. ?user=email → individual drill-down
+ */
+export async function handleAdminUsers(c) {
+  const token = c.req.raw.headers.get('Authorization');
+  if (!token || !verifyAdminToken(token, c.env)) {
+    return c.json({ error: 'Unauthorized' }, 401);
+  }
+
+  const url = new URL(c.req.url);
+  const format = url.searchParams.get('format');
+  const drillUser = url.searchParams.get('user');
+
+  // ── Individual user drill-down ──────────────────────────────────
+  if (drillUser) {
+    const journey = await getUserJourney(c.env, drillUser);
+    const prospect = await c.env.KV_ANALYTICS.get(`prospect:${drillUser}`, 'json');
+    if (format === 'json') {
+      return c.json({ user: drillUser, prospect, journey });
+    }
+    return c.html(renderUserDrillDown(drillUser, prospect, journey));
+  }
+
+  // ── Full dashboard ──────────────────────────────────────────────
+  const [prospectListRaw, recentEvents, platformCosts] = await Promise.allSettled([
+    c.env.KV_ANALYTICS.get('prospects:all', 'json'),
+    getRecentJourneyEvents(c.env),
+    _getPlatformCosts(c.env),
+  ]);
+
+  const prospectEmails = prospectListRaw.status === 'fulfilled' && Array.isArray(prospectListRaw.value)
+    ? prospectListRaw.value : [];
+  const events = recentEvents.status === 'fulfilled' ? recentEvents.value : [];
+  const costs = platformCosts.status === 'fulfilled' ? platformCosts.value : [];
+
+  // Fetch prospect details for each email (batched)
+  const prospects = [];
+  for (const email of prospectEmails.slice(-50)) { // Last 50 users
+    try {
+      const p = await c.env.KV_ANALYTICS.get(`prospect:${email}`, 'json');
+      if (p) prospects.push({ ...p, email });
+    } catch {}
+  }
+
+  // Sort by most recent first
+  prospects.sort((a, b) => new Date(b.lastConnectedAt) - new Date(a.lastConnectedAt));
+
+  if (format === 'json') {
+    return c.json({ prospects, recentEvents: events, platformCosts: costs });
+  }
+
+  return c.html(renderDashboard(prospects, events, costs));
+}
+
+// ── Internal Helpers ──────────────────────────────────────────────────────
+
+async function _getPlatformCosts(env) {
+  if (!env.DB) return [];
+  try {
+    const { getPlatformApiSummary } = await import('../database/platform-api-tracker.mjs');
+    return await getPlatformApiSummary(env.DB, 30);
+  } catch {
+    return [];
+  }
+}
+
+function _escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function _timeAgo(isoStr) {
+  if (!isoStr) return 'never';
+  const ms = Date.now() - new Date(isoStr).getTime();
+  if (ms < 60000) return 'just now';
+  if (ms < 3600000) return Math.floor(ms / 60000) + 'm ago';
+  if (ms < 86400000) return Math.floor(ms / 3600000) + 'h ago';
+  return Math.floor(ms / 86400000) + 'd ago';
+}
+
+function _eventBadge(event) {
+  const colors = {
+    oauth_completed: '#10b981', cockpit_loaded: '#3b82f6',
+    oauth_failed: '#ef4444', token_expired: '#ef4444',
+    gsc_fetch_failed: '#ef4444', gsc_no_sites: '#f59e0b',
+    auth_gate_viewed: '#6366f1', welcome_back_viewed: '#8b5cf6',
+    loading_page_shown: '#06b6d4', quick_login: '#10b981',
+    disconnect: '#f97316', forget_me: '#f97316',
+  };
+  const color = colors[event] || '#94a3b8';
+  return `<span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:0.75rem;font-weight:600;background:${color}22;color:${color};border:1px solid ${color}44;">${_escapeHtml(event)}</span>`;
+}
+
+// ── Dashboard Renderers ──────────────────────────────────────────────────
+
+function renderDashboard(prospects, events, costs) {
+  const totalUsers = prospects.length;
+  const firstTimeUsers = prospects.filter(p => p.connectionCount === 1).length;
+  const repeatUsers = totalUsers - firstTimeUsers;
+  const totalCost = costs.reduce((s, c) => s + (c.total_cost || 0), 0);
+
+  const userRows = prospects.map(p => `
+    <tr>
+      <td><a href="?user=${encodeURIComponent(p.email)}" style="color:#3b82f6;text-decoration:none;">${_escapeHtml(p.email)}</a></td>
+      <td>${p.connectionCount || 1}</td>
+      <td>${_timeAgo(p.firstConnectedAt)}</td>
+      <td>${_timeAgo(p.lastConnectedAt)}</td>
+      <td>${_escapeHtml(p.source || 'oauth')}</td>
+    </tr>
+  `).join('');
+
+  const eventRows = events.slice(-50).reverse().map(e => `
+    <tr>
+      <td style="white-space:nowrap;">${new Date(e.timestamp).toLocaleString('en-US', { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' })}</td>
+      <td>${_escapeHtml(e.email)}</td>
+      <td>${_eventBadge(e.event)}</td>
+      <td style="max-width:300px;overflow:hidden;text-overflow:ellipsis;">${_escapeHtml(e.detail || e.error || e.page || '')}</td>
+    </tr>
+  `).join('');
+
+  const costRows = costs.map(c => `
+    <tr>
+      <td>${_escapeHtml(c.api_type || '')}</td>
+      <td>${_escapeHtml(c.provider || '')}</td>
+      <td>${c.call_count || 0}</td>
+      <td>$${(c.total_cost || 0).toFixed(4)}</td>
+    </tr>
+  `).join('');
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin — User Journey Dashboard</title>
+  <style>
+    :root { --bg:#0c0f17; --card:#151923; --border:#262d3d; --text:#e8ecf4; --muted:#94a3b8; --accent:#3b82f6; }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; background:var(--bg); color:var(--text); padding:24px; -webkit-font-smoothing:antialiased; }
+    h1 { font-size:1.5rem; margin-bottom:8px; }
+    .subtitle { color:var(--muted); font-size:0.875rem; margin-bottom:32px; }
+    .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:16px; margin-bottom:32px; }
+    .metric { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:20px; }
+    .metric-value { font-size:2rem; font-weight:800; color:var(--accent); }
+    .metric-label { font-size:0.8rem; color:var(--muted); margin-top:4px; text-transform:uppercase; letter-spacing:0.5px; }
+    .section { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:20px; margin-bottom:24px; }
+    .section h2 { font-size:1.1rem; margin-bottom:16px; }
+    table { width:100%; border-collapse:collapse; font-size:0.85rem; }
+    th { text-align:left; padding:8px 12px; border-bottom:1px solid var(--border); color:var(--muted); font-weight:600; font-size:0.75rem; text-transform:uppercase; letter-spacing:0.5px; }
+    td { padding:8px 12px; border-bottom:1px solid var(--border); }
+    tr:hover { background:rgba(59,130,246,0.04); }
+    .json-link { float:right; font-size:0.8rem; color:var(--accent); text-decoration:none; }
+    .empty { color:var(--muted); font-style:italic; padding:20px; text-align:center; }
+    .refresh-btn { display:inline-block; padding:6px 16px; background:var(--accent); color:#fff; border:none; border-radius:6px; font-size:0.8rem; cursor:pointer; text-decoration:none; margin-left:12px; }
+  </style>
+</head>
+<body>
+  <h1>User Journey Dashboard <a href="?format=json" class="json-link">JSON API</a> <a href="" class="refresh-btn" onclick="location.reload();return false;">Refresh</a></h1>
+  <p class="subtitle">Track user sign-ups, logins, failure points, and engagement across the product funnel.</p>
+
+  <div class="metrics">
+    <div class="metric"><div class="metric-value">${totalUsers}</div><div class="metric-label">Total Users</div></div>
+    <div class="metric"><div class="metric-value">${firstTimeUsers}</div><div class="metric-label">First-Time (1 connect)</div></div>
+    <div class="metric"><div class="metric-value">${repeatUsers}</div><div class="metric-label">Repeat Users</div></div>
+    <div class="metric"><div class="metric-value">$${totalCost.toFixed(2)}</div><div class="metric-label">Platform API Cost (30d)</div></div>
+  </div>
+
+  <div class="section">
+    <h2>Users</h2>
+    ${userRows ? `<table><thead><tr><th>Email</th><th>Connections</th><th>First Seen</th><th>Last Active</th><th>Source</th></tr></thead><tbody>${userRows}</tbody></table>` : '<div class="empty">No users yet</div>'}
+  </div>
+
+  <div class="section">
+    <h2>Recent Activity Feed</h2>
+    ${eventRows ? `<table><thead><tr><th>Time</th><th>User</th><th>Event</th><th>Detail</th></tr></thead><tbody>${eventRows}</tbody></table>` : '<div class="empty">No events recorded yet. Events will appear after users interact with /my.</div>'}
+  </div>
+
+  ${costs.length ? `
+  <div class="section">
+    <h2>Platform API Costs (30 days)</h2>
+    <table><thead><tr><th>API Type</th><th>Provider</th><th>Calls</th><th>Cost</th></tr></thead><tbody>${costRows}</tbody></table>
+  </div>` : ''}
+
+</body>
+</html>`;
+}
+
+function renderUserDrillDown(email, prospect, journey) {
+  const eventRows = journey.slice().reverse().map(e => `
+    <tr>
+      <td style="white-space:nowrap;">${new Date(e.timestamp).toLocaleString('en-US', { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit' })}</td>
+      <td>${_eventBadge(e.event)}</td>
+      <td>${_escapeHtml(e.detail || e.error || e.page || '')}</td>
+    </tr>
+  `).join('');
+
+  const connCount = prospect?.connectionCount || 0;
+  const firstSeen = prospect?.firstConnectedAt || 'unknown';
+  const lastSeen = prospect?.lastConnectedAt || 'unknown';
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>User — ${_escapeHtml(email)}</title>
+  <style>
+    :root { --bg:#0c0f17; --card:#151923; --border:#262d3d; --text:#e8ecf4; --muted:#94a3b8; --accent:#3b82f6; }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; background:var(--bg); color:var(--text); padding:24px; }
+    h1 { font-size:1.3rem; margin-bottom:4px; }
+    .back { color:var(--accent); text-decoration:none; font-size:0.85rem; display:inline-block; margin-bottom:20px; }
+    .meta { display:flex; gap:24px; margin-bottom:24px; color:var(--muted); font-size:0.85rem; }
+    .meta span { display:flex; align-items:center; gap:6px; }
+    .section { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:20px; margin-bottom:24px; }
+    .section h2 { font-size:1rem; margin-bottom:16px; }
+    table { width:100%; border-collapse:collapse; font-size:0.85rem; }
+    th { text-align:left; padding:8px 12px; border-bottom:1px solid var(--border); color:var(--muted); font-weight:600; font-size:0.75rem; text-transform:uppercase; }
+    td { padding:8px 12px; border-bottom:1px solid var(--border); }
+    .json-link { float:right; font-size:0.8rem; color:var(--accent); text-decoration:none; }
+    .empty { color:var(--muted); font-style:italic; padding:20px; text-align:center; }
+  </style>
+</head>
+<body>
+  <a href="/admin/users" class="back">&larr; Back to all users</a>
+  <h1>${_escapeHtml(email)} <a href="?user=${encodeURIComponent(email)}&format=json" class="json-link">JSON</a></h1>
+  <div class="meta">
+    <span><strong>Connections:</strong> ${connCount}</span>
+    <span><strong>First seen:</strong> ${_escapeHtml(firstSeen)}</span>
+    <span><strong>Last active:</strong> ${_timeAgo(lastSeen)}</span>
+  </div>
+
+  <div class="section">
+    <h2>Journey Timeline (${journey.length} events)</h2>
+    ${eventRows ? `<table><thead><tr><th>Time</th><th>Event</th><th>Detail</th></tr></thead><tbody>${eventRows}</tbody></table>` : '<div class="empty">No journey events recorded for this user.</div>'}
+  </div>
+</body>
+</html>`;
+}

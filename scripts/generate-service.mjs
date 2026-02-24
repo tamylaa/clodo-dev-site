@@ -16,7 +16,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SERVICE_CONFIG = {
   name: 'visibility-analytics',
   type: 'data-service',
-  domain: 'analytics.clodo.dev',
+  domain: 'visibility.clodo.dev',
   environment: 'production',
   features: [
     'api-endpoints',

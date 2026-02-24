@@ -165,15 +165,39 @@ export async function handleOAuthCallback(request, env, tenant) {
     let provider = 'gsc';
     
     for (const { name } of states.keys) {
-      const stored = await env.KV_SESSIONS.get(name);
-      if (stored) {
-        const data = JSON.parse(stored);
-        if (data.state === stateParam && data.siteId === tenant.siteId) {
-          storedState = data;
-          provider = data.provider;
-          await env.KV_SESSIONS.delete(name);
-          break;
+      let data;
+      try {
+        // Use 'json' format to auto-parse; KV.get with 'json' returns parsed object
+        // If stored value is not valid JSON, KV throws; we catch and delete
+        const stored = await env.KV_SESSIONS.get(name, 'json');
+        if (!stored) continue;
+        
+        // Validate data is an object (not double-stringified or corrupted)
+        if (typeof stored !== 'object' || stored === null) {
+          console.warn(`[OAuth] Invalid state data type in ${name}: expected object, got ${typeof stored}`);
+          await env.KV_SESSIONS.delete(name).catch(() => {});
+          continue;
         }
+        
+        data = stored;
+      } catch (parseErr) {
+        // KV data corruption: JSON.parse failed or other error
+        // Root cause: data is not valid JSON (e.g., double-stringified, truncated, or corrupted)
+        console.warn(`[OAuth] Failed to parse state data in ${name}:`, parseErr.message);
+        // Delete corrupted entry to prevent future errors
+        try {
+          await env.KV_SESSIONS.delete(name);
+        } catch (delErr) {
+          console.warn(`[OAuth] Failed to delete corrupted key ${name}:`, delErr.message);
+        }
+        continue;
+      }
+      
+      if (data?.state === stateParam && data?.siteId === tenant.siteId) {
+        storedState = data;
+        provider = data.provider;
+        await env.KV_SESSIONS.delete(name);
+        break;
       }
     }
 

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Zod Schemas — Input Validation & Type Safety
  *
@@ -19,9 +20,9 @@ export const GoogleAccountSchema = z.object({
   expiresAt: z.number().optional(),
 });
 
-export const SiteURLSchema = z.string().url('Invalid URL').refine(
-  (url) => url.includes('http'),
-  'URL must include protocol (http/https)'
+export const SiteURLSchema = z.string().refine(
+  (val) => /^https?:\/\/.+/.test(val) || /^sc-domain:.+/.test(val),
+  'Must be a URL (http/https) or Google SC domain property (sc-domain:...)'
 );
 
 export const DateRangeSchema = z.object({

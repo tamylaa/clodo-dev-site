@@ -29,11 +29,18 @@ function escapeHtml(str) {
  * @param {Object} [options]
  * @param {string} [options.errorMessage] — Error to display
  * @param {string} [options.reconnectUrl] — URL for a "Reconnect" button shown alongside the error
+ * @param {string} [options.rememberedEmail] — If set, shows streamlined "Welcome back" instead of full marketing page
  * @returns {Response}
  */
 export function serveAuthGatePage(request, options = {}) {
-  const { errorMessage = null, reconnectUrl = null } = options;
+  const { errorMessage = null, reconnectUrl = null, rememberedEmail = null } = options;
   const workerUrl = new URL(request.url).origin;
+
+  // ── Returning user: show streamlined re-login page ──────────────
+  if (rememberedEmail && !errorMessage) {
+    return serveWelcomeBackPage(workerUrl, rememberedEmail);
+  }
+
   const reconnectBtn = reconnectUrl
     ? ` <a href="${escapeHtml(reconnectUrl)}" style="display:inline-block;margin-top:10px;padding:8px 20px;background:var(--accent);color:#fff;border-radius:var(--radius-md);font-size:var(--text-sm);font-weight:600;text-decoration:none;">Reconnect Google Account</a>`
     : '';
@@ -433,4 +440,127 @@ export function serveAuthGatePage(request, options = {}) {
   return new Response(html, {
     headers: { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache' }
   });
+}
+
+// ── Returning User: Streamlined "Welcome Back" Page ────────────────────────
+
+/**
+ * Lightweight re-login page for users we remember.
+ * One-click reconnect (reuses existing tokens if valid) + option to use full page.
+ */
+function serveWelcomeBackPage(workerUrl, email) {
+  const maskedEmail = maskEmail(email);
+
+  const html = `<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Welcome back \u2014 Visibility Cockpit</title>
+  <style>
+    :root {
+      --bg-body:#0c0f17; --bg-card:#151923; --border:#262d3d; --border-focus:#3b82f6;
+      --text-primary:#e8ecf4; --text-secondary:#94a3b8; --text-tertiary:#64748b;
+      --accent:#3b82f6; --accent-hover:#2563eb; --accent-bg:rgba(59,130,246,0.08);
+      --success:#10b981; --radius-md:10px; --radius-lg:16px;
+      --font:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+      --text-sm:0.9375rem; --text-xs:0.8125rem;
+    }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { font-family:var(--font); background:var(--bg-body); color:var(--text-primary);
+           min-height:100vh; display:flex; align-items:center; justify-content:center;
+           -webkit-font-smoothing:antialiased; }
+    .card { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-lg);
+            padding:48px 40px; max-width:420px; width:100%; text-align:center;
+            animation:fadeIn 0.3s ease; }
+    @keyframes fadeIn { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:translateY(0); } }
+    .avatar { width:64px; height:64px; border-radius:50%; background:var(--accent-bg);
+              border:2px solid var(--accent); display:flex; align-items:center; justify-content:center;
+              font-size:1.5rem; margin:0 auto 20px; }
+    h1 { font-size:1.5rem; font-weight:700; margin-bottom:6px; }
+    .email { color:var(--text-secondary); font-size:var(--text-sm); margin-bottom:28px; }
+    .btn { display:block; width:100%; padding:14px 20px; border-radius:var(--radius-md);
+           font-size:var(--text-sm); font-weight:600; cursor:pointer; border:none;
+           font-family:var(--font); transition:all 0.2s; text-decoration:none; margin-bottom:12px; }
+    .btn-primary { background:var(--accent); color:#fff; }
+    .btn-primary:hover { background:var(--accent-hover); transform:translateY(-1px);
+                         box-shadow:0 4px 16px rgba(59,130,246,0.25); }
+    .btn-secondary { background:transparent; color:var(--text-secondary); border:1px solid var(--border); }
+    .btn-secondary:hover { border-color:var(--text-secondary); color:var(--text-primary); }
+    .btn:disabled { opacity:0.5; cursor:not-allowed; transform:none !important; }
+    .divider { color:var(--text-tertiary); font-size:var(--text-xs); margin:20px 0 16px;
+               display:flex; align-items:center; gap:12px; }
+    .divider::before, .divider::after { content:''; flex:1; height:1px; background:var(--border); }
+    .new-account { color:var(--text-tertiary); font-size:var(--text-xs); }
+    .new-account a { color:var(--accent); text-decoration:none; }
+    .status { margin-top:12px; font-size:var(--text-xs); color:var(--success); display:none; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="avatar">\u25C9</div>
+    <h1>Welcome back</h1>
+    <p class="email">${escapeHtml(maskedEmail)}</p>
+    <button class="btn btn-primary" id="reconnect-btn" onclick="quickReconnect()">
+      Continue to your cockpit
+    </button>
+    <p id="status" class="status">Reconnecting\u2026</p>
+    <div class="divider">or</div>
+    <button class="btn btn-secondary" onclick="startFreshOAuth()">
+      Sign in with a different Google account
+    </button>
+    <p class="new-account">Not ${escapeHtml(maskedEmail)}? <a href="${workerUrl}/my/forget">Use a different account</a></p>
+  </div>
+
+  <script>
+    async function quickReconnect() {
+      var btn = document.getElementById('reconnect-btn');
+      var status = document.getElementById('status');
+      btn.disabled = true; btn.textContent = 'Reconnecting\u2026';
+      status.style.display = 'block';
+      try {
+        var resp = await fetch('${workerUrl}/my/quick-login', { method: 'POST', credentials: 'same-origin' });
+        if (resp.ok) {
+          var data = await resp.json();
+          if (data.success) { window.location.href = '${workerUrl}/my'; return; }
+        }
+        // Tokens expired — fall back to OAuth
+        status.textContent = 'Session expired \u2014 redirecting to Google\u2026';
+        startFreshOAuth();
+      } catch (e) {
+        status.textContent = 'Connection error \u2014 trying Google sign-in\u2026';
+        startFreshOAuth();
+      }
+    }
+
+    async function startFreshOAuth() {
+      try {
+        var resp = await fetch('${workerUrl}/api/oauth/google/initiate?provider=gsc&returnUrl=${encodeURIComponent(workerUrl + '/my')}');
+        if (!resp.ok) throw new Error('Failed to start OAuth');
+        var d = await resp.json();
+        var popup = window.open(d.authUrl, 'oauth', 'width=600,height=700');
+        if (!popup) { window.location.href = d.authUrl; return; }
+        var interval = setInterval(function() {
+          if (popup.closed) { clearInterval(interval); window.location.href = '${workerUrl}/my'; }
+        }, 1000);
+        setTimeout(function() { clearInterval(interval); if (!popup.closed) popup.close(); }, 300000);
+      } catch (e) { alert(e.message); }
+    }
+  </script>
+</body>
+</html>`;
+
+  return new Response(html, {
+    headers: { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache, no-store' }
+  });
+}
+
+/**
+ * Mask an email for display: j***@gmail.com
+ */
+function maskEmail(email) {
+  const [local, domain] = email.split('@');
+  if (!domain) return email;
+  if (local.length <= 2) return local[0] + '***@' + domain;
+  return local[0] + '***@' + domain;
 }

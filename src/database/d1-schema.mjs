@@ -21,15 +21,13 @@ CREATE TABLE IF NOT EXISTS credits (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
   amount INTEGER NOT NULL,
-  type TEXT NOT NULL CHECK (type IN ('purchase', 'consumption', 'refund', 'adjustment')),
+  type TEXT NOT NULL CHECK (type IN ('purchase', 'consumption', 'refund', 'adjustment', 'trial_bonus')),
   reason TEXT,
-  metadata JSON,
+  metadata TEXT,
   balance_after INTEGER,
   status TEXT DEFAULT 'completed' CHECK (status IN ('completed', 'pending', 'failed')),
   created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL,
-  INDEX idx_user_id (user_id),
-  INDEX idx_created_at (created_at)
+  updated_at INTEGER NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS credit_balance (
@@ -47,18 +45,16 @@ export const SUBSCRIPTIONS_TABLE_SQL = `
 CREATE TABLE IF NOT EXISTS subscriptions (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
-  plan TEXT NOT NULL CHECK (plan IN ('free', 'pro', 'enterprise')),
-  credit_limit INTEGER NOT NULL,
+  plan TEXT NOT NULL CHECK (plan IN ('free', 'trial', 'base', 'pro', 'enterprise')),
+  credit_limit INTEGER NOT NULL DEFAULT 0,
   activated_at INTEGER NOT NULL,
   expires_at INTEGER,
   status TEXT DEFAULT 'active' CHECK (status IN ('active', 'cancelled', 'expired')),
   stripe_subscription_id TEXT,
-  metadata JSON,
+  metadata TEXT,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
-  UNIQUE (user_id),
-  INDEX idx_plan (plan),
-  INDEX idx_status (status)
+  UNIQUE (user_id)
 );
 
 CREATE TABLE IF NOT EXISTS billing_events (
@@ -85,9 +81,23 @@ CREATE TABLE IF NOT EXISTS email_log (
   event_type TEXT NOT NULL CHECK (event_type IN ('weekly', 'monthly', 'alert', 'billing')),
   sent_at INTEGER NOT NULL,
   status TEXT DEFAULT 'sent' CHECK (status IN ('sent', 'failed', 'bounced')),
-  metadata JSON,
-  INDEX idx_user_id_type (user_id, event_type),
-  INDEX idx_sent_at (sent_at)
+  metadata TEXT
+);
+`;
+
+/**
+ * Platform API Usage Table — Track company-paid API calls for users.
+ */
+export const PLATFORM_API_USAGE_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS platform_api_usage (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  api_type TEXT NOT NULL CHECK (api_type IN ('ai_enrichment', 'pagespeed', 'ai_welcome')),
+  provider TEXT NOT NULL,
+  tokens_used INTEGER DEFAULT 0,
+  cost_estimate_usd REAL DEFAULT 0,
+  context TEXT NOT NULL,
+  created_at INTEGER NOT NULL
 );
 `;
 
@@ -98,6 +108,7 @@ export const ALL_MIGRATIONS = [
   CREDITS_TABLE_SQL,
   SUBSCRIPTIONS_TABLE_SQL,
   EMAIL_DEDUP_TABLE_SQL,
+  PLATFORM_API_USAGE_TABLE_SQL,
 ];
 
 /**
@@ -120,7 +131,7 @@ export const QUERIES = {
   `,
 
   initCreditBalance: `
-    INSERT OR REPLACE INTO credit_balance (user_id, balance, updated_at)
+    INSERT OR IGNORE INTO credit_balance (user_id, balance, updated_at)
     VALUES (?, ?, ?)
   `,
 
@@ -134,20 +145,20 @@ export const QUERIES = {
 
   // ─ Subscriptions
   getSubscription: `
-    SELECT id, plan, credit_limit, activated_at, expires_at, status
+    SELECT id, plan, credit_limit, activated_at, expires_at, status, stripe_subscription_id, metadata
     FROM subscriptions
     WHERE user_id = ?
   `,
 
   upsertSubscription: `
     INSERT OR REPLACE INTO subscriptions
-    (id, user_id, plan, credit_limit, activated_at, expires_at, status, stripe_subscription_id, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    (id, user_id, plan, credit_limit, activated_at, expires_at, status, stripe_subscription_id, metadata, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `,
 
   setSubscriptionExpired: `
     UPDATE subscriptions SET status = 'expired', updated_at = ?
-    WHERE user_id = ? AND status = 'active' AND expires_at <= ?
+    WHERE status = 'active' AND expires_at IS NOT NULL AND expires_at <= ?
   `,
 
   // ─ Email Dedup
@@ -159,5 +170,40 @@ export const QUERIES = {
   checkEmailSentToday: `
     SELECT COUNT(*) as count FROM email_log
     WHERE user_id = ? AND event_type = ? AND sent_at > ?
+  `,
+
+  // ─ Billing Events
+  insertBillingEvent: `
+    INSERT INTO billing_events (id, user_id, event_type, amount_cents, currency, subscription_id, metadata, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `,
+
+  getRecentBillingEvents: `
+    SELECT id, user_id, event_type, amount_cents, currency, metadata, created_at
+    FROM billing_events
+    WHERE user_id = ?
+    ORDER BY created_at DESC
+    LIMIT ? OFFSET ?
+  `,
+
+  // ─ Platform API Usage
+  insertPlatformApiUsage: `
+    INSERT INTO platform_api_usage (id, user_id, api_type, provider, tokens_used, cost_estimate_usd, context, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `,
+
+  getPlatformApiUsageByUser: `
+    SELECT api_type, provider, tokens_used, cost_estimate_usd, context, created_at
+    FROM platform_api_usage
+    WHERE user_id = ?
+    ORDER BY created_at DESC
+    LIMIT ?
+  `,
+
+  getPlatformApiUsageSummary: `
+    SELECT api_type, COUNT(*) as call_count, SUM(tokens_used) as total_tokens, SUM(cost_estimate_usd) as total_cost
+    FROM platform_api_usage
+    WHERE created_at > ?
+    GROUP BY api_type
   `,
 };

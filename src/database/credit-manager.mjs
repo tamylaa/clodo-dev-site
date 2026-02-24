@@ -78,7 +78,7 @@ export async function consumeCredits(db, userId, amount, reason, metadata = {}) 
     // Update balance atomically
     await db
       .prepare(QUERIES.setCreditBalance)
-      .bind(newBalance, now, txId)
+      .bind(newBalance, now, txId, userId)
       .run();
 
     return { success: true, newBalance, transactionId: txId };
@@ -124,7 +124,7 @@ export async function addCredits(db, userId, amount, type, reason, metadata = {}
     // Update balance
     await db
       .prepare(QUERIES.setCreditBalance)
-      .bind(newBalance, now, txId)
+      .bind(newBalance, now, txId, userId)
       .run();
 
     return { success: true, newBalance, transactionId: txId };
@@ -160,10 +160,11 @@ export async function upsertSubscription(db, userId, plan, creditLimit, options 
   const activatedAt = options.activatedAt || now;
   const expiresAt = options.expiresAt || null;
   const stripeId = options.stripeSubscriptionId || null;
+  const metadata = options.metadata ? JSON.stringify(options.metadata) : null;
 
   return db
     .prepare(QUERIES.upsertSubscription)
-    .bind(subId, userId, plan, creditLimit, activatedAt, expiresAt, 'active', stripeId, now, now)
+    .bind(subId, userId, plan, creditLimit, activatedAt, expiresAt, 'active', stripeId, metadata, now, now)
     .run();
 }
 
@@ -201,5 +202,26 @@ export async function logEmailSent(db, userId, emailAddress, eventType, metadata
   return db
     .prepare(QUERIES.logEmailSent)
     .bind(logId, userId, emailAddress, eventType, now, 'sent', JSON.stringify(metadata))
+    .run();
+}
+
+/**
+ * Log a billing event (payment, refund, plan change, etc.)
+ */
+export async function logBillingEvent(db, userId, eventType, details = {}) {
+  const eventId = `billing_${userId}_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+  const now = Math.floor(Date.now() / 1000);
+  return db
+    .prepare(QUERIES.insertBillingEvent)
+    .bind(
+      eventId,
+      userId,
+      eventType,
+      details.amountCents || 0,
+      details.currency || 'USD',
+      details.subscriptionId || null,
+      JSON.stringify(details.metadata || {}),
+      now
+    )
     .run();
 }

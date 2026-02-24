@@ -848,7 +848,7 @@ function buildKeywordClusterCard(consolidatedData, intentAnalysis) {
 // ═══════════════════════════════════════════════════════════════════
 
 function buildKeywordOpportunityMap(d) {
-  const scatter = d.scatter || {};
+  const scatter = d.scatterData || d.scatter || {};
   const points = scatter.points || [];
   
   // Calculate bottom-right opportunities (high impressions, low position)

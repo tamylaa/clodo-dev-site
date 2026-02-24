@@ -70,7 +70,50 @@ export function computeProgress(insights, aiRecs, recStatusMap) {
  */
 export function computeKPITrend(consolidatedData) {
   const qds = consolidatedData?.gsc?.queryDateSeries || [];
-  if (qds.length === 0) return { days: [], hasData: false };
+
+  // Primary path: aggregate from queryDateSeries (per-query-per-date rows)
+  if (qds.length > 0) {
+    return _aggregateFromQueryDateSeries(qds);
+  }
+
+  // Fallback: use pre-aggregated dailyTotals if available
+  const dailyTotals = consolidatedData?.gsc?.dailyTotals || [];
+  if (dailyTotals.length > 0) {
+    const days = dailyTotals
+      .filter(d => d.date)
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .map(d => ({
+        date: d.date,
+        clicks: d.clicks || 0,
+        impressions: d.impressions || 0,
+        ctr: d.impressions > 0 ? ((d.clicks || 0) / d.impressions * 100) : 0,
+        position: d.position || null
+      }));
+    return { days, hasData: days.length > 0 };
+  }
+
+  // Last resort: synthesize a single-day entry from summary so KPIs aren't zero
+  const summary = consolidatedData?.summary;
+  if (summary && (summary.totalClicks > 0 || summary.totalImpressions > 0)) {
+    // Use dateRange end or today as the anchor date
+    const anchorDate = consolidatedData?.dateRange?.end
+      || consolidatedData?.metadata?.gscEndDate
+      || new Date().toISOString().split('T')[0];
+    const days = [{
+      date: anchorDate,
+      clicks: summary.totalClicks || 0,
+      impressions: summary.totalImpressions || 0,
+      ctr: summary.avgCtr != null ? summary.avgCtr * 100 : 0,
+      position: summary.avgPosition || null
+    }];
+    return { days, hasData: true, synthetic: true };
+  }
+
+  return { days: [], hasData: false };
+}
+
+/** Aggregate queryDateSeries rows into daily KPI buckets */
+function _aggregateFromQueryDateSeries(qds) {
 
   // Aggregate by date — track clicks, impressions AND weighted position
   const byDate = new Map();

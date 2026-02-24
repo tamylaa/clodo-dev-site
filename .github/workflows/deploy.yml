@@ -27,11 +27,9 @@ jobs:
 
       - name: Lint
         run: npm run lint
-        continue-on-error: true
 
       - name: Run tests
         run: npm run test
-        continue-on-error: true
 
   deploy:
     name: Deploy to Cloudflare
@@ -40,7 +38,7 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     environment:
       name: production
-      url: https://analytics.clodo.dev
+      url: https://visibility.clodo.dev
 
     steps:
       - uses: actions/checkout@v4
@@ -67,7 +65,7 @@ jobs:
         if: success()
         run: |
           echo "✅ Deployment successful"
-          echo "Worker URL: https://analytics.clodo.dev"
+          echo "Worker URL: https://visibility.clodo.dev"
           echo "Cron schedules configured in wrangler.toml"
 
       - name: Notify failure

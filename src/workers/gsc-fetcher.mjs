@@ -68,9 +68,15 @@ function parseDailyTotals(rows) {
  * @param {string} accessToken - Valid Google OAuth2 access token
  * @param {number} days        - Number of days to query (default 90)
  * @param {object} env         - Cloudflare Worker env bindings
+ * @param {object} [options]   - Additional options
+ * @param {number} [options.timeoutMs] - Abort if queries exceed this duration (default: 15000ms)
  * @returns {Promise<object>}  - Consolidated analytics data
  */
-export async function fetchGSCData(siteUrl, accessToken, days = 90, env = {}) {
+export async function fetchGSCData(siteUrl, accessToken, days = 90, env = {}, options = {}) {
+  const timeoutMs = options.timeoutMs || 15000;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
   const endDate = new Date();
   endDate.setDate(endDate.getDate() - 3);
   const startDate = new Date(endDate);
@@ -90,7 +96,8 @@ export async function fetchGSCData(siteUrl, accessToken, days = 90, env = {}) {
           'Authorization': `Bearer ${accessToken}`,
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ startDate: startStr, endDate: endStr, dimensions, rowLimit })
+        body: JSON.stringify({ startDate: startStr, endDate: endStr, dimensions, rowLimit }),
+        signal: controller.signal
       }
     );
     if (!resp.ok) {
@@ -118,6 +125,9 @@ export async function fetchGSCData(siteUrl, accessToken, days = 90, env = {}) {
   ]);
 
   const unwrap = (r) => r.status === 'fulfilled' ? r.value : [];
+
+  // Clear timeout — all queries settled (or aborted)
+  clearTimeout(timeoutId);
 
   // ── Shape into standard GSC data structure ─────────────────────────
   const gscData = {

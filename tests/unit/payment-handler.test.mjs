@@ -1,6 +1,65 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-// ── Mock KV ──────────────────────────────────────────────────────────
+// ── Mock D1 Database ─────────────────────────────────────────────────
+function createMockD1() {
+  const data = {
+    credit_balance: new Map(),
+    credits: [],
+    subscriptions: new Map(),
+    billing_events: [],
+  };
+
+  return {
+    prepare: vi.fn((sql) => ({
+      bind: vi.fn((...args) => ({
+        run: vi.fn(async () => {
+          if (sql.includes('credit_balance') && sql.includes('INSERT')) {
+            const [userId, balance, updatedAt] = args;
+            // INSERT OR IGNORE: only insert if not already present
+            if (!data.credit_balance.has(userId)) {
+              data.credit_balance.set(userId, { balance, updatedAt });
+            }
+            return { success: true };
+          }
+          if (sql.includes('INSERT INTO credits')) {
+            const [id, userId, amount, type, reason, metadata, balanceAfter, status, createdAt, updatedAt] = args;
+            data.credits.push({ id, userId, amount, type, reason, metadata, balanceAfter, status, createdAt, updatedAt });
+            return { success: true };
+          }
+          if (sql.includes('UPDATE credit_balance')) {
+            const [balance, updatedAt, txId, userId] = args;
+            data.credit_balance.set(userId, { balance, updatedAt, txId });
+            return { success: true };
+          }
+          if (sql.includes('INSERT OR REPLACE INTO subscriptions')) {
+            const [id, userId, plan, creditLimit, activatedAt, expiresAt, status, stripeId, metadata, createdAt, updatedAt] = args;
+            data.subscriptions.set(userId, { id, user_id: userId, plan, credit_limit: creditLimit, activated_at: activatedAt, expires_at: expiresAt, status, stripe_subscription_id: stripeId, metadata, created_at: createdAt, updated_at: updatedAt });
+            return { success: true };
+          }
+          if (sql.includes('INSERT INTO billing_events')) {
+            data.billing_events.push({ args });
+            return { success: true };
+          }
+          return { success: true };
+        }),
+        first: vi.fn(async () => {
+          if (sql.includes('SELECT balance FROM credit_balance')) {
+            const [userId] = args;
+            const record = data.credit_balance.get(userId);
+            return record || null;
+          }
+          if (sql.includes('FROM subscriptions')) {
+            const [userId] = args;
+            return data.subscriptions.get(userId) || null;
+          }
+          return null;
+        }),
+      })),
+    })),
+    _data: data,
+  };
+}
+
 function createMockKV() {
   const store = new Map();
   return {
@@ -19,6 +78,7 @@ function createMockKV() {
 
 function createMockEnv(kvOverrides = {}) {
   return {
+    DB: createMockD1(),
     KV_ANALYTICS: createMockKV(),
     KV_HISTORY: createMockKV(),
     RAZORPAY_KEY_ID: 'rzp_test_123',
@@ -32,7 +92,7 @@ function createMockEnv(kvOverrides = {}) {
 // payment-handler.mjs exports: fulfillPurchase, getSubscription, saveSubscription
 // pricing-config.mjs exports: PLANS, CREDIT_PACKS, CREDIT_COSTS, validateCoupon, etc.
 
-let fulfillPurchase, getSubscription, saveSubscription;
+let fulfillPurchase, getSubscription, saveSubscription, getCredits;
 
 beforeEach(async () => {
   vi.resetModules();
@@ -40,6 +100,7 @@ beforeEach(async () => {
   fulfillPurchase = mod.fulfillPurchase;
   getSubscription = mod.getSubscription;
   saveSubscription = mod.saveSubscription;
+  getCredits = mod.getCredits;
 });
 
 
@@ -81,9 +142,8 @@ describe('Payment Handler', () => {
       expect(daysDiff).toBeLessThanOrEqual(14.1);
 
       // Credits should be added (20 trial bonus)
-      const credsRaw = await env.KV_ANALYTICS.get(`credits:${email}`, 'json');
-      expect(credsRaw).not.toBeNull();
-      expect(credsRaw.balance).toBe(20);
+      const credits = await getCredits(env, email);
+      expect(credits).toBe(20);
     });
 
     it('should prevent double trial without coupon', async () => {
@@ -111,8 +171,8 @@ describe('Payment Handler', () => {
       });
 
       // Credits should still be 20 (not 40)
-      const creds = await env.KV_ANALYTICS.get(`credits:${email}`, 'json');
-      expect(creds.balance).toBe(20);
+      const credits = await getCredits(env, email);
+      expect(credits).toBe(20);
     });
   });
 
@@ -189,9 +249,8 @@ describe('Payment Handler', () => {
         currency: 'USD',
       });
 
-      const creds = await env.KV_ANALYTICS.get(`credits:${email}`, 'json');
-      expect(creds.balance).toBe(50);
-      expect(creds.totalPurchased).toBe(50);
+      const credits = await getCredits(env, email);
+      expect(credits).toBe(50);
     });
 
     it('should accumulate credits across purchases', async () => {
@@ -216,9 +275,8 @@ describe('Payment Handler', () => {
         currency: 'USD',
       });
 
-      const creds = await env.KV_ANALYTICS.get(`credits:${email}`, 'json');
-      expect(creds.balance).toBe(250);
-      expect(creds.totalPurchased).toBe(250);
+      const credits = await getCredits(env, email);
+      expect(credits).toBe(250);
     });
   });
 

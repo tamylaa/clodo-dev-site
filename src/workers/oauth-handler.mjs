@@ -12,9 +12,51 @@
 import { OAuthIntegration, formatOAuthSuccessResponse, formatOAuthErrorResponse } from '../oauth/oauth-integration.mjs';
 import { OAuthAuditLogger } from '../oauth/audit-logger.mjs';
 import { OAuthDiagnostics } from '../oauth/admin-diagnostics.mjs';
-import { createSession, destroySession, getSessionUser, userSiteId } from './session.mjs';
+import { createSession, destroySession, getSessionUser, userSiteId, createRememberCookie, clearRememberCookie } from './session.mjs';
 import { fulfillPurchase, getSubscription } from './payment-handler.mjs';
 import { sendWelcomeEmail } from '../notifications/user-comms.mjs';
+import { logJourneyEvent, JOURNEY_EVENTS } from './journey-tracker.mjs';
+import { z } from 'zod';
+
+// ── Helpers: extract structured recs from AI text (mirrors admin-enrichment) ─
+function _extractRecommendations(text) {
+  if (!text) return [];
+  const recs = [];
+  for (const line of text.split('\n')) {
+    const trimmed = line.trim();
+    if (/^[\d]+[.)]\s|^[-*•]\s/.test(trimmed)) {
+      const cleaned = trimmed.replace(/^[\d]+[.)]\s*|^[-*•]\s*/, '').trim();
+      const title = cleaned.replace(/^\*\*(.+?)\*\*\s*[-–—:]?\s*/, '$1 — ').replace(/\s*[-–—]\s*$/, '').trim();
+      if (cleaned.length > 10 && cleaned.length < 500) {
+        recs.push({
+          id: `ai-rec-${recs.length + 1}`,
+          title: title.length > 120 ? title.slice(0, 117) + '…' : title,
+          explanation: cleaned,
+          priority: recs.length < 1 ? 'critical' : recs.length < 3 ? 'high' : 'medium',
+          complexity: 'medium',
+          timeToImplement: '30-60 min',
+        });
+      }
+    }
+  }
+  return recs.slice(0, 10);
+}
+
+function _extractHeadline(text) {
+  if (!text) return null;
+  const first = text.split('\n').filter(l => l.trim())[0];
+  return first?.replace(/^[#*\-\s]+/, '').replace(/\*+$/, '').trim().slice(0, 200) || null;
+}
+
+// ── Request body schemas for OAuth endpoints ───────────────────────────────
+const OAuthProviderBody = z.object({
+  provider: z.enum(['gsc', 'google', 'bing']).default('gsc'),
+}).passthrough();
+
+const AdminDisconnectBody = z.object({
+  provider: z.enum(['gsc', 'google', 'bing']).default('gsc'),
+  reason: z.string().max(200).default('admin-disconnect'),
+}).passthrough();
 
 /**
  * Main OAuth request handler
@@ -231,6 +273,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
 
     // ── Per-user session: copy tokens to user-scoped key & set session cookie ──
     let cookieHeader = null;
+    let rememberCookieHeader = null;
     const email = result.userId && result.userId !== 'Connected' ? result.userId : null;
     if (email) {
       try {
@@ -255,11 +298,14 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
             );
           }
         }
-        // Create session cookie
+        // Create session cookie + remember-me cookie
         const session = await createSession(env, email, request);
         cookieHeader = session.cookieHeader;
+        rememberCookieHeader = createRememberCookie(email, request);
+        logJourneyEvent(env, email, JOURNEY_EVENTS.OAUTH_COMPLETED, { detail: result.provider || 'gsc' }).catch(() => {});
       } catch (sessionErr) {
         console.warn('[OAuth] Session creation failed:', sessionErr.message);
+        logJourneyEvent(env, email, JOURNEY_EVENTS.OAUTH_FAILED, { error: sessionErr.message }).catch(() => {});
       }
 
       // ── Capture as prospect for email outreach ──────────────────────
@@ -331,6 +377,8 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
       // ── Immediate data extraction: populate cockpit on first connect ──
       // Without this, user sees an empty cockpit for up to 24h until next cron.
       // Uses 'refresh-only' workflow (~30s) to extract GSC data + consolidate.
+      // Also runs platform-paid AI enrichment + PageSpeed so the first cockpit
+      // visit shows a fully populated dashboard, not empty sections.
       if (ctx && ctx.waitUntil) {
         ctx.waitUntil((async () => {
           try {
@@ -344,12 +392,119 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
             console.warn('[OAuth] Immediate extraction failed (non-fatal):', extractErr.message);
           }
         })());
+
+        // ── Platform-paid first-connect enrichment ────────────────────
+        // Use company API keys to generate AI insights + PageSpeed data
+        // so the cockpit is fully populated on the user's first visit.
+        const isFirstConnect = (await env.KV_ANALYTICS.get(`prospect:${email}`, 'json'))?.connectionCount <= 1;
+        if (isFirstConnect) {
+          ctx.waitUntil((async () => {
+            try {
+              const { logPlatformApiUsage, isWithinPlatformBudget } = await import('../database/platform-api-tracker.mjs');
+              if (!env.DB || !(await isWithinPlatformBudget(env.DB, email))) return;
+
+              const userKvPrefix = `user:${email}`;
+
+              // 1. Platform AI enrichment — generate initial insights headline
+              try {
+                const { createAiEngineClient } = await import('../ai/ai-engine-client.mjs');
+                const aiEngine = createAiEngineClient(env);
+                if (aiEngine?.enabled) {
+                  // Wait a few seconds for GSC data to land in KV
+                  await new Promise(r => setTimeout(r, 8000));
+                  const cached = await env.KV_ANALYTICS.get(`${userKvPrefix}:latest-consolidated`, 'json');
+                  if (cached?.data) {
+                    const summary = cached.data.summary || cached.data.gscSummary || {};
+                    const topQueries = (cached.data.queries || cached.data.topQueries || []).slice(0, 15);
+                    const prompt = `Welcome analysis for a new user. Their site has ${summary.totalClicks || 0} clicks, ` +
+                      `${summary.totalImpressions || 0} impressions, avg position ${(summary.avgPosition || 0).toFixed(1)} ` +
+                      `over 90 days. Top keywords: ${topQueries.map(q => q.query).join(', ')}. ` +
+                      `Provide: 1) A warm, encouraging one-sentence headline. 2) Top 3 quick wins. 3) One thing they're doing well.`;
+                    const aiResponse = await aiEngine.converse(prompt, { role: 'seo-analyst' });
+                    if (aiResponse?.response) {
+                      await env.KV_ANALYTICS.put(
+                        `${userKvPrefix}:latest-ai-result`,
+                        JSON.stringify({
+                          timestamp: new Date().toISOString(),
+                          response: aiResponse.response,
+                          source: 'platform-welcome',
+                          model: aiResponse.model || 'platform-ai',
+                          summary: _extractHeadline(aiResponse.response),
+                          recommendations: _extractRecommendations(aiResponse.response),
+                        }),
+                        { expirationTtl: 86400 * 3 }
+                      );
+                      await logPlatformApiUsage(env.DB, email, 'ai_welcome', aiResponse.model || 'unknown', {
+                        tokensUsed: aiResponse.tokensUsed || 500,
+                        costEstimateUsd: 0.005,
+                        context: 'first_connect'
+                      });
+                      console.log(`[OAuth] ✓ Platform AI welcome enrichment complete for ${email}`);
+                    }
+                  }
+                }
+              } catch (aiErr) {
+                console.warn('[OAuth] Platform AI enrichment failed (non-fatal):', aiErr.message);
+              }
+
+              // 2. Platform PageSpeed test — use company PAGESPEED_API_KEY
+              try {
+                if (env.PAGESPEED_API_KEY) {
+                  const siteUrl = tenant.getSiteUrl();
+                  const domain = siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
+                  const testUrl = `https://${domain}`;
+                  const psiUrl = `https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=${encodeURIComponent(testUrl)}&strategy=mobile&key=${env.PAGESPEED_API_KEY}`;
+                  const psiResp = await fetch(psiUrl);
+                  if (psiResp.ok) {
+                    const psiData = await psiResp.json();
+                    const lhr = psiData.lighthouseResult || {};
+                    const cats = lhr.categories || {};
+                    const pageSpeedResult = {
+                      timestamp: new Date().toISOString(),
+                      url: testUrl,
+                      strategy: 'mobile',
+                      scores: {
+                        performance: Math.round((cats.performance?.score || 0) * 100),
+                        accessibility: Math.round((cats.accessibility?.score || 0) * 100),
+                        bestPractices: Math.round((cats['best-practices']?.score || 0) * 100),
+                        seo: Math.round((cats.seo?.score || 0) * 100),
+                      },
+                      cwv: {
+                        lcp: lhr.audits?.['largest-contentful-paint']?.numericValue,
+                        fid: lhr.audits?.['max-potential-fid']?.numericValue,
+                        cls: lhr.audits?.['cumulative-layout-shift']?.numericValue,
+                        ttfb: lhr.audits?.['server-response-time']?.numericValue,
+                      },
+                      source: 'platform-first-connect',
+                    };
+                    await env.KV_ANALYTICS.put(
+                      `user:${email}:latest-pagespeed`,
+                      JSON.stringify(pageSpeedResult),
+                      { expirationTtl: 86400 * 7 }
+                    );
+                    await logPlatformApiUsage(env.DB, email, 'pagespeed', 'pagespeed', {
+                      tokensUsed: 0,
+                      costEstimateUsd: 0,
+                      context: 'first_connect'
+                    });
+                    console.log(`[OAuth] ✓ Platform PageSpeed test complete for ${email}: perf=${pageSpeedResult.scores.performance}`);
+                  }
+                }
+              } catch (psiErr) {
+                console.warn('[OAuth] Platform PageSpeed test failed (non-fatal):', psiErr.message);
+              }
+            } catch (enrichErr) {
+              console.warn('[OAuth] First-connect enrichment failed (non-fatal):', enrichErr.message);
+            }
+          })());
+        }
       }
     }
 
     if (preferJson) {
       const jsonResp = jsonSuccess(response.json);
-      if (cookieHeader) jsonResp.headers.set('Set-Cookie', cookieHeader);
+      if (cookieHeader) jsonResp.headers.append('Set-Cookie', cookieHeader);
+      if (rememberCookieHeader) jsonResp.headers.append('Set-Cookie', rememberCookieHeader);
       return jsonResp;
     }
 
@@ -357,7 +512,8 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
       status: response.status,
       headers: { 'Content-Type': 'text/html; charset=utf-8' }
     });
-    if (cookieHeader) htmlResp.headers.set('Set-Cookie', cookieHeader);
+    if (cookieHeader) htmlResp.headers.append('Set-Cookie', cookieHeader);
+    if (rememberCookieHeader) htmlResp.headers.append('Set-Cookie', rememberCookieHeader);
     return htmlResp;
   } catch (error) {
     console.error('[OAuth] Callback error:', error.message);
@@ -420,7 +576,9 @@ async function handleOAuthDisconnect(request, env, tenant) {
   try {
     let body = {};
     try {
-      body = await request.json();
+      const raw = await request.json();
+      const parsed = OAuthProviderBody.safeParse(raw);
+      body = parsed.success ? parsed.data : {};
     } catch {}
 
     const provider = body.provider || 'gsc';
@@ -456,7 +614,9 @@ async function handleOAuthDisconnect(request, env, tenant) {
     } catch {}
 
     const resp = jsonSuccess({ success: true, ...result });
-    if (clearCookieHeader) resp.headers.set('Set-Cookie', clearCookieHeader);
+    // Clear both session AND remember cookie on full disconnect
+    if (clearCookieHeader) resp.headers.append('Set-Cookie', clearCookieHeader);
+    resp.headers.append('Set-Cookie', clearRememberCookie());
     return resp;
   } catch (error) {
     console.error('[OAuth] Disconnect error:', error.message);
@@ -691,7 +851,9 @@ async function handleOAuthDiagnosticsEndpoint(request, env, tenant) {
       if (pathname === '/admin/oauth/refresh') {
         let body = {};
         try {
-          body = await request.json();
+          const raw = await request.json();
+          const parsed = OAuthProviderBody.safeParse(raw);
+          body = parsed.success ? parsed.data : {};
         } catch {}
         const provider = body.provider || 'gsc';
         const result = await diagnostics.forceTokenRefresh(provider);
@@ -701,7 +863,9 @@ async function handleOAuthDiagnosticsEndpoint(request, env, tenant) {
       if (pathname === '/admin/oauth/disconnect') {
         let body = {};
         try {
-          body = await request.json();
+          const raw = await request.json();
+          const parsed = AdminDisconnectBody.safeParse(raw);
+          body = parsed.success ? parsed.data : {};
         } catch {}
         const provider = body.provider || 'gsc';
         const reason = body.reason || 'admin-disconnect';

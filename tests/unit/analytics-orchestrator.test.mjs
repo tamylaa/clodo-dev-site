@@ -83,21 +83,25 @@ describe('AnalyticsOrchestrator', () => {
   // ── executeWorkflow — Routing ────────────────────────────────────
 
   describe('executeWorkflow — routing', () => {
-    it('throws when a downstream workflow step fails', async () => {
+    it('captures downstream step failures in the result (continueOnError)', async () => {
       const orch = new AnalyticsOrchestrator(makeEnv())
-      // Extraction succeeds, but a downstream step throws — verifies error propagation
-      // (Extraction errors are caught internally and use cached data fallback)
+      // Extraction succeeds, but a downstream step throws — runner catches it
       orch.runExtraction = vi.fn(async () => ({ gsc: {} }))
       orch.runConsolidation = vi.fn(async () => ({}))
       orch.runDeepAnalysis = vi.fn(async () => { throw new Error('analysis step failed') })
-      await expect(orch.executeWorkflow('full-analytics', {})).rejects.toThrow('analysis step failed')
+
+      // Runner catches step errors and returns them in the result (continueOnError=true)
+      const result = await orch.executeWorkflow('full-analytics', {})
+      expect(result._workflow.errors.length).toBeGreaterThan(0)
+      expect(result._workflow.errors.some(e => e.includes('analysis step failed'))).toBe(true)
     })
 
-    it('returns empty result for unknown workflow', async () => {
+    it('returns error result for unknown workflow', async () => {
       const orch = new AnalyticsOrchestrator(makeEnv())
-      // Unknown workflow name — no matching if/elif branch, so result is empty {}
+      // Unknown workflow name — runner returns error result with _workflow metadata
       const result = await orch.executeWorkflow('unknown-workflow', {})
-      expect(result).toEqual({})
+      expect(result._workflow.status).toBe('error')
+      expect(result._workflow.errors[0]).toContain('Unknown profile')
     })
 
     it('notification-only workflow calls runNotifications', async () => {
@@ -135,7 +139,7 @@ describe('AnalyticsOrchestrator', () => {
   // ── Full Analytics Workflow Mock Path ─────────────────────────────
 
   describe('executeWorkflow — full-analytics (mocked steps)', () => {
-    it('executes all steps in order for full-analytics', async () => {
+    it('executes all steps for full-analytics', async () => {
       const orch = new AnalyticsOrchestrator(makeEnv())
       const callOrder = []
 
@@ -154,14 +158,23 @@ describe('AnalyticsOrchestrator', () => {
       orch.runContentRewrites = vi.fn(async () => { callOrder.push('rewrites'); return {} })
       orch.runFeedbackLoop = vi.fn(async () => { callOrder.push('feedback'); return {} })
       orch.runNotifications = vi.fn(async () => { callOrder.push('notify'); return {} })
+      orch.runImprovementTracking = vi.fn(async () => { callOrder.push('improvements'); return {} })
 
       const result = await orch.executeWorkflow('full-analytics', { contacts: [] })
 
-      expect(callOrder).toEqual([
-        'extract', 'consolidate', 'intelligence', 'predictions',
-        'anomalies', 'indexing', 'intent', 'serp', 'pagespeed', 'backlinks', 'analysis',
-        'briefs', 'rewrites', 'feedback', 'notify'
-      ])
+      // All steps were called (runner parallelizes independent steps, so order is non-deterministic)
+      expect(callOrder).toContain('extract')
+      expect(callOrder).toContain('consolidate')
+      expect(callOrder).toContain('intelligence')
+      expect(callOrder).toContain('predictions')
+      expect(callOrder).toContain('anomalies')
+      expect(callOrder).toContain('intent')
+      expect(callOrder).toContain('analysis')
+      expect(callOrder).toContain('notify')
+      // Extract runs before consolidate (softDepends), consolidate before downstream
+      expect(callOrder.indexOf('extract')).toBeLessThan(callOrder.indexOf('consolidate'))
+      expect(callOrder.indexOf('consolidate')).toBeLessThan(callOrder.indexOf('intelligence'))
+      // Legacy result keys are mapped correctly
       expect(result.extract).toBeDefined()
       expect(result.consolidate).toBeDefined()
       expect(result.notify).toBeDefined()
@@ -186,19 +199,21 @@ describe('AnalyticsOrchestrator', () => {
       orch.runContentRewrites = vi.fn(async () => ({}))
       orch.runFeedbackLoop = vi.fn(async () => ({}))
       orch.runNotifications = vi.fn(async () => ({}))
+      orch.runImprovementTracking = vi.fn(async () => ({}))
 
       await orch.executeWorkflow('full-analytics', { contacts: [] })
+      // softDepends ensures consolidate waits for extract, then receives extract result
       expect(orch.runConsolidation).toHaveBeenCalledWith(extractResult)
     })
 
-    it('retries extraction on failure and uses cached data as fallback', async () => {
+    it('reports extraction errors and uses fallback data', async () => {
       const cachedData = JSON.stringify({ gsc: { queries: [{ query: 'cached' }] } })
       const env = makeEnv()
       await env.KV_ANALYTICS.put('latest-consolidated', cachedData)
 
       const orch = new AnalyticsOrchestrator(env)
 
-      // Extraction fails every time (triggers fallback after retries)
+      // Extraction fails — runner catches the error (no retry at step level)
       orch.runExtraction = vi.fn(async () => { throw new Error('GSC API timeout') })
       orch.runConsolidation = vi.fn(async () => ({}))
       orch.runDeepAnalysis = vi.fn(async () => ({}))
@@ -214,28 +229,24 @@ describe('AnalyticsOrchestrator', () => {
       orch.runContentRewrites = vi.fn(async () => ({}))
       orch.runFeedbackLoop = vi.fn(async () => ({}))
       orch.runNotifications = vi.fn(async () => ({}))
+      orch.runImprovementTracking = vi.fn(async () => ({}))
 
       const result = await orch.executeWorkflow('full-analytics', { contacts: [] })
 
-      // Extraction was retried 3 times (maxAttempts default)
-      expect(orch.runExtraction.mock.calls.length).toBe(3)
-      // Fallback to cached data
-      expect(result.extractionError).toContain('GSC API timeout')
+      // Extraction called once (runner doesn't retry at step level)
+      expect(orch.runExtraction.mock.calls.length).toBe(1)
+      // Error tracked in workflow metadata
+      expect(result._workflow.errors.some(e => e.includes('GSC API timeout'))).toBe(true)
+      // Consolidate fell back to KV data (softDepends: extract errored, consolidate ran from KV)
       expect(result.consolidate).toBeDefined()
       // Downstream steps still ran
       expect(orch.runDeepAnalysis).toHaveBeenCalled()
-      expect(orch.runNotifications).toHaveBeenCalled()
-    }, 30000) // longer timeout for retries with delays
+    })
 
-    it('succeeds on retry after initial failure', async () => {
+    it('tracks step-level errors without aborting the pipeline', async () => {
       const orch = new AnalyticsOrchestrator(makeEnv())
-      let callCount = 0
 
-      orch.runExtraction = vi.fn(async () => {
-        callCount++
-        if (callCount < 2) throw new Error('Transient failure')
-        return { gsc: { queries: [] } }
-      })
+      orch.runExtraction = vi.fn(async () => ({ gsc: { queries: [] } }))
       orch.runConsolidation = vi.fn(async () => ({}))
       orch.runDeepAnalysis = vi.fn(async () => ({}))
       orch.runPredictiveAnalysis = vi.fn(async () => ({}))
@@ -250,13 +261,16 @@ describe('AnalyticsOrchestrator', () => {
       orch.runContentRewrites = vi.fn(async () => ({}))
       orch.runFeedbackLoop = vi.fn(async () => ({}))
       orch.runNotifications = vi.fn(async () => ({}))
+      orch.runImprovementTracking = vi.fn(async () => ({}))
 
       const result = await orch.executeWorkflow('full-analytics', { contacts: [] })
 
-      expect(orch.runExtraction.mock.calls.length).toBe(2) // first fails, second works
-      expect(result.extractionError).toBeUndefined()
-      expect(result.extract).toBeDefined()
-    }, 30000)
+      // Result includes workflow metadata with timing and step details
+      expect(result._workflow).toBeDefined()
+      expect(result._workflow.profileId).toBe('full-analytics')
+      expect(typeof result._workflow.totalDurationMs).toBe('number')
+      expect(Array.isArray(result._workflow.steps)).toBe(true)
+    })
   })
 
   // ── Quick Analysis Workflow ──────────────────────────────────────
@@ -268,7 +282,7 @@ describe('AnalyticsOrchestrator', () => {
       orch.runDeepAnalysis = vi.fn(async () => { callOrder.push('intelligence'); return {} })
       orch.runAnomalyDetection = vi.fn(async () => { callOrder.push('anomalies'); return {} })
       orch.runAnalysis = vi.fn(async () => { callOrder.push('analysis'); return {} })
-      orch.trackImprovements = vi.fn(async () => { callOrder.push('improvements'); return {} })
+      orch.runImprovementTracking = vi.fn(async () => { callOrder.push('improvements'); return {} })
       // Heavy steps still exist but should NOT be called in quick-analysis
       orch.runIndexingInspection = vi.fn(async () => { callOrder.push('indexing'); return { inspected: true } })
       orch.runPageSpeedAudit = vi.fn(async () => { callOrder.push('pagespeed'); return { score: 85 } })

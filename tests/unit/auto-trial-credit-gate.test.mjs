@@ -1,6 +1,66 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-// ── Mock KV ──────────────────────────────────────────────────────────
+// ── Mock D1 Database ─────────────────────────────────────────────────
+function createMockD1() {
+  const data = {
+    credit_balance: new Map(),
+    credits: [],
+    subscriptions: new Map(),
+    billing_events: [],
+  };
+
+  return {
+    prepare: vi.fn((sql) => ({
+      bind: vi.fn((...args) => ({
+        run: vi.fn(async () => {
+          if (sql.includes('credit_balance') && sql.includes('INSERT')) {
+            const [userId, balance, updatedAt] = args;
+            // INSERT OR IGNORE: only insert if not already present
+            if (!data.credit_balance.has(userId)) {
+              data.credit_balance.set(userId, { balance, updatedAt });
+            }
+            return { success: true };
+          }
+          if (sql.includes('INSERT INTO credits')) {
+            const [id, userId, amount, type, reason, metadata, balanceAfter, status, createdAt, updatedAt] = args;
+            data.credits.push({ id, userId, amount, type, reason, metadata, balanceAfter, status, createdAt, updatedAt });
+            return { success: true };
+          }
+          if (sql.includes('UPDATE credit_balance')) {
+            const [balance, updatedAt, txId, userId] = args;
+            data.credit_balance.set(userId, { balance, updatedAt, txId });
+            return { success: true };
+          }
+          if (sql.includes('INSERT OR REPLACE INTO subscriptions')) {
+            const [id, userId, plan, creditLimit, activatedAt, expiresAt, status, stripeId, metadata, createdAt, updatedAt] = args;
+            data.subscriptions.set(userId, { id, user_id: userId, plan, credit_limit: creditLimit, activated_at: activatedAt, expires_at: expiresAt, status, stripe_subscription_id: stripeId, metadata, created_at: createdAt, updated_at: updatedAt });
+            return { success: true };
+          }
+          if (sql.includes('INSERT INTO billing_events')) {
+            data.billing_events.push({ args });
+            return { success: true };
+          }
+          return { success: true };
+        }),
+        first: vi.fn(async () => {
+          if (sql.includes('SELECT balance FROM credit_balance')) {
+            const [userId] = args;
+            const record = data.credit_balance.get(userId);
+            return record || null;
+          }
+          if (sql.includes('FROM subscriptions')) {
+            const [userId] = args;
+            return data.subscriptions.get(userId) || null;
+          }
+          return null;
+        }),
+      })),
+    })),
+    _data: data,
+  };
+}
+
+// ── Mock KV (still needed for non-credit KV usage) ──────────────────
 function createMockKV() {
   const store = new Map();
   return {
@@ -19,6 +79,7 @@ function createMockKV() {
 
 function createMockEnv() {
   return {
+    DB: createMockD1(),
     KV_ANALYTICS: createMockKV(),
     KV_HISTORY: createMockKV(),
     EMAIL_PROVIDER: 'brevo',
@@ -144,8 +205,7 @@ describe('Auto-Trial Activation Flow', () => {
 // ═════════════════════════════════════════════════════════════════════
 
 describe('AI Credit Gate', () => {
-  let fulfillPurchase, getSubscription;
-  let consumeCredits, addCredits;
+  let fulfillPurchase, getSubscription, getCredits;
 
   beforeEach(async () => {
     vi.resetModules();
@@ -171,10 +231,10 @@ describe('AI Credit Gate', () => {
       coupon: 'FREETRIAL',
     });
 
-    const creds = await env.KV_ANALYTICS.get(`credits:${email}`, 'json');
-    expect(creds.balance).toBe(20);
-    expect(creds.totalBonuses).toBe(20);
-    expect(creds.totalUsed).toBe(0);
+    // D1-backed: check balance through the mock's internal state
+    const balance = env.DB._data.credit_balance.get(email);
+    expect(balance).toBeDefined();
+    expect(balance.balance).toBe(20);
   });
 
   it('should accumulate credits from pack purchase', async () => {
@@ -202,13 +262,11 @@ describe('AI Credit Gate', () => {
       currency: 'USD',
     });
 
-    const creds = await env.KV_ANALYTICS.get(`credits:${email}`, 'json');
-    expect(creds.balance).toBe(70); // 20 bonus + 50 purchased
-    expect(creds.totalBonuses).toBe(20);
-    expect(creds.totalPurchased).toBe(50);
+    const balance = env.DB._data.credit_balance.get(email);
+    expect(balance.balance).toBe(70); // 20 bonus + 50 purchased
   });
 
-  it('should track credit history', async () => {
+  it('should track credit history in D1', async () => {
     const env = createMockEnv();
     const email = 'hist@test.com';
 
@@ -222,10 +280,9 @@ describe('AI Credit Gate', () => {
       coupon: 'FREETRIAL',
     });
 
-    const creds = await env.KV_ANALYTICS.get(`credits:${email}`, 'json');
-    expect(creds.history).toBeDefined();
-    expect(creds.history.length).toBeGreaterThan(0);
-    expect(creds.history[0].type).toBe('credit');
-    expect(creds.history[0].amount).toBe(20);
+    // D1 credits table should have a transaction record
+    const txns = env.DB._data.credits.filter(c => c.userId === email);
+    expect(txns.length).toBeGreaterThan(0);
+    expect(txns[0].amount).toBe(20);
   });
 });

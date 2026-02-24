@@ -1,9 +1,19 @@
 /**
  * Type definitions for consolidated data and analysis
  * @module types/analysis
+ *
+ * NOTE: The canonical shape definitions for ConsolidatedSummary,
+ * ConsolidatedMetadata, and ConsolidatedData now live in
+ * `src/contracts/analytics-data.mjs`. The typedefs below are kept
+ * for backward-compatibility with JSDoc `@param` annotations in
+ * notification modules. Prefer importing from `src/contracts/` for
+ * new code.
+ *
+ * @see module:contracts/analytics-data
  */
 
 /**
+ * @deprecated Use the canonical definition in src/contracts/analytics-data.mjs
  * @typedef {Object} ConsolidatedSummary
  * @property {string[]} topPerformingPages
  * @property {string[]} lowPerformingPages
@@ -11,16 +21,24 @@
  * @property {'increasing' | 'decreasing' | 'stable'} trafficTrend
  * @property {number} avgCTR
  * @property {number} avgPosition
+ * @property {number} totalClicks
+ * @property {number} totalImpressions
+ * @property {Array} strikingDistance
+ * @property {Array} highImpLowCtr
+ * @property {number} cfVisitors
  */
 
 /**
+ * @deprecated Use the canonical definition in src/contracts/analytics-data.mjs
  * @typedef {Object} ConsolidatedMetadata
  * @property {string} extractedAt
  * @property {number} dataAgeInHours
  * @property {number} sourceCount
+ * @property {{gscQueries: number, gscPages: number}} dimensions
  */
 
 /**
+ * @deprecated Use the canonical definition in src/contracts/analytics-data.mjs
  * @typedef {Object} ConsolidatedData
  * @property {string} timestamp
  * @property {{start: string, end: string}} period

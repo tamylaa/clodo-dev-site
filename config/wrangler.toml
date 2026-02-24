@@ -23,11 +23,23 @@ id = "be15eb9c71fd49d0a08c7a5bb9aa4032"
 binding = "KV_HISTORY"
 id = "817e4e6cfc304fcb8c168390386c765a"
 
+[[kv_namespaces]]
+binding = "KV_ERRORS"
+id = "360ad9c875e749cea2b16e26b6946a5c"
+
 # R2 bucket for time-series analytics data storage
 [[r2_buckets]]
 binding = "R2_ANALYTICS"
 bucket_name = "visibility-analytics-data"
 preview_bucket_name = "visibility-analytics-data-preview"
+
+# D1 database for transactional data (credits, subscriptions, billing events)
+# Create with: wrangler d1 create visibility-analytics-db
+# Then update the database_id below with the returned ID
+[[d1_databases]]
+binding = "DB"
+database_name = "visibility-analytics-db"
+database_id = "c9961325-7a22-4aaf-80cc-a9c7522f6934"  # Replace after creating
 
 # Scheduled handlers — three-tier cron strategy
 # Hourly: check each tenant's preferred daily schedule (timezone-aware)

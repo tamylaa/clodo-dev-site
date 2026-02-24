@@ -96,15 +96,15 @@ Your system is now:
 
 ## 📊 Next Steps
 
-1. **Verify deployment:** `curl https://analytics.clodo.dev/health`
-2. **Check extraction:** `curl https://analytics.clodo.dev/api/analytics-consolidated`
+1. **Verify deployment:** `curl https://visibility.clodo.dev/health`
+2. **Check extraction:** `curl https://visibility.clodo.dev/api/analytics-consolidated`
 3. **Add to clodo.dev:**
    ```html
    <div id="analytics-dashboard"></div>
-   <script src="https://analytics.clodo.dev/dashboard.js"></script>
+   <script src="https://visibility.clodo.dev/dashboard.js"></script>
    <script>
      new AnalyticsDashboard({
-       workerUrl: 'https://analytics.clodo.dev',
+       workerUrl: 'https://visibility.clodo.dev',
        containerId: 'analytics-dashboard'
      });
    </script>
@@ -120,7 +120,7 @@ Your system is now:
 wrangler tail --config config/wrangler.toml
 
 # Trigger extraction
-curl -X POST https://analytics.clodo.dev/extract \
+curl -X POST https://visibility.clodo.dev/extract \
   -H "Authorization: Bearer YOUR_ADMIN_TOKEN"
 ```
 

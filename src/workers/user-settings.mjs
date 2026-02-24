@@ -8,6 +8,28 @@
 import { getSessionUser, userSiteId } from './session.mjs';
 import { serveAuthGatePage } from './auth-gate-page.mjs';
 import { escapeHtml } from './middleware.mjs';
+import { z } from 'zod';
+
+// ── Settings request validation ──────────────────────────────────────────
+const SaveSettingsBody = z.object({
+  bingApiKey: z.string().optional(),
+  cloudflareToken: z.string().optional(),
+  cloudflareZoneId: z.string().optional(),
+  aiApiKey: z.string().optional(),
+  pageSpeedApiKey: z.string().optional(),
+  emailNotifications: z.boolean().optional(),
+  autoRefresh: z.boolean().optional(),
+  theme: z.enum(['light', 'dark']).optional(),
+  preferredPeriod: z.enum(['7d', '28d', '90d']).optional(),
+  timezone: z.string().max(50).optional(),
+  reportHour: z.number().int().min(0).max(23).optional(),
+  emailPrefs: z.object({
+    lifecycle: z.boolean().optional(),
+    productUpdates: z.boolean().optional(),
+    seoTips: z.boolean().optional(),
+    creditAlerts: z.boolean().optional(),
+  }).optional(),
+}).passthrough();
 
 // ─── GET /my/settings ────────────────────────────────────────────────────────
 
@@ -58,7 +80,15 @@ export async function handleSaveUserSettings(request, env, tenant) {
       });
     }
     const userEmail = sessionUser.email;
-    const body = await request.json();
+    let rawBody;
+    try { rawBody = await request.json(); } catch { return new Response(JSON.stringify({ error: 'Invalid JSON body' }), { status: 400, headers: { 'Content-Type': 'application/json' } }); }
+    const bodyResult = SaveSettingsBody.safeParse(rawBody);
+    if (!bodyResult.success) {
+      return new Response(JSON.stringify({ error: 'Invalid settings', details: bodyResult.error.flatten().fieldErrors }), {
+        status: 400, headers: { 'Content-Type': 'application/json' }
+      });
+    }
+    const body = bodyResult.data;
 
     await env.KV_ANALYTICS.put(
       `user-settings:${tenant.siteId}:${userEmail}`,

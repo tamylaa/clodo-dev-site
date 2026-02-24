@@ -17,6 +17,8 @@
 
 const SESSION_TTL = 30 * 24 * 60 * 60; // 30 days in seconds
 const COOKIE_NAME = '__session';
+const REMEMBER_COOKIE = '__remember';
+const REMEMBER_TTL = 90 * 24 * 60 * 60; // 90 days
 
 // ─── Read ────────────────────────────────────────────────────────────────────
 
@@ -35,10 +37,17 @@ export async function getSessionUser(request, env) {
   const kv = env.KV_SESSIONS || env.KV_ANALYTICS;
 
   try {
+    // Use 'json' format to auto-parse JSON from KV
     const data = await kv.get(`session:${sessionId}`, 'json');
-    if (!data?.email) return null;
+    
+    // Validate structure
+    if (!data || typeof data !== 'object') return null;
+    if (!data.email || typeof data.email !== 'string') return null;
+    
     return { email: data.email, sessionId };
-  } catch {
+  } catch (err) {
+    // JSON parse error or other KV error — corrupted session data
+    console.warn(`[Session] Failed to load session ${sessionId}:`, err.message);
     return null;
   }
 }
@@ -53,12 +62,28 @@ export async function getSessionUser(request, env) {
  * @returns {Promise<{sessionId: string, cookieHeader: string}>}
  */
 export async function createSession(env, email, request) {
+  // Validate email before storing to prevent corrupted session data
+  if (!email || typeof email !== 'string' || !email.includes('@')) {
+    throw new Error(`Invalid email for session: ${typeof email === 'string' ? email : typeof email}`);
+  }
+
   const sessionId = crypto.randomUUID();
   const kv = env.KV_SESSIONS || env.KV_ANALYTICS;
 
+  // Prepare session data object
+  const sessionData = { email, connectedAt: Date.now() };
+  const jsonStr = JSON.stringify(sessionData);
+  
+  // Sanity check: verify JSON is valid before storing
+  try {
+    JSON.parse(jsonStr);
+  } catch (err) {
+    throw new Error(`Failed to serialize session data: ${err.message}`);
+  }
+
   await kv.put(
     `session:${sessionId}`,
-    JSON.stringify({ email, connectedAt: Date.now() }),
+    jsonStr,
     { expirationTtl: SESSION_TTL }
   );
 
@@ -111,4 +136,58 @@ export async function destroySession(request, env) {
  */
 export function userSiteId(email) {
   return `user:${email}`;
+}
+
+// ─── Remember-Me Cookie ──────────────────────────────────────────────────────
+
+/**
+ * Create a "remember me" cookie that persists across logout.
+ * Stores the raw email — NOT a session. The auth gate uses it to show
+ * "Welcome back" instead of the full marketing page.
+ *
+ * @param {string} email
+ * @param {Request} [request]
+ * @returns {string} — Set-Cookie header value
+ */
+export function createRememberCookie(email, request) {
+  const isSecure = request
+    ? new URL(request.url).protocol === 'https:'
+    : true;
+
+  // Base64-encode the email so special chars don't break cookies
+  const encoded = btoa(email);
+
+  return [
+    `${REMEMBER_COOKIE}=${encoded}`,
+    'HttpOnly',
+    isSecure ? 'Secure' : '',
+    'SameSite=Lax',
+    'Path=/',
+    `Max-Age=${REMEMBER_TTL}`
+  ].filter(Boolean).join('; ');
+}
+
+/**
+ * Read the remember-me cookie. Returns the email or null.
+ * @param {Request} request
+ * @returns {string|null} — The remembered email address
+ */
+export function getRememberedEmail(request) {
+  const cookieHeader = request.headers.get('Cookie') || '';
+  const match = cookieHeader.match(new RegExp(`${REMEMBER_COOKIE}=([^;\\s]+)`));
+  if (!match) return null;
+
+  try {
+    return atob(match[1]);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Clear the remember-me cookie. Used when the user explicitly disconnects.
+ * @returns {string} — Set-Cookie header value
+ */
+export function clearRememberCookie() {
+  return `${REMEMBER_COOKIE}=deleted; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`;
 }

@@ -96,7 +96,9 @@ export function buildPulseView(d) {
   const { activeCount, completedCount, readyCount } = getRankedSummary(ranked);
 
   // Use period-scoped KPIs for Pulse display (unified time window)
-  const pk = periodKPIs || kpis;
+  // Fall back to cumulative KPIs if period KPIs have no data (e.g. missing queryDateSeries)
+  const hasPeriodData = periodKPIs && (periodKPIs.clicks > 0 || periodKPIs.impressions > 0);
+  const pk = hasPeriodData ? periodKPIs : kpis;
 
   // Enrich pk with page-1 keyword counts for cross-metric tooltips
   const enrichedPK = { ...pk, page1ZeroClickCount, page1Keywords: page1ZeroClickCount + (pk.clicks > 0 ? Math.round(pk.clicks / Math.max(pk.ctr || 1, 0.01) * 100) : 0), nearMissCount };

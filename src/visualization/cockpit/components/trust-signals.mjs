@@ -136,6 +136,7 @@ function _getRelativeTime(timestamp) {
   if (!timestamp) return 'recently';
   const now = new Date();
   const then = new Date(timestamp);
+  if (isNaN(then.getTime())) return 'recently';
   const diffMs = now - then;
   if (diffMs < 0) return 'just now';
 

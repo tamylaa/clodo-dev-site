@@ -221,7 +221,25 @@ export function buildDeviceBreakdownCard(siteStats, pageData) {
 // ═══════════════════════════════════════════════════════════════
 
 export function buildIndexingCard(indexingResults) {
-  if (!indexingResults) return '';
+  if (!indexingResults) return `<details class="explore-card explore-card--empty">
+    <summary class="ec-summary">
+      <span class="ec-icon">🔍</span>
+      <div class="ec-info">
+        <span class="ec-title">Indexing & Crawl Status</span>
+        <span class="ec-hook">Not yet analysed — indexing data will appear after the next scheduled analysis</span>
+      </div>
+      <span class="ec-chevron">▸</span>
+    </summary>
+    <div class="ec-body">
+      <div class="ec-empty-state">
+        <p>Indexing & crawl data requires the admin analysis pipeline to run. Once complete, you'll see how many of your pages Google has found, which are missing, and any crawl errors to fix.</p>
+        <div class="ec-so-what">
+          <span class="ec-sw-icon">💡</span>
+          <span>If Google can't find your pages, nobody can find them through search. This section will show you exactly what to fix.</span>
+        </div>
+      </div>
+    </div>
+  </details>`;
 
   // Handle both direct properties and nested summary structure
   const summary = indexingResults.summary || indexingResults;
@@ -296,7 +314,25 @@ export function buildIndexingCard(indexingResults) {
 // ═══════════════════════════════════════════════════════════════
 
 export function buildCompetitorCard(serpAnalysis) {
-  if (!serpAnalysis?.competitors?.length) return '';
+  if (!serpAnalysis?.competitors?.length) return `<details class="explore-card explore-card--empty">
+    <summary class="ec-summary">
+      <span class="ec-icon">🏅</span>
+      <div class="ec-info">
+        <span class="ec-title">Competitor Leaderboard</span>
+        <span class="ec-hook">Not yet analysed — competitor data will appear after the next scheduled analysis</span>
+      </div>
+      <span class="ec-chevron">▸</span>
+    </summary>
+    <div class="ec-body">
+      <div class="ec-empty-state">
+        <p>Competitor intelligence requires SERP analysis data from the admin pipeline. Once enabled, you'll see which domains are competing for your keywords and how they rank.</p>
+        <div class="ec-so-what">
+          <span class="ec-sw-icon">💡</span>
+          <span>Knowing who else appears for your keywords helps you understand the competitive landscape and find gaps to exploit.</span>
+        </div>
+      </div>
+    </div>
+  </details>`;
   const topDomain = serpAnalysis.competitors[0] ? esc(serpAnalysis.competitors[0].domain || '') : '';
   const compCards = serpAnalysis.competitors.slice(0, 10).map((c, i) => {
     let stats = '';
@@ -377,6 +413,27 @@ export function buildVitalsCard(pageSpeed, systemStatus) {
       sectionTitle: 'Core Web Vitals',
       sectionIcon: '⚡'
     });
+  }
+
+  // Normalize flat enrichment object (from admin/enrich or OAuth) into pages[] format
+  if (pageSpeed && !pageSpeed.pages?.length && pageSpeed.scores) {
+    pageSpeed = {
+      auditedAt: pageSpeed.timestamp,
+      strategy: pageSpeed.strategy || 'mobile',
+      pages: [{
+        url: pageSpeed.url,
+        performanceScore: pageSpeed.scores.performance,
+        cwv: {
+          lcp: { value: pageSpeed.cwv?.lcp, rating: (pageSpeed.cwv?.lcp || 0) < 2500 ? 'good' : (pageSpeed.cwv?.lcp || 0) < 4000 ? 'needs-improvement' : 'poor' },
+          inp: { value: pageSpeed.cwv?.fid, rating: (pageSpeed.cwv?.fid || 0) < 200 ? 'good' : (pageSpeed.cwv?.fid || 0) < 500 ? 'needs-improvement' : 'poor' },
+          cls: { value: pageSpeed.cwv?.cls || 0, rating: (pageSpeed.cwv?.cls || 0) < 0.1 ? 'good' : (pageSpeed.cwv?.cls || 0) < 0.25 ? 'needs-improvement' : 'poor' },
+        },
+      }],
+      summary: {
+        avgPerformanceScore: pageSpeed.scores.performance,
+        cwvFailing: (pageSpeed.scores.performance < 50 ? 1 : 0),
+      },
+    };
   }
 
   if (!pageSpeed?.pages?.length) {

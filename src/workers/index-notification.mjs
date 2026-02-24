@@ -1,3 +1,4 @@
+// @ts-nocheck — Hono route handler types conflict with our response patterns
 /**
  * Main Cloudflare Worker — Hono Router
  *
@@ -21,8 +22,9 @@ import {
   jsonError,
   verifyAdminToken,
   verifyTestKey,
-  corsHeaders,
 } from './middleware.mjs';
+import { captureError, ErrorSeverity } from '../monitoring/error-monitor.mjs';
+import { handleGetErrors, handleClearErrors } from './error-dashboard.mjs';
 
 // ── Route Handlers ────────────────────────────────────────────────────────
 import { handleHealthCheck, handleManualTrigger } from './health-routes.mjs';
@@ -45,9 +47,12 @@ import {
 } from './api-routes.mjs';
 import { handleDataManagementRoutes, handleTestRoutes } from './admin-routes.mjs';
 import { handleDashboardActions } from './dashboard-actions.mjs';
+import { handleAdminUsers } from './admin-users-dashboard.mjs';
+import { handleAdminEnrich } from './admin-enrichment.mjs';
 import { handleTenantRoutes } from '../tenancy/tenant-api.mjs';
 import { resolveTenantContext } from '../tenancy/tenant-context.mjs';
-import { destroySession } from './session.mjs';
+import { destroySession, getRememberedEmail, createSession, clearRememberCookie } from './session.mjs';
+import { logJourneyEvent, JOURNEY_EVENTS } from './journey-tracker.mjs';
 
 // ── Scheduled (cron) ──────────────────────────────────────────────────────
 import { scheduled } from './scheduled-handler.mjs';
@@ -65,6 +70,24 @@ const app = new Hono();
 
 // ── Global Middleware ─────────────────────────────────────────────────────
 
+// Security headers + CORS for all responses
+app.use('*', async (c, next) => {
+  await next();
+  c.res.headers.set('X-Content-Type-Options', 'nosniff');
+  c.res.headers.set('X-Frame-Options', 'DENY');
+  // CORS: echo allowed origins, reject unknown
+  const origin = c.req.header('Origin');
+  if (origin) {
+    const siteUrl = c.env?.SITE_URL || '';
+    const allowed = new Set([siteUrl].filter(Boolean));
+    if (allowed.has(origin)) {
+      c.res.headers.set('Access-Control-Allow-Origin', origin);
+      c.res.headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      c.res.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    }
+  }
+});
+
 // Resolve tenant context for every request & store in c.env
 app.use('*', async (c, next) => {
   try {
@@ -77,15 +100,33 @@ app.use('*', async (c, next) => {
   await next();
 });
 
-// Global error boundary
-app.onError((err, c) => {
-  console.error('Request error:', err);
-  return c.json({ error: 'Internal server error' }, 500);
+// Global error boundary — logs to KV + Sentry for critical errors
+app.onError(async (err, c) => {
+  const requestId = c.req.header('x-request-id') || `req_${Date.now()}`;
+  await captureError(err, 'hono-global', {
+    env: c.env,
+    severity: ErrorSeverity.HIGH,
+    requestId,
+    metadata: { url: c.req.url, method: c.req.method },
+  }).catch(() => {}); // Never let error logging break the response
+  return c.json({ error: 'Internal server error', requestId }, 500);
 });
 
-// CORS preflight for all /api/* routes
-app.options('/api/*', (c) => {
-  return new Response(null, { status: 204, headers: corsHeaders(c.req.raw) });
+// CORS preflight for all routes
+app.options('*', (c) => {
+  const origin = c.req.header('Origin');
+  const siteUrl = c.env?.SITE_URL || '';
+  const headers = {
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Max-Age': '86400',
+  };
+  if (origin && origin === siteUrl) {
+    headers['Access-Control-Allow-Origin'] = origin;
+  } else {
+    headers['Access-Control-Allow-Origin'] = '*';
+  }
+  return new Response(null, { status: 200, headers });
 });
 
 
@@ -147,16 +188,63 @@ app.post('/my/settings', async (c) => {
   return handleSaveUserSettings(c.req.raw, c.env, c.get('tenant'));
 });
 
-// Logout
+// Logout — destroy session only, keep remember cookie so user sees "Welcome back"
 app.get('/my/logout', async (c) => {
   const clearCookie = await destroySession(c.req.raw, c.env);
+  logJourneyEvent(c.env, 'session', JOURNEY_EVENTS.SESSION_DESTROYED, { page: '/my/logout' }).catch(() => {});
   return new Response(null, {
     status: 302,
-    headers: {
-      'Location': '/my',
-      'Set-Cookie': clearCookie,
-      'Cache-Control': 'no-store',
-    },
+    headers: new Headers([
+      ['Location', '/my'],
+      ['Set-Cookie', clearCookie],
+      ['Cache-Control', 'no-store'],
+    ]),
+  });
+});
+
+// Quick-login — re-authenticate via remember cookie without full OAuth
+app.post('/my/quick-login', async (c) => {
+  const email = getRememberedEmail(c.req.raw);
+  if (!email) {
+    return c.json({ error: 'No remembered session' }, 401);
+  }
+  // Verify tokens still exist in KV before granting a session
+  const tokenKey = `user:${email}:oauth:gsc:tokens`;
+  const tokens = await c.env.KV_ANALYTICS.get(tokenKey);
+  if (!tokens) {
+    logJourneyEvent(c.env, email, JOURNEY_EVENTS.QUICK_LOGIN_FAILED, { detail: 'tokens_expired' }).catch(() => {});
+    return new Response(null, {
+      status: 302,
+      headers: new Headers([
+        ['Location', '/my'],
+        ['Set-Cookie', clearRememberCookie()],
+        ['Cache-Control', 'no-store'],
+      ]),
+    });
+  }
+  const session = await createSession(c.env, email, c.req.raw);
+  logJourneyEvent(c.env, email, JOURNEY_EVENTS.QUICK_LOGIN, { page: '/my/quick-login' }).catch(() => {});
+  return new Response(null, {
+    status: 302,
+    headers: new Headers([
+      ['Location', '/my'],
+      ['Set-Cookie', session.cookieHeader],
+      ['Cache-Control', 'no-store'],
+    ]),
+  });
+});
+
+// Forget — clear remember cookie entirely (user clicked "Not you?")
+app.get('/my/forget', async (c) => {
+  const forgotEmail = getRememberedEmail(c.req.raw);
+  if (forgotEmail) logJourneyEvent(c.env, forgotEmail, JOURNEY_EVENTS.FORGET_ME, { page: '/my/forget' }).catch(() => {});
+  return new Response(null, {
+    status: 302,
+    headers: new Headers([
+      ['Location', '/my'],
+      ['Set-Cookie', clearRememberCookie()],
+      ['Cache-Control', 'no-store'],
+    ]),
   });
 });
 
@@ -291,10 +379,21 @@ app.all('/api/feedback/*', async (c) => {
 app.all('/api/data-*', async (c) => {
   return handleDataManagementRoutes(c.req.raw, c.env, verifyAdminToken, c.get('tenant'));
 });
+
+// ── Error Dashboard (/admin/errors) ──────────────────────────────────────
+app.get('/admin/errors', handleGetErrors);
+app.post('/admin/errors/clear', handleClearErrors);
+
+// ── User Journey Dashboard (/admin/users) ────────────────────────────────
+app.get('/admin/users', handleAdminUsers);
+
+// ── Admin Enrichment Trigger (/admin/enrich) ─────────────────────────────
+app.post('/admin/enrich', handleAdminEnrich);
+
 app.all('/admin/*', async (c) => {
-  // Skip if already handled by /admin/oauth/*
+  // Skip if already handled by /admin/oauth/* or /admin/errors* or /admin/users or /admin/enrich
   const pathname = new URL(c.req.url).pathname;
-  if (pathname.startsWith('/admin/oauth/')) return; // handled above
+  if (pathname.startsWith('/admin/oauth/') || pathname.startsWith('/admin/errors') || pathname.startsWith('/admin/users') || pathname === '/admin/enrich') return;
   return handleDataManagementRoutes(c.req.raw, c.env, verifyAdminToken, c.get('tenant'));
 });
 
@@ -305,6 +404,7 @@ app.all('/__test/*', async (c) => {
 
 // Default JSON 404 to preserve previous behavior expected by integration tests
 app.notFound((c) => c.json({ error: 'Not found' }, 404));
+
 
 
 // ═══════════════════════════════════════════════════════════════════════════
