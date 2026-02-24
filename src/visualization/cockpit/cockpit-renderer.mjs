@@ -42,6 +42,129 @@ import { buildSessionState } from './utils/session-state.mjs';
 import { generateCheckIns } from '../../feedback/impact-tracker.mjs';
 
 // ═══════════════════════════════════════════════════════════════════
+// AI FORECAST NORMALIZATION
+// ═══════════════════════════════════════════════════════════════════
+
+const LOWER_IS_BETTER = new Set(['position']);
+const RATIO_METRICS = new Set(['ctr']);
+const METRIC_LABELS = {
+  impressions: 'Impressions',
+  clicks: 'Clicks',
+  ctr: 'CTR',
+  position: 'Avg Position',
+  traffic: 'Traffic'
+};
+
+/**
+ * Normalize AI forecasts into the array format the SSR templates expect.
+ *
+ * The AI engine stores forecasts as `{ forecast: { forecasts: { impressions: { current, forecastMid, … } } } }`
+ * but the templates need `{ predictions: [{ metric, currentValue, predictedValue, … }] }`.
+ *
+ * Falls back to statistical predictions from the trend analysis module
+ * (same format as `normalizePredictions` in api-routes.mjs).
+ */
+function normalizeAIForecasts(raw, statisticalPredictions) {
+  if (!raw) return null;
+
+  // Already has predictions array — return as-is
+  if (Array.isArray(raw.predictions) && raw.predictions.length) return raw;
+
+  // Try AI engine format: forecast.forecasts (object keyed by metric)
+  const aiForecasts = raw.forecast?.forecasts;
+  if (aiForecasts && typeof aiForecasts === 'object') {
+    const predictions = [];
+    for (const [metric, f] of Object.entries(aiForecasts)) {
+      if (!f || typeof f !== 'object') continue;
+      const isRatio = RATIO_METRICS.has(metric);
+      const invert = LOWER_IS_BETTER.has(metric);
+
+      let currentValue = f.current ?? 0;
+      let predictedValue = f.forecastMid ?? currentValue;
+      let displaySuffix = '';
+
+      if (isRatio) {
+        currentValue = +(currentValue * 100).toFixed(2);
+        predictedValue = +(predictedValue * 100).toFixed(2);
+        displaySuffix = '%';
+      } else if (invert) {
+        currentValue = +currentValue.toFixed(1);
+        predictedValue = +predictedValue.toFixed(1);
+      } else {
+        currentValue = Math.round(currentValue);
+        predictedValue = Math.round(predictedValue);
+      }
+
+      const changePercent = currentValue > 0
+        ? ((predictedValue - currentValue) / currentValue) * 100
+        : (predictedValue > 0 ? 100 : 0);
+
+      predictions.push({
+        metric: METRIC_LABELS[metric] || metric.charAt(0).toUpperCase() + metric.slice(1),
+        keyword: metric,
+        currentValue,
+        predictedValue,
+        changePercent,
+        displaySuffix,
+        invertSentiment: invert,
+        confidence: f.confidence ?? 0,
+        reasoning: f.reasoning || `${f.trend || 'stable'} trend`
+      });
+    }
+    if (predictions.length) return { ...raw, predictions };
+  }
+
+  // Fallback: statistical predictions (per-metric forecast arrays)
+  if (statisticalPredictions && typeof statisticalPredictions === 'object' && !Array.isArray(statisticalPredictions)) {
+    const predictions = [];
+    for (const [metric, data] of Object.entries(statisticalPredictions)) {
+      if (!data || typeof data !== 'object') continue;
+      const forecast = data.forecast || [];
+      if (forecast.length === 0) continue;
+      const first = forecast[0];
+      const last = forecast[forecast.length - 1];
+      const isRatio = RATIO_METRICS.has(metric);
+      const invert = LOWER_IS_BETTER.has(metric);
+
+      let currentValue = first.value ?? 0;
+      let predictedValue = last.value ?? 0;
+      let displaySuffix = '';
+
+      if (isRatio) {
+        currentValue = +(currentValue * 100).toFixed(2);
+        predictedValue = +(predictedValue * 100).toFixed(2);
+        displaySuffix = '%';
+      } else if (invert) {
+        currentValue = +currentValue.toFixed(1);
+        predictedValue = +predictedValue.toFixed(1);
+      } else {
+        currentValue = Math.round(currentValue);
+        predictedValue = Math.round(predictedValue);
+      }
+
+      const changePercent = currentValue > 0
+        ? ((predictedValue - currentValue) / currentValue) * 100
+        : (predictedValue > 0 ? 100 : 0);
+
+      predictions.push({
+        metric: METRIC_LABELS[metric] || metric.charAt(0).toUpperCase() + metric.slice(1),
+        keyword: metric,
+        currentValue,
+        predictedValue,
+        changePercent,
+        displaySuffix,
+        invertSentiment: invert,
+        confidence: data.confidence || 0,
+        reasoning: `${data.trendStrength || 'stable'} trend over analysis period`
+      });
+    }
+    if (predictions.length) return { ...(raw || {}), predictions };
+  }
+
+  return raw;
+}
+
+// ═══════════════════════════════════════════════════════════════════
 // MAIN RENDER
 // ═══════════════════════════════════════════════════════════════════
 
@@ -194,7 +317,10 @@ export function computeCockpitData(analyticsData = {}) {
   const keywordTrends = { total: sparklines.length, improving, declining, stable };
 
   // ── AI Engine forecasts (from predictions or trend analysis) ────
-  const aiForecasts = predictions?.aiForecasts || trends?.aiForecasts || null;
+  const aiForecasts = normalizeAIForecasts(
+    predictions?.aiForecasts || trends?.aiForecasts || null,
+    predictions?.predictions
+  );
 
   // ── Site-wide KPI trend (daily aggregates for chart) ─────────────
   const kpiTrend = computeKPITrend(consolidatedData);

@@ -34,19 +34,23 @@ export function getProgressiveLoadingCode() {
 
   // Priority 3: Load within 3 seconds (show skeleton while loading)
   function loadPriority3Content() {
-    // Load mini trend chart — data is already in D, render ASAP
-    requestAnimationFrame(() => {
-      const skeleton = document.getElementById('mini-trend-skeleton');
-      const content = document.getElementById('mini-trend-container');
+    // Load mini trend chart — show container first, then render SVG
+    // The container must be visible for SVG rendering to work correctly
+    // in all browsers. Using setTimeout(500) to ensure DOM is ready.
+    setTimeout(function() {
+      var skeleton = document.getElementById('mini-trend-skeleton');
+      var content = document.getElementById('mini-trend-container');
       if (skeleton && content) {
-        // Trigger chart rendering first so the SVG is ready before reveal
-        if (window.renderMiniTrendChart) {
-          window.renderMiniTrendChart();
-        }
         skeleton.style.display = 'none';
         content.style.display = 'block';
+        // Render SVG after container is visible
+        requestAnimationFrame(function() {
+          if (window.renderMiniTrendChart) {
+            window.renderMiniTrendChart();
+          }
+        });
       }
-    });
+    }, 500);
 
     // Load health score breakdown (if exists)
     setTimeout(() => {
