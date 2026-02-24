@@ -14,7 +14,6 @@ import { OAuthAuditLogger } from '../oauth/audit-logger.mjs';
 import { OAuthDiagnostics } from '../oauth/admin-diagnostics.mjs';
 import { createSession, destroySession, getSessionUser, userSiteId, createRememberCookie, clearRememberCookie } from './session.mjs';
 import { fulfillPurchase, getSubscription } from './payment-handler.mjs';
-import { sendWelcomeEmail } from '../notifications/user-comms.mjs';
 import { logJourneyEvent, JOURNEY_EVENTS } from './journey-tracker.mjs';
 import { z } from 'zod';
 
@@ -308,38 +307,6 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
         logJourneyEvent(env, email, JOURNEY_EVENTS.OAUTH_FAILED, { error: sessionErr.message }).catch(() => {});
       }
 
-      // ── Capture as prospect for email outreach ──────────────────────
-      try {
-        const prospectKey = `prospect:${email}`;
-        const existing = await env.KV_ANALYTICS.get(prospectKey, 'json');
-        const prospect = {
-          email,
-          provider: result.provider || 'gsc',
-          firstConnectedAt: existing?.firstConnectedAt || new Date().toISOString(),
-          lastConnectedAt: new Date().toISOString(),
-          connectionCount: (existing?.connectionCount || 0) + 1,
-          source: 'oauth-gsc'
-        };
-        await env.KV_ANALYTICS.put(prospectKey, JSON.stringify(prospect), {
-          expirationTtl: 365 * 24 * 60 * 60
-        });
-        // Append to prospect list for batch operations
-        let prospectList = [];
-        try {
-          const raw = await env.KV_ANALYTICS.get('prospects:all', 'json');
-          if (Array.isArray(raw)) prospectList = raw;
-        } catch {}
-        if (!prospectList.includes(email)) {
-          prospectList.push(email);
-          await env.KV_ANALYTICS.put('prospects:all', JSON.stringify(prospectList), {
-            expirationTtl: 365 * 24 * 60 * 60
-          });
-        }
-        console.log(`[OAuth] \u2713 Prospect captured: ${email} (connection #${prospect.connectionCount})`);
-      } catch (prospectErr) {
-        console.warn('[OAuth] Prospect capture failed (non-fatal):', prospectErr.message);
-      }
-
       // ── Auto-activate free trial for first-time users ──────────────
       try {
         const existingSub = await getSubscription(env, email);
@@ -360,18 +327,6 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
         }
       } catch (trialErr) {
         console.warn('[OAuth] Auto-trial activation failed (non-fatal):', trialErr.message);
-      }
-
-      // ── Send welcome email (first connection only) ─────────────────
-      try {
-        const prospect = await env.KV_ANALYTICS.get(`prospect:${email}`, 'json');
-        if (prospect && prospect.connectionCount <= 1) {
-          // Fire-and-forget: don't block the OAuth response
-          sendWelcomeEmail(env, email, { credits: 20, trialActivated: true })
-            .catch(err => console.warn('[OAuth] Welcome email failed (non-fatal):', err.message));
-        }
-      } catch (emailErr) {
-        console.warn('[OAuth] Welcome email check failed (non-fatal):', emailErr.message);
       }
 
       // ── Immediate data extraction: populate cockpit on first connect ──
@@ -396,12 +351,14 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
         // ── Platform-paid first-connect enrichment ────────────────────
         // Use company API keys to generate AI insights + PageSpeed data
         // so the cockpit is fully populated on the user's first visit.
+        // Use subscription data (D1) to determine first connect instead of KV prospect.
         let isFirstConnect = false;
         try {
-          const prospectData = await env.KV_ANALYTICS.get(`prospect:${email}`, 'json');
-          isFirstConnect = prospectData?.connectionCount <= 1;
-        } catch (prospectReadErr) {
-          console.warn('[OAuth] Prospect read for enrichment failed (non-fatal):', prospectReadErr.message);
+          const sub = await getSubscription(env, email);
+          // First connect = subscription was just auto-created (trial, recent)
+          isFirstConnect = !sub || (sub.plan === 'trial' && sub.trialUsed === false);
+        } catch {
+          // If subscription check fails, skip enrichment — not critical
         }
         if (isFirstConnect) {
           ctx.waitUntil((async () => {
