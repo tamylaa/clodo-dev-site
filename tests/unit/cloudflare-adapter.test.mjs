@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { CloudflareAnalyticsAdapter, _testing } from '../../src/platforms/adapters/cloudflare-analytics.mjs'
 
-const { _statusCategory, _classifyBot, _classifyReferrer, _classifyContentType } = _testing
+const { _statusCategory, _classifyBot, _classifyReferrer, _classifyContentType, _isStaticAssetPath, _inferContentTypeFromPath } = _testing
 
 describe('CloudflareAnalyticsAdapter', () => {
   // ─── Static metadata ─────────────────────────────────────────────────────
@@ -232,6 +232,95 @@ describe('CloudflareAnalyticsAdapter', () => {
 
     it('returns unknown for empty input', () => {
       expect(_classifyContentType('')).toBe('unknown')
+    })
+  })
+
+  // ─── _isStaticAssetPath ───────────────────────────────────────────────────
+
+  describe('_isStaticAssetPath', () => {
+    it('identifies JS files as static assets', () => {
+      expect(_isStaticAssetPath('/assets/app.js')).toBe(true)
+      expect(_isStaticAssetPath('/bundle.mjs')).toBe(true)
+    })
+
+    it('identifies CSS files as static assets', () => {
+      expect(_isStaticAssetPath('/styles/main.css')).toBe(true)
+    })
+
+    it('identifies images as static assets', () => {
+      expect(_isStaticAssetPath('/images/logo.png')).toBe(true)
+      expect(_isStaticAssetPath('/photo.jpg')).toBe(true)
+      expect(_isStaticAssetPath('/icon.svg')).toBe(true)
+      expect(_isStaticAssetPath('/banner.webp')).toBe(true)
+    })
+
+    it('identifies fonts as static assets', () => {
+      expect(_isStaticAssetPath('/fonts/inter.woff2')).toBe(true)
+      expect(_isStaticAssetPath('/font.ttf')).toBe(true)
+    })
+
+    it('treats extensionless paths as pages (not static)', () => {
+      expect(_isStaticAssetPath('/about')).toBe(false)
+      expect(_isStaticAssetPath('/blog/my-post')).toBe(false)
+      expect(_isStaticAssetPath('/')).toBe(false)
+    })
+
+    it('strips query strings before checking extension', () => {
+      expect(_isStaticAssetPath('/app.js?v=123')).toBe(true)
+      expect(_isStaticAssetPath('/page?format=json')).toBe(false)
+    })
+
+    it('returns false for empty/null input', () => {
+      expect(_isStaticAssetPath('')).toBe(false)
+      expect(_isStaticAssetPath(null)).toBe(false)
+    })
+  })
+
+  // ─── _inferContentTypeFromPath ─────────────────────────────────────────────
+
+  describe('_inferContentTypeFromPath', () => {
+    it('infers html for extensionless paths', () => {
+      expect(_inferContentTypeFromPath('/about')).toBe('html')
+      expect(_inferContentTypeFromPath('/')).toBe('html')
+      expect(_inferContentTypeFromPath('/blog/post')).toBe('html')
+    })
+
+    it('infers html for .html extension', () => {
+      expect(_inferContentTypeFromPath('/index.html')).toBe('html')
+      expect(_inferContentTypeFromPath('/page.htm')).toBe('html')
+    })
+
+    it('infers javascript for JS extensions', () => {
+      expect(_inferContentTypeFromPath('/app.js')).toBe('javascript')
+      expect(_inferContentTypeFromPath('/module.mjs')).toBe('javascript')
+    })
+
+    it('infers css for .css extension', () => {
+      expect(_inferContentTypeFromPath('/styles.css')).toBe('css')
+    })
+
+    it('infers image types', () => {
+      expect(_inferContentTypeFromPath('/logo.png')).toBe('png')
+      expect(_inferContentTypeFromPath('/photo.jpg')).toBe('jpg')
+      expect(_inferContentTypeFromPath('/icon.svg')).toBe('svg')
+    })
+
+    it('infers font types', () => {
+      expect(_inferContentTypeFromPath('/font.woff2')).toBe('woff2')
+    })
+
+    it('infers json and xml', () => {
+      expect(_inferContentTypeFromPath('/api/data.json')).toBe('json')
+      expect(_inferContentTypeFromPath('/sitemap.xml')).toBe('xml')
+    })
+
+    it('returns other for unknown extensions', () => {
+      expect(_inferContentTypeFromPath('/file.xyz')).toBe('other')
+    })
+
+    it('returns html for null/empty input', () => {
+      expect(_inferContentTypeFromPath('')).toBe('html')
+      expect(_inferContentTypeFromPath(null)).toBe('html')
     })
   })
 })

@@ -294,47 +294,30 @@ async function _fetchStatusCodeBreakdown(apiToken, zoneId, startDate, endDate) {
 
 /**
  * Bot vs Human traffic split.
- * Uses httpRequestsAdaptiveGroups with botManagement dimension.
- * Note: requires Bot Management or Super Bot Fight Mode (free tier has basic bot score).
+ * Uses requestSource dimension (available on all plans) to distinguish
+ * "eyeball" (real user) vs non-eyeball (bot/automated) traffic.
+ * Note: botScore-based approach requires paid Bot Management add-on.
  */
 async function _fetchBotTraffic(apiToken, zoneId, dateStr) {
-  // Try botScore-based approach first (works on all plans)
-  // botScore 1 = definitely bot, 99 = definitely human
-  // We bucket: 1-29 = bot, 30+ = human (Cloudflare's recommended threshold)
+  // requestSource = "eyeball" means real browser visitors
+  // everything else is automated / bot traffic
   const query = `query {
     viewer {
       zones(filter: { zoneTag: "${zoneId}" }) {
-        bot: httpRequestsAdaptiveGroups(
-          filter: {
-            date: "${dateStr}"
-            botScore_lt: 30
-          }
+        total: httpRequestsAdaptiveGroups(
+          filter: { date: "${dateStr}" }
           limit: 1
         ) {
           count
         }
-        human: httpRequestsAdaptiveGroups(
+        eyeball: httpRequestsAdaptiveGroups(
           filter: {
             date: "${dateStr}"
-            botScore_geq: 30
-          }
-          limit: 1
-        ) {
-          count
-        }
-        botTypes: httpRequestsAdaptiveGroups(
-          filter: {
-            date: "${dateStr}"
-            botScore_lt: 30
             requestSource: "eyeball"
           }
-          limit: 20
-          orderBy: [count_DESC]
+          limit: 1
         ) {
           count
-          dimensions {
-            userAgent
-          }
         }
       }
     }
@@ -343,46 +326,30 @@ async function _fetchBotTraffic(apiToken, zoneId, dateStr) {
   try {
     const data = await _cfGraphQL(apiToken, query);
     const zone = data?.viewer?.zones?.[0];
-    const botCount = zone?.bot?.[0]?.count || 0;
-    const humanCount = zone?.human?.[0]?.count || 0;
-    const total = botCount + humanCount;
-
-    // Extract notable bot user agents
-    const botTypes = (zone?.botTypes || [])
-      .filter(b => b.dimensions?.userAgent)
-      .map(b => ({
-        userAgent: _classifyBot(b.dimensions.userAgent),
-        rawUA: b.dimensions.userAgent.slice(0, 100),
-        requests: b.count,
-      }))
-      // Deduplicate by classified name
-      .reduce((acc, b) => {
-        const existing = acc.find(x => x.userAgent === b.userAgent);
-        if (existing) { existing.requests += b.requests; }
-        else { acc.push(b); }
-        return acc;
-      }, [])
-      .sort((a, b) => b.requests - a.requests)
-      .slice(0, 10);
+    const totalCount = zone?.total?.[0]?.count || 0;
+    const humanCount = zone?.eyeball?.[0]?.count || 0;
+    const botCount = Math.max(0, totalCount - humanCount);
 
     return {
       human: humanCount,
       bot: botCount,
-      total,
-      botPercentage: total > 0 ? (botCount / total) * 100 : 0,
-      humanPercentage: total > 0 ? (humanCount / total) * 100 : 0,
-      botTypes,
+      total: totalCount,
+      botPercentage: totalCount > 0 ? (botCount / totalCount) * 100 : 0,
+      humanPercentage: totalCount > 0 ? (humanCount / totalCount) * 100 : 0,
+      botTypes: [], // userAgent dimension not available without Bot Management
       dateStr,
+      method: 'requestSource', // indicates Free/Pro plan method
     };
   } catch (error) {
-    // botScore may not be available on all plans — fall back to basic estimate
-    console.warn('[CF-Adapter] Bot score query failed, using fallback:', error.message);
+    console.warn('[CF-Adapter] Bot traffic query failed:', error.message);
     return { human: 0, bot: 0, total: 0, botPercentage: 0, humanPercentage: 0, botTypes: [], dateStr, fallback: true };
   }
 }
 
 /**
- * Top pages by request count (HTML eyeball requests only).
+ * Top pages by request count (eyeball requests, excluding static assets).
+ * Note: edgeResponseContentTypeName is not available on Free/Pro plans,
+ * so we fetch by path and post-filter to exclude known static asset extensions.
  */
 async function _fetchTopPages(apiToken, zoneId, dateStr) {
   const query = `query {
@@ -392,9 +359,8 @@ async function _fetchTopPages(apiToken, zoneId, dateStr) {
           filter: {
             date: "${dateStr}"
             requestSource: "eyeball"
-            edgeResponseContentTypeName: "html"
           }
-          limit: 50
+          limit: 100
           orderBy: [count_DESC]
         ) {
           dimensions { clientRequestPath }
@@ -409,10 +375,12 @@ async function _fetchTopPages(apiToken, zoneId, dateStr) {
 
   return groups
     .filter(g => g.dimensions?.clientRequestPath)
+    .filter(g => !_isStaticAssetPath(g.dimensions.clientRequestPath))
     .map(g => ({
       path: g.dimensions.clientRequestPath,
       requests: g.count || 0,
-    }));
+    }))
+    .slice(0, 50);
 }
 
 /**
@@ -464,7 +432,7 @@ async function _fetchTopReferrers(apiToken, zoneId, dateStr) {
           limit: 30
           orderBy: [count_DESC]
         ) {
-          dimensions { clientRequestHTTPHost refererHost }
+          dimensions { clientRequestHTTPHost clientRefererHost }
           count
         }
       }
@@ -477,7 +445,7 @@ async function _fetchTopReferrers(apiToken, zoneId, dateStr) {
   // Aggregate by referer host (may have multiple client request hosts)
   const byReferrer = {};
   for (const g of groups) {
-    const referer = g.dimensions?.refererHost || '(direct)';
+    const referer = g.dimensions?.clientRefererHost || '(direct)';
     byReferrer[referer] = (byReferrer[referer] || 0) + (g.count || 0);
   }
 
@@ -493,6 +461,8 @@ async function _fetchTopReferrers(apiToken, zoneId, dateStr) {
 
 /**
  * Content type breakdown — HTML vs API vs assets.
+ * Note: edgeResponseContentTypeName is not available on Free/Pro plans,
+ * so we group by clientRequestPath and infer content type from file extension.
  */
 async function _fetchContentTypeBreakdown(apiToken, zoneId, dateStr) {
   const query = `query {
@@ -502,10 +472,10 @@ async function _fetchContentTypeBreakdown(apiToken, zoneId, dateStr) {
           filter: {
             date: "${dateStr}"
           }
-          limit: 20
+          limit: 100
           orderBy: [count_DESC]
         ) {
-          dimensions { edgeResponseContentTypeName }
+          dimensions { clientRequestPath }
           count
         }
       }
@@ -515,13 +485,21 @@ async function _fetchContentTypeBreakdown(apiToken, zoneId, dateStr) {
   const data = await _cfGraphQL(apiToken, query);
   const groups = data?.viewer?.zones?.[0]?.httpRequestsAdaptiveGroups || [];
 
-  return groups
-    .filter(g => g.dimensions?.edgeResponseContentTypeName)
-    .map(g => ({
-      contentType: g.dimensions.edgeResponseContentTypeName,
-      requests: g.count || 0,
-      category: _classifyContentType(g.dimensions.edgeResponseContentTypeName),
-    }));
+  // Infer content type from path extension, aggregate by type
+  const typeCounts = {};
+  for (const g of groups) {
+    const path = g.dimensions?.clientRequestPath || '';
+    const inferredType = _inferContentTypeFromPath(path);
+    typeCounts[inferredType] = (typeCounts[inferredType] || 0) + (g.count || 0);
+  }
+
+  return Object.entries(typeCounts)
+    .map(([contentType, requests]) => ({
+      contentType,
+      requests,
+      category: _classifyContentType(contentType),
+    }))
+    .sort((a, b) => b.requests - a.requests);
 }
 
 /**
@@ -570,6 +548,58 @@ function _statusCategory(code) {
   if (code < 400) return 'redirect';
   if (code < 500) return 'client_error';
   return 'server_error';
+}
+
+/** Static asset extensions to exclude from top pages. */
+const STATIC_ASSET_EXTENSIONS = new Set([
+  '.js', '.css', '.map', '.mjs', '.cjs',
+  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.avif', '.ico', '.bmp',
+  '.woff', '.woff2', '.ttf', '.otf', '.eot',
+  '.mp4', '.webm', '.ogg', '.avi', '.mov',
+  '.mp3', '.wav', '.flac',
+  '.pdf', '.zip', '.tar', '.gz', '.br',
+  '.xml', '.txt', '.json',
+]);
+
+/**
+ * Check if a request path is a static asset (to filter from top pages).
+ */
+function _isStaticAssetPath(path) {
+  if (!path) return false;
+  // Strip query string and hash
+  const clean = path.split('?')[0].split('#')[0].toLowerCase();
+  const dotIndex = clean.lastIndexOf('.');
+  if (dotIndex === -1) return false; // No extension → likely a page route
+  const ext = clean.slice(dotIndex);
+  return STATIC_ASSET_EXTENSIONS.has(ext);
+}
+
+/**
+ * Infer a simplified content type name from the request path extension.
+ * Returns the same simplified names that edgeResponseContentTypeName would return.
+ */
+function _inferContentTypeFromPath(path) {
+  if (!path) return 'html'; // No path → likely a page
+  const clean = path.split('?')[0].split('#')[0].toLowerCase();
+  const dotIndex = clean.lastIndexOf('.');
+  if (dotIndex === -1) return 'html'; // No extension → page route
+
+  const ext = clean.slice(dotIndex + 1);
+  const extMap = {
+    html: 'html', htm: 'html',
+    json: 'json', xml: 'xml',
+    js: 'javascript', mjs: 'javascript', cjs: 'javascript',
+    css: 'css',
+    png: 'png', jpg: 'jpg', jpeg: 'jpeg', gif: 'gif',
+    webp: 'webp', svg: 'svg', avif: 'avif', ico: 'ico', bmp: 'bmp',
+    woff: 'woff', woff2: 'woff2', ttf: 'ttf', otf: 'otf', eot: 'eot',
+    mp4: 'mp4', webm: 'webm', ogg: 'ogg', avi: 'avi', mov: 'mov',
+    mp3: 'mp3', wav: 'wav', flac: 'flac',
+    pdf: 'pdf', zip: 'zip', tar: 'tar', gz: 'gz',
+    txt: 'txt', map: 'map',
+  };
+
+  return extMap[ext] || 'other';
 }
 
 /**
@@ -726,4 +756,6 @@ export const _testing = {
   _classifyBot,
   _classifyReferrer,
   _classifyContentType,
+  _isStaticAssetPath,
+  _inferContentTypeFromPath,
 };
