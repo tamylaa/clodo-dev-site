@@ -306,7 +306,13 @@ export function computeCockpitData(analyticsData = {}) {
     devices: consolidatedData?.deviceBreakdown || null,
     cfVisitors: summary.cfVisitors || 0,
     cfPageViews: summary.cfPageViews || 0,
-    cfCacheHitRate: summary.cfCacheHitRate || 0
+    cfCacheHitRate: summary.cfCacheHitRate || 0,
+    // ── Enhanced Cloudflare analytics ──────────────────────────────
+    cfBotTraffic: summary.cfBotTraffic || null,
+    cfStatusCodes: summary.cfStatusCodes || null,
+    cfReferrers: summary.cfReferrers || null,
+    cfContentTypes: summary.cfContentTypes || null,
+    trafficSources: summary.trafficSources || null,
   };
 
   // ── Keyword trend summary ────────────────────────────────────────────

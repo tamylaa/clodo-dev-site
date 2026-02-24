@@ -4,6 +4,14 @@
  * 
  * Uses httpRequests1dGroups (daily rollup, up to 365 days) for aggregated data.
  * Falls back to httpRequestsAdaptiveGroups (1-day window) only when needed.
+ *
+ * Enhanced version delegates to the CloudflareAnalyticsAdapter for:
+ *   - Bot vs human traffic split (AI crawlers)
+ *   - HTTP status code breakdown
+ *   - Referrer analysis
+ *   - Content type breakdown
+ * Legacy fields (traffic, dailyTraffic, topPages, topCountries, cacheStats)
+ * remain backward-compatible — the consolidator doesn't need changes.
  */
 
 export async function extractCloudflareAnalytics(env) {
@@ -16,52 +24,89 @@ export async function extractCloudflareAnalytics(env) {
     return null;
   }
 
-  // Use a 30-day window (Cloudflare free/pro plans keep ~30 days of daily data)
+  try {
+    // Use the enhanced adapter for full extraction
+    const { CloudflareAnalyticsAdapter } = await import('../platforms/adapters/cloudflare-analytics.mjs');
+    const adapter = new CloudflareAnalyticsAdapter();
+    const result = await adapter.extract({ apiToken, zoneId, accountId }, { days: 30 });
+
+    if (!result.success) {
+      console.error('[Cloudflare] Adapter extraction failed:', result.errors);
+      // Fall back to legacy extraction
+      return _legacyExtract(apiToken, zoneId);
+    }
+
+    // Reshape adapter output to match legacy consolidator expectations
+    // (traffic, dailyTraffic, topPages, topCountries, cacheStats)
+    // while ALSO including the new enhanced fields
+    const data = result.data;
+    return {
+      timestamp: data.timestamp,
+      period: data.period,
+      traffic: {
+        ...(data.traffic || {}),
+        bounceRate: 0,
+        avgSessionDuration: 0,
+      },
+      dailyTraffic: data.dailyTraffic || [],
+      topPages: data.topPages || [],
+      topCountries: data.topCountries || [],
+      cacheStats: data.cacheStats || getDefaultCacheStats(),
+      // ── Enhanced fields (new) ─────────────────────────────
+      statusCodes: data.statusCodes || null,
+      botTraffic: data.botTraffic || null,
+      referrers: data.referrers || null,
+      contentTypes: data.contentTypes || null,
+      errors: data.errors || [],
+    };
+  } catch (error) {
+    console.warn('[Cloudflare] Enhanced extraction failed, trying legacy:', error.message);
+    return _legacyExtract(apiToken, zoneId);
+  }
+}
+
+/**
+ * Legacy extraction path — used as fallback if the adapter fails.
+ * Keeps the original 5-query approach.
+ */
+async function _legacyExtract(apiToken, zoneId) {
   const endDate = new Date();
   const startDate = new Date();
   startDate.setDate(startDate.getDate() - 30);
   const startStr = startDate.toISOString().split('T')[0];
   const endStr = endDate.toISOString().split('T')[0];
 
-  try {
-    console.log(`[Cloudflare] Fetching analytics via GraphQL API (${startStr} → ${endStr})...`);
+  console.log(`[Cloudflare] Legacy fetch (${startStr} → ${endStr})...`);
 
-    // Run all fetches in parallel — they're independent GraphQL queries
-    const [traffic, dailyTraffic, topPages, topCountries, cacheStats] = await Promise.allSettled([
-      fetchTrafficMetrics(apiToken, zoneId, startStr, endStr),
-      fetchDailyTraffic(apiToken, zoneId, startStr, endStr),
-      fetchTopPages(apiToken, zoneId, startStr, endStr),
-      fetchTopCountries(apiToken, zoneId, startStr, endStr),
-      fetchCacheStats(apiToken, zoneId, startStr, endStr)
-    ]);
+  const [traffic, dailyTraffic, topPages, topCountries, cacheStats] = await Promise.allSettled([
+    fetchTrafficMetrics(apiToken, zoneId, startStr, endStr),
+    fetchDailyTraffic(apiToken, zoneId, startStr, endStr),
+    fetchTopPages(apiToken, zoneId, startStr, endStr),
+    fetchTopCountries(apiToken, zoneId, startStr, endStr),
+    fetchCacheStats(apiToken, zoneId, startStr, endStr)
+  ]);
 
-    const result = {
-      timestamp: new Date().toISOString(),
-      period: { start: startStr, end: endStr },
-      traffic: traffic.status === 'fulfilled' ? traffic.value : getDefaultTraffic(),
-      dailyTraffic: dailyTraffic.status === 'fulfilled' ? dailyTraffic.value : [],
-      topPages: topPages.status === 'fulfilled' ? topPages.value : [],
-      topCountries: topCountries.status === 'fulfilled' ? topCountries.value : [],
-      cacheStats: cacheStats.status === 'fulfilled' ? cacheStats.value : getDefaultCacheStats(),
-      errors: []
-    };
+  const result = {
+    timestamp: new Date().toISOString(),
+    period: { start: startStr, end: endStr },
+    traffic: traffic.status === 'fulfilled' ? traffic.value : getDefaultTraffic(),
+    dailyTraffic: dailyTraffic.status === 'fulfilled' ? dailyTraffic.value : [],
+    topPages: topPages.status === 'fulfilled' ? topPages.value : [],
+    topCountries: topCountries.status === 'fulfilled' ? topCountries.value : [],
+    cacheStats: cacheStats.status === 'fulfilled' ? cacheStats.value : getDefaultCacheStats(),
+    errors: []
+  };
 
-    // Log any partial failures (don't break on them)
-    [traffic, dailyTraffic, topPages, topCountries, cacheStats].forEach((r, i) => {
-      if (r.status === 'rejected') {
-        const names = ['traffic', 'dailyTraffic', 'topPages', 'topCountries', 'cacheStats'];
-        console.warn(`[Cloudflare] ${names[i]} fetch failed:`, r.reason?.message);
-        result.errors.push({ source: names[i], error: r.reason?.message });
-      }
-    });
+  [traffic, dailyTraffic, topPages, topCountries, cacheStats].forEach((r, i) => {
+    if (r.status === 'rejected') {
+      const names = ['traffic', 'dailyTraffic', 'topPages', 'topCountries', 'cacheStats'];
+      console.warn(`[Cloudflare] ${names[i]} fetch failed:`, r.reason?.message);
+      result.errors.push({ source: names[i], error: r.reason?.message });
+    }
+  });
 
-    console.log(`[Cloudflare] ✓ Extraction complete — ${result.traffic.requests} requests, ${result.topPages.length} top pages, ${result.topCountries.length} countries`);
-    return result;
-
-  } catch (error) {
-    console.error('[Cloudflare] Extraction error:', error);
-    throw error;
-  }
+  console.log(`[Cloudflare] ✓ Legacy extraction complete — ${result.traffic.requests} requests`);
+  return result;
 }
 
 function getDefaultTraffic() {

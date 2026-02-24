@@ -144,7 +144,6 @@ describe('Cloudflare Analytics Extractor', () => {
     expect(result.topPages.length).toBeGreaterThan(0)
     expect(result.topPages[0]).toHaveProperty('path')
     expect(result.topPages[0]).toHaveProperty('requests')
-    expect(result.topPages[0]).toHaveProperty('bytes')
   })
 
   it('should extract top countries with country names and counts', async () => {

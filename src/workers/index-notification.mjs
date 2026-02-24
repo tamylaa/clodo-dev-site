@@ -185,7 +185,7 @@ app.get('/my/settings', async (c) => {
   return handleUserSettings(c.req.raw, c.env, c.get('tenant'));
 });
 app.post('/my/settings', async (c) => {
-  return handleSaveUserSettings(c.req.raw, c.env, c.get('tenant'));
+  return handleSaveUserSettings(c.req.raw, c.env, c.get('tenant'), c.executionCtx);
 });
 
 // Logout — destroy session only, keep remember cookie so user sees "Welcome back"

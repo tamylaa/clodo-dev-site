@@ -196,7 +196,12 @@ function extractCloudFlareSummary(cloudflare) {
     cacheHitRate: cloudflare.cacheStats?.cacheHitRate || 0,
     topPages: (cloudflare.topPages || []).slice(0, 20),
     topCountries: (cloudflare.topCountries || []).slice(0, 15),
-    dailyTraffic: cloudflare.dailyTraffic || []
+    dailyTraffic: cloudflare.dailyTraffic || [],
+    // ── Enhanced fields (from CloudflareAnalyticsAdapter) ─────────
+    statusCodes: cloudflare.statusCodes || null,
+    botTraffic: cloudflare.botTraffic || null,
+    referrers: cloudflare.referrers || null,
+    contentTypes: cloudflare.contentTypes || null,
   };
 }
 
@@ -388,11 +393,81 @@ function buildSummary(gscSummary, bingSummary, cfSummary, dailyTrends, gsc) {
     highImpLowCtr: gscSummary?.highImpLowCtr || [],
     cfPageViews: cfSummary?.pageViews || 0,
     cfVisitors: cfSummary?.visitors || 0,
-    cfCacheHitRate: cfSummary?.cacheHitRate || 0
+    cfCacheHitRate: cfSummary?.cacheHitRate || 0,
+    // ── Enhanced Cloudflare analytics ───────────────────────────
+    cfBotTraffic: cfSummary?.botTraffic || null,
+    cfStatusCodes: cfSummary?.statusCodes || null,
+    cfReferrers: cfSummary?.referrers || null,
+    cfContentTypes: cfSummary?.contentTypes || null,
+    // ── Traffic source breakdown (organic vs direct+bot+referral) ─
+    trafficSources: buildTrafficSourceBreakdown(gscSummary, cfSummary),
   };
 }
 
 // ─── Traffic Trend Computation ──────────────────────────────────────────────
+
+/**
+ * Build a traffic source breakdown comparing organic (GSC) vs total (CF).
+ * Surfaces the "gap" that represents direct, referral, AI, and bot traffic.
+ */
+function buildTrafficSourceBreakdown(gscSummary, cfSummary) {
+  if (!cfSummary) return null;
+
+  const totalVisitors = cfSummary.visitors || 0;
+  const organicClicks = gscSummary?.totalClicks || 0;
+  const botTraffic = cfSummary.botTraffic;
+  const referrers = cfSummary.referrers || [];
+
+  // Categorize referrer traffic
+  const referrersByCategory = {};
+  for (const ref of referrers) {
+    const cat = ref.category || 'other';
+    referrersByCategory[cat] = (referrersByCategory[cat] || 0) + ref.requests;
+  }
+
+  // Estimate source breakdown
+  const humanVisitors = botTraffic
+    ? (botTraffic.human || totalVisitors)
+    : totalVisitors;
+  const botVisitors = botTraffic?.bot || 0;
+
+  // Non-organic human traffic = total human - organic clicks
+  const nonOrganicHuman = Math.max(0, humanVisitors - organicClicks);
+
+  return {
+    total: totalVisitors,
+    organic: organicClicks,
+    organicPercentage: totalVisitors > 0 ? (organicClicks / totalVisitors) * 100 : 0,
+    direct: nonOrganicHuman,
+    directPercentage: totalVisitors > 0 ? (nonOrganicHuman / totalVisitors) * 100 : 0,
+    bot: botVisitors,
+    botPercentage: totalVisitors > 0 ? (botVisitors / totalVisitors) * 100 : 0,
+    // Referrer category breakdown (from CF adaptive groups)
+    referrerCategories: {
+      search: referrersByCategory.search || 0,
+      ai: referrersByCategory.ai || 0,
+      social: referrersByCategory.social || 0,
+      dev: referrersByCategory.dev || 0,
+      direct: referrersByCategory.direct || 0,
+      referral: referrersByCategory.referral || 0,
+    },
+    // AI traffic specifically (high visibility for the user)
+    aiTraffic: {
+      requests: referrersByCategory.ai || 0,
+      botTypes: (botTraffic?.botTypes || []).filter(b =>
+        b.userAgent.includes('OpenAI') ||
+        b.userAgent.includes('Anthropic') ||
+        b.userAgent.includes('Claude') ||
+        b.userAgent.includes('Perplexity') ||
+        b.userAgent.includes('Cohere') ||
+        b.userAgent.includes('ByteDance') ||
+        b.userAgent.includes('Meta AI') ||
+        b.userAgent.includes('Common Crawl')
+      ),
+    },
+    hasData: totalVisitors > 0,
+  };
+}
 
 function computeTrafficTrend(dailyTrends) {
   if (!dailyTrends || dailyTrends.length < 7) return 'insufficient_data';
@@ -523,3 +598,6 @@ function buildShopifySearchCorrelation(shopify, gsc) {
       .slice(0, 10),
   };
 }
+
+// ─── Test-friendly exports ───────────────────────────────────────────────────
+export { buildTrafficSourceBreakdown };

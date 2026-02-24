@@ -71,7 +71,7 @@ export async function handleUserSettings(request, env, tenant) {
 
 // ─── POST /my/settings ───────────────────────────────────────────────────────
 
-export async function handleSaveUserSettings(request, env, tenant) {
+export async function handleSaveUserSettings(request, env, tenant, ctx) {
   try {
     const sessionUser = await getSessionUser(request, env);
     if (!sessionUser) {
@@ -89,6 +89,13 @@ export async function handleSaveUserSettings(request, env, tenant) {
       });
     }
     const body = bodyResult.data;
+
+    // Read previous settings to detect newly connected platforms
+    let previousSettings = {};
+    try {
+      const raw = await env.KV_ANALYTICS.get(`user-settings:${tenant.siteId}:${userEmail}`, 'json');
+      if (raw) previousSettings = raw;
+    } catch {}
 
     await env.KV_ANALYTICS.put(
       `user-settings:${tenant.siteId}:${userEmail}`,
@@ -129,6 +136,13 @@ export async function handleSaveUserSettings(request, env, tenant) {
       console.log(`[UserSettings] Schedule override saved: ${scheduleOverride.timezone} @ hour ${body.reportHour ?? 9}`);
     }
 
+    // ── Instant-connect: trigger background extraction for newly configured platforms ──
+    // If the user just added Cloudflare/Bing/etc. credentials, pull data immediately
+    // so the cockpit shows it on next page load instead of waiting for the hourly cron.
+    if (ctx?.waitUntil) {
+      ctx.waitUntil(_triggerInstantExtraction(env, tenant, userEmail, body, previousSettings));
+    }
+
     return new Response(JSON.stringify({ success: true }), {
       headers: { 'Content-Type': 'application/json' }
     });
@@ -137,6 +151,84 @@ export async function handleSaveUserSettings(request, env, tenant) {
     return new Response(JSON.stringify({ error: error.message }), {
       status: 500, headers: { 'Content-Type': 'application/json' }
     });
+  }
+}
+
+// ─── Instant-Connect Background Extraction ───────────────────────────────────
+
+/**
+ * Detect newly added platform credentials and trigger extraction immediately.
+ * Runs in `ctx.waitUntil()` so the save response returns instantly.
+ */
+async function _triggerInstantExtraction(env, tenant, userEmail, newSettings, previousSettings) {
+  try {
+    // Credential keys we monitor for changes
+    const CREDENTIAL_KEYS = [
+      { key: 'cloudflareToken',  platform: 'cloudflare' },
+      { key: 'cloudflareZoneId', platform: 'cloudflare' },
+      { key: 'bingApiKey',       platform: 'bing' },
+    ];
+
+    const changedPlatforms = new Set();
+    for (const { key, platform } of CREDENTIAL_KEYS) {
+      const oldVal = previousSettings?.[key];
+      const newVal = newSettings?.[key];
+      // Trigger if credential is newly provided or changed (not just removed)
+      if (newVal && newVal !== oldVal) {
+        changedPlatforms.add(platform);
+      }
+    }
+
+    if (changedPlatforms.size === 0) {
+      return; // No new credentials — nothing to do
+    }
+
+    console.log(`[InstantConnect] Newly configured platforms: ${[...changedPlatforms].join(', ')} for ${userEmail}`);
+
+    // Dynamically import the platform registry to avoid loading it on every save
+    const { createPlatformRegistry } = await import('../platforms/registry.mjs');
+    const registry = createPlatformRegistry();
+
+    const results = await registry.extractConnected(env, newSettings, {
+      platforms: [...changedPlatforms],
+    });
+
+    // Store extraction results in KV so the cockpit can pick them up
+    const kvKey = `instant:${tenant}:${userEmail}`;
+    const extractionResult = {
+      timestamp: new Date().toISOString(),
+      platforms: {},
+    };
+
+    for (const [platform, result] of results.entries()) {
+      if (result.success) {
+        extractionResult.platforms[platform] = {
+          success: true,
+          recordCount: Object.keys(result.data || {}).length,
+        };
+        // Also store the actual data in the standard cache key so consolidator picks it up
+        const dataKey = `cache:${tenant}:${platform}`;
+        await env.KV_ANALYTICS.put(dataKey, JSON.stringify({
+          data: result.data,
+          extractedAt: new Date().toISOString(),
+          source: 'instant-connect',
+        }), { expirationTtl: 86400 }); // 24h TTL
+      } else {
+        extractionResult.platforms[platform] = {
+          success: false,
+          error: result.error || 'Unknown error',
+        };
+      }
+    }
+
+    await env.KV_ANALYTICS.put(kvKey, JSON.stringify(extractionResult), {
+      expirationTtl: 3600, // 1h — just for debugging/audit
+    });
+
+    console.log(`[InstantConnect] Extraction complete:`, JSON.stringify(extractionResult));
+  } catch (err) {
+    // Never let background extraction crash — log and move on
+    console.error('[InstantConnect] Background extraction failed:', err);
   }
 }
 

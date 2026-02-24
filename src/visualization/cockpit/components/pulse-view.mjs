@@ -216,7 +216,7 @@ export function buildPulseView(d) {
   <!-- KPI Strip — All Traffic Sources -->
   <div class="kpi-section kpi-section-secondary">
     <h3 class="kpi-section-heading">All Traffic Sources</h3>
-    <p class="kpi-section-explainer">These visitors already knew your site. Growth here reflects brand recognition, not search performance.</p>
+    <p class="kpi-section-explainer">How people find and reach your site — from search engines, AI assistants, direct visits, and referrals.</p>
     <section class="kpi-strip kpi-strip-compact">
       ${renderKPICard('People Who Already Know You', siteStats.cfVisitors.toLocaleString(), null, '', 'People who came directly to your site or via referral links. Good: growing steadily. Moves when: your brand recognition and referral traffic increase.')}
       ${pk.clicks > 0 ? `<div class="kpi-card traffic-breakdown-card">
@@ -229,6 +229,7 @@ export function buildPulseView(d) {
         </div>
       </div>` : ''}
     </section>
+    ${_buildTrafficSourcesDetail(siteStats)}
   </div>` : ''}
 
   <!-- Mini Trend Chart (always visible in Layer 1) -->
@@ -803,4 +804,115 @@ function _getWeekState(kvState) {
   };
 }
 
+// ─── Enhanced Traffic Sources Detail Panel ──────────────────────────────────
 
+function _buildTrafficSourcesDetail(siteStats) {
+  const ts = siteStats.trafficSources;
+  const bot = siteStats.cfBotTraffic;
+  const refs = siteStats.cfReferrers;
+  const status = siteStats.cfStatusCodes;
+
+  // No enhanced data available — return empty
+  if (!ts && !bot && !refs) return '';
+
+  let html = `<details class="traffic-sources-detail">
+    <summary class="traffic-sources-summary">
+      <span class="traffic-sources-toggle-icon">▸</span>
+      <span>Traffic breakdown</span>
+      ${bot?.botPercentage > 0 ? `<span class="traffic-badge traffic-badge-bot">${bot.botPercentage.toFixed(0)}% bot</span>` : ''}
+      ${ts?.aiTraffic?.requests > 0 ? `<span class="traffic-badge traffic-badge-ai">${ts.aiTraffic.requests.toLocaleString()} AI</span>` : ''}
+      ${status?.errorRate5xx > 0.01 ? `<span class="traffic-badge traffic-badge-error">${(status.errorRate5xx * 100).toFixed(1)}% 5xx</span>` : ''}
+    </summary>
+    <div class="traffic-sources-content">`;
+
+  // ── Source bar chart ────────────────────────────────────────────
+  if (ts?.hasData) {
+    const totalHuman = ts.organic + ts.direct;
+    const orgPct = totalHuman > 0 ? (ts.organic / totalHuman * 100) : 0;
+    const dirPct = totalHuman > 0 ? (ts.direct / totalHuman * 100) : 0;
+
+    html += `<div class="ts-bar-section">
+      <div class="ts-bar-header">Human Traffic</div>
+      <div class="ts-bar">
+        <div class="ts-bar-segment ts-bar-organic" style="width:${orgPct.toFixed(1)}%" title="Organic search: ${ts.organic.toLocaleString()}"></div>
+        <div class="ts-bar-segment ts-bar-direct" style="width:${dirPct.toFixed(1)}%" title="Direct + referral: ${ts.direct.toLocaleString()}"></div>
+      </div>
+      <div class="ts-bar-legend">
+        <span class="ts-legend-item"><span class="ts-dot ts-dot-organic"></span> Organic ${ts.organic.toLocaleString()}</span>
+        <span class="ts-legend-item"><span class="ts-dot ts-dot-direct"></span> Direct/Referral ${ts.direct.toLocaleString()}</span>
+        ${ts.bot > 0 ? `<span class="ts-legend-item"><span class="ts-dot ts-dot-bot"></span> Bot ${ts.bot.toLocaleString()}</span>` : ''}
+      </div>
+    </div>`;
+
+    // ── Referrer categories ────────────────────────────────────────
+    const cats = ts.referrerCategories || {};
+    const catEntries = [
+      { label: 'Search Engines', value: cats.search || 0, cls: 'ts-cat-search' },
+      { label: 'AI Assistants', value: cats.ai || 0, cls: 'ts-cat-ai' },
+      { label: 'Social Media', value: cats.social || 0, cls: 'ts-cat-social' },
+      { label: 'Dev Platforms', value: cats.dev || 0, cls: 'ts-cat-dev' },
+      { label: 'Direct', value: cats.direct || 0, cls: 'ts-cat-direct' },
+      { label: 'Other Referrals', value: cats.referral || 0, cls: 'ts-cat-referral' },
+    ].filter(c => c.value > 0);
+
+    if (catEntries.length > 0) {
+      html += `<div class="ts-categories">
+        <div class="ts-cat-header">Traffic by Source</div>
+        <div class="ts-cat-grid">
+          ${catEntries.map(c => `<div class="ts-cat-item ${c.cls}">
+            <span class="ts-cat-value">${c.value.toLocaleString()}</span>
+            <span class="ts-cat-label">${esc(c.label)}</span>
+          </div>`).join('')}
+        </div>
+      </div>`;
+    }
+  }
+
+  // ── AI Crawler Activity ────────────────────────────────────────
+  const aiCrawlers = ts?.aiTraffic?.botTypes || [];
+  if (aiCrawlers.length > 0) {
+    html += `<div class="ts-ai-section">
+      <div class="ts-ai-header">🤖 AI Crawler Activity</div>
+      <div class="ts-ai-list">
+        ${aiCrawlers.map(b => `<div class="ts-ai-item">
+          <span class="ts-ai-name">${esc(b.userAgent)}</span>
+          <span class="ts-ai-count">${b.requests.toLocaleString()} req</span>
+        </div>`).join('')}
+      </div>
+    </div>`;
+  }
+
+  // ── Top Referrers ────────────────────────────────────────────
+  if (refs?.length > 0) {
+    const topRefs = refs.filter(r => r.referrer !== '(direct)').slice(0, 8);
+    if (topRefs.length > 0) {
+      html += `<div class="ts-referrers-section">
+        <div class="ts-ref-header">Top Referrers</div>
+        <div class="ts-ref-list">
+          ${topRefs.map(r => {
+            const catIcon = r.category === 'ai' ? '🤖' : r.category === 'social' ? '📱' : r.category === 'search' ? '🔍' : r.category === 'dev' ? '💻' : '🔗';
+            return `<div class="ts-ref-item">
+              <span class="ts-ref-icon">${catIcon}</span>
+              <span class="ts-ref-domain">${esc(r.referrer)}</span>
+              <span class="ts-ref-count">${r.requests.toLocaleString()}</span>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>`;
+    }
+  }
+
+  // ── Error Rate Alert ───────────────────────────────────────────
+  if (status?.errorRate5xx > 0.005 || status?.errorRate4xx > 0.1) {
+    html += `<div class="ts-error-section">
+      <div class="ts-error-header">⚠ HTTP Error Rates</div>
+      <div class="ts-error-stats">
+        ${status.errorRate4xx > 0 ? `<span class="ts-error-stat ts-error-4xx">${(status.errorRate4xx * 100).toFixed(1)}% client errors (4xx)</span>` : ''}
+        ${status.errorRate5xx > 0 ? `<span class="ts-error-stat ts-error-5xx">${(status.errorRate5xx * 100).toFixed(1)}% server errors (5xx)</span>` : ''}
+      </div>
+    </div>`;
+  }
+
+  html += `</div></details>`;
+  return html;
+}
