@@ -93,7 +93,7 @@ const PROFILES = {
     options: {
       parallelize: false,
       continueOnError: false,
-      timeoutMs: 30000,  // 30 seconds
+      timeoutMs: 55000,  // 55 seconds (extraction ~25s + consolidation ~10s + buffer)
     },
   },
 
