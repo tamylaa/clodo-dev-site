@@ -99,7 +99,7 @@ const STEPS = [
     depends: [],
     softDepends: ['extract', 'extract-quick'],  // Wait for extraction IF present in the same workflow
     reads: [],
-    writes: [],
+    writes: ['latest-consolidated'],
     cost: 'light',
     requiresAPI: [],
     run: async (ctx) => {
@@ -110,7 +110,14 @@ const STEPS = [
         // Fallback: read existing consolidated data from KV
         return await ctx.kvGet('latest-consolidated', 'json') || {};
       }
-      return orch.runConsolidation(extractResult);
+      const consolidated = await orch.runConsolidation(extractResult);
+      // Persist to KV so downstream workflows (analysis-only) can pick it up
+      try {
+        await ctx.kvPut('latest-consolidated', JSON.stringify(consolidated), { expirationTtl: 86400 * 7 });
+      } catch (err) {
+        console.warn('[Consolidate] Failed to store consolidated data to KV:', err.message);
+      }
+      return consolidated;
     },
   },
 
