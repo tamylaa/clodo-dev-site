@@ -396,7 +396,13 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
         // ── Platform-paid first-connect enrichment ────────────────────
         // Use company API keys to generate AI insights + PageSpeed data
         // so the cockpit is fully populated on the user's first visit.
-        const isFirstConnect = (await env.KV_ANALYTICS.get(`prospect:${email}`, 'json'))?.connectionCount <= 1;
+        let isFirstConnect = false;
+        try {
+          const prospectData = await env.KV_ANALYTICS.get(`prospect:${email}`, 'json');
+          isFirstConnect = prospectData?.connectionCount <= 1;
+        } catch (prospectReadErr) {
+          console.warn('[OAuth] Prospect read for enrichment failed (non-fatal):', prospectReadErr.message);
+        }
         if (isFirstConnect) {
           ctx.waitUntil((async () => {
             try {
