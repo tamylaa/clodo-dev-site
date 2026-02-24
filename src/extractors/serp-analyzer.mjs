@@ -13,7 +13,8 @@
  *   - Free tier: 100 queries/day (Google CSE)
  *   - Caches results in KV for 24 hours to avoid redundant calls
  */
-
+import { TTL } from '../config/ttl.mjs';
+import { EXTERNAL_URLS } from '../config/api-constants.mjs';
 // ── Public API ──────────────────────────────────────────────────────────
 
 /**
@@ -89,7 +90,7 @@ async function runLiveSERPAnalysis(consolidatedData, intentData, env, siteDomain
           await env.KV_ANALYTICS?.put(cacheKey, JSON.stringify({
             results,
             fetchedAt: new Date().toISOString()
-          }), { expirationTtl: 86400 });
+          }), { expirationTtl: TTL.R2_CACHE_MAX_AGE });
         } catch { /* non-critical */ }
       }
 
@@ -146,7 +147,7 @@ async function runLiveSERPAnalysis(consolidatedData, intentData, env, siteDomain
  * Returns top 10 organic results.
  */
 async function fetchGoogleCSE(query, env) {
-  const url = new URL('https://www.googleapis.com/customsearch/v1');
+  const url = new URL(EXTERNAL_URLS.GOOGLE_CSE);
   url.searchParams.set('key', env.GOOGLE_CSE_API_KEY);
   url.searchParams.set('cx', env.GOOGLE_CSE_ID);
   url.searchParams.set('q', query);

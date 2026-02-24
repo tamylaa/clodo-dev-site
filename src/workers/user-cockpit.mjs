@@ -22,6 +22,9 @@ import { serveSitePickerPage } from './user-pages.mjs';
 import { precomputeAndCache, loadPrecomputed } from './cockpit-precompute.mjs';
 import { CockpitQueryParamsSchema } from '../validation/schemas.mjs';
 import { buildContracts } from '../contracts/index.mjs';
+import { TTL } from '../config/ttl.mjs';
+import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { GSC_API } from '../config/api-constants.mjs';
 
 // ─── AI Enrichment Helpers ───────────────────────────────────────────────────
 
@@ -221,7 +224,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     if (!usedCacheFastPath) {
 
     if (!siteUrl) {
-      const sitesResp = await _fetchGoogleWithRetry('https://www.googleapis.com/webmasters/v3/sites');
+      const sitesResp = await _fetchGoogleWithRetry(GSC_API.BASE_URL);
 
       if (!sitesResp.ok) {
         const statusCode = sitesResp.status;
@@ -261,7 +264,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       siteUrl = sites[0].siteUrl;
     } else {
       const validateResp = await _fetchGoogleWithRetry(
-        'https://www.googleapis.com/webmasters/v3/sites/' + encodeURIComponent(siteUrl)
+        `${GSC_API.BASE_URL}/${encodeURIComponent(siteUrl)}`
       );
       if (!validateResp.ok) {
         const statusCode = validateResp.status;
@@ -319,14 +322,14 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
           await env.KV_ANALYTICS.put(
             `${userKvPrefix}:latest-consolidated`,
             JSON.stringify({ data, cachedAt: Date.now(), siteUrl, days }),
-            { expirationTtl: 86400 * 7 }
+            { expirationTtl: TTL.CONSOLIDATED_DATA }
           );
           console.log(`[UserCockpit] ✓ Background GSC fetch complete for ${sessionUser.email}`);
         } catch (bgErr) {
           console.warn('[UserCockpit] Background GSC fetch failed:', bgErr.message);
         }
       })());
-      return serveLoadingPage(workerUrl, siteDomain, siteUrl);
+      return serveLoadingPage(workerUrl, siteDomain, siteUrl, { userEmail: sessionUser.email });
     }
 
     // Fallback: synchronous fetch (loading page redirect or direct hit)
@@ -338,7 +341,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       await env.KV_ANALYTICS.put(
         `${userKvPrefix}:latest-consolidated`,
         JSON.stringify({ data: consolidatedData, cachedAt: Date.now(), siteUrl, days }),
-        { expirationTtl: 86400 * 7 }
+        { expirationTtl: TTL.AI_RECOMMENDATIONS }
       );
     } catch (cacheErr) {
       console.warn('[UserCockpit] Failed to cache consolidated data:', cacheErr.message);
@@ -523,13 +526,13 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
             await env.KV_ANALYTICS.put(
               `${userKvPrefix}:latest-ai-result`,
               JSON.stringify(enrichedResult),
-              { expirationTtl: 86400 * 3 }
+              { expirationTtl: TTL.AI_WELCOME_RESULT }
             );
             // Mark AI analysis as completed for this user
             await env.KV_ANALYTICS.put(
               `${userKvPrefix}:ai-analysis-status`,
               JSON.stringify({ completed: true, completedAt: new Date().toISOString() }),
-              { expirationTtl: 86400 * 365 } // Keep for a year
+              { expirationTtl: TTL.COUPON_USAGE } // Keep for a year
             );
             console.log(`[UserCockpit] ✓ AI enrichment complete for ${userEmail}`);
           }
@@ -655,7 +658,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       contentBriefs,
       weeklyMissionState,
       branding: {
-        productName: `${siteDomain} — Visibility Cockpit`,
+        productName: `${siteDomain} — ${PLATFORM_DEFAULTS.productName}`,
       },
       tenantInfo: {
         siteId: 'user-oauth',
@@ -674,7 +677,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     };
 
     // ── 7. Render cockpit (precompute fast-path or full pipeline) ──
-    const { renderCockpit } = await import('../visualization/cockpit/cockpit-renderer.mjs');
+    const { renderCockpit, streamRenderCockpit } = await import('../visualization/cockpit/cockpit-renderer.mjs');
 
     // ── 7a. Run raw data through the contract factory ─────────────────
     // Guarantees every field exists with sensible defaults. The contract
@@ -729,10 +732,9 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       ctx.waitUntil(precomputeAndCache(contractData, env, userKvPrefix));
     }
 
-    return new Response(html, {
+    return streamRenderCockpit(contractData, precomputed, {
       headers: {
-        'Content-Type': 'text/html',
-        'Cache-Control': 'private, max-age=300, stale-while-revalidate=600'
+        'Cache-Control': `private, max-age=${TTL.CACHE_SHORT}, stale-while-revalidate=${TTL.SWR_SHORT}`
       }
     });
 

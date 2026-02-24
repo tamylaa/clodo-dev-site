@@ -12,6 +12,8 @@
  *          KV key `journey:all:recent` → last 200 events across all users
  */
 
+import { TTL } from '../config/ttl.mjs';
+
 const MAX_USER_EVENTS = 100;
 const MAX_GLOBAL_EVENTS = 200;
 
@@ -50,7 +52,7 @@ export async function logJourneyEvent(env, email, event, metadata = {}) {
       userEvents = userEvents.slice(-MAX_USER_EVENTS);
     }
     await env.KV_ANALYTICS.put(userKey, JSON.stringify(userEvents), {
-      expirationTtl: 365 * 24 * 60 * 60
+      expirationTtl: TTL.OAUTH_TOKEN
     });
 
     // 2. Append to global recent events
@@ -65,7 +67,7 @@ export async function logJourneyEvent(env, email, event, metadata = {}) {
       globalEvents = globalEvents.slice(-MAX_GLOBAL_EVENTS);
     }
     await env.KV_ANALYTICS.put(globalKey, JSON.stringify(globalEvents), {
-      expirationTtl: 90 * 24 * 60 * 60
+      expirationTtl: TTL.REMEMBER_ME
     });
   } catch (err) {
     console.warn('[Journey] Failed to log event (non-fatal):', err.message);

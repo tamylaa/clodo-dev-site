@@ -21,6 +21,8 @@
  *  - Cockpit (authority health indicator)
  */
 
+import { EXTERNAL_URLS } from '../config/api-constants.mjs';
+
 /**
  * Run backlink analysis for the site.
  *
@@ -110,7 +112,7 @@ async function fetchMozData(siteUrl, apiKey, options = {}) {
 
   try {
     const response = await fetch(
-      `https://lsapi.seomoz.com/v2/url_metrics`,
+      EXTERNAL_URLS.MOZ_API,
       {
         method: 'POST',
         signal: controller.signal,

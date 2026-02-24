@@ -3,10 +3,11 @@
  * 
  * Generates structured, evidence-backed recommendations using the Phase 2
  * analysis intelligence (keyword clusters, opportunity scores, trend data).
- * Supports Anthropic, OpenAI, and Azure OpenAI with consistent structured output.
+ * Uses the unified AIProvider for all LLM calls (retry, fallback, cost tracking).
  */
 
 import { buildStructuredPrompt } from './prompt-builder.mjs';
+import { AIProvider } from './ai-provider.mjs';
 
 // ── Public API ──────────────────────────────────────────────────────────
 
@@ -33,19 +34,18 @@ export async function generateRecommendations(enrichedData, env) {
 
     console.log(`[AI] Prompt built — ~${tokenEstimate} estimated input tokens`);
 
-    let result;
-    if (provider === 'anthropic') {
-      result = await callAnthropic(systemPrompt, userPrompt, env);
-    } else if (provider === 'openai') {
-      result = await callOpenAI(systemPrompt, userPrompt, env);
-    } else if (provider === 'azure') {
-      result = await callAzureOpenAI(systemPrompt, userPrompt, env);
-    } else {
-      throw new Error(`Unknown AI provider: ${provider}`);
-    }
+    // Use unified AIProvider (retry + fallback built-in)
+    const ai = new AIProvider(env);
+    const result = await ai.complete({
+      systemPrompt,
+      userPrompt,
+      jsonMode: provider !== 'anthropic',  // Anthropic doesn't support json mode flag
+    }, {
+      label: 'recommendations',
+    });
 
     // Parse and validate structured output
-    const parsed = parseStructuredResponse(result.responseText);
+    const parsed = parseStructuredResponse(result.content);
 
     let finalRecommendations = parsed.recommendations;
 
@@ -79,15 +79,17 @@ export async function generateRecommendations(enrichedData, env) {
       timestamp: new Date().toISOString(),
       version: '2.0',
       model: result.model,
-      provider,
+      provider: result.provider,
       recommendations: finalRecommendations,
       summary: parsed.summary || null,
       insights: deriveInsights(parsed.recommendations),
       metadata: {
         promptTokenEstimate: tokenEstimate,
         tokensUsed: result.tokensUsed,
+        costEstimate: result.costEstimate,
         analysisTimeMs: result.analysisTimeMs || 0,
-        parseSuccess: parsed.parseSuccess
+        parseSuccess: parsed.parseSuccess,
+        attempts: result.attempts,
       }
     };
 
@@ -129,140 +131,6 @@ export function createTrackedRecommendations(baseResult, consolidatedData) {
       }
     }
   }));
-}
-
-// ── Provider implementations ────────────────────────────────────────────
-
-async function callAnthropic(systemPrompt, userPrompt, env) {
-  const apiKey = env.ANTHROPIC_API_KEY;
-  const model = env.ANTHROPIC_MODEL || 'claude-3-5-sonnet-20241022';
-
-  if (!apiKey) throw new Error('ANTHROPIC_API_KEY not configured');
-
-  const startMs = Date.now();
-
-  const response = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'x-api-key': apiKey,
-      'anthropic-version': '2023-06-01',
-      'content-type': 'application/json'
-    },
-    body: JSON.stringify({
-      model,
-      max_tokens: 8192,
-      system: systemPrompt,
-      messages: [{ role: 'user', content: userPrompt }]
-    })
-  });
-
-  if (!response) throw new Error('Anthropic API call returned no response (fetch may be mocked or network unavailable)');
-
-  if (!response.ok) {
-    const err = await response.json().catch(() => ({}));
-    throw new Error(`Anthropic API error: ${err.error?.message || response.statusText}`);
-  }
-
-  const result = await response.json();
-  return {
-    responseText: result.content?.[0]?.text || '',
-    model,
-    tokensUsed: {
-      input: result.usage?.input_tokens || 0,
-      output: result.usage?.output_tokens || 0
-    },
-    analysisTimeMs: Date.now() - startMs
-  };
-}
-
-async function callOpenAI(systemPrompt, userPrompt, env) {
-  const apiKey = env.OPENAI_API_KEY;
-  const model = env.OPENAI_MODEL || 'gpt-4-turbo-preview';
-
-  if (!apiKey) throw new Error('OPENAI_API_KEY not configured');
-
-  const startMs = Date.now();
-
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${apiKey}`,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      model,
-      max_tokens: 4096,
-      response_format: { type: 'json_object' },
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt }
-      ]
-    })
-  });
-
-  if (!response) throw new Error('OpenAI API call returned no response (fetch may be mocked or network unavailable)');
-
-  if (!response.ok) {
-    const err = await response.json().catch(() => ({}));
-    throw new Error(`OpenAI API error: ${err.error?.message || response.statusText}`);
-  }
-
-  const result = await response.json();
-  return {
-    responseText: result.choices?.[0]?.message?.content || '',
-    model,
-    tokensUsed: {
-      input: result.usage?.prompt_tokens || 0,
-      output: result.usage?.completion_tokens || 0
-    },
-    analysisTimeMs: Date.now() - startMs
-  };
-}
-
-async function callAzureOpenAI(systemPrompt, userPrompt, env) {
-  const apiKey = env.AZURE_OPENAI_API_KEY;
-  const endpoint = env.AZURE_OPENAI_ENDPOINT;
-  const deployment = env.AZURE_OPENAI_DEPLOYMENT || 'gpt-4';
-  const apiVersion = env.AZURE_OPENAI_API_VERSION || '2023-12-01-preview';
-
-  if (!apiKey || !endpoint) throw new Error('AZURE_OPENAI_API_KEY and AZURE_OPENAI_ENDPOINT not configured');
-
-  const startMs = Date.now();
-
-  const response = await fetch(
-    `${endpoint}/openai/deployments/${deployment}/chat/completions?api-version=${apiVersion}`,
-    {
-      method: 'POST',
-      headers: { 'api-key': apiKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt }
-        ],
-        max_tokens: 4096,
-        temperature: 0.7,
-        response_format: { type: 'json_object' }
-      })
-    }
-  );
-
-  if (!response) throw new Error('Azure OpenAI API call returned no response (fetch may be mocked or network unavailable)');
-
-  if (!response.ok) {
-    const err = await response.json().catch(() => ({}));
-    throw new Error(`Azure OpenAI API error: ${err.error?.message || response.statusText}`);
-  }
-
-  const result = await response.json();
-  return {
-    responseText: result.choices?.[0]?.message?.content || '',
-    model: deployment,
-    tokensUsed: {
-      input: result.usage?.prompt_tokens || 0,
-      output: result.usage?.completion_tokens || 0
-    },
-    analysisTimeMs: Date.now() - startMs
-  };
 }
 
 // ── Response parsing ────────────────────────────────────────────────────

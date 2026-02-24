@@ -11,6 +11,8 @@
  *   backfill:{source}        → { completedChunks[], nextStartDate, errors[] }
  */
 
+import { TTL } from '../config/ttl.mjs';
+
 // ─── Constants ──────────────────────────────────────────────────────────────
 
 const SOURCES = ['gsc', 'bing', 'cloudflare'];
@@ -21,7 +23,7 @@ const SOURCE_LIMITS = {
   cloudflare: { maxHistoryDays: 30, dataLagDays: 0 }   // 30 days max
 };
 
-const CATALOG_TTL = 86400 * 365; // 1 year
+const CATALOG_TTL = TTL.COUPON_USAGE; // 1 year
 
 // ─── Catalog CRUD ───────────────────────────────────────────────────────────
 

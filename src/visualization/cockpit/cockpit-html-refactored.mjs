@@ -28,6 +28,9 @@ import { buildAIView } from './components/ai-view.mjs';
 import { buildClinicalsNoteModal, buildAccessibilityDIV } from './components/modals.mjs';
 import { buildClientDataJSON } from './utils/data-helpers.mjs';
 import { esc } from './utils/escaping.mjs';
+import { PLATFORM_DEFAULTS } from '../../config/brand.mjs';
+import { getCriticalCSS } from '../../utils/critical-css.mjs';
+import { streamHTML, sectionChunk } from '../../utils/streaming-ssr.mjs';
 
 // ── Asset hashing for cache-busted external CSS/JS ───────────────────────
 let _cssHash = null, _jsHash = null;
@@ -89,8 +92,15 @@ export function buildCockpitHTML(d) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Visibility Cockpit · ` + title + `</title>
-  <link rel="stylesheet" href="/cockpit.css?v=` + cssHash + `">
+  <title>${esc(d.meta?.productName || PLATFORM_DEFAULTS.productName)} · ` + title + `</title>
+
+  <!-- Critical CSS: inlined for instant first paint -->
+  <style>` + getCriticalCSS() + `</style>
+
+  <!-- Full CSS: async-loaded via media swap (non-render-blocking) -->
+  <link rel="stylesheet" href="/cockpit.css?v=` + cssHash + `" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="/cockpit.css?v=` + cssHash + `"></noscript>
+
   <link rel="preload" href="/cockpit.js?v=` + jsHash + `" as="script">
 </head>
 <body>
@@ -176,4 +186,118 @@ window.__cockpitData = ` + jsonData + `;
 
 </body>
 </html>`;
+}
+
+/**
+ * Streaming variant of buildCockpitHTML — sends <head> + critical CSS immediately
+ * so the browser can start fetching resources while view sections render.
+ *
+ * Returns a Response (not a string). Callers should return the Response directly.
+ *
+ * @param {object} d - Same data shape as buildCockpitHTML
+ * @param {object} [options]
+ * @param {number} [options.status=200]
+ * @param {Record<string, string>} [options.headers] - Additional response headers
+ * @returns {Response} Streaming HTML response
+ */
+export function streamCockpitHTML(d, { status = 200, headers = {} } = {}) {
+  const jsonData = buildClientDataJSON(d);
+  const cssHash = getCSSHash();
+  const jsHash = getJSHash();
+  const title = esc(d.meta?.siteDomain || 'Analytics');
+  const authContext = d.authContext || null;
+  const injections = d.injections || {};
+  const criticalCSS = getCriticalCSS();
+
+  const footerAuthTab = authContext?.isAuthenticated
+    ? `<a href="${esc(authContext.logoutUrl || '/my/logout')}" class="nav-tab mysite-footer-tab" style="text-decoration:none; background:var(--bg-card); color:var(--text-secondary); border-radius:8px; border:1px solid var(--border);">
+      <span class="nav-icon" aria-hidden="true">↪</span>
+      <span class="nav-label">Log Out</span>
+    </a>`
+    : `<a href="/my" class="nav-tab mysite-footer-tab" style="text-decoration:none; background:linear-gradient(135deg,var(--accent),#8b5cf6); color:#fff; border-radius:8px;">
+      <span class="nav-icon" aria-hidden="true">⊕</span>
+      <span class="nav-label">Sign Up</span>
+    </a>`;
+
+  return streamHTML(async function* () {
+    // ── Chunk 1: <head> with inlined critical CSS ──────────────────
+    yield `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${esc(d.meta?.productName || PLATFORM_DEFAULTS.productName)} · ${title}</title>
+  <style>${criticalCSS}</style>
+  <link rel="stylesheet" href="/cockpit.css?v=${cssHash}" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="/cockpit.css?v=${cssHash}"></noscript>
+  <link rel="preload" href="/cockpit.js?v=${jsHash}" as="script">
+</head>
+<body>`;
+
+    // ── Chunk 2: Accessibility + Header ────────────────────────────
+    yield sectionChunk('header', buildAccessibilityDIV() + '\n' + buildHeader(d.meta, d.aiEngineStatus, authContext));
+
+    yield injections.afterHeader || '';
+
+    // ── Chunk 3–6: View sections (each flushed independently) ──────
+    yield sectionChunk('pulse', buildPulseView(d));
+    yield sectionChunk('action', buildActionView(d));
+    yield sectionChunk('explore', buildExploreView(d));
+    yield sectionChunk('ai', buildAIView(d));
+
+    // ── Chunk 7: Footer + modals + scripts ─────────────────────────
+    yield `
+<!-- Persistent Data Attribution Footer -->
+<footer class="data-attribution-footer" id="data-attribution-footer">
+  <nav class="footer-nav" role="navigation" aria-label="Primary navigation (mobile)">
+    <button class="nav-tab" data-view="pulse" role="tab" aria-selected="true">
+      <span class="nav-icon" aria-hidden="true">◎</span>
+      <span class="nav-label">Pulse</span>
+    </button>
+    <button class="nav-tab" data-view="action" role="tab" aria-selected="false">
+      <span class="nav-icon" aria-hidden="true">▶</span>
+      <span class="nav-label">Action</span>
+      <span id="action-notification-dot-footer" class="nav-notification-dot" style="display:none; position: absolute; top:6px; right:10px; width:6px; height:6px; background:var(--danger); border-radius:50%; border:1px solid var(--bg-card);"></span>
+    </button>
+    <button class="nav-tab" data-view="explore" role="tab" aria-selected="false">
+      <span class="nav-icon" aria-hidden="true">◈</span>
+      <span class="nav-label">Explore</span>
+    </button>
+    <button class="nav-tab" data-view="ai" role="tab" aria-selected="false">
+      <span class="nav-icon" aria-hidden="true">⬡</span>
+      <span class="nav-label">AI</span>
+    </button>
+    ${footerAuthTab}
+  </nav>
+  <button class="data-attribution-btn" onclick="toggleDataAttribution()" aria-label="Data sources and refresh info">
+    <span class="data-attribution-icon">ⓘ</span>
+  </button>
+  <div class="data-attribution-tooltip" id="data-attribution-tooltip">
+    <div class="data-attribution-content">
+      <div class="data-sources"><strong>Data from:</strong> GSC · Bing · Cloudflare · AI Engine</div>
+      <div class="data-refresh"><strong>Refreshed:</strong> ${getRelativeTime(d.meta?.timestamp)}${d.consolidatedData?.metadata?.dataLagDays > 3 ? ' <span style="color:var(--sev-high)">(data is ' + d.consolidatedData.metadata.dataLagDays + ' days behind — cron may have missed a run)</span>' : ''}</div>
+      <div class="data-note"><span class="warning-icon">⚠</span> GSC data delayed 2–3 days — this is normal${d.wowDeltas?.dataQuality ? ' · WoW using ' + d.wowDeltas.dataQuality.recentDaysCount + '/7 recent days' : ''}</div>
+    </div>
+  </div>
+</footer>
+
+${buildClinicalsNoteModal()}
+
+<div id="cockpit-toast" class="toast"></div>
+<div class="export-menu" id="export-menu" style="display:none">
+  <button onclick="exportPrint()">🖨️ Print / PDF</button>
+  <button onclick="exportJSON()">📋 Export JSON</button>
+  <button onclick="shareURL()">🔗 Copy Share Link</button>
+  <button onclick="closeExportMenu()">Cancel</button>
+</div>
+<div id="celebration" class="celebration"></div>
+
+<script>window.__cockpitData = ${jsonData};</script>
+<script src="/cockpit.js?v=${jsHash}" defer></script>
+
+${injections.beforeBody || ''}
+
+</body>
+</html>`;
+  }, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', ...headers } });
 }

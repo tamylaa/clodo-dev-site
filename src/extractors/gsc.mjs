@@ -14,6 +14,8 @@
  *   9. date                → daily totals for trend line
  */
 
+import { GSC_API, GOOGLE_OAUTH } from '../config/api-constants.mjs';
+
 export async function extractGoogleSearchConsole(env, options = {}) {
   const authMethod = env.GOOGLE_SEARCH_CONSOLE_AUTH_METHOD || 'oauth';
 
@@ -99,7 +101,7 @@ export async function getServiceAccountAccessToken(keyData) {
   const payload = {
     iss: keyData.client_email,
     scope: 'https://www.googleapis.com/auth/webmasters.readonly',
-    aud: 'https://oauth2.googleapis.com/token',
+    aud: GOOGLE_OAUTH.TOKEN_ENDPOINT,
     iat: now,
     exp: now + 3600
   };
@@ -144,7 +146,7 @@ export async function getServiceAccountAccessToken(keyData) {
   const jwt = `${signingInput}.${signatureB64}`;
 
   // Exchange JWT for access token
-  const response = await fetch('https://oauth2.googleapis.com/token', {
+  const response = await fetch(GOOGLE_OAUTH.TOKEN_ENDPOINT, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: `grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=${jwt}`
@@ -162,7 +164,7 @@ export async function getServiceAccountAccessToken(keyData) {
 
 async function getGoogleAccessToken(config) {
   try {
-    const response = await fetch('https://oauth2.googleapis.com/token', {
+    const response = await fetch(GOOGLE_OAUTH.TOKEN_ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -229,7 +231,7 @@ async function gscQuery(accessToken, siteUrl, { dimensions, rowLimit = 25000, st
   }
 
   const response = await fetch(
-    'https://www.googleapis.com/webmasters/v3/sites/' + encodeURIComponent(siteUrl) + '/searchAnalytics/query',
+    `${GSC_API.BASE_URL}/${encodeURIComponent(siteUrl)}/searchAnalytics/query`,
     {
       method: 'POST',
       headers: {

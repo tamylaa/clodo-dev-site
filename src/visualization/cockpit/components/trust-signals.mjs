@@ -34,14 +34,22 @@ import { esc } from '../utils/escaping.mjs';
  * @param {string|null} params.timestamp - ISO string of last data extraction
  * @param {number|null} params.dataLagDays - Days between last GSC data point and now
  * @param {number} params.sourceCount - Number of connected data sources
+ * @param {Object} [params.gscMeta] - GSC fetch metadata (_meta from gsc-fetcher)
+ * @param {boolean} [params.gscMeta.complete] - Whether all GSC queries succeeded
+ * @param {string[]} [params.gscMeta.missingDimensions] - Names of failed GSC queries
  * @returns {string} HTML string
  */
-export function renderFreshnessIndicator({ timestamp, dataLagDays, sourceCount } = {}) {
+export function renderFreshnessIndicator({ timestamp, dataLagDays, sourceCount, gscMeta } = {}) {
   const relativeTime = _getRelativeTime(timestamp);
   const isStale = _isStale(timestamp);
   const staleClass = isStale ? ' freshness-stale' : '';
 
   const refreshIcon = `<svg class="freshness-refresh-icon" viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M13.65 2.35A7.96 7.96 0 0 0 8 0C3.58 0 0 3.58 0 8s3.58 8 8 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 8 14c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L9 7h7V0l-2.35 2.35z"/></svg>`;
+
+  // Show partial data warning if GSC queries timed out
+  const partialWarn = (gscMeta && !gscMeta.complete && gscMeta.missingDimensions?.length)
+    ? `<span class="freshness-partial" title="Partial data: ${esc(gscMeta.missingDimensions.join(', '))} timed out">⚡</span>`
+    : '';
 
   return `<span class="freshness-indicator${staleClass}" id="freshness-indicator">` +
     `<span class="freshness-text" id="freshness-text">Updated ${esc(relativeTime)}</span>` +
@@ -49,6 +57,7 @@ export function renderFreshnessIndicator({ timestamp, dataLagDays, sourceCount }
       `onclick="triggerManualRefresh()" ` +
       `title="Refresh data from all sources" ` +
       `aria-label="Refresh data">${refreshIcon}</button>` +
+    `${partialWarn}` +
     `${isStale ? '<span class="freshness-warn" title="Data may be outdated">⚠</span>' : ''}` +
   `</span>`;
 }

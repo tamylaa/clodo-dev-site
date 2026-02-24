@@ -9,6 +9,8 @@ import { getSessionUser, userSiteId } from './session.mjs';
 import { serveAuthGatePage } from './auth-gate-page.mjs';
 import { escapeHtml } from './middleware.mjs';
 import { z } from 'zod';
+import { TTL } from '../config/ttl.mjs';
+import { resolveBrand, PLATFORM_DEFAULTS } from '../config/brand.mjs';
 
 // ── Settings request validation ──────────────────────────────────────────
 const SaveSettingsBody = z.object({
@@ -103,7 +105,7 @@ export async function handleSaveUserSettings(request, env, tenant, ctx) {
         ...body,
         updatedAt: new Date().toISOString()
       }),
-      { expirationTtl: 365 * 24 * 60 * 60 }
+      { expirationTtl: TTL.OAUTH_TOKEN }
     );
 
     if (body.emailPrefs) {
@@ -117,7 +119,7 @@ export async function handleSaveUserSettings(request, env, tenant, ctx) {
           allEmails: body.emailPrefs.lifecycle !== false || body.emailPrefs.productUpdates !== false,
           updatedAt: new Date().toISOString(),
         }),
-        { expirationTtl: 365 * 24 * 60 * 60 }
+        { expirationTtl: TTL.OAUTH_TOKEN }
       );
     }
 
@@ -131,7 +133,7 @@ export async function handleSaveUserSettings(request, env, tenant, ctx) {
       await env.KV_ANALYTICS.put(
         `schedule-override:${tenant.siteId}`,
         JSON.stringify(scheduleOverride),
-        { expirationTtl: 365 * 24 * 60 * 60 }
+        { expirationTtl: TTL.OAUTH_TOKEN }
       );
       console.log(`[UserSettings] Schedule override saved: ${scheduleOverride.timezone} @ hour ${body.reportHour ?? 9}`);
     }
@@ -212,7 +214,7 @@ async function _triggerInstantExtraction(env, tenant, userEmail, newSettings, pr
           data: result.data,
           extractedAt: new Date().toISOString(),
           source: 'instant-connect',
-        }), { expirationTtl: 86400 }); // 24h TTL
+        }), { expirationTtl: TTL.USER_SETTINGS }); // 24h TTL
       } else {
         extractionResult.platforms[platform] = {
           success: false,
@@ -222,7 +224,7 @@ async function _triggerInstantExtraction(env, tenant, userEmail, newSettings, pr
     }
 
     await env.KV_ANALYTICS.put(kvKey, JSON.stringify(extractionResult), {
-      expirationTtl: 3600, // 1h — just for debugging/audit
+      expirationTtl: TTL.RATE_LIMIT_WINDOW, // 1h — just for debugging/audit
     });
 
     console.log(`[InstantConnect] Extraction complete:`, JSON.stringify(extractionResult));
@@ -254,13 +256,13 @@ function _buildTimezoneOptions(selected) {
 
 // ─── Settings Page Template ──────────────────────────────────────────────────
 
-function buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, settings) {
+function buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, settings, brand = PLATFORM_DEFAULTS) {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Settings — ${escapeHtml(siteDomain)} — Visibility Cockpit</title>
+  <title>Settings — ${escapeHtml(siteDomain)} — ${escapeHtml(brand.productName)}</title>
   <style>
     :root { --bg: #0f172a; --bg-card: #1e293b; --bg-hover: #334155; --border: #334155; --text: #e2e8f0; --text-muted: #94a3b8; --accent: #3b82f6; --success: #10b981; --warning: #f59e0b; --danger: #ef4444; }
     * { margin:0; padding:0; box-sizing:border-box; }
@@ -550,28 +552,28 @@ function buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, settings) 
         Get help, share feedback, and stay connected.
       </div>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
-        <a href="https://x.com/AskClodo" target="_blank" style="display:flex;align-items:center;gap:0.6rem;padding:0.85rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;text-decoration:none;color:var(--text);transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
+        <a href="${brand.socialUrl}" target="_blank" style="display:flex;align-items:center;gap:0.6rem;padding:0.85rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;text-decoration:none;color:var(--text);transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
           <span style="font-size:1.2rem;">𝕏</span>
           <div>
-            <div style="font-weight:600;font-size:0.85rem;">Follow @AskClodo</div>
+            <div style="font-weight:600;font-size:0.85rem;">Follow ${escapeHtml(brand.socialHandle)}</div>
             <div style="font-size:0.75rem;color:var(--text-muted);">SEO tips & product updates</div>
           </div>
         </a>
-        <a href="https://docs.clodo.dev" target="_blank" style="display:flex;align-items:center;gap:0.6rem;padding:0.85rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;text-decoration:none;color:var(--text);transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
+        <a href="${brand.docsUrl}" target="_blank" style="display:flex;align-items:center;gap:0.6rem;padding:0.85rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;text-decoration:none;color:var(--text);transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
           <span style="font-size:1.2rem;">📚</span>
           <div>
             <div style="font-weight:600;font-size:0.85rem;">Documentation</div>
             <div style="font-size:0.75rem;color:var(--text-muted);">Guides & API reference</div>
           </div>
         </a>
-        <a href="mailto:support@clodo.dev" style="display:flex;align-items:center;gap:0.6rem;padding:0.85rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;text-decoration:none;color:var(--text);transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
+        <a href="mailto:${brand.supportEmail}" style="display:flex;align-items:center;gap:0.6rem;padding:0.85rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;text-decoration:none;color:var(--text);transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
           <span style="font-size:1.2rem;">📧</span>
           <div>
             <div style="font-weight:600;font-size:0.85rem;">Email Support</div>
-            <div style="font-size:0.75rem;color:var(--text-muted);">support@clodo.dev</div>
+            <div style="font-size:0.75rem;color:var(--text-muted);">${escapeHtml(brand.supportEmail)}</div>
           </div>
         </a>
-        <a href="mailto:feedback@clodo.dev?subject=Visibility%20Cockpit%20Feedback" style="display:flex;align-items:center;gap:0.6rem;padding:0.85rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;text-decoration:none;color:var(--text);transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
+        <a href="mailto:${brand.feedbackEmail}?subject=${encodeURIComponent(brand.productName + ' Feedback')}" style="display:flex;align-items:center;gap:0.6rem;padding:0.85rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;text-decoration:none;color:var(--text);transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
           <span style="font-size:1.2rem;">💬</span>
           <div>
             <div style="font-weight:600;font-size:0.85rem;">Send Feedback</div>

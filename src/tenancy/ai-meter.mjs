@@ -18,6 +18,8 @@
  *   }
  */
 
+import { TTL } from '../config/ttl.mjs';
+
 // ─── Tier Quotas ────────────────────────────────────────────────────────────
 
 const TIER_QUOTAS = {
@@ -80,7 +82,7 @@ export class AIMeter {
     await this.tenant.kvPut(
       this._usageKey(),
       JSON.stringify(usage),
-      { expirationTtl: 86400 * 35 } // outlive the billing month
+      { expirationTtl: TTL.AI_USAGE_PERIOD } // outlive the billing month
     );
   }
 

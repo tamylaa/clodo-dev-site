@@ -33,7 +33,7 @@ describe('loading-page.mjs', () => {
       expect(html).toContain('step-3');
       expect(html).toContain('step-4');
       expect(html).toContain('Connecting to Google Search Console');
-      expect(html).toContain('Fetching your search data');
+      expect(html).toContain('Fetching search analytics');
     });
 
     it('includes polling script targeting cockpit-data API', async () => {

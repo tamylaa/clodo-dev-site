@@ -10,7 +10,7 @@
  * Builds a "learning memory" that persists across cycles and feeds into
  * the adaptive AI prompting system (Phase 5.3).
  */
-
+import { TTL } from '../config/ttl.mjs';
 // ── Public API ──────────────────────────────────────────────────────────
 
 /**
@@ -68,7 +68,7 @@ export async function storeLearningMemory(learningMemory, env) {
         ...learningMemory,
         storedAt: new Date().toISOString()
       }),
-      { expirationTtl: 86400 * 30 } // 30 days — refreshed each cycle
+      { expirationTtl: TTL.ACTIONS } // 30 days — refreshed each cycle
     );
   } catch (err) {
     console.warn('[QualityScorer] Failed to store learning memory:', err.message);

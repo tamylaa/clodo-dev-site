@@ -6,6 +6,7 @@
  */
 
 import { createAnalyticsOrchestrator } from '../ai/analytics-orchestrator.mjs';
+import { TTL } from '../config/ttl.mjs';
 
 /**
  * Handle data management routes (admin only)
@@ -37,6 +38,16 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
       const { getDataStatus } = await import('../storage/data-catalog.mjs');
       const status = await getDataStatus(env);
       return new Response(JSON.stringify(status), {
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    // GET /api/health — operations health summary (last 24h)
+    if (method === 'GET' && path === '/api/health') {
+      const { getHealthSummary } = await import('../utils/operation-logger.mjs');
+      const kvPrefix = tenant ? `${tenant.siteId}:` : '';
+      const health = await getHealthSummary(env.KV_ANALYTICS, kvPrefix);
+      return new Response(JSON.stringify(health), {
         headers: { 'Content-Type': 'application/json' }
       });
     }
@@ -117,10 +128,10 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
         }
 
         const limitedUrls = pageUrls.slice(0, 20);
-        const audit = await analyzePages(limitedUrls, { concurrency: 3, timeout: 8000 });
+        const audit = await analyzePages(limitedUrls, { concurrency: 3, env });
 
         await _kvPut('latest-content-audit', JSON.stringify(audit), {
-          expirationTtl: 7 * 24 * 60 * 60
+          expirationTtl: TTL.CONSOLIDATED_DATA
         });
 
         return new Response(JSON.stringify({

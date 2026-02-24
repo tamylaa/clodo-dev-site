@@ -1,14 +1,19 @@
 /**
- * First-Visit Loading Page — Shows while GSC data is fetched in background.
+ * First-Visit Loading Page — Onboarding interstitial with optional config collection.
  *
  * Instead of blocking the HTTP response for 5-15 seconds while 9 GSC queries run,
  * we return an immediate HTML page that:
- *   1. Shows a progress animation with "Setting up your cockpit…"
- *   2. Polls /api/my/cockpit-data every 3 seconds
- *   3. Redirects to /my once data is ready (cache populated)
+ *   1. Shows a welcome with the site domain & user connection summary
+ *   2. Progress animation while data is fetched in background
+ *   3. Optional "Configure integrations" panel (API keys, Cloudflare, etc.)
+ *   4. Polls /api/my/cockpit-data every 3 seconds
+ *   5. Redirects to /my once data is ready
  *
- * This eliminates the blank-screen wait on first connect.
+ * This eliminates the blank-screen wait on first connect and turns dead time
+ * into an opportunity for optional configuration.
  */
+
+import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
 
 /**
  * Escape HTML entities for safe interpolation.
@@ -27,69 +32,239 @@ function escapeHtml(str) {
  * @param {string} workerUrl  — Origin URL (e.g. https://visibility.clodo.dev)
  * @param {string} siteDomain — Display name of the site (e.g. "clodo.dev")
  * @param {string} siteUrl    — Full GSC site URL (e.g. "sc-domain:clodo.dev")
+ * @param {object} [opts]     — Optional extras
+ * @param {string} [opts.userEmail] — Logged-in user email (for display)
  * @returns {Response}
  */
-export function serveLoadingPage(workerUrl, siteDomain, siteUrl) {
+export function serveLoadingPage(workerUrl, siteDomain, siteUrl, opts = {}) {
+  const brand = PLATFORM_DEFAULTS;
+  const userEmail = opts.userEmail ? escapeHtml(opts.userEmail) : '';
+  const safeDomain = escapeHtml(siteDomain);
+
   const html = `<!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Setting up your cockpit\u2026</title>
+  <title>Setting up your cockpit — ${safeDomain}</title>
   <style>
     :root {
-      --bg-body:#0c0f17; --bg-card:#151923; --border:#262d3d;
+      --bg-body:#0c0f17; --bg-card:#151923; --bg-card-hover:#1a2030;
+      --border:#262d3d; --border-accent:rgba(59,130,246,0.2);
       --text-primary:#e8ecf4; --text-secondary:#94a3b8; --text-tertiary:#64748b;
-      --accent:#3b82f6; --success:#10b981;
+      --accent:#3b82f6; --accent-hover:#2563eb; --success:#10b981; --warn:#f59e0b;
       --font:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+      --radius:12px;
     }
     * { margin:0; padding:0; box-sizing:border-box; }
     body { font-family:var(--font); background:var(--bg-body); color:var(--text-primary);
            min-height:100vh; display:flex; align-items:center; justify-content:center;
            -webkit-font-smoothing:antialiased; }
-    .container { text-align:center; max-width:480px; padding:0 24px;
-                 animation:fadeIn 0.4s ease; }
+    .outer { width:100%; max-width:640px; padding:24px; animation:fadeIn 0.4s ease; }
     @keyframes fadeIn { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:translateY(0); } }
-    .logo { font-size:2.5rem; color:var(--accent); margin-bottom:24px;
-            animation:pulse 2s ease-in-out infinite; }
     @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
-    h1 { font-size:1.5rem; font-weight:700; margin-bottom:8px; }
-    .site { color:var(--accent); font-size:0.9rem; margin-bottom:32px; }
-    .progress-track { width:100%; height:4px; background:var(--border); border-radius:2px;
-                      overflow:hidden; margin-bottom:32px; }
-    .progress-bar { height:100%; background:var(--accent); border-radius:2px; width:0%;
-                    transition:width 0.5s ease; }
-    .steps { text-align:left; max-width:320px; margin:0 auto; }
-    .step { display:flex; align-items:center; gap:12px; padding:10px 0;
-            color:var(--text-tertiary); font-size:0.875rem; transition:color 0.3s; }
-    .step.active { color:var(--text-primary); }
+    @keyframes spin { to { transform:rotate(360deg); } }
+
+    /* ── Header ─────────────────────────────── */
+    .header { text-align:center; margin-bottom:28px; }
+    .logo { font-size:2.2rem; color:var(--accent); margin-bottom:12px; animation:pulse 2s ease-in-out infinite; }
+    h1 { font-size:1.4rem; font-weight:700; margin-bottom:6px; }
+    .subtitle { color:var(--text-secondary); font-size:0.85rem; }
+
+    /* ── Site card ───────────────────────────── */
+    .site-card { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius);
+                 padding:20px; margin-bottom:20px; display:flex; align-items:center; gap:16px; }
+    .site-icon { width:44px; height:44px; border-radius:10px; background:rgba(59,130,246,0.12);
+                 display:flex; align-items:center; justify-content:center; font-size:1.3rem; flex-shrink:0; }
+    .site-info { flex:1; min-width:0; }
+    .site-domain { font-weight:600; font-size:1.05rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .site-detail { font-size:0.78rem; color:var(--text-tertiary); margin-top:3px; display:flex; gap:12px; flex-wrap:wrap; }
+    .badge { display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:99px;
+             font-size:0.7rem; font-weight:500; }
+    .badge-gsc { background:rgba(16,185,129,0.12); color:var(--success); }
+    .badge-user { background:rgba(59,130,246,0.12); color:var(--accent); }
+
+    /* ── Progress ───────────────────────────── */
+    .progress-section { margin-bottom:20px; }
+    .progress-track { width:100%; height:4px; background:var(--border); border-radius:2px; overflow:hidden; margin-bottom:16px; }
+    .progress-bar { height:100%; background:linear-gradient(90deg, var(--accent), var(--success)); border-radius:2px;
+                    width:0%; transition:width 0.6s ease; }
+    .steps { display:grid; gap:6px; }
+    .step { display:flex; align-items:center; gap:10px; padding:8px 12px; border-radius:8px;
+            font-size:0.82rem; color:var(--text-tertiary); transition:all 0.3s; }
+    .step.active { color:var(--text-primary); background:rgba(59,130,246,0.06); }
     .step.done { color:var(--success); }
-    .step-icon { width:20px; text-align:center; flex-shrink:0; }
+    .step-icon { width:18px; text-align:center; flex-shrink:0; font-size:0.85rem; }
     .step.active .step-icon { animation:pulse 1.5s ease-in-out infinite; }
-    .note { margin-top:32px; font-size:0.8rem; color:var(--text-tertiary); line-height:1.6; }
+    .step-label { flex:1; }
+    .step-time { font-size:0.7rem; color:var(--text-tertiary); }
+
+    /* ── Config panel (optional) ────────────── */
+    .config-panel { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius);
+                    margin-bottom:20px; overflow:hidden; }
+    .config-header { padding:14px 18px; cursor:pointer; display:flex; align-items:center;
+                     justify-content:space-between; user-select:none; }
+    .config-header:hover { background:var(--bg-card-hover); }
+    .config-title { font-size:0.85rem; font-weight:600; display:flex; align-items:center; gap:8px; }
+    .config-subtitle { font-size:0.72rem; color:var(--text-tertiary); }
+    .config-chevron { color:var(--text-tertiary); transition:transform 0.2s; font-size:0.8rem; }
+    .config-panel.open .config-chevron { transform:rotate(180deg); }
+    .config-body { max-height:0; overflow:hidden; transition:max-height 0.35s ease; }
+    .config-panel.open .config-body { max-height:600px; }
+    .config-inner { padding:0 18px 18px; }
+    .field-group { margin-bottom:14px; }
+    .field-label { display:block; font-size:0.75rem; color:var(--text-secondary); margin-bottom:5px;
+                   font-weight:500; }
+    .field-hint { font-size:0.68rem; color:var(--text-tertiary); margin-top:3px; }
+    .field-row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    input[type="text"], input[type="password"] {
+      width:100%; padding:8px 12px; background:var(--bg-body); border:1px solid var(--border);
+      border-radius:8px; color:var(--text-primary); font-size:0.82rem; font-family:var(--font);
+      outline:none; transition:border-color 0.2s;
+    }
+    input:focus { border-color:var(--accent); }
+    input::placeholder { color:var(--text-tertiary); }
+    .save-row { display:flex; justify-content:flex-end; gap:10px; margin-top:4px; }
+    .btn-save { padding:7px 18px; background:var(--accent); color:#fff; border:none; border-radius:8px;
+                font-size:0.8rem; font-weight:600; cursor:pointer; transition:background 0.2s; }
+    .btn-save:hover { background:var(--accent-hover); }
+    .btn-save:disabled { opacity:0.5; cursor:not-allowed; }
+    .save-status { font-size:0.75rem; color:var(--success); align-self:center; display:none; }
+
+    /* ── Tips ────────────────────────────────── */
+    .tips { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius);
+            padding:16px 18px; margin-bottom:20px; }
+    .tips-title { font-size:0.8rem; font-weight:600; margin-bottom:10px; color:var(--text-secondary); }
+    .tip { font-size:0.78rem; color:var(--text-tertiary); padding:5px 0; display:flex; gap:8px; line-height:1.5; }
+    .tip-icon { flex-shrink:0; }
+
+    /* ── Footer note ────────────────────────── */
+    .note { text-align:center; font-size:0.75rem; color:var(--text-tertiary); line-height:1.6; }
     .note strong { color:var(--text-secondary); }
-    .error-msg { display:none; margin-top:24px; padding:16px; background:rgba(239,68,68,0.08);
-                 border:1px solid rgba(239,68,68,0.15); border-radius:10px;
-                 color:#ef4444; font-size:0.875rem; }
+
+    /* ── Error ───────────────────────────────── */
+    .error-msg { display:none; margin-top:16px; padding:14px 16px; background:rgba(239,68,68,0.08);
+                 border:1px solid rgba(239,68,68,0.15); border-radius:var(--radius);
+                 color:#ef4444; font-size:0.82rem; text-align:center; }
     .error-msg a { color:var(--accent); text-decoration:none; }
+
+    @media (max-width:500px) {
+      .field-row { grid-template-columns:1fr; }
+      .site-card { flex-direction:column; text-align:center; }
+      .site-detail { justify-content:center; }
+    }
   </style>
 </head>
 <body>
-  <div class="container">
-    <div class="logo">\u25C9</div>
-    <h1>Setting up your cockpit</h1>
-    <p class="site">${escapeHtml(siteDomain)}</p>
-    <div class="progress-track"><div class="progress-bar" id="progress"></div></div>
-    <div class="steps">
-      <div class="step active" id="step-1"><span class="step-icon">\u25CB</span> Connecting to Google Search Console</div>
-      <div class="step" id="step-2"><span class="step-icon">\u25CB</span> Fetching your search data</div>
-      <div class="step" id="step-3"><span class="step-icon">\u25CB</span> Analyzing patterns & trends</div>
-      <div class="step" id="step-4"><span class="step-icon">\u25CB</span> Generating your first insights</div>
+  <div class="outer">
+
+    <!-- Header -->
+    <div class="header">
+      <div class="logo">\u25C9</div>
+      <h1>Setting up your cockpit</h1>
+      <p class="subtitle">Pulling 90 days of search data — this takes 10\u201315 seconds on first visit</p>
     </div>
+
+    <!-- Site card -->
+    <div class="site-card">
+      <div class="site-icon">\uD83C\uDF10</div>
+      <div class="site-info">
+        <div class="site-domain">${safeDomain}</div>
+        <div class="site-detail">
+          <span class="badge badge-gsc">\u2713 Google Search Console</span>
+          ${userEmail ? `<span class="badge badge-user">\uD83D\uDC64 ${userEmail}</span>` : ''}
+        </div>
+      </div>
+    </div>
+
+    <!-- Progress -->
+    <div class="progress-section">
+      <div class="progress-track"><div class="progress-bar" id="progress"></div></div>
+      <div class="steps">
+        <div class="step active" id="step-1">
+          <span class="step-icon">\u25CB</span>
+          <span class="step-label">Connecting to Google Search Console</span>
+          <span class="step-time" id="step-1-time"></span>
+        </div>
+        <div class="step" id="step-2">
+          <span class="step-icon">\u25CB</span>
+          <span class="step-label">Fetching search analytics (queries, pages, devices)</span>
+          <span class="step-time" id="step-2-time"></span>
+        </div>
+        <div class="step" id="step-3">
+          <span class="step-icon">\u25CB</span>
+          <span class="step-label">Analyzing trends & ranking patterns</span>
+          <span class="step-time" id="step-3-time"></span>
+        </div>
+        <div class="step" id="step-4">
+          <span class="step-icon">\u25CB</span>
+          <span class="step-label">Generating your first insights</span>
+          <span class="step-time" id="step-4-time"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Optional config panel (collapsible) -->
+    <div class="config-panel" id="config-panel">
+      <div class="config-header" onclick="toggleConfig()">
+        <div>
+          <div class="config-title">\u2699\uFE0F Configure integrations <span class="config-subtitle">(optional)</span></div>
+        </div>
+        <span class="config-chevron">\u25BC</span>
+      </div>
+      <div class="config-body">
+        <div class="config-inner">
+          <p style="font-size:0.78rem;color:var(--text-tertiary);margin-bottom:14px;line-height:1.5;">
+            Add API keys to unlock extra data sources. You can always do this later from <strong>Settings</strong>.
+          </p>
+
+          <div class="field-group">
+            <label class="field-label">Cloudflare Analytics</label>
+            <div class="field-row">
+              <div>
+                <input type="password" id="cf-token" placeholder="API token" autocomplete="off" />
+                <div class="field-hint">Global API Token or scoped token</div>
+              </div>
+              <div>
+                <input type="text" id="cf-zone" placeholder="Zone ID" autocomplete="off" />
+                <div class="field-hint">Found in your domain overview</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label">AI Analysis (Claude or OpenAI)</label>
+            <input type="password" id="ai-key" placeholder="sk-... or your Claude API key" autocomplete="off" />
+            <div class="field-hint">Enables deeper AI-powered SEO recommendations</div>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label">Bing Webmaster Tools</label>
+            <input type="password" id="bing-key" placeholder="Bing API key" autocomplete="off" />
+            <div class="field-hint">Adds Bing search data alongside Google</div>
+          </div>
+
+          <div class="save-row">
+            <span class="save-status" id="save-status">\u2713 Saved</span>
+            <button class="btn-save" id="save-btn" onclick="saveConfig()" disabled>Save</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tips while waiting -->
+    <div class="tips">
+      <div class="tips-title">While you wait\u2026</div>
+      <div class="tip"><span class="tip-icon">\uD83D\uDCC8</span> Your cockpit will show impressions, clicks, CTR, and position data from Google Search Console</div>
+      <div class="tip"><span class="tip-icon">\uD83D\uDD0D</span> We analyze 90 days of data to surface ranking trends and quick-win opportunities</div>
+      <div class="tip"><span class="tip-icon">\u26A1</span> After the first load, your cockpit loads instantly from cache (refreshes every 4 hours)</div>
+    </div>
+
+    <!-- Footer -->
     <div class="note">
-      <strong>First time takes 10\u201315 seconds.</strong> We're pulling 90 days of data from Google
-      and running it through our analysis pipeline. Future visits load instantly from cache.
+      <strong>Future visits load instantly.</strong> Data is cached and refreshed automatically.
     </div>
+
     <div class="error-msg" id="error">
       Taking longer than expected. <a href="${workerUrl}/my?refresh=1">Try loading anyway</a>
       or <a href="${workerUrl}/my">go back</a>.
@@ -97,60 +272,132 @@ export function serveLoadingPage(workerUrl, siteDomain, siteUrl) {
   </div>
 
   <script>
-    var progress = document.getElementById('progress');
-    var steps = [
-      document.getElementById('step-1'),
-      document.getElementById('step-2'),
-      document.getElementById('step-3'),
-      document.getElementById('step-4')
-    ];
-    var currentStep = 0;
-    var pollCount = 0;
-    var maxPolls = 20; // 60 seconds max
+    (function() {
+      var progress = document.getElementById('progress');
+      var steps = [
+        document.getElementById('step-1'),
+        document.getElementById('step-2'),
+        document.getElementById('step-3'),
+        document.getElementById('step-4')
+      ];
+      var startTime = Date.now();
+      var currentStep = 0;
+      var pollCount = 0;
+      var maxPolls = 20;
 
-    function advanceStep(n) {
-      for (var i = 0; i < steps.length; i++) {
-        steps[i].className = 'step' + (i < n ? ' done' : i === n ? ' active' : '');
-        steps[i].querySelector('.step-icon').textContent = i < n ? '\u2713' : '\u25CB';
+      function advanceStep(n) {
+        for (var i = 0; i < steps.length; i++) {
+          var cls = 'step';
+          if (i < n) cls += ' done';
+          else if (i === n) cls += ' active';
+          steps[i].className = cls;
+          steps[i].querySelector('.step-icon').textContent = i < n ? '\\u2713' : '\\u25CB';
+          if (i < n) {
+            var elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+            var timeEl = document.getElementById('step-' + (i+1) + '-time');
+            if (timeEl && !timeEl.textContent) timeEl.textContent = elapsed + 's';
+          }
+        }
+        currentStep = n;
+        var pct = Math.min(((n + 0.5) / steps.length) * 100, 98);
+        progress.style.width = pct + '%';
       }
-      progress.style.width = Math.min(((n + 1) / steps.length) * 100, 100) + '%';
+
+      setTimeout(function() { advanceStep(1); }, 2500);
+      setTimeout(function() { advanceStep(2); }, 6000);
+
+      // ── Config panel ────────────
+      var inputs = document.querySelectorAll('#config-panel input');
+      for (var k = 0; k < inputs.length; k++) {
+        inputs[k].addEventListener('input', function() {
+          document.getElementById('save-btn').disabled = false;
+          document.getElementById('save-status').style.display = 'none';
+        });
+      }
+
+      // ── Poll for data readiness ─
+      var siteParam = '${encodeURIComponent(siteUrl)}';
+      function checkData() {
+        pollCount++;
+        if (pollCount > maxPolls) {
+          document.getElementById('error').style.display = 'block';
+          return;
+        }
+        fetch('${workerUrl}/api/my/cockpit-data?site=' + siteParam, { credentials: 'same-origin' })
+          .then(function(r) {
+            if (r.ok) {
+              advanceStep(3);
+              setTimeout(function() {
+                progress.style.width = '100%';
+                for (var j = 0; j < steps.length; j++) {
+                  steps[j].className = 'step done';
+                  steps[j].querySelector('.step-icon').textContent = '\\u2713';
+                }
+                setTimeout(function() {
+                  window.location.href = '${workerUrl}/my' + (siteParam ? '?site=' + siteParam + '&_loading=1' : '?_loading=1');
+                }, 400);
+              }, 600);
+            } else if (r.status === 202 || r.status === 404) {
+              if (currentStep < 2) advanceStep(Math.min(currentStep + 1, 2));
+              setTimeout(checkData, 3000);
+            } else {
+              window.location.href = '${workerUrl}/my';
+            }
+          })
+          .catch(function() {
+            setTimeout(checkData, 3000);
+          });
+      }
+
+      setTimeout(checkData, 3000);
+    })();
+
+    // ── Global functions ──────────
+    function toggleConfig() {
+      document.getElementById('config-panel').classList.toggle('open');
     }
 
-    // Simulate step progression while waiting
-    setTimeout(function() { advanceStep(1); }, 2000);
-    setTimeout(function() { advanceStep(2); }, 5000);
+    function saveConfig() {
+      var btn = document.getElementById('save-btn');
+      var status = document.getElementById('save-status');
+      btn.disabled = true;
+      btn.textContent = 'Saving\u2026';
 
-    // Poll for data readiness
-    var siteParam = '${encodeURIComponent(siteUrl)}';
-    function checkData() {
-      pollCount++;
-      if (pollCount > maxPolls) {
-        document.getElementById('error').style.display = 'block';
+      var body = {};
+      var cf = document.getElementById('cf-token').value.trim();
+      var zone = document.getElementById('cf-zone').value.trim();
+      var ai = document.getElementById('ai-key').value.trim();
+      var bing = document.getElementById('bing-key').value.trim();
+      if (cf) body.cloudflareToken = cf;
+      if (zone) body.cloudflareZoneId = zone;
+      if (ai) body.aiApiKey = ai;
+      if (bing) body.bingApiKey = bing;
+
+      if (Object.keys(body).length === 0) {
+        btn.textContent = 'Save';
         return;
       }
-      fetch('${workerUrl}/api/my/cockpit-data?site=' + siteParam, { credentials: 'same-origin' })
-        .then(function(r) {
-          if (r.ok) {
-            advanceStep(3);
-            setTimeout(function() {
-              progress.style.width = '100%';
-              window.location.href = '${workerUrl}/my' + (siteParam ? '?site=' + siteParam + '&_loading=1' : '?_loading=1');
-            }, 500);
-          } else if (r.status === 202 || r.status === 404) {
-            // 202 = still processing, 404 = not ready yet
-            setTimeout(checkData, 3000);
-          } else {
-            // Auth error or other problem — redirect to cockpit (it will handle errors)
-            window.location.href = '${workerUrl}/my';
-          }
-        })
-        .catch(function() {
-          setTimeout(checkData, 3000);
-        });
-    }
 
-    // Start polling after 3 seconds (give GSC fetch time to begin)
-    setTimeout(checkData, 3000);
+      fetch('${workerUrl}/my/settings', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      })
+      .then(function(r) {
+        if (r.ok) {
+          status.style.display = 'inline';
+          btn.textContent = 'Save';
+        } else {
+          btn.textContent = 'Error \u2014 retry';
+          btn.disabled = false;
+        }
+      })
+      .catch(function() {
+        btn.textContent = 'Error \u2014 retry';
+        btn.disabled = false;
+      });
+    }
   </script>
 </body>
 </html>`;

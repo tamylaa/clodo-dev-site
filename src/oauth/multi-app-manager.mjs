@@ -14,6 +14,7 @@
  */
 
 import { TokenManager } from './token-manager.mjs';
+import { TTL } from '../config/ttl.mjs';
 
 // ─── Multi-App Manager ──────────────────────────────────────────────────────
 
@@ -75,7 +76,7 @@ export class OAuthMultiAppManager {
     };
 
     const key = `${this.siteId}:oauth:apps:${id}`;
-    await this.kvStore.put(key, JSON.stringify(appConfig), { expirationTtl: 365 * 24 * 60 * 60 });
+    await this.kvStore.put(key, JSON.stringify(appConfig), { expirationTtl: TTL.OAUTH_TOKEN });
 
     // Set as default if specified
     if (isDefault) {
@@ -186,7 +187,7 @@ export class OAuthMultiAppManager {
       app.stats.lastUsedAt = new Date().toISOString();
 
       const key = `${this.siteId}:oauth:apps:${appId}`;
-      await this.kvStore.put(key, JSON.stringify(app), { expirationTtl: 365 * 24 * 60 * 60 });
+      await this.kvStore.put(key, JSON.stringify(app), { expirationTtl: TTL.OAUTH_TOKEN });
     } catch (error) {
       console.warn('[MultiAppManager] Failed to record usage:', error.message);
     }
@@ -225,7 +226,7 @@ export class OAuthMultiAppManager {
 
   async _setDefaultApp(provider, appId) {
     const key = `${this.siteId}:oauth:current-app:${provider}`;
-    await this.kvStore.put(key, appId, { expirationTtl: 365 * 24 * 60 * 60 });
+    await this.kvStore.put(key, appId, { expirationTtl: TTL.OAUTH_TOKEN });
     console.log(`[MultiAppManager] Set default app for ${provider}: ${appId}`);
   }
 }

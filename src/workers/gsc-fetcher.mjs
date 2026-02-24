@@ -10,6 +10,13 @@
  *   - Background precompute jobs
  */
 
+import { DeadlineBudget } from '../utils/deadline.mjs';
+import { resilientFetch } from '../utils/resilient-fetch.mjs';
+import { TIMEOUTS } from '../config/ttl.mjs';
+import { getCircuitBreaker } from '../utils/circuit-breaker.mjs';
+import { sli } from '../observability/sli-slo.mjs';
+import { GSC_API } from '../config/api-constants.mjs';
+
 // ── Row Parsers ──────────────────────────────────────────────────────────
 
 function parseQueryRows(rows) {
@@ -69,13 +76,22 @@ function parseDailyTotals(rows) {
  * @param {number} days        - Number of days to query (default 90)
  * @param {object} env         - Cloudflare Worker env bindings
  * @param {object} [options]   - Additional options
- * @param {number} [options.timeoutMs] - Abort if queries exceed this duration (default: 15000ms)
- * @returns {Promise<object>}  - Consolidated analytics data
+ * @param {number|DeadlineBudget} [options.timeoutMs] - Timeout or DeadlineBudget (default: TIMEOUTS.GSC_QUERY)
+ * @returns {Promise<object>}  - Consolidated analytics data with _meta
  */
 export async function fetchGSCData(siteUrl, accessToken, days = 90, env = {}, options = {}) {
-  const timeoutMs = options.timeoutMs || 15000;
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  const budget = DeadlineBudget.from(options.timeoutMs || TIMEOUTS.GSC_QUERY, { safetyMarginMs: 1000 });
+  const signal = budget.createSignal();
+  const breaker = getCircuitBreaker('gsc-api', {
+    failureThreshold: 5,
+    resetTimeout: 60_000,
+    halfOpenMax: 2,
+    isFailure: (err) => {
+      // 4xx errors are client-side (bad token, bad request) — don't trip breaker
+      if (err.message?.startsWith('HTTP 4')) return false;
+      return true;
+    },
+  });
 
   const endDate = new Date();
   endDate.setDate(endDate.getDate() - 3);
@@ -84,35 +100,47 @@ export async function fetchGSCData(siteUrl, accessToken, days = 90, env = {}, op
   const startStr = startDate.toISOString().split('T')[0];
   const endStr = endDate.toISOString().split('T')[0];
 
-  console.log(`[GSC-Fetcher] Fetching ${siteUrl}: ${startStr} → ${endStr} (${days}d)`);
+  console.log(`[GSC-Fetcher] Fetching ${siteUrl}: ${startStr} → ${endStr} (${days}d, budget: ${budget.remainingMs}ms)`);
 
   const gscQuery = async (dimensions, rowLimit = 5000) => {
-    const resp = await fetch(
-      'https://www.googleapis.com/webmasters/v3/sites/' +
-        encodeURIComponent(siteUrl) + '/searchAnalytics/query',
-      {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${accessToken}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ startDate: startStr, endDate: endStr, dimensions, rowLimit }),
-        signal: controller.signal
-      }
-    );
-    if (!resp.ok) {
-      console.warn(`[GSC-Fetcher] Query ${dimensions.join('×')} failed: ${resp.status}`);
-      return [];
+    const start = performance.now();
+    try {
+      const resp = await breaker.execute(async () => {
+        const r = await resilientFetch(
+          `${GSC_API.BASE_URL}/${encodeURIComponent(siteUrl)}/searchAnalytics/query`,
+          {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${accessToken}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ startDate: startStr, endDate: endStr, dimensions, rowLimit }),
+            signal
+          },
+          { maxAttempts: 2, baseDelayMs: 1000, label: `GSC:${dimensions.join('×')}`, quiet: false }
+        );
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r;
+      });
+      sli.recordServiceLatency('gsc-api', performance.now() - start);
+      return (await resp.json()).rows || [];
+    } catch (err) {
+      sli.recordServiceLatency('gsc-api', performance.now() - start);
+      if (err.name === 'CircuitOpenError') sli.recordCircuitTrip();
+      console.warn(`[GSC-Fetcher] Query ${dimensions.join('×')} failed: ${err.message}`);
+      // Re-throw so Promise.allSettled captures as 'rejected' for _meta tracking
+      throw err;
     }
-    return (await resp.json()).rows || [];
   };
 
-  // ── 9 parallel queries ─────────────────────────────────────────────
-  const [
-    queryPage, queryCountry, queryDevice, queryDate,
-    pageCountry, pageDevice, pageDate,
-    searchAppearance, dailyTotals
-  ] = await Promise.allSettled([
+  // ── 9 parallel queries — each with named tracking ─────────────────
+  const queryNames = [
+    'query×page', 'query×country', 'query×device', 'query×date',
+    'page×country', 'page×device', 'page×date',
+    'searchAppearance', 'date'
+  ];
+
+  const results = await Promise.allSettled([
     gscQuery(['query', 'page'], 5000),
     gscQuery(['query', 'country'], 5000),
     gscQuery(['query', 'device'], 10000),
@@ -124,28 +152,55 @@ export async function fetchGSCData(siteUrl, accessToken, days = 90, env = {}, op
     gscQuery(['date'], 500)
   ]);
 
-  const unwrap = (r) => r.status === 'fulfilled' ? r.value : [];
+  // ── Per-query observability — log failures, track partial data ────
+  const _meta = {
+    complete: true,
+    missingDimensions: [],
+    fetchedAt: new Date().toISOString(),
+    budgetRemainingMs: budget.remainingMs,
+    queryCount: queryNames.length,
+  };
 
-  // Clear timeout — all queries settled (or aborted)
-  clearTimeout(timeoutId);
+  const unwrap = (r, idx) => {
+    if (r.status === 'fulfilled') return r.value;
+    // Log EVERY failed query — no more silent drops
+    const reason = r.reason?.message || String(r.reason);
+    const isAbort = reason.includes('abort') || reason.includes('timeout') || reason.includes('Timeout');
+    const tag = isAbort ? 'TIMEOUT' : 'ERROR';
+    console.warn(`[GSC-Fetcher] ⚠ Query "${queryNames[idx]}" ${tag}: ${reason}`);
+    _meta.complete = false;
+    _meta.missingDimensions.push(queryNames[idx]);
+    return [];
+  };
+
+  const [
+    queryPage, queryCountry, queryDevice, queryDate,
+    pageCountry, pageDevice, pageDate,
+    searchAppearance, dailyTotals
+  ] = results.map((r, i) => unwrap(r, i));
+
+  if (!_meta.complete) {
+    console.warn(`[GSC-Fetcher] Partial data: ${_meta.missingDimensions.length}/${queryNames.length} queries failed: [${_meta.missingDimensions.join(', ')}]`);
+  }
 
   // ── Shape into standard GSC data structure ─────────────────────────
   const gscData = {
     timestamp: new Date().toISOString(),
     date: new Date().toISOString().split('T')[0],
     period: { startDate: startStr, endDate: endStr },
-    queries: parseQueryRows(unwrap(queryDevice)),
-    pages: parsePageRows(unwrap(pageDevice)),
-    queryPageMap: parseMultiDim(unwrap(queryPage), ['query', 'page']),
-    queryCountryMap: parseMultiDim(unwrap(queryCountry), ['query', 'country']),
-    queryDeviceMap: parseMultiDim(unwrap(queryDevice), ['query', 'device']),
-    queryDateSeries: parseMultiDim(unwrap(queryDate), ['query', 'date']),
-    pageCountryMap: parseMultiDim(unwrap(pageCountry), ['page', 'country']),
-    pageDeviceMap: parseMultiDim(unwrap(pageDevice), ['page', 'device']),
-    pageDateSeries: parseMultiDim(unwrap(pageDate), ['page', 'date']),
-    searchAppearance: parseMultiDim(unwrap(searchAppearance), ['searchAppearance']),
-    dailyTotals: parseDailyTotals(unwrap(dailyTotals)),
-    errors: []
+    queries: parseQueryRows(queryDevice),
+    pages: parsePageRows(pageDevice),
+    queryPageMap: parseMultiDim(queryPage, ['query', 'page']),
+    queryCountryMap: parseMultiDim(queryCountry, ['query', 'country']),
+    queryDeviceMap: parseMultiDim(queryDevice, ['query', 'device']),
+    queryDateSeries: parseMultiDim(queryDate, ['query', 'date']),
+    pageCountryMap: parseMultiDim(pageCountry, ['page', 'country']),
+    pageDeviceMap: parseMultiDim(pageDevice, ['page', 'device']),
+    pageDateSeries: parseMultiDim(pageDate, ['page', 'date']),
+    searchAppearance: parseMultiDim(searchAppearance, ['searchAppearance']),
+    dailyTotals: parseDailyTotals(dailyTotals),
+    errors: [],
+    _meta,
   };
 
   // ── Consolidate ────────────────────────────────────────────────────

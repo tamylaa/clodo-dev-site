@@ -1,203 +1,98 @@
-# 📚 Documentation Index
+# Documentation Index
 
-**Complete guide to visibility-analytics — AI-powered SEO analytics & notifications for Cloudflare Workers**
+> Navigation guide for visibility-analytics documentation.
 
-## 🎯 Start Here
+---
 
-### For First-Time Setup
-1. **[QUICK_START_PRIVATE_REPO.md](./QUICK_START_PRIVATE_REPO.md)** ⭐ *START HERE*
-   - 30-minute complete setup
-   - Quick reference tables
-   - Step-by-step instructions
-   - **Read time:** 5 minutes
+## Root Documentation
 
-### For GitHub/Deployment
-2. **[PRIVATE_REPO_SETUP.md](./PRIVATE_REPO_SETUP.md)**
-   - Create private GitHub repository
-   - Initialize git repository
-   - Push code to remote
-   - **Read time:** 10 minutes
+| Document | Purpose |
+|----------|---------|
+| [README.md](./README.md) | Project overview, features, quick start |
+| [ARCHITECTURE.md](./ARCHITECTURE.md) | System design, directory structure, multi-site patterns, Shopify integration |
+| [DEPLOYMENT.md](./DEPLOYMENT.md) | Full deployment guide: infrastructure, secrets, CI/CD, testing checklist |
+| [OAUTH.md](./OAUTH.md) | OAuth architecture, setup, endpoints, client integration, troubleshooting |
+| [IMPLEMENTATION.md](./IMPLEMENTATION.md) | Strategic assessment, resilience strategy, roadmap, remaining work |
+| [DOCUMENTATION_INDEX.md](./DOCUMENTATION_INDEX.md) | This file — documentation navigation |
 
-3. **[PRIVATE_REPO_DEPLOYMENT.md](./PRIVATE_REPO_DEPLOYMENT.md)**
-   - Complete deployment walkthrough
-   - Configure GitHub Actions CI/CD
-   - Add secrets and environment variables
-   - Troubleshooting guide
-   - **Read time:** 20 minutes
+---
 
-## 🔧 Configuration & Setup
+## Detailed Documentation (`docs/`)
 
-### For Notifications
-- **[docs/NOTIFICATION_SETUP.md](./docs/NOTIFICATION_SETUP.md)**
-  - Email (Brevo, SendGrid, Mailgun, Resend)
-  - WhatsApp (Twilio)
-  - Slack (Webhooks & Bots)
-  - Multiple recipients setup
-  - **Read time:** 15 minutes
+| Document | Purpose |
+|----------|---------|
+| [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) | Deep system design & patterns |
+| [docs/QUICKSTART.md](./docs/QUICKSTART.md) | 10-minute setup guide |
+| [docs/INTEGRATION.md](./docs/INTEGRATION.md) | Production integration guide |
+| [docs/NOTIFICATION_SETUP.md](./docs/NOTIFICATION_SETUP.md) | Email, WhatsApp, Slack setup |
+| [docs/DATA_STRATEGY.md](./docs/DATA_STRATEGY.md) | Data pipeline & strategy |
+| [docs/AI_ENGINE_INTEGRATION.md](./docs/AI_ENGINE_INTEGRATION.md) | AI engine reference |
+| [docs/TESTING.md](./docs/TESTING.md) | Test documentation |
+| [docs/SCHEMA_PIPELINE.md](./docs/SCHEMA_PIPELINE.md) | Schema pipeline |
+| [docs/SITE_CONFIGURATION_TEMPLATE.md](./docs/SITE_CONFIGURATION_TEMPLATE.md) | Site config template |
 
-### For Architecture Understanding
-- **[docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)**
-  - System design & patterns
-  - Data flow diagrams
-  - Component relationships
-  - Technology stack
-  - **Read time:** 10 minutes
+---
 
-### For Integration
-- **[docs/INTEGRATION.md](./docs/INTEGRATION.md)**
-  - Production deployment
-  - Cloudflare Worker setup
-  - KV namespace configuration
-  - **Read time:** 10 minutes
+## Strategy Documents (`docs/strategy/`)
 
-### For Visual Learning
-- **[docs/VISUAL_GUIDES.md](./docs/VISUAL_GUIDES.md)**
-  - Diagrams and flowcharts
-  - Data transformation pipelines
-  - System overview
-  - **Read time:** 5 minutes
+| Document | Purpose |
+|----------|---------|
+| [01_PRODUCT_ASSESSMENT.md](./docs/strategy/01_PRODUCT_ASSESSMENT.md) | Product assessment |
+| [02_DEFENSIBILITY_AND_MOAT.md](./docs/strategy/02_DEFENSIBILITY_AND_MOAT.md) | Competitive moat |
+| [03_PLATFORM_STRATEGY.md](./docs/strategy/03_PLATFORM_STRATEGY.md) | Platform strategy |
+| [04_MASS_CUSTOMIZATION_ARCHITECTURE.md](./docs/strategy/04_MASS_CUSTOMIZATION_ARCHITECTURE.md) | Mass customization |
+| [05_SHOPIFY_PRODUCT_ROADMAP.md](./docs/strategy/05_SHOPIFY_PRODUCT_ROADMAP.md) | Shopify roadmap |
+| [06_IMPROVEMENT_RECORDS_SPEC.md](./docs/strategy/06_IMPROVEMENT_RECORDS_SPEC.md) | Improvement records |
+| [07_REVENUE_AND_COMMERCIALIZATION.md](./docs/strategy/07_REVENUE_AND_COMMERCIALIZATION.md) | Revenue strategy |
+| [08_TACTICAL_IMPLEMENTATION_CHECKLIST.md](./docs/strategy/08_TACTICAL_IMPLEMENTATION_CHECKLIST.md) | Implementation checklist |
+| [09_IMPLEMENTATION_PLAN.md](./docs/strategy/09_IMPLEMENTATION_PLAN.md) | Implementation plan |
+| [10_PRODUCTIZATION_MASTER_TODO.md](./docs/strategy/10_PRODUCTIZATION_MASTER_TODO.md) | Master TODO |
 
-## 📊 Project Information
+---
 
-### Project Overview
-- **[README.md](./README.md)**
-  - Features and capabilities
-  - Quick start guide
-  - Project structure
-  - Example outputs
-  - **Read time:** 10 minutes
-
-### Project Structure
-- **[PROJECT_STRUCTURE.md](./PROJECT_STRUCTURE.md)**
-  - Complete directory tree with 58 source files
-  - Source code summary by module
-  - Key features overview (Cockpit, Feedback Loop, API, Notifications)
-  - Production readiness checklist
-  - **Read time:** 5 minutes
-
-### What Changed (Refactor History)
-- **[REFACTOR_SUMMARY.md](./REFACTOR_SUMMARY.md)**
-  - Evolution from dashboard to cockpit + notifications
-  - Architecture improvements
-  - File restructuring
-  - **Read time:** 10 minutes
-
-## 📝 Audit & Tracking
-
-### Data Integrity Audit
-- **[audit/data-integrity-report.md](./audit/data-integrity-report.md)**
-  - 15 issues discovered and resolved
-  - Word count, scoring, empty states, priority ranking fixes
-  - UX improvements (greeting, narrative, WoW, layout)
-  - Measurement feedback loop implementation
-  - **Read time:** 20 minutes
-
-### Element Inventory
-- **[audit/ELEMENT_INVENTORY.md](./audit/ELEMENT_INVENTORY.md)** (also at [docs/ELEMENT_INVENTORY.md](./docs/ELEMENT_INVENTORY.md))
-  - Complete component catalog
-  - Data structure definitions (SEOElements, PriorityItem, ImpactCheckIn)
-  - Testing coverage (56 files, 1,099 tests)
-  - **Read time:** 15 minutes
-
-### Content Migration Tracker
-- **[audit/pulse-content-migration.md](./audit/pulse-content-migration.md)**
-  - 12 content sections removed from Pulse tab
-  - Destination tracking for Explore, Action, AI tabs
-  - Phase completion status
-  - **Read time:** 10 minutes
-
-## 🗺️ Reading Paths
-
-### Path 1: Quick Deployment (30 minutes)
-1. QUICK_START_PRIVATE_REPO.md (5 min)
-2. PRIVATE_REPO_SETUP.md (10 min)
-3. PRIVATE_REPO_DEPLOYMENT.md (15 min)
-4. Deploy and verify
-
-### Path 2: Complete Understanding (1 hour)
-1. README.md (10 min)
-2. REFACTOR_SUMMARY.md (10 min)
-3. docs/ARCHITECTURE.md (10 min)
-4. PRIVATE_REPO_DEPLOYMENT.md (20 min)
-5. docs/NOTIFICATION_SETUP.md (10 min)
-
-### Path 3: Notifications Setup (20 minutes)
-1. README.md (10 min)
-2. docs/NOTIFICATION_SETUP.md (10 min)
-3. Configure your provider
-
-### Path 4: Integration with Existing Systems (30 minutes)
-1. docs/ARCHITECTURE.md (10 min)
-2. docs/INTEGRATION.md (10 min)
-3. docs/VISUAL_GUIDES.md (5 min)
-4. Plan integration (5 min)
-
-## 📖 By Use Case
+## Reading Paths
 
 ### "I want to deploy this right now"
-→ Start with: **QUICK_START_PRIVATE_REPO.md**
+1. [DEPLOYMENT.md](./DEPLOYMENT.md) — Full step-by-step guide
 
 ### "I need to understand the architecture"
-→ Start with: **docs/ARCHITECTURE.md**
+1. [ARCHITECTURE.md](./ARCHITECTURE.md) — System overview + directory structure
+2. [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) — Deep dive
+
+### "I need to set up OAuth"
+1. [OAUTH.md](./OAUTH.md) — Setup, endpoints, troubleshooting
 
 ### "I need to configure notifications"
-→ Start with: **docs/NOTIFICATION_SETUP.md**
+1. [docs/NOTIFICATION_SETUP.md](./docs/NOTIFICATION_SETUP.md) — Provider setup
 
-### "I'm integrating with my team's systems"
-→ Start with: **docs/INTEGRATION.md** then **PRIVATE_REPO_DEPLOYMENT.md**
+### "I want to understand the roadmap"
+1. [IMPLEMENTATION.md](./IMPLEMENTATION.md) — Strategic assessment + prioritized TODO
 
-### "I want to understand what changed"
-→ Start with: **REFACTOR_SUMMARY.md**
+---
 
-### "I need to troubleshoot issues"
-→ Check: **PRIVATE_REPO_DEPLOYMENT.md** (Troubleshooting section)
+## Quick Commands
 
-## 🚀 Quick Commands
-
-### Setup & Deploy
 ```bash
-# Initialize repository
-./setup-repo.ps1 "https://github.com/YOUR-ORG/visibility-analytics.git"
-
 # Deploy
-npm install
 npm run deploy
 
-# Verify
+# Run tests
+npm test
+
+# Live logs
+npx wrangler tail --config config/wrangler.toml
+
+# Health check
 curl https://visibility.clodo.dev/health
-```
 
-### Configure Notifications
-```bash
-# Set secrets
-wrangler secret put ANTHROPIC_API_KEY
-wrangler secret put EMAIL_API_KEY
-wrangler secret put WEBMASTER_EMAIL
-
-# Deploy with config
-npm run deploy
-```
-
-### Monitor
-```bash
-# Real-time logs
-wrangler tail
-
-# View analytics
-wrangler analytics --since 7d
+# OAuth diagnostics
+curl -H "Authorization: Bearer $ADMIN_TOKEN" \
+  https://visibility.clodo.dev/admin/oauth/diagnostics
 
 # Manual trigger
 curl -X POST https://visibility.clodo.dev/trigger \
-  -H "Authorization: Bearer YOUR_ADMIN_TOKEN"
+  -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
-
-## 📋 Checklist
-
-### Before Deployment ✓
-- [ ] Read QUICK_START_PRIVATE_REPO.md
-- [ ] Created GitHub repository (private)
-- [ ] Have Cloudflare account ready
-- [ ] API credentials prepared
 - [ ] Cloudflare API token created
 
 ### During Deployment ✓

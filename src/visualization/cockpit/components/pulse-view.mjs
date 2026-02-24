@@ -28,6 +28,7 @@ import {
   renderWeeklyMissionCard,
   renderPriorityCard,
 } from '../utils/component-renderers.mjs';
+import { buildStreakCounter, computeStreak } from './streak-counter.mjs';
 import { renderPulseLede } from './pulse-lede.mjs';
 import { renderAlertBanner } from './alert-banner.mjs';
 import { renderSiteHealthCard } from '../utils/site-health-scorer.mjs';
@@ -294,6 +295,16 @@ export function buildPulseView(d) {
     <h2 class="section-heading">
       This Week's Mission
       <span class="help-text">Focus on one task at a time — 3 per week</span>
+      ${(() => {
+        const streakData = computeStreak(
+          d.streakWeeks || [],
+          { freezeUsed: d.streakFreezeUsed || false }
+        );
+        return buildStreakCounter(streakData, {
+          completed: weekState.completed,
+          total: weeklyMissionTasks.length || 3,
+        });
+      })()}
     </h2>
     ${ranked.length === 0 ? '<div class="empty-state-card"><span class="empty-icon">🎉</span><p>No gaps found — people searching for what you offer are finding you and clicking through. Keep doing what you\'re doing.</p></div>' : ''}
     

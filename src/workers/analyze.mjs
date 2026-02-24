@@ -3,6 +3,8 @@
  * Handles /analyze endpoint
  * Runs consolidation and analysis on recently extracted data
  */
+import { TTL } from '../config/ttl.mjs';
+
 export async function handleAnalyzeRequest(request, env) {
   try {
     console.log('[Analyze] Starting analysis pipeline...');
@@ -31,7 +33,7 @@ export async function handleAnalyzeRequest(request, env) {
 
     // Store consolidated data
     await env.KV_ANALYTICS.put('latest-consolidated', JSON.stringify(consolidatedData), {
-      expirationTtl: 86400 * 7 // 7 days
+      expirationTtl: TTL.CONSOLIDATED_DATA
     });
     console.log('[Analyze] ✓ Consolidation complete');
 
@@ -97,18 +99,18 @@ export async function handleAnalyzeRequest(request, env) {
     };
 
     // Store individual results for API access
-    await env.KV_ANALYTICS.put('latest-intelligence', JSON.stringify(analysisResults.intelligence), { expirationTtl: 86400 * 7 });
-    await env.KV_ANALYTICS.put('latest-predictions', JSON.stringify(analysisResults.predictions), { expirationTtl: 86400 * 7 });
-    await env.KV_ANALYTICS.put('latest-anomalies', JSON.stringify(analysisResults.anomalies), { expirationTtl: 86400 * 7 });
-    await env.KV_ANALYTICS.put('latest-indexing', JSON.stringify(analysisResults.indexing), { expirationTtl: 86400 * 7 });
-    await env.KV_ANALYTICS.put('latest-intent-analysis', JSON.stringify(analysisResults.intentAnalysis), { expirationTtl: 86400 * 7 });
-    await env.KV_ANALYTICS.put('latest-serp-analysis', JSON.stringify(analysisResults.serpAnalysis), { expirationTtl: 86400 * 7 });
-    await env.KV_ANALYTICS.put('latest-backlinks', JSON.stringify(analysisResults.backlinks), { expirationTtl: 86400 * 7 });
-    await env.KV_ANALYTICS.put('latest-content-briefs', JSON.stringify(analysisResults.contentBriefs), { expirationTtl: 86400 * 7 });
-    await env.KV_ANALYTICS.put('latest-content-rewrites', JSON.stringify(analysisResults.contentRewrites), { expirationTtl: 86400 * 7 });
+    await env.KV_ANALYTICS.put('latest-intelligence', JSON.stringify(analysisResults.intelligence), { expirationTtl: TTL.ANALYSIS_RESULTS });
+    await env.KV_ANALYTICS.put('latest-predictions', JSON.stringify(analysisResults.predictions), { expirationTtl: TTL.ANALYSIS_RESULTS });
+    await env.KV_ANALYTICS.put('latest-anomalies', JSON.stringify(analysisResults.anomalies), { expirationTtl: TTL.ANALYSIS_RESULTS });
+    await env.KV_ANALYTICS.put('latest-indexing', JSON.stringify(analysisResults.indexing), { expirationTtl: TTL.ANALYSIS_RESULTS });
+    await env.KV_ANALYTICS.put('latest-intent-analysis', JSON.stringify(analysisResults.intentAnalysis), { expirationTtl: TTL.ANALYSIS_RESULTS });
+    await env.KV_ANALYTICS.put('latest-serp-analysis', JSON.stringify(analysisResults.serpAnalysis), { expirationTtl: TTL.ANALYSIS_RESULTS });
+    await env.KV_ANALYTICS.put('latest-backlinks', JSON.stringify(analysisResults.backlinks), { expirationTtl: TTL.ANALYSIS_RESULTS });
+    await env.KV_ANALYTICS.put('latest-content-briefs', JSON.stringify(analysisResults.contentBriefs), { expirationTtl: TTL.ANALYSIS_RESULTS });
+    await env.KV_ANALYTICS.put('latest-content-rewrites', JSON.stringify(analysisResults.contentRewrites), { expirationTtl: TTL.ANALYSIS_RESULTS });
 
     // Store full analysis for debugging
-    await env.KV_ANALYTICS.put('last-analysis', JSON.stringify(analysisData), { expirationTtl: 86400 * 7 });
+    await env.KV_ANALYTICS.put('last-analysis', JSON.stringify(analysisData), { expirationTtl: TTL.ANALYSIS_RESULTS });
 
     console.log('[Analyze] ✓ Analysis pipeline completed successfully');
 

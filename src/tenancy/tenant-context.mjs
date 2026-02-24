@@ -7,8 +7,7 @@
  *   1. Tenant identity  (siteId, domain, display name)
  *   2. Scoped storage   (KV keys prefixed with siteId)
  *   3. Credentials      (per-tenant secrets or env fallback)
- *   4. Usage metering   (AI call budgets per billing period)
- *   5. Customer config   (branding, thresholds, features, etc.)
+ *   4. Customer config   (branding, thresholds, features, etc.)
  *
  * Deployment modes:
  *   - 'saas'       → Multi-tenant: hostname → tenant lookup, shared infra
@@ -26,13 +25,11 @@
  *   // Scoped KV access:
  *   await tenant.kvPut('latest-consolidated', data);
  *   const data = await tenant.kvGet('latest-consolidated', 'json');
- *
- *   // Check AI budget:
- *   if (await tenant.canUseAI()) { ... await tenant.recordAIUsage(1); }
  */
 
 import { loadConfig, loadConfigFromEnv } from '../config/config-loader.mjs';
 import { extractDomain } from '../config/env-adapter.mjs';
+import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
 
 // ─── Deploy Mode ────────────────────────────────────────────────────────────
 
@@ -202,62 +199,6 @@ export class TenantContext {
     return this.env.PAGESPEED_API_KEY || null;
   }
 
-  // ── AI Usage Metering ─────────────────────────────────────────────
-
-  /**
-   * Get the current billing period key (YYYY-MM).
-   */
-  _usagePeriod() {
-    return new Date().toISOString().slice(0, 7); // YYYY-MM
-  }
-
-  /**
-   * Get the AI usage counter for this tenant in the current billing period.
-   */
-  async getAIUsage() {
-    const key = `usage:ai:${this._usagePeriod()}`;
-    const data = await this.kvGet(key, 'json');
-    return data || { calls: 0, tokens: 0, lastUsed: null };
-  }
-
-  /**
-   * Get the AI usage quota for this tenant (based on tier).
-   */
-  getAIQuota() {
-    const tier = this.config?.shopify?.planTier || 'growth';
-    const quotas = {
-      starter: 50,
-      growth: 500,
-      pro: 2000,
-      enterprise: Infinity,
-    };
-    return quotas[tier] || quotas.growth;
-  }
-
-  /**
-   * Check whether this tenant can make an AI call.
-   */
-  async canUseAI() {
-    const usage = await this.getAIUsage();
-    const quota = this.getAIQuota();
-    return usage.calls < quota;
-  }
-
-  /**
-   * Record an AI call for this tenant.
-   * @param {number} calls - Number of calls made (default: 1)
-   * @param {number} tokens - Approximate tokens used (optional)
-   */
-  async recordAIUsage(calls = 1, tokens = 0) {
-    const key = `usage:ai:${this._usagePeriod()}`;
-    const usage = await this.getAIUsage();
-    usage.calls += calls;
-    usage.tokens += tokens;
-    usage.lastUsed = new Date().toISOString();
-    // Store with TTL of ~35 days (covers the billing period + buffer)
-    await this.kvPut(key, JSON.stringify(usage), { expirationTtl: 86400 * 35 });
-  }
-
   // ── Branding ──────────────────────────────────────────────────────
 
   /** Get branding config for this tenant. */
@@ -267,7 +208,7 @@ export class TenantContext {
 
   /** Get the product name for this tenant. */
   getProductName() {
-    return this.config?.branding?.productName || 'Visibility Cockpit';
+    return this.config?.branding?.productName || PLATFORM_DEFAULTS.productName;
   }
 
   // ── Feature Flags ─────────────────────────────────────────────────

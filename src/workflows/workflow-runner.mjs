@@ -27,7 +27,7 @@ import { getProfile } from './profiles.mjs';
 /**
  * @typedef {Object} StepResult
  * @property {string} id           - Step ID
- * @property {'success'|'error'|'skipped'} status
+ * @property {'success'|'error'|'skipped'|'not-reached'} status
  * @property {number} durationMs   - Execution time
  * @property {*} data              - Step return value (null on error)
  * @property {string|null} error   - Error message if failed
@@ -109,6 +109,11 @@ export async function executeWorkflow(profileOrOptions, runContext) {
   const errors = [];
   let aborted = false;
 
+  // Flatten all step IDs for tracking (so unstarted ones get recorded)
+  const allStepIds = groups.flat();
+  /** @type {Set<string>} */
+  const executedStepIds = new Set();
+
   for (const group of groups) {
     if (aborted) break;
 
@@ -117,9 +122,10 @@ export async function executeWorkflow(profileOrOptions, runContext) {
       const msg = `Workflow timeout after ${timeoutMs}ms`;
       console.error(`[WorkflowRunner] ${msg}`);
       errors.push(msg);
-      // Mark remaining steps as skipped
+      // Mark current group as skipped
       for (const id of group) {
         stepResults.push({ id, status: 'skipped', durationMs: 0, data: null, error: msg });
+        executedStepIds.add(id);
       }
       break;
     }
@@ -169,6 +175,7 @@ export async function executeWorkflow(profileOrOptions, runContext) {
 
     const groupResults = await Promise.all(groupPromises);
     stepResults.push(...groupResults);
+    for (const r of groupResults) executedStepIds.add(r.id);
 
     // Check for fatal errors (abort if not continueOnError)
     const groupErrors = groupResults.filter(r => r.status === 'error');
@@ -180,14 +187,28 @@ export async function executeWorkflow(profileOrOptions, runContext) {
     }
   }
 
+  // ── Mark any steps that were never reached ────────────────────────
+  for (const stepId of allStepIds) {
+    if (!executedStepIds.has(stepId)) {
+      stepResults.push({
+        id: stepId,
+        status: 'not-reached',
+        durationMs: 0,
+        data: null,
+        error: 'Workflow ended before this step was reached',
+      });
+    }
+  }
   // ── Build result ────────────────────────────────────────────────
   const totalDurationMs = Date.now() - startTime;
   const successes = stepResults.filter(r => r.status === 'success').length;
   const failures = stepResults.filter(r => r.status === 'error').length;
+  const notReached = stepResults.filter(r => r.status === 'not-reached').length;
 
   let status = 'success';
   if (failures > 0 && successes > 0) status = 'partial';
   if (failures > 0 && successes === 0) status = 'error';
+  if (notReached > 0 && status === 'success') status = 'partial';
 
   return {
     profileId,

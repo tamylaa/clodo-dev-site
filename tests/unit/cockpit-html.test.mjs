@@ -12,6 +12,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
  */
 
 let buildCockpitHTML
+let streamCockpitHTML
 
 beforeEach(async () => {
   vi.resetModules()
@@ -19,7 +20,7 @@ beforeEach(async () => {
 
   // Mock CSS/JS to avoid pulling in massive strings
   vi.doMock('../../src/visualization/cockpit/cockpit-styles.mjs', () => ({
-    getCockpitCSS: vi.fn(() => '/* css */')
+    getCockpitCSS: vi.fn(() => '/* css */\n/* ═══ */\n/* DESIGN TOKENS */\n/* ═══ */\nbody{color:red}\n/* ═══ */\n/* PERIOD TOGGLE */\n/* ═══ */\n.rest{ok:1}')
   }))
   vi.doMock('../../src/visualization/cockpit/cockpit-scripts.mjs', () => ({
     getCockpitJS: vi.fn(() => '/* js */')
@@ -27,6 +28,7 @@ beforeEach(async () => {
 
   const mod = await import('../../src/visualization/cockpit/cockpit-html-refactored.mjs')
   buildCockpitHTML = mod.buildCockpitHTML
+  streamCockpitHTML = mod.streamCockpitHTML
 })
 
 afterEach(() => {
@@ -416,5 +418,94 @@ describe('Edge cases', () => {
   it('should handle missing content rewrites gracefully', () => {
     const html = buildCockpitHTML(makeMinimalData({ contentRewrites: null }))
     expect(html).toContain('<!DOCTYPE html>')
+  })
+})
+
+
+// ═══════════════════════════════════════════════════════════════════
+// Critical CSS — inlined above-fold CSS in <head>
+// ═══════════════════════════════════════════════════════════════════
+
+describe('Critical CSS inlining', () => {
+  it('should inline critical CSS in a <style> tag', () => {
+    const html = buildCockpitHTML(makeMinimalData())
+    expect(html).toContain('<style>')
+    expect(html).toContain('</style>')
+  })
+
+  it('should async-load full CSS via media swap technique', () => {
+    const html = buildCockpitHTML(makeMinimalData())
+    expect(html).toContain('media="print"')
+    expect(html).toContain("onload=\"this.media='all'\"")
+  })
+
+  it('should include noscript fallback for full CSS', () => {
+    const html = buildCockpitHTML(makeMinimalData())
+    expect(html).toContain('<noscript>')
+    expect(html).toContain('/cockpit.css')
+  })
+})
+
+
+// ═══════════════════════════════════════════════════════════════════
+// streamCockpitHTML — Streaming SSR
+// ═══════════════════════════════════════════════════════════════════
+
+describe('streamCockpitHTML', () => {
+  it('should return a Response object', () => {
+    const response = streamCockpitHTML(makeMinimalData())
+    expect(response).toBeInstanceOf(Response)
+  })
+
+  it('should set correct Content-Type header', () => {
+    const response = streamCockpitHTML(makeMinimalData())
+    expect(response.headers.get('Content-Type')).toMatch(/^text\/html/)
+  })
+
+  it('should accept custom headers', () => {
+    const response = streamCockpitHTML(makeMinimalData(), {
+      headers: { 'Cache-Control': 'private, max-age=300' }
+    })
+    expect(response.headers.get('Cache-Control')).toBe('private, max-age=300')
+  })
+
+  it('should stream valid HTML with all sections', async () => {
+    const response = streamCockpitHTML(makeMinimalData())
+    const html = await response.text()
+    expect(html).toContain('<!DOCTYPE html>')
+    expect(html).toContain('</html>')
+    expect(html).toContain('id="view-pulse"')
+    expect(html).toContain('id="view-action"')
+    expect(html).toContain('id="view-explore"')
+    expect(html).toContain('id="view-ai"')
+  })
+
+  it('should include critical CSS inline in streamed output', async () => {
+    const response = streamCockpitHTML(makeMinimalData())
+    const html = await response.text()
+    expect(html).toContain('<style>')
+    expect(html).toContain('media="print"')
+  })
+
+  it('should include chunk boundary comments for debugging', async () => {
+    const response = streamCockpitHTML(makeMinimalData())
+    const html = await response.text()
+    expect(html).toContain('<!-- chunk:header -->')
+    expect(html).toContain('<!-- chunk:pulse -->')
+    expect(html).toContain('<!-- chunk:action -->')
+    expect(html).toContain('<!-- chunk:explore -->')
+    expect(html).toContain('<!-- chunk:ai -->')
+  })
+
+  it('should include cockpit data script', async () => {
+    const response = streamCockpitHTML(makeMinimalData())
+    const html = await response.text()
+    expect(html).toContain('window.__cockpitData')
+  })
+
+  it('should render site domain in title', async () => {
+    const response = streamCockpitHTML(makeMinimalData())
+    const html = await response.text()
+    expect(html).toContain('example.com')
   })
 })

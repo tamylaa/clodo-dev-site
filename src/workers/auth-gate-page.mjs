@@ -11,6 +11,9 @@
  *   the moat (interpretations, not charts) without revealing competitive details.
  */
 
+import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { t } from '../i18n/index.mjs';
+
 /**
  * Escape HTML entities for safe interpolation.
  */
@@ -53,7 +56,7 @@ export function serveAuthGatePage(request, options = {}) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Visibility Cockpit \u2014 Know what changed, why it matters, what to do next</title>
+  <title>${PLATFORM_DEFAULTS.productName} \u2014 Know what changed, why it matters, what to do next</title>
   <meta name="description" content="Your search data, interpreted. Not another dashboard \u2014 an operating system for organic growth. Connect Google Search Console and get actionable insights in 30 seconds.">
   <style>
     /* \u2500\u2500 Design tokens \u2014 same as cockpit \u2500\u2500 */
@@ -207,7 +210,7 @@ export function serveAuthGatePage(request, options = {}) {
   <header class="topbar">
     <div class="topbar-left">
       <span class="logo">\u25C9</span>
-      <span class="logo-text">Visibility Cockpit</span>
+      <span class="logo-text">${PLATFORM_DEFAULTS.productName}</span>
     </div>
     <div class="topbar-right">
     </div>
@@ -244,7 +247,7 @@ export function serveAuthGatePage(request, options = {}) {
           <div class="delta up">\u2191 18%</div>
         </div>
       </div>
-      <div class="insight-so-what"><strong>The interpretation:</strong> This is a real headline from a Visibility Cockpit user. Not a chart. Not a number. A sentence that tells you what happened and why \u2014 so you know what to do without being an SEO expert.</div>
+      <div class="insight-so-what"><strong>The interpretation:</strong> This is a real headline from a ${PLATFORM_DEFAULTS.productName} user. Not a chart. Not a number. A sentence that tells you what happened and why \u2014 so you know what to do without being an SEO expert.</div>
     </div>
 
     <!-- \u2550\u2550\u2550 CTA \u2014 two paths \u2550\u2550\u2550 -->
@@ -389,7 +392,7 @@ export function serveAuthGatePage(request, options = {}) {
 
     <!-- \u2550\u2550\u2550 Footer \u2550\u2550\u2550 -->
     <div class="page-footer">
-      <p>Visibility Cockpit \u00B7 Built on Cloudflare Workers \u00B7 <a href="${workerUrl}/cockpit">Demo</a></p>
+      <p>${PLATFORM_DEFAULTS.productName} \u00B7 Built on Cloudflare Workers \u00B7 <a href="${workerUrl}/cockpit">Demo</a></p>
     </div>
   </div>
 
@@ -456,7 +459,7 @@ function serveWelcomeBackPage(workerUrl, email) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Welcome back \u2014 Visibility Cockpit</title>
+  <title>Welcome back \u2014 ${PLATFORM_DEFAULTS.productName}</title>
   <style>
     :root {
       --bg-body:#0c0f17; --bg-card:#151923; --border:#262d3d; --border-focus:#3b82f6;

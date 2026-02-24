@@ -16,7 +16,7 @@
  */
 
 // ─── Audit Logger ──────────────────────────────────────────────────────────
-
+import { TTL } from '../config/ttl.mjs';
 export class OAuthAuditLogger {
   constructor(env, siteId) {
     this.env = env;
@@ -80,7 +80,7 @@ export class OAuthAuditLogger {
     await this.kvStore.put(
       dailyKey,
       JSON.stringify(dailyLog),
-      { expirationTtl: 90 * 24 * 60 * 60 } // 90-day retention
+      { expirationTtl: TTL.REMEMBER_ME } // 90-day retention
     );
 
     // Update aggregated stats
@@ -219,7 +219,7 @@ export class OAuthAuditLogger {
     await this.kvStore.put(
       key,
       JSON.stringify(summary),
-      { expirationTtl: 90 * 24 * 60 * 60 }
+      { expirationTtl: TTL.REMEMBER_ME }
     );
   }
 

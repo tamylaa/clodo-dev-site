@@ -18,7 +18,9 @@
  *  - Cockpit (CWV health cards)
  */
 
-const PSI_API = 'https://www.googleapis.com/pagespeedonline/v5/runPagespeed';
+import { PAGESPEED_API } from '../config/api-constants.mjs';
+
+const PSI_API = PAGESPEED_API.BASE_URL;
 
 // CWV thresholds per Google's official guidelines
 const CWV_THRESHOLDS = {

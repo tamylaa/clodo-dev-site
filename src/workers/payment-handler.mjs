@@ -15,6 +15,11 @@ import {
   BASE_PRICES_USD, MIN_AMOUNTS, CURRENCY_CONFIG,
   getLocalPricing, validateCoupon, recordCouponUsage, applyCouponToAmount,
 } from './pricing-config.mjs';
+import {
+  TIERS, PERIODS, POSTPAID, ADDONS, TRIAL,
+  computePrepaidPrice, estimatePostpaidCost, computeAddonCost,
+  buildPricingSummary, migrateOldPlan,
+} from '../billing/pricing-engine.mjs';
 import { z } from 'zod';
 import { CheckoutRequestSchema, UserEmailSchema } from '../validation/schemas.mjs';
 import {
@@ -26,6 +31,9 @@ import {
   upsertSubscription as d1UpsertSubscription,
   logBillingEvent,
 } from '../database/credit-manager.mjs';
+import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { PAYMENT_URLS } from '../config/api-constants.mjs';
+import { buildBillingPage } from './billing-page-template.mjs';
 
 // ── Webhook payload validation schemas ────────────────────────────────────
 const RazorpayNotesSchema = z.object({
@@ -48,9 +56,11 @@ const StripeMetadataSchema = z.object({
 
 const CheckoutBodySchema = z.object({
   gateway: z.enum(['razorpay', 'stripe']).default('razorpay'),
-  purchaseType: z.enum(['trial', 'base', 'credits']),
+  purchaseType: z.enum(['trial', 'base', 'tier', 'credits']),
   period: z.string().optional(),
   pack: z.string().optional(),
+  tier: z.string().optional(),
+  addons: z.array(z.string()).optional(),
   coupon: z.string().optional(),
 });
 // 3. RAZORPAY GATEWAY (Order-based — no Plan ID needed)
@@ -64,7 +74,7 @@ async function createRazorpayOrder(env, { email, purchaseType, itemId, period, a
   const auth = btoa(`${keyId}:${keySecret}`);
   const receipt = `${purchaseType}_${Date.now().toString(36)}`;
 
-  const resp = await fetch('https://api.razorpay.com/v1/orders', {
+  const resp = await fetch(`${PAYMENT_URLS.RAZORPAY_API}/orders`, {
     method: 'POST',
     headers: { 'Authorization': `Basic ${auth}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -203,7 +213,7 @@ async function createStripeCheckout(env, { email, amount, currency, name, descri
     ...Object.entries(metadata).map(([k, v]) => `metadata[${k}]=${encodeURIComponent(v)}`),
   ].join('&');
 
-  const resp = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+  const resp = await fetch(`${PAYMENT_URLS.STRIPE_API}/checkout/sessions`, {
     method: 'POST',
     headers: { 'Authorization': `Bearer ${stripeKey}`, 'Content-Type': 'application/x-www-form-urlencoded' },
     body,
@@ -593,7 +603,7 @@ async function handleCheckout(request, env, tenant) {
   if (!bodyResult.success) {
     return jsonResp({ error: 'Invalid checkout request', details: bodyResult.error.flatten().fieldErrors }, 400);
   }
-  const { gateway, purchaseType, period, pack, coupon } = bodyResult.data;
+  const { gateway, purchaseType, period, pack, tier, addons, coupon } = bodyResult.data;
   const countryCode = detectCountry(request);
   const pricing = await getLocalPricing(env, countryCode);
   const currency = pricing.currency;
@@ -613,7 +623,22 @@ async function handleCheckout(request, env, tenant) {
     const sub = await getSubscription(env, email);
     if (sub?.trialUsed && !coupon) return jsonResp({ error: 'Trial already used. Choose a plan instead.' }, 400);
 
+  } else if (purchaseType === 'tier') {
+    // New tier-based purchase: starter/growth/pro × monthly/quarterly/annual
+    const selectedTier = tier || 'starter';
+    const selectedPeriod = period || 'monthly';
+    const tierPricing = pricing.tiers?.[selectedTier]?.prices?.[selectedPeriod];
+    if (!tierPricing) return jsonResp({ error: `Invalid tier '${selectedTier}' or period '${selectedPeriod}'` }, 400);
+    if (selectedTier === 'free') return jsonResp({ error: 'Free tier does not require payment' }, 400);
+
+    amount = tierPricing.amount;
+    durationDays = tierPricing.days;
+    const tierName = pricing.tiers[selectedTier].name || selectedTier;
+    itemName = `${tierName} (${selectedPeriod})`;
+    itemDesc = `${tierPricing.months} month${tierPricing.months > 1 ? 's' : ''} ${tierName} access`;
+
   } else if (purchaseType === 'base') {
+    // Legacy base plan purchase (backward compat)
     const periodConfig = PLANS.base.periods[period || 'monthly'];
     if (!periodConfig) return jsonResp({ error: 'Invalid period' }, 400);
     const pp = pricing.periods[period || 'monthly'];
@@ -632,7 +657,7 @@ async function handleCheckout(request, env, tenant) {
     itemDesc = `${cpack.credits} AI credits`;
 
   } else {
-    return jsonResp({ error: 'Invalid purchaseType. Use: trial, base, or credits' }, 400);
+    return jsonResp({ error: 'Invalid purchaseType. Use: trial, tier, base, or credits' }, 400);
   }
 
   // Apply coupon
@@ -662,6 +687,7 @@ async function handleCheckout(request, env, tenant) {
   metadata = {
     user_email: email,
     purchase_type: purchaseType,
+    tier: tier || '',
     period: period || '',
     duration_days: String(durationDays),
     credits: String(credits),
@@ -670,7 +696,7 @@ async function handleCheckout(request, env, tenant) {
 
   try {
     if (gateway === 'razorpay') {
-      const order = await createRazorpayOrder(env, { email, purchaseType, itemId: period || pack, period, amount, currency, couponCode: coupon?.toUpperCase(), durationDays, credits });
+      const order = await createRazorpayOrder(env, { email, purchaseType, itemId: tier || period || pack, period, amount, currency, couponCode: coupon?.toUpperCase(), durationDays, credits });
       return jsonResp({
         gateway: 'razorpay',
         orderId: order.id,
@@ -680,7 +706,7 @@ async function handleCheckout(request, env, tenant) {
         name: itemName,
         description: itemDesc,
         email,
-        purchaseType, period, credits, durationDays,
+        purchaseType, tier, period, credits, durationDays,
       });
     } else {
       const session = await createStripeCheckout(env, { email, amount, currency: currency.toLowerCase(), name: itemName, description: itemDesc, metadata, returnUrl });
@@ -737,7 +763,7 @@ async function handlePortal(request, env, tenant) {
   if (!stripeKey) return jsonResp({ error: 'Stripe not configured' }, 500);
 
   const returnUrl = `${new URL(request.url).origin}/my/billing`;
-  const resp = await fetch('https://api.stripe.com/v1/billing_portal/sessions', {
+  const resp = await fetch(`${PAYMENT_URLS.STRIPE_API}/billing_portal/sessions`, {
     method: 'POST',
     headers: { 'Authorization': `Bearer ${stripeKey}`, 'Content-Type': 'application/x-www-form-urlencoded' },
     body: `customer=${sub.customerId}&return_url=${encodeURIComponent(returnUrl)}`,
@@ -781,6 +807,9 @@ async function handleBillingStatus(request, env, tenant) {
   const ss = await checkSubscriptionStatus(env, email);
   const creds = await getCredits(env, email);
 
+  // Map current plan to new tier model
+  const migrated = migrateOldPlan(ss.plan, ss.period || 'monthly');
+
   return jsonResp({
     email,
     plan: ss.plan,
@@ -797,475 +826,51 @@ async function handleBillingStatus(request, env, tenant) {
       lastTopUp: creds?.lastTopUp || null,
     },
     trialUsed: ss.subscription?.trialUsed || false,
+    // New tier model overlay
+    tier: {
+      id: migrated.tier,
+      name: TIERS[migrated.tier]?.name || 'Explorer',
+      billingModel: migrated.billingModel,
+      limits: TIERS[migrated.tier]?.limits || TIERS.free.limits,
+    },
   });
 }
 
 
-// =====================================================================
-// 8. BILLING PAGE HTML
-// =====================================================================
+/**
+ * GET /api/billing/tiers — Return available tiers, add-ons, and pricing.
+ * Used by the billing page to render the new tier-based pricing UI.
+ */
+async function handleTierInfo(request, env, tenant) {
+  const tiers = Object.entries(TIERS).map(([id, t]) => ({
+    id,
+    name: t.name,
+    tagline: t.tagline,
+    monthlyUSD: t.monthlyUSD,
+    badge: t.badge || null,
+    limits: t.limits,
+    prepaid: {
+      monthly:   computePrepaidPrice(id, 'monthly'),
+      quarterly: computePrepaidPrice(id, 'quarterly'),
+      annual:    computePrepaidPrice(id, 'annual'),
+    },
+  }));
 
-function buildBillingPage({ workerUrl, email, pricing, gateways, subStatus, siteUrl, paymentResult }) {
-  const isActive = subStatus.active;
-  const isExpired = subStatus.expired;
-  const sub = subStatus.subscription;
-  const credits = subStatus.credits || 0;
-  const remainingDays = subStatus.remainingDays || 0;
-  const sp = siteUrl ? `?site=${encodeURIComponent(siteUrl)}` : '';
+  const postpaid = {
+    baseFees: POSTPAID.baseFee,
+    unitPrices: POSTPAID.unitPrices,
+    spendCaps: POSTPAID.spendCaps,
+  };
 
-  const currency = pricing.currency;
-  const periods = pricing.periods;
-  const trialPrice = pricing.trial;
-  const currSym = pricing.currencyConfig?.symbol || '$';
+  const addons = {
+    integrations: Object.values(ADDONS.integrations),
+    features: Object.values(ADDONS.features),
+    bundles: Object.values(ADDONS.bundles),
+  };
 
-  const trialUsed = sub?.trialUsed || false;
+  const trial = TRIAL;
 
-  // FX info line (only for non-USD)
-  const fxInfoHtml = pricing.fxRate !== 1 ? `
-    <div style="font-size:.7rem;color:var(--dim);margin-bottom:1rem;text-align:center;">
-      Prices in ${currency} &bull; 1 USD = ${pricing.fxRate.toFixed(2)} ${currency} (live rate) &bull; PPP-adjusted for local affordability
-    </div>` : '';
-
-  // Payment result banner
-  const bannerHtml = paymentResult === 'success'
-    ? '<div class="banner success">&#x2705; Payment successful! Your access is now active.</div>'
-    : paymentResult === 'cancelled'
-    ? '<div class="banner warn">Payment was cancelled. You can try again anytime.</div>'
-    : '';
-
-  // Current status card
-  const statusHtml = isActive ? `
-    <div class="status-card active">
-      <div class="status-header">
-        <span class="badge badge-active">${esc(sub.plan === 'trial' ? 'TRIAL' : 'ACTIVE')}</span>
-        <span class="status-plan">${esc(sub.plan === 'trial' ? '14-Day Trial' : 'Cockpit Pro')}${sub.period ? ` (${esc(sub.period)})` : ''}</span>
-      </div>
-      <div class="status-grid">
-        <div class="stat"><span class="stat-label">Remaining</span><span class="stat-value">${remainingDays} day${remainingDays !== 1 ? 's' : ''}</span></div>
-        <div class="stat"><span class="stat-label">AI Credits</span><span class="stat-value">${credits}</span></div>
-        <div class="stat"><span class="stat-label">Expires</span><span class="stat-value">${sub.expiresAt ? new Date(sub.expiresAt).toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' }) : '-'}</span></div>
-        <div class="stat"><span class="stat-label">Paid via</span><span class="stat-value" style="text-transform:capitalize">${esc(sub.gateway || '-')}</span></div>
-      </div>
-    </div>` :
-    isExpired ? `
-    <div class="status-card expired">
-      <div class="status-header">
-        <span class="badge badge-expired">EXPIRED</span>
-        <span class="status-plan">Access expired ${new Date(subStatus.expiredAt).toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' })}</span>
-      </div>
-      <div class="status-grid">
-        <div class="stat"><span class="stat-label">AI Credits</span><span class="stat-value">${credits} (saved)</span></div>
-      </div>
-    </div>` : `
-    <div class="status-card free">
-      <div class="status-header">
-        <span class="badge badge-free">FREE</span>
-        <span class="status-plan">No active plan</span>
-      </div>
-      ${credits > 0 ? `<div class="status-grid"><div class="stat"><span class="stat-label">AI Credits</span><span class="stat-value">${credits} (saved)</span></div></div>` : ''}
-    </div>`;
-
-  // Currency toggle
-  const otherCurrency = currency === 'INR' ? 'USD' : 'INR';
-
-  // Plan cards
-  const planCardsHtml = `
-    ${!trialUsed ? `
-    <div class="plan-card trial-card" onclick="selectPlan('trial')">
-      <div class="card-badge trial-badge">START HERE</div>
-      <h3>14-Day Trial</h3>
-      <div class="card-price">${esc(trialPrice.display)}</div>
-      <ul class="card-features">
-        <li>Full cockpit access</li>
-        <li>Your own GSC data</li>
-        <li>20 AI credits included</li>
-        <li>No commitment</li>
-      </ul>
-      <div class="card-note">Coupon? Enter below for a discount</div>
-    </div>` : ''}
-    <div class="plan-card${!trialUsed ? '' : ' first'}" onclick="selectPlan('base','monthly')">
-      <h3>Monthly</h3>
-      <div class="card-price">${esc(periods.monthly.display)}<small>/mo</small></div>
-      <ul class="card-features">
-        <li>All cockpit features</li>
-        <li>Daily data refresh</li>
-        <li>Cancel anytime</li>
-      </ul>
-    </div>
-    <div class="plan-card" onclick="selectPlan('base','quarterly')">
-      <div class="card-badge save-badge">SAVE ${periods.quarterly.savedPercent}</div>
-      <h3>Quarterly</h3>
-      <div class="card-price">${esc(periods.quarterly.display)}<small>/3mo</small></div>
-      <div class="card-per-mo">${esc(periods.quarterly.perMonth)}</div>
-      <ul class="card-features">
-        <li>All cockpit features</li>
-        <li>Daily data refresh</li>
-        <li>3-month commitment</li>
-      </ul>
-    </div>
-    <div class="plan-card recommended" onclick="selectPlan('base','annual')">
-      <div class="card-badge rec-badge">SAVE ${periods.annual.savedPercent}</div>
-      <h3>Annual</h3>
-      <div class="card-price">${esc(periods.annual.display)}<small>/yr</small></div>
-      <div class="card-per-mo">${esc(periods.annual.perMonth)}</div>
-      <ul class="card-features">
-        <li>All cockpit features</li>
-        <li>Daily data refresh</li>
-        <li>Best value &mdash; biggest savings</li>
-      </ul>
-    </div>`;
-
-  // Credit pack cards
-  const creditCardsHtml = Object.entries(pricing.creditPacks).map(([key, cp]) => {
-    const pp = cp.pricing;
-    return `
-    <div class="credit-card${cp.badge === 'BEST VALUE' ? ' recommended' : ''}" onclick="buyCredits('${cp.id}')">
-      ${cp.badge ? `<div class="card-badge ${cp.badge === 'BEST VALUE' ? 'rec-badge' : 'save-badge'}">${cp.badge}</div>` : ''}
-      <div class="credit-amount">${cp.credits}</div>
-      <div class="credit-label">credits</div>
-      <div class="credit-price">${esc(pp.display)}</div>
-      <div class="credit-per">${esc(cp.perCredit)}/credit</div>
-    </div>`;
-  }).join('');
-
-  // Gateway section
-  const gatewayHtml = gateways.map(g => `
-    <label class="gw-option${g.recommended ? ' recommended' : ''}" data-gw="${g.id}">
-      <input type="radio" name="gateway" value="${g.id}" ${g.recommended ? 'checked' : ''}>
-      <span class="gw-icon">${g.icon}</span>
-      <div><div class="gw-name">${esc(g.name)}</div><div class="gw-desc">${esc(g.desc)}</div></div>
-    </label>`).join('');
-
-  // What credits buy
-  const creditCostsHtml = Object.entries(CREDIT_COSTS).map(([op, cost]) => {
-    const label = op.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-    return `<div class="cost-row"><span>${esc(label)}</span><span class="cost-val">${cost} credit${cost > 1 ? 's' : ''}</span></div>`;
-  }).join('');
-
-  return `<!DOCTYPE html><html lang="en" data-theme="dark"><head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Billing &mdash; Visibility Cockpit</title>
-<style>
-:root{--bg:#0f172a;--card:#1e293b;--card2:#283548;--border:#334155;--text:#e2e8f0;--muted:#94a3b8;--dim:#64748b;--accent:#3b82f6;--glow:rgba(59,130,246,.2);--success:#10b981;--warn:#f59e0b;--danger:#ef4444;--purple:#8b5cf6;--gradient:linear-gradient(135deg,#3b82f6,#8b5cf6);}
-*{margin:0;padding:0;box-sizing:border-box}
-body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
-
-/* Topbar */
-.topbar{background:var(--card);border-bottom:1px solid var(--border);padding:0 1.5rem;height:52px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100}
-.topbar-left{display:flex;align-items:center;gap:.6rem}
-.logo{font-size:1.25rem;color:var(--accent)}.logo-text{font-weight:700;font-size:1rem}
-.topbar-nav{display:flex;gap:1rem}
-.topbar-nav a{color:var(--muted);text-decoration:none;font-size:.85rem;transition:color .2s}
-.topbar-nav a:hover{color:var(--text)}.topbar-nav a.active{color:var(--accent);font-weight:600}
-
-/* Layout */
-.container{max-width:800px;margin:0 auto;padding:2rem 1.5rem 4rem}
-h1{font-size:1.5rem;font-weight:700;margin-bottom:.3rem}
-.subtitle{color:var(--muted);font-size:.9rem;margin-bottom:1.75rem}
-.section-title{font-size:1.1rem;font-weight:600;margin:2rem 0 .75rem;display:flex;align-items:center;gap:.5rem}
-.back-link{display:inline-flex;align-items:center;gap:.35rem;color:var(--muted);text-decoration:none;font-size:.85rem;margin-bottom:1.5rem}
-.back-link:hover{color:var(--text)}
-
-/* Banners */
-.banner{padding:.85rem 1.1rem;border-radius:10px;font-size:.9rem;margin-bottom:1.25rem}
-.banner.success{background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.2);color:var(--success)}
-.banner.warn{background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.2);color:var(--warn)}
-
-/* Status card */
-.status-card{background:var(--card);border-radius:14px;padding:1.25rem 1.5rem;margin-bottom:1.5rem}
-.status-card.active{border:1px solid var(--success)}.status-card.expired{border:1px solid var(--warn)}.status-card.free{border:1px solid var(--border)}
-.status-header{display:flex;align-items:center;gap:.75rem;margin-bottom:.75rem}
-.badge{padding:.2rem .6rem;border-radius:5px;font-size:.65rem;font-weight:700;letter-spacing:.5px}
-.badge-active{background:rgba(16,185,129,.15);color:var(--success)}.badge-expired{background:rgba(245,158,11,.15);color:var(--warn)}.badge-free{background:rgba(148,163,184,.1);color:var(--muted)}
-.status-plan{font-weight:600;font-size:.95rem}
-.status-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:.6rem}
-.stat{display:flex;flex-direction:column;gap:.15rem}
-.stat-label{font-size:.65rem;text-transform:uppercase;letter-spacing:.5px;color:var(--dim)}
-.stat-value{font-size:.9rem;font-weight:500}
-
-/* Plan cards */
-.plan-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:1rem;margin-bottom:1.5rem}
-@media(max-width:600px){.plan-grid{grid-template-columns:1fr 1fr}}
-.plan-card{background:var(--card);border:2px solid var(--border);border-radius:14px;padding:1.25rem;cursor:pointer;transition:all .2s;position:relative;text-align:center}
-.plan-card:hover,.plan-card.selected{border-color:var(--accent);box-shadow:0 0 24px var(--glow)}
-.plan-card.recommended{border-color:var(--purple)}
-.plan-card.recommended:hover,.plan-card.recommended.selected{border-color:var(--accent)}
-.plan-card h3{font-size:.95rem;margin-bottom:.5rem;font-weight:600}
-.card-price{font-size:1.75rem;font-weight:800;margin-bottom:.15rem}
-.card-price small{font-size:.8rem;font-weight:400;color:var(--muted)}
-.card-per-mo{font-size:.8rem;color:var(--success);font-weight:500;margin-bottom:.5rem}
-.card-features{list-style:none;text-align:left;margin-top:.75rem}
-.card-features li{font-size:.78rem;color:var(--muted);padding:.2rem 0;display:flex;gap:.4rem}
-.card-features li::before{content:'\\2713';color:var(--success);font-weight:700;flex-shrink:0}
-.card-note{font-size:.7rem;color:var(--dim);margin-top:.5rem;font-style:italic}
-.card-badge{position:absolute;top:-.55rem;right:.75rem;font-size:.6rem;font-weight:700;letter-spacing:.5px;padding:.15rem .5rem;border-radius:4px}
-.trial-badge{background:var(--accent);color:#fff}.save-badge{background:var(--success);color:#fff}.rec-badge{background:var(--purple);color:#fff}
-
-/* Credit cards */
-.credit-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin-bottom:1.5rem}
-@media(max-width:600px){.credit-grid{grid-template-columns:1fr 1fr 1fr}}
-.credit-card{background:var(--card);border:2px solid var(--border);border-radius:14px;padding:1.25rem .75rem;text-align:center;cursor:pointer;transition:all .2s;position:relative}
-.credit-card:hover{border-color:var(--accent);box-shadow:0 0 20px var(--glow)}
-.credit-card.recommended{border-color:var(--purple)}
-.credit-amount{font-size:2rem;font-weight:800;color:var(--accent)}
-.credit-label{font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:.5rem}
-.credit-price{font-size:1.1rem;font-weight:700;margin-bottom:.15rem}
-.credit-per{font-size:.7rem;color:var(--dim)}
-
-/* Credit costs table */
-.costs-table{display:grid;grid-template-columns:1fr auto;gap:.2rem .75rem;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:1rem 1.25rem;margin:1rem 0 1.5rem;font-size:.8rem}
-.cost-row{display:contents}.cost-row span:first-child{color:var(--muted)}.cost-val{color:var(--accent);font-weight:600;text-align:right}
-
-/* Coupon */
-.coupon-row{display:flex;gap:.5rem;margin-bottom:1.5rem}
-.coupon-input{flex:1;background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:.6rem .85rem;color:var(--text);font-size:.85rem;font-family:inherit;text-transform:uppercase;letter-spacing:1px}
-.coupon-input::placeholder{text-transform:none;letter-spacing:0}
-.coupon-input:focus{outline:none;border-color:var(--accent)}
-.coupon-result{font-size:.8rem;margin-bottom:1rem;padding:.5rem .85rem;border-radius:6px}
-.coupon-result.valid{background:rgba(16,185,129,.1);color:var(--success)}
-.coupon-result.invalid{background:rgba(239,68,68,.1);color:var(--danger)}
-
-/* Gateway */
-.gw-options{display:flex;gap:.75rem;flex-wrap:wrap;margin-bottom:1.5rem}
-.gw-option{display:flex;align-items:center;gap:.65rem;padding:.85rem 1rem;background:var(--card);border:2px solid var(--border);border-radius:10px;cursor:pointer;flex:1;min-width:200px;transition:all .2s}
-.gw-option:hover,.gw-option.recommended{border-color:var(--accent)}
-.gw-option input{accent-color:var(--accent)}
-.gw-icon{font-size:1.5rem}.gw-name{font-weight:600;font-size:.85rem}.gw-desc{font-size:.7rem;color:var(--dim)}
-
-/* Buttons */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;padding:.7rem 1.5rem;border-radius:10px;font-size:.9rem;font-weight:600;cursor:pointer;transition:all .2s;border:none;font-family:inherit}
-.btn:disabled{opacity:.5;cursor:not-allowed}
-.btn-gradient{background:var(--gradient);color:#fff;width:100%;padding:.85rem}.btn-gradient:hover:not(:disabled){box-shadow:0 5px 25px var(--glow);transform:translateY(-1px)}
-.btn-outline{background:transparent;color:var(--accent);border:1px solid var(--accent);padding:.55rem 1rem;font-size:.8rem}
-.btn-outline:hover{background:rgba(59,130,246,.1)}
-
-/* Currency toggle */
-.currency-toggle{display:flex;gap:.5rem;align-items:center;margin-bottom:1.25rem;font-size:.8rem}
-.currency-toggle label{display:flex;align-items:center;gap:.25rem;color:var(--muted);cursor:pointer}
-.currency-toggle input{accent-color:var(--accent)}
-
-/* Loading */
-.overlay{display:none;position:fixed;inset:0;background:rgba(15,23,42,.85);z-index:1000;align-items:center;justify-content:center;flex-direction:column;gap:1rem}
-.overlay.show{display:flex}
-.spinner{width:40px;height:40px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite}
-@keyframes spin{to{transform:rotate(360deg)}}
-.overlay-text{color:var(--muted);font-size:.85rem}
-
-.secure-note{display:flex;align-items:center;gap:.5rem;color:var(--dim);font-size:.75rem;margin-top:.75rem;justify-content:center}
-</style>
-</head><body>
-
-<header class="topbar">
-  <div class="topbar-left"><span class="logo">&#x25C9;</span><span class="logo-text">Visibility Cockpit</span></div>
-  <nav class="topbar-nav">
-    <a href="${workerUrl}/my${sp}">Cockpit</a>
-    <a href="${workerUrl}/my/settings${sp}">Settings</a>
-    <a href="${workerUrl}/my/billing${sp}" class="active">Billing</a>
-  </nav>
-</header>
-
-<div class="container">
-  <a href="${workerUrl}/my${sp}" class="back-link">&larr; Back to Cockpit</a>
-
-  ${bannerHtml}
-
-  <h1>Billing &amp; Access</h1>
-  <p class="subtitle">Simple pay-as-you-go pricing. No surprises, no lock-in.</p>
-
-  ${statusHtml}
-
-  <!-- ═══ COCKPIT ACCESS ═══ -->
-  <div class="section-title">&#x1F680; Cockpit Access</div>
-  <p style="color:var(--muted);font-size:.85rem;margin-bottom:1rem">
-    ${isActive ? 'Extend your access or switch plans. Time stacks &mdash; buy again to extend.'
-     : isExpired ? 'Your access expired. Reactivate below to pick up where you left off.'
-     : 'Get started with a trial or pick a plan. Your AI credits are saved even if access expires.'}
-  </p>
-
-  <div class="currency-toggle">
-    <span style="color:var(--dim)">Currency: <strong style="color:var(--text)">${currency}</strong></span>
-    ${pricing.fxRate !== 1 ? `<span style="color:var(--dim);">&bull; live rate: 1 USD = ${pricing.fxRate.toFixed(2)} ${currency}</span>` : ''}
-  </div>
-  ${fxInfoHtml}
-
-  <div class="plan-grid" id="plan-grid">
-    ${planCardsHtml}
-  </div>
-
-  <!-- Coupon -->
-  <div class="coupon-row">
-    <input class="coupon-input" id="coupon-input" type="text" placeholder="Have a coupon code?" maxlength="20">
-    <button class="btn btn-outline" onclick="applyCoupon()">Apply</button>
-  </div>
-  <div id="coupon-result"></div>
-
-  <!-- ═══ AI CREDITS ═══ -->
-  <div class="section-title">&#x1F9E0; AI Credits <span style="font-size:.75rem;color:var(--dim);font-weight:400">&mdash; you have <strong style="color:var(--accent)">${credits}</strong> credits</span></div>
-  <p style="color:var(--muted);font-size:.85rem;margin-bottom:1rem">
-    Credits power AI features: chat, content rewrites, forecasts. Buy what you need. Credits never expire.
-  </p>
-
-  <div class="credit-grid" id="credit-grid">
-    ${creditCardsHtml}
-  </div>
-
-  <!-- What credits cost -->
-  <details style="margin-bottom:1rem">
-    <summary style="color:var(--muted);font-size:.8rem;cursor:pointer">What do credits cost per operation?</summary>
-    <div class="costs-table">${creditCostsHtml}</div>
-  </details>
-
-  <!-- ═══ PAY ═══ -->
-  <div class="section-title" id="pay-section">&#x1F4B3; Pay with</div>
-  <div class="gw-options">${gatewayHtml}</div>
-
-  <button class="btn btn-gradient" id="pay-btn" onclick="pay()" disabled>
-    Select a plan or credit pack above
-  </button>
-
-  <div class="secure-note">&#x1F512; Payments processed securely. We never store card details.</div>
-</div>
-
-<div class="overlay" id="overlay">
-  <div class="spinner"></div>
-  <div class="overlay-text" id="overlay-text">Preparing checkout...</div>
-</div>
-
-<script>
-var state = {
-  purchaseType: null,  // 'trial' | 'base' | 'credits'
-  period: null,        // 'monthly' | 'quarterly' | 'annual'
-  pack: null,          // 'starter' | 'growth' | 'pro'
-  coupon: null,
-};
-
-function selectPlan(type, period) {
-  state.purchaseType = type;
-  state.period = period || null;
-  state.pack = null;
-  // Visual selection
-  document.querySelectorAll('.plan-card').forEach(function(el) { el.classList.remove('selected'); });
-  document.querySelectorAll('.credit-card').forEach(function(el) { el.classList.remove('selected'); });
-  event.currentTarget.classList.add('selected');
-  updatePayButton();
-}
-
-function buyCredits(packId) {
-  state.purchaseType = 'credits';
-  state.pack = packId;
-  state.period = null;
-  document.querySelectorAll('.plan-card').forEach(function(el) { el.classList.remove('selected'); });
-  document.querySelectorAll('.credit-card').forEach(function(el) { el.classList.remove('selected'); });
-  event.currentTarget.classList.add('selected');
-  updatePayButton();
-}
-
-function updatePayButton() {
-  var btn = document.getElementById('pay-btn');
-  btn.disabled = false;
-  if (state.purchaseType === 'trial') btn.textContent = 'Start Trial ${esc(trialPrice.display)}';
-  else if (state.purchaseType === 'base') btn.textContent = 'Subscribe ' + (state.period || 'monthly');
-  else if (state.purchaseType === 'credits') btn.textContent = 'Buy ' + state.pack + ' credits';
-  // Scroll to payment section
-  document.getElementById('pay-section').scrollIntoView({ behavior: 'smooth', block: 'center' });
-}
-
-async function applyCoupon() {
-  var code = document.getElementById('coupon-input').value.trim();
-  if (!code) return;
-  var el = document.getElementById('coupon-result');
-  try {
-    var resp = await fetch('${workerUrl}/my/billing/coupon', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code: code, purchaseType: state.purchaseType || 'base', period: state.period })
-    });
-    var data = await resp.json();
-    if (data.valid) {
-      state.coupon = code.toUpperCase();
-      el.className = 'coupon-result valid';
-      el.textContent = '\\u2713 ' + data.description + ' \\u2014 ' + data.effect;
-    } else {
-      state.coupon = null;
-      el.className = 'coupon-result invalid';
-      el.textContent = data.error;
-    }
-  } catch (e) {
-    el.className = 'coupon-result invalid';
-    el.textContent = 'Error validating coupon';
-  }
-}
-
-async function pay() {
-  if (!state.purchaseType) return;
-  var gateway = document.querySelector('input[name=gateway]:checked')?.value || 'razorpay';
-  var overlay = document.getElementById('overlay');
-  overlay.classList.add('show');
-  document.getElementById('overlay-text').textContent = 'Creating payment...';
-
-  try {
-    var resp = await fetch('${workerUrl}/my/billing/checkout', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        gateway: gateway,
-        purchaseType: state.purchaseType,
-        period: state.period,
-        pack: state.pack,
-        coupon: state.coupon
-      })
-    });
-    if (!resp.ok) { var e = await resp.json(); throw new Error(e.error || 'Checkout failed'); }
-    var data = await resp.json();
-
-    // Coupon gave 100% off — already fulfilled
-    if (data.fulfilled) { window.location.href = '${workerUrl}/my/billing?payment=success'; return; }
-
-    if (data.gateway === 'stripe' && data.checkoutUrl) {
-      window.location.href = data.checkoutUrl;
-    } else if (data.gateway === 'razorpay') {
-      openRazorpay(data);
-    }
-  } catch (e) { overlay.classList.remove('show'); alert(e.message); }
-}
-
-function openRazorpay(data) {
-  var overlay = document.getElementById('overlay');
-  function launch() {
-    overlay.classList.remove('show');
-    var rzp = new Razorpay({
-      key: data.keyId, order_id: data.orderId, amount: data.amount, currency: data.currency,
-      name: data.name, description: data.description,
-      prefill: { email: data.email },
-      theme: { color: '#3b82f6' },
-      handler: function(response) {
-        overlay.classList.add('show');
-        document.getElementById('overlay-text').textContent = 'Verifying payment...';
-        fetch('${workerUrl}/my/billing/verify', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            razorpay_order_id: response.razorpay_order_id,
-            razorpay_payment_id: response.razorpay_payment_id,
-            razorpay_signature: response.razorpay_signature,
-            purchaseType: data.purchaseType,
-            period: data.period,
-            credits: data.credits,
-            durationDays: data.durationDays,
-            coupon: state.coupon
-          })
-        }).then(function(r) { return r.json(); }).then(function(res) {
-          if (res.verified) { window.location.href = '${workerUrl}/my/billing?payment=success'; }
-          else { alert('Verification failed. If you were charged, contact support.'); overlay.classList.remove('show'); }
-        }).catch(function(e) { alert(e.message); overlay.classList.remove('show'); });
-      },
-      modal: { ondismiss: function() { overlay.classList.remove('show'); } }
-    });
-    rzp.open();
-  }
-  if (typeof Razorpay === 'undefined') {
-    var s = document.createElement('script'); s.src = 'https://checkout.razorpay.com/v1/checkout.js'; s.onload = launch; document.body.appendChild(s);
-  } else { launch(); }
-}
-</script>
-</body></html>`;
+  return jsonResp({ tiers, postpaid, addons, trial });
 }
 
 
@@ -1296,6 +901,8 @@ export {
   CREDIT_PACKS,
   CREDIT_COSTS,
   INTEGRATIONS,
+  TIERS,
+  ADDONS,
   handleBillingPage,
   handleCheckout,
   handlePaymentVerify,
@@ -1304,6 +911,7 @@ export {
   handleStripeWebhook,
   handleRazorpayWebhook,
   handleBillingStatus,
+  handleTierInfo,
   checkSubscriptionStatus,
   getCredits,
   consumeCredits,

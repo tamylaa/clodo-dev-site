@@ -15,6 +15,7 @@
  */
 
 import { TokenManager } from './token-manager.mjs';
+import { TTL } from '../config/ttl.mjs';
 import {
   initiateOAuth as initiateOAuthFlow,
   handleOAuthCallback as processOAuthCallback,
@@ -122,7 +123,7 @@ export class OAuthIntegration {
     await (this.env.KV_SESSIONS || this.env.KV_ANALYTICS).put(
       stateKey,
       stateJson,
-      { expirationTtl: 600 }
+      { expirationTtl: TTL.OAUTH_STATE }
     );
 
     return { authUrl: url, state, provider };

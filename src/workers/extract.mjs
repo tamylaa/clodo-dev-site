@@ -7,6 +7,7 @@ import { extractGoogleSearchConsole } from '../extractors/gsc.mjs';
 import { extractBingWebmaster } from '../extractors/bing.mjs';
 import { extractCloudflareAnalytics } from '../extractors/cloudflare.mjs';
 import { extractShopifyData } from '../extractors/shopify.mjs';
+import { TTL } from '../config/ttl.mjs';
 
 export async function extractData(env, options = {}, tenant = null) {
   const results = {};
@@ -97,7 +98,7 @@ async function storeRawDataToR2(r2Bucket, results, timestamp, tenant = null) {
                   position: day.position || 0,
                   extractedAt: timestamp
                 }),
-                { httpMetadata: { contentType: 'application/json', cacheControl: 'max-age=86400' } }
+                { httpMetadata: { contentType: 'application/json', cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}` } }
               )
             )
           );
@@ -120,7 +121,7 @@ async function storeRawDataToR2(r2Bucket, results, timestamp, tenant = null) {
         await r2Put(
           `gsc/daily/${dateKey}.json`,
           JSON.stringify(gscMetrics),
-          { httpMetadata: { contentType: 'application/json', cacheControl: 'max-age=86400' } }
+          { httpMetadata: { contentType: 'application/json', cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}` } }
         );
       }
 
@@ -138,7 +139,7 @@ async function storeRawDataToR2(r2Bucket, results, timestamp, tenant = null) {
           {
             httpMetadata: {
               contentType: 'application/json',
-              cacheControl: 'max-age=86400' // 24 hours
+              cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}` // 24 hours
             }
           }
         );
@@ -158,7 +159,7 @@ async function storeRawDataToR2(r2Bucket, results, timestamp, tenant = null) {
           {
             httpMetadata: {
               contentType: 'application/json',
-              cacheControl: 'max-age=86400'
+              cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}`
             }
           }
         );
@@ -179,7 +180,7 @@ async function storeRawDataToR2(r2Bucket, results, timestamp, tenant = null) {
           await r2Put(
             `gsc/${key}/${dateKey}.json`,
             JSON.stringify({ date: results.gsc.date, data, extractedAt: timestamp }),
-            { httpMetadata: { contentType: 'application/json', cacheControl: 'max-age=86400' } }
+            { httpMetadata: { contentType: 'application/json', cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}` } }
           );
         }
       }
@@ -203,7 +204,7 @@ async function storeRawDataToR2(r2Bucket, results, timestamp, tenant = null) {
         {
           httpMetadata: {
             contentType: 'application/json',
-            cacheControl: 'max-age=86400'
+            cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}`
           }
         }
       );
@@ -225,7 +226,7 @@ async function storeRawDataToR2(r2Bucket, results, timestamp, tenant = null) {
         {
           httpMetadata: {
             contentType: 'application/json',
-            cacheControl: 'max-age=86400'
+            cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}`
           }
         }
       );
@@ -250,7 +251,7 @@ async function storeRawDataToR2(r2Bucket, results, timestamp, tenant = null) {
         {
           httpMetadata: {
             contentType: 'application/json',
-            cacheControl: 'max-age=86400'
+            cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}`
           }
         }
       );
@@ -365,7 +366,7 @@ export async function handleExtractRequest(request, env, tenant = null) {
     await _kvPut(
       'last-extraction',
       JSON.stringify(extractionData),
-      { expirationTtl: 86400 * 7 } // 7 days
+      { expirationTtl: TTL.CONSOLIDATED_DATA } // 7 days
     );
 
     await _kvPut('last-extraction-time', new Date().toISOString());

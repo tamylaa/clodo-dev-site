@@ -1,0 +1,614 @@
+/**
+ * OpenAPI 3.1 Specification — Visibility Cockpit API
+ *
+ * This module exports the OpenAPI spec as a JavaScript object.
+ * Served at GET /api/openapi.json for agent users and tooling.
+ *
+ * Versioning strategy:
+ *   - All API routes under /api/v1/* (versioned)
+ *   - Legacy /api/* routes remain for backward compatibility
+ *   - New agent-facing endpoints use /api/v1/ exclusively
+ *
+ * @module api/openapi-spec
+ */
+
+import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { CACHE_HEADERS } from '../config/api-constants.mjs';
+
+const _host = new URL(PLATFORM_DEFAULTS.siteUrl).hostname;
+
+export const OPENAPI_SPEC = {
+  openapi: '3.1.0',
+  info: {
+    title: `${PLATFORM_DEFAULTS.productName} API`,
+    version: '1.0.0',
+    description: 'SEO visibility analytics platform API. Provides search performance data, AI-powered insights, billing management, and webhook integrations. Designed for both human dashboard users and autonomous AI agents.',
+    contact: {
+      name: 'API Support',
+      url: `${PLATFORM_DEFAULTS.docsUrl}/api`,
+    },
+    license: {
+      name: 'Proprietary',
+    },
+  },
+
+  servers: [
+    {
+      url: '{protocol}://{host}',
+      description: 'Multi-tenant instance',
+      variables: {
+        protocol: { default: 'https', enum: ['https', 'http'] },
+        host: { default: _host, description: 'Tenant hostname' },
+      },
+    },
+  ],
+
+  // ── Security Schemes ─────────────────────────────────────────────
+  components: {
+    securitySchemes: {
+      sessionCookie: {
+        type: 'apiKey',
+        in: 'cookie',
+        name: 'session',
+        description: 'Session cookie set after OAuth sign-in',
+      },
+      bearerToken: {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'API Key',
+        description: 'API key for agent/programmatic access. Obtain from /my/settings.',
+      },
+      adminToken: {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'Admin Token',
+        description: 'Admin authentication token for management endpoints',
+      },
+      webhookSignature: {
+        type: 'apiKey',
+        in: 'header',
+        name: 'X-Razorpay-Signature',
+        description: 'HMAC signature for webhook payload verification',
+      },
+    },
+
+    schemas: {
+      // ── Common ────────────────────────────────────────────────────
+      Error: {
+        type: 'object',
+        properties: {
+          error: { type: 'string', description: 'Error message' },
+        },
+        required: ['error'],
+      },
+
+      HealthCheck: {
+        type: 'object',
+        properties: {
+          status: { type: 'string', enum: ['healthy', 'degraded'] },
+          version: { type: 'string' },
+          checks: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                name: { type: 'string' },
+                status: { type: 'string', enum: ['healthy', 'degraded', 'not_configured'] },
+              },
+            },
+          },
+        },
+      },
+
+      // ── Billing ───────────────────────────────────────────────────
+      BillingStatus: {
+        type: 'object',
+        properties: {
+          email: { type: 'string', format: 'email' },
+          plan: { type: 'string', enum: ['free', 'trial', 'base'] },
+          period: { type: 'string', enum: ['monthly', 'quarterly', 'annual'], nullable: true },
+          active: { type: 'boolean' },
+          gateway: { type: 'string', enum: ['razorpay', 'stripe'], nullable: true },
+          remainingDays: { type: 'integer' },
+          expiresAt: { type: 'string', format: 'date-time', nullable: true },
+          expired: { type: 'boolean' },
+          credits: {
+            type: 'object',
+            properties: {
+              balance: { type: 'integer' },
+              totalPurchased: { type: 'integer' },
+              totalUsed: { type: 'integer' },
+              lastTopUp: { type: 'string', format: 'date-time', nullable: true },
+            },
+          },
+          trialUsed: { type: 'boolean' },
+          tier: {
+            type: 'object',
+            properties: {
+              id: { type: 'string', enum: ['free', 'starter', 'growth', 'pro'] },
+              name: { type: 'string' },
+              billingModel: { type: 'string', enum: ['prepaid', 'postpaid'] },
+              limits: { type: 'object' },
+            },
+          },
+        },
+      },
+
+      TierInfo: {
+        type: 'object',
+        properties: {
+          tiers: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                id: { type: 'string' },
+                name: { type: 'string' },
+                tagline: { type: 'string' },
+                monthlyUSD: { type: 'integer', description: 'Monthly price in USD cents' },
+                badge: { type: 'string', nullable: true },
+                limits: { type: 'object' },
+                prepaid: { type: 'object' },
+              },
+            },
+          },
+          postpaid: { type: 'object' },
+          addons: { type: 'object' },
+          trial: { type: 'object' },
+        },
+      },
+
+      // ── Analytics ─────────────────────────────────────────────────
+      CockpitData: {
+        type: 'object',
+        description: 'Aggregated cockpit data including KPIs, insights, health score, and recommendations',
+        properties: {
+          health: { type: 'object', properties: { score: { type: 'number' }, grade: { type: 'string' } } },
+          kpis: {
+            type: 'object',
+            properties: {
+              clicks: { type: 'integer' },
+              impressions: { type: 'integer' },
+              ctr: { type: 'number' },
+              position: { type: 'number' },
+            },
+          },
+          ranked: { type: 'array', description: 'Prioritized insights/recommendations' },
+          quickWins: { type: 'array', description: 'Tasks completable in under 15 minutes' },
+          progress: { type: 'object' },
+          meta: { type: 'object' },
+        },
+      },
+
+      // ── AI ────────────────────────────────────────────────────────
+      AIRequest: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: ['chat', 'query', 'rewrite', 'forecast', 'analysis', 'score'] },
+          prompt: { type: 'string', description: 'User prompt or content to process' },
+          context: { type: 'object', description: 'Additional context for the AI request' },
+        },
+        required: ['action'],
+      },
+
+      AIResponse: {
+        type: 'object',
+        properties: {
+          result: { type: 'string', description: 'AI-generated response' },
+          creditsUsed: { type: 'integer' },
+          creditsRemaining: { type: 'integer' },
+          model: { type: 'string' },
+        },
+      },
+
+      // ── Actions ───────────────────────────────────────────────────
+      ActionEvent: {
+        type: 'object',
+        properties: {
+          insightId: { type: 'string' },
+          action: { type: 'string', enum: ['start', 'complete', 'dismiss', 'snooze'] },
+          notes: { type: 'string' },
+        },
+        required: ['insightId', 'action'],
+      },
+    },
+  },
+
+  // ── Paths ─────────────────────────────────────────────────────────
+  paths: {
+    // ── Infrastructure ──────────────────────────────────────────────
+    '/health': {
+      get: {
+        tags: ['Infrastructure'],
+        summary: 'Health check',
+        description: 'Returns service health status and component checks',
+        operationId: 'getHealth',
+        responses: {
+          200: { description: 'Service healthy', content: { 'application/json': { schema: { $ref: '#/components/schemas/HealthCheck' } } } },
+        },
+      },
+    },
+
+    '/api/openapi.json': {
+      get: {
+        tags: ['Infrastructure'],
+        summary: 'OpenAPI specification',
+        description: 'Returns this OpenAPI 3.1 spec document',
+        operationId: 'getOpenAPISpec',
+        responses: {
+          200: { description: 'OpenAPI spec', content: { 'application/json': { schema: { type: 'object' } } } },
+        },
+      },
+    },
+
+    // ── Billing ─────────────────────────────────────────────────────
+    '/api/billing/status': {
+      get: {
+        tags: ['Billing'],
+        summary: 'Get billing status',
+        description: 'Returns current subscription, credits, and tier information',
+        operationId: 'getBillingStatus',
+        security: [{ sessionCookie: [] }, { bearerToken: [] }],
+        responses: {
+          200: { description: 'Billing status', content: { 'application/json': { schema: { $ref: '#/components/schemas/BillingStatus' } } } },
+          401: { description: 'Not authenticated', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+        },
+      },
+    },
+
+    '/api/billing/tiers': {
+      get: {
+        tags: ['Billing'],
+        summary: 'Get available tiers and pricing',
+        description: 'Returns all available subscription tiers, add-ons, and pricing. Public endpoint.',
+        operationId: 'getTierInfo',
+        responses: {
+          200: { description: 'Tier and pricing info', content: { 'application/json': { schema: { $ref: '#/components/schemas/TierInfo' } } } },
+        },
+      },
+    },
+
+    '/my/billing/checkout': {
+      post: {
+        tags: ['Billing'],
+        summary: 'Create checkout session',
+        description: 'Initiates a payment checkout for a plan, credit pack, or add-on',
+        operationId: 'createCheckout',
+        security: [{ sessionCookie: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  purchaseType: { type: 'string', enum: ['trial', 'base', 'credits'] },
+                  period: { type: 'string', enum: ['monthly', 'quarterly', 'annual'] },
+                  pack: { type: 'string' },
+                  gateway: { type: 'string', enum: ['razorpay', 'stripe'] },
+                  coupon: { type: 'string' },
+                },
+                required: ['purchaseType'],
+              },
+            },
+          },
+        },
+        responses: {
+          200: { description: 'Checkout session created' },
+          400: { description: 'Invalid request' },
+          401: { description: 'Not authenticated' },
+        },
+      },
+    },
+
+    '/my/billing/coupon': {
+      post: {
+        tags: ['Billing'],
+        summary: 'Validate coupon code',
+        operationId: 'validateCoupon',
+        security: [{ sessionCookie: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  code: { type: 'string' },
+                  purchaseType: { type: 'string' },
+                  period: { type: 'string' },
+                },
+                required: ['code'],
+              },
+            },
+          },
+        },
+        responses: {
+          200: { description: 'Coupon validation result' },
+        },
+      },
+    },
+
+    // ── User Cockpit ────────────────────────────────────────────────
+    '/api/my/cockpit-data': {
+      get: {
+        tags: ['Cockpit'],
+        summary: 'Get cockpit data (JSON)',
+        description: 'Returns the full cockpit data payload as JSON instead of rendered HTML. Ideal for agent consumers.',
+        operationId: 'getCockpitData',
+        security: [{ sessionCookie: [] }, { bearerToken: [] }],
+        responses: {
+          200: { description: 'Cockpit data', content: { 'application/json': { schema: { $ref: '#/components/schemas/CockpitData' } } } },
+          401: { description: 'Not authenticated' },
+        },
+      },
+    },
+
+    // ── Analytics API ───────────────────────────────────────────────
+    '/api/analytics/consolidated': {
+      get: {
+        tags: ['Analytics'],
+        summary: 'Get consolidated analytics data',
+        description: 'Returns the latest consolidated analytics snapshot',
+        operationId: 'getConsolidatedAnalytics',
+        security: [{ bearerToken: [] }, { adminToken: [] }],
+        responses: {
+          200: { description: 'Consolidated analytics data' },
+          401: { description: 'Not authenticated' },
+        },
+      },
+    },
+
+    '/api/recommendations': {
+      get: {
+        tags: ['Analytics'],
+        summary: 'Get SEO recommendations',
+        description: 'Returns current AI-generated and rule-based SEO recommendations',
+        operationId: 'getRecommendations',
+        security: [{ bearerToken: [] }, { adminToken: [] }],
+        responses: {
+          200: { description: 'Recommendations list' },
+        },
+      },
+    },
+
+    '/api/metrics': {
+      get: {
+        tags: ['Analytics'],
+        summary: 'Get performance metrics',
+        description: 'Returns key performance metrics and trends',
+        operationId: 'getMetrics',
+        security: [{ bearerToken: [] }, { adminToken: [] }],
+        responses: {
+          200: { description: 'Performance metrics' },
+        },
+      },
+    },
+
+    '/api/insights': {
+      get: {
+        tags: ['Analytics'],
+        summary: 'Get SEO insights',
+        description: 'Returns data-driven SEO insights and opportunities',
+        operationId: 'getInsights',
+        security: [{ bearerToken: [] }, { adminToken: [] }],
+        responses: {
+          200: { description: 'Insights list' },
+        },
+      },
+    },
+
+    // ── AI Engine ───────────────────────────────────────────────────
+    '/api/ai/chat': {
+      post: {
+        tags: ['AI'],
+        summary: 'Chat with your data',
+        description: 'Send a natural language query about your site\'s SEO performance. Costs 1 AI credit.',
+        operationId: 'aiChat',
+        security: [{ sessionCookie: [] }, { bearerToken: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/AIRequest' },
+            },
+          },
+        },
+        responses: {
+          200: { description: 'AI response', content: { 'application/json': { schema: { $ref: '#/components/schemas/AIResponse' } } } },
+          402: { description: 'Insufficient credits' },
+          429: { description: 'Rate limited' },
+        },
+      },
+    },
+
+    '/api/ai/rewrite': {
+      post: {
+        tags: ['AI'],
+        summary: 'AI content rewrite',
+        description: 'Generate an SEO-optimized content rewrite. Costs 3 AI credits.',
+        operationId: 'aiRewrite',
+        security: [{ sessionCookie: [] }, { bearerToken: [] }],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/AIRequest' } } },
+        },
+        responses: {
+          200: { description: 'Rewritten content' },
+          402: { description: 'Insufficient credits' },
+        },
+      },
+    },
+
+    '/api/ai/status': {
+      get: {
+        tags: ['AI'],
+        summary: 'AI engine status',
+        description: 'Returns AI engine availability and connection method',
+        operationId: 'getAIStatus',
+        responses: {
+          200: { description: 'AI engine status' },
+        },
+      },
+    },
+
+    // ── Actions ─────────────────────────────────────────────────────
+    '/api/actions/status': {
+      post: {
+        tags: ['Actions'],
+        summary: 'Update action status',
+        description: 'Mark an insight action as started, completed, dismissed, or snoozed',
+        operationId: 'updateActionStatus',
+        security: [{ sessionCookie: [] }, { bearerToken: [] }],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/ActionEvent' } } },
+        },
+        responses: {
+          200: { description: 'Status updated' },
+        },
+      },
+    },
+
+    '/api/feedback/rate': {
+      post: {
+        tags: ['Feedback'],
+        summary: 'Submit feedback rating',
+        description: 'Rate a recommendation or insight (thumbs up/down)',
+        operationId: 'submitFeedback',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  insightId: { type: 'string' },
+                  rating: { type: 'string', enum: ['helpful', 'not_helpful'] },
+                  comment: { type: 'string' },
+                },
+                required: ['insightId', 'rating'],
+              },
+            },
+          },
+        },
+        responses: {
+          200: { description: 'Feedback recorded' },
+        },
+      },
+    },
+
+    // ── Webhooks ────────────────────────────────────────────────────
+    '/api/webhooks/stripe': {
+      post: {
+        tags: ['Webhooks'],
+        summary: 'Stripe webhook',
+        description: 'Receives Stripe payment events. Verified by signature.',
+        operationId: 'stripeWebhook',
+        security: [{ webhookSignature: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object' } } } },
+        responses: {
+          200: { description: 'Webhook processed' },
+          400: { description: 'Invalid signature' },
+        },
+      },
+    },
+
+    '/api/webhooks/razorpay': {
+      post: {
+        tags: ['Webhooks'],
+        summary: 'Razorpay webhook',
+        description: 'Receives Razorpay payment events. Verified by HMAC signature.',
+        operationId: 'razorpayWebhook',
+        security: [{ webhookSignature: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object' } } } },
+        responses: {
+          200: { description: 'Webhook processed' },
+          400: { description: 'Invalid signature' },
+        },
+      },
+    },
+
+    // ── OAuth ───────────────────────────────────────────────────────
+    '/api/oauth/google/init': {
+      get: {
+        tags: ['OAuth'],
+        summary: 'Initiate Google OAuth flow',
+        description: 'Redirects to Google consent screen for Search Console access',
+        operationId: 'initGoogleOAuth',
+        responses: {
+          302: { description: 'Redirect to Google consent' },
+        },
+      },
+    },
+
+    '/api/oauth/google/callback': {
+      get: {
+        tags: ['OAuth'],
+        summary: 'Google OAuth callback',
+        description: 'Handles the OAuth callback from Google, exchanges code for tokens',
+        operationId: 'googleOAuthCallback',
+        responses: {
+          302: { description: 'Redirect to /my on success' },
+          400: { description: 'OAuth error' },
+        },
+      },
+    },
+
+    // ── Admin ───────────────────────────────────────────────────────
+    '/api/diagnostics/slo': {
+      get: {
+        tags: ['Admin'],
+        summary: 'SLO diagnostic data',
+        description: 'Returns SLI/SLO metrics and diagnostic information',
+        operationId: 'getSLODiagnostics',
+        security: [{ adminToken: [] }],
+        responses: {
+          200: { description: 'Diagnostic data' },
+          403: { description: 'Unauthorized' },
+        },
+      },
+    },
+
+    '/api/tenants': {
+      get: {
+        tags: ['Admin'],
+        summary: 'List tenants',
+        description: 'Returns all configured tenants',
+        operationId: 'listTenants',
+        security: [{ adminToken: [] }],
+        responses: {
+          200: { description: 'Tenant list' },
+          403: { description: 'Unauthorized' },
+        },
+      },
+    },
+  },
+
+  tags: [
+    { name: 'Infrastructure', description: 'Health checks, diagnostics, and system status' },
+    { name: 'Cockpit', description: 'Cockpit data and rendering' },
+    { name: 'Analytics', description: 'SEO analytics data and insights' },
+    { name: 'AI', description: 'AI-powered content analysis and rewrites' },
+    { name: 'Billing', description: 'Subscription, credits, and payment management' },
+    { name: 'Actions', description: 'Task management and progress tracking' },
+    { name: 'Feedback', description: 'User feedback on recommendations' },
+    { name: 'OAuth', description: 'OAuth flows for Google Search Console' },
+    { name: 'Webhooks', description: 'Payment gateway webhook receivers' },
+    { name: 'Admin', description: 'Administrative and management endpoints' },
+  ],
+};
+
+/**
+ * Serve the OpenAPI spec as JSON.
+ * @returns {Response}
+ */
+export function handleOpenAPISpec() {
+  return new Response(JSON.stringify(OPENAPI_SPEC, null, 2), {
+    headers: {
+      'Content-Type': 'application/json',
+      'Cache-Control': CACHE_HEADERS.PUBLIC_LONG,
+      'Access-Control-Allow-Origin': '*',
+    },
+  });
+}

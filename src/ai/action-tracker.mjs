@@ -11,6 +11,8 @@
  * of updates before the recommendation is finally marked "completed".
  */
 
+import { TTL } from '../config/ttl.mjs';
+
 export class ActionTracker {
   constructor(env) {
     this.env = env;
@@ -171,7 +173,7 @@ export class ActionTracker {
           if (allResolved) batch.status = 'resolved';
 
           await this.env.KV_HISTORY.put(key.name, JSON.stringify(batch), {
-            expirationTtl: 86400 * 90
+            expirationTtl: TTL.PROGRESS_HISTORY
           });
         }
       }
@@ -303,7 +305,7 @@ export class ActionTracker {
 
             // Save updated batch
             await this.env.KV_HISTORY.put(key.name, JSON.stringify(batch), {
-              expirationTtl: 86400 * 90
+              expirationTtl: TTL.PROGRESS_HISTORY
             });
 
             found = true;
@@ -330,7 +332,7 @@ export class ActionTracker {
         await this.env.KV_HISTORY.put(
           `recommendations:${newBatch.id}`,
           JSON.stringify(newBatch),
-          { expirationTtl: 86400 * 90 }
+          { expirationTtl: TTL.PROGRESS_HISTORY }
         );
       }
     } catch (error) {
@@ -350,7 +352,7 @@ export class ActionTracker {
     await this.env.KV_HISTORY.put(
       `action:${actionRecord.id}`,
       JSON.stringify(actionRecord),
-      { expirationTtl: 86400 * 90 }
+      { expirationTtl: TTL.PROGRESS_HISTORY }
     );
   }
 
@@ -453,7 +455,7 @@ export class ActionTracker {
     await this.env.KV_HISTORY.put(
       `impact:${impactRecord.id}`,
       JSON.stringify(impactRecord),
-      { expirationTtl: 86400 * 365 } // Keep impact data for a year
+      { expirationTtl: TTL.AI_BACKLOG }
     );
   }
 

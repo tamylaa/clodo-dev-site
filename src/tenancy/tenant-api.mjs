@@ -23,6 +23,7 @@ import {
 } from './tenant-context.mjs';
 import { loadConfig, saveConfig } from '../config/config-loader.mjs';
 import { createAIMeter } from './ai-meter.mjs';
+import { TTL } from '../config/ttl.mjs';
 
 /**
  * Handle tenant management API routes.
@@ -238,7 +239,7 @@ async function _storeTenantCredentials(request, env, siteId) {
   await tenant.kvPut(
     `credentials:${source}`,
     JSON.stringify(credentials),
-    { expirationTtl: 86400 * 365 } // 1 year
+    { expirationTtl: TTL.COUPON_USAGE } // 1 year
   );
 
   return _json({

@@ -20,6 +20,8 @@ import {
   buildMilestoneEmail,
   buildReEngagementEmail,
 } from './lifecycle-emails.mjs';
+import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { TTL } from '../config/ttl.mjs';
 
 
 // ─── Configuration ───────────────────────────────────────────────────
@@ -56,14 +58,14 @@ function getEmailConfig(env) {
     provider,
     apiKey,
     domain: env.EMAIL_DOMAIN || '',
-    fromAddress: env.EMAIL_FROM || env.NOTIFICATION_FROM || 'hello@clodo.dev',
-    fromName: env.EMAIL_FROM_NAME || 'Visibility Cockpit',
+    fromAddress: env.EMAIL_FROM || env.NOTIFICATION_FROM || PLATFORM_DEFAULTS.emailFromAddr,
+    fromName: env.EMAIL_FROM_NAME || PLATFORM_DEFAULTS.emailFromName,
   };
 }
 
 /** Get the cockpit URL for a given worker origin */
 function getCockpitUrl(env) {
-  return env.WORKER_URL || env.PUBLIC_URL || 'https://visibility.clodo.dev';
+  return env.WORKER_URL || env.PUBLIC_URL || PLATFORM_DEFAULTS.siteUrl;
 }
 
 /** Check if user has opted out of a specific email type */
@@ -87,7 +89,7 @@ async function markEmailSent(env, email, emailType) {
   await env.KV_ANALYTICS.put(key, JSON.stringify({
     sentAt: new Date().toISOString(),
     type: emailType,
-  }), { expirationTtl: 90 * 86400 }); // 90 day TTL
+  }), { expirationTtl: TTL.PAGESPEED_HISTORY }); // 90 day TTL
 }
 
 /** Check if this email was already sent */
@@ -252,7 +254,7 @@ export async function saveEmailPreferences(env, email, prefs) {
     updatedAt: new Date().toISOString(),
   };
   await env.KV_ANALYTICS.put(key, JSON.stringify(merged), {
-    expirationTtl: 365 * 86400,
+    expirationTtl: TTL.COUPON_USAGE,
   });
   return merged;
 }

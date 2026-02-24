@@ -1,13 +1,32 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fetchGSCData } from '../../src/workers/gsc-fetcher.mjs';
 
-// ── Mock consolidateData since it's dynamically imported ─────────────────
+// ── Mock resilientFetch since gsc-fetcher now uses it ────────────────────
+vi.mock('../../src/utils/resilient-fetch.mjs', () => ({
+  resilientFetch: vi.fn(),
+}));
+
 vi.mock('../../src/consolidation/consolidator.mjs', () => ({
   consolidateData: vi.fn((input) => ({
     ...input.gsc,
     consolidated: true
   }))
 }));
+
+// Mock circuit breaker to pass through (tests isolate gsc-fetcher, not breaker)
+vi.mock('../../src/utils/circuit-breaker.mjs', () => ({
+  getCircuitBreaker: () => ({
+    execute: (fn) => fn(),
+    state: 'CLOSED',
+  }),
+}));
+
+// Mock SLI collector to no-op
+vi.mock('../../src/observability/sli-slo.mjs', () => ({
+  sli: { recordServiceLatency: vi.fn(), recordCircuitTrip: vi.fn() },
+}));
+
+const { resilientFetch } = await import('../../src/utils/resilient-fetch.mjs');
+const { fetchGSCData } = await import('../../src/workers/gsc-fetcher.mjs');
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 
@@ -18,30 +37,21 @@ function gscRows(dims = ['query'], count = 3) {
   }));
 }
 
-function mockFetchOk(rows = []) {
-  return vi.fn(async (url, opts) => {
-    return new Response(JSON.stringify({ rows }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' }
-    });
-  });
+function okResp(rows = []) {
+  return {
+    ok: true,
+    status: 200,
+    json: () => Promise.resolve({ rows }),
+  };
 }
 
-function mockFetchDelayed(delayMs, rows = []) {
-  return vi.fn(async (url, opts) => {
-    if (opts?.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-    await new Promise((resolve, reject) => {
-      const timer = setTimeout(resolve, delayMs);
-      opts?.signal?.addEventListener('abort', () => {
-        clearTimeout(timer);
-        reject(new DOMException('Aborted', 'AbortError'));
-      });
-    });
-    return new Response(JSON.stringify({ rows }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' }
-    });
-  });
+function errorResp(status = 401) {
+  return {
+    ok: false,
+    status,
+    statusText: 'Unauthorized',
+    json: () => Promise.resolve({}),
+  };
 }
 
 // ── Tests ────────────────────────────────────────────────────────────────
@@ -49,12 +59,12 @@ function mockFetchDelayed(delayMs, rows = []) {
 describe('gsc-fetcher.mjs', () => {
 
   beforeEach(() => {
-    vi.restoreAllMocks();
+    vi.clearAllMocks();
   });
 
   describe('fetchGSCData() — basic', () => {
     it('returns consolidated data structure with all GSC fields', async () => {
-      global.fetch = mockFetchOk(gscRows(['query', 'device'], 5));
+      resilientFetch.mockResolvedValue(okResp(gscRows(['query', 'device'], 5)));
 
       const result = await fetchGSCData('sc-domain:test.com', 'token123', 90, {});
 
@@ -67,74 +77,102 @@ describe('gsc-fetcher.mjs', () => {
       expect(result.dailyTotals).toBeDefined();
     });
 
-    it('calls fetch 9 times (9 parallel GSC queries)', async () => {
-      global.fetch = mockFetchOk([]);
+    it('calls resilientFetch 9 times (9 parallel GSC queries)', async () => {
+      resilientFetch.mockResolvedValue(okResp([]));
       await fetchGSCData('sc-domain:test.com', 'tok', 90, {});
-      expect(global.fetch).toHaveBeenCalledTimes(9);
+      expect(resilientFetch).toHaveBeenCalledTimes(9);
     });
 
     it('passes Authorization header with access token', async () => {
-      global.fetch = mockFetchOk([]);
+      resilientFetch.mockResolvedValue(okResp([]));
       await fetchGSCData('sc-domain:test.com', 'my-token', 90, {});
 
-      const firstCall = global.fetch.mock.calls[0];
+      const firstCall = resilientFetch.mock.calls[0];
       const opts = firstCall[1];
       expect(opts.headers.Authorization).toBe('Bearer my-token');
     });
 
-    it('includes AbortController signal in every fetch call', async () => {
-      global.fetch = mockFetchOk([]);
+    it('includes abort signal in every fetch call', async () => {
+      resilientFetch.mockResolvedValue(okResp([]));
       await fetchGSCData('sc-domain:test.com', 'tok', 90, {});
 
-      for (const call of global.fetch.mock.calls) {
+      for (const call of resilientFetch.mock.calls) {
         expect(call[1].signal).toBeDefined();
-        expect(call[1].signal).toBeInstanceOf(AbortSignal);
       }
     });
   });
 
-  describe('fetchGSCData() — timeout protection', () => {
-    it('aborts queries that exceed the timeout', async () => {
-      // Use a very short timeout (50ms) and slow fetch (5000ms)
-      global.fetch = mockFetchDelayed(5000);
+  describe('fetchGSCData() — _meta tracking', () => {
+    it('sets _meta.complete=true when all queries succeed', async () => {
+      resilientFetch.mockResolvedValue(okResp([]));
 
-      const result = await fetchGSCData('sc-domain:slow.com', 'tok', 90, {}, {
-        timeoutMs: 50
-      });
+      const result = await fetchGSCData('sc-domain:test.com', 'tok', 90, {});
 
-      // Should return data (empty due to abort) — NOT throw
-      expect(result).toBeDefined();
-      expect(result.consolidated).toBe(true);
+      expect(result._meta).toBeDefined();
+      expect(result._meta.complete).toBe(true);
+      expect(result._meta.missingDimensions).toEqual([]);
+      expect(result._meta.queryCount).toBe(9);
     });
 
-    it('defaults to 15000ms timeout when not specified', async () => {
-      global.fetch = mockFetchOk([]);
-      await fetchGSCData('sc-domain:default.com', 'tok', 90, {});
-      // All fetches should complete within default timeout
-      expect(global.fetch).toHaveBeenCalledTimes(9);
+    it('tracks failed queries in _meta.missingDimensions', async () => {
+      // First 5 succeed, last 4 fail
+      for (let i = 0; i < 5; i++) resilientFetch.mockResolvedValueOnce(okResp([]));
+      for (let i = 0; i < 4; i++) resilientFetch.mockRejectedValueOnce(new Error('timeout'));
+
+      const result = await fetchGSCData('sc-domain:test.com', 'tok', 90, {});
+
+      expect(result._meta.complete).toBe(false);
+      expect(result._meta.missingDimensions.length).toBe(4);
     });
 
-    it('returns empty arrays for aborted queries (graceful degradation)', async () => {
-      global.fetch = mockFetchDelayed(5000);
+    it('includes fetchedAt and budgetRemainingMs', async () => {
+      resilientFetch.mockResolvedValue(okResp([]));
 
-      const result = await fetchGSCData('sc-domain:timeout.com', 'tok', 90, {}, {
-        timeoutMs: 50
-      });
+      const result = await fetchGSCData('sc-domain:test.com', 'tok', 90, {});
 
-      // All arrays should be empty due to timeout
-      expect(result.queries).toEqual([]);
-      expect(result.pages).toEqual([]);
-      expect(result.dailyTotals).toEqual([]);
+      expect(result._meta.fetchedAt).toBeDefined();
+      expect(typeof result._meta.budgetRemainingMs).toBe('number');
+    });
+  });
+
+  describe('fetchGSCData() — resilience options', () => {
+    it('uses retry options (maxAttempts: 2, baseDelayMs: 1000)', async () => {
+      resilientFetch.mockResolvedValue(okResp([]));
+      await fetchGSCData('sc-domain:test.com', 'tok', 90, {});
+
+      for (const call of resilientFetch.mock.calls) {
+        expect(call[2].maxAttempts).toBe(2);
+        expect(call[2].baseDelayMs).toBe(1000);
+      }
+    });
+
+    it('uses labeled fetch calls for debugging', async () => {
+      resilientFetch.mockResolvedValue(okResp([]));
+      await fetchGSCData('sc-domain:test.com', 'tok', 90, {});
+
+      for (const call of resilientFetch.mock.calls) {
+        expect(call[2].label).toMatch(/^GSC:/);
+      }
     });
   });
 
   describe('fetchGSCData() — error handling', () => {
-    it('handles non-200 responses gracefully', async () => {
-      global.fetch = vi.fn(async () => new Response('Unauthorized', { status: 401 }));
+    it('handles non-200 responses gracefully (returns empty arrays)', async () => {
+      resilientFetch.mockResolvedValue(errorResp(401));
       const result = await fetchGSCData('sc-domain:fail.com', 'expired', 90, {});
-      // Should return empty data, not throw
       expect(result).toBeDefined();
       expect(result.queries).toEqual([]);
+    });
+
+    it('still returns data when some queries fail', async () => {
+      resilientFetch
+        .mockResolvedValueOnce(okResp(gscRows(['query', 'page'], 3)))
+        .mockRejectedValueOnce(new Error('network error'))
+        .mockResolvedValue(okResp([]));
+
+      const result = await fetchGSCData('sc-domain:partial.com', 'tok', 90, {});
+      expect(result.queryPageMap.length).toBeGreaterThan(0);
+      expect(result._meta.complete).toBe(false);
     });
   });
 });

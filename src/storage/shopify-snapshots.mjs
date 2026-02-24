@@ -10,6 +10,8 @@
  * SEO field lengths) plus aggregate stats for quick comparison.
  */
 
+import { TTL } from '../config/ttl.mjs';
+
 // ─── Snapshot Capture ────────────────────────────────────────────────────────
 
 /**
@@ -39,7 +41,7 @@ export async function captureSnapshot(shopifyData, env, options = {}) {
       {
         httpMetadata: {
           contentType: 'application/json',
-          cacheControl: 'max-age=86400',
+          cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}`,
         },
       }
     );

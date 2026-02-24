@@ -11,8 +11,9 @@
  */
 
 import { computeCockpitData } from '../visualization/cockpit/cockpit-renderer.mjs';
+import { TTL } from '../config/ttl.mjs';
 
-const PRECOMPUTE_TTL = 14400; // 4 hours — same as consolidated data cache
+const PRECOMPUTE_TTL = TTL.PRECOMPUTE; // 4 hours — same as consolidated data cache
 const PRECOMPUTE_SUFFIX = ':precomputed-insights';
 
 /**

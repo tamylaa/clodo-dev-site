@@ -1,3 +1,5 @@
+import { TTL } from '../config/ttl.mjs';
+
 export class AnalyticsConfigManager {
   constructor(env) {
     this.env = env;
@@ -37,7 +39,7 @@ export class AnalyticsConfigManager {
       },
       performance: {
         cacheEnabled: true,
-        cacheTtl: 3600,
+        cacheTtl: TTL.RATE_LIMIT_WINDOW,
         parallelProcessing: true,
         timeout: 30000
       }
@@ -258,7 +260,7 @@ export class AnalyticsConfigManager {
         dataSources: { gsc: true, bing: true, cloudflare: true },
         thresholds: { minImpressions: 10000, minClicks: 100, ctrThreshold: 0.02, positionThreshold: 10 },
         features: { predictiveAnalytics: true, trendAnalysis: true, competitiveAnalysis: true, realTimeUpdates: true },
-        performance: { cacheEnabled: true, cacheTtl: 1800, parallelProcessing: true, timeout: 60000 }
+        performance: { cacheEnabled: true, cacheTtl: TTL.CACHE_MEDIUM, parallelProcessing: true, timeout: 60000 }
       }
     };
   }

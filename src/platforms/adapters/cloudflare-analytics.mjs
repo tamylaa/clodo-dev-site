@@ -14,6 +14,7 @@
  */
 
 import { PlatformAdapter } from '../adapter-base.mjs';
+import { EXTERNAL_URLS } from '../../config/api-constants.mjs';
 
 export class CloudflareAnalyticsAdapter extends PlatformAdapter {
   static id = 'cloudflare';
@@ -729,7 +730,7 @@ function _classifyContentType(contentType) {
 // ═══════════════════════════════════════════════════════════════════════════
 
 async function _cfGraphQL(apiToken, query) {
-  const response = await fetch('https://api.cloudflare.com/client/v4/graphql/', {
+  const response = await fetch(EXTERNAL_URLS.CLOUDFLARE_GRAPHQL, {
     method: 'POST',
     headers: {
       'Authorization': `Bearer ${apiToken}`,

@@ -14,6 +14,8 @@
  * remain backward-compatible — the consolidator doesn't need changes.
  */
 
+import { EXTERNAL_URLS } from '../config/api-constants.mjs';
+
 export async function extractCloudflareAnalytics(env) {
   const apiToken = env.CLOUDFLARE_API_TOKEN;
   const accountId = env.CLOUDFLARE_ACCOUNT_ID;
@@ -316,7 +318,7 @@ async function fetchCacheStats(apiToken, zoneId, startDate, endDate) {
 
 async function cfGraphQL(apiToken, query) {
   try {
-    const response = await fetch('https://api.cloudflare.com/client/v4/graphql/', {
+    const response = await fetch(EXTERNAL_URLS.CLOUDFLARE_GRAPHQL, {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${apiToken}`,

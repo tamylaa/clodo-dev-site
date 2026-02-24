@@ -14,7 +14,7 @@
  * Each anomaly gets a severity (critical/warning/info) and an AI-ready
  * diagnosis context block for immediate analysis.
  */
-
+import { TTL } from '../config/ttl.mjs';
 // ── Public API ──────────────────────────────────────────────────────────
 
 /**
@@ -152,14 +152,14 @@ export async function storeAnomalies(anomalies, env) {
     await env.KV_ANALYTICS.put(
       'latest-anomalies',
       JSON.stringify(record),
-      { expirationTtl: 86400 * 7 }
+      { expirationTtl: TTL.CONSOLIDATED_DATA }
     );
 
     // Also store in history for pattern tracking
     await env.KV_HISTORY.put(
       `anomalies:${Date.now()}`,
       JSON.stringify(record),
-      { expirationTtl: 86400 * 30 }
+      { expirationTtl: TTL.ACTIONS }
     );
   } catch (err) {
     console.warn('[AnomalyDetector] Failed to store anomalies:', err.message);

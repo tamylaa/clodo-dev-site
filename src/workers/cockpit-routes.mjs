@@ -9,6 +9,7 @@
 import { loadLatestAnalyticsData } from './api-routes.mjs';
 import { handleLegacyDashboard } from './admin-routes.mjs';
 import { buildContracts } from '../contracts/index.mjs';
+import { TTL } from '../config/ttl.mjs';
 
 export async function handleVisualizationDashboard(request, env, tenant) {
   try {
@@ -20,7 +21,7 @@ export async function handleVisualizationDashboard(request, env, tenant) {
     return new Response(html, {
       headers: {
         'Content-Type': 'text/html',
-        'Cache-Control': 'public, max-age=60'
+        'Cache-Control': `public, max-age=${TTL.CACHE_MICRO}`
       }
     });
   } catch (error) {
@@ -31,7 +32,7 @@ export async function handleVisualizationDashboard(request, env, tenant) {
 
 export async function handleCockpit(request, env, tenant) {
   try {
-    const { renderCockpit } = await import('../visualization/cockpit/cockpit-renderer.mjs');
+    const { renderCockpit, streamRenderCockpit } = await import('../visualization/cockpit/cockpit-renderer.mjs');
     const rawData = await loadLatestAnalyticsData(env, tenant);
 
     // Apply branding from tenant
@@ -49,12 +50,9 @@ export async function handleCockpit(request, env, tenant) {
     });
     analyticsData.appState = appState;
 
-    const html = renderCockpit(analyticsData);
-
-    return new Response(html, {
+    return streamRenderCockpit(analyticsData, null, {
       headers: {
-        'Content-Type': 'text/html',
-        'Cache-Control': 'public, max-age=60'
+        'Cache-Control': `public, max-age=${TTL.CACHE_MICRO}`
       }
     });
   } catch (error) {

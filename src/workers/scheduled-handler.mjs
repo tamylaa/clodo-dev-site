@@ -13,6 +13,8 @@ import { createAnalyticsFeatureFlags } from '../ai/feature-flags.mjs';
 import { parseContactsFromEnv } from '../notifications/index.js';
 import { createActionTracker } from '../ai/action-tracker.mjs';
 import { resolveTenantContextForSite, listAllTenants } from '../tenancy/tenant-context.mjs';
+import { TTL } from '../config/ttl.mjs';
+import { scheduledSLOCheck } from '../observability/sli-slo.mjs';
 
 // ─── Main Entry Point ────────────────────────────────────────────────────────
 
@@ -37,6 +39,13 @@ export async function scheduled(event, env, ctx) {
     } catch (error) {
       console.error(`[Scheduled] ❌ Tenant '${tenantId}' failed: ${error.message}`);
     }
+  }
+
+  // SLO health check — alert on violations, persist metrics
+  try {
+    await scheduledSLOCheck(env);
+  } catch (err) {
+    console.error(`[Scheduled] SLO check failed: ${err.message}`);
   }
 }
 
@@ -135,7 +144,7 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
     const result = await orchestrator.executeWorkflow(workflowName, workflowParams);
 
     await tenant.kvPut('cron:last-daily-success', new Date().toISOString(), {
-      expirationTtl: 86400 * 7
+      expirationTtl: TTL.CONSOLIDATED_DATA
     });
 
     // Measure impact for completed actions
@@ -161,9 +170,9 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
 
         if (pageUrls.length > 0) {
           console.log(`[Scheduled:${tenant.siteId}] Crawling ${Math.min(pageUrls.length, 15)} pages for content audit`);
-          const audit = await analyzePages(pageUrls.slice(0, 15), { concurrency: 2, timeout: 8000 });
+          const audit = await analyzePages(pageUrls.slice(0, 15), { concurrency: 2, env });
           await tenant.kvPut('latest-content-audit', JSON.stringify(audit), {
-            expirationTtl: 7 * 24 * 60 * 60
+            expirationTtl: TTL.CONSOLIDATED_DATA
           });
           console.log(`[Scheduled:${tenant.siteId}] ✓ Content audit: ${audit.successfulPages} pages crawled`);
         }

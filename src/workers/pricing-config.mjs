@@ -14,6 +14,16 @@
  *   Cache:    KV key `fx:USD:INR` with 1-hour TTL
  */
 
+import { TTL } from '../config/ttl.mjs';
+import { EXTERNAL_URLS } from '../config/api-constants.mjs';
+import {
+  TIERS as ENGINE_TIERS,
+  PERIODS as ENGINE_PERIODS,
+  ADDONS as ENGINE_ADDONS,
+  TRIAL as ENGINE_TRIAL,
+  computePrepaidPrice,
+} from '../billing/pricing-engine.mjs';
+
 // =====================================================================
 // BASE PRICES (USD cents — the only source of truth)
 // =====================================================================
@@ -167,11 +177,11 @@ const INTEGRATIONS = {
 // =====================================================================
 
 const COUPONS = {
-  'LAUNCH50':   { type: 'percent_off',   value: 50,  appliesTo: ['trial', 'base'], maxUses: 500,  active: true, expiresAt: '2026-04-30', description: '50% off (launch special)' },
-  'FREETRIAL':  { type: 'percent_off',   value: 100, appliesTo: ['trial'],         maxUses: 200,  active: true, expiresAt: '2026-06-30', description: 'Free 14-day trial' },
-  'PARTNER20':  { type: 'percent_off',   value: 20,  appliesTo: ['base'],          maxUses: 1000, active: true, description: '20% off base plan' },
-  'BONUS50':    { type: 'bonus_credits', value: 50,  appliesTo: ['credits'],       maxUses: 300,  active: true, description: '50 bonus AI credits' },
-  'ANNUAL40':   { type: 'percent_off',   value: 40,  appliesTo: ['base'], periods: ['annual'], maxUses: 100, active: true, description: '40% off annual plan' },
+  'LAUNCH50':   { type: 'percent_off',   value: 50,  appliesTo: ['trial', 'base', 'tier'], maxUses: 500,  active: true, expiresAt: '2026-04-30', description: '50% off (launch special)' },
+  'FREETRIAL':  { type: 'percent_off',   value: 100, appliesTo: ['trial'],                 maxUses: 200,  active: true, expiresAt: '2026-06-30', description: 'Free 14-day trial' },
+  'PARTNER20':  { type: 'percent_off',   value: 20,  appliesTo: ['base', 'tier'],           maxUses: 1000, active: true, description: '20% off any plan' },
+  'BONUS50':    { type: 'bonus_credits', value: 50,  appliesTo: ['credits'],               maxUses: 300,  active: true, description: '50 bonus AI credits' },
+  'ANNUAL40':   { type: 'percent_off',   value: 40,  appliesTo: ['base', 'tier'], periods: ['annual'], maxUses: 100, active: true, description: '40% off annual plan' },
   'BING_FREE':  { type: 'integration_unlock', value: 'bing',       appliesTo: ['integration'], maxUses: 100, active: true, description: 'Unlock Bing integration free for 3 months' },
   'CF_FREE':    { type: 'integration_unlock', value: 'cloudflare', appliesTo: ['integration'], maxUses: 100, active: true, description: 'Unlock Cloudflare integration free for 3 months' },
 };
@@ -181,7 +191,7 @@ const COUPONS = {
 // EXCHANGE RATE (live, cached)
 // =====================================================================
 
-const FX_CACHE_TTL = 3600; // 1 hour
+const FX_CACHE_TTL = TTL.RATE_LIMIT_WINDOW; // 1 hour
 
 /**
  * Get live USD → target currency rate.
@@ -204,7 +214,7 @@ async function getLiveRate(env, targetCurrency) {
   // 2. Fetch live rate — primary: frankfurter.app
   let rate = null;
   try {
-    const resp = await fetch(`https://api.frankfurter.app/latest?from=USD&to=${targetCurrency}`, { cf: { cacheTtl: 1800 } });
+    const resp = await fetch(`${EXTERNAL_URLS.FX_PRIMARY}?from=USD&to=${targetCurrency}`, { cf: { cacheTtl: TTL.CACHE_MEDIUM } });
     if (resp.ok) {
       const data = await resp.json();
       rate = data.rates?.[targetCurrency];
@@ -286,6 +296,14 @@ function roundTo(amount, suffix, step) {
 /**
  * Get fully computed pricing for a given country/currency.
  * Returns everything the checkout and billing page need.
+ *
+ * Output shape:
+ *   { currency, currencyConfig, fxRate, pppFactor, countryCode,
+ *     trial, tiers, periods (legacy), creditPacks, addons, integrations (legacy) }
+ *
+ * The `tiers` object contains per-tier pricing for each period:
+ *   tiers.starter.prices.monthly = { amount, display }
+ *   tiers.starter.prices.quarterly = { amount, display, perMonth }
  */
 async function getLocalPricing(env, countryCode) {
   const currency = COUNTRY_CURRENCY[countryCode] || 'USD';
@@ -293,13 +311,11 @@ async function getLocalPricing(env, countryCode) {
   const cc = CURRENCY_CONFIG[currency] || CURRENCY_CONFIG.USD;
 
   if (currency === 'USD') {
-    // No conversion needed
     return buildUSDPricing();
   }
 
   const fxRate = await getLiveRate(env, currency);
   if (!fxRate) {
-    // Can't get rate — fall back to USD
     console.warn(`[Pricing] No FX rate for ${currency}, falling back to USD`);
     return buildUSDPricing();
   }
@@ -307,7 +323,7 @@ async function getLocalPricing(env, countryCode) {
   const fmt = (cents) => {
     const local = computeLocalPrice(cents, fxRate, ppp);
     return {
-      amount: Math.round(local),  // in subunits (paise)
+      amount: Math.round(local),
       currency: currency.toLowerCase(),
       display: formatCurrency(local / cc.subunits, cc),
     };
@@ -318,10 +334,35 @@ async function getLocalPricing(env, countryCode) {
     return formatCurrency(local / cc.subunits / credits, cc);
   };
 
-  // Trial
-  const trial = fmt(BASE_PRICES_USD.trial);
+  // Trial (from pricing-engine TRIAL config)
+  const trial = fmt(ENGINE_TRIAL.priceUSD);
 
-  // Base periods
+  // ── Build tier pricing ──────────────────────────────────────────────
+  const tiers = {};
+  for (const [tierId, tier] of Object.entries(ENGINE_TIERS)) {
+    const prices = {};
+    for (const [periodId, period] of Object.entries(ENGINE_PERIODS)) {
+      const computed = computePrepaidPrice(tierId, periodId);
+      const priceFormatted = fmt(computed.totalUSD);
+      const perMonthFormatted = computed.perMonthUSD > 0
+        ? formatCurrency(computeLocalPrice(computed.perMonthUSD, fxRate, ppp) / cc.subunits, cc)
+        : null;
+      prices[periodId] = {
+        ...priceFormatted,
+        months: period.months,
+        days: period.months * 30,
+        discount: period.discount,
+        perMonth: perMonthFormatted ? perMonthFormatted + '/mo' : null,
+        savedPercent: period.discount > 0 ? `${Math.round(period.discount * 100)}%` : null,
+      };
+    }
+    tiers[tierId] = {
+      ...tier,
+      prices,
+    };
+  }
+
+  // Legacy periods (for backward-compat with old checkout flow)
   const periods = {};
   for (const [key, p] of Object.entries(PLANS.base.periods)) {
     const price = fmt(p.baseUSD);
@@ -346,12 +387,27 @@ async function getLocalPricing(env, countryCode) {
     };
   }
 
-  // Integrations
+  // Integrations (legacy)
   const integrations = {};
   for (const [key, itg] of Object.entries(INTEGRATIONS)) {
     integrations[key] = {
       ...itg,
       pricing: itg.baseUSD > 0 ? fmt(itg.baseUSD) : { amount: 0, currency: currency.toLowerCase(), display: 'Free' },
+    };
+  }
+
+  // Add-ons (from pricing-engine)
+  const addons = { integrations: {}, features: {} };
+  for (const [key, addon] of Object.entries(ENGINE_ADDONS.integrations || {})) {
+    addons.integrations[key] = {
+      ...addon,
+      pricing: addon.monthlyUSD > 0 ? fmt(addon.monthlyUSD) : { amount: 0, currency: currency.toLowerCase(), display: 'Free' },
+    };
+  }
+  for (const [key, addon] of Object.entries(ENGINE_ADDONS.features || {})) {
+    addons.features[key] = {
+      ...addon,
+      pricing: fmt(addon.monthlyUSD),
     };
   }
 
@@ -362,9 +418,11 @@ async function getLocalPricing(env, countryCode) {
     pppFactor: ppp,
     countryCode,
     trial,
+    tiers,
     periods,
     creditPacks,
     integrations,
+    addons,
     fxInfo: {
       rate: fxRate,
       ppp: ppp,
@@ -382,8 +440,29 @@ function buildUSDPricing() {
     display: formatCurrency(cents / 100, cc),
   });
 
-  const trial = fmt(BASE_PRICES_USD.trial);
+  const trial = fmt(ENGINE_TRIAL.priceUSD);
 
+  // ── Build tier pricing (USD, no conversion) ─────────────────────────
+  const tiers = {};
+  for (const [tierId, tier] of Object.entries(ENGINE_TIERS)) {
+    const prices = {};
+    for (const [periodId, period] of Object.entries(ENGINE_PERIODS)) {
+      const computed = computePrepaidPrice(tierId, periodId);
+      prices[periodId] = {
+        amount: computed.totalUSD,
+        currency: 'usd',
+        display: formatCurrency(computed.totalUSD / 100, cc),
+        months: period.months,
+        days: period.months * 30,
+        discount: period.discount,
+        perMonth: computed.perMonthUSD > 0 ? formatCurrency(computed.perMonthUSD / 100, cc) + '/mo' : null,
+        savedPercent: period.discount > 0 ? `${Math.round(period.discount * 100)}%` : null,
+      };
+    }
+    tiers[tierId] = { ...tier, prices };
+  }
+
+  // Legacy periods (backward compat)
   const periods = {};
   for (const [key, p] of Object.entries(PLANS.base.periods)) {
     const price = fmt(p.baseUSD);
@@ -415,6 +494,21 @@ function buildUSDPricing() {
     };
   }
 
+  // Add-ons (from pricing-engine)
+  const addons = { integrations: {}, features: {} };
+  for (const [key, addon] of Object.entries(ENGINE_ADDONS.integrations || {})) {
+    addons.integrations[key] = {
+      ...addon,
+      pricing: addon.monthlyUSD > 0 ? fmt(addon.monthlyUSD) : { amount: 0, currency: 'usd', display: 'Free' },
+    };
+  }
+  for (const [key, addon] of Object.entries(ENGINE_ADDONS.features || {})) {
+    addons.features[key] = {
+      ...addon,
+      pricing: fmt(addon.monthlyUSD),
+    };
+  }
+
   return {
     currency: 'USD',
     currencyConfig: cc,
@@ -422,9 +516,11 @@ function buildUSDPricing() {
     pppFactor: 1,
     countryCode: 'US',
     trial,
+    tiers,
     periods,
     creditPacks,
     integrations,
+    addons,
     fxInfo: { rate: 1, ppp: 1, effective: 1, cached: false },
   };
 }
@@ -472,7 +568,7 @@ async function recordCouponUsage(env, code, email) {
   const usageKey = `coupon-usage:${code.toUpperCase()}`;
   const used = parseInt(await env.KV_ANALYTICS.get(usageKey) || '0', 10);
   await env.KV_ANALYTICS.put(usageKey, String(used + 1));
-  await env.KV_ANALYTICS.put(`coupon-user:${code.toUpperCase()}:${email}`, new Date().toISOString(), { expirationTtl: 365 * 86400 });
+  await env.KV_ANALYTICS.put(`coupon-user:${code.toUpperCase()}:${email}`, new Date().toISOString(), { expirationTtl: TTL.COUPON_USAGE });
 }
 
 function applyCouponToAmount(coupon, amount) {
@@ -500,6 +596,7 @@ export {
 
   // Dynamic pricing
   getLocalPricing,
+  buildUSDPricing,
   getLiveRate,
   computeLocalPrice,
   charmRound,
@@ -509,3 +606,34 @@ export {
   recordCouponUsage,
   applyCouponToAmount,
 };
+
+// =====================================================================
+// RE-EXPORTS from pricing-engine.mjs (new tier model)
+//
+// The pricing engine defines the next-generation billing model:
+//   - 4 tiers (free/starter/growth/pro) at 5x cheaper than market
+//   - Prepaid + postpaid billing models
+//   - Enhanced credit packs (5 tiers, micro→enterprise)
+//   - Add-on marketplace (integrations, features, bundles)
+//   - Trial config ($1/14 days)
+//
+// These are re-exported so callers can import from either module.
+// =====================================================================
+
+export {
+  TIERS,
+  PERIODS,
+  POSTPAID,
+  CREDIT_PACKS as ENGINE_CREDIT_PACKS,
+  ADDONS,
+  TRIAL,
+  AUTO_TOPUP_DEFAULTS,
+  COMPETITOR_REFERENCE,
+  estimatePostpaidCost,
+  computeAddonCost,
+  buildPricingSummary,
+  migrateOldPlan,
+} from '../billing/pricing-engine.mjs';
+
+// Also re-export computePrepaidPrice (already imported above for internal use)
+export { computePrepaidPrice } from '../billing/pricing-engine.mjs';

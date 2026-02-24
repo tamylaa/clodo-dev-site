@@ -1,49 +1,20 @@
-﻿/** Extract a plain string from an AI field that may be a nested object */
-function _rwStr(v) {
-  if (v == null) return '';
-  if (typeof v === 'string') return v;
-  if (typeof v === 'object') return v.suggested || v.rewrite || v.new || v.text || v.value || v.content || '';
-  return String(v);
-}
-
-/** Normalize a URL for duplicate detection */
-function normalizeUrl(url) {
-  if (!url || typeof url !== 'string') return '';
-  try {
-    // Remove protocol and www
-    let normalized = url.replace(/^https?:\/\/(www\.)?/, '').toLowerCase();
-    // Remove trailing slash
-    normalized = normalized.replace(/\/$/, '');
-    // Remove query strings and fragments
-    normalized = normalized.split(/[?#]/)[0];
-    return normalized;
-  } catch (e) {
-    return url.toLowerCase();
-  }
-}
-
-/**
- * Retry a function with exponential backoff.
- * @param {Function} fn - async function to retry
- * @param {number} maxAttempts - max retry attempts (default 3)
- * @param {number} baseDelay - base delay in ms (default 2000)
- * @returns {Promise<*>}
- */
-async function withRetry(fn, { maxAttempts = 3, baseDelay = 2000, label = 'operation' } = {}) {
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      return await fn();
-    } catch (error) {
-      if (attempt === maxAttempts) {
-        console.error(`[Retry] ${label} failed after ${maxAttempts} attempts:`, error.message);
-        throw error;
-      }
-      const delay = baseDelay * Math.pow(2, attempt - 1) + Math.random() * 500;
-      console.warn(`[Retry] ${label} attempt ${attempt}/${maxAttempts} failed: ${error.message}. Retrying in ${Math.round(delay)}ms...`);
-      await new Promise(r => setTimeout(r, delay));
-    }
-  }
-}
+﻿import { TTL } from '../config/ttl.mjs';
+import {
+  runExtraction as _runExtraction,
+  runQuickExtraction as _runQuickExtraction,
+  runIndexingInspection as _runIndexingInspection,
+  runLifecycle as _runLifecycle,
+  runBackfill as _runBackfill,
+  runShopifyExtraction as _runShopifyExtraction,
+  runImprovementTracking as _runImprovementTracking,
+} from './orchestrator-extraction.mjs';
+import {
+  runContentRewrites as _runContentRewrites,
+  runPageSpeedAudit as _runPageSpeedAudit,
+  runBacklinkAnalysis as _runBacklinkAnalysis,
+  storeBacklinkTrend as _storeBacklinkTrend,
+  runContentBriefGeneration as _runContentBriefGeneration,
+} from './orchestrator-content.mjs';
 
 export class AnalyticsOrchestrator {
 
@@ -75,7 +46,7 @@ export class AnalyticsOrchestrator {
     // Keep last 30 entries
     const trimmed = existing.slice(-30);
     await _put(historyKey, JSON.stringify(trimmed), {
-      expirationTtl: 86400 * 90
+      expirationTtl: TTL.PROGRESS_HISTORY
     });
   }
 
@@ -134,6 +105,26 @@ export class AnalyticsOrchestrator {
     if (this._tenant) return this._tenant.historyList(options);
     return this.env.KV_HISTORY.list(options);
   }
+
+  /**
+   * Build the context object passed to extracted helper modules.
+   * Contains everything the helpers need without coupling to `this`.
+   */
+  _ctx() {
+    return {
+      env: this.env,
+      siteUrl: this._getSiteUrl(),
+      tenant: this._tenant,
+      customerConfig: this._customerConfig,
+      kvGet: (key, type) => this._kvGet(key, type),
+      kvPut: (key, value, options) => this._kvPut(key, value, options),
+      historyGet: (key, type) => this._historyGet(key, type),
+      historyPut: (key, value, options) => this._historyPut(key, value, options),
+      historyList: (options) => this._historyList(options),
+      getAiEngineClient: () => this.getAiEngineClient(),
+    };
+  }
+
    /* Get AI Engine client (lazy-loaded)
    */
   async getAiEngineClient() {
@@ -248,130 +239,32 @@ export class AnalyticsOrchestrator {
   }
 
   async runExtraction(params) {
-    const { determineExtractionRange, recordExtraction, updateCatalog } = await import('../storage/data-catalog.mjs');
-    const { extractData } = await import('../workers/extract.mjs');
-    const { mergeWithHistory } = await import('../storage/delta-merger.mjs');
-
-    // Determine if we need backfill (for per-day R2 granularity) or normal extraction
-    const gscRange = await determineExtractionRange(this.env, 'gsc');
-    console.log(`[Orchestrator] GSC range: ${gscRange.mode} â€” ${gscRange.reason}`);
-
-    if (gscRange.mode === 'backfill') {
-      // First run or gaps â€” run backfill iteration for per-day R2 storage
-      const { runBackfillIteration } = await import('../extractors/backfill-manager.mjs');
-      const backfillResult = await runBackfillIteration(this.env);
-      console.log(`[Orchestrator] Backfill: ${backfillResult.progress}% â€” ${backfillResult.message}`);
-    }
-
-    // Always extract full GSC window (up to 16 months).
-    // GSC API efficiently returns aggregate data over any date range.
-    // Run Shopify extraction in parallel when configured.
-    const [rawData, shopifyResult] = await Promise.all([
-      extractData(this.env),
-      this.runShopifyExtraction(),
-    ]);
-
-    // Attach Shopify result to raw data for downstream consumption
-    if (shopifyResult) {
-      rawData.shopify = shopifyResult.shopifyData;
-      rawData.shopifySnapshot = shopifyResult.snapshot;
-      rawData.shopifyContentDiff = shopifyResult.contentDiff;
-    }
-
-    // Record extraction + update catalog with all days from dailyTotals
-    const gscDates = (rawData.gsc?.dailyTotals || []).map(d => d.date).filter(Boolean);
-    const today = new Date().toISOString().split('T')[0];
-    await Promise.allSettled([
-      recordExtraction(this.env, 'gsc'),
-      recordExtraction(this.env, 'bing'),
-      recordExtraction(this.env, 'cloudflare'),
-      rawData.shopify ? recordExtraction(this.env, 'shopify') : Promise.resolve(),
-      updateCatalog(this.env, 'gsc', gscDates.length > 0 ? gscDates : [today]),
-      updateCatalog(this.env, 'bing', [today]),
-      updateCatalog(this.env, 'cloudflare', [today])
-    ]);
-
-    // Merge with R2 historical data (primarily for Bing/CF daily accumulation)
-    return await mergeWithHistory(this.env, rawData);
+    return _runExtraction(this._ctx(), params);
   }
 
   async runQuickExtraction(params) {
-    const { extractData } = await import('../workers/extract.mjs');
-    const { mergeWithHistory } = await import('../storage/delta-merger.mjs');
-    const { recordExtraction, updateCatalog } = await import('../storage/data-catalog.mjs');
-
-    // Full window extraction (same as daily cron, but skips backfill iteration)
-    const rawData = await extractData(this.env);
-
-    const gscDates = (rawData.gsc?.dailyTotals || []).map(d => d.date).filter(Boolean);
-    const today = new Date().toISOString().split('T')[0];
-    await Promise.allSettled([
-      recordExtraction(this.env, 'gsc'),
-      recordExtraction(this.env, 'bing'),
-      recordExtraction(this.env, 'cloudflare'),
-      updateCatalog(this.env, 'gsc', gscDates.length > 0 ? gscDates : [today]),
-    ]);
-
-    return await mergeWithHistory(this.env, rawData);
+    return _runQuickExtraction(this._ctx(), params);
   }
 
   /**
    * Run URL Inspection to check indexing status of key pages
    */
   async runIndexingInspection(consolidatedData) {
-    try {
-      const { inspectURLs } = await import('../extractors/gsc-indexing.mjs');
-      const report = await inspectURLs(this.env, {
-        consolidatedData,
-        budget: 50 // Inspect up to 50 URLs per daily run
-      });
-
-      if (report && report.inspected > 0) {
-        console.log(`[Orchestrator] âœ“ Indexing inspection: ${report.summary.indexed} indexed, ${report.summary.notIndexed} not indexed`);
-
-        // Check for indexing changes (newly deindexed pages)
-        const { loadIndexingHistory, detectIndexingChanges } = await import('../extractors/gsc-indexing.mjs');
-        const history = await loadIndexingHistory(this.env, 7);
-        if (history.length > 0) {
-          const changes = detectIndexingChanges(report, history);
-          if (changes.length > 0) {
-            console.warn(`[Orchestrator] âš  ${changes.length} indexing changes detected`);
-            report.changes = changes;
-          }
-        }
-      }
-
-      return report;
-    } catch (error) {
-      console.warn('[Orchestrator] Indexing inspection failed:', error.message);
-      return null;
-    }
+    return _runIndexingInspection(this._ctx(), consolidatedData);
   }
 
   /**
    * Run data lifecycle management (rollups + purging)
    */
   async runLifecycle(params) {
-    try {
-      const { runLifecycle } = await import('../storage/data-lifecycle.mjs');
-      return await runLifecycle(this.env, params);
-    } catch (error) {
-      console.warn('[Orchestrator] Lifecycle failed:', error.message);
-      return null;
-    }
+    return _runLifecycle(this._ctx(), params);
   }
 
   /**
    * Run a backfill iteration
    */
   async runBackfill(params) {
-    try {
-      const { runBackfillIteration } = await import('../extractors/backfill-manager.mjs');
-      return await runBackfillIteration(this.env, params);
-    } catch (error) {
-      console.warn('[Orchestrator] Backfill failed:', error.message);
-      return null;
-    }
+    return _runBackfill(this._ctx(), params);
   }
 
   /**
@@ -380,57 +273,7 @@ export class AnalyticsOrchestrator {
    * Returns null gracefully when Shopify is not configured.
    */
   async runShopifyExtraction() {
-    try {
-      const { extractShopifyData } = await import('../extractors/shopify.mjs');
-      const { captureSnapshot, getPreviousSnapshot } = await import('../storage/shopify-snapshots.mjs');
-      const { diffSnapshots } = await import('../analysis/content-differ.mjs');
-
-      const shopifyData = await extractShopifyData(this.env);
-      if (!shopifyData) {
-        console.log('[Orchestrator] âŠ˜ Shopify not configured, skipped');
-        return null;
-      }
-
-      // Capture today's snapshot
-      const today = new Date().toISOString().split('T')[0];
-      const snapshotMeta = await captureSnapshot(shopifyData, this.env, { date: today });
-
-      // Diff against previous snapshot for change detection
-      let contentDiff = null;
-      if (snapshotMeta) {
-        const { getSnapshot } = await import('../storage/shopify-snapshots.mjs');
-        const currentSnapshot = await getSnapshot(today, this.env);
-        const previousSnapshot = await getPreviousSnapshot(today, this.env);
-
-        if (previousSnapshot && currentSnapshot) {
-          contentDiff = diffSnapshots(previousSnapshot, currentSnapshot);
-          if (contentDiff.summary.totalChanges > 0) {
-            console.log(`[Orchestrator] ðŸ“ Shopify content changes: ${contentDiff.summary.totalChanges} (${contentDiff.summary.highSeverityCount} high severity)`);
-          }
-        }
-      }
-
-      // Record extraction status
-      if (this.env.KV_ANALYTICS) {
-        await this._kvPut('extraction:last:shopify', JSON.stringify({
-          timestamp: new Date().toISOString(),
-          products: shopifyData.products?.length || 0,
-          collections: shopifyData.collections?.length || 0,
-          pages: shopifyData.pages?.length || 0,
-          blogPosts: shopifyData.blogPosts?.length || 0,
-          changesDetected: contentDiff?.summary?.totalChanges || 0,
-        }));
-      }
-
-      return {
-        shopifyData,
-        snapshot: snapshotMeta,
-        contentDiff,
-      };
-    } catch (error) {
-      console.warn('[Orchestrator] Shopify extraction failed:', error.message);
-      return null;
-    }
+    return _runShopifyExtraction(this._ctx());
   }
 
   /**
@@ -439,34 +282,7 @@ export class AnalyticsOrchestrator {
    * Returns null gracefully if no content diff exists.
    */
   async runImprovementTracking(extractedData, consolidatedData) {
-    try {
-      const contentDiff = extractedData?.shopifyContentDiff;
-      if (!contentDiff?.changes?.length) return null;
-
-      const { processContentChanges } = await import('../feedback/improvement-records.mjs');
-
-      // Load recently completed recommendations for URL matching
-      let completedRecs = [];
-      try {
-        const { createActionTracker } = await import('./action-tracker.mjs');
-        const tracker = createActionTracker(this.env);
-        const active = await tracker.getActiveRecommendations();
-        completedRecs = (active || []).filter(r => r.status === 'completed');
-      } catch { /* no-op â€” recs linking is optional */ }
-
-      const result = await processContentChanges(contentDiff, consolidatedData, this.env, {
-        completedRecommendations: completedRecs,
-      });
-
-      if (result.created > 0) {
-        console.log(`[Orchestrator] âœ“ Created ${result.created} improvement records (${result.skipped} low-severity skipped)`);
-      }
-
-      return result;
-    } catch (error) {
-      console.warn('[Orchestrator] Improvement tracking failed:', error.message);
-      return null;
-    }
+    return _runImprovementTracking(this._ctx(), extractedData, consolidatedData);
   }
 
   async runConsolidation(extractedData) {
@@ -547,7 +363,7 @@ export class AnalyticsOrchestrator {
         await this._kvPut(
           'latest-predictions',
           JSON.stringify(toStore),
-          { expirationTtl: 86400 * 7 }
+          { expirationTtl: TTL.AI_RECOMMENDATIONS }
         );
       } catch (kvErr) {
         console.warn('[Orchestrator] Failed to store predictions to KV:', kvErr.message);
@@ -768,104 +584,7 @@ export class AnalyticsOrchestrator {
    * for top pages, stored to KV for dashboard display.
    */
   async runContentRewrites(consolidatedData) {
-    try {
-      const aiEngine = await this.getAiEngineClient();
-      if (!aiEngine.enabled) {
-        console.log('[Orchestrator] Content rewrites skipped â€” AI Engine not available');
-        return null;
-      }
-
-      // Load content audit
-      const contentAudit = await this._kvGet('latest-content-audit', 'json');
-      if (!contentAudit?.pages?.length) {
-        console.log('[Orchestrator] Content rewrites skipped â€” no content audit data');
-        return null;
-      }
-
-      const gsc = consolidatedData.gsc || consolidatedData.gscData || {};
-      const qpMap = gsc.queryPageMap || gsc.queryPages || [];
-
-      // Build page payloads for the top pages (by GSC data volume)
-      const pages = contentAudit.pages
-        .map(p => {
-          const url = p.url || '';
-          const matchingQueries = qpMap.filter(r => r.page === url)
-            .sort((a, b) => b.impressions - a.impressions);
-          const score = matchingQueries.reduce((s, r) => s + (r.impressions || 0) + (r.clicks || 0) * 10, 0);
-          return {
-            url,
-            title: p.elements?.title || p.title || '',
-            description: p.elements?.metaDescription || p.description || '',
-            h1: p.elements?.h1s?.[0] || p.h1 || '',
-            wordCount: p.elements?.wordCount || 0,
-            h2s: (p.elements?.h2s || []).slice(0, 5),
-            targetKeywords: matchingQueries.slice(0, 5).map(q => q.query),
-            score
-          };
-        })
-        .sort((a, b) => b.score - a.score)
-        .slice(0, 15); // Top 15 pages
-
-      if (pages.length === 0) {
-        console.log('[Orchestrator] Content rewrites skipped â€” no pages with enough data');
-        return null;
-      }
-
-      const result = await aiEngine.rewriteContent(pages, {
-        siteUrl: this._getSiteUrl() || '',
-        mode: 'production'
-      });
-
-      if (result) {
-        // Normalize rewrite fields to plain strings BEFORE storing to KV
-        // AI Engine may return { suggested: "...", reasoning: "..." } objects
-        const rawRewrites = result.rewrites || result.pages || (Array.isArray(result) ? result : []);
-        
-        // CRITICAL FIX: Pair each rewrite with original page data by INDEX
-        // AI Engine should return rewrites in same order as pages sent
-        const normalizedRewrites = Array.isArray(rawRewrites)
-          ? rawRewrites.map((rw, idx) => {
-              const originalPage = pages[idx]; // Get page by same index
-              
-              return {
-                ...rw,
-                // ALWAYS use original page title/description (most reliable)
-                originalTitle: (originalPage?.title) || _rwStr(rw.originalTitle) || _rwStr(rw.currentTitle) || '',
-                currentTitle: (originalPage?.title) || _rwStr(rw.currentTitle) || _rwStr(rw.originalTitle) || '',
-                originalDescription: (originalPage?.description) || _rwStr(rw.originalDescription) || _rwStr(rw.currentDescription) || '',
-                currentDescription: (originalPage?.description) || _rwStr(rw.currentDescription) || _rwStr(rw.originalDescription) || '',
-                title: _rwStr(rw.title) || _rwStr(rw.suggested) || _rwStr(rw.rewrite),
-                description: _rwStr(rw.description) || _rwStr(rw.suggestedDescription) || _rwStr(rw.suggestedMeta) || '',
-                reasoning: _rwStr(rw.reasoning) || _rwStr(rw.reason) || '',
-                url: rw.url || (originalPage?.url) || ''
-              };
-            })
-          : [];
-
-        // Store pages reference for fallback
-        const simplifiedPages = pages.map(p => ({
-          url: p.url,
-          title: p.title,
-          description: p.description
-        }));
-
-        // Store rewrites for dashboard
-        await this._kvPut('latest-content-rewrites', JSON.stringify({
-          rewrites: normalizedRewrites,
-          pages: simplifiedPages,
-          generatedAt: new Date().toISOString(),
-          pagesProcessed: pages.length,
-          aiEnhanced: true
-        }), { expirationTtl: 86400 * 7 });
-
-        console.log(`[Orchestrator] âœ“ AI content rewrites: ${normalizedRewrites.length} pages enhanced`);
-      }
-
-      return result;
-    } catch (error) {
-      console.warn('[Orchestrator] Content rewrites failed:', error.message);
-      return null;
-    }
+    return _runContentRewrites(this._ctx(), consolidatedData);
   }
 
   /**
@@ -873,106 +592,7 @@ export class AnalyticsOrchestrator {
    * Uses Google's free PSI API to get Core Web Vitals + performance scores.
    */
   async runPageSpeedAudit(consolidatedData) {
-    let result;
-    try {
-      const { runPageSpeedAudit } = await import('../extractors/pagespeed.mjs');
-
-      // Pick top pages by clicks OR impressions (pages that appear in search need optimization too)
-      const pages = consolidatedData?.gsc?.pages || [];
-      let topUrls = pages
-        .filter(p => p.page && (p.clicks || 0) > 0)
-        .sort((a, b) => (b.clicks || 0) - (a.clicks || 0))
-        .slice(0, 5)
-        .map(p => p.page);
-
-      // If no clicked pages, include pages with impressions (they still need optimization)
-      if (topUrls.length === 0) {
-        topUrls = pages
-          .filter(p => p.page && (p.impressions || 0) > 0)
-          .sort((a, b) => (b.impressions || 0) - (a.impressions || 0))
-          .slice(0, 5)
-          .map(p => p.page);
-      }
-
-      if (topUrls.length === 0) {
-        // No pages with clicks or impressions â€” try cached data
-        const cached = await this._kvGet('latest-consolidated', 'json');
-        const cachedPages = cached?.gsc?.pages || cached?.gscData?.pages || cached?.pages || [];
-        if (cachedPages.length > 0) {
-          topUrls = cachedPages
-            .filter(p => p.page && (p.impressions || 0) > 0)
-            .sort((a, b) => (b.impressions || 0) - (a.impressions || 0))
-            .slice(0, 5)
-            .map(p => p.page || p.url);
-          console.log(`[Orchestrator] PageSpeed: using ${topUrls.length} pages from cached data`);
-        }
-      }
-
-      if (topUrls.length === 0) {
-        // No pages with clicks or impressions â€” fall back to site URL homepage
-        let siteUrl = this._getSiteUrl() || '';
-        // Convert GSC property identifiers to real URLs
-        // sc-domain:example.com â†’ https://example.com
-        if (siteUrl.startsWith('sc-domain:')) {
-          siteUrl = 'https://' + siteUrl.replace('sc-domain:', '');
-        }
-        if (siteUrl && siteUrl.startsWith('http')) {
-          console.log(`[Orchestrator] PageSpeed: no pages with clicks/impressions â€” auditing site homepage: ${siteUrl}`);
-          topUrls.push(siteUrl);
-        } else {
-          // No SITE_URL available â€” skip PageSpeed audit
-          console.warn('[Orchestrator] PageSpeed: no SITE_URL available â€” cannot determine homepage URL. Skipping.');
-        }
-      }
-
-      result = await runPageSpeedAudit(topUrls, {
-        apiKey: this.env.PAGESPEED_API_KEY || null,
-        strategy: 'mobile',
-        concurrency: 2,
-        timeout: 30000
-      });
-
-      if (result.successfulPages > 0) {
-        console.log(`[Orchestrator] âœ“ PageSpeed audit: ${result.successfulPages} pages â€” avg score ${result.summary.avgPerformanceScore}/100, CWV: ${result.summary.cwvPassing} pass / ${result.summary.cwvFailing} fail`);
-      } else {
-        console.warn(`[Orchestrator] PageSpeed audit returned 0 successful pages. Errors: ${JSON.stringify(result.errors)}`);
-      }
-
-    } catch (error) {
-      console.warn('[Orchestrator] PageSpeed audit failed:', error.message);
-      // Return error result instead of null so the system knows the audit was attempted
-      result = {
-        pages: [],
-        errors: [{ url: 'system', error: error.message }],
-        summary: { avgPerformanceScore: 0, cwvPassing: 0, cwvFailing: 0, topIssues: [] },
-        auditedAt: new Date().toISOString(),
-        strategy: 'mobile',
-        totalPages: 0,
-        successfulPages: 0,
-        failedPages: 1,
-        apiError: error.message
-      };
-    }
-
-    // Always store the result, whether success or error
-    try {
-      await this._kvPut('latest-pagespeed', JSON.stringify(result), {
-        expirationTtl: result.successfulPages > 0 ? 86400 * 3 : 86400 * 1
-      });
-    } catch (kvErr) {
-      console.error('[Orchestrator] PageSpeed KV write failed:', kvErr.message);
-    }
-
-    // Append slim snapshot to rolling history (30 entries, 90-day TTL)
-    if (result.successfulPages > 0) {
-      try {
-        await AnalyticsOrchestrator.appendHistory(this.env, result, this._tenant);
-      } catch (histErr) {
-        console.warn('[Orchestrator] PageSpeed history append failed:', histErr.message);
-      }
-    }
-
-    return result;
+    return _runPageSpeedAudit(this._ctx(), consolidatedData, AnalyticsOrchestrator.appendHistory);
   }
 
   /**
@@ -980,27 +600,7 @@ export class AnalyticsOrchestrator {
    * Uses Ahrefs/Moz if configured, otherwise estimates from GSC data.
    */
   async runBacklinkAnalysis(consolidatedData) {
-    try {
-      const { analyzeBacklinks } = await import('../extractors/backlinks.mjs');
-      const result = await analyzeBacklinks(consolidatedData, this.env);
-
-      if (result && !result.error) {
-        // Store latest backlinks
-        await this._kvPut('latest-backlinks', JSON.stringify(result), {
-          expirationTtl: 86400 * 7
-        });
-
-        // Store backlink trend data for sparkline
-        await this.storeBacklinkTrend(result);
-
-        console.log(`[Orchestrator] âœ“ Backlink analysis (${result.mode}): authority=${result.estimatedAuthority}, score=${result.authorityScore || result.domainRating || 'N/A'}`);
-      }
-
-      return result;
-    } catch (error) {
-      console.warn('[Orchestrator] Backlink analysis failed:', error.message);
-      return null;
-    }
+    return _runBacklinkAnalysis(this._ctx(), consolidatedData);
   }
 
   /**
@@ -1008,86 +608,14 @@ export class AnalyticsOrchestrator {
    * Maintains 90 days of referring domain counts.
    */
   async storeBacklinkTrend(backlinksResult) {
-    try {
-      const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
-      const referringDomains = backlinksResult.referringDomains || 0;
-
-      // Get existing trend data
-      const existingTrend = await this._kvGet('backlink-trends', 'json') || {
-        dataPoints: [],
-        lastUpdated: null
-      };
-
-      // Add today's data point
-      const newDataPoint = {
-        date: today,
-        referringDomains: referringDomains,
-        authorityScore: backlinksResult.authorityScore || backlinksResult.domainRating || 0
-      };
-
-      // Remove old data points (keep only last 90 days)
-      const cutoffDate = new Date();
-      cutoffDate.setDate(cutoffDate.getDate() - 90);
-      const cutoffString = cutoffDate.toISOString().split('T')[0];
-
-      existingTrend.dataPoints = existingTrend.dataPoints.filter(point => point.date >= cutoffString);
-
-      // Add new data point (avoid duplicates for same day)
-      const existingIndex = existingTrend.dataPoints.findIndex(point => point.date === today);
-      if (existingIndex >= 0) {
-        existingTrend.dataPoints[existingIndex] = newDataPoint;
-      } else {
-        existingTrend.dataPoints.push(newDataPoint);
-      }
-
-      // Sort by date
-      existingTrend.dataPoints.sort((a, b) => a.date.localeCompare(b.date));
-      existingTrend.lastUpdated = new Date().toISOString();
-
-      // Store updated trend data
-      await this._kvPut('backlink-trends', JSON.stringify(existingTrend), {
-        expirationTtl: 86400 * 100 // Keep for ~100 days
-      });
-
-    } catch (error) {
-      console.warn('[Orchestrator] Failed to store backlink trend:', error.message);
-    }
+    return _storeBacklinkTrend(this._ctx(), backlinksResult);
   }
 
   /**
    * Generate content briefs from identified gaps and opportunities.
    */
   async runContentBriefGeneration(consolidatedData, intelligence, intentAnalysis, serpAnalysis) {
-    try {
-      const { generateContentBriefs } = await import('../analysis/content-briefs.mjs');
-
-      // Load content audit if available
-      let contentAudit = null;
-      try {
-        contentAudit = await this._kvGet('latest-content-audit', 'json');
-      } catch { /* not critical */ }
-
-      const result = generateContentBriefs(
-        consolidatedData,
-        intelligence,
-        intentAnalysis,
-        serpAnalysis,
-        contentAudit,
-        { maxBriefs: 10, siteUrl: this._getSiteUrl() || '' }
-      );
-
-      if (result.briefs.length > 0) {
-        await this._kvPut('latest-content-briefs', JSON.stringify(result), {
-          expirationTtl: 86400 * 7
-        });
-        console.log(`[Orchestrator] âœ“ Content briefs: ${result.briefs.length} briefs generated (traffic potential: +${result.summary.estimatedTotalTrafficPotential} clicks)`);
-      }
-
-      return result;
-    } catch (error) {
-      console.warn('[Orchestrator] Content brief generation failed:', error.message);
-      return null;
-    }
+    return _runContentBriefGeneration(this._ctx(), consolidatedData, intelligence, intentAnalysis, serpAnalysis);
   }
 
   /**
@@ -1095,7 +623,7 @@ export class AnalyticsOrchestrator {
    */
   async storePhase17DataForDashboard(extras) {
     try {
-      const ttl = { expirationTtl: 86400 * 7 };
+      const ttl = { expirationTtl: TTL.AI_RECOMMENDATIONS };
       const stores = [];
       if (extras.intentAnalysis) {
         stores.push(this._kvPut('latest-intent-analysis', JSON.stringify(extras.intentAnalysis), ttl));
@@ -1164,7 +692,7 @@ export class AnalyticsOrchestrator {
         await this._kvPut(
           'previous-consolidated',
           JSON.stringify(consolidatedData),
-          { expirationTtl: 86400 * 14 }
+          { expirationTtl: TTL.NOTIFICATION_HISTORY }
         );
       } catch { /* non-critical */ }
 
@@ -1221,7 +749,7 @@ export class AnalyticsOrchestrator {
           }
           // Store patterns for dashboard + prompt injection
           await this._kvPut('improvement-patterns', JSON.stringify(patterns), {
-            expirationTtl: 86400 * 7
+            expirationTtl: TTL.AI_RECOMMENDATIONS
           });
         }
       } catch (err) {
@@ -1268,7 +796,7 @@ export class AnalyticsOrchestrator {
       await this._historyPut(
         `recommendations:${recommendationBatch.id}`,
         JSON.stringify(recommendationBatch),
-        { expirationTtl: 86400 * 90 } // 90 days
+        { expirationTtl: TTL.INTENT_ANALYSIS }
       );
 
       console.log(`[Orchestrator] Stored ${recommendations.length} recommendations for tracking`);
@@ -1282,7 +810,7 @@ export class AnalyticsOrchestrator {
    */
   async storeIntelligenceForDashboard(consolidatedData, clusters, opportunities, trends) {
     try {
-      const ttl = { expirationTtl: 86400 * 7 }; // 7 days
+      const ttl = { expirationTtl: TTL.AI_RECOMMENDATIONS }; // 7 days
       await Promise.all([
         this._kvPut('latest-consolidated', JSON.stringify(consolidatedData), ttl),
         this._kvPut('latest-clusters', JSON.stringify(clusters), ttl),
@@ -1302,7 +830,7 @@ export class AnalyticsOrchestrator {
       await this._kvPut(
         'latest-ai-result',
         JSON.stringify(analysisResult),
-        { expirationTtl: 86400 * 7 } // 7 days
+        { expirationTtl: TTL.AI_RECOMMENDATIONS } // 7 days
       );
     } catch (error) {
       console.warn('[Orchestrator] Failed to store AI result for dashboard:', error.message);

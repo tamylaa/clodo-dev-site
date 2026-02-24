@@ -16,6 +16,8 @@
 import { getSessionUser, userSiteId } from './session.mjs';
 import { validateQueryParams } from '../validation/middleware.mjs';
 import { CockpitQueryParamsSchema } from '../validation/schemas.mjs';
+import { TTL } from '../config/ttl.mjs';
+import { GSC_API } from '../config/api-constants.mjs';
 
 export async function handleCockpitDataAPI(request, env, tenant) {
   const url = new URL(request.url);
@@ -90,7 +92,7 @@ export async function handleCockpitDataAPI(request, env, tenant) {
         await env.KV_ANALYTICS.put(
           `${userKvPrefix}:latest-consolidated`,
           JSON.stringify({ data: consolidatedData, cachedAt: Date.now(), siteUrl, days }),
-          { expirationTtl: 86400 * 7 }
+          { expirationTtl: TTL.CONSOLIDATED_DATA }
         );
       } catch {}
     }
@@ -118,7 +120,7 @@ export async function handleCockpitDataAPI(request, env, tenant) {
     }), {
       headers: {
         'Content-Type': 'application/json',
-        'Cache-Control': 'private, max-age=300',
+        'Cache-Control': `private, max-age=${TTL.CACHE_SHORT}`,
       }
     });
 
@@ -134,7 +136,7 @@ export async function handleCockpitDataAPI(request, env, tenant) {
 /** Resolve the user's default (or only) GSC site. */
 async function _resolveDefaultSite(accessToken) {
   try {
-    const resp = await fetch('https://www.googleapis.com/webmasters/v3/sites', {
+    const resp = await fetch(GSC_API.BASE_URL, {
       headers: { 'Authorization': `Bearer ${accessToken}` }
     });
     if (!resp.ok) return null;

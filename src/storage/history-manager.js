@@ -3,6 +3,8 @@
  * Stores analysis results and notification history
  */
 
+import { TTL } from '../config/ttl.mjs';
+
 /**
  * Store analysis result in KV
  * @param {Object} kv - Cloudflare KV binding
@@ -13,7 +15,7 @@
 export async function storeAnalysisResult(kv, analysisResult, options = {}) {
   const {
     namespace: _namespace = 'analytics',
-    ttl = 86400 * 30  // 30 days default
+    ttl = TTL.ACTIONS  // 30 days default
   } = options;
 
   const resultId = analysisResult.consolidatedDataId || generateId();
@@ -51,7 +53,7 @@ export async function getAnalysisResult(kv, resultId) {
  */
 export async function storeNotificationRecord(kv, notificationRecord, options = {}) {
   const {
-    ttl = 86400 * 90  // 90 days
+    ttl = TTL.PAGESPEED_HISTORY  // 90 days
   } = options;
 
   const recordId = generateId();
@@ -101,7 +103,7 @@ export async function getNotificationHistory(kv, channel, limit = 10) {
  */
 export async function storeConsolidatedData(kv, consolidatedData, options = {}) {
   const {
-    ttl = 86400 * 7,  // 7 days
+    ttl = TTL.CONSOLIDATED_DATA,  // 7 days
     asLatest = true
   } = options;
 
@@ -151,7 +153,7 @@ export async function getLatestConsolidatedData(kv) {
  */
 export async function logExecution(kv, executionLog, options = {}) {
   const {
-    ttl = 86400 * 30  // 30 days
+    ttl = TTL.ACTIONS  // 30 days
   } = options;
 
   const logId = generateId();

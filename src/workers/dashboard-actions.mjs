@@ -10,6 +10,10 @@ import { createActionTracker } from '../ai/action-tracker.mjs';
 import { createAnalyticsOrchestrator } from '../ai/analytics-orchestrator.mjs';
 import { createAnalyticsConfigManager } from '../ai/config-manager.mjs';
 import { parseContactsFromEnv } from '../notifications/index.js';
+import { TTL } from '../config/ttl.mjs';
+import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+
+const _BRAND_HOST = new URL(PLATFORM_DEFAULTS.siteUrl).hostname;
 
 /**
  * Handle dashboard action routes — accessible from the dashboard UI without admin token.
@@ -23,7 +27,7 @@ export async function handleDashboardActions(request, env, ctx) {
   // Service binding calls use a non-public hostname (e.g. "internal") so they
   // won't match publicHosts — that's the same heuristic used in the main router.
   const publicHosts = [
-    'visibility.clodo.dev',
+    _BRAND_HOST,
     'visibility-analytics.wetechfounders.workers.dev',
     'localhost',
   ];
@@ -77,7 +81,7 @@ export async function handleDashboardActions(request, env, ctx) {
         if (body.pages) Object.assign(existing.pages || {}, body.pages);
         existing.lastUpdated = new Date().toISOString();
         existing.priorityId = parentId;
-        await env.KV_HISTORY.put(progressKey, JSON.stringify(existing), { expirationTtl: 86400 * 90 });
+        await env.KV_HISTORY.put(progressKey, JSON.stringify(existing), { expirationTtl: TTL.PROGRESS_HISTORY });
         return new Response(JSON.stringify({ success: true, saved: true }), {
           headers: { 'Content-Type': 'application/json' }
         });
@@ -138,7 +142,7 @@ export async function handleDashboardActions(request, env, ctx) {
         }
         existing.lastUpdated = new Date().toISOString();
 
-        await env.KV_HISTORY.put(kvKey, JSON.stringify(existing), { expirationTtl: 86400 * 14 });
+        await env.KV_HISTORY.put(kvKey, JSON.stringify(existing), { expirationTtl: TTL.NOTIFICATION_HISTORY });
         return new Response(JSON.stringify({ success: true, state: existing }), {
           headers: { 'Content-Type': 'application/json' }
         });
@@ -220,7 +224,7 @@ export async function handleDashboardActions(request, env, ctx) {
             notes: body.notes || ''
           };
           existing.lastUpdated = new Date().toISOString();
-          await env.KV_HISTORY.put(progressKey, JSON.stringify(existing), { expirationTtl: 86400 * 90 });
+          await env.KV_HISTORY.put(progressKey, JSON.stringify(existing), { expirationTtl: TTL.PROGRESS_HISTORY });
         } catch (err) {
           console.warn('[Dashboard] Sub-page progress save failed:', err.message);
         }
@@ -278,7 +282,7 @@ export async function handleDashboardActions(request, env, ctx) {
             reason: body.reason || 'skipped_from_cockpit'
           };
           existing.lastUpdated = new Date().toISOString();
-          await env.KV_HISTORY.put(progressKey, JSON.stringify(existing), { expirationTtl: 86400 * 90 });
+          await env.KV_HISTORY.put(progressKey, JSON.stringify(existing), { expirationTtl: TTL.PROGRESS_HISTORY });
         } catch (err) {
           console.warn('[Dashboard] Sub-page dismiss save failed:', err.message);
         }
@@ -473,7 +477,7 @@ export async function handleDashboardActions(request, env, ctx) {
 
         // Store as latest + append to history
         await env.KV_ANALYTICS.put('latest-pagespeed', JSON.stringify(result), {
-          expirationTtl: result.successfulPages > 0 ? 86400 * 3 : 86400
+          expirationTtl: result.successfulPages > 0 ? TTL.CONTENT_AUDIT : TTL.CONTENT_AUDIT_EMPTY
         });
         if (result.successfulPages > 0) {
           await AnalyticsOrchestrator.appendHistory(env, result);
@@ -527,7 +531,7 @@ export async function handleDashboardActions(request, env, ctx) {
         const { classifyAllQueries } = await import('../ai/keyword-intent.mjs');
         const result = classifyAllQueries(consolidatedData);
         // Persist to KV so cockpit picks it up
-        await env.KV_ANALYTICS.put('latest-intent-analysis', JSON.stringify(result), { expirationTtl: 90 * 86400 });
+        await env.KV_ANALYTICS.put('latest-intent-analysis', JSON.stringify(result), { expirationTtl: TTL.INTENT_ANALYSIS });
         return new Response(JSON.stringify({
           success: true,
           totalClassified: result.totalClassified,
@@ -571,10 +575,10 @@ export async function handleDashboardActions(request, env, ctx) {
         }
 
         const limitedUrls = pageUrls.slice(0, 20);
-        const audit = await analyzePages(limitedUrls, { concurrency: 3, timeout: 8000 });
+        const audit = await analyzePages(limitedUrls, { concurrency: 3, env });
 
         await env.KV_ANALYTICS.put('latest-content-audit', JSON.stringify(audit), {
-          expirationTtl: 7 * 24 * 60 * 60
+          expirationTtl: TTL.CONSOLIDATED_DATA
         });
 
         return new Response(JSON.stringify({
@@ -623,9 +627,9 @@ export async function handleDashboardActions(request, env, ctx) {
 
             if (pageUrls.length > 0) {
               console.log(`[TriggerAnalysis] Auto-crawling ${Math.min(pageUrls.length, 15)} pages for content audit`);
-              const audit = await analyzePages(pageUrls.slice(0, 15), { concurrency: 2, timeout: 8000 });
+              const audit = await analyzePages(pageUrls.slice(0, 15), { concurrency: 2, env });
               await env.KV_ANALYTICS.put('latest-content-audit', JSON.stringify(audit), {
-                expirationTtl: 7 * 24 * 60 * 60
+                expirationTtl: TTL.CONSOLIDATED_DATA
               });
               console.log(`[TriggerAnalysis] ✓ Content audit: ${audit.successfulPages} pages crawled`);
               contentAuditRan = true;

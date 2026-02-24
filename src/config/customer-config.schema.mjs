@@ -18,6 +18,8 @@
 
 // ─── Schema Definition with Defaults ─────────────────────────────────────────
 
+import { PLATFORM_DEFAULTS } from './brand.mjs';
+
 export const customerConfigDefaults = Object.freeze({
 
   // ── Site Identity ──────────────────────────────────────────────────
@@ -153,7 +155,7 @@ export const customerConfigDefaults = Object.freeze({
   // ── Branding ───────────────────────────────────────────────────────
   // Visual customization for dashboard and emails.
   branding: {
-    productName: 'Visibility Cockpit',   // Dashboard title / product name
+    productName: PLATFORM_DEFAULTS.productName,   // Dashboard title / product name
     logoGlyph: '◉',                      // Unicode glyph used as logo
     logoUrl: '',                         // URL to logo image (overrides glyph)
     primaryColor: '#3b82f6',             // CSS accent color

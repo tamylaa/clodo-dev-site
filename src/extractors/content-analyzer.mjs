@@ -9,20 +9,23 @@
  * like: "Your title is 'SaaS Product Startups' → Change to 'How Top SaaS Startups Scale: 10 Case Studies [2025]'"
  */
 
+import { TIMEOUTS } from '../config/ttl.mjs';
+
 /**
  * Analyze a set of pages by fetching their HTML and extracting SEO elements.
  *
  * @param {string[]} urls - List of page URLs to analyze
  * @param {object} [options] - Configuration options
  * @param {number} [options.concurrency=3] - Max concurrent fetches
- * @param {number} [options.timeout=8000] - Per-page fetch timeout (ms)
+ * @param {number} [options.timeout] - Per-page fetch timeout (ms). Defaults to env.CONTENT_FETCH_TIMEOUT_MS or TIMEOUTS.CONTENT_FETCH (12s)
  * @param {string} [options.userAgent] - Custom user agent
+ * @param {object} [options.env] - Worker environment for config lookup
  * @returns {Promise<ContentAudit>} Full audit result
  */
 export async function analyzePages(urls, options = {}) {
   const {
     concurrency = 3,
-    timeout = 8000,
+    timeout = Number(options.env?.CONTENT_FETCH_TIMEOUT_MS) || TIMEOUTS.CONTENT_FETCH,
     userAgent = 'Mozilla/5.0 (compatible; VisibilityAnalytics/1.0)'
   } = options;
 

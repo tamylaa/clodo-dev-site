@@ -18,6 +18,7 @@
  * @module workflows/step-registry
  */
 
+import { TTL } from '../config/ttl.mjs';
 
 // ═══════════════════════════════════════════════════════════════════
 // STEP SHAPE
@@ -113,7 +114,7 @@ const STEPS = [
       const consolidated = await orch.runConsolidation(extractResult);
       // Persist to KV so downstream workflows (analysis-only) can pick it up
       try {
-        await ctx.kvPut('latest-consolidated', JSON.stringify(consolidated), { expirationTtl: 86400 * 7 });
+        await ctx.kvPut('latest-consolidated', JSON.stringify(consolidated), { expirationTtl: TTL.CONSOLIDATED_DATA });
       } catch (err) {
         console.warn('[Consolidate] Failed to store consolidated data to KV:', err.message);
       }

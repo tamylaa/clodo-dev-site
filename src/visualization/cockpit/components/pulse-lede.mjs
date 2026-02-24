@@ -79,7 +79,7 @@ export function renderPulseLede({ diagnosis, timeContext, meta, periodKPIs, sess
     <div class="lede-meta">
       <span class="lede-period" title="All numbers on this page are from this window">${esc(periodLabel)}</span>
       ${dataSources}
-      ${renderFreshnessIndicator({ timestamp: meta?.timestamp, dataLagDays: meta?.dataLagDays, sourceCount: meta?.sourceCount })}
+      ${renderFreshnessIndicator({ timestamp: meta?.timestamp, dataLagDays: meta?.dataLagDays, sourceCount: meta?.sourceCount, gscMeta: meta?.gscMeta })}
     </div>
   </section>`;
 }

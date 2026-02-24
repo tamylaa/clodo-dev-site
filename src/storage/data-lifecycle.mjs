@@ -16,6 +16,7 @@
  */
 
 import { listStoredDates, listRollups } from './data-catalog.mjs';
+import { TTL } from '../config/ttl.mjs';
 
 // ─── Configuration ──────────────────────────────────────────────────────────
 
@@ -100,7 +101,7 @@ export async function runLifecycle(env, options = {}) {
   if (!dryRun) {
     try {
       await env.KV_ANALYTICS.put('lifecycle:last-run', JSON.stringify(report), {
-        expirationTtl: 86400 * 365
+        expirationTtl: TTL.COUPON_USAGE
       });
     } catch { /* non-critical */ }
   }

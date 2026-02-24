@@ -1,0 +1,236 @@
+/**
+ * Extraction workflow helpers for AnalyticsOrchestrator.
+ *
+ * Each function receives a `ctx` object produced by `AnalyticsOrchestrator._ctx()`:
+ *   { env, siteUrl, tenant, customerConfig, kvGet, kvPut, historyGet, historyPut, historyList, getAiEngineClient }
+ *
+ * @module orchestrator-extraction
+ */
+
+/**
+ * Run GSC data extraction with optional backfill and parallel Shopify extraction.
+ */
+export async function runExtraction(ctx, params) {
+  const { determineExtractionRange, recordExtraction, updateCatalog } = await import('../storage/data-catalog.mjs');
+  const { extractData } = await import('../workers/extract.mjs');
+  const { mergeWithHistory } = await import('../storage/delta-merger.mjs');
+
+  // Determine if we need backfill (for per-day R2 granularity) or normal extraction
+  const gscRange = await determineExtractionRange(ctx.env, 'gsc');
+  console.log(`[Orchestrator] GSC range: ${gscRange.mode} – ${gscRange.reason}`);
+
+  if (gscRange.mode === 'backfill') {
+    // First run or gaps — run backfill iteration for per-day R2 storage
+    const { runBackfillIteration } = await import('../extractors/backfill-manager.mjs');
+    const backfillResult = await runBackfillIteration(ctx.env);
+    console.log(`[Orchestrator] Backfill: ${backfillResult.progress}% – ${backfillResult.message}`);
+  }
+
+  // Always extract full GSC window (up to 16 months).
+  // GSC API efficiently returns aggregate data over any date range.
+  // Run Shopify extraction in parallel when configured.
+  const [rawData, shopifyResult] = await Promise.all([
+    extractData(ctx.env),
+    runShopifyExtraction(ctx),
+  ]);
+
+  // Attach Shopify result to raw data for downstream consumption
+  if (shopifyResult) {
+    rawData.shopify = shopifyResult.shopifyData;
+    rawData.shopifySnapshot = shopifyResult.snapshot;
+    rawData.shopifyContentDiff = shopifyResult.contentDiff;
+  }
+
+  // Record extraction + update catalog with all days from dailyTotals
+  const gscDates = (rawData.gsc?.dailyTotals || []).map(d => d.date).filter(Boolean);
+  const today = new Date().toISOString().split('T')[0];
+  await Promise.allSettled([
+    recordExtraction(ctx.env, 'gsc'),
+    recordExtraction(ctx.env, 'bing'),
+    recordExtraction(ctx.env, 'cloudflare'),
+    rawData.shopify ? recordExtraction(ctx.env, 'shopify') : Promise.resolve(),
+    updateCatalog(ctx.env, 'gsc', gscDates.length > 0 ? gscDates : [today]),
+    updateCatalog(ctx.env, 'bing', [today]),
+    updateCatalog(ctx.env, 'cloudflare', [today])
+  ]);
+
+  // Merge with R2 historical data (primarily for Bing/CF daily accumulation)
+  return await mergeWithHistory(ctx.env, rawData);
+}
+
+/**
+ * Quick extraction — full window but skips backfill iteration.
+ */
+export async function runQuickExtraction(ctx, params) {
+  const { extractData } = await import('../workers/extract.mjs');
+  const { mergeWithHistory } = await import('../storage/delta-merger.mjs');
+  const { recordExtraction, updateCatalog } = await import('../storage/data-catalog.mjs');
+
+  // Full window extraction (same as daily cron, but skips backfill iteration)
+  const rawData = await extractData(ctx.env);
+
+  const gscDates = (rawData.gsc?.dailyTotals || []).map(d => d.date).filter(Boolean);
+  const today = new Date().toISOString().split('T')[0];
+  await Promise.allSettled([
+    recordExtraction(ctx.env, 'gsc'),
+    recordExtraction(ctx.env, 'bing'),
+    recordExtraction(ctx.env, 'cloudflare'),
+    updateCatalog(ctx.env, 'gsc', gscDates.length > 0 ? gscDates : [today]),
+  ]);
+
+  return await mergeWithHistory(ctx.env, rawData);
+}
+
+/**
+ * Run URL Inspection to check indexing status of key pages.
+ */
+export async function runIndexingInspection(ctx, consolidatedData) {
+  try {
+    const { inspectURLs } = await import('../extractors/gsc-indexing.mjs');
+    const report = await inspectURLs(ctx.env, {
+      consolidatedData,
+      budget: 50 // Inspect up to 50 URLs per daily run
+    });
+
+    if (report && report.inspected > 0) {
+      console.log(`[Orchestrator] ✓ Indexing inspection: ${report.summary.indexed} indexed, ${report.summary.notIndexed} not indexed`);
+
+      // Check for indexing changes (newly deindexed pages)
+      const { loadIndexingHistory, detectIndexingChanges } = await import('../extractors/gsc-indexing.mjs');
+      const history = await loadIndexingHistory(ctx.env, 7);
+      if (history.length > 0) {
+        const changes = detectIndexingChanges(report, history);
+        if (changes.length > 0) {
+          console.warn(`[Orchestrator] ⚠ ${changes.length} indexing changes detected`);
+          report.changes = changes;
+        }
+      }
+    }
+
+    return report;
+  } catch (error) {
+    console.warn('[Orchestrator] Indexing inspection failed:', error.message);
+    return null;
+  }
+}
+
+/**
+ * Run data lifecycle management (rollups + purging).
+ */
+export async function runLifecycle(ctx, params) {
+  try {
+    const { runLifecycle: runLifecycleFn } = await import('../storage/data-lifecycle.mjs');
+    return await runLifecycleFn(ctx.env, params);
+  } catch (error) {
+    console.warn('[Orchestrator] Lifecycle failed:', error.message);
+    return null;
+  }
+}
+
+/**
+ * Run a backfill iteration.
+ */
+export async function runBackfill(ctx, params) {
+  try {
+    const { runBackfillIteration } = await import('../extractors/backfill-manager.mjs');
+    return await runBackfillIteration(ctx.env, params);
+  } catch (error) {
+    console.warn('[Orchestrator] Backfill failed:', error.message);
+    return null;
+  }
+}
+
+/**
+ * Run Shopify extraction, capture snapshot, and compute content diff.
+ * Designed to run in parallel with GSC extraction.
+ * Returns null gracefully when Shopify is not configured.
+ */
+export async function runShopifyExtraction(ctx) {
+  try {
+    const { extractShopifyData } = await import('../extractors/shopify.mjs');
+    const { captureSnapshot, getPreviousSnapshot } = await import('../storage/shopify-snapshots.mjs');
+    const { diffSnapshots } = await import('../analysis/content-differ.mjs');
+
+    const shopifyData = await extractShopifyData(ctx.env);
+    if (!shopifyData) {
+      console.log('[Orchestrator] ⊘ Shopify not configured, skipped');
+      return null;
+    }
+
+    // Capture today's snapshot
+    const today = new Date().toISOString().split('T')[0];
+    const snapshotMeta = await captureSnapshot(shopifyData, ctx.env, { date: today });
+
+    // Diff against previous snapshot for change detection
+    let contentDiff = null;
+    if (snapshotMeta) {
+      const { getSnapshot } = await import('../storage/shopify-snapshots.mjs');
+      const currentSnapshot = await getSnapshot(today, ctx.env);
+      const previousSnapshot = await getPreviousSnapshot(today, ctx.env);
+
+      if (previousSnapshot && currentSnapshot) {
+        contentDiff = diffSnapshots(previousSnapshot, currentSnapshot);
+        if (contentDiff.summary.totalChanges > 0) {
+          console.log(`[Orchestrator] 🔍 Shopify content changes: ${contentDiff.summary.totalChanges} (${contentDiff.summary.highSeverityCount} high severity)`);
+        }
+      }
+    }
+
+    // Record extraction status
+    if (ctx.env.KV_ANALYTICS) {
+      await ctx.kvPut('extraction:last:shopify', JSON.stringify({
+        timestamp: new Date().toISOString(),
+        products: shopifyData.products?.length || 0,
+        collections: shopifyData.collections?.length || 0,
+        pages: shopifyData.pages?.length || 0,
+        blogPosts: shopifyData.blogPosts?.length || 0,
+        changesDetected: contentDiff?.summary?.totalChanges || 0,
+      }));
+    }
+
+    return {
+      shopifyData,
+      snapshot: snapshotMeta,
+      contentDiff,
+    };
+  } catch (error) {
+    console.warn('[Orchestrator] Shopify extraction failed:', error.message);
+    return null;
+  }
+}
+
+/**
+ * Process content changes from Shopify diff and create improvement records.
+ * Runs after extraction + consolidation so GSC baselines are available.
+ * Returns null gracefully if no content diff exists.
+ */
+export async function runImprovementTracking(ctx, extractedData, consolidatedData) {
+  try {
+    const contentDiff = extractedData?.shopifyContentDiff;
+    if (!contentDiff?.changes?.length) return null;
+
+    const { processContentChanges } = await import('../feedback/improvement-records.mjs');
+
+    // Load recently completed recommendations for URL matching
+    let completedRecs = [];
+    try {
+      const { createActionTracker } = await import('./action-tracker.mjs');
+      const tracker = createActionTracker(ctx.env);
+      const active = await tracker.getActiveRecommendations();
+      completedRecs = (active || []).filter(r => r.status === 'completed');
+    } catch { /* no-op — recs linking is optional */ }
+
+    const result = await processContentChanges(contentDiff, consolidatedData, ctx.env, {
+      completedRecommendations: completedRecs,
+    });
+
+    if (result.created > 0) {
+      console.log(`[Orchestrator] ✓ Created ${result.created} improvement records (${result.skipped} low-severity skipped)`);
+    }
+
+    return result;
+  } catch (error) {
+    console.warn('[Orchestrator] Improvement tracking failed:', error.message);
+    return null;
+  }
+}

@@ -6,9 +6,11 @@
  * to KV for admin dashboard review.
  */
 
+import { TTL } from '../config/ttl.mjs';
+
 const ERROR_LOG_KEY_PREFIX = 'error-log';
 const MAX_ERROR_LOGS = 1000; // Keep last N errors
-const ERROR_LOG_TTL = 604800; // 1 week
+const ERROR_LOG_TTL = TTL.CONSOLIDATED_DATA; // 1 week
 
 /**
  * Error severity levels

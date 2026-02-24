@@ -15,7 +15,8 @@
  *   3. Pages not inspected in 7+ days (rotation)
  *   4. Pages from sitemap but not seen in search data
  */
-
+import { TTL } from '../config/ttl.mjs';
+import { GSC_API } from '../config/api-constants.mjs';
 // ─── Main Entry Point ───────────────────────────────────────────────────────
 
 /**
@@ -123,7 +124,7 @@ export async function inspectURLs(env, options = {}) {
   // Store latest in KV for dashboard
   try {
     await env.KV_ANALYTICS.put('latest-indexing', JSON.stringify(report), {
-      expirationTtl: 86400 * 7
+      expirationTtl: TTL.CONSOLIDATED_DATA
     });
   } catch { /* non-critical */ }
 
@@ -140,7 +141,7 @@ export async function inspectURLs(env, options = {}) {
  */
 async function inspectSingleURL(accessToken, siteUrl, url) {
   const response = await fetch(
-    'https://searchconsole.googleapis.com/v1/urlInspection/index:inspect',
+    GSC_API.INSPECTION_URL,
     {
       method: 'POST',
       headers: {

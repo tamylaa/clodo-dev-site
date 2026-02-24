@@ -25,7 +25,9 @@ import {
 
 import { mergeContentWithPerformance } from '../../extractors/content-analyzer.mjs';
 import { computeDataDrivenInsights } from '../insight-engine.mjs';
-import { buildCockpitHTML } from './cockpit-html-refactored.mjs';
+import { buildCockpitHTML, streamCockpitHTML } from './cockpit-html-refactored.mjs';
+import { PLATFORM_DEFAULTS } from '../../config/brand.mjs';
+import { t as defaultT } from '../../i18n/index.mjs';
 
 // Domain-specific computation modules
 import { rankPriorities } from './utils/ranking-engine.mjs';
@@ -271,7 +273,7 @@ export function computeCockpitData(analyticsData = {}) {
   const firstPage = consolidatedData?.gsc?.pages?.[0]?.page || '';
   const siteUrl = firstPage ? new URL(firstPage).origin : '';
   const siteDomain = tenantInfo.displayName || tenantInfo.domain || (siteUrl ? new URL(siteUrl).hostname : 'your site');
-  const productName = branding.productName || 'Visibility Cockpit';
+  const productName = branding.productName || PLATFORM_DEFAULTS.productName;
 
   const meta = {
     timestamp: consolidatedData?.metadata?.extractedAt
@@ -283,6 +285,7 @@ export function computeCockpitData(analyticsData = {}) {
     dataLagDays: consolidatedData?.metadata?.dataLagDays ?? null,
     dateRange: consolidatedData?.metadata?.dateRange || null,
     sourceCount: consolidatedData?.metadata?.sourceCount || 0,
+    gscMeta: consolidatedData?.gsc?._meta || consolidatedData?.gscData?._meta || null,
     totalInsights: allInsights.length + aiRecs.length,
     siteDomain,
     siteUrl,
@@ -471,7 +474,33 @@ export function renderCockpit(analyticsData = {}, precomputed = null) {
     // Auth & injection context (from original analyticsData, not precomputed)
     authContext: (analyticsData || {}).authContext || null,
     injections: (analyticsData || {}).injections || {},
+    // i18n translator (defaults to English; callers can override via analyticsData.t)
+    t: (analyticsData || {}).t || defaultT,
   });
+}
+
+/**
+ * Streaming variant of renderCockpit — returns a streaming Response instead of a string.
+ * Browser receives <head> + critical CSS immediately while view sections render.
+ *
+ * @param {object} analyticsData
+ * @param {object|null} [precomputed]
+ * @param {object} [options]
+ * @param {number} [options.status=200]
+ * @param {Record<string, string>} [options.headers]
+ * @returns {Response} Streaming HTML response
+ */
+export function streamRenderCockpit(analyticsData = {}, precomputed = null, options = {}) {
+  const computed = precomputed || computeCockpitData(analyticsData);
+  const recStatusMap = new Map(computed.recStatusEntries || []);
+
+  return streamCockpitHTML({
+    ...computed,
+    recStatusMap,
+    authContext: (analyticsData || {}).authContext || null,
+    injections: (analyticsData || {}).injections || {},
+    t: (analyticsData || {}).t || defaultT,
+  }, options);
 }
 
 

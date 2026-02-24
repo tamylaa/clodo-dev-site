@@ -41,6 +41,7 @@ import {
   isRecoverableOAuthError,
   getOAuthErrorMessage 
 } from './google-oauth-handler.mjs';
+import { TTL } from '../config/ttl.mjs';
 
 // ─── Token Manager Class ────────────────────────────────────────────────────
 
@@ -122,7 +123,7 @@ export class TokenManager {
     await this.env.KV_ANALYTICS.put(
       `${this.kvPrefix}:tokens`,
       tokenBundle,
-      { expirationTtl: 365 * 24 * 60 * 60 } // 1 year (refresh token TTL)
+      { expirationTtl: TTL.OAUTH_TOKEN } // 1 year (refresh token TTL)
     );
 
     console.log(`[TokenManager] ✓ Tokens stored for ${this.siteId}/${this.provider}`);
@@ -496,7 +497,7 @@ export class TokenManager {
       await this.env.KV_ANALYTICS.put(
         `${this.kvPrefix}:tokens`,
         JSON.stringify(updated),
-        { expirationTtl: 365 * 24 * 60 * 60 }
+        { expirationTtl: TTL.OAUTH_TOKEN }
       );
 
       console.log(`[TokenManager] ✓ Token refreshed for ${this.siteId}/${this.provider}`);
@@ -512,7 +513,7 @@ export class TokenManager {
       await this.env.KV_ANALYTICS.put(
         `${this.kvPrefix}:tokens`,
         JSON.stringify(updated),
-        { expirationTtl: 365 * 24 * 60 * 60 }
+        { expirationTtl: TTL.OAUTH_TOKEN }
       );
 
       console.error(`[TokenManager] Token refresh failed:`, error.message);

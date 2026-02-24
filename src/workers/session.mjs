@@ -15,10 +15,12 @@
  *   __session={sessionId}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000
  */
 
-const SESSION_TTL = 30 * 24 * 60 * 60; // 30 days in seconds
+import { TTL } from '../config/ttl.mjs';
+
+const SESSION_TTL = TTL.SESSION; // 30 days in seconds
 const COOKIE_NAME = '__session';
 const REMEMBER_COOKIE = '__remember';
-const REMEMBER_TTL = 90 * 24 * 60 * 60; // 90 days
+const REMEMBER_TTL = TTL.REMEMBER_ME; // 90 days
 
 // ─── Read ────────────────────────────────────────────────────────────────────
 

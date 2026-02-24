@@ -16,6 +16,8 @@ import { createSession, destroySession, getSessionUser, userSiteId, createRememb
 import { fulfillPurchase, getSubscription } from './payment-handler.mjs';
 import { logJourneyEvent, JOURNEY_EVENTS } from './journey-tracker.mjs';
 import { z } from 'zod';
+import { TTL } from '../config/ttl.mjs';
+import { GSC_API, PAGESPEED_API } from '../config/api-constants.mjs';
 
 // ── Helpers: extract structured recs from AI text (mirrors admin-enrichment) ─
 function _extractRecommendations(text) {
@@ -284,7 +286,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
           await env.KV_ANALYTICS.put(
             `user:${email}:oauth:${result.provider}:tokens`,
             tokenBundle,
-            { expirationTtl: 365 * 24 * 60 * 60 }
+            { expirationTtl: TTL.OAUTH_TOKEN }
           );
         } else {
           // Fallback: copy from site-scoped key (should not happen)
@@ -293,7 +295,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
             await env.KV_ANALYTICS.put(
               `user:${email}:oauth:${result.provider}:tokens`,
               siteTokens,
-              { expirationTtl: 365 * 24 * 60 * 60 }
+              { expirationTtl: TTL.OAUTH_TOKEN }
             );
           }
         }
@@ -373,9 +375,14 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
                 const { createAiEngineClient } = await import('../ai/ai-engine-client.mjs');
                 const aiEngine = createAiEngineClient(env);
                 if (aiEngine?.enabled) {
-                  // Wait a few seconds for GSC data to land in KV
-                  await new Promise(r => setTimeout(r, 8000));
-                  const cached = await env.KV_ANALYTICS.get(`${userKvPrefix}:latest-consolidated`, 'json');
+                  // Poll KV for GSC data with exponential backoff instead of blind 8s wait
+                  let cached = null;
+                  const delays = [2000, 3000, 5000]; // total max ~10s
+                  for (const delay of delays) {
+                    await new Promise(r => setTimeout(r, delay));
+                    cached = await env.KV_ANALYTICS.get(`${userKvPrefix}:latest-consolidated`, 'json');
+                    if (cached?.data) break;
+                  }
                   if (cached?.data) {
                     const summary = cached.data.summary || cached.data.gscSummary || {};
                     const topQueries = (cached.data.queries || cached.data.topQueries || []).slice(0, 15);
@@ -395,7 +402,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
                           summary: _extractHeadline(aiResponse.response),
                           recommendations: _extractRecommendations(aiResponse.response),
                         }),
-                        { expirationTtl: 86400 * 3 }
+                        { expirationTtl: TTL.AI_WELCOME_RESULT }
                       );
                       await logPlatformApiUsage(env.DB, email, 'ai_welcome', aiResponse.model || 'unknown', {
                         tokensUsed: aiResponse.tokensUsed || 500,
@@ -416,7 +423,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
                   const siteUrl = tenant.getSiteUrl();
                   const domain = siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
                   const testUrl = `https://${domain}`;
-                  const psiUrl = `https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=${encodeURIComponent(testUrl)}&strategy=mobile&key=${env.PAGESPEED_API_KEY}`;
+                  const psiUrl = `${PAGESPEED_API.BASE_URL}?url=${encodeURIComponent(testUrl)}&strategy=mobile&key=${env.PAGESPEED_API_KEY}`;
                   const psiResp = await fetch(psiUrl);
                   if (psiResp.ok) {
                     const psiData = await psiResp.json();
@@ -443,7 +450,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
                     await env.KV_ANALYTICS.put(
                       `user:${email}:latest-pagespeed`,
                       JSON.stringify(pageSpeedResult),
-                      { expirationTtl: 86400 * 7 }
+                      { expirationTtl: TTL.PAGESPEED_RESULT }
                     );
                     await logPlatformApiUsage(env.DB, email, 'pagespeed', 'pagespeed', {
                       tokensUsed: 0,
@@ -606,7 +613,7 @@ async function handleGSCSites(request, env, tenant) {
     }
 
     // Call GSC Sites API to list verified sites
-    const response = await fetch('https://www.googleapis.com/webmasters/v3/sites', {
+    const response = await fetch(GSC_API.BASE_URL, {
       headers: { 'Authorization': `Bearer ${accessToken}` }
     });
 
@@ -671,8 +678,7 @@ async function handleGSCData(request, env, tenant) {
     // Run 4 essential queries in parallel (lightweight for user-facing dashboard)
     const gscQuery = async (dimensions, rowLimit = 1000) => {
       const response = await fetch(
-        'https://www.googleapis.com/webmasters/v3/sites/' +
-          encodeURIComponent(siteUrl) + '/searchAnalytics/query',
+        `${GSC_API.BASE_URL}/${encodeURIComponent(siteUrl)}/searchAnalytics/query`,
         {
           method: 'POST',
           headers: {

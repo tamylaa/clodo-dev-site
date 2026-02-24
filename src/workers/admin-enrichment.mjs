@@ -18,6 +18,9 @@
  */
 
 import { verifyAdminToken } from './middleware.mjs';
+import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { TTL } from '../config/ttl.mjs';
+import { PAGESPEED_API } from '../config/api-constants.mjs';
 
 /** Extract recommendation bullet points from AI response text — same logic as user-cockpit. */
 function _extractRecommendations(text) {
@@ -108,7 +111,7 @@ export async function handleAdminEnrich(c) {
             summary: _extractHeadline(aiResponse.response),
             recommendations: _extractRecommendations(aiResponse.response),
           }),
-          { expirationTtl: 86400 * 3 }
+          { expirationTtl: TTL.AI_WELCOME_RESULT }
         );
         await logPlatformApiUsage(env.DB, email, 'ai_welcome', aiResponse.model || 'unknown', {
           tokensUsed: aiResponse.tokensUsed || 500,
@@ -141,11 +144,11 @@ export async function handleAdminEnrich(c) {
       // Derive domain from SITE_URL or KV prospect data
       let domain;
       const prospect = await env.KV_ANALYTICS.get(`prospect:${email}`, 'json');
-      const siteUrl = env.SITE_URL || 'clodo.dev';
+      const siteUrl = env.SITE_URL || PLATFORM_DEFAULTS.siteUrl.replace(/^https?:\/\//, '');
       domain = siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
       const testUrl = `https://${domain}`;
 
-      const psiUrl = `https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=${encodeURIComponent(testUrl)}&strategy=mobile&key=${env.PAGESPEED_API_KEY}`;
+      const psiUrl = `${PAGESPEED_API.BASE_URL}?url=${encodeURIComponent(testUrl)}&strategy=mobile&key=${env.PAGESPEED_API_KEY}`;
       const psiResp = await fetch(psiUrl);
 
       if (psiResp.ok) {
@@ -174,7 +177,7 @@ export async function handleAdminEnrich(c) {
         await env.KV_ANALYTICS.put(
           `user:${email}:latest-pagespeed`,
           JSON.stringify(pageSpeedResult),
-          { expirationTtl: 86400 * 7 }
+          { expirationTtl: TTL.PAGESPEED_RESULT }
         );
         await logPlatformApiUsage(env.DB, email, 'pagespeed', 'pagespeed', {
           tokensUsed: 0,

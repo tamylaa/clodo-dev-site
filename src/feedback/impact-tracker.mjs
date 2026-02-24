@@ -7,7 +7,7 @@
  * Unlike the existing ActionTracker (which captures site-wide aggregates),
  * this tracks the EXACT keywords and pages a recommendation targets.
  */
-
+import { TTL } from '../config/ttl.mjs';
 // ── Public API ──────────────────────────────────────────────────────────
 
 /**
@@ -72,7 +72,7 @@ export async function captureGranularBaseline(recommendation, consolidatedData, 
     await env.KV_HISTORY.put(
       `baseline:${recId}`,
       JSON.stringify(baseline),
-      { expirationTtl: 86400 * 120 } // 120 days — covers the 28-day window + buffer
+      { expirationTtl: TTL.IMPACT_RECORD } // 120 days — covers the 28-day window + buffer
     );
   } catch (err) {
     console.warn('[ImpactTracker] Failed to store baseline:', err.message);
@@ -131,7 +131,7 @@ export async function runScheduledMeasurements(consolidatedData, env) {
 
       if (updated) {
         await env.KV_HISTORY.put(key.name, JSON.stringify(baseline), {
-          expirationTtl: 86400 * 120
+          expirationTtl: TTL.IMPACT_RECORD
         });
       }
     }
@@ -520,7 +520,7 @@ async function storeImpactRecord(baseline, attribution, daysAfter, env) {
     await env.KV_HISTORY.put(
       `impact-v2:${record.id}`,
       JSON.stringify(record),
-      { expirationTtl: 86400 * 365 }
+      { expirationTtl: TTL.COUPON_USAGE }
     );
   } catch (err) {
     console.warn('[ImpactTracker] Failed to store impact record:', err.message);

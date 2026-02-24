@@ -46,9 +46,11 @@
  *   });
  */
 
-const GOOGLE_AUTH_ENDPOINT = 'https://accounts.google.com/o/oauth2/v2/auth';
-const GOOGLE_TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
-const GOOGLE_REVOKE_ENDPOINT = 'https://oauth2.googleapis.com/revoke';
+import { GOOGLE_OAUTH } from '../config/api-constants.mjs';
+
+const GOOGLE_AUTH_ENDPOINT = GOOGLE_OAUTH.AUTH_ENDPOINT;
+const GOOGLE_TOKEN_ENDPOINT = GOOGLE_OAUTH.TOKEN_ENDPOINT;
+const GOOGLE_REVOKE_ENDPOINT = GOOGLE_OAUTH.REVOKE_ENDPOINT;
 
 // ─── State & PKCE Generators ────────────────────────────────────────────────
 

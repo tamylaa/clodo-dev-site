@@ -17,6 +17,9 @@
  * @module contracts/analytics-data
  */
 
+import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+const _BRAND_PRODUCT_NAME = PLATFORM_DEFAULTS.productName;
+
 // ═══════════════════════════════════════════════════════════════════
 // SHAPE DEFINITION (JSDoc + runtime defaults)
 // ═══════════════════════════════════════════════════════════════════
@@ -240,7 +243,7 @@ export function defaultAIEngineStatus() {
 
 /** @returns {Branding} */
 export function defaultBranding() {
-  return { productName: 'Visibility Cockpit' };
+  return { productName: _BRAND_PRODUCT_NAME };
 }
 
 /** @returns {TenantInfo} */

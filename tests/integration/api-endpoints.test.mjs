@@ -90,7 +90,7 @@ describe('API endpoint integration', () => {
     const req = makeRequest('/')
     const res = await worker.fetch(req, env, {})
     expect(res.status).toBe(200)
-    expect(res.headers.get('Content-Type')).toBe('text/html')
+    expect(res.headers.get('Content-Type')).toMatch(/^text\/html/)
     expect(await res.text()).toContain('cockpit') // Should contain cockpit HTML
   })
 

@@ -16,12 +16,12 @@
  *   KV_HISTORY  improvement-index:{url}    → [id, ...]    (120-day TTL)
  *   KV_HISTORY  improvement-impact:{id}    → impact data  (365-day TTL)
  */
-
+import { TTL } from '../config/ttl.mjs';
 // ── Constants ───────────────────────────────────────────────────────────
 
-const RECORD_TTL = 86400 * 120;       // 120 days
-const INDEX_TTL = 86400 * 120;        // 120 days
-const IMPACT_TTL = 86400 * 365;       // 365 days — long horizon for pattern detection
+const RECORD_TTL = TTL.IMPACT_RECORD;       // 120 days
+const INDEX_TTL = TTL.IMPACT_RECORD;        // 120 days
+const IMPACT_TTL = TTL.COUPON_USAGE;       // 365 days — long horizon for pattern detection
 const MAX_RECORDS_LIST = 100;         // Max records to list in one call
 const LOOKBACK_DAYS_FOR_REC_MATCH = 7; // Match changes to recs completed within 7 days
 

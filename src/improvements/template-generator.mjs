@@ -19,11 +19,12 @@
  */
 
 import { loadImpactSummaries, detectImprovementPatterns } from '../feedback/improvement-patterns.mjs';
+import { TTL } from '../config/ttl.mjs';
 
 const MIN_RECORDS_FOR_TEMPLATES = 5;
 const TEMPLATE_UPDATE_INTERVAL_MS = 7 * 24 * 3600 * 1000; // 7 days
 const TEMPLATE_LOOKBACK_DAYS = 365;
-const TEMPLATE_CACHE_TTL = 86400 * 30; // 30 days
+const TEMPLATE_CACHE_TTL = TTL.ACTIONS; // 30 days
 
 /** Default benchmarks when no store data is available. */
 const DEFAULT_BENCHMARKS = Object.freeze({

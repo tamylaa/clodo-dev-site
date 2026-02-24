@@ -4,6 +4,8 @@
  * Reads historical data from R2 daily files, stores results to KV
  */
 
+import { TTL } from '../config/ttl.mjs';
+
 /**
  * Predictive Analytics Engine
  */
@@ -761,7 +763,7 @@ export class PredictiveAnalyticsService {
       await this.env.KV_ANALYTICS.put(
         id,
         JSON.stringify(predictionRecord),
-        { expirationTtl: 86400 * 30 } // 30 day retention for historical snapshots
+        { expirationTtl: TTL.ACTIONS }
       );
       return id;
     } catch (error) {

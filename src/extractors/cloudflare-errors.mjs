@@ -9,6 +9,8 @@
  * All data fetched via Cloudflare GraphQL Analytics API.
  */
 
+import { EXTERNAL_URLS } from '../config/api-constants.mjs';
+
 // ─── Main Entry Point ───────────────────────────────────────────────────────
 
 /**
@@ -302,7 +304,7 @@ async function fetchPerformanceMetrics(apiToken, zoneId, startDate, endDate) {
 // ─── Cloudflare GraphQL Helper ──────────────────────────────────────────────
 
 async function cfGraphQL(apiToken, query) {
-  const response = await fetch('https://api.cloudflare.com/client/v4/graphql/', {
+  const response = await fetch(EXTERNAL_URLS.CLOUDFLARE_GRAPHQL, {
     method: 'POST',
     headers: {
       'Authorization': `Bearer ${apiToken}`,

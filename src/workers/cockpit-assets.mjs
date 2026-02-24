@@ -14,6 +14,7 @@
 
 import { getCockpitCSS } from '../visualization/cockpit/cockpit-styles.mjs';
 import { getCockpitJS } from '../visualization/cockpit/cockpit-scripts.mjs';
+import { TTL } from '../config/ttl.mjs';
 
 // ── Lazy content + ETag cache (persists within Worker isolate) ───────────
 
@@ -54,7 +55,7 @@ export function handleCockpitCSS(request) {
   return new Response(_css, {
     headers: {
       'Content-Type': 'text/css; charset=utf-8',
-      'Cache-Control': 'public, max-age=604800, immutable',
+      'Cache-Control': `public, max-age=${TTL.STATIC_ASSET}, immutable`,
       'ETag': _cssEtag,
     }
   });
@@ -68,7 +69,7 @@ export function handleCockpitJS(request) {
   return new Response(_js, {
     headers: {
       'Content-Type': 'application/javascript; charset=utf-8',
-      'Cache-Control': 'public, max-age=604800, immutable',
+      'Cache-Control': `public, max-age=${TTL.STATIC_ASSET}, immutable`,
       'ETag': _jsEtag,
     }
   });

@@ -26,6 +26,10 @@ import {
 import { captureError, ErrorSeverity } from '../monitoring/error-monitor.mjs';
 import { handleGetErrors, handleClearErrors } from './error-dashboard.mjs';
 
+// ── Observability & Performance ───────────────────────────────────────────
+import { sliMiddleware } from '../observability/sli-slo.mjs';
+import { etagMiddleware } from '../utils/etag.mjs';
+
 // ── Route Handlers ────────────────────────────────────────────────────────
 import { handleHealthCheck, handleManualTrigger } from './health-routes.mjs';
 import { handleCockpit, handleVisualizationDashboard } from './cockpit-routes.mjs';
@@ -39,7 +43,7 @@ import { handleOAuthRoutes } from './oauth-handler.mjs';
 import {
   handleBillingPage, handleCheckout, handlePaymentVerify,
   handleCouponValidate, handlePortal, handleStripeWebhook,
-  handleRazorpayWebhook, handleBillingStatus,
+  handleRazorpayWebhook, handleBillingStatus, handleTierInfo,
 } from './payment-handler.mjs';
 import {
   handleActionRoutes, handleFeedbackRoutes,
@@ -53,6 +57,11 @@ import { handleTenantRoutes } from '../tenancy/tenant-api.mjs';
 import { resolveTenantContext } from '../tenancy/tenant-context.mjs';
 import { destroySession, getRememberedEmail, createSession, clearRememberCookie } from './session.mjs';
 import { logJourneyEvent, JOURNEY_EVENTS } from './journey-tracker.mjs';
+import { TTL } from '../config/ttl.mjs';
+
+// ── Agent API (versioned) ─────────────────────────────────────────────────
+import { v1Routes } from '../api/v1-routes.mjs';
+import { handleOpenAPISpec } from '../api/openapi-spec.mjs';
 
 // ── Scheduled (cron) ──────────────────────────────────────────────────────
 import { scheduled } from './scheduled-handler.mjs';
@@ -69,6 +78,13 @@ export { handleHealthCheck, handleManualTrigger };
 const app = new Hono();
 
 // ── Global Middleware ─────────────────────────────────────────────────────
+
+// SLI: Record request latency + status for every request
+app.use('*', sliMiddleware());
+
+// ETag: Add content-based conditional requests to HTML pages
+app.use('/cockpit', etagMiddleware({ prefix: 'ck' }));
+app.use('/', etagMiddleware({ prefix: 'rt' }));
 
 // Security headers + CORS for all responses
 app.use('*', async (c, next) => {
@@ -119,7 +135,7 @@ app.options('*', (c) => {
   const headers = {
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-    'Access-Control-Max-Age': '86400',
+    'Access-Control-Max-Age': String(TTL.CORS_MAX_AGE),
   };
   if (origin && origin === siteUrl) {
     headers['Access-Control-Allow-Origin'] = origin;
@@ -279,6 +295,15 @@ app.get('/health', async (c) => {
   return handleHealthCheck(c.req.raw, c.env);
 });
 
+// SLI/SLO diagnostic endpoint (admin only)
+app.get('/api/diagnostics/slo', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return c.json({ error: 'Unauthorized' }, 401);
+  }
+  const { getDiagnosticData } = await import('../observability/sli-slo.mjs');
+  return c.json(getDiagnosticData());
+});
+
 app.post('/trigger', async (c) => {
   return handleManualTrigger(c.req.raw, c.env, c.executionCtx);
 });
@@ -315,6 +340,11 @@ app.all('/api/tenants', async (c) => {
 // Billing status API
 app.get('/api/billing/status', async (c) => {
   return withCors(await handleBillingStatus(c.req.raw, c.env, c.get('tenant')), c.req.raw);
+});
+
+// Tier & pricing info API (public — no auth needed)
+app.get('/api/billing/tiers', async (c) => {
+  return withCors(await handleTierInfo(c.req.raw, c.env, c.get('tenant')), c.req.raw);
 });
 
 // Payment webhooks (no auth — verified by signature)
@@ -380,6 +410,11 @@ app.all('/api/data-*', async (c) => {
   return handleDataManagementRoutes(c.req.raw, c.env, verifyAdminToken, c.get('tenant'));
 });
 
+// Health status endpoint
+app.get('/api/health', async (c) => {
+  return handleDataManagementRoutes(c.req.raw, c.env, verifyAdminToken, c.get('tenant'));
+});
+
 // ── Error Dashboard (/admin/errors) ──────────────────────────────────────
 app.get('/admin/errors', handleGetErrors);
 app.post('/admin/errors/clear', handleClearErrors);
@@ -396,6 +431,14 @@ app.all('/admin/*', async (c) => {
   if (pathname.startsWith('/admin/oauth/') || pathname.startsWith('/admin/errors') || pathname.startsWith('/admin/users') || pathname === '/admin/enrich') return;
   return handleDataManagementRoutes(c.req.raw, c.env, verifyAdminToken, c.get('tenant'));
 });
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Agent API v1 — Versioned, envelope-wrapped responses
+// ═══════════════════════════════════════════════════════════════════════════
+
+app.get('/api/openapi.json', (c) => handleOpenAPISpec());
+app.route('/api/v1', v1Routes);
+
 
 // Test-only routes
 app.all('/__test/*', async (c) => {

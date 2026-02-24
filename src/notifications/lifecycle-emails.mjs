@@ -10,22 +10,24 @@
 
 // ─── Shared Styles & Layout ──────────────────────────────────────────
 
+import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+
 const BRAND = {
-  name: 'Visibility Cockpit',
-  tagline: 'SEO intelligence, on autopilot.',
-  color: '#3b82f6',
+  name: PLATFORM_DEFAULTS.productName,
+  tagline: PLATFORM_DEFAULTS.tagline,
+  color: PLATFORM_DEFAULTS.primaryColor,
   gradient: 'linear-gradient(135deg, #3b82f6, #8b5cf6)',
   bg: '#0f172a',
   cardBg: '#1e293b',
   text: '#e2e8f0',
   muted: '#94a3b8',
-  success: '#10b981',
+  success: PLATFORM_DEFAULTS.successColor,
   warning: '#f59e0b',
   danger: '#ef4444',
-  xHandle: '@AskClodo',
-  supportEmail: 'support@clodo.dev',
-  docsUrl: 'https://docs.clodo.dev',
-  xUrl: 'https://x.com/AskClodo',
+  xHandle: PLATFORM_DEFAULTS.socialHandle,
+  supportEmail: PLATFORM_DEFAULTS.supportEmail,
+  docsUrl: PLATFORM_DEFAULTS.docsUrl,
+  xUrl: PLATFORM_DEFAULTS.socialUrl,
 };
 
 /**

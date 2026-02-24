@@ -7,6 +7,7 @@
 
 import { createActionTracker } from '../ai/action-tracker.mjs';
 import { z } from 'zod';
+import { TTL } from '../config/ttl.mjs';
 
 // ── Request body schemas ─────────────────────────────────────────────────
 const ActionViewBody = z.object({ contact: z.string().default('unknown') }).passthrough();
@@ -406,7 +407,7 @@ export async function handleFeedbackRoutes(request, env, tenant = null) {
 
       // Store dismissal in KV to prevent re-showing
       const dismissedKey = `dismissed-checkins:${checkInId}`;
-      await _kvPut(dismissedKey, 'true', { expirationTtl: 86400 * 30 }); // 30 days
+      await _kvPut(dismissedKey, 'true', { expirationTtl: TTL.DISMISSED_ITEMS });
 
       return new Response(JSON.stringify({ success: true }), {
         headers: { 'Content-Type': 'application/json' }
@@ -466,7 +467,7 @@ export async function handleAnalyticsAPI(request, env, tenant = null) {
       }), {
         headers: {
           'Content-Type': 'application/json',
-          'Cache-Control': 'public, max-age=300' // 5min cache
+          'Cache-Control': `public, max-age=${TTL.CACHE_SHORT}` // 5min cache
         }
       });
     }
@@ -478,7 +479,7 @@ export async function handleAnalyticsAPI(request, env, tenant = null) {
       return new Response(JSON.stringify(data), {
         headers: {
           'Content-Type': 'application/json',
-          'Cache-Control': 'public, max-age=3600' // 1 hour cache
+          'Cache-Control': `public, max-age=${TTL.RATE_LIMIT_WINDOW}` // 1 hour cache
         }
       });
     }
@@ -599,7 +600,7 @@ async function handleShopifyAnalyze(request, env) {
 
   // ── Call the recommendation engine ──
   try {
-    const { generateRecommendations, createTrackedRecommendations } = await import('../ai/recommendation-engine.mjs');
+    const { generateRecommendations, createTrackedRecommendations } = await import('../ai/recommendation-engine-v2.mjs');
     const result = await generateRecommendations(consolidatedData, env);
     const tracked = createTrackedRecommendations(result.recommendations || [], consolidatedData);
 
@@ -722,7 +723,7 @@ async function handleShopifyTemplates(request, env) {
 
   // Cache for 1 hour
   if (env.KV_CACHE) {
-    await env.KV_CACHE.put(cacheKey, JSON.stringify(result), { expirationTtl: 3600 });
+    await env.KV_CACHE.put(cacheKey, JSON.stringify(result), { expirationTtl: TTL.RATE_LIMIT_WINDOW });
   }
 
   return new Response(JSON.stringify(result), { headers });
@@ -840,9 +841,8 @@ export async function loadLatestAnalyticsData(env, tenant = null) {
 
 
 /**
- * Direct OpenAI API call using user's own API key.
+ * Direct AI chat using user's own API key via AIProvider.
  * Provides a fallback when the platform AI Engine isn't available.
- * Supports OpenAI-compatible endpoints (OpenAI, Azure, etc.)
  */
 async function _directOpenAIChat(apiKey, message, context) {
   const systemPrompt = `You are an expert SEO analyst for the website "${context.siteUrl || 'a website'}".
@@ -865,43 +865,38 @@ When suggesting improvements, reference actual keywords and pages from the data.
 Keep responses concise and actionable.`;
 
   try {
-    const resp = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'gpt-4o-mini',
-        messages: [
-          { role: 'system', content: systemPrompt },
-          ...(context.history || []).slice(-6).map(h => ({
-            role: h.role === 'user' ? 'user' : 'assistant',
-            content: h.content || h.message || ''
-          })),
-          { role: 'user', content: message }
-        ],
-        temperature: 0.7,
-        max_tokens: 1500,
-      }),
-    });
+    const { AIProvider } = await import('../ai/ai-provider.mjs');
+    const chatEnv = {
+      OPENAI_API_KEY: apiKey,
+      AI_PROVIDER: 'openai',
+      USER_CHAT_MODEL: 'gpt-4o-mini',
+      OPENAI_MODEL: 'gpt-4o-mini',
+    };
+    const ai = new AIProvider(chatEnv);
 
-    if (!resp.ok) {
-      const errText = await resp.text().catch(() => '');
-      console.error(`[DirectAI] OpenAI error ${resp.status}: ${errText}`);
-      return { response: `AI request failed (${resp.status}). Check your API key in Settings.`, source: 'error' };
-    }
+    // Build messages array including conversation history
+    const messages = [
+      ...(context.history || []).slice(-6).map(h => ({
+        role: h.role === 'user' ? 'user' : 'assistant',
+        content: h.content || h.message || ''
+      })),
+      { role: 'user', content: message }
+    ];
+    const userPrompt = messages.map(m => `${m.role}: ${m.content}`).join('\n\n');
 
-    const data = await resp.json();
-    const reply = data.choices?.[0]?.message?.content || '';
+    const result = await ai.complete(
+      { systemPrompt, userPrompt, maxTokens: 1500 },
+      { label: 'user-chat', skipFallback: true }
+    );
+
     return {
-      response: reply,
+      response: result.content,
       source: 'user-openai-key',
-      model: data.model || 'gpt-4o-mini',
-      usage: data.usage || null,
+      model: result.model || 'gpt-4o-mini',
+      usage: result.tokensUsed || null,
     };
   } catch (err) {
-    console.error('[DirectAI] OpenAI call failed:', err.message);
+    console.error('[DirectAI] Chat failed:', err.message);
     return { response: `AI request failed: ${err.message}. Check your API key.`, source: 'error' };
   }
 }
@@ -1075,7 +1070,7 @@ export async function handleAIRoutes(request, env, tenant = null) {
         current.rewrites[rewriteIndex].approvedAt = new Date().toISOString();
 
         // Save updated rewrites
-        await _kvPut('latest-content-rewrites', JSON.stringify(current), { expirationTtl: 86400 * 30 });
+        await _kvPut('latest-content-rewrites', JSON.stringify(current), { expirationTtl: TTL.CONTENT_REWRITES });
 
         // Create action item in Action tab
         const actions = await _kvGet('latest-actions', 'json') || { actions: [] };
@@ -1091,7 +1086,7 @@ export async function handleAIRoutes(request, env, tenant = null) {
           rewriteId: rewriteId
         });
 
-        await _kvPut('latest-actions', JSON.stringify(actions), { expirationTtl: 86400 * 30 });
+        await _kvPut('latest-actions', JSON.stringify(actions), { expirationTtl: TTL.ACTIONS });
 
         return jsonResp({
           success: true,
@@ -1130,7 +1125,7 @@ export async function handleAIRoutes(request, env, tenant = null) {
         }
 
         // Save updated rewrites
-        await _kvPut('latest-content-rewrites', JSON.stringify(current), { expirationTtl: 86400 * 30 });
+        await _kvPut('latest-content-rewrites', JSON.stringify(current), { expirationTtl: TTL.CONTENT_REWRITES });
 
         return jsonResp({
           success: true,

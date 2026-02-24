@@ -3,6 +3,7 @@
  */
 
 import { esc } from '../utils/escaping.mjs';
+import { PLATFORM_DEFAULTS } from '../../../config/brand.mjs';
 
 export function buildHeader(meta, aiEngineStatus, authContext) {
   // Auth-aware button: "Log Out" for authenticated users, "Sign Up" for visitors
@@ -14,7 +15,7 @@ export function buildHeader(meta, aiEngineStatus, authContext) {
 <header class="topbar" role="banner">
   <div class="topbar-left">
     <span class="logo" aria-hidden="true">◉</span>
-    <span class="logo-text">Visibility Cockpit</span>
+    <span class="logo-text">${esc(meta.productName || PLATFORM_DEFAULTS.productName)}</span>
     <span class="site-badge" title="${esc(meta.siteUrl)}">${esc(meta.siteDomain)}</span>
   </div>
   <nav class="topbar-nav" role="tablist" aria-label="Dashboard views">

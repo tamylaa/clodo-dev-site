@@ -6,6 +6,11 @@
  * Used by all route handlers and the main Hono router.
  */
 
+import { TTL } from '../config/ttl.mjs';
+import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+
+const _BRAND_HOST = new URL(PLATFORM_DEFAULTS.siteUrl).hostname;
+
 // ─── Auth Helpers ────────────────────────────────────────────────────────────
 
 /**
@@ -54,7 +59,7 @@ export function isServiceBindingOrAdmin(request, env) {
 
   const url = new URL(request.url);
   const publicHosts = [
-    'visibility.clodo.dev',
+    _BRAND_HOST,
     'visibility-analytics.wetechfounders.workers.dev',
   ];
   if (!publicHosts.includes(url.hostname)) {
@@ -107,7 +112,7 @@ export function corsHeaders(request) {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-    'Access-Control-Max-Age': '86400'
+    'Access-Control-Max-Age': String(TTL.CORS_MAX_AGE)
   };
 }
 

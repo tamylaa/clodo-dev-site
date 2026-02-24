@@ -8,7 +8,9 @@
  * Site URL: must match exactly what GetUserSites returns (e.g. "https://clodo.dev/")
  */
 
-const BING_API_BASE = 'https://ssl.bing.com/webmaster/api.svc/json';
+import { EXTERNAL_URLS } from '../config/api-constants.mjs';
+
+const BING_API_BASE = EXTERNAL_URLS.BING_API_BASE;
 
 export async function extractBingWebmaster(env) {
   const apiKey = env.BING_WEBMASTER_API_KEY;

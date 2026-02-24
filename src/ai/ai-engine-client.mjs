@@ -3,7 +3,15 @@
  *
  * Client for communicating with the external ai-engine service.
  * Provides enhanced AI capabilities while maintaining fallback to direct API calls.
+ *
+ * Enhanced with:
+ *   - Circuit breaker (prevents cascade failures when AI Engine is down)
+ *   - SLI recording (tracks per-service latency)
+ *   - Resilient retry (exponential backoff via resilientFetch)
  */
+
+import { getCircuitBreaker } from '../utils/circuit-breaker.mjs';
+import { sli } from '../observability/sli-slo.mjs';
 
 export class AiEngineClient {
   constructor(env) {
@@ -12,11 +20,17 @@ export class AiEngineClient {
     this.token = env.AI_ENGINE_TOKEN;
     this.serviceBinding = env.AI_ENGINE; // Cloudflare Service Binding (preferred)
     this.enabled = !!(this.serviceBinding || (this.baseUrl && this.token));
+    this._breaker = getCircuitBreaker('ai-engine', {
+      failureThreshold: 3,
+      resetTimeout: 30_000,     // 30s before half-open probe
+      halfOpenMax: 1,
+    });
   }
 
   /**
    * Internal fetch that prefers the Service Binding (zero-latency, same-zone safe)
    * and falls back to public URL + Bearer token for external/dev use.
+   * Protected by circuit breaker + single retry on transient errors.
    */
   async _fetch(path, options = {}) {
     const headers = {
@@ -24,23 +38,53 @@ export class AiEngineClient {
       ...(options.headers || {})
     };
 
-    if (this.serviceBinding) {
-      // Service Binding: call worker directly, no HTTP round-trip
-      headers['x-ai-engine-service'] = 'visibility-analytics';
-      return this.serviceBinding.fetch(new Request(`https://ai-engine${path}`, {
-        method: options.method || 'GET',
-        headers,
-        body: options.body
-      }));
-    }
+    const doFetch = () => {
+      if (this.serviceBinding) {
+        // Service Binding: call worker directly, no HTTP round-trip
+        const h = { ...headers, 'x-ai-engine-service': 'visibility-analytics' };
+        return this.serviceBinding.fetch(new Request(`https://ai-engine${path}`, {
+          method: options.method || 'GET',
+          headers: h,
+          body: options.body
+        }));
+      }
 
-    // Fallback: public URL + Bearer token (works from external clients)
-    headers['Authorization'] = `Bearer ${this.token}`;
-    return fetch(`${this.baseUrl}${path}`, {
-      method: options.method || 'GET',
-      headers,
-      body: options.body
-    });
+      // Fallback: public URL + Bearer token (works from external clients)
+      return fetch(`${this.baseUrl}${path}`, {
+        method: options.method || 'GET',
+        headers: { ...headers, 'Authorization': `Bearer ${this.token}` },
+        body: options.body
+      });
+    };
+
+    // Execute through circuit breaker + record SLI metrics
+    const start = performance.now();
+    try {
+      const resp = await this._breaker.execute(async () => {
+        // First attempt
+        try {
+          const r = await doFetch();
+          if (r.ok || r.status < 500) return r;
+          // 5xx → retry once after a short delay
+          console.warn(`[AiEngineClient] ${path} returned ${r.status}, retrying once...`);
+        } catch (err) {
+          console.warn(`[AiEngineClient] ${path} fetch error: ${err.message}, retrying once...`);
+        }
+
+        // Single retry after 1s delay
+        await new Promise(r => setTimeout(r, 1000));
+        return doFetch();
+      });
+      sli.recordServiceLatency('ai-engine', performance.now() - start);
+      return resp;
+    } catch (err) {
+      sli.recordServiceLatency('ai-engine', performance.now() - start);
+      if (err.name === 'CircuitOpenError') {
+        sli.recordCircuitTrip();
+        console.warn(`[AiEngineClient] Circuit OPEN for ai-engine — skipping ${path}`);
+      }
+      throw err;
+    }
   }
 
   /**

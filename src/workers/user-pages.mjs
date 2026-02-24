@@ -6,6 +6,8 @@
  */
 
 import { escapeHtml } from './middleware.mjs';
+import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { TTL } from '../config/ttl.mjs';
 
 // ─── Site Picker ─────────────────────────────────────────────────────────────
 
@@ -28,7 +30,7 @@ export function serveSitePickerPage(request, env, sites) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Select Site — Visibility Cockpit</title>
+  <title>Select Site — ${PLATFORM_DEFAULTS.productName}</title>
   <style>
     * { margin:0; padding:0; box-sizing:border-box; }
     body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; background:#0f172a; color:#e2e8f0; min-height:100vh; display:flex; align-items:center; justify-content:center; }
@@ -90,7 +92,7 @@ export async function handleEnterpriseInquiry(request, env, tenant) {
 
     // Also store individually for easy lookup
     await env.KV_ANALYTICS.put(`enterprise-inquiry:${inquiryId}`, JSON.stringify(inquiry), {
-      expirationTtl: 365 * 24 * 60 * 60
+      expirationTtl: TTL.OAUTH_TOKEN
     });
 
     console.log(`[Enterprise] New inquiry from ${email} (${name})`);

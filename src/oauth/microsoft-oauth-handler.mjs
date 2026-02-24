@@ -11,9 +11,11 @@
  * Implements RFC 6749 (OAuth 2.0) with Microsoft-specific requirements.
  */
 
-const MICROSOFT_AUTH_ENDPOINT = 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize';
-const MICROSOFT_TOKEN_ENDPOINT = 'https://login.microsoftonline.com/common/oauth2/v2.0/token';
-const MICROSOFT_REVOKE_ENDPOINT = 'https://login.microsoftonline.com/common/oauth2/v2.0/logout';
+import { MICROSOFT_OAUTH } from '../config/api-constants.mjs';
+
+const MICROSOFT_AUTH_ENDPOINT = MICROSOFT_OAUTH.AUTH_ENDPOINT;
+const MICROSOFT_TOKEN_ENDPOINT = MICROSOFT_OAUTH.TOKEN_ENDPOINT;
+const MICROSOFT_REVOKE_ENDPOINT = MICROSOFT_OAUTH.REVOKE_ENDPOINT;
 
 // ─── Microsoft Authorization URL ────────────────────────────────────────────
 

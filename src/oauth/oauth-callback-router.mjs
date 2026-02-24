@@ -35,6 +35,7 @@ import {
 } from './google-oauth-handler.mjs';
 
 import { TokenManager } from './token-manager.mjs';
+import { TTL } from '../config/ttl.mjs';
 
 // ─── OAuth Initiation ───────────────────────────────────────────────────────
 
@@ -90,7 +91,7 @@ export async function initiateOAuth(request, env, tenant) {
       siteId: tenant.siteId,
       returnUrl,
       createdAt: new Date().toISOString()
-    }), { expirationTtl: 600 });
+    }), { expirationTtl: TTL.OAUTH_STATE });
 
     console.log(`[OAuth] ✓ Initiated flow for ${tenant.siteId}/${provider}`);
 

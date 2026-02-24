@@ -8,6 +8,8 @@
  *   - Upgrade nudge toast
  */
 
+import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+
 
 
 /**
@@ -162,7 +164,7 @@ export function buildCreditBadge(workerUrl, siteUrl, subStatus) {
 /**
  * Build a slim support & community footer bar for the cockpit.
  */
-export function buildSupportFooter(workerUrl, siteUrl) {
+export function buildSupportFooter(workerUrl, siteUrl, brand = PLATFORM_DEFAULTS) {
   const sp = siteUrl ? `?site=${encodeURIComponent(siteUrl)}` : '';
   return `
 <div id="cockpit-support-footer" style="
@@ -174,16 +176,16 @@ export function buildSupportFooter(workerUrl, siteUrl) {
   gap:1.5rem; flex-wrap:wrap;
 ">
   <span style="font-weight:600;color:#94a3b8;">Need help?</span>
-  <a href="https://docs.clodo.dev" target="_blank" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
+  <a href="${brand.docsUrl}" target="_blank" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
     📚 Docs
   </a>
-  <a href="mailto:support@clodo.dev" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
+  <a href="mailto:${brand.supportEmail}" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
     📧 Support
   </a>
-  <a href="https://x.com/AskClodo" target="_blank" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
-    𝕏 @AskClodo
+  <a href="${brand.socialUrl}" target="_blank" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
+    𝕏 ${brand.socialHandle}
   </a>
-  <a href="mailto:feedback@clodo.dev?subject=Cockpit%20Feedback" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
+  <a href="mailto:${brand.feedbackEmail}?subject=${encodeURIComponent(brand.productName + ' Feedback')}" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
     💬 Feedback
   </a>
   <a href="${workerUrl}/my/settings${sp}" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">

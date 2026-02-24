@@ -435,9 +435,9 @@ describe('Workflow Runner', () => {
       );
 
       expect(result.status).toBe('error');
-      // deep-analysis should not have run
+      // deep-analysis should not have run (skipped or not-reached)
       const deepResult = result.steps.find(s => s.id === 'deep-analysis');
-      expect(!deepResult || deepResult.status === 'skipped').toBe(true);
+      expect(!deepResult || deepResult.status === 'skipped' || deepResult.status === 'not-reached').toBe(true);
     } finally {
       consolidateStep.run = originalRun;
     }
