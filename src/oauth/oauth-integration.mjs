@@ -96,17 +96,32 @@ export class OAuthIntegration {
 
     // Store state for CSRF validation (10-minute TTL)
     const stateKey = `oauth:state:${provider}:${this.tenant.siteId}:${state}`;
+    const statePayload = {
+      state,
+      provider,
+      siteId: this.tenant.siteId,
+      returnUrl,
+      appUrl,
+      codeVerifier,
+      createdAt: Date.now()
+    };
+    const stateJson = JSON.stringify(statePayload);
+    
+    // Validate JSON before storing (defense against double-stringification)
+    try {
+      const check = JSON.parse(stateJson);
+      if (!check.state || !check.provider) {
+        throw new Error('State payload missing required fields after serialization');
+      }
+    } catch (serErr) {
+      console.error(`[OAuth] State serialization validation failed:`, serErr.message);
+      throw new Error(`OAuth state serialization failed: ${serErr.message}`);
+    }
+    
+    console.log(`[OAuth] Storing state key: ${stateKey} (${stateJson.length} bytes)`);
     await (this.env.KV_SESSIONS || this.env.KV_ANALYTICS).put(
       stateKey,
-      JSON.stringify({
-        state,
-        provider,
-        siteId: this.tenant.siteId,
-        returnUrl,
-        appUrl,
-        codeVerifier,
-        createdAt: Date.now()
-      }),
+      stateJson,
       { expirationTtl: 600 }
     );
 
@@ -147,15 +162,39 @@ export class OAuthIntegration {
     // Try common providers
     for (const provider of ['gsc', 'drive', 'gmail']) {
       const key = `oauth:state:${provider}:${this.tenant.siteId}:${state}`;
-      const data = await kvStore.get(key);
-      if (data) {
-        storedStateData = JSON.parse(data);
-        stateKey = key;
-        break;
+      console.log(`[OAuth] Checking state key: ${key}`);
+      try {
+        // Use 'json' format flag to avoid manual JSON.parse issues
+        const parsed = await kvStore.get(key, 'json');
+        if (parsed && typeof parsed === 'object' && parsed.state) {
+          storedStateData = parsed;
+          stateKey = key;
+          console.log(`[OAuth] ✓ Found valid state for provider: ${provider}`);
+          break;
+        } else if (parsed) {
+          // Data exists but is not valid state object
+          console.warn(`[OAuth] ⚠️  Key ${key} has invalid data type: ${typeof parsed}, value preview: ${String(parsed).slice(0, 80)}`);
+          // Clean up corrupted entry
+          await kvStore.delete(key).catch(() => {});
+        }
+      } catch (parseErr) {
+        // KV 'json' format throws on invalid JSON — log and clean up
+        console.error(`[OAuth] ⚠️  Corrupted state data at ${key}:`, parseErr.message);
+        // Try to read raw value for diagnostics
+        try {
+          const raw = await kvStore.get(key);
+          console.error(`[OAuth] Raw value preview: ${String(raw).slice(0, 100)}`);
+          await kvStore.delete(key);
+          console.log(`[OAuth] Deleted corrupted state key: ${key}`);
+        } catch (cleanErr) {
+          console.error(`[OAuth] Cleanup failed for ${key}:`, cleanErr.message);
+        }
+        continue;
       }
     }
 
     if (!storedStateData) {
+      console.error(`[OAuth] State validation failed. state=${state}, siteId=${this.tenant.siteId}`);
       throw new Error('Invalid or expired state (CSRF check failed)');
     }
 
