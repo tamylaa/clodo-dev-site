@@ -93,9 +93,14 @@ export class TokenManager {
       accessToken
     });
 
+    // Validate encryptedTokens is a string (not already stringified)
+    if (typeof encryptedTokens !== 'string') {
+      throw new Error(`[TokenManager] Encryption error: encryptedTokens must be string, got ${typeof encryptedTokens}`);
+    }
+
     // Store encrypted tokens
     const tokenData = {
-      encryptedTokens,
+      encryptedTokens,  // ✅ Already a string, will NOT be double-stringified
       expiresAt,
       scope,
       userId: userId || 'unknown',
@@ -106,6 +111,13 @@ export class TokenManager {
     };
 
     const tokenBundle = JSON.stringify(tokenData);
+
+    // Sanity check: verify JSON is valid before storing
+    try {
+      JSON.parse(tokenBundle);
+    } catch (checkErr) {
+      throw new Error(`[TokenManager] Failed to serialize tokens: ${checkErr.message}`);
+    }
 
     await this.env.KV_ANALYTICS.put(
       `${this.kvPrefix}:tokens`,
@@ -138,45 +150,63 @@ export class TokenManager {
   async getAccessToken(options = {}) {
     const { autoRefresh = true, oauthConfig } = options;
 
-    const tokenData = await this.env.KV_ANALYTICS.get(
-      `${this.kvPrefix}:tokens`,
-      'json'
-    );
+    try {
+      const tokenData = await this.env.KV_ANALYTICS.get(
+        `${this.kvPrefix}:tokens`,
+        'json'
+      );
 
-    if (!tokenData) {
-      throw new Error(`[TokenManager] No tokens found for ${this.siteId}/${this.provider}`);
-    }
+      if (!tokenData) {
+        throw new Error(`[TokenManager] No tokens found for ${this.siteId}/${this.provider}`);
+      }
 
-    const now = Date.now();
-    const timeToExpiry = tokenData.expiresAt - now;
-    const renewalThreshold = tokenData.expiresAt ? (tokenData.expiresAt - (tokenData.connectedAt ? Date.parse(tokenData.connectedAt) : 0)) * 0.1 : 360000; // 10% or 1 hour
+      // Validate token data structure
+      if (typeof tokenData !== 'object' || tokenData === null) {
+        throw new Error(`[TokenManager] Invalid token data format (expected object, got ${typeof tokenData})`);
+      }
 
-    // Need to refresh if within 10% of original expiry window
-    if (autoRefresh && timeToExpiry < renewalThreshold && oauthConfig) {
-      try {
-        const { decryptedTokens } = await this._getDecryptedTokens(tokenData);
-        await this._refreshTokens(tokenData, decryptedTokens, oauthConfig);
-      } catch (error) {
-        console.error('[TokenManager] Auto-refresh failed:', error.message);
-        if (!isRecoverableOAuthError(error)) {
-          // Permanent failure (e.g., token revoked)
-          throw error;
-        }
-        // Recoverable error - continue with existing token if not yet expired
-        if (timeToExpiry < 0) {
-          throw new Error('[TokenManager] Token expired and refresh failed');
+      if (!tokenData.encryptedTokens || typeof tokenData.encryptedTokens !== 'string') {
+        throw new Error(`[TokenManager] Missing or invalid encryptedTokens field`);
+      }
+
+      const now = Date.now();
+      const timeToExpiry = tokenData.expiresAt - now;
+      const renewalThreshold = tokenData.expiresAt ? (tokenData.expiresAt - (tokenData.connectedAt ? Date.parse(tokenData.connectedAt) : 0)) * 0.1 : 360000; // 10% or 1 hour
+
+      // Need to refresh if within 10% of original expiry window
+      if (autoRefresh && timeToExpiry < renewalThreshold && oauthConfig) {
+        try {
+          const { decryptedTokens } = await this._getDecryptedTokens(tokenData);
+          await this._refreshTokens(tokenData, decryptedTokens, oauthConfig);
+        } catch (error) {
+          console.error('[TokenManager] Auto-refresh failed:', error.message);
+          if (!isRecoverableOAuthError(error)) {
+            // Permanent failure (e.g., token revoked)
+            throw error;
+          }
+          // Recoverable error - continue with existing token if not yet expired
+          if (timeToExpiry < 0) {
+            throw new Error('[TokenManager] Token expired and refresh failed');
+          }
         }
       }
+
+      const { decryptedTokens } = await this._getDecryptedTokens(tokenData);
+
+      return {
+        accessToken: decryptedTokens.accessToken,
+        expiresAt: tokenData.expiresAt,
+        userId: tokenData.userId,
+        scope: tokenData.scope
+      };
+    } catch (error) {
+      if (error.message.includes('Failed to parse decrypted JSON') || error.message.includes('Double-stringified')) {
+        console.error('[TokenManager] ⚠️  KV Corruption Detected:', error.message);
+        console.error(`[TokenManager] This likely indicates double-stringified or corrupted token data in KV.`);
+        console.error(`[TokenManager] Consider clearing KV_ANALYTICS:${this.kvPrefix}:tokens and re-authenticating.`);
+      }
+      throw error;
     }
-
-    const { decryptedTokens } = await this._getDecryptedTokens(tokenData);
-
-    return {
-      accessToken: decryptedTokens.accessToken,
-      expiresAt: tokenData.expiresAt,
-      userId: tokenData.userId,
-      scope: tokenData.scope
-    };
   }
 
   /**
@@ -321,24 +351,68 @@ export class TokenManager {
    * @private
    */
   async _decryptTokens(encrypted) {
-    const key = await this._getEncryptionKey();
+    try {
+      // Validate encrypted data format
+      if (!encrypted || typeof encrypted !== 'string') {
+        throw new Error(`[TokenManager] Invalid encrypted data format: ${typeof encrypted}`);
+      }
 
-    // Decode base64
-    const combined = Uint8Array.from(atob(encrypted), c => c.charCodeAt(0));
+      const key = await this._getEncryptionKey();
 
-    // Extract IV (first 12 bytes) and ciphertext
-    const iv = combined.slice(0, 12);
-    const ciphertext = combined.slice(12);
+      // Decode base64
+      let combined;
+      try {
+        combined = Uint8Array.from(atob(encrypted), c => c.charCodeAt(0));
+      } catch (decodeErr) {
+        throw new Error(`[TokenManager] Failed to decode base64: ${decodeErr.message}`);
+      }
 
-    const algOptions = {
-      name: 'AES-GCM',
-      iv
-    };
+      // Extract IV (first 12 bytes) and ciphertext
+      const iv = combined.slice(0, 12);
+      const ciphertext = combined.slice(12);
 
-    const plaintext = await crypto.subtle.decrypt(algOptions, key, ciphertext);
-    const text = new TextDecoder().decode(plaintext);
+      if (iv.length !== 12 || ciphertext.length === 0) {
+        throw new Error(`[TokenManager] Invalid encrypted data structure: IV=${iv.length}B, ciphertext=${ciphertext.length}B`);
+      }
 
-    return JSON.parse(text);
+      const algOptions = {
+        name: 'AES-GCM',
+        iv
+      };
+
+      const plaintext = await crypto.subtle.decrypt(algOptions, key, ciphertext);
+      const text = new TextDecoder().decode(plaintext);
+
+      // Validate JSON format before parsing
+      if (typeof text !== 'string' || text.trim().length === 0) {
+        throw new Error(`[TokenManager] Decrypted text is empty or invalid`);
+      }
+
+      // Check for double-stringification (data starting with '"')
+      if (text.startsWith('"') && text.endsWith('"')) {
+        console.warn(`[TokenManager] ⚠️  Double-stringified tokens detected (starts/ends with quotes)`);
+        // Try to parse as if it were double-stringified
+        try {
+          const parsed = JSON.parse(text);
+          if (typeof parsed === 'string') {
+            console.warn(`[TokenManager] Recovering from double-stringification...`);
+            return JSON.parse(parsed);
+          }
+          return parsed;
+        } catch (recoveryErr) {
+          throw new Error(`[TokenManager] Failed to parse decrypted text (possibly corrupted): ${text.slice(0, 100)}`);
+        }
+      }
+
+      try {
+        return JSON.parse(text);
+      } catch (parseErr) {
+        throw new Error(`[TokenManager] Failed to parse decrypted JSON (${text.slice(0, 50)}...): ${parseErr.message}`);
+      }
+    } catch (error) {
+      console.error('[TokenManager] Decryption failed:', error.message);
+      throw error;
+    }
   }
 
   /**
