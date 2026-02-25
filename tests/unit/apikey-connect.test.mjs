@@ -43,7 +43,7 @@ describe('API-key Connect', () => {
   it('rejects requests without platform field', async () => {
     const request = new Request('https://example.com/api/oauth/apikey-connect', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify({ credentials: { cloudflareToken: 'abc' } }),
     });
     const resp = await handleOAuthRoutes(request, env, tenant, false);
@@ -55,7 +55,7 @@ describe('API-key Connect', () => {
   it('rejects unsupported platform', async () => {
     const request = new Request('https://example.com/api/oauth/apikey-connect', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify({ platform: 'unknown', credentials: { token: 'abc' } }),
     });
     const resp = await handleOAuthRoutes(request, env, tenant, false);
@@ -67,7 +67,7 @@ describe('API-key Connect', () => {
   it('rejects Cloudflare connect with missing Zone ID', async () => {
     const request = new Request('https://example.com/api/oauth/apikey-connect', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify({ platform: 'cloudflare', credentials: { cloudflareToken: 'abc' } }),
     });
     const resp = await handleOAuthRoutes(request, env, tenant, false);
@@ -79,7 +79,7 @@ describe('API-key Connect', () => {
   it('rejects empty credential strings', async () => {
     const request = new Request('https://example.com/api/oauth/apikey-connect', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify({
         platform: 'cloudflare',
         credentials: { cloudflareToken: '  ', cloudflareZoneId: '' },

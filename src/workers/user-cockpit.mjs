@@ -398,17 +398,18 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     } else {
       // ── Non-GSC multi-source fetch ─────────────────────────────
       // User connected via Cloudflare/GA4/Vercel/Netlify but has no GSC.
-      // Build consolidated data from available platform adapters.
-      const { PLATFORM_CATALOG } = await import('../platforms/registry.mjs');
+      // Use the registry to lazy-load proper adapter instances (not static catalog metadata).
+      const { createPlatformRegistry } = await import('../platforms/registry.mjs');
+      const registry = createPlatformRegistry();
       const fetches = [];
 
       if (hasCloudflare) {
         fetches.push((async () => {
           try {
-            const adapter = PLATFORM_CATALOG.cloudflare;
+            const adapter = await registry.getAdapter('cloudflare');
             const result = await adapter.extract({
-              cloudflareToken: userSettings.cloudflareToken,
-              cloudflareZoneId: userSettings.cloudflareZoneId,
+              apiToken: userSettings.cloudflareToken,
+              zoneId: userSettings.cloudflareZoneId,
             }, { days });
             return { platform: 'cloudflare', data: result };
           } catch (e) { console.warn('[UserCockpit] CF extract failed:', e.message); return null; }
@@ -417,10 +418,10 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       if (hasFirebase && accessToken) {
         fetches.push((async () => {
           try {
-            const adapter = PLATFORM_CATALOG.firebase;
+            const adapter = await registry.getAdapter('firebase');
             const result = await adapter.extract({
-              ga4PropertyId: userSettings.ga4PropertyId,
-              ga4AccessToken: accessToken,
+              propertyId: userSettings.ga4PropertyId,
+              accessToken: accessToken,
             }, { days });
             return { platform: 'firebase', data: result };
           } catch (e) { console.warn('[UserCockpit] GA4 extract failed:', e.message); return null; }
@@ -429,10 +430,10 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       if (hasVercel) {
         fetches.push((async () => {
           try {
-            const adapter = PLATFORM_CATALOG.vercel;
+            const adapter = await registry.getAdapter('vercel');
             const result = await adapter.extract({
-              vercelToken: userSettings.vercelToken,
-              vercelProjectId: userSettings.vercelProjectId,
+              apiToken: userSettings.vercelToken,
+              projectId: userSettings.vercelProjectId,
             }, { days });
             return { platform: 'vercel', data: result };
           } catch (e) { console.warn('[UserCockpit] Vercel extract failed:', e.message); return null; }
@@ -441,10 +442,10 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       if (hasNetlify) {
         fetches.push((async () => {
           try {
-            const adapter = PLATFORM_CATALOG.netlify;
+            const adapter = await registry.getAdapter('netlify');
             const result = await adapter.extract({
-              netlifyToken: userSettings.netlifyToken,
-              netlifySiteId: userSettings.netlifySiteId,
+              apiToken: userSettings.netlifyToken,
+              siteId: userSettings.netlifySiteId,
             }, { days });
             return { platform: 'netlify', data: result };
           } catch (e) { console.warn('[UserCockpit] Netlify extract failed:', e.message); return null; }

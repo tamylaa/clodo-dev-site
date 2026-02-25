@@ -196,6 +196,88 @@ function buildIndexPage() {
 </html>`;
 }
 
+// ── JSON Viewer ──────────────────────────────────────────────────────────
+function buildJsonViewer(path, status, jsonStr) {
+  // Syntax-highlight JSON: strings, numbers, booleans, null, keys
+  const highlighted = jsonStr
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"([^"]+)"(?=\s*:)/g, '<span class="key">"$1"</span>')
+    .replace(/:\s*"([^"]*?)"/g, ': <span class="str">"$1"</span>')
+    .replace(/:\s*(\d+\.?\d*)/g, ': <span class="num">$1</span>')
+    .replace(/:\s*(true|false)/g, ': <span class="bool">$1</span>')
+    .replace(/:\s*(null)/g, ': <span class="null">$1</span>');
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>${path} — JSON</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Cascadia Code', 'Fira Code', 'Consolas', monospace; background: #0f0f23; color: #ccc; }
+    .toolbar { background: #1a1a2e; border-bottom: 1px solid #333; padding: 0.7rem 1.2rem; display: flex; align-items: center; gap: 1rem; position: sticky; top: 0; z-index: 10; }
+    .toolbar .path { color: #4fc3f7; font-weight: 600; }
+    .toolbar .status { padding: 0.2rem 0.6rem; border-radius: 4px; font-size: 0.85rem; font-weight: 600; }
+    .toolbar .status.ok { background: #00cc6633; color: #00cc66; }
+    .toolbar .status.err { background: #ff444433; color: #ff6666; }
+    .toolbar a { color: #888; text-decoration: none; font-size: 0.85rem; }
+    .toolbar a:hover { color: #4fc3f7; }
+    .toolbar .actions { margin-left: auto; display: flex; gap: 0.8rem; }
+    .toolbar button { background: #2a2a4a; color: #ccc; border: 1px solid #444; border-radius: 4px; padding: 0.3rem 0.7rem; cursor: pointer; font-size: 0.8rem; font-family: inherit; }
+    .toolbar button:hover { border-color: #4fc3f7; color: #4fc3f7; }
+    pre { padding: 1rem 1.2rem; font-size: 0.85rem; line-height: 1.6; overflow-x: auto; white-space: pre-wrap; word-break: break-word; }
+    .key { color: #82aaff; }
+    .str { color: #c3e88d; }
+    .num { color: #f78c6c; }
+    .bool { color: #c792ea; }
+    .null { color: #ff5370; }
+    .collapsed { display: none; }
+    .stats { color: #555; font-size: 0.8rem; padding: 0.5rem 1.2rem; border-top: 1px solid #222; }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <a href="/__proxy">&larr; Index</a>
+    <span class="path">${path}</span>
+    <span class="status ${status < 400 ? 'ok' : 'err'}">${status}</span>
+    <div class="actions">
+      <button onclick="copyJson()">Copy JSON</button>
+      <button onclick="toggleWrap()">Toggle Wrap</button>
+      <button onclick="downloadJson()">Download</button>
+    </div>
+  </div>
+  <pre id="json">${highlighted}</pre>
+  <div class="stats" id="stats"></div>
+  <script>
+    const rawJson = ${JSON.stringify(jsonStr)};
+    // Stats
+    try {
+      const obj = JSON.parse(rawJson);
+      const keys = JSON.stringify(obj).match(/"[^"]+?"\\s*:/g);
+      document.getElementById('stats').textContent =
+        'Size: ' + new Blob([rawJson]).size.toLocaleString() + ' bytes · ' +
+        (keys ? keys.length : 0) + ' keys · ' +
+        rawJson.split('\\n').length + ' lines';
+    } catch {}
+    function copyJson() {
+      navigator.clipboard.writeText(rawJson);
+    }
+    function downloadJson() {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([rawJson], {type:'application/json'}));
+      a.download = location.pathname.replace(/\\//g,'_').replace(/^_/,'') + '.json';
+      a.click();
+    }
+    let wrapped = true;
+    function toggleWrap() {
+      wrapped = !wrapped;
+      document.getElementById('json').style.whiteSpace = wrapped ? 'pre-wrap' : 'pre';
+    }
+  </script>
+</body>
+</html>`;
+}
+
 // ── Proxy Server ─────────────────────────────────────────────────────────
 const server = http.createServer(async (req, res) => {
   const startMs = Date.now();
@@ -213,11 +295,13 @@ const server = http.createServer(async (req, res) => {
   // Forward headers, inject Bearer token
   const forwardHeaders = {};
   for (const [key, val] of Object.entries(req.headers)) {
-    // Skip hop-by-hop headers and host (we'll set the target host)
-    if (['host', 'connection', 'keep-alive', 'transfer-encoding'].includes(key)) continue;
+    // Skip hop-by-hop headers, host, and accept-encoding
+    // (removing accept-encoding forces Cloudflare to send uncompressed)
+    if (['host', 'connection', 'keep-alive', 'transfer-encoding', 'accept-encoding'].includes(key)) continue;
     forwardHeaders[key] = val;
   }
   forwardHeaders['Authorization'] = `Bearer ${TOKEN}`;
+  forwardHeaders['Accept-Encoding'] = 'identity';  // no compression
 
   // Also set Origin/Referer to match target so isAuthorizedAPIRequest passes
   forwardHeaders['Origin'] = TARGET;
@@ -261,19 +345,39 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
-    // Remove content-encoding since we're passing through the raw body
+    // Remove content-encoding since we request identity encoding
     delete responseHeaders['content-encoding'];
+    delete responseHeaders['content-length']; // we may modify the body
 
     const responseBody = Buffer.from(await response.arrayBuffer());
 
-    // For HTML responses, rewrite absolute URLs to go through the proxy
     const ct = responseHeaders['content-type'] || '';
     if (ct.includes('text/html')) {
+      // HTML — rewrite absolute URLs to go through the proxy
       let html = responseBody.toString('utf-8');
-      // Rewrite absolute links to the target to go through the proxy
       html = html.replaceAll(TARGET, `http://localhost:${PORT}`);
       res.writeHead(status, responseHeaders);
       res.end(html);
+    } else if (ct.includes('application/json') || ct.includes('+json')) {
+      // Detect: is this a browser navigation or a JS fetch()?
+      // Browser navigation sends Accept: text/html; fetch() sends */* or application/json
+      const accept = req.headers['accept'] || '';
+      const isBrowserNav = accept.includes('text/html') && !accept.startsWith('*/*');
+
+      if (isBrowserNav) {
+        // Direct URL visit — render pretty JSON viewer
+        let raw = responseBody.toString('utf-8');
+        let pretty;
+        try { pretty = JSON.stringify(JSON.parse(raw), null, 2); } catch { pretty = raw; }
+        const htmlPage = buildJsonViewer(req.url, status, pretty);
+        responseHeaders['content-type'] = 'text/html; charset=utf-8';
+        res.writeHead(status, responseHeaders);
+        res.end(htmlPage);
+      } else {
+        // fetch() from page JS — pass through raw JSON so .json() works
+        res.writeHead(status, responseHeaders);
+        res.end(responseBody);
+      }
     } else {
       res.writeHead(status, responseHeaders);
       res.end(responseBody);

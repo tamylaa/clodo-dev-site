@@ -396,6 +396,31 @@ async function fulfillPurchase(env, email, p) {
     default:
       console.warn(`[Billing] Unknown purchase type: ${p.purchaseType}`);
   }
+
+  // ── Affiliate conversion attribution (non-blocking) ─────────────────
+  // Check if this user was referred by an affiliate and record the conversion.
+  // p._request is set by webhook handlers when available.
+  try {
+    const { recordAffiliateConversion, _emitMarketingEvent } = await import('./affiliate-handler.mjs');
+    const amountCents = Math.round((p.amount || 0) * 100);
+    if (amountCents > 0) {
+      recordAffiliateConversion(env, email, {
+        eventType: p.purchaseType,
+        plan: p.purchaseType === 'base' ? (p.period || 'monthly') : p.purchaseType,
+        amountCents,
+        currency: p.currency || 'USD',
+      }, p._request).catch(e => console.warn('[Billing] Affiliate attribution failed:', e.message));
+    }
+
+    // Emit user.converted event to marketing worker
+    _emitMarketingEvent(env, 'user.converted', {
+      userId: email,
+      purchaseType: p.purchaseType,
+      plan: p.purchaseType === 'base' ? (p.period || 'monthly') : p.purchaseType,
+      amountCents,
+      gateway: p.gateway,
+    }).catch(() => {});
+  } catch { /* affiliate module not critical */ }
 }
 
 // ══ Subscription & Credits — D1-backed (ACID) ══

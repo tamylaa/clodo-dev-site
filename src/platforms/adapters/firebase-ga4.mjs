@@ -415,15 +415,21 @@ function _categorizeSource(source, medium) {
  * Run a GA4 Data API report.
  */
 async function _ga4RunReport(accessToken, propertyId, requestBody) {
+  const { resilientFetch } = await import('../../utils/resilient-fetch.mjs');
+  const { getCircuitBreaker } = await import('../../utils/circuit-breaker.mjs');
+  const ga4Breaker = getCircuitBreaker('ga4-api', { threshold: 3, resetTimeoutMs: 60000 });
+
   const url = `${GA4_API_BASE}/${propertyId}:runReport`;
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(requestBody),
-  });
+  const response = await ga4Breaker.execute(() =>
+    resilientFetch(url, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(requestBody),
+    }, { maxAttempts: 2, baseDelayMs: 500, label: 'ga4-report', quiet: true })
+  );
 
   if (!response.ok) {
     const text = await response.text().catch(() => '');

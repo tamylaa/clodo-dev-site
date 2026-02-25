@@ -19,6 +19,7 @@ import { z } from 'zod';
 import { TTL } from '../config/ttl.mjs';
 import { GSC_API, PAGESPEED_API } from '../config/api-constants.mjs';
 import { jsonResp as _sharedJsonResp, jsonResponse as _sharedJsonResponse } from '../utils/api-envelope.mjs';
+import { checkRateLimit } from './middleware.mjs';
 
 // ── Helpers: extract structured recs from AI text (mirrors admin-enrichment) ─
 function _extractRecommendations(text) {
@@ -863,6 +864,28 @@ async function handleGSCData(request, env, tenant) {
  */
 async function handleApiKeyConnect(request, env, tenant) {
   try {
+    // ── CSRF protection: reject cross-origin requests ────────────────
+    const origin = request.headers.get('Origin') || '';
+    const appUrl = env.APP_URL || '';
+    if (origin && appUrl && !origin.startsWith(appUrl.replace(/\/$/, ''))) {
+      return jsonError('Cross-origin request rejected', 403, request);
+    }
+    // Also accept X-Requested-With header as CSRF mitigation
+    const xrw = request.headers.get('X-Requested-With');
+    if (!origin && !xrw) {
+      return jsonError('Missing origin or X-Requested-With header', 403, request);
+    }
+
+    // ── Rate limiting: 10 attempts per 60 seconds per IP ────────────
+    const clientIp = request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'unknown';
+    const rateCheck = await checkRateLimit(env, `apikey-connect:${clientIp}`, 10, 60);
+    if (!rateCheck.allowed) {
+      return new Response(JSON.stringify({ error: 'Too many connection attempts. Try again later.' }), {
+        status: 429,
+        headers: { 'Content-Type': 'application/json', 'Retry-After': String(rateCheck.retryAfter || 60) },
+      });
+    }
+
     const body = await request.json();
     const { platform, credentials, email } = body;
 
@@ -891,13 +914,17 @@ async function handleApiKeyConnect(request, env, tenant) {
 
     // Validate credentials by attempting a lightweight API call
     try {
-      const { PLATFORM_CATALOG } = await import('../platforms/registry.mjs');
-      const adapter = PLATFORM_CATALOG[platform];
+      const { createPlatformRegistry } = await import('../platforms/registry.mjs');
+      const registry = createPlatformRegistry();
+      const adapter = await registry.getAdapter(platform);
       if (adapter?.validate) {
-        await adapter.validate(credentials);
+        const validation = await adapter.validate(credentials);
+        if (validation && !validation.valid) {
+          return jsonError('Credential validation failed. Please verify your API key and try again.', 422, request);
+        }
       }
     } catch (validationErr) {
-      return jsonError(`Credential validation failed: ${validationErr.message}`, 422, request);
+      return jsonError('Credential validation failed. Please verify your API key and try again.', 422, request);
     }
 
     // Check if user already has a session
@@ -953,7 +980,8 @@ async function handleApiKeyConnect(request, env, tenant) {
     }), { status: 200, headers: responseHeaders });
   } catch (error) {
     console.error('[OAuth] API-key connect error:', error.message);
-    return jsonError(error.message, 500, request);
+    // Never expose internal error details to the client
+    return jsonError('Connection failed. Please check your credentials and try again.', 500, request);
   }
 }
 

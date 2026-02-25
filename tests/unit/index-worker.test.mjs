@@ -51,20 +51,21 @@ describe('Worker Index (Entry Point)', () => {
   });
 
   describe('CORS handling', () => {
-    it('responds to OPTIONS with CORS headers', async () => {
+    it('responds to OPTIONS with CORS headers (worker origin when no APP_URL)', async () => {
       const request = makeRequest('/health', { method: 'OPTIONS' });
       const response = await workerModule.fetch(request, makeEnv(), ctx);
       expect(response.status).toBe(200);
-      expect(response.headers.get('Access-Control-Allow-Origin')).toBe('*');
+      // Without APP_URL, falls back to worker's own origin
+      expect(response.headers.get('Access-Control-Allow-Origin')).toBe('https://visibility-analytics.workers.dev');
       expect(response.headers.get('Access-Control-Allow-Methods')).toContain('GET');
     });
 
-    it('adds CORS headers for allowed origin', async () => {
+    it('adds CORS headers for APP_URL origin', async () => {
       const request = makeRequest('/health', {
-        headers: { 'Origin': 'https://clodo.dev' }
+        headers: { 'Origin': 'https://visibility.clodo.dev' }
       });
-      const response = await workerModule.fetch(request, makeEnv(), ctx);
-      expect(response.headers.get('Access-Control-Allow-Origin')).toBe('https://clodo.dev');
+      const response = await workerModule.fetch(request, makeEnv({ APP_URL: 'https://visibility.clodo.dev' }), ctx);
+      expect(response.headers.get('Access-Control-Allow-Origin')).toBe('https://visibility.clodo.dev');
     });
 
     it('does not add CORS for disallowed origin', async () => {

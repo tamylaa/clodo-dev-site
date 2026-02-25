@@ -303,6 +303,105 @@ const en = {
   'action.noSimilarPages':                  'No similar pages found',
   'action.startingSimilar':                 'Starting next similar task…',
   'action.resume':                          'Resume →',
+
+  // ── Auth Gate Page — Landing Copy ─────────────────────────────────
+  'auth.gate.heroLabel':                     'For site owners who do their own SEO',
+  'auth.gate.heroTitle':                     'Know what changed.\nWhy it matters.\nWhat to do next.',
+  'auth.gate.heroSub':                       'Most SEO tools show you charts and leave you to figure out what they mean. This one diagnoses what's happening in your search data, prescribes the single highest-impact action, and measures whether it worked — so the next recommendation is even better.',
+  'auth.gate.pageTitle':                     'Know what changed, why it matters, what to do next',
+  'auth.gate.metaDescription':               'Your search data, interpreted. Not another dashboard — an operating system for organic growth. Connect Google Search Console and get actionable insights in 30 seconds.',
+
+  // Auth Gate — Feature Differentiation
+  'auth.gate.diffTitle':                     'This isn\u2019t another SEO dashboard',
+  'auth.gate.diff.diagnoses.title':          'Diagnoses, not dashboards',
+  'auth.gate.diff.diagnoses.desc':           'A causal diagnostic engine reads your data and tells you <strong>why</strong> impressions went up but clicks didn\u2019t. Not a chart \u2014 a diagnosis with a next step.',
+  'auth.gate.diff.diagnoses.instead':        'Other tools: \u201CHere\u2019s a graph. You figure it out.\u201D',
+  'auth.gate.diff.learns.title':             'It learns from your actions',
+  'auth.gate.diff.learns.desc':              'Complete a task, and the system measures the impact. Did clicks increase? Did rankings improve? That feedback sharpens every future recommendation.',
+  'auth.gate.diff.learns.instead':           'Other tools: give the same advice whether you follow it or not.',
+  'auth.gate.diff.contradictions.title':     'Spots contradictions',
+  'auth.gate.diff.contradictions.desc':      'Detects when your metrics don\u2019t add up \u2014 like impressions growing while clicks flatline, or position improving but CTR dropping. Surfaces the real problem, not just the symptom.',
+  'auth.gate.diff.contradictions.instead':   'Other tools: show each metric in isolation.',
+  'auth.gate.diff.oneAction.title':          'One action at a time',
+  'auth.gate.diff.oneAction.desc':           'Today\u2019s single most impactful task, with step-by-step instructions. Three tasks per week. Changes are measured automatically.',
+  'auth.gate.diff.oneAction.instead':        'Other tools: \u201CWe found 847 issues. Fix them all.\u201D',
+
+  // Auth Gate — Data Sources Section
+  'auth.gate.sources.label':                 'Connect any source \u2014 or several',
+  'auth.gate.sources.desc':                  'Start with whichever source you have. Google Search Console shows search rankings. Firebase/GA4 shows user sessions and conversions. Cloudflare shows edge traffic and bot visits. Add more sources anytime from Settings \u2014 each one deepens the picture.',
+
+  // Auth Gate — Alternative Connections
+  'auth.gate.altConnect.divider':            'Don\u2019t have Google Search Console?',
+  'auth.gate.altConnect.cfSubmit':           'Connect & view your cockpit',
+  'auth.gate.altConnect.ga4Desc':            'GA4 uses the same Google sign-in as Search Console. We\u2019ll request analytics read-only access instead.',
+  'auth.gate.altConnect.ga4Submit':          'Sign in with Google (Analytics)',
+  'auth.gate.altConnect.validateError.cfFields': 'Please enter both API Token and Zone ID.',
+  'auth.gate.altConnect.validateError.ga4Field': 'Please enter your GA4 Property ID (e.g. properties/123456789).',
+
+  // Auth Gate — CTA Section
+  'auth.gate.cta.trialBadge':               '30-SECOND SETUP',
+  'auth.gate.cta.trialTitle':               'Connect your site',
+  'auth.gate.cta.trialDesc':                'Sign in with Google, pick your site, and your cockpit is ready. No installation, no code, no waiting.',
+  'auth.gate.cta.trialStep1':               'Sign in with your Google account',
+  'auth.gate.cta.trialStep2':               'Pick which site to analyze',
+  'auth.gate.cta.trialStep3':               'Read this week\u2019s headline \u2014 done',
+  'auth.gate.cta.connectGoogle':             'Connect Google Account',
+  'auth.gate.cta.connectGoogleLoading':      'Opening Google Sign-in\u2026',
+  'auth.gate.cta.enterpriseBadge':           'ENTERPRISE',
+  'auth.gate.cta.enterpriseTitle':           'Self-hosted deployment',
+  'auth.gate.cta.enterpriseDesc':            'Run the cockpit on your own Cloudflare account. Full data sovereignty, custom domain, white-label branding.',
+  'auth.gate.cta.enterpriseStep1':           'Your Cloudflare account, your data',
+  'auth.gate.cta.enterpriseStep2':           'Custom domain & branding',
+  'auth.gate.cta.enterpriseStep3':           'Multi-site management',
+  'auth.gate.cta.requestCallback':           'Request a call back',
+  'auth.gate.cta.reconnectGoogle':           'Reconnect Google Account',
+  'auth.gate.cta.reconnecting':             'Reconnecting\u2026',
+
+  // Auth Gate — Enterprise Form
+  'auth.gate.enterprise.nameLabel':          'Name *',
+  'auth.gate.enterprise.companyLabel':       'Company',
+  'auth.gate.enterprise.emailLabel':         'Email *',
+  'auth.gate.enterprise.phoneLabel':         'Phone *',
+  'auth.gate.enterprise.submit':             'Submit inquiry',
+  'auth.gate.enterprise.submitting':         'Submitting...',
+  'auth.gate.enterprise.thankYou':           'Thank you',
+  'auth.gate.enterprise.thankYouDesc':       'We\u2019ll get back to you within 24 hours.',
+
+  // Auth Gate — Insight Preview
+  'auth.gate.insight.liveLabel':             'LIVE EXAMPLE',
+  'auth.gate.insight.headline':              'Impressions grew 36% but clicks didn\u2019t follow \u2014 snippet gap',
+  'auth.gate.insight.body':                  'More people are seeing your site in search results but aren\u2019t choosing to click. Your titles and meta descriptions need to be more compelling, or you\u2019re ranking too low for searchers to notice you.',
+  'auth.gate.insight.kpi1Label':             'People who saw you',
+  'auth.gate.insight.kpi2Label':             'People who chose you',
+  'auth.gate.insight.kpi3Label':             'Avg position',
+  'auth.gate.insight.soWhatStrong':          'The interpretation:',
+  'auth.gate.insight.soWhatBody':            'This is a real headline from a {productName} user. Not a chart. Not a number. A sentence that tells you what happened and why \u2014 so you know what to do without being an SEO expert.',
+
+  // Auth Gate — Four Views
+  'auth.gate.layers.title':                  'Four views, one cockpit',
+  'auth.gate.layers.pulse.title':            'Pulse',
+  'auth.gate.layers.pulse.tag':              'INCLUDED',
+  'auth.gate.layers.pulse.desc':             '5-second glance. What happened this week, summarized in a headline. KPI strip with human-readable labels. Traffic trend. Weekly mission card.',
+  'auth.gate.layers.action.title':           'Action',
+  'auth.gate.layers.action.tag':             'INCLUDED',
+  'auth.gate.layers.action.desc':            'Today\u2019s work. Three prioritized tasks with step-by-step guides, quick wins grouped by page, progress tracking. Complete one, get the next.',
+  'auth.gate.layers.explore.title':          'Explore',
+  'auth.gate.layers.explore.tag':            'INCLUDED',
+  'auth.gate.layers.explore.desc':           'Deep dive when you want it. Keyword rankings, geographic reach, search intent mapping, health diagnostics, competitor leaderboard. 15+ data cards, each with a \u201CSo what?\u201D summary.',
+  'auth.gate.layers.ai.title':              'AI',
+  'auth.gate.layers.ai.tag':                'AI CREDITS',
+  'auth.gate.layers.ai.desc':               'Ask your data anything. Content rewrites with reasoning. SEO forecasts. Schema markup generator. Uses AI credits \u2014 you control exactly how much you spend.',
+
+  // Auth Gate — Footer & Welcome-back
+  'auth.gate.footer':                        '{productName} \u00B7 Built on Cloudflare Workers \u00B7 {demoLink}',
+  'auth.gate.footerDemo':                    'Demo',
+  'auth.gate.welcomeBack.continueBtn':       'Continue to your cockpit',
+  'auth.gate.welcomeBack.divider':           'or',
+  'auth.gate.welcomeBack.differentAccount':  'Sign in with a different Google account',
+  'auth.gate.welcomeBack.notYou':            'Not {email}?',
+  'auth.gate.welcomeBack.useOther':          'Use a different account',
+  'auth.gate.welcomeBack.sessionExpired':    'Session expired \u2014 redirecting to Google\u2026',
+  'auth.gate.welcomeBack.connectionError':   'Connection error \u2014 trying Google sign-in\u2026',
 };
 
 export default en;

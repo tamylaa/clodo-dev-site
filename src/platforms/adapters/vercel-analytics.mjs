@@ -364,17 +364,23 @@ function _categorizeReferrer(referrer) {
  * Endpoint: GET /v1/web/analytics/{projectId}
  */
 async function _vercelAnalyticsQuery(apiToken, projectId, params) {
+  const { resilientFetch } = await import('../../utils/resilient-fetch.mjs');
+  const { getCircuitBreaker } = await import('../../utils/circuit-breaker.mjs');
+  const vercelBreaker = getCircuitBreaker('vercel-api', { threshold: 3, resetTimeoutMs: 60000 });
+
   const { from, to, teamId, type, limit } = params;
   const teamParam = teamId ? `&teamId=${teamId}` : '';
   const limitParam = limit ? `&limit=${limit}` : '';
   const url = `${VERCEL_API_BASE}/v1/web/analytics/${projectId}?type=${type}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}${limitParam}${teamParam}`;
 
-  const response = await fetch(url, {
-    headers: {
-      'Authorization': `Bearer ${apiToken}`,
-      'Content-Type': 'application/json',
-    },
-  });
+  const response = await vercelBreaker.execute(() =>
+    resilientFetch(url, {
+      headers: {
+        'Authorization': `Bearer ${apiToken}`,
+        'Content-Type': 'application/json',
+      },
+    }, { maxAttempts: 2, baseDelayMs: 500, label: 'vercel-analytics', quiet: true })
+  );
 
   if (!response.ok) {
     if (response.status === 402) {

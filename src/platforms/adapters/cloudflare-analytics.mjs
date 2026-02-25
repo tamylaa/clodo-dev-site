@@ -15,6 +15,10 @@
 
 import { PlatformAdapter } from '../adapter-base.mjs';
 import { EXTERNAL_URLS } from '../../config/api-constants.mjs';
+import { resilientFetch } from '../../utils/resilient-fetch.mjs';
+import { getCircuitBreaker, CircuitOpenError } from '../../utils/circuit-breaker.mjs';
+
+const cfBreaker = getCircuitBreaker('cloudflare-api', { threshold: 3, resetTimeoutMs: 60000 });
 
 export class CloudflareAnalyticsAdapter extends PlatformAdapter {
   static id = 'cloudflare';
@@ -730,14 +734,16 @@ function _classifyContentType(contentType) {
 // ═══════════════════════════════════════════════════════════════════════════
 
 async function _cfGraphQL(apiToken, query) {
-  const response = await fetch(EXTERNAL_URLS.CLOUDFLARE_GRAPHQL, {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${apiToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ query }),
-  });
+  const response = await cfBreaker.execute(() =>
+    resilientFetch(EXTERNAL_URLS.CLOUDFLARE_GRAPHQL, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${apiToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ query }),
+    }, { maxAttempts: 2, baseDelayMs: 500, label: 'cloudflare-graphql', quiet: true })
+  );
 
   if (!response.ok) {
     throw new Error(`Cloudflare API error: ${response.status} ${response.statusText}`);

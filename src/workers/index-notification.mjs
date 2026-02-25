@@ -58,6 +58,7 @@ import { resolveTenantContext } from '../tenancy/tenant-context.mjs';
 import { destroySession, getRememberedEmail, createSession, clearRememberCookie, getSessionUser } from './session.mjs';
 import { logJourneyEvent, JOURNEY_EVENTS } from './journey-tracker.mjs';
 import { TTL } from '../config/ttl.mjs';
+import { handleAffiliateRoutes, affiliateAttributionMiddleware } from './affiliate-handler.mjs';
 
 // ── Agent API (versioned) ─────────────────────────────────────────────────
 import { v1Routes } from '../api/v1-routes.mjs';
@@ -92,14 +93,16 @@ app.use('*', async (c, next) => {
   c.res.headers.set('X-Content-Type-Options', 'nosniff');
   c.res.headers.set('X-Frame-Options', 'DENY');
   // CORS: echo allowed origins, reject unknown
+  // Use APP_URL (actual browser-facing URL), not SITE_URL (which is a GSC identifier like sc-domain:...)
   const origin = c.req.header('Origin');
   if (origin) {
-    const siteUrl = c.env?.SITE_URL || '';
-    const allowed = new Set([siteUrl].filter(Boolean));
+    const appUrl = c.env?.APP_URL || '';
+    const workerUrl = new URL(c.req.url).origin;
+    const allowed = new Set([appUrl, workerUrl].filter(Boolean));
     if (allowed.has(origin)) {
       c.res.headers.set('Access-Control-Allow-Origin', origin);
       c.res.headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-      c.res.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      c.res.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
     }
   }
 });
@@ -116,6 +119,9 @@ app.use('*', async (c, next) => {
   await next();
 });
 
+// Affiliate attribution: detect ?ref=CODE in any URL and set cookie
+app.use('*', affiliateAttributionMiddleware);
+
 // Global error boundary — logs to KV + Sentry for critical errors
 app.onError(async (err, c) => {
   const requestId = c.req.header('x-request-id') || `req_${Date.now()}`;
@@ -131,16 +137,19 @@ app.onError(async (err, c) => {
 // CORS preflight for all routes
 app.options('*', (c) => {
   const origin = c.req.header('Origin');
-  const siteUrl = c.env?.SITE_URL || '';
+  const appUrl = c.env?.APP_URL || '';
+  const workerOrigin = new URL(c.req.url).origin;
+  const allowed = new Set([appUrl, workerOrigin].filter(Boolean));
   const headers = {
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With',
     'Access-Control-Max-Age': String(TTL.CORS_MAX_AGE),
   };
-  if (origin && origin === siteUrl) {
+  if (origin && allowed.has(origin)) {
     headers['Access-Control-Allow-Origin'] = origin;
   } else {
-    headers['Access-Control-Allow-Origin'] = '*';
+    // Don't grant wildcard CORS — deny unknown origins
+    headers['Access-Control-Allow-Origin'] = appUrl || workerOrigin;
   }
   return new Response(null, { status: 200, headers });
 });
@@ -447,14 +456,53 @@ app.get('/api/health', async (c) => {
 });
 
 // ── Error Dashboard (/admin/errors) ──────────────────────────────────────
-app.get('/admin/errors', handleGetErrors);
-app.post('/admin/errors/clear', handleClearErrors);
+app.get('/admin/errors', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — admin access required', 403, c.req.raw);
+  }
+  return handleGetErrors(c);
+});
+app.post('/admin/errors/clear', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — admin access required', 403, c.req.raw);
+  }
+  return handleClearErrors(c);
+});
 
 // ── User Journey Dashboard (/admin/users) ────────────────────────────────
-app.get('/admin/users', handleAdminUsers);
+app.get('/admin/users', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — admin access required', 403, c.req.raw);
+  }
+  return handleAdminUsers(c);
+});
 
 // ── Admin Enrichment Trigger (/admin/enrich) ─────────────────────────────
-app.post('/admin/enrich', handleAdminEnrich);
+app.post('/admin/enrich', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — admin access required', 403, c.req.raw);
+  }
+  return handleAdminEnrich(c);
+});
+
+// ── Affiliate Routes ─────────────────────────────────────────────────────
+// Public: /ref/:code (click tracking redirect)
+app.get('/ref/:code', async (c) => {
+  return handleAffiliateRoutes(c.req.raw, c.env, c.get('tenant'), false);
+});
+// Self-service: /api/affiliate/me (session-based)
+app.get('/api/affiliate/me', async (c) => {
+  return handleAffiliateRoutes(c.req.raw, c.env, c.get('tenant'), false);
+});
+// Admin: /admin/affiliates (admin-only)
+app.get('/admin/affiliates', async (c) => {
+  const isAdmin = isServiceBindingOrAdmin(c.req.raw, c.env);
+  return handleAffiliateRoutes(c.req.raw, c.env, c.get('tenant'), isAdmin);
+});
+app.post('/admin/affiliates', async (c) => {
+  const isAdmin = isServiceBindingOrAdmin(c.req.raw, c.env);
+  return handleAffiliateRoutes(c.req.raw, c.env, c.get('tenant'), isAdmin);
+});
 
 // ── Admin index (/admin) — redirect to legacy dashboard (admin-only) ────
 app.get('/admin', async (c) => {
@@ -465,10 +513,30 @@ app.get('/admin', async (c) => {
   return handleLegacyDashboard(c.req.raw, c.env);
 });
 
+// ── Admin Migrations (D1 schema management) ─────────────────────────────
+app.get('/admin/migrations', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — admin access required', 403, c.req.raw);
+  }
+  if (!c.env.DB) return c.json({ error: 'D1 not bound' }, 503);
+  const { getMigrationStatus } = await import('../database/migration-runner.mjs');
+  const status = await getMigrationStatus(c.env.DB);
+  return c.json(status);
+});
+app.post('/admin/migrations/run', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — admin access required', 403, c.req.raw);
+  }
+  if (!c.env.DB) return c.json({ error: 'D1 not bound' }, 503);
+  const { runMigrations } = await import('../database/migration-runner.mjs');
+  const result = await runMigrations(c.env.DB);
+  return c.json(result, result.error ? 500 : 200);
+});
+
 app.all('/admin/*', async (c) => {
-  // Skip if already handled by /admin/oauth/* or /admin/errors* or /admin/users or /admin/enrich
+  // Skip if already handled by specific admin routes
   const pathname = new URL(c.req.url).pathname;
-  if (pathname.startsWith('/admin/oauth/') || pathname.startsWith('/admin/errors') || pathname.startsWith('/admin/users') || pathname === '/admin/enrich') return;
+  if (pathname.startsWith('/admin/oauth/') || pathname.startsWith('/admin/errors') || pathname.startsWith('/admin/users') || pathname === '/admin/enrich' || pathname === '/admin/affiliates' || pathname.startsWith('/admin/migrations')) return;
   return handleDataManagementRoutes(c.req.raw, c.env, verifyAdminToken, c.get('tenant'));
 });
 

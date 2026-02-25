@@ -41,9 +41,9 @@ const ctx = { waitUntil: vi.fn() };
 
 describe('Admin Users Dashboard (/admin/users)', () => {
 
-  it('rejects unauthenticated requests with 401', async () => {
+  it('rejects unauthenticated requests with 403', async () => {
     const resp = await workerModule.fetch(makeRequest('/admin/users'), makeEnv(), ctx);
-    expect(resp.status).toBe(401);
+    expect(resp.status).toBe(403);
   });
 
   it('returns HTML dashboard for authenticated admin', async () => {

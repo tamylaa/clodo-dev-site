@@ -12,6 +12,9 @@ main = "../src/workers/index-notification.mjs"
 compatibility_date = "2024-09-23"
 compatibility_flags = ["nodejs_compat"]
 
+# Static assets
+assets = { directory = "../public" }
+
 # KV Namespaces
 [[kv_namespaces]]
 binding = "KV_ANALYTICS"
@@ -29,24 +32,40 @@ id = "${KV_NOTIFICATIONS_ID}"
 binding = "KV_HISTORY"
 id = "${KV_HISTORY_ID}"
 
+[[kv_namespaces]]
+binding = "KV_ERRORS"
+id = "${KV_ERRORS_ID}"
+
 # R2 Bucket
 [[r2_buckets]]
 binding = "R2_ANALYTICS"
 bucket_name = "${R2_BUCKET_NAME}"
 preview_bucket_name = "${R2_BUCKET_NAME}-preview"
 
-# Scheduled handlers
+# D1 Database
+[[d1_databases]]
+binding = "DB"
+database_name = "${D1_DATABASE_NAME}"
+database_id = "${D1_DATABASE_ID}"
+
+# Scheduled handlers — three-tier cron strategy
 [triggers]
 crons = ["${DAILY_CRON}", "${WEEKLY_CRON}", "${MONTHLY_CRON}"]
 
-# Service binding to AI Engine worker
+# Service binding to AI Engine worker (zero-latency, no HTTP overhead)
 [[services]]
 binding = "AI_ENGINE"
 service = "${AI_ENGINE_SERVICE}"
 
+# Service binding to Marketing worker (affiliate events, campaign tracking)
+[[services]]
+binding = "MARKETING"
+service = "${MARKETING_SERVICE}"
+
 # Environment variables
 [vars]
 SITE_URL = "${SITE_URL}"
+APP_URL = "${APP_URL}"
 AI_ENGINE_URL = "${AI_ENGINE_URL}"
 AI_ANALYSIS_ENABLED = "${AI_ANALYSIS_ENABLED}"
 ANALYTICS_RETENTION_DAYS = "${RETENTION_DAYS}"
@@ -58,6 +77,12 @@ NOTIFY_WHATSAPP = "${NOTIFY_WHATSAPP}"
 NOTIFY_SLACK = "${NOTIFY_SLACK}"
 EMAIL_PROVIDER = "${EMAIL_PROVIDER}"
 CUSTOMER_SITE_ID = "${SITE_ID}"
+WEBMASTER_EMAIL = "${WEBMASTER_EMAIL}"
+
+# Required Secrets (set via `wrangler secret put <NAME>`):
+# ADMIN_TOKEN, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, PAGESPEED_API_KEY,
+# EMAIL_API_KEY, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET,
+# RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET, TEST_KEY
 
 # Routes (optional — only if using custom domain)
 # routes = [

@@ -296,16 +296,22 @@ function _categorizeSource(source) {
  * Endpoint: GET /api/v1/sites/{site_id}/analytics/{type}
  */
 async function _netlifyAnalyticsQuery(apiToken, siteId, type, days) {
+  const { resilientFetch } = await import('../../utils/resilient-fetch.mjs');
+  const { getCircuitBreaker } = await import('../../utils/circuit-breaker.mjs');
+  const netlifyBreaker = getCircuitBreaker('netlify-api', { threshold: 3, resetTimeoutMs: 60000 });
+
   // Netlify Analytics API uses a rolling window in seconds
   const resolution = days <= 1 ? 60 : days <= 7 ? 3600 : 86400; // 1min / 1hr / 1day
   const url = `${NETLIFY_API_BASE}/sites/${siteId}/analytics/${type}?from=${_daysAgoUnix(days)}&to=${_nowUnix()}&resolution=${resolution}`;
 
-  const response = await fetch(url, {
-    headers: {
-      'Authorization': `Bearer ${apiToken}`,
-      'Content-Type': 'application/json',
-    },
-  });
+  const response = await netlifyBreaker.execute(() =>
+    resilientFetch(url, {
+      headers: {
+        'Authorization': `Bearer ${apiToken}`,
+        'Content-Type': 'application/json',
+      },
+    }, { maxAttempts: 2, baseDelayMs: 500, label: 'netlify-analytics', quiet: true })
+  );
 
   if (!response.ok) {
     if (response.status === 402) {
