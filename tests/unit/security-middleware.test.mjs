@@ -239,8 +239,16 @@ describe('Rate limiting on AI generation', () => {
 // ── Read-only routes (no auth) ──────────────────────────────────────
 
 describe('Public routes (no auth needed)', () => {
-  it('/api/analytics/ is accessible without auth', async () => {
+  it('/api/analytics/ requires auth (same-origin or admin token)', async () => {
     const request = makeRequest('/api/analytics/overview');
+    const response = await workerModule.fetch(request, makeEnv(), ctx);
+    expect(response.status).toBe(401);
+  });
+
+  it('/api/analytics/ is accessible with admin token', async () => {
+    const request = makeRequest('/api/analytics/overview', {
+      headers: { 'Authorization': 'Bearer test-admin-token' }
+    });
     const response = await workerModule.fetch(request, makeEnv(), ctx);
     expect(response.status).toBe(200);
   });

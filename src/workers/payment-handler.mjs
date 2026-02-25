@@ -36,6 +36,7 @@ import { PAYMENT_URLS } from '../config/api-constants.mjs';
 import { buildBillingPage } from './billing-page-template.mjs';
 import { jsonResp } from '../utils/api-envelope.mjs';
 import { getCircuitBreaker, CircuitOpenError } from '../utils/circuit-breaker.mjs';
+import { getSessionUser } from './session.mjs';
 
 // Circuit breakers for payment gateways — prevents cascade failures during outages
 const razorpayBreaker = getCircuitBreaker('razorpay-api', { threshold: 3, resetTimeoutMs: 60000 });
@@ -569,20 +570,37 @@ function getAvailableGateways(request, env) {
 // 7. ROUTE HANDLERS
 // =====================================================================
 
-async function getAuthEmail(env, tenant) {
-  const { OAuthIntegration } = await import('../oauth/oauth-integration.mjs');
-  const oauth = new OAuthIntegration(env, tenant);
-  let token;
-  try { token = await oauth.getAccessToken('gsc'); } catch { token = null; }
-  if (!token) return null;
-  const status = await oauth.getStatus('gsc');
-  return status?.userId || null;
+/**
+ * Resolve the authenticated user's email for billing operations.
+ * Prefers session-based auth (cookie → KV), falls back to OAuth token status.
+ * @param {Request} request - HTTP request (for session cookie)
+ * @param {Object} env - Worker env
+ * @param {Object} tenant - Tenant context
+ * @returns {Promise<string|null>} - User email or null
+ */
+async function getAuthEmail(request, env, tenant) {
+  // Primary: session cookie (consistent with all /my/* routes)
+  const sessionUser = await getSessionUser(request, env);
+  if (sessionUser?.email) return sessionUser.email;
+
+  // Fallback: OAuth token status (for edge cases where session expired but tokens exist)
+  try {
+    const { OAuthIntegration } = await import('../oauth/oauth-integration.mjs');
+    const oauth = new OAuthIntegration(env, tenant);
+    let token;
+    try { token = await oauth.getAccessToken('gsc'); } catch { token = null; }
+    if (!token) return null;
+    const status = await oauth.getStatus('gsc');
+    return status?.userId || null;
+  } catch {
+    return null;
+  }
 }
 
 
 /** GET /my/billing */
 async function handleBillingPage(request, env, tenant) {
-  const email = await getAuthEmail(env, tenant);
+  const email = await getAuthEmail(request, env, tenant);
   if (!email) return new Response(null, { status: 302, headers: { 'Location': '/my' } });
 
   const countryCode = detectCountry(request);
@@ -600,7 +618,7 @@ async function handleBillingPage(request, env, tenant) {
 
 /** POST /my/billing/checkout */
 async function handleCheckout(request, env, tenant) {
-  const email = await getAuthEmail(env, tenant);
+  const email = await getAuthEmail(request, env, tenant);
   if (!email) return jsonResp({ error: 'Not authenticated' }, 401);
 
   let rawBody;
@@ -731,7 +749,7 @@ async function handleCheckout(request, env, tenant) {
 
 /** POST /my/billing/verify — Razorpay client-side payment verification */
 async function handlePaymentVerify(request, env, tenant) {
-  const email = await getAuthEmail(env, tenant);
+  const email = await getAuthEmail(request, env, tenant);
   if (!email) return jsonResp({ error: 'Not authenticated' }, 401);
 
   const body = await request.json();
@@ -763,7 +781,7 @@ async function handlePaymentVerify(request, env, tenant) {
 
 /** POST /my/billing/portal — Stripe management portal */
 async function handlePortal(request, env, tenant) {
-  const email = await getAuthEmail(env, tenant);
+  const email = await getAuthEmail(request, env, tenant);
   if (!email) return jsonResp({ error: 'Not authenticated' }, 401);
 
   const sub = await getSubscription(env, email);
@@ -787,7 +805,7 @@ async function handlePortal(request, env, tenant) {
 
 /** POST /my/billing/coupon — Validate coupon (AJAX) */
 async function handleCouponValidate(request, env, tenant) {
-  const email = await getAuthEmail(env, tenant);
+  const email = await getAuthEmail(request, env, tenant);
   if (!email) return jsonResp({ error: 'Not authenticated' }, 401);
 
   const { code, purchaseType, period } = await request.json();
@@ -811,7 +829,7 @@ async function handleCouponValidate(request, env, tenant) {
 
 /** GET /api/billing/status — JSON subscription + credits status */
 async function handleBillingStatus(request, env, tenant) {
-  const email = await getAuthEmail(env, tenant);
+  const email = await getAuthEmail(request, env, tenant);
   if (!email) return jsonResp({ error: 'Not authenticated' }, 401);
 
   const ss = await checkSubscriptionStatus(env, email);

@@ -46,7 +46,7 @@ export async function handleCockpitDataAPI(request, env, tenant) {
   try {
     // ── 2. Resolve OAuth + site ────────────────────────────────────
     const { OAuthManager } = await import('../oauth/oauth-manager.mjs');
-    const userTenant = { siteId: userSiteId(sessionUser), getOAuthConfig: tenant.getOAuthConfig };
+    const userTenant = Object.assign(Object.create(tenant), { siteId: userSiteId(sessionUser.email) });
     const oauth = new OAuthManager(env, userTenant);
     const accessToken = await oauth.getAccessToken('gsc');
 

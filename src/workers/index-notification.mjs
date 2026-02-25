@@ -55,7 +55,7 @@ import { handleAdminUsers } from './admin-users-dashboard.mjs';
 import { handleAdminEnrich } from './admin-enrichment.mjs';
 import { handleTenantRoutes } from '../tenancy/tenant-api.mjs';
 import { resolveTenantContext } from '../tenancy/tenant-context.mjs';
-import { destroySession, getRememberedEmail, createSession, clearRememberCookie } from './session.mjs';
+import { destroySession, getRememberedEmail, createSession, clearRememberCookie, getSessionUser } from './session.mjs';
 import { logJourneyEvent, JOURNEY_EVENTS } from './journey-tracker.mjs';
 import { TTL } from '../config/ttl.mjs';
 
@@ -158,23 +158,35 @@ app.get('/cockpit.js', (c) => handleCockpitJS(c.req.raw));
 // Page Routes (HTML)
 // ═══════════════════════════════════════════════════════════════════════════
 
-// Root → admin cockpit
+// Root → admin cockpit (admin-only)
 app.get('/', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — admin access required', 403, c.req.raw);
+  }
   return handleCockpit(c.req.raw, c.env, c.get('tenant'));
 });
 
-// Admin cockpit alias
+// Admin cockpit alias (admin-only)
 app.get('/cockpit', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — admin access required', 403, c.req.raw);
+  }
   return handleCockpit(c.req.raw, c.env, c.get('tenant'));
 });
 
-// Full visualization dashboard
+// Full visualization dashboard (admin-only)
 app.get('/dashboard', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — admin access required', 403, c.req.raw);
+  }
   return handleVisualizationDashboard(c.req.raw, c.env, c.get('tenant'));
 });
 
-// Dashboard action routes (GET & POST)
+// Dashboard action routes (GET & POST) — requires admin or same-origin
 app.all('/dashboard/*', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env) && !isAuthorizedAPIRequest(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — admin access required', 403, c.req.raw);
+  }
   return withCors(await handleDashboardActions(c.req.raw, c.env, c.executionCtx), c.req.raw);
 });
 
@@ -264,8 +276,12 @@ app.get('/my/forget', async (c) => {
   });
 });
 
-// Enterprise inquiry
+// Enterprise inquiry (requires session)
 app.post('/my/enterprise', async (c) => {
+  const sessionUser = await getSessionUser(c.req.raw, c.env);
+  if (!sessionUser) {
+    return jsonError('Not authenticated — session required', 401, c.req.raw);
+  }
   return handleEnterpriseInquiry(c.req.raw, c.env, c.get('tenant'));
 });
 
@@ -372,18 +388,33 @@ app.all('/api/analytics/templates', async (c) => {
   return withCors(await handleAnalyticsAPI(c.req.raw, c.env, c.get('tenant')), c.req.raw);
 });
 app.all('/api/analytics/*', async (c) => {
+  if (!isAuthorizedAPIRequest(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, c.req.raw);
+  }
   return withCors(await handleAnalyticsAPI(c.req.raw, c.env, c.get('tenant')), c.req.raw);
 });
 app.all('/api/analytics-consolidated', async (c) => {
+  if (!isAuthorizedAPIRequest(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, c.req.raw);
+  }
   return withCors(await handleAnalyticsAPI(c.req.raw, c.env, c.get('tenant')), c.req.raw);
 });
 app.all('/api/recommendations', async (c) => {
+  if (!isAuthorizedAPIRequest(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, c.req.raw);
+  }
   return withCors(await handleAnalyticsAPI(c.req.raw, c.env, c.get('tenant')), c.req.raw);
 });
 app.all('/api/metrics', async (c) => {
+  if (!isAuthorizedAPIRequest(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, c.req.raw);
+  }
   return withCors(await handleAnalyticsAPI(c.req.raw, c.env, c.get('tenant')), c.req.raw);
 });
 app.all('/api/insights', async (c) => {
+  if (!isAuthorizedAPIRequest(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, c.req.raw);
+  }
   return withCors(await handleAnalyticsAPI(c.req.raw, c.env, c.get('tenant')), c.req.raw);
 });
 
@@ -425,8 +456,11 @@ app.get('/admin/users', handleAdminUsers);
 // ── Admin Enrichment Trigger (/admin/enrich) ─────────────────────────────
 app.post('/admin/enrich', handleAdminEnrich);
 
-// ── Admin index (/admin) — redirect to legacy dashboard ─────────────────
+// ── Admin index (/admin) — redirect to legacy dashboard (admin-only) ────
 app.get('/admin', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — admin access required', 403, c.req.raw);
+  }
   const { handleLegacyDashboard } = await import('./admin-routes.mjs');
   return handleLegacyDashboard(c.req.raw, c.env);
 });
