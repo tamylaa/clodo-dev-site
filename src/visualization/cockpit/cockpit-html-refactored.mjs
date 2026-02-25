@@ -200,13 +200,31 @@ window.__cockpitData = ` + jsonData + `;
  * @param {Record<string, string>} [options.headers] - Additional response headers
  * @returns {Response} Streaming HTML response
  */
-export function streamCockpitHTML(d, { status = 200, headers = {} } = {}) {
-  const jsonData = buildClientDataJSON(d);
+/**
+ * Streaming HTML generator.
+ *
+ * Accepts two arguments instead of one:
+ *   1. `earlyMeta` — lightweight metadata (meta, authContext, injections) available immediately
+ *   2. `computeFn` — a callback that runs the heavy computeCockpitData pipeline.
+ *      Called AFTER <head> + critical CSS have already been flushed to the browser,
+ *      so the browser starts fetching external CSS/JS while we crunch numbers.
+ *
+ * Falls back to legacy "pass the full d object" style when computeFn is omitted
+ * (used by tests and the non-streaming renderCockpit path).
+ */
+export function streamCockpitHTML(earlyMetaOrD, computeFnOrOptions, maybeOptions) {
+  // Detect legacy usage: streamCockpitHTML(d, { status, headers })
+  const isLegacy = typeof computeFnOrOptions !== 'function';
+  const options = isLegacy ? (computeFnOrOptions || {}) : (maybeOptions || {});
+  const { status = 200, headers = {} } = options;
+
+  // For <head> chunk we only need meta + authContext — available in both paths
+  const earlyMeta = isLegacy ? earlyMetaOrD : earlyMetaOrD;
+  const authContext = earlyMeta.authContext || null;
+
   const cssHash = getCSSHash();
   const jsHash = getJSHash();
-  const title = esc(d.meta?.siteDomain || 'Analytics');
-  const authContext = d.authContext || null;
-  const injections = d.injections || {};
+  const title = esc(earlyMeta.meta?.siteDomain || 'Analytics');
   const criticalCSS = getCriticalCSS();
 
   const footerAuthTab = authContext?.isAuthenticated
@@ -221,18 +239,24 @@ export function streamCockpitHTML(d, { status = 200, headers = {} } = {}) {
 
   return streamHTML(async function* () {
     // ── Chunk 1: <head> with inlined critical CSS ──────────────────
+    // This flushes IMMEDIATELY — browser starts fetching CSS/JS
     yield `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${esc(d.meta?.productName || PLATFORM_DEFAULTS.productName)} · ${title}</title>
+  <title>${esc(earlyMeta.meta?.productName || PLATFORM_DEFAULTS.productName)} · ${title}</title>
   <style>${criticalCSS}</style>
   <link rel="stylesheet" href="/cockpit.css?v=${cssHash}" media="print" onload="this.media='all'">
   <noscript><link rel="stylesheet" href="/cockpit.css?v=${cssHash}"></noscript>
   <link rel="preload" href="/cockpit.js?v=${jsHash}" as="script">
 </head>
 <body>`;
+
+    // ── NOW compute: browser is already fetching CSS/JS in parallel ──
+    const d = isLegacy ? earlyMetaOrD : computeFnOrOptions();
+    const jsonData = buildClientDataJSON(d);
+    const injections = d.injections || {};
 
     // ── Chunk 2: Accessibility + Header ────────────────────────────
     yield sectionChunk('header', buildAccessibilityDIV() + '\n' + buildHeader(d.meta, d.aiEngineStatus, authContext));

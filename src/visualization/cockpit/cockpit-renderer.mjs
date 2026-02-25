@@ -486,8 +486,11 @@ export function renderCockpit(analyticsData = {}, precomputed = null) {
 }
 
 /**
- * Streaming variant of renderCockpit — returns a streaming Response instead of a string.
- * Browser receives <head> + critical CSS immediately while view sections render.
+ * Streaming variant of renderCockpit — returns a streaming Response.
+ *
+ * Key optimisation: the <head> chunk (with critical CSS + resource hints)
+ * flushes to the browser **before** computeCockpitData runs.  This lets the
+ * browser start fetching CSS/JS while the server is still number-crunching.
  *
  * @param {object} analyticsData
  * @param {object|null} [precomputed]
@@ -497,16 +500,29 @@ export function renderCockpit(analyticsData = {}, precomputed = null) {
  * @returns {Response} Streaming HTML response
  */
 export function streamRenderCockpit(analyticsData = {}, precomputed = null, options = {}) {
-  const computed = precomputed || computeCockpitData(analyticsData);
-  const recStatusMap = new Map(computed.recStatusEntries || []);
-
-  return streamCockpitHTML({
-    ...computed,
-    recStatusMap,
+  // Lightweight metadata extracted WITHOUT running the heavy compute pipeline.
+  // streamCockpitHTML uses these for the <head> chunk that flushes immediately.
+  const earlyMeta = {
+    meta: analyticsData.meta || precomputed?.meta || {},
     authContext: (analyticsData || {}).authContext || null,
     injections: (analyticsData || {}).injections || {},
-    t: (analyticsData || {}).t || defaultT,
-  }, options);
+    aiEngineStatus: analyticsData.aiEngineStatus || precomputed?.aiEngineStatus || {},
+  };
+
+  // Deferred compute — only called AFTER <head> is already on the wire
+  const computeFn = () => {
+    const computed = precomputed || computeCockpitData(analyticsData);
+    const recStatusMap = new Map(computed.recStatusEntries || []);
+    return {
+      ...computed,
+      recStatusMap,
+      authContext: earlyMeta.authContext,
+      injections: earlyMeta.injections,
+      t: (analyticsData || {}).t || defaultT,
+    };
+  };
+
+  return streamCockpitHTML(earlyMeta, computeFn, options);
 }
 
 

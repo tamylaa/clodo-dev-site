@@ -443,10 +443,13 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         if (_tHistList) {
           try {
             const list = await _tHistList({ prefix: 'recommendations:', limit: 20 });
-            if (list?.keys) {
-              for (const key of list.keys) {
-                const batch = await _tHistGet(key.name, 'json');
-                if (batch) platformRecommendationBatches.push(batch);
+            if (list?.keys?.length) {
+              // Parallel batch read — avoids sequential KV round-trips
+              const batchResults = await Promise.allSettled(
+                list.keys.map(key => _tHistGet(key.name, 'json'))
+              );
+              for (const r of batchResults) {
+                if (r.status === 'fulfilled' && r.value) platformRecommendationBatches.push(r.value);
               }
             }
           } catch (e) { console.warn('[UserCockpit] Non-critical error:', e.message || e); }
@@ -680,7 +683,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     };
 
     // ── 7. Render cockpit (precompute fast-path or full pipeline) ──
-    const { renderCockpit, streamRenderCockpit } = await import('../visualization/cockpit/cockpit-renderer.mjs');
+    const { streamRenderCockpit } = await import('../visualization/cockpit/cockpit-renderer.mjs');
 
     // ── 7a. Run raw data through the contract factory ─────────────────
     // Guarantees every field exists with sensible defaults. The contract
@@ -724,8 +727,6 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         }
       }
     }
-
-    const html = renderCockpit(contractData, precomputed);
 
     // Log cockpit render event
     logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.COCKPIT_LOADED, {
