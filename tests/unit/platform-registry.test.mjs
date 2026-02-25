@@ -37,20 +37,20 @@ describe('Platform Registry', () => {
       expect(PLATFORM_CATALOG.pagespeed.included).toBe(true)
     })
 
-    it('marks Vercel and Netlify as comingSoon', () => {
-      expect(PLATFORM_CATALOG.vercel.comingSoon).toBe(true)
-      expect(PLATFORM_CATALOG.netlify.comingSoon).toBe(true)
+    it('marks Vercel and Netlify as active (not comingSoon)', () => {
+      expect(PLATFORM_CATALOG.vercel.comingSoon).toBeFalsy()
+      expect(PLATFORM_CATALOG.netlify.comingSoon).toBeFalsy()
     })
   })
 
   // ─── listPlatforms ─────────────────────────────────────────────────────────
 
   describe('listPlatforms()', () => {
-    it('excludes comingSoon by default', () => {
+    it('includes Vercel and Netlify (no longer comingSoon)', () => {
       const platforms = registry.listPlatforms()
       const ids = platforms.map(p => p.id)
-      expect(ids).not.toContain('vercel')
-      expect(ids).not.toContain('netlify')
+      expect(ids).toContain('vercel')
+      expect(ids).toContain('netlify')
       expect(ids).toContain('cloudflare')
       expect(ids).toContain('gsc')
     })
@@ -108,11 +108,11 @@ describe('Platform Registry', () => {
       expect(disconnectedIds).toContain('cloudflare')
     })
 
-    it('shows comingSoon platforms in separate category', () => {
+    it('shows Vercel and Netlify as disconnected (need credentials)', () => {
       const status = registry.getConnectionStatus({})
-      const comingSoonIds = status.comingSoon.map(p => p.id)
-      expect(comingSoonIds).toContain('vercel')
-      expect(comingSoonIds).toContain('netlify')
+      const disconnectedIds = status.disconnected.map(p => p.id)
+      expect(disconnectedIds).toContain('vercel')
+      expect(disconnectedIds).toContain('netlify')
     })
 
     it('marks source correctly for included vs user-configured', () => {
@@ -134,8 +134,11 @@ describe('Platform Registry', () => {
       await expect(registry.getAdapter('doesnotexist')).rejects.toThrow(/unknown platform/i)
     })
 
-    it('throws for comingSoon platform', async () => {
-      await expect(registry.getAdapter('vercel')).rejects.toThrow(/coming soon/i)
+    it('loads vercel adapter successfully', async () => {
+      const adapter = await registry.getAdapter('vercel')
+      expect(adapter).toBeTruthy()
+      expect(typeof adapter.extract).toBe('function')
+      expect(typeof adapter.validate).toBe('function')
     })
 
     it('loads cloudflare adapter successfully', async () => {

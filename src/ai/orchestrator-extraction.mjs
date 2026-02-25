@@ -49,6 +49,9 @@ export async function runExtraction(ctx, params) {
     recordExtraction(ctx.env, 'bing'),
     recordExtraction(ctx.env, 'cloudflare'),
     rawData.shopify ? recordExtraction(ctx.env, 'shopify') : Promise.resolve(),
+    rawData.firebase ? recordExtraction(ctx.env, 'firebase') : Promise.resolve(),
+    rawData.vercel ? recordExtraction(ctx.env, 'vercel') : Promise.resolve(),
+    rawData.netlify ? recordExtraction(ctx.env, 'netlify') : Promise.resolve(),
     updateCatalog(ctx.env, 'gsc', gscDates.length > 0 ? gscDates : [today]),
     updateCatalog(ctx.env, 'bing', [today]),
     updateCatalog(ctx.env, 'cloudflare', [today])

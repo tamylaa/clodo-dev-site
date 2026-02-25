@@ -553,6 +553,9 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       gsc: true,
       bing: !!userSettings.bingApiKey,
       cloudflare: !!(userSettings.cloudflareToken && userSettings.cloudflareZoneId),
+      firebase: !!userSettings.ga4PropertyId,
+      vercel: !!(userSettings.vercelToken && userSettings.vercelProjectId),
+      netlify: !!(userSettings.netlifyToken && userSettings.netlifySiteId),
       ai: !!userSettings.aiApiKey,
       pageSpeed: !!userSettings.pageSpeedApiKey,
       contentAudit: false
@@ -694,6 +697,9 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
           gsc: true,
           bing: !!userSettings.bingApiKey,
           cloudflare: !!(userSettings.cloudflareToken && userSettings.cloudflareZoneId),
+          firebase: !!userSettings.ga4PropertyId,
+          vercel: !!(userSettings.vercelToken && userSettings.vercelProjectId),
+          netlify: !!(userSettings.netlifyToken && userSettings.netlifySiteId),
         },
       }
     );

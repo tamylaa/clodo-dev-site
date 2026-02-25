@@ -5,12 +5,15 @@
  */
 
 export async function consolidateData(extractionResults, env) {
-  const { gsc, bing, cloudflare, shopify } = extractionResults;
+  const { gsc, bing, cloudflare, shopify, firebase, vercel, netlify } = extractionResults;
 
   const hasGsc = gsc && !gsc.error;
   const hasBing = bing && !bing.error;
   const hasCf = cloudflare && !cloudflare.error;
   const hasShopify = shopify && !shopify.error && shopify.products;
+  const hasFirebase = firebase && !firebase.error && firebase.success !== false;
+  const hasVercel = vercel && !vercel.error && vercel.success !== false;
+  const hasNetlify = netlify && !netlify.error && netlify.success !== false;
 
   // ── Source summaries ──────────────────────────────────────────────────
   const gscSummary = hasGsc ? extractGSCSummary(gsc) : null;
@@ -60,12 +63,15 @@ export async function consolidateData(extractionResults, env) {
     gsc: hasGsc ? gsc : null,
     bing: hasBing ? bing : null,
     cloudflare: hasCf ? cloudflare : null,
+    firebase: hasFirebase ? (firebase.data || firebase) : null,
+    vercel: hasVercel ? (vercel.data || vercel) : null,
+    netlify: hasNetlify ? (netlify.data || netlify) : null,
     shopify: hasShopify ? shopify : null,
 
     metadata: {
       extractedAt: new Date().toISOString(),
       dataAgeInHours: 0,
-      sourceCount: [hasGsc, hasBing, hasCf, hasShopify].filter(Boolean).length,
+      sourceCount: [hasGsc, hasBing, hasCf, hasShopify, hasFirebase, hasVercel, hasNetlify].filter(Boolean).length,
       dateRange: hasGsc && gsc.period
         ? `${gsc.period.startDate} → ${gsc.period.endDate}`
         : `Last 90 days`,

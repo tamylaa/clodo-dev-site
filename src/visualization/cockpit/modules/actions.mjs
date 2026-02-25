@@ -400,24 +400,80 @@ export function getActionsModule() {
   function showCompletionConfirmation(taskTitle) {
     var modal = document.createElement('div');
     modal.className = 'completion-modal';
+
+    // Count completed tasks for streak display
+    var completedCount = ranked ? ranked.filter(function(p) { return p.status === 'completed'; }).length : 1;
+    var streakEmoji = completedCount >= 5 ? '🔥' : completedCount >= 3 ? '⚡' : '🎯';
+
+    // Determine projected impact from current priority data
+    var projectedHtml = '';
+    if (currentPriority && currentPriority.projectedImpact) {
+      var pi = currentPriority.projectedImpact;
+      projectedHtml = '<div class="completion-projected">' +
+        '<div class="completion-projected-label">Expected impact</div>' +
+        '<div class="completion-projected-value">' +
+          '<span class="completion-metric">' + window.escH(pi.metric || 'Performance') + '</span> ' +
+          '<span class="completion-direction">↑</span> ' +
+          '<span class="completion-confidence">' + (pi.confidence || '70') + '% confidence</span>' +
+        '</div>' +
+      '</div>';
+    }
+
     modal.innerHTML = '<div class="completion-modal-content">' +
       '<div class="completion-header">' +
-        '<div class="completion-icon">🎉</div>' +
-        '<h3>"' + window.escH(taskTitle) + '" is marked complete</h3>' +
+        '<div class="completion-icon-ring">' +
+          '<div class="completion-icon-check">✓</div>' +
+        '</div>' +
+        '<h3>' + window.escH(taskTitle) + '</h3>' +
+        '<p class="completion-subtitle">Task completed successfully</p>' +
       '</div>' +
       '<div class="completion-body">' +
-        '<p>We will measure the impact at <strong>7</strong>, <strong>14</strong>, and <strong>28 days</strong>.</p>' +
-        '<p class="completion-meta">Results will appear in your Pulse overview and Impact Ledger.</p>' +
+        projectedHtml +
+        '<div class="completion-timeline">' +
+          '<div class="completion-timeline-title">Impact tracking timeline</div>' +
+          '<div class="completion-timeline-steps">' +
+            '<div class="completion-step completion-step-active">' +
+              '<div class="completion-step-dot"></div>' +
+              '<div class="completion-step-label">Now</div>' +
+              '<div class="completion-step-desc">Baseline captured</div>' +
+            '</div>' +
+            '<div class="completion-step">' +
+              '<div class="completion-step-dot"></div>' +
+              '<div class="completion-step-label">7 days</div>' +
+              '<div class="completion-step-desc">Early signals</div>' +
+            '</div>' +
+            '<div class="completion-step">' +
+              '<div class="completion-step-dot"></div>' +
+              '<div class="completion-step-label">14 days</div>' +
+              '<div class="completion-step-desc">Trend emerges</div>' +
+            '</div>' +
+            '<div class="completion-step">' +
+              '<div class="completion-step-dot"></div>' +
+              '<div class="completion-step-label">28 days</div>' +
+              '<div class="completion-step-desc">Full measurement</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="completion-streak">' +
+          '<span class="completion-streak-emoji">' + streakEmoji + '</span> ' +
+          '<span class="completion-streak-text">' + completedCount + ' task' + (completedCount !== 1 ? 's' : '') + ' completed</span>' +
+        '</div>' +
+        '<p class="completion-meta">Results will appear in your <strong>Pulse</strong> tab and <strong>Impact Ledger</strong>.</p>' +
       '</div>' +
       '<div class="completion-actions">' +
-        '<button class="btn btn-primary" onclick="this.parentElement.parentElement.parentElement.remove()">Continue</button>' +
+        '<button class="btn btn-primary completion-continue-btn" onclick="this.parentElement.parentElement.parentElement.remove()">Continue</button>' +
       '</div>' +
     '</div>';
     document.body.appendChild(modal);
+
+    // Animate in
+    requestAnimationFrame(function() {
+      modal.classList.add('completion-modal-visible');
+    });
     
     setTimeout(function() {
       if (modal.parentElement) modal.remove();
-    }, 5000);
+    }, 8000);
   }
 
   function updateProgressTracker() {

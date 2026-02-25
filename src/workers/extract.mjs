@@ -58,6 +58,41 @@ export async function extractData(env, options = {}, tenant = null) {
     results.shopify = { error: error.message };
   }
 
+  // ── Platform Adapter extraction (Firebase/GA4, Vercel, Netlify) ─────
+  // These use the platform registry for lazy-loading and credential resolution.
+  try {
+    const { createPlatformRegistry } = await import('../platforms/registry.mjs');
+    const registry = createPlatformRegistry();
+
+    // Resolve user settings for credential mapping
+    const siteId = tenant?.siteId || env.SITE_ID;
+    let userSettings = {};
+    if (siteId && env.KV_ANALYTICS) {
+      try {
+        const raw = await env.KV_ANALYTICS.get(`user-settings:${siteId}:admin`, 'json');
+        if (raw) userSettings = raw;
+      } catch { /* settings not available — adapters will be skipped */ }
+    }
+
+    // Extract from all user-configured platform adapters
+    const adapterResults = await registry.extractConnected(env, userSettings, {
+      platforms: ['firebase', 'vercel', 'netlify'],
+      days: 30,
+    });
+
+    for (const [platformId, result] of adapterResults) {
+      if (result.success) {
+        results[platformId] = result.data;
+        console.log(`${tag} ✓ ${platformId} adapter extraction complete`);
+      } else {
+        console.warn(`${tag} ${platformId} adapter failed:`, result.errors?.[0]?.message);
+        results[platformId] = { error: result.errors?.[0]?.message || 'Extraction failed' };
+      }
+    }
+  } catch (error) {
+    console.warn(`${tag} Platform adapter extraction failed (non-fatal):`, error.message);
+  }
+
   // Store raw data to R2 for historical time-series analysis
   if (env.R2_ANALYTICS) {
     const timestamp = new Date().toISOString();
@@ -255,6 +290,17 @@ async function storeRawDataToR2(r2Bucket, results, timestamp, tenant = null) {
           }
         }
       );
+    }
+
+    // Store platform adapter data (Firebase/GA4, Vercel, Netlify)
+    for (const platformId of ['firebase', 'vercel', 'netlify']) {
+      if (results[platformId] && !results[platformId].error) {
+        await r2Put(
+          `${platformId}/daily/${dateKey}.json`,
+          JSON.stringify({ date: dateKey, ...results[platformId], extractedAt: timestamp }),
+          { httpMetadata: { contentType: 'application/json', cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}` } }
+        );
+      }
     }
 
     console.log('[Extract] Raw data stored in R2 object storage');

@@ -106,6 +106,15 @@ export const EXTERNAL_URLS = Object.freeze({
   /** Cloudflare GraphQL Analytics */
   CLOUDFLARE_GRAPHQL: 'https://api.cloudflare.com/client/v4/graphql/',
   
+  /** Google Analytics 4 Data API */
+  GA4_API_BASE:     'https://analyticsdata.googleapis.com/v1beta',
+
+  /** Vercel API */
+  VERCEL_API_BASE:  'https://api.vercel.com',
+
+  /** Netlify API */
+  NETLIFY_API_BASE: 'https://api.netlify.com/api/v1',
+  
   /** Moz Link API */
   MOZ_API:          'https://lsapi.seomoz.com/v2/url_metrics',
   

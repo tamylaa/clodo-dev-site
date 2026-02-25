@@ -596,9 +596,45 @@ export function getViewsCSS() {
   border-radius: 2px;
   animation: confettiFall 1.5s ease-out forwards;
 }
+.confetti-circle {
+  border-radius: 50%;
+  width: 6px; height: 6px;
+}
+.confetti-star {
+  width: 0; height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-bottom: 10px solid currentColor;
+  background: none !important;
+}
+.celebration-flash {
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 0; height: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(59,130,246,0.3) 0%, transparent 70%);
+  animation: celebrationFlash 0.8s ease-out forwards;
+}
+.celebration-ring {
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 0; height: 0;
+  border-radius: 50%;
+  border: 3px solid var(--primary, #3b82f6);
+  opacity: 0;
+  animation: celebrationRing 1.2s ease-out 0.2s forwards;
+}
 @keyframes confettiFall {
   0%   { opacity: 1; transform: translateY(0) rotate(0deg) scale(1); }
-  100% { opacity: 0; transform: translateY(400px) rotate(720deg) scale(0.3); }
+  100% { opacity: 0; transform: translateY(500px) rotate(720deg) scale(0.2); }
+}
+@keyframes celebrationFlash {
+  0%   { width: 0; height: 0; opacity: 1; transform: translate(-50%, -50%); }
+  100% { width: 400px; height: 400px; opacity: 0; transform: translate(-50%, -50%); }
+}
+@keyframes celebrationRing {
+  0%   { width: 0; height: 0; opacity: 1; transform: translate(-50%, -50%); }
+  100% { width: 200px; height: 200px; opacity: 0; transform: translate(-50%, -50%); border-width: 1px; }
 }
 
 

@@ -38,18 +38,33 @@ export function getUICode() {
     var container = document.getElementById('celebration');
     container.classList.add('active');
     container.innerHTML = '';
-    var colors = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899'];
-    for (var i = 0; i < 40; i++) {
+    var colors = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316'];
+    var shapes = ['confetti', 'confetti confetti-circle', 'confetti confetti-star'];
+
+    // Phase 1: Burst of 60 confetti particles
+    for (var i = 0; i < 60; i++) {
       var conf = document.createElement('div');
-      conf.className = 'confetti';
+      conf.className = shapes[Math.floor(Math.random() * shapes.length)];
       conf.style.left = (Math.random() * 100) + '%';
       conf.style.top = '-10px';
       conf.style.background = colors[Math.floor(Math.random() * colors.length)];
-      conf.style.animationDelay = (Math.random() * 0.5) + 's';
-      conf.style.animationDuration = (1 + Math.random()) + 's';
+      conf.style.animationDelay = (Math.random() * 0.6) + 's';
+      conf.style.animationDuration = (1.2 + Math.random() * 1.2) + 's';
+      conf.style.opacity = (0.7 + Math.random() * 0.3).toString();
       container.appendChild(conf);
     }
-    setTimeout(function() { container.classList.remove('active'); container.innerHTML = ''; }, 2500);
+
+    // Phase 2: Sparkle flash at center
+    var flash = document.createElement('div');
+    flash.className = 'celebration-flash';
+    container.appendChild(flash);
+
+    // Phase 3: Rising success ring
+    var ring = document.createElement('div');
+    ring.className = 'celebration-ring';
+    container.appendChild(ring);
+
+    setTimeout(function() { container.classList.remove('active'); container.innerHTML = ''; }, 3500);
   }
   window.celebrate = celebrate;
 

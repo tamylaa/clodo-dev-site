@@ -68,6 +68,9 @@ const _BRAND_PRODUCT_NAME = PLATFORM_DEFAULTS.productName;
  * @property {GSCData|null} gsc
  * @property {Object|null} bing
  * @property {Object|null} cloudflare
+ * @property {Object|null} firebase       — GA4: sessions, pageviews, traffic sources, AI-agent referrals
+ * @property {Object|null} vercel         — Vercel edge analytics: visitors, web vitals, referrers
+ * @property {Object|null} netlify        — Netlify server-side analytics: pageviews, bandwidth, sources
  * @property {Object|null} shopify
  * @property {Object|null} deviceBreakdown
  * @property {Object|null} geoBreakdown
@@ -222,6 +225,9 @@ export function defaultConsolidatedData() {
     gsc: null,
     bing: null,
     cloudflare: null,
+    firebase: null,
+    vercel: null,
+    netlify: null,
     shopify: null,
     deviceBreakdown: null,
     geoBreakdown: null,
