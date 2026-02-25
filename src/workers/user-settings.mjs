@@ -46,8 +46,9 @@ export async function handleUserSettings(request, env, tenant) {
 
     let accessToken;
     try { accessToken = await oauth.getAccessToken('gsc'); } catch { accessToken = null; }
-    if (!accessToken) return serveAuthGatePage(request);
 
+    // Allow access when user has a session — GSC token is optional.
+    // Users who connected via Cloudflare/GA4 API keys can still manage settings.
     const userEmail = sessionUser.email;
 
     const url = new URL(request.url);

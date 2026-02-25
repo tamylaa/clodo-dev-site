@@ -101,6 +101,11 @@ export async function handleOAuthRoutes(request, env, tenant, isAdmin = false, c
     return handleGSCData(request, env, tenant);
   }
 
+  // ── API-key-based platform connection (no Google OAuth needed) ──
+  if (method === 'POST' && pathname === '/api/oauth/apikey-connect') {
+    return handleApiKeyConnect(request, env, tenant);
+  }
+
   // ── Admin OAuth Endpoints (requires auth) ──────────────────────────
 
   if (!isAdmin) {
@@ -780,6 +785,109 @@ async function handleGSCData(request, env, tenant) {
     if (error.message?.includes('No tokens found') || error.message?.includes('decrypt')) {
       return jsonError('Not authenticated — connect your Google account first', 401, request);
     }
+    return jsonError(error.message, 500, request);
+  }
+}
+
+/**
+ * Handler: API-key-based platform connection (Cloudflare, Bing, etc.)
+ * Creates a session and stores platform credentials without requiring Google OAuth.
+ *
+ * POST /api/oauth/apikey-connect
+ * Body: { platform: 'cloudflare'|'bing'|..., credentials: { ... }, email?: string }
+ */
+async function handleApiKeyConnect(request, env, tenant) {
+  try {
+    const body = await request.json();
+    const { platform, credentials, email } = body;
+
+    if (!platform || !credentials || typeof credentials !== 'object') {
+      return jsonError('Missing platform or credentials', 400, request);
+    }
+
+    // Validate platform-specific credentials
+    const requiredFields = {
+      cloudflare: ['cloudflareToken', 'cloudflareZoneId'],
+      bing: ['bingApiKey'],
+      vercel: ['vercelToken', 'vercelProjectId'],
+      netlify: ['netlifyToken', 'netlifySiteId'],
+    };
+
+    const required = requiredFields[platform];
+    if (!required) {
+      return jsonError(`Unsupported platform: ${platform}`, 400, request);
+    }
+
+    for (const field of required) {
+      if (!credentials[field] || typeof credentials[field] !== 'string' || !credentials[field].trim()) {
+        return jsonError(`Missing required field: ${field}`, 400, request);
+      }
+    }
+
+    // Validate credentials by attempting a lightweight API call
+    try {
+      const { PLATFORM_CATALOG } = await import('../platforms/registry.mjs');
+      const adapter = PLATFORM_CATALOG[platform];
+      if (adapter?.validate) {
+        await adapter.validate(credentials);
+      }
+    } catch (validationErr) {
+      return jsonError(`Credential validation failed: ${validationErr.message}`, 422, request);
+    }
+
+    // Check if user already has a session
+    const { getSessionUser, createSession, userSiteId } = await import('./session.mjs');
+    let sessionUser = await getSessionUser(request, env);
+    let cookieHeader = null;
+
+    if (!sessionUser) {
+      // For API-key-only users, we need an email to create a session.
+      // Generate a placeholder email from the platform credentials if none provided.
+      const userEmail = email || `${platform}-user-${crypto.randomUUID().slice(0, 8)}@apikey.local`;
+      const session = await createSession(env, userEmail, request);
+      cookieHeader = session.cookieHeader;
+      sessionUser = { email: userEmail, sessionId: session.sessionId };
+    }
+
+    // Store credentials in user settings
+    const settingsKey = `user-settings:${tenant.siteId}:${sessionUser.email}`;
+    let userSettings = {};
+    try {
+      const raw = await env.KV_ANALYTICS.get(settingsKey, 'json');
+      if (raw) userSettings = raw;
+    } catch { /* fresh settings */ }
+
+    // Merge new credentials
+    Object.assign(userSettings, credentials);
+    userSettings.connectedAt = userSettings.connectedAt || new Date().toISOString();
+    userSettings[`${platform}ConnectedAt`] = new Date().toISOString();
+
+    await env.KV_ANALYTICS.put(settingsKey, JSON.stringify(userSettings), {
+      expirationTtl: 365 * 24 * 60 * 60, // 1 year
+    });
+
+    // Log audit event
+    try {
+      const auditLogger = new OAuthAuditLogger(env, tenant.siteId);
+      await auditLogger.log({
+        action: 'apikey-connect',
+        provider: platform,
+        userId: sessionUser.email,
+        details: { fields: Object.keys(credentials) }
+      });
+    } catch { /* non-critical */ }
+
+    const responseHeaders = { 'Content-Type': 'application/json' };
+    if (cookieHeader) responseHeaders['Set-Cookie'] = cookieHeader;
+
+    return new Response(JSON.stringify({
+      success: true,
+      email: sessionUser.email,
+      platform,
+      redirectUrl: '/my',
+    }), { status: 200, headers: responseHeaders });
+  } catch (error) {
+    console.error('[OAuth] API-key connect error:', error.message);
     return jsonError(error.message, 500, request);
   }
 }

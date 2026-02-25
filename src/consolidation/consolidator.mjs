@@ -28,7 +28,14 @@ export async function consolidateData(extractionResults, env) {
   const deviceBreakdown = hasGsc ? buildDeviceBreakdown(gsc) : null;
   const geoBreakdown = hasGsc ? buildGeoBreakdown(gsc) : null;
   const queryPageMapping = hasGsc ? buildQueryPageMapping(gsc) : null;
-  const dailyTrends = buildDailyTrends(hasGsc ? gsc : null, hasCf ? cloudflare : null, hasBing ? bing : null);
+  const dailyTrends = buildDailyTrends(
+    hasGsc ? gsc : null,
+    hasCf ? cloudflare : null,
+    hasBing ? bing : null,
+    hasFirebase ? (firebase.data || firebase) : null,
+    hasVercel ? (vercel.data || vercel) : null,
+    hasNetlify ? (netlify.data || netlify) : null
+  );
   const searchAppearances = hasGsc && gsc.searchAppearance ? gsc.searchAppearance : [];
 
   // ── Shopify ↔ GSC cross-referencing ───────────────────────────────────
@@ -37,7 +44,7 @@ export async function consolidateData(extractionResults, env) {
     : null;
 
   // ── Top-level summary ─────────────────────────────────────────────────
-  const summary = buildSummary(gscSummary, bingSummary, cfSummary, dailyTrends, hasGsc ? gsc : null);
+  const summary = buildSummary(gscSummary, bingSummary, cfSummary, dailyTrends, hasGsc ? gsc : null, { firebaseSummary, vercelSummary, netlifySummary });
   if (shopifySummary) {
     summary.shopify = shopifySummary;
   }
@@ -414,7 +421,7 @@ function buildQueryPageMapping(gsc) {
 
 // ─── Daily Trends (merged from all sources) ────────────────────────────────
 
-function buildDailyTrends(gsc, cloudflare, bing) {
+function buildDailyTrends(gsc, cloudflare, bing, firebase = null, vercel = null, netlify = null) {
   const dateMap = {};
 
   // GSC daily totals
@@ -454,6 +461,40 @@ function buildDailyTrends(gsc, cloudflare, bing) {
     }
   }
 
+  // Firebase / GA4 daily data
+  if (firebase?.dailyMetrics) {
+    for (const day of firebase.dailyMetrics) {
+      if (!dateMap[day.date]) dateMap[day.date] = {};
+      dateMap[day.date].firebase = {
+        sessions: day.sessions || 0,
+        pageviews: day.pageviews || 0,
+        activeUsers: day.activeUsers || 0,
+      };
+    }
+  }
+
+  // Vercel daily data
+  if (vercel?.dailyMetrics) {
+    for (const day of vercel.dailyMetrics) {
+      if (!dateMap[day.date]) dateMap[day.date] = {};
+      dateMap[day.date].vercel = {
+        visitors: day.visitors || 0,
+        pageviews: day.pageviews || 0,
+      };
+    }
+  }
+
+  // Netlify daily data
+  if (netlify?.dailyMetrics) {
+    for (const day of netlify.dailyMetrics) {
+      if (!dateMap[day.date]) dateMap[day.date] = {};
+      dateMap[day.date].netlify = {
+        visitors: day.visitors || 0,
+        pageviews: day.pageviews || 0,
+      };
+    }
+  }
+
   return Object.entries(dateMap)
     .map(([date, sources]) => ({ date, ...sources }))
     .sort((a, b) => a.date.localeCompare(b.date));
@@ -461,7 +502,9 @@ function buildDailyTrends(gsc, cloudflare, bing) {
 
 // ─── Top-Level Summary ──────────────────────────────────────────────────────
 
-function buildSummary(gscSummary, bingSummary, cfSummary, dailyTrends, gsc) {
+function buildSummary(gscSummary, bingSummary, cfSummary, dailyTrends, gsc, extras = {}) {
+  const { firebaseSummary = null, vercelSummary = null, netlifySummary = null } = extras;
+
   // Merge top queries from both search engines
   const topQueries = [
     ...(gscSummary?.topQueries || []),
@@ -506,6 +549,24 @@ function buildSummary(gscSummary, bingSummary, cfSummary, dailyTrends, gsc) {
     cfContentTypes: cfSummary?.contentTypes || null,
     // ── Traffic source breakdown (organic vs direct+bot+referral) ─
     trafficSources: buildTrafficSourceBreakdown(gscSummary, cfSummary),
+    // ── Aggregate traffic across all analytics platforms ─────────
+    // Enables non-GSC users to see meaningful totals in the cockpit.
+    // Priority: GA4 sessions (most accurate for user behaviour), then
+    // Vercel/Netlify visitors, then CF visitors as fallback.
+    totalVisitors: firebaseSummary?.sessions
+      || vercelSummary?.visitors
+      || netlifySummary?.visitors
+      || cfSummary?.visitors || 0,
+    totalPageviews: firebaseSummary?.pageviews
+      || vercelSummary?.pageviews
+      || netlifySummary?.pageviews
+      || cfSummary?.pageViews || 0,
+    // Primary traffic metric source — tells the UI which label to use
+    primaryTrafficSource: firebaseSummary ? 'firebase'
+      : vercelSummary ? 'vercel'
+      : netlifySummary ? 'netlify'
+      : cfSummary ? 'cloudflare'
+      : gscSummary ? 'gsc' : 'none',
   };
 }
 
@@ -577,27 +638,43 @@ function buildTrafficSourceBreakdown(gscSummary, cfSummary) {
 function computeTrafficTrend(dailyTrends) {
   if (!dailyTrends || dailyTrends.length < 7) return 'insufficient_data';
 
-  // Compare last 7 days to previous 7 days using GSC clicks
+  // Compare last 7 days to previous 7 days using the best-available traffic metric.
+  // Priority: GSC clicks > GA4 sessions > Vercel/Netlify visitors > CF requests
+  // This allows non-GSC users to still see meaningful traffic trends.
   const sorted = [...dailyTrends].sort((a, b) => a.date.localeCompare(b.date));
   const recent = sorted.slice(-7);
   const previous = sorted.slice(-14, -7);
 
   if (previous.length < 7) return 'insufficient_data';
 
-  // Use only GSC clicks (organic search) for traffic trend — don't mix with Cloudflare
-  // requests which include bots, assets, and API calls at a completely different scale
-  const recentSum = recent.reduce((s, d) => s + (d.gsc?.clicks || 0), 0);
-  const previousSum = previous.reduce((s, d) => s + (d.gsc?.clicks || 0), 0);
+  // Try each source in priority order — use the first one with data
+  const sourceExtractors = [
+    (d) => d.gsc?.clicks || 0,           // GSC: organic search clicks (most relevant)
+    (d) => d.firebase?.sessions || 0,     // GA4: sessions (user behaviour)
+    (d) => d.vercel?.visitors || 0,       // Vercel: unique visitors
+    (d) => d.netlify?.visitors || 0,      // Netlify: unique visitors
+    (d) => d.bing?.clicks || 0,           // Bing: search clicks
+    (d) => d.cloudflare?.requests || 0,   // CF: requests (noisy — includes bots/assets)
+  ];
 
-  if (previousSum === 0) return 'no_baseline';
+  for (const extractor of sourceExtractors) {
+    const recentSum = recent.reduce((s, d) => s + extractor(d), 0);
+    const previousSum = previous.reduce((s, d) => s + extractor(d), 0);
 
-  const changeRate = (recentSum - previousSum) / previousSum;
+    // Skip sources with no data in either period
+    if (recentSum === 0 && previousSum === 0) continue;
+    if (previousSum === 0) return 'no_baseline';
 
-  if (changeRate > 0.15) return 'increasing';
-  if (changeRate > 0.05) return 'slightly_increasing';
-  if (changeRate < -0.15) return 'decreasing';
-  if (changeRate < -0.05) return 'slightly_decreasing';
-  return 'stable';
+    const changeRate = (recentSum - previousSum) / previousSum;
+
+    if (changeRate > 0.15) return 'increasing';
+    if (changeRate > 0.05) return 'slightly_increasing';
+    if (changeRate < -0.15) return 'decreasing';
+    if (changeRate < -0.05) return 'slightly_decreasing';
+    return 'stable';
+  }
+
+  return 'insufficient_data';
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────────

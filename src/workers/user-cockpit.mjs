@@ -43,12 +43,21 @@ function _buildAnalysisContext(consolidatedData) {
   const queries = (c.queries || c.topQueries || []).slice(0, 20);
   const pages = (c.pages || c.topPages || []).slice(0, 10);
   const dailyTotals = (c.dailyTotals || []).slice(-14);
+
+  // Unified traffic metrics — works with or without GSC
+  const totalVisitors = summary.totalVisitors || summary.cfVisitors || 0;
+  const totalPageviews = summary.totalPageviews || summary.cfPageViews || 0;
+  const primarySource = summary.primaryTrafficSource || 'gsc';
+
   return {
     summary: {
       totalClicks: summary.totalClicks || summary.clicks || 0,
       totalImpressions: summary.totalImpressions || summary.impressions || 0,
       avgCtr: summary.avgCtr || summary.ctr || 0,
       avgPosition: summary.avgPosition || summary.position || 0,
+      totalVisitors,
+      totalPageviews,
+      primarySource,
     },
     topKeywords: queries.map(q => ({
       query: q.query, clicks: q.clicks, impressions: q.impressions,
@@ -59,8 +68,8 @@ function _buildAnalysisContext(consolidatedData) {
       page: p.page, clicks: p.clicks, impressions: p.impressions,
     })),
     trend: dailyTotals.length > 1 ? {
-      first7d: dailyTotals.slice(0, 7).reduce((s, d) => s + (d.clicks || 0), 0),
-      last7d: dailyTotals.slice(-7).reduce((s, d) => s + (d.clicks || 0), 0),
+      first7d: dailyTotals.slice(0, 7).reduce((s, d) => s + (d.clicks || d.sessions || d.visitors || 0), 0),
+      last7d: dailyTotals.slice(-7).reduce((s, d) => s + (d.clicks || d.sessions || d.visitors || 0), 0),
     } : null,
   };
 }
@@ -139,48 +148,50 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     const { OAuthIntegration } = await import('../oauth/oauth-integration.mjs');
     const oauth = new OAuthIntegration(env, userTenant);
 
-    let accessToken;
-    try {
-      accessToken = await oauth.getAccessToken('gsc');
-    } catch (tokenErr) {
-      console.warn('[UserCockpit] Token retrieval failed:', tokenErr.message);
-      accessToken = null;
-    }
-
-    // ── Cache-first fast-path: skip Google API validation if fresh data exists ─
-    // This avoids unnecessary API calls on every page load and handles cases
-    // where tokens may be expired but we have recent cached data to serve.
+    // ── Batch Phase 1: fetch access token + user settings + cache in parallel ──
     const userKvPrefix = `user:${sessionUser.email}`;
-    let consolidatedData = null;
     let siteUrl = url.searchParams.get('site');
     const days = parseInt(url.searchParams.get('days') || '90', 10);
     const forceRefresh = url.searchParams.get('refresh') === '1';
+
+    const [tokenResult, settingsResult, cacheResult] = await Promise.allSettled([
+      oauth.getAccessToken('gsc').catch(() => null),
+      env.KV_ANALYTICS.get(`user-settings:${tenant.siteId}:${sessionUser.email}`, 'json').catch(() => null),
+      forceRefresh ? Promise.resolve(null) : env.KV_ANALYTICS.get(`${userKvPrefix}:latest-consolidated`, 'json').catch(() => null),
+    ]);
+
+    const accessToken = tokenResult.status === 'fulfilled' ? tokenResult.value : null;
+    let userSettings = {};
+    if (settingsResult.status === 'fulfilled' && settingsResult.value) userSettings = settingsResult.value;
+    const cachedEntry = cacheResult.status === 'fulfilled' ? cacheResult.value : null;
+
+    const hasGsc = !!accessToken;
+    const hasCloudflare = !!(userSettings.cloudflareToken && userSettings.cloudflareZoneId);
+    const hasFirebase = !!userSettings.ga4PropertyId;
+    const hasVercel = !!(userSettings.vercelToken && userSettings.vercelProjectId);
+    const hasNetlify = !!(userSettings.netlifyToken && userSettings.netlifySiteId);
+    const hasAnySource = hasGsc || hasCloudflare || hasFirebase || hasVercel || hasNetlify;
+
+    // ── Cache-first fast-path: skip Google API validation if fresh data exists ─
+    let consolidatedData = null;
     let usedCacheFastPath = false;
 
-    if (!forceRefresh) {
-      try {
-        const cached = await env.KV_ANALYTICS.get(`${userKvPrefix}:latest-consolidated`, 'json');
-        if (cached?.cachedAt && cached?.data) {
-          const ageMs = Date.now() - cached.cachedAt;
-          if (ageMs < 4 * 60 * 60 * 1000) { // 4 hours
-            consolidatedData = cached.data;
-            // Ensure metadata fallback so freshness indicator works even with legacy cache
-            if (!consolidatedData.metadata) {
-              consolidatedData.metadata = { extractedAt: new Date(cached.cachedAt).toISOString() };
-            }
-            consolidatedData.cachedAt = cached.cachedAt;
-            siteUrl = cached.siteUrl || siteUrl;
-            usedCacheFastPath = true;
-            console.log(`[UserCockpit] ✓ Cache fast-path (${Math.round(ageMs / 60000)}m old) for ${sessionUser.email}`);
-          }
+    if (cachedEntry?.cachedAt && cachedEntry?.data) {
+      const ageMs = Date.now() - cachedEntry.cachedAt;
+      if (ageMs < 4 * 60 * 60 * 1000) { // 4 hours
+        consolidatedData = cachedEntry.data;
+        if (!consolidatedData.metadata) {
+          consolidatedData.metadata = { extractedAt: new Date(cachedEntry.cachedAt).toISOString() };
         }
-      } catch (cacheErr) {
-        console.warn('[UserCockpit] Cache fast-path read failed:', cacheErr.message);
+        consolidatedData.cachedAt = cachedEntry.cachedAt;
+        siteUrl = cachedEntry.siteUrl || siteUrl;
+        usedCacheFastPath = true;
+        console.log(`[UserCockpit] ✓ Cache fast-path (${Math.round(ageMs / 60000)}m old) for ${sessionUser.email}`);
       }
     }
 
-    // Only gate on missing accessToken if we don't have cached data
-    if (!accessToken && !usedCacheFastPath) {
+    // Gate: require at least one data source or cached data
+    if (!hasAnySource && !usedCacheFastPath) {
       return serveAuthGatePage(request);
     }
 
@@ -220,8 +231,8 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     };
 
     // ── 2. Resolve target site ────────────────────────────────────────
-    // Skip Google API validation if we already have fresh cached data
-    if (!usedCacheFastPath) {
+    // Skip Google API validation if we already have fresh cached data or no GSC
+    if (!usedCacheFastPath && hasGsc) {
 
     if (!siteUrl) {
       const sitesResp = await _fetchGoogleWithRetry(GSC_API.BASE_URL);
@@ -284,13 +295,13 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       }
     }
 
-    } // end !usedCacheFastPath
+    } // end !usedCacheFastPath && hasGsc
 
-    // ── 3. Check cache before fetching fresh GSC data ─────────────────
+    // ── 3. Check cache before fetching fresh data ─────────────────
     if (!consolidatedData && !forceRefresh) {
       try {
         const cached = await env.KV_ANALYTICS.get(`${userKvPrefix}:latest-consolidated`, 'json');
-        if (cached?.cachedAt && cached?.siteUrl === siteUrl && cached?.days === days) {
+        if (cached?.cachedAt && (hasGsc ? cached?.siteUrl === siteUrl : true) && cached?.days === days) {
           const ageMs = Date.now() - cached.cachedAt;
           if (ageMs < 4 * 60 * 60 * 1000) { // 4 hours
             consolidatedData = cached.data;
@@ -299,6 +310,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
               consolidatedData.metadata = { extractedAt: new Date(cached.cachedAt).toISOString() };
             }
             consolidatedData.cachedAt = cached.cachedAt;
+            if (cached.siteUrl) siteUrl = cached.siteUrl;
             console.log(`[UserCockpit] ✓ Cache hit (${Math.round(ageMs / 60000)}m old) for ${sessionUser.email}`);
           }
         }
@@ -309,32 +321,115 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
 
     if (!consolidatedData) {
 
-    // Show loading interstitial on first visit (no cache) — async fetch in background
-    const isFirstLoad = url.searchParams.get('_loading') !== '1';
-    if (isFirstLoad && ctx && ctx.waitUntil) {
-      // Kick off background GSC fetch so cockpit-data API can serve it
-      const siteDomain = siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
-      logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.LOADING_PAGE_SHOWN, { page: '/my', detail: siteDomain }).catch(() => {});
-      ctx.waitUntil((async () => {
-        try {
-          const { fetchGSCData } = await import('./gsc-fetcher.mjs');
-          const data = await fetchGSCData(siteUrl, accessToken, days, env);
-          await env.KV_ANALYTICS.put(
-            `${userKvPrefix}:latest-consolidated`,
-            JSON.stringify({ data, cachedAt: Date.now(), siteUrl, days }),
-            { expirationTtl: TTL.CONSOLIDATED_DATA }
-          );
-          console.log(`[UserCockpit] ✓ Background GSC fetch complete for ${sessionUser.email}`);
-        } catch (bgErr) {
-          console.warn('[UserCockpit] Background GSC fetch failed:', bgErr.message);
-        }
-      })());
-      return serveLoadingPage(workerUrl, siteDomain, siteUrl, { userEmail: sessionUser.email });
-    }
+    // ── 3b. Determine data-fetch strategy (GSC vs multi-source) ───
+    if (hasGsc && siteUrl) {
+      // Show loading interstitial on first visit (no cache) — async fetch in background
+      const isFirstLoad = url.searchParams.get('_loading') !== '1';
+      if (isFirstLoad && ctx && ctx.waitUntil) {
+        // Kick off background GSC fetch so cockpit-data API can serve it
+        const siteDomain = siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
+        logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.LOADING_PAGE_SHOWN, { page: '/my', detail: siteDomain }).catch(() => {});
+        ctx.waitUntil((async () => {
+          try {
+            const { fetchGSCData } = await import('./gsc-fetcher.mjs');
+            const data = await fetchGSCData(siteUrl, accessToken, days, env);
+            await env.KV_ANALYTICS.put(
+              `${userKvPrefix}:latest-consolidated`,
+              JSON.stringify({ data, cachedAt: Date.now(), siteUrl, days }),
+              { expirationTtl: TTL.CONSOLIDATED_DATA }
+            );
+            console.log(`[UserCockpit] ✓ Background GSC fetch complete for ${sessionUser.email}`);
+          } catch (bgErr) {
+            console.warn('[UserCockpit] Background GSC fetch failed:', bgErr.message);
+          }
+        })());
+        return serveLoadingPage(workerUrl, siteDomain, siteUrl, { userEmail: sessionUser.email });
+      }
 
-    // Fallback: synchronous fetch (loading page redirect or direct hit)
-    const { fetchGSCData } = await import('./gsc-fetcher.mjs');
-    consolidatedData = await fetchGSCData(siteUrl, accessToken, days, env);
+      // Fallback: synchronous fetch (loading page redirect or direct hit)
+      const { fetchGSCData } = await import('./gsc-fetcher.mjs');
+      consolidatedData = await fetchGSCData(siteUrl, accessToken, days, env);
+    } else {
+      // ── Non-GSC multi-source fetch ─────────────────────────────
+      // User connected via Cloudflare/GA4/Vercel/Netlify but has no GSC.
+      // Build consolidated data from available platform adapters.
+      const { PLATFORM_CATALOG } = await import('../platforms/registry.mjs');
+      const fetches = [];
+
+      if (hasCloudflare) {
+        fetches.push((async () => {
+          try {
+            const adapter = PLATFORM_CATALOG.cloudflare;
+            const result = await adapter.extract({
+              cloudflareToken: userSettings.cloudflareToken,
+              cloudflareZoneId: userSettings.cloudflareZoneId,
+            }, { days });
+            return { platform: 'cloudflare', data: result };
+          } catch (e) { console.warn('[UserCockpit] CF extract failed:', e.message); return null; }
+        })());
+      }
+      if (hasFirebase && accessToken) {
+        fetches.push((async () => {
+          try {
+            const adapter = PLATFORM_CATALOG.firebase;
+            const result = await adapter.extract({
+              ga4PropertyId: userSettings.ga4PropertyId,
+              ga4AccessToken: accessToken,
+            }, { days });
+            return { platform: 'firebase', data: result };
+          } catch (e) { console.warn('[UserCockpit] GA4 extract failed:', e.message); return null; }
+        })());
+      }
+      if (hasVercel) {
+        fetches.push((async () => {
+          try {
+            const adapter = PLATFORM_CATALOG.vercel;
+            const result = await adapter.extract({
+              vercelToken: userSettings.vercelToken,
+              vercelProjectId: userSettings.vercelProjectId,
+            }, { days });
+            return { platform: 'vercel', data: result };
+          } catch (e) { console.warn('[UserCockpit] Vercel extract failed:', e.message); return null; }
+        })());
+      }
+      if (hasNetlify) {
+        fetches.push((async () => {
+          try {
+            const adapter = PLATFORM_CATALOG.netlify;
+            const result = await adapter.extract({
+              netlifyToken: userSettings.netlifyToken,
+              netlifySiteId: userSettings.netlifySiteId,
+            }, { days });
+            return { platform: 'netlify', data: result };
+          } catch (e) { console.warn('[UserCockpit] Netlify extract failed:', e.message); return null; }
+        })());
+      }
+
+      const results = (await Promise.allSettled(fetches))
+        .map(r => r.status === 'fulfilled' ? r.value : null)
+        .filter(Boolean);
+
+      // Build a minimal consolidatedData structure from multi-source results
+      const { consolidateData } = await import('../consolidation/consolidator.mjs');
+      const sourceMap = {};
+      for (const r of results) sourceMap[r.platform] = r.data;
+
+      consolidatedData = await consolidateData({
+        gsc: null,
+        cloudflare: sourceMap.cloudflare || null,
+        bing: null,
+        firebase: sourceMap.firebase || null,
+        vercel: sourceMap.vercel || null,
+        netlify: sourceMap.netlify || null,
+      });
+
+      // Set siteUrl from env or infer from connected platform domain
+      if (!siteUrl) {
+        siteUrl = env.SITE_URL || userSettings.siteDomain || 'unknown';
+      }
+
+      console.log(`[UserCockpit] ✓ Multi-source fetch (${results.map(r => r.platform).join(', ')}) for ${sessionUser.email}`);
+    }
 
     // Cache fresh data for subsequent requests
     try {
@@ -349,8 +444,8 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
 
     } // end cache-miss block (steps 3b–5)
 
-    const status = await oauth.getStatus('gsc');
-    const userEmail = status?.userId || 'User';
+    const status = hasGsc ? await oauth.getStatus('gsc') : null;
+    const userEmail = status?.userId || sessionUser.email || 'User';
     siteUrl = siteUrl || env.SITE_URL || 'unknown';
     const siteDomain = siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
 
@@ -546,19 +641,15 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     }
 
     // ── 6. Build auth context & UI injections ──────────────────────
-    let userSettings = {};
-    try {
-      const raw = await env.KV_ANALYTICS.get(`user-settings:${tenant.siteId}:${userEmail}`, 'json');
-      if (raw) userSettings = raw;
-    } catch (e) { console.warn('[UserCockpit] Non-critical error:', e.message || e); }
+    // userSettings already loaded at step 1 — no redundant KV read needed.
 
     const setupBanner = buildSetupStatusBanner(workerUrl, siteUrl, userEmail, {
-      gsc: true,
+      gsc: hasGsc,
       bing: !!userSettings.bingApiKey,
-      cloudflare: !!(userSettings.cloudflareToken && userSettings.cloudflareZoneId),
-      firebase: !!userSettings.ga4PropertyId,
-      vercel: !!(userSettings.vercelToken && userSettings.vercelProjectId),
-      netlify: !!(userSettings.netlifyToken && userSettings.netlifySiteId),
+      cloudflare: hasCloudflare,
+      firebase: hasFirebase,
+      vercel: hasVercel,
+      netlify: hasNetlify,
       ai: !!userSettings.aiApiKey,
       pageSpeed: !!userSettings.pageSpeedApiKey,
       contentAudit: false
@@ -697,12 +788,12 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         siteId: 'user-oauth',
         pipeline: 'user-oauth',
         connectedSources: {
-          gsc: true,
+          gsc: hasGsc,
           bing: !!userSettings.bingApiKey,
-          cloudflare: !!(userSettings.cloudflareToken && userSettings.cloudflareZoneId),
-          firebase: !!userSettings.ga4PropertyId,
-          vercel: !!(userSettings.vercelToken && userSettings.vercelProjectId),
-          netlify: !!(userSettings.netlifyToken && userSettings.netlifySiteId),
+          cloudflare: hasCloudflare,
+          firebase: hasFirebase,
+          vercel: hasVercel,
+          netlify: hasNetlify,
         },
       }
     );

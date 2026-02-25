@@ -322,6 +322,10 @@ export function computeCockpitData(analyticsData = {}) {
     vercel: summary.vercel || null,
     netlify: summary.netlify || null,
     connectedPlatforms: consolidatedData?.metadata?.connectedPlatforms || [],
+    // ── Unified traffic metrics (GSC-optional) ──────────────────
+    totalVisitors: summary.totalVisitors || 0,
+    totalPageviews: summary.totalPageviews || 0,
+    primaryTrafficSource: summary.primaryTrafficSource || 'none',
   };
 
   // ── Keyword trend summary ────────────────────────────────────────────

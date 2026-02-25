@@ -48,6 +48,12 @@ const en = {
   'common.date':                 'Date',
   'common.days':                 '{count, plural, one {# day} other {# days}}',
   'common.items':                '{count, plural, one {# item} other {# items}}',
+  'common.visitors':             'Visitors',
+  'common.sessions':             'Sessions',
+  'common.pageviews':            'Page Views',
+  'common.activeUsers':          'Active Users',
+  'common.bounceRate':           'Bounce Rate',
+  'common.bandwidth':            'Bandwidth',
 
   // ── Navigation ────────────────────────────────────────────────────
   'nav.pulse':                   'Pulse',
@@ -81,6 +87,15 @@ const en = {
   'pulse.anomalyDetected':       'Anomaly detected',
   'pulse.streakLabel':           'Day Streak',
   'pulse.streakCelebration':     '{count}-day streak! Keep the momentum going.',
+  'pulse.primarySource.gsc':     'Google Search',
+  'pulse.primarySource.cloudflare': 'Cloudflare Edge',
+  'pulse.primarySource.firebase':'Firebase / GA4',
+  'pulse.primarySource.vercel':  'Vercel Analytics',
+  'pulse.primarySource.netlify': 'Netlify Analytics',
+  'pulse.primarySource.none':    'No data sources',
+  'pulse.kpiVisitorsLabel':      'Visitors',
+  'pulse.kpiPageviewsLabel':     'Page Views',
+  'pulse.kpiSessionsLabel':      'Sessions',
 
   // ── Action Center ─────────────────────────────────────────────────
   'action.todaysMission':        'Today\'s Mission',
@@ -149,6 +164,8 @@ const en = {
   'settings.connect':            'Connect',
   'settings.disconnect':         'Disconnect',
   'settings.connected':          'Connected',
+  'settings.accessWithoutGsc':   'You can access settings with any connected data source — Google Search Console is not required.',
+  'settings.platformCredentials':'Platform Credentials',
 
   // ── Authentication ────────────────────────────────────────────────
   'auth.signIn':                 'Sign in with Google',
@@ -156,6 +173,15 @@ const en = {
   'auth.welcomeBack':            'Welcome back',
   'auth.notYou':                 'Not you?',
   'auth.connecting':             'Connecting your Google Search Console…',
+  'auth.connectCloudflare':      'Connect Cloudflare',
+  'auth.connectGA4':             'Connect Firebase / GA4',
+  'auth.connectVercel':          'Connect Vercel',
+  'auth.connectNetlify':         'Connect Netlify',
+  'auth.noGscAlternatives':      "Don't have Google Search Console? Connect another data source to get started.",
+  'auth.validating':             'Validating credentials…',
+  'auth.connected':              'Connected! Redirecting to your cockpit…',
+  'auth.connectionFailed':       'Connection failed — please check your credentials.',
+  'auth.apiKeyRequired':         'API key is required',
 
   // ── Errors ────────────────────────────────────────────────────────
   'error.generic':               'Something went wrong. Please try again.',

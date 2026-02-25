@@ -374,20 +374,57 @@ export function serveAuthGatePage(request, options = {}) {
       </div>
     </div>
 
-    <!-- \u2550\u2550\u2550 DATA SOURCES \u2550\u2550\u2550 -->
+    <!-- ══════ DATA SOURCES ══════ -->
     <div class="sources-note">
-      <div class="label">Data sources</div>
+      <div class="label">Connect any source \u2014 or several</div>
       <div class="sources-list">
         <span class="source-pill included">\u2713 Google Search Console</span>
         <span class="source-pill included">\u2713 PageSpeed Insights</span>
+        <span class="source-pill included">\u2713 Firebase / GA4</span>
+        <span class="source-pill included">\u2713 Cloudflare Analytics</span>
         <span class="source-pill addon">+ Bing Webmaster</span>
-        <span class="source-pill addon">+ Cloudflare Analytics</span>
+        <span class="source-pill addon">+ Vercel Analytics</span>
+        <span class="source-pill addon">+ Netlify Analytics</span>
         <span class="source-pill addon">+ Backlink API</span>
         <span class="source-pill addon">+ AI Engine</span>
       </div>
       <div style="font-size:var(--text-xs);color:var(--text-tertiary);margin-top:var(--space-sm);line-height:var(--leading-normal);">
-        Google Search Console powers the core cockpit. Additional sources unlock deeper analysis \u2014 add them anytime from Settings. Each section shows you exactly what\u2019s active and what needs configuration.
+        Start with whichever source you have. Google Search Console shows search rankings. Firebase/GA4 shows user sessions and conversions. Cloudflare shows edge traffic and bot visits. Add more sources anytime from Settings \u2014 each one deepens the picture.
       </div>
+    </div>
+
+    <!-- ══════ ALTERNATIVE CONNECTIONS (non-GSC entry paths) ══════ -->
+    <div class="alt-connect" style="margin-bottom:var(--space-2xl);">
+      <div style="text-align:center;color:var(--text-tertiary);font-size:var(--text-xs);margin-bottom:var(--space-md);display:flex;align-items:center;gap:12px;">
+        <span style="flex:1;height:1px;background:var(--border);"></span>
+        Don\u2019t have Google Search Console?
+        <span style="flex:1;height:1px;background:var(--border);"></span>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-sm);">
+        <button class="btn btn-outline" onclick="showApiKeyForm('cloudflare')" style="border-color:var(--border);">
+          \u2601\uFE0F Connect Cloudflare
+        </button>
+        <button class="btn btn-outline" onclick="showApiKeyForm('firebase')" style="border-color:var(--border);">
+          \uD83D\uDD25 Connect Firebase / GA4
+        </button>
+      </div>
+      <div id="api-key-form" style="display:none;margin-top:var(--space-md);background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-lg);padding:var(--space-lg);">
+        <div id="cf-form" style="display:none;">
+          <div style="font-weight:600;margin-bottom:var(--space-sm);">\u2601\uFE0F Cloudflare Analytics</div>
+          <div class="field" style="margin-bottom:var(--space-sm);"><label style="font-size:var(--text-xs);color:var(--text-secondary);display:block;margin-bottom:4px;">API Token</label><input id="cf-token" placeholder="Your Cloudflare API Token" style="width:100%;padding:8px 12px;background:var(--bg-body);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text-primary);font-size:var(--text-sm);font-family:var(--font);"></div>
+          <div class="field" style="margin-bottom:var(--space-md);"><label style="font-size:var(--text-xs);color:var(--text-secondary);display:block;margin-bottom:4px;">Zone ID</label><input id="cf-zone" placeholder="Found on your domain overview page" style="width:100%;padding:8px 12px;background:var(--bg-body);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text-primary);font-size:var(--text-sm);font-family:var(--font);"></div>
+          <button class="btn btn-primary" onclick="connectCloudflare()">Connect &amp; view your cockpit</button>
+        </div>
+        <div id="ga4-form" style="display:none;">
+          <div style="font-weight:600;margin-bottom:var(--space-sm);">\uD83D\uDD25 Firebase / GA4</div>
+          <div style="font-size:var(--text-xs);color:var(--text-secondary);margin-bottom:var(--space-sm);line-height:var(--leading-normal);">
+            GA4 uses the same Google sign-in as Search Console. We\u2019ll request analytics read-only access instead.
+          </div>
+          <div class="field" style="margin-bottom:var(--space-md);"><label style="font-size:var(--text-xs);color:var(--text-secondary);display:block;margin-bottom:4px;">GA4 Property ID</label><input id="ga4-prop" placeholder="properties/123456789" style="width:100%;padding:8px 12px;background:var(--bg-body);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text-primary);font-size:var(--text-sm);font-family:var(--font);"></div>
+          <button class="btn btn-primary" onclick="connectGA4()">Sign in with Google (Analytics)</button>
+        </div>
+      </div>
+      <div id="api-key-status" style="display:none;margin-top:var(--space-sm);font-size:var(--text-xs);text-align:center;"></div>
     </div>
 
     <!-- \u2550\u2550\u2550 Footer \u2550\u2550\u2550 -->
@@ -436,6 +473,55 @@ export function serveAuthGatePage(request, options = {}) {
         }, 1000);
         setTimeout(function() { clearInterval(interval); if (!popup.closed) popup.close(); }, 300000);
       } catch (e) { alert(e.message); btn.disabled = false; btn.innerHTML = 'Connect Google Account'; }
+    }
+
+    function showApiKeyForm(platform) {
+      var form = document.getElementById('api-key-form');
+      form.style.display = 'block';
+      document.getElementById('cf-form').style.display = platform === 'cloudflare' ? 'block' : 'none';
+      document.getElementById('ga4-form').style.display = platform === 'firebase' ? 'block' : 'none';
+      form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    async function connectCloudflare() {
+      var token = document.getElementById('cf-token').value.trim();
+      var zone = document.getElementById('cf-zone').value.trim();
+      if (!token || !zone) { alert('Please enter both API Token and Zone ID.'); return; }
+      var status = document.getElementById('api-key-status');
+      status.style.display = 'block';
+      status.style.color = 'var(--accent)';
+      status.textContent = 'Validating credentials\u2026';
+      try {
+        // First initiate a minimal OAuth session (auto-creates session for API-key-only users)
+        var resp = await fetch('${workerUrl}/api/oauth/apikey-connect', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ platform: 'cloudflare', credentials: { cloudflareToken: token, cloudflareZoneId: zone } })
+        });
+        if (!resp.ok) { var err = await resp.json().catch(function() { return {}; }); throw new Error(err.error || 'Connection failed'); }
+        status.style.color = 'var(--success)';
+        status.textContent = '\u2713 Connected! Redirecting to your cockpit\u2026';
+        setTimeout(function() { window.location.href = '${workerUrl}/my'; }, 1000);
+      } catch (e) { status.style.color = 'var(--danger)'; status.textContent = '\u2717 ' + e.message; }
+    }
+
+    async function connectGA4() {
+      var propId = document.getElementById('ga4-prop').value.trim();
+      if (!propId) { alert('Please enter your GA4 Property ID (e.g. properties/123456789).'); return; }
+      // Store the property ID in localStorage, then kick off Google OAuth with analytics scope
+      try {
+        localStorage.setItem('_vis_ga4_prop', propId);
+      } catch (e) { /* localStorage may be unavailable */ }
+      try {
+        var resp = await fetch('${workerUrl}/api/oauth/google/initiate?provider=ga4&returnUrl=${encodeURIComponent(workerUrl + '/my')}&ga4PropertyId=' + encodeURIComponent(propId));
+        if (!resp.ok) throw new Error('Failed to start OAuth');
+        var d = await resp.json();
+        var popup = window.open(d.authUrl, 'oauth', 'width=600,height=700');
+        if (!popup) { window.location.href = d.authUrl; return; }
+        var interval = setInterval(function() {
+          if (popup.closed) { clearInterval(interval); window.location.href = '${workerUrl}/my'; }
+        }, 1000);
+        setTimeout(function() { clearInterval(interval); if (!popup.closed) popup.close(); }, 300000);
+      } catch (e) { alert(e.message); }
     }
   </script>
 </body>
