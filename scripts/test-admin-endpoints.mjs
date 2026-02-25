@@ -3,17 +3,18 @@
  * Admin & User Endpoint Test Runner
  *
  * Tests all endpoint tiers (public, admin, session-auth, same-origin)
- * with proper Bearer token auth.
+ * with proper Bearer token auth. Defaults to PRODUCTION.
  *
  * Usage:
- *   node scripts/test-admin-endpoints.mjs                    # local dev
- *   node scripts/test-admin-endpoints.mjs --prod             # production
+ *   node scripts/test-admin-endpoints.mjs                    # production (default)
+ *   node scripts/test-admin-endpoints.mjs --local            # local dev server
  *   node scripts/test-admin-endpoints.mjs --base https://x   # custom URL
  *   node scripts/test-admin-endpoints.mjs --group admin      # only admin tests
  *   node scripts/test-admin-endpoints.mjs --group public     # only public tests
  *   node scripts/test-admin-endpoints.mjs --group analytics  # only analytics
  *   node scripts/test-admin-endpoints.mjs --group user       # only user routes
  *   node scripts/test-admin-endpoints.mjs --group all        # everything
+ *   node scripts/test-admin-endpoints.mjs --verbose          # show response bodies
  *
  * Environment:
  *   ADMIN_TOKEN  — Required for admin/analytics tests
@@ -28,7 +29,7 @@ const param = (name) => { const i = args.indexOf(`--${name}`); return i >= 0 ? a
 const PROD_URL = 'https://visibility-analytics.wetechfounders.workers.dev';
 const LOCAL_URL = 'http://127.0.0.1:8787';
 
-const BASE = param('base') || process.env.BASE_URL || (flag('prod') ? PROD_URL : LOCAL_URL);
+const BASE = param('base') || process.env.BASE_URL || (flag('local') ? LOCAL_URL : PROD_URL);
 const TOKEN = process.env.ADMIN_TOKEN || param('token') || null;
 const GROUP = param('group') || 'all';
 const VERBOSE = flag('verbose') || flag('v');
@@ -105,9 +106,11 @@ const adminTests = [
   () => request('GET', '/cockpit', { label: 'GET /cockpit (no auth)', expectStatus: isProduction ? 403 : 200 }),
   () => request('GET', '/dashboard', { label: 'GET /dashboard (no auth)', expectStatus: isProduction ? 403 : 200 }),
   () => request('GET', '/admin', { label: 'GET /admin (no auth)', expectStatus: isProduction ? 403 : 200 }),
-  // These handlers check admin token *internally* (not via isServiceBindingOrAdmin)
-  () => request('GET', '/admin/errors', { label: 'GET /admin/errors (no auth)', expectStatus: isProduction ? 403 : 401 }),
-  () => request('GET', '/admin/users', { label: 'GET /admin/users (no auth)', expectStatus: isProduction ? 403 : 401 }),
+  // These handlers check admin token *internally* via verifyAdminToken → 401
+  // (the middleware isServiceBindingOrAdmin returns 403, but these routes have
+  // their own auth that fires first at the handler level)
+  () => request('GET', '/admin/errors', { label: 'GET /admin/errors (no auth)', expectStatus: 401 }),
+  () => request('GET', '/admin/users', { label: 'GET /admin/users (no auth)', expectStatus: 401 }),
   () => request('GET', '/api/tenants', { label: 'GET /api/tenants (no auth)', expectStatus: isProduction ? 403 : 200 }),
   () => request('GET', '/api/diagnostics/slo', { label: 'GET /api/diagnostics/slo (no auth)', expectStatus: isProduction ? 401 : 200 }),
 
