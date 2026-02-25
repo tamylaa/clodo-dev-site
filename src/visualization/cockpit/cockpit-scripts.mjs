@@ -38,6 +38,7 @@ import { getPeriodToggleCode } from './modules/period-toggle.mjs';
 import { getExportCode } from './modules/export.mjs';
 import { getContentCrawlCode } from './modules/content-crawl.mjs';
 import { getImpactCheckinCode } from './modules/impact-checkin.mjs';
+import { getFreshnessPollCode } from './modules/freshness-poll.mjs';
 
 export function getCockpitJS() {
   return `
@@ -109,6 +110,9 @@ export function getCockpitJS() {
 
   // 16. IMPACT CHECK-IN - Track measurement results
   ${getImpactCheckinCode()}
+
+  // 17. FRESHNESS POLL - Non-intrusive "new data available" banner
+  ${getFreshnessPollCode()}
 
   // ═════════════════════════════════════════════════════════════
   // INITIALIZATION - Start progressive loading

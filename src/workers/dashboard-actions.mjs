@@ -46,6 +46,21 @@ export async function handleDashboardActions(request, env, ctx) {
   }
 
   try {
+    // ── Data freshness endpoint (lightweight, for polling) ───────────────
+    if (request.method === 'GET' && path === '/dashboard/freshness') {
+      try {
+        const raw = await env.KV_HISTORY.get('consolidated:default-site', 'json');
+        const ts = raw?.metadata?.timestamp || raw?.timestamp || null;
+        return new Response(JSON.stringify({ timestamp: ts }), {
+          headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }
+        });
+      } catch {
+        return new Response(JSON.stringify({ timestamp: null }), {
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+    }
+
     // ── Recommendation lifecycle actions ─────────────────────────────────
 
     // GET /dashboard/actions/progress-state/:id — Load in-flight action progress for resume

@@ -169,6 +169,11 @@ async function _triggerInstantExtraction(env, tenant, userEmail, newSettings, pr
       { key: 'cloudflareToken',  platform: 'cloudflare' },
       { key: 'cloudflareZoneId', platform: 'cloudflare' },
       { key: 'bingApiKey',       platform: 'bing' },
+      { key: 'ga4PropertyId',    platform: 'firebase' },
+      { key: 'vercelToken',      platform: 'vercel' },
+      { key: 'vercelProjectId',  platform: 'vercel' },
+      { key: 'netlifyToken',     platform: 'netlify' },
+      { key: 'netlifySiteId',    platform: 'netlify' },
     ];
 
     const changedPlatforms = new Set();
@@ -473,6 +478,81 @@ function buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, settings, 
       </div>
     </div>
 
+    <!-- Firebase / GA4 Section -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-title">🔥 Firebase / GA4</span>
+        <span class="badge ${settings.ga4PropertyId ? 'on' : 'off'}">${settings.ga4PropertyId ? 'Connected' : 'Not configured'}</span>
+      </div>
+      <div class="source-desc">
+        Captures user behaviour analytics — sessions, pageviews, bounce rate, events, conversions, and traffic sources including AI-agent referrals that GSC misses.
+      </div>
+      <div class="source-impact">
+        <strong>Unlocks:</strong> Session &amp; engagement KPIs, traffic source breakdown (organic / AI / social / direct), event tracking, conversion data.
+      </div>
+      <div class="field-group">
+        <label>GA4 Property ID</label>
+        <input type="text" id="ga4-property" placeholder="properties/123456789" value="${escapeHtml(settings.ga4PropertyId || '')}" />
+        <div class="hint">Found in GA4 → Admin → Property Details. Format: <code>properties/123456789</code></div>
+      </div>
+      <div class="data-note">
+        <span class="warning-icon">ℹ</span> Uses the same Google OAuth token as GSC — no extra authentication needed.
+      </div>
+    </div>
+
+    <!-- Vercel Analytics Section -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-title">▲ Vercel Analytics</span>
+        <span class="badge ${settings.vercelToken && settings.vercelProjectId ? 'on' : 'off'}">${settings.vercelToken && settings.vercelProjectId ? 'Connected' : 'Not configured'}</span>
+      </div>
+      <div class="source-desc">
+        Edge analytics from Vercel — server-side visitor counts, Web Vitals, and referrer data captured before JavaScript loads. Detects bot and AI-agent visits GSC never sees.
+      </div>
+      <div class="source-impact">
+        <strong>Unlocks:</strong> Edge visitor counts, Web Vitals (LCP, CLS), AI-agent traffic detection, top referrers, country breakdown.
+      </div>
+      <div class="field-group">
+        <label>Vercel API Token</label>
+        <input type="password" id="vercel-token" placeholder="Your Vercel API token" value="${escapeHtml(settings.vercelToken || '')}" />
+        <div class="hint">Create at <a href="https://vercel.com/account/tokens" target="_blank" style="color:var(--accent)">vercel.com → Settings → Tokens</a></div>
+      </div>
+      <div class="field-group">
+        <label>Project ID</label>
+        <input type="text" id="vercel-project" placeholder="prj_..." value="${escapeHtml(settings.vercelProjectId || '')}" />
+        <div class="hint">Found in your Vercel project settings page</div>
+      </div>
+      <div class="field-group">
+        <label>Team ID (optional)</label>
+        <input type="text" id="vercel-team" placeholder="team_..." value="${escapeHtml(settings.vercelTeamId || '')}" />
+        <div class="hint">Only needed for team-owned projects</div>
+      </div>
+    </div>
+
+    <!-- Netlify Analytics Section -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-title">◆ Netlify Analytics</span>
+        <span class="badge ${settings.netlifyToken && settings.netlifySiteId ? 'on' : 'off'}">${settings.netlifyToken && settings.netlifySiteId ? 'Connected' : 'Not configured'}</span>
+      </div>
+      <div class="source-desc">
+        Pure server-side analytics — counts every HTTP request at the CDN edge including bots, AI scrapers, RSS readers, and API consumers that never execute JavaScript.
+      </div>
+      <div class="source-impact">
+        <strong>Unlocks:</strong> Server-side pageviews &amp; visitors, bandwidth usage, 404 detection, status code breakdown, AI-agent traffic.
+      </div>
+      <div class="field-group">
+        <label>Personal Access Token</label>
+        <input type="password" id="netlify-token" placeholder="Your Netlify access token" value="${escapeHtml(settings.netlifyToken || '')}" />
+        <div class="hint">Create at <a href="https://app.netlify.com/user/applications#personal-access-tokens" target="_blank" style="color:var(--accent)">app.netlify.com → User Settings → Applications</a></div>
+      </div>
+      <div class="field-group">
+        <label>Site ID</label>
+        <input type="text" id="netlify-site" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" value="${escapeHtml(settings.netlifySiteId || '')}" />
+        <div class="hint">Found in Site Settings → General → Site ID</div>
+      </div>
+    </div>
+
     <!-- Schedule & Timezone Section -->
     <div class="section">
       <div class="section-header">
@@ -603,6 +683,12 @@ function buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, settings, 
           aiApiKey: document.getElementById('ai-key').value.trim(),
           pageSpeedApiKey: document.getElementById('psi-key').value.trim(),
           bingApiKey: document.getElementById('bing-key').value.trim(),
+          ga4PropertyId: document.getElementById('ga4-property').value.trim(),
+          vercelToken: document.getElementById('vercel-token').value.trim(),
+          vercelProjectId: document.getElementById('vercel-project').value.trim(),
+          vercelTeamId: document.getElementById('vercel-team').value.trim(),
+          netlifyToken: document.getElementById('netlify-token').value.trim(),
+          netlifySiteId: document.getElementById('netlify-site').value.trim(),
           timezone: document.getElementById('sched-tz').value,
           reportHour: parseInt(document.getElementById('sched-hour').value, 10),
           emailPrefs: {

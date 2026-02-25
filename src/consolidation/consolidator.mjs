@@ -20,6 +20,9 @@ export async function consolidateData(extractionResults, env) {
   const bingSummary = hasBing ? extractBingSummary(bing) : null;
   const cfSummary = hasCf ? extractCloudFlareSummary(cloudflare) : null;
   const shopifySummary = hasShopify ? extractShopifySummary(shopify) : null;
+  const firebaseSummary = hasFirebase ? extractFirebaseSummary(firebase) : null;
+  const vercelSummary = hasVercel ? extractVercelSummary(vercel) : null;
+  const netlifySummary = hasNetlify ? extractNetlifySummary(netlify) : null;
 
   // ── Cross-dimensional analysis ────────────────────────────────────────
   const deviceBreakdown = hasGsc ? buildDeviceBreakdown(gsc) : null;
@@ -37,6 +40,15 @@ export async function consolidateData(extractionResults, env) {
   const summary = buildSummary(gscSummary, bingSummary, cfSummary, dailyTrends, hasGsc ? gsc : null);
   if (shopifySummary) {
     summary.shopify = shopifySummary;
+  }
+  if (firebaseSummary) {
+    summary.firebase = firebaseSummary;
+  }
+  if (vercelSummary) {
+    summary.vercel = vercelSummary;
+  }
+  if (netlifySummary) {
+    summary.netlify = netlifySummary;
   }
 
   const consolidated = {
@@ -95,7 +107,19 @@ export async function consolidateData(extractionResults, env) {
         shopifyCollections: hasShopify ? (shopify.collections?.length || 0) : 0,
         shopifyPages: hasShopify ? (shopify.pages?.length || 0) : 0,
         shopifyBlogPosts: hasShopify ? (shopify.blogPosts?.length || 0) : 0,
-      }
+        firebaseSessions: firebaseSummary?.sessions || 0,
+        vercelVisitors: vercelSummary?.visitors || 0,
+        netlifyVisitors: netlifySummary?.visitors || 0,
+      },
+      connectedPlatforms: [
+        hasGsc && 'gsc',
+        hasBing && 'bing',
+        hasCf && 'cloudflare',
+        hasFirebase && 'firebase',
+        hasVercel && 'vercel',
+        hasNetlify && 'netlify',
+        hasShopify && 'shopify',
+      ].filter(Boolean),
     }
   };
 
@@ -208,6 +232,81 @@ function extractCloudFlareSummary(cloudflare) {
     botTraffic: cloudflare.botTraffic || null,
     referrers: cloudflare.referrers || null,
     contentTypes: cloudflare.contentTypes || null,
+  };
+}
+
+// ─── Firebase / GA4 Summary ─────────────────────────────────────────────────
+
+function extractFirebaseSummary(firebase) {
+  // firebase.data contains the adapter's raw output; handle both shapes
+  const d = firebase.data || firebase;
+  const overview = d.overview || {};
+  const sourceBreakdown = d.sourceBreakdown || {};
+
+  return {
+    sessions: overview.sessions || 0,
+    pageviews: overview.pageviews || 0,
+    activeUsers: overview.activeUsers || 0,
+    newUsers: overview.newUsers || 0,
+    bounceRate: overview.bounceRate || 0,
+    engagementRate: overview.engagementRate || 0,
+    avgSessionDuration: overview.avgSessionDuration || 0,
+    conversions: overview.conversions || 0,
+    // Traffic source classification (the key agentic insight)
+    aiAgentReferrals: sourceBreakdown.aiAgent || 0,
+    organicTraffic: sourceBreakdown.organic || 0,
+    directTraffic: sourceBreakdown.direct || 0,
+    socialTraffic: sourceBreakdown.social || 0,
+    paidTraffic: sourceBreakdown.paid || 0,
+    referralTraffic: sourceBreakdown.referral || 0,
+    aiAgentSources: sourceBreakdown.aiAgentSources || [],
+    topPages: (d.topPages || []).slice(0, 20),
+    topEvents: (d.events || []).slice(0, 10),
+  };
+}
+
+// ─── Vercel Summary ─────────────────────────────────────────────────────────
+
+function extractVercelSummary(vercel) {
+  const d = vercel.data || vercel;
+  const overview = d.overview || {};
+  const sourceBreakdown = d.referrerBreakdown || {};
+
+  return {
+    visitors: overview.visitors || d.visitors || 0,
+    pageviews: overview.pageviews || d.pageviews || 0,
+    aiAgentReferrals: sourceBreakdown.aiAgent || 0,
+    organicTraffic: sourceBreakdown.organic || 0,
+    directTraffic: sourceBreakdown.direct || 0,
+    socialTraffic: sourceBreakdown.social || 0,
+    referralTraffic: sourceBreakdown.referral || 0,
+    aiAgentSources: sourceBreakdown.aiAgentSources || [],
+    topPages: (d.topPages || []).slice(0, 20),
+    webVitals: d.webVitals || null,
+    countries: (d.countries || []).slice(0, 15),
+  };
+}
+
+// ─── Netlify Summary ────────────────────────────────────────────────────────
+
+function extractNetlifySummary(netlify) {
+  const d = netlify.data || netlify;
+  const overview = d.overview || {};
+  const sourceBreakdown = d.sourceBreakdown || {};
+
+  return {
+    visitors: overview.visitors || d.visitors || 0,
+    pageviews: overview.pageviews || d.pageviews || 0,
+    bandwidth: overview.bandwidth || d.bandwidth || 0,
+    aiAgentReferrals: sourceBreakdown.aiAgent || 0,
+    organicTraffic: sourceBreakdown.organic || 0,
+    directTraffic: sourceBreakdown.direct || 0,
+    socialTraffic: sourceBreakdown.social || 0,
+    referralTraffic: sourceBreakdown.referral || 0,
+    aiAgentSources: sourceBreakdown.aiAgentSources || [],
+    topPages: (d.topPages || []).slice(0, 20),
+    notFoundPages: (d.notFoundPages || []).slice(0, 20),
+    statusCodes: d.statusCodes || null,
   };
 }
 

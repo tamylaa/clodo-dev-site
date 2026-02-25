@@ -829,3 +829,162 @@ export function buildBriefsCard(contentBriefs) {
     </div>
   </details>`;
 }
+
+// ═══════════════════════════════════════════════════════════════
+// Platform Analytics Card — Firebase/GA4, Vercel, Netlify data
+// The "agentic traffic gap" insight: traffic that GSC never sees
+// ═══════════════════════════════════════════════════════════════
+
+/**
+ * Builds a card showing analytics from connected platform adapters.
+ * Highlights AI-agent traffic — the key gap GSC misses.
+ *
+ * @param {Object} siteStats — from cockpit-renderer (contains .firebase, .vercel, .netlify)
+ * @returns {string} HTML
+ */
+export function buildPlatformAnalyticsCard(siteStats) {
+  const fb = siteStats?.firebase;
+  const vc = siteStats?.vercel;
+  const nl = siteStats?.netlify;
+
+  if (!fb && !vc && !nl) return '';
+
+  // Aggregate AI-agent referrals across all connected platforms
+  const totalAiReferrals = (fb?.aiAgentReferrals || 0) + (vc?.aiAgentReferrals || 0) + (nl?.aiAgentReferrals || 0);
+  const allAiSources = [
+    ...(fb?.aiAgentSources || []),
+    ...(vc?.aiAgentSources || []),
+    ...(nl?.aiAgentSources || []),
+  ];
+
+  // Build KPI strip
+  let kpiStrip = '<div class="platform-kpi-strip">';
+
+  if (fb) {
+    kpiStrip += `
+      <div class="platform-kpi"><span class="platform-kpi-icon">🔥</span><div class="platform-kpi-num">${_fmtK(fb.sessions)}</div><div class="platform-kpi-label">GA4 Sessions</div></div>
+      <div class="platform-kpi"><span class="platform-kpi-icon">👁️</span><div class="platform-kpi-num">${_fmtK(fb.pageviews)}</div><div class="platform-kpi-label">GA4 Pageviews</div></div>`;
+    if (fb.conversions > 0) {
+      kpiStrip += `<div class="platform-kpi"><span class="platform-kpi-icon">🎯</span><div class="platform-kpi-num">${_fmtK(fb.conversions)}</div><div class="platform-kpi-label">Conversions</div></div>`;
+    }
+  }
+  if (vc) {
+    kpiStrip += `
+      <div class="platform-kpi"><span class="platform-kpi-icon">▲</span><div class="platform-kpi-num">${_fmtK(vc.visitors)}</div><div class="platform-kpi-label">Vercel Visitors</div></div>
+      <div class="platform-kpi"><span class="platform-kpi-icon">👁️</span><div class="platform-kpi-num">${_fmtK(vc.pageviews)}</div><div class="platform-kpi-label">Vercel Pageviews</div></div>`;
+  }
+  if (nl) {
+    kpiStrip += `
+      <div class="platform-kpi"><span class="platform-kpi-icon">◆</span><div class="platform-kpi-num">${_fmtK(nl.visitors)}</div><div class="platform-kpi-label">Netlify Visitors</div></div>
+      <div class="platform-kpi"><span class="platform-kpi-icon">📊</span><div class="platform-kpi-num">${_fmtBandwidth(nl.bandwidth)}</div><div class="platform-kpi-label">Bandwidth</div></div>`;
+  }
+
+  kpiStrip += '</div>';
+
+  // AI-agent traffic insight (the key differentiator)
+  let aiInsightHtml = '';
+  if (totalAiReferrals > 0) {
+    const topAi = allAiSources
+      .sort((a, b) => (b.sessions || b.visitors || 0) - (a.sessions || a.visitors || 0))
+      .slice(0, 5);
+
+    const sourceRows = topAi.map(s => {
+      const name = esc(s.source || s.referrer || 'unknown');
+      const count = s.sessions || s.visitors || 0;
+      return `<div class="ai-source-row"><span class="ai-source-name">\ud83e\udd16 ${name}</span><span class="ai-source-count">${_fmtK(count)}</span></div>`;
+    }).join('');
+
+    aiInsightHtml = `
+      <div class="platform-ai-insight">
+        <div class="platform-ai-header">
+          <span class="platform-ai-badge">\ud83e\udd16 AI-Agent Traffic Detected</span>
+          <span class="platform-ai-total">${_fmtK(totalAiReferrals)} sessions from AI agents</span>
+        </div>
+        <p class="platform-ai-explanation">
+          These are visits from ChatGPT, Perplexity, Claude, Copilot and other AI assistants.
+          GSC doesn\u2019t track these \u2014 they appear as \u201cdirect\u201d or not at all. This is your <strong>agentic traffic gap</strong>.
+        </p>
+        ${sourceRows ? '<div class="ai-source-list">' + sourceRows + '</div>' : ''}
+      </div>`;
+  }
+
+  // Traffic source breakdown bars (if Firebase has source data)
+  let sourceBreakdownHtml = '';
+  if (fb && (fb.organicTraffic || fb.directTraffic || fb.socialTraffic || fb.aiAgentReferrals)) {
+    const total = (fb.organicTraffic || 0) + (fb.directTraffic || 0) + (fb.socialTraffic || 0)
+                + (fb.paidTraffic || 0) + (fb.referralTraffic || 0) + (fb.aiAgentReferrals || 0);
+    if (total > 0) {
+      const pct = (v) => Math.round((v / total) * 100);
+      sourceBreakdownHtml = `
+        <div class="platform-source-breakdown">
+          <div class="platform-source-title">GA4 Traffic Source Mix</div>
+          <div class="platform-source-bars">
+            ${fb.organicTraffic ? '<div class="source-bar-item"><span class="source-bar-label">\ud83d\udd0d Organic</span><div class="source-bar-track"><div class="source-bar-fill source-bar-organic" style="width:' + pct(fb.organicTraffic) + '%"></div></div><span class="source-bar-pct">' + pct(fb.organicTraffic) + '%</span></div>' : ''}
+            ${fb.directTraffic ? '<div class="source-bar-item"><span class="source-bar-label">\ud83c\udfe0 Direct</span><div class="source-bar-track"><div class="source-bar-fill source-bar-direct" style="width:' + pct(fb.directTraffic) + '%"></div></div><span class="source-bar-pct">' + pct(fb.directTraffic) + '%</span></div>' : ''}
+            ${fb.aiAgentReferrals ? '<div class="source-bar-item"><span class="source-bar-label">\ud83e\udd16 AI Agent</span><div class="source-bar-track"><div class="source-bar-fill source-bar-ai" style="width:' + pct(fb.aiAgentReferrals) + '%"></div></div><span class="source-bar-pct">' + pct(fb.aiAgentReferrals) + '%</span></div>' : ''}
+            ${fb.socialTraffic ? '<div class="source-bar-item"><span class="source-bar-label">\ud83d\udcf1 Social</span><div class="source-bar-track"><div class="source-bar-fill source-bar-social" style="width:' + pct(fb.socialTraffic) + '%"></div></div><span class="source-bar-pct">' + pct(fb.socialTraffic) + '%</span></div>' : ''}
+            ${fb.referralTraffic ? '<div class="source-bar-item"><span class="source-bar-label">\ud83d\udd17 Referral</span><div class="source-bar-track"><div class="source-bar-fill source-bar-referral" style="width:' + pct(fb.referralTraffic) + '%"></div></div><span class="source-bar-pct">' + pct(fb.referralTraffic) + '%</span></div>' : ''}
+            ${fb.paidTraffic ? '<div class="source-bar-item"><span class="source-bar-label">\ud83d\udcb0 Paid</span><div class="source-bar-track"><div class="source-bar-fill source-bar-paid" style="width:' + pct(fb.paidTraffic) + '%"></div></div><span class="source-bar-pct">' + pct(fb.paidTraffic) + '%</span></div>' : ''}
+          </div>
+        </div>`;
+    }
+  }
+
+  // Vercel Web Vitals
+  let vitalsHtml = '';
+  if (vc?.webVitals) {
+    const wv = vc.webVitals;
+    vitalsHtml = `
+      <div class="platform-vitals">
+        <div class="platform-vitals-title">Vercel Web Vitals (Edge-measured)</div>
+        <div class="platform-vitals-grid">
+          ${wv.lcp != null ? '<div class="pv-metric"><div class="pv-value">' + Math.round(wv.lcp) + 'ms</div><div class="pv-label">LCP</div></div>' : ''}
+          ${wv.cls != null ? '<div class="pv-metric"><div class="pv-value">' + wv.cls.toFixed(3) + '</div><div class="pv-label">CLS</div></div>' : ''}
+          ${wv.fid != null ? '<div class="pv-metric"><div class="pv-value">' + Math.round(wv.fid) + 'ms</div><div class="pv-label">FID</div></div>' : ''}
+          ${wv.inp != null ? '<div class="pv-metric"><div class="pv-value">' + Math.round(wv.inp) + 'ms</div><div class="pv-label">INP</div></div>' : ''}
+        </div>
+      </div>`;
+  }
+
+  const platformNames = [fb && 'GA4', vc && 'Vercel', nl && 'Netlify'].filter(Boolean).join(' + ');
+  const soWhat = totalAiReferrals > 0
+    ? 'Your site received <strong>' + _fmtK(totalAiReferrals) + ' AI-agent visits</strong> that Google Search Console doesn\u2019t report. This \u201cinvisible traffic\u201d means your real audience is larger than GSC suggests. Monitor this trend \u2014 AI-driven visits are growing across the web.'
+    : platformNames + ' data gives you a complete traffic picture beyond organic search. As AI assistants start driving traffic, you\u2019ll see those referrals surface here \u2014 giving you visibility GSC can\u2019t provide.';
+
+  return `<details class="explore-card" open>
+    <summary class="ec-summary">
+      <span class="ec-icon">\ud83d\udcca</span>
+      <span class="ec-title">Platform Analytics</span>
+      <span class="ec-subtitle">${platformNames}${totalAiReferrals > 0 ? ' \u00b7 ' + _fmtK(totalAiReferrals) + ' AI-agent visits' : ''}</span>
+      <span class="ec-chevron">\u25b8</span>
+    </summary>
+    <div class="ec-body">
+      <p class="section-desc">Cross-platform analytics from ${platformNames}. Captures traffic that GSC misses \u2014 including AI-agent visits, direct sessions, and edge-level metrics.</p>
+      ${kpiStrip}
+      ${aiInsightHtml}
+      ${sourceBreakdownHtml}
+      ${vitalsHtml}
+      <div class="ec-so-what">
+        <span class="ec-sw-icon">\ud83d\udca1</span>
+        <span>${soWhat}</span>
+      </div>
+    </div>
+  </details>`;
+}
+
+// \u2500\u2500 Platform card helpers \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+
+function _fmtK(n) {
+  if (!n || n === 0) return '0';
+  if (n >= 1000000) return (n / 1000000).toFixed(1) + 'M';
+  if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
+  return String(n);
+}
+
+function _fmtBandwidth(bytes) {
+  if (!bytes || bytes === 0) return '0 B';
+  if (bytes >= 1073741824) return (bytes / 1073741824).toFixed(1) + ' GB';
+  if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + ' MB';
+  if (bytes >= 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return bytes + ' B';
+}

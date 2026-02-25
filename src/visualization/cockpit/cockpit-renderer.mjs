@@ -317,6 +317,11 @@ export function computeCockpitData(analyticsData = {}) {
     cfReferrers: summary.cfReferrers || null,
     cfContentTypes: summary.cfContentTypes || null,
     trafficSources: summary.trafficSources || null,
+    // ── Platform adapter analytics ───────────────────────────────
+    firebase: summary.firebase || null,
+    vercel: summary.vercel || null,
+    netlify: summary.netlify || null,
+    connectedPlatforms: consolidatedData?.metadata?.connectedPlatforms || [],
   };
 
   // ── Keyword trend summary ────────────────────────────────────────────

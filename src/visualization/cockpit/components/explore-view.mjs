@@ -26,6 +26,7 @@ import {
   buildMismatchCard,
   buildVitalsCard,
   buildAuthorityCard,
+  buildPlatformAnalyticsCard,
 } from './card-library.mjs';
 
 export function buildExploreView(d) {
@@ -45,6 +46,7 @@ export function buildExploreView(d) {
   const vitals = buildVitalsCard(d.pageSpeed, { hasRunAnalytics: !!consolidatedData && Object.keys(consolidatedData).length > 0 });
   const siteDomain = d.meta?.siteDomain || 'your domain';
   const authority = buildAuthorityCard(d.backlinks, siteDomain, consolidatedData?.gsc?.queries || [], d.backlinkTrends);
+  const platformAnalytics = buildPlatformAnalyticsCard(siteStats);
 
   return `<!-- ═══════════════════════════════════════════════════════════════
      EXPLORE VIEW — Data Laboratory
@@ -162,6 +164,9 @@ export function buildExploreView(d) {
 
     <!-- 15. Domain Authority & Backlinks -->
     ${authority}
+
+    <!-- 16. Platform Analytics (Firebase/GA4, Vercel, Netlify) -->
+    ${platformAnalytics}
 
   </div><!-- end explore-cards -->
 

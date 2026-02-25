@@ -2793,6 +2793,52 @@ th[title]::after {
   z-index: 999;
 }
 
+/* ── Freshness Banner ── */
+@keyframes slideUp {
+  from { opacity: 0; transform: translate(-50%, 20px); }
+  to   { opacity: 1; transform: translate(-50%, 0); }
+}
+.freshness-banner {
+  position: fixed;
+  bottom: var(--space-lg, 16px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm, 8px);
+  padding: var(--space-sm, 8px) var(--space-md, 16px);
+  background: var(--bg-card, #1e1e2e);
+  border: 1px solid var(--accent, #6366f1);
+  border-radius: var(--radius-md, 8px);
+  box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+  z-index: 9999;
+  font-size: 0.88rem;
+  color: var(--fg, #e2e8f0);
+  animation: slideUp 0.3s ease;
+}
+.freshness-banner-text { white-space: nowrap; }
+.freshness-banner-btn {
+  background: var(--accent, #6366f1);
+  color: #fff;
+  border: none;
+  border-radius: var(--radius-sm, 4px);
+  padding: 4px 12px;
+  font-weight: 600;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.freshness-banner-btn:hover { filter: brightness(1.15); }
+.freshness-banner-dismiss {
+  background: none;
+  border: none;
+  color: var(--fg-muted, #94a3b8);
+  font-size: 1.1rem;
+  cursor: pointer;
+  padding: 0 2px;
+  line-height: 1;
+}
+.freshness-banner-dismiss:hover { color: var(--fg, #e2e8f0); }
+
 /* â”€â”€ Skip to content (a11y) â”€â”€ */
 .skip-link {
   position: absolute;

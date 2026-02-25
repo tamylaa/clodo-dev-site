@@ -3426,5 +3426,190 @@ export function getAdvancedCSS() {
   .ts-cat-grid { grid-template-columns: repeat(2, 1fr); }
   .ts-error-bar { flex-direction: column; gap: var(--space-sm); }
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   Platform Analytics Card — Firebase/GA4, Vercel, Netlify
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── KPI Strip ── */
+.platform-kpi-strip {
+  display: flex;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-lg);
+}
+.platform-kpi {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 80px;
+  padding: var(--space-sm) var(--space-md);
+  background: var(--bg-inset);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+}
+.platform-kpi-icon { font-size: 1.1rem; margin-bottom: 2px; }
+.platform-kpi-num {
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+.platform-kpi-label {
+  font-size: 0.7rem;
+  color: var(--fg-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+/* ── AI Agent Insight ── */
+.platform-ai-insight {
+  padding: var(--space-md);
+  margin-bottom: var(--space-lg);
+  background: color-mix(in srgb, var(--accent) 5%, var(--bg-inset));
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
+  border-radius: var(--radius-md);
+}
+.platform-ai-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-sm);
+  flex-wrap: wrap;
+}
+.platform-ai-badge {
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--accent);
+}
+.platform-ai-total {
+  font-size: 0.82rem;
+  color: var(--fg-muted);
+}
+.platform-ai-explanation {
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+  line-height: 1.5;
+  margin: 0 0 var(--space-sm);
+}
+.ai-source-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: var(--space-sm);
+}
+.ai-source-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+}
+.ai-source-row:nth-child(odd) {
+  background: color-mix(in srgb, var(--bg-inset) 70%, transparent);
+}
+.ai-source-name { font-weight: 500; color: var(--fg); }
+.ai-source-count {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-muted);
+}
+
+/* ── Source Breakdown Bars ── */
+.platform-source-breakdown {
+  margin-bottom: var(--space-lg);
+}
+.platform-source-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--fg-muted);
+  margin-bottom: var(--space-sm);
+}
+.platform-source-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.source-bar-item {
+  display: grid;
+  grid-template-columns: 90px 1fr 40px;
+  align-items: center;
+  gap: var(--space-sm);
+  font-size: 0.8rem;
+}
+.source-bar-label { color: var(--fg-muted); font-weight: 500; }
+.source-bar-track {
+  height: 8px;
+  background: var(--bg-inset);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.source-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.3s ease;
+}
+.source-bar-organic { background: var(--severity-ok, #3ecf8e); }
+.source-bar-direct { background: var(--accent, #6366f1); }
+.source-bar-ai { background: #a855f7; }
+.source-bar-social { background: #f59e0b; }
+.source-bar-referral { background: #06b6d4; }
+.source-bar-paid { background: #ef4444; }
+.source-bar-pct {
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-muted);
+  font-size: 0.78rem;
+}
+
+/* ── Vercel Web Vitals ── */
+.platform-vitals {
+  margin-bottom: var(--space-lg);
+}
+.platform-vitals-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--fg-muted);
+  margin-bottom: var(--space-sm);
+}
+.platform-vitals-grid {
+  display: flex;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+}
+.pv-metric {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--space-sm) var(--space-md);
+  background: var(--bg-inset);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  min-width: 70px;
+}
+.pv-value {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+.pv-label {
+  font-size: 0.7rem;
+  color: var(--fg-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* ── Platform Analytics Responsive ── */
+@media (max-width: 768px) {
+  .platform-kpi-strip { gap: var(--space-sm); }
+  .platform-kpi { min-width: 70px; padding: var(--space-xs) var(--space-sm); }
+  .platform-kpi-num { font-size: 1.1rem; }
+  .source-bar-item { grid-template-columns: 70px 1fr 36px; }
+  .platform-vitals-grid { gap: var(--space-sm); }
+  .pv-metric { min-width: 60px; }
+}
 `;
 }

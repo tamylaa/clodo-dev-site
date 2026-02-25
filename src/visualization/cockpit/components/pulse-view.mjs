@@ -893,6 +893,32 @@ function _buildTrafficSourcesDetail(siteStats) {
     </div>`;
   }
 
+  // ── Cross-Platform AI Agent Visits (Firebase/Vercel/Netlify) ──
+  const fb = siteStats.firebase;
+  const vc = siteStats.vercel;
+  const nl = siteStats.netlify;
+  const crossPlatformAi = (fb?.aiAgentReferrals || 0) + (vc?.aiAgentReferrals || 0) + (nl?.aiAgentReferrals || 0);
+  if (crossPlatformAi > 0) {
+    const sources = [
+      ...(fb?.aiAgentSources || []),
+      ...(vc?.aiAgentSources || []),
+      ...(nl?.aiAgentSources || []),
+    ].sort((a, b) => (b.sessions || b.visitors || 0) - (a.sessions || a.visitors || 0)).slice(0, 5);
+
+    html += `<div class="ts-ai-section" style="margin-top:var(--space-md)">
+      <div class="ts-ai-header">🤖 AI-Agent Visits (Analytics Platforms)</div>
+      <div style="font-size:0.82rem;color:var(--fg-muted);margin-bottom:var(--space-sm)">
+        ${crossPlatformAi.toLocaleString()} sessions from ChatGPT, Perplexity, Claude &amp; others — invisible in GSC
+      </div>
+      ${sources.length > 0 ? `<div class="ts-ai-list">
+        ${sources.map(s => `<div class="ts-ai-item">
+          <span class="ts-ai-name">${esc(s.source || s.referrer || 'unknown')}</span>
+          <span class="ts-ai-count">${(s.sessions || s.visitors || 0).toLocaleString()}</span>
+        </div>`).join('')}
+      </div>` : ''}
+    </div>`;
+  }
+
   // ── Top Referrers ────────────────────────────────────────────
   if (refs?.length > 0) {
     const topRefs = refs.filter(r => r.referrer !== '(direct)').slice(0, 8);

@@ -64,7 +64,7 @@ const PLATFORM_CATALOG = {
       { key: 'bingApiKey', label: 'API Key', type: 'password', help: 'From Bing Webmaster Tools → Settings → API Access' },
     ],
     adapterPath: '../extractors/bing.mjs',
-    adapterExport: 'extractBingData',
+    adapterExport: 'extractBingWebmaster',
   },
   pagespeed: {
     id: 'pagespeed',
