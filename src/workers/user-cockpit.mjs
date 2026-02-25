@@ -115,6 +115,26 @@ function _extractRecommendations(text) {
 
 // ─── Main Handler ────────────────────────────────────────────────────────────
 
+/**
+ * Handle the /my user cockpit page.
+ *
+ * Flow: session check → token read → Google API → render cockpit.
+ *
+ * IMPORTANT: `tenant` is a {@link TenantContext} instance whose prototype
+ * methods (getOAuthConfig, getAppUrl, kvGet, etc.) MUST be preserved.
+ * When creating the user-scoped tenant, use `Object.assign(Object.create(...))`
+ * — never plain spread (`{ ...tenant }`) which strips the prototype chain.
+ *
+ * @param {Request} request                - Incoming HTTP request
+ * @param {Object} env                     - Cloudflare Worker env bindings
+ * @param {KVNamespace} env.KV_ANALYTICS   - Main KV namespace
+ * @param {string} env.GOOGLE_CLIENT_ID    - Fallback OAuth client ID
+ * @param {string} env.GOOGLE_CLIENT_SECRET - Fallback OAuth client secret
+ * @param {import('../tenancy/tenant-context.mjs').TenantContext} tenant
+ *   Site-scoped tenant context — prototype methods are used for OAuth config lookup
+ * @param {import('hono').Context|null} [ctx=null] - Hono context (for waitUntil)
+ * @returns {Promise<Response>} HTML cockpit page, auth gate, or error page
+ */
 export async function handleUserCockpit(request, env, tenant, ctx = null) {
   const url = new URL(request.url);
   const workerUrl = url.origin;
@@ -144,7 +164,15 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       return serveAuthGatePage(request, { rememberedEmail });
     }
 
-    const userTenant = { ...tenant, siteId: userSiteId(sessionUser.email) };
+    // Preserve prototype methods (getOAuthConfig, getAppUrl, etc.) from TenantContext.
+    // Bug #2 fix: `{ ...tenant, siteId }` strips the prototype chain, breaking
+    // getOAuthConfig() calls downstream. Object.assign + Object.create preserves it.
+    /** @type {import('../tenancy/tenant-context.mjs').TenantContext} */
+    const userTenant = Object.assign(
+      Object.create(Object.getPrototypeOf(tenant)),
+      tenant,
+      { siteId: userSiteId(sessionUser.email) }
+    );
     const { OAuthIntegration } = await import('../oauth/oauth-integration.mjs');
     const oauth = new OAuthIntegration(env, userTenant);
 
@@ -160,7 +188,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       forceRefresh ? Promise.resolve(null) : env.KV_ANALYTICS.get(`${userKvPrefix}:latest-consolidated`, 'json').catch(() => null),
     ]);
 
-    const accessToken = tokenResult.status === 'fulfilled' ? tokenResult.value : null;
+    let accessToken = tokenResult.status === 'fulfilled' ? tokenResult.value : null;
     let userSettings = {};
     if (settingsResult.status === 'fulfilled' && settingsResult.value) userSettings = settingsResult.value;
     const cachedEntry = cacheResult.status === 'fulfilled' ? cacheResult.value : null;
@@ -195,7 +223,16 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       return serveAuthGatePage(request);
     }
 
-    // ── Helper: call Google API with auto-refresh retry on 401/403 ────
+    /**
+     * Call a Google API endpoint, retrying once with a refreshed token on 401/403.
+     *
+     * Uses `let accessToken` (not const) so the outer scope variable can be
+     * reassigned after a successful refresh — this was Bug #1 (const prevented retry).
+     *
+     * @param {string} apiUrl   - Full Google API URL
+     * @param {RequestInit} [fetchOpts={}] - Additional fetch options (merged with Auth header)
+     * @returns {Promise<Response>} Google API response (may still be non-ok after retry)
+     */
     const _fetchGoogleWithRetry = async (apiUrl, fetchOpts = {}) => {
       const doFetch = (token) => fetch(apiUrl, {
         ...fetchOpts,
@@ -245,8 +282,17 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
 
         if (statusCode === 401 || statusCode === 403) {
           const reconnectUrl = `${workerUrl}/api/oauth/google/initiate?provider=gsc&returnUrl=${encodeURIComponent(url.pathname + url.search)}`;
+          // Differentiate between expired token and permission issues
+          const errorDetail = googleError ? (() => { try { return JSON.parse(googleError); } catch { return null; } })() : null;
+          const reason = errorDetail?.error?.message || '';
+          let userMessage;
+          if (statusCode === 403 && (reason.includes('forbidden') || reason.includes('permission'))) {
+            userMessage = 'Google Search Console denied access for your account. Make sure your Google account has at least one verified site in Search Console, and that you granted the required permissions during sign-in.';
+          } else {
+            userMessage = 'Your Google session has expired or permissions have changed. Please reconnect your account to continue.';
+          }
           return serveAuthGatePage(request, {
-            errorMessage: `Your Google session has expired or permissions have changed. Please reconnect your account to continue.`,
+            errorMessage: userMessage,
             reconnectUrl
           });
         }

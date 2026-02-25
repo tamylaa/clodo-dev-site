@@ -172,7 +172,17 @@ export class TokenManager {
 
       const now = Date.now();
       const timeToExpiry = tokenData.expiresAt - now;
-      const renewalThreshold = tokenData.expiresAt ? (tokenData.expiresAt - (tokenData.connectedAt ? Date.parse(tokenData.connectedAt) : 0)) * 0.1 : 360000; // 10% or 1 hour
+
+      // Calculate 10% of original token lifetime as renewal buffer.
+      // Clamp to [60s, 600s] to guard against:
+      //   - Missing connectedAt → fallback to (expiresAt - 1h) so lifetime ≈ 1h → threshold = 6min
+      //   - connectedAt = 0 or epoch mismatch → threshold would be astronomically large (Bug #3)
+      // Without the clamp, a threshold > token lifetime causes immediate infinite refresh loops.
+      /** @type {number} Raw threshold in ms before clamping */
+      const rawThreshold = tokenData.expiresAt
+        ? (tokenData.expiresAt - (tokenData.connectedAt ? Date.parse(tokenData.connectedAt) : tokenData.expiresAt - 3600000)) * 0.1
+        : 360000;
+      const renewalThreshold = Math.min(Math.max(rawThreshold, 60000), 600000);
 
       // Need to refresh if within 10% of original expiry window
       if (autoRefresh && timeToExpiry < renewalThreshold && oauthConfig) {

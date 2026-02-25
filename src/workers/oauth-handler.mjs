@@ -61,8 +61,19 @@ const AdminDisconnectBody = z.object({
 }).passthrough();
 
 /**
- * Main OAuth request handler
+ * Main OAuth request handler — router for all OAuth endpoints.
+ *
  * Routes: /api/oauth/*, /admin/oauth/*
+ *
+ * @param {Request} request                - Incoming HTTP request
+ * @param {Object} env                     - Cloudflare Worker env bindings
+ * @param {KVNamespace} env.KV_ANALYTICS   - Main KV namespace
+ * @param {KVNamespace} [env.KV_SESSIONS]  - Session KV (falls back to KV_ANALYTICS)
+ * @param {import('../tenancy/tenant-context.mjs').TenantContext} tenant
+ *   Site-scoped tenant context with OAuth config lookup methods
+ * @param {boolean} [isAdmin=false]        - Whether request is from admin route
+ * @param {import('hono').Context|null} [ctx=null] - Hono context (for waitUntil)
+ * @returns {Promise<Response>}
  */
 export async function handleOAuthRoutes(request, env, tenant, isAdmin = false, ctx = null) {
   const url = new URL(request.url);
@@ -148,7 +159,17 @@ export async function handleOAuthRoutes(request, env, tenant, isAdmin = false, c
 // ─────────────────────────────────────────────────────────────────────
 
 /**
- * Handler: Initiate OAuth flow
+ * Initiate the OAuth authorization code flow.
+ *
+ * For browser navigations (Accept: text/html), returns an HTML page with
+ * `<meta http-equiv="refresh">` auto-redirect to Google's consent screen,
+ * instead of raw JSON. This was Bug #4 — clicking the reconnect link in the
+ * browser showed a JSON blob instead of redirecting.
+ *
+ * @param {Request} request                - Incoming HTTP request
+ * @param {Object} env                     - Worker env bindings
+ * @param {import('../tenancy/tenant-context.mjs').TenantContext} tenant
+ * @returns {Promise<Response>} JSON `{authUrl, state}` or HTML auto-redirect
  */
 async function handleOAuthInitiate(request, env, tenant) {
   try {
@@ -173,6 +194,19 @@ async function handleOAuthInitiate(request, env, tenant) {
       console.warn('[OAuth] Audit logging failed:', logError.message);
     }
 
+    // If the request is a direct browser navigation (Accept: text/html),
+    // return an HTML page that auto-redirects to Google instead of raw JSON.
+    // This handles the case where a reconnect <a href> link is clicked directly.
+    const acceptHeader = request.headers.get('Accept') || '';
+    if (acceptHeader.includes('text/html') && !acceptHeader.includes('application/json')) {
+      const safeUrl = result.authUrl.replace(/"/g, '&quot;').replace(/</g, '&lt;');
+      const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta http-equiv="refresh" content="0;url=${safeUrl}"><title>Redirecting to Google…</title></head><body style="font-family:system-ui;background:#0c0f17;color:#e8ecf4;display:flex;align-items:center;justify-content:center;min-height:100vh;"><p>Redirecting to Google… <a href="${safeUrl}" style="color:#3b82f6;">Click here</a> if not redirected.</p></body></html>`;
+      return new Response(html, {
+        status: 200,
+        headers: { 'Content-Type': 'text/html; charset=utf-8' }
+      });
+    }
+
     return jsonSuccess(result);
   } catch (error) {
     console.error('[OAuth] Initiation error:', error.message);
@@ -181,7 +215,20 @@ async function handleOAuthInitiate(request, env, tenant) {
 }
 
 /**
- * Handler: Process OAuth callback
+ * Process the OAuth callback from Google after user consent.
+ *
+ * Key safety checks:
+ * 1. If `result.userId` is null/"Connected" (email extraction failed),
+ *    returns an explicit error instead of silently creating a broken session (Bug #5).
+ * 2. Copies encrypted token bundle to user-scoped KV key
+ *    (`user:{email}:oauth:{provider}:tokens`) for per-user isolation.
+ * 3. Creates session cookie + optional remember-me cookie.
+ *
+ * @param {Request} request                - Incoming HTTP request (contains ?code=&state=)
+ * @param {Object} env                     - Worker env bindings
+ * @param {import('../tenancy/tenant-context.mjs').TenantContext} tenant
+ * @param {import('hono').Context|null} [ctx=null] - Hono context
+ * @returns {Promise<Response>} Success HTML/JSON with Set-Cookie, or error response
  */
 async function handleOAuthCallback(request, env, tenant, ctx = null) {
   try {
@@ -282,7 +329,25 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
     let cookieHeader = null;
     let rememberCookieHeader = null;
     const email = result.userId && result.userId !== 'Connected' ? result.userId : null;
-    if (email) {
+    if (!email) {
+      // Email extraction from ID token failed — this means the session and
+      // user-scoped tokens cannot be created. Rather than silently showing
+      // "success" and then failing at cockpit load, show a clear error.
+      console.error(`[OAuth] Email extraction failed. userId=${result.userId}, provider=${result.provider}`);
+      const errorResp = formatOAuthErrorResponse(
+        { code: 'email_extraction_failed', message: 'Could not retrieve your email from Google. Please try connecting again — ensure you grant email permission when prompted.' },
+        { format: preferJson ? 'json' : 'html', status: 400 }
+      );
+      if (preferJson) {
+        return jsonSuccess(errorResp.json, 400);
+      }
+      return new Response(errorResp.html, {
+        status: errorResp.status,
+        headers: { 'Content-Type': 'text/html; charset=utf-8' }
+      });
+    }
+    // email is guaranteed non-null beyond this point
+    {
       try {
         // Write user-scoped tokens directly from in-memory bundle.
         // Previously this re-read from KV, which could return stale/revoked

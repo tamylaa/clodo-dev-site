@@ -44,8 +44,11 @@ export function serveAuthGatePage(request, options = {}) {
     return serveWelcomeBackPage(workerUrl, rememberedEmail);
   }
 
+  // Reconnect button uses JS fetch() + redirect instead of <a href> to avoid
+  // browser navigating to the JSON initiate endpoint directly (Bug #4).
+  // The onclick handler fetches the authUrl from JSON and redirects via JS.
   const reconnectBtn = reconnectUrl
-    ? ` <a href="${escapeHtml(reconnectUrl)}" style="display:inline-block;margin-top:10px;padding:8px 20px;background:var(--accent);color:#fff;border-radius:var(--radius-md);font-size:var(--text-sm);font-weight:600;text-decoration:none;">Reconnect Google Account</a>`
+    ? ` <button onclick="reconnectOAuth(this)" data-url="${escapeHtml(reconnectUrl)}" style="display:inline-block;margin-top:10px;padding:8px 20px;background:var(--accent);color:#fff;border-radius:var(--radius-md);font-size:var(--text-sm);font-weight:600;text-decoration:none;cursor:pointer;border:none;font-family:var(--font);">Reconnect Google Account</button>`
     : '';
   const errorHtml = errorMessage
     ? `<div class="error-msg">${escapeHtml(errorMessage)}${reconnectBtn}</div>`
@@ -434,6 +437,30 @@ export function serveAuthGatePage(request, options = {}) {
   </div>
 
   <script>
+    async function reconnectOAuth(btn) {
+      btn.disabled = true;
+      btn.textContent = 'Reconnecting…';
+      try {
+        var resp = await fetch(btn.dataset.url);
+        if (!resp.ok) throw new Error('Failed to start reconnect');
+        var data = await resp.json();
+        if (data.authUrl) {
+          window.location.href = data.authUrl;
+        } else {
+          throw new Error('No auth URL received');
+        }
+      } catch (e) {
+        // Fallback: try popup-based OAuth
+        try {
+          startOAuth();
+        } catch (e2) {
+          alert('Reconnect failed: ' + e.message + '. Please refresh the page and try again.');
+          btn.disabled = false;
+          btn.textContent = 'Reconnect Google Account';
+        }
+      }
+    }
+
     function toggleEntForm() {
       document.getElementById('ent-form').classList.toggle('show');
     }

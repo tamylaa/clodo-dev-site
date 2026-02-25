@@ -425,6 +425,12 @@ app.get('/admin/users', handleAdminUsers);
 // ── Admin Enrichment Trigger (/admin/enrich) ─────────────────────────────
 app.post('/admin/enrich', handleAdminEnrich);
 
+// ── Admin index (/admin) — redirect to legacy dashboard ─────────────────
+app.get('/admin', async (c) => {
+  const { handleLegacyDashboard } = await import('./admin-routes.mjs');
+  return handleLegacyDashboard(c.req.raw, c.env);
+});
+
 app.all('/admin/*', async (c) => {
   // Skip if already handled by /admin/oauth/* or /admin/errors* or /admin/users or /admin/enrich
   const pathname = new URL(c.req.url).pathname;
