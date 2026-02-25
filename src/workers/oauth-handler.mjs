@@ -18,6 +18,7 @@ import { logJourneyEvent, JOURNEY_EVENTS } from './journey-tracker.mjs';
 import { z } from 'zod';
 import { TTL } from '../config/ttl.mjs';
 import { GSC_API, PAGESPEED_API } from '../config/api-constants.mjs';
+import { jsonResp as _sharedJsonResp, jsonResponse as _sharedJsonResponse } from '../utils/api-envelope.mjs';
 
 // ── Helpers: extract structured recs from AI text (mirrors admin-enrichment) ─
 function _extractRecommendations(text) {
@@ -202,7 +203,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
           action: 'error',
           errorMessage: `${error}: ${errorDescription}`
         });
-      } catch {}
+      } catch (e) { console.warn('[OAuth] Non-critical error:', e.message || e); }
 
       const errorResp = formatOAuthErrorResponse(
         { code: error, message: errorDescription || 'User denied access' },
@@ -243,7 +244,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
           action: 'error',
           errorMessage: result.error
         });
-      } catch {}
+      } catch (e) { console.warn('[OAuth] Non-critical error:', e.message || e); }
 
       const errorResp = formatOAuthErrorResponse(
         { code: result.error, message: result.errorDescription },
@@ -268,7 +269,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
         userId: result.userId,
         statusCode: 200
       });
-    } catch {}
+    } catch (e) { console.warn('[OAuth] Non-critical error:', e.message || e); }
 
     const response = formatOAuthSuccessResponse(result, { format: preferJson ? 'json' : 'html' });
 
@@ -359,8 +360,8 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
           const sub = await getSubscription(env, email);
           // First connect = subscription was just auto-created (trial, recent)
           isFirstConnect = !sub || (sub.plan === 'trial' && sub.trialUsed === false);
-        } catch {
-          // If subscription check fails, skip enrichment — not critical
+        } catch (e) {
+          console.warn('[OAuth] Non-critical error:', e.message || e);
         }
         if (isFirstConnect) {
           ctx.waitUntil((async () => {
@@ -494,7 +495,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
         action: 'error',
         errorMessage: error.message
       });
-    } catch {}
+    } catch (e) { console.warn('[OAuth] Non-critical error:', e.message || e); }
 
     const preferJson = 
       request.headers.get('X-Requested-With') === 'XMLHttpRequest' ||
@@ -549,7 +550,7 @@ async function handleOAuthDisconnect(request, env, tenant) {
       const raw = await request.json();
       const parsed = OAuthProviderBody.safeParse(raw);
       body = parsed.success ? parsed.data : {};
-    } catch {}
+    } catch (e) { console.warn('[OAuth] Non-critical error:', e.message || e); }
 
     const provider = body.provider || 'gsc';
 
@@ -561,12 +562,12 @@ async function handleOAuthDisconnect(request, env, tenant) {
       // Disconnect user-scoped tokens
       const userTenant = { ...tenant, siteId: userSiteId(sessionUser.email) };
       const userOauth = new OAuthIntegration(env, userTenant);
-      try { await userOauth.disconnect(provider); } catch {}
+      try { await userOauth.disconnect(provider); } catch (e) { console.warn('[OAuth] Non-critical error:', e.message || e); }
 
       // Destroy session
       try {
         clearCookieHeader = await destroySession(request, env);
-      } catch {}
+      } catch (e) { console.warn('[OAuth] Non-critical error:', e.message || e); }
     }
 
     // Also disconnect site-scoped tokens (backwards compat / admin)
@@ -581,7 +582,7 @@ async function handleOAuthDisconnect(request, env, tenant) {
         provider,
         statusCode: 200
       });
-    } catch {}
+    } catch (e) { console.warn('[OAuth] Non-critical error:', e.message || e); }
 
     const resp = jsonSuccess({ success: true, ...result });
     // Clear both session AND remember cookie on full disconnect
@@ -823,7 +824,7 @@ async function handleOAuthDiagnosticsEndpoint(request, env, tenant) {
           const raw = await request.json();
           const parsed = OAuthProviderBody.safeParse(raw);
           body = parsed.success ? parsed.data : {};
-        } catch {}
+        } catch (e) { console.warn('[OAuth] Non-critical error:', e.message || e); }
         const provider = body.provider || 'gsc';
         const result = await diagnostics.forceTokenRefresh(provider);
         return jsonSuccess(result);
@@ -835,7 +836,7 @@ async function handleOAuthDiagnosticsEndpoint(request, env, tenant) {
           const raw = await request.json();
           const parsed = AdminDisconnectBody.safeParse(raw);
           body = parsed.success ? parsed.data : {};
-        } catch {}
+        } catch (e) { console.warn('[OAuth] Non-critical error:', e.message || e); }
         const provider = body.provider || 'gsc';
         const reason = body.reason || 'admin-disconnect';
         const result = await diagnostics.adminDisconnect(provider, reason);
@@ -855,21 +856,9 @@ async function handleOAuthDiagnosticsEndpoint(request, env, tenant) {
 // ─────────────────────────────────────────────────────────────────────
 
 function jsonSuccess(data, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      'Content-Type': 'application/json',
-      'Cache-Control': 'no-cache, no-store, must-revalidate'
-    }
-  });
+  return _sharedJsonResponse(data, { status });
 }
 
-function jsonError(message, status = 500, request) {
-  return new Response(JSON.stringify({ error: message }), {
-    status,
-    headers: {
-      'Content-Type': 'application/json',
-      'Cache-Control': 'no-cache, no-store, must-revalidate'
-    }
-  });
+function jsonError(message, status = 500, _request) {
+  return _sharedJsonResponse({ error: message }, { status });
 }

@@ -36,6 +36,7 @@ import {
 
 import { TokenManager } from './token-manager.mjs';
 import { TTL } from '../config/ttl.mjs';
+import { jsonResponse } from '../utils/api-envelope.mjs';
 
 // ─── OAuth Initiation ───────────────────────────────────────────────────────
 
@@ -452,16 +453,7 @@ function escapeHtml(text) {
 
 // ─── Response Helpers ───────────────────────────────────────────────────────
 
-function jsonResponse(data, options = {}) {
-  const status = options.status || 200;
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      'Content-Type': 'application/json',
-      'Cache-Control': 'no-cache, no-store, must-revalidate'
-    }
-  });
-}
+// jsonResponse imported from ../utils/api-envelope.mjs
 
 function htmlResponse(html, status = 200) {
   return new Response(html, {

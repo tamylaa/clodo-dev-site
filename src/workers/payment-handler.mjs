@@ -34,6 +34,12 @@ import {
 import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
 import { PAYMENT_URLS } from '../config/api-constants.mjs';
 import { buildBillingPage } from './billing-page-template.mjs';
+import { jsonResp } from '../utils/api-envelope.mjs';
+import { getCircuitBreaker, CircuitOpenError } from '../utils/circuit-breaker.mjs';
+
+// Circuit breakers for payment gateways — prevents cascade failures during outages
+const razorpayBreaker = getCircuitBreaker('razorpay-api', { threshold: 3, resetTimeoutMs: 60000 });
+const stripeBreaker   = getCircuitBreaker('stripe-api',   { threshold: 3, resetTimeoutMs: 60000 });
 
 // ── Webhook payload validation schemas ────────────────────────────────────
 const RazorpayNotesSchema = z.object({
@@ -74,7 +80,7 @@ async function createRazorpayOrder(env, { email, purchaseType, itemId, period, a
   const auth = btoa(`${keyId}:${keySecret}`);
   const receipt = `${purchaseType}_${Date.now().toString(36)}`;
 
-  const resp = await fetch(`${PAYMENT_URLS.RAZORPAY_API}/orders`, {
+  const resp = await razorpayBreaker.execute(() => fetch(`${PAYMENT_URLS.RAZORPAY_API}/orders`, {
     method: 'POST',
     headers: { 'Authorization': `Basic ${auth}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -92,7 +98,7 @@ async function createRazorpayOrder(env, { email, purchaseType, itemId, period, a
         source: 'visibility-cockpit',
       },
     }),
-  });
+  }));
 
   if (!resp.ok) {
     const err = await resp.json().catch(() => ({}));
@@ -213,11 +219,11 @@ async function createStripeCheckout(env, { email, amount, currency, name, descri
     ...Object.entries(metadata).map(([k, v]) => `metadata[${k}]=${encodeURIComponent(v)}`),
   ].join('&');
 
-  const resp = await fetch(`${PAYMENT_URLS.STRIPE_API}/checkout/sessions`, {
+  const resp = await stripeBreaker.execute(() => fetch(`${PAYMENT_URLS.STRIPE_API}/checkout/sessions`, {
     method: 'POST',
     headers: { 'Authorization': `Bearer ${stripeKey}`, 'Content-Type': 'application/x-www-form-urlencoded' },
     body,
-  });
+  }));
 
   if (!resp.ok) {
     const err = await resp.json().catch(() => ({}));
@@ -713,6 +719,10 @@ async function handleCheckout(request, env, tenant) {
       return jsonResp({ gateway: 'stripe', checkoutUrl: session.url, sessionId: session.id });
     }
   } catch (error) {
+    if (error instanceof CircuitOpenError) {
+      console.warn('[Checkout] Payment gateway circuit open:', error.circuitName);
+      return jsonResp({ error: 'Payment service temporarily unavailable. Please try again in a minute.' }, 503);
+    }
     console.error('[Checkout] Error:', error);
     return jsonResp({ error: error.message }, 500);
   }
@@ -763,11 +773,11 @@ async function handlePortal(request, env, tenant) {
   if (!stripeKey) return jsonResp({ error: 'Stripe not configured' }, 500);
 
   const returnUrl = `${new URL(request.url).origin}/my/billing`;
-  const resp = await fetch(`${PAYMENT_URLS.STRIPE_API}/billing_portal/sessions`, {
+  const resp = await stripeBreaker.execute(() => fetch(`${PAYMENT_URLS.STRIPE_API}/billing_portal/sessions`, {
     method: 'POST',
     headers: { 'Authorization': `Bearer ${stripeKey}`, 'Content-Type': 'application/x-www-form-urlencoded' },
     body: `customer=${sub.customerId}&return_url=${encodeURIComponent(returnUrl)}`,
-  });
+  }));
 
   if (!resp.ok) { const e = await resp.json().catch(() => ({})); return jsonResp({ error: e?.error?.message || 'Portal creation failed' }, 500); }
   const data = await resp.json();
@@ -885,9 +895,7 @@ function constantTimeEqual(a, b) {
   return mismatch === 0;
 }
 
-function jsonResp(data, status = 200) {
-  return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
-}
+// jsonResp imported from ../utils/api-envelope.mjs
 
 function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 

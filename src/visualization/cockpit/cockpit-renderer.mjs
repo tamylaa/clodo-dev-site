@@ -27,7 +27,8 @@ import { mergeContentWithPerformance } from '../../extractors/content-analyzer.m
 import { computeDataDrivenInsights } from '../insight-engine.mjs';
 import { buildCockpitHTML, streamCockpitHTML } from './cockpit-html-refactored.mjs';
 import { PLATFORM_DEFAULTS } from '../../config/brand.mjs';
-import { t as defaultT } from '../../i18n/index.mjs';
+// i18n: identity fallback — module exists but has <5% adoption; no strings are actually translated yet
+const defaultT = (key) => key;
 
 // Domain-specific computation modules
 import { rankPriorities } from './utils/ranking-engine.mjs';

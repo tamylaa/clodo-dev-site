@@ -2,18 +2,18 @@
  * i18n Entry Point — Auto-registers the English locale and provides
  * a ready-to-use translator factory for edge SSR.
  *
- * Usage:
- *   import { t, getTranslator } from '../i18n/index.mjs';
+ * ⚠️  DEPRECATION NOTICE (2026-02-25):
+ * This module is currently UNUSED in production. Zero production files
+ * import from it. The framework is well-built but the product is
+ * English-only with ~7,345 hardcoded strings across 200 source files.
+ * Full i18n adoption would require 40-60hrs of tedious string extraction
+ * with high regression risk and near-zero ROI for an English-market product.
  *
- *   // Default English translator (immediate use, no request needed)
- *   t('pulse.healthScore');  // "Health Score"
- *   t('common.days', { count: 3 });  // "3 days"
- *
- *   // Request-aware translator (detects locale from Accept-Language / CF headers)
- *   const t = getTranslator(request);
- *   t('billing.currentPlan');
+ * Recommendation: Do not invest in i18n until multilingual becomes a
+ * real user request. If needed, this module can be re-activated in ~2hrs.
  *
  * @module i18n/index
+ * @deprecated Not actively used — English-only product for now
  */
 
 import { registerLocale, createTranslator, detectLocale } from './i18n.mjs';

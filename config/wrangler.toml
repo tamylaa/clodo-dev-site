@@ -13,7 +13,7 @@ id = "584cbdd8c1e247f7bef07a7e4f6545bc"
 
 [[kv_namespaces]]
 binding = "KV_CACHE"
-id = "584cbdd8c1e247f7bef07a7e4f6545bc"
+id = "584cbdd8c1e247f7bef07a7e4f6545bc"  # Same namespace as KV_ANALYTICS (intentional alias for semantic clarity)
 
 [[kv_namespaces]]
 binding = "KV_NOTIFICATIONS"
@@ -66,7 +66,8 @@ NOTIFY_WHATSAPP = "false"
 NOTIFY_SLACK = "false"
 EMAIL_PROVIDER = "brevo"
 SITE_URL = "sc-domain:clodo.dev"
-PAGESPEED_API_KEY = "AIzaSyBhb-Cb-QEMsYDxcPOJA4vokkxBJWjHA34"
+# PAGESPEED_API_KEY — moved to `wrangler secret put PAGESPEED_API_KEY`
+# Never commit API keys to source control.
 # AI Engine connection (set via `wrangler secret put AI_ENGINE_TOKEN`)
 # URL: set to your deployed ai-engine worker URL
 AI_ENGINE_URL = "https://ai-engine.wetechfounders.workers.dev"

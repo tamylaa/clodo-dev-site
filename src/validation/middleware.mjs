@@ -79,9 +79,7 @@ export function validateKVRead(value, schema, key = 'unknown') {
   } catch (err) {
     if (err instanceof z.ZodError) {
       const errors = err.errors.map((e) => `${e.path.join('.')}: ${e.message}`);
-      console.error(`[Validation] KV read failed for key "${key}":`);
-      console.error(errors.join('; '));
-      console.debug(`Value was:`, JSON.stringify(value).slice(0, 200));
+      console.warn(`[Validation] KV data shape mismatch for key "${key}":`, errors.join('; '));
       throw new Error(
         `KV data corruption for key "${key}": ${errors.join('; ')}`
       );

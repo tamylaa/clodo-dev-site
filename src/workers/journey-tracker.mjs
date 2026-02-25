@@ -46,7 +46,7 @@ export async function logJourneyEvent(env, email, event, metadata = {}) {
     try {
       const raw = await env.KV_ANALYTICS.get(userKey, 'json');
       if (Array.isArray(raw)) userEvents = raw;
-    } catch {}
+    } catch (e) { console.warn('[Journey] Non-critical error:', e.message || e); }
     userEvents.push(entry);
     if (userEvents.length > MAX_USER_EVENTS) {
       userEvents = userEvents.slice(-MAX_USER_EVENTS);
@@ -61,7 +61,7 @@ export async function logJourneyEvent(env, email, event, metadata = {}) {
     try {
       const raw = await env.KV_ANALYTICS.get(globalKey, 'json');
       if (Array.isArray(raw)) globalEvents = raw;
-    } catch {}
+    } catch (e) { console.warn('[Journey] Non-critical error:', e.message || e); }
     globalEvents.push(entry);
     if (globalEvents.length > MAX_GLOBAL_EVENTS) {
       globalEvents = globalEvents.slice(-MAX_GLOBAL_EVENTS);

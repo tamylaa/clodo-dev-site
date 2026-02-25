@@ -193,3 +193,50 @@ function corsHeaders(request) {
     'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-API-Key',
   };
 }
+
+
+// ── Legacy JSON Response Helpers ────────────────────────────────────────
+// Drop-in replacements for the 6+ duplicate `jsonResp` / `jsonResponse`
+// functions that were copy-pasted across route files.
+
+/**
+ * Simple JSON response — replaces the legacy `jsonResp(data, status)` pattern.
+ * Use this for legacy routes that return raw JSON (no envelope).
+ * New endpoints should prefer `apiOk` / `apiError` instead.
+ *
+ * @param {unknown} data       — Payload to JSON-serialize
+ * @param {number}  [status=200] — HTTP status code
+ * @param {Record<string, string>} [extraHeaders] — Additional headers to merge
+ * @returns {Response}
+ */
+export function jsonResp(data, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json',
+      ...extraHeaders,
+    },
+  });
+}
+
+/**
+ * JSON response with options object — replaces the legacy `jsonResponse(data, { status })` pattern.
+ * Adds `Cache-Control: no-cache, no-store, must-revalidate` by default (matching legacy oauth/admin behavior).
+ *
+ * @param {unknown}  data           — Payload to JSON-serialize
+ * @param {object}   [options]
+ * @param {number}   [options.status=200] — HTTP status code
+ * @param {Record<string, string>} [options.headers] — Extra headers to merge
+ * @returns {Response}
+ */
+export function jsonResponse(data, options = {}) {
+  const status = options.status || 200;
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-cache, no-store, must-revalidate',
+      ...(options.headers || {}),
+    },
+  });
+}

@@ -8,6 +8,7 @@
 import { createActionTracker } from '../ai/action-tracker.mjs';
 import { z } from 'zod';
 import { TTL } from '../config/ttl.mjs';
+import { jsonResp as _sharedJsonResp } from '../utils/api-envelope.mjs';
 
 // ── Request body schemas ─────────────────────────────────────────────────
 const ActionViewBody = z.object({ contact: z.string().default('unknown') }).passthrough();
@@ -36,7 +37,7 @@ function validateBody(raw, schema) {
 }
 
 function jsonResp(data, status = 200) {
-  return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+  return _sharedJsonResp(data, status);
 }
 
 /** Extract a plain string from an AI rewrite field that may be a nested object */
@@ -268,14 +269,6 @@ export async function handleActionRoutes(request, env, tenant = null) {
       const raw = await safeJsonParse(request);
       const { data: body, error } = validateBody(raw ?? {}, ActionCompleteBody);
       if (error) return error;
-      // DEBUG: verify the actionTracker shape at runtime
-      try {
-        console.log('ActionTracker keys:', Object.keys(actionTracker));
-        console.log('markActionCompleted typeof:', typeof actionTracker.markActionCompleted);
-      } catch (e) {
-        console.log('Failed to inspect actionTracker:', e);
-      }
-
       await actionTracker.markActionCompleted(recId, body.notes || '', body.completedAt);
 
       // Phase 5: capture granular baseline for impact attribution
@@ -912,13 +905,7 @@ export async function handleAIRoutes(request, env, tenant = null) {
   const _kvGet = tenant ? (k, t) => tenant.kvGet(k, t) : (k, t) => env.KV_ANALYTICS.get(k, t);
   const _kvPut = tenant ? (k, v, o) => tenant.kvPut(k, v, o) : (k, v, o) => env.KV_ANALYTICS.put(k, v, o);
 
-  const jsonResp = (data, status = 200) => new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      'Content-Type': 'application/json',
-      'Cache-Control': 'no-store'
-    }
-  });
+  const jsonResp = (data, status = 200) => _sharedJsonResp(data, status, { 'Cache-Control': 'no-store' });
 
   try {
     const { createAiEngineClient } = await import('../ai/ai-engine-client.mjs');
@@ -1022,18 +1009,11 @@ export async function handleAIRoutes(request, env, tenant = null) {
       const consolidatedData = await _kvGet('latest-consolidated', 'json') || {};
       const result = await orchestrator.runContentRewrites(consolidatedData);
 
-      console.log('[API] Generate rewrites result:', result ? 'success' : 'failed');
-
       // Try to fetch the stored, normalized rewrites from KV (has original values properly set)
       let rewrites = [];
       if (result) {
         const stored = await _kvGet('latest-content-rewrites', 'json');
-        console.log('[API] Stored from KV:', stored ? 'found' : 'not found');
-        if (stored?.rewrites?.[0]) {
-          console.log('[API] First stored rewrite:', stored.rewrites[0]);
-        }
         rewrites = normalizeRewrites(stored?.rewrites || [], stored?.pages || []);
-        console.log('[API] After normalization, first rewrite:', rewrites[0]);
       }
 
       // Success only if both generation AND storage succeeded

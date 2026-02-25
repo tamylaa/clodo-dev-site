@@ -12,6 +12,7 @@ import { createAnalyticsConfigManager } from '../ai/config-manager.mjs';
 import { parseContactsFromEnv } from '../notifications/index.js';
 import { TTL } from '../config/ttl.mjs';
 import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { jsonResp as _sharedJsonResp } from '../utils/api-envelope.mjs';
 
 const _BRAND_HOST = new URL(PLATFORM_DEFAULTS.siteUrl).hostname;
 
@@ -847,9 +848,7 @@ export async function handleDashboardActions(request, env, ctx) {
       const { AiEngineClient } = await import('../ai/ai-engine-client.mjs');
       const client = new AiEngineClient(env);
 
-      const jsonResp = (data, status = 200) => new Response(JSON.stringify(data), {
-        status, headers: { 'Content-Type': 'application/json' }
-      });
+      const jsonResp = (data, status = 200) => _sharedJsonResp(data, status);
 
       try {
         // POST /dashboard/ai-check — availability + capabilities

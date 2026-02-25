@@ -229,7 +229,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       if (!sitesResp.ok) {
         const statusCode = sitesResp.status;
         let googleError = '';
-        try { googleError = await sitesResp.text(); } catch {}
+        try { googleError = await sitesResp.text(); } catch (e) { console.warn('[UserCockpit] Non-critical error:', e.message || e); }
         console.error(`[UserCockpit] Sites API error ${statusCode}:`, googleError);
 
         if (statusCode === 401 || statusCode === 403) {
@@ -449,7 +449,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
                 if (batch) platformRecommendationBatches.push(batch);
               }
             }
-          } catch {}
+          } catch (e) { console.warn('[UserCockpit] Non-critical error:', e.message || e); }
         }
 
         // Normalize content rewrites (same as loadLatestAnalyticsData)
@@ -486,8 +486,8 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       try {
         const { getEffectivenessSummary } = await import('../feedback/impact-tracker.mjs');
         impactData = await getEffectivenessSummary(env, { days: 90 });
-      } catch {
-        // impactData remains null — non-critical
+      } catch (e) {
+        console.warn('[UserCockpit] Non-critical error:', e.message || e);
       }
     }
 
@@ -547,7 +547,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     try {
       const raw = await env.KV_ANALYTICS.get(`user-settings:${tenant.siteId}:${userEmail}`, 'json');
       if (raw) userSettings = raw;
-    } catch {}
+    } catch (e) { console.warn('[UserCockpit] Non-critical error:', e.message || e); }
 
     const setupBanner = buildSetupStatusBanner(workerUrl, siteUrl, userEmail, {
       gsc: true,

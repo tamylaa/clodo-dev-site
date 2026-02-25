@@ -14,6 +14,7 @@
 import { OAuthAuditLogger } from './audit-logger.mjs';
 import { OAuthMultiAppManager } from './multi-app-manager.mjs';
 import { TokenManager } from './token-manager.mjs';
+import { jsonResponse } from '../utils/api-envelope.mjs';
 
 // ─── OAuth Diagnostics ──────────────────────────────────────────────────────
 
@@ -399,14 +400,6 @@ export async function handleOAuthDiagnosticsRequest(request, env, tenant) {
   }
 }
 
-function jsonResponse(data, options = {}) {
-  return new Response(JSON.stringify(data), {
-    status: options.status || 200,
-    headers: {
-      'Content-Type': 'application/json',
-      'Cache-Control': 'no-cache, no-store, must-revalidate'
-    }
-  });
-}
+// jsonResponse imported from ../utils/api-envelope.mjs
 
 export default OAuthDiagnostics;

@@ -12,7 +12,7 @@
  */
 
 import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
-import { t } from '../i18n/index.mjs';
+// i18n import removed — no translated strings in this file
 
 /**
  * Escape HTML entities for safe interpolation.
