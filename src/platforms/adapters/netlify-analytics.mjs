@@ -19,8 +19,12 @@
  */
 
 import { PlatformAdapter } from '../adapter-base.mjs';
+import { EXTERNAL_URLS } from '../../config/api-constants.mjs';
+import {
+  isAiAgentSource, isSocialSource, isSearchEngineSource,
+} from '../agent-patterns.mjs';
 
-const NETLIFY_API_BASE = 'https://api.netlify.com/api/v1';
+const NETLIFY_API_BASE = EXTERNAL_URLS.NETLIFY_API_BASE;
 
 export class NetlifyAnalyticsAdapter extends PlatformAdapter {
   static id = 'netlify';
@@ -272,26 +276,13 @@ function _categorizeSource(source) {
   if (!source || source === '(direct)' || source === 'direct') return 'direct';
 
   // ── AI / Agent referrers ────────────────────────────────────────
-  const aiPatterns = [
-    'chatgpt', 'openai', 'chat.openai',
-    'perplexity', 'claude', 'anthropic',
-    'bard.google', 'gemini.google', 'gemini',
-    'copilot.microsoft', 'bing-copilot',
-    'you.com', 'phind', 'poe.com',
-    'searchgpt', 'kagi', 'brave',
-    'andi.search', 'arc-search',
-    'meta.ai', 'pi.ai', 'huggingchat',
-  ];
-  if (aiPatterns.some(p => source.includes(p))) return 'aiAgent';
+  if (isAiAgentSource(source)) return 'aiAgent';
 
   // ── Search engines (organic) ────────────────────────────────────
-  if (source.includes('google.') || source.includes('bing.com') ||
-      source.includes('yahoo.') || source.includes('duckduckgo') ||
-      source.includes('baidu.')) return 'organic';
+  if (isSearchEngineSource(source)) return 'organic';
 
   // ── Social media ────────────────────────────────────────────────
-  const socialPatterns = ['facebook', 'twitter', 'x.com', 'linkedin', 'reddit', 'instagram', 'tiktok', 'youtube', 'pinterest', 'threads'];
-  if (socialPatterns.some(p => source.includes(p))) return 'social';
+  if (isSocialSource(source)) return 'social';
 
   return 'referral';
 }

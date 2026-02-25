@@ -16,8 +16,13 @@
  */
 
 import { PlatformAdapter } from '../adapter-base.mjs';
+import { EXTERNAL_URLS } from '../../config/api-constants.mjs';
+import {
+  isAiAgentSource, isSocialSource,
+  AI_MEDIUM_VALUES,
+} from '../agent-patterns.mjs';
 
-const GA4_API_BASE = 'https://analyticsdata.googleapis.com/v1beta';
+const GA4_API_BASE = EXTERNAL_URLS.GA4_API_BASE;
 
 export class FirebaseGA4Adapter extends PlatformAdapter {
   static id = 'firebase';
@@ -385,28 +390,8 @@ function _classifyTrafficSources(sources) {
  */
 function _categorizeSource(source, medium) {
   // ── AI / Agent traffic (the key insight — GSC misses these) ─────
-  const aiSources = [
-    'chatgpt', 'openai', 'chat.openai',
-    'perplexity', 'perplexity.ai',
-    'claude', 'anthropic',
-    'bard', 'bard.google', 'gemini', 'gemini.google',
-    'copilot', 'copilot.microsoft', 'bing-copilot',
-    'you.com', 'you',
-    'phind', 'phind.com',
-    'poe', 'poe.com',
-    'writesonic', 'jasper', 'jasper.ai',
-    'searchgpt',
-    'kagi', 'kagi.com',
-    'brave-search', 'brave',
-    'neeva',
-    'andi', 'andi.search',
-    'arc-search',
-    'meta.ai',
-    'pi.ai',
-    'huggingchat',
-  ];
-  if (aiSources.some(ai => source.includes(ai))) return 'aiAgent';
-  if (medium === 'ai' || medium === 'chatbot' || medium === 'assistant') return 'aiAgent';
+  if (isAiAgentSource(source)) return 'aiAgent';
+  if (AI_MEDIUM_VALUES.includes(medium)) return 'aiAgent';
 
   // ── Standard categories ─────────────────────────────────────────
   if (medium === 'organic' || medium === 'organic-search') return 'organic';
@@ -415,8 +400,7 @@ function _categorizeSource(source, medium) {
   if (medium === 'email' || medium === 'newsletter') return 'email';
 
   // Social
-  const socialSources = ['facebook', 'twitter', 'x.com', 'linkedin', 'reddit', 'instagram', 'tiktok', 'youtube', 'pinterest', 'threads'];
-  if (socialSources.some(s => source.includes(s)) || medium === 'social') return 'social';
+  if (isSocialSource(source) || medium === 'social') return 'social';
 
   if (medium === 'referral') return 'referral';
 

@@ -18,6 +18,7 @@
 const PLATFORM_CATALOG = {
   gsc: {
     id: 'gsc',
+    i18nPrefix: 'platform.gsc',
     displayName: 'Google Search Console',
     icon: '🔍',
     authType: 'oauth',
@@ -32,6 +33,7 @@ const PLATFORM_CATALOG = {
   },
   cloudflare: {
     id: 'cloudflare',
+    i18nPrefix: 'platform.cloudflare',
     displayName: 'Cloudflare Analytics',
     icon: '☁️',
     authType: 'api-key',
@@ -49,6 +51,7 @@ const PLATFORM_CATALOG = {
   },
   bing: {
     id: 'bing',
+    i18nPrefix: 'platform.bing',
     displayName: 'Bing Webmaster Tools',
     icon: '🅱️',
     authType: 'api-key',
@@ -65,6 +68,7 @@ const PLATFORM_CATALOG = {
   },
   pagespeed: {
     id: 'pagespeed',
+    i18nPrefix: 'platform.pagespeed',
     displayName: 'PageSpeed Insights',
     icon: '⚡',
     authType: 'api-key',
@@ -81,6 +85,7 @@ const PLATFORM_CATALOG = {
   },
   firebase: {
     id: 'firebase',
+    i18nPrefix: 'platform.firebase',
     displayName: 'Firebase / GA4',
     icon: '🔥',
     authType: 'oauth',
@@ -98,6 +103,7 @@ const PLATFORM_CATALOG = {
   },
   vercel: {
     id: 'vercel',
+    i18nPrefix: 'platform.vercel',
     displayName: 'Vercel Analytics',
     icon: '▲',
     authType: 'api-key',
@@ -116,6 +122,7 @@ const PLATFORM_CATALOG = {
   },
   netlify: {
     id: 'netlify',
+    i18nPrefix: 'platform.netlify',
     displayName: 'Netlify Analytics',
     icon: '◆',
     authType: 'api-key',
@@ -362,6 +369,38 @@ function _wrapLegacyExtractor(platformId, extractFn) {
     },
     checkCredentials: () => ({ ready: true, missing: [] }),
   };
+}
+
+/**
+ * Resolve a platform's user-facing strings via an i18n translator.
+ * Falls back to the English defaults baked into PLATFORM_CATALOG.
+ *
+ * @param {Object} platform — A catalog entry from PLATFORM_CATALOG
+ * @param {Function} t — i18n translator: t(key) → string | undefined
+ * @returns {Object} — Shallow copy with resolved displayName, description, settingsFields
+ */
+export function resolveI18nPlatform(platform, t) {
+  if (!t || !platform?.i18nPrefix) return platform;
+
+  const prefix = platform.i18nPrefix;
+  const resolved = { ...platform };
+
+  resolved.displayName = t(`${prefix}.displayName`) || platform.displayName;
+  resolved.description = t(`${prefix}.description`) || platform.description;
+
+  if (platform.settingsFields?.length) {
+    resolved.settingsFields = platform.settingsFields.map(field => {
+      const fKey = field.key.replace(/^(cloudflare|bing|vercel|netlify|ga4|pageSpeed)/, '');
+      const fieldId = fKey.charAt(0).toLowerCase() + fKey.slice(1) || field.key;
+      return {
+        ...field,
+        label: t(`${prefix}.field.${fieldId}.label`) || field.label,
+        help:  t(`${prefix}.field.${fieldId}.help`)  || field.help,
+      };
+    });
+  }
+
+  return resolved;
 }
 
 export { PLATFORM_CATALOG };

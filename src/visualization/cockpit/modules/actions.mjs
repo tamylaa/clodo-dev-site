@@ -6,6 +6,35 @@
 export function getActionsModule() {
   return `
   // ══════════════════════════════════════════════════════════════
+  // ACTION STRING CATALOG (i18n-ready: swap this object for locale)
+  // ══════════════════════════════════════════════════════════════
+  var ACTION_STRINGS = {
+    priorityNotFound:      'Priority not found',
+    whyThisMatters:        'Why this matters:',
+    defOfDone:             '\\ud83c\\udfc1 Definition of Done',
+    outcomeDefault:        'Complete this task to improve your search visibility and drive more organic traffic.',
+    pageSaveFailed:        '\\u26a0\\ufe0f Page completion may not have been saved \\u2014 check your connection',
+    completionNotRecorded: '\\u26a0\\ufe0f Completion may not have been recorded \\u2014 please check and retry',
+    noSimilarPages:        'No similar pages found',
+    startingSimilar:       'Starting next similar task\\u2026',
+    completionSubtitle:    'Task completed successfully',
+    expectedImpact:        'Expected impact',
+    timelineTitle:         'Impact tracking timeline',
+    stepNow:               'Now',
+    stepNowDesc:           'Baseline captured',
+    step7d:                '7 days',
+    step7dDesc:            'Early signals',
+    step14d:               '14 days',
+    step14dDesc:           'Trend emerges',
+    step28d:               '28 days',
+    step28dDesc:           'Full measurement',
+    resultsMeta:           'Results will appear in your <strong>Pulse</strong> tab and <strong>Impact Ledger</strong>.',
+    continueBtn:           'Continue',
+    allPagesNote:          'All pages processed from cockpit',
+    copied:                '\\u2713 Copied',
+  };
+
+  // ══════════════════════════════════════════════════════════════
   // PRIORITY → ACTION FLOW (with resume + co-pilot rewrites)
   // ══════════════════════════════════════════════════════════════
 
@@ -26,7 +55,7 @@ export function getActionsModule() {
 
   window.startPriority = function(id) {
     const priority = ranked.find(p => p.id === id);
-    if (!priority) return window.showToast('Priority not found');
+    if (!priority) return window.showToast(ACTION_STRINGS.priorityNotFound);
 
     currentPriority = priority;
     currentPageIndex = 0;
@@ -48,7 +77,7 @@ export function getActionsModule() {
 
     var ctxEl = document.getElementById('action-context');
     if (ctxEl && priority.why) {
-      ctxEl.innerHTML = '<div class="action-context-box"><strong>Why this matters:</strong> ' + window.escH(priority.why) + '</div>';
+      ctxEl.innerHTML = '<div class="action-context-box"><strong>' + ACTION_STRINGS.whyThisMatters + '</strong> ' + window.escH(priority.why) + '</div>';
     } else if (ctxEl) {
       ctxEl.innerHTML = '';
     }
@@ -61,7 +90,7 @@ export function getActionsModule() {
       // Show whatDoneLooksLike (definition of done) first
       if (priority.whatDoneLooksLike) {
         outcomeHTML += '<div class="outcome-done-looks-like">' +
-          '<span class="outcome-done-label">🏁 Definition of Done</span>' +
+          '<span class="outcome-done-label">' + ACTION_STRINGS.defOfDone + '</span>' +
           '<p>' + window.escH(priority.whatDoneLooksLike) + '</p>' +
           '</div>';
       }
@@ -74,7 +103,7 @@ export function getActionsModule() {
       } else if (priority.expectedOutcome) {
         outcomeHTML += '<div class="outcome-description">' + window.escH(priority.expectedOutcome) + '</div>';
       } else if (!priority.whatDoneLooksLike) {
-        outcomeHTML = '<div class="outcome-description">Complete this task to improve your search visibility and drive more organic traffic.</div>';
+        outcomeHTML = '<div class="outcome-description">' + ACTION_STRINGS.outcomeDefault + '</div>';
       }
       outcomeContentEl.innerHTML = outcomeHTML;
       outcomeEl.style.display = 'block';
@@ -363,7 +392,7 @@ export function getActionsModule() {
     window.callAPI('POST', '/dashboard/actions/complete/' + subId, {
       notes: note || 'Completed from cockpit'
     }, function(ok) {
-      if (!ok) window.showToast('⚠️ Page completion may not have been saved — check your connection');
+      if (!ok) window.showToast(ACTION_STRINGS.pageSaveFailed);
     });
 
     currentPageIndex++;
@@ -410,7 +439,7 @@ export function getActionsModule() {
     if (currentPriority && currentPriority.projectedImpact) {
       var pi = currentPriority.projectedImpact;
       projectedHtml = '<div class="completion-projected">' +
-        '<div class="completion-projected-label">Expected impact</div>' +
+        '<div class="completion-projected-label">' + ACTION_STRINGS.expectedImpact + '</div>' +
         '<div class="completion-projected-value">' +
           '<span class="completion-metric">' + window.escH(pi.metric || 'Performance') + '</span> ' +
           '<span class="completion-direction">↑</span> ' +
@@ -425,32 +454,32 @@ export function getActionsModule() {
           '<div class="completion-icon-check">✓</div>' +
         '</div>' +
         '<h3>' + window.escH(taskTitle) + '</h3>' +
-        '<p class="completion-subtitle">Task completed successfully</p>' +
+        '<p class="completion-subtitle">' + ACTION_STRINGS.completionSubtitle + '</p>' +
       '</div>' +
       '<div class="completion-body">' +
         projectedHtml +
         '<div class="completion-timeline">' +
-          '<div class="completion-timeline-title">Impact tracking timeline</div>' +
+          '<div class="completion-timeline-title">' + ACTION_STRINGS.timelineTitle + '</div>' +
           '<div class="completion-timeline-steps">' +
             '<div class="completion-step completion-step-active">' +
               '<div class="completion-step-dot"></div>' +
-              '<div class="completion-step-label">Now</div>' +
-              '<div class="completion-step-desc">Baseline captured</div>' +
+              '<div class="completion-step-label">' + ACTION_STRINGS.stepNow + '</div>' +
+              '<div class="completion-step-desc">' + ACTION_STRINGS.stepNowDesc + '</div>' +
             '</div>' +
             '<div class="completion-step">' +
               '<div class="completion-step-dot"></div>' +
-              '<div class="completion-step-label">7 days</div>' +
-              '<div class="completion-step-desc">Early signals</div>' +
+              '<div class="completion-step-label">' + ACTION_STRINGS.step7d + '</div>' +
+              '<div class="completion-step-desc">' + ACTION_STRINGS.step7dDesc + '</div>' +
             '</div>' +
             '<div class="completion-step">' +
               '<div class="completion-step-dot"></div>' +
-              '<div class="completion-step-label">14 days</div>' +
-              '<div class="completion-step-desc">Trend emerges</div>' +
+              '<div class="completion-step-label">' + ACTION_STRINGS.step14d + '</div>' +
+              '<div class="completion-step-desc">' + ACTION_STRINGS.step14dDesc + '</div>' +
             '</div>' +
             '<div class="completion-step">' +
               '<div class="completion-step-dot"></div>' +
-              '<div class="completion-step-label">28 days</div>' +
-              '<div class="completion-step-desc">Full measurement</div>' +
+              '<div class="completion-step-label">' + ACTION_STRINGS.step28d + '</div>' +
+              '<div class="completion-step-desc">' + ACTION_STRINGS.step28dDesc + '</div>' +
             '</div>' +
           '</div>' +
         '</div>' +
@@ -458,10 +487,10 @@ export function getActionsModule() {
           '<span class="completion-streak-emoji">' + streakEmoji + '</span> ' +
           '<span class="completion-streak-text">' + completedCount + ' task' + (completedCount !== 1 ? 's' : '') + ' completed</span>' +
         '</div>' +
-        '<p class="completion-meta">Results will appear in your <strong>Pulse</strong> tab and <strong>Impact Ledger</strong>.</p>' +
+        '<p class="completion-meta">' + ACTION_STRINGS.resultsMeta + '</p>' +
       '</div>' +
       '<div class="completion-actions">' +
-        '<button class="btn btn-primary completion-continue-btn" onclick="this.parentElement.parentElement.parentElement.remove()">Continue</button>' +
+        '<button class="btn btn-primary completion-continue-btn" onclick="this.parentElement.parentElement.parentElement.remove()">' + ACTION_STRINGS.continueBtn + '</button>' +
       '</div>' +
     '</div>';
     document.body.appendChild(modal);
@@ -521,10 +550,10 @@ export function getActionsModule() {
     var parentId = encodeURIComponent(currentPriority.id);
     var taskTitle = currentPriority.title || 'Task';
     window.callAPI('POST', '/dashboard/actions/complete/' + parentId, {
-      notes: 'All pages processed from cockpit'
+      notes: ACTION_STRINGS.allPagesNote
     }, function(ok) {
       if (!ok) {
-        window.showToast('⚠️ Completion may not have been recorded — please check and retry');
+        window.showToast(ACTION_STRINGS.completionNotRecorded);
         return;
       }
 
@@ -583,11 +612,11 @@ export function getActionsModule() {
     if (window.__completionTimer) clearTimeout(window.__completionTimer);
 
     var similar = findSimilarPages(currentPriority);
-    if (similar.length === 0) return window.showToast('No similar pages found');
+    if (similar.length === 0) return window.showToast(ACTION_STRINGS.noSimilarPages);
 
     var firstParent = similar[0].parentId;
     if (firstParent) {
-      window.showToast('Starting next similar task…');
+      window.showToast(ACTION_STRINGS.startingSimilar);
       currentPriority = null;
       window.startPriority(firstParent);
     }

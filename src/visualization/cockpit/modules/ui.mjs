@@ -38,11 +38,17 @@ export function getUICode() {
     var container = document.getElementById('celebration');
     container.classList.add('active');
     container.innerHTML = '';
-    var colors = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316'];
-    var shapes = ['confetti', 'confetti confetti-circle', 'confetti confetti-star'];
+    var CELEBRATION = {
+      colors: ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316'],
+      shapes: ['confetti', 'confetti confetti-circle', 'confetti confetti-star'],
+      particleCount: 60,
+      durationMs: 3500,
+    };
+    var colors = CELEBRATION.colors;
+    var shapes = CELEBRATION.shapes;
 
-    // Phase 1: Burst of 60 confetti particles
-    for (var i = 0; i < 60; i++) {
+    // Phase 1: Burst of confetti particles
+    for (var i = 0; i < CELEBRATION.particleCount; i++) {
       var conf = document.createElement('div');
       conf.className = shapes[Math.floor(Math.random() * shapes.length)];
       conf.style.left = (Math.random() * 100) + '%';
@@ -64,7 +70,7 @@ export function getUICode() {
     ring.className = 'celebration-ring';
     container.appendChild(ring);
 
-    setTimeout(function() { container.classList.remove('active'); container.innerHTML = ''; }, 3500);
+    setTimeout(function() { container.classList.remove('active'); container.innerHTML = ''; }, CELEBRATION.durationMs);
   }
   window.celebrate = celebrate;
 

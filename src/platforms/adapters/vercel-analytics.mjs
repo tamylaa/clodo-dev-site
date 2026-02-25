@@ -17,8 +17,12 @@
  */
 
 import { PlatformAdapter } from '../adapter-base.mjs';
+import { EXTERNAL_URLS } from '../../config/api-constants.mjs';
+import {
+  isAiAgentSource, isSocialSource, isSearchEngineSource,
+} from '../agent-patterns.mjs';
 
-const VERCEL_API_BASE = 'https://api.vercel.com';
+const VERCEL_API_BASE = EXTERNAL_URLS.VERCEL_API_BASE;
 
 export class VercelAnalyticsAdapter extends PlatformAdapter {
   static id = 'vercel';
@@ -340,26 +344,13 @@ function _categorizeReferrer(referrer) {
   if (!referrer || referrer === '(direct)') return 'direct';
 
   // ── AI / Agent referrers ────────────────────────────────────────
-  const aiPatterns = [
-    'chatgpt', 'openai', 'chat.openai',
-    'perplexity', 'claude', 'anthropic',
-    'bard.google', 'gemini.google', 'gemini',
-    'copilot.microsoft', 'bing-copilot',
-    'you.com', 'phind', 'poe.com',
-    'searchgpt', 'kagi', 'brave',
-    'andi.search', 'arc-search',
-    'meta.ai', 'pi.ai', 'huggingchat',
-  ];
-  if (aiPatterns.some(p => referrer.includes(p))) return 'aiAgent';
+  if (isAiAgentSource(referrer)) return 'aiAgent';
 
   // ── Search engines (organic) ────────────────────────────────────
-  if (referrer.includes('google.') || referrer.includes('bing.com') ||
-      referrer.includes('yahoo.') || referrer.includes('duckduckgo') ||
-      referrer.includes('baidu.')) return 'organic';
+  if (isSearchEngineSource(referrer)) return 'organic';
 
   // ── Social media ────────────────────────────────────────────────
-  const socialPatterns = ['facebook', 'twitter', 'x.com', 'linkedin', 'reddit', 'instagram', 'tiktok', 'youtube', 'pinterest', 'threads'];
-  if (socialPatterns.some(p => referrer.includes(p))) return 'social';
+  if (isSocialSource(referrer)) return 'social';
 
   return 'referral';
 }
