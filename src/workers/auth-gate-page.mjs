@@ -39,8 +39,13 @@ export function serveAuthGatePage(request, options = {}) {
   const { errorMessage = null, reconnectUrl = null, rememberedEmail = null, sessionUser = null } = options;
   const workerUrl = new URL(request.url).origin;
 
+  // ── Authenticated user: redirect to cockpit (no marketing page) ──────
+  if (sessionUser && !errorMessage) {
+    return serveAuthenticatedReturnPage(workerUrl, sessionUser);
+  }
+
   // ── Returning user: show streamlined re-login page ───────────────
-  if (rememberedEmail && !errorMessage && !sessionUser) {
+  if (rememberedEmail && !errorMessage) {
     return serveWelcomeBackPage(workerUrl, rememberedEmail);
   }
 
@@ -561,6 +566,69 @@ export function serveAuthGatePage(request, options = {}) {
 }
 
 // ── Returning User: Streamlined "Welcome Back" Page ────────────────────────
+
+// ── Authenticated Returning User: Direct to Cockpit ──────────────────────
+
+/**
+ * Streamlined page for users with an active session.
+ * Auto-redirects to cockpit; no marketing content shown.
+ */
+function serveAuthenticatedReturnPage(workerUrl, sessionUser) {
+  const displayName = sessionUser.name || sessionUser.email || 'there';
+  const html = `<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Redirecting \u2014 ${PLATFORM_DEFAULTS.productName}</title>
+  <meta http-equiv="refresh" content="2;url=${workerUrl}/my">
+  <style>
+    :root {
+      --bg-body:#0c0f17; --bg-card:#151923; --border:#262d3d;
+      --text-primary:#e8ecf4; --text-secondary:#94a3b8;
+      --accent:#3b82f6; --accent-hover:#2563eb; --accent-bg:rgba(59,130,246,0.08);
+      --success:#10b981; --radius-md:10px; --radius-lg:16px;
+      --font:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+      --text-sm:0.9375rem; --text-xs:0.8125rem;
+    }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { font-family:var(--font); background:var(--bg-body); color:var(--text-primary);
+           min-height:100vh; display:flex; align-items:center; justify-content:center;
+           -webkit-font-smoothing:antialiased; }
+    .card { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-lg);
+            padding:48px 40px; max-width:420px; width:100%; text-align:center;
+            animation:fadeIn 0.3s ease; }
+    @keyframes fadeIn { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:translateY(0); } }
+    .avatar { width:64px; height:64px; border-radius:50%; background:var(--accent-bg);
+              border:2px solid var(--accent); display:flex; align-items:center; justify-content:center;
+              font-size:1.5rem; margin:0 auto 20px; }
+    h1 { font-size:1.5rem; font-weight:700; margin-bottom:6px; }
+    .sub { color:var(--text-secondary); font-size:var(--text-sm); margin-bottom:28px; }
+    .btn { display:block; width:100%; padding:14px 20px; border-radius:var(--radius-md);
+           font-size:var(--text-sm); font-weight:600; cursor:pointer; border:none;
+           font-family:var(--font); transition:all 0.2s; text-decoration:none;
+           background:var(--accent); color:#fff; }
+    .btn:hover { background:var(--accent-hover); transform:translateY(-1px); }
+    .spinner { display:inline-block; width:16px; height:16px; border:2px solid rgba(255,255,255,0.3);
+               border-top-color:#fff; border-radius:50%; animation:spin 0.6s linear infinite; margin-right:8px; vertical-align:middle; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="avatar">\u25C9</div>
+    <h1>Welcome back${displayName !== 'there' ? ', ' + escapeHtml(displayName.split(' ')[0]) : ''}</h1>
+    <p class="sub">Taking you to your cockpit\u2026</p>
+    <a href="${workerUrl}/my" class="btn"><span class="spinner"></span>Open My Cockpit</a>
+  </div>
+  <script>setTimeout(function(){ window.location.href = '${workerUrl}/my'; }, 1500);</script>
+</body>
+</html>`;
+
+  return new Response(html, {
+    headers: { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache, no-store' }
+  });
+}
 
 /**
  * Lightweight re-login page for users we remember.

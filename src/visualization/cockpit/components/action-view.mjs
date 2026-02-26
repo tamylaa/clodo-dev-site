@@ -112,7 +112,7 @@ function calculateTrafficCeiling(impressions, position) {
 }
 
 export function buildActionView(d) {
-  const { ranked, impactData, progress, quickWins, opportunities } = d;
+  const { ranked = [], impactData, progress, quickWins, opportunities } = d;
   const top3 = ranked.slice(0, 3);
   const remaining = ranked.slice(3);
   const { activeCount, completedCount, readyCount } = getRankedSummary(ranked);

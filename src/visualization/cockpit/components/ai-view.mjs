@@ -339,8 +339,17 @@ function buildSchemaGeneratorSection(contentInsights, contentAudit, aiEngineStat
 
 export function buildAIView(d) {
   const { aiEngineStatus, contentRewrites, aiForecasts, aiSummary, kpis, siteStats, ranked, contentInsights, contentAudit } = d;
+  const showUpgrade = aiEngineStatus?.showUpgradePrompt;
 
   if (!aiEngineStatus?.available) {
+    const upgradeHtml = showUpgrade ? `
+  <section class="ai-upgrade-section" style="padding:1.2rem">
+    <div style="background:linear-gradient(135deg,#1e1e2e,#2a2a3e);border:1px solid rgba(168,130,255,0.3);border-radius:12px;padding:1.5rem;text-align:center">
+      <h3 style="color:#a882ff;margin:0 0 .5rem">AI Credits Exhausted</h3>
+      <p style="color:#999;font-size:.85rem;margin:0 0 1rem">Your AI analysis credits have been used. Upgrade your plan to continue receiving AI-powered insights.</p>
+      <a href="/upgrade" style="display:inline-block;background:#a882ff;color:#fff;padding:.6rem 1.5rem;border-radius:8px;text-decoration:none;font-weight:600">Upgrade Plan</a>
+    </div>
+  </section>` : '';
     return `<!-- ═══════ AI VIEW ═══════ -->
 <main class="view view-ai" id="view-ai" role="tabpanel" aria-labelledby="tab-ai" aria-hidden="true">
   <section class="ai-header-section">
@@ -348,11 +357,12 @@ export function buildAIView(d) {
       <div class="ai-header-icon">⬡</div>
       <div class="ai-header-info">
         <h2>AI Engine</h2>
-        <p class="help-text">AI Engine is offline — content analysis and chat are unavailable</p>
+        <p class="help-text">${showUpgrade ? 'AI credits exhausted — upgrade to restore AI analysis' : 'AI Engine is offline — content analysis and chat are unavailable'}</p>
       </div>
       <span class="ai-live-dot ai-offline"></span>
     </div>
   </section>
+  ${upgradeHtml}
 </main>`;
   }
 
@@ -529,7 +539,7 @@ export function buildAIView(d) {
       </div>
       <div class="ai-chat-input-area">
         <input type="text" class="ai-chat-input" id="ai-chat-input" placeholder="Ask about your site's SEO..." onkeydown="if(event.key==='Enter')sendAIChat()">
-        <button class="ai-chat-send" onclick="sendAIChat()" ${!aiEngineStatus?.available ? 'disabled' : ''}>Send</button>
+        <button class="ai-chat-send" onclick="sendAIChat()" ${!aiEngineStatus?.available || !aiEngineStatus?.userHasAccess ? 'disabled' : ''}>Send</button>
       </div>
       <div class="ai-chat-suggestions">
         <button class="ai-suggest-chip" onclick="askAISuggestion('What are my biggest SEO opportunities right now?')">Biggest opportunities</button>

@@ -846,10 +846,18 @@ export class AnalyticsOrchestrator {
     const { dispatchNotifications, parseContactsFromEnv } = await import('../notifications/index.js');
 
     const notificationContacts = contacts || parseContactsFromEnv(this.env);
+
+    // Determine email recipient: prefer explicit contacts, then tenant config, then env vars
+    const explicitEmail = Array.isArray(notificationContacts)
+      ? notificationContacts.find(c => c.type === 'email')?.address
+      : notificationContacts?.email?.recipient;
+    const envEmail = this.env.WEBMASTER_EMAIL;
+    const emailRecipient = explicitEmail || envEmail;
+
     const contactConfig = {
       email: {
-        enabled: this.env.NOTIFY_EMAIL === 'true',
-        recipient: this.env.WEBMASTER_EMAIL
+        enabled: this.env.NOTIFY_EMAIL === 'true' || this.env.NOTIFY_EMAIL === true,
+        recipient: emailRecipient
       },
       whatsapp: {
         enabled: this.env.NOTIFY_WHATSAPP === 'true',

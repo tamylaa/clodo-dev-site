@@ -193,9 +193,20 @@ describe('Value correctness — KPI numbers match input', () => {
   })
 
   it('should render traffic trend word for declining traffic', () => {
-    const data = makeMinimalData({ siteStats: { ...makeMinimalData().siteStats, trafficTrend: 'decreasing' } })
+    const data = makeMinimalData({
+      siteStats: { ...makeMinimalData().siteStats, trafficTrend: 'decreasing' },
+      // Provide enough daily data (>=3 days) so explore-view renders the traffic trend section
+      kpiTrend: {
+        days: [
+          { date: '2026-01-08', clicks: 20, impressions: 400, ctr: 5.0 },
+          { date: '2026-01-09', clicks: 18, impressions: 350, ctr: 5.1 },
+          { date: '2026-01-10', clicks: 15, impressions: 300, ctr: 5.0 },
+        ],
+        hasData: true
+      }
+    })
     const html = buildCockpitHTML(data)
-    // The word 'Declining' is rendered by formatTrendWord in pulse-view
+    // formatTrendWord('decreasing') returns 'Declining' — rendered in explore traffic trend section
     expect(html).toContain('Declining')
   })
 

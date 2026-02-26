@@ -143,6 +143,13 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
 
     const result = await orchestrator.executeWorkflow(workflowName, workflowParams);
 
+    // Log notification outcome explicitly
+    if (result.notify) {
+      console.log(`[Scheduled:${tenant.siteId}] Notification result:`, JSON.stringify(result.notify));
+    } else {
+      console.warn(`[Scheduled:${tenant.siteId}] ⚠ No notification result — emails may not have been sent`);
+    }
+
     await tenant.kvPut('cron:last-daily-success', new Date().toISOString(), {
       expirationTtl: TTL.CONSOLIDATED_DATA
     });

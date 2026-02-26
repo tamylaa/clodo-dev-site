@@ -334,6 +334,28 @@ function buildKeywordSection(sparklineData, siteStats, consolidatedData, intentA
   // Enhanced: Full keyword ranking table with filters and sorting
   // Use GSC query data for accurate keyword metrics (clicks, impressions, CTR, position)
   const gscQueries = consolidatedData?.gsc?.queries || [];
+
+  // Early return: no keyword data available
+  if (gscQueries.length === 0) {
+    return `
+    <details class="explore-card">
+      <summary class="ec-summary">
+        <span class="ec-icon">📈</span>
+        <div class="ec-info">
+          <span class="ec-title">Keyword Ranking Trends</span>
+          <span class="ec-hook">No keyword data available yet</span>
+        </div>
+        <span class="ec-chevron">▾</span>
+      </summary>
+      <div class="ec-body">
+        <div class="empty-state-card">
+          <span class="empty-icon">🔍</span>
+          <p>No keyword ranking data has been collected yet.</p>
+          <p class="help-text">Keyword data comes from Google Search Console. Connect GSC to see which search terms bring visitors to your site, their ranking positions, and trend directions.</p>
+        </div>
+      </div>
+    </details>`;
+  }
   
   // Build intent lookup from intentAnalysis.intentMap (populated by keyword-intent.mjs)
   const intentMap = intentAnalysis?.intentMap || {};

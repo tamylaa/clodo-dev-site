@@ -81,20 +81,20 @@ export function buildPulseView(d) {
   } = d;
 
   // Top 3 priorities for display
-  const top3 = ranked.slice(0, 3);
-  const rest = ranked.slice(3);
+  const top3 = (ranked || []).slice(0, 3);
+  const rest = (ranked || []).slice(3);
 
   // Helper data
   const hour = new Date().getHours();
   const greeting = formatGreeting(hour);
-  const dynamicGreeting = formatDynamicGreeting(hour, kpis, ranked, wowDeltas, meta);
+  const dynamicGreeting = formatDynamicGreeting(hour, kpis, ranked || [], wowDeltas, meta);
   const healthExplain = formatHealthExplain(health.score);
   const trendArrow = formatTrendArrow(siteStats.trafficTrend);
   const trendWord = formatTrendWord(siteStats.trafficTrend);
   const trendColor = formatTrendColor(siteStats.trafficTrend);
   const missedClicks = getMissedClicks(kpis);
   const { contentIssueCount } = getContentAuditSummary(contentAudit);
-  const { activeCount, completedCount, readyCount } = getRankedSummary(ranked);
+  const { activeCount, completedCount, readyCount } = getRankedSummary(ranked || []);
 
   // Use period-scoped KPIs for Pulse display (unified time window)
   // Fall back to cumulative KPIs if period KPIs have no data (e.g. missing queryDateSeries)

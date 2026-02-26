@@ -92,6 +92,37 @@ export function computeKPITrend(consolidatedData) {
     return { days, hasData: days.length > 0 };
   }
 
+  // Fallback: use multi-source dailyTrends for non-GSC users
+  const dailyTrends = consolidatedData?.dailyTrends || [];
+  if (dailyTrends.length > 0) {
+    const days = dailyTrends
+      .filter(d => d.date)
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .map(d => {
+        const cf = d.cloudflare || {};
+        const fb = d.firebase || {};
+        const vr = d.vercel || {};
+        const nl = d.netlify || {};
+        const bg = d.bing || {};
+        // Map multi-source metrics to a unified shape:
+        // clicks = bing clicks + cloudflare requests (as proxy for visits)
+        // impressions = firebase sessions + vercel visitors + netlify visitors + bing impressions
+        const clicks = (bg.clicks || 0) + (cf.requests || 0);
+        const impressions = (fb.sessions || 0) + (fb.pageviews || 0) + (vr.visitors || 0) + (nl.visitors || 0) + (bg.impressions || 0);
+        return {
+          date: d.date,
+          clicks,
+          impressions,
+          ctr: impressions > 0 ? (clicks / impressions * 100) : 0,
+          position: bg.position || null
+        };
+      })
+      .filter(d => d.clicks > 0 || d.impressions > 0);
+    if (days.length > 0) {
+      return { days, hasData: true, multiSource: true };
+    }
+  }
+
   // Last resort: synthesize a single-day entry from summary so KPIs aren't zero
   const summary = consolidatedData?.summary;
   if (summary && (summary.totalClicks > 0 || summary.totalImpressions > 0)) {

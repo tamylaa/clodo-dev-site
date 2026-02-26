@@ -74,6 +74,7 @@ const PROFILES = {
       'anomaly-detection',
       'ai-recommendations',
       'improvement-tracking',
+      'notifications',
     ],
     options: {
       parallelize: true,
