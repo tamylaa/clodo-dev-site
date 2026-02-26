@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Auth Gate Landing Page — /my for unauthenticated users.
  *
  * Extracted from index-notification.mjs for:
@@ -36,11 +36,11 @@ function escapeHtml(str) {
  * @returns {Response}
  */
 export function serveAuthGatePage(request, options = {}) {
-  const { errorMessage = null, reconnectUrl = null, rememberedEmail = null } = options;
+  const { errorMessage = null, reconnectUrl = null, rememberedEmail = null, sessionUser = null } = options;
   const workerUrl = new URL(request.url).origin;
 
-  // ── Returning user: show streamlined re-login page ──────────────
-  if (rememberedEmail && !errorMessage) {
+  // ── Returning user: show streamlined re-login page ───────────────
+  if (rememberedEmail && !errorMessage && !sessionUser) {
     return serveWelcomeBackPage(workerUrl, rememberedEmail);
   }
 
@@ -216,6 +216,7 @@ export function serveAuthGatePage(request, options = {}) {
       <span class="logo-text">${PLATFORM_DEFAULTS.productName}</span>
     </div>
     <div class="topbar-right">
+      ${sessionUser ? `<a href="${workerUrl}/my" style="color:var(--accent);font-weight:600;">My Cockpit →</a>` : ''}
     </div>
   </header>
 
@@ -313,6 +314,40 @@ export function serveAuthGatePage(request, options = {}) {
       </div>
     </div>
 
+    <!-- ══════ ALTERNATIVE CONNECTIONS (non-GSC entry paths) ══════ -->
+    <div class="alt-connect" style="margin-bottom:var(--space-2xl);">
+      <div style="text-align:center;color:var(--text-tertiary);font-size:var(--text-xs);margin-bottom:var(--space-md);display:flex;align-items:center;gap:12px;">
+        <span style="flex:1;height:1px;background:var(--border);"></span>
+        Don\u2019t have Google Search Console?
+        <span style="flex:1;height:1px;background:var(--border);"></span>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-sm);">
+        <button class="btn btn-outline" onclick="showApiKeyForm('cloudflare')" style="border-color:var(--border);">
+          \u2601\uFE0F Connect Cloudflare
+        </button>
+        <button class="btn btn-outline" onclick="showApiKeyForm('firebase')" style="border-color:var(--border);">
+          \uD83D\uDD25 Connect Firebase / GA4
+        </button>
+      </div>
+      <div id="api-key-form" style="display:none;margin-top:var(--space-md);background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-lg);padding:var(--space-lg);">
+        <div id="cf-form" style="display:none;">
+          <div style="font-weight:600;margin-bottom:var(--space-sm);">\u2601\uFE0F Cloudflare Analytics</div>
+          <div class="field" style="margin-bottom:var(--space-sm);"><label style="font-size:var(--text-xs);color:var(--text-secondary);display:block;margin-bottom:4px;">API Token</label><input id="cf-token" placeholder="Your Cloudflare API Token" style="width:100%;padding:8px 12px;background:var(--bg-body);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text-primary);font-size:var(--text-sm);font-family:var(--font);"></div>
+          <div class="field" style="margin-bottom:var(--space-md);"><label style="font-size:var(--text-xs);color:var(--text-secondary);display:block;margin-bottom:4px;">Zone ID</label><input id="cf-zone" placeholder="Found on your domain overview page" style="width:100%;padding:8px 12px;background:var(--bg-body);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text-primary);font-size:var(--text-sm);font-family:var(--font);"></div>
+          <button class="btn btn-primary" onclick="connectCloudflare()">Connect &amp; view your cockpit</button>
+        </div>
+        <div id="ga4-form" style="display:none;">
+          <div style="font-weight:600;margin-bottom:var(--space-sm);">\uD83D\uDD25 Firebase / GA4</div>
+          <div style="font-size:var(--text-xs);color:var(--text-secondary);margin-bottom:var(--space-sm);line-height:var(--leading-normal);">
+            GA4 uses the same Google sign-in as Search Console. We\u2019ll request analytics read-only access instead.
+          </div>
+          <div class="field" style="margin-bottom:var(--space-md);"><label style="font-size:var(--text-xs);color:var(--text-secondary);display:block;margin-bottom:4px;">GA4 Property ID</label><input id="ga4-prop" placeholder="properties/123456789" style="width:100%;padding:8px 12px;background:var(--bg-body);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text-primary);font-size:var(--text-sm);font-family:var(--font);"></div>
+          <button class="btn btn-primary" onclick="connectGA4()">Sign in with Google (Analytics)</button>
+        </div>
+      </div>
+      <div id="api-key-status" style="display:none;margin-top:var(--space-sm);font-size:var(--text-xs);text-align:center;"></div>
+    </div>
+
     <!-- \u2550\u2550\u2550 WHAT MAKES THIS DIFFERENT \u2550\u2550\u2550 -->
     <div class="diff-section">
       <h2>This isn\u2019t another SEO dashboard</h2>
@@ -396,39 +431,6 @@ export function serveAuthGatePage(request, options = {}) {
       </div>
     </div>
 
-    <!-- ══════ ALTERNATIVE CONNECTIONS (non-GSC entry paths) ══════ -->
-    <div class="alt-connect" style="margin-bottom:var(--space-2xl);">
-      <div style="text-align:center;color:var(--text-tertiary);font-size:var(--text-xs);margin-bottom:var(--space-md);display:flex;align-items:center;gap:12px;">
-        <span style="flex:1;height:1px;background:var(--border);"></span>
-        Don\u2019t have Google Search Console?
-        <span style="flex:1;height:1px;background:var(--border);"></span>
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-sm);">
-        <button class="btn btn-outline" onclick="showApiKeyForm('cloudflare')" style="border-color:var(--border);">
-          \u2601\uFE0F Connect Cloudflare
-        </button>
-        <button class="btn btn-outline" onclick="showApiKeyForm('firebase')" style="border-color:var(--border);">
-          \uD83D\uDD25 Connect Firebase / GA4
-        </button>
-      </div>
-      <div id="api-key-form" style="display:none;margin-top:var(--space-md);background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-lg);padding:var(--space-lg);">
-        <div id="cf-form" style="display:none;">
-          <div style="font-weight:600;margin-bottom:var(--space-sm);">\u2601\uFE0F Cloudflare Analytics</div>
-          <div class="field" style="margin-bottom:var(--space-sm);"><label style="font-size:var(--text-xs);color:var(--text-secondary);display:block;margin-bottom:4px;">API Token</label><input id="cf-token" placeholder="Your Cloudflare API Token" style="width:100%;padding:8px 12px;background:var(--bg-body);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text-primary);font-size:var(--text-sm);font-family:var(--font);"></div>
-          <div class="field" style="margin-bottom:var(--space-md);"><label style="font-size:var(--text-xs);color:var(--text-secondary);display:block;margin-bottom:4px;">Zone ID</label><input id="cf-zone" placeholder="Found on your domain overview page" style="width:100%;padding:8px 12px;background:var(--bg-body);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text-primary);font-size:var(--text-sm);font-family:var(--font);"></div>
-          <button class="btn btn-primary" onclick="connectCloudflare()">Connect &amp; view your cockpit</button>
-        </div>
-        <div id="ga4-form" style="display:none;">
-          <div style="font-weight:600;margin-bottom:var(--space-sm);">\uD83D\uDD25 Firebase / GA4</div>
-          <div style="font-size:var(--text-xs);color:var(--text-secondary);margin-bottom:var(--space-sm);line-height:var(--leading-normal);">
-            GA4 uses the same Google sign-in as Search Console. We\u2019ll request analytics read-only access instead.
-          </div>
-          <div class="field" style="margin-bottom:var(--space-md);"><label style="font-size:var(--text-xs);color:var(--text-secondary);display:block;margin-bottom:4px;">GA4 Property ID</label><input id="ga4-prop" placeholder="properties/123456789" style="width:100%;padding:8px 12px;background:var(--bg-body);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text-primary);font-size:var(--text-sm);font-family:var(--font);"></div>
-          <button class="btn btn-primary" onclick="connectGA4()">Sign in with Google (Analytics)</button>
-        </div>
-      </div>
-      <div id="api-key-status" style="display:none;margin-top:var(--space-sm);font-size:var(--text-xs);text-align:center;"></div>
-    </div>
 
     <!-- \u2550\u2550\u2550 Footer \u2550\u2550\u2550 -->
     <div class="page-footer">
