@@ -1,13 +1,47 @@
-import { defineConfig } from '@playwright/test';
+import { defineConfig, devices } from '@playwright/test';
+
+// LOCAL_DEV=1 → target wrangler dev (port 8787) instead of production
+const isLocal = process.env.LOCAL_DEV === '1';
+const BASE_URL = process.env.BASE_URL || (isLocal ? 'http://localhost:8787' : 'https://visibility.clodo.dev');
 
 export default defineConfig({
   testDir: './',
   use: {
-    baseURL: process.env.BASE_URL || 'https://visibility.clodo.dev',
-    headless: true,
+    baseURL: BASE_URL,
+    headless: !process.env.HEADED,
     viewport: { width: 1280, height: 800 },
     ignoreHTTPSErrors: true,
-    permissions: ['geolocation']
+    permissions: ['geolocation'],
+    // Record trace on retry so failures are diagnosable
+    trace: 'on-first-retry',
+    // Capture screenshot on failure
+    screenshot: 'only-on-failure',
+    video: 'off',
   },
-  reporter: [['list'], ['html', { outputFolder: 'tests/e2e/playwright-report' }]]
+  // Retry flaky tests once in CI
+  retries: process.env.CI ? 1 : 0,
+  // Snapshot directory for visual regression baselines
+  snapshotDir: './snapshots',
+  // Parallel execution
+  fullyParallel: false, // cockpit tests share auth state — keep sequential
+  reporter: [
+    ['list'],
+    ['html', { outputFolder: 'tests/e2e/playwright-report', open: 'never' }],
+    ...(process.env.CI ? [['github']] : []),
+  ],
+  projects: [
+    {
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'] },
+    },
+  ],
+  // When running locally with wrangler dev, start the server automatically
+  ...(isLocal ? {
+    webServer: {
+      command: 'npx wrangler dev --config config/wrangler.toml --port 8787',
+      url: 'http://localhost:8787',
+      reuseExistingServer: !process.env.CI,
+      timeout: 30000,
+    },
+  } : {}),
 });

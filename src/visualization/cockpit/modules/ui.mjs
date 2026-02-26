@@ -253,6 +253,7 @@ export function getUICode() {
   // Merge KV-stored state with localStorage on page load
   // This enables cross-device progress sync.
   (function syncWeeklyMissionFromKV() {
+    if (typeof fetch === 'undefined') return; // guard: skip in non-browser/test environments
     fetch('/dashboard/weekly-mission/state')
       .then(function(r) { return r.ok ? r.json() : null; })
       .then(function(data) {
