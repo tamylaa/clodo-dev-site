@@ -213,14 +213,15 @@ export function buildPulseView(d) {
     }) : ''}
   </div>
 
-  ${siteStats.cfVisitors > 0 ? `
+  ${siteStats.cfVisitors > 0 || siteStats.totalVisitors > 0 ? `
   <!-- KPI Strip — All Traffic Sources -->
   <div class="kpi-section kpi-section-secondary">
     <h3 class="kpi-section-heading">All Traffic Sources</h3>
     <p class="kpi-section-explainer">How people find and reach your site — from search engines, AI assistants, direct visits, and referrals.</p>
+    ${_buildMultiSourceComparison(pk, siteStats)}
     <section class="kpi-strip kpi-strip-compact">
-      ${renderKPICard('People Who Already Know You', siteStats.cfVisitors.toLocaleString(), null, '', 'People who came directly to your site or via referral links. Good: growing steadily. Moves when: your brand recognition and referral traffic increase.')}
-      ${pk.clicks > 0 ? `<div class="kpi-card traffic-breakdown-card">
+      ${siteStats.cfVisitors > 0 ? renderKPICard('People Who Already Know You', siteStats.cfVisitors.toLocaleString(), null, '', 'People who came directly to your site or via referral links. Good: growing steadily. Moves when: your brand recognition and referral traffic increase.') : ''}
+      ${pk.clicks > 0 && siteStats.cfVisitors > 0 ? `<div class="kpi-card traffic-breakdown-card">
         <span class="kpi-value">${(pk.clicks + siteStats.cfVisitors).toLocaleString()}</span>
         <span class="kpi-label">Total Visitors</span>
         <div class="traffic-breakdown">
@@ -952,4 +953,152 @@ function _buildTrafficSourcesDetail(siteStats) {
 
   html += `</div></details>`;
   return html;
+}
+
+// ─── Multi-Source Comparison Card ────────────────────────────────────────────
+
+/**
+ * Build a "Source Comparison" panel showing side-by-side data from every
+ * connected platform. This is the "unified view" differentiator — no
+ * competitor shows GSC + GA4 + CF + Vercel/Netlify in one glance.
+ *
+ * Rendered only when 2+ sources have data.
+ */
+function _buildMultiSourceComparison(pk, siteStats) {
+  const sources = [];
+
+  // GSC (organic search)
+  if (pk.clicks > 0 || pk.impressions > 0) {
+    sources.push({
+      name: 'Google Search',
+      icon: '🔍',
+      metric: 'clicks',
+      value: pk.clicks || 0,
+      label: 'organic clicks',
+      secondary: pk.impressions ? `${pk.impressions.toLocaleString()} impressions` : null,
+      color: 'var(--accent)',
+    });
+  }
+
+  // Cloudflare
+  if (siteStats.cfVisitors > 0) {
+    sources.push({
+      name: 'Cloudflare',
+      icon: '☁️',
+      metric: 'visitors',
+      value: siteStats.cfVisitors,
+      label: 'edge visitors',
+      secondary: siteStats.cfPageViews ? `${siteStats.cfPageViews.toLocaleString()} pageviews` : null,
+      color: '#f48120',
+    });
+  }
+
+  // Firebase / GA4
+  const fb = siteStats.firebase;
+  if (fb?.sessions > 0) {
+    sources.push({
+      name: 'GA4',
+      icon: '🔥',
+      metric: 'sessions',
+      value: fb.sessions,
+      label: 'sessions',
+      secondary: fb.pageviews ? `${fb.pageviews.toLocaleString()} pageviews` : null,
+      color: '#fcca3f',
+    });
+  }
+
+  // Vercel
+  const vc = siteStats.vercel;
+  if (vc?.visitors > 0) {
+    sources.push({
+      name: 'Vercel',
+      icon: '▲',
+      metric: 'visitors',
+      value: vc.visitors,
+      label: 'visitors',
+      secondary: vc.pageviews ? `${vc.pageviews.toLocaleString()} pageviews` : null,
+      color: '#fff',
+    });
+  }
+
+  // Netlify
+  const nl = siteStats.netlify;
+  if (nl?.visitors > 0) {
+    sources.push({
+      name: 'Netlify',
+      icon: '◆',
+      metric: 'visitors',
+      value: nl.visitors,
+      label: 'visitors',
+      secondary: nl.pageviews ? `${nl.pageviews.toLocaleString()} pageviews` : null,
+      color: '#00c7b7',
+    });
+  }
+
+  // Only show comparison with 2+ sources
+  if (sources.length < 2) return '';
+
+  // Find the largest value for bar widths
+  const maxVal = Math.max(...sources.map(s => s.value));
+
+  // Compute the gap analysis narrative
+  const gapNarrative = _buildGapNarrative(sources, pk, siteStats);
+
+  return `
+    <div class="multi-source-compare">
+      <div class="msc-header">
+        <span class="msc-icon">⚖️</span>
+        <span class="msc-title">Source Comparison</span>
+        <span class="msc-badge">${sources.length} sources</span>
+      </div>
+      <div class="msc-bars">
+        ${sources.map(s => `
+          <div class="msc-row">
+            <div class="msc-source">
+              <span class="msc-source-icon">${s.icon}</span>
+              <span class="msc-source-name">${esc(s.name)}</span>
+            </div>
+            <div class="msc-bar-wrap">
+              <div class="msc-bar" style="width:${maxVal > 0 ? (s.value / maxVal * 100).toFixed(1) : 0}%;background:${s.color};"></div>
+            </div>
+            <div class="msc-values">
+              <span class="msc-primary">${s.value.toLocaleString()}</span>
+              <span class="msc-label">${esc(s.label)}</span>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+      ${gapNarrative ? `<div class="msc-narrative">${gapNarrative}</div>` : ''}
+    </div>`;
+}
+
+/**
+ * Generate a plain-English explanation of the gap between sources.
+ * E.g. "GA4 sees 1,200 sessions but GSC only reports 200 clicks — that
+ * 6× gap suggests most visitors arrive via direct, referral, or AI channels."
+ */
+function _buildGapNarrative(sources, pk, siteStats) {
+  const gsc = sources.find(s => s.name === 'Google Search');
+  const others = sources.filter(s => s.name !== 'Google Search');
+
+  if (!gsc || others.length === 0) {
+    // No GSC — compare the two largest sources
+    if (sources.length >= 2) {
+      const sorted = [...sources].sort((a, b) => b.value - a.value);
+      if (sorted[0].value > sorted[1].value * 1.5) {
+        const ratio = (sorted[0].value / Math.max(sorted[1].value, 1)).toFixed(1);
+        return `${esc(sorted[0].name)} sees <strong>${ratio}×</strong> more traffic than ${esc(sorted[1].name)} — the difference reveals visitors that one platform captures but the other misses.`;
+      }
+    }
+    return '';
+  }
+
+  // GSC vs highest non-GSC source
+  const biggest = others.reduce((best, s) => s.value > best.value ? s : best, others[0]);
+  if (biggest.value <= gsc.value) return ''; // organic dominates — no interesting gap
+
+  const ratio = (biggest.value / Math.max(gsc.value, 1)).toFixed(1);
+  const gap = biggest.value - gsc.value;
+
+  return `${esc(biggest.name)} reports <strong>${biggest.value.toLocaleString()} ${esc(biggest.label)}</strong> while Google Search Console shows <strong>${gsc.value.toLocaleString()} clicks</strong> — a <strong>${ratio}×</strong> gap. That means <strong>${gap.toLocaleString()}</strong> visitors arrive via direct links, social, AI assistants, or other channels that search doesn't capture.`;
 }

@@ -198,7 +198,8 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     const hasFirebase = !!userSettings.ga4PropertyId;
     const hasVercel = !!(userSettings.vercelToken && userSettings.vercelProjectId);
     const hasNetlify = !!(userSettings.netlifyToken && userSettings.netlifySiteId);
-    const hasAnySource = hasGsc || hasCloudflare || hasFirebase || hasVercel || hasNetlify;
+    const hasShopify = !!(userSettings.shopifyDomain && userSettings.shopifyAccessToken);
+    const hasAnySource = hasGsc || hasCloudflare || hasFirebase || hasVercel || hasNetlify || hasShopify;
 
     // ── Cache-first fast-path: skip Google API validation if fresh data exists ─
     let consolidatedData = null;
@@ -451,6 +452,18 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
           } catch (e) { console.warn('[UserCockpit] Netlify extract failed:', e.message); return null; }
         })());
       }
+      if (hasShopify) {
+        fetches.push((async () => {
+          try {
+            const { extractShopifyData } = await import('../extractors/shopify.mjs');
+            const result = await extractShopifyData(env, {
+              shopDomain: userSettings.shopifyDomain,
+              accessToken: userSettings.shopifyAccessToken,
+            });
+            return result ? { platform: 'shopify', data: result } : null;
+          } catch (e) { console.warn('[UserCockpit] Shopify extract failed:', e.message); return null; }
+        })());
+      }
 
       const results = (await Promise.allSettled(fetches))
         .map(r => r.status === 'fulfilled' ? r.value : null)
@@ -468,6 +481,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         firebase: sourceMap.firebase || null,
         vercel: sourceMap.vercel || null,
         netlify: sourceMap.netlify || null,
+        shopify: sourceMap.shopify || null,
       });
 
       // Set siteUrl from env or infer from connected platform domain

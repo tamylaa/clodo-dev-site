@@ -175,6 +175,8 @@ async function _triggerInstantExtraction(env, tenant, userEmail, newSettings, pr
       { key: 'vercelProjectId',  platform: 'vercel' },
       { key: 'netlifyToken',     platform: 'netlify' },
       { key: 'netlifySiteId',    platform: 'netlify' },
+      { key: 'shopifyDomain',     platform: 'shopify' },
+      { key: 'shopifyAccessToken', platform: 'shopify' },
     ];
 
     const changedPlatforms = new Set();
@@ -554,6 +556,33 @@ function buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, settings, 
       </div>
     </div>
 
+    <!-- Shopify Section -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-title">🛒 Shopify</span>
+        <span class="badge ${settings.shopifyDomain && settings.shopifyAccessToken ? 'on' : 'off'}">${settings.shopifyDomain && settings.shopifyAccessToken ? 'Connected' : 'Not configured'}</span>
+      </div>
+      <div class="source-desc">
+        Connects to your Shopify store’s Admin API to pull product catalog data, page content, collections, and blog posts for SEO analysis.
+      </div>
+      <div class="source-impact">
+        <strong>Unlocks:</strong> Product catalog SEO audit, collection/page content analysis, thin content detection, schema markup generation for products.
+      </div>
+      <div class="field-group">
+        <label>Store Domain</label>
+        <input type="text" id="shopify-domain" placeholder="your-store.myshopify.com" value="${escapeHtml(settings.shopifyDomain || '')}" />
+        <div class="hint">Your Shopify store domain (e.g. <code>my-store.myshopify.com</code>)</div>
+      </div>
+      <div class="field-group">
+        <label>Admin API Access Token</label>
+        <input type="password" id="shopify-token" placeholder="shpat_xxxxx" value="${escapeHtml(settings.shopifyAccessToken || '')}" />
+        <div class="hint">Create a custom app in Shopify Admin → Settings → Apps → Develop apps. Needs <code>read_products</code>, <code>read_content</code>, <code>read_themes</code> scopes.</div>
+      </div>
+      <div class="data-note">
+        <span class="warning-icon">⚠</span> Only store read-only tokens. We never modify your Shopify store data.
+      </div>
+    </div>
+
     <!-- Schedule & Timezone Section -->
     <div class="section">
       <div class="section-header">
@@ -690,6 +719,8 @@ function buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, settings, 
           vercelTeamId: document.getElementById('vercel-team').value.trim(),
           netlifyToken: document.getElementById('netlify-token').value.trim(),
           netlifySiteId: document.getElementById('netlify-site').value.trim(),
+          shopifyDomain: document.getElementById('shopify-domain').value.trim(),
+          shopifyAccessToken: document.getElementById('shopify-token').value.trim(),
           timezone: document.getElementById('sched-tz').value,
           reportHour: parseInt(document.getElementById('sched-hour').value, 10),
           emailPrefs: {

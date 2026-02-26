@@ -121,6 +121,25 @@ CREATE INDEX IF NOT EXISTS idx_api_usage_user        ON platform_api_usage(user_
 CREATE INDEX IF NOT EXISTS idx_api_usage_created     ON platform_api_usage(created_at);
 `,
   },
+  {
+    version: 7,
+    name: '0007_affiliate_payouts_expand',
+    up: `
+-- Expand affiliate_payouts with missing spec columns
+ALTER TABLE affiliate_payouts ADD COLUMN currency TEXT DEFAULT 'USD';
+ALTER TABLE affiliate_payouts ADD COLUMN status TEXT DEFAULT 'pending' CHECK (status IN ('pending', 'processing', 'paid', 'failed'));
+ALTER TABLE affiliate_payouts ADD COLUMN period_start INTEGER;
+ALTER TABLE affiliate_payouts ADD COLUMN period_end INTEGER;
+ALTER TABLE affiliate_payouts ADD COLUMN paid_at INTEGER;
+
+-- Add user_agent to affiliate_clicks (complements existing ip_hash + country)
+ALTER TABLE affiliate_clicks ADD COLUMN user_agent TEXT;
+
+-- Index on payout status for admin dashboard queries
+CREATE INDEX IF NOT EXISTS idx_aff_payouts_status ON affiliate_payouts(status);
+CREATE INDEX IF NOT EXISTS idx_aff_payouts_period ON affiliate_payouts(period_start, period_end);
+`,
+  },
 ];
 
 // ── Bootstrap: ensure _migrations table exists ──────────────────────

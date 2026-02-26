@@ -3611,5 +3611,95 @@ export function getAdvancedCSS() {
   .platform-vitals-grid { gap: var(--space-sm); }
   .pv-metric { min-width: 60px; }
 }
+
+/* ═══════════════════════════════════════════════════════════════ */
+/* MULTI-SOURCE COMPARISON CARD                                  */
+/* ═══════════════════════════════════════════════════════════════ */
+
+.multi-source-compare {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-lg);
+  margin-bottom: var(--space-md);
+}
+.msc-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-md);
+}
+.msc-icon { font-size: 1.1rem; }
+.msc-title { font-weight: 700; font-size: var(--text-sm); }
+.msc-badge {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  font-size: 10px;
+  font-weight: 600;
+  background: var(--accent-bg);
+  color: var(--accent);
+  letter-spacing: 0.3px;
+}
+.msc-bars { display: flex; flex-direction: column; gap: var(--space-sm); }
+.msc-row {
+  display: grid;
+  grid-template-columns: 110px 1fr auto;
+  gap: var(--space-sm);
+  align-items: center;
+}
+.msc-source {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.msc-source-icon { font-size: 0.9rem; }
+.msc-bar-wrap {
+  height: 20px;
+  background: var(--bg-inset);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.msc-bar {
+  height: 100%;
+  border-radius: var(--radius-sm);
+  min-width: 4px;
+  transition: width 0.5s ease;
+  opacity: 0.85;
+}
+.msc-values {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 70px;
+}
+.msc-primary {
+  font-weight: 700;
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+}
+.msc-label {
+  font-size: 10px;
+  color: var(--text-tertiary);
+}
+.msc-narrative {
+  margin-top: var(--space-md);
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--border);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  line-height: var(--leading-normal);
+}
+.msc-narrative strong { color: var(--text-primary); font-weight: 700; }
+
+@media (max-width: 600px) {
+  .msc-row { grid-template-columns: 80px 1fr auto; }
+  .msc-source-name { font-size: 10px; }
+  .msc-values { min-width: 55px; }
+}
 `;
 }

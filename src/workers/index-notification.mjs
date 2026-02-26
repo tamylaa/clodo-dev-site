@@ -167,15 +167,25 @@ app.get('/cockpit.js', (c) => handleCockpitJS(c.req.raw));
 // Page Routes (HTML)
 // ═══════════════════════════════════════════════════════════════════════════
 
-// Root → admin cockpit (admin-only)
+// Root → public landing page (auth gate)
+// Authenticated users → redirect to /my; admin with ?admin → cockpit
+import { serveAuthGatePage } from './auth-gate-page.mjs';
 app.get('/', async (c) => {
-  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
-    return jsonError('Unauthorized — admin access required', 403, c.req.raw);
+  // Admin override: /?admin or service-binding callers → admin cockpit
+  if (new URL(c.req.url).searchParams.has('admin') && isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return handleCockpit(c.req.raw, c.env, c.get('tenant'));
   }
-  return handleCockpit(c.req.raw, c.env, c.get('tenant'));
+  // Authenticated user → redirect to their cockpit
+  const sessionUser = await getSessionUser(c.req.raw, c.env);
+  if (sessionUser) {
+    return c.redirect('/my');
+  }
+  // Public visitor → landing page
+  const rememberedEmail = getRememberedEmail(c.req.raw);
+  return serveAuthGatePage(c.req.raw, { rememberedEmail });
 });
 
-// Admin cockpit alias (admin-only)
+// Admin cockpit (admin-only) — moved from / to /cockpit
 app.get('/cockpit', async (c) => {
   if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
     return jsonError('Unauthorized — admin access required', 403, c.req.raw);
