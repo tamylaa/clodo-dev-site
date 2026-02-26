@@ -97,7 +97,71 @@ v1.get('/billing/tiers', async (c) => {
 
 v1.use('/*', agentAuthMiddleware());
 
-// ── Cockpit Data ────────────────────────────────────────────────────────
+// ── Events (internal cross-service calls) ───────────────────────────────
+
+/**
+ * POST /api/v1/events/click
+ *
+ * Called by the marketing worker's forwardClickEvent() when a campaign
+ * referral redirect fires.  Records the click against the affiliate (if
+ * a code is provided) and bumps a KV counter for the campaign slug.
+ *
+ * Body: { slug, affiliateCode?, referrer?, userAgent? }
+ */
+v1.post('/events/click', async (c) => {
+  let body;
+  try {
+    body = await c.req.raw.json();
+  } catch {
+    return apiBadRequest('Invalid JSON body', c.req.raw);
+  }
+
+  const { slug, affiliateCode, referrer = '', userAgent = '' } = body || {};
+  if (!slug || typeof slug !== 'string') {
+    return apiBadRequest('slug is required', c.req.raw);
+  }
+
+  // 1. Bump KV campaign click counter (best-effort)
+  try {
+    const kvKey = `campaign-clicks:${slug}:${new Date().toISOString().slice(0, 10)}`;
+    const cur = parseInt((await c.env.KV_ANALYTICS.get(kvKey)) || '0', 10);
+    await c.env.KV_ANALYTICS.put(kvKey, String(cur + 1), { expirationTtl: 90 * 86400 });
+  } catch { /* non-critical */ }
+
+  // 2. If affiliate code provided, insert into D1 affiliate_clicks (best-effort)
+  let affiliateRecorded = false;
+  if (affiliateCode && c.env.DB) {
+    try {
+      const affiliate = await c.env.DB.prepare(
+        'SELECT id FROM affiliates WHERE code = ? AND status = ?'
+      ).bind(affiliateCode, 'active').first();
+
+      if (affiliate) {
+        const ip = c.req.raw.headers.get('CF-Connecting-IP') || 'unknown';
+        const data = new TextEncoder().encode(ip + ':affiliate-salt');
+        const hash = await crypto.subtle.digest('SHA-256', data);
+        const ipHash = Array.from(new Uint8Array(hash))
+          .slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('');
+        const country = c.req.raw.headers.get('CF-IPCountry') || 'XX';
+
+        await c.env.DB.prepare(
+          `INSERT INTO affiliate_clicks (affiliate_id, ip_hash, user_agent, landing_page, referrer, country)
+           VALUES (?, ?, ?, ?, ?, ?)`
+        ).bind(affiliate.id, ipHash, userAgent.slice(0, 500), slug, referrer.slice(0, 500), country).run();
+
+        c.env.DB.prepare(
+          'UPDATE affiliates SET total_clicks = total_clicks + 1 WHERE id = ?'
+        ).bind(affiliate.id).run().catch(() => {});
+
+        affiliateRecorded = true;
+      }
+    } catch { /* non-critical */ }
+  }
+
+  return apiOk({ recorded: true, affiliateRecorded, slug }, { request: c.req.raw });
+});
+
+// ── Cockpit Data ─────────────────────────────────────────────────────────
 
 v1.get('/cockpit', async (c) => {
   const { handleCockpitDataAPI } = await loadCockpitData();
