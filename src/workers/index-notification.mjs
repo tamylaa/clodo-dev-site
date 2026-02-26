@@ -103,6 +103,7 @@ app.use('*', async (c, next) => {
       c.res.headers.set('Access-Control-Allow-Origin', origin);
       c.res.headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
       c.res.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+      c.res.headers.set('Access-Control-Allow-Credentials', 'true');
     }
   }
 });
@@ -180,8 +181,11 @@ app.get('/', async (c) => {
   return serveAuthGatePage(c.req.raw, { rememberedEmail, sessionUser });
 });
 
-// Cockpit — public demo / sample view of the analytics cockpit
+// Cockpit — admin-only analytics overview
 app.get('/cockpit', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env) && !isAuthorizedAPIRequest(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — admin access required', 403, c.req.raw);
+  }
   return handleCockpit(c.req.raw, c.env, c.get('tenant'));
 });
 
@@ -263,10 +267,10 @@ app.post('/my/quick-login', async (c) => {
   }
   const session = await createSession(c.env, email, c.req.raw);
   logJourneyEvent(c.env, email, JOURNEY_EVENTS.QUICK_LOGIN, { page: '/my/quick-login' }).catch(() => {});
-  return new Response(null, {
-    status: 302,
+  return new Response(JSON.stringify({ success: true }), {
+    status: 200,
     headers: new Headers([
-      ['Location', '/my'],
+      ['Content-Type', 'application/json'],
       ['Set-Cookie', session.cookieHeader],
       ['Cache-Control', 'no-store'],
     ]),
@@ -434,16 +438,19 @@ app.all('/api/ai/*', async (c) => {
   return handleAIRequest(c.req.raw, c.env, c.get('tenant'));
 });
 
-// Action tracking routes — auth required for POST
+// Action tracking routes — auth required for all methods
 app.all('/api/actions/*', async (c) => {
-  if (c.req.method === 'POST' && !isServiceBindingOrAdmin(c.req.raw, c.env) && !isAuthorizedAPIRequest(c.req.raw, c.env)) {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env) && !isAuthorizedAPIRequest(c.req.raw, c.env)) {
     return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, c.req.raw);
   }
   return withCors(await handleActionRoutes(c.req.raw, c.env, c.get('tenant')), c.req.raw);
 });
 
-// Feedback routes — no auth needed
+// Feedback routes — auth required
 app.all('/api/feedback/*', async (c) => {
+  if (!isAuthorizedAPIRequest(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, c.req.raw);
+  }
   return withCors(await handleFeedbackRoutes(c.req.raw, c.env, c.get('tenant')), c.req.raw);
 });
 

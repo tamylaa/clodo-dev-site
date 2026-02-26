@@ -118,7 +118,7 @@ describe('User Session Routes', () => {
       expect(resp.headers.get('Set-Cookie')).toContain('__remember=deleted');
     });
 
-    it('creates session and redirects when tokens exist', async () => {
+    it('creates session and returns JSON when tokens exist', async () => {
       const email = 'valid@user.com';
       const encoded = btoa(email);
       const store = new Map();
@@ -135,8 +135,9 @@ describe('User Session Routes', () => {
         ctx
       );
 
-      expect(resp.status).toBe(302);
-      expect(resp.headers.get('Location')).toBe('/my');
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      expect(body.success).toBe(true);
       // Should have a __session cookie set (not cleared)
       const cookie = resp.headers.get('Set-Cookie');
       expect(cookie).toContain('__session=');

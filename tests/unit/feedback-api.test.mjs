@@ -47,10 +47,8 @@ function makeRequest(url, options = {}) {
   const method = options.method || 'GET';
   const body = options.body ? JSON.stringify(options.body) : undefined;
   const headers = { 'Content-Type': 'application/json' };
-  // POST requests need auth (Bearer token matches ADMIN_TOKEN in makeEnv)
-  if (method === 'POST') {
-    headers['Authorization'] = 'Bearer test-admin-token';
-  }
+  // All feedback routes now require auth (Bearer token matches ADMIN_TOKEN in makeEnv)
+  headers['Authorization'] = 'Bearer test-admin-token';
   return new Request(url, {
     method,
     headers,

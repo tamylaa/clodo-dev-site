@@ -113,6 +113,7 @@ $replacements = @{
     '${NOTIFY_WHATSAPP}' = if ($config.notifications.channels.whatsapp.enabled) { 'true' } else { 'false' }
     '${NOTIFY_SLACK}' = if ($config.notifications.channels.slack.enabled) { 'true' } else { 'false' }
     '${EMAIL_PROVIDER}' = $config.email.provider
+    '${MARKETING_SERVICE}' = if ($config.marketing.service) { $config.marketing.service } else { 'visibility-marketing' }
     '${R2_BUCKET_NAME}' = $r2BucketName
     '${DAILY_CRON}' = $config.schedule.dailyCron
     '${WEEKLY_CRON}' = $config.schedule.weeklyCron

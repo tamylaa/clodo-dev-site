@@ -205,7 +205,7 @@ function processAIResponse(response, context = {}) {
   processed = processed.replace(/\s+/g, ' ').trim();
   processed = processed.replace(/([.!?])\s*([.!?]+)/g, '$1'); // Remove duplicate punctuation
   processed = processed.replace(/\s+([.!?])/g, '$1'); // Remove space before punctuation
-  processed = processed.replace(/!+/g, '.'); // Convert exclamation marks to period
+  processed = processed.replace(/!(?=\s|$)/g, '.'); // Convert sentence-ending ! to . (preserves !important etc.)
 
   // Ensure the response ends with a direct recommendation or specific question
   const lastChar = processed[processed.length - 1];

@@ -376,6 +376,15 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
         cookieHeader = session.cookieHeader;
         rememberCookieHeader = createRememberCookie(email, request);
         logJourneyEvent(env, email, JOURNEY_EVENTS.OAUTH_COMPLETED, { detail: result.provider || 'gsc' }).catch(() => {});
+        // Emit user.signup event to marketing worker
+        try {
+          const { _emitMarketingEvent } = await import('./affiliate-handler.mjs');
+          _emitMarketingEvent(env, 'user.signup', {
+            userId: email,
+            provider: result.provider || 'google',
+            referrer: request.headers.get('Referer') || '',
+          }).catch(() => {});
+        } catch (_) { /* marketing emission is non-critical */ }
       } catch (sessionErr) {
         console.warn('[OAuth] Session creation failed:', sessionErr.message);
         logJourneyEvent(env, email, JOURNEY_EVENTS.OAUTH_FAILED, { error: sessionErr.message }).catch(() => {});

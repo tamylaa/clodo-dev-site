@@ -144,10 +144,17 @@ async function storeRawDataToR2(r2Bucket, results, timestamp, tenant = null) {
           date: dateKey,
           clicks: results.gsc.queries?.reduce((sum, q) => sum + q.clicks, 0) || 0,
           impressions: results.gsc.queries?.reduce((sum, q) => sum + q.impressions, 0) || 0,
-          ctr: results.gsc.queries?.length ?
-            results.gsc.queries.reduce((sum, q) => sum + q.ctr, 0) / results.gsc.queries.length : 0,
-          position: results.gsc.queries?.length ?
-            results.gsc.queries.reduce((sum, q) => sum + q.position, 0) / results.gsc.queries.length : 0,
+          ctr: (() => {
+            const totalImp = results.gsc.queries?.reduce((sum, q) => sum + q.impressions, 0) || 0;
+            const totalClk = results.gsc.queries?.reduce((sum, q) => sum + q.clicks, 0) || 0;
+            return totalImp > 0 ? totalClk / totalImp : 0;
+          })(),
+          position: (() => {
+            const totalImp = results.gsc.queries?.reduce((sum, q) => sum + q.impressions, 0) || 0;
+            return totalImp > 0
+              ? results.gsc.queries.reduce((sum, q) => sum + q.position * (q.impressions || 0), 0) / totalImp
+              : 0;
+          })(),
           queryCount: results.gsc.queries?.length || 0,
           pageCount: results.gsc.pages?.length || 0,
           extractedAt: timestamp

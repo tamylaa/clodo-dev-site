@@ -383,6 +383,8 @@ async function handleAdminAffiliateUpsert(request, env, tenant) {
 export async function _emitMarketingEvent(env, eventType, payload) {
   // Service binding path (zero-latency, no HTTP overhead)
   if (env.MARKETING) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 5000);
     try {
       const response = await env.MARKETING.fetch(new Request('https://internal/events', {
         method: 'POST',
@@ -393,11 +395,13 @@ export async function _emitMarketingEvent(env, eventType, payload) {
           timestamp: new Date().toISOString(),
           data: payload,
         }),
-      }));
+      }), { signal: controller.signal });
+      clearTimeout(timeoutId);
       if (!response.ok) {
         console.warn(`[Marketing] Event emission failed: ${response.status}`);
       }
     } catch (e) {
+      clearTimeout(timeoutId);
       console.warn('[Marketing] Service binding call failed:', e.message);
     }
     return;

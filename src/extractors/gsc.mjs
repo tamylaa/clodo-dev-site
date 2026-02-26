@@ -403,14 +403,12 @@ function parseQueryRows(deviceRows) {
   for (const row of deviceRows) {
     const query = row.keys[0];
     if (!queryMap.has(query)) {
-      queryMap.set(query, { query, clicks: 0, impressions: 0, ctrSum: 0, posSum: 0, count: 0 });
+      queryMap.set(query, { query, clicks: 0, impressions: 0, posWeightedSum: 0 });
     }
     const agg = queryMap.get(query);
     agg.clicks += row.clicks;
     agg.impressions += row.impressions;
-    agg.ctrSum += row.ctr;
-    agg.posSum += row.position;
-    agg.count++;
+    agg.posWeightedSum += row.position * (row.impressions || 0);
   }
 
   return Array.from(queryMap.values())
@@ -418,8 +416,8 @@ function parseQueryRows(deviceRows) {
       query: q.query,
       clicks: q.clicks,
       impressions: q.impressions,
-      ctr: q.count > 0 ? q.ctrSum / q.count : 0,
-      position: q.count > 0 ? q.posSum / q.count : 0
+      ctr: q.impressions > 0 ? q.clicks / q.impressions : 0,
+      position: q.impressions > 0 ? q.posWeightedSum / q.impressions : 0
     }))
     .sort((a, b) => b.impressions - a.impressions);
 }
@@ -432,14 +430,12 @@ function parsePageRows(deviceRows) {
   for (const row of deviceRows) {
     const page = row.keys[0];
     if (!pageMap.has(page)) {
-      pageMap.set(page, { page, clicks: 0, impressions: 0, ctrSum: 0, posSum: 0, count: 0 });
+      pageMap.set(page, { page, clicks: 0, impressions: 0, posWeightedSum: 0 });
     }
     const agg = pageMap.get(page);
     agg.clicks += row.clicks;
     agg.impressions += row.impressions;
-    agg.ctrSum += row.ctr;
-    agg.posSum += row.position;
-    agg.count++;
+    agg.posWeightedSum += row.position * (row.impressions || 0);
   }
 
   return Array.from(pageMap.values())
@@ -447,8 +443,8 @@ function parsePageRows(deviceRows) {
       page: p.page,
       clicks: p.clicks,
       impressions: p.impressions,
-      ctr: p.count > 0 ? p.ctrSum / p.count : 0,
-      position: p.count > 0 ? p.posSum / p.count : 0
+      ctr: p.impressions > 0 ? p.clicks / p.impressions : 0,
+      position: p.impressions > 0 ? p.posWeightedSum / p.impressions : 0
     }))
     .sort((a, b) => b.impressions - a.impressions);
 }

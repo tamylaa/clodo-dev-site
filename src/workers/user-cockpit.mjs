@@ -53,7 +53,7 @@ function _buildAnalysisContext(consolidatedData) {
     summary: {
       totalClicks: summary.totalClicks || summary.clicks || 0,
       totalImpressions: summary.totalImpressions || summary.impressions || 0,
-      avgCtr: summary.avgCtr || summary.ctr || 0,
+      avgCtr: summary.avgCTR || summary.avgCtr || summary.ctr || 0,
       avgPosition: summary.avgPosition || summary.position || 0,
       totalVisitors,
       totalPageviews,

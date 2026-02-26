@@ -127,14 +127,14 @@ export function computeKPITrend(consolidatedData) {
   const summary = consolidatedData?.summary;
   if (summary && (summary.totalClicks > 0 || summary.totalImpressions > 0)) {
     // Use dateRange end or today as the anchor date
-    const anchorDate = consolidatedData?.dateRange?.end
+    const anchorDate = consolidatedData?.period?.end
       || consolidatedData?.metadata?.gscEndDate
       || new Date().toISOString().split('T')[0];
     const days = [{
       date: anchorDate,
       clicks: summary.totalClicks || 0,
       impressions: summary.totalImpressions || 0,
-      ctr: summary.avgCtr != null ? summary.avgCtr * 100 : 0,
+      ctr: summary.avgCTR != null ? summary.avgCTR * 100 : 0,
       position: summary.avgPosition || null
     }];
     return { days, hasData: true, synthetic: true };

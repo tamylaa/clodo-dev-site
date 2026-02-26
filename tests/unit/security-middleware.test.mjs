@@ -178,8 +178,17 @@ describe('Auth enforcement on /api/actions/ POST', () => {
     expect(response.status).toBe(200);
   });
 
-  it('allows GET /api/actions/ without auth', async () => {
+  it('requires auth for GET /api/actions/ (same as POST)', async () => {
     const request = makeRequest('/api/actions/recommendations', { method: 'GET' });
+    const response = await workerModule.fetch(request, makeEnv(), ctx);
+    expect(response.status).toBe(401);
+  });
+
+  it('allows GET /api/actions/ with admin token', async () => {
+    const request = makeRequest('/api/actions/recommendations', {
+      method: 'GET',
+      headers: { 'Authorization': 'Bearer test-admin-token' }
+    });
     const response = await workerModule.fetch(request, makeEnv(), ctx);
     expect(response.status).toBe(200);
   });
@@ -253,8 +262,16 @@ describe('Public routes (no auth needed)', () => {
     expect(response.status).toBe(200);
   });
 
-  it('/api/feedback/ is accessible without auth', async () => {
+  it('/api/feedback/ requires auth', async () => {
     const request = makeRequest('/api/feedback/effectiveness');
+    const response = await workerModule.fetch(request, makeEnv(), ctx);
+    expect(response.status).toBe(401);
+  });
+
+  it('/api/feedback/ is accessible with admin token', async () => {
+    const request = makeRequest('/api/feedback/effectiveness', {
+      headers: { 'Authorization': 'Bearer test-admin-token' }
+    });
     const response = await workerModule.fetch(request, makeEnv(), ctx);
     expect(response.status).toBe(200);
   });

@@ -133,6 +133,9 @@ async function handleRazorpayWebhook(request, env) {
   if (env.RAZORPAY_WEBHOOK_SECRET) {
     const valid = await verifyRazorpayWebhookSignature(payload, signature, env.RAZORPAY_WEBHOOK_SECRET);
     if (!valid) { console.warn('[RZP Webhook] Invalid signature'); return jsonResp({ error: 'Invalid signature' }, 400); }
+  } else {
+    console.error('[RZP Webhook] RAZORPAY_WEBHOOK_SECRET not configured — rejecting');
+    return jsonResp({ error: 'Webhook validation not configured' }, 503);
   }
 
   let event;
@@ -256,6 +259,9 @@ async function handleStripeWebhook(request, env) {
   if (env.STRIPE_WEBHOOK_SECRET) {
     const valid = await verifyStripeSignature(payload, signature, env.STRIPE_WEBHOOK_SECRET);
     if (!valid) { console.warn('[Stripe Webhook] Invalid sig'); return jsonResp({ error: 'Invalid signature' }, 400); }
+  } else {
+    console.error('[Stripe Webhook] STRIPE_WEBHOOK_SECRET not configured — rejecting');
+    return jsonResp({ error: 'Webhook validation not configured' }, 503);
   }
 
   let event;
@@ -402,7 +408,7 @@ async function fulfillPurchase(env, email, p) {
   // p._request is set by webhook handlers when available.
   try {
     const { recordAffiliateConversion, _emitMarketingEvent } = await import('./affiliate-handler.mjs');
-    const amountCents = Math.round((p.amount || 0) * 100);
+    const amountCents = Math.round(p.amount || 0);
     if (amountCents > 0) {
       recordAffiliateConversion(env, email, {
         eventType: p.purchaseType,
@@ -543,7 +549,7 @@ async function logPaymentEvent(env, email, eventType, details) {
   if (!env.DB) return;
   try {
     await logBillingEvent(env.DB, email, eventType, {
-      amountCents: details.amount ? Math.round(details.amount * 100) : 0,
+      amountCents: Math.round(details.amount || 0),
       currency: details.currency || 'USD',
       metadata: { ...details, email },
     });
