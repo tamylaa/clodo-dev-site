@@ -10,7 +10,7 @@
  * Builds a "learning memory" that persists across cycles and feeds into
  * the adaptive AI prompting system (Phase 5.3).
  */
-import { TTL } from '../config/ttl.mjs';
+import { TTL, TTL_MS } from '../config/ttl.mjs';
 // ── Public API ──────────────────────────────────────────────────────────
 
 /**
@@ -389,5 +389,5 @@ function pct(numerator, denominator) {
 }
 
 function daysBetween(isoA, isoB) {
-  return (new Date(isoB) - new Date(isoA)) / (1000 * 60 * 60 * 24);
+  return (new Date(isoB) - new Date(isoA)) / TTL_MS.ONE_DAY;
 }

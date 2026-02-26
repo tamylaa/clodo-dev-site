@@ -20,6 +20,7 @@
 
 import { PlatformAdapter } from '../adapter-base.mjs';
 import { EXTERNAL_URLS } from '../../config/api-constants.mjs';
+import { TTL_MS } from '../../config/ttl.mjs';
 import {
   isAiAgentSource, isSocialSource, isSearchEngineSource,
 } from '../agent-patterns.mjs';
@@ -331,7 +332,7 @@ async function _netlifyAnalyticsQuery(apiToken, siteId, type, days) {
 
 /** Unix timestamp for N days ago */
 function _daysAgoUnix(days) {
-  return Math.floor((Date.now() - days * 86400000) / 1000);
+  return Math.floor((Date.now() - days * TTL_MS.ONE_DAY) / 1000);
 }
 
 /** Unix timestamp for now */

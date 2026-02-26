@@ -6,7 +6,7 @@
  * to KV for admin dashboard review.
  */
 
-import { TTL } from '../config/ttl.mjs';
+import { TTL, TTL_MS } from '../config/ttl.mjs';
 
 const ERROR_LOG_KEY_PREFIX = 'error-log';
 const MAX_ERROR_LOGS = 1000; // Keep last N errors
@@ -168,7 +168,7 @@ export async function getRecentErrors(env, limit = 50) {
  */
 export async function clearOldErrorLogs(env, daysOld = 7) {
   if (!env.KV_ERRORS) return 0;
-  const threshold = Date.now() - daysOld * 86400000;
+  const threshold = Date.now() - daysOld * TTL_MS.ONE_DAY;
   const list = await env.KV_ERRORS.list({ prefix: ERROR_LOG_KEY_PREFIX });
 
   let deleted = 0;

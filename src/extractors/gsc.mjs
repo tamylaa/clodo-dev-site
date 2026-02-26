@@ -15,6 +15,12 @@
  */
 
 import { GSC_API, GOOGLE_OAUTH } from '../config/api-constants.mjs';
+import { TTL_MS } from '../config/ttl.mjs';
+
+/** GSC data has a ~2-day processing lag */
+const GSC_DATA_LAG_MS = TTL_MS.TWO_DAYS;
+/** Full GSC history window (~480 days / ~16 months) */
+const GSC_FULL_HISTORY_MS = 480 * TTL_MS.ONE_DAY;
 
 export async function extractGoogleSearchConsole(env, options = {}) {
   const authMethod = env.GOOGLE_SEARCH_CONSOLE_AUTH_METHOD || 'oauth';
@@ -200,7 +206,7 @@ async function getGoogleAccessToken(config) {
 function getDateRange(since, explicitStart = null, explicitEnd = null) {
   const endDate = explicitEnd
     ? new Date(explicitEnd)
-    : new Date(Date.now() - 2 * 24 * 60 * 60 * 1000); // 2-day lag
+    : new Date(Date.now() - GSC_DATA_LAG_MS); // 2-day lag
 
   // When no 'since' or explicit start: use full platform history (~16 months).
   // GSC API efficiently aggregates any date range in a single API call.
@@ -209,7 +215,7 @@ function getDateRange(since, explicitStart = null, explicitEnd = null) {
     ? new Date(explicitStart)
     : since
       ? new Date(since)
-      : new Date(endDate.getTime() - 480 * 24 * 60 * 60 * 1000);
+      : new Date(endDate.getTime() - GSC_FULL_HISTORY_MS);
 
   return {
     startDate: startDate.toISOString().split('T')[0],

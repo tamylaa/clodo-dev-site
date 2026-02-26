@@ -68,11 +68,14 @@ export const TTL_MS = {
   ONE_WEEK:     86400000 * 7,
   ONE_HOUR:     3600000,
   ONE_MINUTE:   60000,
+  FIVE_MINUTES: 300000,
   THREE_DAYS:   86400000 * 3,
   SIX_HOURS:    21600000,
   FOUR_HOURS:   14400000,       // matches TTL.PRECOMPUTE * 1000
   FORTY_EIGHT_HOURS: 172800000, // 48h — data staleness threshold
   POPUP_TIMEOUT: 300000,        // 5 minutes (OAuth popup)
+  NINETY_DAYS:  86400000 * 90,  // 90d — default lookback window
+  TWO_DAYS:     86400000 * 2,   // 2d — GSC data lag
 };
 
 // ── Timeout defaults (for external API calls) ──────────────────────────
@@ -90,6 +93,10 @@ export const TIMEOUTS = {
   SERVICE_BINDING:    5000,
   /** AI generation cooldown (ms) */
   AI_COOLDOWN:       10000,
+  /** Workflow default timeout (ms) */
+  WORKFLOW_DEFAULT: 120000,
+  /** Dashboard auto-refresh interval (ms) */
+  DASHBOARD_REFRESH: 300000,
 };
 
 // ── Auth token constants (seconds) ───────────────────────────────────────

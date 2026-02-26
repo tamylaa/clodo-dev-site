@@ -7,7 +7,7 @@
  * Unlike the existing ActionTracker (which captures site-wide aggregates),
  * this tracks the EXACT keywords and pages a recommendation targets.
  */
-import { TTL } from '../config/ttl.mjs';
+import { TTL, TTL_MS } from '../config/ttl.mjs';
 // ── Public API ──────────────────────────────────────────────────────────
 
 /**
@@ -209,7 +209,7 @@ export async function generateCheckIns(env) {
         
         // Only show check-ins for measurements completed in the last 30 days
         const completedAt = new Date(schedule.completedAt);
-        const daysSinceMeasurement = Math.floor((Date.now() - completedAt.getTime()) / (1000 * 60 * 60 * 24));
+        const daysSinceMeasurement = Math.floor((Date.now() - completedAt.getTime()) / TTL_MS.ONE_DAY);
         if (daysSinceMeasurement > 30) continue;
         
         // Check if this check-in has already been viewed (we'll use a simple flag)

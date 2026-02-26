@@ -21,7 +21,7 @@ import {
   buildReEngagementEmail,
 } from './lifecycle-emails.mjs';
 import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
-import { TTL } from '../config/ttl.mjs';
+import { TTL, TTL_MS } from '../config/ttl.mjs';
 
 
 // ─── Configuration ───────────────────────────────────────────────────
@@ -204,7 +204,7 @@ export async function processLifecycleEmails(env) {
       if (await isEmailOptedOut(env, email, 'lifecycle')) continue;
 
       const daysSinceJoin = Math.floor(
-        (Date.now() - new Date(prospect.firstConnectedAt).getTime()) / 86400000
+        (Date.now() - new Date(prospect.firstConnectedAt).getTime()) / TTL_MS.ONE_DAY
       );
 
       // ── Drip sequence based on days since join ────────────────────
@@ -322,7 +322,7 @@ async function _sendDripEmail(env, config, email, stage, baseUrl) {
       try {
         const sub = await env.KV_ANALYTICS.get(`subscription:${email}`, 'json');
         if (sub?.expiresAt) {
-          trialDaysLeft = Math.max(0, Math.ceil((new Date(sub.expiresAt).getTime() - Date.now()) / 86400000));
+          trialDaysLeft = Math.max(0, Math.ceil((new Date(sub.expiresAt).getTime() - Date.now()) / TTL_MS.ONE_DAY));
         }
         const creds = await env.KV_ANALYTICS.get(`credits:${email}`, 'json');
         creditsRemaining = creds?.balance || 0;
@@ -358,7 +358,7 @@ async function _checkTrialExpiring(env, config, email, baseUrl) {
     const sub = await env.KV_ANALYTICS.get(`subscription:${email}`, 'json');
     if (!sub || sub.plan !== 'trial' || sub.status !== 'active') return;
 
-    const daysLeft = Math.ceil((new Date(sub.expiresAt).getTime() - Date.now()) / 86400000);
+    const daysLeft = Math.ceil((new Date(sub.expiresAt).getTime() - Date.now()) / TTL_MS.ONE_DAY);
 
     // Send at 3 days and 1 day
     for (const threshold of [3, 1]) {
@@ -429,7 +429,7 @@ async function _checkCreditLow(env, config, email, baseUrl) {
     // Only send once per low-credit episode (reset when they top up)
     const lastAlert = await env.KV_ANALYTICS.get(`email-sent:${email}:credit_low`, 'json');
     if (lastAlert) {
-      const hoursSince = (Date.now() - new Date(lastAlert.sentAt).getTime()) / 3600000;
+      const hoursSince = (Date.now() - new Date(lastAlert.sentAt).getTime()) / TTL_MS.ONE_HOUR;
       if (hoursSince < 72) return; // Don't nag more than once per 3 days
     }
 
@@ -460,7 +460,7 @@ async function _checkReEngagement(env, config, email, baseUrl) {
     const expired = new Date(sub.expiresAt) <= new Date();
     if (!expired) return;
 
-    const daysSinceExpiry = Math.floor((Date.now() - new Date(sub.expiresAt).getTime()) / 86400000);
+    const daysSinceExpiry = Math.floor((Date.now() - new Date(sub.expiresAt).getTime()) / TTL_MS.ONE_DAY);
     if (daysSinceExpiry < 7 || daysSinceExpiry > 30) return; // 7-30 day window
 
     if (await wasEmailSent(env, email, EMAIL_TYPES.re_engagement)) return;

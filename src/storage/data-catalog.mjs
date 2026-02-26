@@ -11,7 +11,7 @@
  *   backfill:{source}        → { completedChunks[], nextStartDate, errors[] }
  */
 
-import { TTL } from '../config/ttl.mjs';
+import { TTL, TTL_MS } from '../config/ttl.mjs';
 
 // ─── Constants ──────────────────────────────────────────────────────────────
 
@@ -391,7 +391,7 @@ function detectGaps(sortedDates) {
   for (let i = 1; i < sortedDates.length; i++) {
     const prev = new Date(sortedDates[i - 1]);
     const curr = new Date(sortedDates[i]);
-    const diffDays = Math.round((curr - prev) / (1000 * 60 * 60 * 24));
+    const diffDays = Math.round((curr - prev) / TTL_MS.ONE_DAY);
 
     if (diffDays > 1) {
       const gapStart = addDays(sortedDates[i - 1], 1);
@@ -436,7 +436,7 @@ function addDays(dateStr, days) {
 function daysBetween(startStr, endStr) {
   const start = new Date(startStr);
   const end = new Date(endStr);
-  return Math.round((end - start) / (1000 * 60 * 60 * 24)) + 1;
+  return Math.round((end - start) / TTL_MS.ONE_DAY) + 1;
 }
 
 // ─── Exports ────────────────────────────────────────────────────────────────

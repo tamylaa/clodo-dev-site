@@ -10,7 +10,7 @@
  * SEO field lengths) plus aggregate stats for quick comparison.
  */
 
-import { TTL } from '../config/ttl.mjs';
+import { TTL, TTL_MS } from '../config/ttl.mjs';
 
 // ─── Snapshot Capture ────────────────────────────────────────────────────────
 
@@ -112,7 +112,7 @@ export async function getPreviousSnapshot(currentDate, env) {
   // Try yesterday first, then up to 7 days back (in case extraction was skipped)
   const d = new Date(currentDate + 'T00:00:00Z');
   for (let i = 1; i <= 7; i++) {
-    const prevDate = new Date(d.getTime() - i * 86400000);
+    const prevDate = new Date(d.getTime() - i * TTL_MS.ONE_DAY);
     const dateStr = prevDate.toISOString().split('T')[0];
     const snapshot = await getSnapshot(dateStr, env);
     if (snapshot) return snapshot;

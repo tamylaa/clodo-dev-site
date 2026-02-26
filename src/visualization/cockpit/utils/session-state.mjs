@@ -20,6 +20,8 @@
  * Used by: cockpit-renderer.mjs → renderCockpit()
  */
 
+import { TTL_MS } from '../../../config/ttl.mjs';
+
 // ═══════════════════════════════════════════════════════════════════
 // OBSERVATION WINDOWS (days until impact can be expected)
 // ═══════════════════════════════════════════════════════════════════
@@ -76,7 +78,7 @@ export function buildSessionState({
   const completedTasks = records.map(rec => {
     const completedAt = rec.completedAt ? new Date(rec.completedAt) : null;
     const daysSince = completedAt
-      ? Math.floor((now - completedAt) / (1000 * 60 * 60 * 24))
+      ? Math.floor((now - completedAt) / TTL_MS.ONE_DAY)
       : null;
 
     // Determine observation window for this task type

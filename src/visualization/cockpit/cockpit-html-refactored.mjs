@@ -18,6 +18,8 @@
  *   AI      – Chat, rewrites, forecasts
  */
 
+import { TTL_MS } from '../../config/ttl.mjs';
+
 import { getCockpitCSS } from './cockpit-styles.mjs';
 import { getCockpitJS } from './cockpit-scripts.mjs';
 import { buildHeader } from './components/header.mjs';
@@ -60,7 +62,7 @@ function getRelativeTime(timestamp) {
   const now = new Date();
   const then = new Date(timestamp);
   const diffMs = now - then;
-  const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+  const diffHours = Math.floor(diffMs / TTL_MS.ONE_HOUR);
   const diffDays = Math.floor(diffHours / 24);
   
   if (diffHours < 1) return 'just now';

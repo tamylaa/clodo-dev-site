@@ -8,6 +8,8 @@
  * 4. Prevent "improve your title tags" spam across runs
  */
 
+import { TTL_MS } from '../config/ttl.mjs';
+
 // ── Public API ──────────────────────────────────────────────────────────
 
 /**
@@ -217,5 +219,5 @@ function daysSince(dateStr) {
   if (!dateStr) return Infinity;
   const then = new Date(dateStr).getTime();
   const now = Date.now();
-  return Math.max(0, (now - then) / (1000 * 60 * 60 * 24));
+  return Math.max(0, (now - then) / TTL_MS.ONE_DAY);
 }

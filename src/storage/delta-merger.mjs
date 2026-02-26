@@ -12,6 +12,7 @@
  */
 
 import { listStoredDates, getCatalog, addDays } from './data-catalog.mjs';
+import { TTL_MS } from '../config/ttl.mjs';
 
 // ─── Main Entry Point ───────────────────────────────────────────────────────
 
@@ -47,7 +48,7 @@ export async function mergeWithHistory(env, deltaResults, options = {}) {
     // Fallback: use the extraction's own period, or 90 days
     const gscPeriod = deltaResults.gsc?.period;
     startDate = gscPeriod?.startDate
-      || new Date(today.getTime() - 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+      || new Date(today.getTime() - TTL_MS.NINETY_DAYS).toISOString().split('T')[0];
   }
 
   console.log(`[DeltaMerger] Merging with full R2 history (${startDate} → ${endDate})`);

@@ -5,6 +5,8 @@
  * and consolidator into normalized data shapes for SVG charts and Chart.js.
  */
 
+import { TTL_MS } from '../config/ttl.mjs';
+
 // ── Quadrant assignment for scatter plots ──────────────────────────────────
 
 const QUADRANTS = {
@@ -408,7 +410,7 @@ function computePageHealth(pageOpp, pageTrend) {
  */
 export function formatImpactTimeline(recommendationBatches, options = {}) {
   const { maxEntries = 30, daysBack = 90 } = options;
-  const cutoff = new Date(Date.now() - daysBack * 86400000).toISOString();
+  const cutoff = new Date(Date.now() - daysBack * TTL_MS.ONE_DAY).toISOString();
 
   if (!Array.isArray(recommendationBatches) || !recommendationBatches.length) {
     return { entries: [], stats: { total: 0, acted: 0, completed: 0, withImpact: 0 } };

@@ -16,6 +16,10 @@
  * Used by: component-renderers.mjs → renderKPICard()
  */
 
+import { TTL_MS } from '../../../config/ttl.mjs';
+
+const MS_PER_DAY = TTL_MS.ONE_DAY;
+
 /**
  * Performance tiers based on weekly impression volume.
  * Sites are assigned to the highest tier whose minImpressions they meet.
@@ -266,7 +270,7 @@ export function computeWeeklyAggregates(kpiTrend, maxWeeks = 8) {
     // Get Monday of this week
     const dayOfWeek = d.getUTCDay(); // 0=Sun, 1=Mon, ...
     const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-    const monday = new Date(d.getTime() + mondayOffset * 86400000);
+    const monday = new Date(d.getTime() + mondayOffset * MS_PER_DAY);
     const weekKey = monday.toISOString().split('T')[0];
 
     if (!weekBuckets.has(weekKey)) {

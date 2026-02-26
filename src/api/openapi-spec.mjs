@@ -241,13 +241,14 @@ export const OPENAPI_SPEC = {
       },
     },
 
-    // ── Billing ─────────────────────────────────────────────────────
+    // ── Billing (legacy — prefer /api/v1/billing/*) ────────────────
     '/api/billing/status': {
       get: {
         tags: ['Billing'],
-        summary: 'Get billing status',
-        description: 'Returns current subscription, credits, and tier information',
+        summary: 'Get billing status (legacy)',
+        description: 'Legacy path — prefer /api/v1/billing/status for envelope format',
         operationId: 'getBillingStatus',
+        deprecated: true,
         security: [{ sessionCookie: [] }, { bearerToken: [] }],
         responses: {
           200: { description: 'Billing status', content: { 'application/json': { schema: { $ref: '#/components/schemas/BillingStatus' } } } },
@@ -259,9 +260,10 @@ export const OPENAPI_SPEC = {
     '/api/billing/tiers': {
       get: {
         tags: ['Billing'],
-        summary: 'Get available tiers and pricing',
-        description: 'Returns all available subscription tiers, add-ons, and pricing. Public endpoint.',
+        summary: 'Get available tiers and pricing (legacy)',
+        description: 'Legacy path — prefer /api/v1/billing/tiers for envelope format',
         operationId: 'getTierInfo',
+        deprecated: true,
         responses: {
           200: { description: 'Tier and pricing info', content: { 'application/json': { schema: { $ref: '#/components/schemas/TierInfo' } } } },
         },
@@ -329,13 +331,14 @@ export const OPENAPI_SPEC = {
       },
     },
 
-    // ── User Cockpit ────────────────────────────────────────────────
+    // ── User Cockpit (legacy — prefer /api/v1/cockpit) ──────────────
     '/api/my/cockpit-data': {
       get: {
         tags: ['Cockpit'],
-        summary: 'Get cockpit data (JSON)',
-        description: 'Returns the full cockpit data payload as JSON instead of rendered HTML. Ideal for agent consumers.',
+        summary: 'Get cockpit data (legacy)',
+        description: 'Legacy path — prefer /api/v1/cockpit for envelope format',
         operationId: 'getCockpitData',
+        deprecated: true,
         security: [{ sessionCookie: [] }, { bearerToken: [] }],
         responses: {
           200: { description: 'Cockpit data', content: { 'application/json': { schema: { $ref: '#/components/schemas/CockpitData' } } } },
@@ -640,13 +643,14 @@ export const OPENAPI_SPEC = {
       },
     },
 
-    // ── AI Engine ───────────────────────────────────────────────────
+    // ── AI Engine (legacy — prefer /api/v1/ai/*) ───────────────────
     '/api/ai/chat': {
       post: {
         tags: ['AI'],
-        summary: 'Chat with your data',
-        description: 'Send a natural language query about your site\'s SEO performance. Costs 1 AI credit.',
+        summary: 'Chat with your data (legacy)',
+        description: 'Legacy path — prefer /api/v1/ai/chat for envelope format. Costs 1 AI credit.',
         operationId: 'aiChat',
+        deprecated: true,
         security: [{ sessionCookie: [] }, { bearerToken: [] }],
         requestBody: {
           required: true,
@@ -667,9 +671,10 @@ export const OPENAPI_SPEC = {
     '/api/ai/rewrite': {
       post: {
         tags: ['AI'],
-        summary: 'AI content rewrite',
-        description: 'Generate an SEO-optimized content rewrite. Costs 3 AI credits.',
+        summary: 'AI content rewrite (legacy)',
+        description: 'Legacy path — no v1 equivalent yet. Costs 3 AI credits.',
         operationId: 'aiRewrite',
+        deprecated: true,
         security: [{ sessionCookie: [] }, { bearerToken: [] }],
         requestBody: {
           required: true,
@@ -685,22 +690,24 @@ export const OPENAPI_SPEC = {
     '/api/ai/status': {
       get: {
         tags: ['AI'],
-        summary: 'AI engine status',
-        description: 'Returns AI engine availability and connection method',
+        summary: 'AI engine status (legacy)',
+        description: 'Legacy path — prefer /api/v1/ai/status for envelope format',
         operationId: 'getAIStatus',
+        deprecated: true,
         responses: {
           200: { description: 'AI engine status' },
         },
       },
     },
 
-    // ── Actions ─────────────────────────────────────────────────────
+    // ── Actions (legacy — prefer /api/v1/actions/*) ─────────────────
     '/api/actions/status': {
       post: {
         tags: ['Actions'],
-        summary: 'Update action status',
-        description: 'Mark an insight action as started, completed, dismissed, or snoozed',
+        summary: 'Update action status (legacy)',
+        description: 'Legacy path — prefer /api/v1/actions/status for envelope format',
         operationId: 'updateActionStatus',
+        deprecated: true,
         security: [{ sessionCookie: [] }, { bearerToken: [] }],
         requestBody: {
           required: true,
@@ -715,9 +722,10 @@ export const OPENAPI_SPEC = {
     '/api/feedback/rate': {
       post: {
         tags: ['Feedback'],
-        summary: 'Submit feedback rating',
-        description: 'Rate a recommendation or insight (thumbs up/down)',
+        summary: 'Submit feedback rating (legacy)',
+        description: 'Legacy path — prefer /api/v1/feedback/rate for envelope format',
         operationId: 'submitFeedback',
+        deprecated: true,
         requestBody: {
           required: true,
           content: {

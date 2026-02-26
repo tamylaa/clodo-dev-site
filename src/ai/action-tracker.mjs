@@ -11,7 +11,7 @@
  * of updates before the recommendation is finally marked "completed".
  */
 
-import { TTL } from '../config/ttl.mjs';
+import { TTL, TTL_MS } from '../config/ttl.mjs';
 
 export class ActionTracker {
   constructor(env) {
@@ -117,7 +117,7 @@ export class ActionTracker {
 
     // Calculate age and staleness
     const ageMs = Date.now() - new Date(rec.generatedAt || Date.now()).getTime();
-    const ageDays = Math.floor(ageMs / (1000 * 60 * 60 * 24));
+    const ageDays = Math.floor(ageMs / TTL_MS.ONE_DAY);
     const isStale = (rec.status === 'generated' || rec.status === 'viewed') && ageDays > 14;
 
     return {
@@ -373,7 +373,7 @@ export class ActionTracker {
   }
 
   calculateImpact(currentMetrics, baselineMetrics, recommendation) {
-    const daysDiff = Math.max(1, (new Date(currentMetrics.date) - new Date(baselineMetrics.date)) / (1000 * 60 * 60 * 24));
+    const daysDiff = Math.max(1, (new Date(currentMetrics.date) - new Date(baselineMetrics.date)) / TTL_MS.ONE_DAY);
 
     return {
       recommendationId: recommendation.id,

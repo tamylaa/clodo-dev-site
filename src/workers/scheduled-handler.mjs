@@ -123,7 +123,7 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
     try {
       const lastRun = await tenant.kvGet('cron:last-daily-success');
       if (lastRun) {
-        const hoursSince = (Date.now() - new Date(lastRun).getTime()) / (1000 * 60 * 60);
+        const hoursSince = (Date.now() - new Date(lastRun).getTime()) / TTL_MS.ONE_HOUR;
         if (hoursSince > 26) {
           console.warn(`[Scheduled:${tenant.siteId}] ⚠ Stale data detected: last successful daily run was ${hoursSince.toFixed(1)}h ago`);
         }

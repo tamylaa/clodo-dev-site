@@ -7,7 +7,7 @@ import { extractGoogleSearchConsole } from '../extractors/gsc.mjs';
 import { extractBingWebmaster } from '../extractors/bing.mjs';
 import { extractCloudflareAnalytics } from '../extractors/cloudflare.mjs';
 import { extractShopifyData } from '../extractors/shopify.mjs';
-import { TTL } from '../config/ttl.mjs';
+import { TTL, TTL_MS } from '../config/ttl.mjs';
 import { GSC_API } from '../config/api-constants.mjs';
 
 export async function extractData(env, options = {}, tenant = null) {
@@ -335,7 +335,7 @@ export async function handleExtractRequest(request, env, tenant = null) {
       const cached = await _kvGet('last-extraction-time');
       if (cached) {
         const lastTime = new Date(cached);
-        const hoursSince = (new Date() - lastTime) / (1000 * 60 * 60);
+        const hoursSince = (new Date() - lastTime) / TTL_MS.ONE_HOUR;
         
         if (hoursSince < 2) {
           console.log(`[Extract] Using cached data from ${hoursSince.toFixed(1)} hours ago`);

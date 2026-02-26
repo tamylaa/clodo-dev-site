@@ -31,7 +31,8 @@ describe('api-envelope.mjs', () => {
     it('includes meta when provided', async () => {
       const resp = apiOk('data', { meta: { version: '1.0' } });
       const body = await parseBody(resp);
-      expect(body.meta).toEqual({ version: '1.0' });
+      expect(body.meta).toMatchObject({ version: '1.0' });
+      expect(body.meta.requestId).toMatch(/^req_/);
     });
 
     it('sets Content-Type to application/json', () => {

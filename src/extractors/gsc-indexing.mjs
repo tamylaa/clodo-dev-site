@@ -15,7 +15,7 @@
  *   3. Pages not inspected in 7+ days (rotation)
  *   4. Pages from sitemap but not seen in search data
  */
-import { TTL } from '../config/ttl.mjs';
+import { TTL, TTL_MS } from '../config/ttl.mjs';
 import { GSC_API } from '../config/api-constants.mjs';
 // ─── Main Entry Point ───────────────────────────────────────────────────────
 
@@ -300,7 +300,7 @@ function buildIndexingSummary(results) {
     .filter(r => r.lastCrawlTime)
     .map(r => new Date(r.lastCrawlTime).getTime());
   const avgCrawlAge = crawlTimes.length > 0
-    ? Math.round((Date.now() - crawlTimes.reduce((a, b) => a + b, 0) / crawlTimes.length) / (1000 * 60 * 60 * 24))
+    ? Math.round((Date.now() - crawlTimes.reduce((a, b) => a + b, 0) / crawlTimes.length) / TTL_MS.ONE_DAY)
     : null;
 
   return {

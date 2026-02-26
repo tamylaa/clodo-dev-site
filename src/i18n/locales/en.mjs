@@ -417,6 +417,31 @@ const en = {
   'auth.gate.welcomeBack.useOther':          'Use a different account',
   'auth.gate.welcomeBack.sessionExpired':    'Session expired \u2014 redirecting to Google\u2026',
   'auth.gate.welcomeBack.connectionError':   'Connection error \u2014 trying Google sign-in\u2026',
+
+  // ── Notification Messages ─────────────────────────────────────────
+  'notification.anomaly.title':              'Anomaly Detected',
+  'notification.anomaly.desc':               '{metric} changed by {delta}% compared to the previous period.',
+  'notification.weeklyDigest.title':         'Weekly SEO Digest',
+  'notification.weeklyDigest.desc':          'Your weekly summary for {site} is ready.',
+  'notification.creditExhausted.title':      'AI Credits Exhausted',
+  'notification.creditExhausted.desc':       'You\u2019ve used all your AI credits. Top up to continue using AI features.',
+
+  // ── API Error Messages (agent-facing) ─────────────────────────────
+  'api.error.rateLimited':                   'Rate limited \u2014 try again in {seconds} seconds',
+  'api.error.unauthorized':                  'Session expired. Please sign in again.',
+  'api.error.forbidden':                     'You do not have permission to access this resource.',
+  'api.error.notFound':                      'The requested resource was not found.',
+  'api.error.badRequest':                    'Invalid request. Check your parameters and try again.',
+  'api.error.internalError':                 'An unexpected error occurred. Please try again later.',
+
+  // ── Admin Dashboard ───────────────────────────────────────────────
+  'admin.dashboard.title':                   'Admin Dashboard',
+  'admin.dashboard.tenantOverview':          'Tenant Overview',
+  'admin.dashboard.systemHealth':            'System Health',
+  'admin.dashboard.activeUsers':             'Active Users',
+  'admin.dashboard.totalTenants':            'Total Tenants',
+  'admin.dashboard.revenueToday':            'Revenue Today',
+  'admin.dashboard.errorRate':               'Error Rate',
 };
 
 export default en;

@@ -19,10 +19,10 @@
  */
 
 import { loadImpactSummaries, detectImprovementPatterns } from '../feedback/improvement-patterns.mjs';
-import { TTL } from '../config/ttl.mjs';
+import { TTL, TTL_MS } from '../config/ttl.mjs';
 
 const MIN_RECORDS_FOR_TEMPLATES = 5;
-const TEMPLATE_UPDATE_INTERVAL_MS = 7 * 24 * 3600 * 1000; // 7 days
+const TEMPLATE_UPDATE_INTERVAL_MS = TTL_MS.ONE_WEEK;
 const TEMPLATE_LOOKBACK_DAYS = 365;
 const TEMPLATE_CACHE_TTL = TTL.ACTIONS; // 30 days
 

@@ -1006,6 +1006,6 @@ function _getWeekKeyServer() {
   const now = new Date();
   const dayOfWeek = now.getDay();
   const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-  const monday = new Date(now.getTime() + mondayOffset * 86400000);
+  const monday = new Date(now.getTime() + mondayOffset * TTL_MS.ONE_DAY);
   return 'wm-week-' + monday.toISOString().split('T')[0];
 }

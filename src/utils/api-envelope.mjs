@@ -26,6 +26,17 @@
 
 import { CACHE_HEADERS } from '../config/api-constants.mjs';
 
+// ── Request ID generation ───────────────────────────────────────────────
+
+/**
+ * Generate a unique request ID for tracing.
+ * Format: req_{timestamp}_{random6chars}
+ * @returns {string}
+ */
+function generateRequestId() {
+  return `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
 // ── Success Responses ───────────────────────────────────────────────────
 
 /**
@@ -38,20 +49,32 @@ import { CACHE_HEADERS } from '../config/api-constants.mjs';
  * @param {object} [options.meta]     — Additional metadata
  * @param {Request} [options.request] — For CORS headers
  * @param {string} [options.cacheControl] — Cache-Control header
+ * @param {object} [options.rateLimit] — Rate limit info to include in headers
+ * @param {number} [options.rateLimit.limit] — Max requests per window
+ * @param {number} [options.rateLimit.remaining] — Remaining in current window
+ * @param {number} [options.rateLimit.reset] — Epoch seconds when window resets
  * @returns {Response}
  */
-export function apiOk(data, { status = 200, meta, request, cacheControl } = {}) {
+export function apiOk(data, { status = 200, meta, request, cacheControl, rateLimit } = {}) {
+  const requestId = generateRequestId();
   const body = {
     ok: true,
     data,
     error: null,
-    meta: meta || null,
+    meta: { requestId, ...meta } || { requestId },
   };
 
   const headers = {
     'Content-Type': 'application/json',
     'Cache-Control': cacheControl || CACHE_HEADERS.API_DEFAULT,
+    'X-Request-Id': requestId,
   };
+
+  if (rateLimit) {
+    headers['X-RateLimit-Limit'] = String(rateLimit.limit);
+    headers['X-RateLimit-Remaining'] = String(rateLimit.remaining);
+    if (rateLimit.reset) headers['X-RateLimit-Reset'] = String(rateLimit.reset);
+  }
 
   if (request) {
     Object.assign(headers, corsHeaders(request));
@@ -103,24 +126,23 @@ export function apiPaginated(items, { total, page, limit }, options = {}) {
  * @returns {Response}
  */
 export function apiError(message, status = 500, request, options = {}) {
+  const requestId = options.requestId || generateRequestId();
   const body = {
     ok: false,
     data: null,
     error: message,
     meta: {
+      requestId,
       ...(options.code ? { code: options.code } : {}),
-      ...(options.requestId ? { requestId: options.requestId } : {}),
       ...(options.retryAfter ? { retryAfter: options.retryAfter } : {}),
       ...(options.upgradeUrl ? { upgradeUrl: options.upgradeUrl } : {}),
     },
   };
 
-  // Clean empty meta
-  if (Object.keys(body.meta).length === 0) body.meta = null;
-
   const headers = {
     'Content-Type': 'application/json',
     'Cache-Control': CACHE_HEADERS.NO_STORE,
+    'X-Request-Id': requestId,
   };
 
   if (options.retryAfter) {
@@ -191,6 +213,7 @@ function corsHeaders(request) {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-API-Key',
+    'Access-Control-Expose-Headers': 'X-Request-Id, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After',
   };
 }
 

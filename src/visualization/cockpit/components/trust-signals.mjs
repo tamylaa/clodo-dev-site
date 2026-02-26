@@ -24,6 +24,8 @@
 import { esc } from '../utils/escaping.mjs';
 import { TTL_MS } from '../../../config/ttl.mjs';
 
+const MS_PER_DAY = TTL_MS.ONE_DAY;
+
 // ═══════════════════════════════════════════════════════════════════
 // PUBLIC API
 // ═══════════════════════════════════════════════════════════════════
@@ -86,13 +88,13 @@ export function renderGscDelayNote({ timeContext, gscEndDate } = {}) {
   const GSC_DELAY_DAYS = 3;
   const periodEnd = timeContext.endDate || todayStr;
   const periodEndDate = new Date(periodEnd + 'T00:00:00Z');
-  const delayBoundary = new Date(now.getTime() - GSC_DELAY_DAYS * 86400000);
+  const delayBoundary = new Date(now.getTime() - GSC_DELAY_DAYS * MS_PER_DAY);
 
   // Only show if the period end is more recent than the delay boundary
   if (periodEndDate <= delayBoundary) return '';
 
   // Compute the incomplete date range
-  const delayStart = new Date(delayBoundary.getTime() + 86400000); // day after boundary
+  const delayStart = new Date(delayBoundary.getTime() + MS_PER_DAY); // day after boundary
   const delayStartStr = _formatShortDate(delayStart);
   const delayEndStr = _formatShortDate(now);
 
@@ -151,7 +153,7 @@ function _getRelativeTime(timestamp) {
   if (diffMs < 0) return 'just now';
 
   const diffMins = Math.floor(diffMs / 60000);
-  const diffHours = Math.floor(diffMs / 3600000);
+  const diffHours = Math.floor(diffMs / TTL_MS.ONE_HOUR);
   const diffDays = Math.floor(diffHours / 24);
 
   if (diffMins < 1) return 'just now';
