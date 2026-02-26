@@ -370,20 +370,29 @@ export function getPeriodToggleCode() {
     var existing = svg.querySelectorAll('.period-annotation');
     existing.forEach(function(el) { el.remove(); });
 
-    var kpiTrend = D.kpiTrend;
-    if (!kpiTrend || !kpiTrend.days || kpiTrend.days.length < 2) return;
+    // Use the chart's actually-displayed days (respects setChartRange slicing)
+    // Falls back to full kpiTrend if __chartCoords isn't populated yet
+    var chartCoords = window.__chartCoords || [];
+    var totalDays = chartCoords.length;
+    if (totalDays < 2) {
+      var kpiTrend = D.kpiTrend;
+      if (!kpiTrend || !kpiTrend.days || kpiTrend.days.length < 2) return;
+      totalDays = kpiTrend.days.length;
+    }
 
-    var days = kpiTrend.days;
-    var totalDays = days.length;
     var periodDays = mode === '28d' ? 28 : 7;
-    var svgWidth = svg.viewBox.baseVal ? svg.viewBox.baseVal.width : svg.getBoundingClientRect().width;
-    var svgHeight = svg.viewBox.baseVal ? svg.viewBox.baseVal.height : svg.getBoundingClientRect().height;
 
-    if (svgWidth <= 0 || totalDays <= 1) return;
+    // Match the chart's padding: w=400, padL=30, padR=40 → plotW=330
+    var padL = 30, padR = 40;
+    var svgWidth = svg.viewBox.baseVal ? svg.viewBox.baseVal.width : 400;
+    var svgHeight = svg.viewBox.baseVal ? svg.viewBox.baseVal.height : 100;
+    var plotW = svgWidth - padL - padR;
 
-    var dayWidth = svgWidth / (totalDays - 1);
+    if (plotW <= 0 || totalDays <= 1) return;
 
-    // Current period: last N days
+    var dayWidth = plotW / (totalDays - 1);
+
+    // Current period: last N days of the displayed slice
     var curStart = Math.max(0, totalDays - periodDays);
     var curEnd = totalDays - 1;
     var cmpStart = Math.max(0, totalDays - periodDays * 2);
@@ -395,9 +404,9 @@ export function getPeriodToggleCode() {
     if (cmpStart >= 0 && cmpEnd > cmpStart) {
       var cmpRect = document.createElementNS(ns, 'rect');
       cmpRect.setAttribute('class', 'period-annotation');
-      cmpRect.setAttribute('x', cmpStart * dayWidth);
-      cmpRect.setAttribute('y', 0);
-      cmpRect.setAttribute('width', (cmpEnd - cmpStart) * dayWidth);
+      cmpRect.setAttribute('x', (padL + cmpStart * dayWidth).toFixed(1));
+      cmpRect.setAttribute('y', '0');
+      cmpRect.setAttribute('width', ((cmpEnd - cmpStart) * dayWidth).toFixed(1));
       cmpRect.setAttribute('height', svgHeight);
       cmpRect.setAttribute('fill', 'rgba(128,128,128,0.06)');
       cmpRect.setAttribute('stroke', 'rgba(128,128,128,0.2)');
@@ -409,9 +418,9 @@ export function getPeriodToggleCode() {
     // Current period shading (solid highlight)
     var curRect = document.createElementNS(ns, 'rect');
     curRect.setAttribute('class', 'period-annotation');
-    curRect.setAttribute('x', curStart * dayWidth);
-    curRect.setAttribute('y', 0);
-    curRect.setAttribute('width', (curEnd - curStart) * dayWidth);
+    curRect.setAttribute('x', (padL + curStart * dayWidth).toFixed(1));
+    curRect.setAttribute('y', '0');
+    curRect.setAttribute('width', ((curEnd - curStart) * dayWidth).toFixed(1));
     curRect.setAttribute('height', svgHeight);
     curRect.setAttribute('fill', 'rgba(59,130,246,0.08)');
     curRect.setAttribute('stroke', 'rgba(59,130,246,0.25)');

@@ -219,7 +219,7 @@ function buildTrafficTrendSection(kpiTrend, siteStats) {
     <div class="explore-trend-chart" id="explore-trend-chart"></div>
     <div class="explore-trend-legend">
       <span class="mtl-item"><span class="mtl-dot" style="background:var(--accent)"></span> Clicks</span>
-      <span class="mtl-item"><span class="mtl-dot" style="background:var(--sev-medium)"></span> Impressions ÷10</span>
+      <span class="mtl-item"><span class="mtl-dot" style="background:var(--sev-medium)"></span> Impressions (right axis)</span>
     </div>
   </section>`;
 }

@@ -389,7 +389,14 @@ export async function _emitMarketingEvent(env, eventType, payload) {
     try {
       const response = await env.MARKETING.fetch(new Request('https://internal/events', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          // Required by marketing worker's service-binding auth gate.
+          // Cloudflare does not add this automatically — we set it explicitly
+          // so the event router can distinguish internal service calls from
+          // spoofed HTTP requests.
+          'cf-worker': 'visibility-analytics',
+        },
         body: JSON.stringify({
           event: eventType,
           source: 'visibility-analytics',

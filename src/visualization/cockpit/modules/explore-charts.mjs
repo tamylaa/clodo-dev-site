@@ -335,75 +335,8 @@ export function getExploreChartsCode() {
       geoContainer.innerHTML = table;
     }
 
-    // KPI Trend Chart (dual-axis: Clicks left, Impressions right)
-    var trend = D.kpiTrend;
-    if (trend && trend.hasData && trend.days && trend.days.length >= 2) {
-      var kpiContainer = document.getElementById('kpi-trend-chart');
-      if (kpiContainer) {
-        var days = trend.days;
-        var w = 600, h = 140, padL = 40, padR = 50, padT = 12, padB = 20;
-        var plotW = w - padL - padR;
-        var plotH = h - padT - padB;
-        var maxClicks = Math.max.apply(null, days.map(function(d) { return d.clicks; })) || 1;
-        var maxImpressions = Math.max.apply(null, days.map(function(d) { return d.impressions; })) || 1;
-        var clicksCeiling = _niceCeiling(maxClicks);
-        var impressionsCeiling = _niceCeiling(maxImpressions);
-
-        var kpiSvg = '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:auto" role="img" aria-label="KPI trend — clicks (left axis) and impressions (right axis)">';
-        // Grid lines with dual-axis ticks
-        for (var g = 0; g <= 3; g++) {
-          var gy = padT + plotH * (1 - g / 3);
-          kpiSvg += '<line x1="' + padL + '" y1="' + gy.toFixed(1) + '" x2="' + (w - padR) + '" y2="' + gy.toFixed(1) + '" stroke="var(--border)" stroke-dasharray="3"/>';
-          kpiSvg += '<text x="' + (padL - 4) + '" y="' + (gy + 3).toFixed(1) + '" text-anchor="end" fill="var(--accent)" font-size="8">' + Math.round(clicksCeiling * g / 3) + '</text>';
-          kpiSvg += '<text x="' + (w - padR + 4) + '" y="' + (gy + 3).toFixed(1) + '" text-anchor="start" fill="var(--sev-medium)" font-size="8">' + _formatAxisLabel(Math.round(impressionsCeiling * g / 3)) + '</text>';
-        }
-        // Axis labels
-        kpiSvg += '<text x="4" y="' + (padT + plotH / 2) + '" fill="var(--accent)" font-size="8" text-anchor="start" transform="rotate(-90, 10, ' + (padT + plotH / 2) + ')">Clicks</text>';
-        kpiSvg += '<text x="' + (w - 4) + '" y="' + (padT + plotH / 2) + '" fill="var(--sev-medium)" font-size="8" text-anchor="end" transform="rotate(90, ' + (w - 10) + ', ' + (padT + plotH / 2) + ')">Impressions</text>';
-
-        // Click line (left axis)
-        var clickPoints = days.map(function(d, i) {
-          var x = padL + (i / (days.length - 1)) * plotW;
-          var y = padT + plotH * (1 - d.clicks / clicksCeiling);
-          return x.toFixed(1) + ',' + y.toFixed(1);
-        }).join(' ');
-        kpiSvg += '<polyline points="' + clickPoints + '" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
-
-        // Impressions line (right axis)
-        var impPoints = days.map(function(d, i) {
-          var x = padL + (i / (days.length - 1)) * plotW;
-          var y = padT + plotH * (1 - d.impressions / impressionsCeiling);
-          return x.toFixed(1) + ',' + y.toFixed(1);
-        }).join(' ');
-        kpiSvg += '<polyline points="' + impPoints + '" fill="none" stroke="var(--sev-medium)" stroke-width="1.5" stroke-dasharray="4" stroke-linecap="round" stroke-linejoin="round" opacity="0.7"/>';
-
-        // Date labels (first, middle, last)
-        var dateIdxs = [0, Math.floor(days.length / 2), days.length - 1];
-        dateIdxs.forEach(function(idx) {
-          var x = padL + (idx / (days.length - 1)) * plotW;
-          var label = days[idx].date.replace(/^\d{4}-/, '');
-          kpiSvg += '<text x="' + x.toFixed(1) + '" y="' + (h - 2) + '" text-anchor="middle" fill="var(--text-tertiary)" font-size="9">' + label + '</text>';
-        });
-
-        // Action event markers on KPI trend
-        var events = D.actionEvents || [];
-        events.forEach(function(evt) {
-          for (var ei = 0; ei < days.length; ei++) {
-            if (days[ei].date === evt.date) {
-              var ex = padL + (ei / (days.length - 1)) * plotW;
-              kpiSvg += '<line x1="' + ex.toFixed(1) + '" y1="' + padT + '" x2="' + ex.toFixed(1) + '" y2="' + (padT + plotH) + '" stroke="var(--accent)" stroke-width="1" stroke-dasharray="2" opacity="0.5"/>';
-              kpiSvg += '<circle cx="' + ex.toFixed(1) + '" cy="' + (padT - 5) + '" r="4" fill="var(--accent)"><title>' + escH(evt.title) + '</title></circle>';
-              break;
-            }
-          }
-        });
-
-        kpiSvg += '</svg>';
-        kpiContainer.innerHTML = kpiSvg;
-      }
-    }
-
     // Explore trend chart (dual-axis: Clicks left, Impressions right)
+    var trend = D.kpiTrend;
     if (trend && trend.hasData && trend.days && trend.days.length >= 3) {
       var exploreTrendContainer = document.getElementById('explore-trend-chart');
       if (exploreTrendContainer) {
