@@ -11,6 +11,10 @@
  * Used by: cockpit-renderer.mjs, pulse-view.mjs, diagnostic-engine.mjs
  */
 
+import { TTL_MS } from '../../../config/ttl.mjs';
+
+const MS_PER_DAY = TTL_MS.ONE_DAY;
+
 /**
  * @typedef {Object} Period
  * @property {string} start - YYYY-MM-DD
@@ -50,8 +54,8 @@ export function buildTimeContext(kpiTrend, mode = '7d') {
   const currentDays = [];
   const comparisonDays = [];
   for (let i = 0; i < periodDays; i++) {
-    const currentKey = _fmtDate(new Date(latestDate.getTime() - i * 86400000));
-    const comparisonKey = _fmtDate(new Date(latestDate.getTime() - (i + periodDays) * 86400000));
+    const currentKey = _fmtDate(new Date(latestDate.getTime() - i * MS_PER_DAY));
+    const comparisonKey = _fmtDate(new Date(latestDate.getTime() - (i + periodDays) * MS_PER_DAY));
     if (byDate.has(currentKey)) currentDays.push(byDate.get(currentKey));
     if (byDate.has(comparisonKey)) comparisonDays.push(byDate.get(comparisonKey));
   }
@@ -62,10 +66,10 @@ export function buildTimeContext(kpiTrend, mode = '7d') {
   currentDays.sort((a, b) => a.date.localeCompare(b.date));
   comparisonDays.sort((a, b) => a.date.localeCompare(b.date));
 
-  const currentStart = _fmtDate(new Date(latestDate.getTime() - (periodDays - 1) * 86400000));
+  const currentStart = _fmtDate(new Date(latestDate.getTime() - (periodDays - 1) * MS_PER_DAY));
   const currentEnd = days[days.length - 1].date;
-  const compStart = _fmtDate(new Date(latestDate.getTime() - (periodDays * 2 - 1) * 86400000));
-  const compEnd = _fmtDate(new Date(latestDate.getTime() - periodDays * 86400000));
+  const compStart = _fmtDate(new Date(latestDate.getTime() - (periodDays * 2 - 1) * MS_PER_DAY));
+  const compEnd = _fmtDate(new Date(latestDate.getTime() - periodDays * MS_PER_DAY));
 
   return {
     mode,
@@ -80,7 +84,7 @@ export function buildTimeContext(kpiTrend, mode = '7d') {
       comparisonDaysCount: comparisonDays.length,
       coverage: currentDays.length / periodDays,
       latestDataDate: currentEnd,
-      dataLagDays: Math.round((Date.now() - latestDate.getTime()) / 86400000)
+      dataLagDays: Math.round((Date.now() - latestDate.getTime()) / MS_PER_DAY)
     }
   };
 }

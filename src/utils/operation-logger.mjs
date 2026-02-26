@@ -8,6 +8,8 @@
  * @module utils/operation-logger
  */
 
+import { TTL_MS } from '../config/ttl.mjs';
+
 import { TTL } from '../config/ttl.mjs';
 
 const MAX_LOG_ENTRIES = 200;
@@ -84,7 +86,7 @@ export async function getHealthSummary(kv, kvPrefix = '') {
 
     // Aggregate by operation
     const byOp = {};
-    const recentCutoff = Date.now() - 24 * 3600 * 1000; // last 24 hours
+    const recentCutoff = Date.now() - TTL_MS.ONE_DAY; // last 24 hours
 
     for (const e of entries) {
       const ts = new Date(e.ts).getTime();

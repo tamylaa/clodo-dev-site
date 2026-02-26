@@ -27,6 +27,44 @@ const loadAIGate      = () => import('../workers/ai-gate.mjs');
 const loadHealth      = () => import('../workers/health-routes.mjs');
 const loadSLI         = () => import('../observability/sli-slo.mjs');
 
+// ── Date range query param helper ───────────────────────────────────────
+
+/**
+ * Extract and validate date-range parameters from query string.
+ * Returns a URLSearchParams string to append to internal URLs.
+ *
+ * Supported params:
+ *   from  — ISO date (YYYY-MM-DD) or relative like '-30d'
+ *   to    — ISO date or 'now'
+ *   period — '7d', '30d', '90d', '180d', '365d'
+ *   page  — pagination page number
+ *   limit — pagination page size (max 200)
+ *
+ * @param {URL} url — Parsed request URL
+ * @returns {string} — Query string to append (with leading ? or empty)
+ */
+function extractFilterParams(url) {
+  const params = new URLSearchParams();
+  const from   = url.searchParams.get('from');
+  const to     = url.searchParams.get('to');
+  const period = url.searchParams.get('period');
+  const page   = url.searchParams.get('page');
+  const limit  = url.searchParams.get('limit');
+
+  // Validate: ISO date (YYYY-MM-DD) or relative offset (-Nd)
+  const isValidDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) || /^-\d+d$/.test(v);
+  const isValidPeriod = (v) => /^\d+d$/.test(v) && parseInt(v) <= 365;
+
+  if (from && isValidDate(from)) params.set('from', from);
+  if (to && (isValidDate(to) || to === 'now')) params.set('to', to);
+  if (period && isValidPeriod(period)) params.set('period', period);
+  if (page && /^\d+$/.test(page) && parseInt(page) >= 1) params.set('page', page);
+  if (limit && /^\d+$/.test(limit) && parseInt(limit) >= 1 && parseInt(limit) <= 200) params.set('limit', limit);
+
+  const qs = params.toString();
+  return qs ? `?${qs}` : '';
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // Sub-App
 // ═══════════════════════════════════════════════════════════════════════════
@@ -93,9 +131,9 @@ v1.get('/billing/status', async (c) => {
 
 v1.get('/analytics/consolidated', async (c) => {
   const { handleAnalyticsAPI } = await loadAPIRoutes();
-  // Rewrite URL so the existing handler routes correctly
+  const filterQS = extractFilterParams(new URL(c.req.url));
   const rewritten = new Request(
-    new URL('/api/analytics-consolidated', c.req.url).toString(),
+    new URL(`/api/analytics-consolidated${filterQS}`, c.req.url).toString(),
     c.req.raw,
   );
   const raw = await handleAnalyticsAPI(rewritten, c.env, c.get('tenant'));
@@ -109,8 +147,9 @@ v1.get('/analytics/consolidated', async (c) => {
 
 v1.get('/analytics/recommendations', async (c) => {
   const { handleAnalyticsAPI } = await loadAPIRoutes();
+  const filterQS = extractFilterParams(new URL(c.req.url));
   const rewritten = new Request(
-    new URL('/api/recommendations', c.req.url).toString(),
+    new URL(`/api/recommendations${filterQS}`, c.req.url).toString(),
     c.req.raw,
   );
   const raw = await handleAnalyticsAPI(rewritten, c.env, c.get('tenant'));
@@ -124,8 +163,9 @@ v1.get('/analytics/recommendations', async (c) => {
 
 v1.get('/analytics/metrics', async (c) => {
   const { handleAnalyticsAPI } = await loadAPIRoutes();
+  const filterQS = extractFilterParams(new URL(c.req.url));
   const rewritten = new Request(
-    new URL('/api/metrics', c.req.url).toString(),
+    new URL(`/api/metrics${filterQS}`, c.req.url).toString(),
     c.req.raw,
   );
   const raw = await handleAnalyticsAPI(rewritten, c.env, c.get('tenant'));
@@ -139,8 +179,9 @@ v1.get('/analytics/metrics', async (c) => {
 
 v1.get('/analytics/insights', async (c) => {
   const { handleAnalyticsAPI } = await loadAPIRoutes();
+  const filterQS = extractFilterParams(new URL(c.req.url));
   const rewritten = new Request(
-    new URL('/api/insights', c.req.url).toString(),
+    new URL(`/api/insights${filterQS}`, c.req.url).toString(),
     c.req.raw,
   );
   const raw = await handleAnalyticsAPI(rewritten, c.env, c.get('tenant'));

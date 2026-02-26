@@ -329,6 +329,9 @@ const en = {
   // Auth Gate — Data Sources Section
   'auth.gate.sources.label':                 'Connect any source \u2014 or several',
   'auth.gate.sources.desc':                  'Start with whichever source you have. Google Search Console shows search rankings. Firebase/GA4 shows user sessions and conversions. Cloudflare shows edge traffic and bot visits. Add more sources anytime from Settings \u2014 each one deepens the picture.',
+  'auth.gate.sources.legend.included':       'included with Google sign-in',
+  'auth.gate.sources.legend.credentials':    'bring your own credentials',
+  'auth.gate.sources.legend.addon':          'add-on integration',
 
   // Auth Gate — Alternative Connections
   'auth.gate.altConnect.divider':            'Don\u2019t have Google Search Console?',
@@ -366,6 +369,18 @@ const en = {
   'auth.gate.enterprise.submitting':         'Submitting...',
   'auth.gate.enterprise.thankYou':           'Thank you',
   'auth.gate.enterprise.thankYouDesc':       'We\u2019ll get back to you within 24 hours.',
+
+  // ── Plan Gating ───────────────────────────────────────────────────
+  'plan.locked.title':                       'Pro Feature',
+  'plan.locked.desc':                        'This feature requires a Pro or Enterprise plan.',
+  'plan.locked.upgradeBtn':                  'Upgrade to unlock',
+  'plan.locked.aiForecasts':                 'AI-powered SEO forecasts are available on Pro plans.',
+  'plan.locked.contentRewrites':             'AI content rewrites with reasoning are available on Pro plans.',
+  'plan.locked.contentDepth':                'Content depth analysis is available on Pro plans.',
+  'plan.locked.schemaGenerator':             'Schema markup generator is available on Pro plans.',
+  'plan.tier.free':                          'Free',
+  'plan.tier.pro':                           'Pro',
+  'plan.tier.enterprise':                    'Enterprise',
 
   // Auth Gate — Insight Preview
   'auth.gate.insight.liveLabel':             'LIVE EXAMPLE',

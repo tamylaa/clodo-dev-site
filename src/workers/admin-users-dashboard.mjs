@@ -13,6 +13,7 @@
 
 import { verifyAdminToken } from './middleware.mjs';
 import { getRecentJourneyEvents, getUserJourney } from './journey-tracker.mjs';
+import { TTL_MS } from '../config/ttl.mjs';
 
 // ── Route Handlers ────────────────────────────────────────────────────────
 
@@ -92,10 +93,10 @@ function _escapeHtml(str) {
 function _timeAgo(isoStr) {
   if (!isoStr) return 'never';
   const ms = Date.now() - new Date(isoStr).getTime();
-  if (ms < 60000) return 'just now';
-  if (ms < 3600000) return Math.floor(ms / 60000) + 'm ago';
-  if (ms < 86400000) return Math.floor(ms / 3600000) + 'h ago';
-  return Math.floor(ms / 86400000) + 'd ago';
+  if (ms < TTL_MS.ONE_MINUTE) return 'just now';
+  if (ms < TTL_MS.ONE_HOUR) return Math.floor(ms / TTL_MS.ONE_MINUTE) + 'm ago';
+  if (ms < TTL_MS.ONE_DAY) return Math.floor(ms / TTL_MS.ONE_HOUR) + 'h ago';
+  return Math.floor(ms / TTL_MS.ONE_DAY) + 'd ago';
 }
 
 function _eventBadge(event) {

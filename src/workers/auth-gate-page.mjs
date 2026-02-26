@@ -12,7 +12,7 @@
  */
 
 import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
-// i18n import removed — no translated strings in this file
+import { t } from '../i18n/index.mjs';
 
 /**
  * Escape HTML entities for safe interpolation.
@@ -64,8 +64,8 @@ export function serveAuthGatePage(request, options = {}) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${PLATFORM_DEFAULTS.productName} \u2014 Know what changed, why it matters, what to do next</title>
-  <meta name="description" content="Your search data, interpreted. Not another dashboard \u2014 an operating system for organic growth. Connect Google Search Console and get actionable insights in 30 seconds.">
+  <title>${PLATFORM_DEFAULTS.productName} \u2014 ${t('auth.gate.pageTitle')}</title>
+  <meta name="description" content="${t('auth.gate.metaDescription')}">
   <style>
     /* \u2500\u2500 Design tokens \u2014 same as cockpit \u2500\u2500 */
     :root {
@@ -181,6 +181,7 @@ export function serveAuthGatePage(request, options = {}) {
     .sources-list { display:flex; flex-wrap:wrap; gap:6px; }
     .source-pill { display:inline-flex; align-items:center; gap:4px; padding:4px 10px; border-radius:var(--radius-full); font-size:var(--text-xs); font-weight:500; }
     .source-pill.included { background:var(--success-bg); color:var(--success); }
+    .source-pill.credentials { background:var(--warning-bg, #fef3cd); color:var(--warning, #856404); border:1px solid var(--warning-border, #ffc107); }
     .source-pill.addon { background:var(--bg-inset); color:var(--text-tertiary); border:1px solid var(--border); }
 
     /* \u2500\u2500 Enterprise form \u2500\u2500 */
@@ -230,7 +231,7 @@ export function serveAuthGatePage(request, options = {}) {
 
     <!-- \u2550\u2550\u2550 HERO \u2550\u2550\u2550 -->
     <div class="hero">
-      <span class="hero-label">\u25C9 For site owners who do their own SEO</span>
+      <span class="hero-label">\u25C9 ${t('auth.gate.heroLabel')}</span>
       <h1>Know what changed.<br>Why it matters.<br><em>What to do next.</em></h1>
       <p class="sub">Most SEO tools show you charts and leave you to figure out what they mean. This one diagnoses what\u2019s happening in your search data, prescribes the single highest-impact action, and measures whether it worked \u2014 so the next recommendation is even better.</p>
     </div>
@@ -419,12 +420,12 @@ export function serveAuthGatePage(request, options = {}) {
 
     <!-- ══════ DATA SOURCES ══════ -->
     <div class="sources-note">
-      <div class="label">Connect any source \u2014 or several</div>
+      <div class="label">${t('auth.gate.sources.label')}</div>
       <div class="sources-list">
         <span class="source-pill included">\u2713 Google Search Console</span>
         <span class="source-pill included">\u2713 PageSpeed Insights</span>
-        <span class="source-pill included">\u2713 Firebase / GA4</span>
-        <span class="source-pill included">\u2713 Cloudflare Analytics</span>
+        <span class="source-pill credentials">\u26A1 Firebase / GA4</span>
+        <span class="source-pill credentials">\u26A1 Cloudflare Analytics</span>
         <span class="source-pill addon">+ Bing Webmaster</span>
         <span class="source-pill addon">+ Vercel Analytics</span>
         <span class="source-pill addon">+ Netlify Analytics</span>
@@ -432,6 +433,7 @@ export function serveAuthGatePage(request, options = {}) {
         <span class="source-pill addon">+ AI Engine</span>
       </div>
       <div style="font-size:var(--text-xs);color:var(--text-tertiary);margin-top:var(--space-sm);line-height:var(--leading-normal);">
+        <span style="color:var(--success);">\u2713</span> = included with Google sign-in &nbsp; <span style="color:var(--warning, #856404);">\u26A1</span> = bring your own credentials &nbsp; <strong>+</strong> = add-on integration<br/>
         Start with whichever source you have. Google Search Console shows search rankings. Firebase/GA4 shows user sessions and conversions. Cloudflare shows edge traffic and bot visits. Add more sources anytime from Settings \u2014 each one deepens the picture.
       </div>
     </div>

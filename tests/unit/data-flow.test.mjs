@@ -621,22 +621,62 @@ describe('Section visibility — AI tab', () => {
     expect(appState.sections.aiEngine).toBe('render');
   });
 
-  it('AI content rewrites show when data exists', () => {
+  it('AI content rewrites show when data exists and user is on paid plan', () => {
     const { appState } = buildContracts({
       consolidatedData: { summary: { totalClicks: 100 }, gsc: {} },
       contentRewrites: { rewrites: [{ url: 'https://x.com/page' }] },
-    }, { connectedSources: { gsc: true } });
+    }, { connectedSources: { gsc: true }, subscriptionTier: 'pro' });
 
     expect(appState.sections.aiContentRewrites).toBe('render');
   });
 
-  it('AI forecasts show when predictions exist', () => {
+  it('AI forecasts show when predictions exist and user is on paid plan', () => {
+    const { appState } = buildContracts({
+      consolidatedData: { summary: { totalClicks: 100 }, gsc: {} },
+      predictions: { forecasts: [{ metric: 'clicks' }] },
+    }, { connectedSources: { gsc: true }, subscriptionTier: 'pro' });
+
+    expect(appState.sections.aiForecasts).toBe('render');
+  });
+
+  it('AI content rewrites are locked for free-tier users', () => {
+    const { appState } = buildContracts({
+      consolidatedData: { summary: { totalClicks: 100 }, gsc: {} },
+      contentRewrites: { rewrites: [{ url: 'https://x.com/page' }] },
+    }, { connectedSources: { gsc: true }, subscriptionTier: 'free' });
+
+    expect(appState.sections.aiContentRewrites).toBe('locked');
+  });
+
+  it('AI forecasts are locked for free-tier users', () => {
     const { appState } = buildContracts({
       consolidatedData: { summary: { totalClicks: 100 }, gsc: {} },
       predictions: { forecasts: [{ metric: 'clicks' }] },
     }, { connectedSources: { gsc: true } });
 
+    expect(appState.sections.aiForecasts).toBe('locked');
+  });
+
+  it('admin users bypass plan-gating on premium sections', () => {
+    const { appState } = buildContracts({
+      consolidatedData: { summary: { totalClicks: 100 }, gsc: {} },
+      predictions: { forecasts: [{ metric: 'clicks' }] },
+      contentRewrites: { rewrites: [{ url: 'https://x.com/page' }] },
+    }, { connectedSources: { gsc: true }, role: 'admin', subscriptionTier: 'free' });
+
     expect(appState.sections.aiForecasts).toBe('render');
+    expect(appState.sections.aiContentRewrites).toBe('render');
+    expect(appState.sections.adminDiagnostics).toBe('render');
+    expect(appState.sections.adminTenantOverview).toBe('render');
+  });
+
+  it('non-admin users cannot see admin sections', () => {
+    const { appState } = buildContracts({
+      consolidatedData: { summary: { totalClicks: 100 }, gsc: {} },
+    }, { connectedSources: { gsc: true }, role: 'user', subscriptionTier: 'pro' });
+
+    expect(appState.sections.adminDiagnostics).toBe('hidden');
+    expect(appState.sections.adminTenantOverview).toBe('hidden');
   });
 });
 

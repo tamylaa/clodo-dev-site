@@ -33,6 +33,7 @@ import {
 } from '../database/credit-manager.mjs';
 import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
 import { PAYMENT_URLS, CIRCUIT_BREAKER_DEFAULTS, WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS } from '../config/api-constants.mjs';
+import { TTL_MS } from '../config/ttl.mjs';
 import { buildBillingPage } from './billing-page-template.mjs';
 import { jsonResp } from '../utils/api-envelope.mjs';
 import { getCircuitBreaker, CircuitOpenError } from '../utils/circuit-breaker.mjs';
@@ -316,7 +317,7 @@ async function fulfillPurchase(env, email, p) {
       if (sub?.trialUsed && !p.coupon) { console.log(`[Billing] Trial already used by ${email}`); return; }
 
       const durationDays = p.durationDays || 14;
-      const expiresAt = new Date(now.getTime() + durationDays * 86400000);
+      const expiresAt = new Date(now.getTime() + durationDays * TTL_MS.ONE_DAY);
 
       await saveSubscription(env, email, {
         plan: 'trial',
@@ -352,7 +353,7 @@ async function fulfillPurchase(env, email, p) {
         const existing = new Date(sub.expiresAt);
         if (existing > now) startFrom = existing;
       }
-      const expiresAt = new Date(startFrom.getTime() + durationDays * 86400000);
+      const expiresAt = new Date(startFrom.getTime() + durationDays * TTL_MS.ONE_DAY);
 
       await saveSubscription(env, email, {
         ...sub,
@@ -487,7 +488,7 @@ async function checkSubscriptionStatus(env, email) {
     if (expiry <= now) {
       return { active: false, plan: 'expired', subscription: { ...sub, status: 'expired' }, expired: true, expiredAt: sub.expiresAt, credits };
     }
-    const remainingDays = Math.ceil((expiry.getTime() - now.getTime()) / 86400000);
+    const remainingDays = Math.ceil((expiry.getTime() - now.getTime()) / TTL_MS.ONE_DAY);
     return { active: true, plan: sub.plan, period: sub.period, subscription: sub, remainingDays, expiresAt: sub.expiresAt, credits };
   }
 

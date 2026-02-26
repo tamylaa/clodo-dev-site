@@ -350,7 +350,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         const cached = await env.KV_ANALYTICS.get(`${userKvPrefix}:latest-consolidated`, 'json');
         if (cached?.cachedAt && (hasGsc ? cached?.siteUrl === siteUrl : true) && cached?.days === days) {
           const ageMs = Date.now() - cached.cachedAt;
-          if (ageMs < 4 * 60 * 60 * 1000) { // 4 hours
+          if (ageMs < TTL_MS.FOUR_HOURS) { // 4 hours
             consolidatedData = cached.data;
             // Ensure metadata fallback so freshness indicator works even with legacy cache
             if (!consolidatedData.metadata) {

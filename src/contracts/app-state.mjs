@@ -129,6 +129,10 @@
  * @property {SectionVisibility} aiForecasts
  * @property {SectionVisibility} aiContentDepth
  * @property {SectionVisibility} aiSchemaGenerator
+ *
+ * ── Admin sections ────────────────────────────────────────────────
+ * @property {SectionVisibility} adminDiagnostics
+ * @property {SectionVisibility} adminTenantOverview
  */
 
 // ═══════════════════════════════════════════════════════════════════
@@ -235,6 +239,10 @@ export function defaultSections() {
     aiForecasts: 'hidden',
     aiContentDepth: 'hidden',
     aiSchemaGenerator: 'hidden',
+
+    // Admin
+    adminDiagnostics: 'hidden',
+    adminTenantOverview: 'hidden',
   };
 }
 

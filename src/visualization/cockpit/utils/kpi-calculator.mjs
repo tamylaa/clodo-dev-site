@@ -10,6 +10,10 @@
  * Used by: cockpit-renderer.mjs → renderCockpit()
  */
 
+import { TTL_MS } from '../../../config/ttl.mjs';
+
+const MS_PER_DAY = TTL_MS.ONE_DAY;
+
 /**
  * Extract main KPIs from formatted KPI data.
  *
@@ -205,8 +209,8 @@ export function computeWoWDeltas(kpiTrend) {
   const recentDays = [];
   const priorDays = [];
   for (let i = 0; i < 7; i++) {
-    const recentKey = _fmtDate(new Date(latestDate.getTime() - i * 86400000));
-    const priorKey = _fmtDate(new Date(latestDate.getTime() - (i + 7) * 86400000));
+    const recentKey = _fmtDate(new Date(latestDate.getTime() - i * MS_PER_DAY));
+    const priorKey = _fmtDate(new Date(latestDate.getTime() - (i + 7) * MS_PER_DAY));
     if (byDate.has(recentKey)) recentDays.push(byDate.get(recentKey));
     if (byDate.has(priorKey)) priorDays.push(byDate.get(priorKey));
   }
@@ -247,7 +251,7 @@ export function computeWoWDeltas(kpiTrend) {
       recentDaysCount: recentDays.length,
       priorDaysCount: priorDays.length,
       latestDataDate: days[days.length - 1].date,
-      dataLagDays: Math.round((Date.now() - latestDate.getTime()) / 86400000)
+      dataLagDays: Math.round((Date.now() - latestDate.getTime()) / MS_PER_DAY)
     }
   };
 }

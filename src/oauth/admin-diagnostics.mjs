@@ -15,6 +15,7 @@ import { OAuthAuditLogger } from './audit-logger.mjs';
 import { OAuthMultiAppManager } from './multi-app-manager.mjs';
 import { TokenManager } from './token-manager.mjs';
 import { jsonResponse } from '../utils/api-envelope.mjs';
+import { TTL_MS } from '../config/ttl.mjs';
 
 // ─── OAuth Diagnostics ──────────────────────────────────────────────────────
 
@@ -246,7 +247,7 @@ export class OAuthDiagnostics {
         } else {
           const now = Date.now();
           const timeToExpiry = status.expiresAt - now;
-          const refreshNeeded = timeToExpiry < (3600 * 1000); // Less than 1 hour
+          const refreshNeeded = timeToExpiry < TTL_MS.ONE_HOUR; // Less than 1 hour
 
           health[provider] = {
             status: refreshNeeded ? 'warning' : 'healthy',

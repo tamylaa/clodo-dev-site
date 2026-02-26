@@ -4,6 +4,7 @@
 
 export function getUICode() {
   return `
+  var MS_PER_DAY = 86400000;
   var pendingNoteCallback = null;
 
   window.openNoteModal = function(title, callback) {
@@ -219,7 +220,7 @@ export function getUICode() {
     var now = new Date();
     var dayOfWeek = now.getDay();
     var mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-    var monday = new Date(now.getTime() + mondayOffset * 86400000);
+    var monday = new Date(now.getTime() + mondayOffset * MS_PER_DAY);
     return 'wm-week-' + monday.toISOString().split('T')[0];
   }
   function _loadWeekState(key) {
@@ -348,7 +349,7 @@ export function getUICode() {
       if (dismissedAt) {
         // Stay hidden if dismissed within the last 24 hours
         var elapsed = Date.now() - parseInt(dismissedAt, 10);
-        if (elapsed < 86400000) return;
+        if (elapsed < MS_PER_DAY) return;
       }
     } catch(e) {}
     // Show the banner with a subtle slide-in

@@ -22,6 +22,7 @@
  */
 
 import { esc } from '../utils/escaping.mjs';
+import { TTL_MS } from '../../../config/ttl.mjs';
 
 // ═══════════════════════════════════════════════════════════════════
 // PUBLIC API
@@ -166,7 +167,7 @@ function _getRelativeTime(timestamp) {
 function _isStale(timestamp) {
   if (!timestamp) return true;
   const diffMs = Date.now() - new Date(timestamp).getTime();
-  return diffMs > 48 * 3600000;
+  return diffMs > TTL_MS.FORTY_EIGHT_HOURS;
 }
 
 /**

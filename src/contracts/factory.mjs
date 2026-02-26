@@ -152,7 +152,8 @@ export function createAppState(userContext = {}, analyticsData = {}) {
   const enrichment = deriveEnrichmentStatus(analyticsData);
 
   // ── Section visibility derivation ─────────────────────────────────
-  const sections = deriveSections(dataSources, enrichment, analyticsData, isAdmin);
+  const subscriptionTier = userContext.subscriptionTier || 'free';
+  const sections = deriveSections(dataSources, enrichment, analyticsData, isAdmin, subscriptionTier);
 
   // ── Session state ─────────────────────────────────────────────────
   const wmState = analyticsData.weeklyMissionState;
@@ -237,15 +238,21 @@ function deriveEnrichmentStatus(data) {
  * sections show 'render' or 'empty'. Sections that require specific
  * enrichment modules show 'empty' if the module hasn't run.
  *
+ * Plan-gating: Premium AI features (forecasts, content rewrites, schema,
+ * content depth) show 'locked' for free-tier users — 'render'/'empty'
+ * only for 'pro' or 'enterprise' tiers. `isAdmin` bypasses gating.
+ *
  * @param {import('./app-state.mjs').DataSourceStatus} sources
  * @param {import('./app-state.mjs').EnrichmentStatus} enrichment
  * @param {import('./analytics-data.mjs').AnalyticsData} data
  * @param {boolean} isAdmin
+ * @param {string} subscriptionTier — 'free' | 'pro' | 'enterprise'
  * @returns {import('./app-state.mjs').SectionStates}
  */
-function deriveSections(sources, enrichment, data, isAdmin) {
+function deriveSections(sources, enrichment, data, isAdmin, subscriptionTier = 'free') {
   const hasGSC = sources.gsc;
   const c = data.consolidatedData || {};
+  const isPaid = isAdmin || subscriptionTier === 'pro' || subscriptionTier === 'enterprise';
 
   // Helper: 'render' if condition, 'empty' if source available but no data, 'hidden' otherwise
   const gscSection = (hasData) => hasGSC ? (hasData ? 'render' : 'empty') : 'hidden';
@@ -254,6 +261,8 @@ function deriveSections(sources, enrichment, data, isAdmin) {
     if (hasGSC) return 'empty'; // source available, enrichment hasn't run
     return 'hidden';
   };
+  // Premium section: 'locked' for free tier, otherwise falls through to normal logic
+  const premiumSection = (normalState) => isPaid ? normalState : (normalState === 'hidden' ? 'hidden' : 'locked');
 
   return {
     // ── Pulse tab ─────────────────────────────────────────────────
@@ -296,10 +305,14 @@ function deriveSections(sources, enrichment, data, isAdmin) {
 
     // ── AI tab ────────────────────────────────────────────────────
     aiEngine: sources.ai ? 'render' : 'empty',
-    aiContentRewrites: enrichedSection(enrichment.contentRewrites, !!data.contentRewrites?.rewrites?.length),
-    aiForecasts: enrichedSection(enrichment.predictions, !!data.predictions),
-    aiContentDepth: sources.contentAudit ? 'render' : (hasGSC ? 'empty' : 'hidden'),
-    aiSchemaGenerator: sources.contentAudit ? 'render' : (hasGSC ? 'empty' : 'hidden'),
+    aiContentRewrites: premiumSection(enrichedSection(enrichment.contentRewrites, !!data.contentRewrites?.rewrites?.length)),
+    aiForecasts: premiumSection(enrichedSection(enrichment.predictions, !!data.predictions)),
+    aiContentDepth: premiumSection(sources.contentAudit ? 'render' : (hasGSC ? 'empty' : 'hidden')),
+    aiSchemaGenerator: premiumSection(sources.contentAudit ? 'render' : (hasGSC ? 'empty' : 'hidden')),
+
+    // ── Admin-only sections ───────────────────────────────────────
+    adminDiagnostics: isAdmin ? 'render' : 'hidden',
+    adminTenantOverview: isAdmin ? 'render' : 'hidden',
   };
 }
 

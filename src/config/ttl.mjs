@@ -67,9 +67,11 @@ export const TTL_MS = {
   ONE_DAY:      86400000,
   ONE_WEEK:     86400000 * 7,
   ONE_HOUR:     3600000,
+  ONE_MINUTE:   60000,
   THREE_DAYS:   86400000 * 3,
   SIX_HOURS:    21600000,
   FOUR_HOURS:   14400000,       // matches TTL.PRECOMPUTE * 1000
+  FORTY_EIGHT_HOURS: 172800000, // 48h — data staleness threshold
   POPUP_TIMEOUT: 300000,        // 5 minutes (OAuth popup)
 };
 
@@ -84,4 +86,17 @@ export const TIMEOUTS = {
   PAGESPEED:         30000,
   /** Backlinks API timeout */
   BACKLINKS:         15000,
+  /** Internal service binding calls (marketing, analytics engine) */
+  SERVICE_BINDING:    5000,
+  /** AI generation cooldown (ms) */
+  AI_COOLDOWN:       10000,
+};
+
+// ── Auth token constants (seconds) ───────────────────────────────────────
+
+export const TOKEN_DEFAULTS = {
+  /** JWT lifetime for service account tokens (seconds) */
+  JWT_LIFETIME:      3600,
+  /** Token renewal threshold — refresh before expiry (ms) */
+  RENEWAL_BUFFER_MS: 360000,
 };

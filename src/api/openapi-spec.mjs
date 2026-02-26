@@ -349,9 +349,14 @@ export const OPENAPI_SPEC = {
       get: {
         tags: ['Analytics'],
         summary: 'Get consolidated analytics data',
-        description: 'Returns the latest consolidated analytics snapshot wrapped in the standard envelope { ok, data, error, meta }',
+        description: 'Returns the latest consolidated analytics snapshot wrapped in the standard envelope { ok, data, error, meta }. Supports date range filtering.',
         operationId: 'v1GetConsolidatedAnalytics',
         security: [{ bearerToken: [] }, { sessionCookie: [] }],
+        parameters: [
+          { name: 'from', in: 'query', schema: { type: 'string' }, description: 'Start date (YYYY-MM-DD or relative like -30d)' },
+          { name: 'to', in: 'query', schema: { type: 'string' }, description: 'End date (YYYY-MM-DD or "now")' },
+          { name: 'period', in: 'query', schema: { type: 'string', enum: ['7d', '30d', '90d', '180d', '365d'] }, description: 'Preset period (overrides from/to)' },
+        ],
         responses: {
           200: { description: 'Consolidated analytics data in envelope' },
           401: { description: 'Not authenticated' },
@@ -363,9 +368,14 @@ export const OPENAPI_SPEC = {
       get: {
         tags: ['Analytics'],
         summary: 'Get SEO recommendations',
-        description: 'Returns current AI-generated and rule-based SEO recommendations wrapped in envelope',
+        description: 'Returns current AI-generated and rule-based SEO recommendations wrapped in envelope. Supports pagination.',
         operationId: 'v1GetRecommendations',
         security: [{ bearerToken: [] }, { sessionCookie: [] }],
+        parameters: [
+          { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1 }, description: 'Page number (default: 1)' },
+          { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 200 }, description: 'Items per page (default: 50, max: 200)' },
+          { name: 'period', in: 'query', schema: { type: 'string', enum: ['7d', '30d', '90d', '180d', '365d'] }, description: 'Data period for recommendation calculation' },
+        ],
         responses: {
           200: { description: 'Recommendations list in envelope' },
         },
@@ -376,9 +386,14 @@ export const OPENAPI_SPEC = {
       get: {
         tags: ['Analytics'],
         summary: 'Get performance metrics',
-        description: 'Returns key performance metrics and trends wrapped in envelope',
+        description: 'Returns key performance metrics and trends wrapped in envelope. Supports date range filtering.',
         operationId: 'v1GetMetrics',
         security: [{ bearerToken: [] }, { sessionCookie: [] }],
+        parameters: [
+          { name: 'from', in: 'query', schema: { type: 'string' }, description: 'Start date (YYYY-MM-DD or relative like -30d)' },
+          { name: 'to', in: 'query', schema: { type: 'string' }, description: 'End date (YYYY-MM-DD or "now")' },
+          { name: 'period', in: 'query', schema: { type: 'string', enum: ['7d', '30d', '90d', '180d', '365d'] }, description: 'Preset period' },
+        ],
         responses: {
           200: { description: 'Performance metrics in envelope' },
         },
@@ -389,9 +404,16 @@ export const OPENAPI_SPEC = {
       get: {
         tags: ['Analytics'],
         summary: 'Get SEO insights',
-        description: 'Returns data-driven SEO insights and opportunities wrapped in envelope',
+        description: 'Returns data-driven SEO insights and opportunities wrapped in envelope. Supports pagination and date filtering.',
         operationId: 'v1GetInsights',
         security: [{ bearerToken: [] }, { sessionCookie: [] }],
+        parameters: [
+          { name: 'from', in: 'query', schema: { type: 'string' }, description: 'Start date (YYYY-MM-DD or relative like -30d)' },
+          { name: 'to', in: 'query', schema: { type: 'string' }, description: 'End date (YYYY-MM-DD or "now")' },
+          { name: 'period', in: 'query', schema: { type: 'string', enum: ['7d', '30d', '90d', '180d', '365d'] }, description: 'Preset period' },
+          { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1 }, description: 'Page number (default: 1)' },
+          { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 200 }, description: 'Items per page (default: 50, max: 200)' },
+        ],
         responses: {
           200: { description: 'Insights list in envelope' },
         },

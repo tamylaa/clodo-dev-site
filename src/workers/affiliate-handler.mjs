@@ -19,6 +19,7 @@
 
 import { getSessionUser } from './session.mjs';
 import { jsonError } from './middleware.mjs';
+import { TIMEOUTS } from '../config/ttl.mjs';
 
 // ─── Configuration ───────────────────────────────────────────────────────────
 
@@ -384,7 +385,7 @@ export async function _emitMarketingEvent(env, eventType, payload) {
   // Service binding path (zero-latency, no HTTP overhead)
   if (env.MARKETING) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 5000);
+    const timeoutId = setTimeout(() => controller.abort(), TIMEOUTS.SERVICE_BINDING);
     try {
       const response = await env.MARKETING.fetch(new Request('https://internal/events', {
         method: 'POST',
