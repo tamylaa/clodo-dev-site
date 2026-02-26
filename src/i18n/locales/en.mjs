@@ -307,7 +307,7 @@ const en = {
   // ── Auth Gate Page — Landing Copy ─────────────────────────────────
   'auth.gate.heroLabel':                     'For site owners who do their own SEO',
   'auth.gate.heroTitle':                     'Know what changed.\nWhy it matters.\nWhat to do next.',
-  'auth.gate.heroSub':                       'Most SEO tools show you charts and leave you to figure out what they mean. This one diagnoses what's happening in your search data, prescribes the single highest-impact action, and measures whether it worked — so the next recommendation is even better.',
+  'auth.gate.heroSub':                       'Most SEO tools show you charts and leave you to figure out what they mean. This one diagnoses whats happening in your search data, prescribes the single highest-impact action, and measures whether it worked — so the next recommendation is even better.',
   'auth.gate.pageTitle':                     'Know what changed, why it matters, what to do next',
   'auth.gate.metaDescription':               'Your search data, interpreted. Not another dashboard — an operating system for organic growth. Connect Google Search Console and get actionable insights in 30 seconds.',
 

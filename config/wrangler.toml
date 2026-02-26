@@ -54,10 +54,9 @@ binding = "AI_ENGINE"
 service = "ai-engine"
 
 # Service binding to Marketing worker (affiliate events, campaign tracking)
-# Uncomment once visibility-marketing worker is deployed:
-# [[services]]
-# binding = "MARKETING"
-# service = "visibility-marketing"
+[[services]]
+binding = "MARKETING"
+service = "visibility-marketing"
 
 # Environment variables (set in Cloudflare dashboard)
 [vars]
