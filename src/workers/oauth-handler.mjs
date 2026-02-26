@@ -17,7 +17,7 @@ import { fulfillPurchase, getSubscription } from './payment-handler.mjs';
 import { logJourneyEvent, JOURNEY_EVENTS } from './journey-tracker.mjs';
 import { z } from 'zod';
 import { TTL } from '../config/ttl.mjs';
-import { GSC_API, PAGESPEED_API } from '../config/api-constants.mjs';
+import { GSC_API, PAGESPEED_API, RETRY_DEFAULTS } from '../config/api-constants.mjs';
 import { jsonResp as _sharedJsonResp, jsonResponse as _sharedJsonResponse } from '../utils/api-envelope.mjs';
 import { checkRateLimit } from './middleware.mjs';
 
@@ -458,7 +458,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
                 if (aiEngine?.enabled) {
                   // Poll KV for GSC data with exponential backoff instead of blind 8s wait
                   let cached = null;
-                  const delays = [2000, 3000, 5000]; // total max ~10s
+                  const delays = RETRY_DEFAULTS.AI_POLLING_DELAYS; // total max ~10s
                   for (const delay of delays) {
                     await new Promise(r => setTimeout(r, delay));
                     cached = await env.KV_ANALYTICS.get(`${userKvPrefix}:latest-consolidated`, 'json');
@@ -757,7 +757,7 @@ async function handleGSCData(request, env, tenant) {
     const endStr = endDate.toISOString().split('T')[0];
 
     // Run 4 essential queries in parallel (lightweight for user-facing dashboard)
-    const gscQuery = async (dimensions, rowLimit = 1000) => {
+    const gscQuery = async (dimensions, rowLimit = GSC_API.ROW_LIMITS.SEARCH_APPEARANCE) => {
       const response = await fetch(
         `${GSC_API.BASE_URL}/${encodeURIComponent(siteUrl)}/searchAnalytics/query`,
         {
@@ -964,7 +964,7 @@ async function handleApiKeyConnect(request, env, tenant) {
     userSettings[`${platform}ConnectedAt`] = new Date().toISOString();
 
     await env.KV_ANALYTICS.put(settingsKey, JSON.stringify(userSettings), {
-      expirationTtl: 365 * 24 * 60 * 60, // 1 year
+      expirationTtl: TTL.OAUTH_TOKEN, // 1 year
     });
 
     // Log audit event

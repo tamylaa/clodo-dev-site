@@ -15,7 +15,7 @@
  */
 
 import { TTL } from '../config/ttl.mjs';
-import { EXTERNAL_URLS } from '../config/api-constants.mjs';
+import { EXTERNAL_URLS, FX_FALLBACK_RATES } from '../config/api-constants.mjs';
 import {
   TIERS as ENGINE_TIERS,
   PERIODS as ENGINE_PERIODS,
@@ -226,7 +226,7 @@ async function getLiveRate(env, targetCurrency) {
   // 3. Fallback: exchangerate.host
   if (!rate) {
     try {
-      const resp = await fetch(`https://api.exchangerate.host/latest?base=USD&symbols=${targetCurrency}`);
+      const resp = await fetch(`${EXTERNAL_URLS.FX_FALLBACK}?symbols=${targetCurrency}`);
       if (resp.ok) {
         const data = await resp.json();
         rate = data.rates?.[targetCurrency];
@@ -238,8 +238,7 @@ async function getLiveRate(env, targetCurrency) {
 
   // 4. Hardcoded emergency fallback (updated Feb 2026)
   if (!rate) {
-    const fallbacks = { INR: 84.5, EUR: 0.92, GBP: 0.79 };
-    rate = fallbacks[targetCurrency] || null;
+    rate = FX_FALLBACK_RATES[targetCurrency] || null;
     if (rate) console.warn(`[FX] Using hardcoded fallback rate for ${targetCurrency}: ${rate}`);
   }
 

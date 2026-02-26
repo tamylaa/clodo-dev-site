@@ -11,6 +11,7 @@
 // ─── Shared Styles & Layout ──────────────────────────────────────────
 
 import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { CDN_URLS } from '../config/api-constants.mjs';
 
 const BRAND = {
   name: PLATFORM_DEFAULTS.productName,
@@ -42,7 +43,7 @@ function wrapEmail(bodyHtml, { preheader = '', cockpitUrl = '', unsubscribeUrl =
 <title>${BRAND.name}</title>
 <!--[if !mso]><!-->
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+  @import url('${CDN_URLS.GOOGLE_FONTS_INTER}');
 </style>
 <!--<![endif]-->
 </head>

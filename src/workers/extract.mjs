@@ -8,6 +8,7 @@ import { extractBingWebmaster } from '../extractors/bing.mjs';
 import { extractCloudflareAnalytics } from '../extractors/cloudflare.mjs';
 import { extractShopifyData } from '../extractors/shopify.mjs';
 import { TTL } from '../config/ttl.mjs';
+import { GSC_API } from '../config/api-constants.mjs';
 
 export async function extractData(env, options = {}, tenant = null) {
   const results = {};
@@ -171,7 +172,7 @@ async function storeRawDataToR2(r2Bucket, results, timestamp, tenant = null) {
       if (results.gsc.queries && results.gsc.queries.length > 0) {
         const queryData = {
           date: results.gsc.date,
-          queries: results.gsc.queries.slice(0, 1000), // Limit to top 1000 queries
+          queries: results.gsc.queries.slice(0, GSC_API.ROW_LIMITS.SEARCH_APPEARANCE), // Limit to top 1000 queries
           extractedAt: timestamp
         };
 

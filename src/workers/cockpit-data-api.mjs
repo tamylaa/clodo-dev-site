@@ -16,7 +16,7 @@
 import { getSessionUser, userSiteId } from './session.mjs';
 import { validateQueryParams } from '../validation/middleware.mjs';
 import { CockpitQueryParamsSchema } from '../validation/schemas.mjs';
-import { TTL } from '../config/ttl.mjs';
+import { TTL, TTL_MS } from '../config/ttl.mjs';
 import { GSC_API } from '../config/api-constants.mjs';
 
 export async function handleCockpitDataAPI(request, env, tenant) {
@@ -76,7 +76,7 @@ export async function handleCockpitDataAPI(request, env, tenant) {
         const cached = await env.KV_ANALYTICS.get(`${userKvPrefix}:latest-consolidated`, 'json');
         if (cached?.cachedAt && cached?.siteUrl === siteUrl && cached?.days === days) {
           const ageMs = Date.now() - cached.cachedAt;
-          if (ageMs < 4 * 60 * 60 * 1000) {
+          if (ageMs < TTL_MS.FOUR_HOURS) {
             consolidatedData = cached.data;
           }
         }

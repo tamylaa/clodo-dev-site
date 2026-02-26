@@ -12,6 +12,7 @@ import {
 } from './middleware.mjs';
 import { handleAIRoutes } from './api-routes.mjs';
 import { checkSubscriptionStatus, consumeCredits } from './payment-handler.mjs';
+import { AI_LIMITS } from '../config/api-constants.mjs';
 
 /**
  * Full /api/ai/* handler with subscription gate, credit consumption,
@@ -100,7 +101,7 @@ export async function handleAIRequest(request, env, tenant) {
     // Rate limit AI generation endpoints (5/hour per caller)
     if (url.pathname === '/api/ai/generate-forecasts' || url.pathname === '/api/ai/generate-rewrites') {
       const shopId = request.headers.get('X-Shop') || 'global';
-      const rl = await checkRateLimit(env, `ai-generate:${shopId}`, 5, 3600);
+      const rl = await checkRateLimit(env, `ai-generate:${shopId}`, AI_LIMITS.RATE.MAX_GENERATION_PER_HOUR, 3600);
       if (!rl.allowed) {
         return jsonError(`Rate limited — try again in ${rl.retryAfter}s`, 429, request);
       }

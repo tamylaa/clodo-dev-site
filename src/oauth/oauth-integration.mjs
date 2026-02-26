@@ -16,6 +16,7 @@
 
 import { TokenManager } from './token-manager.mjs';
 import { TTL } from '../config/ttl.mjs';
+import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
 import {
   initiateOAuth as initiateOAuthFlow,
   handleOAuthCallback as processOAuthCallback,
@@ -83,7 +84,7 @@ export class OAuthIntegration {
 
     const state = generateRandomState();
     // Prefer explicit appUrl from request origin (ensures redirect_uri matches browsing domain)
-    const appUrl = options.appUrl || this.tenant.getAppUrl?.() || this.env.APP_URL || 'https://visibility-analytics.wetechfounders.workers.dev';
+    const appUrl = options.appUrl || this.tenant.getAppUrl?.() || this.env.APP_URL || PLATFORM_DEFAULTS.appUrlFallback;
     const redirectUri = `${appUrl}/api/oauth/google/callback`;
 
     // Generate URL with PKCE for web clients
@@ -217,7 +218,7 @@ export class OAuthIntegration {
     const clientSecret = oauthConfig?.clientSecret || this.env.GOOGLE_CLIENT_SECRET;
     // Use the appUrl stored during initiate (must match exactly for token exchange)
     // Fallback chain: stored state → request origin → tenant config → env
-    const appUrl = storedStateData.appUrl || options.appUrl || this.tenant.getAppUrl?.() || this.env.APP_URL || 'https://visibility-analytics.wetechfounders.workers.dev';
+    const appUrl = storedStateData.appUrl || options.appUrl || this.tenant.getAppUrl?.() || this.env.APP_URL || PLATFORM_DEFAULTS.appUrlFallback;
     const redirectUri = `${appUrl}/api/oauth/google/callback`;
 
     const tokens = await exchangeCodeForTokens({

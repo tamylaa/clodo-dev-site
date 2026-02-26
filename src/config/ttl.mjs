@@ -64,9 +64,13 @@ export const TTL = {
 // ── Milliseconds (for Date arithmetic, setTimeout) ──────────────────────
 
 export const TTL_MS = {
-  ONE_DAY:   86400000,
-  ONE_WEEK:  86400000 * 7,
-  ONE_HOUR:  3600000,
+  ONE_DAY:      86400000,
+  ONE_WEEK:     86400000 * 7,
+  ONE_HOUR:     3600000,
+  THREE_DAYS:   86400000 * 3,
+  SIX_HOURS:    21600000,
+  FOUR_HOURS:   14400000,       // matches TTL.PRECOMPUTE * 1000
+  POPUP_TIMEOUT: 300000,        // 5 minutes (OAuth popup)
 };
 
 // ── Timeout defaults (for external API calls) ──────────────────────────

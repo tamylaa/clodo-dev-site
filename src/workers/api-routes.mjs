@@ -8,6 +8,7 @@
 import { createActionTracker } from '../ai/action-tracker.mjs';
 import { z } from 'zod';
 import { TTL } from '../config/ttl.mjs';
+import { AI_LIMITS } from '../config/api-constants.mjs';
 import { jsonResp as _sharedJsonResp } from '../utils/api-envelope.mjs';
 
 // ── Request body schemas ─────────────────────────────────────────────────
@@ -878,7 +879,7 @@ Keep responses concise and actionable.`;
     const userPrompt = messages.map(m => `${m.role}: ${m.content}`).join('\n\n');
 
     const result = await ai.complete(
-      { systemPrompt, userPrompt, maxTokens: 1500 },
+      { systemPrompt, userPrompt, maxTokens: AI_LIMITS.MAX_OUTPUT_TOKENS },
       { label: 'user-chat', skipFallback: true }
     );
 

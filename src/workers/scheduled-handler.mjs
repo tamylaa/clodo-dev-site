@@ -13,7 +13,7 @@ import { createAnalyticsFeatureFlags } from '../ai/feature-flags.mjs';
 import { parseContactsFromEnv } from '../notifications/index.js';
 import { createActionTracker } from '../ai/action-tracker.mjs';
 import { resolveTenantContextForSite, listAllTenants } from '../tenancy/tenant-context.mjs';
-import { TTL } from '../config/ttl.mjs';
+import { TTL, TTL_MS } from '../config/ttl.mjs';
 import { scheduledSLOCheck } from '../observability/sli-slo.mjs';
 
 // ─── Main Entry Point ────────────────────────────────────────────────────────
@@ -162,7 +162,7 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
     try {
       const existingAudit = await tenant.kvGet('latest-content-audit', 'json');
       const auditAge = existingAudit?.analyzedAt ? (Date.now() - new Date(existingAudit.analyzedAt).getTime()) : Infinity;
-      const THREE_DAYS = 3 * 24 * 60 * 60 * 1000;
+      const THREE_DAYS = TTL_MS.THREE_DAYS;
 
       if (!existingAudit || auditAge > THREE_DAYS) {
         const { analyzePages } = await import('../extractors/content-analyzer.mjs');

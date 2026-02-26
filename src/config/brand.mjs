@@ -30,6 +30,7 @@ const PLATFORM_DEFAULTS = Object.freeze({
   
   // URLs
   siteUrl:         'https://visibility.clodo.dev',
+  appUrlFallback:  'https://visibility-analytics.wetechfounders.workers.dev',
   docsUrl:         'https://docs.clodo.dev',
   supportEmail:    'support@clodo.dev',
   feedbackEmail:   'feedback@clodo.dev',

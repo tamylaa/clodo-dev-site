@@ -22,7 +22,7 @@ import { serveSitePickerPage } from './user-pages.mjs';
 import { precomputeAndCache, loadPrecomputed } from './cockpit-precompute.mjs';
 import { CockpitQueryParamsSchema } from '../validation/schemas.mjs';
 import { buildContracts } from '../contracts/index.mjs';
-import { TTL } from '../config/ttl.mjs';
+import { TTL, TTL_MS } from '../config/ttl.mjs';
 import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
 import { GSC_API } from '../config/api-constants.mjs';
 
@@ -32,7 +32,7 @@ import { GSC_API } from '../config/api-constants.mjs';
 function _isCacheStale(cachedResult) {
   if (!cachedResult?.timestamp) return true;
   const age = Date.now() - new Date(cachedResult.timestamp).getTime();
-  return age > 6 * 60 * 60 * 1000;
+  return age > TTL_MS.SIX_HOURS;
 }
 
 /** Build a compact analytics context for the AI prompt. */
@@ -207,7 +207,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
 
     if (cachedEntry?.cachedAt && cachedEntry?.data) {
       const ageMs = Date.now() - cachedEntry.cachedAt;
-      if (ageMs < 4 * 60 * 60 * 1000) { // 4 hours
+      if (ageMs < TTL_MS.FOUR_HOURS) { // 4 hours
         consolidatedData = cachedEntry.data;
         if (!consolidatedData.metadata) {
           consolidatedData.metadata = { extractedAt: new Date(cachedEntry.cachedAt).toISOString() };

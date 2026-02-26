@@ -60,7 +60,7 @@ export function isServiceBindingOrAdmin(request, env) {
   const url = new URL(request.url);
   const publicHosts = [
     _BRAND_HOST,
-    'visibility-analytics.wetechfounders.workers.dev',
+    new URL(PLATFORM_DEFAULTS.appUrlFallback).hostname,
   ];
   if (!publicHosts.includes(url.hostname)) {
     return true;

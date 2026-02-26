@@ -152,3 +152,100 @@ export const PAYMENT_URLS = Object.freeze({
   RAZORPAY_CHECKOUT_JS: 'https://checkout.razorpay.com/v1/checkout.js',
   STRIPE_API:           'https://api.stripe.com/v1',
 });
+
+// ── Microsoft Graph ──────────────────────────────────────────────────
+
+/** Extend MICROSOFT_OAUTH with Graph API scope used in token exchange */
+export const MICROSOFT_GRAPH = Object.freeze({
+  DEFAULT_SCOPE: 'https://graph.microsoft.com/.default',
+});
+
+// ── Azure OpenAI ─────────────────────────────────────────────────────
+
+export const AZURE_OPENAI = Object.freeze({
+  DEFAULT_API_VERSION: '2023-12-01-preview',
+});
+
+// ── Shopify ──────────────────────────────────────────────────────────
+
+export const SHOPIFY_DEFAULTS = Object.freeze({
+  API_VERSION: '2024-01',
+});
+
+// ── CDN Dependencies ─────────────────────────────────────────────────
+
+export const CDN_URLS = Object.freeze({
+  CHART_JS:         'https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js',
+  GOOGLE_FONTS_INTER: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap',
+});
+
+// ── Content & Scoring Thresholds ─────────────────────────────────────
+
+export const CONTENT_THRESHOLDS = Object.freeze({
+  /** Word count below which content is considered "thin" */
+  THIN:             300,
+  /** Target word count for existing short pages */
+  TARGET_SHORT:     800,
+  /** Target word count for new articles */
+  TARGET_NEW:       1200,
+});
+
+// ── Health & Scoring Config ──────────────────────────────────────────
+
+export const SCORING_CONFIG = Object.freeze({
+  /** Health score thresholds for color coding */
+  HEALTH: Object.freeze({
+    GREEN:  75,
+    AMBER:  50,
+  }),
+  /** Severity multipliers for ranking recommendations */
+  SEVERITY: Object.freeze({
+    critical: 50,
+    high:     30,
+    medium:   15,
+    low:       5,
+  }),
+  /** Effort scores (lower = more effort) */
+  EFFORT: Object.freeze({
+    low:    10,
+    medium:  5,
+    high:    1,
+  }),
+});
+
+// ── Circuit Breaker Defaults ─────────────────────────────────────────
+
+export const CIRCUIT_BREAKER_DEFAULTS = Object.freeze({
+  FAILURE_THRESHOLD:  5,
+  RESET_TIMEOUT_MS:   60_000,
+  HALF_OPEN_MAX:      2,
+});
+
+// ── Emergency FX Fallback Rates ──────────────────────────────────────
+
+export const FX_FALLBACK_RATES = Object.freeze({
+  INR: 84.5,
+  EUR: 0.92,
+  GBP: 0.79,
+});
+
+// ── Stripe Webhook Tolerance ─────────────────────────────────────────
+
+export const WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS = 300; // 5 minutes
+
+// ── Retry Defaults ───────────────────────────────────────────────────
+
+export const RETRY_DEFAULTS = Object.freeze({
+  /** Exponential backoff delays for polling (ms) */
+  AI_POLLING_DELAYS:  [2000, 3000, 5000],
+  /** GSC-fetcher retry config */
+  GSC_FETCH:          Object.freeze({ maxAttempts: 2, baseDelayMs: 1000 }),
+});
+
+// ── Page Audit Limits ────────────────────────────────────────────────
+
+export const PAGE_AUDIT = Object.freeze({
+  MAX_PAGES:      15,
+  CONCURRENCY:     2,
+  MAX_PAGESPEED:  10,
+});

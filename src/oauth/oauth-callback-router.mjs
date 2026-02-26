@@ -36,6 +36,7 @@ import {
 
 import { TokenManager } from './token-manager.mjs';
 import { TTL } from '../config/ttl.mjs';
+import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
 import { jsonResponse } from '../utils/api-envelope.mjs';
 
 // ─── OAuth Initiation ───────────────────────────────────────────────────────
@@ -405,7 +406,7 @@ function getOAuthScope(provider) {
  * Format: https://{app-domain}/api/oauth/callback?provider={provider}
  */
 function buildRedirectUri(env, tenant, provider) {
-  const appUrl = tenant.getAppUrl?.() || env.APP_URL || 'https://visibility-analytics.wetechfounders.workers.dev';
+  const appUrl = tenant.getAppUrl?.() || env.APP_URL || PLATFORM_DEFAULTS.appUrlFallback;
   const path = tenant.deployMode === 'saas' 
     ? `/api/oauth/callback`
     : `/api/oauth/callback`;

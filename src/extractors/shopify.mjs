@@ -17,7 +17,9 @@
  *   - Returns structured result with errors[] for partial failures
  */
 
-const SHOPIFY_API_VERSION = '2024-01';
+import { SHOPIFY_DEFAULTS } from '../config/api-constants.mjs';
+
+const SHOPIFY_API_VERSION = SHOPIFY_DEFAULTS.API_VERSION;
 
 // ─── Main Entry Point ────────────────────────────────────────────────────────
 

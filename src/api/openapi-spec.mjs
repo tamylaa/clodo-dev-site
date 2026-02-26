@@ -344,13 +344,230 @@ export const OPENAPI_SPEC = {
       },
     },
 
-    // ── Analytics API ───────────────────────────────────────────────
-    '/api/analytics/consolidated': {
+    // ── Analytics API (v1 versioned) ──────────────────────────────
+    '/api/v1/analytics/consolidated': {
       get: {
         tags: ['Analytics'],
         summary: 'Get consolidated analytics data',
-        description: 'Returns the latest consolidated analytics snapshot',
+        description: 'Returns the latest consolidated analytics snapshot wrapped in the standard envelope { ok, data, error, meta }',
+        operationId: 'v1GetConsolidatedAnalytics',
+        security: [{ bearerToken: [] }, { sessionCookie: [] }],
+        responses: {
+          200: { description: 'Consolidated analytics data in envelope' },
+          401: { description: 'Not authenticated' },
+        },
+      },
+    },
+
+    '/api/v1/analytics/recommendations': {
+      get: {
+        tags: ['Analytics'],
+        summary: 'Get SEO recommendations',
+        description: 'Returns current AI-generated and rule-based SEO recommendations wrapped in envelope',
+        operationId: 'v1GetRecommendations',
+        security: [{ bearerToken: [] }, { sessionCookie: [] }],
+        responses: {
+          200: { description: 'Recommendations list in envelope' },
+        },
+      },
+    },
+
+    '/api/v1/analytics/metrics': {
+      get: {
+        tags: ['Analytics'],
+        summary: 'Get performance metrics',
+        description: 'Returns key performance metrics and trends wrapped in envelope',
+        operationId: 'v1GetMetrics',
+        security: [{ bearerToken: [] }, { sessionCookie: [] }],
+        responses: {
+          200: { description: 'Performance metrics in envelope' },
+        },
+      },
+    },
+
+    '/api/v1/analytics/insights': {
+      get: {
+        tags: ['Analytics'],
+        summary: 'Get SEO insights',
+        description: 'Returns data-driven SEO insights and opportunities wrapped in envelope',
+        operationId: 'v1GetInsights',
+        security: [{ bearerToken: [] }, { sessionCookie: [] }],
+        responses: {
+          200: { description: 'Insights list in envelope' },
+        },
+      },
+    },
+
+    // ── V1 Cockpit ──────────────────────────────────────────────────
+    '/api/v1/cockpit': {
+      get: {
+        tags: ['Cockpit'],
+        summary: 'Get full cockpit data (v1)',
+        description: 'Returns full cockpit data including KPIs, health score, and recommendations in envelope format',
+        operationId: 'v1GetCockpitData',
+        security: [{ bearerToken: [] }, { sessionCookie: [] }],
+        responses: {
+          200: { description: 'Cockpit data in envelope', content: { 'application/json': { schema: { $ref: '#/components/schemas/CockpitData' } } } },
+          401: { description: 'Not authenticated' },
+        },
+      },
+    },
+
+    // ── V1 Billing ──────────────────────────────────────────────────
+    '/api/v1/billing/status': {
+      get: {
+        tags: ['Billing'],
+        summary: 'Get billing status (v1)',
+        description: 'Returns subscription, credits, and tier info in envelope format',
+        operationId: 'v1GetBillingStatus',
+        security: [{ bearerToken: [] }, { sessionCookie: [] }],
+        responses: {
+          200: { description: 'Billing status in envelope', content: { 'application/json': { schema: { $ref: '#/components/schemas/BillingStatus' } } } },
+          401: { description: 'Not authenticated' },
+        },
+      },
+    },
+
+    '/api/v1/billing/tiers': {
+      get: {
+        tags: ['Billing'],
+        summary: 'Get available tiers (v1, public)',
+        description: 'Returns all tiers and pricing in envelope format. No auth required.',
+        operationId: 'v1GetTierInfo',
+        responses: {
+          200: { description: 'Tier info in envelope', content: { 'application/json': { schema: { $ref: '#/components/schemas/TierInfo' } } } },
+        },
+      },
+    },
+
+    // ── V1 AI ───────────────────────────────────────────────────────
+    '/api/v1/ai/chat': {
+      post: {
+        tags: ['AI'],
+        summary: 'Chat with your data (v1)',
+        description: 'Natural language query over SEO data. Costs 1 AI credit. Returns envelope.',
+        operationId: 'v1AiChat',
+        security: [{ bearerToken: [] }, { sessionCookie: [] }],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/AIRequest' } } },
+        },
+        responses: {
+          200: { description: 'AI response in envelope' },
+          402: { description: 'Insufficient credits' },
+          429: { description: 'Rate limited' },
+        },
+      },
+    },
+
+    '/api/v1/ai/status': {
+      get: {
+        tags: ['AI'],
+        summary: 'AI engine status (v1)',
+        description: 'Returns AI engine availability wrapped in envelope',
+        operationId: 'v1GetAIStatus',
+        security: [{ bearerToken: [] }, { sessionCookie: [] }],
+        responses: {
+          200: { description: 'AI status in envelope' },
+        },
+      },
+    },
+
+    // ── V1 Actions & Feedback ───────────────────────────────────────
+    '/api/v1/actions/status': {
+      post: {
+        tags: ['Actions'],
+        summary: 'Update action status (v1)',
+        description: 'Mark insight as started/complete/dismissed/snoozed. Returns envelope.',
+        operationId: 'v1UpdateActionStatus',
+        security: [{ bearerToken: [] }, { sessionCookie: [] }],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/ActionEvent' } } },
+        },
+        responses: {
+          200: { description: 'Status updated in envelope' },
+        },
+      },
+    },
+
+    '/api/v1/feedback/rate': {
+      post: {
+        tags: ['Feedback'],
+        summary: 'Submit feedback (v1)',
+        description: 'Rate a recommendation (helpful/not_helpful). Returns envelope.',
+        operationId: 'v1SubmitFeedback',
+        security: [{ bearerToken: [] }, { sessionCookie: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  insightId: { type: 'string' },
+                  rating: { type: 'string', enum: ['helpful', 'not_helpful'] },
+                  comment: { type: 'string' },
+                },
+                required: ['insightId', 'rating'],
+              },
+            },
+          },
+        },
+        responses: {
+          200: { description: 'Feedback recorded in envelope' },
+        },
+      },
+    },
+
+    // ── V1 Infrastructure ───────────────────────────────────────────
+    '/api/v1/openapi.json': {
+      get: {
+        tags: ['Infrastructure'],
+        summary: 'OpenAPI spec (v1)',
+        description: 'Returns this OpenAPI 3.1 spec document',
+        operationId: 'v1GetOpenAPISpec',
+        responses: {
+          200: { description: 'OpenAPI spec' },
+        },
+      },
+    },
+
+    '/api/v1/health': {
+      get: {
+        tags: ['Infrastructure'],
+        summary: 'Health check (v1)',
+        description: 'Returns service health in envelope format',
+        operationId: 'v1GetHealth',
+        responses: {
+          200: { description: 'Health status in envelope' },
+        },
+      },
+    },
+
+    // ── V1 Admin ────────────────────────────────────────────────────
+    '/api/v1/diagnostics/slo': {
+      get: {
+        tags: ['Admin'],
+        summary: 'SLO diagnostics (v1)',
+        description: 'Returns SLI/SLO metrics in envelope format. Admin only.',
+        operationId: 'v1GetSLODiagnostics',
+        security: [{ adminToken: [] }],
+        responses: {
+          200: { description: 'Diagnostic data in envelope' },
+          403: { description: 'Unauthorized' },
+        },
+      },
+    },
+
+    // ── Legacy Analytics API (pre-v1, backward compatible) ──────────
+    '/api/analytics/consolidated': {
+      get: {
+        tags: ['Analytics'],
+        summary: 'Get consolidated analytics (legacy)',
+        description: 'Legacy path — prefer /api/v1/analytics/consolidated for envelope format',
         operationId: 'getConsolidatedAnalytics',
+        deprecated: true,
         security: [{ bearerToken: [] }, { adminToken: [] }],
         responses: {
           200: { description: 'Consolidated analytics data' },
@@ -362,9 +579,10 @@ export const OPENAPI_SPEC = {
     '/api/recommendations': {
       get: {
         tags: ['Analytics'],
-        summary: 'Get SEO recommendations',
-        description: 'Returns current AI-generated and rule-based SEO recommendations',
+        summary: 'Get SEO recommendations (legacy)',
+        description: 'Legacy path — prefer /api/v1/analytics/recommendations',
         operationId: 'getRecommendations',
+        deprecated: true,
         security: [{ bearerToken: [] }, { adminToken: [] }],
         responses: {
           200: { description: 'Recommendations list' },
@@ -375,9 +593,10 @@ export const OPENAPI_SPEC = {
     '/api/metrics': {
       get: {
         tags: ['Analytics'],
-        summary: 'Get performance metrics',
-        description: 'Returns key performance metrics and trends',
+        summary: 'Get performance metrics (legacy)',
+        description: 'Legacy path — prefer /api/v1/analytics/metrics',
         operationId: 'getMetrics',
+        deprecated: true,
         security: [{ bearerToken: [] }, { adminToken: [] }],
         responses: {
           200: { description: 'Performance metrics' },
@@ -388,9 +607,10 @@ export const OPENAPI_SPEC = {
     '/api/insights': {
       get: {
         tags: ['Analytics'],
-        summary: 'Get SEO insights',
-        description: 'Returns data-driven SEO insights and opportunities',
+        summary: 'Get SEO insights (legacy)',
+        description: 'Legacy path — prefer /api/v1/analytics/insights',
         operationId: 'getInsights',
+        deprecated: true,
         security: [{ bearerToken: [] }, { adminToken: [] }],
         responses: {
           200: { description: 'Insights list' },

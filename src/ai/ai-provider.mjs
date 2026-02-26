@@ -11,7 +11,7 @@
  */
 
 import { resilientFetch } from '../utils/resilient-fetch.mjs';
-import { AI_ENDPOINTS } from '../config/api-constants.mjs';
+import { AI_ENDPOINTS, AZURE_OPENAI } from '../config/api-constants.mjs';
 
 // ── Default pricing per 1K tokens (updated Feb 2025) ──
 
@@ -279,7 +279,7 @@ export class AIProvider {
         const key = apiKey || this.env.AZURE_OPENAI_API_KEY;
         const endpoint = this.env.AZURE_OPENAI_ENDPOINT;
         const deployment = this.models.azure;
-        const version = this.env.AZURE_OPENAI_API_VERSION || '2023-12-01-preview';
+        const version = this.env.AZURE_OPENAI_API_VERSION || AZURE_OPENAI.DEFAULT_API_VERSION;
         if (!key || !endpoint) throw new Error('AZURE_OPENAI_API_KEY and AZURE_OPENAI_ENDPOINT not configured');
         return _callAzure(key, endpoint, deployment, version, systemPrompt, userPrompt, maxTokens, jsonMode, signal);
       }

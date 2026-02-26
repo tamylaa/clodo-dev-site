@@ -15,7 +15,7 @@ import { resilientFetch } from '../utils/resilient-fetch.mjs';
 import { TIMEOUTS } from '../config/ttl.mjs';
 import { getCircuitBreaker } from '../utils/circuit-breaker.mjs';
 import { sli } from '../observability/sli-slo.mjs';
-import { GSC_API } from '../config/api-constants.mjs';
+import { GSC_API, CIRCUIT_BREAKER_DEFAULTS, RETRY_DEFAULTS } from '../config/api-constants.mjs';
 
 // ── Row Parsers ──────────────────────────────────────────────────────────
 
@@ -83,9 +83,9 @@ export async function fetchGSCData(siteUrl, accessToken, days = 90, env = {}, op
   const budget = DeadlineBudget.from(options.timeoutMs || TIMEOUTS.GSC_QUERY, { safetyMarginMs: 1000 });
   const signal = budget.createSignal();
   const breaker = getCircuitBreaker('gsc-api', {
-    failureThreshold: 5,
-    resetTimeout: 60_000,
-    halfOpenMax: 2,
+    failureThreshold: CIRCUIT_BREAKER_DEFAULTS.FAILURE_THRESHOLD,
+    resetTimeout: CIRCUIT_BREAKER_DEFAULTS.RESET_TIMEOUT_MS,
+    halfOpenMax: CIRCUIT_BREAKER_DEFAULTS.HALF_OPEN_MAX,
     isFailure: (err) => {
       // 4xx errors are client-side (bad token, bad request) — don't trip breaker
       if (err.message?.startsWith('HTTP 4')) return false;
@@ -117,7 +117,7 @@ export async function fetchGSCData(siteUrl, accessToken, days = 90, env = {}, op
             body: JSON.stringify({ startDate: startStr, endDate: endStr, dimensions, rowLimit }),
             signal
           },
-          { maxAttempts: 2, baseDelayMs: 1000, label: `GSC:${dimensions.join('×')}`, quiet: false }
+          { maxAttempts: RETRY_DEFAULTS.GSC_FETCH.maxAttempts, baseDelayMs: RETRY_DEFAULTS.GSC_FETCH.baseDelayMs, label: `GSC:${dimensions.join('×')}`, quiet: false }
         );
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r;
@@ -141,15 +141,15 @@ export async function fetchGSCData(siteUrl, accessToken, days = 90, env = {}, op
   ];
 
   const results = await Promise.allSettled([
-    gscQuery(['query', 'page'], 5000),
-    gscQuery(['query', 'country'], 5000),
-    gscQuery(['query', 'device'], 10000),
-    gscQuery(['query', 'date'], 10000),
-    gscQuery(['page', 'country'], 5000),
-    gscQuery(['page', 'device'], 5000),
-    gscQuery(['page', 'date'], 10000),
-    gscQuery(['searchAppearance'], 1000),
-    gscQuery(['date'], 500)
+    gscQuery(['query', 'page'], GSC_API.ROW_LIMITS.QUERIES),
+    gscQuery(['query', 'country'], GSC_API.ROW_LIMITS.QUERIES),
+    gscQuery(['query', 'device'], GSC_API.ROW_LIMITS.DATE_SERIES),
+    gscQuery(['query', 'date'], GSC_API.ROW_LIMITS.DATE_SERIES),
+    gscQuery(['page', 'country'], GSC_API.ROW_LIMITS.PAGES),
+    gscQuery(['page', 'device'], GSC_API.ROW_LIMITS.PAGES),
+    gscQuery(['page', 'date'], GSC_API.ROW_LIMITS.DATE_SERIES),
+    gscQuery(['searchAppearance'], GSC_API.ROW_LIMITS.SEARCH_APPEARANCE),
+    gscQuery(['date'], GSC_API.ROW_LIMITS.DAILY_TOTALS)
   ]);
 
   // ── Per-query observability — log failures, track partial data ────

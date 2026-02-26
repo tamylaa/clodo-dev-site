@@ -4,6 +4,7 @@
  */
 
 import { getAIDashboardCSS, getAIDashboardJS } from './dashboard-ai-assets.mjs';
+import { CDN_URLS } from '../config/api-constants.mjs';
 
 /**
  * Build complete dashboard HTML with all CSS and JS inlined.
@@ -19,7 +20,7 @@ export function buildDashboardHTML(d, cssString, jsString, branding = {}) {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${dashboardTitle}</title>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"><\/script>
+  <script src="${CDN_URLS.CHART_JS}"><\/script>
   <style>${cssString}</style>
   <style>${getAIDashboardCSS()}</style>
 </head>

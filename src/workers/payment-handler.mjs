@@ -32,15 +32,15 @@ import {
   logBillingEvent,
 } from '../database/credit-manager.mjs';
 import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
-import { PAYMENT_URLS } from '../config/api-constants.mjs';
+import { PAYMENT_URLS, CIRCUIT_BREAKER_DEFAULTS, WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS } from '../config/api-constants.mjs';
 import { buildBillingPage } from './billing-page-template.mjs';
 import { jsonResp } from '../utils/api-envelope.mjs';
 import { getCircuitBreaker, CircuitOpenError } from '../utils/circuit-breaker.mjs';
 import { getSessionUser } from './session.mjs';
 
 // Circuit breakers for payment gateways — prevents cascade failures during outages
-const razorpayBreaker = getCircuitBreaker('razorpay-api', { threshold: 3, resetTimeoutMs: 60000 });
-const stripeBreaker   = getCircuitBreaker('stripe-api',   { threshold: 3, resetTimeoutMs: 60000 });
+const razorpayBreaker = getCircuitBreaker('razorpay-api', { threshold: CIRCUIT_BREAKER_DEFAULTS.FAILURE_THRESHOLD, resetTimeoutMs: CIRCUIT_BREAKER_DEFAULTS.RESET_TIMEOUT_MS });
+const stripeBreaker   = getCircuitBreaker('stripe-api',   { threshold: CIRCUIT_BREAKER_DEFAULTS.FAILURE_THRESHOLD, resetTimeoutMs: CIRCUIT_BREAKER_DEFAULTS.RESET_TIMEOUT_MS });
 
 // ── Webhook payload validation schemas ────────────────────────────────────
 const RazorpayNotesSchema = z.object({
@@ -248,7 +248,7 @@ async function verifyStripeSignature(payload, signature, secret) {
   const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(signedPayload));
   const expected = Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, '0')).join('');
 
-  if (Math.abs(Math.floor(Date.now() / 1000) - parseInt(parts.t)) > 300) return false;
+  if (Math.abs(Math.floor(Date.now() / 1000) - parseInt(parts.t)) > WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS) return false;
   return constantTimeEqual(expected, parts.v1);
 }
 

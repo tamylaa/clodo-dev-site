@@ -238,7 +238,7 @@ export class TenantContext {
    * @returns {string}
    */
   getAppUrl() {
-    return this.config?.app?.url || this.env.APP_URL || 'https://visibility-analytics.wetechfounders.workers.dev';
+    return this.config?.app?.url || this.env.APP_URL || PLATFORM_DEFAULTS.appUrlFallback;
   }
 
   /**

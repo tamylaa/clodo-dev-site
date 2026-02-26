@@ -10,7 +10,7 @@ import { createActionTracker } from '../ai/action-tracker.mjs';
 import { createAnalyticsOrchestrator } from '../ai/analytics-orchestrator.mjs';
 import { createAnalyticsConfigManager } from '../ai/config-manager.mjs';
 import { parseContactsFromEnv } from '../notifications/index.js';
-import { TTL } from '../config/ttl.mjs';
+import { TTL, TTL_MS } from '../config/ttl.mjs';
 import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
 import { jsonResp as _sharedJsonResp } from '../utils/api-envelope.mjs';
 
@@ -29,7 +29,7 @@ export async function handleDashboardActions(request, env, ctx) {
   // won't match publicHosts — that's the same heuristic used in the main router.
   const publicHosts = [
     _BRAND_HOST,
-    'visibility-analytics.wetechfounders.workers.dev',
+    new URL(PLATFORM_DEFAULTS.appUrlFallback).hostname,
     'localhost',
   ];
   const isServiceBinding = !publicHosts.includes(url.hostname);
@@ -632,7 +632,7 @@ export async function handleDashboardActions(request, env, ctx) {
         try {
           const existingAudit = await env.KV_ANALYTICS.get('latest-content-audit', 'json');
           const auditAge = existingAudit?.analyzedAt ? (Date.now() - new Date(existingAudit.analyzedAt).getTime()) : Infinity;
-          const THREE_DAYS = 3 * 24 * 60 * 60 * 1000;
+          const THREE_DAYS = TTL_MS.THREE_DAYS;
 
           if (!existingAudit || auditAge > THREE_DAYS) {
             const { analyzePages } = await import('../extractors/content-analyzer.mjs');

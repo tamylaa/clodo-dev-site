@@ -11,7 +11,7 @@
  * Implements RFC 6749 (OAuth 2.0) with Microsoft-specific requirements.
  */
 
-import { MICROSOFT_OAUTH } from '../config/api-constants.mjs';
+import { MICROSOFT_OAUTH, MICROSOFT_GRAPH } from '../config/api-constants.mjs';
 
 const MICROSOFT_AUTH_ENDPOINT = MICROSOFT_OAUTH.AUTH_ENDPOINT;
 const MICROSOFT_TOKEN_ENDPOINT = MICROSOFT_OAUTH.TOKEN_ENDPOINT;
@@ -96,7 +96,7 @@ export async function exchangeMicrosoftCodeForTokens(options) {
     client_id: clientId,
     client_secret: clientSecret,
     redirect_uri: redirectUri,
-    scope: 'https://graph.microsoft.com/.default'
+    scope: MICROSOFT_GRAPH.DEFAULT_SCOPE
   });
 
   try {
@@ -117,7 +117,7 @@ export async function exchangeMicrosoftCodeForTokens(options) {
       access_token: tokens.access_token,
       refresh_token: tokens.refresh_token,
       expires_in: tokens.expires_in || 3600,
-      scope: tokens.scope || 'https://graph.microsoft.com/.default'
+      scope: tokens.scope || MICROSOFT_GRAPH.DEFAULT_SCOPE
     };
   } catch (error) {
     console.error('[Microsoft OAuth] Exchange error:', error.message);
@@ -153,7 +153,7 @@ export async function refreshMicrosoftAccessToken(options) {
     refresh_token: refreshToken,
     client_id: clientId,
     client_secret: clientSecret,
-    scope: 'https://graph.microsoft.com/.default offline_access'
+    scope: `${MICROSOFT_GRAPH.DEFAULT_SCOPE} offline_access`
   });
 
   try {
@@ -231,7 +231,7 @@ export async function revokeMicrosoftToken(options) {
 // ─── Microsoft Common Scopes ────────────────────────────────────────────────
 
 export const MICROSOFT_SCOPES = {
-  graph_default: 'https://graph.microsoft.com/.default',
+  graph_default: MICROSOFT_GRAPH.DEFAULT_SCOPE,
   mail_read: 'Mail.Read',
   mail_send: 'Mail.Send',
   calendar_read: 'Calendar.Read',
