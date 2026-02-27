@@ -1,8 +1,11 @@
 import { defineConfig, devices } from '@playwright/test';
+import fs from 'fs';
 
 // LOCAL_DEV=1 → target wrangler dev (port 8787) instead of production
 const isLocal = process.env.LOCAL_DEV === '1';
 const BASE_URL = process.env.BASE_URL || (isLocal ? 'http://localhost:8787' : 'https://visibility.clodo.dev');
+const STORAGE_STATE = process.env.STORAGE_STATE || 'tests/e2e/storageState.json';
+const hasStorageState = fs.existsSync(STORAGE_STATE);
 
 export default defineConfig({
   testDir: './',
@@ -17,6 +20,8 @@ export default defineConfig({
     // Capture screenshot on failure
     screenshot: 'only-on-failure',
     video: 'off',
+    // Use saved session state if available
+    ...(hasStorageState && { storageState: STORAGE_STATE }),
   },
   // Retry flaky tests once in CI
   retries: process.env.CI ? 1 : 0,

@@ -5,59 +5,44 @@
  * SVG geometry. These tests catch coordinate/layout bugs that only surface
  * visually — like the Round 5 annotation alignment regression.
  *
- * Prerequisites:
- *   COOKIE_SESSION=<value>  — session cookie for an authenticated cockpit user
- *   BASE_URL (from playwright.config.mjs) — defaults to https://visibility.clodo.dev
- *
- * Run:  npm run test:e2e -- chart-structure
- * Debug: npm run e2e:open -- chart-structure
+ * Run via:
+ *   npm run test:e2e:chart
+ *   (with storageState.json or --storage-state=<path> via Playwright config)
  */
 
 import { test, expect } from '@playwright/test';
 
-const SESSION_COOKIE = process.env.COOKIE_SESSION;
-
-// ── Auth fixture ──────────────────────────────────────────────────────────────
+// ── Chart loader fixture ────────────────────────────────────────────────────────
 
 /**
- * Injects the session cookie and navigates to the cockpit Pulse tab.
- * Returns the Playwright Page object when the chart container is visible.
+ * Navigates to the Pulse tab and waits for charts to render.
+ * Assumes storageState (session cookie) is available via Playwright config.
  */
-async function loadCockpitPulse(page, baseURL) {
-  test.skip(!SESSION_COOKIE, 'COOKIE_SESSION not set — skipping live chart tests');
-
-  await page.context().addCookies([{
-    name: '__session',
-    value: SESSION_COOKIE,
-    domain: new URL(baseURL).hostname,
-    path: '/',
-    httpOnly: true,
-    secure: true,
-  }]);
-
+async function loadCockpitCharts(page) {
   await page.goto('/my');
-  await expect(page).toHaveTitle(/Visibility Cockpit/, { timeout: 15000 });
+  
+  // Wait for cockpit to load
+  await page.waitForLoadState('networkidle');
+  
+  // Wait for the chart to render
+  await page.waitForSelector('#mini-trend-chart svg', { timeout: 15000 });
 
-  // Wait for the chart skeleton to be replaced by actual SVG content
-  // (loadPriority3Content fires after 500ms)
-  await page.waitForSelector('#mini-trend-chart svg', { timeout: 10000 });
-
-  // Trigger annotation rendering (default period mode)
-  await page.waitForTimeout(200); // allow annotateTrendChart to fire
+  // Allow annotation rendering to complete
+  await page.waitForTimeout(200);
 }
 
 // ── Chart structure tests ─────────────────────────────────────────────────────
 
 test.describe('Pulse tab — mini trend chart structure', () => {
-  test('chart SVG renders with correct viewBox (400×100)', async ({ page, baseURL }) => {
-    await loadCockpitPulse(page, baseURL);
+  test('chart SVG renders with correct viewBox (400×100)', async ({ page }) => {
+    await loadCockpitCharts(page);
 
     const viewBox = await page.$eval('#mini-trend-chart svg', svg => svg.getAttribute('viewBox'));
     expect(viewBox).toBe('0 0 400 100');
   });
 
-  test('chart SVG has data points in correct x range [30, 360]', async ({ page, baseURL }) => {
-    await loadCockpitPulse(page, baseURL);
+  test('chart SVG has data points in correct x range [30, 360]', async ({ page }) => {
+    await loadCockpitCharts(page);
 
     // The chart stores coords in window.__chartCoords
     const coords = await page.evaluate(() => window.__chartCoords ?? []);
@@ -69,8 +54,8 @@ test.describe('Pulse tab — mini trend chart structure', () => {
     });
   });
 
-  test('BUG GUARD: period annotation rects start at x >= 30 (padding alignment)', async ({ page, baseURL }) => {
-    await loadCockpitPulse(page, baseURL);
+  test('BUG GUARD: period annotation rects start at x >= 30 (padding alignment)', async ({ page }) => {
+    await loadCockpitCharts(page);
 
     const annotX = await page.evaluate(() => {
       const rects = document.querySelectorAll('#mini-trend-chart svg rect.period-annotation');
@@ -85,8 +70,8 @@ test.describe('Pulse tab — mini trend chart structure', () => {
     });
   });
 
-  test('range button 7d — annotations stay within chart plot area', async ({ page, baseURL }) => {
-    await loadCockpitPulse(page, baseURL);
+  test('range button 7d — annotations stay within chart plot area', async ({ page }) => {
+    await loadCockpitCharts(page);
 
     // Click the 7d range button
     await page.click('[data-range="7"], button:has-text("7d")', { timeout: 5000 }).catch(() => {
@@ -110,8 +95,8 @@ test.describe('Pulse tab — mini trend chart structure', () => {
     });
   });
 
-  test('range button 7d — chart coords shrink to 7', async ({ page, baseURL }) => {
-    await loadCockpitPulse(page, baseURL);
+  test('range button 7d — chart coords shrink to 7', async ({ page }) => {
+    await loadCockpitCharts(page);
 
     await page.click('[data-range="7"], button:has-text("7d")', { timeout: 5000 }).catch(() => {});
     await page.waitForTimeout(200);
@@ -121,8 +106,8 @@ test.describe('Pulse tab — mini trend chart structure', () => {
     expect(count).toBeGreaterThan(0);
   });
 
-  test('view toggle — change% mode renders without errors', async ({ page, baseURL }) => {
-    await loadCockpitPulse(page, baseURL);
+  test('view toggle — change% mode renders without errors', async ({ page }) => {
+    await loadCockpitCharts(page);
 
     const errors = [];
     page.on('pageerror', err => errors.push(err.message));
@@ -141,8 +126,8 @@ test.describe('Pulse tab — mini trend chart structure', () => {
 // ── Explore tab — dual-axis chart ─────────────────────────────────────────────
 
 test.describe('Explore tab — traffic trend chart', () => {
-  test('legend shows "right axis" not ÷10', async ({ page, baseURL }) => {
-    await loadCockpitPulse(page, baseURL);
+  test('legend shows "right axis" not ÷10', async ({ page }) => {
+    await loadCockpitCharts(page);
 
     // Switch to Explore tab
     await page.click('[data-view="explore"], button:has-text("Explore")', { timeout: 5000 })
@@ -164,8 +149,8 @@ test.describe('Explore tab — traffic trend chart', () => {
 // ── Visual regression baseline (screenshot) ──────────────────────────────────
 
 test.describe('Visual regression snapshots', () => {
-  test('Pulse chart screenshot matches baseline', async ({ page, baseURL }) => {
-    await loadCockpitPulse(page, baseURL);
+  test('Pulse chart screenshot matches baseline', async ({ page }) => {
+    await loadCockpitCharts(page);
 
     const chart = await page.$('#mini-trend-chart');
     if (!chart) {

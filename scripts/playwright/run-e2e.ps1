@@ -1,45 +1,43 @@
 # run-e2e.ps1
 #
-# Interactive Playwright E2E runner — prompts for credentials if not already set,
-# then runs chart structure tests.
+# Interactive Playwright E2E runner for chart tests.
+# Prompts for credentials to create storageState, then runs tests.
 #
 # Usage:
 #   .\scripts\playwright\run-e2e.ps1
 #
 
-param(
-    [string]$Email,
-    [string]$Password,
-    [switch]$SkipPrompt
-)
-
 $ErrorActionPreference = 'Stop'
 
-# Check if creds are already in env
-if (-not $Email -and -not $env:TEST_USER) {
-    if ($SkipPrompt) {
-        Write-Error "No email provided and -SkipPrompt is set."
-        exit 2
+$storageFile = 'tests/e2e/storageState.json'
+
+# Check if we need fresh credentials
+if (Test-Path $storageFile) {
+    $prompt = Read-Host "Storage state exists. Create fresh auth session? (y/n)"
+    if ($prompt -eq 'n') {
+        Write-Host "Using existing storage state" -ForegroundColor Cyan
+    } else {
+        Remove-Item $storageFile -Force
     }
-    $Email = Read-Host "Enter email (for visibility.clodo.dev)"
 }
 
-if (-not $Password -and -not $env:TEST_PASSWORD) {
-    if ($SkipPrompt) {
-        Write-Error "No password provided and -SkipPrompt is set."
-        exit 2
+# If storage doesn't exist, create it
+if (-not (Test-Path $storageFile)) {
+    $email = Read-Host "Enter email (for visibility.clodo.dev)"
+    $secPassword = Read-Host "Enter password" -AsSecureString
+    $password = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto([System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($secPassword))
+    
+    Write-Host "Creating storage state via login..." -ForegroundColor Cyan
+    $env:TEST_USER = $email
+    $env:TEST_PASSWORD = $password
+    node scripts/playwright/save-storage.mjs
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "Failed to create storage state"
+        exit 1
     }
-    # Read password securely
-    $PasswordSecure = Read-Host "Enter password" -AsSecureString
-    $BSTR = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($PasswordSecure)
-    $Password = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($BSTR)
 }
 
-# Set env vars
-if ($Email) { $env:TEST_USER = $Email }
-if ($Password) { $env:TEST_PASSWORD = $Password }
-
-Write-Host "Running E2E chart tests..." -ForegroundColor Green
-npm run e2e:chart:ci
+Write-Host "Running chart structure tests..." -ForegroundColor Green
+npm run test:e2e:chart
 
 exit $LASTEXITCODE
