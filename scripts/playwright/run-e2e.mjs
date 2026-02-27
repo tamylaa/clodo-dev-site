@@ -18,12 +18,15 @@ const TEST_USER = process.env.TEST_USER;
 const TEST_PASSWORD = process.env.TEST_PASSWORD;
 
 function run(cmd, args, opts = {}) {
-  const r = spawnSync(cmd, args, { stdio: 'inherit', ...opts });
+  const r = spawnSync(cmd, args, { stdio: 'inherit', shell: true, ...opts });
   return r.status;
 }
 
 // Ensure playwright is installed
-try { require.resolve('@playwright/test'); } catch (e) { console.error('Playwright not installed. Run `npm install`'); process.exit(2); }
+if (!fs.existsSync('node_modules/@playwright/test')) {
+  console.error('Playwright not installed. Run `npm ci` or `npm install`');
+  process.exit(2);
+}
 
 // If storage exists, run tests
 if (fs.existsSync(STORAGE)) {
