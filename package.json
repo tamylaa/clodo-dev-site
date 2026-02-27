@@ -24,6 +24,7 @@
     "build:client": "node scripts/build-client.mjs",
     "build:client:dev": "node scripts/build-client.mjs --dev",
     "build:client:analyze": "node scripts/build-client.mjs --analyze",
+    "e2e:chart:ci": "node scripts/playwright/run-e2e.mjs",
     "extract": "node src/cli/extract.mjs",
     "analyze": "node src/cli/analyze.mjs",
     "setup:gsc": "node setup-service-account.mjs",

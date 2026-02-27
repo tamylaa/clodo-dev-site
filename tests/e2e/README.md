@@ -24,7 +24,32 @@ node scripts/inject-test-user.mjs clodoprod@gmail.com
 COOKIE_SESSION=<session-value> npm run test:e2e
 ```
 
-Full OAuth automation:
-- Use a dedicated Google test account without 2FA.
-- Store credentials in CI secrets and use Playwright to drive the OAuth consent screens.
-- Prefer re-using `storageState` or refresh tokens so tests are stable.
+Playwright E2E — chart tests
+
+Quick local run (interactive credentials):
+
+PowerShell:
+
+```powershell
+$env:TEST_USER = "you@example.com"
+$env:TEST_PASSWORD = "secret"
+node scripts/playwright/save-storage.mjs
+npx playwright test tests/e2e/chart-structure.spec.mjs --storage-state=tests/e2e/storageState.json
+```
+
+CI-friendly run (no interactive steps — provide secrets in CI):
+
+```yaml
+# GitHub Actions sample
+- name: Run chart E2E
+	env:
+		TEST_USER: ${{ secrets.TEST_USER }}
+		TEST_PASSWORD: ${{ secrets.TEST_PASSWORD }}
+	run: |
+		npm ci
+		npm run e2e:chart:ci
+```
+
+Notes:
+- `save-storage.mjs` is best-effort: it attempts multiple selectors and fallbacks.
+- You can override selectors and URLs via env vars: `LOGIN_URL`, `EMAIL_SELECTOR`, `PASSWORD_SELECTOR`, `SUCCESS_SELECTOR`.
