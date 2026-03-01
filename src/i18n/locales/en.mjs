@@ -378,7 +378,11 @@ const en = {
   'plan.locked.contentRewrites':             'AI content rewrites with reasoning are available on Pro plans.',
   'plan.locked.contentDepth':                'Content depth analysis is available on Pro plans.',
   'plan.locked.schemaGenerator':             'Schema markup generator is available on Pro plans.',
+  'plan.locked.insufficientCredits':         'Insufficient AI credits. Top up to continue.',
+  'plan.locked.activePlanRequired':          'An active plan is required for AI features.',
   'plan.tier.free':                          'Free',
+  'plan.tier.starter':                       'Starter',
+  'plan.tier.growth':                        'Growth',
   'plan.tier.pro':                           'Pro',
   'plan.tier.enterprise':                    'Enterprise',
 

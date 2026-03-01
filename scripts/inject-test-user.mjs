@@ -79,6 +79,78 @@ function parseWranglerToml() {
     { email: EMAIL, event: 'cockpit_loaded', timestamp: new Date(now + 30000).toISOString() }
   ];
 
+  // Build realistic cached consolidated data so the cockpit renders charts
+  // via the cache fast-path (bypasses OAuth token validation entirely).
+  // computeKPITrend() reads gsc.dailyTotals → produces kpiTrend.days for chart SVGs.
+  const SITE_URL = process.env.SITE_URL || 'https://clodo.dev';
+  const dailyTotals = [];
+  for (let i = 89; i >= 0; i--) {
+    const d = new Date(now - i * 86400000);
+    const dateStr = d.toISOString().split('T')[0];
+    // Synthetic but plausible daily traffic (slight upward trend + noise)
+    const base = 40 + Math.round((90 - i) * 0.5);
+    const clicks = base + Math.round(Math.sin(i * 0.7) * 10);
+    const impressions = clicks * (8 + Math.round(Math.sin(i * 0.3) * 3));
+    dailyTotals.push({
+      date: dateStr,
+      clicks: Math.max(1, clicks),
+      impressions: Math.max(10, impressions),
+      ctr: impressions > 0 ? +(clicks / impressions * 100).toFixed(2) : 0,
+      position: +(12 - (90 - i) * 0.03 + Math.sin(i) * 2).toFixed(1)
+    });
+  }
+  const consolidatedCacheVal = {
+    cachedAt: now,
+    siteUrl: SITE_URL,
+    days: 90,
+    data: {
+      timestamp: new Date(now).toISOString(),
+      period: {
+        start: dailyTotals[0].date,
+        end: dailyTotals[dailyTotals.length - 1].date,
+      },
+      summary: {
+        totalClicks: dailyTotals.reduce((s, d) => s + d.clicks, 0),
+        totalImpressions: dailyTotals.reduce((s, d) => s + d.impressions, 0),
+        avgCTR: 0.05,
+        avgPosition: 11.5,
+        totalQueries: 150,
+        totalPages: 30,
+      },
+      gsc: {
+        dailyTotals,
+        queries: [
+          { query: 'test query 1', clicks: 120, impressions: 3200, ctr: 3.75, position: 8.2 },
+          { query: 'test query 2', clicks: 85, impressions: 2100, ctr: 4.05, position: 12.1 },
+          { query: 'test query 3', clicks: 40, impressions: 1800, ctr: 2.22, position: 18.5 },
+        ],
+        pages: [
+          { page: `${SITE_URL}/`, clicks: 200, impressions: 5000, ctr: 4.0, position: 6.3 },
+          { page: `${SITE_URL}/blog`, clicks: 45, impressions: 1500, ctr: 3.0, position: 14.2 },
+        ],
+        queryPageMap: [],
+        queryCountryMap: [],
+        queryDeviceMap: [],
+        queryDateSeries: [],
+        pageCountryMap: [],
+        pageDeviceMap: [],
+        pageDateSeries: [],
+        searchAppearance: [],
+        errors: [],
+      },
+      dailyTrends: [],
+      deviceBreakdown: null,
+      geoBreakdown: null,
+      queryPageMapping: null,
+      metadata: {
+        extractedAt: new Date(now).toISOString(),
+        dataAgeInHours: 0,
+        sourceCount: 1,
+        dateRange: `${dailyTotals[0].date} → ${dailyTotals[dailyTotals.length - 1].date}`,
+      },
+    },
+  };
+
   try {
     // Put session
     kvPut(nsId, `session:${sessionId}`, sessionVal, remote);
@@ -109,6 +181,11 @@ function parseWranglerToml() {
     recent = (Array.isArray(recent) ? recent : []).slice(-199);
     recent.push(...journeyVal);
     kvPut(nsId, 'journey:all:recent', recent, remote);
+
+    // Write cached consolidated data so /my renders charts via cache fast-path
+    // (bypasses OAuth token validation — tokens are encrypted and can't be faked)
+    kvPut(nsId, `user:${EMAIL}:latest-consolidated`, consolidatedCacheVal, remote);
+    console.log('✓ Cached consolidated data injected (90 days of dailyTotals)');
 
     // Optionally insert a platform_api_usage row into D1 if requested
     const addCosts = process.env.ADD_PLATFORM_COSTS === '1' || process.env.ADD_PLATFORM_COSTS === 'true';

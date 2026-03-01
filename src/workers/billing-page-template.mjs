@@ -28,7 +28,7 @@ function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').re
 // BILLING PAGE HTML
 // =====================================================================
 
-function buildBillingPage({ workerUrl, email, pricing, gateways, subStatus, siteUrl, paymentResult }) {
+function buildBillingPage({ workerUrl, email, pricing, gateways, subStatus, siteUrl, paymentResult, isPublic }) {
   const _sub = subStatus || {};
   const isActive = _sub.active || false;
   const isExpired = _sub.expired || false;
@@ -36,6 +36,7 @@ function buildBillingPage({ workerUrl, email, pricing, gateways, subStatus, site
   const credits = _sub.credits || 0;
   const remainingDays = _sub.remainingDays || 0;
   const sp = siteUrl ? `?site=${encodeURIComponent(siteUrl)}` : '';
+  const isAuthenticated = !!email;
 
   const currency = pricing.currency;
   const tiers = pricing.tiers;
@@ -341,14 +342,20 @@ h1{font-size:1.5rem;font-weight:700;margin-bottom:.3rem}
 <header class="topbar">
   <div class="topbar-left"><span class="logo">&#x25C9;</span><span class="logo-text">${PLATFORM_DEFAULTS.productName}</span></div>
   <nav class="topbar-nav">
+    ${isPublic ? `
+    <a href="${workerUrl}/">Home</a>
+    <a href="${workerUrl}/cockpit">Demo</a>
+    <a href="${workerUrl}/pricing" class="active">Pricing</a>
+    ` : `
     <a href="${workerUrl}/my${sp}">Cockpit</a>
     <a href="${workerUrl}/my/settings${sp}">Settings</a>
     <a href="${workerUrl}/my/billing${sp}" class="active">Billing</a>
+    `}
   </nav>
 </header>
 
 <div class="container">
-  <a href="${workerUrl}/my${sp}" class="back-link">&larr; Back to Cockpit</a>
+  ${isPublic ? '' : `<a href="${workerUrl}/my${sp}" class="back-link">&larr; Back to Cockpit</a>`}
 
   ${bannerHtml}
 
@@ -356,7 +363,7 @@ h1{font-size:1.5rem;font-weight:700;margin-bottom:.3rem}
   <p class="subtitle">Powerful SEO analytics at a fraction of the cost.</p>
   <p class="value-prop">&#x2728; 5&times; cheaper than Ahrefs, Semrush &amp; Moz &mdash; same core visibility data</p>
 
-  ${statusHtml}
+  ${isPublic ? '' : statusHtml}
 
   <!-- ═══ PERIOD TOGGLE ═══ -->
   <div class="period-toggle" id="period-toggle">
@@ -413,18 +420,18 @@ h1{font-size:1.5rem;font-weight:700;margin-bottom:.3rem}
   <div class="addon-grid">${addonCardsHtml}</div>` : ''}
 
   <!-- ═══ COUPON ═══ -->
-  <div class="coupon-row">
+  ${isPublic ? '' : `<div class="coupon-row">
     <input class="coupon-input" id="coupon-input" type="text" placeholder="Have a coupon code?" maxlength="20">
     <button class="btn btn-outline" onclick="applyCoupon()">Apply</button>
   </div>
-  <div id="coupon-result"></div>
+  <div id="coupon-result"></div>`}
 
   <!-- ═══ PAY ═══ -->
-  <div class="section-title" id="pay-section">&#x1F4B3; Pay with</div>
-  <div class="gw-options">${gatewayHtml}</div>
+  <div class="section-title" id="pay-section">&#x1F4B3; ${isPublic ? 'Get Started' : 'Pay with'}</div>
+  ${isPublic ? '' : `<div class="gw-options">${gatewayHtml}</div>`}
 
   <button class="btn btn-gradient" id="pay-btn" onclick="pay()" disabled>
-    Select a plan or credit pack above
+    ${isPublic ? 'Select a plan to get started' : 'Select a plan or credit pack above'}
   </button>
 
   <div class="secure-note">&#x1F512; Payments processed securely. We never store card details.</div>
@@ -509,13 +516,14 @@ function updatePayButton() {
   var btn = document.getElementById('pay-btn');
   if (!state.purchaseType) return;
   btn.disabled = false;
+  var isPublicMode = ${isPublic ? 'true' : 'false'};
   if (state.purchaseType === 'trial') {
-    btn.textContent = 'Start 14-Day Trial ${esc(trialPrice.display)}';
+    btn.textContent = isPublicMode ? 'Start Free Trial \u2192 Sign Up' : 'Start 14-Day Trial ${esc(trialPrice.display)}';
   } else if (state.purchaseType === 'tier') {
     var tierName = state.tier.charAt(0).toUpperCase() + state.tier.slice(1);
-    btn.textContent = 'Subscribe to ' + tierName + ' (' + state.period + ')';
+    btn.textContent = isPublicMode ? 'Get ' + tierName + ' \u2192 Sign Up' : 'Subscribe to ' + tierName + ' (' + state.period + ')';
   } else if (state.purchaseType === 'credits') {
-    btn.textContent = 'Buy ' + state.pack + ' credits';
+    btn.textContent = isPublicMode ? 'Get Started \u2192 Sign Up' : 'Buy ' + state.pack + ' credits';
   }
   document.getElementById('pay-section').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
@@ -547,6 +555,15 @@ async function applyCoupon() {
 
 async function pay() {
   if (!state.purchaseType) return;
+  ${isPublic ? `
+  // Public mode: redirect to sign-up, preserving selected plan in URL
+  var params = new URLSearchParams();
+  params.set('plan', state.purchaseType === 'tier' ? state.tier : state.purchaseType);
+  if (state.period) params.set('period', state.period);
+  if (state.pack) params.set('pack', state.pack);
+  window.location.href = '${workerUrl}/my?' + params.toString();
+  return;
+  ` : ''}
   var gateway = document.querySelector('input[name=gateway]:checked')?.value || 'razorpay';
   var overlay = document.getElementById('overlay');
   overlay.classList.add('show');

@@ -13,6 +13,7 @@ import {
 import { handleAIRoutes } from './api-routes.mjs';
 import { checkSubscriptionStatus, consumeCredits } from './payment-handler.mjs';
 import { AI_LIMITS } from '../config/api-constants.mjs';
+import { apiPaymentRequired, apiForbidden } from '../utils/api-envelope.mjs';
 
 /**
  * Full /api/ai/* handler with subscription gate, credit consumption,
@@ -46,12 +47,11 @@ export async function handleAIRequest(request, env, tenant) {
 
       // Check 1: active subscription or trial
       if (!subStatus.active) {
-        return withCors(new Response(JSON.stringify({
-          error: 'Active plan required for AI features',
-          upgradeUrl: `${url.origin}/my/billing`,
-          plan: subStatus.plan,
-          credits: subStatus.credits,
-        }), { status: 403, headers: { 'Content-Type': 'application/json' } }), request);
+        return withCors(apiPaymentRequired(
+          'Active plan required for AI features',
+          `${url.origin}/my/billing`,
+          request
+        ), request);
       }
 
       // Check 2: consume AI credits
@@ -62,10 +62,16 @@ export async function handleAIRequest(request, env, tenant) {
       const creditResult = await consumeCredits(env, userEmail, operation);
       if (!creditResult.allowed) {
         return withCors(new Response(JSON.stringify({
+          ok: false,
           error: 'Insufficient AI credits',
-          balance: creditResult.balance,
-          cost: creditResult.cost,
-          topUpUrl: `${url.origin}/my/billing`,
+          data: null,
+          meta: {
+            code: 'PAYMENT_REQUIRED',
+            balance: creditResult.balance,
+            cost: creditResult.cost,
+            topUpUrl: `${url.origin}/my/billing`,
+            upgradeUrl: `${url.origin}/my/billing`,
+          },
         }), { status: 402, headers: { 'Content-Type': 'application/json' } }), request);
       }
 

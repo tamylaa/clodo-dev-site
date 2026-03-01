@@ -47,6 +47,7 @@ export function buildHeader(meta, aiEngineStatus, authContext) {
         ? '<span class="ai-status-dot ai-online" title="AI Engine connected via ' + esc(aiEngineStatus.connectionMethod || 'http') + '" role="status">⬡ AI</span>'
         : '<span class="ai-status-dot ai-offline" title="AI Engine offline" role="status">⬡ AI</span>'
     }
+    <a href="/my/billing" class="icon-btn" title="Manage plan &amp; credits" aria-label="Billing"><span class="btn-icon">◈</span><span class="btn-label">Billing</span></a>
     <button class="icon-btn" onclick="triggerContentCrawl()" title="Scan pages for SEO issues" aria-label="Scan pages"><span class="btn-icon">🔍</span><span class="btn-label">Scan</span></button>
     <button class="icon-btn" id="refresh-btn" onclick="triggerRefresh()" title="Pull fresh data & re-analyze" aria-label="Refresh data"><span class="btn-icon">⟳</span><span class="btn-label">Refresh</span></button>
     <button class="icon-btn" onclick="openExportMenu()" title="Export / Share" aria-label="Export"><span class="btn-icon">↗</span><span class="btn-label">Export</span></button>

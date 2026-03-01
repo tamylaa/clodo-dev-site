@@ -533,6 +533,9 @@ export function buildAIView(d) {
 
   <!-- AI Chat (prominent, 50% viewport height) -->
   <section class="ai-chat-section ai-chat-primary">
+    <div class="ai-credit-indicator" style="text-align:right;padding:.25rem .75rem 0;font-size:.75rem;">
+      <span id="ai-credit-balance" style="color:var(--muted)"></span>
+    </div>
     <div class="ai-chat-container" id="ai-chat-container">
       <div class="ai-chat-messages" id="ai-chat-messages">
         <!-- Proactive message will be added dynamically on tab activation -->

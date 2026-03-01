@@ -59,6 +59,7 @@ import { destroySession, getRememberedEmail, createSession, clearRememberCookie,
 import { logJourneyEvent, JOURNEY_EVENTS } from './journey-tracker.mjs';
 import { TTL } from '../config/ttl.mjs';
 import { handleAffiliateRoutes, affiliateAttributionMiddleware } from './affiliate-handler.mjs';
+import { requireTier, requireFeature } from './tier-gate.mjs';
 
 // ── Agent API (versioned) ─────────────────────────────────────────────────
 import { v1Routes } from '../api/v1-routes.mjs';
@@ -203,6 +204,11 @@ app.all('/dashboard/*', async (c) => {
     return jsonError('Unauthorized — admin access required', 403, c.req.raw);
   }
   return withCors(await handleDashboardActions(c.req.raw, c.env, c.executionCtx), c.req.raw);
+});
+
+// Pricing redirect — pricing details available behind auth at /my/billing
+app.get('/pricing', async (c) => {
+  return c.redirect('/my/billing');
 });
 
 

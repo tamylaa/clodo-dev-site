@@ -46,8 +46,9 @@ const stripeBreaker   = getCircuitBreaker('stripe-api',   { threshold: CIRCUIT_B
 // ── Webhook payload validation schemas ────────────────────────────────────
 const RazorpayNotesSchema = z.object({
   user_email: z.string().email(),
-  purchase_type: z.enum(['trial', 'base', 'credits']),
+  purchase_type: z.enum(['trial', 'base', 'tier', 'credits']),
   period: z.string().optional().default(''),
+  tier: z.string().optional().default(''),
   duration_days: z.string().optional().default('0'),
   credits: z.string().optional().default('0'),
   coupon: z.string().optional().default(''),
@@ -55,8 +56,9 @@ const RazorpayNotesSchema = z.object({
 
 const StripeMetadataSchema = z.object({
   user_email: z.string().email(),
-  purchase_type: z.enum(['trial', 'base', 'credits']),
+  purchase_type: z.enum(['trial', 'base', 'tier', 'credits']),
   period: z.string().optional().default(''),
+  tier: z.string().optional().default(''),
   duration_days: z.string().optional().default('0'),
   credits: z.string().optional().default('0'),
   coupon: z.string().optional().default(''),
@@ -74,7 +76,7 @@ const CheckoutBodySchema = z.object({
 // 3. RAZORPAY GATEWAY (Order-based — no Plan ID needed)
 // =====================================================================
 
-async function createRazorpayOrder(env, { email, purchaseType, itemId, period, amount, currency, couponCode, durationDays, credits }) {
+async function createRazorpayOrder(env, { email, purchaseType, itemId, period, amount, currency, couponCode, durationDays, credits, tier }) {
   const keyId = env.RAZORPAY_KEY_ID;
   const keySecret = env.RAZORPAY_KEY_SECRET;
   if (!keyId || !keySecret) throw new Error('Razorpay is not configured.');
@@ -91,8 +93,9 @@ async function createRazorpayOrder(env, { email, purchaseType, itemId, period, a
       receipt,
       notes: {
         user_email: email,
-        purchase_type: purchaseType,     // 'trial' | 'base' | 'credits'
+        purchase_type: purchaseType,     // 'trial' | 'base' | 'tier' | 'credits'
         item_id: itemId || '',           // period for base, pack for credits
+        tier: tier || '',
         period: period || '',
         duration_days: String(durationDays || 0),
         credits: String(credits || 0),
@@ -157,6 +160,7 @@ async function handleRazorpayWebhook(request, env) {
       const email = notes.user_email;
       await fulfillPurchase(env, email, {
         purchaseType: notes.purchase_type,
+        tier: notes.tier,
         period: notes.period,
         durationDays: parseInt(notes.duration_days || '0', 10),
         credits: parseInt(notes.credits || '0', 10),
@@ -185,6 +189,7 @@ async function handleRazorpayWebhook(request, env) {
       const email = notes.user_email;
       await fulfillPurchase(env, email, {
         purchaseType: notes.purchase_type,
+        tier: notes.tier,
         period: notes.period,
         durationDays: parseInt(notes.duration_days || '0', 10),
         credits: parseInt(notes.credits || '0', 10),
@@ -283,6 +288,7 @@ async function handleStripeWebhook(request, env) {
     const meta = metaResult.data;
     await fulfillPurchase(env, meta.user_email, {
       purchaseType: meta.purchase_type,
+      tier: meta.tier,
       period: meta.period,
       durationDays: parseInt(meta.duration_days || '0', 10),
       credits: parseInt(meta.credits || '0', 10),
@@ -397,6 +403,54 @@ async function fulfillPurchase(env, email, p) {
         amount: p.amount, currency: p.currency, credits: creditsToAdd,
       });
       console.log(`[Billing] ${creditsToAdd} credits added for ${email}`);
+      break;
+    }
+
+    case 'tier': {
+      // New tier-based subscription: starter/growth/pro × monthly/quarterly/annual
+      const sub = await getSubscription(env, email);
+      const tierDef = TIERS[p.tier];
+      const durationDays = p.durationDays || 30;
+
+      // Stack time: if existing access hasn't expired, extend from that date
+      let startFrom = now;
+      if (sub?.expiresAt) {
+        const existing = new Date(sub.expiresAt);
+        if (existing > now) startFrom = existing;
+      }
+      const expiresAt = new Date(startFrom.getTime() + durationDays * TTL_MS.ONE_DAY);
+
+      await saveSubscription(env, email, {
+        ...sub,
+        plan: p.tier,
+        tier: p.tier,
+        tierName: tierDef?.name || p.tier,
+        period: p.period || 'monthly',
+        status: 'active',
+        gateway: p.gateway,
+        activatedAt: sub?.activatedAt || now.toISOString(),
+        expiresAt: expiresAt.toISOString(),
+        durationDays,
+        trialUsed: sub?.trialUsed || false,
+        couponUsed: p.coupon || sub?.couponUsed || null,
+        lastPayment: { id: p.paymentId || p.orderId, amount: p.amount, currency: p.currency, method: p.method, paidAt: now.toISOString() },
+        customerId: p.customerId || sub?.customerId || null,
+        totalPayments: (sub?.totalPayments || 0) + 1,
+        updatedAt: now.toISOString(),
+      });
+
+      // Give tier-included credits
+      const tierCredits = tierDef?.limits?.aiCredits || 0;
+      if (tierCredits > 0) {
+        await addCredits(env, email, tierCredits, 'purchase', `${tierDef?.name || p.tier} tier activation + ${tierCredits} AI credits`);
+      }
+
+      if (p.coupon) await recordCouponUsage(env, p.coupon, email);
+      await logPaymentEvent(env, email, 'tier_purchased', {
+        gateway: p.gateway, paymentId: p.paymentId || p.orderId,
+        amount: p.amount, currency: p.currency, tier: p.tier, period: p.period,
+      });
+      console.log(`[Billing] Tier ${p.tier} (${p.period}) activated for ${email}, expires ${expiresAt.toISOString()}`);
       break;
     }
 
@@ -648,6 +702,38 @@ async function handleBillingPage(request, env, tenant) {
 }
 
 
+/**
+ * GET /pricing — Public pricing page (no auth required).
+ * Reuses buildBillingPage with public-mode defaults: no email, no
+ * subscription status, CTA buttons link to /my (sign-up flow).
+ */
+async function handlePricingPage(request, env, tenant) {
+  const countryCode = detectCountry(request);
+  const pricing = await getLocalPricing(env, countryCode);
+  const workerUrl = new URL(request.url).origin;
+
+  // In public mode, show both gateways as available (visitor hasn't chosen yet)
+  const gateways = getAvailableGateways(request, env);
+
+  const html = buildBillingPage({
+    workerUrl,
+    email: null,              // No auth — public visitor
+    pricing,
+    gateways,
+    subStatus: null,          // No subscription info
+    siteUrl: '',
+    paymentResult: '',
+    isPublic: true,           // Signal to template for public-mode adjustments
+  });
+  return new Response(html, {
+    headers: {
+      'Content-Type': 'text/html',
+      'Cache-Control': 'public, max-age=300', // Cache for 5 minutes (pricing rarely changes)
+    },
+  });
+}
+
+
 /** POST /my/billing/checkout */
 async function handleCheckout(request, env, tenant) {
   const email = await getAuthEmail(request, env, tenant);
@@ -732,7 +818,7 @@ async function handleCheckout(request, env, tenant) {
   // If amount is 0 (100% coupon), fulfil directly without payment
   if (amount === 0) {
     await fulfillPurchase(env, email, {
-      purchaseType, period, durationDays, credits,
+      purchaseType, tier, period, durationDays, credits,
       coupon: coupon?.toUpperCase(),
       gateway: 'coupon', paymentId: `coupon_${Date.now().toString(36)}`,
       amount: 0, currency,
@@ -752,7 +838,7 @@ async function handleCheckout(request, env, tenant) {
 
   try {
     if (gateway === 'razorpay') {
-      const order = await createRazorpayOrder(env, { email, purchaseType, itemId: tier || period || pack, period, amount, currency, couponCode: coupon?.toUpperCase(), durationDays, credits });
+      const order = await createRazorpayOrder(env, { email, purchaseType, itemId: tier || period || pack, period, amount, currency, couponCode: coupon?.toUpperCase(), durationDays, credits, tier });
       return jsonResp({
         gateway: 'razorpay',
         orderId: order.id,
@@ -962,6 +1048,7 @@ export {
   TIERS,
   ADDONS,
   handleBillingPage,
+  handlePricingPage,
   handleCheckout,
   handlePaymentVerify,
   handleCouponValidate,

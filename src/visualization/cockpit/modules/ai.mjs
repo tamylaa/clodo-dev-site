@@ -11,6 +11,77 @@ export function getAICode() {
 
   var aiChatHistory = [];
 
+  // ── Billing Error Handler ─────────────────────────────────────
+  // Handles 402 (insufficient credits) and 403 (no subscription) responses
+  // from the AI gate, showing upgrade/top-up prompts instead of generic errors.
+  function handleBillingError(response) {
+    return response.json().then(function(data) {
+      // Support both old format (data.balance) and new envelope (data.meta.balance)
+      var meta = data.meta || {};
+      var balance = data.balance || meta.balance || 0;
+      var cost = data.cost || meta.cost || 1;
+      var topUpUrl = data.topUpUrl || meta.topUpUrl || '/pricing';
+      var upgradeUrl = data.upgradeUrl || meta.upgradeUrl || '/pricing';
+
+      if (response.status === 402) {
+        // Insufficient credits — show top-up prompt
+        return {
+          isBillingError: true,
+          html: '<div class="ai-billing-nudge">' +
+            '<div class="ai-billing-icon">&#x1F4B3;</div>' +
+            '<strong>Insufficient AI credits</strong><br>' +
+            '<span style="color:var(--muted);font-size:.85em;">' +
+            'Balance: ' + balance + ' credits &bull; This action costs ' + cost + ' credit' + (cost > 1 ? 's' : '') +
+            '</span><br>' +
+            '<a href="' + escH(topUpUrl) + '" class="ai-billing-btn" style="margin-top:.5rem;display:inline-block;background:linear-gradient(135deg,#3b82f6,#8b5cf6);color:#fff;padding:.4rem 1rem;border-radius:6px;text-decoration:none;font-size:.85em;font-weight:600;">Top Up Credits</a>' +
+            '</div>',
+          toast: 'Insufficient AI credits — top up to continue'
+        };
+      } else if (response.status === 403) {
+        // No active subscription — show upgrade prompt
+        return {
+          isBillingError: true,
+          html: '<div class="ai-billing-nudge">' +
+            '<div class="ai-billing-icon">&#x1F512;</div>' +
+            '<strong>Active plan required</strong><br>' +
+            '<span style="color:var(--muted);font-size:.85em;">' +
+            'AI features require an active subscription.' +
+            '</span><br>' +
+            '<a href="' + escH(upgradeUrl) + '" class="ai-billing-btn" style="margin-top:.5rem;display:inline-block;background:linear-gradient(135deg,#3b82f6,#8b5cf6);color:#fff;padding:.4rem 1rem;border-radius:6px;text-decoration:none;font-size:.85em;font-weight:600;">Upgrade Plan</a>' +
+            '</div>',
+          toast: 'Active plan required for AI features'
+        };
+      }
+      return { isBillingError: false };
+    });
+  }
+
+  // Read billing headers from successful AI responses for credit balance display
+  function updateCreditDisplay(response) {
+    var balance = response.headers.get('X-Credit-Balance');
+    var warning = response.headers.get('X-Billing-Warning');
+    if (balance !== null) {
+      var balanceNum = parseInt(balance, 10);
+      var indicator = document.getElementById('ai-credit-balance');
+      if (indicator) {
+        indicator.textContent = balanceNum + ' credits';
+        indicator.style.color = balanceNum <= 5 ? 'var(--warn)' : 'var(--muted)';
+      }
+    }
+    if (warning) {
+      var warnings = warning.split(',');
+      for (var i = 0; i < warnings.length; i++) {
+        if (warnings[i] === 'zero_credits') {
+          showToast('AI credits exhausted — top up to continue');
+        } else if (warnings[i].startsWith('low_credits:')) {
+          showToast('Low credits: ' + warnings[i].split(':')[1] + ' remaining');
+        } else if (warnings[i].startsWith('expiring_soon:')) {
+          showToast('Plan expires in ' + warnings[i].split(':')[1] + ' days');
+        }
+      }
+    }
+  }
+
   // Generate proactive opening message based on real data analysis
   function generateProactiveOpeningMessage() {
     var kpis = D.kpis || {};
@@ -176,7 +247,23 @@ export function getAICode() {
           sessionHistory: D.sessionHistory?.slice(-3) || []
         }
       })
-    }).then(function(r) { return r.json(); }).then(function(data) {
+    }).then(function(r) {
+      // Check for billing errors (402/403) before parsing success response
+      if (r.status === 402 || r.status === 403) {
+        return handleBillingError(r).then(function(billing) {
+          messages.removeChild(loadDiv);
+          var nudgeDiv = document.createElement('div');
+          nudgeDiv.className = 'ai-chat-msg ai-msg-system ai-msg-billing';
+          nudgeDiv.innerHTML = '<span class="ai-msg-icon">⬡</span><div class="ai-msg-body">' + billing.html + '</div>';
+          messages.appendChild(nudgeDiv);
+          messages.scrollTop = messages.scrollHeight;
+          return null; // Signal to skip normal handling
+        });
+      }
+      updateCreditDisplay(r);
+      return r.json();
+    }).then(function(data) {
+      if (!data) return; // Billing error already handled
       messages.removeChild(loadDiv);
       var reply = (data.response || data.message || data.reply || 'Sorry, I could not generate a response.').trim();
       aiChatHistory.push({ role: 'assistant', content: reply });
@@ -229,6 +316,15 @@ export function getAICode() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' }
     }).then(function(r) { 
+      if (r.status === 402 || r.status === 403) {
+        return handleBillingError(r).then(function(billing) {
+          showToast(billing.toast);
+          if (btn) { btn.disabled = false; btn.textContent = 'Generate fresh suggestions'; }
+          rewriteGenerationInProgress = false;
+          return null;
+        });
+      }
+      updateCreditDisplay(r);
       if (r.status === 429) {
         throw new Error('Rate limited by AI Engine. Please wait a minute and try again.');
       }
@@ -237,6 +333,7 @@ export function getAICode() {
       }
       return r.json(); 
     }).then(function(data) {
+      if (!data) return; // Billing error already handled
       lastRewriteGenerationTime = Date.now();
       if (data.success && data.rewrites) {
         renderRewritesList(data.rewrites);
@@ -356,6 +453,15 @@ export function getAICode() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' }
     }).then(function(r) { 
+      if (r.status === 402 || r.status === 403) {
+        return handleBillingError(r).then(function(billing) {
+          showToast(billing.toast);
+          if (btn) { btn.disabled = false; btn.textContent = '🔮 Generate Forecasts'; }
+          forecastGenerationInProgress = false;
+          return null;
+        });
+      }
+      updateCreditDisplay(r);
       if (r.status === 429) {
         throw new Error('Rate limited by AI Engine. Please wait a minute and try again.');
       }
@@ -364,6 +470,7 @@ export function getAICode() {
       }
       return r.json(); 
     }).then(function(data) {
+      if (!data) return; // Billing error already handled
       lastForecastGenerationTime = Date.now();
       if (data.success) {
         var forecasts = data.forecasts || {};
@@ -590,10 +697,21 @@ export function getAICode() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     }).then(function(r) {
+      if (r.status === 402 || r.status === 403) {
+        return handleBillingError(r).then(function(billing) {
+          showToast(billing.toast);
+          if (btn) { btn.disabled = false; btn.textContent = 'Generate Schema Markup'; }
+          if (hint) { hint.textContent = ''; }
+          schemaGenerationInProgress = false;
+          return null;
+        });
+      }
+      updateCreditDisplay(r);
       if (r.status === 429) throw new Error('Rate limited. Please wait a minute.');
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
     }).then(function(data) {
+      if (!data) return; // Billing error already handled
       if (data.success && data.schemas) {
         renderSchemaResults(data.schemas, data.summary);
         showToast('Schema markup generated — ' + (data.summary?.totalSchemas || 0) + ' schemas for ' + (data.summary?.totalPages || 0) + ' page(s)');

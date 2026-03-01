@@ -222,6 +222,7 @@ export function serveAuthGatePage(request, options = {}) {
       <span class="logo-text">${PLATFORM_DEFAULTS.productName}</span>
     </div>
     <div class="topbar-right">
+      <a href="${workerUrl}/cockpit" class="demo-link">See Live Demo →</a>
       ${sessionUser ? `<a href="${workerUrl}/my" style="color:var(--accent);font-weight:600;">My Cockpit →</a>` : ''}
     </div>
   </header>
@@ -231,9 +232,16 @@ export function serveAuthGatePage(request, options = {}) {
 
     <!-- \u2550\u2550\u2550 HERO \u2550\u2550\u2550 -->
     <div class="hero">
+      <div class="hero-positioning">Visibility Command Center for Hands-On Tech Founders</div>
       <span class="hero-label">\u25C9 ${t('auth.gate.heroLabel')}</span>
       <h1>Know what changed.<br>Why it matters.<br><em>What to do next.</em></h1>
-      <p class="sub">Most SEO tools show you charts and leave you to figure out what they mean. This one diagnoses what\u2019s happening in your search data, prescribes the single highest-impact action, and measures whether it worked \u2014 so the next recommendation is even better.</p>
+      <p class="sub">Drive high-performance marketing campaigns with a cockpit that diagnoses what\u2019s happening in your search data, prescribes the single highest-impact action, and measures whether it worked \u2014 so the next recommendation is even better.</p>
+      <div class="hero-demo-bar">
+        <a href="${workerUrl}/cockpit" class="hero-demo-btn">
+          \u25C9 Explore the live cockpit <span class="arrow">\u2192</span>
+        </a>
+        <span class="hero-demo-hint">No sign-up required \u00B7 real data \u00B7 all four views</span>
+      </div>
     </div>
 
     <!-- \u2550\u2550\u2550 INSIGHT PREVIEW \u2550\u2550\u2550 -->
@@ -441,7 +449,7 @@ export function serveAuthGatePage(request, options = {}) {
 
     <!-- \u2550\u2550\u2550 Footer \u2550\u2550\u2550 -->
     <div class="page-footer">
-      <p>${PLATFORM_DEFAULTS.productName} \u00B7 Built on Cloudflare Workers \u00B7 <a href="${workerUrl}/cockpit">Demo</a></p>
+      <p>${PLATFORM_DEFAULTS.productName} \u00B7 Built on Cloudflare Workers \u00B7 <a href="${workerUrl}/cockpit" class="demo-link">Explore Cockpit \u2192</a></p>
     </div>
   </div>
 

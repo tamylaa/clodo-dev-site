@@ -39,7 +39,13 @@ export function getExploreChartsCode() {
 
   window.filterExplore = function(severity, btn) {
     document.querySelectorAll('.explore-filter-bar .filter-btn[data-type="severity"]').forEach(function(b) { b.classList.remove('active'); });
-    btn.classList.add('active');
+    if (btn && btn.classList) {
+      btn.classList.add('active');
+    } else {
+      // Called programmatically without a button — activate the matching one
+      var match = document.querySelector('.explore-filter-bar .filter-btn[data-type="severity"][data-filter="' + severity + '"]');
+      if (match) match.classList.add('active');
+    }
     applyExploreFilters();
   };
 
@@ -51,7 +57,12 @@ export function getExploreChartsCode() {
       activeStatusFilter = 'all';
     } else {
       activeStatusFilter = status;
-      btn.classList.add('active');
+      if (btn && btn.classList) {
+        btn.classList.add('active');
+      } else {
+        var match = document.querySelector('.explore-filter-bar .filter-btn[data-type="status"][data-filter="' + status + '"]');
+        if (match) match.classList.add('active');
+      }
     }
     applyExploreFilters();
   };
@@ -301,7 +312,7 @@ export function getExploreChartsCode() {
               '</div>' +
             '</div>' +
             '<div class="kom-modal-footer">' +
-              '<button class="kom-modal-action" onclick="switchView("action", "task-1")">→ Fix this keyword</button>' +
+              '<button class="kom-modal-action" onclick="switchView(&#39;action&#39;, &#39;task-1&#39;)">→ Fix this keyword</button>' +
             '</div>' +
           '</div>';
           
@@ -318,6 +329,7 @@ export function getExploreChartsCode() {
           });
         });
       });
+    }
     }
 
     // Geo table
@@ -740,6 +752,5 @@ export function getExploreChartsCode() {
 
   // Expose renderExploreCharts globally
   window.renderExploreCharts = renderExploreCharts;
-  }
 `;
 }
