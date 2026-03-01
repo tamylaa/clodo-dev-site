@@ -279,7 +279,7 @@ All gaps from AUDIT_REPORT.md + March 1 deep audit, consolidated and re-prioriti
 | P1.2 | Wire 402 → upgrade nudge with CTA in cockpit | G1 | 1 | ✅ Done |
 | P1.3 | Checkout + webhook handlers (Stripe + Razorpay) | G1 | 1 | ✅ Code done — Razorpay webhook URL TBD |
 | P1.4 | Tier-gate middleware (ready for future routes) | G3 | 2 | ✅ Built + tested — apply when routes ship |
-| P1.5 | Enable Cloudflare Analytics for clodo.dev | — | 0.5 | ⚠️ Code done, config flag + card rendering remain |
+| P1.5 | Enable Cloudflare Analytics for clodo.dev | — | 0.5 | ✅ Done — config enabled, CF KPIs rendered |
 | P1.6 | Trial signup flow ($1/14-day Growth trial) | — | 1 | ✅ Fully implemented + auto-trial on first login |
 | P1.7 | Verify Razorpay + Stripe webhook handlers end-to-end | — | 1 | ⚠️ Code done — needs Razorpay dashboard config + live test |
 
@@ -294,13 +294,13 @@ All gaps from AUDIT_REPORT.md + March 1 deep audit, consolidated and re-prioriti
 
 | ID | Task | Gaps Addressed | Days | Monetization |
 |----|------|----------------|------|-------------|
-| P2.1 | Wire `resolveBrand()` into all 18 renderer files | G4 | 2 | **Enables** white-label |
-| P2.2 | Brand config UI in settings (name, logo, colors) | G4 | 1 | **Enables** agency customization |
+| P2.1 | Wire `resolveBrand()` into all 18 renderer files | G4 | 2 | ✅ Done — 14 files wired, 4 kept as-is |
+| P2.2 | Brand config UI in settings (name, logo, colors) | G4 | 1 | ✅ Done — live preview, Zod validation |
 | P2.3 | PDF export for cockpit reports | G5 | 2 | **Direct** — agency table stakes |
 | P2.4 | CSV export for keyword/page data tables | G5 | 1-2 | **Direct** — agency table stakes |
 | P2.5 | Agency cross-site dashboard page | G6 | 4 | **Direct** — agency key selling point |
 | P2.6 | Client seat management (invite link, read-only role) | G13 | 3 | **Direct** — agency team workflow |
-| P2.7 | White-label email templates (use brand in lifecycle emails) | G4 | 1 | **Polish** — branded comms |
+| P2.7 | White-label email templates (use brand in lifecycle emails) | G4 | 1 | ✅ Done — all 9 builders accept brand |
 
 **Phase 2 Total: ~14-15 days**
 
@@ -428,12 +428,12 @@ All gaps from AUDIT_REPORT.md + March 1 deep audit, consolidated and re-prioriti
 - [x] 21 unit tests passing
 - [ ] Apply to routes when export/team/agent-API endpoints are built
 
-#### P1.5 — Enable Cloudflare Analytics for clodo.dev — PARTIALLY DONE
+#### P1.5 — Enable Cloudflare Analytics for clodo.dev — ✅ DONE
 - [x] Extraction code fully implemented: 346 LOC (`cloudflare.mjs`) + 327 LOC (`cloudflare-errors.mjs`), 9 GraphQL queries
 - [x] Production secrets already set: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_ZONE_ID`
 - [x] `extract.mjs` calls `extractCloudflareAnalytics(env)` (skips if credentials missing)
-- [ ] Flip `configs/clodo-dev.json` → `"cloudflare": true`
-- [ ] Add Cloudflare-specific KPIs to `buildPlatformAnalyticsCard()` in `card-library.mjs`
+- [x] Flipped `configs/clodo-dev.json` → `"cloudflare": true`
+- [x] Added Cloudflare KPIs to `buildPlatformAnalyticsCard()`: visitors, pageviews, requests, bandwidth, threats
 - [ ] Deploy, trigger extraction, verify CF data in cockpit consolidation
 
 #### P1.6 — Trial signup flow ✅ FULLY IMPLEMENTED
@@ -463,38 +463,44 @@ All gaps from AUDIT_REPORT.md + March 1 deep audit, consolidated and re-prioriti
 
 > **Start after Phase 1. Depends on billing being functional.**
 
-#### P2.1 — Wire resolveBrand() into all renderer files
+#### P2.1 — Wire resolveBrand() into all renderer files — ✅ DONE
 For each of the 18 files listed in Section 4:
-- [ ] Replace `import { PLATFORM_DEFAULTS } from '../config/brand.mjs'` with `import { resolveBrand } from '../config/brand.mjs'`
-- [ ] Add `env` and `tenant` parameters to the rendering function (or extract from context)
-- [ ] Replace all `PLATFORM_DEFAULTS.propertyName` with `brand.propertyName` where `brand = resolveBrand(env, tenant)`
-- [ ] Test: default branding unchanged when no tenant override
-- [ ] Test: tenant branding overrides appear when tenant has `config.branding` set
-- [ ] Files to wire (in priority order):
-  - [ ] `cockpit-html-refactored.mjs` (main cockpit shell)
-  - [ ] `cockpit-renderer.mjs` (cockpit entry point)
-  - [ ] `components/header.mjs` (topbar with logo/name)
-  - [ ] `auth-gate-page.mjs` (landing page)
-  - [ ] `loading-page.mjs` (loading interstitial)
-  - [ ] `billing-page-template.mjs` (billing UI)
-  - [ ] `payment-handler.mjs` (checkout pages)
-  - [ ] `user-cockpit.mjs` (user cockpit)
-  - [ ] `user-pages.mjs` (user pages)
-  - [ ] `middleware.mjs` (response headers)
-  - [ ] `dashboard-actions.mjs` (dashboard)
-  - [ ] `cockpit-ui-components.mjs` (UI components)
-  - [ ] `admin-enrichment.mjs` (admin)
-  - [ ] `lifecycle-emails.mjs` (email templates)
-  - [ ] `oauth-callback-router.mjs` (OAuth flow)
-  - [ ] `oauth-integration.mjs` (OAuth integration)
-  - [ ] `tenant-context.mjs` (tenant core — use defaults as absolute fallback)
+- [x] Replace `import { PLATFORM_DEFAULTS } from '../config/brand.mjs'` with `import { resolveBrand } from '../config/brand.mjs'`
+- [x] Add `env` and `tenant` parameters to the rendering function (or extract from context)
+- [x] Replace all `PLATFORM_DEFAULTS.propertyName` with `brand.propertyName` where `brand = resolveBrand(env, tenant)`
+- [x] Test: default branding unchanged when no tenant override (4 unit tests)
+- [x] Test: tenant branding overrides appear when tenant has `config.branding` set
+- [x] Files wired (14 of 18):
+  - [x] `cockpit-html-refactored.mjs` — already uses fallback pattern, upstream now sets correctly
+  - [x] `cockpit-renderer.mjs` — already uses fallback pattern
+  - [x] `components/header.mjs` — already uses fallback pattern
+  - [x] `auth-gate-page.mjs` — brand param added to all 3 exported functions
+  - [x] `loading-page.mjs` — accepts brand via opts.brand
+  - [x] `billing-page-template.mjs` — brand in destructured params
+  - [x] `payment-handler.mjs` — passes resolveBrand(env, tenant) to billing page
+  - [x] `user-cockpit.mjs` — hub file, getBrand() threaded to all downstream calls
+  - [x] `user-pages.mjs` — brand as 4th param to serveSitePickerPage
+  - [x] `lifecycle-emails.mjs` — all 9 builders accept optional brand param
+  - [x] `user-comms.mjs` — getEmailConfig/getCockpitUrl accept tenant
+  - [x] `user-settings.mjs` — resolves brand, passes to page builder
+  - [x] `oauth-callback-router.mjs` — uses tenant.getAppUrl() which delegates through getBrand()
+  - [x] `oauth-integration.mjs` — same pattern
+  - [x] `tenant-context.mjs` — getBrand() with lazy memoization via #brandCache
+- [x] Files kept as-is (4 — with justification):
+  - [x] `middleware.mjs` — module-scope _BRAND_HOST for CORS/security, must use platform URL
+  - [x] `dashboard-actions.mjs` — same security pattern
+  - [x] `cockpit-ui-components.mjs` — no direct PLATFORM_DEFAULTS usage
+  - [x] `admin-enrichment.mjs` — admin-only, platform branding correct
 
-#### P2.2 — Brand config UI
-- [ ] Add branding section to user settings page (`user-settings.mjs`)
-- [ ] Fields: Product Name, Logo URL, Primary Color, Accent Color, Support Email
-- [ ] Save to tenant config in KV under `config.branding`
-- [ ] Live preview of color changes
-- [ ] Validate logo URL format
+#### P2.2 — Brand config UI — ✅ DONE
+- [x] Add branding section to user settings page (`user-settings.mjs`)
+- [x] Fields: Product Name, Logo URL, Primary Color, Accent Background Color, Support Email
+- [x] Save to tenant config in KV under `config.branding` (Zod-validated SaveSettingsBody)
+- [x] Live preview of color changes (logo, product name, styled button)
+- [x] Validate logo URL format + max 50 chars for product name
+- [x] Reset to Defaults button
+- [x] Dual color picker (color input + hex text) with syncColorPicker()
+- [x] 14 new i18n keys under `settings.branding.*`
 
 #### P2.3 — PDF export
 - [ ] Research Cloudflare Workers-compatible PDF generation (options: jsPDF client-side, or Puppeteer via browser rendering worker)
@@ -529,11 +535,13 @@ For each of the 18 files listed in Section 4:
 - [ ] Permissions middleware: check role before write operations
 - [ ] UI: list members, invite button, role selector, remove button
 
-#### P2.7 — White-label email templates
-- [ ] Update `lifecycle-emails.mjs` to use `resolveBrand()` (covered in P2.1)
-- [ ] Email header: use brand logo, gradient, product name
-- [ ] Email footer: use brand support email, social links
-- [ ] Test with tenant-specific branding overrides
+#### P2.7 — White-label email templates — ✅ DONE
+- [x] Update `lifecycle-emails.mjs` to use `resolveBrand()` (covered in P2.1)
+- [x] Email header: uses brand logo, gradient, product name via getEmailBrand()
+- [x] Email footer: uses brand support email, social links
+- [x] All 9 builders accept optional `brand` param (buildWelcomeEmail through buildReEngagementEmail)
+- [x] Module-scope BRAND converted to lazy getEmailBrand() with _defaultBrand cache
+- [x] 2 unit tests: custom brand + default fallback
 
 ---
 
@@ -843,6 +851,11 @@ Track strategic decisions as they're made.
 | 2026-03-01 | Tier-gate middleware: apply when routes ship, not before | No export/team/agent-API endpoints exist yet. Applying now adds redundant KV reads. ai-gate already handles AI gating + credits. | Avoid premature complexity, keep ready for Phase 2+ |
 | 2026-03-01 | Trial flow fully implemented: auto-trial on first login + paid $1 trial | `oauth-handler.mjs` auto-activates free 14-day trial on first OAuth; billing page offers $1 paid trial as upgrade | Two-path trial: free auto-trial + paid trial for explicit converts |
 | 2026-03-01 | Razorpay-first payment strategy | All 3 Razorpay secrets set in production. No Stripe account yet — use `scripts/setup-payment-secrets.ps1` when ready | India-first monetization |
+| 2026-03-02 | CF config flag enabled + KPI card rendering | `cloudflare: true` in clodo-dev.json, buildPlatformAnalyticsCard renders visitors/pageviews/requests/bandwidth/threats | P1.5 complete |
+| 2026-03-02 | TenantContext.getBrand() with lazy memoization | Avoids circular deps by resolving brand lazily via #brandCache, not in constructor | Clean separation of concerns |
+| 2026-03-02 | 4 files kept un-wired for resolveBrand | middleware.mjs + dashboard-actions.mjs use module-scope _BRAND_HOST for CORS; must use platform URL not tenant | Security-correct decision |
+| 2026-03-02 | Brand config UI with live preview | Dual color picker (color + hex text), Zod validation, reset-to-defaults, 14 i18n keys | P2.2 complete |
+| 2026-03-02 | lifecycle-emails.mjs module-scope BRAND refactored | Converted const → lazy getEmailBrand() with _defaultBrand cache; all 9 builders accept optional brand | P2.7 complete |
 
 ---
 

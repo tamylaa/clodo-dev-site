@@ -11,7 +11,7 @@ import { TTL } from '../config/ttl.mjs';
 
 // ─── Site Picker ─────────────────────────────────────────────────────────────
 
-export function serveSitePickerPage(request, env, sites) {
+export function serveSitePickerPage(request, env, sites, brand = PLATFORM_DEFAULTS) {
   const workerUrl = new URL(request.url).origin;
   const siteCards = sites.map(s => {
     const domain = s.siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
@@ -30,7 +30,7 @@ export function serveSitePickerPage(request, env, sites) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Select Site — ${PLATFORM_DEFAULTS.productName}</title>
+  <title>Select Site — ${escapeHtml(brand.productName)}</title>
   <style>
     * { margin:0; padding:0; box-sizing:border-box; }
     body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; background:#0f172a; color:#e2e8f0; min-height:100vh; display:flex; align-items:center; justify-content:center; }

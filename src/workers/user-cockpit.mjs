@@ -23,7 +23,7 @@ import { precomputeAndCache, loadPrecomputed } from './cockpit-precompute.mjs';
 import { CockpitQueryParamsSchema } from '../validation/schemas.mjs';
 import { buildContracts } from '../contracts/index.mjs';
 import { TTL, TTL_MS } from '../config/ttl.mjs';
-import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { resolveBrand } from '../config/brand.mjs';
 import { GSC_API } from '../config/api-constants.mjs';
 
 // ─── AI Enrichment Helpers ───────────────────────────────────────────────────
@@ -173,6 +173,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       tenant,
       { siteId: userSiteId(sessionUser.email) }
     );
+    const brand = userTenant.getBrand();
     const { OAuthIntegration } = await import('../oauth/oauth-integration.mjs');
     const oauth = new OAuthIntegration(env, userTenant);
 
@@ -316,7 +317,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       }
 
       if (sites.length > 1) {
-        return serveSitePickerPage(request, env, sites);
+        return serveSitePickerPage(request, env, sites, brand);
       }
 
       siteUrl = sites[0].siteUrl;
@@ -390,7 +391,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
             console.warn('[UserCockpit] Background GSC fetch failed:', bgErr.message);
           }
         })());
-        return serveLoadingPage(workerUrl, siteDomain, siteUrl, { userEmail: sessionUser.email });
+        return serveLoadingPage(workerUrl, siteDomain, siteUrl, { userEmail: sessionUser.email, brand });
       }
 
       // Fallback: synchronous fetch (loading page redirect or direct hit)
@@ -718,7 +719,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
 
     const subStatus = await checkSubscriptionStatus(env, userEmail);
     const creditBadge = buildCreditBadge(workerUrl, siteUrl, subStatus);
-    const supportFooter = buildSupportFooter(workerUrl, siteUrl);
+    const supportFooter = buildSupportFooter(workerUrl, siteUrl, brand);
     const upgradeNudge = buildUpgradeNudge(workerUrl, siteUrl, subStatus);
     // Compute AI engine status - handle user onboarding flow
     let aiEngineStatus;
@@ -816,7 +817,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       contentBriefs,
       weeklyMissionState,
       branding: {
-        productName: `${siteDomain} — ${PLATFORM_DEFAULTS.productName}`,
+        productName: `${siteDomain} — ${brand.productName}`,
       },
       tenantInfo: {
         siteId: 'user-oauth',

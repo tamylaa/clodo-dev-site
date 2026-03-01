@@ -446,6 +446,25 @@ const en = {
   'admin.dashboard.totalTenants':            'Total Tenants',
   'admin.dashboard.revenueToday':            'Revenue Today',
   'admin.dashboard.errorRate':               'Error Rate',
+
+  // ── Branding / White-Label Settings ───────────────────────────────
+  'settings.branding.title':                 'White-Label Branding',
+  'settings.branding.description':           'Customize the look and feel of your cockpit instance. Changes apply to all pages and emails.',
+  'settings.branding.productName':           'Product Name',
+  'settings.branding.productNameHint':       'Replaces "Visibility Cockpit" throughout the UI',
+  'settings.branding.logoUrl':               'Logo URL',
+  'settings.branding.logoUrlHint':           'Square image (min 64\u00D764px). Leave blank to use the default glyph.',
+  'settings.branding.primaryColor':          'Primary Color',
+  'settings.branding.primaryColorHint':      'Used for buttons, links, and accent elements',
+  'settings.branding.accentBgColor':         'Accent Background',
+  'settings.branding.accentBgColorHint':     'Light background for highlighted areas',
+  'settings.branding.supportEmail':          'Support Email',
+  'settings.branding.supportEmailHint':      'Shown in footer and email templates',
+  'settings.branding.reset':                 'Reset to Defaults',
+  'settings.branding.resetConfirm':          'Reset all branding to platform defaults?',
+  'settings.branding.saved':                 'Branding settings saved',
+  'settings.branding.preview':               'Live Preview',
+  'settings.branding.previewHint':           'Changes are previewed here before saving',
 };
 
 export default en;

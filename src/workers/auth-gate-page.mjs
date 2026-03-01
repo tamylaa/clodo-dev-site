@@ -33,20 +33,22 @@ function escapeHtml(str) {
  * @param {string} [options.errorMessage] — Error to display
  * @param {string} [options.reconnectUrl] — URL for a "Reconnect" button shown alongside the error
  * @param {string} [options.rememberedEmail] — If set, shows streamlined "Welcome back" instead of full marketing page
+ * @param {Readonly<Brand>} [options.brand] — Resolved brand object (falls back to PLATFORM_DEFAULTS)
  * @returns {Response}
  */
 export function serveAuthGatePage(request, options = {}) {
-  const { errorMessage = null, reconnectUrl = null, rememberedEmail = null, sessionUser = null } = options;
+  const { errorMessage = null, reconnectUrl = null, rememberedEmail = null, sessionUser = null, brand: optBrand = null } = options;
+  const brand = optBrand || PLATFORM_DEFAULTS;
   const workerUrl = new URL(request.url).origin;
 
   // ── Authenticated user: redirect to cockpit (no marketing page) ──────
   if (sessionUser && !errorMessage) {
-    return serveAuthenticatedReturnPage(workerUrl, sessionUser);
+    return serveAuthenticatedReturnPage(workerUrl, sessionUser, brand);
   }
 
   // ── Returning user: show streamlined re-login page ───────────────
   if (rememberedEmail && !errorMessage) {
-    return serveWelcomeBackPage(workerUrl, rememberedEmail);
+    return serveWelcomeBackPage(workerUrl, rememberedEmail, brand);
   }
 
   // Reconnect button uses JS fetch() + redirect instead of <a href> to avoid
@@ -64,7 +66,7 @@ export function serveAuthGatePage(request, options = {}) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${PLATFORM_DEFAULTS.productName} \u2014 ${t('auth.gate.pageTitle')}</title>
+  <title>${brand.productName} \u2014 ${t('auth.gate.pageTitle')}</title>
   <meta name="description" content="${t('auth.gate.metaDescription')}">
   <style>
     /* \u2500\u2500 Design tokens \u2014 same as cockpit \u2500\u2500 */
@@ -219,7 +221,7 @@ export function serveAuthGatePage(request, options = {}) {
   <header class="topbar">
     <div class="topbar-left">
       <span class="logo">\u25C9</span>
-      <span class="logo-text">${PLATFORM_DEFAULTS.productName}</span>
+      <span class="logo-text">${brand.productName}</span>
     </div>
     <div class="topbar-right">
       <a href="${workerUrl}/cockpit" class="demo-link">See Live Demo →</a>
@@ -265,7 +267,7 @@ export function serveAuthGatePage(request, options = {}) {
           <div class="delta up">\u2191 18%</div>
         </div>
       </div>
-      <div class="insight-so-what"><strong>The interpretation:</strong> This is a real headline from a ${PLATFORM_DEFAULTS.productName} user. Not a chart. Not a number. A sentence that tells you what happened and why \u2014 so you know what to do without being an SEO expert.</div>
+      <div class="insight-so-what"><strong>The interpretation:</strong> This is a real headline from a ${brand.productName} user. Not a chart. Not a number. A sentence that tells you what happened and why \u2014 so you know what to do without being an SEO expert.</div>
     </div>
 
     <!-- \u2550\u2550\u2550 CTA \u2014 two paths \u2550\u2550\u2550 -->
@@ -449,7 +451,7 @@ export function serveAuthGatePage(request, options = {}) {
 
     <!-- \u2550\u2550\u2550 Footer \u2550\u2550\u2550 -->
     <div class="page-footer">
-      <p>${PLATFORM_DEFAULTS.productName} \u00B7 Built on Cloudflare Workers \u00B7 <a href="${workerUrl}/cockpit" class="demo-link">Explore Cockpit \u2192</a></p>
+      <p>${brand.productName} \u00B7 Built on Cloudflare Workers \u00B7 <a href="${workerUrl}/cockpit" class="demo-link">Explore Cockpit \u2192</a></p>
     </div>
   </div>
 
@@ -583,14 +585,14 @@ export function serveAuthGatePage(request, options = {}) {
  * Streamlined page for users with an active session.
  * Auto-redirects to cockpit; no marketing content shown.
  */
-function serveAuthenticatedReturnPage(workerUrl, sessionUser) {
+function serveAuthenticatedReturnPage(workerUrl, sessionUser, brand = PLATFORM_DEFAULTS) {
   const displayName = sessionUser.name || sessionUser.email || 'there';
   const html = `<!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Redirecting \u2014 ${PLATFORM_DEFAULTS.productName}</title>
+  <title>Redirecting \u2014 ${brand.productName}</title>
   <meta http-equiv="refresh" content="2;url=${workerUrl}/my">
   <style>
     :root {
@@ -644,7 +646,7 @@ function serveAuthenticatedReturnPage(workerUrl, sessionUser) {
  * Lightweight re-login page for users we remember.
  * One-click reconnect (reuses existing tokens if valid) + option to use full page.
  */
-function serveWelcomeBackPage(workerUrl, email) {
+function serveWelcomeBackPage(workerUrl, email, brand = PLATFORM_DEFAULTS) {
   const maskedEmail = maskEmail(email);
 
   const html = `<!DOCTYPE html>
@@ -652,7 +654,7 @@ function serveWelcomeBackPage(workerUrl, email) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Welcome back \u2014 ${PLATFORM_DEFAULTS.productName}</title>
+  <title>Welcome back \u2014 ${brand.productName}</title>
   <style>
     :root {
       --bg-body:#0c0f17; --bg-card:#151923; --border:#262d3d; --border-focus:#3b82f6;

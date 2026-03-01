@@ -18,7 +18,7 @@
   "dataSources": {
     "gsc": true,
     "bing": false,
-    "cloudflare": false,
+    "cloudflare": true,
     "pagespeed": true,
     "shopify": false,
     "contentAudit": true

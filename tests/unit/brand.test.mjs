@@ -114,4 +114,135 @@ describe('brand.mjs', () => {
       expect(html).toContain('custom-class');
     });
   });
+
+  describe('TenantContext.getBrand()', () => {
+    it('returns resolved brand from tenant context', async () => {
+      const { TenantContext } = await import('../../src/tenancy/tenant-context.mjs');
+      const ctx = new TenantContext({
+        siteId: 'test-site',
+        domain: 'test.com',
+        displayName: 'Test',
+        env: { KV_ANALYTICS: {} },
+        config: {
+          branding: { productName: 'Custom Brand', primaryColor: '#ff0000' },
+        },
+        deployMode: 'dedicated',
+      });
+      const brand = ctx.getBrand();
+      expect(brand.productName).toBe('Custom Brand');
+      expect(brand.primaryColor).toBe('#ff0000');
+      expect(Object.isFrozen(brand)).toBe(true);
+    });
+
+    it('memoizes the brand object', async () => {
+      const { TenantContext } = await import('../../src/tenancy/tenant-context.mjs');
+      const ctx = new TenantContext({
+        siteId: 'test-site',
+        domain: 'test.com',
+        displayName: 'Test',
+        env: { KV_ANALYTICS: {} },
+        config: {},
+        deployMode: 'dedicated',
+      });
+      const brand1 = ctx.getBrand();
+      const brand2 = ctx.getBrand();
+      expect(brand1).toBe(brand2); // Same object reference (memoized)
+    });
+
+    it('getProductName delegates to getBrand', async () => {
+      const { TenantContext } = await import('../../src/tenancy/tenant-context.mjs');
+      const ctx = new TenantContext({
+        siteId: 'test-site',
+        domain: 'test.com',
+        displayName: 'Test',
+        env: { KV_ANALYTICS: {} },
+        config: {
+          branding: { productName: 'Delegated Name' },
+        },
+        deployMode: 'dedicated',
+      });
+      expect(ctx.getProductName()).toBe('Delegated Name');
+    });
+
+    it('returns platform defaults when no branding config', async () => {
+      const { TenantContext } = await import('../../src/tenancy/tenant-context.mjs');
+      const ctx = new TenantContext({
+        siteId: 'test-site',
+        domain: 'test.com',
+        displayName: 'Test',
+        env: { KV_ANALYTICS: {} },
+        config: {},
+        deployMode: 'dedicated',
+      });
+      expect(ctx.getBrand().productName).toBe(PLATFORM_DEFAULTS.productName);
+      expect(ctx.getBrand().primaryColor).toBe(PLATFORM_DEFAULTS.primaryColor);
+    });
+  });
+
+  describe('buildPlatformAnalyticsCard Cloudflare', () => {
+    it('renders Cloudflare KPIs when CF data present', async () => {
+      const { buildPlatformAnalyticsCard } = await import('../../src/visualization/cockpit/components/card-library.mjs');
+      const html = buildPlatformAnalyticsCard({
+        cloudflare: { visitors: 5000, pageviews: 12000, requests: 50000, bandwidth: 1073741824 },
+      });
+      expect(html).toContain('Cloudflare');
+      expect(html).toContain('CF Visitors');
+      expect(html).toContain('CF Pageviews');
+      expect(html).toContain('CF Requests');
+      expect(html).toContain('CF Bandwidth');
+      expect(html).toContain('5.0K');
+      expect(html).toContain('12.0K');
+    });
+
+    it('renders threats KPI when present', async () => {
+      const { buildPlatformAnalyticsCard } = await import('../../src/visualization/cockpit/components/card-library.mjs');
+      const html = buildPlatformAnalyticsCard({
+        cloudflare: { visitors: 100, pageviews: 200, threats: 42 },
+      });
+      expect(html).toContain('Threats Blocked');
+      expect(html).toContain('42');
+    });
+
+    it('includes Cloudflare in platform names alongside others', async () => {
+      const { buildPlatformAnalyticsCard } = await import('../../src/visualization/cockpit/components/card-library.mjs');
+      const html = buildPlatformAnalyticsCard({
+        firebase: { sessions: 100, pageviews: 200 },
+        cloudflare: { visitors: 50, pageviews: 100 },
+      });
+      expect(html).toContain('GA4 + Cloudflare');
+    });
+
+    it('returns empty string when no platform data', async () => {
+      const { buildPlatformAnalyticsCard } = await import('../../src/visualization/cockpit/components/card-library.mjs');
+      expect(buildPlatformAnalyticsCard({})).toBe('');
+      expect(buildPlatformAnalyticsCard(null)).toBe('');
+    });
+  });
+
+  describe('lifecycle email brand support', () => {
+    it('buildWelcomeEmail uses custom brand when provided', async () => {
+      const { buildWelcomeEmail } = await import('../../src/notifications/lifecycle-emails.mjs');
+      const brand = resolveBrand({}, { config: { branding: { productName: 'My Tool' } } });
+      const result = buildWelcomeEmail({
+        email: 'test@test.com',
+        cockpitUrl: 'https://example.com/my',
+        billingUrl: 'https://example.com/my/billing',
+        settingsUrl: 'https://example.com/my/settings',
+        brand,
+      });
+      expect(result.subject).toContain('My Tool');
+      expect(result.html).toContain('My Tool');
+    });
+
+    it('buildWelcomeEmail uses defaults when no brand', async () => {
+      const { buildWelcomeEmail } = await import('../../src/notifications/lifecycle-emails.mjs');
+      const result = buildWelcomeEmail({
+        email: 'test@test.com',
+        cockpitUrl: 'https://example.com/my',
+        billingUrl: 'https://example.com/my/billing',
+        settingsUrl: 'https://example.com/my/settings',
+      });
+      expect(result.subject).toContain(PLATFORM_DEFAULTS.productName);
+    });
+  });
 });

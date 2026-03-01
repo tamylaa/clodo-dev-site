@@ -20,7 +20,7 @@ import {
   buildMilestoneEmail,
   buildReEngagementEmail,
 } from './lifecycle-emails.mjs';
-import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { resolveBrand, PLATFORM_DEFAULTS } from '../config/brand.mjs';
 import { TTL, TTL_MS } from '../config/ttl.mjs';
 
 
@@ -48,24 +48,26 @@ const EMAIL_TYPES = {
 
 // ─── Helpers ─────────────────────────────────────────────────────────
 
-/** Build the email config from env vars */
-function getEmailConfig(env) {
+/** Build the email config from env vars, with tenant brand fallback */
+function getEmailConfig(env, tenant = null) {
   const provider = env.EMAIL_PROVIDER || 'sendgrid';
   const apiKey = env.EMAIL_API_KEY || env.SENDGRID_API_KEY || env.BREVO_API_KEY || '';
   if (!apiKey) return null;
 
+  const brand = resolveBrand(env, tenant);
   return {
     provider,
     apiKey,
     domain: env.EMAIL_DOMAIN || '',
-    fromAddress: env.EMAIL_FROM || env.NOTIFICATION_FROM || PLATFORM_DEFAULTS.emailFromAddr,
-    fromName: env.EMAIL_FROM_NAME || PLATFORM_DEFAULTS.emailFromName,
+    fromAddress: env.EMAIL_FROM || env.NOTIFICATION_FROM || brand.emailFromAddr,
+    fromName: env.EMAIL_FROM_NAME || brand.emailFromName,
   };
 }
 
 /** Get the cockpit URL for a given worker origin */
-function getCockpitUrl(env) {
-  return env.WORKER_URL || env.PUBLIC_URL || PLATFORM_DEFAULTS.siteUrl;
+function getCockpitUrl(env, tenant = null) {
+  const brand = resolveBrand(env, tenant);
+  return env.WORKER_URL || env.PUBLIC_URL || brand.siteUrl;
 }
 
 /** Check if user has opted out of a specific email type */

@@ -34,10 +34,11 @@ function escapeHtml(str) {
  * @param {string} siteUrl    — Full GSC site URL (e.g. "sc-domain:clodo.dev")
  * @param {object} [opts]     — Optional extras
  * @param {string} [opts.userEmail] — Logged-in user email (for display)
+ * @param {Readonly<Brand>} [opts.brand] — Resolved brand object (falls back to PLATFORM_DEFAULTS)
  * @returns {Response}
  */
 export function serveLoadingPage(workerUrl, siteDomain, siteUrl, opts = {}) {
-  const brand = PLATFORM_DEFAULTS;
+  const brand = opts.brand || PLATFORM_DEFAULTS;
   const userEmail = opts.userEmail ? escapeHtml(opts.userEmail) : '';
   const safeDomain = escapeHtml(siteDomain);
 

@@ -31,6 +31,13 @@ const SaveSettingsBody = z.object({
     seoTips: z.boolean().optional(),
     creditAlerts: z.boolean().optional(),
   }).optional(),
+  branding: z.object({
+    productName: z.string().max(50).optional(),
+    logoUrl: z.string().url().max(500).optional(),
+    primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+    accentBgColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+    supportEmail: z.string().email().max(100).optional(),
+  }).optional(),
 }).passthrough();
 
 // ─── GET /my/settings ────────────────────────────────────────────────────────
@@ -62,7 +69,9 @@ export async function handleUserSettings(request, env, tenant) {
       if (raw) userSettings = raw;
     } catch {}
 
-    const html = buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, userSettings);
+    const brand = resolveBrand(env, tenant);
+
+    const html = buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, userSettings, brand);
     return new Response(html, {
       headers: { 'Content-Type': 'text/html', 'Cache-Control': 'private, no-cache' }
     });
@@ -653,6 +662,64 @@ function buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, settings, 
       </div>
     </div>
 
+    <!-- White-Label Branding Section -->
+    <div class="section" id="branding-section">
+      <div class="section-header">
+        <span class="section-title">🎨 White-Label Branding</span>
+        <span class="badge ${(settings.branding?.productName || settings.branding?.logoUrl || settings.branding?.primaryColor) ? 'on' : 'off'}">${(settings.branding?.productName || settings.branding?.logoUrl || settings.branding?.primaryColor) ? 'Custom' : 'Default'}</span>
+      </div>
+      <div class="source-desc">
+        Customize the look and feel of your cockpit instance. Changes apply to all pages and emails.
+      </div>
+      <div class="field-group">
+        <label>Product Name</label>
+        <input type="text" id="brand-name" placeholder="${escapeHtml(brand.productName)}" value="${escapeHtml(settings.branding?.productName || '')}" maxlength="50" />
+        <div class="hint">Replaces "Visibility Cockpit" throughout the UI. Leave blank for default.</div>
+      </div>
+      <div class="field-group">
+        <label>Logo URL</label>
+        <input type="url" id="brand-logo" placeholder="https://example.com/logo.png" value="${escapeHtml(settings.branding?.logoUrl || '')}" />
+        <div class="hint">Square image (min 64\u00D764px). Leave blank to use the default glyph (\u25C9).</div>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem;">
+        <div class="field-group">
+          <label>Primary Color</label>
+          <div style="display:flex; gap:0.5rem; align-items:center;">
+            <input type="color" id="brand-primary-color" value="${escapeHtml(settings.branding?.primaryColor || brand.primaryColor)}" style="width:40px;height:36px;padding:2px;border-radius:6px;cursor:pointer;" />
+            <input type="text" id="brand-primary-hex" value="${escapeHtml(settings.branding?.primaryColor || '')}" placeholder="${escapeHtml(brand.primaryColor)}" style="flex:1;" oninput="syncColorPicker(this.value, 'brand-primary-color')" />
+          </div>
+          <div class="hint">Buttons, links, and accent elements</div>
+        </div>
+        <div class="field-group">
+          <label>Accent Background</label>
+          <div style="display:flex; gap:0.5rem; align-items:center;">
+            <input type="color" id="brand-accent-bg-color" value="${escapeHtml(settings.branding?.accentBgColor || brand.accentBgColor)}" style="width:40px;height:36px;padding:2px;border-radius:6px;cursor:pointer;" />
+            <input type="text" id="brand-accent-bg-hex" value="${escapeHtml(settings.branding?.accentBgColor || '')}" placeholder="${escapeHtml(brand.accentBgColor)}" style="flex:1;" oninput="syncColorPicker(this.value, 'brand-accent-bg-color')" />
+          </div>
+          <div class="hint">Light highlight background</div>
+        </div>
+      </div>
+      <div class="field-group">
+        <label>Support Email</label>
+        <input type="email" id="brand-support-email" placeholder="${escapeHtml(brand.supportEmail)}" value="${escapeHtml(settings.branding?.supportEmail || '')}" />
+        <div class="hint">Shown in footer and email templates. Leave blank for default.</div>
+      </div>
+      <div style="margin-top:0.5rem;">
+        <button class="btn btn-outline btn-danger" style="font-size:0.8rem;" onclick="resetBranding()">🔄 Reset to Defaults</button>
+      </div>
+      <!-- Live Preview -->
+      <div style="margin-top:1rem; padding:1rem; background:var(--bg); border:1px solid var(--border); border-radius:8px;">
+        <div style="font-size:0.8rem; color:var(--text-muted); margin-bottom:0.75rem;">Live Preview</div>
+        <div id="brand-preview" style="display:flex; align-items:center; gap:0.75rem; padding:0.75rem; background:var(--bg-card); border-radius:8px;">
+          <span id="preview-logo" style="font-size:1.5rem;">${settings.branding?.logoUrl ? '<img src="' + escapeHtml(settings.branding.logoUrl) + '" style="width:32px;height:32px;border-radius:4px;" />' : '\u25C9'}</span>
+          <span id="preview-name" style="font-weight:700; font-size:1.1rem;">${escapeHtml(settings.branding?.productName || brand.productName)}</span>
+          <span style="margin-left:auto;">
+            <button id="preview-btn" style="padding:0.4rem 1rem; border-radius:6px; border:none; color:#fff; font-weight:600; font-size:0.8rem; cursor:default; background:${escapeHtml(settings.branding?.primaryColor || brand.primaryColor)};">Sample Button</button>
+          </span>
+        </div>
+      </div>
+    </div>
+
     <!-- Community & Support Section -->
     <div class="section">
       <div class="section-header">
@@ -728,8 +795,20 @@ function buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, settings, 
             productUpdates: document.getElementById('pref-product').checked,
             seoTips: document.getElementById('pref-seo').checked,
             creditAlerts: document.getElementById('pref-credits').checked,
+          },
+          branding: {
+            productName: document.getElementById('brand-name').value.trim() || undefined,
+            logoUrl: document.getElementById('brand-logo').value.trim() || undefined,
+            primaryColor: document.getElementById('brand-primary-hex').value.trim() || undefined,
+            accentBgColor: document.getElementById('brand-accent-bg-hex').value.trim() || undefined,
+            supportEmail: document.getElementById('brand-support-email').value.trim() || undefined,
           }
         };
+        // Strip undefined branding fields
+        if (settings.branding) {
+          Object.keys(settings.branding).forEach(k => { if (settings.branding[k] === undefined) delete settings.branding[k]; });
+          if (Object.keys(settings.branding).length === 0) delete settings.branding;
+        }
         const resp = await fetch('${workerUrl}/my/settings', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -744,6 +823,49 @@ function buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, settings, 
       } finally {
         btn.disabled = false; btn.textContent = '💾 Save Settings';
       }
+    }
+
+    function syncColorPicker(hex, pickerId) {
+      if (/^#[0-9a-fA-F]{6}$$/.test(hex)) {
+        document.getElementById(pickerId).value = hex;
+      }
+      updateBrandPreview();
+    }
+
+    // Color picker → text input sync
+    document.getElementById('brand-primary-color')?.addEventListener('input', function() {
+      document.getElementById('brand-primary-hex').value = this.value;
+      updateBrandPreview();
+    });
+    document.getElementById('brand-accent-bg-color')?.addEventListener('input', function() {
+      document.getElementById('brand-accent-bg-hex').value = this.value;
+    });
+
+    // Live preview updates
+    ['brand-name','brand-logo','brand-primary-hex','brand-support-email'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener('input', updateBrandPreview);
+    });
+
+    function updateBrandPreview() {
+      var name = document.getElementById('brand-name').value.trim() || '${escapeHtml(brand.productName)}';
+      var logo = document.getElementById('brand-logo').value.trim();
+      var color = document.getElementById('brand-primary-hex').value.trim() || '${escapeHtml(brand.primaryColor)}';
+      document.getElementById('preview-name').textContent = name;
+      document.getElementById('preview-logo').innerHTML = logo ? '<img src="' + logo + '" style="width:32px;height:32px;border-radius:4px;" />' : '\u25C9';
+      document.getElementById('preview-btn').style.background = color;
+    }
+
+    function resetBranding() {
+      if (!confirm('Reset all branding to platform defaults?')) return;
+      document.getElementById('brand-name').value = '';
+      document.getElementById('brand-logo').value = '';
+      document.getElementById('brand-primary-hex').value = '';
+      document.getElementById('brand-primary-color').value = '${escapeHtml(brand.primaryColor)}';
+      document.getElementById('brand-accent-bg-hex').value = '';
+      document.getElementById('brand-accent-bg-color').value = '${escapeHtml(brand.accentBgColor)}';
+      document.getElementById('brand-support-email').value = '';
+      updateBrandPreview();
     }
   </script>
 </body>

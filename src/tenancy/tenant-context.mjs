@@ -29,7 +29,7 @@
 
 import { loadConfig, loadConfigFromEnv } from '../config/config-loader.mjs';
 import { extractDomain } from '../config/env-adapter.mjs';
-import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { resolveBrand, PLATFORM_DEFAULTS } from '../config/brand.mjs';
 
 // ─── Deploy Mode ────────────────────────────────────────────────────────────
 
@@ -201,14 +201,29 @@ export class TenantContext {
 
   // ── Branding ──────────────────────────────────────────────────────
 
-  /** Get branding config for this tenant. */
+  /** @type {Readonly<Brand>|null} */
+  #brandCache = null;
+
+  /**
+   * Resolve the full brand object for this tenant (lazy-memoized).
+   * Uses the 3-tier merge: tenant.config.branding > env > PLATFORM_DEFAULTS.
+   * @returns {Readonly<Brand>}
+   */
+  getBrand() {
+    if (!this.#brandCache) {
+      this.#brandCache = resolveBrand(this.env, this);
+    }
+    return this.#brandCache;
+  }
+
+  /** Get raw branding config for this tenant (without resolution). */
   getBranding() {
     return this.config?.branding || {};
   }
 
-  /** Get the product name for this tenant. */
+  /** Get the product name for this tenant (delegates to getBrand). */
   getProductName() {
-    return this.config?.branding?.productName || PLATFORM_DEFAULTS.productName;
+    return this.getBrand().productName;
   }
 
   // ── Feature Flags ─────────────────────────────────────────────────
@@ -233,12 +248,12 @@ export class TenantContext {
 
   /**
    * Get the app base URL for OAuth redirect URIs.
-   * Falls back to env.APP_URL if no custom override.
+   * Falls back through config → env → brand defaults.
    * 
    * @returns {string}
    */
   getAppUrl() {
-    return this.config?.app?.url || this.env.APP_URL || PLATFORM_DEFAULTS.appUrlFallback;
+    return this.config?.app?.url || this.env.APP_URL || this.getBrand().siteUrl || PLATFORM_DEFAULTS.appUrlFallback;
   }
 
   /**

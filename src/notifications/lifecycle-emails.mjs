@@ -10,26 +10,43 @@
 
 // ─── Shared Styles & Layout ──────────────────────────────────────────
 
-import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { resolveBrand, PLATFORM_DEFAULTS } from '../config/brand.mjs';
 import { CDN_URLS } from '../config/api-constants.mjs';
 
-const BRAND = {
-  name: PLATFORM_DEFAULTS.productName,
-  tagline: PLATFORM_DEFAULTS.tagline,
-  color: PLATFORM_DEFAULTS.primaryColor,
-  gradient: 'linear-gradient(135deg, #3b82f6, #8b5cf6)',
-  bg: '#0f172a',
-  cardBg: '#1e293b',
-  text: '#e2e8f0',
-  muted: '#94a3b8',
-  success: PLATFORM_DEFAULTS.successColor,
-  warning: '#f59e0b',
-  danger: '#ef4444',
-  xHandle: PLATFORM_DEFAULTS.socialHandle,
-  supportEmail: PLATFORM_DEFAULTS.supportEmail,
-  docsUrl: PLATFORM_DEFAULTS.docsUrl,
-  xUrl: PLATFORM_DEFAULTS.socialUrl,
-};
+/** @type {Readonly<Brand>|null} Default brand cache (no-tenant fallback) */
+let _defaultBrand = null;
+
+/**
+ * Build the email-specific BRAND object from a resolved brand.
+ * If no brand is passed, uses PLATFORM_DEFAULTS (cached for performance).
+ * @param {Readonly<Brand>} [brand] — Pre-resolved brand from resolveBrand()
+ * @returns {Object} Email-template-ready BRAND object
+ */
+function getEmailBrand(brand) {
+  const b = brand || (_defaultBrand ??= resolveBrand());
+  return {
+    name: b.productName,
+    tagline: b.tagline,
+    color: b.primaryColor,
+    gradient: 'linear-gradient(135deg, #3b82f6, #8b5cf6)',
+    bg: '#0f172a',
+    cardBg: '#1e293b',
+    text: '#e2e8f0',
+    muted: '#94a3b8',
+    success: b.successColor,
+    warning: '#f59e0b',
+    danger: '#ef4444',
+    xHandle: b.socialHandle,
+    supportEmail: b.supportEmail,
+    docsUrl: b.docsUrl,
+    xUrl: b.socialUrl,
+  };
+}
+
+// Keep backward-compatible module-scope BRAND for internal helpers that
+// are always called within a builder (which seeds the brand via getEmailBrand).
+// This gets overwritten per-call by each builder — not used concurrently.
+let BRAND = getEmailBrand();
 
 /**
  * Wraps email body content in a branded layout with header, footer, and unsubscribe.
@@ -132,7 +149,8 @@ function escHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt
 // WELCOME EMAIL — sent immediately on first GSC connect
 // ═══════════════════════════════════════════════════════════════════
 
-export function buildWelcomeEmail({ email, cockpitUrl, billingUrl, settingsUrl, trialActivated = true, credits = 20 }) {
+export function buildWelcomeEmail({ email, cockpitUrl, billingUrl, settingsUrl, trialActivated = true, credits = 20, brand: optBrand }) {
+  BRAND = getEmailBrand(optBrand);
   const subject = `🎉 Welcome to ${BRAND.name} — your SEO autopilot is ready`;
   const preheader = `Your free trial is active with ${credits} AI credits. See what's happening with your site.`;
 
@@ -197,7 +215,8 @@ Follow us: ${BRAND.xUrl}`;
 // DAY 1 — "Your first insights are ready"
 // ═══════════════════════════════════════════════════════════════════
 
-export function buildDay1Email({ email, cockpitUrl, topKeywords = [], totalImpressions = 0 }) {
+export function buildDay1Email({ email, cockpitUrl, topKeywords = [], totalImpressions = 0, brand: optBrand }) {
+  BRAND = getEmailBrand(optBrand);
   const subject = `📊 Your first SEO insights are in — here's what we found`;
   const preheader = `${totalImpressions > 0 ? totalImpressions.toLocaleString() + ' impressions tracked. ' : ''}See your keyword trends.`;
 
@@ -260,7 +279,8 @@ Tomorrow: We'll send you actionable tips to improve your rankings.`;
 // DAY 3 — Actionable tips
 // ═══════════════════════════════════════════════════════════════════
 
-export function buildDay3Email({ email, cockpitUrl, settingsUrl, creditsUsed = 0, creditsRemaining = 20 }) {
+export function buildDay3Email({ email, cockpitUrl, settingsUrl, creditsUsed = 0, creditsRemaining = 20, brand: optBrand }) {
+  BRAND = getEmailBrand(optBrand);
   const subject = `🎯 3 quick wins to boost your rankings`;
   const preheader = `AI-powered tips based on your site data. ${creditsRemaining} credits remaining.`;
 
@@ -319,7 +339,8 @@ Open your cockpit: ${cockpitUrl}`;
 // DAY 7 — Weekly recap
 // ═══════════════════════════════════════════════════════════════════
 
-export function buildDay7Email({ email, cockpitUrl, billingUrl, trialDaysLeft = 7, creditsRemaining = 0, impressionsDelta = 0, clicksDelta = 0 }) {
+export function buildDay7Email({ email, cockpitUrl, billingUrl, trialDaysLeft = 7, creditsRemaining = 0, impressionsDelta = 0, clicksDelta = 0, brand: optBrand }) {
+  BRAND = getEmailBrand(optBrand);
   const subject = `📈 Your weekly SEO recap — ${impressionsDelta >= 0 ? '+' : ''}${impressionsDelta}% impressions`;
   const preheader = `Week 1 complete. ${trialDaysLeft} trial days left. See your trends.`;
 
@@ -381,7 +402,8 @@ See plans: ${billingUrl}`;
 // TRIAL EXPIRING — 3 days / 1 day before trial ends
 // ═══════════════════════════════════════════════════════════════════
 
-export function buildTrialExpiringEmail({ email, cockpitUrl, billingUrl, daysLeft = 3, creditsRemaining = 0, keywordsTracked = 0 }) {
+export function buildTrialExpiringEmail({ email, cockpitUrl, billingUrl, daysLeft = 3, creditsRemaining = 0, keywordsTracked = 0, brand: optBrand }) {
+  BRAND = getEmailBrand(optBrand);
   const subject = daysLeft <= 1
     ? `⚠️ Your trial expires tomorrow — don't lose your data`
     : `⏰ ${daysLeft} days left on your trial — upgrade to keep going`;
@@ -454,7 +476,8 @@ Questions? ${BRAND.supportEmail}`;
 // PLAN EXPIRED — sent when trial or plan expires
 // ═══════════════════════════════════════════════════════════════════
 
-export function buildPlanExpiredEmail({ email, cockpitUrl, billingUrl, planName = 'trial' }) {
+export function buildPlanExpiredEmail({ email, cockpitUrl, billingUrl, planName = 'trial', brand: optBrand }) {
+  BRAND = getEmailBrand(optBrand);
   const subject = `😔 Your ${planName} has expired — we saved your data`;
   const preheader = 'Your cockpit data is preserved. Reactivate anytime to pick up where you left off.';
 
@@ -508,7 +531,8 @@ Not ready? Reply to tell us what we could improve.`;
 // CREDIT LOW — when credits drop below 5
 // ═══════════════════════════════════════════════════════════════════
 
-export function buildCreditLowEmail({ email, cockpitUrl, billingUrl, creditsRemaining = 3 }) {
+export function buildCreditLowEmail({ email, cockpitUrl, billingUrl, creditsRemaining = 3, brand: optBrand }) {
+  BRAND = getEmailBrand(optBrand);
   const subject = `🧠 ${creditsRemaining} AI credit${creditsRemaining !== 1 ? 's' : ''} remaining — top up?`;
   const preheader = `You're running low on AI credits. Top up to keep using AI features.`;
 
@@ -550,7 +574,8 @@ Top up: ${billingUrl}`;
 // MILESTONE — usage celebration
 // ═══════════════════════════════════════════════════════════════════
 
-export function buildMilestoneEmail({ email, cockpitUrl, milestone, value, billingUrl }) {
+export function buildMilestoneEmail({ email, cockpitUrl, milestone, value, billingUrl, brand: optBrand }) {
+  BRAND = getEmailBrand(optBrand);
   const milestones = {
     first_ai: { icon: '🧠', title: 'First AI insight!', desc: 'You just used the AI engine for the first time.' },
     ten_queries: { icon: '🔑', title: '10+ keywords tracked!', desc: 'Your keyword coverage is growing — nice work.' },
@@ -590,7 +615,8 @@ ${ctaButton('Keep Going →', cockpitUrl)}
 // RE-ENGAGEMENT — sent 7 days after plan expired if no reactivation
 // ═══════════════════════════════════════════════════════════════════
 
-export function buildReEngagementEmail({ email, cockpitUrl, billingUrl }) {
+export function buildReEngagementEmail({ email, cockpitUrl, billingUrl, brand: optBrand }) {
+  BRAND = getEmailBrand(optBrand);
   const subject = `👋 We miss you — here's what changed since you left`;
   const preheader = 'Your SEO data has been piling up. Come back and see what happened.';
 

@@ -31,7 +31,7 @@ import {
   upsertSubscription as d1UpsertSubscription,
   logBillingEvent,
 } from '../database/credit-manager.mjs';
-import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { resolveBrand, PLATFORM_DEFAULTS } from '../config/brand.mjs';
 import { PAYMENT_URLS, CIRCUIT_BREAKER_DEFAULTS, WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS } from '../config/api-constants.mjs';
 import { TTL_MS } from '../config/ttl.mjs';
 import { buildBillingPage } from './billing-page-template.mjs';
@@ -697,7 +697,7 @@ async function handleBillingPage(request, env, tenant) {
   const paymentResult = new URL(request.url).searchParams.get('payment') || '';
   const workerUrl = new URL(request.url).origin;
 
-  const html = buildBillingPage({ workerUrl, email, pricing, gateways, subStatus, siteUrl, paymentResult });
+  const html = buildBillingPage({ workerUrl, email, pricing, gateways, subStatus, siteUrl, paymentResult, brand: resolveBrand(env, tenant) });
   return new Response(html, { headers: { 'Content-Type': 'text/html', 'Cache-Control': 'private, no-cache' } });
 }
 
@@ -724,6 +724,7 @@ async function handlePricingPage(request, env, tenant) {
     siteUrl: '',
     paymentResult: '',
     isPublic: true,           // Signal to template for public-mode adjustments
+    brand: resolveBrand(env, tenant),
   });
   return new Response(html, {
     headers: {

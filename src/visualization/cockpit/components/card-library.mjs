@@ -846,8 +846,9 @@ export function buildPlatformAnalyticsCard(siteStats) {
   const fb = siteStats?.firebase;
   const vc = siteStats?.vercel;
   const nl = siteStats?.netlify;
+  const cf = siteStats?.cloudflare;
 
-  if (!fb && !vc && !nl) return '';
+  if (!fb && !vc && !nl && !cf) return '';
 
   // Aggregate AI-agent referrals across all connected platforms
   const totalAiReferrals = (fb?.aiAgentReferrals || 0) + (vc?.aiAgentReferrals || 0) + (nl?.aiAgentReferrals || 0);
@@ -877,6 +878,20 @@ export function buildPlatformAnalyticsCard(siteStats) {
     kpiStrip += `
       <div class="platform-kpi"><span class="platform-kpi-icon">◆</span><div class="platform-kpi-num">${_fmtK(nl.visitors)}</div><div class="platform-kpi-label">Netlify Visitors</div></div>
       <div class="platform-kpi"><span class="platform-kpi-icon">📊</span><div class="platform-kpi-num">${_fmtBandwidth(nl.bandwidth)}</div><div class="platform-kpi-label">Bandwidth</div></div>`;
+  }
+  if (cf) {
+    kpiStrip += `
+      <div class="platform-kpi"><span class="platform-kpi-icon">☁️</span><div class="platform-kpi-num">${_fmtK(cf.visitors)}</div><div class="platform-kpi-label">CF Visitors</div></div>
+      <div class="platform-kpi"><span class="platform-kpi-icon">📊</span><div class="platform-kpi-num">${_fmtK(cf.pageviews)}</div><div class="platform-kpi-label">CF Pageviews</div></div>`;
+    if (cf.requests) {
+      kpiStrip += `<div class="platform-kpi"><span class="platform-kpi-icon">🔄</span><div class="platform-kpi-num">${_fmtK(cf.requests)}</div><div class="platform-kpi-label">CF Requests</div></div>`;
+    }
+    if (cf.bandwidth) {
+      kpiStrip += `<div class="platform-kpi"><span class="platform-kpi-icon">📦</span><div class="platform-kpi-num">${_fmtBandwidth(cf.bandwidth)}</div><div class="platform-kpi-label">CF Bandwidth</div></div>`;
+    }
+    if (cf.threats) {
+      kpiStrip += `<div class="platform-kpi"><span class="platform-kpi-icon">🛡️</span><div class="platform-kpi-num">${_fmtK(cf.threats)}</div><div class="platform-kpi-label">Threats Blocked</div></div>`;
+    }
   }
 
   kpiStrip += '</div>';
@@ -946,7 +961,7 @@ export function buildPlatformAnalyticsCard(siteStats) {
       </div>`;
   }
 
-  const platformNames = [fb && 'GA4', vc && 'Vercel', nl && 'Netlify'].filter(Boolean).join(' + ');
+  const platformNames = [fb && 'GA4', vc && 'Vercel', nl && 'Netlify', cf && 'Cloudflare'].filter(Boolean).join(' + ');
   const soWhat = totalAiReferrals > 0
     ? 'Your site received <strong>' + _fmtK(totalAiReferrals) + ' AI-agent visits</strong> that Google Search Console doesn\u2019t report. This \u201cinvisible traffic\u201d means your real audience is larger than GSC suggests. Monitor this trend \u2014 AI-driven visits are growing across the web.'
     : platformNames + ' data gives you a complete traffic picture beyond organic search. As AI assistants start driving traffic, you\u2019ll see those referrals surface here \u2014 giving you visibility GSC can\u2019t provide.';
