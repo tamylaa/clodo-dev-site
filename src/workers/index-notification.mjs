@@ -60,6 +60,7 @@ import { logJourneyEvent, JOURNEY_EVENTS } from './journey-tracker.mjs';
 import { TTL } from '../config/ttl.mjs';
 import { handleAffiliateRoutes, affiliateAttributionMiddleware } from './affiliate-handler.mjs';
 import { requireTier, requireFeature } from './tier-gate.mjs';
+import { rateLimitMiddleware } from './rate-limiter.mjs';
 
 // ── Agent API (versioned) ─────────────────────────────────────────────────
 import { v1Routes } from '../api/v1-routes.mjs';
@@ -108,6 +109,9 @@ app.use('*', async (c, next) => {
     }
   }
 });
+
+// IP-based rate limiting (before tenant resolution to reject early)
+app.use('*', rateLimitMiddleware());
 
 // Resolve tenant context for every request & store in c.env
 app.use('*', async (c, next) => {

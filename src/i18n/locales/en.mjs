@@ -465,6 +465,31 @@ const en = {
   'settings.branding.saved':                 'Branding settings saved',
   'settings.branding.preview':               'Live Preview',
   'settings.branding.previewHint':           'Changes are previewed here before saving',
+
+  // ── Guided Tour (P3.1) ──────────────────────────────
+  'tour.skipBtn':                            'Skip tour',
+  'tour.nextBtn':                            'Next',
+  'tour.doneBtn':                            'Done',
+  'tour.pulse.title':                        'Pulse',
+  'tour.pulse.text':                         'Your weekly headline — one sentence that tells you what changed and why.',
+  'tour.action.title':                       'Action',
+  'tour.action.text':                        'Today\'s single most impactful task. Do this, and watch the needle move.',
+  'tour.explore.title':                      'Explore',
+  'tour.explore.text':                       'Deep-dive into keywords, pages, and health scores.',
+  'tour.ai.title':                           'AI',
+  'tour.ai.text':                            'Ask your data anything — rewrites, forecasts, and recommendations.',
+
+  // ── First-Run Banner (P3.2) ─────────────────────────
+  'firstRun.welcome':                        'Welcome to {productName}!',
+  'firstRun.headline':                       'Here\'s your first headline',
+  'firstRun.loop.read':                      'Read your insight',
+  'firstRun.loop.act':                       'Take the action',
+  'firstRun.loop.measure':                   'Measure the impact',
+  'firstRun.loop.repeat':                    'Repeat',
+  'firstRun.dismiss':                        'Got it',
+
+  // ── Rate Limiting (P3.4) ────────────────────────────
+  'error.rateLimitRetry':                    'Too many requests. Please wait {seconds} seconds and try again.',
 };
 
 export default en;

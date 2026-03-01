@@ -1,15 +1,11 @@
 /**
  * HTML escaping and text manipulation utilities
+ *
+ * `esc()` re-exported from the centralized sanitize module for
+ * backward compatibility with existing cockpit component imports.
  */
 
-export function esc(s) {
-  return String(s || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
+export { esc } from '../../../utils/sanitize.mjs';
 
 /**
  * Extract a plain string from an AI rewrite field that may be a nested object

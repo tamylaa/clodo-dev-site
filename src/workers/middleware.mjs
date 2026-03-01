@@ -135,7 +135,5 @@ export function jsonError(message, status, request) {
   });
 }
 
-/** HTML-escape helper */
-export function escapeHtml(str) {
-  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
+/** @deprecated Use `import { escapeHtml } from '../utils/sanitize.mjs'` instead */
+export { escapeHtml } from '../utils/sanitize.mjs';

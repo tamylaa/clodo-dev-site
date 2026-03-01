@@ -84,11 +84,7 @@ async function _getPlatformCosts(env) {
   }
 }
 
-function _escapeHtml(str) {
-  return String(str || '')
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
+import { escapeHtml as _escapeHtml } from '../utils/sanitize.mjs';
 
 function _timeAgo(isoStr) {
   if (!isoStr) return 'never';

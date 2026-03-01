@@ -4,6 +4,12 @@ on:
   schedule:
     # Run daily at 6 AM UTC
     - cron: '0 6 * * *'
+  push:
+    branches-ignore:
+      - main
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 jobs:
@@ -15,21 +21,17 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '18'
+          node-version: '22'
           cache: 'npm'
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Run integration tests
-        run: npm run test:integration
-        continue-on-error: true
+      - name: Lint
+        run: npm run lint
 
-      - name: Test notification system
-        run: |
-          echo "Testing notification formatters..."
-          npm run test -- --grep "notification"
-        continue-on-error: true
+      - name: Run tests
+        run: npm run test
 
       - name: Generate report
         if: always()

@@ -310,19 +310,20 @@ All gaps from AUDIT_REPORT.md + March 1 deep audit, consolidated and re-prioriti
 > **Goal:** Reduce churn, improve first-impression, harden security.  
 > **Revenue potential:** Indirect but significant — lower CAC, higher LTV, lower support burden.  
 > **Motto:** "Keep them after you've got them."
+> **Status (March 2, 2026):** P3.1-P3.5 complete. P3.6-P3.8 remain for next sprint.
 
-| ID | Task | Gaps Addressed | Days | Impact |
+| ID | Task | Gaps Addressed | Days | Status |
 |----|------|----------------|------|--------|
-| P3.1 | Guided first-run tour (demo cockpit overlay) | G7 | 1.5 | Conversion (demo → signup) |
-| P3.2 | Guided first-run banner (post-login, "Here's your first headline") | G7 | 1 | Retention (first-session value) |
-| P3.3 | GitHub Actions CI/CD pipeline (test on push, deploy on merge) | G8 | 1.5 | Dev velocity, regression prevention |
-| P3.4 | Per-IP rate limiting middleware on API endpoints | G9 | 2 | Security, abuse prevention |
-| P3.5 | Input sanitization middleware for SSR-rendered content | G22 | 2 | Security, XSS prevention |
-| P3.6 | PII encryption for user emails/sessions in KV | G23 | 2 | Compliance, trust |
-| P3.7 | API versioning header on main endpoints | G21 | 1 | API stability |
-| P3.8 | SLO alerting webhook dispatch (Slack/Discord) | G17 | 1.5 | Operational visibility |
+| P3.1 | Guided first-run tour (demo cockpit overlay) | G7 | 1.5 | ✅ Done — 4-step spotlight tour with keyboard support |
+| P3.2 | Guided first-run banner (post-login, "Here's your first headline") | G7 | 1 | ✅ Done — KV-persisted dismissal, feedback loop |
+| P3.3 | GitHub Actions CI/CD pipeline (test on push, deploy on merge) | G8 | 1.5 | ✅ Done — 3 workflows updated, Node 22, badges |
+| P3.4 | Per-IP rate limiting middleware on API endpoints | G9 | 2 | ✅ Done — 6-tier rate limiter, 429 + Retry-After |
+| P3.5 | Input sanitization middleware for SSR-rendered content | G22 | 2 | ✅ Done — centralized sanitize.mjs, 7 dupes replaced |
+| P3.6 | PII encryption for user emails/sessions in KV | G23 | 2 | ⬜ Not started |
+| P3.7 | API versioning header on main endpoints | G21 | 1 | ⬜ Not started |
+| P3.8 | SLO alerting webhook dispatch (Slack/Discord) | G17 | 1.5 | ⬜ Not started |
 
-**Phase 3 Total: ~12.5 days**
+**Phase 3 Total: ~12.5 days (8 days complete, 4.5 days remaining)**
 
 ---
 
@@ -549,51 +550,58 @@ For each of the 18 files listed in Section 4:
 
 > **Start after Phase 2. Some tasks (P3.3, P3.4) can start in parallel with Phase 2.**
 
-#### P3.1 — Demo cockpit guided tour overlay
-- [ ] Create `src/visualization/cockpit/modules/guided-tour.mjs`
-- [ ] Detect: is this the demo cockpit (no authenticated user)?
-- [ ] If yes, show overlay tour with 4 steps:
+#### P3.1 — Demo cockpit guided tour overlay ✅
+- [x] Create `src/visualization/cockpit/modules/guided-tour.mjs`
+- [x] Detect: is this the demo cockpit (no authenticated user)?
+- [x] If yes, show overlay tour with 4 steps:
   - Step 1: "This is **Pulse** — your weekly headline" (highlight Pulse tab)
   - Step 2: "**Action** shows today's single most impactful task" (highlight Action tab)
   - Step 3: "**Explore** is your deep-dive into keywords, pages, and health" (highlight Explore tab)
   - Step 4: "**AI** lets you ask your data anything" (highlight AI tab)
-- [ ] "Skip tour" button, remember dismissal in localStorage
-- [ ] Tour tooltip positioning (above/below depending on viewport)
-- [ ] Mobile-friendly positioning
+- [x] "Skip tour" button, remember dismissal in localStorage
+- [x] Tour tooltip positioning (above/below depending on viewport)
+- [x] Mobile-friendly positioning
+- [x] Keyboard support (Escape to dismiss, Enter/Space to advance)
+- [x] Wired into cockpit-scripts.mjs as module 18
+- [x] 9 i18n keys added (tour.skipBtn, tour.nextBtn, etc.)
 
-#### P3.2 — Post-login first-run banner
-- [ ] Detect first login: check KV for `{userId}:first_run_seen` flag
-- [ ] If first login, show banner at top of cockpit:
+#### P3.2 — Post-login first-run banner ✅
+- [x] Detect first login: check KV for `user:{email}:first-run-seen` flag
+- [x] If first login, show banner at top of cockpit:
   - "Welcome! Here's your first headline → [read it]"
   - Explain the loop: "Read → Act → Measure → Repeat"
-  - "Dismiss" button sets `first_run_seen` flag
-- [ ] Optional: highlight the mission card on Pulse tab
+  - "Dismiss" button sets `first_run_seen` flag via POST `/my/settings`
+- [x] Banner animates out on dismiss (opacity + translateY)
+- [x] KV persistence with 1-year TTL (non-blocking put)
+- [x] 7 i18n keys added (firstRun.welcome, firstRun.dismiss, etc.)
+- [x] XSS-safe: headline and productName escaped via escapeHtml()
 
-#### P3.3 — GitHub Actions CI/CD
-- [ ] Create `.github/workflows/test.yml`:
-  - Trigger: push to any branch, pull request to main
-  - Steps: checkout → install Node 22 → npm ci → vitest run → report
-- [ ] Create `.github/workflows/deploy.yml`:
-  - Trigger: push to main (or manual)
-  - Steps: checkout → install Node 22 → npm ci → vitest run → wrangler deploy
-  - Requires: `CLOUDFLARE_API_TOKEN` secret in GitHub repo settings
-- [ ] Add badge to README.md
-- [ ] Run first PR through pipeline to validate
+#### P3.3 — GitHub Actions CI/CD ✅
+- [x] Updated `.github/workflows/test.yml`:
+  - Added push (non-main) + pull_request triggers (was cron-only)
+  - Node 18 → 22, simplified to lint + test
+- [x] Updated `.github/workflows/deploy.yml`:
+  - Node 18 → 22, added format:check + type-check steps
+  - Removed redundant `npm run build` (was aliased to test)
+- [x] Updated `.github/workflows/e2e.yml`:
+  - Node 18 → 22, fixed duplicate workflow bug (two YAML documents concatenated)
+- [x] Added 3 CI/CD badges to README.md (Tests, Deploy, E2E)
 
-#### P3.4 — Rate limiting middleware
-- [ ] Create `src/workers/rate-limiter.mjs`
-- [ ] KV-based sliding window rate limiter (key = IP + route prefix)
-- [ ] Limits: 60 req/min for API, 30 req/min for OAuth, 10 req/min for billing
-- [ ] Return 429 Too Many Requests with `Retry-After` header
-- [ ] Apply to API routes in `index-notification.mjs`
-- [ ] Exclude: health check, static assets, cockpit HTML (cached)
-- [ ] Test: verify rate limit kicks in, verify legitimate traffic unaffected
+#### P3.4 — Rate limiting middleware ✅
+- [x] Create `src/workers/rate-limiter.mjs`
+- [x] 6-tier frozen RATE_LIMIT_TIERS: webhooks skip, OAuth 30/min, billing 10/min, trigger 5/min, API 60/min, /my/ 60/min
+- [x] Return 429 Too Many Requests with `Retry-After` header (JSON envelope)
+- [x] Wired as global Hono middleware in `index-notification.mjs` (after CORS, before tenant)
+- [x] Excludes: /health, /cockpit.css, /cockpit.js, /cockpit, /
+- [x] `getClientIp()` extracts CF-Connecting-IP → X-Forwarded-For → 'unknown'
+- [x] 15 tests covering tier matching, exclusions, IP extraction
 
-#### P3.5 — Input sanitization
-- [ ] Create `src/utils/sanitize.mjs` — HTML entity escape + attribute sanitization
-- [ ] Audit all SSR template strings for user-controlled input injection points
-- [ ] Apply sanitization to: user email display, site names, custom branding values
-- [ ] Test: XSS payload in site name, email, brand name → verify escaped
+#### P3.5 — Input sanitization ✅
+- [x] Create `src/utils/sanitize.mjs` — escapeHtml, esc, escapeJsString, escapeAttr, sanitizeColor, sanitizeUrl
+- [x] Consolidated 7 duplicate escapeHtml implementations into single source of truth
+- [x] Replaced dupes in: middleware.mjs, auth-gate-page.mjs, billing-page-template.mjs, oauth-integration.mjs, oauth-callback-router.mjs, admin-users-dashboard.mjs, cockpit escaping.mjs
+- [x] Sanitized ~15 unsanitized brand value insertions (productName, primaryColor, URLs, emails)
+- [x] 14 tests covering all sanitization functions + 2 re-export verification tests
 
 #### P3.6 — PII encryption in KV
 - [ ] Extend encryption from `token-manager.mjs` to cover:
@@ -856,6 +864,10 @@ Track strategic decisions as they're made.
 | 2026-03-02 | 4 files kept un-wired for resolveBrand | middleware.mjs + dashboard-actions.mjs use module-scope _BRAND_HOST for CORS; must use platform URL not tenant | Security-correct decision |
 | 2026-03-02 | Brand config UI with live preview | Dual color picker (color + hex text), Zod validation, reset-to-defaults, 14 i18n keys | P2.2 complete |
 | 2026-03-02 | lifecycle-emails.mjs module-scope BRAND refactored | Converted const → lazy getEmailBrand() with _defaultBrand cache; all 9 builders accept optional brand | P2.7 complete |
+| 2026-03-02 | P3.5: Centralized sanitize.mjs replaces 7 duplicates | Single source of truth for escapeHtml + 5 additional sanitizers; re-exports for backward compat | Security hardening, maintenance reduction |
+| 2026-03-02 | P3.4: 6-tier global rate limiter | Frozen RATE_LIMIT_TIERS, path-matched before tenant resolution, reuses existing checkRateLimit() | Abuse prevention without perf impact |
+| 2026-03-02 | P3.3: Existing workflows updated, not recreated | Workflows already existed; updated Node 18→22, added triggers, fixed duplicate e2e.yml bug | CI/CD hardened, not built from scratch |
+| 2026-03-02 | P3.1+P3.2: Tour + banner use different persistence | Tour: localStorage (client-only, no server call). Banner: KV (server-persisted, 1-year TTL) | Tour = low-friction; banner = durable across devices |
 
 ---
 

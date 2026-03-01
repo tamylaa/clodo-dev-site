@@ -1,5 +1,9 @@
 # Visibility Analytics — AI-Powered SEO Analytics Platform
 
+![Tests](https://github.com/tamylaa/visibility-analytics/actions/workflows/test.yml/badge.svg)
+![Deploy](https://github.com/tamylaa/visibility-analytics/actions/workflows/deploy.yml/badge.svg)
+![E2E](https://github.com/tamylaa/visibility-analytics/actions/workflows/e2e.yml/badge.svg)
+
 Comprehensive SEO analytics system built on Cloudflare Workers, featuring a 4-tab Visibility Cockpit, automated impact measurement feedback loop, multi-channel notifications, and AI-powered recommendations via 6 providers.
 
 ## Features

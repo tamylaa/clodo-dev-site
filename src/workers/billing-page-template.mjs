@@ -19,9 +19,7 @@
 import { CREDIT_COSTS } from './pricing-config.mjs';
 import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
 import { PAYMENT_URLS } from '../config/api-constants.mjs';
-
-// ── Local helpers ─────────────────────────────────────────────────────────
-function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+import { escapeHtml as esc, sanitizeColor, escapeJsString } from '../utils/sanitize.mjs';
 
 
 // =====================================================================
@@ -188,11 +186,11 @@ function buildBillingPage({ workerUrl, email, pricing, gateways, subStatus, site
     <div class="comparison-row"><span>Ahrefs Lite</span><span class="comp-price">$29/mo</span></div>
     <div class="comparison-row"><span>Semrush Pro</span><span class="comp-price">$140/mo</span></div>
     <div class="comparison-row"><span>Moz Standard</span><span class="comp-price">$99/mo</span></div>
-    <div class="comparison-row you"><span>${brand.productName} Growth</span><span class="comp-price our-price">$16/mo</span></div>`;
+    <div class="comparison-row you"><span>${esc(brand.productName)} Growth</span><span class="comp-price our-price">$16/mo</span></div>`;
 
   return `<!DOCTYPE html><html lang="en" data-theme="dark"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pricing &mdash; ${brand.productName}</title>
+<title>Pricing &mdash; ${esc(brand.productName)}</title>
 <style>
 :root{--bg:#0f172a;--card:#1e293b;--card2:#283548;--border:#334155;--text:#e2e8f0;--muted:#94a3b8;--dim:#64748b;--accent:#3b82f6;--glow:rgba(59,130,246,.2);--success:#10b981;--warn:#f59e0b;--danger:#ef4444;--purple:#8b5cf6;--gradient:linear-gradient(135deg,#3b82f6,#8b5cf6);}
 *{margin:0;padding:0;box-sizing:border-box}
@@ -341,7 +339,7 @@ h1{font-size:1.5rem;font-weight:700;margin-bottom:.3rem}
 </head><body>
 
 <header class="topbar">
-  <div class="topbar-left"><span class="logo">&#x25C9;</span><span class="logo-text">${brand.productName}</span></div>
+  <div class="topbar-left"><span class="logo">&#x25C9;</span><span class="logo-text">${esc(brand.productName)}</span></div>
   <nav class="topbar-nav">
     ${isPublic ? `
     <a href="${workerUrl}/">Home</a>
@@ -605,7 +603,7 @@ function openRazorpay(data) {
       key: data.keyId, order_id: data.orderId, amount: data.amount, currency: data.currency,
       name: data.name, description: data.description,
       prefill: { email: data.email },
-      theme: { color: '${brand.primaryColor}' },
+      theme: { color: '${escapeJsString(sanitizeColor(brand.primaryColor))}' },
       handler: function(response) {
         overlay.classList.add('show');
         document.getElementById('overlay-text').textContent = 'Verifying payment...';

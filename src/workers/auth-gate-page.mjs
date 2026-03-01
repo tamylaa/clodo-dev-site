@@ -13,18 +13,7 @@
 
 import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
 import { t } from '../i18n/index.mjs';
-
-/**
- * Escape HTML entities for safe interpolation.
- */
-function escapeHtml(str) {
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-}
+import { escapeHtml } from '../utils/sanitize.mjs';
 
 /**
  * Render the auth gate landing page.
@@ -66,7 +55,7 @@ export function serveAuthGatePage(request, options = {}) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${brand.productName} \u2014 ${t('auth.gate.pageTitle')}</title>
+  <title>${escapeHtml(brand.productName)} \u2014 ${t('auth.gate.pageTitle')}</title>
   <meta name="description" content="${t('auth.gate.metaDescription')}">
   <style>
     /* \u2500\u2500 Design tokens \u2014 same as cockpit \u2500\u2500 */
@@ -221,7 +210,7 @@ export function serveAuthGatePage(request, options = {}) {
   <header class="topbar">
     <div class="topbar-left">
       <span class="logo">\u25C9</span>
-      <span class="logo-text">${brand.productName}</span>
+      <span class="logo-text">${escapeHtml(brand.productName)}</span>
     </div>
     <div class="topbar-right">
       <a href="${workerUrl}/cockpit" class="demo-link">See Live Demo →</a>
@@ -267,7 +256,7 @@ export function serveAuthGatePage(request, options = {}) {
           <div class="delta up">\u2191 18%</div>
         </div>
       </div>
-      <div class="insight-so-what"><strong>The interpretation:</strong> This is a real headline from a ${brand.productName} user. Not a chart. Not a number. A sentence that tells you what happened and why \u2014 so you know what to do without being an SEO expert.</div>
+      <div class="insight-so-what"><strong>The interpretation:</strong> This is a real headline from a ${escapeHtml(brand.productName)} user. Not a chart. Not a number. A sentence that tells you what happened and why — so you know what to do without being an SEO expert.</div>
     </div>
 
     <!-- \u2550\u2550\u2550 CTA \u2014 two paths \u2550\u2550\u2550 -->
@@ -451,7 +440,7 @@ export function serveAuthGatePage(request, options = {}) {
 
     <!-- \u2550\u2550\u2550 Footer \u2550\u2550\u2550 -->
     <div class="page-footer">
-      <p>${brand.productName} \u00B7 Built on Cloudflare Workers \u00B7 <a href="${workerUrl}/cockpit" class="demo-link">Explore Cockpit \u2192</a></p>
+      <p>${escapeHtml(brand.productName)} \u00B7 Built on Cloudflare Workers \u00B7 <a href="${workerUrl}/cockpit" class="demo-link">Explore Cockpit \u2192</a></p>
     </div>
   </div>
 
@@ -592,7 +581,7 @@ function serveAuthenticatedReturnPage(workerUrl, sessionUser, brand = PLATFORM_D
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Redirecting \u2014 ${brand.productName}</title>
+  <title>Redirecting \u2014 ${escapeHtml(brand.productName)}</title>
   <meta http-equiv="refresh" content="2;url=${workerUrl}/my">
   <style>
     :root {
@@ -654,7 +643,7 @@ function serveWelcomeBackPage(workerUrl, email, brand = PLATFORM_DEFAULTS) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Welcome back \u2014 ${brand.productName}</title>
+  <title>Welcome back \u2014 ${escapeHtml(brand.productName)}</title>
   <style>
     :root {
       --bg-body:#0c0f17; --bg-card:#151923; --border:#262d3d; --border-focus:#3b82f6;

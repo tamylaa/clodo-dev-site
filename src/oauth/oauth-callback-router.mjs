@@ -438,19 +438,7 @@ function extractEmailFromToken(idToken) {
   }
 }
 
-/**
- * Escape HTML to prevent XSS.
- */
-function escapeHtml(text) {
-  const map = {
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#039;'
-  };
-  return text.replace(/[&<>"']/g, m => map[m]);
-}
+import { escapeHtml } from '../utils/sanitize.mjs';
 
 // ─── Response Helpers ───────────────────────────────────────────────────────
 

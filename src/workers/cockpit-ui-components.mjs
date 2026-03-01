@@ -9,6 +9,7 @@
  */
 
 import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { escapeHtml, sanitizeUrl } from '../utils/sanitize.mjs';
 
 
 
@@ -176,16 +177,16 @@ export function buildSupportFooter(workerUrl, siteUrl, brand = PLATFORM_DEFAULTS
   gap:1.5rem; flex-wrap:wrap;
 ">
   <span style="font-weight:600;color:#94a3b8;">Need help?</span>
-  <a href="${brand.docsUrl}" target="_blank" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
+  <a href="${sanitizeUrl(brand.docsUrl)}" target="_blank" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
     📚 Docs
   </a>
-  <a href="mailto:${brand.supportEmail}" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
+  <a href="mailto:${escapeHtml(brand.supportEmail)}" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
     📧 Support
   </a>
-  <a href="${brand.socialUrl}" target="_blank" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
-    𝕏 ${brand.socialHandle}
+  <a href="${sanitizeUrl(brand.socialUrl)}" target="_blank" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
+    𝕏 ${escapeHtml(brand.socialHandle)}
   </a>
-  <a href="mailto:${brand.feedbackEmail}?subject=${encodeURIComponent(brand.productName + ' Feedback')}" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
+  <a href="mailto:${escapeHtml(brand.feedbackEmail)}?subject=${encodeURIComponent(brand.productName + ' Feedback')}" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
     💬 Feedback
   </a>
   <a href="${workerUrl}/my/settings${sp}" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
@@ -258,4 +259,91 @@ export function buildUpgradeNudge(workerUrl, siteUrl, subStatus) {
     #upgrade-nudge { bottom:70px; right:8px; left:8px; max-width:none; }
   }
 </style>`;
+}
+
+
+/**
+ * Build a post-login first-run welcome banner.
+ * Shown once on first authenticated cockpit visit; dismissed via button
+ * which sets `user:{email}:first-run-seen` in KV (server-side via dismiss endpoint).
+ *
+ * @param {string} headline - The user's current Pulse headline
+ * @param {string} productName - Brand product name (already escaped upstream)
+ * @returns {string} HTML banner string for afterHeader injection
+ */
+export function buildFirstRunBanner(headline, productName) {
+  const safeHeadline = escapeHtml(headline || 'Your first insight is loading…');
+  const safeName = escapeHtml(productName);
+  return `
+<div id="first-run-banner" style="
+  background: linear-gradient(135deg, #1e3a5f 0%, #0f172a 100%);
+  border-bottom: 2px solid #3b82f6;
+  padding: 1rem 1.5rem;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  position: relative;
+  z-index: 90;
+  animation: firstRunSlideDown 0.5s ease-out;
+">
+  <div style="max-width:1400px; margin:0 auto;">
+    <div style="display:flex; align-items:flex-start; gap:1rem; flex-wrap:wrap;">
+      <div style="flex-shrink:0; font-size:2rem; line-height:1;">&#x1F44B;</div>
+      <div style="flex:1; min-width:240px;">
+        <div style="font-size:1rem; font-weight:700; color:#f8fafc; margin-bottom:0.35rem;">
+          Welcome to ${safeName}!
+        </div>
+        <div style="font-size:0.85rem; color:#cbd5e1; margin-bottom:0.5rem;">
+          Here's your first headline &rarr; <strong style="color:#f8fafc;">${safeHeadline}</strong>
+        </div>
+        <div style="font-size:0.8rem; color:#94a3b8; display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+          <span style="display:inline-flex; align-items:center; gap:4px;">
+            <span style="color:#3b82f6; font-weight:600;">1.</span> Read your insight
+          </span>
+          <span style="color:#334155;">&rarr;</span>
+          <span style="display:inline-flex; align-items:center; gap:4px;">
+            <span style="color:#3b82f6; font-weight:600;">2.</span> Take the action
+          </span>
+          <span style="color:#334155;">&rarr;</span>
+          <span style="display:inline-flex; align-items:center; gap:4px;">
+            <span style="color:#3b82f6; font-weight:600;">3.</span> Measure the impact
+          </span>
+          <span style="color:#334155;">&rarr;</span>
+          <span style="display:inline-flex; align-items:center; gap:4px;">
+            <span style="color:#3b82f6; font-weight:600;">4.</span> Repeat
+          </span>
+        </div>
+      </div>
+      <button onclick="dismissFirstRun()" style="
+        flex-shrink:0; background:rgba(59,130,246,0.15); border:1px solid #3b82f6;
+        color:#93c5fd; padding:0.4rem 0.75rem; border-radius:8px;
+        font-size:0.8rem; font-weight:600; cursor:pointer;
+        transition:all 0.2s; align-self:center;
+      " onmouseover="this.style.background='rgba(59,130,246,0.25)'" onmouseout="this.style.background='rgba(59,130,246,0.15)'">
+        Got it
+      </button>
+    </div>
+  </div>
+</div>
+<style>
+  @keyframes firstRunSlideDown {
+    from { transform:translateY(-100%); opacity:0; }
+    to { transform:translateY(0); opacity:1; }
+  }
+</style>
+<script>
+  function dismissFirstRun() {
+    const banner = document.getElementById('first-run-banner');
+    if (banner) {
+      banner.style.transition = 'opacity 0.3s, transform 0.3s';
+      banner.style.opacity = '0';
+      banner.style.transform = 'translateY(-20px)';
+      setTimeout(() => banner.remove(), 300);
+    }
+    // Persist dismissal server-side
+    fetch('/my/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ firstRunDismissed: true }),
+    }).catch(() => {});
+  }
+</script>`;
 }

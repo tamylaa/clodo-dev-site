@@ -17,7 +17,7 @@ import { serveAuthGatePage } from './auth-gate-page.mjs';
 import { serveLoadingPage } from './loading-page.mjs';
 import { checkSubscriptionStatus } from './payment-handler.mjs';
 import { logJourneyEvent, JOURNEY_EVENTS } from './journey-tracker.mjs';
-import { buildSetupStatusBanner, buildCreditBadge, buildSupportFooter, buildUpgradeNudge } from './cockpit-ui-components.mjs';
+import { buildSetupStatusBanner, buildCreditBadge, buildSupportFooter, buildUpgradeNudge, buildFirstRunBanner } from './cockpit-ui-components.mjs';
 import { serveSitePickerPage } from './user-pages.mjs';
 import { precomputeAndCache, loadPrecomputed } from './cockpit-precompute.mjs';
 import { CockpitQueryParamsSchema } from '../validation/schemas.mjs';
@@ -721,6 +721,22 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     const creditBadge = buildCreditBadge(workerUrl, siteUrl, subStatus);
     const supportFooter = buildSupportFooter(workerUrl, siteUrl, brand);
     const upgradeNudge = buildUpgradeNudge(workerUrl, siteUrl, subStatus);
+
+    // ── First-run banner (shown once per user) ──
+    let firstRunBanner = '';
+    try {
+      const firstRunKey = `user:${sessionUser.email}:first-run-seen`;
+      const seen = await env.KV_ANALYTICS.get(firstRunKey);
+      if (!seen) {
+        const headline = consolidatedData?.pulse?.headline
+          || consolidatedData?.summary?.headline
+          || '';
+        firstRunBanner = buildFirstRunBanner(headline, brand.productName);
+        // Mark as seen (non-blocking)
+        env.KV_ANALYTICS.put(firstRunKey, '1', { expirationTtl: 86400 * 365 }).catch(() => {});
+      }
+    } catch { /* fail-open — skip banner */ }
+
     // Compute AI engine status - handle user onboarding flow
     let aiEngineStatus;
     try {
@@ -830,7 +846,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         logoutUrl: '/my/logout',
       },
       injections: {
-        afterHeader: setupBanner + creditBadge,
+        afterHeader: firstRunBanner + setupBanner + creditBadge,
         beforeBody: supportFooter + upgradeNudge,
       },
     };
