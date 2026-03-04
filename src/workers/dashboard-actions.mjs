@@ -12,6 +12,7 @@ import { createAnalyticsConfigManager } from '../ai/config-manager.mjs';
 import { parseContactsFromEnv } from '../notifications/index.js';
 import { TTL, TTL_MS } from '../config/ttl.mjs';
 import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { ACTION_ROUTES } from '../config/api-constants.mjs';
 import { jsonResp as _sharedJsonResp } from '../utils/api-envelope.mjs';
 
 const _BRAND_HOST = new URL(PLATFORM_DEFAULTS.siteUrl).hostname;
@@ -25,14 +26,14 @@ export async function handleDashboardActions(request, env, ctx) {
   const path = url.pathname;
 
   // Verify the request comes from our own dashboard (same origin) or a service binding.
-  // Service binding calls use a non-public hostname (e.g. "internal") so they
-  // won't match publicHosts — that's the same heuristic used in the main router.
+  // Service binding detection: no Origin header + non-public hostname = internal call.
   const publicHosts = [
     _BRAND_HOST,
     new URL(PLATFORM_DEFAULTS.appUrlFallback).hostname,
     'localhost',
   ];
-  const isServiceBinding = !publicHosts.includes(url.hostname);
+  const hasOrigin = !!request.headers.get('Origin');
+  const isServiceBinding = !publicHosts.includes(url.hostname) && !hasOrigin;
 
   const origin = request.headers.get('Origin') || '';
   const referer = request.headers.get('Referer') || '';
@@ -64,8 +65,8 @@ export async function handleDashboardActions(request, env, ctx) {
     // ── Recommendation lifecycle actions ─────────────────────────────────
 
     // GET /dashboard/actions/progress-state/:id — Load in-flight action progress for resume
-    if (request.method === 'GET' && path.startsWith('/dashboard/actions/progress-state/')) {
-      const parentId = decodeURIComponent(path.split('/dashboard/actions/progress-state/')[1]);
+    if (request.method === 'GET' && path.startsWith(ACTION_ROUTES.PROGRESS_STATE)) {
+      const parentId = decodeURIComponent(path.split(ACTION_ROUTES.PROGRESS_STATE)[1]);
       try {
         const progressKey = `page-progress:${parentId}`;
         const progress = await env.KV_HISTORY.get(progressKey, 'json');
@@ -78,15 +79,16 @@ export async function handleDashboardActions(request, env, ctx) {
           headers: { 'Content-Type': 'application/json' }
         });
       } catch (err) {
-        return new Response(JSON.stringify({ success: false, error: err.message }), {
+        console.error('[DashboardActions] Freshness error:', err);
+        return new Response(JSON.stringify({ success: false, error: 'Internal server error' }), {
           status: 500, headers: { 'Content-Type': 'application/json' }
         });
       }
     }
 
     // POST /dashboard/actions/progress-state/:id — Save in-flight action progress for resume
-    if (path.startsWith('/dashboard/actions/progress-state/')) {
-      const parentId = decodeURIComponent(path.split('/dashboard/actions/progress-state/')[1]);
+    if (path.startsWith(ACTION_ROUTES.PROGRESS_STATE)) {
+      const parentId = decodeURIComponent(path.split(ACTION_ROUTES.PROGRESS_STATE)[1]);
       const body = await request.json().catch(() => ({}));
       try {
         const progressKey = `page-progress:${parentId}`;
@@ -102,7 +104,8 @@ export async function handleDashboardActions(request, env, ctx) {
           headers: { 'Content-Type': 'application/json' }
         });
       } catch (err) {
-        return new Response(JSON.stringify({ success: false, error: err.message }), {
+        console.error('[DashboardActions] Progress state error:', err);
+        return new Response(JSON.stringify({ success: false, error: 'Internal server error' }), {
           status: 500, headers: { 'Content-Type': 'application/json' }
         });
       }
@@ -122,7 +125,8 @@ export async function handleDashboardActions(request, env, ctx) {
           state: state || { completed: [], startedAt: {} }
         }), { headers: { 'Content-Type': 'application/json' } });
       } catch (err) {
-        return new Response(JSON.stringify({ success: false, error: err.message }), {
+        console.error('[DashboardActions] Weekly mission GET error:', err);
+        return new Response(JSON.stringify({ success: false, error: 'Internal server error' }), {
           status: 500, headers: { 'Content-Type': 'application/json' }
         });
       }
@@ -163,15 +167,16 @@ export async function handleDashboardActions(request, env, ctx) {
           headers: { 'Content-Type': 'application/json' }
         });
       } catch (err) {
-        return new Response(JSON.stringify({ success: false, error: err.message }), {
+        console.error('[DashboardActions] Weekly mission POST error:', err);
+        return new Response(JSON.stringify({ success: false, error: 'Internal server error' }), {
           status: 500, headers: { 'Content-Type': 'application/json' }
         });
       }
     }
 
     // POST /dashboard/actions/start/:id — Start working on a recommendation
-    if (path.startsWith('/dashboard/actions/start/')) {
-      const recId = decodeURIComponent(path.split('/dashboard/actions/start/')[1]);
+    if (path.startsWith(ACTION_ROUTES.START)) {
+      const recId = decodeURIComponent(path.split(ACTION_ROUTES.START)[1]);
       const body = await request.json().catch(() => ({}));
       const actionTracker = createActionTracker(env);
       await actionTracker.trackActionTaken(recId, {
@@ -203,8 +208,8 @@ export async function handleDashboardActions(request, env, ctx) {
     }
 
     // POST /dashboard/actions/progress/:id — Add a progress note
-    if (path.startsWith('/dashboard/actions/progress/')) {
-      const recId = decodeURIComponent(path.split('/dashboard/actions/progress/')[1]);
+    if (path.startsWith(ACTION_ROUTES.PROGRESS)) {
+      const recId = decodeURIComponent(path.split(ACTION_ROUTES.PROGRESS)[1]);
       const body = await request.json().catch(() => ({}));
       if (!body.note) {
         return new Response(JSON.stringify({ error: 'Note text is required' }), {
@@ -220,8 +225,8 @@ export async function handleDashboardActions(request, env, ctx) {
 
     // POST /dashboard/actions/complete/:id — Mark recommendation as completed
     // Handles both full IDs and sub-page IDs (parentId::page-N)
-    if (path.startsWith('/dashboard/actions/complete/')) {
-      const rawId = decodeURIComponent(path.split('/dashboard/actions/complete/')[1]);
+    if (path.startsWith(ACTION_ROUTES.COMPLETE)) {
+      const rawId = decodeURIComponent(path.split(ACTION_ROUTES.COMPLETE)[1]);
       const body = await request.json().catch(() => ({}));
       const actionTracker = createActionTracker(env);
 
@@ -279,8 +284,8 @@ export async function handleDashboardActions(request, env, ctx) {
 
     // POST /dashboard/actions/dismiss/:id — Dismiss a recommendation with reason
     // Handles both full IDs and sub-page IDs (parentId::page-N)
-    if (path.startsWith('/dashboard/actions/dismiss/')) {
-      const rawId = decodeURIComponent(path.split('/dashboard/actions/dismiss/')[1]);
+    if (path.startsWith(ACTION_ROUTES.DISMISS)) {
+      const rawId = decodeURIComponent(path.split(ACTION_ROUTES.DISMISS)[1]);
       const body = await request.json().catch(() => ({}));
       const actionTracker = createActionTracker(env);
 
@@ -318,8 +323,8 @@ export async function handleDashboardActions(request, env, ctx) {
     }
 
     // GET /dashboard/actions/lifecycle/:id — Get full lifecycle for a recommendation
-    if (request.method === 'GET' && path.startsWith('/dashboard/actions/lifecycle/')) {
-      const recId = decodeURIComponent(path.split('/dashboard/actions/lifecycle/')[1]);
+    if (request.method === 'GET' && path.startsWith(ACTION_ROUTES.LIFECYCLE)) {
+      const recId = decodeURIComponent(path.split(ACTION_ROUTES.LIFECYCLE)[1]);
       const actionTracker = createActionTracker(env);
       const lifecycle = await actionTracker.getRecommendationWithLifecycle(recId);
       if (!lifecycle) {
@@ -340,8 +345,8 @@ export async function handleDashboardActions(request, env, ctx) {
     }
 
     // GET /dashboard/actions/timeline/:id — Get timeline events
-    if (request.method === 'GET' && path.startsWith('/dashboard/actions/timeline/')) {
-      const recId = decodeURIComponent(path.split('/dashboard/actions/timeline/')[1]);
+    if (request.method === 'GET' && path.startsWith(ACTION_ROUTES.TIMELINE)) {
+      const recId = decodeURIComponent(path.split(ACTION_ROUTES.TIMELINE)[1]);
       const actionTracker = createActionTracker(env);
 
       // Get the recommendation
@@ -514,7 +519,7 @@ export async function handleDashboardActions(request, env, ctx) {
         }), { headers: { 'Content-Type': 'application/json' } });
       } catch (error) {
         console.error('[PageSpeedTest] Error:', error);
-        return new Response(JSON.stringify({ success: false, error: error.message }), {
+        return new Response(JSON.stringify({ success: false, error: 'PageSpeed test failed' }), {
           status: 500, headers: { 'Content-Type': 'application/json' }
         });
       }
@@ -528,7 +533,7 @@ export async function handleDashboardActions(request, env, ctx) {
           headers: { 'Content-Type': 'application/json' }
         });
       } catch (error) {
-        return new Response(JSON.stringify({ success: false, error: error.message }), {
+        return new Response(JSON.stringify({ success: false, error: 'Failed to load PageSpeed history' }), {
           status: 500, headers: { 'Content-Type': 'application/json' }
         });
       }
@@ -555,7 +560,7 @@ export async function handleDashboardActions(request, env, ctx) {
           highValueCount: result.highValueQueries?.length || 0
         }), { headers: { 'Content-Type': 'application/json' } });
       } catch (error) {
-        return new Response(JSON.stringify({ success: false, error: error.message }), {
+        return new Response(JSON.stringify({ success: false, error: 'Intent classification failed' }), {
           status: 500, headers: { 'Content-Type': 'application/json' }
         });
       }
@@ -609,7 +614,7 @@ export async function handleDashboardActions(request, env, ctx) {
         console.error('[DashboardCrawl] Error:', error);
         return new Response(JSON.stringify({
           success: false,
-          error: error.message
+          error: 'Content crawl failed'
         }), { status: 500, headers: { 'Content-Type': 'application/json' } });
       }
     }
@@ -667,7 +672,7 @@ export async function handleDashboardActions(request, env, ctx) {
         console.error('[DashboardTrigger] Error:', error);
         return new Response(JSON.stringify({
           success: false,
-          error: error.message
+          error: 'Analysis trigger failed'
         }), { status: 500, headers: { 'Content-Type': 'application/json' } });
       }
     }
@@ -713,7 +718,7 @@ export async function handleDashboardActions(request, env, ctx) {
         console.error('[DashboardRefresh] Error:', error);
         return new Response(JSON.stringify({
           success: false,
-          error: error.message
+          error: 'Data refresh failed'
         }), { status: 500, headers: { 'Content-Type': 'application/json' } });
       }
     }
@@ -847,7 +852,7 @@ export async function handleDashboardActions(request, env, ctx) {
         console.error('[DashboardReset] Error:', error);
         return new Response(JSON.stringify({
           success: false,
-          error: error.message
+          error: 'Reset failed'
         }), { status: 500, headers: { 'Content-Type': 'application/json' } });
       }
     }
@@ -984,7 +989,7 @@ export async function handleDashboardActions(request, env, ctx) {
         }
       } catch (error) {
         console.error('[AI-Engine] Error on ' + path + ':', error);
-        return jsonResp({ success: false, error: error.message }, 500);
+        return jsonResp({ success: false, error: 'AI engine request failed' }, 500);
       }
     }
 
@@ -994,17 +999,17 @@ export async function handleDashboardActions(request, env, ctx) {
     });
   } catch (error) {
     console.error('[DashboardActions] Error:', error);
-    return new Response(JSON.stringify({ error: error.message }), {
+    return new Response(JSON.stringify({ error: 'Internal server error' }), {
       status: 500,
       headers: { 'Content-Type': 'application/json' }
     });
   }
 }
 
-/** Server-side week key (Monday-anchored, matches client _getWeekKey) */
+/** Server-side week key (Monday-anchored, UTC-based for consistency in CF Workers) */
 function _getWeekKeyServer() {
   const now = new Date();
-  const dayOfWeek = now.getDay();
+  const dayOfWeek = now.getUTCDay();
   const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
   const monday = new Date(now.getTime() + mondayOffset * TTL_MS.ONE_DAY);
   return 'wm-week-' + monday.toISOString().split('T')[0];

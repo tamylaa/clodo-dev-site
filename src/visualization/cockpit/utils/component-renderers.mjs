@@ -3,6 +3,7 @@
  */
 
 import { esc, truncate } from './escaping.mjs';
+import { t } from '../../../i18n/index.mjs';
 
 /**
  * Enhanced KPI Card component with delta arrows, sparklines, milestones, and action links.
@@ -186,7 +187,7 @@ export function renderWeeklyMissionCard(opts) {
     return `
     <section class="weekly-mission weekly-mission-complete">
       <div class="wm-header">
-        <span class="wm-badge wm-badge-complete">Week complete</span>
+        <span class="wm-badge wm-badge-complete">${t('component.weekComplete')}</span>
       </div>
       <div class="wm-body">
         <p class="wm-complete-message">${weekCompleted} tasks completed this week. Estimated impact: +${totalImpactLow}–${totalImpactHigh} additional clicks recovering over the next 2–4 weeks.</p>
@@ -204,13 +205,19 @@ export function renderWeeklyMissionCard(opts) {
   const impactBase = Math.round(task.estimatedImpact || 0);
   const impactLow = Math.max(1, Math.round(impactBase * 0.7));
   const impactHigh = Math.round(impactBase * 1.3);
-  const impactStr = impactBase > 0 ? `+${impactLow}–${impactHigh} clicks` : 'Improved visibility';
+  const impactStr = impactBase > 0 ? `+${impactLow}–${impactHigh} clicks` : t('component.improvedVisibility');
 
-  // Confidence label
+  // Confidence label — use computed score when available
   const confidence = task.confidence || (task.dataSource === 'computed' ? 'High' : 'Moderate');
-  const confidenceLabel = typeof confidence === 'string'
-    ? confidence.charAt(0).toUpperCase() + confidence.slice(1) + ' confidence'
-    : confidence >= 0.7 ? 'High confidence' : confidence >= 0.4 ? 'Moderate confidence' : 'Exploratory';
+  const confidenceLabel = task.confidenceLabel
+    ? task.confidenceLabel + ' ' + t('insight.confidence.high').split(' ')[1]
+    : typeof confidence === 'string'
+      ? t(`insight.confidence.${confidence.toLowerCase()}`)
+      : confidence >= 0.7 ? t('insight.confidence.high') : confidence >= 0.4 ? t('insight.confidence.moderate') : t('insight.confidence.exploratory');
+
+  // Confidence badge class
+  const confClass = (task.confidenceLabel || '').toLowerCase();
+  const confBadgeClass = confClass === 'high' ? 'wm-conf-high' : confClass === 'moderate' ? 'wm-conf-mod' : confClass === 'low' ? 'wm-conf-low' : 'wm-conf-exp';
 
   // Build step list from task actions
   const steps = (task.actions || []).map((a, i) =>
@@ -242,18 +249,30 @@ export function renderWeeklyMissionCard(opts) {
         <div class="wm-meta">
           <span class="wm-meta-item" title="Estimated time">⏱ ${effortTime}</span>
           <span class="wm-meta-item" title="Estimated impact">📈 Estimated ${impactStr}</span>
-          <span class="wm-meta-item" title="${esc(confidenceLabel)}">${confidence === 'High' || confidence >= 0.7 ? '🎯' : '🔍'} ${confidenceLabel}</span>
+          <span class="wm-meta-item ${confBadgeClass}" title="${esc(confidenceLabel)}${task.confidenceScore ? ' (' + task.confidenceScore + '/100)' : ''}">${confClass === 'high' || confidence === 'High' || confidence >= 0.7 ? '🎯' : '🔍'} ${confidenceLabel}</span>
         </div>
-        <button class="wm-start-btn" onclick="expandWeeklyMission('${esc(task.id)}')" id="wm-start-${esc(task.id)}">Start this task</button>
+        <button class="wm-start-btn" onclick="expandWeeklyMission('${esc(task.id)}')" id="wm-start-${esc(task.id)}">${t('component.startThisTask')}</button>
       </div>
       <!-- Inline expansion (hidden by default, shown on Start click) -->
       <div class="wm-expansion" id="wm-expand-${esc(task.id)}" style="display:none;">
         <div class="wm-expansion-inner">
           <p class="wm-why">${esc(task.why || '')}</p>
-          ${pages ? `<div class="wm-pages"><strong>Pages affected:</strong> ${pages}</div>` : ''}
+          ${task.evidence ? `<div class="wm-evidence"><span class="wm-evidence-icon">📊</span> <span class="wm-evidence-text">${esc(task.evidence)}</span></div>` : ''}
+          ${pages ? `<div class="wm-pages"><strong>${t('component.pagesAffected')}</strong> ${pages}</div>` : ''}
+          ${(() => {
+            const topPage = (task.pageDetails || [])[0];
+            if (!topPage?.problem) return '';
+            return `<div class="wm-diagnosis"><span class="wm-diagnosis-icon">🔬</span> <strong>${t('component.topPageDiagnosis')}</strong> ${esc(topPage.problem)}</div>`;
+          })()}
+          ${task.whatDoneLooksLike ? `<div class="wm-done-looks-like"><span class="wm-done-icon">🏁</span> <strong>${t('component.doneMeans')}</strong> ${esc(task.whatDoneLooksLike)}</div>` : ''}
           ${reversibilityHTML}
           ${steps ? `<ol class="wm-steps">${steps}</ol>` : ''}
-          <button class="wm-complete-btn" onclick="completeWeeklyMission('${esc(task.id)}')">Mark complete ✓</button>
+          <div class="wm-actions">
+            <button class="wm-complete-btn" onclick="completeWeeklyMission('${esc(task.id)}')">${t('component.markComplete')}</button>
+            <div class="wm-secondary-actions">
+              <button class="wm-share-btn" onclick="event.stopPropagation(); shareTask('${esc(task.id)}')" title="${t('share.button.shareTask')}" aria-label="${t('share.button.shareTask')}">📤 ${t('share.button.share')}</button>
+            </div>
+          </div>
         </div>
       </div>
     </section>`;
@@ -261,15 +280,15 @@ export function renderWeeklyMissionCard(opts) {
 
 /** Convert effort strings to human-friendly format */
 function _humanizeEffort(effortTime) {
-  if (!effortTime) return 'About 30 minutes';
+  if (!effortTime) return t('effort.about30min');
   const str = String(effortTime).toLowerCase();
-  if (str.includes('15') || str.includes('quick')) return 'About 15 minutes';
-  if (str.includes('30')) return 'About 30 minutes';
-  if (str.includes('1') && str.includes('hour')) return 'About an hour';
-  if (str.includes('2') && str.includes('hour')) return 'About 2 hours';
-  if (str.includes('60') || str.includes('1h')) return 'About an hour';
-  if (str.includes('day') || str.includes('week') || str.includes('month')) return 'Multi-session task';
-  return `About ${effortTime}`;
+  if (str.includes('15') || str.includes('quick')) return t('effort.about15min');
+  if (str.includes('30')) return t('effort.about30min');
+  if (str.includes('1') && str.includes('hour')) return t('effort.aboutAnHour');
+  if (str.includes('2') && str.includes('hour')) return t('effort.about2Hours');
+  if (str.includes('60') || str.includes('1h')) return t('effort.aboutAnHour');
+  if (str.includes('day') || str.includes('week') || str.includes('month')) return t('effort.multiSession');
+  return t('effort.default', { time: effortTime });
 }
 
 export function renderPriorityCard(p, index, compressed = false) {
@@ -296,7 +315,10 @@ export function renderPriorityCard(p, index, compressed = false) {
       <div class="pc-rank">#${index + 1}</div>
       <div class="pc-outcome">${projectedOutcome}</div>
       <div class="pc-title">${esc(truncate(p.title, 50))}</div>
-      <div class="pc-arrow">Start this now →</div>
+      <div class="pc-compressed-actions">
+        <span class="pc-arrow">${t('component.startNow')}</span>
+        <button class="pc-share-mini" onclick="event.stopPropagation(); shareTask('${esc(p.id)}')" title="${t('share.button.share')}" aria-label="${t('share.button.shareTask')}">📤</button>
+      </div>
     </div>`;
   }
 
@@ -304,10 +326,10 @@ export function renderPriorityCard(p, index, compressed = false) {
   const effortIcon = p.effort === 'low' ? '⚡' : p.effort === 'medium' ? '🔧' : '🏗️';
   const impactLabel =
     p.estimatedImpact >= 3
-      ? 'High impact'
+      ? t('component.highImpact')
       : p.estimatedImpact >= 2
-      ? 'Medium impact'
-      : 'Low impact';
+      ? t('component.mediumImpact')
+      : t('component.lowImpact');
   const intentIcons = { transactional: '💰', commercial: '🛒', informational: 'ℹ️', navigational: '🧭' };
   const intentLabels = {
     transactional: 'Decision stage',
@@ -341,45 +363,22 @@ export function renderPriorityCard(p, index, compressed = false) {
           <span class="pc-badge pc-impact">${impactLabel}</span>
           <span class="pc-badge pc-effort">${effortIcon} ${esc(p.effortTime)}</span>
           ${p.pageCount > 0 ? `<span class="pc-badge pc-pages">${p.pageCount} page${p.pageCount !== 1 ? 's' : ''}</span>` : ''}
-          ${p.businessValueScore >= 7 ? '<span class="pc-badge pc-bv">💎 Revenue-critical</span>' : ''}
-          ${p.confidence ? `<span class="pc-badge pc-confidence">${p.confidence} confidence</span>` : ''}
-          ${p.dataSource === 'computed' ? '<span class="pc-badge pc-source">📊 Data-driven</span>' : p.dataSource === 'ai-engine' ? '<span class="pc-badge pc-source">🤖 AI analysis</span>' : ''}
+          ${p.businessValueScore >= 7 ? `<span class="pc-badge pc-bv">${t('component.revenueCritical')}</span>` : ''}
+          ${p.confidenceLabel ? `<span class="pc-badge pc-confidence pc-conf-${p.confidenceLabel.toLowerCase()}">${p.confidenceLabel} (${p.confidence})</span>` : p.confidence ? `<span class="pc-badge pc-confidence">${p.confidence} confidence</span>` : ''}
+          ${p.dataSource === 'computed' ? `<span class="pc-badge pc-source">${t('component.dataDriven')}</span>` : p.dataSource === 'ai-engine' ? `<span class="pc-badge pc-source">${t('component.aiAnalysis')}</span>` : ''}
         </div>
         ${p.reversibility ? `<div class="pc-reversibility">${esc(p.reversibility)}</div>` : ''}
       </div>
-      <button class="pc-start" onclick="startPriority('${esc(p.id)}')">Start →</button>
+      <div class="pc-actions">
+        <button class="pc-start" onclick="startPriority('${esc(p.id)}')">Start \u2192</button>
+        <div class="pc-secondary-actions">
+          <button class="pc-share" onclick="event.stopPropagation(); shareTask('${esc(p.id)}')" title="${t('share.button.shareTask')}" aria-label="${t('share.button.shareTask')}">\ud83d\udcE4</button>
+        </div>
+      </div>
     </div>`;
 }
 
-export function renderExploreRow(p, index) {
-  const severityDot =
-    p.severity === 'critical'
-      ? '🔴'
-      : p.severity === 'high'
-      ? '🟠'
-      : p.severity === 'medium'
-      ? '🟡'
-      : '🟢';
-  const statusLabel =
-    p.status === 'completed'
-      ? '\u2705'
-      : p.status === 'acted'
-      ? '\ud83d\udfe6'
-      : p.status === 'dismissed'
-      ? '\u274c'
-      : '';
-  return `
-    <div class="explore-row" data-severity="${p.severity}" data-status="${p.status || 'not-started'}" data-id="${esc(p.id)}">
-      <span class="er-dot">${severityDot}</span>
-      <span class="er-title">${esc(p.title)}</span>
-      <span class="er-status">${statusLabel}</span>
-      <span class="er-pages">${p.pageCount > 0 ? p.pageCount + ' pages' : ''}</span>
-      <span class="er-effort">${esc(p.effortTime)}</span>
-      <button class="er-start" onclick="startPriority('${esc(p.id)}')">Start →</button>
-    </div>`;
-}
-
-export function renderMissionCard(p, index) {
+export function renderMissionCard(p, index, shareMetadata = null) {
   const severityClass =
     p.severity === 'critical'
       ? 'sev-critical'
@@ -398,6 +397,28 @@ export function renderMissionCard(p, index) {
   // Determine if there's expandable content
   const hasExpandable = p.why || p.confidence || p.whatDoneLooksLike || p.reversibility;
 
+  // Show affected page URLs for specificity (up to 5)
+  const pageDetails = p.pageDetails || [];
+  const pagePills = pageDetails.length > 0 && pageDetails.length <= 5
+    ? pageDetails.map(pd => {
+      const label = pd.path || pd.url?.replace(/^https?:\/\/[^/]+/, '') || '';
+      const kwCount = pd.keywords?.length || 0;
+      const kwLabel = kwCount > 0 ? kwCount + ' kw' : '';
+      const impLabel = pd.impressions ? pd.impressions + ' imp' : '';
+      const detail = [kwLabel, impLabel].filter(Boolean).join(', ');
+      return `<span class="mc-page-pill" title="${esc(pd.url || label)}">${esc(label)}${detail ? ' <small>(' + detail + ')</small>' : ''}</span>`;
+    }).join('')
+    : '';
+  const pagePillsHTML = pagePills
+    ? `<div class="mc-affected-pages"><span class="mc-pages-label">Affected pages:</span><div class="mc-pages-list">${pagePills}</div></div>`
+    : '';
+
+  // Show projected clicks total if available
+  const projectedTotal = p.totalProjectedClicks || pageDetails.reduce((s, pd) => s + (pd.projectedClicks || 0), 0);
+  const projectedHTML = projectedTotal > 0
+    ? `<div class="mc-projected"><span class="mc-projected-icon">📈</span> ~${projectedTotal} potential clicks/month <small>(based on industry avg CTR)</small></div>`
+    : '';
+
   return `
     <div class="mission-card ${severityClass}" data-priority-id="${esc(p.id)}" data-status="${p.status || 'ready'}">
       <div class="mc-header">
@@ -408,20 +429,25 @@ export function renderMissionCard(p, index) {
         <span class="mc-sev-pill mc-sev-${p.severity || 'low'}">${sevLabel}</span>
         <span class="mc-meta-item">⏱️ ${esc(p.effortTime)}</span>
         ${p.pageCount > 0 ? `<span class="mc-meta-item">📄 ${p.pageCount} pages</span>` : ''}
-        ${p.dataSource === 'computed' ? '<span class="mc-meta-item">📊 Data-driven</span>' : p.dataSource === 'ai-engine' ? '<span class="mc-meta-item">🤖 AI analysis</span>' : ''}
+          ${p.dataSource === 'computed' ? `<span class="mc-meta-item">${t('component.dataDriven')}</span>` : p.dataSource === 'ai-engine' ? `<span class="mc-meta-item">${t('component.aiAnalysis')}</span>` : ''}
       </div>
       ${hasExpandable ? `
       <details class="mc-expand">
-        <summary class="mc-expand-toggle">Why this matters <span class="mc-expand-chevron">▾</span></summary>
+        <summary class="mc-expand-toggle">${t('component.whyMatters')} <span class="mc-expand-chevron">▾</span></summary>
         <div class="mc-expand-body">
           ${p.why ? `<p class="mc-why">${esc(p.why)}</p>` : ''}
-          ${p.confidence ? `<div class="mc-detail"><span class="mc-detail-icon">🎯</span><span class="mc-detail-text">${p.confidence} confidence</span></div>` : ''}
+          ${p.confidenceLabel ? `<div class="mc-detail"><span class="mc-detail-icon">🎯</span><span class="mc-detail-text">${p.confidenceLabel} confidence (${p.confidence})</span></div>` : p.confidence ? `<div class="mc-detail"><span class="mc-detail-icon">🎯</span><span class="mc-detail-text">${p.confidence} confidence</span></div>` : ''}
+          ${p.evidence ? `<div class="mc-evidence"><span class="mc-detail-icon">📊</span><span class="mc-detail-text">${esc(p.evidence)}</span></div>` : ''}
           ${p.whatDoneLooksLike ? `<div class="mc-done-looks-like"><span class="mc-done-icon">🏁</span><span class="mc-done-text">${esc(p.whatDoneLooksLike)}</span></div>` : ''}
           ${p.reversibility ? `<div class="mc-reversibility">${esc(p.reversibility)}</div>` : ''}
         </div>
       </details>` : ''}
-      ${exploreLink}
-      <button class="mc-start" onclick="startPriority('${esc(p.id)}')">Start →</button>
+      <div class="mc-actions">
+        <button class="mc-start" onclick="startPriority('${esc(p.id)}')">Start \u2192</button>
+        <div class="mc-secondary-actions">
+          <button class="mc-share" onclick="event.stopPropagation(); shareTask('${esc(p.id)}')" title="${t('share.button.shareTask')}" aria-label="${t('share.button.shareTask')}">\ud83d\udcE4 ${t('share.button.share')}</button>
+        </div>
+      </div>
     </div>`;
 }
 

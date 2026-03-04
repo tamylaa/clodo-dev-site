@@ -249,3 +249,19 @@ export const PAGE_AUDIT = Object.freeze({
   CONCURRENCY:     2,
   MAX_PAGESPEED:  10,
 });
+
+// ── Action Routes — Canonical API paths for action endpoints ─────────
+
+const _ACTION_BASE = '/dashboard/actions';
+
+export const ACTION_ROUTES = Object.freeze({
+  BASE:           _ACTION_BASE,
+  START:          `${_ACTION_BASE}/start/`,
+  COMPLETE:       `${_ACTION_BASE}/complete/`,
+  DISMISS:        `${_ACTION_BASE}/dismiss/`,
+  PROGRESS:       `${_ACTION_BASE}/progress/`,
+  PROGRESS_STATE: `${_ACTION_BASE}/progress-state/`,
+  LIFECYCLE:      `${_ACTION_BASE}/lifecycle/`,
+  TIMELINE:       `${_ACTION_BASE}/timeline/`,
+  SUMMARY:        `${_ACTION_BASE}/summary`,
+});

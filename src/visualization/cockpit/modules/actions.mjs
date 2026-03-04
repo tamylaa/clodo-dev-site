@@ -3,40 +3,98 @@
  * Complex priority flow logic, page rendering, step state management
  */
 
+import { t } from '../../../i18n/index.mjs';
+import {
+  SHARE_ROUTES, SHARE_ROLES, SHARE_EXPIRY,
+  SHARE_CONTEXT_SCHEMA, SHARE_CONTEXT_TYPE,
+  TASK_PHASES, LIFECYCLE_PHASE_MAP,
+} from '../../../sharing/share-constants.mjs';
+
 export function getActionsModule() {
+  // Inject i18n strings + constants into client-side JS at render time
+  const i18nShareStrings = JSON.stringify({
+    gathering:       t('share.toast.gathering'),
+    contextCopied:   t('share.toast.contextCopied'),
+    linkCopied:      t('share.toast.linkCopied'),
+    copyFailed:      t('share.toast.copyFailed'),
+    createFailed:    t('share.toast.createFailed'),
+    couldNotCreate:  t('share.toast.couldNotCreate'),
+    taskNotFound:    t('share.toast.taskNotFound'),
+    shareOutcome:    t('share.button.shareOutcome'),
+    emailSent:       t('share.toast.emailSent'),
+    emailFailed:     t('share.toast.emailFailed'),
+    downloadStarted: t('share.toast.downloadStarted'),
+  });
+
+  const i18nChannelStrings = JSON.stringify({
+    copyLink:         t('share.channel.copyLink'),
+    email:            t('share.channel.email'),
+    whatsapp:         t('share.channel.whatsapp'),
+    slack:            t('share.channel.slack'),
+    download:         t('share.channel.download'),
+    menuTitle:        t('share.channel.menuTitle'),
+    emailPlaceholder: t('share.channel.emailPlaceholder'),
+    sendEmail:        t('share.channel.sendEmail'),
+    emailSubject:     t('share.channel.emailSubject'),
+  });
+
   return `
   // ══════════════════════════════════════════════════════════════
-  // ACTION STRING CATALOG (i18n-ready: swap this object for locale)
+  // ACTION STRING CATALOG (wired to server-side i18n catalog)
   // ══════════════════════════════════════════════════════════════
   var ACTION_STRINGS = {
-    priorityNotFound:      'Priority not found',
-    whyThisMatters:        'Why this matters:',
-    defOfDone:             '\\ud83c\\udfc1 Definition of Done',
-    outcomeDefault:        'Complete this task to improve your search visibility and drive more organic traffic.',
-    pageSaveFailed:        '\\u26a0\\ufe0f Page completion may not have been saved \\u2014 check your connection',
-    completionNotRecorded: '\\u26a0\\ufe0f Completion may not have been recorded \\u2014 please check and retry',
-    noSimilarPages:        'No similar pages found',
-    startingSimilar:       'Starting next similar task\\u2026',
-    completionSubtitle:    'Task completed successfully',
-    expectedImpact:        'Expected impact',
-    timelineTitle:         'Impact tracking timeline',
-    stepNow:               'Now',
-    stepNowDesc:           'Baseline captured',
-    step7d:                '7 days',
-    step7dDesc:            'Early signals',
-    step14d:               '14 days',
-    step14dDesc:           'Trend emerges',
-    step28d:               '28 days',
-    step28dDesc:           'Full measurement',
-    resultsMeta:           'Results will appear in your <strong>Pulse</strong> tab and <strong>Impact Ledger</strong>.',
-    continueBtn:           'Continue',
-    allPagesNote:          'All pages processed from cockpit',
-    copied:                '\\u2713 Copied',
+    priorityNotFound:      '${t('action.error.notFound') || 'Priority not found'}',
+    whyThisMatters:        '${t('action.whyMatters')}',
+    defOfDone:             '\\ud83c\\udfc1 ${t('action.definitionOfDone') || 'Definition of Done'}',
+    outcomeDefault:        '${t('action.outcomeDefault') || 'Complete this task to improve your search visibility and drive more organic traffic.'}',
+    pageSaveFailed:        '\\u26a0\\ufe0f ${t('action.error.pageSaveFailed') || 'Page completion may not have been saved \\u2014 check your connection'}',
+    completionNotRecorded: '\\u26a0\\ufe0f ${t('action.error.completionNotRecorded') || 'Completion may not have been recorded \\u2014 please check and retry'}',
+    noSimilarPages:        '${t('action.noSimilarPages') || 'No similar pages found'}',
+    startingSimilar:       '${t('action.startingSimilar') || 'Starting next similar task\\u2026'}',
+    completionSubtitle:    '${t('action.completion.subtitle')}',
+    expectedImpact:        '${t('action.completion.expectedImpact')}',
+    timelineTitle:         '${t('action.completion.timelineTitle')}',
+    stepNow:               '${t('action.completion.step.now')}',
+    stepNowDesc:           '${t('action.completion.step.nowDesc')}',
+    step7d:                '${t('action.completion.step.7d') || '7 days'}',
+    step7dDesc:            '${t('action.completion.step.7dDesc') || 'Early signals'}',
+    step14d:               '${t('action.completion.step.14d') || '14 days'}',
+    step14dDesc:           '${t('action.completion.step.14dDesc') || 'Trend emerges'}',
+    step28d:               '${t('action.completion.step.28d') || '28 days'}',
+    step28dDesc:           '${t('action.completion.step.28dDesc') || 'Full measurement'}',
+    resultsMeta:           '${t('action.completion.resultsMeta') || 'Results will appear in your <strong>Pulse</strong> tab and <strong>Impact Ledger</strong>.'}',
+    continueBtn:           '${t('common.done') || 'Continue'}',
+    allPagesNote:          '${t('action.allPagesNote') || 'All pages processed from cockpit'}',
+    copied:                '${t('common.copied')}',
   };
+
+  // Share system i18n strings (injected from server-side catalog)
+  var SHARE_STRINGS = ${i18nShareStrings};
+  var CHANNEL_STRINGS = ${i18nChannelStrings};
+
+  // Constants injected from share-constants.mjs (single source of truth)
+  var SHARE_API_PATH = '${SHARE_ROUTES.API}';
+  var SHARE_DEFAULT_ROLE = '${SHARE_ROLES.VIEWER}';
+  var SHARE_DEFAULT_EXPIRY = ${SHARE_EXPIRY.SHORT};
+  var SHARE_SCHEMA_VER = '${SHARE_CONTEXT_SCHEMA}';
+  var SHARE_CTX_TYPE = '${SHARE_CONTEXT_TYPE}';
+  var LIFECYCLE_PHASES = ${JSON.stringify(LIFECYCLE_PHASE_MAP)};
 
   // ══════════════════════════════════════════════════════════════
   // PRIORITY → ACTION FLOW (with resume + co-pilot rewrites)
   // ══════════════════════════════════════════════════════════════
+
+  // ── Share-aware API path rewriter ────────────────────────────
+  // In shared views where role allows mark_done, rewrite
+  // /dashboard/actions/complete/... → /s/{token}/actions/{id}/done
+  var _isShareCollab = D.authContext && D.authContext.isSharedView
+    && D.authContext.shareToken
+    && (D.authContext.shareRole === 'collaborator' || D.authContext.shareRole === 'contributor');
+
+  function shareActionPath(actionId) {
+    if (!_isShareCollab) return null;
+    return '/s/' + encodeURIComponent(D.authContext.shareToken) + '/actions/' + encodeURIComponent(actionId) + '/done';
+  }
 
   var contentRewrites = D.contentRewrites || {};
   var rewritesByUrl = {};
@@ -257,7 +315,9 @@ export function getActionsModule() {
         const q = typeof kw === 'string' ? kw : kw.query || '';
         const pos = typeof kw === 'object' && kw.position ? ' pos ' + kw.position.toFixed(1) : '';
         const imp = typeof kw === 'object' && kw.impressions ? ' · ' + kw.impressions + ' imp' : '';
-        kwHTML += '<span class="apc-keyword-pill">' + window.escH(q) + '<small class="apc-keyword-detail">' + pos + imp + '</small></span>';
+        const ctrVal = typeof kw === 'object' && typeof kw.ctr === 'number' ? ' · ' + (kw.ctr * 100).toFixed(1) + '% CTR' : '';
+        const expCtr = typeof kw === 'object' && kw.expectedCTR ? ' (ind. avg ~' + (kw.expectedCTR * 100).toFixed(0) + '%)' : '';
+        kwHTML += '<span class="apc-keyword-pill">' + window.escH(q) + '<small class="apc-keyword-detail">' + pos + imp + ctrVal + expCtr + '</small></span>';
       });
       if (kws.length > kwLimit) {
         kwHTML += '<details class="apc-kw-more"><summary class="apc-kw-toggle">+' + (kws.length - kwLimit) + ' more</summary><div class="apc-kw-expanded">';
@@ -265,7 +325,8 @@ export function getActionsModule() {
           const q = typeof kw === 'string' ? kw : kw.query || '';
           const pos = typeof kw === 'object' && kw.position ? ' pos ' + kw.position.toFixed(1) : '';
           const imp = typeof kw === 'object' && kw.impressions ? ' · ' + kw.impressions + ' imp' : '';
-          kwHTML += '<span class="apc-keyword-pill">' + window.escH(q) + '<small class="apc-keyword-detail">' + pos + imp + '</small></span>';
+          const ctrVal = typeof kw === 'object' && typeof kw.ctr === 'number' ? ' · ' + (kw.ctr * 100).toFixed(1) + '% CTR' : '';
+          kwHTML += '<span class="apc-keyword-pill">' + window.escH(q) + '<small class="apc-keyword-detail">' + pos + imp + ctrVal + '</small></span>';
         });
         if (kws.length > 12) kwHTML += '<span class="apc-keywords-overflow">+' + (kws.length - 12) + ' more</span>';
         kwHTML += '</div></details>';
@@ -277,12 +338,60 @@ export function getActionsModule() {
     var pos = parseFloat(page.position);
     var imp = parseInt(page.impressions);
     var clk = parseInt(page.clicks);
+    var ctrVal = typeof page.ctr === 'number' ? page.ctr : (imp > 0 ? (clk / imp) : 0);
+    var ctrBench = parseFloat(page.ctrBenchmark);
     if (pos || imp || !isNaN(clk)) {
       metricsHTML = '<div class="apc-metrics-row">';
-      if (pos) metricsHTML += '<span>Position ' + pos.toFixed(1) + '</span>';
-      if (imp) metricsHTML += '<span>' + imp.toLocaleString() + ' impressions</span>';
-      if (!isNaN(clk)) metricsHTML += '<span>' + clk + ' clicks</span>';
+      if (pos) metricsHTML += '<span class="apc-metric"><strong>Position</strong> ' + pos.toFixed(1) + '</span>';
+      if (imp) metricsHTML += '<span class="apc-metric"><strong>Impressions</strong> ' + imp.toLocaleString() + '</span>';
+      if (!isNaN(clk)) metricsHTML += '<span class="apc-metric"><strong>Clicks</strong> ' + clk + '</span>';
+      metricsHTML += '<span class="apc-metric"><strong>CTR</strong> ' + (ctrVal * 100).toFixed(1) + '%</span>';
       metricsHTML += '</div>';
+    }
+
+    // CTR benchmark comparison bar
+    var benchHTML = '';
+    if (ctrBench > 0 && pos) {
+      var benchPct = (ctrBench * 100).toFixed(1);
+      var actualPct = (ctrVal * 100).toFixed(1);
+      var gapClicks = page.projectedClicks || Math.round(imp * ctrBench);
+      benchHTML = '<div class="apc-ctr-bench">';
+      benchHTML += '<div class="apc-bench-header">';
+      benchHTML += '<span class="apc-bench-label">CTR gap at position ' + Math.round(pos) + '</span>';
+      benchHTML += '<span class="apc-bench-impact">~' + gapClicks + ' potential clicks/mo <small>(industry avg estimate)</small></span>';
+      benchHTML += '</div>';
+      benchHTML += '<div class="apc-bench-bar-track">';
+      benchHTML += '<div class="apc-bench-bar-expected" style="width:' + Math.min(benchPct * 3, 100) + '%"></div>';
+      benchHTML += '<div class="apc-bench-bar-actual" style="width:' + Math.min(actualPct * 3, 100) + '%"></div>';
+      benchHTML += '</div>';
+      benchHTML += '<div class="apc-bench-legend">';
+      benchHTML += '<span class="apc-bench-you">Your CTR: ' + actualPct + '%</span>';
+      benchHTML += '<span class="apc-bench-avg">Industry avg at pos ' + Math.round(pos) + ': ~' + benchPct + '%</span>';
+      benchHTML += '</div>';
+      benchHTML += '</div>';
+    }
+
+    // SERP preview mockup — show what searchers actually see in Google
+    var serpHTML = '';
+    var serpTitle = page.currentTitle || page.suggestedTitle || path;
+    var serpDesc = page.currentDescription || page.suggestedDescription || '';
+    var serpUrl = url || path;
+    if (serpTitle) {
+      serpHTML = '<div class="apc-serp-preview">';
+      serpHTML += '<div class="apc-serp-label">What searchers see in Google</div>';
+      serpHTML += '<div class="apc-serp-result">';
+      serpHTML += '<div class="apc-serp-breadcrumb">' + window.escH(serpUrl.replace(/^https?:\\/\\//, '').replace(/\\/$/, '')) + '</div>';
+      serpHTML += '<div class="apc-serp-title">' + window.escH(serpTitle.length > 60 ? serpTitle.substring(0, 57) + '...' : serpTitle) + '</div>';
+      if (serpDesc) {
+        serpHTML += '<div class="apc-serp-desc">' + window.escH(serpDesc.length > 160 ? serpDesc.substring(0, 157) + '...' : serpDesc) + '</div>';
+      } else {
+        serpHTML += '<div class="apc-serp-desc apc-serp-missing">No meta description — Google generates this automatically from page content</div>';
+      }
+      serpHTML += '</div>';
+      if (!page.currentTitle) {
+        serpHTML += '<div class="apc-serp-note">⚠ Title not scanned yet — click "🔍 Scan My Pages" to see your actual Google snippet</div>';
+      }
+      serpHTML += '</div>';
     }
 
     var urlHTML;
@@ -294,7 +403,9 @@ export function getActionsModule() {
 
     return '<div class="apc-url">' + urlHTML + ' <span class="apc-page-counter">Page ' + (idx + 1) + ' of ' + total + '</span></div>'
       + metricsHTML
+      + benchHTML
       + (problem ? '<div class="apc-problem">' + window.escH(problem) + '</div>' : '')
+      + serpHTML
       + kwHTML
       + compareHTML
       + '<div class="apc-steps">'
@@ -389,7 +500,9 @@ export function getActionsModule() {
     var pages = p.pageDetails || [];
 
     var subId = encodeURIComponent(p.id + '::page-' + currentPageIndex);
-    window.callAPI('POST', '/dashboard/actions/complete/' + subId, {
+    var apiPath = shareActionPath(p.id + '::page-' + currentPageIndex)
+      || '/dashboard/actions/complete/' + subId;
+    window.callAPI('POST', apiPath, {
       notes: note || 'Completed from cockpit'
     }, function(ok) {
       if (!ok) window.showToast(ACTION_STRINGS.pageSaveFailed);
@@ -491,6 +604,7 @@ export function getActionsModule() {
       '</div>' +
       '<div class="completion-actions">' +
         '<button class="btn btn-primary completion-continue-btn" onclick="this.parentElement.parentElement.parentElement.remove()">' + ACTION_STRINGS.continueBtn + '</button>' +
+        '<button class="btn btn-secondary completion-share-btn" onclick="shareTask(\\'' + window.escH(currentPriority ? currentPriority.id : '') + '\\', \\'json\\')">📤 ' + SHARE_STRINGS.shareOutcome + '</button>' +
       '</div>' +
     '</div>';
     document.body.appendChild(modal);
@@ -499,10 +613,6 @@ export function getActionsModule() {
     requestAnimationFrame(function() {
       modal.classList.add('completion-modal-visible');
     });
-    
-    setTimeout(function() {
-      if (modal.parentElement) modal.remove();
-    }, 8000);
   }
 
   function updateProgressTracker() {
@@ -549,7 +659,9 @@ export function getActionsModule() {
   function allPagesComplete() {
     var parentId = encodeURIComponent(currentPriority.id);
     var taskTitle = currentPriority.title || 'Task';
-    window.callAPI('POST', '/dashboard/actions/complete/' + parentId, {
+    var apiPath = shareActionPath(currentPriority.id)
+      || '/dashboard/actions/complete/' + parentId;
+    window.callAPI('POST', apiPath, {
       notes: ACTION_STRINGS.allPagesNote
     }, function(ok) {
       if (!ok) {
@@ -661,5 +773,451 @@ export function getActionsModule() {
     var item = ranked.find(function(p) { return p.id === taskId; });
     if (item) item.status = newStatus;
   };
+
+  // ══════════════════════════════════════════════════════════════
+  // SHARE TASK — Lifecycle-aware context capture & sharing
+  //
+  // Produces a comprehensive context envelope that captures:
+  //   1. Diagnostic: why this task was generated, evidence, data source
+  //   2. Scope: affected pages, keywords, metrics (current state)
+  //   3. Actions: step-by-step instructions, code snippets, AI rewrites
+  //   4. Progress: which pages/steps are done, in-progress state
+  //   5. Outcome: definition of done, projected impact, confidence
+  //   6. Impact: before/after metrics if completed (fetched async)
+  //   7. Context: rank, related tasks, severity relative to pipeline
+  //
+  // Available as:
+  //   shareTask(id)          → creates share link + copies URL
+  //   shareTask(id, 'json')  → copies full JSON context to clipboard
+  //   shareTask(id, 'link')  → creates share link only (no context)
+  // ══════════════════════════════════════════════════════════════
+
+  /**
+   * Build the full lifecycle context envelope for a task.
+   * This is the canonical structure for both human and machine consumption.
+   */
+  function buildTaskContext(task) {
+    // Resolve live progress for this task
+    var isCurrentTask = currentPriority && currentPriority.id === task.id;
+    var livePageIndex = isCurrentTask ? currentPageIndex : null;
+    var liveStepStates = isCurrentTask ? Object.assign({}, stepStates) : {};
+
+    // Count completed pages/steps from stepStates
+    var pages = task.pageDetails || [];
+    var completedPages = 0;
+    var totalSteps = 0;
+    var completedSteps = 0;
+    pages.forEach(function(pg, pi) {
+      var pageSteps = pg.whatToDo || [];
+      var pageDone = true;
+      pageSteps.forEach(function(_, si) {
+        totalSteps++;
+        var key = task.id + '::' + pi + '::' + si;
+        if (liveStepStates[key]) {
+          completedSteps++;
+        } else {
+          pageDone = false;
+        }
+      });
+      // A page is complete if either all steps are done or the page index has been passed
+      if (pageDone && pageSteps.length > 0) completedPages++;
+      else if (livePageIndex !== null && pi < livePageIndex) completedPages++;
+    });
+
+    // Determine lifecycle phase (using injected constant map)
+    var status = task.status || 'ready';
+    var phase = LIFECYCLE_PHASES[status] || 'ready';
+
+    // Compute progress percentage
+    var progressPct = 0;
+    if (phase === 'completed') progressPct = 100;
+    else if (pages.length > 0) progressPct = Math.round((completedPages / pages.length) * 100);
+    else if (totalSteps > 0) progressPct = Math.round((completedSteps / totalSteps) * 100);
+
+    // Build related tasks (same category or similar title)
+    var related = [];
+    var category = task.category || '';
+    ranked.forEach(function(r) {
+      if (r.id === task.id) return;
+      if (related.length >= 3) return;
+      var catMatch = category && r.category === category;
+      var titleWords = task.title ? task.title.toLowerCase().split(' ').slice(0, 3).join(' ') : '';
+      var titleMatch = titleWords && r.title && r.title.toLowerCase().indexOf(titleWords) >= 0;
+      if (catMatch || titleMatch) {
+        related.push({ id: r.id, title: r.title, severity: r.severity, status: r.status || 'ready' });
+      }
+    });
+
+    return {
+      schemaVersion: SHARE_SCHEMA_VER,
+      type: SHARE_CTX_TYPE,
+      exportedAt: new Date().toISOString(),
+
+      // ── 1. Identity & ranking ──────────────────────────────────
+      task: {
+        id: task.id,
+        title: task.title,
+        rank: task.rank || (ranked.indexOf(task) + 1),
+        totalTasks: ranked.length,
+        category: task.category || null,
+        dataSource: task.dataSource,
+        type: task.type || 'insight',
+      },
+
+      // ── 2. Diagnostic: why this exists ─────────────────────────
+      diagnostic: {
+        severity: task.severity,
+        why: task.why || '',
+        evidence: task.evidence || '',
+        confidence: task.confidence || '',
+        confidenceLabel: task.confidenceLabel || '',
+        confidenceScore: task.confidenceScore || null,
+        keywordIntent: task.keywordIntent || null,
+        businessValueScore: task.businessValueScore || null,
+      },
+
+      // ── 3. Lifecycle state ─────────────────────────────────────
+      lifecycle: {
+        phase: phase,
+        progress: {
+          percent: progressPct,
+          pagesTotal: pages.length,
+          pagesCompleted: completedPages,
+          currentPageIndex: livePageIndex,
+          stepsTotal: totalSteps,
+          stepsCompleted: completedSteps,
+        },
+      },
+
+      // ── 4. Scope: what needs to change ─────────────────────────
+      scope: {
+        effort: task.effort || null,
+        effortTime: task.effortTime || '',
+        pageCount: task.pageCount || 0,
+        estimatedImpact: task.estimatedImpact || null,
+        totalProjectedClicks: task.totalProjectedClicks || 0,
+        pages: pages.map(function(pd, pi) {
+          var pageStepStates = {};
+          (pd.whatToDo || []).forEach(function(_, si) {
+            var key = task.id + '::' + pi + '::' + si;
+            pageStepStates[si] = !!liveStepStates[key];
+          });
+          return {
+            url: pd.url || pd.path || '',
+            path: pd.path || (pd.url || '').replace(/^https?:\\/\\/[^/]+/, '') || '',
+            problem: pd.problem || '',
+            position: pd.position || null,
+            impressions: pd.impressions || 0,
+            clicks: pd.clicks || 0,
+            ctr: pd.ctr || null,
+            ctrBenchmark: pd.ctrBenchmark || null,
+            projectedClicks: pd.projectedClicks || 0,
+            keywords: (pd.keywords || []).slice(0, 15).map(function(kw) {
+              if (typeof kw === 'string') return { query: kw };
+              return {
+                query: kw.query || '',
+                position: kw.position || null,
+                impressions: kw.impressions || 0,
+                clicks: kw.clicks || 0,
+                ctr: kw.ctr || null,
+              };
+            }),
+            steps: (pd.whatToDo || []).map(function(step, si) {
+              return {
+                index: si + 1,
+                instruction: step,
+                completed: !!pageStepStates[si],
+              };
+            }),
+            currentTitle: pd.currentTitle || null,
+            suggestedTitle: pd.suggestedTitle || null,
+            currentDescription: pd.currentDescription || null,
+            suggestedDescription: pd.suggestedDescription || null,
+          };
+        }),
+      },
+
+      // ── 5. High-level actions (insight-level steps) ────────────
+      actions: (task.actions || []).map(function(a, i) {
+        var text = typeof a === 'string' ? a : a.text || a.description || '';
+        return { index: i + 1, instruction: text };
+      }),
+
+      // ── 6. Outcome: definition of done + projected impact ──────
+      outcome: {
+        whatDoneLooksLike: task.whatDoneLooksLike || '',
+        projectedOutcome: task.projectedOutcome || '',
+        expectedOutcome: task.expectedOutcome || '',
+        reversibility: task.reversibility || '',
+        requiresConfirmation: task.requiresConfirmation || false,
+        projectedImpact: task.projectedImpact ? {
+          metric: task.projectedImpact.metric || 'clicks',
+          currentValue: task.projectedImpact.currentValue || null,
+          projectedValue: task.projectedImpact.projectedValue || null,
+          confidence: task.projectedImpact.confidence || null,
+        } : null,
+      },
+
+      // ── 7. Related tasks (for pattern context) ─────────────────
+      relatedTasks: related,
+    };
+  }
+
+  /**
+   * Enrich task context with server-side lifecycle/impact data.
+   * Returns enhanced context or original if fetch fails.
+   */
+  async function enrichWithLifecycleData(context) {
+    try {
+      var resp = await fetch('/dashboard/actions/lifecycle/' + encodeURIComponent(context.task.id));
+      if (!resp.ok) return context;
+      var data = await resp.json();
+      if (!data.success) return context;
+
+      // Merge lifecycle timeline
+      if (data.lifecycle) {
+        var lc = data.lifecycle;
+        context.lifecycle.generatedAt = lc.generatedAt || lc.createdAt || null;
+        context.lifecycle.viewedAt = lc.viewedAt || null;
+        context.lifecycle.startedAt = lc.actionedAt || lc.actedAt || null;
+        context.lifecycle.completedAt = lc.completedAt || null;
+        context.lifecycle.dismissedAt = lc.dismissedAt || null;
+        context.lifecycle.progressNotes = (lc.progressNotes || []).map(function(n) {
+          return { timestamp: n.timestamp || n.addedAt, note: n.note || n.text || '' };
+        });
+      }
+
+      // Merge impact measurement data
+      if (data.impact) {
+        context.impact = {
+          baselineCapturedAt: data.impact.baselineCapturedAt || null,
+          measurements: (data.impact.measurements || []).map(function(m) {
+            return {
+              measuredAt: m.measuredAt || m.timestamp,
+              daysAfter: m.daysAfter || null,
+              metrics: m.metrics || {},
+              verdict: m.verdict || null,
+            };
+          }),
+          summary: data.impact.summary || null,
+        };
+      }
+
+      return context;
+    } catch(e) {
+      return context; // fail-open
+    }
+  }
+
+  window.shareTask = async function(taskId, format, channel) {
+    var task = ranked.find(function(p) { return p.id === taskId; });
+    if (!task) return window.showToast(SHARE_STRINGS.taskNotFound);
+
+    var context = buildTaskContext(task);
+
+    // Direct JSON download
+    if (format === 'json' && channel === 'download') {
+      window.showToast(SHARE_STRINGS.gathering);
+      context = await enrichWithLifecycleData(context);
+      var blob = new Blob([JSON.stringify(context, null, 2)], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url; a.download = (task.title || 'task').replace(/[^a-z0-9]/gi, '-').substring(0, 40) + '.json';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      window.showToast(SHARE_STRINGS.downloadStarted);
+      return;
+    }
+
+    // Direct JSON copy (e.g. from action nav)
+    if (format === 'json') {
+      window.showToast(SHARE_STRINGS.gathering);
+      context = await enrichWithLifecycleData(context);
+      try {
+        await navigator.clipboard.writeText(JSON.stringify(context, null, 2));
+        window.showToast(SHARE_STRINGS.contextCopied);
+      } catch(e) {
+        window.showToast(SHARE_STRINGS.copyFailed);
+      }
+      return;
+    }
+
+    // If a specific channel is provided, handle it directly (called from menu)
+    if (channel) {
+      return await _executeShareChannel(taskId, task, channel);
+    }
+
+    // Show share menu popover (default — user clicked the share button)
+    _showShareMenu(taskId, task);
+  };
+
+  // ── Share Menu Popover ──────────────────────────────────────
+  function _showShareMenu(taskId, task) {
+    // Remove any existing menu
+    var existing = document.getElementById('share-menu-popover');
+    if (existing) { existing.remove(); return; }
+
+    var overlay = document.createElement('div');
+    overlay.id = 'share-menu-popover';
+    overlay.className = 'share-menu-overlay';
+    overlay.innerHTML =
+      '<div class="share-menu">' +
+        '<div class="share-menu-header">' +
+          '<span class="share-menu-title">' + CHANNEL_STRINGS.menuTitle + '</span>' +
+          '<button class="share-menu-close" onclick="document.getElementById(\\'share-menu-popover\\').remove()" aria-label="Close">&times;</button>' +
+        '</div>' +
+        '<div class="share-menu-task-preview">' +
+          '<span class="share-menu-task-name">' + window.escH(task.title.length > 50 ? task.title.substring(0, 47) + '...' : task.title) + '</span>' +
+        '</div>' +
+        '<div class="share-menu-channels">' +
+          '<button class="share-channel-btn" onclick="shareTask(\\'' + window.escH(taskId) + '\\', null, \\'clipboard\\'); document.getElementById(\\'share-menu-popover\\').remove();">' +
+            '<span class="share-channel-icon">🔗</span>' +
+            '<span class="share-channel-label">' + CHANNEL_STRINGS.copyLink + '</span>' +
+          '</button>' +
+          '<button class="share-channel-btn" onclick="_showEmailInput(\\'' + window.escH(taskId) + '\\')">' +
+            '<span class="share-channel-icon">✉️</span>' +
+            '<span class="share-channel-label">' + CHANNEL_STRINGS.email + '</span>' +
+          '</button>' +
+          '<button class="share-channel-btn" onclick="shareTask(\\'' + window.escH(taskId) + '\\', null, \\'whatsapp\\'); document.getElementById(\\'share-menu-popover\\').remove();">' +
+            '<span class="share-channel-icon">💬</span>' +
+            '<span class="share-channel-label">' + CHANNEL_STRINGS.whatsapp + '</span>' +
+          '</button>' +
+          '<button class="share-channel-btn" onclick="shareTask(\\'' + window.escH(taskId) + '\\', null, \\'slack\\'); document.getElementById(\\'share-menu-popover\\').remove();">' +
+            '<span class="share-channel-icon">📋</span>' +
+            '<span class="share-channel-label">' + CHANNEL_STRINGS.slack + '</span>' +
+          '</button>' +
+          '<button class="share-channel-btn" onclick="shareTask(\\'' + window.escH(taskId) + '\\', \\'json\\', \\'download\\'); document.getElementById(\\'share-menu-popover\\').remove();">' +
+            '<span class="share-channel-icon">⬇️</span>' +
+            '<span class="share-channel-label">' + CHANNEL_STRINGS.download + '</span>' +
+          '</button>' +
+        '</div>' +
+        '<div class="share-menu-email-input" id="share-email-input" style="display:none;">' +
+          '<input type="email" id="share-email-address" class="share-email-field" placeholder="' + CHANNEL_STRINGS.emailPlaceholder + '" />' +
+          '<button class="share-email-send" id="share-email-send-btn" onclick="_sendShareEmail()">' + CHANNEL_STRINGS.sendEmail + '</button>' +
+        '</div>' +
+      '</div>';
+
+    overlay.addEventListener('click', function(e) { if (e.target === overlay) overlay.remove(); });
+    document.body.appendChild(overlay);
+    requestAnimationFrame(function() { overlay.classList.add('share-menu-visible'); });
+  }
+  window._showShareMenu = _showShareMenu;
+
+  // Show inline email input within the share menu
+  window._showEmailInput = function(taskId) {
+    var emailSection = document.getElementById('share-email-input');
+    if (emailSection) {
+      emailSection.style.display = emailSection.style.display === 'none' ? 'flex' : 'none';
+      if (emailSection.style.display === 'flex') {
+        var input = document.getElementById('share-email-address');
+        if (input) { input.focus(); input.dataset.taskId = taskId; }
+      }
+    }
+  };
+
+  // Send share link via email (server-side)
+  window._sendShareEmail = async function() {
+    var input = document.getElementById('share-email-address');
+    var btn = document.getElementById('share-email-send-btn');
+    if (!input || !input.value || !input.value.includes('@')) return;
+    var email = input.value.trim();
+    var taskId = input.dataset.taskId;
+    btn.disabled = true; btn.textContent = '…';
+    try {
+      await _executeShareChannel(taskId, ranked.find(function(p) { return p.id === taskId; }), 'email', email);
+    } finally {
+      btn.disabled = false; btn.textContent = CHANNEL_STRINGS.sendEmail;
+    }
+  };
+
+  // ── Channel Execution ──────────────────────────────────────
+  async function _executeShareChannel(taskId, task, channel, emailAddress) {
+    // First create the share link if we don't have one cached
+    var shareUrl;
+    try {
+      var resp = await fetch(SHARE_API_PATH, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          scopes: ['action:' + taskId],
+          role: SHARE_DEFAULT_ROLE,
+          label: (task ? task.title : '').substring(0, 60),
+          expirySec: SHARE_DEFAULT_EXPIRY,
+        }),
+      });
+      var data = await resp.json();
+      if (data.ok && data.data && data.data.url) {
+        shareUrl = data.data.url;
+      } else {
+        window.showToast(data.error || SHARE_STRINGS.couldNotCreate);
+        return;
+      }
+    } catch(e) {
+      window.showToast(SHARE_STRINGS.createFailed);
+      return;
+    }
+
+    var title = task ? task.title : 'SEO Task';
+    var shareText = title + '\\n\\n' + shareUrl;
+
+    switch (channel) {
+      case 'clipboard':
+        try {
+          await navigator.clipboard.writeText(shareUrl);
+          window.showToast(SHARE_STRINGS.linkCopied);
+        } catch(e) {
+          window.showToast(SHARE_STRINGS.copyFailed);
+        }
+        break;
+
+      case 'email':
+        if (emailAddress) {
+          // Server-side email via our notification infrastructure
+          try {
+            var emailResp = await fetch('/api/share-email', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ to: emailAddress, shareUrl: shareUrl, taskTitle: title, taskId: taskId }),
+            });
+            var emailData = await emailResp.json();
+            if (emailData.ok) {
+              window.showToast(SHARE_STRINGS.emailSent);
+              var popover = document.getElementById('share-menu-popover');
+              if (popover) popover.remove();
+            } else {
+              // Fallback: copy link and tell user
+              await navigator.clipboard.writeText(shareUrl).catch(function(){});
+              window.showToast(SHARE_STRINGS.emailFailed);
+            }
+          } catch(e) {
+            await navigator.clipboard.writeText(shareUrl).catch(function(){});
+            window.showToast(SHARE_STRINGS.emailFailed);
+          }
+        } else {
+          // Fallback: mailto link
+          var subject = encodeURIComponent(CHANNEL_STRINGS.emailSubject.replace('{title}', title));
+          var body = encodeURIComponent(title + '\\n\\nView the task here:\\n' + shareUrl);
+          window.open('mailto:?subject=' + subject + '&body=' + body);
+          window.showToast(SHARE_STRINGS.linkCopied);
+        }
+        break;
+
+      case 'whatsapp':
+        var waText = encodeURIComponent(shareText);
+        window.open('https://wa.me/?text=' + waText, '_blank');
+        break;
+
+      case 'slack':
+        // Copy as Slack-formatted message, then user can paste in Slack
+        var slackMsg = '*' + title + '*\\n' + shareUrl;
+        try {
+          await navigator.clipboard.writeText(slackMsg);
+          window.showToast('Copied for Slack — paste in your channel');
+        } catch(e) {
+          window.showToast(SHARE_STRINGS.copyFailed);
+        }
+        break;
+    }
+  }
 `;
 }

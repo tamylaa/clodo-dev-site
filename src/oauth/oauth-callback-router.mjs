@@ -58,7 +58,9 @@ export async function initiateOAuth(request, env, tenant) {
   try {
     const url = new URL(request.url);
     const provider = url.searchParams.get('provider') || 'gsc';
-    const returnUrl = url.searchParams.get('returnUrl') || '/settings';
+    const rawReturnUrl = url.searchParams.get('returnUrl') || '/settings';
+    // Prevent open redirect — only allow relative paths
+    const returnUrl = (rawReturnUrl.startsWith('/') && !rawReturnUrl.startsWith('//')) ? rawReturnUrl : '/settings';
 
     // Get OAuth config for this tenant
     const clientId = tenant.getCredential('GOOGLE_CLIENT_ID');
@@ -87,7 +89,8 @@ export async function initiateOAuth(request, env, tenant) {
 
     // Store state in KV for verification (10-minute TTL)
     const stateKey = `oauth-state:${provider}:${tenant.siteId}:${state}`;
-    await env.KV_SESSIONS.put(stateKey, JSON.stringify({
+    const kvSessions = env.KV_SESSIONS || env.KV_ANALYTICS;
+    await kvSessions.put(stateKey, JSON.stringify({
       state,
       provider,
       siteId: tenant.siteId,
@@ -162,7 +165,8 @@ export async function handleOAuthCallback(request, env, tenant) {
     // Validate state (CSRF protection)
     // Provider is encoded in state
     const stateKeyPrefix = `oauth-state:`;
-    const states = await env.KV_SESSIONS.list({ prefix: stateKeyPrefix });
+    const kvSessions = env.KV_SESSIONS || env.KV_ANALYTICS;
+    const states = await kvSessions.list({ prefix: stateKeyPrefix });
     
     let storedState = null;
     let provider = 'gsc';
@@ -172,13 +176,13 @@ export async function handleOAuthCallback(request, env, tenant) {
       try {
         // Use 'json' format to auto-parse; KV.get with 'json' returns parsed object
         // If stored value is not valid JSON, KV throws; we catch and delete
-        const stored = await env.KV_SESSIONS.get(name, 'json');
+        const stored = await kvSessions.get(name, 'json');
         if (!stored) continue;
         
         // Validate data is an object (not double-stringified or corrupted)
         if (typeof stored !== 'object' || stored === null) {
           console.warn(`[OAuth] Invalid state data type in ${name}: expected object, got ${typeof stored}`);
-          await env.KV_SESSIONS.delete(name).catch(() => {});
+          await kvSessions.delete(name).catch(() => {});
           continue;
         }
         
@@ -189,7 +193,7 @@ export async function handleOAuthCallback(request, env, tenant) {
         console.warn(`[OAuth] Failed to parse state data in ${name}:`, parseErr.message);
         // Delete corrupted entry to prevent future errors
         try {
-          await env.KV_SESSIONS.delete(name);
+          await kvSessions.delete(name);
         } catch (delErr) {
           console.warn(`[OAuth] Failed to delete corrupted key ${name}:`, delErr.message);
         }
@@ -199,7 +203,7 @@ export async function handleOAuthCallback(request, env, tenant) {
       if (data?.state === stateParam && data?.siteId === tenant.siteId) {
         storedState = data;
         provider = data.provider;
-        await env.KV_SESSIONS.delete(name);
+        await kvSessions.delete(name);
         break;
       }
     }
@@ -294,15 +298,16 @@ export async function handleOAuthCallback(request, env, tenant) {
             </div>
             <script>
               function closeOrRedirect() {
+                var returnUrl = ${JSON.stringify(storedState.returnUrl || '/')};
                 if (window.opener) {
                   window.opener.postMessage({ 
                     type: 'oauth-success', 
-                    provider: '${provider}',
-                    returnUrl: '${storedState.returnUrl || '/'}'
-                  }, '*');
+                    provider: ${JSON.stringify(provider)},
+                    returnUrl: returnUrl
+                  }, window.location.origin);
                   window.close();
                 } else {
-                  window.location.href = '${storedState.returnUrl || '/'}';
+                  window.location.href = returnUrl;
                 }
               }
               // Auto-close after 2 seconds

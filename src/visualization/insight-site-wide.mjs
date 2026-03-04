@@ -5,6 +5,7 @@
 
 import { getPageGSCData, capitalizeKeyword } from './insight-helpers.mjs';
 import { inferSchemaTypes, generateSchemaMarkup, detectPlatform, getCMSInstructions } from '../analysis/schema-generator.mjs';
+import { REVERSIBILITY, computeConfidence, computePageEffort, computeInsightEffort, buildDoneDescription, EFFORT_BASELINES } from '../config/insight-constants.mjs';
 
 // ── Site-Wide Insight Builders ────────────────────────────────────────────
 
@@ -67,11 +68,14 @@ export function buildSchemaOpportunityInsight(noSchemaPages, totalImpressions, l
           : null
       ].filter(Boolean),
       effort: 'low',
-      effortTime: '5-10 min per page',
+      effortTime: computePageEffort({ issueTypes: ['add_schema'], issueCount: 1 }).label,
       projectedOutcome: `estimated +${Math.round(gsc.totalClicks * 0.5)} clicks/month`,
-      confidence: '80%',
-      whatDoneLooksLike: 'When finished, this page will display rich snippets in search results (FAQ dropdowns, how-to steps, breadcrumbs) that attract 2-3x more clicks.',
-      reversibility: '✓ Easily reversible — you can remove schema anytime',
+      ...(() => {
+        const pc = computeConfidence({ impressions: gsc.totalImpressions, pageCount: 1, scannedPages: 1, keywordCount: gsc.keywords.length, hasContentAudit: true, category: 'schema' });
+        return { confidence: pc.percent, confidenceScore: pc.score, confidenceLabel: pc.label };
+      })(),
+      whatDoneLooksLike: buildDoneDescription({ path: p.path, topKeyword: gsc.keywords[0]?.query, projectedClicks: Math.round(gsc.totalClicks * 0.5), category: 'schema' }),
+      reversibility: REVERSIBILITY.schema,
       requiresConfirmation: false
     };
   });
@@ -87,9 +91,13 @@ export function buildSchemaOpportunityInsight(noSchemaPages, totalImpressions, l
     evidence: `${noSchemaPages.length} pages with no JSON-LD schema. Estimated ${estimatedExtraClicks}+ additional clicks/month with rich snippets.`,
     pageDetails,
     projectedOutcome: `estimated +${Math.round(totalImpressions * 0.03)} clicks/month`,
-    confidence: '80%',
-    whatDoneLooksLike: 'When finished, these pages will display rich snippets in search results that attract 2-3x more clicks than plain text links.',
-    reversibility: '✓ Easily reversible — you can remove schema anytime',
+    ...(() => {
+      const ic = computeConfidence({ impressions: totalImpressions, pageCount: noSchemaPages.length, scannedPages: noSchemaPages.length, keywordCount: pageDetails.reduce((s, p) => s + p.keywords.length, 0), hasContentAudit: true, category: 'schema' });
+      const ie = computeInsightEffort(pageDetails.map(() => ({ minutes: EFFORT_BASELINES.schemaAdd })));
+      return { confidence: ic.percent, confidenceScore: ic.score, confidenceLabel: ic.label, effortTime: ie.label };
+    })(),
+    whatDoneLooksLike: `These ${noSchemaPages.length} pages will display rich snippets in search results, targeting ~${estimatedExtraClicks}+ additional clicks/month.`,
+    reversibility: REVERSIBILITY.schema,
     requiresConfirmation: false
   };
 }
@@ -128,11 +136,14 @@ export function buildImageSEOInsight(missingAltPages, noImagePages, lookups) {
         'Compress all images to <100KB using WebP format for faster loading'
       ].filter(Boolean),
       effort: el.totalImages === 0 ? 'medium' : 'low',
-      effortTime: el.totalImages === 0 ? '30-60 min' : '10-15 min',
+      effortTime: computePageEffort({ issueTypes: el.totalImages === 0 ? ['add_images'] : ['fix_image_alt_text'], missingAltCount: el.imagesWithoutAlt || 0 }).label,
       projectedOutcome: `estimated +${Math.round(gsc.totalClicks * 0.2)} clicks/month`,
-      confidence: '70%',
-      whatDoneLooksLike: 'When finished, this page will appear in Google Images search results and get additional traffic from visual searches.',
-      reversibility: '✓ Easily reversible — you can remove images anytime',
+      ...(() => {
+        const pc = computeConfidence({ impressions: gsc.totalImpressions, pageCount: 1, scannedPages: 1, keywordCount: gsc.keywords.length, hasContentAudit: true, category: 'images' });
+        return { confidence: pc.percent, confidenceScore: pc.score, confidenceLabel: pc.label };
+      })(),
+      whatDoneLooksLike: buildDoneDescription({ path: p.path, topKeyword: gsc.keywords[0]?.query, projectedClicks: Math.round(gsc.totalClicks * 0.2), category: 'content-depth' }),
+      reversibility: REVERSIBILITY.content,
       requiresConfirmation: false
     };
   });
@@ -146,9 +157,13 @@ export function buildImageSEOInsight(missingAltPages, noImagePages, lookups) {
     evidence: `${totalAltIssues} images missing alt text, ${noImagePages.length} pages with no images`,
     pageDetails,
     projectedOutcome: `estimated +${Math.round(uniquePages.reduce((sum, p) => sum + (getPageGSCData(p.url, lookups).totalClicks * 0.2), 0))} clicks/month`,
-    confidence: '70%',
-    whatDoneLooksLike: 'When finished, these pages will appear in Google Images search results and get additional traffic from visual searches.',
-    reversibility: '✓ Easily reversible — you can remove images anytime',
+    ...(() => {
+      const ic = computeConfidence({ impressions: uniquePages.reduce((s, p) => s + (getPageGSCData(p.url, lookups).totalImpressions || 0), 0), pageCount: uniquePages.length, scannedPages: uniquePages.length, hasContentAudit: true, category: 'images' });
+      const ie = computeInsightEffort(uniquePages.map(p => computePageEffort({ missingAltCount: p.el?.imagesWithoutAlt || 0, issueTypes: p.el?.totalImages === 0 ? ['add_images'] : [] })));
+      return { confidence: ic.percent, confidenceScore: ic.score, confidenceLabel: ic.label, effortTime: ie.label };
+    })(),
+    whatDoneLooksLike: `These ${uniquePages.length} pages will appear in Google Images and get additional traffic from visual searches.`,
+    reversibility: REVERSIBILITY.content,
     requiresConfirmation: false
   };
 }
@@ -196,11 +211,14 @@ export function buildContentDepthInsight(thinContentPages, lookups) {
         gsc.totalImpressions > 50 ? `This page gets ${gsc.totalImpressions} impressions — deeper content converts impressions to clicks` : null
       ].filter(Boolean),
       effort: 'high',
-      effortTime: `${Math.ceil(wordsNeeded / 300)} hours writing`,
+      effortTime: computePageEffort({ wordGap: wordsNeeded }).label,
       projectedOutcome: `estimated +${Math.round(gsc.totalClicks * 0.4)} clicks/month`,
-      confidence: '75%',
-      whatDoneLooksLike: 'When finished, this page will have comprehensive content that matches what searchers expect, improving rankings and click-through rates.',
-      reversibility: '✓ Easily reversible — you can shorten content anytime',
+      ...(() => {
+        const pc = computeConfidence({ impressions: gsc.totalImpressions, pageCount: 1, scannedPages: 1, keywordCount: gsc.keywords.length, hasContentAudit: true, category: 'content-depth' });
+        return { confidence: pc.percent, confidenceScore: pc.score, confidenceLabel: pc.label };
+      })(),
+      whatDoneLooksLike: buildDoneDescription({ path: p.path, topKeyword: topKws[0]?.query, projectedClicks: Math.round(gsc.totalClicks * 0.4), category: 'content-depth' }),
+      reversibility: REVERSIBILITY.content,
       requiresConfirmation: false
     };
   });
@@ -214,9 +232,13 @@ export function buildContentDepthInsight(thinContentPages, lookups) {
     evidence: `${thinContentPages.length} pages below 300 words. Average page-1 result has 1,447 words.`,
     pageDetails,
     projectedOutcome: `estimated +${pageDetails.reduce((sum, p) => sum + Math.round(getPageGSCData(p.url, lookups).totalClicks * 0.4), 0)} clicks/month`,
-    confidence: '75%',
-    whatDoneLooksLike: 'When finished, these pages will have comprehensive content that matches what searchers expect, improving rankings and click-through rates.',
-    reversibility: '✓ Easily reversible — you can shorten content anytime',
+    ...(() => {
+      const ic = computeConfidence({ impressions: pageDetails.reduce((s, p) => s + (getPageGSCData(p.url, lookups).totalImpressions || 0), 0), pageCount: thinContentPages.length, scannedPages: thinContentPages.length, hasContentAudit: true, category: 'content-depth' });
+      const ie = computeInsightEffort(pageDetails.map(p => computePageEffort({ wordGap: (p.words < 200 ? 1200 : 800) - (p.words || 0) })));
+      return { confidence: ic.percent, confidenceScore: ic.score, confidenceLabel: ic.label, effortTime: ie.label };
+    })(),
+    whatDoneLooksLike: `These ${thinContentPages.length} pages will have comprehensive content that matches searcher expectations. Monitor rankings over 2–4 weeks.`,
+    reversibility: REVERSIBILITY.content,
     requiresConfirmation: false
   };
 }
@@ -264,11 +286,14 @@ export function buildInternalLinkingInsight(lowLinkPages, lookups) {
         gsc.totalImpressions > 50 ? `${gsc.totalImpressions} impressions — better linking helps Google trust and rank this page higher` : null
       ].filter(Boolean),
       effort: 'low',
-      effortTime: '15-20 min',
+      effortTime: computePageEffort({ linksToAdd: Math.max(0, 5 - (p.links || 0)) }).label,
       projectedOutcome: `estimated +${Math.round(gsc.totalClicks * 0.3)} clicks/month`,
-      confidence: '70%',
-      whatDoneLooksLike: 'When finished, this page will be better connected to your site\'s traffic flow, improving its search rankings and discoverability.',
-      reversibility: '✓ Easily reversible — you can remove links anytime',
+      ...(() => {
+        const pc = computeConfidence({ impressions: gsc.totalImpressions, pageCount: 1, scannedPages: 1, keywordCount: gsc.keywords.length, hasContentAudit: true, category: 'internal-linking' });
+        return { confidence: pc.percent, confidenceScore: pc.score, confidenceLabel: pc.label };
+      })(),
+      whatDoneLooksLike: buildDoneDescription({ path: p.path, topKeyword: topKws[0]?.query, projectedClicks: Math.round(gsc.totalClicks * 0.3), category: 'internal-linking' }),
+      reversibility: REVERSIBILITY.linking,
       requiresConfirmation: false
     };
   });
@@ -282,9 +307,13 @@ export function buildInternalLinkingInsight(lowLinkPages, lookups) {
     evidence: `${lowLinkPages.length} pages with fewer than 3 internal links`,
     pageDetails,
     projectedOutcome: `estimated +${pageDetails.reduce((sum, p) => sum + Math.round(getPageGSCData(p.url, lookups).totalClicks * 0.3), 0)} clicks/month`,
-    confidence: '70%',
-    whatDoneLooksLike: 'When finished, these pages will be better connected to your site\'s traffic flow, improving their search rankings and discoverability.',
-    reversibility: '✓ Easily reversible — you can remove links anytime',
+    ...(() => {
+      const ic = computeConfidence({ impressions: pageDetails.reduce((s, p) => s + (getPageGSCData(p.url, lookups).totalImpressions || 0), 0), pageCount: lowLinkPages.length, scannedPages: lowLinkPages.length, hasContentAudit: true, category: 'internal-linking' });
+      const ie = computeInsightEffort(pageDetails.map(p => computePageEffort({ linksToAdd: Math.max(0, 5 - (p.clicks || 0)) })));
+      return { confidence: ic.percent, confidenceScore: ic.score, confidenceLabel: ic.label, effortTime: ie.label };
+    })(),
+    whatDoneLooksLike: `These ${lowLinkPages.length} pages will be better connected to your site's traffic flow, improving discoverability and rankings.`,
+    reversibility: REVERSIBILITY.linking,
     requiresConfirmation: false
   };
 }
@@ -491,11 +520,14 @@ export function buildTechnicalSEOInsight(siteIssues, lookups) {
         clicks: gsc.totalClicks,
         whatToDo: whatToDoByType[issue.type]?.(p, gsc) || [],
         effort: 'low',
-        effortTime: '5-10 min',
+        effortTime: computePageEffort({ issueTypes: [issue.type === 'Mobile' ? 'add_viewport' : issue.type === 'Canonical' ? 'add_canonical' : issue.type === 'Social' ? 'add_open_graph' : issue.type === 'H1' ? 'add_h1' : 'add_call_to_action'] }).label,
         projectedOutcome: `estimated +${Math.round(gsc.totalClicks * 0.2)} clicks/month`,
-        confidence: '75%',
-        whatDoneLooksLike: 'When finished, this page will have proper technical implementation, improving its search rankings and user experience.',
-        reversibility: '✓ Easily reversible — you can remove technical fixes anytime',
+        ...(() => {
+          const pc = computeConfidence({ impressions: gsc.totalImpressions, pageCount: 1, scannedPages: 1, keywordCount: gsc.keywords.length, hasContentAudit: true, category: 'technical' });
+          return { confidence: pc.percent, confidenceScore: pc.score, confidenceLabel: pc.label };
+        })(),
+        whatDoneLooksLike: buildDoneDescription({ path: p.path || p.url?.replace(/^https?:\/\/[^/]+/, '') || '/', topKeyword: gsc.keywords[0]?.query, category: 'technical' }),
+        reversibility: REVERSIBILITY.technical,
         requiresConfirmation: false
       });
     }
@@ -512,9 +544,13 @@ export function buildTechnicalSEOInsight(siteIssues, lookups) {
     evidence: `${totalIssueCount} issues across ${techIssues.length} categories: ${techIssues.map(i => i.type).join(', ')}`,
     pageDetails,
     projectedOutcome: `estimated +${pageDetails.reduce((sum, p) => sum + Math.round(p.clicks * 0.2), 0)} clicks/month`,
-    confidence: '75%',
-    whatDoneLooksLike: 'When finished, these pages will have proper technical implementation, improving their search rankings and user experience.',
-    reversibility: '✓ Easily reversible — you can remove technical fixes anytime',
+    ...(() => {
+      const ic = computeConfidence({ impressions: pageDetails.reduce((s, p) => s + p.impressions, 0), pageCount: totalIssueCount, scannedPages: totalIssueCount, hasContentAudit: true, category: 'technical' });
+      const ie = computeInsightEffort(pageDetails.map(p => ({ minutes: parseInt(p.effortTime) || 5 })));
+      return { confidence: ic.percent, confidenceScore: ic.score, confidenceLabel: ic.label, effortTime: ie.label };
+    })(),
+    whatDoneLooksLike: `These ${totalIssueCount} technical issues will be fixed, improving search rankings and user experience. Verify with Google URL Inspection.`,
+    reversibility: REVERSIBILITY.technical,
     requiresConfirmation: false
   };
 }

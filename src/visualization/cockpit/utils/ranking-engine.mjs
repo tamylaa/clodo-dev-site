@@ -50,13 +50,22 @@ export function rankPriorities(insights, aiRecs, recStatusMap, siteMetrics = {})
       score,
       estimatedImpact: estimatedClicks,
       effort: estimateInsightEffort(insight),
-      effortTime: estimateEffortTime(insight),
+      // Prefer computed effortTime from insight-constants over re-estimated
+      effortTime: insight.effortTime || estimateEffortTime(insight),
       pageCount: insight.pageDetails?.length || 0,
       pageDetails: insight.pageDetails || [],
       status,
       actions: insight.actions || [],
       evidence: insight.evidence,
       confidence: insight.confidence || null,
+      // Forward computed confidence fields for badge rendering
+      confidenceScore: insight.confidenceScore ?? null,
+      confidenceLabel: insight.confidenceLabel || null,
+      // Forward definition-of-done and outcome preview
+      whatDoneLooksLike: insight.whatDoneLooksLike || null,
+      projectedOutcome: insight.projectedOutcome || null,
+      requiresConfirmation: insight.requiresConfirmation ?? false,
+      totalProjectedClicks: insight.totalProjectedClicks ?? 0,
       reversibility: insight.reversibility || null,
       dataSource: 'computed'
     });
@@ -86,7 +95,7 @@ export function rankPriorities(insights, aiRecs, recStatusMap, siteMetrics = {})
       score,
       estimatedImpact: estimatedClicks,
       effort: rec.complexity || 'medium',
-      effortTime: rec.timeToImplement || '30-60 min',
+      effortTime: rec.timeToImplement || (rec.complexity === 'low' ? '15-30 min' : rec.complexity === 'high' ? '1-2 hours' : '30-60 min'),
       pageCount: rec.affectedPages?.length || 0,
       pageDetails: (rec.affectedPages || []).map(url => ({
         url,
@@ -220,12 +229,22 @@ function calculateEaseScore(item) {
 /**
  * Calculate confidence score based on data quality and status.
  * Higher score = more confident in the recommendation.
+ * Prefers computed confidenceScore from insight-constants when available.
  *
  * @param {Object} item - Insight or AI recommendation object
  * @param {String} status - Current status (generated, acted, etc.)
  * @returns {Number} Confidence score (0-10)
  */
 function calculateConfidenceScore(item, status) {
+  // If computed confidence score exists (from insight-constants.mjs), map it to 0-10 scale
+  if (typeof item.confidenceScore === 'number' && item.confidenceScore > 0) {
+    let mapped = item.confidenceScore / 10; // 15-95 → 1.5-9.5
+    // Apply status multiplier
+    const statusMultipliers = { generated: 1.0, acted: 0.8, completed: 0.6 };
+    mapped *= statusMultipliers[status] || 1.0;
+    return Math.min(10, Math.max(0, mapped));
+  }
+
   let confidence = 5; // Base confidence
 
   // Status-based confidence

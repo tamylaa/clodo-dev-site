@@ -146,7 +146,7 @@ export function wrapWithErrorCapture(handler, context, env) {
 export async function getRecentErrors(env, limit = 50) {
   if (!env.KV_ERRORS) return [];
   try {
-    const list = await env.KV_ERRORS.list({ prefix: ERROR_LOG_KEY_PREFIX });
+    const list = await env.KV_ERRORS.list({ prefix: ERROR_LOG_KEY_PREFIX, limit: 200 });
     const errors = [];
 
     for (const key of list.keys.slice(-limit)) {
@@ -169,7 +169,7 @@ export async function getRecentErrors(env, limit = 50) {
 export async function clearOldErrorLogs(env, daysOld = 7) {
   if (!env.KV_ERRORS) return 0;
   const threshold = Date.now() - daysOld * TTL_MS.ONE_DAY;
-  const list = await env.KV_ERRORS.list({ prefix: ERROR_LOG_KEY_PREFIX });
+  const list = await env.KV_ERRORS.list({ prefix: ERROR_LOG_KEY_PREFIX, limit: 500 });
 
   let deleted = 0;
   for (const key of list.keys) {

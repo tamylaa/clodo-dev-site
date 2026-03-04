@@ -70,7 +70,9 @@ export async function handleAffiliateRoutes(request, env, tenant, isAdmin) {
  * Idempotent per IP per day — duplicate clicks from same IP within 24h are ignored.
  */
 async function handleAffiliateClick(request, env, code, url) {
-  const landingPage = url.searchParams.get('to') || '/my';
+  const rawLanding = url.searchParams.get('to') || '/my';
+  // Prevent open redirect — only allow relative paths, never absolute URLs or protocol-relative
+  const landingPage = (rawLanding.startsWith('/') && !rawLanding.startsWith('//')) ? rawLanding : '/my';
   const referrer = request.headers.get('Referer') || '';
 
   if (!code || !code.match(/^[a-zA-Z0-9_-]{2,32}$/)) {
@@ -104,6 +106,14 @@ async function handleAffiliateClick(request, env, code, url) {
       env.DB.prepare(
         'UPDATE affiliates SET total_clicks = total_clicks + 1 WHERE id = ?'
       ).bind(affiliate.id).run().catch(() => {});
+
+      // Emit affiliate.click to marketing worker (fire-and-forget)
+      _emitMarketingEvent(env, 'affiliate.click', {
+        affiliateCode: code,
+        landingPage,
+        referrer: referrer.slice(0, 500),
+        country,
+      }).catch(() => {});
     } catch (e) {
       // Non-critical — redirect still works
       console.warn('[Affiliate] Click insert failed:', e.message);
@@ -264,7 +274,7 @@ async function handleAffiliateSelf(request, env, tenant) {
 async function handleAdminAffiliatesDashboard(request, env, tenant) {
   try {
     const affiliates = await env.DB.prepare(
-      `SELECT * FROM affiliates ORDER BY total_revenue_cents DESC`
+      `SELECT * FROM affiliates ORDER BY total_revenue_cents DESC LIMIT 500`
     ).all();
 
     const pendingPayouts = await env.DB.prepare(

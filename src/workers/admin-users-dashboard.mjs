@@ -97,11 +97,16 @@ function _timeAgo(isoStr) {
 
 function _eventBadge(event) {
   const colors = {
-    oauth_completed: '#10b981', cockpit_loaded: '#3b82f6',
+    oauth_started: '#8b5cf6', oauth_completed: '#10b981',
+    session_created: '#10b981', cockpit_loaded: '#3b82f6',
     oauth_failed: '#ef4444', token_expired: '#ef4444',
-    gsc_fetch_failed: '#ef4444', gsc_no_sites: '#f59e0b',
+    gsc_fetch_failed: '#ef4444', gsc_no_sites: '#f59e0b', gsc_timeout: '#f59e0b',
+    cockpit_cache_hit: '#06b6d4', cockpit_cache_miss: '#f97316',
     auth_gate_viewed: '#6366f1', welcome_back_viewed: '#8b5cf6',
     loading_page_shown: '#06b6d4', quick_login: '#10b981',
+    quick_login_failed: '#ef4444', session_destroyed: '#f97316',
+    ai_result_viewed: '#f97316', settings_viewed: '#6366f1',
+    billing_viewed: '#8b5cf6', enterprise_inquiry: '#10b981',
     disconnect: '#f97316', forget_me: '#f97316',
   };
   const color = colors[event] || '#94a3b8';

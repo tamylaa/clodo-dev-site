@@ -7,17 +7,14 @@
 import { esc, truncate } from '../utils/escaping.mjs';
 import { getRankedSummary } from '../utils/data-helpers.mjs';
 import { renderMissionCard } from '../utils/component-renderers.mjs';
+import { t } from '../../../i18n/index.mjs';
 
 function renderContentBriefCard(brief) {
   const keyword = brief.targetKeyword || brief.primaryKeyword;
   const volume = brief.searchVolume || Math.round((brief.currentMetrics?.impressions || 0) * 0.1);
   const trafficCeiling = brief.trafficCeiling || calculateTrafficCeiling(brief.currentMetrics?.impressions || 0, brief.currentMetrics?.position || 10);
 
-  // Handle the specific title rewrite
   let displayTitle = keyword;
-  if (keyword && keyword.toLowerCase().includes('cloudflare checkout partnership')) {
-    displayTitle = 'How Cloudflare Protects E-commerce Checkouts: Security & Performance Guide';
-  }
 
   return `
   <details class="content-brief-card">
@@ -98,11 +95,13 @@ function renderContentBriefCard(brief) {
   </details>`;
 }
 
+import { CTR_BENCHMARKS } from '../../../config/insight-constants.mjs';
+
 function calculateTrafficCeiling(impressions, position) {
-  const baseCTR = position <= 3 ? 0.15 : position <= 5 ? 0.08 : 0.03;
-  const position5CTR = 0.08;
-  const position3CTR = 0.12;
-  const position1CTR = 0.18;
+  const baseCTR = position <= 3 ? (CTR_BENCHMARKS[3] || 0.11) : position <= 5 ? (CTR_BENCHMARKS[5] || 0.06) : (CTR_BENCHMARKS[10] || 0.02);
+  const position5CTR = CTR_BENCHMARKS[5] || 0.06;
+  const position3CTR = CTR_BENCHMARKS[3] || 0.11;
+  const position1CTR = CTR_BENCHMARKS[1] || 0.28;
 
   return {
     position5: Math.round(impressions * position5CTR),
@@ -112,7 +111,7 @@ function calculateTrafficCeiling(impressions, position) {
 }
 
 export function buildActionView(d) {
-  const { ranked = [], impactData, progress, quickWins, opportunities } = d;
+  const { ranked = [], impactData, progress, quickWins, opportunities, shareMetadata } = d;
   const top3 = ranked.slice(0, 3);
   const remaining = ranked.slice(3);
   const { activeCount, completedCount, readyCount } = getRankedSummary(ranked);
@@ -138,13 +137,13 @@ export function buildActionView(d) {
 
       <!-- ─── 1. HEADER + PROGRESS STRIP ─── -->
       <div class="mission-header">
-        <h2>Action Center</h2>
-        <p class="section-desc">Complete high-impact tasks to drive more organic traffic.</p>
+        <h2>${t('action.actionCenter')}</h2>
+        <p class="section-desc">${t('action.actionCenterDesc')}</p>
       </div>
 
       ${ranked.length > 0 ? `
       <div class="progress-strip">
-        <div class="ps-bar-track">
+        <div class="ps-bar-track" role="progressbar" aria-valuenow="${completedCount}" aria-valuemin="0" aria-valuemax="${ranked.length}" aria-label="Task completion progress">
           <div class="ps-bar-fill" style="width: ${ranked.length > 0 ? Math.round((completedCount / ranked.length) * 100) : 0}%"></div>
         </div>
         <div class="ps-stats">
@@ -164,26 +163,29 @@ export function buildActionView(d) {
       <!-- ─── 3. IN PROGRESS (resume first — reduces decision paralysis) ─── -->
       ${inProgressTasks.length > 0 ? `
       <div class="mission-section">
-        <h3 class="subsection-heading">🔧 In Progress</h3>
+        <h3 class="subsection-heading">${t('action.inProgress')}</h3>
         <div class="mission-list">
           ${inProgressTasks.map(p => `
           <div class="mission-item mission-active">
             <div class="mi-status-dot mi-dot-active"></div>
             <div class="mi-body">
               <span class="mi-title">${esc(p.title)}</span>
-              <span class="mi-meta">Last touched: ${p.lastTouched ? new Date(p.lastTouched).toLocaleDateString() : 'Recently'} · ${p.pageCount > 0 ? p.pageCount + ' pages' : ''}</span>
+              <span class="mi-meta">Last touched: ${p.lastTouched && !isNaN(new Date(p.lastTouched).getTime()) ? new Date(p.lastTouched).toLocaleDateString() : 'Recently'} · ${p.pageCount > 0 ? p.pageCount + ' pages' : ''}</span>
             </div>
-            <button class="mi-resume" onclick="startPriority('${esc(p.id)}')">Resume →</button>
+            <div class="mi-actions">
+              <button class="mi-share" onclick="event.stopPropagation(); shareTask('${esc(p.id)}')" title="${t('share.button.share')}" aria-label="${t('share.button.shareTask')}">📤</button>
+              <button class="mi-resume" onclick="startPriority('${esc(p.id)}')">${t('action.resume')}</button>
+            </div>
           </div>`).join('')}
         </div>
       </div>` : ''}
 
       <!-- ─── 4. TODAY'S MISSION (top 3 new tasks) ─── -->
       <div class="mission-section">
-        <h3 class="subsection-heading">🎯 Today's Mission</h3>
-        <p class="section-desc">Focus on these top 3 opportunities for maximum impact.</p>
+        <h3 class="subsection-heading">🎯 ${t('action.todaysMission')}</h3>
+        <p class="section-desc">${t('action.todaysMissionDesc')}</p>
         <div class="mission-cards">
-          ${top3.map((p, i) => renderMissionCard(p, i)).join('')}
+          ${top3.map((p, i) => renderMissionCard(p, i, shareMetadata)).join('')}
         </div>
       </div>
 
@@ -199,8 +201,8 @@ export function buildActionView(d) {
         const groups = Object.values(byPage);
         return `
       <div class="mission-section">
-        <h3 class="subsection-heading">⚡ While You're At It</h3>
-        <p class="section-desc">Quick wins you can knock out in under 15 minutes each.</p>
+        <h3 class="subsection-heading">${t('action.quickWins')}</h3>
+        <p class="section-desc">${t('action.quickWinsSubtitle')}</p>
         <div class="quick-wins-container">
           ${groups.map(g => `
             <div class="qw-page-group">
@@ -213,6 +215,7 @@ export function buildActionView(d) {
                 <span class="qw-task">${esc(qw.task)}</span>
                 <div class="qw-task-actions">
                   <span class="qw-time">⚡ ${esc(qw.time)}</span>
+                  <button class="qw-share" onclick="event.stopPropagation(); shareTask('${esc(qw.insightId)}')" title="${t('share.button.share')}" aria-label="${t('share.button.shareTask')}">📤</button>
                   <button class="qw-go" onclick="startQuickWin('${esc(qw.insightId)}', '${esc(qw.url)}')">Do it →</button>
                 </div>
               </div>`).join('')}
@@ -226,13 +229,13 @@ export function buildActionView(d) {
       ${remaining.length > 0 ? `
       <div class="expand-control">
         <button class="expand-btn" onclick="toggleFullList()">
-          ${remaining.length} more opportunities → See all
+          ${remaining.length} ${t('action.moreOpportunities', { count: remaining.length })}
         </button>
       </div>` : ''}
 
       <div class="full-list-container" id="full-list-container" style="display: none;">
         <div class="mission-section">
-          <h3 class="subsection-heading">📋 All Opportunities</h3>
+          <h3 class="subsection-heading">${t('action.allOpportunities')}</h3>
 
           ${opportunities?.stats?.totalPotentialClicks > 0 ? `
           <div class="impact-kpi-banner">
@@ -249,15 +252,15 @@ export function buildActionView(d) {
           </div>
 
           <div class="advanced-filters">
-            <input type="text" class="af-search" id="af-search" placeholder="Search tasks…" oninput="filterBySearch(this.value)" />
+            <input type="text" class="af-search" id="af-search" placeholder="${t('action.searchTasks')}" oninput="filterBySearch(this.value)" />
             <select class="af-select" id="af-effort" onchange="filterByEffort(this.value)">
-              <option value="all">All effort</option>
-              <option value="low">Quick (&lt;15 min)</option>
-              <option value="medium">Task (15-60 min)</option>
-              <option value="high">Project (1hr+)</option>
+              <option value="all">${t('action.allEffort')}</option>
+              <option value="low">${t('action.effortQuick')}</option>
+              <option value="medium">${t('action.effortTask')}</option>
+              <option value="high">${t('action.effortProject')}</option>
             </select>
             <select class="af-select" id="af-category" onchange="filterByCategory(this.value)">
-              <option value="all">All types</option>
+              <option value="all">${t('action.allTypes')}</option>
               ${[...new Set(ranked.map(p => p.category || 'general'))].map(cat => `<option value="${esc(cat)}">${esc(cat.replace(/_/g, ' '))}</option>`).join('')}
             </select>
           </div>
@@ -289,12 +292,13 @@ export function buildActionView(d) {
                 <div class="fl-time">${esc(p.effortTime)}</div>
                 <div class="fl-pages">${p.pageCount || 0}</div>
                 <div class="fl-start">
+                  <button class="fl-share" onclick="event.stopPropagation(); shareTask('${esc(p.id)}')" title="${t('share.button.share')}" aria-label="${t('share.button.shareTask')}">📤</button>
                   <button onclick="startPriority('${esc(p.id)}')">${isActed ? 'Resume' : 'Start'}</button>
                 </div>
               </div>`;
             }).join('')}
             <div class="fl-empty-state" id="fl-empty-state">
-              🔍 No tasks match your current filters. Try broadening your search or resetting filters.
+              🔍 ${t('action.noMatchingTasks')}
             </div>
           </div>
         </div>
@@ -338,10 +342,13 @@ export function buildActionView(d) {
   <!-- Filled dynamically when user clicks Start -->
   <div class="action-flow" id="action-flow" style="display:none">
     <div class="action-header">
-      <button class="back-link" onclick="exitActionView()">← Back</button>
+      <button class="back-link" onclick="exitActionView()">${t('action.back')}</button>
       <div class="action-title-area">
         <h2 id="action-title"></h2>
         <span class="action-meta" id="action-meta"></span>
+      </div>
+      <div class="action-header-actions">
+        <button class="action-share-btn" onclick="shareTask(currentPriority?.id)" title="${t('share.button.shareTask')}" aria-label="${t('share.button.shareTask')}">📤</button>
       </div>
     </div>
     
@@ -350,13 +357,13 @@ export function buildActionView(d) {
       <div class="outcome-card">
         <div class="outcome-header">
           <span class="outcome-icon">🎯</span>
-          <h3>What You'll Achieve</h3>
+          <h3>${t('action.whatYoullAchieve')}</h3>
         </div>
         <div class="outcome-content" id="outcome-content"></div>
       </div>
     </div>
     
-    <div class="action-progress-bar">
+    <div class="action-progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-label="Page completion progress">
       <div class="action-progress-fill" id="action-progress-fill"></div>
     </div>
     <div class="action-context" id="action-context"></div>
@@ -364,9 +371,10 @@ export function buildActionView(d) {
       <!-- Rendered dynamically per page -->
     </div>
     <div class="action-nav">
-      <button class="btn-secondary" id="action-skip" onclick="actionSkipPage()">Skip this page</button>
-      <button class="btn-small" id="action-note" onclick="addProgressNote()">Add Note</button>
-      <button class="btn-primary" id="action-done" onclick="actionDonePage()">Done → Next Page</button>
+      <button class="btn-secondary" id="action-skip" onclick="actionSkipPage()">${t('action.skipPage')}</button>
+      <button class="btn-small" id="action-note" onclick="addProgressNote()">${t('action.addNote')}</button>
+      <button class="btn-small action-nav-share" onclick="shareTask(currentPriority?.id, 'json')" title="${t('share.button.copyContextJSON')}" aria-label="${t('share.button.copyContextJSON')}">{ } ${t('share.button.contextLabel')}</button>
+      <button class="btn-primary" id="action-done" onclick="actionDonePage()">${t('action.doneNextPage')}</button>
     </div>
   </div>
 </main>`;

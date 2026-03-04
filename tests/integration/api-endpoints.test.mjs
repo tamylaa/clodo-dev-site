@@ -49,6 +49,8 @@ function createMockEnv() {
 function makeRequest(path, opts = {}) {
   const method = opts.method || 'GET'
   const headers = new Headers(opts.headers || {})
+  // Simulate same-origin dashboard request (Referer from same host)
+  if (!headers.has('Referer')) headers.set('Referer', 'http://localhost/dashboard')
   const url = `http://localhost${path}`
   const init = { method, headers }
   if (opts.body) init.body = opts.body
@@ -268,7 +270,9 @@ describe('API endpoint integration', () => {
   // ── Dashboard ──────────────────────────────────────────────────
 
   it('should serve dashboard HTML', async () => {
-    const res = await callWorker(env, '/dashboard')
+    const res = await callWorker(env, '/dashboard', {
+      headers: { Authorization: 'Bearer test-admin-token' },
+    })
     expect(res.status).toBe(200)
     // body is raw HTML string since it's not JSON
     expect(typeof res.body).toBe('string')

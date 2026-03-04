@@ -202,14 +202,22 @@ export class AnalyticsFeatureFlags {
     const usageKey = `feature-usage:${featureName}:${userId}`;
     const usage = await this.env.KV_ANALYTICS.get(usageKey);
 
-    const usageData = usage ? JSON.parse(usage) : {
-      feature: featureName,
-      userId,
-      firstUsed: new Date().toISOString(),
-      usageCount: 0,
-      lastUsed: null,
-      metadata: {}
-    };
+    let usageData;
+    try {
+      usageData = usage ? JSON.parse(usage) : null;
+    } catch (_) {
+      usageData = null;
+    }
+    if (!usageData) {
+      usageData = {
+        feature: featureName,
+        userId,
+        firstUsed: new Date().toISOString(),
+        usageCount: 0,
+        lastUsed: null,
+        metadata: {}
+      };
+    }
 
     usageData.usageCount += 1;
     usageData.lastUsed = new Date().toISOString();

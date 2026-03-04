@@ -4,6 +4,7 @@
  */
 
 import { esc, rwStr, truncate } from '../utils/escaping.mjs';
+import { t } from '../../../i18n/index.mjs';
 import {
   formatCTR,
   formatTrendArrow,
@@ -150,8 +151,8 @@ export function buildPulseView(d) {
   <!-- Period Toggle -->
   <div class="period-toggle-bar">
     <div class="period-toggle" id="period-toggle">
-      <button class="period-btn active" data-period="7d" onclick="switchPeriod('7d')">7 days</button>
-      <button class="period-btn" data-period="28d" onclick="switchPeriod('28d')">28 days</button>
+      <button class="period-btn active" data-period="7d" onclick="switchPeriod('7d')">${t('pulse.periodDays', { count: 7 })}</button>
+      <button class="period-btn" data-period="28d" onclick="switchPeriod('28d')">${t('pulse.periodDays', { count: 28 })}</button>
     </div>
   </div>
 
@@ -163,26 +164,26 @@ export function buildPulseView(d) {
 
   <!-- KPI Strip — Organic Search (period-scoped) -->
   <div class="kpi-section">
-    <h3 class="kpi-section-heading">Organic Search <span class="kpi-section-period">${timeContext?.label || 'Last 7 days'}</span></h3>
+    <h3 class="kpi-section-heading">${t('pulse.kpiSectionOrganic')} <span class="kpi-section-period">${timeContext?.label || t('pulse.kpiPeriodDefault')}</span></h3>
     <section class="kpi-strip" id="pulse-kpi-strip">
       ${renderKPICard({
-        label: 'People Who Chose You',
+        label: t('pulse.kpiClicksFriendly'),
         value: pk.clicks,
         delta: pk.clicksDelta,
         sparklineSVG: clicksSparkline,
         milestoneText: clicksMilestone?.label || null,
         context: generateTooltip('clicks', enrichedPK, siteProfile),
-        actionText: 'See which pages earned these clicks →',
+        actionText: t('pulse.seeClickPages'),
         actionOnClick: "switchViewWithContext('explore', 'traffic-trend', { highlightMetric: 'clicks' })"
       })}
       ${renderKPICard({
-        label: 'People Who Saw You',
+        label: t('pulse.kpiImpressionsFriendly'),
         value: pk.impressions?.toLocaleString() || '0',
         delta: pk.impressionsDelta,
         sparklineSVG: impressionsSparkline,
         milestoneText: impressionsMilestone?.label || null,
         context: generateTooltip('impressions', enrichedPK, siteProfile),
-        actionText: 'See which searches showed you →',
+        actionText: t('pulse.seeSearches'),
         actionOnClick: "switchView('explore', 'traffic-trend')"
       })}
       ${renderUnconvertedRankingsCard({
@@ -193,14 +194,14 @@ export function buildPulseView(d) {
         milestoneText: ctrMilestone?.label || null
       })}
       ${renderKPICard({
-        label: 'How Visible',
+        label: t('pulse.kpiPositionFriendly'),
         value: pk.position ? pk.position.toFixed(1) : '—',
         delta: pk.positionDelta,
         modifier: 'lower-better',
         sparklineSVG: positionSparkline,
         milestoneText: positionMilestone?.label || null,
         context: generateTooltip('position', enrichedPK, siteProfile),
-        actionText: 'See your top-ranked searches →',
+        actionText: t('pulse.seeTopRanked'),
         actionOnClick: "switchView('explore', 'keyword-opportunity')"
       })}
       ${renderSiteHealthCard(siteHealth, ranked)}
@@ -216,7 +217,7 @@ export function buildPulseView(d) {
   ${siteStats.cfVisitors > 0 || siteStats.totalVisitors > 0 ? `
   <!-- KPI Strip — All Traffic Sources -->
   <div class="kpi-section kpi-section-secondary">
-    <h3 class="kpi-section-heading">All Traffic Sources</h3>
+    <h3 class="kpi-section-heading">${t('pulse.kpiAllTraffic')}</h3>
     <p class="kpi-section-explainer">How people find and reach your site — from search engines, AI assistants, direct visits, and referrals.</p>
     ${_buildMultiSourceComparison(pk, siteStats)}
     <section class="kpi-strip kpi-strip-compact">
@@ -295,7 +296,7 @@ export function buildPulseView(d) {
   <section class="priorities" id="weekly-mission-section">
     <h2 class="section-heading">
       This Week's Mission
-      <span class="help-text">Focus on one task at a time — 3 per week</span>
+      <span class="help-text">${t('pulse.weeklyMissionHelp')}</span>
       ${(() => {
         const streakData = computeStreak(
           d.streakWeeks || [],
@@ -307,7 +308,7 @@ export function buildPulseView(d) {
         });
       })()}
     </h2>
-    ${ranked.length === 0 ? '<div class="empty-state-card"><span class="empty-icon">🎉</span><p>No gaps found — people searching for what you offer are finding you and clicking through. Keep doing what you\'re doing.</p></div>' : ''}
+    ${ranked.length === 0 ? '<div class="empty-state-card"><span class="empty-icon">🎉</span><p>' + t('pulse.noGaps') + '</p></div>' : ''}
     
     <!-- Priority Cards Skeleton (shown initially, replaced by content) -->
     <div id="priority-card-skeleton" class="skeleton-container" style="display: block;">
@@ -345,7 +346,7 @@ export function buildPulseView(d) {
   ${_buildImpactResultsBanner(sessionState)}
   ${impactData?.checkIns?.length > 0 ? `
   <section class="impact-checkins">
-    <h2 class="section-heading">📊 Results Check-in</h2>
+    <h2 class="section-heading">📊 ${t('pulse.impactCheckIn')}</h2>
     ${impactData.checkIns.map(checkIn => `
       <div class="checkin-card" data-checkin-id="${esc(checkIn.id)}" data-days="${checkIn.daysAfter}">
         <div class="checkin-header">
@@ -372,8 +373,9 @@ export function buildPulseView(d) {
           ${checkIn.recommendation ? `<p class="checkin-recommendation">${esc(checkIn.recommendation)}</p>` : ''}
         </div>
         <div class="checkin-actions">
-          <button class="btn btn-secondary" onclick="dismissCheckIn('${esc(checkIn.id)}')">Got it</button>
-          ${checkIn.applyToSimilar ? `<button class="btn btn-primary" onclick="applyToSimilar('${esc(checkIn.id)}', '${esc(checkIn.recommendation || '')}')">Apply to Similar</button>` : ''}
+          <button class="btn btn-secondary" onclick="dismissCheckIn('${esc(checkIn.id)}')">${t('pulse.gotIt')}</button>
+          ${checkIn.applyToSimilar ? `<button class="btn btn-primary" onclick="applyToSimilar('${esc(checkIn.id)}', '${esc(checkIn.recommendation || '')}')">${t('pulse.applyToSimilar')}</button>` : ''}
+          <button class="btn btn-share-outcome" onclick="shareTask('${esc(checkIn.id)}', 'json')" title="${t('share.button.copyOutcomeContext')}" aria-label="${t('share.button.shareResult')}">📤 ${t('share.button.shareResult')}</button>
         </div>
       </div>
     `).join('')}
@@ -382,14 +384,14 @@ export function buildPulseView(d) {
   <!-- Progress — Ambient (weekly-scoped, not full backlog) -->
   <section class="progress-ambient">
     <a href="#view-action" class="progress-link" onclick="switchView('action')">
-      View all ${ranked.length} opportunities in Action tab →
+      ${t('pulse.viewOpportunities', { count: ranked.length })}
     </a>
   </section>
 
   <!-- ─── LAYER 2: Dig Deeper ─── -->
   <div class="pulse-layer2">
     <div class="layer2-divider">
-      <span class="layer2-label">Dig deeper</span>
+      <span class="layer2-label">${t('pulse.digDeeper')}</span>
     </div>
 
     <!-- Layer 2 sections moved to other tabs -->
@@ -447,8 +449,8 @@ function buildWowStrip(wowDeltas) {
     return `
   <section class="wow-strip">
     <div class="wow-compact">
-      <span style="color:var(--text-tertiary)">→ Stable week. No significant changes.</span>
-      <span class="wow-period">vs last week</span>
+      <span style="color:var(--text-tertiary)">→ ${t('pulse.stableWeek')}</span>
+      <span class="wow-period">${t('pulse.vsLastWeek')}</span>
     </div>
   </section>`;
   }
@@ -457,7 +459,7 @@ function buildWowStrip(wowDeltas) {
   <section class="wow-strip">
     <div class="wow-compact">
       ${signals.join(' · ')}
-      <span class="wow-period">vs last week</span>
+      <span class="wow-period">${t('pulse.vsLastWeek')}</span>
     </div>
   </section>`;
 }

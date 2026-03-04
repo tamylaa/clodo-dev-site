@@ -7,10 +7,12 @@
 
 import { getSessionUser, userSiteId } from './session.mjs';
 import { serveAuthGatePage } from './auth-gate-page.mjs';
-import { escapeHtml } from './middleware.mjs';
+import { logJourneyEvent, JOURNEY_EVENTS } from './journey-tracker.mjs';
+import { escapeHtml } from '../utils/sanitize.mjs';
 import { z } from 'zod';
 import { TTL } from '../config/ttl.mjs';
 import { resolveBrand, PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { buildNavLinks } from '../config/page-nav.mjs';
 
 // ── Settings request validation ──────────────────────────────────────────
 const SaveSettingsBody = z.object({
@@ -70,6 +72,8 @@ export async function handleUserSettings(request, env, tenant) {
     } catch {}
 
     const brand = resolveBrand(env, tenant);
+
+    logJourneyEvent(env, userEmail, JOURNEY_EVENTS.SETTINGS_VIEWED, { page: '/my/settings' }).catch(() => {});
 
     const html = buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, userSettings, brand);
     return new Response(html, {
@@ -281,7 +285,7 @@ function buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, settings, 
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Settings — ${escapeHtml(siteDomain)} — ${escapeHtml(brand.productName)}</title>
   <style>
-    :root { --bg: #0f172a; --bg-card: #1e293b; --bg-hover: #334155; --border: #334155; --text: #e2e8f0; --text-muted: #94a3b8; --accent: #3b82f6; --success: #10b981; --warning: #f59e0b; --danger: #ef4444; }
+    :root { --bg: #0c0f17; --bg-card: #151923; --bg-hover: #1c2233; --border: #262d3d; --text: #e8ecf4; --text-muted: #94a3b8; --accent: #3b82f6; --success: #10b981; --warning: #f59e0b; --danger: #ef4444; }
     * { margin:0; padding:0; box-sizing:border-box; }
     body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
     .topbar { background:var(--bg-card); border-bottom:1px solid var(--border); padding:0.75rem 1.5rem; display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:100; }
@@ -324,7 +328,7 @@ function buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, settings, 
     .overview-card .status.on { color:var(--success); }
     .overview-card .status.off { color:var(--warning); }
     .data-note { font-size:0.8rem; color:var(--text-muted); padding:1rem; background:var(--bg); border-radius:8px; line-height:1.6; border-left:3px solid var(--accent); }
-    @media(max-width:600px) { .container { padding:1rem; } .overview-grid { grid-template-columns:1fr 1fr; } }
+    @media(max-width:640px) { .container { padding:1rem; } .overview-grid { grid-template-columns:1fr 1fr; } }
   </style>
 </head>
 <body>
@@ -334,7 +338,10 @@ function buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, settings, 
       <span style="color:#334155">|</span>
       <span class="topbar-title">⚙️ Settings</span>
     </div>
-    <span class="topbar-user">👤 ${escapeHtml(userEmail)}</span>
+    <div style="display:flex;align-items:center;gap:0.8rem;">
+      ${buildNavLinks({ workerUrl, activePath: '/my/settings', authenticated: true, items: ['shares', 'billing', 'refer'] }).join('\n      ')}
+      <span class="topbar-user">👤 ${escapeHtml(userEmail)}</span>
+    </div>
   </div>
 
   <div class="container">

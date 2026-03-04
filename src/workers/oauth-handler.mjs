@@ -195,6 +195,8 @@ async function handleOAuthInitiate(request, env, tenant) {
       console.warn('[OAuth] Audit logging failed:', logError.message);
     }
 
+    logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_STARTED, { detail: provider }).catch(() => {});
+
     // If the request is a direct browser navigation (Accept: text/html),
     // return an HTML page that auto-redirects to Google instead of raw JSON.
     // This handles the case where a reconnect <a href> link is clicked directly.
@@ -211,7 +213,7 @@ async function handleOAuthInitiate(request, env, tenant) {
     return jsonSuccess(result);
   } catch (error) {
     console.error('[OAuth] Initiation error:', error.message);
-    return jsonError(error.message, 500, request);
+    return jsonError('OAuth initiation failed', 500, request);
   }
 }
 
@@ -329,6 +331,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
     // ── Per-user session: copy tokens to user-scoped key & set session cookie ──
     let cookieHeader = null;
     let rememberCookieHeader = null;
+    let shareAttributionClearCookie = null;
     const email = result.userId && result.userId !== 'Connected' ? result.userId : null;
     if (!email) {
       // Email extraction from ID token failed — this means the session and
@@ -375,16 +378,34 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
         const session = await createSession(env, email, request);
         cookieHeader = session.cookieHeader;
         rememberCookieHeader = createRememberCookie(email, request);
+        logJourneyEvent(env, email, JOURNEY_EVENTS.SESSION_CREATED, { detail: result.provider || 'gsc' }).catch(() => {});
         logJourneyEvent(env, email, JOURNEY_EVENTS.OAUTH_COMPLETED, { detail: result.provider || 'gsc' }).catch(() => {});
-        // Emit user.signup event to marketing worker
+        // Emit user.signup event to marketing worker (with share attribution if applicable)
         try {
           const { _emitMarketingEvent } = await import('./affiliate-handler.mjs');
+          const { getShareAttribution, clearShareAttributionCookie, emitShareEvent } = await import('../sharing/share-events.mjs');
+
+          // Check for share-attributed signup (__share_ref cookie set by CTA click)
+          const shareToken = getShareAttribution(request);
+
           _emitMarketingEvent(env, 'user.signup', {
             userId: email,
             provider: result.provider || 'google',
             referrer: request.headers.get('Referer') || '',
+            shareAttribution: shareToken || null,
           }).catch(() => {});
-        } catch (_) { /* marketing emission is non-critical */ }
+
+          // If signup was attributed to a share link, emit share.converted
+          if (shareToken) {
+            emitShareEvent(env, 'share.converted', {
+              shareToken,
+              newUserId: email,
+              provider: result.provider || 'google',
+            }).catch(() => {});
+            // Clear the attribution cookie (one-time attribution)
+            shareAttributionClearCookie = clearShareAttributionCookie();
+          }
+        } catch (_) { /* marketing/share emission is non-critical */ }
       } catch (sessionErr) {
         console.warn('[OAuth] Session creation failed:', sessionErr.message);
         logJourneyEvent(env, email, JOURNEY_EVENTS.OAUTH_FAILED, { error: sessionErr.message }).catch(() => {});
@@ -556,6 +577,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
       const jsonResp = jsonSuccess(response.json);
       if (cookieHeader) jsonResp.headers.append('Set-Cookie', cookieHeader);
       if (rememberCookieHeader) jsonResp.headers.append('Set-Cookie', rememberCookieHeader);
+      if (shareAttributionClearCookie) jsonResp.headers.append('Set-Cookie', shareAttributionClearCookie);
       return jsonResp;
     }
 
@@ -565,6 +587,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
     });
     if (cookieHeader) htmlResp.headers.append('Set-Cookie', cookieHeader);
     if (rememberCookieHeader) htmlResp.headers.append('Set-Cookie', rememberCookieHeader);
+    if (shareAttributionClearCookie) htmlResp.headers.append('Set-Cookie', shareAttributionClearCookie);
     return htmlResp;
   } catch (error) {
     console.error('[OAuth] Callback error:', error.message);
@@ -663,6 +686,8 @@ async function handleOAuthDisconnect(request, env, tenant) {
         statusCode: 200
       });
     } catch (e) { console.warn('[OAuth] Non-critical error:', e.message || e); }
+
+    logJourneyEvent(env, sessionUser?.email || 'anonymous', JOURNEY_EVENTS.DISCONNECT, { detail: provider }).catch(() => {});
 
     const resp = jsonSuccess({ success: true, ...result });
     // Clear both session AND remember cookie on full disconnect
@@ -895,7 +920,8 @@ async function handleApiKeyConnect(request, env, tenant) {
       });
     }
 
-    const body = await request.json();
+    let body;
+    try { body = await request.json(); } catch { return jsonError('Invalid JSON body', 400, request); }
     const { platform, credentials, email } = body;
 
     if (!platform || !credentials || typeof credentials !== 'object') {

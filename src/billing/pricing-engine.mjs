@@ -44,7 +44,7 @@ export const TIERS = {
       refreshInterval: 'weekly',
       dataRetention: 30,       // days
       integrations: ['gsc', 'pagespeed'],
-      features: ['cockpit', 'pulse', 'basic_alerts'],
+      features: ['cockpit', 'pulse', 'basic_alerts', 'share'],
     },
   },
 
@@ -59,7 +59,7 @@ export const TIERS = {
       refreshInterval: 'daily',
       dataRetention: 90,
       integrations: ['gsc', 'pagespeed', 'bing'],
-      features: ['cockpit', 'pulse', 'action', 'explore', 'alerts', 'export'],
+      features: ['cockpit', 'pulse', 'action', 'explore', 'alerts', 'export', 'share'],
     },
   },
 
@@ -75,7 +75,7 @@ export const TIERS = {
       refreshInterval: 'daily',
       dataRetention: 365,
       integrations: ['gsc', 'pagespeed', 'bing', 'cloudflare', 'firebase'],
-      features: ['cockpit', 'pulse', 'action', 'explore', 'ai', 'alerts', 'export', 'team', 'api'],
+      features: ['cockpit', 'pulse', 'action', 'explore', 'ai', 'alerts', 'export', 'team', 'api', 'share'],
     },
   },
 
@@ -95,6 +95,18 @@ export const TIERS = {
     },
   },
 };
+
+// ═══════════════════════════════════════════════════════════════════════
+// PLAN TIER STRING CONSTANTS — Use instead of raw 'free'/'starter' strings
+// ═══════════════════════════════════════════════════════════════════════
+
+/** @enum {string} Canonical plan tier identifiers */
+export const PLAN_TIERS = Object.freeze({
+  FREE:    'free',
+  STARTER: 'starter',
+  GROWTH:  'growth',
+  PRO:     'pro',
+});
 
 // ═══════════════════════════════════════════════════════════════════════
 // BILLING PERIODS & DISCOUNTS

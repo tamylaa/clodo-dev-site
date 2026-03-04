@@ -126,7 +126,7 @@ export async function handleCockpitDataAPI(request, env, tenant) {
 
   } catch (error) {
     console.error('[CockpitDataAPI] Error:', error);
-    return new Response(JSON.stringify({ error: error.message }), {
+    return new Response(JSON.stringify({ error: 'Internal server error' }), {
       status: 500,
       headers: { 'Content-Type': 'application/json' }
     });

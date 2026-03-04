@@ -324,7 +324,7 @@ export async function handleTestRoutes(request, env, verifyTestKey) {
       }
 
       const prefix = body.prefix || 'recommendations:';
-      const list = await env.KV_HISTORY.list({ prefix });
+      const list = await env.KV_HISTORY.list({ prefix, limit: 500 });
       for (const k of list.keys) {
         await env.KV_HISTORY.delete(k.name);
       }

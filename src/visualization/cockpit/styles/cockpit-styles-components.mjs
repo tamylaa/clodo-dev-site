@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Cockpit CSS - Components Styles
  * Export menu, filters, responsive, AI engine, progressive disclosure, user journey
  */
@@ -302,6 +302,16 @@ export function getComponentsCSS() {
   .view { display: block !important; max-width: 100%; }
   .priority-card { break-inside: avoid; }
   .ai-chat-section, .ai-chat-container { display: none !important; }
+
+  /* ── Share-specific print rules ──────────────────────────────── */
+  .share-cta-bar { display: none !important; }
+  .share-banner { break-inside: avoid; border: 1px solid #ccc; background: #fff !important; }
+  .share-banner a { color: #000 !important; text-decoration: underline; }
+  .export-menu, #export-menu { display: none !important; }
+  body { font-size: 10pt; }
+  .section, .metric-card { break-inside: avoid; page-break-inside: avoid; }
+  .metric-card { box-shadow: none; border: 1px solid #ddd; }
+  .er-table th, .er-table td { padding: 4px 8px; font-size: 9pt; }
 }
 
 
@@ -1932,7 +1942,8 @@ th[title]::after {
   font-weight: 600;
 }
 .mc-start {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   padding: var(--space-sm) var(--space-md);
   background: var(--accent);
   color: white;
@@ -1975,6 +1986,21 @@ th[title]::after {
 .mc-sev-high { background: color-mix(in srgb, var(--sev-high) 15%, transparent); color: var(--sev-high); }
 .mc-sev-medium { background: color-mix(in srgb, var(--sev-medium) 15%, transparent); color: var(--sev-medium); }
 .mc-sev-low { background: color-mix(in srgb, var(--sev-low, var(--success)) 15%, transparent); color: var(--sev-low, var(--success)); }
+
+/* Share Status Badge */
+.share-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  margin: 4px 0;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 500;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
+}
 
 /* â”€â”€â”€ Mission Card Expand (collapsible <details>) â”€â”€â”€ */
 .mc-expand {
@@ -3051,6 +3077,290 @@ button:focus-visible {
 .empty-state-title { font-size: var(--text-lg); font-weight: 600; color: var(--text-primary); margin: 0 0 var(--space-sm); }
 .empty-state-desc { color: var(--text-secondary); font-size: var(--text-sm); line-height: 1.6; max-width: 520px; margin: 0 auto var(--space-md); }
 .empty-state-hint { font-size: var(--text-xs); color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--bg-card)); padding: var(--space-sm) var(--space-md); border-radius: var(--radius-md); display: inline-block; max-width: 480px; line-height: 1.5; }
+
+/* ════════════════════════════════════════════════════════════════
+   ACTION BUTTON LAYOUT — Primary + Secondary inline grouping
+   ════════════════════════════════════════════════════════════════ */
+
+/* Shared layout: all action containers use flex row */
+.mc-actions, .pc-actions, .wm-actions, .mi-actions,
+.pc-compressed-actions, .action-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+
+/* Secondary actions group (share + JSON) */
+.mc-secondary-actions, .pc-secondary-actions, .wm-secondary-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ── Ghost buttons (all share/JSON buttons) ────────────────── */
+.mc-share, .mc-share-json,
+.pc-share, .pc-share-json,
+.wm-share-btn, .wm-share-json-btn,
+.mi-share, .qw-share, .fl-share,
+.action-share-btn, .action-share-json-btn,
+.action-nav-share, .pc-share-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+/* Hover: accent tint */
+.mc-share:hover, .mc-share-json:hover,
+.pc-share:hover, .pc-share-json:hover,
+.wm-share-btn:hover, .wm-share-json-btn:hover,
+.mi-share:hover, .qw-share:hover, .fl-share:hover,
+.action-share-btn:hover, .action-share-json-btn:hover,
+.action-nav-share:hover, .pc-share-mini:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+/* Active/pressed */
+.mc-share:active, .mc-share-json:active,
+.pc-share:active, .pc-share-json:active,
+.wm-share-btn:active, .wm-share-json-btn:active,
+.mi-share:active, .qw-share:active, .fl-share:active,
+.action-share-btn:active, .action-share-json-btn:active {
+  transform: scale(0.96);
+}
+
+/* Compact variants: icon-only buttons */
+.pc-share-mini, .mi-share, .qw-share, .fl-share,
+.action-share-btn, .action-share-json-btn {
+  padding: 5px 8px;
+  font-size: 13px;
+}
+
+/* ── Quick win row actions ─────────────────────────────────── */
+.qw-task-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  flex-shrink: 0;
+}
+
+/* ── Full list start cell layout ───────────────────────────── */
+.fl-start {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ── Compressed priority card actions ──────────────────────── */
+.pc-compressed-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  flex-shrink: 0;
+}
+.pc-arrow {
+  color: var(--accent);
+  font-weight: 600;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+/* ── Weekly mission actions ────────────────────────────────── */
+.wm-actions {
+  flex-wrap: wrap;
+}
+.wm-complete-btn {
+  flex: 1;
+  min-width: 120px;
+}
+
+/* ════════════════════════════════════════════════════════════════
+   SHARE MENU POPOVER — Multi-channel sharing
+   ════════════════════════════════════════════════════════════════ */
+.share-menu-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 500;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  backdrop-filter: blur(2px);
+}
+.share-menu-overlay.share-menu-visible {
+  opacity: 1;
+}
+.share-menu {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl, 16px);
+  box-shadow: var(--shadow-xl, 0 20px 60px rgba(0,0,0,0.3));
+  width: min(380px, 92vw);
+  overflow: hidden;
+  transform: scale(0.95) translateY(10px);
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.share-menu-visible .share-menu {
+  transform: scale(1) translateY(0);
+}
+.share-menu-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-md) var(--space-lg);
+  border-bottom: 1px solid var(--border);
+}
+.share-menu-title {
+  font-weight: 700;
+  font-size: var(--text-base);
+  color: var(--text-primary);
+}
+.share-menu-close {
+  background: none;
+  border: none;
+  font-size: 1.4rem;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  line-height: 1;
+  transition: all 0.15s ease;
+}
+.share-menu-close:hover {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+}
+.share-menu-task-preview {
+  padding: var(--space-sm) var(--space-lg);
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
+}
+.share-menu-task-name {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.share-menu-channels {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  padding: var(--space-sm);
+}
+.share-channel-btn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-align: left;
+}
+.share-channel-btn:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: var(--accent);
+}
+.share-channel-btn:active {
+  transform: scale(0.97);
+}
+.share-channel-icon {
+  font-size: 1.3rem;
+  width: 28px;
+  text-align: center;
+  flex-shrink: 0;
+}
+.share-channel-label {
+  white-space: nowrap;
+}
+
+/* Email input inside the share menu */
+.share-menu-email-input {
+  display: flex;
+  gap: var(--space-xs);
+  padding: 0 var(--space-lg) var(--space-md);
+  animation: shareEmailSlide 0.2s ease;
+}
+@keyframes shareEmailSlide {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.share-email-field {
+  flex: 1;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-body);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+.share-email-field:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent);
+}
+.share-email-send {
+  padding: 8px 16px;
+  background: var(--accent);
+  color: white;
+  border: none;
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+.share-email-send:hover {
+  background: color-mix(in srgb, var(--accent) 15%, black);
+}
+.share-email-send:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ════════════════════════════════════════════════════════════════
+   RESPONSIVE: Action buttons
+   ════════════════════════════════════════════════════════════════ */
+@media (max-width: 640px) {
+  .mc-actions, .pc-actions, .wm-actions {
+    flex-direction: column;
+    gap: var(--space-xs);
+  }
+  .mc-start { width: 100%; flex: none; }
+  .mc-secondary-actions, .pc-secondary-actions, .wm-secondary-actions {
+    width: 100%;
+    justify-content: center;
+  }
+  .share-menu-channels {
+    grid-template-columns: 1fr;
+  }
+  .mi-actions {
+    flex-direction: row;
+  }
+}
 
 @media (max-width: 640px) {
   .cwv-summary-grid { grid-template-columns: 1fr; }

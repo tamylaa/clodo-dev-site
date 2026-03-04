@@ -30,7 +30,6 @@ import { buildAIView } from './components/ai-view.mjs';
 import { buildClinicalsNoteModal, buildAccessibilityDIV } from './components/modals.mjs';
 import { buildClientDataJSON } from './utils/data-helpers.mjs';
 import { esc } from './utils/escaping.mjs';
-import { PLATFORM_DEFAULTS } from '../../config/brand.mjs';
 import { getCriticalCSS } from '../../utils/critical-css.mjs';
 import { streamHTML, sectionChunk } from '../../utils/streaming-ssr.mjs';
 
@@ -94,7 +93,7 @@ export function buildCockpitHTML(d) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${esc(d.meta?.productName || PLATFORM_DEFAULTS.productName)} · ` + title + `</title>
+  <title>${esc(d.meta?.productName || 'Visibility Cockpit')} · ` + title + `</title>
 
   <!-- Critical CSS: inlined for instant first paint -->
   <style>` + getCriticalCSS() + `</style>
@@ -166,7 +165,7 @@ export function buildCockpitHTML(d) {
 ` + buildClinicalsNoteModal() + `
 
 <!-- Toast notifications -->
-<div id="cockpit-toast" class="toast"></div>
+<div id="cockpit-toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 
 <!-- Export menu -->
 <div class="export-menu" id="export-menu" style="display:none">
@@ -180,6 +179,9 @@ export function buildCockpitHTML(d) {
 <div id="celebration" class="celebration"></div>
 
 <script>
+window.onerror = function(msg, src, line, col, err) {
+  try { navigator.sendBeacon('/api/client-error', JSON.stringify({ msg: String(msg).slice(0,200), src: String(src).slice(0,100), line: line, col: col, stack: err && err.stack ? err.stack.slice(0,500) : '', ts: Date.now() })); } catch(e) {}
+};
 window.__cockpitData = ` + jsonData + `;
 </script>
 <script src="/cockpit.js?v=` + jsHash + `" defer></script>
@@ -247,7 +249,7 @@ export function streamCockpitHTML(earlyMetaOrD, computeFnOrOptions, maybeOptions
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${esc(earlyMeta.meta?.productName || PLATFORM_DEFAULTS.productName)} · ${title}</title>
+  <title>${esc(earlyMeta.meta?.productName || 'Visibility Cockpit')} · ${title}</title>
   <style>${criticalCSS}</style>
   <link rel="stylesheet" href="/cockpit.css?v=${cssHash}" media="print" onload="this.media='all'">
   <noscript><link rel="stylesheet" href="/cockpit.css?v=${cssHash}"></noscript>
@@ -309,7 +311,7 @@ export function streamCockpitHTML(earlyMetaOrD, computeFnOrOptions, maybeOptions
 
 ${buildClinicalsNoteModal()}
 
-<div id="cockpit-toast" class="toast"></div>
+<div id="cockpit-toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 <div class="export-menu" id="export-menu" style="display:none">
   <button onclick="exportPrint()">🖨️ Print / PDF</button>
   <button onclick="exportJSON()">📋 Export JSON</button>
@@ -318,7 +320,12 @@ ${buildClinicalsNoteModal()}
 </div>
 <div id="celebration" class="celebration"></div>
 
-<script>window.__cockpitData = ${jsonData};</script>
+<script>
+window.onerror = function(msg, src, line, col, err) {
+  try { navigator.sendBeacon('/api/client-error', JSON.stringify({ msg: String(msg).slice(0,200), src: String(src).slice(0,100), line: line, col: col, stack: err && err.stack ? err.stack.slice(0,500) : '', ts: Date.now() })); } catch(e) {}
+};
+window.__cockpitData = ${jsonData};
+</script>
 <script src="/cockpit.js?v=${jsHash}" defer></script>
 
 ${injections.beforeBody || ''}

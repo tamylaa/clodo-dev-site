@@ -9,6 +9,13 @@
 import { estimateClicksFromPosition, capitalizeKeyword, buildLookupMaps, getPageGSCData } from './insight-helpers.mjs';
 import { buildSchemaOpportunityInsight, buildImageSEOInsight, buildContentDepthInsight, buildInternalLinkingInsight, buildTechnicalSEOInsight } from './insight-site-wide.mjs';
 import { buildIntentMismatchCompetitiveInsight, buildSERPFeatureInsight, buildContentGapInsight, buildCrossPlatformInsight, buildIndexingInsight, buildAnomalyInsight } from './insight-competitive.mjs';
+import { CTR_BENCHMARKS, REVERSIBILITY, computeConfidence, computePageEffort, computeInsightEffort, buildDoneDescription } from '../config/insight-constants.mjs';
+
+/** Average CTR benchmark by position (industry data — uses centralised CTR_BENCHMARKS) */
+function estimateCTRBenchmark(position) {
+  const pos = Math.round(position);
+  return CTR_BENCHMARKS[pos] || (pos <= 10 ? 0.02 : 0.003);
+}
 
 // ── Executive Summary Verdict Builder ─────────────────────────────────────
 
@@ -131,16 +138,30 @@ function buildPageWhatToDo(pagePath, topKeyword, content, options = {}) {
   const actions = content?.specificActions || [];
   const el = content?.elements || {};
   const kwText = topKeyword?.query ? `"${topKeyword.query}"` : 'your target keyword';
+  // 'headline' scope = only title/description/schema/H1 (CTR-relevant steps)
+  // 'full' scope (default) = everything
+  const scope = options.scope || 'full';
+  const isHeadline = scope === 'headline';
 
-  // ── Title ──
+  // ── Title ── (always relevant)
   const titleAction = actions.find(a => a.type === 'rewrite_title');
   if (titleAction) {
     steps.push(`Rewrite the <title> tag: ${titleAction.before} → ${titleAction.after}`);
   } else if (!el.title) {
     steps.push(`Add a <title> tag targeting ${kwText} (aim for 50-60 characters)`);
+  } else if (isHeadline) {
+    // Title exists but CTR is zero — still needs a rewrite
+    const titleLen = el.title?.length || 0;
+    if (topKeyword?.query && !el.title.toLowerCase().includes(topKeyword.query.toLowerCase())) {
+      steps.push(`Rewrite the <title> to include ${kwText} — searchers don't see their query reflected in your listing (current: "${el.title.substring(0, 50)}${titleLen > 50 ? '...' : ''}")`);
+    } else if (titleLen > 60) {
+      steps.push(`Shorten your <title> from ${titleLen} to ~55 chars — Google truncates it, hiding key info (current: "${el.title.substring(0, 50)}...")`);
+    } else {
+      steps.push(`Rewrite the <title> to be more compelling — it ranks on page 1 but gets zero clicks. Try front-loading ${kwText} with a benefit (current: "${el.title.substring(0, 50)}${titleLen > 50 ? '...' : ''}")`);
+    }
   }
 
-  // ── Meta Description ──
+  // ── Meta Description ── (always relevant)
   const descAction = actions.find(a => a.type === 'add_meta_description' || a.type === 'improve_meta_description');
   if (descAction) {
     steps.push(descAction.type === 'add_meta_description'
@@ -148,9 +169,11 @@ function buildPageWhatToDo(pagePath, topKeyword, content, options = {}) {
       : `Improve meta description: ${descAction.before?.substring(0, 50)}... → make it more compelling with a CTA`);
   } else if (!el.metaDescription) {
     steps.push(`Add a meta description (150-160 chars) mentioning ${kwText} — Google is auto-generating your snippet`);
+  } else if (isHeadline) {
+    steps.push(`Rewrite the meta description to be more compelling — add a specific benefit and end with a CTA like "Learn how →" or "See examples" (current: "${el.metaDescription.substring(0, 60)}...")`);
   }
 
-  // ── Schema / Rich Snippets ──
+  // ── Schema / Rich Snippets ── (affects CTR via rich results)
   const schemaAction = actions.find(a => a.type === 'add_schema' || a.type === 'add_rich_snippet_schema');
   if (schemaAction) {
     steps.push(`Add structured data: ${schemaAction.after}`);
@@ -158,7 +181,7 @@ function buildPageWhatToDo(pagePath, topKeyword, content, options = {}) {
     steps.push('Add JSON-LD schema markup (FAQ, Article, or HowTo) to earn rich snippets in search results');
   }
 
-  // ── H1 ──
+  // ── H1 ── (affects CTR indirectly via Google's title generation)
   const h1Action = actions.find(a => a.type === 'optimize_h1' || a.type === 'add_h1');
   if (h1Action) {
     steps.push(h1Action.type === 'add_h1'
@@ -166,72 +189,77 @@ function buildPageWhatToDo(pagePath, topKeyword, content, options = {}) {
       : `Optimize H1: ${h1Action.before} → ${h1Action.after}`);
   }
 
-  // ── Heading Structure ──
-  const headingAction = actions.find(a => a.type === 'add_heading_structure');
-  if (headingAction) {
-    steps.push('Add 3-5 H2 subheadings to break up content into scannable sections (also helps win featured snippets)');
+  // ── Steps below only apply in 'full' scope ──
+  if (!isHeadline) {
+    // ── Heading Structure ──
+    const headingAction = actions.find(a => a.type === 'add_heading_structure');
+    if (headingAction) {
+      steps.push('Add 3-5 H2 subheadings to break up content into scannable sections (also helps win featured snippets)');
+    }
+
+    // ── Content Depth ──
+    const thinAction = actions.find(a => a.type === 'expand_thin_content');
+    if (thinAction) {
+      steps.push(`Expand thin content (${el.wordCount || 'few'} words) — add FAQs, examples, case studies, or data to reach 800+ words`);
+    }
+
+    // ── Images ──
+    const imgAltAction = actions.find(a => a.type === 'fix_image_alt_text');
+    const addImgAction = actions.find(a => a.type === 'add_images');
+    if (imgAltAction) {
+      steps.push(`Fix ${el.imagesWithoutAlt} images missing alt text — describe each image and include ${kwText} where natural`);
+    }
+    if (addImgAction) {
+      steps.push('Add 2-4 relevant images (screenshots, diagrams, or infographics) with descriptive alt text');
+    }
+
+    // ── Internal Linking ──
+    const linkAction = actions.find(a => a.type === 'improve_internal_linking');
+    if (linkAction) {
+      steps.push(`Add more internal links (currently ${el.internalLinks || 0}) — link to 5-10 related pages on your site`);
+    }
+
+    // ── Open Graph / Social ──
+    const ogAction = actions.find(a => a.type === 'add_open_graph');
+    if (ogAction) {
+      steps.push(`Add Open Graph meta tags (${ogAction.before}) for rich social sharing previews on Facebook, LinkedIn, Twitter`);
+    }
+
+    // ── CTA ──
+    const ctaAction = actions.find(a => a.type === 'add_call_to_action');
+    if (ctaAction) {
+      steps.push('Add a clear call-to-action above the fold and at the end of content');
+    }
+
+    // ── Canonical ──
+    const canonicalAction = actions.find(a => a.type === 'add_canonical');
+    if (canonicalAction) {
+      steps.push('Add a canonical tag to prevent duplicate content issues');
+    }
+
+    // ── External Links ──
+    const extLinkAction = actions.find(a => a.type === 'add_external_links');
+    if (extLinkAction) {
+      steps.push('Add 2-3 outbound links to authoritative sources (builds topical trust)');
+    }
+
+    // ── Viewport / Mobile ──
+    const viewportAction = actions.find(a => a.type === 'add_viewport');
+    if (viewportAction) {
+      steps.push('CRITICAL: Add viewport meta tag — your page is not mobile-friendly');
+    }
   }
 
-  // ── Content Depth ──
-  const thinAction = actions.find(a => a.type === 'expand_thin_content');
-  if (thinAction) {
-    steps.push(`Expand thin content (${el.wordCount || 'few'} words) — add FAQs, examples, case studies, or data to reach 800+ words`);
-  }
-
-  // ── Images ──
-  const imgAltAction = actions.find(a => a.type === 'fix_image_alt_text');
-  const addImgAction = actions.find(a => a.type === 'add_images');
-  if (imgAltAction) {
-    steps.push(`Fix ${el.imagesWithoutAlt} images missing alt text — describe each image and include ${kwText} where natural`);
-  }
-  if (addImgAction) {
-    steps.push('Add 2-4 relevant images (screenshots, diagrams, or infographics) with descriptive alt text');
-  }
-
-  // ── Internal Linking ──
-  const linkAction = actions.find(a => a.type === 'improve_internal_linking');
-  if (linkAction) {
-    steps.push(`Add more internal links (currently ${el.internalLinks || 0}) — link to 5-10 related pages on your site`);
-  }
-
-  // ── Open Graph / Social ──
-  const ogAction = actions.find(a => a.type === 'add_open_graph');
-  if (ogAction) {
-    steps.push(`Add Open Graph meta tags (${ogAction.before}) for rich social sharing previews on Facebook, LinkedIn, Twitter`);
-  }
-
-  // ── CTA ──
-  const ctaAction = actions.find(a => a.type === 'add_call_to_action');
-  if (ctaAction) {
-    steps.push('Add a clear call-to-action above the fold and at the end of content');
-  }
-
-  // ── Canonical ──
-  const canonicalAction = actions.find(a => a.type === 'add_canonical');
-  if (canonicalAction) {
-    steps.push('Add a canonical tag to prevent duplicate content issues');
-  }
-
-  // ── External Links ──
-  const extLinkAction = actions.find(a => a.type === 'add_external_links');
-  if (extLinkAction) {
-    steps.push('Add 2-3 outbound links to authoritative sources (builds topical trust)');
-  }
-
-  // ── Viewport / Mobile ──
-  const viewportAction = actions.find(a => a.type === 'add_viewport');
-  if (viewportAction) {
-    steps.push('CRITICAL: Add viewport meta tag — your page is not mobile-friendly');
-  }
-
-  // If content audit wasn't run, add specific audit-prompting suggestions
+  // If content audit wasn't run, add specific suggestions (scoped)
   if (steps.length === 0) {
     steps.push(`Open ${pagePath} and click "🔍 Scan My Pages" to get page-specific recommendations`);
     steps.push(`Meanwhile — rewrite the <title> tag to naturally include ${kwText} (50-60 chars, front-load the keyword)`);
     steps.push(`Write a meta description (150-160 chars): start with what the page offers, include ${kwText}, end with a CTA`);
     steps.push('Add FAQ or HowTo JSON-LD schema to the <head> for rich-snippet eligibility');
-    steps.push('Audit all images — each needs descriptive alt text that includes relevant keywords');
-    steps.push('Add 5+ internal links from your other pages pointing to this page with keyword-rich anchor text');
+    if (!isHeadline) {
+      steps.push('Audit all images — each needs descriptive alt text that includes relevant keywords');
+      steps.push('Add 5+ internal links from your other pages pointing to this page with keyword-rich anchor text');
+    }
   }
 
   return steps;
@@ -336,13 +364,37 @@ function buildCTRCrisisInsight(totalImpressions, consolidatedData, lookups) {
       return a.type.replace(/_/g, ' ');
     }))];
 
+    // CTR benchmark & problem diagnosis
+    const pagePosition = p.position || 20;
+    const expectedCTR = estimateCTRBenchmark(pagePosition);
+    const expectedClicks = Math.round(p.impressions * expectedCTR);
+    const currentTitle = content?.elements?.title || null;
+    const currentDesc = content?.elements?.metaDescription || null;
+
+    const problemParts = [];
+    problemParts.push(`This page has ${p.impressions.toLocaleString()} impressions at position ${pagePosition.toFixed(1)} but zero clicks.`);
+    problemParts.push(`At position ${Math.round(pagePosition)}, average CTR is ${(expectedCTR * 100).toFixed(1)}% — you should be getting ~${expectedClicks} clicks/month.`);
+    if (issueTypes.length > 0) {
+      problemParts.push(`Content audit found ${issueCount} issues: ${issueTypes.join(', ')}.`);
+    }
+    if (currentTitle && topKeyword?.query && !currentTitle.toLowerCase().includes(topKeyword.query.toLowerCase())) {
+      problemParts.push(`Title doesn't contain your top keyword "${topKeyword.query}".`);
+    }
+    if (!currentDesc) {
+      problemParts.push('No meta description — Google auto-generates your snippet.');
+    }
+    const problem = problemParts.join(' ');
+
     return {
       url: p.page,
       path: pagePath,
-      position: p.position || 0,
+      position: pagePosition,
       impressions: p.impressions,
       clicks: 0,
       ctr: 0,
+      ctrBenchmark: expectedCTR,
+      ctrGap: expectedCTR,
+      problem,
       topKeyword: topKeyword?.query || null,
       keywords: pageQueries.map(q => ({ query: q.query, position: q.position, impressions: q.impressions })),
       currentTitle: content?.elements?.title || null,
@@ -355,14 +407,23 @@ function buildCTRCrisisInsight(totalImpressions, consolidatedData, lookups) {
       issueTypes,
       schemaAction,
       imgAction,
-      whatToDo: buildPageWhatToDo(pagePath, topKeyword, content),
+      whatToDo: buildPageWhatToDo(pagePath, topKeyword, content, { scope: 'headline' }),
       projectedClicks,
-      effort: issueCount > 5 ? 'medium' : 'low',
-      effortTime: issueCount > 5 ? '30-60 min per page' : '15 min per page',
+      ...(() => {
+        const actionTypes = allActions.map(a => a.type);
+        const pe = computePageEffort({ issueTypes: actionTypes, issueCount, missingAltCount: content?.elements?.imagesWithoutAlt || 0 });
+        const pc = computeConfidence({ impressions: p.impressions, pageCount: 1, scannedPages: content ? 1 : 0, keywordCount: pageQueries.length, hasContentAudit: !!content, category: 'ctr-crisis' });
+        return {
+          effort: pe.minutes > 30 ? 'medium' : 'low',
+          effortTime: pe.label,
+          confidence: pc.percent,
+          confidenceScore: pc.score,
+          confidenceLabel: pc.label,
+        };
+      })(),
       projectedOutcome: `estimated +${projectedClicks} clicks/month from this page`,
-      confidence: '75%',
-      whatDoneLooksLike: 'When finished, this page will appear more compelling in search results and attract more clicks.',
-      reversibility: '✓ Easily reversible — you can undo title/description changes anytime',
+      whatDoneLooksLike: buildDoneDescription({ path: pagePath, topKeyword: topKeyword?.query, projectedClicks, currentPosition: pagePosition, category: 'ctr-crisis' }),
+      reversibility: REVERSIBILITY.snippet,
       requiresConfirmation: false
     };
   });
@@ -372,6 +433,17 @@ function buildCTRCrisisInsight(totalImpressions, consolidatedData, lookups) {
   const issueTypeSummary = allIssueTypes.length > 0
     ? ` Issues found across pages: ${allIssueTypes.join(', ')}.`
     : '';
+
+  const insightConfidence = computeConfidence({
+    impressions: totalImpressions,
+    pageCount: pageDetails.length,
+    scannedPages: pageDetails.filter(p => p.issueCount > 0).length,
+    keywordCount: pageDetails.reduce((s, p) => s + p.keywords.length, 0),
+    hasContentAudit: pageDetails.some(p => p.issueCount > 0),
+    category: 'ctr-crisis',
+  });
+  const pageEfforts = pageDetails.map(p => ({ minutes: parseInt(p.effortTime) || 15 }));
+  const insightEffort = computeInsightEffort(pageEfforts);
 
   return {
     id: 'insight-ctr-crisis',
@@ -391,9 +463,12 @@ function buildCTRCrisisInsight(totalImpressions, consolidatedData, lookups) {
         ],
     evidence: `${totalImpressions.toLocaleString()} impressions, 0 clicks, 0.0% CTR across all pages and all countries`,
     projectedOutcome: `estimated +${Math.round(totalImpressions * 0.05)} clicks/month`,
-    confidence: '75%',
-    whatDoneLooksLike: 'When finished, your search snippets will be more compelling and click-worthy, typically within 1-2 days.',
-    reversibility: '✓ Easily reversible — you can undo title/description changes anytime',
+    confidence: insightConfidence.percent,
+    confidenceScore: insightConfidence.score,
+    confidenceLabel: insightConfidence.label,
+    effortTime: insightEffort.label,
+    whatDoneLooksLike: `Your search snippets will be more compelling and click-worthy across ${pageDetails.length} pages, targeting ~${Math.round(totalImpressions * 0.05)} additional clicks/month. Verify in GSC after 7–14 days.`,
+    reversibility: REVERSIBILITY.snippet,
     requiresConfirmation: false,
     pageDetails
   };
@@ -442,6 +517,33 @@ function buildPage1KeywordsInsight(page1NoClicks, lookups) {
       suggestedDescription = `Learn everything about ${topKw.query}. Step-by-step guide with practical examples and proven strategies. Updated ${new Date().getFullYear()}.`;
     }
 
+    // ── CTR benchmark & problem diagnosis ──
+    const expectedCTR = estimateCTRBenchmark(group.bestPos);
+    const actualCTR = 0; // zero clicks by definition for this insight
+    const ctrGap = expectedCTR - actualCTR;
+
+    // Build a specific problem diagnosis for this page
+    const problemParts = [];
+    const posLabel = group.bestPos <= 3 ? 'top 3' : group.bestPos <= 5 ? 'top 5' : 'page 1';
+    problemParts.push(`This page ranks in the ${posLabel} (position ${group.bestPos.toFixed(1)}) for ${kwsSorted.length} keyword${kwsSorted.length !== 1 ? 's' : ''} with ${group.totalImp} impressions — but gets zero clicks.`);
+    problemParts.push(`At position ${Math.round(group.bestPos)}, the average click-through rate is ${(expectedCTR * 100).toFixed(1)}% — you should be getting ~${Math.round(group.totalImp * expectedCTR)} clicks/month.`);
+    if (!currentTitle) {
+      problemParts.push('We haven\'t scanned this page yet — the title may be missing or generic. Click "🔍 Scan My Pages" above to see your actual title.');
+    } else {
+      const titleLen = currentTitle.length;
+      if (titleLen < 30) problemParts.push(`Your title is only ${titleLen} chars — too short to be descriptive. Expand it to 50-60 characters.`);
+      else if (titleLen > 65) problemParts.push(`Your title is ${titleLen} chars — Google truncates after ~60 characters. Searchers see a cut-off title.`);
+      if (topKw && !currentTitle.toLowerCase().includes(topKw.query.toLowerCase())) {
+        problemParts.push(`Your title doesn't contain your top keyword "${topKw.query}" — searchers don't see their query reflected.`);
+      }
+    }
+    if (!currentDesc) {
+      problemParts.push('No meta description set — Google auto-generates your snippet, which is often unpersuasive.');
+    } else if (currentDesc.length < 100) {
+      problemParts.push(`Meta description is only ${currentDesc.length} chars — too short. Use 150-160 chars with a clear value prop.`);
+    }
+    const problem = problemParts.join(' ');
+
     return {
       url: group.page !== 'unknown' ? group.page : null,
       path: pagePath,
@@ -449,7 +551,9 @@ function buildPage1KeywordsInsight(page1NoClicks, lookups) {
       impressions: group.totalImp,
       clicks: 0,
       ctr: 0,
-      keywords: kwsSorted,
+      ctrBenchmark: expectedCTR,
+      ctrGap,
+      keywords: kwsSorted.map(kw => ({ ...kw, ctr: 0, expectedCTR: estimateCTRBenchmark(kw.position) })),
       currentTitle,
       suggestedTitle,
       titleProblem: titleAction?.why ||
@@ -462,34 +566,60 @@ function buildPage1KeywordsInsight(page1NoClicks, lookups) {
         (!currentDesc
           ? `Meta description not scanned — click "🔍 Scan My Pages" to check. Add a 150-char description mentioning "${topKw.query}"`
           : null),
-      whatToDo: buildPageWhatToDo(pagePath, topKw, content, { includeKeywordCount: kwsSorted.length, keywords: kwsSorted }),
+      problem,
+      whatToDo: buildPageWhatToDo(pagePath, topKw, content, { scope: 'headline', includeKeywordCount: kwsSorted.length, keywords: kwsSorted }),
       projectedClicks,
-      effort: 'low',
-      effortTime: '15 min per page',
+      ...(() => {
+        const actionTypes = (content?.specificActions || []).map(a => a.type);
+        const pe = computePageEffort({ issueTypes: actionTypes, issueCount: actionTypes.length });
+        const pc = computeConfidence({ impressions: group.totalImp, pageCount: 1, scannedPages: content ? 1 : 0, keywordCount: kwsSorted.length, hasContentAudit: !!content, category: 'page1-keywords' });
+        return {
+          effort: pe.minutes > 30 ? 'medium' : 'low',
+          effortTime: pe.label,
+          confidence: pc.percent,
+          confidenceScore: pc.score,
+          confidenceLabel: pc.label,
+        };
+      })(),
       projectedOutcome: `estimated +${projectedClicks} clicks/month from this page`,
-      confidence: '80%',
-      whatDoneLooksLike: 'When finished, this page will appear more compelling in search results and attract clicks from these high-value keywords.',
-      reversibility: '✓ Easily reversible — you can undo title/description changes anytime',
+      whatDoneLooksLike: buildDoneDescription({ path: pagePath, topKeyword: topKw?.query, projectedClicks, currentPosition: group.bestPos, category: 'page1-keywords' }),
+      reversibility: REVERSIBILITY.snippet,
       requiresConfirmation: false
     };
   });
 
   const totalProjectedClicks = pageDetails.reduce((s, p) => s + p.projectedClicks, 0);
   const pageCount = sortedGroups.length;
+  const topPages = pageDetails.slice(0, 3).map(p => p.path).join(', ');
+  const totalImpressions = page1NoClicks.reduce((s, p) => s + p.x, 0);
+
+  const insightConfidence = computeConfidence({
+    impressions: totalImpressions,
+    pageCount,
+    scannedPages: pageDetails.filter(p => p.currentTitle).length,
+    keywordCount: page1NoClicks.length,
+    hasContentAudit: pageDetails.some(p => p.currentTitle),
+    category: 'page1-keywords',
+  });
+  const pageEfforts = pageDetails.map(p => ({ minutes: parseInt(p.effortTime) || 10 }));
+  const insightEffort = computeInsightEffort(pageEfforts);
 
   return {
     id: 'insight-page1-keywords',
     severity: 'high',
     title: `You're on page 1 for ${page1NoClicks.length} searches — but no one is clicking. Fix the headline.`,
-    why: `You rank in the top 10 results for ${page1NoClicks.length} searches across ${pageCount} page${pageCount !== 1 ? 's' : ''} — but people scroll past you. Your titles and descriptions aren't compelling enough to win the click. Fix these and you'll capture the traffic you deserve.`,
+    why: `You rank in the top 10 results for ${page1NoClicks.length} searches across ${pageCount} page${pageCount !== 1 ? 's' : ''} (${topPages}) — but people scroll past you. ${totalImpressions.toLocaleString()} impressions generated zero clicks. At these positions, you should be getting ~${totalProjectedClicks} clicks/month. Your titles and descriptions aren't compelling enough to win the click. Fix these and you'll capture the traffic you deserve.`,
     actions: pageDetails.map(p =>
-      `${p.path} (${p.keywords.length} keyword${p.keywords.length !== 1 ? 's' : ''}, ${p.impressions} imp) — ${p.currentTitle ? 'rewrite title to be more compelling' : 'add title targeting "' + p.keywords[0].query + '"'}`
+      `${p.path} (${p.keywords.length} keyword${p.keywords.length !== 1 ? 's' : ''}, ${p.impressions} imp, pos ${p.position.toFixed(1)}) — ${p.currentTitle ? 'rewrite title to be more compelling' : 'add title targeting "' + p.keywords[0].query + '"'}`
     ),
-    evidence: `${page1NoClicks.length} page-1 keywords across ${pageCount} pages, ${page1NoClicks.reduce((s, p) => s + p.x, 0)} total impressions, 0 clicks. Estimated ${totalProjectedClicks} clicks/month achievable.`,
+    evidence: `${page1NoClicks.length} page-1 keywords across ${pageCount} pages, ${totalImpressions.toLocaleString()} total impressions, 0 clicks. Estimated ${totalProjectedClicks} clicks/month achievable.`,
     projectedOutcome: `estimated +${totalProjectedClicks} clicks/month`,
-    confidence: '80%',
-    whatDoneLooksLike: 'When finished, these pages will appear more compelling in search results and capture clicks from high-value page-1 positions.',
-    reversibility: '✓ Easily reversible — you can undo title/description changes anytime',
+    confidence: insightConfidence.percent,
+    confidenceScore: insightConfidence.score,
+    confidenceLabel: insightConfidence.label,
+    effortTime: insightEffort.label,
+    whatDoneLooksLike: `These ${pageCount} pages will have compelling titles and descriptions, targeting ~${totalProjectedClicks} additional clicks/month from page-1 positions. Verify in GSC after 7–14 days.`,
+    reversibility: REVERSIBILITY.snippet,
     requiresConfirmation: false,
     pageDetails,
     totalProjectedClicks
@@ -539,28 +669,52 @@ function buildCriticalPagesInsight(criticalPages, lookups) {
       issueCount,
       whatToDo: buildPageWhatToDo(pagePath, topKeyword, content),
       projectedClicks,
-      effort: issueCount > 5 ? 'high' : 'medium',
-      effortTime: issueCount > 5 ? '1-2 hours' : '30 min – 1 hour',
+      ...(() => {
+        const actionTypes = allActions.map(a => a.type);
+        const wordGap = (content?.elements?.wordCount || 0) < 300 ? 300 - (content?.elements?.wordCount || 0) : 0;
+        const pe = computePageEffort({ issueTypes: actionTypes, issueCount, wordGap, missingAltCount: content?.elements?.imagesWithoutAlt || 0, linksToAdd: Math.max(0, 3 - (content?.elements?.internalLinks || 0)) });
+        const pc = computeConfidence({ impressions: p.metrics.impressions || 0, pageCount: 1, scannedPages: content ? 1 : 0, keywordCount: pageQueries.length, hasContentAudit: !!content, category: 'critical-pages' });
+        return {
+          effort: pe.minutes > 60 ? 'high' : 'medium',
+          effortTime: pe.label,
+          confidence: pc.percent,
+          confidenceScore: pc.score,
+          confidenceLabel: pc.label,
+        };
+      })(),
       projectedOutcome: `estimated +${Math.round(projectedClicks * 0.3)} clicks/month`,
-      confidence: '70%',
-      whatDoneLooksLike: 'When finished, this page will have comprehensive fixes across content, technical, and SEO issues, typically improving position and click-through rates within 1-2 weeks.',
-      reversibility: '✓ Easily reversible — you can undo any changes to titles, descriptions, or content anytime',
+      whatDoneLooksLike: buildDoneDescription({ path: pagePath, topKeyword: topKeyword?.query, projectedClicks: Math.round(projectedClicks * 0.3), currentPosition: p.metrics.position, category: 'critical-pages' }),
+      reversibility: problems.some(pr => pr.includes('structured data') || pr.includes('internal links')) ? REVERSIBILITY.technical : REVERSIBILITY.content,
       requiresConfirmation: false
     };
   });
+
+  const insightConfidence = computeConfidence({
+    impressions: pageDetails.reduce((s, p) => s + p.impressions, 0),
+    pageCount: pageDetails.length,
+    scannedPages: pageDetails.filter(p => p.issueCount > 0).length,
+    keywordCount: pageDetails.reduce((s, p) => s + p.keywords.length, 0),
+    hasContentAudit: pageDetails.some(p => p.issueCount > 0),
+    category: 'critical-pages',
+  });
+  const pageEfforts = pageDetails.map(p => ({ minutes: parseInt(p.effortTime) || 30 }));
+  const insightEffort = computeInsightEffort(pageEfforts);
 
   return {
     id: 'insight-critical-pages',
     severity: 'high',
     title: `${criticalPages.length} pages underperforming across multiple signals — these need a full review`,
-    why: `These pages have multiple issues beyond just titles and descriptions — content quality, technical problems, and user experience all need attention. Each page below has been flagged for comprehensive review and fixes.`,
+    why: `${criticalPages.length} pages have multiple issues — ${pageDetails.slice(0, 3).map(p => `${p.path} (${p.problem})`).join('; ')}${criticalPages.length > 3 ? ` and ${criticalPages.length - 3} more` : ''}. Content quality, technical problems, and user experience all need attention.`,
     actions: pageDetails.map(p => `${p.path}: ${p.problem} (${p.issueCount} fixes needed)`),
     evidence: `${criticalPages.length} pages flagged as critical based on position trends, CTR, and impression volume`,
     pageDetails,
     projectedOutcome: `estimated +${pageDetails.reduce((sum, p) => sum + Math.round(p.projectedClicks * 0.3), 0)} clicks/month`,
-    confidence: '70%',
-    whatDoneLooksLike: 'When finished, these critical pages will have comprehensive fixes across content, technical, and SEO issues, typically improving position and click-through rates within 1-2 weeks.',
-    reversibility: '✓ Easily reversible — you can undo any changes to titles, descriptions, or content anytime',
+    confidence: insightConfidence.percent,
+    confidenceScore: insightConfidence.score,
+    confidenceLabel: insightConfidence.label,
+    effortTime: insightEffort.label,
+    whatDoneLooksLike: `These ${criticalPages.length} pages will have comprehensive fixes, targeting ~${pageDetails.reduce((sum, p) => sum + Math.round(p.projectedClicks * 0.3), 0)} additional clicks/month. Monitor position and CTR in GSC over 2–4 weeks.`,
+    reversibility: REVERSIBILITY.content,
     requiresConfirmation: false
   };
 }
@@ -615,15 +769,27 @@ function buildIntentMismatchInsight(harvestOpps, lookups) {
       projectedClicks,
       problem: `Top-3 but zero clicks: ${diagnosisReasons.join(', ')}`,
       whatToDo,
-      effort: 'medium',
-      effortTime: '30-60 min',
+      ...(() => {
+        const pe = computePageEffort({ issueTypes: (content?.specificActions || []).map(a => a.type), issueCount: diagnosisReasons.length });
+        const pc = computeConfidence({ impressions: p.x, pageCount: 1, scannedPages: content ? 1 : 0, keywordCount: 1, hasContentAudit: !!content, category: 'intent-mismatch' });
+        return { effort: pe.minutes > 30 ? 'medium' : 'low', effortTime: pe.label, confidence: pc.percent, confidenceScore: pc.score, confidenceLabel: pc.label };
+      })(),
       projectedOutcome: `estimated +${Math.round(projectedClicks * 0.4)} clicks/month`,
-      confidence: '75%',
-      whatDoneLooksLike: 'When finished, your search snippets will be more compelling and click-worthy, typically within 1-2 days.',
-      reversibility: '✓ Easily reversible — you can undo title/description changes anytime',
+      whatDoneLooksLike: buildDoneDescription({ path: pagePath, topKeyword: p.query, projectedClicks: Math.round(projectedClicks * 0.4), currentPosition: p.y, category: 'ctr-crisis' }),
+      reversibility: REVERSIBILITY.snippet,
       requiresConfirmation: false
     };
   });
+
+  const insightConf = computeConfidence({
+    impressions: harvestOpps.reduce((s, p) => s + p.x, 0),
+    pageCount: pageDetails.length,
+    scannedPages: pageDetails.filter(p => p.currentTitle).length,
+    keywordCount: harvestOpps.length,
+    hasContentAudit: pageDetails.some(p => p.currentTitle),
+    category: 'intent-mismatch',
+  });
+  const insightEff = computeInsightEffort(pageDetails.map(p => ({ minutes: parseInt(p.effortTime) || 30 })));
 
   return {
     id: 'insight-intent-mismatch',
@@ -636,9 +802,12 @@ function buildIntentMismatchInsight(harvestOpps, lookups) {
     evidence: `${harvestOpps.length} top-3 keywords: ${harvestOpps.slice(0, 3).map(p => `"${p.query}"`).join(', ')}`,
     pageDetails,
     projectedOutcome: `estimated +${pageDetails.reduce((sum, p) => sum + Math.round(p.projectedClicks * 0.4), 0)} clicks/month`,
-    confidence: '75%',
-    whatDoneLooksLike: 'When finished, your search snippets will be more compelling and click-worthy, typically within 1-2 days.',
-    reversibility: '✓ Easily reversible — you can undo title/description changes anytime',
+    confidence: insightConf.percent,
+    confidenceScore: insightConf.score,
+    confidenceLabel: insightConf.label,
+    effortTime: insightEff.label,
+    whatDoneLooksLike: `Search snippets across ${pageDetails.length} pages will be more compelling, targeting ~${pageDetails.reduce((sum, p) => sum + Math.round(p.projectedClicks * 0.4), 0)} additional clicks/month. Verify in GSC after 7–14 days.`,
+    reversibility: REVERSIBILITY.snippet,
     requiresConfirmation: false
   };
 }
@@ -712,12 +881,14 @@ function buildStrikingDistanceInsight(strikingDistance, lookups) {
       positionGap: gap,
       problem: `"${p.query}" at pos ${p.y.toFixed(1)} — ${gap} positions from page 1`,
       whatToDo,
-      effort: p.y <= 15 ? 'low' : 'medium',
-      effortTime: p.y <= 15 ? '1-2 hours of content work' : '2-5 hours of content + link building',
+      ...(() => {
+        const pe = computePageEffort({ issueTypes: (content?.specificActions || []).map(a => a.type), issueCount: whatToDo.length - 1, wordGap: el.wordCount && el.wordCount < 800 ? 800 - el.wordCount : 0, linksToAdd: Math.max(0, 5 - (el.internalLinks || 0)) });
+        const pc = computeConfidence({ impressions: p.x, pageCount: 1, scannedPages: content ? 1 : 0, keywordCount: 1, hasContentAudit: !!content, category: 'striking-distance' });
+        return { effort: pe.minutes > 120 ? 'high' : pe.minutes > 30 ? 'medium' : 'low', effortTime: pe.label, confidence: pc.percent, confidenceScore: pc.score, confidenceLabel: pc.label };
+      })(),
       projectedOutcome: `estimated +${Math.round(estimateClicksFromPosition(8, p.x) * 0.6)} clicks/month`,
-      confidence: '65%',
-      whatDoneLooksLike: 'When finished, this page will rank on page 1 for this keyword, capturing the 90% of clicks that page 1 gets.',
-      reversibility: '✓ Easily reversible — you can undo content changes anytime',
+      whatDoneLooksLike: buildDoneDescription({ path: pagePath, topKeyword: p.query, projectedClicks: Math.round(estimateClicksFromPosition(8, p.x) * 0.6), currentPosition: p.y, category: 'striking-distance' }),
+      reversibility: REVERSIBILITY.content,
       requiresConfirmation: false
     };
   });
@@ -733,9 +904,13 @@ function buildStrikingDistanceInsight(strikingDistance, lookups) {
     evidence: `${strikingDistance.length} keywords on page 2, ${strikingDistance.reduce((s, p) => s + p.x, 0)} total impressions. Moving to page 1 could yield ${pageDetails.reduce((s, p) => s + p.projectedClicks, 0)} clicks/month.`,
     pageDetails,
     projectedOutcome: `estimated +${pageDetails.reduce((sum, p) => sum + Math.round(estimateClicksFromPosition(8, p.impressions) * 0.6), 0)} clicks/month`,
-    confidence: '65%',
-    whatDoneLooksLike: 'When finished, these pages will rank on page 1 for their target keywords, capturing the 90% of clicks that page 1 gets.',
-    reversibility: '✓ Easily reversible — you can undo content changes anytime',
+    ...(() => {
+      const ic = computeConfidence({ impressions: strikingDistance.reduce((s, p) => s + p.x, 0), pageCount: pageDetails.length, scannedPages: pageDetails.filter(p => p.currentTitle).length, keywordCount: strikingDistance.length, hasContentAudit: pageDetails.some(p => p.currentTitle), category: 'striking-distance' });
+      const ie = computeInsightEffort(pageDetails.map(p => ({ minutes: parseInt(p.effortTime) || 60 })));
+      return { confidence: ic.percent, confidenceScore: ic.score, confidenceLabel: ic.label, effortTime: ie.label };
+    })(),
+    whatDoneLooksLike: `These ${pageDetails.length} pages will rank on page 1 for their target keywords, targeting ~${pageDetails.reduce((sum, p) => sum + Math.round(estimateClicksFromPosition(8, p.impressions) * 0.6), 0)} additional clicks/month. Monitor over 2–4 weeks.`,
+    reversibility: REVERSIBILITY.content,
     requiresConfirmation: false
   };
 }
@@ -796,15 +971,27 @@ function buildDecliningKeywordsInsight(decliningKeywords, sparklineData, lookups
       problem: `"${s.query}" — position ${severity} (pos ${posNow.toFixed(1)})`,
       currentTitle: el.title || null,
       whatToDo,
-      effort: dir === 'declining' ? 'high' : 'medium',
-      effortTime: dir === 'declining' ? '2-4 hours content refresh' : '1-2 hours content update',
+      ...(() => {
+        const pe = computePageEffort({ issueTypes: (content?.specificActions || []).map(a => a.type), issueCount: whatToDo.length - 1, wordGap: el.wordCount && el.wordCount < 800 ? 800 - el.wordCount : 0 });
+        const pc = computeConfidence({ impressions: gsc.totalImpressions, pageCount: 1, scannedPages: content ? 1 : 0, keywordCount: gsc.keywords.length, hasContentAudit: !!content, category: 'declining' });
+        return { effort: pe.minutes > 120 ? 'high' : 'medium', effortTime: pe.label, confidence: pc.percent, confidenceScore: pc.score, confidenceLabel: pc.label };
+      })(),
       projectedOutcome: `estimated +${Math.round(gsc.totalClicks * 0.5)} clicks/month`,
-      confidence: '60%',
-      whatDoneLooksLike: 'When finished, this page will have fresh, updated content that stops the position decline and potentially recovers lost rankings.',
-      reversibility: '✓ Easily reversible — you can undo content changes anytime',
+      whatDoneLooksLike: buildDoneDescription({ path: pagePath, topKeyword: s.query, projectedClicks: Math.round(gsc.totalClicks * 0.5), currentPosition: posNow, category: 'content-depth' }),
+      reversibility: REVERSIBILITY.content,
       requiresConfirmation: false
     };
   });
+
+  const decConf = computeConfidence({
+    impressions: pageDetails.reduce((s, p) => s + p.impressions, 0),
+    pageCount: pageDetails.length,
+    scannedPages: pageDetails.filter(p => p.currentTitle).length,
+    keywordCount: decliningKeywords.length,
+    hasContentAudit: pageDetails.some(p => p.currentTitle),
+    category: 'declining',
+  });
+  const decEff = computeInsightEffort(pageDetails.map(p => ({ minutes: parseInt(p.effortTime) || 60 })));
 
   return {
     id: 'insight-declining-keywords',
@@ -817,9 +1004,12 @@ function buildDecliningKeywordsInsight(decliningKeywords, sparklineData, lookups
     evidence: `${decliningKeywords.length} of ${sparklineData?.sparklines?.length || 0} tracked keywords declining`,
     pageDetails,
     projectedOutcome: `estimated +${pageDetails.reduce((sum, p) => sum + Math.round(p.clicks * 0.5), 0)} clicks/month`,
-    confidence: '60%',
-    whatDoneLooksLike: 'When finished, these pages will have fresh, updated content that stops the position decline and potentially recovers lost rankings.',
-    reversibility: '✓ Easily reversible — you can undo content changes anytime',
+    confidence: decConf.percent,
+    confidenceScore: decConf.score,
+    confidenceLabel: decConf.label,
+    effortTime: decEff.label,
+    whatDoneLooksLike: `These ${pageDetails.length} pages will have fresh, updated content that stops the position decline, targeting ~${pageDetails.reduce((sum, p) => sum + Math.round(p.clicks * 0.5), 0)} recovered clicks/month. Monitor over 2–4 weeks.`,
+    reversibility: REVERSIBILITY.content,
     requiresConfirmation: false
   };
 }

@@ -149,7 +149,7 @@ export function serveLoadingPage(workerUrl, siteDomain, siteUrl, opts = {}) {
                  color:#ef4444; font-size:0.82rem; text-align:center; }
     .error-msg a { color:var(--accent); text-decoration:none; }
 
-    @media (max-width:500px) {
+    @media (max-width:480px) {
       .field-row { grid-template-columns:1fr; }
       .site-card { flex-direction:column; text-align:center; }
       .site-detail { justify-content:center; }

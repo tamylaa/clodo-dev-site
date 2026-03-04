@@ -383,6 +383,88 @@ describe('buildClientDataJSON (via HTML output)', () => {
 
 
 // ═══════════════════════════════════════════════════════════════════
+// buildClientDataJSON — computed field forwarding
+// ═══════════════════════════════════════════════════════════════════
+
+describe('buildClientDataJSON forwards computed insight fields', () => {
+  it('should forward confidence to client JSON', () => {
+    const data = makeMinimalData()
+    data.ranked[0].confidence = '82%'
+    const html = buildCockpitHTML(data)
+    expect(html).toContain('"confidence":"82%"')
+  })
+
+  it('should forward confidenceScore to client JSON', () => {
+    const data = makeMinimalData()
+    data.ranked[0].confidenceScore = 82
+    const html = buildCockpitHTML(data)
+    expect(html).toContain('"confidenceScore":82')
+  })
+
+  it('should forward confidenceLabel to client JSON', () => {
+    const data = makeMinimalData()
+    data.ranked[0].confidenceLabel = 'High'
+    const html = buildCockpitHTML(data)
+    expect(html).toContain('"confidenceLabel":"High"')
+  })
+
+  it('should forward projectedOutcome to client JSON', () => {
+    const data = makeMinimalData()
+    data.ranked[0].projectedOutcome = 'CTR could improve by ~2%'
+    const html = buildCockpitHTML(data)
+    expect(html).toContain('"projectedOutcome":"CTR could improve by ~2%"')
+  })
+
+  it('should forward totalProjectedClicks to client JSON', () => {
+    const data = makeMinimalData()
+    data.ranked[0].totalProjectedClicks = 150
+    const html = buildCockpitHTML(data)
+    expect(html).toContain('"totalProjectedClicks":150')
+  })
+
+  it('should forward reversibility to client JSON', () => {
+    const data = makeMinimalData()
+    data.ranked[0].reversibility = 'safe'
+    const html = buildCockpitHTML(data)
+    expect(html).toContain('"reversibility":"safe"')
+  })
+
+  it('should forward dataSource to client JSON', () => {
+    const data = makeMinimalData()
+    data.ranked[0].dataSource = 'computed'
+    const html = buildCockpitHTML(data)
+    expect(html).toContain('"dataSource":"computed"')
+  })
+
+  it('should forward requiresConfirmation to client JSON', () => {
+    const data = makeMinimalData()
+    data.ranked[0].requiresConfirmation = true
+    const html = buildCockpitHTML(data)
+    expect(html).toContain('"requiresConfirmation":true')
+  })
+
+  it('should default missing computed fields to safe values', () => {
+    const data = makeMinimalData()
+    // ranked[0] has NO computed fields set beyond the fixture
+    const html = buildCockpitHTML(data)
+    // Parse the client JSON embedded in the HTML
+    const match = html.match(/window\.__cockpitData\s*=\s*({.*?});\s*</)
+    expect(match).toBeTruthy()
+    const clientData = JSON.parse(match[1].replace(/\\<\\\//g, '</'))
+    const item = clientData.ranked[0]
+    expect(item.confidence).toBeNull()
+    expect(item.confidenceScore).toBeNull()
+    expect(item.confidenceLabel).toBeNull()
+    expect(item.projectedOutcome).toBeNull()
+    expect(item.totalProjectedClicks).toBe(0)
+    expect(item.reversibility).toBeNull()
+    expect(item.dataSource).toBeNull()
+    expect(item.requiresConfirmation).toBe(false)
+  })
+})
+
+
+// ═══════════════════════════════════════════════════════════════════
 // XSS / escaping
 // ═══════════════════════════════════════════════════════════════════
 

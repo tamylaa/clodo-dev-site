@@ -25,32 +25,48 @@ export function getGuidedTourCode() {
   if (D.authContext && D.authContext.isAuthenticated) return;
   if (localStorage.getItem('cockpit-tour-dismissed')) return;
 
-  const TOUR_STEPS = [
+  var ALL_STEPS = [
     {
       target: '#tab-pulse',
+      view: 'pulse',
       title: 'Pulse',
       text: 'This is <strong>Pulse</strong> — your weekly headline. One sentence that tells you what changed and why it matters.',
       icon: '\\u25C9'
     },
     {
       target: '#tab-action',
+      view: 'action',
       title: 'Action',
       text: '<strong>Action</strong> shows today\\u2019s single most impactful task. Do this one thing, and watch the needle move.',
       icon: '\\u26A1'
     },
     {
       target: '#tab-explore',
+      view: 'explore',
       title: 'Explore',
       text: '<strong>Explore</strong> is your deep-dive into keywords, pages, and health scores. Filter, sort, and spot patterns.',
       icon: '\\uD83D\\uDD0D'
     },
     {
       target: '#tab-ai',
+      view: 'ai',
       title: 'AI',
       text: '<strong>AI</strong> lets you ask your data anything. Get content rewrites, forecasts, and strategic recommendations.',
       icon: '\\uD83E\\uDDE0'
     }
   ];
+
+  // In shared views, only show tour steps for tabs that exist in the share scopes
+  var TOUR_STEPS = ALL_STEPS;
+  if (D.authContext && D.authContext.isSharedView && D.authContext.shareScopes) {
+    var scopeViews = D.authContext.shareScopes.map(function(s) {
+      return s.indexOf(':') !== -1 ? s.split(':')[0] : s;
+    });
+    TOUR_STEPS = ALL_STEPS.filter(function(step) {
+      return scopeViews.indexOf(step.view) !== -1;
+    });
+  }
+  if (TOUR_STEPS.length === 0) return;
 
   let currentStep = 0;
 
@@ -142,7 +158,7 @@ export function getGuidedTourCode() {
       from { opacity: 0; transform: translateY(8px); }
       to { opacity: 1; transform: translateY(0); }
     }
-    @media (max-width: 600px) {
+    @media (max-width: 640px) {
       #tour-tooltip {
         max-width: calc(100vw - 24px);
         left: 12px !important; right: 12px;

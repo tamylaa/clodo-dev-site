@@ -505,7 +505,7 @@ describe('Dashboard AI Proxy Routes (/dashboard/ai-*)', () => {
   async function dashPost(env, path, body = {}) {
     const req = new Request(`http://localhost${path}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'Referer': 'http://localhost/dashboard' },
       body: JSON.stringify(body)
     })
     const res = await worker.fetch(req, env, {})

@@ -100,8 +100,8 @@ describe('P3.5 — Input Sanitization (src/utils/sanitize.mjs)', () => {
 });
 
 describe('P3.5 — Consolidated escapeHtml re-exports work', () => {
-  it('middleware.mjs re-exports escapeHtml', async () => {
-    const { escapeHtml } = await import('../../src/workers/middleware.mjs');
+  it('sanitize.mjs exports escapeHtml directly (deprecated middleware re-export removed)', async () => {
+    const { escapeHtml } = await import('../../src/utils/sanitize.mjs');
     expect(escapeHtml('<script>')).toBe('&lt;script&gt;');
     // Now includes single-quote escaping from centralized module
     expect(escapeHtml("'")).toBe('&#39;');

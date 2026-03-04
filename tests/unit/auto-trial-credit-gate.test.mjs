@@ -57,6 +57,13 @@ function createMockD1() {
       })),
     })),
     _data: data,
+    batch: vi.fn(async (stmts) => {
+      const results = [];
+      for (const stmt of stmts) {
+        results.push(await stmt.run());
+      }
+      return results;
+    }),
   };
 }
 

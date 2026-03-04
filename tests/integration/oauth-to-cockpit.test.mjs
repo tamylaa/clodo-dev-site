@@ -234,16 +234,12 @@ describe('userTenant prototype preservation (Fix #2)', () => {
 
   afterEach(() => vi.restoreAllMocks());
 
-  it('should keep getOAuthConfig() working after Object.assign clone', () => {
+  it('should keep getOAuthConfig() working after withSiteId() clone', () => {
     const env = createEnv(makeKV(kvStore));
     const tenant = createRealTenant(env);
 
-    // This is what user-cockpit.mjs does:
-    const userTenant = Object.assign(
-      Object.create(Object.getPrototypeOf(tenant)),
-      tenant,
-      { siteId: userSiteId('user@example.com') }
-    );
+    // user-cockpit.mjs uses withSiteId() for safe per-user cloning
+    const userTenant = tenant.withSiteId(userSiteId('user@example.com'));
 
     expect(userTenant.siteId).toBe('user:user@example.com');
     expect(typeof userTenant.getOAuthConfig).toBe('function');
@@ -256,6 +252,38 @@ describe('userTenant prototype preservation (Fix #2)', () => {
     expect(config).toBeTruthy();
     expect(config.clientId).toBe('test-client-id.apps.googleusercontent.com');
     expect(config.clientSecret).toBe('test-client-secret');
+  });
+
+  it('should keep getBrand() working after withSiteId() clone (Bug #3 regression)', () => {
+    const env = createEnv(makeKV(kvStore));
+    const tenant = createRealTenant(env);
+
+    const userTenant = tenant.withSiteId(userSiteId('user@example.com'));
+
+    // This was the crash: "Cannot read private member #brandCache from an object
+    // whose class did not declare it" — caused by Object.create+Object.assign
+    // which doesn't transfer private fields.
+    expect(() => userTenant.getBrand()).not.toThrow();
+    const brand = userTenant.getBrand();
+    expect(brand).toBeTruthy();
+    expect(brand.productName).toBeTruthy();
+  });
+
+  it('should FAIL getBrand() with Object.create+Object.assign clone (proves Bug #3)', () => {
+    const env = createEnv(makeKV(kvStore));
+    const tenant = createRealTenant(env);
+
+    // This is the OLD broken pattern — Object.create+Object.assign loses private fields
+    const brokenTenant = Object.assign(
+      Object.create(Object.getPrototypeOf(tenant)),
+      tenant,
+      { siteId: userSiteId('user@example.com') }
+    );
+
+    // Regular methods work (prototype is preserved)...
+    expect(typeof brokenTenant.getOAuthConfig).toBe('function');
+    // ...but private field access crashes
+    expect(() => brokenTenant.getBrand()).toThrow(/private member/);
   });
 
   it('should FAIL with spread-only clone (proves the bug existed)', () => {
@@ -271,16 +299,12 @@ describe('userTenant prototype preservation (Fix #2)', () => {
     expect(typeof brokenTenant.getAppUrl).toBe('undefined');
   });
 
-  it('should use OAuthIntegration with cloned tenant successfully', async () => {
+  it('should use OAuthIntegration with withSiteId() tenant successfully', async () => {
     const env = createEnv(makeKV(kvStore));
     const tenant = createRealTenant(env);
     const { OAuthIntegration } = await import('../../src/oauth/oauth-integration.mjs');
 
-    const userTenant = Object.assign(
-      Object.create(Object.getPrototypeOf(tenant)),
-      tenant,
-      { siteId: userSiteId('user@example.com') }
-    );
+    const userTenant = tenant.withSiteId(userSiteId('user@example.com'));
 
     // Should not throw — OAuthIntegration reads tenant.getOAuthConfig internally
     const oauth = new OAuthIntegration(env, userTenant);
@@ -406,13 +430,9 @@ describe('OAuth callback → cockpit token retrieval (end-to-end KV flow)', () =
       userId: email,
     });
 
-    // Simulate what user-cockpit.mjs does
+    // Simulate what user-cockpit.mjs does (using withSiteId for safe cloning)
     const tenant = createRealTenant(env);
-    const userTenant = Object.assign(
-      Object.create(Object.getPrototypeOf(tenant)),
-      tenant,
-      { siteId: userSid }
-    );
+    const userTenant = tenant.withSiteId(userSid);
     const oauth = new OAuthIntegration(env, userTenant);
 
     // `let` allows reassignment — this is the exact fix
@@ -842,11 +862,7 @@ describe('User scenario matrix', () => {
     const sessionUser = await getSessionUser(request, env);
     if (!sessionUser) return { error: 'no_session' };
 
-    const userTenant = Object.assign(
-      Object.create(Object.getPrototypeOf(tenant)),
-      tenant,
-      { siteId: userSiteId(sessionUser.email) }
-    );
+    const userTenant = tenant.withSiteId(userSiteId(sessionUser.email));
 
     const oauth = new OAuthIntegration(env, userTenant);
     try {

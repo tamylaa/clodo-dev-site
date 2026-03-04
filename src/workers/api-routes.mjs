@@ -1075,7 +1075,7 @@ export async function handleAIRoutes(request, env, tenant = null) {
         });
       } catch (error) {
         console.error('Error approving rewrite:', error);
-        return jsonResp({ success: false, error: error.message }, 500);
+        return jsonResp({ success: false, error: 'Failed to approve rewrite' }, 500);
       }
     }
 
@@ -1114,7 +1114,7 @@ export async function handleAIRoutes(request, env, tenant = null) {
         });
       } catch (error) {
         console.error('Error rejecting rewrite:', error);
-        return jsonResp({ success: false, error: error.message }, 500);
+        return jsonResp({ success: false, error: 'Failed to reject rewrite' }, 500);
       }
     }
 
@@ -1178,6 +1178,6 @@ export async function handleAIRoutes(request, env, tenant = null) {
 
   } catch (error) {
     console.error('[AI Routes] Error:', error);
-    return jsonResp({ error: error.message }, 500);
+    return jsonResp({ error: 'Internal server error' }, 500);
   }
 }

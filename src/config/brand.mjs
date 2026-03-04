@@ -39,8 +39,8 @@ const PLATFORM_DEFAULTS = Object.freeze({
   
   // Email identity
   emailFromName:   'Visibility Cockpit',
-  emailFromAddr:   'hello@clodo.dev',
-  emailReplyTo:    'support@clodo.dev',
+  emailFromAddr:   'product@clodo.dev',
+  emailReplyTo:    'product@clodo.dev',
   emailHeaderGradient: 'linear-gradient(135deg, #667eea, #764ba2)',
   
   // Footer

@@ -19,7 +19,9 @@
 import { CREDIT_COSTS } from './pricing-config.mjs';
 import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
 import { PAYMENT_URLS } from '../config/api-constants.mjs';
+import { NAV_ITEMS } from '../config/page-nav.mjs';
 import { escapeHtml as esc, sanitizeColor, escapeJsString } from '../utils/sanitize.mjs';
+import { TIER_ORDER } from './tier-gate.mjs';
 
 
 // =====================================================================
@@ -97,9 +99,7 @@ function buildBillingPage({ workerUrl, email, pricing, gateways, subStatus, site
     pro:     ['50 sites', 'Real-time refresh', '500 AI credits/mo', '2-year retention', 'All integrations', 'All features unlocked'],
   };
   const tierIcons = { free: '&#x1F50D;', starter: '&#x1F680;', growth: '&#x1F4C8;', pro: '&#x26A1;' };
-  const tierOrder = ['free', 'starter', 'growth', 'pro'];
-
-  const tierCardsHtml = tierOrder.map(tierId => {
+  const tierCardsHtml = TIER_ORDER.map(tierId => {
     const t = tiers[tierId];
     if (!t) return '';
     const isFree = t.monthlyUSD === 0;
@@ -348,7 +348,9 @@ h1{font-size:1.5rem;font-weight:700;margin-bottom:.3rem}
     ` : `
     <a href="${workerUrl}/my${sp}">Cockpit</a>
     <a href="${workerUrl}/my/settings${sp}">Settings</a>
-    <a href="${workerUrl}/my/billing${sp}" class="active">Billing</a>
+    <a href="${workerUrl}${NAV_ITEMS.billing.path}${sp}" class="active">${NAV_ITEMS.billing.label}</a>
+    <a href="${workerUrl}${NAV_ITEMS.shares.path}${sp}">${NAV_ITEMS.shares.label}</a>
+    <a href="${workerUrl}${NAV_ITEMS.refer.path}">${NAV_ITEMS.refer.icon}\u00A0${NAV_ITEMS.refer.label}</a>
     `}
   </nav>
 </header>

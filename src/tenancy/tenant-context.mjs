@@ -65,6 +65,28 @@ export class TenantContext {
     this.deployMode = deployMode;
   }
 
+  /**
+   * Create a new TenantContext with a different siteId, preserving all other properties.
+   * This is the safe way to "clone" a TenantContext for per-user scoping.
+   *
+   * Using Object.create + Object.assign to clone a TenantContext breaks private
+   * fields (#brandCache) because private fields are per-instance, not per-prototype.
+   * This method uses the constructor, so all private fields are properly initialized.
+   *
+   * @param {string} newSiteId - The new siteId (e.g. `user:email@example.com`)
+   * @returns {TenantContext} A new TenantContext instance with the new siteId
+   */
+  withSiteId(newSiteId) {
+    return new TenantContext({
+      siteId: newSiteId,
+      domain: this.domain,
+      displayName: this.displayName,
+      env: this.env,
+      config: this.config,
+      deployMode: this.deployMode,
+    });
+  }
+
   // ── Scoped KV Access ───────────────────────────────────────────────
 
   /**

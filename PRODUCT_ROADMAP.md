@@ -296,10 +296,10 @@ All gaps from AUDIT_REPORT.md + March 1 deep audit, consolidated and re-prioriti
 |----|------|----------------|------|-------------|
 | P2.1 | Wire `resolveBrand()` into all 18 renderer files | G4 | 2 | ✅ Done — 14 files wired, 4 kept as-is |
 | P2.2 | Brand config UI in settings (name, logo, colors) | G4 | 1 | ✅ Done — live preview, Zod validation |
-| P2.3 | PDF export for cockpit reports | G5 | 2 | **Direct** — agency table stakes |
-| P2.4 | CSV export for keyword/page data tables | G5 | 1-2 | **Direct** — agency table stakes |
+| P2.3 | ~~PDF export~~ → **Micro Share System** (replaces P2.3+P2.4+P2.6) | G5, G13 | 3 | ✅ Done — scoped share links, CSV export, CTA viral loop |
+| P2.4 | CSV export for keyword/page data tables | G5 | 1-2 | ✅ Done — merged into P2.3 Micro Share |
 | P2.5 | Agency cross-site dashboard page | G6 | 4 | **Direct** — agency key selling point |
-| P2.6 | Client seat management (invite link, read-only role) | G13 | 3 | **Direct** — agency team workflow |
+| P2.6 | ~~Client seat management~~ → merged into Micro Share | G13 | 3 | ✅ Done — share tokens replace invite-only seats |
 | P2.7 | White-label email templates (use brand in lifecycle emails) | G4 | 1 | ✅ Done — all 9 builders accept brand |
 
 **Phase 2 Total: ~14-15 days**
@@ -503,21 +503,37 @@ For each of the 18 files listed in Section 4:
 - [x] Dual color picker (color input + hex text) with syncColorPicker()
 - [x] 14 new i18n keys under `settings.branding.*`
 
-#### P2.3 — PDF export
-- [ ] Research Cloudflare Workers-compatible PDF generation (options: jsPDF client-side, or Puppeteer via browser rendering worker)
-- [ ] Implement client-side PDF generation using jsPDF + html2canvas (most Workers-compatible)
-- [ ] Add "Download PDF" button to cockpit export menu
-- [ ] PDF includes: headline, KPI strip, health score, top keywords, action items
-- [ ] Apply brand colors/logo to PDF header
-- [ ] Test with 10+ pages of content
+#### P2.3 — Micro Share System (replaces PDF export + CSV export + client seats) ✅
+> **Strategic pivot:** Instead of exporting data OUT (PDF/CSV pushes users away), share users IN (scoped cockpit links pull freelancers/clients to the platform, driving viral signups via bottom-bar CTA).
 
-#### P2.4 — CSV export
-- [ ] Add CSV generation utility (`src/utils/csv-export.mjs`)
-- [ ] Export keyword rankings table as CSV
-- [ ] Export page performance table as CSV
-- [ ] Export action items as CSV
-- [ ] Add "Download CSV" button next to each data table
-- [ ] Include date range and site name in filename
+**Core modules created:**
+- [x] `src/sharing/share-constants.mjs` — scopes, roles, status, expiry, tier limits, KV keys, marketing events
+- [x] `src/sharing/share-token-manager.mjs` — CRUD for share tokens in KV (generate, validate, create, get, revoke, pause, access tracking, role permissions)
+- [x] `src/sharing/share-routes.mjs` — JSON API (GET/POST /my/shares, DELETE /my/shares/:token, PATCH /my/shares/:token/pause)
+- [x] `src/sharing/share-cockpit.mjs` — Public /s/:token renderer with scope filtering, collaborator actions, CTA banner
+- [x] `src/sharing/share-management-page.mjs` — Full HTML management UI (scope picker, role selector, expiry, labels, list with copy/pause/revoke)
+- [x] `src/sharing/share-events.mjs` — Marketing event emission + CTA tracking (share.created, share.viewed, share.engaged, share.cta_clicked, share.converted, share.revoked)
+
+**Tier-gated features:**
+- Free: 1 share, pulse only, viewer, 7-day expiry
+- Starter: 3 shares, pulse+action, viewer, 30 days
+- Growth: 10 shares, all except report, viewer+collaborator, 90 days
+- Pro: 50 shares, all scopes, all roles, 365 days, white-label branded
+
+**Additional features:**
+- [x] CSV export (client-side) in `src/visualization/cockpit/modules/export.mjs` — keyword/page data, UTF-8 BOM for Excel
+- [x] Enhanced print stylesheet in cockpit-styles-components.mjs — hides CTA bar, page breaks, share-specific rules
+- [x] 85+ i18n keys in `src/i18n/locales/en.mjs` under `share.*` and `export.*` namespaces
+- [x] Route wiring in index-notification.mjs (7 routes: management page, CRUD API, public view, collaborator actions, CTA tracking)
+- [x] 'share' feature added to all tier feature lists in pricing-engine.mjs
+- [x] 109 tests across 4 test files (constants, token manager, routes, events)
+
+#### P2.4 — CSV export ✅ (merged into P2.3)
+- [x] Added `exportCSV()` to cockpit export module — serializes keyword/page performance data
+- [x] UTF-8 BOM header for Excel compatibility
+- [x] csvCell() helper escapes commas, quotes, newlines
+- [x] Download filename includes domain and date
+- [x] Toast notification with row count
 
 #### P2.5 — Agency cross-site dashboard
 - [ ] Create `src/workers/agency-dashboard.mjs` — new page at `/agency` or `/my/sites`
@@ -528,13 +544,13 @@ For each of the 18 files listed in Section 4:
 - [ ] Quick-switch to individual site cockpit
 - [ ] Gate behind Pro tier or White-Label add-on
 
-#### P2.6 — Client seat management
-- [ ] Create `src/workers/team-management.mjs` — team settings page
-- [ ] D1 table: `team_members` (id, tenant_id, email, role, invited_at, accepted_at)
-- [ ] Roles: `owner` (full access), `editor` (actions), `viewer` (read-only)
-- [ ] Invite flow: generate invite link → email → accept → scoped access
-- [ ] Permissions middleware: check role before write operations
-- [ ] UI: list members, invite button, role selector, remove button
+#### P2.6 — Client seat management ✅ (merged into Micro Share)
+> **Replaced by share token system.** Instead of formal user roles with D1 tables, invite links, and acceptance flows, the micro-share system provides scoped access via share tokens. This is simpler, more viral (CTA converts recipients to users), and eliminates the need for team member management UI overhead.
+- [x] Share tokens replace invite-only seats
+- [x] 3 roles: viewer, collaborator, contributor (tier-gated)
+- [x] 5 scopes: pulse, action, explore, ai, report
+- [x] Owner can pause, resume, revoke at any time
+- [x] Access tracking with last-50-views log per share
 
 #### P2.7 — White-label email templates — ✅ DONE
 - [x] Update `lifecycle-emails.mjs` to use `resolveBrand()` (covered in P2.1)

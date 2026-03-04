@@ -830,5 +830,143 @@ describe('Insight Engine', () => {
         expect(typeof insight.requiresConfirmation).toBe('boolean')
       }
     })
+
+    it('all insights have computed confidence fields (score, label, percent)', () => {
+      const points = [
+        { x: 20, y: 5, query: 'test', quadrant: 'HARVEST' },
+        { x: 50, y: 15, query: 'test2' }
+      ]
+      const sparklines = [
+        { query: 'dec1', direction: 'declining', currentPosition: 18 },
+        { query: 'dec2', direction: 'declining', currentPosition: 22 },
+        { query: 'dec3', direction: 'declining', currentPosition: 28 }
+      ]
+      const contentInsights = [
+        { url: 'https://example.com/p1', elements: { hasSchema: false, title: 'T' }, issues: [{ type: 'missing_schema' }] }
+      ]
+      const result = computeDataDrivenInsights(
+        makeScatter(points), makePages(), makeSparklines(sparklines), makeGeo(),
+        makeKPIs({ impressions: 200, clicks: 0, ctr: 0 }),
+        makeConsolidated(), contentInsights
+      )
+      for (const insight of result.insights) {
+        // confidenceScore is a number clamped between 15 and 95
+        expect(insight.confidenceScore).toBeDefined()
+        expect(typeof insight.confidenceScore).toBe('number')
+        expect(insight.confidenceScore).toBeGreaterThanOrEqual(15)
+        expect(insight.confidenceScore).toBeLessThanOrEqual(95)
+
+        // confidenceLabel is one of the four categories
+        expect(insight.confidenceLabel).toBeDefined()
+        expect(['High', 'Moderate', 'Low', 'Exploratory']).toContain(insight.confidenceLabel)
+
+        // confidence (percent string) matches the score
+        expect(insight.confidence).toBe(`${insight.confidenceScore}%`)
+      }
+    })
+
+    it('no insight uses hardcoded confidence strings', () => {
+      const points = [
+        { x: 20, y: 5, query: 'test', quadrant: 'HARVEST' },
+        { x: 50, y: 15, query: 'test2' }
+      ]
+      const sparklines = [
+        { query: 'dec1', direction: 'declining', currentPosition: 18 },
+        { query: 'dec2', direction: 'declining', currentPosition: 22 },
+        { query: 'dec3', direction: 'declining', currentPosition: 28 }
+      ]
+      const contentInsights = [
+        { url: 'https://example.com/p1', elements: { hasSchema: false, title: 'T' }, issues: [{ type: 'missing_schema' }] }
+      ]
+      const result = computeDataDrivenInsights(
+        makeScatter(points), makePages(), makeSparklines(sparklines), makeGeo(),
+        makeKPIs({ impressions: 200, clicks: 0, ctr: 0 }),
+        makeConsolidated(), contentInsights
+      )
+      // Previously hardcoded values like '80%', '75%', '70%', '65%' should not appear
+      // unless they happen to match the computed result — so we check the score is numeric
+      for (const insight of result.insights) {
+        const pctMatch = insight.confidence.match(/^(\d+)%$/)
+        expect(pctMatch).not.toBeNull()
+        const score = parseInt(pctMatch[1], 10)
+        expect(score).toBe(insight.confidenceScore)
+      }
+    })
+
+    it('all insights have computed effortTime matching ~X min/hrs pattern', () => {
+      const points = [
+        { x: 20, y: 5, query: 'test', quadrant: 'HARVEST' },
+        { x: 50, y: 15, query: 'test2' }
+      ]
+      const sparklines = [
+        { query: 'dec1', direction: 'declining', currentPosition: 18 },
+        { query: 'dec2', direction: 'declining', currentPosition: 22 },
+        { query: 'dec3', direction: 'declining', currentPosition: 28 }
+      ]
+      const contentInsights = [
+        { url: 'https://example.com/p1', elements: { hasSchema: false, title: 'T' }, issues: [{ type: 'missing_schema' }] }
+      ]
+      const result = computeDataDrivenInsights(
+        makeScatter(points), makePages(), makeSparklines(sparklines), makeGeo(),
+        makeKPIs({ impressions: 200, clicks: 0, ctr: 0 }),
+        makeConsolidated(), contentInsights
+      )
+      for (const insight of result.insights) {
+        expect(insight.effortTime).toBeDefined()
+        expect(typeof insight.effortTime).toBe('string')
+        expect(insight.effortTime).toMatch(/^~\d+(\.\d+)?\s*(min|hrs)$/)
+      }
+    })
+
+    it('all insight reversibility values are from REVERSIBILITY constants', async () => {
+      const { REVERSIBILITY } = await import('../../src/config/insight-constants.mjs')
+      const validValues = Object.values(REVERSIBILITY)
+      const points = [
+        { x: 20, y: 5, query: 'test', quadrant: 'HARVEST' },
+        { x: 50, y: 15, query: 'test2' }
+      ]
+      const sparklines = [
+        { query: 'dec1', direction: 'declining', currentPosition: 18 },
+        { query: 'dec2', direction: 'declining', currentPosition: 22 },
+        { query: 'dec3', direction: 'declining', currentPosition: 28 }
+      ]
+      const contentInsights = [
+        { url: 'https://example.com/p1', elements: { hasSchema: false, title: 'T' }, issues: [{ type: 'missing_schema' }] }
+      ]
+      const result = computeDataDrivenInsights(
+        makeScatter(points), makePages(), makeSparklines(sparklines), makeGeo(),
+        makeKPIs({ impressions: 200, clicks: 0, ctr: 0 }),
+        makeConsolidated(), contentInsights
+      )
+      for (const insight of result.insights) {
+        expect(validValues).toContain(insight.reversibility)
+      }
+    })
+
+    it('insight confidence varies by category — schema is more confident than anomaly', () => {
+      const points = [
+        { x: 20, y: 5, query: 'test', quadrant: 'HARVEST' },
+        { x: 1000, y: 500, query: 'big' }
+      ]
+      const contentInsights = [
+        { url: 'https://example.com/p1', elements: { hasSchema: false, title: 'T' }, issues: [{ type: 'missing_schema' }] }
+      ]
+      const sparklines = [
+        { query: 'dec1', direction: 'declining', currentPosition: 18, data: [5, 10, 15, 20] },
+        { query: 'dec2', direction: 'declining', currentPosition: 22, data: [3, 8, 18, 25] },
+        { query: 'dec3', direction: 'declining', currentPosition: 28, data: [10, 12, 15, 18] }
+      ]
+      const result = computeDataDrivenInsights(
+        makeScatter(points), makePages(), makeSparklines(sparklines), makeGeo(),
+        makeKPIs({ impressions: 5000, clicks: 0, ctr: 0 }),
+        makeConsolidated(), contentInsights
+      )
+      const schemaInsight = result.insights.find(i => i.id === 'insight-schema-opportunity')
+      const decliningInsight = result.insights.find(i => i.id === 'insight-declining-keywords')
+      // If both exist, schema should have higher confidence base
+      if (schemaInsight && decliningInsight) {
+        expect(schemaInsight.confidenceScore).toBeGreaterThanOrEqual(decliningInsight.confidenceScore)
+      }
+    })
   })
 })

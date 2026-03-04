@@ -79,7 +79,7 @@ export async function handleHealthCheck(request, env) {
     return new Response(JSON.stringify({
       status: 'unhealthy',
       service: 'visibility-analytics',
-      error: error.message,
+      error: 'Health check failed',
       timestamp: new Date().toISOString()
     }), {
       status: 503,

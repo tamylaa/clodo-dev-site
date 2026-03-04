@@ -169,13 +169,14 @@ function extractGSCSummary(gsc) {
     .sort((a, b) => b.impressions - a.impressions)
     .map(p => ({ page: p.page, impressions: p.impressions, ctr: p.ctr, position: p.position }));
 
-  const highImpLowCtr = gsc.queries
+  const queries = gsc.queries || [];
+  const highImpLowCtr = queries
     .filter(q => q.impressions > 100 && q.ctr < 0.03)
     .sort((a, b) => b.impressions - a.impressions)
     .slice(0, 20)
     .map(q => ({ query: q.query, impressions: q.impressions, ctr: q.ctr, position: q.position }));
 
-  const strikingDistance = gsc.queries
+  const strikingDistance = queries
     .filter(q => q.position >= 4 && q.position <= 15 && q.impressions > 50)
     .sort((a, b) => a.position - b.position)
     .slice(0, 20)
@@ -190,7 +191,7 @@ function extractGSCSummary(gsc) {
     lowPerformingPages,
     highImpLowCtr,
     strikingDistance,
-    queryCount: gsc.queries.length,
+    queryCount: queries.length,
     pageCount: (gsc.pages || []).length
   };
 }
@@ -782,4 +783,4 @@ function buildShopifySearchCorrelation(shopify, gsc) {
 }
 
 // ─── Test-friendly exports ───────────────────────────────────────────────────
-export { buildTrafficSourceBreakdown };
+export { buildTrafficSourceBreakdown, extractGSCSummary };

@@ -50,7 +50,9 @@ export class OAuthIntegration {
    */
   async initiate(options = {}) {
     const provider = options.provider || 'gsc';
-    const returnUrl = options.returnUrl || '/';
+    const rawReturnUrl = options.returnUrl || '/';
+    // Prevent open redirect — only allow relative paths
+    const returnUrl = (rawReturnUrl.startsWith('/') && !rawReturnUrl.startsWith('//')) ? rawReturnUrl : '/';
 
     // Validate OAuth is enabled — try tenant config, then fallback to env directly
     let oauthConfig = this.tenant.getOAuthConfig?.(provider) ||
@@ -380,7 +382,7 @@ export function formatOAuthSuccessResponse(data, options = {}) {
             <script>
               function proceed() {
                 if (window.opener) {
-                  window.opener.postMessage({type: 'oauth-success', data: ${JSON.stringify(data)}}, window.location.origin);
+                  window.opener.postMessage({type: 'oauth-success', data: ${JSON.stringify(data).replace(/<\//g, '<\\/')}}, window.location.origin);
                   window.close();
                 } else {
                   window.location.href = ${JSON.stringify(returnUrl)};

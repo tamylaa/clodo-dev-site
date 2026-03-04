@@ -62,6 +62,16 @@ import { handleAffiliateRoutes, affiliateAttributionMiddleware } from './affilia
 import { requireTier, requireFeature } from './tier-gate.mjs';
 import { rateLimitMiddleware } from './rate-limiter.mjs';
 
+// ── Share System ──────────────────────────────────────────────────────────
+import {
+  handleListShares, handleCreateShare,
+  handleRevokeShare, handleTogglePause,
+} from '../sharing/share-routes.mjs';
+import { handleShareManagementPage } from '../sharing/share-management-page.mjs';
+import { handleShareCockpit, handleShareAction } from '../sharing/share-cockpit.mjs';
+import { handleShareCTATracking } from '../sharing/share-events.mjs';
+import { handleShareEmail } from '../sharing/share-email.mjs';
+
 // ── Agent API (versioned) ─────────────────────────────────────────────────
 import { v1Routes } from '../api/v1-routes.mjs';
 import { handleOpenAPISpec } from '../api/openapi-spec.mjs';
@@ -168,6 +178,42 @@ app.options('*', (c) => {
 app.get('/cockpit.css', (c) => handleCockpitCSS(c.req.raw));
 app.get('/cockpit.js', (c) => handleCockpitJS(c.req.raw));
 
+// OG Image — server-generated SVG for social previews
+app.get('/og-image.png', (c) => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0c0f17"/><stop offset="100%" stop-color="#1a1f2e"/></linearGradient></defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <circle cx="100" cy="100" r="30" fill="#3b82f6" opacity="0.8"/>
+  <text x="145" y="112" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="28" font-weight="700" fill="#e8ecf4">Visibility Cockpit</text>
+  <text x="100" y="240" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="52" font-weight="700" fill="#e8ecf4">Know what changed.</text>
+  <text x="100" y="300" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="52" font-weight="700" fill="#e8ecf4">Why it matters.</text>
+  <text x="100" y="360" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="52" font-weight="700" fill="#3b82f6">What to do next.</text>
+  <text x="100" y="430" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="22" fill="#94a3b8">Diagnostic cockpit for hands-on tech founders</text>
+  <rect x="100" y="480" width="220" height="50" rx="12" fill="#3b82f6"/>
+  <text x="210" y="512" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="18" font-weight="600" fill="#ffffff" text-anchor="middle">Try it free →</text>
+  <text x="100" y="590" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="16" fill="#64748b">30-second setup · No credit card · Real data</text>
+</svg>`;
+  return new Response(svg, {
+    headers: {
+      'Content-Type': 'image/svg+xml',
+      'Cache-Control': 'public, max-age=86400',
+    },
+  });
+});
+
+// Client-side error beacon endpoint
+app.post('/api/client-error', async (c) => {
+  try {
+    const body = await c.req.json();
+    console.error('[ClientError]', JSON.stringify({ msg: body.msg, src: body.src, line: body.line, col: body.col, ts: body.ts }));
+    if (c.env?.KV_ANALYTICS) {
+      const key = `client-error:${Date.now()}`;
+      await c.env.KV_ANALYTICS.put(key, JSON.stringify(body), { expirationTtl: 86400 * 7 });
+    }
+  } catch { /* swallow */ }
+  return c.json({ ok: true });
+});
+
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Page Routes (HTML)
@@ -186,11 +232,8 @@ app.get('/', async (c) => {
   return serveAuthGatePage(c.req.raw, { rememberedEmail, sessionUser });
 });
 
-// Cockpit — admin-only analytics overview
+// Cockpit — public demo or admin analytics overview
 app.get('/cockpit', async (c) => {
-  if (!isServiceBindingOrAdmin(c.req.raw, c.env) && !isAuthorizedAPIRequest(c.req.raw, c.env)) {
-    return jsonError('Unauthorized — admin access required', 403, c.req.raw);
-  }
   return handleCockpit(c.req.raw, c.env, c.get('tenant'));
 });
 
@@ -325,6 +368,54 @@ app.post('/my/billing/coupon', async (c) => {
 });
 app.post('/my/billing/portal', async (c) => {
   return handlePortal(c.req.raw, c.env, c.get('tenant'));
+});
+
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Share System Routes
+// ═══════════════════════════════════════════════════════════════════════════
+
+// Share Management page (HTML) — session-gated
+app.get('/my/shares', async (c) => {
+  // If JSON requested (API client), return share list data
+  const accept = c.req.header('Accept') || '';
+  if (accept.includes('application/json')) {
+    return handleListShares(c.req.raw, c.env, c.get('tenant'));
+  }
+  return handleShareManagementPage(c.req.raw, c.env, c.get('tenant'));
+});
+
+// Share API — JSON endpoints (session-gated inside handlers)
+app.post('/my/shares', async (c) => {
+  return handleCreateShare(c.req.raw, c.env, c.get('tenant'), c.executionCtx);
+});
+app.delete('/my/shares/:token', async (c) => {
+  return handleRevokeShare(c.req.raw, c.env, c.get('tenant'), c.executionCtx, c.req.param('token'));
+});
+app.patch('/my/shares/:token/pause', async (c) => {
+  return handleTogglePause(c.req.raw, c.env, c.get('tenant'), c.req.param('token'));
+});
+
+// Public share view (no auth — token-based access)
+app.get('/s/:token', async (c) => {
+  return handleShareCockpit(c.req.raw, c.env, c.get('tenant'), c.executionCtx, c.req.param('token'));
+});
+
+// Collaborator action (mark step done via share token)
+app.post('/s/:token/actions/:actionId/done', async (c) => {
+  return handleShareAction(c.req.raw, c.env, c.get('tenant'), c.executionCtx, c.req.param('token'), c.req.param('actionId'));
+});
+
+// Share CTA tracking (anonymous — tracks engagement from share recipients)
+app.post('/api/share-cta', async (c) => {
+  return handleShareCTATracking(c.req.raw, c.env, c.executionCtx);
+});
+
+// Share via email (authenticated — sends share link to recipient)
+app.post('/api/share-email', async (c) => {
+  const sessionUser = await getSessionUser(c.req.raw, c.env);
+  if (!sessionUser?.email) return c.json({ ok: false, error: 'Authentication required' }, 401);
+  return handleShareEmail(c.req.raw, c.env, sessionUser.email);
 });
 
 
@@ -504,6 +595,16 @@ app.post('/admin/enrich', async (c) => {
   return handleAdminEnrich(c);
 });
 
+// ── Affiliate Pages (HTML) ───────────────────────────────────────────────
+app.get('/affiliate', async (c) => {
+  const { renderAffiliateApplicationPage } = await import('./affiliate-pages.mjs');
+  return renderAffiliateApplicationPage(c.req.raw, c.env);
+});
+app.get('/affiliate/portal', async (c) => {
+  const { renderAffiliatePortalPage } = await import('./affiliate-pages.mjs');
+  return renderAffiliatePortalPage(c.req.raw, c.env);
+});
+
 // ── Affiliate Routes ─────────────────────────────────────────────────────
 // Public: /ref/:code (click tracking redirect)
 app.get('/ref/:code', async (c) => {
@@ -552,10 +653,19 @@ app.post('/admin/migrations/run', async (c) => {
   return c.json(result, result.error ? 500 : 200);
 });
 
+// ── Admin Share List (/admin/shares) — cross-user share visibility ────
+app.get('/admin/shares', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — admin access required', 403, c.req.raw);
+  }
+  const { handleAdminListShares } = await import('../sharing/share-admin.mjs');
+  return handleAdminListShares(c.req.raw, c.env, c.get('tenant'));
+});
+
 app.all('/admin/*', async (c) => {
   // Skip if already handled by specific admin routes
   const pathname = new URL(c.req.url).pathname;
-  if (pathname.startsWith('/admin/oauth/') || pathname.startsWith('/admin/errors') || pathname.startsWith('/admin/users') || pathname === '/admin/enrich' || pathname === '/admin/affiliates' || pathname.startsWith('/admin/migrations')) return;
+  if (pathname.startsWith('/admin/oauth/') || pathname.startsWith('/admin/errors') || pathname.startsWith('/admin/users') || pathname === '/admin/enrich' || pathname === '/admin/affiliates' || pathname.startsWith('/admin/migrations') || pathname === '/admin/shares') return;
   return handleDataManagementRoutes(c.req.raw, c.env, verifyAdminToken, c.get('tenant'));
 });
 

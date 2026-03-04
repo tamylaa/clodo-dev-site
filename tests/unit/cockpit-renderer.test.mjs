@@ -794,12 +794,37 @@ describe('extractQuickWins (via renderCockpit output)', () => {
       expect(data.quickWins[0].insightId).toBe('ins-3')
     })
   })
+
+  it('should fall through to insight-level effortTime when page-level is missing', () => {
+    vi.resetModules()
+    vi.doMock('../../src/visualization/insight-engine.mjs', () => ({
+      computeDataDrivenInsights: vi.fn(() => ({
+        verdict: { grade: 'B', summary: 'Good' },
+        findings: [],
+        insights: [
+          {
+            id: 'ins-fallback', title: 'Fallback test', severity: 'high',
+            effortTime: '10 min',
+            pageDetails: [
+              { url: 'https://example.com/1', whatToDo: ['Task with no pd effort'], effortTime: '5 min', projectedClicks: 50 },
+              { url: 'https://example.com/2', whatToDo: ['Task without page effortTime'], projectedClicks: 30 }
+            ]
+          }
+        ]
+      }))
+    }))
+
+    return import('../../src/visualization/cockpit/cockpit-renderer.mjs').then(mod => {
+      const html = mod.renderCockpit({ consolidatedData: makeConsolidatedData() })
+      const data = extractDataFromHTML(html)
+      // Page 1 has its own effortTime '5 min', page 2 should fall back to insight-level '10 min'
+      const win1 = data.quickWins.find(w => w.url === 'https://example.com/1')
+      const win2 = data.quickWins.find(w => w.url === 'https://example.com/2')
+      if (win1) expect(win1.time).toBe('5 min')
+      if (win2) expect(win2.time).toBe('10 min')
+    })
+  })
 })
-
-
-
-
-
 
 
 

@@ -136,10 +136,10 @@ export async function handleAnalyzeRequest(request, env) {
 
   } catch (error) {
     console.error('[Analyze] Pipeline failed:', error);
+    console.error('[Analyze] Pipeline error detail:', error.stack);
     return new Response(JSON.stringify({
       success: false,
-      error: error.message,
-      stack: error.stack
+      error: 'Analysis pipeline failed'
     }), {
       status: 500,
       headers: { 'Content-Type': 'application/json' }

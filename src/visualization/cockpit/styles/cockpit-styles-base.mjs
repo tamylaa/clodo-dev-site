@@ -196,6 +196,22 @@ h1, h2, h3 { line-height: var(--leading-tight); font-weight: 600; }
 }
 .icon-btn:hover { border-color: var(--border-focus); color: var(--accent); box-shadow: var(--shadow-glow); }
 
+/* ── Overflow menu ── */
+.topbar-overflow { position: relative; }
+.overflow-menu {
+  position: absolute; top: 100%; right: 0; margin-top: 4px;
+  min-width: 180px; background: var(--bg-card); border: 1px solid var(--border);
+  border-radius: var(--radius-md); box-shadow: var(--shadow-lg);
+  z-index: 200; padding: 4px 0;
+}
+.overflow-item {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 8px 14px; background: none; border: none; color: var(--text-secondary);
+  font-size: 0.85rem; cursor: pointer; text-decoration: none; font-family: var(--font);
+  transition: background 0.15s, color 0.15s;
+}
+.overflow-item:hover { background: var(--bg-card-hover); color: var(--text-primary); }
+
 
 /* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
 /* VIEWS                                                           */

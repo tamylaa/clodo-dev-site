@@ -150,7 +150,7 @@
  * @property {DataSourceStatus} dataSources        - Which sources are connected
  * @property {EnrichmentStatus} enrichment         - Per-module run status
  * @property {SectionStates} sections              - Per-section visibility
- * @property {string} subscriptionTier             - 'free' | 'pro' | 'enterprise'
+ * @property {string} subscriptionTier             - 'free' | 'starter' | 'growth' | 'pro'
  * @property {boolean} isFirstVisit                - Whether user has visited before
  * @property {boolean} isReturning                 - Returning user with completed tasks
  * @property {string|null} pipeline                - 'admin' | 'user-oauth' | 'demo'

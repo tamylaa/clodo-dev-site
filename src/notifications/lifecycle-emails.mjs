@@ -40,6 +40,7 @@ function getEmailBrand(brand) {
     supportEmail: b.supportEmail,
     docsUrl: b.docsUrl,
     xUrl: b.socialUrl,
+    copyrightHolder: b.copyrightHolder,
   };
 }
 
@@ -95,7 +96,7 @@ ${bodyHtml}
     <a href="mailto:${BRAND.supportEmail}" style="color:${BRAND.color};text-decoration:none;">Support</a>
   </div>
   <div>
-    ${BRAND.name} by Clodo &mdash; Making SEO less painful<br>
+    ${BRAND.name} by ${BRAND.copyrightHolder} &mdash; Making SEO less painful<br>
     ${unsubscribeUrl ? `<a href="${unsubscribeUrl}" style="color:#64748b;text-decoration:underline;">Unsubscribe from these emails</a>` : 'Reply to this email to reach us directly.'}
   </div>
 </td></tr>

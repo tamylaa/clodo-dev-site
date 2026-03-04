@@ -16,7 +16,7 @@ import {
   getLocalPricing, validateCoupon, recordCouponUsage, applyCouponToAmount,
 } from './pricing-config.mjs';
 import {
-  TIERS, PERIODS, POSTPAID, ADDONS, TRIAL,
+  TIERS, PERIODS, POSTPAID, ADDONS, TRIAL, PLAN_TIERS,
   computePrepaidPrice, estimatePostpaidCost, computeAddonCost,
   buildPricingSummary, migrateOldPlan,
 } from '../billing/pricing-engine.mjs';
@@ -33,8 +33,9 @@ import {
 } from '../database/credit-manager.mjs';
 import { resolveBrand, PLATFORM_DEFAULTS } from '../config/brand.mjs';
 import { PAYMENT_URLS, CIRCUIT_BREAKER_DEFAULTS, WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS } from '../config/api-constants.mjs';
-import { TTL_MS } from '../config/ttl.mjs';
+import { TTL, TTL_MS } from '../config/ttl.mjs';
 import { buildBillingPage } from './billing-page-template.mjs';
+import { logJourneyEvent, JOURNEY_EVENTS } from './journey-tracker.mjs';
 import { jsonResp } from '../utils/api-envelope.mjs';
 import { getCircuitBreaker, CircuitOpenError } from '../utils/circuit-breaker.mjs';
 import { getSessionUser } from './session.mjs';
@@ -249,12 +250,15 @@ async function verifyStripeSignature(payload, signature, secret) {
   for (const item of signature.split(',')) { const [k, v] = item.split('='); parts[k] = v; }
   if (!parts.t || !parts.v1) return false;
 
+  const timestamp = parseInt(parts.t, 10);
+  if (isNaN(timestamp)) return false;
+
   const signedPayload = `${parts.t}.${payload}`;
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(signedPayload));
   const expected = Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, '0')).join('');
 
-  if (Math.abs(Math.floor(Date.now() / 1000) - parseInt(parts.t)) > WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS) return false;
+  if (Math.abs(Math.floor(Date.now() / 1000) - timestamp) > WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS) return false;
   return constantTimeEqual(expected, parts.v1);
 }
 
@@ -299,6 +303,35 @@ async function handleStripeWebhook(request, env) {
       amount: session.amount_total,
       currency: session.currency?.toUpperCase() || 'USD',
     });
+  }
+
+  // Handle subscription cancellation → emit user.churned
+  if (event.type === 'customer.subscription.deleted' || event.type === 'customer.subscription.updated') {
+    const subscription = event.data.object;
+    const isCancelled = subscription.status === 'canceled' || subscription.cancel_at_period_end === true;
+    if (isCancelled && subscription.metadata?.user_email) {
+      const email = subscription.metadata.user_email;
+      try {
+        const { _emitMarketingEvent } = await import('./affiliate-handler.mjs');
+        const churnKey = `churned-emitted:${email}`;
+        const alreadyEmitted = await env.KV_ANALYTICS.get(churnKey);
+        if (!alreadyEmitted) {
+          const daysActive = subscription.created
+            ? Math.floor((Date.now() / 1000 - subscription.created) / 86400)
+            : 0;
+          _emitMarketingEvent(env, 'user.churned', {
+            userId: email,
+            previousPlan: subscription.metadata?.plan || subscription.plan?.id || 'unknown',
+            daysActive,
+            lastActivity: new Date().toISOString(),
+          }).catch(() => {});
+          await env.KV_ANALYTICS.put(churnKey, new Date().toISOString(), { expirationTtl: TTL.SESSION });
+          console.log(`[Stripe Webhook] Emitted user.churned for ${email}`);
+        }
+      } catch (e) {
+        console.warn('[Stripe Webhook] Churn emission failed:', e.message);
+      }
+    }
   }
 
   return jsonResp({ received: true });
@@ -383,8 +416,18 @@ async function fulfillPurchase(env, email, p) {
     }
 
     case 'credits': {
-      const pack = CREDIT_PACKS[p.credits ? Object.keys(CREDIT_PACKS).find(k => CREDIT_PACKS[k].credits === p.credits) : 'starter'];
-      let creditsToAdd = p.credits || pack?.credits || 50;
+      const packKey = p.credits
+        ? Object.keys(CREDIT_PACKS).find(k => CREDIT_PACKS[k].credits === p.credits)
+        : 'starter';
+      const pack = packKey ? CREDIT_PACKS[packKey] : null;
+      if (!pack) {
+        console.warn(`[Billing] Credit pack not found for credits=${p.credits}, falling back to explicit amount`);
+      }
+      let creditsToAdd = p.credits || pack?.credits;
+      if (!creditsToAdd || creditsToAdd <= 0) {
+        console.error(`[Billing] Cannot determine credits for purchase: p.credits=${p.credits}, pack=${packKey}`);
+        break; // Don't silently default — log and skip
+      }
 
       // Bonus credits from coupon
       let bonusCredits = 0;
@@ -397,7 +440,7 @@ async function fulfillPurchase(env, email, p) {
         await recordCouponUsage(env, p.coupon, email);
       }
 
-      await addCredits(env, email, creditsToAdd, 'purchase', `Bought ${p.credits || pack?.credits || 50} credits${bonusCredits ? ` + ${bonusCredits} bonus` : ''}`);
+      await addCredits(env, email, creditsToAdd, 'purchase', `Bought ${creditsToAdd} credits${bonusCredits ? ` + ${bonusCredits} bonus` : ''}`);
       await logPaymentEvent(env, email, 'credits_purchased', {
         gateway: p.gateway, paymentId: p.paymentId || p.orderId,
         amount: p.amount, currency: p.currency, credits: creditsToAdd,
@@ -494,7 +537,8 @@ async function getSubscription(env, email) {
     const row = await d1GetSubscription(env.DB, email);
     if (!row) return null;
     // Reconstruct the rich shape consumers expect by merging metadata
-    const meta = row.metadata ? JSON.parse(row.metadata) : {};
+    let meta = {};
+    try { meta = row.metadata ? JSON.parse(row.metadata) : {}; } catch { meta = {}; }
     return {
       plan: row.plan,
       status: row.status,
@@ -512,7 +556,7 @@ async function getSubscription(env, email) {
 
 async function saveSubscription(env, email, data) {
   if (!env.DB) return;
-  const plan = data.plan || 'free';
+  const plan = data.plan || PLAN_TIERS.FREE;
   const creditLimit = data.creditLimit || PLANS[plan]?.limits?.aiCredits || 0;
   const activatedAt = data.activatedAt ? Math.floor(new Date(data.activatedAt).getTime() / 1000) : Math.floor(Date.now() / 1000);
   const expiresAt = data.expiresAt ? Math.floor(new Date(data.expiresAt).getTime() / 1000) : null;
@@ -529,17 +573,36 @@ async function saveSubscription(env, email, data) {
 }
 
 async function checkSubscriptionStatus(env, email) {
-  if (!email) return { active: false, plan: 'free', subscription: null, credits: 0 };
+  if (!email) return { active: false, plan: PLAN_TIERS.FREE, subscription: null, credits: 0 };
 
   const sub = await getSubscription(env, email);
   const credits = await getCredits(env, email);
 
-  if (!sub) return { active: false, plan: 'free', subscription: null, credits };
+  if (!sub) return { active: false, plan: PLAN_TIERS.FREE, subscription: null, credits };
 
   if (sub.expiresAt) {
     const expiry = new Date(sub.expiresAt);
     const now = new Date();
     if (expiry <= now) {
+      // Emit user.churned once per expiry (dedup via KV flag)
+      try {
+        const churnKey = `churned-emitted:${email}`;
+        const alreadyEmitted = await env.KV_ANALYTICS.get(churnKey);
+        if (!alreadyEmitted) {
+          const { _emitMarketingEvent } = await import('./affiliate-handler.mjs');
+          const daysActive = sub.activatedAt
+            ? Math.floor((expiry.getTime() - new Date(sub.activatedAt).getTime()) / TTL_MS.ONE_DAY)
+            : 0;
+          _emitMarketingEvent(env, 'user.churned', {
+            userId: email,
+            previousPlan: sub.plan,
+            daysActive,
+            lastActivity: sub.expiresAt,
+          }).catch(() => {});
+          // Set flag for 30 days — won't re-emit on every status check
+          await env.KV_ANALYTICS.put(churnKey, new Date().toISOString(), { expirationTtl: TTL.SESSION });
+        }
+      } catch { /* churn emission non-critical */ }
       return { active: false, plan: 'expired', subscription: { ...sub, status: 'expired' }, expired: true, expiredAt: sub.expiresAt, credits };
     }
     const remainingDays = Math.ceil((expiry.getTime() - now.getTime()) / TTL_MS.ONE_DAY);
@@ -547,7 +610,7 @@ async function checkSubscriptionStatus(env, email) {
   }
 
   const isActive = sub.status === 'active';
-  return { active: isActive, plan: isActive ? sub.plan : 'free', subscription: sub, credits };
+  return { active: isActive, plan: isActive ? sub.plan : PLAN_TIERS.FREE, subscription: sub, credits };
 }
 
 // ── Credits (D1) ──
@@ -697,6 +760,8 @@ async function handleBillingPage(request, env, tenant) {
   const paymentResult = new URL(request.url).searchParams.get('payment') || '';
   const workerUrl = new URL(request.url).origin;
 
+  logJourneyEvent(env, email, JOURNEY_EVENTS.BILLING_VIEWED, { page: '/my/billing' }).catch(() => {});
+
   const html = buildBillingPage({ workerUrl, email, pricing, gateways, subStatus, siteUrl, paymentResult, brand: resolveBrand(env, tenant) });
   return new Response(html, { headers: { 'Content-Type': 'text/html', 'Cache-Control': 'private, no-cache' } });
 }
@@ -768,11 +833,11 @@ async function handleCheckout(request, env, tenant) {
 
   } else if (purchaseType === 'tier') {
     // New tier-based purchase: starter/growth/pro × monthly/quarterly/annual
-    const selectedTier = tier || 'starter';
+    const selectedTier = tier || PLAN_TIERS.STARTER;
     const selectedPeriod = period || 'monthly';
     const tierPricing = pricing.tiers?.[selectedTier]?.prices?.[selectedPeriod];
     if (!tierPricing) return jsonResp({ error: `Invalid tier '${selectedTier}' or period '${selectedPeriod}'` }, 400);
-    if (selectedTier === 'free') return jsonResp({ error: 'Free tier does not require payment' }, 400);
+    if (selectedTier === PLAN_TIERS.FREE) return jsonResp({ error: 'Free tier does not require payment' }, 400);
 
     amount = tierPricing.amount;
     durationDays = tierPricing.days;
@@ -791,9 +856,9 @@ async function handleCheckout(request, env, tenant) {
     itemDesc = `${pp.months} month${pp.months > 1 ? 's' : ''} cockpit access`;
 
   } else if (purchaseType === 'credits') {
-    const cpack = CREDIT_PACKS[pack || 'starter'];
+    const cpack = CREDIT_PACKS[pack || PLAN_TIERS.STARTER];
     if (!cpack) return jsonResp({ error: 'Invalid credit pack' }, 400);
-    const pp = pricing.creditPacks[pack || 'starter']?.pricing;
+    const pp = pricing.creditPacks[pack || PLAN_TIERS.STARTER]?.pricing;
     amount = pp.amount;
     credits = cpack.credits;
     itemName = `AI Credits - ${cpack.name}`;
@@ -814,7 +879,7 @@ async function handleCheckout(request, env, tenant) {
   }
 
   // Minimum amount check (Razorpay requires min 100 paise = ₹1, Stripe min 50 cents)
-    const minAmount = MIN_AMOUNTS[currency] || 50;
+  const minAmount = MIN_AMOUNTS[currency] || 50;
 
   // If amount is 0 (100% coupon), fulfil directly without payment
   if (amount === 0) {
@@ -825,6 +890,13 @@ async function handleCheckout(request, env, tenant) {
       amount: 0, currency,
     });
     return jsonResp({ gateway: 'coupon', fulfilled: true, message: 'Activated with coupon!' });
+  }
+
+  // Reject sub-minimum amounts (coupon discount too large but not 100%)
+  if (amount > 0 && amount < minAmount) {
+    return jsonResp({
+      error: `Amount ${amount} is below the minimum charge (${minAmount} ${currency}). Use a different coupon or contact support.`,
+    }, 400);
   }
 
   metadata = {
@@ -871,8 +943,9 @@ async function handlePaymentVerify(request, env, tenant) {
   const email = await getAuthEmail(request, env, tenant);
   if (!email) return jsonResp({ error: 'Not authenticated' }, 401);
 
-  const body = await request.json();
-  const { razorpay_order_id, razorpay_payment_id, razorpay_signature, purchaseType, period, credits, durationDays, coupon } = body;
+  let body;
+  try { body = await request.json(); } catch { return jsonResp({ error: 'Invalid JSON body' }, 400); }
+  const { razorpay_order_id, razorpay_payment_id, razorpay_signature, purchaseType, period, credits, durationDays, coupon, amount: clientAmount } = body;
 
   if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
     return jsonResp({ error: 'Missing verification fields' }, 400);
@@ -882,6 +955,8 @@ async function handlePaymentVerify(request, env, tenant) {
   if (!valid) return jsonResp({ error: 'Payment verification failed' }, 400);
 
   // Fulfil immediately (webhook may also fire — fulfilment is idempotent via KV)
+  // Use the client-provided amount if available (for affiliate attribution);
+  // webhook will re-process with the authoritative amount from Razorpay.
   await fulfillPurchase(env, email, {
     purchaseType, period,
     durationDays: parseInt(durationDays || '0', 10),
@@ -890,7 +965,7 @@ async function handlePaymentVerify(request, env, tenant) {
     gateway: 'razorpay',
     paymentId: razorpay_payment_id,
     orderId: razorpay_order_id,
-    amount: 0, // We don't know exact amount here, webhook has it
+    amount: typeof clientAmount === 'number' ? clientAmount : 0,
     currency: 'INR',
   });
 
@@ -927,7 +1002,9 @@ async function handleCouponValidate(request, env, tenant) {
   const email = await getAuthEmail(request, env, tenant);
   if (!email) return jsonResp({ error: 'Not authenticated' }, 401);
 
-  const { code, purchaseType, period } = await request.json();
+  let couponBody;
+  try { couponBody = await request.json(); } catch { return jsonResp({ error: 'Invalid JSON body' }, 400); }
+  const { code, purchaseType, period } = couponBody;
   if (!code) return jsonResp({ error: 'No code provided' }, 400);
 
   const result = await validateCoupon(env, code.toUpperCase(), purchaseType, period);

@@ -12,6 +12,7 @@
  */
 
 import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { NAV_ITEMS } from '../config/page-nav.mjs';
 import { t } from '../i18n/index.mjs';
 import { escapeHtml } from '../utils/sanitize.mjs';
 
@@ -57,12 +58,24 @@ export function serveAuthGatePage(request, options = {}) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${escapeHtml(brand.productName)} \u2014 ${t('auth.gate.pageTitle')}</title>
   <meta name="description" content="${t('auth.gate.metaDescription')}">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>&#x25C9;</text></svg>">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="${escapeHtml(brand.productName)} \u2014 Visibility Command Center">
+  <meta property="og:description" content="Know what changed. Why it matters. What to do next. A diagnostic cockpit for hands-on tech founders.">
+  <meta property="og:url" content="${workerUrl}/my">
+  <meta property="og:image" content="${workerUrl}/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="${escapeHtml(brand.productName)} \u2014 Visibility Command Center">
+  <meta name="twitter:description" content="Know what changed. Why it matters. What to do next.">
+  <meta name="twitter:image" content="${workerUrl}/og-image.png">
+  <link rel="canonical" href="${workerUrl}/my">
   <style>
     /* \u2500\u2500 Design tokens \u2014 same as cockpit \u2500\u2500 */
     :root {
       --space-xs:4px; --space-sm:8px; --space-md:16px; --space-lg:24px; --space-xl:32px; --space-2xl:48px;
       --radius-sm:6px; --radius-md:10px; --radius-lg:16px; --radius-full:999px;
-      --max-width:780px;
+      --max-width:920px;
       --font:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',sans-serif;
       --font-mono:'SF Mono','Fira Code','Consolas',monospace;
       --text-hero:2.25rem; --text-lg:1.3rem; --text-base:1.0625rem; --text-sm:0.9375rem; --text-xs:0.8125rem;
@@ -98,7 +111,16 @@ export function serveAuthGatePage(request, options = {}) {
     .hero-label { display:inline-flex; align-items:center; gap:6px; padding:4px 14px; border-radius:var(--radius-full); font-size:var(--text-xs); font-weight:600; color:var(--accent); background:var(--accent-bg); border:1px solid rgba(59,130,246,0.15); margin-bottom:var(--space-md); letter-spacing:0.3px; }
     .hero h1 { font-size:var(--text-hero); font-weight:700; line-height:var(--leading-tight); margin-bottom:var(--space-sm); color:var(--text-primary); }
     .hero h1 em { font-style:normal; color:var(--accent); }
-    .hero .sub { font-size:var(--text-base); color:var(--text-secondary); line-height:var(--leading-normal); max-width:600px; }
+    .hero .sub { font-size:var(--text-base); color:var(--text-secondary); line-height:var(--leading-normal); max-width:720px; }
+    .hero-positioning { font-size:var(--text-xs); font-weight:600; color:var(--text-tertiary); text-transform:uppercase; letter-spacing:1.5px; margin-bottom:var(--space-md); }
+    .hero-demo-bar { display:flex; align-items:center; gap:var(--space-md); margin-top:var(--space-lg); flex-wrap:wrap; }
+    .hero-demo-btn { display:inline-flex; align-items:center; gap:8px; padding:12px 24px; background:var(--accent); color:#fff; border-radius:var(--radius-md); font-size:var(--text-sm); font-weight:600; text-decoration:none; transition:all 0.2s; }
+    .hero-demo-btn:hover { background:var(--accent-hover); transform:translateY(-1px); box-shadow:0 4px 16px rgba(59,130,246,0.25); }
+    .hero-demo-btn .arrow { transition:transform 0.2s; }
+    .hero-demo-btn:hover .arrow { transform:translateX(3px); }
+    .hero-demo-hint { font-size:var(--text-xs); color:var(--text-tertiary); }
+    .demo-link { color:var(--accent) !important; font-weight:600 !important; transition:opacity 0.2s; }
+    .demo-link:hover { opacity:0.8; }
 
     /* \u2500\u2500 Insight preview \u2500\u2500 */
     .insight-preview { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-lg); padding:var(--space-lg); margin-bottom:var(--space-xl); position:relative; overflow:hidden; }
@@ -172,14 +194,14 @@ export function serveAuthGatePage(request, options = {}) {
     .sources-list { display:flex; flex-wrap:wrap; gap:6px; }
     .source-pill { display:inline-flex; align-items:center; gap:4px; padding:4px 10px; border-radius:var(--radius-full); font-size:var(--text-xs); font-weight:500; }
     .source-pill.included { background:var(--success-bg); color:var(--success); }
-    .source-pill.credentials { background:var(--warning-bg, #fef3cd); color:var(--warning, #856404); border:1px solid var(--warning-border, #ffc107); }
+    .source-pill.credentials { background:rgba(245,158,11,0.08); color:var(--warning); border:1px solid rgba(245,158,11,0.2); }
     .source-pill.addon { background:var(--bg-inset); color:var(--text-tertiary); border:1px solid var(--border); }
 
     /* \u2500\u2500 Enterprise form \u2500\u2500 */
     .ent-form { display:none; margin-top:var(--space-md); }
     .ent-form.show { display:block; }
     .form-grid { display:grid; grid-template-columns:1fr 1fr; gap:var(--space-sm); }
-    @media(max-width:500px) { .form-grid { grid-template-columns:1fr; } }
+    @media(max-width:480px) { .form-grid { grid-template-columns:1fr; } }
     .field { display:flex; flex-direction:column; gap:4px; }
     .field.full { grid-column:1/-1; }
     .field label { font-size:var(--text-xs); font-weight:500; color:var(--text-secondary); }
@@ -188,6 +210,71 @@ export function serveAuthGatePage(request, options = {}) {
     .field input::placeholder { color:var(--text-tertiary); }
     .form-success { display:none; text-align:center; padding:var(--space-xl) var(--space-md); }
     .form-success.show { display:block; }
+
+
+    /* \u2500\u2500 Sharing & Collaboration \u2500\u2500 */
+    .collab-section { margin-bottom:var(--space-2xl); }
+    .collab-section h2 { font-size:var(--text-base); font-weight:700; margin-bottom:var(--space-sm); }
+    .collab-section .sub { font-size:var(--text-sm); color:var(--text-secondary); line-height:var(--leading-normal); margin-bottom:var(--space-md); }
+    .collab-grid { display:grid; grid-template-columns:1fr 1fr; gap:var(--space-sm); }
+    @media(max-width:640px) { .collab-grid { grid-template-columns:1fr; } }
+    .collab-card { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-md); padding:var(--space-md); }
+    .collab-card .icon { font-size:1.25rem; margin-bottom:var(--space-xs); display:block; }
+    .collab-card .title { font-size:var(--text-sm); font-weight:600; margin-bottom:4px; }
+    .collab-card .desc { font-size:var(--text-xs); color:var(--text-tertiary); line-height:var(--leading-normal); }
+
+    /* \u2500\u2500 AI Workflow \u2500\u2500 */
+    .ai-workflow { margin-bottom:var(--space-2xl); }
+    .ai-workflow h2 { font-size:var(--text-base); font-weight:700; margin-bottom:var(--space-sm); }
+    .ai-workflow .sub { font-size:var(--text-sm); color:var(--text-secondary); line-height:var(--leading-normal); margin-bottom:var(--space-md); }
+    .ai-flow-steps { display:grid; grid-template-columns:repeat(3, 1fr); gap:var(--space-sm); }
+    @media(max-width:640px) { .ai-flow-steps { grid-template-columns:1fr; } }
+    .ai-flow-step { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-md); padding:var(--space-md); text-align:center; position:relative; }
+    .ai-flow-step .step-num { display:inline-flex; width:24px; height:24px; border-radius:50%; background:rgba(249,115,22,0.1); color:#f97316; font-size:var(--text-xs); font-weight:700; align-items:center; justify-content:center; margin-bottom:var(--space-sm); }
+    .ai-flow-step .step-title { font-size:var(--text-sm); font-weight:600; margin-bottom:4px; }
+    .ai-flow-step .step-desc { font-size:var(--text-xs); color:var(--text-tertiary); line-height:var(--leading-normal); }
+
+    /* \u2500\u2500 Product Stats \u2500\u2500 */
+    .stats-section { margin-bottom:var(--space-2xl); }
+    .stats-section h2 { font-size:var(--text-base); font-weight:700; margin-bottom:var(--space-md); text-align:center; }
+    .stats-grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:var(--space-md); }
+    @media(max-width:640px) { .stats-grid { grid-template-columns:1fr; } }
+    .stat-item { text-align:center; }
+    .stat-item .val { font-size:1.75rem; font-weight:700; color:var(--accent); }
+    .stat-item .lbl { font-size:var(--text-xs); color:var(--text-tertiary); margin-top:2px; }
+
+    /* \u2500\u2500 Focus & Accessibility \u2500\u2500 */
+    :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+    a:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:var(--radius-sm); }
+
+    /* \u2500\u2500 Mobile Responsive \u2500\u2500 */
+    @media(max-width:768px) {
+      .page { padding:var(--space-xl) var(--space-md) 3rem; }
+      .hero h1 { font-size:1.75rem; }
+      .hero .sub { max-width:100%; }
+      .hero-demo-bar { flex-direction:column; align-items:flex-start; }
+      .topbar-right { gap:0.5rem; }
+      .topbar-right a { font-size:var(--text-xs); }
+      .insight-kpis { grid-template-columns:1fr; gap:var(--space-xs); }
+      .insight-kpi { display:flex; align-items:center; gap:var(--space-sm); padding:var(--space-xs) var(--space-md); }
+      .insight-kpi .val { font-size:var(--text-base); }
+      .layer-card { flex-direction:column; gap:var(--space-sm); }
+      .cta-section { gap:var(--space-sm); }
+      .sources-list { gap:4px; }
+    }
+    @media(max-width:480px) {
+      .page { padding:var(--space-lg) var(--space-sm) 2rem; }
+      .hero h1 { font-size:1.5rem; }
+      .hero-positioning { font-size:0.65rem; letter-spacing:1px; }
+      .hero-label { font-size:0.7rem; padding:3px 10px; }
+      .topbar { padding:var(--space-xs) var(--space-sm); height:44px; }
+      .topbar-right a:not(.demo-link) { display:none; }
+      .logo-text { font-size:var(--text-sm); }
+      .stat-item .val { font-size:1.4rem; }
+      .cta-card { padding:var(--space-md); }
+      .diff-item { padding:var(--space-sm); }
+      .collab-card { padding:var(--space-sm); }
+    }
 
     /* \u2500\u2500 Error \u2500\u2500 */
     .error-msg { color:var(--danger); padding:var(--space-md); background:rgba(239,68,68,0.06); border:1px solid rgba(239,68,68,0.15); border-radius:var(--radius-md); font-size:var(--text-sm); margin-bottom:var(--space-lg); text-align:center; }
@@ -204,9 +291,15 @@ export function serveAuthGatePage(request, options = {}) {
     .page > *:nth-child(4) { animation-delay:0.15s; }
     .page > *:nth-child(5) { animation-delay:0.2s; }
     .page > *:nth-child(6) { animation-delay:0.25s; }
+    .page > *:nth-child(7) { animation-delay:0.3s; }
+    .page > *:nth-child(8) { animation-delay:0.35s; }
+    .page > *:nth-child(9) { animation-delay:0.4s; }
+    .page > *:nth-child(10) { animation-delay:0.45s; }
   </style>
 </head>
 <body>
+  <a href="#main-content" class="skip-link" style="position:absolute;top:-40px;left:16px;background:var(--accent);color:#fff;padding:8px 16px;border-radius:0 0 var(--radius-sm) var(--radius-sm);z-index:1000;font-size:var(--text-sm);font-weight:600;text-decoration:none;transition:top 0.2s;">Skip to main content</a>
+  <style>.skip-link:focus{top:0;}</style>
   <header class="topbar">
     <div class="topbar-left">
       <span class="logo">\u25C9</span>
@@ -214,11 +307,12 @@ export function serveAuthGatePage(request, options = {}) {
     </div>
     <div class="topbar-right">
       <a href="${workerUrl}/cockpit" class="demo-link">See Live Demo →</a>
+      <a href="${workerUrl}${NAV_ITEMS.refer.path}" style="color:var(--text-secondary);font-size:0.85rem;">${NAV_ITEMS.refer.icon}\u00A0${NAV_ITEMS.refer.label}</a>
       ${sessionUser ? `<a href="${workerUrl}/my" style="color:var(--accent);font-weight:600;">My Cockpit →</a>` : ''}
     </div>
   </header>
 
-  <div class="page">
+  <div class="page" id="main-content">
     ${errorHtml}
 
     <!-- \u2550\u2550\u2550 HERO \u2550\u2550\u2550 -->
@@ -384,6 +478,33 @@ export function serveAuthGatePage(request, options = {}) {
       </div>
     </div>
 
+    <!-- \u2550\u2550\u2550 SHARING & COLLABORATION \u2550\u2550\u2550 -->
+    <div class="collab-section">
+      <h2>\uD83D\uDD17 Share tasks with your team or freelancer</h2>
+      <p class="sub">Delegate SEO work with one-click share links. Recipients get a scoped view with full task context \u2014 no account needed, no data leakage.</p>
+      <div class="collab-grid">
+        <div class="collab-card">
+          <span class="icon">\uD83D\uDCE4</span>
+          <div class="title">5 channels</div>
+          <div class="desc">Copy link, email, WhatsApp, Slack, or download as structured JSON for AI agents. Share via whatever tool your collaborator already uses.</div>
+        </div>
+        <div class="collab-card">
+          <span class="icon">\uD83D\uDD12</span>
+          <div class="title">Scoped access</div>
+          <div class="desc">Share a single task, a view, or a full report. Recipients see only what you allow. Links expire automatically.</div>
+        </div>
+        <div class="collab-card">
+          <span class="icon">\u2705</span>
+          <div class="title">Mark done remotely</div>
+          <div class="desc">Collaborators can mark tasks complete from the shared view. Progress writes back to your cockpit in real time.</div>
+        </div>
+        <div class="collab-card">
+          <span class="icon">\uD83C\uDFF7\uFE0F</span>
+          <div class="title">White-label ready</div>
+          <div class="desc">On Growth and Pro plans, shared views carry your brand colors, logo, and domain. Your clients see your brand, not ours.</div>
+        </div>
+      </div>
+    </div>
     <!-- \u2550\u2550\u2550 WHAT YOU GET \u2550\u2550\u2550 -->
     <div class="layers">
       <h2>Four views, one cockpit</h2>
@@ -438,6 +559,47 @@ export function serveAuthGatePage(request, options = {}) {
     </div>
 
 
+
+    <!-- \u2550\u2550\u2550 AI WORKFLOW \u2550\u2550\u2550 -->
+    <div class="ai-workflow">
+      <h2>\u2B21 AI that works with your data, not around it</h2>
+      <p class="sub">The AI engine doesn\u2019t just chat \u2014 it reads your performance data, diagnoses patterns, and generates actionable output you can apply immediately.</p>
+      <div class="ai-flow-steps">
+        <div class="ai-flow-step">
+          <span class="step-num">1</span>
+          <div class="step-title">Ask</div>
+          <div class="step-desc">\u201CWhy did my traffic drop?\u201D or \u201CRewrite my meta title for this keyword.\u201D Natural language, no prompting tricks needed.</div>
+        </div>
+        <div class="ai-flow-step">
+          <span class="step-num">2</span>
+          <div class="step-title">Analyze</div>
+          <div class="step-desc">The engine cross-references your GSC data, page content, SERP analysis, and keyword intent to build a grounded answer.</div>
+        </div>
+        <div class="ai-flow-step">
+          <span class="step-num">3</span>
+          <div class="step-title">Act</div>
+          <div class="step-desc">Get a specific rewrite, a schema markup snippet, or a forecast with confidence scores. Copy, apply, and the system measures the result.</div>
+        </div>
+      </div>
+    </div>
+    <!-- \u2550\u2550\u2550 PRODUCT STATS \u2550\u2550\u2550 -->
+    <div class="stats-section">
+      <h2>Built for founders who ship</h2>
+      <div class="stats-grid">
+        <div class="stat-item">
+          <div class="val">30s</div>
+          <div class="lbl">Setup time \u2014 Google sign-in to first insight</div>
+        </div>
+        <div class="stat-item">
+          <div class="val">3</div>
+          <div class="lbl">Tasks per week \u2014 focused, not overwhelming</div>
+        </div>
+        <div class="stat-item">
+          <div class="val">17</div>
+          <div class="lbl">Diagnostic types \u2014 from a single Google sign-in</div>
+        </div>
+      </div>
+    </div>
     <!-- \u2550\u2550\u2550 Footer \u2550\u2550\u2550 -->
     <div class="page-footer">
       <p>${escapeHtml(brand.productName)} \u00B7 Built on Cloudflare Workers \u00B7 <a href="${workerUrl}/cockpit" class="demo-link">Explore Cockpit \u2192</a></p>

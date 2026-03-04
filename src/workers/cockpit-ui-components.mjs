@@ -10,20 +10,75 @@
 
 import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
 import { escapeHtml, sanitizeUrl } from '../utils/sanitize.mjs';
+import { t } from '../i18n/index.mjs';
 
 
+/* ── Shared styles for cockpit injected UI ── */
+const COMPONENT_STYLES = `
+<style id="cockpit-ui-component-styles">
+  /* ── Setup Status Banner ── */
+  .setup-banner { background:linear-gradient(135deg, var(--bg-card,#1e293b) 0%, var(--bg-body,#0f172a) 100%); border-bottom:1px solid var(--border,#334155); padding:0.75rem 1.5rem; font-family:var(--font,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif); position:relative; z-index:90; }
+  .setup-banner-inner { max-width:920px; margin:0 auto; display:flex; align-items:center; gap:1rem; flex-wrap:wrap; }
+  .setup-banner-ring { flex-shrink:0; position:relative; width:40px; height:40px; }
+  .setup-banner-ring-label { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:0.65rem; font-weight:700; color:var(--text-primary,#e2e8f0); }
+  .setup-banner-content { flex:1; min-width:180px; }
+  .setup-banner-title { font-size:0.85rem; font-weight:600; color:var(--text-primary,#f8fafc); margin-bottom:0.25rem; }
+  .setup-banner-pills { display:flex; flex-wrap:wrap; gap:0.35rem; }
+  .setup-pill { display:inline-flex; align-items:center; gap:0.2rem; padding:0.15rem 0.5rem; border-radius:99px; font-size:0.7rem; font-weight:500; white-space:nowrap; }
+  .setup-pill.connected { background:rgba(16,185,129,0.15); color:var(--success,#6ee7b7); }
+  .setup-pill.missing { background:rgba(245,158,11,0.1); color:var(--warning,#fbbf24); }
+  .setup-banner-actions { display:flex; gap:0.5rem; flex-shrink:0; flex-wrap:wrap; }
+  .setup-banner-btn { display:inline-flex; align-items:center; gap:0.4rem; padding:0.5rem 1rem; border-radius:8px; font-size:0.85rem; font-weight:600; text-decoration:none; transition:all 0.2s; white-space:nowrap; }
+  .setup-banner-btn.primary { background:var(--accent,#3b82f6); color:#fff; }
+  .setup-banner-btn.primary:hover { background:var(--accent-hover,#2563eb); }
+  .setup-banner-btn.secondary { background:linear-gradient(135deg,#8b5cf6,#3b82f6); color:#fff; }
+  .setup-banner-btn.secondary:hover { opacity:0.9; }
+  .setup-banner-dismiss { background:none; border:none; color:var(--text-tertiary,#64748b); font-size:1.2rem; cursor:pointer; padding:0.25rem; line-height:1; }
+  .setup-banner-dismiss:hover { color:var(--text-secondary,#94a3b8); }
 
+  /* ── Credit Status Bar ── */
+  .credit-bar { background:var(--bg-body,#0f172a); border-bottom:1px solid var(--border,#1e293b); padding:0.4rem 1.5rem; font-family:var(--font,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif); font-size:0.8rem; color:var(--text-secondary,#94a3b8); }
+  .credit-bar-inner { max-width:920px; margin:0 auto; display:flex; align-items:center; justify-content:space-between; gap:1rem; flex-wrap:wrap; }
+  .credit-bar-left { display:flex; align-items:center; gap:1rem; flex-wrap:wrap; }
+  .credit-plan-badge { display:inline-flex; align-items:center; gap:0.3rem; padding:0.15rem 0.5rem; border-radius:6px; font-weight:600; font-size:0.7rem; letter-spacing:0.3px; text-transform:uppercase; }
+  .credit-balance-link { display:inline-flex; align-items:center; gap:0.35rem; text-decoration:none; font-weight:600; transition:opacity 0.2s; }
+  .credit-balance-link:hover { opacity:0.8; }
+  .credit-warning { font-size:0.75rem; font-weight:500; }
+  .credit-warning a { color:var(--accent,#3b82f6); text-decoration:underline; }
+  .credit-manage-link { color:var(--text-tertiary,#64748b); font-size:0.75rem; text-decoration:none; transition:color 0.2s; white-space:nowrap; }
+  .credit-manage-link:hover { color:var(--text-primary,#e2e8f0); }
+
+  /* ── Banner responsive ── */
+  @media(max-width:768px) {
+    .setup-banner { padding:0.5rem 1rem; }
+    .setup-banner-inner { gap:0.75rem; }
+    .setup-banner-ring { width:32px; height:32px; }
+    .setup-banner-ring-label { font-size:0.55rem; }
+    .setup-banner-actions { width:100%; }
+    .setup-banner-btn { flex:1; justify-content:center; font-size:0.8rem; padding:0.4rem 0.75rem; }
+    .credit-bar { padding:0.4rem 1rem; }
+    .credit-bar-inner { justify-content:center; }
+  }
+  @media(max-width:480px) {
+    .setup-banner-ring { display:none; }
+    .setup-banner-title { font-size:0.8rem; }
+    .setup-pill { font-size:0.6rem; padding:0.1rem 0.4rem; }
+    .credit-bar-left { gap:0.5rem; }
+    .credit-plan-badge { font-size:0.6rem; }
+  }
+</style>
+`;
 /**
  * Build a setup status banner showing connected/missing data sources.
  */
 export function buildSetupStatusBanner(workerUrl, siteUrl, userEmail, sources) {
   const items = [
-    { key: 'gsc', label: 'Google Search Console', icon: '🔍', connected: sources.gsc },
-    { key: 'bing', label: 'Bing Webmaster Tools', icon: '🔎', connected: sources.bing },
-    { key: 'cloudflare', label: 'Cloudflare Analytics', icon: '☁️', connected: sources.cloudflare },
-    { key: 'ai', label: 'AI Engine', icon: '🤖', connected: sources.ai },
-    { key: 'pageSpeed', label: 'PageSpeed Insights', icon: '⚡', connected: sources.pageSpeed },
-    { key: 'contentAudit', label: 'Content Audit', icon: '📝', connected: sources.contentAudit }
+    { key: 'gsc', label: t('setup.source.gsc'), icon: '\uD83D\uDD0D', connected: sources.gsc },
+    { key: 'bing', label: t('setup.source.bing'), icon: '\uD83D\uDD0E', connected: sources.bing },
+    { key: 'cloudflare', label: t('setup.source.cloudflare'), icon: '\u2601\uFE0F', connected: sources.cloudflare },
+    { key: 'ai', label: t('setup.source.ai'), icon: '\uD83E\uDD16', connected: sources.ai },
+    { key: 'pageSpeed', label: t('setup.source.pageSpeed'), icon: '\u26A1', connected: sources.pageSpeed },
+    { key: 'contentAudit', label: t('setup.source.contentAudit'), icon: '\uD83D\uDCDD', connected: sources.contentAudit }
   ];
 
   const connectedCount = items.filter(i => i.connected).length;
@@ -33,73 +88,44 @@ export function buildSetupStatusBanner(workerUrl, siteUrl, userEmail, sources) {
 
   const pillsHtml = items.map(i => {
     const cls = i.connected ? 'setup-pill connected' : 'setup-pill missing';
-    const dot = i.connected ? '✓' : '○';
-    return `<span class="${cls}">${dot} ${i.label}</span>`;
+    const dot = i.connected ? '\u2713' : '\u25CB';
+    return `<span class="${cls}">${dot} ${escapeHtml(i.label)}</span>`;
   }).join('');
 
   if (allConnected) return '';
 
-  return `
-<div id="setup-status-banner" style="
-  background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
-  border-bottom: 1px solid #334155;
-  padding: 0.75rem 1.5rem;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  position: relative;
-  z-index: 90;
-">
-  <div style="max-width:1400px; margin:0 auto; display:flex; align-items:center; gap:1rem; flex-wrap:wrap;">
-    <!-- Progress ring -->
-    <div style="flex-shrink:0; position:relative; width:40px; height:40px;">
-      <svg width="40" height="40" viewBox="0 0 40 40">
-        <circle cx="20" cy="20" r="16" fill="none" stroke="#334155" stroke-width="3" />
-        <circle cx="20" cy="20" r="16" fill="none" stroke="${pct >= 50 ? '#3b82f6' : '#f59e0b'}" stroke-width="3"
+  const ringSize = 40;
+  const r = 16;
+  const strokeColor = pct >= 50 ? 'var(--accent,#3b82f6)' : 'var(--warning,#f59e0b)';
+
+  return `${COMPONENT_STYLES}
+<div id="setup-status-banner" class="setup-banner">
+  <div class="setup-banner-inner">
+    <div class="setup-banner-ring">
+      <svg width="${ringSize}" height="${ringSize}" viewBox="0 0 ${ringSize} ${ringSize}" aria-hidden="true">
+        <circle cx="20" cy="20" r="${r}" fill="none" stroke="var(--border,#334155)" stroke-width="3" />
+        <circle cx="20" cy="20" r="${r}" fill="none" stroke="${strokeColor}" stroke-width="3"
           stroke-dasharray="${pct} ${100 - pct}" stroke-dashoffset="25" stroke-linecap="round"
           transform="rotate(-90 20 20)" />
       </svg>
-      <span style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:0.65rem; font-weight:700; color:#e2e8f0;">${connectedCount}/${totalCount}</span>
+      <span class="setup-banner-ring-label">${connectedCount}/${totalCount}</span>
     </div>
-
-    <!-- Status text -->
-    <div style="flex:1; min-width:200px;">
-      <div style="font-size:0.85rem; font-weight:600; color:#f8fafc; margin-bottom:0.25rem;">
-        Data Sources: ${connectedCount} of ${totalCount} connected
-      </div>
-      <div style="display:flex; flex-wrap:wrap; gap:0.35rem;">
-        ${pillsHtml}
-      </div>
+    <div class="setup-banner-content">
+      <div class="setup-banner-title">${t('setup.banner.title', { connected: connectedCount, total: totalCount })}</div>
+      <div class="setup-banner-pills">${pillsHtml}</div>
     </div>
-
-    <!-- Settings link -->
-    <a href="${workerUrl}/my/settings?site=${encodeURIComponent(siteUrl)}" style="
-      flex-shrink:0; display:inline-flex; align-items:center; gap:0.4rem;
-      background:#3b82f6; color:#fff; padding:0.5rem 1rem; border-radius:8px;
-      font-size:0.85rem; font-weight:600; text-decoration:none; transition:all 0.2s;
-    " onmouseover="this.style.background='#2563eb'" onmouseout="this.style.background='#3b82f6'">
-      ⚙️ Setup Sources
-    </a>
-
-    <!-- Billing link -->
-    <a href="${workerUrl}/my/billing?site=${encodeURIComponent(siteUrl)}" style="
-      flex-shrink:0; display:inline-flex; align-items:center; gap:0.4rem;
-      background:linear-gradient(135deg,#8b5cf6,#3b82f6); color:#fff; padding:0.5rem 1rem; border-radius:8px;
-      font-size:0.85rem; font-weight:600; text-decoration:none; transition:all 0.2s;
-    " onmouseover="this.style.opacity='0.9'" onmouseout="this.style.opacity='1'">
-      &#x1F9E0; AI Credits &amp; Billing
-    </a>
-
-    <!-- Dismiss -->
-    <button onclick="this.closest('#setup-status-banner').style.display='none'" style="
-      background:none; border:none; color:#64748b; font-size:1.2rem; cursor:pointer; padding:0.25rem;
-      line-height:1;
-    " title="Dismiss">&times;</button>
+    <div class="setup-banner-actions">
+      <a href="${workerUrl}/my/settings?site=${encodeURIComponent(siteUrl)}" class="setup-banner-btn primary">
+        \u2699\uFE0F ${t('setup.banner.setupSources')}
+      </a>
+      <a href="${workerUrl}/my/billing?site=${encodeURIComponent(siteUrl)}" class="setup-banner-btn secondary">
+        \uD83E\uDDE0 ${t('setup.banner.aiCredits')}
+      </a>
+    </div>
+    <button onclick="this.closest('#setup-status-banner').style.display='none'"
+      class="setup-banner-dismiss" title="${t('common.dismiss')}" aria-label="${t('common.dismiss')}">&times;</button>
   </div>
-</div>
-<style>
-  .setup-pill { display:inline-flex; align-items:center; gap:0.2rem; padding:0.15rem 0.5rem; border-radius:99px; font-size:0.7rem; font-weight:500; }
-  .setup-pill.connected { background:#064e3b; color:#6ee7b7; }
-  .setup-pill.missing { background:#451a03; color:#fbbf24; }
-</style>`;
+</div>`;
 }
 
 
@@ -115,49 +141,39 @@ export function buildCreditBadge(workerUrl, siteUrl, subStatus) {
 
   const isLow = credits > 0 && credits <= 5;
   const isExpiring = active && remainingDays > 0 && remainingDays <= 3;
-  const creditColor = credits === 0 ? '#ef4444' : isLow ? '#f59e0b' : '#3b82f6';
-  const planLabel = plan === 'trial' ? 'Trial' : plan === 'base' ? 'Pro' : plan === 'expired' ? 'Expired' : 'Free';
-  const planColor = active ? '#10b981' : plan === 'expired' ? '#f59e0b' : '#64748b';
+  const creditColor = credits === 0 ? 'var(--danger,#ef4444)' : isLow ? 'var(--warning,#f59e0b)' : 'var(--accent,#3b82f6)';
+  const planLabel = plan === 'trial' ? t('billing.plan.trial') : plan === 'base' ? t('billing.plan.pro') : plan === 'expired' ? t('billing.plan.expired') : t('billing.plan.free');
+  const planColor = active ? 'var(--success,#10b981)' : plan === 'expired' ? 'var(--warning,#f59e0b)' : 'var(--text-tertiary,#64748b)';
 
   let warningHtml = '';
   if (credits === 0 && active) {
-    warningHtml = `<span style="color:#ef4444; font-size:0.75rem; font-weight:500;">⚠ No AI credits — <a href="${workerUrl}/my/billing${sp}" style="color:#3b82f6;text-decoration:underline;">top up</a></span>`;
+    warningHtml = `<span class="credit-warning" style="color:var(--danger,#ef4444);">\u26A0 ${t('credits.noCredits')} \u2014 <a href="${workerUrl}/my/billing${sp}">${t('credits.topUp')}</a></span>`;
   } else if (isLow) {
-    warningHtml = `<span style="color:#f59e0b; font-size:0.75rem;">⚠ Low credits — <a href="${workerUrl}/my/billing${sp}" style="color:#3b82f6;text-decoration:underline;">top up</a></span>`;
+    warningHtml = `<span class="credit-warning" style="color:var(--warning,#f59e0b);">\u26A0 ${t('credits.lowCredits')} \u2014 <a href="${workerUrl}/my/billing${sp}">${t('credits.topUp')}</a></span>`;
   }
   if (isExpiring) {
-    warningHtml += `<span style="color:#f59e0b; font-size:0.75rem; margin-left:0.5rem;">⏰ ${remainingDays}d remaining — <a href="${workerUrl}/my/billing${sp}" style="color:#3b82f6;text-decoration:underline;">renew</a></span>`;
+    warningHtml += `<span class="credit-warning" style="color:var(--warning,#f59e0b);margin-left:0.5rem;">\u23F0 ${t('credits.expiring', { days: remainingDays })} \u2014 <a href="${workerUrl}/my/billing${sp}">${t('credits.renew')}</a></span>`;
   }
   if (!active && plan !== 'free') {
-    warningHtml = `<span style="color:#f59e0b; font-size:0.75rem;">Plan expired — <a href="${workerUrl}/my/billing${sp}" style="color:#3b82f6;text-decoration:underline;">reactivate</a></span>`;
+    warningHtml = `<span class="credit-warning" style="color:var(--warning,#f59e0b);">${t('credits.planExpired')} \u2014 <a href="${workerUrl}/my/billing${sp}">${t('credits.reactivate')}</a></span>`;
   }
 
   return `
-<div id="credit-status-bar" style="
-  background:#0f172a; border-bottom:1px solid #1e293b;
-  padding:0.4rem 1.5rem;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  font-size:0.8rem; color:#94a3b8;
-  display:flex; align-items:center; gap:1rem; flex-wrap:wrap;
-  justify-content:space-between;
-">
-  <div style="display:flex; align-items:center; gap:1rem; flex-wrap:wrap;">
-    <!-- Plan badge -->
-    <span style="display:inline-flex; align-items:center; gap:0.3rem; padding:0.15rem 0.5rem; border-radius:6px; background:${planColor}22; color:${planColor}; font-weight:600; font-size:0.7rem; letter-spacing:0.3px; text-transform:uppercase;">
-      ${planLabel}${active && remainingDays > 0 ? ` &bull; ${remainingDays}d` : ''}
-    </span>
-
-    <!-- Credit balance -->
-    <a href="${workerUrl}/my/billing${sp}" style="display:inline-flex; align-items:center; gap:0.35rem; color:${creditColor}; text-decoration:none; font-weight:600; transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
-      &#x1F9E0; ${credits} credit${credits !== 1 ? 's' : ''}
+<div id="credit-status-bar" class="credit-bar">
+  <div class="credit-bar-inner">
+    <div class="credit-bar-left">
+      <span class="credit-plan-badge" style="background:${planColor}22;color:${planColor};">
+        ${escapeHtml(planLabel)}${active && remainingDays > 0 ? ` &bull; ${remainingDays}d` : ''}
+      </span>
+      <a href="${workerUrl}/my/billing${sp}" class="credit-balance-link" style="color:${creditColor};">
+        \uD83E\uDDE0 ${credits} ${t('credits.label', { count: credits })}
+      </a>
+      ${warningHtml}
+    </div>
+    <a href="${workerUrl}/my/billing${sp}" class="credit-manage-link">
+      ${t('credits.manageBilling')} &rarr;
     </a>
-
-    ${warningHtml}
   </div>
-
-  <a href="${workerUrl}/my/billing${sp}" style="color:#64748b; font-size:0.75rem; text-decoration:none; transition:color 0.2s;" onmouseover="this.style.color='#e2e8f0'" onmouseout="this.style.color='#64748b'">
-    Manage billing &rarr;
-  </a>
 </div>`;
 }
 
@@ -255,7 +271,7 @@ export function buildUpgradeNudge(workerUrl, siteUrl, subStatus) {
     from { transform:translateY(20px) scale(0.95); opacity:0; }
     to { transform:translateY(0) scale(1); opacity:1; }
   }
-  @media(max-width:600px) {
+  @media(max-width:640px) {
     #upgrade-nudge { bottom:70px; right:8px; left:8px; max-width:none; }
   }
 </style>`;

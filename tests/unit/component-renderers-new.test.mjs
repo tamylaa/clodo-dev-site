@@ -4,6 +4,8 @@ import {
   renderUnconvertedRankingsCard,
   renderUntappedPotentialCard,
   renderWeeklyMissionCard,
+  renderPriorityCard,
+  renderMissionCard,
 } from '../../src/visualization/cockpit/utils/component-renderers.mjs'
 
 // ═══════════════════════════════════════════════════════════════
@@ -330,5 +332,228 @@ describe('renderWeeklyMissionCard', () => {
     const html = renderWeeklyMissionCard({ task: taskWithWarning })
     expect(html).toContain('wm-warning')
     expect(html).toContain('2-4 weeks')
+  })
+
+  // ── New badge / evidence / diagnosis features ──
+
+  it('renders confidence badge with High level class', () => {
+    const task = { ...mockTask, confidenceLabel: 'High', confidence: '85%', confidenceScore: 85 }
+    const html = renderWeeklyMissionCard({ task })
+    expect(html).toContain('wm-conf-high')
+    expect(html).toContain('High confidence')
+    expect(html).toContain('🎯')
+  })
+
+  it('renders confidence badge with Moderate level class', () => {
+    const task = { ...mockTask, confidenceLabel: 'Moderate', confidence: '65%', confidenceScore: 65 }
+    const html = renderWeeklyMissionCard({ task })
+    expect(html).toContain('wm-conf-mod')
+    expect(html).toContain('Moderate confidence')
+  })
+
+  it('renders confidence badge with Low level class', () => {
+    const task = { ...mockTask, confidenceLabel: 'Low', confidence: '45%', confidenceScore: 45 }
+    const html = renderWeeklyMissionCard({ task })
+    expect(html).toContain('wm-conf-low')
+    expect(html).toContain('Low confidence')
+    expect(html).toContain('🔍')
+  })
+
+  it('renders confidence badge with Exploratory level class', () => {
+    const task = { ...mockTask, confidenceLabel: 'Exploratory', confidence: '30%', confidenceScore: 30 }
+    const html = renderWeeklyMissionCard({ task })
+    expect(html).toContain('wm-conf-exp')
+    expect(html).toContain('Exploratory confidence')
+    expect(html).toContain('🔍')
+  })
+
+  it('renders evidence block when evidence is present', () => {
+    const task = { ...mockTask, evidence: '5 keywords with 0 clicks detected' }
+    const html = renderWeeklyMissionCard({ task })
+    expect(html).toContain('wm-evidence')
+    expect(html).toContain('📊')
+    expect(html).toContain('5 keywords with 0 clicks detected')
+  })
+
+  it('does not render evidence block when evidence is absent', () => {
+    const task = { ...mockTask }
+    delete task.evidence
+    const html = renderWeeklyMissionCard({ task })
+    expect(html).not.toContain('wm-evidence')
+  })
+
+  it('renders top page diagnosis when pageDetails[0] has problem', () => {
+    const task = {
+      ...mockTask,
+      pageDetails: [
+        { path: '/blog/seo-tips', url: 'https://example.com/blog/seo-tips', problem: 'Title does not match primary keyword intent' },
+      ],
+    }
+    const html = renderWeeklyMissionCard({ task })
+    expect(html).toContain('wm-diagnosis')
+    expect(html).toContain('🔬')
+    expect(html).toContain('Top page diagnosis')
+    expect(html).toContain('Title does not match primary keyword intent')
+  })
+
+  it('does not render diagnosis when pageDetails[0] has no problem', () => {
+    const html = renderWeeklyMissionCard({ task: mockTask })
+    expect(html).not.toContain('wm-diagnosis')
+  })
+
+  it('renders what-done-looks-like section when present', () => {
+    const task = { ...mockTask, whatDoneLooksLike: '/blog/seo-tips will have a compelling title' }
+    const html = renderWeeklyMissionCard({ task })
+    expect(html).toContain('wm-done-looks-like')
+    expect(html).toContain('🏁')
+    expect(html).toContain('Done means')
+    expect(html).toContain('compelling title')
+  })
+
+  it('does not render what-done-looks-like when absent', () => {
+    const task = { ...mockTask }
+    delete task.whatDoneLooksLike
+    const html = renderWeeklyMissionCard({ task })
+    expect(html).not.toContain('wm-done-looks-like')
+  })
+})
+
+// ═══════════════════════════════════════════════════════════════
+// renderPriorityCard — Confidence Badge
+// ═══════════════════════════════════════════════════════════════
+
+describe('renderPriorityCard confidence badge', () => {
+  const basePriority = {
+    id: 'p-1',
+    title: 'Optimize meta descriptions',
+    severity: 'high',
+    why: 'These pages have outdated descriptions',
+    effort: 'low',
+    effortTime: '~15 min',
+    estimatedImpact: 2,
+    pageCount: 4,
+  }
+
+  it('renders confidenceLabel with computed percent', () => {
+    const html = renderPriorityCard({ ...basePriority, confidenceLabel: 'Moderate', confidence: '65%' }, 0)
+    expect(html).toContain('pc-confidence')
+    expect(html).toContain('pc-conf-moderate')
+    expect(html).toContain('Moderate (65%)')
+  })
+
+  it('renders High confidence with green class', () => {
+    const html = renderPriorityCard({ ...basePriority, confidenceLabel: 'High', confidence: '85%' }, 0)
+    expect(html).toContain('pc-conf-high')
+    expect(html).toContain('High (85%)')
+  })
+
+  it('renders Low confidence badge', () => {
+    const html = renderPriorityCard({ ...basePriority, confidenceLabel: 'Low', confidence: '45%' }, 0)
+    expect(html).toContain('pc-conf-low')
+    expect(html).toContain('Low (45%)')
+  })
+
+  it('renders Exploratory confidence badge', () => {
+    const html = renderPriorityCard({ ...basePriority, confidenceLabel: 'Exploratory', confidence: '30%' }, 0)
+    expect(html).toContain('pc-conf-exploratory')
+    expect(html).toContain('Exploratory (30%)')
+  })
+
+  it('falls back to plain confidence when no confidenceLabel', () => {
+    const html = renderPriorityCard({ ...basePriority, confidence: '70%' }, 0)
+    expect(html).toContain('pc-confidence')
+    expect(html).toContain('70% confidence')
+    expect(html).not.toContain('pc-conf-')
+  })
+
+  it('omits confidence badge when neither field present', () => {
+    const html = renderPriorityCard({ ...basePriority }, 0)
+    expect(html).not.toContain('pc-confidence')
+  })
+
+  it('renders reversibility text in full card', () => {
+    const html = renderPriorityCard({
+      ...basePriority,
+      reversibility: '✓ Easily reversible — you can revert title or description changes anytime',
+    }, 0)
+    expect(html).toContain('pc-reversibility')
+    expect(html).toContain('Easily reversible')
+  })
+
+  it('compressed version omits confidence badge', () => {
+    const html = renderPriorityCard(
+      { ...basePriority, confidenceLabel: 'High', confidence: '85%' },
+      0,
+      true // compressed
+    )
+    expect(html).toContain('priority-compressed')
+    expect(html).not.toContain('pc-confidence')
+  })
+})
+
+// ═══════════════════════════════════════════════════════════════
+// renderMissionCard — Evidence & Confidence
+// ═══════════════════════════════════════════════════════════════
+
+describe('renderMissionCard badges', () => {
+  const baseMission = {
+    id: 'm-1',
+    title: 'Add schema markup to product pages',
+    severity: 'medium',
+    why: 'These pages lack structured data',
+    effortTime: '~20 min',
+    pageCount: 3,
+    confidence: '75%',
+    whatDoneLooksLike: 'Pages will have valid JSON-LD schema',
+    reversibility: '✓ Additive change',
+  }
+
+  it('renders confidenceLabel with percent in detail section', () => {
+    const html = renderMissionCard({ ...baseMission, confidenceLabel: 'Moderate' }, 0)
+    expect(html).toContain('🎯')
+    expect(html).toContain('Moderate confidence (75%)')
+  })
+
+  it('falls back to plain confidence when no confidenceLabel', () => {
+    const html = renderMissionCard({ ...baseMission }, 0)
+    expect(html).toContain('mc-detail')
+    expect(html).toContain('75% confidence')
+  })
+
+  it('renders evidence block', () => {
+    const html = renderMissionCard({ ...baseMission, evidence: '3 pages missing JSON-LD markup' }, 0)
+    expect(html).toContain('mc-evidence')
+    expect(html).toContain('📊')
+    expect(html).toContain('3 pages missing JSON-LD markup')
+  })
+
+  it('does not render evidence when absent', () => {
+    const html = renderMissionCard({ ...baseMission }, 0)
+    expect(html).not.toContain('mc-evidence')
+  })
+
+  it('renders what-done-looks-like section', () => {
+    const html = renderMissionCard({ ...baseMission }, 0)
+    expect(html).toContain('mc-done-looks-like')
+    expect(html).toContain('🏁')
+    expect(html).toContain('valid JSON-LD schema')
+  })
+
+  it('renders reversibility section', () => {
+    const html = renderMissionCard({ ...baseMission }, 0)
+    expect(html).toContain('mc-reversibility')
+    expect(html).toContain('Additive change')
+  })
+
+  it('renders expandable details section', () => {
+    const html = renderMissionCard({ ...baseMission }, 0)
+    expect(html).toContain('mc-expand')
+    expect(html).toContain('Why this matters')
+  })
+
+  it('omits expandable section when no detail fields present', () => {
+    const minimal = { id: 'm-2', title: 'Test', severity: 'low', effortTime: '~5 min', pageCount: 1 }
+    const html = renderMissionCard(minimal, 0)
+    expect(html).not.toContain('mc-expand')
   })
 })

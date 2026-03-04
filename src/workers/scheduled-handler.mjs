@@ -158,6 +158,13 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
     const actionTracker = createActionTracker(tenant.env);
     await measureActionImpacts(actionTracker, result.extract, tenant.env, tenant);
 
+    // ── Milestone detection → emit user.milestone to marketing worker ──
+    try {
+      await _checkAndEmitMilestones(tenant, result.extract);
+    } catch (mErr) {
+      console.warn(`[Scheduled:${tenant.siteId}] Milestone check failed (non-fatal):`, mErr.message);
+    }
+
     // Auto-crawl content audit
     try {
       const existingAudit = await tenant.kvGet('latest-content-audit', 'json');
@@ -211,8 +218,7 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
     logger.error('Analytics workflow failed', {
       executionId,
       tenant: tenant.siteId,
-      error: error.message,
-      stack: error.stack
+      error: error.message
     });
 
     console.error(`❌ [${tenant.siteId}] Analytics cycle failed: ${error.message}`);
@@ -274,5 +280,70 @@ async function getActionsNeedingImpactMeasurement(env, tenant = null) {
   } catch (error) {
     console.error('[Impact] Failed to get actions needing measurement:', error);
     return [];
+  }
+}
+
+// ─── Milestone Detection ─────────────────────────────────────────────────────
+
+/**
+ * Milestone thresholds — emit user.milestone to marketing worker when crossed.
+ * Each milestone fires only once (tracked via KV flag per tenant).
+ */
+const MILESTONES = [
+  { type: 'pages_analyzed',  thresholds: [10, 50, 100, 500, 1000] },
+  { type: 'total_clicks',    thresholds: [100, 500, 1000, 5000, 10000] },
+  { type: 'total_impressions', thresholds: [1000, 10000, 50000, 100000] },
+  { type: 'streak_days',     thresholds: [7, 30, 90, 365] },
+];
+
+async function _checkAndEmitMilestones(tenant, extractedData) {
+  if (!extractedData?.gsc) return;
+
+  const { _emitMarketingEvent } = await import('./affiliate-handler.mjs');
+  const gsc = extractedData.gsc;
+
+  // Compute current metrics
+  const metrics = {
+    pages_analyzed: gsc.pages?.length || 0,
+    total_clicks: gsc.queries?.reduce((s, q) => s + (q.clicks || 0), 0) || 0,
+    total_impressions: gsc.queries?.reduce((s, q) => s + (q.impressions || 0), 0) || 0,
+  };
+
+  // Streak: count consecutive daily successes
+  let streakDays = 1;
+  try {
+    const prev = await tenant.kvGet('milestone:streak_count');
+    const lastDate = await tenant.kvGet('milestone:streak_date');
+    const today = new Date().toISOString().slice(0, 10);
+    const yesterday = new Date(Date.now() - TTL_MS.ONE_DAY).toISOString().slice(0, 10);
+    if (lastDate === yesterday) {
+      streakDays = (parseInt(prev || '0', 10)) + 1;
+    } else if (lastDate === today) {
+      streakDays = parseInt(prev || '1', 10); // already counted today
+    }
+    await tenant.kvPut('milestone:streak_count', String(streakDays), { expirationTtl: TTL.COUPON_USAGE });
+    await tenant.kvPut('milestone:streak_date', today, { expirationTtl: TTL.COUPON_USAGE });
+  } catch { /* streak tracking non-critical */ }
+  metrics.streak_days = streakDays;
+
+  // Check each milestone threshold
+  for (const milestone of MILESTONES) {
+    const currentValue = metrics[milestone.type] || 0;
+    for (const threshold of milestone.thresholds) {
+      if (currentValue >= threshold) {
+        const flagKey = `milestone:${milestone.type}:${threshold}`;
+        const alreadyEmitted = await tenant.kvGet(flagKey);
+        if (!alreadyEmitted) {
+          console.log(`[Milestone:${tenant.siteId}] 🎯 ${milestone.type} crossed ${threshold} (current: ${currentValue})`);
+          _emitMarketingEvent(tenant.env, 'user.milestone', {
+            userId: tenant.siteId,
+            milestoneType: milestone.type,
+            milestoneValue: threshold,
+            currentValue,
+          }).catch(() => {});
+          await tenant.kvPut(flagKey, new Date().toISOString(), { expirationTtl: TTL.COUPON_USAGE });
+        }
+      }
+    }
   }
 }

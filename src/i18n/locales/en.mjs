@@ -96,11 +96,45 @@ const en = {
   'pulse.kpiVisitorsLabel':      'Visitors',
   'pulse.kpiPageviewsLabel':     'Page Views',
   'pulse.kpiSessionsLabel':      'Sessions',
+  'pulse.kpiSectionOrganic':     'Organic Search',
+  'pulse.kpiPeriodDefault':      'Last 7 days',
+  'pulse.kpiClicksFriendly':     'People Who Chose You',
+  'pulse.kpiImpressionsFriendly':'People Who Saw You',
+  'pulse.kpiPositionFriendly':   'How Visible',
+  'pulse.kpiAllTraffic':         'All Traffic Sources',
+  'pulse.applyToSimilar':        'Apply to Similar',
+  'pulse.gotIt':                 'Got it',
+  'pulse.seeClickPages':         'See which pages earned these clicks →',
+  'pulse.seeSearches':           'See which searches showed you →',
+  'pulse.seeTopRanked':          'See your top-ranked searches →',
+  'pulse.viewOpportunities':     'View all {count} opportunities in Action tab →',
+  'pulse.digDeeper':             'Dig deeper',
+  'pulse.stableWeek':            'Stable week. No significant changes.',
+  'pulse.vsLastWeek':            'vs last week',
+  'pulse.periodDays':            '{count} days',
 
   // ── Action Center ─────────────────────────────────────────────────
   'action.todaysMission':        'Today\'s Mission',
+  'action.actionCenter':         'Action Center',
+  'action.actionCenterDesc':     'Complete high-impact tasks to drive more organic traffic.',
+  'action.inProgress':           '🔧 In Progress',
+  'action.todaysMissionDesc':    'Focus on these top 3 opportunities for maximum impact.',
+  'action.moreOpportunities':    '{count} more opportunities → See all',
+  'action.allOpportunities':     '📋 All Opportunities',
+  'action.searchTasks':          'Search tasks…',
+  'action.allEffort':            'All effort',
+  'action.effortQuick':          'Quick (<15 min)',
+  'action.effortTask':           'Task (15-60 min)',
+  'action.effortProject':        'Project (1hr+)',
+  'action.allTypes':             'All types',
+  'action.noMatchingTasks':      'No tasks match your current filters. Try broadening your search or resetting filters.',
+  'action.whatYoullAchieve':     'What You\'ll Achieve',
+  'action.doneNextPage':         'Done → Next Page',
+  'action.skipPage':             'Skip this page',
+  'action.addNote':              'Add Note',
+  'action.back':                 '← Back',
   'action.quickWins':            '⚡ While You\'re At It',
-  'action.quickWinsSubtitle':    'Tasks under 15 min, grouped by page',
+  'action.quickWinsSubtitle':    'Quick wins you can knock out in under 15 minutes each.',
   'action.startTask':            'Start this task',
   'action.markComplete':         'Mark complete',
   'action.dismiss':              'Dismiss',
@@ -112,6 +146,97 @@ const en = {
   'action.allComplete':          '{count, plural, one {# task} other {# tasks}} completed this week. Estimated impact: +{low}–{high} clicks over 2–4 weeks.',
   'action.contentBrief':         'Content Brief',
   'action.contentRewrite':       'AI content rewrite',
+
+  // ── Insight Titles & Descriptions ─────────────────────────────────
+  // Used by insight builders — keep {placeholders} for interpolation
+  'insight.page1Keywords.title':       'You\'re on page 1 for {count} searches — but no one is clicking. Fix the headline.',
+  'insight.page1Keywords.why':         'You rank in the top 10 for {count} searches across {pageCount, plural, one {# page} other {# pages}} ({topPages}) — but {impressions} impressions generated zero clicks. At these positions, industry averages suggest ~{projected} clicks/month. Your titles and descriptions aren\'t compelling enough to win the click.',
+  'insight.page1Keywords.actionWithTitle': '{path}: rewrite title — {diagnosis}',
+  'insight.page1Keywords.actionNoTitle':   '{path}: add title targeting "{keyword}"',
+
+  'insight.ctrCrisis.title':           '{count, plural, one {# page ranking} other {# pages ranking}} on page 1 with near-zero CTR — {impTotal} impressions wasted',
+  'insight.ctrCrisis.why':             '{count, plural, one {# page has} other {# pages have}} significant impressions but almost no clicks. {issuesSummary}. Fix the snippets searchers see in Google and you\'ll recover this traffic.',
+
+  'insight.criticalPages.title':       '{count, plural, one {# page} other {# pages}} underperforming across multiple signals — full review needed',
+  'insight.criticalPages.why':         '{count, plural, one {# page needs} other {# pages need}} attention across content, technical, and SEO issues. Top pages affected: {topPages}. Combined {issueCount} fixes identified.',
+
+  'insight.strikingDistance.title':     '{count, plural, one {# keyword} other {# keywords}} within striking distance of page 1 — push them over',
+  'insight.strikingDistance.why':       '{count, plural, one {# keyword sits} other {# keywords sit}} at positions 11–20, just off page 1. A small position improvement would move them into the top 10 where clicks happen.',
+
+  'insight.declining.title':           '{count, plural, one {# keyword} other {# keywords}} losing position — act before they drop further',
+  'insight.declining.why':             '{count, plural, one {# keyword has} other {# keywords have}} declined in position recently. Refreshing content and strengthening internal links can reverse the trend.',
+
+  'insight.schema.title':              '{count, plural, one {# page} other {# pages}} missing structured data — no rich snippets in search',
+  'insight.schema.why':                '{count, plural, one {# page lacks} other {# pages lack}} JSON-LD schema markup. Adding structured data makes your listing eligible for rich results (stars, FAQs, breadcrumbs) which increase CTR by 20–30%.',
+
+  'insight.images.title':              '{count, plural, one {# image issue} other {# image issues}} affecting SEO across {pageCount, plural, one {# page} other {# pages}}',
+  'insight.images.why':                '{altIssues, plural, one {# image is} other {# images are}} missing alt text, and {noImageCount, plural, one {# page has} other {# pages have}} no images at all. Image alt text helps Google understand page content and drives image search traffic.',
+
+  'insight.contentDepth.title':        '{count, plural, one {# page} other {# pages}} with thin content — below the {target}-word target',
+  'insight.contentDepth.why':          '{count, plural, one {# page has} other {# pages have}} materially less content than what ranks well for similar queries. Expanding with FAQs, examples, and detail can improve rankings.',
+
+  'insight.internalLinking.title':     '{count, plural, one {# page} other {# pages}} with weak internal linking — isolated from your site\'s link equity',
+  'insight.internalLinking.why':       '{count, plural, one {# page has} other {# pages have}} fewer than 3 internal links pointing to it. Internal links distribute ranking authority and help Google discover content.',
+
+  'insight.technical.title':           '{count} technical SEO {count, plural, one {issue} other {issues}} across {pageCount, plural, one {# page} other {# pages}}',
+  'insight.technical.why':             '{issueBreakdown}. Technical issues directly affect crawling, indexing, and mobile usability.',
+
+  'insight.intentMismatch.title':      '{count, plural, one {# page} other {# pages}} misaligned with search intent — content doesn\'t match what searchers want',
+  'insight.intentMismatch.why':        'Searchers with {intentType} intent are landing on pages designed for a different purpose. Aligning content with searcher intent is the highest-leverage CTR fix.',
+
+  'insight.serpFeatures.title':        '{count} SERP feature {count, plural, one {opportunity} other {opportunities}} — your competitors have rich results, you don\'t',
+  'insight.serpFeatures.why':          'Competitors show {features} in search results for queries you rank for. Adding the right schema and content format can win these features.',
+
+  'insight.contentGaps.title':         '{count} content {count, plural, one {gap} other {gaps}} — topics your competitors cover but you don\'t',
+  'insight.contentGaps.why':           '{count, plural, one {# topic} other {# topics}} where competitors rank but you have no content. Creating targeted pages for these queries opens new traffic channels.',
+
+  'insight.crossPlatform.title':       '{count} cross-platform {count, plural, one {gap} other {gaps}} — performance differs between search engines',
+  'insight.crossPlatform.why':         '{count, plural, one {# query performs} other {# queries perform}} differently across search engines. Investigating these gaps can uncover platform-specific optimisation opportunities.',
+
+  'insight.indexing.title':            '{count, plural, one {# page} other {# pages}} not indexed — invisible to searchers',
+  'insight.indexing.why':              '{count, plural, one {# page is} other {# pages are}} not appearing in Google\'s index. Until indexed, these pages receive zero search traffic regardless of content quality.',
+
+  'insight.anomaly.title':             '{count} traffic {count, plural, one {anomaly} other {anomalies}} detected — investigation needed',
+  'insight.anomaly.why':               '{count, plural, one {# metric shows} other {# metrics show}} unusual changes. These may indicate algorithm updates, technical issues, or seasonal shifts. Investigation recommended.',
+
+  // ── Confidence Labels ─────────────────────────────────────────────
+  'insight.confidence.high':           'High confidence',
+  'insight.confidence.moderate':       'Moderate confidence',
+  'insight.confidence.low':            'Low confidence',
+  'insight.confidence.exploratory':    'Exploratory',
+  'insight.confidence.industryAvg':    'Based on industry avg CTR (estimate)',
+  'insight.confidence.tooltip':        '{percent} — based on {signals}',
+
+  // ── Effort Humanization ───────────────────────────────────────────
+  'effort.about15min':           'About 15 minutes',
+  'effort.about30min':           'About 30 minutes',
+  'effort.aboutAnHour':          'About an hour',
+  'effort.about2Hours':          'About 2 hours',
+  'effort.multiSession':         'Multi-session task',
+  'effort.default':              'About {time}',
+
+  // ── Component Renderers ───────────────────────────────────────────
+  'component.weekComplete':      'Week complete',
+  'component.startThisTask':     'Start this task',
+  'component.markComplete':      'Mark complete ✓',
+  'component.pagesAffected':     'Pages affected:',
+  'component.doneMeans':         'Done means:',
+  'component.topPageDiagnosis':  'Top page diagnosis:',
+  'component.estimated':         'Estimated',
+  'component.nextMilestone':     'Next:',
+  'component.startNow':          'Start this now →',
+  'component.whyMatters':        'Why this matters',
+  'component.improvedVisibility':'Improved visibility',
+  'component.highImpact':        'High impact',
+  'component.mediumImpact':      'Medium impact',
+  'component.lowImpact':         'Low impact',
+  'component.dataDriven':        '📊 Data-driven',
+  'component.aiAnalysis':        '🤖 AI analysis',
+  'component.revenueCritical':   '💎 Revenue-critical',
+
+  // ── Explore Row Extras ────────────────────────────────────────────
+  'explore.impactBadge':               '~+{clicks} clicks',
+  'explore.confidenceBadge':           '{percent} confidence',
 
   // ── Explore Tab ───────────────────────────────────────────────────
   'explore.trafficTrend':        'Traffic Trend',
@@ -153,6 +278,37 @@ const en = {
   'billing.postpaid':            'Postpaid (usage-based)',
   'billing.topUp':               'Top Up',
   'billing.addOn':               'Add-on',
+
+  // ── Plan Labels ───────────────────────────────────────────────────
+  'billing.plan.trial':          'Trial',
+  'billing.plan.pro':            'Pro',
+  'billing.plan.expired':        'Expired',
+  'billing.plan.free':           'Free',
+
+  // ── Setup Banner ──────────────────────────────────────────────────
+  'setup.banner.title':          'Data Sources: {connected} of {total} connected',
+  'setup.banner.setupSources':   'Setup Sources',
+  'setup.banner.aiCredits':      'AI Credits & Billing',
+  'setup.source.gsc':            'Google Search Console',
+  'setup.source.bing':           'Bing Webmaster Tools',
+  'setup.source.cloudflare':     'Cloudflare Analytics',
+  'setup.source.ai':             'AI Engine',
+  'setup.source.pageSpeed':      'PageSpeed Insights',
+  'setup.source.contentAudit':   'Content Audit',
+
+  // ── Credit Bar ────────────────────────────────────────────────────
+  'credits.label':               '{count, plural, one {credit} other {credits}}',
+  'credits.noCredits':           'No AI credits',
+  'credits.lowCredits':          'Low credits',
+  'credits.topUp':               'top up',
+  'credits.renew':               'renew',
+  'credits.reactivate':          'reactivate',
+  'credits.planExpired':         'Plan expired',
+  'credits.expiring':            '{days}d remaining',
+  'credits.manageBilling':       'Manage billing',
+
+  // ── Common (additions) ────────────────────────────────────────────
+  'common.dismiss':              'Dismiss',
 
   // ── Settings ──────────────────────────────────────────────────────
   'settings.title':              'Settings',
@@ -296,6 +452,11 @@ const en = {
   'action.completion.continueBtn':          'Continue',
   'action.noteDefault':                     'Completed from cockpit',
   'action.allPagesNote':                    'All pages processed from cockpit',
+  'action.error.notFound':                  'Priority not found',
+  'action.error.pageSaveFailed':            '⚠️ Page completion may not have been saved — check your connection',
+  'action.error.completionNotRecorded':     '⚠️ Completion may not have been recorded — please check and retry',
+  'action.definitionOfDone':                'Definition of Done',
+  'action.outcomeDefault':                  'Complete this task to improve your search visibility and drive more organic traffic.',
   'action.error.pageSaveFailed':            '⚠️ Page completion may not have been saved — check your connection',
   'action.error.completionNotRecorded':     '⚠️ Completion may not have been recorded — please check and retry',
   'action.pageMarkedDone':                  'Page marked done — {remaining} remaining',
@@ -490,6 +651,121 @@ const en = {
 
   // ── Rate Limiting (P3.4) ────────────────────────────
   'error.rateLimitRetry':                    'Too many requests. Please wait {seconds} seconds and try again.',
+
+  // ── Share System ──────────────────────────────────────
+  // Management page
+  'share.title':                             'Share Links',
+  'share.subtitle':                          'Give freelancers, clients, and partners scoped access to your cockpit — no signup needed.',
+  'share.create':                            'Create Share Link',
+  'share.createDescription':                 'Choose which views to share and what the recipient can do.',
+  'share.noShares':                          'No active share links yet. Create one to collaborate with your team.',
+  'share.quotaLabel':                        '{used} of {max} shares used',
+  'share.quotaFull':                         'Share limit reached. Upgrade for more.',
+
+  // Scope labels
+  'share.scope.pulse':                       'Pulse',
+  'share.scope.pulseDescription':            'Weekly headline, key metrics, and trend direction',
+  'share.scope.action':                      'Action',
+  'share.scope.actionDescription':           'Priority tasks with progress tracking',
+  'share.scope.explore':                     'Explore',
+  'share.scope.exploreDescription':          'Keywords, pages, data tables, and charts',
+  'share.scope.ai':                          'AI',
+  'share.scope.aiDescription':               'AI-powered analysis and recommendations',
+  'share.scope.report':                      'Report',
+  'share.scope.reportDescription':           'Print-optimized read-only summary',
+
+  // Role labels
+  'share.role.viewer':                       'Viewer',
+  'share.role.viewerDescription':            'Can see data but not modify anything',
+  'share.role.collaborator':                 'Collaborator',
+  'share.role.collaboratorDescription':      'Can mark tasks as done and add notes',
+  'share.role.contributor':                  'Contributor',
+  'share.role.contributorDescription':       'Can interact with AI and trigger crawls',
+
+  // Expiry labels
+  'share.expiry.short':                      '7 days',
+  'share.expiry.medium':                     '30 days',
+  'share.expiry.long':                       '90 days',
+  'share.expiry.permanent':                  '1 year',
+
+  // Status labels
+  'share.status.active':                     'Active',
+  'share.status.paused':                     'Paused',
+  'share.status.revoked':                    'Revoked',
+  'share.status.expired':                    'Expired',
+
+  // Actions
+  'share.action.copy':                       'Copy Link',
+  'share.action.copied':                     'Link copied!',
+  'share.action.pause':                      'Pause',
+  'share.action.resume':                     'Resume',
+  'share.action.revoke':                     'Revoke',
+  'share.action.revokeConfirm':              'Revoke this share link? The recipient will lose access immediately.',
+  'share.action.label':                      'Label (optional)',
+  'share.action.labelPlaceholder':           'e.g. "SEO freelancer — May report"',
+
+  // Share button labels (used across all task touchpoints)
+  'share.button.share':                      'Share',
+  'share.button.shareTask':                  'Share this task',
+  'share.button.copyContext':                'Copy context',
+  'share.button.copyContextJSON':            'Copy task context as JSON',
+  'share.button.copyFullContext':            'Copy full task context as JSON',
+  'share.button.shareOutcome':               'Share outcome',
+  'share.button.shareResult':                'Share result',
+  'share.button.copyOutcomeContext':         'Copy outcome context',
+  'share.button.contextLabel':               'Context',
+
+  // Share toasts (clipboard feedback)
+  'share.toast.gathering':                   'Gathering task context…',
+  'share.toast.contextCopied':               'Full task context copied as JSON',
+  'share.toast.linkCopied':                  'Share link copied!',
+  'share.toast.copyFailed':                  'Failed to copy — check permissions',
+  'share.toast.createFailed':                'Failed to create share link',
+  'share.toast.couldNotCreate':              'Could not create share link',
+  'share.toast.taskNotFound':                'Task not found',
+  'share.toast.emailSent':                   'Share link sent via email!',
+  'share.toast.emailFailed':                 'Failed to send email — link copied instead',
+  'share.toast.downloadStarted':             'JSON file downloading…',
+
+  // Share channels
+  'share.channel.copyLink':                  'Copy link',
+  'share.channel.email':                     'Email',
+  'share.channel.whatsapp':                  'WhatsApp',
+  'share.channel.slack':                     'Slack',
+  'share.channel.download':                  'Download JSON',
+  'share.channel.menuTitle':                 'Share this task',
+  'share.channel.emailPlaceholder':          'recipient@example.com',
+  'share.channel.sendEmail':                 'Send',
+  'share.channel.emailSubject':              'SEO task shared with you: {title}',
+
+  // Share view (recipient)
+  'share.view.banner':                       'Shared view — {scopes} · {role}',
+  'share.view.expiresIn':                    'Expires in {days} days',
+  'share.view.expired':                      'This share link has expired',
+  'share.view.invalid':                      'This share link is no longer valid',
+  'share.view.paused':                       'This share link has been paused by the owner',
+
+  // CTA
+  'share.cta.poweredBy':                     'Powered by {productName}',
+  'share.cta.startFree':                     'Start Free →',
+  'share.cta.seeYourData':                   'See your own data — takes 60 seconds',
+  'share.cta.getOwnDashboard':              'Get Your Own Dashboard →',
+
+  // Errors
+  'share.error.scopeNotAllowed':             'Your plan doesn\'t include the "{scope}" scope. Upgrade to unlock it.',
+  'share.error.roleNotAllowed':              'The "{role}" role requires a higher plan.',
+  'share.error.quotaExceeded':               'You\'ve reached the share limit for your plan ({max} active).',
+  'share.error.invalidExpiry':               'That expiry duration isn\'t available on your plan.',
+  'share.error.labelTooLong':                'Label must be under {max} characters.',
+  'share.error.noScopes':                    'Select at least one scope to share.',
+
+  // CSV Export
+  'export.csv':                              'Export CSV',
+  'export.csvDownloaded':                    '{count} rows exported',
+  'export.noData':                           'No data to export',
+  'export.json':                             'Export JSON',
+  'export.print':                            'Print',
+  'export.shareLink':                        'Share Link',
 };
 
 export default en;

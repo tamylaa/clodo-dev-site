@@ -84,7 +84,7 @@ export async function getNotificationHistory(kv, channel, limit = 10) {
   // This is a simplified version - Cloudflare KV doesn't support complex queries
   // In production, consider using Durable Objects or a database for querying
   const prefix = `notification:`;
-  const list = await kv.list({ prefix });
+  const list = await kv.list({ prefix, limit: 100 });
 
   const results = [];
   for (const item of list.keys) {
@@ -181,7 +181,7 @@ export async function logExecution(kv, executionLog, options = {}) {
  * Get execution history
  */
 export async function getExecutionHistory(kv, limit = 20) {
-  const list = await kv.list({ prefix: 'execution:' });
+  const list = await kv.list({ prefix: 'execution:', limit: 100 });
   const results = [];
 
   for (const item of list.keys) {
@@ -209,11 +209,11 @@ export async function getSummaryStats(kv) {
 
   try {
     // Count analyses
-    const analyses = await kv.list({ prefix: 'analysis:' });
+    const analyses = await kv.list({ prefix: 'analysis:', limit: 1000 });
     stats.totalAnalyses = analyses.keys.length;
 
     // Count notifications
-    const notifications = await kv.list({ prefix: 'notification:' });
+    const notifications = await kv.list({ prefix: 'notification:', limit: 1000 });
     stats.totalNotifications = notifications.keys.length;
 
     // Get last execution

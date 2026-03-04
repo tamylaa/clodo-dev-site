@@ -25,6 +25,8 @@ import { buildContracts } from '../contracts/index.mjs';
 import { TTL, TTL_MS } from '../config/ttl.mjs';
 import { resolveBrand } from '../config/brand.mjs';
 import { GSC_API } from '../config/api-constants.mjs';
+import { listShares } from '../sharing/share-token-manager.mjs';
+import { buildShareMetadataMap } from '../sharing/share-metadata.mjs';
 
 // ─── AI Enrichment Helpers ───────────────────────────────────────────────────
 
@@ -164,15 +166,12 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       return serveAuthGatePage(request, { rememberedEmail });
     }
 
-    // Preserve prototype methods (getOAuthConfig, getAppUrl, etc.) from TenantContext.
-    // Bug #2 fix: `{ ...tenant, siteId }` strips the prototype chain, breaking
-    // getOAuthConfig() calls downstream. Object.assign + Object.create preserves it.
+    // Create a per-user TenantContext with user-scoped siteId.
+    // Bug #2 fix: spread `{ ...tenant }` loses prototype methods.
+    // Bug #3 fix: `Object.create(proto) + Object.assign` loses private fields (#brandCache),
+    //   causing "Cannot read private member" crash on getBrand(). Use withSiteId() instead.
     /** @type {import('../tenancy/tenant-context.mjs').TenantContext} */
-    const userTenant = Object.assign(
-      Object.create(Object.getPrototypeOf(tenant)),
-      tenant,
-      { siteId: userSiteId(sessionUser.email) }
-    );
+    const userTenant = tenant.withSiteId(userSiteId(sessionUser.email));
     const brand = userTenant.getBrand();
     const { OAuthIntegration } = await import('../oauth/oauth-integration.mjs');
     const oauth = new OAuthIntegration(env, userTenant);
@@ -217,6 +216,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         siteUrl = cachedEntry.siteUrl || siteUrl;
         usedCacheFastPath = true;
         console.log(`[UserCockpit] ✓ Cache fast-path (${Math.round(ageMs / 60000)}m old) for ${sessionUser.email}`);
+        logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.COCKPIT_CACHE_HIT, { page: '/my', detail: 'fast-path' }).catch(() => {});
       }
     }
 
@@ -292,12 +292,14 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
             userMessage = 'Google Search Console denied access for your account. Make sure your Google account has at least one verified site in Search Console, and that you granted the required permissions during sign-in.';
           } else {
             userMessage = 'Your Google session has expired or permissions have changed. Please reconnect your account to continue.';
+            logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.TOKEN_EXPIRED, { page: '/my', detail: reason || `HTTP ${statusCode}` }).catch(() => {});
           }
           return serveAuthGatePage(request, {
             errorMessage: userMessage,
             reconnectUrl
           });
         }
+        logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_FETCH_FAILED, { page: '/my', error: `Sites API HTTP ${statusCode}` }).catch(() => {});
         return serveAuthGatePage(request, {
           errorMessage: 'Unable to reach Google Search Console right now. Please try again in a moment or reconnect.',
           reconnectUrl: `${workerUrl}/api/oauth/google/initiate?provider=gsc&returnUrl=${encodeURIComponent(url.pathname)}`
@@ -310,6 +312,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       );
 
       if (sites.length === 0) {
+        logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_NO_SITES, { page: '/my' }).catch(() => {});
         return serveAuthGatePage(request, {
           errorMessage: 'No verified sites found in your Google Search Console. You need to add and verify at least one site at search.google.com/search-console before connecting.',
           reconnectUrl: `${workerUrl}/api/oauth/google/initiate?provider=gsc&returnUrl=${encodeURIComponent(url.pathname)}`
@@ -360,6 +363,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
             consolidatedData.cachedAt = cached.cachedAt;
             if (cached.siteUrl) siteUrl = cached.siteUrl;
             console.log(`[UserCockpit] ✓ Cache hit (${Math.round(ageMs / 60000)}m old) for ${sessionUser.email}`);
+            logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.COCKPIT_CACHE_HIT, { page: '/my', detail: 'step3' }).catch(() => {});
           }
         }
       } catch (cacheErr) {
@@ -368,6 +372,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     }
 
     if (!consolidatedData) {
+    logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.COCKPIT_CACHE_MISS, { page: '/my' }).catch(() => {});
 
     // ── 3b. Determine data-fetch strategy (GSC vs multi-source) ───
     if (hasGsc && siteUrl) {
@@ -389,6 +394,12 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
             console.log(`[UserCockpit] ✓ Background GSC fetch complete for ${sessionUser.email}`);
           } catch (bgErr) {
             console.warn('[UserCockpit] Background GSC fetch failed:', bgErr.message);
+            const isTimeout = bgErr.message?.includes('timeout') || bgErr.message?.includes('abort') || bgErr.name === 'AbortError';
+            if (isTimeout) {
+              logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_TIMEOUT, { page: '/my', error: bgErr.message }).catch(() => {});
+            } else {
+              logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_FETCH_FAILED, { page: '/my', error: bgErr.message }).catch(() => {});
+            }
           }
         })());
         return serveLoadingPage(workerUrl, siteDomain, siteUrl, { userEmail: sessionUser.email, brand });
@@ -534,6 +545,9 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       pageSpeed = v(cachedPageSpeed);
       const aiStatus = v(cachedAiStatus);
       aiAnalysisCompleted = aiStatus?.completed === true;
+      if (aiResult) {
+        logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.AI_RESULT_VIEWED, { page: '/my' }).catch(() => {});
+      }
     } catch (loadErr) {
       console.warn('[UserCockpit] Failed to load cached AI data:', loadErr.message);
     }
@@ -644,8 +658,14 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
 
       // Load impact attribution data for the virtuous feedback cycle
       try {
-        const { getEffectivenessSummary } = await import('../feedback/impact-tracker.mjs');
+        const { getEffectivenessSummary, generateCheckIns } = await import('../feedback/impact-tracker.mjs');
         impactData = await getEffectivenessSummary(env, { days: 90 });
+        // Generate check-in notifications server-side where env (KV) is available.
+        // cockpit-renderer.mjs cannot access KV, so check-ins must be pre-generated here.
+        const checkIns = await generateCheckIns(env);
+        if (checkIns?.length) {
+          impactData = { ...impactData, checkIns };
+        }
       } catch (e) {
         console.warn('[UserCockpit] Non-critical error:', e.message || e);
       }
@@ -733,7 +753,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
           || '';
         firstRunBanner = buildFirstRunBanner(headline, brand.productName);
         // Mark as seen (non-blocking)
-        env.KV_ANALYTICS.put(firstRunKey, '1', { expirationTtl: 86400 * 365 }).catch(() => {});
+        env.KV_ANALYTICS.put(firstRunKey, '1', { expirationTtl: TTL.OAUTH_TOKEN }).catch(() => {});
       }
     } catch { /* fail-open — skip banner */ }
 
@@ -809,6 +829,17 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       };
     }
 
+    // ── 6b. Load share metadata for status indicators ─────────────────
+    // Build a Map of taskId → { shareCount, totalViews } for UI badges.
+    // Non-blocking — failure is silent (indicators just won't show).
+    let shareMetadata = {};
+    try {
+      const shares = await listShares(env, userEmail);
+      shareMetadata = buildShareMetadataMap(shares);
+    } catch {
+      // Share metadata is optional — don't block cockpit render
+    }
+
     const analyticsData = {
       consolidatedData,
       opportunities,
@@ -832,6 +863,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       backlinkTrends,
       contentBriefs,
       weeklyMissionState,
+      shareMetadata,
       branding: {
         productName: `${siteDomain} — ${brand.productName}`,
       },
@@ -916,6 +948,6 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
 
   } catch (error) {
     console.error('[UserCockpit] Error:', error);
-    return serveAuthGatePage(request, { errorMessage: `Something went wrong: ${error.message}` });
+    return serveAuthGatePage(request, { errorMessage: 'Something went wrong. Please try again.' });
   }
 }

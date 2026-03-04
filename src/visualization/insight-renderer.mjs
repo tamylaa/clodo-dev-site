@@ -72,7 +72,7 @@ export function renderComputedInsights(insights, recStatusMap) {
           <div class="insight-title">${escHtml(insight.title)}</div>
           <div class="rec-status-badge ${statusClass}">${statusLabel}</div>
         </div>
-        <div class="insight-why">${insight.why || ''}</div>
+        <div class="insight-why">${escHtml(insight.why || '')}</div>
         ${pageCardsHTML}
         ${genericActionsHTML}
         <div class="insight-evidence">${escHtml(insight.evidence || '')}</div>

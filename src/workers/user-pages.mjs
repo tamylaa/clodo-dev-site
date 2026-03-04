@@ -5,7 +5,7 @@
  * - handleEnterpriseInquiry: POST /my/enterprise
  */
 
-import { escapeHtml } from './middleware.mjs';
+import { escapeHtml } from '../utils/sanitize.mjs';
 import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
 import { TTL } from '../config/ttl.mjs';
 
@@ -61,7 +61,8 @@ export function serveSitePickerPage(request, env, sites, brand = PLATFORM_DEFAUL
 
 export async function handleEnterpriseInquiry(request, env, tenant) {
   try {
-    const body = await request.json();
+    let body;
+    try { body = await request.json(); } catch { return new Response(JSON.stringify({ error: 'Invalid JSON body' }), { status: 400, headers: { 'Content-Type': 'application/json' } }); }
     const { name, email, phone, company, countryCode } = body;
 
     if (!name || !email || !phone) {

@@ -83,7 +83,11 @@ export async function getSnapshot(date, env) {
   if (!object) return null;
 
   const text = await object.text();
-  return JSON.parse(text);
+  try {
+    return JSON.parse(text);
+  } catch (_) {
+    return null;
+  }
 }
 
 /**

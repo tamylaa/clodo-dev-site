@@ -271,7 +271,12 @@ const DEFAULT_SETTINGS = {
 
 async function getSettings(request, env, ctx, auth) {
   const raw = await env.KV_SHOP_DATA.get(shopKey(auth.shop, 'settings'));
-  const settings = raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : { ...DEFAULT_SETTINGS };
+  let settings;
+  try {
+    settings = raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : { ...DEFAULT_SETTINGS };
+  } catch (_) {
+    settings = { ...DEFAULT_SETTINGS };
+  }
   return jsonResponse({ settings, shop: auth.shop });
 }
 
@@ -292,7 +297,12 @@ async function postSettings(request, env, ctx, auth) {
 
   // Merge with existing
   const raw = await env.KV_SHOP_DATA.get(shopKey(auth.shop, 'settings'));
-  const current = raw ? JSON.parse(raw) : { ...DEFAULT_SETTINGS };
+  let current;
+  try {
+    current = raw ? JSON.parse(raw) : { ...DEFAULT_SETTINGS };
+  } catch (_) {
+    current = { ...DEFAULT_SETTINGS };
+  }
   const merged = { ...current, ...updates, updatedAt: new Date().toISOString() };
 
   await env.KV_SHOP_DATA.put(
@@ -1180,7 +1190,11 @@ async function getTemplates(request, env, ctx, auth) {
   // Fallback: load cached templates from KV
   const raw = await env.KV_SHOP_DATA.get(`templates:${auth.shop}`);
   if (raw) {
-    return jsonResponse(JSON.parse(raw));
+    try {
+      return jsonResponse(JSON.parse(raw));
+    } catch (_) {
+      return jsonResponse({ templates: [], stats: { ready: false, totalRecords: 0, minimumRequired: 5 }, error: 'Cached data corrupted' });
+    }
   }
 
   return jsonResponse({
@@ -1199,7 +1213,10 @@ async function getChecklist(request, env, ctx, auth) {
     return jsonResponse({ template: null, evaluation: null, message: 'No templates generated yet.' });
   }
 
-  const data = JSON.parse(raw);
+  let data;
+  try { data = JSON.parse(raw); } catch (_) {
+    return jsonResponse({ template: null, evaluation: null, message: 'Cached data corrupted.' });
+  }
   const template = data.templates?.find(t => t.entityType === entityType);
   if (!template) {
     return jsonResponse({ template: null, evaluation: null, message: `No template for ${entityType}.` });
@@ -1227,14 +1244,17 @@ async function postChecklistEvaluate(request, env, ctx, auth) {
     return jsonResponse({ evaluation: null, message: 'No templates available.' });
   }
 
-  const data = JSON.parse(raw);
-  const template = data.templates?.find(t => t.entityType === entityType);
-  if (!template) {
+  let data2;
+  try { data2 = JSON.parse(raw); } catch (_) {
+    return jsonResponse({ evaluation: null, message: 'Cached data corrupted.' });
+  }
+  const template2 = data2.templates?.find(t => t.entityType === entityType);
+  if (!template2) {
     return jsonResponse({ evaluation: null, message: `No template for ${entityType}.` });
   }
 
   // Inline evaluation (matches evaluateContent from template-generator.mjs)
-  const evaluated = (template.items || []).map(item => {
+  const evaluated = (template2.items || []).map(item => {
     const met = evaluateItem(item, content);
     return { ...item, met };
   });
@@ -1249,7 +1269,7 @@ async function postChecklistEvaluate(request, env, ctx, auth) {
       metCount,
       totalItems: evaluated.length,
     },
-    template: { entityType: template.entityType, label: template.label },
+    template: { entityType: template2.entityType, label: template2.label },
   });
 }
 

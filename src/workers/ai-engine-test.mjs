@@ -312,7 +312,7 @@ function renderErrorPage(message) {
 <style>body{font-family:system-ui;max-width:800px;margin:40px auto;padding:20px;background:#0f1117;color:#e2e8f0}
 .error{background:#2d1b1b;border:1px solid #f87171;border-radius:12px;padding:24px;margin-top:24px}
 h1{color:#f87171}a{color:#60a5fa}</style></head>
-<body><h1>⚠️ AI Engine Test</h1><div class="error"><p>${message}</p>
+<body><h1>⚠️ AI Engine Test</h1><div class="error"><p>${esc(message)}</p>
 <p><a href="/dashboard">← Back to Dashboard</a></p></div></body></html>`;
 }
 

@@ -4,6 +4,7 @@
 
 import { esc } from '../utils/escaping.mjs';
 import { buildEmptyStateCard } from './card-library.mjs';
+import { sectionGate } from '../utils/data-helpers.mjs';
 
 function rwStr(v) {
   if (v == null) return '';
@@ -497,7 +498,7 @@ export function buildAIView(d) {
     <div class="empty-state-icon">📈</div>
     <h3 class="empty-state-heading">7-day visitor predictions with confidence ranges</h3>
     <p class="empty-state-body">AI-powered forecasts help you anticipate trends and plan content calendar adjustments.</p>
-    <button class="empty-state-cta" onclick="generateTrafficForecasts()">Generate forecasts →</button>
+    <button class="empty-state-cta" onclick="generateForecasts()">Generate forecasts →</button>
   </div>`;
 
   return `<!-- ═══════ AI VIEW ═══════ -->
@@ -556,7 +557,7 @@ export function buildAIView(d) {
   </section>
 
   <!-- AI Content Rewrites (below the fold) -->
-  <section class="ai-rewrites-full-section">
+  ${sectionGate('aiContentRewrites', d, () => `<section class="ai-rewrites-full-section">
     <h3 class="subsection-heading">Content Rewrites <span class="ai-badge">⬡ AI Engine</span></h3>
     <p class="section-desc">AI-generated title and description rewrites based on search intent analysis and keyword data.</p>
     <div class="ai-rewrites-controls">
@@ -572,16 +573,16 @@ export function buildAIView(d) {
     <div class="ai-rewrites-list" id="ai-rewrites-list">
       ${rewritesHtml}
     </div>
-  </section>
+  </section>`, { lockedText: 'AI content rewrites require a Pro plan. Upgrade to unlock AI-powered title and description suggestions.' })}
 
   <!-- Schema Markup Generator -->
-  ${buildSchemaGeneratorSection(contentInsights, contentAudit, aiEngineStatus, d.meta)}
+  ${sectionGate('aiSchemaGenerator', d, () => buildSchemaGeneratorSection(contentInsights, contentAudit, aiEngineStatus, d.meta), { lockedText: 'Schema markup generation requires a Pro plan.' })}
 
   <!-- Content Depth Analysis -->
-  ${buildContentDepthSection(contentInsights, contentAudit)}
+  ${sectionGate('aiContentDepth', d, () => buildContentDepthSection(contentInsights, contentAudit), { lockedText: 'Content depth analysis requires a Pro plan.' })}
 
   <!-- AI Forecasts -->
-  <section class="ai-forecast-section">
+  ${sectionGate('aiForecasts', d, () => `<section class="ai-forecast-section">
     <h3 class="subsection-heading">AI Visitor Forecasts <span class="ai-badge">⬡ Predictive</span></h3>
     <p class="section-desc">AI-powered predictions for your search visitors based on current trends, seasonality, and optimization potential.</p>
     ${aiForecasts && (aiForecasts.predictions?.length || aiForecasts.overallOutlook) ? (
@@ -601,7 +602,7 @@ export function buildAIView(d) {
     <div class="ai-forecast-container" id="ai-forecast-container">
       ${forecastsHtml}
     </div>
-  </section>
+  </section>`, { lockedText: 'AI visitor forecasts require a Pro plan. Upgrade to unlock predictive analytics.' })}
 
   <!-- AI Engine Status (minimal, bottom of tab) -->
   <section class="ai-status-minimal">

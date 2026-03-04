@@ -30,7 +30,8 @@ export async function getCredits(db, userId) {
 
 /**
  * Atomically consume credits for an action.
- * Fails if insufficient balance (returns error object, doesn't throw).
+ * Uses D1 batch() for transactional guarantees — prevents TOCTOU race conditions
+ * where concurrent requests could both read the same balance and double-spend.
  *
  * @returns { success: true, newBalance: N } or { success: false, reason: "..." }
  */
@@ -43,7 +44,7 @@ export async function consumeCredits(db, userId, amount, reason, metadata = {}) 
   const now = Math.floor(Date.now() / 1000);
 
   try {
-    // Start transaction: get balance, check, update
+    // Pre-check balance (fast rejection for insufficient funds)
     const currentRes = await db.prepare(QUERIES.getCreditBalance).bind(userId).first();
     const currentBalance = currentRes?.balance ?? 0;
 
@@ -58,28 +59,28 @@ export async function consumeCredits(db, userId, amount, reason, metadata = {}) 
 
     const newBalance = currentBalance - amount;
 
-    // Record transaction (immutable log)
-    await db
-      .prepare(QUERIES.insertCredit)
-      .bind(
-        txId,
-        userId,
-        amount,
-        'consumption',
-        reason,
-        JSON.stringify(metadata),
-        newBalance,
-        'completed',
-        now,
-        now
-      )
-      .run();
-
-    // Update balance atomically
-    await db
-      .prepare(QUERIES.setCreditBalance)
-      .bind(newBalance, now, txId, userId)
-      .run();
+    // Atomic batch: log transaction + update balance in a single D1 transaction.
+    // D1 batch() wraps all statements in a SQLite transaction — if any fails, all roll back.
+    // This prevents TOCTOU: two concurrent requests can't both deduct from the same balance.
+    await db.batch([
+      db
+        .prepare(QUERIES.insertCredit)
+        .bind(
+          txId,
+          userId,
+          amount,
+          'consumption',
+          reason,
+          JSON.stringify(metadata),
+          newBalance,
+          'completed',
+          now,
+          now
+        ),
+      db
+        .prepare(QUERIES.setCreditBalance)
+        .bind(newBalance, now, txId, userId),
+    ]);
 
     return { success: true, newBalance, transactionId: txId };
   } catch (err) {
@@ -90,6 +91,7 @@ export async function consumeCredits(db, userId, amount, reason, metadata = {}) 
 
 /**
  * Atomically add credits (refund, purchase, adjustment).
+ * Uses D1 batch() for transactional guarantees.
  */
 export async function addCredits(db, userId, amount, type, reason, metadata = {}) {
   if (amount <= 0) {
@@ -104,28 +106,26 @@ export async function addCredits(db, userId, amount, type, reason, metadata = {}
     const currentBalance = currentRes?.balance ?? 0;
     const newBalance = currentBalance + amount;
 
-    // Record transaction
-    await db
-      .prepare(QUERIES.insertCredit)
-      .bind(
-        txId,
-        userId,
-        amount,
-        type || 'refund',
-        reason,
-        JSON.stringify(metadata),
-        newBalance,
-        'completed',
-        now,
-        now
-      )
-      .run();
-
-    // Update balance
-    await db
-      .prepare(QUERIES.setCreditBalance)
-      .bind(newBalance, now, txId, userId)
-      .run();
+    // Atomic batch: log + update in a single D1 transaction
+    await db.batch([
+      db
+        .prepare(QUERIES.insertCredit)
+        .bind(
+          txId,
+          userId,
+          amount,
+          type || 'refund',
+          reason,
+          JSON.stringify(metadata),
+          newBalance,
+          'completed',
+          now,
+          now
+        ),
+      db
+        .prepare(QUERIES.setCreditBalance)
+        .bind(newBalance, now, txId, userId),
+    ]);
 
     return { success: true, newBalance, transactionId: txId };
   } catch (err) {

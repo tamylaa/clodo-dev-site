@@ -133,6 +133,14 @@ function createMockDB() {
       };
     }),
     _data: data, // Expose for inspection
+    // D1 batch() executes all statements in a single transaction
+    batch: vi.fn(async (stmts) => {
+      const results = [];
+      for (const stmt of stmts) {
+        results.push(await stmt.run());
+      }
+      return results;
+    }),
   };
 }
 

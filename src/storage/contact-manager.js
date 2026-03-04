@@ -47,7 +47,7 @@ export async function getContact(kv, contactId) {
  * List all contacts
  */
 export async function listContacts(kv) {
-  const list = await kv.list({ prefix: 'contact:' });
+  const list = await kv.list({ prefix: 'contact:', limit: 200 });
   const contacts = [];
 
   for (const item of list.keys) {

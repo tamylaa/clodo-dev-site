@@ -4,6 +4,7 @@
  */
 
 import { capitalizeKeyword } from './insight-helpers.mjs';
+import { REVERSIBILITY, computeConfidence, computePageEffort, computeInsightEffort, buildDoneDescription, EFFORT_BASELINES } from '../config/insight-constants.mjs';
 
 // ══════════════════════════════════════════════════════════════════════════
 // Phase 17: Competitive & Intelligence Insight Builders
@@ -49,11 +50,14 @@ export function buildIntentMismatchCompetitiveInsight(intentData) {
       problem: `"${m.query}" [${m.intent}] → ${m.mismatch}`,
       whatToDo,
       effort: 'medium',
-      effortTime: '1-2 hours',
+      effortTime: computePageEffort({ issueTypes: ['intentRewrite'], issueCount: 1 }).label,
       projectedOutcome: `estimated +${Math.round((m.clicks || 0) * 0.6)} clicks/month`,
-      confidence: '70%',
-      whatDoneLooksLike: 'When finished, this page will match search intent expectations, converting more visitors who find it through search.',
-      reversibility: '✓ Easily reversible — you can change content anytime',
+      ...(() => {
+        const pc = computeConfidence({ impressions: m.impressions || 0, pageCount: 1, hasContentAudit: false, category: 'intent-mismatch' });
+        return { confidence: pc.percent, confidenceScore: pc.score, confidenceLabel: pc.label };
+      })(),
+      whatDoneLooksLike: buildDoneDescription({ path: pagePath, topKeyword: m.query, projectedClicks: Math.round((m.clicks || 0) * 0.6), category: 'content-depth' }),
+      reversibility: REVERSIBILITY.content,
       requiresConfirmation: false
     };
   });
@@ -67,9 +71,13 @@ export function buildIntentMismatchCompetitiveInsight(intentData) {
     evidence: `${mismatches.length} queries where page content type doesn't match search intent`,
     pageDetails,
     projectedOutcome: `estimated +${pageDetails.reduce((sum, p) => sum + Math.round(((p.problem || '').match(/(\d+)/)?.[1] || 0) * 0.6), 0)} clicks/month`,
-    confidence: '70%',
-    whatDoneLooksLike: 'When finished, these pages will match search intent expectations, converting more visitors who find them through search.',
-    reversibility: '✓ Easily reversible — you can change content anytime',
+    ...(() => {
+      const ic = computeConfidence({ pageCount: mismatches.length, hasContentAudit: false, category: 'intent-mismatch' });
+      const ie = computeInsightEffort(pageDetails.map(() => ({ minutes: EFFORT_BASELINES.intentRewrite })));
+      return { confidence: ic.percent, confidenceScore: ic.score, confidenceLabel: ic.label, effortTime: ie.label };
+    })(),
+    whatDoneLooksLike: `These ${mismatches.length} pages will match search intent expectations, converting more visitors into engaged users.`,
+    reversibility: REVERSIBILITY.content,
     requiresConfirmation: false
   };
 }
@@ -230,11 +238,14 @@ export function buildSERPFeatureInsight(serpData, contentInsights, lookups) {
       problem: `[${f.feature}] ${isSiteWide ? clicks + ' clicks, ' + impressions + ' impressions' : 'opportunity for "' + f.keyword + '"'}`,
       whatToDo,
       effort: 'medium',
-      effortTime: '30-60 min',
+      effortTime: computePageEffort({ issueTypes: ['add_schema'], issueCount: 1 }).label,
       projectedOutcome: `estimated +${Math.round(clicks * 0.5)} clicks/month`,
-      confidence: '65%',
-      whatDoneLooksLike: 'When finished, this page will display rich features in search results that attract more clicks than plain text links.',
-      reversibility: '✓ Easily reversible — you can remove schema anytime',
+      ...(() => {
+        const pc = computeConfidence({ impressions, pageCount: 1, hasContentAudit: pagesWithSchema.length + pagesWithoutSchema.length > 0, category: 'serp-features' });
+        return { confidence: pc.percent, confidenceScore: pc.score, confidenceLabel: pc.label };
+      })(),
+      whatDoneLooksLike: buildDoneDescription({ path: f.page ? (f.page.replace(/^https?:\/\/[^\/]+/, '') || f.page) : f.keyword, category: 'schema' }),
+      reversibility: REVERSIBILITY.schema,
       requiresConfirmation: false
     };
   });
@@ -252,9 +263,13 @@ export function buildSERPFeatureInsight(serpData, contentInsights, lookups) {
     evidence: `${features.length} SERP feature opportunities. Schema coverage: ${pagesWithSchema.length}/${pagesWithSchema.length + pagesWithoutSchema.length} pages.`,
     pageDetails,
     projectedOutcome: `estimated +${Math.round(totalSerpClicks * 0.5)} clicks/month`,
-    confidence: '65%',
-    whatDoneLooksLike: 'When finished, your pages will display rich features in search results that attract more clicks than plain text links.',
-    reversibility: '✓ Easily reversible — you can remove schema anytime',
+    ...(() => {
+      const ic = computeConfidence({ impressions: totalSerpImpressions, pageCount: features.length, hasContentAudit: pagesWithSchema.length + pagesWithoutSchema.length > 0, category: 'serp-features' });
+      const ie = computeInsightEffort(pageDetails.map(() => ({ minutes: EFFORT_BASELINES.schemaAdd })));
+      return { confidence: ic.percent, confidenceScore: ic.score, confidenceLabel: ic.label, effortTime: ie.label };
+    })(),
+    whatDoneLooksLike: `Your pages will display rich features in search results, targeting ~${Math.round(totalSerpClicks * 0.5)} additional clicks/month.`,
+    reversibility: REVERSIBILITY.schema,
     requiresConfirmation: false
   };
 }
@@ -281,11 +296,14 @@ export function buildContentGapInsight(serpData) {
       problem: g.explanation || `Competitors outranking for "${g.query}"`,
       whatToDo,
       effort: 'high',
-      effortTime: '2-4 hours',
+      effortTime: computePageEffort({ wordGap: 1200 }).label,
       projectedOutcome: `estimated +${Math.round((g.impressions || 0) * 0.1)} clicks/month`,
-      confidence: '50%',
-      whatDoneLooksLike: 'When finished, this page will rank competitively for this keyword, capturing traffic that was previously going to competitors.',
-      reversibility: '✓ Easily reversible — you can remove content anytime',
+      ...(() => {
+        const pc = computeConfidence({ impressions: g.impressions || 0, pageCount: 1, hasContentAudit: false, category: 'content-gaps' });
+        return { confidence: pc.percent, confidenceScore: pc.score, confidenceLabel: pc.label };
+      })(),
+      whatDoneLooksLike: buildDoneDescription({ path: g.page ? (g.page.replace(/^https?:\/\/[^\/]+/, '') || g.page) : `new page for "${g.query}"`, topKeyword: g.query, projectedClicks: Math.round((g.impressions || 0) * 0.1), category: 'content-depth' }),
+      reversibility: REVERSIBILITY.content,
       requiresConfirmation: false
     };
   });
@@ -298,10 +316,14 @@ export function buildContentGapInsight(serpData) {
     actions: gaps.slice(0, 5).map(g => `"${g.query}": ${g.explanation}`),
     evidence: `${gaps.length} content gaps identified through competitive analysis`,
     pageDetails,
-    projectedOutcome: `estimated +${pageDetails.reduce((sum, p) => sum + Math.round(((p.problem || '').match(/(\d+)/)?.[1] || 0) * 0.1), 0)} clicks/month`,
-    confidence: '50%',
-    whatDoneLooksLike: 'When finished, these pages will rank competitively for their target keywords, capturing traffic that was previously going to competitors.',
-    reversibility: '✓ Easily reversible — you can remove content anytime',
+    projectedOutcome: `estimated +${pageDetails.reduce((sum, p) => sum + Math.round(((p.impressions || 0)) * 0.1), 0)} clicks/month`,
+    ...(() => {
+      const ic = computeConfidence({ pageCount: gaps.length, hasContentAudit: false, category: 'content-gaps' });
+      const ie = computeInsightEffort(pageDetails.map(() => computePageEffort({ wordGap: 1200 })));
+      return { confidence: ic.percent, confidenceScore: ic.score, confidenceLabel: ic.label, effortTime: ie.label };
+    })(),
+    whatDoneLooksLike: `These ${gaps.length} content gaps will be addressed with targeted pages, capturing traffic currently going to competitors.`,
+    reversibility: REVERSIBILITY.content,
     requiresConfirmation: false
   };
 }
@@ -341,11 +363,14 @@ export function buildCrossPlatformInsight(serpData) {
       problem: g.explanation,
       whatToDo,
       effort: 'medium',
-      effortTime: '1-2 hours',
+      effortTime: computePageEffort({ issueTypes: ['pageReview'], issueCount: 1 }).label,
       projectedOutcome: `estimated +${Math.round((g.impressions || 0) * 0.05)} clicks/month`,
-      confidence: '55%',
-      whatDoneLooksLike: 'When finished, this page will rank consistently across search engines, capturing additional traffic from Bing users.',
-      reversibility: '✓ Easily reversible — you can remove optimizations anytime',
+      ...(() => {
+        const pc = computeConfidence({ impressions: g.impressions || 0, pageCount: 1, hasContentAudit: false, category: 'cross-platform' });
+        return { confidence: pc.percent, confidenceScore: pc.score, confidenceLabel: pc.label };
+      })(),
+      whatDoneLooksLike: buildDoneDescription({ path: g.page ? (g.page.replace(/^https?:\/\/[^\/]+/, '') || g.page) : g.query, topKeyword: g.query, category: 'content-depth' }),
+      reversibility: REVERSIBILITY.content,
       requiresConfirmation: false
     };
   });
@@ -359,9 +384,13 @@ export function buildCrossPlatformInsight(serpData) {
     evidence: `${gaps.length} keywords with 10+ position difference between Google and Bing`,
     pageDetails,
     projectedOutcome: `estimated +${pageDetails.reduce((sum, p) => sum + Math.round((p.impressions || 0) * 0.05), 0)} clicks/month`,
-    confidence: '55%',
-    whatDoneLooksLike: 'When finished, these pages will rank consistently across search engines, capturing additional traffic from Bing users.',
-    reversibility: '✓ Easily reversible — you can remove optimizations anytime',
+    ...(() => {
+      const ic = computeConfidence({ pageCount: gaps.length, hasContentAudit: false, category: 'cross-platform' });
+      const ie = computeInsightEffort(pageDetails.map(() => ({ minutes: EFFORT_BASELINES.investigation })));
+      return { confidence: ic.percent, confidenceScore: ic.score, confidenceLabel: ic.label, effortTime: ie.label };
+    })(),
+    whatDoneLooksLike: `These ${gaps.length} pages will rank consistently across Google and Bing, capturing additional traffic.`,
+    reversibility: REVERSIBILITY.content,
     requiresConfirmation: false
   };
 }
@@ -417,11 +446,14 @@ export function buildIndexingInsight(indexingData) {
       problem: `Not indexed: ${i.reason || i.status}`,
       whatToDo,
       effort: reason.includes('noindex') || reason.includes('robot') ? 'low' : 'medium',
-      effortTime: reason.includes('noindex') || reason.includes('robot') ? '5 min fix + 1-7 days re-crawl' : '15-30 min fix + 1-7 days re-crawl',
+      effortTime: computePageEffort({ issueTypes: reason.includes('noindex') || reason.includes('robot') ? ['canonicalAdd'] : ['pageReview'] }).label,
       projectedOutcome: `estimated +${Math.round((i.impressions || 0) * 0.1)} clicks/month`,
-      confidence: '60%',
-      whatDoneLooksLike: 'When finished, this page will appear in Google search results and start receiving organic traffic.',
-      reversibility: '⚠️ Partially reversible — some fixes like removing redirects may be harder to undo',
+      ...(() => {
+        const pc = computeConfidence({ impressions: i.impressions || 0, pageCount: 1, hasContentAudit: false, category: 'indexing' });
+        return { confidence: pc.percent, confidenceScore: pc.score, confidenceLabel: pc.label };
+      })(),
+      whatDoneLooksLike: buildDoneDescription({ path: pagePath, category: 'indexing' }),
+      reversibility: REVERSIBILITY.indexing,
       requiresConfirmation: false
     };
   });
@@ -434,10 +466,14 @@ export function buildIndexingInsight(indexingData) {
     actions: issues.slice(0, 5).map(i => `${i.url}: ${i.reason || i.status}`),
     evidence: `${notIndexed} pages not indexed out of ${indexingData.inspected || 0} inspected`,
     pageDetails,
-    projectedOutcome: `estimated +${pageDetails.reduce((sum, p) => sum + Math.round(((p.problem || '').match(/(\d+)/)?.[1] || 0) * 0.1), 0)} clicks/month`,
-    confidence: '60%',
-    whatDoneLooksLike: 'When finished, these pages will appear in Google search results and start receiving organic traffic.',
-    reversibility: '⚠️ Partially reversible — some fixes like removing redirects may be harder to undo',
+    projectedOutcome: `estimated +${pageDetails.reduce((sum, p) => sum + Math.round((p.impressions || 0) * 0.1), 0)} clicks/month`,
+    ...(() => {
+      const ic = computeConfidence({ pageCount: issues.length, hasContentAudit: false, category: 'indexing' });
+      const ie = computeInsightEffort(pageDetails.map(p => computePageEffort({ issueTypes: ['canonicalAdd'] })));
+      return { confidence: ic.percent, confidenceScore: ic.score, confidenceLabel: ic.label, effortTime: ie.label };
+    })(),
+    whatDoneLooksLike: `These ${notIndexed} pages will be eligible for Google indexing. Re-indexing typically takes 1–2 weeks.`,
+    reversibility: REVERSIBILITY.indexing,
     requiresConfirmation: false
   };
 }
@@ -491,11 +527,14 @@ export function buildAnomalyInsight(anomalyData) {
       problem: a.message || a.description || `${a.type || 'Unknown'} anomaly detected`,
       whatToDo,
       effort: a.severity === 'critical' ? 'high' : 'medium',
-      effortTime: a.severity === 'critical' ? '1-2 hours investigation' : '30-60 min investigation',
+      effortTime: computePageEffort({ issueTypes: ['investigation'], issueCount: 1 }).label,
       projectedOutcome: `estimated +${Math.round((a.currentValue || 0) * 0.1)} clicks/month`,
-      confidence: '40%',
-      whatDoneLooksLike: 'When finished, this anomaly will be resolved and your search performance will stabilize.',
-      reversibility: '✓ Easily reversible — investigation changes are typically reversible',
+      ...(() => {
+        const pc = computeConfidence({ hasContentAudit: false, category: 'anomaly' });
+        return { confidence: pc.percent, confidenceScore: pc.score, confidenceLabel: pc.label };
+      })(),
+      whatDoneLooksLike: 'Anomaly investigated and root cause identified — corrective action taken or monitoring in place.',
+      reversibility: REVERSIBILITY.default,
       requiresConfirmation: false
     };
   });
@@ -508,10 +547,14 @@ export function buildAnomalyInsight(anomalyData) {
     actions: anomalies.slice(0, 5).map(a => `[${a.severity}] ${a.metric || a.type}: ${a.message || a.description}`),
     evidence: `${anomalies.length} anomalies: ${critical.length} critical, ${warnings.length} warning`,
     pageDetails,
-    projectedOutcome: `estimated +${pageDetails.reduce((sum, p) => sum + Math.round(((p.problem || '').match(/(\d+)/)?.[1] || 0) * 0.1), 0)} clicks/month`,
-    confidence: '40%',
-    whatDoneLooksLike: 'When finished, these anomalies will be resolved and your search performance will stabilize.',
-    reversibility: '✓ Easily reversible — investigation changes are typically reversible',
+    projectedOutcome: `estimated impact varies — requires investigation`,
+    ...(() => {
+      const ic = computeConfidence({ pageCount: anomalies.length, hasContentAudit: false, category: 'anomaly' });
+      const ie = computeInsightEffort(pageDetails.map(() => ({ minutes: EFFORT_BASELINES.investigation })));
+      return { confidence: ic.percent, confidenceScore: ic.score, confidenceLabel: ic.label, effortTime: ie.label };
+    })(),
+    whatDoneLooksLike: `These ${anomalies.length} anomalies will be investigated and root causes addressed. Search performance will stabilise.`,
+    reversibility: REVERSIBILITY.default,
     requiresConfirmation: false
   };
 }

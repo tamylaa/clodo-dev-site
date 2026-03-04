@@ -228,23 +228,23 @@ export function getAICode() {
           keywordTrends: D.keywordTrends,
           ranked: D.ranked,
 
-          // GSC data and rankings
-          gscData: D.gscData,
-          keywordRankings: D.keywordRankings,
-          domainAuthority: D.domainAuthority,
+          // GSC data and rankings (from consolidatedData)
+          gscData: D.consolidatedData && D.consolidatedData.gsc || null,
+          keywordRankings: D.ranked,
+          domainAuthority: null,
 
-          // All opportunity items (18 items)
+          // All opportunity items
           opportunities: D.opportunities,
 
-          // Completed tasks and action items
-          completedTasks: D.completedTasks,
-          actionItems: D.actionItems,
+          // Completed tasks and action items (derived from ranked)
+          completedTasks: (D.ranked || []).filter(function(r) { return r.status === 'completed'; }),
+          actionItems: D.ranked,
 
           // Recent forecasts and predictions
           aiForecasts: D.aiForecasts,
 
-          // Session history (last 3 sessions if available)
-          sessionHistory: D.sessionHistory?.slice(-3) || []
+          // Session history (not available client-side)
+          sessionHistory: []
         }
       })
     }).then(function(r) {
@@ -289,6 +289,17 @@ export function getAICode() {
   window.askAISuggestion = function(text) {
     document.getElementById('ai-chat-input').value = text;
     sendAIChat();
+  };
+
+  window.startContentBrief = function(keyword) {
+    // Switch to AI view and pre-fill the chat with a content brief request
+    if (typeof switchView === 'function') switchView('ai');
+    var input = document.getElementById('ai-chat-input');
+    if (input) {
+      input.value = 'Create a content brief for the keyword: ' + keyword;
+      input.focus();
+    }
+    showToast('Content brief request ready — press Enter to send');
   };
 
   var lastRewriteGenerationTime = 0;

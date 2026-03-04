@@ -101,7 +101,7 @@ async function sendViaBrevo(apiKey, recipientEmail, htmlBody, textBody, sender =
       subject: sender.subject || 'Analytics Report',
       htmlContent: htmlBody,
       textContent: textBody,
-      tags: ['analytics', 'daily-report'],
+      tags: sender.tags || ['analytics', 'notification'],
       trackingEnabled: true
     })
   });

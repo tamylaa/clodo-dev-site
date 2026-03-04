@@ -19,5 +19,23 @@ export function getThemeCode() {
       localStorage.setItem('cockpit-theme', 'dark');
     }
   };
+
+  window.toggleOverflowMenu = function() {
+    const menu = document.getElementById('overflow-menu');
+    if (!menu) return;
+    const show = menu.style.display === 'none';
+    menu.style.display = show ? 'block' : 'none';
+    if (show) {
+      // Close on outside click
+      setTimeout(() => {
+        document.addEventListener('click', function closeOverflow(e) {
+          if (!e.target.closest('.topbar-overflow')) {
+            menu.style.display = 'none';
+            document.removeEventListener('click', closeOverflow);
+          }
+        });
+      }, 0);
+    }
+  };
 `;
 }

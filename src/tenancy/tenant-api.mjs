@@ -91,7 +91,8 @@ export async function handleTenantRoutes(request, env) {
 // ─── Route Handlers ─────────────────────────────────────────────────────────
 
 async function _registerTenant(request, env) {
-  const body = await request.json();
+  let body;
+  try { body = await request.json(); } catch { return _json({ error: 'Invalid JSON body' }, 400); }
   const { siteId, hostname, domain, siteUrl, name, tier } = body;
 
   if (!siteId || !domain) {
@@ -170,7 +171,10 @@ async function _getTenant(env, siteId) {
     return _json({ error: `Tenant '${siteId}' not found` }, 404);
   }
 
-  const registry = registryRaw ? JSON.parse(registryRaw) : {};
+  let registry = {};
+  if (registryRaw) {
+    try { registry = JSON.parse(registryRaw); } catch { registry = { siteId, raw: registryRaw }; }
+  }
 
   return _json({
     registry,
@@ -180,7 +184,8 @@ async function _getTenant(env, siteId) {
 }
 
 async function _updateTenant(request, env, siteId) {
-  const body = await request.json();
+  let body;
+  try { body = await request.json(); } catch { return _json({ error: 'Invalid JSON body' }, 400); }
 
   // Validate siteId exists
   const kv = env.KV_CONFIG || env.KV_ANALYTICS;
@@ -222,7 +227,8 @@ async function _getTenantUsage(env, siteId) {
 }
 
 async function _storeTenantCredentials(request, env, siteId) {
-  const body = await request.json();
+  let body;
+  try { body = await request.json(); } catch { return _json({ error: 'Invalid JSON body' }, 400); }
   const { source, credentials } = body;
 
   if (!source || !credentials) {

@@ -41,8 +41,8 @@ import { diagnose, extractDiagnosticSignals } from '../../analysis/diagnostic-en
 import { assignTier, computeWeeklyAggregates } from './utils/milestone-tiers.mjs';
 import { buildSessionState } from './utils/session-state.mjs';
 
-// Impact tracking for measurement feedback loop
-import { generateCheckIns } from '../../feedback/impact-tracker.mjs';
+// Impact tracking: check-ins are pre-generated server-side in user-cockpit.mjs
+// where KV bindings are available. No import needed here.
 
 // ═══════════════════════════════════════════════════════════════════
 // AI FORECAST NORMALIZATION
@@ -198,6 +198,7 @@ export function computeCockpitData(analyticsData = {}) {
     contentBriefs = null,
     backlinkTrends = null,
     weeklyMissionState = null,
+    shareMetadata = null,
     branding: topBranding = {},
     tenantInfo: topTenantInfo = {},
   } = analyticsData || {};
@@ -214,7 +215,9 @@ export function computeCockpitData(analyticsData = {}) {
   if (contentAudit?.pages?.length) {
     try {
       contentInsights = mergeContentWithPerformance(contentAudit, consolidatedData);
-    } catch { /* silent */ }
+    } catch (err) {
+      console.warn('[cockpit] Content merge failed, showing empty state:', err?.message || err);
+    }
   }
 
   // ── Compute data-driven insights (same engine as dashboard) ─────────
@@ -368,14 +371,25 @@ export function computeCockpitData(analyticsData = {}) {
   // ── Action event markers (for sparkline overlays) ───────────────
   const actionEvents = extractActionEvents(recommendationBatches);
 
-  // ── Generate impact check-ins from completed measurements ──────
+  // ── Use pre-generated check-ins from upstream (server-side) ─────
+  // Check-ins are generated via generateCheckIns(env) in user-cockpit.mjs
+  // where KV bindings are available. They arrive as impactData.checkIns.
   let checkIns = [];
-  if (impactData?.measurements) {
-    try {
-      checkIns = generateCheckIns(impactData.measurements);
-    } catch (error) {
-      console.warn('Failed to generate check-ins:', error);
-    }
+  if (impactData?.checkIns?.length) {
+    checkIns = impactData.checkIns;
+  } else if (impactData?.measurements?.length) {
+    // Fallback: if upstream didn't attach check-ins but measurements exist,
+    // convert measurement records to minimal check-in format for display.
+    checkIns = impactData.measurements
+      .filter(m => m.attribution && m.completedAt)
+      .slice(0, 5)
+      .map(m => ({
+        id: `${m.recommendationId || 'unknown'}-${m.daysAfter || 0}`,
+        title: m.title || 'Impact check',
+        daysAfter: m.daysAfter || 0,
+        verdict: m.attribution?.success ? 'positive' : 'neutral',
+        recommendation: m.attribution?.recommendation || null,
+      }));
   }
 
   // ── Geo opportunity scoring ─────────────────────────────────────
@@ -461,6 +475,7 @@ export function computeCockpitData(analyticsData = {}) {
     weeklyAggregates,
     siteTier,
     weeklyMissionState,
+    shareMetadata: shareMetadata || null,
     sessionState,
     // Pass through appState if the caller attached it to analyticsData
     appState: analyticsData?.appState || null,
@@ -571,7 +586,7 @@ function extractQuickWins(insights, recStatusMap) {
           url: pd.url,
           path: pd.path || pd.url.replace(/^https?:\/\/[^/]+/, '') || '/',
           task: task,
-          time: pd.effortTime || '5-10 min',
+          time: pd.effortTime || insight.effortTime || '5-10 min',
           severity: insight.severity
         });
       }

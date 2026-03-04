@@ -52,17 +52,34 @@ export function isAuthorizedAPIRequest(request, env) {
 /**
  * Check whether a request comes from a Cloudflare service binding
  * (internal fetch) or an admin bearer token.
+ *
+ * Service binding detection: CF Workers set specific internal headers on
+ * service-binding calls. We also accept a shared INTERNAL_SECRET header
+ * for cross-worker auth. Hostname-based detection is unreliable because
+ * custom domains or *.workers.dev could match unexpectedly.
  */
 export function isServiceBindingOrAdmin(request, env) {
   const auth = request.headers.get('Authorization');
   if (auth && verifyAdminToken(auth, env)) return true;
 
+  // Service binding shared secret (most reliable cross-worker auth)
+  if (env.INTERNAL_SECRET) {
+    const internal = request.headers.get('X-Internal-Secret');
+    if (internal && internal === env.INTERNAL_SECRET) return true;
+  }
+
+  // Cloudflare service-binding heuristic: non-public hostname that is NOT
+  // the known workers.dev URL (service bindings use synthetic hostnames).
   const url = new URL(request.url);
   const publicHosts = [
     _BRAND_HOST,
     new URL(PLATFORM_DEFAULTS.appUrlFallback).hostname,
+    'localhost',
   ];
-  if (!publicHosts.includes(url.hostname)) {
+  // Only trust non-public hostnames if the request did NOT come from the internet.
+  // A real service binding won't carry an Origin header (it's a server-to-server fetch).
+  const hasOrigin = !!request.headers.get('Origin');
+  if (!publicHosts.includes(url.hostname) && !hasOrigin) {
     return true;
   }
 
@@ -105,11 +122,24 @@ export async function checkRateLimit(env, key, maxRequests, windowSeconds) {
 
 // ─── CORS ────────────────────────────────────────────────────────────────────
 
-/** Standard CORS headers for API responses */
+/** Allowed origins for CORS — only our own domains */
+const _CORS_ALLOWED_ORIGINS = new Set([
+  `https://${_BRAND_HOST}`,
+  PLATFORM_DEFAULTS.appUrlFallback,
+]);
+
+/** Standard CORS headers for API responses (allowlist-based) */
 export function corsHeaders(request) {
-  const origin = request.headers.get('Origin') || '*';
+  const origin = request.headers.get('Origin') || '';
+  const workerOrigin = (() => { try { return new URL(request.url).origin; } catch { return ''; } })();
+  // Allow the request's own origin (same-origin) and known origins
+  const allowed = origin && (
+    _CORS_ALLOWED_ORIGINS.has(origin) ||
+    origin === workerOrigin ||
+    origin.startsWith('http://localhost')
+  ) ? origin : PLATFORM_DEFAULTS.appUrlFallback;
   return {
-    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Origin': allowed,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Max-Age': String(TTL.CORS_MAX_AGE)
@@ -134,6 +164,3 @@ export function jsonError(message, status, request) {
     headers: { 'Content-Type': 'application/json', ...corsHeaders(request) }
   });
 }
-
-/** @deprecated Use `import { escapeHtml } from '../utils/sanitize.mjs'` instead */
-export { escapeHtml } from '../utils/sanitize.mjs';

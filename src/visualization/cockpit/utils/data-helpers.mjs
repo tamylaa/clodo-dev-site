@@ -1,6 +1,37 @@
 /**
- * Data processing and computation helpers
+ * Data processing, computation helpers, and section visibility gating.
  */
+
+/**
+ * Section gate — checks appState.sections for a given section name.
+ * Returns the content if 'render', an empty-state card if 'empty',
+ * a locked card if 'locked', or '' if 'hidden'.
+ * Falls back to rendering content when appState is not wired (backwards compat).
+ *
+ * @param {string} sectionName — key in appState.sections (e.g. 'aiForecasts')
+ * @param {object} d — the computed cockpit data (must have d.appState)
+ * @param {function} contentFn — returns HTML string when section should render
+ * @param {object} [opts] — { emptyText, lockedText }
+ * @returns {string} HTML
+ */
+export function sectionGate(sectionName, d, contentFn, opts = {}) {
+  const state = d.appState?.sections?.[sectionName];
+
+  // No appState wired → backwards compat: always render (existing ad-hoc checks in content handle empty data)
+  if (!state) return contentFn();
+
+  switch (state) {
+    case 'render':
+      return contentFn();
+    case 'empty':
+      return `<div class="section-empty-state"><span class="empty-icon">📭</span><p>${opts.emptyText || 'No data available yet. Connect a data source or run analysis.'}</p></div>`;
+    case 'locked':
+      return `<div class="section-locked-state"><span class="locked-icon">🔒</span><p>${opts.lockedText || 'This feature requires an upgrade.'}</p><a href="/pricing" class="upgrade-link">Upgrade Plan</a></div>`;
+    case 'hidden':
+    default:
+      return '';
+  }
+}
 
 export function getJourneyLensData(intentAnalysis) {
   const intentDist = intentAnalysis?.distribution || {};
@@ -77,6 +108,14 @@ export function buildClientDataJSON(d) {
       projectedImpact: p.projectedImpact || null,
       affectedKeywords: p.affectedKeywords || [],
       whatDoneLooksLike: p.whatDoneLooksLike || null,
+      confidence: p.confidence || null,
+      confidenceScore: p.confidenceScore ?? null,
+      confidenceLabel: p.confidenceLabel || null,
+      projectedOutcome: p.projectedOutcome || null,
+      totalProjectedClicks: p.totalProjectedClicks ?? 0,
+      reversibility: p.reversibility || null,
+      dataSource: p.dataSource || null,
+      requiresConfirmation: p.requiresConfirmation ?? false,
     })),
     // ── Client-consumed fields (used by modules) ────────────
     scatter: d.scatterData,                    // explore-charts, navigation
@@ -92,6 +131,10 @@ export function buildClientDataJSON(d) {
     kpiTrend: d.kpiTrend || null,              // explore-charts, period-toggle
     actionEvents: d.actionEvents || [],        // explore-charts
     diagnosis: d.diagnosis || null,            // period-toggle
+    // ── Fields consumed by export.mjs, ai.mjs, actions.mjs ──
+    consolidatedData: d.consolidatedData || null,   // CSV export (query rows)
+    opportunities: d.opportunities || null,         // CSV export + AI chat context
+    authContext: d.authContext || null,              // share URL auth, share detection
   };
   return JSON.stringify(payload).replace(/<\//g, '<\\/');
 }

@@ -230,5 +230,123 @@ describe('Unified Priority Scoring System', () => {
 
       expect(result).toHaveLength(0)
     })
+
+    it('forwards computed confidence fields from insight builders', () => {
+      const insights = [{
+        id: 'ins-conf',
+        severity: 'high',
+        confidence: '75%',
+        confidenceScore: 75,
+        confidenceLabel: 'Moderate',
+        pageDetails: [{ projectedClicks: 20 }]
+      }]
+      const result = rankPriorities(insights, [], recStatusMap)
+      expect(result[0].confidence).toBe('75%')
+      expect(result[0].confidenceScore).toBe(75)
+      expect(result[0].confidenceLabel).toBe('Moderate')
+    })
+
+    it('forwards whatDoneLooksLike from insight builders', () => {
+      const insights = [{
+        id: 'ins-done',
+        severity: 'medium',
+        whatDoneLooksLike: '/blog will have valid JSON-LD schema markup',
+        pageDetails: []
+      }]
+      const result = rankPriorities(insights, [], recStatusMap)
+      expect(result[0].whatDoneLooksLike).toBe('/blog will have valid JSON-LD schema markup')
+    })
+
+    it('forwards projectedOutcome from insight builders', () => {
+      const insights = [{
+        id: 'ins-outcome',
+        severity: 'high',
+        projectedOutcome: 'Estimated +30 clicks/month from improved CTR',
+        pageDetails: []
+      }]
+      const result = rankPriorities(insights, [], recStatusMap)
+      expect(result[0].projectedOutcome).toBe('Estimated +30 clicks/month from improved CTR')
+    })
+
+    it('forwards requiresConfirmation from insight builders', () => {
+      const insights = [{
+        id: 'ins-confirm',
+        severity: 'medium',
+        requiresConfirmation: true,
+        pageDetails: []
+      }]
+      const result = rankPriorities(insights, [], recStatusMap)
+      expect(result[0].requiresConfirmation).toBe(true)
+    })
+
+    it('forwards totalProjectedClicks from insight builders', () => {
+      const insights = [{
+        id: 'ins-clicks',
+        severity: 'high',
+        totalProjectedClicks: 85,
+        pageDetails: [{ projectedClicks: 40 }, { projectedClicks: 45 }]
+      }]
+      const result = rankPriorities(insights, [], recStatusMap)
+      expect(result[0].totalProjectedClicks).toBe(85)
+    })
+
+    it('prefers insight computed effortTime over re-estimated', () => {
+      const insights = [{
+        id: 'ins-effort',
+        severity: 'medium',
+        effortTime: '~25 min',
+        pageDetails: [{ effortTime: '~12 min' }, { effortTime: '~13 min' }]
+      }]
+      const result = rankPriorities(insights, [], recStatusMap)
+      expect(result[0].effortTime).toBe('~25 min')
+    })
+
+    it('falls back to estimateEffortTime when insight has no computed effortTime', () => {
+      const insights = [{
+        id: 'ins-no-effort',
+        severity: 'low',
+        pageDetails: []
+      }]
+      const result = rankPriorities(insights, [], recStatusMap)
+      // Should get estimated default, not null
+      expect(result[0].effortTime).toBeDefined()
+      expect(typeof result[0].effortTime).toBe('string')
+    })
+
+    it('uses computed confidenceScore for ranking score calculation', () => {
+      // Two insights with same severity/pages but different confidenceScores
+      const highConf = {
+        id: 'ins-high-conf',
+        severity: 'medium',
+        confidenceScore: 85,
+        pageDetails: [{ projectedClicks: 10 }]
+      }
+      const lowConf = {
+        id: 'ins-low-conf',
+        severity: 'medium',
+        confidenceScore: 25,
+        pageDetails: [{ projectedClicks: 10 }]
+      }
+      const result = rankPriorities([highConf, lowConf], [], recStatusMap)
+      const highConfItem = result.find(r => r.id === 'ins-high-conf')
+      const lowConfItem = result.find(r => r.id === 'ins-low-conf')
+      expect(highConfItem.score).toBeGreaterThan(lowConfItem.score)
+    })
+
+    it('infers AI rec effortTime from complexity when timeToImplement absent', () => {
+      const lowRec = { id: 'ai-low', priority: 'medium', complexity: 'low', projectedImpact: { estimatedClickIncrease: 10 } }
+      const highRec = { id: 'ai-high', priority: 'medium', complexity: 'high', projectedImpact: { estimatedClickIncrease: 10 } }
+      const medRec = { id: 'ai-med', priority: 'medium', projectedImpact: { estimatedClickIncrease: 10 } }
+      const result = rankPriorities([], [lowRec, highRec, medRec], recStatusMap)
+      expect(result.find(r => r.id === 'ai-low').effortTime).toBe('15-30 min')
+      expect(result.find(r => r.id === 'ai-high').effortTime).toBe('1-2 hours')
+      expect(result.find(r => r.id === 'ai-med').effortTime).toBe('30-60 min')
+    })
+
+    it('uses timeToImplement when provided for AI recs', () => {
+      const rec = { id: 'ai-custom', priority: 'medium', complexity: 'high', timeToImplement: '45 min', projectedImpact: { estimatedClickIncrease: 10 } }
+      const result = rankPriorities([], [rec], recStatusMap)
+      expect(result[0].effortTime).toBe('45 min')
+    })
   })
 })

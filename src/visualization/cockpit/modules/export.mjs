@@ -1,5 +1,11 @@
 /**
  * Cockpit Export/Share Module
+ *
+ * Provides JSON export, CSV export (keyword/page data), print, and share-link
+ * functionality. All exports are client-side — no server storage, no async queues.
+ *
+ * CSV export serializes the top keyword/page performance data from the D object
+ * into a standard CSV that opens cleanly in Excel/Sheets.
  */
 
 export function getExportCode() {
@@ -35,8 +41,92 @@ export function getExportCode() {
     showToast('JSON downloaded');
   };
 
+  /** CSV-escape a cell value: wrap in quotes if it contains comma, quote, or newline. */
+  function csvCell(val) {
+    if (val == null) return '';
+    var s = String(val);
+    if (s.indexOf(',') >= 0 || s.indexOf('"') >= 0 || s.indexOf('\\n') >= 0) {
+      return '"' + s.replace(/"/g, '""') + '"';
+    }
+    return s;
+  }
+
+  /**
+   * Export keyword/page performance data as CSV.
+   * Sources: D.consolidatedData.rows, D.opportunities, D.consolidatedData.pages
+   */
+  window.exportCSV = function() {
+    closeExportMenu();
+    var rows = [];
+    var headers = ['Query','Page','Clicks','Impressions','CTR (%)','Position','Change','Opportunity Score'];
+    rows.push(headers.join(','));
+
+    // Primary source: consolidated query rows
+    var queryRows = (D.consolidatedData && D.consolidatedData.rows) || [];
+    for (var i = 0; i < queryRows.length; i++) {
+      var r = queryRows[i];
+      rows.push([
+        csvCell(r.keys ? r.keys[0] : r.query || ''),
+        csvCell(r.keys ? r.keys[1] : r.page || ''),
+        csvCell(r.clicks != null ? r.clicks : ''),
+        csvCell(r.impressions != null ? r.impressions : ''),
+        csvCell(r.ctr != null ? (r.ctr * 100).toFixed(2) : ''),
+        csvCell(r.position != null ? r.position.toFixed(1) : ''),
+        csvCell(r.positionChange != null ? r.positionChange.toFixed(1) : ''),
+        csvCell('')
+      ].join(','));
+    }
+
+    // Supplement with opportunity data if available
+    var opps = D.opportunities || [];
+    if (Array.isArray(opps)) {
+      for (var j = 0; j < opps.length; j++) {
+        var o = opps[j];
+        // Only add if not already covered by query rows
+        if (queryRows.length === 0) {
+          rows.push([
+            csvCell(o.query || o.keyword || ''),
+            csvCell(o.page || o.url || ''),
+            csvCell(o.clicks || ''),
+            csvCell(o.impressions || ''),
+            csvCell(o.ctr != null ? (o.ctr * 100).toFixed(2) : ''),
+            csvCell(o.position != null ? o.position.toFixed(1) : ''),
+            csvCell(''),
+            csvCell(o.score != null ? o.score.toFixed(2) : (o.opportunity || ''))
+          ].join(','));
+        }
+      }
+    }
+
+    if (rows.length <= 1) {
+      showToast('No data to export');
+      return;
+    }
+
+    var csvString = rows.join('\\n');
+    var bom = '\\uFEFF'; // UTF-8 BOM for Excel compatibility
+    var blob = new Blob([bom + csvString], { type: 'text/csv;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    var domain = (D.tenantInfo && D.tenantInfo.domain) || 'site';
+    a.download = domain + '-keywords-' + new Date().toISOString().split('T')[0] + '.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('CSV downloaded — ' + (rows.length - 1) + ' rows');
+  };
+
   window.shareURL = function() {
     closeExportMenu();
+    // If user is authenticated and share management exists, offer it
+    if (D.authContext && D.authContext.isAuthenticated) {
+      var shareManageUrl = '/my/shares';
+      var openManage = confirm('Create a scoped share link?\\n\\nClick OK to open Share Management,\\nor Cancel to just copy the URL.');
+      if (openManage) {
+        window.location.href = shareManageUrl;
+        return;
+      }
+    }
     navigator.clipboard.writeText(location.href).then(function() {
       showToast('Link copied to clipboard');
     }).catch(function() {

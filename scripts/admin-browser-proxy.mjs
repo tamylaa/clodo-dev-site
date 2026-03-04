@@ -6,27 +6,41 @@
  * Solution: This script runs a local proxy (http://localhost:9090) that forwards
  * every request to the production worker with the ADMIN_TOKEN injected.
  *
+ * Dual-target: proxies to both analytics and marketing workers.
+ *   - Default paths   → visibility-analytics worker
+ *   - /marketing/*    → visibility-marketing worker (prefix stripped)
+ *
  * Usage:
  *   $env:ADMIN_TOKEN = "your-token"
  *   node scripts/admin-browser-proxy.mjs                     # opens browser automatically
  *   node scripts/admin-browser-proxy.mjs --no-open           # don't auto-open browser
  *   node scripts/admin-browser-proxy.mjs --port 3333         # custom local port
- *   node scripts/admin-browser-proxy.mjs --target https://x  # custom target
+ *   node scripts/admin-browser-proxy.mjs --target https://x  # custom analytics target
+ *   node scripts/admin-browser-proxy.mjs --marketing-target https://y  # custom marketing target
  *
  * Then browse:
- *   http://localhost:9090/            → production / (admin cockpit)
- *   http://localhost:9090/cockpit     → production /cockpit
- *   http://localhost:9090/dashboard   → production /dashboard
- *   http://localhost:9090/admin       → production /admin
- *   http://localhost:9090/my          → production /my (user auth gate)
+ *   http://localhost:9090/                                → analytics / (admin cockpit)
+ *   http://localhost:9090/cockpit                         → analytics /cockpit
+ *   http://localhost:9090/dashboard                       → analytics /dashboard
+ *   http://localhost:9090/admin                           → analytics /admin
+ *   http://localhost:9090/admin/shares                    → analytics /admin/shares (all shares)
+ *   http://localhost:9090/marketing/api/admin/dashboard   → marketing /api/admin/dashboard
+ *   http://localhost:9090/marketing/api/admin/shares      → marketing /api/admin/shares
+ *   http://localhost:9090/marketing/api/admin/pql-leads   → marketing /api/admin/pql-leads
  *   ...any path works — it's a full transparent proxy
  *
  * Environment:
- *   ADMIN_TOKEN  — Required. The Bearer token for admin access.
+ *   ADMIN_TOKEN    — Required. The Bearer token for admin access.
+ *   MARKETING_URL  — Optional. Override marketing worker URL.
  */
 
 import http from 'node:http';
 import { exec } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
 
 // ── CLI ──────────────────────────────────────────────────────────────────
 const args = process.argv.slice(2);
@@ -34,7 +48,9 @@ const flag = (name) => args.includes(`--${name}`);
 const param = (name) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : null; };
 
 const PROD_URL = 'https://visibility-analytics.wetechfounders.workers.dev';
+const MARKETING_URL = 'https://visibility-marketing.wetechfounders.workers.dev';
 const TARGET = param('target') || process.env.BASE_URL || PROD_URL;
+const MARKETING_TARGET = param('marketing-target') || process.env.MARKETING_URL || MARKETING_URL;
 const PORT = parseInt(param('port') || '9090', 10);
 const TOKEN = process.env.ADMIN_TOKEN || param('token') || null;
 const NO_OPEN = flag('no-open');
@@ -89,7 +105,33 @@ function buildIndexPage() {
 </head>
 <body>
   <h1>⚡ Admin Browser Proxy</h1>
-  <p class="subtitle">Proxying to <strong>${TARGET}</strong> with Bearer token auth injected</p>
+  <p class="subtitle">Proxying to <strong>${TARGET}</strong> + <strong>${MARKETING_TARGET}</strong> with Bearer token auth injected</p>
+
+  <div class="section">
+    <h2>Dashboards <span class="badge badge-session">Visual UI</span></h2>
+    <div class="grid">
+      <div class="card" style="border-color:#00cc66;">
+        <a href="${local}/marketing-dashboard" style="color:#00cc66;font-size:1.15rem;">📈 Marketing Command Center</a>
+        <div class="desc">Full visual dashboard — KPIs, MRR chart, PLG funnel, contacts, campaigns, affiliates, emails</div>
+        <span class="method">GET → HTML</span>
+      </div>
+      <div class="card">
+        <a href="${local}/dashboard">/dashboard</a>
+        <div class="desc">Analytics dashboard with charts &amp; data</div>
+        <span class="method">GET → HTML</span>
+      </div>
+      <div class="card">
+        <a href="${local}/affiliate">🎁 Affiliate Program</a>
+        <div class="desc">Public landing page — apply to become an affiliate, commission tiers, benefits</div>
+        <span class="method">GET → HTML (public)</span>
+      </div>
+      <div class="card">
+        <a href="${local}/affiliate/portal">🔐 Affiliate Portal</a>
+        <div class="desc">Self-service affiliate dashboard — stats, earnings, referral links, payouts</div>
+        <span class="method">GET → HTML (code+email auth)</span>
+      </div>
+    </div>
+  </div>
 
   <div class="section">
     <h2>Admin Pages <span class="badge badge-admin">Bearer Token</span></h2>
@@ -123,6 +165,11 @@ function buildIndexPage() {
         <a href="${local}/admin/users">/admin/users</a>
         <div class="desc">User journey dashboard — session tracking</div>
         <span class="method">GET</span>
+      </div>
+      <div class="card">
+        <a href="${local}/admin/shares">/admin/shares</a>
+        <div class="desc">All share links across users — admin overview</div>
+        <span class="method">GET → JSON</span>
       </div>
     </div>
   </div>
@@ -189,9 +236,84 @@ function buildIndexPage() {
     </div>
   </div>
 
+  <div class="section">
+    <h2>Marketing Worker <span class="badge badge-api">JSON — /marketing/*</span></h2>
+    <p style="color:#666;font-size:0.85rem;margin-bottom:1rem;">
+      Requests under <code>/marketing/</code> are proxied to <strong>${MARKETING_TARGET}</strong> with the prefix stripped.
+    </p>
+    <div class="grid">
+      <div class="card">
+        <a href="${local}/marketing/health">/marketing/health</a>
+        <div class="desc">Marketing worker health check</div>
+        <span class="method">GET → JSON</span>
+      </div>
+      <div class="card">
+        <a href="${local}/marketing/api/admin/dashboard">/marketing/api/admin/dashboard</a>
+        <div class="desc">Marketing dashboard — PLG metrics, MRR, affiliates</div>
+        <span class="method">GET → JSON</span>
+      </div>
+      <div class="card">
+        <a href="${local}/marketing/api/admin/mrr">/marketing/api/admin/mrr</a>
+        <div class="desc">MRR/ARR history over time</div>
+        <span class="method">GET → JSON</span>
+      </div>
+      <div class="card">
+        <a href="${local}/marketing/api/admin/shares">/marketing/api/admin/shares</a>
+        <div class="desc">Share leads — PLG funnel tracking</div>
+        <span class="method">GET → JSON</span>
+      </div>
+      <div class="card">
+        <a href="${local}/marketing/api/admin/share-owners">/marketing/api/admin/share-owners</a>
+        <div class="desc">Share owner stats — top sharers by conversions</div>
+        <span class="method">GET → JSON</span>
+      </div>
+      <div class="card">
+        <a href="${local}/marketing/api/admin/pql-leads">/marketing/api/admin/pql-leads</a>
+        <div class="desc">PQL-qualified leads — high-intent share viewers</div>
+        <span class="method">GET → JSON</span>
+      </div>
+      <div class="card">
+        <a href="${local}/marketing/api/admin/contacts">/marketing/api/admin/contacts</a>
+        <div class="desc">CRM contacts — all tracked contacts</div>
+        <span class="method">GET → JSON</span>
+      </div>
+      <div class="card">
+        <a href="${local}/marketing/api/admin/emails/sequences">/marketing/api/admin/emails/sequences</a>
+        <div class="desc">Email sequences — drip campaigns</div>
+        <span class="method">GET → JSON</span>
+      </div>
+      <div class="card">
+        <a href="${local}/marketing/api/admin/emails/sends">/marketing/api/admin/emails/sends</a>
+        <div class="desc">Email send history</div>
+        <span class="method">GET → JSON</span>
+      </div>
+      <div class="card">
+        <a href="${local}/marketing/api/admin/notifications">/marketing/api/admin/notifications</a>
+        <div class="desc">Notification log — Slack/Discord delivery</div>
+        <span class="method">GET → JSON</span>
+      </div>
+      <div class="card">
+        <a href="${local}/marketing/api/affiliate/applications">/marketing/api/affiliate/applications</a>
+        <div class="desc">Pending affiliate applications</div>
+        <span class="method">GET → JSON</span>
+      </div>
+      <div class="card">
+        <a href="${local}/marketing/api/campaigns">/marketing/api/campaigns</a>
+        <div class="desc">Campaigns — referral links &amp; tracking</div>
+        <span class="method">GET → JSON</span>
+      </div>
+      <div class="card">
+        <a href="${local}/marketing/api/payouts">/marketing/api/payouts</a>
+        <div class="desc">Payout batches — affiliate payouts</div>
+        <span class="method">GET → JSON</span>
+      </div>
+    </div>
+  </div>
+
   <div class="footer">
     Proxy PID: ${process.pid} · Press Ctrl+C to stop · Token: ***${TOKEN.slice(-4)}
   </div>
+
 </body>
 </html>`;
 }
@@ -289,8 +411,26 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // Serve marketing dashboard at /marketing-dashboard
+  if (req.url === '/marketing-dashboard' || req.url === '/marketing-dashboard/') {
+    try {
+      const html = readFileSync(resolve(__dirname, '..', 'public', 'marketing-dashboard.html'), 'utf-8');
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      res.end(html);
+    } catch (e) {
+      res.writeHead(500, { 'Content-Type': 'text/plain' });
+      res.end('Dashboard file not found: ' + e.message);
+    }
+    return;
+  }
+
+  // Determine target: /marketing/* → marketing worker, else → analytics
+  const isMarketing = req.url.startsWith('/marketing/') || req.url === '/marketing';
+  const effectiveTarget = isMarketing ? MARKETING_TARGET : TARGET;
+  const effectivePath = isMarketing ? req.url.replace(/^\/marketing/, '') || '/' : req.url;
+
   // Build target URL
-  const targetUrl = `${TARGET}${req.url}`;
+  const targetUrl = `${effectiveTarget}${effectivePath}`;
 
   // Forward headers, inject Bearer token
   const forwardHeaders = {};
@@ -304,8 +444,8 @@ const server = http.createServer(async (req, res) => {
   forwardHeaders['Accept-Encoding'] = 'identity';  // no compression
 
   // Also set Origin/Referer to match target so isAuthorizedAPIRequest passes
-  forwardHeaders['Origin'] = TARGET;
-  forwardHeaders['Referer'] = `${TARGET}/dashboard`;
+  forwardHeaders['Origin'] = effectiveTarget;
+  forwardHeaders['Referer'] = `${effectiveTarget}/dashboard`;
 
   try {
     // Collect request body if present
@@ -327,14 +467,21 @@ const server = http.createServer(async (req, res) => {
     const status = response.status;
     const icon = status < 400 ? '→' : '✗';
     const color = status < 400 ? c.green : status < 500 ? c.yellow : c.red;
-    console.log(`  ${icon} ${req.method} ${req.url}  ${color(status)}  ${c.dim(`${ms}ms`)}`);
+    const dest = isMarketing ? c.dim('[mkt] ') : '';
+    console.log(`  ${icon} ${dest}${req.method} ${req.url}  ${color(status)}  ${c.dim(`${ms}ms`)}`);
 
     // Rewrite Location headers to point back to proxy
     const responseHeaders = {};
     for (const [key, val] of response.headers.entries()) {
-      if (key === 'location' && val.startsWith(TARGET)) {
+      if (key === 'location') {
         // Rewrite absolute redirects to go through the proxy
-        responseHeaders[key] = val.replace(TARGET, `http://localhost:${PORT}`);
+        let rewritten = val;
+        if (val.startsWith(MARKETING_TARGET)) {
+          rewritten = val.replace(MARKETING_TARGET, `http://localhost:${PORT}/marketing`);
+        } else if (val.startsWith(TARGET)) {
+          rewritten = val.replace(TARGET, `http://localhost:${PORT}`);
+        }
+        responseHeaders[key] = rewritten;
       } else if (key === 'set-cookie') {
         // Rewrite Secure flag for localhost and strip Domain
         responseHeaders[key] = val
@@ -355,6 +502,7 @@ const server = http.createServer(async (req, res) => {
     if (ct.includes('text/html')) {
       // HTML — rewrite absolute URLs to go through the proxy
       let html = responseBody.toString('utf-8');
+      html = html.replaceAll(MARKETING_TARGET, `http://localhost:${PORT}/marketing`);
       html = html.replaceAll(TARGET, `http://localhost:${PORT}`);
       res.writeHead(status, responseHeaders);
       res.end(html);
@@ -392,15 +540,17 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   console.log(c.bold(`\n  ⚡ Admin Browser Proxy`));
-  console.log(c.dim(`  Target:  ${TARGET}`));
-  console.log(c.dim(`  Token:   ***${TOKEN.slice(-4)}`));
-  console.log(c.dim(`  Proxy:   http://localhost:${PORT}`));
+  console.log(c.dim(`  Analytics: ${TARGET}`));
+  console.log(c.dim(`  Marketing: ${MARKETING_TARGET}`));
+  console.log(c.dim(`  Token:     ***${TOKEN.slice(-4)}`));
+  console.log(c.dim(`  Proxy:     http://localhost:${PORT}`));
   console.log();
   console.log(`  ${c.green('Open in browser:')}  ${c.cyan(`http://localhost:${PORT}/__proxy`)}`);
-  console.log(c.dim(`  Or go directly:  http://localhost:${PORT}/cockpit`));
-  console.log(c.dim(`                   http://localhost:${PORT}/dashboard`));
-  console.log(c.dim(`                   http://localhost:${PORT}/admin`));
-  console.log(c.dim(`                   http://localhost:${PORT}/my`));
+  console.log(c.dim(`  Analytics:  http://localhost:${PORT}/cockpit`));
+  console.log(c.dim(`              http://localhost:${PORT}/dashboard`));
+  console.log(c.dim(`              http://localhost:${PORT}/admin`));
+  console.log(c.dim(`  Marketing:  http://localhost:${PORT}/marketing/api/admin/dashboard`));
+  console.log(c.dim(`              http://localhost:${PORT}/marketing/api/admin/shares`));
   console.log();
   console.log(c.dim('  Press Ctrl+C to stop\n'));
 
