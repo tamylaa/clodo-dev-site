@@ -58,106 +58,206 @@ function appStyles() {
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
     :root {
-      --p-color-bg:           #f6f6f7;
-      --p-color-bg-surface:   #ffffff;
-      --p-color-text:         #202223;
-      --p-color-text-subdued: #6d7175;
-      --p-color-primary:      #008060;
-      --p-color-primary-dark: #006e52;
-      --p-color-success:      #008060;
-      --p-color-warning:      #b98900;
-      --p-color-critical:     #d72c0d;
-      --p-color-border:       #e1e3e5;
+      /* Dark theme palette */
+      --bg-root:        #080614;
+      --bg-surface:     #110d24;
+      --bg-card:        #160f2e;
+      --bg-card-alt:    #0f1827;
+      --bg-input:       #0d0a1e;
+      --bg-hover:       #1e1640;
+
+      /* Brand accent */
+      --green:          #00F5A0;
+      --green-dark:     #00C97B;
+      --green-dim:      rgba(0,245,160,0.12);
+      --cyan:           #00B4FF;
+      --cyan-dim:       rgba(0,180,255,0.12);
+      --purple:         #7C3AED;
+      --purple-dim:     rgba(124,58,237,0.15);
+      --gold:           #FFD700;
+      --pink:           #EC4899;
+
+      /* Semantic */
+      --p-color-bg:           var(--bg-root);
+      --p-color-bg-surface:   var(--bg-card);
+      --p-color-text:         #E8ECF0;
+      --p-color-text-subdued: #5C7A94;
+      --p-color-primary:      var(--green);
+      --p-color-primary-dark: var(--green-dark);
+      --p-color-success:      var(--green);
+      --p-color-warning:      var(--gold);
+      --p-color-critical:     var(--pink);
+      --p-color-border:       rgba(255,255,255,0.07);
       --p-space-2:  0.5rem;
       --p-space-3:  0.75rem;
       --p-space-4:  1rem;
       --p-space-5:  1.25rem;
       --p-space-6:  1.5rem;
-      --p-shadow-md: 0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.06);
-      --p-radius:   0.5rem;
+      --p-shadow-md: 0 4px 24px rgba(0,0,0,0.4);
+      --p-radius:   0.75rem;
       --p-font:     -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     }
 
     body {
       font-family: var(--p-font);
-      background: var(--p-color-bg);
+      background: var(--bg-root);
       color: var(--p-color-text);
       line-height: 1.5;
     }
 
+    /* Subtle grid overlay on body */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
+      background-size: 80px 80px;
+      z-index: 0;
+    }
+
     .app-container {
-      max-width: 1000px;
+      max-width: 1080px;
       margin: 0 auto;
       padding: var(--p-space-4);
+      position: relative;
+      z-index: 1;
     }
 
     /* Navigation */
     .app-nav {
       display: flex;
-      gap: var(--p-space-2);
+      gap: 4px;
       margin-bottom: var(--p-space-5);
-      border-bottom: 1px solid var(--p-color-border);
-      padding-bottom: var(--p-space-3);
+      background: var(--bg-surface);
+      border: 1px solid var(--p-color-border);
+      border-radius: var(--p-radius);
+      padding: 6px;
       overflow-x: auto;
       -webkit-overflow-scrolling: touch;
     }
     .nav-btn {
-      padding: var(--p-space-2) var(--p-space-4);
+      padding: 0.5rem 1rem;
       border: none;
       background: none;
-      font-size: 0.875rem;
+      font-size: 0.8125rem;
       font-weight: 500;
       color: var(--p-color-text-subdued);
       cursor: pointer;
-      border-radius: var(--p-radius);
+      border-radius: 0.5rem;
       transition: all 0.15s;
       white-space: nowrap;
     }
-    .nav-btn:hover { background: var(--p-color-bg); }
+    .nav-btn:hover { background: var(--bg-hover); color: var(--p-color-text); }
     .nav-btn.active {
-      color: var(--p-color-primary);
-      background: #f1f8f5;
+      background: var(--green-dim);
+      color: var(--green);
+      font-weight: 600;
     }
 
     /* Cards */
     .card {
-      background: var(--p-color-bg-surface);
+      background: var(--bg-card);
       border: 1px solid var(--p-color-border);
       border-radius: var(--p-radius);
       padding: var(--p-space-5);
       margin-bottom: var(--p-space-4);
       box-shadow: var(--p-shadow-md);
+      position: relative;
+      overflow: hidden;
+    }
+    /* Green top accent bar on cards */
+    .card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--purple), var(--green));
+      opacity: 0.5;
     }
     .card-title {
-      font-size: 0.8125rem;
-      font-weight: 600;
+      font-size: 0.6875rem;
+      font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.08em;
       color: var(--p-color-text-subdued);
       margin-bottom: var(--p-space-3);
     }
 
-    /* Health score */
+    /* KPI stat cards — compact row */
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: var(--p-space-3);
+      margin-bottom: var(--p-space-4);
+    }
+    .kpi-card {
+      background: var(--bg-card);
+      border: 1px solid var(--p-color-border);
+      border-radius: var(--p-radius);
+      padding: var(--p-space-4) var(--p-space-4) var(--p-space-3);
+      position: relative;
+      overflow: hidden;
+    }
+    .kpi-card-accent {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+    }
+    .kpi-label {
+      font-size: 0.6875rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--p-color-text-subdued);
+      margin-bottom: 0.375rem;
+    }
+    .kpi-value {
+      font-size: 1.75rem;
+      font-weight: 800;
+      line-height: 1;
+      color: #E8ECF0;
+      letter-spacing: -0.02em;
+    }
+    .kpi-delta {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      margin-top: 0.375rem;
+      padding: 2px 8px;
+      border-radius: 10px;
+    }
+    .kpi-delta-up   { background: rgba(0,245,160,0.12); color: var(--green); }
+    .kpi-delta-down { background: rgba(236,72,153,0.12); color: var(--pink); }
+    .kpi-delta-neu  { background: rgba(255,255,255,0.06); color: var(--p-color-text-subdued); }
+
+    /* Health score ring */
     .health-score {
       display: flex;
       align-items: center;
       gap: var(--p-space-5);
     }
     .score-circle {
-      width: 80px; height: 80px;
+      width: 72px; height: 72px;
       border-radius: 50%;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 1.75rem;
-      font-weight: 700;
+      font-size: 1.5rem;
+      font-weight: 800;
+      flex-shrink: 0;
+      position: relative;
       color: white;
     }
-    .grade-A { background: var(--p-color-success); }
-    .grade-B { background: #47a86c; }
-    .grade-C { background: var(--p-color-warning); }
-    .grade-D { background: #e67e22; }
-    .grade-F { background: var(--p-color-critical); }
+    .grade-A { background: radial-gradient(circle at 40% 40%, #00F5A0, #00a868); box-shadow: 0 0 20px rgba(0,245,160,0.3); }
+    .grade-B { background: radial-gradient(circle at 40% 40%, #00d984, #007a4c); box-shadow: 0 0 20px rgba(0,200,120,0.2); }
+    .grade-C { background: radial-gradient(circle at 40% 40%, #FFD700, #a88c00); box-shadow: 0 0 20px rgba(255,215,0,0.2); }
+    .grade-D { background: radial-gradient(circle at 40% 40%, #FF8C00, #a35800); box-shadow: 0 0 16px rgba(255,140,0,0.2); }
+    .grade-F { background: radial-gradient(circle at 40% 40%, #EC4899, #9d1260); box-shadow: 0 0 16px rgba(236,72,153,0.2); }
 
     /* Opportunities list */
     .opp-list { list-style: none; }
@@ -170,15 +270,18 @@ function appStyles() {
     }
     .opp-item:last-child { border-bottom: none; }
     .opp-badge {
-      font-size: 0.6875rem;
-      font-weight: 600;
+      font-size: 0.625rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
       padding: 2px 8px;
       border-radius: 10px;
       white-space: nowrap;
+      flex-shrink: 0;
     }
-    .priority-high { background: #fce4e4; color: var(--p-color-critical); }
-    .priority-medium { background: #fef3cd; color: var(--p-color-warning); }
-    .priority-low { background: #e8f5e9; color: var(--p-color-success); }
+    .priority-high   { background: rgba(236,72,153,0.15); color: var(--pink); border: 1px solid rgba(236,72,153,0.3); }
+    .priority-medium { background: rgba(255,215,0,0.12); color: var(--gold); border: 1px solid rgba(255,215,0,0.25); }
+    .priority-low    { background: rgba(0,245,160,0.1); color: var(--green); border: 1px solid rgba(0,245,160,0.2); }
 
     /* Product table */
     .product-table {
@@ -186,17 +289,20 @@ function appStyles() {
     }
     .product-table th {
       text-align: left; padding: var(--p-space-3);
-      border-bottom: 2px solid var(--p-color-border);
-      font-weight: 600; font-size: 0.8125rem;
+      border-bottom: 1px solid var(--p-color-border);
+      font-weight: 600; font-size: 0.6875rem;
+      text-transform: uppercase; letter-spacing: 0.06em;
       color: var(--p-color-text-subdued);
     }
     .product-table td {
       padding: var(--p-space-3);
       border-bottom: 1px solid var(--p-color-border);
+      color: var(--p-color-text);
     }
+    .product-table tr:hover td { background: var(--bg-hover); }
     .score-bar {
-      height: 6px; border-radius: 3px; background: #e1e3e5;
-      overflow: hidden; width: 60px; display: inline-block; vertical-align: middle;
+      height: 5px; border-radius: 3px; background: rgba(255,255,255,0.07);
+      overflow: hidden; width: 56px; display: inline-block; vertical-align: middle;
     }
     .score-fill { height: 100%; border-radius: 3px; }
 
@@ -204,42 +310,53 @@ function appStyles() {
     .form-group { margin-bottom: var(--p-space-4); }
     .form-label {
       display: block; font-size: 0.875rem; font-weight: 500;
-      margin-bottom: var(--p-space-2);
+      margin-bottom: var(--p-space-2); color: var(--p-color-text);
     }
     .form-input, .form-select {
       width: 100%; padding: var(--p-space-2) var(--p-space-3);
-      border: 1px solid var(--p-color-border); border-radius: var(--p-radius);
+      border: 1px solid var(--p-color-border);
+      border-radius: 0.5rem;
       font-size: 0.875rem; font-family: var(--p-font);
+      background: var(--bg-input); color: var(--p-color-text);
+    }
+    .form-input:focus, .form-select:focus {
+      outline: none;
+      border-color: rgba(0,245,160,0.4);
+      box-shadow: 0 0 0 3px rgba(0,245,160,0.08);
     }
     .form-toggle {
       display: flex; align-items: center; gap: var(--p-space-3);
-      cursor: pointer;
+      cursor: pointer; color: var(--p-color-text);
     }
 
     /* Buttons */
     .btn {
-      padding: var(--p-space-2) var(--p-space-4);
-      border: none; border-radius: var(--p-radius);
-      font-size: 0.875rem; font-weight: 500;
+      padding: 0.5rem 1.125rem;
+      border: none; border-radius: 0.5rem;
+      font-size: 0.875rem; font-weight: 600;
       cursor: pointer; transition: all 0.15s;
+      font-family: var(--p-font);
     }
     .btn-primary {
-      background: var(--p-color-primary); color: white;
+      background: var(--green);
+      color: #050E1F;
     }
-    .btn-primary:hover { background: var(--p-color-primary-dark); }
+    .btn-primary:hover { background: #00ddEE; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,245,160,0.25); }
     .btn-outline {
-      background: transparent; border: 1px solid var(--p-color-border);
+      background: transparent;
+      border: 1px solid var(--p-color-border);
       color: var(--p-color-text);
     }
+    .btn-outline:hover { background: var(--bg-hover); border-color: rgba(255,255,255,0.15); }
 
     /* Loading */
     .loading-state { text-align: center; padding: 3rem; color: var(--p-color-text-subdued); }
     .spinner {
       width: 32px; height: 32px; margin: 0 auto var(--p-space-3);
-      border: 3px solid var(--p-color-border);
-      border-top-color: var(--p-color-primary);
+      border: 2px solid var(--p-color-border);
+      border-top-color: var(--green);
       border-radius: 50%;
-      animation: spin 0.8s linear infinite;
+      animation: spin 0.7s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -251,12 +368,12 @@ function appStyles() {
 
     /* Grid */
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--p-space-4); }
-    @media (max-width: 640px) { .grid-2 { grid-template-columns: 1fr; } }
+    @media (max-width: 680px) { .grid-2 { grid-template-columns: 1fr; } }
 
     /* Trend grid */
     .trend-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
       gap: var(--p-space-3);
     }
 
@@ -264,7 +381,7 @@ function appStyles() {
     .upgrade-card {
       text-align: center;
       padding: 2.5rem;
-      background: linear-gradient(135deg, #f6f6f7 0%, #f1f8f5 100%);
+      background: linear-gradient(135deg, var(--bg-surface) 0%, var(--purple-dim) 100%);
     }
 
     /* Trial banner */
@@ -279,26 +396,24 @@ function appStyles() {
       line-height: 1.4;
     }
     .trial-banner-info {
-      background: linear-gradient(135deg, #eef6ff 0%, #f0f4ff 100%);
-      border: 1px solid #c4d7f2;
-      color: #1a3a5c;
+      background: rgba(0,180,255,0.08);
+      border: 1px solid rgba(0,180,255,0.2);
+      color: #A8D8F0;
     }
     .trial-banner-warning {
-      background: linear-gradient(135deg, #fef8e8 0%, #fef3d3 100%);
-      border: 1px solid #e8c96b;
-      color: #6b5200;
+      background: rgba(255,215,0,0.08);
+      border: 1px solid rgba(255,215,0,0.2);
+      color: #D4B000;
     }
     .trial-banner-urgent {
-      background: linear-gradient(135deg, #fef0f0 0%, #fde8e8 100%);
-      border: 1px solid #f0a0a0;
-      color: #8b1a1a;
+      background: rgba(236,72,153,0.08);
+      border: 1px solid rgba(236,72,153,0.2);
+      color: #EC4899;
     }
+    .trial-banner a { color: inherit; }
     .trial-banner .trial-text { flex: 1; }
-    .trial-banner .trial-text strong { font-weight: 600; }
-    .trial-banner .trial-cta {
-      margin-left: var(--p-space-3);
-      white-space: nowrap;
-    }
+    .trial-banner .trial-text strong { font-weight: 700; }
+    .trial-banner .trial-cta { margin-left: var(--p-space-3); white-space: nowrap; }
 
     /* Review prompt banner */
     .review-banner {
@@ -308,21 +423,21 @@ function appStyles() {
       padding: var(--p-space-3) var(--p-space-4);
       border-radius: var(--p-radius);
       margin-bottom: var(--p-space-4);
-      background: linear-gradient(135deg, #f1f8f5 0%, #e8f5e9 100%);
-      border: 1px solid #a5d6a7;
+      background: rgba(0,245,160,0.06);
+      border: 1px solid rgba(0,245,160,0.15);
       font-size: 0.875rem;
     }
-    .review-banner .review-text { flex: 1; color: #1b5e20; }
+    .review-banner .review-text { flex: 1; color: rgba(0,245,160,0.85); }
     .review-banner .review-actions { display: flex; gap: var(--p-space-2); margin-left: var(--p-space-3); }
     .review-banner .btn-review {
-      background: var(--p-color-primary); color: #fff;
-      border: none; padding: 0.375rem 0.75rem; border-radius: 4px;
-      cursor: pointer; font-size: 0.8125rem; font-weight: 500;
+      background: var(--green); color: #050E1F;
+      border: none; padding: 0.375rem 0.875rem; border-radius: 6px;
+      cursor: pointer; font-size: 0.8125rem; font-weight: 700;
     }
     .review-banner .btn-dismiss-review {
       background: transparent; color: var(--p-color-text-subdued);
-      border: 1px solid var(--p-color-border); padding: 0.375rem 0.75rem;
-      border-radius: 4px; cursor: pointer; font-size: 0.8125rem;
+      border: 1px solid var(--p-color-border); padding: 0.375rem 0.875rem;
+      border-radius: 6px; cursor: pointer; font-size: 0.8125rem;
     }
 
     /* Guarantee badge */
@@ -330,12 +445,12 @@ function appStyles() {
       display: inline-flex;
       align-items: center;
       gap: 0.375rem;
-      padding: 0.25rem 0.625rem;
-      background: #f0faf5;
-      border: 1px solid #c8e6c9;
+      padding: 0.2rem 0.625rem;
+      background: rgba(0,245,160,0.08);
+      border: 1px solid rgba(0,245,160,0.18);
       border-radius: 12px;
       font-size: 0.75rem;
-      color: #2e7d32;
+      color: var(--green);
       font-weight: 500;
     }
 
@@ -347,34 +462,41 @@ function appStyles() {
 
     /* AI Chat */
     .chat-container {
-      display: flex; flex-direction: column; height: 500px;
+      display: flex; flex-direction: column; height: 520px;
     }
     .chat-messages {
       flex: 1; overflow-y: auto; padding: var(--p-space-3);
-      border: 1px solid var(--p-color-border); border-radius: var(--p-radius);
-      margin-bottom: var(--p-space-3); background: var(--p-color-bg);
+      border: 1px solid var(--p-color-border); border-radius: 0.5rem;
+      margin-bottom: var(--p-space-3); background: var(--bg-input);
+      scrollbar-width: thin;
+      scrollbar-color: var(--purple) transparent;
     }
     .chat-msg { margin-bottom: var(--p-space-3); }
     .chat-msg.user { text-align: right; }
     .chat-msg .msg-bubble {
-      display: inline-block; padding: var(--p-space-2) var(--p-space-3);
+      display: inline-block; padding: 0.625rem var(--p-space-3);
       border-radius: 12px; max-width: 80%; text-align: left;
-      font-size: 0.875rem; line-height: 1.5;
+      font-size: 0.875rem; line-height: 1.55;
     }
     .chat-msg.user .msg-bubble {
-      background: var(--p-color-primary); color: white;
+      background: var(--purple);
+      color: white;
     }
     .chat-msg.ai .msg-bubble {
-      background: var(--p-color-bg-surface); border: 1px solid var(--p-color-border);
+      background: var(--bg-card-alt);
+      border: 1px solid var(--p-color-border);
+      color: var(--p-color-text);
     }
     .chat-input-row {
       display: flex; gap: var(--p-space-2);
     }
     .chat-input {
       flex: 1; padding: var(--p-space-2) var(--p-space-3);
-      border: 1px solid var(--p-color-border); border-radius: var(--p-radius);
+      border: 1px solid var(--p-color-border); border-radius: 0.5rem;
       font-size: 0.875rem; font-family: var(--p-font);
+      background: var(--bg-input); color: var(--p-color-text);
     }
+    .chat-input:focus { outline: none; border-color: rgba(0,245,160,0.35); }
 
     /* Audit results */
     .audit-grid {
@@ -383,86 +505,110 @@ function appStyles() {
     }
     .audit-page-card {
       border: 1px solid var(--p-color-border); border-radius: var(--p-radius);
-      padding: var(--p-space-3); background: var(--p-color-bg-surface);
+      padding: var(--p-space-3); background: var(--bg-card-alt);
     }
     .audit-page-card h4 {
       font-size: 0.8125rem; margin-bottom: var(--p-space-2);
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      color: var(--p-color-text);
     }
     .issue-tag {
       display: inline-block; font-size: 0.6875rem; padding: 2px 6px;
       border-radius: 4px; margin: 2px; font-weight: 500;
     }
-    .issue-critical { background: #fce4e4; color: var(--p-color-critical); }
-    .issue-warning { background: #fef3cd; color: var(--p-color-warning); }
-    .issue-info { background: #e8f5e9; color: var(--p-color-success); }
+    .issue-critical { background: rgba(236,72,153,0.12); color: var(--pink); border: 1px solid rgba(236,72,153,0.2); }
+    .issue-warning  { background: rgba(255,215,0,0.1);  color: var(--gold); border: 1px solid rgba(255,215,0,0.2); }
+    .issue-info     { background: rgba(0,245,160,0.08); color: var(--green); border: 1px solid rgba(0,245,160,0.15); }
 
     /* PageSpeed */
     .cwv-grid {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
       gap: var(--p-space-3); margin-top: var(--p-space-3);
     }
     .cwv-metric {
       text-align: center; padding: var(--p-space-3);
-      border-radius: var(--p-radius); background: var(--p-color-bg);
+      border-radius: var(--p-radius); background: var(--bg-card-alt);
+      border: 1px solid var(--p-color-border);
     }
-    .cwv-value { font-size: 1.5rem; font-weight: 700; }
-    .cwv-label { font-size: 0.75rem; color: var(--p-color-text-subdued); margin-top: 4px; }
+    .cwv-value { font-size: 1.5rem; font-weight: 800; }
+    .cwv-label { font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--p-color-text-subdued); margin-top: 4px; }
 
     /* Rewrites */
     .rewrite-card {
       border: 1px solid var(--p-color-border); border-radius: var(--p-radius);
       padding: var(--p-space-4); margin-bottom: var(--p-space-3);
+      background: var(--bg-card-alt);
     }
     .rewrite-diff { display: grid; grid-template-columns: 1fr 1fr; gap: var(--p-space-3); margin: var(--p-space-3) 0; }
     .diff-before, .diff-after {
-      padding: var(--p-space-2); border-radius: var(--p-radius); font-size: 0.8125rem;
+      padding: var(--p-space-3); border-radius: 0.5rem; font-size: 0.8125rem;
     }
-    .diff-before { background: #fce4e4; }
-    .diff-after { background: #e8f5e9; }
+    .diff-before { background: rgba(236,72,153,0.08); border: 1px solid rgba(236,72,153,0.15); color: #f0a0c0; }
+    .diff-after  { background: rgba(0,245,160,0.08); border: 1px solid rgba(0,245,160,0.15); color: var(--green); }
     .rewrite-actions { display: flex; gap: var(--p-space-2); }
 
     /* Schema */
     .schema-output {
-      background: #1e1e1e; color: #d4d4d4; padding: var(--p-space-4);
-      border-radius: var(--p-radius); font-family: 'Consolas', 'Monaco', monospace;
+      background: var(--bg-input); color: #a0c8a0; padding: var(--p-space-4);
+      border-radius: var(--p-radius); border: 1px solid var(--p-color-border);
+      font-family: 'Consolas', 'Monaco', monospace;
       font-size: 0.8125rem; overflow-x: auto; white-space: pre-wrap;
       max-height: 400px; overflow-y: auto;
     }
 
     /* Impact / Lifecycle */
     .impact-grid {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
       gap: var(--p-space-3); margin-bottom: var(--p-space-4);
     }
     .impact-metric {
       text-align: center; padding: var(--p-space-4);
-      background: var(--p-color-bg-surface); border: 1px solid var(--p-color-border);
+      background: var(--bg-card-alt); border: 1px solid var(--p-color-border);
       border-radius: var(--p-radius);
     }
     .impact-metric .metric-value {
-      font-size: 1.75rem; font-weight: 700; color: var(--p-color-primary);
+      font-size: 1.75rem; font-weight: 800; color: var(--green);
     }
     .impact-metric .metric-label {
-      font-size: 0.75rem; color: var(--p-color-text-subdued); margin-top: 4px;
+      font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.06em;
+      color: var(--p-color-text-subdued); margin-top: 4px;
     }
 
-    /* Recommendation cards (lifecycle) */
+    /* Recommendation cards */
     .rec-card {
       border: 1px solid var(--p-color-border); border-radius: var(--p-radius);
       padding: var(--p-space-3); margin-bottom: var(--p-space-2);
       display: flex; justify-content: space-between; align-items: center;
+      background: var(--bg-card-alt);
     }
+    .rec-card:hover { border-color: rgba(0,245,160,0.2); }
     .rec-card .rec-info { flex: 1; }
+    .rec-card .rec-info strong { color: var(--p-color-text); }
     .rec-card .rec-actions { display: flex; gap: var(--p-space-2); }
     .status-badge {
-      font-size: 0.6875rem; font-weight: 600; padding: 2px 8px;
+      font-size: 0.625rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.05em; padding: 2px 8px;
       border-radius: 10px; display: inline-block; margin-left: var(--p-space-2);
     }
-    .status-active { background: #e3f2fd; color: #1565c0; }
-    .status-in-progress { background: #fff3e0; color: #e65100; }
-    .status-completed { background: #e8f5e9; color: #2e7d32; }
-    .status-dismissed { background: #f5f5f5; color: #757575; }
+    .status-active      { background: rgba(0,180,255,0.12); color: var(--cyan); }
+    .status-in-progress { background: rgba(255,215,0,0.12); color: var(--gold); }
+    .status-completed   { background: rgba(0,245,160,0.1); color: var(--green); }
+    .status-dismissed   { background: rgba(255,255,255,0.06); color: var(--p-color-text-subdued); }
+
+    /* Improvement loop highlight box */
+    .improvement-loop-banner {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--p-space-3);
+      padding: var(--p-space-4);
+      border-radius: var(--p-radius);
+      background: linear-gradient(135deg, rgba(124,58,237,0.12) 0%, rgba(0,245,160,0.06) 100%);
+      border: 1px solid rgba(124,58,237,0.25);
+      margin-bottom: var(--p-space-4);
+      font-size: 0.875rem;
+    }
+    .improvement-loop-banner .loop-icon { font-size: 1.5rem; flex-shrink: 0; }
+    .improvement-loop-banner strong { color: var(--green); }
 
     /* Tab bar for sub-navigation */
     .tab-bar {
@@ -473,8 +619,32 @@ function appStyles() {
       padding: var(--p-space-2) var(--p-space-3); border: none;
       background: none; cursor: pointer; font-size: 0.8125rem;
       color: var(--p-color-text-subdued); border-bottom: 2px solid transparent;
+      font-family: var(--p-font);
     }
-    .tab-btn.active { color: var(--p-color-primary); border-bottom-color: var(--p-color-primary); }
+    .tab-btn.active { color: var(--green); border-bottom-color: var(--green); }
+
+    /* Section header for pages */
+    .page-header {
+      margin-bottom: var(--p-space-5);
+    }
+    .page-header h2 {
+      font-size: 1.375rem; font-weight: 800; color: var(--p-color-text);
+      letter-spacing: -0.02em;
+    }
+    .page-header p {
+      font-size: 0.875rem; color: var(--p-color-text-subdued); margin-top: 4px;
+    }
+
+    /* Verdict chips on improvement history */
+    .verdict-positive { color: var(--green); font-weight: 600; }
+    .verdict-negative { color: var(--pink); font-weight: 600; }
+    .verdict-pending  { color: var(--p-color-text-subdued); }
+
+    /* Scrollbars */
+    * { scrollbar-width: thin; scrollbar-color: rgba(124,58,237,0.4) transparent; }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(124,58,237,0.4); border-radius: 3px; }
   `;
 }
 
@@ -591,120 +761,251 @@ function appScript(shop) {
     }
 
     function renderDashboard(d) {
-      const hs = d.healthScore || { score: 0, grade: 'N/A' };
-      const staleNote = d.dataStale ? '<p style="font-size:0.75rem;color:var(--p-color-warning)">Data is refreshing in the background...</p>'
-        : d.extraction && d.extraction.status === 'running' ? '<p style="font-size:0.75rem;color:var(--p-color-warning)">Extraction in progress...</p>'
+      const hs = d.healthScore || { score: 0, grade: 'F' };
+      const staleNote = d.dataStale
+        ? '<span style="font-size:0.75rem;color:var(--gold);margin-left:0.5rem">⟳ refreshing…</span>'
+        : d.extraction && d.extraction.status === 'running'
+        ? '<span style="font-size:0.75rem;color:var(--gold);margin-left:0.5rem">⟳ extracting…</span>'
         : '';
 
       let html = '';
 
-      // Trial lifecycle banner
+      // Banners
       html += renderTrialBanner(d.billing);
-
-      // Review prompt banner (shown after enough usage)
       html += renderReviewBanner(d);
 
-      html += '<div class="grid-2">';
-
-      // Health score card
-      html += '<div class="card">';
-      html += '<div class="card-title">SEO Health Score</div>';
-      html += '<div class="health-score">';
-      html += '<div class="score-circle grade-' + hs.grade + '">' + hs.score + '</div>';
-      html += '<div><div style="font-size:1.5rem;font-weight:700">Grade ' + hs.grade + '</div>';
-      html += staleNote + '</div></div>';
-      // Value context — explains why this matters beyond Shopify Analytics
-      const scoreCtx = hs.score >= 80
-        ? 'Your store is well-optimized for Google. Keep monitoring to maintain your rankings.'
-        : hs.score >= 50
-        ? 'Google may be missing some of your products. Every point higher = more organic traffic Shopify Analytics can\\'t generate on its own.'
-        : 'Your store has significant SEO gaps. Fixing these could unlock the 53% of traffic that comes from Google search.';
-      html += '<div style="font-size:0.8125rem;color:var(--p-color-text-subdued);margin-top:0.5rem;line-height:1.4">' + scoreCtx + '</div>';
+      // Page header
+      html += '<div class="page-header">';
+      html += '<h2>SEO Dashboard' + staleNote + '</h2>';
+      const lastSync = d.lastSync ? '<span>Last synced ' + relativeTime(d.lastSync) + '</span>' : '';
+      const gscBtn = d.gscConnected ? '' : '<button class="btn btn-outline" style="font-size:0.75rem;padding:4px 12px" onclick="navigateTo(\\'settings\\')">Connect GSC</button>';
+      html += '<div style="display:flex;align-items:center;gap:var(--p-space-3);margin-top:4px;font-size:0.8125rem;color:var(--p-color-text-subdued)">' + lastSync + gscBtn + '</div>';
       html += '</div>';
 
-      // Quick stats card
-      html += '<div class="card">';
-      html += '<div class="card-title">Trends</div>';
+      // ── KPI ROW ──────────────────────────────────────────────────
+      html += '<div class="kpi-row">';
+
+      // Health score KPI
+      const scoreColor = hs.grade === 'A' ? 'var(--green)' : hs.grade === 'B' ? '#00d984' : hs.grade === 'C' ? 'var(--gold)' : hs.grade === 'D' ? '#FF8C00' : 'var(--pink)';
+      html += '<div class="kpi-card">';
+      html += '<div class="kpi-card-accent" style="background:' + scoreColor + '"></div>';
+      html += '<div class="kpi-label">Health Score</div>';
+      html += '<div class="kpi-value" style="color:' + scoreColor + '">' + hs.score + '</div>';
+      html += '<div class="kpi-delta kpi-delta-neu">Grade ' + hs.grade + '</div>';
+      html += '</div>';
+
       if (d.trends && d.trends.clicks !== null) {
-        html += '<div class="trend-grid">';
-        html += renderTrendCard('Clicks', d.trends.clicks, d.trends.clicksHistory);
-        html += renderTrendCard('Impressions', d.trends.impressions, d.trends.impressionsHistory);
+        // Clicks KPI
+        html += '<div class="kpi-card">';
+        html += '<div class="kpi-card-accent" style="background:var(--green)"></div>';
+        html += '<div class="kpi-label">Organic Clicks</div>';
+        html += '<div class="kpi-value">' + fmtNum(d.trends.clicks) + '</div>';
+        html += renderKpiDelta(d.trends.clicksDelta) + '</div>';
+
+        // Impressions KPI
+        html += '<div class="kpi-card">';
+        html += '<div class="kpi-card-accent" style="background:var(--purple)"></div>';
+        html += '<div class="kpi-label">Impressions</div>';
+        html += '<div class="kpi-value">' + fmtNum(d.trends.impressions) + '</div>';
+        html += renderKpiDelta(d.trends.impressionsDelta) + '</div>';
+
+        // Avg Position KPI (lower = better)
         if (d.trends.position !== null) {
-          html += renderTrendCard('Avg Position', d.trends.position, d.trends.positionHistory, true);
+          html += '<div class="kpi-card">';
+          html += '<div class="kpi-card-accent" style="background:var(--cyan)"></div>';
+          html += '<div class="kpi-label">Avg Position</div>';
+          html += '<div class="kpi-value">' + (d.trends.position ? d.trends.position.toFixed(1) : '—') + '</div>';
+          html += renderKpiDelta(d.trends.positionDelta, true) + '</div>';
+        }
+      } else {
+        html += '<div class="kpi-card" style="grid-column:span 3">';
+        html += '<div class="kpi-card-accent" style="background:var(--green)"></div>';
+        html += '<div style="color:var(--p-color-text-subdued);font-size:0.875rem">Connect Google Search Console to see organic clicks, impressions, and real keyword rankings.</div>';
+        html += '<button class="btn btn-primary" style="margin-top:var(--p-space-3);font-size:0.8125rem" onclick="navigateTo(\\'settings\\')">Connect GSC →</button>';
+        html += '</div>';
+      }
+
+      // Issues KPI
+      const issueCount = (d.opportunities || []).filter(o => o.priority === 'high').length;
+      html += '<div class="kpi-card">';
+      html += '<div class="kpi-card-accent" style="background:var(--pink)"></div>';
+      html += '<div class="kpi-label">Critical Issues</div>';
+      html += '<div class="kpi-value" style="color:' + (issueCount > 0 ? 'var(--pink)' : 'var(--green)') + '">' + issueCount + '</div>';
+      html += '<div class="kpi-delta ' + (issueCount > 0 ? 'kpi-delta-down' : 'kpi-delta-up') + '">' + (issueCount > 0 ? 'Need attention' : 'All clear') + '</div>';
+      html += '</div>';
+
+      html += '</div>'; // end .kpi-row
+
+      // ── MAIN CONTENT ROW ────────────────────────────────────────
+      const hasTrends = d.trends && d.trends.clicksHistory && d.trends.clicksHistory.length > 1;
+      if (hasTrends) {
+        html += '<div class="grid-2">';
+
+        // Traffic mini-chart + top pages
+        html += '<div class="card" style="grid-column:1/2">';
+        html += '<div class="card-title">28-Day Traffic Trend</div>';
+        html += renderSparkChart(d.trends.clicksHistory, d.trends.impressionsHistory);
+        html += '</div>';
+
+        // Top opportunities in right col summary
+        html += '<div class="card" style="grid-column:2/3">';
+        html += '<div class="card-title">Top Opportunities</div>';
+        if (d.opportunities && d.opportunities.length > 0) {
+          html += '<ul class="opp-list">';
+          d.opportunities.slice(0, ${PAGINATION.DASHBOARD_TOP_OPPORTUNITIES}).forEach(o => {
+            html += '<li class="opp-item">';
+            html += '<span class="opp-badge priority-' + o.priority + '">' + o.priority + '</span>';
+            html += '<div><div style="font-size:0.875rem;font-weight:600;color:var(--p-color-text)">' + escHtml(o.title) + '</div>';
+            html += '<div style="font-size:0.8125rem;color:var(--p-color-text-subdued);margin-top:2px">' + escHtml(o.suggestion) + '</div></div>';
+            html += '</li>';
+          });
+          html += '</ul>';
+          html += '<button class="btn btn-outline" style="margin-top:var(--p-space-3);width:100%;font-size:0.8125rem" onclick="navigateTo(\\'audit\\')">Run Full Audit →</button>';
+        } else {
+          html += '<p class="empty-state">No opportunities yet. Run an audit to discover them.</p>';
+          html += '<button class="btn btn-primary" style="margin-top:var(--p-space-2)" onclick="navigateTo(\\'audit\\')">Run SEO Audit →</button>';
         }
         html += '</div>';
-        if (d.trends.period) {
-          html += '<div style="font-size:0.6875rem;color:var(--p-color-text-subdued);margin-top:var(--p-space-2)">Period: ' + escHtml(d.trends.period) + '</div>';
-        }
-      } else if (d.gscConnected) {
-        html += '<p class="empty-state">GSC is connected. Trend data will appear after the next extraction.</p>';
-      } else {
-        html += '<p class="empty-state">Connect Google Search Console to see the traffic Shopify Analytics doesn\\'t show — clicks, impressions, and your actual Google keyword rankings.</p>';
-        html += '<button class="btn btn-outline" style="margin-top:var(--p-space-2)" onclick="navigateTo(\\'settings\\')">Connect GSC</button>';
-      }
-      html += '</div></div>';
 
-      // Opportunities
-      html += '<div class="card">';
-      html += '<div class="card-title">Top Opportunities</div>';
-      if (d.opportunities && d.opportunities.length > 0) {
-        html += '<ul class="opp-list">';
-        d.opportunities.slice(0, ${PAGINATION.DASHBOARD_TOP_OPPORTUNITIES}).forEach(o => {
-          html += '<li class="opp-item">';
-          html += '<span class="opp-badge priority-' + o.priority + '">' + o.priority + '</span>';
-          html += '<div><strong>' + escHtml(o.title) + '</strong>';
-          html += '<div style="font-size:0.8125rem;color:var(--p-color-text-subdued)">' + escHtml(o.suggestion) + '</div></div>';
-          html += '</li>';
-        });
-        html += '</ul>';
+        html += '</div>'; // end .grid-2
       } else {
-        html += '<p class="empty-state">No opportunities detected yet. Data will appear after first extraction.</p>';
-      }
-      html += '</div>';
-
-      // AI Recommendations with lifecycle actions (Growth+ only)
-      if (d.aiRecommendations && d.aiRecommendations.length > 0) {
+        // No trend data — show single-column opportunities
         html += '<div class="card">';
-        html += '<div class="card-title">AI Recommendations</div>';
-        d.aiRecommendations.slice(0, 8).forEach(rec => {
-          const status = rec.status || 'active';
-          const statusClass = 'status-' + status.replace(' ', '-');
-          html += '<div class="rec-card">';
-          html += '<div class="rec-info">';
-          html += '<strong>' + escHtml(rec.title) + '</strong>';
-          html += '<span class="status-badge ' + statusClass + '">' + status + '</span>';
-          html += '<div style="font-size:0.8125rem;color:var(--p-color-text-subdued);margin-top:4px">';
-          html += escHtml(rec.category || '') + ' • ' + escHtml(rec.priority || 'medium') + ' priority';
-          html += '</div></div>';
-          if (status === 'active' || !status) {
+        html += '<div class="card-title">Top Opportunities</div>';
+        if (d.opportunities && d.opportunities.length > 0) {
+          html += '<ul class="opp-list">';
+          d.opportunities.slice(0, ${PAGINATION.DASHBOARD_TOP_OPPORTUNITIES}).forEach(o => {
+            html += '<li class="opp-item">';
+            html += '<span class="opp-badge priority-' + o.priority + '">' + o.priority + '</span>';
+            html += '<div><div style="font-size:0.875rem;font-weight:600">' + escHtml(o.title) + '</div>';
+            html += '<div style="font-size:0.8125rem;color:var(--p-color-text-subdued);margin-top:2px">' + escHtml(o.suggestion) + '</div></div>';
+            html += '</li>';
+          });
+          html += '</ul>';
+        } else {
+          html += '<p class="empty-state">No opportunities detected yet. Data will appear after first extraction.</p>';
+        }
+        html += '</div>';
+      }
+
+      // ── IMPROVEMENT LOOP BANNER ─────────────────────────────────
+      const completedImprovements = (d.aiRecommendations || []).filter(r => r.status === 'completed').length;
+      if (completedImprovements > 0) {
+        html += '<div class="improvement-loop-banner">';
+        html += '<div class="loop-icon">📈</div>';
+        html += '<div><strong>' + completedImprovements + ' improvement' + (completedImprovements > 1 ? 's' : '') + ' completed</strong> — ';
+        html += 'SHOPIFI SEO measures whether your changes actually moved rankings. ';
+        html += '<a href="#" onclick="navigateTo(\\'improvements\\');return false" style="color:var(--cyan)">View impact →</a></div>';
+        html += '</div>';
+      }
+
+      // ── AI RECOMMENDATIONS ──────────────────────────────────────
+      if (d.aiRecommendations && d.aiRecommendations.length > 0) {
+        const activeRecs = d.aiRecommendations.filter(r => r.status === 'active' || !r.status);
+        if (activeRecs.length > 0) {
+          html += '<div class="card">';
+          html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--p-space-3)">';
+          html += '<div class="card-title" style="margin-bottom:0">AI Recommendations</div>';
+          html += '<button class="btn btn-outline" style="font-size:0.75rem;padding:4px 10px" onclick="navigateTo(\\'improvements\\')">View All →</button>';
+          html += '</div>';
+          activeRecs.slice(0, 5).forEach(rec => {
+            const status = rec.status || 'active';
+            const statusClass = 'status-' + status.replace(' ', '-');
+            html += '<div class="rec-card">';
+            html += '<div class="rec-info">';
+            html += '<strong>' + escHtml(rec.title) + '</strong>';
+            html += '<span class="status-badge ' + statusClass + '">' + status + '</span>';
+            html += '<div style="font-size:0.8125rem;color:var(--p-color-text-subdued);margin-top:4px">';
+            html += escHtml(rec.category || '') + (rec.category ? ' · ' : '') + escHtml(rec.priority || 'medium') + ' priority';
+            html += '</div></div>';
             html += '<div class="rec-actions">';
             html += '<button class="btn btn-primary" style="font-size:0.75rem;padding:4px 10px" onclick="recAction(\\'' + escHtml(rec.id) + '\\', \\'start\\')">Start</button>';
-            html += '<button class="btn btn-outline" style="font-size:0.75rem;padding:4px 10px" onclick="recAction(\\'' + escHtml(rec.id) + '\\', \\'dismiss\\')">Dismiss</button>';
-            html += '</div>';
-          } else if (status === 'in-progress') {
-            html += '<div class="rec-actions">';
-            html += '<button class="btn btn-primary" style="font-size:0.75rem;padding:4px 10px" onclick="recAction(\\'' + escHtml(rec.id) + '\\', \\'complete\\')">Complete</button>';
-            html += '</div>';
-          }
+            html += '<button class="btn btn-outline" style="font-size:0.75rem;padding:4px 10px" onclick="recAction(\\'' + escHtml(rec.id) + '\\', \\'dismiss\\')">Skip</button>';
+            html += '</div></div>';
+          });
           html += '</div>';
-        });
-        html += '</div>';
+        }
       } else if (d.aiRecommendations === null) {
         html += renderUpgradePrompt('AI Recommendations', 'growth');
       }
 
-      // Quick action buttons
-      html += '<div class="card" style="text-align:center">';
-      html += '<div class="card-title">Quick Actions</div>';
-      html += '<div style="display:flex;gap:var(--p-space-3);flex-wrap:wrap;justify-content:center">';
+      // ── QUICK ACTIONS ROW ───────────────────────────────────────
+      html += '<div style="display:flex;gap:var(--p-space-2);flex-wrap:wrap;margin-bottom:var(--p-space-4)">';
       html += '<button class="btn btn-primary" onclick="navigateTo(\\'audit\\')">Run SEO Audit</button>';
       html += '<button class="btn btn-outline" onclick="navigateTo(\\'pagespeed\\')">Test PageSpeed</button>';
       html += '<button class="btn btn-outline" onclick="navigateTo(\\'ai-chat\\')">Ask AI</button>';
       html += '<button class="btn btn-outline" onclick="navigateTo(\\'rewrites\\')">AI Rewrites</button>';
-      html += '<button class="btn btn-outline" onclick="navigateTo(\\'schema\\')">Generate Schema</button>';
-      html += '</div></div>';
+      html += '<button class="btn btn-outline" onclick="navigateTo(\\'schema\\')">Schema Markup</button>';
+      html += '</div>';
 
       return html;
+    }
+
+    // Render a tiny SVG sparkline chart for clicks + impressions history
+    function renderSparkChart(clicksHistory, impressionsHistory) {
+      if (!clicksHistory || clicksHistory.length < 2) return '';
+      const W = 360, H = 100;
+      const maxC = Math.max(...clicksHistory, 1);
+      const maxI = Math.max(...impressionsHistory || [], 1);
+      const n = clicksHistory.length;
+      const px = (i) => Math.round((i / (n - 1)) * W);
+      const pyC = (v) => Math.round(H - (v / maxC) * H * 0.9 - 5);
+      const pyI = (v) => Math.round(H - (v / maxI) * H * 0.9 - 5);
+      const cPts = clicksHistory.map((v, i) => px(i) + ',' + pyC(v)).join(' ');
+      const iPts = (impressionsHistory || []).map((v, i) => px(i) + ',' + pyI(v)).join(' ');
+      const fillC = 'M0,' + H + ' L' + clicksHistory.map((v, i) => px(i) + ',' + pyC(v)).join(' L') + ' L' + W + ',' + H + ' Z';
+      const fillI = 'M0,' + H + ' L' + (impressionsHistory || []).map((v, i) => px(i) + ',' + pyI(v)).join(' L') + ' L' + W + ',' + H + ' Z';
+
+      let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100px;display:block">';
+      svg += '<defs>';
+      svg += '<linearGradient id="gc" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#00F5A0" stop-opacity="0.25"/><stop offset="100%" stop-color="#00F5A0" stop-opacity="0"/></linearGradient>';
+      svg += '<linearGradient id="gi" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#7C3AED" stop-opacity="0.2"/><stop offset="100%" stop-color="#7C3AED" stop-opacity="0"/></linearGradient>';
+      svg += '</defs>';
+      if (impressionsHistory && impressionsHistory.length > 1) {
+        svg += '<path d="' + fillI + '" fill="url(#gi)"/>';
+        svg += '<polyline points="' + iPts + '" stroke="#7C3AED" stroke-width="1.5" fill="none" stroke-linejoin="round"/>';
+      }
+      svg += '<path d="' + fillC + '" fill="url(#gc)"/>';
+      svg += '<polyline points="' + cPts + '" stroke="#00F5A0" stroke-width="2" fill="none" stroke-linejoin="round"/>';
+      svg += '</svg>';
+
+      let legend = '<div style="display:flex;gap:var(--p-space-4);margin-top:var(--p-space-2);font-size:0.75rem">';
+      legend += '<span style="display:flex;align-items:center;gap:6px"><span style="display:inline-block;width:12px;height:2px;background:var(--green);border-radius:1px"></span>Clicks</span>';
+      if (impressionsHistory && impressionsHistory.length > 1) {
+        legend += '<span style="display:flex;align-items:center;gap:6px"><span style="display:inline-block;width:12px;height:2px;background:var(--purple);border-radius:1px"></span>Impressions</span>';
+      }
+      legend += '</div>';
+      return svg + legend;
+    }
+
+    // Format large numbers compactly
+    function fmtNum(n) {
+      if (n === null || n === undefined) return '—';
+      if (n >= 1000000) return (n / 1000000).toFixed(1) + 'M';
+      if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
+      return String(n);
+    }
+
+    // Relative time helper
+    function relativeTime(iso) {
+      if (!iso) return '';
+      const diff = Date.now() - new Date(iso).getTime();
+      const mins = Math.floor(diff / 60000);
+      if (mins < 2) return 'just now';
+      if (mins < 60) return mins + 'm ago';
+      const hrs = Math.floor(mins / 60);
+      if (hrs < 24) return hrs + 'h ago';
+      return Math.floor(hrs / 24) + 'd ago';
+    }
+
+    // KPI delta badge
+    function renderKpiDelta(delta, lowerBetter) {
+      if (delta === null || delta === undefined) return '<div class="kpi-delta kpi-delta-neu">—</div>';
+      const isPositive = lowerBetter ? delta < 0 : delta > 0;
+      const cls = isPositive ? 'kpi-delta-up' : (delta === 0 ? 'kpi-delta-neu' : 'kpi-delta-down');
+      const arrow = delta > 0 ? '↑' : delta < 0 ? '↓' : '';
+      const pct = (Math.abs(delta) * 100).toFixed(1) + '%';
+      return '<div class="kpi-delta ' + cls + '">' + arrow + ' ' + pct + '</div>';
     }
 
     /* ── Trial lifecycle banner ──────────────── */
@@ -809,33 +1110,34 @@ function appScript(shop) {
     }
 
     function renderProducts(d) {
+      let html = '';
+      html += '<div class="page-header"><h2>Products</h2><p>SEO score for every product in your catalog.</p></div>';
+
       if (!d.products || d.products.length === 0) {
-        return '<div class="card empty-state">No product data yet. Trigger an extraction from Settings.</div>';
+        return html + '<div class="card empty-state">No product data yet. Trigger an extraction from Settings.</div>';
       }
-      let html = '<div class="card">';
-      html += '<div class="card-title">Product SEO Scores</div>';
+      html += '<div class="card">';
       html += '<table class="product-table"><thead><tr>';
-      html += '<th>Product</th><th>SEO Score</th><th>Title</th><th>Description</th><th>Images</th>';
+      html += '<th>Product</th><th>SEO Score</th><th>Title Len</th><th>Desc Len</th><th>Alt Text</th>';
       html += '</tr></thead><tbody>';
 
       d.products.forEach(p => {
-        const color = p.score >= ${UI.SCORE_GOOD} ? 'var(--p-color-success)' : p.score >= ${UI.SCORE_OK} ? 'var(--p-color-warning)' : 'var(--p-color-critical)';
+        const color = p.score >= ${UI.SCORE_GOOD} ? 'var(--green)' : p.score >= ${UI.SCORE_OK} ? 'var(--gold)' : 'var(--pink)';
         html += '<tr>';
-        html += '<td><strong>' + escHtml(p.title) + '</strong></td>';
-        html += '<td><span class="score-bar"><span class="score-fill" style="width:' + p.score + '%;background:' + color + '"></span></span> ' + p.score + '</td>';
-        html += '<td>' + (p.seo.titleLength > 0 ? p.seo.titleLength + ' chars' : '<span style="color:var(--p-color-critical)">Missing</span>') + '</td>';
-        html += '<td>' + (p.seo.descriptionLength > 0 ? p.seo.descriptionLength + ' chars' : '<span style="color:var(--p-color-critical)">Missing</span>') + '</td>';
-        html += '<td>' + (p.seo.imageAltMissing > 0 ? '<span style="color:var(--p-color-warning)">' + p.seo.imageAltMissing + ' missing alt</span>' : '✓') + '</td>';
+        html += '<td><strong style="color:var(--p-color-text)">' + escHtml(p.title) + '</strong></td>';
+        html += '<td><span class="score-bar"><span class="score-fill" style="width:' + p.score + '%;background:' + color + '"></span></span> <span style="color:' + color + ';font-weight:600">' + p.score + '</span></td>';
+        html += '<td>' + (p.seo.titleLength > 0 ? p.seo.titleLength + ' ch' : '<span style="color:var(--pink)">Missing</span>') + '</td>';
+        html += '<td>' + (p.seo.descriptionLength > 0 ? p.seo.descriptionLength + ' ch' : '<span style="color:var(--pink)">Missing</span>') + '</td>';
+        html += '<td>' + (p.seo.imageAltMissing > 0 ? '<span style="color:var(--gold)">' + p.seo.imageAltMissing + ' missing</span>' : '<span style="color:var(--green)">✓</span>') + '</td>';
         html += '</tr>';
       });
       html += '</tbody></table>';
 
-      // Pagination
       if (d.pagination.totalPages > 1) {
         html += '<div class="pagination">';
         for (let i = 1; i <= d.pagination.totalPages; i++) {
           const cls = i === d.pagination.page ? 'btn btn-primary' : 'btn btn-outline';
-          html += '<button class="' + cls + '" onclick="loadProducts(' + i + ')">' + i + '</button>';
+          html += '<button class="' + cls + '" style="font-size:0.8125rem;padding:4px 12px" onclick="loadProducts(' + i + ')">' + i + '</button>';
         }
         html += '</div>';
       }
@@ -860,22 +1162,76 @@ function appScript(shop) {
     }
 
     function renderImprovements(d) {
-      if (!d.improvements || d.improvements.length === 0) {
-        return '<div class="card empty-state">No improvements recorded yet. Changes will appear as you optimize your store.</div>';
+      let html = '';
+
+      html += '<div class="page-header">';
+      html += '<h2>Improvement Loop</h2>';
+      html += '<p>Every SEO change you make is tracked. SHOPIFI SEO measures whether it actually moved your Google rankings.</p>';
+      html += '</div>';
+
+      // Impact summary row
+      const imps = d.improvements || [];
+      const total = imps.length;
+      const positive = imps.filter(i => i.verdict === 'positive').length;
+      const pending = imps.filter(i => !i.verdict || i.verdict === 'pending').length;
+      const negative = imps.filter(i => i.verdict === 'negative').length;
+
+      html += '<div class="impact-grid">';
+      html += '<div class="impact-metric"><div class="metric-value" style="color:var(--p-color-text)">' + total + '</div><div class="metric-label">Total Changes</div></div>';
+      html += '<div class="impact-metric"><div class="metric-value" style="color:var(--green)">' + positive + '</div><div class="metric-label">Improved Rankings</div></div>';
+      html += '<div class="impact-metric"><div class="metric-value" style="color:var(--gold)">' + pending + '</div><div class="metric-label">Measuring</div></div>';
+      html += '<div class="impact-metric"><div class="metric-value" style="color:var(--pink)">' + negative + '</div><div class="metric-label">Negative Results</div></div>';
+      html += '</div>';
+
+      if (total === 0) {
+        html += '<div class="card">';
+        html += '<div style="text-align:center;padding:2rem">';
+        html += '<div style="font-size:2.5rem;margin-bottom:1rem">📈</div>';
+        html += '<div style="font-size:1.125rem;font-weight:700;margin-bottom:0.5rem;color:var(--p-color-text)">Start Your Improvement Loop</div>';
+        html += '<div style="font-size:0.875rem;color:var(--p-color-text-subdued);max-width:400px;margin:0 auto 1.5rem">Apply an AI recommendation and SHOPIFI SEO will track whether your rankings improved, held, or dropped over the following 14 days.</div>';
+        html += '<button class="btn btn-primary" onclick="navigateTo(\\'ai-chat\\')">Get AI Recommendations →</button>';
+        html += '</div></div>';
+        return html;
       }
-      let html = '<div class="card"><div class="card-title">Improvement History</div>';
-      d.improvements.forEach(imp => {
+
+      html += '<div class="card">';
+      html += '<div class="card-title">Change History</div>';
+
+      imps.forEach(imp => {
         const verdict = imp.verdict || 'pending';
-        const vColor = verdict === 'positive' ? 'var(--p-color-success)'
-          : verdict === 'negative' ? 'var(--p-color-critical)' : 'var(--p-color-text-subdued)';
-        html += '<div class="opp-item" style="display:block;padding:var(--p-space-3) 0">';
-        html += '<div style="display:flex;justify-content:space-between;align-items:center">';
-        html += '<strong>' + escHtml(imp.url || imp.entityType || 'Change') + '</strong>';
-        html += '<span style="color:' + vColor + ';font-weight:600">' + verdict + '</span>';
+        const vcls = verdict === 'positive' ? 'verdict-positive' : verdict === 'negative' ? 'verdict-negative' : 'verdict-pending';
+        const verdictIcon = verdict === 'positive' ? '↑' : verdict === 'negative' ? '↓' : '•';
+        const verdictLabel = verdict === 'positive' ? 'Ranking Up' : verdict === 'negative' ? 'Ranking Down' : 'Measuring';
+        const borderColor = verdict === 'positive' ? 'var(--green)' : verdict === 'negative' ? 'var(--pink)' : 'rgba(255,255,255,0.06)';
+
+        html += '<div style="border-left:3px solid ' + borderColor + ';padding:var(--p-space-3) var(--p-space-3) var(--p-space-3) var(--p-space-4);margin-bottom:var(--p-space-3);background:var(--bg-card-alt);border-radius:0 0.5rem 0.5rem 0">';
+        html += '<div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:var(--p-space-2)">';
+        html += '<div>';
+        html += '<div style="font-size:0.875rem;font-weight:600;color:var(--p-color-text)">' + escHtml(imp.url || imp.entityType || 'Store Change') + '</div>';
+        if (imp.description) {
+          html += '<div style="font-size:0.8125rem;color:var(--p-color-text-subdued);margin-top:3px">' + escHtml(imp.description) + '</div>';
+        }
+        if (imp.changedAt) {
+          html += '<div style="font-size:0.75rem;color:var(--p-color-text-subdued);margin-top:4px">Applied ' + relativeTime(imp.changedAt) + '</div>';
+        }
         html += '</div>';
-        if (imp.description) html += '<div style="font-size:0.8125rem;color:var(--p-color-text-subdued)">' + escHtml(imp.description) + '</div>';
-        html += '</div>';
+        html += '<div style="display:flex;align-items:center;gap:var(--p-space-2);flex-shrink:0">';
+
+        // Before/after position if available
+        if (imp.positionBefore !== null && imp.positionBefore !== undefined && imp.positionAfter !== null && imp.positionAfter !== undefined) {
+          html += '<span style="font-size:0.75rem;color:var(--p-color-text-subdued);background:var(--bg-input);padding:3px 8px;border-radius:6px">Pos ' + imp.positionBefore.toFixed(1) + ' → ' + imp.positionAfter.toFixed(1) + '</span>';
+        }
+        if (imp.clicksBefore !== null && imp.clicksBefore !== undefined && imp.clicksAfter !== null && imp.clicksAfter !== undefined) {
+          const delta = imp.clicksAfter - imp.clicksBefore;
+          const dStr = (delta > 0 ? '+' : '') + delta;
+          const dColor = delta > 0 ? 'var(--green)' : delta < 0 ? 'var(--pink)' : 'var(--p-color-text-subdued)';
+          html += '<span style="font-size:0.75rem;color:' + dColor + ';background:var(--bg-input);padding:3px 8px;border-radius:6px">Clicks ' + dStr + '</span>';
+        }
+
+        html += '<span class="' + vcls + '" style="font-size:0.875rem;font-weight:700">' + verdictIcon + ' ' + verdictLabel + '</span>';
+        html += '</div></div></div>';
       });
+
       html += '</div>';
       return html;
     }
@@ -922,21 +1278,20 @@ function appScript(shop) {
     }
 
     function renderAudit(auditData) {
-      let html = '<div class="card">';
-      html += '<div class="card-title">Deep SEO Audit</div>';
-      html += '<p style="margin-bottom:var(--p-space-3);color:var(--p-color-text-subdued)">';
-      html += 'Crawl your store\\'s pages to discover hidden SEO issues: missing H1 tags, thin content, ';
-      html += 'no schema markup, readability problems, missing alt text, and more.</p>';
+      let html = '';
+      html += '<div class="page-header"><h2>SEO Audit</h2><p>Crawl your store to discover hidden issues — missing H1s, thin content, schema gaps, and more.</p></div>';
+      html += '<div class="card">';
+      html += '<div style="display:flex;align-items:center;gap:var(--p-space-3);flex-wrap:wrap">';
       html += '<button class="btn btn-primary" id="run-audit-btn" onclick="runAudit()">Run Full SEO Audit</button>';
       if (auditData && auditData.auditedAt) {
-        html += '<span style="margin-left:var(--p-space-3);font-size:0.75rem;color:var(--p-color-text-subdued)">Last run: ' + new Date(auditData.auditedAt).toLocaleString() + '</span>';
+        html += '<span style="font-size:0.75rem;color:var(--p-color-text-subdued)">Last run ' + relativeTime(auditData.auditedAt) + '</span>';
       }
+      html += '</div>';
       html += '<div id="audit-results">';
       if (auditData && auditData.success) {
         html += renderAuditResults(auditData);
       }
-      html += '</div>';
-      html += '</div>';
+      html += '</div></div>';
       return html;
     }
 
@@ -1020,24 +1375,21 @@ function appScript(shop) {
     }
 
     function renderPageSpeedPage(cachedData) {
-      let html = '<div class="card">';
-      html += '<div class="card-title">PageSpeed & Core Web Vitals</div>';
-      html += '<p style="margin-bottom:var(--p-space-3);color:var(--p-color-text-subdued)">';
-      html += 'Test your store\\'s page loading speed using Google PageSpeed Insights. ';
-      html += 'Core Web Vitals directly impact your SEO rankings.</p>';
-      html += '<div style="display:flex;gap:var(--p-space-2);margin-bottom:var(--p-space-3)">';
-      html += '<button class="btn btn-primary" onclick="runPageSpeedTest(\\'mobile\\')">Test Mobile</button>';
-      html += '<button class="btn btn-outline" onclick="runPageSpeedTest(\\'desktop\\')">Test Desktop</button>';
-      html += '</div>';
+      let html = '';
+      html += '<div class="page-header"><h2>PageSpeed & Core Web Vitals</h2><p>Core Web Vitals directly impact Google rankings. Mobile matters most — it\'s how Google crawls your store.</p></div>';
+      html += '<div class="card">';
+      html += '<div style="display:flex;align-items:center;gap:var(--p-space-2);flex-wrap:wrap">';
+      html += '<button class="btn btn-primary" onclick="runPageSpeedTest(\'mobile\')">📱 Test Mobile</button>';
+      html += '<button class="btn btn-outline" onclick="runPageSpeedTest(\'desktop\')">🖥 Test Desktop</button>';
       if (cachedData && cachedData.testedAt) {
-        html += '<div style="font-size:0.75rem;color:var(--p-color-text-subdued);margin-bottom:var(--p-space-3)">Last tested: ' + new Date(cachedData.testedAt).toLocaleString() + '</div>';
+        html += '<span style="font-size:0.75rem;color:var(--p-color-text-subdued)">Last tested ' + relativeTime(cachedData.testedAt) + '</span>';
       }
-      html += '<div id="psi-results">';
+      html += '</div>';
+      html += '<div id="psi-results" style="margin-top:var(--p-space-4)">';
       if (cachedData && cachedData.success) {
         html += renderPageSpeedResults(cachedData, cachedData.strategy || 'mobile');
       }
-      html += '</div>';
-      html += '</div>';
+      html += '</div></div>';
       return html;
     }
 
@@ -1063,7 +1415,7 @@ function appScript(shop) {
 
       if (data.pages && data.pages.length > 0) {
         data.pages.forEach(function(page) {
-          var scoreColor = page.score >= 90 ? 'var(--p-color-success)' : page.score >= 50 ? 'var(--p-color-warning)' : 'var(--p-color-critical)';
+          var scoreColor = page.score >= 90 ? 'var(--green)' : page.score >= 50 ? 'var(--gold)' : 'var(--pink)';
           html += '<div class="card" style="margin-bottom:var(--p-space-3)">';
           html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--p-space-3)">';
           html += '<strong style="font-size:0.8125rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">' + escHtml(page.url) + '</strong>';
@@ -1074,19 +1426,19 @@ function appScript(shop) {
           if (page.cwv) {
             html += '<div class="cwv-grid">';
             if (page.cwv.lcp != null) {
-              var lcpColor = page.cwv.lcp <= 2500 ? 'var(--p-color-success)' : page.cwv.lcp <= 4000 ? 'var(--p-color-warning)' : 'var(--p-color-critical)';
+              var lcpColor = page.cwv.lcp <= 2500 ? 'var(--green)' : page.cwv.lcp <= 4000 ? 'var(--gold)' : 'var(--pink)';
               html += '<div class="cwv-metric"><div class="cwv-value" style="color:' + lcpColor + '">' + (page.cwv.lcp / 1000).toFixed(1) + 's</div><div class="cwv-label">LCP</div></div>';
             }
             if (page.cwv.fid != null) {
-              var fidColor = page.cwv.fid <= 100 ? 'var(--p-color-success)' : page.cwv.fid <= 300 ? 'var(--p-color-warning)' : 'var(--p-color-critical)';
+              var fidColor = page.cwv.fid <= 100 ? 'var(--green)' : page.cwv.fid <= 300 ? 'var(--gold)' : 'var(--pink)';
               html += '<div class="cwv-metric"><div class="cwv-value" style="color:' + fidColor + '">' + page.cwv.fid + 'ms</div><div class="cwv-label">FID</div></div>';
             }
             if (page.cwv.cls != null) {
-              var clsColor = page.cwv.cls <= 0.1 ? 'var(--p-color-success)' : page.cwv.cls <= 0.25 ? 'var(--p-color-warning)' : 'var(--p-color-critical)';
+              var clsColor = page.cwv.cls <= 0.1 ? 'var(--green)' : page.cwv.cls <= 0.25 ? 'var(--gold)' : 'var(--pink)';
               html += '<div class="cwv-metric"><div class="cwv-value" style="color:' + clsColor + '">' + page.cwv.cls.toFixed(3) + '</div><div class="cwv-label">CLS</div></div>';
             }
             if (page.cwv.inp != null) {
-              var inpColor = page.cwv.inp <= 200 ? 'var(--p-color-success)' : page.cwv.inp <= 500 ? 'var(--p-color-warning)' : 'var(--p-color-critical)';
+              var inpColor = page.cwv.inp <= 200 ? 'var(--green)' : page.cwv.inp <= 500 ? 'var(--gold)' : 'var(--pink)';
               html += '<div class="cwv-metric"><div class="cwv-value" style="color:' + inpColor + '">' + page.cwv.inp + 'ms</div><div class="cwv-label">INP</div></div>';
             }
             html += '</div>';
@@ -1124,10 +1476,10 @@ function appScript(shop) {
     }
 
     function renderAiChatPage() {
-      let html = '<div class="card">';
-      html += '<div class="card-title">AI SEO Assistant</div>';
-      html += '<p style="margin-bottom:var(--p-space-3);color:var(--p-color-text-subdued)">';
-      html += 'Ask questions about your store\\'s SEO. The AI has access to your product data, audit results, and recommendations.</p>';
+      let html = '';
+      html += '<div class="page-header"><h2>AI SEO Assistant</h2><p>Your AI knows your store\'s actual GSC data, product catalog, and audit results — not just generic SEO advice.</p></div>';
+      html += '<div class="card">';
+      html += '<p style="margin-bottom:var(--p-space-3);font-size:0.8125rem;color:var(--p-color-text-subdued)">Try: <em style="color:var(--cyan)">"Which of my products has the best ranking potential?"</em></p>';
       html += '<div class="chat-container">';
       html += '<div class="chat-messages" id="chat-messages">';
       html += '<div class="chat-msg ai"><div class="msg-bubble">Hi! I\\'m your AI SEO assistant. Ask me anything about your store\\'s SEO — for example:<br><br>';
@@ -1195,11 +1547,9 @@ function appScript(shop) {
     }
 
     function renderRewritesPage(data) {
-      let html = '<div class="card">';
-      html += '<div class="card-title">AI Content Rewrites</div>';
-      html += '<p style="margin-bottom:var(--p-space-3);color:var(--p-color-text-subdued)">';
-      html += 'AI-powered title and meta description improvements for your products. ';
-      html += 'Review the before/after suggestions and approve or reject each one.</p>';
+      let html = '';
+      html += '<div class="page-header"><h2>AI Content Rewrites</h2><p>AI-generated title and meta description improvements. Review each and apply with one click.</p></div>';
+      html += '<div class="card">';
       html += '<button class="btn btn-primary" onclick="generateRewrites()">Generate New Rewrites</button>';
       html += '</div>';
 
@@ -1400,60 +1750,81 @@ function appScript(shop) {
     function renderSettings(s, billing) {
       let html = '';
 
+      html += '<div class="page-header">';
+      html += '<h2>Settings</h2>';
+      html += '<p>Manage your integrations and app preferences.</p>';
+      html += '</div>';
+
+      // GSC connection card — styled as integration card
+      html += '<div class="card" style="margin-bottom:var(--p-space-4)">';
+      if (s.gscConnected) {
+        html += '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--p-space-3)">';
+        html += '<div style="display:flex;align-items:center;gap:var(--p-space-3)">';
+        html += '<div style="width:44px;height:44px;background:rgba(0,245,160,0.1);border:1px solid rgba(0,245,160,0.2);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.25rem">G</div>';
+        html += '<div>';
+        html += '<div style="font-weight:700;color:var(--p-color-text)">Google Search Console</div>';
+        html += '<div style="font-size:0.8125rem;color:var(--green);margin-top:2px">✓ Connected · ' + escHtml(s.gscProperty || '') + '</div>';
+        html += '</div></div>';
+        html += '<button class="btn btn-outline" style="font-size:0.8125rem" onclick="connectGsc()">Reconnect</button>';
+        html += '</div>';
+      } else {
+        html += '<div class="card-title">Google Search Console</div>';
+        html += '<div style="display:flex;align-items:flex-start;gap:var(--p-space-4)">';
+        html += '<div style="width:44px;height:44px;background:var(--bg-card-alt);border:1px solid var(--p-color-border);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.25rem;flex-shrink:0">G</div>';
+        html += '<div style="flex:1">';
+        html += '<div style="font-weight:600;margin-bottom:4px">Connect Google Search Console</div>';
+        html += '<div style="font-size:0.8125rem;color:var(--p-color-text-subdued);margin-bottom:var(--p-space-3)">Unlock organic traffic trends, keyword rankings, and the data behind every AI recommendation. Shopify Analytics can\'t show you this.</div>';
+        html += '<button class="btn btn-primary" onclick="connectGsc()">Connect GSC →</button>';
+        html += '</div></div>';
+      }
+      html += '</div>';
+
       // Current plan card
       if (billing) {
-        const planNames = { starter: 'Starter ($29/mo)', growth: 'Growth ($79/mo)', pro: 'Pro ($149/mo)' };
+        const planNames = { starter: 'Starter', growth: 'Growth', pro: 'Pro' };
+        const planPrices = { starter: '$29/mo', growth: '$79/mo', pro: '$149/mo' };
         const planLabel = planNames[billing.planId] || billing.planId;
-        html += '<div class="card"><div class="card-title">Current Plan</div>';
+        const planPrice = planPrices[billing.planId] || '';
+        const planColor = billing.planId === 'pro' ? 'var(--gold)' : billing.planId === 'growth' ? 'var(--cyan)' : 'var(--green)';
+
+        html += '<div class="card">';
+        html += '<div class="card-title">Current Plan</div>';
         html += '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--p-space-3)">';
         html += '<div>';
-        html += '<div style="font-size:1.125rem;font-weight:600">' + escHtml(planLabel) + '</div>';
+        html += '<div style="font-size:1.25rem;font-weight:800;color:' + planColor + '">' + planLabel + ' <span style="font-size:0.875rem;font-weight:500;color:var(--p-color-text-subdued)">' + planPrice + '</span></div>';
         if (billing.inTrial && billing.trialEndsAt) {
           const daysLeft = Math.max(0, Math.ceil((new Date(billing.trialEndsAt) - new Date()) / (1000 * 60 * 60 * 24)));
-          html += '<div style="font-size:0.8125rem;color:var(--p-color-warning);margin-top:4px">Free trial: ' + daysLeft + ' days remaining · No credit card charged</div>';
+          html += '<div style="font-size:0.8125rem;color:var(--gold);margin-top:4px">Free trial: ' + daysLeft + ' days remaining</div>';
         } else if (billing.isActive) {
-          html += '<div style="font-size:0.8125rem;color:var(--p-color-success);margin-top:4px">✓ Active subscription</div>';
+          html += '<div style="font-size:0.8125rem;color:var(--green);margin-top:4px">✓ Active subscription</div>';
         }
         html += '</div>';
         html += '<div style="display:flex;gap:var(--p-space-2);align-items:center">';
-        html += '<span class="guarantee-badge">🛡️ 5-day money-back guarantee</span>';
+        html += '<span class="guarantee-badge">🛡️ 5-day refund guarantee</span>';
         if (billing.planId !== 'pro') {
-          html += '<button class="btn btn-primary" style="font-size:0.8125rem" onclick="upgradePlan(\\'pro\\')">Upgrade</button>';
+          html += '<button class="btn btn-primary" style="font-size:0.8125rem" onclick="upgradePlan(\\'pro\\')">Upgrade to Pro</button>';
         }
         html += '</div></div></div>';
       }
 
+      // App settings card
       html += '<div class="card"><div class="card-title">App Settings</div>';
-
       html += '<div class="form-group">';
-      html += '<label class="form-label">Extraction Frequency</label>';
+      html += '<label class="form-label">Data Extraction Frequency</label>';
       html += '<select class="form-select" id="set-frequency">';
-      html += '<option value="daily"' + (s.extractionFrequency === 'daily' ? ' selected' : '') + '>Daily</option>';
+      html += '<option value="daily"' + (s.extractionFrequency === 'daily' ? ' selected' : '') + '>Daily (recommended)</option>';
       html += '<option value="weekly"' + (s.extractionFrequency === 'weekly' ? ' selected' : '') + '>Weekly</option>';
       html += '</select></div>';
-
       html += '<div class="form-group"><label class="form-toggle">';
       html += '<input type="checkbox" id="set-notifications"' + (s.notificationsEnabled ? ' checked' : '') + '>';
-      html += ' Enable in-app notifications</label></div>';
-
+      html += ' &nbsp;In-app notifications</label></div>';
       html += '<div class="form-group"><label class="form-toggle">';
       html += '<input type="checkbox" id="set-auto"' + (s.autoAnalysis ? ' checked' : '') + '>';
-      html += ' Auto-analyze on content changes</label></div>';
-
+      html += ' &nbsp;Auto-analyze on content changes</label></div>';
       html += '<div style="display:flex;gap:var(--p-space-3)">';
       html += '<button class="btn btn-primary" onclick="saveSettings()">Save Settings</button>';
-      html += '<button class="btn btn-outline" onclick="triggerExtract()">Run Extraction Now</button>';
+      html += '<button class="btn btn-outline" onclick="triggerExtract()">Extract Now</button>';
       html += '</div></div>';
-
-      // GSC connection
-      html += '<div class="card"><div class="card-title">Google Search Console</div>';
-      if (s.gscConnected) {
-        html += '<p>Connected to: <strong>' + escHtml(s.gscProperty) + '</strong></p>';
-      } else {
-        html += '<p>Connect GSC to unlock traffic trends, keyword rankings, and advanced analytics.</p>';
-        html += '<button class="btn btn-primary" onclick="connectGsc()">Connect Google Search Console</button>';
-      }
-      html += '</div>';
 
       return html;
     }
@@ -1498,13 +1869,12 @@ function appScript(shop) {
 
     function renderTrendCard(label, changePercent, history, invertColor) {
       const arrow = changePercent > 0 ? '↑' : changePercent < 0 ? '↓' : '→';
-      // For position, lower is better → invert color
       const isPositive = invertColor ? changePercent < 0 : changePercent > 0;
-      const color = isPositive ? 'var(--p-color-success)' : changePercent === 0 ? 'var(--p-color-text-subdued)' : 'var(--p-color-critical)';
+      const color = isPositive ? 'var(--green)' : changePercent === 0 ? 'var(--p-color-text-subdued)' : 'var(--pink)';
 
       let sparkline = '';
       if (history && history.length >= 2) {
-        sparkline = renderSparkline(history, isPositive ? '#008060' : '#d72c0d');
+        sparkline = renderSparkline(history, isPositive ? '#00F5A0' : '#EC4899');
       }
 
       return '<div style="padding:0.5rem 0">' +
@@ -1530,7 +1900,7 @@ function appScript(shop) {
       }).join(' ');
 
       return '<svg width="' + w + '" height="' + h + '" style="flex-shrink:0">' +
-        '<polyline points="' + points + '" fill="none" stroke="' + strokeColor + '" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '<polyline points="' + points + '" fill="none" stroke="' + strokeColor + '" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"/>' +
         '</svg>';
     }
 
@@ -1542,7 +1912,7 @@ function appScript(shop) {
     function formatTrend(val) {
       if (val == null) return 'N/A';
       const arrow = val > 0 ? '↑' : val < 0 ? '↓' : '→';
-      const color = val > 0 ? 'var(--p-color-success)' : val < 0 ? 'var(--p-color-critical)' : 'inherit';
+      const color = val > 0 ? 'var(--green)' : val < 0 ? 'var(--pink)' : 'inherit';
       return '<span style="color:' + color + '">' + arrow + ' ' + Math.abs(val).toFixed(1) + '%</span>';
     }
 
