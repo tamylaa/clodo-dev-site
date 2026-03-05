@@ -673,7 +673,10 @@ export function serveAuthGatePage(request, options = {}) {
             navigated = true;
             clearInterval(interval);
             window.removeEventListener('message', oauthMsgHandler);
-            setTimeout(function() { window.location.href = '${workerUrl}/my'; }, 1500);
+            // No deliberate delay needed: the KV write already completed on the
+            // server before this postMessage was sent (the success page is the
+            // response to the completed OAuth callback). Navigate immediately.
+            window.location.href = '${workerUrl}/my';
           }
         }
         window.addEventListener('message', oauthMsgHandler);
@@ -682,6 +685,9 @@ export function serveAuthGatePage(request, options = {}) {
             navigated = true;
             clearInterval(interval);
             window.removeEventListener('message', oauthMsgHandler);
+            // popup.closed fallback: KV write happened before the success page
+            // rendered, so by the time the user closes it, propagation is done.
+            // ?_just_oauth=1 triggers the server retry loop for the rare cold-PoP case.
             window.location.href = '${workerUrl}/my?_just_oauth=1';
           }
         }, 1000);
@@ -737,7 +743,7 @@ export function serveAuthGatePage(request, options = {}) {
           if (e.data && e.data.type === 'oauth-success') {
             navigated = true; clearInterval(interval);
             window.removeEventListener('message', ga4MsgHandler);
-            setTimeout(function() { window.location.href = '${workerUrl}/my'; }, 1500);
+            window.location.href = '${workerUrl}/my';
           }
         }
         window.addEventListener('message', ga4MsgHandler);
@@ -922,7 +928,7 @@ function serveWelcomeBackPage(workerUrl, email, brand = PLATFORM_DEFAULTS) {
           if (e.data && e.data.type === 'oauth-success') {
             navigated = true; clearInterval(interval);
             window.removeEventListener('message', reconnectMsgHandler);
-            setTimeout(function() { window.location.href = '${workerUrl}/my'; }, 1500);
+            window.location.href = '${workerUrl}/my';
           }
         }
         window.addEventListener('message', reconnectMsgHandler);
