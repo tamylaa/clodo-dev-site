@@ -40,6 +40,8 @@ describe('All routes exist', () => {
     '/dashboard', '/improvements', '/products', '/patterns', '/settings',
     '/changes', '/status', '/billing', '/billing/plans', '/onboarding',
     '/connect-gsc', '/templates', '/checklist',
+    // New integration endpoints
+    '/content-audit', '/pagespeed', '/pagespeed/history', '/ai/status',
   ];
 
   const expectedPost = [

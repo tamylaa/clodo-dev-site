@@ -104,6 +104,14 @@ async function handleShopRedact(payload, shop, env) {
     'webhooks-registered',
     'uninstalled',
     'extraction-status',
+    // Added: keys created by content-audit, pagespeed, rewrites, schema, GSC, onboarding
+    'content-audit',
+    'pagespeed-data',
+    'content-rewrites',
+    'generated-schemas',
+    'gsc-tokens',
+    'recommendation-log',
+    'onboarding',
   ];
 
   // Delete all shop-scoped KV entries
@@ -111,6 +119,9 @@ async function handleShopRedact(payload, shop, env) {
     env.KV_SHOP_DATA.delete(shopKey(shop, key)).catch(() => {})
   );
   await Promise.all(deleteOps);
+
+  // Delete subscription record
+  await env.KV_SHOP_DATA.delete(`subscription:${shop}`).catch(() => {});
 
   // Delete shop session (should already be gone from uninstall, but ensure)
   await env.KV_SESSIONS.delete(`session:${shop}`).catch(() => {});

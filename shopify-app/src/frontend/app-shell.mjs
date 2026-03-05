@@ -592,7 +592,9 @@ function appScript(shop) {
 
     function renderDashboard(d) {
       const hs = d.healthScore || { score: 0, grade: 'N/A' };
-      const staleNote = d.dataStale ? '<p style="font-size:0.75rem;color:var(--p-color-warning)">Data is refreshing in the background...</p>' : '';
+      const staleNote = d.dataStale ? '<p style="font-size:0.75rem;color:var(--p-color-warning)">Data is refreshing in the background...</p>'
+        : d.extraction && d.extraction.status === 'running' ? '<p style="font-size:0.75rem;color:var(--p-color-warning)">Extraction in progress...</p>'
+        : '';
 
       let html = '';
 
@@ -631,8 +633,14 @@ function appScript(shop) {
           html += renderTrendCard('Avg Position', d.trends.position, d.trends.positionHistory, true);
         }
         html += '</div>';
+        if (d.trends.period) {
+          html += '<div style="font-size:0.6875rem;color:var(--p-color-text-subdued);margin-top:var(--p-space-2)">Period: ' + escHtml(d.trends.period) + '</div>';
+        }
+      } else if (d.gscConnected) {
+        html += '<p class="empty-state">GSC is connected. Trend data will appear after the next extraction.</p>';
       } else {
         html += '<p class="empty-state">Connect Google Search Console to see the traffic Shopify Analytics doesn\\'t show — clicks, impressions, and your actual Google keyword rankings.</p>';
+        html += '<button class="btn btn-outline" style="margin-top:var(--p-space-2)" onclick="navigateTo(\\'settings\\')">Connect GSC</button>';
       }
       html += '</div></div>';
 
@@ -897,9 +905,13 @@ function appScript(shop) {
     /* ── SEO Audit page ──────────────────────── */
     async function loadAudit() {
       try {
-        // Try to load cached audit first
-        const data = await api('/dashboard').catch(() => null);
-        document.getElementById('page-content').innerHTML = renderAudit(null);
+        // Load cached audit results from last run
+        const data = await api('/content-audit');
+        if (data && data.success && data.pages && data.pages.length > 0) {
+          document.getElementById('page-content').innerHTML = renderAudit(data);
+        } else {
+          document.getElementById('page-content').innerHTML = renderAudit(null);
+        }
       } catch (err) {
         if (err.upgradeRequired) {
           document.getElementById('page-content').innerHTML = renderUpgradePrompt('Content SEO Audit', err.requiredPlan);
@@ -916,7 +928,14 @@ function appScript(shop) {
       html += 'Crawl your store\\'s pages to discover hidden SEO issues: missing H1 tags, thin content, ';
       html += 'no schema markup, readability problems, missing alt text, and more.</p>';
       html += '<button class="btn btn-primary" id="run-audit-btn" onclick="runAudit()">Run Full SEO Audit</button>';
-      html += '<div id="audit-results"></div>';
+      if (auditData && auditData.auditedAt) {
+        html += '<span style="margin-left:var(--p-space-3);font-size:0.75rem;color:var(--p-color-text-subdued)">Last run: ' + new Date(auditData.auditedAt).toLocaleString() + '</span>';
+      }
+      html += '<div id="audit-results">';
+      if (auditData && auditData.success) {
+        html += renderAuditResults(auditData);
+      }
+      html += '</div>';
       html += '</div>';
       return html;
     }
@@ -987,10 +1006,20 @@ function appScript(shop) {
 
     /* ── PageSpeed page ──────────────────────── */
     async function loadPageSpeed() {
-      document.getElementById('page-content').innerHTML = renderPageSpeedPage();
+      try {
+        // Load cached PageSpeed results from last run
+        const data = await api('/pagespeed');
+        if (data && data.success && data.pages && data.pages.length > 0) {
+          document.getElementById('page-content').innerHTML = renderPageSpeedPage(data);
+        } else {
+          document.getElementById('page-content').innerHTML = renderPageSpeedPage(null);
+        }
+      } catch (err) {
+        document.getElementById('page-content').innerHTML = renderPageSpeedPage(null);
+      }
     }
 
-    function renderPageSpeedPage() {
+    function renderPageSpeedPage(cachedData) {
       let html = '<div class="card">';
       html += '<div class="card-title">PageSpeed & Core Web Vitals</div>';
       html += '<p style="margin-bottom:var(--p-space-3);color:var(--p-color-text-subdued)">';
@@ -1000,7 +1029,14 @@ function appScript(shop) {
       html += '<button class="btn btn-primary" onclick="runPageSpeedTest(\\'mobile\\')">Test Mobile</button>';
       html += '<button class="btn btn-outline" onclick="runPageSpeedTest(\\'desktop\\')">Test Desktop</button>';
       html += '</div>';
-      html += '<div id="psi-results"></div>';
+      if (cachedData && cachedData.testedAt) {
+        html += '<div style="font-size:0.75rem;color:var(--p-color-text-subdued);margin-bottom:var(--p-space-3)">Last tested: ' + new Date(cachedData.testedAt).toLocaleString() + '</div>';
+      }
+      html += '<div id="psi-results">';
+      if (cachedData && cachedData.success) {
+        html += renderPageSpeedResults(cachedData, cachedData.strategy || 'mobile');
+      }
+      html += '</div>';
       html += '</div>';
       return html;
     }
@@ -1067,11 +1103,22 @@ function appScript(shop) {
 
     async function loadAiChat() {
       try {
-        // Test access first
+        // Pre-flight: check AI engine availability
+        const aiStatus = await api('/ai/status');
+        if (!aiStatus.available) {
+          document.getElementById('page-content').innerHTML =
+            '<div class="card"><div class="card-title">AI SEO Assistant</div>' +
+            '<p class="empty-state">AI engine is temporarily unavailable. Please try again in a few minutes.</p>' +
+            '<p style="text-align:center;font-size:0.8125rem;color:var(--p-color-text-subdued)">' + escHtml(aiStatus.message || '') + '</p></div>';
+          return;
+        }
         document.getElementById('page-content').innerHTML = renderAiChatPage();
       } catch (err) {
         if (err.upgradeRequired) {
           document.getElementById('page-content').innerHTML = renderUpgradePrompt('AI SEO Assistant', err.requiredPlan);
+        } else {
+          // Fallback: show chat anyway — error will appear on send
+          document.getElementById('page-content').innerHTML = renderAiChatPage();
         }
       }
     }

@@ -71,6 +71,17 @@ function matchRoute(method, path) {
     // Tier 1 & 2: New capability routes
     if (path === '/content-rewrites')  return requireFeature('contentRewrites', getContentRewrites);
     if (path === '/impact')            return requireFeature('impactMeasurement', getImpact);
+    // Cached results from previous runs
+    if (path === '/content-audit')     return requireFeature('contentAudit', getCachedContentAudit);
+    if (path === '/pagespeed')         return getCachedPageSpeed;
+    if (path === '/pagespeed/history') return getPageSpeedHistory;
+    // AI engine pre-flight check
+    if (path === '/ai/status')         return getAiStatus;
+    // Cached results from previous runs
+    if (path === '/content-audit')     return requireFeature('contentAudit', getCachedContentAudit);
+    if (path === '/pagespeed')         return getCachedPageSpeed;
+    if (path === '/pagespeed/history') return getPageSpeedHistory;
+    if (path === '/ai/status')         return getAiStatus;
   }
   if (method === 'POST') {
     if (path === '/settings')               return postSettings;
@@ -118,17 +129,19 @@ async function getDashboard(request, env, ctx, auth) {
   }
 
   // Read latest analytics
-  const [analyticsRaw, shopifyRaw, improvementsRaw, patternsRaw] = await Promise.all([
+  const [analyticsRaw, shopifyRaw, improvementsRaw, patternsRaw, extractionRaw] = await Promise.all([
     env.KV_SHOP_DATA.get(shopKey(shop, 'analytics-data')),
     env.KV_SHOP_DATA.get(shopKey(shop, 'shopify-data')),
     env.KV_SHOP_DATA.get(shopKey(shop, 'improvements-index')),
     env.KV_SHOP_DATA.get(shopKey(shop, 'patterns')),
+    env.KV_SHOP_DATA.get(shopKey(shop, 'extraction-status')),
   ]);
 
   const analytics    = safeJson(analyticsRaw);
   const shopifyData  = safeJson(shopifyRaw);
   const improvements = safeJson(improvementsRaw, []);
   const patterns     = safeJson(patternsRaw, []);
+  const extraction   = safeJson(extractionRaw, { status: 'idle' });
 
   // Compute health score
   const healthScore = computeHealthScore(shopifyData, analytics);
@@ -156,6 +169,8 @@ async function getDashboard(request, env, ctx, auth) {
       : null,
     lastUpdated: analytics?.timestamp || null,
     dataStale: !!stale,
+    extraction,
+    gscConnected: !!(analytics?.gscData),
     plan: auth.billing.planId,
     billing: {
       planId: auth.billing.planId,
@@ -426,7 +441,25 @@ async function refreshShopData(shop, session, env) {
       { expirationTtl: KV_TTL.SHOPIFY_DATA }
     );
 
-    // ── Step 2: Request AI analysis via analytics worker ──
+    // ── Step 2: Fetch GSC data if connected ──
+    let gscData = null;
+    try {
+      const gscTokensRaw = await env.KV_SHOP_DATA.get(shopKey(shop, 'gsc-tokens'));
+      if (gscTokensRaw) {
+        const gscTokens = JSON.parse(gscTokensRaw);
+        if (gscTokens.refreshToken) {
+          gscData = await fetchGscPerformanceData(shop, gscTokens, env);
+          if (gscData) {
+            result.gscData = gscData;
+            result.stats.gscConnected = true;
+          }
+        }
+      }
+    } catch (gscErr) {
+      console.warn(`[api] GSC data fetch skipped for ${shop}:`, gscErr.message);
+    }
+
+    // ── Step 3: Request AI analysis via analytics worker ──
     // Only call AI for Growth+ plans that have aiRecommendations enabled.
     // Starter plans get health score & opportunities only (computed locally).
     if (env.ANALYTICS_ENGINE && billing.features.aiRecommendations) {
@@ -439,6 +472,7 @@ async function refreshShopData(shop, session, env) {
               shop,
               products: result.products.slice(0, 100),
               pages: result.pages,
+              gscData: gscData || undefined,
               requestType: 'shopify-seo-analysis',
             }),
           })
@@ -447,7 +481,7 @@ async function refreshShopData(shop, session, env) {
           const analysis = await analysisResp.json();
           await env.KV_SHOP_DATA.put(
             shopKey(shop, 'analytics-data'),
-            JSON.stringify({ ...analysis, timestamp: new Date().toISOString() }),
+            JSON.stringify({ ...analysis, gscData, timestamp: new Date().toISOString() }),
             { expirationTtl: KV_TTL.ANALYTICS_DATA }
           );
         }
@@ -506,6 +540,166 @@ async function fetchShopifyResource(shop, token, apiVersion, resource) {
   }
 
   return items;
+}
+
+/**
+ * Fetch GSC performance data using stored OAuth tokens.
+ * Refreshes the access token if expired, then queries the Search Analytics API.
+ * Returns clicks, impressions, CTR, position, and top queries for the last 28 days.
+ */
+async function fetchGscPerformanceData(shop, gscTokens, env) {
+  let accessToken = gscTokens.accessToken;
+
+  // Refresh token if expired (or within 5 min of expiry)
+  if (!accessToken || (gscTokens.expiresAt && Date.now() > gscTokens.expiresAt - 300000)) {
+    if (!gscTokens.refreshToken || !env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
+      console.warn('[GSC] Cannot refresh token — missing credentials');
+      return null;
+    }
+
+    const tokenResp = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: env.GOOGLE_CLIENT_ID,
+        client_secret: env.GOOGLE_CLIENT_SECRET,
+        refresh_token: gscTokens.refreshToken,
+        grant_type: 'refresh_token',
+      }),
+    });
+
+    if (!tokenResp.ok) {
+      console.error('[GSC] Token refresh failed:', tokenResp.status);
+      return null;
+    }
+
+    const newTokens = await tokenResp.json();
+    accessToken = newTokens.access_token;
+
+    // Update stored tokens with new access token
+    await env.KV_SHOP_DATA.put(
+      shopKey(shop, 'gsc-tokens'),
+      JSON.stringify({
+        ...gscTokens,
+        accessToken,
+        expiresAt: Date.now() + (newTokens.expires_in || 3600) * 1000,
+      }),
+      { expirationTtl: KV_TTL.PERSISTENT }
+    );
+  }
+
+  // Determine the GSC property URL — use stored setting or derive from shop
+  const settingsRaw = await env.KV_SHOP_DATA.get(shopKey(shop, 'settings'));
+  const settings = settingsRaw ? JSON.parse(settingsRaw) : {};
+  const siteUrl = settings.gscProperty || `sc-domain:${shop.replace('.myshopify.com', '')}`;
+
+  // Query Search Analytics API — last 28 days
+  const endDate = new Date();
+  const startDate = new Date(endDate);
+  startDate.setDate(startDate.getDate() - 28);
+
+  const dateFormat = d => d.toISOString().split('T')[0];
+
+  const searchResp = await fetch(
+    `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(siteUrl)}/searchAnalytics/query`,
+    {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        startDate: dateFormat(startDate),
+        endDate: dateFormat(endDate),
+        dimensions: ['query'],
+        rowLimit: 50,
+      }),
+    }
+  );
+
+  if (!searchResp.ok) {
+    console.warn('[GSC] Search Analytics query failed:', searchResp.status);
+    return null;
+  }
+
+  const searchData = await searchResp.json();
+
+  // Also get date-level data for trend calculation
+  const dateResp = await fetch(
+    `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(siteUrl)}/searchAnalytics/query`,
+    {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        startDate: dateFormat(startDate),
+        endDate: dateFormat(endDate),
+        dimensions: ['date'],
+      }),
+    }
+  );
+
+  let dateData = null;
+  if (dateResp.ok) {
+    dateData = await dateResp.json();
+  }
+
+  // Compute trends from date-level data
+  const trends = computeGscTrends(dateData?.rows || []);
+
+  return {
+    topQueries: (searchData.rows || []).slice(0, 50).map(r => ({
+      query: r.keys[0],
+      clicks: r.clicks,
+      impressions: r.impressions,
+      ctr: r.ctr,
+      position: r.position,
+    })),
+    totalClicks: (searchData.rows || []).reduce((sum, r) => sum + r.clicks, 0),
+    totalImpressions: (searchData.rows || []).reduce((sum, r) => sum + r.impressions, 0),
+    avgPosition: searchData.rows?.length > 0
+      ? (searchData.rows.reduce((sum, r) => sum + r.position, 0) / searchData.rows.length).toFixed(1)
+      : null,
+    period: `${dateFormat(startDate)} to ${dateFormat(endDate)}`,
+    ...trends,
+    fetchedAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * Compute click/impression/position trends from daily GSC data.
+ * Compares first half vs second half of the date range.
+ */
+function computeGscTrends(rows) {
+  if (!rows || rows.length < 4) {
+    return { clicksTrend: null, impressionsTrend: null, positionTrend: null };
+  }
+
+  const mid = Math.floor(rows.length / 2);
+  const firstHalf = rows.slice(0, mid);
+  const secondHalf = rows.slice(mid);
+
+  const avg = (arr, key) => arr.reduce((s, r) => s + (r[key] || 0), 0) / arr.length;
+
+  const clicksFirst = avg(firstHalf, 'clicks');
+  const clicksSecond = avg(secondHalf, 'clicks');
+  const impressionsFirst = avg(firstHalf, 'impressions');
+  const impressionsSecond = avg(secondHalf, 'impressions');
+  const positionFirst = avg(firstHalf, 'position');
+  const positionSecond = avg(secondHalf, 'position');
+
+  const pctChange = (before, after) => before > 0 ? ((after - before) / before) * 100 : 0;
+
+  return {
+    clicksTrend: parseFloat(pctChange(clicksFirst, clicksSecond).toFixed(1)),
+    impressionsTrend: parseFloat(pctChange(impressionsFirst, impressionsSecond).toFixed(1)),
+    positionTrend: parseFloat(pctChange(positionFirst, positionSecond).toFixed(1)),
+    clicksHistory: rows.map(r => ({ date: r.keys?.[0], value: r.clicks })),
+    impressionsHistory: rows.map(r => ({ date: r.keys?.[0], value: r.impressions })),
+    positionHistory: rows.map(r => ({ date: r.keys?.[0], value: r.position })),
+  };
 }
 
 /* ─── Scoring helpers ─────────────────────────────────────── */
@@ -661,6 +855,78 @@ async function analyticsRequest(env, path, options = {}) {
     throw new Error(`Analytics engine error ${resp.status}: ${errBody}`);
   }
   return resp.json();
+}
+
+/* ─── Cached data retrieval ────────────────────────────────── */
+
+/**
+ * GET /content-audit — Return cached content audit results from last run.
+ */
+async function getCachedContentAudit(request, env, ctx, auth) {
+  const raw = await env.KV_SHOP_DATA.get(shopKey(auth.shop, 'content-audit'));
+  if (!raw) {
+    return jsonResponse({ success: false, pages: [], message: 'No audit data yet. Run a content audit first.' });
+  }
+  return jsonResponse(safeJson(raw, { success: false, pages: [] }));
+}
+
+/**
+ * GET /pagespeed — Return cached PageSpeed results from last run.
+ */
+async function getCachedPageSpeed(request, env, ctx, auth) {
+  const raw = await env.KV_SHOP_DATA.get(shopKey(auth.shop, 'pagespeed-data'));
+  if (!raw) {
+    return jsonResponse({ success: false, pages: [], message: 'No PageSpeed data yet. Run a test first.' });
+  }
+  return jsonResponse(safeJson(raw, { success: false, pages: [] }));
+}
+
+/**
+ * GET /pagespeed/history — Proxy to analytics engine for PageSpeed trend data.
+ */
+async function getPageSpeedHistory(request, env, ctx, auth) {
+  if (!env.ANALYTICS_ENGINE) {
+    return jsonResponse({ history: [], message: 'Analytics engine not available' });
+  }
+  try {
+    const result = await analyticsRequest(env, '/dashboard/pagespeed-history', {
+      method: 'GET',
+      headers: { 'X-Shop': auth.shop },
+    });
+    return jsonResponse(result);
+  } catch (err) {
+    // Fallback: return just the latest cached result as a single history entry
+    const raw = await env.KV_SHOP_DATA.get(shopKey(auth.shop, 'pagespeed-data'));
+    const data = safeJson(raw);
+    if (data?.testedAt) {
+      return jsonResponse({ history: [data], message: 'Only latest test available' });
+    }
+    return jsonResponse({ history: [] });
+  }
+}
+
+/**
+ * GET /ai/status — Check AI engine availability before attempting AI operations.
+ */
+async function getAiStatus(request, env, ctx, auth) {
+  if (!env.ANALYTICS_ENGINE) {
+    return jsonResponse({
+      available: false,
+      message: 'Analytics engine service binding not configured',
+    });
+  }
+  try {
+    const result = await analyticsRequest(env, '/api/ai/status', {
+      method: 'GET',
+      headers: { 'X-Shop': auth.shop },
+    });
+    return jsonResponse({ available: true, ...result });
+  } catch (err) {
+    return jsonResponse({
+      available: false,
+      message: 'AI engine unreachable: ' + err.message,
+    });
+  }
 }
 
 /* ─── Tier 1: Content Audit (Deep Crawl) ──────────────────── */
@@ -1109,6 +1375,21 @@ async function postRecommendationAction(request, env, ctx, auth) {
   const log = safeJson(logRaw, []);
   log.push({ recId, action, timestamp: now, note: body.note || body.reason || '' });
   await env.KV_SHOP_DATA.put(logKey, JSON.stringify(log.slice(-200)), { expirationTtl: KV_TTL.PERSISTENT });
+
+  // Sync with analytics engine action tracking (best-effort)
+  if (env.ANALYTICS_ENGINE) {
+    const actionMap = { start: 'act', complete: 'complete', dismiss: 'dismiss' };
+    const engineAction = actionMap[action] || action;
+    try {
+      await analyticsRequest(env, `/api/actions/${engineAction}/${recId}`, {
+        method: 'POST',
+        body: { shop, note: body.note || body.reason || '' },
+        headers: { 'X-Shop': shop },
+      });
+    } catch (syncErr) {
+      console.warn(`[recommendations] Analytics engine sync failed for ${recId}:`, syncErr.message);
+    }
+  }
 
   return jsonResponse({ success: true, recommendation: rec, action });
 }
@@ -1562,4 +1843,5 @@ export {
   postContentAudit, postAiChat, postPageSpeed, getContentRewrites,
   postGenerateRewrites, postApproveRewrite, postRejectRewrite,
   postSchemaGenerate, postRecommendationAction, getImpact,
+  getCachedContentAudit, getCachedPageSpeed, getPageSpeedHistory, getAiStatus,
 };

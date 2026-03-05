@@ -336,10 +336,30 @@ function onboardingScript(shop, state) {
     }
 
     function connectGsc() {
-      // Open GSC OAuth flow
+      // Open GSC OAuth flow in popup
       window.open('/shopify/api/connect-gsc', '_blank');
-      // After connection, advance
-      advance('connect-gsc');
+      // Listen for success message from popup before advancing
+      // The GSC callback page sends postMessage({ type: 'gsc-connected' })
+      window.addEventListener('message', function gscHandler(event) {
+        if (event.data && event.data.type === 'gsc-connected') {
+          window.removeEventListener('message', gscHandler);
+          advance('connect-gsc');
+        }
+      });
+      // Also show a "waiting for connection" state
+      const stepEl = document.getElementById('step-content');
+      if (stepEl) {
+        stepEl.innerHTML = '<div class="step-card">' +
+          '<div class="step-icon">🔍</div>' +
+          '<div class="step-title">Connecting Google Search Console...</div>' +
+          '<div class="extract-progress">' +
+            '<div class="spinner-lg"></div>' +
+            '<div class="progress-text">Complete the authorization in the popup window.</div>' +
+          '</div>' +
+          '<div style="text-align:center;margin-top:1rem">' +
+            '<button class="btn-link" onclick="skip(\\'connect-gsc\\')">Skip for now</button>' +
+          '</div></div>';
+      }
     }
 
     function renderExtract() {
