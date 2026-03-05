@@ -166,6 +166,9 @@ export function serveAuthGatePage(request, options = {}) {
     .diff-section h2 { font-size:var(--text-base); font-weight:700; margin-bottom:var(--space-md); }
     .diff-grid { display:grid; grid-template-columns:1fr 1fr; gap:var(--space-sm); }
     @media(max-width:640px) { .diff-grid { grid-template-columns:1fr; } }
+    .alt-connect-grid { display:grid; grid-template-columns:1fr 1fr 1fr; gap:var(--space-sm); }
+    @media(max-width:768px) { .alt-connect-grid { grid-template-columns:1fr 1fr; } }
+    @media(max-width:480px) { .alt-connect-grid { grid-template-columns:1fr; } }
     .diff-item { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-md); padding:var(--space-md); }
     .diff-item .icon { font-size:1.25rem; margin-bottom:var(--space-xs); display:block; }
     .diff-item .title { font-size:var(--text-sm); font-weight:600; margin-bottom:4px; }
@@ -307,6 +310,7 @@ export function serveAuthGatePage(request, options = {}) {
     </div>
     <div class="topbar-right">
       <a href="${workerUrl}/cockpit" class="demo-link">See Live Demo →</a>
+      <a href="https://apps.shopify.com/shopifi-seo" style="color:var(--text-secondary);font-size:0.85rem;" title="For Shopify merchants">🛍️ Shopify App</a>
       <a href="${workerUrl}${NAV_ITEMS.refer.path}" style="color:var(--text-secondary);font-size:0.85rem;">${NAV_ITEMS.refer.icon}\u00A0${NAV_ITEMS.refer.label}</a>
       ${sessionUser ? `<a href="${workerUrl}/my" style="color:var(--accent);font-weight:600;">My Cockpit →</a>` : ''}
     </div>
@@ -417,15 +421,24 @@ export function serveAuthGatePage(request, options = {}) {
     <div class="alt-connect" style="margin-bottom:var(--space-2xl);">
       <div style="text-align:center;color:var(--text-tertiary);font-size:var(--text-xs);margin-bottom:var(--space-md);display:flex;align-items:center;gap:12px;">
         <span style="flex:1;height:1px;background:var(--border);"></span>
-        Don\u2019t have Google Search Console?
+        Other platforms & tools
         <span style="flex:1;height:1px;background:var(--border);"></span>
       </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-sm);">
-        <button class="btn btn-outline" onclick="showApiKeyForm('cloudflare')" style="border-color:var(--border);">
-          \u2601\uFE0F Connect Cloudflare
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:var(--space-sm);" class="alt-connect-grid">
+        <a href="https://apps.shopify.com/shopifi-seo" target="_blank" class="btn btn-outline" style="border-color:var(--border);flex-direction:column;align-items:center;gap:0;">
+          <span style="font-size:1.25rem;margin-bottom:4px;">🛍️</span>
+          <span>Shopify SEO App</span>
+          <span style="font-size:var(--text-xs);color:var(--text-tertiary);margin-top:4px;">For Shopify stores</span>
+        </a>
+        <button class="btn btn-outline" onclick="showApiKeyForm('cloudflare')" style="border-color:var(--border);flex-direction:column;align-items:center;gap:0;">
+          <span style="font-size:1.25rem;margin-bottom:4px;">☁️</span>
+          <span>Cloudflare</span>
+          <span style="font-size:var(--text-xs);color:var(--text-tertiary);margin-top:4px;">Analytics only</span>
         </button>
-        <button class="btn btn-outline" onclick="showApiKeyForm('firebase')" style="border-color:var(--border);">
-          \uD83D\uDD25 Connect Firebase / GA4
+        <button class="btn btn-outline" onclick="showApiKeyForm('firebase')" style="border-color:var(--border);flex-direction:column;align-items:center;gap:0;">
+          <span style="font-size:1.25rem;margin-bottom:4px;">🔥</span>
+          <span>Firebase / GA4</span>
+          <span style="font-size:var(--text-xs);color:var(--text-tertiary);margin-top:4px;">Analytics only</span>
         </button>
       </div>
       <div id="api-key-form" style="display:none;margin-top:var(--space-md);background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-lg);padding:var(--space-lg);">
