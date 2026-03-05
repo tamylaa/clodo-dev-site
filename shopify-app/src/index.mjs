@@ -19,6 +19,7 @@ import { handleWebhook }                  from './webhooks/handler.mjs';
 import { handleGdprRequest }              from './gdpr/endpoints.mjs';
 import { handleApiRequest, refreshShopData } from './api/routes.mjs';
 import { renderAppShell }                 from './frontend/app-shell.mjs';
+import { renderLandingPage }              from './frontend/landing-page.mjs';
 import { renderOnboarding }               from './onboarding/wizard.mjs';
 import { isOnboardingComplete, getOnboardingState } from './onboarding/flow.mjs';
 import { activateSubscription }           from './billing/subscription.mjs';
@@ -63,6 +64,11 @@ export default {
       // ── Billing callback (charge approval) ──
       if (path === '/billing/callback') {
         return handleBillingCallback(url, env);
+      }
+
+      // ── Public landing page ─────────────────
+      if (path === '/landing') {
+        return htmlResponse(renderLandingPage(env.APP_URL || url.origin));
       }
 
       // ── Privacy / TOS pages ────────────────
