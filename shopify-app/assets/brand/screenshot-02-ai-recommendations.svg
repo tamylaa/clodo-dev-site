@@ -1,0 +1,200 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0D0621"/>
+      <stop offset="100%" stop-color="#07101E"/>
+    </linearGradient>
+    <linearGradient id="cardGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1A1035"/>
+      <stop offset="100%" stop-color="#101828"/>
+    </linearGradient>
+    <linearGradient id="greenGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#00C97B"/>
+      <stop offset="100%" stop-color="#00F5A0"/>
+    </linearGradient>
+    <linearGradient id="critBg" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#2D0A1A"/>
+      <stop offset="100%" stop-color="#1A1035"/>
+    </linearGradient>
+    <linearGradient id="warnBg" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#2D2200"/>
+      <stop offset="100%" stop-color="#1A1035"/>
+    </linearGradient>
+    <linearGradient id="goodBg" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#002D1A"/>
+      <stop offset="100%" stop-color="#101828"/>
+    </linearGradient>
+    <filter id="glow">
+      <feGaussianBlur stdDeviation="6" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="cardShadow">
+      <feDropShadow dx="0" dy="4" stdDeviation="16" flood-color="#000000" flood-opacity="0.5"/>
+    </filter>
+  </defs>
+
+  <rect width="1280" height="800" fill="url(#bg)"/>
+  <g opacity="0.03" stroke="#FFFFFF" stroke-width="1">
+    <line x1="0" y1="100" x2="1280" y2="100"/><line x1="0" y1="200" x2="1280" y2="200"/>
+    <line x1="0" y1="300" x2="1280" y2="300"/><line x1="0" y1="400" x2="1280" y2="400"/>
+    <line x1="0" y1="500" x2="1280" y2="500"/><line x1="0" y1="600" x2="1280" y2="600"/>
+    <line x1="0" y1="700" x2="1280" y2="700"/>
+    <line x1="320" y1="0" x2="320" y2="800"/><line x1="640" y1="0" x2="640" y2="800"/>
+    <line x1="960" y1="0" x2="960" y2="800"/>
+  </g>
+
+  <!-- Nav -->
+  <rect x="0" y="0" width="1280" height="56" fill="#12092A" opacity="0.95"/>
+  <circle cx="36" cy="28" r="16" fill="none" stroke="#00F5A0" stroke-width="4"/>
+  <line x1="48" y1="40" x2="56" y2="48" stroke="#00F5A0" stroke-width="4" stroke-linecap="round"/>
+  <text x="72" y="35" font-family="Arial Black, Arial, sans-serif" font-size="18" font-weight="900" fill="#FFFFFF">SHOPIFI <tspan fill="#00F5A0">SEO</tspan></text>
+  <text x="420" y="35" font-family="Arial, sans-serif" font-size="14" fill="#7A8FA6">Dashboard</text>
+  <text x="513" y="35" font-family="Arial, sans-serif" font-size="14" fill="#7A8FA6">Keywords</text>
+  <text x="613" y="35" font-family="Arial, sans-serif" font-size="14" fill="#7A8FA6">Pages</text>
+  <text x="697" y="35" font-family="Arial, sans-serif" font-size="14" fill="#00F5A0" font-weight="600">● AI Insights</text>
+
+  <!-- Page header -->
+  <text x="32" y="100" font-family="Arial Black, Arial, sans-serif" font-size="28" font-weight="900" fill="#FFFFFF">AI Recommendations</text>
+  <text x="32" y="125" font-family="Arial, sans-serif" font-size="14" fill="#4A6080">Personalized SEO fixes powered by Gemini AI · Updated today</text>
+  <!-- AI badge -->
+  <rect x="462" y="109" width="130" height="24" rx="12" fill="#1E0A3A"/>
+  <text x="527" y="125" font-family="Arial, sans-serif" font-size="12" fill="#A855F7" text-anchor="middle">✦ AI-Powered</text>
+
+  <!-- ══ LEFT COLUMN: Issue list ══ -->
+  <rect x="32" y="148" width="540" height="598" rx="16" fill="url(#cardGrad)" filter="url(#cardShadow)"/>
+  <text x="52" y="182" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#FFFFFF">Action Items</text>
+  <rect x="52" y="192" width="80" height="22" rx="11" fill="#2D0A1A"/>
+  <text x="92" y="207" font-family="Arial, sans-serif" font-size="12" fill="#EC4899" text-anchor="middle">3 Critical</text>
+  <rect x="144" y="192" width="90" height="22" rx="11" fill="#2D2200"/>
+  <text x="189" y="207" font-family="Arial, sans-serif" font-size="12" fill="#FFD700" text-anchor="middle">7 Moderate</text>
+  <rect x="246" y="192" width="70" height="22" rx="11" fill="#002D1A"/>
+  <text x="281" y="207" font-family="Arial, sans-serif" font-size="12" fill="#00F5A0" text-anchor="middle">4 Low</text>
+
+  <!-- Issue 1 (Critical) -->
+  <rect x="52" y="228" width="500" height="82" rx="12" fill="url(#critBg)"/>
+  <rect x="52" y="228" width="4" height="82" rx="2" fill="#EC4899"/>
+  <text x="76" y="252" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">Missing meta descriptions on 24 product pages</text>
+  <text x="76" y="272" font-family="Arial, sans-serif" font-size="12" fill="#9AAABA">Google uses meta descriptions in SERPs. Missing ones reduce click-through rate by ~30%.</text>
+  <rect x="76" y="285" width="110" height="20" rx="10" fill="#EC4899"/>
+  <text x="131" y="299" font-family="Arial, sans-serif" font-size="11" fill="#0D0621" font-weight="700" text-anchor="middle">Fix All 24 Pages →</text>
+  <text x="480" y="258" font-family="Arial, sans-serif" font-size="10" fill="#EC4899">CRITICAL</text>
+  <text x="480" y="272" font-family="Arial, sans-serif" font-size="11" fill="#4A6080">Impact: High</text>
+
+  <!-- Issue 2 (Critical) -->
+  <rect x="52" y="322" width="500" height="82" rx="12" fill="url(#critBg)"/>
+  <rect x="52" y="322" width="4" height="82" rx="2" fill="#EC4899"/>
+  <text x="76" y="346" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">Duplicate title tags — /collections/* pages</text>
+  <text x="76" y="366" font-family="Arial, sans-serif" font-size="12" fill="#9AAABA">11 collection pages share identical title tags hurting rankings for each.</text>
+  <rect x="76" y="379" width="100" height="20" rx="10" fill="#EC4899"/>
+  <text x="126" y="393" font-family="Arial, sans-serif" font-size="11" fill="#0D0621" font-weight="700" text-anchor="middle">View Report →</text>
+  <text x="480" y="352" font-family="Arial, sans-serif" font-size="10" fill="#EC4899">CRITICAL</text>
+  <text x="480" y="366" font-family="Arial, sans-serif" font-size="11" fill="#4A6080">Impact: High</text>
+
+  <!-- Issue 3 (Moderate) -->
+  <rect x="52" y="416" width="500" height="82" rx="12" fill="url(#warnBg)"/>
+  <rect x="52" y="416" width="4" height="82" rx="2" fill="#FFD700"/>
+  <text x="76" y="440" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">Product images missing alt text (187 images)</text>
+  <text x="76" y="460" font-family="Arial, sans-serif" font-size="12" fill="#9AAABA">Alt text helps Google Image Search drive additional organic traffic to products.</text>
+  <rect x="76" y="473" width="120" height="20" rx="10" fill="#FFD700"/>
+  <text x="136" y="487" font-family="Arial, sans-serif" font-size="11" fill="#0D0621" font-weight="700" text-anchor="middle">Auto-Generate →</text>
+  <text x="480" y="446" font-family="Arial, sans-serif" font-size="10" fill="#FFD700">MODERATE</text>
+  <text x="480" y="460" font-family="Arial, sans-serif" font-size="11" fill="#4A6080">Impact: Med</text>
+
+  <!-- Issue 4 (Moderate) -->
+  <rect x="52" y="510" width="500" height="82" rx="12" fill="url(#warnBg)"/>
+  <rect x="52" y="510" width="4" height="82" rx="2" fill="#FFD700"/>
+  <text x="76" y="534" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">Heading structure broken on 6 blog posts</text>
+  <text x="76" y="554" font-family="Arial, sans-serif" font-size="12" fill="#9AAABA">Multiple H1 tags confuse crawlers. Fixing improves topical relevance signals.</text>
+  <rect x="76" y="567" width="100" height="20" rx="10" fill="#FFD700"/>
+  <text x="126" y="581" font-family="Arial, sans-serif" font-size="11" fill="#0D0621" font-weight="700" text-anchor="middle">Review Pages →</text>
+
+  <!-- Issue 5 (Good/Low) -->
+  <rect x="52" y="604" width="500" height="72" rx="12" fill="url(#goodBg)"/>
+  <rect x="52" y="604" width="4" height="72" rx="2" fill="#00F5A0"/>
+  <text x="76" y="628" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">Structured data (JSON-LD) missing on product pages</text>
+  <text x="76" y="648" font-family="Arial, sans-serif" font-size="12" fill="#9AAABA">Add schema markup to unlock rich snippets (star ratings, pricing) in search results.</text>
+  <rect x="76" y="658" width="115" height="20" rx="10" fill="#0F2A1A" stroke="#00F5A0" stroke-width="1"/>
+  <text x="133" y="672" font-family="Arial, sans-serif" font-size="11" fill="#00F5A0" text-anchor="middle">Add Schema →</text>
+
+  <!-- ══ RIGHT COLUMN: AI Analysis Panel ══ -->
+  <rect x="600" y="148" width="648" height="290" rx="16" fill="url(#cardGrad)" filter="url(#cardShadow)"/>
+  <!-- AI header -->
+  <rect x="618" y="166" width="36" height="36" rx="8" fill="#1E0A3A"/>
+  <text x="636" y="189" font-family="Arial, sans-serif" font-size="18" text-anchor="middle" fill="#A855F7">✦</text>
+  <text x="666" y="182" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#FFFFFF">AI Competitive Analysis</text>
+  <text x="666" y="198" font-family="Arial, sans-serif" font-size="12" fill="#4A6080">vs. top 3 competitors in your niche</text>
+
+  <!-- Comparison bars -->
+  <text x="618" y="232" font-family="Arial, sans-serif" font-size="12" fill="#9AAABA">Your Store</text>
+  <rect x="618" y="240" width="400" height="14" rx="7" fill="#1E2A3A"/>
+  <rect x="618" y="240" width="240" height="14" rx="7" fill="url(#greenGrad)" filter="url(#glow)"/>
+  <text x="1030" y="253" font-family="Arial, sans-serif" font-size="11" fill="#00F5A0">Score 60</text>
+
+  <text x="618" y="272" font-family="Arial, sans-serif" font-size="12" fill="#9AAABA">Competitor A</text>
+  <rect x="618" y="280" width="400" height="14" rx="7" fill="#1E2A3A"/>
+  <rect x="618" y="280" width="320" height="14" rx="7" fill="#7C3AED" opacity="0.8"/>
+  <text x="1030" y="293" font-family="Arial, sans-serif" font-size="11" fill="#7C3AED">Score 80</text>
+
+  <text x="618" y="312" font-family="Arial, sans-serif" font-size="12" fill="#9AAABA">Competitor B</text>
+  <rect x="618" y="320" width="400" height="14" rx="7" fill="#1E2A3A"/>
+  <rect x="618" y="320" width="280" height="14" rx="7" fill="#3A5070"/>
+  <text x="1030" y="333" font-family="Arial, sans-serif" font-size="11" fill="#5A7090">Score 70</text>
+
+  <text x="618" y="352" font-family="Arial, sans-serif" font-size="12" fill="#9AAABA">Competitor C</text>
+  <rect x="618" y="360" width="400" height="14" rx="7" fill="#1E2A3A"/>
+  <rect x="618" y="360" width="200" height="14" rx="7" fill="#3A5070"/>
+  <text x="1030" y="373" font-family="Arial, sans-serif" font-size="11" fill="#5A7090">Score 50</text>
+
+  <!-- AI insight callout -->
+  <rect x="618" y="393" width="608" height="32" rx="8" fill="#1A0535"/>
+  <text x="634" y="413" font-family="Arial, sans-serif" font-size="12" fill="#C4B5FD">✦ AI: Fixing the 3 critical issues would push your score above Competitor A within 30 days.</text>
+
+  <!-- ══ Keyword Opportunities Panel ══ -->
+  <rect x="600" y="458" width="648" height="288" rx="16" fill="url(#cardGrad)" filter="url(#cardShadow)"/>
+  <text x="620" y="492" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#FFFFFF">Keyword Opportunities</text>
+  <text x="620" y="510" font-family="Arial, sans-serif" font-size="12" fill="#4A6080">High-value keywords you can rank for with small improvements</text>
+  <!-- Table header -->
+  <rect x="600" y="520" width="648" height="26" fill="#0D0621" opacity="0.6"/>
+  <text x="620" y="537" font-family="Arial, sans-serif" font-size="11" fill="#4A6080">KEYWORD</text>
+  <text x="890" y="537" font-family="Arial, sans-serif" font-size="11" fill="#4A6080">VOL / MO</text>
+  <text x="980" y="537" font-family="Arial, sans-serif" font-size="11" fill="#4A6080">DIFFICULTY</text>
+  <text x="1100" y="537" font-family="Arial, sans-serif" font-size="11" fill="#4A6080">CURR. POS</text>
+  <text x="1190" y="537" font-family="Arial, sans-serif" font-size="11" fill="#4A6080">OPP.</text>
+  <!-- Rows -->
+  <rect x="600" y="546" width="648" height="30" fill="#1A1035" opacity="0.5"/>
+  <text x="620" y="565" font-family="Arial, sans-serif" font-size="12" fill="#FFFFFF">buy premium widget online</text>
+  <text x="892" y="565" font-family="Arial, sans-serif" font-size="12" fill="#C8D8E8">4,400</text>
+  <text x="985" y="565" font-family="Arial, sans-serif" font-size="12" fill="#00F5A0">Low 24</text>
+  <text x="1110" y="565" font-family="Arial, sans-serif" font-size="12" fill="#FFD700">14</text>
+  <text x="1193" y="565" font-family="Arial, sans-serif" font-size="12" fill="#00F5A0">⭐ High</text>
+
+  <text x="620" y="597" font-family="Arial, sans-serif" font-size="12" fill="#C8D8E8">best widget for shopify store</text>
+  <text x="892" y="597" font-family="Arial, sans-serif" font-size="12" fill="#C8D8E8">2,900</text>
+  <text x="985" y="597" font-family="Arial, sans-serif" font-size="12" fill="#00F5A0">Low 31</text>
+  <text x="1110" y="597" font-family="Arial, sans-serif" font-size="12" fill="#FFD700">18</text>
+  <text x="1193" y="597" font-family="Arial, sans-serif" font-size="12" fill="#00F5A0">High</text>
+
+  <rect x="600" y="608" width="648" height="30" fill="#1A1035" opacity="0.5"/>
+  <text x="620" y="627" font-family="Arial, sans-serif" font-size="12" fill="#C8D8E8">widget store comparison 2024</text>
+  <text x="892" y="627" font-family="Arial, sans-serif" font-size="12" fill="#C8D8E8">1,600</text>
+  <text x="985" y="627" font-family="Arial, sans-serif" font-size="12" fill="#FFD700">Med 45</text>
+  <text x="1110" y="627" font-family="Arial, sans-serif" font-size="12" fill="#7A8FA6">28</text>
+  <text x="1193" y="627" font-family="Arial, sans-serif" font-size="12" fill="#FFD700">Med</text>
+
+  <text x="620" y="659" font-family="Arial, sans-serif" font-size="12" fill="#9AAABA">affordable widgets free shipping</text>
+  <text x="892" y="659" font-family="Arial, sans-serif" font-size="12" fill="#9AAABA">880</text>
+  <text x="985" y="659" font-family="Arial, sans-serif" font-size="12" fill="#00F5A0">Low 18</text>
+  <text x="1110" y="659" font-family="Arial, sans-serif" font-size="12" fill="#4A6080">Not ranked</text>
+  <text x="1193" y="659" font-family="Arial, sans-serif" font-size="12" fill="#00F5A0">High</text>
+
+  <rect x="600" y="670" width="648" height="30" fill="#1A1035" opacity="0.5"/>
+  <text x="620" y="689" font-family="Arial, sans-serif" font-size="12" fill="#9AAABA">shopify widget reviews</text>
+  <text x="892" y="689" font-family="Arial, sans-serif" font-size="12" fill="#9AAABA">720</text>
+  <text x="985" y="689" font-family="Arial, sans-serif" font-size="12" fill="#00F5A0">Low 22</text>
+  <text x="1110" y="689" font-family="Arial, sans-serif" font-size="12" fill="#4A6080">Not ranked</text>
+  <text x="1193" y="689" font-family="Arial, sans-serif" font-size="12" fill="#00F5A0">High</text>
+
+  <!-- Bottom bar -->
+  <rect x="0" y="748" width="1280" height="52" fill="#0D0621" opacity="0.9"/>
+  <text x="640" y="778" font-family="Arial, sans-serif" font-size="13" fill="#4A6080" text-anchor="middle">✦ Powered by Google Gemini AI — Recommendations refresh daily based on your live Search Console data</text>
+</svg>

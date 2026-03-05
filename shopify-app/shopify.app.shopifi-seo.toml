@@ -1,7 +1,9 @@
 # Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
+# Submission guide: shopify-app/APP_STORE_SUBMISSION.md
 
 client_id = "4999861958ed91b88aebd113c85c84ec"
 name = "SHOPIFI SEO"
+# handle = "shopifi-seo"  # Uncomment after choosing handle in Partner Dashboard
 application_url = "https://shopify-seo.clodo.dev"
 embedded = true
 
@@ -11,13 +13,20 @@ automatically_update_urls_on_dev = true
 [webhooks]
 api_version = "2024-01"
 
+  # GDPR compliance hooks (required for App Store approval)
   [webhooks.privacy_compliance]
-  customer_deletion_url = "https://shopify-seo.clodo.dev/gdpr/customers/redact"
-  customer_data_request_url = "https://shopify-seo.clodo.dev/gdpr/customers/data_request"
-  shop_deletion_url = "https://shopify-seo.clodo.dev/gdpr/shop/redact"
+  customer_deletion_url = "https://shopify-seo.clodo.dev/webhooks/customers-redact"
+  customer_data_request_url = "https://shopify-seo.clodo.dev/webhooks/customers-data-request"
+  shop_deletion_url = "https://shopify-seo.clodo.dev/webhooks/shop-redact"
+
+  # App lifecycle hooks
+  [[webhooks.subscriptions]]
+  topics = ["app/uninstalled"]
+  uri = "/webhooks/app-uninstalled"
 
 [access_scopes]
-scopes = "read_products,read_content,read_themes"
+# Full set needed for dashboard, content rewrites, theme injection, analytics
+scopes = "read_products,write_products,read_content,write_content,read_themes,write_themes,read_analytics,read_orders,read_online_store_pages,write_online_store_pages"
 
 [auth]
 redirect_urls = [

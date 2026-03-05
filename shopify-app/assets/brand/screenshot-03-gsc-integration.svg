@@ -1,0 +1,226 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0D0621"/>
+      <stop offset="100%" stop-color="#07101E"/>
+    </linearGradient>
+    <linearGradient id="cardGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1A1035"/>
+      <stop offset="100%" stop-color="#101828"/>
+    </linearGradient>
+    <linearGradient id="greenGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#00C97B"/>
+      <stop offset="100%" stop-color="#00F5A0"/>
+    </linearGradient>
+    <linearGradient id="lineGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#7C3AED"/>
+      <stop offset="100%" stop-color="#00F5A0"/>
+    </linearGradient>
+    <filter id="glow">
+      <feGaussianBlur stdDeviation="6" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="glowSm">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="cardShadow">
+      <feDropShadow dx="0" dy="4" stdDeviation="16" flood-color="#000000" flood-opacity="0.5"/>
+    </filter>
+  </defs>
+
+  <rect width="1280" height="800" fill="url(#bg)"/>
+  <g opacity="0.03" stroke="#FFFFFF" stroke-width="1">
+    <line x1="0" y1="100" x2="1280" y2="100"/><line x1="0" y1="200" x2="1280" y2="200"/>
+    <line x1="0" y1="300" x2="1280" y2="300"/><line x1="0" y1="400" x2="1280" y2="400"/>
+    <line x1="0" y1="500" x2="1280" y2="500"/><line x1="0" y1="600" x2="1280" y2="600"/>
+    <line x1="0" y1="700" x2="1280" y2="700"/>
+    <line x1="320" y1="0" x2="320" y2="800"/><line x1="640" y1="0" x2="640" y2="800"/>
+    <line x1="960" y1="0" x2="960" y2="800"/>
+  </g>
+
+  <!-- Nav -->
+  <rect x="0" y="0" width="1280" height="56" fill="#12092A" opacity="0.95"/>
+  <circle cx="36" cy="28" r="16" fill="none" stroke="#00F5A0" stroke-width="4"/>
+  <line x1="48" y1="40" x2="56" y2="48" stroke="#00F5A0" stroke-width="4" stroke-linecap="round"/>
+  <text x="72" y="35" font-family="Arial Black, Arial, sans-serif" font-size="18" font-weight="900" fill="#FFFFFF">SHOPIFI <tspan fill="#00F5A0">SEO</tspan></text>
+  <text x="420" y="35" font-family="Arial, sans-serif" font-size="14" fill="#7A8FA6">Dashboard</text>
+  <text x="513" y="35" font-family="Arial, sans-serif" font-size="14" fill="#7A8FA6">Keywords</text>
+  <text x="613" y="35" font-family="Arial, sans-serif" font-size="14" fill="#7A8FA6">Pages</text>
+  <text x="697" y="35" font-family="Arial, sans-serif" font-size="14" fill="#7A8FA6">AI Insights</text>
+  <text x="808" y="35" font-family="Arial, sans-serif" font-size="14" fill="#00F5A0" font-weight="600">● Settings</text>
+
+  <!-- Page header -->
+  <text x="32" y="100" font-family="Arial Black, Arial, sans-serif" font-size="28" font-weight="900" fill="#FFFFFF">Integrations</text>
+  <text x="32" y="125" font-family="Arial, sans-serif" font-size="14" fill="#4A6080">Connect your data sources to unlock full SEO intelligence</text>
+
+  <!-- ══ GSC Connected Card (main hero) ══ -->
+  <rect x="32" y="148" width="780" height="200" rx="16" fill="url(#cardGrad)" filter="url(#cardShadow)"/>
+  <!-- Green top border = connected -->
+  <rect x="32" y="148" width="780" height="4" rx="2" fill="url(#greenGrad)"/>
+
+  <!-- Google "G" colored logo circle (mock) -->
+  <circle cx="85" cy="250" r="38" fill="#FFFFFF"/>
+  <!-- 4 colored arcs to mimic Google logo -->
+  <path d="M 85 220 A 30 30 0 0 1 115 250" fill="none" stroke="#4285F4" stroke-width="10" stroke-linecap="round"/>
+  <path d="M 115 250 A 30 30 0 0 1 85 280" fill="none" stroke="#EA4335" stroke-width="10" stroke-linecap="round"/>
+  <path d="M 85 280 A 30 30 0 0 1 55 250" fill="none" stroke="#FBBC04" stroke-width="10" stroke-linecap="round"/>
+  <path d="M 55 250 A 30 30 0 0 1 85 220" fill="none" stroke="#34A853" stroke-width="10" stroke-linecap="round"/>
+  <!-- Center white rect (Google "G" indent) -->
+  <rect x="85" y="243" width="32" height="14" rx="3" fill="#FFFFFF"/>
+
+  <!-- GSC title block -->
+  <text x="145" y="228" font-family="Arial Black, Arial, sans-serif" font-size="20" font-weight="900" fill="#FFFFFF">Google Search Console</text>
+  <text x="145" y="250" font-family="Arial, sans-serif" font-size="14" fill="#9AAABA">Real-time organic search data — clicks, impressions, rankings</text>
+  <!-- Connected badge -->
+  <rect x="145" y="260" width="110" height="24" rx="12" fill="#002D1A"/>
+  <text x="200" y="276" font-family="Arial, sans-serif" font-size="12" fill="#00F5A0" text-anchor="middle">✓ Connected</text>
+  <!-- Account info -->
+  <text x="145" y="310" font-family="Arial, sans-serif" font-size="13" fill="#7A8FA6">Account: <tspan fill="#FFFFFF">john@mybrand.com</tspan></text>
+  <text x="340" y="310" font-family="Arial, sans-serif" font-size="13" fill="#7A8FA6">Property: <tspan fill="#FFFFFF">https://my-store.myshopify.com</tspan></text>
+
+  <!-- Right side — live stats from GSC -->
+  <text x="680" y="185" font-family="Arial, sans-serif" font-size="12" fill="#4A6080" text-anchor="middle">Last 28 days</text>
+  <!-- Mini stat grid -->
+  <text x="620" y="218" font-family="Arial, sans-serif" font-size="11" fill="#7A8FA6">Clicks</text>
+  <text x="620" y="238" font-family="Arial Black, Arial, sans-serif" font-size="22" font-weight="900" fill="#00F5A0">12,847</text>
+  <text x="720" y="218" font-family="Arial, sans-serif" font-size="11" fill="#7A8FA6">Impressions</text>
+  <text x="720" y="238" font-family="Arial Black, Arial, sans-serif" font-size="22" font-weight="900" fill="#00B4FF">94,210</text>
+  <text x="620" y="270" font-family="Arial, sans-serif" font-size="11" fill="#7A8FA6">Avg CTR</text>
+  <text x="620" y="290" font-family="Arial Black, Arial, sans-serif" font-size="22" font-weight="900" fill="#FFFFFF">3.2%</text>
+  <text x="720" y="270" font-family="Arial, sans-serif" font-size="11" fill="#7A8FA6">Avg Position</text>
+  <text x="720" y="290" font-family="Arial Black, Arial, sans-serif" font-size="22" font-weight="900" fill="#FFD700">14.3</text>
+  <!-- Re-sync button -->
+  <rect x="620" y="308" width="172" height="28" rx="14" fill="#0F2A1A" stroke="#00F5A0" stroke-width="1"/>
+  <text x="706" y="326" font-family="Arial, sans-serif" font-size="12" fill="#00F5A0" text-anchor="middle">↻ Sync Now</text>
+
+  <!-- ══ Setup flow visualization (center) ══ -->
+  <text x="32" y="388" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#FFFFFF">How It Works — 30-Second Setup</text>
+
+  <!-- Step 1 -->
+  <rect x="32" y="405" width="230" height="140" rx="14" fill="url(#cardGrad)" filter="url(#cardShadow)"/>
+  <circle cx="62" cy="435" r="18" fill="#7C3AED" filter="url(#glowSm)"/>
+  <text x="62" y="442" font-family="Arial Black, Arial, sans-serif" font-size="16" font-weight="900" fill="#FFFFFF" text-anchor="middle">1</text>
+  <text x="92" y="432" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">Install App</text>
+  <text x="92" y="449" font-family="Arial, sans-serif" font-size="12" fill="#7A8FA6">From the Shopify</text>
+  <text x="92" y="464" font-family="Arial, sans-serif" font-size="12" fill="#7A8FA6">App Store</text>
+  <!-- Icon -->
+  <rect x="52" y="477" width="190" height="54" rx="10" fill="#0D0621" opacity="0.6"/>
+  <text x="147" y="508" font-family="Arial, sans-serif" font-size="30" text-anchor="middle">🏪</text>
+
+  <!-- Arrow 1 -->
+  <line x1="265" y1="475" x2="290" y2="475" stroke="url(#lineGrad)" stroke-width="2" stroke-dasharray="4 3"/>
+  <polygon points="290,470 300,475 290,480" fill="#7C3AED"/>
+
+  <!-- Step 2 -->
+  <rect x="300" y="405" width="230" height="140" rx="14" fill="url(#cardGrad)" filter="url(#cardShadow)"/>
+  <circle cx="330" cy="435" r="18" fill="#7C3AED" filter="url(#glowSm)"/>
+  <text x="330" y="442" font-family="Arial Black, Arial, sans-serif" font-size="16" font-weight="900" fill="#FFFFFF" text-anchor="middle">2</text>
+  <text x="360" y="432" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">Connect Google</text>
+  <text x="360" y="449" font-family="Arial, sans-serif" font-size="12" fill="#7A8FA6">Authorize Search</text>
+  <text x="360" y="464" font-family="Arial, sans-serif" font-size="12" fill="#7A8FA6">Console access</text>
+  <rect x="320" y="477" width="190" height="54" rx="10" fill="#0D0621" opacity="0.6"/>
+  <text x="415" y="508" font-family="Arial, sans-serif" font-size="30" text-anchor="middle">🔐</text>
+
+  <!-- Arrow 2 -->
+  <line x1="533" y1="475" x2="558" y2="475" stroke="url(#lineGrad)" stroke-width="2" stroke-dasharray="4 3"/>
+  <polygon points="558,470 568,475 558,480" fill="#00A070"/>
+
+  <!-- Step 3 -->
+  <rect x="568" y="405" width="230" height="140" rx="14" fill="url(#cardGrad)" filter="url(#cardShadow)"/>
+  <circle cx="598" cy="435" r="18" fill="#00C97B" filter="url(#glowSm)"/>
+  <text x="598" y="442" font-family="Arial Black, Arial, sans-serif" font-size="16" font-weight="900" fill="#050E1F" text-anchor="middle">3</text>
+  <text x="628" y="432" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">Get Insights</text>
+  <text x="628" y="449" font-family="Arial, sans-serif" font-size="12" fill="#7A8FA6">AI analyzes your</text>
+  <text x="628" y="464" font-family="Arial, sans-serif" font-size="12" fill="#7A8FA6">data instantly</text>
+  <rect x="588" y="477" width="190" height="54" rx="10" fill="#0D0621" opacity="0.6"/>
+  <text x="683" y="508" font-family="Arial, sans-serif" font-size="30" text-anchor="middle">🚀</text>
+
+  <!-- ══ Other integrations (right) ══ -->
+  <rect x="832" y="148" width="416" height="398" rx="16" fill="url(#cardGrad)" filter="url(#cardShadow)"/>
+  <text x="852" y="185" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#FFFFFF">Other Data Sources</text>
+
+  <!-- GA4 -->
+  <rect x="852" y="200" width="376" height="70" rx="12" fill="#0D0621" opacity="0.6"/>
+  <circle cx="885" cy="235" r="22" fill="#E37400" opacity="0.15"/>
+  <text x="885" y="241" font-family="Arial, sans-serif" font-size="18" text-anchor="middle" fill="#E37400">◈</text>
+  <text x="920" y="226" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">Google Analytics 4</text>
+  <text x="920" y="244" font-family="Arial, sans-serif" font-size="12" fill="#7A8FA6">Behavioral data · conversion tracking</text>
+  <rect x="1150" y="220" width="68" height="26" rx="13" fill="#002D1A"/>
+  <text x="1184" y="236" font-family="Arial, sans-serif" font-size="11" fill="#00F5A0" text-anchor="middle">✓ Active</text>
+
+  <!-- Shopify native -->
+  <rect x="852" y="282" width="376" height="70" rx="12" fill="#0D0621" opacity="0.6"/>
+  <circle cx="885" cy="317" r="22" fill="#96BF48" opacity="0.15"/>
+  <text x="885" y="323" font-family="Arial, sans-serif" font-size="18" text-anchor="middle" fill="#96BF48">⬡</text>
+  <text x="920" y="308" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">Shopify Store Data</text>
+  <text x="920" y="326" font-family="Arial, sans-serif" font-size="12" fill="#7A8FA6">Products · collections · blog posts</text>
+  <rect x="1150" y="302" width="68" height="26" rx="13" fill="#002D1A"/>
+  <text x="1184" y="318" font-family="Arial, sans-serif" font-size="11" fill="#00F5A0" text-anchor="middle">✓ Active</text>
+
+  <!-- SemRush -->
+  <rect x="852" y="364" width="376" height="70" rx="12" fill="#0D0621" opacity="0.6"/>
+  <circle cx="885" cy="399" r="22" fill="#FF642D" opacity="0.15"/>
+  <text x="885" y="405" font-family="Arial, sans-serif" font-size="18" text-anchor="middle" fill="#FF642D">◎</text>
+  <text x="920" y="390" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">Semrush (coming soon)</text>
+  <text x="920" y="408" font-family="Arial, sans-serif" font-size="12" fill="#7A8FA6">Competitor analysis · keyword data</text>
+  <rect x="1140" y="384" width="78" height="26" rx="13" fill="#1E1E1A"/>
+  <text x="1179" y="400" font-family="Arial, sans-serif" font-size="11" fill="#7A8FA6" text-anchor="middle">Coming Soon</text>
+
+  <!-- Ahrefs -->
+  <rect x="852" y="446" width="376" height="70" rx="12" fill="#0D0621" opacity="0.6"/>
+  <circle cx="885" cy="481" r="22" fill="#0045AD" opacity="0.2"/>
+  <text x="885" y="487" font-family="Arial, sans-serif" font-size="18" text-anchor="middle" fill="#4B88FF">▶</text>
+  <text x="920" y="472" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">Ahrefs (coming soon)</text>
+  <text x="920" y="490" font-family="Arial, sans-serif" font-size="12" fill="#7A8FA6">Backlinks · domain ratings</text>
+  <rect x="1140" y="466" width="78" height="26" rx="13" fill="#1E1E1A"/>
+  <text x="1179" y="482" font-family="Arial, sans-serif" font-size="11" fill="#7A8FA6" text-anchor="middle">Coming Soon</text>
+
+  <!-- ══ Data flow vis (bottom) ══ -->
+  <rect x="32" y="580" width="780" height="168" rx="16" fill="url(#cardGrad)" filter="url(#cardShadow)"/>
+  <text x="52" y="614" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">Live Data Pipeline</text>
+  <text x="52" y="632" font-family="Arial, sans-serif" font-size="12" fill="#4A6080">Your data flows securely — never stored on our servers, queried in real-time</text>
+
+  <!-- Pipeline nodes -->
+  <!-- Google icon -->
+  <circle cx="100" cy="700" r="28" fill="#FFFFFF" opacity="0.9"/>
+  <text x="100" y="708" font-family="Arial, sans-serif" font-size="11" text-anchor="middle" font-weight="700" fill="#4285F4">GSC</text>
+  <!-- Arrow -->
+  <line x1="130" y1="700" x2="210" y2="700" stroke="url(#lineGrad)" stroke-width="2.5"/>
+  <polygon points="210,695 220,700 210,705" fill="#00A070"/>
+  <!-- Processing node -->
+  <rect x="220" y="678" width="90" height="44" rx="10" fill="#1A0535" stroke="#7C3AED" stroke-width="1.5"/>
+  <text x="265" y="697" font-family="Arial, sans-serif" font-size="10" fill="#A855F7" text-anchor="middle">SHOPIFI</text>
+  <text x="265" y="711" font-family="Arial, sans-serif" font-size="10" fill="#A855F7" text-anchor="middle">PIPELINE</text>
+  <!-- Arrow -->
+  <line x1="312" y1="700" x2="390" y2="700" stroke="url(#lineGrad)" stroke-width="2.5"/>
+  <polygon points="390,695 400,700 390,705" fill="#00A070"/>
+  <!-- AI node -->
+  <rect x="400" y="678" width="90" height="44" rx="10" fill="#1E0A3A" stroke="#A855F7" stroke-width="1.5"/>
+  <text x="445" y="697" font-family="Arial, sans-serif" font-size="10" fill="#C4B5FD" text-anchor="middle">GEMINI</text>
+  <text x="445" y="711" font-family="Arial, sans-serif" font-size="10" fill="#C4B5FD" text-anchor="middle">AI ENGINE</text>
+  <!-- Arrow -->
+  <line x1="492" y1="700" x2="570" y2="700" stroke="url(#lineGrad)" stroke-width="2.5"/>
+  <polygon points="570,695 580,700 570,705" fill="#00F5A0"/>
+  <!-- Dashboard node -->
+  <rect x="580" y="678" width="90" height="44" rx="10" fill="#002D1A" stroke="#00F5A0" stroke-width="1.5"/>
+  <text x="625" y="697" font-family="Arial, sans-serif" font-size="10" fill="#00F5A0" text-anchor="middle">YOUR</text>
+  <text x="625" y="711" font-family="Arial, sans-serif" font-size="10" fill="#00F5A0" text-anchor="middle">DASHBOARD</text>
+  <!-- Privacy badge -->
+  <rect x="682" y="678" width="110" height="44" rx="10" fill="#0A1628"/>
+  <text x="737" y="697" font-family="Arial, sans-serif" font-size="11" fill="#4A6080" text-anchor="middle">🔒 GDPR</text>
+  <text x="737" y="713" font-family="Arial, sans-serif" font-size="11" fill="#4A6080" text-anchor="middle">Compliant</text>
+
+  <!-- Bottom bar -->
+  <rect x="0" y="748" width="1280" height="52" fill="#0D0621" opacity="0.9"/>
+  <rect x="832" y="559" width="416" height="190" rx="16" fill="url(#cardGrad)" filter="url(#cardShadow)"/>
+  <text x="852" y="596" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">Data Privacy</text>
+  <text x="852" y="618" font-family="Arial, sans-serif" font-size="12" fill="#9AAABA">Your Google data never leaves your account.</text>
+  <text x="852" y="636" font-family="Arial, sans-serif" font-size="12" fill="#9AAABA">We only access Search Console via authorized</text>
+  <text x="852" y="654" font-family="Arial, sans-serif" font-size="12" fill="#9AAABA">OAuth tokens — read-only, revoke any time.</text>
+  <rect x="852" y="672" width="160" height="28" rx="8" fill="#0F2A1A" stroke="#00F5A0" stroke-width="1"/>
+  <text x="932" y="690" font-family="Arial, sans-serif" font-size="12" fill="#00F5A0" text-anchor="middle">Privacy Policy →</text>
+  <rect x="1024" y="672" width="200" height="28" rx="8" fill="#1A1035" stroke="#7C3AED" stroke-width="1"/>
+  <text x="1124" y="690" font-family="Arial, sans-serif" font-size="12" fill="#A855F7" text-anchor="middle">Security Overview →</text>
+  <text x="640" y="778" font-family="Arial, sans-serif" font-size="13" fill="#4A6080" text-anchor="middle">✓ Shopify App Store certified · Read-only Google OAuth · GDPR compliant · No data stored on our servers</text>
+</svg>

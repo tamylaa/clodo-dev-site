@@ -12,5 +12,8 @@
   "devDependencies": {
     "vitest": "^3.0.0",
     "wrangler": "^3.0.0"
+  },
+  "dependencies": {
+    "@resvg/resvg-js": "^2.6.2"
   }
 }
