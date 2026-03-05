@@ -251,7 +251,8 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
       request.headers.get('Accept')?.includes('application/json');
 
     if (error) {
-      // User denied access
+      // User denied access or Google returned an error
+      logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_FAILED, { detail: error }).catch(() => {});
       try {
         const auditLogger = new OAuthAuditLogger(env, tenant.siteId);
         await auditLogger.log({
@@ -293,6 +294,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
     const result = await oauth.handleCallback({ code, state, appUrl: callbackAppUrl });
 
     if (!result.success) {
+      logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_FAILED, { detail: result.error || 'exchange_failed' }).catch(() => {});
       try {
         const auditLogger = new OAuthAuditLogger(env, tenant.siteId);
         await auditLogger.log({
@@ -338,6 +340,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
       // user-scoped tokens cannot be created. Rather than silently showing
       // "success" and then failing at cockpit load, show a clear error.
       console.error(`[OAuth] Email extraction failed. userId=${result.userId}, provider=${result.provider}`);
+      logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_FAILED, { detail: 'email_extraction_failed' }).catch(() => {});
       const errorResp = formatOAuthErrorResponse(
         { code: 'email_extraction_failed', message: 'Could not retrieve your email from Google. Please try connecting again — ensure you grant email permission when prompted.' },
         { format: preferJson ? 'json' : 'html', status: 400 }

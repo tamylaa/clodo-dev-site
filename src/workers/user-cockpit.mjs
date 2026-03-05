@@ -360,6 +360,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       }
 
       if (sites.length > 1) {
+        logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.SITE_PICKER_SHOWN, { page: '/my', detail: `${sites.length}_sites` }).catch(() => {});
         return serveSitePickerPage(request, env, sites, brand);
       }
 
@@ -372,12 +373,14 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         const statusCode = validateResp.status;
         console.warn(`[UserCockpit] Site validation failed for ${siteUrl}: ${statusCode}`);
         if (statusCode === 401 || statusCode === 403) {
+          logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.TOKEN_EXPIRED, { page: '/my', detail: `validate_${statusCode}` }).catch(() => {});
           return serveAuthGatePage(request, {
             errorMessage: 'Your Google session has expired or permissions have changed. Please reconnect to continue viewing your data.',
             reconnectUrl: `${workerUrl}/api/oauth/google/initiate?provider=gsc&returnUrl=${encodeURIComponent(url.pathname + url.search)}`
           });
         }
         if (statusCode === 404) {
+          logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_FETCH_FAILED, { page: '/my', error: `site_not_found:${siteUrl}` }).catch(() => {});
           return serveAuthGatePage(request, {
             errorMessage: `The site "${siteUrl}" was not found in your Google Search Console. It may have been removed. Please reconnect to select a different site.`,
             reconnectUrl: `${workerUrl}/api/oauth/google/initiate?provider=gsc&returnUrl=${encodeURIComponent('/my')}`
@@ -432,6 +435,9 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
               { expirationTtl: TTL.CONSOLIDATED_DATA }
             );
             console.log(`[UserCockpit] ✓ Background GSC fetch complete for ${sessionUser.email}`);
+            // Log data-ready event from inside waitUntil — this fires after the loading
+            // page is already shown, giving admin visibility into when data first arrived.
+            logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_DATA_READY, { page: '/my', detail: siteUrl }).catch(() => {});
           } catch (bgErr) {
             console.warn('[UserCockpit] Background GSC fetch failed:', bgErr.message);
             const isTimeout = bgErr.message?.includes('timeout') || bgErr.message?.includes('abort') || bgErr.name === 'AbortError';
@@ -448,6 +454,11 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       // Fallback: synchronous fetch (loading page redirect or direct hit)
       const { fetchGSCData } = await import('./gsc-fetcher.mjs');
       consolidatedData = await fetchGSCData(siteUrl, accessToken, days, env);
+      // Log background fetch completion (also fired by the background path inside ctx.waitUntil)
+      if (consolidatedData) {
+        const siteDomainSync = siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
+        logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_DATA_READY, { page: '/my', detail: siteDomainSync }).catch(() => {});
+      }
     } else {
       // ── Non-GSC multi-source fetch ─────────────────────────────
       // User connected via Cloudflare/GA4/Vercel/Netlify but has no GSC.
@@ -988,6 +999,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
 
   } catch (error) {
     console.error('[UserCockpit] Error:', error);
+    logJourneyEvent(env, 'unknown', JOURNEY_EVENTS.COCKPIT_ERROR, { page: '/my', error: error?.message || 'unknown' }).catch(() => {});
     return serveAuthGatePage(request, { errorMessage: 'Something went wrong. Please try again.' });
   }
 }

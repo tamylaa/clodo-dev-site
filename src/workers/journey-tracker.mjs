@@ -126,11 +126,12 @@ export const JOURNEY_EVENTS = {
   GSC_FETCH_FAILED: 'gsc_fetch_failed',
   GSC_NO_SITES: 'gsc_no_sites',
   GSC_TIMEOUT: 'gsc_timeout',
+  // First-visit funnel
+  SITE_PICKER_SHOWN: 'site_picker_shown',   // user has multiple GSC sites; shown picker
+  GSC_DATA_READY: 'gsc_data_ready',         // background fetch wrote data to KV successfully
+  COCKPIT_ERROR: 'cockpit_error',           // unhandled error in cockpit render path
   // Post-OAuth KV propagation observability
-  // Fires when getAccessToken() returned null immediately after OAuth but
-  // succeeded on a retry — indicates Cloudflare KV propagation lag was hit.
   KV_RETRY_SUCCESS: 'kv_retry_success',
-  // Fires when all retries also failed — user will see auth gate again.
   KV_RETRY_FAILED: 'kv_retry_failed',
   // Engagement
   AI_RESULT_VIEWED: 'ai_result_viewed',

@@ -110,6 +110,8 @@ function _eventBadge(event) {
     disconnect: '#f97316', forget_me: '#f97316',
     // KV propagation lag observability
     kv_retry_success: '#10b981', kv_retry_failed: '#ef4444',
+    // GSC connection sequence observability
+    site_picker_shown: '#8b5cf6', gsc_data_ready: '#10b981', cockpit_error: '#ef4444',
   };
   const color = colors[event] || '#94a3b8';
   return `<span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:0.75rem;font-weight:600;background:${color}22;color:${color};border:1px solid ${color}44;">${_escapeHtml(event)}</span>`;
