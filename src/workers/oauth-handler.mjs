@@ -378,8 +378,14 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
         const session = await createSession(env, email, request);
         cookieHeader = session.cookieHeader;
         rememberCookieHeader = createRememberCookie(email, request);
-        logJourneyEvent(env, email, JOURNEY_EVENTS.SESSION_CREATED, { detail: result.provider || 'gsc' }).catch(() => {});
-        logJourneyEvent(env, email, JOURNEY_EVENTS.OAUTH_COMPLETED, { detail: result.provider || 'gsc' }).catch(() => {});
+        // Chain sequentially — both calls do KV read-modify-write on the same
+        // `journey:{email}` key. Firing them simultaneously causes a race where
+        // both read the same (empty) array and the last writer silently drops the
+        // first event. Awaiting SESSION_CREATED before starting OAUTH_COMPLETED
+        // ensures both events are recorded.
+        logJourneyEvent(env, email, JOURNEY_EVENTS.SESSION_CREATED, { detail: result.provider || 'gsc' })
+          .then(() => logJourneyEvent(env, email, JOURNEY_EVENTS.OAUTH_COMPLETED, { detail: result.provider || 'gsc' }))
+          .catch(() => {});
         // Emit user.signup event to marketing worker (with share attribution if applicable)
         try {
           const { _emitMarketingEvent } = await import('./affiliate-handler.mjs');

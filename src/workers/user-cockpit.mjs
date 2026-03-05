@@ -193,6 +193,27 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     if (settingsResult.status === 'fulfilled' && settingsResult.value) userSettings = settingsResult.value;
     const cachedEntry = cacheResult.status === 'fulfilled' ? cacheResult.value : null;
 
+    // ── Post-OAuth KV propagation retry ───────────────────────────────────
+    // Cloudflare KV is eventually consistent across PoPs. When the user is
+    // redirected here ~2–3 s after OAuth completes, the newly-written token
+    // may not yet be visible at this edge node. The auth-gate page appends
+    // `?_just_oauth=1` after a popup-based OAuth to trigger this retry path.
+    // We try up to 3 times with 300 ms gaps (max ~900 ms extra latency).
+    if (!accessToken && url.searchParams.get('_just_oauth') === '1') {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await new Promise(r => setTimeout(r, 300));
+        try {
+          const retried = await oauth.getAccessToken('gsc').catch(() => null);
+          if (retried) { accessToken = retried; break; }
+        } catch { /* non-critical */ }
+      }
+      if (accessToken) {
+        console.log(`[UserCockpit] ✓ Token found on post-OAuth KV retry for ${sessionUser.email}`);
+      } else {
+        console.warn(`[UserCockpit] Token still null after post-OAuth retries for ${sessionUser.email}`);
+      }
+    }
+
     const hasGsc = !!accessToken;
     const hasCloudflare = !!(userSettings.cloudflareToken && userSettings.cloudflareZoneId);
     const hasFirebase = !!userSettings.ga4PropertyId;
@@ -220,8 +241,17 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       }
     }
 
-    // Gate: require at least one data source or cached data
+    // Gate: require at least one data source or cached data.
+    // NOTE: This path can be hit immediately after OAuth when Cloudflare KV
+    // hasn't propagated the newly-written token to this edge PoP yet
+    // (eventual consistency). The user has a valid session cookie but
+    // getAccessToken() returned null → hasGsc=false. Log an event so the
+    // admin dashboard shows WHY loading_page was never reached.
     if (!hasAnySource && !usedCacheFastPath) {
+      logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.AUTH_GATE_VIEWED, {
+        page: '/my',
+        detail: 'no_data_source',
+      }).catch(() => {});
       return serveAuthGatePage(request);
     }
 

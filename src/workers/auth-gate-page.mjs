@@ -665,7 +665,10 @@ export function serveAuthGatePage(request, options = {}) {
         var interval = setInterval(async function() {
           if (popup.closed) {
             clearInterval(interval);
-            window.location.href = '${workerUrl}/my';
+            // ?_just_oauth=1 tells the cockpit to retry KV token lookup
+            // because Cloudflare KV can take a few seconds to propagate
+            // the newly-written token across edge PoPs.
+            window.location.href = '${workerUrl}/my?_just_oauth=1';
           }
         }, 1000);
         setTimeout(function() { clearInterval(interval); if (!popup.closed) popup.close(); }, 300000);
@@ -715,7 +718,7 @@ export function serveAuthGatePage(request, options = {}) {
         var popup = window.open(d.authUrl, 'oauth', 'width=600,height=700');
         if (!popup) { window.location.href = d.authUrl; return; }
         var interval = setInterval(function() {
-          if (popup.closed) { clearInterval(interval); window.location.href = '${workerUrl}/my'; }
+          if (popup.closed) { clearInterval(interval); window.location.href = '${workerUrl}/my?_just_oauth=1'; }
         }, 1000);
         setTimeout(function() { clearInterval(interval); if (!popup.closed) popup.close(); }, 300000);
       } catch (e) { alert(e.message); }
@@ -890,7 +893,7 @@ function serveWelcomeBackPage(workerUrl, email, brand = PLATFORM_DEFAULTS) {
         var popup = window.open(d.authUrl, 'oauth', 'width=600,height=700');
         if (!popup) { window.location.href = d.authUrl; return; }
         var interval = setInterval(function() {
-          if (popup.closed) { clearInterval(interval); window.location.href = '${workerUrl}/my'; }
+          if (popup.closed) { clearInterval(interval); window.location.href = '${workerUrl}/my?_just_oauth=1'; }
         }, 1000);
         setTimeout(function() { clearInterval(interval); if (!popup.closed) popup.close(); }, 300000);
       } catch (e) { alert(e.message); }
