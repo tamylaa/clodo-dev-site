@@ -26,9 +26,10 @@ describe('Landing Page', () => {
   });
 
   it('includes install CTA links', () => {
-    expect(html).toContain('https://shopify-seo.clodo.dev/auth/shopify');
-    expect(html).toContain('Start');
-    expect(html).toContain('Free Trial');
+    expect(html).toContain('https://apps.shopify.com/shopifi-seo');
+    expect(html).toContain('Install from Shopify App Store');
+    expect(html).toContain('5-day');
+    expect(html).toContain('free trial');
   });
 
   it('includes all three pricing cards', () => {

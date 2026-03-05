@@ -17,7 +17,7 @@ import { PLANS } from '../billing/plans.mjs';
  * @returns {string} Full HTML document
  */
 export function renderLandingPage(appUrl) {
-  const installUrl = `${appUrl}/auth/shopify`;
+  const shopifyAppStoreUrl = 'https://apps.shopify.com/shopifi-seo';
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -48,19 +48,20 @@ export function renderLandingPage(appUrl) {
   <header class="header">
     <div class="container header-inner">
       <div class="logo">${APP_NAME}</div>
-      <a href="${installUrl}" class="btn btn-primary btn-sm">Install Free</a>
+      <a href="https://apps.shopify.com/shopifi-seo" class="btn btn-primary btn-sm">Install Free</a>
     </div>
   </header>
 
   <!-- ═══ Hero ═══ -->
   <section class="hero">
     <div class="container">
-      <p class="hero-eyebrow">Shopify SEO, Solved</p>
+      <p class="hero-eyebrow">🎯 Available on Shopify App Store | Shopify SEO, Solved</p>
       <h1 class="hero-title">Shopify shows your traffic.<br>We show you how to <em>get more</em> from Google.</h1>
-      <p class="hero-sub">Your Shopify dashboard says "1,200 sessions from search." But it can't tell you <strong>why that isn't 3,000</strong> — which products Google can't find, whether your pages load fast enough to rank, or how to write titles that actually get clicks. ${APP_NAME} fills that gap. AI-powered. Inside your admin. Value in 60 seconds.</p>
+      <p class="hero-sub"><strong>Install in 60 seconds. No setup. No credit card.</strong> Your Shopify dashboard says "1,200 sessions from search." But it can't tell you <strong>why that isn't 3,000</strong> — which products Google can't find, whether your pages load fast enough to rank, or how to write titles that actually get clicks. ${APP_NAME} fills that gap. AI-powered. Inside your admin.</p>
       <div class="hero-cta">
-        <a href="${installUrl}" class="btn btn-primary btn-lg">Start ${TRIAL_DAYS}-Day Free Trial</a>
-        <span class="hero-note">No credit card required &middot; 5-day money-back guarantee</span>
+        <a href="https://apps.shopify.com/shopifi-seo" class="btn btn-primary btn-lg">Install from Shopify App Store</a>
+        <a href="#features" class="btn btn-secondary btn-lg">Learn More</a>
+        <span class="hero-note">Free ${TRIAL_DAYS}-day trial &middot; No credit card required &middot; 5-day money-back guarantee</span>
       </div>
     </div>
   </section>
@@ -95,7 +96,7 @@ export function renderLandingPage(appUrl) {
   </section>
 
   <!-- ═══ Feature Blocks ═══ -->
-  <section class="section">
+  <section class="section" id="features">
     <div class="container">
       <h2 class="section-title">Everything you need to rank higher on Google — built into Shopify</h2>
 
@@ -222,9 +223,9 @@ export function renderLandingPage(appUrl) {
       <p class="section-sub">All plans include a ${TRIAL_DAYS}-day free trial (no credit card) and a 5-day money-back guarantee.</p>
 
       <div class="pricing-grid">
-        ${renderPricingCard('starter', installUrl)}
-        ${renderPricingCard('growth', installUrl, true)}
-        ${renderPricingCard('pro', installUrl)}
+        ${renderPricingCard('starter', shopifyAppStoreUrl)}
+        ${renderPricingCard('growth', shopifyAppStoreUrl, true)}
+        ${renderPricingCard('pro', shopifyAppStoreUrl)}
       </div>
     </div>
   </section>
@@ -276,8 +277,8 @@ export function renderLandingPage(appUrl) {
     <div class="container" style="text-align:center">
       <h2 class="cta-title">Stop guessing. Start ranking.</h2>
       <p class="cta-sub">Install ${APP_NAME} and see what Shopify Analytics can't show you — in 60 seconds.</p>
-      <a href="${installUrl}" class="btn btn-primary btn-lg">Start ${TRIAL_DAYS}-Day Free Trial</a>
-      <p class="hero-note" style="margin-top:0.75rem">No credit card &middot; Installs in 30 seconds &middot; 5-day money-back guarantee</p>
+      <a href="${shopifyAppStoreUrl}" class="btn btn-primary btn-lg">Install from Shopify App Store</a>
+      <p class="hero-note" style="margin-top:0.75rem">Free ${TRIAL_DAYS}-day trial &middot; No credit card required &middot; 5-day money-back guarantee</p>
     </div>
   </section>
 
@@ -358,7 +359,7 @@ function renderPricingCard(planId, installUrl, recommended = false) {
     html += `<li>${feat}</li>`;
   }
   html += '</ul>';
-  html += `<a href="${installUrl}" class="${btnClass}" style="width:100%;text-align:center">Start Free Trial</a>`;
+  html += `<a href="${installUrl}" class="${btnClass}" style="width:100%;text-align:center">Install from Shopify App Storepify App Store</a>`;
   html += '</div>';
   return html;
 }
@@ -451,6 +452,15 @@ function landingStyles() {
     .btn-outline:hover {
       background: var(--color-primary-light);
     }
+    .btn-secondary {
+      background: var(--color-bg-alt);
+      color: var(--color-primary);
+      border-color: var(--color-border);
+    }
+    .btn-secondary:hover {
+      background: var(--color-border);
+      border-color: var(--color-primary);
+    }
     .btn-sm { padding: 0.5rem 1rem; font-size: 0.875rem; }
     .btn-lg { padding: 1rem 2.5rem; font-size: 1.125rem; }
 
@@ -487,13 +497,16 @@ function landingStyles() {
     }
     .hero-cta {
       display: flex;
-      flex-direction: column;
+      flex-wrap: wrap;
+      justify-content: center;
       align-items: center;
-      gap: 0.75rem;
+      gap: 1rem;
+      margin-bottom: 1.25rem;
     }
     .hero-note {
       font-size: 0.8125rem;
       color: var(--color-text-muted);
+      width: 100%;
     }
 
     /* ── Sections ── */
@@ -811,6 +824,13 @@ function landingStyles() {
       .pricing-grid {
         grid-template-columns: 1fr;
         max-width: 400px;
+      }
+      .hero-cta {
+        flex-direction: column;
+        width: 100%;
+      }
+      .hero-cta .btn {
+        width: 100%;
       }
       .footer-inner {
         flex-direction: column;
