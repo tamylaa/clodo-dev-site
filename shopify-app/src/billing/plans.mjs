@@ -2,19 +2,17 @@
  * Billing plan definitions and feature gating.
  *
  * Three tiers:
- *   Starter ($29/mo) — SEO health score, basic opportunities, product scores, PageSpeed
+ *   Starter ($29/mo) — SEO health score, basic opportunities, product scores, PageSpeed,
+ *                       weekly email digest, share links
  *   Growth  ($79/mo) — + improvement records, pattern detection, AI recommendations,
- *                       content audit, AI chat, content rewrites, schema generation
+ *                       content audit, AI chat, content rewrites, schema generation,
+ *                       insight cards, AI visibility report
  *   Pro    ($149/mo) — + predictive templates, anomaly alerts, unlimited extractions,
- *                       impact measurement, recommendation lifecycle
+ *                       impact measurement, recommendation lifecycle, metafield writes,
+ *                       flow connector, theme extension, MCP server
  *
  * All plans include a 5-day free trial (no credit card required).
  * 5-day money-back guarantee on all paid subscriptions.
- *
- * IMPORTANT: Only features that are IMPLEMENTED belong here.
- *   Removed: weeklyEmail (not yet built), customScoring (not built),
- *            prioritySupport (not built), advancedExport (not built).
- *   These can be re-added as features are actually implemented.
  */
 
 export const PLANS = {
@@ -28,7 +26,9 @@ export const PLANS = {
       basicOpportunities: true,
       productSeoScores: true,
       changeLog: true,
-      pageSpeed: true,                // Tier 1: Core Web Vitals for all plans
+      pageSpeed: true,
+      weeklyEmail: true,              // Weekly SEO digest
+      shareLinks: true,               // PLG share links
       // Growth+ only
       improvementRecords: false,
       patternDetection: false,
@@ -37,11 +37,17 @@ export const PLANS = {
       aiChat: false,
       contentRewrites: false,
       schemaGeneration: false,
+      insightCards: false,
+      aiVisibilityReport: false,
       // Pro only
       anomalyAlerts: false,
       predictiveTemplates: false,
       impactMeasurement: false,
       recommendationLifecycle: false,
+      metafieldWrites: false,
+      flowConnector: false,
+      themeExtension: false,
+      mcpServer: false,
     },
     limits: {
       productsTracked: 100,
@@ -62,18 +68,26 @@ export const PLANS = {
       productSeoScores: true,
       changeLog: true,
       pageSpeed: true,
+      weeklyEmail: true,
+      shareLinks: true,
       improvementRecords: true,
       patternDetection: true,
       aiRecommendations: true,
-      contentAudit: true,            // Tier 1: Deep page crawling
-      aiChat: true,                  // Tier 1: Conversational AI
-      contentRewrites: true,         // Tier 2: AI content rewrites
-      schemaGeneration: true,        // Tier 2: JSON-LD schema generation
+      contentAudit: true,
+      aiChat: true,
+      contentRewrites: true,
+      schemaGeneration: true,
+      insightCards: true,              // Branded insight card generation
+      aiVisibilityReport: true,        // Store vs AI visibility audit
       // Pro only
       anomalyAlerts: false,
       predictiveTemplates: false,
       impactMeasurement: false,
       recommendationLifecycle: false,
+      metafieldWrites: false,
+      flowConnector: false,
+      themeExtension: false,
+      mcpServer: false,
     },
     limits: {
       productsTracked: 1000,
@@ -94,6 +108,8 @@ export const PLANS = {
       productSeoScores: true,
       changeLog: true,
       pageSpeed: true,
+      weeklyEmail: true,
+      shareLinks: true,
       improvementRecords: true,
       patternDetection: true,
       aiRecommendations: true,
@@ -101,10 +117,16 @@ export const PLANS = {
       aiChat: true,
       contentRewrites: true,
       schemaGeneration: true,
+      insightCards: true,
+      aiVisibilityReport: true,
       anomalyAlerts: true,
       predictiveTemplates: true,
-      impactMeasurement: true,         // Tier 2: Before/after ROI proof
-      recommendationLifecycle: true,   // Tier 2: Full task tracking
+      impactMeasurement: true,
+      recommendationLifecycle: true,
+      metafieldWrites: true,           // Write SEO meta to Shopify metafields
+      flowConnector: true,             // Shopify Flow automation triggers
+      themeExtension: true,            // Theme App Extension for JSON-LD
+      mcpServer: true,                 // MCP protocol for AI tool integration
     },
     limits: {
       productsTracked: 10000,
@@ -164,6 +186,8 @@ export const FEATURE_MINIMUM_PLAN = {
   productSeoScores: 'starter',
   changeLog: 'starter',
   pageSpeed: 'starter',
+  weeklyEmail: 'starter',
+  shareLinks: 'starter',
   improvementRecords: 'growth',
   patternDetection: 'growth',
   aiRecommendations: 'growth',
@@ -171,10 +195,16 @@ export const FEATURE_MINIMUM_PLAN = {
   aiChat: 'growth',
   contentRewrites: 'growth',
   schemaGeneration: 'growth',
+  insightCards: 'growth',
+  aiVisibilityReport: 'growth',
   anomalyAlerts: 'pro',
   predictiveTemplates: 'pro',
   impactMeasurement: 'pro',
   recommendationLifecycle: 'pro',
+  metafieldWrites: 'pro',
+  flowConnector: 'pro',
+  themeExtension: 'pro',
+  mcpServer: 'pro',
 };
 
 /**

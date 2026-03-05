@@ -40,9 +40,9 @@ binding = "ANALYTICS_ENGINE"
 service = "visibility-analytics"
 
 # ── Scheduled Triggers ───────────────────────────────────────
-# Daily extraction at 06:00 UTC (covers daily + weekly shops)
+# Daily extraction at 06:00 UTC + Monday 08:00 UTC weekly digest
 [triggers]
-crons = ["0 6 * * *"]
+crons = ["0 6 * * *", "0 8 * * 1"]
 
 # ── Routes ───────────────────────────────────────────────────
 [[routes]]

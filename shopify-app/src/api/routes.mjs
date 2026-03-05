@@ -82,6 +82,20 @@ function matchRoute(method, path) {
     if (path === '/pagespeed')         return getCachedPageSpeed;
     if (path === '/pagespeed/history') return getPageSpeedHistory;
     if (path === '/ai/status')         return getAiStatus;
+
+    // ── New Phase 1-3 routes ─────────────────────────
+    if (path === '/insight-card')       return requireFeature('insightCards', getInsightCard);
+    if (path === '/ai-visibility')     return requireFeature('aiVisibilityReport', getAIVisibility);
+    if (path === '/shares')            return requireFeature('shareLinks', getShares);
+    if (path === '/flow/triggers')     return requireFeature('flowConnector', getFlowTriggers);
+    if (path === '/alerts')            return getAlerts;
+    if (path === '/metafields/history') return requireFeature('metafieldWrites', getMetafieldHistory);
+    if (path === '/launch-reports')    return getLaunchReports;
+    if (path === '/case-study')        return getCaseStudy;
+    if (path === '/agency/dashboard')  return requireFeature('mcpServer', getAgencyDashboard);
+    if (path === '/linkedin')          return getLinkedInContent;
+    if (path === '/linkedin/history')  return getLinkedInHistory;
+    if (path === '/improvement-summary') return getImprovementSummary;
   }
   if (method === 'POST') {
     if (path === '/settings')               return postSettings;
@@ -113,6 +127,17 @@ function matchRoute(method, path) {
     if (path.match(/^\/recommendations\/[^/]+\/(start|complete|dismiss)$/)) {
       return requireFeature('recommendationLifecycle', postRecommendationAction);
     }
+
+    // ── New Phase 1-3 POST routes ───────────────────
+    if (path === '/share')                 return requireFeature('shareLinks', postCreateShare);
+    if (path === '/flow/action')           return requireFeature('flowConnector', postFlowAction);
+    if (path === '/metafields/write')      return requireFeature('metafieldWrites', postMetafieldWrite);
+    if (path === '/metafields/bulk-write') return requireFeature('metafieldWrites', postBulkMetafieldWrite);
+    if (path === '/metafields/auto-generate') return requireFeature('metafieldWrites', postAutoGenerateMeta);
+    if (path === '/mcp')                   return requireFeature('mcpServer', postMcp);
+    if (path === '/agency/register')       return requireFeature('mcpServer', postAgencyRegister);
+    if (path === '/agency/add-store')      return requireFeature('mcpServer', postAgencyAddStore);
+    if (path === '/agency/remove-store')   return requireFeature('mcpServer', postAgencyRemoveStore);
   }
   return null;
 }
@@ -1835,6 +1860,130 @@ async function postOnboardingSkip(request, env, ctx, auth) {
 async function postOnboardingReset(request, env, ctx, auth) {
   const result = await resetOnboarding(auth.shop, env);
   return jsonResponse(result);
+}
+
+/* ─── New Phase 1-3 route handlers ────────────────────────── */
+
+async function getInsightCard(request, env, ctx, auth) {
+  const { handleInsightCard } = await import('../sharing/insight-cards.mjs');
+  return handleInsightCard(auth.shop, new URL(request.url), env);
+}
+
+async function getAIVisibility(request, env, ctx, auth) {
+  const { handleAIVisibilityReport } = await import('../analytics/ai-visibility.mjs');
+  return handleAIVisibilityReport(auth.shop, env);
+}
+
+async function getShares(request, env, ctx, auth) {
+  const { handleListShares } = await import('../sharing/share-links.mjs');
+  return handleListShares(auth.shop, env);
+}
+
+async function postCreateShare(request, env, ctx, auth) {
+  let body;
+  try { body = await request.json(); } catch { return errorResponse('Invalid JSON', 400); }
+  const { handleCreateShare } = await import('../sharing/share-links.mjs');
+  return handleCreateShare(auth.shop, body, env);
+}
+
+async function getFlowTriggers(request, env, ctx, auth) {
+  const { handleGetFlowTriggers } = await import('../flow/connector.mjs');
+  return handleGetFlowTriggers(auth.shop, env);
+}
+
+async function getAlerts(request, env, ctx, auth) {
+  const { handleGetAlerts } = await import('../flow/connector.mjs');
+  return handleGetAlerts(auth.shop, env);
+}
+
+async function postFlowAction(request, env, ctx, auth) {
+  let body;
+  try { body = await request.json(); } catch { return errorResponse('Invalid JSON', 400); }
+  const { handleFlowAction } = await import('../flow/connector.mjs');
+  return handleFlowAction(auth.shop, body, env);
+}
+
+async function postMetafieldWrite(request, env, ctx, auth) {
+  let body;
+  try { body = await request.json(); } catch { return errorResponse('Invalid JSON', 400); }
+  const { handleMetafieldWrite } = await import('../metafields/writer.mjs');
+  return handleMetafieldWrite(auth.shop, body, env);
+}
+
+async function postBulkMetafieldWrite(request, env, ctx, auth) {
+  let body;
+  try { body = await request.json(); } catch { return errorResponse('Invalid JSON', 400); }
+  const { handleBulkMetafieldWrite } = await import('../metafields/writer.mjs');
+  return handleBulkMetafieldWrite(auth.shop, body, env);
+}
+
+async function postAutoGenerateMeta(request, env, ctx, auth) {
+  const { handleAutoGenerateMeta } = await import('../metafields/writer.mjs');
+  return handleAutoGenerateMeta(auth.shop, env);
+}
+
+async function getMetafieldHistory(request, env, ctx, auth) {
+  const { handleMetafieldHistory } = await import('../metafields/writer.mjs');
+  return handleMetafieldHistory(auth.shop, env);
+}
+
+async function getLaunchReports(request, env, ctx, auth) {
+  const { handleGetLaunchReports } = await import('../agents/product-launch.mjs');
+  return handleGetLaunchReports(auth.shop, env);
+}
+
+async function postMcp(request, env, ctx, auth) {
+  let body;
+  try { body = await request.json(); } catch { return errorResponse('Invalid JSON', 400); }
+  const { handleMcpRequest } = await import('../mcp/server.mjs');
+  return handleMcpRequest(auth.shop, body, env);
+}
+
+async function getCaseStudy(request, env, ctx, auth) {
+  const { handleCaseStudy } = await import('../marketing/case-studies.mjs');
+  return handleCaseStudy(auth.shop, env);
+}
+
+async function getAgencyDashboard(request, env, ctx, auth) {
+  const { handleAgencyDashboard } = await import('../dashboard/agency.mjs');
+  return handleAgencyDashboard(auth.shop, env);
+}
+
+async function postAgencyRegister(request, env, ctx, auth) {
+  let body;
+  try { body = await request.json(); } catch { return errorResponse('Invalid JSON', 400); }
+  const { handleAgencyRegister } = await import('../dashboard/agency.mjs');
+  return handleAgencyRegister(auth.shop, body, env);
+}
+
+async function postAgencyAddStore(request, env, ctx, auth) {
+  let body;
+  try { body = await request.json(); } catch { return errorResponse('Invalid JSON', 400); }
+  const { handleAgencyAddStore } = await import('../dashboard/agency.mjs');
+  return handleAgencyAddStore(auth.shop, body, env);
+}
+
+async function postAgencyRemoveStore(request, env, ctx, auth) {
+  let body;
+  try { body = await request.json(); } catch { return errorResponse('Invalid JSON', 400); }
+  const { handleAgencyRemoveStore } = await import('../dashboard/agency.mjs');
+  return handleAgencyRemoveStore(auth.shop, body, env);
+}
+
+async function getLinkedInContent(request, env, ctx, auth) {
+  const { handleLinkedInContent } = await import('../marketing/linkedin-content.mjs');
+  return handleLinkedInContent(auth.shop, new URL(request.url), env);
+}
+
+async function getLinkedInHistory(request, env, ctx, auth) {
+  const { handleLinkedInHistory } = await import('../marketing/linkedin-content.mjs');
+  return handleLinkedInHistory(auth.shop, env);
+}
+
+async function getImprovementSummary(request, env, ctx, auth) {
+  const { getImprovementSummary: getSummary } = await import('../improvements/records.mjs');
+  const summary = await getSummary(auth.shop, env);
+  return jsonResponse(summary);
 }
 
 export {

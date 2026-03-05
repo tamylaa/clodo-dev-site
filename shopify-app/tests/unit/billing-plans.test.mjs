@@ -216,18 +216,27 @@ describe('Billing Plans', () => {
       expect(FEATURE_MINIMUM_PLAN.predictiveTemplates).toBe('pro');
       expect(FEATURE_MINIMUM_PLAN.impactMeasurement).toBe('pro');
       expect(FEATURE_MINIMUM_PLAN.recommendationLifecycle).toBe('pro');
+
+      // Phase 0-3 features
+      expect(FEATURE_MINIMUM_PLAN.weeklyEmail).toBe('starter');
+      expect(FEATURE_MINIMUM_PLAN.shareLinks).toBe('starter');
+      expect(FEATURE_MINIMUM_PLAN.insightCards).toBe('growth');
+      expect(FEATURE_MINIMUM_PLAN.aiVisibilityReport).toBe('growth');
+      expect(FEATURE_MINIMUM_PLAN.metafieldWrites).toBe('pro');
+      expect(FEATURE_MINIMUM_PLAN.flowConnector).toBe('pro');
+      expect(FEATURE_MINIMUM_PLAN.themeExtension).toBe('pro');
+      expect(FEATURE_MINIMUM_PLAN.mcpServer).toBe('pro');
     });
 
     it('does not include unimplemented features', () => {
       // These were removed because they are not yet built
-      expect(FEATURE_MINIMUM_PLAN.weeklyEmail).toBeUndefined();
       expect(FEATURE_MINIMUM_PLAN.customScoring).toBeUndefined();
       expect(FEATURE_MINIMUM_PLAN.prioritySupport).toBeUndefined();
       expect(FEATURE_MINIMUM_PLAN.advancedExport).toBeUndefined();
     });
 
-    it('contains all 16 implemented features', () => {
-      expect(Object.keys(FEATURE_MINIMUM_PLAN)).toHaveLength(16);
+    it('contains all 24 implemented features', () => {
+      expect(Object.keys(FEATURE_MINIMUM_PLAN)).toHaveLength(24);
     });
   });
 

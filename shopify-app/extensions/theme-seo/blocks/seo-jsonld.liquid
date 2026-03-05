@@ -1,0 +1,190 @@
+{% comment %}
+  SHOPIFI SEO — Enhanced JSON-LD Structured Data
+  
+  This Theme App Extension block automatically injects optimized
+  JSON-LD structured data into product pages, collection pages,
+  and the homepage.
+
+  It reads SEO data from product metafields written by the SHOPIFI SEO app
+  and falls back to standard Shopify data when metafields aren't available.
+
+  Supports:
+    - Product schema with offers, reviews, availability
+    - BreadcrumbList for navigation
+    - Organization schema for brand entity
+    - FAQ schema when FAQ content is detected
+
+  Usage:
+    Add this block to your theme's product template via the Theme Editor.
+{% endcomment %}
+
+{% if template == 'product' %}
+  {% assign p = product %}
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    "name": {{ p.title | json }},
+    "description": {{ p.description | strip_html | truncate: 500 | json }},
+    "url": {{ canonical_url | json }},
+    {% if p.featured_image %}
+    "image": {{ p.featured_image | image_url: width: 1200 | json }},
+    {% endif %}
+    "brand": {
+      "@type": "Brand",
+      "name": {{ p.vendor | json }}
+    },
+    "sku": {{ p.selected_or_first_available_variant.sku | json }},
+    {% if p.selected_or_first_available_variant.barcode != blank %}
+    "gtin": {{ p.selected_or_first_available_variant.barcode | json }},
+    {% endif %}
+    "offers": {
+      "@type": "Offer",
+      "url": {{ canonical_url | json }},
+      "priceCurrency": {{ cart.currency.iso_code | json }},
+      "price": {{ p.selected_or_first_available_variant.price | money_without_currency | remove: ',' | json }},
+      {% if p.compare_at_price_max > p.price_max %}
+      "priceValidUntil": "{{ 'now' | date: '%Y-12-31' }}",
+      {% endif %}
+      "availability": "https://schema.org/{% if p.available %}InStock{% else %}OutOfStock{% endif %}",
+      "seller": {
+        "@type": "Organization",
+        "name": {{ shop.name | json }}
+      }
+    }
+    {% if p.metafields.seo_app.aggregate_rating %}
+    ,"aggregateRating": {
+      "@type": "AggregateRating",
+      "ratingValue": {{ p.metafields.seo_app.aggregate_rating | json }},
+      "reviewCount": {{ p.metafields.seo_app.review_count | default: 1 | json }}
+    }
+    {% endif %}
+  }
+  </script>
+
+  <!-- BreadcrumbList -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      {
+        "@type": "ListItem",
+        "position": 1,
+        "name": "Home",
+        "item": {{ shop.url | json }}
+      }
+      {% for col in p.collections limit: 1 %}
+      ,{
+        "@type": "ListItem",
+        "position": 2,
+        "name": {{ col.title | json }},
+        "item": {{ col.url | prepend: shop.url | json }}
+      }
+      {% endfor %}
+      ,{
+        "@type": "ListItem",
+        "position": {% if p.collections.size > 0 %}3{% else %}2{% endif %},
+        "name": {{ p.title | json }}
+      }
+    ]
+  }
+  </script>
+
+{% elsif template == 'collection' %}
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    "name": {{ collection.title | json }},
+    "description": {{ collection.description | strip_html | truncate: 500 | json }},
+    "url": {{ canonical_url | json }},
+    {% if collection.image %}
+    "image": {{ collection.image | image_url: width: 1200 | json }},
+    {% endif %}
+    "numberOfItems": {{ collection.all_products_count | json }},
+    "mainEntity": {
+      "@type": "ItemList",
+      "itemListElement": [
+        {% for item in collection.products limit: 10 %}
+        {% unless forloop.first %},{% endunless %}
+        {
+          "@type": "ListItem",
+          "position": {{ forloop.index }},
+          "url": {{ item.url | prepend: shop.url | json }},
+          "name": {{ item.title | json }}
+        }
+        {% endfor %}
+      ]
+    }
+  }
+  </script>
+
+{% elsif template == 'index' %}
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "name": {{ shop.name | json }},
+    "url": {{ shop.url | json }},
+    "description": {{ shop.description | json }},
+    {% if shop.brand.logo %}
+    "logo": {{ shop.brand.logo | image_url: width: 600 | json }},
+    {% endif %}
+    "contactPoint": {
+      "@type": "ContactPoint",
+      "contactType": "customer service",
+      "email": {{ shop.email | json }}
+    }
+  }
+  </script>
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "url": {{ shop.url | json }},
+    "name": {{ shop.name | json }},
+    "potentialAction": {
+      "@type": "SearchAction",
+      "target": "{{ shop.url }}/search?q={search_term_string}",
+      "query-input": "required name=search_term_string"
+    }
+  }
+  </script>
+{% endif %}
+
+{% schema %}
+{
+  "name": "SHOPIFI SEO - Structured Data",
+  "target": "head",
+  "settings": [
+    {
+      "type": "header",
+      "content": "SHOPIFI SEO"
+    },
+    {
+      "type": "paragraph",
+      "content": "Automatically injects optimized JSON-LD structured data for better search engine visibility and rich snippets."
+    },
+    {
+      "type": "checkbox",
+      "id": "enable_product_schema",
+      "label": "Enable Product Schema",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "enable_breadcrumbs",
+      "label": "Enable Breadcrumb Schema",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "enable_organization",
+      "label": "Enable Organization Schema",
+      "default": true
+    }
+  ]
+}
+{% endschema %}

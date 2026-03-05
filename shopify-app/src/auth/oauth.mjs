@@ -8,11 +8,20 @@ import { redirect, errorResponse } from '../utils/response.mjs';
 import { createSession, getSession } from './session.mjs';
 import { KV_TTL } from '../config/constants.mjs';
 
-/** Read-only scopes for SEO analysis MVP. Add write_products later for auto-fixes. */
+/**
+ * Scopes required for full agent behavior:
+ * - read_products + write_products: read catalog + write SEO metafields
+ * - read_content: read pages/blog posts
+ * - read_themes + write_themes: read theme data + inject schema via Theme App Extension
+ * - read_reports: access Shopify Analytics for revenue attribution
+ */
 const REQUIRED_SCOPES = [
   'read_products',
+  'write_products',
   'read_content',
   'read_themes',
+  'write_themes',
+  'read_reports',
 ].join(',');
 
 const SHOPIFY_DOMAIN_RE = /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/i;
@@ -53,7 +62,7 @@ export async function handleInstall(request, env) {
  * Verifies HMAC + nonce, exchanges code for permanent access token,
  * stores session, registers webhooks, redirects to embedded app.
  */
-export async function handleCallback(request, env) {
+export async function handleCallback(request, env, ctx) {
   const url = new URL(request.url);
   const shop = url.searchParams.get('shop');
   const code = url.searchParams.get('code');
@@ -101,7 +110,21 @@ export async function handleCallback(request, env) {
     console.error(`[oauth] Webhook registration failed for ${shop}:`, err.message);
   }
 
-  // 7. Redirect to embedded app inside Shopify admin
+  // 7. Auto-trigger first extraction so value appears within 60 seconds
+  //    Uses dynamic import to avoid circular dependency (routes imports oauth)
+  try {
+    const { refreshShopData } = await import('../api/routes.mjs');
+    ctx.waitUntil(
+      refreshShopData(shop, { accessToken: tokenData.access_token }, env)
+        .then(() => console.log(`[oauth] Auto-extraction complete for ${shop}`))
+        .catch(err => console.error(`[oauth] Auto-extraction failed for ${shop}:`, err.message))
+    );
+    console.log(`[oauth] Auto-extraction triggered for ${shop}`);
+  } catch (err) {
+    console.error(`[oauth] Could not trigger auto-extraction:`, err.message);
+  }
+
+  // 8. Redirect to embedded app inside Shopify admin
   const host = url.searchParams.get('host') || btoa(`${shop}/admin`).replace(/=+$/, '');
   return redirect(
     `https://${shop}/admin/apps/${env.SHOPIFY_API_KEY}?host=${host}`

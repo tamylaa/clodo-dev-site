@@ -23,6 +23,7 @@ import { renderLandingPage }              from './frontend/landing-page.mjs';
 import { renderOnboarding }               from './onboarding/wizard.mjs';
 import { isOnboardingComplete, getOnboardingState } from './onboarding/flow.mjs';
 import { activateSubscription }           from './billing/subscription.mjs';
+import { sendAllWeeklyDigests }           from './email/weekly-digest.mjs';
 import { jsonResponse, htmlResponse, redirect, errorResponse, corsPreflightResponse } from './utils/response.mjs';
 import { APP_NAME, planPricingSummary, TRIAL_DAYS, CRON } from './config/constants.mjs';
 
@@ -48,7 +49,7 @@ export default {
         return handleInstall(request, env);
       }
       if (path === '/auth/shopify/callback') {
-        return handleCallback(request, env);
+        return handleCallback(request, env, ctx);
       }
 
       // ── Webhooks ────────────────────────────
@@ -69,6 +70,13 @@ export default {
       // ── Public landing page ─────────────────
       if (path === '/landing') {
         return htmlResponse(renderLandingPage(env.APP_URL || url.origin));
+      }
+
+      // ── Public share pages (no auth) ────────
+      if (path.startsWith('/share/')) {
+        const shareId = path.replace('/share/', '');
+        const { handleViewShare } = await import('./sharing/share-links.mjs');
+        return handleViewShare(shareId, env);
       }
 
       // ── Privacy / TOS pages ────────────────
@@ -173,6 +181,13 @@ export default {
       }
 
       console.log(`[cron] Extraction triggered for ${extracted} shops, skipped ${skipped}`);
+
+      // ── Weekly digest (Monday 08:00 UTC cron or any Monday daily run) ──
+      const now = new Date();
+      if (now.getUTCDay() === 1) {
+        console.log('[cron] Monday detected — dispatching weekly digests');
+        ctx.waitUntil(sendAllWeeklyDigests(env));
+      }
     } catch (err) {
       console.error('[cron] Scheduled extraction failed:', err.message);
     }

@@ -74,8 +74,11 @@ const TOPIC_HANDLERS = {
 /**
  * Product created, updated, or deleted.
  * Records the change and marks shop data as stale for next dashboard load.
+ * For new products, also triggers the product launch agent.
  */
 async function handleProductChange(payload, shop, env) {
+  const isCreate = !!(payload.created_at && payload.created_at === payload.updated_at);
+
   const changeRecord = {
     type: 'product',
     productId: payload.id,
@@ -92,6 +95,16 @@ async function handleProductChange(payload, shop, env) {
   await env.KV_SHOP_DATA.put(shopKey(shop, 'data-stale'), 'true', {
     expirationTtl: KV_TTL.DATA_STALE,
   });
+
+  // New product launch agent — auto-optimize SEO for new products
+  if (isCreate && payload.id) {
+    try {
+      const { handleNewProductLaunch } = await import('../agents/product-launch.mjs');
+      await handleNewProductLaunch(payload, shop, env);
+    } catch (err) {
+      console.warn(`[webhook] Launch agent error for ${shop}:`, err.message);
+    }
+  }
 
   console.log(`[webhook] Product change recorded for ${shop}: ${changeRecord.title}`);
 }
