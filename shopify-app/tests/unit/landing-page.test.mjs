@@ -26,8 +26,8 @@ describe('Landing Page', () => {
   });
 
   it('includes install CTA links', () => {
-    expect(html).toContain('https://apps.shopify.com/shopifi-seo');
-    expect(html).toContain('Install from Shopify App Store');
+    expect(html).toContain('https://shopify-seo.clodo.dev/landing');
+    expect(html).toContain('Get Started Free');
     expect(html).toContain('5-day');
     expect(html).toContain('free trial');
   });

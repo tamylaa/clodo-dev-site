@@ -310,7 +310,7 @@ export function serveAuthGatePage(request, options = {}) {
     </div>
     <div class="topbar-right">
       <a href="${workerUrl}/cockpit" class="demo-link">See Live Demo →</a>
-      <a href="https://apps.shopify.com/shopifi-seo" style="color:var(--text-secondary);font-size:0.85rem;" title="For Shopify merchants">🛍️ Shopify App</a>
+      <a href="https://shopify-seo.clodo.dev/landing" style="color:var(--text-secondary);font-size:0.85rem;" title="For Shopify merchants">🛍️ Shopify App</a>
       <a href="${workerUrl}${NAV_ITEMS.refer.path}" style="color:var(--text-secondary);font-size:0.85rem;">${NAV_ITEMS.refer.icon}\u00A0${NAV_ITEMS.refer.label}</a>
       ${sessionUser ? `<a href="${workerUrl}/my" style="color:var(--accent);font-weight:600;">My Cockpit →</a>` : ''}
     </div>
@@ -425,7 +425,7 @@ export function serveAuthGatePage(request, options = {}) {
         <span style="flex:1;height:1px;background:var(--border);"></span>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:var(--space-sm);" class="alt-connect-grid">
-        <a href="https://apps.shopify.com/shopifi-seo" target="_blank" class="btn btn-outline" style="border-color:var(--border);flex-direction:column;align-items:center;gap:0;">
+        <a href="https://shopify-seo.clodo.dev/landing" class="btn btn-outline" style="border-color:var(--border);flex-direction:column;align-items:center;gap:0;">
           <span style="font-size:1.25rem;margin-bottom:4px;">🛍️</span>
           <span>Shopify SEO App</span>
           <span style="font-size:var(--text-xs);color:var(--text-tertiary);margin-top:4px;">For Shopify stores</span>

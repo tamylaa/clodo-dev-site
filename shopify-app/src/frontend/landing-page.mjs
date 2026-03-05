@@ -17,7 +17,7 @@ import { PLANS } from '../billing/plans.mjs';
  * @returns {string} Full HTML document
  */
 export function renderLandingPage(appUrl) {
-  const shopifyAppStoreUrl = 'https://apps.shopify.com/shopifi-seo';
+  const shopifyAppStoreUrl = 'https://shopify-seo.clodo.dev/landing';
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -48,18 +48,18 @@ export function renderLandingPage(appUrl) {
   <header class="header">
     <div class="container header-inner">
       <div class="logo">${APP_NAME}</div>
-      <a href="https://apps.shopify.com/shopifi-seo" class="btn btn-primary btn-sm">Install Free</a>
+      <a href="https://shopify-seo.clodo.dev/landing" class="btn btn-primary btn-sm">Install Free</a>
     </div>
   </header>
 
   <!-- ═══ Hero ═══ -->
   <section class="hero">
     <div class="container">
-      <p class="hero-eyebrow">🎯 Available on Shopify App Store | Shopify SEO, Solved</p>
+      <p class="hero-eyebrow">🎯 Get AI-Powered SEO for Your Shopify Store</p>
       <h1 class="hero-title">Shopify shows your traffic.<br>We show you how to <em>get more</em> from Google.</h1>
       <p class="hero-sub"><strong>Install in 60 seconds. No setup. No credit card.</strong> Your Shopify dashboard says "1,200 sessions from search." But it can't tell you <strong>why that isn't 3,000</strong> — which products Google can't find, whether your pages load fast enough to rank, or how to write titles that actually get clicks. ${APP_NAME} fills that gap. AI-powered. Inside your admin.</p>
       <div class="hero-cta">
-        <a href="https://apps.shopify.com/shopifi-seo" class="btn btn-primary btn-lg">Install from Shopify App Store</a>
+        <a href="https://shopify-seo.clodo.dev/landing" class="btn btn-primary btn-lg">Get Started Free</a>
         <a href="#features" class="btn btn-secondary btn-lg">Learn More</a>
         <span class="hero-note">Free ${TRIAL_DAYS}-day trial &middot; No credit card required &middot; 5-day money-back guarantee</span>
       </div>
@@ -277,7 +277,7 @@ export function renderLandingPage(appUrl) {
     <div class="container" style="text-align:center">
       <h2 class="cta-title">Stop guessing. Start ranking.</h2>
       <p class="cta-sub">Install ${APP_NAME} and see what Shopify Analytics can't show you — in 60 seconds.</p>
-      <a href="${shopifyAppStoreUrl}" class="btn btn-primary btn-lg">Install from Shopify App Store</a>
+      <a href="${shopifyAppStoreUrl}" class="btn btn-primary btn-lg">Start Free Trial</a>
       <p class="hero-note" style="margin-top:0.75rem">Free ${TRIAL_DAYS}-day trial &middot; No credit card required &middot; 5-day money-back guarantee</p>
     </div>
   </section>
