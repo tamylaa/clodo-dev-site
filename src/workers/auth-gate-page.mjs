@@ -662,16 +662,30 @@ export function serveAuthGatePage(request, options = {}) {
         var d = await resp.json();
         var popup = window.open(d.authUrl, 'oauth', 'width=600,height=700');
         if (!popup) { window.location.href = d.authUrl; return; }
-        var interval = setInterval(async function() {
-          if (popup.closed) {
+        // The popup success page sends postMessage({type:'oauth-success'}) as soon
+        // as the token is written. We listen for it and wait 1.5 s before navigating
+        // — this gives Cloudflare KV time to propagate the token to this edge PoP.
+        // The popup.closed poll below is a fallback in case postMessage is missed.
+        var navigated = false;
+        function oauthMsgHandler(e) {
+          if (e.origin !== window.location.origin) return;
+          if (e.data && e.data.type === 'oauth-success') {
+            navigated = true;
             clearInterval(interval);
-            // ?_just_oauth=1 tells the cockpit to retry KV token lookup
-            // because Cloudflare KV can take a few seconds to propagate
-            // the newly-written token across edge PoPs.
+            window.removeEventListener('message', oauthMsgHandler);
+            setTimeout(function() { window.location.href = '${workerUrl}/my'; }, 1500);
+          }
+        }
+        window.addEventListener('message', oauthMsgHandler);
+        var interval = setInterval(function() {
+          if (popup.closed && !navigated) {
+            navigated = true;
+            clearInterval(interval);
+            window.removeEventListener('message', oauthMsgHandler);
             window.location.href = '${workerUrl}/my?_just_oauth=1';
           }
         }, 1000);
-        setTimeout(function() { clearInterval(interval); if (!popup.closed) popup.close(); }, 300000);
+        setTimeout(function() { clearInterval(interval); window.removeEventListener('message', oauthMsgHandler); if (!popup.closed) popup.close(); }, 300000);
       } catch (e) { alert(e.message); btn.disabled = false; btn.innerHTML = 'Connect Google Account'; }
     }
 
@@ -717,8 +731,18 @@ export function serveAuthGatePage(request, options = {}) {
         var d = await resp.json();
         var popup = window.open(d.authUrl, 'oauth', 'width=600,height=700');
         if (!popup) { window.location.href = d.authUrl; return; }
+        var navigated = false;
+        function ga4MsgHandler(e) {
+          if (e.origin !== window.location.origin) return;
+          if (e.data && e.data.type === 'oauth-success') {
+            navigated = true; clearInterval(interval);
+            window.removeEventListener('message', ga4MsgHandler);
+            setTimeout(function() { window.location.href = '${workerUrl}/my'; }, 1500);
+          }
+        }
+        window.addEventListener('message', ga4MsgHandler);
         var interval = setInterval(function() {
-          if (popup.closed) { clearInterval(interval); window.location.href = '${workerUrl}/my?_just_oauth=1'; }
+          if (popup.closed && !navigated) { navigated = true; clearInterval(interval); window.removeEventListener('message', ga4MsgHandler); window.location.href = '${workerUrl}/my?_just_oauth=1'; }
         }, 1000);
         setTimeout(function() { clearInterval(interval); if (!popup.closed) popup.close(); }, 300000);
       } catch (e) { alert(e.message); }
@@ -892,10 +916,20 @@ function serveWelcomeBackPage(workerUrl, email, brand = PLATFORM_DEFAULTS) {
         var d = await resp.json();
         var popup = window.open(d.authUrl, 'oauth', 'width=600,height=700');
         if (!popup) { window.location.href = d.authUrl; return; }
+        var navigated = false;
+        function reconnectMsgHandler(e) {
+          if (e.origin !== window.location.origin) return;
+          if (e.data && e.data.type === 'oauth-success') {
+            navigated = true; clearInterval(interval);
+            window.removeEventListener('message', reconnectMsgHandler);
+            setTimeout(function() { window.location.href = '${workerUrl}/my'; }, 1500);
+          }
+        }
+        window.addEventListener('message', reconnectMsgHandler);
         var interval = setInterval(function() {
-          if (popup.closed) { clearInterval(interval); window.location.href = '${workerUrl}/my?_just_oauth=1'; }
+          if (popup.closed && !navigated) { navigated = true; clearInterval(interval); window.removeEventListener('message', reconnectMsgHandler); window.location.href = '${workerUrl}/my?_just_oauth=1'; }
         }, 1000);
-        setTimeout(function() { clearInterval(interval); if (!popup.closed) popup.close(); }, 300000);
+        setTimeout(function() { clearInterval(interval); window.removeEventListener('message', reconnectMsgHandler); if (!popup.closed) popup.close(); }, 300000);
       } catch (e) { alert(e.message); }
     }
   </script>

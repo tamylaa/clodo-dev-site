@@ -209,8 +209,18 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       }
       if (accessToken) {
         console.log(`[UserCockpit] ✓ Token found on post-OAuth KV retry for ${sessionUser.email}`);
+        // Use waitUntil so the event write completes even though we redirect immediately.
+        if (ctx?.waitUntil) {
+          ctx.waitUntil(logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.KV_RETRY_SUCCESS, { page: '/my', detail: 'gsc' }));
+        }
+        // Redirect to clean URL so ?_just_oauth=1 doesn't stay in the address bar.
+        // Preserve any other query params (site, days, refresh) but drop the flag.
+        const cleanUrl = new URL(url.href);
+        cleanUrl.searchParams.delete('_just_oauth');
+        return Response.redirect(cleanUrl.toString(), 302);
       } else {
         console.warn(`[UserCockpit] Token still null after post-OAuth retries for ${sessionUser.email}`);
+        logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.KV_RETRY_FAILED, { page: '/my', detail: 'gsc' }).catch(() => {});
       }
     }
 
