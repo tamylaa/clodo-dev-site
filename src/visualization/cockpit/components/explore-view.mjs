@@ -28,6 +28,15 @@ import {
   buildAuthorityCard,
   buildPlatformAnalyticsCard,
 } from './card-library.mjs';
+import {
+  buildInsightsSummaryCard,
+  buildCannibalizationCard,
+  buildContentDecayCard,
+  buildQuickWinsCard,
+  buildSearchAppearanceCard,
+  buildBrandSplitCard,
+  buildLinkProspectsCard,
+} from './insights-cards.mjs';
 
 export function buildExploreView(d) {
   const { keywordTrends, intentAnalysis, siteStats, pageData, indexingResults, serpAnalysis, geoOpportunities, pageSpeed, health, kpiTrend, wowDeltas, sparklineData, consolidatedData } = d;
@@ -47,6 +56,17 @@ export function buildExploreView(d) {
   const siteDomain = d.meta?.siteDomain || 'your domain';
   const authority = buildAuthorityCard(d.backlinks, siteDomain, consolidatedData?.gsc?.queries || [], d.backlinkTrends);
   const platformAnalytics = buildPlatformAnalyticsCard(siteStats);
+
+  // Insights Engine cards (auto-detected issues + opportunities)
+  const insightsOutput = d.insightsEngine || {};
+  const insightsList = insightsOutput.insights || [];
+  const insightsSummary = buildInsightsSummaryCard(insightsOutput);
+  const cannibalizationCard = buildCannibalizationCard(insightsList);
+  const contentDecayCard = buildContentDecayCard(insightsList);
+  const quickWinsCard = buildQuickWinsCard(insightsList);
+  const searchAppearanceCard = buildSearchAppearanceCard(insightsList);
+  const brandSplitCard = buildBrandSplitCard(insightsList);
+  const linkProspectsCard = buildLinkProspectsCard(d.linkProspects);
 
   return `<!-- ═══════════════════════════════════════════════════════════════
      EXPLORE VIEW — Data Laboratory
@@ -165,7 +185,16 @@ export function buildExploreView(d) {
     <!-- 15. Domain Authority & Backlinks -->
     ${authority}
 
-    <!-- 16. Platform Analytics (Firebase/GA4, Vercel, Netlify) -->
+    <!-- 16. Insights Engine — Auto-detected SEO issues & opportunities -->
+    ${insightsSummary}
+    ${quickWinsCard}
+    ${cannibalizationCard}
+    ${contentDecayCard}
+    ${searchAppearanceCard}
+    ${brandSplitCard}
+    ${linkProspectsCard}
+
+    <!-- 17. Platform Analytics (Firebase/GA4, Vercel, Netlify) -->
     ${platformAnalytics}
 
   </div><!-- end explore-cards -->

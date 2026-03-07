@@ -1,0 +1,163 @@
+/**
+ * Insights Engine — Core orchestrator
+ *
+ * Chains all insight detectors against consolidated analytics data and produces
+ * a prioritized, actionable insights feed for the cockpit.
+ *
+ * Architecture:
+ *   consolidatedData → [ detectors ] → InsightsFeed → KV cache → cockpit cards
+ *
+ * Each detector returns InsightResult[] with a standard shape:
+ *   { type, severity, title, description, data, suggestedAction, projectedImpact, shareText }
+ *
+ * The engine:
+ *   1. Runs all detectors in parallel (fail-safe per detector)
+ *   2. Merges + deduplicates results
+ *   3. Sorts by impact score (severity × projected gain)
+ *   4. Marks each insight as shareable (with pre-built social text)
+ *   5. Returns the full InsightsFeed for cockpit rendering + KV persistence
+ */
+
+import { detectCannibalization } from './cannibalization-detector.mjs';
+import { detectContentDecay } from './content-decay-detector.mjs';
+import { detectQuickWins } from './quick-wins-engine.mjs';
+import { detectSearchAppearanceOpportunities } from './search-appearance-advisor.mjs';
+import { classifyBrandKeywords } from './brand-classifier.mjs';
+
+/**
+ * @typedef {Object} InsightResult
+ * @property {string} type - Detector ID (cannibalization, decay, quickwin, etc.)
+ * @property {'critical'|'high'|'medium'|'low'|'info'} severity
+ * @property {string} title - Short heading for the card
+ * @property {string} description - 1-2 sentence explanation
+ * @property {Object} data - Detector-specific payload
+ * @property {string} suggestedAction - What the user should do
+ * @property {number} projectedImpact - Estimated monthly click gain
+ * @property {string} shareText - Pre-built text for social sharing
+ * @property {string} [agentAction] - Action an agent could take autonomously
+ */
+
+/** Severity weights for sorting */
+const SEVERITY_WEIGHT = { critical: 100, high: 75, medium: 50, low: 25, info: 10 };
+
+/**
+ * Run all insight detectors and produce a prioritized feed.
+ *
+ * @param {Object} consolidatedData - Output of consolidateData()
+ * @param {Object} [options]
+ * @param {string} [options.siteUrl] - The site URL for context
+ * @param {string} [options.productName] - Brand name for share text
+ * @param {Object} [options.indexingResults] - URL Inspection data
+ * @param {Object} [options.contentAudit] - Content audit data
+ * @param {Object} [options.serpAnalysis] - SERP competitor analysis
+ * @returns {Promise<InsightsFeed>}
+ */
+export async function runInsightsEngine(consolidatedData, options = {}) {
+  const { siteUrl = '', productName = 'Visibility Engine' } = options;
+  const startMs = performance.now();
+
+  // ── Run all detectors in parallel (each is fail-safe) ─────────────
+  const detectorPromises = [
+    _safeRun('cannibalization', () => detectCannibalization(consolidatedData)),
+    _safeRun('content-decay', () => detectContentDecay(consolidatedData)),
+    _safeRun('quick-wins', () => detectQuickWins(consolidatedData)),
+    _safeRun('search-appearance', () => detectSearchAppearanceOpportunities(consolidatedData, options)),
+    _safeRun('brand-split', () => classifyBrandKeywords(consolidatedData, options)),
+  ];
+
+  const detectorResults = await Promise.all(detectorPromises);
+
+  // ── Merge all insights ────────────────────────────────────────────
+  /** @type {InsightResult[]} */
+  let allInsights = [];
+  const detectorStats = {};
+
+  for (const { name, insights, error } of detectorResults) {
+    detectorStats[name] = { count: insights.length, error: error || null };
+    allInsights = allInsights.concat(insights);
+  }
+
+  // ── Deduplicate by type+title ────────────────────────────────────
+  const seen = new Set();
+  allInsights = allInsights.filter(insight => {
+    const key = `${insight.type}:${insight.title}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  // ── Sort by impact score (severity weight × projected impact) ────
+  allInsights.sort((a, b) => {
+    const scoreA = (SEVERITY_WEIGHT[a.severity] || 10) * Math.max(a.projectedImpact, 1);
+    const scoreB = (SEVERITY_WEIGHT[b.severity] || 10) * Math.max(b.projectedImpact, 1);
+    return scoreB - scoreA;
+  });
+
+  // ── Add share text to each insight ────────────────────────────────
+  for (const insight of allInsights) {
+    if (!insight.shareText) {
+      insight.shareText = _buildShareText(insight, siteUrl, productName);
+    }
+  }
+
+  const elapsedMs = Math.round(performance.now() - startMs);
+
+  return {
+    insights: allInsights,
+    summary: {
+      total: allInsights.length,
+      bySeverity: _countBy(allInsights, 'severity'),
+      byType: _countBy(allInsights, 'type'),
+      detectors: detectorStats,
+      generatedAt: new Date().toISOString(),
+      elapsedMs,
+    },
+    // Top 3 for the Pulse view quick-access
+    topInsights: allInsights.slice(0, 3),
+    // Insights that agents can act on
+    agentActionable: allInsights.filter(i => i.agentAction),
+  };
+}
+
+/**
+ * Run a single detector with error isolation.
+ */
+async function _safeRun(name, fn) {
+  try {
+    const insights = await fn();
+    return { name, insights: insights || [], error: null };
+  } catch (err) {
+    console.warn(`[InsightsEngine] Detector "${name}" failed: ${err.message}`);
+    return { name, insights: [], error: err.message };
+  }
+}
+
+/**
+ * Build shareable text for an insight.
+ */
+function _buildShareText(insight, siteUrl, productName) {
+  const domain = siteUrl ? new URL(siteUrl).hostname : 'my site';
+  switch (insight.type) {
+    case 'cannibalization':
+      return `🔍 Found ${insight.data?.query ? `"${insight.data.query}"` : 'keywords'} ranking on multiple pages — cannibalizing my own rankings! Fixing this with ${productName}.`;
+    case 'content-decay':
+      return `📉 Detected ${insight.data?.pagesDecaying || 'several'} pages losing traffic on ${domain}. Time to refresh content! Spotted by ${productName}.`;
+    case 'quick-win':
+      return `⚡ Found ${insight.data?.projectedGain ? `+${insight.data.projectedGain} clicks/month` : 'quick wins'} hiding in ${domain}'s search data. Simple title/meta fixes could unlock them.`;
+    case 'search-appearance':
+      return `✨ ${domain} is missing ${insight.data?.missingType || 'rich results'} in search — could boost CTR by ${insight.data?.ctrLift || '15-30'}%. Found via ${productName}.`;
+    case 'brand-split':
+      return `📊 ${insight.data?.nonBrandPct ? `${insight.data.nonBrandPct}%` : 'Most'} of ${domain}'s search traffic comes from non-brand queries. Here's the growth playbook.`;
+    default:
+      return `🔎 New SEO insight discovered for ${domain}: ${insight.title}. Analyzed by ${productName}.`;
+  }
+}
+
+function _countBy(arr, key) {
+  const result = {};
+  for (const item of arr) {
+    const val = item[key] || 'unknown';
+    result[val] = (result[val] || 0) + 1;
+  }
+  return result;
+}

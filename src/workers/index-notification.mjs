@@ -72,6 +72,9 @@ import { handleShareCockpit, handleShareAction } from '../sharing/share-cockpit.
 import { handleShareCTATracking } from '../sharing/share-events.mjs';
 import { handleShareEmail } from '../sharing/share-email.mjs';
 
+// ── Free Audit (public, no-auth) ──────────────────────────────────────────
+import { handleAuditPage, handleAuditRequest } from './free-audit.mjs';
+
 // ── Agent API (versioned) ─────────────────────────────────────────────────
 import { v1Routes } from '../api/v1-routes.mjs';
 import { handleOpenAPISpec } from '../api/openapi-spec.mjs';
@@ -104,6 +107,11 @@ app.use('*', async (c, next) => {
   await next();
   c.res.headers.set('X-Content-Type-Options', 'nosniff');
   c.res.headers.set('X-Frame-Options', 'DENY');
+  c.res.headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
+  c.res.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  c.res.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  c.res.headers.set('X-XSS-Protection', '0'); // CSP is preferred; disable deprecated XSS filter
+  c.res.headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
   // CORS: echo allowed origins, reject unknown
   // Use APP_URL (actual browser-facing URL), not SITE_URL (which is a GSC identifier like sc-domain:...)
   const origin = c.req.header('Origin');
@@ -259,6 +267,11 @@ app.all('/dashboard/*', async (c) => {
 app.get('/pricing', async (c) => {
   return c.redirect('/my/billing');
 });
+
+// Free SEO Audit — public, no login required (top-of-funnel acquisition)
+app.get('/audit', (c) => handleAuditPage(c.req.raw));
+app.post('/audit', async (c) => handleAuditRequest(c.req.raw, c.env));
+app.get('/api/audit', async (c) => handleAuditRequest(c.req.raw, c.env));
 
 
 // ═══════════════════════════════════════════════════════════════════════════

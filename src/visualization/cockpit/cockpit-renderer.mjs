@@ -199,6 +199,8 @@ export function computeCockpitData(analyticsData = {}) {
     backlinkTrends = null,
     weeklyMissionState = null,
     shareMetadata = null,
+    insightsEngine = null,
+    linkProspects = null,
     branding: topBranding = {},
     tenantInfo: topTenantInfo = {},
   } = analyticsData || {};
@@ -477,6 +479,8 @@ export function computeCockpitData(analyticsData = {}) {
     weeklyMissionState,
     shareMetadata: shareMetadata || null,
     sessionState,
+    insightsEngine: insightsEngine || null,
+    linkProspects: linkProspects || null,
     // Pass through appState if the caller attached it to analyticsData
     appState: analyticsData?.appState || null,
   };

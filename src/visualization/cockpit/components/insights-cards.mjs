@@ -1,0 +1,397 @@
+/**
+ * Insights Cards — Cockpit card components for the Insights Engine output
+ *
+ * Renders InsightResult[] from the insights engine into cockpit-compatible
+ * <details> card components matching the existing card-library.mjs pattern.
+ *
+ * Cards:
+ *   - buildInsightsSummaryCard(insights) — Overview of all insights
+ *   - buildCannibalizationCard(insights) — Keyword cannibalization detail
+ *   - buildContentDecayCard(insights) — Decaying pages alert
+ *   - buildQuickWinsCard(insights) — Quick win opportunities
+ *   - buildSearchAppearanceCard(insights) — Rich result opportunities
+ *   - buildBrandSplitCard(insights) — Brand vs non-brand analysis
+ *   - buildLinkProspectsCard(prospects) — Link-building prospects
+ */
+
+import { esc } from '../utils/escaping.mjs';
+
+// ── Severity color/icon mapping ──────────────────────────────────────
+
+const SEV = {
+  critical: { color: 'var(--sev-critical, #ef4444)', icon: '🔴', label: 'Critical' },
+  high:     { color: 'var(--sev-high, #f97316)',     icon: '🟠', label: 'High' },
+  medium:   { color: 'var(--sev-medium, #eab308)',   icon: '🟡', label: 'Medium' },
+  low:      { color: 'var(--sev-low, #3b82f6)',      icon: '🔵', label: 'Low' },
+  info:     { color: 'var(--text-tertiary, #94a3b8)', icon: 'ℹ️', label: 'Info' },
+};
+
+// ═══════════════════════════════════════════════════════════════════
+// Insights Summary Card
+// ═══════════════════════════════════════════════════════════════════
+
+/**
+ * Top-level summary card showing all insights grouped by severity.
+ * Designed for the Action view (Pulse could also use it).
+ *
+ * @param {{ insights: import('../../insights/insights-engine.mjs').InsightResult[], summary: Object }} engineOutput
+ * @returns {string} HTML
+ */
+export function buildInsightsSummaryCard(engineOutput) {
+  const { insights = [], summary = {} } = engineOutput || {};
+
+  if (insights.length === 0) {
+    return `<details class="explore-card" open>
+      <summary class="ec-summary">
+        <span class="ec-icon">🔍</span>
+        <div class="ec-info">
+          <span class="ec-title">Insights Engine</span>
+          <span class="ec-hook">No issues detected — your site looks healthy</span>
+        </div>
+        <span class="ec-chevron">▸</span>
+      </summary>
+      <div class="ec-body">
+        <div class="ec-so-what"><span class="ec-sw-icon">✅</span><span>No significant SEO issues detected in the latest analysis. We'll keep monitoring and alert you when action is needed.</span></div>
+      </div>
+    </details>`;
+  }
+
+  const byType = {};
+  for (const i of insights) {
+    const type = i.type || 'other';
+    if (!byType[type]) byType[type] = [];
+    byType[type].push(i);
+  }
+
+  const typeLabels = {
+    'cannibalization': '🔄 Keyword Cannibalization',
+    'content-decay': '📉 Content Decay',
+    'quick-win': '⚡ Quick Wins',
+    'search-appearance': '✨ Search Appearance',
+    'brand-analysis': '🏷️ Brand Analysis',
+    'link-prospect': '🔗 Link Prospects',
+  };
+
+  const high = insights.filter(i => i.severity === 'critical' || i.severity === 'high').length;
+  const med = insights.filter(i => i.severity === 'medium').length;
+  const totalImpact = summary.totalProjectedImpact || insights.reduce((s, i) => s + (i.projectedImpact || 0), 0);
+
+  const hookParts = [];
+  if (high > 0) hookParts.push(`${high} high-priority`);
+  if (med > 0) hookParts.push(`${med} medium`);
+  if (totalImpact > 0) hookParts.push(`+${totalImpact} projected clicks`);
+  const hook = hookParts.join(' · ') || `${insights.length} insights`;
+
+  let typeSections = '';
+  for (const [type, items] of Object.entries(byType)) {
+    const label = typeLabels[type] || type;
+    typeSections += `<div class="insights-type-group">
+      <h3 class="subsection-heading">${label} <span class="help-text">${items.length} insight${items.length > 1 ? 's' : ''}</span></h3>
+      <div class="insights-list">
+        ${items.slice(0, 5).map(i => renderInsightRow(i)).join('')}
+      </div>
+    </div>`;
+  }
+
+  return `<details class="explore-card" open>
+    <summary class="ec-summary">
+      <span class="ec-icon">🔍</span>
+      <div class="ec-info">
+        <span class="ec-title">Insights Engine</span>
+        <span class="ec-hook">${hook}</span>
+      </div>
+      <span class="ec-chevron">▸</span>
+    </summary>
+    <div class="ec-body">
+      ${typeSections}
+      <div class="ec-so-what">
+        <span class="ec-sw-icon">🎯</span>
+        <span>These insights are auto-detected from your GSC data. ${summary.agentActionable || 0} can be acted on by agents automatically. Focus on high-severity items first for maximum impact.</span>
+      </div>
+    </div>
+  </details>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Cannibalization Card
+// ═══════════════════════════════════════════════════════════════════
+
+/**
+ * @param {import('../../insights/insights-engine.mjs').InsightResult[]} insights - filtered to type='cannibalization'
+ */
+export function buildCannibalizationCard(insights) {
+  const items = (insights || []).filter(i => i.type === 'cannibalization');
+  if (items.length === 0) return '';
+
+  const critical = items.filter(i => i.severity === 'critical' || i.severity === 'high');
+  const totalProjected = items.reduce((s, i) => s + (i.projectedImpact || 0), 0);
+
+  return `<details class="explore-card"${critical.length > 0 ? ' open' : ''}>
+    <summary class="ec-summary">
+      <span class="ec-icon">🔄</span>
+      <div class="ec-info">
+        <span class="ec-title">Keyword Cannibalization</span>
+        <span class="ec-hook">${items.length} cannibalized keyword${items.length > 1 ? 's' : ''}${totalProjected > 0 ? ' · +' + totalProjected + ' potential clicks' : ''}</span>
+      </div>
+      <span class="ec-chevron">▸</span>
+    </summary>
+    <div class="ec-body">
+      <div class="insights-list">
+        ${items.map(i => {
+          const d = i.data || {};
+          const pages = d.pages || [];
+          return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
+            <div class="insight-header">
+              <span>${SEV[i.severity]?.icon || ''} <strong>${esc(d.query || i.title)}</strong></span>
+              <span class="insight-severity">${i.severity}</span>
+            </div>
+            <div class="insight-description">${esc(i.description)}</div>
+            ${pages.length > 0 ? `<div class="insight-pages">
+              ${pages.map(p => `<div class="insight-page-row">
+                <span class="ip-url">${esc(p.page || p)}</span>
+                ${p.clicks != null ? `<span class="ip-stat">${p.clicks} clicks</span>` : ''}
+                ${p.isWinner ? '<span class="ip-badge winner">Winner</span>' : '<span class="ip-badge loser">Consolidate</span>'}
+              </div>`).join('')}
+            </div>` : ''}
+            <div class="insight-action">${esc(i.suggestedAction)}</div>
+          </div>`;
+        }).join('')}
+      </div>
+      <div class="ec-so-what">
+        <span class="ec-sw-icon">💡</span>
+        <span>When multiple pages compete for the same keyword, Google can't decide which to rank — hurting both. Consolidate by setting canonicals or merging content.</span>
+      </div>
+    </div>
+  </details>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Content Decay Card
+// ═══════════════════════════════════════════════════════════════════
+
+/**
+ * @param {import('../../insights/insights-engine.mjs').InsightResult[]} insights
+ */
+export function buildContentDecayCard(insights) {
+  const items = (insights || []).filter(i => i.type === 'content-decay');
+  if (items.length === 0) return '';
+
+  const severe = items.filter(i => i.severity === 'critical' || i.severity === 'high');
+  const totalLoss = items.reduce((s, i) => s + (i.projectedImpact || 0), 0);
+
+  return `<details class="explore-card"${severe.length > 0 ? ' open' : ''}>
+    <summary class="ec-summary">
+      <span class="ec-icon">📉</span>
+      <div class="ec-info">
+        <span class="ec-title">Content Decay Alert</span>
+        <span class="ec-hook">${items.length} page${items.length > 1 ? 's' : ''} losing traffic${totalLoss > 0 ? ' · ~' + totalLoss + ' monthly clicks at risk' : ''}</span>
+      </div>
+      <span class="ec-chevron">▸</span>
+    </summary>
+    <div class="ec-body">
+      <div class="insights-list">
+        ${items.map(i => {
+          const d = i.data || {};
+          return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
+            <div class="insight-header">
+              <span>${SEV[i.severity]?.icon || ''} <strong>${esc(d.page || i.title)}</strong></span>
+              <span class="insight-severity">${esc(d.declinePercent ? (d.declinePercent * 100).toFixed(0) + '% decline' : i.severity)}</span>
+            </div>
+            <div class="insight-description">${esc(i.description)}</div>
+            ${d.cause ? `<div class="insight-cause"><strong>Cause:</strong> ${esc(d.cause === 'ranking_drop' ? 'Position is dropping' : 'CTR is declining')}</div>` : ''}
+            <div class="insight-action">${esc(i.suggestedAction)}</div>
+          </div>`;
+        }).join('')}
+      </div>
+      <div class="ec-so-what">
+        <span class="ec-sw-icon">💡</span>
+        <span>Content decay is natural — pages lose relevance over time. Refresh top-traffic pages before they slide off page 1. Prioritize pages with the largest absolute traffic loss.</span>
+      </div>
+    </div>
+  </details>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Quick Wins Card
+// ═══════════════════════════════════════════════════════════════════
+
+/**
+ * @param {import('../../insights/insights-engine.mjs').InsightResult[]} insights
+ */
+export function buildQuickWinsCard(insights) {
+  const items = (insights || []).filter(i => i.type === 'quick-win');
+  if (items.length === 0) return '';
+
+  const totalGain = items.reduce((s, i) => s + (i.projectedImpact || 0), 0);
+  const strikingDistance = items.filter(i => i.data?.subType === 'striking_distance');
+  const lowCTR = items.filter(i => i.data?.subType === 'high_imp_low_ctr');
+
+  return `<details class="explore-card" open>
+    <summary class="ec-summary">
+      <span class="ec-icon">⚡</span>
+      <div class="ec-info">
+        <span class="ec-title">Quick Wins</span>
+        <span class="ec-hook">${items.length} opportunities · +${totalGain} projected monthly clicks</span>
+      </div>
+      <span class="ec-chevron">▸</span>
+    </summary>
+    <div class="ec-body">
+      ${strikingDistance.length > 0 ? `<h3 class="subsection-heading">🎯 Striking Distance <span class="help-text">Position 4-10, high impressions</span></h3>` : ''}
+      ${strikingDistance.slice(0, 5).map(i => renderInsightRow(i)).join('')}
+      ${lowCTR.length > 0 ? `<h3 class="subsection-heading">👁️ High Impressions, Low CTR <span class="help-text">Being seen but not clicked</span></h3>` : ''}
+      ${lowCTR.slice(0, 5).map(i => renderInsightRow(i)).join('')}
+      <div class="ec-so-what">
+        <span class="ec-sw-icon">💡</span>
+        <span>Quick wins are the fastest path to more traffic. Striking distance keywords need a small ranking boost (internal links, content refresh). Low-CTR keywords need better titles and descriptions.</span>
+      </div>
+    </div>
+  </details>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Search Appearance Opportunities Card
+// ═══════════════════════════════════════════════════════════════════
+
+export function buildSearchAppearanceCard(insights) {
+  const items = (insights || []).filter(i => i.type === 'search-appearance');
+  if (items.length === 0) return '';
+
+  const opportunities = items.filter(i => i.severity !== 'info');
+  const existing = items.filter(i => i.severity === 'info');
+
+  return `<details class="explore-card">
+    <summary class="ec-summary">
+      <span class="ec-icon">✨</span>
+      <div class="ec-info">
+        <span class="ec-title">Rich Result Opportunities</span>
+        <span class="ec-hook">${opportunities.length} missing types · ${existing.length} active</span>
+      </div>
+      <span class="ec-chevron">▸</span>
+    </summary>
+    <div class="ec-body">
+      ${opportunities.map(i => renderInsightRow(i)).join('')}
+      ${existing.length > 0 ? `<h3 class="subsection-heading">✅ Active Rich Results</h3>
+        ${existing.map(i => `<div class="insight-row info"><span class="ir-icon">✅</span><span class="ir-text">${esc(i.title)}</span></div>`).join('')}` : ''}
+      <div class="ec-so-what">
+        <span class="ec-sw-icon">💡</span>
+        <span>Rich results (FAQ, HowTo, Product stars) boost CTR by 10-35%. Adding schema markup is a high-ROI optimization with no content changes needed.</span>
+      </div>
+    </div>
+  </details>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Brand vs Non-Brand Card
+// ═══════════════════════════════════════════════════════════════════
+
+export function buildBrandSplitCard(insights) {
+  const items = (insights || []).filter(i => i.type === 'brand-analysis');
+  if (items.length === 0) return '';
+
+  const splitInsight = items.find(i => i.title?.includes('Split'));
+  const splitData = splitInsight?.data || {};
+
+  return `<details class="explore-card">
+    <summary class="ec-summary">
+      <span class="ec-icon">🏷️</span>
+      <div class="ec-info">
+        <span class="ec-title">Brand vs Non-Brand</span>
+        <span class="ec-hook">${splitData.nonBrandShare ? splitData.nonBrandShare + '% non-brand discovery' : 'Keyword classification'}</span>
+      </div>
+      <span class="ec-chevron">▸</span>
+    </summary>
+    <div class="ec-body">
+      ${splitInsight ? `
+        <div class="brand-split-visual">
+          <div class="brand-bar">
+            <div class="brand-fill" style="width: ${100 - (splitData.nonBrandShare || 50)}%; background: var(--accent, #3b82f6)">
+              <span>Brand ${(100 - (splitData.nonBrandShare || 50)).toFixed(0)}%</span>
+            </div>
+            <div class="nonbrand-fill" style="width: ${splitData.nonBrandShare || 50}%; background: var(--success, #22c55e)">
+              <span>Non-brand ${(splitData.nonBrandShare || 50).toFixed(0)}%</span>
+            </div>
+          </div>
+        </div>
+        <div class="brand-stats-grid">
+          <div class="brand-stat-box">
+            <div class="bsb-label">Brand Queries</div>
+            <div class="bsb-value">${splitData.brand?.queryCount || 0}</div>
+            <div class="bsb-detail">${splitData.brand?.clicks || 0} clicks · ${splitData.brand?.avgCtr || 0}% CTR</div>
+          </div>
+          <div class="brand-stat-box">
+            <div class="bsb-label">Non-Brand Queries</div>
+            <div class="bsb-value">${splitData.nonBrand?.queryCount || 0}</div>
+            <div class="bsb-detail">${splitData.nonBrand?.clicks || 0} clicks · ${splitData.nonBrand?.avgCtr || 0}% CTR</div>
+          </div>
+        </div>
+      ` : ''}
+      ${items.filter(i => i !== splitInsight).map(i => renderInsightRow(i)).join('')}
+      <div class="ec-so-what">
+        <span class="ec-sw-icon">💡</span>
+        <span>${esc(splitInsight?.suggestedAction || 'Monitor the brand/non-brand ratio monthly to track organic discovery growth.')}</span>
+      </div>
+    </div>
+  </details>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Link Prospects Card
+// ═══════════════════════════════════════════════════════════════════
+
+/**
+ * @param {{ prospects: Array, metadata: Object }} prospectData - Output of identifyLinkProspects()
+ */
+export function buildLinkProspectsCard(prospectData) {
+  const prospects = prospectData?.prospects || [];
+  if (prospects.length === 0) return '';
+
+  return `<details class="explore-card">
+    <summary class="ec-summary">
+      <span class="ec-icon">🔗</span>
+      <div class="ec-info">
+        <span class="ec-title">Link-Building Prospects</span>
+        <span class="ec-hook">${prospects.length} qualified prospect${prospects.length > 1 ? 's' : ''} identified</span>
+      </div>
+      <span class="ec-chevron">▸</span>
+    </summary>
+    <div class="ec-body">
+      <div class="prospects-list">
+        ${prospects.slice(0, 5).map((p, i) => `
+          <div class="prospect-card">
+            <div class="prospect-rank">#${i + 1}</div>
+            <div class="prospect-info">
+              <div class="prospect-domain"><strong>${esc(p.domain)}</strong> <span class="prospect-da">~DA ${p.estimatedDA}</span></div>
+              <div class="prospect-rationale">${esc(p.rationale)}</div>
+              <div class="prospect-keywords">Shared keywords: ${(p.sharedKeywords || []).slice(0, 3).map(k => '<span class="kw-chip">' + esc(k) + '</span>').join(' ')}</div>
+              <div class="prospect-actions">
+                <span class="prospect-email" title="Primary contact">${esc(p.contact?.primaryEmail || '')}</span>
+                <span class="prospect-angle">${esc(p.outreach?.angle || '')}</span>
+              </div>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+      <div class="ec-so-what">
+        <span class="ec-sw-icon">💡</span>
+        <span>These prospects were identified from your SERP competitors. They rank for the same keywords and are likely to link to complementary content. Start with the #1 prospect using the suggested outreach angle.</span>
+      </div>
+    </div>
+  </details>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Shared Render Helpers
+// ═══════════════════════════════════════════════════════════════════
+
+function renderInsightRow(insight) {
+  const sev = SEV[insight.severity] || SEV.info;
+  return `<div class="insight-row ${insight.severity}">
+    <span class="ir-icon">${sev.icon}</span>
+    <div class="ir-content">
+      <span class="ir-title">${esc(insight.title)}</span>
+      <span class="ir-desc">${esc(insight.description)}</span>
+      ${insight.projectedImpact > 0 ? `<span class="ir-impact">+${insight.projectedImpact} projected clicks</span>` : ''}
+    </div>
+    ${insight.agentAction ? `<span class="ir-agent" title="Agent can act on this">🤖</span>` : ''}
+  </div>`;
+}

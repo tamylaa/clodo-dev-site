@@ -195,6 +195,43 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
       console.warn(`[Scheduled:${tenant.siteId}] Content auto-crawl failed:`, crawlErr.message);
     }
 
+    // Auto-run Insights Engine + Link Prospect Agent (cached for user cockpit)
+    try {
+      const consolidatedData = await tenant.kvGet('latest-consolidated', 'json');
+      if (consolidatedData && Object.keys(consolidatedData).length > 0) {
+        const { runInsightsEngine } = await import('../insights/insights-engine.mjs');
+        const contentAudit = await tenant.kvGet('latest-content-audit', 'json');
+        const insightsResult = await runInsightsEngine(consolidatedData, {
+          siteUrl: tenant.getSiteUrl(),
+          contentAudit: contentAudit || undefined,
+        });
+        await tenant.kvPut('latest-insights-engine', JSON.stringify(insightsResult), {
+          expirationTtl: TTL.CONSOLIDATED_DATA,
+        });
+        console.log(`[Scheduled:${tenant.siteId}] ✓ Insights engine: ${insightsResult.insights?.length || 0} insights detected`);
+
+        // Link prospects
+        try {
+          const serpAnalysis = await tenant.kvGet('latest-serp-analysis', 'json');
+          const backlinks = await tenant.kvGet('latest-backlinks', 'json');
+          if (serpAnalysis?.competitors || consolidatedData?.gsc?.queries?.length) {
+            const { identifyLinkProspects } = await import('../agents/link-prospect-agent.mjs');
+            const prospectResult = identifyLinkProspects(consolidatedData, serpAnalysis, backlinks, {
+              siteUrl: tenant.getSiteUrl(),
+            });
+            await tenant.kvPut('latest-link-prospects', JSON.stringify(prospectResult), {
+              expirationTtl: TTL.CONSOLIDATED_DATA,
+            });
+            console.log(`[Scheduled:${tenant.siteId}] ✓ Link prospects: ${prospectResult.prospects?.length || 0} qualified prospects`);
+          }
+        } catch (lpErr) {
+          console.warn(`[Scheduled:${tenant.siteId}] Link prospect agent failed:`, lpErr.message);
+        }
+      }
+    } catch (ieErr) {
+      console.warn(`[Scheduled:${tenant.siteId}] Insights engine failed (non-fatal):`, ieErr.message);
+    }
+
     logger.info('Analytics workflow completed', {
       executionId,
       tenant: tenant.siteId,

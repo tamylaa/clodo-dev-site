@@ -903,6 +903,44 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       // Share metadata is optional — don't block cockpit render
     }
 
+    // ── 6c. Run Insights Engine (auto-detects issues from consolidated GSC data) ──
+    let insightsEngine = null;
+    let linkProspects = null;
+    try {
+      // Try loading cached insights first (written by scheduled handler)
+      const cachedInsights = tenant?.kvGet
+        ? await tenant.kvGet('latest-insights-engine', 'json')
+        : await env.KV_ANALYTICS.get('latest-insights-engine', 'json');
+
+      if (cachedInsights) {
+        insightsEngine = cachedInsights;
+      } else if (consolidatedData && Object.keys(consolidatedData).length > 0) {
+        // Run on-the-fly if not cached
+        const { runInsightsEngine } = await import('../insights/insights-engine.mjs');
+        insightsEngine = await runInsightsEngine(consolidatedData, {
+          siteUrl: env.SITE_URL || '',
+          contentAudit: contentAudit || undefined,
+        });
+      }
+
+      // Link prospects
+      const cachedProspects = tenant?.kvGet
+        ? await tenant.kvGet('latest-link-prospects', 'json')
+        : await env.KV_ANALYTICS.get('latest-link-prospects', 'json');
+
+      if (cachedProspects) {
+        linkProspects = cachedProspects;
+      } else if (serpAnalysis?.competitors || consolidatedData?.gsc?.queries?.length) {
+        const { identifyLinkProspects } = await import('../agents/link-prospect-agent.mjs');
+        const prospectResult = identifyLinkProspects(consolidatedData, serpAnalysis, backlinks, {
+          siteUrl: env.SITE_URL || '',
+        });
+        linkProspects = prospectResult;
+      }
+    } catch (insightsErr) {
+      console.warn('[UserCockpit] Insights engine failed (non-fatal):', insightsErr.message);
+    }
+
     const analyticsData = {
       consolidatedData,
       opportunities,
@@ -927,6 +965,8 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       contentBriefs,
       weeklyMissionState,
       shareMetadata,
+      insightsEngine,
+      linkProspects,
       branding: {
         productName: `${siteDomain} — ${brand.productName}`,
       },
