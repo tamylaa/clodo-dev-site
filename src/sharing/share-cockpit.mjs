@@ -508,7 +508,7 @@ function buildShareBanner(share, brand) {
  *
  * White-label enforcement:
  *   - brandedShares=true (Pro/Agency) → CTA shows owner's brand, links to owner's domain
- *   - brandedShares=false → CTA shows platform brand ("Powered by Visibility Cockpit")
+ *   - brandedShares=false → CTA shows platform brand ("Powered by Visibility Engine")
  *   - The CTA always drives the recipient toward signup (PLG funnel)
  *
  * @param {object} share - Share record

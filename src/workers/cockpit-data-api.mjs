@@ -18,6 +18,7 @@ import { validateQueryParams } from '../validation/middleware.mjs';
 import { CockpitQueryParamsSchema } from '../validation/schemas.mjs';
 import { TTL, TTL_MS } from '../config/ttl.mjs';
 import { GSC_API } from '../config/api-constants.mjs';
+import { checkRateLimit } from './middleware.mjs';
 
 export async function handleCockpitDataAPI(request, env, tenant) {
   const url = new URL(request.url);
@@ -71,6 +72,17 @@ export async function handleCockpitDataAPI(request, env, tenant) {
     const userKvPrefix = `user:${sessionUser.email}`;
     let consolidatedData = null;
 
+    // Rate-limit force-refresh to prevent GSC API quota exhaustion
+    if (forceRefresh) {
+      const rl = await checkRateLimit(env, `cockpit-refresh:${sessionUser.email}`, 5, 3600);
+      if (!rl.allowed) {
+        return new Response(JSON.stringify({ error: `Refresh rate limited — try again in ${rl.retryAfter}s` }), {
+          status: 429,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+    }
+
     if (!forceRefresh) {
       try {
         const cached = await env.KV_ANALYTICS.get(`${userKvPrefix}:latest-consolidated`, 'json');
@@ -80,7 +92,7 @@ export async function handleCockpitDataAPI(request, env, tenant) {
             consolidatedData = cached.data;
           }
         }
-      } catch {}
+      } catch (e) { console.warn('[CockpitDataAPI] KV cache read failed:', e.message); }
     }
 
     // ── 4. Fetch if cache miss ─────────────────────────────────────
@@ -94,7 +106,7 @@ export async function handleCockpitDataAPI(request, env, tenant) {
           JSON.stringify({ data: consolidatedData, cachedAt: Date.now(), siteUrl, days }),
           { expirationTtl: TTL.CONSOLIDATED_DATA }
         );
-      } catch {}
+      } catch (e) { console.warn('[CockpitDataAPI] KV cache write failed:', e.message); }
     }
 
     // ── 5. Load AI enrichment from KV ──────────────────────────────
@@ -143,7 +155,8 @@ async function _resolveDefaultSite(accessToken) {
     const data = await resp.json();
     const sites = (data.siteEntry || []).filter(s => s.permissionLevel !== 'siteUnverifiedUser');
     return sites.length === 1 ? sites[0].siteUrl : null;
-  } catch {
+  } catch (e) {
+    console.warn('[CockpitDataAPI] GSC site resolution failed:', e.message);
     return null;
   }
 }

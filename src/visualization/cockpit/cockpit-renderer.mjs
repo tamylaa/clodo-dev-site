@@ -1,5 +1,5 @@
 /**
- * Visibility Cockpit — Renderer
+ * Visibility Engine — Renderer
  *
  * A focused, progressive-disclosure command center that surfaces
  * only what matters RIGHT NOW. Built on the same data and insight

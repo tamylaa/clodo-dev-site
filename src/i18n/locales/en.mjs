@@ -1,5 +1,5 @@
 /**
- * English Message Catalog — Default locale for Visibility Cockpit.
+ * English Message Catalog — Default locale for Visibility Engine.
  *
  * Namespaced by feature area:
  *   common.*    — Shared labels, buttons, status text
@@ -612,7 +612,7 @@ const en = {
   'settings.branding.title':                 'White-Label Branding',
   'settings.branding.description':           'Customize the look and feel of your cockpit instance. Changes apply to all pages and emails.',
   'settings.branding.productName':           'Product Name',
-  'settings.branding.productNameHint':       'Replaces "Visibility Cockpit" throughout the UI',
+  'settings.branding.productNameHint':       'Replaces "Visibility Engine" throughout the UI',
   'settings.branding.logoUrl':               'Logo URL',
   'settings.branding.logoUrlHint':           'Square image (min 64\u00D764px). Leave blank to use the default glyph.',
   'settings.branding.primaryColor':          'Primary Color',

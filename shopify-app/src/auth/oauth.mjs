@@ -6,7 +6,7 @@
 import { verifyOAuthHmac, generateNonce } from '../utils/crypto.mjs';
 import { redirect, errorResponse } from '../utils/response.mjs';
 import { createSession, getSession } from './session.mjs';
-import { KV_TTL } from '../config/constants.mjs';
+import { KV_TTL, DEFAULT_API_VERSION } from '../config/constants.mjs';
 
 /**
  * Scopes required for full agent behavior:
@@ -103,6 +103,42 @@ export async function handleCallback(request, env, ctx) {
     installedAt: new Date().toISOString(),
   }, env);
 
+  // 5a. Fetch shop owner email for identity resolution + CRM enrollment.
+  //     This is the ONLY moment we have both shop domain AND email —
+  //     the event bus uses this to link the identities cross-node.
+  let shopOwnerEmail = null;
+  let shopName = null;
+  try {
+    const apiVersion = env.SHOPIFY_API_VERSION || DEFAULT_API_VERSION;
+    const shopResp = await fetch(
+      `https://${shop}/admin/api/${apiVersion}/shop.json`,
+      { headers: { 'X-Shopify-Access-Token': tokenData.access_token } }
+    );
+    if (shopResp.ok) {
+      const shopData = await shopResp.json();
+      shopOwnerEmail = shopData?.shop?.email || shopData?.shop?.customer_email || null;
+      shopName = shopData?.shop?.name || null;
+      // Persist email in KV for downstream handlers (digest, notifications)
+      if (shopOwnerEmail) {
+        await env.KV_SHOP_DATA.put(`shop-email:${shop}`, shopOwnerEmail, {
+          expirationTtl: 365 * 24 * 3600,
+        });
+      }
+    }
+  } catch (e) {
+    console.warn(`[oauth] Shop info fetch failed for ${shop}:`, e.message);
+  }
+
+  // 5b. Emit app_installed event to platform event bus (non-blocking)
+  //     Now includes email for identity resolution (shop ↔ email linking)
+  try {
+    const { emitShopifyEvent, SHOPIFY_EVENTS } = await import('../platform/events.mjs');
+    emitShopifyEvent(env, SHOPIFY_EVENTS.APP_INSTALLED, {
+      scope: tokenData.scope,
+      shopName,
+    }, { shop, email: shopOwnerEmail }).catch(() => {}); /* silent: platform event bus */
+  } catch {} // non-blocking
+
   // 6. Register webhooks (best-effort, don't block on failure)
   try {
     await registerWebhooks(shop, tokenData.access_token, env);
@@ -125,16 +161,25 @@ export async function handleCallback(request, env, ctx) {
   }
 
   // 8. Redirect to embedded app inside Shopify admin
-  const host = url.searchParams.get('host') || btoa(`${shop}/admin`).replace(/=+$/, '');
+  const rawHost = url.searchParams.get('host');
+  // Validate host is a proper base64-encoded admin URL referencing this shop
+  let validHost = '';
+  if (rawHost) {
+    try {
+      const decoded = atob(rawHost);
+      if (decoded.includes(shop)) validHost = rawHost;
+    } catch { /* invalid base64 */ }
+  }
+  if (!validHost) validHost = btoa(`${shop}/admin`).replace(/=+$/, '');
   return redirect(
-    `https://${shop}/admin/apps/${env.SHOPIFY_API_KEY}?host=${host}`
+    `https://${shop}/admin/apps/${env.SHOPIFY_API_KEY}?host=${validHost}`
   );
 }
 
 /* ─── Token exchange ──────────────────────────────────────── */
 
 export async function exchangeCodeForToken(shop, code, env) {
-  const apiVersion = env.SHOPIFY_API_VERSION || '2024-01';
+  const apiVersion = env.SHOPIFY_API_VERSION || DEFAULT_API_VERSION;
   const resp = await fetch(`https://${shop}/admin/oauth/access_token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -166,9 +211,30 @@ const WEBHOOK_TOPICS = [
 ];
 
 export async function registerWebhooks(shop, accessToken, env) {
-  const apiVersion = env.SHOPIFY_API_VERSION || '2024-01';
+  const apiVersion = env.SHOPIFY_API_VERSION || DEFAULT_API_VERSION;
   const address = `${env.APP_URL}/webhooks/shopify`;
   const results = [];
+
+  // First, list existing webhooks and delete ones for our address to avoid duplicates on re-install
+  try {
+    const listResp = await fetch(
+      `https://${shop}/admin/api/${apiVersion}/webhooks.json`,
+      { headers: { 'X-Shopify-Access-Token': accessToken } }
+    );
+    if (listResp.ok) {
+      const existing = await listResp.json();
+      for (const wh of (existing.webhooks || [])) {
+        if (wh.address === address) {
+          await fetch(
+            `https://${shop}/admin/api/${apiVersion}/webhooks/${wh.id}.json`,
+            { method: 'DELETE', headers: { 'X-Shopify-Access-Token': accessToken } }
+          );
+        }
+      }
+    }
+  } catch (err) {
+    console.warn(`[oauth] Failed to clean existing webhooks for ${shop}:`, err.message);
+  }
 
   for (const topic of WEBHOOK_TOPICS) {
     const resp = await fetch(

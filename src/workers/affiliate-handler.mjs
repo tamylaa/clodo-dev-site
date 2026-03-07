@@ -105,7 +105,7 @@ async function handleAffiliateClick(request, env, code, url) {
       // Update click counter on affiliate (non-blocking)
       env.DB.prepare(
         'UPDATE affiliates SET total_clicks = total_clicks + 1 WHERE id = ?'
-      ).bind(affiliate.id).run().catch(() => {});
+      ).bind(affiliate.id).run().catch(e => console.error('[Affiliate] Click count update failed:', e.message));
 
       // Emit affiliate.click to marketing worker (fire-and-forget)
       _emitMarketingEvent(env, 'affiliate.click', {
@@ -113,7 +113,7 @@ async function handleAffiliateClick(request, env, code, url) {
         landingPage,
         referrer: referrer.slice(0, 500),
         country,
-      }).catch(() => {});
+      }).catch(() => {}); /* silent: marketing event bus */
     } catch (e) {
       // Non-critical — redirect still works
       console.warn('[Affiliate] Click insert failed:', e.message);
@@ -203,7 +203,7 @@ export async function recordAffiliateConversion(env, email, payment, request) {
       amountCents: payment.amountCents,
       commissionCents,
       plan: payment.plan,
-    }).catch(() => {});
+    }).catch(() => {}); /* silent: marketing event bus */
 
     console.log(`[Affiliate] Conversion: ${affiliate.code} → ${email} (${payment.eventType}, ${commissionCents}c commission)`);
     return { recorded: true, affiliateCode: affiliate.code, commissionCents };
@@ -385,14 +385,30 @@ async function handleAdminAffiliateUpsert(request, env, tenant) {
 
 /**
  * Emit an event to the visibility-marketing worker via service binding.
- * Falls back silently if MARKETING binding is not configured.
+ * Now delegates to the unified platform event bus for persistence,
+ * identity resolution, and PQL accumulation — then forwards to MARKETING.
  *
  * @param {Object} env
  * @param {string} eventType — e.g. 'affiliate.conversion', 'user.converted', 'user.signup'
  * @param {Object} payload — Event-specific data
  */
 export async function _emitMarketingEvent(env, eventType, payload) {
-  // Service binding path (zero-latency, no HTTP overhead)
+  // Delegate to unified platform event bus (persists + forwards)
+  try {
+    const { emitPlatformEvent } = await import('../platform/event-bus.mjs');
+    const identity = {
+      email: payload.userId || payload.email || payload.userEmail || null,
+      shop: payload.shop || null,
+      node: 'visibility-analytics',
+      planId: payload.plan || null,
+    };
+    await emitPlatformEvent(env, eventType, payload, identity);
+    return;
+  } catch (e) {
+    console.warn('[Marketing] Platform event bus failed, falling back:', e.message);
+  }
+
+  // Legacy fallback: direct service binding path
   if (env.MARKETING) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), TIMEOUTS.SERVICE_BINDING);
@@ -459,7 +475,7 @@ export async function affiliateAttributionMiddleware(c, next) {
           `affiliate-attribution:${sessionUser.email}`,
           refCode,
           { expirationTtl: ATTRIBUTION_WINDOW_DAYS * 86400 }
-        ).catch(() => {});
+        ).catch(e => console.error('[Affiliate] Attribution KV write failed:', e.message));
       }
     } catch { /* non-critical */ }
 
@@ -472,7 +488,7 @@ export async function affiliateAttributionMiddleware(c, next) {
       c.env.DB.prepare(
         `INSERT OR IGNORE INTO affiliate_clicks (affiliate_id, ip_hash, landing_page, referrer, country)
          SELECT id, ?, ?, ?, ? FROM affiliates WHERE code = ? AND status = 'active'`
-      ).bind(ipHash, url.pathname, c.req.header('Referer') || '', country, refCode).run().catch(() => {});
+      ).bind(ipHash, url.pathname, c.req.header('Referer') || '', country, refCode).run().catch(e => console.error('[Affiliate] Click insert failed:', e.message));
     }
     return;
   }

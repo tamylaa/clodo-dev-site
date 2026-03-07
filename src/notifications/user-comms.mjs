@@ -184,7 +184,7 @@ export async function processLifecycleEmails(env) {
   try {
     const raw = await env.KV_ANALYTICS.get('prospects:all', 'json');
     if (Array.isArray(raw)) prospectList = raw;
-  } catch {}
+  } catch {} /* silent: KV read failure — proceed with empty prospect list */
 
   if (prospectList.length === 0) {
     console.log('[UserComms] No prospects to process');
@@ -299,7 +299,7 @@ async function _sendDripEmail(env, config, email, stage, baseUrl) {
         const gsc = consolidated?.gsc || consolidated?.gscData || {};
         topKeywords = (gsc.queries || []).slice(0, 5);
         totalImpressions = gsc.totalImpressions || gsc.summary?.impressions || 0;
-      } catch {}
+      } catch {} /* silent: analytics data unavailable — use empty defaults */
       template = buildDay1Email({ email, cockpitUrl, topKeywords, totalImpressions });
       break;
     }
@@ -313,7 +313,7 @@ async function _sendDripEmail(env, config, email, stage, baseUrl) {
           creditsUsed = creds.totalUsed || 0;
           creditsRemaining = creds.balance || 0;
         }
-      } catch {}
+      } catch {} /* silent: credit data unavailable — use defaults */
       template = buildDay3Email({ email, cockpitUrl, settingsUrl, creditsUsed, creditsRemaining });
       break;
     }
@@ -328,7 +328,7 @@ async function _sendDripEmail(env, config, email, stage, baseUrl) {
         }
         const creds = await env.KV_ANALYTICS.get(`credits:${email}`, 'json');
         creditsRemaining = creds?.balance || 0;
-      } catch {}
+      } catch {} /* silent: subscription/credit data unavailable — use defaults */
       template = buildDay7Email({ email, cockpitUrl, billingUrl, trialDaysLeft, creditsRemaining, impressionsDelta: 0, clicksDelta: 0 });
       break;
     }

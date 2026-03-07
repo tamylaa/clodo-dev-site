@@ -218,7 +218,7 @@ describe('page-nav', () => {
 
     it('uses default product name when brand has none', () => {
       const html = buildPageTopbar({ brand: {}, workerUrl: '' });
-      expect(html).toContain('Visibility Cockpit');
+      expect(html).toContain('Visibility Engine');
     });
 
     it('links logo to workerUrl root', () => {

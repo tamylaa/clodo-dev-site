@@ -150,7 +150,7 @@ describe('Cockpit Render Pipeline (full integration)', () => {
 
     // Basic structure
     expect(html).toContain('<!DOCTYPE html>')
-    expect(html).toContain('Visibility Cockpit')
+    expect(html).toContain('Visibility Engine')
 
     // All views
     expect(html).toContain('id="view-pulse"')
@@ -193,7 +193,7 @@ describe('Cockpit Render Pipeline (full integration)', () => {
   it('should render safely with completely empty data', () => {
     const html = renderCockpit({})
     expect(html).toContain('<!DOCTYPE html>')
-    expect(html).toContain('Visibility Cockpit')
+    expect(html).toContain('Visibility Engine')
     expect(html).toContain('id="view-pulse"')
   })
 

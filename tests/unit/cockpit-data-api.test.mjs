@@ -16,6 +16,33 @@ vi.mock('../../src/validation/schemas.mjs', () => ({
   }
 }));
 
+vi.mock('../../src/oauth/oauth-integration.mjs', () => ({
+  OAuthIntegration: class MockOAuthIntegration {
+    constructor() {}
+    async getAccessToken() { return 'mock-access-token'; }
+  },
+}));
+
+vi.mock('../../src/workers/gsc-fetcher.mjs', () => ({
+  fetchGSCData: vi.fn(async () => ({
+    summary: { totalClicks: 1000 },
+    queries: [{ query: 'test' }],
+  })),
+}));
+
+vi.mock('../../src/config/ttl.mjs', () => ({
+  TTL: { CONSOLIDATED_DATA: 14400, CACHE_SHORT: 300 },
+  TTL_MS: { FOUR_HOURS: 14400000 },
+}));
+
+vi.mock('../../src/config/api-constants.mjs', () => ({
+  GSC_API: { BASE_URL: 'https://www.googleapis.com/webmasters/v3/sites' },
+}));
+
+vi.mock('../../src/workers/middleware.mjs', () => ({
+  checkRateLimit: vi.fn(async () => ({ allowed: true })),
+}));
+
 import { handleCockpitDataAPI } from '../../src/workers/cockpit-data-api.mjs';
 import { getSessionUser } from '../../src/workers/session.mjs';
 
@@ -32,7 +59,7 @@ function makeKV(store = new Map()) {
     get: vi.fn(async (key, type) => {
       const v = store.get(key);
       if (v === undefined) return null;
-      return type === 'json' ? JSON.parse(v) : v;
+      return type === 'json' ? (typeof v === 'string' ? JSON.parse(v) : v) : v;
     }),
     put: vi.fn(async () => {}),
     delete: vi.fn(async () => {}),
@@ -60,6 +87,10 @@ describe('cockpit-data-api.mjs', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getSessionUser.mockResolvedValue(null);
+    // Mock global fetch for _resolveDefaultSite
+    global.fetch = vi.fn(async () => new Response(JSON.stringify({
+      siteEntry: [{ siteUrl: 'https://example.com', permissionLevel: 'siteOwner' }]
+    }), { status: 200 }));
   });
 
   describe('Authentication', () => {
@@ -71,16 +102,218 @@ describe('cockpit-data-api.mjs', () => {
     });
   });
 
-  describe('Query parameter validation', () => {
-    it('returns 400 for invalid parameters', async () => {
-      // Create a schema that rejects the input
-      vi.resetModules();
-      const { handleCockpitDataAPI: handler } = await import('../../src/workers/cockpit-data-api.mjs');
+  describe('Site resolution', () => {
+    it('returns 404 when no verified sites found and no site param', async () => {
+      getSessionUser.mockResolvedValue({ email: 'user@test.com' });
+      // Mock fetch for _resolveDefaultSite to return multiple sites (returns null)
+      global.fetch = vi.fn(async () => new Response(JSON.stringify({
+        siteEntry: [
+          { siteUrl: 'https://a.com', permissionLevel: 'siteOwner' },
+          { siteUrl: 'https://b.com', permissionLevel: 'siteOwner' },
+        ]
+      }), { status: 200 }));
+      const resp = await handleCockpitDataAPI(makeRequest(), makeEnv(), tenant);
+      expect(resp.status).toBe(404);
+    });
+  });
 
-      // The default mock schema doesn't throw, but we can test with valid input
-      getSessionUser.mockResolvedValue(null);
-      const resp = await handler(makeRequest(), makeEnv(), tenant);
-      expect(resp.status).toBe(401); // Fails at auth before reaching param validation
+  describe('Site resolution', () => {
+    it('returns 404 when no verified sites found', async () => {
+      getSessionUser.mockResolvedValue({ email: 'user@test.com' });
+      // Mock fetch to return empty site list
+      global.fetch = vi.fn(async () => new Response(JSON.stringify({
+        siteEntry: []
+      }), { status: 200 }));
+      const resp = await handleCockpitDataAPI(makeRequest(), makeEnv(), tenant);
+      expect(resp.status).toBe(404);
+      const body = await resp.json();
+      expect(body.error).toContain('No verified GSC sites');
+    });
+
+    it('uses site from query param when provided', async () => {
+      getSessionUser.mockResolvedValue({ email: 'user@test.com' });
+      const env = makeEnv();
+      const resp = await handleCockpitDataAPI(
+        makeRequest('/api/my/cockpit-data?site=https://example.com'),
+        env,
+        tenant
+      );
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      expect(body.meta.siteUrl).toBe('https://example.com');
+    });
+  });
+
+  describe('Cache behavior', () => {
+    it('returns cached data when fresh', async () => {
+      getSessionUser.mockResolvedValue({ email: 'user@test.com' });
+      const env = makeEnv();
+      env.KV_ANALYTICS.get.mockImplementation(async (key, type) => {
+        if (key.includes('latest-consolidated')) {
+          return {
+            data: { summary: { totalClicks: 500 } },
+            cachedAt: Date.now() - 1000, // 1 second ago = fresh
+            siteUrl: 'https://example.com',
+            days: 90,
+          };
+        }
+        return null;
+      });
+
+      const resp = await handleCockpitDataAPI(
+        makeRequest('/api/my/cockpit-data?site=https://example.com'),
+        env,
+        tenant
+      );
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      expect(body.consolidatedData.summary.totalClicks).toBe(500);
+    });
+
+    it('fetches fresh data when cache is stale', async () => {
+      getSessionUser.mockResolvedValue({ email: 'user@test.com' });
+      const env = makeEnv();
+      env.KV_ANALYTICS.get.mockImplementation(async (key, type) => {
+        if (key.includes('latest-consolidated')) {
+          return {
+            data: { summary: { totalClicks: 100 } },
+            cachedAt: Date.now() - 20000000, // very old
+            siteUrl: 'https://example.com',
+            days: 90,
+          };
+        }
+        return null;
+      });
+
+      const resp = await handleCockpitDataAPI(
+        makeRequest('/api/my/cockpit-data?site=https://example.com'),
+        env,
+        tenant
+      );
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      // Should have fetched fresh data (from mock fetchGSCData)
+      expect(body.consolidatedData.summary.totalClicks).toBe(1000);
+    });
+
+    it('bypasses cache when refresh=1', async () => {
+      getSessionUser.mockResolvedValue({ email: 'user@test.com' });
+      const env = makeEnv();
+      env.KV_ANALYTICS.get.mockImplementation(async (key, type) => {
+        if (key.includes('latest-consolidated')) {
+          return {
+            data: { summary: { totalClicks: 100 } },
+            cachedAt: Date.now() - 1000,
+            siteUrl: 'https://example.com',
+            days: 90,
+          };
+        }
+        return null;
+      });
+
+      const resp = await handleCockpitDataAPI(
+        makeRequest('/api/my/cockpit-data?site=https://example.com&refresh=1'),
+        env,
+        tenant
+      );
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      expect(body.consolidatedData.summary.totalClicks).toBe(1000); // fresh fetch
+    });
+  });
+
+  describe('Response shape', () => {
+    it('returns consolidatedData, aiResult, trends, and meta', async () => {
+      getSessionUser.mockResolvedValue({ email: 'user@test.com' });
+      const env = makeEnv();
+      env.KV_ANALYTICS.get.mockImplementation(async (key) => {
+        if (key.includes('latest-ai-result')) return { response: 'AI says hello' };
+        if (key.includes('latest-trends')) return { trend: 'up' };
+        return null;
+      });
+
+      const resp = await handleCockpitDataAPI(
+        makeRequest('/api/my/cockpit-data?site=https://example.com'),
+        env,
+        tenant
+      );
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      expect(body).toHaveProperty('consolidatedData');
+      expect(body).toHaveProperty('aiResult');
+      expect(body).toHaveProperty('trends');
+      expect(body).toHaveProperty('meta');
+      expect(body.meta.siteDomain).toBe('example.com');
+    });
+  });
+
+  describe('Cache edge cases', () => {
+    it('skips cache when siteUrl does not match', async () => {
+      getSessionUser.mockResolvedValue({ email: 'user@test.com' });
+      const env = makeEnv();
+      env.KV_ANALYTICS.get.mockImplementation(async (key, type) => {
+        if (key.includes('latest-consolidated')) {
+          return {
+            data: { summary: { totalClicks: 500 } },
+            cachedAt: Date.now() - 1000,
+            siteUrl: 'https://different.com', // different site
+            days: 90,
+          };
+        }
+        return null;
+      });
+
+      const resp = await handleCockpitDataAPI(
+        makeRequest('/api/my/cockpit-data?site=https://example.com'),
+        env,
+        tenant
+      );
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      expect(body.consolidatedData.summary.totalClicks).toBe(1000); // fresh, not cached
+    });
+
+    it('skips cache when days does not match', async () => {
+      getSessionUser.mockResolvedValue({ email: 'user@test.com' });
+      const env = makeEnv();
+      env.KV_ANALYTICS.get.mockImplementation(async (key, type) => {
+        if (key.includes('latest-consolidated')) {
+          return {
+            data: { summary: { totalClicks: 500 } },
+            cachedAt: Date.now() - 1000,
+            siteUrl: 'https://example.com',
+            days: 28, // different days
+          };
+        }
+        return null;
+      });
+
+      const resp = await handleCockpitDataAPI(
+        makeRequest('/api/my/cockpit-data?site=https://example.com'),
+        env,
+        tenant
+      );
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      expect(body.consolidatedData.summary.totalClicks).toBe(1000); // fresh
+    });
+
+    it('handles KV cache read error silently', async () => {
+      getSessionUser.mockResolvedValue({ email: 'user@test.com' });
+      const env = makeEnv();
+      env.KV_ANALYTICS.get.mockRejectedValue(new Error('KV down'));
+
+      const resp = await handleCockpitDataAPI(
+        makeRequest('/api/my/cockpit-data?site=https://example.com'),
+        env,
+        tenant
+      );
+      // KV errors are silently handled; fresh data is fetched instead
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      expect(body.consolidatedData).toBeTruthy();
+      expect(body.aiResult).toBeNull();
+      expect(body.trends).toBeNull();
     });
   });
 });

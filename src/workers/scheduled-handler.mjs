@@ -340,7 +340,7 @@ async function _checkAndEmitMilestones(tenant, extractedData) {
             milestoneType: milestone.type,
             milestoneValue: threshold,
             currentValue,
-          }).catch(() => {});
+          }).catch(() => {}); /* silent: marketing event bus */
           await tenant.kvPut(flagKey, new Date().toISOString(), { expirationTtl: TTL.COUPON_USAGE });
         }
       }

@@ -102,9 +102,9 @@ export async function captureError(err, context, options = {}) {
             tags: { context, requestId, severity },
             environment: errorLog.environment,
           }),
-        }).catch(() => {}); // Silent fail
+        }).catch(() => {}); /* silent: prevent recursive error-reporting loop */
       }
-    } catch {}
+    } catch {} /* silent: error persistence must never throw */
   }
 
   return errorLog;
@@ -153,7 +153,7 @@ export async function getRecentErrors(env, limit = 50) {
       try {
         const log = await env.KV_ERRORS.get(key.name, 'json');
         if (log) errors.unshift(log);
-      } catch {}
+      } catch {} /* silent: skip individual error log read failures */
     }
 
     return errors;

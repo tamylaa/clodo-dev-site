@@ -1,0 +1,1736 @@
+/**
+ * index-notification.mjs — Comprehensive Router Coverage Tests
+ *
+ * Tests ROUTING behavior, middleware, auth gates, and inline logic.
+ * All handler imports are mocked; Hono runs for real.
+ *
+ * Target: 50%+ branch coverage (from ~15%).
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+// ── vi.hoisted helpers (available inside vi.mock factories) ──────────
+const { stubResponse } = vi.hoisted(() => ({
+  stubResponse: (tag, status = 200) =>
+    new Response(JSON.stringify({ handler: tag }), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    }),
+}));
+
+// ═══════════════════════════════════════════════════════════════════════
+// Mocks — all modules imported by index-notification.mjs
+// ═══════════════════════════════════════════════════════════════════════
+
+vi.mock('../../src/workers/middleware.mjs', () => ({
+  isServiceBindingOrAdmin: vi.fn(() => false),
+  isAuthorizedAPIRequest: vi.fn(() => false),
+  withCors: vi.fn((response) => response),
+  jsonError: vi.fn((msg, status) =>
+    new Response(JSON.stringify({ error: msg }), {
+      status: status || 500,
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  ),
+  verifyAdminToken: vi.fn(),
+  verifyTestKey: vi.fn(),
+  corsHeaders: vi.fn(() => ({})),
+  checkRateLimit: vi.fn(async () => ({ limited: false })),
+}));
+
+vi.mock('../../src/monitoring/error-monitor.mjs', () => ({
+  captureError: vi.fn(async () => {}),
+  ErrorSeverity: { LOW: 'LOW', MEDIUM: 'MEDIUM', HIGH: 'HIGH', CRITICAL: 'CRITICAL' },
+  wrapWithErrorCapture: vi.fn((h) => h),
+  getRecentErrors: vi.fn(async () => []),
+  clearOldErrorLogs: vi.fn(async () => {}),
+  renderErrorPage: vi.fn(() => '<html>Error</html>'),
+}));
+
+vi.mock('../../src/workers/error-dashboard.mjs', () => ({
+  handleGetErrors: vi.fn(async () => stubResponse('getErrors')),
+  handleClearErrors: vi.fn(async () => stubResponse('clearErrors')),
+}));
+
+vi.mock('../../src/observability/sli-slo.mjs', () => ({
+  sliMiddleware: vi.fn(() => async (_c, next) => { await next(); }),
+  getDiagnosticData: vi.fn(() => ({ metrics: {}, windows: [] })),
+  sli: { record: vi.fn() },
+  SLOS: {},
+  checkSLOs: vi.fn(() => []),
+  sendAlert: vi.fn(async () => {}),
+  scheduledSLOCheck: vi.fn(async () => {}),
+}));
+
+vi.mock('../../src/utils/etag.mjs', () => ({
+  etagMiddleware: vi.fn(() => async (_c, next) => { await next(); }),
+  withETag: vi.fn(async (r) => r),
+  fnv1a: vi.fn(() => 'abc123'),
+}));
+
+vi.mock('../../src/workers/health-routes.mjs', () => ({
+  handleHealthCheck: vi.fn(async () =>
+    new Response(JSON.stringify({ status: 'healthy', timestamp: new Date().toISOString() }), {
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  ),
+  handleManualTrigger: vi.fn(async () => stubResponse('manualTrigger')),
+}));
+
+vi.mock('../../src/workers/cockpit-routes.mjs', () => ({
+  handleCockpit: vi.fn(async () => stubResponse('cockpit')),
+  handleVisualizationDashboard: vi.fn(async () => stubResponse('visualizationDashboard')),
+}));
+
+vi.mock('../../src/workers/user-cockpit.mjs', () => ({
+  handleUserCockpit: vi.fn(async () => stubResponse('userCockpit')),
+}));
+
+vi.mock('../../src/workers/cockpit-data-api.mjs', () => ({
+  handleCockpitDataAPI: vi.fn(async () => stubResponse('cockpitDataAPI')),
+}));
+
+vi.mock('../../src/workers/cockpit-assets.mjs', () => ({
+  handleCockpitCSS: vi.fn(async () =>
+    new Response('/* css */', { headers: { 'Content-Type': 'text/css' } }),
+  ),
+  handleCockpitJS: vi.fn(async () =>
+    new Response('// js', { headers: { 'Content-Type': 'application/javascript' } }),
+  ),
+}));
+
+vi.mock('../../src/workers/user-settings.mjs', () => ({
+  handleUserSettings: vi.fn(async () => stubResponse('userSettings')),
+  handleSaveUserSettings: vi.fn(async () => stubResponse('saveUserSettings')),
+}));
+
+vi.mock('../../src/workers/user-pages.mjs', () => ({
+  handleEnterpriseInquiry: vi.fn(async () => stubResponse('enterpriseInquiry')),
+}));
+
+vi.mock('../../src/workers/ai-gate.mjs', () => ({
+  handleAIRequest: vi.fn(async () => stubResponse('aiRequest')),
+}));
+
+vi.mock('../../src/workers/oauth-handler.mjs', () => ({
+  handleOAuthRoutes: vi.fn(async () => stubResponse('oauthRoutes')),
+}));
+
+vi.mock('../../src/workers/payment-handler.mjs', () => ({
+  handleBillingPage: vi.fn(async () => stubResponse('billingPage')),
+  handleCheckout: vi.fn(async () => stubResponse('checkout')),
+  handlePaymentVerify: vi.fn(async () => stubResponse('paymentVerify')),
+  handleCouponValidate: vi.fn(async () => stubResponse('couponValidate')),
+  handlePortal: vi.fn(async () => stubResponse('portal')),
+  handleStripeWebhook: vi.fn(async () => stubResponse('stripeWebhook')),
+  handleRazorpayWebhook: vi.fn(async () => stubResponse('razorpayWebhook')),
+  handleBillingStatus: vi.fn(async () => stubResponse('billingStatus')),
+  handleTierInfo: vi.fn(async () => stubResponse('tierInfo')),
+}));
+
+vi.mock('../../src/workers/api-routes.mjs', () => ({
+  handleActionRoutes: vi.fn(async () => stubResponse('actionRoutes')),
+  handleFeedbackRoutes: vi.fn(async () => stubResponse('feedbackRoutes')),
+  handleAnalyticsAPI: vi.fn(async () => stubResponse('analyticsAPI')),
+}));
+
+vi.mock('../../src/workers/admin-routes.mjs', () => ({
+  handleDataManagementRoutes: vi.fn(async () => stubResponse('dataManagement')),
+  handleTestRoutes: vi.fn(async () => stubResponse('testRoutes')),
+  handleLegacyDashboard: vi.fn(async () => stubResponse('legacyDashboard')),
+}));
+
+vi.mock('../../src/workers/dashboard-actions.mjs', () => ({
+  handleDashboardActions: vi.fn(async () => stubResponse('dashboardActions')),
+}));
+
+vi.mock('../../src/workers/admin-users-dashboard.mjs', () => ({
+  handleAdminUsers: vi.fn(async () => stubResponse('adminUsers')),
+}));
+
+vi.mock('../../src/workers/admin-enrichment.mjs', () => ({
+  handleAdminEnrich: vi.fn(async () => stubResponse('adminEnrich')),
+}));
+
+vi.mock('../../src/tenancy/tenant-api.mjs', () => ({
+  handleTenantRoutes: vi.fn(async () => stubResponse('tenantRoutes')),
+}));
+
+vi.mock('../../src/tenancy/tenant-context.mjs', () => ({
+  resolveTenantContext: vi.fn(async () => ({
+    siteId: 'test-site',
+    email: 'test@example.com',
+  })),
+}));
+
+vi.mock('../../src/workers/session.mjs', () => ({
+  destroySession: vi.fn(async () => 'session=; Path=/; Max-Age=0'),
+  getRememberedEmail: vi.fn(() => null),
+  createSession: vi.fn(async () => ({ cookieHeader: 'session=xyz123; Path=/' })),
+  clearRememberCookie: vi.fn(() => 'remember_email=; Path=/; Max-Age=0'),
+  getSessionUser: vi.fn(async () => null),
+  userSiteId: vi.fn((e) => e),
+  createRememberCookie: vi.fn(() => 'remember_email=test; Path=/'),
+}));
+
+vi.mock('../../src/workers/journey-tracker.mjs', () => ({
+  logJourneyEvent: vi.fn(async () => {}),
+  JOURNEY_EVENTS: {
+    SESSION_DESTROYED: 'session_destroyed',
+    QUICK_LOGIN_FAILED: 'quick_login_failed',
+    QUICK_LOGIN: 'quick_login',
+    FORGET_ME: 'forget_me',
+    FIRST_VISIT: 'first_visit',
+    SIGNUP: 'signup',
+  },
+  getUserJourney: vi.fn(async () => []),
+  getRecentJourneyEvents: vi.fn(async () => []),
+}));
+
+vi.mock('../../src/config/ttl.mjs', () => ({
+  TTL: { CORS_MAX_AGE: 86400 },
+  TTL_MS: {},
+  TIMEOUTS: { SERVICE_BINDING: 5000 },
+  TOKEN_DEFAULTS: {},
+}));
+
+vi.mock('../../src/workers/affiliate-handler.mjs', () => ({
+  handleAffiliateRoutes: vi.fn(async () => stubResponse('affiliateRoutes')),
+  affiliateAttributionMiddleware: vi.fn(async (_c, next) => { await next(); }),
+  recordAffiliateConversion: vi.fn(async () => {}),
+  _emitMarketingEvent: vi.fn(async () => {}),
+}));
+
+vi.mock('../../src/workers/tier-gate.mjs', () => ({
+  requireTier: vi.fn(() => async (_c, next) => { await next(); }),
+  requireFeature: vi.fn(() => async (_c, next) => { await next(); }),
+}));
+
+vi.mock('../../src/workers/rate-limiter.mjs', () => ({
+  rateLimitMiddleware: vi.fn(() => async (_c, next) => { await next(); }),
+  RATE_LIMIT_TIERS: [],
+  matchRateLimitTier: vi.fn(),
+  getClientIp: vi.fn(() => '127.0.0.1'),
+}));
+
+vi.mock('../../src/sharing/share-routes.mjs', () => ({
+  handleListShares: vi.fn(async () => stubResponse('listShares')),
+  handleCreateShare: vi.fn(async () => stubResponse('createShare')),
+  handleRevokeShare: vi.fn(async () => stubResponse('revokeShare')),
+  handleTogglePause: vi.fn(async () => stubResponse('togglePause')),
+}));
+
+vi.mock('../../src/sharing/share-management-page.mjs', () => ({
+  handleShareManagementPage: vi.fn(async () =>
+    new Response('<html>Share Management</html>', {
+      headers: { 'Content-Type': 'text/html' },
+    }),
+  ),
+}));
+
+vi.mock('../../src/sharing/share-cockpit.mjs', () => ({
+  handleShareCockpit: vi.fn(async () => stubResponse('shareCockpit')),
+  handleShareAction: vi.fn(async () => stubResponse('shareAction')),
+}));
+
+vi.mock('../../src/sharing/share-events.mjs', () => ({
+  handleShareCTATracking: vi.fn(async () => stubResponse('shareCTA')),
+}));
+
+vi.mock('../../src/sharing/share-email.mjs', () => ({
+  handleShareEmail: vi.fn(async () => stubResponse('shareEmail')),
+}));
+
+vi.mock('../../src/api/v1-routes.mjs', async () => {
+  const { Hono } = await import('hono');
+  const v1 = new Hono();
+  v1.get('/ping', (c) => c.json({ v1: true }));
+  return { v1Routes: v1 };
+});
+
+vi.mock('../../src/api/openapi-spec.mjs', () => ({
+  handleOpenAPISpec: vi.fn(() =>
+    new Response(JSON.stringify({ openapi: '3.0.0' }), {
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  ),
+  OPENAPI_SPEC: {},
+}));
+
+vi.mock('../../src/workers/scheduled-handler.mjs', () => ({
+  scheduled: vi.fn(async () => {}),
+}));
+
+vi.mock('../../src/workers/auth-gate-page.mjs', () => ({
+  serveAuthGatePage: vi.fn(async () =>
+    new Response('<html>Auth Gate</html>', {
+      headers: { 'Content-Type': 'text/html' },
+    }),
+  ),
+}));
+
+// Dynamic-import-only modules
+vi.mock('../../src/platform/event-bus.mjs', () => ({
+  emitPlatformEvent: vi.fn(async () => ({ eventId: 'evt_1' })),
+  getEventJournal: vi.fn(async () => ({ events: [], cursor: null })),
+  getLeadProfile: vi.fn(async () => ({ email: 'lead@test.com', events: [] })),
+  linkIdentity: vi.fn(async () => {}),
+  resolveShopToEmail: vi.fn(async () => 'shop@test.com'),
+  resolveEmailToShops: vi.fn(async () => ['my-shop.myshopify.com']),
+  getHealthStats: vi.fn(async () => ({ forwarded: 10, failed: 0 })),
+}));
+
+vi.mock('../../src/database/migration-runner.mjs', () => ({
+  getMigrationStatus: vi.fn(async () => ({ applied: ['0001'], pending: [] })),
+  runMigrations: vi.fn(async () => ({ applied: ['0001'], error: null })),
+}));
+
+vi.mock('../../src/workers/affiliate-pages.mjs', () => ({
+  renderAffiliateApplicationPage: vi.fn(async () =>
+    new Response('<html>Affiliate Apply</html>', { headers: { 'Content-Type': 'text/html' } }),
+  ),
+  renderAffiliatePortalPage: vi.fn(async () =>
+    new Response('<html>Affiliate Portal</html>', { headers: { 'Content-Type': 'text/html' } }),
+  ),
+}));
+
+vi.mock('../../src/sharing/share-admin.mjs', () => ({
+  handleAdminListShares: vi.fn(async () => stubResponse('adminListShares')),
+}));
+
+
+// ═══════════════════════════════════════════════════════════════════════
+// Import module under test (after all mocks are declared)
+// ═══════════════════════════════════════════════════════════════════════
+
+import mod, { scheduled as scheduledExport } from '../../src/workers/index-notification.mjs';
+
+// Import mocked modules for per-test overrides
+import { isServiceBindingOrAdmin, isAuthorizedAPIRequest } from '../../src/workers/middleware.mjs';
+import {
+  getRememberedEmail, getSessionUser, destroySession, createSession, clearRememberCookie,
+} from '../../src/workers/session.mjs';
+import { captureError } from '../../src/monitoring/error-monitor.mjs';
+import { logJourneyEvent } from '../../src/workers/journey-tracker.mjs';
+import { serveAuthGatePage } from '../../src/workers/auth-gate-page.mjs';
+import { handleCockpit } from '../../src/workers/cockpit-routes.mjs';
+import { handleHealthCheck } from '../../src/workers/health-routes.mjs';
+import { handleShareEmail } from '../../src/sharing/share-email.mjs';
+import { resolveTenantContext } from '../../src/tenancy/tenant-context.mjs';
+import { emitPlatformEvent } from '../../src/platform/event-bus.mjs';
+import { handleAnalyticsAPI } from '../../src/workers/api-routes.mjs';
+import { handleDashboardActions } from '../../src/workers/dashboard-actions.mjs';
+import { handleVisualizationDashboard } from '../../src/workers/cockpit-routes.mjs';
+import { getMigrationStatus, runMigrations } from '../../src/database/migration-runner.mjs';
+import { getDiagnosticData } from '../../src/observability/sli-slo.mjs';
+import { handleGetErrors, handleClearErrors } from '../../src/workers/error-dashboard.mjs';
+import { handleAdminUsers } from '../../src/workers/admin-users-dashboard.mjs';
+import { handleAdminEnrich } from '../../src/workers/admin-enrichment.mjs';
+import { handleEnterpriseInquiry } from '../../src/workers/user-pages.mjs';
+import { handleUserCockpit } from '../../src/workers/user-cockpit.mjs';
+import { handleCockpitDataAPI } from '../../src/workers/cockpit-data-api.mjs';
+import { handleUserSettings, handleSaveUserSettings } from '../../src/workers/user-settings.mjs';
+import { handleBillingPage, handleCheckout, handlePaymentVerify, handleCouponValidate, handlePortal, handleStripeWebhook, handleRazorpayWebhook, handleBillingStatus, handleTierInfo } from '../../src/workers/payment-handler.mjs';
+import { handleListShares, handleCreateShare, handleRevokeShare, handleTogglePause } from '../../src/sharing/share-routes.mjs';
+import { handleShareManagementPage } from '../../src/sharing/share-management-page.mjs';
+import { handleShareCockpit, handleShareAction } from '../../src/sharing/share-cockpit.mjs';
+import { handleShareCTATracking } from '../../src/sharing/share-events.mjs';
+import { handleOAuthRoutes } from '../../src/workers/oauth-handler.mjs';
+import { handleTenantRoutes } from '../../src/tenancy/tenant-api.mjs';
+import { handleDataManagementRoutes, handleTestRoutes } from '../../src/workers/admin-routes.mjs';
+import { handleAIRequest } from '../../src/workers/ai-gate.mjs';
+import { handleAffiliateRoutes } from '../../src/workers/affiliate-handler.mjs';
+import { handleActionRoutes, handleFeedbackRoutes } from '../../src/workers/api-routes.mjs';
+import { handleAdminListShares } from '../../src/sharing/share-admin.mjs';
+import { handleOpenAPISpec } from '../../src/api/openapi-spec.mjs';
+import { handleManualTrigger } from '../../src/workers/health-routes.mjs';
+import { handleCockpitCSS, handleCockpitJS } from '../../src/workers/cockpit-assets.mjs';
+
+
+// ═══════════════════════════════════════════════════════════════════════
+// Test Helpers
+// ═══════════════════════════════════════════════════════════════════════
+
+const BASE = 'https://test.workers.dev';
+const makeReq = (path, opts = {}) => {
+  const init = { method: opts.method || 'GET' };
+  if (opts.headers) init.headers = new Headers(opts.headers);
+  if (opts.body !== undefined) init.body = opts.body;
+  return new Request(`${BASE}${path}`, init);
+};
+
+const makeEnv = (overrides = {}) => ({
+  KV_ANALYTICS: {
+    get: vi.fn(async () => null),
+    put: vi.fn(async () => {}),
+    list: vi.fn(async () => ({ keys: [] })),
+    delete: vi.fn(async () => {}),
+  },
+  KV_CACHE: {
+    get: vi.fn(async () => null),
+    put: vi.fn(async () => {}),
+  },
+  APP_URL: BASE,
+  ADMIN_TOKEN: 'test-admin-token',
+  SITE_URL: 'https://example.com',
+  ...overrides,
+});
+
+const fetch = (req, env, ctx) => mod.fetch(req, env, ctx);
+
+
+// ═══════════════════════════════════════════════════════════════════════
+// Tests
+// ═══════════════════════════════════════════════════════════════════════
+
+describe('index-notification router', () => {
+  let env, ctx;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    env = makeEnv();
+    ctx = { waitUntil: vi.fn() };
+
+    // Reset per-test overridable mocks to safe defaults
+    isServiceBindingOrAdmin.mockReturnValue(false);
+    isAuthorizedAPIRequest.mockReturnValue(false);
+    getRememberedEmail.mockReturnValue(null);
+    getSessionUser.mockResolvedValue(null);
+    destroySession.mockResolvedValue('session=; Path=/; Max-Age=0');
+    createSession.mockResolvedValue({ cookieHeader: 'session=xyz123; Path=/' });
+    clearRememberCookie.mockReturnValue('remember_email=; Path=/; Max-Age=0');
+  });
+
+  // ─── Module Exports ──────────────────────────────────────────────
+
+  describe('module exports', () => {
+    it('exports fetch handler', () => {
+      expect(typeof mod.fetch).toBe('function');
+    });
+
+    it('exports scheduled handler', () => {
+      expect(typeof mod.scheduled).toBe('function');
+      expect(typeof scheduledExport).toBe('function');
+    });
+  });
+
+  // ─── Security Headers ────────────────────────────────────────────
+
+  describe('security headers', () => {
+    it('sets X-Content-Type-Options: nosniff', async () => {
+      const resp = await fetch(makeReq('/health'), env, ctx);
+      expect(resp.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    });
+
+    it('sets X-Frame-Options: DENY', async () => {
+      const resp = await fetch(makeReq('/health'), env, ctx);
+      expect(resp.headers.get('X-Frame-Options')).toBe('DENY');
+    });
+  });
+
+  // ─── CORS Middleware ────────────────────────────────────────────
+
+  describe('CORS middleware', () => {
+    it('echoes Access-Control-Allow-Origin for matching APP_URL origin', async () => {
+      const resp = await fetch(
+        makeReq('/health', { headers: { Origin: BASE } }),
+        env,
+        ctx,
+      );
+      expect(resp.headers.get('Access-Control-Allow-Origin')).toBe(BASE);
+    });
+
+    it('echoes CORS for worker-origin match', async () => {
+      const resp = await fetch(
+        makeReq('/health', { headers: { Origin: BASE } }),
+        makeEnv({ APP_URL: '' }), // no APP_URL, but origin matches worker URL
+        ctx,
+      );
+      expect(resp.headers.get('Access-Control-Allow-Origin')).toBe(BASE);
+    });
+
+    it('does NOT echo unknown origin', async () => {
+      const resp = await fetch(
+        makeReq('/health', { headers: { Origin: 'https://evil.com' } }),
+        env,
+        ctx,
+      );
+      expect(resp.headers.get('Access-Control-Allow-Origin')).not.toBe('https://evil.com');
+    });
+
+    it('sets CORS credential + method headers for allowed origin', async () => {
+      const resp = await fetch(
+        makeReq('/health', { headers: { Origin: BASE } }),
+        env,
+        ctx,
+      );
+      expect(resp.headers.get('Access-Control-Allow-Credentials')).toBe('true');
+      expect(resp.headers.get('Access-Control-Allow-Methods')).toContain('GET');
+    });
+
+    it('does not set CORS headers when no Origin header is present', async () => {
+      const resp = await fetch(makeReq('/health'), env, ctx);
+      // No Origin → no CORS headers added by middleware
+      expect(resp.headers.get('Access-Control-Allow-Credentials')).toBeNull();
+    });
+  });
+
+  // ─── OPTIONS preflight ─────────────────────────────────────────
+
+  describe('OPTIONS preflight', () => {
+    it('returns 200 with CORS headers for known origin', async () => {
+      const resp = await fetch(
+        makeReq('/anything', { method: 'OPTIONS', headers: { Origin: BASE } }),
+        env,
+        ctx,
+      );
+      expect(resp.status).toBe(200);
+      expect(resp.headers.get('Access-Control-Allow-Origin')).toBe(BASE);
+      expect(resp.headers.get('Access-Control-Allow-Methods')).toContain('GET');
+      expect(resp.headers.get('Access-Control-Max-Age')).toBe('86400');
+    });
+
+    it('falls back to APP_URL for unknown origin', async () => {
+      const resp = await fetch(
+        makeReq('/anything', { method: 'OPTIONS', headers: { Origin: 'https://unknown.com' } }),
+        env,
+        ctx,
+      );
+      expect(resp.status).toBe(200);
+      expect(resp.headers.get('Access-Control-Allow-Origin')).toBe(BASE);
+    });
+
+    it('falls back to worker origin when no APP_URL', async () => {
+      const resp = await fetch(
+        makeReq('/anything', { method: 'OPTIONS' }),
+        makeEnv({ APP_URL: '' }),
+        ctx,
+      );
+      expect(resp.status).toBe(200);
+      // Falls back to worker origin since APP_URL is empty
+      expect(resp.headers.get('Access-Control-Allow-Origin')).toBeTruthy();
+    });
+  });
+
+  // ─── Root Route (/) ────────────────────────────────────────────
+
+  describe('GET /', () => {
+    it('serves auth gate page for normal visitor', async () => {
+      const resp = await fetch(makeReq('/'), env, ctx);
+      expect(serveAuthGatePage).toHaveBeenCalled();
+      const text = await resp.text();
+      expect(text).toContain('Auth Gate');
+    });
+
+    it('serves admin cockpit when ?admin and isAdmin', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      const resp = await fetch(makeReq('/?admin'), env, ctx);
+      expect(handleCockpit).toHaveBeenCalled();
+      const body = await resp.json();
+      expect(body.handler).toBe('cockpit');
+    });
+
+    it('serves auth gate when ?admin but NOT admin', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(false);
+      const resp = await fetch(makeReq('/?admin'), env, ctx);
+      // Not admin → falls through to auth gate
+      expect(serveAuthGatePage).toHaveBeenCalled();
+    });
+
+    it('passes rememberedEmail and sessionUser to auth gate', async () => {
+      getRememberedEmail.mockReturnValue('user@test.com');
+      getSessionUser.mockResolvedValue({ email: 'user@test.com' });
+      await fetch(makeReq('/'), env, ctx);
+      expect(serveAuthGatePage).toHaveBeenCalledWith(
+        expect.any(Request),
+        expect.objectContaining({
+          rememberedEmail: 'user@test.com',
+          sessionUser: { email: 'user@test.com' },
+        }),
+      );
+    });
+  });
+
+  // ─── /cockpit ──────────────────────────────────────────────────
+
+  describe('GET /cockpit', () => {
+    it('delegates to handleCockpit', async () => {
+      const resp = await fetch(makeReq('/cockpit'), env, ctx);
+      expect(handleCockpit).toHaveBeenCalled();
+      const body = await resp.json();
+      expect(body.handler).toBe('cockpit');
+    });
+  });
+
+  // ─── /dashboard ────────────────────────────────────────────────
+
+  describe('GET /dashboard', () => {
+    it('returns 403 for non-admin', async () => {
+      const resp = await fetch(makeReq('/dashboard'), env, ctx);
+      expect(resp.status).toBe(403);
+    });
+
+    it('delegates to handleVisualizationDashboard for admin', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      const resp = await fetch(makeReq('/dashboard'), env, ctx);
+      expect(handleVisualizationDashboard).toHaveBeenCalled();
+      const body = await resp.json();
+      expect(body.handler).toBe('visualizationDashboard');
+    });
+  });
+
+  // ─── /dashboard/* ──────────────────────────────────────────────
+
+  describe('/dashboard/*', () => {
+    it('returns 403 when neither admin nor authorized API', async () => {
+      const resp = await fetch(makeReq('/dashboard/some-action'), env, ctx);
+      expect(resp.status).toBe(403);
+    });
+
+    it('delegates to handleDashboardActions for admin', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      const resp = await fetch(makeReq('/dashboard/some-action'), env, ctx);
+      expect(handleDashboardActions).toHaveBeenCalled();
+    });
+
+    it('delegates to handleDashboardActions for authorized API', async () => {
+      isAuthorizedAPIRequest.mockReturnValue(true);
+      const resp = await fetch(makeReq('/dashboard/some-action'), env, ctx);
+      expect(handleDashboardActions).toHaveBeenCalled();
+    });
+  });
+
+  // ─── /pricing redirect ─────────────────────────────────────────
+
+  describe('GET /pricing', () => {
+    it('redirects to /my/billing', async () => {
+      const resp = await fetch(makeReq('/pricing'), env, ctx);
+      expect(resp.status).toBe(302);
+      expect(resp.headers.get('Location')).toBe('/my/billing');
+    });
+  });
+
+  // ─── Static Assets ─────────────────────────────────────────────
+
+  describe('static assets', () => {
+    it('GET /cockpit.css delegates to handleCockpitCSS', async () => {
+      const resp = await fetch(makeReq('/cockpit.css'), env, ctx);
+      expect(handleCockpitCSS).toHaveBeenCalled();
+      const text = await resp.text();
+      expect(text).toContain('css');
+    });
+
+    it('GET /cockpit.js delegates to handleCockpitJS', async () => {
+      const resp = await fetch(makeReq('/cockpit.js'), env, ctx);
+      expect(handleCockpitJS).toHaveBeenCalled();
+    });
+  });
+
+  // ─── OG Image ──────────────────────────────────────────────────
+
+  describe('GET /og-image.png', () => {
+    it('returns SVG with correct content type', async () => {
+      const resp = await fetch(makeReq('/og-image.png'), env, ctx);
+      expect(resp.status).toBe(200);
+      expect(resp.headers.get('Content-Type')).toBe('image/svg+xml');
+      expect(resp.headers.get('Cache-Control')).toContain('max-age=86400');
+      const text = await resp.text();
+      expect(text).toContain('<svg');
+      expect(text).toContain('Visibility Engine');
+    });
+  });
+
+  // ─── Client Error Beacon ───────────────────────────────────────
+
+  describe('POST /api/client-error', () => {
+    it('stores error and returns ok on valid JSON', async () => {
+      const payload = { msg: 'err', src: 'app.js', line: 42, col: 1, ts: Date.now() };
+      const resp = await fetch(
+        makeReq('/api/client-error', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }),
+        env,
+        ctx,
+      );
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      expect(body.ok).toBe(true);
+      // Should store in KV_CACHE
+      expect(env.KV_CACHE.put).toHaveBeenCalled();
+    });
+
+    it('swallows JSON parse errors and still returns ok', async () => {
+      const resp = await fetch(
+        makeReq('/api/client-error', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: 'not-valid-json!!!',
+        }),
+        env,
+        ctx,
+      );
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      expect(body.ok).toBe(true);
+    });
+
+    it('works when no KV bindings are available', async () => {
+      const envNoKV = makeEnv({ KV_CACHE: undefined, KV_ANALYTICS: undefined });
+      // Remove KV to test the `errorKv` fallback
+      delete envNoKV.KV_CACHE;
+      delete envNoKV.KV_ANALYTICS;
+      const resp = await fetch(
+        makeReq('/api/client-error', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ msg: 'test' }),
+        }),
+        envNoKV,
+        ctx,
+      );
+      expect(resp.status).toBe(200);
+    });
+  });
+
+  // ─── User Cockpit (/my) ────────────────────────────────────────
+
+  describe('/my routes', () => {
+    it('GET /my delegates to handleUserCockpit', async () => {
+      const resp = await fetch(makeReq('/my'), env, ctx);
+      expect(handleUserCockpit).toHaveBeenCalled();
+    });
+
+    it('GET /my/ (trailing slash) delegates to handleUserCockpit', async () => {
+      const resp = await fetch(makeReq('/my/'), env, ctx);
+      expect(handleUserCockpit).toHaveBeenCalled();
+    });
+
+    it('GET /api/my/cockpit-data delegates to handleCockpitDataAPI', async () => {
+      const resp = await fetch(makeReq('/api/my/cockpit-data'), env, ctx);
+      expect(handleCockpitDataAPI).toHaveBeenCalled();
+    });
+  });
+
+  // ─── User Settings ────────────────────────────────────────────
+
+  describe('user settings', () => {
+    it('GET /my/settings delegates to handleUserSettings', async () => {
+      await fetch(makeReq('/my/settings'), env, ctx);
+      expect(handleUserSettings).toHaveBeenCalled();
+    });
+
+    it('POST /my/settings delegates to handleSaveUserSettings', async () => {
+      await fetch(makeReq('/my/settings', { method: 'POST' }), env, ctx);
+      expect(handleSaveUserSettings).toHaveBeenCalled();
+    });
+  });
+
+  // ─── Logout ────────────────────────────────────────────────────
+
+  describe('GET /my/logout', () => {
+    it('destroys session and redirects to /my', async () => {
+      const resp = await fetch(makeReq('/my/logout'), env, ctx);
+      expect(destroySession).toHaveBeenCalled();
+      expect(resp.status).toBe(302);
+      expect(resp.headers.get('Location')).toBe('/my');
+      expect(resp.headers.get('Set-Cookie')).toContain('session=');
+      expect(resp.headers.get('Cache-Control')).toBe('no-store');
+    });
+
+    it('logs SESSION_DESTROYED journey event', async () => {
+      await fetch(makeReq('/my/logout'), env, ctx);
+      // logJourneyEvent is fire-and-forget (catch(() => {})), but it's still called
+      expect(logJourneyEvent).toHaveBeenCalledWith(
+        env,
+        'session',
+        'session_destroyed',
+        expect.objectContaining({ page: '/my/logout' }),
+      );
+    });
+  });
+
+  // ─── Quick Login ───────────────────────────────────────────────
+
+  describe('POST /my/quick-login', () => {
+    it('returns 401 when no remembered email', async () => {
+      getRememberedEmail.mockReturnValue(null);
+      const resp = await fetch(makeReq('/my/quick-login', { method: 'POST' }), env, ctx);
+      expect(resp.status).toBe(401);
+      const body = await resp.json();
+      expect(body.error).toBe('No remembered session');
+    });
+
+    it('redirects 302 when tokens expired', async () => {
+      getRememberedEmail.mockReturnValue('user@test.com');
+      env.KV_ANALYTICS.get.mockResolvedValue(null); // no tokens
+      const resp = await fetch(makeReq('/my/quick-login', { method: 'POST' }), env, ctx);
+      expect(resp.status).toBe(302);
+      expect(resp.headers.get('Location')).toBe('/my');
+      expect(resp.headers.get('Set-Cookie')).toContain('remember_email=');
+    });
+
+    it('logs QUICK_LOGIN_FAILED when tokens expired', async () => {
+      getRememberedEmail.mockReturnValue('user@test.com');
+      env.KV_ANALYTICS.get.mockResolvedValue(null);
+      await fetch(makeReq('/my/quick-login', { method: 'POST' }), env, ctx);
+      expect(logJourneyEvent).toHaveBeenCalledWith(
+        env,
+        'user@test.com',
+        'quick_login_failed',
+        expect.objectContaining({ detail: 'tokens_expired' }),
+      );
+    });
+
+    it('creates session and returns 200 when tokens exist', async () => {
+      getRememberedEmail.mockReturnValue('user@test.com');
+      env.KV_ANALYTICS.get.mockResolvedValue(JSON.stringify({ access_token: 'tok' }));
+      const resp = await fetch(makeReq('/my/quick-login', { method: 'POST' }), env, ctx);
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      expect(body.success).toBe(true);
+      expect(resp.headers.get('Set-Cookie')).toContain('session=');
+      expect(createSession).toHaveBeenCalledWith(env, 'user@test.com', expect.any(Request));
+    });
+
+    it('logs QUICK_LOGIN event on success', async () => {
+      getRememberedEmail.mockReturnValue('user@test.com');
+      env.KV_ANALYTICS.get.mockResolvedValue(JSON.stringify({ access_token: 'tok' }));
+      await fetch(makeReq('/my/quick-login', { method: 'POST' }), env, ctx);
+      expect(logJourneyEvent).toHaveBeenCalledWith(
+        env,
+        'user@test.com',
+        'quick_login',
+        expect.objectContaining({ page: '/my/quick-login' }),
+      );
+    });
+  });
+
+  // ─── Forget ────────────────────────────────────────────────────
+
+  describe('GET /my/forget', () => {
+    it('clears remember cookie and redirects to /my', async () => {
+      const resp = await fetch(makeReq('/my/forget'), env, ctx);
+      expect(resp.status).toBe(302);
+      expect(resp.headers.get('Location')).toBe('/my');
+      expect(resp.headers.get('Set-Cookie')).toContain('remember_email=');
+      expect(clearRememberCookie).toHaveBeenCalled();
+    });
+
+    it('logs FORGET_ME when a remembered email exists', async () => {
+      getRememberedEmail.mockReturnValue('user@test.com');
+      await fetch(makeReq('/my/forget'), env, ctx);
+      expect(logJourneyEvent).toHaveBeenCalledWith(
+        env,
+        'user@test.com',
+        'forget_me',
+        expect.objectContaining({ page: '/my/forget' }),
+      );
+    });
+
+    it('does not log journey event when no remembered email', async () => {
+      getRememberedEmail.mockReturnValue(null);
+      await fetch(makeReq('/my/forget'), env, ctx);
+      expect(logJourneyEvent).not.toHaveBeenCalled();
+    });
+  });
+
+  // ─── Enterprise ────────────────────────────────────────────────
+
+  describe('POST /my/enterprise', () => {
+    it('returns 401 when no session', async () => {
+      getSessionUser.mockResolvedValue(null);
+      const resp = await fetch(makeReq('/my/enterprise', { method: 'POST' }), env, ctx);
+      expect(resp.status).toBe(401);
+    });
+
+    it('delegates to handleEnterpriseInquiry when session exists', async () => {
+      getSessionUser.mockResolvedValue({ email: 'user@test.com' });
+      const resp = await fetch(makeReq('/my/enterprise', { method: 'POST' }), env, ctx);
+      expect(handleEnterpriseInquiry).toHaveBeenCalled();
+    });
+  });
+
+  // ─── Billing Routes ───────────────────────────────────────────
+
+  describe('billing routes', () => {
+    it('GET /my/billing delegates to handleBillingPage', async () => {
+      await fetch(makeReq('/my/billing'), env, ctx);
+      expect(handleBillingPage).toHaveBeenCalled();
+    });
+
+    it('POST /my/billing/checkout delegates to handleCheckout', async () => {
+      await fetch(makeReq('/my/billing/checkout', { method: 'POST' }), env, ctx);
+      expect(handleCheckout).toHaveBeenCalled();
+    });
+
+    it('POST /my/billing/verify delegates to handlePaymentVerify', async () => {
+      await fetch(makeReq('/my/billing/verify', { method: 'POST' }), env, ctx);
+      expect(handlePaymentVerify).toHaveBeenCalled();
+    });
+
+    it('POST /my/billing/coupon delegates to handleCouponValidate', async () => {
+      await fetch(makeReq('/my/billing/coupon', { method: 'POST' }), env, ctx);
+      expect(handleCouponValidate).toHaveBeenCalled();
+    });
+
+    it('POST /my/billing/portal delegates to handlePortal', async () => {
+      await fetch(makeReq('/my/billing/portal', { method: 'POST' }), env, ctx);
+      expect(handlePortal).toHaveBeenCalled();
+    });
+  });
+
+  // ─── Share Routes ─────────────────────────────────────────────
+
+  describe('share routes', () => {
+    it('GET /my/shares with Accept: application/json → handleListShares', async () => {
+      await fetch(
+        makeReq('/my/shares', { headers: { Accept: 'application/json' } }),
+        env,
+        ctx,
+      );
+      expect(handleListShares).toHaveBeenCalled();
+    });
+
+    it('GET /my/shares without JSON Accept → handleShareManagementPage', async () => {
+      await fetch(makeReq('/my/shares'), env, ctx);
+      expect(handleShareManagementPage).toHaveBeenCalled();
+    });
+
+    it('POST /my/shares delegates to handleCreateShare', async () => {
+      await fetch(makeReq('/my/shares', { method: 'POST' }), env, ctx);
+      expect(handleCreateShare).toHaveBeenCalled();
+    });
+
+    it('DELETE /my/shares/:token delegates to handleRevokeShare', async () => {
+      await fetch(makeReq('/my/shares/abc123', { method: 'DELETE' }), env, ctx);
+      expect(handleRevokeShare).toHaveBeenCalled();
+    });
+
+    it('PATCH /my/shares/:token/pause delegates to handleTogglePause', async () => {
+      await fetch(makeReq('/my/shares/abc123/pause', { method: 'PATCH' }), env, ctx);
+      expect(handleTogglePause).toHaveBeenCalled();
+    });
+
+    it('GET /s/:token delegates to handleShareCockpit', async () => {
+      await fetch(makeReq('/s/share-token-xyz'), env, ctx);
+      expect(handleShareCockpit).toHaveBeenCalled();
+    });
+
+    it('POST /s/:token/actions/:actionId/done delegates to handleShareAction', async () => {
+      await fetch(
+        makeReq('/s/share-token/actions/action-1/done', { method: 'POST' }),
+        env,
+        ctx,
+      );
+      expect(handleShareAction).toHaveBeenCalled();
+    });
+
+    it('POST /api/share-cta delegates to handleShareCTATracking', async () => {
+      await fetch(makeReq('/api/share-cta', { method: 'POST' }), env, ctx);
+      expect(handleShareCTATracking).toHaveBeenCalled();
+    });
+  });
+
+  // ─── Share Email ──────────────────────────────────────────────
+
+  describe('POST /api/share-email', () => {
+    it('returns 401 when no session', async () => {
+      getSessionUser.mockResolvedValue(null);
+      const resp = await fetch(makeReq('/api/share-email', { method: 'POST' }), env, ctx);
+      expect(resp.status).toBe(401);
+      const body = await resp.json();
+      expect(body.error).toBe('Authentication required');
+    });
+
+    it('delegates to handleShareEmail when session valid', async () => {
+      getSessionUser.mockResolvedValue({ email: 'sender@test.com' });
+      await fetch(makeReq('/api/share-email', { method: 'POST' }), env, ctx);
+      expect(handleShareEmail).toHaveBeenCalled();
+    });
+  });
+
+  // ─── Health Routes ────────────────────────────────────────────
+
+  describe('health routes', () => {
+    it('GET /health delegates to handleHealthCheck', async () => {
+      const resp = await fetch(makeReq('/health'), env, ctx);
+      expect(handleHealthCheck).toHaveBeenCalled();
+      expect(resp.status).toBe(200);
+    });
+
+    it('POST /trigger delegates to handleManualTrigger', async () => {
+      await fetch(makeReq('/trigger', { method: 'POST' }), env, ctx);
+      expect(handleManualTrigger).toHaveBeenCalled();
+    });
+
+    it('GET /api/health delegates to handleDataManagementRoutes', async () => {
+      await fetch(makeReq('/api/health'), env, ctx);
+      expect(handleDataManagementRoutes).toHaveBeenCalled();
+    });
+  });
+
+  // ─── SLO Diagnostics ──────────────────────────────────────────
+
+  describe('GET /api/diagnostics/slo', () => {
+    it('returns 401 for non-admin', async () => {
+      const resp = await fetch(makeReq('/api/diagnostics/slo'), env, ctx);
+      expect(resp.status).toBe(401);
+    });
+
+    it('returns diagnostic data for admin', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      const resp = await fetch(makeReq('/api/diagnostics/slo'), env, ctx);
+      expect(resp.status).toBe(200);
+      expect(getDiagnosticData).toHaveBeenCalled();
+    });
+  });
+
+  // ─── OAuth Routes ─────────────────────────────────────────────
+
+  describe('OAuth routes', () => {
+    it('/api/oauth/* delegates to handleOAuthRoutes', async () => {
+      await fetch(makeReq('/api/oauth/callback'), env, ctx);
+      expect(handleOAuthRoutes).toHaveBeenCalled();
+    });
+
+    it('/admin/oauth/* delegates to handleOAuthRoutes', async () => {
+      await fetch(makeReq('/admin/oauth/callback'), env, ctx);
+      expect(handleOAuthRoutes).toHaveBeenCalled();
+    });
+  });
+
+  // ─── Tenant Management ────────────────────────────────────────
+
+  describe('tenant management (/api/tenants)', () => {
+    it('returns 403 for non-admin', async () => {
+      const resp = await fetch(makeReq('/api/tenants'), env, ctx);
+      expect(resp.status).toBe(403);
+    });
+
+    it('delegates to handleTenantRoutes for admin', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      await fetch(makeReq('/api/tenants'), env, ctx);
+      expect(handleTenantRoutes).toHaveBeenCalled();
+    });
+
+    it('/api/tenants/* returns 403 for non-admin', async () => {
+      const resp = await fetch(makeReq('/api/tenants/tenant-1'), env, ctx);
+      expect(resp.status).toBe(403);
+    });
+
+    it('/api/tenants/* delegates for admin', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      await fetch(makeReq('/api/tenants/tenant-1'), env, ctx);
+      expect(handleTenantRoutes).toHaveBeenCalled();
+    });
+  });
+
+  // ─── Billing API ──────────────────────────────────────────────
+
+  describe('billing API', () => {
+    it('GET /api/billing/status delegates to handleBillingStatus', async () => {
+      await fetch(makeReq('/api/billing/status'), env, ctx);
+      expect(handleBillingStatus).toHaveBeenCalled();
+    });
+
+    it('GET /api/billing/tiers delegates to handleTierInfo', async () => {
+      await fetch(makeReq('/api/billing/tiers'), env, ctx);
+      expect(handleTierInfo).toHaveBeenCalled();
+    });
+  });
+
+  // ─── Payment Webhooks ─────────────────────────────────────────
+
+  describe('payment webhooks', () => {
+    it('POST /api/webhooks/stripe delegates to handleStripeWebhook', async () => {
+      await fetch(makeReq('/api/webhooks/stripe', { method: 'POST' }), env, ctx);
+      expect(handleStripeWebhook).toHaveBeenCalled();
+    });
+
+    it('POST /api/webhooks/razorpay delegates to handleRazorpayWebhook', async () => {
+      await fetch(makeReq('/api/webhooks/razorpay', { method: 'POST' }), env, ctx);
+      expect(handleRazorpayWebhook).toHaveBeenCalled();
+    });
+
+    it('POST /webhook/razorpay (legacy path) delegates to handleRazorpayWebhook', async () => {
+      await fetch(makeReq('/webhook/razorpay', { method: 'POST' }), env, ctx);
+      expect(handleRazorpayWebhook).toHaveBeenCalled();
+    });
+  });
+
+  // ─── Analytics API Auth Gates ─────────────────────────────────
+
+  describe('analytics API', () => {
+    it('/api/analytics/analyze returns 403 for non-admin', async () => {
+      const resp = await fetch(makeReq('/api/analytics/analyze'), env, ctx);
+      expect(resp.status).toBe(403);
+    });
+
+    it('/api/analytics/analyze delegates for admin', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      await fetch(makeReq('/api/analytics/analyze'), env, ctx);
+      expect(handleAnalyticsAPI).toHaveBeenCalled();
+    });
+
+    it('/api/analytics/templates returns 403 for non-admin', async () => {
+      const resp = await fetch(makeReq('/api/analytics/templates'), env, ctx);
+      expect(resp.status).toBe(403);
+    });
+
+    it('/api/analytics/* returns 401 for unauthorized API', async () => {
+      const resp = await fetch(makeReq('/api/analytics/summary'), env, ctx);
+      expect(resp.status).toBe(401);
+    });
+
+    it('/api/analytics/* delegates for authorized API', async () => {
+      isAuthorizedAPIRequest.mockReturnValue(true);
+      await fetch(makeReq('/api/analytics/summary'), env, ctx);
+      expect(handleAnalyticsAPI).toHaveBeenCalled();
+    });
+
+    it('/api/analytics-consolidated returns 401 when unauthorized', async () => {
+      const resp = await fetch(makeReq('/api/analytics-consolidated'), env, ctx);
+      expect(resp.status).toBe(401);
+    });
+
+    it('/api/analytics-consolidated delegates when authorized', async () => {
+      isAuthorizedAPIRequest.mockReturnValue(true);
+      await fetch(makeReq('/api/analytics-consolidated'), env, ctx);
+      expect(handleAnalyticsAPI).toHaveBeenCalled();
+    });
+
+    it('/api/recommendations returns 401 when unauthorized', async () => {
+      const resp = await fetch(makeReq('/api/recommendations'), env, ctx);
+      expect(resp.status).toBe(401);
+    });
+
+    it('/api/metrics returns 401 when unauthorized', async () => {
+      const resp = await fetch(makeReq('/api/metrics'), env, ctx);
+      expect(resp.status).toBe(401);
+    });
+
+    it('/api/insights returns 401 when unauthorized', async () => {
+      const resp = await fetch(makeReq('/api/insights'), env, ctx);
+      expect(resp.status).toBe(401);
+    });
+
+    it('/api/insights delegates when authorized', async () => {
+      isAuthorizedAPIRequest.mockReturnValue(true);
+      await fetch(makeReq('/api/insights'), env, ctx);
+      expect(handleAnalyticsAPI).toHaveBeenCalled();
+    });
+  });
+
+  // ─── AI Routes ────────────────────────────────────────────────
+
+  describe('AI routes', () => {
+    it('/api/ai/* delegates to handleAIRequest', async () => {
+      await fetch(makeReq('/api/ai/analyze'), env, ctx);
+      expect(handleAIRequest).toHaveBeenCalled();
+    });
+  });
+
+  // ─── Action Routes ────────────────────────────────────────────
+
+  describe('action routes (/api/actions/*)', () => {
+    it('returns 401 when neither admin nor authorized', async () => {
+      const resp = await fetch(makeReq('/api/actions/mark-done'), env, ctx);
+      expect(resp.status).toBe(401);
+    });
+
+    it('delegates for admin', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      await fetch(makeReq('/api/actions/mark-done'), env, ctx);
+      expect(handleActionRoutes).toHaveBeenCalled();
+    });
+
+    it('delegates for authorized API', async () => {
+      isAuthorizedAPIRequest.mockReturnValue(true);
+      await fetch(makeReq('/api/actions/mark-done'), env, ctx);
+      expect(handleActionRoutes).toHaveBeenCalled();
+    });
+  });
+
+  // ─── Feedback Routes ──────────────────────────────────────────
+
+  describe('feedback routes (/api/feedback/*)', () => {
+    it('returns 401 when unauthorized', async () => {
+      const resp = await fetch(makeReq('/api/feedback/submit'), env, ctx);
+      expect(resp.status).toBe(401);
+    });
+
+    it('delegates when authorized', async () => {
+      isAuthorizedAPIRequest.mockReturnValue(true);
+      await fetch(makeReq('/api/feedback/submit'), env, ctx);
+      expect(handleFeedbackRoutes).toHaveBeenCalled();
+    });
+  });
+
+  // ─── Data Management ──────────────────────────────────────────
+
+  describe('data management (/api/data-*)', () => {
+    it('delegates to handleDataManagementRoutes', async () => {
+      await fetch(makeReq('/api/data-export'), env, ctx);
+      expect(handleDataManagementRoutes).toHaveBeenCalled();
+    });
+  });
+
+  // ─── Platform Events ──────────────────────────────────────────
+
+  describe('POST /platform/events', () => {
+    it('returns 403 for non-admin', async () => {
+      const resp = await fetch(
+        makeReq('/platform/events', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ event: 'test', data: {} }),
+        }),
+        env,
+        ctx,
+      );
+      expect(resp.status).toBe(403);
+    });
+
+    it('emits event and returns success for admin', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      const resp = await fetch(
+        makeReq('/platform/events', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ event: 'signup', data: { email: 'a@b.com' }, identity: { email: 'a@b.com' } }),
+        }),
+        env,
+        ctx,
+      );
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      expect(body.ok).toBe(true);
+      expect(emitPlatformEvent).toHaveBeenCalledWith(
+        env,
+        'signup',
+        { email: 'a@b.com' },
+        { email: 'a@b.com' },
+      );
+    });
+
+    it('returns 500 when emitPlatformEvent throws', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      emitPlatformEvent.mockRejectedValueOnce(new Error('bus error'));
+      const resp = await fetch(
+        makeReq('/platform/events', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ event: 'signup', data: {} }),
+        }),
+        env,
+        ctx,
+      );
+      expect(resp.status).toBe(500);
+      const body = await resp.json();
+      expect(body.ok).toBe(false);
+      expect(body.error).toBe('bus error');
+    });
+  });
+
+  // ─── Platform Event Journal ────────────────────────────────────
+
+  describe('GET /platform/events/journal', () => {
+    it('returns 403 for non-admin', async () => {
+      const resp = await fetch(makeReq('/platform/events/journal'), env, ctx);
+      expect(resp.status).toBe(403);
+    });
+
+    it('returns journal data for admin', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      const resp = await fetch(
+        makeReq('/platform/events/journal?limit=10&source=shopify'),
+        env,
+        ctx,
+      );
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      expect(body.ok).toBe(true);
+    });
+  });
+
+  // ─── Platform Lead ────────────────────────────────────────────
+
+  describe('GET /platform/lead', () => {
+    it('returns 403 for non-admin', async () => {
+      const resp = await fetch(makeReq('/platform/lead?email=a@b.com'), env, ctx);
+      expect(resp.status).toBe(403);
+    });
+
+    it('returns lead profile for admin', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      const resp = await fetch(makeReq('/platform/lead?email=a@b.com'), env, ctx);
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      expect(body.ok).toBe(true);
+      expect(body.profile).toBeDefined();
+    });
+  });
+
+  // ─── Platform Identity ────────────────────────────────────────
+
+  describe('platform identity', () => {
+    it('POST /platform/identity/link returns 403 for non-admin', async () => {
+      const resp = await fetch(
+        makeReq('/platform/identity/link', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: 'a@b.com', shop: 'my.shop' }),
+        }),
+        env,
+        ctx,
+      );
+      expect(resp.status).toBe(403);
+    });
+
+    it('POST /platform/identity/link succeeds for admin', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      const resp = await fetch(
+        makeReq('/platform/identity/link', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: 'a@b.com', shop: 'my.shop', source: 'test' }),
+        }),
+        env,
+        ctx,
+      );
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      expect(body.ok).toBe(true);
+    });
+
+    it('GET /platform/identity/resolve returns 403 for non-admin', async () => {
+      const resp = await fetch(makeReq('/platform/identity/resolve?shop=my.shop'), env, ctx);
+      expect(resp.status).toBe(403);
+    });
+
+    it('GET /platform/identity/resolve resolves shop and email for admin', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      const resp = await fetch(
+        makeReq('/platform/identity/resolve?shop=my.shop&email=a@b.com'),
+        env,
+        ctx,
+      );
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      expect(body.ok).toBe(true);
+      expect(body.email).toBeDefined();
+      expect(body.shops).toBeDefined();
+    });
+  });
+
+  // ─── Platform Health ───────────────────────────────────────────
+
+  describe('GET /platform/health', () => {
+    it('returns 403 for non-admin', async () => {
+      const resp = await fetch(makeReq('/platform/health'), env, ctx);
+      expect(resp.status).toBe(403);
+    });
+
+    it('returns health stats for admin', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      const resp = await fetch(makeReq('/platform/health'), env, ctx);
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      expect(body.ok).toBe(true);
+      expect(body.eventBus).toBeDefined();
+    });
+  });
+
+  // ─── Platform DLQ ─────────────────────────────────────────────
+
+  describe('platform DLQ', () => {
+    it('GET /platform/dlq returns 403 for non-admin', async () => {
+      const resp = await fetch(makeReq('/platform/dlq'), env, ctx);
+      expect(resp.status).toBe(403);
+    });
+
+    it('GET /platform/dlq lists items for admin', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      env.KV_ANALYTICS.list.mockResolvedValue({
+        keys: [{ name: 'dlq:marketing:evt1' }],
+      });
+      env.KV_ANALYTICS.get.mockResolvedValue(
+        JSON.stringify({ event: 'test', data: {} }),
+      );
+      const resp = await fetch(makeReq('/platform/dlq'), env, ctx);
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      expect(body.ok).toBe(true);
+      expect(body.count).toBe(1);
+      expect(body.items).toHaveLength(1);
+    });
+
+    it('GET /platform/dlq returns empty when no DLQ items', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      env.KV_ANALYTICS.list.mockResolvedValue({ keys: [] });
+      const resp = await fetch(makeReq('/platform/dlq'), env, ctx);
+      const body = await resp.json();
+      expect(body.count).toBe(0);
+      expect(body.items).toHaveLength(0);
+    });
+
+    it('POST /platform/dlq/replay returns 403 for non-admin', async () => {
+      const resp = await fetch(makeReq('/platform/dlq/replay', { method: 'POST' }), env, ctx);
+      expect(resp.status).toBe(403);
+    });
+
+    it('POST /platform/dlq/replay replays successfully', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      env.KV_ANALYTICS.list.mockResolvedValue({
+        keys: [{ name: 'dlq:marketing:evt1' }],
+      });
+      env.KV_ANALYTICS.get.mockResolvedValue(
+        JSON.stringify({ event: 'test', data: {} }),
+      );
+      const envWithMarketing = {
+        ...env,
+        MARKETING: {
+          fetch: vi.fn(async () => new Response('ok', { status: 200 })),
+        },
+      };
+      const resp = await fetch(makeReq('/platform/dlq/replay', { method: 'POST' }), envWithMarketing, ctx);
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      expect(body.ok).toBe(true);
+      expect(body.replayed).toBe(1);
+      expect(body.failed).toBe(0);
+    });
+
+    it('POST /platform/dlq/replay counts failures', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      env.KV_ANALYTICS.list.mockResolvedValue({
+        keys: [{ name: 'dlq:marketing:evt1' }],
+      });
+      env.KV_ANALYTICS.get.mockResolvedValue(
+        JSON.stringify({ event: 'test' }),
+      );
+      const envWithMarketing = {
+        ...env,
+        MARKETING: {
+          fetch: vi.fn(async () => new Response('fail', { status: 500 })),
+        },
+      };
+      const resp = await fetch(makeReq('/platform/dlq/replay', { method: 'POST' }), envWithMarketing, ctx);
+      const body = await resp.json();
+      expect(body.ok).toBe(true);
+      expect(body.failed).toBe(1);
+      expect(body.replayed).toBe(0);
+    });
+
+    it('POST /platform/dlq/replay handles fetch exceptions as failures', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      env.KV_ANALYTICS.list.mockResolvedValue({
+        keys: [{ name: 'dlq:marketing:evt1' }],
+      });
+      env.KV_ANALYTICS.get.mockResolvedValue(
+        JSON.stringify({ event: 'test' }),
+      );
+      const envWithMarketing = {
+        ...env,
+        MARKETING: {
+          fetch: vi.fn(async () => { throw new Error('network'); }),
+        },
+      };
+      const resp = await fetch(makeReq('/platform/dlq/replay', { method: 'POST' }), envWithMarketing, ctx);
+      const body = await resp.json();
+      expect(body.failed).toBe(1);
+    });
+  });
+
+  // ─── Admin Error Dashboard ────────────────────────────────────
+
+  describe('admin error dashboard', () => {
+    it('GET /admin/errors returns 403 for non-admin', async () => {
+      const resp = await fetch(makeReq('/admin/errors'), env, ctx);
+      expect(resp.status).toBe(403);
+    });
+
+    it('GET /admin/errors delegates for admin', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      await fetch(makeReq('/admin/errors'), env, ctx);
+      expect(handleGetErrors).toHaveBeenCalled();
+    });
+
+    it('POST /admin/errors/clear returns 403 for non-admin', async () => {
+      const resp = await fetch(makeReq('/admin/errors/clear', { method: 'POST' }), env, ctx);
+      expect(resp.status).toBe(403);
+    });
+
+    it('POST /admin/errors/clear delegates for admin', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      await fetch(makeReq('/admin/errors/clear', { method: 'POST' }), env, ctx);
+      expect(handleClearErrors).toHaveBeenCalled();
+    });
+  });
+
+  // ─── Admin Users Dashboard ────────────────────────────────────
+
+  describe('GET /admin/users', () => {
+    it('returns 403 for non-admin', async () => {
+      const resp = await fetch(makeReq('/admin/users'), env, ctx);
+      expect(resp.status).toBe(403);
+    });
+
+    it('delegates for admin', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      await fetch(makeReq('/admin/users'), env, ctx);
+      expect(handleAdminUsers).toHaveBeenCalled();
+    });
+  });
+
+  // ─── Admin Enrich ─────────────────────────────────────────────
+
+  describe('POST /admin/enrich', () => {
+    it('returns 403 for non-admin', async () => {
+      const resp = await fetch(makeReq('/admin/enrich', { method: 'POST' }), env, ctx);
+      expect(resp.status).toBe(403);
+    });
+
+    it('delegates for admin', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      await fetch(makeReq('/admin/enrich', { method: 'POST' }), env, ctx);
+      expect(handleAdminEnrich).toHaveBeenCalled();
+    });
+  });
+
+  // ─── Affiliate Pages ──────────────────────────────────────────
+
+  describe('affiliate pages', () => {
+    it('GET /affiliate renders application page', async () => {
+      const resp = await fetch(makeReq('/affiliate'), env, ctx);
+      expect(resp.status).toBe(200);
+      const text = await resp.text();
+      expect(text).toContain('Affiliate');
+    });
+
+    it('GET /affiliate/portal renders portal page', async () => {
+      const resp = await fetch(makeReq('/affiliate/portal'), env, ctx);
+      expect(resp.status).toBe(200);
+    });
+  });
+
+  // ─── Affiliate Routes ─────────────────────────────────────────
+
+  describe('affiliate routes', () => {
+    it('GET /ref/:code delegates to handleAffiliateRoutes', async () => {
+      await fetch(makeReq('/ref/PARTNER1'), env, ctx);
+      expect(handleAffiliateRoutes).toHaveBeenCalled();
+    });
+
+    it('GET /api/affiliate/me delegates to handleAffiliateRoutes', async () => {
+      await fetch(makeReq('/api/affiliate/me'), env, ctx);
+      expect(handleAffiliateRoutes).toHaveBeenCalled();
+    });
+
+    it('GET /admin/affiliates passes isAdmin flag', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      await fetch(makeReq('/admin/affiliates'), env, ctx);
+      expect(handleAffiliateRoutes).toHaveBeenCalledWith(
+        expect.any(Request),
+        env,
+        expect.anything(), // tenant
+        true, // isAdmin
+      );
+    });
+
+    it('POST /admin/affiliates passes isAdmin flag', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(false);
+      await fetch(makeReq('/admin/affiliates', { method: 'POST' }), env, ctx);
+      expect(handleAffiliateRoutes).toHaveBeenCalledWith(
+        expect.any(Request),
+        env,
+        expect.anything(),
+        false,
+      );
+    });
+  });
+
+  // ─── Admin Index ──────────────────────────────────────────────
+
+  describe('GET /admin', () => {
+    it('returns 403 for non-admin', async () => {
+      const resp = await fetch(makeReq('/admin'), env, ctx);
+      expect(resp.status).toBe(403);
+    });
+
+    it('delegates to handleLegacyDashboard for admin', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      const resp = await fetch(makeReq('/admin'), env, ctx);
+      const body = await resp.json();
+      expect(body.handler).toBe('legacyDashboard');
+    });
+  });
+
+  // ─── Admin Migrations ─────────────────────────────────────────
+
+  describe('admin migrations', () => {
+    it('GET /admin/migrations returns 403 for non-admin', async () => {
+      const resp = await fetch(makeReq('/admin/migrations'), env, ctx);
+      expect(resp.status).toBe(403);
+    });
+
+    it('GET /admin/migrations returns 503 when no DB bound', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      // env has no DB by default
+      const resp = await fetch(makeReq('/admin/migrations'), env, ctx);
+      expect(resp.status).toBe(503);
+      const body = await resp.json();
+      expect(body.error).toContain('D1 not bound');
+    });
+
+    it('GET /admin/migrations returns migration status when DB bound', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      const envWithDB = makeEnv({ DB: {} });
+      const resp = await fetch(makeReq('/admin/migrations'), envWithDB, ctx);
+      expect(resp.status).toBe(200);
+      expect(getMigrationStatus).toHaveBeenCalled();
+    });
+
+    it('POST /admin/migrations/run returns 403 for non-admin', async () => {
+      const resp = await fetch(makeReq('/admin/migrations/run', { method: 'POST' }), env, ctx);
+      expect(resp.status).toBe(403);
+    });
+
+    it('POST /admin/migrations/run returns 503 when no DB', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      const resp = await fetch(makeReq('/admin/migrations/run', { method: 'POST' }), env, ctx);
+      expect(resp.status).toBe(503);
+    });
+
+    it('POST /admin/migrations/run runs migrations when DB bound', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      const envWithDB = makeEnv({ DB: {} });
+      const resp = await fetch(makeReq('/admin/migrations/run', { method: 'POST' }), envWithDB, ctx);
+      expect(resp.status).toBe(200);
+      expect(runMigrations).toHaveBeenCalled();
+    });
+
+    it('POST /admin/migrations/run returns 500 when migration errors', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      runMigrations.mockResolvedValueOnce({ applied: [], error: 'syntax error' });
+      const envWithDB = makeEnv({ DB: {} });
+      const resp = await fetch(makeReq('/admin/migrations/run', { method: 'POST' }), envWithDB, ctx);
+      expect(resp.status).toBe(500);
+    });
+  });
+
+  // ─── Admin Shares ─────────────────────────────────────────────
+
+  describe('GET /admin/shares', () => {
+    it('returns 403 for non-admin', async () => {
+      const resp = await fetch(makeReq('/admin/shares'), env, ctx);
+      expect(resp.status).toBe(403);
+    });
+
+    it('delegates to handleAdminListShares for admin', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      await fetch(makeReq('/admin/shares'), env, ctx);
+      expect(handleAdminListShares).toHaveBeenCalled();
+    });
+  });
+
+  // ─── Test Routes ──────────────────────────────────────────────
+
+  describe('/__test/*', () => {
+    it('delegates to handleTestRoutes', async () => {
+      await fetch(makeReq('/__test/probe'), env, ctx);
+      expect(handleTestRoutes).toHaveBeenCalled();
+    });
+  });
+
+  // ─── OpenAPI Spec ─────────────────────────────────────────────
+
+  describe('GET /api/openapi.json', () => {
+    it('delegates to handleOpenAPISpec', async () => {
+      const resp = await fetch(makeReq('/api/openapi.json'), env, ctx);
+      expect(handleOpenAPISpec).toHaveBeenCalled();
+      const body = await resp.json();
+      expect(body.openapi).toBe('3.0.0');
+    });
+  });
+
+  // ─── Agent API v1 ─────────────────────────────────────────────
+
+  describe('API v1 routes', () => {
+    it('/api/v1/ping returns v1 response from sub-router', async () => {
+      const resp = await fetch(makeReq('/api/v1/ping'), env, ctx);
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      expect(body.v1).toBe(true);
+    });
+  });
+
+  // ─── Not Found ────────────────────────────────────────────────
+
+  describe('404 not found', () => {
+    it('returns 404 JSON for unknown routes', async () => {
+      const resp = await fetch(makeReq('/nonexistent-page'), env, ctx);
+      expect(resp.status).toBe(404);
+      const body = await resp.json();
+      expect(body.error).toBe('Not found');
+    });
+  });
+
+  // ─── Global Error Boundary ────────────────────────────────────
+
+  describe('global error boundary', () => {
+    it('catches handler errors and returns 500 with requestId', async () => {
+      handleHealthCheck.mockRejectedValueOnce(new Error('handler boom'));
+      const resp = await fetch(
+        makeReq('/health', { headers: { 'x-request-id': 'req_test123' } }),
+        env,
+        ctx,
+      );
+      expect(resp.status).toBe(500);
+      const body = await resp.json();
+      expect(body.error).toBe('Internal server error');
+      expect(body.requestId).toBe('req_test123');
+    });
+
+    it('generates requestId when x-request-id header is missing', async () => {
+      handleHealthCheck.mockRejectedValueOnce(new Error('crash'));
+      const resp = await fetch(makeReq('/health'), env, ctx);
+      expect(resp.status).toBe(500);
+      const body = await resp.json();
+      expect(body.requestId).toMatch(/^req_\d+$/);
+    });
+
+    it('calls captureError on handler failure', async () => {
+      const err = new Error('kaboom');
+      handleHealthCheck.mockRejectedValueOnce(err);
+      await fetch(makeReq('/health'), env, ctx);
+      expect(captureError).toHaveBeenCalledWith(
+        err,
+        'hono-global',
+        expect.objectContaining({
+          env,
+          severity: 'HIGH',
+        }),
+      );
+    });
+
+    it('still returns 500 even if captureError itself throws', async () => {
+      handleHealthCheck.mockRejectedValueOnce(new Error('boom'));
+      captureError.mockRejectedValueOnce(new Error('capture failed'));
+      const resp = await fetch(makeReq('/health'), env, ctx);
+      expect(resp.status).toBe(500);
+    });
+  });
+
+  // ─── Tenant Resolution ────────────────────────────────────────
+
+  describe('tenant resolution middleware', () => {
+    it('continues even if tenant resolution fails', async () => {
+      resolveTenantContext.mockRejectedValueOnce(new Error('no tenant'));
+      const resp = await fetch(makeReq('/health'), env, ctx);
+      // Should still respond normally — tenant failure is non-fatal
+      expect(resp.status).toBe(200);
+    });
+  });
+});

@@ -10,6 +10,8 @@ import { z } from 'zod';
 import { TTL } from '../config/ttl.mjs';
 import { AI_LIMITS } from '../config/api-constants.mjs';
 import { jsonResp as _sharedJsonResp } from '../utils/api-envelope.mjs';
+import { extractShopifyPlanContext } from './shopify-plan-context.mjs';
+import { SB_HEADERS } from '../../shared/contracts.mjs';
 
 // ── Request body schemas ─────────────────────────────────────────────────
 const ActionViewBody = z.object({ contact: z.string().default('unknown') }).passthrough();
@@ -521,9 +523,14 @@ async function handleShopifyAnalyze(request, env) {
   const { data: body, error } = validateBody(raw, ShopifyAnalyzeBody);
   if (error) return error;
 
-  const { shop, products, pages, requestType } = body;
+  const { shop, products, pages, requestType, planId: bodyPlanId } = body;
 
-  console.log(`[Analytics API] Shopify SEO analysis for ${shop}: ${(products || []).length} products, ${(pages || []).length} pages`);
+  // ── Extract Shopify plan context from headers (primary) or body (fallback) ──
+  const planCtx = extractShopifyPlanContext(request);
+  const effectivePlan = planCtx?.planId || bodyPlanId || 'starter';
+  const planLimits = planCtx?.limits || (await import('./shopify-plan-context.mjs')).SHOPIFY_PLAN_LIMITS[effectivePlan] || (await import('./shopify-plan-context.mjs')).SHOPIFY_PLAN_LIMITS.starter;
+
+  console.log(`[Analytics API] Shopify SEO analysis for ${shop} [plan=${effectivePlan}]: ${(products || []).length} products, ${(pages || []).length} pages`);
 
   // ── Convert Shopify data into contentAudit-style format ──
   const productPages = (products || []).map(p => ({
@@ -575,7 +582,7 @@ async function handleShopifyAnalyze(request, env) {
     cloudflare: {},
     contentAudit: {
       successfulPages: allPages.length,
-      pages: allPages.slice(0, 20),
+      pages: allPages.slice(0, planLimits.analysisProducts),
       summary: {
         pagesWithMissingTitle: missingTitle,
         pagesWithMissingDescription: missingDesc,
@@ -605,6 +612,8 @@ async function handleShopifyAnalyze(request, env) {
       model: result.model,
       timestamp: new Date().toISOString(),
       shop,
+      plan: effectivePlan,
+      pagesAnalyzed: Math.min(allPages.length, planLimits.analysisProducts),
       summary: consolidatedData.contentAudit.summary,
     }), { headers });
   } catch (aiError) {
@@ -667,7 +676,7 @@ function buildProductIssues(product) {
 async function handleShopifyTemplates(request, env) {
   const json = 'application/json';
   const headers = { 'Content-Type': json };
-  const shop = request.headers.get('X-Shop');
+  const shop = request.headers.get(SB_HEADERS.SHOP_DOMAIN) || request.headers.get('X-Shop');
 
   if (!shop) {
     return new Response(JSON.stringify({ error: 'X-Shop header required' }), { status: 400, headers });
@@ -924,35 +933,68 @@ export async function handleAIRoutes(request, env, tenant = null) {
       const { data: body, error } = validateBody(raw, AIChatBody);
       if (error) return error;
 
-      // Build rich analytics context for the AI to reason about
-      const [consolidatedData, aiResult, contentAudit, anomalies] = await Promise.all([
-        _kvGet('latest-consolidated', 'json').catch(() => ({})),
-        _kvGet('latest-ai-result', 'json').catch(() => null),
-        _kvGet('latest-content-audit', 'json').catch(() => null),
-        _kvGet('latest-anomalies', 'json').catch(() => null)
-      ]);
+      // ── Determine analytics context source ──────────────────────
+      // When called from Shopify app, the body contains `shopContext` with
+      // the merchant's own store data. Use that instead of loading the
+      // analytics engine's global KV data.
+      const shopCtx = body.shopContext || body.context;
+      const shopPlanCtx = request._shopifyPlanContext || null;
+      let analyticsContext;
 
-      const gsc = consolidatedData?.gsc || consolidatedData?.gscData || {};
-      const analyticsContext = {
-        siteUrl: (tenant ? tenant.getSiteUrl() : env.SITE_URL) || '',
-        summary: consolidatedData?.summary || {},
-        topQueries: (gsc.queries || []).slice(0, 20).map(q => ({
-          query: q.query, clicks: q.clicks, impressions: q.impressions,
-          ctr: q.ctr, position: q.position
-        })),
-        topPages: (gsc.pages || []).slice(0, 10).map(p => ({
-          page: p.page, clicks: p.clicks, impressions: p.impressions
-        })),
-        anomalies: anomalies?.anomalies?.slice(0, 5) || [],
-        recommendations: (aiResult?.recommendations || []).slice(0, 10).map(r => ({
-          title: r.title, category: r.category, priority: r.priority,
-          status: r.status
-        })),
-        contentPages: (contentAudit?.pages || []).slice(0, 5).map(p => ({
-          url: p.url, title: p.elements?.title, wordCount: p.elements?.wordCount
-        })),
-        history: body.history || []
-      };
+      if (shopCtx && shopPlanCtx) {
+        // Shopify app service-binding call — use the merchant's data
+        analyticsContext = {
+          siteUrl: shopCtx.shop ? `https://${shopCtx.shop}` : '',
+          shop: shopCtx.shop || shopPlanCtx.shop || '',
+          plan: shopPlanCtx.planId,
+          summary: shopCtx.summary || {},
+          topQueries: [],
+          topPages: [],
+          anomalies: [],
+          recommendations: (shopCtx.recommendations || []).slice(0, 10).map(r => ({
+            title: r.title, category: r.category, priority: r.priority,
+            status: r.status
+          })),
+          contentPages: (shopCtx.pages || []).slice(0, 10).map(p => ({
+            url: p.url, title: p.title || p.elements?.title,
+            wordCount: p.wordCount || p.elements?.wordCount
+          })),
+          patterns: (shopCtx.patterns || []).slice(0, 10),
+          brokenLinks: (shopCtx.brokenLinks || []).slice(0, 10),
+          history: body.history || []
+        };
+        console.log(`[AI Chat] Using Shopify shop context for ${analyticsContext.shop} [${shopPlanCtx.planId}]`);
+      } else {
+        // Standard analytics engine call — use KV data
+        const [consolidatedData, aiResult, contentAudit, anomalies] = await Promise.all([
+          _kvGet('latest-consolidated', 'json').catch(() => ({})),
+          _kvGet('latest-ai-result', 'json').catch(() => null),
+          _kvGet('latest-content-audit', 'json').catch(() => null),
+          _kvGet('latest-anomalies', 'json').catch(() => null)
+        ]);
+
+        const gsc = consolidatedData?.gsc || consolidatedData?.gscData || {};
+        analyticsContext = {
+          siteUrl: (tenant ? tenant.getSiteUrl() : env.SITE_URL) || '',
+          summary: consolidatedData?.summary || {},
+          topQueries: (gsc.queries || []).slice(0, 20).map(q => ({
+            query: q.query, clicks: q.clicks, impressions: q.impressions,
+            ctr: q.ctr, position: q.position
+          })),
+          topPages: (gsc.pages || []).slice(0, 10).map(p => ({
+            page: p.page, clicks: p.clicks, impressions: p.impressions
+          })),
+          anomalies: anomalies?.anomalies?.slice(0, 5) || [],
+          recommendations: (aiResult?.recommendations || []).slice(0, 10).map(r => ({
+            title: r.title, category: r.category, priority: r.priority,
+            status: r.status
+          })),
+          contentPages: (contentAudit?.pages || []).slice(0, 5).map(p => ({
+            url: p.url, title: p.elements?.title, wordCount: p.elements?.wordCount
+          })),
+          history: body.history || []
+        };
+      }
 
       // ── User's own API key → direct OpenAI call ──────────────────
       const userAiKey = request._userAiApiKey;

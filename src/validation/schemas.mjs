@@ -137,7 +137,7 @@ export const CreditTransactionSchema = z.object({
   timestamp: z.number().int().positive().optional(),
 });
 
-export const SubscriptionPlanSchema = z.enum(['free', 'trial', 'base', 'pro', 'enterprise']);
+export const SubscriptionPlanSchema = z.enum(['free', 'starter', 'growth', 'pro', 'trial', 'base', 'enterprise']);
 
 export const SubscriptionSchema = z.object({
   userId: z.string(),

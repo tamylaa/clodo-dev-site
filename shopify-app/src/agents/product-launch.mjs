@@ -14,7 +14,7 @@
 
 import { shopKey } from '../auth/oauth.mjs';
 import { getSession } from '../auth/session.mjs';
-import { KV_TTL } from '../config/constants.mjs';
+import { KV_TTL, DEFAULT_API_VERSION } from '../config/constants.mjs';
 
 /**
  * Handle a new product creation event.
@@ -109,7 +109,7 @@ export async function handleNewProductLaunch(product, shop, env) {
         }
 
         if (metafields.length > 0) {
-          const apiVersion = env.SHOPIFY_API_VERSION || '2024-01';
+          const apiVersion = env.SHOPIFY_API_VERSION || DEFAULT_API_VERSION;
           const response = await fetch(
             `https://${shop}/admin/api/${apiVersion}/products/${product.id}.json`,
             {

@@ -26,6 +26,8 @@ import { KV_TTL } from '../config/constants.mjs';
  * @returns {object} SEO-relevant fields only
  */
 export function buildProductSnapshot(product) {
+  if (!product) return null;
+
   const images = (product.images || []).map(img => ({
     id: img.id,
     alt: img.alt || '',
@@ -54,7 +56,7 @@ export function buildProductSnapshot(product) {
  * @returns {object} Shop-level SEO snapshot
  */
 export function buildShopSnapshot(products) {
-  const productSnapshots = products.map(buildProductSnapshot);
+  const productSnapshots = (products || []).map(buildProductSnapshot).filter(Boolean);
 
   const totals = productSnapshots.reduce(
     (acc, p) => {

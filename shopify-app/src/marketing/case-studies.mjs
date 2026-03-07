@@ -28,7 +28,7 @@ export async function generateCaseStudy(shop, env) {
   const records = recordsRaw ? JSON.parse(recordsRaw) : [];
 
   // Load extraction data for current state
-  const extractionRaw = await env.KV_SHOP_DATA.get(shopKey(shop, 'extraction-data'));
+  const extractionRaw = await env.KV_SHOP_DATA.get(shopKey(shop, 'shopify-data'));
   const data = extractionRaw ? JSON.parse(extractionRaw) : {};
 
   // Load score history
@@ -53,7 +53,7 @@ export async function generateCaseStudy(shop, env) {
     generatedAt: new Date().toISOString(),
     shop: shopName,
     title: `How ${shopName} Improved Their SEO Score by ${scoreImprovement} Points`,
-    summary: `${shopName} used SHOPIFI SEO to analyze ${productCount} products and make ${totalImprovements} SEO improvements over ${daysSinceStart} days.`,
+    summary: `${shopName} used AXEO to analyze ${productCount} products and make ${totalImprovements} SEO improvements over ${daysSinceStart} days.`,
     metrics: {
       initialScore,
       currentScore,

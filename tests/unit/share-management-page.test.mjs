@@ -38,7 +38,7 @@ vi.mock('../../src/sharing/share-token-manager.mjs', () => ({
 vi.mock('../../src/config/brand.mjs', () => ({
   resolveBrand: vi.fn(() => ({ productName: 'TestBrand', primaryColor: '#3b82f6' })),
   PLATFORM_DEFAULTS: {
-    productName: 'Visibility Cockpit',
+    productName: 'Visibility Engine',
     primaryColor: '#3b82f6',
     accentHoverColor: '#2563eb',
   },
@@ -82,8 +82,8 @@ function makeTenant(overrides = {}) {
   return {
     siteId: 'test-site',
     domain: 'example.com',
-    getBrand: () => ({ productName: 'Visibility Cockpit', primaryColor: '#3b82f6' }),
-    getBranding: () => ({ productName: 'Visibility Cockpit', primaryColor: '#3b82f6' }),
+    getBrand: () => ({ productName: 'Visibility Engine', primaryColor: '#3b82f6' }),
+    getBranding: () => ({ productName: 'Visibility Engine', primaryColor: '#3b82f6' }),
     ...overrides,
   };
 }

@@ -221,7 +221,7 @@ describe('Pipeline compatibility — loadLatestAnalyticsData shape', () => {
     expect(data.trends).toBeNull();
     expect(data.aiResult).toBeNull();
     expect(data.recommendationBatches).toEqual([]);
-    expect(data.branding.productName).toBe('Visibility Cockpit');
+    expect(data.branding.productName).toBe('Visibility Engine');
     expect(data.injections.afterHeader).toBe('');
   });
 
@@ -301,7 +301,7 @@ describe('User pipeline — OAuth + GSC fetch scenario', () => {
       backlinkTrends: null,
       contentBriefs: null,
       weeklyMissionState: null,
-      branding: { productName: 'example.com — Visibility Cockpit' },
+      branding: { productName: 'example.com — Visibility Engine' },
       tenantInfo: { siteId: 'user-oauth', domain: 'example.com', displayName: 'example.com' },
       authContext: { isAuthenticated: true, logoutUrl: '/my/logout' },
       injections: { afterHeader: '<div class="setup-banner">Welcome!</div>', beforeBody: '' },
@@ -322,7 +322,7 @@ describe('User pipeline — OAuth + GSC fetch scenario', () => {
     expect(analyticsData.consolidatedData.summary.totalClicks).toBe(312);
     expect(analyticsData.consolidatedData.summary.totalImpressions).toBe(7501);
     expect(analyticsData.consolidatedData.gsc.queries).toHaveLength(2);
-    expect(analyticsData.branding.productName).toBe('example.com — Visibility Cockpit');
+    expect(analyticsData.branding.productName).toBe('example.com — Visibility Engine');
     expect(analyticsData.authContext.isAuthenticated).toBe(true);
     expect(analyticsData.injections.afterHeader).toContain('setup-banner');
 
@@ -505,7 +505,7 @@ describe('Edge cases — contract resilience', () => {
     });
     expect(data.consolidatedData.summary.totalClicks).toBe(0);
     expect(data.aiEngineStatus.enabled).toBe(false);
-    expect(data.branding.productName).toBe('Visibility Cockpit');
+    expect(data.branding.productName).toBe('Visibility Engine');
     expect(data.tenantInfo.siteId).toBe('');
     expect(data.injections.afterHeader).toBe('');
   });

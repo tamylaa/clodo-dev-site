@@ -246,7 +246,7 @@ describe('GDPR Shop Redact', () => {
       await env.KV_SHOP_DATA.put(shopKey(TEST_SHOP, key), JSON.stringify({ test: true }));
     }
     // Session and subscription
-    await env.KV_SESSIONS.put(`session:${TEST_SHOP}`, JSON.stringify({ accessToken: 'test' }));
+    await env.KV_SESSIONS.put(`shop-session:${TEST_SHOP}`, JSON.stringify({ accessToken: 'test' }));
     await env.KV_SHOP_DATA.put(`subscription:${TEST_SHOP}`, JSON.stringify({ planId: 'growth' }));
   });
 
@@ -273,7 +273,7 @@ describe('GDPR Shop Redact', () => {
     const payload = { shop_domain: TEST_SHOP };
     await handleShopRedact(payload, TEST_SHOP, env);
 
-    const session = await env.KV_SESSIONS.get(`session:${TEST_SHOP}`);
+    const session = await env.KV_SESSIONS.get(`shop-session:${TEST_SHOP}`);
     expect(session).toBeNull();
   });
 

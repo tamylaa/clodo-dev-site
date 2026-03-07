@@ -17,7 +17,8 @@ import { PLANS } from '../billing/plans.mjs';
  * @returns {string} Full HTML document
  */
 export function renderLandingPage(appUrl) {
-  const shopifyAppStoreUrl = 'https://shopify-seo.clodo.dev/landing';
+  // TODO: Replace with Shopify App Store URL once listed (https://apps.shopify.com/your-app-handle)
+  const shopifyAppStoreUrl = `${appUrl}/auth/shopify`;
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -34,11 +35,41 @@ export function renderLandingPage(appUrl) {
   <meta property="og:description" content="See what Shopify Analytics can't show: your Google rankings, page speed scores, SEO issues & AI fixes. ${TRIAL_DAYS}-day free trial.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="${appUrl}/landing">
+  <meta property="og:image" content="${appUrl}/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="${APP_NAME} — AI-Powered SEO Dashboard for Shopify">
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${APP_NAME} — AI-Powered SEO for Shopify">
   <meta name="twitter:description" content="See what Shopify Analytics can't show you. AI audit, rewrites & schema — inside your Shopify admin.">
+  <meta name="twitter:image" content="${appUrl}/og-image.png">
+
+  <!-- JSON-LD Structured Data -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "${APP_NAME}",
+    "applicationCategory": "BusinessApplication",
+    "operatingSystem": "Web",
+    "description": "AI-powered SEO analytics for Shopify. See your Google rankings, page speed scores, SEO issues & get AI-written fixes — all inside your Shopify admin.",
+    "offers": {
+      "@type": "AggregateOffer",
+      "lowPrice": "9",
+      "highPrice": "49",
+      "priceCurrency": "USD",
+      "offerCount": "3"
+    },
+    "aggregateRating": {
+      "@type": "AggregateRating",
+      "ratingValue": "5",
+      "ratingCount": "1"
+    },
+    "url": "${appUrl}/landing"
+  }
+  </script>
 
   <style>${landingStyles()}</style>
 </head>
@@ -48,7 +79,7 @@ export function renderLandingPage(appUrl) {
   <header class="header">
     <div class="container header-inner">
       <div class="logo">${APP_NAME}</div>
-      <a href="https://shopify-seo.clodo.dev/landing" class="btn btn-primary btn-sm">Install Free</a>
+      <a href="${shopifyAppStoreUrl}" class="btn btn-primary btn-sm">Start Free Trial</a>
     </div>
   </header>
 
@@ -57,11 +88,11 @@ export function renderLandingPage(appUrl) {
     <div class="container">
       <p class="hero-eyebrow">🎯 Get AI-Powered SEO for Your Shopify Store</p>
       <h1 class="hero-title">Shopify shows your traffic.<br>We show you how to <em>get more</em> from Google.</h1>
-      <p class="hero-sub"><strong>Install in 60 seconds. No setup. No credit card.</strong> Your Shopify dashboard says "1,200 sessions from search." But it can't tell you <strong>why that isn't 3,000</strong> — which products Google can't find, whether your pages load fast enough to rank, or how to write titles that actually get clicks. ${APP_NAME} fills that gap. AI-powered. Inside your admin.</p>
+      <p class="hero-sub"><strong>Install in 60 seconds. No setup required.</strong> Your Shopify dashboard says "1,200 sessions from search." But it can't tell you <strong>why that isn't 3,000</strong> — which products Google can't find, whether your pages load fast enough to rank, or how to write titles that actually get clicks. ${APP_NAME} fills that gap. AI-powered. Inside your admin.</p>
       <div class="hero-cta">
-        <a href="https://shopify-seo.clodo.dev/landing" class="btn btn-primary btn-lg">Get Started Free</a>
+        <a href="${shopifyAppStoreUrl}" class="btn btn-primary btn-lg">Start ${TRIAL_DAYS}-Day Free Trial</a>
         <a href="#features" class="btn btn-secondary btn-lg">Learn More</a>
-        <span class="hero-note">Free ${TRIAL_DAYS}-day trial &middot; No credit card required &middot; 5-day money-back guarantee</span>
+        <span class="hero-note">Free ${TRIAL_DAYS}-day trial &middot; No credit card required &middot; 9-day money-back guarantee</span>
       </div>
     </div>
   </section>
@@ -109,7 +140,7 @@ export function renderLandingPage(appUrl) {
         </div>
 
         <div class="feature-block">
-          <div class="feature-badge">Deep Analysis</div>
+          <div class="feature-badge highlight-badge">Unique</div>
           <h3>Live Page Crawl Audit</h3>
           <p>Other apps check your admin fields. We actually <strong>render your live storefront pages</strong> — exactly like Googlebot does — and analyze 30+ ranking factors: H1 tags, content depth, schema markup, readability, internal links, Open Graph, image alt text, and more.</p>
         </div>
@@ -127,6 +158,30 @@ export function renderLandingPage(appUrl) {
         </div>
 
         <div class="feature-block">
+          <div class="feature-badge highlight-badge">Unique</div>
+          <h3>AI Visibility Report</h3>
+          <p>How does your store appear when someone asks ChatGPT or Perplexity about your product category? We show you — and tell you exactly how to get cited in AI answers. <strong>The only Shopify app that tracks AI engine visibility.</strong></p>
+        </div>
+
+        <div class="feature-block">
+          <div class="feature-badge highlight-badge">Unique</div>
+          <h3>MCP Server (AI Tool Integration)</h3>
+          <p>Connect ${APP_NAME} to Claude, Cursor, or any MCP-compatible AI tool. Query your store's SEO data, run audits, and generate fixes from your favorite AI environment. <strong>No other Shopify SEO app offers this.</strong></p>
+        </div>
+
+        <div class="feature-block">
+          <div class="feature-badge">Analysis</div>
+          <h3>Pattern Detection</h3>
+          <p>Automatically clusters recurring SEO issues across your entire catalog: "85% of products missing alt text," "62% have thin descriptions." Prioritizes bulk fixes that move the needle fastest.</p>
+        </div>
+
+        <div class="feature-block">
+          <div class="feature-badge">Analysis</div>
+          <h3>Broken Link Detection</h3>
+          <p>Scans product and page content for internal links pointing to deleted or non-existent products, pages, and collections. Broken links hurt both user experience and search rankings.</p>
+        </div>
+
+        <div class="feature-block">
           <div class="feature-badge">Technical</div>
           <h3>Core Web Vitals & PageSpeed</h3>
           <p>Google uses Core Web Vitals (LCP, CLS, INP) as ranking factors. Test your pages on both mobile and desktop, see exactly what's slow, and prioritize fixes by impact. Color-coded so you know what matters most.</p>
@@ -139,14 +194,26 @@ export function renderLandingPage(appUrl) {
         </div>
 
         <div class="feature-block">
+          <div class="feature-badge">Automation</div>
+          <h3>Shopify Flow Connector</h3>
+          <p>Trigger automated actions when rankings drop: discount the product, boost in ads, send a Slack notification. Your SEO data, wired into your existing Shopify workflows — <strong>no other SEO app integrates with Flow.</strong></p>
+        </div>
+
+        <div class="feature-block">
+          <div class="feature-badge">Automation</div>
+          <h3>Theme App Extension (Auto JSON-LD)</h3>
+          <p>Injects AI-optimized JSON-LD schema markup directly into your live theme — Product, BreadcrumbList, and Organization schemas. No code editing. No copy-paste. Just works.</p>
+        </div>
+
+        <div class="feature-block">
           <div class="feature-badge">Tracking</div>
           <h3>Google Search Console Integration</h3>
           <p>Connect GSC in one click and see the data Shopify can't show: your actual keyword rankings, click-through rates, impressions, and position trends. Know exactly which search terms bring customers to your store.</p>
         </div>
 
         <div class="feature-block">
-          <div class="feature-badge">Tracking</div>
-          <h3>Improvement Records</h3>
+          <div class="feature-badge highlight-badge">Unique</div>
+          <h3>Improvement Records & Impact Tracking</h3>
           <p>Don't just get recommendations — track them. When you change a product description, we snapshot your rankings before and after, then show you whether it actually helped. <strong>The first SEO tool that measures its own advice.</strong></p>
         </div>
 
@@ -154,11 +221,50 @@ export function renderLandingPage(appUrl) {
     </div>
   </section>
 
-  <!-- ═══ Coming Soon — Roadmap ═══ -->
+  <!-- ═══ Competitor Comparison ═══ -->
   <section class="section section-alt">
     <div class="container">
+      <h2 class="section-title">${APP_NAME} vs other Shopify SEO apps</h2>
+      <p class="section-sub">Most SEO apps check your admin fields. ${APP_NAME} crawls your live pages, writes the fixes with AI, and measures whether they worked.</p>
+
+      <div class="comparison-table-wrap">
+        <table class="comparison-table">
+          <thead>
+            <tr>
+              <th>Feature</th>
+              <th class="comp-axeo">${APP_NAME}</th>
+              <th>Avada SEO</th>
+              <th>Booster SEO</th>
+              <th>TinyIMG</th>
+              <th>Smart SEO</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Live page crawl (like Googlebot)</td><td class="comp-axeo">&#10003;</td><td>&#10007;</td><td>&#10007;</td><td>&#10007;</td><td>&#10007;</td></tr>
+            <tr><td>AI content rewrites</td><td class="comp-axeo">&#10003;</td><td>Partial</td><td>&#10007;</td><td>&#10007;</td><td>&#10003;</td></tr>
+            <tr><td>AI visibility report (ChatGPT/Perplexity)</td><td class="comp-axeo">&#10003;</td><td>&#10007;</td><td>&#10007;</td><td>&#10007;</td><td>&#10007;</td></tr>
+            <tr><td>Improvement impact tracking</td><td class="comp-axeo">&#10003;</td><td>&#10007;</td><td>&#10007;</td><td>&#10007;</td><td>&#10007;</td></tr>
+            <tr><td>MCP server (AI tool integration)</td><td class="comp-axeo">&#10003;</td><td>&#10007;</td><td>&#10007;</td><td>&#10007;</td><td>&#10007;</td></tr>
+            <tr><td>Shopify Flow connector</td><td class="comp-axeo">&#10003;</td><td>&#10003;</td><td>&#10007;</td><td>&#10007;</td><td>&#10007;</td></tr>
+            <tr><td>Pattern detection (bulk issue clusters)</td><td class="comp-axeo">&#10003;</td><td>&#10007;</td><td>&#10007;</td><td>&#10007;</td><td>&#10007;</td></tr>
+            <tr><td>Broken link detection</td><td class="comp-axeo">&#10003;</td><td>&#10007;</td><td>&#10003;</td><td>&#10007;</td><td>&#10003;</td></tr>
+            <tr><td>JSON-LD schema generation</td><td class="comp-axeo">&#10003;</td><td>&#10003;</td><td>&#10007;</td><td>&#10007;</td><td>&#10003;</td></tr>
+            <tr><td>Core Web Vitals testing</td><td class="comp-axeo">&#10003;</td><td>&#10003;</td><td>&#10007;</td><td>&#10003;</td><td>&#10007;</td></tr>
+            <tr><td>Google Search Console integration</td><td class="comp-axeo">&#10003;</td><td>&#10003;</td><td>&#10007;</td><td>&#10003;</td><td>&#10007;</td></tr>
+            <tr><td>Image optimization</td><td>&#10007;</td><td>&#10003;</td><td>&#10003;</td><td>&#10003;</td><td>&#10007;</td></tr>
+            <tr><td>Starting price</td><td class="comp-axeo"><strong>$9/mo</strong></td><td>Free</td><td>Free</td><td>Free</td><td>Free</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="comparison-note">&#10003; = included &middot; Data from public Shopify App Store listings as of January 2025</p>
+    </div>
+  </section>
+
+  <!-- ═══ Coming Soon — Roadmap ═══ -->
+  <section class="section">
+    <div class="container">
       <h2 class="section-title">What's coming next</h2>
-      <p class="section-sub">We're building the future of Shopify SEO — not more dashboard tabs, but <strong>autonomous agent behaviors</strong> that do the work for you.</p>
+      <p class="section-sub">We ship fast. These features are actively in development.</p>
 
       <div class="roadmap-grid">
         <div class="roadmap-item">
@@ -167,24 +273,9 @@ export function renderLandingPage(appUrl) {
           <p>A summary of your store's visibility changes, delivered to your inbox every Monday. What moved up, what dropped, and one AI-recommended action — no dashboard visit required.</p>
         </div>
         <div class="roadmap-item">
-          <div class="roadmap-badge soon">Coming Soon</div>
-          <h4>"Your Store vs AI" Report</h4>
-          <p>How does your store appear when someone asks ChatGPT or Perplexity about your product category? We'll show you — and tell you how to get cited in AI answers.</p>
-        </div>
-        <div class="roadmap-item">
-          <div class="roadmap-badge soon">Coming Soon</div>
-          <h4>Auto-Apply SEO Fixes</h4>
-          <p>Theme app extension that injects AI-optimized meta titles, descriptions, and JSON-LD schema directly into your theme. The AI does the work; you just approve.</p>
-        </div>
-        <div class="roadmap-item">
-          <div class="roadmap-badge planned">Planned</div>
-          <h4>Shopify Flow Connector</h4>
-          <p>Trigger automated actions when rankings drop: discount the product, boost in ads, send a Slack notification. Your SEO data, wired into your existing workflows.</p>
-        </div>
-        <div class="roadmap-item">
           <div class="roadmap-badge planned">Planned</div>
           <h4>New Product Launch Agent</h4>
-          <p>Add a product → AI auto-generates meta description, suggests internal links, recommends keyword targets, tracks first-week indexing → reports results. Zero human work.</p>
+          <p>Add a product &rarr; AI auto-generates meta description, suggests internal links, recommends keyword targets, tracks first-week indexing &rarr; reports results. Zero human work.</p>
         </div>
         <div class="roadmap-item">
           <div class="roadmap-badge planned">Planned</div>
@@ -220,7 +311,7 @@ export function renderLandingPage(appUrl) {
   <section class="section section-alt" id="pricing">
     <div class="container">
       <h2 class="section-title">Simple, transparent pricing</h2>
-      <p class="section-sub">All plans include a ${TRIAL_DAYS}-day free trial (no credit card) and a 5-day money-back guarantee.</p>
+      <p class="section-sub">All plans include a ${TRIAL_DAYS}-day free trial (no credit card) and a 9-day money-back guarantee.</p>
 
       <div class="pricing-grid">
         ${renderPricingCard('starter', shopifyAppStoreUrl)}
@@ -247,7 +338,7 @@ export function renderLandingPage(appUrl) {
 
       <div class="faq-item">
         <h4>Will this slow down my store?</h4>
-        <p>No. ${APP_NAME} runs entirely in the Shopify admin. It never injects code, scripts, or theme changes into your live storefront. Zero impact on your customers.</p>
+        <p>No. ${APP_NAME} runs inside the Shopify admin. The optional Theme App Extension injects lightweight JSON-LD schema only — no render-blocking scripts, no CSS, no impact on page speed. Zero effect on your customers' experience.</p>
       </div>
 
       <div class="faq-item">
@@ -262,12 +353,12 @@ export function renderLandingPage(appUrl) {
 
       <div class="faq-item">
         <h4>What happens after the free trial?</h4>
-        <p>Your chosen plan starts billing through Shopify — no credit card entry needed during trial. All plans include a <strong>5-day money-back guarantee</strong> on your first paid cycle.</p>
+        <p>Your chosen plan starts billing through Shopify — no credit card entry needed during trial. All plans include a <strong>9-day money-back guarantee</strong> on your first paid cycle.</p>
       </div>
 
       <div class="faq-item">
         <h4>Can my VA or SEO freelancer access this?</h4>
-        <p>Yes. Share a read-only link to your SEO cockpit with anyone — they can see your data without needing Shopify admin access.</p>
+        <p>Yes. Share a read-only link to your SEO dashboard with anyone — they can see your data without needing Shopify admin access.</p>
       </div>
     </div>
   </section>
@@ -277,8 +368,8 @@ export function renderLandingPage(appUrl) {
     <div class="container" style="text-align:center">
       <h2 class="cta-title">Stop guessing. Start ranking.</h2>
       <p class="cta-sub">Install ${APP_NAME} and see what Shopify Analytics can't show you — in 60 seconds.</p>
-      <a href="${shopifyAppStoreUrl}" class="btn btn-primary btn-lg">Start Free Trial</a>
-      <p class="hero-note" style="margin-top:0.75rem">Free ${TRIAL_DAYS}-day trial &middot; No credit card required &middot; 5-day money-back guarantee</p>
+      <a href="${shopifyAppStoreUrl}" class="btn btn-primary btn-lg">Start ${TRIAL_DAYS}-Day Free Trial</a>
+      <p class="hero-note" style="margin-top:0.75rem">Free ${TRIAL_DAYS}-day trial &middot; No credit card required &middot; 9-day money-back guarantee</p>
     </div>
   </section>
 
@@ -319,7 +410,9 @@ function renderPricingCard(planId, installUrl, recommended = false) {
       'Product SEO Scores',
       'Basic Opportunities',
       'PageSpeed / Core Web Vitals (1/day)',
-      'Change Log',
+      'Content Change Log',
+      'Weekly SEO Digest Email',
+      'Share Links (PLG)',
       'Up to 100 products',
     ],
     growth: [
@@ -329,13 +422,20 @@ function renderPricingCard(planId, installUrl, recommended = false) {
       'AI Content Rewrites',
       'AI Schema Generation',
       'AI Recommendations',
+      'AI Visibility Report',
       'Pattern Detection',
+      'Broken Link Detection',
       'Improvement History',
+      'Branded Insight Cards',
       'PageSpeed (5/day)',
       'Up to 1,000 products',
     ],
     pro: [
       'Everything in Growth, plus:',
+      'Auto-Write to Metafields',
+      'Shopify Flow Connector',
+      'Theme App Extension (JSON-LD)',
+      'MCP Server (AI Tool Integration)',
       'Impact Measurement',
       'Recommendation Lifecycle',
       'Anomaly Alerts',
@@ -359,7 +459,7 @@ function renderPricingCard(planId, installUrl, recommended = false) {
     html += `<li>${feat}</li>`;
   }
   html += '</ul>';
-  html += `<a href="${installUrl}" class="${btnClass}" style="width:100%;text-align:center">Install from Shopify App Storepify App Store</a>`;
+  html += `<a href="${installUrl}" class="${btnClass}" style="width:100%;text-align:center">Start Free Trial</a>`;
   html += '</div>';
   return html;
 }
@@ -814,6 +914,64 @@ function landingStyles() {
     }
     .footer-links a:hover { color: #fff; }
 
+    /* ── Highlight Badge ── */
+    .highlight-badge {
+      background: linear-gradient(135deg, #ff6b35, #f7c948) !important;
+      color: #fff !important;
+    }
+
+    /* ── Comparison Table ── */
+    .comparison-table-wrap {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      margin: 2rem 0 1rem;
+    }
+    .comparison-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9375rem;
+      min-width: 640px;
+    }
+    .comparison-table th,
+    .comparison-table td {
+      padding: 0.75rem 1rem;
+      text-align: center;
+      border-bottom: 1px solid var(--color-border);
+    }
+    .comparison-table th:first-child,
+    .comparison-table td:first-child {
+      text-align: left;
+      font-weight: 600;
+    }
+    .comparison-table thead th {
+      background: var(--color-bg);
+      font-weight: 700;
+      font-size: 0.8125rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--color-text-muted);
+      position: sticky;
+      top: 0;
+    }
+    .comparison-table .comp-axeo {
+      background: var(--color-primary-light);
+      color: var(--color-primary-dark);
+      font-weight: 700;
+    }
+    .comparison-table thead .comp-axeo {
+      color: var(--color-primary);
+      font-size: 0.9375rem;
+    }
+    .comparison-table tbody tr:hover {
+      background: rgba(0,128,96,0.03);
+    }
+    .comparison-note {
+      text-align: center;
+      font-size: 0.8125rem;
+      color: var(--color-text-muted);
+      margin-top: 0.5rem;
+    }
+
     /* ── Responsive ── */
     @media (max-width: 768px) {
       .hero { padding: 3rem 0 2.5rem; }
@@ -836,6 +994,9 @@ function landingStyles() {
         flex-direction: column;
         text-align: center;
       }
+      .comparison-table { font-size: 0.8125rem; }
+      .comparison-table th,
+      .comparison-table td { padding: 0.5rem 0.625rem; }
     }
   `;
 }

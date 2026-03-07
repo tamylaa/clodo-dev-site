@@ -151,7 +151,7 @@ v1.post('/events/click', async (c) => {
 
         c.env.DB.prepare(
           'UPDATE affiliates SET total_clicks = total_clicks + 1 WHERE id = ?'
-        ).bind(affiliate.id).run().catch(() => {});
+        ).bind(affiliate.id).run().catch(e => console.error('[API] Affiliate click count update failed:', e.message));
 
         affiliateRecorded = true;
       }

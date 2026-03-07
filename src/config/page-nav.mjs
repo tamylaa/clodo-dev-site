@@ -77,7 +77,7 @@ export function buildNavLinks({ workerUrl = '', activePath = '', authenticated =
 export function buildPageTopbar({ brand, workerUrl = '', activePath = '', authenticated = true, items, extraRight = '' } = {}) {
   const links = buildNavLinks({ workerUrl, activePath, authenticated, items });
   const glyph = brand?.logoGlyph || '◉';
-  const name  = brand?.productName || 'Visibility Cockpit';
+  const name  = brand?.productName || 'Visibility Engine';
 
   return `<header class="topbar">
     <a href="${workerUrl}/" style="display:flex;align-items:center;gap:0.5rem;text-decoration:none;">

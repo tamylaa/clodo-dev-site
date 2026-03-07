@@ -1,0 +1,694 @@
+/**
+ * Platform Event Bus — Unified event emission, persistence, and identity
+ * resolution across all nodes (Shopify app, Cockpit, future interfaces).
+ *
+ * PROBLEM SOLVED:
+ *   Before this module, the codebase had:
+ *   - Two duplicate emitter implementations (affiliate-handler, share-events)
+ *   - Zero event emission from the Shopify app node
+ *   - No event persistence (fire-and-forget to a non-existent marketing worker)
+ *   - No unified user identity (Shopify = shop domain, Cockpit = email)
+ *   - Journey tracker disconnected from marketing pipeline
+ *
+ * THIS MODULE PROVIDES:
+ *   1. emitPlatformEvent()  — Single emission point with KV persistence + service binding forwarding
+ *   2. resolveIdentity()    — Links shop domains ↔ emails for cross-node identity
+ *   3. getEventJournal()    — Cursor-based event replay for downstream consumers
+ *   4. getLeadProfile()     — Aggregated PQL score + event history for a lead
+ *   5. NODE_REGISTRY        — Declares all known nodes and their identity models
+ *
+ * EVENT LIFECYCLE:
+ *   1. Any node calls emitPlatformEvent() with its native identity
+ *   2. Event is persisted to KV (`evt:{timestamp}:{uuid}`) — survives marketing worker downtime
+ *   3. Identity resolver attempts to cross-reference shop ↔ email
+ *   4. PQL score is accumulated on the lead profile
+ *   5. Event is forwarded to env.MARKETING if available (non-blocking)
+ *   6. Event is appended to the recent event stream for admin visibility
+ *
+ * IDENTITY RESOLUTION:
+ *   - KV `identity:shop:{domain}` → { email, linkedAt, source }
+ *   - KV `identity:email:{email}` → { shops: [domain], linkedAt }
+ *   - Linking happens on: Shopify app install (shop+email from Shopify API),
+ *     OAuth callback (email known), explicit linking calls
+ *
+ * @module platform/event-bus
+ */
+
+import { TTL } from '../config/ttl.mjs';
+import { SB_HEADERS } from '../../shared/contracts.mjs';
+
+// ── Node Registry ─────────────────────────────────────────────────────
+
+/**
+ * All known platform nodes that can emit events.
+ * Each node has a canonical name, identity model, and header signature.
+ */
+export const NODE_REGISTRY = Object.freeze({
+  'shopify-app': {
+    name: 'Shopify App',
+    identityField: 'shop',       // primary key: shop domain
+    headerSignature: SB_HEADERS.SHOP_DOMAIN,
+    planHeader: SB_HEADERS.SHOP_PLAN,
+  },
+  'visibility-cockpit': {
+    name: 'Visibility Engine',
+    identityField: 'email',      // primary key: OAuth email
+    headerSignature: null,        // identified by session cookie
+    planHeader: null,             // plan resolved from D1
+  },
+  'visibility-analytics': {
+    name: 'Analytics Engine',
+    identityField: 'siteId',     // primary key: tenant site ID
+    headerSignature: 'cf-worker',
+    planHeader: null,
+  },
+});
+
+// ── Event Schema ──────────────────────────────────────────────────────
+
+/**
+ * All canonical event types emitted across the platform.
+ * Organized by lifecycle stage for clarity.
+ */
+export const PLATFORM_EVENTS = Object.freeze({
+  // ── Acquisition ──
+  USER_SIGNUP:              'user.signup',
+  USER_APP_INSTALLED:       'user.app_installed',
+  AFFILIATE_CLICK:          'affiliate.click',
+
+  // ── Activation ──
+  USER_ONBOARDED:           'user.onboarded',
+  FIRST_ANALYSIS_RUN:       'user.first_analysis',
+  SHARE_VIEWED:             'share.viewed',
+
+  // ── Engagement ──
+  ANALYSIS_COMPLETED:       'analysis.completed',
+  AI_CHAT_USED:             'ai.chat_used',
+  CONTENT_AUDIT_RUN:        'content.audit_run',
+  PATTERN_DETECTED:         'pattern.detected',
+  BROKEN_LINK_FOUND:        'broken_link.found',
+  SHARE_ENGAGED:            'share.engaged',
+  SHARE_CTA_CLICKED:        'share.cta_clicked',
+
+  // ── Conversion ──
+  USER_CONVERTED:           'user.converted',
+  AFFILIATE_CONVERSION:     'affiliate.conversion',
+  SHARE_CONVERTED:          'share.converted',
+  PLAN_UPGRADED:            'plan.upgraded',
+
+  // ── Retention ──
+  USER_MILESTONE:           'user.milestone',
+  WEEKLY_DIGEST_SENT:       'digest.sent',
+  FLOW_TRIGGERED:           'flow.triggered',
+
+  // ── Churn ──
+  USER_CHURNED:             'user.churned',
+  PLAN_DOWNGRADED:          'plan.downgraded',
+  APP_UNINSTALLED:          'user.app_uninstalled',
+
+  // ── Lifecycle ──
+  SHARE_CREATED:            'share.created',
+  SHARE_REVOKED:            'share.revoked',
+
+  // ── Marketing Worker events (defined by visibility-marketing) ──
+  INSIGHT_GENERATED:        'insight.generated',
+  TRIAL_EXPIRING:           'trial.expiring',
+});
+
+// ── PLG Stage Mapping ─────────────────────────────────────────────────
+
+const PLG_STAGE_MAP = Object.freeze({
+  [PLATFORM_EVENTS.USER_SIGNUP]:           'acquisition',
+  [PLATFORM_EVENTS.USER_APP_INSTALLED]:    'acquisition',
+  [PLATFORM_EVENTS.AFFILIATE_CLICK]:       'acquisition',
+  [PLATFORM_EVENTS.USER_ONBOARDED]:        'activation',
+  [PLATFORM_EVENTS.FIRST_ANALYSIS_RUN]:    'activation',
+  [PLATFORM_EVENTS.SHARE_VIEWED]:          'activation',
+  [PLATFORM_EVENTS.ANALYSIS_COMPLETED]:    'engagement',
+  [PLATFORM_EVENTS.AI_CHAT_USED]:          'engagement',
+  [PLATFORM_EVENTS.CONTENT_AUDIT_RUN]:     'engagement',
+  [PLATFORM_EVENTS.SHARE_ENGAGED]:         'engagement',
+  [PLATFORM_EVENTS.SHARE_CTA_CLICKED]:     'intent',
+  [PLATFORM_EVENTS.USER_CONVERTED]:        'conversion',
+  [PLATFORM_EVENTS.AFFILIATE_CONVERSION]:  'conversion',
+  [PLATFORM_EVENTS.SHARE_CONVERTED]:       'conversion',
+  [PLATFORM_EVENTS.PLAN_UPGRADED]:         'expansion',
+  [PLATFORM_EVENTS.USER_MILESTONE]:        'retention',
+  [PLATFORM_EVENTS.USER_CHURNED]:          'churn',
+  [PLATFORM_EVENTS.APP_UNINSTALLED]:       'churn',
+});
+
+// ── PQL Score Weights ─────────────────────────────────────────────────
+
+const PQL_WEIGHTS = Object.freeze({
+  [PLATFORM_EVENTS.USER_SIGNUP]:           10,
+  [PLATFORM_EVENTS.USER_APP_INSTALLED]:    15,
+  [PLATFORM_EVENTS.USER_ONBOARDED]:        10,
+  [PLATFORM_EVENTS.FIRST_ANALYSIS_RUN]:    20,
+  [PLATFORM_EVENTS.ANALYSIS_COMPLETED]:     5,
+  [PLATFORM_EVENTS.AI_CHAT_USED]:          10,
+  [PLATFORM_EVENTS.CONTENT_AUDIT_RUN]:      8,
+  [PLATFORM_EVENTS.PATTERN_DETECTED]:       3,
+  [PLATFORM_EVENTS.SHARE_VIEWED]:           5,
+  [PLATFORM_EVENTS.SHARE_ENGAGED]:         15,
+  [PLATFORM_EVENTS.SHARE_CTA_CLICKED]:     25,
+  [PLATFORM_EVENTS.SHARE_CONVERTED]:       40,
+  [PLATFORM_EVENTS.PLAN_UPGRADED]:         30,
+  [PLATFORM_EVENTS.USER_MILESTONE]:         5,
+  [PLATFORM_EVENTS.USER_CONVERTED]:       100,  // max signal
+  [PLATFORM_EVENTS.USER_CHURNED]:         -50,
+  [PLATFORM_EVENTS.APP_UNINSTALLED]:      -30,
+});
+
+/** PQL thresholds for lead segmentation. */
+export const PQL_THRESHOLDS = Object.freeze({
+  COLD: 0,
+  WARM: 20,
+  HOT:  50,
+  PQL:  80,
+});
+
+/**
+ * Classify a PQL score into a segment.
+ * @param {number} score
+ * @returns {'cold' | 'warm' | 'hot' | 'pql'}
+ */
+export function classifyPQL(score) {
+  if (score >= PQL_THRESHOLDS.PQL) return 'pql';
+  if (score >= PQL_THRESHOLDS.HOT) return 'hot';
+  if (score >= PQL_THRESHOLDS.WARM) return 'warm';
+  return 'cold';
+}
+
+// ── Core: Platform Event Emission ─────────────────────────────────────
+
+const SERVICE_BINDING_TIMEOUT = 5000;
+const MAX_RECENT_EVENTS = 500;
+const MAX_LEAD_EVENTS = 200;
+const EVENT_JOURNAL_TTL = 90 * 24 * 3600; // 90 days
+
+// Monotonic sequence counter for sub-millisecond event ordering within a single isolate.
+let _eventSeq = 0;
+
+/**
+ * Emit a platform-wide event with persistence, identity resolution, and
+ * optional forwarding to the marketing worker.
+ *
+ * This is the SINGLE entry point for all event emission across all nodes.
+ *
+ * @param {object} env — Worker env (KV_ANALYTICS, optionally MARKETING)
+ * @param {string} eventType — One of PLATFORM_EVENTS values
+ * @param {object} payload — Event-specific data
+ * @param {object} [identity] — Caller identity context
+ * @param {string} [identity.email] — User email (if known)
+ * @param {string} [identity.shop] — Shopify shop domain (if known)
+ * @param {string} [identity.node] — Source node name (defaults to 'visibility-analytics')
+ * @param {string} [identity.planId] — User's current plan
+ * @returns {Promise<{ eventId: string, persisted: boolean, forwarded: boolean }>}
+ */
+export async function emitPlatformEvent(env, eventType, payload, identity = {}) {
+  const timestamp = new Date().toISOString();
+  const eventId = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
+  const node = identity.node || 'visibility-analytics';
+  const plgStage = PLG_STAGE_MAP[eventType] || 'unknown';
+  const pqlDelta = PQL_WEIGHTS[eventType] || 0;
+
+  const event = {
+    id: eventId,
+    event: eventType,
+    source: node,
+    timestamp,
+    plgStage,
+    pqlDelta,
+    identity: {
+      email: identity.email || null,
+      shop: identity.shop || null,
+      planId: identity.planId || null,
+    },
+    data: payload,
+    version: 1,
+  };
+
+  let persisted = false;
+  let forwarded = false;
+
+  // Track emission
+  trackMetric(env, 'emitted').catch(() => {}); /* silent: SLI counter */
+
+  // ── 1. Persist to KV event journal ──────────────────────────────
+  if (env?.KV_ANALYTICS) {
+    try {
+      await Promise.all([
+        // Individual event (for replay/audit)
+        env.KV_ANALYTICS.put(
+          `evt:${eventId}`,
+          JSON.stringify(event),
+          { expirationTtl: EVENT_JOURNAL_TTL }
+        ),
+        // Append to recent stream (for admin dashboard / polling consumers)
+        _appendToRecentStream(env, event),
+        // Update lead profile with PQL accumulation
+        _updateLeadProfile(env, event),
+      ]);
+      persisted = true;
+      trackMetric(env, 'persisted').catch(() => {}); /* silent: SLI counter */
+    } catch (e) {
+      console.warn('[EventBus] KV persistence failed:', e.message);
+      trackMetric(env, 'persist_failed').catch(() => {}); /* silent: SLI counter */
+    }
+
+    // ── 2. Attempt identity cross-reference ─────────────────────────
+    if (identity.email && identity.shop) {
+      try {
+        await linkIdentity(env, identity.email, identity.shop, node);
+        trackMetric(env, 'identity_linked').catch(() => {}); /* silent: SLI counter */
+      } catch (e) {
+        console.warn('[EventBus] Identity linking failed:', e.message);
+      }
+    }
+  }
+
+  // ── 3. Forward to marketing worker (with retry + DLQ) ────────────
+  // The marketing worker ONLY accepts source='visibility-analytics' (its TRUSTED_SOURCE).
+  // All events flow through this analytics engine, so we are always the source from
+  // marketing's perspective. The originating node is preserved in data._sourceNode.
+  if (env?.MARKETING) {
+    // Build the envelope the marketing worker expects: { event, source, timestamp, data }
+    const marketingEnvelope = {
+      event: event.event,
+      source: 'visibility-analytics',  // MUST be exactly this — marketing rejects anything else
+      timestamp: event.timestamp,
+      data: {
+        ...event.data,
+        _sourceNode: node,  // preserve originating node for attribution
+        _pqlDelta: event.pqlDelta,
+        _plgStage: event.plgStage,
+        _platformEventId: event.id,
+      },
+    };
+
+    // Retry up to 2 times with exponential backoff (200ms, 600ms)
+    const MAX_RETRIES = 2;
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), SERVICE_BINDING_TIMEOUT);
+        const response = await env.MARKETING.fetch(
+          new Request('https://internal/events', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'cf-worker': 'visibility-analytics',  // required by marketing's service-binding gate
+            },
+            body: JSON.stringify(marketingEnvelope),
+            signal: controller.signal,
+          })
+        );
+        clearTimeout(timeoutId);
+        forwarded = response.ok;
+        if (forwarded) {
+          trackMetric(env, 'forwarded').catch(() => {}); /* silent: SLI counter */
+          break; // success — stop retrying
+        }
+        console.warn(`[EventBus] Marketing forwarding attempt ${attempt + 1} failed: ${response.status}`);
+      } catch (e) {
+        console.warn(`[EventBus] Marketing binding attempt ${attempt + 1} error:`, e.message);
+      }
+      // Wait before retry (200ms * 3^attempt)
+      if (attempt < MAX_RETRIES) {
+        await new Promise(r => setTimeout(r, 200 * Math.pow(3, attempt)));
+      }
+    }
+
+    // Dead-letter: persist failed events in KV for manual replay
+    if (!forwarded) {
+      trackMetric(env, 'fwd_failed').catch(() => {}); /* silent: SLI counter */
+      if (env?.KV_ANALYTICS) {
+        try {
+          await env.KV_ANALYTICS.put(
+            `dlq:marketing:${eventId}`,
+            JSON.stringify(marketingEnvelope),
+            { expirationTtl: 7 * 24 * 3600 } // 7-day retention for replay
+          );
+          console.warn(`[EventBus] Event ${eventId} written to DLQ for manual replay`);
+        } catch (dlqErr) {
+          console.error('[EventBus] DLQ write failed:', dlqErr.message);
+        }
+      }
+    }
+  }
+
+  return { eventId, persisted, forwarded };
+}
+
+// ── Identity Resolution ───────────────────────────────────────────────
+
+const IDENTITY_TTL = 365 * 24 * 3600; // 1 year
+
+/**
+ * Link a shop domain to an email address (bidirectional).
+ * Called when both identifiers are known (e.g., Shopify install callback,
+ * or when a Cockpit user links their Shopify store).
+ *
+ * @param {object} env
+ * @param {string} email
+ * @param {string} shop — e.g. 'store.myshopify.com'
+ * @param {string} source — which node established the link
+ */
+export async function linkIdentity(env, email, shop, source = 'unknown') {
+  if (!env?.KV_ANALYTICS || !email || !shop) return;
+
+  const now = new Date().toISOString();
+
+  // Shop → Email mapping
+  const shopKey = `identity:shop:${shop}`;
+  await env.KV_ANALYTICS.put(shopKey, JSON.stringify({
+    email,
+    linkedAt: now,
+    source,
+  }), { expirationTtl: IDENTITY_TTL });
+
+  // Email → Shops mapping (multiple shops possible)
+  const emailKey = `identity:email:${email}`;
+  let emailRecord;
+  try {
+    emailRecord = await env.KV_ANALYTICS.get(emailKey, 'json') || {};
+  } catch { emailRecord = {}; }
+
+  const shops = new Set(emailRecord.shops || []);
+  shops.add(shop);
+  emailRecord.shops = [...shops];
+  emailRecord.linkedAt = now;
+
+  await env.KV_ANALYTICS.put(emailKey, JSON.stringify(emailRecord), {
+    expirationTtl: IDENTITY_TTL,
+  });
+}
+
+/**
+ * Resolve a shop domain to an email address (if linked).
+ * @param {object} env
+ * @param {string} shop
+ * @returns {Promise<string|null>}
+ */
+export async function resolveShopToEmail(env, shop) {
+  if (!env?.KV_ANALYTICS || !shop) return null;
+  try {
+    const record = await env.KV_ANALYTICS.get(`identity:shop:${shop}`, 'json');
+    return record?.email || null;
+  } catch { return null; }
+}
+
+/**
+ * Resolve an email to associated shop domains (if any).
+ * @param {object} env
+ * @param {string} email
+ * @returns {Promise<string[]>}
+ */
+export async function resolveEmailToShops(env, email) {
+  if (!env?.KV_ANALYTICS || !email) return [];
+  try {
+    const record = await env.KV_ANALYTICS.get(`identity:email:${email}`, 'json');
+    return record?.shops || [];
+  } catch { return []; }
+}
+
+// ── Lead Profile + PQL Accumulation ───────────────────────────────────
+
+/**
+ * Get or create a lead profile for a given identity.
+ *
+ * @param {object} env
+ * @param {object} identity — { email?, shop? }
+ * @returns {Promise<object|null>} Lead profile or null
+ */
+export async function getLeadProfile(env, identity) {
+  if (!env?.KV_ANALYTICS) return null;
+  const key = _leadKey(identity);
+  if (!key) return null;
+  try {
+    return await env.KV_ANALYTICS.get(key, 'json') || _newLeadProfile(identity);
+  } catch { return _newLeadProfile(identity); }
+}
+
+function _leadKey(identity) {
+  // Prefer email-based key (more stable across nodes)
+  if (identity?.email) return `lead:email:${identity.email}`;
+  if (identity?.shop) return `lead:shop:${identity.shop}`;
+  return null;
+}
+
+function _newLeadProfile(identity) {
+  return {
+    email: identity?.email || null,
+    shop: identity?.shop || null,
+    pqlScore: 0,
+    pqlSegment: 'cold',
+    eventCount: 0,
+    firstSeen: new Date().toISOString(),
+    lastSeen: new Date().toISOString(),
+    lastEvent: null,
+    plgStages: {},
+    node: identity?.node || 'unknown',
+    planId: identity?.planId || null,
+    recentEvents: [],
+  };
+}
+
+/**
+ * Internal: Update lead profile with a new event and accumulate PQL score.
+ */
+async function _updateLeadProfile(env, event) {
+  const key = _leadKey(event.identity);
+  if (!key || !env?.KV_ANALYTICS) return;
+
+  let profile;
+  try {
+    profile = await env.KV_ANALYTICS.get(key, 'json') || _newLeadProfile(event.identity);
+  } catch { profile = _newLeadProfile(event.identity); }
+
+  // Accumulate PQL score (floor at 0)
+  profile.pqlScore = Math.max(0, (profile.pqlScore || 0) + (event.pqlDelta || 0));
+  profile.pqlSegment = classifyPQL(profile.pqlScore);
+
+  // Update metadata
+  profile.eventCount = (profile.eventCount || 0) + 1;
+  profile.lastSeen = event.timestamp;
+  profile.lastEvent = event.event;
+
+  // Track PLG stages reached
+  if (event.plgStage && event.plgStage !== 'unknown') {
+    profile.plgStages[event.plgStage] = event.timestamp;
+  }
+
+  // Update identity fields if newly available
+  if (event.identity.email && !profile.email) profile.email = event.identity.email;
+  if (event.identity.shop && !profile.shop) profile.shop = event.identity.shop;
+  if (event.identity.planId) profile.planId = event.identity.planId;
+
+  // Append event summary to recent list (capped)
+  const recentEvents = profile.recentEvents || [];
+  recentEvents.push({
+    event: event.event,
+    timestamp: event.timestamp,
+    plgStage: event.plgStage,
+    pqlDelta: event.pqlDelta,
+  });
+  if (recentEvents.length > MAX_LEAD_EVENTS) {
+    profile.recentEvents = recentEvents.slice(-MAX_LEAD_EVENTS);
+  } else {
+    profile.recentEvents = recentEvents;
+  }
+
+  await env.KV_ANALYTICS.put(key, JSON.stringify(profile), {
+    expirationTtl: IDENTITY_TTL,
+  });
+}
+
+// ── Recent Event Stream ───────────────────────────────────────────────
+
+/**
+ * Internal: Append event to the recent global stream.
+ * Uses append-only individual KV keys to eliminate the read-modify-write
+ * race condition that existed when all events shared a single JSON array key.
+ *
+ * Key format: platform:evt:{timestamp_ms_padded}:{id}
+ * Event data stored as KV metadata (< 1KB per event) for efficient list() reads.
+ * TTL-based auto-cleanup replaces manual array slicing.
+ */
+async function _appendToRecentStream(env, event) {
+  if (!env?.KV_ANALYTICS) return;
+  const ts = new Date(event.timestamp).getTime();
+  const paddedTs = String(ts).padStart(15, '0');
+  const seq = String(++_eventSeq).padStart(6, '0');
+  const key = `platform:evt:${paddedTs}:${seq}:${event.id}`;
+
+  const entry = {
+    id: event.id,
+    event: event.event,
+    source: event.source,
+    timestamp: event.timestamp,
+    plgStage: event.plgStage,
+    identity: {
+      email: event.identity.email,
+      shop: event.identity.shop,
+    },
+  };
+
+  await env.KV_ANALYTICS.put(key, '', {
+    expirationTtl: EVENT_JOURNAL_TTL,
+    metadata: entry,
+  });
+}
+
+// ── Event Journal (cursor-based consumption) ──────────────────────────
+
+/**
+ * Get recent platform events from the journal.
+ * Uses KV list() with prefix to enumerate individual event keys.
+ * Event data is stored in key metadata for single-call retrieval.
+ *
+ * @param {object} env
+ * @param {object} [options]
+ * @param {number} [options.limit=50] — max events to return
+ * @param {string} [options.afterId] — cursor: return events after this ID
+ * @param {string} [options.source] — filter by source node
+ * @param {string} [options.plgStage] — filter by PLG stage
+ * @returns {Promise<{ events: object[], cursor: string|null }>}
+ */
+export async function getEventJournal(env, options = {}) {
+  if (!env?.KV_ANALYTICS) return { events: [], cursor: null };
+
+  const { limit = 50, afterId, source, plgStage } = options;
+
+  // List all event keys — KV list returns keys in lexicographic order,
+  // and our zero-padded timestamp prefix ensures chronological ordering.
+  let listResult;
+  try {
+    listResult = await env.KV_ANALYTICS.list({ prefix: 'platform:evt:' });
+  } catch { /* silent: KV list failure */ return { events: [], cursor: null }; }
+
+  const keys = listResult?.keys || [];
+  // Extract events from metadata (no extra get() calls needed)
+  const stream = keys.map(k => k.metadata).filter(Boolean);
+
+  // Apply cursor
+  let filtered = stream;
+  if (afterId) {
+    const idx = filtered.findIndex(e => e.id === afterId);
+    if (idx >= 0) filtered = filtered.slice(idx + 1);
+  }
+
+  // Apply filters
+  if (source) filtered = filtered.filter(e => e.source === source);
+  if (plgStage) filtered = filtered.filter(e => e.plgStage === plgStage);
+
+  const page = filtered.slice(0, limit);
+  const cursor = page.length > 0 ? page[page.length - 1].id : null;
+
+  return { events: page, cursor };
+}
+
+// ── Convenience: Detect source node from request ──────────────────────
+
+/**
+ * Detect which platform node a request originated from.
+ *
+ * @param {Request} request
+ * @returns {{ node: string, shop: string|null, planId: string|null }}
+ */
+export function detectSourceNode(request) {
+  const shopPlan = request.headers.get('X-Shop-Plan');
+  const shopDomain = request.headers.get('X-Shop-Domain');
+  const cfWorker = request.headers.get('cf-worker');
+
+  // Shopify app: has X-Shop-Plan or X-Shop-Domain headers
+  if (shopPlan || shopDomain) {
+    return {
+      node: 'shopify-app',
+      shop: shopDomain || null,
+      planId: shopPlan || null,
+    };
+  }
+
+  // Internal worker: has cf-worker header
+  if (cfWorker) {
+    return {
+      node: cfWorker,
+      shop: null,
+      planId: null,
+    };
+  }
+
+  // Default: cockpit/browser user
+  return {
+    node: 'visibility-cockpit',
+    shop: null,
+    planId: null,
+  };
+}
+
+// ── Event Bus Monitoring ──────────────────────────────────────────────
+
+const HEALTH_STATS_KEY = 'platform:event-bus:health';
+const HEALTH_STATS_TTL = 30 * 24 * 3600; // 30 days
+
+/**
+ * Increment an event bus counter in KV.
+ * Counters are stored in a single JSON blob for atomic dashboard reads.
+ *
+ * @param {object} env
+ * @param {'emitted'|'persisted'|'forwarded'|'fwd_failed'|'persist_failed'|'identity_linked'} metric
+ */
+export async function trackMetric(env, metric) {
+  if (!env?.KV_ANALYTICS) return;
+  try {
+    const raw = await env.KV_ANALYTICS.get(HEALTH_STATS_KEY);
+    const stats = raw ? JSON.parse(raw) : _emptyStats();
+    stats[metric] = (stats[metric] || 0) + 1;
+    stats.lastUpdated = new Date().toISOString();
+    await env.KV_ANALYTICS.put(HEALTH_STATS_KEY, JSON.stringify(stats), {
+      expirationTtl: HEALTH_STATS_TTL,
+    });
+  } catch (e) {
+    // Monitoring must never break the hot path
+    console.warn('[EventBus] Metric tracking failed:', e.message);
+  }
+}
+
+/**
+ * Get event bus health stats for the admin dashboard.
+ *
+ * @param {object} env
+ * @returns {Promise<object>}
+ */
+export async function getHealthStats(env) {
+  if (!env?.KV_ANALYTICS) return _emptyStats();
+  try {
+    const raw = await env.KV_ANALYTICS.get(HEALTH_STATS_KEY);
+    const stats = raw ? JSON.parse(raw) : _emptyStats();
+    // Derived metrics
+    const total = stats.forwarded + stats.fwd_failed;
+    stats.forwardingSuccessRate = total > 0
+      ? `${((stats.forwarded / total) * 100).toFixed(1)}%`
+      : 'N/A';
+    stats.persistenceSuccessRate = stats.emitted > 0
+      ? `${(((stats.emitted - stats.persist_failed) / stats.emitted) * 100).toFixed(1)}%`
+      : 'N/A';
+    return stats;
+  } catch (e) {
+    return { ..._emptyStats(), error: e.message };
+  }
+}
+
+function _emptyStats() {
+  return {
+    emitted: 0,
+    persisted: 0,
+    forwarded: 0,
+    fwd_failed: 0,
+    persist_failed: 0,
+    identity_linked: 0,
+    lastUpdated: null,
+  };
+}

@@ -324,7 +324,7 @@ async function handleStripeWebhook(request, env) {
             previousPlan: subscription.metadata?.plan || subscription.plan?.id || 'unknown',
             daysActive,
             lastActivity: new Date().toISOString(),
-          }).catch(() => {});
+          }).catch(() => {}); /* silent: marketing event bus */
           await env.KV_ANALYTICS.put(churnKey, new Date().toISOString(), { expirationTtl: TTL.SESSION });
           console.log(`[Stripe Webhook] Emitted user.churned for ${email}`);
         }
@@ -523,7 +523,7 @@ async function fulfillPurchase(env, email, p) {
       plan: p.purchaseType === 'base' ? (p.period || 'monthly') : p.purchaseType,
       amountCents,
       gateway: p.gateway,
-    }).catch(() => {});
+    }).catch(() => {}); /* silent: marketing event bus */
   } catch { /* affiliate module not critical */ }
 }
 
@@ -598,7 +598,7 @@ async function checkSubscriptionStatus(env, email) {
             previousPlan: sub.plan,
             daysActive,
             lastActivity: sub.expiresAt,
-          }).catch(() => {});
+          }).catch(() => {}); /* silent: marketing event bus */
           // Set flag for 30 days — won't re-emit on every status check
           await env.KV_ANALYTICS.put(churnKey, new Date().toISOString(), { expirationTtl: TTL.SESSION });
         }
@@ -631,7 +631,7 @@ async function addCredits(env, email, amount, reason, description) {
   const type = validTypes.includes(reason) ? reason : 'adjustment';
   try {
     // Ensure user has a balance row
-    await d1InitCredits(env.DB, email, 0).catch(() => {});
+    await d1InitCredits(env.DB, email, 0).catch(e => console.error('[Billing] D1 credit init failed:', e.message));
     const result = await d1AddCredits(env.DB, email, amount, type, description || reason, {});
     return { balance: result.newBalance };
   } catch (err) {
@@ -649,7 +649,7 @@ async function consumeCredits(env, email, operation) {
 
   try {
     // Ensure user has a balance row
-    await d1InitCredits(env.DB, email, 0).catch(() => {});
+    await d1InitCredits(env.DB, email, 0).catch(e => console.error('[Billing] D1 credit init failed:', e.message));
     const result = await d1ConsumeCredits(env.DB, email, cost, operation, {});
     if (!result.success) {
       return { allowed: false, balance: result.have || 0, cost, shortfall: result.need ? result.need - (result.have || 0) : cost };
@@ -760,7 +760,7 @@ async function handleBillingPage(request, env, tenant) {
   const paymentResult = new URL(request.url).searchParams.get('payment') || '';
   const workerUrl = new URL(request.url).origin;
 
-  logJourneyEvent(env, email, JOURNEY_EVENTS.BILLING_VIEWED, { page: '/my/billing' }).catch(() => {});
+  logJourneyEvent(env, email, JOURNEY_EVENTS.BILLING_VIEWED, { page: '/my/billing' }).catch(() => {}); /* silent: telemetry */
 
   const html = buildBillingPage({ workerUrl, email, pricing, gateways, subStatus, siteUrl, paymentResult, brand: resolveBrand(env, tenant) });
   return new Response(html, { headers: { 'Content-Type': 'text/html', 'Cache-Control': 'private, no-cache' } });

@@ -27,8 +27,9 @@ describe('Landing Page', () => {
 
   it('includes install CTA links', () => {
     expect(html).toContain('https://shopify-seo.clodo.dev/landing');
-    expect(html).toContain('Get Started Free');
-    expect(html).toContain('5-day');
+    expect(html).toContain('Start');
+    expect(html).toContain('Free Trial');
+    expect(html).toContain('9-day');
     expect(html).toContain('free trial');
   });
 
@@ -36,16 +37,14 @@ describe('Landing Page', () => {
     expect(html).toContain('Starter');
     expect(html).toContain('Growth');
     expect(html).toContain('Pro');
-    expect(html).toContain('$29');
-    expect(html).toContain('$79');
-    expect(html).toContain('$149');
+    expect(html).toContain('$9');
+    expect(html).toContain('$24');
+    expect(html).toContain('$49');
     expect(html).toContain('Most Popular');
   });
 
   it('includes roadmap section', () => {
     expect(html).toContain('Weekly SEO Digest Email');
-    expect(html).toContain('Your Store vs AI');
-    expect(html).toContain('Auto-Apply SEO Fixes');
     expect(html).toContain('Revenue Attribution');
     expect(html).toContain('Coming Soon');
     expect(html).toContain('Planned');
@@ -59,12 +58,28 @@ describe('Landing Page', () => {
     expect(html).toContain('Core Web Vitals');
     expect(html).toContain('Schema Generator');
     expect(html).toContain('Improvement Records');
+    expect(html).toContain('AI Visibility Report');
+    expect(html).toContain('MCP Server');
+    expect(html).toContain('Flow Connector');
+    expect(html).toContain('Theme App Extension');
+    expect(html).toContain('Pattern Detection');
+    expect(html).toContain('Broken Link Detection');
+  });
+
+  it('includes competitor comparison table', () => {
+    expect(html).toContain('comparison-table');
+    expect(html).toContain('Avada SEO');
+    expect(html).toContain('Booster SEO');
+    expect(html).toContain('TinyIMG');
+    expect(html).toContain('Smart SEO');
+    expect(html).toContain('vs other Shopify SEO apps');
   });
 
   it('includes FAQ section', () => {
     expect(html).toContain('Frequently asked questions');
     expect(html).toContain('Shopify Analytics');
     expect(html).toContain('Booster SEO');
+    expect(html).toContain('Avada SEO');
   });
 
   it('includes footer with legal links', () => {
@@ -77,7 +92,7 @@ describe('Landing Page', () => {
     expect(html).toContain('No credit card');
   });
 
-  it('includes comparison section', () => {
+  it('includes differentiation stats section', () => {
     expect(html).toContain('30+');
     expect(html).toContain('60s');
   });

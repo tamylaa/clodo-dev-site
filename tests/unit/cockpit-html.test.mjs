@@ -122,7 +122,7 @@ describe('buildCockpitHTML', () => {
 
   it('should render the site domain in the title', () => {
     const html = buildCockpitHTML(makeMinimalData())
-    expect(html).toContain('Visibility Cockpit · example.com')
+    expect(html).toContain('Visibility Engine · example.com')
   })
 
   it('should render priority cards', () => {

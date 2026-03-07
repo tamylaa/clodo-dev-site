@@ -1,10 +1,14 @@
 /**
  * KV-backed session storage for Shopify shop installations.
- * Key pattern: session:{shop} → { accessToken, scope, installedAt, updatedAt }
+ * Key pattern: shop-session:{shop} → { accessToken, scope, installedAt, updatedAt }
  * Session TTL: No TTL — persists until app/uninstalled webhook cleans up.
+ *
+ * NOTE: Prefix is 'shop-session:' (not 'session:') to avoid collision with
+ * cockpit user sessions when KV_SESSIONS points to the same physical namespace
+ * as KV_ANALYTICS. Both store keys with `list({ prefix })` enumeration.
  */
 
-const SESSION_PREFIX = 'session:';
+const SESSION_PREFIX = 'shop-session:';
 
 /**
  * Store a shop session after OAuth completes.
@@ -69,14 +73,19 @@ export async function hasSession(shop, env) {
 
 /**
  * Update specific fields on an existing session.
+ * Only allows safe fields to be updated — shop, accessToken, and installedAt
+ * cannot be overwritten through this method.
  */
 export async function updateSession(shop, updates, env) {
   const existing = await getSession(shop, env);
   if (!existing) return null;
 
+  // Only allow specific fields to be updated (deny-list immutable fields)
+  const { shop: _s, accessToken: _t, installedAt: _i, ...safeUpdates } = updates || {};
+
   const updated = {
     ...existing,
-    ...updates,
+    ...safeUpdates,
     updatedAt: new Date().toISOString(),
   };
 

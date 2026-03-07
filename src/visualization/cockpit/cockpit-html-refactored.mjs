@@ -1,5 +1,5 @@
 /**
- * Cockpit HTML Template — The Visibility Cockpit experience.
+ * Cockpit HTML Template — The Visibility Engine experience.
  * 
  * REFACTORED for modularity:
  * - Separated concerns (utils, components, views)
@@ -93,7 +93,7 @@ export function buildCockpitHTML(d) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${esc(d.meta?.productName || 'Visibility Cockpit')} · ` + title + `</title>
+  <title>${esc(d.meta?.productName || 'Visibility Engine')} · ` + title + `</title>
 
   <!-- Critical CSS: inlined for instant first paint -->
   <style>` + getCriticalCSS() + `</style>
@@ -249,7 +249,7 @@ export function streamCockpitHTML(earlyMetaOrD, computeFnOrOptions, maybeOptions
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${esc(earlyMeta.meta?.productName || 'Visibility Cockpit')} · ${title}</title>
+  <title>${esc(earlyMeta.meta?.productName || 'Visibility Engine')} · ${title}</title>
   <style>${criticalCSS}</style>
   <link rel="stylesheet" href="/cockpit.css?v=${cssHash}" media="print" onload="this.media='all'">
   <noscript><link rel="stylesheet" href="/cockpit.css?v=${cssHash}"></noscript>

@@ -25,7 +25,7 @@ import { KV_TTL } from '../config/constants.mjs';
  * @returns {Promise<object>} Generated content
  */
 export async function generateLinkedInContent(shop, postType, env) {
-  const extractionRaw = await env.KV_SHOP_DATA.get(shopKey(shop, 'extraction-data'));
+  const extractionRaw = await env.KV_SHOP_DATA.get(shopKey(shop, 'shopify-data'));
   const data = extractionRaw ? JSON.parse(extractionRaw) : {};
   const shopName = shop.replace('.myshopify.com', '');
 

@@ -13,6 +13,7 @@ import { parseContactsFromEnv } from '../notifications/index.js';
 import { TTL, TTL_MS } from '../config/ttl.mjs';
 import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
 import { ACTION_ROUTES } from '../config/api-constants.mjs';
+import { extractShopifyPlanContext, SHOPIFY_PLAN_LIMITS } from './shopify-plan-context.mjs';
 import { jsonResp as _sharedJsonResp } from '../utils/api-envelope.mjs';
 
 const _BRAND_HOST = new URL(PLATFORM_DEFAULTS.siteUrl).hostname;
@@ -595,7 +596,11 @@ export async function handleDashboardActions(request, env, ctx) {
           }), { status: 400, headers: { 'Content-Type': 'application/json' } });
         }
 
-        const limitedUrls = pageUrls.slice(0, 20);
+        // Apply plan-aware crawl limit from Shopify subscription headers
+        const planCtx = extractShopifyPlanContext(request);
+        const crawlLimit = planCtx ? planCtx.limits.crawlPages : 20;
+        const limitedUrls = pageUrls.slice(0, crawlLimit);
+        console.log(`[DashboardCrawl] Plan=${planCtx?.planId || 'default'}, crawling ${limitedUrls.length}/${pageUrls.length} pages`);
         const audit = await analyzePages(limitedUrls, { concurrency: 3, env });
 
         await env.KV_ANALYTICS.put('latest-content-audit', JSON.stringify(audit), {

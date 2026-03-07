@@ -29,9 +29,9 @@ describe('Billing Plans', () => {
     });
 
     it('plans have correct prices', () => {
-      expect(PLANS.starter.price).toBe(29);
-      expect(PLANS.growth.price).toBe(79);
-      expect(PLANS.pro.price).toBe(149);
+      expect(PLANS.starter.price).toBe(9);
+      expect(PLANS.growth.price).toBe(24);
+      expect(PLANS.pro.price).toBe(49);
     });
 
     it('plans are ordered by price', () => {
@@ -235,8 +235,8 @@ describe('Billing Plans', () => {
       expect(FEATURE_MINIMUM_PLAN.advancedExport).toBeUndefined();
     });
 
-    it('contains all 24 implemented features', () => {
-      expect(Object.keys(FEATURE_MINIMUM_PLAN)).toHaveLength(24);
+    it('contains all 25 implemented features', () => {
+      expect(Object.keys(FEATURE_MINIMUM_PLAN)).toHaveLength(25);
     });
   });
 

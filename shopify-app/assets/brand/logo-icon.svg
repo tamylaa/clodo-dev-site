@@ -145,31 +145,31 @@
   <circle cx="870" cy="185" r="5" fill="#00B4FF" opacity="0.6"/>
   <circle cx="340" cy="720" r="4" fill="#00F5A0" opacity="0.5"/>
 
-  <!-- ══ SHOPIFI wordmark ══ -->
+  <!-- ══ AXEO wordmark ══ -->
   <text
     x="600"
     y="860"
     font-family="'Arial Black', 'Helvetica Neue', Arial, sans-serif"
-    font-size="148"
+    font-size="168"
     font-weight="900"
     fill="#FFFFFF"
     text-anchor="middle"
     letter-spacing="-4"
-    filter="url(#glowWhite)">SHOPIFI</text>
+    filter="url(#glowWhite)">AXEO</text>
 
-  <!-- ══ SEO badge ══ -->
+  <!-- ══ Visibility Engine badge ══ -->
   <!-- Badge background pill -->
-  <rect x="398" y="898" width="404" height="100" rx="50" fill="url(#badgeGrad)" filter="url(#glowGreen)"/>
-  <!-- SEO text inside badge -->
+  <rect x="198" y="898" width="804" height="110" rx="55" fill="url(#badgeGrad)" filter="url(#glowGreen)"/>
+  <!-- Badge text -->
   <text
     x="600"
     y="970"
     font-family="'Arial Black', 'Helvetica Neue', Arial, sans-serif"
-    font-size="72"
+    font-size="54"
     font-weight="900"
     fill="#050E1F"
     text-anchor="middle"
-    letter-spacing="14">SEO</text>
+    letter-spacing="8">VISIBILITY ENGINE</text>
 
   <!-- ══ Bottom tagline ══ -->
   <text
@@ -180,5 +180,5 @@
     font-weight="400"
     fill="#4A6080"
     text-anchor="middle"
-    letter-spacing="2">AI-POWERED · SHOPIFY NATIVE</text>
+    letter-spacing="2">AI-POWERED · OUTCOME-FOCUSED</text>
 </svg>

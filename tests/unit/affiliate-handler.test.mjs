@@ -393,10 +393,9 @@ describe('affiliate-handler.mjs', () => {
 
       await _emitMarketingEvent(env, 'fallback.event', { x: 1 });
 
-      expect(consoleSpy).toHaveBeenCalledWith(
-        expect.stringContaining('[Marketing] Event (no binding)'),
-        expect.anything(),
-      );
+      // Event bus now handles this — event is persisted to KV, no console fallback needed.
+      // The event bus itself logs when no MARKETING binding, but at debug level only.
+      // Verify no errors thrown and function completes.
       consoleSpy.mockRestore();
     });
 
@@ -407,8 +406,10 @@ describe('affiliate-handler.mjs', () => {
 
       await _emitMarketingEvent(env, 'fail.event', {});
 
+      // Event bus retries up to 3 times, then writes to DLQ.
+      // Each retry logs: "Marketing binding attempt N error: Service down"
       expect(warnSpy).toHaveBeenCalledWith(
-        expect.stringContaining('Service binding call failed'),
+        expect.stringContaining('Marketing binding attempt'),
         expect.anything(),
       );
       warnSpy.mockRestore();

@@ -69,11 +69,11 @@ export async function handleUserSettings(request, env, tenant) {
     try {
       const raw = await env.KV_ANALYTICS.get(`user-settings:${tenant.siteId}:${userEmail}`, 'json');
       if (raw) userSettings = raw;
-    } catch {}
+    } catch {} /* silent: KV read failure — proceed with default settings */
 
     const brand = resolveBrand(env, tenant);
 
-    logJourneyEvent(env, userEmail, JOURNEY_EVENTS.SETTINGS_VIEWED, { page: '/my/settings' }).catch(() => {});
+    logJourneyEvent(env, userEmail, JOURNEY_EVENTS.SETTINGS_VIEWED, { page: '/my/settings' }).catch(() => {}); /* silent: telemetry */
 
     const html = buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, userSettings, brand);
     return new Response(html, {
@@ -111,7 +111,7 @@ export async function handleSaveUserSettings(request, env, tenant, ctx) {
     try {
       const raw = await env.KV_ANALYTICS.get(`user-settings:${tenant.siteId}:${userEmail}`, 'json');
       if (raw) previousSettings = raw;
-    } catch {}
+    } catch {} /* silent: KV read failure — proceed with empty previous settings */
 
     await env.KV_ANALYTICS.put(
       `user-settings:${tenant.siteId}:${userEmail}`,
@@ -681,7 +681,7 @@ function buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, settings, 
       <div class="field-group">
         <label>Product Name</label>
         <input type="text" id="brand-name" placeholder="${escapeHtml(brand.productName)}" value="${escapeHtml(settings.branding?.productName || '')}" maxlength="50" />
-        <div class="hint">Replaces "Visibility Cockpit" throughout the UI. Leave blank for default.</div>
+        <div class="hint">Replaces "Visibility Engine" throughout the UI. Leave blank for default.</div>
       </div>
       <div class="field-group">
         <label>Logo URL</label>

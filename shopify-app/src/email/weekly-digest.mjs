@@ -166,9 +166,9 @@ export async function buildWeeklyDigest(shop, env) {
  * @returns {{ sent: number, skipped: number, errors: number }}
  */
 export async function sendAllWeeklyDigests(env) {
-  const sessionList = await env.KV_SESSIONS.list({ prefix: 'session:' });
+  const sessionList = await env.KV_SESSIONS.list({ prefix: 'shop-session:' });
   const shops = sessionList.keys
-    .map(k => k.name.replace('session:', ''))
+    .map(k => k.name.replace('shop-session:', ''))
     .filter(Boolean);
 
   let sent = 0, skipped = 0, errors = 0;
@@ -233,7 +233,7 @@ a{color:#008060}</style></head>
 ${content}
 </div>
 <div style="text-align:center;padding:16px;font-size:12px;color:#6d7175">
-  <p>Sent by SHOPIFI SEO &middot; <a href="https://shopify-seo.clodo.dev/shopify/app?page=settings" style="color:#6d7175">Unsubscribe from weekly digests</a></p>
+  <p>Sent by AXEO &middot; <a href="https://shopify-seo.clodo.dev/shopify/app?page=settings" style="color:#6d7175">Unsubscribe from weekly digests</a></p>
 </div>
 </div></body></html>`;
 }

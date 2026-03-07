@@ -22,7 +22,7 @@ test.describe('E2E - cockpit with injected session', () => {
 
     const r = await page.goto('/my');
     expect(r.status()).toBe(200);
-    await expect(page).toHaveTitle(/Visibility Cockpit/);
+    await expect(page).toHaveTitle(/Visibility Engine/);
     await expect(page.locator('text="Sign in"')).not.toBeVisible();
     // Cockpit page loaded and no sign-in prompt shown is sufficient for this scaffold
   });

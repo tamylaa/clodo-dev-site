@@ -9,7 +9,7 @@ import {
 describe('brand.mjs', () => {
   describe('PLATFORM_DEFAULTS', () => {
     it('has all required brand fields', () => {
-      expect(PLATFORM_DEFAULTS.productName).toBe('Visibility Cockpit');
+      expect(PLATFORM_DEFAULTS.productName).toBe('Visibility Engine');
       expect(PLATFORM_DEFAULTS.supportEmail).toContain('@');
       expect(PLATFORM_DEFAULTS.siteUrl).toContain('https://');
     });

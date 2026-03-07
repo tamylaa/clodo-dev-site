@@ -1,7 +1,7 @@
 /**
  * Brand Module — Tenant-aware brand resolution for white-label support.
  *
- * Instead of hardcoding `clodo.dev` URLs and "Visibility Cockpit" strings
+ * Instead of hardcoding `clodo.dev` URLs and "Visibility Engine" strings
  * across 30+ files, all brand references resolve through this module.
  * It reads from the tenant's customer config `branding` section with
  * sensible platform defaults.
@@ -9,7 +9,7 @@
  * Usage:
  *   import { resolveBrand } from '../config/brand.mjs';
  *   const brand = resolveBrand(env, tenant);
- *   // brand.productName → 'Visibility Cockpit'
+ *   // brand.productName → 'Visibility Engine'
  *   // brand.supportEmail → 'support@clodo.dev'
  *   // brand.docsUrl      → 'https://docs.clodo.dev'
  *
@@ -19,7 +19,7 @@
 // ── Platform Defaults ───────────────────────────────────────────────────
 
 const PLATFORM_DEFAULTS = Object.freeze({
-  productName:     'Visibility Cockpit',
+  productName:     'Visibility Engine',
   tagline:         'SEO intelligence, on autopilot.',
   logoGlyph:       '◉',
   logoUrl:         '',
@@ -38,7 +38,7 @@ const PLATFORM_DEFAULTS = Object.freeze({
   socialUrl:       'https://x.com/AskClodo',
   
   // Email identity
-  emailFromName:   'Visibility Cockpit',
+  emailFromName:   'AXEO',
   emailFromAddr:   'product@clodo.dev',
   emailReplyTo:    'product@clodo.dev',
   emailHeaderGradient: 'linear-gradient(135deg, #667eea, #764ba2)',

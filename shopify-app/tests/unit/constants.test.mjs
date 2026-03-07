@@ -94,9 +94,9 @@ describe('planPricingSummary', () => {
 
   it('includes prices', () => {
     const summary = planPricingSummary();
-    expect(summary).toContain('$29');
-    expect(summary).toContain('$79');
-    expect(summary).toContain('$149');
+    expect(summary).toContain('$9');
+    expect(summary).toContain('$24');
+    expect(summary).toContain('$49');
   });
 
   it('uses "and" before the last plan', () => {

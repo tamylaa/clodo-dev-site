@@ -27,6 +27,7 @@ import { resolveBrand } from '../config/brand.mjs';
 import { GSC_API } from '../config/api-constants.mjs';
 import { listShares } from '../sharing/share-token-manager.mjs';
 import { buildShareMetadataMap } from '../sharing/share-metadata.mjs';
+import { checkRateLimit } from './middleware.mjs';
 
 // ─── AI Enrichment Helpers ───────────────────────────────────────────────────
 
@@ -159,9 +160,9 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       // Check for remember-me cookie → show lightweight welcome-back page
       const rememberedEmail = getRememberedEmail(request);
       if (rememberedEmail) {
-        logJourneyEvent(env, rememberedEmail, JOURNEY_EVENTS.WELCOME_BACK_VIEWED, { page: '/my' }).catch(() => {});
+        logJourneyEvent(env, rememberedEmail, JOURNEY_EVENTS.WELCOME_BACK_VIEWED, { page: '/my' }).catch(() => {}); /* silent: telemetry */
       } else {
-        logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.AUTH_GATE_VIEWED, { page: '/my' }).catch(() => {});
+        logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.AUTH_GATE_VIEWED, { page: '/my' }).catch(() => {}); /* silent: telemetry */
       }
       return serveAuthGatePage(request, { rememberedEmail });
     }
@@ -182,10 +183,21 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     const days = parseInt(url.searchParams.get('days') || '90', 10);
     const forceRefresh = url.searchParams.get('refresh') === '1';
 
+    // Rate-limit force-refresh to prevent GSC API quota exhaustion (5/hour per user)
+    if (forceRefresh) {
+      const rl = await checkRateLimit(env, `cockpit-refresh:${sessionUser.email}`, 5, 3600);
+      if (!rl.allowed) {
+        return new Response(`<html><body><h2>Rate Limited</h2><p>Too many refresh requests. Try again in ${rl.retryAfter} seconds.</p></body></html>`, {
+          status: 429,
+          headers: { 'Content-Type': 'text/html', 'Retry-After': String(rl.retryAfter) }
+        });
+      }
+    }
+
     const [tokenResult, settingsResult, cacheResult] = await Promise.allSettled([
-      oauth.getAccessToken('gsc').catch(() => null),
-      env.KV_ANALYTICS.get(`user-settings:${tenant.siteId}:${sessionUser.email}`, 'json').catch(() => null),
-      forceRefresh ? Promise.resolve(null) : env.KV_ANALYTICS.get(`${userKvPrefix}:latest-consolidated`, 'json').catch(() => null),
+      oauth.getAccessToken('gsc'),
+      env.KV_ANALYTICS.get(`user-settings:${tenant.siteId}:${sessionUser.email}`, 'json'),
+      forceRefresh ? Promise.resolve(null) : env.KV_ANALYTICS.get(`${userKvPrefix}:latest-consolidated`, 'json'),
     ]);
 
     let accessToken = tokenResult.status === 'fulfilled' ? tokenResult.value : null;
@@ -220,7 +232,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         return Response.redirect(cleanUrl.toString(), 302);
       } else {
         console.warn(`[UserCockpit] Token still null after post-OAuth retries for ${sessionUser.email}`);
-        logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.KV_RETRY_FAILED, { page: '/my', detail: 'gsc' }).catch(() => {});
+        logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.KV_RETRY_FAILED, { page: '/my', detail: 'gsc' }).catch(() => {}); /* silent: telemetry */
       }
     }
 
@@ -247,7 +259,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         siteUrl = cachedEntry.siteUrl || siteUrl;
         usedCacheFastPath = true;
         console.log(`[UserCockpit] ✓ Cache fast-path (${Math.round(ageMs / 60000)}m old) for ${sessionUser.email}`);
-        logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.COCKPIT_CACHE_HIT, { page: '/my', detail: 'fast-path' }).catch(() => {});
+        logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.COCKPIT_CACHE_HIT, { page: '/my', detail: 'fast-path' }).catch(() => {}); /* silent: telemetry */
       }
     }
 
@@ -261,7 +273,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.AUTH_GATE_VIEWED, {
         page: '/my',
         detail: 'no_data_source',
-      }).catch(() => {});
+      }).catch(() => {}); /* silent: telemetry */
       return serveAuthGatePage(request);
     }
 
@@ -332,14 +344,14 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
             userMessage = 'Google Search Console denied access for your account. Make sure your Google account has at least one verified site in Search Console, and that you granted the required permissions during sign-in.';
           } else {
             userMessage = 'Your Google session has expired or permissions have changed. Please reconnect your account to continue.';
-            logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.TOKEN_EXPIRED, { page: '/my', detail: reason || `HTTP ${statusCode}` }).catch(() => {});
+            logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.TOKEN_EXPIRED, { page: '/my', detail: reason || `HTTP ${statusCode}` }).catch(() => {}); /* silent: telemetry */
           }
           return serveAuthGatePage(request, {
             errorMessage: userMessage,
             reconnectUrl
           });
         }
-        logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_FETCH_FAILED, { page: '/my', error: `Sites API HTTP ${statusCode}` }).catch(() => {});
+        logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_FETCH_FAILED, { page: '/my', error: `Sites API HTTP ${statusCode}` }).catch(() => {}); /* silent: telemetry */
         return serveAuthGatePage(request, {
           errorMessage: 'Unable to reach Google Search Console right now. Please try again in a moment or reconnect.',
           reconnectUrl: `${workerUrl}/api/oauth/google/initiate?provider=gsc&returnUrl=${encodeURIComponent(url.pathname)}`
@@ -352,7 +364,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       );
 
       if (sites.length === 0) {
-        logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_NO_SITES, { page: '/my' }).catch(() => {});
+        logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_NO_SITES, { page: '/my' }).catch(() => {}); /* silent: telemetry */
         return serveAuthGatePage(request, {
           errorMessage: 'No verified sites found in your Google Search Console. You need to add and verify at least one site at search.google.com/search-console before connecting.',
           reconnectUrl: `${workerUrl}/api/oauth/google/initiate?provider=gsc&returnUrl=${encodeURIComponent(url.pathname)}`
@@ -360,7 +372,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       }
 
       if (sites.length > 1) {
-        logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.SITE_PICKER_SHOWN, { page: '/my', detail: `${sites.length}_sites` }).catch(() => {});
+        logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.SITE_PICKER_SHOWN, { page: '/my', detail: `${sites.length}_sites` }).catch(() => {}); /* silent: telemetry */
         return serveSitePickerPage(request, env, sites, brand);
       }
 
@@ -373,14 +385,14 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         const statusCode = validateResp.status;
         console.warn(`[UserCockpit] Site validation failed for ${siteUrl}: ${statusCode}`);
         if (statusCode === 401 || statusCode === 403) {
-          logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.TOKEN_EXPIRED, { page: '/my', detail: `validate_${statusCode}` }).catch(() => {});
+          logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.TOKEN_EXPIRED, { page: '/my', detail: `validate_${statusCode}` }).catch(() => {}); /* silent: telemetry */
           return serveAuthGatePage(request, {
             errorMessage: 'Your Google session has expired or permissions have changed. Please reconnect to continue viewing your data.',
             reconnectUrl: `${workerUrl}/api/oauth/google/initiate?provider=gsc&returnUrl=${encodeURIComponent(url.pathname + url.search)}`
           });
         }
         if (statusCode === 404) {
-          logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_FETCH_FAILED, { page: '/my', error: `site_not_found:${siteUrl}` }).catch(() => {});
+          logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_FETCH_FAILED, { page: '/my', error: `site_not_found:${siteUrl}` }).catch(() => {}); /* silent: telemetry */
           return serveAuthGatePage(request, {
             errorMessage: `The site "${siteUrl}" was not found in your Google Search Console. It may have been removed. Please reconnect to select a different site.`,
             reconnectUrl: `${workerUrl}/api/oauth/google/initiate?provider=gsc&returnUrl=${encodeURIComponent('/my')}`
@@ -406,7 +418,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
             consolidatedData.cachedAt = cached.cachedAt;
             if (cached.siteUrl) siteUrl = cached.siteUrl;
             console.log(`[UserCockpit] ✓ Cache hit (${Math.round(ageMs / 60000)}m old) for ${sessionUser.email}`);
-            logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.COCKPIT_CACHE_HIT, { page: '/my', detail: 'step3' }).catch(() => {});
+            logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.COCKPIT_CACHE_HIT, { page: '/my', detail: 'step3' }).catch(() => {}); /* silent: telemetry */
           }
         }
       } catch (cacheErr) {
@@ -415,7 +427,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     }
 
     if (!consolidatedData) {
-    logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.COCKPIT_CACHE_MISS, { page: '/my' }).catch(() => {});
+    logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.COCKPIT_CACHE_MISS, { page: '/my' }).catch(() => {}); /* silent: telemetry */
 
     // ── 3b. Determine data-fetch strategy (GSC vs multi-source) ───
     if (hasGsc && siteUrl) {
@@ -424,7 +436,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       if (isFirstLoad && ctx && ctx.waitUntil) {
         // Kick off background GSC fetch so cockpit-data API can serve it
         const siteDomain = siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
-        logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.LOADING_PAGE_SHOWN, { page: '/my', detail: siteDomain }).catch(() => {});
+        logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.LOADING_PAGE_SHOWN, { page: '/my', detail: siteDomain }).catch(() => {}); /* silent: telemetry */
         ctx.waitUntil((async () => {
           try {
             const { fetchGSCData } = await import('./gsc-fetcher.mjs');
@@ -437,14 +449,14 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
             console.log(`[UserCockpit] ✓ Background GSC fetch complete for ${sessionUser.email}`);
             // Log data-ready event from inside waitUntil — this fires after the loading
             // page is already shown, giving admin visibility into when data first arrived.
-            logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_DATA_READY, { page: '/my', detail: siteUrl }).catch(() => {});
+            logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_DATA_READY, { page: '/my', detail: siteUrl }).catch(() => {}); /* silent: telemetry */
           } catch (bgErr) {
             console.warn('[UserCockpit] Background GSC fetch failed:', bgErr.message);
             const isTimeout = bgErr.message?.includes('timeout') || bgErr.message?.includes('abort') || bgErr.name === 'AbortError';
             if (isTimeout) {
-              logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_TIMEOUT, { page: '/my', error: bgErr.message }).catch(() => {});
+              logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_TIMEOUT, { page: '/my', error: bgErr.message }).catch(() => {}); /* silent: telemetry */
             } else {
-              logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_FETCH_FAILED, { page: '/my', error: bgErr.message }).catch(() => {});
+              logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_FETCH_FAILED, { page: '/my', error: bgErr.message }).catch(() => {}); /* silent: telemetry */
             }
           }
         })());
@@ -457,7 +469,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       // Log background fetch completion (also fired by the background path inside ctx.waitUntil)
       if (consolidatedData) {
         const siteDomainSync = siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
-        logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_DATA_READY, { page: '/my', detail: siteDomainSync }).catch(() => {});
+        logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_DATA_READY, { page: '/my', detail: siteDomainSync }).catch(() => {}); /* silent: telemetry */
       }
     } else {
       // ── Non-GSC multi-source fetch ─────────────────────────────
@@ -597,7 +609,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       const aiStatus = v(cachedAiStatus);
       aiAnalysisCompleted = aiStatus?.completed === true;
       if (aiResult) {
-        logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.AI_RESULT_VIEWED, { page: '/my' }).catch(() => {});
+        logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.AI_RESULT_VIEWED, { page: '/my' }).catch(() => {}); /* silent: telemetry */
       }
     } catch (loadErr) {
       console.warn('[UserCockpit] Failed to load cached AI data:', loadErr.message);
@@ -804,7 +816,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
           || '';
         firstRunBanner = buildFirstRunBanner(headline, brand.productName);
         // Mark as seen (non-blocking)
-        env.KV_ANALYTICS.put(firstRunKey, '1', { expirationTtl: TTL.OAUTH_TOKEN }).catch(() => {});
+        env.KV_ANALYTICS.put(firstRunKey, '1', { expirationTtl: TTL.OAUTH_TOKEN }).catch(() => {}); /* silent: non-critical UX flag */
       }
     } catch { /* fail-open — skip banner */ }
 
@@ -984,7 +996,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.COCKPIT_LOADED, {
       page: '/my',
       detail: consolidatedData ? 'cache_hit' : 'fresh_fetch',
-    }).catch(() => {});
+    }).catch(() => {}); /* silent: telemetry */
 
     // On cache miss or refresh, precompute insights in background for next request
     if (!precomputed && ctx?.waitUntil) {
@@ -999,7 +1011,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
 
   } catch (error) {
     console.error('[UserCockpit] Error:', error);
-    logJourneyEvent(env, 'unknown', JOURNEY_EVENTS.COCKPIT_ERROR, { page: '/my', error: error?.message || 'unknown' }).catch(() => {});
+    logJourneyEvent(env, 'unknown', JOURNEY_EVENTS.COCKPIT_ERROR, { page: '/my', error: error?.message || 'unknown' }).catch(() => {}); /* silent: telemetry */
     return serveAuthGatePage(request, { errorMessage: 'Something went wrong. Please try again.' });
   }
 }

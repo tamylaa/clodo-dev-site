@@ -54,7 +54,7 @@ describe('customerConfigDefaults', () => {
   });
 
   it('has branding defaults', () => {
-    expect(customerConfigDefaults.branding.productName).toBe('Visibility Cockpit');
+    expect(customerConfigDefaults.branding.productName).toBe('Visibility Engine');
     expect(customerConfigDefaults.branding.primaryColor).toMatch(/^#[0-9a-fA-F]{6}$/);
     expect(customerConfigDefaults.branding.theme).toBe('light');
   });
@@ -159,7 +159,7 @@ describe('deepMerge', () => {
 describe('mergeWithDefaults', () => {
   it('returns defaults when given empty object', () => {
     const result = mergeWithDefaults({});
-    expect(result.branding.productName).toBe('Visibility Cockpit');
+    expect(result.branding.productName).toBe('Visibility Engine');
     expect(result.pipeline.retentionDays).toBe(90);
     expect(result.thresholds.minImpressions).toBe(100);
   });

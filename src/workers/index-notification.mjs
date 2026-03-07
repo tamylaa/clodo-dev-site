@@ -146,7 +146,7 @@ app.onError(async (err, c) => {
     severity: ErrorSeverity.HIGH,
     requestId,
     metadata: { url: c.req.url, method: c.req.method },
-  }).catch(() => {}); // Never let error logging break the response
+  }).catch(() => {}); /* silent: error capture must never break the HTTP response */
   return c.json({ error: 'Internal server error', requestId }, 500);
 });
 
@@ -184,7 +184,7 @@ app.get('/og-image.png', (c) => {
   <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0c0f17"/><stop offset="100%" stop-color="#1a1f2e"/></linearGradient></defs>
   <rect width="1200" height="630" fill="url(#bg)"/>
   <circle cx="100" cy="100" r="30" fill="#3b82f6" opacity="0.8"/>
-  <text x="145" y="112" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="28" font-weight="700" fill="#e8ecf4">Visibility Cockpit</text>
+  <text x="145" y="112" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="28" font-weight="700" fill="#e8ecf4">Visibility Engine</text>
   <text x="100" y="240" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="52" font-weight="700" fill="#e8ecf4">Know what changed.</text>
   <text x="100" y="300" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="52" font-weight="700" fill="#e8ecf4">Why it matters.</text>
   <text x="100" y="360" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="52" font-weight="700" fill="#3b82f6">What to do next.</text>
@@ -206,9 +206,11 @@ app.post('/api/client-error', async (c) => {
   try {
     const body = await c.req.json();
     console.error('[ClientError]', JSON.stringify({ msg: body.msg, src: body.src, line: body.line, col: body.col, ts: body.ts }));
-    if (c.env?.KV_ANALYTICS) {
+    // Use KV_CACHE for ephemeral client-error beacons (isolated from analytics data)
+    const errorKv = c.env?.KV_CACHE || c.env?.KV_ANALYTICS;
+    if (errorKv) {
       const key = `client-error:${Date.now()}`;
-      await c.env.KV_ANALYTICS.put(key, JSON.stringify(body), { expirationTtl: 86400 * 7 });
+      await errorKv.put(key, JSON.stringify(body), { expirationTtl: 86400 * 7 });
     }
   } catch { /* swallow */ }
   return c.json({ ok: true });
@@ -287,7 +289,7 @@ app.post('/my/settings', async (c) => {
 // Logout — destroy session only, keep remember cookie so user sees "Welcome back"
 app.get('/my/logout', async (c) => {
   const clearCookie = await destroySession(c.req.raw, c.env);
-  logJourneyEvent(c.env, 'session', JOURNEY_EVENTS.SESSION_DESTROYED, { page: '/my/logout' }).catch(() => {});
+  logJourneyEvent(c.env, 'session', JOURNEY_EVENTS.SESSION_DESTROYED, { page: '/my/logout' }).catch(() => {}); /* silent: telemetry */
   return new Response(null, {
     status: 302,
     headers: new Headers([
@@ -308,7 +310,7 @@ app.post('/my/quick-login', async (c) => {
   const tokenKey = `user:${email}:oauth:gsc:tokens`;
   const tokens = await c.env.KV_ANALYTICS.get(tokenKey);
   if (!tokens) {
-    logJourneyEvent(c.env, email, JOURNEY_EVENTS.QUICK_LOGIN_FAILED, { detail: 'tokens_expired' }).catch(() => {});
+    logJourneyEvent(c.env, email, JOURNEY_EVENTS.QUICK_LOGIN_FAILED, { detail: 'tokens_expired' }).catch(() => {}); /* silent: telemetry */
     return new Response(null, {
       status: 302,
       headers: new Headers([
@@ -319,7 +321,7 @@ app.post('/my/quick-login', async (c) => {
     });
   }
   const session = await createSession(c.env, email, c.req.raw);
-  logJourneyEvent(c.env, email, JOURNEY_EVENTS.QUICK_LOGIN, { page: '/my/quick-login' }).catch(() => {});
+  logJourneyEvent(c.env, email, JOURNEY_EVENTS.QUICK_LOGIN, { page: '/my/quick-login' }).catch(() => {}); /* silent: telemetry */
   return new Response(JSON.stringify({ success: true }), {
     status: 200,
     headers: new Headers([
@@ -333,7 +335,7 @@ app.post('/my/quick-login', async (c) => {
 // Forget — clear remember cookie entirely (user clicked "Not you?")
 app.get('/my/forget', async (c) => {
   const forgotEmail = getRememberedEmail(c.req.raw);
-  if (forgotEmail) logJourneyEvent(c.env, forgotEmail, JOURNEY_EVENTS.FORGET_ME, { page: '/my/forget' }).catch(() => {});
+  if (forgotEmail) logJourneyEvent(c.env, forgotEmail, JOURNEY_EVENTS.FORGET_ME, { page: '/my/forget' }).catch(() => {}); /* silent: telemetry */
   return new Response(null, {
     status: 302,
     headers: new Headers([
@@ -558,6 +560,137 @@ app.all('/api/feedback/*', async (c) => {
 // Data management & admin routes
 app.all('/api/data-*', async (c) => {
   return handleDataManagementRoutes(c.req.raw, c.env, verifyAdminToken, c.get('tenant'));
+});
+
+// ── Platform Event Bus endpoint (/platform/events) ──────────────────────
+// Receives events from Shopify app (and future nodes) via service binding.
+app.post('/platform/events', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — service binding or admin required', 403, c.req.raw);
+  }
+  try {
+    const body = await c.req.json();
+    const { emitPlatformEvent } = await import('../platform/event-bus.mjs');
+    const result = await emitPlatformEvent(
+      c.env,
+      body.event,
+      body.data || {},
+      body.identity || {}
+    );
+    return c.json({ ok: true, ...result });
+  } catch (e) {
+    console.error('[Platform Events] Error:', e.message);
+    return c.json({ ok: false, error: e.message }, 500);
+  }
+});
+
+// ── Platform Event Journal (/platform/events/journal) ────────────────────
+// Admin/internal-only: read the event stream for debugging or consumption.
+app.get('/platform/events/journal', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — service binding or admin required', 403, c.req.raw);
+  }
+  const { getEventJournal } = await import('../platform/event-bus.mjs');
+  const url = new URL(c.req.url);
+  const result = await getEventJournal(c.env, {
+    limit: parseInt(url.searchParams.get('limit') || '50'),
+    afterId: url.searchParams.get('afterId') || undefined,
+    source: url.searchParams.get('source') || undefined,
+    plgStage: url.searchParams.get('plgStage') || undefined,
+  });
+  return c.json({ ok: true, ...result });
+});
+
+// ── Lead Profile (/platform/lead) ────────────────────────────────────────
+app.get('/platform/lead', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — service binding or admin required', 403, c.req.raw);
+  }
+  const { getLeadProfile } = await import('../platform/event-bus.mjs');
+  const url = new URL(c.req.url);
+  const identity = {
+    email: url.searchParams.get('email') || undefined,
+    shop: url.searchParams.get('shop') || undefined,
+  };
+  const profile = await getLeadProfile(c.env, identity);
+  return c.json({ ok: true, profile });
+});
+
+// ── Identity Resolution (/platform/identity) ────────────────────────────
+app.post('/platform/identity/link', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — service binding or admin required', 403, c.req.raw);
+  }
+  const body = await c.req.json();
+  const { linkIdentity } = await import('../platform/event-bus.mjs');
+  await linkIdentity(c.env, body.email, body.shop, body.source || 'manual');
+  return c.json({ ok: true });
+});
+
+app.get('/platform/identity/resolve', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — service binding or admin required', 403, c.req.raw);
+  }
+  const { resolveShopToEmail, resolveEmailToShops } = await import('../platform/event-bus.mjs');
+  const url = new URL(c.req.url);
+  const shop = url.searchParams.get('shop');
+  const email = url.searchParams.get('email');
+  const result = {};
+  if (shop) result.email = await resolveShopToEmail(c.env, shop);
+  if (email) result.shops = await resolveEmailToShops(c.env, email);
+  return c.json({ ok: true, ...result });
+});
+
+// ── Platform Health (/platform/health) ───────────────────────────────────
+// Admin-only: event bus forwarding success rates, persistence stats, identity links.
+app.get('/platform/health', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — admin access required', 403, c.req.raw);
+  }
+  const { getHealthStats } = await import('../platform/event-bus.mjs');
+  const stats = await getHealthStats(c.env);
+  return c.json({ ok: true, eventBus: stats });
+});
+
+// ── Platform DLQ (/platform/dlq) ─────────────────────────────────────────
+// Admin-only: list and replay failed marketing event forwarding.
+app.get('/platform/dlq', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — admin access required', 403, c.req.raw);
+  }
+  const listed = await c.env.KV_ANALYTICS.list({ prefix: 'dlq:marketing:', limit: 100 });
+  const items = [];
+  for (const key of listed.keys) {
+    const raw = await c.env.KV_ANALYTICS.get(key.name);
+    if (raw) items.push({ key: key.name, event: JSON.parse(raw) });
+  }
+  return c.json({ ok: true, count: items.length, items });
+});
+
+app.post('/platform/dlq/replay', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — admin access required', 403, c.req.raw);
+  }
+  const listed = await c.env.KV_ANALYTICS.list({ prefix: 'dlq:marketing:', limit: 100 });
+  let replayed = 0, failed = 0;
+  for (const key of listed.keys) {
+    const raw = await c.env.KV_ANALYTICS.get(key.name);
+    if (!raw) continue;
+    try {
+      const resp = await c.env.MARKETING.fetch(
+        new Request('https://internal/events', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'cf-worker': 'visibility-analytics' },
+          body: raw,
+        })
+      );
+      if (resp.ok) {
+        await c.env.KV_ANALYTICS.delete(key.name);
+        replayed++;
+      } else { failed++; }
+    } catch { failed++; }
+  }
+  return c.json({ ok: true, replayed, failed, remaining: listed.keys.length - replayed });
 });
 
 // Health status endpoint

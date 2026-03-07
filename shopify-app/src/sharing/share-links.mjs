@@ -111,29 +111,33 @@ export function renderSharePage(shareData) {
 
 function renderHealthScoreShare(data, shopName, date) {
   const { score = 0, grade = 'F', productCount = 0 } = data;
-  const gradeColor = score >= 80 ? '#16A34A' : score >= 60 ? '#EAB308' : score >= 40 ? '#EA580C' : '#EF4444';
+  const safeScore = Number(score) || 0;
+  const safeGrade = escHtml(String(grade).slice(0, 2));
+  const safeProductCount = Number(productCount) || 0;
+  const gradeColor = safeScore >= 80 ? '#16A34A' : safeScore >= 60 ? '#EAB308' : safeScore >= 40 ? '#EA580C' : '#EF4444';
 
   return `
     <div style="text-align:center;margin-bottom:2rem">
       <div style="display:inline-block;width:160px;height:160px;border-radius:50%;border:8px solid ${gradeColor};
         display:flex;align-items:center;justify-content:center;flex-direction:column;margin:0 auto">
-        <div style="font-size:56px;font-weight:800;color:#0F172A">${score}</div>
+        <div style="font-size:56px;font-weight:800;color:#0F172A">${safeScore}</div>
         <div style="font-size:14px;color:#64748B">out of 100</div>
       </div>
       <div style="margin-top:12px;display:inline-block;padding:4px 16px;background:${gradeColor};color:white;
-        border-radius:8px;font-weight:700;font-size:20px">Grade ${grade}</div>
+        border-radius:8px;font-weight:700;font-size:20px">Grade ${safeGrade}</div>
     </div>
     <h2 style="text-align:center;color:#0F172A;margin:1rem 0">${escHtml(shopName)}'s SEO Health Score</h2>
-    <p style="text-align:center;color:#64748B">${productCount} products analyzed · ${date}</p>
+    <p style="text-align:center;color:#64748B">${safeProductCount} products analyzed · ${escHtml(date)}</p>
   `;
 }
 
 function renderImprovementShare(data, shopName, date) {
-  const { improvements = 0, regressions = 0 } = data;
+  const improvements = Number(data.improvements) || 0;
+  const regressions = Number(data.regressions) || 0;
   const net = improvements - regressions;
   return `
     <h2 style="text-align:center;color:#0F172A">SEO Improvements by ${escHtml(shopName)}</h2>
-    <p style="text-align:center;color:#64748B">Report generated ${date}</p>
+    <p style="text-align:center;color:#64748B">Report generated ${escHtml(date)}</p>
     <div style="display:flex;gap:1rem;justify-content:center;margin:2rem 0">
       <div style="background:#F0FDF4;padding:1.5rem 2rem;border-radius:12px;text-align:center">
         <div style="font-size:32px;font-weight:700;color:#16A34A">${improvements}</div>
@@ -152,19 +156,22 @@ function renderImprovementShare(data, shopName, date) {
 }
 
 function renderAIVisibilityShare(data, shopName, date) {
-  const { overallScore = 0, dimensions = {} } = data;
-  const dimList = Object.entries(dimensions).map(([key, val]) => `
+  const overallScore = Number(data.overallScore) || 0;
+  const dimensions = (data.dimensions && typeof data.dimensions === 'object') ? data.dimensions : {};
+  const dimList = Object.entries(dimensions).slice(0, 20).map(([key, val]) => {
+    const dimScore = Number(val?.score) || 0;
+    return `
     <div style="display:flex;justify-content:space-between;padding:0.75rem 0;border-bottom:1px solid #E2E8F0">
-      <span style="color:#334155">${formatDimensionName(key)}</span>
-      <span style="font-weight:600;color:${val.score >= 70 ? '#16A34A' : val.score >= 40 ? '#EAB308' : '#EF4444'}">${val.score}/100</span>
-    </div>
-  `).join('');
+      <span style="color:#334155">${escHtml(formatDimensionName(key))}</span>
+      <span style="font-weight:600;color:${dimScore >= 70 ? '#16A34A' : dimScore >= 40 ? '#EAB308' : '#EF4444'}">${dimScore}/100</span>
+    </div>`;
+  }).join('');
 
   return `
     <h2 style="text-align:center;color:#0F172A">${escHtml(shopName)}'s AI Visibility Score</h2>
     <p style="text-align:center;color:#64748B">How this store appears to AI systems</p>
     <div style="text-align:center;margin:2rem 0">
-      <div style="font-size:72px;font-weight:800;color:#2563EB">${overallScore}</div>
+      <div style="font-size:72px;font-weight:800;color:#2563EB">${escHtml(String(overallScore))}</div>
       <div style="color:#64748B">out of 100</div>
     </div>
     <div style="max-width:400px;margin:0 auto">${dimList}</div>
@@ -186,8 +193,8 @@ function wrapSharePage(content, shopName) {
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>${escHtml(shopName)} SEO Report — SHOPIFI SEO</title>
-  <meta name="description" content="SEO report for ${escHtml(shopName)} powered by SHOPIFI SEO"/>
+  <title>${escHtml(shopName)} SEO Report — AXEO</title>
+  <meta name="description" content="SEO report for ${escHtml(shopName)} powered by AXEO"/>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { font-family: system-ui, -apple-system, sans-serif; background: #F8FAFC; color: #0F172A; }
@@ -207,9 +214,9 @@ function wrapSharePage(content, shopName) {
     <div class="cta">
       <h3>Want this for your store?</h3>
       <p>Get AI-powered SEO analysis, automated improvements, and weekly progress reports.</p>
-      <a href="https://apps.shopify.com/shopifi-seo">Install SHOPIFI SEO Free</a>
+      <a href="https://apps.shopify.com/axeo">Install AXEO Free</a>
     </div>
-    <div class="brand">Powered by SHOPIFI SEO · shopify-seo.clodo.dev</div>
+    <div class="brand">Powered by AXEO · shopify-seo.clodo.dev</div>
   </div>
 </body>
 </html>`;
@@ -221,10 +228,20 @@ function wrapSharePage(content, shopName) {
  * Create a share link.
  * POST /shopify/api/share { type, data }
  */
+const VALID_SHARE_TYPES = ['healthScore', 'improvement', 'aiVisibility'];
+const MAX_SHARE_DATA_SIZE = 50_000; // 50 KB limit on share data
+
 export async function handleCreateShare(shop, body, env) {
   const { type, data } = body || {};
   if (!type) {
     return new Response(JSON.stringify({ error: 'type is required' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+  }
+  if (!VALID_SHARE_TYPES.includes(type)) {
+    return new Response(JSON.stringify({ error: `Invalid type. Must be one of: ${VALID_SHARE_TYPES.join(', ')}` }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+  }
+  const serialized = JSON.stringify(data || {});
+  if (serialized.length > MAX_SHARE_DATA_SIZE) {
+    return new Response(JSON.stringify({ error: 'Share data too large' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
   }
   const result = await createShareLink(shop, type, data || {}, env);
   return new Response(JSON.stringify(result), { headers: { 'Content-Type': 'application/json' } });
@@ -256,12 +273,9 @@ export async function handleViewShare(shareId, env) {
 /* ─── Helpers ─────────────────────────────────────────────── */
 
 function generateShareId() {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-  let id = '';
-  for (let i = 0; i < 16; i++) {
-    id += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return id;
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, b => b.toString(36).padStart(2, '0')).join('').slice(0, 24);
 }
 
 function formatDimensionName(key) {

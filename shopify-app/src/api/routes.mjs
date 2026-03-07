@@ -32,8 +32,10 @@ import { getOnboardingState, advanceOnboarding, skipOnboardingStep, resetOnboard
 import { handleOAuthStatus, handleOAuthInitiate, handleOAuthDisconnect, handleOAuthCallback } from '../oauth/shopify-oauth-client.mjs';
 import {
   KV_TTL, SEO, SCORING, PRODUCT_SCORE, PAGINATION, UI,
-  requireAppUrl,
+  requireAppUrl, DEFAULT_API_VERSION, SHOPIFY_API, GSC,
+  CONTENT_AUDIT, EXTRACTION,
 } from '../config/constants.mjs';
+import { SB_HEADERS } from '../../../shared/contracts.mjs';
 
 /**
  * Route dispatcher for /shopify/api/* requests.
@@ -57,6 +59,7 @@ function matchRoute(method, path) {
     if (path === '/improvements') return requireFeature('improvementRecords', getImprovements);
     if (path === '/products')     return getProducts;
     if (path === '/patterns')     return requireFeature('patternDetection', getPatterns);
+    if (path === '/broken-links') return requireFeature('brokenLinkDetection', getBrokenLinks);
     if (path === '/settings')     return getSettings;
     if (path === '/changes')      return getChanges;
     if (path === '/status')       return getStatus;
@@ -76,11 +79,6 @@ function matchRoute(method, path) {
     if (path === '/pagespeed')         return getCachedPageSpeed;
     if (path === '/pagespeed/history') return getPageSpeedHistory;
     // AI engine pre-flight check
-    if (path === '/ai/status')         return getAiStatus;
-    // Cached results from previous runs
-    if (path === '/content-audit')     return requireFeature('contentAudit', getCachedContentAudit);
-    if (path === '/pagespeed')         return getCachedPageSpeed;
-    if (path === '/pagespeed/history') return getPageSpeedHistory;
     if (path === '/ai/status')         return getAiStatus;
 
     // ── New Phase 1-3 routes ─────────────────────────
@@ -297,9 +295,17 @@ async function getPatterns(request, env, ctx, auth) {
   return jsonResponse({ patterns: safeJson(raw, []) });
 }
 
+/* ─── Broken Links ────────────────────────────────────────── */
+
+async function getBrokenLinks(request, env, ctx, auth) {
+  const raw = await env.KV_SHOP_DATA.get(shopKey(auth.shop, 'broken-links'));
+  return jsonResponse(safeJson(raw, { links: [], timestamp: null }));
+}
+
 /* ─── Settings ────────────────────────────────────────────── */
 
-const DEFAULT_SETTINGS = {
+/** Module-level default settings — used by getSettings, postSettings, postConnectGsc, handleGscCallback. */
+const DEFAULT_SETTINGS = Object.freeze({
   extractionFrequency: 'daily',      // daily | weekly
   notificationsEnabled: true,
   emailReports: false,
@@ -307,7 +313,9 @@ const DEFAULT_SETTINGS = {
   gscConnected: false,
   gscProperty: '',
   autoAnalysis: true,
-};
+  autoOptimizeNewProducts: true,
+  weeklyDigestOptOut: false,
+});
 
 async function getSettings(request, env, ctx, auth) {
   const raw = await env.KV_SHOP_DATA.get(shopKey(auth.shop, 'settings'));
@@ -435,8 +443,13 @@ async function triggerExtraction(request, env, ctx, auth) {
  */
 async function refreshShopData(shop, session, env) {
   try {
-    const apiVersion = env.SHOPIFY_API_VERSION || '2024-01';
+    const apiVersion = env.SHOPIFY_API_VERSION || DEFAULT_API_VERSION;
     const token = session.accessToken;
+
+    if (!token) {
+      console.error(`[api] No access token for ${shop}, skipping extraction`);
+      return;
+    }
 
     // ── Load billing context for limit enforcement ──
     const billing = await loadBillingContext({ shop, session }, env);
@@ -492,9 +505,14 @@ async function refreshShopData(shop, session, env) {
         const analysisResp = await env.ANALYTICS_ENGINE.fetch(
           new Request('https://internal/api/analytics/analyze', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              [SB_HEADERS.SHOP_PLAN]: billing.planId,
+              [SB_HEADERS.SHOP_DOMAIN]: shop,
+            },
             body: JSON.stringify({
               shop,
+              planId: billing.planId,
               products: result.products.slice(0, 100),
               pages: result.pages,
               gscData: gscData || undefined,
@@ -518,6 +536,48 @@ async function refreshShopData(shop, session, env) {
     // Clear stale flag
     await env.KV_SHOP_DATA.delete(shopKey(shop, 'data-stale'));
 
+    // ── Step 4: Pattern Detection (Growth+ plans) ──
+    if (billing.features.patternDetection) {
+      try {
+        const { detectPatterns } = await import('../analytics/patterns.mjs');
+        const patterns = detectPatterns(result);
+        await env.KV_SHOP_DATA.put(
+          shopKey(shop, 'patterns'),
+          JSON.stringify(patterns),
+          { expirationTtl: KV_TTL.ANALYTICS_DATA }
+        );
+        if (patterns?.length > 0) {
+          const { emitShopifyEvent, SHOPIFY_EVENTS } = await import('../platform/events.mjs');
+          emitShopifyEvent(env, SHOPIFY_EVENTS.PATTERN_DETECTED, {
+            domain: shop, patternCount: patterns.length,
+          }, { shop, planId: billing.planId }).catch(() => {}); /* silent: platform event bus */
+        }
+      } catch (patErr) {
+        console.warn(`[api] Pattern detection skipped for ${shop}:`, patErr.message);
+      }
+    }
+
+    // ── Step 5: Broken Link Detection (Growth+ plans) ──
+    if (billing.features.brokenLinkDetection) {
+      try {
+        const { detectBrokenLinks } = await import('../analytics/broken-links.mjs');
+        const brokenLinks = detectBrokenLinks(result);
+        await env.KV_SHOP_DATA.put(
+          shopKey(shop, 'broken-links'),
+          JSON.stringify({ links: brokenLinks, timestamp: new Date().toISOString() }),
+          { expirationTtl: KV_TTL.ANALYTICS_DATA }
+        );
+        if (brokenLinks?.length > 0) {
+          const { emitShopifyEvent, SHOPIFY_EVENTS } = await import('../platform/events.mjs');
+          emitShopifyEvent(env, SHOPIFY_EVENTS.BROKEN_LINK_FOUND, {
+            domain: shop, brokenCount: brokenLinks.length,
+          }, { shop, planId: billing.planId }).catch(() => {}); /* silent: platform event bus */
+        }
+      } catch (blErr) {
+        console.warn(`[api] Broken link detection skipped for ${shop}:`, blErr.message);
+      }
+    }
+
     // Update extraction status
     await env.KV_SHOP_DATA.put(
       shopKey(shop, 'extraction-status'),
@@ -526,6 +586,26 @@ async function refreshShopData(shop, session, env) {
     );
 
     console.log(`[api] Data refresh complete for ${shop}: ${result.stats.totalProducts} products, ${result.stats.totalPages} pages`);
+
+    // ── Step 6: Emit platform event (non-blocking) ──
+    try {
+      const { emitShopifyEvent, SHOPIFY_EVENTS } = await import('../platform/events.mjs');
+
+      // Check if this is the first analysis ever
+      const prevData = await env.KV_SHOP_DATA.get(shopKey(shop, 'first-analysis-done'));
+      const eventType = prevData ? SHOPIFY_EVENTS.ANALYSIS_COMPLETED : SHOPIFY_EVENTS.FIRST_ANALYSIS;
+
+      emitShopifyEvent(env, eventType, {
+        totalProducts: result.stats.totalProducts,
+        totalPages: result.stats.totalPages,
+        healthScore: result.healthScore || null,
+        gscConnected: result.stats.gscConnected || false,
+      }, { shop, planId: billing.planId }).catch(() => {}); /* silent: platform event bus */
+
+      if (!prevData) {
+        await env.KV_SHOP_DATA.put(shopKey(shop, 'first-analysis-done'), '1', { expirationTtl: 365 * 86400 });
+      }
+    } catch {} // non-blocking
   } catch (err) {
     console.error(`[api] Data refresh failed for ${shop}:`, err.message);
     await env.KV_SHOP_DATA.put(
@@ -537,31 +617,60 @@ async function refreshShopData(shop, session, env) {
 }
 
 /**
- * Fetch a resource from Shopify Admin API with pagination.
- * Returns all items across pages.
+ * Fetch a resource from Shopify Admin API with pagination and rate-limit pacing.
+ * Returns all items across pages. Handles 429 retries with backoff.
  */
 async function fetchShopifyResource(shop, token, apiVersion, resource) {
   const items = [];
   let url = `https://${shop}/admin/api/${apiVersion}/${resource}.json?limit=250`;
+  let pageCount = 0;
+  const maxPages = 40; // safety cap: 40 * 250 = 10,000 items max
 
-  while (url) {
-    const resp = await fetch(url, {
-      headers: { 'X-Shopify-Access-Token': token },
-    });
+  while (url && pageCount < maxPages) {
+    let retries = 0;
+    let resp;
 
-    if (!resp.ok) {
-      console.error(`[api] Shopify ${resource} fetch failed: ${resp.status}`);
+    while (retries <= SHOPIFY_API.MAX_RETRIES) {
+      resp = await fetch(url, {
+        headers: { 'X-Shopify-Access-Token': token },
+      });
+
+      if (resp.status === 429) {
+        // Rate limited — back off and retry
+        const retryAfter = parseFloat(resp.headers.get('Retry-After') || '2');
+        const backoff = Math.max(retryAfter * 1000, SHOPIFY_API.RETRY_BACKOFF_MS * (retries + 1));
+        console.warn(`[api] Shopify rate limited on ${resource}, retry in ${backoff}ms`);
+        await new Promise(r => setTimeout(r, backoff));
+        retries++;
+        continue;
+      }
       break;
     }
 
-    const data = await resp.json();
-    const key = Object.keys(data)[0]; // 'products', 'pages', etc.
-    if (data[key]) items.push(...data[key]);
+    if (!resp || !resp.ok) {
+      console.error(`[api] Shopify ${resource} fetch failed: ${resp?.status || 'no response'}`);
+      break;
+    }
+
+    let data;
+    try {
+      data = await resp.json();
+    } catch (parseErr) {
+      console.error(`[api] Shopify ${resource} response not JSON: ${parseErr.message}`);
+      break;
+    }
+
+    const key = Object.keys(data).find(k => Array.isArray(data[k]));
+    if (key && data[key]) items.push(...data[key]);
 
     // Follow pagination via Link header
     const linkHeader = resp.headers.get('Link');
     const nextMatch = linkHeader?.match(/<([^>]+)>;\s*rel="next"/);
     url = nextMatch ? nextMatch[1] : null;
+    pageCount++;
+
+    // Pace requests to avoid rate limits
+    if (url) await new Promise(r => setTimeout(r, SHOPIFY_API.FETCH_DELAY_MS));
   }
 
   return items;
@@ -618,8 +727,9 @@ async function fetchGscPerformanceData(shop, gscTokens, env) {
   const settings = settingsRaw ? JSON.parse(settingsRaw) : {};
   const siteUrl = settings.gscProperty || `sc-domain:${shop.replace('.myshopify.com', '')}`;
 
-  // Query Search Analytics API — last 28 days
+  // Query Search Analytics API — last 28 days (minus 3-day GSC processing delay)
   const endDate = new Date();
+  endDate.setDate(endDate.getDate() - GSC.DATA_DELAY_DAYS);
   const startDate = new Date(endDate);
   startDate.setDate(startDate.getDate() - 28);
 
@@ -684,9 +794,15 @@ async function fetchGscPerformanceData(shop, gscTokens, env) {
     })),
     totalClicks: (searchData.rows || []).reduce((sum, r) => sum + r.clicks, 0),
     totalImpressions: (searchData.rows || []).reduce((sum, r) => sum + r.impressions, 0),
-    avgPosition: searchData.rows?.length > 0
-      ? (searchData.rows.reduce((sum, r) => sum + r.position, 0) / searchData.rows.length).toFixed(1)
-      : null,
+    // Use impression-weighted average position (more accurate than simple average)
+    avgPosition: (() => {
+      const rows = searchData.rows || [];
+      if (rows.length === 0) return null;
+      const totalImpr = rows.reduce((s, r) => s + r.impressions, 0);
+      if (totalImpr === 0) return null;
+      const weightedPos = rows.reduce((s, r) => s + r.position * r.impressions, 0);
+      return (weightedPos / totalImpr).toFixed(1);
+    })(),
     period: `${dateFormat(startDate)} to ${dateFormat(endDate)}`,
     ...trends,
     fetchedAt: new Date().toISOString(),
@@ -732,38 +848,46 @@ function computeGscTrends(rows) {
 function computeHealthScore(shopifyData, analytics) {
   if (!shopifyData) return { score: 0, grade: 'N/A', breakdown: {} };
 
-  let score = SCORING.BASELINE;
   const breakdown = {};
-
   const products = shopifyData.products || [];
   if (products.length === 0) return { score: 0, grade: 'N/A', breakdown };
 
-  // Title optimization
+  // Start at 0 and build up to 100
+  let score = 0;
+
+  // Title optimization (0-25 pts)
   const hasTitle = products.filter(p =>
     p.metafields_global_title_tag && p.metafields_global_title_tag.length >= SEO.MIN_TITLE_LENGTH
   ).length;
   breakdown.titles = Math.round((hasTitle / products.length) * SCORING.TITLE_WEIGHT);
-  score += breakdown.titles - (SCORING.TITLE_WEIGHT / 2);
+  score += breakdown.titles;
 
-  // Description optimization
+  // Description optimization (0-25 pts)
   const hasDesc = products.filter(p =>
     p.metafields_global_description_tag && p.metafields_global_description_tag.length >= SEO.MIN_DESCRIPTION_LENGTH
   ).length;
   breakdown.descriptions = Math.round((hasDesc / products.length) * SCORING.DESCRIPTION_WEIGHT);
-  score += breakdown.descriptions - (SCORING.DESCRIPTION_WEIGHT / 2);
+  score += breakdown.descriptions;
 
-  // Image alt text
+  // Image alt text (0-20 pts)
   const allImages = products.flatMap(p => p.images || []);
   const withAlt = allImages.filter(i => i.alt && i.alt.length > 0).length;
   breakdown.imageAlts = allImages.length > 0
     ? Math.round((withAlt / allImages.length) * SCORING.IMAGE_ALT_WEIGHT)
-    : SCORING.IMAGE_ALT_WEIGHT;
-  score += breakdown.imageAlts - SCORING.IMAGE_ALT_BASELINE_DEDUCT;
+    : SCORING.IMAGE_ALT_WEIGHT; // full marks if no images (not a problem)
+  score += breakdown.imageAlts;
 
-  // GSC data bonus
+  // Body content quality (0-15 pts)
+  const hasBody = products.filter(p =>
+    (p.body_html || '').length >= SEO.MIN_BODY_LENGTH
+  ).length;
+  breakdown.bodyContent = Math.round((hasBody / products.length) * 15);
+  score += breakdown.bodyContent;
+
+  // GSC data bonus (0-15 pts)
   if (analytics?.gscData) {
     breakdown.gscConnected = SCORING.GSC_BONUS;
-    score += Math.round(SCORING.GSC_BONUS * 0.53);
+    score += SCORING.GSC_BONUS;
   } else {
     breakdown.gscConnected = 0;
   }
@@ -779,7 +903,8 @@ function extractTopOpportunities(shopifyData, analytics) {
   if (!shopifyData?.products) return [];
   const opportunities = [];
 
-  for (const product of shopifyData.products.slice(0, PAGINATION.MAX_LIMIT)) {
+  // Scan ALL products, not just a limited set
+  for (const product of shopifyData.products) {
     if (!product.metafields_global_title_tag || product.metafields_global_title_tag.length < SEO.MIN_TITLE_LENGTH) {
       opportunities.push({
         type: 'missing-title',
@@ -852,22 +977,29 @@ function safeJson(raw, fallback = null) {
 
 /**
  * Make a request to the backend analytics engine via service binding.
+ * Includes shop plan context in X-Shop-Plan header for feature gating.
+ *
  * @param {object} env
  * @param {string} path - e.g. '/dashboard/crawl-content'
  * @param {object} [options]
  * @param {string} [options.method='POST']
  * @param {object} [options.body]
  * @param {object} [options.headers]
+ * @param {string} [options.planId] - merchant's subscription plan ID for feature gating
+ * @param {string} [options.shop] - merchant's shop domain for request context
  * @returns {Promise<object>} parsed JSON response
  */
 async function analyticsRequest(env, path, options = {}) {
   if (!env.ANALYTICS_ENGINE) {
     throw new Error('Analytics engine not available');
   }
-  const { method = 'POST', body, headers = {} } = options;
+  const { method = 'POST', body, headers = {}, planId, shop } = options;
+  const planHeaders = {};
+  if (planId) planHeaders[SB_HEADERS.SHOP_PLAN] = planId;
+  if (shop) planHeaders[SB_HEADERS.SHOP_DOMAIN] = shop;
   const reqInit = {
     method,
-    headers: { 'Content-Type': 'application/json', ...headers },
+    headers: { 'Content-Type': 'application/json', ...planHeaders, ...headers },
   };
   if (body && method !== 'GET') {
     reqInit.body = JSON.stringify(body);
@@ -916,7 +1048,7 @@ async function getPageSpeedHistory(request, env, ctx, auth) {
   try {
     const result = await analyticsRequest(env, '/dashboard/pagespeed-history', {
       method: 'GET',
-      headers: { 'X-Shop': auth.shop },
+      shop: auth.shop,
     });
     return jsonResponse(result);
   } catch (err) {
@@ -943,7 +1075,7 @@ async function getAiStatus(request, env, ctx, auth) {
   try {
     const result = await analyticsRequest(env, '/api/ai/status', {
       method: 'GET',
-      headers: { 'X-Shop': auth.shop },
+      shop: auth.shop,
     });
     return jsonResponse({ available: true, ...result });
   } catch (err) {
@@ -962,6 +1094,7 @@ async function getAiStatus(request, env, ctx, auth) {
  */
 async function postContentAudit(request, env, ctx, auth) {
   const { shop } = auth;
+  const billing = auth.billing;
 
   // Build URLs from stored shop data
   const shopifyRaw = await env.KV_SHOP_DATA.get(shopKey(shop, 'shopify-data'));
@@ -970,17 +1103,24 @@ async function postContentAudit(request, env, ctx, auth) {
     return errorResponse('No shop data available. Run an extraction first.', 400);
   }
 
+  // Plan-based audit limits
+  const maxProducts = billing?.planId === 'pro' ? CONTENT_AUDIT.PRO_PRODUCTS
+    : billing?.planId === 'growth' ? CONTENT_AUDIT.GROWTH_PRODUCTS
+    : CONTENT_AUDIT.STARTER_PRODUCTS;
+  const maxPages = billing?.planId === 'pro' ? CONTENT_AUDIT.PRO_PAGES
+    : billing?.planId === 'growth' ? CONTENT_AUDIT.GROWTH_PAGES
+    : CONTENT_AUDIT.STARTER_PAGES;
+
   const urls = [];
-  const shopDomain = shop.replace('.myshopify.com', '');
   const baseUrl = `https://${shop}`;
 
   // Product URLs
-  (shopifyData.products || []).slice(0, 20).forEach(p => {
+  (shopifyData.products || []).slice(0, maxProducts).forEach(p => {
     if (p.handle) urls.push(`${baseUrl}/products/${p.handle}`);
   });
 
-  // Page URLs
-  (shopifyData.pages || []).slice(0, 10).forEach(p => {
+  // Page URLs — use plan limit
+  (shopifyData.pages || []).slice(0, maxPages).forEach(p => {
     if (p.handle) urls.push(`${baseUrl}/pages/${p.handle}`);
   });
 
@@ -991,6 +1131,8 @@ async function postContentAudit(request, env, ctx, auth) {
   try {
     const result = await analyticsRequest(env, '/dashboard/crawl-content', {
       body: { urls },
+      planId: billing?.planId,
+      shop,
     });
 
     // Store the audit result per-shop
@@ -999,6 +1141,14 @@ async function postContentAudit(request, env, ctx, auth) {
       JSON.stringify({ ...result, auditedAt: new Date().toISOString() }),
       { expirationTtl: KV_TTL.ANALYTICS_DATA }
     );
+
+    // Emit content audit event (non-blocking)
+    try {
+      const { emitShopifyEvent, SHOPIFY_EVENTS } = await import('../platform/events.mjs');
+      ctx.waitUntil(emitShopifyEvent(env, SHOPIFY_EVENTS.CONTENT_AUDIT_RUN, {
+        domain: shop, pagesAudited: result.pages?.length || 0,
+      }, { shop, planId: billing?.planId }));
+    } catch {} // non-blocking
 
     return jsonResponse(result);
   } catch (err) {
@@ -1069,13 +1219,23 @@ async function postAiChat(request, env, ctx, auth) {
         // Inject shop context so the AI engine can reason about this specific store
         shopContext,
       },
-      headers: { 'X-Shop': shop },
+      planId: auth.billing?.planId,
+      shop,
     });
 
     return jsonResponse(result);
   } catch (err) {
     console.error(`[ai-chat] Failed for ${shop}:`, err.message);
     return errorResponse('AI chat failed: ' + err.message, 502);
+  } finally {
+    // Emit AI chat usage event (non-blocking)
+    try {
+      const { emitShopifyEvent, SHOPIFY_EVENTS } = await import('../platform/events.mjs');
+      emitShopifyEvent(env, SHOPIFY_EVENTS.AI_CHAT_USED, {
+        messageLength: body.message?.length || 0,
+        hasHistory: (body.history || []).length > 0,
+      }, { shop, planId: auth.billing?.planId }).catch(() => {}); /* silent: platform event bus */
+    } catch {} // non-blocking
   }
 }
 
@@ -1087,14 +1247,14 @@ async function postAiChat(request, env, ctx, auth) {
  */
 async function postPageSpeed(request, env, ctx, auth) {
   const { shop } = auth;
-  const billing = auth.billing;
+  const billing = auth.billing || {};
 
   // Check daily limit
   const today = new Date().toISOString().slice(0, 10);
   const counterKey = shopKey(shop, `pagespeed-tests:${today}`);
   const countRaw = await env.KV_SHOP_DATA.get(counterKey);
   const count = parseInt(countRaw || '0', 10);
-  const maxTests = billing.limits.pageSpeedTestsPerDay || 1;
+  const maxTests = billing?.limits?.pageSpeedTestsPerDay || 1;
 
   if (count >= maxTests) {
     return jsonResponse({
@@ -1191,7 +1351,7 @@ async function postGenerateRewrites(request, env, ctx, auth) {
   try {
     const result = await analyticsRequest(env, '/api/ai/generate-rewrites', {
       body: { pages },
-      headers: { 'X-Shop': shop },
+      shop,
     });
 
     // Store rewrites per-shop
@@ -1267,44 +1427,37 @@ async function postSchemaGenerate(request, env, ctx, auth) {
   const shopifyRaw = await env.KV_SHOP_DATA.get(shopKey(shop, 'shopify-data'));
   const shopifyData = safeJson(shopifyRaw);
 
+  // Read shop currency from settings or default to USD
+  const settingsRaw = await env.KV_SHOP_DATA.get(shopKey(shop, 'settings'));
+  const settings = safeJson(settingsRaw, {});
+  const shopCurrency = settings.currency || shopifyData?.currency || 'USD';
+
+  const buildProductData = (product) => ({
+    url: `https://${shop}/products/${product.handle}`,
+    title: product.metafields_global_title_tag || product.title || '',
+    description: product.metafields_global_description_tag || '',
+    body: (product.body_html || '').replace(/<[^>]+>/g, ' ').trim().slice(0, 500),
+    type: 'product',
+    productData: {
+      name: product.title,
+      price: product.variants?.[0]?.price || '',
+      currency: shopCurrency,
+      images: (product.images || []).map(i => i.src),
+      sku: product.variants?.[0]?.sku || '',
+      availability: product.status === 'active' ? 'InStock' : 'OutOfStock',
+    },
+  });
+
   const pages = (body.productHandles || []).map(handle => {
     const product = (shopifyData?.products || []).find(p => p.handle === handle);
     if (!product) return null;
-    return {
-      url: `https://${shop}/products/${product.handle}`,
-      title: product.metafields_global_title_tag || product.title || '',
-      description: product.metafields_global_description_tag || '',
-      body: (product.body_html || '').replace(/<[^>]+>/g, ' ').trim().slice(0, 500),
-      type: 'product',
-      productData: {
-        name: product.title,
-        price: product.variants?.[0]?.price || '',
-        currency: 'USD',
-        images: (product.images || []).map(i => i.src),
-        sku: product.variants?.[0]?.sku || '',
-        availability: product.status === 'active' ? 'InStock' : 'OutOfStock',
-      },
-    };
+    return buildProductData(product);
   }).filter(Boolean);
 
   // If no specific products requested, use top products without schema
   if (pages.length === 0) {
     (shopifyData?.products || []).slice(0, 5).forEach(product => {
-      pages.push({
-        url: `https://${shop}/products/${product.handle}`,
-        title: product.metafields_global_title_tag || product.title || '',
-        description: product.metafields_global_description_tag || '',
-        body: (product.body_html || '').replace(/<[^>]+>/g, ' ').trim().slice(0, 500),
-        type: 'product',
-        productData: {
-          name: product.title,
-          price: product.variants?.[0]?.price || '',
-          currency: 'USD',
-          images: (product.images || []).map(i => i.src),
-          sku: product.variants?.[0]?.sku || '',
-          availability: product.status === 'active' ? 'InStock' : 'OutOfStock',
-        },
-      });
+      pages.push(buildProductData(product));
     });
   }
 
@@ -1315,7 +1468,7 @@ async function postSchemaGenerate(request, env, ctx, auth) {
   try {
     const result = await analyticsRequest(env, '/api/ai/generate-schema', {
       body: { pages, schemaTypes: body.schemaTypes || ['Product'], enhance: true },
-      headers: { 'X-Shop': shop },
+      shop,
     });
 
     // Store schemas per-shop
@@ -1352,15 +1505,18 @@ async function postRecommendationAction(request, env, ctx, auth) {
   let body;
   try { body = await request.json(); } catch { body = {}; }
 
-  // Load current recommendations from analytics data
+  // Load current recommendations from analytics data (re-read to minimize race window)
   const analyticsRaw = await env.KV_SHOP_DATA.get(shopKey(shop, 'analytics-data'));
-  const analytics = safeJson(analyticsRaw);
-  const recommendations = analytics?.recommendations || [];
-  const rec = recommendations.find(r => r.id === recId);
+  const analytics = safeJson(analyticsRaw, {});
+  const recommendations = Array.isArray(analytics?.recommendations) ? [...analytics.recommendations] : [];
+  const recIndex = recommendations.findIndex(r => r.id === recId);
 
-  if (!rec) {
+  if (recIndex === -1) {
     return errorResponse('Recommendation not found', 404);
   }
+
+  // Clone to avoid mutating the original before save succeeds
+  const rec = { ...recommendations[recIndex] };
 
   // Update recommendation status
   const now = new Date().toISOString();
@@ -1368,7 +1524,6 @@ async function postRecommendationAction(request, env, ctx, auth) {
     case 'start':
       rec.status = 'in-progress';
       rec.startedAt = now;
-      // Capture baseline metrics for impact measurement
       rec.baseline = {
         healthScore: analytics?.healthScore?.score || null,
         timestamp: now,
@@ -1386,11 +1541,12 @@ async function postRecommendationAction(request, env, ctx, auth) {
       break;
   }
 
-  // Save back
-  analytics.recommendations = recommendations;
+  // Replace entry and save atomically
+  recommendations[recIndex] = rec;
+  const updatedAnalytics = { ...analytics, recommendations };
   await env.KV_SHOP_DATA.put(
     shopKey(shop, 'analytics-data'),
-    JSON.stringify(analytics),
+    JSON.stringify(updatedAnalytics),
     { expirationTtl: KV_TTL.ANALYTICS_DATA }
   );
 
@@ -1409,7 +1565,7 @@ async function postRecommendationAction(request, env, ctx, auth) {
       await analyticsRequest(env, `/api/actions/${engineAction}/${recId}`, {
         method: 'POST',
         body: { shop, note: body.note || body.reason || '' },
-        headers: { 'X-Shop': shop },
+        shop,
       });
     } catch (syncErr) {
       console.warn(`[recommendations] Analytics engine sync failed for ${recId}:`, syncErr.message);
@@ -1480,7 +1636,7 @@ async function getTemplates(request, env, ctx, auth) {
         new Request('https://internal/api/analytics/templates', {
           headers: {
             'Content-Type': 'application/json',
-            'X-Shop': auth.shop,
+            [SB_HEADERS.SHOP_DOMAIN]: auth.shop,
           },
         })
       );
@@ -1900,7 +2056,17 @@ async function postFlowAction(request, env, ctx, auth) {
   let body;
   try { body = await request.json(); } catch { return errorResponse('Invalid JSON', 400); }
   const { handleFlowAction } = await import('../flow/connector.mjs');
-  return handleFlowAction(auth.shop, body, env);
+  const response = await handleFlowAction(auth.shop, body, env);
+
+  // Emit flow triggered event (non-blocking)
+  try {
+    const { emitShopifyEvent, SHOPIFY_EVENTS } = await import('../platform/events.mjs');
+    ctx.waitUntil(emitShopifyEvent(env, SHOPIFY_EVENTS.FLOW_TRIGGERED, {
+      domain: auth.shop, actionType: body?.action_handle || body?.action || 'unknown',
+    }, { shop: auth.shop, planId: auth.billing?.planId }));
+  } catch {} // non-blocking
+
+  return response;
 }
 
 async function postMetafieldWrite(request, env, ctx, auth) {

@@ -43,7 +43,7 @@
   <rect x="0" y="0" width="1280" height="56" fill="#12092A" opacity="0.95"/>
   <circle cx="36" cy="28" r="16" fill="none" stroke="#00F5A0" stroke-width="4"/>
   <line x1="48" y1="40" x2="56" y2="48" stroke="#00F5A0" stroke-width="4" stroke-linecap="round"/>
-  <text x="72" y="35" font-family="Arial Black, Arial, sans-serif" font-size="18" font-weight="900" fill="#FFFFFF">SHOPIFI <tspan fill="#00F5A0">SEO</tspan></text>
+  <text x="72" y="35" font-family="Arial Black, Arial, sans-serif" font-size="18" font-weight="900" fill="#FFFFFF">AXEO <tspan fill="#00F5A0" font-size="12">visibility engine</tspan></text>
   <text x="420" y="35" font-family="Arial, sans-serif" font-size="14" fill="#7A8FA6">Dashboard</text>
   <text x="513" y="35" font-family="Arial, sans-serif" font-size="14" fill="#7A8FA6">Keywords</text>
   <text x="613" y="35" font-family="Arial, sans-serif" font-size="14" fill="#7A8FA6">Pages</text>
@@ -190,7 +190,7 @@
   <polygon points="210,695 220,700 210,705" fill="#00A070"/>
   <!-- Processing node -->
   <rect x="220" y="678" width="90" height="44" rx="10" fill="#1A0535" stroke="#7C3AED" stroke-width="1.5"/>
-  <text x="265" y="697" font-family="Arial, sans-serif" font-size="10" fill="#A855F7" text-anchor="middle">SHOPIFI</text>
+  <text x="265" y="697" font-family="Arial, sans-serif" font-size="10" fill="#A855F7" text-anchor="middle">AXEO</text>
   <text x="265" y="711" font-family="Arial, sans-serif" font-size="10" fill="#A855F7" text-anchor="middle">PIPELINE</text>
   <!-- Arrow -->
   <line x1="312" y1="700" x2="390" y2="700" stroke="url(#lineGrad)" stroke-width="2.5"/>

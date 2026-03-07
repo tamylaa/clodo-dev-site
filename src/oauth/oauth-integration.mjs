@@ -179,7 +179,7 @@ export class OAuthIntegration {
           // Data exists but is not valid state object
           console.warn(`[OAuth] ⚠️  Key ${key} has invalid data type: ${typeof parsed}, value preview: ${String(parsed).slice(0, 80)}`);
           // Clean up corrupted entry
-          await kvStore.delete(key).catch(() => {});
+          await kvStore.delete(key).catch(e => console.error('[OAuth] Failed to delete invalid state key:', e.message));
         }
       } catch (parseErr) {
         // KV 'json' format throws on invalid JSON — log and clean up

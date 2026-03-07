@@ -49,8 +49,10 @@ const param = (name) => { const i = args.indexOf(`--${name}`); return i >= 0 ? a
 
 const PROD_URL = 'https://visibility-analytics.wetechfounders.workers.dev';
 const MARKETING_URL = 'https://visibility-marketing.wetechfounders.workers.dev';
+const SHOPIFY_URL = 'https://shopify-seo.clodo.dev';
 const TARGET = param('target') || process.env.BASE_URL || PROD_URL;
 const MARKETING_TARGET = param('marketing-target') || process.env.MARKETING_URL || MARKETING_URL;
+const SHOPIFY_TARGET = param('shopify-target') || process.env.SHOPIFY_URL || SHOPIFY_URL;
 const PORT = parseInt(param('port') || '9090', 10);
 const TOKEN = process.env.ADMIN_TOKEN || param('token') || null;
 const NO_OPEN = flag('no-open');
@@ -105,7 +107,7 @@ function buildIndexPage() {
 </head>
 <body>
   <h1>⚡ Admin Browser Proxy</h1>
-  <p class="subtitle">Proxying to <strong>${TARGET}</strong> + <strong>${MARKETING_TARGET}</strong> with Bearer token auth injected</p>
+  <p class="subtitle">Proxying to <strong>${TARGET}</strong> + <strong>${MARKETING_TARGET}</strong> + <strong>${SHOPIFY_TARGET}</strong> with Bearer token auth injected</p>
 
   <div class="section">
     <h2>Dashboards <span class="badge badge-session">Visual UI</span></h2>
@@ -310,6 +312,51 @@ function buildIndexPage() {
     </div>
   </div>
 
+  <div class="section">
+    <h2>Platform Event Bus <span class="badge badge-api">JSON</span></h2>
+    <div class="grid">
+      <div class="card">
+        <a href="${local}/platform/health">/platform/health</a>
+        <div class="desc">Event bus health — forwarding success rates, persistence stats, identity links</div>
+        <span class="method">GET → JSON</span>
+      </div>
+      <div class="card">
+        <a href="${local}/platform/events/journal">/platform/events/journal</a>
+        <div class="desc">Event journal — recent platform events (filterable by source, PLG stage)</div>
+        <span class="method">GET → JSON</span>
+      </div>
+      <div class="card">
+        <a href="${local}/platform/dlq">/platform/dlq</a>
+        <div class="desc">Dead-letter queue — failed marketing event forwards awaiting replay</div>
+        <span class="method">GET → JSON</span>
+      </div>
+      <div class="card">
+        <a href="${local}/platform/identity/resolve?shop=example.myshopify.com">/platform/identity/resolve</a>
+        <div class="desc">Resolve shop↔email identity links</div>
+        <span class="method">GET → JSON</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>Shopify Worker <span class="badge badge-api">JSON — /shopify/*</span></h2>
+    <p style="color:#666;font-size:0.85rem;margin-bottom:1rem;">
+      Requests under <code>/shopify/</code> are proxied to <strong>${SHOPIFY_TARGET}</strong> with the prefix stripped.
+    </p>
+    <div class="grid">
+      <div class="card">
+        <a href="${local}/shopify/health">/shopify/health</a>
+        <div class="desc">Shopify worker health check</div>
+        <span class="method">GET → JSON</span>
+      </div>
+      <div class="card">
+        <a href="${local}/shopify/admin/status">/shopify/admin/status</a>
+        <div class="desc">Shopify worker ops — active shops, extraction status, session health</div>
+        <span class="method">GET → JSON</span>
+      </div>
+    </div>
+  </div>
+
   <div class="footer">
     Proxy PID: ${process.pid} · Press Ctrl+C to stop · Token: ***${TOKEN.slice(-4)}
   </div>
@@ -424,10 +471,13 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // Determine target: /marketing/* → marketing worker, else → analytics
+  // Determine target: /marketing/* → marketing, /shopify/* → shopify, else → analytics
   const isMarketing = req.url.startsWith('/marketing/') || req.url === '/marketing';
-  const effectiveTarget = isMarketing ? MARKETING_TARGET : TARGET;
-  const effectivePath = isMarketing ? req.url.replace(/^\/marketing/, '') || '/' : req.url;
+  const isShopify = req.url.startsWith('/shopify/') || req.url === '/shopify';
+  const effectiveTarget = isMarketing ? MARKETING_TARGET : isShopify ? SHOPIFY_TARGET : TARGET;
+  const effectivePath = isMarketing ? req.url.replace(/^\/marketing/, '') || '/'
+    : isShopify ? req.url.replace(/^\/shopify/, '') || '/'
+    : req.url;
 
   // Build target URL
   const targetUrl = `${effectiveTarget}${effectivePath}`;
@@ -467,7 +517,7 @@ const server = http.createServer(async (req, res) => {
     const status = response.status;
     const icon = status < 400 ? '→' : '✗';
     const color = status < 400 ? c.green : status < 500 ? c.yellow : c.red;
-    const dest = isMarketing ? c.dim('[mkt] ') : '';
+    const dest = isMarketing ? c.dim('[mkt] ') : isShopify ? c.dim('[shp] ') : '';
     console.log(`  ${icon} ${dest}${req.method} ${req.url}  ${color(status)}  ${c.dim(`${ms}ms`)}`);
 
     // Rewrite Location headers to point back to proxy
@@ -478,6 +528,8 @@ const server = http.createServer(async (req, res) => {
         let rewritten = val;
         if (val.startsWith(MARKETING_TARGET)) {
           rewritten = val.replace(MARKETING_TARGET, `http://localhost:${PORT}/marketing`);
+        } else if (val.startsWith(SHOPIFY_TARGET)) {
+          rewritten = val.replace(SHOPIFY_TARGET, `http://localhost:${PORT}/shopify`);
         } else if (val.startsWith(TARGET)) {
           rewritten = val.replace(TARGET, `http://localhost:${PORT}`);
         }
@@ -503,6 +555,7 @@ const server = http.createServer(async (req, res) => {
       // HTML — rewrite absolute URLs to go through the proxy
       let html = responseBody.toString('utf-8');
       html = html.replaceAll(MARKETING_TARGET, `http://localhost:${PORT}/marketing`);
+      html = html.replaceAll(SHOPIFY_TARGET, `http://localhost:${PORT}/shopify`);
       html = html.replaceAll(TARGET, `http://localhost:${PORT}`);
       res.writeHead(status, responseHeaders);
       res.end(html);

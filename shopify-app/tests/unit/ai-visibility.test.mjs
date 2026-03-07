@@ -8,7 +8,7 @@ describe('AI Visibility Report', () => {
   function createMockEnv(data = {}) {
     const store = new Map();
     if (data.products) {
-      store.set('shop:test.myshopify.com:extraction-data', JSON.stringify({
+      store.set('shop:test.myshopify.com:shopify-data', JSON.stringify({
         products: data.products,
         pages: data.pages || [],
       }));

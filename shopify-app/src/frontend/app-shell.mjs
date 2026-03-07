@@ -9,6 +9,16 @@
 import { APP_NAME, PAGINATION, UI } from '../config/constants.mjs';
 
 /**
+ * Safely embed a value into a <script> block.
+ * Escapes </script> and <!-- to prevent HTML injection.
+ */
+function safeJsString(value) {
+  return JSON.stringify(value)
+    .replace(/<\//g, '<\\/')
+    .replace(/<!--/g, '<\\!--');
+}
+
+/**
  * Render the full embedded app HTML shell.
  * @param {string} shop – e.g. "my-store.myshopify.com"
  * @param {{ SHOPIFY_API_KEY: string }} env
@@ -652,14 +662,62 @@ function appStyles() {
 
 function appScript(shop) {
   return `
-    const SHOP = ${JSON.stringify(shop)};
+    const SHOP = ${safeJsString(shop)};
     let currentPage = 'dashboard';
+    let _appInitDone = false;
+
+    /* ── Global error boundary ──────────────── */
+    window.addEventListener('error', function(event) {
+      console.error('[app] Uncaught error:', event.error);
+      try {
+        const main = document.getElementById('page-content');
+        if (main && !_appInitDone) {
+          main.innerHTML = '<div class="card" style="text-align:center;padding:2rem"><p style="color:var(--p-color-text-critical)">Something went wrong. Please reload the page.</p><button class="btn btn-primary" onclick="location.reload()">Reload</button></div>';
+        }
+      } catch { /* guard against DOM errors */ }
+    });
+    window.addEventListener('unhandledrejection', function(event) {
+      console.error('[app] Unhandled promise rejection:', event.reason);
+    });
+
+    /* ── Startup timeout — detect stuck loading ── */
+    var _startupTimer = setTimeout(function() {
+      if (!_appInitDone) {
+        console.error('[app] Startup timeout — dashboard did not load within 15s');
+        var main = document.getElementById('page-content');
+        if (main) {
+          main.innerHTML =
+            '<div class="card" style="text-align:center;padding:2rem">' +
+            '<p style="color:var(--p-color-text-critical);font-weight:600;margin-bottom:0.75rem">Dashboard loading timed out</p>' +
+            '<p style="color:var(--p-color-text-subdued);font-size:0.875rem;margin-bottom:1rem">' +
+              'This usually means Shopify App Bridge could not initialize. ' +
+              'Make sure you are opening this app from the Shopify admin.</p>' +
+            '<button class="btn btn-primary" onclick="location.reload()">Reload</button>' +
+            '</div>';
+        }
+      }
+    }, 15000);
+
+    /* ── App Bridge guard ────────────────────── */
+    function getSessionToken() {
+      if (typeof shopify === 'undefined' || !shopify || typeof shopify.idToken !== 'function') {
+        return Promise.reject(new Error('Shopify App Bridge not available. Open this app from the Shopify admin.'));
+      }
+      // Race idToken against a 10s timeout so a hung App Bridge doesn't block forever
+      return Promise.race([
+        shopify.idToken(),
+        new Promise(function(_, reject) {
+          setTimeout(function() { reject(new Error('Session token request timed out. Please reload the page.')); }, 10000);
+        })
+      ]);
+    }
 
     /* ── API helper ──────────────────────────── */
     async function api(path) {
-      const token = await shopify.idToken();
+      const token = await getSessionToken();
       const resp = await fetch('/shopify/api' + path, {
-        headers: { 'Authorization': 'Bearer ' + token }
+        headers: { 'Authorization': 'Bearer ' + token },
+        signal: AbortSignal.timeout(30000)
       });
       if (resp.status === 403) {
         const body = await resp.json().catch(() => ({}));
@@ -673,14 +731,15 @@ function appScript(shop) {
     }
 
     async function apiPost(path, body) {
-      const token = await shopify.idToken();
+      const token = await getSessionToken();
       const resp = await fetch('/shopify/api' + path, {
         method: 'POST',
         headers: {
           'Authorization': 'Bearer ' + token,
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify(body)
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(60000)
       });
       if (resp.status === 403) {
         const data = await resp.json().catch(() => ({}));
@@ -695,17 +754,17 @@ function appScript(shop) {
 
     function renderUpgradePrompt(feature, requiredPlan) {
       const planNames = { starter: 'Starter', growth: 'Growth', pro: 'Pro' };
+      const planPrices = { starter: '$9/mo', growth: '$24/mo', pro: '$49/mo' };
       const planName = planNames[requiredPlan] || 'a higher plan';
-      return '<div class="card" style="text-align:center;padding:2.5rem">' +
-        '<div style="font-size:2rem;margin-bottom:0.75rem">🔒</div>' +
-        '<h3 style="margin-bottom:0.5rem">Upgrade Required</h3>' +
-        '<p style="color:var(--p-color-text-subdued);margin-bottom:1rem">' +
-          'This feature requires the <strong>' + escHtml(planName) + '</strong> plan or higher.</p>' +
-        '<button class="btn btn-primary" onclick="upgradePlan(\\'' + escHtml(requiredPlan) + '\\')" style="font-size:1rem;padding:0.75rem 2rem">' +
-          'Upgrade to ' + escHtml(planName) + '</button>' +
-        '<div style="margin-top:0.75rem">' +
-          '<span class="guarantee-badge">🛡️ 5-day money-back guarantee</span>' +
-        '</div>' +
+      const planPrice = planPrices[requiredPlan] || '';
+      return '<div class="card upgrade-card" style="text-align:center;padding:2.5rem">' +
+        '<div style="font-size:2.5rem;margin-bottom:0.75rem">🔒</div>' +
+        '<h3 style="margin-bottom:0.5rem;font-size:1.25rem;font-weight:800;color:var(--p-color-text)">' + escHtml(feature) + '</h3>' +
+        '<p style="color:var(--p-color-text-subdued);margin-bottom:1.5rem;font-size:0.875rem">' +
+          'Requires the <strong style="color:var(--p-color-text)">' + escHtml(planName) + '</strong> plan ' + (planPrice ? '(' + planPrice + ')' : '') + ' or higher.</p>' +
+        '<button class="btn btn-primary" onclick="upgradePlan(\\'' + escHtml(requiredPlan) + '\\')" style="font-size:0.9375rem;padding:0.625rem 1.75rem">' +
+          'Upgrade to ' + escHtml(planName) + ' →</button>' +
+        '<div style="margin-top:1rem"><span class="guarantee-badge">🛡️ 9-day money-back guarantee</span></div>' +
         '<div style="margin-top:0.5rem">' +
           '<a href="#" onclick="event.preventDefault();navigateTo(\\'settings\\')" style="color:var(--p-color-text-subdued);font-size:0.8125rem">View current plan</a>' +
         '</div></div>';
@@ -753,10 +812,19 @@ function appScript(shop) {
     async function loadDashboard() {
       try {
         const data = await api('/dashboard');
+        _appInitDone = true;
+        clearTimeout(_startupTimer);
         document.getElementById('page-content').innerHTML = renderDashboard(data);
       } catch (err) {
+        _appInitDone = true;
+        clearTimeout(_startupTimer);
+        console.error('[app] Dashboard load failed:', err);
         document.getElementById('page-content').innerHTML =
-          '<div class="card"><p class="empty-state">Unable to load dashboard. ' + err.message + '</p></div>';
+          '<div class="card" style="text-align:center;padding:2rem">' +
+          '<p style="color:var(--p-color-text-critical);font-weight:600;margin-bottom:0.5rem">Unable to load dashboard</p>' +
+          '<p style="color:var(--p-color-text-subdued);font-size:0.875rem;margin-bottom:1rem">' + escHtml(err.message) + '</p>' +
+          '<button class="btn btn-primary" onclick="navigateTo(\\'dashboard\\')">Retry</button>' +
+          '</div>';
       }
     }
 
@@ -894,7 +962,7 @@ function appScript(shop) {
         html += '<div class="improvement-loop-banner">';
         html += '<div class="loop-icon">📈</div>';
         html += '<div><strong>' + completedImprovements + ' improvement' + (completedImprovements > 1 ? 's' : '') + ' completed</strong> — ';
-        html += 'SHOPIFI SEO measures whether your changes actually moved rankings. ';
+        html += 'AXEO measures whether your changes actually moved rankings. ';
         html += '<a href="#" onclick="navigateTo(\\'improvements\\');return false" style="color:var(--cyan)">View impact →</a></div>';
         html += '</div>';
       }
@@ -1021,27 +1089,27 @@ function appScript(shop) {
 
       let bannerClass, icon, message;
 
-      if (daysLeft >= 4) {
-        // Day 1-2 of trial — welcome + explore (no credit card messaging)
+      if (daysLeft >= 6) {
+        // Day 1-4 of trial — welcome + explore (no credit card messaging)
         bannerClass = 'trial-banner-info';
         icon = '🎉';
         message = '<strong>' + daysLeft + ' days left</strong> in your free ' + escHtml(planName) + ' trial — no credit card needed! ' +
           'Try <a href="#" onclick="event.preventDefault();navigateTo(\\'ai-chat\\')" style="color:inherit;font-weight:600">AI Chat</a>, ' +
           '<a href="#" onclick="event.preventDefault();navigateTo(\\'rewrites\\')" style="color:inherit;font-weight:600">Content Rewrites</a>, or ' +
           '<a href="#" onclick="event.preventDefault();navigateTo(\\'audit\\')" style="color:inherit;font-weight:600">SEO Audit</a>.';
-      } else if (daysLeft >= 2) {
-        // Day 3-4 — subscribe nudge with guarantee
+      } else if (daysLeft >= 3) {
+        // Day 5-7 — subscribe nudge with guarantee
         bannerClass = 'trial-banner-warning';
         icon = '⏳';
         message = '<strong>' + daysLeft + ' days left</strong> in your trial. ' +
           'Subscribe to keep your SEO improvements. ' +
-          '<span class="guarantee-badge">🛡️ 5-day money-back guarantee</span>';
+          '<span class="guarantee-badge">🛡️ 9-day money-back guarantee</span>';
       } else {
-        // Day 5 — urgent, last chance
+        // Day 8-9 — urgent, last chance
         bannerClass = 'trial-banner-urgent';
         icon = '🔔';
-        message = '<strong>Trial ends tomorrow!</strong> Subscribe now to keep access to all features. ' +
-          '<span class="guarantee-badge">🛡️ Risk-free — 5-day money-back guarantee</span>';
+        message = '<strong>Trial ends ' + (daysLeft <= 1 ? 'tomorrow' : 'in ' + daysLeft + ' days') + '!</strong> Subscribe now to keep access to all features. ' +
+          '<span class="guarantee-badge">🛡️ Risk-free — 9-day money-back guarantee</span>';
       }
 
       return '<div class="trial-banner ' + bannerClass + '">' +
@@ -1059,7 +1127,7 @@ function appScript(shop) {
       if (!billing || billing.inTrial || billing.status !== 'active') return '';
 
       // Check local storage for dismissal
-      const dismissed = localStorage.getItem('shopifi-seo-review-dismissed');
+      const dismissed = localStorage.getItem('axeo-review-dismissed');
       if (dismissed) return '';
 
       // Check if merchant has used enough features (health score exists + has opportunities)
@@ -1075,7 +1143,7 @@ function appScript(shop) {
 
       return '<div class="review-banner">' +
         '<div class="review-text">' +
-          '⭐ <strong>Enjoying SHOPIFI SEO?</strong> ' +
+          '⭐ <strong>Enjoying AXEO?</strong> ' +
           'A review helps other merchants discover us on the Shopify App Store. It only takes a minute!' +
         '</div>' +
         '<div class="review-actions">' +
@@ -1086,13 +1154,13 @@ function appScript(shop) {
 
     function openReviewPage() {
       // Open the Shopify App Store review page in a new tab
-      window.open('https://apps.shopify.com/shopifi-seo#reviews', '_blank');
+      window.open('https://apps.shopify.com/axeo#reviews', '_blank');
       // Track that they clicked (don\\'t show again for 30 days)
-      localStorage.setItem('shopifi-seo-review-dismissed', Date.now().toString());
+      localStorage.setItem('axeo-review-dismissed', Date.now().toString());
     }
 
     function dismissReviewBanner() {
-      localStorage.setItem('shopifi-seo-review-dismissed', Date.now().toString());
+      localStorage.setItem('axeo-review-dismissed', Date.now().toString());
       const banner = document.querySelector('.review-banner');
       if (banner) banner.remove();
     }
@@ -1166,7 +1234,7 @@ function appScript(shop) {
 
       html += '<div class="page-header">';
       html += '<h2>Improvement Loop</h2>';
-      html += '<p>Every SEO change you make is tracked. SHOPIFI SEO measures whether it actually moved your Google rankings.</p>';
+      html += '<p>Every SEO change you make is tracked. AXEO measures whether it actually moved your Google rankings.</p>';
       html += '</div>';
 
       // Impact summary row
@@ -1188,7 +1256,7 @@ function appScript(shop) {
         html += '<div style="text-align:center;padding:2rem">';
         html += '<div style="font-size:2.5rem;margin-bottom:1rem">📈</div>';
         html += '<div style="font-size:1.125rem;font-weight:700;margin-bottom:0.5rem;color:var(--p-color-text)">Start Your Improvement Loop</div>';
-        html += '<div style="font-size:0.875rem;color:var(--p-color-text-subdued);max-width:400px;margin:0 auto 1.5rem">Apply an AI recommendation and SHOPIFI SEO will track whether your rankings improved, held, or dropped over the following 14 days.</div>';
+        html += '<div style="font-size:0.875rem;color:var(--p-color-text-subdued);max-width:400px;margin:0 auto 1.5rem">Apply an AI recommendation and AXEO will track whether your rankings improved, held, or dropped over the following 14 days.</div>';
         html += '<button class="btn btn-primary" onclick="navigateTo(\\'ai-chat\\')">Get AI Recommendations →</button>';
         html += '</div></div>';
         return html;
@@ -1376,11 +1444,11 @@ function appScript(shop) {
 
     function renderPageSpeedPage(cachedData) {
       let html = '';
-      html += '<div class="page-header"><h2>PageSpeed & Core Web Vitals</h2><p>Core Web Vitals directly impact Google rankings. Mobile matters most — it\'s how Google crawls your store.</p></div>';
+      html += '<div class="page-header"><h2>PageSpeed & Core Web Vitals</h2><p>Core Web Vitals directly impact Google rankings. Mobile matters most \u2014 it&#39;s how Google crawls your store.</p></div>';
       html += '<div class="card">';
       html += '<div style="display:flex;align-items:center;gap:var(--p-space-2);flex-wrap:wrap">';
-      html += '<button class="btn btn-primary" onclick="runPageSpeedTest(\'mobile\')">📱 Test Mobile</button>';
-      html += '<button class="btn btn-outline" onclick="runPageSpeedTest(\'desktop\')">🖥 Test Desktop</button>';
+      html += '<button class="btn btn-primary" onclick="runPageSpeedTest(&#39;mobile&#39;)">📱 Test Mobile</button>';
+      html += '<button class="btn btn-outline" onclick="runPageSpeedTest(&#39;desktop&#39;)">🖥 Test Desktop</button>';
       if (cachedData && cachedData.testedAt) {
         html += '<span style="font-size:0.75rem;color:var(--p-color-text-subdued)">Last tested ' + relativeTime(cachedData.testedAt) + '</span>';
       }
@@ -1477,7 +1545,7 @@ function appScript(shop) {
 
     function renderAiChatPage() {
       let html = '';
-      html += '<div class="page-header"><h2>AI SEO Assistant</h2><p>Your AI knows your store\'s actual GSC data, product catalog, and audit results — not just generic SEO advice.</p></div>';
+      html += '<div class="page-header"><h2>AI SEO Assistant</h2><p>Your AI knows your store&#39;s actual GSC data, product catalog, and audit results \u2014 not just generic SEO advice.</p></div>';
       html += '<div class="card">';
       html += '<p style="margin-bottom:var(--p-space-3);font-size:0.8125rem;color:var(--p-color-text-subdued)">Try: <em style="color:var(--cyan)">"Which of my products has the best ranking potential?"</em></p>';
       html += '<div class="chat-container">';
@@ -1663,11 +1731,10 @@ function appScript(shop) {
     }
 
     function renderSchemaPage(data) {
-      let html = '<div class="card">';
-      html += '<div class="card-title">JSON-LD Schema Generator</div>';
-      html += '<p style="margin-bottom:var(--p-space-3);color:var(--p-color-text-subdued)">';
-      html += 'Generate AI-enhanced structured data (JSON-LD) for your products. ';
-      html += 'Rich schema markup helps search engines understand your products and can unlock rich snippets.</p>';
+      let html = '';
+      html += '<div class="page-header"><h2>Schema Markup Generator</h2><p>Generate AI-enhanced JSON-LD structured data to unlock rich snippets in Google search results.</p></div>';
+      html += '<div class="card">';
+      html += '<p style="margin-bottom:var(--p-space-3);font-size:0.8125rem;color:var(--p-color-text-subdued)">Rich schema markup helps search engines understand your products and can unlock rich snippets.</p>';
 
       if (data && data.products && data.products.length > 0) {
         html += '<div style="margin-bottom:var(--p-space-3)">';
@@ -1773,7 +1840,7 @@ function appScript(shop) {
         html += '<div style="width:44px;height:44px;background:var(--bg-card-alt);border:1px solid var(--p-color-border);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.25rem;flex-shrink:0">G</div>';
         html += '<div style="flex:1">';
         html += '<div style="font-weight:600;margin-bottom:4px">Connect Google Search Console</div>';
-        html += '<div style="font-size:0.8125rem;color:var(--p-color-text-subdued);margin-bottom:var(--p-space-3)">Unlock organic traffic trends, keyword rankings, and the data behind every AI recommendation. Shopify Analytics can\'t show you this.</div>';
+        html += '<div style="font-size:0.8125rem;color:var(--p-color-text-subdued);margin-bottom:var(--p-space-3)">Unlock organic traffic trends, keyword rankings, and the data behind every AI recommendation. Shopify Analytics can&#39;t show you this.</div>';
         html += '<button class="btn btn-primary" onclick="connectGsc()">Connect GSC →</button>';
         html += '</div></div>';
       }
@@ -1782,7 +1849,7 @@ function appScript(shop) {
       // Current plan card
       if (billing) {
         const planNames = { starter: 'Starter', growth: 'Growth', pro: 'Pro' };
-        const planPrices = { starter: '$29/mo', growth: '$79/mo', pro: '$149/mo' };
+        const planPrices = { starter: '$9/mo', growth: '$24/mo', pro: '$49/mo' };
         const planLabel = planNames[billing.planId] || billing.planId;
         const planPrice = planPrices[billing.planId] || '';
         const planColor = billing.planId === 'pro' ? 'var(--gold)' : billing.planId === 'growth' ? 'var(--cyan)' : 'var(--green)';
@@ -1800,7 +1867,7 @@ function appScript(shop) {
         }
         html += '</div>';
         html += '<div style="display:flex;gap:var(--p-space-2);align-items:center">';
-        html += '<span class="guarantee-badge">🛡️ 5-day refund guarantee</span>';
+        html += '<span class="guarantee-badge">🛡️ 9-day refund guarantee</span>';
         if (billing.planId !== 'pro') {
           html += '<button class="btn btn-primary" style="font-size:0.8125rem" onclick="upgradePlan(\\'pro\\')">Upgrade to Pro</button>';
         }

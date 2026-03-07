@@ -35,7 +35,7 @@ describe('Share Links', () => {
     const env = createMockEnv();
     const result = await createShareLink('test.myshopify.com', 'healthScore', { score: 85 }, env);
     expect(result.shareId).toBeDefined();
-    expect(result.shareId.length).toBe(16);
+    expect(result.shareId.length).toBe(24);
     expect(result.shareUrl).toContain('/share/');
   });
 
@@ -84,7 +84,7 @@ describe('Flow Connector', () => {
   it('sendFlowTrigger stores audit trail', async () => {
     const { sendFlowTrigger } = await import('../../src/flow/connector.mjs');
     const env = createMockEnv({
-      'session:test.myshopify.com': JSON.stringify({ accessToken: 'tok123' }),
+      'shop-session:test.myshopify.com': JSON.stringify({ accessToken: 'tok123' }),
     });
     await sendFlowTrigger('test.myshopify.com', 'seo_score_dropped', { drop: 15 }, env);
     const audit = await env.KV_SHOP_DATA.get('shop:test.myshopify.com:flow-triggers');
@@ -96,7 +96,7 @@ describe('Flow Connector', () => {
   it('checkScoreTriggers fires on significant drop', async () => {
     const { checkScoreTriggers } = await import('../../src/flow/connector.mjs');
     const env = createMockEnv({
-      'session:test.myshopify.com': JSON.stringify({ accessToken: 'tok123' }),
+      'shop-session:test.myshopify.com': JSON.stringify({ accessToken: 'tok123' }),
     });
     const triggers = await checkScoreTriggers('test.myshopify.com', 80, 65, env);
     expect(triggers).toHaveLength(1);
@@ -106,7 +106,7 @@ describe('Flow Connector', () => {
   it('checkScoreTriggers fires on significant improvement', async () => {
     const { checkScoreTriggers } = await import('../../src/flow/connector.mjs');
     const env = createMockEnv({
-      'session:test.myshopify.com': JSON.stringify({ accessToken: 'tok123' }),
+      'shop-session:test.myshopify.com': JSON.stringify({ accessToken: 'tok123' }),
     });
     const triggers = await checkScoreTriggers('test.myshopify.com', 50, 70, env);
     expect(triggers).toHaveLength(1);
@@ -147,7 +147,7 @@ describe('MCP Server', () => {
       jsonrpc: '2.0', method: 'initialize', id: 1,
     }, env);
     const body = await response.json();
-    expect(body.result.serverInfo.name).toBe('shopifi-seo');
+    expect(body.result.serverInfo.name).toBe('axeo');
   });
 
   it('lists all tools', async () => {
@@ -247,7 +247,7 @@ describe('Case Studies', () => {
   it('generates case study from store data', async () => {
     const { generateCaseStudy } = await import('../../src/marketing/case-studies.mjs');
     const env = createMockEnv({
-      'shop:test.myshopify.com:extraction-data': { healthScore: 75, products: [{ id: 1 }] },
+      'shop:test.myshopify.com:shopify-data': { healthScore: 75, products: [{ id: 1 }] },
       'shop:test.myshopify.com:improvement-records': [
         { summary: { totalImprovements: 5, totalRegressions: 1 }, diffs: [], recordedAt: '2024-01-01' },
       ],
@@ -310,7 +310,7 @@ describe('LinkedIn Content', () => {
   it('generates tip post by default', async () => {
     const { generateLinkedInContent } = await import('../../src/marketing/linkedin-content.mjs');
     const env = createMockEnv({
-      'shop:test.myshopify.com:extraction-data': { products: [{ id: 1, body_html: '' }] },
+      'shop:test.myshopify.com:shopify-data': { products: [{ id: 1, body_html: '' }] },
     });
     const content = await generateLinkedInContent('test.myshopify.com', 'tip', env);
     expect(content.type).toBe('tip');
@@ -321,7 +321,7 @@ describe('LinkedIn Content', () => {
   it('generates achievement post', async () => {
     const { generateLinkedInContent } = await import('../../src/marketing/linkedin-content.mjs');
     const env = createMockEnv({
-      'shop:test.myshopify.com:extraction-data': { healthScore: 85, products: [] },
+      'shop:test.myshopify.com:shopify-data': { healthScore: 85, products: [] },
     });
     const content = await generateLinkedInContent('test.myshopify.com', 'achievement', env);
     expect(content.type).toBe('achievement');
@@ -331,7 +331,7 @@ describe('LinkedIn Content', () => {
   it('stores content generation history', async () => {
     const { generateLinkedInContent } = await import('../../src/marketing/linkedin-content.mjs');
     const env = createMockEnv({
-      'shop:test.myshopify.com:extraction-data': { products: [] },
+      'shop:test.myshopify.com:shopify-data': { products: [] },
     });
     await generateLinkedInContent('test.myshopify.com', 'tip', env);
     const history = await env.KV_SHOP_DATA.get('shop:test.myshopify.com:linkedin-content');

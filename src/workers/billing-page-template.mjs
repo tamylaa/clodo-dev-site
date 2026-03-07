@@ -2,7 +2,7 @@
  * Billing Page Template — HTML builder for the billing/checkout page.
  *
  * Renders the 4-tier pricing model from pricing-engine.mjs:
- *   Free ($0) → Starter ($6/mo) → Growth ($16/mo) → Pro ($30/mo)
+ *   Free ($0) → Starter ($9/mo) → Growth ($24/mo) → Pro ($49/mo)
  *
  * Features:
  *   - Tier comparison cards with feature lists & period toggle
@@ -186,7 +186,7 @@ function buildBillingPage({ workerUrl, email, pricing, gateways, subStatus, site
     <div class="comparison-row"><span>Ahrefs Lite</span><span class="comp-price">$29/mo</span></div>
     <div class="comparison-row"><span>Semrush Pro</span><span class="comp-price">$140/mo</span></div>
     <div class="comparison-row"><span>Moz Standard</span><span class="comp-price">$99/mo</span></div>
-    <div class="comparison-row you"><span>${esc(brand.productName)} Growth</span><span class="comp-price our-price">$16/mo</span></div>`;
+    <div class="comparison-row you"><span>${esc(brand.productName)} Growth</span><span class="comp-price our-price">$24/mo</span></div>`;
 
   return `<!DOCTYPE html><html lang="en" data-theme="dark"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">

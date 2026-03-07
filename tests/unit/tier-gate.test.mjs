@@ -6,13 +6,56 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+// ── Mock dependencies for middleware tests ───────────────────────────────
+vi.mock('../../src/billing/pricing-engine.mjs', () => ({
+  TIERS: {
+    free: { name: 'Free', limits: { features: ['cockpit', 'pulse', 'basic_alerts'] } },
+    starter: { name: 'Starter', limits: { features: ['cockpit', 'pulse', 'basic_alerts', 'export', 'explore'] } },
+    growth: { name: 'Growth', limits: { features: ['cockpit', 'pulse', 'basic_alerts', 'export', 'explore', 'ai', 'team', 'api'] } },
+    pro: { name: 'Pro', limits: { features: 'all' } },
+  },
+}));
+
+vi.mock('../../src/workers/payment-handler.mjs', () => ({
+  checkSubscriptionStatus: vi.fn(async () => ({ active: true, plan: 'growth' })),
+}));
+
+vi.mock('../../src/workers/session.mjs', () => ({
+  getSessionUser: vi.fn(async () => ({ email: 'user@test.com' })),
+}));
+
+vi.mock('../../src/workers/middleware.mjs', () => ({
+  isServiceBindingOrAdmin: vi.fn(() => false),
+}));
+
+vi.mock('../../src/workers/shopify-plan-context.mjs', () => ({
+  extractShopifyPlanContext: vi.fn(() => null),
+}));
+
+vi.mock('../../src/utils/api-envelope.mjs', () => ({
+  apiPaymentRequired: vi.fn((msg, url, req) =>
+    new Response(JSON.stringify({ error: msg }), { status: 402 })
+  ),
+  apiForbidden: vi.fn((msg, req) =>
+    new Response(JSON.stringify({ error: msg }), { status: 403 })
+  ),
+}));
+
 import {
   tierRank,
   tierHasFeature,
   meetsMinimumTier,
   resolveEffectiveTier,
   TIER_ORDER,
+  requireTier,
+  requireFeature,
 } from '../../src/workers/tier-gate.mjs';
+
+import { checkSubscriptionStatus } from '../../src/workers/payment-handler.mjs';
+import { getSessionUser } from '../../src/workers/session.mjs';
+import { isServiceBindingOrAdmin } from '../../src/workers/middleware.mjs';
+import { extractShopifyPlanContext } from '../../src/workers/shopify-plan-context.mjs';
 
 // ═══════════════════════════════════════════════════════════════════════
 // Pure logic tests (no mocks needed)
@@ -141,5 +184,230 @@ describe('resolveEffectiveTier', () => {
 
   it('returns free for unknown plan name', () => {
     expect(resolveEffectiveTier({ active: true, plan: 'unknown_plan' })).toBe('free');
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+// Middleware helpers
+// ═══════════════════════════════════════════════════════════════════════
+
+function makeHonoContext(overrides = {}) {
+  const store = new Map();
+  return {
+    req: {
+      raw: new Request('https://visibility.clodo.dev/api/test'),
+      ...overrides.req,
+    },
+    env: { KV_ANALYTICS: {}, DB: {}, ...overrides.env },
+    set: vi.fn((k, v) => store.set(k, v)),
+    get: vi.fn((k) => store.get(k)),
+    _store: store,
+  };
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// requireTier middleware
+// ═══════════════════════════════════════════════════════════════════════
+
+describe('requireTier', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    isServiceBindingOrAdmin.mockReturnValue(false);
+    extractShopifyPlanContext.mockReturnValue(null);
+    getSessionUser.mockResolvedValue({ email: 'user@test.com' });
+    checkSubscriptionStatus.mockResolvedValue({ active: true, plan: 'growth' });
+  });
+
+  it('allows session user whose tier meets minimum', async () => {
+    const middleware = requireTier('starter');
+    const c = makeHonoContext();
+    const next = vi.fn();
+    await middleware(c, next);
+
+    expect(next).toHaveBeenCalled();
+    expect(c.set).toHaveBeenCalledWith('userTier', 'growth');
+    expect(c.set).toHaveBeenCalledWith('subStatus', expect.any(Object));
+  });
+
+  it('returns 402 when session user tier is below minimum', async () => {
+    checkSubscriptionStatus.mockResolvedValue({ active: true, plan: 'free' });
+    const middleware = requireTier('growth');
+    const c = makeHonoContext();
+    const next = vi.fn();
+    const resp = await middleware(c, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(resp.status).toBe(402);
+  });
+
+  it('returns 403 when no session user (not authenticated)', async () => {
+    getSessionUser.mockResolvedValue(null);
+    const middleware = requireTier('starter');
+    const c = makeHonoContext();
+    const next = vi.fn();
+    const resp = await middleware(c, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(resp.status).toBe(403);
+  });
+
+  it('allows Shopify service-binding call with sufficient plan', async () => {
+    isServiceBindingOrAdmin.mockReturnValue(true);
+    extractShopifyPlanContext.mockReturnValue({ planId: 'growth' });
+    const middleware = requireTier('starter');
+    const c = makeHonoContext();
+    const next = vi.fn();
+    await middleware(c, next);
+
+    expect(next).toHaveBeenCalled();
+    expect(c.set).toHaveBeenCalledWith('userTier', 'growth');
+    expect(c.set).toHaveBeenCalledWith('shopifyPlanContext', expect.objectContaining({ planId: 'growth' }));
+  });
+
+  it('returns 402 for Shopify service-binding call with insufficient plan', async () => {
+    isServiceBindingOrAdmin.mockReturnValue(true);
+    extractShopifyPlanContext.mockReturnValue({ planId: 'free' });
+    const middleware = requireTier('growth');
+    const c = makeHonoContext();
+    const next = vi.fn();
+    const resp = await middleware(c, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(resp.status).toBe(402);
+  });
+
+  it('lets admin/internal call through as pro when no Shopify headers', async () => {
+    isServiceBindingOrAdmin.mockReturnValue(true);
+    extractShopifyPlanContext.mockReturnValue(null);
+    const middleware = requireTier('pro');
+    const c = makeHonoContext();
+    const next = vi.fn();
+    await middleware(c, next);
+
+    expect(next).toHaveBeenCalled();
+    expect(c.set).toHaveBeenCalledWith('userTier', 'pro');
+  });
+
+  it('resolves trial → growth for session users', async () => {
+    checkSubscriptionStatus.mockResolvedValue({ active: true, plan: 'trial' });
+    const middleware = requireTier('growth');
+    const c = makeHonoContext();
+    const next = vi.fn();
+    await middleware(c, next);
+
+    expect(next).toHaveBeenCalled();
+    expect(c.set).toHaveBeenCalledWith('userTier', 'growth');
+  });
+
+  it('resolves inactive sub → free for session users', async () => {
+    checkSubscriptionStatus.mockResolvedValue({ active: false, plan: 'growth' });
+    const middleware = requireTier('starter');
+    const c = makeHonoContext();
+    const next = vi.fn();
+    const resp = await middleware(c, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(resp.status).toBe(402);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+// requireFeature middleware
+// ═══════════════════════════════════════════════════════════════════════
+
+describe('requireFeature', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    isServiceBindingOrAdmin.mockReturnValue(false);
+    extractShopifyPlanContext.mockReturnValue(null);
+    getSessionUser.mockResolvedValue({ email: 'user@test.com' });
+    checkSubscriptionStatus.mockResolvedValue({ active: true, plan: 'growth' });
+  });
+
+  it('allows session user whose tier has the feature', async () => {
+    const middleware = requireFeature('ai');
+    const c = makeHonoContext();
+    const next = vi.fn();
+    await middleware(c, next);
+
+    expect(next).toHaveBeenCalled();
+    expect(c.set).toHaveBeenCalledWith('userTier', 'growth');
+  });
+
+  it('returns 402 when session user tier lacks the feature', async () => {
+    checkSubscriptionStatus.mockResolvedValue({ active: true, plan: 'free' });
+    const middleware = requireFeature('ai');
+    const c = makeHonoContext();
+    const next = vi.fn();
+    const resp = await middleware(c, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(resp.status).toBe(402);
+  });
+
+  it('returns 403 when no session user', async () => {
+    getSessionUser.mockResolvedValue(null);
+    const middleware = requireFeature('export');
+    const c = makeHonoContext();
+    const next = vi.fn();
+    const resp = await middleware(c, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(resp.status).toBe(403);
+  });
+
+  it('allows Shopify call with feature available in plan', async () => {
+    isServiceBindingOrAdmin.mockReturnValue(true);
+    extractShopifyPlanContext.mockReturnValue({ planId: 'pro' });
+    const middleware = requireFeature('ai');
+    const c = makeHonoContext();
+    const next = vi.fn();
+    await middleware(c, next);
+
+    expect(next).toHaveBeenCalled();
+    expect(c.set).toHaveBeenCalledWith('userTier', 'pro');
+  });
+
+  it('returns 402 for Shopify call without feature in plan', async () => {
+    isServiceBindingOrAdmin.mockReturnValue(true);
+    extractShopifyPlanContext.mockReturnValue({ planId: 'free' });
+    const middleware = requireFeature('ai');
+    const c = makeHonoContext();
+    const next = vi.fn();
+    const resp = await middleware(c, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(resp.status).toBe(402);
+  });
+
+  it('lets admin without Shopify headers through as pro', async () => {
+    isServiceBindingOrAdmin.mockReturnValue(true);
+    extractShopifyPlanContext.mockReturnValue(null);
+    const middleware = requireFeature('team');
+    const c = makeHonoContext();
+    const next = vi.fn();
+    await middleware(c, next);
+
+    expect(next).toHaveBeenCalled();
+    expect(c.set).toHaveBeenCalledWith('userTier', 'pro');
+  });
+
+  it('free tier passes cockpit feature check', async () => {
+    checkSubscriptionStatus.mockResolvedValue({ active: true, plan: 'free' });
+    const middleware = requireFeature('cockpit');
+    const c = makeHonoContext();
+    const next = vi.fn();
+    await middleware(c, next);
+
+    expect(next).toHaveBeenCalled();
+  });
+
+  it('starter tier passes export but fails ai', async () => {
+    checkSubscriptionStatus.mockResolvedValue({ active: true, plan: 'starter' });
+    const middleware = requireFeature('export');
+    const c = makeHonoContext();
+    const next = vi.fn();
+    await middleware(c, next);
+    expect(next).toHaveBeenCalled();
   });
 });

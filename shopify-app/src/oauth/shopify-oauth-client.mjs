@@ -11,6 +11,7 @@
  */
 
 import { jsonResponse, errorResponse } from '../utils/response.mjs';
+import { SB_HEADERS } from '../../../shared/contracts.mjs';
 
 /**
  * OAuth integration for Shopify app
@@ -39,7 +40,7 @@ export class ShopifyOAuthClient {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
-          'X-Shop': this.shop
+          [SB_HEADERS.SHOP_DOMAIN]: this.shop
         }
       });
 
@@ -69,7 +70,7 @@ export class ShopifyOAuthClient {
       const response = await fetch(url.toString(), {
         method: 'GET',
         headers: {
-          'X-Shop': this.shop
+          [SB_HEADERS.SHOP_DOMAIN]: this.shop
         }
       });
 
@@ -93,7 +94,7 @@ export class ShopifyOAuthClient {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Shop': this.shop
+          [SB_HEADERS.SHOP_DOMAIN]: this.shop
         },
         body: JSON.stringify({ provider })
       });
@@ -181,7 +182,7 @@ export async function handleOAuthDisconnect(request, env, ctx, auth) {
   let body = {};
   try {
     body = await request.json();
-  } catch {}
+  } catch {} /* silent: empty body is valid — defaults to provider='gsc' */
 
   const provider = body.provider || 'gsc';
   const client = new ShopifyOAuthClient(env, shop);

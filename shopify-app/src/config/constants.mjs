@@ -28,7 +28,13 @@ import { PLANS } from '../billing/plans.mjs';
 /* ─── App Identity ────────────────────────────────────────── */
 
 /** Display name shown in titles, privacy/TOS pages, subscription charges. */
-export const APP_NAME = 'SHOPIFI SEO';
+export const APP_NAME = 'AXEO';
+
+/** Static privacy policy / TOS date — update on actual policy changes, not every request. */
+export const POLICY_LAST_UPDATED = '2026-03-01';
+
+/** Default Shopify API version — keep current (within 1 year of release). */
+export const DEFAULT_API_VERSION = '2025-01';
 
 /** Used in HTML <title> tags and onboarding. */
 export const APP_TITLE_SETUP = `Setup — ${APP_NAME}`;
@@ -63,7 +69,7 @@ export function subscriptionChargeName(plan) {
 
 /**
  * Build a billing summary line for TOS from the PLANS source of truth.
- * e.g. "Starter ($29/mo), Growth ($79/mo), and Pro ($149/mo)"
+ * e.g. "Starter ($9/mo), Growth ($19/mo), and Pro ($49/mo)"
  *
  * @returns {string}
  */
@@ -227,6 +233,101 @@ export const RATE_LIMIT = Object.freeze({
 
   /** Maximum requests per shop per window. */
   MAX_REQUESTS: 120,
+});
+
+/* ─── CORS ────────────────────────────────────────────────── */
+
+export const CORS = Object.freeze({
+  /** How long browsers cache preflight results (seconds). */
+  MAX_AGE: 86400,
+
+  /** Allowed origins for API responses. */
+  ALLOWED_ORIGINS: [
+    'https://admin.shopify.com',
+    'https://*.myshopify.com',
+  ],
+});
+
+/* ─── Shopify API Pacing ──────────────────────────────────── */
+
+export const SHOPIFY_API = Object.freeze({
+  /** Delay between sequential Shopify API calls (ms) to respect rate limits. */
+  FETCH_DELAY_MS: 250,
+
+  /** Maximum retries on 429 Too Many Requests. */
+  MAX_RETRIES: 3,
+
+  /** Backoff base for retries (ms). */
+  RETRY_BACKOFF_MS: 1000,
+});
+
+/* ─── GSC ─────────────────────────────────────────────────── */
+
+export const GSC = Object.freeze({
+  /** GSC data has a ~3-day processing delay. */
+  DATA_DELAY_DAYS: 3,
+});
+
+/* ─── Webhook Deduplication ───────────────────────────────── */
+
+export const WEBHOOK_DEDUP = Object.freeze({
+  /** TTL for webhook dedup keys (seconds). */
+  TTL: 300,
+});
+
+/* ─── Content Audit Limits (per plan) ─────────────────────── */
+
+export const CONTENT_AUDIT = Object.freeze({
+  STARTER_PRODUCTS: 10,
+  STARTER_PAGES: 5,
+  GROWTH_PRODUCTS: 30,
+  GROWTH_PAGES: 15,
+  PRO_PRODUCTS: 50,
+  PRO_PAGES: 30,
+});
+
+/* ─── GDPR: All shop-scoped KV keys that must be deleted ─── */
+
+export const GDPR_SHOP_KEYS = Object.freeze([
+  'settings',
+  'analytics-data',
+  'shopify-data',
+  'change-log',
+  'improvements-index',
+  'improvement-records',
+  'patterns',
+  'broken-links',
+  'data-stale',
+  'webhooks-registered',
+  'uninstalled',
+  'extraction-status',
+  'content-audit',
+  'pagespeed-data',
+  'content-rewrites',
+  'generated-schemas',
+  'gsc-tokens',
+  'recommendation-log',
+  'onboarding',
+  'seo-snapshot-latest',
+  'seo-snapshot-previous',
+  'ai-visibility-report',
+  'flow-triggers',
+  'seo-alerts',
+  'seo-gen-queue',
+  'launch-reports',
+  'metafield-writes',
+  'last-weekly-digest',
+  'extraction-requested',
+]);
+
+/* ─── Extraction retry ────────────────────────────────────── */
+
+export const EXTRACTION = Object.freeze({
+  /** Maximum extraction retries before giving up. */
+  MAX_RETRIES: 2,
+
+  /** Retry backoff base (ms). */
+  RETRY_BACKOFF_MS: 5000,
 });
 
 /* ─── Cron / Scheduled Extraction ─────────────────────────── */

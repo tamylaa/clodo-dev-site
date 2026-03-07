@@ -13,9 +13,7 @@
 
 import { getSession } from '../auth/session.mjs';
 import { shopKey } from '../auth/oauth.mjs';
-import { KV_TTL } from '../config/constants.mjs';
-
-const SHOPIFY_API_VERSION = '2024-01';
+import { KV_TTL, DEFAULT_API_VERSION } from '../config/constants.mjs';
 
 /**
  * Write SEO metafields to a Shopify product.
@@ -83,8 +81,9 @@ export async function writeProductMetafields(shop, productId, fields, env) {
   }
 
   // Use REST API to update product metafields
+  const apiVersion = env.SHOPIFY_API_VERSION || DEFAULT_API_VERSION;
   const response = await fetch(
-    `https://${shop}/admin/api/${SHOPIFY_API_VERSION}/products/${productId}.json`,
+    `https://${shop}/admin/api/${apiVersion}/products/${productId}.json`,
     {
       method: 'PUT',
       headers: {
@@ -157,7 +156,7 @@ export async function bulkWriteMetafields(shop, items, env) {
  * @returns {Promise<object>}
  */
 export async function autoGenerateAndWriteSeoMeta(shop, env) {
-  const extractionRaw = await env.KV_SHOP_DATA.get(shopKey(shop, 'extraction-data'));
+  const extractionRaw = await env.KV_SHOP_DATA.get(shopKey(shop, 'shopify-data'));
   const data = extractionRaw ? JSON.parse(extractionRaw) : {};
   const products = data.products || [];
 

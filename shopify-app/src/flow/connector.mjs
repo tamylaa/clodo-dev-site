@@ -19,7 +19,7 @@
 
 import { shopKey } from '../auth/oauth.mjs';
 import { getSession } from '../auth/session.mjs';
-import { KV_TTL } from '../config/constants.mjs';
+import { KV_TTL, DEFAULT_API_VERSION } from '../config/constants.mjs';
 
 /* ─── Flow Triggers ──────────────────────────────────────── */
 
@@ -43,6 +43,46 @@ export async function sendFlowTrigger(shop, triggerId, payload, env) {
     trigger_id: triggerId,
     payload: JSON.stringify(payload),
   };
+
+  // Actually POST to Shopify Flow trigger endpoint
+  const apiVersion = env.SHOPIFY_API_VERSION || DEFAULT_API_VERSION;
+  try {
+    const resp = await fetch(
+      `https://${shop}/admin/api/${apiVersion}/graphql.json`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Shopify-Access-Token': session.accessToken,
+        },
+        body: JSON.stringify({
+          query: `mutation flowTriggerReceive($body: String!) {
+            flowTriggerReceive(body: $body) {
+              userErrors { field message }
+            }
+          }`,
+          variables: {
+            body: JSON.stringify({
+              trigger_id: triggerId,
+              ...payload,
+            }),
+          },
+        }),
+      }
+    );
+
+    if (!resp.ok) {
+      console.warn(`[flow] Flow trigger API failed (${resp.status}) for ${shop}:${triggerId}`);
+    } else {
+      const result = await resp.json();
+      if (result.data?.flowTriggerReceive?.userErrors?.length) {
+        console.warn(`[flow] Flow trigger errors for ${shop}:${triggerId}:`,
+          result.data.flowTriggerReceive.userErrors);
+      }
+    }
+  } catch (err) {
+    console.warn(`[flow] Flow trigger API call failed for ${shop}:${triggerId}:`, err.message);
+  }
 
   // Store trigger event in KV for audit trail
   const auditKey = shopKey(shop, 'flow-triggers');

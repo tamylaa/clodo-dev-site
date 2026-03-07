@@ -43,6 +43,26 @@ export async function emitShareEvent(env, eventType, payload) {
   // The marketing worker owns the definitive scoring model — this is a hint.
   const pqlHint = computePQLHint(eventType, payload);
 
+  // Delegate to unified platform event bus first (persists + identity + PQL)
+  try {
+    const { emitPlatformEvent } = await import('../platform/event-bus.mjs');
+    const identity = {
+      email: payload.email || payload.recipientEmail || null,
+      shop: null,
+      node: 'visibility-analytics',
+    };
+    await emitPlatformEvent(env, eventType, {
+      ...payload,
+      category: 'share',
+      plgStage: PLG_STAGE_MAP[eventType] || 'unknown',
+      pqlScoreHint: pqlHint,
+    }, identity);
+    return; // event bus handles MARKETING forwarding
+  } catch (e) {
+    console.warn('[ShareEvents] Platform event bus failed, falling back:', e.message);
+  }
+
+  // Legacy fallback: direct service binding
   if (env.MARKETING) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), SERVICE_BINDING_TIMEOUT);

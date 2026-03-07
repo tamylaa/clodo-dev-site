@@ -352,7 +352,7 @@ export async function scheduledSLOCheck(env) {
     await env.KV_ANALYTICS.put(key, JSON.stringify(result.metrics), {
       expirationTtl: TTL.ACTIONS, // Keep 30 days
     });
-  } catch {}
+  } catch {} /* silent: SLI snapshot persistence is non-critical */
 
   // Reset for next window
   sli.reset();

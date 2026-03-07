@@ -519,7 +519,7 @@ export function renderAffiliatePortalPage(request, env, tenant = null) {
             currentEmail = email;
             loadPortal();
           }
-        } catch {}
+        } catch {} /* silent: client-side localStorage parse failure */
       }
     })();
 

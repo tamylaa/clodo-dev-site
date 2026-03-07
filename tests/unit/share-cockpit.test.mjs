@@ -67,7 +67,7 @@ vi.mock('../../src/visualization/cockpit/cockpit-renderer.mjs', () => ({
 vi.mock('../../src/config/brand.mjs', () => ({
   resolveBrand: vi.fn(() => ({ productName: 'TestBrand', primaryColor: '#3b82f6' })),
   PLATFORM_DEFAULTS: {
-    productName: 'Visibility Cockpit',
+    productName: 'Visibility Engine',
     primaryColor: '#3b82f6',
     accentHoverColor: '#2563eb',
     copyrightHolder: 'Clodo Analytics',
@@ -157,11 +157,11 @@ function makeTenant(overrides = {}) {
     siteId: 'test-site',
     domain: 'example.com',
     getBrand: () => ({
-      productName: 'Visibility Cockpit',
+      productName: 'Visibility Engine',
       primaryColor: '#3b82f6',
     }),
     getBranding: () => ({
-      productName: 'Visibility Cockpit',
+      productName: 'Visibility Engine',
       primaryColor: '#3b82f6',
     }),
     kvGet: vi.fn(async () => null),

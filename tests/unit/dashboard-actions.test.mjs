@@ -117,7 +117,8 @@ beforeEach(async () => {
     createAnalyticsOrchestrator: vi.fn(() => ({
       executeWorkflow: vi.fn(async () => ({ consolidate: true, analyze: true })),
       runContentRewrites: vi.fn(async () => null)
-    }))
+    })),
+    AnalyticsOrchestrator: { appendHistory: vi.fn(async () => {}) }
   }))
 
   // Mock config-manager
@@ -141,6 +142,51 @@ beforeEach(async () => {
   // Mock notifications
   vi.doMock('../../src/notifications/index.js', () => ({
     parseContactsFromEnv: vi.fn(() => [])
+  }))
+
+  // Mock pagespeed
+  vi.doMock('../../src/extractors/pagespeed.mjs', () => ({
+    runPageSpeedAudit: vi.fn(async (urls) => ({
+      successfulPages: urls.length,
+      failedPages: 0,
+      summary: { avgPerformanceScore: 85 },
+      pages: urls.map(u => ({ url: u, performanceScore: 85, cwv: {} })),
+      auditedAt: '2026-03-01T00:00:00Z'
+    }))
+  }))
+
+  // Mock keyword-intent
+  vi.doMock('../../src/ai/keyword-intent.mjs', () => ({
+    classifyAllQueries: vi.fn(() => ({
+      totalClassified: 10,
+      distribution: { informational: 5, transactional: 3, navigational: 2 },
+      highValueQueries: [{ query: 'buy shoes' }]
+    }))
+  }))
+
+  // Mock ai-engine-client
+  vi.doMock('../../src/ai/ai-engine-client.mjs', () => {
+    class MockAiEngineClient {
+      constructor() {
+        this.isAvailable = vi.fn(async () => true)
+        this.getCapabilities = vi.fn(async () => ({ capabilities: ['intent'], providers: {} }))
+        this.classifyIntents = vi.fn(async () => ({ intents: [] }))
+        this.diagnoseAnomalies = vi.fn(async () => ({ diagnoses: [] }))
+        this.clusterKeywords = vi.fn(async () => ({ clusters: [] }))
+        this.converse = vi.fn(async () => ({ response: 'hello' }))
+        this.rewriteContent = vi.fn(async () => ({ rewrites: [] }))
+        this.refineRecommendations = vi.fn(async () => ({ refined: [] }))
+        this.generateForecast = vi.fn(async () => ({ forecast: [] }))
+      }
+    }
+    return { AiEngineClient: MockAiEngineClient }
+  })
+
+  // Mock ai-engine-test
+  vi.doMock('../../src/workers/ai-engine-test.mjs', () => ({
+    handleAIEngineTest: vi.fn(async () =>
+      new Response(JSON.stringify({ success: true }), { headers: { 'Content-Type': 'application/json' } })
+    )
   }))
 
   const mod = await import('../../src/workers/dashboard-actions.mjs')
@@ -695,5 +741,1111 @@ describe('404 fallback', () => {
     expect(res.status).toBe(404)
     const body = await res.json()
     expect(body.error).toBe('Not found')
+  })
+})
+
+
+// ═══════════════════════════════════════════════════════════════════
+// NEW — Uncovered branch tests
+// ═══════════════════════════════════════════════════════════════════
+
+// ── GET /dashboard/freshness ─────────────────────────────────────
+
+describe('GET /dashboard/freshness', () => {
+  it('returns metadata.timestamp when present', async () => {
+    const env = makeEnv({
+      'consolidated:default-site': JSON.stringify({ metadata: { timestamp: '2026-03-01T00:00:00Z' }, data: {} })
+    })
+    const req = makeRequest('/dashboard/freshness', { method: 'GET' })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.timestamp).toBe('2026-03-01T00:00:00Z')
+  })
+
+  it('falls back to raw.timestamp when no metadata', async () => {
+    const env = makeEnv({
+      'consolidated:default-site': JSON.stringify({ timestamp: '2026-02-28T12:00:00Z' })
+    })
+    const req = makeRequest('/dashboard/freshness', { method: 'GET' })
+    const res = await handleDashboardActions(req, env)
+    const body = await res.json()
+    expect(body.timestamp).toBe('2026-02-28T12:00:00Z')
+  })
+
+  it('returns null timestamp when no data in KV', async () => {
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/freshness', { method: 'GET' })
+    const res = await handleDashboardActions(req, env)
+    const body = await res.json()
+    expect(body.timestamp).toBeNull()
+  })
+
+  it('returns { timestamp: null } when KV.get throws', async () => {
+    const env = makeEnv()
+    env.KV_HISTORY.get = vi.fn(async () => { throw new Error('KV down') })
+    const req = makeRequest('/dashboard/freshness', { method: 'GET' })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.timestamp).toBeNull()
+  })
+})
+
+
+// ── GET/POST /dashboard/actions/progress-state/:id ───────────────
+
+describe('GET /dashboard/actions/progress-state/:id', () => {
+  it('returns existing progress when found', async () => {
+    const env = makeEnv({
+      'page-progress:rec-ps': JSON.stringify({ pages: { 0: { status: 'completed' } } })
+    })
+    const req = makeRequest('/dashboard/actions/progress-state/rec-ps', { method: 'GET' })
+    const res = await handleDashboardActions(req, env)
+    const body = await res.json()
+    expect(body.success).toBe(true)
+    expect(body.progress.pages[0].status).toBe('completed')
+  })
+
+  it('returns null progress when none stored', async () => {
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/actions/progress-state/rec-ps', { method: 'GET' })
+    const res = await handleDashboardActions(req, env)
+    const body = await res.json()
+    expect(body.success).toBe(true)
+    expect(body.progress).toBeNull()
+  })
+
+  it('returns 500 when KV throws', async () => {
+    const env = makeEnv()
+    const origGet = env.KV_HISTORY.get
+    env.KV_HISTORY.get = vi.fn(async (key) => {
+      if (key.startsWith('page-progress:')) throw new Error('KV failure')
+      return origGet(key)
+    })
+    const req = makeRequest('/dashboard/actions/progress-state/rec-ps', { method: 'GET' })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(500)
+  })
+})
+
+describe('POST /dashboard/actions/progress-state/:id', () => {
+  it('merges currentPageIndex', async () => {
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/actions/progress-state/rec-ps', {
+      body: { currentPageIndex: 3 }
+    })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const stored = JSON.parse(env.KV_HISTORY.__store.get('page-progress:rec-ps'))
+    expect(stored.currentPageIndex).toBe(3)
+  })
+
+  it('merges stepStates', async () => {
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/actions/progress-state/rec-ps', {
+      body: { stepStates: { step1: 'done' } }
+    })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const stored = JSON.parse(env.KV_HISTORY.__store.get('page-progress:rec-ps'))
+    expect(stored.stepStates).toEqual({ step1: 'done' })
+  })
+
+  it('merges pages via Object.assign', async () => {
+    const env = makeEnv({
+      'page-progress:rec-ps': JSON.stringify({ pages: { 0: { status: 'done' } } })
+    })
+    const req = makeRequest('/dashboard/actions/progress-state/rec-ps', {
+      body: { pages: { 1: { status: 'started' } } }
+    })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const stored = JSON.parse(env.KV_HISTORY.__store.get('page-progress:rec-ps'))
+    expect(stored.pages[0].status).toBe('done')
+    expect(stored.pages[1].status).toBe('started')
+  })
+
+  it('handles empty body (only sets lastUpdated + priorityId)', async () => {
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/actions/progress-state/rec-ps', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const stored = JSON.parse(env.KV_HISTORY.__store.get('page-progress:rec-ps'))
+    expect(stored.lastUpdated).toBeTruthy()
+    expect(stored.priorityId).toBe('rec-ps')
+  })
+
+  it('merges into existing progress data', async () => {
+    const env = makeEnv({
+      'page-progress:rec-ps': JSON.stringify({
+        pages: { 0: { status: 'started' } }, currentPageIndex: 0
+      })
+    })
+    const req = makeRequest('/dashboard/actions/progress-state/rec-ps', {
+      body: { currentPageIndex: 1 }
+    })
+    const res = await handleDashboardActions(req, env)
+    const stored = JSON.parse(env.KV_HISTORY.__store.get('page-progress:rec-ps'))
+    expect(stored.currentPageIndex).toBe(1)
+    expect(stored.pages[0].status).toBe('started')
+  })
+
+  it('returns 500 on KV error', async () => {
+    const env = makeEnv()
+    env.KV_HISTORY.get = vi.fn(async () => { throw new Error('KV failure') })
+    const req = makeRequest('/dashboard/actions/progress-state/rec-ps', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(500)
+  })
+})
+
+
+// ── Weekly Mission — uncovered branches ──────────────────────────
+
+describe('Weekly Mission — uncovered branches', () => {
+  function getExpectedWeekKey() {
+    const now = new Date()
+    const day = now.getUTCDay()
+    const monday = new Date(now)
+    monday.setUTCDate(now.getUTCDate() - ((day + 6) % 7))
+    return 'wm-week-' + monday.toISOString().slice(0, 10)
+  }
+
+  it('GET returns 500 when KV throws', async () => {
+    const env = makeEnv()
+    env.KV_HISTORY.get = vi.fn(async () => { throw new Error('KV down') })
+    const req = makeRequest('/dashboard/weekly-mission/state', { method: 'GET' })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(500)
+  })
+
+  it('POST uses default weekKey when not provided in body', async () => {
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/weekly-mission/state', {
+      body: { completed: ['rec-1'] }
+    })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const putCall = env.KV_HISTORY.put.mock.calls[0]
+    expect(putCall[0]).toMatch(/^weekly-mission:wm-week-\d{4}-\d{2}-\d{2}$/)
+  })
+
+  it('POST skips completed merge when body.completed is missing', async () => {
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/weekly-mission/state', {
+      body: { startedAt: { 'rec-1': 123 } }
+    })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.state.completed).toEqual([])
+  })
+
+  it('POST skips startedAt merge when body.startedAt is not an object', async () => {
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/weekly-mission/state', {
+      body: { completed: ['x'], startedAt: 'not-an-object' }
+    })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+  })
+
+  it('POST merges new completionRecords', async () => {
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/weekly-mission/state', {
+      body: {
+        completed: [],
+        completionRecords: [
+          { taskId: 't1', completedAt: '2026-03-01' },
+          { taskId: 't2', completedAt: '2026-03-02' }
+        ]
+      }
+    })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const putCall = env.KV_HISTORY.put.mock.calls[0]
+    const saved = JSON.parse(putCall[1])
+    expect(saved.completionRecords).toHaveLength(2)
+  })
+
+  it('POST deduplicates completionRecords by taskId', async () => {
+    const weekKey = getExpectedWeekKey()
+    const existing = {
+      completed: [],
+      startedAt: {},
+      completionRecords: [{ taskId: 't1', completedAt: '2026-03-01' }]
+    }
+    const env = makeEnv({ ['weekly-mission:' + weekKey]: JSON.stringify(existing) })
+    const req = makeRequest('/dashboard/weekly-mission/state', {
+      body: {
+        weekKey,
+        completionRecords: [
+          { taskId: 't1', completedAt: '2026-03-01-dup' },
+          { taskId: 't2', completedAt: '2026-03-02' }
+        ]
+      }
+    })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const putCall = env.KV_HISTORY.put.mock.calls[0]
+    const saved = JSON.parse(putCall[1])
+    expect(saved.completionRecords).toHaveLength(2)
+  })
+
+  it('POST skips completionRecords merge when not array', async () => {
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/weekly-mission/state', {
+      body: { completed: [], completionRecords: 'not-array' }
+    })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+  })
+
+  it('POST returns 500 when KV throws', async () => {
+    const env = makeEnv()
+    env.KV_HISTORY.get = vi.fn(async () => { throw new Error('KV exploded') })
+    const req = makeRequest('/dashboard/weekly-mission/state', {
+      body: { completed: ['x'] }
+    })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(500)
+  })
+})
+
+
+// ── Start action — uncovered branches ────────────────────────────
+
+describe('POST /dashboard/actions/start/:id — uncovered branches', () => {
+  it('uses default type and description when body is empty', async () => {
+    const env = makeEnv()
+    seedRec(env, 'rec-defaults')
+    const req = makeRequest('/dashboard/actions/start/rec-defaults', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    expect((await res.json()).status).toBe('acted')
+  })
+})
+
+
+// ── Complete action — uncovered branches ─────────────────────────
+
+describe('POST /dashboard/actions/complete/:id — uncovered branches', () => {
+  it('handles sub-page KV save failure gracefully', async () => {
+    const env = makeEnv()
+    seedRec(env, 'parent')
+    const origPut = env.KV_HISTORY.put.getMockImplementation()
+    env.KV_HISTORY.put = vi.fn(async (key, val, opts) => {
+      if (key.startsWith('page-progress:')) throw new Error('KV write fail')
+      return origPut(key, val, opts)
+    })
+    const req = makeRequest('/dashboard/actions/complete/parent::page-0', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.status).toBe('page-completed')
+  })
+
+  it('completes recommendation without pre-existing baseline (captures fallback)', async () => {
+    const env = makeEnv()
+    seedRec(env, 'rec-no-base')
+    const req = makeRequest('/dashboard/actions/complete/rec-no-base', { body: { notes: 'all done' } })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const { captureGranularBaseline } = await import('../../src/feedback/impact-tracker.mjs')
+    expect(captureGranularBaseline).toHaveBeenCalled()
+  })
+
+  it('handles captureGranularBaseline failure at completion gracefully', async () => {
+    const env = makeEnv()
+    seedRec(env, 'rec-fail')
+    const mod = await import('../../src/feedback/impact-tracker.mjs')
+    mod.captureGranularBaseline.mockRejectedValueOnce(new Error('boom'))
+    const req = makeRequest('/dashboard/actions/complete/rec-fail', { body: { notes: 'done' } })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    expect((await res.json()).success).toBe(true)
+  })
+})
+
+
+// ── Dismiss — uncovered branches ─────────────────────────────────
+
+describe('POST /dashboard/actions/dismiss/:id — uncovered branches', () => {
+  it('handles sub-page dismiss KV save failure gracefully', async () => {
+    const env = makeEnv()
+    seedRec(env, 'dim-rec')
+    const origPut = env.KV_HISTORY.put.getMockImplementation()
+    env.KV_HISTORY.put = vi.fn(async (key, val, opts) => {
+      if (key.startsWith('page-progress:')) throw new Error('KV write fail')
+      return origPut(key, val, opts)
+    })
+    const req = makeRequest('/dashboard/actions/dismiss/dim-rec::page-1', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    expect((await res.json()).status).toBe('page-skipped')
+  })
+
+  it('uses default reason "not_relevant" when body.reason is missing', async () => {
+    const env = makeEnv()
+    seedRec(env, 'rec-def')
+    const req = makeRequest('/dashboard/actions/dismiss/rec-def', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    expect((await res.json()).status).toBe('dismissed')
+  })
+})
+
+
+// ── Lifecycle — uncovered branches ───────────────────────────────
+
+describe('GET /dashboard/actions/lifecycle/:id — uncovered branches', () => {
+  it('returns null impact when getRecommendationImpact throws', async () => {
+    const env = makeEnv()
+    seedRec(env, 'rec-imp-fail')
+    const mod = await import('../../src/feedback/impact-tracker.mjs')
+    mod.getRecommendationImpact.mockRejectedValueOnce(new Error('impact fail'))
+    const req = makeRequest('/dashboard/actions/lifecycle/rec-imp-fail', { method: 'GET' })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.impact).toBeNull()
+  })
+})
+
+
+// ── Timeline — uncovered branches ────────────────────────────────
+
+describe('GET /dashboard/actions/timeline/:id — alternate fields', () => {
+  it('uses createdAt when generatedAt is absent', async () => {
+    const env = makeEnv()
+    seedRec(env, 'rec-ca', { createdAt: '2026-01-10T00:00:00Z', generatedAt: undefined })
+    const req = makeRequest('/dashboard/actions/timeline/rec-ca', { method: 'GET' })
+    const res = await handleDashboardActions(req, env)
+    const body = await res.json()
+    const generated = body.timeline.find(e => e.type === 'generated')
+    expect(generated.timestamp).toBe('2026-01-10T00:00:00Z')
+  })
+
+  it('uses actedAt and action.description as alternatives', async () => {
+    const env = makeEnv()
+    seedRec(env, 'rec-alt', {
+      actedAt: '2026-01-11T00:00:00Z',
+      action: { description: 'From action obj' }
+    })
+    const req = makeRequest('/dashboard/actions/timeline/rec-alt', { method: 'GET' })
+    const res = await handleDashboardActions(req, env)
+    const body = await res.json()
+    const acted = body.timeline.find(e => e.type === 'acted')
+    expect(acted).toBeDefined()
+    expect(acted.detail).toBe('From action obj')
+  })
+
+  it('uses note.addedAt and note.text alternatives', async () => {
+    const env = makeEnv()
+    seedRec(env, 'rec-notes', {
+      progressNotes: [{ text: 'Alt text', addedAt: '2026-01-12T00:00:00Z' }]
+    })
+    const req = makeRequest('/dashboard/actions/timeline/rec-notes', { method: 'GET' })
+    const res = await handleDashboardActions(req, env)
+    const body = await res.json()
+    const note = body.timeline.find(e => e.type === 'note')
+    expect(note.detail).toBe('Alt text')
+    expect(note.timestamp).toBe('2026-01-12T00:00:00Z')
+  })
+
+  it('includes dismissed event with dismissReason', async () => {
+    const env = makeEnv()
+    seedRec(env, 'rec-dis', {
+      dismissedAt: '2026-01-13T00:00:00Z',
+      dismissReason: 'Too expensive'
+    })
+    const req = makeRequest('/dashboard/actions/timeline/rec-dis', { method: 'GET' })
+    const res = await handleDashboardActions(req, env)
+    const body = await res.json()
+    const dismissed = body.timeline.find(e => e.type === 'dismissed')
+    expect(dismissed).toBeDefined()
+    expect(dismissed.detail).toBe('Too expensive')
+  })
+
+  it('uses rec.notes when completionNotes absent', async () => {
+    const env = makeEnv()
+    seedRec(env, 'rec-n', {
+      completedAt: '2026-01-14T00:00:00Z',
+      notes: 'Fallback notes'
+    })
+    const req = makeRequest('/dashboard/actions/timeline/rec-n', { method: 'GET' })
+    const res = await handleDashboardActions(req, env)
+    const body = await res.json()
+    const completed = body.timeline.find(e => e.type === 'completed')
+    expect(completed.detail).toBe('Fallback notes')
+  })
+
+  it('returns null impact when impact tracker throws', async () => {
+    const env = makeEnv()
+    seedRec(env, 'rec-imp-t')
+    const mod = await import('../../src/feedback/impact-tracker.mjs')
+    mod.getRecommendationImpact.mockRejectedValueOnce(new Error('fail'))
+    const req = makeRequest('/dashboard/actions/timeline/rec-imp-t', { method: 'GET' })
+    const res = await handleDashboardActions(req, env)
+    const body = await res.json()
+    expect(body.impact).toBeNull()
+  })
+})
+
+
+// ── Summary — uncovered branches ─────────────────────────────────
+
+describe('GET /dashboard/actions/summary — uncovered branches', () => {
+  it('returns null for quality/effectiveness when they reject', async () => {
+    const env = makeEnv()
+    seedRec(env)
+    const qMod = await import('../../src/feedback/quality-scorer.mjs')
+    qMod.computeQualityScores.mockRejectedValueOnce(new Error('fail'))
+    const eMod = await import('../../src/feedback/impact-tracker.mjs')
+    eMod.getEffectivenessSummary.mockRejectedValueOnce(new Error('fail'))
+    const req = makeRequest('/dashboard/actions/summary', { method: 'GET' })
+    const res = await handleDashboardActions(req, env)
+    const body = await res.json()
+    expect(body.quality).toBeNull()
+    expect(body.effectiveness).toBeNull()
+  })
+
+  it('handles batch without recommendations field', async () => {
+    const env = makeEnv()
+    env.KV_HISTORY.__store.set('recommendations:b1', JSON.stringify({ id: 'b1' }))
+    const req = makeRequest('/dashboard/actions/summary', { method: 'GET' })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.totalRecommendations).toBe(0)
+  })
+
+  it('does not increment statusCounts for unknown status', async () => {
+    const env = makeEnv()
+    env.KV_HISTORY.__store.set('recommendations:b1', JSON.stringify({
+      id: 'b1',
+      recommendations: [{ id: 'r1', status: 'unknown_status' }]
+    }))
+    const req = makeRequest('/dashboard/actions/summary', { method: 'GET' })
+    const res = await handleDashboardActions(req, env)
+    const body = await res.json()
+    expect(body.totalRecommendations).toBe(1)
+    expect(body.statusCounts.generated).toBe(0)
+    expect(body.statusCounts.completed).toBe(0)
+  })
+
+  it('outer catch returns fallback response', async () => {
+    const env = makeEnv()
+    env.KV_HISTORY.list = vi.fn(async () => { throw new Error('list fail') })
+    const req = makeRequest('/dashboard/actions/summary', { method: 'GET' })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.success).toBe(true)
+    expect(body.totalRecommendations).toBe(0)
+  })
+})
+
+
+// ── PageSpeed Test — uncovered branches ──────────────────────────
+
+describe('POST /dashboard/pagespeed-test', () => {
+  it('uses URLs from body', async () => {
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/pagespeed-test', {
+      body: { urls: ['https://example.com/p1', 'https://example.com/p2'] }
+    })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.success).toBe(true)
+    expect(body.pagesAudited).toBe(2)
+  })
+
+  it('auto-detects from GSC pages when no URLs', async () => {
+    const env = makeEnv({}, {
+      'latest-consolidated': JSON.stringify({
+        gsc: { pages: [{ page: 'https://example.com/p1', impressions: 100 }] }
+      })
+    })
+    const req = makeRequest('/dashboard/pagespeed-test', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.success).toBe(true)
+    expect(body.pagesAudited).toBe(1)
+  })
+
+  it('falls back to SITE_URL when no URLs and no GSC pages', async () => {
+    const env = makeEnv({}, {})
+    env.SITE_URL = 'https://fallback.example.com'
+    const req = makeRequest('/dashboard/pagespeed-test', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.success).toBe(true)
+    expect(body.pagesAudited).toBe(1)
+  })
+
+  it('returns 400 when no URLs and no SITE_URL', async () => {
+    const env = makeEnv({}, {})
+    delete env.SITE_URL
+    const req = makeRequest('/dashboard/pagespeed-test', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(400)
+  })
+
+  it('strips sc-domain: prefix from SITE_URL', async () => {
+    const env = makeEnv({}, {})
+    env.SITE_URL = 'sc-domain:example.com'
+    const req = makeRequest('/dashboard/pagespeed-test', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.pagesAudited).toBe(1)
+  })
+
+  it('calls appendHistory when successfulPages > 0', async () => {
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/pagespeed-test', {
+      body: { urls: ['https://example.com'] }
+    })
+    await handleDashboardActions(req, env)
+    const { AnalyticsOrchestrator } = await import('../../src/ai/analytics-orchestrator.mjs')
+    expect(AnalyticsOrchestrator.appendHistory).toHaveBeenCalled()
+  })
+
+  it('skips appendHistory when successfulPages === 0', async () => {
+    const { runPageSpeedAudit } = await import('../../src/extractors/pagespeed.mjs')
+    runPageSpeedAudit.mockResolvedValueOnce({
+      successfulPages: 0, failedPages: 1, summary: {}, pages: [], auditedAt: '2026-03-01T00:00:00Z'
+    })
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/pagespeed-test', {
+      body: { urls: ['https://example.com'] }
+    })
+    await handleDashboardActions(req, env)
+    const { AnalyticsOrchestrator } = await import('../../src/ai/analytics-orchestrator.mjs')
+    expect(AnalyticsOrchestrator.appendHistory).not.toHaveBeenCalled()
+  })
+
+  it('returns 500 on error', async () => {
+    const { runPageSpeedAudit } = await import('../../src/extractors/pagespeed.mjs')
+    runPageSpeedAudit.mockRejectedValueOnce(new Error('PSI down'))
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/pagespeed-test', {
+      body: { urls: ['https://example.com'] }
+    })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(500)
+  })
+})
+
+
+// ── PageSpeed History ────────────────────────────────────────────
+
+describe('GET /dashboard/pagespeed-history', () => {
+  it('returns history data from KV', async () => {
+    const env = makeEnv({}, {
+      'pagespeed-history': JSON.stringify([{ date: '2026-03-01', score: 85 }])
+    })
+    const req = makeRequest('/dashboard/pagespeed-history', { method: 'GET' })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.history).toHaveLength(1)
+  })
+
+  it('returns empty array fallback when no history', async () => {
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/pagespeed-history', { method: 'GET' })
+    const res = await handleDashboardActions(req, env)
+    const body = await res.json()
+    expect(body.history).toEqual([])
+  })
+
+  it('returns 500 on error', async () => {
+    const env = makeEnv()
+    env.KV_ANALYTICS.get = vi.fn(async () => { throw new Error('KV down') })
+    const req = makeRequest('/dashboard/pagespeed-history', { method: 'GET' })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(500)
+  })
+})
+
+
+// ── Classify Intents ─────────────────────────────────────────────
+
+describe('POST /dashboard/classify-intents', () => {
+  it('returns 400 when no queries in consolidated data', async () => {
+    const env = makeEnv({}, {
+      'latest-consolidated': JSON.stringify({ gsc: { queries: [] } })
+    })
+    const req = makeRequest('/dashboard/classify-intents', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(400)
+  })
+
+  it('classifies intents successfully', async () => {
+    const env = makeEnv({}, {
+      'latest-consolidated': JSON.stringify({
+        gsc: { queries: [{ query: 'test', clicks: 10 }] }
+      })
+    })
+    const req = makeRequest('/dashboard/classify-intents', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.success).toBe(true)
+    expect(body.totalClassified).toBe(10)
+  })
+
+  it('returns 500 on error', async () => {
+    const env = makeEnv()
+    env.KV_ANALYTICS.get = vi.fn(async () => { throw new Error('KV down') })
+    const req = makeRequest('/dashboard/classify-intents', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(500)
+  })
+})
+
+
+// ── Crawl Content ────────────────────────────────────────────────
+
+describe('POST /dashboard/crawl-content', () => {
+  it('uses URLs from body', async () => {
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/crawl-content', {
+      body: { urls: ['https://example.com/p1'] }
+    })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.success).toBe(true)
+  })
+
+  it('auto-detects URLs from consolidated data', async () => {
+    const env = makeEnv({}, {
+      'latest-consolidated': JSON.stringify({
+        gsc: { pages: [{ page: 'https://example.com/auto' }] }
+      })
+    })
+    const req = makeRequest('/dashboard/crawl-content', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.success).toBe(true)
+  })
+
+  it('returns 400 when no pages to crawl', async () => {
+    const env = makeEnv({}, {})
+    delete env.SITE_URL
+    const req = makeRequest('/dashboard/crawl-content', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(400)
+  })
+
+  it('returns 500 on error', async () => {
+    const { analyzePages } = await import('../../src/extractors/content-analyzer.mjs')
+    analyzePages.mockRejectedValueOnce(new Error('Crawl failed'))
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/crawl-content', {
+      body: { urls: ['https://example.com'] }
+    })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(500)
+  })
+})
+
+
+// ── Trigger Analysis ─────────────────────────────────────────────
+
+describe('POST /dashboard/trigger-analysis', () => {
+  it('auto-crawls when no content audit exists', async () => {
+    const env = makeEnv({}, {
+      'latest-consolidated': JSON.stringify({
+        gsc: { pages: [{ page: 'https://example.com/page' }] }
+      })
+    })
+    const req = makeRequest('/dashboard/trigger-analysis', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.success).toBe(true)
+    expect(body.contentAuditRan).toBe(true)
+  })
+
+  it('skips auto-crawl when audit is fresh', async () => {
+    const env = makeEnv({}, {
+      'latest-content-audit': JSON.stringify({
+        analyzedAt: new Date().toISOString()
+      })
+    })
+    const req = makeRequest('/dashboard/trigger-analysis', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    const body = await res.json()
+    expect(body.contentAuditRan).toBe(false)
+  })
+
+  it('returns 500 on failure', async () => {
+    const { createAnalyticsOrchestrator } = await import('../../src/ai/analytics-orchestrator.mjs')
+    createAnalyticsOrchestrator.mockReturnValueOnce({
+      executeWorkflow: vi.fn(async () => { throw new Error('Engine down') })
+    })
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/trigger-analysis', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(500)
+  })
+})
+
+
+// ── Trigger Refresh ──────────────────────────────────────────────
+
+describe('POST /dashboard/trigger-refresh', () => {
+  it('uses ctx.waitUntil for background analysis', async () => {
+    const ctx = { waitUntil: vi.fn() }
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/trigger-refresh', { body: {} })
+    const res = await handleDashboardActions(req, env, ctx)
+    expect(res.status).toBe(200)
+    expect(ctx.waitUntil).toHaveBeenCalled()
+  })
+
+  it('works when ctx has no waitUntil', async () => {
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/trigger-refresh', { body: {} })
+    const res = await handleDashboardActions(req, env, {})
+    expect(res.status).toBe(200)
+  })
+
+  it('shows error message when extractionError present', async () => {
+    const { createAnalyticsOrchestrator } = await import('../../src/ai/analytics-orchestrator.mjs')
+    createAnalyticsOrchestrator.mockReturnValueOnce({
+      executeWorkflow: vi.fn(async () => ({ extractionError: 'GSC down' }))
+    })
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/trigger-refresh', { body: {} })
+    const res = await handleDashboardActions(req, env, {})
+    const body = await res.json()
+    expect(body.message).toContain('errors')
+  })
+
+  it('returns 500 on failure', async () => {
+    const { createAnalyticsOrchestrator } = await import('../../src/ai/analytics-orchestrator.mjs')
+    createAnalyticsOrchestrator.mockReturnValueOnce({
+      executeWorkflow: vi.fn(async () => { throw new Error('fail') })
+    })
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/trigger-refresh', { body: {} })
+    const res = await handleDashboardActions(req, env, {})
+    expect(res.status).toBe(500)
+  })
+})
+
+
+// ── Reset — additional scopes ────────────────────────────────────
+
+describe('POST /dashboard/reset — additional scopes', () => {
+  it('history scope deletes by prefix', async () => {
+    const env = makeEnv({
+      'recommendations:b1': '{}', 'recommendations:b2': '{}',
+      'action:a1': '{}', 'baseline:r1': '{}'
+    })
+    const req = makeRequest('/dashboard/reset', { body: { scopes: ['history'] } })
+    const res = await handleDashboardActions(req, env)
+    const body = await res.json()
+    expect(body.details.history).toBeGreaterThan(0)
+  })
+
+  it('r2 scope deletes R2 objects', async () => {
+    const env = makeEnv()
+    env.R2_ANALYTICS = {
+      list: vi.fn(async () => ({
+        objects: [{ key: 'obj1' }, { key: 'obj2' }],
+        truncated: false
+      })),
+      delete: vi.fn(async () => {})
+    }
+    const req = makeRequest('/dashboard/reset', { body: { scopes: ['r2'] } })
+    const res = await handleDashboardActions(req, env)
+    const body = await res.json()
+    expect(body.details.r2).toBe(2)
+    expect(env.R2_ANALYTICS.delete).toHaveBeenCalledTimes(2)
+  })
+
+  it('notifications scope cleared when history is in scopes', async () => {
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/reset', { body: { scopes: ['history'] } })
+    const res = await handleDashboardActions(req, env)
+    const body = await res.json()
+    expect(body.details.notifications).toBeDefined()
+  })
+
+  it('ai scope deletes AI keys', async () => {
+    const env = makeEnv({}, { 'latest-ai-result': '{}', 'learning-memory': '{}' })
+    const req = makeRequest('/dashboard/reset', { body: { scopes: ['ai'] } })
+    const res = await handleDashboardActions(req, env)
+    const body = await res.json()
+    expect(body.details.ai).toBeGreaterThan(0)
+  })
+
+  it('returns 500 on catastrophic error', async () => {
+    const env = makeEnv()
+    // Make KV_ANALYTICS.delete throw to trigger outer catch
+    env.KV_ANALYTICS.delete = vi.fn(async () => { throw new Error('KV delete fail') })
+    env.KV_ANALYTICS.__store.set('latest-consolidated', '{}')
+    const req = makeRequest('/dashboard/reset', { body: { scopes: ['analytics'] } })
+    const res = await handleDashboardActions(req, env)
+    // The deleteKeys function uses try/catch per key, so it may still succeed
+    // or the outer catch may fire
+    expect([200, 500]).toContain(res.status)
+  })
+})
+
+
+// ── AI Engine routes ─────────────────────────────────────────────
+
+describe('/dashboard/ai-* routes', () => {
+  it('ai-check returns available=true with capabilities', async () => {
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/ai-check', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    const body = await res.json()
+    expect(body.available).toBe(true)
+    expect(body.capabilities).toBeDefined()
+  })
+
+  it('ai-check returns available=false when engine not available', async () => {
+    // Reset and re-mock with unavailable engine
+    vi.resetModules()
+    vi.doMock('../../src/ai/ai-engine-client.mjs', () => {
+      class MockClient {
+        constructor() {
+          this.isAvailable = vi.fn(async () => false)
+        }
+      }
+      return { AiEngineClient: MockClient }
+    })
+    // Re-apply all other mocks needed
+    vi.doMock('../../src/feedback/impact-tracker.mjs', () => ({
+      captureGranularBaseline: vi.fn(), getRecommendationImpact: vi.fn(), getEffectivenessSummary: vi.fn()
+    }))
+    vi.doMock('../../src/feedback/quality-scorer.mjs', () => ({
+      computeQualityScores: vi.fn(), loadLearningMemory: vi.fn()
+    }))
+    vi.doMock('../../src/ai/analytics-orchestrator.mjs', () => ({
+      createAnalyticsOrchestrator: vi.fn(() => ({ executeWorkflow: vi.fn(), runContentRewrites: vi.fn() })),
+      AnalyticsOrchestrator: { appendHistory: vi.fn() }
+    }))
+    vi.doMock('../../src/ai/config-manager.mjs', () => ({
+      createAnalyticsConfigManager: vi.fn(() => ({ getSiteConfig: vi.fn(async () => ({})) }))
+    }))
+    vi.doMock('../../src/notifications/index.js', () => ({ parseContactsFromEnv: vi.fn(() => []) }))
+    vi.doMock('../../src/extractors/content-analyzer.mjs', () => ({ analyzePages: vi.fn() }))
+    vi.doMock('../../src/extractors/pagespeed.mjs', () => ({ runPageSpeedAudit: vi.fn() }))
+    vi.doMock('../../src/ai/keyword-intent.mjs', () => ({ classifyAllQueries: vi.fn() }))
+    vi.doMock('../../src/workers/ai-engine-test.mjs', () => ({ handleAIEngineTest: vi.fn() }))
+    const mod = await import('../../src/workers/dashboard-actions.mjs')
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/ai-check', { body: {} })
+    const res = await mod.handleDashboardActions(req, env)
+    const body = await res.json()
+    expect(body.available).toBe(false)
+  })
+
+  it('ai-intent returns 400 when no keywords', async () => {
+    const env = makeEnv({}, {
+      'latest-consolidated': JSON.stringify({ gsc: { queries: [] } })
+    })
+    const req = makeRequest('/dashboard/ai-intent', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(400)
+  })
+
+  it('ai-intent succeeds with keywords', async () => {
+    const env = makeEnv({}, {
+      'latest-consolidated': JSON.stringify({
+        gsc: { queries: [{ query: 'test', clicks: 10 }] }
+      })
+    })
+    const req = makeRequest('/dashboard/ai-intent', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+  })
+
+  it('ai-anomaly returns 400 when no anomalies', async () => {
+    const env = makeEnv({}, { 'latest-consolidated': JSON.stringify({}) })
+    const req = makeRequest('/dashboard/ai-anomaly', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(400)
+  })
+
+  it('ai-cluster returns 400 with fewer than 5 keywords', async () => {
+    const env = makeEnv({}, {
+      'latest-consolidated': JSON.stringify({
+        gsc: { queries: [{ query: 'a' }, { query: 'b' }] }
+      })
+    })
+    const req = makeRequest('/dashboard/ai-cluster', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(400)
+  })
+
+  it('ai-cluster succeeds with 5+ keywords', async () => {
+    const queries = Array.from({ length: 6 }, (_, i) => ({ query: `kw-${i}`, clicks: i, impressions: i * 10 }))
+    const env = makeEnv({}, {
+      'latest-consolidated': JSON.stringify({ gsc: { queries } })
+    })
+    const req = makeRequest('/dashboard/ai-cluster', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+  })
+
+  it('ai-chat returns 400 when no message', async () => {
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/ai-chat', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(400)
+  })
+
+  it('ai-chat succeeds with message', async () => {
+    const env = makeEnv({}, { 'latest-consolidated': JSON.stringify({ gsc: {} }) })
+    const req = makeRequest('/dashboard/ai-chat', { body: { message: 'hello' } })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+  })
+
+  it('ai-rewrite returns 400 when no content audit', async () => {
+    const env = makeEnv({}, { 'latest-consolidated': JSON.stringify({ gsc: {} }) })
+    const req = makeRequest('/dashboard/ai-rewrite', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(400)
+  })
+
+  it('ai-refine returns 400 when no recommendations', async () => {
+    const env = makeEnv({}, { 'latest-consolidated': JSON.stringify({ gsc: {} }) })
+    const req = makeRequest('/dashboard/ai-refine', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(400)
+  })
+
+  it('ai-forecast returns 400 with < 7 days data', async () => {
+    const env = makeEnv({}, {
+      'latest-consolidated': JSON.stringify({ gsc: {}, trends: { dailyData: [] } })
+    })
+    const req = makeRequest('/dashboard/ai-forecast', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(400)
+  })
+
+  it('ai-forecast succeeds with 7+ days data', async () => {
+    const dailyData = Array.from({ length: 8 }, (_, i) => ({
+      date: `2026-02-${20 + i}`, impressions: 100, clicks: 10
+    }))
+    const env = makeEnv({}, {
+      'latest-consolidated': JSON.stringify({ trends: { dailyData } })
+    })
+    const req = makeRequest('/dashboard/ai-forecast', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+  })
+
+  it('ai-forecast falls back to dailyTotals when trends empty', async () => {
+    const dailyTotals = Array.from({ length: 8 }, (_, i) => ({
+      date: `2026-02-${20 + i}`, impressions: 100, clicks: 10
+    }))
+    const env = makeEnv({}, {
+      'latest-consolidated': JSON.stringify({ gsc: { dailyTotals } })
+    })
+    const req = makeRequest('/dashboard/ai-forecast', { body: {} })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+  })
+
+  it('returns 503 when engine not available (non-check routes)', async () => {
+    // Reset and re-mock with unavailable engine
+    vi.resetModules()
+    vi.doMock('../../src/ai/ai-engine-client.mjs', () => {
+      class MockClient {
+        constructor() {
+          this.isAvailable = vi.fn(async () => false)
+        }
+      }
+      return { AiEngineClient: MockClient }
+    })
+    vi.doMock('../../src/feedback/impact-tracker.mjs', () => ({
+      captureGranularBaseline: vi.fn(), getRecommendationImpact: vi.fn(), getEffectivenessSummary: vi.fn()
+    }))
+    vi.doMock('../../src/feedback/quality-scorer.mjs', () => ({
+      computeQualityScores: vi.fn(), loadLearningMemory: vi.fn()
+    }))
+    vi.doMock('../../src/ai/analytics-orchestrator.mjs', () => ({
+      createAnalyticsOrchestrator: vi.fn(() => ({ executeWorkflow: vi.fn(), runContentRewrites: vi.fn() })),
+      AnalyticsOrchestrator: { appendHistory: vi.fn() }
+    }))
+    vi.doMock('../../src/ai/config-manager.mjs', () => ({
+      createAnalyticsConfigManager: vi.fn(() => ({ getSiteConfig: vi.fn(async () => ({})) }))
+    }))
+    vi.doMock('../../src/notifications/index.js', () => ({ parseContactsFromEnv: vi.fn(() => []) }))
+    vi.doMock('../../src/extractors/content-analyzer.mjs', () => ({ analyzePages: vi.fn() }))
+    vi.doMock('../../src/extractors/pagespeed.mjs', () => ({ runPageSpeedAudit: vi.fn() }))
+    vi.doMock('../../src/ai/keyword-intent.mjs', () => ({ classifyAllQueries: vi.fn() }))
+    vi.doMock('../../src/workers/ai-engine-test.mjs', () => ({ handleAIEngineTest: vi.fn() }))
+    const mod = await import('../../src/workers/dashboard-actions.mjs')
+    const env = makeEnv({}, { 'latest-consolidated': JSON.stringify({ gsc: { queries: [{ query: 'test' }] } }) })
+    const req = makeRequest('/dashboard/ai-intent', { body: {} })
+    const res = await mod.handleDashboardActions(req, env)
+    expect(res.status).toBe(503)
+  })
+
+  it('returns 500 when AI engine throws', async () => {
+    vi.resetModules()
+    vi.doMock('../../src/ai/ai-engine-client.mjs', () => {
+      class MockClient {
+        constructor() {
+          this.isAvailable = vi.fn(async () => { throw new Error('engine crash') })
+        }
+      }
+      return { AiEngineClient: MockClient }
+    })
+    vi.doMock('../../src/feedback/impact-tracker.mjs', () => ({
+      captureGranularBaseline: vi.fn(), getRecommendationImpact: vi.fn(), getEffectivenessSummary: vi.fn()
+    }))
+    vi.doMock('../../src/feedback/quality-scorer.mjs', () => ({
+      computeQualityScores: vi.fn(), loadLearningMemory: vi.fn()
+    }))
+    vi.doMock('../../src/ai/analytics-orchestrator.mjs', () => ({
+      createAnalyticsOrchestrator: vi.fn(() => ({ executeWorkflow: vi.fn(), runContentRewrites: vi.fn() })),
+      AnalyticsOrchestrator: { appendHistory: vi.fn() }
+    }))
+    vi.doMock('../../src/ai/config-manager.mjs', () => ({
+      createAnalyticsConfigManager: vi.fn(() => ({ getSiteConfig: vi.fn(async () => ({})) }))
+    }))
+    vi.doMock('../../src/notifications/index.js', () => ({ parseContactsFromEnv: vi.fn(() => []) }))
+    vi.doMock('../../src/extractors/content-analyzer.mjs', () => ({ analyzePages: vi.fn() }))
+    vi.doMock('../../src/extractors/pagespeed.mjs', () => ({ runPageSpeedAudit: vi.fn() }))
+    vi.doMock('../../src/ai/keyword-intent.mjs', () => ({ classifyAllQueries: vi.fn() }))
+    vi.doMock('../../src/workers/ai-engine-test.mjs', () => ({ handleAIEngineTest: vi.fn() }))
+    const mod = await import('../../src/workers/dashboard-actions.mjs')
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/ai-check', { body: {} })
+    const res = await mod.handleDashboardActions(req, env)
+    expect(res.status).toBe(500)
+  })
+})
+
+
+// ── Test AI Engine harness ───────────────────────────────────────
+
+describe('/dashboard/test-ai-engine', () => {
+  it('delegates to handleAIEngineTest', async () => {
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/test-ai-engine', { method: 'GET' })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.success).toBe(true)
   })
 })

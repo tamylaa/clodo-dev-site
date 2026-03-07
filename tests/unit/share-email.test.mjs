@@ -17,7 +17,7 @@ vi.mock('../../src/i18n/index.mjs', () => ({
 vi.mock('../../src/config/brand.mjs', () => ({
   resolveBrand: vi.fn(() => ({
     emailFromAddr: 'product@clodo.dev',
-    emailFromName: 'Visibility Cockpit',
+    emailFromName: 'Visibility Engine',
   })),
 }));
 
@@ -125,8 +125,12 @@ describe('share-email.mjs', () => {
       const req = makeRequest(validBody);
       await handleShareEmail(req, env, 'sender@test.com');
 
-      expect(env.KV_ANALYTICS.put).toHaveBeenCalledOnce();
-      const [key, value, opts] = env.KV_ANALYTICS.put.mock.calls[0];
+      // KV.put is called for rate limit counter + event bus persistence
+      expect(env.KV_ANALYTICS.put).toHaveBeenCalled();
+      // First call should be the rate limit counter
+      const rateLimitCall = env.KV_ANALYTICS.put.mock.calls.find(c => c[0].startsWith('share-email:'));
+      expect(rateLimitCall).toBeDefined();
+      const [key, value, opts] = rateLimitCall;
       expect(key).toMatch(/^share-email:sender@test\.com:/);
       expect(value).toBe('1');
       expect(opts.expirationTtl).toBe(3600);
@@ -168,7 +172,7 @@ describe('share-email.mjs', () => {
 
       const [config] = sendEmailNotification.mock.calls[0];
       expect(config.fromAddress).toBe('product@clodo.dev');
-      expect(config.fromName).toBe('Visibility Cockpit');
+      expect(config.fromName).toBe('Visibility Engine');
     });
   });
 
@@ -272,7 +276,7 @@ describe('share-email.mjs', () => {
       expect(htmlBody).toContain('View Task');
       // Footer
       expect(htmlBody).toContain('sender@test.com');
-      expect(htmlBody).toContain('Visibility Analytics');
+      expect(htmlBody).toContain('via AXEO');
     });
 
     it('plain text body is readable', async () => {

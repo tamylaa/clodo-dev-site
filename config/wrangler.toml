@@ -6,14 +6,21 @@ compatibility_flags = ["nodejs_compat"]
 # Static assets - serve HTML files from public directory
 assets = { directory = "../public" }
 
-# KV Namespaces for analytics, notifications, and history
+# KV Namespaces — each binding resolves to a SEPARATE physical namespace.
+# Separation prevents blast-radius issues: a hot partition in rate-limit
+# counters cannot affect session reads or event journal writes.
+
+# Analytics data: event bus journal, identity maps, lead profiles,
+# DLQ entries, feature flags, schedule overrides, analytics cache
 [[kv_namespaces]]
 binding = "KV_ANALYTICS"
 id = "584cbdd8c1e247f7bef07a7e4f6545bc"
 
+# Cache & rate limiting: high-frequency ephemeral data
+# (rate-limit counters, client-error beacons, API response cache)
 [[kv_namespaces]]
 binding = "KV_CACHE"
-id = "584cbdd8c1e247f7bef07a7e4f6545bc"  # Same namespace as KV_ANALYTICS (intentional alias for semantic clarity)
+id = "0944c6e24e4c4f8ab8d795c283e1c5bf"
 
 [[kv_namespaces]]
 binding = "KV_NOTIFICATIONS"
@@ -27,9 +34,11 @@ id = "817e4e6cfc304fcb8c168390386c765a"
 binding = "KV_ERRORS"
 id = "360ad9c875e749cea2b16e26b6946a5c"
 
+# Sessions & OAuth state: auth-sensitive data (cockpit sessions,
+# OAuth CSRF tokens). Isolated for security and compliance.
 [[kv_namespaces]]
 binding = "KV_SESSIONS"
-id = "584cbdd8c1e247f7bef07a7e4f6545bc"  # Same namespace as KV_ANALYTICS (sessions stored alongside analytics data)
+id = "5ffd5be95a7344a5ba6a2e3b320dc232"
 
 # R2 bucket for time-series analytics data storage
 [[r2_buckets]]

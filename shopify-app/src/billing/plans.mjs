@@ -2,25 +2,25 @@
  * Billing plan definitions and feature gating.
  *
  * Three tiers:
- *   Starter ($29/mo) — SEO health score, basic opportunities, product scores, PageSpeed,
+ *   Starter  ($9/mo) — SEO health score, basic opportunities, product scores, PageSpeed,
  *                       weekly email digest, share links
- *   Growth  ($79/mo) — + improvement records, pattern detection, AI recommendations,
+ *   Growth  ($24/mo) — + improvement records, pattern detection, AI recommendations,
  *                       content audit, AI chat, content rewrites, schema generation,
  *                       insight cards, AI visibility report
- *   Pro    ($149/mo) — + predictive templates, anomaly alerts, unlimited extractions,
+ *   Pro     ($49/mo) — + predictive templates, anomaly alerts, unlimited extractions,
  *                       impact measurement, recommendation lifecycle, metafield writes,
  *                       flow connector, theme extension, MCP server
  *
- * All plans include a 5-day free trial (no credit card required).
- * 5-day money-back guarantee on all paid subscriptions.
+ * All plans include a 9-day free trial (no credit card required).
+ * 9-day money-back guarantee on all paid subscriptions.
  */
 
 export const PLANS = {
   starter: {
     id: 'starter',
     name: 'Starter',
-    price: 29.0,
-    trialDays: 5,
+    price: 9.0,
+    trialDays: 9,
     features: {
       healthScore: true,
       basicOpportunities: true,
@@ -32,6 +32,7 @@ export const PLANS = {
       // Growth+ only
       improvementRecords: false,
       patternDetection: false,
+      brokenLinkDetection: false,
       aiRecommendations: false,
       contentAudit: false,
       aiChat: false,
@@ -60,8 +61,8 @@ export const PLANS = {
   growth: {
     id: 'growth',
     name: 'Growth',
-    price: 79.0,
-    trialDays: 5,
+    price: 24.0,
+    trialDays: 9,
     features: {
       healthScore: true,
       basicOpportunities: true,
@@ -72,6 +73,7 @@ export const PLANS = {
       shareLinks: true,
       improvementRecords: true,
       patternDetection: true,
+      brokenLinkDetection: true,
       aiRecommendations: true,
       contentAudit: true,
       aiChat: true,
@@ -100,8 +102,8 @@ export const PLANS = {
   pro: {
     id: 'pro',
     name: 'Pro',
-    price: 149.0,
-    trialDays: 5,
+    price: 49.0,
+    trialDays: 9,
     features: {
       healthScore: true,
       basicOpportunities: true,
@@ -112,6 +114,7 @@ export const PLANS = {
       shareLinks: true,
       improvementRecords: true,
       patternDetection: true,
+      brokenLinkDetection: true,
       aiRecommendations: true,
       contentAudit: true,
       aiChat: true,
@@ -190,6 +193,7 @@ export const FEATURE_MINIMUM_PLAN = {
   shareLinks: 'starter',
   improvementRecords: 'growth',
   patternDetection: 'growth',
+  brokenLinkDetection: 'growth',
   aiRecommendations: 'growth',
   contentAudit: 'growth',
   aiChat: 'growth',

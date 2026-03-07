@@ -1,8 +1,8 @@
-# SHOPIFI SEO — Shopify App Manifest
+# AXEO — Shopify App Manifest
 # Learn more: https://shopify.dev/docs/apps/tools/cli/configuration
 
-name = "SHOPIFI SEO"
-client_id = ""
+name = "AXEO"
+client_id = "4999861958ed91b88aebd113c85c84ec"
 application_url = "https://shopify-seo.clodo.dev"
 embedded = true
 
@@ -17,7 +17,7 @@ redirect_urls = [
 ]
 
 [webhooks]
-api_version = "2024-01"
+api_version = "2025-01"
 
   [webhooks.privacy_compliance]
   customer_deletion_url = "https://shopify-seo.clodo.dev/gdpr/customers/redact"
@@ -29,4 +29,55 @@ url = "https://shopify-seo.clodo.dev/shopify/app"
 
 [build]
 automatically_update_urls_on_dev = true
+# TODO: Set your development store URL for local testing
+# dev_store_url = "your-dev-store.myshopify.com"
 dev_store_url = ""
+
+# ─── App Listing Metadata ───────────────────────────────────
+# Used by `shopify app deploy` to populate your Shopify App Store listing.
+# See: https://shopify.dev/docs/apps/launch/listing
+
+[app_listing]
+title = "AXEO — AI-Powered Visibility Engine for Shopify"
+promotional_text = "See what Shopify Analytics can't: your Google rankings, page speed scores, SEO issues & AI-written fixes — all inside your Shopify admin."
+description = """
+**Shopify shows your traffic. AXEO shows you how to get more.**
+
+53% of e-commerce traffic comes from Google. Your Shopify dashboard tells you "1,200 sessions from search" — but it can't tell you *why that isn't 3,000*. AXEO fills that gap.
+
+### What You Get
+
+**📊 SEO Health Score & Dashboard**
+One number that tells you how well-optimized your store is for Google. Letter-graded (A–F), broken down by category, tracked over time.
+
+**🔍 Live Page Crawl Audit**
+We render your live storefront pages exactly like Googlebot does and analyze 30+ ranking factors: headings, content depth, schema markup, readability, internal links, image alt text, and more.
+
+**🤖 AI SEO Assistant**
+Ask questions in plain English: "Why is my homepage SEO score low?" "Which products need the most work?" Get specific, actionable advice based on your actual store data.
+
+**✍️ One-Click AI Content Rewrites**
+AI generates improved product titles and meta descriptions. See before/after comparisons and approve with one click.
+
+**⚡ Core Web Vitals & PageSpeed**
+Test your pages on mobile and desktop. See exactly what's slow and prioritize by impact.
+
+**📋 JSON-LD Schema Generator**
+AI generates Product schema markup for rich snippets in Google (price, availability, reviews, stars).
+
+**📈 Google Search Console Integration**
+Connect GSC in one click. See your actual keyword rankings, impressions, clicks, and position trends.
+
+**📊 Improvement Tracking**
+Track SEO changes over time. Snapshot rankings before and after your edits to measure real impact.
+
+### Pricing
+
+- **Starter ($9/mo)** — Health score, product scores, PageSpeed, change log, weekly email
+- **Growth ($19/mo)** — + AI Chat, Content Rewrites, Schema Generation, Content Audit, Improvement History
+- **Pro ($49/mo)** — + Metafield Writes, Flow Connector, Theme Extension, Anomaly Alerts, Impact Measurement
+
+All plans include a 9-day free trial. No credit card required.
+"""
+category = "marketing-and-conversion"
+subcategory = "seo"

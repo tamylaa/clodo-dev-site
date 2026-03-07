@@ -94,6 +94,18 @@ export async function verifySessionToken(token, apiKey, apiSecret) {
   const shop = (payload.dest || payload.iss || '').replace(/^https?:\/\//, '');
   if (!shop) throw createError('Missing shop in token', 401);
 
+  // Validate iss matches dest (prevents token reuse across shops)
+  if (payload.iss && payload.dest) {
+    const issHost = payload.iss.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+    const destHost = payload.dest.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+    if (issHost !== destHost) throw createError('Token iss/dest mismatch', 401);
+  }
+
+  // Validate shop domain format
+  if (!/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/i.test(shop)) {
+    throw createError('Invalid shop domain in token', 401);
+  }
+
   return { ...payload, shop };
 }
 
@@ -109,10 +121,13 @@ export function generateNonce(length = 32) {
 
 export function timingSafeEqual(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
-  if (a.length !== b.length) return false;
-  let result = 0;
-  for (let i = 0; i < a.length; i++) {
-    result |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  // Pad shorter string to prevent length-based timing leaks
+  const maxLen = Math.max(a.length, b.length);
+  const paddedA = a.padEnd(maxLen, '\0');
+  const paddedB = b.padEnd(maxLen, '\0');
+  let result = a.length ^ b.length; // non-zero if lengths differ
+  for (let i = 0; i < maxLen; i++) {
+    result |= paddedA.charCodeAt(i) ^ paddedB.charCodeAt(i);
   }
   return result === 0;
 }

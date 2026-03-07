@@ -125,7 +125,7 @@ export async function handleMcpRequest(shop, body, env) {
         protocolVersion: '2024-11-05',
         capabilities: { tools: {} },
         serverInfo: {
-          name: 'shopifi-seo',
+          name: 'axeo',
           version: '1.0.0',
         },
       });
@@ -175,7 +175,7 @@ const TOOL_HANDLERS = {
 };
 
 async function handleGetSeoHealth(shop, _args, env) {
-  const raw = await env.KV_SHOP_DATA.get(shopKey(shop, 'extraction-data'));
+  const raw = await env.KV_SHOP_DATA.get(shopKey(shop, 'shopify-data'));
   const data = raw ? JSON.parse(raw) : {};
 
   return {
@@ -192,7 +192,7 @@ async function handleGetSeoHealth(shop, _args, env) {
 }
 
 async function handleGetProductScores(shop, args, env) {
-  const raw = await env.KV_SHOP_DATA.get(shopKey(shop, 'extraction-data'));
+  const raw = await env.KV_SHOP_DATA.get(shopKey(shop, 'shopify-data'));
   const data = raw ? JSON.parse(raw) : {};
   const products = data.products || [];
   const limit = args.limit || 20;
@@ -219,7 +219,7 @@ async function handleGetProductScores(shop, args, env) {
 }
 
 async function handleGetOpportunities(shop, args, env) {
-  const raw = await env.KV_SHOP_DATA.get(shopKey(shop, 'extraction-data'));
+  const raw = await env.KV_SHOP_DATA.get(shopKey(shop, 'shopify-data'));
   const data = raw ? JSON.parse(raw) : {};
   const products = data.products || [];
   const limit = args.limit || 10;
@@ -273,7 +273,7 @@ async function handleGetAIVisibility(shop, _args, env) {
 
 async function handleGenerateSeoMeta(shop, args, env) {
   const { productId, style = 'professional' } = args;
-  const raw = await env.KV_SHOP_DATA.get(shopKey(shop, 'extraction-data'));
+  const raw = await env.KV_SHOP_DATA.get(shopKey(shop, 'shopify-data'));
   const data = raw ? JSON.parse(raw) : {};
   const product = (data.products || []).find(p => p.id === productId);
 

@@ -195,7 +195,7 @@ async function handleOAuthInitiate(request, env, tenant) {
       console.warn('[OAuth] Audit logging failed:', logError.message);
     }
 
-    logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_STARTED, { detail: provider }).catch(() => {});
+    logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_STARTED, { detail: provider }).catch(() => {}); /* silent: telemetry */
 
     // If the request is a direct browser navigation (Accept: text/html),
     // return an HTML page that auto-redirects to Google instead of raw JSON.
@@ -252,7 +252,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
 
     if (error) {
       // User denied access or Google returned an error
-      logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_FAILED, { detail: error }).catch(() => {});
+      logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_FAILED, { detail: error }).catch(() => {}); /* silent: telemetry */
       try {
         const auditLogger = new OAuthAuditLogger(env, tenant.siteId);
         await auditLogger.log({
@@ -294,7 +294,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
     const result = await oauth.handleCallback({ code, state, appUrl: callbackAppUrl });
 
     if (!result.success) {
-      logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_FAILED, { detail: result.error || 'exchange_failed' }).catch(() => {});
+      logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_FAILED, { detail: result.error || 'exchange_failed' }).catch(() => {}); /* silent: telemetry */
       try {
         const auditLogger = new OAuthAuditLogger(env, tenant.siteId);
         await auditLogger.log({
@@ -340,7 +340,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
       // user-scoped tokens cannot be created. Rather than silently showing
       // "success" and then failing at cockpit load, show a clear error.
       console.error(`[OAuth] Email extraction failed. userId=${result.userId}, provider=${result.provider}`);
-      logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_FAILED, { detail: 'email_extraction_failed' }).catch(() => {});
+      logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_FAILED, { detail: 'email_extraction_failed' }).catch(() => {}); /* silent: telemetry */
       const errorResp = formatOAuthErrorResponse(
         { code: 'email_extraction_failed', message: 'Could not retrieve your email from Google. Please try connecting again — ensure you grant email permission when prompted.' },
         { format: preferJson ? 'json' : 'html', status: 400 }
@@ -388,7 +388,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
         // ensures both events are recorded.
         logJourneyEvent(env, email, JOURNEY_EVENTS.SESSION_CREATED, { detail: result.provider || 'gsc' })
           .then(() => logJourneyEvent(env, email, JOURNEY_EVENTS.OAUTH_COMPLETED, { detail: result.provider || 'gsc' }))
-          .catch(() => {});
+          .catch(() => {}); /* silent: telemetry chain */
         // Emit user.signup event to marketing worker (with share attribution if applicable)
         try {
           const { _emitMarketingEvent } = await import('./affiliate-handler.mjs');
@@ -402,7 +402,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
             provider: result.provider || 'google',
             referrer: request.headers.get('Referer') || '',
             shareAttribution: shareToken || null,
-          }).catch(() => {});
+          }).catch(() => {}); /* silent: marketing event bus */
 
           // If signup was attributed to a share link, emit share.converted
           if (shareToken) {
@@ -410,14 +410,14 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
               shareToken,
               newUserId: email,
               provider: result.provider || 'google',
-            }).catch(() => {});
+            }).catch(() => {}); /* silent: marketing event bus */
             // Clear the attribution cookie (one-time attribution)
             shareAttributionClearCookie = clearShareAttributionCookie();
           }
         } catch (_) { /* marketing/share emission is non-critical */ }
       } catch (sessionErr) {
         console.warn('[OAuth] Session creation failed:', sessionErr.message);
-        logJourneyEvent(env, email, JOURNEY_EVENTS.OAUTH_FAILED, { error: sessionErr.message }).catch(() => {});
+        logJourneyEvent(env, email, JOURNEY_EVENTS.OAUTH_FAILED, { error: sessionErr.message }).catch(() => {}); /* silent: telemetry */
       }
 
       // ── Auto-activate free trial for first-time users ──────────────
@@ -696,7 +696,7 @@ async function handleOAuthDisconnect(request, env, tenant) {
       });
     } catch (e) { console.warn('[OAuth] Non-critical error:', e.message || e); }
 
-    logJourneyEvent(env, sessionUser?.email || 'anonymous', JOURNEY_EVENTS.DISCONNECT, { detail: provider }).catch(() => {});
+    logJourneyEvent(env, sessionUser?.email || 'anonymous', JOURNEY_EVENTS.DISCONNECT, { detail: provider }).catch(() => {}); /* silent: telemetry */
 
     const resp = jsonSuccess({ success: true, ...result });
     // Clear both session AND remember cookie on full disconnect

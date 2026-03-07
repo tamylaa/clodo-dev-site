@@ -94,12 +94,15 @@ export function isServiceBindingOrAdmin(request, env) {
  */
 export async function checkRateLimit(env, key, maxRequests, windowSeconds) {
   const kvKey = `ratelimit:${key}`;
+  // Use dedicated KV_CACHE namespace for high-frequency rate-limit counters
+  // (falls back to KV_ANALYTICS for backwards compatibility in tests)
+  const kv = env.KV_CACHE || env.KV_ANALYTICS;
   try {
-    const stored = await env.KV_ANALYTICS.get(kvKey, 'json');
+    const stored = await kv.get(kvKey, 'json');
     const now = Date.now();
 
     if (!stored || now - stored.windowStart > windowSeconds * 1000) {
-      await env.KV_ANALYTICS.put(kvKey, JSON.stringify({ count: 1, windowStart: now }), {
+      await kv.put(kvKey, JSON.stringify({ count: 1, windowStart: now }), {
         expirationTtl: windowSeconds + 60
       });
       return { allowed: true };
@@ -111,7 +114,7 @@ export async function checkRateLimit(env, key, maxRequests, windowSeconds) {
     }
 
     stored.count++;
-    await env.KV_ANALYTICS.put(kvKey, JSON.stringify(stored), {
+    await kv.put(kvKey, JSON.stringify(stored), {
       expirationTtl: windowSeconds + 60
     });
     return { allowed: true };

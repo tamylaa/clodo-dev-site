@@ -57,7 +57,7 @@ export async function handleShareEmail(request, env, userEmail) {
       provider: env.EMAIL_PROVIDER || 'brevo',
       apiKey: env.EMAIL_API_KEY,
       fromAddress: env.EMAIL_FROM || brand.emailFromAddr || `noreply@${new URL(shareUrl).hostname}`,
-      fromName: env.EMAIL_FROM_NAME || brand.emailFromName || 'Visibility Analytics',
+      fromName: env.EMAIL_FROM_NAME || brand.emailFromName || 'AXEO',
       subject,
       tags: ['share', 'task-share'],
     };
@@ -107,7 +107,7 @@ function buildShareEmailHTML(senderName, senderEmail, taskTitle, shareUrl) {
     <p style="margin:20px 0 0;font-size:12px;color:#999;">Or copy this link: <a href="${escHTML(shareUrl)}" style="color:#3b82f6;word-break:break-all;">${escHTML(shareUrl)}</a></p>
   </div>
   <div style="padding:16px 32px;background:#f8fafc;border-top:1px solid #eee;font-size:11px;color:#999;">
-    Sent by ${escHTML(senderEmail)} via Visibility Analytics
+    Sent by ${escHTML(senderEmail)} via AXEO
   </div>
 </div>
 </body>
@@ -126,7 +126,7 @@ View the task here:
 ${shareUrl}
 
 ---
-Sent via Visibility Cockpit`;
+Sent via Visibility Engine`;
 }
 
 /** HTML-escape helper */

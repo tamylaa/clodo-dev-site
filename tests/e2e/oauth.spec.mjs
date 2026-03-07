@@ -83,7 +83,7 @@ test.describe('E2E - OAuth flow (Google)', () => {
 
     // Verify cockpit loads in main page (may show loading interstitial)
     await page.waitForLoadState('networkidle');
-    await expect(page).toHaveTitle(/Visibility Cockpit/);
+    await expect(page).toHaveTitle(/Visibility Engine/);
     await expect(page.locator('text=Sign in')).not.toBeVisible();
   }, { timeout: 120_000 });
 });

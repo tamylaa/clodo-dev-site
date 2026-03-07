@@ -13,7 +13,9 @@ import {
 import { handleAIRoutes } from './api-routes.mjs';
 import { checkSubscriptionStatus, consumeCredits } from './payment-handler.mjs';
 import { AI_LIMITS } from '../config/api-constants.mjs';
+import { SB_HEADERS } from '../../shared/contracts.mjs';
 import { apiPaymentRequired, apiForbidden } from '../utils/api-envelope.mjs';
+import { extractShopifyPlanContext } from './shopify-plan-context.mjs';
 
 /**
  * Full /api/ai/* handler with subscription gate, credit consumption,
@@ -23,6 +25,25 @@ export async function handleAIRequest(request, env, tenant) {
   const url = new URL(request.url);
   const method = request.method;
   const isServiceCall = isServiceBindingOrAdmin(request, env);
+
+  // ── Shopify service-binding calls: extract plan context, skip D1 billing ──
+  if (isServiceCall) {
+    const planCtx = extractShopifyPlanContext(request);
+    if (planCtx) {
+      request._shopifyPlanContext = planCtx;
+      console.log(`[AI Gate] Shopify service call: shop=${planCtx.shop}, plan=${planCtx.planId}`);
+
+      // Apply per-plan rate limit for AI chat (keyed by shop domain)
+      if (method === 'POST' && url.pathname === '/api/ai/chat') {
+        const shopKey = planCtx.shop || 'unknown-shop';
+        const limit = planCtx.limits.aiChatPerHour;
+        const rl = await checkRateLimit(env, `shopify-ai-chat:${shopKey}`, limit, 3600);
+        if (!rl.allowed) {
+          return jsonError(`Rate limited — try again in ${rl.retryAfter}s`, 429, request);
+        }
+      }
+    }
+  }
 
   // ── Subscription + credit gate for user-cockpit AI requests ──────
   const referer = request.headers.get('referer') || '';
@@ -43,7 +64,7 @@ export async function handleAIRequest(request, env, tenant) {
         if (userSettings?.aiApiKey) {
           request._userAiApiKey = userSettings.aiApiKey;
         }
-      } catch {}
+      } catch {} /* silent: credit status is non-critical for basic AI access */
 
       // Check 1: active subscription or trial
       if (!subStatus.active) {
@@ -106,7 +127,7 @@ export async function handleAIRequest(request, env, tenant) {
     }
     // Rate limit AI generation endpoints (5/hour per caller)
     if (url.pathname === '/api/ai/generate-forecasts' || url.pathname === '/api/ai/generate-rewrites') {
-      const shopId = request.headers.get('X-Shop') || 'global';
+      const shopId = request.headers.get(SB_HEADERS.SHOP_DOMAIN) || request.headers.get('X-Shop') || 'global';
       const rl = await checkRateLimit(env, `ai-generate:${shopId}`, AI_LIMITS.RATE.MAX_GENERATION_PER_HOUR, 3600);
       if (!rl.allowed) {
         return jsonError(`Rate limited — try again in ${rl.retryAfter}s`, 429, request);

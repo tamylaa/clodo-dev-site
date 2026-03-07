@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Auth Gate Landing Page — /my for unauthenticated users.
  *
  * Extracted from index-notification.mjs for:
@@ -6,7 +6,7 @@
  *   - Easier future customization (A/B tests, localization)
  *   - Cleaner separation of concerns
  *
- * Design language: Uses exact cockpit CSS variables from cockpit-styles.mjs.
+ * Design language: Uses exact dashboard CSS variables from cockpit-styles.mjs.
  * Positioning: Shows the product in action (live insight example), articulates
  *   the moat (interpretations, not charts) without revealing competitive details.
  */
@@ -31,7 +31,7 @@ export function serveAuthGatePage(request, options = {}) {
   const brand = optBrand || PLATFORM_DEFAULTS;
   const workerUrl = new URL(request.url).origin;
 
-  // ── Authenticated user: redirect to cockpit (no marketing page) ──────
+  // ── Authenticated user: redirect to dashboard (no marketing page) ──────
   if (sessionUser && !errorMessage) {
     return serveAuthenticatedReturnPage(workerUrl, sessionUser, brand);
   }
@@ -61,17 +61,17 @@ export function serveAuthGatePage(request, options = {}) {
   <meta name="color-scheme" content="dark">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>&#x25C9;</text></svg>">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="${escapeHtml(brand.productName)} \u2014 Visibility Command Center">
-  <meta property="og:description" content="Know what changed. Why it matters. What to do next. A diagnostic cockpit for hands-on tech founders.">
+  <meta property="og:title" content="${escapeHtml(brand.productName)} \u2014 Visibility Engine">
+  <meta property="og:description" content="Know what changed. Why it matters. What to do next. A diagnostic engine for hands-on tech founders.">
   <meta property="og:url" content="${workerUrl}/my">
   <meta property="og:image" content="${workerUrl}/og-image.png">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="${escapeHtml(brand.productName)} \u2014 Visibility Command Center">
+  <meta name="twitter:title" content="${escapeHtml(brand.productName)} \u2014 Visibility Engine">
   <meta name="twitter:description" content="Know what changed. Why it matters. What to do next.">
   <meta name="twitter:image" content="${workerUrl}/og-image.png">
   <link rel="canonical" href="${workerUrl}/my">
   <style>
-    /* \u2500\u2500 Design tokens \u2014 same as cockpit \u2500\u2500 */
+    /* \u2500\u2500 Design tokens \u2014 same as dashboard \u2500\u2500 */
     :root {
       --space-xs:4px; --space-sm:8px; --space-md:16px; --space-lg:24px; --space-xl:32px; --space-2xl:48px;
       --radius-sm:6px; --radius-md:10px; --radius-lg:16px; --radius-full:999px;
@@ -94,7 +94,7 @@ export function serveAuthGatePage(request, options = {}) {
     * { margin:0; padding:0; box-sizing:border-box; }
     body { font-family:var(--font); background:var(--bg-body); color:var(--text-primary); min-height:100vh; -webkit-font-smoothing:antialiased; }
 
-    /* \u2500\u2500 Topbar \u2014 identical to cockpit \u2500\u2500 */
+    /* \u2500\u2500 Topbar \u2014 identical to dashboard \u2500\u2500 */
     .topbar { display:flex; align-items:center; justify-content:space-between; padding:var(--space-sm) var(--space-lg); background:var(--bg-topbar); border-bottom:1px solid var(--border); position:sticky; top:0; z-index:100; height:52px; }
     .topbar-left { display:flex; align-items:center; gap:0.6rem; }
     .logo { font-size:1.25rem; color:var(--accent); }
@@ -312,7 +312,7 @@ export function serveAuthGatePage(request, options = {}) {
       <a href="${workerUrl}/cockpit" class="demo-link">See Live Demo →</a>
       <a href="https://shopify-seo.clodo.dev/landing" style="color:var(--text-secondary);font-size:0.85rem;" title="For Shopify merchants">🛍️ Shopify App</a>
       <a href="${workerUrl}${NAV_ITEMS.refer.path}" style="color:var(--text-secondary);font-size:0.85rem;">${NAV_ITEMS.refer.icon}\u00A0${NAV_ITEMS.refer.label}</a>
-      ${sessionUser ? `<a href="${workerUrl}/my" style="color:var(--accent);font-weight:600;">My Cockpit →</a>` : ''}
+      ${sessionUser ? `<a href="${workerUrl}/my" style="color:var(--accent);font-weight:600;">My Dashboard →</a>` : ''}
     </div>
   </header>
 
@@ -321,13 +321,13 @@ export function serveAuthGatePage(request, options = {}) {
 
     <!-- \u2550\u2550\u2550 HERO \u2550\u2550\u2550 -->
     <div class="hero">
-      <div class="hero-positioning">Visibility Command Center for Hands-On Tech Founders</div>
+      <div class="hero-positioning">Visibility Engine for Hands-On Tech Founders</div>
       <span class="hero-label">\u25C9 ${t('auth.gate.heroLabel')}</span>
       <h1>Know what changed.<br>Why it matters.<br><em>What to do next.</em></h1>
-      <p class="sub">Drive high-performance marketing campaigns with a cockpit that diagnoses what\u2019s happening in your search data, prescribes the single highest-impact action, and measures whether it worked \u2014 so the next recommendation is even better.</p>
+      <p class="sub">Drive high-performance marketing campaigns with an engine that diagnoses what’s happening in your search data, prescribes the single highest-impact action, and measures whether it worked — so the next recommendation is even better.</p>
       <div class="hero-demo-bar">
         <a href="${workerUrl}/cockpit" class="hero-demo-btn">
-          \u25C9 Explore the live cockpit <span class="arrow">\u2192</span>
+          \u25C9 Explore the live demo <span class="arrow">\u2192</span>
         </a>
         <span class="hero-demo-hint">No sign-up required \u00B7 real data \u00B7 all four views</span>
       </div>
@@ -362,7 +362,7 @@ export function serveAuthGatePage(request, options = {}) {
       <div class="cta-card primary">
         <span class="cta-badge trial">\u26A1 30-SECOND SETUP</span>
         <div class="cta-title">Connect your site</div>
-        <div class="cta-desc">Sign in with Google, pick your site, and your cockpit is ready. No installation, no code, no waiting.</div>
+        <div class="cta-desc">Sign in with Google, pick your site, and your dashboard is ready. No installation, no code, no waiting.</div>
         <ol class="cta-steps">
           <li><span class="num">1</span>Sign in with your Google account</li>
           <li><span class="num">2</span>Pick which site to analyze</li>
@@ -377,7 +377,7 @@ export function serveAuthGatePage(request, options = {}) {
       <div class="cta-card" id="enterprise-card">
         <span class="cta-badge enterprise">ENTERPRISE</span>
         <div class="cta-title">Self-hosted deployment</div>
-        <div class="cta-desc">Run the cockpit on your own Cloudflare account. Full data sovereignty, custom domain, white-label branding.</div>
+        <div class="cta-desc">Run the engine on your own Cloudflare account. Full data sovereignty, custom domain, white-label branding.</div>
         <ol class="cta-steps">
           <li><span class="num">\u2713</span>Your Cloudflare account, your data</li>
           <li><span class="num">\u2713</span>Custom domain & branding</li>
@@ -446,7 +446,7 @@ export function serveAuthGatePage(request, options = {}) {
           <div style="font-weight:600;margin-bottom:var(--space-sm);">\u2601\uFE0F Cloudflare Analytics</div>
           <div class="field" style="margin-bottom:var(--space-sm);"><label style="font-size:var(--text-xs);color:var(--text-secondary);display:block;margin-bottom:4px;">API Token</label><input id="cf-token" placeholder="Your Cloudflare API Token" style="width:100%;padding:8px 12px;background:var(--bg-body);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text-primary);font-size:var(--text-sm);font-family:var(--font);"></div>
           <div class="field" style="margin-bottom:var(--space-md);"><label style="font-size:var(--text-xs);color:var(--text-secondary);display:block;margin-bottom:4px;">Zone ID</label><input id="cf-zone" placeholder="Found on your domain overview page" style="width:100%;padding:8px 12px;background:var(--bg-body);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text-primary);font-size:var(--text-sm);font-family:var(--font);"></div>
-          <button class="btn btn-primary" onclick="connectCloudflare()">Connect &amp; view your cockpit</button>
+          <button class="btn btn-primary" onclick="connectCloudflare()">Connect &amp; view your dashboard</button>
         </div>
         <div id="ga4-form" style="display:none;">
           <div style="font-weight:600;margin-bottom:var(--space-sm);">\uD83D\uDD25 Firebase / GA4</div>
@@ -509,7 +509,7 @@ export function serveAuthGatePage(request, options = {}) {
         <div class="collab-card">
           <span class="icon">\u2705</span>
           <div class="title">Mark done remotely</div>
-          <div class="desc">Collaborators can mark tasks complete from the shared view. Progress writes back to your cockpit in real time.</div>
+          <div class="desc">Collaborators can mark tasks complete from the shared view. Progress writes back to your dashboard in real time.</div>
         </div>
         <div class="collab-card">
           <span class="icon">\uD83C\uDFF7\uFE0F</span>
@@ -520,7 +520,7 @@ export function serveAuthGatePage(request, options = {}) {
     </div>
     <!-- \u2550\u2550\u2550 WHAT YOU GET \u2550\u2550\u2550 -->
     <div class="layers">
-      <h2>Four views, one cockpit</h2>
+      <h2>Four views, one dashboard</h2>
       <div class="layer-card">
         <div class="layer-icon pulse">\u25C9</div>
         <div class="layer-content">
@@ -615,7 +615,7 @@ export function serveAuthGatePage(request, options = {}) {
     </div>
     <!-- \u2550\u2550\u2550 Footer \u2550\u2550\u2550 -->
     <div class="page-footer">
-      <p>${escapeHtml(brand.productName)} \u00B7 Built on Cloudflare Workers \u00B7 <a href="${workerUrl}/cockpit" class="demo-link">Explore Cockpit \u2192</a></p>
+      <p>${escapeHtml(brand.productName)} \u00B7 Built on Cloudflare Workers \u00B7 <a href="${workerUrl}/cockpit" class="demo-link">Explore Demo \u2192</a></p>
     </div>
   </div>
 
@@ -732,7 +732,7 @@ export function serveAuthGatePage(request, options = {}) {
         });
         if (!resp.ok) { var err = await resp.json().catch(function() { return {}; }); throw new Error(err.error || 'Connection failed'); }
         status.style.color = 'var(--success)';
-        status.textContent = '\u2713 Connected! Redirecting to your cockpit\u2026';
+        status.textContent = '\u2713 Connected! Redirecting to your dashboard\u2026';
         setTimeout(function() { window.location.href = '${workerUrl}/my'; }, 1000);
       } catch (e) { status.style.color = 'var(--danger)'; status.textContent = '\u2717 ' + e.message; }
     }
@@ -776,11 +776,11 @@ export function serveAuthGatePage(request, options = {}) {
 
 // ── Returning User: Streamlined "Welcome Back" Page ────────────────────────
 
-// ── Authenticated Returning User: Direct to Cockpit ──────────────────────
+// ── Authenticated Returning User: Direct to Dashboard ──────────────────────
 
 /**
  * Streamlined page for users with an active session.
- * Auto-redirects to cockpit; no marketing content shown.
+ * Auto-redirects to dashboard; no marketing content shown.
  */
 function serveAuthenticatedReturnPage(workerUrl, sessionUser, brand = PLATFORM_DEFAULTS) {
   const displayName = sessionUser.name || sessionUser.email || 'there';
@@ -827,8 +827,8 @@ function serveAuthenticatedReturnPage(workerUrl, sessionUser, brand = PLATFORM_D
   <div class="card">
     <div class="avatar">\u25C9</div>
     <h1>Welcome back${displayName !== 'there' ? ', ' + escapeHtml(displayName.split(' ')[0]) : ''}</h1>
-    <p class="sub">Taking you to your cockpit\u2026</p>
-    <a href="${workerUrl}/my" class="btn"><span class="spinner"></span>Open My Cockpit</a>
+    <p class="sub">Taking you to your dashboard\u2026</p>
+    <a href="${workerUrl}/my" class="btn"><span class="spinner"></span>Open My Dashboard</a>
   </div>
   <script>setTimeout(function(){ window.location.href = '${workerUrl}/my'; }, 1500);</script>
 </body>
@@ -897,7 +897,7 @@ function serveWelcomeBackPage(workerUrl, email, brand = PLATFORM_DEFAULTS) {
     <h1>Welcome back</h1>
     <p class="email">${escapeHtml(maskedEmail)}</p>
     <button class="btn btn-primary" id="reconnect-btn" onclick="quickReconnect()">
-      Continue to your cockpit
+      Continue to your dashboard
     </button>
     <p id="status" class="status">Reconnecting\u2026</p>
     <div class="divider">or</div>

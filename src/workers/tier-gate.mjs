@@ -20,6 +20,8 @@ import { TIERS } from '../billing/pricing-engine.mjs';
 import { checkSubscriptionStatus } from './payment-handler.mjs';
 import { getSessionUser } from './session.mjs';
 import { apiPaymentRequired, apiForbidden } from '../utils/api-envelope.mjs';
+import { extractShopifyPlanContext } from './shopify-plan-context.mjs';
+import { isServiceBindingOrAdmin } from './middleware.mjs';
 
 // ── Tier hierarchy (higher index = more powerful) ──────────────────────
 const TIER_ORDER = ['free', 'starter', 'growth', 'pro'];
@@ -73,6 +75,30 @@ function meetsMinimumTier(userTier, requiredTier) {
  */
 export function requireTier(minimumTier) {
   return async (c, next) => {
+    // Shopify service-binding calls carry their own plan context
+    if (isServiceBindingOrAdmin(c.req.raw, c.env)) {
+      const planCtx = extractShopifyPlanContext(c.req.raw);
+      if (planCtx) {
+        const userTier = planCtx.planId;
+        if (!meetsMinimumTier(userTier, minimumTier)) {
+          const requiredName = TIERS[minimumTier]?.name || minimumTier;
+          return apiPaymentRequired(
+            `This feature requires a ${requiredName} plan or higher.`,
+            '/my/billing',
+            c.req.raw
+          );
+        }
+        c.set('userTier', userTier);
+        c.set('shopifyPlanContext', planCtx);
+        await next();
+        return;
+      }
+      // Admin / internal call without Shopify headers — let through as 'pro'
+      c.set('userTier', 'pro');
+      await next();
+      return;
+    }
+
     const sessionUser = await getSessionUser(c.req.raw, c.env);
     if (!sessionUser?.email) {
       return apiForbidden('Authentication required', c.req.raw);
@@ -106,6 +132,31 @@ export function requireTier(minimumTier) {
  */
 export function requireFeature(feature) {
   return async (c, next) => {
+    // Shopify service-binding calls carry their own plan context
+    if (isServiceBindingOrAdmin(c.req.raw, c.env)) {
+      const planCtx = extractShopifyPlanContext(c.req.raw);
+      if (planCtx) {
+        const userTier = planCtx.planId;
+        if (!tierHasFeature(userTier, feature)) {
+          const minTier = TIER_ORDER.find(t => tierHasFeature(t, feature));
+          const minTierName = minTier ? (TIERS[minTier]?.name || minTier) : 'a higher';
+          return apiPaymentRequired(
+            `The "${feature}" feature requires a ${minTierName} plan or higher.`,
+            '/my/billing',
+            c.req.raw
+          );
+        }
+        c.set('userTier', userTier);
+        c.set('shopifyPlanContext', planCtx);
+        await next();
+        return;
+      }
+      // Admin / internal call without Shopify headers — let through
+      c.set('userTier', 'pro');
+      await next();
+      return;
+    }
+
     const sessionUser = await getSessionUser(c.req.raw, c.env);
     if (!sessionUser?.email) {
       return apiForbidden('Authentication required', c.req.raw);

@@ -8,6 +8,13 @@
 import { PLANS } from '../billing/plans.mjs';
 import { APP_NAME } from '../config/constants.mjs';
 
+/** Safely embed a value into a <script> block. */
+function safeJsString(value) {
+  return JSON.stringify(value)
+    .replace(/<\//g, '<\\/')
+    .replace(/<!--/g, '<\\!--');
+}
+
 /**
  * Render the onboarding wizard HTML.
  * @param {string} shop
@@ -188,7 +195,7 @@ function onboardingScript(shop, state) {
   })));
 
   return `
-    const SHOP = ${JSON.stringify(shop)};
+    const SHOP = ${safeJsString(shop)};
     const PLANS = ${plansJson};
     const STEPS = ['welcome', 'plan', 'connect-gsc', 'first-extract', 'complete'];
     let currentStep = ${JSON.stringify(state.step)};
@@ -260,7 +267,7 @@ function onboardingScript(shop, state) {
           '<li><span class="feature-icon">⚡</span>Core Web Vitals scores Google uses to rank your store</li>' +
           '<li><span class="feature-icon">📈</span>Track which changes actually increased your traffic</li>' +
         '</ul>' +
-        '<button class="btn btn-primary" onclick="advance(\\'welcome\\')">Get Started — 5 Days Free →</button>' +
+        '<button class="btn btn-primary" onclick="advance(\\'welcome\\')">​Get Started — 9 Days Free →</button>' +
         '<div style="text-align:center;margin-top:0.5rem;font-size:0.75rem;color:var(--p-text-sub)">No credit card required</div>' +
       '</div>';
     }
@@ -270,14 +277,14 @@ function onboardingScript(shop, state) {
       PLANS.forEach(p => {
         const sel = p.id === selectedPlan ? ' selected' : '';
         const features = p.id === 'starter'
-          ? ['SEO health score', 'Top opportunities', 'Product SEO scores', 'Content change log']
+          ? ['SEO health score', 'Product SEO scores', 'PageSpeed / Core Web Vitals', 'Weekly email digest', 'Up to 100 products']
           : p.id === 'growth'
-          ? ['Everything in Starter', 'Improvement tracking', 'Pattern detection', 'AI recommendations']
-          : ['Everything in Growth', 'Predictive templates', 'Anomaly alerts', 'Unlimited extractions'];
+          ? ['Everything in Starter', 'AI Chat assistant', 'AI content rewrites', 'AI schema generation', 'Content audit & patterns', 'Up to 1,000 products']
+          : ['Everything in Growth', 'Auto-write to metafields', 'Shopify Flow connector', 'Theme app extension', 'Anomaly alerts', 'Up to 10,000 products'];
         cards += '<div class="plan-card' + sel + '" onclick="selectPlan(\\'' + p.id + '\\')">' +
           '<div class="plan-name">' + p.name + '</div>' +
           '<div class="plan-price">$' + p.price + '<span>/mo</span></div>' +
-          '<div style="font-size:0.75rem;color:var(--p-text-sub)">5-day free trial · No credit card</div>' +
+          '<div style="font-size:0.75rem;color:var(--p-text-sub)">9-day free trial · No credit card</div>' +
           '<ul class="plan-features">' + features.map(f => '<li>' + f + '</li>').join('') + '</ul>' +
         '</div>';
       });
@@ -285,7 +292,7 @@ function onboardingScript(shop, state) {
       return '<div class="step-card">' +
         '<div class="step-icon">💳</div>' +
         '<div class="step-title">Choose Your Plan</div>' +
-        '<div class="step-desc">Start with a 5-day free trial on any plan. No credit card required. Cancel anytime.</div>' +
+        '<div class="step-desc">Start with a 9-day free trial on any plan. No credit card required. Cancel anytime.</div>' +
         '<div class="plan-grid">' + cards + '</div>' +
         '<div class="btn-row">' +
           '<button class="btn btn-primary" onclick="choosePlan()">Start Free Trial →</button>' +
@@ -409,7 +416,7 @@ function onboardingScript(shop, state) {
       return '<div class="step-card">' +
         '<div class="step-icon">🎉</div>' +
         '<div class="step-title">You\\'re All Set!</div>' +
-        '<div class="step-desc">Your SEO dashboard is ready. Make the most of your 5-day free trial:</div>' +
+        '<div class="step-desc">Your SEO dashboard is ready. Make the most of your 9-day free trial:</div>' +
         '<ul class="feature-list">' +
           '<li><span class="feature-icon">📊</span><strong>Right now:</strong> Check your SEO health score and top opportunities</li>' +
           '<li><span class="feature-icon">🤖</span><strong>Today:</strong> Ask AI Chat about your biggest SEO issues</li>' +
@@ -417,7 +424,7 @@ function onboardingScript(shop, state) {
           '<li><span class="feature-icon">📋</span><strong>Before trial ends:</strong> Generate schema markup for rich snippets</li>' +
         '</ul>' +
         '<div style="text-align:center;margin:0.75rem 0">' +
-          '<span class="guarantee-badge">🛡️ No credit card charged · 5-day money-back guarantee after trial</span>' +
+          '<span class="guarantee-badge">🛡️ No credit card charged · 9-day money-back guarantee after trial</span>' +
         '</div>' +
         '<div class="btn-row">' +
           '<button class="btn btn-primary" id="go-dashboard-btn" onclick="goToDashboard()">Open Dashboard →</button>' +

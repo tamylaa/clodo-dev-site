@@ -42,7 +42,7 @@ describe('Subscription', () => {
       expect(call[0]).toContain('recurring_application_charges.json');
 
       const body = JSON.parse(call[1].body);
-      expect(body.recurring_application_charge.price).toBe(79); // growth plan
+      expect(body.recurring_application_charge.price).toBe(24); // growth plan
       expect(body.recurring_application_charge.name).toContain('Growth');
     });
 
@@ -74,7 +74,7 @@ describe('Subscription', () => {
       await createSubscription(TEST_SHOP, TEST_ACCESS_TOKEN, 'pro', env);
 
       const body = JSON.parse(fetch.mock.calls[0][1].body);
-      expect(body.recurring_application_charge.trial_days).toBe(5);
+      expect(body.recurring_application_charge.trial_days).toBe(9);
     });
 
     it('includes return URL', async () => {

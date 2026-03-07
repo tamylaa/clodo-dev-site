@@ -13,7 +13,7 @@
 
 import { PLANS, DEFAULT_PLAN, getPlan } from './plans.mjs';
 import { shopKey } from '../auth/oauth.mjs';
-import { KV_TTL, subscriptionChargeName } from '../config/constants.mjs';
+import { KV_TTL, subscriptionChargeName, DEFAULT_API_VERSION } from '../config/constants.mjs';
 
 const SUBSCRIPTION_PREFIX = 'subscription:';
 const SUBSCRIPTION_CACHE_TTL = 3600; // 1 hour cache for subscription status
@@ -31,7 +31,7 @@ export async function createSubscription(shop, accessToken, planId, env) {
   const plan = getPlan(planId);
   if (!plan) throw new Error(`Invalid plan: ${planId}`);
 
-  const apiVersion = env.SHOPIFY_API_VERSION || '2024-01';
+  const apiVersion = env.SHOPIFY_API_VERSION || DEFAULT_API_VERSION;
   const returnUrl = `${env.APP_URL}/billing/callback?shop=${encodeURIComponent(shop)}&plan=${planId}`;
 
   const resp = await fetch(
@@ -48,7 +48,7 @@ export async function createSubscription(shop, accessToken, planId, env) {
           price: plan.price,
           trial_days: plan.trialDays,
           return_url: returnUrl,
-          test: env.BILLING_TEST_MODE === 'true' || false,
+          test: env.BILLING_TEST_MODE === 'true',
         },
       }),
     }
@@ -82,7 +82,7 @@ export async function createSubscription(shop, accessToken, planId, env) {
  * @returns {{ activated: boolean, subscription: object }}
  */
 export async function activateSubscription(shop, accessToken, chargeId, planId, env) {
-  const apiVersion = env.SHOPIFY_API_VERSION || '2024-01';
+  const apiVersion = env.SHOPIFY_API_VERSION || DEFAULT_API_VERSION;
 
   // Verify the charge status — must be 'accepted' before activating
   const verifyResp = await fetch(
@@ -139,12 +139,15 @@ export async function activateSubscription(shop, accessToken, chargeId, planId, 
   }
 
   // Store the active subscription
+  const plan = getPlan(planId);
+  const trialDays = plan?.trialDays || 0;
   const subscription = {
     planId,
     chargeId,
     status: 'active',
     activatedAt: new Date().toISOString(),
-    trialEndsAt: calculateTrialEnd(getPlan(planId)?.trialDays || 0),
+    // Trial starts from activation, not from some arbitrary time
+    trialEndsAt: trialDays ? calculateTrialEnd(trialDays) : null,
   };
 
   await storeSubscription(shop, subscription, env);
@@ -185,7 +188,7 @@ export async function verifySubscription(shop, accessToken, env) {
     return { planId: DEFAULT_PLAN, status: 'none', isActive: false, inTrial: false };
   }
 
-  const apiVersion = env.SHOPIFY_API_VERSION || '2024-01';
+  const apiVersion = env.SHOPIFY_API_VERSION || DEFAULT_API_VERSION;
   const resp = await fetch(
     `https://${shop}/admin/api/${apiVersion}/recurring_application_charges/${cached.chargeId}.json`,
     {

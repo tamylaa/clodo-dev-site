@@ -70,7 +70,8 @@ export async function loadBillingContext(auth, env) {
  */
 export function requireFeature(featureName, handler) {
   return async (request, env, ctx, auth) => {
-    const billing = await loadBillingContext(auth, env);
+    // Reuse billing context if already loaded by requireAuthWithRateLimit
+    const billing = auth.billing || await loadBillingContext(auth, env);
     auth.billing = billing;
 
     if (!billing.features[featureName]) {
@@ -98,7 +99,8 @@ export function requireFeature(featureName, handler) {
  */
 export function withBilling(handler) {
   return async (request, env, ctx, auth) => {
-    auth.billing = await loadBillingContext(auth, env);
+    // Reuse billing context if already loaded by requireAuthWithRateLimit
+    if (!auth.billing) auth.billing = await loadBillingContext(auth, env);
     return handler(request, env, ctx, auth);
   };
 }

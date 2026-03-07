@@ -209,7 +209,7 @@ async function getLiveRate(env, targetCurrency) {
     if (cached && cached.rate && (Date.now() - cached.fetchedAt) < FX_CACHE_TTL * 1000) {
       return cached.rate;
     }
-  } catch {}
+  } catch {} /* silent: FX cache miss is non-critical, proceed to live fetch */
 
   // 2. Fetch live rate — primary: frankfurter.app
   let rate = null;
@@ -246,7 +246,7 @@ async function getLiveRate(env, targetCurrency) {
   if (rate) {
     try {
       await env.KV_ANALYTICS.put(cacheKey, JSON.stringify({ rate, fetchedAt: Date.now(), source: 'live' }), { expirationTtl: FX_CACHE_TTL * 2 });
-    } catch {}
+    } catch {} /* silent: FX rate cache write failure is non-critical */
   }
 
   return rate;

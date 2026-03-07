@@ -59,7 +59,7 @@ export async function handleAdminUsers(c) {
     try {
       const p = await c.env.KV_ANALYTICS.get(`prospect:${email}`, 'json');
       if (p) prospects.push({ ...p, email });
-    } catch {}
+    } catch {} /* silent: skip individual prospect KV read failures */
   }
 
   // Sort by most recent first

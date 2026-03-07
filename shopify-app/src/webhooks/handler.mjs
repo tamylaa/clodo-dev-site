@@ -11,7 +11,7 @@ import { verifyWebhookHmac } from '../utils/crypto.mjs';
 import { jsonResponse, errorResponse } from '../utils/response.mjs';
 import { deleteSession, getSession } from '../auth/session.mjs';
 import { shopKey } from '../auth/oauth.mjs';
-import { KV_TTL, WEBHOOK } from '../config/constants.mjs';
+import { KV_TTL, WEBHOOK, WEBHOOK_DEDUP } from '../config/constants.mjs';
 
 /**
  * Main webhook handler — verifies HMAC, dispatches to topic handler.
@@ -47,8 +47,22 @@ export async function handleWebhook(request, env, ctx) {
   // Dispatch to handler — use waitUntil for async processing
   const handler = TOPIC_HANDLERS[topic];
   if (handler) {
+    // Deduplication — Shopify can deliver the same webhook multiple times.
+    // Use webhook ID header + topic as key, store with short TTL.
+    const webhookId = request.headers.get('X-Shopify-Webhook-Id') || '';
+    if (webhookId) {
+      const dedupKey = `webhook-dedup:${shop}:${webhookId}`;
+      const seen = await env.KV_SESSIONS.get(dedupKey);
+      if (seen) {
+        console.log(`[webhook] Duplicate webhook ignored: ${topic} ${webhookId}`);
+        return jsonResponse({ received: true, topic, deduplicated: true });
+      }
+      // Mark as seen with TTL
+      await env.KV_SESSIONS.put(dedupKey, '1', { expirationTtl: WEBHOOK_DEDUP.TTL });
+    }
+
     ctx.waitUntil(
-      handler(payload, shop, env).catch(err =>
+      handler(payload, shop, env, topic).catch(err =>
         console.error(`[webhook] Handler error for ${topic}:`, err.message)
       )
     );
@@ -76,15 +90,23 @@ const TOPIC_HANDLERS = {
  * Records the change and marks shop data as stale for next dashboard load.
  * For new products, also triggers the product launch agent.
  */
-async function handleProductChange(payload, shop, env) {
-  const isCreate = !!(payload.created_at && payload.created_at === payload.updated_at);
+async function handleProductChange(payload, shop, env, topic) {
+  // Determine action from the topic itself, not from payload heuristics
+  let action;
+  if (topic === 'products/delete') {
+    action = 'delete';
+  } else if (topic === 'products/create') {
+    action = 'create';
+  } else {
+    action = 'update';
+  }
 
   const changeRecord = {
     type: 'product',
     productId: payload.id,
     title: payload.title || '',
     handle: payload.handle || '',
-    action: payload.admin_graphql_api_id ? 'upsert' : 'delete',
+    action,
     receivedAt: new Date().toISOString(),
   };
 
@@ -97,7 +119,7 @@ async function handleProductChange(payload, shop, env) {
   });
 
   // New product launch agent — auto-optimize SEO for new products
-  if (isCreate && payload.id) {
+  if (action === 'create' && payload.id) {
     try {
       const { handleNewProductLaunch } = await import('../agents/product-launch.mjs');
       await handleNewProductLaunch(payload, shop, env);
@@ -106,7 +128,7 @@ async function handleProductChange(payload, shop, env) {
     }
   }
 
-  console.log(`[webhook] Product change recorded for ${shop}: ${changeRecord.title}`);
+  console.log(`[webhook] Product ${action} recorded for ${shop}: ${changeRecord.title}`);
 }
 
 /**
@@ -151,6 +173,15 @@ async function handleThemeUpdate(payload, shop, env) {
  */
 async function handleAppUninstalled(payload, shop, env) {
   console.log(`[webhook] App uninstalled by ${shop} — cleaning up`);
+
+  // Emit uninstall event to platform event bus (non-blocking)
+  try {
+    const { emitShopifyEvent, SHOPIFY_EVENTS } = await import('../platform/events.mjs');
+    emitShopifyEvent(env, SHOPIFY_EVENTS.APP_UNINSTALLED, {
+      shopId: payload?.id,
+      domain: payload?.domain,
+    }, { shop }).catch(() => {}); /* silent: platform event bus */
+  } catch {} // non-blocking — cleanup must continue
 
   // Delete session
   await deleteSession(shop, env);

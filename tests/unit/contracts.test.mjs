@@ -63,7 +63,7 @@ describe('defaultAnalyticsData', () => {
 
   it('should have default branding and injections', () => {
     const d = defaultAnalyticsData();
-    expect(d.branding.productName).toBe('Visibility Cockpit');
+    expect(d.branding.productName).toBe('Visibility Engine');
     expect(d.injections.afterHeader).toBe('');
     expect(d.injections.beforeBody).toBe('');
   });
@@ -115,7 +115,7 @@ describe('createAnalyticsData', () => {
   it('should return defaults for empty input', () => {
     const d = createAnalyticsData();
     expect(d.consolidatedData.summary.totalClicks).toBe(0);
-    expect(d.branding.productName).toBe('Visibility Cockpit');
+    expect(d.branding.productName).toBe('Visibility Engine');
     expect(d.recommendationBatches).toEqual([]);
   });
 

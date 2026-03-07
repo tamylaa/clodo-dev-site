@@ -8,6 +8,7 @@
 import { verifyWebhookHmac } from '../utils/crypto.mjs';
 import { jsonResponse, errorResponse } from '../utils/response.mjs';
 import { shopKey } from '../auth/oauth.mjs';
+import { GDPR_SHOP_KEYS } from '../config/constants.mjs';
 
 /**
  * Route GDPR requests.
@@ -23,14 +24,16 @@ export async function handleGdprRequest(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
 
-  // Verify webhook HMAC
+  // Verify webhook HMAC — REQUIRED for GDPR endpoints
   const hmac = request.headers.get('X-Shopify-Hmac-Sha256');
   const rawBody = await request.text();
 
-  if (hmac) {
-    const valid = await verifyWebhookHmac(rawBody, hmac, env.SHOPIFY_API_SECRET);
-    if (!valid) return errorResponse('HMAC verification failed', 401);
+  if (!hmac) {
+    return errorResponse('Missing HMAC header', 401);
   }
+
+  const valid = await verifyWebhookHmac(rawBody, hmac, env.SHOPIFY_API_SECRET);
+  if (!valid) return errorResponse('HMAC verification failed', 401);
 
   let payload;
   try {
@@ -93,50 +96,35 @@ async function handleCustomerRedact(payload, shop, env) {
 async function handleShopRedact(payload, shop, env) {
   console.log(`[gdpr] Shop redact from ${shop} — purging all data`);
 
-  const keysToDelete = [
-    'settings',
-    'analytics-data',
-    'shopify-data',
-    'change-log',
-    'improvements-index',
-    'patterns',
-    'data-stale',
-    'webhooks-registered',
-    'uninstalled',
-    'extraction-status',
-    // Added: keys created by content-audit, pagespeed, rewrites, schema, GSC, onboarding
-    'content-audit',
-    'pagespeed-data',
-    'content-rewrites',
-    'generated-schemas',
-    'gsc-tokens',
-    'recommendation-log',
-    'onboarding',
-  ];
+  if (!shop) {
+    return errorResponse('Missing shop_domain in payload', 400);
+  }
 
-  // Delete all shop-scoped KV entries
-  const deleteOps = keysToDelete.map(key =>
-    env.KV_SHOP_DATA.delete(shopKey(shop, key)).catch(() => {})
+  // Delete all shop-scoped KV entries using the comprehensive constant
+  const deleteOps = GDPR_SHOP_KEYS.map(key =>
+    env.KV_SHOP_DATA.delete(shopKey(shop, key)).catch(e => console.error('[GDPR] KV key deletion failed:', e.message))
   );
   await Promise.all(deleteOps);
 
   // Delete subscription record
-  await env.KV_SHOP_DATA.delete(`subscription:${shop}`).catch(() => {});
+  await env.KV_SHOP_DATA.delete(`subscription:${shop}`).catch(e => console.error('[GDPR] Subscription deletion failed:', e.message));
 
   // Delete shop session (should already be gone from uninstall, but ensure)
-  await env.KV_SESSIONS.delete(`session:${shop}`).catch(() => {});
+  await env.KV_SESSIONS.delete(`shop-session:${shop}`).catch(e => console.error('[GDPR] Session deletion failed:', e.message));
 
-  // Delete R2 data for shop
-  try {
-    const prefix = `shops/${shop}/`;
-    const listed = await env.R2_ANALYTICS.list({ prefix, limit: 1000 });
-    if (listed.objects?.length) {
-      await Promise.all(
-        listed.objects.map(obj => env.R2_ANALYTICS.delete(obj.key).catch(() => {}))
-      );
+  // Delete R2 data for shop (guard against missing binding)
+  if (env.R2_ANALYTICS) {
+    try {
+      const prefix = `shops/${shop}/`;
+      const listed = await env.R2_ANALYTICS.list({ prefix, limit: 1000 });
+      if (listed.objects?.length) {
+        await Promise.all(
+          listed.objects.map(obj => env.R2_ANALYTICS.delete(obj.key).catch(e => console.error('[GDPR] R2 object deletion failed:', e.message)))
+        );
+      }
+    } catch (err) {
+      console.error(`[gdpr] R2 cleanup error for ${shop}:`, err.message);
     }
-  } catch (err) {
-    console.error(`[gdpr] R2 cleanup error for ${shop}:`, err.message);
   }
 
   console.log(`[gdpr] Shop redact complete for ${shop}`);

@@ -23,7 +23,7 @@ function createMockEnv(overrides = {}) {
     EMAIL_PROVIDER: 'brevo',
     BREVO_API_KEY: 'xkeysib-test-123',
     APP_URL: 'https://app.clodo.dev',
-    APP_NAME: 'Clodo Visibility Cockpit',
+    APP_NAME: 'Clodo Visibility Engine',
     FROM_EMAIL: 'hello@clodo.dev',
     ...overrides,
   };

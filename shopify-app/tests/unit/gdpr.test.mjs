@@ -23,10 +23,11 @@ describe('GDPR Endpoints', () => {
 
     it('routes to customer data request', async () => {
       const body = JSON.stringify({ shop_domain: TEST_SHOP, customer: { id: 123 } });
+      const hmac = await computeTestHmac(TEST_API_SECRET, body, 'base64');
       const request = new Request('https://app.test/gdpr/customers/data_request', {
         method: 'POST',
         body,
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Shopify-Hmac-Sha256': hmac },
       });
       const response = await handleGdprRequest(request, env);
       expect(response.status).toBe(200);
@@ -36,9 +37,11 @@ describe('GDPR Endpoints', () => {
 
     it('routes to customer redact', async () => {
       const body = JSON.stringify({ shop_domain: TEST_SHOP, customer: { id: 456 } });
+      const hmac = await computeTestHmac(TEST_API_SECRET, body, 'base64');
       const request = new Request('https://app.test/gdpr/customers/redact', {
         method: 'POST',
         body,
+        headers: { 'X-Shopify-Hmac-Sha256': hmac },
       });
       const response = await handleGdprRequest(request, env);
       expect(response.status).toBe(200);
@@ -50,9 +53,11 @@ describe('GDPR Endpoints', () => {
       await env.KV_SHOP_DATA.put(shopKey(TEST_SHOP, 'analytics-data'), '{"data": true}');
 
       const body = JSON.stringify({ shop_domain: TEST_SHOP });
+      const hmac = await computeTestHmac(TEST_API_SECRET, body, 'base64');
       const request = new Request('https://app.test/gdpr/shop/redact', {
         method: 'POST',
         body,
+        headers: { 'X-Shopify-Hmac-Sha256': hmac },
       });
       const response = await handleGdprRequest(request, env);
       expect(response.status).toBe(200);
@@ -61,9 +66,12 @@ describe('GDPR Endpoints', () => {
     });
 
     it('returns 404 for unknown GDPR endpoint', async () => {
+      const body = '{}';
+      const hmac = await computeTestHmac(TEST_API_SECRET, body, 'base64');
       const request = new Request('https://app.test/gdpr/unknown', {
         method: 'POST',
-        body: '{}',
+        body,
+        headers: { 'X-Shopify-Hmac-Sha256': hmac },
       });
       const response = await handleGdprRequest(request, env);
       expect(response.status).toBe(404);

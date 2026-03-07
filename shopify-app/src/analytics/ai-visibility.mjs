@@ -34,8 +34,8 @@ const DIMENSION_WEIGHTS = {
  * @returns {Promise<object>} AI visibility report
  */
 export async function generateAIVisibilityReport(shop, env) {
-  // Load extraction data
-  const extractionRaw = await env.KV_SHOP_DATA.get(shopKey(shop, 'extraction-data'));
+  // Load shop data (stored by refreshShopData as 'shopify-data')
+  const extractionRaw = await env.KV_SHOP_DATA.get(shopKey(shop, 'shopify-data'));
   const data = extractionRaw ? JSON.parse(extractionRaw) : {};
   const products = data.products || [];
   const pages = data.pages || [];

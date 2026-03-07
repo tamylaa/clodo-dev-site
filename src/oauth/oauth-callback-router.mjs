@@ -182,7 +182,7 @@ export async function handleOAuthCallback(request, env, tenant) {
         // Validate data is an object (not double-stringified or corrupted)
         if (typeof stored !== 'object' || stored === null) {
           console.warn(`[OAuth] Invalid state data type in ${name}: expected object, got ${typeof stored}`);
-          await kvSessions.delete(name).catch(() => {});
+          await kvSessions.delete(name).catch(e => console.error('[OAuth] Failed to delete corrupted state key:', e.message));
           continue;
         }
         

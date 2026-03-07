@@ -51,7 +51,7 @@ describe('Branding & tenantInfo flow through contract → renderer', () => {
   it('branding defaults when not provided', () => {
     const { analyticsData } = buildContracts({});
     const computed = computeCockpitData(analyticsData);
-    expect(computed.meta.productName).toBe('Visibility Cockpit');
+    expect(computed.meta.productName).toBe('Visibility Engine');
   });
 
   it('branding inside consolidatedData does NOT reach renderer', () => {
@@ -65,7 +65,7 @@ describe('Branding & tenantInfo flow through contract → renderer', () => {
     });
     const computed = computeCockpitData(analyticsData);
     // Should use default, not the consolidatedData.branding
-    expect(computed.meta.productName).toBe('Visibility Cockpit');
+    expect(computed.meta.productName).toBe('Visibility Engine');
   });
 
   it('tenantInfo.displayName takes priority over tenantInfo.domain', () => {
@@ -132,7 +132,7 @@ describe('User pipeline data assembly — no phantom reads', () => {
       contentBriefs: null,
       weeklyMissionState: null,
       impactData: null,
-      branding: { productName: 'example.com — Visibility Cockpit' },
+      branding: { productName: 'example.com — Visibility Engine' },
       tenantInfo: { siteId: 'user-oauth', domain: 'example.com', displayName: 'example.com' },
       authContext: { isAuthenticated: true, logoutUrl: '/my/logout' },
       injections: { afterHeader: '', beforeBody: '' },

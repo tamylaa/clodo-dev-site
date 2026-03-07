@@ -7,7 +7,7 @@ on:
   pull_request:
     branches:
       - main
-  workflow_dispatch:
+  workflow_dispatch: {}
 
 jobs:
   test:
@@ -33,7 +33,6 @@ jobs:
 
       - name: Type check
         run: npm run type-check
-        continue-on-error: true
 
       - name: Run tests
         run: npm run test
