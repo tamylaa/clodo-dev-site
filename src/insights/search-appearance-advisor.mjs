@@ -99,7 +99,7 @@ export function detectSearchAppearanceOpportunities(consolidatedData, options = 
   const allQueriesWithFAQIntent = (consolidatedData?.queries || []).filter(q =>
     /^(what|how|why|when|where|can|does|is|should|will)\s/i.test(q.query)
   );
-  const questionImpressions = allQueriesWithFAQIntent.reduce((s, q) => s + q.impressions, 0);
+  const questionImpressions = allQueriesWithFAQIntent.reduce((s, q) => s + (q.impressions || 0), 0);
 
   if (!currentTypes.has('FAQ_PAGE') && !currentTypes.has('RICH_RESULT') && questionImpressions > 100) {
     const avgCtrLift = (RICH_RESULT_CTR_LIFT.FAQ.min + RICH_RESULT_CTR_LIFT.FAQ.max) / 2 / 100;
@@ -132,7 +132,7 @@ export function detectSearchAppearanceOpportunities(consolidatedData, options = 
   const howToQueries = (consolidatedData?.queries || []).filter(q =>
     /^how (to|do|can|should)/i.test(q.query)
   );
-  const howToImpressions = howToQueries.reduce((s, q) => s + q.impressions, 0);
+  const howToImpressions = howToQueries.reduce((s, q) => s + (q.impressions || 0), 0);
 
   if (!currentTypes.has('HOWTO') && howToImpressions > 50) {
     const avgCtrLift = (RICH_RESULT_CTR_LIFT.HOWTO.min + RICH_RESULT_CTR_LIFT.HOWTO.max) / 2 / 100;

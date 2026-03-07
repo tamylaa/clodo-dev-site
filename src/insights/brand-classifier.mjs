@@ -73,6 +73,7 @@ function extractBrandTokens(opts = {}) {
  * @returns {{ isBrand: boolean, matchedToken?: string }}
  */
 function classifyQuery(query, brandTokens) {
+  if (!query || !brandTokens?.length) return { isBrand: false };
   const qLower = query.toLowerCase();
   const qWords = qLower.split(/\s+/);
 

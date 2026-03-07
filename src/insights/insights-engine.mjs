@@ -119,13 +119,22 @@ export async function runInsightsEngine(consolidatedData, options = {}) {
   };
 }
 
+/** Per-detector timeout (5 seconds) to avoid blocking the pipeline */
+const DETECTOR_TIMEOUT_MS = 5000;
+
 /**
- * Run a single detector with error isolation.
+ * Run a single detector with error isolation and timeout.
  */
 async function _safeRun(name, fn) {
   try {
-    const insights = await fn();
-    return { name, insights: insights || [], error: null };
+    const result = await Promise.race([
+      Promise.resolve(fn()),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error(`Detector "${name}" timed out after ${DETECTOR_TIMEOUT_MS}ms`)), DETECTOR_TIMEOUT_MS)
+      ),
+    ]);
+    const insights = Array.isArray(result) ? result : [];
+    return { name, insights, error: null };
   } catch (err) {
     console.warn(`[InsightsEngine] Detector "${name}" failed: ${err.message}`);
     return { name, insights: [], error: err.message };
@@ -136,7 +145,8 @@ async function _safeRun(name, fn) {
  * Build shareable text for an insight.
  */
 function _buildShareText(insight, siteUrl, productName) {
-  const domain = siteUrl ? new URL(siteUrl).hostname : 'my site';
+  let domain = 'my site';
+  try { if (siteUrl) domain = new URL(siteUrl).hostname; } catch { /* keep default */ }
   switch (insight.type) {
     case 'cannibalization':
       return `🔍 Found ${insight.data?.query ? `"${insight.data.query}"` : 'keywords'} ranking on multiple pages — cannibalizing my own rankings! Fixing this with ${productName}.`;

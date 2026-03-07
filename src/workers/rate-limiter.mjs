@@ -29,6 +29,7 @@ import { checkRateLimit } from './middleware.mjs';
 export const RATE_LIMIT_TIERS = Object.freeze([
   // Order matters — first match wins (most specific first)
   { prefix: '/api/webhooks/',   maxRequests: 0,  windowSeconds: 0  },   // skip — signature-verified
+  { prefix: '/audit',           maxRequests: 10, windowSeconds: 3600 }, // 10 audits/hour
   { prefix: '/api/oauth/',      maxRequests: 30, windowSeconds: 60 },
   { prefix: '/my/billing/',     maxRequests: 10, windowSeconds: 60 },
   { prefix: '/trigger',         maxRequests: 5,  windowSeconds: 60 },

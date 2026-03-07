@@ -70,7 +70,7 @@ export function detectContentDecay(consolidatedData) {
     if (clickDecline < DECAY_THRESHOLD_PCT && impressionDecline < DECAY_THRESHOLD_PCT) continue;
 
     const isSevere = clickDecline >= SEVERE_DECAY_PCT || impressionDecline >= SEVERE_DECAY_PCT;
-    const estimatedMonthlyLoss = Math.round((priorAvgClicks - recentAvgClicks) * 30);
+    const estimatedMonthlyLoss = Math.max(0, Math.round((priorAvgClicks - recentAvgClicks) * 30));
 
     decayingPages.push({
       page,

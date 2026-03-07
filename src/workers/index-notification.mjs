@@ -268,8 +268,8 @@ app.get('/pricing', async (c) => {
   return c.redirect('/my/billing');
 });
 
-// Free SEO Audit — public, no login required (top-of-funnel acquisition)
-app.get('/audit', (c) => handleAuditPage(c.req.raw));
+// Free Visibility Diagnostic — public, no login required (top-of-funnel)
+app.get('/audit', (c) => handleAuditPage(c.req.raw, { env: c.env }));
 app.post('/audit', async (c) => handleAuditRequest(c.req.raw, c.env));
 app.get('/api/audit', async (c) => handleAuditRequest(c.req.raw, c.env));
 

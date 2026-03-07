@@ -14,7 +14,8 @@
  *   7. Security headers (HTTPS, HSTS)
  *   8. Performance hints (large images, render-blocking)
  *
- * Rate-limited to 10 audits per IP per hour.
+ * Rate-limited via KV (10 audits per IP per hour).
+ * SSRF-protected: rejects private IPs, localhost, metadata endpoints.
  *
  * Routes:
  *   GET  /audit        → Renders the audit form page
@@ -22,15 +23,72 @@
  *   GET  /api/audit    → JSON API for programmatic access
  */
 
+import { resolveBrand } from '../config/brand.mjs';
+
+// ── SSRF Protection ──────────────────────────────────────────────────────
+
+/** Hostname blocklist — prevent scanning internal networks */
+const BLOCKED_HOSTNAMES = new Set([
+  'localhost', '0.0.0.0', '[::1]', 'metadata.google.internal',
+  'metadata.google', 'instance-data', 'kubernetes.default.svc',
+]);
+
+/** Test whether hostname resolves to a private/reserved IP range */
+function isPrivateOrReserved(hostname) {
+  if (BLOCKED_HOSTNAMES.has(hostname.toLowerCase())) return true;
+
+  // IPv4 private/reserved ranges
+  const ipv4 = hostname.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4) {
+    const [, a, b] = ipv4.map(Number);
+    if (a === 10) return true;                             // 10.0.0.0/8
+    if (a === 172 && b >= 16 && b <= 31) return true;      // 172.16.0.0/12
+    if (a === 192 && b === 168) return true;                // 192.168.0.0/16
+    if (a === 127) return true;                             // 127.0.0.0/8
+    if (a === 169 && b === 254) return true;                // 169.254.0.0/16 (link-local + cloud metadata)
+    if (a === 0) return true;                               // 0.0.0.0/8
+    if (a >= 224) return true;                              // multicast + reserved
+  }
+
+  // IPv6 loopback / link-local
+  const cleaned = hostname.replace(/^\[|\]$/g, '');
+  if (cleaned === '::1' || cleaned.startsWith('fe80:') || cleaned.startsWith('fc00:') || cleaned.startsWith('fd')) return true;
+
+  return false;
+}
+
+// ── Rate Limiting (KV-backed per-IP) ─────────────────────────────────────
+
+const AUDIT_RATE_LIMIT = 10;        // max audits per window
+const AUDIT_RATE_WINDOW = 3600;     // 1 hour in seconds
+
+async function checkAuditRateLimit(req, env) {
+  if (!env?.KV_CACHE) return true; // no KV → allow (dev mode)
+  const ip = req.headers.get('CF-Connecting-IP') ||
+             req.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
+             'unknown';
+  const key = `audit-rl:${ip}`;
+  try {
+    const count = parseInt(await env.KV_CACHE.get(key) || '0', 10);
+    if (count >= AUDIT_RATE_LIMIT) return false;
+    await env.KV_CACHE.put(key, String(count + 1), { expirationTtl: AUDIT_RATE_WINDOW });
+    return true;
+  } catch {
+    return true; // fail-open on KV errors
+  }
+}
+
 // ── Audit Form Page (GET /audit) ─────────────────────────────────────────
 
 /**
  * Serve the free audit landing page.
  * @param {Request} req
+ * @param {{ env?: object, tenant?: object }} [opts]
  * @returns {Response}
  */
-export function handleAuditPage(req) {
-  return new Response(renderAuditFormPage(), {
+export function handleAuditPage(req, opts = {}) {
+  const brand = resolveBrand(opts.env, opts.tenant);
+  return new Response(renderAuditFormPage('', brand), {
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
   });
 }
@@ -71,11 +129,29 @@ export async function handleAuditRequest(req, env) {
     targetUrl = 'https://' + targetUrl;
   }
 
+  let parsedTarget;
   try {
-    new URL(targetUrl);
+    parsedTarget = new URL(targetUrl);
   } catch {
     return errorResponse('Invalid URL format. Please enter a valid website address.', 400);
   }
+
+  // ── SSRF Protection ───────────────────────────────────────────
+  if (parsedTarget.protocol !== 'https:' && parsedTarget.protocol !== 'http:') {
+    return errorResponse('Only HTTP and HTTPS URLs are supported.', 400);
+  }
+  if (isPrivateOrReserved(parsedTarget.hostname)) {
+    return errorResponse('Cannot audit internal or private network addresses.', 400);
+  }
+
+  // ── Rate Limiting ─────────────────────────────────────────────
+  const allowed = await checkAuditRateLimit(req, env);
+  if (!allowed) {
+    return errorResponse('Rate limit exceeded. Please try again in an hour.', 429);
+  }
+
+  // Resolve brand for white-label support (once, reused for cached + fresh paths)
+  const brand = resolveBrand(env);
 
   // Check cache (15-minute TTL)
   const cacheKey = `audit:${targetUrl}`;
@@ -83,7 +159,7 @@ export async function handleAuditRequest(req, env) {
     try {
       const cached = await env.KV_CACHE.get(cacheKey, 'json');
       if (cached) {
-        return respondWithAudit(cached, req, true);
+        return respondWithAudit(cached, req, true, brand);
       }
     } catch { /* no cache — proceed */ }
   }
@@ -94,7 +170,7 @@ export async function handleAuditRequest(req, env) {
     const start = Date.now();
     const response = await fetch(targetUrl, {
       headers: {
-        'User-Agent': 'VisibilityEngine-Audit/1.0 (SEO Analyzer; +https://visibility.clodo.dev/audit)',
+        'User-Agent': `${brand.productName.replace(/\s+/g, '')}-Audit/1.0 (SEO Analyzer; +${brand.siteUrl}/audit)`,
         'Accept': 'text/html,application/xhtml+xml',
         'Accept-Language': 'en-US,en;q=0.9',
       },
@@ -119,7 +195,7 @@ export async function handleAuditRequest(req, env) {
     } catch { /* non-critical */ }
   }
 
-  return respondWithAudit(audit, req, false);
+  return respondWithAudit(audit, req, false, brand);
 }
 
 // ── HTML Analysis Engine ────────────────────────────────────────────────
@@ -369,7 +445,7 @@ function severityWeight(s) {
 
 // ── Response Builders ───────────────────────────────────────────────────
 
-function respondWithAudit(audit, req, fromCache) {
+function respondWithAudit(audit, req, fromCache, brand) {
   const accept = req.headers.get('Accept') || '';
   const url = new URL(req.url);
 
@@ -381,13 +457,13 @@ function respondWithAudit(audit, req, fromCache) {
   }
 
   // HTML results page
-  return new Response(renderAuditResultsPage(audit, fromCache), {
+  return new Response(renderAuditResultsPage(audit, fromCache, brand), {
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=900' },
   });
 }
 
-function errorResponse(message, status) {
-  return new Response(renderAuditFormPage(message), {
+function errorResponse(message, status, brand) {
+  return new Response(renderAuditFormPage(message, brand || resolveBrand()), {
     status,
     headers: { 'Content-Type': 'text/html; charset=utf-8' },
   });
@@ -395,16 +471,16 @@ function errorResponse(message, status) {
 
 // ── HTML Templates ──────────────────────────────────────────────────────
 
-function renderAuditFormPage(errorMessage = '') {
+function renderAuditFormPage(errorMessage = '', brand = resolveBrand()) {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Free SEO Audit — Visibility Engine</title>
-  <meta name="description" content="Get an instant SEO health check for any URL. Free, no login required. Check meta tags, headings, schema markup, mobile-readiness, and more.">
-  <meta property="og:title" content="Free SEO Audit — Visibility Engine">
-  <meta property="og:description" content="Instant SEO health check for any website. Free, no signup needed.">
+  <title>Free Search Visibility Diagnostic — ${esc(brand.productName)}</title>
+  <meta name="description" content="Get an instant search visibility diagnostic for any URL. Free, no login required. Check meta tags, headings, schema markup, mobile-readiness, and more.">
+  <meta property="og:title" content="Free Search Visibility Diagnostic — ${esc(brand.productName)}">
+  <meta property="og:description" content="Instant search visibility diagnostic for any website. Free, no signup needed.">
   <meta property="og:type" content="website">
   <meta property="og:image" content="/og-image.png">
   <meta name="twitter:card" content="summary_large_image">
@@ -434,9 +510,9 @@ function renderAuditFormPage(errorMessage = '') {
 </head>
 <body>
   <div class="container">
-    <div class="logo">VISIBILITY ENGINE</div>
-    <h1>Free <span>SEO Audit</span></h1>
-    <p class="subtitle">Enter any URL for an instant health check. No login required.</p>
+    <div class="logo">${esc(brand.productName.toUpperCase())}</div>
+    <h1>Free <span>Visibility Diagnostic</span></h1>
+    <p class="subtitle">Enter any URL for an instant search visibility check. No login required.</p>
     ${errorMessage ? `<div class="error">${esc(errorMessage)}</div>` : ''}
     <form method="POST" action="/audit" id="auditForm">
       <input type="url" name="url" placeholder="https://your-website.com" required autofocus>
@@ -465,7 +541,7 @@ function renderAuditFormPage(errorMessage = '') {
 </html>`;
 }
 
-function renderAuditResultsPage(audit, fromCache) {
+function renderAuditResultsPage(audit, fromCache, brand = resolveBrand()) {
   const gradeColor = { A: '#22c55e', B: '#84cc16', C: '#eab308', D: '#f97316', F: '#ef4444' }[audit.grade] || '#94a3b8';
   const criticalCount = audit.issues.filter(i => i.severity === 'critical').length;
   const warningCount = audit.issues.filter(i => i.severity === 'warning').length;
@@ -476,9 +552,9 @@ function renderAuditResultsPage(audit, fromCache) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SEO Audit: ${esc(audit.title || audit.url)} — Score: ${audit.score}/100</title>
-  <meta name="description" content="SEO audit results for ${esc(audit.url)}: Score ${audit.score}/100 (Grade ${audit.grade}). ${audit.issues.length} issues found.">
-  <meta property="og:title" content="SEO Audit: ${audit.score}/100 (${audit.grade})">
+  <title>Visibility Diagnostic: ${esc(audit.title || audit.url)} — Score: ${audit.score}/100</title>
+  <meta name="description" content="Visibility diagnostic for ${esc(audit.url)}: Score ${audit.score}/100 (Grade ${audit.grade}). ${audit.issues.length} issues found.">
+  <meta property="og:title" content="Visibility Diagnostic: ${audit.score}/100 (${audit.grade})">
   <meta property="og:description" content="${audit.issues.length} issues found for ${esc(audit.url)}. ${criticalCount} critical, ${warningCount} warnings.">
   <meta property="og:type" content="article">
   <meta property="og:image" content="/og-image.png">
@@ -533,7 +609,7 @@ function renderAuditResultsPage(audit, fromCache) {
 <body>
   <div class="container">
     <div class="header">
-      <div class="logo"><a href="/">VISIBILITY ENGINE</a></div>
+      <div class="logo"><a href="/">${esc(brand.productName.toUpperCase())}</a></div>
       <div class="score-ring">
         <div><div class="score">${audit.score}</div><div class="grade">${audit.grade}</div></div>
       </div>
@@ -593,15 +669,15 @@ function renderAuditResultsPage(audit, fromCache) {
     </div>
 
     <footer>
-      <p>Powered by <a href="/">Visibility Engine</a> — Diagnostic cockpit for tech founders</p>
+      <p>Powered by <a href="/">${esc(brand.productName)}</a> — ${esc(brand.tagline)}</p>
     </footer>
   </div>
 </body>
 </html>`;
 }
 
-/** Escape HTML entities */
+/** Escape HTML entities (incl. single quotes for attribute safety) */
 function esc(str) {
   if (!str) return '';
-  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }

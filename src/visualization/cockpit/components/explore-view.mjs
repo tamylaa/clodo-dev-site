@@ -186,13 +186,25 @@ export function buildExploreView(d) {
     ${authority}
 
     <!-- 16. Insights Engine — Auto-detected SEO issues & opportunities -->
-    ${insightsSummary}
-    ${quickWinsCard}
-    ${cannibalizationCard}
-    ${contentDecayCard}
-    ${searchAppearanceCard}
-    ${brandSplitCard}
-    ${linkProspectsCard}
+    ${insightsSummary ? `
+    <details class="explore-card insights-engine-section"${(insightsList.filter(i => i.severity === 'critical' || i.severity === 'high').length > 0) ? ' open' : ''}>
+      <summary class="ec-summary">
+        <span class="ec-icon">🔍</span>
+        <div class="ec-info">
+          <span class="ec-title">Insights Engine</span>
+          <span class="ec-hook">${insightsList.length} auto-detected insight${insightsList.length !== 1 ? 's' : ''}${insightsList.filter(i => i.severity === 'critical' || i.severity === 'high').length > 0 ? ' · ' + insightsList.filter(i => i.severity === 'critical' || i.severity === 'high').length + ' high-priority' : ''}</span>
+        </div>
+        <span class="ec-chevron">▸</span>
+      </summary>
+      <div class="ec-body insights-engine-cards">
+        ${quickWinsCard}
+        ${cannibalizationCard}
+        ${contentDecayCard}
+        ${searchAppearanceCard}
+        ${brandSplitCard}
+        ${linkProspectsCard}
+      </div>
+    </details>` : ''}
 
     <!-- 17. Platform Analytics (Firebase/GA4, Vercel, Netlify) -->
     ${platformAnalytics}

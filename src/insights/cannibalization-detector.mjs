@@ -29,8 +29,11 @@ export function detectCannibalization(consolidatedData) {
   const insights = [];
 
   for (const item of qpm.cannibalization) {
-    const { query, pages, pageCount, totalImpressions } = item;
+    const { query, pages } = item;
     if (!pages || pages.length < 2) continue;
+
+    const pageCount = item.pageCount || pages.length;
+    const totalImpressions = item.totalImpressions || pages.reduce((s, p) => s + (p.impressions || 0), 0);
 
     // Determine severity based on impressions + page count
     let severity = 'low';
@@ -39,13 +42,13 @@ export function detectCannibalization(consolidatedData) {
     else if (totalImpressions > 100) severity = 'medium';
 
     // Find the "winner" (highest CTR) and "losers"
-    const sorted = [...pages].sort((a, b) => b.ctr - a.ctr);
+    const sorted = [...pages].sort((a, b) => (b.ctr || 0) - (a.ctr || 0));
     const winner = sorted[0];
     const losers = sorted.slice(1);
 
     // Estimate click gain: if all impressions went to the winner's CTR
-    const currentClicks = pages.reduce((s, p) => s + p.clicks, 0);
-    const potentialClicks = Math.round(totalImpressions * winner.ctr);
+    const currentClicks = pages.reduce((s, p) => s + (p.clicks || 0), 0);
+    const potentialClicks = Math.round(totalImpressions * (winner.ctr || 0));
     const projectedGain = Math.max(0, potentialClicks - currentClicks);
 
     // Determine fix strategy
@@ -65,7 +68,7 @@ export function detectCannibalization(consolidatedData) {
       type: 'cannibalization',
       severity,
       title: `"${_truncate(query, 40)}" ranks on ${pageCount} pages`,
-      description: `The keyword "${query}" has ${pageCount} pages competing in search results with ${totalImpressions.toLocaleString()} total impressions. This splits your ranking signal and hurts all pages.`,
+      description: `The keyword "${query}" has ${pageCount} pages competing in search results with ${(totalImpressions || 0).toLocaleString()} total impressions. This splits your ranking signal and hurts all pages.`,
       data: {
         query,
         pageCount,

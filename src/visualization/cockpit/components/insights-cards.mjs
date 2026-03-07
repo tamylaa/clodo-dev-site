@@ -139,15 +139,15 @@ export function buildCannibalizationCard(insights) {
       <div class="insights-list">
         ${items.map(i => {
           const d = i.data || {};
-          const pages = d.pages || [];
+          const allPages = d.winner ? [{ ...d.winner, isWinner: true }, ...(d.losers || [])] : [];
           return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
             <div class="insight-header">
               <span>${SEV[i.severity]?.icon || ''} <strong>${esc(d.query || i.title)}</strong></span>
               <span class="insight-severity">${i.severity}</span>
             </div>
             <div class="insight-description">${esc(i.description)}</div>
-            ${pages.length > 0 ? `<div class="insight-pages">
-              ${pages.map(p => `<div class="insight-page-row">
+            ${allPages.length > 0 ? `<div class="insight-pages">
+              ${allPages.map(p => `<div class="insight-page-row">
                 <span class="ip-url">${esc(p.page || p)}</span>
                 ${p.clicks != null ? `<span class="ip-stat">${p.clicks} clicks</span>` : ''}
                 ${p.isWinner ? '<span class="ip-badge winner">Winner</span>' : '<span class="ip-badge loser">Consolidate</span>'}
@@ -198,7 +198,7 @@ export function buildContentDecayCard(insights) {
               <span class="insight-severity">${esc(d.declinePercent ? (d.declinePercent * 100).toFixed(0) + '% decline' : i.severity)}</span>
             </div>
             <div class="insight-description">${esc(i.description)}</div>
-            ${d.cause ? `<div class="insight-cause"><strong>Cause:</strong> ${esc(d.cause === 'ranking_drop' ? 'Position is dropping' : 'CTR is declining')}</div>` : ''}
+            ${d.cause ? `<div class="insight-cause"><strong>Cause:</strong> ${esc(d.cause === 'ranking drop' ? 'Position is dropping' : 'CTR is declining')}</div>` : ''}
             <div class="insight-action">${esc(i.suggestedAction)}</div>
           </div>`;
         }).join('')}
@@ -223,8 +223,8 @@ export function buildQuickWinsCard(insights) {
   if (items.length === 0) return '';
 
   const totalGain = items.reduce((s, i) => s + (i.projectedImpact || 0), 0);
-  const strikingDistance = items.filter(i => i.data?.subType === 'striking_distance');
-  const lowCTR = items.filter(i => i.data?.subType === 'high_imp_low_ctr');
+  const strikingDistance = items.filter(i => i.data?.category === 'striking-distance');
+  const lowCTR = items.filter(i => i.data?.category === 'ctr-gap');
 
   return `<details class="explore-card" open>
     <summary class="ec-summary">
