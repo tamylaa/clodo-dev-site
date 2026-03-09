@@ -61,6 +61,7 @@ import { TTL } from '../config/ttl.mjs';
 import { handleAffiliateRoutes, affiliateAttributionMiddleware } from './affiliate-handler.mjs';
 import { requireTier, requireFeature } from './tier-gate.mjs';
 import { rateLimitMiddleware } from './rate-limiter.mjs';
+import { resolveBrand } from '../config/brand.mjs';
 
 // ── Share System ──────────────────────────────────────────────────────────
 import {
@@ -73,7 +74,7 @@ import { handleShareCTATracking } from '../sharing/share-events.mjs';
 import { handleShareEmail } from '../sharing/share-email.mjs';
 
 // ── Free Audit (public, no-auth) ──────────────────────────────────────────
-import { handleAuditPage, handleAuditRequest } from './free-audit.mjs';
+import { handleAuditPage, handleAuditRequest, handleAuditConfirm } from './free-audit.mjs';
 
 // ── Agent API (versioned) ─────────────────────────────────────────────────
 import { v1Routes } from '../api/v1-routes.mjs';
@@ -188,11 +189,13 @@ app.get('/cockpit.js', (c) => handleCockpitJS(c.req.raw));
 
 // OG Image — server-generated SVG for social previews
 app.get('/og-image.png', (c) => {
+  const brand = resolveBrand(c.env, c.get('tenant'));
+  const name = brand.productName || 'Visibility Engine';
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
   <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0c0f17"/><stop offset="100%" stop-color="#1a1f2e"/></linearGradient></defs>
   <rect width="1200" height="630" fill="url(#bg)"/>
-  <circle cx="100" cy="100" r="30" fill="#3b82f6" opacity="0.8"/>
-  <text x="145" y="112" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="28" font-weight="700" fill="#e8ecf4">Visibility Engine</text>
+  <circle cx="100" cy="100" r="30" fill="${brand.primaryColor || '#3b82f6'}" opacity="0.8"/>
+  <text x="145" y="112" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="28" font-weight="700" fill="#e8ecf4">${name}</text>
   <text x="100" y="240" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="52" font-weight="700" fill="#e8ecf4">Know what changed.</text>
   <text x="100" y="300" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="52" font-weight="700" fill="#e8ecf4">Why it matters.</text>
   <text x="100" y="360" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="52" font-weight="700" fill="#3b82f6">What to do next.</text>
@@ -269,9 +272,62 @@ app.get('/pricing', async (c) => {
 });
 
 // Free Visibility Diagnostic — public, no login required (top-of-funnel)
-app.get('/audit', (c) => handleAuditPage(c.req.raw, { env: c.env }));
+app.get('/audit', (c) => {
+  // If ?url= is present, run the audit directly (inline audit from landing page)
+  const url = new URL(c.req.raw.url).searchParams.get('url');
+  if (url) return handleAuditRequest(c.req.raw, c.env);
+  return handleAuditPage(c.req.raw, { env: c.env });
+});
 app.post('/audit', async (c) => handleAuditRequest(c.req.raw, c.env));
 app.get('/api/audit', async (c) => handleAuditRequest(c.req.raw, c.env));
+app.post('/api/audit/confirm', async (c) => handleAuditConfirm(c.req.raw, c.env));
+
+// Prospect Report — pre-generated audit report for outbound cold emails
+// Served as a persistent, cached page (no live re-audit on click)
+app.get('/report/:token', async (c) => {
+  const token = c.req.param('token');
+  const { getProspectReport, renderReportPage, trackReportView } = await import('../outbound/prospect-report.mjs');
+  
+  const report = await getProspectReport(c.env, token);
+  if (!report) {
+    // Report expired or invalid — redirect to live audit form
+    return c.redirect('/audit');
+  }
+
+  // Track the view asynchronously
+  c.executionCtx.waitUntil(trackReportView(c.env, token, c.req.raw));
+
+  const html = renderReportPage(report, c.env);
+  return c.html(html);
+});
+
+// Report engagement beacon (tracks dwell time from prospect report page)
+app.post('/api/report-engagement', async (c) => {
+  try {
+    const body = await c.req.json();
+    const { token, dwell, domain } = body;
+    if (!token || typeof dwell !== 'number' || dwell < 3) {
+      return c.json({ ok: true });
+    }
+
+    console.log(`[Report] Engagement: token=${token}, dwell=${dwell}s, domain=${domain}`);
+
+    // Store engagement data for PQL scoring
+    const engagementKey = `outbound-report-engagement:${token}`;
+    const existing = await c.env.KV_ANALYTICS.get(engagementKey, 'json').catch(() => null);
+    const data = existing || { visits: 0, totalDwell: 0, maxDwell: 0 };
+    data.visits++;
+    data.totalDwell += dwell;
+    data.maxDwell = Math.max(data.maxDwell, dwell);
+    data.lastVisit = new Date().toISOString();
+    data.domain = domain;
+
+    await c.env.KV_ANALYTICS.put(engagementKey, JSON.stringify(data), {
+      expirationTtl: 90 * 86400,
+    });
+  } catch { /* sendBeacon — always 200 */ }
+  return c.json({ ok: true });
+});
 
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -359,8 +415,8 @@ app.get('/my/forget', async (c) => {
   });
 });
 
-// Enterprise inquiry (requires session)
-app.post('/my/enterprise', async (c) => {
+// Enterprise inquiry (requires session + Growth tier)
+app.post('/my/enterprise', requireTier('growth'), async (c) => {
   const sessionUser = await getSessionUser(c.req.raw, c.env);
   if (!sessionUser) {
     return jsonError('Not authenticated — session required', 401, c.req.raw);
@@ -400,14 +456,14 @@ app.get('/my/shares', async (c) => {
   return handleShareManagementPage(c.req.raw, c.env, c.get('tenant'));
 });
 
-// Share API — JSON endpoints (session-gated inside handlers)
-app.post('/my/shares', async (c) => {
+// Share API — JSON endpoints (session-gated inside handlers, tier-gated)
+app.post('/my/shares', requireTier('starter'), async (c) => {
   return handleCreateShare(c.req.raw, c.env, c.get('tenant'), c.executionCtx);
 });
-app.delete('/my/shares/:token', async (c) => {
+app.delete('/my/shares/:token', requireTier('starter'), async (c) => {
   return handleRevokeShare(c.req.raw, c.env, c.get('tenant'), c.executionCtx, c.req.param('token'));
 });
-app.patch('/my/shares/:token/pause', async (c) => {
+app.patch('/my/shares/:token/pause', requireTier('starter'), async (c) => {
   return handleTogglePause(c.req.raw, c.env, c.get('tenant'), c.req.param('token'));
 });
 
@@ -426,8 +482,8 @@ app.post('/api/share-cta', async (c) => {
   return handleShareCTATracking(c.req.raw, c.env, c.executionCtx);
 });
 
-// Share via email (authenticated — sends share link to recipient)
-app.post('/api/share-email', async (c) => {
+// Share via email (authenticated — sends share link to recipient, requires Starter+)
+app.post('/api/share-email', requireTier('starter'), async (c) => {
   const sessionUser = await getSessionUser(c.req.raw, c.env);
   if (!sessionUser?.email) return c.json({ ok: false, error: 'Authentication required' }, 401);
   return handleShareEmail(c.req.raw, c.env, sessionUser.email);
@@ -711,6 +767,30 @@ app.get('/api/health', async (c) => {
   return handleDataManagementRoutes(c.req.raw, c.env, verifyAdminToken, c.get('tenant'));
 });
 
+// ── Admin Insights Proxy (/admin/insights) ───────────────────────────────
+// Returns cached insights engine output for admin visibility into latest analysis.
+app.get('/admin/insights', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — admin access required', 403, c.req.raw);
+  }
+  try {
+    const kv = c.env?.KV_ANALYTICS;
+    if (!kv) return c.json({ ok: false, error: 'KV not bound' }, 503);
+    const raw = await kv.get('latest-insights-engine');
+    if (!raw) return c.json({ ok: true, insights: null, message: 'No insights generated yet' });
+    const data = JSON.parse(raw);
+    return c.json({
+      ok: true,
+      summary: data.summary || null,
+      insightCount: data.insights?.length || 0,
+      topInsights: (data.insights || []).slice(0, 10),
+      generatedAt: data.generatedAt || null,
+    });
+  } catch (e) {
+    return c.json({ ok: false, error: e.message }, 500);
+  }
+});
+
 // ── Error Dashboard (/admin/errors) ──────────────────────────────────────
 app.get('/admin/errors', async (c) => {
   if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
@@ -808,10 +888,90 @@ app.get('/admin/shares', async (c) => {
   return handleAdminListShares(c.req.raw, c.env, c.get('tenant'));
 });
 
+// ── Admin Outbound Pipeline — delegated to focused module ──
+app.get('/admin/outbound', async (c) => {
+  const { handleAdminOutbound } = await import('./admin-outbound-dashboard.mjs');
+  return handleAdminOutbound(c);
+});
+app.post('/admin/outbound/discover', async (c) => {
+  const { handleAdminOutboundDiscover } = await import('./admin-outbound-dashboard.mjs');
+  return handleAdminOutboundDiscover(c);
+});
+app.post('/admin/outbound/enrich', async (c) => {
+  const { handleAdminOutboundEnrich } = await import('./admin-outbound-dashboard.mjs');
+  return handleAdminOutboundEnrich(c);
+});
+
+// Admin outbound delivery health — aggregates tracking events for admin view
+app.get('/admin/outbound/health', async (c) => {
+  const { isServiceBindingOrAdmin, jsonError } = await import('./middleware.mjs');
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized', 403, c.req.raw);
+  }
+
+  const url = new URL(c.req.url);
+  const days = parseInt(url.searchParams.get('days') || '7', 10);
+  const eventTypes = [
+    'outbound.email_sent', 'outbound.email_opened', 'outbound.email_clicked',
+    'outbound.email_bounced', 'outbound.email_complained', 'outbound.unsubscribed',
+  ];
+
+  const dailyStats = [];
+  const totals = {};
+  eventTypes.forEach(t => { totals[t] = 0; });
+
+  for (let i = 0; i < days; i++) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const dateKey = d.toISOString().slice(0, 10);
+    const dayCounts = {};
+
+    for (const evType of eventTypes) {
+      const logKey = `outbound-tracking:${dateKey}:${evType}`;
+      const data = await c.env.KV_ANALYTICS?.get(logKey, 'json').catch(() => null);
+      const count = Array.isArray(data) ? data.length : 0;
+      dayCounts[evType] = count;
+      totals[evType] += count;
+    }
+
+    dailyStats.push({ date: dateKey, ...dayCounts });
+  }
+
+  // Engagement & report view stats
+  const reportKeys = await c.env.KV_ANALYTICS?.list({ prefix: 'outbound-report-engagement:', limit: 100 }).catch(() => ({ keys: [] }));
+  const totalReportViews = reportKeys?.keys?.length ?? 0;
+
+  return c.json({
+    period: `${days} days`,
+    totals,
+    dailyStats,
+    reportEngagement: { uniqueReports: totalReportViews },
+    rates: {
+      openRate: totals['outbound.email_sent'] > 0
+        ? (totals['outbound.email_opened'] / totals['outbound.email_sent']).toFixed(4)
+        : '0',
+      clickRate: totals['outbound.email_opened'] > 0
+        ? (totals['outbound.email_clicked'] / totals['outbound.email_opened']).toFixed(4)
+        : '0',
+      bounceRate: totals['outbound.email_sent'] > 0
+        ? (totals['outbound.email_bounced'] / totals['outbound.email_sent']).toFixed(4)
+        : '0',
+    },
+  });
+});
+// NOTE: Send, preview, unsubscribe, and tracking routes belong in marketing worker
+// per OUTBOUND_SYSTEM_ARCHITECTURE.md — marketing owns all outreach delivery.
+
+// Outbound tracking — receives reverse events from marketing worker via service binding
+app.post('/api/events', async (c) => {
+  const { handleOutboundTrackingEvent } = await import('../outbound/outbound-tracking.mjs');
+  return handleOutboundTrackingEvent(c.req.raw, c.env);
+});
+
 app.all('/admin/*', async (c) => {
   // Skip if already handled by specific admin routes
   const pathname = new URL(c.req.url).pathname;
-  if (pathname.startsWith('/admin/oauth/') || pathname.startsWith('/admin/errors') || pathname.startsWith('/admin/users') || pathname === '/admin/enrich' || pathname === '/admin/affiliates' || pathname.startsWith('/admin/migrations') || pathname === '/admin/shares') return;
+  if (pathname.startsWith('/admin/oauth/') || pathname.startsWith('/admin/errors') || pathname.startsWith('/admin/users') || pathname === '/admin/enrich' || pathname === '/admin/affiliates' || pathname.startsWith('/admin/migrations') || pathname === '/admin/shares' || pathname === '/admin/insights' || pathname.startsWith('/admin/outbound')) return;
   return handleDataManagementRoutes(c.req.raw, c.env, verifyAdminToken, c.get('tenant'));
 });
 
@@ -820,6 +980,7 @@ app.all('/admin/*', async (c) => {
 // ═══════════════════════════════════════════════════════════════════════════
 
 app.get('/api/openapi.json', (c) => handleOpenAPISpec());
+// Note: v1Routes enforce their own API-key auth + tier gating internally
 app.route('/api/v1', v1Routes);
 
 
