@@ -493,6 +493,39 @@ async function fulfillPurchase(env, email, p) {
         gateway: p.gateway, paymentId: p.paymentId || p.orderId,
         amount: p.amount, currency: p.currency, tier: p.tier, period: p.period,
       });
+
+      // ── Emit plan.upgraded / plan.downgraded to marketing worker ──────
+      try {
+        const TIER_RANK = { free: 0, starter: 1, growth: 2, pro: 3 };
+        const previousPlan = sub?.plan || sub?.tier || 'free';
+        const newPlan = p.tier;
+        const prevRank = TIER_RANK[previousPlan] ?? 0;
+        const newRank = TIER_RANK[newPlan] ?? 0;
+        if (newRank > prevRank) {
+          const { _emitMarketingEvent } = await import('./affiliate-handler.mjs');
+          _emitMarketingEvent(env, 'plan.upgraded', {
+            userId: email,
+            previousPlan,
+            newPlan,
+            amountCents: Math.round(p.amount || 0),
+            gateway: p.gateway,
+            period: p.period || 'monthly',
+          }).catch(() => {}); /* silent: marketing event bus */
+          console.log(`[Billing] Emitted plan.upgraded: ${previousPlan} → ${newPlan} for ${email}`);
+        } else if (newRank < prevRank && prevRank > 0) {
+          const { _emitMarketingEvent } = await import('./affiliate-handler.mjs');
+          _emitMarketingEvent(env, 'plan.downgraded', {
+            userId: email,
+            previousPlan,
+            newPlan,
+            amountCents: Math.round(p.amount || 0),
+            gateway: p.gateway,
+            period: p.period || 'monthly',
+          }).catch(() => {}); /* silent: marketing event bus */
+          console.log(`[Billing] Emitted plan.downgraded: ${previousPlan} → ${newPlan} for ${email}`);
+        }
+      } catch { /* plan change emission non-critical */ }
+
       console.log(`[Billing] Tier ${p.tier} (${p.period}) activated for ${email}, expires ${expiresAt.toISOString()}`);
       break;
     }

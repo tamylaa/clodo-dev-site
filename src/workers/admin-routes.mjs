@@ -7,6 +7,9 @@
 
 import { createAnalyticsOrchestrator } from '../ai/analytics-orchestrator.mjs';
 import { TTL } from '../config/ttl.mjs';
+import { listAllTenants, resolveTenantContextForSite } from '../tenancy/tenant-context.mjs';
+import { escapeHtml as _escapeHtml } from '../utils/sanitize.mjs';
+import { recordPipelineRun, getExecutionDashboard, extractDataProof } from '../observability/execution-tracker.mjs';
 
 /**
  * Handle data management routes (admin only)
@@ -52,6 +55,39 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
       });
     }
 
+    // GET /api/insights — view cached insight engine results
+    if (method === 'GET' && path === '/api/insights') {
+      const insights = await _kvGet('latest-insights-engine', 'json');
+      if (!insights) {
+        return new Response(JSON.stringify({ ok: false, error: 'No cached insights. Run the pipeline first.' }), {
+          status: 404, headers: { 'Content-Type': 'application/json' }
+        });
+      }
+      const typeFilter = url.searchParams.get('type');
+      const sevFilter = url.searchParams.get('severity');
+      let filtered = insights.insights || [];
+      if (typeFilter) filtered = filtered.filter(i => i.type === typeFilter);
+      if (sevFilter) filtered = filtered.filter(i => i.severity === sevFilter);
+
+      // Count by type and severity for summary
+      const byType = {};
+      const bySeverity = {};
+      for (const i of (insights.insights || [])) {
+        byType[i.type] = (byType[i.type] || 0) + 1;
+        bySeverity[i.severity] = (bySeverity[i.severity] || 0) + 1;
+      }
+
+      return new Response(JSON.stringify({
+        ok: true,
+        total: (insights.insights || []).length,
+        filtered: filtered.length,
+        byType,
+        bySeverity,
+        detectors: insights.summary?.detectors || {},
+        insights: filtered,
+      }), { headers: { 'Content-Type': 'application/json' } });
+    }
+
     // GET /api/data-storage-report — show R2 storage usage
     if (method === 'GET' && path === '/api/data-storage-report') {
       const { getStorageReport } = await import('../storage/data-lifecycle.mjs');
@@ -63,33 +99,81 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
 
     // POST /admin/backfill — trigger manual backfill iteration
     if (method === 'POST' && path === '/admin/backfill') {
+      const bfStart = Date.now();
       const orchestrator = createAnalyticsOrchestrator(env, null, tenant);
       const body = await request.json().catch(() => ({}));
-      const result = await orchestrator.executeWorkflow('backfill', body);
-      return new Response(JSON.stringify({ success: true, result }), {
-        headers: { 'Content-Type': 'application/json' }
-      });
+      try {
+        const result = await orchestrator.executeWorkflow('backfill', body);
+        await recordPipelineRun(env.KV_ANALYTICS, {
+          source: 'admin', workflow: 'backfill',
+          tenantId: tenant?.siteId || 'default',
+          durationMs: Date.now() - bfStart, success: true,
+          details: { dataProof: extractDataProof(result) },
+        });
+        return new Response(JSON.stringify({ success: true, result }), {
+          headers: { 'Content-Type': 'application/json' }
+        });
+      } catch (err) {
+        await recordPipelineRun(env.KV_ANALYTICS, {
+          source: 'admin', workflow: 'backfill',
+          tenantId: tenant?.siteId || 'default',
+          durationMs: Date.now() - bfStart, success: false, error: err.message,
+        });
+        throw err;
+      }
     }
 
     // POST /admin/lifecycle — trigger manual lifecycle run
     if (method === 'POST' && path === '/admin/lifecycle') {
+      const lcStart = Date.now();
       const orchestrator = createAnalyticsOrchestrator(env, null, tenant);
       const body = await request.json().catch(() => ({}));
-      const result = await orchestrator.executeWorkflow('lifecycle', body);
-      return new Response(JSON.stringify({ success: true, result }), {
-        headers: { 'Content-Type': 'application/json' }
-      });
+      try {
+        const result = await orchestrator.executeWorkflow('lifecycle', body);
+        await recordPipelineRun(env.KV_ANALYTICS, {
+          source: 'admin', workflow: 'lifecycle',
+          tenantId: tenant?.siteId || 'default',
+          durationMs: Date.now() - lcStart, success: true,
+          details: { dataProof: extractDataProof(result) },
+        });
+        return new Response(JSON.stringify({ success: true, result }), {
+          headers: { 'Content-Type': 'application/json' }
+        });
+      } catch (err) {
+        await recordPipelineRun(env.KV_ANALYTICS, {
+          source: 'admin', workflow: 'lifecycle',
+          tenantId: tenant?.siteId || 'default',
+          durationMs: Date.now() - lcStart, success: false, error: err.message,
+        });
+        throw err;
+      }
     }
 
     // POST /admin/run-analytics — trigger manual analytics workflow
     if (method === 'POST' && path === '/admin/run-analytics') {
+      const raStart = Date.now();
       const orchestrator = createAnalyticsOrchestrator(env, null, tenant);
       const body = await request.json().catch(() => ({}));
-      const workflowName = body.workflow || 'quick-analysis'; // default to quick-analysis
-      const result = await orchestrator.executeWorkflow(workflowName, body);
-      return new Response(JSON.stringify({ success: true, workflow: workflowName, result }), {
-        headers: { 'Content-Type': 'application/json' }
-      });
+      const workflowName = body.workflow || 'quick-analysis';
+      try {
+        const result = await orchestrator.executeWorkflow(workflowName, body);
+        await recordPipelineRun(env.KV_ANALYTICS, {
+          source: 'admin', workflow: workflowName,
+          tenantId: tenant?.siteId || 'default',
+          durationMs: Date.now() - raStart, success: true,
+          details: { dataProof: extractDataProof(result) },
+        });
+        return new Response(JSON.stringify({ success: true, workflow: workflowName, result }), {
+          headers: { 'Content-Type': 'application/json' }
+        });
+      } catch (err) {
+        await recordPipelineRun(env.KV_ANALYTICS, {
+          source: 'admin', workflow: workflowName,
+          tenantId: tenant?.siteId || 'default',
+          durationMs: Date.now() - raStart, success: false, error: err.message,
+        });
+        throw err;
+      }
     }
 
     // POST /admin/rebuild-catalog — rebuild catalog from R2 data
@@ -149,6 +233,230 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
           error: error.message
         }), { status: 500, headers: { 'Content-Type': 'application/json' } });
       }
+    }
+
+    // GET /admin/cron-status — unified pipeline execution dashboard
+    if (method === 'GET' && path === '/admin/cron-status') {
+      try {
+        const tenantIds = await listAllTenants(env);
+        const tenants = [];
+        for (const tid of tenantIds) {
+          try {
+            tenants.push(await resolveTenantContextForSite(env, tid));
+          } catch (tErr) {
+            tenants.push({ siteId: tid, domain: tid, kvGet: () => Promise.resolve(null), _resolveError: tErr.message });
+          }
+        }
+
+        const dashboard = await getExecutionDashboard(env, tenants);
+
+        const url = new URL(request.url);
+        const format = url.searchParams.get('format');
+        if (format === 'json') {
+          return new Response(JSON.stringify({ ok: true, ...dashboard }), {
+            headers: { 'Content-Type': 'application/json' }
+          });
+        }
+
+        // Rich HTML view
+        const html = _renderCronStatusDashboard(dashboard);
+        return new Response(html, {
+          headers: { 'Content-Type': 'text/html' }
+        });
+      } catch (err) {
+        return new Response(JSON.stringify({ ok: false, error: err.message }), {
+          status: 500, headers: { 'Content-Type': 'application/json' }
+        });
+      }
+    }
+
+    /**
+     * Render the enriched /admin/cron-status HTML dashboard.
+     */
+    function _renderCronStatusDashboard(dashboard) {
+      const { stats, pipelineHistory, tenantStatus, lastCronExecution } = dashboard;
+
+      // Format a relative time string
+      function relTime(iso) {
+        if (!iso) return '-';
+        const diff = Date.now() - new Date(iso).getTime();
+        if (diff < 60_000) return 'just now';
+        if (diff < 3600_000) return `${Math.floor(diff / 60_000)}m ago`;
+        if (diff < 86400_000) return `${Math.floor(diff / 3600_000)}h ago`;
+        return `${Math.floor(diff / 86400_000)}d ago`;
+      }
+
+      // Source badge color
+      function srcColor(src) {
+        const colors = { cron: '#3b82f6', trigger: '#8b5cf6', dashboard: '#f59e0b', admin: '#6366f1' };
+        return colors[src] || '#6b7280';
+      }
+
+      // Stats cards
+      const statsHtml = `
+        <div class="stats-grid">
+          <div class="stat-card"><div class="stat-num">${stats.totalRuns}</div><div class="stat-label">Total Runs (last 30d)</div></div>
+          <div class="stat-card"><div class="stat-num">${stats.runsLast24h}</div><div class="stat-label">Runs Last 24h</div></div>
+          <div class="stat-card"><div class="stat-num">${stats.successRate}%</div><div class="stat-label">Success Rate</div></div>
+          <div class="stat-card"><div class="stat-num">${stats.avgDurationMs > 1000 ? (stats.avgDurationMs / 1000).toFixed(1) + 's' : stats.avgDurationMs + 'ms'}</div><div class="stat-label">Avg Duration</div></div>
+          ${Object.entries(stats.sourceBreakdown).map(([src, count]) =>
+            `<div class="stat-card"><div class="stat-num" style="color:${srcColor(src)}">${count}</div><div class="stat-label">${_escapeHtml(src)} runs</div></div>`
+          ).join('')}
+        </div>`;
+
+      // Pipeline history table
+      const historyRows = pipelineHistory.map(r => {
+        const status = r.success
+          ? '<span class="badge badge-ok">OK</span>'
+          : '<span class="badge badge-err">FAIL</span>';
+        const dur = r.durationMs > 1000 ? (r.durationMs / 1000).toFixed(1) + 's' : (r.durationMs || 0) + 'ms';
+        const detailParts = [];
+        if (r.details?.tenantsProcessed) detailParts.push(`${r.details.tenantsSucceeded}/${r.details.tenantsProcessed} tenants`);
+        if (r.details?.hasExtraction !== undefined) detailParts.push(r.details.hasExtraction ? 'extraction OK' : 'extraction failed');
+        if (r.details?.phase) detailParts.push(r.details.phase);
+        if (r.cron) detailParts.push(`cron: ${r.cron}`);
+        const detailStr = detailParts.join(' · ');
+
+        // Data proof badges
+        const proof = r.details?.dataProof;
+        let proofHtml = '';
+        if (proof) {
+          const badges = [];
+          if (proof.extraction) {
+            const e = proof.extraction;
+            badges.push(`<span class="proof-badge" title="GSC Queries">Q:${e.gscQueries}</span>`);
+            badges.push(`<span class="proof-badge" title="GSC Pages">P:${e.gscPages}</span>`);
+            if (e.bingQueries) badges.push(`<span class="proof-badge proof-bing" title="Bing Queries">B:${e.bingQueries}</span>`);
+            if (e.cfDailyTraffic) badges.push(`<span class="proof-badge proof-cf" title="CF Days">CF:${e.cfDailyTraffic}d</span>`);
+            if (e.gscHistoricalDays) badges.push(`<span class="proof-badge proof-hist" title="Historical + Fresh days">${e.gscHistoricalDays}+${e.gscFreshDays}d</span>`);
+          }
+          if (proof.consolidation) {
+            const c = proof.consolidation;
+            const clicks = c.totalClicks >= 1000 ? (c.totalClicks / 1000).toFixed(1) + 'k' : c.totalClicks;
+            const imps = c.totalImpressions >= 1000 ? (c.totalImpressions / 1000).toFixed(1) + 'k' : c.totalImpressions;
+            badges.push(`<span class="proof-badge proof-clicks" title="Total Clicks">${clicks} clicks</span>`);
+            badges.push(`<span class="proof-badge proof-imps" title="Total Impressions">${imps} imps</span>`);
+            if (c.cfPageViews) {
+              const pv = c.cfPageViews >= 1000 ? (c.cfPageViews / 1000).toFixed(1) + 'k' : c.cfPageViews;
+              badges.push(`<span class="proof-badge proof-cf" title="CF Page Views">${pv} PV</span>`);
+            }
+            if (c.platformCount) badges.push(`<span class="proof-badge proof-plat" title="Connected Platforms">${c.platformCount} src</span>`);
+          }
+          if (proof.workflow) {
+            if (proof.workflow.stepsCompleted) badges.push(`<span class="proof-badge proof-steps" title="Steps completed">${proof.workflow.stepsCompleted} steps</span>`);
+          }
+          proofHtml = badges.length ? `<div class="proof-row">${badges.join('')}</div>` : '';
+        }
+
+        return `<tr>
+          <td>${_escapeHtml(relTime(r.timestamp))}<br><small style="color:#6b7280">${_escapeHtml(r.timestamp || '')}</small></td>
+          <td><span class="src-badge" style="background:${srcColor(r.source)}">${_escapeHtml(r.source)}</span></td>
+          <td>${_escapeHtml(r.workflow || '-')}</td>
+          <td>${_escapeHtml(r.tenantId || '-')}</td>
+          <td>${dur}</td>
+          <td>${status}</td>
+          <td>${r.error ? `<span style="color:#ef4444">${_escapeHtml(r.error).slice(0, 120)}</span>` : ''}</td>
+          <td><small>${_escapeHtml(detailStr)}</small>${proofHtml}</td>
+        </tr>`;
+      }).join('');
+
+      // Per-tenant status table
+      const tenantRows = Object.entries(tenantStatus).map(([tid, s]) => {
+        if (s.error) {
+          return `<tr><td>${_escapeHtml(tid)}</td><td colspan="6"><span style="color:#ef4444">${_escapeHtml(s.error)}</span></td></tr>`;
+        }
+        const dailyAge = s.daily ? relTime(s.daily) : '-';
+        const weeklyAge = s.weekly ? relTime(s.weekly) : '-';
+        const monthlyAge = s.monthly ? relTime(s.monthly) : '-';
+        const stale = s.daily && (Date.now() - new Date(s.daily).getTime() > 26 * 3600_000);
+        const dailyClass = stale ? 'style="color:#ef4444;font-weight:bold"' : '';
+        const lastRun = s.recentRuns?.[0];
+        const lastRunInfo = lastRun
+          ? `${lastRun.source}/${lastRun.workflow} ${relTime(lastRun.timestamp)}`
+          : 'none';
+
+        // Insight count badge
+        const insightBadge = s.insightCount > 0
+          ? `<span class="proof-badge${s.insightHighCount > 0 ? ' proof-clicks' : ''}" title="${Object.entries(s.insightTypes || {}).map(([t, c]) => t + ':' + c).join(', ')}">${s.insightCount} insight${s.insightCount !== 1 ? 's' : ''}${s.insightHighCount > 0 ? ' (' + s.insightHighCount + ' high)' : ''}</span>`
+          : '<span style="color:#6b7280;font-size:0.75rem">none</span>';
+
+        return `<tr>
+          <td>${_escapeHtml(s.domain || tid)}</td>
+          <td ${dailyClass}>${_escapeHtml(dailyAge)}${s.daily ? `<br><small style="color:#6b7280">${_escapeHtml(s.daily)}</small>` : ''}</td>
+          <td>${_escapeHtml(weeklyAge)}</td>
+          <td>${_escapeHtml(monthlyAge)}</td>
+          <td>${insightBadge}</td>
+          <td>${s.lastError ? `<span style="color:#ef4444">${_escapeHtml(s.lastError).slice(0, 100)}</span>` : '<span style="color:#22c55e">none</span>'}</td>
+          <td><small>${_escapeHtml(lastRunInfo)}</small></td>
+        </tr>`;
+      }).join('');
+
+      // Last cron execution info
+      const cronInfo = lastCronExecution
+        ? `<p style="color:#6b7280">Last cron batch: ${_escapeHtml(lastCronExecution.cron || 'manual')} at ${_escapeHtml(lastCronExecution.startedAt || '?')} — ${lastCronExecution.tenantsSucceeded || 0}/${lastCronExecution.tenantsProcessed || 0} tenants OK, ${(lastCronExecution.durationMs / 1000).toFixed(1)}s</p>`
+        : '<p style="color:#6b7280">No cron executions recorded yet.</p>';
+
+      return `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Pipeline Status Dashboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,system-ui,'Segoe UI',Roboto,sans-serif;background:#0c0f17;color:#e8ecf4;padding:24px;line-height:1.5}
+  h1{margin-bottom:8px;font-size:1.5rem}
+  h2{margin:24px 0 12px;font-size:1.15rem;color:#94a3b8}
+  a{color:#60a5fa}
+  .stats-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;margin:16px 0}
+  .stat-card{background:#151923;border:1px solid #262d3d;border-radius:8px;padding:16px;text-align:center}
+  .stat-num{font-size:1.6rem;font-weight:700;color:#60a5fa}
+  .stat-label{font-size:0.8rem;color:#94a3b8;margin-top:4px}
+  table{width:100%;border-collapse:collapse;font-size:0.85rem;margin-bottom:24px}
+  th,td{padding:8px 10px;border:1px solid #1e293b;text-align:left;vertical-align:top}
+  th{background:#151923;color:#94a3b8;font-weight:600;white-space:nowrap}
+  tr:nth-child(even){background:#12161f}
+  .badge{padding:2px 8px;border-radius:4px;font-size:0.75rem;font-weight:600}
+  .badge-ok{background:#14532d;color:#4ade80}
+  .badge-err{background:#7f1d1d;color:#fca5a5}
+  .src-badge{padding:2px 8px;border-radius:4px;font-size:0.72rem;font-weight:600;color:#fff}
+  .proof-row{display:flex;flex-wrap:wrap;gap:3px;margin-top:4px}
+  .proof-badge{display:inline-block;padding:1px 6px;border-radius:3px;font-size:0.68rem;font-weight:600;background:#1e293b;color:#94a3b8;border:1px solid #334155}
+  .proof-clicks{background:#14532d;color:#4ade80;border-color:#166534}
+  .proof-imps{background:#1e3a5f;color:#93c5fd;border-color:#1d4ed8}
+  .proof-cf{background:#422006;color:#fbbf24;border-color:#92400e}
+  .proof-bing{background:#312e81;color:#a5b4fc;border-color:#4338ca}
+  .proof-hist{background:#164e63;color:#67e8f9;border-color:#155e75}
+  .proof-plat{background:#3f3f46;color:#d4d4d8;border-color:#52525b}
+  .proof-steps{background:#1a1a2e;color:#a78bfa;border-color:#4c1d95}
+  small{font-size:0.75rem}
+  .top-bar{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+  .top-bar a{font-size:0.85rem;margin-left:12px}
+</style>
+</head><body>
+  <div class="top-bar">
+    <h1>Pipeline Status Dashboard</h1>
+    <div><a href="?format=json">JSON</a></div>
+  </div>
+  ${statsHtml}
+  ${cronInfo}
+
+  <h2>Recent Pipeline Executions</h2>
+  <table>
+    <thead><tr>
+      <th>When</th><th>Source</th><th>Workflow</th><th>Tenant</th><th>Duration</th><th>Status</th><th>Error</th><th>Details</th>
+    </tr></thead>
+    <tbody>${historyRows || '<tr><td colspan="8" style="color:#6b7280">No executions recorded yet. Trigger a run or wait for the next cron.</td></tr>'}</tbody>
+  </table>
+
+  <h2>Per-Tenant Cron Status</h2>
+  <table>
+    <thead><tr>
+      <th>Tenant</th><th>Last Daily</th><th>Last Weekly</th><th>Last Monthly</th><th>Insights</th><th>Last Error</th><th>Most Recent Run</th>
+    </tr></thead>
+    <tbody>${tenantRows || '<tr><td colspan="7" style="color:#6b7280">No tenants found.</td></tr>'}</tbody>
+  </table>
+
+  <p style="color:#475569;font-size:0.75rem;margin-top:24px">Auto-refreshes every 60s &middot; <span id="ts">${new Date().toISOString()}</span></p>
+  <script>setTimeout(()=>location.reload(),60000)</script>
+</body></html>`;
     }
 
     // POST /admin/reset — reset analytics data (partial or full)

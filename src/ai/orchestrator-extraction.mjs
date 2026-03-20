@@ -26,11 +26,14 @@ export async function runExtraction(ctx, params) {
     console.log(`[Orchestrator] Backfill: ${backfillResult.progress}% – ${backfillResult.message}`);
   }
 
-  // Always extract full GSC window (up to 16 months).
-  // GSC API efficiently returns aggregate data over any date range.
+  // Extract with incremental date-series (7-day delta) for daily efficiency,
+  // unless the caller explicitly requests full extraction (e.g., forceFullPipeline
+  // due to data staleness >48h). Aggregate queries always use full window regardless.
+  // The merge-with-history step fills in historical daily totals from R2.
   // Run Shopify extraction in parallel when configured.
+  const incremental = params.incremental !== false; // default true, override with false
   const [rawData, shopifyResult] = await Promise.all([
-    extractData(ctx.env),
+    extractData(ctx.env, { incremental }),
     runShopifyExtraction(ctx),
   ]);
 
@@ -69,8 +72,10 @@ export async function runQuickExtraction(ctx, params) {
   const { mergeWithHistory } = await import('../storage/delta-merger.mjs');
   const { recordExtraction, updateCatalog } = await import('../storage/data-catalog.mjs');
 
-  // Full window extraction (same as daily cron, but skips backfill iteration)
-  const rawData = await extractData(ctx.env);
+  // Quick extraction uses incremental mode (same as daily) but skips backfill.
+  // Caller can override with params.incremental = false for full extraction.
+  const incremental = params.incremental !== false;
+  const rawData = await extractData(ctx.env, { incremental });
 
   const gscDates = (rawData.gsc?.dailyTotals || []).map(d => d.date).filter(Boolean);
   const today = new Date().toISOString().split('T')[0];

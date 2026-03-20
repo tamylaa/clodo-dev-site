@@ -920,6 +920,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         insightsEngine = await runInsightsEngine(consolidatedData, {
           siteUrl: env.SITE_URL || '',
           contentAudit: contentAudit || undefined,
+          productName: brand?.productName || undefined,
         });
       }
 

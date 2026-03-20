@@ -36,6 +36,9 @@ import {
   buildSearchAppearanceCard,
   buildBrandSplitCard,
   buildLinkProspectsCard,
+  buildCrossSignalCard,
+  buildEmdRiskCard,
+  buildThinContentCard,
 } from './insights-cards.mjs';
 
 export function buildExploreView(d) {
@@ -67,6 +70,30 @@ export function buildExploreView(d) {
   const searchAppearanceCard = buildSearchAppearanceCard(insightsList);
   const brandSplitCard = buildBrandSplitCard(insightsList);
   const linkProspectsCard = buildLinkProspectsCard(d.linkProspects);
+  const crossSignalCard = buildCrossSignalCard(insightsList);
+  const emdRiskCard = buildEmdRiskCard(insightsList);
+  const thinContentCard = buildThinContentCard(insightsList);
+
+  // Build section nav TOC — gives users a jump-link ribbon to navigate the 17+ sections
+  const sectionNavItems = [
+    { id: 'explore-stats', icon: '📊', label: 'Stats' },
+    { id: 'explore-traffic-trend-content', icon: '📈', label: 'Traffic' },
+    { id: 'explore-wow', icon: '↔', label: 'WoW' },
+    { id: 'explore-keywords', icon: '🔑', label: 'Keywords' },
+    ...(healthDiag ? [{ id: 'explore-health', icon: '💊', label: 'Health' }] : []),
+    ...(intentDistribution ? [{ id: 'explore-intent', icon: '🎯', label: 'Intent' }] : []),
+    { id: 'explore-devices', icon: '📱', label: 'Devices' },
+    { id: 'explore-geo', icon: '🌍', label: 'Geo' },
+    ...(vitals ? [{ id: 'explore-vitals', icon: '⚡', label: 'Vitals' }] : []),
+    ...(insightsList.length > 0 ? [{ id: 'explore-insights-engine', icon: '🔍', label: 'Insights (' + insightsList.length + ')' }] : []),
+  ];
+  const sectionNav = `<nav class="explore-section-nav" aria-label="Jump to section">
+    ${sectionNavItems.map(s =>
+      `<a href="#${s.id}" class="esn-link" onclick="event.preventDefault();document.getElementById('${s.id}')?.scrollIntoView({behavior:'smooth',block:'start'})">
+        <span class="esn-icon">${s.icon}</span><span class="esn-label">${esc(s.label)}</span>
+      </a>`
+    ).join('')}
+  </nav>`;
 
   return `<!-- ═══════════════════════════════════════════════════════════════
      EXPLORE VIEW — Data Laboratory
@@ -80,8 +107,11 @@ export function buildExploreView(d) {
     <p class="section-desc">Every chart here is a window into how real people search, what they expect, and where you're meeting — or missing — their needs.</p>
   </section>
 
+  <!-- Section Jump-Link Navigation -->
+  ${sectionNav}
+
   <!-- 1. Stats Bar — compact horizontal row -->
-  ${statsBar}
+  <div id="explore-stats">${statsBar}</div>
 
   <!-- 2. Traffic Trend Chart — above the fold -->
   <div id="explore-traffic-trend-skeleton" class="skeleton-chart">
@@ -114,10 +144,10 @@ export function buildExploreView(d) {
   </div>
 
   <!-- 4. Week-on-Week Comparison — detailed table -->
-  ${wowTable}
+  <div id="explore-wow">${wowTable}</div>
 
   <!-- 5. Keyword Ranking Trends with Sparklines (open by default — most visual) -->
-  <div class="explore-cards">
+  <div id="explore-keywords" class="explore-cards">
     <details class="explore-card" open>
       <summary class="ec-summary">
         <span class="ec-icon">📊</span>
@@ -142,13 +172,13 @@ export function buildExploreView(d) {
     ${buildPageDashboard(pageData, consolidatedData)}
 
     <!-- 7. Health Score Diagnostic Panel (collapsed by default) -->
-    ${healthDiag}
+    <div id="explore-health">${healthDiag}</div>
 
     <!-- 8. Search Intent Distribution (only if data exists) -->
-    ${intentDistribution}
+    <div id="explore-intent">${intentDistribution}</div>
 
     <!-- 9. Device Breakdown -->
-    ${deviceBreakdown}
+    <div id="explore-devices">${deviceBreakdown}</div>
 
     <!-- 10. Indexing & Crawl Status -->
     ${indexing}
@@ -180,14 +210,14 @@ export function buildExploreView(d) {
     ${mismatched}
 
     <!-- 14. Core Web Vitals & Page Speed (only if data exists) -->
-    ${vitals}
+    <div id="explore-vitals">${vitals}</div>
 
     <!-- 15. Domain Authority & Backlinks -->
     ${authority}
 
     <!-- 16. Insights Engine — Auto-detected SEO issues & opportunities -->
     ${insightsSummary ? `
-    <details class="explore-card insights-engine-section"${(insightsList.filter(i => i.severity === 'critical' || i.severity === 'high').length > 0) ? ' open' : ''}>
+    <details id="explore-insights-engine" class="explore-card insights-engine-section"${(insightsList.filter(i => i.severity === 'critical' || i.severity === 'high').length > 0) ? ' open' : ''}>
       <summary class="ec-summary">
         <span class="ec-icon">🔍</span>
         <div class="ec-info">
@@ -198,8 +228,11 @@ export function buildExploreView(d) {
       </summary>
       <div class="ec-body insights-engine-cards">
         ${quickWinsCard}
+        ${crossSignalCard}
         ${cannibalizationCard}
         ${contentDecayCard}
+        ${emdRiskCard}
+        ${thinContentCard}
         ${searchAppearanceCard}
         ${brandSplitCard}
         ${linkProspectsCard}

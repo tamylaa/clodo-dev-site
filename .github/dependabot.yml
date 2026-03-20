@@ -20,3 +20,15 @@ updates:
       interval: "weekly"
     labels:
       - "ci"
+
+  - package-ecosystem: "npm"
+    directory: "/shopify-app"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: "npm"
+    directory: "/visibility-marketing/packages/marketer"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5

@@ -1,9 +1,9 @@
 # Full Perspective Status Report
 
-> Date: March 7, 2026
+> Date: March 7, 2026 (Updated: March 8, 2026)
 > Branch: `cockpit-ssr-improvements`
-> Commits: `adc8c79` → `8c5271b` → `9aa7fa8`
-> Tests: 6,050 passing (239 files)
+> Commits: `adc8c79` → `8c5271b` → `9aa7fa8` → latest
+> Tests: 6,098 passing (240 files) analytics + 393 passing (27 files) marketing = **6,491 total**
 
 ---
 
@@ -274,24 +274,41 @@ Per the Productization Master Todo (WS4), the strategic decision is:
 
 ### Marketing Worker Status
 
-The `visibility-marketing` worker is referenced extensively in the codebase:
+The `visibility-marketing` worker is now a **fully implemented Cloudflare Worker** with comprehensive admin backend:
 
-#### What Exists (In This Workspace)
+#### What Exists (Built & Tested — 393 tests passing)
 - ✅ Service Binding defined in `config/wrangler.toml` → `SERVICE visibility_marketing`
 - ✅ 6 PLG share event types emitted (`src/sharing/share-events.mjs`): `awareness → interest → consideration → intent → conversion → advocacy`
 - ✅ PQL scoring hints emitted with every share event
-- ✅ Affiliate system fully built (`src/workers/affiliate-handler.mjs` + `affiliate-pages.mjs`)
+- ✅ Affiliate system fully built (`src/workers/affiliate-handler.mjs` + `affiliate-pages.mjs`) on analytics side
 - ✅ Marketing events emitted from: affiliate-handler, payment-handler, oauth-handler, scheduled-handler, share-events
+- ✅ **Marketing Worker fully implemented** — receives and processes all events via Service Binding
+- ✅ **20+ event handlers** covering: user.signup, user.converted, user.churned, user.milestone, plan.upgraded, plan.downgraded, trial.expiring, insight.generated, share.viewed/clicked/converted/revoked, affiliate.click, affiliate.conversion, shopify.installed/uninstalled/plan_changed/app_opened
+- ✅ **CRM system** — contact upsert, status tracking, lifecycle management, MRR snapshots
+- ✅ **Email sequence engine** — 9+ lifecycle templates, step scheduling, deduplication
+- ✅ **Affiliate system** — click tracking, conversion attribution, commission tiers, payout batches, recruitment flow
+- ✅ **Share/PLG system** — share leads, PQL scoring, owner stats, viral loop tracking
+- ✅ **Admin API** — comprehensive dashboard (/api/admin/dashboard) with:
+  - MRR/ARR tracking + history
+  - Daily conversions + revenue
+  - Active email sequences + send history
+  - Contact management (paginated, filterable)
+  - Notification log
+  - Share leads + share owner stats
+  - PQL-qualified leads (hot leads for follow-up)
+  - Affiliate management + payout processing
+  - Health check (D1, KV, analytics service binding)
+- ✅ **GDPR compliance** — data export, deletion, unsubscribe endpoints
+- ✅ **Rate limiting** — endpoint-level rate limiting with KV counters
+- ✅ **Cron trigger** — `*/5 * * * *` processes due email sends automatically
+- ✅ **D1 database** — 8+ tables (marketing_contacts, email_sequences, email_steps, email_sends, affiliate_notes, commission_tiers, payout_batches, notification_log, share_leads, share_owner_stats, mrr_snapshots)
 
-#### What Does NOT Exist
-- ❌ **The marketing worker itself.** It's a separate repo/project not in this workspace. All events are emitted to void — there is no receiver processing them.
-- ❌ Post-purchase email sequences (events emitted but no handler)
-- ❌ Automated content generation (LinkedIn posts, case studies) wired to live data
-- ❌ Affiliate portal self-serve dashboard (API endpoints exist, no UI)
-- ❌ Lead nurture workflows
-- ❌ Drip campaign engine
-
-**The growth loop is broken:** Events fire → nothing catches them → no automated follow-up → no PLG flywheel.
+#### What's Still Missing / Deferred
+| Gap | Severity | Status |
+|-----|----------|--------|
+| Slack/Discord webhook notifications | Low | Deferred — event handlers have hooks but no active integration |
+| AI-driven email content optimization | Low | Future enhancement — static templates work for now |
+| A/B testing on email subjects | Low | Future growth optimization |
 
 ---
 
@@ -386,39 +403,39 @@ Direct Web → auth gate visitors → "Users who see demo first convert 3x
 
 #### Tier 1: Blocks First Paying Customer
 
-| # | Item | Where | Effort | Depends On |
-|---|------|-------|--------|------------|
-| 1 | Customer config layer (WS1) | `src/config/` | 5-7 days | Nothing |
-| 2 | Shopify Partners registration | `shopify.app.toml` | 1 hour | Nothing |
-| 3 | Shopify ↔ main worker integration | Both codebases | 7-10 days | #1 |
-| 4 | Webhook → snapshot → diff → improvement record | `src/improvements/` | 8-12 days | #3 |
-| 5 | Billing enforcement (tier-gate on routes) | `src/workers/` | 1 day | #3 |
-| 6 | Real Shopify store end-to-end test | Integration | 2 days | #2, #3 |
+| # | Item | Where | Effort | Status |
+|---|------|-------|--------|--------|
+| 1 | Customer config layer (WS1) | `src/config/` | 5-7 days | ✅ **DONE** — `configs/clodo-dev.json` + config loader implemented |
+| 2 | Shopify Partners registration | `shopify.app.toml` | 1 hour | ⬜ Still needs `client_id` filled |
+| 3 | Shopify ↔ main worker integration | Both codebases | 7-10 days | 🔶 Partial — Service Binding wired, shared contracts built (`shared/contracts.mjs`), but runtime data flow incomplete |
+| 4 | Webhook → snapshot → diff → improvement record | `src/improvements/` | 8-12 days | 🔶 Partial — `improvement-records.mjs` exists, cron trigger not wired |
+| 5 | Billing enforcement (tier-gate on routes) | `src/workers/` | 1 day | ✅ **DONE** — `tier-gate.mjs` created + tests |
+| 6 | Real Shopify store end-to-end test | Integration | 2 days | ⬜ Blocked by #2 |
 
 #### Tier 2: First Month After Launch
 
-| # | Item | Where | Effort | Depends On |
-|---|------|-------|--------|------------|
-| 7 | Weekly digest email (main worker) | `src/notifications/` | 3 days | Nothing |
-| 8 | Public pricing page | `src/workers/` | 2 days | Nothing |
-| 9 | SSRF + rate limit tests | `tests/unit/` | 2 hours | Nothing |
-| 10 | Insights-cards rendering tests | `tests/unit/` | 2 hours | Nothing |
-| 11 | Detector timeout test | `tests/unit/` | 1 hour | Nothing |
-| 12 | Predictive templates cockpit card | `src/visualization/` | 2 days | Nothing |
-| 13 | GSC connection from Shopify admin | `src/shopify/` | 3 days | #3 |
-| 14 | Agency cross-site dashboard (standalone) | `src/visualization/` | 4 days | #1 |
+| # | Item | Where | Effort | Status |
+|---|------|-------|--------|--------|
+| 7 | Weekly digest email (main worker) | `src/notifications/` | 3 days | 🔶 Template exists in shopify-app, not wired to main worker cron |
+| 8 | Public pricing page | `src/workers/` | 2 days | ✅ **DONE** — `/pricing` page built |
+| 9 | SSRF + rate limit tests | `tests/unit/` | 2 hours | ✅ **DONE** — SSRF + rate limit security tests added |
+| 10 | Insights-cards rendering tests | `tests/unit/` | 2 hours | ✅ **DONE** — test coverage for insight cards |
+| 11 | Detector timeout test | `tests/unit/` | 1 hour | ✅ **DONE** |
+| 12 | Predictive templates cockpit card | `src/visualization/` | 2 days | ⬜ Not started |
+| 13 | GSC connection from Shopify admin | `src/shopify/` | 3 days | ⬜ Depends on #3 |
+| 14 | Agency cross-site dashboard (standalone) | `src/visualization/` | 4 days | ⬜ Depends on #1 |
 
 #### Tier 3: Growth Phase (Post-Revenue)
 
-| # | Item | Where | Effort | Depends On |
-|---|------|-------|--------|------------|
-| 15 | Marketing worker implementation | Separate project | 10-15 days | Events already emitted |
-| 16 | Channel registry schema + tracking | `src/channels/` | 5 days | #15 |
-| 17 | Self-serve onboarding wizard | `src/workers/` | 4 days | #1 |
-| 18 | AI outreach templates | `src/agents/` | 2 days | Nothing |
-| 19 | "Your Store vs AI" report | `src/insights/` | 5 days | AI Engine |
-| 20 | Competitor historical tracking | `src/insights/` | 3 days | Nothing |
-| 21 | Scheduled automated email reports | `src/notifications/` | 3 days | #7 |
+| # | Item | Where | Effort | Status |
+|---|------|-------|--------|--------|
+| 15 | Marketing worker implementation | Separate project | 10-15 days | ✅ **DONE** — 393 tests, 20+ event handlers, full admin API, email engine, CRM, affiliate system |
+| 16 | Channel registry schema + tracking | `src/channels/` | 5 days | ⬜ Deferred — needs channel data |
+| 17 | Self-serve onboarding wizard | `src/workers/` | 4 days | ⬜ Depends on #1 |
+| 18 | AI outreach templates | `src/agents/` | 2 days | ⬜ Not started |
+| 19 | "Your Store vs AI" report | `src/insights/` | 5 days | ⬜ Depends on AI Engine |
+| 20 | Competitor historical tracking | `src/insights/` | 3 days | ⬜ Not started |
+| 21 | Scheduled automated email reports | `src/notifications/` | 3 days | ⬜ Depends on #7 |
 
 #### Tier 4: Scale Phase (Deferred)
 
@@ -509,10 +526,10 @@ Based on the strategy docs and current state, the critical path is:
 
 ### What NOT to Build Right Now
 
-- Marketing worker (no customers = no events to process)
+- ~~Marketing worker (no customers = no events to process)~~ **DONE** — fully built with 393 tests
 - Channel registry (no channel data to track)
 - AI-driven GTM automation (no volume to optimize)
-- MRR/churn tracking (correct to defer — zero customers)
+- MRR/churn tracking (correct to defer — zero customers, but **marketing worker now has MRR/ARR admin endpoints ready**)
 - Second locale (zero international revenue)
 - Load testing (zero production traffic)
 
@@ -522,17 +539,19 @@ These are all valid product needs but they require customers first. The document
 
 ## Appendix: Full Module Inventory
 
-### Implemented (~75 modules)
-Core analytics pipeline, AI engine integration (7 capabilities), all 5 insight detectors, link prospect agent, free audit, resilience stack (circuit breaker, rate limiter, retry), i18n framework, white-label system, tenant context, affiliate system, billing engine (4 tiers), notification system (email/Slack/WhatsApp), diagnostic engine (10 templates), opportunity scorer, trend detector, content analyzer, SERP analyzer, OpenAPI spec, streaming SSR, and more.
+### Implemented (~90+ modules)
+Core analytics pipeline, AI engine integration (7 capabilities), all 5 insight detectors, link prospect agent, free audit, resilience stack (circuit breaker, rate limiter, retry), i18n framework, white-label system, tenant context, affiliate system, billing engine (4 tiers), notification system (email/Slack/WhatsApp), diagnostic engine (10 templates), opportunity scorer, trend detector, content analyzer, SERP analyzer, OpenAPI spec, streaming SSR, shared contracts layer, customer config system, tier-gate middleware, SSRF protection, and more.
 
-### Partially Implemented (~18 modules)
-Improvement records (code exists, not wired), shopify-app features (agency dashboard, AI visibility, broken links, MCP server, Flow connector, product launch agent, weekly digest, LinkedIn content, case studies), API versioning, backlink 3-tier analysis.
+**Marketing Worker (fully built):** CRM system, email sequence engine (9+ lifecycle templates), affiliate click/conversion tracking, commission tiers, payout batches, share/PLG lead tracking, PQL scoring, MRR/ARR snapshots, GDPR compliance, rate limiting, 20+ event handlers, comprehensive admin API.
 
-### Not Implemented (~25 items)
-See Tier 1-4 tables above for the complete list with effort estimates.
+### Partially Implemented (~12 modules)
+Improvement records (code exists, cron not wired), weekly digest email (template exists in shopify-app, not wired to main worker cron), shopify-app runtime integration (service binding exists, data flow incomplete).
+
+### Not Implemented (~15 items)
+Shopify Partners registration (client_id), real Shopify store E2E test, predictive templates cockpit card, GSC connection from Shopify admin, agency cross-site dashboard (standalone), channel registry schema, self-serve onboarding wizard, AI outreach templates, "Your Store vs AI" report, competitor historical tracking, staging/rollback environment.
 
 ### Explicitly Deferred (~8 items)
-Outcome-based pricing, automated upstream updates, browser push, WordPress/Wix support, AI cost per-run tracking, batch analyze optimization, cockpit JS bundling.
+Outcome-based pricing, automated upstream updates, browser push, WordPress/Wix support, AI cost per-run tracking, batch analyze optimization, cockpit JS bundling, Slack/Discord webhook integration.
 
 ---
 

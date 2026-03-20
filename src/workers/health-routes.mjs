@@ -8,6 +8,7 @@
 import { createLogger } from '@tamyla/clodo-framework';
 import { parseContactsFromEnv } from '../notifications/index.js';
 import { verifyAdminToken } from './middleware.mjs';
+import { recordPipelineRun, extractDataProof } from '../observability/execution-tracker.mjs';
 
 // ─── Health Check ────────────────────────────────────────────────────────────
 
@@ -99,6 +100,7 @@ export async function handleManualTrigger(request, env, ctx) {
     });
   }
 
+  const triggerStart = Date.now();
   try {
     const { createAnalyticsOrchestrator } = await import('../ai/analytics-orchestrator.mjs');
     const orchestrator = createAnalyticsOrchestrator(env);
@@ -110,13 +112,45 @@ export async function handleManualTrigger(request, env, ctx) {
     // Phase 1: Extract + consolidate (synchronous, fast ~15s)
     const result = await orchestrator.executeWorkflow('refresh-only', workflowParams);
 
+    // Record execution in unified tracker — with data proof
+    const dataProof = extractDataProof(result);
+    await recordPipelineRun(env.KV_ANALYTICS, {
+      source: 'trigger',
+      workflow: 'refresh-only',
+      durationMs: Date.now() - triggerStart,
+      success: !result.extractionError,
+      error: result.extractionError || null,
+      details: { hasExtraction: !result.extractionError, phase: 'sync', dataProof },
+    });
+
     // Phase 2: AI analysis in background (best-effort)
     if (ctx && ctx.waitUntil) {
       const bgOrchestrator = createAnalyticsOrchestrator(env);
+      const bgStart = Date.now();
       ctx.waitUntil(
         bgOrchestrator.executeWorkflow('analysis-only', workflowParams)
-          .then(r => console.log('[Trigger] ✓ Background AI analysis complete', r.analyze ? 'with recs' : 'no recs'))
-          .catch(err => console.error('[Trigger] Background AI failed (non-fatal):', err.message))
+          .then(async (r) => {
+            console.log('[Trigger] ✓ Background AI analysis complete', r.analyze ? 'with recs' : 'no recs');
+            const bgProof = extractDataProof(r);
+            await recordPipelineRun(env.KV_ANALYTICS, {
+              source: 'trigger',
+              workflow: 'analysis-only',
+              durationMs: Date.now() - bgStart,
+              success: true,
+              details: { hasRecommendations: !!r.analyze, phase: 'background', dataProof: bgProof },
+            });
+          })
+          .catch(async (err) => {
+            console.error('[Trigger] Background AI failed (non-fatal):', err.message);
+            await recordPipelineRun(env.KV_ANALYTICS, {
+              source: 'trigger',
+              workflow: 'analysis-only',
+              durationMs: Date.now() - bgStart,
+              success: false,
+              error: err.message,
+              details: { phase: 'background' },
+            });
+          })
       );
     }
 
@@ -134,6 +168,13 @@ export async function handleManualTrigger(request, env, ctx) {
     });
   } catch (error) {
     console.error('[Trigger] Extract failed:', error.message);
+    await recordPipelineRun(env.KV_ANALYTICS, {
+      source: 'trigger',
+      workflow: 'refresh-only',
+      durationMs: Date.now() - triggerStart,
+      success: false,
+      error: error.message,
+    });
     return new Response(JSON.stringify({
       success: false,
       error: error.message,

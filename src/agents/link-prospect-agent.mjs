@@ -192,6 +192,16 @@ function scoreProspects(competitorMap, queries, siteDomain, backlinkReport) {
   const totalQueries = queries.length || 1;
   const prospects = [];
 
+  // Build a set of domains that already link to us (from backlink report).
+  // Prospects that already link are marked — they're easier to re-engage.
+  const existingLinkDomains = new Set();
+  if (backlinkReport?.backlinks) {
+    for (const bl of backlinkReport.backlinks) {
+      const d = bl.sourceDomain || bl.domain;
+      if (d) existingLinkDomains.add(d.replace(/^www\./, ''));
+    }
+  }
+
   for (const [domain, data] of competitorMap) {
     if (domain.startsWith('[topic:')) continue; // Skip synthetic entries
 
@@ -209,7 +219,13 @@ function scoreProspects(competitorMap, queries, siteDomain, backlinkReport) {
     const estimatedDA = Math.min(90, Math.max(10, Math.round(100 - avgPosition * 2)));
 
     // 3. Linkability score — sites with many appearances across keywords are more likely to link
-    const linkabilityScore = Math.min(100, data.appearances * 15);
+    let linkabilityScore = Math.min(100, data.appearances * 15);
+
+    // 3b. Boost for domains that already link to us (re-engagement is easier)
+    const alreadyLinks = existingLinkDomains.has(domain.replace(/^www\./, ''));
+    if (alreadyLinks) {
+      linkabilityScore = Math.min(100, linkabilityScore + 20);
+    }
 
     // 4. Final score
     const finalScore = Math.round(
@@ -234,6 +250,7 @@ function scoreProspects(competitorMap, queries, siteDomain, backlinkReport) {
       finalScore,
       rationale,
       appearances: data.appearances,
+      alreadyLinks,
     });
   }
 

@@ -174,7 +174,11 @@ export class CircuitBreaker {
       return result;
 
     } catch (err) {
-      this._recordFailure(err);
+      // Only trip the breaker if the custom predicate considers this a real failure
+      // (e.g., 401/403 auth errors should NOT trip the breaker)
+      if (this.isFailure(err)) {
+        this._recordFailure(err);
+      }
       throw err;
 
     } finally {

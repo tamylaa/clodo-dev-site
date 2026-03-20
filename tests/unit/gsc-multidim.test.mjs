@@ -213,18 +213,18 @@ describe('GSC Multi-Dimensional Extractor', () => {
   })
 
   it('should handle partial API failures gracefully', async () => {
-    let callCount = 0
+    let gscCallCount = 0
+    const failOnDimension = 'query,device' // deterministic: always fail this dimension
     global.fetch = vi.fn().mockImplementation(async (url, options) => {
       if (url.includes('oauth2.googleapis.com')) {
         return { ok: true, json: async () => ({ access_token: 'mock-token' }) }
       }
-      callCount++
-      // Fail the 3rd GSC query
-      if (callCount === 3) {
-        return { ok: false, status: 500, text: async () => 'Internal Server Error' }
-      }
       const body = JSON.parse(options.body)
       const dims = body.dimensions.join(',')
+      // Always fail this specific dimension (even on retries)
+      if (dims === failOnDimension) {
+        return { ok: false, status: 500, text: async () => 'Internal Server Error' }
+      }
       return mockGscApiResponse(body.dimensions, RESPONSES[dims] || [])
     })
 

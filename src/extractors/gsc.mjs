@@ -16,11 +16,16 @@
 
 import { GSC_API, GOOGLE_OAUTH } from '../config/api-constants.mjs';
 import { TTL_MS } from '../config/ttl.mjs';
+import { resilientFetch } from '../utils/resilient-fetch.mjs';
 
 /** GSC data has a ~2-day processing lag */
 const GSC_DATA_LAG_MS = TTL_MS.TWO_DAYS;
 /** Full GSC history window (~480 days / ~16 months) */
 const GSC_FULL_HISTORY_MS = 480 * TTL_MS.ONE_DAY;
+/** Delta window for incremental date-series queries (7 days) */
+const GSC_DELTA_WINDOW_MS = 7 * TTL_MS.ONE_DAY;
+/** Pagination safety cap — max total rows per dimension */
+const GSC_PAGINATION_CAP = 100000;
 
 export async function extractGoogleSearchConsole(env, options = {}) {
   const authMethod = env.GOOGLE_SEARCH_CONSOLE_AUTH_METHOD || 'oauth';
@@ -56,7 +61,8 @@ async function extractWithOAuth(env, options = {}) {
       siteUrl: config.siteUrl,
       since: options.since,
       startDate: options.startDate,
-      endDate: options.endDate
+      endDate: options.endDate,
+      incremental: options.incremental,
     });
   } catch (error) {
     console.error('[GSC] OAuth extraction error:', error);
@@ -86,7 +92,8 @@ async function extractWithServiceAccount(env, options = {}) {
       siteUrl,
       since,
       startDate: options.startDate,
-      endDate: options.endDate
+      endDate: options.endDate,
+      incremental: options.incremental,
     });
   } catch (error) {
     console.error('[GSC] Service account extraction error:', error);
@@ -225,112 +232,168 @@ function getDateRange(since, explicitStart = null, explicitEnd = null) {
 
 // ─── Core GSC Query Function ────────────────────────────────────────────────
 
+/**
+ * Execute a GSC Search Analytics query with resilient fetch and pagination.
+ *
+ * Uses resilientFetch for automatic retry on 429/5xx (3 attempts, exponential backoff).
+ * Paginates via startRow until all rows are retrieved or the safety cap is reached.
+ *
+ * @param {string} accessToken - Google OAuth access token
+ * @param {string} siteUrl - Site URL (e.g. 'https://example.com')
+ * @param {Object} opts - Query options
+ * @returns {Promise<Array>} Array of result rows
+ */
 async function gscQuery(accessToken, siteUrl, { dimensions, rowLimit = 25000, startDate, endDate, dimensionFilterGroups }) {
-  const body = {
-    startDate,
-    endDate,
-    dimensions,
-    rowLimit
-  };
-  if (dimensionFilterGroups) {
-    body.dimensionFilterGroups = dimensionFilterGroups;
-  }
+  const dimLabel = dimensions.join('×');
+  let allRows = [];
+  let startRow = 0;
 
-  const response = await fetch(
-    `${GSC_API.BASE_URL}/${encodeURIComponent(siteUrl)}/searchAnalytics/query`,
-    {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${accessToken}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(body)
+  while (true) {
+    const body = {
+      startDate,
+      endDate,
+      dimensions,
+      rowLimit,
+      startRow,
+    };
+    if (dimensionFilterGroups) {
+      body.dimensionFilterGroups = dimensionFilterGroups;
     }
-  );
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`GSC API ${dimensions.join('×')} failed: ${response.status} — ${errorText.slice(0, 200)}`);
+    const response = await resilientFetch(
+      `${GSC_API.BASE_URL}/${encodeURIComponent(siteUrl)}/searchAnalytics/query`,
+      {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(body)
+      },
+      {
+        label: `GSC:${dimLabel}`,
+        maxAttempts: 3,
+        baseDelayMs: 1500,
+      }
+    );
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`GSC API ${dimLabel} failed: ${response.status} — ${errorText.slice(0, 200)}`);
+    }
+
+    const data = await response.json();
+    const rows = data.rows || [];
+    for (let i = 0; i < rows.length; i++) allRows.push(rows[i]);
+
+    // If we received fewer rows than the limit, we've exhausted the result set
+    if (rows.length < rowLimit) break;
+
+    // Advance the cursor for the next page
+    startRow += rows.length;
+
+    // Safety cap to prevent infinite pagination loops
+    if (allRows.length >= GSC_PAGINATION_CAP) {
+      console.warn(`[GSC] Pagination cap reached for ${dimLabel}: ${allRows.length} rows (cap: ${GSC_PAGINATION_CAP})`);
+      break;
+    }
   }
 
-  const data = await response.json();
-  return data.rows || [];
+  if (startRow > 0) {
+    console.log(`[GSC] ${dimLabel}: paginated ${Math.ceil(allRows.length / rowLimit)} pages, ${allRows.length} total rows`);
+  }
+
+  return allRows;
 }
 
 // ─── Multi-Dimensional Extraction ───────────────────────────────────────────
 
 async function fetchAllDimensions(accessToken, config) {
-  const { siteUrl, since, startDate: explicitStart, endDate: explicitEnd } = config;
-  const { startDate, endDate } = getDateRange(since, explicitStart, explicitEnd);
-  const label = explicitStart ? 'Backfill' : since ? 'Incremental' : 'Full';
+  const { siteUrl, since, startDate: explicitStart, endDate: explicitEnd, incremental } = config;
 
-  console.log(`[GSC] ${label} multi-dimensional extraction: ${startDate} → ${endDate}`);
+  // Full window for aggregate queries (query×page, query×country, etc.)
+  const { startDate: aggStartDate, endDate: aggEndDate } = getDateRange(null, explicitStart, explicitEnd);
 
-  // Run all 9 query sets in parallel (GSC rate limit is 200/min — we use 9)
-  const [
-    queryPage,
-    queryCountry,
-    queryDevice,
-    queryDate,
-    pageCountry,
-    pageDevice,
-    pageDate,
-    searchAppearance,
-    dailyTotals
-  ] = await Promise.allSettled([
-    // 1. query × page — keyword-to-page mapping
+  // Delta window for date-series queries (query×date, page×date, daily totals).
+  // In incremental mode, date-series queries use a shorter window (7 days) which
+  // gives BETTER granularity — with 10K row limits, a 7-day window captures ~1400
+  // queries per day vs only ~20 queries per day across 480 days.
+  const dateSeriesStart = incremental
+    ? new Date(Date.now() - GSC_DATA_LAG_MS - GSC_DELTA_WINDOW_MS).toISOString().split('T')[0]
+    : (explicitStart || (since ? new Date(since).toISOString().split('T')[0] : aggStartDate));
+  const dateSeriesEnd = aggEndDate; // Always same end
+
+  const aggLabel = explicitStart ? 'Backfill' : 'Full';
+  const dateLabel = incremental ? `Incremental(${dateSeriesStart})` : aggLabel;
+  console.log(`[GSC] Extraction — aggregates: ${aggLabel} ${aggStartDate}→${aggEndDate}, date-series: ${dateLabel} ${dateSeriesStart}→${dateSeriesEnd}`);
+
+  // Run GSC queries in 3 sequential batches to stay within the 128MB Worker memory limit.
+  // Each batch runs its queries in parallel, but only one batch is alive at a time.
+  // This caps peak memory to ~3 concurrent query results instead of 9.
+
+  // Batch 1: Aggregate queries (query× dimensions)
+  const [queryPage, queryCountry, queryDevice] = await Promise.allSettled([
+    // 1. query × page — keyword-to-page mapping (aggregate — full window)
     gscQuery(accessToken, siteUrl, {
       dimensions: ['query', 'page'],
       rowLimit: 5000,
-      startDate, endDate
+      startDate: aggStartDate, endDate: aggEndDate
     }),
-    // 2. query × country — geo performance per keyword
+    // 2. query × country — geo performance per keyword (aggregate — full window)
     gscQuery(accessToken, siteUrl, {
       dimensions: ['query', 'country'],
       rowLimit: 5000,
-      startDate, endDate
+      startDate: aggStartDate, endDate: aggEndDate
     }),
-    // 3. query × device — device performance per keyword
+    // 3. query × device — device performance per keyword (aggregate — full window)
     gscQuery(accessToken, siteUrl, {
       dimensions: ['query', 'device'],
       rowLimit: 10000,
-      startDate, endDate
+      startDate: aggStartDate, endDate: aggEndDate
     }),
-    // 4. query × date — keyword trends over time
-    gscQuery(accessToken, siteUrl, {
-      dimensions: ['query', 'date'],
-      rowLimit: 10000,
-      startDate, endDate
-    }),
-    // 5. page × country — page geo performance
+  ]);
+
+  // Batch 2: Page aggregate + date-series queries
+  const [pageCountry, pageDevice, queryDate, pageDate] = await Promise.allSettled([
+    // 4. page × country — page geo performance (aggregate — full window)
     gscQuery(accessToken, siteUrl, {
       dimensions: ['page', 'country'],
       rowLimit: 5000,
-      startDate, endDate
+      startDate: aggStartDate, endDate: aggEndDate
     }),
-    // 6. page × device — page device performance
+    // 5. page × device — page device performance (aggregate — full window)
     gscQuery(accessToken, siteUrl, {
       dimensions: ['page', 'device'],
       rowLimit: 5000,
-      startDate, endDate
+      startDate: aggStartDate, endDate: aggEndDate
     }),
-    // 7. page × date — page trends over time
+    // 6. query × date — keyword trends over time (date-series — delta window)
+    gscQuery(accessToken, siteUrl, {
+      dimensions: ['query', 'date'],
+      rowLimit: 10000,
+      startDate: dateSeriesStart, endDate: dateSeriesEnd
+    }),
+    // 7. page × date — page trends over time (date-series — delta window)
     gscQuery(accessToken, siteUrl, {
       dimensions: ['page', 'date'],
       rowLimit: 10000,
-      startDate, endDate
+      startDate: dateSeriesStart, endDate: dateSeriesEnd
     }),
-    // 8. searchAppearance — rich results, AMP, video
+  ]);
+
+  // Batch 3: Lightweight metadata queries
+  const [searchAppearance, dailyTotals] = await Promise.allSettled([
+    // 8. searchAppearance — rich results, AMP, video (aggregate — full window)
     gscQuery(accessToken, siteUrl, {
       dimensions: ['searchAppearance'],
       rowLimit: 1000,
-      startDate, endDate
+      startDate: aggStartDate, endDate: aggEndDate
     }),
-    // 9. date — daily totals for trend line
+    // 9. date — daily totals for trend line (date-series — delta window)
     gscQuery(accessToken, siteUrl, {
       dimensions: ['date'],
       rowLimit: 500,
-      startDate, endDate
+      startDate: dateSeriesStart, endDate: dateSeriesEnd
     })
   ]);
 
@@ -345,7 +408,9 @@ async function fetchAllDimensions(accessToken, config) {
   const result = {
     timestamp: new Date().toISOString(),
     date: new Date().toISOString().split('T')[0],
-    period: { startDate, endDate },
+    period: { startDate: aggStartDate, endDate: aggEndDate },
+    dateSeriesPeriod: { startDate: dateSeriesStart, endDate: dateSeriesEnd },
+    incremental: !!incremental,
 
     // Legacy flat arrays (backward-compatible)
     queries: parseQueryRows(unwrap(queryDevice, 'query×device')),

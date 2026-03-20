@@ -121,6 +121,20 @@ export const SHARED_EVENTS = Object.freeze({
   // ── Retention ──
   FLOW_TRIGGERED:      'flow.triggered',
   WEEKLY_DIGEST_SENT:  'digest.sent',
+
+  // ── Lifecycle (analytics-emitted) ──
+  INSIGHT_GENERATED:   'insight.generated',
+  TRIAL_EXPIRING:      'trial.expiring',
+
+  // ── Outbound Campaign System ──
+  OUTBOUND_PROSPECT_DISCOVERED: 'outbound.prospect_discovered',
+  OUTBOUND_PROSPECT_ENRICHED:   'outbound.prospect_enriched',
+  OUTBOUND_EMAIL_SENT:          'outbound.email_sent',
+  OUTBOUND_EMAIL_OPENED:        'outbound.email_opened',
+  OUTBOUND_EMAIL_CLICKED:       'outbound.email_clicked',
+  OUTBOUND_EMAIL_REPLIED:       'outbound.email_replied',
+  OUTBOUND_EMAIL_BOUNCED:       'outbound.email_bounced',
+  OUTBOUND_UNSUBSCRIBED:        'outbound.unsubscribed',
 });
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -158,4 +172,26 @@ export const SHOPIFY_RESOURCE_LIMITS = Object.freeze({
     aiChatPerHour: 100,
     rewritesPerDay: 50,
   },
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+// Cross-Worker Brand Identity — Single source of truth for product name
+// ═══════════════════════════════════════════════════════════════════════
+
+/**
+ * Canonical brand strings shared across all workers (analytics, marketing, Shopify).
+ * Individual workers can override via tenant config / env vars, but this is the
+ * baseline. Keeps "AXEO" vs "Visibility Engine" confusion from creeping in.
+ */
+export const BRAND_IDENTITY = Object.freeze({
+  /** The product name shown in UI headings, share text, and documentation. */
+  PRODUCT_NAME:    'Visibility Engine',
+  /** The "from" name on transactional and marketing emails. */
+  EMAIL_FROM_NAME: 'AXEO',
+  /** Short platform identifier for headers, logs, webhooks. */
+  PLATFORM_TAG:    'visibility-analytics',
+  /** Social handle for share/attribution text. */
+  SOCIAL_HANDLE:   '@AskClodo',
+  /** Copyright holder shown in footers. */
+  COPYRIGHT:       'Clodo',
 });

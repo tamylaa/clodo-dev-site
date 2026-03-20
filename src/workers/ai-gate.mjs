@@ -135,6 +135,21 @@ export async function handleAIRequest(request, env, tenant) {
     }
   }
 
+  // ── Emit ai.chat_used for cockpit AI requests (non-blocking) ────
+  if (isUserCockpitRequest && !isServiceCall) {
+    try {
+      const { emitPlatformEvent } = await import('../platform/event-bus.mjs');
+      const sessionUser = request._sessionUser || await getSessionUser(request, env);
+      emitPlatformEvent(env, 'ai.chat_used', {
+        operation: url.pathname.split('/').pop() || 'chat',
+        source: 'cockpit',
+      }, {
+        email: sessionUser?.email || undefined,
+        node: 'visibility-cockpit',
+      }).catch(() => {}); /* silent: engagement tracking */
+    } catch { /* event emission non-critical */ }
+  }
+
   // ── Delegate to AI route handler ─────────────────────────────────
   let aiResponse = withCors(await handleAIRoutes(request, env, tenant), request);
 

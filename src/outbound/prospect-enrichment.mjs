@@ -19,7 +19,7 @@
  */
 
 import { analyzeHTML } from '../workers/free-audit.mjs';
-import { extractContacts } from '../enrichment/contact-extractor.mjs';
+import { extractContacts, extractOutreachChannels } from '../enrichment/contact-extractor.mjs';
 import { extractTopics } from '../enrichment/topic-extractor.mjs';
 import { PROSPECT_STATUS, SCORING_CRITERIA, QUALIFICATION_THRESHOLD, isPersonalEmail, OUTBOUND_EVENTS } from '../config/outbound-constants.mjs';
 import { PLATFORM_EVENTS, emitPlatformEvent } from '../platform/event-bus.mjs';
@@ -203,10 +203,11 @@ async function _enrichSingleProspect(env, prospect) {
   }
 
   // ── Run all analysis in parallel ───────────────────────────────────
-  const [audit, contacts, topics] = await Promise.all([
+  const [audit, contacts, topics, outreachChannels] = await Promise.all([
     Promise.resolve(analyzeHTML(html, targetUrl, headers || {}, statusCode, fetchDuration)),
     extractContacts(targetUrl, html).catch(() => ({ emails: [], best: null, sources: [], pagesScanned: 0 })),
     Promise.resolve(extractTopics(html, targetUrl)),
+    extractOutreachChannels(targetUrl, html).catch(() => ({ contactForms: [], socialHandles: {} })),
   ]);
 
   // ── Extract the best contact email ─────────────────────────────────
@@ -304,6 +305,8 @@ async function _enrichSingleProspect(env, prospect) {
         angles: angles.slice(0, 3),
         wordCount: audit.wordCount || null,
         reportUrl,
+        contactForms: outreachChannels.contactForms || [],
+        socialHandles: outreachChannels.socialHandles || {},
         batchId: `enrich-${Date.now()}`,
       }, {
         email: contactEmail,

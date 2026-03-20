@@ -87,6 +87,9 @@ const { scheduled } = await import('../../src/workers/scheduled-handler.mjs');
 
 function createMockTenant(overrides = {}) {
   const kvStore = new Map();
+  // Seed a recent cron:last-daily-success by default so the staleness recovery
+  // logic doesn't force full-analytics in tests that don't test staleness.
+  kvStore.set('cron:last-daily-success', new Date(Date.now() - 3600000).toISOString());
   return {
     siteId: overrides.siteId || 'test-site',
     domain: overrides.domain || 'test.example.com',
@@ -458,6 +461,57 @@ describe('scheduled() — Daily Pipeline Execution', () => {
       expect.objectContaining({ expirationTtl: expect.any(Number) })
     );
   });
+
+  it('stores cron:last-weekly-success when weekly cron runs', async () => {
+    const tenant = createScheduleMatchedTenant();
+    mockTenants.push(tenant);
+
+    await scheduled(createMockEvent('0 3 * * 7'), createMockEnv(), {});
+
+    expect(tenant.kvPut).toHaveBeenCalledWith(
+      'cron:last-weekly-success',
+      expect.any(String),
+      expect.objectContaining({ expirationTtl: expect.any(Number) })
+    );
+  });
+
+  it('records cron error if tenant resolution fails during run', async () => {
+    const failingTenant = createScheduleMatchedTenant({ siteId: 'failing-site' });
+    mockTenants.push(failingTenant);
+    const { resolveTenantContextForSite } = await import('../../src/tenancy/tenant-context.mjs');
+    const originalImpl = resolveTenantContextForSite.getMockImplementation();
+    resolveTenantContextForSite.mockImplementation(async (_env, id) => {
+      if (id === 'failing-site') throw new Error('boom');
+      return failingTenant;
+    });
+
+    const mockEnv = createMockEnv();
+    await scheduled(createMockEvent('0 * * * *'), mockEnv, {});
+
+    // Error is recorded via env.KV_ANALYTICS.put (not tenant.kvPut) since
+    // tenant resolution itself may have been what failed.
+    expect(mockEnv.KV_ANALYTICS.put).toHaveBeenCalledWith(
+      'cron:last-error:failing-site',
+      expect.stringContaining('boom'),
+      expect.objectContaining({ expirationTtl: expect.any(Number) })
+    );
+
+    // Restore the original mock implementation to avoid polluting other tests
+    resolveTenantContextForSite.mockImplementation(originalImpl);
+  });
+
+  it('stores cron:last-monthly-success when monthly cron runs', async () => {
+    const tenant = createScheduleMatchedTenant();
+    mockTenants.push(tenant);
+
+    await scheduled(createMockEvent('0 4 1 * *'), createMockEnv(), {});
+
+    expect(tenant.kvPut).toHaveBeenCalledWith(
+      'cron:last-monthly-success',
+      expect.any(String),
+      expect.objectContaining({ expirationTtl: expect.any(Number) })
+    );
+  });
 });
 
 // ── Manual Trigger ───────────────────────────────────────────────────────────
@@ -564,18 +618,24 @@ describe('scheduled() — Staleness Check', () => {
     spy.mockRestore();
   });
 
-  it('does not warn when no previous daily run exists', async () => {
+  it('forces full pipeline when no previous daily run exists', async () => {
     const tenant = createScheduleMatchedTenant();
-    // cron:last-daily-success not set
+    // Remove the seeded value to simulate first-ever run
+    tenant._kvStore.delete('cron:last-daily-success');
     mockTenants.push(tenant);
 
-    const spy = vi.spyOn(console, 'warn');
+    const spy = vi.spyOn(console, 'log');
     await scheduled(createMockEvent('0 * * * *'), createMockEnv(), {});
 
-    const staleCalls = spy.mock.calls.filter(c =>
-      typeof c[0] === 'string' && c[0].includes('Stale data detected')
+    expect(spy.mock.calls.some(c =>
+      typeof c[0] === 'string' && c[0].includes('First daily run')
+    )).toBe(true);
+
+    // Should force full-analytics
+    expect(mockOrchestrator.executeWorkflow).toHaveBeenCalledWith(
+      'full-analytics',
+      expect.any(Object)
     );
-    expect(staleCalls).toHaveLength(0);
     spy.mockRestore();
   });
 });
@@ -1010,7 +1070,9 @@ describe('scheduled() — Milestone Detection (via pipeline)', () => {
     await scheduled(createMockEvent('0 * * * *'), createMockEnv(), {});
 
     // pages=1 (<10), clicks=5 (<100), impressions=50 (<1000) → no milestones
-    expect(_emitMarketingEvent).not.toHaveBeenCalled();
+    // (analysis.completed may still fire, but no milestone events)
+    const milestoneCalls = _emitMarketingEvent.mock.calls.filter(c => c[1] === 'user.milestone');
+    expect(milestoneCalls).toHaveLength(0);
   });
 
   it('handles milestone check failure gracefully (non-fatal catch)', async () => {

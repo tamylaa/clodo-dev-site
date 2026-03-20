@@ -205,8 +205,8 @@ describe('Staleness Guard (scheduled handler)', () => {
     expect(successPut).toBeDefined();
     // Value should be an ISO timestamp
     expect(successPut[1]).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-    // Should have a TTL
-    expect(successPut[2]?.expirationTtl).toBe(86400 * 7);
+    // Should have a TTL (30 days — P1 fix for cron tracking TTL)
+    expect(successPut[2]?.expirationTtl).toBe(86400 * 30);
   });
 
   it('logs warning when last run was more than 26 hours ago', async () => {

@@ -298,6 +298,27 @@ export function serveAuthGatePage(request, options = {}) {
     .page > *:nth-child(8) { animation-delay:0.35s; }
     .page > *:nth-child(9) { animation-delay:0.4s; }
     .page > *:nth-child(10) { animation-delay:0.45s; }
+
+    /* ── Inline Audit Section ── */
+    .audit-inline { margin-bottom:var(--space-2xl); }
+    .audit-inline-divider { text-align:center; color:var(--text-tertiary); font-size:var(--text-xs); margin-bottom:var(--space-md); display:flex; align-items:center; gap:12px; }
+    .audit-inline-divider::before, .audit-inline-divider::after { content:''; flex:1; height:1px; background:var(--border); }
+    .audit-inline-card { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-lg); padding:var(--space-lg); transition:border-color 0.2s; }
+    .audit-inline-card:hover { border-color:var(--accent); box-shadow:var(--shadow-glow); }
+    .audit-inline-header { display:flex; align-items:center; gap:var(--space-sm); margin-bottom:var(--space-xs); }
+    .audit-inline-icon { font-size:1.3rem; }
+    .audit-inline-title { font-size:var(--text-base); font-weight:700; }
+    .audit-inline-desc { font-size:var(--text-sm); color:var(--text-secondary); line-height:var(--leading-normal); margin-bottom:var(--space-md); }
+    .audit-inline-form { display:flex; gap:var(--space-sm); }
+    .audit-inline-form input { flex:1; padding:10px 14px; background:var(--bg-body); border:1px solid var(--border); border-radius:var(--radius-md); color:var(--text-primary); font-size:var(--text-sm); font-family:var(--font); outline:none; transition:border 0.2s; }
+    .audit-inline-form input:focus { border-color:var(--border-focus); }
+    .audit-inline-form input::placeholder { color:var(--text-tertiary); }
+    .audit-inline-form button { white-space:nowrap; width:auto; }
+    .audit-result-inline { display:none; margin-top:var(--space-md); }
+    .audit-result-inline.show { display:block; }
+    .audit-mini-score { display:inline-flex; align-items:center; gap:var(--space-sm); padding:var(--space-sm) var(--space-md); background:var(--bg-inset); border-radius:var(--radius-md); font-size:var(--text-sm); }
+    .audit-mini-score .score-val { font-size:1.1rem; font-weight:700; }
+    @media(max-width:480px) { .audit-inline-form { flex-direction:column; } .audit-inline-form button { width:100%; } }
   </style>
 </head>
 <body>
@@ -356,7 +377,22 @@ export function serveAuthGatePage(request, options = {}) {
       </div>
       <div class="insight-so-what"><strong>The interpretation:</strong> This is a real headline from a ${escapeHtml(brand.productName)} user. Not a chart. Not a number. A sentence that tells you what happened and why — so you know what to do without being an SEO expert.</div>
     </div>
-
+    <!-- \u2550\u2550\u2550 INLINE AUDIT \u2014 try before you connect \u2550\u2550\u2550 -->
+    <div class="audit-inline">
+      <div class="audit-inline-divider">or try a free diagnostic first</div>
+      <div class="audit-inline-card">
+        <div class="audit-inline-header">
+          <span class="audit-inline-icon">\uD83D\uDD0D</span>
+          <span class="audit-inline-title">Instant Visibility Diagnostic</span>
+        </div>
+        <div class="audit-inline-desc">Enter any URL to get an instant SEO score, topic analysis, SERP preview, and visibility estimate \u2014 no sign-in required.</div>
+        <form class="audit-inline-form" id="inlineAuditForm" onsubmit="runInlineAudit(event)">
+          <input type="url" name="url" placeholder="https://your-website.com" required autocomplete="url">
+          <button type="submit" class="btn btn-primary" id="inlineAuditBtn">Audit now</button>
+        </form>
+        <div class="audit-result-inline" id="auditResultInline"></div>
+      </div>
+    </div>
     <!-- \u2550\u2550\u2550 CTA \u2014 two paths \u2550\u2550\u2550 -->
     <div class="cta-section">
       <div class="cta-card primary">
@@ -706,6 +742,18 @@ export function serveAuthGatePage(request, options = {}) {
         }, 1000);
         setTimeout(function() { clearInterval(interval); window.removeEventListener('message', oauthMsgHandler); if (!popup.closed) popup.close(); }, 300000);
       } catch (e) { alert(e.message); btn.disabled = false; btn.innerHTML = 'Connect Google Account'; }
+    }
+
+    function runInlineAudit(e) {
+      e.preventDefault();
+      var btn = document.getElementById('inlineAuditBtn');
+      var input = document.querySelector('#inlineAuditForm input');
+      var url = input.value.trim();
+      if (!url) return;
+      btn.disabled = true;
+      btn.textContent = 'Analyzing\u2026';
+      // Navigate to the audit results page
+      window.location.href = '/audit?url=' + encodeURIComponent(url);
     }
 
     function showApiKeyForm(platform) {

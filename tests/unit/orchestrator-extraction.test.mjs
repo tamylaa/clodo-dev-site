@@ -120,7 +120,7 @@ describe('runExtraction', () => {
   it('extracts data and merges with history', async () => {
     const ctx = createMockCtx();
     const result = await runExtraction(ctx, {});
-    expect(mockExtractData).toHaveBeenCalledWith(ctx.env);
+    expect(mockExtractData).toHaveBeenCalledWith(ctx.env, { incremental: true });
     expect(mockMergeWithHistory).toHaveBeenCalled();
     expect(result).toBeTruthy();
     expect(result.gsc).toBeTruthy();
@@ -168,7 +168,7 @@ describe('runQuickExtraction', () => {
   it('extracts data without backfill check', async () => {
     const ctx = createMockCtx();
     const result = await runQuickExtraction(ctx, {});
-    expect(mockExtractData).toHaveBeenCalledWith(ctx.env);
+    expect(mockExtractData).toHaveBeenCalledWith(ctx.env, { incremental: true });
     expect(mockMergeWithHistory).toHaveBeenCalled();
     // Should NOT call determineExtractionRange
     expect(mockDetermineExtractionRange).not.toHaveBeenCalled();

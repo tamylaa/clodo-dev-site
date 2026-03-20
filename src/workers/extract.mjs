@@ -9,18 +9,68 @@ import { extractCloudflareAnalytics } from '../extractors/cloudflare.mjs';
 import { extractShopifyData } from '../extractors/shopify.mjs';
 import { TTL, TTL_MS } from '../config/ttl.mjs';
 import { GSC_API } from '../config/api-constants.mjs';
+import { getCircuitBreaker } from '../utils/circuit-breaker.mjs';
 
 export async function extractData(env, options = {}, tenant = null) {
   const results = {};
   const tag = tenant ? `[Extract:${tenant.siteId}]` : '[Extract]';
+  const incremental = options.incremental !== false; // default to incremental
 
-  // GSC: Always extract with full platform window (no 'since' parameter).
-  // The GSC API efficiently returns data aggregated over any date range (~16 months max)
-  // in the same 9 API calls. This ensures query/page aggregates and dailyTotals are
-  // always complete and accurate â€” no destructive delta merge needed.
+  // GSC: Extract with circuit breaker protection.
+  // If GSC has failed 3 consecutive runs, the circuit opens and extraction is
+  // skipped for 5 minutes to avoid hammering Google and wasting quota.
+  const gscBreaker = getCircuitBreaker('gsc-api', {
+    threshold: 3,
+    resetTimeoutMs: 5 * 60 * 1000, // 5-minute cooldown between probes
+    isFailure: (result) => {
+      if (result instanceof Error) {
+        // Don't trip on credential/auth errors — those need immediate attention, not backoff
+        const msg = result.message || '';
+        if (/40[13]|unauthorized|forbidden|invalid.?grant/i.test(msg)) return false;
+        return true;
+      }
+      if (result && typeof result.status === 'number') {
+        // Only trip on server errors and rate limits, not client auth errors
+        return result.status >= 500 || result.status === 429;
+      }
+      return false;
+    },
+  });
+
+  // GSC: Extract with full window for aggregate queries, delta for date-series.
+  // When incremental=true (default for daily cron), date-series queries use a 7-day
+  // window which gives better granularity within row limits. The merge-with-history
+  // step fills in the complete time-series from R2 storage.
   try {
-    console.log(`${tag} Extracting Google Search Console data (full window)...`);
-    results.gsc = await extractGoogleSearchConsole(env);
+    const mode = incremental ? 'incremental date-series' : 'full window';
+    console.log(`${tag} Extracting Google Search Console data (${mode})...`);
+    results.gsc = await gscBreaker.execute(
+      () => extractGoogleSearchConsole(env, { incremental }),
+      // Fallback when circuit is OPEN: return degraded result so pipeline continues
+      () => {
+        console.warn(`${tag} GSC circuit OPEN — skipping extraction, using cached data`);
+        return {
+          error: 'circuit-open',
+          timestamp: new Date().toISOString(),
+          date: new Date().toISOString().split('T')[0],
+          period: {},
+          dateSeriesPeriod: {},
+          incremental: false,
+          queries: [],
+          pages: [],
+          dailyTotals: [],
+          queryPageMap: [],
+          queryCountryMap: [],
+          queryDeviceMap: [],
+          queryDateSeries: [],
+          pageCountryMap: [],
+          pageDeviceMap: [],
+          pageDateSeries: [],
+          searchAppearance: [],
+          errors: [{ source: 'circuit-breaker', error: 'GSC circuit OPEN — extraction skipped' }],
+        };
+      }
+    );
     console.log(`${tag} âœ“ GSC: ${results.gsc.queries?.length || 0} queries, ${results.gsc.dailyTotals?.length || 0} days (${results.gsc.period?.startDate} â†’ ${results.gsc.period?.endDate})`);
   } catch (error) {
     console.error(`${tag} GSC extraction failed:`, error);
@@ -355,11 +405,41 @@ export async function handleExtractRequest(request, env, tenant = null) {
     const results = {};
     const startTime = Date.now();
 
-    // Extract from requested sources (GSC always uses full platform window)
+    // Extract from requested sources — uses circuit breaker + incremental mode
+    // to match the cron pipeline protections
+    const gscBreaker = getCircuitBreaker('gsc-api', {
+      threshold: 3,
+      resetTimeoutMs: 5 * 60 * 1000,
+      isFailure: (result) => {
+        if (result instanceof Error) {
+          if (/40[13]|unauthorized|forbidden|invalid.?grant/i.test(result.message || '')) return false;
+          return true;
+        }
+        if (result && typeof result.status === 'number') {
+          return result.status >= 500 || result.status === 429;
+        }
+        return false;
+      },
+    });
+
     if (source === 'all' || source === 'gsc') {
       try {
-        console.log('[Extract] Extracting Google Search Console data (full window)...');
-        results.gsc = await extractGoogleSearchConsole(env);
+        console.log('[Extract] Extracting Google Search Console data...');
+        results.gsc = await gscBreaker.execute(
+          () => extractGoogleSearchConsole(env, { incremental: !forceRefresh }),
+          () => {
+            console.warn('[Extract] GSC circuit OPEN — skipping API extraction');
+            return {
+              error: 'circuit-open', queries: [], pages: [], dailyTotals: [],
+              period: {}, dateSeriesPeriod: {}, incremental: false,
+              queryPageMap: [], queryCountryMap: [], queryDeviceMap: [],
+              queryDateSeries: [], pageCountryMap: [], pageDeviceMap: [],
+              pageDateSeries: [], searchAppearance: [],
+              errors: [{ source: 'circuit-breaker', error: 'GSC circuit OPEN' }],
+              timestamp: new Date().toISOString(), date: new Date().toISOString().split('T')[0],
+            };
+          }
+        );
         console.log(`[Extract] âœ“ GSC: ${results.gsc.queries?.length || 0} queries, ${results.gsc.dailyTotals?.length || 0} days`);
       } catch (error) {
         console.error('[Extract] GSC extraction failed:', error);

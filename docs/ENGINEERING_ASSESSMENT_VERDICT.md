@@ -1,6 +1,6 @@
 # Engineering Assessment Verdict
 
-*Date: 6 March 2026*
+*Date: 6 March 2026 (Updated: 8 March 2026)*
 
 This document captures the honest, multi-dimensional engineering audit performed across all three Cloudflare Workers (analytics, Shopify, marketing). It reproduces the full verdict provided during the assessment and serves as a reference for ongoing technical debt remediation and product alignment.
 
@@ -10,15 +10,15 @@ This document captures the honest, multi-dimensional engineering audit performed
 
 | Metric | Value |
 |--------|-------|
-| Total source code | 98,867 lines (92,684 analytics + shopify + 6,183 marketing) |
-| Total test code | 64,488 lines (59,712 + 4,776) — 0.65:1 test-to-source ratio |
-| Test count | 5,485 tests (5,127 + 358) across **255** test files |
-| Source files | 270 (analytics + shopify) + 30 (marketing) = **300 files** |
+| Total source code | ~100,000+ lines (analytics + shopify + marketing) |
+| Total test code | ~70,000+ lines — 0.70:1 test-to-source ratio |
+| Test count | **6,491 tests** (6,098 analytics/shopify + 393 marketing) across **267** test files |
+| Source files | 270+ (analytics + shopify) + 33 (marketing) = **303+ files** |
 | Coverage (analytics) | 69 % statements / 59 % branches / 74 % functions / 70 % lines |
 | Coverage (marketing) | 83 % statements / 80 % branches / 84 % functions / 83 % lines |
 | Source modules | 29 domain modules under `src` |
-| Documentation | 28 markdown files, 8,508 lines |
-| CI/CD workflows | 3 (deploy, test, e2e) |
+| Documentation | 28+ markdown files |
+| CI/CD workflows | 3 (deploy, test, e2e) + manual marketing deploy |
 | TODO/FIXME markers | 228 (mostly false positives in visualization) |
 | `console.log` in prod | 272 |
 | Hardcoded secrets | **0** |
@@ -83,11 +83,17 @@ This document captures the honest, multi-dimensional engineering audit performed
 
 ---
 
-## 🔗 Shared Contracts Gap — "Two Codebases Held Together by Good Intentions"
+## 🔗 Shared Contracts Gap — ~~"Two Codebases Held Together by Good Intentions"~~ **RESOLVED**
 
-The analytics and Shopify workers grew independently and communicate through service bindings, but **lack formal shared contracts**. This is the #1 integration debt. Here's what it means concretely:
+The analytics and Shopify workers grew independently and communicate through service bindings. A **shared contract layer** has now been established:
 
-### What's Duplicated Without a Shared Source of Truth
+- ✅ `shared/contracts.mjs` (188 lines) — PLAN_IDS, SB_HEADERS, ANALYTICS_PATHS, SHARED_EVENTS, SHOPIFY_RESOURCE_LIMITS, BRAND_IDENTITY
+- ✅ Service binding headers unified (X-Shop-Plan, X-Shop-Domain)
+- ✅ Event type strings shared across workers
+- ✅ Resource limits reconciled
+- ✅ Marketing worker fully implemented with 20+ event handlers receiving events via service binding
+
+### What Was Fixed
 
 | Contract | Shopify Worker | Analytics Worker | Risk |
 |----------|---------------|------------------|------|

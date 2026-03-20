@@ -154,7 +154,7 @@ export class AnalyticsOrchestrator {
       const { executeWorkflow: runWorkflow } = await import('../workflows/workflow-runner.mjs');
       const workflowResult = await runWorkflow(workflowName, {
         env: this.env,
-        tenant: this.tenant,
+        tenant: this._tenant,
         params,
         customerConfig: this.config,
         _orchestrator: this,  // Reuse this instance in step executors

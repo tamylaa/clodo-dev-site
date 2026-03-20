@@ -15,37 +15,167 @@ import { createActionTracker } from '../ai/action-tracker.mjs';
 import { resolveTenantContextForSite, listAllTenants } from '../tenancy/tenant-context.mjs';
 import { TTL, TTL_MS } from '../config/ttl.mjs';
 import { scheduledSLOCheck } from '../observability/sli-slo.mjs';
+import { recordPipelineRun } from '../observability/execution-tracker.mjs';
+import { runDiscovery } from '../outbound/prospect-discovery.mjs';
+import { enrichBatch } from '../outbound/prospect-enrichment.mjs';
 
 // ─── Main Entry Point ────────────────────────────────────────────────────────
 
 /**
  * Main scheduled handler - runs cron job.
+ * Wrapped in top-level try/catch to prevent KV/tenant-resolution failures
+ * from crashing the entire cron invocation.
  */
+export { _diffGSCMetrics, _isTenantDailyScheduleNow };
+
 export async function scheduled(event, env, ctx) {
-  const logger = createLogger('analytics-scheduler');
-  const executionId = `exec-${Date.now()}`;
-  const cron = event.cron || 'manual';
-
-  logger.info('Starting analytics cycle with orchestrator', { executionId, cron });
-
-  const tenantIds = await listAllTenants(env);
-  console.log(`[Scheduled] Processing ${tenantIds.length} tenant(s): ${tenantIds.join(', ')}`);
-
-  for (const tenantId of tenantIds) {
-    try {
-      const tenant = await resolveTenantContextForSite(env, tenantId);
-      console.log(`[Scheduled] ── Tenant: ${tenant.siteId} (${tenant.domain}) ──`);
-      await _runScheduledForTenant(tenant, cron, executionId, logger);
-    } catch (error) {
-      console.error(`[Scheduled] ❌ Tenant '${tenantId}' failed: ${error.message}`);
-    }
+  const startTime = Date.now();
+  let logger;
+  try {
+    logger = createLogger('analytics-scheduler');
+  } catch {
+    logger = { info: console.log, warn: console.warn, error: console.error };
   }
 
-  // SLO health check — alert on violations, persist metrics
+  const executionId = `exec-${startTime}`;
+  const cron = event.cron || 'manual';
+
+  // ── Execution summary for admin monitoring ──
+  const summary = {
+    executionId,
+    cron,
+    startedAt: new Date(startTime).toISOString(),
+    tenantsProcessed: 0,
+    tenantsSucceeded: 0,
+    tenantsFailed: 0,
+    tenantResults: {},
+    errors: [],
+    durationMs: 0,
+  };
+
   try {
-    await scheduledSLOCheck(env);
+    logger.info('Starting analytics cycle with orchestrator', { executionId, cron });
+
+    let tenantIds;
+    try {
+      tenantIds = await listAllTenants(env);
+    } catch (err) {
+      const msg = `listAllTenants failed: ${err.message}`;
+      console.error(`[Scheduled] ❌ ${msg}`);
+      summary.errors.push({ phase: 'tenant-discovery', error: msg });
+      // Persist the failure so admin dashboard can surface it
+      try {
+        await env.KV_ANALYTICS.put('cron:last-execution', JSON.stringify({ ...summary, durationMs: Date.now() - startTime, completedAt: new Date().toISOString() }), { expirationTtl: TTL.DAYS_30 });
+      } catch { /* ignore */ }
+      return;
+    }
+
+    console.log(`[Scheduled] Processing ${tenantIds.length} tenant(s): ${tenantIds.join(', ')}`);
+    summary.tenantsProcessed = tenantIds.length;
+
+    for (const tenantId of tenantIds) {
+      const tenantStart = Date.now();
+      try {
+        const tenant = await resolveTenantContextForSite(env, tenantId);
+        console.log(`[Scheduled] ── Tenant: ${tenant.siteId} (${tenant.domain}) ──`);
+        await _runScheduledForTenant(tenant, cron, executionId, logger);
+
+        summary.tenantsSucceeded++;
+        summary.tenantResults[tenantId] = { status: 'success', durationMs: Date.now() - tenantStart };
+      } catch (error) {
+        console.error(`[Scheduled] ❌ Tenant '${tenantId}' failed: ${error.message}`);
+        summary.tenantsFailed++;
+        summary.tenantResults[tenantId] = { status: 'failed', error: error.message, durationMs: Date.now() - tenantStart };
+        summary.errors.push({ tenant: tenantId, error: error.message });
+        // record last failure for admin UI — use tenant-scoped key so /admin/cron-status can read it
+        try {
+          const errTenant = await resolveTenantContextForSite(env, tenantId).catch(() => null);
+          if (errTenant) {
+            await errTenant.kvPut('cron:last-error', error.message, { expirationTtl: TTL.DAYS_30 });
+          } else {
+            // Tenant resolution itself failed — fall back to raw KV
+            await env.KV_ANALYTICS.put(`cron:last-error:${tenantId}`, error.message, { expirationTtl: TTL.DAYS_30 });
+          }
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+
+    // SLO health check — alert on violations, persist metrics
+    try {
+      await scheduledSLOCheck(env);
+    } catch (err) {
+      console.error(`[Scheduled] SLO check failed: ${err.message}`);
+      summary.errors.push({ phase: 'slo-check', error: err.message });
+    }
+
+    // ── Trial expiring detection — emit trial.expiring 3 days before expiry ──
+    try {
+      await _checkTrialExpiring(env);
+    } catch (err) {
+      console.error(`[Scheduled] Trial expiry check failed: ${err.message}`);
+      summary.errors.push({ phase: 'trial-check', error: err.message });
+    }
+
+    // ── Outbound prospect discovery — scrape external APIs for new prospects ──
+    // Runs hourly alongside the tenant pipeline. Stores in D1 lead_sources
+    // and emits outbound.prospect_discovered events to marketing worker.
+    try {
+      const discoveryResult = await runDiscovery(env);
+      console.log(`[Scheduled] Discovery: found=${discoveryResult.totalFound}, stored=${discoveryResult.totalStored}, dupes=${discoveryResult.totalDuplicates}`);
+    } catch (err) {
+      console.error(`[Scheduled] Prospect discovery failed: ${err.message}`);
+      summary.errors.push({ phase: 'outbound-discovery', error: err.message });
+    }
+
+    // ── Outbound prospect enrichment — crawl websites, extract emails, run audit ──
+    // Enriches up to 5 unenriched prospects per cron run.
+    // Fetches site → analyzeHTML + extractContacts + extractTopics in parallel.
+    try {
+      const enrichResult = await enrichBatch(env, { batchSize: 8 });
+      console.log(`[Scheduled] Enrichment: enriched=${enrichResult.enriched}/${enrichResult.total}, emails=${enrichResult.emailsFound}, qualified=${enrichResult.qualified}`);
+    } catch (err) {
+      console.error(`[Scheduled] Prospect enrichment failed: ${err.message}`);
+      summary.errors.push({ phase: 'outbound-enrichment', error: err.message });
+    }
+
   } catch (err) {
-    console.error(`[Scheduled] SLO check failed: ${err.message}`);
+    // Top-level catch — something catastrophic failed outside the tenant loop
+    console.error(`[Scheduled] ❌ Catastrophic failure: ${err.message}`);
+    summary.errors.push({ phase: 'top-level', error: err.message });
+  } finally {
+    // Always persist execution summary for admin observability
+    summary.durationMs = Date.now() - startTime;
+    summary.completedAt = new Date().toISOString();
+    try {
+      await env.KV_ANALYTICS.put('cron:last-execution', JSON.stringify(summary), { expirationTtl: TTL.DAYS_30 });
+      // Also maintain a rolling history of the last 10 executions (legacy key)
+      const historyRaw = await env.KV_ANALYTICS.get('cron:execution-history', 'json');
+      const history = Array.isArray(historyRaw) ? historyRaw : [];
+      history.unshift({ executionId, cron, startedAt: summary.startedAt, durationMs: summary.durationMs, succeeded: summary.tenantsSucceeded, failed: summary.tenantsFailed, errorCount: summary.errors.length });
+      await env.KV_ANALYTICS.put('cron:execution-history', JSON.stringify(history.slice(0, 10)), { expirationTtl: TTL.DAYS_30 });
+    } catch { /* admin metrics are non-critical */ }
+    // Unified execution tracker — records into the same pipeline:execution-history
+    // that all other trigger points use, so /admin/cron-status shows everything.
+    try {
+      const workflow = cron === '0 3 * * 7' ? 'lifecycle' : cron === '0 4 1 * *' ? 'lifecycle-deep' : 'daily-pipeline';
+      await recordPipelineRun(env.KV_ANALYTICS, {
+        source: 'cron',
+        workflow,
+        cron,
+        tenantId: 'all',
+        durationMs: summary.durationMs,
+        success: summary.tenantsFailed === 0 && summary.errors.length === 0,
+        error: summary.errors.length ? summary.errors.map(e => e.error).join('; ') : null,
+        details: {
+          tenantsProcessed: summary.tenantsProcessed,
+          tenantsSucceeded: summary.tenantsSucceeded,
+          tenantsFailed: summary.tenantsFailed,
+        },
+      });
+    } catch { /* non-critical */ }
+    console.log(`[Scheduled] ✓ Execution complete in ${summary.durationMs}ms — ${summary.tenantsSucceeded}/${summary.tenantsProcessed} tenants succeeded, ${summary.tenantsFailed} failed`);
   }
 }
 
@@ -62,6 +192,7 @@ async function _isTenantDailyScheduleNow(tenant) {
       timezone = override.timezone || 'UTC';
       const cronParts = (override.dailyCron || '0 9 * * *').trim().split(/\s+/);
       preferredHour = parseInt(cronParts.length >= 2 ? cronParts[1] : '9', 10);
+      if (isNaN(preferredHour)) preferredHour = 9;
     }
   } catch { /* non-critical */ }
 
@@ -71,6 +202,7 @@ async function _isTenantDailyScheduleNow(tenant) {
     const dailyCron = schedule.dailyCron || '0 9 * * *';
     const cronParts = dailyCron.trim().split(/\s+/);
     preferredHour = parseInt(cronParts.length >= 2 ? cronParts[1] : '9', 10);
+    if (isNaN(preferredHour)) preferredHour = 9;
   }
 
   try {
@@ -99,6 +231,12 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
       console.log(`[Scheduled:${tenant.siteId}] Running weekly lifecycle management...`);
       await orchestrator.executeWorkflow('lifecycle', { dryRun: false });
       console.log(`[Scheduled:${tenant.siteId}] ✓ Weekly lifecycle complete`);
+
+      // track run time for admin visibility
+      try {
+        await tenant.kvPut('cron:last-weekly-success', new Date().toISOString(), { expirationTtl: TTL.DAYS_30 });
+      } catch { /* non-critical */ }
+
       return;
     }
 
@@ -107,6 +245,12 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
       console.log(`[Scheduled:${tenant.siteId}] Running monthly deep cleanup...`);
       await orchestrator.executeWorkflow('lifecycle', { dryRun: false, deep: true });
       console.log(`[Scheduled:${tenant.siteId}] ✓ Monthly cleanup complete`);
+
+      // track run time
+      try {
+        await tenant.kvPut('cron:last-monthly-success', new Date().toISOString(), { expirationTtl: TTL.DAYS_30 });
+      } catch { /* non-critical */ }
+
       return;
     }
 
@@ -119,26 +263,39 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
     }
     console.log(`[Scheduled:${tenant.siteId}] ✓ Schedule matched — running daily pipeline`);
 
-    // Staleness check
+    // Staleness check — alert and force full pipeline if data is very old
+    let forceFullPipeline = false;
     try {
       const lastRun = await tenant.kvGet('cron:last-daily-success');
       if (lastRun) {
         const hoursSince = (Date.now() - new Date(lastRun).getTime()) / TTL_MS.ONE_HOUR;
         if (hoursSince > 26) {
           console.warn(`[Scheduled:${tenant.siteId}] ⚠ Stale data detected: last successful daily run was ${hoursSince.toFixed(1)}h ago`);
+          // If data is very stale (>48h), force the full pipeline regardless of feature flag
+          if (hoursSince > 48) {
+            forceFullPipeline = true;
+            console.warn(`[Scheduled:${tenant.siteId}] 🔄 Forcing full-analytics pipeline due to staleness (${hoursSince.toFixed(0)}h)`);
+          }
         }
+      } else {
+        // No previous run recorded — this is the first run or KV expired. Force full.
+        forceFullPipeline = true;
+        console.log(`[Scheduled:${tenant.siteId}] First daily run (no previous record) — using full pipeline`);
       }
     } catch { /* non-critical */ }
 
     const featureFlags = createAnalyticsFeatureFlags(tenant.env);
     const useParallelProcessing = await featureFlags.shouldUseParallelProcessing();
-    const workflowName = useParallelProcessing ? 'full-analytics' : 'quick-analysis';
+    const workflowName = forceFullPipeline ? 'full-analytics' : (useParallelProcessing ? 'full-analytics' : 'quick-analysis');
 
     const workflowParams = {
       siteUrl: tenant.getSiteUrl(),
       contacts: tenant.config?.notifications?.channels?.email?.recipient
         ? [{ type: 'email', address: tenant.config.notifications.channels.email.recipient }]
-        : parseContactsFromEnv(tenant.env)
+        : parseContactsFromEnv(tenant.env),
+      // When data is very stale (>48h), force full date-series extraction
+      // instead of the default 7-day incremental window
+      incremental: !forceFullPipeline,
     };
 
     const result = await orchestrator.executeWorkflow(workflowName, workflowParams);
@@ -151,12 +308,23 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
     }
 
     await tenant.kvPut('cron:last-daily-success', new Date().toISOString(), {
-      expirationTtl: TTL.CONSOLIDATED_DATA
+      expirationTtl: TTL.DAYS_30
     });
 
     // Measure impact for completed actions
     const actionTracker = createActionTracker(tenant.env);
     await measureActionImpacts(actionTracker, result.extract, tenant.env, tenant);
+
+    // ── Emit analysis.completed to marketing worker (non-blocking) ────
+    try {
+      const { _emitMarketingEvent } = await import('./affiliate-handler.mjs');
+      _emitMarketingEvent(tenant.env, 'analysis.completed', {
+        userId: tenant.siteId,
+        source: 'scheduled',
+        pagesAnalyzed: result.extract?.gsc?.pages?.length || 0,
+        queriesAnalyzed: result.extract?.gsc?.queries?.length || 0,
+      }).catch(() => {}); /* silent: marketing event bus */
+    } catch { /* analysis event emission non-critical */ }
 
     // ── Milestone detection → emit user.milestone to marketing worker ──
     try {
@@ -184,7 +352,7 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
 
         if (pageUrls.length > 0) {
           console.log(`[Scheduled:${tenant.siteId}] Crawling ${Math.min(pageUrls.length, 15)} pages for content audit`);
-          const audit = await analyzePages(pageUrls.slice(0, 15), { concurrency: 2, env });
+          const audit = await analyzePages(pageUrls.slice(0, 15), { concurrency: 2, env: tenant.env });
           await tenant.kvPut('latest-content-audit', JSON.stringify(audit), {
             expirationTtl: TTL.CONSOLIDATED_DATA
           });
@@ -204,11 +372,25 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
         const insightsResult = await runInsightsEngine(consolidatedData, {
           siteUrl: tenant.getSiteUrl(),
           contentAudit: contentAudit || undefined,
+          productName: tenant.brand?.productName || undefined,
         });
         await tenant.kvPut('latest-insights-engine', JSON.stringify(insightsResult), {
           expirationTtl: TTL.CONSOLIDATED_DATA,
         });
         console.log(`[Scheduled:${tenant.siteId}] ✓ Insights engine: ${insightsResult.insights?.length || 0} insights detected`);
+
+        // Emit insight.generated if new insights were found (non-blocking)
+        if (insightsResult.insights?.length > 0) {
+          try {
+            const { _emitMarketingEvent } = await import('./affiliate-handler.mjs');
+            _emitMarketingEvent(tenant.env, 'insight.generated', {
+              userId: tenant.siteId,
+              insightCount: insightsResult.insights.length,
+              topInsightType: insightsResult.insights[0]?.type || 'unknown',
+              severity: insightsResult.insights[0]?.severity || 'info',
+            }).catch(() => {}); /* silent: marketing event bus */
+          } catch { /* insight event emission non-critical */ }
+        }
 
         // Link prospects
         try {
@@ -219,6 +401,32 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
             const prospectResult = identifyLinkProspects(consolidatedData, serpAnalysis, backlinks, {
               siteUrl: tenant.getSiteUrl(),
             });
+
+            // ── Conversion detection: check if previously-identified prospects
+            //    now appear in gained backlinks (virtuous cycle closure) ──
+            try {
+              const prevProspects = await tenant.kvGet('latest-link-prospects', 'json');
+              if (prevProspects?.prospects?.length && backlinks?.changes?.gained?.length) {
+                const gainedSet = new Set(backlinks.changes.gained.map(d => d.toLowerCase()));
+                const conversions = prevProspects.prospects
+                  .filter(p => gainedSet.has(p.domain.toLowerCase()))
+                  .map(p => p.domain);
+                if (conversions.length > 0) {
+                  prospectResult.metadata.conversions = conversions;
+                  console.log(`[Scheduled:${tenant.siteId}] 🎉 Prospect conversions: ${conversions.join(', ')}`);
+                  // Emit prospect.converted event → marketing worker can congratulate user
+                  try {
+                    const { _emitMarketingEvent } = await import('./affiliate-handler.mjs');
+                    _emitMarketingEvent(tenant.env, 'prospect.converted', {
+                      userId: tenant.siteId,
+                      domains: conversions,
+                      count: conversions.length,
+                    }).catch(() => {}); /* silent */
+                  } catch { /* non-critical */ }
+                }
+              }
+            } catch { /* conversion detection non-critical */ }
+
             await tenant.kvPut('latest-link-prospects', JSON.stringify(prospectResult), {
               expirationTtl: TTL.CONSOLIDATED_DATA,
             });
@@ -230,6 +438,13 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
       }
     } catch (ieErr) {
       console.warn(`[Scheduled:${tenant.siteId}] Insights engine failed (non-fatal):`, ieErr.message);
+    }
+
+    // ── Snapshot enrichments to R2 for durability (KV keys have 7d TTL, R2 persists) ──
+    try {
+      await _snapshotEnrichmentsToR2(tenant);
+    } catch (snapErr) {
+      console.warn(`[Scheduled:${tenant.siteId}] R2 enrichment snapshot failed (non-fatal):`, snapErr.message);
     }
 
     logger.info('Analytics workflow completed', {
@@ -320,6 +535,140 @@ async function getActionsNeedingImpactMeasurement(env, tenant = null) {
   }
 }
 
+// ─── R2 Enrichment Snapshots ─────────────────────────────────────────────────
+
+/**
+ * Snapshot key enrichments to R2 so they survive KV TTL expiry.
+ * These enrichments (insights, link prospects, consolidated) exist only in KV
+ * with 7-day TTL. If cron fails for a week, the dashboard goes blank.
+ * R2 snapshots provide a durable fallback and power write-ahead diffs.
+ *
+ * Also computes a "consolidated-changes" diff for delta-awareness.
+ */
+const ENRICHMENT_SNAPSHOT_KEYS = [
+  'latest-consolidated',
+  'latest-insights-engine',
+  'latest-link-prospects',
+  'latest-ai-result',
+];
+
+async function _snapshotEnrichmentsToR2(tenant) {
+  const r2 = tenant.env.R2_ANALYTICS;
+  if (!r2) return;
+
+  const dateKey = new Date().toISOString().split('T')[0];
+  const prefix = tenant.siteId ? `${tenant.siteId}/` : '';
+
+  for (const kvKey of ENRICHMENT_SNAPSHOT_KEYS) {
+    try {
+      const data = await tenant.kvGet(kvKey, 'json');
+      if (!data || Object.keys(data).length === 0) continue;
+
+      // Write-ahead diff for consolidated data: compare with yesterday's snapshot
+      if (kvKey === 'latest-consolidated') {
+        await _computeAndStoreConsolidatedDiff(tenant, r2, prefix, dateKey, data);
+      }
+
+      // Store today's enrichment snapshot to R2 (idempotent per day).
+      // Write metadata as a separate sidecar file to avoid copying the entire
+      // consolidated object in memory (which can be 10-30MB for large sites).
+      const r2Key = `${prefix}enrichments/${kvKey.replace('latest-', '')}/${dateKey}.json`;
+      await r2.put(r2Key, JSON.stringify(data), { httpMetadata: { contentType: 'application/json' } });
+
+      // Write lightweight sidecar with provenance metadata
+      const metaKey = `${prefix}enrichments/${kvKey.replace('latest-', '')}/${dateKey}.meta.json`;
+      await r2.put(metaKey, JSON.stringify({ sourceKvKey: kvKey, snapshotDate: dateKey, tenantId: tenant.siteId, size: JSON.stringify(data).length }), { httpMetadata: { contentType: 'application/json' } });
+    } catch (err) {
+      console.warn(`[Snapshot:${tenant.siteId}] Failed to snapshot ${kvKey}: ${err.message}`);
+    }
+  }
+}
+
+/**
+ * Compute diff between today's consolidated data and yesterday's R2 snapshot.
+ * Stores the delta for "what changed" UI and historical analysis.
+ */
+async function _computeAndStoreConsolidatedDiff(tenant, r2, prefix, todayKey, currentData) {
+  try {
+    // Walk back up to 7 days to find the most recent prior snapshot.
+    // If cron misses a day (the exact scenario snapshots are designed for),
+    // we still produce a diff against the last available snapshot.
+    let prevData = null;
+    let comparedToDate = null;
+    for (let daysBack = 1; daysBack <= 7; daysBack++) {
+      const d = new Date(Date.now() - daysBack * TTL_MS.ONE_DAY).toISOString().split('T')[0];
+      const prevKey = `${prefix}enrichments/consolidated/${d}.json`;
+      const prevObj = await r2.get(prevKey);
+      if (prevObj) {
+        prevData = await prevObj.json();
+        comparedToDate = d;
+        break;
+      }
+    }
+    if (!prevData) return; // No prior snapshot found within 7 days
+
+    // Compute high-level diff metrics
+    const diff = {
+      date: todayKey,
+      comparedTo: comparedToDate,
+      gsc: _diffGSCMetrics(prevData, currentData),
+      timestamp: new Date().toISOString(),
+    };
+
+    await r2.put(
+      `${prefix}enrichments/consolidated-changes/${todayKey}.json`,
+      JSON.stringify(diff),
+      { httpMetadata: { contentType: 'application/json' } }
+    );
+  } catch (err) {
+    console.warn(`[Diff:${tenant.siteId}] Consolidated diff failed: ${err.message}`);
+  }
+}
+
+/**
+ * Compute a structured diff between two consolidated GSC snapshots.
+ */
+function _diffGSCMetrics(prev, current) {
+  const pGsc = prev?.gsc || prev?.gscData || {};
+  const cGsc = current?.gsc || current?.gscData || {};
+
+  const pQueries = pGsc.queries || [];
+  const cQueries = cGsc.queries || [];
+  const pPages = pGsc.pages || [];
+  const cPages = cGsc.pages || [];
+
+  // Top-level metric changes
+  const pTotalClicks = pQueries.reduce((s, q) => s + (q.clicks || 0), 0);
+  const cTotalClicks = cQueries.reduce((s, q) => s + (q.clicks || 0), 0);
+  const pTotalImps = pQueries.reduce((s, q) => s + (q.impressions || 0), 0);
+  const cTotalImps = cQueries.reduce((s, q) => s + (q.impressions || 0), 0);
+
+  // New / lost queries
+  const prevQuerySet = new Set(pQueries.map(q => q.query));
+  const currQuerySet = new Set(cQueries.map(q => q.query));
+  const newQueries = cQueries.filter(q => !prevQuerySet.has(q.query)).slice(0, 20);
+  const lostQueries = pQueries.filter(q => !currQuerySet.has(q.query)).slice(0, 20);
+
+  // Biggest position movers
+  const prevPosMap = new Map(pQueries.map(q => [q.query, q.position]));
+  const movers = cQueries
+    .filter(q => prevPosMap.has(q.query))
+    .map(q => ({ query: q.query, from: prevPosMap.get(q.query), to: q.position, delta: prevPosMap.get(q.query) - q.position }))
+    .filter(m => Math.abs(m.delta) >= 1)
+    .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))
+    .slice(0, 10);
+
+  return {
+    clicks: { previous: pTotalClicks, current: cTotalClicks, delta: cTotalClicks - pTotalClicks },
+    impressions: { previous: pTotalImps, current: cTotalImps, delta: cTotalImps - pTotalImps },
+    queryCount: { previous: pQueries.length, current: cQueries.length, delta: cQueries.length - pQueries.length },
+    pageCount: { previous: pPages.length, current: cPages.length, delta: cPages.length - pPages.length },
+    newQueries: newQueries.map(q => ({ query: q.query, impressions: q.impressions, position: q.position })),
+    lostQueries: lostQueries.map(q => ({ query: q.query, impressions: q.impressions, position: q.position })),
+    topMovers: movers,
+  };
+}
+
 // ─── Milestone Detection ─────────────────────────────────────────────────────
 
 /**
@@ -382,5 +731,58 @@ async function _checkAndEmitMilestones(tenant, extractedData) {
         }
       }
     }
+  }
+}
+
+// ─── Trial Expiring Detection ────────────────────────────────────────────────
+
+/**
+ * Check all active subscriptions for trials expiring within 3 days.
+ * Emits trial.expiring event once per user per trial (dedup via KV flag).
+ * Scans D1 subscriptions table for all active trials.
+ */
+const TRIAL_WARNING_DAYS = 3;
+
+async function _checkTrialExpiring(env) {
+  if (!env?.DB) return;
+
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    const warningThreshold = now + TRIAL_WARNING_DAYS * 86400;
+
+    // Query active trial subscriptions expiring within the warning window
+    const { results } = await env.DB.prepare(
+      `SELECT email, plan, expires_at, activated_at FROM subscriptions
+       WHERE status = 'active'
+         AND expires_at > ?
+         AND expires_at <= ?
+       LIMIT 100`
+    ).bind(now, warningThreshold).all();
+
+    if (!results?.length) return;
+
+    const { _emitMarketingEvent } = await import('./affiliate-handler.mjs');
+
+    for (const row of results) {
+      const flagKey = `trial-expiring-emitted:${row.email}`;
+      const alreadyEmitted = await env.KV_ANALYTICS.get(flagKey);
+      if (alreadyEmitted) continue;
+
+      const daysRemaining = Math.ceil((row.expires_at - now) / 86400);
+      _emitMarketingEvent(env, 'trial.expiring', {
+        userId: row.email,
+        plan: row.plan,
+        daysRemaining,
+        expiresAt: new Date(row.expires_at * 1000).toISOString(),
+      }).catch(() => {}); /* silent: marketing event bus */
+
+      // Flag for 7 days — won't re-emit for same trial period
+      await env.KV_ANALYTICS.put(flagKey, new Date().toISOString(), {
+        expirationTtl: 7 * 86400,
+      });
+      console.log(`[Scheduled] Emitted trial.expiring for ${row.email} (${daysRemaining} days left)`);
+    }
+  } catch (e) {
+    console.warn('[Scheduled] Trial expiry scan failed:', e.message);
   }
 }

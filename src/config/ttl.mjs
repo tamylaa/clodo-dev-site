@@ -26,6 +26,9 @@ export const TTL = {
   DISMISSED_ITEMS:      86400 * 30,  // 30 days
   NOTIFICATION_HISTORY: 86400 * 14,  // 14 days
 
+  // convenience values used by scheduled handler
+  DAYS_30:              86400 * 30,  // 30 days (alias)
+
   // ── Auth / Sessions ───────────────────
   SESSION:              86400 * 30,  // 30 days
   REMEMBER_ME:          86400 * 90,  // 90 days (remembered login cookie)
@@ -59,6 +62,20 @@ export const TTL = {
 
   // ── Rate limiting ─────────────────────
   RATE_LIMIT_WINDOW:    3600,        // 1 hour
+
+  // ── Free audit funnel ─────────────────
+  AUDIT_CACHE:          900,         // 15 minutes (public audit result)
+  AUDIT_LEAD:           86400 * 90,  // 90 days (prospect record from audit)
+  AUDIT_ATTRIBUTION:    86400 * 30,  // 30 days (attribution cookie mirror in KV)
+  AUDIT_REAUDIT_DEDUP:  86400 * 6,   // 6 days (prevent overlapping re-audits)
+  AUDIT_INVITE_DEDUP:   86400 * 14,  // 14 days (prevent spam invites)
+
+  // ── Outbound campaign system ──────
+  OUTBOUND_DISCOVERY:   86400 * 30,  // 30 days (discovery run metadata)
+  OUTBOUND_BATCH:       86400 * 30,  // 30 days (batch results)
+  OUTBOUND_THROTTLE:    3600,        // 1 hour (hourly send counter)
+  OUTBOUND_WARMUP:      86400 * 90,  // 90 days (campaign warmup state)
+  OUTBOUND_BOUNCE:      86400 * 30,  // 30 days (domain bounce rate)
 };
 
 // ── Milliseconds (for Date arithmetic, setTimeout) ──────────────────────

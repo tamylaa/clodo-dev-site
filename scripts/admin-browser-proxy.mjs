@@ -169,6 +169,11 @@ function buildIndexPage() {
         <span class="method">GET</span>
       </div>
       <div class="card">
+        <a href="${local}/admin/cron-status">/admin/cron-status</a>
+        <div class="desc">Cron job status — last run timestamps (html or ?format=json)</div>
+        <span class="method">GET</span>
+      </div>
+      <div class="card">
         <a href="${local}/admin/shares">/admin/shares</a>
         <div class="desc">All share links across users — admin overview</div>
         <span class="method">GET → JSON</span>

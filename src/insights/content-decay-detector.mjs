@@ -26,6 +26,14 @@ const DECAY_THRESHOLD_PCT = 0.20; // 20%
 const SEVERE_DECAY_PCT = 0.40; // 40%
 
 /**
+ * Maximum ratio difference between click decline and impression decline
+ * for the decline to be classified as "content staleness" rather than
+ * a ranking drop or CTR decline. When both signals decline at similar
+ * rates, the page is losing overall relevance — not just ranking differently.
+ */
+const STALENESS_RATIO_THRESHOLD = 0.15; // 15pp max difference
+
+/**
  * @param {Object} consolidatedData - Output of consolidateData()
  * @returns {import('./insights-engine.mjs').InsightResult[]}
  */
@@ -90,12 +98,16 @@ export function detectContentDecay(consolidatedData) {
   for (const decay of decayingPages.slice(0, 10)) {
     const severity = decay.isSevere ? 'high' : 'medium';
 
-    // Determine likely cause
-    const cause = decay.impressionDecline > decay.clickDecline
-      ? 'ranking drop' // Impressions dropping faster = losing positions
-      : 'CTR decline'; // Clicks dropping faster = same positions but less appealing
+    // Determine likely cause — three-signal classification
+    const ratioDiff = Math.abs(decay.impressionDecline - decay.clickDecline);
+    const cause = ratioDiff <= STALENESS_RATIO_THRESHOLD * 100
+      ? 'content staleness' // Both declining proportionally = page losing overall relevance
+      : decay.impressionDecline > decay.clickDecline
+        ? 'ranking drop'    // Impressions dropping faster = losing positions
+        : 'CTR decline';    // Clicks dropping faster = same positions but less appealing
 
     const actionMap = {
+      'content staleness': `Refresh ${_shortPath(decay.page)} with updated statistics, recent examples, and a new publish date. The content is losing relevance — both clicks and impressions are declining at similar rates, suggesting competitors have published fresher alternatives.`,
       'ranking drop': `Update and expand the content on ${_shortPath(decay.page)} — add fresh data, new sections, and internal links. Consider if competitor content has overtaken yours.`,
       'CTR decline': `Rewrite the title tag and meta description for ${_shortPath(decay.page)} — make it more compelling. Test with a stronger hook or numbers.`,
     };
@@ -119,7 +131,7 @@ export function detectContentDecay(consolidatedData) {
       projectedImpact: decay.estimatedMonthlyLoss,
       agentAction: cause === 'CTR decline'
         ? `rewrite_meta:${decay.page}` // Agent can auto-generate new title/meta
-        : `content_refresh_brief:${decay.page}`, // Agent can generate a content brief
+        : `content_refresh_brief:${decay.page}`, // Agent can generate a content brief (ranking drop OR staleness)
     });
   }
 

@@ -144,7 +144,17 @@ async function createWeeklyRollups(r2, source, today, dryRun) {
     try {
       if (!dryRun) {
         const dailyData = await loadDailyFiles(r2, source, dates);
-        const rollup = computeWeeklyRollup(source, weekKey, dates, dailyData);
+
+        // For GSC, also load query and page files to preserve in rollup
+        let queryFiles = [], pageFiles = [];
+        if (source === 'gsc') {
+          [queryFiles, pageFiles] = await Promise.all([
+            loadDimensionFiles(r2, 'gsc/queries', dates),
+            loadDimensionFiles(r2, 'gsc/pages', dates),
+          ]);
+        }
+
+        const rollup = computeWeeklyRollup(source, weekKey, dates, dailyData, { queryFiles, pageFiles });
 
         await r2.put(
           `${source}/rollups/weekly/${weekKey}.json`,
@@ -301,10 +311,23 @@ async function purgeRolledUpData(r2, source, today) {
     const weekKey = getISOWeekKey(date);
     if (!weeklyRollups.has(weekKey)) continue; // Not yet rolled up — keep
 
-    // Safe to delete the granular daily file
+    // Safe to delete the granular daily file (and associated query/page files)
     try {
       await r2.delete(`${source}/daily/${date}.json`);
       result.files++;
+      // Also purge per-day query/page files that were preserved in the rollup
+      if (source === 'gsc') {
+        await Promise.allSettled([
+          r2.delete(`gsc/queries/${date}.json`),
+          r2.delete(`gsc/pages/${date}.json`),
+          r2.delete(`gsc/query-page/${date}.json`),
+          r2.delete(`gsc/query-country/${date}.json`),
+          r2.delete(`gsc/query-device/${date}.json`),
+          r2.delete(`gsc/page-country/${date}.json`),
+          r2.delete(`gsc/page-device/${date}.json`),
+          r2.delete(`gsc/search-appearance/${date}.json`),
+        ]);
+      }
     } catch { /* skip failures */ }
   }
 
@@ -335,7 +358,7 @@ async function purgeRolledUpData(r2, source, today) {
 
 // ─── Rollup Computation ────────────────────────────────────────────────────
 
-function computeWeeklyRollup(source, weekKey, dates, dailyData) {
+function computeWeeklyRollup(source, weekKey, dates, dailyData, { queryFiles = [], pageFiles = [] } = {}) {
   const rollup = {
     type: 'weekly',
     period: weekKey,
@@ -346,7 +369,7 @@ function computeWeeklyRollup(source, weekKey, dates, dailyData) {
   };
 
   if (source === 'gsc') {
-    rollup.metrics = aggregateGSCMetrics(dailyData, LIFECYCLE_CONFIG.weeklyTopQueries, LIFECYCLE_CONFIG.weeklyTopPages);
+    rollup.metrics = aggregateGSCMetrics(dailyData, LIFECYCLE_CONFIG.weeklyTopQueries, LIFECYCLE_CONFIG.weeklyTopPages, { queryFiles, pageFiles });
   } else if (source === 'bing') {
     rollup.metrics = aggregateBingMetrics(dailyData, LIFECYCLE_CONFIG.weeklyTopQueries);
   } else if (source === 'cloudflare') {
@@ -403,41 +426,89 @@ function computeYearlyRollup(source, year, monthlyData) {
 
 // ─── GSC Aggregation ────────────────────────────────────────────────────────
 
-function aggregateGSCMetrics(dailyData, topQueryLimit, topPageLimit) {
+function aggregateGSCMetrics(dailyData, topQueryLimit, topPageLimit, { queryFiles = [], pageFiles = [] } = {}) {
   let totalClicks = 0, totalImpressions = 0;
-  let ctrSum = 0, posSum = 0, dayCount = 0;
+  let dayCount = 0;
 
   for (const day of dailyData) {
     totalClicks += day.clicks || day.totalClicks || 0;
     totalImpressions += day.impressions || day.totalImpressions || 0;
-    ctrSum += day.ctr || day.avgCTR || 0;
-    posSum += day.position || day.avgPosition || 0;
     dayCount++;
   }
+
+  // ── Merge queries from per-day query files ──
+  // Each query file contains { queries: [{ query, clicks, impressions, ctr, position }] }
+  const queryMap = new Map();
+  for (const qFile of queryFiles) {
+    const entries = qFile.queries || qFile.data || [];
+    for (const q of entries) {
+      const key = q.query || q.keyword;
+      if (!key) continue;
+      const existing = queryMap.get(key) || { query: key, clicks: 0, impressions: 0, posWeightedSum: 0 };
+      existing.clicks += q.clicks || 0;
+      existing.impressions += q.impressions || 0;
+      existing.posWeightedSum += (q.position || 0) * (q.impressions || 1);
+      queryMap.set(key, existing);
+    }
+  }
+  const topQueries = [...queryMap.values()]
+    .map(q => ({
+      query: q.query,
+      clicks: q.clicks,
+      impressions: q.impressions,
+      ctr: q.impressions > 0 ? q.clicks / q.impressions : 0,
+      position: q.impressions > 0 ? q.posWeightedSum / q.impressions : 0,
+    }))
+    .sort((a, b) => b.impressions - a.impressions)
+    .slice(0, topQueryLimit);
+
+  // ── Merge pages from per-day page files ──
+  // Each page file contains { pages: [{ page, clicks, impressions, ctr, position }] }
+  const pageMap = new Map();
+  for (const pFile of pageFiles) {
+    const entries = pFile.pages || pFile.data || [];
+    for (const p of entries) {
+      const key = p.page || p.url;
+      if (!key) continue;
+      const existing = pageMap.get(key) || { page: key, clicks: 0, impressions: 0, posWeightedSum: 0 };
+      existing.clicks += p.clicks || 0;
+      existing.impressions += p.impressions || 0;
+      existing.posWeightedSum += (p.position || 0) * (p.impressions || 1);
+      pageMap.set(key, existing);
+    }
+  }
+  const topPages = [...pageMap.values()]
+    .map(p => ({
+      page: p.page,
+      clicks: p.clicks,
+      impressions: p.impressions,
+      ctr: p.impressions > 0 ? p.clicks / p.impressions : 0,
+      position: p.impressions > 0 ? p.posWeightedSum / p.impressions : 0,
+    }))
+    .sort((a, b) => b.impressions - a.impressions)
+    .slice(0, topPageLimit);
 
   return {
     totalClicks,
     totalImpressions,
-    avgCTR: dayCount > 0 ? ctrSum / dayCount : 0,
-    avgPosition: dayCount > 0 ? posSum / dayCount : 0,
+    avgCTR: totalImpressions > 0 ? totalClicks / totalImpressions : 0,
+    avgPosition: totalImpressions > 0
+      ? dailyData.reduce((sum, day) => sum + (day.position || day.avgPosition || 0) * (day.impressions || day.totalImpressions || 1), 0) / totalImpressions
+      : 0,
     daysWithData: dayCount,
-    // Top queries/pages would come from the query/page files — for daily aggregation
-    // we only have metric summaries. The full query data comes from query files.
-    topQueries: [],  // Populated when loading from query files
-    topPages: []     // Populated when loading from page files
+    topQueries,
+    topPages,
   };
 }
 
 function mergeGSCRollupMetrics(metrics, topQueryLimit, topPageLimit) {
   let totalClicks = 0, totalImpressions = 0;
-  let ctrSum = 0, posSum = 0, count = 0;
+  let posWeightedSum = 0;
 
   for (const m of metrics) {
     totalClicks += m.totalClicks || 0;
     totalImpressions += m.totalImpressions || 0;
-    ctrSum += m.avgCTR || 0;
-    posSum += m.avgPosition || 0;
-    count++;
+    posWeightedSum += (m.avgPosition || 0) * (m.totalImpressions || 1);
   }
 
   // Merge top queries across periods
@@ -446,24 +517,58 @@ function mergeGSCRollupMetrics(metrics, topQueryLimit, topPageLimit) {
     for (const q of (m.topQueries || [])) {
       const key = q.query || q.keyword;
       if (!key) continue;
-      const existing = queryMap.get(key) || { query: key, clicks: 0, impressions: 0 };
+      const existing = queryMap.get(key) || { query: key, clicks: 0, impressions: 0, posWeightedSum: 0 };
       existing.clicks += q.clicks || 0;
       existing.impressions += q.impressions || 0;
+      existing.posWeightedSum += (q.position || 0) * (q.impressions || 1);
       queryMap.set(key, existing);
     }
   }
 
   const topQueries = [...queryMap.values()]
+    .map(q => ({
+      query: q.query,
+      clicks: q.clicks,
+      impressions: q.impressions,
+      ctr: q.impressions > 0 ? q.clicks / q.impressions : 0,
+      position: q.impressions > 0 ? q.posWeightedSum / q.impressions : 0,
+    }))
     .sort((a, b) => b.impressions - a.impressions)
     .slice(0, topQueryLimit);
+
+  // Merge top pages across periods (fix: previously dropped from monthly/yearly rollups)
+  const pageMap = new Map();
+  for (const m of metrics) {
+    for (const p of (m.topPages || [])) {
+      const key = p.page || p.url;
+      if (!key) continue;
+      const existing = pageMap.get(key) || { page: key, clicks: 0, impressions: 0, posWeightedSum: 0 };
+      existing.clicks += p.clicks || 0;
+      existing.impressions += p.impressions || 0;
+      existing.posWeightedSum += (p.position || 0) * (p.impressions || 1);
+      pageMap.set(key, existing);
+    }
+  }
+
+  const topPages = [...pageMap.values()]
+    .map(p => ({
+      page: p.page,
+      clicks: p.clicks,
+      impressions: p.impressions,
+      ctr: p.impressions > 0 ? p.clicks / p.impressions : 0,
+      position: p.impressions > 0 ? p.posWeightedSum / p.impressions : 0,
+    }))
+    .sort((a, b) => b.impressions - a.impressions)
+    .slice(0, topPageLimit);
 
   return {
     totalClicks,
     totalImpressions,
-    avgCTR: count > 0 ? ctrSum / count : 0,
-    avgPosition: count > 0 ? posSum / count : 0,
+    avgCTR: totalImpressions > 0 ? totalClicks / totalImpressions : 0,
+    avgPosition: totalImpressions > 0 ? posWeightedSum / totalImpressions : 0,
     topQueries,
-    periodsIncluded: count
+    topPages,
+    periodsIncluded: metrics.length
   };
 }
 
@@ -600,6 +705,29 @@ async function loadDailyFiles(r2, source, dates) {
   return files;
 }
 
+/**
+ * Load dimension-specific files (e.g. gsc/queries, gsc/pages) for rollup preservation.
+ * Each is stored as `{prefix}/{YYYY-MM-DD}.json` by storeRawDataToR2.
+ */
+async function loadDimensionFiles(r2, prefix, dates) {
+  const files = [];
+  const batchSize = 10;
+
+  for (let i = 0; i < dates.length; i += batchSize) {
+    const batch = dates.slice(i, i + batchSize);
+    const results = await Promise.allSettled(
+      batch.map(date => loadR2JSON(r2, `${prefix}/${date}.json`))
+    );
+    for (const result of results) {
+      if (result.status === 'fulfilled' && result.value) {
+        files.push(result.value);
+      }
+    }
+  }
+
+  return files;
+}
+
 async function loadR2JSON(r2, key) {
   try {
     const obj = await r2.get(key);
@@ -682,4 +810,4 @@ export async function getStorageReport(env) {
   };
 }
 
-export { LIFECYCLE_CONFIG, getISOWeekKey, parseISOWeek, groupByWeek };
+export { LIFECYCLE_CONFIG, getISOWeekKey, parseISOWeek, groupByWeek, mergeGSCRollupMetrics, aggregateGSCMetrics };

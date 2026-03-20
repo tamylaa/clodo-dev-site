@@ -1,0 +1,40 @@
+name: Marketing Worker CI
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - visibility-marketing/**
+  pull_request:
+    branches:
+      - main
+    paths:
+      - visibility-marketing/**
+  workflow_dispatch: {}
+
+jobs:
+  test:
+    name: Test Marketing Worker
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: visibility-marketing/packages/marketer
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: visibility-marketing/packages/marketer/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Security audit
+        run: npm audit --omit=dev --audit-level=high || true
+
+      - name: Run tests
+        run: npm run test

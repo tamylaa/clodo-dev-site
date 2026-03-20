@@ -23,6 +23,9 @@ import { detectContentDecay } from './content-decay-detector.mjs';
 import { detectQuickWins } from './quick-wins-engine.mjs';
 import { detectSearchAppearanceOpportunities } from './search-appearance-advisor.mjs';
 import { classifyBrandKeywords } from './brand-classifier.mjs';
+import { detectCrossSignals } from './cross-signal-detector.mjs';
+import { detectEmdRisk } from './emd-risk-detector.mjs';
+import { detectThinContentClusters } from './thin-content-detector.mjs';
 
 /**
  * @typedef {Object} InsightResult
@@ -56,13 +59,15 @@ export async function runInsightsEngine(consolidatedData, options = {}) {
   const { siteUrl = '', productName = 'Visibility Engine' } = options;
   const startMs = performance.now();
 
-  // ── Run all detectors in parallel (each is fail-safe) ─────────────
+  // ── Run all primary detectors in parallel (each is fail-safe) ─────
   const detectorPromises = [
     _safeRun('cannibalization', () => detectCannibalization(consolidatedData)),
     _safeRun('content-decay', () => detectContentDecay(consolidatedData)),
     _safeRun('quick-wins', () => detectQuickWins(consolidatedData)),
     _safeRun('search-appearance', () => detectSearchAppearanceOpportunities(consolidatedData, options)),
     _safeRun('brand-split', () => classifyBrandKeywords(consolidatedData, options)),
+    _safeRun('emd-risk', () => detectEmdRisk(consolidatedData, options)),
+    _safeRun('thin-content', () => detectThinContentClusters(consolidatedData, options)),
   ];
 
   const detectorResults = await Promise.all(detectorPromises);
@@ -76,6 +81,11 @@ export async function runInsightsEngine(consolidatedData, options = {}) {
     detectorStats[name] = { count: insights.length, error: error || null };
     allInsights = allInsights.concat(insights);
   }
+
+  // ── Run second-pass cross-signal detector (needs primary results) ─
+  const crossResult = await _safeRun('cross-signal', () => detectCrossSignals(allInsights, consolidatedData));
+  detectorStats['cross-signal'] = { count: crossResult.insights.length, error: crossResult.error || null };
+  allInsights = allInsights.concat(crossResult.insights);
 
   // ── Deduplicate by type+title ────────────────────────────────────
   const seen = new Set();
@@ -158,6 +168,12 @@ function _buildShareText(insight, siteUrl, productName) {
       return `✨ ${domain} is missing ${insight.data?.missingType || 'rich results'} in search — could boost CTR by ${insight.data?.ctrLift || '15-30'}%. Found via ${productName}.`;
     case 'brand-split':
       return `📊 ${insight.data?.nonBrandPct ? `${insight.data.nonBrandPct}%` : 'Most'} of ${domain}'s search traffic comes from non-brand queries. Here's the growth playbook.`;
+    case 'cross-signal':
+      return `🔗 Found ${insight.data?.pagesAffected || 'pages'} on ${domain} hit by BOTH traffic decay AND keyword cannibalization — internal competition is accelerating the decline. Diagnosed by ${productName}.`;
+    case 'emd-risk':
+      return `⚠️ ${domain} shows EMD over-optimization: domain keyword repeated in title + H1 + meta across ${insight.data?.flaggedCount || 'multiple'} pages. Diversify before Google's algorithm catches on.`;
+    case 'thin-content':
+      return `📄 Found ${insight.data?.totalThinPages || 'multiple'} thin pages on ${domain} with < 300 words. Google's Helpful Content system penalizes sites with high proportions of low-quality pages.`;
     default:
       return `🔎 New SEO insight discovered for ${domain}: ${insight.title}. Analyzed by ${productName}.`;
   }

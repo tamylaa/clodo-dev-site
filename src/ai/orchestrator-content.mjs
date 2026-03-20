@@ -213,10 +213,12 @@ export async function runPageSpeedAudit(ctx, consolidatedData, appendHistoryFn) 
     };
   }
 
-  // Always store the result, whether success or error
+  // Always store the result, whether success or error.
+  // Use CONSOLIDATED_DATA (7d) instead of CONTENT_AUDIT (3d) for PageSpeed
+  // to survive missed cron cycles without dashboard blanking.
   try {
     await ctx.kvPut('latest-pagespeed', JSON.stringify(result), {
-      expirationTtl: result.successfulPages > 0 ? TTL.CONTENT_AUDIT : TTL.CONTENT_AUDIT_EMPTY
+      expirationTtl: result.successfulPages > 0 ? TTL.CONSOLIDATED_DATA : TTL.CONTENT_AUDIT_EMPTY
     });
   } catch (kvErr) {
     console.error('[Orchestrator] PageSpeed KV write failed:', kvErr.message);
@@ -237,6 +239,7 @@ export async function runPageSpeedAudit(ctx, consolidatedData, appendHistoryFn) 
 /**
  * Run backlink/authority analysis.
  * Uses Ahrefs/Moz if configured, otherwise estimates from GSC data.
+ * Also detects backlink changes (gained/lost domains) for the virtuous cycle.
  */
 export async function runBacklinkAnalysis(ctx, consolidatedData) {
   try {
@@ -244,6 +247,37 @@ export async function runBacklinkAnalysis(ctx, consolidatedData) {
     const result = await analyzeBacklinks(consolidatedData, ctx.env);
 
     if (result && !result.error) {
+      // ── Detect gained/lost referring domains ──────────────────────
+      try {
+        const prev = await ctx.kvGet('latest-backlinks', 'json');
+        if (prev && !prev.error) {
+          const changes = _detectBacklinkChanges(prev, result);
+          if (changes.gained.length > 0 || changes.lost.length > 0) {
+            result.changes = changes;
+            console.log(`[Orchestrator] Backlink changes: +${changes.gained.length} gained, -${changes.lost.length} lost`);
+
+            // Emit backlink.changed to marketing worker (non-blocking)
+            try {
+              const { _emitMarketingEvent } = await import('../workers/affiliate-handler.mjs');
+              if (changes.gained.length > 0) {
+                _emitMarketingEvent(ctx.env, 'backlink.added', {
+                  userId: ctx.tenant?.siteId || 'platform',
+                  domains: changes.gained.slice(0, 10),
+                  count: changes.gained.length,
+                }).catch(() => {}); /* silent */
+              }
+              if (changes.lost.length > 0) {
+                _emitMarketingEvent(ctx.env, 'backlink.lost', {
+                  userId: ctx.tenant?.siteId || 'platform',
+                  domains: changes.lost.slice(0, 10),
+                  count: changes.lost.length,
+                }).catch(() => {}); /* silent */
+              }
+            } catch { /* marketing event non-critical */ }
+          }
+        }
+      } catch { /* change detection non-critical */ }
+
       // Store latest backlinks
       await ctx.kvPut('latest-backlinks', JSON.stringify(result), {
         expirationTtl: TTL.AI_FORECAST
@@ -260,6 +294,40 @@ export async function runBacklinkAnalysis(ctx, consolidatedData) {
     console.warn('[Orchestrator] Backlink analysis failed:', error.message);
     return null;
   }
+}
+
+/**
+ * Compare previous and current backlink results to detect gained/lost referring domains.
+ * @param {Object} prev - Previous backlink result
+ * @param {Object} current - Current backlink result
+ * @returns {{ gained: string[], lost: string[] }}
+ */
+function _detectBacklinkChanges(prev, current) {
+  const extractDomains = (result) => {
+    const domains = new Set();
+    // Handle different backlink report formats
+    const links = result.backlinks || result.referringDomainsList || [];
+    for (const bl of links) {
+      const d = bl.sourceDomain || bl.domain || bl.referringDomain;
+      if (d) domains.add(d.replace(/^www\./, '').toLowerCase());
+    }
+    // Also count from topReferringSites if available
+    if (result.topReferringSites) {
+      for (const site of result.topReferringSites) {
+        const d = site.domain || site.site;
+        if (d) domains.add(d.replace(/^www\./, '').toLowerCase());
+      }
+    }
+    return domains;
+  };
+
+  const prevDomains = extractDomains(prev);
+  const currentDomains = extractDomains(current);
+
+  const gained = [...currentDomains].filter(d => !prevDomains.has(d));
+  const lost = [...prevDomains].filter(d => !currentDomains.has(d));
+
+  return { gained, lost };
 }
 
 /**

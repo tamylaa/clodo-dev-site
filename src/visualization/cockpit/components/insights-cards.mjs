@@ -70,6 +70,9 @@ export function buildInsightsSummaryCard(engineOutput) {
     'search-appearance': '✨ Search Appearance',
     'brand-analysis': '🏷️ Brand Analysis',
     'link-prospect': '🔗 Link Prospects',
+    'cross-signal': '🔗 Decay + Cannibalization',
+    'emd-risk': '⚠️ EMD Over-Optimization',
+    'thin-content': '📄 Thin Content Clusters',
   };
 
   const high = insights.filter(i => i.severity === 'critical' || i.severity === 'high').length;
@@ -198,7 +201,11 @@ export function buildContentDecayCard(insights) {
               <span class="insight-severity">${esc(d.declinePercent ? (d.declinePercent * 100).toFixed(0) + '% decline' : i.severity)}</span>
             </div>
             <div class="insight-description">${esc(i.description)}</div>
-            ${d.cause ? `<div class="insight-cause"><strong>Cause:</strong> ${esc(d.cause === 'ranking drop' ? 'Position is dropping' : 'CTR is declining')}</div>` : ''}
+            ${d.cause ? `<div class="insight-cause"><strong>Cause:</strong> ${esc(
+              d.cause === 'ranking drop' ? 'Position is dropping'
+              : d.cause === 'content staleness' ? 'Content losing relevance (staleness)'
+              : 'CTR is declining'
+            )}</div>` : ''}
             <div class="insight-action">${esc(i.suggestedAction)}</div>
           </div>`;
         }).join('')}
@@ -374,6 +381,164 @@ export function buildLinkProspectsCard(prospectData) {
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
         <span>These prospects were identified from your SERP competitors. They rank for the same keywords and are likely to link to complementary content. Start with the #1 prospect using the suggested outreach angle.</span>
+      </div>
+    </div>
+  </details>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Cross-Signal Card (Decay + Cannibalization)
+// ═══════════════════════════════════════════════════════════════════
+
+/**
+ * @param {import('../../insights/insights-engine.mjs').InsightResult[]} insights
+ */
+export function buildCrossSignalCard(insights) {
+  const items = (insights || []).filter(i => i.type === 'cross-signal');
+  if (items.length === 0) return '';
+
+  const critical = items.filter(i => i.severity === 'critical' || i.severity === 'high');
+  const totalLoss = items.reduce((s, i) => s + (i.projectedImpact || 0), 0);
+
+  return `<details class="explore-card"${critical.length > 0 ? ' open' : ''}>
+    <summary class="ec-summary">
+      <span class="ec-icon">🔗</span>
+      <div class="ec-info">
+        <span class="ec-title">Decay + Cannibalization</span>
+        <span class="ec-hook">${items.length} ${items.length === 1 ? 'page' : 'pages'} affected${totalLoss > 0 ? ' · ~' + totalLoss + ' monthly clicks at risk' : ''}</span>
+      </div>
+      <span class="ec-chevron">▸</span>
+    </summary>
+    <div class="ec-body">
+      <div class="insights-list">
+        ${items.map(i => {
+          const d = i.data || {};
+          return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
+            <div class="insight-header">
+              <span>${SEV[i.severity]?.icon || ''} <strong>${esc(i.title)}</strong></span>
+              <span class="insight-severity">${esc(i.severity)}</span>
+            </div>
+            <div class="insight-description">${esc(i.description)}</div>
+            ${d.competingPage ? `<div class="insight-cause"><strong>Competing with:</strong> ${esc(d.competingPage)}</div>` : ''}
+            <div class="insight-action">${esc(i.suggestedAction)}</div>
+          </div>`;
+        }).join('')}
+      </div>
+      <div class="ec-so-what">
+        <span class="ec-sw-icon">💡</span>
+        <span>When a page is both losing traffic AND competing with another page for the same keyword, internal competition is likely accelerating the decline. Consolidating competing pages resolves both issues at once.</span>
+      </div>
+    </div>
+  </details>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// EMD Over-Optimization Risk Card
+// ═══════════════════════════════════════════════════════════════════
+
+/**
+ * @param {import('../../insights/insights-engine.mjs').InsightResult[]} insights
+ */
+export function buildEmdRiskCard(insights) {
+  const items = (insights || []).filter(i => i.type === 'emd-risk');
+  if (items.length === 0) return '';
+
+  const siteWide = items.find(i => i.data?.overOptPct);
+  const pageItems = items.filter(i => i.data?.url);
+
+  return `<details class="explore-card">
+    <summary class="ec-summary">
+      <span class="ec-icon">⚠️</span>
+      <div class="ec-info">
+        <span class="ec-title">EMD Over-Optimization Risk</span>
+        <span class="ec-hook">${items.length} ${items.length === 1 ? 'issue' : 'issues'}${siteWide ? ' · site-wide pattern' : ''}</span>
+      </div>
+      <span class="ec-chevron">▸</span>
+    </summary>
+    <div class="ec-body">
+      ${siteWide ? `<div class="emd-site-summary">
+        <div class="emd-pct-bar">
+          <div class="emd-pct-fill" style="width: ${Math.min(100, siteWide.data.overOptPct)}%; background: ${SEV[siteWide.severity]?.color || '#eab308'}"></div>
+          <span class="emd-pct-label">${siteWide.data.overOptPct}% of pages over-optimized</span>
+        </div>
+        <div class="emd-tokens">Domain keywords: ${(siteWide.data.domainTokens || []).map(t => '<span class="kw-chip">' + esc(t) + '</span>').join(' ')}</div>
+      </div>` : ''}
+      <div class="insights-list">
+        ${pageItems.slice(0, 5).map(i => {
+          const d = i.data || {};
+          return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
+            <div class="insight-header">
+              <span>${SEV[i.severity]?.icon || ''} <strong>${esc(d.url || i.title)}</strong></span>
+              ${d.isThin ? '<span class="ip-badge loser">Thin content</span>' : ''}
+            </div>
+            <div class="insight-description">${esc(i.description)}</div>
+            ${d.title ? `<div class="insight-cause"><strong>Title:</strong> ${esc(d.title)}</div>` : ''}
+            ${d.h1 ? `<div class="insight-cause"><strong>H1:</strong> ${esc(d.h1)}</div>` : ''}
+            <div class="insight-action">${esc(i.suggestedAction)}</div>
+          </div>`;
+        }).join('')}
+      </div>
+      <div class="ec-so-what">
+        <span class="ec-sw-icon">💡</span>
+        <span>Repeating domain keywords across title, H1, and meta description signals over-optimization. Diversify with synonyms, user-focused language, and natural variations to avoid Google's EMD penalty.</span>
+      </div>
+    </div>
+  </details>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Thin Content Clusters Card
+// ═══════════════════════════════════════════════════════════════════
+
+/**
+ * @param {import('../../insights/insights-engine.mjs').InsightResult[]} insights
+ */
+export function buildThinContentCard(insights) {
+  const items = (insights || []).filter(i => i.type === 'thin-content');
+  if (items.length === 0) return '';
+
+  const summary = items.find(i => i.data?.clusterCount || i.data?.totalThinPages);
+  const clusterItems = items.filter(i => i.data?.pattern);
+
+  return `<details class="explore-card"${items.some(i => i.severity === 'critical') ? ' open' : ''}>
+    <summary class="ec-summary">
+      <span class="ec-icon">📄</span>
+      <div class="ec-info">
+        <span class="ec-title">Thin Content Clusters</span>
+        <span class="ec-hook">${summary?.data?.totalThinPages || items.length} thin ${(summary?.data?.totalThinPages || items.length) === 1 ? 'page' : 'pages'}${summary?.data?.clusterCount ? ' across ' + summary.data.clusterCount + ' URL patterns' : ''}</span>
+      </div>
+      <span class="ec-chevron">▸</span>
+    </summary>
+    <div class="ec-body">
+      ${summary?.data?.sitePct ? `<div class="thin-site-summary">
+        <div class="emd-pct-bar">
+          <div class="emd-pct-fill" style="width: ${Math.min(100, summary.data.sitePct)}%; background: ${SEV[summary.severity]?.color || '#eab308'}"></div>
+          <span class="emd-pct-label">${summary.data.sitePct}% of pages are thin (< 300 words)</span>
+        </div>
+      </div>` : ''}
+      <div class="insights-list">
+        ${clusterItems.slice(0, 3).map(i => {
+          const d = i.data || {};
+          return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
+            <div class="insight-header">
+              <span>${SEV[i.severity]?.icon || ''} <strong>Pattern: ${esc(d.pattern || '?')}</strong></span>
+              <span class="insight-severity">${d.pageCount || 0} pages · avg ${d.avgWordCount || 0} words</span>
+            </div>
+            <div class="insight-description">${esc(i.description)}</div>
+            ${d.pages?.length ? `<div class="insight-pages">
+              ${d.pages.slice(0, 3).map(p => `<div class="insight-page-row">
+                <span class="ip-url">${esc(p.url || '')}</span>
+                <span class="ip-stat">${p.wordCount || 0} words</span>
+              </div>`).join('')}
+            </div>` : ''}
+            <div class="insight-action">${esc(i.suggestedAction)}</div>
+          </div>`;
+        }).join('')}
+        ${items.filter(i => !i.data?.pattern && !i.data?.clusterCount).slice(0, 2).map(i => renderInsightRow(i)).join('')}
+      </div>
+      <div class="ec-so-what">
+        <span class="ec-sw-icon">💡</span>
+        <span>Google's Helpful Content system evaluates site-wide quality. A high proportion of thin, templated pages suppresses rankings for ALL content — not just the thin pages. Consolidate or expand these pages.</span>
       </div>
     </div>
   </details>`;

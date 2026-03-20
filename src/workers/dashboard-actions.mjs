@@ -15,6 +15,7 @@ import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
 import { ACTION_ROUTES } from '../config/api-constants.mjs';
 import { extractShopifyPlanContext, SHOPIFY_PLAN_LIMITS } from './shopify-plan-context.mjs';
 import { jsonResp as _sharedJsonResp } from '../utils/api-envelope.mjs';
+import { recordPipelineRun, extractDataProof } from '../observability/execution-tracker.mjs';
 
 const _BRAND_HOST = new URL(PLATFORM_DEFAULTS.siteUrl).hostname;
 
@@ -626,6 +627,7 @@ export async function handleDashboardActions(request, env, ctx) {
 
     // POST /dashboard/trigger-analysis — trigger a full analytics cycle
     if (path === '/dashboard/trigger-analysis') {
+      const taStart = Date.now();
       try {
         const orchestrator = createAnalyticsOrchestrator(env);
         const configManager = createAnalyticsConfigManager(env);
@@ -636,6 +638,14 @@ export async function handleDashboardActions(request, env, ctx) {
         };
 
         const result = await orchestrator.executeWorkflow('quick-analysis', workflowParams);
+
+        // Record execution with data proof
+        const taProof = extractDataProof(result);
+        await recordPipelineRun(env.KV_ANALYTICS, {
+          source: 'dashboard', workflow: 'quick-analysis',
+          durationMs: Date.now() - taStart, success: true,
+          details: { hasData: !!result.consolidate, hasRecommendations: !!result.analyze, dataProof: taProof },
+        });
 
         // Auto-crawl content if no content audit exists yet (runs in background, non-blocking)
         let contentAuditRan = false;
@@ -675,6 +685,10 @@ export async function handleDashboardActions(request, env, ctx) {
         }), { headers: { 'Content-Type': 'application/json' } });
       } catch (error) {
         console.error('[DashboardTrigger] Error:', error);
+        await recordPipelineRun(env.KV_ANALYTICS, {
+          source: 'dashboard', workflow: 'quick-analysis',
+          durationMs: Date.now() - taStart, success: false, error: error.message,
+        });
         return new Response(JSON.stringify({
           success: false,
           error: 'Analysis trigger failed'
@@ -687,6 +701,7 @@ export async function handleDashboardActions(request, env, ctx) {
     // Phase 2 (background):   AI analysis via ctx.waitUntil() → best-effort
     // If Phase 2 gets killed, worst case: old recommendations stay. Data is fresh.
     if (path === '/dashboard/trigger-refresh') {
+      const trStart = Date.now();
       try {
         const orchestrator = createAnalyticsOrchestrator(env);
         const configManager = createAnalyticsConfigManager(env);
@@ -699,14 +714,39 @@ export async function handleDashboardActions(request, env, ctx) {
         // Phase 1: Extract + consolidate (synchronous, fast)
         const result = await orchestrator.executeWorkflow('refresh-only', workflowParams);
 
+        // Record Phase 1 execution with data proof
+        const trProof = extractDataProof(result);
+        await recordPipelineRun(env.KV_ANALYTICS, {
+          source: 'dashboard', workflow: 'refresh-only',
+          durationMs: Date.now() - trStart, success: !result.extractionError,
+          error: result.extractionError || null,
+          details: { phase: 'sync', dataProof: trProof },
+        });
+
         // Phase 2: AI analysis in background (best-effort)
         // Uses already-consolidated data from KV, so no dependency on Phase 1 result object.
         if (ctx && ctx.waitUntil) {
           const bgOrchestrator = createAnalyticsOrchestrator(env);
+          const bgStart = Date.now();
           ctx.waitUntil(
             bgOrchestrator.executeWorkflow('analysis-only', workflowParams)
-              .then(r => console.log('[DashboardRefresh] ✓ Background AI analysis complete', r.analyze ? 'with recs' : 'no recs'))
-              .catch(err => console.error('[DashboardRefresh] Background AI analysis failed (non-fatal):', err.message))
+              .then(async (r) => {
+                console.log('[DashboardRefresh] ✓ Background AI analysis complete', r.analyze ? 'with recs' : 'no recs');
+                const bgProof = extractDataProof(r);
+                await recordPipelineRun(env.KV_ANALYTICS, {
+                  source: 'dashboard', workflow: 'analysis-only',
+                  durationMs: Date.now() - bgStart, success: true,
+                  details: { phase: 'background', hasRecommendations: !!r.analyze, dataProof: bgProof },
+                });
+              })
+              .catch(async (err) => {
+                console.error('[DashboardRefresh] Background AI analysis failed (non-fatal):', err.message);
+                await recordPipelineRun(env.KV_ANALYTICS, {
+                  source: 'dashboard', workflow: 'analysis-only',
+                  durationMs: Date.now() - bgStart, success: false,
+                  error: err.message, details: { phase: 'background' },
+                });
+              })
           );
         }
 
@@ -721,6 +761,10 @@ export async function handleDashboardActions(request, env, ctx) {
         }), { headers: { 'Content-Type': 'application/json' } });
       } catch (error) {
         console.error('[DashboardRefresh] Error:', error);
+        await recordPipelineRun(env.KV_ANALYTICS, {
+          source: 'dashboard', workflow: 'refresh-only',
+          durationMs: Date.now() - trStart, success: false, error: error.message,
+        });
         return new Response(JSON.stringify({
           success: false,
           error: 'Data refresh failed'

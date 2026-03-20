@@ -1023,6 +1023,41 @@ export function getViewsCSS() {
   margin-bottom: var(--space-xs);
 }
 
+/* Section jump-link navigation ribbon */
+.explore-section-nav {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding: 6px 0;
+  margin-bottom: var(--space-md);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--bg-body);
+  border-bottom: 1px solid var(--border);
+}
+.esn-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  text-decoration: none;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  transition: background 0.15s, color 0.15s;
+  white-space: nowrap;
+}
+.esn-link:hover, .esn-link:focus-visible {
+  background: var(--accent-bg);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.esn-icon { font-size: 0.85rem; }
+.esn-label { font-weight: 500; }
+
 /* Action context */
 .action-context-box {
   padding: var(--space-md);

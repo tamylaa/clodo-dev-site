@@ -113,6 +113,22 @@ export const PLATFORM_EVENTS = Object.freeze({
   // ── Marketing Worker events (defined by visibility-marketing) ──
   INSIGHT_GENERATED:        'insight.generated',
   TRIAL_EXPIRING:           'trial.expiring',
+
+  // ── Free Audit Funnel ──
+  AUDIT_COMPLETED:          'audit.completed',
+  LEAD_CAPTURED:            'lead.captured',
+  TRIAL_INVITED:            'trial.invited',
+  AUDIT_RERUN:              'audit.rerun',
+
+  // ── Outbound Campaign System ──
+  OUTBOUND_PROSPECT_DISCOVERED: 'outbound.prospect_discovered',
+  OUTBOUND_PROSPECT_ENRICHED:   'outbound.prospect_enriched',
+  OUTBOUND_EMAIL_SENT:          'outbound.email_sent',
+  OUTBOUND_EMAIL_OPENED:        'outbound.email_opened',
+  OUTBOUND_EMAIL_CLICKED:       'outbound.email_clicked',
+  OUTBOUND_EMAIL_REPLIED:       'outbound.email_replied',
+  OUTBOUND_EMAIL_BOUNCED:       'outbound.email_bounced',
+  OUTBOUND_UNSUBSCRIBED:        'outbound.unsubscribed',
 });
 
 // ── PLG Stage Mapping ─────────────────────────────────────────────────
@@ -133,9 +149,25 @@ const PLG_STAGE_MAP = Object.freeze({
   [PLATFORM_EVENTS.AFFILIATE_CONVERSION]:  'conversion',
   [PLATFORM_EVENTS.SHARE_CONVERTED]:       'conversion',
   [PLATFORM_EVENTS.PLAN_UPGRADED]:         'expansion',
+  [PLATFORM_EVENTS.INSIGHT_GENERATED]:     'engagement',
+  [PLATFORM_EVENTS.TRIAL_EXPIRING]:        'retention',
   [PLATFORM_EVENTS.USER_MILESTONE]:        'retention',
   [PLATFORM_EVENTS.USER_CHURNED]:          'churn',
   [PLATFORM_EVENTS.APP_UNINSTALLED]:       'churn',
+  [PLATFORM_EVENTS.AUDIT_COMPLETED]:       'acquisition',
+  [PLATFORM_EVENTS.LEAD_CAPTURED]:         'acquisition',
+  [PLATFORM_EVENTS.TRIAL_INVITED]:         'activation',
+  [PLATFORM_EVENTS.AUDIT_RERUN]:           'engagement',
+
+  // Outbound campaign stages
+  [PLATFORM_EVENTS.OUTBOUND_PROSPECT_DISCOVERED]: 'acquisition',
+  [PLATFORM_EVENTS.OUTBOUND_PROSPECT_ENRICHED]:   'acquisition',
+  [PLATFORM_EVENTS.OUTBOUND_EMAIL_SENT]:          'outreach',
+  [PLATFORM_EVENTS.OUTBOUND_EMAIL_OPENED]:        'engagement',
+  [PLATFORM_EVENTS.OUTBOUND_EMAIL_CLICKED]:       'intent',
+  [PLATFORM_EVENTS.OUTBOUND_EMAIL_REPLIED]:       'intent',
+  [PLATFORM_EVENTS.OUTBOUND_EMAIL_BOUNCED]:       'lifecycle',
+  [PLATFORM_EVENTS.OUTBOUND_UNSUBSCRIBED]:        'lifecycle',
 });
 
 // ── PQL Score Weights ─────────────────────────────────────────────────
@@ -155,9 +187,25 @@ const PQL_WEIGHTS = Object.freeze({
   [PLATFORM_EVENTS.SHARE_CONVERTED]:       40,
   [PLATFORM_EVENTS.PLAN_UPGRADED]:         30,
   [PLATFORM_EVENTS.USER_MILESTONE]:         5,
+  [PLATFORM_EVENTS.INSIGHT_GENERATED]:      8,
+  [PLATFORM_EVENTS.TRIAL_EXPIRING]:         0,  // lifecycle signal, not engagement
   [PLATFORM_EVENTS.USER_CONVERTED]:       100,  // max signal
   [PLATFORM_EVENTS.USER_CHURNED]:         -50,
   [PLATFORM_EVENTS.APP_UNINSTALLED]:      -30,
+  [PLATFORM_EVENTS.AUDIT_COMPLETED]:        5,   // first touch — low but meaningful
+  [PLATFORM_EVENTS.LEAD_CAPTURED]:         15,   // email captured — warm signal
+  [PLATFORM_EVENTS.TRIAL_INVITED]:          0,   // system action, not user engagement
+  [PLATFORM_EVENTS.AUDIT_RERUN]:            8,   // re-engagement signal
+
+  // Outbound campaign weights
+  [PLATFORM_EVENTS.OUTBOUND_PROSPECT_DISCOVERED]: 0,  // system action, no engagement yet
+  [PLATFORM_EVENTS.OUTBOUND_PROSPECT_ENRICHED]:   0,  // system action
+  [PLATFORM_EVENTS.OUTBOUND_EMAIL_SENT]:           0,  // system action
+  [PLATFORM_EVENTS.OUTBOUND_EMAIL_OPENED]:         3,  // passive engagement signal
+  [PLATFORM_EVENTS.OUTBOUND_EMAIL_CLICKED]:       10,  // active intent signal
+  [PLATFORM_EVENTS.OUTBOUND_EMAIL_REPLIED]:       25,  // high intent — warm lead
+  [PLATFORM_EVENTS.OUTBOUND_EMAIL_BOUNCED]:       -5,  // cleanup — reduce score
+  [PLATFORM_EVENTS.OUTBOUND_UNSUBSCRIBED]:       -10,  // opt-out — strong negative signal
 });
 
 /** PQL thresholds for lead segmentation. */

@@ -145,24 +145,25 @@ function extractGSCSummary(gsc) {
     ? gsc.queries.sort((a, b) => b.impressions - a.impressions).slice(0, 10).map(q => q.query)
     : [];
 
-  // Weighted CTR = totalClicks / totalImpressions (not arithmetic mean of per-row CTRs)
-  const totalClicksForCTR = hasQueries ? gsc.queries.reduce((sum, q) => sum + (q.clicks || 0), 0) : 0;
-  const totalImpressionsForCTR = hasQueries ? gsc.queries.reduce((sum, q) => sum + (q.impressions || 0), 0) : 0;
-  const avgCTR = totalImpressionsForCTR > 0 ? totalClicksForCTR / totalImpressionsForCTR : 0;
-  // Weighted position by impressions (high-impression queries matter more)
-  const avgPosition = hasQueries && totalImpressionsForCTR > 0
-    ? gsc.queries.reduce((sum, q) => sum + q.position * (q.impressions || 0), 0) / totalImpressionsForCTR : 0;
-
-  // CRITICAL: Use dailyTotals for click/impression totals.
+  // CRITICAL: Use dailyTotals for click/impression totals AND avgCTR.
   // dailyTotals are per-day records (date-keyed) that accumulate correctly across
-  // delta merges. Query aggregates cover only the extraction window and get corrupted
-  // when a 1-day delta overwrites multi-month historical data.
+  // delta merges. Query-level clicks are anonymized by Google (often 0) and query
+  // aggregates cover only the extraction window, getting corrupted when a 1-day
+  // delta overwrites multi-month historical data.
   const totalClicks = hasDailyTotals
     ? gsc.dailyTotals.reduce((sum, d) => sum + (d.clicks || 0), 0)
-    : hasQueries ? gsc.queries.reduce((sum, q) => sum + q.clicks, 0) : 0;
+    : hasQueries ? gsc.queries.reduce((sum, q) => sum + (q.clicks || 0), 0) : 0;
   const totalImpressions = hasDailyTotals
     ? gsc.dailyTotals.reduce((sum, d) => sum + (d.impressions || 0), 0)
-    : hasQueries ? gsc.queries.reduce((sum, q) => sum + q.impressions, 0) : 0;
+    : hasQueries ? gsc.queries.reduce((sum, q) => sum + (q.impressions || 0), 0) : 0;
+
+  // Weighted CTR from authoritative dailyTotals (not anonymized per-query clicks)
+  const avgCTR = totalImpressions > 0 ? totalClicks / totalImpressions : 0;
+
+  // Weighted position by impressions (high-impression queries matter more)
+  const totalImpressionsForPos = hasQueries ? gsc.queries.reduce((sum, q) => sum + (q.impressions || 0), 0) : 0;
+  const avgPosition = hasQueries && totalImpressionsForPos > 0
+    ? gsc.queries.reduce((sum, q) => sum + q.position * (q.impressions || 0), 0) / totalImpressionsForPos : 0;
 
   const lowPerformingPages = (gsc.pages || [])
     .filter(p => p.ctr < 0.02 && p.impressions > 50)
