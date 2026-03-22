@@ -73,12 +73,12 @@ class SLICollector {
   /** Record a completed request. */
   recordRequest(durationMs, statusCode) {
     this.totalRequests++;
-    if (statusCode >= 500) this.errorRequests++;
-    else if (statusCode >= 400) this.clientErrors++;
+    if (statusCode >= 500) {this.errorRequests++;}
+    else if (statusCode >= 400) {this.clientErrors++;}
 
     this._latencies[this._latencyIdx] = durationMs;
     this._latencyIdx = (this._latencyIdx + 1) % this.maxSamples;
-    if (this._latencyCount < this.maxSamples) this._latencyCount++;
+    if (this._latencyCount < this.maxSamples) {this._latencyCount++;}
   }
 
   /** Record a cache hit (KV, R2, or in-memory). */
@@ -92,7 +92,7 @@ class SLICollector {
       this._serviceLatencies[service] = [];
     }
     const arr = this._serviceLatencies[service];
-    if (arr.length >= 200) arr.shift(); // Cap per-service
+    if (arr.length >= 200) {arr.shift();} // Cap per-service
     arr.push(durationMs);
   }
 
@@ -100,7 +100,7 @@ class SLICollector {
 
   /** Get latency percentile (p50, p95, p99). */
   percentile(p) {
-    if (this._latencyCount === 0) return 0;
+    if (this._latencyCount === 0) {return 0;}
     const sorted = Array.from(this._latencies.subarray(0, this._latencyCount)).sort((a, b) => a - b);
     const idx = Math.min(Math.floor(sorted.length * (p / 100)), sorted.length - 1);
     return sorted[idx];
@@ -174,7 +174,7 @@ function roundPct(v) {
 }
 
 function percentileOf(arr, p) {
-  if (arr.length === 0) return 0;
+  if (arr.length === 0) {return 0;}
   const sorted = [...arr].sort((a, b) => a - b);
   const idx = Math.min(Math.floor(sorted.length * (p / 100)), sorted.length - 1);
   return sorted[idx];
@@ -265,8 +265,8 @@ function sloSeverity(slo, actual) {
   const ratio = slo.compare === 'lt'
     ? actual / slo.target
     : slo.target / actual;
-  if (ratio > 2) return 'critical';
-  if (ratio > 1.5) return 'high';
+  if (ratio > 2) {return 'critical';}
+  if (ratio > 1.5) {return 'high';}
   return 'warning';
 }
 
@@ -282,7 +282,7 @@ function sloSeverity(slo, actual) {
  */
 export async function sendAlert(violations, env, { source = 'visibility-analytics' } = {}) {
   const url = env.ALERT_WEBHOOK_URL;
-  if (!url || violations.length === 0) return;
+  if (!url || violations.length === 0) {return;}
 
   const text = violations.map(v =>
     `⚠️ *${v.name}* — ${v.actual} (target: ${v.target}) [${v.severity}]`

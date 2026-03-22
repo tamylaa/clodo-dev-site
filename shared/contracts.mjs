@@ -20,10 +20,10 @@
  * but the plan ID strings are the single shared vocabulary.
  */
 export const PLAN_IDS = Object.freeze({
-  FREE:    'free',     // Direct channel only (Explorer tier)
+  FREE: 'free',     // Direct channel only (Explorer tier)
   STARTER: 'starter',
-  GROWTH:  'growth',
-  PRO:     'pro',
+  GROWTH: 'growth',
+  PRO: 'pro',
 });
 
 /** Set of valid Shopify plan IDs (no free tier on Shopify channel). */
@@ -42,11 +42,11 @@ export const ALL_PLAN_ID_SET = new Set([PLAN_IDS.FREE, PLAN_IDS.STARTER, PLAN_ID
  */
 export const SB_HEADERS = Object.freeze({
   /** Merchant's subscription plan ID: 'starter' | 'growth' | 'pro' */
-  SHOP_PLAN:   'X-Shop-Plan',
+  SHOP_PLAN: 'X-Shop-Plan',
   /** Merchant's shop domain: 'mystore.myshopify.com' */
   SHOP_DOMAIN: 'X-Shop-Domain',
   /** Source worker identifier (set automatically by Cloudflare) */
-  CF_WORKER:   'cf-worker',
+  CF_WORKER: 'cf-worker',
 });
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -59,29 +59,29 @@ export const SB_HEADERS = Object.freeze({
  */
 export const ANALYTICS_PATHS = Object.freeze({
   // ── Core analysis ──
-  ANALYZE:             '/api/analytics/analyze',
-  TEMPLATES:           '/api/analytics/templates',
+  ANALYZE: '/api/analytics/analyze',
+  TEMPLATES: '/api/analytics/templates',
 
   // ── Platform events ──
-  EVENTS:              '/platform/events',
+  EVENTS: '/platform/events',
 
   // ── Notifications ──
-  NOTIFICATIONS_SEND:  '/api/notifications/send',
+  NOTIFICATIONS_SEND: '/api/notifications/send',
 
   // ── Dashboard proxies ──
-  CRAWL_CONTENT:       '/dashboard/crawl-content',
-  PAGESPEED_HISTORY:   '/dashboard/pagespeed-history',
-  PAGESPEED_TEST:      '/dashboard/pagespeed-test',
+  CRAWL_CONTENT: '/dashboard/crawl-content',
+  PAGESPEED_HISTORY: '/dashboard/pagespeed-history',
+  PAGESPEED_TEST: '/dashboard/pagespeed-test',
 
   // ── AI ──
-  AI_STATUS:           '/api/ai/status',
-  AI_CHAT:             '/api/ai/chat',
-  AI_REWRITES:         '/api/ai/generate-rewrites',
-  AI_SCHEMA:           '/api/ai/generate-schema',
+  AI_STATUS: '/api/ai/status',
+  AI_CHAT: '/api/ai/chat',
+  AI_REWRITES: '/api/ai/generate-rewrites',
+  AI_SCHEMA: '/api/ai/generate-schema',
 
   // ── Actions ──
   /** Template: replace {action} and {recId} */
-  ACTION:              '/api/actions',
+  ACTION: '/api/actions',
 });
 
 /** Full service binding URL for a given path. */
@@ -103,38 +103,39 @@ export function internalUrl(path) {
  */
 export const SHARED_EVENTS = Object.freeze({
   // ── Lifecycle ──
-  APP_INSTALLED:       'user.app_installed',
-  APP_UNINSTALLED:     'user.app_uninstalled',
+  APP_INSTALLED: 'user.app_installed',
+  APP_UNINSTALLED: 'user.app_uninstalled',
 
   // ── Engagement ──
-  ANALYSIS_COMPLETED:  'analysis.completed',
-  FIRST_ANALYSIS:      'user.first_analysis',
-  CONTENT_AUDIT_RUN:   'content.audit_run',
-  AI_CHAT_USED:        'ai.chat_used',
-  PATTERN_DETECTED:    'pattern.detected',
-  BROKEN_LINK_FOUND:   'broken_link.found',
+  ANALYSIS_COMPLETED: 'analysis.completed',
+  FIRST_ANALYSIS: 'user.first_analysis',
+  CONTENT_AUDIT_RUN: 'content.audit_run',
+  AI_CHAT_USED: 'ai.chat_used',
+  PATTERN_DETECTED: 'pattern.detected',
+  BROKEN_LINK_FOUND: 'broken_link.found',
 
   // ── Conversion ──
-  PLAN_UPGRADED:       'plan.upgraded',
-  PLAN_DOWNGRADED:     'plan.downgraded',
+  PLAN_UPGRADED: 'plan.upgraded',
+  PLAN_DOWNGRADED: 'plan.downgraded',
 
   // ── Retention ──
-  FLOW_TRIGGERED:      'flow.triggered',
-  WEEKLY_DIGEST_SENT:  'digest.sent',
+  FLOW_TRIGGERED: 'flow.triggered',
+  WEEKLY_DIGEST_SENT: 'digest.sent',
 
   // ── Lifecycle (analytics-emitted) ──
-  INSIGHT_GENERATED:   'insight.generated',
-  TRIAL_EXPIRING:      'trial.expiring',
+  INSIGHT_GENERATED: 'insight.generated',
+  TRIAL_EXPIRING: 'trial.expiring',
 
   // ── Outbound Campaign System ──
   OUTBOUND_PROSPECT_DISCOVERED: 'outbound.prospect_discovered',
-  OUTBOUND_PROSPECT_ENRICHED:   'outbound.prospect_enriched',
-  OUTBOUND_EMAIL_SENT:          'outbound.email_sent',
-  OUTBOUND_EMAIL_OPENED:        'outbound.email_opened',
-  OUTBOUND_EMAIL_CLICKED:       'outbound.email_clicked',
-  OUTBOUND_EMAIL_REPLIED:       'outbound.email_replied',
-  OUTBOUND_EMAIL_BOUNCED:       'outbound.email_bounced',
-  OUTBOUND_UNSUBSCRIBED:        'outbound.unsubscribed',
+  OUTBOUND_PROSPECT_ENRICHED: 'outbound.prospect_enriched',
+  OUTBOUND_EMAIL_SENT: 'outbound.email_sent',
+  OUTBOUND_EMAIL_OPENED: 'outbound.email_opened',
+  OUTBOUND_EMAIL_CLICKED: 'outbound.email_clicked',
+  OUTBOUND_EMAIL_REPLIED: 'outbound.email_replied',
+  OUTBOUND_EMAIL_BOUNCED: 'outbound.email_bounced',
+  OUTBOUND_EMAIL_COMPLAINED: 'outbound.email_complained',
+  OUTBOUND_UNSUBSCRIBED: 'outbound.unsubscribed',
 });
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -185,13 +186,13 @@ export const SHOPIFY_RESOURCE_LIMITS = Object.freeze({
  */
 export const BRAND_IDENTITY = Object.freeze({
   /** The product name shown in UI headings, share text, and documentation. */
-  PRODUCT_NAME:    'Visibility Engine',
+  PRODUCT_NAME: 'Visibility Engine',
   /** The "from" name on transactional and marketing emails. */
   EMAIL_FROM_NAME: 'AXEO',
   /** Short platform identifier for headers, logs, webhooks. */
-  PLATFORM_TAG:    'visibility-analytics',
+  PLATFORM_TAG: 'visibility-analytics',
   /** Social handle for share/attribution text. */
-  SOCIAL_HANDLE:   '@AskClodo',
+  SOCIAL_HANDLE: '@AskClodo',
   /** Copyright holder shown in footers. */
-  COPYRIGHT:       'Clodo',
+  COPYRIGHT: 'Clodo',
 });

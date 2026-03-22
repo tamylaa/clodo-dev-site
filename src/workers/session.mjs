@@ -33,7 +33,7 @@ const REMEMBER_TTL = TTL.REMEMBER_ME; // 90 days
 export async function getSessionUser(request, env) {
   const cookieHeader = request.headers.get('Cookie') || '';
   const match = cookieHeader.match(new RegExp(`${COOKIE_NAME}=([^;\\s]+)`));
-  if (!match) return null;
+  if (!match) {return null;}
 
   const sessionId = match[1];
   const kv = env.KV_SESSIONS || env.KV_ANALYTICS;
@@ -43,8 +43,8 @@ export async function getSessionUser(request, env) {
     const data = await kv.get(`session:${sessionId}`, 'json');
     
     // Validate structure
-    if (!data || typeof data !== 'object') return null;
-    if (!data.email || typeof data.email !== 'string') return null;
+    if (!data || typeof data !== 'object') {return null;}
+    if (!data.email || typeof data.email !== 'string') {return null;}
     
     return { email: data.email, sessionId };
   } catch (err) {
@@ -177,7 +177,7 @@ export function createRememberCookie(email, request) {
 export function getRememberedEmail(request) {
   const cookieHeader = request.headers.get('Cookie') || '';
   const match = cookieHeader.match(new RegExp(`${REMEMBER_COOKIE}=([^;\\s]+)`));
-  if (!match) return null;
+  if (!match) {return null;}
 
   try {
     return atob(match[1]);

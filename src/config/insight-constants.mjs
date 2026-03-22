@@ -21,56 +21,62 @@ export const CTR_BENCHMARKS = Object.freeze({
 // Used to compute effort from issue complexity instead of hardcoding.
 export const EFFORT_BASELINES = Object.freeze({
   /** Title rewrite — straightforward text change */
-  titleRewrite:       5,
+  titleRewrite: 5,
   /** Meta description write/rewrite */
   descriptionRewrite: 5,
   /** JSON-LD schema addition (copy-paste ready markup) */
-  schemaAdd:          8,
+  schemaAdd: 8,
   /** Image alt-text fix (per image) */
-  imageAltFix:        2,
+  imageAltFix: 2,
   /** Content expansion writing (per 100 words) */
-  contentWriting:     15,
+  contentWriting: 15,
   /** Internal link addition (per link) */
-  internalLink:       3,
+  internalLink: 3,
   /** H1 / heading structure fix */
-  headingFix:         5,
+  headingFix: 5,
   /** Open Graph tag addition */
-  ogTagAdd:           5,
+  ogTagAdd: 5,
   /** CTA addition / improvement */
-  ctaAdd:             10,
+  ctaAdd: 10,
   /** Canonical tag addition */
-  canonicalAdd:       3,
+  canonicalAdd: 3,
   /** Viewport / mobile fix */
-  viewportFix:        3,
+  viewportFix: 3,
   /** External link addition */
-  externalLink:       3,
+  externalLink: 3,
   /** Content audit / page scan review */
-  pageReview:         10,
+  pageReview: 10,
   /** Intent mismatch — hero/CTA overhaul */
-  intentRewrite:      30,
+  intentRewrite: 30,
   /** Full page overhaul (multiple issues) */
-  fullOverhaul:       60,
+  fullOverhaul: 60,
   /** Investigation / analysis task */
-  investigation:      20,
+  investigation: 20,
+  /** URL re-indexing request */
+  reindexRequest: 5,
+  /** Migration redirect audit (per URL) */
+  redirectAudit: 5,
+  /** A/B test review and decision */
+  experimentReview: 10,
 });
 
 // ── Reversibility Labels ─────────────────────────────────────────────────
 // Context-aware labels — different task types have different risk profiles.
 export const REVERSIBILITY = Object.freeze({
   /** Title/desc changes — trivially undoable */
-  snippet:    '✓ Easily reversible — you can revert title or description changes anytime',
+  snippet: '✓ Easily reversible — you can revert title or description changes anytime',
   /** Schema/structured data — additive, no risk */
-  schema:     '✓ Additive change — adding schema never harms existing rankings',
+  schema: '✓ Additive change — adding schema never harms existing rankings',
   /** Content expansion — can be trimmed back */
-  content:    '✓ Reversible — expanded content can be trimmed or reverted via version control',
+  content: '✓ Reversible — expanded content can be trimmed or reverted via version control',
   /** Internal linking — additive */
-  linking:    '✓ Low risk — internal links are additive and easy to remove',
+  linking: '✓ Low risk — internal links are additive and easy to remove',
   /** Technical fixes (canonical, viewport) — may affect crawling */
-  technical:  '⚠ Mostly reversible — test with Google URL Inspection after changing',
+  technical: '⚠ Mostly reversible — test with Google URL Inspection after changing',
   /** Indexing changes — can affect visibility */
-  indexing:   '⚠ Partially reversible — re-indexing may take 1–2 weeks after changes',
+  indexing: '⚠ Partially reversible — re-indexing may take 1–2 weeks after changes',
   /** Generic fallback */
-  default:    '✓ Changes can be reverted if needed',
+  default: '✓ Changes can be reverted if needed',
 });
 
 // ── Confidence Computation ───────────────────────────────────────────────
@@ -104,45 +110,48 @@ export function computeConfidence(signals = {}) {
   // Base score by category (some insight types are inherently more certain)
   const categoryBase = {
     'page1-keywords': 70,     // We KNOW they rank page 1 with zero clicks — very clear signal
-    'ctr-crisis':     65,     // Clear CTR gap, but root cause less certain
+    'ctr-crisis': 65,     // Clear CTR gap, but root cause less certain
     'critical-pages': 55,     // Multi-signal aggregation — inherently noisier
     'striking-distance': 50,  // Position change is harder to guarantee
-    'declining':      45,     // Trend data can reverse
-    'schema':         75,     // Binary: has schema or doesn't — very clear
-    'images':         70,     // Binary: alt-text missing or not
-    'content-depth':  55,     // Word count is a rough proxy for quality
+    'declining': 45,     // Trend data can reverse
+    'schema': 75,     // Binary: has schema or doesn't — very clear
+    'images': 70,     // Binary: alt-text missing or not
+    'content-depth': 55,     // Word count is a rough proxy for quality
     'internal-linking': 60,   // Link count is measurable, impact less clear
-    'technical':      70,     // Technical issues are verifiable
+    'technical': 70,     // Technical issues are verifiable
     'intent-mismatch': 50,    // Intent classification is imprecise
-    'serp-features':  45,     // SERP feature data is sparse
-    'content-gaps':   40,     // Speculative — potential new content
+    'serp-features': 45,     // SERP feature data is sparse
+    'content-gaps': 40,     // Speculative — potential new content
     'cross-platform': 40,     // Platform comparison is directional
-    'indexing':       65,     // Indexing status is verifiable
-    'anomaly':        35,     // Anomalies need investigation, not action
-    default:          50,
+    'indexing': 65,     // Indexing status is verifiable
+    'disappearing': 60,     // Indexing + traffic signals are verifiable
+    'seo-experiment': 70,     // Statistical tests are quantifiable
+    'migration': 55,     // Aggregate metrics — directional
+    'anomaly': 35,     // Anomalies need investigation, not action
+    default: 50,
   };
 
   let score = categoryBase[category] ?? 50;
 
   // Impression volume boost — higher volume = more reliable signal
-  if (impressions >= 1000) score += 10;
-  else if (impressions >= 100) score += 5;
-  else if (impressions < 10) score -= 5;
+  if (impressions >= 1000) { score += 10; }
+  else if (impressions >= 100) { score += 5; }
+  else if (impressions < 10) { score -= 5; }
 
   // Content audit boost — having scan data makes diagnosis more precise
-  if (hasContentAudit) score += 8;
-  else if (scannedPages > 0) score += Math.min(5, scannedPages * 2);
+  if (hasContentAudit) { score += 8; }
+  else if (scannedPages > 0) { score += Math.min(5, scannedPages * 2); }
 
   // Keyword count boost — more keywords = broader evidence
-  if (keywordCount >= 10) score += 5;
-  else if (keywordCount >= 3) score += 2;
+  if (keywordCount >= 10) { score += 5; }
+  else if (keywordCount >= 3) { score += 2; }
 
   // Page count penalty — more pages = more generalised = less precise per-page
-  if (pageCount > 10) score -= 5;
+  if (pageCount > 10) { score -= 5; }
 
   // Stale data penalty
-  if (dataAgeDays > 30) score -= 10;
-  else if (dataAgeDays > 14) score -= 5;
+  if (dataAgeDays > 30) { score -= 10; }
+  else if (dataAgeDays > 14) { score -= 5; }
 
   // Clamp to [15, 95]
   score = Math.max(15, Math.min(95, Math.round(score)));
@@ -198,9 +207,9 @@ export function computePageEffort(opts = {}) {
   }
 
   // Granular counts
-  if (missingAltCount > 0) minutes += missingAltCount * EFFORT_BASELINES.imageAltFix;
-  if (wordGap > 0) minutes += Math.ceil(wordGap / 100) * EFFORT_BASELINES.contentWriting;
-  if (linksToAdd > 0) minutes += linksToAdd * EFFORT_BASELINES.internalLink;
+  if (missingAltCount > 0) { minutes += missingAltCount * EFFORT_BASELINES.imageAltFix; }
+  if (wordGap > 0) { minutes += Math.ceil(wordGap / 100) * EFFORT_BASELINES.contentWriting; }
+  if (linksToAdd > 0) { minutes += linksToAdd * EFFORT_BASELINES.internalLink; }
 
   // Fallback if no specific types given
   if (minutes === 0 && issueCount > 0) {
@@ -212,10 +221,10 @@ export function computePageEffort(opts = {}) {
 
   // Human label
   let label;
-  if (minutes <= 15) label = `~${minutes} min`;
-  else if (minutes <= 60) label = `~${Math.round(minutes / 5) * 5} min`;
-  else if (minutes <= 120) label = `~${(minutes / 60).toFixed(1)} hrs`;
-  else label = `~${Math.round(minutes / 60)} hrs`;
+  if (minutes <= 15) { label = `~${minutes} min`; }
+  else if (minutes <= 60) { label = `~${Math.round(minutes / 5) * 5} min`; }
+  else if (minutes <= 120) { label = `~${(minutes / 60).toFixed(1)} hrs`; }
+  else { label = `~${Math.round(minutes / 60)} hrs`; }
 
   return { minutes, label };
 }
@@ -228,10 +237,10 @@ export function computePageEffort(opts = {}) {
 export function computeInsightEffort(pageEfforts) {
   const total = pageEfforts.reduce((s, e) => s + (e.minutes || 0), 0);
   let label;
-  if (total <= 15) label = `~${total} min`;
-  else if (total <= 60) label = `~${Math.round(total / 5) * 5} min`;
-  else if (total <= 120) label = `~${(total / 60).toFixed(1)} hrs`;
-  else label = `~${Math.round(total / 60)} hrs`;
+  if (total <= 15) { label = `~${total} min`; }
+  else if (total <= 60) { label = `~${Math.round(total / 5) * 5} min`; }
+  else if (total <= 120) { label = `~${(total / 60).toFixed(1)} hrs`; }
+  else { label = `~${Math.round(total / 60)} hrs`; }
   return { minutes: total, label };
 }
 

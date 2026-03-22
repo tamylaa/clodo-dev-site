@@ -11,9 +11,9 @@ import { TTL } from '../config/ttl.mjs';
 
 /** Extract a plain string from an AI field that may be a nested object */
 function _rwStr(v) {
-  if (v == null) return '';
-  if (typeof v === 'string') return v;
-  if (typeof v === 'object') return v.suggested || v.rewrite || v.new || v.text || v.value || v.content || '';
+  if (v == null) {return '';}
+  if (typeof v === 'string') {return v;}
+  if (typeof v === 'object') {return v.suggested || v.rewrite || v.new || v.text || v.value || v.content || '';}
   return String(v);
 }
 
@@ -309,13 +309,13 @@ function _detectBacklinkChanges(prev, current) {
     const links = result.backlinks || result.referringDomainsList || [];
     for (const bl of links) {
       const d = bl.sourceDomain || bl.domain || bl.referringDomain;
-      if (d) domains.add(d.replace(/^www\./, '').toLowerCase());
+      if (d) {domains.add(d.replace(/^www\./, '').toLowerCase());}
     }
     // Also count from topReferringSites if available
     if (result.topReferringSites) {
       for (const site of result.topReferringSites) {
         const d = site.domain || site.site;
-        if (d) domains.add(d.replace(/^www\./, '').toLowerCase());
+        if (d) {domains.add(d.replace(/^www\./, '').toLowerCase());}
       }
     }
     return domains;

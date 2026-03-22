@@ -37,14 +37,14 @@ import { esc } from '../utils/escaping.mjs';
  * @returns {string} HTML string (empty if no actionable alerts)
  */
 export function renderAlertBanner(anomalyResults) {
-  if (!anomalyResults?.anomalies?.length) return '';
+  if (!anomalyResults?.anomalies?.length) {return '';}
 
   // Only surface critical or warning anomalies
   const actionable = anomalyResults.anomalies.filter(
     a => a.severity === 'critical' || a.severity === 'warning'
   );
 
-  if (actionable.length === 0) return '';
+  if (actionable.length === 0) {return '';}
 
   // Show only the single most critical anomaly
   const alert = actionable[0];
@@ -170,7 +170,7 @@ function _buildActionLink(anomaly) {
  */
 function _buildDiagnosisDetail(anomaly) {
   const causes = anomaly.context?.possibleCauses;
-  if (!causes || !Array.isArray(causes) || causes.length === 0) return '';
+  if (!causes || !Array.isArray(causes) || causes.length === 0) {return '';}
 
   const causeItems = causes.slice(0, 3).map(c => `<li>${esc(c)}</li>`).join('');
   return `
@@ -191,6 +191,6 @@ function _slugify(str) {
 
 /** Truncate a string */
 function _truncate(str, max) {
-  if (!str || str.length <= max) return str || '';
+  if (!str || str.length <= max) {return str || '';}
   return str.substring(0, max - 1) + '…';
 }

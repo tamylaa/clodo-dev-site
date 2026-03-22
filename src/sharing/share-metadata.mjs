@@ -32,17 +32,17 @@ export function buildShareMetadataMap(shares) {
   let activeShares = 0;
 
   for (const share of shares) {
-    if (!share || !share.scopes) continue;
+    if (!share || !share.scopes) {continue;}
 
     const isActive = share.status === SHARE_STATUS.ACTIVE;
-    if (isActive) activeShares++;
+    if (isActive) {activeShares++;}
     totalViews += share.accessCount || 0;
 
     // Extract task IDs from action:{taskId} sub-scopes
     for (const scope of share.scopes) {
-      if (!scope.startsWith('action:')) continue;
+      if (!scope.startsWith('action:')) {continue;}
       const taskId = scope.split(':')[1];
-      if (!taskId) continue;
+      if (!taskId) {continue;}
 
       if (!metadata[taskId]) {
         metadata[taskId] = {
@@ -95,13 +95,13 @@ export function buildShareMetadataMap(shares) {
  * @returns {{ shareCount: number, totalViews: number, hasCollaborator: boolean, lastSharedAt: number } | null}
  */
 export function getTaskShareStatus(shareMetadata, taskId) {
-  if (!shareMetadata || !taskId) return null;
+  if (!shareMetadata || !taskId) {return null;}
 
   // Check task-specific share
-  if (shareMetadata[taskId]) return shareMetadata[taskId];
+  if (shareMetadata[taskId]) {return shareMetadata[taskId];}
 
   // Check if all tasks are shared via top-level 'action' scope
-  if (shareMetadata._allTasks) return shareMetadata._allTasks;
+  if (shareMetadata._allTasks) {return shareMetadata._allTasks;}
 
   return null;
 }
@@ -116,7 +116,7 @@ export function getTaskShareStatus(shareMetadata, taskId) {
  */
 export function renderShareBadge(shareMetadata, taskId) {
   const status = getTaskShareStatus(shareMetadata, taskId);
-  if (!status) return '';
+  if (!status) {return '';}
 
   const viewText = status.totalViews > 0
     ? ` · ${status.totalViews} view${status.totalViews !== 1 ? 's' : ''}`

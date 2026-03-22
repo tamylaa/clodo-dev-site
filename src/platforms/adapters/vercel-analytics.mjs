@@ -151,7 +151,7 @@ export class VercelAnalyticsAdapter extends PlatformAdapter {
   }
 
   _buildSummary(data) {
-    if (!data) return {};
+    if (!data) {return {};}
     return {
       visitors: data.visitors || 0,
       pageviews: data.pageviews || 0,
@@ -291,10 +291,10 @@ async function _fetchDevices(apiToken, projectId, from, to, teamId) {
   const result = { desktop: 0, mobile: 0, tablet: 0, other: 0 };
   for (const item of (data.data || [])) {
     const device = (item.key || '').toLowerCase();
-    if (device.includes('desktop'))     result.desktop = item.total || 0;
-    else if (device.includes('mobile')) result.mobile = item.total || 0;
-    else if (device.includes('tablet')) result.tablet = item.total || 0;
-    else result.other += item.total || 0;
+    if (device.includes('desktop'))     {result.desktop = item.total || 0;}
+    else if (device.includes('mobile')) {result.mobile = item.total || 0;}
+    else if (device.includes('tablet')) {result.tablet = item.total || 0;}
+    else {result.other += item.total || 0;}
   }
   return result;
 }
@@ -341,16 +341,16 @@ function _classifyReferrers(referrers) {
  * GSC completely misses.
  */
 function _categorizeReferrer(referrer) {
-  if (!referrer || referrer === '(direct)') return 'direct';
+  if (!referrer || referrer === '(direct)') {return 'direct';}
 
   // ── AI / Agent referrers ────────────────────────────────────────
-  if (isAiAgentSource(referrer)) return 'aiAgent';
+  if (isAiAgentSource(referrer)) {return 'aiAgent';}
 
   // ── Search engines (organic) ────────────────────────────────────
-  if (isSearchEngineSource(referrer)) return 'organic';
+  if (isSearchEngineSource(referrer)) {return 'organic';}
 
   // ── Social media ────────────────────────────────────────────────
-  if (isSocialSource(referrer)) return 'social';
+  if (isSocialSource(referrer)) {return 'social';}
 
   return 'referral';
 }

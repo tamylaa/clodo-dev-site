@@ -106,19 +106,19 @@ function buildStatusLine(drag, subscales, criticalCount, highCount) {
 
   switch (drag) {
     case 'cwv':
-      if (subscales.cwv >= 75) return 'Page load performance is strong';
-      if (subscales.cwv >= 50) return 'Load performance could be improved';
+      if (subscales.cwv >= 75) {return 'Page load performance is strong';}
+      if (subscales.cwv >= 50) {return 'Load performance could be improved';}
       return 'Load performance needs attention';
 
     case 'tech':
-      if (subscales.tech >= 75) return 'No significant technical issues';
-      if (issueCount === 1) return '1 technical issue affecting rankings';
-      if (issueCount > 1) return `${issueCount} technical issues affecting rankings`;
+      if (subscales.tech >= 75) {return 'No significant technical issues';}
+      if (issueCount === 1) {return '1 technical issue affecting rankings';}
+      if (issueCount > 1) {return `${issueCount} technical issues affecting rankings`;}
       return 'Technical health needs review';
 
     case 'server':
-      if (subscales.server >= 75) return 'Server performance is healthy';
-      if (subscales.server >= 40) return 'Caching suboptimal — low ranking impact';
+      if (subscales.server >= 75) {return 'Server performance is healthy';}
+      if (subscales.server >= 40) {return 'Caching suboptimal — low ranking impact';}
       return 'Caching suboptimal — may affect page load speed';
 
     default:
@@ -141,7 +141,7 @@ function clamp(n, min, max) {
  * @returns {string} HTML
  */
 export function renderSiteHealthCard(health, ranked) {
-  if (!health) return '';
+  if (!health) {return '';}
 
   const { score, color, statusLine, subscales } = health;
 
@@ -217,7 +217,7 @@ export function renderSiteHealthCard(health, ranked) {
  * @returns {{ title: string, index: number }|null}
  */
 function _findTopTechFix(ranked) {
-  if (!ranked?.length) return null;
+  if (!ranked?.length) {return null;}
   for (let i = 0; i < ranked.length; i++) {
     const r = ranked[i];
     const cat = (r.category || r.title || '').toLowerCase();
@@ -238,14 +238,14 @@ function _findTopTechFix(ranked) {
 
 /** Minimal HTML escaping for inline text */
 function _escHtml(str) {
-  if (!str) return '';
+  if (!str) {return '';}
   return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 
 /** Color for a subscale bar based on its score */
 function subscaleColor(score) {
-  if (score >= 75) return 'var(--success)';
-  if (score >= 50) return 'var(--sev-medium)';
+  if (score >= 75) {return 'var(--success)';}
+  if (score >= 50) {return 'var(--sev-medium)';}
   return 'var(--sev-critical)';
 }

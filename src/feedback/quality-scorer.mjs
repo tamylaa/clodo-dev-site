@@ -197,8 +197,8 @@ function computeEffectivenessStats(batches, impacts) {
     }
     const c = categories[cat];
     c.total++;
-    if (rec.actedAt || rec.status === 'acted' || rec.status === 'completed') c.acted++;
-    if (rec.completedAt || rec.status === 'completed') c.completed++;
+    if (rec.actedAt || rec.status === 'acted' || rec.status === 'completed') {c.acted++;}
+    if (rec.completedAt || rec.status === 'completed') {c.completed++;}
 
     // Check for impact measurements
     const recImpacts = impactMap.get(rec.id) || [];
@@ -206,9 +206,9 @@ function computeEffectivenessStats(batches, impacts) {
       c.measured++;
       // Use the longest-timeframe measurement (most reliable)
       const bestImpact = recImpacts.reduce((a, b) => a.daysAfter > b.daysAfter ? a : b);
-      if (bestImpact.success) c.successful++;
-      if (bestImpact.summary?.avgPositionDelta != null) c._posGains.push(bestImpact.summary.avgPositionDelta);
-      if (bestImpact.summary?.totalClicksDelta != null) c._clicksGains.push(bestImpact.summary.totalClicksDelta);
+      if (bestImpact.success) {c.successful++;}
+      if (bestImpact.summary?.avgPositionDelta != null) {c._posGains.push(bestImpact.summary.avgPositionDelta);}
+      if (bestImpact.summary?.totalClicksDelta != null) {c._clicksGains.push(bestImpact.summary.totalClicksDelta);}
     }
   }
 
@@ -373,18 +373,18 @@ function formatCategoryName(cat) {
 // ── Utilities ───────────────────────────────────────────────────────────
 
 function mean(arr) {
-  if (!arr.length) return 0;
+  if (!arr.length) {return 0;}
   return arr.reduce((s, v) => s + v, 0) / arr.length;
 }
 
 function round(v, decimals) {
-  if (v == null || isNaN(v)) return 0;
+  if (v == null || isNaN(v)) {return 0;}
   const factor = 10 ** decimals;
   return Math.round(v * factor) / factor;
 }
 
 function pct(numerator, denominator) {
-  if (!denominator) return 0;
+  if (!denominator) {return 0;}
   return round((numerator / denominator) * 100, 1);
 }
 

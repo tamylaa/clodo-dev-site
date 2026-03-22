@@ -24,9 +24,9 @@ export function assignQuadrant(position, impressions, medianImpressions = 100) {
   const goodPosition = position <= 10;
   const topPosition = position <= 3;
 
-  if (topPosition && highImpressions) return 'HARVEST';
-  if (goodPosition && highImpressions) return 'QUICK_WINS';
-  if (!goodPosition && highImpressions) return 'LONG_SHOTS';
+  if (topPosition && highImpressions) {return 'HARVEST';}
+  if (goodPosition && highImpressions) {return 'QUICK_WINS';}
+  if (!goodPosition && highImpressions) {return 'LONG_SHOTS';}
   return 'MAINTAIN';
 }
 
@@ -86,13 +86,13 @@ export function formatScatterPlotData(opportunities, trends = null) {
 }
 
 function getTrendColor(direction) {
-  if (direction === 'improving' || direction === 'slightly_improving') return '#22c55e';
-  if (direction === 'declining' || direction === 'slightly_declining') return '#ef4444';
+  if (direction === 'improving' || direction === 'slightly_improving') {return '#22c55e';}
+  if (direction === 'declining' || direction === 'slightly_declining') {return '#ef4444';}
   return '#6b7280';
 }
 
 function computeBounds(points) {
-  if (!points.length) return { minX: 0, maxX: 100, minY: 0, maxY: 50 };
+  if (!points.length) {return { minX: 0, maxX: 100, minY: 0, maxY: 50 };}
 
   const xs = points.map(p => p.x);
   const ys = points.map(p => p.y);
@@ -160,8 +160,8 @@ function buildQueryDailySeries(consolidatedData) {
   const qds = consolidatedData?.gsc?.queryDateSeries;
   if (Array.isArray(qds)) {
     for (const entry of qds) {
-      if (!entry.query) continue;
-      if (!seriesMap.has(entry.query)) seriesMap.set(entry.query, []);
+      if (!entry.query) {continue;}
+      if (!seriesMap.has(entry.query)) {seriesMap.set(entry.query, []);}
       seriesMap.get(entry.query).push({
         date: entry.date,
         position: entry.position,
@@ -230,11 +230,11 @@ export function formatGeoHeatmapData(consolidatedData) {
 }
 
 function opportunityGapColor(gap, baseline) {
-  if (baseline === 0) return '#6b7280';
+  if (baseline === 0) {return '#6b7280';}
   const ratio = Math.min(1, gap / baseline);
   // Green (low gap) → Yellow → Red (high gap)
-  if (ratio < 0.3) return '#22c55e';
-  if (ratio < 0.6) return '#f59e0b';
+  if (ratio < 0.3) {return '#22c55e';}
+  if (ratio < 0.6) {return '#f59e0b';}
   return '#ef4444';
 }
 
@@ -308,11 +308,11 @@ export function formatPageHealthCards(opportunities, trends, clusters, consolida
 
 function buildPageKeywordMap(clusters) {
   const map = new Map();
-  if (!clusters?.clusters) return map;
+  if (!clusters?.clusters) {return map;}
 
   for (const cluster of clusters.clusters) {
     for (const page of (cluster.pages || [])) {
-      if (!map.has(page.page)) map.set(page.page, []);
+      if (!map.has(page.page)) {map.set(page.page, []);}
       for (const q of cluster.queries) {
         map.get(page.page).push({
           query: q.query,
@@ -340,8 +340,8 @@ function buildPageDeviceMap(consolidatedData) {
   if (Array.isArray(deviceData)) {
     for (const entry of deviceData) {
       const page = entry.page;
-      if (!page) continue;
-      if (!map.has(page)) map.set(page, []);
+      if (!page) {continue;}
+      if (!map.has(page)) {map.set(page, []);}
       map.get(page).push({
         device: entry.device || 'UNKNOWN',
         clicks: entry.clicks || 0,
@@ -356,9 +356,9 @@ function computePageHealth(pageOpp, pageTrend) {
   let score = 100;
 
   // Penalize bad position
-  if (pageOpp.position > 20) score -= 40;
-  else if (pageOpp.position > 10) score -= 20;
-  else if (pageOpp.position > 5) score -= 10;
+  if (pageOpp.position > 20) {score -= 40;}
+  else if (pageOpp.position > 10) {score -= 20;}
+  else if (pageOpp.position > 5) {score -= 10;}
 
   // CTR performance — the most important signal
   const impressions = pageOpp.impressions || 0;
@@ -382,19 +382,19 @@ function computePageHealth(pageOpp, pageTrend) {
 
   // Penalize declining trends
   const posDir = pageTrend?.position?.direction;
-  if (posDir === 'declining') score -= 25;
-  else if (posDir === 'slightly_declining') score -= 10;
-  else if (posDir === 'improving') score += 5; // Reduced — improving position alone doesn't offset zero clicks
+  if (posDir === 'declining') {score -= 25;}
+  else if (posDir === 'slightly_declining') {score -= 10;}
+  else if (posDir === 'improving') {score += 5;} // Reduced — improving position alone doesn't offset zero clicks
 
   // Penalize high volatility
-  if ((pageTrend?.position?.volatility || 0) > 5) score -= 15;
+  if ((pageTrend?.position?.volatility || 0) > 5) {score -= 15;}
 
   // Clamp
   score = Math.max(0, Math.min(100, score));
 
   // Map to health level
-  if (score >= 70) return { level: 'good', color: '#22c55e', label: 'Healthy' };
-  if (score >= 40) return { level: 'warning', color: '#f59e0b', label: 'Needs Work' };
+  if (score >= 70) {return { level: 'good', color: '#22c55e', label: 'Healthy' };}
+  if (score >= 40) {return { level: 'warning', color: '#f59e0b', label: 'Needs Work' };}
   return { level: 'critical', color: '#ef4444', label: 'Critical' };
 }
 
@@ -420,7 +420,7 @@ export function formatImpactTimeline(recommendationBatches, options = {}) {
 
   for (const batch of recommendationBatches) {
     const batchDate = batch.createdAt || batch.timestamp || '';
-    if (batchDate && batchDate < cutoff) continue;
+    if (batchDate && batchDate < cutoff) {continue;}
 
     const recs = Array.isArray(batch.recommendations) ? batch.recommendations : [];
     for (const rec of recs) {
@@ -604,6 +604,9 @@ export function formatDistributionData(recommendations) {
     cannibalization: '#f59e0b',
     device_optimization: '#06b6d4',
     geo_targeting: '#22c55e',
+    'disappearing-pages': '#a855f7',
+    'seo-experiment': '#0891b2',
+    'migration-tracker': '#f97316',
     general: '#6b7280'
   };
 

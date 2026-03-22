@@ -68,7 +68,7 @@ export async function extractShopifyData(env, options = {}) {
       ]);
 
     const unwrap = (r, name, fallback) => {
-      if (r.status === 'fulfilled') return r.value;
+      if (r.status === 'fulfilled') {return r.value;}
       console.error(`[Shopify] ${name} extraction failed:`, r.reason?.message);
       return fallback;
     };
@@ -297,7 +297,7 @@ async function extractBlogPosts(ctx) {
     'blogs'
   );
 
-  if (!blogs.length) return [];
+  if (!blogs.length) {return [];}
 
   // Step 2: For each blog, fetch its articles
   const allArticles = [];
@@ -339,7 +339,7 @@ function normalizeArticle(a, blog) {
     summaryWordCount: countWords(summaryText),
     tags: typeof a.tags === 'string' ? a.tags.split(',').map(t => t.trim()).filter(Boolean) : (a.tags || []),
     author: a.author || '',
-    hasImage: !!(a.image && a.image.src),
+    hasImage: Boolean(a.image && a.image.src),
     imageAlt: a.image?.alt || '',
     publishedAt: a.published_at || null,
     updatedAt: a.updated_at || null,
@@ -532,12 +532,12 @@ async function fetchAllPaginated(ctx, path, dataKey) {
  * @returns {string|null} Next page URL or null
  */
 export function parseNextPageUrl(linkHeader) {
-  if (!linkHeader) return null;
+  if (!linkHeader) {return null;}
 
   const parts = linkHeader.split(',');
   for (const part of parts) {
     const match = part.match(/<([^>]+)>;\s*rel="next"/);
-    if (match) return match[1];
+    if (match) {return match[1];}
   }
   return null;
 }
@@ -597,7 +597,7 @@ export function normalizeDomain(domain) {
  * Strip HTML tags and decode entities, returning plain text.
  */
 export function stripHtml(html) {
-  if (!html) return '';
+  if (!html) {return '';}
   return html
     .replace(/<[^>]+>/g, ' ')          // Remove tags
     .replace(/&nbsp;/gi, ' ')          // Decode &nbsp;
@@ -614,7 +614,7 @@ export function stripHtml(html) {
  * Count words in text.
  */
 export function countWords(text) {
-  if (!text || !text.trim()) return 0;
+  if (!text || !text.trim()) {return 0;}
   return text.trim().split(/\s+/).length;
 }
 

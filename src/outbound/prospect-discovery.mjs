@@ -24,10 +24,19 @@ import {
   TARGET_INDUSTRIES,
   SEO_RELEVANT_TECH,
   OUTBOUND_EVENTS,
+  HN_QUERY_POOL,
+  REDDIT_SUB_POOL,
+  REDDIT_SUBS_PER_RUN,
+  APOLLO_KEYWORD_GROUPS,
+  APOLLO_MAX_PAGES,
   isPersonalEmail,
 } from '../config/outbound-constants.mjs';
-import { PLATFORM_EVENTS, emitPlatformEvent } from '../platform/event-bus.mjs';
 import { TTL } from '../config/ttl.mjs';
+import {
+  getAndAdvanceIndex,
+  getRedditCursor,
+  setRedditCursor,
+} from './discovery-rotation.mjs';
 
 // ── Main Orchestrator ───────────────────────────────────────────────────
 
@@ -110,21 +119,10 @@ export async function runDiscovery(env, options = {}) {
         if (stored) {
           result.totalStored++;
           result.sources[prospect.source].stored++;
-
-          // Emit event for marketing worker
-          await emitPlatformEvent(env, PLATFORM_EVENTS.OUTBOUND_PROSPECT_DISCOVERED, {
-            domain: prospect.domain,
-            companyName: prospect.company_name,
-            contactEmail: prospect.contact_email,
-            contactName: prospect.contact_name,
-            source: prospect.source,
-            score: prospect.score,
-            industry: prospect.industry,
-            batchId,
-          }, {
-            email: prospect.contact_email || undefined,
-            node: 'visibility-analytics',
-          });
+          // NOTE: Discovery events are NOT emitted to save KV writes (free tier: 1,000/day).
+          // PQL weight for OUTBOUND_PROSPECT_DISCOVERED is 0 (no engagement signal),
+          // and the marketing worker only processes OUTBOUND_PROSPECT_ENRICHED events.
+          // The D1 lead_sources table is the source of truth for discovered prospects.
         } else {
           result.totalDuplicates++;
           result.sources[prospect.source].duplicates++;
@@ -171,23 +169,13 @@ export async function runDiscovery(env, options = {}) {
  * Sources are enabled if their API keys are present (or if they're free/keyless).
  */
 function _getEnabledSources(env) {
-  const sources = [
-    // Free, no API key required
+  return [
     OUTBOUND_SOURCES.PRODUCT_HUNT,
     OUTBOUND_SOURCES.HACKER_NEWS,
+    OUTBOUND_SOURCES.REDDIT, // Now keyless
+    OUTBOUND_SOURCES.GITHUB, // GitHub Trending — keyless
+    ...(env?.APOLLO_API_KEY ? [OUTBOUND_SOURCES.APOLLO] : []),
   ];
-
-  // Reddit requires client ID/secret (free to register)
-  if (env?.REDDIT_CLIENT_ID) {
-    sources.push(OUTBOUND_SOURCES.REDDIT);
-  }
-
-  // Apollo requires API key (free tier: 10k/month)
-  if (env?.APOLLO_API_KEY) {
-    sources.push(OUTBOUND_SOURCES.APOLLO);
-  }
-
-  return sources;
 }
 
 /**
@@ -206,6 +194,8 @@ async function _scrapeSource(source, env) {
       return _scrapeReddit(env);
     case OUTBOUND_SOURCES.APOLLO:
       return _scrapeApollo(env);
+    case OUTBOUND_SOURCES.GITHUB:
+      return _scrapeGitHubTrending(env);
     default:
       console.warn(`[Discovery] Unknown source: ${source}`);
       return [];
@@ -225,59 +215,101 @@ async function _scrapeProductHunt(env) {
   const prospects = [];
 
   try {
-    // PH API v2 uses GraphQL, but we can use the simpler posts endpoint
-    // For free tier without OAuth: use the Hacker News-style API or web scraping fallback
-    const response = await fetch('https://www.producthunt.com/frontend/graphql', {
-      method: 'POST',
+    // Use Product Hunt's public Atom feed — no OAuth, no API key required.
+    // Returns the ~50 most recent launches in Atom XML format.
+    const response = await fetch('https://www.producthunt.com/feed', {
       headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
+        'User-Agent': 'Mozilla/5.0 (compatible; VisibilityBot/1.0; +https://visibility.clodo.dev)',
+        'Accept': 'application/atom+xml, application/xml, text/xml, */*',
       },
-      body: JSON.stringify({
-        query: `{
-          posts(order: NEWEST, first: ${DISCOVERY_LIMITS.PH_DAILY}) {
-            edges {
-              node {
-                id
-                name
-                tagline
-                website
-                topics { edges { node { name } } }
-                votesCount
-              }
-            }
-          }
-        }`,
-      }),
     });
 
     if (!response.ok) {
-      throw new Error(`PH API returned ${response.status}`);
+      throw new Error(`PH Atom feed returned ${response.status}`);
     }
 
-    const data = await response.json();
-    const posts = data?.data?.posts?.edges || [];
+    const xml = await response.text();
 
-    for (const { node } of posts) {
-      if (!node.website) continue;
-      const domain = _extractDomain(node.website);
-      if (!domain || _isBlockedDomain(domain)) continue;
+    // PH serves Atom format — parse <entry> blocks (not RSS <item>)
+    const entries = [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/gi)];
 
-      const topics = (node.topics?.edges || []).map(e => e.node.name).join(', ');
+    // Cap subrequests: PH redirect-following + TLD probing can generate 300+ fetches.
+    // Workers free tier allows 1000 subrequests but we share budget with enrichment.
+    const PH_MAX_REDIRECTS = 15;   // Max entries to follow redirects for
+    const PH_MAX_TLD_PROBES = 3;   // TLDs to probe per entry (was 6)
+    let redirectCount = 0;
+
+    for (const [, entryXml] of entries) {
+      const title = (entryXml.match(/<title>(.*?)<\/title>/) || [])[1]?.trim();
+      const phLink = (entryXml.match(/<link[^>]+href="([^"]+)"/) || [])[1]?.trim();
+      const content = (entryXml.match(/<content[^>]*>([\s\S]*?)<\/content>/) || [])[1] || '';
+
+      if (!title) { continue; }
+
+      // Decode HTML entities in content to extract the redirect URL
+      const decoded = content.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/&quot;/g, '"');
+
+      // The content contains a "Link" pointing to /r/p/{id}?app_id=339 — a redirect to the real site.
+      // Try to follow it to discover the actual product domain.
+      const redirectMatch = decoded.match(/href="(https:\/\/www\.producthunt\.com\/r\/p\/[^"]+)"/);
+      let domain = null;
+      let sourceUrl = phLink || '';
+
+      if (redirectMatch && redirectCount < PH_MAX_REDIRECTS) {
+        redirectCount++;
+        try {
+          const redir = await fetch(redirectMatch[1], {
+            redirect: 'follow',
+            headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+            signal: AbortSignal.timeout(4000),
+          });
+          // If redirect was followed, redir.url is the actual product website
+          if (redir.redirected && redir.url) {
+            domain = _extractDomain(redir.url);
+            sourceUrl = redir.url;
+          }
+        } catch { /* redirect failed — try slug fallback below */ }
+      }
+
+      // Fallback: derive domain from product slug (e.g., "Sanota" → sanota.com)
+      if (!domain || _isBlockedDomain(domain) || domain.includes('producthunt.com')) {
+        const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 30);
+        // Try common TLDs with a fast HEAD probe (capped to save subrequests)
+        const tlds = ['.com', '.io', '.app'].slice(0, PH_MAX_TLD_PROBES);
+        for (const tld of tlds) {
+          try {
+            const probe = await fetch(`https://${slug}${tld}`, {
+              method: 'HEAD',
+              redirect: 'follow',
+              signal: AbortSignal.timeout(2000),
+            });
+            if (probe.ok || probe.status === 403 || probe.status === 301) {
+              domain = `${slug}${tld}`;
+              sourceUrl = `https://${slug}${tld}`;
+              break;
+            }
+          } catch { /* probe failed, try next */ }
+        }
+      }
+
+      if (!domain || _isBlockedDomain(domain) || domain.includes('producthunt.com')) { continue; }
+
+      // Extract description from content text
+      const descText = decoded.replace(/<[^>]+>/g, '').trim();
+      const phSlug = (title || domain).toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40);
 
       prospects.push({
-        source_id: `ph-${node.id}`,
+        source_id: `ph-atom-${phSlug}`,
         domain,
-        company_name: node.name,
-        description: _truncate(node.tagline, DISCOVERY_LIMITS.MAX_DESCRIPTION),
-        industry: _inferIndustry(node.tagline, topics),
-        source_url: node.website,
-        raw_data: _truncateJSON({ id: node.id, votes: node.votesCount, topics }),
+        company_name: title || domain,
+        description: _truncate(descText, DISCOVERY_LIMITS.MAX_DESCRIPTION),
+        industry: _inferIndustry(title || '', descText),
+        source_url: sourceUrl,
+        raw_data: _truncateJSON({ title, phLink, domain }),
       });
     }
   } catch (err) {
     console.error('[Discovery:PH]', err.message);
-    // Fall back to empty — don't crash the batch
   }
 
   return prospects.slice(0, DISCOVERY_LIMITS.PH_DAILY);
@@ -286,8 +318,9 @@ async function _scrapeProductHunt(env) {
 // ── Hacker News Adapter ─────────────────────────────────────────────────
 
 /**
- * Scrape Hacker News via Algolia API for "Show HN" and "Launch HN" posts.
- * Algolia API is free, fast, and has generous rate limits.
+ * Scrape Hacker News via Algolia API with query rotation and pagination.
+ * Each cron run uses a different query from HN_QUERY_POOL (via KV rotation).
+ * Fetches up to 2 pages per query for deeper coverage.
  *
  * @param {object} env
  * @returns {Promise<Prospect[]>}
@@ -296,44 +329,55 @@ async function _scrapeHackerNews(env) {
   const prospects = [];
 
   try {
-    // Search for recent "Show HN" posts (last 7 days)
     const weekAgo = Math.floor((Date.now() - 7 * 86400000) / 1000);
-    const url = `https://hn.algolia.com/api/v1/search?query=Show%20HN&tags=show_hn&numericFilters=created_at_i>${weekAgo}&hitsPerPage=${DISCOVERY_LIMITS.HN_DAILY}`;
 
-    const response = await fetch(url);
-    if (!response.ok) {
-      throw new Error(`HN Algolia returned ${response.status}`);
-    }
+    // Rotate through query pool
+    const queryIndex = await getAndAdvanceIndex(env?.KV_ANALYTICS, 'hn', HN_QUERY_POOL.length);
+    const { query: searchQuery, tag } = HN_QUERY_POOL[queryIndex] || HN_QUERY_POOL[0];
+    const hitsPerPage = Math.min(DISCOVERY_LIMITS.HN_DAILY, 50);
 
-    const data = await response.json();
-    const hits = data?.hits || [];
+    // Fetch up to 2 pages per query for deeper coverage
+    for (let page = 0; page < 2; page++) {
+      const url = `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(searchQuery)}&tags=${tag}&numericFilters=created_at_i>${weekAgo}&hitsPerPage=${hitsPerPage}&page=${page}`;
 
-    for (const hit of hits) {
-      // Extract URL from the HN post
-      const postUrl = hit.url;
-      if (!postUrl) continue;
+      const response = await fetch(url);
+      if (!response.ok) {
+        throw new Error(`HN Algolia returned ${response.status}`);
+      }
 
-      const domain = _extractDomain(postUrl);
-      if (!domain || _isBlockedDomain(domain)) continue;
+      const data = await response.json();
+      const hits = data?.hits || [];
+      if (hits.length === 0) { break; } // No more results
 
-      // Extract company name from title (remove "Show HN: " prefix)
-      const title = (hit.title || '').replace(/^(Show|Launch)\s+HN:\s*/i, '').trim();
-      const companyName = _extractCompanyName(title, domain);
+      for (const hit of hits) {
+        const postUrl = hit.url;
+        if (!postUrl) { continue; }
 
-      prospects.push({
-        source_id: `hn-${hit.objectID}`,
-        domain,
-        company_name: companyName,
-        description: _truncate(title, DISCOVERY_LIMITS.MAX_DESCRIPTION),
-        industry: _inferIndustry(title, ''),
-        source_url: postUrl,
-        raw_data: _truncateJSON({
-          objectID: hit.objectID,
-          points: hit.points,
-          num_comments: hit.num_comments,
-          created_at: hit.created_at,
-        }),
-      });
+        const domain = _extractDomain(postUrl);
+        if (!domain || _isBlockedDomain(domain)) { continue; }
+
+        const title = (hit.title || '').replace(/^(Show|Launch)\s+HN:\s*/i, '').trim();
+        const companyName = _extractCompanyName(title, domain);
+
+        prospects.push({
+          source_id: `hn-${hit.objectID}`,
+          domain,
+          company_name: companyName,
+          description: _truncate(title, DISCOVERY_LIMITS.MAX_DESCRIPTION),
+          industry: _inferIndustry(title, ''),
+          source_url: postUrl,
+          raw_data: _truncateJSON({
+            objectID: hit.objectID,
+            points: hit.points,
+            num_comments: hit.num_comments,
+            created_at: hit.created_at,
+            query: searchQuery,
+          }),
+        });
+      }
+
+      // Stop if we have enough or if Algolia returned fewer than requested
+      if (prospects.length >= DISCOVERY_LIMITS.HN_DAILY || hits.length < hitsPerPage) { break; }
     }
   } catch (err) {
     console.error('[Discovery:HN]', err.message);
@@ -346,91 +390,105 @@ async function _scrapeHackerNews(env) {
 
 /**
  * Scrape Reddit for startup/SaaS launch posts.
- * Requires REDDIT_CLIENT_ID + REDDIT_CLIENT_SECRET env vars.
+ * Uses public .json endpoints (no API key required).
  *
- * Targets: r/SaaS, r/startups, r/Entrepreneur, r/sideproject
+ * Rotates through REDDIT_SUB_POOL (12+ subs), picking REDDIT_SUBS_PER_RUN
+ * per cron cycle. Uses `after` cursor for deeper page coverage.
  *
  * @param {object} env
  * @returns {Promise<Prospect[]>}
  */
 async function _scrapeReddit(env) {
-  if (!env?.REDDIT_CLIENT_ID || !env?.REDDIT_CLIENT_SECRET) {
-    return [];
-  }
-
   const prospects = [];
 
-  try {
-    // Get OAuth token (application-only auth)
-    const authResponse = await fetch('https://www.reddit.com/api/v1/access_token', {
-      method: 'POST',
-      headers: {
-        'Authorization': 'Basic ' + btoa(`${env.REDDIT_CLIENT_ID}:${env.REDDIT_CLIENT_SECRET}`),
-        'Content-Type': 'application/x-www-form-urlencoded',
-        'User-Agent': 'VisibilityEngine/1.0',
-      },
-      body: 'grant_type=client_credentials',
-    });
+  // Pick subreddits for this run via rotation
+  const startIdx = await getAndAdvanceIndex(
+    env?.KV_ANALYTICS, 'reddit',
+    Math.ceil(REDDIT_SUB_POOL.length / REDDIT_SUBS_PER_RUN)
+  );
+  const offset = startIdx * REDDIT_SUBS_PER_RUN;
+  const subreddits = [];
+  for (let i = 0; i < REDDIT_SUBS_PER_RUN; i++) {
+    subreddits.push(REDDIT_SUB_POOL[(offset + i) % REDDIT_SUB_POOL.length]);
+  }
 
-    if (!authResponse.ok) {
-      throw new Error(`Reddit auth failed: ${authResponse.status}`);
-    }
+  const perSub = Math.floor(DISCOVERY_LIMITS.REDDIT_DAILY / subreddits.length);
 
-    const authData = await authResponse.json();
-    const token = authData.access_token;
+  for (const sub of subreddits) {
+    try {
+      // Get stored cursor for deeper pagination
+      const afterCursor = await getRedditCursor(env?.KV_ANALYTICS, sub);
+      const cursorParam = afterCursor ? `&after=${afterCursor}` : '';
 
-    // Search relevant subreddits
-    const subreddits = ['SaaS', 'startups', 'Entrepreneur', 'sideproject'];
-    const perSub = Math.floor(DISCOVERY_LIMITS.REDDIT_DAILY / subreddits.length);
-
-    for (const sub of subreddits) {
-      try {
-        const subResp = await fetch(
-          `https://oauth.reddit.com/r/${sub}/new.json?limit=${perSub}&t=week`,
-          {
-            headers: {
-              'Authorization': `Bearer ${token}`,
-              'User-Agent': 'VisibilityEngine/1.0',
-            },
-          }
-        );
-
-        if (!subResp.ok) continue;
-        const subData = await subResp.json();
-        const posts = subData?.data?.children || [];
-
-        for (const { data: post } of posts) {
-          // Look for posts with external URLs (not self posts)
-          const postUrl = post.url;
-          if (!postUrl || post.is_self) continue;
-
-          const domain = _extractDomain(postUrl);
-          if (!domain || _isBlockedDomain(domain)) continue;
-
-          // Skip common non-company domains
-          if (['imgur.com', 'i.redd.it', 'v.redd.it', 'youtube.com', 'youtu.be', 'twitter.com', 'x.com'].includes(domain)) continue;
-
-          prospects.push({
-            source_id: `reddit-${post.id}`,
-            domain,
-            company_name: domain, // Reddit doesn't always have company name
-            description: _truncate(post.title, DISCOVERY_LIMITS.MAX_DESCRIPTION),
-            industry: _inferIndustry(post.title, sub),
-            source_url: postUrl,
-            raw_data: _truncateJSON({
-              id: post.id,
-              subreddit: sub,
-              score: post.score,
-              num_comments: post.num_comments,
-            }),
-          });
+      const subResp = await fetch(
+        `https://www.reddit.com/r/${sub}/new.json?limit=${perSub}&t=week${cursorParam}`,
+        {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) VisibilityBot/1.0',
+          },
         }
-      } catch (subErr) {
-        console.warn(`[Discovery:Reddit] r/${sub} failed:`, subErr.message);
+      );
+
+      if (!subResp.ok) {
+        console.warn(`[Discovery:Reddit] Failed to fetch r/${sub}: ${subResp.status}`);
+        if (subResp.status === 429) {
+          await new Promise(r => setTimeout(r, 2000));
+        }
+        continue;
       }
+      const subData = await subResp.json();
+      const posts = subData?.data?.children || [];
+
+      // Store cursor for next run
+      const nextCursor = subData?.data?.after || null;
+      await setRedditCursor(env?.KV_ANALYTICS, sub, nextCursor);
+
+      for (const { data: post } of posts) {
+        const SKIP_DOMAINS = new Set(['imgur.com', 'i.redd.it', 'v.redd.it', 'youtube.com', 'youtu.be', 'twitter.com', 'x.com']);
+        let url = null;
+        let domain = null;
+
+        if (!post.is_self && post.url) {
+          // Link post — use the URL directly
+          url = post.url;
+          domain = _extractDomain(url);
+        } else if (post.is_self && post.selftext) {
+          // Self-post — extract the first external URL from the text body.
+          // Most startup launch posts on r/SaaS, r/startups etc. are self-posts
+          // that mention their product URL in the body.
+          const urlMatch = post.selftext.match(/https?:\/\/[^\s)\]>"',]+/g);
+          if (urlMatch) {
+            for (const candidate of urlMatch) {
+              const d = _extractDomain(candidate);
+              if (d && !_isBlockedDomain(d) && !SKIP_DOMAINS.has(d) && !d.includes('reddit.com')) {
+                url = candidate;
+                domain = d;
+                break;
+              }
+            }
+          }
+        }
+
+        if (!domain || _isBlockedDomain(domain) || SKIP_DOMAINS.has(domain)) { continue; }
+
+        prospects.push({
+          source_id: `reddit-${post.id}`,
+          domain,
+          company_name: domain,
+          description: _truncate(post.title, DISCOVERY_LIMITS.MAX_DESCRIPTION),
+          industry: _inferIndustry(post.title, sub),
+          source_url: url,
+          raw_data: _truncateJSON({
+            id: post.id,
+            subreddit: sub,
+            score: post.score,
+            num_comments: post.num_comments,
+          }),
+        });
+      }
+    } catch (subErr) {
+      console.warn(`[Discovery:Reddit] r/${sub} failed:`, subErr.message);
     }
-  } catch (err) {
-    console.error('[Discovery:Reddit]', err.message);
   }
 
   return _deduplicateByDomain(prospects).slice(0, DISCOVERY_LIMITS.REDDIT_DAILY);
@@ -442,7 +500,8 @@ async function _scrapeReddit(env) {
  * Scrape Apollo.io for company + contact data.
  * Requires APOLLO_API_KEY env var (free tier: 10k records/month).
  *
- * Targets: SaaS companies, 1-200 employees, with website.
+ * Rotates through APOLLO_KEYWORD_GROUPS and paginates up to APOLLO_MAX_PAGES
+ * per cron run for broader coverage.
  *
  * @param {object} env
  * @returns {Promise<Prospect[]>}
@@ -455,50 +514,65 @@ async function _scrapeApollo(env) {
   const prospects = [];
 
   try {
-    const response = await fetch('https://api.apollo.io/v1/mixed_companies/search', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Cache-Control': 'no-cache',
-        'X-Api-Key': env.APOLLO_API_KEY,
-      },
-      body: JSON.stringify({
-        page: 1,
-        per_page: Math.min(DISCOVERY_LIMITS.APOLLO_DAILY, 100), // Apollo max per page = 100
-        organization_num_employees_ranges: ['1,10', '11,50', '51,200'],
-        organization_industry_tag_ids: [], // SaaS/tech
-        q_organization_keyword_tags: ['saas', 'software', 'marketing', 'analytics', 'seo', 'ecommerce'],
-      }),
-    });
+    // Rotate keyword groups each run
+    const groupIndex = await getAndAdvanceIndex(
+      env?.KV_ANALYTICS, 'apollo', APOLLO_KEYWORD_GROUPS.length
+    );
+    const keywords = APOLLO_KEYWORD_GROUPS[groupIndex] || APOLLO_KEYWORD_GROUPS[0];
+    const perPage = Math.min(DISCOVERY_LIMITS.APOLLO_DAILY, 100);
 
-    if (!response.ok) {
-      throw new Error(`Apollo API returned ${response.status}`);
-    }
-
-    const data = await response.json();
-    const companies = data?.organizations || [];
-
-    for (const company of companies) {
-      const domain = company.primary_domain || _extractDomain(company.website_url || '');
-      if (!domain || _isBlockedDomain(domain)) continue;
-
-      prospects.push({
-        source_id: `apollo-${company.id}`,
-        domain,
-        company_name: company.name,
-        description: _truncate(company.short_description || company.seo_description || '', DISCOVERY_LIMITS.MAX_DESCRIPTION),
-        industry: company.industry || _inferIndustry(company.short_description || '', ''),
-        employee_range: _mapEmployeeRange(company.estimated_num_employees),
-        linkedin_url: company.linkedin_url,
-        source_url: company.website_url || `https://${domain}`,
-        raw_data: _truncateJSON({
-          id: company.id,
-          industry: company.industry,
-          employees: company.estimated_num_employees,
-          founded_year: company.founded_year,
-          annual_revenue: company.annual_revenue,
+    // Paginate up to APOLLO_MAX_PAGES pages
+    for (let page = 1; page <= APOLLO_MAX_PAGES; page++) {
+      const response = await fetch('https://api.apollo.io/api/v1/organizations/search', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-cache',
+          'X-Api-Key': env.APOLLO_API_KEY,
+        },
+        body: JSON.stringify({
+          page,
+          per_page: perPage,
+          organization_num_employees_ranges: ['1,10', '11,50', '51,200'],
+          q_organization_keyword_tags: keywords,
         }),
       });
+
+      if (!response.ok) {
+        const errBody = await response.text().catch(() => '');
+        throw new Error(`Apollo API returned ${response.status}: ${errBody.slice(0, 200)}`);
+      }
+
+      const data = await response.json();
+      const companies = data?.organizations || data?.accounts || [];
+      if (companies.length === 0) { break; } // No more results
+
+      for (const company of companies) {
+        const domain = company.primary_domain || _extractDomain(company.website_url || '');
+        if (!domain || _isBlockedDomain(domain)) { continue; }
+
+        prospects.push({
+          source_id: `apollo-${company.id}`,
+          domain,
+          company_name: company.name,
+          description: _truncate(company.short_description || company.seo_description || '', DISCOVERY_LIMITS.MAX_DESCRIPTION),
+          industry: company.industry || _inferIndustry(company.short_description || '', ''),
+          employee_range: _mapEmployeeRange(company.estimated_num_employees),
+          linkedin_url: company.linkedin_url,
+          source_url: company.website_url || `https://${domain}`,
+          raw_data: _truncateJSON({
+            id: company.id,
+            industry: company.industry,
+            employees: company.estimated_num_employees,
+            founded_year: company.founded_year,
+            annual_revenue: company.annual_revenue,
+            keywords: keywords.join(','),
+          }),
+        });
+      }
+
+      // Stop if we have enough or if Apollo returned fewer than requested
+      if (prospects.length >= DISCOVERY_LIMITS.APOLLO_DAILY || companies.length < perPage) { break; }
     }
   } catch (err) {
     console.error('[Discovery:Apollo]', err.message);
@@ -508,6 +582,107 @@ async function _scrapeApollo(env) {
 }
 
 // ── Scoring ─────────────────────────────────────────────────────────────
+
+// ── GitHub Trending Adapter ─────────────────────────────────────────────
+
+/**
+ * Scrape GitHub Trending page (HTML) for repos with homepage URLs.
+ * Keyless — GitHub trending is a public page. Extracts repo names
+ * and follows their homepage links for prospect domains.
+ *
+ * @param {object} env
+ * @returns {Promise<Prospect[]>}
+ */
+async function _scrapeGitHubTrending(env) {
+  const prospects = [];
+
+  try {
+    const response = await fetch('https://github.com/trending?since=weekly&spoken_language_code=en', {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; VisibilityBot/1.0)',
+        'Accept': 'text/html',
+      },
+    });
+
+    if (!response.ok) {
+      throw new Error(`GitHub Trending returned ${response.status}`);
+    }
+
+    const html = await response.text();
+
+    // Parse trending repos: extract article blocks with repo links
+    // GitHub trending HTML contains <article class="Box-row"> blocks
+    const repoPattern = /<h2[^>]*class="[^"]*lh-condensed[^"]*"[^>]*>\s*<a[^>]*href="\/([^"]+)"[^>]*>/g;
+    const descPattern = /<p[^>]*class="[^"]*col-9[^"]*"[^>]*>([\s\S]*?)<\/p>/g;
+
+    const repos = [];
+    let match;
+    while ((match = repoPattern.exec(html)) !== null) {
+      repos.push({ fullName: match[1].trim() });
+    }
+
+    let idx = 0;
+    while ((match = descPattern.exec(html)) !== null) {
+      if (idx < repos.length) {
+        repos[idx].description = match[1].replace(/<[^>]+>/g, '').trim();
+      }
+      idx++;
+    }
+
+    // For each repo, check if it has a homepage URL via the GitHub API (no auth, rate limited 60/hr)
+    // Only probe top repos to stay within subrequest budget
+    const maxProbes = Math.min(repos.length, DISCOVERY_LIMITS.GITHUB_DAILY);
+
+    for (let i = 0; i < maxProbes; i++) {
+      const repo = repos[i];
+      if (!repo?.fullName) { continue; }
+
+      try {
+        const apiResp = await fetch(`https://api.github.com/repos/${repo.fullName}`, {
+          headers: {
+            'User-Agent': 'VisibilityBot/1.0',
+            'Accept': 'application/vnd.github.v3+json',
+          },
+          signal: AbortSignal.timeout(4000),
+        });
+
+        if (!apiResp.ok) {
+          // Rate limited — stop probing
+          if (apiResp.status === 403 || apiResp.status === 429) { break; }
+          continue;
+        }
+
+        const repoData = await apiResp.json();
+        const homepage = repoData.homepage;
+        if (!homepage) { continue; }
+
+        const domain = _extractDomain(homepage);
+        if (!domain || _isBlockedDomain(domain)) { continue; }
+
+        prospects.push({
+          source_id: `gh-${repoData.id}`,
+          domain,
+          company_name: _extractCompanyName(repoData.name || '', domain),
+          description: _truncate(repoData.description || repo.description || '', DISCOVERY_LIMITS.MAX_DESCRIPTION),
+          industry: _inferIndustry(repoData.description || '', repoData.language || ''),
+          source_url: homepage,
+          raw_data: _truncateJSON({
+            fullName: repo.fullName,
+            stars: repoData.stargazers_count,
+            language: repoData.language,
+            forks: repoData.forks_count,
+          }),
+        });
+      } catch { /* probe failed — continue */ }
+    }
+  } catch (err) {
+    console.error('[Discovery:GitHub]', err.message);
+  }
+
+  return prospects.slice(0, DISCOVERY_LIMITS.GITHUB_DAILY);
+}
+
+// ── Scoring (continued) ─────────────────────────────────────────────────
 
 /**
  * Score a prospect on a 0-100 scale based on available signals.
@@ -641,7 +816,7 @@ async function _logDiscoveryRun(env, batchId, result) {
  * @returns {Promise<object>}
  */
 export async function getProspectPipeline(env) {
-  if (!env?.DB) return { total: 0, bySource: {}, byStatus: {}, avgScore: 0 };
+  if (!env?.DB) { return { total: 0, bySource: {}, byStatus: {}, avgScore: 0 }; }
 
   const [totalRow, sourceRows, statusRows, avgRow] = await Promise.all([
     env.DB.prepare('SELECT COUNT(*) as count FROM lead_sources').first(),
@@ -675,7 +850,7 @@ export async function getProspectPipeline(env) {
  * @returns {Promise<object>}
  */
 export async function getDataQuality(env) {
-  if (!env?.DB) return { score: 0, checks: [], blockers: [], warnings: [] };
+  if (!env?.DB) { return { score: 0, checks: [], blockers: [], warnings: [] }; }
 
   const checks = [];
   const blockers = [];
@@ -801,7 +976,7 @@ function _getNextSteps(blockers, warnings) {
  * @returns {Promise<object[]>}
  */
 export async function getDiscoveryHistory(env, limit = 10) {
-  if (!env?.DB) return [];
+  if (!env?.DB) { return []; }
 
   const rows = await env.DB.prepare(`
     SELECT batch_id, source, found, stored, duplicates, errors, duration_ms, created_at
@@ -823,7 +998,7 @@ export async function getDiscoveryHistory(env, limit = 10) {
  * @returns {Promise<object[]>}
  */
 export async function getRecentProspects(env, options = {}) {
-  if (!env?.DB) return [];
+  if (!env?.DB) { return []; }
 
   const { limit = 25, status, source } = options;
   let query = 'SELECT id, source, domain, company_name, industry, score, status, contact_email, description, tech_stack, raw_data, source_url, enriched_at, created_at FROM lead_sources';
@@ -860,7 +1035,7 @@ export async function getRecentProspects(env, options = {}) {
  * @returns {string|null}
  */
 export function _extractDomain(url) {
-  if (!url || typeof url !== 'string') return null;
+  if (!url || typeof url !== 'string') { return null; }
   try {
     // Add protocol if missing
     let normalized = url.trim();
@@ -872,7 +1047,7 @@ export function _extractDomain(url) {
     // Remove www prefix
     hostname = hostname.replace(/^www\./, '');
     // Validate it looks like a real domain
-    if (!hostname.includes('.') || hostname.length < 4) return null;
+    if (!hostname.includes('.') || hostname.length < 4) { return null; }
     return hostname;
   } catch {
     return null;
@@ -895,7 +1070,7 @@ function _isBlockedDomain(domain) {
     // Our own domains
     'clodo.dev', 'wetechfounders.workers.dev',
   ];
-  if (blocked.includes(domain)) return true;
+  if (blocked.includes(domain)) { return true; }
 
   // Block hosting platform subdomains (not real company domains)
   const hostingPlatforms = [
@@ -905,14 +1080,14 @@ function _isBlockedDomain(domain) {
     '.workers.dev', '.pages.dev', '.onrender.com', '.up.railway.app',
     '.repl.co', '.glitch.me',
   ];
-  if (hostingPlatforms.some(h => domain.endsWith(h))) return true;
+  if (hostingPlatforms.some(h => domain.endsWith(h))) { return true; }
 
-    // Block subdomains of major platforms (e.g., gist.github.com, dev.moment.com)
-    const parts = domain.split('.');
-    if (parts.length > 2) {
-      const baseDomain = parts.slice(-2).join('.');
-      if (blocked.includes(baseDomain)) return true;
-    }
+  // Block subdomains of major platforms (e.g., gist.github.com, dev.moment.com)
+  const parts = domain.split('.');
+  if (parts.length > 2) {
+    const baseDomain = parts.slice(-2).join('.');
+    if (blocked.includes(baseDomain)) { return true; }
+  }
 
   return false;
 }
@@ -922,16 +1097,16 @@ function _isBlockedDomain(domain) {
  */
 function _inferIndustry(text, context) {
   const combined = `${text} ${context}`.toLowerCase();
-  if (/\b(saas|software.as.a.service)\b/.test(combined)) return 'SaaS';
-  if (/\b(e-?commerce|online.store|shopify|woocommerce)\b/.test(combined)) return 'E-commerce';
-  if (/\b(marketing|seo|content.marketing|social.media)\b/.test(combined)) return 'Marketing';
-  if (/\b(analytics|data|dashboard|metrics)\b/.test(combined)) return 'Analytics';
-  if (/\b(ai|artificial.intelligence|machine.learning|ml)\b/.test(combined)) return 'AI/ML';
-  if (/\b(fintech|finance|payment|banking)\b/.test(combined)) return 'Fintech';
-  if (/\b(edtech|education|learning|course)\b/.test(combined)) return 'EdTech';
-  if (/\b(healthtech|health|medical|wellness)\b/.test(combined)) return 'HealthTech';
-  if (/\b(devtool|developer|api|sdk|framework)\b/.test(combined)) return 'DevTools';
-  if (/\b(agency|consulting|freelance|service)\b/.test(combined)) return 'Agency';
+  if (/\b(saas|software.as.a.service)\b/.test(combined)) { return 'SaaS'; }
+  if (/\b(e-?commerce|online.store|shopify|woocommerce)\b/.test(combined)) { return 'E-commerce'; }
+  if (/\b(marketing|seo|content.marketing|social.media)\b/.test(combined)) { return 'Marketing'; }
+  if (/\b(analytics|data|dashboard|metrics)\b/.test(combined)) { return 'Analytics'; }
+  if (/\b(ai|artificial.intelligence|machine.learning|ml)\b/.test(combined)) { return 'AI/ML'; }
+  if (/\b(fintech|finance|payment|banking)\b/.test(combined)) { return 'Fintech'; }
+  if (/\b(edtech|education|learning|course)\b/.test(combined)) { return 'EdTech'; }
+  if (/\b(healthtech|health|medical|wellness)\b/.test(combined)) { return 'HealthTech'; }
+  if (/\b(devtool|developer|api|sdk|framework)\b/.test(combined)) { return 'DevTools'; }
+  if (/\b(agency|consulting|freelance|service)\b/.test(combined)) { return 'Agency'; }
   return 'Tech'; // fallback for anything in our pipeline
 }
 
@@ -945,7 +1120,7 @@ function _inferIndustry(text, context) {
  * @returns {string}
  */
 function _extractCompanyName(title, domain) {
-  if (!title) return _domainToName(domain);
+  if (!title) { return _domainToName(domain); }
 
   // Split on common delimiters: dash, em-dash, en-dash, colon, pipe
   const segments = title.split(/\s*[–\-—:|]\s*/);
@@ -972,7 +1147,7 @@ function _extractCompanyName(title, domain) {
  * e.g., "acme-saas.com" → "Acme Saas", "myapp.io" → "Myapp"
  */
 function _domainToName(domain) {
-  if (!domain) return 'Unknown';
+  if (!domain) { return 'Unknown'; }
   const name = domain.split('.')[0]
     .replace(/[-_]/g, ' ')
     .replace(/\b\w/g, c => c.toUpperCase());
@@ -983,11 +1158,11 @@ function _domainToName(domain) {
  * Map raw employee count to range bucket.
  */
 function _mapEmployeeRange(count) {
-  if (!count) return null;
-  if (count <= 10) return '1-10';
-  if (count <= 50) return '11-50';
-  if (count <= 200) return '51-200';
-  if (count <= 500) return '201-500';
+  if (!count) { return null; }
+  if (count <= 10) { return '1-10'; }
+  if (count <= 50) { return '11-50'; }
+  if (count <= 200) { return '51-200'; }
+  if (count <= 500) { return '201-500'; }
   return '500+';
 }
 
@@ -998,7 +1173,7 @@ function _deduplicateByDomain(prospects) {
   const map = new Map();
   for (const p of prospects) {
     const key = p.domain;
-    if (!key) continue;
+    if (!key) { continue; }
     const existing = map.get(key);
     if (!existing || (p.score || 0) > (existing.score || 0)) {
       map.set(key, p);
@@ -1011,7 +1186,7 @@ function _deduplicateByDomain(prospects) {
  * Truncate a string to max length.
  */
 function _truncate(str, maxLen) {
-  if (!str) return null;
+  if (!str) { return null; }
   return str.length > maxLen ? str.slice(0, maxLen - 3) + '...' : str;
 }
 

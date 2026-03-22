@@ -148,7 +148,7 @@ export function buildIntentDistributionCard(intentAnalysis) {
 // ═══════════════════════════════════════════════════════════════
 
 export function buildDeviceBreakdownCard(siteStats, pageData) {
-  if (!siteStats.devices && !pageData?.cards?.length) return '';
+  if (!siteStats.devices && !pageData?.cards?.length) {return '';}
   
   // Normalize devices: handle both array [{device:"DESKTOP",...}] and object {DESKTOP:{...}} formats
   let devicesObj = siteStats.devices;
@@ -165,8 +165,8 @@ export function buildDeviceBreakdownCard(siteStats, pageData) {
     const clicks = typeof data === 'number' ? data : data.clicks || 0;
     const imp = typeof data === 'object' ? data.impressions || 0 : 0;
     // Show impressions when clicks are 0 (site may have visibility but no clicks yet)
-    if (clicks > 0) return clicks + ' ' + dev.toLowerCase() + ' visitors';
-    if (imp > 0) return imp + ' ' + dev.toLowerCase() + ' searches';
+    if (clicks > 0) {return clicks + ' ' + dev.toLowerCase() + ' visitors';}
+    if (imp > 0) {return imp + ' ' + dev.toLowerCase() + ' searches';}
     return dev.toLowerCase();
   }).join(' · ') : 'See how people access you by device';
 
@@ -221,7 +221,7 @@ export function buildDeviceBreakdownCard(siteStats, pageData) {
 // ═══════════════════════════════════════════════════════════════
 
 export function buildIndexingCard(indexingResults) {
-  if (!indexingResults) return `<details class="explore-card explore-card--empty">
+  if (!indexingResults) {return `<details class="explore-card explore-card--empty">
     <summary class="ec-summary">
       <span class="ec-icon">🔍</span>
       <div class="ec-info">
@@ -239,7 +239,7 @@ export function buildIndexingCard(indexingResults) {
         </div>
       </div>
     </div>
-  </details>`;
+  </details>`;}
 
   // Handle both direct properties and nested summary structure
   const summary = indexingResults.summary || indexingResults;
@@ -314,7 +314,7 @@ export function buildIndexingCard(indexingResults) {
 // ═══════════════════════════════════════════════════════════════
 
 export function buildCompetitorCard(serpAnalysis) {
-  if (!serpAnalysis?.competitors?.length) return `<details class="explore-card explore-card--empty">
+  if (!serpAnalysis?.competitors?.length) {return `<details class="explore-card explore-card--empty">
     <summary class="ec-summary">
       <span class="ec-icon">🏅</span>
       <div class="ec-info">
@@ -332,13 +332,13 @@ export function buildCompetitorCard(serpAnalysis) {
         </div>
       </div>
     </div>
-  </details>`;
+  </details>`;}
   const topDomain = serpAnalysis.competitors[0] ? esc(serpAnalysis.competitors[0].domain || '') : '';
   const compCards = serpAnalysis.competitors.slice(0, 10).map((c, i) => {
     let stats = '';
-    if (c.overlapCount != null) stats += '<span class="comp-stat">' + c.overlapCount + ' shared searches</span>';
-    if (c.avgPosition != null) stats += '<span class="comp-stat">avg rank #' + c.avgPosition.toFixed(1) + '</span>';
-    if (c.frequency != null) stats += '<span class="comp-stat">' + c.frequency + '× seen</span>';
+    if (c.overlapCount != null) {stats += '<span class="comp-stat">' + c.overlapCount + ' shared searches</span>';}
+    if (c.avgPosition != null) {stats += '<span class="comp-stat">avg rank #' + c.avgPosition.toFixed(1) + '</span>';}
+    if (c.frequency != null) {stats += '<span class="comp-stat">' + c.frequency + '× seen</span>';}
     if (c.threat != null) {
       const threatColor = c.threat === 'high' ? 'var(--sev-critical)' : c.threat === 'medium' ? 'var(--sev-medium)' : 'var(--success)';
       stats += '<span class="comp-stat comp-threat" style="color:' + threatColor + '">' + c.threat + ' threat</span>';
@@ -370,10 +370,10 @@ export function buildCompetitorCard(serpAnalysis) {
 // ═══════════════════════════════════════════════════════════════
 
 export function buildMismatchCard(mismatches) {
-  if (!mismatches || mismatches.length === 0) return '';
+  if (!mismatches || mismatches.length === 0) {return '';}
   const mmCards = mismatches.map(m => {
     let impact = '';
-    if (m.impressions) impact = '<span class="mm-impact">' + m.impressions.toLocaleString() + ' people search this way</span>';
+    if (m.impressions) {impact = '<span class="mm-impact">' + m.impressions.toLocaleString() + ' people search this way</span>';}
     return '<div class="mismatch-card"><div class="mm-header"><span class="mm-query">"' + esc(m.query) + '"</span><span class="mm-type mm-type-' + (m.intent || '').toLowerCase() + '">' + esc(m.intent || '') + '</span></div><div class="mm-explanation">' + esc(m.explanation || '') + '</div><div class="mm-fix"><span class="mm-fix-icon">🛠️</span><span>' + esc(m.fix || '') + '</span></div>' + impact + '</div>';
   }).join('');
 
@@ -467,10 +467,10 @@ export function buildVitalsCard(pageSpeed, systemStatus) {
   let freshness = '';
   if (auditedAt) {
     const mins = Math.floor((Date.now() - auditedAt.getTime()) / 60000);
-    if (mins < 2) freshness = 'just now';
-    else if (mins < 60) freshness = mins + 'm ago';
-    else if (mins < 1440) freshness = Math.floor(mins / 60) + 'h ago';
-    else freshness = Math.floor(mins / 1440) + 'd ago';
+    if (mins < 2) {freshness = 'just now';}
+    else if (mins < 60) {freshness = mins + 'm ago';}
+    else if (mins < 1440) {freshness = Math.floor(mins / 60) + 'h ago';}
+    else {freshness = Math.floor(mins / 1440) + 'd ago';}
   }
 
   const pageCards = pageSpeed.pages.slice(0, 8).map(p => {
@@ -479,10 +479,10 @@ export function buildVitalsCard(pageSpeed, systemStatus) {
     const cwv = p.cwv || {};
     const scoreColor = score >= 90 ? 'var(--success)' : score >= 50 ? 'var(--sev-medium)' : 'var(--sev-critical)';
     let metrics = '';
-    if (cwv.lcp?.value != null) metrics += '<span class="cwv-metric cwv-' + (cwv.lcp.rating || 'unknown') + '">LCP ' + (cwv.lcp.value / 1000).toFixed(2) + 's</span>';
-    if (cwv.inp?.value != null) metrics += '<span class="cwv-metric cwv-' + (cwv.inp.rating || 'unknown') + '">INP ' + Math.round(cwv.inp.value) + 'ms</span>';
-    if (cwv.cls?.value != null) metrics += '<span class="cwv-metric cwv-' + (cwv.cls.rating || 'unknown') + '">CLS ' + cwv.cls.value.toFixed(3) + '</span>';
-    if (cwv.fcp?.value != null) metrics += '<span class="cwv-metric">FCP ' + (cwv.fcp.value / 1000).toFixed(2) + 's</span>';
+    if (cwv.lcp?.value != null) {metrics += '<span class="cwv-metric cwv-' + (cwv.lcp.rating || 'unknown') + '">LCP ' + (cwv.lcp.value / 1000).toFixed(2) + 's</span>';}
+    if (cwv.inp?.value != null) {metrics += '<span class="cwv-metric cwv-' + (cwv.inp.rating || 'unknown') + '">INP ' + Math.round(cwv.inp.value) + 'ms</span>';}
+    if (cwv.cls?.value != null) {metrics += '<span class="cwv-metric cwv-' + (cwv.cls.rating || 'unknown') + '">CLS ' + cwv.cls.value.toFixed(3) + '</span>';}
+    if (cwv.fcp?.value != null) {metrics += '<span class="cwv-metric">FCP ' + (cwv.fcp.value / 1000).toFixed(2) + 's</span>';}
     return '<div class="cwv-page-card"><div class="cwv-page-header"><span class="cwv-page-path">' + esc(path) + '</span><span class="cwv-page-score" style="color:' + scoreColor + '">' + score + '/100</span></div><div class="cwv-metrics">' + metrics + '</div></div>';
   }).join('');
 
@@ -490,8 +490,8 @@ export function buildVitalsCard(pageSpeed, systemStatus) {
   if (pageSpeed.summary?.topIssues?.length) {
     issues = '<div class="cwv-opportunities"><h3 class="subsection-heading" style="margin-top:var(--space-lg)">🔧 Top Fixable Issues</h3><div class="cwv-opp-list">' + pageSpeed.summary.topIssues.slice(0, 6).map(issue => {
       let row = '<div class="cwv-opp-row"><span class="cwv-opp-title">' + esc(issue.title) + '</span>';
-      if (issue.count) row += '<span class="cwv-opp-pages">' + issue.count + ' pages</span>';
-      if (issue.severity) row += '<span class="cwv-opp-savings">' + issue.severity + '</span>';
+      if (issue.count) {row += '<span class="cwv-opp-pages">' + issue.count + ' pages</span>';}
+      if (issue.severity) {row += '<span class="cwv-opp-savings">' + issue.severity + '</span>';}
       return row + '</div>';
     }).join('') + '</div></div>';
   }
@@ -565,10 +565,10 @@ function getSignalLabel(signalName, description) {
     'thin_content': 'Thin content base — only {{count}} pages generating visitors'
   };
 
-  if (!description) return signalName;
+  if (!description) {return signalName;}
   
   const label = labelMap[signalName];
-  if (!label) return description;
+  if (!label) {return description;}
   
   // Extract numeric values from description
   let result = label;
@@ -597,7 +597,7 @@ function getSiteSpecificRecommendations(signals, authority, domain, queries) {
   const recs = [];
   
   // Extract topic from domain
-  let topic = domain.split('.')[0];
+  const topic = domain.split('.')[0];
   const topicKeywords = {
     'clodo': 'developer communities, DevOps platforms, and open-source projects',
     'cloudflare': 'edge computing, CDN services, security solutions, and developer tools',
@@ -606,7 +606,7 @@ function getSiteSpecificRecommendations(signals, authority, domain, queries) {
     'github': 'open source communities, code hosting, and developer documentation'
   };
   
-  let targetTopic = topicKeywords[topic] || 'industry-specific and niche community sites';
+  const targetTopic = topicKeywords[topic] || 'industry-specific and niche community sites';
   
   if (authority === 'low') {
     recs.push(
@@ -652,16 +652,16 @@ function getSiteSpecificRecommendations(signals, authority, domain, queries) {
  * Render a small sparkline showing backlink trend over the last 90 days
  */
 function renderBacklinkSparkline(backlinkTrends) {
-  if (!backlinkTrends?.dataPoints?.length) return '';
+  if (!backlinkTrends?.dataPoints?.length) {return '';}
 
   const data = backlinkTrends.dataPoints;
-  if (data.length < 2) return '';
+  if (data.length < 2) {return '';}
 
   // Get last 30 days for the sparkline
   const recentData = data.slice(-30);
   const values = recentData.map(d => d.referringDomains || 0);
 
-  if (values.length < 2) return '';
+  if (values.length < 2) {return '';}
 
   // Calculate dimensions
   const width = 120;
@@ -848,7 +848,7 @@ export function buildPlatformAnalyticsCard(siteStats) {
   const nl = siteStats?.netlify;
   const cf = siteStats?.cloudflare;
 
-  if (!fb && !vc && !nl && !cf) return '';
+  if (!fb && !vc && !nl && !cf) {return '';}
 
   // Aggregate AI-agent referrals across all connected platforms
   const totalAiReferrals = (fb?.aiAgentReferrals || 0) + (vc?.aiAgentReferrals || 0) + (nl?.aiAgentReferrals || 0);
@@ -990,16 +990,16 @@ export function buildPlatformAnalyticsCard(siteStats) {
 // \u2500\u2500 Platform card helpers \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
 
 function _fmtK(n) {
-  if (!n || n === 0) return '0';
-  if (n >= 1000000) return (n / 1000000).toFixed(1) + 'M';
-  if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
+  if (!n || n === 0) {return '0';}
+  if (n >= 1000000) {return (n / 1000000).toFixed(1) + 'M';}
+  if (n >= 1000) {return (n / 1000).toFixed(1) + 'K';}
   return String(n);
 }
 
 function _fmtBandwidth(bytes) {
-  if (!bytes || bytes === 0) return '0 B';
-  if (bytes >= 1073741824) return (bytes / 1073741824).toFixed(1) + ' GB';
-  if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + ' MB';
-  if (bytes >= 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  if (!bytes || bytes === 0) {return '0 B';}
+  if (bytes >= 1073741824) {return (bytes / 1073741824).toFixed(1) + ' GB';}
+  if (bytes >= 1048576) {return (bytes / 1048576).toFixed(1) + ' MB';}
+  if (bytes >= 1024) {return (bytes / 1024).toFixed(1) + ' KB';}
   return bytes + ' B';
 }

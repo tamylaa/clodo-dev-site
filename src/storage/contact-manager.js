@@ -166,9 +166,9 @@ export function parseContactsFromEnv(env) {
 export function validateContact(contact) {
   const errors = [];
 
-  if (!contact.id) errors.push('Contact ID is required');
-  if (!contact.type) errors.push('Contact type is required');
-  if (!contact.address) errors.push('Contact address is required');
+  if (!contact.id) {errors.push('Contact ID is required');}
+  if (!contact.type) {errors.push('Contact type is required');}
+  if (!contact.address) {errors.push('Contact address is required');}
 
   if (contact.type === 'email') {
     if (!isValidEmail(contact.address)) {

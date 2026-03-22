@@ -146,7 +146,7 @@ export function buildSessionState({
 function _inferCategory(taskId, batches) {
   for (const batch of batches) {
     for (const rec of (batch.recommendations || [])) {
-      if (rec.id === taskId) return rec.category || 'default';
+      if (rec.id === taskId) {return rec.category || 'default';}
     }
   }
   return 'default';
@@ -160,8 +160,8 @@ function _inferCategory(taskId, batches) {
  * impact direction (e.g., CTR going UP for snippet tasks).
  */
 function _computeImpactDelta(record, periodKPIs) {
-  if (!record.metricValuesAtCompletion || !periodKPIs) return null;
-  if (!record.impactedMetrics?.length) return null;
+  if (!record.metricValuesAtCompletion || !periodKPIs) {return null;}
+  if (!record.impactedMetrics?.length) {return null;}
 
   const snapshot = record.metricValuesAtCompletion;
   const current = periodKPIs;
@@ -172,14 +172,14 @@ function _computeImpactDelta(record, periodKPIs) {
   for (const metric of record.impactedMetrics) {
     const fromVal = snapshot[metric];
     const toVal = current[metric];
-    if (fromVal == null || toVal == null) continue;
+    if (fromVal == null || toVal == null) {continue;}
 
     const delta = toVal - fromVal;
     const isPositive = metric === 'position'
       ? delta < 0  // Lower position = better
       : delta > 0; // Higher clicks/impressions/CTR = better
 
-    if (!isPositive) continue; // Only report positive impact
+    if (!isPositive) {continue;} // Only report positive impact
 
     const magnitude = Math.abs(delta);
     if (!bestImpact || magnitude > bestImpact.magnitude) {
@@ -209,13 +209,13 @@ function _computeImpactDelta(record, periodKPIs) {
  */
 function _computeTimeframeLabel(tasks) {
   const withDates = tasks.filter(t => t.daysSince != null);
-  if (withDates.length === 0) return 'Recently';
+  if (withDates.length === 0) {return 'Recently';}
 
   const mostRecent = Math.min(...withDates.map(t => t.daysSince));
 
-  if (mostRecent <= 1) return 'Yesterday';
-  if (mostRecent <= 3) return 'A few days ago';
-  if (mostRecent <= 7) return 'Last week';
-  if (mostRecent <= 14) return 'Two weeks ago';
+  if (mostRecent <= 1) {return 'Yesterday';}
+  if (mostRecent <= 3) {return 'A few days ago';}
+  if (mostRecent <= 7) {return 'Last week';}
+  if (mostRecent <= 14) {return 'Two weeks ago';}
   return 'Recently';
 }

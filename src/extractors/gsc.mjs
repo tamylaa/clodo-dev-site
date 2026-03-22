@@ -1,6 +1,8 @@
 /**
  * Google Search Console Data Extractor
  * Fetches multi-dimensional data from GSC API using OAuth or Service Account authentication
+ *
+ * DO NOT EDIT DIRECTLY without updating src/extractors/CLAUDE.md and human review.
  * 
  * Extraction strategy (9 query sets):
  *   1. query × page       → keyword-to-page mapping
@@ -245,7 +247,7 @@ function getDateRange(since, explicitStart = null, explicitEnd = null) {
  */
 async function gscQuery(accessToken, siteUrl, { dimensions, rowLimit = 25000, startDate, endDate, dimensionFilterGroups }) {
   const dimLabel = dimensions.join('×');
-  let allRows = [];
+  const allRows = [];
   let startRow = 0;
 
   while (true) {
@@ -284,10 +286,10 @@ async function gscQuery(accessToken, siteUrl, { dimensions, rowLimit = 25000, st
 
     const data = await response.json();
     const rows = data.rows || [];
-    for (let i = 0; i < rows.length; i++) allRows.push(rows[i]);
+    for (let i = 0; i < rows.length; i++) {allRows.push(rows[i]);}
 
     // If we received fewer rows than the limit, we've exhausted the result set
-    if (rows.length < rowLimit) break;
+    if (rows.length < rowLimit) {break;}
 
     // Advance the cursor for the next page
     startRow += rows.length;
@@ -399,7 +401,7 @@ async function fetchAllDimensions(accessToken, config) {
 
   // Helper to extract value or log warning
   const unwrap = (result, name) => {
-    if (result.status === 'fulfilled') return result.value;
+    if (result.status === 'fulfilled') {return result.value;}
     console.warn(`[GSC] ${name} query failed:`, result.reason?.message);
     return [];
   };
@@ -410,7 +412,7 @@ async function fetchAllDimensions(accessToken, config) {
     date: new Date().toISOString().split('T')[0],
     period: { startDate: aggStartDate, endDate: aggEndDate },
     dateSeriesPeriod: { startDate: dateSeriesStart, endDate: dateSeriesEnd },
-    incremental: !!incremental,
+    incremental: Boolean(incremental),
 
     // Legacy flat arrays (backward-compatible)
     queries: parseQueryRows(unwrap(queryDevice, 'query×device')),

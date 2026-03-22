@@ -52,16 +52,17 @@ export async function resolveAgentIdentity(request, env) {
   // 2. Session cookie (dashboard user)
   const sessionUser = await getSessionUser(request, env);
   if (sessionUser) {
-    return { email: sessionUser, authMethod: 'session' };
+    return { email: sessionUser.email, authMethod: 'session' };
   }
 
-  // 3. Service binding (internal)
-  const url = new URL(request.url);
-  const isInternal = !['localhost', '127.0.0.1'].includes(url.hostname)
-    && !url.hostname.includes('.dev')
-    && !url.hostname.includes('.workers.dev');
-  if (isInternal) {
-    return { email: '__service__', authMethod: 'service_binding' };
+  // 3. Service binding (internal) — require explicit shared secret.
+  // Never trust hostname heuristics alone; an attacker on a non-.dev domain
+  // could bypass auth. This aligns with isServiceBindingOrAdmin() in middleware.
+  if (env.INTERNAL_SECRET) {
+    const internal = request.headers.get('X-Internal-Secret');
+    if (internal && internal === env.INTERNAL_SECRET) {
+      return { email: '__service__', authMethod: 'service_binding' };
+    }
   }
 
   return { email: null, authMethod: 'none' };

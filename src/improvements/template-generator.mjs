@@ -173,7 +173,7 @@ function computeBenchmarks(shopifyData) {
 }
 
 function computeEntityBenchmarks(items, entityType) {
-  if (items.length === 0) return null;
+  if (items.length === 0) {return null;}
 
   const scored = items.map(item => ({
     item,
@@ -448,7 +448,7 @@ function evaluateChecklistItem(item, content) {
     }
     case 'imageAltsComplete': {
       const images = content.images || [];
-      if (images.length === 0) return true;
+      if (images.length === 0) {return true;}
       return images.every(i => i.alt && i.alt.length > 0);
     }
     case 'handleOptimized': {
@@ -505,16 +505,16 @@ function quickScore(item, entityType) {
   const title = getBestTitle(item);
   const desc = getBestDescription(item);
 
-  if (title && title.length >= 20) score += 25;
-  if (desc && desc.length >= 50) score += 25;
+  if (title && title.length >= 20) {score += 25;}
+  if (desc && desc.length >= 50) {score += 25;}
 
   const body = item.body_html || item.content || '';
-  if (countWords(body) >= 100) score += 20;
+  if (countWords(body) >= 100) {score += 20;}
 
   if (entityType === 'product' && item.images?.length > 0) {
     score += 15;
     const altsOk = item.images.every(i => i.alt && i.alt.length > 0);
-    if (altsOk) score += 15;
+    if (altsOk) {score += 15;}
   } else {
     score += 30;
   }
@@ -531,13 +531,13 @@ function getBestDescription(item) {
 }
 
 function countWords(html) {
-  if (!html) return 0;
+  if (!html) {return 0;}
   const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   return text ? text.split(' ').length : 0;
 }
 
 function median(arr) {
-  if (arr.length === 0) return 0;
+  if (arr.length === 0) {return 0;}
   const sorted = [...arr].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
   return sorted.length % 2 !== 0 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
@@ -549,8 +549,8 @@ function entityTypeLabel(type) {
 }
 
 function calculateTemplateConfidence(summaries) {
-  if (summaries.length === 0) return 0;
-  if (summaries.length < MIN_RECORDS_FOR_TEMPLATES) return 0.1;
+  if (summaries.length === 0) {return 0;}
+  if (summaries.length < MIN_RECORDS_FOR_TEMPLATES) {return 0.1;}
   const withVerdict = summaries.filter(s => s.verdict && s.verdict !== 'inconclusive').length;
   const ratio = withVerdict / summaries.length;
   return Math.min(1, ratio * Math.min(1, summaries.length / 20));
@@ -559,9 +559,9 @@ function calculateTemplateConfidence(summaries) {
 /* ─── KV Cache ────────────────────────────────────────────── */
 
 async function loadCachedTemplates(env, shop) {
-  if (!env?.KV_SHOP_DATA) return null;
+  if (!env?.KV_SHOP_DATA) {return null;}
   const raw = await env.KV_SHOP_DATA.get(`templates:${shop}`);
-  if (!raw) return null;
+  if (!raw) {return null;}
   try {
     return JSON.parse(raw);
   } catch {

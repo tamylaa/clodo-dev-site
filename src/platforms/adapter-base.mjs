@@ -101,7 +101,7 @@ export class PlatformAdapter {
   checkCredentials(credentials) {
     const missing = [];
     for (const key of this.constructor.requiredCredentials) {
-      if (!credentials?.[key]) missing.push(key);
+      if (!credentials?.[key]) {missing.push(key);}
     }
     return { ready: missing.length === 0, missing };
   }

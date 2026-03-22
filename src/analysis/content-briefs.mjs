@@ -66,7 +66,7 @@ export function generateContentBriefs(
   // Source 1: Content gaps — keywords with impressions but no/weak content
   for (const gap of contentGaps) {
     const query = gap.query || gap.keyword;
-    if (!query) continue;
+    if (!query) {continue;}
     const metrics = queryMetricsMap.get(query) || gap;
     candidates.push({
       source: 'content-gap',
@@ -84,7 +84,7 @@ export function generateContentBriefs(
   // Source 2: Keyword clusters without a clear pillar page
   for (const cluster of clusters) {
     const clusterQueries = cluster.queries || [];
-    if (clusterQueries.length < 2) continue;
+    if (clusterQueries.length < 2) {continue;}
 
     // Check if there's already a strong page for this cluster
     const topQuery = clusterQueries[0]?.query || cluster.theme || '';
@@ -92,7 +92,7 @@ export function generateContentBriefs(
       const mapping = queryPageMap.find(m => m.query === q.query);
       return mapping && mapping.position <= 5;
     });
-    if (hasStrongPage) continue; // Already ranking well
+    if (hasStrongPage) {continue;} // Already ranking well
 
     const totalImpressions = clusterQueries.reduce((s, q) => s + (q.impressions || 0), 0);
     const relatedQueries = clusterQueries.slice(1, 8).map(q => q.query);
@@ -115,11 +115,11 @@ export function generateContentBriefs(
 
   // Source 3: High-impression striking-distance keywords that could be upgraded with dedicated content
   for (const opp of opportunities) {
-    if (opp.tier !== 'striking_distance' && opp.tier !== 'almost_page_one') continue;
-    if (opp.impressions < 100) continue;
+    if (opp.tier !== 'striking_distance' && opp.tier !== 'almost_page_one') {continue;}
+    if (opp.impressions < 100) {continue;}
 
     // Skip if already covered
-    if (candidates.some(c => c.primaryKeyword === opp.query)) continue;
+    if (candidates.some(c => c.primaryKeyword === opp.query)) {continue;}
 
     candidates.push({
       source: 'opportunity',
@@ -193,13 +193,13 @@ function scoreBriefCandidate(candidate, intentMap) {
   }
 
   // Cluster bonus (more keywords = more topical coverage)
-  if (candidate.relatedQueries?.length > 3) score *= 1.3;
+  if (candidate.relatedQueries?.length > 3) {score *= 1.3;}
 
   // Already have some ranking = easier to improve
-  if (candidate.position > 0 && candidate.position <= 20) score *= 1.2;
+  if (candidate.position > 0 && candidate.position <= 20) {score *= 1.2;}
 
   // Cannibalization penalty (harder to tackle)
-  if (candidate.cannibalized) score *= 0.8;
+  if (candidate.cannibalized) {score *= 0.8;}
 
   return Math.round(score);
 }
@@ -508,7 +508,7 @@ function generateEntityConnections(keyword, intentType, relatedKeywords) {
   }
   // Also keep individual significant words
   for (const w of kwWords) {
-    if (w.length > 4) keyEntities.push(cap(w));
+    if (w.length > 4) {keyEntities.push(cap(w));}
   }
 
   // Mine related keywords for entity phrases not in the primary keyword
@@ -732,7 +732,7 @@ function findInternalLinkOpportunities(keyword, relatedKeywords, queryPageMap, e
   for (const kw of allKeywords) {
     const mappings = queryPageMap.filter(m => m.query === kw || m.query?.includes(kw));
     for (const mapping of mappings) {
-      if (linkedFrom.has(mapping.page)) continue;
+      if (linkedFrom.has(mapping.page)) {continue;}
       linkedFrom.add(mapping.page);
 
       links.from.push({
@@ -750,7 +750,7 @@ function findInternalLinkOpportunities(keyword, relatedKeywords, queryPageMap, e
 
   // Find pages to link TO from the new article (high-authority related pages)
   for (const [url, content] of existingContentMap.entries()) {
-    if (linkedFrom.has(url)) continue;
+    if (linkedFrom.has(url)) {continue;}
 
     // Check if this page covers a related topic
     const title = (content.title || '').toLowerCase();
@@ -843,9 +843,9 @@ function estimateTrafficPotential(impressions, currentPosition) {
 
 function getEstimatedCTR(position) {
   const curve = [0.316, 0.241, 0.186, 0.108, 0.078, 0.063, 0.051, 0.041, 0.032, 0.031];
-  if (position <= 0) return 0;
-  if (position <= 10) return curve[Math.round(position) - 1] || 0.03;
-  if (position <= 20) return 0.021;
+  if (position <= 0) {return 0;}
+  if (position <= 10) {return curve[Math.round(position) - 1] || 0.03;}
+  if (position <= 20) {return 0.021;}
   return 0.005;
 }
 
@@ -854,14 +854,14 @@ function getEstimatedCTR(position) {
 function buildIntentMap(intents) {
   const map = new Map();
   for (const item of intents) {
-    if (item.query) map.set(item.query, item);
+    if (item.query) {map.set(item.query, item);}
   }
   return map;
 }
 
 function buildContentMap(contentAudit) {
   const map = new Map();
-  if (!contentAudit?.pages) return map;
+  if (!contentAudit?.pages) {return map;}
   for (const page of contentAudit.pages) {
     if (page.url) {
       map.set(page.url, {
@@ -878,7 +878,7 @@ function buildContentMap(contentAudit) {
 function buildQueryMetricsMap(queries) {
   const map = new Map();
   for (const q of queries) {
-    if (q.query) map.set(q.query, q);
+    if (q.query) {map.set(q.query, q);}
   }
   return map;
 }
@@ -901,7 +901,7 @@ function findRelatedKeywords(primary, existing, queryPageMap, allQueries) {
   // Find queries with shared words
   const primaryWords = new Set(primary.toLowerCase().split(/\s+/));
   for (const q of allQueries) {
-    if (q.query === primary) continue;
+    if (q.query === primary) {continue;}
     const words = q.query.toLowerCase().split(/\s+/);
     const overlap = words.filter(w => primaryWords.has(w) && w.length > 3).length;
     if (overlap > 0 && q.impressions > 10) {
@@ -915,6 +915,6 @@ function findRelatedKeywords(primary, existing, queryPageMap, allQueries) {
 }
 
 function capitalize(str) {
-  if (!str) return '';
+  if (!str) {return '';}
   return str.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 }

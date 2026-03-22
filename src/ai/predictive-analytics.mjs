@@ -92,7 +92,7 @@ export class PredictiveAnalyticsService {
         aiForecasts,
         opportunities,
         confidence,
-        aiEnhanced: !!aiForecasts,
+        aiEnhanced: Boolean(aiForecasts),
         analysisPeriod: {
           days,
           dataPoints: historicalData.length
@@ -140,7 +140,7 @@ export class PredictiveAnalyticsService {
           batch.map(async date => {
             try {
               const obj = await r2.get(`gsc/daily/${date}.json`);
-              if (!obj) return null;
+              if (!obj) {return null;}
               const data = await obj.json();
               return { date, ...data };
             } catch { return null; }
@@ -186,7 +186,7 @@ export class PredictiveAnalyticsService {
     try {
       const records = [];
       const kv = this.env.KV_ANALYTICS;
-      if (!kv) return [];
+      if (!kv) {return [];}
 
       for (const key of ['previous-consolidated', 'latest-consolidated']) {
         const data = await kv.get(key, 'json');
@@ -225,7 +225,7 @@ export class PredictiveAnalyticsService {
       return records
         .filter(r => {
           const key = r.timestamp?.split('T')[0] || '';
-          if (seen.has(key)) return false;
+          if (seen.has(key)) {return false;}
           seen.add(key);
           return true;
         })
@@ -466,7 +466,7 @@ export class PredictiveAnalyticsService {
    * Zero additional API cost in either case.
    */
   _enrichWithInsights(aiForecasts) {
-    if (!aiForecasts) return;
+    if (!aiForecasts) {return;}
 
     // ── Step 1: Promote Claude insights from nested forecast object ───
     const nested = aiForecasts.forecast;
@@ -489,7 +489,7 @@ export class PredictiveAnalyticsService {
 
     // ── Stats-based enrichment for missing AI components ────────
     const stats = aiForecasts?.stats;
-    if (!stats) return;
+    if (!stats) {return;}
 
     const imp = stats.impressions || {};
     const clk = stats.clicks || {};
@@ -544,7 +544,7 @@ export class PredictiveAnalyticsService {
       }
 
       aiForecasts.theOneThing = theOneThing;
-      if (taskLink) aiForecasts.taskLink = taskLink;
+      if (taskLink) {aiForecasts.taskLink = taskLink;}
     }
 
     // ── Overall Outlook ───────────────────────────────────────────

@@ -43,7 +43,7 @@ async function _callAnthropic(apiKey, model, systemPrompt, userPrompt, maxTokens
     signal,
   }, { maxAttempts: 2, baseDelayMs: 2000, label: 'Anthropic' });
 
-  if (!resp) throw new Error('Anthropic: no response (network unavailable)');
+  if (!resp) {throw new Error('Anthropic: no response (network unavailable)');}
   if (!resp.ok) {
     const err = await resp.json().catch(() => ({}));
     throw new Error(`Anthropic ${resp.status}: ${err.error?.message || resp.statusText}`);
@@ -72,7 +72,7 @@ async function _callOpenAI(apiKey, model, systemPrompt, userPrompt, maxTokens, j
       { role: 'user', content: userPrompt },
     ],
   };
-  if (jsonMode) body.response_format = { type: 'json_object' };
+  if (jsonMode) {body.response_format = { type: 'json_object' };}
 
   const resp = await resilientFetch(AI_ENDPOINTS.OPENAI, {
     method: 'POST',
@@ -84,7 +84,7 @@ async function _callOpenAI(apiKey, model, systemPrompt, userPrompt, maxTokens, j
     signal,
   }, { maxAttempts: 2, baseDelayMs: 2000, label: 'OpenAI' });
 
-  if (!resp) throw new Error('OpenAI: no response (network unavailable)');
+  if (!resp) {throw new Error('OpenAI: no response (network unavailable)');}
   if (!resp.ok) {
     const err = await resp.json().catch(() => ({}));
     throw new Error(`OpenAI ${resp.status}: ${err.error?.message || resp.statusText}`);
@@ -114,7 +114,7 @@ async function _callAzure(apiKey, endpoint, deployment, apiVersion, systemPrompt
     max_tokens: maxTokens,
     temperature: 0.7,
   };
-  if (jsonMode) body.response_format = { type: 'json_object' };
+  if (jsonMode) {body.response_format = { type: 'json_object' };}
 
   const resp = await resilientFetch(url, {
     method: 'POST',
@@ -123,7 +123,7 @@ async function _callAzure(apiKey, endpoint, deployment, apiVersion, systemPrompt
     signal,
   }, { maxAttempts: 2, baseDelayMs: 2000, label: 'AzureOpenAI' });
 
-  if (!resp) throw new Error('Azure OpenAI: no response (network unavailable)');
+  if (!resp) {throw new Error('Azure OpenAI: no response (network unavailable)');}
   if (!resp.ok) {
     const err = await resp.json().catch(() => ({}));
     throw new Error(`Azure ${resp.status}: ${err.error?.message || resp.statusText}`);
@@ -267,12 +267,12 @@ export class AIProvider {
     switch (provider) {
       case 'anthropic': {
         const key = apiKey || this.env.ANTHROPIC_API_KEY;
-        if (!key) throw new Error('ANTHROPIC_API_KEY not configured');
+        if (!key) {throw new Error('ANTHROPIC_API_KEY not configured');}
         return _callAnthropic(key, this.models.anthropic, systemPrompt, userPrompt, maxTokens, signal);
       }
       case 'openai': {
         const key = apiKey || this.env.OPENAI_API_KEY;
-        if (!key) throw new Error('OPENAI_API_KEY not configured');
+        if (!key) {throw new Error('OPENAI_API_KEY not configured');}
         return _callOpenAI(key, this.models.openai, systemPrompt, userPrompt, maxTokens, jsonMode, signal);
       }
       case 'azure': {
@@ -280,7 +280,7 @@ export class AIProvider {
         const endpoint = this.env.AZURE_OPENAI_ENDPOINT;
         const deployment = this.models.azure;
         const version = this.env.AZURE_OPENAI_API_VERSION || AZURE_OPENAI.DEFAULT_API_VERSION;
-        if (!key || !endpoint) throw new Error('AZURE_OPENAI_API_KEY and AZURE_OPENAI_ENDPOINT not configured');
+        if (!key || !endpoint) {throw new Error('AZURE_OPENAI_API_KEY and AZURE_OPENAI_ENDPOINT not configured');}
         return _callAzure(key, endpoint, deployment, version, systemPrompt, userPrompt, maxTokens, jsonMode, signal);
       }
       default:

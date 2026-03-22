@@ -18,11 +18,11 @@
 /** Levenshtein distance for fuzzy brand matching */
 function levenshtein(a, b) {
   const m = a.length, n = b.length;
-  if (m === 0) return n;
-  if (n === 0) return m;
+  if (m === 0) {return n;}
+  if (n === 0) {return m;}
   const d = Array.from({ length: m + 1 }, () => new Array(n + 1));
-  for (let i = 0; i <= m; i++) d[i][0] = i;
-  for (let j = 0; j <= n; j++) d[0][j] = j;
+  for (let i = 0; i <= m; i++) {d[i][0] = i;}
+  for (let j = 0; j <= n; j++) {d[0][j] = j;}
   for (let i = 1; i <= m; i++) {
     for (let j = 1; j <= n; j++) {
       d[i][j] = a[i - 1] === b[j - 1]
@@ -45,7 +45,7 @@ function extractBrandTokens(opts = {}) {
 
   if (opts.brandName) {
     const parts = opts.brandName.toLowerCase().replace(/[^a-z0-9\s]/g, '').split(/\s+/);
-    parts.forEach(p => { if (p.length > 1) tokens.add(p); });
+    parts.forEach(p => { if (p.length > 1) {tokens.add(p);} });
   }
 
   if (opts.siteUrl) {
@@ -73,7 +73,7 @@ function extractBrandTokens(opts = {}) {
  * @returns {{ isBrand: boolean, matchedToken?: string }}
  */
 function classifyQuery(query, brandTokens) {
-  if (!query || !brandTokens?.length) return { isBrand: false };
+  if (!query || !brandTokens?.length) {return { isBrand: false };}
   const qLower = query.toLowerCase();
   const qWords = qLower.split(/\s+/);
 
@@ -107,7 +107,7 @@ export function classifyBrandKeywords(consolidatedData, options = {}) {
   const insights = [];
 
   const queries = consolidatedData?.queries || [];
-  if (queries.length === 0) return insights;
+  if (queries.length === 0) {return insights;}
 
   // Extract brand tokens
   const siteUrl = options.siteUrl || consolidatedData?.siteUrl || '';

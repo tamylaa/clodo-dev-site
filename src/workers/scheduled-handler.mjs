@@ -17,7 +17,7 @@ import { TTL, TTL_MS } from '../config/ttl.mjs';
 import { scheduledSLOCheck } from '../observability/sli-slo.mjs';
 import { recordPipelineRun } from '../observability/execution-tracker.mjs';
 import { runDiscovery } from '../outbound/prospect-discovery.mjs';
-import { enrichBatch } from '../outbound/prospect-enrichment.mjs';
+import { enrichBatch, applyScoreDecay } from '../outbound/prospect-enrichment.mjs';
 
 // ─── Main Entry Point ────────────────────────────────────────────────────────
 
@@ -140,6 +140,17 @@ export async function scheduled(event, env, ctx) {
       summary.errors.push({ phase: 'outbound-enrichment', error: err.message });
     }
 
+    // ── Score decay — degrade stale prospect scores (weekly only) ──
+    if (cron === '0 3 * * 7') {
+      try {
+        const decayResult = await applyScoreDecay(env);
+        console.log(`[Scheduled] Score decay: decayed=${decayResult.decayed}, rejected=${decayResult.rejected}, shielded=${decayResult.shielded}`);
+      } catch (err) {
+        console.error(`[Scheduled] Score decay failed: ${err.message}`);
+        summary.errors.push({ phase: 'score-decay', error: err.message });
+      }
+    }
+
   } catch (err) {
     // Top-level catch — something catastrophic failed outside the tenant loop
     console.error(`[Scheduled] ❌ Catastrophic failure: ${err.message}`);
@@ -192,7 +203,7 @@ async function _isTenantDailyScheduleNow(tenant) {
       timezone = override.timezone || 'UTC';
       const cronParts = (override.dailyCron || '0 9 * * *').trim().split(/\s+/);
       preferredHour = parseInt(cronParts.length >= 2 ? cronParts[1] : '9', 10);
-      if (isNaN(preferredHour)) preferredHour = 9;
+      if (isNaN(preferredHour)) { preferredHour = 9; }
     }
   } catch { /* non-critical */ }
 
@@ -202,7 +213,7 @@ async function _isTenantDailyScheduleNow(tenant) {
     const dailyCron = schedule.dailyCron || '0 9 * * *';
     const cronParts = dailyCron.trim().split(/\s+/);
     preferredHour = parseInt(cronParts.length >= 2 ? cronParts[1] : '9', 10);
-    if (isNaN(preferredHour)) preferredHour = 9;
+    if (isNaN(preferredHour)) { preferredHour = 9; }
   }
 
   try {
@@ -323,7 +334,7 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
         source: 'scheduled',
         pagesAnalyzed: result.extract?.gsc?.pages?.length || 0,
         queriesAnalyzed: result.extract?.gsc?.queries?.length || 0,
-      }).catch(() => {}); /* silent: marketing event bus */
+      }).catch(() => { }); /* silent: marketing event bus */
     } catch { /* analysis event emission non-critical */ }
 
     // ── Milestone detection → emit user.milestone to marketing worker ──
@@ -347,7 +358,7 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
 
         if (pageUrls.length === 0) {
           const siteUrl = tenant.getSiteUrl();
-          if (siteUrl) pageUrls = [siteUrl];
+          if (siteUrl) { pageUrls = [siteUrl]; }
         }
 
         if (pageUrls.length > 0) {
@@ -388,7 +399,7 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
               insightCount: insightsResult.insights.length,
               topInsightType: insightsResult.insights[0]?.type || 'unknown',
               severity: insightsResult.insights[0]?.severity || 'info',
-            }).catch(() => {}); /* silent: marketing event bus */
+            }).catch(() => { }); /* silent: marketing event bus */
           } catch { /* insight event emission non-critical */ }
         }
 
@@ -421,7 +432,7 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
                       userId: tenant.siteId,
                       domains: conversions,
                       count: conversions.length,
-                    }).catch(() => {}); /* silent */
+                    }).catch(() => { }); /* silent */
                   } catch { /* non-critical */ }
                 }
               }
@@ -482,7 +493,7 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
 
 async function measureActionImpacts(actionTracker, extractedData, env, tenant = null) {
   try {
-    if (!extractedData?.gsc) return;
+    if (!extractedData?.gsc) { return; }
 
     const currentMetrics = {
       date: extractedData.gsc.date,
@@ -554,7 +565,7 @@ const ENRICHMENT_SNAPSHOT_KEYS = [
 
 async function _snapshotEnrichmentsToR2(tenant) {
   const r2 = tenant.env.R2_ANALYTICS;
-  if (!r2) return;
+  if (!r2) { return; }
 
   const dateKey = new Date().toISOString().split('T')[0];
   const prefix = tenant.siteId ? `${tenant.siteId}/` : '';
@@ -562,7 +573,7 @@ async function _snapshotEnrichmentsToR2(tenant) {
   for (const kvKey of ENRICHMENT_SNAPSHOT_KEYS) {
     try {
       const data = await tenant.kvGet(kvKey, 'json');
-      if (!data || Object.keys(data).length === 0) continue;
+      if (!data || Object.keys(data).length === 0) { continue; }
 
       // Write-ahead diff for consolidated data: compare with yesterday's snapshot
       if (kvKey === 'latest-consolidated') {
@@ -605,7 +616,7 @@ async function _computeAndStoreConsolidatedDiff(tenant, r2, prefix, todayKey, cu
         break;
       }
     }
-    if (!prevData) return; // No prior snapshot found within 7 days
+    if (!prevData) { return; } // No prior snapshot found within 7 days
 
     // Compute high-level diff metrics
     const diff = {
@@ -676,14 +687,14 @@ function _diffGSCMetrics(prev, current) {
  * Each milestone fires only once (tracked via KV flag per tenant).
  */
 const MILESTONES = [
-  { type: 'pages_analyzed',  thresholds: [10, 50, 100, 500, 1000] },
-  { type: 'total_clicks',    thresholds: [100, 500, 1000, 5000, 10000] },
+  { type: 'pages_analyzed', thresholds: [10, 50, 100, 500, 1000] },
+  { type: 'total_clicks', thresholds: [100, 500, 1000, 5000, 10000] },
   { type: 'total_impressions', thresholds: [1000, 10000, 50000, 100000] },
-  { type: 'streak_days',     thresholds: [7, 30, 90, 365] },
+  { type: 'streak_days', thresholds: [7, 30, 90, 365] },
 ];
 
 async function _checkAndEmitMilestones(tenant, extractedData) {
-  if (!extractedData?.gsc) return;
+  if (!extractedData?.gsc) { return; }
 
   const { _emitMarketingEvent } = await import('./affiliate-handler.mjs');
   const gsc = extractedData.gsc;
@@ -726,7 +737,7 @@ async function _checkAndEmitMilestones(tenant, extractedData) {
             milestoneType: milestone.type,
             milestoneValue: threshold,
             currentValue,
-          }).catch(() => {}); /* silent: marketing event bus */
+          }).catch(() => { }); /* silent: marketing event bus */
           await tenant.kvPut(flagKey, new Date().toISOString(), { expirationTtl: TTL.COUPON_USAGE });
         }
       }
@@ -744,7 +755,7 @@ async function _checkAndEmitMilestones(tenant, extractedData) {
 const TRIAL_WARNING_DAYS = 3;
 
 async function _checkTrialExpiring(env) {
-  if (!env?.DB) return;
+  if (!env?.DB) { return; }
 
   try {
     const now = Math.floor(Date.now() / 1000);
@@ -759,14 +770,14 @@ async function _checkTrialExpiring(env) {
        LIMIT 100`
     ).bind(now, warningThreshold).all();
 
-    if (!results?.length) return;
+    if (!results?.length) { return; }
 
     const { _emitMarketingEvent } = await import('./affiliate-handler.mjs');
 
     for (const row of results) {
       const flagKey = `trial-expiring-emitted:${row.email}`;
       const alreadyEmitted = await env.KV_ANALYTICS.get(flagKey);
-      if (alreadyEmitted) continue;
+      if (alreadyEmitted) { continue; }
 
       const daysRemaining = Math.ceil((row.expires_at - now) / 86400);
       _emitMarketingEvent(env, 'trial.expiring', {
@@ -774,7 +785,7 @@ async function _checkTrialExpiring(env) {
         plan: row.plan,
         daysRemaining,
         expiresAt: new Date(row.expires_at * 1000).toISOString(),
-      }).catch(() => {}); /* silent: marketing event bus */
+      }).catch(() => { }); /* silent: marketing event bus */
 
       // Flag for 7 days — won't re-emit for same trial period
       await env.KV_ANALYTICS.put(flagKey, new Date().toISOString(), {

@@ -304,7 +304,7 @@ export function composeReturningUserPrefix(sessionState) {
  * @returns {string} Plain text narrative (no HTML wrapper)
  */
 export function selectNarrative(ctx) {
-  if (!ctx?.pk) return '';
+  if (!ctx?.pk) {return '';}
 
   // Evaluate templates in priority order
   const sorted = [...NARRATIVE_TEMPLATES].sort((a, b) => b.priority - a.priority);
@@ -331,7 +331,7 @@ export function composeFullNarrative(ctx) {
   const prefix = composeReturningUserPrefix(ctx.sessionState);
   const narrative = selectNarrative(ctx);
 
-  if (!narrative && !prefix) return '';
+  if (!narrative && !prefix) {return '';}
 
   // Append lightweight business-context sentence when data supports it
   const businessLine = composeBusinessContext({ pk: ctx.pk, diagnosis: ctx.diagnosis });
@@ -348,7 +348,7 @@ export function composeFullNarrative(ctx) {
 // ═══════════════════════════════════════════════════════════════════
 
 function _lowerFirst(str) {
-  if (!str) return '';
+  if (!str) {return '';}
   return str.charAt(0).toLowerCase() + str.slice(1);
 }
 
@@ -363,8 +363,8 @@ function _metricLabel(metric) {
 }
 
 function _formatMetricValue(metric, value) {
-  if (value == null) return '—';
-  if (metric === 'ctr') return `${(value * 100).toFixed(1)}%`;
-  if (metric === 'position') return value.toFixed(1);
+  if (value == null) {return '—';}
+  if (metric === 'ctr') {return `${(value * 100).toFixed(1)}%`;}
+  if (metric === 'position') {return value.toFixed(1);}
   return Math.round(value).toLocaleString();
 }

@@ -27,7 +27,7 @@ export function buildLookupMaps(consolidatedData, contentInsights) {
   const qpMap = consolidatedData?.gsc?.queryPageMap || [];
   const queryToPages = {};
   for (const row of qpMap) {
-    if (!queryToPages[row.query]) queryToPages[row.query] = [];
+    if (!queryToPages[row.query]) {queryToPages[row.query] = [];}
     queryToPages[row.query].push({
       page: row.page,
       clicks: row.clicks || 0,
@@ -52,14 +52,14 @@ export function buildLookupMaps(consolidatedData, contentInsights) {
 
   /** Look up content audit for a page URL */
   function getPageContent(pageUrl) {
-    if (!pageUrl) return null;
+    if (!pageUrl) {return null;}
     return pageContentMap[pageUrl] || pageContentMap[pageUrl.replace(/\/$/, '')] || pageContentMap[pageUrl + '/'] || null;
   }
 
   /** Get the best page for a query from queryPageMap */
   function getBestPageForQuery(query) {
     const pages = queryToPages[query];
-    if (!pages || pages.length === 0) return null;
+    if (!pages || pages.length === 0) {return null;}
     return pages.sort((a, b) => a.position - b.position)[0]; // best position first
   }
 
@@ -74,7 +74,7 @@ export function buildLookupMaps(consolidatedData, contentInsights) {
  */
 export function getPageGSCData(pageUrl, lookups) {
   const empty = { keywords: [], totalImpressions: 0, totalClicks: 0, avgPosition: 0 };
-  if (!pageUrl || !lookups?.qpMap) return empty;
+  if (!pageUrl || !lookups?.qpMap) {return empty;}
 
   // Find all query-page rows matching this URL (handle trailing slash variants)
   const normalizedUrl = pageUrl.replace(/\/$/, '');
@@ -83,7 +83,7 @@ export function getPageGSCData(pageUrl, lookups) {
     return rowPage === normalizedUrl || rowPage === normalizedUrl + '/';
   });
 
-  if (matches.length === 0) return empty;
+  if (matches.length === 0) {return empty;}
 
   // Sort by impressions desc to get top keywords
   const sorted = [...matches].sort((a, b) => (b.impressions || 0) - (a.impressions || 0));

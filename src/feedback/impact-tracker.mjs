@@ -98,13 +98,13 @@ export async function runScheduledMeasurements(consolidatedData, env) {
 
     for (const key of list.keys) {
       const baseline = await env.KV_HISTORY.get(key.name, 'json');
-      if (!baseline?.measurementSchedule) continue;
+      if (!baseline?.measurementSchedule) {continue;}
 
       // Find pending measurements that are due
       let updated = false;
       for (const schedule of baseline.measurementSchedule) {
-        if (schedule.status !== 'pending') continue;
-        if (new Date(schedule.scheduledAt) > now) continue;
+        if (schedule.status !== 'pending') {continue;}
+        if (new Date(schedule.scheduledAt) > now) {continue;}
 
         // This measurement is due — run it
         const attribution = measureImpactVsBaseline(
@@ -201,22 +201,22 @@ export async function generateCheckIns(env) {
     
     for (const key of list.keys) {
       const baseline = await env.KV_HISTORY.get(key.name, 'json');
-      if (!baseline?.measurementSchedule) continue;
+      if (!baseline?.measurementSchedule) {continue;}
       
       // Check each completed measurement for potential check-ins
       for (const schedule of baseline.measurementSchedule) {
-        if (schedule.status !== 'completed') continue;
+        if (schedule.status !== 'completed') {continue;}
         
         // Only show check-ins for measurements completed in the last 30 days
         const completedAt = new Date(schedule.completedAt);
         const daysSinceMeasurement = Math.floor((Date.now() - completedAt.getTime()) / TTL_MS.ONE_DAY);
-        if (daysSinceMeasurement > 30) continue;
+        if (daysSinceMeasurement > 30) {continue;}
         
         // Check if this check-in has already been viewed (we'll use a simple flag)
         const checkInId = `${baseline.recommendationId}-${schedule.daysAfter}`;
         const viewedKey = `checkin-viewed:${checkInId}`;
         const alreadyViewed = await env.KV_HISTORY.get(viewedKey);
-        if (alreadyViewed) continue;
+        if (alreadyViewed) {continue;}
         
         // Generate the check-in message
         const checkIn = generateCheckInMessage(baseline, schedule, daysSinceMeasurement);
@@ -236,14 +236,14 @@ export async function generateCheckIns(env) {
   
   // Sort by recency (most recent first)
   return checkIns.sort((a, b) => {
-    if (a.daysAfter !== b.daysAfter) return b.daysAfter - a.daysAfter; // Higher days first
+    if (a.daysAfter !== b.daysAfter) {return b.daysAfter - a.daysAfter;} // Higher days first
     return new Date(b.completedAt) - new Date(a.completedAt);
   });
 }
 
 function generateCheckInMessage(baseline, schedule, daysSinceMeasurement) {
   const attribution = schedule.attribution;
-  if (!attribution) return null;
+  if (!attribution) {return null;}
   
   const success = attribution.success;
   const confidence = attribution.confidence || 0;
@@ -311,7 +311,7 @@ function generateCheckInMessage(baseline, schedule, daysSinceMeasurement) {
 // ── Internal helpers ────────────────────────────────────────────────────
 
 function extractKeywordBaselines(keywords, consolidated) {
-  if (!keywords?.length || !consolidated) return [];
+  if (!keywords?.length || !consolidated) {return [];}
 
   // Build lookup from GSC query data
   const gscQueries = consolidated.gsc?.queries || [];
@@ -344,7 +344,7 @@ function extractKeywordBaselines(keywords, consolidated) {
 }
 
 function extractPageBaselines(pages, consolidated) {
-  if (!pages?.length || !consolidated) return [];
+  if (!pages?.length || !consolidated) {return [];}
 
   const gscPages = consolidated.gsc?.pages || [];
   const pageMap = new Map();
@@ -456,6 +456,12 @@ function determineGranularSuccess(avgPosDelta, totalClicksDelta, avgCtrDelta, ca
     case 'device_optimization':
     case 'geo_targeting':
       return totalClicksDelta > 3 || avgCtrDelta > 0.005;
+    case 'disappearing-pages':
+      return avgPosDelta > 0.5 || totalClicksDelta > 3;  // Re-indexing should recover traffic
+    case 'seo-experiment':
+      return avgCtrDelta > 0.003 || avgPosDelta > 0.3;  // Experiment result measured
+    case 'migration-tracker':
+      return avgPosDelta > 0.5 || totalClicksDelta > 5;  // Migration recovery signal
     default:
       return avgPosDelta > 0 || totalClicksDelta > 0;
   }
@@ -554,9 +560,9 @@ function aggregateEffectiveness(impacts) {
       byCategory[cat] = { total: 0, successful: 0, successRate: 0, avgPositionDelta: 0, avgClicksDelta: 0, _posList: [], _clicksList: [] };
     }
     byCategory[cat].total++;
-    if (imp.success) byCategory[cat].successful++;
-    if (imp.summary?.avgPositionDelta != null) byCategory[cat]._posList.push(imp.summary.avgPositionDelta);
-    if (imp.summary?.totalClicksDelta != null) byCategory[cat]._clicksList.push(imp.summary.totalClicksDelta);
+    if (imp.success) {byCategory[cat].successful++;}
+    if (imp.summary?.avgPositionDelta != null) {byCategory[cat]._posList.push(imp.summary.avgPositionDelta);}
+    if (imp.summary?.totalClicksDelta != null) {byCategory[cat]._clicksList.push(imp.summary.totalClicksDelta);}
   }
   for (const cat of Object.keys(byCategory)) {
     const c = byCategory[cat];
@@ -575,7 +581,7 @@ function aggregateEffectiveness(impacts) {
       byPriority[pri] = { total: 0, successful: 0, successRate: 0 };
     }
     byPriority[pri].total++;
-    if (imp.success) byPriority[pri].successful++;
+    if (imp.success) {byPriority[pri].successful++;}
   }
   for (const pri of Object.keys(byPriority)) {
     byPriority[pri].successRate = round((byPriority[pri].successful / byPriority[pri].total) * 100, 1);
@@ -612,7 +618,7 @@ function aggregateEffectiveness(impacts) {
 function resolveAffectedKeywords(recommendation, consolidatedData) {
   // Try explicit list first
   const explicit = recommendation.affectedKeywords || [];
-  if (explicit.length > 0) return explicit;
+  if (explicit.length > 0) {return explicit;}
 
   const found = new Set();
 
@@ -625,7 +631,7 @@ function resolveAffectedKeywords(recommendation, consolidatedData) {
 
   // From pageDetails — some contain queries
   for (const pd of (recommendation.pageDetails || [])) {
-    if (pd.query) found.add(pd.query.toLowerCase());
+    if (pd.query) {found.add(pd.query.toLowerCase());}
     if (pd.topQueries) {
       for (const q of pd.topQueries) {
         found.add((typeof q === 'string' ? q : q.query || '').toLowerCase());
@@ -645,7 +651,7 @@ function resolveAffectedKeywords(recommendation, consolidatedData) {
           break;
         }
       }
-      if (found.size >= 10) break; // Cap to avoid over-matching
+      if (found.size >= 10) {break;} // Cap to avoid over-matching
     }
   }
 
@@ -658,12 +664,12 @@ function resolveAffectedKeywords(recommendation, consolidatedData) {
  */
 function resolveAffectedPages(recommendation) {
   const explicit = recommendation.affectedPages || [];
-  if (explicit.length > 0) return explicit;
+  if (explicit.length > 0) {return explicit;}
 
   const pages = new Set();
   for (const pd of (recommendation.pageDetails || [])) {
-    if (pd.url) pages.add(pd.url);
-    if (pd.page) pages.add(pd.page);
+    if (pd.url) {pages.add(pd.url);}
+    if (pd.page) {pages.add(pd.page);}
   }
 
   return [...pages];
@@ -688,14 +694,14 @@ export async function verifySchemaImplementation(consolidatedData, env) {
 
     for (const key of list.keys) {
       const baseline = await env.KV_HISTORY.get(key.name, 'json');
-      if (!baseline) continue;
+      if (!baseline) {continue;}
 
       // Only check baselines for schema-related recommendations
       const isSchemaRec = baseline.category === 'schema' ||
         baseline.title?.toLowerCase().includes('schema') ||
         baseline.title?.toLowerCase().includes('rich snippet') ||
         baseline.title?.toLowerCase().includes('structured data');
-      if (!isSchemaRec) continue;
+      if (!isSchemaRec) {continue;}
 
       // Get the expected schema types from the baseline (if stored)
       const expectedTypes = baseline.expectedSchemaTypes || [];
@@ -703,7 +709,7 @@ export async function verifySchemaImplementation(consolidatedData, env) {
       // Check each affected page
       for (const pageUrl of (baseline.pages?.map(p => p.url || p) || [])) {
         const ci = findContentInsight(consolidatedData, pageUrl);
-        if (!ci) continue;
+        if (!ci) {continue;}
 
         const el = ci.elements || ci.el || {};
         const foundTypes = (el.schemas || []).map(s => s.type);
@@ -773,12 +779,12 @@ function findContentInsight(consolidatedData, url) {
 // ── Utilities ───────────────────────────────────────────────────────────
 
 function mean(arr) {
-  if (!arr.length) return 0;
+  if (!arr.length) {return 0;}
   return arr.reduce((s, v) => s + v, 0) / arr.length;
 }
 
 function round(v, decimals) {
-  if (v == null || isNaN(v)) return 0;
+  if (v == null || isNaN(v)) {return 0;}
   const factor = 10 ** decimals;
   return Math.round(v * factor) / factor;
 }

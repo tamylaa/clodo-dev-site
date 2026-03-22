@@ -1,10 +1,77 @@
-# Visibility Analytics Architecture
+# Architecture
 
-## System Overview
+## 1. System Overview
 
-Visibility Analytics is an **AI-powered analytics consolidation and recommendation system** built with the Clodo Framework on Cloudflare Workers. It provides intelligent insights from multiple data sources to help improve content, SEO performance, and user experience.
+Visibility Analytics is an AI-powered SEO analytics and recommendation system built on Cloudflare Workers (with an optional Shopify embedded app front-end).
+It ingests multi-source signals (GSC, Bing, Cloudflare Analytics, PageSpeed, backlinks, content signals), consolidates and normalizes them, runs AI/deterministic analytics and recommendation scoring, and provides a 4-tab cockpit + multi-channel notification workflow for growth and operations teams.
 
-## Design Principles
+## 2. Data Flow
+
+1. Data ingestion from upstream sources:
+   - `src/extractors/gsc.mjs`, `.../bing.mjs`, `.../cloudflare.mjs`, `.../pagespeed.mjs`, `.../backlinks.mjs`, `.../content-analyzer.mjs`, etc.
+   - Scheduled sync and/or on-demand refresh in worker routes (`src/workers/*`).
+2. Normalization/consolidation:
+   - `src/consolidation/consolidator.mjs` builds unified records; pulls in auditing, page signal ratios, and content health.
+   - Result writes to Cloudflare KV / D1 via `src/storage/` / `src/database/` modules.
+3. AI analysis and recommendations:
+   - `src/ai/*` orchestrates provider selection and prompt creation via `ai-engine-client.mjs` and `prompt-builder.mjs`.
+   - Produces intents, anomalies, forecasts, content briefs, and prioritization scores.
+4. Presentation and persistence:
+   - `src/visualization/` and `src/workers/index-notification.mjs` serve the cockpit UI and API endpoints.
+   - Notifications via `src/notifications/*`; metric feedback in `src/feedback/*` for 7/14/28-day loops.
+5. Output and lifecycle:
+   - User action triggers new runs; feedback updates opportunity state.
+   - Backfill/historical jobs via scheduled tasks and `src/workflows/*` (if present).
+
+## 3. Key Modules
+
+- `src/workers/`: entry points and API routes (most critical, highest coupling). Routes: `/api/*`, `/cockpit`, `/health`, `/trigger`, etc.
+- `src/extractors/`: source connectors (GSC, Bing, Cloudflare, PageSpeed, backlink, content). Must be guarded for API rate limits.
+- `src/consolidation/`: core data merge/normalize pipeline.
+- `src/ai/`: orchestrates Claude/OpenAI/Gemini/Mistral/DeepSeek/Cloudflare AI, config routing, prompt ops, model selection.
+- `src/analysis/`: quality scoring, clustering, opportunity detection, trend analytics.
+- `src/feedback/`: 7/14/28-day impact loop, quality adaptations, anomaly logic.
+- `src/storage/` + `src/database/`: persistence (KV/D1), key names, TTL semantics.
+- `src/oauth/`: OAuth token lifecycle, encrypted session token storage, Google/Shopify auth flows.
+- `src/notifications/`: email, WhatsApp, Slack message formatting + dispatch + retry.
+- `src/visualization/`: dashboard SSR renderer, UI component views, client-side hydration.
+- `shopify-app/`: optional embedded Shopify app worker with billing+shop session router.
+- `src/platform*/`: platform-specific API/usage tracking and multi-tenant adaptation.
+
+## 4. External Dependencies
+
+- AI Providers:
+  - Claude (`@anthropic-ai/sdk`) via `AI_ENGINE_TOKEN` / env var.
+  - OpenAI (`openai`), Google Gemini (`GOOGLE_AI_API_KEY`), Mistral (`MISTRAL_API_KEY`), DeepSeek (`DEEPSEEK_API_KEY`), Cloudflare Workers AI.
+- Data sources: Google Search Console, Bing Webmaster APIs, Cloudflare GraphQL, PageSpeed Insights, backlinks providers.
+- Notification engines: SendGrid/Brevo/Mailgun/Resend email, Twilio WhatsApp, Slack webhooks/bots.
+- Datastore: Cloudflare KV (`KV_*` namespaces), Cloudflare D1 (SQL migrations), R2 for snapshots, possibly D1 + KV for tenant state.
+- Authentication: Google OAuth, Shopify OAuth, JWT/bearer tokens (`AI_ENGINE_TOKEN`).
+- Runtime and toolchain: Cloudflare Workers, Wrangler CLI, Node >= 18, TypeScript, ESLint, Prettier, Vitest, Playwright.
+
+## 5. Known Sharp Edges
+
+- AI provider failover logic in `src/ai/` is complex and sensitive to API changes, costs, token limits, and prompt drift.
+- Data normalization in `src/consolidation/` + `src/analysis/` contains transformation heuristics that can break silently when input schema changes.
+- `src/workers/index-notification.mjs` as router + scheduled job has wide impact; bug here is cross-cutting.
+- OAuth session/token management in `src/oauth/` and `shopify-app/` is security-critical; incorrect key storage or algorithm drift risks account compromise.
+- D1 schema migrations (`migrations/`) and query code in `src/database/` have destructive potential in production.
+- Notification retry and error handling in `src/notifications/` is fragile when external services are rate-limited or unavailable.
+- Stored KV key patterns across modules (`src/storage/`, `src/platforms/`) are implicit contract points and can break cache and isolation.
+- Test coverage gaps likely in `src/analysis/`, `src/consolidation/`, and cross-worker service bindings.
+
+## 6. What NOT to touch without a human review
+
+- Any hub in `src/workers/` routing (index, api routes, scheduled tasks).
+- `src/ai/*` provider client, ranking engine, provider fallback policies.
+- `src/consolidation/*`, `src/analysis/*`, and `src/feedback/*` scoring/metric logic.
+- `src/database/*` and `migrations/*` schema/data migration queries.
+- OAuth and session flows in `src/oauth/*` and `shopify-app/*`.
+- Notification channel dispatch in `src/notifications/*`.
+- `src/storage/*` key naming, TTL semantics, and storage partitioning.
+- `config/wrangler.toml` and other deployment configs affecting env and bindings.
+- `.gitignore` rules regarding secrets, plus check in `google secrets/` policy.
+
 
 ### 1. **Separation of Concerns**
 - **Server-side (Worker):** Data extraction, consolidation, AI analysis
@@ -28,6 +95,21 @@ Visibility Analytics is an **AI-powered analytics consolidation and recommendati
 - Results cached for 30 days
 - AI analysis batched for efficiency
 - Free tier fits most use cases
+
+## CLAUDE module docs status
+
+- Each high-risk directory has a dedicated `CLAUDE.md` in place:
+  - `src/oauth/CLAUDE.md`
+  - `src/billing/CLAUDE.md`
+  - `migrations/CLAUDE.md`
+  - `src/consolidation/CLAUDE.md`
+  - `src/extractors/CLAUDE.md`
+- Update cadence:
+  - edit: module CLAUDE must be updated in the same commit as code changes.
+  - review: newly created modules must be added to this status section.
+  - audit: every release branch should confirm this section in code review.
+- Naming convention:
+  - `CLAUDE.md` at module root, exactly uppercase, no extension variants.
 
 ## Components
 

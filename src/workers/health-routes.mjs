@@ -137,7 +137,7 @@ export async function handleManualTrigger(request, env, ctx) {
               workflow: 'analysis-only',
               durationMs: Date.now() - bgStart,
               success: true,
-              details: { hasRecommendations: !!r.analyze, phase: 'background', dataProof: bgProof },
+              details: { hasRecommendations: Boolean(r.analyze), phase: 'background', dataProof: bgProof },
             });
           })
           .catch(async (err) => {

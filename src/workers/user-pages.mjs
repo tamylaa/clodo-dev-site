@@ -85,7 +85,7 @@ export async function handleEnterpriseInquiry(request, env, tenant) {
     let inquiries = [];
     try {
       const existing = await env.KV_ANALYTICS.get('enterprise-inquiries', 'json');
-      if (Array.isArray(existing)) inquiries = existing;
+      if (Array.isArray(existing)) {inquiries = existing;}
     } catch {} /* silent: KV read failure — proceed with empty array */
     inquiries.unshift(inquiry);
 

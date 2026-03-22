@@ -21,7 +21,7 @@
 import { analyzeHTML } from '../workers/free-audit.mjs';
 import { extractContacts, extractOutreachChannels } from '../enrichment/contact-extractor.mjs';
 import { extractTopics } from '../enrichment/topic-extractor.mjs';
-import { PROSPECT_STATUS, SCORING_CRITERIA, QUALIFICATION_THRESHOLD, isPersonalEmail, OUTBOUND_EVENTS } from '../config/outbound-constants.mjs';
+import { PROSPECT_STATUS, SCORING_CRITERIA, QUALIFICATION_THRESHOLD, isPersonalEmail, OUTBOUND_EVENTS, SCORE_DECAY, SEO_TOOLS } from '../config/outbound-constants.mjs';
 import { PLATFORM_EVENTS, emitPlatformEvent } from '../platform/event-bus.mjs';
 import { TTL } from '../config/ttl.mjs';
 import { GRADE_THRESHOLDS } from '../config/audit-constants.mjs';
@@ -75,21 +75,34 @@ export async function enrichBatch(env, options = {}) {
   if (options.ids?.length > 0) {
     const placeholders = options.ids.map(() => '?').join(',');
     rows = await env.DB.prepare(
-      `SELECT id, domain, source_url, company_name, source FROM lead_sources
+      `SELECT id, domain, source_url, company_name, source, tech_stack, prev_tech_stack FROM lead_sources
        WHERE id IN (${placeholders})
        ORDER BY score DESC`
     ).bind(...options.ids).all();
   } else {
+    const cooldownCutoff = new Date(Date.now() - ENRICHMENT_COOLDOWN_HOURS * 3600000).toISOString();
     rows = await env.DB.prepare(
-      `SELECT id, domain, source_url, company_name, source FROM lead_sources
+      `SELECT id, domain, source_url, company_name, source, tech_stack, prev_tech_stack FROM lead_sources
        WHERE (status = 'new' OR status = 'enriched')
-         AND (enriched_at IS NULL OR enriched_at < datetime('now', '-${ENRICHMENT_COOLDOWN_HOURS} hours'))
+         AND (enriched_at IS NULL OR enriched_at < ?)
        ORDER BY score DESC
        LIMIT ?`
-    ).bind(batchSize).all();
+    ).bind(cooldownCutoff, batchSize).all();
   }
 
-  const prospects = rows?.results || [];
+  const rawProspects = rows?.results || [];
+
+  // Domain-level dedup: when the same domain exists from multiple sources
+  // (e.g., PH + HN both discovered startup.io), only enrich the highest-scored
+  // row. Rows are already sorted by score DESC, so first-seen wins.
+  const seenDomains = new Set();
+  const prospects = [];
+  for (const p of rawProspects) {
+    if (!p.domain || seenDomains.has(p.domain)) continue;
+    seenDomains.add(p.domain);
+    prospects.push(p);
+  }
+
   result.total = prospects.length;
 
   if (prospects.length === 0) {
@@ -111,8 +124,8 @@ export async function enrichBatch(env, options = {}) {
       if (settlement.status === 'fulfilled' && settlement.value) {
         const enriched = settlement.value;
         result.enriched++;
-        if (enriched.contactEmail) result.emailsFound++;
-        if (enriched.qualified) result.qualified++;
+        if (enriched.contactEmail) { result.emailsFound++; }
+        if (enriched.qualified) { result.qualified++; }
         result.prospects.push({
           id: prospect.id,
           domain: prospect.domain,
@@ -148,7 +161,9 @@ export async function enrichBatch(env, options = {}) {
         JSON.stringify(result),
         { expirationTtl: TTL.OUTBOUND_DISCOVERY }
       );
-    } catch { /* silent */ }
+    } catch (kvErr) {
+      console.warn('[Enrichment] KV batch write failed:', kvErr?.message);
+    }
   }
 
   console.log(`[Enrichment] Batch ${batchId}: enriched=${result.enriched}/${result.total}, emails=${result.emailsFound}, qualified=${result.qualified}, errors=${result.errors}, ${result.durationMs}ms`);
@@ -217,15 +232,21 @@ async function _enrichSingleProspect(env, prospect) {
   // ── Build personalisation angles ───────────────────────────────────
   const angles = _buildPersonalisationAngles(audit, topics, prospect);
 
-  // ── Compute enriched score ─────────────────────────────────────────
-  const enrichedScore = _computeEnrichedScore(audit, contacts, topics, prospect);
+  // ── Detect tech stack from HTML signals ─────────────────────────────
+  const techStack = _detectTechStack(html, headers);
+
+  // ── Tech stack delta detection (re-enrichment) ─────────────────────
+  const techDelta = _detectTechStackDelta(prospect, techStack);
+  if (techDelta.angles.length > 0) {
+    angles.push(...techDelta.angles);
+  }
+
+  // ── Compute enriched score with compound angle multiplier ──────────
+  const enrichedScore = _computeEnrichedScore(audit, contacts, topics, prospect, angles.length, techDelta.scoringBoost);
   const qualified = enrichedScore >= QUALIFICATION_THRESHOLD;
 
   // ── Determine refined industry ─────────────────────────────────────
   const industry = _refineIndustry(topics, audit, prospect);
-
-  // ── Detect tech stack from HTML signals ─────────────────────────────
-  const techStack = _detectTechStack(html, headers);
 
   // ── Build description from audit data ──────────────────────────────
   const description = _buildDescription(audit, topics, prospect);
@@ -233,10 +254,11 @@ async function _enrichSingleProspect(env, prospect) {
   // ── Update D1 with all enriched data ───────────────────────────────
   const enrichmentData = {
     contact_email: contactEmail,
-    contact_name: contactName,
+    contact_name: contactName || undefined, // Don't overwrite Apollo-provided name with null
     description,
     industry,
     tech_stack: techStack ? JSON.stringify(techStack) : null,
+    prev_tech_stack: prospect.tech_stack || null, // Preserve current stack for next delta comparison
     score: enrichedScore,
     status: qualified ? PROSPECT_STATUS.QUALIFIED : PROSPECT_STATUS.ENRICHED,
     enriched_at: new Date().toISOString(),
@@ -258,6 +280,17 @@ async function _enrichSingleProspect(env, prospect) {
   };
 
   await _updateProspectEnrichment(env, prospect.id, enrichmentData);
+
+  // Propagate enriched_at to sibling rows (same domain, different source)
+  // so they don't get picked up in future enrichment batches.
+  if (prospect.domain && enrichmentData.enriched_at) {
+    try {
+      await env.DB.prepare(
+        `UPDATE lead_sources SET enriched_at = ?, updated_at = datetime('now')
+         WHERE domain = ? AND id != ? AND enriched_at IS NULL`
+      ).bind(enrichmentData.enriched_at, prospect.domain, prospect.id).run();
+    } catch { /* non-critical */ }
+  }
 
   // ── Generate persistent prospect report ──────────────────────────
   // Creates a cached, shareable report page at /report/{token} so cold
@@ -289,7 +322,8 @@ async function _enrichSingleProspect(env, prospect) {
   if (qualified && contactEmail) {
     try {
       const techStackArr = Array.isArray(techStack) ? techStack : (techStack ? String(techStack).split(',').map(t => t.trim()).filter(Boolean) : []);
-      await emitPlatformEvent(env, PLATFORM_EVENTS.OUTBOUND_PROSPECT_ENRICHED, {
+      const eventResult = await emitPlatformEvent(env, PLATFORM_EVENTS.OUTBOUND_PROSPECT_ENRICHED, {
+        prospectId: prospect.id,
         domain: prospect.domain,
         companyName: enrichmentData.description?.split(' — ')[0] || prospect.company_name,
         contactEmail,
@@ -311,8 +345,13 @@ async function _enrichSingleProspect(env, prospect) {
       }, {
         email: contactEmail,
         node: 'visibility-analytics',
+      }, {
+        kvPersist: false, // Skip KV journal/stream/profile — D1 is source of truth. Saves 3 KV writes per event.
       });
-    } catch { /* non-critical */ }
+      console.log(`[Enrichment] Event for ${prospect.domain}: persisted=${eventResult?.persisted}, forwarded=${eventResult?.forwarded}`);
+    } catch (emitErr) {
+      console.warn(`[Enrichment] Event emission failed for ${prospect.domain}:`, emitErr?.message);
+    }
   }
 
   return {
@@ -424,8 +463,21 @@ function _buildPersonalisationAngles(audit, topics, prospect) {
 /**
  * Compute a comprehensive prospect score using audit + contact data.
  * This replaces the initial discovery-time score with much richer signals.
+ *
+ * Compound angle multiplier: multiple audit problems = wider value proposition
+ * surface area, so prospects with more fixable issues are prioritised.
+ *   1 angle: no boost (1.0x)
+ *   2 angles: 1.15x
+ *   3+ angles: 1.3x
+ *
+ * @param {object} audit
+ * @param {object} contacts
+ * @param {object} topics
+ * @param {object} prospect
+ * @param {number} [angleCount=0] — Number of personalisation angles built
+ * @param {number} [techDeltaBoost=0] — Extra points from tech stack changes
  */
-function _computeEnrichedScore(audit, contacts, topics, prospect) {
+export function _computeEnrichedScore(audit, contacts, topics, prospect, angleCount = 0, techDeltaBoost = 0) {
   let score = 0;
 
   // Has a working website with real content
@@ -450,21 +502,34 @@ function _computeEnrichedScore(audit, contacts, topics, prospect) {
   }
 
   // Content depth and SEO maturity
-  if (audit.wordCount >= 500) score += 5;
-  if ((audit.schema || []).length > 0) score += 3; // Already has schema = SEO-aware
-  if (audit.headings?.h2 >= 2) score += 3; // Structured content
+  if (audit.wordCount >= 500) { score += 5; }
+  if ((audit.schema || []).length > 0) { score += 3; } // Already has schema = SEO-aware
+  if (audit.headings?.h2 >= 2) { score += 3; } // Structured content
 
   // Topic relevance for our product
-  if (topics.primaryTopic) score += 5;
+  if (topics.primaryTopic) { score += 5; }
   if (topics.competitiveness === 'high' || topics.competitiveness === 'medium') {
     score += 5; // Competitive niche = need for visibility tools
   }
 
   // Contact extraction depth
-  if (contacts.pagesScanned >= 2) score += 3; // Multiple contact pages = real business
+  if (contacts.pagesScanned >= 2) { score += 3; } // Multiple contact pages = real business
 
   // Missing topics = content strategy opportunity
-  if (topics.missingTopics?.length > 3) score += 5;
+  if (topics.missingTopics?.length > 3) { score += 5; }
+
+  // ── Tech stack delta boost (SEO tool removal, CMS migration) ───────
+  score += techDeltaBoost;
+
+  // ── Compound angle multiplier ──────────────────────────────────────
+  // Multiple fixable problems = wider value proposition surface area.
+  // A prospect with critical_seo_issue + missing_schema + thin_content
+  // is more valuable than one with just one angle.
+  if (angleCount >= 3) {
+    score = Math.round(score * 1.3);
+  } else if (angleCount >= 2) {
+    score = Math.round(score * 1.15);
+  }
 
   return Math.min(100, Math.max(0, score));
 }
@@ -482,20 +547,20 @@ function _refineIndustry(topics, audit, prospect) {
   const allTopics = (topics.topics || []).map(t => t.term.toLowerCase()).join(' ');
   const text = `${primary} ${allTopics} ${audit.title || ''} ${audit.description || ''}`.toLowerCase();
 
-  if (/\b(saas|software.as.a.service)\b/.test(text)) return 'SaaS';
-  if (/\b(e-?commerce|shop|store|product|cart|checkout)\b/.test(text)) return 'E-commerce';
-  if (/\b(marketing|seo|content.marketing|social.media|advertising)\b/.test(text)) return 'Marketing';
-  if (/\b(analytics|data|dashboard|metrics|tracking)\b/.test(text)) return 'Analytics';
-  if (/\b(ai|artificial.intelligence|machine.learning|ml|llm|gpt)\b/.test(text)) return 'AI/ML';
-  if (/\b(fintech|finance|payment|banking|invoice)\b/.test(text)) return 'Fintech';
-  if (/\b(edtech|education|learning|course|tutorial)\b/.test(text)) return 'EdTech';
-  if (/\b(health|medical|wellness|fitness|patient)\b/.test(text)) return 'HealthTech';
-  if (/\b(developer|api|sdk|framework|devtool|code|programming)\b/.test(text)) return 'DevTools';
-  if (/\b(agency|consulting|freelance|design.agency)\b/.test(text)) return 'Agency';
-  if (/\b(real.estate|property|rental)\b/.test(text)) return 'Real Estate';
-  if (/\b(hr|hiring|recruit|talent|job)\b/.test(text)) return 'HR Tech';
-  if (/\b(security|cyber|auth|identity|encryption)\b/.test(text)) return 'Security';
-  if (/\b(iot|hardware|device|sensor|embedded)\b/.test(text)) return 'IoT/Hardware';
+  if (/\b(saas|software.as.a.service)\b/.test(text)) { return 'SaaS'; }
+  if (/\b(e-?commerce|shop|store|product|cart|checkout)\b/.test(text)) { return 'E-commerce'; }
+  if (/\b(marketing|seo|content.marketing|social.media|advertising)\b/.test(text)) { return 'Marketing'; }
+  if (/\b(analytics|data|dashboard|metrics|tracking)\b/.test(text)) { return 'Analytics'; }
+  if (/\b(ai|artificial.intelligence|machine.learning|ml|llm|gpt)\b/.test(text)) { return 'AI/ML'; }
+  if (/\b(fintech|finance|payment|banking|invoice)\b/.test(text)) { return 'Fintech'; }
+  if (/\b(edtech|education|learning|course|tutorial)\b/.test(text)) { return 'EdTech'; }
+  if (/\b(health|medical|wellness|fitness|patient)\b/.test(text)) { return 'HealthTech'; }
+  if (/\b(developer|api|sdk|framework|devtool|code|programming)\b/.test(text)) { return 'DevTools'; }
+  if (/\b(agency|consulting|freelance|design.agency)\b/.test(text)) { return 'Agency'; }
+  if (/\b(real.estate|property|rental)\b/.test(text)) { return 'Real Estate'; }
+  if (/\b(hr|hiring|recruit|talent|job)\b/.test(text)) { return 'HR Tech'; }
+  if (/\b(security|cyber|auth|identity|encryption)\b/.test(text)) { return 'Security'; }
+  if (/\b(iot|hardware|device|sensor|embedded)\b/.test(text)) { return 'IoT/Hardware'; }
 
   return prospect.industry || 'Tech';
 }
@@ -507,41 +572,144 @@ function _detectTechStack(html, headers) {
   const lowerHtml = html.toLowerCase();
 
   // CMS
-  if (/wp-content|wordpress/i.test(html)) tech.push('wordpress');
-  if (/shopify/i.test(html) || headers?.['x-shopify-stage']) tech.push('shopify');
-  if (/squarespace/i.test(html)) tech.push('squarespace');
-  if (/wix\.com/i.test(html)) tech.push('wix');
-  if (/webflow/i.test(html)) tech.push('webflow');
-  if (/ghost/i.test(headers?.['x-powered-by'] || '')) tech.push('ghost');
+  if (/wp-content|wordpress/i.test(html)) { tech.push('wordpress'); }
+  if (/shopify/i.test(html) || headers?.['x-shopify-stage']) { tech.push('shopify'); }
+  if (/squarespace/i.test(html)) { tech.push('squarespace'); }
+  if (/wix\.com/i.test(html)) { tech.push('wix'); }
+  if (/webflow/i.test(html)) { tech.push('webflow'); }
+  if (/ghost/i.test(headers?.['x-powered-by'] || '')) { tech.push('ghost'); }
 
   // Frameworks
-  if (/__next/i.test(html) || headers?.['x-nextjs-cache']) tech.push('next.js');
-  if (/__nuxt/i.test(html)) tech.push('nuxt');
-  if (/gatsby/i.test(html)) tech.push('gatsby');
-  if (/svelte/i.test(html)) tech.push('svelte');
+  if (/__next/i.test(html) || headers?.['x-nextjs-cache']) { tech.push('next.js'); }
+  if (/__nuxt/i.test(html)) { tech.push('nuxt'); }
+  if (/gatsby/i.test(html)) { tech.push('gatsby'); }
+  if (/svelte/i.test(html)) { tech.push('svelte'); }
 
   // Analytics
-  if (/google-analytics|gtag|ga\(/i.test(html)) tech.push('google-analytics');
-  if (/segment\.com|analytics\.js/i.test(html)) tech.push('segment');
-  if (/hotjar/i.test(html)) tech.push('hotjar');
-  if (/mixpanel/i.test(html)) tech.push('mixpanel');
-  if (/plausible/i.test(html)) tech.push('plausible');
-  if (/posthog/i.test(html)) tech.push('posthog');
+  if (/google-analytics|gtag|ga\(/i.test(html)) { tech.push('google-analytics'); }
+  if (/segment\.com|analytics\.js/i.test(html)) { tech.push('segment'); }
+  if (/hotjar/i.test(html)) { tech.push('hotjar'); }
+  if (/mixpanel/i.test(html)) { tech.push('mixpanel'); }
+  if (/plausible/i.test(html)) { tech.push('plausible'); }
+  if (/posthog/i.test(html)) { tech.push('posthog'); }
 
   // Marketing
-  if (/hubspot/i.test(html)) tech.push('hubspot');
-  if (/intercom/i.test(html)) tech.push('intercom');
-  if (/drift/i.test(html)) tech.push('drift');
-  if (/crisp/i.test(html)) tech.push('crisp');
-  if (/mailchimp/i.test(html)) tech.push('mailchimp');
+  if (/hubspot/i.test(html)) { tech.push('hubspot'); }
+  if (/intercom/i.test(html)) { tech.push('intercom'); }
+  if (/drift/i.test(html)) { tech.push('drift'); }
+  if (/crisp/i.test(html)) { tech.push('crisp'); }
+  if (/mailchimp/i.test(html)) { tech.push('mailchimp'); }
+
+  // SEO Tools (critical for delta detection)
+  if (/yoast/i.test(html)) { tech.push('yoast'); }
+  if (/rank.?math/i.test(html)) { tech.push('rank-math'); }
+  if (/aioseo|all.in.one.seo/i.test(html)) { tech.push('all-in-one-seo'); }
+  if (/ahrefs-site-verification/i.test(html)) { tech.push('ahrefs'); }
+  if (/google-site-verification/i.test(html)) { tech.push('google-search-console'); }
 
   // CDN/Hosting
-  if (headers?.server?.includes('cloudflare')) tech.push('cloudflare');
-  if (headers?.server?.includes('vercel')) tech.push('vercel');
-  if (headers?.server?.includes('netlify')) tech.push('netlify');
-  if (headers?.['x-powered-by']?.includes('Express')) tech.push('express');
+  if (headers?.server?.includes('cloudflare')) { tech.push('cloudflare'); }
+  if (headers?.server?.includes('vercel')) { tech.push('vercel'); }
+  if (headers?.server?.includes('netlify')) { tech.push('netlify'); }
+  if (headers?.['x-powered-by']?.includes('Express')) { tech.push('express'); }
 
   return tech.length > 0 ? tech : null;
+}
+
+// ── Tech Stack Delta Detection ──────────────────────────────────────────
+
+/**
+ * Compare current tech stack against the previous enrichment's stack.
+ * Detects meaningful changes that are hot intent signals:
+ *
+ * - SEO tool removed (Yoast, RankMath, Ahrefs verification) → evaluating alternatives
+ * - CMS migration (WordPress → Next.js) → SEO configuration likely needs rework
+ * - Analytics added but no Search Console → awareness growing, visibility gap
+ *
+ * Only fires on RE-enrichment (prospect.tech_stack exists from prior run).
+ * First-time enrichments return no delta.
+ *
+ * @param {object} prospect — Row from lead_sources with tech_stack and prev_tech_stack columns
+ * @param {string[]|null} currentStack — Tech stack detected from current HTML
+ * @returns {{ added: string[], removed: string[], angles: Array<{type: string, hook: string, detail: string}>, scoringBoost: number }}
+ */
+export function _detectTechStackDelta(prospect, currentStack) {
+  const result = { added: [], removed: [], angles: [], scoringBoost: 0 };
+
+  // Parse previous tech stack from D1 row (stored as JSON string)
+  let previousStack;
+  try {
+    previousStack = prospect.tech_stack ? JSON.parse(prospect.tech_stack) : null;
+  } catch {
+    previousStack = null;
+  }
+
+  // No previous stack → first enrichment, no delta possible
+  if (!previousStack || !Array.isArray(previousStack) || previousStack.length === 0) {
+    return result;
+  }
+
+  const current = new Set((currentStack || []).map(t => t.toLowerCase()));
+  const previous = new Set(previousStack.map(t => t.toLowerCase()));
+
+  // Find removals and additions
+  for (const tool of previous) {
+    if (!current.has(tool)) { result.removed.push(tool); }
+  }
+  for (const tool of current) {
+    if (!previous.has(tool)) { result.added.push(tool); }
+  }
+
+  // No changes → no delta signal
+  if (result.removed.length === 0 && result.added.length === 0) {
+    return result;
+  }
+
+  // ── SEO tool removal → hot signal (evaluating alternatives) ────────
+  const removedSeoTools = result.removed.filter(t => SEO_TOOLS.includes(t));
+  if (removedSeoTools.length > 0) {
+    result.angles.push({
+      type: 'seo_tool_removed',
+      hook: `Your site recently dropped ${removedSeoTools.join(', ')} — are you evaluating alternatives?`,
+      detail: `We detected ${removedSeoTools.length} SEO tool${removedSeoTools.length > 1 ? 's' : ''} removed since our last check. This often means a team is looking for a better solution.`,
+    });
+    result.scoringBoost += 10;
+  }
+
+  // ── CMS migration → configuration likely broken ────────────────────
+  const CMS_LIST = ['wordpress', 'shopify', 'squarespace', 'wix', 'webflow', 'ghost', 'drupal', 'joomla'];
+  const removedCms = result.removed.filter(t => CMS_LIST.includes(t));
+  const addedCms = result.added.filter(t => CMS_LIST.includes(t));
+  // Also detect CMS → framework migration (e.g., WordPress → Next.js)
+  const FRAMEWORK_LIST = ['next.js', 'nuxt', 'gatsby', 'svelte'];
+  const addedFramework = result.added.filter(t => FRAMEWORK_LIST.includes(t));
+
+  if (removedCms.length > 0 && (addedCms.length > 0 || addedFramework.length > 0)) {
+    const from = removedCms[0];
+    const to = (addedCms[0] || addedFramework[0]);
+    result.angles.push({
+      type: 'cms_migration',
+      hook: `Looks like you migrated from ${from} to ${to} — SEO configs often break during platform moves`,
+      detail: 'CMS migrations frequently cause redirect gaps, schema loss, and metadata resets. A quick audit can catch these before they impact rankings.',
+    });
+    result.scoringBoost += 8;
+  }
+
+  // ── Analytics added without Search Console → visibility gap ────────
+  const ANALYTICS_TOOLS = ['google-analytics', 'segment', 'mixpanel', 'posthog', 'plausible', 'hotjar'];
+  const addedAnalytics = result.added.filter(t => ANALYTICS_TOOLS.includes(t));
+  const hasSearchConsole = current.has('google-search-console');
+
+  if (addedAnalytics.length > 0 && !hasSearchConsole) {
+    result.angles.push({
+      type: 'analytics_gap',
+      hook: `You added ${addedAnalytics[0]} recently but don't have Google Search Console — you're missing organic search data`,
+      detail: 'Analytics tools show traffic after it arrives, but Search Console shows how people find you. Without it, you can\'t track keyword rankings or fix indexing issues.',
+    });
+    result.scoringBoost += 5;
+  }
+
+  return result;
 }
 
 // ── Description Builder ─────────────────────────────────────────────────
@@ -574,7 +742,7 @@ function _buildDescription(audit, topics, prospect) {
 // ── D1 Update Helper ────────────────────────────────────────────────────
 
 async function _updateProspectEnrichment(env, id, data) {
-  if (!env?.DB) return;
+  if (!env?.DB) { return; }
 
   const fields = [];
   const values = [];
@@ -588,7 +756,7 @@ async function _updateProspectEnrichment(env, id, data) {
 
   fields.push('updated_at = datetime(\'now\')');
 
-  if (fields.length === 0) return;
+  if (fields.length === 0) { return; }
 
   values.push(id);
   await env.DB.prepare(
@@ -600,9 +768,90 @@ async function _updateProspectEnrichment(env, id, data) {
 
 function _scoreToGrade(score) {
   for (const t of GRADE_THRESHOLDS) {
-    if (score >= t.min) return t.grade;
+    if (score >= t.min) { return t.grade; }
   }
   return 'F';
+}
+
+// ── Score Decay — degrade stale prospect scores weekly ──────────────────
+
+/**
+ * Apply score decay to prospects based on freshness tiers and engagement.
+ *
+ * Freshness tiers:
+ *   0-7 days since enrichment:   No decay (immediate window)
+ *   7-30 days:                   Half decay (hot period, HOT_DECAY_POINTS)
+ *   30+ days:                    Full decay (DECAY_POINTS)
+ *
+ * Engagement protection:
+ *   If a prospect was engaged (open/click) within ENGAGEMENT_SHIELD_DAYS,
+ *   they skip decay entirely — the signal is still warm.
+ *
+ * Called by the weekly cron (0 3 * * 7).
+ *
+ * @param {object} env — Worker env bindings
+ * @returns {Promise<{decayed: number, rejected: number, shielded: number}>}
+ */
+export async function applyScoreDecay(env) {
+  if (!env?.DB) { return { decayed: 0, rejected: 0, shielded: 0 }; }
+
+  const graceDays = SCORE_DECAY.GRACE_PERIOD_DAYS;
+  const hotDays = SCORE_DECAY.HOT_PERIOD_DAYS;
+  const decayPoints = SCORE_DECAY.DECAY_POINTS;
+  const hotDecayPoints = SCORE_DECAY.HOT_DECAY_POINTS;
+  const floor = SCORE_DECAY.FLOOR;
+  const shieldDays = SCORE_DECAY.ENGAGEMENT_SHIELD_DAYS;
+
+  // Epoch-ms cutoffs for JS-side comparisons (avoids ISO vs D1 datetime format mismatch)
+  const now = Date.now();
+  const shieldCutoffMs = now - shieldDays * 86400000;
+  const hotCutoffMs = now - hotDays * 86400000;
+
+  // ISO cutoff for SQL bind — enriched_at is stored as ISO in the DB
+  const graceCutoff = new Date(now - graceDays * 86400000).toISOString();
+
+  const staleProspects = await env.DB.prepare(`
+    SELECT id, score, status, enriched_at, last_engaged_at FROM lead_sources
+    WHERE enriched_at IS NOT NULL
+      AND enriched_at < ?
+      AND status IN (?, ?)
+    ORDER BY score ASC
+    LIMIT 200
+  `).bind(graceCutoff, PROSPECT_STATUS.ENRICHED, PROSPECT_STATUS.QUALIFIED).all();
+
+  const rows = staleProspects?.results || [];
+  let decayed = 0;
+  let rejected = 0;
+  let shielded = 0;
+
+  for (const row of rows) {
+    // Engagement shield: if prospect opened/clicked within shield window, skip decay.
+    // Use epoch-ms comparison to handle both ISO and D1 datetime('now') formats.
+    if (row.last_engaged_at && new Date(row.last_engaged_at).getTime() > shieldCutoffMs) {
+      shielded++;
+      continue;
+    }
+
+    // Freshness tiering: hot (7-30d) = half decay, stale (30d+) = full decay
+    const isHot = new Date(row.enriched_at).getTime() > hotCutoffMs;
+    const points = isHot ? hotDecayPoints : decayPoints;
+    const newScore = Math.max(0, (row.score || 0) - points);
+
+    if (newScore < floor) {
+      await env.DB.prepare(
+        'UPDATE lead_sources SET score = ?, status = ? WHERE id = ?'
+      ).bind(newScore, PROSPECT_STATUS.REJECTED, row.id).run();
+      rejected++;
+    } else {
+      await env.DB.prepare(
+        'UPDATE lead_sources SET score = ? WHERE id = ?'
+      ).bind(newScore, row.id).run();
+      decayed++;
+    }
+  }
+
+  console.log(`[ScoreDecay] Decayed ${decayed}, rejected ${rejected}, shielded ${shielded} (engagement-protected)`);
+  return { decayed, rejected, shielded };
 }
 
 // ── Type Definitions ────────────────────────────────────────────────────

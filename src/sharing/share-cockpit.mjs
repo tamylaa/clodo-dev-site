@@ -655,10 +655,10 @@ document.addEventListener('DOMContentLoaded',function(){
 // ── Helper: Resolve brand name (backward compat) ──────────────────────
 
 function shareBrandName(share, tenant) {
-  if (share.brand?.productName) return share.brand.productName;
+  if (share.brand?.productName) {return share.brand.productName;}
   if (tenant?.getBranding) {
     const b = tenant.getBranding();
-    if (b?.productName) return b.productName;
+    if (b?.productName) {return b.productName;}
   }
   return PLATFORM_DEFAULTS.productName;
 }
@@ -666,7 +666,7 @@ function shareBrandName(share, tenant) {
 // ── Helper: Mask email for privacy (show first 2 chars + domain) ──────
 
 function maskEmail(email) {
-  if (!email || !email.includes('@')) return 'someone';
+  if (!email || !email.includes('@')) {return 'someone';}
   const [local, domain] = email.split('@');
   const masked = local.slice(0, 2) + '***';
   return `${masked}@${domain}`;

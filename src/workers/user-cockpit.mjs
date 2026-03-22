@@ -33,14 +33,14 @@ import { checkRateLimit } from './middleware.mjs';
 
 /** Check if cached AI result is stale (>6 hours old). */
 function _isCacheStale(cachedResult) {
-  if (!cachedResult?.timestamp) return true;
+  if (!cachedResult?.timestamp) {return true;}
   const age = Date.now() - new Date(cachedResult.timestamp).getTime();
   return age > TTL_MS.SIX_HOURS;
 }
 
 /** Build a compact analytics context for the AI prompt. */
 function _buildAnalysisContext(consolidatedData) {
-  if (!consolidatedData) return {};
+  if (!consolidatedData) {return {};}
   const c = consolidatedData;
   const summary = c.summary || c.gscSummary || {};
   const queries = (c.queries || c.topQueries || []).slice(0, 20);
@@ -79,7 +79,7 @@ function _buildAnalysisContext(consolidatedData) {
 
 /** Extract the first sentence/headline from AI response text. */
 function _extractHeadline(text) {
-  if (!text) return null;
+  if (!text) {return null;}
   const lines = text.split('\n').filter(l => l.trim());
   if (lines.length > 0) {
     return lines[0].replace(/^[#*\-\s]+/, '').trim().slice(0, 200);
@@ -92,7 +92,7 @@ function _extractHeadline(text) {
  *  { id, title, explanation, priority, complexity, timeToImplement }
  */
 function _extractRecommendations(text) {
-  if (!text) return [];
+  if (!text) {return [];}
   const recs = [];
   const lines = text.split('\n');
   for (const line of lines) {
@@ -202,7 +202,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
 
     let accessToken = tokenResult.status === 'fulfilled' ? tokenResult.value : null;
     let userSettings = {};
-    if (settingsResult.status === 'fulfilled' && settingsResult.value) userSettings = settingsResult.value;
+    if (settingsResult.status === 'fulfilled' && settingsResult.value) {userSettings = settingsResult.value;}
     const cachedEntry = cacheResult.status === 'fulfilled' ? cacheResult.value : null;
 
     // ── Post-OAuth KV propagation retry ───────────────────────────────────
@@ -236,12 +236,12 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       }
     }
 
-    const hasGsc = !!accessToken;
-    const hasCloudflare = !!(userSettings.cloudflareToken && userSettings.cloudflareZoneId);
-    const hasFirebase = !!userSettings.ga4PropertyId;
-    const hasVercel = !!(userSettings.vercelToken && userSettings.vercelProjectId);
-    const hasNetlify = !!(userSettings.netlifyToken && userSettings.netlifySiteId);
-    const hasShopify = !!(userSettings.shopifyDomain && userSettings.shopifyAccessToken);
+    const hasGsc = Boolean(accessToken);
+    const hasCloudflare = Boolean(userSettings.cloudflareToken && userSettings.cloudflareZoneId);
+    const hasFirebase = Boolean(userSettings.ga4PropertyId);
+    const hasVercel = Boolean(userSettings.vercelToken && userSettings.vercelProjectId);
+    const hasNetlify = Boolean(userSettings.netlifyToken && userSettings.netlifySiteId);
+    const hasShopify = Boolean(userSettings.shopifyDomain && userSettings.shopifyAccessToken);
     const hasAnySource = hasGsc || hasCloudflare || hasFirebase || hasVercel || hasNetlify || hasShopify;
 
     // ── Cache-first fast-path: skip Google API validation if fresh data exists ─
@@ -416,7 +416,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
               consolidatedData.metadata = { extractedAt: new Date(cached.cachedAt).toISOString() };
             }
             consolidatedData.cachedAt = cached.cachedAt;
-            if (cached.siteUrl) siteUrl = cached.siteUrl;
+            if (cached.siteUrl) {siteUrl = cached.siteUrl;}
             console.log(`[UserCockpit] ✓ Cache hit (${Math.round(ageMs / 60000)}m old) for ${sessionUser.email}`);
             logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.COCKPIT_CACHE_HIT, { page: '/my', detail: 'step3' }).catch(() => {}); /* silent: telemetry */
           }
@@ -547,7 +547,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       // Build a minimal consolidatedData structure from multi-source results
       const { consolidateData } = await import('../consolidation/consolidator.mjs');
       const sourceMap = {};
-      for (const r of results) sourceMap[r.platform] = r.data;
+      for (const r of results) {sourceMap[r.platform] = r.data;}
 
       consolidatedData = await consolidateData({
         gsc: null,
@@ -622,7 +622,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     let opportunities = null, clusters = null, contentAudit = null, contentRewrites = null;
     let serpAnalysis = null, indexingResults = null, backlinks = null, backlinkTrends = null;
     let contentBriefs = null, weeklyMissionState = null;
-    let platformRecommendationBatches = [];
+    const platformRecommendationBatches = [];
 
     if (tenant) {
       // ── Site-scoping guard ──────────────────────────────────────────
@@ -683,7 +683,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
                 list.keys.map(key => _tHistGet(key.name, 'json'))
               );
               for (const r of batchResults) {
-                if (r.status === 'fulfilled' && r.value) platformRecommendationBatches.push(r.value);
+                if (r.status === 'fulfilled' && r.value) {platformRecommendationBatches.push(r.value);}
               }
             }
           } catch (e) { console.warn('[UserCockpit] Non-critical error:', e.message || e); }
@@ -790,13 +790,13 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
 
     const setupBanner = buildSetupStatusBanner(workerUrl, siteUrl, userEmail, {
       gsc: hasGsc,
-      bing: !!userSettings.bingApiKey,
+      bing: Boolean(userSettings.bingApiKey),
       cloudflare: hasCloudflare,
       firebase: hasFirebase,
       vercel: hasVercel,
       netlify: hasNetlify,
-      ai: !!userSettings.aiApiKey,
-      pageSpeed: !!userSettings.pageSpeedApiKey,
+      ai: Boolean(userSettings.aiApiKey),
+      pageSpeed: Boolean(userSettings.pageSpeedApiKey),
       contentAudit: false
     });
 
@@ -1003,7 +1003,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         pipeline: 'user-oauth',
         connectedSources: {
           gsc: hasGsc,
-          bing: !!userSettings.bingApiKey,
+          bing: Boolean(userSettings.bingApiKey),
           cloudflare: hasCloudflare,
           firebase: hasFirebase,
           vercel: hasVercel,

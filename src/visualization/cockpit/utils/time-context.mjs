@@ -38,14 +38,14 @@ const MS_PER_DAY = TTL_MS.ONE_DAY;
  * @returns {TimeContext|null} null if insufficient data
  */
 export function buildTimeContext(kpiTrend, mode = '7d') {
-  if (!kpiTrend?.hasData || !kpiTrend.days?.length) return null;
+  if (!kpiTrend?.hasData || !kpiTrend.days?.length) {return null;}
 
   const periodDays = mode === '28d' ? 28 : 7;
   const minRequired = Math.ceil(periodDays * 0.6); // need 60% coverage
 
   const days = kpiTrend.days;
   const byDate = new Map();
-  for (const d of days) byDate.set(d.date, d);
+  for (const d of days) {byDate.set(d.date, d);}
 
   // Anchor to most recent data date
   const latestDate = new Date(days[days.length - 1].date + 'T00:00:00Z');
@@ -56,11 +56,11 @@ export function buildTimeContext(kpiTrend, mode = '7d') {
   for (let i = 0; i < periodDays; i++) {
     const currentKey = _fmtDate(new Date(latestDate.getTime() - i * MS_PER_DAY));
     const comparisonKey = _fmtDate(new Date(latestDate.getTime() - (i + periodDays) * MS_PER_DAY));
-    if (byDate.has(currentKey)) currentDays.push(byDate.get(currentKey));
-    if (byDate.has(comparisonKey)) comparisonDays.push(byDate.get(comparisonKey));
+    if (byDate.has(currentKey)) {currentDays.push(byDate.get(currentKey));}
+    if (byDate.has(comparisonKey)) {comparisonDays.push(byDate.get(comparisonKey));}
   }
 
-  if (currentDays.length < minRequired) return null;
+  if (currentDays.length < minRequired) {return null;}
 
   // Sort by date ascending
   currentDays.sort((a, b) => a.date.localeCompare(b.date));
@@ -123,7 +123,7 @@ export function computePeriodKPIs(ctx) {
   const prevPosition = avg(comparisonDays, 'position');
 
   const pctChange = (current, previous) => {
-    if (previous === 0) return current > 0 ? 100 : null;
+    if (previous === 0) {return current > 0 ? 100 : null;}
     return ((current - previous) / previous) * 100;
   };
 

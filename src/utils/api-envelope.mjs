@@ -73,7 +73,7 @@ export function apiOk(data, { status = 200, meta, request, cacheControl, rateLim
   if (rateLimit) {
     headers['X-RateLimit-Limit'] = String(rateLimit.limit);
     headers['X-RateLimit-Remaining'] = String(rateLimit.remaining);
-    if (rateLimit.reset) headers['X-RateLimit-Reset'] = String(rateLimit.reset);
+    if (rateLimit.reset) {headers['X-RateLimit-Reset'] = String(rateLimit.reset);}
   }
 
   if (request) {
@@ -166,7 +166,7 @@ export function apiCreated(data, options) {
 /** 204 No Content */
 export function apiNoContent(request) {
   const headers = { 'Cache-Control': CACHE_HEADERS.NO_STORE };
-  if (request) Object.assign(headers, corsHeaders(request));
+  if (request) {Object.assign(headers, corsHeaders(request));}
   return new Response(null, { status: 204, headers });
 }
 

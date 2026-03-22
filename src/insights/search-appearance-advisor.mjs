@@ -162,7 +162,7 @@ export function detectSearchAppearanceOpportunities(consolidatedData, options = 
     const typeBreakdown = {};
     for (const sa of searchAppearances) {
       const type = sa.searchAppearance || 'UNKNOWN';
-      if (!typeBreakdown[type]) typeBreakdown[type] = { impressions: 0, clicks: 0 };
+      if (!typeBreakdown[type]) {typeBreakdown[type] = { impressions: 0, clicks: 0 };}
       typeBreakdown[type].impressions += sa.impressions || 0;
       typeBreakdown[type].clicks += sa.clicks || 0;
     }

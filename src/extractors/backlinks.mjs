@@ -41,7 +41,7 @@ export async function analyzeBacklinks(consolidatedData, env = {}, options = {})
   if (env.AHREFS_API_TOKEN) {
     try {
       const result = await fetchAhrefsData(siteUrl, env.AHREFS_API_TOKEN, options);
-      if (result) return { ...result, mode: 'ahrefs' };
+      if (result) {return { ...result, mode: 'ahrefs' };}
     } catch (err) {
       console.warn('[Backlinks] Ahrefs API failed:', err.message);
     }
@@ -50,7 +50,7 @@ export async function analyzeBacklinks(consolidatedData, env = {}, options = {})
   if (env.MOZ_API_KEY) {
     try {
       const result = await fetchMozData(siteUrl, env.MOZ_API_KEY, options);
-      if (result) return { ...result, mode: 'moz' };
+      if (result) {return { ...result, mode: 'moz' };}
     } catch (err) {
       console.warn('[Backlinks] Moz API failed:', err.message);
     }
@@ -74,7 +74,7 @@ async function fetchAhrefsData(siteUrl, apiToken, options = {}) {
       `https://apiv2.ahrefs.com?token=${apiToken}&from=domain_rating&target=${domain}&mode=domain&output=json`,
       { signal: controller.signal }
     );
-    if (!response.ok) throw new Error(`Ahrefs API ${response.status}`);
+    if (!response.ok) {throw new Error(`Ahrefs API ${response.status}`);}
     const data = await response.json();
 
     const pages = data.pages || [];
@@ -126,7 +126,7 @@ async function fetchMozData(siteUrl, apiKey, options = {}) {
         })
       }
     );
-    if (!response.ok) throw new Error(`Moz API ${response.status}`);
+    if (!response.ok) {throw new Error(`Moz API ${response.status}`);}
     const data = await response.json();
     const result = data.results?.[0] || {};
 
@@ -340,14 +340,14 @@ function identifyPageBottlenecks(queries, pages) {
   const seenPages = new Set();
 
   for (const q of queries) {
-    if (q.position < 4 || q.position > 15) continue; // Already top or too far
-    if (q.impressions < 200) continue; // Low demand
-    if (q.query.split(/\s+/).length > 3) continue; // Long-tail → likely not authority-limited
+    if (q.position < 4 || q.position > 15) {continue;} // Already top or too far
+    if (q.impressions < 200) {continue;} // Low demand
+    if (q.query.split(/\s+/).length > 3) {continue;} // Long-tail → likely not authority-limited
 
     // Find the page this query maps to (from pages list)
     const page = pages.find(p => p.page && q.page === p.page);
     const pageUrl = page?.page || q.page;
-    if (!pageUrl || seenPages.has(pageUrl)) continue;
+    if (!pageUrl || seenPages.has(pageUrl)) {continue;}
     seenPages.add(pageUrl);
 
     bottlenecks.push({

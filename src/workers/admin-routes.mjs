@@ -66,8 +66,8 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
       const typeFilter = url.searchParams.get('type');
       const sevFilter = url.searchParams.get('severity');
       let filtered = insights.insights || [];
-      if (typeFilter) filtered = filtered.filter(i => i.type === typeFilter);
-      if (sevFilter) filtered = filtered.filter(i => i.severity === sevFilter);
+      if (typeFilter) {filtered = filtered.filter(i => i.type === typeFilter);}
+      if (sevFilter) {filtered = filtered.filter(i => i.severity === sevFilter);}
 
       // Count by type and severity for summary
       const byType = {};
@@ -200,7 +200,7 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
 
           if (pageUrls.length === 0) {
             const siteUrl = (tenant ? tenant.getSiteUrl() : env.SITE_URL) || '';
-            if (siteUrl) pageUrls = [siteUrl];
+            if (siteUrl) {pageUrls = [siteUrl];}
           }
         }
 
@@ -278,11 +278,11 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
 
       // Format a relative time string
       function relTime(iso) {
-        if (!iso) return '-';
+        if (!iso) {return '-';}
         const diff = Date.now() - new Date(iso).getTime();
-        if (diff < 60_000) return 'just now';
-        if (diff < 3600_000) return `${Math.floor(diff / 60_000)}m ago`;
-        if (diff < 86400_000) return `${Math.floor(diff / 3600_000)}h ago`;
+        if (diff < 60_000) {return 'just now';}
+        if (diff < 3600_000) {return `${Math.floor(diff / 60_000)}m ago`;}
+        if (diff < 86400_000) {return `${Math.floor(diff / 3600_000)}h ago`;}
         return `${Math.floor(diff / 86400_000)}d ago`;
       }
 
@@ -311,10 +311,10 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
           : '<span class="badge badge-err">FAIL</span>';
         const dur = r.durationMs > 1000 ? (r.durationMs / 1000).toFixed(1) + 's' : (r.durationMs || 0) + 'ms';
         const detailParts = [];
-        if (r.details?.tenantsProcessed) detailParts.push(`${r.details.tenantsSucceeded}/${r.details.tenantsProcessed} tenants`);
-        if (r.details?.hasExtraction !== undefined) detailParts.push(r.details.hasExtraction ? 'extraction OK' : 'extraction failed');
-        if (r.details?.phase) detailParts.push(r.details.phase);
-        if (r.cron) detailParts.push(`cron: ${r.cron}`);
+        if (r.details?.tenantsProcessed) {detailParts.push(`${r.details.tenantsSucceeded}/${r.details.tenantsProcessed} tenants`);}
+        if (r.details?.hasExtraction !== undefined) {detailParts.push(r.details.hasExtraction ? 'extraction OK' : 'extraction failed');}
+        if (r.details?.phase) {detailParts.push(r.details.phase);}
+        if (r.cron) {detailParts.push(`cron: ${r.cron}`);}
         const detailStr = detailParts.join(' · ');
 
         // Data proof badges
@@ -326,9 +326,9 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
             const e = proof.extraction;
             badges.push(`<span class="proof-badge" title="GSC Queries">Q:${e.gscQueries}</span>`);
             badges.push(`<span class="proof-badge" title="GSC Pages">P:${e.gscPages}</span>`);
-            if (e.bingQueries) badges.push(`<span class="proof-badge proof-bing" title="Bing Queries">B:${e.bingQueries}</span>`);
-            if (e.cfDailyTraffic) badges.push(`<span class="proof-badge proof-cf" title="CF Days">CF:${e.cfDailyTraffic}d</span>`);
-            if (e.gscHistoricalDays) badges.push(`<span class="proof-badge proof-hist" title="Historical + Fresh days">${e.gscHistoricalDays}+${e.gscFreshDays}d</span>`);
+            if (e.bingQueries) {badges.push(`<span class="proof-badge proof-bing" title="Bing Queries">B:${e.bingQueries}</span>`);}
+            if (e.cfDailyTraffic) {badges.push(`<span class="proof-badge proof-cf" title="CF Days">CF:${e.cfDailyTraffic}d</span>`);}
+            if (e.gscHistoricalDays) {badges.push(`<span class="proof-badge proof-hist" title="Historical + Fresh days">${e.gscHistoricalDays}+${e.gscFreshDays}d</span>`);}
           }
           if (proof.consolidation) {
             const c = proof.consolidation;
@@ -340,10 +340,10 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
               const pv = c.cfPageViews >= 1000 ? (c.cfPageViews / 1000).toFixed(1) + 'k' : c.cfPageViews;
               badges.push(`<span class="proof-badge proof-cf" title="CF Page Views">${pv} PV</span>`);
             }
-            if (c.platformCount) badges.push(`<span class="proof-badge proof-plat" title="Connected Platforms">${c.platformCount} src</span>`);
+            if (c.platformCount) {badges.push(`<span class="proof-badge proof-plat" title="Connected Platforms">${c.platformCount} src</span>`);}
           }
           if (proof.workflow) {
-            if (proof.workflow.stepsCompleted) badges.push(`<span class="proof-badge proof-steps" title="Steps completed">${proof.workflow.stepsCompleted} steps</span>`);
+            if (proof.workflow.stepsCompleted) {badges.push(`<span class="proof-badge proof-steps" title="Steps completed">${proof.workflow.stepsCompleted} steps</span>`);}
           }
           proofHtml = badges.length ? `<div class="proof-row">${badges.join('')}</div>` : '';
         }

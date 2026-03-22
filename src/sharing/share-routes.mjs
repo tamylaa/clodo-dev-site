@@ -189,10 +189,10 @@ export async function handleTogglePause(request, env, tenant, token) {
     return apiBadRequest('Invalid JSON body', request);
   }
 
-  const toggled = await toggleSharePause(env, token, sessionUser.email, !!body.paused);
+  const toggled = await toggleSharePause(env, token, sessionUser.email, Boolean(body.paused));
   if (!toggled) {
     return apiNotFound('Share not found or cannot be modified', request);
   }
 
-  return apiOk({ paused: !!body.paused }, { request });
+  return apiOk({ paused: Boolean(body.paused) }, { request });
 }

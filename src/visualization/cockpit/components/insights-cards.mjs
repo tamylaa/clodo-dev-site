@@ -20,10 +20,10 @@ import { esc } from '../utils/escaping.mjs';
 
 const SEV = {
   critical: { color: 'var(--sev-critical, #ef4444)', icon: '🔴', label: 'Critical' },
-  high:     { color: 'var(--sev-high, #f97316)',     icon: '🟠', label: 'High' },
-  medium:   { color: 'var(--sev-medium, #eab308)',   icon: '🟡', label: 'Medium' },
-  low:      { color: 'var(--sev-low, #3b82f6)',      icon: '🔵', label: 'Low' },
-  info:     { color: 'var(--text-tertiary, #94a3b8)', icon: 'ℹ️', label: 'Info' },
+  high: { color: 'var(--sev-high, #f97316)', icon: '🟠', label: 'High' },
+  medium: { color: 'var(--sev-medium, #eab308)', icon: '🟡', label: 'Medium' },
+  low: { color: 'var(--sev-low, #3b82f6)', icon: '🔵', label: 'Low' },
+  info: { color: 'var(--text-tertiary, #94a3b8)', icon: 'ℹ️', label: 'Info' },
 };
 
 // ═══════════════════════════════════════════════════════════════════
@@ -59,7 +59,7 @@ export function buildInsightsSummaryCard(engineOutput) {
   const byType = {};
   for (const i of insights) {
     const type = i.type || 'other';
-    if (!byType[type]) byType[type] = [];
+    if (!byType[type]) { byType[type] = []; }
     byType[type].push(i);
   }
 
@@ -73,6 +73,9 @@ export function buildInsightsSummaryCard(engineOutput) {
     'cross-signal': '🔗 Decay + Cannibalization',
     'emd-risk': '⚠️ EMD Over-Optimization',
     'thin-content': '📄 Thin Content Clusters',
+    'disappearing-pages': '👻 Disappearing Pages',
+    'seo-experiment': '🧪 SEO Experiments',
+    'migration-tracker': '📦 Migration Recovery',
   };
 
   const high = insights.filter(i => i.severity === 'critical' || i.severity === 'high').length;
@@ -80,9 +83,9 @@ export function buildInsightsSummaryCard(engineOutput) {
   const totalImpact = summary.totalProjectedImpact || insights.reduce((s, i) => s + (i.projectedImpact || 0), 0);
 
   const hookParts = [];
-  if (high > 0) hookParts.push(`${high} high-priority`);
-  if (med > 0) hookParts.push(`${med} medium`);
-  if (totalImpact > 0) hookParts.push(`+${totalImpact} projected clicks`);
+  if (high > 0) { hookParts.push(`${high} high-priority`); }
+  if (med > 0) { hookParts.push(`${med} medium`); }
+  if (totalImpact > 0) { hookParts.push(`+${totalImpact} projected clicks`); }
   const hook = hookParts.join(' · ') || `${insights.length} insights`;
 
   let typeSections = '';
@@ -111,6 +114,7 @@ export function buildInsightsSummaryCard(engineOutput) {
         <span class="ec-sw-icon">🎯</span>
         <span>These insights are auto-detected from your GSC data. ${summary.agentActionable || 0} can be acted on by agents automatically. Focus on high-severity items first for maximum impact.</span>
       </div>
+      ${renderShareButtons('Insights Engine', hook)}
     </div>
   </details>`;
 }
@@ -124,7 +128,7 @@ export function buildInsightsSummaryCard(engineOutput) {
  */
 export function buildCannibalizationCard(insights) {
   const items = (insights || []).filter(i => i.type === 'cannibalization');
-  if (items.length === 0) return '';
+  if (items.length === 0) { return ''; }
 
   const critical = items.filter(i => i.severity === 'critical' || i.severity === 'high');
   const totalProjected = items.reduce((s, i) => s + (i.projectedImpact || 0), 0);
@@ -141,9 +145,9 @@ export function buildCannibalizationCard(insights) {
     <div class="ec-body">
       <div class="insights-list">
         ${items.map(i => {
-          const d = i.data || {};
-          const allPages = d.winner ? [{ ...d.winner, isWinner: true }, ...(d.losers || [])] : [];
-          return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
+    const d = i.data || {};
+    const allPages = d.winner ? [{ ...d.winner, isWinner: true }, ...(d.losers || [])] : [];
+    return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
             <div class="insight-header">
               <span>${SEV[i.severity]?.icon || ''} <strong>${esc(d.query || i.title)}</strong></span>
               <span class="insight-severity">${i.severity}</span>
@@ -158,13 +162,12 @@ export function buildCannibalizationCard(insights) {
             </div>` : ''}
             <div class="insight-action">${esc(i.suggestedAction)}</div>
           </div>`;
-        }).join('')}
+  }).join('')}
       </div>
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
         <span>When multiple pages compete for the same keyword, Google can't decide which to rank — hurting both. Consolidate by setting canonicals or merging content.</span>
-      </div>
-    </div>
+      </div>      ${renderShareButtons('Keyword Cannibalization', items.length + ' keyword' + (items.length > 1 ? 's' : '') + ' competing')}    </div>
   </details>`;
 }
 
@@ -177,7 +180,7 @@ export function buildCannibalizationCard(insights) {
  */
 export function buildContentDecayCard(insights) {
   const items = (insights || []).filter(i => i.type === 'content-decay');
-  if (items.length === 0) return '';
+  if (items.length === 0) { return ''; }
 
   const severe = items.filter(i => i.severity === 'critical' || i.severity === 'high');
   const totalLoss = items.reduce((s, i) => s + (i.projectedImpact || 0), 0);
@@ -194,26 +197,27 @@ export function buildContentDecayCard(insights) {
     <div class="ec-body">
       <div class="insights-list">
         ${items.map(i => {
-          const d = i.data || {};
-          return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
+    const d = i.data || {};
+    return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
             <div class="insight-header">
               <span>${SEV[i.severity]?.icon || ''} <strong>${esc(d.page || i.title)}</strong></span>
               <span class="insight-severity">${esc(d.declinePercent ? (d.declinePercent * 100).toFixed(0) + '% decline' : i.severity)}</span>
             </div>
             <div class="insight-description">${esc(i.description)}</div>
             ${d.cause ? `<div class="insight-cause"><strong>Cause:</strong> ${esc(
-              d.cause === 'ranking drop' ? 'Position is dropping'
-              : d.cause === 'content staleness' ? 'Content losing relevance (staleness)'
-              : 'CTR is declining'
-            )}</div>` : ''}
+      d.cause === 'ranking drop' ? 'Position is dropping'
+        : d.cause === 'content staleness' ? 'Content losing relevance (staleness)'
+          : 'CTR is declining'
+    )}</div>` : ''}
             <div class="insight-action">${esc(i.suggestedAction)}</div>
           </div>`;
-        }).join('')}
+  }).join('')}
       </div>
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
         <span>Content decay is natural — pages lose relevance over time. Refresh top-traffic pages before they slide off page 1. Prioritize pages with the largest absolute traffic loss.</span>
       </div>
+      ${renderShareButtons('Content Decay Alert', items.length + ' page' + (items.length > 1 ? 's' : '') + ' losing traffic')}
     </div>
   </details>`;
 }
@@ -227,7 +231,7 @@ export function buildContentDecayCard(insights) {
  */
 export function buildQuickWinsCard(insights) {
   const items = (insights || []).filter(i => i.type === 'quick-win');
-  if (items.length === 0) return '';
+  if (items.length === 0) { return ''; }
 
   const totalGain = items.reduce((s, i) => s + (i.projectedImpact || 0), 0);
   const strikingDistance = items.filter(i => i.data?.category === 'striking-distance');
@@ -251,6 +255,7 @@ export function buildQuickWinsCard(insights) {
         <span class="ec-sw-icon">💡</span>
         <span>Quick wins are the fastest path to more traffic. Striking distance keywords need a small ranking boost (internal links, content refresh). Low-CTR keywords need better titles and descriptions.</span>
       </div>
+      ${renderShareButtons('Quick Wins', items.length + ' opportunities · +' + totalGain + ' clicks')}
     </div>
   </details>`;
 }
@@ -261,7 +266,7 @@ export function buildQuickWinsCard(insights) {
 
 export function buildSearchAppearanceCard(insights) {
   const items = (insights || []).filter(i => i.type === 'search-appearance');
-  if (items.length === 0) return '';
+  if (items.length === 0) { return ''; }
 
   const opportunities = items.filter(i => i.severity !== 'info');
   const existing = items.filter(i => i.severity === 'info');
@@ -283,6 +288,7 @@ export function buildSearchAppearanceCard(insights) {
         <span class="ec-sw-icon">💡</span>
         <span>Rich results (FAQ, HowTo, Product stars) boost CTR by 10-35%. Adding schema markup is a high-ROI optimization with no content changes needed.</span>
       </div>
+      ${renderShareButtons('Rich Result Opportunities', opportunities.length + ' missing types')}
     </div>
   </details>`;
 }
@@ -293,7 +299,7 @@ export function buildSearchAppearanceCard(insights) {
 
 export function buildBrandSplitCard(insights) {
   const items = (insights || []).filter(i => i.type === 'brand-analysis');
-  if (items.length === 0) return '';
+  if (items.length === 0) { return ''; }
 
   const splitInsight = items.find(i => i.title?.includes('Split'));
   const splitData = splitInsight?.data || {};
@@ -337,6 +343,7 @@ export function buildBrandSplitCard(insights) {
         <span class="ec-sw-icon">💡</span>
         <span>${esc(splitInsight?.suggestedAction || 'Monitor the brand/non-brand ratio monthly to track organic discovery growth.')}</span>
       </div>
+      ${renderShareButtons('Brand vs Non-Brand', (splitData.nonBrandShare || 50) + '% non-brand discovery')}
     </div>
   </details>`;
 }
@@ -350,7 +357,7 @@ export function buildBrandSplitCard(insights) {
  */
 export function buildLinkProspectsCard(prospectData) {
   const prospects = prospectData?.prospects || [];
-  if (prospects.length === 0) return '';
+  if (prospects.length === 0) { return ''; }
 
   return `<details class="explore-card">
     <summary class="ec-summary">
@@ -382,6 +389,7 @@ export function buildLinkProspectsCard(prospectData) {
         <span class="ec-sw-icon">💡</span>
         <span>These prospects were identified from your SERP competitors. They rank for the same keywords and are likely to link to complementary content. Start with the #1 prospect using the suggested outreach angle.</span>
       </div>
+      ${renderShareButtons('Link-Building Prospects', prospects.length + ' prospect' + (prospects.length > 1 ? 's' : '') + ' identified')}
     </div>
   </details>`;
 }
@@ -395,7 +403,7 @@ export function buildLinkProspectsCard(prospectData) {
  */
 export function buildCrossSignalCard(insights) {
   const items = (insights || []).filter(i => i.type === 'cross-signal');
-  if (items.length === 0) return '';
+  if (items.length === 0) { return ''; }
 
   const critical = items.filter(i => i.severity === 'critical' || i.severity === 'high');
   const totalLoss = items.reduce((s, i) => s + (i.projectedImpact || 0), 0);
@@ -412,8 +420,8 @@ export function buildCrossSignalCard(insights) {
     <div class="ec-body">
       <div class="insights-list">
         ${items.map(i => {
-          const d = i.data || {};
-          return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
+    const d = i.data || {};
+    return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
             <div class="insight-header">
               <span>${SEV[i.severity]?.icon || ''} <strong>${esc(i.title)}</strong></span>
               <span class="insight-severity">${esc(i.severity)}</span>
@@ -422,12 +430,13 @@ export function buildCrossSignalCard(insights) {
             ${d.competingPage ? `<div class="insight-cause"><strong>Competing with:</strong> ${esc(d.competingPage)}</div>` : ''}
             <div class="insight-action">${esc(i.suggestedAction)}</div>
           </div>`;
-        }).join('')}
+  }).join('')}
       </div>
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
         <span>When a page is both losing traffic AND competing with another page for the same keyword, internal competition is likely accelerating the decline. Consolidating competing pages resolves both issues at once.</span>
       </div>
+      ${renderShareButtons('Decay + Cannibalization', items.length + ' page' + (items.length !== 1 ? 's' : '') + ' affected')}
     </div>
   </details>`;
 }
@@ -441,7 +450,7 @@ export function buildCrossSignalCard(insights) {
  */
 export function buildEmdRiskCard(insights) {
   const items = (insights || []).filter(i => i.type === 'emd-risk');
-  if (items.length === 0) return '';
+  if (items.length === 0) { return ''; }
 
   const siteWide = items.find(i => i.data?.overOptPct);
   const pageItems = items.filter(i => i.data?.url);
@@ -465,8 +474,8 @@ export function buildEmdRiskCard(insights) {
       </div>` : ''}
       <div class="insights-list">
         ${pageItems.slice(0, 5).map(i => {
-          const d = i.data || {};
-          return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
+    const d = i.data || {};
+    return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
             <div class="insight-header">
               <span>${SEV[i.severity]?.icon || ''} <strong>${esc(d.url || i.title)}</strong></span>
               ${d.isThin ? '<span class="ip-badge loser">Thin content</span>' : ''}
@@ -476,12 +485,13 @@ export function buildEmdRiskCard(insights) {
             ${d.h1 ? `<div class="insight-cause"><strong>H1:</strong> ${esc(d.h1)}</div>` : ''}
             <div class="insight-action">${esc(i.suggestedAction)}</div>
           </div>`;
-        }).join('')}
+  }).join('')}
       </div>
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
         <span>Repeating domain keywords across title, H1, and meta description signals over-optimization. Diversify with synonyms, user-focused language, and natural variations to avoid Google's EMD penalty.</span>
       </div>
+      ${renderShareButtons('EMD Over-Optimization Risk', items.length + ' issue' + (items.length > 1 ? 's' : '') + ' detected')}
     </div>
   </details>`;
 }
@@ -495,7 +505,7 @@ export function buildEmdRiskCard(insights) {
  */
 export function buildThinContentCard(insights) {
   const items = (insights || []).filter(i => i.type === 'thin-content');
-  if (items.length === 0) return '';
+  if (items.length === 0) { return ''; }
 
   const summary = items.find(i => i.data?.clusterCount || i.data?.totalThinPages);
   const clusterItems = items.filter(i => i.data?.pattern);
@@ -518,8 +528,8 @@ export function buildThinContentCard(insights) {
       </div>` : ''}
       <div class="insights-list">
         ${clusterItems.slice(0, 3).map(i => {
-          const d = i.data || {};
-          return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
+    const d = i.data || {};
+    return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
             <div class="insight-header">
               <span>${SEV[i.severity]?.icon || ''} <strong>Pattern: ${esc(d.pattern || '?')}</strong></span>
               <span class="insight-severity">${d.pageCount || 0} pages · avg ${d.avgWordCount || 0} words</span>
@@ -533,20 +543,255 @@ export function buildThinContentCard(insights) {
             </div>` : ''}
             <div class="insight-action">${esc(i.suggestedAction)}</div>
           </div>`;
-        }).join('')}
+  }).join('')}
         ${items.filter(i => !i.data?.pattern && !i.data?.clusterCount).slice(0, 2).map(i => renderInsightRow(i)).join('')}
       </div>
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
         <span>Google's Helpful Content system evaluates site-wide quality. A high proportion of thin, templated pages suppresses rankings for ALL content — not just the thin pages. Consolidate or expand these pages.</span>
       </div>
+      ${renderShareButtons('Thin Content Clusters', (summary?.data?.totalThinPages || items.length) + ' thin pages found')}
     </div>
   </details>`;
 }
 
 // ═══════════════════════════════════════════════════════════════════
+// Disappearing Pages Card
+// ═══════════════════════════════════════════════════════════════════
+
+/**
+ * @param {import('../../insights/insights-engine.mjs').InsightResult[]} insights
+ */
+export function buildDisappearingPagesCard(insights) {
+  const items = (insights || []).filter(i => i.type === 'disappearing-pages');
+  if (items.length === 0) { return ''; }
+
+  const summary = items.find(i => i.data?.pagesDisappearing > 2);
+  const pageItems = items.filter(i => i.data?.page);
+  const totalLoss = items.reduce((s, i) => s + (i.projectedImpact || 0), 0);
+
+  return `<details class="explore-card"${items.some(i => i.severity === 'high') ? ' open' : ''}>
+    <summary class="ec-summary">
+      <span class="ec-icon">👻</span>
+      <div class="ec-info">
+        <span class="ec-title">Disappearing Pages</span>
+        <span class="ec-hook">${summary?.data?.pagesDisappearing || pageItems.length} page${(summary?.data?.pagesDisappearing || pageItems.length) !== 1 ? 's' : ''} silently deindexed${totalLoss > 0 ? ' · ~' + totalLoss + ' clicks/month at risk' : ''}</span>
+      </div>
+      <span class="ec-chevron">▸</span>
+    </summary>
+    <div class="ec-body">
+      <div class="insights-list">
+        ${pageItems.slice(0, 8).map(i => {
+    const d = i.data || {};
+    const stateLabel = d.indexingState
+      ? { 'DISCOVERED_CURRENTLY_NOT_INDEXED': 'Discovered, not indexed', 'CRAWLED_CURRENTLY_NOT_INDEXED': 'Crawled, not indexed', 'URL_IS_UNKNOWN_TO_GOOGLE': 'Unknown to Google' }[d.indexingState] || d.indexingState
+      : 'Zero impressions';
+    return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
+            <div class="insight-header">
+              <span>${SEV[i.severity]?.icon || ''} <strong>${esc(d.page ? _shortUrl(d.page) : i.title)}</strong></span>
+              <span class="insight-severity">${esc(stateLabel)}</span>
+            </div>
+            <div class="insight-description">${esc(i.description)}</div>
+            <div class="insight-stats-row">
+              <span class="ip-stat">Was: ${d.priorAvgImpressions || 0} imp/day</span>
+              <span class="ip-stat">Lost: ~${d.estimatedMonthlyLoss || 0} clicks/mo</span>
+              <span class="ip-stat">Zero for: ${d.zeroDays || 0}+ days</span>
+            </div>
+            <div class="insight-action">${esc(i.suggestedAction)}</div>
+          </div>`;
+  }).join('')}
+      </div>
+      <div class="ec-so-what">
+        <span class="ec-sw-icon">💡</span>
+        <span>Pages can silently disappear from Google's index due to noindex tags, robots.txt changes, redirect chains, or quality signals. Early detection prevents prolonged traffic loss.</span>
+      </div>
+      ${renderShareButtons('Disappearing Pages', (summary?.data?.pagesDisappearing || pageItems.length) + ' pages silently deindexed')}
+    </div>
+  </details>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// SEO Experiment (A/B Test) Card
+// ═══════════════════════════════════════════════════════════════════
+
+/**
+ * @param {import('../../insights/insights-engine.mjs').InsightResult[]} insights
+ */
+export function buildSEOExperimentCard(insights) {
+  const items = (insights || []).filter(i => i.type === 'seo-experiment');
+  if (items.length === 0) { return ''; }
+
+  const summary = items.find(i => i.data?.totalExperiments);
+  const pageItems = items.filter(i => i.data?.page);
+  const improvements = pageItems.filter(i => i.data?.direction === 'improvement' && i.data?.isSignificant);
+  const regressions = pageItems.filter(i => i.data?.direction === 'regression' && i.data?.isSignificant);
+
+  return `<details class="explore-card"${regressions.length > 0 ? ' open' : ''}>
+    <summary class="ec-summary">
+      <span class="ec-icon">🧪</span>
+      <div class="ec-info">
+        <span class="ec-title">SEO Experiments</span>
+        <span class="ec-hook">${summary?.data?.totalExperiments || pageItems.length} detected · ${improvements.length} win${improvements.length !== 1 ? 's' : ''} · ${regressions.length} regression${regressions.length !== 1 ? 's' : ''}</span>
+      </div>
+      <span class="ec-chevron">▸</span>
+    </summary>
+    <div class="ec-body">
+      ${regressions.length > 0 ? '<h3 class="subsection-heading">🔴 Regressions (Revert Recommended)</h3>' : ''}
+      ${regressions.slice(0, 3).map(i => _renderExperimentRow(i)).join('')}
+      ${improvements.length > 0 ? '<h3 class="subsection-heading">🟢 Confirmed Improvements</h3>' : ''}
+      ${improvements.slice(0, 3).map(i => _renderExperimentRow(i)).join('')}
+      ${pageItems.filter(i => !i.data?.isSignificant).length > 0 ? '<h3 class="subsection-heading">⏳ Inconclusive (Needs More Data)</h3>' : ''}
+      ${pageItems.filter(i => !i.data?.isSignificant).slice(0, 3).map(i => _renderExperimentRow(i)).join('')}
+      <div class="ec-so-what">
+        <span class="ec-sw-icon">💡</span>
+        <span>SEO experiments require 200+ impressions in both baseline and test periods for reliable results. A p-value below 0.05 means there's less than a 5% chance the change was random — it's statistically real.</span>
+      </div>
+      ${renderShareButtons('SEO Experiments', (summary?.data?.totalExperiments || pageItems.length) + ' detected · ' + improvements.length + ' wins')}
+    </div>
+  </details>`;
+}
+
+function _renderExperimentRow(insight) {
+  const d = insight.data || {};
+  const arrow = d.direction === 'improvement' ? '↑' : '↓';
+  const color = d.direction === 'improvement' ? 'var(--success, #22c55e)' : 'var(--sev-high, #f97316)';
+  return `<div class="insight-detail-card" style="border-left: 3px solid ${d.isSignificant ? color : 'var(--text-tertiary, #94a3b8)'}">
+    <div class="insight-header">
+      <span>${d.isSignificant ? (d.direction === 'improvement' ? '✅' : '🔴') : '⏳'} <strong>${esc(d.page ? _shortUrl(d.page) : insight.title)}</strong></span>
+      <span class="insight-severity" style="color: ${color}">${arrow} ${Math.abs(d.ctrChangePP || 0)}pp CTR</span>
+    </div>
+    <div class="insight-description">${esc(insight.description)}</div>
+    <div class="insight-stats-row">
+      <span class="ip-stat">Baseline: ${d.baselineCTR || 0}% CTR</span>
+      <span class="ip-stat">Test: ${d.testCTR || 0}% CTR</span>
+      <span class="ip-stat">p = ${d.pValue || '?'}</span>
+      <span class="ip-stat">${d.confidenceLabel || ''}</span>
+    </div>
+    <div class="insight-action">${esc(insight.suggestedAction)}</div>
+  </div>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Migration Tracker Card
+// ═══════════════════════════════════════════════════════════════════
+
+/**
+ * @param {import('../../insights/insights-engine.mjs').InsightResult[]} insights
+ */
+export function buildMigrationTrackerCard(insights) {
+  const items = (insights || []).filter(i => i.type === 'migration-tracker');
+  if (items.length === 0) { return ''; }
+
+  const overview = items.find(i => i.data?.recoveryCurve);
+  const lossItem = items.find(i => i.data?.topLosses && !i.data?.recoveryCurve);
+  const winItem = items.find(i => i.data?.topWins && !i.data?.recoveryCurve);
+
+  if (!overview) { return ''; }
+
+  const d = overview.data || {};
+  const recoveryColor = d.clickRecoveryPct >= 90 ? 'var(--success, #22c55e)'
+    : d.clickRecoveryPct >= 70 ? 'var(--sev-medium, #eab308)'
+      : 'var(--sev-high, #f97316)';
+
+  // Build mini recovery curve visualization (CSS bars — no JS charting needed)
+  const curve = d.recoveryCurve || [];
+  const maxRecovery = Math.max(100, ...curve.map(c => c.clickRecoveryPct || 0));
+  const curveHTML = curve.length > 0
+    ? `<div class="migration-curve">
+        <div class="mc-label">Daily recovery % (clicks vs baseline)</div>
+        <div class="mc-bars">${curve.map(c => {
+      const pct = c.clickRecoveryPct || 0;
+      const barColor = pct >= 90 ? 'var(--success, #22c55e)' : pct >= 70 ? 'var(--sev-medium, #eab308)' : 'var(--sev-high, #f97316)';
+      return `<div class="mc-bar" title="${c.date}: ${pct}%" style="height: ${Math.max(2, (pct / maxRecovery) * 100)}%; background: ${barColor}"></div>`;
+    }).join('')}</div>
+        <div class="mc-baseline" style="bottom: ${(100 / maxRecovery) * 100}%"><span>100% baseline</span></div>
+      </div>`
+    : '';
+
+  return `<details class="explore-card"${overview.severity === 'high' ? ' open' : ''}>
+    <summary class="ec-summary">
+      <span class="ec-icon">📦</span>
+      <div class="ec-info">
+        <span class="ec-title">Migration Recovery</span>
+        <span class="ec-hook">${d.clickRecoveryPct || 0}% recovered · Day ${d.daysSinceMigration || 0}${d.monthlyClickDelta ? ' · ' + (d.monthlyClickDelta >= 0 ? '+' : '') + d.monthlyClickDelta + ' clicks/mo' : ''}</span>
+      </div>
+      <span class="ec-chevron">▸</span>
+    </summary>
+    <div class="ec-body">
+      <div class="migration-overview">
+        <div class="migration-recovery-gauge" style="--recovery-pct: ${Math.min(100, d.clickRecoveryPct || 0)}%; --recovery-color: ${recoveryColor}">
+          <div class="mrg-label">${d.clickRecoveryPct || 0}%</div>
+          <div class="mrg-sublabel">${d.recoveryLabel || 'Unknown'} recovery · ${d.daysSinceMigration || 0} days since ${d.migrationDate || 'migration'}</div>
+        </div>
+        <div class="migration-stats-grid">
+          <div class="brand-stat-box">
+            <div class="bsb-label">Clicks Recovery</div>
+            <div class="bsb-value" style="color: ${recoveryColor}">${d.clickRecoveryPct || 0}%</div>
+            <div class="bsb-detail">${d.preAvgClicks || 0} → ${d.postAvgClicks || 0} avg/day</div>
+          </div>
+          <div class="brand-stat-box">
+            <div class="bsb-label">Impressions Recovery</div>
+            <div class="bsb-value">${d.impressionRecoveryPct || 0}%</div>
+          </div>
+          <div class="brand-stat-box">
+            <div class="bsb-label">Pages Lost</div>
+            <div class="bsb-value">${d.pagesLost || 0}</div>
+          </div>
+          <div class="brand-stat-box">
+            <div class="bsb-label">Pages Gained</div>
+            <div class="bsb-value" style="color: var(--success, #22c55e)">${d.pagesGained || 0}</div>
+          </div>
+        </div>
+      </div>
+      ${curveHTML}
+      ${lossItem?.data?.topLosses?.length ? `<h3 class="subsection-heading">📉 Top Losses</h3>
+        <div class="insights-list">${lossItem.data.topLosses.slice(0, 5).map(p =>
+    `<div class="insight-page-row">
+            <span class="ip-url">${esc(_shortUrl(p.page))}</span>
+            <span class="ip-stat" style="color: var(--sev-high, #f97316)">${p.monthlyDelta} clicks/mo</span>
+          </div>`
+  ).join('')}</div>` : ''}
+      ${winItem?.data?.topWins?.length ? `<h3 class="subsection-heading">📈 Top Gains</h3>
+        <div class="insights-list">${winItem.data.topWins.slice(0, 5).map(p =>
+    `<div class="insight-page-row">
+            <span class="ip-url">${esc(_shortUrl(p.page))}</span>
+            <span class="ip-stat" style="color: var(--success, #22c55e)">+${p.monthlyDelta} clicks/mo</span>
+          </div>`
+  ).join('')}</div>` : ''}
+      <div class="ec-so-what">
+        <span class="ec-sw-icon">💡</span>
+        <span>${esc(overview.suggestedAction)}</span>
+      </div>
+      ${renderShareButtons('Migration Recovery', (d.clickRecoveryPct || 0) + '% recovered · Day ' + (d.daysSinceMigration || 0))}
+    </div>
+  </details>`;
+}
+
+function _shortUrl(url) {
+  try { return new URL(url).pathname; } catch { return url.length > 60 ? url.slice(0, 57) + '...' : url; }
+}
+
+// ═══════════════════════════════════════════════════════════════════
 // Shared Render Helpers
 // ═══════════════════════════════════════════════════════════════════
+
+/**
+ * Build share buttons (Twitter / LinkedIn) for an insight card.
+ * Uses Web Intents — no JS SDK needed.
+ *
+ * @param {string} title — Card title (e.g. "Content Decay Alert")
+ * @param {string} hook — Short summary text (e.g. "3 pages losing traffic")
+ * @returns {string} HTML
+ */
+function renderShareButtons(title, hook) {
+  const text = `${title}: ${hook}`;
+  const tweetUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`;
+  const linkedInUrl = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent('https://visibility.clodo.dev')}&summary=${encodeURIComponent(text)}`;
+  return `<div class="insight-share-buttons" style="display:flex;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid var(--border-color, #e2e8f0)">
+    <a href="${tweetUrl}" target="_blank" rel="noopener noreferrer" class="share-btn share-twitter" title="Share on Twitter" style="display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:500;color:#1d9bf0;background:#f0f9ff;text-decoration:none;border:1px solid #bfdbfe">𝕏 Share</a>
+    <a href="${linkedInUrl}" target="_blank" rel="noopener noreferrer" class="share-btn share-linkedin" title="Share on LinkedIn" style="display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:500;color:#0a66c2;background:#f0f5ff;text-decoration:none;border:1px solid #93c5fd">in Share</a>
+  </div>`;
+}
 
 function renderInsightRow(insight) {
   const sev = SEV[insight.severity] || SEV.info;

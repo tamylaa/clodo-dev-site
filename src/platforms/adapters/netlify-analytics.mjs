@@ -72,7 +72,7 @@ export class NetlifyAnalyticsAdapter extends PlatformAdapter {
           siteName: site.name,
           url: site.ssl_url || site.url,
           publishedAt: site.published_deploy?.published_at || null,
-          analyticsEnabled: !!site.capabilities?.analytics,
+          analyticsEnabled: Boolean(site.capabilities?.analytics),
         },
       };
     } catch (error) {
@@ -145,7 +145,7 @@ export class NetlifyAnalyticsAdapter extends PlatformAdapter {
   }
 
   _buildSummary(data) {
-    if (!data) return {};
+    if (!data) {return {};}
     return {
       visitors: data.visitors || 0,
       pageviews: data.pageviews || 0,
@@ -274,16 +274,16 @@ function _classifySources(sources) {
  * invisible to both GSC and client-side analytics.
  */
 function _categorizeSource(source) {
-  if (!source || source === '(direct)' || source === 'direct') return 'direct';
+  if (!source || source === '(direct)' || source === 'direct') {return 'direct';}
 
   // ── AI / Agent referrers ────────────────────────────────────────
-  if (isAiAgentSource(source)) return 'aiAgent';
+  if (isAiAgentSource(source)) {return 'aiAgent';}
 
   // ── Search engines (organic) ────────────────────────────────────
-  if (isSearchEngineSource(source)) return 'organic';
+  if (isSearchEngineSource(source)) {return 'organic';}
 
   // ── Social media ────────────────────────────────────────────────
-  if (isSocialSource(source)) return 'social';
+  if (isSocialSource(source)) {return 'social';}
 
   return 'referral';
 }

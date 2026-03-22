@@ -5,7 +5,7 @@
 
 /** Escape HTML special characters to prevent XSS injection */
 function escapeHtml(str) {
-  if (!str) return '';
+  if (!str) {return '';}
   return String(str)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -169,9 +169,9 @@ export function formatEmailNotification(recommendations, consolidatedData, brand
  */
 function getFirstAction(rec) {
   // v2 format: steps array
-  if (rec.steps?.length > 0) return escapeHtml(rec.steps[0]);
+  if (rec.steps?.length > 0) {return escapeHtml(rec.steps[0]);}
   // v1 format: nested recommendations array
-  if (rec.recommendations?.length > 0) return escapeHtml(rec.recommendations[0]?.action || rec.recommendations[0]);
+  if (rec.recommendations?.length > 0) {return escapeHtml(rec.recommendations[0]?.action || rec.recommendations[0]);}
   // Fallback
   return escapeHtml(rec.description || rec.title || 'Review recommendation');
 }

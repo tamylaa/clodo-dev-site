@@ -170,7 +170,7 @@ function generateArticleSchema({ url, title, description, wordCount, site, today
   };
 
   // Remove empty values
-  if (!schema.description) delete schema.description;
+  if (!schema.description) {delete schema.description;}
 
   return formatJsonLd(schema);
 }
@@ -184,7 +184,7 @@ function generateFAQSchema({ url, title, h2s, keywords }) {
     // Generate questions from keywords if no suitable headings
     const kwQuestions = (keywords || []).slice(0, 3).map(k => {
       const q = k.query || '';
-      if (/^(what|why|how|when|where|who|is |can |do |does )/i.test(q)) return q;
+      if (/^(what|why|how|when|where|who|is |can |do |does )/i.test(q)) {return q;}
       return `What is ${q}?`;
     });
     faqHeadings.push(...kwQuestions);
@@ -225,7 +225,7 @@ function generateHowToSchema({ url, title, description, h2s, site }) {
     }))
   };
 
-  if (!schema.description) delete schema.description;
+  if (!schema.description) {delete schema.description;}
   if (schema.step.length === 0) {
     schema.step = [
       { '@type': 'HowToStep', 'position': 1, 'name': 'Step 1', 'text': '[Describe step 1]' },
@@ -260,7 +260,7 @@ function generateReviewSchema({ url, title, description, site, today }) {
     }
   };
 
-  if (!schema.description) delete schema.description;
+  if (!schema.description) {delete schema.description;}
 
   return formatJsonLd(schema);
 }
@@ -279,7 +279,7 @@ function generateBreadcrumbSchema({ url, path, title, site }) {
     const isLast = i === segments.length - 1;
     const name = isLast && title ? title : seg.replace(/[-_]/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
     const entry = { '@type': 'ListItem', 'position': i + 2, 'name': name };
-    if (!isLast) entry.item = domain + cumPath;
+    if (!isLast) {entry.item = domain + cumPath;}
     items.push(entry);
   });
 
@@ -319,14 +319,14 @@ export function detectPlatform(el = {}) {
   const generator = (el.metaGenerator || '').toLowerCase();
   const html = (el._rawHtmlSignals || '').toLowerCase();
 
-  if (generator.includes('wordpress') || html.includes('wp-content') || html.includes('wp-includes')) return 'wordpress';
-  if (generator.includes('shopify') || html.includes('cdn.shopify.com') || html.includes('shopify-section')) return 'shopify';
-  if (html.includes('webflow') || html.includes('wf-page')) return 'webflow';
-  if (generator.includes('wix') || html.includes('wix.com') || html.includes('wixstatic')) return 'wix';
-  if (generator.includes('squarespace') || html.includes('squarespace')) return 'squarespace';
-  if (generator.includes('astro') || html.includes('astro-')) return 'astro';
-  if (html.includes('__next') || html.includes('_next/static')) return 'next';
-  if (html.includes('gatsby') || html.includes('___gatsby')) return 'gatsby';
+  if (generator.includes('wordpress') || html.includes('wp-content') || html.includes('wp-includes')) {return 'wordpress';}
+  if (generator.includes('shopify') || html.includes('cdn.shopify.com') || html.includes('shopify-section')) {return 'shopify';}
+  if (html.includes('webflow') || html.includes('wf-page')) {return 'webflow';}
+  if (generator.includes('wix') || html.includes('wix.com') || html.includes('wixstatic')) {return 'wix';}
+  if (generator.includes('squarespace') || html.includes('squarespace')) {return 'squarespace';}
+  if (generator.includes('astro') || html.includes('astro-')) {return 'astro';}
+  if (html.includes('__next') || html.includes('_next/static')) {return 'next';}
+  if (html.includes('gatsby') || html.includes('___gatsby')) {return 'gatsby';}
   return 'custom';
 }
 

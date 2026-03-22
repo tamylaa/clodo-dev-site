@@ -43,7 +43,7 @@ export async function extractBingWebmaster(env) {
     ]);
 
     const unwrap = (r, name, fallback) => {
-      if (r.status === 'fulfilled') return r.value;
+      if (r.status === 'fulfilled') {return r.value;}
       console.error(`[Bing] ${name} fetch failed:`, r.reason?.message);
       return fallback;
     };
@@ -116,7 +116,7 @@ async function resolveVerifiedSiteUrl(apiKey, env) {
 
   // Find verified site matching our domain
   for (const site of sites) {
-    if (!site.IsVerified) continue;
+    if (!site.IsVerified) {continue;}
     const siteDomain = (site.Url || '')
       .replace(/^https?:\/\//, '')
       .replace(/^www\./, '')
@@ -152,7 +152,7 @@ async function bingGet(apiKey, url) {
     let errorMsg = `Bing API error: ${response.status}`;
     try {
       const err = JSON.parse(body);
-      if (err.Message) errorMsg += ` — ${err.Message}`;
+      if (err.Message) {errorMsg += ` — ${err.Message}`;}
     } catch { /* not JSON */ }
     throw new Error(errorMsg);
   }
@@ -260,7 +260,7 @@ async function fetchTrafficSummary(apiKey, siteUrl) {
  * Parse Bing's date format: "/Date(1316156400000-0700)/" → "2011-09-16"
  */
 function parseBingDate(dateStr) {
-  if (!dateStr) return null;
+  if (!dateStr) {return null;}
   // Handle Bing's WCF date format: /Date(timestamp)/
   const match = dateStr.match?.(/\/Date\((\d+)([+-]\d{4})?\)\//);
   if (match) {

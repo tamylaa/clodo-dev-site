@@ -177,7 +177,7 @@ export async function handleOAuthCallback(request, env, tenant) {
         // Use 'json' format to auto-parse; KV.get with 'json' returns parsed object
         // If stored value is not valid JSON, KV throws; we catch and delete
         const stored = await kvSessions.get(name, 'json');
-        if (!stored) continue;
+        if (!stored) {continue;}
         
         // Validate data is an object (not double-stringified or corrupted)
         if (typeof stored !== 'object' || stored === null) {
@@ -425,11 +425,11 @@ function buildRedirectUri(env, tenant, provider) {
  * We only care about payload (email claim).
  */
 function extractEmailFromToken(idToken) {
-  if (!idToken) return null;
+  if (!idToken) {return null;}
 
   try {
     const parts = idToken.split('.');
-    if (parts.length !== 3) return null;
+    if (parts.length !== 3) {return null;}
 
     // Decode payload (add padding if needed)
     let payload = parts[1];

@@ -60,26 +60,26 @@ export function extractTopics(html, url) {
 
   // Unigrams (single meaningful words)
   for (const [term, count] of uniFreq) {
-    if (count < minCount) continue;
-    if (term.length < 4) continue; // skip short words
-    if (STOP_WORDS.has(term)) continue;
+    if (count < minCount) {continue;}
+    if (term.length < 4) {continue;} // skip short words
+    if (STOP_WORDS.has(term)) {continue;}
     candidates.set(term, count);
   }
 
   // Bigrams (two-word phrases — often the most topical)
   for (const [term, count] of biFreq) {
-    if (count < Math.max(2, minCount / 2)) continue;
+    if (count < Math.max(2, minCount / 2)) {continue;}
     const words = term.split(' ');
-    if (words.some(w => STOP_WORDS.has(w) && w.length < 4)) continue;
+    if (words.some(w => STOP_WORDS.has(w) && w.length < 4)) {continue;}
     candidates.set(term, count * 2); // bigrams get 2× weight
   }
 
   // Trigrams (three-word phrases — very specific)
   for (const [term, count] of triFreq) {
-    if (count < 2) continue;
+    if (count < 2) {continue;}
     const words = term.split(' ');
     // At most one stop word allowed in trigrams
-    if (words.filter(w => STOP_WORDS.has(w)).length > 1) continue;
+    if (words.filter(w => STOP_WORDS.has(w)).length > 1) {continue;}
     candidates.set(term, count * 3);
   }
 
@@ -92,11 +92,11 @@ export function extractTopics(html, url) {
   for (const [term, score] of candidates) {
     let boost = 0;
     const termWords = term.split(' ');
-    if (termWords.some(w => titleTerms.has(w))) boost += 10;
-    if (termWords.some(w => h1Terms.has(w)))    boost += 8;
-    if (termWords.some(w => h2Terms.has(w)))    boost += 5;
-    if (termWords.some(w => descTerms.has(w)))  boost += 4;
-    if (boost > 0) candidates.set(term, score + boost);
+    if (termWords.some(w => titleTerms.has(w))) {boost += 10;}
+    if (termWords.some(w => h1Terms.has(w)))    {boost += 8;}
+    if (termWords.some(w => h2Terms.has(w)))    {boost += 5;}
+    if (termWords.some(w => descTerms.has(w)))  {boost += 4;}
+    if (boost > 0) {candidates.set(term, score + boost);}
   }
 
   // ── 5. Rank and cap ───────────────────────────────────────────────
@@ -142,7 +142,7 @@ function extractHeadings(html, tag) {
   const results = [];
   for (const m of html.matchAll(re)) {
     const text = m[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-    if (text) results.push(text);
+    if (text) {results.push(text);}
   }
   return results;
 }
@@ -170,7 +170,7 @@ function stripToText(html) {
 // ── Tokenisation & Frequency Analysis ───────────────────────────────────
 
 function tokenise(text) {
-  if (!text) return [];
+  if (!text) {return [];}
   return text.toLowerCase()
     .replace(/[^a-z0-9\s\-]/g, '')
     .split(/\s+/)
@@ -245,7 +245,7 @@ function generateMissingTopics(coveredTopics, bodyText) {
     const termWords = covered.term.split(' ');
     for (const word of termWords) {
       const related = TOPIC_RELATIONS[word];
-      if (!related) continue;
+      if (!related) {continue;}
       for (const rel of related) {
         // Only suggest if not already mentioned on the page
         if (!bodyLower.includes(rel) && !coveredTerms.has(rel)) {
@@ -275,28 +275,28 @@ function estimateCompetitiveness(topics, wordCount, h2Count) {
   let signal = 0;
 
   // Long-form content suggests competitive topic
-  if (wordCount > 2000) signal += 2;
-  else if (wordCount > 800) signal += 1;
+  if (wordCount > 2000) {signal += 2;}
+  else if (wordCount > 800) {signal += 1;}
 
   // Many subheadings = structured content = competitive topic
-  if (h2Count > 5) signal += 2;
-  else if (h2Count > 2) signal += 1;
+  if (h2Count > 5) {signal += 2;}
+  else if (h2Count > 2) {signal += 1;}
 
   // Multi-word topics tend to be more niche (less competitive)
   const avgTermWords = topics.length > 0
     ? topics.reduce((sum, t) => sum + t.term.split(' ').length, 0) / topics.length
     : 1;
-  if (avgTermWords > 2.5) signal -= 1; // long-tail = niche
+  if (avgTermWords > 2.5) {signal -= 1;} // long-tail = niche
 
   // Many distinct topics = broad coverage = competitive space
-  if (topics.length > 8) signal += 1;
+  if (topics.length > 8) {signal += 1;}
 
   // Check if any topics match high-competition seed terms
   const highCompTerms = new Set(['seo', 'marketing', 'ai', 'ecommerce', 'saas', 'cloud', 'analytics']);
-  if (topics.some(t => t.term.split(' ').some(w => highCompTerms.has(w)))) signal += 1;
+  if (topics.some(t => t.term.split(' ').some(w => highCompTerms.has(w)))) {signal += 1;}
 
-  if (signal >= 4) return 'high';
-  if (signal >= 2) return 'medium';
+  if (signal >= 4) {return 'high';}
+  if (signal >= 2) {return 'medium';}
   return 'low';
 }
 

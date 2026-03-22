@@ -47,7 +47,7 @@ const SaveSettingsBody = z.object({
 export async function handleUserSettings(request, env, tenant) {
   try {
     const sessionUser = await getSessionUser(request, env);
-    if (!sessionUser) return serveAuthGatePage(request);
+    if (!sessionUser) {return serveAuthGatePage(request);}
 
     const userTenant = Object.assign(Object.create(tenant), { siteId: userSiteId(sessionUser.email) });
     const { OAuthIntegration } = await import('../oauth/oauth-integration.mjs');
@@ -68,7 +68,7 @@ export async function handleUserSettings(request, env, tenant) {
     let userSettings = {};
     try {
       const raw = await env.KV_ANALYTICS.get(`user-settings:${tenant.siteId}:${userEmail}`, 'json');
-      if (raw) userSettings = raw;
+      if (raw) {userSettings = raw;}
     } catch {} /* silent: KV read failure — proceed with default settings */
 
     const brand = resolveBrand(env, tenant);
@@ -110,7 +110,7 @@ export async function handleSaveUserSettings(request, env, tenant, ctx) {
     let previousSettings = {};
     try {
       const raw = await env.KV_ANALYTICS.get(`user-settings:${tenant.siteId}:${userEmail}`, 'json');
-      if (raw) previousSettings = raw;
+      if (raw) {previousSettings = raw;}
     } catch {} /* silent: KV read failure — proceed with empty previous settings */
 
     await env.KV_ANALYTICS.put(

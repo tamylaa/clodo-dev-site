@@ -67,7 +67,7 @@ function analyzeKeywordTrends(queryDateSeries, queries) {
 
   for (const [query, dataPoints] of Object.entries(byQuery)) {
     const sorted = dataPoints.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-    if (sorted.length < 3) continue; // Need at least 3 data points
+    if (sorted.length < 3) {continue;} // Need at least 3 data points
 
     const positionSeries = sorted.map(d => ({ date: d.date, value: d.position }));
     const clickSeries = sorted.map(d => ({ date: d.date, value: d.clicks }));
@@ -122,7 +122,7 @@ function analyzePageTrends(pageDateSeries, pages) {
 
   for (const [page, dataPoints] of Object.entries(byPage)) {
     const sorted = dataPoints.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-    if (sorted.length < 3) continue;
+    if (sorted.length < 3) {continue;}
 
     const clickSeries = sorted.map(d => ({ date: d.date, value: d.clicks }));
     const impressionSeries = sorted.map(d => ({ date: d.date, value: d.impressions }));
@@ -269,7 +269,7 @@ function generateAlerts(keywordTrends, pageTrends) {
 // ─── Seasonality Analysis ───────────────────────────────────────────────────
 
 function analyzeSeasonality(dailyTrends) {
-  if (!dailyTrends || dailyTrends.length < 14) return null;
+  if (!dailyTrends || dailyTrends.length < 14) {return null;}
 
   const sorted = [...dailyTrends].sort((a, b) => a.date.localeCompare(b.date));
 
@@ -348,7 +348,7 @@ function computeTrendMetrics(series) {
 
 function linearSlope(values) {
   const n = values.length;
-  if (n < 2) return null;
+  if (n < 2) {return null;}
 
   // Simple linear regression: y = mx + b
   let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
@@ -360,7 +360,7 @@ function linearSlope(values) {
   }
 
   const denominator = n * sumXX - sumX * sumX;
-  if (denominator === 0) return 0;
+  if (denominator === 0) {return 0;}
 
   return (n * sumXY - sumX * sumY) / denominator;
 }
@@ -369,23 +369,23 @@ function linearSlope(values) {
 
 function classifyPositionTrend(metrics) {
   const slope = metrics.slope7d;
-  if (slope === null) return 'unknown';
+  if (slope === null) {return 'unknown';}
   // Negative slope = position improving (moving toward 1)
-  if (slope < -0.3) return 'improving';
-  if (slope < -0.1) return 'slightly_improving';
-  if (slope > 0.3) return 'declining';
-  if (slope > 0.1) return 'slightly_declining';
+  if (slope < -0.3) {return 'improving';}
+  if (slope < -0.1) {return 'slightly_improving';}
+  if (slope > 0.3) {return 'declining';}
+  if (slope > 0.1) {return 'slightly_declining';}
   return 'stable';
 }
 
 function classifyTrafficTrend(metrics) {
   const slope = metrics.slope7d;
-  if (slope === null) return 'unknown';
+  if (slope === null) {return 'unknown';}
   // Positive slope = traffic growing
-  if (slope > 0.5) return 'growing';
-  if (slope > 0.1) return 'slightly_growing';
-  if (slope < -0.5) return 'declining';
-  if (slope < -0.1) return 'slightly_declining';
+  if (slope > 0.5) {return 'growing';}
+  if (slope > 0.1) {return 'slightly_growing';}
+  if (slope < -0.5) {return 'declining';}
+  if (slope < -0.1) {return 'slightly_declining';}
   return 'stable';
 }
 
@@ -395,7 +395,7 @@ function groupByField(array, field) {
   const groups = {};
   for (const item of array) {
     const key = item[field];
-    if (!groups[key]) groups[key] = [];
+    if (!groups[key]) {groups[key] = [];}
     groups[key].push(item);
   }
   return groups;

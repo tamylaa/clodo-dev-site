@@ -47,10 +47,10 @@ function tierRank(tier) {
  */
 function tierHasFeature(tier, feature) {
   const def = TIERS[tier];
-  if (!def) return false;
+  if (!def) {return false;}
   const features = def.limits?.features;
-  if (features === 'all') return true;
-  if (Array.isArray(features)) return features.includes(feature);
+  if (features === 'all') {return true;}
+  if (Array.isArray(features)) {return features.includes(feature);}
   return false;
 }
 
@@ -190,18 +190,18 @@ export function requireFeature(feature) {
  * @returns {string} effective tier name
  */
 function resolveEffectiveTier(subStatus) {
-  if (!subStatus?.active) return 'free';
+  if (!subStatus?.active) {return 'free';}
 
   const plan = subStatus.plan;
 
   // Trial users get Growth-level access
-  if (plan === 'trial') return 'growth';
+  if (plan === 'trial') {return 'growth';}
 
   // Legacy 'base' plan maps to 'starter'
-  if (plan === 'base') return 'starter';
+  if (plan === 'base') {return 'starter';}
 
   // Direct tier match
-  if (TIERS[plan]) return plan;
+  if (TIERS[plan]) {return plan;}
 
   // Fallback for unknown plans — treat as free
   return 'free';

@@ -216,7 +216,7 @@ export const MILESTONE_TABLE = {
 export function assignTier(weeklyImpressions = 0) {
   let tier = SITE_TIERS[0].id;
   for (const t of SITE_TIERS) {
-    if (weeklyImpressions >= t.minImpressions) tier = t.id;
+    if (weeklyImpressions >= t.minImpressions) {tier = t.id;}
   }
   return tier;
 }
@@ -231,7 +231,7 @@ export function assignTier(weeklyImpressions = 0) {
  */
 export function getNextMilestone(metric, currentValue, tier) {
   const thresholds = MILESTONE_TABLE[metric]?.[tier];
-  if (!thresholds) return null;
+  if (!thresholds) {return null;}
 
   if (metric === 'position') {
     // Position: lower is better — find the first threshold below current value
@@ -245,7 +245,7 @@ export function getNextMilestone(metric, currentValue, tier) {
 
   // Normal metrics: higher is better — find the first threshold above current value
   for (const t of thresholds) {
-    if (currentValue < t.value) return t;
+    if (currentValue < t.value) {return t;}
   }
   return null; // All milestones achieved
 }
@@ -259,7 +259,7 @@ export function getNextMilestone(metric, currentValue, tier) {
  * @returns {Array<{weekStart: string, clicks: number, impressions: number, ctr: number, position: number|null}>}
  */
 export function computeWeeklyAggregates(kpiTrend, maxWeeks = 8) {
-  if (!kpiTrend?.hasData || !kpiTrend.days?.length) return [];
+  if (!kpiTrend?.hasData || !kpiTrend.days?.length) {return [];}
 
   const days = kpiTrend.days;
 
@@ -310,7 +310,7 @@ export function computeWeeklyAggregates(kpiTrend, maxWeeks = 8) {
  * @returns {string} SVG HTML string, or empty string if fewer than 2 data points
  */
 export function renderSparklineSVG(values, opts = {}) {
-  if (!values || values.length < 2) return '';
+  if (!values || values.length < 2) {return '';}
 
   const {
     color = 'var(--accent)',

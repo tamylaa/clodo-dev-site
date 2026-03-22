@@ -62,13 +62,13 @@ export async function handleAdminListShares(request, env, tenant = null) {
       const ownerEmail = key.name.replace('shares-by-user:', '');
 
       // If owner filter specified, skip non-matching owners
-      if (ownerFilter && ownerEmail !== ownerFilter) continue;
+      if (ownerFilter && ownerEmail !== ownerFilter) {continue;}
 
       const tokens = await kv.get(key.name, 'json') || [];
 
       for (const token of tokens) {
         const record = await kv.get(SHARE_KV_KEYS.token(token), 'json');
-        if (!record) continue;
+        if (!record) {continue;}
 
         // Mark expired records inline (belt-and-suspenders)
         if (record.expiresAt && record.expiresAt < Date.now() && record.status === SHARE_STATUS.ACTIVE) {
@@ -76,7 +76,7 @@ export async function handleAdminListShares(request, env, tenant = null) {
         }
 
         // Apply status filter
-        if (statusFilter && record.status !== statusFilter) continue;
+        if (statusFilter && record.status !== statusFilter) {continue;}
 
         allShares.push({
           token: record.token,

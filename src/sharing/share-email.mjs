@@ -131,6 +131,6 @@ Sent via Visibility Engine`;
 
 /** HTML-escape helper */
 function escHTML(s) {
-  if (!s) return '';
+  if (!s) {return '';}
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }

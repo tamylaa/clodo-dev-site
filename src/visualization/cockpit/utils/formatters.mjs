@@ -3,33 +3,33 @@
  */
 
 export function formatCTR(val) {
-  if (!val || val === 0) return '0%';
-  if (val < 0.1) return '< 0.1%';
-  if (val < 1) return val.toFixed(2) + '%';
+  if (!val || val === 0) {return '0%';}
+  if (val < 0.1) {return '< 0.1%';}
+  if (val < 1) {return val.toFixed(2) + '%';}
   return val.toFixed(1) + '%';
 }
 
 export function formatTrendArrow(trafficTrend) {
-  if (trafficTrend === 'increasing' || trafficTrend === 'slightly_increasing') return '↑';
-  if (trafficTrend === 'decreasing' || trafficTrend === 'slightly_decreasing') return '↓';
+  if (trafficTrend === 'increasing' || trafficTrend === 'slightly_increasing') {return '↑';}
+  if (trafficTrend === 'decreasing' || trafficTrend === 'slightly_decreasing') {return '↓';}
   return '→';
 }
 
 export function formatTrendWord(trafficTrend) {
-  if (trafficTrend === 'increasing') return 'Growing';
-  if (trafficTrend === 'slightly_increasing') return 'Slightly Growing';
-  if (trafficTrend === 'slightly_decreasing') return 'Slightly Declining';
-  if (trafficTrend === 'decreasing') return 'Declining';
-  if (trafficTrend === 'no_baseline') return 'New';
-  if (trafficTrend === 'insufficient_data') return 'Insufficient Data';
+  if (trafficTrend === 'increasing') {return 'Growing';}
+  if (trafficTrend === 'slightly_increasing') {return 'Slightly Growing';}
+  if (trafficTrend === 'slightly_decreasing') {return 'Slightly Declining';}
+  if (trafficTrend === 'decreasing') {return 'Declining';}
+  if (trafficTrend === 'no_baseline') {return 'New';}
+  if (trafficTrend === 'insufficient_data') {return 'Insufficient Data';}
   return 'Stable';
 }
 
 export function formatTrendColor(trafficTrend) {
-  if (trafficTrend === 'increasing') return 'var(--success)';
-  if (trafficTrend === 'slightly_increasing') return 'var(--success)';
-  if (trafficTrend === 'slightly_decreasing') return 'var(--sev-medium)';
-  if (trafficTrend === 'decreasing') return 'var(--sev-critical)';
+  if (trafficTrend === 'increasing') {return 'var(--success)';}
+  if (trafficTrend === 'slightly_increasing') {return 'var(--success)';}
+  if (trafficTrend === 'slightly_decreasing') {return 'var(--sev-medium)';}
+  if (trafficTrend === 'decreasing') {return 'var(--sev-critical)';}
   return 'var(--text-tertiary)';
 }
 
@@ -47,8 +47,8 @@ export function formatHealthExplain(score) {
 }
 
 export function formatGreeting(hour) {
-  if (hour < 12) return 'Good morning';
-  if (hour < 17) return 'Good afternoon';
+  if (hour < 12) {return 'Good morning';}
+  if (hour < 17) {return 'Good afternoon';}
   return 'Good evening';
 }
 

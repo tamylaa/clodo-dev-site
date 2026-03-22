@@ -144,7 +144,7 @@ export class CloudflareAnalyticsAdapter extends PlatformAdapter {
   }
 
   _buildSummary(data) {
-    if (!data) return {};
+    if (!data) {return {};}
     return {
       visitors: data.traffic?.visitors || 0,
       requests: data.traffic?.requests || 0,
@@ -548,10 +548,10 @@ async function _fetchCacheStats(apiToken, zoneId, startDate, endDate) {
 // ═══════════════════════════════════════════════════════════════════════════
 
 function _statusCategory(code) {
-  if (code < 200) return 'info';
-  if (code < 300) return 'success';
-  if (code < 400) return 'redirect';
-  if (code < 500) return 'client_error';
+  if (code < 200) {return 'info';}
+  if (code < 300) {return 'success';}
+  if (code < 400) {return 'redirect';}
+  if (code < 500) {return 'client_error';}
   return 'server_error';
 }
 
@@ -570,11 +570,11 @@ const STATIC_ASSET_EXTENSIONS = new Set([
  * Check if a request path is a static asset (to filter from top pages).
  */
 function _isStaticAssetPath(path) {
-  if (!path) return false;
+  if (!path) {return false;}
   // Strip query string and hash
   const clean = path.split('?')[0].split('#')[0].toLowerCase();
   const dotIndex = clean.lastIndexOf('.');
-  if (dotIndex === -1) return false; // No extension → likely a page route
+  if (dotIndex === -1) {return false;} // No extension → likely a page route
   const ext = clean.slice(dotIndex);
   return STATIC_ASSET_EXTENSIONS.has(ext);
 }
@@ -584,10 +584,10 @@ function _isStaticAssetPath(path) {
  * Returns the same simplified names that edgeResponseContentTypeName would return.
  */
 function _inferContentTypeFromPath(path) {
-  if (!path) return 'html'; // No path → likely a page
+  if (!path) {return 'html';} // No path → likely a page
   const clean = path.split('?')[0].split('#')[0].toLowerCase();
   const dotIndex = clean.lastIndexOf('.');
-  if (dotIndex === -1) return 'html'; // No extension → page route
+  if (dotIndex === -1) {return 'html';} // No extension → page route
 
   const ext = clean.slice(dotIndex + 1);
   const extMap = {
@@ -612,52 +612,52 @@ function _inferContentTypeFromPath(path) {
  * Focuses on AI crawlers, search engines, and monitoring tools.
  */
 function _classifyBot(userAgent) {
-  if (!userAgent) return 'Unknown Bot';
+  if (!userAgent) {return 'Unknown Bot';}
   const ua = userAgent.toLowerCase();
 
   // AI Crawlers / LLM Training
-  if (ua.includes('gptbot'))      return 'GPTBot (OpenAI)';
-  if (ua.includes('chatgpt'))     return 'ChatGPT User';
-  if (ua.includes('claude'))      return 'ClaudeBot (Anthropic)';
-  if (ua.includes('anthropic'))   return 'Anthropic Crawler';
-  if (ua.includes('cohere'))      return 'Cohere AI';
-  if (ua.includes('perplexity'))  return 'PerplexityBot';
-  if (ua.includes('youbot'))      return 'You.com Bot';
-  if (ua.includes('ccbot'))       return 'Common Crawl (AI Training)';
-  if (ua.includes('diffbot'))     return 'Diffbot';
-  if (ua.includes('bytespider'))  return 'ByteSpider (ByteDance)';
-  if (ua.includes('meta-externalagent')) return 'Meta AI Crawler';
+  if (ua.includes('gptbot'))      {return 'GPTBot (OpenAI)';}
+  if (ua.includes('chatgpt'))     {return 'ChatGPT User';}
+  if (ua.includes('claude'))      {return 'ClaudeBot (Anthropic)';}
+  if (ua.includes('anthropic'))   {return 'Anthropic Crawler';}
+  if (ua.includes('cohere'))      {return 'Cohere AI';}
+  if (ua.includes('perplexity'))  {return 'PerplexityBot';}
+  if (ua.includes('youbot'))      {return 'You.com Bot';}
+  if (ua.includes('ccbot'))       {return 'Common Crawl (AI Training)';}
+  if (ua.includes('diffbot'))     {return 'Diffbot';}
+  if (ua.includes('bytespider'))  {return 'ByteSpider (ByteDance)';}
+  if (ua.includes('meta-externalagent')) {return 'Meta AI Crawler';}
 
   // Search Engines
-  if (ua.includes('googlebot'))   return 'Googlebot';
-  if (ua.includes('google'))      return 'Google (Other)';
-  if (ua.includes('bingbot'))     return 'Bingbot';
-  if (ua.includes('yandexbot'))   return 'YandexBot';
-  if (ua.includes('baiduspider')) return 'Baidu Spider';
-  if (ua.includes('duckduckbot')) return 'DuckDuckBot';
+  if (ua.includes('googlebot'))   {return 'Googlebot';}
+  if (ua.includes('google'))      {return 'Google (Other)';}
+  if (ua.includes('bingbot'))     {return 'Bingbot';}
+  if (ua.includes('yandexbot'))   {return 'YandexBot';}
+  if (ua.includes('baiduspider')) {return 'Baidu Spider';}
+  if (ua.includes('duckduckbot')) {return 'DuckDuckBot';}
 
   // Social Media
-  if (ua.includes('facebookexternalhit')) return 'Facebook Crawler';
-  if (ua.includes('twitterbot'))  return 'Twitter Card Crawler';
-  if (ua.includes('linkedinbot')) return 'LinkedIn Crawler';
-  if (ua.includes('slackbot'))    return 'Slack Link Unfurler';
-  if (ua.includes('telegrambot')) return 'Telegram Bot';
-  if (ua.includes('discordbot'))  return 'Discord Bot';
-  if (ua.includes('whatsapp'))    return 'WhatsApp Preview';
+  if (ua.includes('facebookexternalhit')) {return 'Facebook Crawler';}
+  if (ua.includes('twitterbot'))  {return 'Twitter Card Crawler';}
+  if (ua.includes('linkedinbot')) {return 'LinkedIn Crawler';}
+  if (ua.includes('slackbot'))    {return 'Slack Link Unfurler';}
+  if (ua.includes('telegrambot')) {return 'Telegram Bot';}
+  if (ua.includes('discordbot'))  {return 'Discord Bot';}
+  if (ua.includes('whatsapp'))    {return 'WhatsApp Preview';}
 
   // Monitoring & SEO Tools
-  if (ua.includes('uptimerobot')) return 'Uptime Robot';
-  if (ua.includes('ahrefs'))      return 'Ahrefs Crawler';
-  if (ua.includes('semrush'))     return 'Semrush Bot';
-  if (ua.includes('mj12bot'))     return 'Majestic Crawler';
-  if (ua.includes('screaming'))   return 'Screaming Frog';
-  if (ua.includes('lighthouse'))  return 'Lighthouse';
-  if (ua.includes('pagespeed'))   return 'PageSpeed Insights';
+  if (ua.includes('uptimerobot')) {return 'Uptime Robot';}
+  if (ua.includes('ahrefs'))      {return 'Ahrefs Crawler';}
+  if (ua.includes('semrush'))     {return 'Semrush Bot';}
+  if (ua.includes('mj12bot'))     {return 'Majestic Crawler';}
+  if (ua.includes('screaming'))   {return 'Screaming Frog';}
+  if (ua.includes('lighthouse'))  {return 'Lighthouse';}
+  if (ua.includes('pagespeed'))   {return 'PageSpeed Insights';}
 
   // Generic classification
-  if (ua.includes('bot'))         return 'Generic Bot';
-  if (ua.includes('crawler'))     return 'Generic Crawler';
-  if (ua.includes('spider'))      return 'Generic Spider';
+  if (ua.includes('bot'))         {return 'Generic Bot';}
+  if (ua.includes('crawler'))     {return 'Generic Crawler';}
+  if (ua.includes('spider'))      {return 'Generic Spider';}
 
   return 'Unknown Bot';
 }
@@ -666,48 +666,48 @@ function _classifyBot(userAgent) {
  * Classify referrer into a source category.
  */
 function _classifyReferrer(referrer) {
-  if (!referrer || referrer === '(direct)') return 'direct';
+  if (!referrer || referrer === '(direct)') {return 'direct';}
   const r = referrer.toLowerCase();
 
   // Search Engines
-  if (r.includes('google.'))      return 'search';
-  if (r.includes('bing.'))        return 'search';
-  if (r.includes('yahoo.'))       return 'search';
-  if (r.includes('duckduckgo'))   return 'search';
-  if (r.includes('yandex.'))      return 'search';
-  if (r.includes('baidu.'))       return 'search';
+  if (r.includes('google.'))      {return 'search';}
+  if (r.includes('bing.'))        {return 'search';}
+  if (r.includes('yahoo.'))       {return 'search';}
+  if (r.includes('duckduckgo'))   {return 'search';}
+  if (r.includes('yandex.'))      {return 'search';}
+  if (r.includes('baidu.'))       {return 'search';}
 
   // AI Platforms
-  if (r.includes('chat.openai'))  return 'ai';
-  if (r.includes('chatgpt'))      return 'ai';
-  if (r.includes('claude.ai'))    return 'ai';
-  if (r.includes('perplexity'))   return 'ai';
-  if (r.includes('you.com'))      return 'ai';
-  if (r.includes('bard.google'))  return 'ai';
-  if (r.includes('copilot.microsoft')) return 'ai';
-  if (r.includes('gemini.google')) return 'ai';
-  if (r.includes('phind.com'))    return 'ai';
+  if (r.includes('chat.openai'))  {return 'ai';}
+  if (r.includes('chatgpt'))      {return 'ai';}
+  if (r.includes('claude.ai'))    {return 'ai';}
+  if (r.includes('perplexity'))   {return 'ai';}
+  if (r.includes('you.com'))      {return 'ai';}
+  if (r.includes('bard.google'))  {return 'ai';}
+  if (r.includes('copilot.microsoft')) {return 'ai';}
+  if (r.includes('gemini.google')) {return 'ai';}
+  if (r.includes('phind.com'))    {return 'ai';}
 
   // Social Media
-  if (r.includes('facebook.'))    return 'social';
-  if (r.includes('twitter.'))     return 'social';
-  if (r.includes('x.com'))        return 'social';
-  if (r.includes('linkedin.'))    return 'social';
-  if (r.includes('reddit.'))      return 'social';
-  if (r.includes('instagram.'))   return 'social';
-  if (r.includes('tiktok.'))      return 'social';
-  if (r.includes('youtube.'))     return 'social';
-  if (r.includes('pinterest.'))   return 'social';
-  if (r.includes('threads.'))     return 'social';
+  if (r.includes('facebook.'))    {return 'social';}
+  if (r.includes('twitter.'))     {return 'social';}
+  if (r.includes('x.com'))        {return 'social';}
+  if (r.includes('linkedin.'))    {return 'social';}
+  if (r.includes('reddit.'))      {return 'social';}
+  if (r.includes('instagram.'))   {return 'social';}
+  if (r.includes('tiktok.'))      {return 'social';}
+  if (r.includes('youtube.'))     {return 'social';}
+  if (r.includes('pinterest.'))   {return 'social';}
+  if (r.includes('threads.'))     {return 'social';}
 
   // Dev Platforms
-  if (r.includes('github.'))      return 'dev';
-  if (r.includes('stackoverflow')) return 'dev';
-  if (r.includes('dev.to'))       return 'dev';
-  if (r.includes('hackernews'))   return 'dev';
-  if (r.includes('producthunt'))  return 'dev';
-  if (r.includes('medium.com'))   return 'dev';
-  if (r.includes('hashnode.'))    return 'dev';
+  if (r.includes('github.'))      {return 'dev';}
+  if (r.includes('stackoverflow')) {return 'dev';}
+  if (r.includes('dev.to'))       {return 'dev';}
+  if (r.includes('hackernews'))   {return 'dev';}
+  if (r.includes('producthunt'))  {return 'dev';}
+  if (r.includes('medium.com'))   {return 'dev';}
+  if (r.includes('hashnode.'))    {return 'dev';}
 
   return 'referral';
 }
@@ -716,16 +716,16 @@ function _classifyReferrer(referrer) {
  * Classify edge response content type into a simple category.
  */
 function _classifyContentType(contentType) {
-  if (!contentType) return 'unknown';
+  if (!contentType) {return 'unknown';}
   const ct = contentType.toLowerCase();
-  if (ct === 'html')                          return 'page';
-  if (ct === 'json' || ct === 'xml')          return 'api';
-  if (['javascript', 'js'].includes(ct))      return 'script';
-  if (ct === 'css')                           return 'style';
-  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif', 'ico'].includes(ct)) return 'image';
-  if (['woff', 'woff2', 'ttf', 'otf', 'eot'].includes(ct)) return 'font';
-  if (['mp4', 'webm', 'ogg', 'avi'].includes(ct)) return 'video';
-  if (['pdf', 'zip', 'tar', 'gz'].includes(ct))   return 'document';
+  if (ct === 'html')                          {return 'page';}
+  if (ct === 'json' || ct === 'xml')          {return 'api';}
+  if (['javascript', 'js'].includes(ct))      {return 'script';}
+  if (ct === 'css')                           {return 'style';}
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif', 'ico'].includes(ct)) {return 'image';}
+  if (['woff', 'woff2', 'ttf', 'otf', 'eot'].includes(ct)) {return 'font';}
+  if (['mp4', 'webm', 'ogg', 'avi'].includes(ct)) {return 'video';}
+  if (['pdf', 'zip', 'tar', 'gz'].includes(ct))   {return 'document';}
   return 'other';
 }
 

@@ -155,7 +155,7 @@ app.onError(async (err, c) => {
     severity: ErrorSeverity.HIGH,
     requestId,
     metadata: { url: c.req.url, method: c.req.method },
-  }).catch(() => {}); /* silent: error capture must never break the HTTP response */
+  }).catch(() => { }); /* silent: error capture must never break the HTTP response */
   return c.json({ error: 'Internal server error', requestId }, 500);
 });
 
@@ -275,7 +275,7 @@ app.get('/pricing', async (c) => {
 app.get('/audit', (c) => {
   // If ?url= is present, run the audit directly (inline audit from landing page)
   const url = new URL(c.req.raw.url).searchParams.get('url');
-  if (url) return handleAuditRequest(c.req.raw, c.env);
+  if (url) { return handleAuditRequest(c.req.raw, c.env); }
   return handleAuditPage(c.req.raw, { env: c.env });
 });
 app.post('/audit', async (c) => handleAuditRequest(c.req.raw, c.env));
@@ -287,7 +287,7 @@ app.post('/api/audit/confirm', async (c) => handleAuditConfirm(c.req.raw, c.env)
 app.get('/report/:token', async (c) => {
   const token = c.req.param('token');
   const { getProspectReport, renderReportPage, trackReportView } = await import('../outbound/prospect-report.mjs');
-  
+
   const report = await getProspectReport(c.env, token);
   if (!report) {
     // Report expired or invalid — redirect to live audit form
@@ -358,7 +358,7 @@ app.post('/my/settings', async (c) => {
 // Logout — destroy session only, keep remember cookie so user sees "Welcome back"
 app.get('/my/logout', async (c) => {
   const clearCookie = await destroySession(c.req.raw, c.env);
-  logJourneyEvent(c.env, 'session', JOURNEY_EVENTS.SESSION_DESTROYED, { page: '/my/logout' }).catch(() => {}); /* silent: telemetry */
+  logJourneyEvent(c.env, 'session', JOURNEY_EVENTS.SESSION_DESTROYED, { page: '/my/logout' }).catch(() => { }); /* silent: telemetry */
   return new Response(null, {
     status: 302,
     headers: new Headers([
@@ -379,7 +379,7 @@ app.post('/my/quick-login', async (c) => {
   const tokenKey = `user:${email}:oauth:gsc:tokens`;
   const tokens = await c.env.KV_ANALYTICS.get(tokenKey);
   if (!tokens) {
-    logJourneyEvent(c.env, email, JOURNEY_EVENTS.QUICK_LOGIN_FAILED, { detail: 'tokens_expired' }).catch(() => {}); /* silent: telemetry */
+    logJourneyEvent(c.env, email, JOURNEY_EVENTS.QUICK_LOGIN_FAILED, { detail: 'tokens_expired' }).catch(() => { }); /* silent: telemetry */
     return new Response(null, {
       status: 302,
       headers: new Headers([
@@ -390,7 +390,7 @@ app.post('/my/quick-login', async (c) => {
     });
   }
   const session = await createSession(c.env, email, c.req.raw);
-  logJourneyEvent(c.env, email, JOURNEY_EVENTS.QUICK_LOGIN, { page: '/my/quick-login' }).catch(() => {}); /* silent: telemetry */
+  logJourneyEvent(c.env, email, JOURNEY_EVENTS.QUICK_LOGIN, { page: '/my/quick-login' }).catch(() => { }); /* silent: telemetry */
   return new Response(JSON.stringify({ success: true }), {
     status: 200,
     headers: new Headers([
@@ -404,7 +404,7 @@ app.post('/my/quick-login', async (c) => {
 // Forget — clear remember cookie entirely (user clicked "Not you?")
 app.get('/my/forget', async (c) => {
   const forgotEmail = getRememberedEmail(c.req.raw);
-  if (forgotEmail) logJourneyEvent(c.env, forgotEmail, JOURNEY_EVENTS.FORGET_ME, { page: '/my/forget' }).catch(() => {}); /* silent: telemetry */
+  if (forgotEmail) { logJourneyEvent(c.env, forgotEmail, JOURNEY_EVENTS.FORGET_ME, { page: '/my/forget' }).catch(() => { }); } /* silent: telemetry */
   return new Response(null, {
     status: 302,
     headers: new Headers([
@@ -485,7 +485,7 @@ app.post('/api/share-cta', async (c) => {
 // Share via email (authenticated — sends share link to recipient, requires Starter+)
 app.post('/api/share-email', requireTier('starter'), async (c) => {
   const sessionUser = await getSessionUser(c.req.raw, c.env);
-  if (!sessionUser?.email) return c.json({ ok: false, error: 'Authentication required' }, 401);
+  if (!sessionUser?.email) { return c.json({ ok: false, error: 'Authentication required' }, 401); }
   return handleShareEmail(c.req.raw, c.env, sessionUser.email);
 });
 
@@ -705,8 +705,8 @@ app.get('/platform/identity/resolve', async (c) => {
   const shop = url.searchParams.get('shop');
   const email = url.searchParams.get('email');
   const result = {};
-  if (shop) result.email = await resolveShopToEmail(c.env, shop);
-  if (email) result.shops = await resolveEmailToShops(c.env, email);
+  if (shop) { result.email = await resolveShopToEmail(c.env, shop); }
+  if (email) { result.shops = await resolveEmailToShops(c.env, email); }
   return c.json({ ok: true, ...result });
 });
 
@@ -731,7 +731,7 @@ app.get('/platform/dlq', async (c) => {
   const items = [];
   for (const key of listed.keys) {
     const raw = await c.env.KV_ANALYTICS.get(key.name);
-    if (raw) items.push({ key: key.name, event: JSON.parse(raw) });
+    if (raw) { items.push({ key: key.name, event: JSON.parse(raw) }); }
   }
   return c.json({ ok: true, count: items.length, items });
 });
@@ -744,7 +744,7 @@ app.post('/platform/dlq/replay', async (c) => {
   let replayed = 0, failed = 0;
   for (const key of listed.keys) {
     const raw = await c.env.KV_ANALYTICS.get(key.name);
-    if (!raw) continue;
+    if (!raw) { continue; }
     try {
       const resp = await c.env.MARKETING.fetch(
         new Request('https://internal/events', {
@@ -775,9 +775,9 @@ app.get('/admin/insights', async (c) => {
   }
   try {
     const kv = c.env?.KV_ANALYTICS;
-    if (!kv) return c.json({ ok: false, error: 'KV not bound' }, 503);
+    if (!kv) { return c.json({ ok: false, error: 'KV not bound' }, 503); }
     const raw = await kv.get('latest-insights-engine');
-    if (!raw) return c.json({ ok: true, insights: null, message: 'No insights generated yet' });
+    if (!raw) { return c.json({ ok: true, insights: null, message: 'No insights generated yet' }); }
     const data = JSON.parse(raw);
     return c.json({
       ok: true,
@@ -864,7 +864,7 @@ app.get('/admin/migrations', async (c) => {
   if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
     return jsonError('Unauthorized — admin access required', 403, c.req.raw);
   }
-  if (!c.env.DB) return c.json({ error: 'D1 not bound' }, 503);
+  if (!c.env.DB) { return c.json({ error: 'D1 not bound' }, 503); }
   const { getMigrationStatus } = await import('../database/migration-runner.mjs');
   const status = await getMigrationStatus(c.env.DB);
   return c.json(status);
@@ -873,7 +873,7 @@ app.post('/admin/migrations/run', async (c) => {
   if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
     return jsonError('Unauthorized — admin access required', 403, c.req.raw);
   }
-  if (!c.env.DB) return c.json({ error: 'D1 not bound' }, 503);
+  if (!c.env.DB) { return c.json({ error: 'D1 not bound' }, 503); }
   const { runMigrations } = await import('../database/migration-runner.mjs');
   const result = await runMigrations(c.env.DB);
   return c.json(result, result.error ? 500 : 200);
@@ -900,6 +900,10 @@ app.post('/admin/outbound/discover', async (c) => {
 app.post('/admin/outbound/enrich', async (c) => {
   const { handleAdminOutboundEnrich } = await import('./admin-outbound-dashboard.mjs');
   return handleAdminOutboundEnrich(c);
+});
+app.post('/admin/outbound/emit', async (c) => {
+  const { handleAdminOutboundEmit } = await import('./admin-outbound-dashboard.mjs');
+  return handleAdminOutboundEmit(c);
 });
 
 // Admin outbound delivery health — aggregates tracking events for admin view
@@ -971,7 +975,7 @@ app.post('/api/events', async (c) => {
 app.all('/admin/*', async (c) => {
   // Skip if already handled by specific admin routes
   const pathname = new URL(c.req.url).pathname;
-  if (pathname.startsWith('/admin/oauth/') || pathname.startsWith('/admin/errors') || pathname.startsWith('/admin/users') || pathname === '/admin/enrich' || pathname === '/admin/affiliates' || pathname.startsWith('/admin/migrations') || pathname === '/admin/shares' || pathname === '/admin/insights' || pathname.startsWith('/admin/outbound')) return;
+  if (pathname.startsWith('/admin/oauth/') || pathname.startsWith('/admin/errors') || pathname.startsWith('/admin/users') || pathname === '/admin/enrich' || pathname === '/admin/affiliates' || pathname.startsWith('/admin/migrations') || pathname === '/admin/shares' || pathname === '/admin/insights' || pathname.startsWith('/admin/outbound')) { return; }
   return handleDataManagementRoutes(c.req.raw, c.env, verifyAdminToken, c.get('tenant'));
 });
 

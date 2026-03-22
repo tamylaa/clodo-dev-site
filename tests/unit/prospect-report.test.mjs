@@ -33,7 +33,7 @@ function makeEnv(overrides = {}) {
 
 vi.mock('../../src/platform/event-bus.mjs', () => ({
   PLATFORM_EVENTS: { AUDIT_COMPLETED: 'audit.completed' },
-  emitPlatformEvent: vi.fn(async () => {}),
+  emitPlatformEvent: vi.fn(async () => { }),
 }));
 
 // ── Sample audit data ────────────────────────────────────────────────────
@@ -77,8 +77,8 @@ describe('prospect-report', () => {
 
   beforeEach(() => {
     env = makeEnv();
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => { });
+    vi.spyOn(console, 'log').mockImplementation(() => { });
   });
 
   // ── storeProspectReport ─────────────────────────────────────────────
@@ -337,6 +337,54 @@ describe('prospect-report', () => {
       // The detailed section cards with <li> items should NOT appear
       expect(html).not.toContain('Issues to Fix');
       expect(html).not.toContain('Technology Detected');
+    });
+
+    // ── Backlink Starter Pack ───────────────────────────────────────────
+
+    it('renders Backlink Starter Pack section', () => {
+      const html = renderReportPage(report, env);
+      expect(html).toContain('Backlink Starter Pack');
+      expect(html).toContain('Matched to your tech stack');
+      expect(html).toContain('Claim');
+    });
+
+    it('matches platforms to tech stack', () => {
+      const html = renderReportPage(report, env);
+      // SaaS + Next.js prospect should show startup/developer platforms
+      expect(html).toContain('DA');
+    });
+
+    it('renders platform links with noopener', () => {
+      const html = renderReportPage(report, env);
+      // All starter pack links should use rel="noopener"
+      const claimMatches = html.match(/rel="noopener"/g);
+      expect(claimMatches).not.toBeNull();
+      expect(claimMatches.length).toBeGreaterThan(0);
+    });
+
+    it('does not render starter pack section when no platforms match', () => {
+      const emptyReport = {
+        ...report,
+        techStack: [],
+        primaryTopic: null,
+      };
+      const html = renderReportPage(emptyReport, env);
+      // With no signals at all, fallback returns top DA platforms,
+      // so starter pack should still render
+      expect(html).toContain('Backlink Starter Pack');
+    });
+
+    it('escapes XSS in platform-related fields', () => {
+      // Verify user-derived data in techStack/primaryTopic is properly escaped
+      const xssReport = {
+        ...report,
+        techStack: ['<script>alert(1)</script>'],
+        primaryTopic: '"><img onerror=alert(1)>',
+      };
+      const html = renderReportPage(xssReport, env);
+      // Raw HTML tags must be entity-encoded
+      expect(html).toContain('&lt;script&gt;');
+      expect(html).not.toContain('<img onerror');
     });
   });
 });

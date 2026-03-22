@@ -191,14 +191,14 @@ function deriveDataSources(data, overrides = {}) {
   const c = data.consolidatedData || {};
   return {
     ...defaultDataSources(),
-    gsc: !!(c.gsc || c.summary?.totalClicks > 0 || c.summary?.totalImpressions > 0),
-    bing: !!(c.bing),
-    cloudflare: !!(c.cloudflare),
-    shopify: !!(c.shopify),
-    ai: !!(data.aiEngineStatus?.available || data.aiResult),
-    pageSpeed: !!(data.pageSpeed),
-    backlinks: !!(data.backlinks),
-    contentAudit: !!(data.contentAudit?.pages?.length > 0),
+    gsc: Boolean(c.gsc || c.summary?.totalClicks > 0 || c.summary?.totalImpressions > 0),
+    bing: Boolean(c.bing),
+    cloudflare: Boolean(c.cloudflare),
+    shopify: Boolean(c.shopify),
+    ai: Boolean(data.aiEngineStatus?.available || data.aiResult),
+    pageSpeed: Boolean(data.pageSpeed),
+    backlinks: Boolean(data.backlinks),
+    contentAudit: Boolean(data.contentAudit?.pages?.length > 0),
     ...overrides,
   };
 }
@@ -257,8 +257,8 @@ function deriveSections(sources, enrichment, data, isAdmin, subscriptionTier = '
   // Helper: 'render' if condition, 'empty' if source available but no data, 'hidden' otherwise
   const gscSection = (hasData) => hasGSC ? (hasData ? 'render' : 'empty') : 'hidden';
   const enrichedSection = (moduleStatus, hasData) => {
-    if (moduleStatus === 'complete' && hasData) return 'render';
-    if (hasGSC) return 'empty'; // source available, enrichment hasn't run
+    if (moduleStatus === 'complete' && hasData) {return 'render';}
+    if (hasGSC) {return 'empty';} // source available, enrichment hasn't run
     return 'hidden';
   };
   // Premium section: 'locked' for free tier, otherwise falls through to normal logic
@@ -268,45 +268,45 @@ function deriveSections(sources, enrichment, data, isAdmin, subscriptionTier = '
     // ── Pulse tab ─────────────────────────────────────────────────
     pulseKPIs: gscSection(c.summary?.totalClicks > 0 || c.summary?.totalImpressions > 0),
     pulseHealthScore: gscSection(true), // health score can always compute from GSC
-    pulseTrafficTrend: gscSection(!!(c.gsc?.dailyTotals?.length)),
-    pulseWoW: gscSection(!!(c.gsc?.dailyTotals?.length >= 14)),
-    pulseAlertBanner: enrichedSection(enrichment.anomalies, !!data.anomalyResults?.anomalies?.length),
+    pulseTrafficTrend: gscSection(Boolean(c.gsc?.dailyTotals?.length)),
+    pulseWoW: gscSection(Boolean(c.gsc?.dailyTotals?.length >= 14)),
+    pulseAlertBanner: enrichedSection(enrichment.anomalies, Boolean(data.anomalyResults?.anomalies?.length)),
     pulsePriorities: gscSection(true), // priorities derive from insights
     pulseQuickWins: gscSection(true),
     pulseWeeklyMission: gscSection(true), // always show (empty state = first-week welcome)
     pulseImpactCheckIns: enrichedSection(
       data.impactData ? 'complete' : 'idle',
-      !!(data.impactData?.measurements?.length || data.impactData?.checkIns?.length)
+      Boolean(data.impactData?.measurements?.length || data.impactData?.checkIns?.length)
     ),
     pulseSiteHealth: hasGSC || sources.pageSpeed ? 'render' : 'hidden',
 
     // ── Explore tab ───────────────────────────────────────────────
     exploreStatsBar: gscSection(true),
-    exploreTrafficTrend: gscSection(!!(c.gsc?.dailyTotals?.length)),
-    exploreWoW: gscSection(!!(c.gsc?.dailyTotals?.length >= 14)),
-    exploreKeywordTable: gscSection(!!(c.gsc?.queries?.length)),
-    exploreKeywordOpportunityMap: enrichedSection(enrichment.opportunities, !!data.opportunities),
-    exploreKeywordSparklines: enrichedSection(enrichment.trends, !!(data.trends || c.gsc?.querySparklines)),
-    exploreTopicClusters: gscSection(!!(c.gsc?.queries?.length >= 5)),
-    explorePagePerformance: enrichedSection(enrichment.opportunities, !!data.opportunities),
-    exploreDeviceBreakdown: gscSection(!!c.deviceBreakdown),
-    exploreGeoReach: gscSection(!!(c.geoBreakdown || c.gsc)),
-    exploreIndexing: enrichedSection(enrichment.indexing, !!data.indexingResults),
-    exploreCompetitorLeaderboard: enrichedSection(enrichment.serpAnalysis, !!data.serpAnalysis),
-    exploreIntentDistribution: enrichedSection(enrichment.intentAnalysis, !!data.intentAnalysis),
+    exploreTrafficTrend: gscSection(Boolean(c.gsc?.dailyTotals?.length)),
+    exploreWoW: gscSection(Boolean(c.gsc?.dailyTotals?.length >= 14)),
+    exploreKeywordTable: gscSection(Boolean(c.gsc?.queries?.length)),
+    exploreKeywordOpportunityMap: enrichedSection(enrichment.opportunities, Boolean(data.opportunities)),
+    exploreKeywordSparklines: enrichedSection(enrichment.trends, Boolean(data.trends || c.gsc?.querySparklines)),
+    exploreTopicClusters: gscSection(Boolean(c.gsc?.queries?.length >= 5)),
+    explorePagePerformance: enrichedSection(enrichment.opportunities, Boolean(data.opportunities)),
+    exploreDeviceBreakdown: gscSection(Boolean(c.deviceBreakdown)),
+    exploreGeoReach: gscSection(Boolean(c.geoBreakdown || c.gsc)),
+    exploreIndexing: enrichedSection(enrichment.indexing, Boolean(data.indexingResults)),
+    exploreCompetitorLeaderboard: enrichedSection(enrichment.serpAnalysis, Boolean(data.serpAnalysis)),
+    exploreIntentDistribution: enrichedSection(enrichment.intentAnalysis, Boolean(data.intentAnalysis)),
     exploreDomainAuthority: sources.backlinks ? 'render' : (hasGSC ? 'empty' : 'hidden'),
     exploreHealthDiagnostic: gscSection(true),
 
     // ── Action tab ────────────────────────────────────────────────
     actionPriorities: gscSection(true), // insights always compute from GSC
     actionQuickWins: gscSection(true),
-    actionContentToCreate: enrichedSection(enrichment.contentBriefs, !!data.contentBriefs?.briefs?.length),
+    actionContentToCreate: enrichedSection(enrichment.contentBriefs, Boolean(data.contentBriefs?.briefs?.length)),
     actionProgress: gscSection(true),
 
     // ── AI tab ────────────────────────────────────────────────────
     aiEngine: sources.ai ? 'render' : 'empty',
-    aiContentRewrites: premiumSection(enrichedSection(enrichment.contentRewrites, !!data.contentRewrites?.rewrites?.length)),
-    aiForecasts: premiumSection(enrichedSection(enrichment.predictions, !!data.predictions)),
+    aiContentRewrites: premiumSection(enrichedSection(enrichment.contentRewrites, Boolean(data.contentRewrites?.rewrites?.length))),
+    aiForecasts: premiumSection(enrichedSection(enrichment.predictions, Boolean(data.predictions))),
     aiContentDepth: premiumSection(sources.contentAudit ? 'render' : (hasGSC ? 'empty' : 'hidden')),
     aiSchemaGenerator: premiumSection(sources.contentAudit ? 'render' : (hasGSC ? 'empty' : 'hidden')),
 

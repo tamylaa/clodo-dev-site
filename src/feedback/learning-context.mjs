@@ -92,7 +92,7 @@ export function buildHistoricalEffectivenessSection(learningMemory, options = {}
  * @returns {string} Additional system prompt text (may be empty)
  */
 export function buildAdaptiveSystemRules(learningMemory) {
-  if (!learningMemory?.rankedCategories?.length) return '';
+  if (!learningMemory?.rankedCategories?.length) {return '';}
 
   const rules = [];
 
@@ -144,7 +144,7 @@ export function buildAdaptiveSystemRules(learningMemory) {
  * @returns {Object} enrichedData with historicalEffectiveness attached
  */
 export function enrichWithLearningContext(enrichedData, learningMemory) {
-  if (!learningMemory) return enrichedData;
+  if (!learningMemory) {return enrichedData;}
 
   return {
     ...enrichedData,
@@ -161,7 +161,7 @@ export function enrichWithLearningContext(enrichedData, learningMemory) {
  * @returns {Object} enrichedData with improvementPatterns attached
  */
 export function enrichWithImprovementPatterns(enrichedData, patternSection) {
-  if (!patternSection?.content) return enrichedData;
+  if (!patternSection?.content) {return enrichedData;}
 
   return {
     ...enrichedData,

@@ -408,9 +408,9 @@ export function resolveSteps(requestedStepIds) {
   const order = [];
 
   function visit(id) {
-    if (visited.has(id)) return;
+    if (visited.has(id)) {return;}
     const step = _stepMap.get(id);
-    if (!step) return; // Skip unknown steps
+    if (!step) {return;} // Skip unknown steps
     visited.add(id);
     for (const dep of step.depends) {
       visit(dep);
@@ -440,20 +440,20 @@ export function computeParallelGroups(stepIds) {
   while (completed.size < stepIds.length) {
     const group = [];
     for (const id of stepIds) {
-      if (completed.has(id)) continue;
+      if (completed.has(id)) {continue;}
       const step = _stepMap.get(id);
       if (!step) { completed.add(id); continue; }
       // Check hard deps
       const depsReady = step.depends.every(dep => !stepSet.has(dep) || completed.has(dep));
-      if (!depsReady) continue;
+      if (!depsReady) {continue;}
       // Check soft deps: if the soft-dep step is in this workflow, treat it like a hard dep
       const softDeps = step.softDepends || [];
       const softReady = softDeps.every(dep => !stepSet.has(dep) || completed.has(dep));
-      if (!softReady) continue;
+      if (!softReady) {continue;}
       group.push(id);
     }
-    if (group.length === 0) break; // Avoid infinite loop on circular deps
-    for (const id of group) completed.add(id);
+    if (group.length === 0) {break;} // Avoid infinite loop on circular deps
+    for (const id of group) {completed.add(id);}
     groups.push(group);
   }
 
@@ -473,7 +473,7 @@ export function computeParallelGroups(stepIds) {
  * @returns {Promise<import('../ai/analytics-orchestrator.mjs').AnalyticsOrchestrator>}
  */
 async function _getOrchestrator(ctx) {
-  if (ctx._orchestrator) return ctx._orchestrator;
+  if (ctx._orchestrator) {return ctx._orchestrator;}
   const { AnalyticsOrchestrator } = await import('../ai/analytics-orchestrator.mjs');
   ctx._orchestrator = new AnalyticsOrchestrator(ctx.env, ctx.customerConfig, ctx.tenant);
   return ctx._orchestrator;

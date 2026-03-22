@@ -270,8 +270,8 @@ export const REQUIRED_FIELDS = [
  * @returns {Object} Merged config
  */
 export function deepMerge(target, source) {
-  if (!source || typeof source !== 'object') return target;
-  if (!target || typeof target !== 'object') return source;
+  if (!source || typeof source !== 'object') {return target;}
+  if (!target || typeof target !== 'object') {return source;}
 
   const result = { ...target };
 

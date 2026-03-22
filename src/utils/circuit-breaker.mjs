@@ -153,7 +153,7 @@ export class CircuitBreaker {
     if (currentState === CircuitState.HALF_OPEN) {
       if (this._halfOpenInFlight >= this.halfOpenMax) {
         this._totalRejected++;
-        if (fallback) return fallback();
+        if (fallback) {return fallback();}
         throw new CircuitOpenError(this.name, this.resetTimeoutMs);
       }
       this._halfOpenInFlight++;
@@ -260,7 +260,7 @@ export class CircuitBreaker {
  * Does NOT treat 4xx as circuit failures (they're client errors, not service issues).
  */
 function defaultIsFailure(resultOrError) {
-  if (resultOrError instanceof Error) return true;
+  if (resultOrError instanceof Error) {return true;}
   if (resultOrError && typeof resultOrError.status === 'number') {
     return resultOrError.status >= 500;
   }

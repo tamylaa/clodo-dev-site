@@ -197,7 +197,7 @@ function parseStructuredResponse(text) {
  * Ensures required fields exist with sensible defaults.
  */
 function validateRecommendations(recs) {
-  if (!Array.isArray(recs)) return [];
+  if (!Array.isArray(recs)) {return [];}
 
   return recs.map((rec, i) => ({
     id: rec.id || `rec-${i + 1}`,
@@ -225,8 +225,8 @@ function validatePriority(p) {
 }
 
 function ensureArray(val) {
-  if (Array.isArray(val)) return val;
-  if (val) return [val];
+  if (Array.isArray(val)) {return val;}
+  if (val) {return [val];}
   return [];
 }
 

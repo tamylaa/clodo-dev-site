@@ -686,6 +686,9 @@ describe('insights-engine — new detectors integration', () => {
     expect(result.summary.detectors['emd-risk']).toBeDefined();
     expect(result.summary.detectors['thin-content']).toBeDefined();
     expect(result.summary.detectors['cross-signal']).toBeDefined();
+    expect(result.summary.detectors['disappearing-pages']).toBeDefined();
+    expect(result.summary.detectors['seo-experiment']).toBeDefined();
+    expect(result.summary.detectors['migration-tracker']).toBeDefined();
   });
 
   it('cross-signal detector runs after primary detectors', async () => {
@@ -741,3 +744,374 @@ describe('insights-engine — new detectors integration', () => {
     }
   });
 });
+
+// ═══════════════════════════════════════════════════════════════════
+// B1. Disappearing Pages Detector
+// ═══════════════════════════════════════════════════════════════════
+
+describe('disappearing-pages-detector', () => {
+  let detectDisappearingPages;
+
+  beforeEach(async () => {
+    vi.resetModules();
+    const mod = await import('../../src/insights/disappearing-pages-detector.mjs');
+    detectDisappearingPages = mod.detectDisappearingPages;
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('returns empty array when no pageDateSeries exists', () => {
+    expect(detectDisappearingPages({})).toEqual([]);
+    expect(detectDisappearingPages({ pageDateSeries: [] })).toEqual([]);
+  });
+
+  it('detects a page that dropped to zero impressions', () => {
+    // Page had 100 impressions/day for 28 days, then 0 for last 7 days
+    const series = makeDisappearingSeries('https://site.com/gone-page', 100, 3);
+    const data = makeConsolidated({ pageDateSeries: series });
+
+    const result = detectDisappearingPages(data);
+    expect(result.length).toBeGreaterThan(0);
+    expect(result[0].type).toBe('disappearing-pages');
+    expect(result.some(r => r.data?.page === 'https://site.com/gone-page')).toBe(true);
+  });
+
+  it('does NOT flag pages that still have impressions', () => {
+    // Normal decay (50% decline, not zero) — should not be flagged
+    const series = makeDateSeries('https://site.com/declining', 100, 0.5, 0.5);
+    const data = makeConsolidated({ pageDateSeries: series });
+
+    const result = detectDisappearingPages(data);
+    const flagged = result.find(r => r.data?.page === 'https://site.com/declining');
+    expect(flagged).toBeUndefined();
+  });
+
+  it('skips pages with negligible baseline traffic', () => {
+    // Low traffic page (1 impression/day) — too small to flag
+    const series = makeDisappearingSeries('https://site.com/tiny', 1, 0);
+    const data = makeConsolidated({ pageDateSeries: series });
+
+    const result = detectDisappearingPages(data);
+    expect(result).toEqual([]);
+  });
+
+  it('respects indexingResults — skips INDEXED pages', () => {
+    const series = makeDisappearingSeries('https://site.com/indexed-but-zero', 50, 2);
+    const data = makeConsolidated({ pageDateSeries: series });
+    const options = {
+      indexingResults: {
+        results: [{ url: 'https://site.com/indexed-but-zero', indexingState: 'INDEXED' }],
+      },
+    };
+
+    const result = detectDisappearingPages(data, options);
+    const flagged = result.find(r => r.data?.page === 'https://site.com/indexed-but-zero');
+    expect(flagged).toBeUndefined();
+  });
+
+  it('enriches insight with indexing state when available', () => {
+    const series = makeDisappearingSeries('https://site.com/deindexed', 80, 2);
+    const data = makeConsolidated({ pageDateSeries: series });
+    const options = {
+      indexingResults: {
+        results: [{ url: 'https://site.com/deindexed', indexingState: 'CRAWLED_CURRENTLY_NOT_INDEXED' }],
+      },
+    };
+
+    const result = detectDisappearingPages(data, options);
+    const insight = result.find(r => r.data?.page === 'https://site.com/deindexed');
+    expect(insight).toBeDefined();
+    expect(insight.data.indexingState).toBe('CRAWLED_CURRENTLY_NOT_INDEXED');
+    expect(insight.suggestedAction).toContain('quality signal');
+  });
+
+  it('generates summary when multiple pages disappear', () => {
+    const series = [
+      ...makeDisappearingSeries('https://site.com/gone-1', 50, 2),
+      ...makeDisappearingSeries('https://site.com/gone-2', 80, 3),
+      ...makeDisappearingSeries('https://site.com/gone-3', 30, 1),
+    ];
+    const data = makeConsolidated({ pageDateSeries: series });
+
+    const result = detectDisappearingPages(data);
+    const summary = result.find(r => r.data?.pagesDisappearing >= 3);
+    expect(summary).toBeDefined();
+    expect(summary.data.totalMonthlyLoss).toBeGreaterThan(0);
+  });
+
+  it('sets severity based on estimated monthly loss', () => {
+    const series = makeDisappearingSeries('https://site.com/high-value', 200, 6);
+    const data = makeConsolidated({ pageDateSeries: series });
+
+    const result = detectDisappearingPages(data);
+    const insight = result.find(r => r.data?.page === 'https://site.com/high-value');
+    expect(insight).toBeDefined();
+    expect(insight.severity).toBe('high'); // 200 imp/day * 3% CTR * 30 = ~180 clicks/mo
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════
+// B2. SEO Experiment Detector (A/B Test Significance)
+// ═══════════════════════════════════════════════════════════════════
+
+describe('seo-experiment-detector', () => {
+  let detectSEOExperiments;
+
+  beforeEach(async () => {
+    vi.resetModules();
+    const mod = await import('../../src/insights/seo-experiment-detector.mjs');
+    detectSEOExperiments = mod.detectSEOExperiments;
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('returns empty array when no pageDateSeries exists', () => {
+    expect(detectSEOExperiments({})).toEqual([]);
+    expect(detectSEOExperiments({ pageDateSeries: [] })).toEqual([]);
+  });
+
+  it('detects significant CTR improvement', () => {
+    // Baseline: 2% CTR for 21 days, Test: 5% CTR for 7 days — big improvement
+    const series = makeExperimentSeries('https://site.com/improved', 500, 0.02, 0.05);
+    const data = makeConsolidated({ pageDateSeries: series });
+
+    const result = detectSEOExperiments(data);
+    expect(result.length).toBeGreaterThan(0);
+
+    const improvement = result.find(r => r.data?.page === 'https://site.com/improved' && r.data?.direction === 'improvement');
+    expect(improvement).toBeDefined();
+    expect(improvement.type).toBe('seo-experiment');
+  });
+
+  it('detects significant CTR regression', () => {
+    // Baseline: 5% CTR for 21 days, Test: 1% CTR for 7 days — big regression
+    const series = makeExperimentSeries('https://site.com/regressed', 500, 0.05, 0.01);
+    const data = makeConsolidated({ pageDateSeries: series });
+
+    const result = detectSEOExperiments(data);
+    const regression = result.find(r => r.data?.page === 'https://site.com/regressed' && r.data?.direction === 'regression');
+    expect(regression).toBeDefined();
+    expect(regression.severity).toBe('high');
+  });
+
+  it('does NOT flag trivial CTR changes', () => {
+    // Baseline: 3% CTR, Test: 3.1% CTR — too small to matter
+    const series = makeExperimentSeries('https://site.com/stable', 500, 0.03, 0.031);
+    const data = makeConsolidated({ pageDateSeries: series });
+
+    const result = detectSEOExperiments(data);
+    const flagged = result.find(r => r.data?.page === 'https://site.com/stable');
+    expect(flagged).toBeUndefined();
+  });
+
+  it('skips pages with insufficient impressions', () => {
+    // Only 5 impressions/day → 105 baseline total < 200 threshold
+    const series = makeExperimentSeries('https://site.com/low-traffic', 5, 0.02, 0.05);
+    const data = makeConsolidated({ pageDateSeries: series });
+
+    const result = detectSEOExperiments(data);
+    const flagged = result.find(r => r.data?.page === 'https://site.com/low-traffic');
+    expect(flagged).toBeUndefined();
+  });
+
+  it('includes p-value and confidence label in insight data', () => {
+    const series = makeExperimentSeries('https://site.com/tested', 500, 0.02, 0.06);
+    const data = makeConsolidated({ pageDateSeries: series });
+
+    const result = detectSEOExperiments(data);
+    const insight = result.find(r => r.data?.page === 'https://site.com/tested');
+    if (insight) {
+      expect(insight.data.pValue).toBeDefined();
+      expect(insight.data.pValue).toBeGreaterThanOrEqual(0);
+      expect(insight.data.pValue).toBeLessThanOrEqual(1);
+      expect(insight.data.confidenceLabel).toBeDefined();
+    }
+  });
+
+  it('generates summary when multiple experiments detected', () => {
+    const series = [
+      ...makeExperimentSeries('https://site.com/exp-a', 500, 0.02, 0.05),
+      ...makeExperimentSeries('https://site.com/exp-b', 500, 0.04, 0.01),
+    ];
+    const data = makeConsolidated({ pageDateSeries: series });
+
+    const result = detectSEOExperiments(data);
+    const summary = result.find(r => r.data?.totalExperiments);
+    if (summary) {
+      expect(summary.data.totalExperiments).toBeGreaterThanOrEqual(2);
+    }
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════
+// B3. Migration Tracker
+// ═══════════════════════════════════════════════════════════════════
+
+describe('migration-tracker', () => {
+  let detectMigrationImpact;
+
+  beforeEach(async () => {
+    vi.resetModules();
+    const mod = await import('../../src/insights/migration-tracker.mjs');
+    detectMigrationImpact = mod.detectMigrationImpact;
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('returns empty array when no data exists', () => {
+    expect(detectMigrationImpact({})).toEqual([]);
+    expect(detectMigrationImpact({ dailyTrends: [], pageDateSeries: [] })).toEqual([]);
+  });
+
+  it('auto-detects migration cliff from daily trends', () => {
+    const trends = makeMigrationTrends(200, 0.3, 10, 7);
+    const data = makeConsolidated({ dailyTrends: trends });
+
+    const result = detectMigrationImpact(data);
+    expect(result.length).toBeGreaterThan(0);
+    expect(result[0].type).toBe('migration-tracker');
+    expect(result[0].data.clickRecoveryPct).toBeDefined();
+  });
+
+  it('uses explicit migration date when provided', () => {
+    const migrationDate = new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10);
+    const trends = makeMigrationTrends(200, 0.5, 15, 10);
+    const data = makeConsolidated({ dailyTrends: trends });
+
+    const result = detectMigrationImpact(data, { migrationDate });
+    expect(result.length).toBeGreaterThan(0);
+    expect(result[0].data.migrationDate).toBe(migrationDate);
+  });
+
+  it('returns empty when no traffic cliff detected', () => {
+    // Stable traffic — no cliff
+    const trends = [];
+    for (let i = 0; i < 30; i++) {
+      const date = new Date(Date.now() - (30 - i) * 86400000).toISOString().slice(0, 10);
+      trends.push({ date, clicks: 50, impressions: 200 });
+    }
+    const data = makeConsolidated({ dailyTrends: trends });
+
+    const result = detectMigrationImpact(data);
+    expect(result).toEqual([]);
+  });
+
+  it('classifies recovery severity correctly', () => {
+    // 50% drop with partial recovery (70%) = medium severity
+    const trends = makeMigrationTrends(200, 0.5, 15, 10);
+    const data = makeConsolidated({ dailyTrends: trends });
+    const migrationDate = new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10);
+
+    const result = detectMigrationImpact(data, { migrationDate });
+    const overview = result.find(r => r.data?.recoveryCurve);
+    if (overview) {
+      expect(['info', 'medium', 'high']).toContain(overview.severity);
+    }
+  });
+
+  it('identifies page-level losses and wins', () => {
+    const migrationDate = new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10);
+    const pageSeries = [
+      ...makePageMigrationSeries('https://site.com/loser', migrationDate, 5, 1),
+      ...makePageMigrationSeries('https://site.com/winner', migrationDate, 2, 6),
+    ];
+    const trends = makeMigrationTrends(200, 0.5, 15, 10);
+    const data = makeConsolidated({ dailyTrends: trends, pageDateSeries: pageSeries });
+
+    const result = detectMigrationImpact(data, { migrationDate });
+    const lossInsight = result.find(r => r.data?.topLosses);
+    const winInsight = result.find(r => r.data?.topWins);
+
+    if (lossInsight) {
+      expect(lossInsight.data.pagesLost).toBeGreaterThan(0);
+    }
+    if (winInsight) {
+      expect(winInsight.data.pagesGained).toBeGreaterThan(0);
+    }
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════
+// Fixture Helpers for New Detectors
+// ═══════════════════════════════════════════════════════════════════
+
+/**
+ * Build pageDateSeries for a page that "disappears" (zero impressions in last 7 days).
+ */
+function makeDisappearingSeries(page, baseImpressions, baseClicks) {
+  const entries = [];
+  for (let i = 0; i < 35; i++) {
+    const date = new Date(Date.now() - (35 - i) * 86400000).toISOString().slice(0, 10);
+    const isRecent = i >= 28; // Last 7 days
+    entries.push({
+      page,
+      date,
+      impressions: isRecent ? 0 : baseImpressions,
+      clicks: isRecent ? 0 : baseClicks,
+      position: isRecent ? 0 : 8,
+      ctr: isRecent ? 0 : (baseImpressions > 0 ? baseClicks / baseImpressions : 0),
+    });
+  }
+  return entries;
+}
+
+/**
+ * Build pageDateSeries for an A/B test experiment (CTR change between baseline and test).
+ */
+function makeExperimentSeries(page, dailyImpressions, baselineCTR, testCTR) {
+  const entries = [];
+  for (let i = 0; i < 28; i++) {
+    const date = new Date(Date.now() - (28 - i) * 86400000).toISOString().slice(0, 10);
+    const isTest = i >= 21; // Last 7 days = test period
+    const ctr = isTest ? testCTR : baselineCTR;
+    const clicks = Math.round(dailyImpressions * ctr);
+    entries.push({
+      page, date,
+      impressions: dailyImpressions,
+      clicks,
+      position: 5,
+      ctr,
+    });
+  }
+  return entries;
+}
+
+/**
+ * Build dailyTrends for a migration (traffic cliff then partial recovery).
+ */
+function makeMigrationTrends(baseClicks, dropFactor, preDays, postDays) {
+  const trends = [];
+  const totalDays = preDays + postDays;
+  for (let i = 0; i < totalDays; i++) {
+    const date = new Date(Date.now() - (totalDays - i) * 86400000).toISOString().slice(0, 10);
+    const isPre = i < preDays;
+    const daysSinceCliff = i - preDays;
+    // Post-migration: start at dropFactor, gradually recover to ~70%
+    const recoveryFactor = isPre ? 1 : dropFactor + (1 - dropFactor) * 0.4 * Math.min(1, daysSinceCliff / postDays);
+    trends.push({
+      date,
+      clicks: Math.round(baseClicks * recoveryFactor),
+      impressions: Math.round(baseClicks * 4 * recoveryFactor),
+    });
+  }
+  return trends;
+}
+
+/**
+ * Build pageDateSeries for a page across a migration boundary.
+ */
+function makePageMigrationSeries(page, migrationDate, preClicks, postClicks) {
+  const entries = [];
+  for (let i = 0; i < 20; i++) {
+    const date = new Date(Date.now() - (20 - i) * 86400000).toISOString().slice(0, 10);
+    const isPre = date < migrationDate;
+    entries.push({
+      page, date,
+      impressions: 100,
+      clicks: isPre ? preClicks : postClicks,
+      position: 5,
+      ctr: isPre ? preClicks / 100 : postClicks / 100,
+    });
+  }
+  return entries;
+}

@@ -49,7 +49,7 @@ export function detectQuickWins(consolidatedData) {
     const currentCTR = kw.impressions > 0 ? kw.clicks / kw.impressions : 0;
     const projectedGain = Math.round((expectedCTR - currentCTR) * kw.impressions);
 
-    if (projectedGain <= 0) continue;
+    if (projectedGain <= 0) {continue;}
 
     insights.push({
       type: 'quick-win',
@@ -80,10 +80,10 @@ export function detectQuickWins(consolidatedData) {
     const expectedCTR = EXPECTED_CTR_BY_POSITION[pos] || 0.03;
     const ctrGap = expectedCTR - kw.ctr;
 
-    if (ctrGap <= 0.01) continue; // Already at or above expected CTR
+    if (ctrGap <= 0.01) {continue;} // Already at or above expected CTR
 
     const projectedGain = Math.round(ctrGap * kw.impressions);
-    if (projectedGain <= 0) continue;
+    if (projectedGain <= 0) {continue;}
 
     insights.push({
       type: 'quick-win',
@@ -112,10 +112,10 @@ export function detectQuickWins(consolidatedData) {
     const pos = Math.round(page.position);
     const expectedCTR = EXPECTED_CTR_BY_POSITION[pos] || 0.02;
     const ctrGap = expectedCTR - page.ctr;
-    if (ctrGap <= 0.005) continue;
+    if (ctrGap <= 0.005) {continue;}
 
     const projectedGain = Math.round(ctrGap * page.impressions);
-    if (projectedGain <= 0) continue;
+    if (projectedGain <= 0) {continue;}
 
     insights.push({
       type: 'quick-win',

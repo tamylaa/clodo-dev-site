@@ -79,7 +79,7 @@ export function renderFreshnessIndicator({ timestamp, dataLagDays, sourceCount, 
  * @returns {string} HTML string (empty if no delay applies)
  */
 export function renderGscDelayNote({ timeContext, gscEndDate } = {}) {
-  if (!timeContext?.days) return '';
+  if (!timeContext?.days) {return '';}
 
   const now = new Date();
   const todayStr = now.toISOString().slice(0, 10);
@@ -91,7 +91,7 @@ export function renderGscDelayNote({ timeContext, gscEndDate } = {}) {
   const delayBoundary = new Date(now.getTime() - GSC_DELAY_DAYS * MS_PER_DAY);
 
   // Only show if the period end is more recent than the delay boundary
-  if (periodEndDate <= delayBoundary) return '';
+  if (periodEndDate <= delayBoundary) {return '';}
 
   // Compute the incomplete date range
   const delayStart = new Date(delayBoundary.getTime() + MS_PER_DAY); // day after boundary
@@ -145,21 +145,21 @@ export function renderFirstVisitBanner() {
  * Matches the existing getRelativeTime in cockpit-html-refactored.mjs.
  */
 function _getRelativeTime(timestamp) {
-  if (!timestamp) return 'recently';
+  if (!timestamp) {return 'recently';}
   const now = new Date();
   const then = new Date(timestamp);
-  if (isNaN(then.getTime())) return 'recently';
+  if (isNaN(then.getTime())) {return 'recently';}
   const diffMs = now - then;
-  if (diffMs < 0) return 'just now';
+  if (diffMs < 0) {return 'just now';}
 
   const diffMins = Math.floor(diffMs / 60000);
   const diffHours = Math.floor(diffMs / TTL_MS.ONE_HOUR);
   const diffDays = Math.floor(diffHours / 24);
 
-  if (diffMins < 1) return 'just now';
-  if (diffMins < 60) return `${diffMins} minute${diffMins !== 1 ? 's' : ''} ago`;
-  if (diffHours < 24) return `${diffHours} hour${diffHours !== 1 ? 's' : ''} ago`;
-  if (diffDays === 1) return 'yesterday';
+  if (diffMins < 1) {return 'just now';}
+  if (diffMins < 60) {return `${diffMins} minute${diffMins !== 1 ? 's' : ''} ago`;}
+  if (diffHours < 24) {return `${diffHours} hour${diffHours !== 1 ? 's' : ''} ago`;}
+  if (diffDays === 1) {return 'yesterday';}
   return `${diffDays} day${diffDays !== 1 ? 's' : ''} ago`;
 }
 
@@ -167,7 +167,7 @@ function _getRelativeTime(timestamp) {
  * Check if data is stale (>48 hours since last extraction).
  */
 function _isStale(timestamp) {
-  if (!timestamp) return true;
+  if (!timestamp) {return true;}
   const diffMs = Date.now() - new Date(timestamp).getTime();
   return diffMs > TTL_MS.FORTY_EIGHT_HOURS;
 }

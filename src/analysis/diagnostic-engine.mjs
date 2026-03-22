@@ -426,7 +426,7 @@ function normalizeSignals(s) {
  */
 function _detectTopKeywordSlide(sparklineData, consolidatedData, periodKPIs) {
   const sparklines = sparklineData?.sparklines || [];
-  if (sparklines.length === 0) return null;
+  if (sparklines.length === 0) {return null;}
 
   // Find the keyword with highest impressions
   let top = null;
@@ -437,11 +437,11 @@ function _detectTopKeywordSlide(sparklineData, consolidatedData, periodKPIs) {
     }
   }
 
-  if (!top || !top.data || top.data.length < 2) return null;
+  if (!top || !top.data || top.data.length < 2) {return null;}
 
   // Compare last position vs first position in the sparkline series
   const positions = top.data.filter(d => d.position != null).map(d => d.position);
-  if (positions.length < 2) return null;
+  if (positions.length < 2) {return null;}
 
   // Use first half average vs second half average for stability
   const mid = Math.floor(positions.length / 2);
@@ -449,7 +449,7 @@ function _detectTopKeywordSlide(sparklineData, consolidatedData, periodKPIs) {
   const curAvg = positions.slice(mid).reduce((a, b) => a + b, 0) / (positions.length - mid);
 
   const slide = curAvg - prevAvg;
-  if (slide <= 5) return null; // Not a significant slide
+  if (slide <= 5) {return null;} // Not a significant slide
 
   const totalImpressions = periodKPIs?.impressions || 1;
   const impressionShare = (top.impressions || 0) / totalImpressions;
@@ -472,7 +472,7 @@ function _countNewTop20Keywords(sparklineData) {
       if (positions.length >= 2) {
         const latest = positions[positions.length - 1];
         const first = positions[0];
-        if (latest <= 20 && first > 20) count++;
+        if (latest <= 20 && first > 20) {count++;}
       } else if (sp.direction === 'new' && sp.avgPosition && sp.avgPosition <= 20) {
         count++;
       }

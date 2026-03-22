@@ -108,7 +108,7 @@ export function computeStreak(completedWeeks, options = {}) {
     } else {
       tempStreak = 1;
     }
-    if (tempStreak > best) best = tempStreak;
+    if (tempStreak > best) {best = tempStreak;}
     lastWeek = wk;
   }
 
@@ -174,7 +174,7 @@ function getMilestone(streak) {
   // Return the highest milestone achieved
   let milestone = null;
   for (const m of MILESTONES) {
-    if (streak >= m.weeks) milestone = m;
+    if (streak >= m.weeks) {milestone = m;}
   }
   return milestone;
 }

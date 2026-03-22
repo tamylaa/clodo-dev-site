@@ -44,7 +44,7 @@ const CWV_THRESHOLDS = {
  * @returns {Promise<PageSpeedReport>}
  */
 export async function runPageSpeedAudit(urls, options = {}) {
-  if (!urls || !Array.isArray(urls)) urls = [];
+  if (!urls || !Array.isArray(urls)) {urls = [];}
   const {
     apiKey = null,
     concurrency = 2,
@@ -102,7 +102,7 @@ async function fetchPageSpeed(url, { apiKey, timeout, strategy }) {
     strategy,
     category: 'performance'
   });
-  if (apiKey) params.set('key', apiKey);
+  if (apiKey) {params.set('key', apiKey);}
 
   const maxRetries = 3;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -231,7 +231,7 @@ function parsePageSpeedResult(url, data) {
  */
 function extractFieldMetric(metrics, key) {
   const metric = metrics[key];
-  if (!metric) return null;
+  if (!metric) {return null;}
 
   const percentile = metric.percentile;
   const distributions = metric.distributions || [];
@@ -249,11 +249,11 @@ function extractFieldMetric(metrics, key) {
  * @returns {'good' | 'needs-improvement' | 'poor' | 'unknown'}
  */
 function rateCWV(metric, value) {
-  if (value == null) return 'unknown';
+  if (value == null) {return 'unknown';}
   const t = CWV_THRESHOLDS[metric];
-  if (!t) return 'unknown';
-  if (value <= t.good) return 'good';
-  if (value <= t.poor) return 'needs-improvement';
+  if (!t) {return 'unknown';}
+  if (value <= t.good) {return 'good';}
+  if (value <= t.poor) {return 'needs-improvement';}
   return 'poor';
 }
 
@@ -284,7 +284,7 @@ function extractOpportunities(audits) {
   return opportunityKeys
     .map(key => {
       const audit = audits[key];
-      if (!audit || audit.score === 1 || audit.score === null) return null;
+      if (!audit || audit.score === 1 || audit.score === null) {return null;}
 
       return {
         id: key,
@@ -316,7 +316,7 @@ function extractDiagnostics(audits) {
   return diagKeys
     .map(key => {
       const audit = audits[key];
-      if (!audit || audit.score === 1) return null;
+      if (!audit || audit.score === 1) {return null;}
       return {
         id: key,
         title: audit.title,
@@ -353,8 +353,8 @@ function buildPageSpeedSummary(results) {
     const lcpOk = r.cwv.lcp.rating !== 'poor';
     const inpOk = r.cwv.inp.rating !== 'poor';
     const clsOk = r.cwv.cls.rating !== 'poor';
-    if (lcpOk && inpOk && clsOk) passing++;
-    else failing++;
+    if (lcpOk && inpOk && clsOk) {passing++;}
+    else {failing++;}
   }
 
   // Aggregate CWV averages
@@ -363,7 +363,7 @@ function buildPageSpeedSummary(results) {
   const inpValues = results.map(r => r.cwv.inp.value).filter(v => v != null);
 
   const avgLCP = lcpValues.length ? Math.round(lcpValues.reduce((a, b) => a + b, 0) / lcpValues.length) : null;
-  const avgCLS = clsValues.length ? +(clsValues.reduce((a, b) => a + b, 0) / clsValues.length).toFixed(3) : null;
+  const avgCLS = clsValues.length ? Number((clsValues.reduce((a, b) => a + b, 0) / clsValues.length).toFixed(3)) : null;
   const avgINP = inpValues.length ? Math.round(inpValues.reduce((a, b) => a + b, 0) / inpValues.length) : null;
 
   // Aggregate top issues across all pages
@@ -403,7 +403,7 @@ function buildPageSpeedSummary(results) {
  * @returns {string[]} Human-readable issue descriptions
  */
 export function getPageCWVIssues(pageResult) {
-  if (!pageResult) return [];
+  if (!pageResult) {return [];}
   const issues = [];
   const cwv = pageResult.cwv || {};
   const performanceScore = pageResult.performanceScore;

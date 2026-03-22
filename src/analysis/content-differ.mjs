@@ -78,7 +78,7 @@ export function diffSnapshots(previous, current) {
   // 3. Detect modifications in items that exist in both snapshots
   for (const [key, curr] of currItems.entries()) {
     const prev = prevItems.get(key);
-    if (!prev) continue; // New item, already handled
+    if (!prev) {continue;} // New item, already handled
 
     const itemChanges = diffItem(prev, curr);
     if (itemChanges.length > 0) {
@@ -235,7 +235,7 @@ function buildDiffSummary(changes, previous, current) {
 
   // Compute high-severity count
   const highSeverityCount = changes.filter(c => {
-    if (c.changeType === 'added' || c.changeType === 'deleted') return true;
+    if (c.changeType === 'added' || c.changeType === 'deleted') {return true;}
     return c.modifications?.some(m => m.severity === 'high');
   }).length;
 

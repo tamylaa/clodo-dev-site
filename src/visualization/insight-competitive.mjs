@@ -18,7 +18,7 @@ export function buildIntentMismatchCompetitiveInsight(intentData) {
 
     // Build intent-specific, surgical fix steps
     const whatToDo = [`"${m.query}" [${m.intent} intent] → ${pagePath}: ${m.mismatch}`];
-    if (m.fix) whatToDo.push(m.fix);
+    if (m.fix) {whatToDo.push(m.fix);}
 
     if (intent === 'transactional') {
       whatToDo.push('Searchers want to BUY. Your page needs above the fold:');
@@ -118,7 +118,7 @@ export function buildSERPFeatureInsight(serpData, contentInsights, lookups) {
     } else {
       whatToDo.push(`"${f.keyword}" — ${f.feature} opportunity${f.page ? ' on ' + (f.page?.replace(/^https?:\/\/[^\/]+/, '') || f.page) : ''}`);
     }
-    if (f.opportunity) whatToDo.push(f.opportunity);
+    if (f.opportunity) {whatToDo.push(f.opportunity);}
 
     // ── Feature-type-specific guidance ──
     if (featureType.includes('review_snippet') || featureType.includes('review')) {
@@ -279,7 +279,7 @@ export function buildContentGapInsight(serpData) {
 
   const pageDetails = gaps.slice(0, 5).map(g => {
     const whatToDo = [`Content gap: "${g.query}" — ${g.explanation || 'competitors outrank you here'}`];
-    if (g.recommendation) whatToDo.push(g.recommendation);
+    if (g.recommendation) {whatToDo.push(g.recommendation);}
 
     // Keyword-specific content creation guidance
     const kw = g.query || '';
@@ -489,7 +489,7 @@ export function buildAnomalyInsight(anomalyData) {
     const change = a.currentValue !== undefined ? `Changed from ${a.previousValue} to ${a.currentValue}${a.changePercent ? ` (${a.changePercent > 0 ? '+' : ''}${a.changePercent}%)` : ''}` : null;
 
     whatToDo.push(`${a.severity?.toUpperCase()} anomaly: ${a.message || a.description}`);
-    if (change) whatToDo.push(change);
+    if (change) {whatToDo.push(change);}
 
     // Metric-specific investigation steps
     if (metric.includes('impression') || metric.includes('visibility')) {

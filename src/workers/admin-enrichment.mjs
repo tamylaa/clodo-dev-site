@@ -24,7 +24,7 @@ import { PAGESPEED_API } from '../config/api-constants.mjs';
 
 /** Extract recommendation bullet points from AI response text — same logic as user-cockpit. */
 function _extractRecommendations(text) {
-  if (!text) return [];
+  if (!text) {return [];}
   const recs = [];
   const lines = text.split('\n');
   for (const line of lines) {
@@ -48,7 +48,7 @@ function _extractRecommendations(text) {
 }
 
 function _extractHeadline(text) {
-  if (!text) return null;
+  if (!text) {return null;}
   const first = text.split('\n').filter(l => l.trim())[0];
   return first?.replace(/^[#*\-\s]+/, '').replace(/\*+$/,'').trim().slice(0, 200) || null;
 }
@@ -67,7 +67,7 @@ export async function handleAdminEnrich(c) {
   } catch {
     return c.json({ error: 'Missing JSON body with email' }, 400);
   }
-  if (!email) return c.json({ error: 'email is required' }, 400);
+  if (!email) {return c.json({ error: 'email is required' }, 400);}
 
   const results = { email, timestamp: new Date().toISOString(), ai: null, pagespeed: null, errors: [] };
   const userKvPrefix = `user:${email}`;
@@ -123,7 +123,7 @@ export async function handleAdminEnrich(c) {
           model: aiResponse.model || 'unknown',
           responsePreview: aiResponse.response.slice(0, 300),
           tokensUsed: aiResponse.tokensUsed || 'unknown',
-          hadCachedData: !!cached?.data,
+          hadCachedData: Boolean(cached?.data),
         };
       } else {
         results.ai = { success: false, reason: 'AI returned empty response', raw: aiResponse };

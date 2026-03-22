@@ -39,7 +39,7 @@ export const SHOPIFY_PLAN_LIMITS = SHOPIFY_RESOURCE_LIMITS;
  */
 export function extractShopifyPlanContext(request) {
   const planId = request.headers.get(SB_HEADERS.SHOP_PLAN);
-  if (!planId || !SHOPIFY_PLAN_ID_SET.has(planId)) return null;
+  if (!planId || !SHOPIFY_PLAN_ID_SET.has(planId)) {return null;}
 
   const shop = request.headers.get(SB_HEADERS.SHOP_DOMAIN) || null;
   const limits = SHOPIFY_PLAN_LIMITS[planId] || SHOPIFY_PLAN_LIMITS.starter;

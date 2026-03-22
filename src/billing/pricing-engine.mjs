@@ -1,6 +1,8 @@
 /**
  * Enhanced Pricing Engine — Prepaid, Postpaid, Top-Up, Add-On models.
  *
+ * DO NOT EDIT DIRECTLY without updating src/billing/CLAUDE.md and getting human sign-off.
+ *
  * Replaces the simple one-time purchase model with a flexible billing engine
  * that supports four distinct purchasing patterns:
  *
@@ -102,10 +104,10 @@ export const TIERS = {
 
 /** @enum {string} Canonical plan tier identifiers */
 export const PLAN_TIERS = Object.freeze({
-  FREE:    'free',
+  FREE: 'free',
   STARTER: 'starter',
-  GROWTH:  'growth',
-  PRO:     'pro',
+  GROWTH: 'growth',
+  PRO: 'pro',
 });
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -113,9 +115,9 @@ export const PLAN_TIERS = Object.freeze({
 // ═══════════════════════════════════════════════════════════════════════
 
 export const PERIODS = {
-  monthly:   { months: 1,  discount: 0,    label: 'Monthly' },
-  quarterly: { months: 3,  discount: 0.15, label: 'Quarterly',  badge: 'Save 15%' },
-  annual:    { months: 12, discount: 0.35, label: 'Annual',     badge: 'Save 35%' },
+  monthly: { months: 1, discount: 0, label: 'Monthly' },
+  quarterly: { months: 3, discount: 0.15, label: 'Quarterly', badge: 'Save 15%' },
+  annual: { months: 12, discount: 0.35, label: 'Annual', badge: 'Save 35%' },
 };
 
 /**
@@ -126,7 +128,7 @@ export const PERIODS = {
  */
 export function computePrepaidPrice(tier, period) {
   const t = TIERS[tier];
-  if (!t || t.monthlyUSD === 0) return { totalUSD: 0, perMonthUSD: 0, savings: 0 };
+  if (!t || t.monthlyUSD === 0) {return { totalUSD: 0, perMonthUSD: 0, savings: 0 };}
 
   const p = PERIODS[period];
   const fullPrice = t.monthlyUSD * p.months;
@@ -148,17 +150,17 @@ export function computePrepaidPrice(tier, period) {
 export const POSTPAID = {
   baseFee: {                       // Platform access fee per month (USD cents)
     starter: 300,                  // $3/mo base
-    growth:  800,                  // $8/mo base
-    pro:     1500,                 // $15/mo base
+    growth: 800,                  // $8/mo base
+    pro: 1500,                 // $15/mo base
   },
 
   unitPrices: {                    // Per-unit costs (USD cents)
-    aiCredit:           2,         // $0.02/credit
-    siteSlot:          100,        // $1/site/month beyond included
-    integrationSlot:    50,        // $0.50/integration/month beyond included
-    dataRefresh:         5,        // $0.05/manual refresh
-    exportAction:       10,        // $0.10/export
-    apiCall:             1,        // $0.01/API call (for agent users)
+    aiCredit: 2,         // $0.02/credit
+    siteSlot: 100,        // $1/site/month beyond included
+    integrationSlot: 50,        // $0.50/integration/month beyond included
+    dataRefresh: 5,        // $0.05/manual refresh
+    exportAction: 10,        // $0.10/export
+    apiCall: 1,        // $0.01/API call (for agent users)
   },
 
   /**
@@ -168,8 +170,8 @@ export const POSTPAID = {
    */
   spendCaps: {
     starter: 1200,                 // $12/mo max (= 2x prepaid price)
-    growth:  3200,                 // $32/mo max (= 2x prepaid price)
-    pro:     6000,                 // $60/mo max (= 2x prepaid price)
+    growth: 3200,                 // $32/mo max (= 2x prepaid price)
+    pro: 6000,                 // $60/mo max (= 2x prepaid price)
   },
 };
 
@@ -182,7 +184,7 @@ export const POSTPAID = {
  */
 export function estimatePostpaidCost(tier, usage = {}) {
   const base = POSTPAID.baseFee[tier] || 0;
-  if (base === 0) return { baseFee: 0, usageFee: 0, total: 0, capReached: false };
+  if (base === 0) {return { baseFee: 0, usageFee: 0, total: 0, capReached: false };}
 
   const includedSites = TIERS[tier].limits.sites;
   const includedCredits = TIERS[tier].limits.aiCredits;
@@ -215,11 +217,11 @@ export function estimatePostpaidCost(tier, usage = {}) {
 // ═══════════════════════════════════════════════════════════════════════
 
 export const CREDIT_PACKS = {
-  micro:     { id: 'micro',     name: 'Micro',     credits: 20,   priceUSD: 80,   badge: null,          perCredit: 4 },    // $0.80, $0.04/credit
-  starter:   { id: 'starter',   name: 'Starter',   credits: 50,   priceUSD: 175,  badge: null,          perCredit: 3.5 },  // $1.75, $0.035/credit
-  growth:    { id: 'growth',    name: 'Growth',    credits: 200,  priceUSD: 600,  badge: 'BEST VALUE',  perCredit: 3 },    // $6, $0.03/credit
-  pro:       { id: 'pro',       name: 'Pro',       credits: 500,  priceUSD: 1250, badge: 'SAVE 37%',    perCredit: 2.5 },  // $12.50, $0.025/credit
-  enterprise:{ id: 'enterprise',name: 'Bulk',      credits: 2000, priceUSD: 4000, badge: 'SAVE 50%',    perCredit: 2 },    // $40, $0.02/credit
+  micro: { id: 'micro', name: 'Micro', credits: 20, priceUSD: 80, badge: null, perCredit: 4 },    // $0.80, $0.04/credit
+  starter: { id: 'starter', name: 'Starter', credits: 50, priceUSD: 175, badge: null, perCredit: 3.5 },  // $1.75, $0.035/credit
+  growth: { id: 'growth', name: 'Growth', credits: 200, priceUSD: 600, badge: 'BEST VALUE', perCredit: 3 },    // $6, $0.03/credit
+  pro: { id: 'pro', name: 'Pro', credits: 500, priceUSD: 1250, badge: 'SAVE 37%', perCredit: 2.5 },  // $12.50, $0.025/credit
+  enterprise: { id: 'enterprise', name: 'Bulk', credits: 2000, priceUSD: 4000, badge: 'SAVE 50%', perCredit: 2 },    // $40, $0.02/credit
 };
 
 /**
@@ -240,29 +242,29 @@ export const AUTO_TOPUP_DEFAULTS = {
 export const ADDONS = {
   // ── Integration Add-ons ──────────────────────────────────────────────
   integrations: {
-    bing:       { id: 'bing',       name: 'Bing Webmaster',      monthlyUSD: 150, category: 'search',    description: 'Bing search visibility & keyword data' },
+    bing: { id: 'bing', name: 'Bing Webmaster', monthlyUSD: 150, category: 'search', description: 'Bing search visibility & keyword data' },
     cloudflare: { id: 'cloudflare', name: 'Cloudflare Analytics', monthlyUSD: 100, category: 'analytics', description: 'Edge performance, WAF events & traffic' },
-    firebase:   { id: 'firebase',   name: 'Firebase / GA4',      monthlyUSD: 150, category: 'analytics', description: 'User behaviour, conversions & audience' },
-    ahrefs:     { id: 'ahrefs',     name: 'Ahrefs Backlinks',    monthlyUSD: 250, category: 'seo',       description: 'Backlink profile, DR & referring domains' },
-    semrush:    { id: 'semrush',    name: 'Semrush Data',         monthlyUSD: 250, category: 'seo',       description: 'Competitive keywords & traffic estimates' },
-    duckduckgo: { id: 'duckduckgo', name: 'DuckDuckGo',          monthlyUSD: 100, category: 'search',    description: 'Privacy-first search visibility', comingSoon: true },
-    yandex:     { id: 'yandex',     name: 'Yandex Webmaster',    monthlyUSD: 100, category: 'search',    description: 'Russian search engine visibility', comingSoon: true },
+    firebase: { id: 'firebase', name: 'Firebase / GA4', monthlyUSD: 150, category: 'analytics', description: 'User behaviour, conversions & audience' },
+    ahrefs: { id: 'ahrefs', name: 'Ahrefs Backlinks', monthlyUSD: 250, category: 'seo', description: 'Backlink profile, DR & referring domains' },
+    semrush: { id: 'semrush', name: 'Semrush Data', monthlyUSD: 250, category: 'seo', description: 'Competitive keywords & traffic estimates' },
+    duckduckgo: { id: 'duckduckgo', name: 'DuckDuckGo', monthlyUSD: 100, category: 'search', description: 'Privacy-first search visibility', comingSoon: true },
+    yandex: { id: 'yandex', name: 'Yandex Webmaster', monthlyUSD: 100, category: 'search', description: 'Russian search engine visibility', comingSoon: true },
   },
 
   // ── Feature Add-ons ─────────────────────────────────────────────────
   features: {
     whiteLabel: { id: 'whiteLabel', name: 'White-Label Reports', monthlyUSD: 500, category: 'branding', description: 'Custom branding on all exports & pages' },
-    apiAccess:  { id: 'apiAccess',  name: 'API Access',          monthlyUSD: 300, category: 'developer', description: 'REST API for programmatic access & agent users' },
+    apiAccess: { id: 'apiAccess', name: 'API Access', monthlyUSD: 300, category: 'developer', description: 'REST API for programmatic access & agent users' },
     priorityRefresh: { id: 'priorityRefresh', name: 'Priority Data Refresh', monthlyUSD: 200, category: 'performance', description: 'Refresh data every 6 hours instead of daily' },
-    teamSeats:  { id: 'teamSeats',  name: 'Extra Team Seats',   monthlyUSD: 200, category: 'team',     description: 'Add 5 additional team members', perUnit: true, unitName: 'pack of 5 seats' },
+    teamSeats: { id: 'teamSeats', name: 'Extra Team Seats', monthlyUSD: 200, category: 'team', description: 'Add 5 additional team members', perUnit: true, unitName: 'pack of 5 seats' },
   },
 
   // ── Integration Bundles (discounted) ────────────────────────────────
   bundles: {
-    searchBundle:   { id: 'searchBundle',   name: 'Search Engines Bundle',  includes: ['bing', 'duckduckgo', 'yandex'], monthlyUSD: 250, saving: '28%', description: 'All search engine integrations' },
-    analyticsBundle:{ id: 'analyticsBundle', name: 'Analytics Bundle',       includes: ['cloudflare', 'firebase'],       monthlyUSD: 200, saving: '20%', description: 'Cloudflare + Firebase/GA4' },
-    seoBundle:      { id: 'seoBundle',      name: 'SEO Power Bundle',       includes: ['ahrefs', 'semrush'],             monthlyUSD: 400, saving: '20%', description: 'Ahrefs + Semrush competitive data' },
-    everythingBundle: { id: 'everythingBundle', name: 'Everything Bundle',  includes: ['bing', 'cloudflare', 'firebase', 'ahrefs', 'semrush'], monthlyUSD: 700, saving: '30%', description: 'All integrations at maximum savings' },
+    searchBundle: { id: 'searchBundle', name: 'Search Engines Bundle', includes: ['bing', 'duckduckgo', 'yandex'], monthlyUSD: 250, saving: '28%', description: 'All search engine integrations' },
+    analyticsBundle: { id: 'analyticsBundle', name: 'Analytics Bundle', includes: ['cloudflare', 'firebase'], monthlyUSD: 200, saving: '20%', description: 'Cloudflare + Firebase/GA4' },
+    seoBundle: { id: 'seoBundle', name: 'SEO Power Bundle', includes: ['ahrefs', 'semrush'], monthlyUSD: 400, saving: '20%', description: 'Ahrefs + Semrush competitive data' },
+    everythingBundle: { id: 'everythingBundle', name: 'Everything Bundle', includes: ['bing', 'cloudflare', 'firebase', 'ahrefs', 'semrush'], monthlyUSD: 700, saving: '30%', description: 'All integrations at maximum savings' },
   },
 };
 
@@ -328,9 +330,9 @@ export const TRIAL = {
  * @readonly
  */
 export const COMPETITOR_REFERENCE = {
-  ahrefs:   { entry: 2900, mid: 17900, high: 39900, note: 'Lite/Standard/Advanced per month' },
-  semrush:  { entry: 13995, mid: 24995, high: 49995, note: 'Pro/Guru/Business per month' },
-  moz:      { entry: 9900, mid: 17900, high: 29900, note: 'Standard/Medium/Large per month' },
+  ahrefs: { entry: 2900, mid: 17900, high: 39900, note: 'Lite/Standard/Advanced per month' },
+  semrush: { entry: 13995, mid: 24995, high: 49995, note: 'Pro/Guru/Business per month' },
+  moz: { entry: 9900, mid: 17900, high: 29900, note: 'Standard/Medium/Large per month' },
   se_ranking: { entry: 4400, mid: 8740, high: 18720, note: 'Essential/Pro/Business per month' },
   shopify_seo_apps: { entry: 2900, mid: 7900, high: 14900, note: 'Common Shopify SEO app pricing' },
 };
@@ -359,7 +361,7 @@ export function buildPricingSummary({
   estimatedUsage = {},
 }) {
   const tierDef = TIERS[tier];
-  if (!tierDef) throw new Error(`Unknown tier: ${tier}`);
+  if (!tierDef) {throw new Error(`Unknown tier: ${tier}`);}
 
   const addonCost = computeAddonCost(addons);
 
@@ -407,9 +409,9 @@ export function buildPricingSummary({
  */
 export function migrateOldPlan(oldPlan, oldPeriod = 'monthly') {
   const mapping = {
-    free:  { tier: 'free',    billingModel: 'prepaid', period: 'monthly' },
-    trial: { tier: 'growth',  billingModel: 'prepaid', period: 'monthly' },
-    base:  { tier: 'starter', billingModel: 'prepaid', period: oldPeriod },
+    free: { tier: 'free', billingModel: 'prepaid', period: 'monthly' },
+    trial: { tier: 'growth', billingModel: 'prepaid', period: 'monthly' },
+    base: { tier: 'starter', billingModel: 'prepaid', period: oldPeriod },
   };
 
   return mapping[oldPlan] || mapping.free;

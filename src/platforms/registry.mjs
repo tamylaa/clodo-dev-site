@@ -178,14 +178,14 @@ export function createPlatformRegistry() {
      */
     async getAdapter(platformId) {
       const meta = PLATFORM_CATALOG[platformId];
-      if (!meta) throw new Error(`Unknown platform: ${platformId}`);
-      if (meta.comingSoon) throw new Error(`Platform ${platformId} is coming soon`);
+      if (!meta) {throw new Error(`Unknown platform: ${platformId}`);}
+      if (meta.comingSoon) {throw new Error(`Platform ${platformId} is coming soon`);}
 
-      if (_adapterCache.has(platformId)) return _adapterCache.get(platformId);
+      if (_adapterCache.has(platformId)) {return _adapterCache.get(platformId);}
 
       const mod = await import(meta.adapterPath);
       const AdapterClass = mod[meta.adapterExport] || mod.default;
-      if (!AdapterClass) throw new Error(`Adapter export "${meta.adapterExport}" not found in ${meta.adapterPath}`);
+      if (!AdapterClass) {throw new Error(`Adapter export "${meta.adapterExport}" not found in ${meta.adapterPath}`);}
 
       // Adapter can be a class (instantiate) or a plain function (wrap)
       let adapter;
@@ -221,7 +221,7 @@ export function createPlatformRegistry() {
           continue;
         }
 
-        const hasCredentials = platform.requiredCredentials.every(k => !!userSettings[k]);
+        const hasCredentials = platform.requiredCredentials.every(k => Boolean(userSettings[k]));
         if (hasCredentials) {
           connected.push({ ...platform, source: 'user-configured' });
         } else {
@@ -256,7 +256,7 @@ export function createPlatformRegistry() {
 
       const results = new Map();
 
-      if (extractable.length === 0) return results;
+      if (extractable.length === 0) {return results;}
 
       const tasks = extractable.map(async (platform) => {
         try {
@@ -347,7 +347,7 @@ function _wrapLegacyExtractor(platformId, extractFn) {
       try {
         const data = await extractFn(credentials);
         return {
-          success: !!data,
+          success: Boolean(data),
           platformId,
           data,
           summary: null,
@@ -380,7 +380,7 @@ function _wrapLegacyExtractor(platformId, extractFn) {
  * @returns {Object} — Shallow copy with resolved displayName, description, settingsFields
  */
 export function resolveI18nPlatform(platform, t) {
-  if (!t || !platform?.i18nPrefix) return platform;
+  if (!t || !platform?.i18nPrefix) {return platform;}
 
   const prefix = platform.i18nPrefix;
   const resolved = { ...platform };

@@ -26,7 +26,7 @@ export async function extractData(env, options = {}, tenant = null) {
       if (result instanceof Error) {
         // Don't trip on credential/auth errors — those need immediate attention, not backoff
         const msg = result.message || '';
-        if (/40[13]|unauthorized|forbidden|invalid.?grant/i.test(msg)) return false;
+        if (/40[13]|unauthorized|forbidden|invalid.?grant/i.test(msg)) {return false;}
         return true;
       }
       if (result && typeof result.status === 'number') {
@@ -121,7 +121,7 @@ export async function extractData(env, options = {}, tenant = null) {
     if (siteId && env.KV_ANALYTICS) {
       try {
         const raw = await env.KV_ANALYTICS.get(`user-settings:${siteId}:admin`, 'json');
-        if (raw) userSettings = raw;
+        if (raw) {userSettings = raw;}
       } catch { /* settings not available — adapters will be skipped */ }
     }
 
@@ -412,7 +412,7 @@ export async function handleExtractRequest(request, env, tenant = null) {
       resetTimeoutMs: 5 * 60 * 1000,
       isFailure: (result) => {
         if (result instanceof Error) {
-          if (/40[13]|unauthorized|forbidden|invalid.?grant/i.test(result.message || '')) return false;
+          if (/40[13]|unauthorized|forbidden|invalid.?grant/i.test(result.message || '')) {return false;}
           return true;
         }
         if (result && typeof result.status === 'number') {

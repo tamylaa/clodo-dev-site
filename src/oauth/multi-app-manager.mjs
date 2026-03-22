@@ -212,7 +212,7 @@ export class OAuthMultiAppManager {
       const app = await this.kvStore.get(name, 'json');
       if (app) {
         stats.totalApps++;
-        if (app.enabled) stats.enabledApps++;
+        if (app.enabled) {stats.enabledApps++;}
         stats.totalTokensIssued += app.stats.tokensIssued;
         stats.totalTokenErrors += app.stats.tokenErrors;
         stats.apps[app.id] = app.stats;

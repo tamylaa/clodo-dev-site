@@ -14,7 +14,7 @@ function renderContentBriefCard(brief) {
   const volume = brief.searchVolume || Math.round((brief.currentMetrics?.impressions || 0) * 0.1);
   const trafficCeiling = brief.trafficCeiling || calculateTrafficCeiling(brief.currentMetrics?.impressions || 0, brief.currentMetrics?.position || 10);
 
-  let displayTitle = keyword;
+  const displayTitle = keyword;
 
   return `
   <details class="content-brief-card">
@@ -191,11 +191,11 @@ export function buildActionView(d) {
 
       <!-- ─── 5. QUICK WINS — grouped by page ─── -->
       ${(() => {
-        if (!quickWins?.length) return '';
+        if (!quickWins?.length) {return '';}
         const byPage = {};
         for (const qw of quickWins.slice(0, 6)) {
           const key = qw.path || '/';
-          if (!byPage[key]) byPage[key] = { path: key, url: qw.url, wins: [] };
+          if (!byPage[key]) {byPage[key] = { path: key, url: qw.url, wins: [] };}
           byPage[key].wins.push(qw);
         }
         const groups = Object.values(byPage);

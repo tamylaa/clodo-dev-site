@@ -98,7 +98,7 @@ export function validateKVRead(value, schema, key = 'unknown') {
  */
 export function safeParseJSON(jsonStr, schema, context = 'unknown') {
   try {
-    if (!jsonStr) return null;
+    if (!jsonStr) {return null;}
     const parsed = JSON.parse(jsonStr);
     return schema.parse(parsed);
   } catch (err) {
@@ -118,7 +118,7 @@ export function safeParseJSON(jsonStr, schema, context = 'unknown') {
 export async function getKVValidated(namespace, key, schema) {
   try {
     const value = await namespace.get(key, 'json');
-    if (!value) return null;
+    if (!value) {return null;}
     return schema.parse(value);
   } catch (err) {
     if (err instanceof z.ZodError) {

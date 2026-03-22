@@ -32,7 +32,7 @@ const MIN_CANNIBAL_IMPRESSIONS = 50;
  * @returns {import('./insights-engine.mjs').InsightResult[]}
  */
 export function detectCrossSignals(allInsights, consolidatedData) {
-  if (!Array.isArray(allInsights) || allInsights.length === 0) return [];
+  if (!Array.isArray(allInsights) || allInsights.length === 0) {return [];}
 
   /** @type {import('./insights-engine.mjs').InsightResult[]} */
   const crossInsights = [];
@@ -48,15 +48,15 @@ export function detectCrossSignals(allInsights, consolidatedData) {
     if (insight.type === 'cannibalization') {
       // Map each page in the cannibalization insight (winner + losers)
       const pages = [];
-      if (insight.data?.winner?.page) pages.push(insight.data.winner.page);
+      if (insight.data?.winner?.page) {pages.push(insight.data.winner.page);}
       if (insight.data?.losers) {
         for (const l of insight.data.losers) {
-          if (l.page) pages.push(l.page);
+          if (l.page) {pages.push(l.page);}
         }
       }
       for (const page of pages) {
         const key = _normUrl(page);
-        if (!cannibalByPage.has(key)) cannibalByPage.set(key, []);
+        if (!cannibalByPage.has(key)) {cannibalByPage.set(key, []);}
         cannibalByPage.get(key).push(insight);
       }
     }
@@ -67,17 +67,17 @@ export function detectCrossSignals(allInsights, consolidatedData) {
 
   for (const [pageKey, decayInsight] of decayByPage) {
     const cannibalInsights = cannibalByPage.get(pageKey);
-    if (!cannibalInsights?.length) continue;
+    if (!cannibalInsights?.length) {continue;}
 
     const monthlyLoss = decayInsight.data?.estimatedMonthlyLoss || 0;
-    if (monthlyLoss < MIN_MONTHLY_LOSS) continue;
+    if (monthlyLoss < MIN_MONTHLY_LOSS) {continue;}
 
     // Find the strongest cannibalization signal for this page
     const strongest = cannibalInsights.reduce((best, ci) =>
       (ci.data?.totalImpressions || 0) > (best.data?.totalImpressions || 0) ? ci : best
     );
 
-    if ((strongest.data?.totalImpressions || 0) < MIN_CANNIBAL_IMPRESSIONS) continue;
+    if ((strongest.data?.totalImpressions || 0) < MIN_CANNIBAL_IMPRESSIONS) {continue;}
 
     // Determine if this page is the winner or loser in the cannibalization
     const isWinner = strongest.data?.winner?.page &&
@@ -97,7 +97,7 @@ export function detectCrossSignals(allInsights, consolidatedData) {
     });
   }
 
-  if (matchedPages.length === 0) return [];
+  if (matchedPages.length === 0) {return [];}
 
   // Sort by monthly loss — biggest impact first
   matchedPages.sort((a, b) => b.monthlyLoss - a.monthlyLoss);
@@ -183,6 +183,6 @@ function _shortPath(url) {
 }
 
 function _truncate(str, max) {
-  if (!str) return '';
+  if (!str) {return '';}
   return str.length > max ? str.slice(0, max - 1) + '…' : str;
 }

@@ -28,7 +28,7 @@
  * @returns {string} Human-readable tooltip text
  */
 export function generateTooltip(metric, pk, siteProfile = {}) {
-  if (!pk) return '';
+  if (!pk) {return '';}
   switch (metric) {
     case 'clicks': return _clicksTooltip(pk, siteProfile);
     case 'impressions': return _impressionsTooltip(pk, siteProfile);

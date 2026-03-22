@@ -9,7 +9,7 @@ import { escHtml } from './section-renderers.mjs';
  * Render computed insights as HTML cards with per-page progress tracking.
  */
 export function renderComputedInsights(insights, recStatusMap) {
-  if (!insights?.length) return '';
+  if (!insights?.length) {return '';}
 
   return insights.map(insight => {
     const status = recStatusMap.get(insight.id);
@@ -41,9 +41,9 @@ export function renderComputedInsights(insights, recStatusMap) {
       for (let i = 0; i < pageCount; i++) {
         const subId = `${insight.id}::page-${i}`;
         const subStatus = recStatusMap.get(subId)?.status || 'generated';
-        if (subStatus === 'completed') doneCount++;
-        else if (subStatus === 'acted') inProgressCount++;
-        else if (subStatus === 'dismissed') dismissedCount++;
+        if (subStatus === 'completed') {doneCount++;}
+        else if (subStatus === 'acted') {inProgressCount++;}
+        else if (subStatus === 'dismissed') {dismissedCount++;}
       }
       const remaining = pageCount - doneCount - dismissedCount;
       const allDone = doneCount === pageCount;
@@ -125,7 +125,7 @@ function renderInsightLifecycleBar(insightId, effectiveStatus, status) {
  * Each card is collapsible with independent lifecycle tracking.
  */
 export function renderPageDetailCards(pageDetails, insightId, recStatusMap) {
-  if (!pageDetails || pageDetails.length === 0) return '';
+  if (!pageDetails || pageDetails.length === 0) {return '';}
   insightId = insightId || 'insight';
   recStatusMap = recStatusMap || new Map();
 
@@ -256,7 +256,7 @@ function renderKeywordsSection(pd) {
 }
 
 function renderBeforeAfterTitle(pd) {
-  if (!pd.currentTitle && !pd.suggestedTitle) return '';
+  if (!pd.currentTitle && !pd.suggestedTitle) {return '';}
   return `
     <div class="before-after">
       ${pd.currentTitle ? `
@@ -283,7 +283,7 @@ function renderBeforeAfterTitle(pd) {
 }
 
 function renderBeforeAfterDescription(pd) {
-  if (!pd.currentDescription && !pd.suggestedDescription) return '';
+  if (!pd.currentDescription && !pd.suggestedDescription) {return '';}
   return `
     <div class="before-after" style="margin-top:0.5rem">
       ${pd.currentDescription ? `
@@ -343,7 +343,7 @@ function renderPageLifecycleBar(subId, subStatus, subStatusData) {
  * Render AI-generated recommendations as HTML cards.
  */
 export function renderAIRecommendations(recommendations, recStatusMap) {
-  if (!recommendations?.length) return '';
+  if (!recommendations?.length) {return '';}
 
   return recommendations.map(rec => {
     const status = recStatusMap.get(rec.id);

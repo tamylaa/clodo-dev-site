@@ -49,7 +49,7 @@ export function buildNavLinks({ workerUrl = '', activePath = '', authenticated =
 
   return order.map(key => {
     const item = NAV_ITEMS[key];
-    if (!item) return '';
+    if (!item) {return '';}
 
     const href = authenticated ? item.path : (item.publicPath || item.path);
     const fullHref = workerUrl + href;

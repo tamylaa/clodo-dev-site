@@ -30,7 +30,7 @@ export function rankPriorities(insights, aiRecs, recStatusMap, siteMetrics = {})
   for (const insight of insights) {
     const status = recStatusMap.get(insight.id)?.status || 'generated';
     // Skip completed/dismissed insights (they appear separately in progress UI)
-    if (status === 'completed' || status === 'dismissed') continue;
+    if (status === 'completed' || status === 'dismissed') {continue;}
 
     // Extract components for unified scoring
     const rawClicks = extractEstimatedClicks(insight);
@@ -75,7 +75,7 @@ export function rankPriorities(insights, aiRecs, recStatusMap, siteMetrics = {})
   for (const rec of aiRecs) {
     const status = recStatusMap.get(rec.id)?.status || 'generated';
     // Skip completed/dismissed
-    if (status === 'completed' || status === 'dismissed') continue;
+    if (status === 'completed' || status === 'dismissed') {continue;}
 
     // Extract components for unified scoring
     const rawClicks = extractEstimatedClicks(rec);
@@ -140,7 +140,7 @@ export function rankPriorities(insights, aiRecs, recStatusMap, siteMetrics = {})
 export function estimateInsightImpact(insight) {
   // Try to extract projected clicks from page details
   const totalProjected = (insight.pageDetails || []).reduce((s, pd) => s + (pd.projectedClicks || 0), 0);
-  if (totalProjected > 0) return Math.min(4, totalProjected / 100);
+  if (totalProjected > 0) {return Math.min(4, totalProjected / 100);}
 
   // Estimate from severity + page count
   const s = { critical: 3.5, high: 3, medium: 2, low: 1 }[insight.severity] || 2;
@@ -156,11 +156,11 @@ export function estimateInsightImpact(insight) {
  */
 export function estimateInsightEffort(insight) {
   const details = insight.pageDetails || [];
-  if (details.length === 0) return 'low';
+  if (details.length === 0) {return 'low';}
   const firstEffort = details[0]?.effort;
-  if (firstEffort) return firstEffort;
-  if (details.length <= 3) return 'low';
-  if (details.length <= 8) return 'medium';
+  if (firstEffort) {return firstEffort;}
+  if (details.length <= 3) {return 'low';}
+  if (details.length <= 8) {return 'medium';}
   return 'high';
 }
 
@@ -173,12 +173,12 @@ export function estimateInsightEffort(insight) {
  */
 export function estimateEffortTime(insight) {
   const details = insight.pageDetails || [];
-  if (details.length === 0) return '~15 min';
+  if (details.length === 0) {return '~15 min';}
   const firstTime = details[0]?.effortTime;
-  if (!firstTime) return '~15 min per page';
+  if (!firstTime) {return '~15 min per page';}
   const perPage = parseInt(firstTime) || 15;
   const totalMin = perPage * details.length;
-  if (totalMin <= 60) return `~${totalMin} min`;
+  if (totalMin <= 60) {return `~${totalMin} min`;}
   const hours = Math.round(totalMin / 60 * 10) / 10;
   return `~${hours} hrs`;
 }
@@ -276,7 +276,7 @@ function calculateConfidenceScore(item, status) {
  * @param {Array} scoredItems - Array of scored priority items, sorted by score descending
  */
 function assignPriorityLabelsByPercentiles(scoredItems) {
-  if (scoredItems.length === 0) return;
+  if (scoredItems.length === 0) {return;}
 
   const total = scoredItems.length;
   const criticalCount = Math.ceil(total * 0.1); // Top 10%

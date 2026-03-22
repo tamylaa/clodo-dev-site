@@ -139,7 +139,7 @@ export function classifyIntent(query) {
   let businessValue = businessValueMap[intent];
 
   // Adjust business value by confidence
-  if (confidence < 0.5) businessValue = Math.max(2, businessValue - 2);
+  if (confidence < 0.5) {businessValue = Math.max(2, businessValue - 2);}
 
   // ── Recommended content type ──────────────────────────────────────
   const contentTypeMap = {
@@ -231,17 +231,17 @@ function detectIntentMismatches(qpMap, intentMap, contentAudit) {
   const auditPages = {};
   if (contentAudit?.pages) {
     for (const p of contentAudit.pages) {
-      if (p.url) auditPages[p.url] = p;
+      if (p.url) {auditPages[p.url] = p;}
     }
   }
 
   for (const row of qpMap) {
     const intent = intentMap[row.query];
-    if (!intent || intent.confidence < 0.6) continue;
+    if (!intent || intent.confidence < 0.6) {continue;}
 
     const pageUrl = row.page;
     const pageAudit = auditPages[pageUrl] || auditPages[pageUrl?.replace(/\/$/, '')] || null;
-    if (!pageAudit?.elements) continue;
+    if (!pageAudit?.elements) {continue;}
 
     const el = pageAudit.elements;
     const wordCount = el.wordCount || 0;
@@ -301,7 +301,7 @@ function detectIntentMismatches(qpMap, intentMap, contentAudit) {
  */
 function buildIntentSummary(distribution, highValueQueries, intentMismatches) {
   const total = Object.values(distribution).reduce((s, v) => s + v, 0);
-  if (total === 0) return '';
+  if (total === 0) {return '';}
 
   const parts = [];
   parts.push(`Query intent distribution: ${total} queries classified`);

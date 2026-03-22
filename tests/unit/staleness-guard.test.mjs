@@ -147,6 +147,27 @@ beforeEach(async () => {
     getEmailPreferences: vi.fn(async () => ({})),
   }));
 
+  // Mock discovery + enrichment (avoid real HTTP calls during tests)
+  vi.doMock('../../src/outbound/prospect-discovery.mjs', () => ({
+    runDiscovery: vi.fn(async () => ({
+      batchId: 'disc-mock',
+      totalFound: 0,
+      totalStored: 0,
+      totalDuplicates: 0,
+      totalErrors: 0,
+      durationMs: 1,
+      sources: {},
+    })),
+  }));
+  vi.doMock('../../src/outbound/prospect-enrichment.mjs', () => ({
+    enrichBatch: vi.fn(async () => ({
+      enriched: 0,
+      total: 0,
+      emailsFound: 0,
+      qualified: 0,
+    })),
+  }));
+
   const mod = await import('../../src/workers/index-notification.mjs');
   scheduled = mod.scheduled;
 });
@@ -175,7 +196,7 @@ function makeEnv(kvOverrides = {}) {
     },
     R2_ANALYTICS: {
       get: vi.fn(async () => null),
-      put: vi.fn(async () => {}),
+      put: vi.fn(async () => { }),
       list: vi.fn(async () => ({ objects: [], truncated: false })),
     },
   };

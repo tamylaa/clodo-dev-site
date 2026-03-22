@@ -19,8 +19,10 @@ import {
   OUTBOUND_EVENTS,
   WARMUP_SCHEDULE,
   COMPLIANCE,
+  FOUNDATION_PLATFORMS,
   getWarmupLimit,
   isPersonalEmail,
+  getRelevantPlatforms,
 } from '../../src/config/outbound-constants.mjs';
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -172,6 +174,7 @@ describe('OUTBOUND_EVENTS', () => {
     expect(OUTBOUND_EVENTS.EMAIL_CLICKED).toBe('outbound.email_clicked');
     expect(OUTBOUND_EVENTS.EMAIL_REPLIED).toBe('outbound.email_replied');
     expect(OUTBOUND_EVENTS.EMAIL_BOUNCED).toBe('outbound.email_bounced');
+    expect(OUTBOUND_EVENTS.EMAIL_COMPLAINED).toBe('outbound.email_complained');
     expect(OUTBOUND_EVENTS.UNSUBSCRIBED).toBe('outbound.unsubscribed');
   });
 });
@@ -367,5 +370,144 @@ describe('SEO_RELEVANT_TECH', () => {
     for (const tech of SEO_RELEVANT_TECH) {
       expect(tech).toBe(tech.toLowerCase());
     }
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+// FOUNDATION_PLATFORMS
+// ═══════════════════════════════════════════════════════════════════════
+
+describe('FOUNDATION_PLATFORMS', () => {
+  it('is frozen', () => {
+    expect(Object.isFrozen(FOUNDATION_PLATFORMS)).toBe(true);
+  });
+
+  it('has at least 20 platforms', () => {
+    expect(FOUNDATION_PLATFORMS.length).toBeGreaterThanOrEqual(20);
+  });
+
+  it('every platform has required fields', () => {
+    for (const p of FOUNDATION_PLATFORMS) {
+      expect(typeof p.name).toBe('string');
+      expect(p.name.length).toBeGreaterThan(0);
+      expect(typeof p.url).toBe('string');
+      expect(p.url).toMatch(/^https:\/\//);
+      expect(typeof p.da).toBe('number');
+      expect(p.da).toBeGreaterThanOrEqual(50);
+      expect(p.da).toBeLessThanOrEqual(100);
+      expect(['developer', 'startup', 'content', 'design', 'directory', 'social']).toContain(p.category);
+      expect(['dofollow', 'nofollow', 'profile']).toContain(p.linkType);
+      expect(['low', 'medium', 'high']).toContain(p.effort);
+      expect(Array.isArray(p.tags)).toBe(true);
+      expect(p.tags.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('all tags are lowercase strings', () => {
+    for (const p of FOUNDATION_PLATFORMS) {
+      for (const tag of p.tags) {
+        expect(typeof tag).toBe('string');
+        expect(tag).toBe(tag.toLowerCase());
+      }
+    }
+  });
+
+  it('names are unique', () => {
+    const names = FOUNDATION_PLATFORMS.map(p => p.name);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it('includes key platforms', () => {
+    const names = FOUNDATION_PLATFORMS.map(p => p.name);
+    expect(names).toContain('GitHub');
+    expect(names).toContain('Crunchbase');
+    expect(names).toContain('Product Hunt');
+    expect(names).toContain('Medium');
+    expect(names).toContain('LinkedIn');
+  });
+
+  it('covers all categories', () => {
+    const categories = new Set(FOUNDATION_PLATFORMS.map(p => p.category));
+    expect(categories).toContain('developer');
+    expect(categories).toContain('startup');
+    expect(categories).toContain('content');
+    expect(categories).toContain('design');
+    expect(categories).toContain('directory');
+    expect(categories).toContain('social');
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+// getRelevantPlatforms
+// ═══════════════════════════════════════════════════════════════════════
+
+describe('getRelevantPlatforms', () => {
+  it('returns array of platforms', () => {
+    const result = getRelevantPlatforms({ techStack: ['Next.js'], primaryTopic: 'SaaS' });
+    expect(Array.isArray(result)).toBe(true);
+    expect(result.length).toBeGreaterThan(0);
+  });
+
+  it('respects limit parameter', () => {
+    const result = getRelevantPlatforms({ techStack: ['Next.js'], primaryTopic: 'SaaS' }, 3);
+    expect(result.length).toBeLessThanOrEqual(3);
+  });
+
+  it('defaults to 8 results maximum', () => {
+    const result = getRelevantPlatforms({ techStack: ['SaaS', 'tech', 'dev'], primaryTopic: 'tech' });
+    expect(result.length).toBeLessThanOrEqual(8);
+  });
+
+  it('matches developer tech stacks to developer platforms', () => {
+    const result = getRelevantPlatforms({ techStack: ['React', 'Node.js'], primaryTopic: 'developer tools' });
+    const names = result.map(p => p.name);
+    expect(names).toContain('GitHub');
+  });
+
+  it('matches SaaS prospects to startup/directory platforms', () => {
+    const result = getRelevantPlatforms({ techStack: ['Next.js'], primaryTopic: 'SaaS' }, 20);
+    const names = result.map(p => p.name);
+    expect(names).toContain('Product Hunt');
+    expect(names).toContain('Crunchbase');
+  });
+
+  it('matches design prospects to design platforms', () => {
+    const result = getRelevantPlatforms({ techStack: ['Figma'], primaryTopic: 'design agency' }, 20);
+    const names = result.map(p => p.name);
+    expect(names).toContain('Dribbble');
+    expect(names).toContain('Behance');
+  });
+
+  it('returns sorted by DA descending', () => {
+    const result = getRelevantPlatforms({ techStack: ['SaaS'], primaryTopic: 'tech' });
+    for (let i = 1; i < result.length; i++) {
+      expect(result[i].da).toBeLessThanOrEqual(result[i - 1].da);
+    }
+  });
+
+  it('returns top platforms by DA when no signals match', () => {
+    const result = getRelevantPlatforms({});
+    expect(result.length).toBeGreaterThan(0);
+    // Should still return something (fallback)
+    for (let i = 1; i < result.length; i++) {
+      expect(result[i].da).toBeLessThanOrEqual(result[i - 1].da);
+    }
+  });
+
+  it('handles empty techStack gracefully', () => {
+    const result = getRelevantPlatforms({ techStack: [], primaryTopic: '' });
+    expect(Array.isArray(result)).toBe(true);
+  });
+
+  it('handles undefined input', () => {
+    const result = getRelevantPlatforms();
+    expect(Array.isArray(result)).toBe(true);
+    expect(result.length).toBeGreaterThan(0);
+  });
+
+  it('matches marketing/SEO prospects', () => {
+    const result = getRelevantPlatforms({ techStack: [], primaryTopic: 'SEO agency' }, 20);
+    const names = result.map(p => p.name);
+    expect(names).toContain('Quora');
   });
 });

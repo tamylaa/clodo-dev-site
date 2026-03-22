@@ -165,6 +165,97 @@ export async function handleAdminOutboundEnrich(c) {
   return c.json({ ok: true, ...result });
 }
 
+/**
+ * POST /admin/outbound/emit — Bulk re-emit events for qualified prospects.
+ * Use when prospects were qualified before event emission was wired up.
+ * Body: { batchSize?: number, dryRun?: boolean }
+ */
+export async function handleAdminOutboundEmit(c) {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — admin access required', 403, c.req.raw);
+  }
+
+  const { PLATFORM_EVENTS, emitPlatformEvent } = await import('../platform/event-bus.mjs');
+  const body = await c.req.json().catch(() => ({}));
+  const batchSize = Math.min(body.batchSize || 20, 100);
+  const dryRun = body.dryRun === true;
+
+  // Get qualified prospects with email that haven't had events emitted yet.
+  // Use a KV flag to track which have been emitted.
+  const rows = await c.env.DB.prepare(
+    `SELECT id, domain, company_name, contact_email, contact_name, source, score,
+            raw_data, tech_stack, description
+     FROM lead_sources
+     WHERE status = 'qualified' AND contact_email IS NOT NULL
+     ORDER BY score DESC
+     LIMIT ?`
+  ).bind(batchSize).all();
+
+  const prospects = rows?.results || [];
+  const results = { total: prospects.length, emitted: 0, forwarded: 0, skipped: 0, errors: 0, dryRun, prospects: [] };
+
+  for (const p of prospects) {
+    // Check if already emitted via KV flag
+    const emitKey = `emit:outbound:${p.id}`;
+    const already = await c.env.KV_ANALYTICS?.get(emitKey).catch(() => null);
+    if (already) {
+      results.skipped++;
+      results.prospects.push({ id: p.id, domain: p.domain, status: 'skipped' });
+      continue;
+    }
+
+    if (dryRun) {
+      results.emitted++;
+      results.prospects.push({ id: p.id, domain: p.domain, email: p.contact_email, score: p.score, status: 'would-emit' });
+      continue;
+    }
+
+    let rawParsed = {};
+    try { rawParsed = p.raw_data ? JSON.parse(p.raw_data) : {}; } catch { /* ignore */ }
+    let techParsed = [];
+    try { techParsed = p.tech_stack ? JSON.parse(p.tech_stack) : []; } catch { /* ignore */ }
+
+    try {
+      const eventResult = await emitPlatformEvent(c.env, PLATFORM_EVENTS.OUTBOUND_PROSPECT_ENRICHED, {
+        domain: p.domain,
+        companyName: p.company_name,
+        contactEmail: p.contact_email,
+        contactName: p.contact_name,
+        source: p.source,
+        score: p.score,
+        auditScore: rawParsed.auditScore || null,
+        auditGrade: rawParsed.auditGrade || null,
+        issueCount: rawParsed.issueCount || 0,
+        passCount: rawParsed.passCount || 0,
+        techStack: Array.isArray(techParsed) ? techParsed : [],
+        primaryTopic: rawParsed.primaryTopic || null,
+        angles: rawParsed.angles || [],
+        wordCount: rawParsed.wordCount || null,
+        reportUrl: null,
+        batchId: `backfill-${Date.now()}`,
+      }, {
+        email: p.contact_email,
+        node: 'visibility-analytics',
+      }, {
+        kvPersist: false, // Skip KV journal/stream/profile to conserve KV writes (free tier: 1,000/day)
+      });
+
+      results.emitted++;
+      if (eventResult?.forwarded) { results.forwarded++; }
+      results.prospects.push({ id: p.id, domain: p.domain, email: p.contact_email, score: p.score, forwarded: eventResult?.forwarded });
+
+      // Mark as emitted so we don't re-emit on next call
+      await c.env.KV_ANALYTICS?.put(emitKey, new Date().toISOString(), { expirationTtl: 30 * 86400 }).catch(() => { });
+    } catch (err) {
+      results.errors++;
+      results.prospects.push({ id: p.id, domain: p.domain, error: err?.message });
+    }
+  }
+
+  console.log(`[Emit] Backfill: emitted=${results.emitted}, forwarded=${results.forwarded}, skipped=${results.skipped}, errors=${results.errors}`);
+  return c.json({ ok: true, ...results });
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // HTML Renderer
 // ═══════════════════════════════════════════════════════════════════════════
@@ -184,11 +275,11 @@ function _card(label, value, color) {
 }
 
 function _timeAgo(isoStr) {
-  if (!isoStr) return 'never';
+  if (!isoStr) { return 'never'; }
   const ms = Date.now() - new Date(isoStr).getTime();
-  if (ms < 60_000) return 'just now';
-  if (ms < 3_600_000) return Math.floor(ms / 60_000) + 'm ago';
-  if (ms < 86_400_000) return Math.floor(ms / 3_600_000) + 'h ago';
+  if (ms < 60_000) { return 'just now'; }
+  if (ms < 3_600_000) { return Math.floor(ms / 60_000) + 'm ago'; }
+  if (ms < 86_400_000) { return Math.floor(ms / 3_600_000) + 'h ago'; }
   return Math.floor(ms / 86_400_000) + 'd ago';
 }
 

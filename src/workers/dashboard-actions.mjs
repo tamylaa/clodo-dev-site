@@ -34,7 +34,7 @@ export async function handleDashboardActions(request, env, ctx) {
     new URL(PLATFORM_DEFAULTS.appUrlFallback).hostname,
     'localhost',
   ];
-  const hasOrigin = !!request.headers.get('Origin');
+  const hasOrigin = Boolean(request.headers.get('Origin'));
   const isServiceBinding = !publicHosts.includes(url.hostname) && !hasOrigin;
 
   const origin = request.headers.get('Origin') || '';
@@ -96,9 +96,9 @@ export async function handleDashboardActions(request, env, ctx) {
         const progressKey = `page-progress:${parentId}`;
         const existing = await env.KV_HISTORY.get(progressKey, 'json') || { pages: {} };
         // Merge: body can contain { currentPageIndex, stepStates, pages }
-        if (body.currentPageIndex != null) existing.currentPageIndex = body.currentPageIndex;
-        if (body.stepStates) existing.stepStates = body.stepStates;
-        if (body.pages) Object.assign(existing.pages || {}, body.pages);
+        if (body.currentPageIndex != null) {existing.currentPageIndex = body.currentPageIndex;}
+        if (body.stepStates) {existing.stepStates = body.stepStates;}
+        if (body.pages) {Object.assign(existing.pages || {}, body.pages);}
         existing.lastUpdated = new Date().toISOString();
         existing.priorityId = parentId;
         await env.KV_HISTORY.put(progressKey, JSON.stringify(existing), { expirationTtl: TTL.PROGRESS_HISTORY });
@@ -153,7 +153,7 @@ export async function handleDashboardActions(request, env, ctx) {
         }
         // Merge completion records (enriched schema)
         if (body.completionRecords && Array.isArray(body.completionRecords)) {
-          if (!existing.completionRecords) existing.completionRecords = [];
+          if (!existing.completionRecords) {existing.completionRecords = [];}
           const existingIds = new Set(existing.completionRecords.map(r => r.taskId));
           for (const rec of body.completionRecords) {
             if (rec.taskId && !existingIds.has(rec.taskId)) {
@@ -435,7 +435,7 @@ export async function handleDashboardActions(request, env, ctx) {
         const statusCounts = { generated: 0, viewed: 0, acted: 0, completed: 0, dismissed: 0, expired: 0 };
         for (const rec of allRecs) {
           const s = rec.status || 'generated';
-          if (statusCounts[s] !== undefined) statusCounts[s]++;
+          if (statusCounts[s] !== undefined) {statusCounts[s]++;}
         }
 
         return new Response(JSON.stringify({
@@ -481,7 +481,7 @@ export async function handleDashboardActions(request, env, ctx) {
         // Ensure we have at least something
         if (urls.length === 0) {
           let siteUrl = env.SITE_URL || '';
-          if (siteUrl.startsWith('sc-domain:')) siteUrl = 'https://' + siteUrl.replace('sc-domain:', '');
+          if (siteUrl.startsWith('sc-domain:')) {siteUrl = 'https://' + siteUrl.replace('sc-domain:', '');}
           if (!siteUrl) {
             return Response.json({ error: 'No URLs available and SITE_URL not configured' }, { status: 400 });
           }
@@ -584,7 +584,7 @@ export async function handleDashboardActions(request, env, ctx) {
 
           if (pageUrls.length === 0) {
             const siteUrl = env.SITE_URL || '';
-            if (siteUrl) pageUrls = [siteUrl];
+            if (siteUrl) {pageUrls = [siteUrl];}
           }
         }
 
@@ -644,7 +644,7 @@ export async function handleDashboardActions(request, env, ctx) {
         await recordPipelineRun(env.KV_ANALYTICS, {
           source: 'dashboard', workflow: 'quick-analysis',
           durationMs: Date.now() - taStart, success: true,
-          details: { hasData: !!result.consolidate, hasRecommendations: !!result.analyze, dataProof: taProof },
+          details: { hasData: Boolean(result.consolidate), hasRecommendations: Boolean(result.analyze), dataProof: taProof },
         });
 
         // Auto-crawl content if no content audit exists yet (runs in background, non-blocking)
@@ -659,7 +659,7 @@ export async function handleDashboardActions(request, env, ctx) {
             const consolidatedData = await env.KV_ANALYTICS.get('latest-consolidated', 'json');
             const gscPages = consolidatedData?.gsc?.pages || consolidatedData?.gscData?.pages || consolidatedData?.pages || [];
             let pageUrls = [...new Set(gscPages.map(p => p.page || p.url).filter(Boolean))];
-            if (pageUrls.length === 0 && env.SITE_URL) pageUrls = [env.SITE_URL];
+            if (pageUrls.length === 0 && env.SITE_URL) {pageUrls = [env.SITE_URL];}
 
             if (pageUrls.length > 0) {
               console.log(`[TriggerAnalysis] Auto-crawling ${Math.min(pageUrls.length, 15)} pages for content audit`);
@@ -678,8 +678,8 @@ export async function handleDashboardActions(request, env, ctx) {
         return new Response(JSON.stringify({
           success: true,
           message: 'Analysis cycle completed.' + (contentAuditRan ? ' Content audit also refreshed.' : '') + ' Dashboard will show updated data on next refresh.',
-          hasData: !!result.consolidate,
-          hasRecommendations: !!result.analyze,
+          hasData: Boolean(result.consolidate),
+          hasRecommendations: Boolean(result.analyze),
           contentAuditRan,
           timestamp: new Date().toISOString()
         }), { headers: { 'Content-Type': 'application/json' } });
@@ -736,7 +736,7 @@ export async function handleDashboardActions(request, env, ctx) {
                 await recordPipelineRun(env.KV_ANALYTICS, {
                   source: 'dashboard', workflow: 'analysis-only',
                   durationMs: Date.now() - bgStart, success: true,
-                  details: { phase: 'background', hasRecommendations: !!r.analyze, dataProof: bgProof },
+                  details: { phase: 'background', hasRecommendations: Boolean(r.analyze), dataProof: bgProof },
                 });
               })
               .catch(async (err) => {
@@ -786,7 +786,7 @@ export async function handleDashboardActions(request, env, ctx) {
           let cursor;
           do {
             const listOpts = { prefix, limit: 1000 };
-            if (cursor) listOpts.cursor = cursor;
+            if (cursor) {listOpts.cursor = cursor;}
             const list = await kvNamespace.list(listOpts);
             for (const key of list.keys) {
               await kvNamespace.delete(key.name);
@@ -794,7 +794,7 @@ export async function handleDashboardActions(request, env, ctx) {
             }
             cursor = list.list_complete === false ? list.cursor : null;
           } while (cursor);
-          if (count > 0) console.log(`[Reset] Deleted ${count} keys with prefix "${prefix}" from ${namespaceName}`);
+          if (count > 0) {console.log(`[Reset] Deleted ${count} keys with prefix "${prefix}" from ${namespaceName}`);}
           return count;
         }
 
@@ -804,7 +804,7 @@ export async function handleDashboardActions(request, env, ctx) {
           for (const key of keys) {
             try { await kvNamespace.delete(key); count++; } catch { /* key may not exist */ }
           }
-          if (count > 0) console.log(`[Reset] Deleted ${count} named keys from ${namespaceName}`);
+          if (count > 0) {console.log(`[Reset] Deleted ${count} named keys from ${namespaceName}`);}
           return count;
         }
 
@@ -862,7 +862,7 @@ export async function handleDashboardActions(request, env, ctx) {
             let cursor;
             do {
               const listOpts = { limit: 1000 };
-              if (cursor) listOpts.cursor = cursor;
+              if (cursor) {listOpts.cursor = cursor;}
               const listed = await env.R2_ANALYTICS.list(listOpts);
               for (const obj of listed.objects || []) {
                 await env.R2_ANALYTICS.delete(obj.key);
@@ -939,7 +939,7 @@ export async function handleDashboardActions(request, env, ctx) {
         // POST /dashboard/ai-intent — keyword intent classification
         if (path === '/dashboard/ai-intent') {
           const keywords = (gsc.queries || gsc.keywords || []).slice(0, 100).map(q => q.query || q.keyword).filter(Boolean);
-          if (!keywords.length) return jsonResp({ success: false, error: 'No keywords available. Run "Pull Fresh Data" first.' }, 400);
+          if (!keywords.length) {return jsonResp({ success: false, error: 'No keywords available. Run "Pull Fresh Data" first.' }, 400);}
           const result = await client.classifyIntents(keywords, { siteUrl: env.SITE_URL || '' });
           return jsonResp({ success: true, ...result });
         }
@@ -947,7 +947,7 @@ export async function handleDashboardActions(request, env, ctx) {
         // POST /dashboard/ai-anomaly — anomaly diagnosis
         if (path === '/dashboard/ai-anomaly') {
           const anomalies = consolidatedData.anomalies || consolidatedData.anomalyResults?.anomalies || [];
-          if (!anomalies.length) return jsonResp({ success: false, error: 'No anomalies detected. Your metrics look stable!' }, 400);
+          if (!anomalies.length) {return jsonResp({ success: false, error: 'No anomalies detected. Your metrics look stable!' }, 400);}
           const result = await client.diagnoseAnomalies(anomalies, consolidatedData);
           return jsonResp({ success: true, ...result });
         }
@@ -958,7 +958,7 @@ export async function handleDashboardActions(request, env, ctx) {
             query: q.query || q.keyword, clicks: q.clicks || 0,
             impressions: q.impressions || 0, ctr: q.ctr || 0, position: q.position || 0
           })).filter(k => k.query);
-          if (keywords.length < 5) return jsonResp({ success: false, error: 'Need at least 5 keywords. Run analytics first.' }, 400);
+          if (keywords.length < 5) {return jsonResp({ success: false, error: 'Need at least 5 keywords. Run analytics first.' }, 400);}
           const result = await client.clusterKeywords(keywords);
           return jsonResp({ success: true, ...result });
         }
@@ -966,7 +966,7 @@ export async function handleDashboardActions(request, env, ctx) {
         // POST /dashboard/ai-chat — conversational AI
         if (path === '/dashboard/ai-chat') {
           const body = await request.json().catch(() => ({}));
-          if (!body.message) return jsonResp({ success: false, error: 'Message is required.' }, 400);
+          if (!body.message) {return jsonResp({ success: false, error: 'Message is required.' }, 400);}
           const aiResult = await env.KV_ANALYTICS.get('latest-ai-result', 'json') || {};
           const analyticsContext = {
             summary: consolidatedData.summary || {},
@@ -991,7 +991,7 @@ export async function handleDashboardActions(request, env, ctx) {
             h1: p.h1 || p.seo?.h1 || '',
             targetKeywords: (gsc.queries || []).filter(q => (q.page || q.url) === p.url).slice(0, 5).map(q => q.query || q.keyword)
           }));
-          if (!pages.length) return jsonResp({ success: false, error: 'No content audit data. Click "Scan My Pages" first.' }, 400);
+          if (!pages.length) {return jsonResp({ success: false, error: 'No content audit data. Click "Scan My Pages" first.' }, 400);}
           const result = await client.rewriteContent(pages, { siteUrl: env.SITE_URL || '' });
           return jsonResp({ success: true, ...result });
         }
@@ -1004,7 +1004,7 @@ export async function handleDashboardActions(request, env, ctx) {
             category: r.category || '', priority: r.priority || r.severity || 'medium',
             actions: r.actions || r.steps || []
           }));
-          if (!recs.length) return jsonResp({ success: false, error: 'No recommendations to refine. Run analytics first.' }, 400);
+          if (!recs.length) {return jsonResp({ success: false, error: 'No recommendations to refine. Run analytics first.' }, 400);}
           const result = await client.refineRecommendations(recs, { summary: consolidatedData.summary || {} });
           return jsonResp({ success: true, ...result });
         }
@@ -1029,7 +1029,7 @@ export async function handleDashboardActions(request, env, ctx) {
             }
           }
 
-          if (timeSeries.length < 7) return jsonResp({ success: false, error: 'Need 7+ days of data for forecasting.' }, 400);
+          if (timeSeries.length < 7) {return jsonResp({ success: false, error: 'Need 7+ days of data for forecasting.' }, 400);}
           const result = await client.generateForecast(timeSeries, {
             forecastDays: 14,
             siteUrl: env.SITE_URL || ''

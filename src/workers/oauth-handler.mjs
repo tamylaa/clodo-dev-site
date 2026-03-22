@@ -23,7 +23,7 @@ import { checkRateLimit } from './middleware.mjs';
 
 // ── Helpers: extract structured recs from AI text (mirrors admin-enrichment) ─
 function _extractRecommendations(text) {
-  if (!text) return [];
+  if (!text) {return [];}
   const recs = [];
   for (const line of text.split('\n')) {
     const trimmed = line.trim();
@@ -46,7 +46,7 @@ function _extractRecommendations(text) {
 }
 
 function _extractHeadline(text) {
-  if (!text) return null;
+  if (!text) {return null;}
   const first = text.split('\n').filter(l => l.trim())[0];
   return first?.replace(/^[#*\-\s]+/, '').replace(/\*+$/, '').trim().slice(0, 200) || null;
 }
@@ -477,7 +477,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
           ctx.waitUntil((async () => {
             try {
               const { logPlatformApiUsage, isWithinPlatformBudget } = await import('../database/platform-api-tracker.mjs');
-              if (!env.DB || !(await isWithinPlatformBudget(env.DB, email))) return;
+              if (!env.DB || !(await isWithinPlatformBudget(env.DB, email))) {return;}
 
               const userKvPrefix = `user:${email}`;
 
@@ -492,7 +492,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
                   for (const delay of delays) {
                     await new Promise(r => setTimeout(r, delay));
                     cached = await env.KV_ANALYTICS.get(`${userKvPrefix}:latest-consolidated`, 'json');
-                    if (cached?.data) break;
+                    if (cached?.data) {break;}
                   }
                   if (cached?.data) {
                     const summary = cached.data.summary || cached.data.gscSummary || {};
@@ -584,9 +584,9 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
 
     if (preferJson) {
       const jsonResp = jsonSuccess(response.json);
-      if (cookieHeader) jsonResp.headers.append('Set-Cookie', cookieHeader);
-      if (rememberCookieHeader) jsonResp.headers.append('Set-Cookie', rememberCookieHeader);
-      if (shareAttributionClearCookie) jsonResp.headers.append('Set-Cookie', shareAttributionClearCookie);
+      if (cookieHeader) {jsonResp.headers.append('Set-Cookie', cookieHeader);}
+      if (rememberCookieHeader) {jsonResp.headers.append('Set-Cookie', rememberCookieHeader);}
+      if (shareAttributionClearCookie) {jsonResp.headers.append('Set-Cookie', shareAttributionClearCookie);}
       return jsonResp;
     }
 
@@ -594,9 +594,9 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
       status: response.status,
       headers: { 'Content-Type': 'text/html; charset=utf-8' }
     });
-    if (cookieHeader) htmlResp.headers.append('Set-Cookie', cookieHeader);
-    if (rememberCookieHeader) htmlResp.headers.append('Set-Cookie', rememberCookieHeader);
-    if (shareAttributionClearCookie) htmlResp.headers.append('Set-Cookie', shareAttributionClearCookie);
+    if (cookieHeader) {htmlResp.headers.append('Set-Cookie', cookieHeader);}
+    if (rememberCookieHeader) {htmlResp.headers.append('Set-Cookie', rememberCookieHeader);}
+    if (shareAttributionClearCookie) {htmlResp.headers.append('Set-Cookie', shareAttributionClearCookie);}
     return htmlResp;
   } catch (error) {
     console.error('[OAuth] Callback error:', error.message);
@@ -700,7 +700,7 @@ async function handleOAuthDisconnect(request, env, tenant) {
 
     const resp = jsonSuccess({ success: true, ...result });
     // Clear both session AND remember cookie on full disconnect
-    if (clearCookieHeader) resp.headers.append('Set-Cookie', clearCookieHeader);
+    if (clearCookieHeader) {resp.headers.append('Set-Cookie', clearCookieHeader);}
     resp.headers.append('Set-Cookie', clearRememberCookie());
     return resp;
   } catch (error) {
@@ -990,7 +990,7 @@ async function handleApiKeyConnect(request, env, tenant) {
     let userSettings = {};
     try {
       const raw = await env.KV_ANALYTICS.get(settingsKey, 'json');
-      if (raw) userSettings = raw;
+      if (raw) {userSettings = raw;}
     } catch { /* fresh settings */ }
 
     // Merge new credentials
@@ -1014,7 +1014,7 @@ async function handleApiKeyConnect(request, env, tenant) {
     } catch { /* non-critical */ }
 
     const responseHeaders = { 'Content-Type': 'application/json' };
-    if (cookieHeader) responseHeaders['Set-Cookie'] = cookieHeader;
+    if (cookieHeader) {responseHeaders['Set-Cookie'] = cookieHeader;}
 
     return new Response(JSON.stringify({
       success: true,

@@ -49,15 +49,15 @@ export function detectEmdRisk(consolidatedData, options = {}) {
   const siteUrl = options.siteUrl || consolidatedData?.siteUrl || '';
   const contentAudit = options.contentAudit;
 
-  if (!siteUrl || !contentAudit?.pages?.length) return [];
+  if (!siteUrl || !contentAudit?.pages?.length) {return [];}
 
   // ── 1. Extract domain keywords ────────────────────────────────────
   const domainTokens = _extractDomainTokens(siteUrl);
-  if (domainTokens.length === 0) return [];
+  if (domainTokens.length === 0) {return [];}
 
   // ── 2. Scan pages for over-optimization pattern ───────────────────
   const scannedPages = contentAudit.pages.filter(p => p.elements && !p.error);
-  if (scannedPages.length < MIN_PAGES_SCANNED) return [];
+  if (scannedPages.length < MIN_PAGES_SCANNED) {return [];}
 
   const flaggedPages = [];
 
@@ -86,7 +86,7 @@ export function detectEmdRisk(consolidatedData, options = {}) {
     }
   }
 
-  if (flaggedPages.length === 0) return [];
+  if (flaggedPages.length === 0) {return [];}
 
   // ── 3. Generate insights ──────────────────────────────────────────
   /** @type {import('./insights-engine.mjs').InsightResult[]} */

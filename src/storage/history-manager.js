@@ -92,7 +92,7 @@ export async function getNotificationHistory(kv, channel, limit = 10) {
     if (record && record.channel === channel) {
       results.push(record);
     }
-    if (results.length >= limit) break;
+    if (results.length >= limit) {break;}
   }
 
   return results.sort((a, b) => new Date(b.recordedAt) - new Date(a.recordedAt));
@@ -189,7 +189,7 @@ export async function getExecutionHistory(kv, limit = 20) {
     if (log) {
       results.push(log);
     }
-    if (results.length >= limit) break;
+    if (results.length >= limit) {break;}
   }
 
   return results.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));

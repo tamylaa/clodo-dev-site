@@ -33,9 +33,9 @@ async function safeJsonParse(request) {
 
 /** Validate body with Zod schema — returns { data } or { error: Response } */
 function validateBody(raw, schema) {
-  if (raw === null) return { error: jsonResp({ error: 'Invalid JSON body' }, 400) };
+  if (raw === null) {return { error: jsonResp({ error: 'Invalid JSON body' }, 400) };}
   const result = schema.safeParse(raw);
-  if (!result.success) return { error: jsonResp({ error: 'Invalid request', details: result.error.flatten().fieldErrors }, 400) };
+  if (!result.success) {return { error: jsonResp({ error: 'Invalid request', details: result.error.flatten().fieldErrors }, 400) };}
   return { data: result.data };
 }
 
@@ -45,15 +45,15 @@ function jsonResp(data, status = 200) {
 
 /** Extract a plain string from an AI rewrite field that may be a nested object */
 function rwStr(v) {
-  if (v == null) return '';
-  if (typeof v === 'string') return v;
-  if (typeof v === 'object') return v.suggested || v.rewrite || v.new || v.text || v.value || v.content || v.title || v.description || '';
+  if (v == null) {return '';}
+  if (typeof v === 'string') {return v;}
+  if (typeof v === 'object') {return v.suggested || v.rewrite || v.new || v.text || v.value || v.content || v.title || v.description || '';}
   return String(v);
 }
 
 /** Normalize rewrite entries so title/description are always strings */
 export function normalizeRewrites(rewrites, pagesReference) {
-  if (!Array.isArray(rewrites)) return [];
+  if (!Array.isArray(rewrites)) {return [];}
   
   // Create a map of original pages for fallback lookup
   const pagesMap = {};
@@ -89,9 +89,9 @@ export function normalizeRewrites(rewrites, pagesReference) {
  * If already an array, return as-is.
  */
 function normalizePredictions(predictions) {
-  if (!predictions) return null;
-  if (Array.isArray(predictions)) return predictions;
-  if (typeof predictions !== 'object') return null;
+  if (!predictions) {return null;}
+  if (Array.isArray(predictions)) {return predictions;}
+  if (typeof predictions !== 'object') {return null;}
 
   // Metrics where lower values are better (position)
   const lowerIsBetter = new Set(['position']);
@@ -101,9 +101,9 @@ function normalizePredictions(predictions) {
   // Convert object-keyed predictions to array
   const arr = [];
   for (const [metric, data] of Object.entries(predictions)) {
-    if (!data || typeof data !== 'object') continue;
+    if (!data || typeof data !== 'object') {continue;}
     const forecast = data.forecast || [];
-    if (forecast.length === 0) continue;
+    if (forecast.length === 0) {continue;}
 
     const first = forecast[0];
     const last = forecast[forecast.length - 1];
@@ -113,13 +113,13 @@ function normalizePredictions(predictions) {
     let currentValue, predictedValue, displaySuffix = '';
     if (isRatioMetric.has(metric)) {
       // CTR: convert ratio (0.024) → display value (2.4), suffix %
-      currentValue = +(rawCurrent * 100).toFixed(2);
-      predictedValue = +(rawPredicted * 100).toFixed(2);
+      currentValue = Number((rawCurrent * 100).toFixed(2));
+      predictedValue = Number((rawPredicted * 100).toFixed(2));
       displaySuffix = '%';
     } else if (lowerIsBetter.has(metric)) {
       // Position: 1 decimal, no rounding to integer
-      currentValue = +rawCurrent.toFixed(1);
-      predictedValue = +rawPredicted.toFixed(1);
+      currentValue = Number(rawCurrent.toFixed(1));
+      predictedValue = Number(rawPredicted.toFixed(1));
     } else {
       currentValue = Math.round(rawCurrent);
       predictedValue = Math.round(rawPredicted);
@@ -151,7 +151,7 @@ function normalizePredictions(predictions) {
  * Process AI chat responses to ensure conversational format and remove passive endings
  */
 function processAIResponse(response, context = {}) {
-  if (!response || typeof response !== 'string') return response;
+  if (!response || typeof response !== 'string') {return response;}
 
   let processed = response.trim();
 
@@ -258,7 +258,7 @@ export async function handleActionRoutes(request, env, tenant = null) {
       const recId = path.split('/api/actions/act/')[1];
       const raw = await safeJsonParse(request);
       const { data: body, error } = validateBody(raw ?? {}, ActionActBody);
-      if (error) return error;
+      if (error) {return error;}
       const actionData = { type: body.type, description: body.description };
       await actionTracker.trackActionTaken(recId, actionData);
       return new Response(JSON.stringify({ success: true }), {
@@ -271,7 +271,7 @@ export async function handleActionRoutes(request, env, tenant = null) {
       const recId = path.split('/api/actions/complete/')[1];
       const raw = await safeJsonParse(request);
       const { data: body, error } = validateBody(raw ?? {}, ActionCompleteBody);
-      if (error) return error;
+      if (error) {return error;}
       await actionTracker.markActionCompleted(recId, body.notes || '', body.completedAt);
 
       // Phase 5: capture granular baseline for impact attribution
@@ -388,7 +388,7 @@ export async function handleFeedbackRoutes(request, env, tenant = null) {
       return new Response(JSON.stringify({
         success: true,
         learningMemory: memory || null,
-        hasMemory: !!memory
+        hasMemory: Boolean(memory)
       }), {
         headers: { 'Content-Type': 'application/json' }
       });
@@ -398,7 +398,7 @@ export async function handleFeedbackRoutes(request, env, tenant = null) {
     if (method === 'POST' && path === '/api/feedback/dismiss-checkin') {
       const raw = await safeJsonParse(request);
       const { data, error } = validateBody(raw, FeedbackDismissBody);
-      if (error) return error;
+      if (error) {return error;}
       const { checkInId } = data;
 
       // Store dismissal in KV to prevent re-showing
@@ -414,7 +414,7 @@ export async function handleFeedbackRoutes(request, env, tenant = null) {
     if (method === 'POST' && path === '/api/feedback/apply-to-similar') {
       const raw = await safeJsonParse(request);
       const { data, error } = validateBody(raw, FeedbackApplyBody);
-      if (error) return error;
+      if (error) {return error;}
       const { checkInId, recommendation } = data;
 
       // Store the learning for future priority scoring
@@ -521,7 +521,7 @@ async function handleShopifyAnalyze(request, env) {
 
   const raw = await safeJsonParse(request);
   const { data: body, error } = validateBody(raw, ShopifyAnalyzeBody);
-  if (error) return error;
+  if (error) {return error;}
 
   const { shop, products, pages, requestType, planId: bodyPlanId } = body;
 
@@ -823,7 +823,7 @@ export async function loadLatestAnalyticsData(env, tenant = null) {
     const list = await _histList({ prefix: 'recommendations:', limit: 20 });
     for (const key of list.keys) {
       const batch = await _histGet(key.name, 'json');
-      if (batch) result.recommendationBatches.push(batch);
+      if (batch) {result.recommendationBatches.push(batch);}
     }
 
     // Load impact attribution data for the virtuous cycle
@@ -931,7 +931,7 @@ export async function handleAIRoutes(request, env, tenant = null) {
     if (method === 'POST' && path === '/api/ai/chat') {
       const raw = await safeJsonParse(request);
       const { data: body, error } = validateBody(raw, AIChatBody);
-      if (error) return error;
+      if (error) {return error;}
 
       // ── Determine analytics context source ──────────────────────
       // When called from Shopify app, the body contains `shopContext` with
@@ -1037,7 +1037,7 @@ export async function handleAIRoutes(request, env, tenant = null) {
       return jsonResp({
         success: true,
         rewrites: normalizeRewrites(rawRewrites, pagesRef),
-        hasData: !!stored
+        hasData: Boolean(stored)
       });
     }
 
@@ -1060,7 +1060,7 @@ export async function handleAIRoutes(request, env, tenant = null) {
       }
 
       // Success only if both generation AND storage succeeded
-      const success = !!result && rewrites.length > 0;
+      const success = Boolean(result) && rewrites.length > 0;
       
       return jsonResp({
         success,
@@ -1076,7 +1076,7 @@ export async function handleAIRoutes(request, env, tenant = null) {
     if (method === 'POST' && path === '/api/ai/approve-rewrite') {
       const raw = await safeJsonParse(request);
       const { data: body, error } = validateBody(raw, AIRewriteApproveBody);
-      if (error) return error;
+      if (error) {return error;}
       const { rewriteId } = body;
 
       try {
@@ -1125,7 +1125,7 @@ export async function handleAIRoutes(request, env, tenant = null) {
     if (method === 'POST' && path === '/api/ai/reject-rewrite') {
       const raw = await safeJsonParse(request);
       const { data: body, error } = validateBody(raw, AIRewriteRejectBody);
-      if (error) return error;
+      if (error) {return error;}
       const { rewriteId, feedback } = body;
       if (!rewriteId) {
         return jsonResp({ success: false, error: 'rewriteId is required' }, 400);
@@ -1174,7 +1174,7 @@ export async function handleAIRoutes(request, env, tenant = null) {
         predictions: normalizePredictions(stored?.predictions),
         opportunities: stored?.opportunities || null,
         generatedAt: stored?.generatedAt,
-        hasData: !!(stored?.aiForecasts || stored?.predictions)
+        hasData: Boolean(stored?.aiForecasts || stored?.predictions)
       });
     }
 
@@ -1188,7 +1188,7 @@ export async function handleAIRoutes(request, env, tenant = null) {
       const result = await orchestrator.runPredictiveAnalysis();
       const forecasts = result?.aiForecasts || null;
       return jsonResp({
-        success: !!result,
+        success: Boolean(result),
         message: result ? 'Forecasts generated successfully' : 'Forecast generation failed — check AI Engine connection',
         forecasts,
         predictions: normalizePredictions(result?.predictions),
@@ -1205,7 +1205,7 @@ export async function handleAIRoutes(request, env, tenant = null) {
 
       const raw = await safeJsonParse(request);
       const { data: body, error } = validateBody(raw, AISchemaBody);
-      if (error) return error;
+      if (error) {return error;}
       const { pages, schemaTypes, enhance } = body;
 
       const result = await aiEngine.generateSchema(pages, { schemaTypes, enhance });

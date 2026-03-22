@@ -18,7 +18,7 @@ export function sectionGate(sectionName, d, contentFn, opts = {}) {
   const state = d.appState?.sections?.[sectionName];
 
   // No appState wired → backwards compat: always render (existing ad-hoc checks in content handle empty data)
-  if (!state) return contentFn();
+  if (!state) {return contentFn();}
 
   switch (state) {
     case 'render':

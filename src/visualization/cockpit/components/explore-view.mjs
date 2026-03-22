@@ -39,6 +39,9 @@ import {
   buildCrossSignalCard,
   buildEmdRiskCard,
   buildThinContentCard,
+  buildDisappearingPagesCard,
+  buildSEOExperimentCard,
+  buildMigrationTrackerCard,
 } from './insights-cards.mjs';
 
 export function buildExploreView(d) {
@@ -55,7 +58,7 @@ export function buildExploreView(d) {
   const indexing = buildIndexingCard(indexingResults);
   const competitors = buildCompetitorCard(serpAnalysis);
   const mismatched = buildMismatchCard(d.intentAnalysis?.intentMismatches || []);
-  const vitals = buildVitalsCard(d.pageSpeed, { hasRunAnalytics: !!consolidatedData && Object.keys(consolidatedData).length > 0 });
+  const vitals = buildVitalsCard(d.pageSpeed, { hasRunAnalytics: Boolean(consolidatedData) && Object.keys(consolidatedData).length > 0 });
   const siteDomain = d.meta?.siteDomain || 'your domain';
   const authority = buildAuthorityCard(d.backlinks, siteDomain, consolidatedData?.gsc?.queries || [], d.backlinkTrends);
   const platformAnalytics = buildPlatformAnalyticsCard(siteStats);
@@ -73,6 +76,9 @@ export function buildExploreView(d) {
   const crossSignalCard = buildCrossSignalCard(insightsList);
   const emdRiskCard = buildEmdRiskCard(insightsList);
   const thinContentCard = buildThinContentCard(insightsList);
+  const disappearingPagesCard = buildDisappearingPagesCard(insightsList);
+  const seoExperimentCard = buildSEOExperimentCard(insightsList);
+  const migrationTrackerCard = buildMigrationTrackerCard(insightsList);
 
   // Build section nav TOC — gives users a jump-link ribbon to navigate the 17+ sections
   const sectionNavItems = [
@@ -89,10 +95,10 @@ export function buildExploreView(d) {
   ];
   const sectionNav = `<nav class="explore-section-nav" aria-label="Jump to section">
     ${sectionNavItems.map(s =>
-      `<a href="#${s.id}" class="esn-link" onclick="event.preventDefault();document.getElementById('${s.id}')?.scrollIntoView({behavior:'smooth',block:'start'})">
+    `<a href="#${s.id}" class="esn-link" onclick="event.preventDefault();document.getElementById('${s.id}')?.scrollIntoView({behavior:'smooth',block:'start'})">
         <span class="esn-icon">${s.icon}</span><span class="esn-label">${esc(s.label)}</span>
       </a>`
-    ).join('')}
+  ).join('')}
   </nav>`;
 
   return `<!-- ═══════════════════════════════════════════════════════════════
@@ -236,6 +242,9 @@ export function buildExploreView(d) {
         ${searchAppearanceCard}
         ${brandSplitCard}
         ${linkProspectsCard}
+        ${disappearingPagesCard}
+        ${seoExperimentCard}
+        ${migrationTrackerCard}
       </div>
     </details>` : ''}
 
@@ -299,7 +308,7 @@ function buildTrafficTrendSection(kpiTrend, siteStats) {
 }
 
 function buildWowTable(wowDeltas) {
-  if (!wowDeltas) return '';
+  if (!wowDeltas) { return ''; }
 
   const metrics = [
     { label: 'Impressions', data: wowDeltas.impressions, format: v => v?.toLocaleString() || '—' },
@@ -328,19 +337,19 @@ function buildWowTable(wowDeltas) {
       </thead>
       <tbody>
         ${metrics.map(m => {
-          const thisWeek = m.format(m.data?.current);
-          const lastWeek = m.format(m.data?.previous);
-          const delta = m.data?.delta;
-          const isPositive = m.lowerBetter ? delta < 0 : delta > 0;
-          const color = delta == null || Math.abs(delta) < 1 ? 'var(--text-tertiary)' : isPositive ? 'var(--success)' : 'var(--sev-critical)';
-          const arrow = delta == null ? '' : delta > 0 ? '↑' : delta < 0 ? '↓' : '→';
-          return `<tr>
+    const thisWeek = m.format(m.data?.current);
+    const lastWeek = m.format(m.data?.previous);
+    const delta = m.data?.delta;
+    const isPositive = m.lowerBetter ? delta < 0 : delta > 0;
+    const color = delta == null || Math.abs(delta) < 1 ? 'var(--text-tertiary)' : isPositive ? 'var(--success)' : 'var(--sev-critical)';
+    const arrow = delta == null ? '' : delta > 0 ? '↑' : delta < 0 ? '↓' : '→';
+    return `<tr>
             <td class="wow-metric-label">${m.label}</td>
             <td class="wow-metric-value">${thisWeek}</td>
             <td class="wow-metric-value">${lastWeek}</td>
             <td class="wow-metric-delta" style="color:${color}">${arrow} ${delta != null ? Math.abs(delta).toFixed(1) + '%' : '—'}</td>
           </tr>`;
-        }).join('')}
+  }).join('')}
       </tbody>
     </table>
     ${lagNote}
@@ -348,7 +357,7 @@ function buildWowTable(wowDeltas) {
 }
 
 function buildHealthDiagnostic(health) {
-  if (!health?.breakdown?.length) return '';
+  if (!health?.breakdown?.length) { return ''; }
 
   // Remove letter grade if Core Web Vitals is artificially suppressing due to missing data
   const showGrade = health.hasCWVData || health.score >= 50;
@@ -377,12 +386,12 @@ function buildHealthDiagnostic(health) {
 
         <div class="health-breakdown-detailed">
           ${health.breakdown.map(b => {
-            const pct = Math.round(b.score / b.max * 100);
-            const barClass = pct < 40 ? 'hb-bar-critical' : pct < 70 ? 'hb-bar-warn' : 'hb-bar-good';
-            // TODO: Add task links when priority ID mapping is implemented
-            // const taskLink = b.taskId ? `<a href="#" onclick="window.startPriority('${b.taskId}'); return false;" class="health-task-link">→ See task #${b.taskId} in Action tab</a>` : '';
+    const pct = Math.round(b.score / b.max * 100);
+    const barClass = pct < 40 ? 'hb-bar-critical' : pct < 70 ? 'hb-bar-warn' : 'hb-bar-good';
+    // TODO: Add task links when priority ID mapping is implemented
+    // const taskLink = b.taskId ? `<a href="#" onclick="window.startPriority('${b.taskId}'); return false;" class="health-task-link">→ See task #${b.taskId} in Action tab</a>` : '';
 
-            return `<div class="hb-detailed-item">
+    return `<div class="hb-detailed-item">
               <div class="hb-header">
                 <span class="hb-label">${esc(b.label)}</span>
                 <span class="hb-score">${b.score}/${b.max}</span>
@@ -393,7 +402,7 @@ function buildHealthDiagnostic(health) {
               <div class="hb-meaning">${esc(b.meaning)}</div>
               <div class="hb-action">${esc(b.action)}</div>
             </div>`;
-          }).join('')}
+  }).join('')}
         </div>
 
         <div class="ec-so-what">
@@ -430,10 +439,10 @@ function buildKeywordSection(sparklineData, siteStats, consolidatedData, intentA
       </div>
     </details>`;
   }
-  
+
   // Build intent lookup from intentAnalysis.intentMap (populated by keyword-intent.mjs)
   const intentMap = intentAnalysis?.intentMap || {};
-  
+
   // Create a trend lookup from sparklineData for direction analysis
   const trendMap = new Map();
   (sparklineData?.sparklines || []).forEach(spark => {
@@ -443,13 +452,13 @@ function buildKeywordSection(sparklineData, siteStats, consolidatedData, intentA
       slope28d: spark.slope28d || 0
     });
   });
-  
+
   // Map GSC queries to include trend info + intent classification
   const allKeywords = gscQueries.map(gsc => {
     const trend = trendMap.get(gsc.query) || {};
     const positionChange = trend.slope7d || 0;
     const intentData = intentMap[gsc.query] || null;
-    
+
     return {
       query: gsc.query,
       keyword: gsc.query,
@@ -464,12 +473,12 @@ function buildKeywordSection(sparklineData, siteStats, consolidatedData, intentA
       trend: trend.direction || 'stable'
     };
   });
-  
+
   // Calculate trend data
   const decl = allKeywords.filter(kw => (kw.trend === 'declining' || kw.positionChange < -2));
   const impr = allKeywords.filter(kw => (kw.trend === 'improving' || kw.positionChange > 2));
   const p1NoClicks = allKeywords.filter(kw => (kw.position || 0) <= 10 && (!kw.clicks || kw.clicks === 0));
-  
+
   // Build filter tabs HTML
   const filterTabs = `
     <div class="kw-filter-tabs">
@@ -479,33 +488,33 @@ function buildKeywordSection(sparklineData, siteStats, consolidatedData, intentA
       <button class="kw-filter-btn kw-critical" data-filter="p1-no-clicks">🚨 Page 1 No Clicks (${p1NoClicks.length})</button>
       ${p1NoClicks.length > 0 ? `<a href="#" class="kw-fix-link" onclick="switchView('action', 'task-10')" title="Fix page 1 no-click keywords">→ Fix this</a>` : ''}
     </div>`;
-  
+
   // Build keyword ranking table with sorting, pagination, and tooltips
   const buildKeywordTable = (keywords, filterId) => {
     const ROWS_PER_PAGE = 25;
     const tableId = `kw-table-${filterId}`;
-    
+
     // Sort keywords: declining first (by magnitude), then stable, then improving
     const sorted = [...keywords].sort((a, b) => {
       const aPos = a.positionChange || 0;
       const bPos = b.positionChange || 0;
-      
+
       // Declining keywords first, sorted by magnitude of loss
-      if (aPos < -2 && bPos < -2) return aPos - bPos; // Both declining, most declining first
-      if (aPos < -2) return -1; // a is declining, comes first
-      if (bPos < -2) return 1; // b is declining, comes first
-      
+      if (aPos < -2 && bPos < -2) { return aPos - bPos; } // Both declining, most declining first
+      if (aPos < -2) { return -1; } // a is declining, comes first
+      if (bPos < -2) { return 1; } // b is declining, comes first
+
       // Then improving
-      if (aPos > 2 && bPos > 2) return bPos - aPos; // Both improving, most improving first
-      if (aPos > 2) return 1; // a is improving, comes second
-      if (bPos > 2) return -1; // b is improving, comes second
-      
+      if (aPos > 2 && bPos > 2) { return bPos - aPos; } // Both improving, most improving first
+      if (aPos > 2) { return 1; } // a is improving, comes second
+      if (bPos > 2) { return -1; } // b is improving, comes second
+
       // Stable keywords last
       return 0;
     });
-    
+
     const totalPages = Math.ceil(sorted.length / ROWS_PER_PAGE);
-    
+
     const rows = sorted.map((kw, idx) => {
       const query = kw.query || kw.keyword || '';
       const pos = kw.position || 0;
@@ -513,20 +522,20 @@ function buildKeywordSection(sparklineData, siteStats, consolidatedData, intentA
       const impressions = kw.impressions || 0;
       const clicks = kw.clicks || 0;
       const ctr = kw.ctr || 0;
-      
+
       // Determine trend indicator
       let trendIcon = '→';
       let trendClass = 'stable';
       if (posChange > 2) { trendIcon = '↑'; trendClass = 'improving'; }
       else if (posChange < -2) { trendIcon = '↓'; trendClass = 'declining'; }
-      
+
       // Determine row border styling
       let borderClass = '';
-      if (trendClass === 'declining') borderClass = 'kw-row-declining';
-      else if (trendClass === 'improving') borderClass = 'kw-row-improving';
-      
+      if (trendClass === 'declining') { borderClass = 'kw-row-declining'; }
+      else if (trendClass === 'improving') { borderClass = 'kw-row-improving'; }
+
       const page = Math.floor(idx / ROWS_PER_PAGE) + 1;
-      
+
       return `
         <tr class="kw-row ${borderClass}" data-trend="${trendClass}" data-p1-no-clicks="${pos <= 10 && clicks === 0 ? 'true' : 'false'}" data-page="${page}">
           <td class="kw-col-keyword" title="${esc(query)}">${esc(query)}</td>
@@ -546,7 +555,7 @@ function buildKeywordSection(sparklineData, siteStats, consolidatedData, intentA
           </td>
         </tr>`;
     }).join('');
-    
+
     // Build pagination controls
     const paginationHtml = totalPages > 1 ? `
       <div class="kw-pagination">
@@ -554,7 +563,7 @@ function buildKeywordSection(sparklineData, siteStats, consolidatedData, intentA
         <span class="kw-page-info"><span class="kw-current-page">1</span> / ${totalPages}</span>
         <button class="kw-page-btn kw-page-next" data-table="${tableId}" ${totalPages <= 1 ? 'disabled' : ''}>Next →</button>
       </div>` : '';
-    
+
     // Build column headers with sort capability
     const headerHtml = `
       <tr>
@@ -567,7 +576,7 @@ function buildKeywordSection(sparklineData, siteStats, consolidatedData, intentA
         <th class="kw-col-header" data-sort="intent">Intent</th>
         <th>Action</th>
       </tr>`;
-    
+
     return `
       <div class="kw-table-container" id="${tableId}-container">
         <table class="kw-ranking-table" id="${tableId}" data-total-rows="${sorted.length}" data-rows-per-page="${ROWS_PER_PAGE}">
@@ -715,7 +724,7 @@ function buildKeywordSection(sparklineData, siteStats, consolidatedData, intentA
  */
 function buildKeywordClusterCard(consolidatedData, intentAnalysis) {
   const gscQueries = consolidatedData?.gsc?.queries || [];
-  if (gscQueries.length < 5) return ''; // Need enough keywords to cluster
+  if (gscQueries.length < 5) { return ''; } // Need enough keywords to cluster
 
   const intentMap = intentAnalysis?.intentMap || {};
   const queryPageMap = consolidatedData?.gsc?.queryPageMap || {};
@@ -737,7 +746,7 @@ function buildKeywordClusterCard(consolidatedData, intentAnalysis) {
       // Single meaningful word — use it as its own "unigram cluster"
       if (words.length === 1) {
         const key = words[0];
-        if (!bigramToKeywords.has(key)) bigramToKeywords.set(key, []);
+        if (!bigramToKeywords.has(key)) { bigramToKeywords.set(key, []); }
         bigramToKeywords.get(key).push(q);
       }
       continue;
@@ -746,14 +755,14 @@ function buildKeywordClusterCard(consolidatedData, intentAnalysis) {
     // Generate bigrams
     for (let i = 0; i < words.length - 1; i++) {
       const bigram = words[i] + ' ' + words[i + 1];
-      if (!bigramToKeywords.has(bigram)) bigramToKeywords.set(bigram, []);
+      if (!bigramToKeywords.has(bigram)) { bigramToKeywords.set(bigram, []); }
       bigramToKeywords.get(bigram).push(q);
     }
 
     // Also single significant words for broader grouping
     for (const word of words) {
       if (word.length >= 4) { // Only cluster on words with 4+ chars
-        if (!bigramToKeywords.has(word)) bigramToKeywords.set(word, []);
+        if (!bigramToKeywords.has(word)) { bigramToKeywords.set(word, []); }
         bigramToKeywords.get(word).push(q);
       }
     }
@@ -774,7 +783,7 @@ function buildKeywordClusterCard(consolidatedData, intentAnalysis) {
       }
     }
 
-    if (unique.length < 2) continue; // Need at least 2 keywords to form a cluster
+    if (unique.length < 2) { continue; } // Need at least 2 keywords to form a cluster
 
     const totalImpressions = unique.reduce((s, k) => s + (k.impressions || 0), 0);
     const totalClicks = unique.reduce((s, k) => s + (k.clicks || 0), 0);
@@ -807,16 +816,16 @@ function buildKeywordClusterCard(consolidatedData, intentAnalysis) {
 
   const finalClusters = [];
   for (const cluster of clusters) {
-    if (finalClusters.length >= 8) break;
+    if (finalClusters.length >= 8) { break; }
 
     // Check overlap with already-selected clusters
     const clusterKeywordSet = new Set(cluster.keywords.map(k => k.query));
     const overlapRatio = finalClusters.length > 0
       ? Math.max(...finalClusters.map(fc => {
-          const fcSet = new Set(fc.keywords.map(k => k.query));
-          const overlap = [...clusterKeywordSet].filter(k => fcSet.has(k)).length;
-          return overlap / Math.min(clusterKeywordSet.size, fcSet.size);
-        }))
+        const fcSet = new Set(fc.keywords.map(k => k.query));
+        const overlap = [...clusterKeywordSet].filter(k => fcSet.has(k)).length;
+        return overlap / Math.min(clusterKeywordSet.size, fcSet.size);
+      }))
       : 0;
 
     if (overlapRatio < 0.6) { // Less than 60% overlap with existing clusters
@@ -824,7 +833,7 @@ function buildKeywordClusterCard(consolidatedData, intentAnalysis) {
     }
   }
 
-  if (finalClusters.length === 0) return '';
+  if (finalClusters.length === 0) { return ''; }
 
   // Step 4: Enrich clusters with page mapping and trend data
   for (const cluster of finalClusters) {
@@ -835,11 +844,11 @@ function buildKeywordClusterCard(consolidatedData, intentAnalysis) {
       if (Array.isArray(pages)) {
         for (const page of pages) {
           const url = typeof page === 'string' ? page : page?.page || page?.url || '';
-          if (!url) continue;
+          if (!url) { continue; }
           const existing = clusterPages.get(url) || { count: 0, bestPosition: 999 };
           existing.count++;
           const pos = typeof page === 'object' ? (page.position || page.avgPosition || 999) : 999;
-          if (pos < existing.bestPosition) existing.bestPosition = pos;
+          if (pos < existing.bestPosition) { existing.bestPosition = pos; }
           clusterPages.set(url, existing);
         }
       }
@@ -853,12 +862,12 @@ function buildKeywordClusterCard(consolidatedData, intentAnalysis) {
     let improvingKWs = 0, decliningKWs = 0;
     for (const kw of cluster.keywords) {
       const spark = sparklines[kw.query];
-      if (spark?.direction === 'improving') improvingKWs++;
-      else if (spark?.direction === 'declining') decliningKWs++;
+      if (spark?.direction === 'improving') { improvingKWs++; }
+      else if (spark?.direction === 'declining') { decliningKWs++; }
     }
-    if (improvingKWs > decliningKWs * 1.5) cluster.trend = 'improving';
-    else if (decliningKWs > improvingKWs * 1.5) cluster.trend = 'declining';
-    else cluster.trend = 'stable';
+    if (improvingKWs > decliningKWs * 1.5) { cluster.trend = 'improving'; }
+    else if (decliningKWs > improvingKWs * 1.5) { cluster.trend = 'declining'; }
+    else { cluster.trend = 'stable'; }
 
     // Detect cannibalization (multiple pages targeting same cluster)
     cluster.cannibalizationRisk = cluster.pages.length > 1 && cluster.pages.filter(p => p.position < 30).length > 1;
@@ -868,14 +877,14 @@ function buildKeywordClusterCard(consolidatedData, intentAnalysis) {
   const clusterCards = finalClusters.map((c, idx) => {
     const intentIcon = c.dominantIntent === 'transactional' ? '💰'
       : c.dominantIntent === 'commercial' ? '🛒'
-      : c.dominantIntent === 'informational' ? 'ℹ️'
-      : '🔍';
+        : c.dominantIntent === 'informational' ? 'ℹ️'
+          : '🔍';
 
     const posClass = c.avgPosition <= 10 ? 'cluster-pos-good' : c.avgPosition <= 20 ? 'cluster-pos-mid' : 'cluster-pos-low';
 
     const trendIcon = c.trend === 'improving' ? '<span class="page-trend-up" title="Cluster trending up">↑</span>'
       : c.trend === 'declining' ? '<span class="page-trend-down" title="Cluster trending down">↓</span>'
-      : '<span class="page-trend-flat" title="Cluster stable">→</span>';
+        : '<span class="page-trend-flat" title="Cluster stable">→</span>';
 
     const topKeywords = c.keywords
       .sort((a, b) => (b.impressions || 0) - (a.impressions || 0))
@@ -887,9 +896,9 @@ function buildKeywordClusterCard(consolidatedData, intentAnalysis) {
     const pagesHtml = c.pages.length > 0 ? `<div class="cluster-pages">
       <span class="cluster-pages-label">Pages:</span>
       ${c.pages.map(p => {
-        const path = p.url.replace(/^https?:\/\/[^/]+/, '') || '/';
-        return `<a class="cluster-page-link" href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(p.url)} (${p.count} keywords, pos ${p.position < 999 ? p.position.toFixed(1) : '?'})">${esc(path.length > 30 ? '…' + path.slice(-28) : path)}</a>`;
-      }).join('')}
+      const path = p.url.replace(/^https?:\/\/[^/]+/, '') || '/';
+      return `<a class="cluster-page-link" href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(p.url)} (${p.count} keywords, pos ${p.position < 999 ? p.position.toFixed(1) : '?'})">${esc(path.length > 30 ? '…' + path.slice(-28) : path)}</a>`;
+    }).join('')}
       ${c.cannibalizationRisk ? '<span class="cd-issue-chip cd-issue-warning" style="font-size:0.6rem">⚠ cannibalization</span>' : ''}
     </div>` : '';
 
@@ -951,15 +960,15 @@ function buildKeywordClusterCard(consolidatedData, intentAnalysis) {
 function buildKeywordOpportunityMap(d) {
   const scatter = d.scatterData || d.scatter || {};
   const points = scatter.points || [];
-  
+
   // Calculate bottom-right opportunities (high impressions, low position)
   const bottomRightOpportunities = points
     .filter(p => p.x > 1000 && p.y > 10) // High impressions, below page 1
     .sort((a, b) => (b.x * (b.y - 10)) - (a.x * (a.y - 10))) // Sort by opportunity score
     .slice(0, 3); // Top 3
-  
+
   const opportunityCount = points.filter(p => p.x > 1000 && p.y > 10).length;
-  
+
   return `
   <section class="keyword-opportunity-map">
     <div class="kom-header">
@@ -1020,8 +1029,8 @@ function buildPageDashboard(pageData, consolidatedData) {
   const redCount = pages.filter(p => p.health === 'red').length;
 
   const trendLabel = (dir) => {
-    if (dir === 'improving') return '<span class="page-trend-up">↑ improving</span>';
-    if (dir === 'declining') return '<span class="page-trend-down">↓ declining</span>';
+    if (dir === 'improving') { return '<span class="page-trend-up">↑ improving</span>'; }
+    if (dir === 'declining') { return '<span class="page-trend-down">↓ declining</span>'; }
     return '<span class="page-trend-flat">→ stable</span>';
   };
 
@@ -1055,9 +1064,9 @@ function buildPageDashboard(pageData, consolidatedData) {
         ${pg.volatility > 3 ? ' · <span style="color:var(--sev-high)">⚡ volatile</span>' : ''}
       </div>
       ${keywords.length > 0 ? `<div class="page-keywords-row">${keywords.slice(0, 6).map(kw => {
-        const kwText = typeof kw === 'string' ? kw : kw.query || kw.keyword || '';
-        return `<span class="page-kw-tag">${esc(kwText)}</span>`;
-      }).join('')}${keywords.length > 6 ? `<span class="page-kw-tag">+${keywords.length - 6}</span>` : ''}</div>` : ''}
+      const kwText = typeof kw === 'string' ? kw : kw.query || kw.keyword || '';
+      return `<span class="page-kw-tag">${esc(kwText)}</span>`;
+    }).join('')}${keywords.length > 6 ? `<span class="page-kw-tag">+${keywords.length - 6}</span>` : ''}</div>` : ''}
       ${m.opportunityScore > 0 || m.potentialClicks > 0 ? `<div class="page-card-details">
         ${m.opportunityScore > 0 ? `Opportunity: <strong>${Math.round(m.opportunityScore)}</strong>` : ''}
         ${m.potentialClicks > 0 ? ` · Potential: <strong>+${Math.round(m.potentialClicks)} clicks</strong>` : ''}

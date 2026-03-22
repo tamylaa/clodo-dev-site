@@ -30,7 +30,7 @@ const MAX_HISTORY = 25;
  * @returns {Object|null} Compact metrics or null if no meaningful data
  */
 export function extractDataProof(result) {
-  if (!result) return null;
+  if (!result) {return null;}
 
   const proof = {};
 
@@ -178,13 +178,13 @@ export async function getExecutionDashboard(env, tenants) {
       // Insight summary for admin visibility
       let insightCount = 0;
       let insightHighCount = 0;
-      let insightTypes = {};
+      const insightTypes = {};
       try {
         const cachedInsights = await tenant.kvGet('latest-insights-engine', 'json');
         if (cachedInsights?.insights) {
           insightCount = cachedInsights.insights.length;
           for (const ins of cachedInsights.insights) {
-            if (ins.severity === 'critical' || ins.severity === 'high') insightHighCount++;
+            if (ins.severity === 'critical' || ins.severity === 'high') {insightHighCount++;}
             insightTypes[ins.type] = (insightTypes[ins.type] || 0) + 1;
           }
         }

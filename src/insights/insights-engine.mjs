@@ -26,6 +26,9 @@ import { classifyBrandKeywords } from './brand-classifier.mjs';
 import { detectCrossSignals } from './cross-signal-detector.mjs';
 import { detectEmdRisk } from './emd-risk-detector.mjs';
 import { detectThinContentClusters } from './thin-content-detector.mjs';
+import { detectDisappearingPages } from './disappearing-pages-detector.mjs';
+import { detectSEOExperiments } from './seo-experiment-detector.mjs';
+import { detectMigrationImpact } from './migration-tracker.mjs';
 
 /**
  * @typedef {Object} InsightResult
@@ -68,6 +71,9 @@ export async function runInsightsEngine(consolidatedData, options = {}) {
     _safeRun('brand-split', () => classifyBrandKeywords(consolidatedData, options)),
     _safeRun('emd-risk', () => detectEmdRisk(consolidatedData, options)),
     _safeRun('thin-content', () => detectThinContentClusters(consolidatedData, options)),
+    _safeRun('disappearing-pages', () => detectDisappearingPages(consolidatedData, options)),
+    _safeRun('seo-experiment', () => detectSEOExperiments(consolidatedData, options)),
+    _safeRun('migration-tracker', () => detectMigrationImpact(consolidatedData, options)),
   ];
 
   const detectorResults = await Promise.all(detectorPromises);
@@ -91,7 +97,7 @@ export async function runInsightsEngine(consolidatedData, options = {}) {
   const seen = new Set();
   allInsights = allInsights.filter(insight => {
     const key = `${insight.type}:${insight.title}`;
-    if (seen.has(key)) return false;
+    if (seen.has(key)) { return false; }
     seen.add(key);
     return true;
   });
@@ -156,7 +162,7 @@ async function _safeRun(name, fn) {
  */
 function _buildShareText(insight, siteUrl, productName) {
   let domain = 'my site';
-  try { if (siteUrl) domain = new URL(siteUrl).hostname; } catch { /* keep default */ }
+  try { if (siteUrl) { domain = new URL(siteUrl).hostname; } } catch { /* keep default */ }
   switch (insight.type) {
     case 'cannibalization':
       return `🔍 Found ${insight.data?.query ? `"${insight.data.query}"` : 'keywords'} ranking on multiple pages — cannibalizing my own rankings! Fixing this with ${productName}.`;
@@ -174,6 +180,12 @@ function _buildShareText(insight, siteUrl, productName) {
       return `⚠️ ${domain} shows EMD over-optimization: domain keyword repeated in title + H1 + meta across ${insight.data?.flaggedCount || 'multiple'} pages. Diversify before Google's algorithm catches on.`;
     case 'thin-content':
       return `📄 Found ${insight.data?.totalThinPages || 'multiple'} thin pages on ${domain} with < 300 words. Google's Helpful Content system penalizes sites with high proportions of low-quality pages.`;
+    case 'disappearing-pages':
+      return `👻 ${insight.data?.pagesDisappearing || 'Several'} pages on ${domain} silently disappeared from Google's index. Estimated loss: ${insight.data?.totalMonthlyLoss || insight.projectedImpact || '?'} clicks/month. Detected by ${productName}.`;
+    case 'seo-experiment':
+      return `🧪 ${insight.data?.totalExperiments || 'Multiple'} SEO experiments detected on ${domain}: ${insight.data?.improvements || 0} improvements, ${insight.data?.regressions || 0} regressions. Statistical proof that changes work. Via ${productName}.`;
+    case 'migration-tracker':
+      return `📦 Migration recovery for ${domain}: ${insight.data?.clickRecoveryPct || '?'}% of pre-migration traffic. ${insight.data?.pagesLost || 0} pages lost traffic, ${insight.data?.pagesGained || 0} gained. Tracked by ${productName}.`;
     default:
       return `🔎 New SEO insight discovered for ${domain}: ${insight.title}. Analyzed by ${productName}.`;
   }

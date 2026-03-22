@@ -572,7 +572,7 @@ function buildQuickWins(quickWins) {
 // ═══════════════════════════════════════════════════════════════
 
 function buildImpactHero(impactData) {
-  if (!impactData) return '';
+  if (!impactData) {return '';}
   if (impactData.recentWins?.length) {
     return `
     <section class="impact-hero">
@@ -664,7 +664,7 @@ function buildContentHealth(contentAudit, contentRewrites, contentIssueCount) {
  * @returns {string} HTML
  */
 function _buildImpactResultsBanner(sessionState) {
-  if (!sessionState?.isReturning) return '';
+  if (!sessionState?.isReturning) {return '';}
 
   const tasksWithImpact = (sessionState.completedTasks || [])
     .filter(t => t.isPastWindow && t.impact && t.impact.direction === 'positive');
@@ -672,7 +672,7 @@ function _buildImpactResultsBanner(sessionState) {
   const tasksStillWaiting = (sessionState.completedTasks || [])
     .filter(t => !t.isPastWindow && t.daysSince != null);
 
-  if (tasksWithImpact.length === 0 && tasksStillWaiting.length === 0) return '';
+  if (tasksWithImpact.length === 0 && tasksStillWaiting.length === 0) {return '';}
 
   let html = '<section class="impact-results-banner">';
 
@@ -748,14 +748,14 @@ function _buildImpactResultsBanner(sessionState) {
  * @returns {Array} Up to 3 tasks
  */
 function _selectWeeklyTasks(ranked, maxHours = 4) {
-  if (!ranked || ranked.length === 0) return [];
+  if (!ranked || ranked.length === 0) {return [];}
 
   const candidates = ranked.filter(r => {
     // Exclude completed/dismissed
-    if (r.status === 'completed' || r.status === 'dismissed') return false;
+    if (r.status === 'completed' || r.status === 'dismissed') {return false;}
     // Exclude tasks with very long effort (multi-week or month)
     const time = String(r.effortTime || '').toLowerCase();
-    if (time.includes('month') || time.includes('week') || time.includes('ongoing')) return false;
+    if (time.includes('month') || time.includes('week') || time.includes('ongoing')) {return false;}
     return true;
   });
 
@@ -765,7 +765,7 @@ function _selectWeeklyTasks(ranked, maxHours = 4) {
   const budgetMinutes = maxHours * 60;
 
   for (const task of candidates) {
-    if (selected.length >= 3) break;
+    if (selected.length >= 3) {break;}
     const minutes = _parseMinutes(task.effortTime);
     if (totalMinutes + minutes <= budgetMinutes) {
       selected.push(task);
@@ -783,13 +783,13 @@ function _selectWeeklyTasks(ranked, maxHours = 4) {
 
 /** Parse effort time string to approximate minutes */
 function _parseMinutes(effortTime) {
-  if (!effortTime) return 30;
+  if (!effortTime) {return 30;}
   const str = String(effortTime).toLowerCase();
   const numMatch = str.match(/(\d+)/);
   const num = numMatch ? parseInt(numMatch[1]) : 30;
-  if (str.includes('hour')) return num * 60;
-  if (str.includes('min')) return num;
-  if (str.includes('day')) return num * 480;
+  if (str.includes('hour')) {return num * 60;}
+  if (str.includes('min')) {return num;}
+  if (str.includes('day')) {return num * 480;}
   return num;
 }
 
@@ -827,7 +827,7 @@ function _buildTrafficSourcesDetail(siteStats) {
   const status = siteStats.cfStatusCodes;
 
   // No enhanced data available — return empty
-  if (!ts && !bot && !refs) return '';
+  if (!ts && !bot && !refs) {return '';}
 
   let html = `<details class="traffic-sources-detail">
     <summary class="traffic-sources-summary">
@@ -1038,7 +1038,7 @@ function _buildMultiSourceComparison(pk, siteStats) {
   }
 
   // Only show comparison with 2+ sources
-  if (sources.length < 2) return '';
+  if (sources.length < 2) {return '';}
 
   // Find the largest value for bar widths
   const maxVal = Math.max(...sources.map(s => s.value));
@@ -1097,7 +1097,7 @@ function _buildGapNarrative(sources, pk, siteStats) {
 
   // GSC vs highest non-GSC source
   const biggest = others.reduce((best, s) => s.value > best.value ? s : best, others[0]);
-  if (biggest.value <= gsc.value) return ''; // organic dominates — no interesting gap
+  if (biggest.value <= gsc.value) {return '';} // organic dominates — no interesting gap
 
   const ratio = (biggest.value / Math.max(gsc.value, 1)).toFixed(1);
   const gap = biggest.value - gsc.value;

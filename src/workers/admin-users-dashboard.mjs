@@ -58,7 +58,7 @@ export async function handleAdminUsers(c) {
   for (const email of prospectEmails.slice(-50)) { // Last 50 users
     try {
       const p = await c.env.KV_ANALYTICS.get(`prospect:${email}`, 'json');
-      if (p) prospects.push({ ...p, email });
+      if (p) {prospects.push({ ...p, email });}
     } catch {} /* silent: skip individual prospect KV read failures */
   }
 
@@ -75,7 +75,7 @@ export async function handleAdminUsers(c) {
 // ── Internal Helpers ──────────────────────────────────────────────────────
 
 async function _getPlatformCosts(env) {
-  if (!env.DB) return [];
+  if (!env.DB) {return [];}
   try {
     const { getPlatformApiSummary } = await import('../database/platform-api-tracker.mjs');
     return await getPlatformApiSummary(env.DB, 30);
@@ -87,11 +87,11 @@ async function _getPlatformCosts(env) {
 import { escapeHtml as _escapeHtml } from '../utils/sanitize.mjs';
 
 function _timeAgo(isoStr) {
-  if (!isoStr) return 'never';
+  if (!isoStr) {return 'never';}
   const ms = Date.now() - new Date(isoStr).getTime();
-  if (ms < TTL_MS.ONE_MINUTE) return 'just now';
-  if (ms < TTL_MS.ONE_HOUR) return Math.floor(ms / TTL_MS.ONE_MINUTE) + 'm ago';
-  if (ms < TTL_MS.ONE_DAY) return Math.floor(ms / TTL_MS.ONE_HOUR) + 'h ago';
+  if (ms < TTL_MS.ONE_MINUTE) {return 'just now';}
+  if (ms < TTL_MS.ONE_HOUR) {return Math.floor(ms / TTL_MS.ONE_MINUTE) + 'm ago';}
+  if (ms < TTL_MS.ONE_DAY) {return Math.floor(ms / TTL_MS.ONE_HOUR) + 'h ago';}
   return Math.floor(ms / TTL_MS.ONE_DAY) + 'd ago';
 }
 

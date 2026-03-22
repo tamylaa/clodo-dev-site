@@ -271,6 +271,107 @@ describe('Agent Auth — resolveAgentIdentity', () => {
   });
 });
 
+// ── P0-A: Service-binding auth bypass regression ────────────────────────
+
+describe('Agent Auth — service-binding bypass prevention', () => {
+  let env;
+
+  beforeEach(() => { env = createMockEnv(); });
+
+  it('should NOT grant __service__ based on hostname alone (CVE-style bypass)', async () => {
+    const { resolveAgentIdentity } = await import('../../src/api/agent-auth.mjs');
+    // Simulate request from a non-.dev, non-localhost, non-.workers.dev hostname
+    // This was previously enough to gain __service__ access
+    const req = new Request('https://evil.example.com/api/v1/test');
+    const result = await resolveAgentIdentity(req, env);
+    expect(result.email).toBeNull();
+    expect(result.authMethod).toBe('none');
+  });
+
+  it('should NOT grant __service__ for custom-domain requests without secret', async () => {
+    const { resolveAgentIdentity } = await import('../../src/api/agent-auth.mjs');
+    const req = new Request('https://visibility.clodo.com/api/v1/test');
+    const result = await resolveAgentIdentity(req, env);
+    expect(result.email).toBeNull();
+    expect(result.authMethod).toBe('none');
+  });
+
+  it('should grant __service__ ONLY with valid X-Internal-Secret', async () => {
+    const { resolveAgentIdentity } = await import('../../src/api/agent-auth.mjs');
+    env.INTERNAL_SECRET = 'test-internal-secret';
+    const req = new Request('https://internal.service/api/v1/test', {
+      headers: { 'X-Internal-Secret': 'test-internal-secret' },
+    });
+    const result = await resolveAgentIdentity(req, env);
+    expect(result.email).toBe('__service__');
+    expect(result.authMethod).toBe('service_binding');
+  });
+
+  it('should reject wrong X-Internal-Secret', async () => {
+    const { resolveAgentIdentity } = await import('../../src/api/agent-auth.mjs');
+    env.INTERNAL_SECRET = 'test-internal-secret';
+    const req = new Request('https://internal.service/api/v1/test', {
+      headers: { 'X-Internal-Secret': 'wrong-secret' },
+    });
+    const result = await resolveAgentIdentity(req, env);
+    expect(result.email).toBeNull();
+    expect(result.authMethod).toBe('none');
+  });
+
+  it('should not grant __service__ when INTERNAL_SECRET is unset', async () => {
+    const { resolveAgentIdentity } = await import('../../src/api/agent-auth.mjs');
+    // env.INTERNAL_SECRET is undefined by default in createMockEnv
+    const req = new Request('https://internal.service/api/v1/test', {
+      headers: { 'X-Internal-Secret': 'any-value' },
+    });
+    const result = await resolveAgentIdentity(req, env);
+    expect(result.email).toBeNull();
+    expect(result.authMethod).toBe('none');
+  });
+});
+
+// ── P0-B: Session identity type-safety regression ───────────────────────
+
+describe('Agent Auth — session identity returns string email', () => {
+  let env;
+
+  beforeEach(() => { env = createMockEnv(); });
+
+  it('should return email as string (not session object) from cookie auth', async () => {
+    const { resolveAgentIdentity } = await import('../../src/api/agent-auth.mjs');
+    // Seed a valid session in KV (store as object since mock get() doesn't
+    // auto-parse 'json' format like real KV does)
+    const sessionId = 'test-session-id-abc';
+    env._store.set(`session:${sessionId}`, { email: 'user@example.com', connectedAt: Date.now() });
+
+    const req = new Request('http://localhost/api/v1/test', {
+      headers: { Cookie: `__session=${sessionId}` },
+    });
+    const result = await resolveAgentIdentity(req, env);
+
+    // Critical: email must be a string, not { email, sessionId } object
+    expect(result.email).toBe('user@example.com');
+    expect(typeof result.email).toBe('string');
+    expect(result.authMethod).toBe('session');
+  });
+
+  it('should produce valid rate-limit key from session identity', async () => {
+    const { resolveAgentIdentity } = await import('../../src/api/agent-auth.mjs');
+    const sessionId = 'rl-test-session';
+    env._store.set(`session:${sessionId}`, { email: 'rl-user@test.com', connectedAt: Date.now() });
+
+    const req = new Request('http://localhost/api/v1/test', {
+      headers: { Cookie: `__session=${sessionId}` },
+    });
+    const result = await resolveAgentIdentity(req, env);
+
+    // Rate-limit key must not be "rl:agent:[object Object]"
+    const rlKey = `rl:agent:${result.email}`;
+    expect(rlKey).toBe('rl:agent:rl-user@test.com');
+    expect(rlKey).not.toContain('[object Object]');
+  });
+});
+
 // ── Agent Auth — API Key Generation ──────────────────────────────────────
 
 describe('Agent Auth — generateAPIKey', () => {

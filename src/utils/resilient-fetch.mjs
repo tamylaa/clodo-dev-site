@@ -44,7 +44,7 @@ export async function resilientFetch(url, options = {}, {
 
       // Retryable status but last attempt → return the response as-is
       lastResponse = resp;
-      if (attempt === maxAttempts) return resp;
+      if (attempt === maxAttempts) {return resp;}
 
       const delay = _backoffDelay(attempt, baseDelayMs);
       if (!quiet) {
@@ -54,10 +54,10 @@ export async function resilientFetch(url, options = {}, {
 
     } catch (err) {
       // AbortError = explicit signal cancellation — don't retry
-      if (err?.name === 'AbortError' || err?.name === 'TimeoutError') throw err;
+      if (err?.name === 'AbortError' || err?.name === 'TimeoutError') {throw err;}
 
       lastError = err;
-      if (attempt === maxAttempts) throw err;
+      if (attempt === maxAttempts) {throw err;}
 
       const delay = _backoffDelay(attempt, baseDelayMs);
       if (!quiet) {
@@ -68,7 +68,7 @@ export async function resilientFetch(url, options = {}, {
   }
 
   // Shouldn't reach here, but safety net
-  if (lastResponse) return lastResponse;
+  if (lastResponse) {return lastResponse;}
   throw lastError || new Error(`${label}: exhausted ${maxAttempts} attempts`);
 }
 

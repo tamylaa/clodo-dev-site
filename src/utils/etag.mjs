@@ -53,8 +53,8 @@ export function fnv1a(str) {
  */
 export async function withETag(response, request, { prefix = 'e', weak = false } = {}) {
   // Only ETag successful, cacheable responses
-  if (response.status < 200 || response.status >= 300) return response;
-  if (response.headers.get('Cache-Control')?.includes('no-store')) return response;
+  if (response.status < 200 || response.status >= 300) {return response;}
+  if (response.headers.get('Cache-Control')?.includes('no-store')) {return response;}
 
   // Read body to hash — only for text content
   const ct = response.headers.get('Content-Type') || '';
@@ -105,7 +105,7 @@ export function etagMiddleware({ prefix = 'h', weak = false } = {}) {
   return async (c, next) => {
     await next();
     // Skip if already has ETag (e.g., static assets)
-    if (c.res.headers.get('ETag')) return;
+    if (c.res.headers.get('ETag')) {return;}
     c.res = await withETag(c.res, c.req.raw, { prefix, weak });
   };
 }

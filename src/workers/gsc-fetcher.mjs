@@ -23,7 +23,7 @@ function parseQueryRows(rows) {
   const agg = new Map();
   for (const row of rows) {
     const q = row.keys[0];
-    if (!agg.has(q)) agg.set(q, { query: q, clicks: 0, impressions: 0, ctrSum: 0, posSum: 0, count: 0 });
+    if (!agg.has(q)) {agg.set(q, { query: q, clicks: 0, impressions: 0, ctrSum: 0, posSum: 0, count: 0 });}
     const a = agg.get(q);
     a.clicks += row.clicks; a.impressions += row.impressions;
     a.ctrSum += row.ctr; a.posSum += row.position; a.count++;
@@ -39,7 +39,7 @@ function parsePageRows(rows) {
   const agg = new Map();
   for (const row of rows) {
     const p = row.keys[0];
-    if (!agg.has(p)) agg.set(p, { page: p, clicks: 0, impressions: 0, ctrSum: 0, posSum: 0, count: 0 });
+    if (!agg.has(p)) {agg.set(p, { page: p, clicks: 0, impressions: 0, ctrSum: 0, posSum: 0, count: 0 });}
     const a = agg.get(p);
     a.clicks += row.clicks; a.impressions += row.impressions;
     a.ctrSum += row.ctr; a.posSum += row.position; a.count++;
@@ -88,7 +88,7 @@ export async function fetchGSCData(siteUrl, accessToken, days = 90, env = {}, op
     halfOpenMax: CIRCUIT_BREAKER_DEFAULTS.HALF_OPEN_MAX,
     isFailure: (err) => {
       // 4xx errors are client-side (bad token, bad request) — don't trip breaker
-      if (err.message?.startsWith('HTTP 4')) return false;
+      if (err.message?.startsWith('HTTP 4')) {return false;}
       return true;
     },
   });
@@ -119,14 +119,14 @@ export async function fetchGSCData(siteUrl, accessToken, days = 90, env = {}, op
           },
           { maxAttempts: RETRY_DEFAULTS.GSC_FETCH.maxAttempts, baseDelayMs: RETRY_DEFAULTS.GSC_FETCH.baseDelayMs, label: `GSC:${dimensions.join('×')}`, quiet: false }
         );
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        if (!r.ok) {throw new Error(`HTTP ${r.status}`);}
         return r;
       });
       sli.recordServiceLatency('gsc-api', performance.now() - start);
       return (await resp.json()).rows || [];
     } catch (err) {
       sli.recordServiceLatency('gsc-api', performance.now() - start);
-      if (err.name === 'CircuitOpenError') sli.recordCircuitTrip();
+      if (err.name === 'CircuitOpenError') {sli.recordCircuitTrip();}
       console.warn(`[GSC-Fetcher] Query ${dimensions.join('×')} failed: ${err.message}`);
       // Re-throw so Promise.allSettled captures as 'rejected' for _meta tracking
       throw err;
@@ -162,7 +162,7 @@ export async function fetchGSCData(siteUrl, accessToken, days = 90, env = {}, op
   };
 
   const unwrap = (r, idx) => {
-    if (r.status === 'fulfilled') return r.value;
+    if (r.status === 'fulfilled') {return r.value;}
     // Log EVERY failed query — no more silent drops
     const reason = r.reason?.message || String(r.reason);
     const isAbort = reason.includes('abort') || reason.includes('timeout') || reason.includes('Timeout');

@@ -19,22 +19,22 @@
 
 /** All supported prospect discovery sources. */
 export const OUTBOUND_SOURCES = Object.freeze({
-  APOLLO:       'apollo',
+  APOLLO: 'apollo',
   PRODUCT_HUNT: 'producthunt',
-  HACKER_NEWS:  'hackernews',
-  REDDIT:       'reddit',
-  GITHUB:       'github',
-  MANUAL:       'manual',
+  HACKER_NEWS: 'hackernews',
+  REDDIT: 'reddit',
+  GITHUB: 'github',
+  MANUAL: 'manual',
 });
 
 /** Human-readable source labels for admin UI. */
 export const SOURCE_LABELS = Object.freeze({
-  [OUTBOUND_SOURCES.APOLLO]:       'Apollo.io',
+  [OUTBOUND_SOURCES.APOLLO]: 'Apollo.io',
   [OUTBOUND_SOURCES.PRODUCT_HUNT]: 'Product Hunt',
-  [OUTBOUND_SOURCES.HACKER_NEWS]:  'Hacker News',
-  [OUTBOUND_SOURCES.REDDIT]:       'Reddit',
-  [OUTBOUND_SOURCES.GITHUB]:       'GitHub',
-  [OUTBOUND_SOURCES.MANUAL]:       'Manual Import',
+  [OUTBOUND_SOURCES.HACKER_NEWS]: 'Hacker News',
+  [OUTBOUND_SOURCES.REDDIT]: 'Reddit',
+  [OUTBOUND_SOURCES.GITHUB]: 'GitHub',
+  [OUTBOUND_SOURCES.MANUAL]: 'Manual Import',
 });
 
 // ── Prospect Status Lifecycle ───────────────────────────────────────────
@@ -46,23 +46,24 @@ export const SOURCE_LABELS = Object.freeze({
  *                                                       └→ rejected
  */
 export const PROSPECT_STATUS = Object.freeze({
-  NEW:        'new',        // Just discovered, not yet enriched
-  ENRICHED:   'enriched',   // Enrichment pipeline ran (tech stack, traffic)
-  QUALIFIED:  'qualified',  // Passed score threshold, ready for outreach
-  SENT:       'sent',       // First outbound email sent
-  ENGAGED:    'engaged',    // Opened/clicked an email
-  CONVERTED:  'converted',  // Became a lead/trial/customer
-  REJECTED:   'rejected',   // Bounced, unsubscribed, or below threshold
+  NEW: 'new',        // Just discovered, not yet enriched
+  ENRICHED: 'enriched',   // Enrichment pipeline ran (tech stack, traffic)
+  QUALIFIED: 'qualified',  // Passed score threshold, ready for outreach
+  SENT: 'sent',       // First outbound email sent
+  ENGAGED: 'engaged',    // Opened/clicked an email
+  CONVERTED: 'converted',  // Became a lead/trial/customer
+  REJECTED: 'rejected',   // Bounced, unsubscribed, or below threshold
 });
 
 /** Rejection reasons for PROSPECT_STATUS.REJECTED. */
 export const REJECTION_REASONS = Object.freeze({
-  BOUNCED:       'bounced',
-  UNSUBSCRIBED:  'unsubscribed',
-  LOW_SCORE:     'low_score',
-  DUPLICATE:     'duplicate',
-  PERSONAL_EMAIL:'personal_email',
-  NO_WEBSITE:    'no_website',
+  BOUNCED: 'bounced',
+  UNSUBSCRIBED: 'unsubscribed',
+  COMPLAINED: 'complained',
+  LOW_SCORE: 'low_score',
+  DUPLICATE: 'duplicate',
+  PERSONAL_EMAIL: 'personal_email',
+  NO_WEBSITE: 'no_website',
 });
 
 // ── Discovery Rate Limits ───────────────────────────────────────────────
@@ -70,23 +71,23 @@ export const REJECTION_REASONS = Object.freeze({
 /** Per-source daily discovery limits. Conservative to stay within free tiers. */
 export const DISCOVERY_LIMITS = Object.freeze({
   /** Apollo free tier: 10k records/month ≈ 333/day. Leave 10% margin. */
-  APOLLO_DAILY:     300,
+  APOLLO_DAILY: 300,
   /** Product Hunt: API rate-limited, small batches. */
-  PH_DAILY:          50,
+  PH_DAILY: 50,
   /** HN Algolia: generous limits, but quality filtering reduces volume. */
-  HN_DAILY:         100,
+  HN_DAILY: 100,
   /** Reddit: moderate limits, targeted subreddits only. */
-  REDDIT_DAILY:      50,
+  REDDIT_DAILY: 50,
   /** GitHub: moderate limits. */
-  GITHUB_DAILY:      50,
+  GITHUB_DAILY: 50,
   /** Max total prospects stored per cron run (across all sources). */
-  MAX_PER_BATCH:    200,
+  MAX_PER_BATCH: 200,
   /** Minimum prospect score to store (below this = noise). */
-  MIN_SCORE:         40,
+  MIN_SCORE: 40,
   /** Max raw_data field size in bytes (truncate API response). */
-  MAX_RAW_DATA:    2048,
+  MAX_RAW_DATA: 2048,
   /** Max description field length in characters. */
-  MAX_DESCRIPTION:  500,
+  MAX_DESCRIPTION: 500,
 });
 
 // ── Prospect Scoring ────────────────────────────────────────────────────
@@ -99,21 +100,21 @@ export const DISCOVERY_LIMITS = Object.freeze({
  */
 export const SCORING_CRITERIA = Object.freeze({
   /** Has a real website with content (not parked/empty). */
-  HAS_WEBSITE:          20,
+  HAS_WEBSITE: 20,
   /** Company is in SaaS/tech/digital vertical. */
-  IS_SAAS_TECH:         15,
+  IS_SAAS_TECH: 15,
   /** Employee count in sweet spot (1-200). */
-  SWEET_SPOT_SIZE:      10,
+  SWEET_SPOT_SIZE: 10,
   /** Has a discoverable contact email. */
-  HAS_CONTACT_EMAIL:    15,
+  HAS_CONTACT_EMAIL: 15,
   /** Recently launched or recently active. */
-  RECENTLY_ACTIVE:      10,
+  RECENTLY_ACTIVE: 10,
   /** Domain not already in audit_leads (net-new prospect). */
-  NOT_EXISTING_LEAD:    10,
+  NOT_EXISTING_LEAD: 10,
   /** Has a blog or content section (SEO-relevant). */
-  HAS_CONTENT:          10,
+  HAS_CONTENT: 10,
   /** Uses SEO-relevant tech (WordPress, Shopify, etc.). */
-  SEO_TECH_STACK:       10,
+  SEO_TECH_STACK: 10,
 });
 
 /** Minimum score to promote from 'enriched' → 'qualified'. */
@@ -129,16 +130,17 @@ export const QUALIFICATION_THRESHOLD = 50;
  */
 export const OUTBOUND_EVENTS = Object.freeze({
   // Analytics → Marketing
-  PROSPECT_DISCOVERED:  'outbound.prospect_discovered',
-  PROSPECT_ENRICHED:    'outbound.prospect_enriched',
+  PROSPECT_DISCOVERED: 'outbound.prospect_discovered',
+  PROSPECT_ENRICHED: 'outbound.prospect_enriched',
 
   // Marketing → Analytics (via reverse service binding)
-  EMAIL_SENT:           'outbound.email_sent',
-  EMAIL_OPENED:         'outbound.email_opened',
-  EMAIL_CLICKED:        'outbound.email_clicked',
-  EMAIL_REPLIED:        'outbound.email_replied',
-  EMAIL_BOUNCED:        'outbound.email_bounced',
-  UNSUBSCRIBED:         'outbound.unsubscribed',
+  EMAIL_SENT: 'outbound.email_sent',
+  EMAIL_OPENED: 'outbound.email_opened',
+  EMAIL_CLICKED: 'outbound.email_clicked',
+  EMAIL_REPLIED: 'outbound.email_replied',
+  EMAIL_BOUNCED: 'outbound.email_bounced',
+  EMAIL_COMPLAINED: 'outbound.email_complained',
+  UNSUBSCRIBED: 'outbound.unsubscribed',
 });
 
 // ── Warmup Schedule (reference only — authoritative source is campaign DB) ──
@@ -155,11 +157,11 @@ export const OUTBOUND_EVENTS = Object.freeze({
  * Between entries, use the most recent dailyLimit.
  */
 export const WARMUP_SCHEDULE = Object.freeze([
-  { day:  1, dailyLimit:  10 },
-  { day:  3, dailyLimit:  20 },
-  { day:  7, dailyLimit:  35 },
-  { day: 14, dailyLimit:  50 },
-  { day: 21, dailyLimit:  75 },
+  { day: 1, dailyLimit: 10 },
+  { day: 3, dailyLimit: 20 },
+  { day: 7, dailyLimit: 35 },
+  { day: 14, dailyLimit: 50 },
+  { day: 21, dailyLimit: 75 },
   { day: 30, dailyLimit: 100 },
 ]);
 
@@ -185,13 +187,13 @@ export function getWarmupLimit(currentDay, schedule = WARMUP_SCHEDULE) {
 
 export const COMPLIANCE = Object.freeze({
   /** Max cold emails per sequence (CAN-SPAM best practice). */
-  MAX_SEQUENCE_STEPS:     3,
+  MAX_SEQUENCE_STEPS: 3,
   /** Auto-pause campaign if bounce rate exceeds this. */
-  MAX_BOUNCE_RATE:       0.05,    // 5%
+  MAX_BOUNCE_RATE: 0.05,    // 5%
   /** Auto-pause campaign if complaint rate exceeds this. */
-  MAX_COMPLAINT_RATE:    0.001,   // 0.1%
+  MAX_COMPLAINT_RATE: 0.001,   // 0.1%
   /** Minimum hours between emails to same domain. */
-  MIN_DOMAIN_GAP_HOURS:  72,
+  MIN_DOMAIN_GAP_HOURS: 72,
   /** Personal email domains to never send cold emails to. */
   BLOCKED_DOMAINS: Object.freeze([
     'gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com',
@@ -207,9 +209,9 @@ export const COMPLIANCE = Object.freeze({
  * @returns {boolean}
  */
 export function isPersonalEmail(email) {
-  if (!email || typeof email !== 'string') return true;
+  if (!email || typeof email !== 'string') { return true; }
   const domain = email.split('@')[1]?.toLowerCase();
-  if (!domain) return true;
+  if (!domain) { return true; }
   return COMPLIANCE.BLOCKED_DOMAINS.includes(domain);
 }
 
@@ -224,6 +226,89 @@ export const TARGET_INDUSTRIES = Object.freeze([
   'agency', 'consulting', 'design', 'web', 'mobile', 'app',
 ]);
 
+// ── Discovery Rotation — Query pools, subreddit pools, keyword rotation ──
+
+/**
+ * HN Algolia query pool. Each cron run advances through this list
+ * using KV state. Diversity avoids re-fetching the same results.
+ */
+export const HN_QUERY_POOL = Object.freeze([
+  { query: 'Show HN', tag: 'show_hn' },
+  { query: 'Launch HN', tag: 'show_hn' },
+  { query: 'startup', tag: 'show_hn' },
+  { query: 'open source', tag: 'show_hn' },
+  { query: 'SaaS', tag: 'story' },
+  { query: 'YC', tag: 'story' },
+]);
+
+/**
+ * Reddit subreddit pool — pick REDDIT_SUBS_PER_RUN per cron cycle.
+ * Avoids hitting the same 4 subs every hour.
+ */
+export const REDDIT_SUB_POOL = Object.freeze([
+  'SaaS', 'startups', 'Entrepreneur', 'sideproject',
+  'indiehackers', 'webdev', 'InternetIsBeautiful', 'AlphaandBetausers',
+  'RoastMyStartup', 'growmybusiness', 'EntrepreneurRideAlong', 'microsaas',
+]);
+
+/** Number of subreddits to scrape per cron run. */
+export const REDDIT_SUBS_PER_RUN = 4;
+
+/**
+ * Apollo keyword tag groups — rotate one group per cron run.
+ */
+export const APOLLO_KEYWORD_GROUPS = Object.freeze([
+  ['saas', 'software', 'marketing', 'analytics', 'seo', 'ecommerce'],
+  ['startup', 'fintech', 'edtech', 'healthtech', 'ai', 'automation'],
+  ['devtools', 'cloud', 'platform', 'mobile', 'app', 'data'],
+  ['agency', 'consulting', 'design', 'web', 'content', 'martech'],
+]);
+
+/** Max pages to fetch from Apollo per run (rate-limit safe). */
+export const APOLLO_MAX_PAGES = 3;
+
+/**
+ * Score decay — deduct points from prospects with no engagement after N days.
+ * Applied during weekly cron. Prevents stale prospects from clogging pipeline.
+ *
+ * Freshness tiers (inspired by signal-based outbound best practices):
+ *   0-7 days:  Immediate — no decay at all
+ *   7-30 days: Hot — half decay rate
+ *   30+ days:  Stale — full decay rate
+ *
+ * Engagement awareness: prospects with recent opens/clicks skip decay entirely.
+ */
+export const SCORE_DECAY = Object.freeze({
+  /** Days after enrichment before any decay kicks in. */
+  GRACE_PERIOD_DAYS: 7,
+  /** Days threshold for "hot" tier — half decay rate. */
+  HOT_PERIOD_DAYS: 30,
+  /** Points deducted per decay cycle at full rate (weekly). */
+  DECAY_POINTS: 5,
+  /** Points deducted per cycle during hot period (half rate). */
+  HOT_DECAY_POINTS: 2,
+  /** Minimum score — below this the prospect is rejected. */
+  FLOOR: 20,
+  /** Days since last engagement that resets decay protection. */
+  ENGAGEMENT_SHIELD_DAYS: 14,
+});
+
+/**
+ * SEO-specific tools whose removal is a hot intent signal.
+ * If a prospect had one of these and it disappears on re-enrichment,
+ * it means they removed/replaced an SEO tool → evaluating alternatives.
+ */
+export const SEO_TOOLS = Object.freeze([
+  // WordPress SEO plugins (detectable via HTML class/script patterns)
+  'yoast', 'rank-math', 'all-in-one-seo',
+  // Standalone SEO platforms (verification meta tags / scripts)
+  'ahrefs', 'semrush', 'moz',
+  // Schema / structured data tools
+  'schema-pro', 'json-ld',
+  // Search console verification (meta tag removal)
+  'google-search-console',
+]);
+
 /** Tech stack indicators that suggest SEO relevance. */
 export const SEO_RELEVANT_TECH = Object.freeze([
   'wordpress', 'shopify', 'woocommerce', 'magento', 'squarespace',
@@ -231,3 +316,112 @@ export const SEO_RELEVANT_TECH = Object.freeze([
   'drupal', 'joomla', 'contentful', 'strapi', 'sanity',
   'hubspot', 'marketo', 'mailchimp', 'intercom',
 ]);
+
+// ── Foundation Platforms (Backlink Starter Pack) ────────────────────────
+
+/**
+ * Curated high-DA platforms where any site can create a profile or listing
+ * to build foundational backlinks. Categorised by vertical so prospect
+ * reports can surface only the relevant subset.
+ *
+ * Each entry:
+ *   name     — Human-readable platform name
+ *   url      — Submission / profile URL
+ *   da       — Approximate Domain Authority (for display only)
+ *   category — 'developer' | 'startup' | 'design' | 'content' | 'directory' | 'social'
+ *   linkType — 'dofollow' | 'nofollow' | 'profile' (most are nofollow/profile but still valuable for brand authority)
+ *   effort   — 'low' | 'medium' | 'high' (time to create listing)
+ *   tags     — Tech/industry keywords used by getRelevantPlatforms() to match
+ */
+export const FOUNDATION_PLATFORMS = Object.freeze([
+  // ── Developer ──
+  { name: 'GitHub', url: 'https://github.com', da: 96, category: 'developer', linkType: 'profile', effort: 'low', tags: ['developer', 'saas', 'tech', 'devtools', 'cloud', 'automation'] },
+  { name: 'Dev.to', url: 'https://dev.to', da: 90, category: 'developer', linkType: 'dofollow', effort: 'medium', tags: ['developer', 'tech', 'devtools', 'saas', 'cloud'] },
+  { name: 'Stack Overflow', url: 'https://stackoverflow.com', da: 94, category: 'developer', linkType: 'nofollow', effort: 'medium', tags: ['developer', 'tech', 'devtools'] },
+  { name: 'HackerNoon', url: 'https://hackernoon.com', da: 82, category: 'developer', linkType: 'dofollow', effort: 'high', tags: ['developer', 'tech', 'startup', 'saas', 'ai'] },
+
+  // ── Startup / Business ──
+  { name: 'Crunchbase', url: 'https://www.crunchbase.com', da: 91, category: 'startup', linkType: 'nofollow', effort: 'low', tags: ['startup', 'saas', 'fintech', 'tech', 'ai'] },
+  { name: 'Product Hunt', url: 'https://www.producthunt.com', da: 90, category: 'startup', linkType: 'dofollow', effort: 'medium', tags: ['startup', 'saas', 'tech', 'devtools', 'ai', 'app', 'mobile'] },
+  { name: 'AngelList', url: 'https://angel.co', da: 88, category: 'startup', linkType: 'nofollow', effort: 'low', tags: ['startup', 'saas', 'fintech', 'tech'] },
+  { name: 'F6S', url: 'https://www.f6s.com', da: 70, category: 'startup', linkType: 'dofollow', effort: 'low', tags: ['startup', 'saas', 'tech'] },
+  { name: 'BetaList', url: 'https://betalist.com', da: 65, category: 'startup', linkType: 'dofollow', effort: 'low', tags: ['startup', 'saas', 'app', 'tech'] },
+
+  // ── Content / Publishing ──
+  { name: 'Medium', url: 'https://medium.com', da: 95, category: 'content', linkType: 'nofollow', effort: 'low', tags: ['content', 'marketing', 'startup', 'saas', 'tech', 'seo'] },
+  { name: 'Blogger', url: 'https://www.blogger.com', da: 99, category: 'content', linkType: 'dofollow', effort: 'low', tags: ['content', 'marketing', 'web'] },
+  { name: 'Substack', url: 'https://substack.com', da: 88, category: 'content', linkType: 'dofollow', effort: 'medium', tags: ['content', 'marketing', 'startup', 'seo'] },
+  { name: 'Hashnode', url: 'https://hashnode.com', da: 78, category: 'content', linkType: 'dofollow', effort: 'low', tags: ['developer', 'tech', 'devtools', 'content'] },
+
+  // ── Design / Creative ──
+  { name: 'Dribbble', url: 'https://dribbble.com', da: 92, category: 'design', linkType: 'nofollow', effort: 'medium', tags: ['design', 'agency', 'web', 'app', 'mobile'] },
+  { name: 'Behance', url: 'https://www.behance.net', da: 93, category: 'design', linkType: 'nofollow', effort: 'medium', tags: ['design', 'agency', 'web'] },
+  { name: 'Pixabay', url: 'https://pixabay.com', da: 89, category: 'design', linkType: 'profile', effort: 'low', tags: ['design', 'content', 'web'] },
+  { name: 'Pexels', url: 'https://www.pexels.com', da: 88, category: 'design', linkType: 'profile', effort: 'low', tags: ['design', 'content', 'web'] },
+
+  // ── Directories ──
+  { name: 'G2', url: 'https://www.g2.com', da: 89, category: 'directory', linkType: 'dofollow', effort: 'medium', tags: ['saas', 'software', 'tech', 'devtools'] },
+  { name: 'Capterra', url: 'https://www.capterra.com', da: 88, category: 'directory', linkType: 'nofollow', effort: 'medium', tags: ['saas', 'software', 'tech'] },
+  { name: 'AlternativeTo', url: 'https://alternativeto.net', da: 78, category: 'directory', linkType: 'dofollow', effort: 'low', tags: ['saas', 'software', 'tech', 'app'] },
+  { name: 'SaaSHub', url: 'https://www.saashub.com', da: 59, category: 'directory', linkType: 'dofollow', effort: 'low', tags: ['saas', 'software', 'startup'] },
+
+  // ── Social / Community ──
+  { name: 'LinkedIn', url: 'https://www.linkedin.com', da: 98, category: 'social', linkType: 'nofollow', effort: 'low', tags: ['startup', 'saas', 'marketing', 'consulting', 'agency', 'tech'] },
+  { name: 'Reddit', url: 'https://www.reddit.com', da: 97, category: 'social', linkType: 'nofollow', effort: 'medium', tags: ['developer', 'tech', 'saas', 'startup', 'marketing'] },
+  { name: 'Quora', url: 'https://www.quora.com', da: 93, category: 'social', linkType: 'nofollow', effort: 'medium', tags: ['marketing', 'seo', 'content', 'tech', 'startup', 'consulting'] },
+  { name: 'Indie Hackers', url: 'https://www.indiehackers.com', da: 72, category: 'social', linkType: 'dofollow', effort: 'medium', tags: ['startup', 'saas', 'developer', 'devtools'] },
+]);
+
+/**
+ * Return FOUNDATION_PLATFORMS entries relevant to a prospect's tech stack / industry.
+ *
+ * Matching logic:
+ *   1. Lowercase each techStack entry and primaryTopic
+ *   2. For each platform, check if any platform tag appears in the
+ *      combined prospect signal set
+ *   3. Platforms with at least one matching tag are included
+ *   4. Sorted by DA descending, capped at `limit`
+ *
+ * @param {{ techStack?: string[], primaryTopic?: string }} prospectSignals
+ * @param {number} [limit=8]
+ * @returns {typeof FOUNDATION_PLATFORMS}
+ */
+export function getRelevantPlatforms(prospectSignals = {}, limit = 8) {
+  const { techStack = [], primaryTopic = '' } = prospectSignals;
+
+  // Build signal set from tech stack + primary topic + TARGET_INDUSTRIES overlap
+  const signals = new Set();
+  for (const t of techStack) {
+    const lower = typeof t === 'string' ? t.toLowerCase() : '';
+    if (lower) { signals.add(lower); }
+    // Also map common tech to vertical tags
+    for (const industry of TARGET_INDUSTRIES) {
+      if (lower.includes(industry) || industry.includes(lower)) {
+        signals.add(industry);
+      }
+    }
+  }
+  if (primaryTopic) {
+    const topicLower = primaryTopic.toLowerCase();
+    signals.add(topicLower);
+    for (const industry of TARGET_INDUSTRIES) {
+      if (topicLower.includes(industry) || industry.includes(topicLower)) {
+        signals.add(industry);
+      }
+    }
+  }
+
+  // If no signals at all, return top platforms by DA (fallback)
+  if (signals.size === 0) {
+    return FOUNDATION_PLATFORMS.slice().sort((a, b) => b.da - a.da).slice(0, limit);
+  }
+
+  const matched = FOUNDATION_PLATFORMS.filter(p =>
+    p.tags.some(tag => signals.has(tag))
+  );
+
+  // Sort by DA descending
+  matched.sort((a, b) => b.da - a.da);
+
+  return matched.slice(0, limit);
+}

@@ -7,10 +7,10 @@ import { buildEmptyStateCard } from './card-library.mjs';
 import { sectionGate } from '../utils/data-helpers.mjs';
 
 function rwStr(v) {
-  if (v == null) return '';
-  if (typeof v === 'string') return v;
-  if (typeof v === 'object' && v.text) return v.text;
-  if (typeof v === 'object' && v.content) return v.content;
+  if (v == null) {return '';}
+  if (typeof v === 'string') {return v;}
+  if (typeof v === 'object' && v.text) {return v.text;}
+  if (typeof v === 'object' && v.content) {return v.content;}
   return String(v);
 }
 
@@ -18,7 +18,7 @@ function rwStr(v) {
  * Format a timestamp as human-readable relative time ("2 hours ago")
  */
 function formatTimeAgo(isoString) {
-  if (!isoString) return null;
+  if (!isoString) {return null;}
   try {
     const date = new Date(isoString);
     const now = new Date();
@@ -28,10 +28,10 @@ function formatTimeAgo(isoString) {
     const hours = Math.floor(minutes / 60);
     const days = Math.floor(hours / 24);
     
-    if (seconds < 60) return 'just now';
-    if (minutes < 60) return minutes + 'm ago';
-    if (hours < 24) return hours + 'h ago';
-    if (days < 7) return days + 'd ago';
+    if (seconds < 60) {return 'just now';}
+    if (minutes < 60) {return minutes + 'm ago';}
+    if (hours < 24) {return hours + 'h ago';}
+    if (days < 7) {return days + 'd ago';}
     
     return date.toLocaleDateString();
   } catch (e) {
@@ -40,7 +40,7 @@ function formatTimeAgo(isoString) {
 }
 
 function buildAIOutlookBriefing(aiForecasts, kpis, siteStats, ranked) {
-  if (!aiForecasts?.situation && !aiForecasts?.theOneThing && !aiForecasts?.overallOutlook) return '';
+  if (!aiForecasts?.situation && !aiForecasts?.theOneThing && !aiForecasts?.overallOutlook) {return '';}
 
   return `
   <section class="ai-briefing-section">
@@ -162,12 +162,12 @@ function buildContentDepthSection(contentInsights, contentAudit) {
 
   // Score content depth (0–100)
   let depthScore = 100;
-  if (missingH1 > 0) depthScore -= Math.min(25, missingH1 * 5);
-  if (multipleH1 > 0) depthScore -= Math.min(10, multipleH1 * 3);
-  if (thinContent > 0) depthScore -= Math.min(20, thinContent * 5);
-  if (lowReadability > 0) depthScore -= Math.min(15, lowReadability * 5);
-  if (avgWordCount < 500) depthScore -= 10;
-  if (parseFloat(avgH2) < 2) depthScore -= 10;
+  if (missingH1 > 0) {depthScore -= Math.min(25, missingH1 * 5);}
+  if (multipleH1 > 0) {depthScore -= Math.min(10, multipleH1 * 3);}
+  if (thinContent > 0) {depthScore -= Math.min(20, thinContent * 5);}
+  if (lowReadability > 0) {depthScore -= Math.min(15, lowReadability * 5);}
+  if (avgWordCount < 500) {depthScore -= 10;}
+  if (parseFloat(avgH2) < 2) {depthScore -= 10;}
   depthScore = Math.max(0, Math.min(100, depthScore));
 
   const scoreColor = depthScore >= 75 ? '#22c55e' : depthScore >= 50 ? '#eab308' : '#ef4444';
@@ -229,12 +229,12 @@ function buildContentDepthSection(contentInsights, contentAudit) {
 
   // Build actionable recommendations
   const recommendations = [];
-  if (missingH1 > 0) recommendations.push(`Add H1 tags to ${missingH1} page${missingH1 > 1 ? 's' : ''} — H1 is a critical ranking signal and accessibility landmark`);
-  if (thinContent > 0) recommendations.push(`Expand ${thinContent} thin page${thinContent > 1 ? 's' : ''} (<300 words) — add depth with examples, data, or FAQs`);
-  if (avgWordCount < 500 && avgWordCount > 0) recommendations.push(`Average word count (${avgWordCount}) is below 500 — consider adding more depth to your core pages`);
-  if (parseFloat(avgInternal) < 2) recommendations.push(`Average internal links (${avgInternal}) is low — add contextual links between related pages to improve crawlability`);
-  if (multipleH1 > 0) recommendations.push(`Fix ${multipleH1} page${multipleH1 > 1 ? 's' : ''} with multiple H1 tags — each page should have exactly one H1`);
-  if (lowReadability > 0) recommendations.push(`Improve readability on ${lowReadability} page${lowReadability > 1 ? 's' : ''} — use shorter sentences, simpler words, and break up long paragraphs`);
+  if (missingH1 > 0) {recommendations.push(`Add H1 tags to ${missingH1} page${missingH1 > 1 ? 's' : ''} — H1 is a critical ranking signal and accessibility landmark`);}
+  if (thinContent > 0) {recommendations.push(`Expand ${thinContent} thin page${thinContent > 1 ? 's' : ''} (<300 words) — add depth with examples, data, or FAQs`);}
+  if (avgWordCount < 500 && avgWordCount > 0) {recommendations.push(`Average word count (${avgWordCount}) is below 500 — consider adding more depth to your core pages`);}
+  if (parseFloat(avgInternal) < 2) {recommendations.push(`Average internal links (${avgInternal}) is low — add contextual links between related pages to improve crawlability`);}
+  if (multipleH1 > 0) {recommendations.push(`Fix ${multipleH1} page${multipleH1 > 1 ? 's' : ''} with multiple H1 tags — each page should have exactly one H1`);}
+  if (lowReadability > 0) {recommendations.push(`Improve readability on ${lowReadability} page${lowReadability > 1 ? 's' : ''} — use shorter sentences, simpler words, and break up long paragraphs`);}
 
   const recsHtml = recommendations.length > 0 ? `
     <div class="cd-recommendations">

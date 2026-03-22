@@ -47,25 +47,25 @@ function fnv1a(str) {
 }
 
 function getCSSHash() {
-  if (!_cssHash) _cssHash = fnv1a(getCockpitCSS());
+  if (!_cssHash) {_cssHash = fnv1a(getCockpitCSS());}
   return _cssHash;
 }
 
 function getJSHash() {
-  if (!_jsHash) _jsHash = fnv1a(getCockpitJS());
+  if (!_jsHash) {_jsHash = fnv1a(getCockpitJS());}
   return _jsHash;
 }
 
 function getRelativeTime(timestamp) {
-  if (!timestamp) return 'recently';
+  if (!timestamp) {return 'recently';}
   const now = new Date();
   const then = new Date(timestamp);
   const diffMs = now - then;
   const diffHours = Math.floor(diffMs / TTL_MS.ONE_HOUR);
   const diffDays = Math.floor(diffHours / 24);
   
-  if (diffHours < 1) return 'just now';
-  if (diffHours < 24) return `${diffHours} hour${diffHours !== 1 ? 's' : ''} ago`;
+  if (diffHours < 1) {return 'just now';}
+  if (diffHours < 24) {return `${diffHours} hour${diffHours !== 1 ? 's' : ''} ago`;}
   return `${diffDays} day${diffDays !== 1 ? 's' : ''} ago`;
 }
 

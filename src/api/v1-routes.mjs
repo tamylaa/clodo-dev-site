@@ -55,11 +55,11 @@ function extractFilterParams(url) {
   const isValidDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) || /^-\d+d$/.test(v);
   const isValidPeriod = (v) => /^\d+d$/.test(v) && parseInt(v) <= 365;
 
-  if (from && isValidDate(from)) params.set('from', from);
-  if (to && (isValidDate(to) || to === 'now')) params.set('to', to);
-  if (period && isValidPeriod(period)) params.set('period', period);
-  if (page && /^\d+$/.test(page) && parseInt(page) >= 1) params.set('page', page);
-  if (limit && /^\d+$/.test(limit) && parseInt(limit) >= 1 && parseInt(limit) <= 200) params.set('limit', limit);
+  if (from && isValidDate(from)) {params.set('from', from);}
+  if (to && (isValidDate(to) || to === 'now')) {params.set('to', to);}
+  if (period && isValidPeriod(period)) {params.set('period', period);}
+  if (page && /^\d+$/.test(page) && parseInt(page) >= 1) {params.set('page', page);}
+  if (limit && /^\d+$/.test(limit) && parseInt(limit) >= 1 && parseInt(limit) <= 200) {params.set('limit', limit);}
 
   const qs = params.toString();
   return qs ? `?${qs}` : '';

@@ -92,7 +92,7 @@ export function buildSetupStatusBanner(workerUrl, siteUrl, userEmail, sources) {
     return `<span class="${cls}">${dot} ${escapeHtml(i.label)}</span>`;
   }).join('');
 
-  if (allConnected) return '';
+  if (allConnected) {return '';}
 
   const ringSize = 40;
   const r = 16;

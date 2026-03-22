@@ -19,7 +19,7 @@ export class AiEngineClient {
     this.baseUrl = env.AI_ENGINE_URL;
     this.token = env.AI_ENGINE_TOKEN;
     this.serviceBinding = env.AI_ENGINE; // Cloudflare Service Binding (preferred)
-    this.enabled = !!(this.serviceBinding || (this.baseUrl && this.token));
+    this.enabled = Boolean(this.serviceBinding || (this.baseUrl && this.token));
     this._breaker = getCircuitBreaker('ai-engine', {
       failureThreshold: 3,
       resetTimeout: 30_000,     // 30s before half-open probe
@@ -64,7 +64,7 @@ export class AiEngineClient {
         // First attempt
         try {
           const r = await doFetch();
-          if (r.ok || r.status < 500) return r;
+          if (r.ok || r.status < 500) {return r;}
           // 5xx → retry once after a short delay
           console.warn(`[AiEngineClient] ${path} returned ${r.status}, retrying once...`);
         } catch (err) {
@@ -91,7 +91,7 @@ export class AiEngineClient {
    * Check if AI Engine is available and responding
    */
   async isAvailable() {
-    if (!this.enabled) return false;
+    if (!this.enabled) {return false;}
 
     try {
       const response = await this._fetch('/ai/capabilities');
@@ -106,11 +106,11 @@ export class AiEngineClient {
    * Get AI Engine capabilities manifest
    */
   async getCapabilities() {
-    if (!this.enabled) return null;
+    if (!this.enabled) {return null;}
 
     try {
       const response = await this._fetch('/ai/capabilities');
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok) {throw new Error(`HTTP ${response.status}`);}
 
       return await response.json();
     } catch (error) {
@@ -123,14 +123,14 @@ export class AiEngineClient {
    * Classify keyword intents using AI Engine
    */
   async classifyIntents(keywords, context = {}) {
-    if (!this.enabled) return null;
+    if (!this.enabled) {return null;}
 
     try {
       const response = await this._fetch('/ai/intent-classify', {
         method: 'POST',
         body: JSON.stringify({ keywords, context })
       });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok) {throw new Error(`HTTP ${response.status}`);}
 
       const result = await response.json();
       return result.classifications || result;
@@ -144,14 +144,14 @@ export class AiEngineClient {
    * Diagnose anomalies using AI Engine
    */
   async diagnoseAnomalies(anomalies, currentData) {
-    if (!this.enabled) return null;
+    if (!this.enabled) {return null;}
 
     try {
       const response = await this._fetch('/ai/anomaly-diagnose', {
         method: 'POST',
         body: JSON.stringify({ anomalies, currentData })
       });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok) {throw new Error(`HTTP ${response.status}`);}
 
       return await response.json();
     } catch (error) {
@@ -164,14 +164,14 @@ export class AiEngineClient {
    * Generate semantic keyword clusters
    */
   async clusterKeywords(keywords, options = {}) {
-    if (!this.enabled) return null;
+    if (!this.enabled) {return null;}
 
     try {
       const response = await this._fetch('/ai/embedding-cluster', {
         method: 'POST',
         body: JSON.stringify({ keywords, ...options })
       });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok) {throw new Error(`HTTP ${response.status}`);}
 
       const result = await response.json();
       return result.clusters || result;
@@ -185,14 +185,14 @@ export class AiEngineClient {
    * Generate content rewrites
    */
   async rewriteContent(pages, options = {}) {
-    if (!this.enabled) return null;
+    if (!this.enabled) {return null;}
 
     try {
       const response = await this._fetch('/ai/content-rewrite', {
         method: 'POST',
         body: JSON.stringify({ pages, ...options })
       });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok) {throw new Error(`HTTP ${response.status}`);}
 
       return await response.json();
     } catch (error) {
@@ -205,14 +205,14 @@ export class AiEngineClient {
    * Refine recommendations using AI
    */
   async refineRecommendations(recommendations, context = {}) {
-    if (!this.enabled) return null;
+    if (!this.enabled) {return null;}
 
     try {
       const response = await this._fetch('/ai/refine-recs', {
         method: 'POST',
         body: JSON.stringify({ recommendations, context })
       });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok) {throw new Error(`HTTP ${response.status}`);}
 
       const result = await response.json();
       // Ensure we return an array or null — never a bare response object
@@ -228,14 +228,14 @@ export class AiEngineClient {
    * Generate smart forecasts
    */
   async generateForecast(timeSeries, options = {}) {
-    if (!this.enabled) return null;
+    if (!this.enabled) {return null;}
 
     try {
       const response = await this._fetch('/ai/smart-forecast', {
         method: 'POST',
         body: JSON.stringify({ timeSeries, ...options })
       });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok) {throw new Error(`HTTP ${response.status}`);}
 
       return await response.json();
     } catch (error) {
@@ -248,7 +248,7 @@ export class AiEngineClient {
    * Conversational AI for user queries about their analytics data
    */
   async converse(message, context = {}) {
-    if (!this.enabled) return null;
+    if (!this.enabled) {return null;}
 
     try {
       const response = await this._fetch('/ai/chat', {
@@ -259,7 +259,7 @@ export class AiEngineClient {
           history: context.history || []
         })
       });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok) {throw new Error(`HTTP ${response.status}`);}
 
       return await response.json();
     } catch (error) {
@@ -273,14 +273,14 @@ export class AiEngineClient {
    * Useful for the daily cron to minimize round-trips.
    */
   async batchAnalyze(payload) {
-    if (!this.enabled) return null;
+    if (!this.enabled) {return null;}
 
     try {
       const response = await this._fetch('/ai/batch-analyze', {
         method: 'POST',
         body: JSON.stringify(payload)
       });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok) {throw new Error(`HTTP ${response.status}`);}
 
       return await response.json();
     } catch (error) {
@@ -299,14 +299,14 @@ export class AiEngineClient {
    * @returns {object|null} — { schemas, summary, metadata } or null on failure
    */
   async generateSchema(pages, options = {}) {
-    if (!this.enabled) return null;
+    if (!this.enabled) {return null;}
 
     try {
       const response = await this._fetch('/ai/generate-schema', {
         method: 'POST',
         body: JSON.stringify({ pages, ...options })
       });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok) {throw new Error(`HTTP ${response.status}`);}
 
       return await response.json();
     } catch (error) {
@@ -319,11 +319,11 @@ export class AiEngineClient {
    * Get AI Engine status and version info
    */
   async getStatus() {
-    if (!this.enabled) return { enabled: false };
+    if (!this.enabled) {return { enabled: false };}
 
     try {
       const response = await this._fetch('/ai/capabilities');
-      if (!response.ok) return { enabled: true, available: false };
+      if (!response.ok) {return { enabled: true, available: false };}
 
       const data = await response.json();
       return {

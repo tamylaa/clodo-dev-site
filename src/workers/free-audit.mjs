@@ -64,24 +64,24 @@ const BLOCKED_HOSTNAMES = new Set([
 
 /** Test whether hostname resolves to a private/reserved IP range */
 function isPrivateOrReserved(hostname) {
-  if (BLOCKED_HOSTNAMES.has(hostname.toLowerCase())) return true;
+  if (BLOCKED_HOSTNAMES.has(hostname.toLowerCase())) {return true;}
 
   // IPv4 private/reserved ranges
   const ipv4 = hostname.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   if (ipv4) {
     const [, a, b] = ipv4.map(Number);
-    if (a === 10) return true;                             // 10.0.0.0/8
-    if (a === 172 && b >= 16 && b <= 31) return true;      // 172.16.0.0/12
-    if (a === 192 && b === 168) return true;                // 192.168.0.0/16
-    if (a === 127) return true;                             // 127.0.0.0/8
-    if (a === 169 && b === 254) return true;                // 169.254.0.0/16 (link-local + cloud metadata)
-    if (a === 0) return true;                               // 0.0.0.0/8
-    if (a >= 224) return true;                              // multicast + reserved
+    if (a === 10) {return true;}                             // 10.0.0.0/8
+    if (a === 172 && b >= 16 && b <= 31) {return true;}      // 172.16.0.0/12
+    if (a === 192 && b === 168) {return true;}                // 192.168.0.0/16
+    if (a === 127) {return true;}                             // 127.0.0.0/8
+    if (a === 169 && b === 254) {return true;}                // 169.254.0.0/16 (link-local + cloud metadata)
+    if (a === 0) {return true;}                               // 0.0.0.0/8
+    if (a >= 224) {return true;}                              // multicast + reserved
   }
 
   // IPv6 loopback / link-local
   const cleaned = hostname.replace(/^\[|\]$/g, '');
-  if (cleaned === '::1' || cleaned.startsWith('fe80:') || cleaned.startsWith('fc00:') || cleaned.startsWith('fd')) return true;
+  if (cleaned === '::1' || cleaned.startsWith('fe80:') || cleaned.startsWith('fc00:') || cleaned.startsWith('fd')) {return true;}
 
   return false;
 }
@@ -89,14 +89,14 @@ function isPrivateOrReserved(hostname) {
 // ── Rate Limiting (KV-backed per-IP) ─────────────────────────────────────
 
 async function checkAuditRateLimit(req, env) {
-  if (!env?.KV_CACHE) return true; // no KV → allow (dev mode)
+  if (!env?.KV_CACHE) {return true;} // no KV → allow (dev mode)
   const ip = req.headers.get('CF-Connecting-IP') ||
              req.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
              'unknown';
   const key = `audit-rl:${ip}`;
   try {
     const count = parseInt(await env.KV_CACHE.get(key) || '0', 10);
-    if (count >= AUDIT_RATE_LIMIT) return false;
+    if (count >= AUDIT_RATE_LIMIT) {return false;}
     await env.KV_CACHE.put(key, String(count + 1), { expirationTtl: AUDIT_RATE_WINDOW });
     return true;
   } catch {
@@ -107,7 +107,7 @@ async function checkAuditRateLimit(req, env) {
 // ── Hash helper (IP anonymisation for D1) ────────────────────────────────
 
 async function hashIP(ip) {
-  if (!ip || ip === 'unknown') return null;
+  if (!ip || ip === 'unknown') {return null;}
   try {
     const data = new TextEncoder().encode(ip);
     const buf = await crypto.subtle.digest('SHA-256', data);
@@ -467,9 +467,9 @@ export function analyzeHTML(html, url, headers, statusCode, fetchDuration) {
   const ogDesc = html.match(/<meta[^>]+property=["']og:description["']/i);
   const ogImage = html.match(/<meta[^>]+property=["']og:image["']/i);
   const ogMissing = [];
-  if (!ogTitle) ogMissing.push('og:title');
-  if (!ogDesc) ogMissing.push('og:description');
-  if (!ogImage) ogMissing.push('og:image');
+  if (!ogTitle) {ogMissing.push('og:title');}
+  if (!ogDesc) {ogMissing.push('og:description');}
+  if (!ogImage) {ogMissing.push('og:image');}
 
   if (ogMissing.length > 0) {
     issues.push({ category: 'Social', severity: 'info', issue: `Missing Open Graph tags: ${ogMissing.join(', ')}`, fix: 'Add OG tags to control how your page appears when shared on social media.' });
@@ -538,8 +538,8 @@ export function analyzeHTML(html, url, headers, statusCode, fetchDuration) {
   const allLinks = html.match(/<a[^>]+href=["']([\s\S]*?)["']/gi) || [];
   const internalLinks = allLinks.filter(l => {
     const href = l.match(/href=["']([\s\S]*?)["']/i)?.[1] || '';
-    if (href.startsWith('#') || href.startsWith('javascript:') || href.startsWith('mailto:')) return false;
-    if (href.startsWith('/') || href.startsWith(url)) return true;
+    if (href.startsWith('#') || href.startsWith('javascript:') || href.startsWith('mailto:')) {return false;}
+    if (href.startsWith('/') || href.startsWith(url)) {return true;}
     try { return new URL(href).hostname === parsedUrl.hostname; } catch { return false; }
   });
 
@@ -604,7 +604,7 @@ export function analyzeHTML(html, url, headers, statusCode, fetchDuration) {
 
 function scoreToGrade(score) {
   for (const t of GRADE_THRESHOLDS) {
-    if (score >= t.min) return t.grade;
+    if (score >= t.min) {return t.grade;}
   }
   return 'F';
 }
@@ -1153,6 +1153,6 @@ function auditCSS() {
 
 /** Escape HTML entities */
 function esc(str) {
-  if (!str) return '';
+  if (!str) {return '';}
   return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }

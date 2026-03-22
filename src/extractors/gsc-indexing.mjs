@@ -323,7 +323,7 @@ function buildIndexingSummary(results) {
  * (e.g., page was indexed last week but not indexed now = deindexed alert)
  */
 export async function loadIndexingHistory(env, days = 7) {
-  if (!env.R2_ANALYTICS) return [];
+  if (!env.R2_ANALYTICS) {return [];}
 
   const history = [];
   const today = new Date();
@@ -349,7 +349,7 @@ export async function loadIndexingHistory(env, days = 7) {
  * Detect indexing changes by comparing current vs previous inspection reports
  */
 export function detectIndexingChanges(currentReport, previousReports) {
-  if (!currentReport?.results || previousReports.length === 0) return [];
+  if (!currentReport?.results || previousReports.length === 0) {return [];}
 
   // Build map of previous states
   const previousStates = new Map();
@@ -367,9 +367,9 @@ export function detectIndexingChanges(currentReport, previousReports) {
 
   const changes = [];
   for (const result of currentReport.results) {
-    if (result.error) continue;
+    if (result.error) {continue;}
     const previous = previousStates.get(result.url);
-    if (!previous) continue;
+    if (!previous) {continue;}
 
     if (previous.verdict !== result.verdict) {
       changes.push({

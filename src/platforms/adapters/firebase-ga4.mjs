@@ -149,7 +149,7 @@ export class FirebaseGA4Adapter extends PlatformAdapter {
   }
 
   _buildSummary(data) {
-    if (!data) return {};
+    if (!data) {return {};}
     return {
       sessions: data.overview?.sessions || 0,
       pageviews: data.overview?.pageviews || 0,
@@ -390,19 +390,19 @@ function _classifyTrafficSources(sources) {
  */
 function _categorizeSource(source, medium) {
   // ── AI / Agent traffic (the key insight — GSC misses these) ─────
-  if (isAiAgentSource(source)) return 'aiAgent';
-  if (AI_MEDIUM_VALUES.includes(medium)) return 'aiAgent';
+  if (isAiAgentSource(source)) {return 'aiAgent';}
+  if (AI_MEDIUM_VALUES.includes(medium)) {return 'aiAgent';}
 
   // ── Standard categories ─────────────────────────────────────────
-  if (medium === 'organic' || medium === 'organic-search') return 'organic';
-  if (source === '(direct)' || medium === '(none)') return 'direct';
-  if (medium === 'cpc' || medium === 'ppc' || medium === 'paid') return 'paid';
-  if (medium === 'email' || medium === 'newsletter') return 'email';
+  if (medium === 'organic' || medium === 'organic-search') {return 'organic';}
+  if (source === '(direct)' || medium === '(none)') {return 'direct';}
+  if (medium === 'cpc' || medium === 'ppc' || medium === 'paid') {return 'paid';}
+  if (medium === 'email' || medium === 'newsletter') {return 'email';}
 
   // Social
-  if (isSocialSource(source) || medium === 'social') return 'social';
+  if (isSocialSource(source) || medium === 'social') {return 'social';}
 
-  if (medium === 'referral') return 'referral';
+  if (medium === 'referral') {return 'referral';}
 
   return 'other';
 }
@@ -445,21 +445,21 @@ async function _ga4RunReport(accessToken, propertyId, requestBody) {
 
 /** Normalize property ID to "properties/123456789" format */
 function _normalizePropertyId(id) {
-  if (!id) return id;
+  if (!id) {return id;}
   const str = String(id).trim();
   return str.startsWith('properties/') ? str : `properties/${str}`;
 }
 
 /** GA4 returns dates as "YYYYMMDD" — convert to "YYYY-MM-DD" */
 function _formatGA4Date(dateStr) {
-  if (!dateStr || dateStr.length !== 8) return dateStr;
+  if (!dateStr || dateStr.length !== 8) {return dateStr;}
   return `${dateStr.slice(0,4)}-${dateStr.slice(4,6)}-${dateStr.slice(6,8)}`;
 }
 
 /** Extract number from GA4 metric value object */
 function _num(metricValue) {
   const val = metricValue?.value;
-  if (val === undefined || val === null) return 0;
+  if (val === undefined || val === null) {return 0;}
   const n = parseFloat(val);
   return isNaN(n) ? 0 : Math.round(n * 100) / 100;
 }

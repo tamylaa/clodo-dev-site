@@ -118,16 +118,16 @@ export async function handleAnalyzeRequest(request, env) {
       success: true,
       analysis: {
         timestamp: analysisData.timestamp,
-        hasIntelligence: !!analysisResults.intelligence,
-        hasPredictions: !!analysisResults.predictions,
-        hasAnomalies: !!analysisResults.anomalies,
-        hasIndexing: !!analysisResults.indexing,
-        hasIntentAnalysis: !!analysisResults.intentAnalysis,
-        hasSerpAnalysis: !!analysisResults.serpAnalysis,
-        hasPageSpeed: !!analysisResults.pageSpeed,
-        hasBacklinks: !!analysisResults.backlinks,
-        hasContentBriefs: !!analysisResults.contentBriefs,
-        hasContentRewrites: !!analysisResults.contentRewrites,
+        hasIntelligence: Boolean(analysisResults.intelligence),
+        hasPredictions: Boolean(analysisResults.predictions),
+        hasAnomalies: Boolean(analysisResults.anomalies),
+        hasIndexing: Boolean(analysisResults.indexing),
+        hasIntentAnalysis: Boolean(analysisResults.intentAnalysis),
+        hasSerpAnalysis: Boolean(analysisResults.serpAnalysis),
+        hasPageSpeed: Boolean(analysisResults.pageSpeed),
+        hasBacklinks: Boolean(analysisResults.backlinks),
+        hasContentBriefs: Boolean(analysisResults.contentBriefs),
+        hasContentRewrites: Boolean(analysisResults.contentRewrites),
         recommendationsCount: analysisResults.analyze?.recommendations?.length || 0
       }
     }), {

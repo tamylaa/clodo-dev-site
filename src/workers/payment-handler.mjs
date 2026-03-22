@@ -80,7 +80,7 @@ const CheckoutBodySchema = z.object({
 async function createRazorpayOrder(env, { email, purchaseType, itemId, period, amount, currency, couponCode, durationDays, credits, tier }) {
   const keyId = env.RAZORPAY_KEY_ID;
   const keySecret = env.RAZORPAY_KEY_SECRET;
-  if (!keyId || !keySecret) throw new Error('Razorpay is not configured.');
+  if (!keyId || !keySecret) {throw new Error('Razorpay is not configured.');}
 
   const auth = btoa(`${keyId}:${keySecret}`);
   const receipt = `${purchaseType}_${Date.now().toString(36)}`;
@@ -124,7 +124,7 @@ async function verifyRazorpayPayment(orderId, paymentId, signature, keySecret) {
 }
 
 async function verifyRazorpayWebhookSignature(payload, signature, secret) {
-  if (!signature || !secret) return false;
+  if (!signature || !secret) {return false;}
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload));
   const expected = Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, '0')).join('');
@@ -177,7 +177,7 @@ async function handleRazorpayWebhook(request, env) {
     }
     case 'payment.failed': {
       const failEmail = UserEmailSchema.safeParse(payment?.notes?.user_email);
-      if (failEmail.success) await logPaymentEvent(env, failEmail.data, 'payment_failed', { gateway: 'razorpay', paymentId: payment?.id, error: payment?.error_description });
+      if (failEmail.success) {await logPaymentEvent(env, failEmail.data, 'payment_failed', { gateway: 'razorpay', paymentId: payment?.id, error: payment?.error_description });}
       break;
     }
     case 'order.paid': {
@@ -216,7 +216,7 @@ async function handleRazorpayWebhook(request, env) {
 
 async function createStripeCheckout(env, { email, amount, currency, name, description, metadata, returnUrl }) {
   const stripeKey = env.STRIPE_SECRET_KEY;
-  if (!stripeKey) throw new Error('Stripe is not configured. Set STRIPE_SECRET_KEY secret.');
+  if (!stripeKey) {throw new Error('Stripe is not configured. Set STRIPE_SECRET_KEY secret.');}
 
   const body = [
     'mode=payment',
@@ -245,20 +245,20 @@ async function createStripeCheckout(env, { email, amount, currency, name, descri
 }
 
 async function verifyStripeSignature(payload, signature, secret) {
-  if (!signature || !secret) return false;
+  if (!signature || !secret) {return false;}
   const parts = {};
   for (const item of signature.split(',')) { const [k, v] = item.split('='); parts[k] = v; }
-  if (!parts.t || !parts.v1) return false;
+  if (!parts.t || !parts.v1) {return false;}
 
   const timestamp = parseInt(parts.t, 10);
-  if (isNaN(timestamp)) return false;
+  if (isNaN(timestamp)) {return false;}
 
   const signedPayload = `${parts.t}.${payload}`;
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(signedPayload));
   const expected = Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, '0')).join('');
 
-  if (Math.abs(Math.floor(Date.now() / 1000) - timestamp) > WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS) return false;
+  if (Math.abs(Math.floor(Date.now() / 1000) - timestamp) > WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS) {return false;}
   return constantTimeEqual(expected, parts.v1);
 }
 
@@ -376,7 +376,7 @@ async function fulfillPurchase(env, email, p) {
       // Give bonus credits
       const bonusCredits = PLANS.trial.limits.aiCredits || 20;
       await addCredits(env, email, bonusCredits, 'trial_bonus', `Trial activation + ${bonusCredits} credits`);
-      if (p.coupon) await recordCouponUsage(env, p.coupon, email);
+      if (p.coupon) {await recordCouponUsage(env, p.coupon, email);}
       console.log(`[Billing] Trial activated for ${email} (${durationDays}d, +${bonusCredits} credits)`);
       break;
     }
@@ -390,7 +390,7 @@ async function fulfillPurchase(env, email, p) {
       let startFrom = now;
       if (sub?.expiresAt) {
         const existing = new Date(sub.expiresAt);
-        if (existing > now) startFrom = existing;
+        if (existing > now) {startFrom = existing;}
       }
       const expiresAt = new Date(startFrom.getTime() + durationDays * TTL_MS.ONE_DAY);
 
@@ -410,7 +410,7 @@ async function fulfillPurchase(env, email, p) {
         totalPayments: (sub?.totalPayments || 0) + 1,
         updatedAt: now.toISOString(),
       });
-      if (p.coupon) await recordCouponUsage(env, p.coupon, email);
+      if (p.coupon) {await recordCouponUsage(env, p.coupon, email);}
       console.log(`[Billing] Base plan (${p.period}) activated for ${email}, expires ${expiresAt.toISOString()}`);
       break;
     }
@@ -459,7 +459,7 @@ async function fulfillPurchase(env, email, p) {
       let startFrom = now;
       if (sub?.expiresAt) {
         const existing = new Date(sub.expiresAt);
-        if (existing > now) startFrom = existing;
+        if (existing > now) {startFrom = existing;}
       }
       const expiresAt = new Date(startFrom.getTime() + durationDays * TTL_MS.ONE_DAY);
 
@@ -488,7 +488,7 @@ async function fulfillPurchase(env, email, p) {
         await addCredits(env, email, tierCredits, 'purchase', `${tierDef?.name || p.tier} tier activation + ${tierCredits} AI credits`);
       }
 
-      if (p.coupon) await recordCouponUsage(env, p.coupon, email);
+      if (p.coupon) {await recordCouponUsage(env, p.coupon, email);}
       await logPaymentEvent(env, email, 'tier_purchased', {
         gateway: p.gateway, paymentId: p.paymentId || p.orderId,
         amount: p.amount, currency: p.currency, tier: p.tier, period: p.period,
@@ -565,10 +565,10 @@ async function fulfillPurchase(env, email, p) {
 // all consumers while delegating to the D1 credit-manager for ACID guarantees.
 
 async function getSubscription(env, email) {
-  if (!env.DB) return null;
+  if (!env.DB) {return null;}
   try {
     const row = await d1GetSubscription(env.DB, email);
-    if (!row) return null;
+    if (!row) {return null;}
     // Reconstruct the rich shape consumers expect by merging metadata
     let meta = {};
     try { meta = row.metadata ? JSON.parse(row.metadata) : {}; } catch { meta = {}; }
@@ -588,7 +588,7 @@ async function getSubscription(env, email) {
 }
 
 async function saveSubscription(env, email, data) {
-  if (!env.DB) return;
+  if (!env.DB) {return;}
   const plan = data.plan || PLAN_TIERS.FREE;
   const creditLimit = data.creditLimit || PLANS[plan]?.limits?.aiCredits || 0;
   const activatedAt = data.activatedAt ? Math.floor(new Date(data.activatedAt).getTime() / 1000) : Math.floor(Date.now() / 1000);
@@ -606,12 +606,12 @@ async function saveSubscription(env, email, data) {
 }
 
 async function checkSubscriptionStatus(env, email) {
-  if (!email) return { active: false, plan: PLAN_TIERS.FREE, subscription: null, credits: 0 };
+  if (!email) {return { active: false, plan: PLAN_TIERS.FREE, subscription: null, credits: 0 };}
 
   const sub = await getSubscription(env, email);
   const credits = await getCredits(env, email);
 
-  if (!sub) return { active: false, plan: PLAN_TIERS.FREE, subscription: null, credits };
+  if (!sub) {return { active: false, plan: PLAN_TIERS.FREE, subscription: null, credits };}
 
   if (sub.expiresAt) {
     const expiry = new Date(sub.expiresAt);
@@ -649,7 +649,7 @@ async function checkSubscriptionStatus(env, email) {
 // ── Credits (D1) ──
 
 async function getCredits(env, email) {
-  if (!env.DB) return 0;
+  if (!env.DB) {return 0;}
   try {
     return await d1GetCredits(env.DB, email);
   } catch (err) {
@@ -659,7 +659,7 @@ async function getCredits(env, email) {
 }
 
 async function addCredits(env, email, amount, reason, description) {
-  if (!env.DB) return { balance: 0 };
+  if (!env.DB) {return { balance: 0 };}
   const validTypes = ['purchase', 'consumption', 'refund', 'adjustment', 'trial_bonus'];
   const type = validTypes.includes(reason) ? reason : 'adjustment';
   try {
@@ -678,7 +678,7 @@ async function addCredits(env, email, amount, reason, description) {
  */
 async function consumeCredits(env, email, operation) {
   const cost = CREDIT_COSTS[operation] || 1;
-  if (!env.DB) return { allowed: false, balance: 0, cost, shortfall: cost };
+  if (!env.DB) {return { allowed: false, balance: 0, cost, shortfall: cost };}
 
   try {
     // Ensure user has a balance row
@@ -697,7 +697,7 @@ async function consumeCredits(env, email, operation) {
 // ── Audit log (D1 billing_events) ──
 
 async function logPaymentEvent(env, email, eventType, details) {
-  if (!env.DB) return;
+  if (!env.DB) {return;}
   try {
     await logBillingEvent(env.DB, email, eventType, {
       amountCents: Math.round(details.amount || 0),
@@ -763,7 +763,7 @@ function getAvailableGateways(request, env) {
 async function getAuthEmail(request, env, tenant) {
   // Primary: session cookie (consistent with all /my/* routes)
   const sessionUser = await getSessionUser(request, env);
-  if (sessionUser?.email) return sessionUser.email;
+  if (sessionUser?.email) {return sessionUser.email;}
 
   // Fallback: OAuth token status (for edge cases where session expired but tokens exist)
   try {
@@ -771,7 +771,7 @@ async function getAuthEmail(request, env, tenant) {
     const oauth = new OAuthIntegration(env, tenant);
     let token;
     try { token = await oauth.getAccessToken('gsc'); } catch { token = null; }
-    if (!token) return null;
+    if (!token) {return null;}
     const status = await oauth.getStatus('gsc');
     return status?.userId || null;
   } catch {
@@ -783,7 +783,7 @@ async function getAuthEmail(request, env, tenant) {
 /** GET /my/billing */
 async function handleBillingPage(request, env, tenant) {
   const email = await getAuthEmail(request, env, tenant);
-  if (!email) return new Response(null, { status: 302, headers: { 'Location': '/my' } });
+  if (!email) {return new Response(null, { status: 302, headers: { 'Location': '/my' } });}
 
   const countryCode = detectCountry(request);
   const pricing = await getLocalPricing(env, countryCode);
@@ -836,7 +836,7 @@ async function handlePricingPage(request, env, tenant) {
 /** POST /my/billing/checkout */
 async function handleCheckout(request, env, tenant) {
   const email = await getAuthEmail(request, env, tenant);
-  if (!email) return jsonResp({ error: 'Not authenticated' }, 401);
+  if (!email) {return jsonResp({ error: 'Not authenticated' }, 401);}
 
   let rawBody;
   try { rawBody = await request.json(); } catch { return jsonResp({ error: 'Invalid JSON body' }, 400); }
@@ -862,15 +862,15 @@ async function handleCheckout(request, env, tenant) {
 
     // Check if trial already used
     const sub = await getSubscription(env, email);
-    if (sub?.trialUsed && !coupon) return jsonResp({ error: 'Trial already used. Choose a plan instead.' }, 400);
+    if (sub?.trialUsed && !coupon) {return jsonResp({ error: 'Trial already used. Choose a plan instead.' }, 400);}
 
   } else if (purchaseType === 'tier') {
     // New tier-based purchase: starter/growth/pro × monthly/quarterly/annual
     const selectedTier = tier || PLAN_TIERS.STARTER;
     const selectedPeriod = period || 'monthly';
     const tierPricing = pricing.tiers?.[selectedTier]?.prices?.[selectedPeriod];
-    if (!tierPricing) return jsonResp({ error: `Invalid tier '${selectedTier}' or period '${selectedPeriod}'` }, 400);
-    if (selectedTier === PLAN_TIERS.FREE) return jsonResp({ error: 'Free tier does not require payment' }, 400);
+    if (!tierPricing) {return jsonResp({ error: `Invalid tier '${selectedTier}' or period '${selectedPeriod}'` }, 400);}
+    if (selectedTier === PLAN_TIERS.FREE) {return jsonResp({ error: 'Free tier does not require payment' }, 400);}
 
     amount = tierPricing.amount;
     durationDays = tierPricing.days;
@@ -881,7 +881,7 @@ async function handleCheckout(request, env, tenant) {
   } else if (purchaseType === 'base') {
     // Legacy base plan purchase (backward compat)
     const periodConfig = PLANS.base.periods[period || 'monthly'];
-    if (!periodConfig) return jsonResp({ error: 'Invalid period' }, 400);
+    if (!periodConfig) {return jsonResp({ error: 'Invalid period' }, 400);}
     const pp = pricing.periods[period || 'monthly'];
     amount = pp.amount;
     durationDays = pp.days;
@@ -890,7 +890,7 @@ async function handleCheckout(request, env, tenant) {
 
   } else if (purchaseType === 'credits') {
     const cpack = CREDIT_PACKS[pack || PLAN_TIERS.STARTER];
-    if (!cpack) return jsonResp({ error: 'Invalid credit pack' }, 400);
+    if (!cpack) {return jsonResp({ error: 'Invalid credit pack' }, 400);}
     const pp = pricing.creditPacks[pack || PLAN_TIERS.STARTER]?.pricing;
     amount = pp.amount;
     credits = cpack.credits;
@@ -905,7 +905,7 @@ async function handleCheckout(request, env, tenant) {
   let couponData = null;
   if (coupon) {
     const result = await validateCoupon(env, coupon, purchaseType, period);
-    if (!result.valid) return jsonResp({ error: result.error }, 400);
+    if (!result.valid) {return jsonResp({ error: result.error }, 400);}
     couponData = result.coupon;
     amount = applyCouponToAmount(couponData, amount);
     // Bonus credits handled in fulfilment
@@ -974,7 +974,7 @@ async function handleCheckout(request, env, tenant) {
 /** POST /my/billing/verify — Razorpay client-side payment verification */
 async function handlePaymentVerify(request, env, tenant) {
   const email = await getAuthEmail(request, env, tenant);
-  if (!email) return jsonResp({ error: 'Not authenticated' }, 401);
+  if (!email) {return jsonResp({ error: 'Not authenticated' }, 401);}
 
   let body;
   try { body = await request.json(); } catch { return jsonResp({ error: 'Invalid JSON body' }, 400); }
@@ -985,7 +985,7 @@ async function handlePaymentVerify(request, env, tenant) {
   }
 
   const valid = await verifyRazorpayPayment(razorpay_order_id, razorpay_payment_id, razorpay_signature, env.RAZORPAY_KEY_SECRET);
-  if (!valid) return jsonResp({ error: 'Payment verification failed' }, 400);
+  if (!valid) {return jsonResp({ error: 'Payment verification failed' }, 400);}
 
   // Fulfil immediately (webhook may also fire — fulfilment is idempotent via KV)
   // Use the client-provided amount if available (for affiliate attribution);
@@ -1009,13 +1009,13 @@ async function handlePaymentVerify(request, env, tenant) {
 /** POST /my/billing/portal — Stripe management portal */
 async function handlePortal(request, env, tenant) {
   const email = await getAuthEmail(request, env, tenant);
-  if (!email) return jsonResp({ error: 'Not authenticated' }, 401);
+  if (!email) {return jsonResp({ error: 'Not authenticated' }, 401);}
 
   const sub = await getSubscription(env, email);
-  if (!sub?.customerId || sub.gateway !== 'stripe') return jsonResp({ error: 'No Stripe payment found' }, 404);
+  if (!sub?.customerId || sub.gateway !== 'stripe') {return jsonResp({ error: 'No Stripe payment found' }, 404);}
 
   const stripeKey = env.STRIPE_SECRET_KEY;
-  if (!stripeKey) return jsonResp({ error: 'Stripe not configured' }, 500);
+  if (!stripeKey) {return jsonResp({ error: 'Stripe not configured' }, 500);}
 
   const returnUrl = `${new URL(request.url).origin}/my/billing`;
   const resp = await stripeBreaker.execute(() => fetch(`${PAYMENT_URLS.STRIPE_API}/billing_portal/sessions`, {
@@ -1033,15 +1033,15 @@ async function handlePortal(request, env, tenant) {
 /** POST /my/billing/coupon — Validate coupon (AJAX) */
 async function handleCouponValidate(request, env, tenant) {
   const email = await getAuthEmail(request, env, tenant);
-  if (!email) return jsonResp({ error: 'Not authenticated' }, 401);
+  if (!email) {return jsonResp({ error: 'Not authenticated' }, 401);}
 
   let couponBody;
   try { couponBody = await request.json(); } catch { return jsonResp({ error: 'Invalid JSON body' }, 400); }
   const { code, purchaseType, period } = couponBody;
-  if (!code) return jsonResp({ error: 'No code provided' }, 400);
+  if (!code) {return jsonResp({ error: 'No code provided' }, 400);}
 
   const result = await validateCoupon(env, code.toUpperCase(), purchaseType, period);
-  if (!result.valid) return jsonResp({ valid: false, error: result.error });
+  if (!result.valid) {return jsonResp({ valid: false, error: result.error });}
 
   const c = result.coupon;
   return jsonResp({
@@ -1059,7 +1059,7 @@ async function handleCouponValidate(request, env, tenant) {
 /** GET /api/billing/status — JSON subscription + credits status */
 async function handleBillingStatus(request, env, tenant) {
   const email = await getAuthEmail(request, env, tenant);
-  if (!email) return jsonResp({ error: 'Not authenticated' }, 401);
+  if (!email) {return jsonResp({ error: 'Not authenticated' }, 401);}
 
   const ss = await checkSubscriptionStatus(env, email);
   const creds = await getCredits(env, email);
@@ -1136,9 +1136,9 @@ async function handleTierInfo(request, env, tenant) {
 // =====================================================================
 
 function constantTimeEqual(a, b) {
-  if (a.length !== b.length) return false;
+  if (a.length !== b.length) {return false;}
   let mismatch = 0;
-  for (let i = 0; i < a.length; i++) mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  for (let i = 0; i < a.length; i++) {mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i);}
   return mismatch === 0;
 }
 

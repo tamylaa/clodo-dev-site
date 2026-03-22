@@ -33,7 +33,7 @@
  *   'example.com'           → 'example.com'
  */
 export function extractDomain(siteUrl) {
-  if (!siteUrl) return '';
+  if (!siteUrl) {return '';}
 
   let domain = siteUrl;
 
@@ -61,7 +61,7 @@ export function extractDomain(siteUrl) {
  *   'https://example.com'   → 'https://example.com'
  */
 export function siteUrlToHttps(siteUrl) {
-  if (!siteUrl) return '';
+  if (!siteUrl) {return '';}
   if (siteUrl.startsWith('http://') || siteUrl.startsWith('https://')) {
     return siteUrl.replace(/\/$/, '');
   }
@@ -78,7 +78,7 @@ export function siteUrlToHttps(siteUrl) {
  *   'clodo.dev'          → 'Clodo'
  */
 function domainToName(domain) {
-  if (!domain) return '';
+  if (!domain) {return '';}
   // Take the first part before the TLD
   const parts = domain.split('.');
   const name = parts[0];
@@ -102,7 +102,7 @@ function domainToName(domain) {
  * @returns {Object} Partial config matching customerConfigDefaults shape
  */
 export function buildConfigFromEnv(env, siteId) {
-  if (!env) return {};
+  if (!env) {return {};}
 
   const rawSiteUrl = env.SITE_URL || '';
   const domain = extractDomain(rawSiteUrl);
@@ -125,9 +125,9 @@ export function buildConfigFromEnv(env, siteId) {
   // ── Data Sources ────────────────────────────────────────────────
   // Infer from available credentials
   config.dataSources = {
-    gsc: !!(env.GOOGLE_SEARCH_CONSOLE_CLIENT_ID || env.GOOGLE_SEARCH_CONSOLE_SERVICE_ACCOUNT_KEY),
-    bing: !!env.BING_WEBMASTER_API_KEY,
-    pagespeed: !!env.PAGESPEED_API_KEY,
+    gsc: Boolean(env.GOOGLE_SEARCH_CONSOLE_CLIENT_ID || env.GOOGLE_SEARCH_CONSOLE_SERVICE_ACCOUNT_KEY),
+    bing: Boolean(env.BING_WEBMASTER_API_KEY),
+    pagespeed: Boolean(env.PAGESPEED_API_KEY),
     cloudflare: false, // Would need CF analytics token
     shopify: false,
     contentAudit: true,
@@ -162,21 +162,21 @@ export function buildConfigFromEnv(env, siteId) {
 
   // ── Pipeline ────────────────────────────────────────────────────
   config.pipeline = {};
-  if (env.ANALYTICS_RETENTION_DAYS) config.pipeline.retentionDays = parseInt(env.ANALYTICS_RETENTION_DAYS, 10);
-  if (env.CACHE_TTL_SECONDS) config.pipeline.cacheTtlSeconds = parseInt(env.CACHE_TTL_SECONDS, 10);
-  if (env.EXTRACTION_TIMEOUT) config.pipeline.extractionTimeout = parseInt(env.EXTRACTION_TIMEOUT, 10);
-  if (env.AI_ANALYSIS_ENABLED !== undefined) config.pipeline.aiAnalysisEnabled = env.AI_ANALYSIS_ENABLED === 'true';
+  if (env.ANALYTICS_RETENTION_DAYS) {config.pipeline.retentionDays = parseInt(env.ANALYTICS_RETENTION_DAYS, 10);}
+  if (env.CACHE_TTL_SECONDS) {config.pipeline.cacheTtlSeconds = parseInt(env.CACHE_TTL_SECONDS, 10);}
+  if (env.EXTRACTION_TIMEOUT) {config.pipeline.extractionTimeout = parseInt(env.EXTRACTION_TIMEOUT, 10);}
+  if (env.AI_ANALYSIS_ENABLED !== undefined) {config.pipeline.aiAnalysisEnabled = env.AI_ANALYSIS_ENABLED === 'true';}
 
   // ── AI Engine ───────────────────────────────────────────────────
   if (env.AI_ENGINE_URL) {
     config.ai = {
       engineUrl: env.AI_ENGINE_URL,
-      useServiceBinding: !!env.AI_ENGINE,  // If service binding exists, prefer it
+      useServiceBinding: Boolean(env.AI_ENGINE),  // If service binding exists, prefer it
     };
   }
 
   // Clean up empty sections
-  if (Object.keys(config.pipeline).length === 0) delete config.pipeline;
+  if (Object.keys(config.pipeline).length === 0) {delete config.pipeline;}
 
   return config;
 }

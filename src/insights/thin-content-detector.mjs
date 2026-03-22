@@ -50,16 +50,16 @@ const MIN_PAGES_SCANNED = 5;
  */
 export function detectThinContentClusters(consolidatedData, options = {}) {
   const contentAudit = options.contentAudit;
-  if (!contentAudit?.pages?.length) return [];
+  if (!contentAudit?.pages?.length) {return [];}
 
   const scannedPages = contentAudit.pages.filter(p => p.elements && !p.error);
-  if (scannedPages.length < MIN_PAGES_SCANNED) return [];
+  if (scannedPages.length < MIN_PAGES_SCANNED) {return [];}
 
   // ── 1. Collect thin pages with their URL patterns ─────────────────
   const thinPages = [];
   for (const page of scannedPages) {
     const wordCount = page.elements?.wordCount || 0;
-    if (wordCount >= THIN_WORD_THRESHOLD) continue;
+    if (wordCount >= THIN_WORD_THRESHOLD) {continue;}
 
     thinPages.push({
       url: page.url,
@@ -69,13 +69,13 @@ export function detectThinContentClusters(consolidatedData, options = {}) {
     });
   }
 
-  if (thinPages.length === 0) return [];
+  if (thinPages.length === 0) {return [];}
 
   // ── 2. Group by URL pattern ───────────────────────────────────────
   const clusters = new Map();
   for (const page of thinPages) {
-    if (!page.pattern) continue;
-    if (!clusters.has(page.pattern)) clusters.set(page.pattern, []);
+    if (!page.pattern) {continue;}
+    if (!clusters.has(page.pattern)) {clusters.set(page.pattern, []);}
     clusters.get(page.pattern).push(page);
   }
 
@@ -94,7 +94,7 @@ export function detectThinContentClusters(consolidatedData, options = {}) {
   const qualifiedClusters = [];
 
   for (const [pattern, pages] of clusters) {
-    if (pages.length < MIN_CLUSTER_SIZE) continue;
+    if (pages.length < MIN_CLUSTER_SIZE) {continue;}
 
     // Enrich with GSC data
     let totalImpressions = 0;
@@ -219,8 +219,8 @@ function _extractUrlPattern(url) {
   try {
     const pathname = new URL(url).pathname;
     const segments = pathname.split('/').filter(Boolean);
-    if (segments.length === 0) return null;
-    if (segments.length > MAX_PATTERN_DEPTH + 2) return null; // Too deep, probably unique
+    if (segments.length === 0) {return null;}
+    if (segments.length > MAX_PATTERN_DEPTH + 2) {return null;} // Too deep, probably unique
 
     // Common dynamic segment patterns
     const datePattern = /^\d{4}$/;
@@ -250,7 +250,7 @@ function _extractUrlPattern(url) {
     }
 
     // Need at least one static segment to form a meaningful pattern
-    if (!hasStatic) return null;
+    if (!hasStatic) {return null;}
 
     return '/' + patternParts.join('/');
   } catch {

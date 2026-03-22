@@ -276,7 +276,7 @@ function collectSiteWideIssues(contentInsights) {
     noViewport: [], noH1: [], noHeadingStructure: [], noExternalLinks: []
   };
 
-  if (!contentInsights || !Array.isArray(contentInsights)) return issues;
+  if (!contentInsights || !Array.isArray(contentInsights)) {return issues;}
 
   for (const ci of contentInsights) {
     const actions = ci.specificActions || [];
@@ -354,13 +354,13 @@ function buildCTRCrisisInsight(totalImpressions, consolidatedData, lookups) {
     // Count how many issue categories this page has
     const issueCount = allActions.length;
     const issueTypes = [...new Set(allActions.map(a => {
-      if (a.type.includes('title') || a.type.includes('h1')) return 'title/headings';
-      if (a.type.includes('description')) return 'meta description';
-      if (a.type.includes('schema') || a.type.includes('rich_snippet')) return 'structured data';
-      if (a.type.includes('image') || a.type.includes('alt')) return 'images';
-      if (a.type.includes('link')) return 'linking';
-      if (a.type.includes('content') || a.type.includes('thin')) return 'content depth';
-      if (a.type.includes('og') || a.type.includes('open_graph')) return 'social tags';
+      if (a.type.includes('title') || a.type.includes('h1')) {return 'title/headings';}
+      if (a.type.includes('description')) {return 'meta description';}
+      if (a.type.includes('schema') || a.type.includes('rich_snippet')) {return 'structured data';}
+      if (a.type.includes('image') || a.type.includes('alt')) {return 'images';}
+      if (a.type.includes('link')) {return 'linking';}
+      if (a.type.includes('content') || a.type.includes('thin')) {return 'content depth';}
+      if (a.type.includes('og') || a.type.includes('open_graph')) {return 'social tags';}
       return a.type.replace(/_/g, ' ');
     }))];
 
@@ -412,7 +412,7 @@ function buildCTRCrisisInsight(totalImpressions, consolidatedData, lookups) {
       ...(() => {
         const actionTypes = allActions.map(a => a.type);
         const pe = computePageEffort({ issueTypes: actionTypes, issueCount, missingAltCount: content?.elements?.imagesWithoutAlt || 0 });
-        const pc = computeConfidence({ impressions: p.impressions, pageCount: 1, scannedPages: content ? 1 : 0, keywordCount: pageQueries.length, hasContentAudit: !!content, category: 'ctr-crisis' });
+        const pc = computeConfidence({ impressions: p.impressions, pageCount: 1, scannedPages: content ? 1 : 0, keywordCount: pageQueries.length, hasContentAudit: Boolean(content), category: 'ctr-crisis' });
         return {
           effort: pe.minutes > 30 ? 'medium' : 'low',
           effortTime: pe.label,
@@ -531,8 +531,8 @@ function buildPage1KeywordsInsight(page1NoClicks, lookups) {
       problemParts.push('We haven\'t scanned this page yet — the title may be missing or generic. Click "🔍 Scan My Pages" above to see your actual title.');
     } else {
       const titleLen = currentTitle.length;
-      if (titleLen < 30) problemParts.push(`Your title is only ${titleLen} chars — too short to be descriptive. Expand it to 50-60 characters.`);
-      else if (titleLen > 65) problemParts.push(`Your title is ${titleLen} chars — Google truncates after ~60 characters. Searchers see a cut-off title.`);
+      if (titleLen < 30) {problemParts.push(`Your title is only ${titleLen} chars — too short to be descriptive. Expand it to 50-60 characters.`);}
+      else if (titleLen > 65) {problemParts.push(`Your title is ${titleLen} chars — Google truncates after ~60 characters. Searchers see a cut-off title.`);}
       if (topKw && !currentTitle.toLowerCase().includes(topKw.query.toLowerCase())) {
         problemParts.push(`Your title doesn't contain your top keyword "${topKw.query}" — searchers don't see their query reflected.`);
       }
@@ -572,7 +572,7 @@ function buildPage1KeywordsInsight(page1NoClicks, lookups) {
       ...(() => {
         const actionTypes = (content?.specificActions || []).map(a => a.type);
         const pe = computePageEffort({ issueTypes: actionTypes, issueCount: actionTypes.length });
-        const pc = computeConfidence({ impressions: group.totalImp, pageCount: 1, scannedPages: content ? 1 : 0, keywordCount: kwsSorted.length, hasContentAudit: !!content, category: 'page1-keywords' });
+        const pc = computeConfidence({ impressions: group.totalImp, pageCount: 1, scannedPages: content ? 1 : 0, keywordCount: kwsSorted.length, hasContentAudit: Boolean(content), category: 'page1-keywords' });
         return {
           effort: pe.minutes > 30 ? 'medium' : 'low',
           effortTime: pe.label,
@@ -646,12 +646,12 @@ function buildCriticalPagesInsight(criticalPages, lookups) {
 
     // Identify the primary problem
     const problems = [];
-    if (p.metrics.clicks === 0 && p.metrics.impressions > 0) problems.push('zero clicks despite impressions');
-    if ((p.metrics.position || 0) > 15) problems.push('poor ranking position');
-    if (!content?.elements?.hasSchema) problems.push('no structured data');
-    if ((content?.elements?.wordCount || 0) < 300 && content?.elements?.wordCount > 0) problems.push('thin content');
-    if ((content?.elements?.imagesWithoutAlt || 0) > 0) problems.push('missing image alt text');
-    if ((content?.elements?.internalLinks || 0) < 3) problems.push('insufficient internal links');
+    if (p.metrics.clicks === 0 && p.metrics.impressions > 0) {problems.push('zero clicks despite impressions');}
+    if ((p.metrics.position || 0) > 15) {problems.push('poor ranking position');}
+    if (!content?.elements?.hasSchema) {problems.push('no structured data');}
+    if ((content?.elements?.wordCount || 0) < 300 && content?.elements?.wordCount > 0) {problems.push('thin content');}
+    if ((content?.elements?.imagesWithoutAlt || 0) > 0) {problems.push('missing image alt text');}
+    if ((content?.elements?.internalLinks || 0) < 3) {problems.push('insufficient internal links');}
 
     return {
       url: p.page,
@@ -673,7 +673,7 @@ function buildCriticalPagesInsight(criticalPages, lookups) {
         const actionTypes = allActions.map(a => a.type);
         const wordGap = (content?.elements?.wordCount || 0) < 300 ? 300 - (content?.elements?.wordCount || 0) : 0;
         const pe = computePageEffort({ issueTypes: actionTypes, issueCount, wordGap, missingAltCount: content?.elements?.imagesWithoutAlt || 0, linksToAdd: Math.max(0, 3 - (content?.elements?.internalLinks || 0)) });
-        const pc = computeConfidence({ impressions: p.metrics.impressions || 0, pageCount: 1, scannedPages: content ? 1 : 0, keywordCount: pageQueries.length, hasContentAudit: !!content, category: 'critical-pages' });
+        const pc = computeConfidence({ impressions: p.metrics.impressions || 0, pageCount: 1, scannedPages: content ? 1 : 0, keywordCount: pageQueries.length, hasContentAudit: Boolean(content), category: 'critical-pages' });
         return {
           effort: pe.minutes > 60 ? 'high' : 'medium',
           effortTime: pe.label,
@@ -732,12 +732,12 @@ function buildIntentMismatchInsight(harvestOpps, lookups) {
 
     // Diagnose why top-3 isn't getting clicks
     const diagnosisReasons = [];
-    if (!el.hasSchema) diagnosisReasons.push('no rich snippets (competitors likely have FAQ/star ratings)');
-    if (!el.metaDescription) diagnosisReasons.push('no meta description (auto-generated snippet)');
-    if (el.titleLength < 30 || !el.title) diagnosisReasons.push('weak/missing title');
-    if (el.totalImages === 0) diagnosisReasons.push('no images (less engaging)');
-    if (el.wordCount < 300 && el.wordCount > 0) diagnosisReasons.push('thin content may not match intent');
-    if (diagnosisReasons.length === 0) diagnosisReasons.push('search intent mismatch — your content may not answer what searchers expect');
+    if (!el.hasSchema) {diagnosisReasons.push('no rich snippets (competitors likely have FAQ/star ratings)');}
+    if (!el.metaDescription) {diagnosisReasons.push('no meta description (auto-generated snippet)');}
+    if (el.titleLength < 30 || !el.title) {diagnosisReasons.push('weak/missing title');}
+    if (el.totalImages === 0) {diagnosisReasons.push('no images (less engaging)');}
+    if (el.wordCount < 300 && el.wordCount > 0) {diagnosisReasons.push('thin content may not match intent');}
+    if (diagnosisReasons.length === 0) {diagnosisReasons.push('search intent mismatch — your content may not answer what searchers expect');}
 
     // Build specific whatToDo based on actual diagnosis reasons
     const whatToDo = [`"${p.query}" at pos ${p.y.toFixed(1)} on ${pagePath} — top-3 but 0 clicks`];
@@ -754,8 +754,8 @@ function buildIntentMismatchInsight(harvestOpps, lookups) {
     if (!el.hasSchema) {
       whatToDo.push(`No structured data — add FAQ schema to earn dropdowns in search results (these steal clicks from competitors)`);
     }
-    if (el.totalImages === 0) whatToDo.push('No images on this page — add 2-3 visuals (competitors with thumbnails get more attention in search)');
-    if (el.wordCount > 0 && el.wordCount < 300) whatToDo.push(`Only ${el.wordCount} words — searchers for "${p.query}" likely need more depth. Expand to 800+ words.`);
+    if (el.totalImages === 0) {whatToDo.push('No images on this page — add 2-3 visuals (competitors with thumbnails get more attention in search)');}
+    if (el.wordCount > 0 && el.wordCount < 300) {whatToDo.push(`Only ${el.wordCount} words — searchers for "${p.query}" likely need more depth. Expand to 800+ words.`);}
     whatToDo.push(`Search "${p.query}" in incognito — study the top 3 results' titles and descriptions. What makes them click-worthy that yours isn't?`);
 
     return {
@@ -771,7 +771,7 @@ function buildIntentMismatchInsight(harvestOpps, lookups) {
       whatToDo,
       ...(() => {
         const pe = computePageEffort({ issueTypes: (content?.specificActions || []).map(a => a.type), issueCount: diagnosisReasons.length });
-        const pc = computeConfidence({ impressions: p.x, pageCount: 1, scannedPages: content ? 1 : 0, keywordCount: 1, hasContentAudit: !!content, category: 'intent-mismatch' });
+        const pc = computeConfidence({ impressions: p.x, pageCount: 1, scannedPages: content ? 1 : 0, keywordCount: 1, hasContentAudit: Boolean(content), category: 'intent-mismatch' });
         return { effort: pe.minutes > 30 ? 'medium' : 'low', effortTime: pe.label, confidence: pc.percent, confidenceScore: pc.score, confidenceLabel: pc.label };
       })(),
       projectedOutcome: `estimated +${Math.round(projectedClicks * 0.4)} clicks/month`,
@@ -883,7 +883,7 @@ function buildStrikingDistanceInsight(strikingDistance, lookups) {
       whatToDo,
       ...(() => {
         const pe = computePageEffort({ issueTypes: (content?.specificActions || []).map(a => a.type), issueCount: whatToDo.length - 1, wordGap: el.wordCount && el.wordCount < 800 ? 800 - el.wordCount : 0, linksToAdd: Math.max(0, 5 - (el.internalLinks || 0)) });
-        const pc = computeConfidence({ impressions: p.x, pageCount: 1, scannedPages: content ? 1 : 0, keywordCount: 1, hasContentAudit: !!content, category: 'striking-distance' });
+        const pc = computeConfidence({ impressions: p.x, pageCount: 1, scannedPages: content ? 1 : 0, keywordCount: 1, hasContentAudit: Boolean(content), category: 'striking-distance' });
         return { effort: pe.minutes > 120 ? 'high' : pe.minutes > 30 ? 'medium' : 'low', effortTime: pe.label, confidence: pc.percent, confidenceScore: pc.score, confidenceLabel: pc.label };
       })(),
       projectedOutcome: `estimated +${Math.round(estimateClicksFromPosition(8, p.x) * 0.6)} clicks/month`,
@@ -936,14 +936,14 @@ function buildDecliningKeywordsInsight(decliningKeywords, sparklineData, lookups
     // Title refresh if it exists
     if (el.title) {
       const hasKw = el.title.toLowerCase().includes(s.query.toLowerCase());
-      if (!hasKw) whatToDo.push(`Title "${el.title}" doesn't contain "${s.query}" — rewrite to include it naturally`);
-      else whatToDo.push(`Title includes the keyword but may be outdated — update the date/year and make it more compelling than competitor titles`);
+      if (!hasKw) {whatToDo.push(`Title "${el.title}" doesn't contain "${s.query}" — rewrite to include it naturally`);}
+      else {whatToDo.push(`Title includes the keyword but may be outdated — update the date/year and make it more compelling than competitor titles`);}
     }
 
     // Content freshness
     if (el.wordCount) {
-      if (el.wordCount < 500) whatToDo.push(`Only ${el.wordCount} words — competitors probably have 1000+. Add 2-3 new H2 sections with updated info, examples, or data`);
-      else whatToDo.push(`Content is ${el.wordCount} words — add a new section addressing recent developments or FAQ about "${s.query}"`);
+      if (el.wordCount < 500) {whatToDo.push(`Only ${el.wordCount} words — competitors probably have 1000+. Add 2-3 new H2 sections with updated info, examples, or data`);}
+      else {whatToDo.push(`Content is ${el.wordCount} words — add a new section addressing recent developments or FAQ about "${s.query}"`);}
     }
 
     // Specific H2 suggestions based on keyword
@@ -951,10 +951,10 @@ function buildDecliningKeywordsInsight(decliningKeywords, sparklineData, lookups
     whatToDo.push(`Add new H2 sections: "${capitalizeKeyword(kw)} in ${new Date().getFullYear()}", "Common ${capitalizeKeyword(kw)} Mistakes", "${capitalizeKeyword(kw)} FAQ"`);
 
     // Schema check
-    if (!el.hasSchema) whatToDo.push(`No structured data — add FAQ schema with 3-5 questions about "${kw}" to win rich snippets`);
+    if (!el.hasSchema) {whatToDo.push(`No structured data — add FAQ schema with 3-5 questions about "${kw}" to win rich snippets`);}
 
     // Internal linking boost
-    if ((el.internalLinks || 0) < 5) whatToDo.push(`Only ${el.internalLinks || 0} internal links — add 3-5 more from your other pages to boost this page's authority`);
+    if ((el.internalLinks || 0) < 5) {whatToDo.push(`Only ${el.internalLinks || 0} internal links — add 3-5 more from your other pages to boost this page's authority`);}
 
     // Competitor hint
     whatToDo.push(`Search Google for "${kw}" — study what the top 3 results cover that you don't, then add that content`);
@@ -973,7 +973,7 @@ function buildDecliningKeywordsInsight(decliningKeywords, sparklineData, lookups
       whatToDo,
       ...(() => {
         const pe = computePageEffort({ issueTypes: (content?.specificActions || []).map(a => a.type), issueCount: whatToDo.length - 1, wordGap: el.wordCount && el.wordCount < 800 ? 800 - el.wordCount : 0 });
-        const pc = computeConfidence({ impressions: gsc.totalImpressions, pageCount: 1, scannedPages: content ? 1 : 0, keywordCount: gsc.keywords.length, hasContentAudit: !!content, category: 'declining' });
+        const pc = computeConfidence({ impressions: gsc.totalImpressions, pageCount: 1, scannedPages: content ? 1 : 0, keywordCount: gsc.keywords.length, hasContentAudit: Boolean(content), category: 'declining' });
         return { effort: pe.minutes > 120 ? 'high' : 'medium', effortTime: pe.label, confidence: pc.percent, confidenceScore: pc.score, confidenceLabel: pc.label };
       })(),
       projectedOutcome: `estimated +${Math.round(gsc.totalClicks * 0.5)} clicks/month`,

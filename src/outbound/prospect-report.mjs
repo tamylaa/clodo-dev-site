@@ -28,6 +28,7 @@
 
 import { TTL } from '../config/ttl.mjs';
 import { PLATFORM_EVENTS, emitPlatformEvent } from '../platform/event-bus.mjs';
+import { getRelevantPlatforms } from '../config/outbound-constants.mjs';
 
 // ── Constants ────────────────────────────────────────────────────────────
 
@@ -54,11 +55,11 @@ function _brand(env, key, fallback) {
 /** Resolve all brand values in one call for template rendering. */
 function _resolveBranding(env) {
   return {
-    product:  _brand(env, 'PRODUCT',  'Visibility'),
-    company:  _brand(env, 'NAME',     'AXEO'),
-    tagline:  _brand(env, 'TAGLINE',  'Free SEO intelligence for modern teams'),
-    support:  _brand(env, 'SUPPORT',  ''),
-    color:    _brand(env, 'COLOR',    '#3b82f6'),
+    product: _brand(env, 'PRODUCT', 'Visibility'),
+    company: _brand(env, 'NAME', 'AXEO'),
+    tagline: _brand(env, 'TAGLINE', 'Free SEO intelligence for modern teams'),
+    support: _brand(env, 'SUPPORT', ''),
+    color: _brand(env, 'COLOR', '#3b82f6'),
     colorHover: _brand(env, 'COLOR_HOVER', '#2563eb'),
   };
 }
@@ -140,7 +141,7 @@ export async function storeProspectReport(env, auditData, prospectInfo) {
  * @returns {object|null} Report data or null if not found/expired
  */
 export async function getProspectReport(env, token) {
-  if (!token || !token.startsWith(REPORT_PREFIX)) return null;
+  if (!token || !token.startsWith(REPORT_PREFIX)) { return null; }
 
   const key = `${REPORT_KV_PREFIX}${token}`;
   const raw = await env.KV_ANALYTICS.get(key, 'json');
@@ -154,7 +155,7 @@ export async function trackReportView(env, token, request) {
   try {
     const key = `${REPORT_KV_PREFIX}${token}`;
     const report = await env.KV_ANALYTICS.get(key, 'json');
-    if (!report) return;
+    if (!report) { return; }
 
     // Increment view count
     report.views = (report.views || 0) + 1;
@@ -349,6 +350,8 @@ export function renderReportPage(report, env) {
     </div>
     ` : ''}
 
+    ${_renderStarterPackSection({ techStack, primaryTopic }, brand)}
+
     <!-- L2 Teaser (blurred) — drives GSC connection -->
     <div class="l2-teaser">
       <h3 style="font-size:18px;margin-bottom:8px;color:#3730a3">Unlock Real Search Performance Data</h3>
@@ -384,11 +387,53 @@ export function renderReportPage(report, env) {
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 
+/**
+ * Render the "Backlink Starter Pack" section containing matched foundation platforms.
+ * Returns empty string if no platforms match (graceful degradation).
+ */
+function _renderStarterPackSection(prospectSignals, brand) {
+  const platforms = getRelevantPlatforms(prospectSignals, 8);
+  if (platforms.length === 0) { return ''; }
+
+  const effortBadge = (effort) => {
+    const colors = { low: '#22c55e', medium: '#eab308', high: '#f97316' };
+    const labels = { low: 'Quick', medium: 'Medium', high: 'Detailed' };
+    return `<span style="background:${colors[effort] || '#94a3b8'};color:white;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600">${labels[effort] || effort}</span>`;
+  };
+
+  const linkBadge = (linkType) => {
+    const colors = { dofollow: '#22c55e', nofollow: '#64748b', profile: '#3b82f6' };
+    return `<span style="color:${colors[linkType] || '#94a3b8'};font-size:11px;font-weight:500">${_escapeHtml(linkType)}</span>`;
+  };
+
+  return `
+    <div class="card" style="border-top:3px solid ${brand.color}">
+      <h2 style="display:flex;align-items:center;gap:8px">🔗 Backlink Starter Pack <span style="font-size:13px;color:#64748b;font-weight:400">Matched to your tech stack</span></h2>
+      <p style="color:#64748b;font-size:14px;margin-bottom:16px">These high-authority platforms accept free listings or profiles. Claiming them builds your domain's backlink foundation — essential for ranking.</p>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        ${platforms.map(p => `
+          <div style="display:flex;align-items:center;gap:12px;padding:10px 14px;background:#f8fafc;border-radius:8px;border:1px solid #e2e8f0">
+            <div style="min-width:36px;text-align:center">
+              <span style="font-size:20px;font-weight:800;color:${brand.color}">${p.da}</span>
+              <div style="font-size:10px;color:#94a3b8">DA</div>
+            </div>
+            <div style="flex:1;min-width:0">
+              <div style="font-weight:600;color:#0f172a">${_escapeHtml(p.name)}</div>
+              <div style="font-size:12px;color:#64748b">${_escapeHtml(p.category)} · ${linkBadge(p.linkType)} · ${effortBadge(p.effort)}</div>
+            </div>
+            <a href="${_escapeHtml(p.url)}" target="_blank" rel="noopener" style="color:${brand.color};font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap">Claim →</a>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
 function _scoreToGrade(score) {
-  if (score >= 90) return 'A';
-  if (score >= 80) return 'B';
-  if (score >= 65) return 'C';
-  if (score >= 50) return 'D';
+  if (score >= 90) { return 'A'; }
+  if (score >= 80) { return 'B'; }
+  if (score >= 65) { return 'C'; }
+  if (score >= 50) { return 'D'; }
   return 'F';
 }
 
@@ -398,7 +443,7 @@ function _gradeColor(grade) {
 }
 
 function _escapeHtml(str) {
-  if (!str) return '';
+  if (!str) { return ''; }
   return String(str)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')

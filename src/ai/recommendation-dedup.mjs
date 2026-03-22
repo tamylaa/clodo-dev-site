@@ -77,7 +77,7 @@ function buildHistoryIndex(batches) {
   const index = new Map();
 
   for (const batch of batches) {
-    if (!batch?.recommendations) continue;
+    if (!batch?.recommendations) {continue;}
     const batchAge = daysSince(batch.createdAt);
 
     for (const rec of batch.recommendations) {
@@ -123,7 +123,7 @@ function recKey(rec) {
 }
 
 function normalizeList(arr) {
-  if (!Array.isArray(arr)) return [];
+  if (!Array.isArray(arr)) {return [];}
   return arr
     .map(s => normalizeText(String(s)))
     .filter(Boolean)
@@ -155,7 +155,7 @@ function escalate(rec, prior) {
 // ── Merge overlapping ──────────────────────────────────────────────────
 
 function mergeOverlapping(recs) {
-  if (recs.length <= 1) return recs;
+  if (recs.length <= 1) {return recs;}
 
   // Group by category + primary page
   const groups = new Map();
@@ -194,8 +194,8 @@ function mergeOverlapping(recs) {
 
     for (let i = 1; i < group.length; i++) {
       const other = group[i];
-      for (const kw of (other.affectedKeywords || other.context?.affectedQueries || [])) allKeywords.add(kw);
-      for (const pg of (other.affectedPages || other.context?.affectedPages || [])) allPages.add(pg);
+      for (const kw of (other.affectedKeywords || other.context?.affectedQueries || [])) {allKeywords.add(kw);}
+      for (const pg of (other.affectedPages || other.context?.affectedPages || [])) {allPages.add(pg);}
 
       // Append evidence
       if (other.evidence && other.evidence !== primary.evidence) {
@@ -216,7 +216,7 @@ function mergeOverlapping(recs) {
 // ── Helpers ────────────────────────────────────────────────────────────
 
 function daysSince(dateStr) {
-  if (!dateStr) return Infinity;
+  if (!dateStr) {return Infinity;}
   const then = new Date(dateStr).getTime();
   const now = Date.now();
   return Math.max(0, (now - then) / TTL_MS.ONE_DAY);

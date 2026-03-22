@@ -157,19 +157,19 @@ export class TenantContext {
 
   /** Get from R2 with tenant prefix. */
   async r2Get(key) {
-    if (!this.env.R2_ANALYTICS) return null;
+    if (!this.env.R2_ANALYTICS) {return null;}
     return this.env.R2_ANALYTICS.get(this.r2Key(key));
   }
 
   /** Put to R2 with tenant prefix. */
   async r2Put(key, value, options) {
-    if (!this.env.R2_ANALYTICS) return;
+    if (!this.env.R2_ANALYTICS) {return;}
     return this.env.R2_ANALYTICS.put(this.r2Key(key), value, options);
   }
 
   /** List from R2 with tenant prefix. */
   async r2List(options = {}) {
-    if (!this.env.R2_ANALYTICS) return { objects: [], truncated: false };
+    if (!this.env.R2_ANALYTICS) {return { objects: [], truncated: false };}
     return this.env.R2_ANALYTICS.list({
       ...options,
       prefix: this.r2Key(options.prefix || ''),
@@ -195,7 +195,7 @@ export class TenantContext {
     // In SaaS mode, try tenant-specific credentials from KV
     if (this.deployMode === 'saas') {
       const creds = await this.kvGet('credentials:gsc', 'json');
-      if (creds) return creds;
+      if (creds) {return creds;}
     }
 
     // Fallback: env-level secrets (works for dedicated and as SaaS fallback)
@@ -477,7 +477,7 @@ export async function listAllTenants(env) {
       for (const key of list.keys) {
         // tenant-registry:{siteId} → exists
         const siteId = key.name.replace('tenant-registry:', '');
-        if (siteId) tenants.push(siteId);
+        if (siteId) {tenants.push(siteId);}
       }
       cursor = list.list_complete === false ? list.cursor : null;
     } while (cursor);

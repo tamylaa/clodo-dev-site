@@ -17,7 +17,7 @@ const _BRAND_HOST = new URL(PLATFORM_DEFAULTS.siteUrl).hostname;
  * Verify a Bearer token against env.ADMIN_TOKEN.
  */
 export function verifyAdminToken(token, env) {
-  if (!token || !token.startsWith('Bearer ')) return false;
+  if (!token || !token.startsWith('Bearer ')) {return false;}
   const adminToken = env.ADMIN_TOKEN;
   return token.slice(7) === adminToken;
 }
@@ -27,7 +27,7 @@ export function verifyAdminToken(token, env) {
  */
 export function verifyTestKey(request, env) {
   const key = request.headers.get('x-test-key');
-  if (!env.TEST_KEY) return true;
+  if (!env.TEST_KEY) {return true;}
   return key === env.TEST_KEY;
 }
 
@@ -37,14 +37,14 @@ export function verifyTestKey(request, env) {
  */
 export function isAuthorizedAPIRequest(request, env) {
   const auth = request.headers.get('Authorization');
-  if (auth && verifyAdminToken(auth, env)) return true;
+  if (auth && verifyAdminToken(auth, env)) {return true;}
 
   const origin = request.headers.get('Origin') || '';
   const referer = request.headers.get('Referer') || '';
   const workerUrl = new URL(request.url);
   const self = workerUrl.origin;
 
-  if (origin === self || referer.startsWith(self + '/')) return true;
+  if (origin === self || referer.startsWith(self + '/')) {return true;}
 
   return false;
 }
@@ -60,12 +60,12 @@ export function isAuthorizedAPIRequest(request, env) {
  */
 export function isServiceBindingOrAdmin(request, env) {
   const auth = request.headers.get('Authorization');
-  if (auth && verifyAdminToken(auth, env)) return true;
+  if (auth && verifyAdminToken(auth, env)) {return true;}
 
   // Service binding shared secret (most reliable cross-worker auth)
   if (env.INTERNAL_SECRET) {
     const internal = request.headers.get('X-Internal-Secret');
-    if (internal && internal === env.INTERNAL_SECRET) return true;
+    if (internal && internal === env.INTERNAL_SECRET) {return true;}
   }
 
   // Cloudflare service-binding heuristic: non-public hostname that is NOT
@@ -78,7 +78,7 @@ export function isServiceBindingOrAdmin(request, env) {
   ];
   // Only trust non-public hostnames if the request did NOT come from the internet.
   // A real service binding won't carry an Origin header (it's a server-to-server fetch).
-  const hasOrigin = !!request.headers.get('Origin');
+  const hasOrigin = Boolean(request.headers.get('Origin'));
   if (!publicHosts.includes(url.hostname) && !hasOrigin) {
     return true;
   }

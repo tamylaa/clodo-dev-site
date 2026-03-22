@@ -75,12 +75,12 @@ export async function captureSnapshot(shopifyData, env, options = {}) {
  * @returns {Object|null} Snapshot or null
  */
 export async function getSnapshot(date, env) {
-  if (!env.R2_ANALYTICS) return null;
+  if (!env.R2_ANALYTICS) {return null;}
 
   const r2Key = `shopify/snapshots/${date}.json`;
   const object = await env.R2_ANALYTICS.get(r2Key);
 
-  if (!object) return null;
+  if (!object) {return null;}
 
   const text = await object.text();
   try {
@@ -97,10 +97,10 @@ export async function getSnapshot(date, env) {
  * @returns {Object|null} Latest snapshot or null
  */
 export async function getLatestSnapshot(env) {
-  if (!env.KV_ANALYTICS) return null;
+  if (!env.KV_ANALYTICS) {return null;}
 
   const latestDate = await env.KV_ANALYTICS.get('shopify:latest-snapshot-date');
-  if (!latestDate) return null;
+  if (!latestDate) {return null;}
 
   return getSnapshot(latestDate, env);
 }
@@ -119,7 +119,7 @@ export async function getPreviousSnapshot(currentDate, env) {
     const prevDate = new Date(d.getTime() - i * TTL_MS.ONE_DAY);
     const dateStr = prevDate.toISOString().split('T')[0];
     const snapshot = await getSnapshot(dateStr, env);
-    if (snapshot) return snapshot;
+    if (snapshot) {return snapshot;}
   }
   return null;
 }
@@ -230,7 +230,7 @@ export function buildSnapshot(shopifyData, date) {
  * @returns {string} Hash string (hex)
  */
 export function computeContentHash(text) {
-  if (!text) return '0';
+  if (!text) {return '0';}
 
   // Normalize: strip whitespace variations to ignore insignificant changes
   const normalized = text

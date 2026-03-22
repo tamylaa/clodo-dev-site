@@ -215,7 +215,7 @@ async function fetchSecurityEvents(apiToken, zoneId, startDate, endDate) {
 
   for (const event of events) {
     const action = event.dimensions?.action || 'unknown';
-    if (!byAction[action]) byAction[action] = { count: 0, countries: {} };
+    if (!byAction[action]) {byAction[action] = { count: 0, countries: {} };}
     byAction[action].count += event.count || 0;
     totalBlocked += event.count || 0;
 

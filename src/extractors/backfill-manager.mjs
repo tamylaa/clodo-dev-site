@@ -62,7 +62,7 @@ export async function runBackfillIteration(env, options = {}) {
     for (const source of sources) {
       const sourceResult = await runSourceBackfill(env, source);
       results[source] = sourceResult;
-      if (!sourceResult.done) allComplete = false;
+      if (!sourceResult.done) {allComplete = false;}
     }
 
     // Calculate overall progress
@@ -211,7 +211,7 @@ async function extractAndStoreGSCChunk(env, startDate, endDate) {
     if (data.dailyTotals && data.dailyTotals.length > 0) {
       for (const day of data.dailyTotals) {
         const dateKey = day.date;
-        if (!dateKey) continue;
+        if (!dateKey) {continue;}
 
         const dailyMetrics = {
           date: dateKey,
@@ -314,7 +314,7 @@ async function backfillBing(env, progress) {
       const storedDates = [dateKey];
       if (data.dateSeries) {
         for (const day of data.dateSeries) {
-          if (day.date) storedDates.push(day.date);
+          if (day.date) {storedDates.push(day.date);}
         }
       }
 
@@ -364,7 +364,7 @@ async function backfillCloudflare(env, progress) {
       const storedDates = [dateKey];
       if (data.dailyTraffic) {
         for (const day of data.dailyTraffic) {
-          if (day.date) storedDates.push(day.date);
+          if (day.date) {storedDates.push(day.date);}
         }
       }
 
@@ -416,7 +416,7 @@ function buildChunkPlan(startDate, endDate, chunkSize) {
     let chunkEnd = chunkEndDate.toISOString().split('T')[0];
 
     // Don't overshoot the end date
-    if (chunkEnd > endDate) chunkEnd = endDate;
+    if (chunkEnd > endDate) {chunkEnd = endDate;}
 
     chunks.push({
       id: `chunk-${chunkIndex}`,

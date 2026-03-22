@@ -151,7 +151,7 @@ export async function handleAIRequest(request, env, tenant) {
   }
 
   // ── Delegate to AI route handler ─────────────────────────────────
-  let aiResponse = withCors(await handleAIRoutes(request, env, tenant), request);
+  const aiResponse = withCors(await handleAIRoutes(request, env, tenant), request);
 
   // Inject billing warnings into response headers
   if (request._billingWarnings) {

@@ -2,6 +2,8 @@
  * Data Consolidation Engine
  * Normalizes, layers, and cross-references multi-dimensional data from all sources.
  * Produces a rich consolidated dataset for analysis engines and AI prompt construction.
+ *
+ * DO NOT EDIT DIRECTLY without updating src/consolidation/CLAUDE.md and human review.
  */
 
 export async function consolidateData(extractionResults, env) {
@@ -139,7 +141,7 @@ function extractGSCSummary(gsc) {
   const hasQueries = gsc.queries && gsc.queries.length > 0;
   const hasDailyTotals = gsc.dailyTotals && gsc.dailyTotals.length > 0;
 
-  if (!hasQueries && !hasDailyTotals) return null;
+  if (!hasQueries && !hasDailyTotals) {return null;}
 
   const topQueries = hasQueries
     ? gsc.queries.sort((a, b) => b.impressions - a.impressions).slice(0, 10).map(q => q.query)
@@ -200,7 +202,7 @@ function extractGSCSummary(gsc) {
 // ─── Bing Summary ───────────────────────────────────────────────────────────
 
 function extractBingSummary(bing) {
-  if (!bing.queries || bing.queries.length === 0) return null;
+  if (!bing.queries || bing.queries.length === 0) {return null;}
 
   const topQueries = bing.queries
     .sort((a, b) => (b.clicks || 0) - (a.clicks || 0))
@@ -323,7 +325,7 @@ function extractNetlifySummary(netlify) {
 
 function buildDeviceBreakdown(gsc) {
   const deviceData = gsc.queryDeviceMap || [];
-  if (deviceData.length === 0) return null;
+  if (deviceData.length === 0) {return null;}
 
   const byDevice = {};
   for (const row of deviceData) {
@@ -351,7 +353,7 @@ function buildDeviceBreakdown(gsc) {
 
 function buildGeoBreakdown(gsc) {
   const countryData = gsc.queryCountryMap || [];
-  if (countryData.length === 0) return null;
+  if (countryData.length === 0) {return null;}
 
   const byCountry = {};
   for (const row of countryData) {
@@ -382,13 +384,13 @@ function buildGeoBreakdown(gsc) {
 
 function buildQueryPageMapping(gsc) {
   const qpData = gsc.queryPageMap || [];
-  if (qpData.length === 0) return null;
+  if (qpData.length === 0) {return null;}
 
   // Group by query — which pages rank for each keyword?
   const byQuery = {};
   for (const row of qpData) {
     const q = row.query;
-    if (!byQuery[q]) byQuery[q] = [];
+    if (!byQuery[q]) {byQuery[q] = [];}
     byQuery[q].push({
       page: row.page,
       clicks: row.clicks,
@@ -429,7 +431,7 @@ function buildDailyTrends(gsc, cloudflare, bing, firebase = null, vercel = null,
   // GSC daily totals
   if (gsc?.dailyTotals) {
     for (const day of gsc.dailyTotals) {
-      if (!dateMap[day.date]) dateMap[day.date] = {};
+      if (!dateMap[day.date]) {dateMap[day.date] = {};}
       dateMap[day.date].gsc = {
         clicks: day.clicks,
         impressions: day.impressions,
@@ -442,7 +444,7 @@ function buildDailyTrends(gsc, cloudflare, bing, firebase = null, vercel = null,
   // Cloudflare daily traffic
   if (cloudflare?.dailyTraffic) {
     for (const day of cloudflare.dailyTraffic) {
-      if (!dateMap[day.date]) dateMap[day.date] = {};
+      if (!dateMap[day.date]) {dateMap[day.date] = {};}
       dateMap[day.date].cloudflare = {
         requests: day.requests,
         bytes: day.bytes
@@ -453,7 +455,7 @@ function buildDailyTrends(gsc, cloudflare, bing, firebase = null, vercel = null,
   // Bing date series
   if (bing?.dateSeries) {
     for (const day of bing.dateSeries) {
-      if (!dateMap[day.date]) dateMap[day.date] = {};
+      if (!dateMap[day.date]) {dateMap[day.date] = {};}
       dateMap[day.date].bing = {
         clicks: day.clicks,
         impressions: day.impressions,
@@ -466,7 +468,7 @@ function buildDailyTrends(gsc, cloudflare, bing, firebase = null, vercel = null,
   // Firebase / GA4 daily data
   if (firebase?.dailyMetrics) {
     for (const day of firebase.dailyMetrics) {
-      if (!dateMap[day.date]) dateMap[day.date] = {};
+      if (!dateMap[day.date]) {dateMap[day.date] = {};}
       dateMap[day.date].firebase = {
         sessions: day.sessions || 0,
         pageviews: day.pageviews || 0,
@@ -478,7 +480,7 @@ function buildDailyTrends(gsc, cloudflare, bing, firebase = null, vercel = null,
   // Vercel daily data
   if (vercel?.dailyMetrics) {
     for (const day of vercel.dailyMetrics) {
-      if (!dateMap[day.date]) dateMap[day.date] = {};
+      if (!dateMap[day.date]) {dateMap[day.date] = {};}
       dateMap[day.date].vercel = {
         visitors: day.visitors || 0,
         pageviews: day.pageviews || 0,
@@ -489,7 +491,7 @@ function buildDailyTrends(gsc, cloudflare, bing, firebase = null, vercel = null,
   // Netlify daily data
   if (netlify?.dailyMetrics) {
     for (const day of netlify.dailyMetrics) {
-      if (!dateMap[day.date]) dateMap[day.date] = {};
+      if (!dateMap[day.date]) {dateMap[day.date] = {};}
       dateMap[day.date].netlify = {
         visitors: day.visitors || 0,
         pageviews: day.pageviews || 0,
@@ -516,9 +518,9 @@ function buildSummary(gscSummary, bingSummary, cfSummary, dailyTrends, gsc, extr
   // Top performing pages — highest clicks, sorted descending (from raw GSC pages)
   const topPerformingPages = gsc?.pages?.length > 0
     ? [...gsc.pages]
-        .sort((a, b) => (b.clicks || 0) - (a.clicks || 0))
-        .slice(0, 10)
-        .map(p => p.page)
+      .sort((a, b) => (b.clicks || 0) - (a.clicks || 0))
+      .slice(0, 10)
+      .map(p => p.page)
     : [];
 
   // Low performing pages (high impressions, low CTR)
@@ -566,9 +568,9 @@ function buildSummary(gscSummary, bingSummary, cfSummary, dailyTrends, gsc, extr
     // Primary traffic metric source — tells the UI which label to use
     primaryTrafficSource: firebaseSummary ? 'firebase'
       : vercelSummary ? 'vercel'
-      : netlifySummary ? 'netlify'
-      : cfSummary ? 'cloudflare'
-      : gscSummary ? 'gsc' : 'none',
+        : netlifySummary ? 'netlify'
+          : cfSummary ? 'cloudflare'
+            : gscSummary ? 'gsc' : 'none',
   };
 }
 
@@ -579,7 +581,7 @@ function buildSummary(gscSummary, bingSummary, cfSummary, dailyTrends, gsc, extr
  * Surfaces the "gap" that represents direct, referral, AI, and bot traffic.
  */
 function buildTrafficSourceBreakdown(gscSummary, cfSummary) {
-  if (!cfSummary) return null;
+  if (!cfSummary) {return null;}
 
   const totalVisitors = cfSummary.visitors || 0;
   const organicClicks = gscSummary?.totalClicks || 0;
@@ -638,7 +640,7 @@ function buildTrafficSourceBreakdown(gscSummary, cfSummary) {
 }
 
 function computeTrafficTrend(dailyTrends) {
-  if (!dailyTrends || dailyTrends.length < 7) return 'insufficient_data';
+  if (!dailyTrends || dailyTrends.length < 7) {return 'insufficient_data';}
 
   // Compare last 7 days to previous 7 days using the best-available traffic metric.
   // Priority: GSC clicks > GA4 sessions > Vercel/Netlify visitors > CF requests
@@ -647,7 +649,7 @@ function computeTrafficTrend(dailyTrends) {
   const recent = sorted.slice(-7);
   const previous = sorted.slice(-14, -7);
 
-  if (previous.length < 7) return 'insufficient_data';
+  if (previous.length < 7) {return 'insufficient_data';}
 
   // Try each source in priority order — use the first one with data
   const sourceExtractors = [
@@ -664,15 +666,15 @@ function computeTrafficTrend(dailyTrends) {
     const previousSum = previous.reduce((s, d) => s + extractor(d), 0);
 
     // Skip sources with no data in either period
-    if (recentSum === 0 && previousSum === 0) continue;
-    if (previousSum === 0) return 'no_baseline';
+    if (recentSum === 0 && previousSum === 0) {continue;}
+    if (previousSum === 0) {return 'no_baseline';}
 
     const changeRate = (recentSum - previousSum) / previousSum;
 
-    if (changeRate > 0.15) return 'increasing';
-    if (changeRate > 0.05) return 'slightly_increasing';
-    if (changeRate < -0.15) return 'decreasing';
-    if (changeRate < -0.05) return 'slightly_decreasing';
+    if (changeRate > 0.15) {return 'increasing';}
+    if (changeRate > 0.05) {return 'slightly_increasing';}
+    if (changeRate < -0.15) {return 'decreasing';}
+    if (changeRate < -0.05) {return 'slightly_decreasing';}
     return 'stable';
   }
 

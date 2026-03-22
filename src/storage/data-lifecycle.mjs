@@ -127,7 +127,7 @@ async function createWeeklyRollups(r2, source, today, dryRun) {
   const allDates = await listStoredDates(r2, source);
   const eligibleDates = allDates.filter(d => d < cutoffStr);
 
-  if (eligibleDates.length === 0) return result;
+  if (eligibleDates.length === 0) {return result;}
 
   // Group eligible dates by ISO week
   const weekGroups = groupByWeek(eligibleDates);
@@ -136,10 +136,10 @@ async function createWeeklyRollups(r2, source, today, dryRun) {
   const existingRollups = new Set(await listRollups(r2, source, 'weekly'));
 
   for (const [weekKey, dates] of Object.entries(weekGroups)) {
-    if (existingRollups.has(weekKey)) continue; // Already rolled up
+    if (existingRollups.has(weekKey)) {continue;} // Already rolled up
 
     // Need at least 5 days of a week to create a rollup (allows for gaps)
-    if (dates.length < 5) continue;
+    if (dates.length < 5) {continue;}
 
     try {
       if (!dryRun) {
@@ -194,12 +194,12 @@ async function createMonthlyRollups(r2, source, today, dryRun) {
   for (const weekKey of weeklyRollups) {
     // weekKey format: YYYY-Www — extract the approximate month
     const yearWeek = parseISOWeek(weekKey);
-    if (!yearWeek) continue;
+    if (!yearWeek) {continue;}
 
     const monthKey = yearWeek.toISOString().split('T')[0].slice(0, 7); // YYYY-MM
-    if (monthKey >= cutoffStr.slice(0, 7)) continue; // Not old enough
+    if (monthKey >= cutoffStr.slice(0, 7)) {continue;} // Not old enough
 
-    if (!monthGroups[monthKey]) monthGroups[monthKey] = [];
+    if (!monthGroups[monthKey]) {monthGroups[monthKey] = [];}
     monthGroups[monthKey].push(weekKey);
   }
 
@@ -207,15 +207,15 @@ async function createMonthlyRollups(r2, source, today, dryRun) {
   const existingMonthly = new Set(await listRollups(r2, source, 'monthly'));
 
   for (const [monthKey, weekKeys] of Object.entries(monthGroups)) {
-    if (existingMonthly.has(monthKey)) continue;
-    if (weekKeys.length < 3) continue; // Need at least 3 weeks of data
+    if (existingMonthly.has(monthKey)) {continue;}
+    if (weekKeys.length < 3) {continue;} // Need at least 3 weeks of data
 
     try {
       if (!dryRun) {
         const weeklyData = [];
         for (const wk of weekKeys) {
           const data = await loadR2JSON(r2, `${source}/rollups/weekly/${wk}.json`);
-          if (data) weeklyData.push(data);
+          if (data) {weeklyData.push(data);}
         }
 
         const rollup = computeMonthlyRollup(source, monthKey, weeklyData);
@@ -250,24 +250,24 @@ async function createYearlyRollups(r2, source, today, dryRun) {
   const yearGroups = {};
   for (const monthKey of monthlyRollups) {
     const year = monthKey.slice(0, 4);
-    if (parseInt(year) > cutoffYear) continue;
+    if (parseInt(year) > cutoffYear) {continue;}
 
-    if (!yearGroups[year]) yearGroups[year] = [];
+    if (!yearGroups[year]) {yearGroups[year] = [];}
     yearGroups[year].push(monthKey);
   }
 
   const existingYearly = new Set(await listRollups(r2, source, 'yearly'));
 
   for (const [year, monthKeys] of Object.entries(yearGroups)) {
-    if (existingYearly.has(year)) continue;
-    if (monthKeys.length < 10) continue; // Need at least 10 months
+    if (existingYearly.has(year)) {continue;}
+    if (monthKeys.length < 10) {continue;} // Need at least 10 months
 
     try {
       if (!dryRun) {
         const monthlyData = [];
         for (const mk of monthKeys) {
           const data = await loadR2JSON(r2, `${source}/rollups/monthly/${mk}.json`);
-          if (data) monthlyData.push(data);
+          if (data) {monthlyData.push(data);}
         }
 
         const rollup = computeYearlyRollup(source, year, monthlyData);
@@ -305,11 +305,11 @@ async function purgeRolledUpData(r2, source, today) {
   const weeklyRollups = new Set(await listRollups(r2, source, 'weekly'));
 
   for (const date of dailyDates) {
-    if (date >= cutoffStr) continue; // Still in hot tier
+    if (date >= cutoffStr) {continue;} // Still in hot tier
 
     // Check if this date's week has been rolled up
     const weekKey = getISOWeekKey(date);
-    if (!weeklyRollups.has(weekKey)) continue; // Not yet rolled up — keep
+    if (!weeklyRollups.has(weekKey)) {continue;} // Not yet rolled up — keep
 
     // Safe to delete the granular daily file (and associated query/page files)
     try {
@@ -338,10 +338,10 @@ async function purgeRolledUpData(r2, source, today) {
 
   for (const weekKey of weeklyRollups) {
     const weekDate = parseISOWeek(weekKey);
-    if (!weekDate || weekDate > warmCutoff) continue;
+    if (!weekDate || weekDate > warmCutoff) {continue;}
 
     const monthKey = weekDate.toISOString().split('T')[0].slice(0, 7);
-    if (!monthlyRollups.has(monthKey)) continue;
+    if (!monthlyRollups.has(monthKey)) {continue;}
 
     try {
       await r2.delete(`${source}/rollups/weekly/${weekKey}.json`);
@@ -443,7 +443,7 @@ function aggregateGSCMetrics(dailyData, topQueryLimit, topPageLimit, { queryFile
     const entries = qFile.queries || qFile.data || [];
     for (const q of entries) {
       const key = q.query || q.keyword;
-      if (!key) continue;
+      if (!key) {continue;}
       const existing = queryMap.get(key) || { query: key, clicks: 0, impressions: 0, posWeightedSum: 0 };
       existing.clicks += q.clicks || 0;
       existing.impressions += q.impressions || 0;
@@ -469,7 +469,7 @@ function aggregateGSCMetrics(dailyData, topQueryLimit, topPageLimit, { queryFile
     const entries = pFile.pages || pFile.data || [];
     for (const p of entries) {
       const key = p.page || p.url;
-      if (!key) continue;
+      if (!key) {continue;}
       const existing = pageMap.get(key) || { page: key, clicks: 0, impressions: 0, posWeightedSum: 0 };
       existing.clicks += p.clicks || 0;
       existing.impressions += p.impressions || 0;
@@ -516,7 +516,7 @@ function mergeGSCRollupMetrics(metrics, topQueryLimit, topPageLimit) {
   for (const m of metrics) {
     for (const q of (m.topQueries || [])) {
       const key = q.query || q.keyword;
-      if (!key) continue;
+      if (!key) {continue;}
       const existing = queryMap.get(key) || { query: key, clicks: 0, impressions: 0, posWeightedSum: 0 };
       existing.clicks += q.clicks || 0;
       existing.impressions += q.impressions || 0;
@@ -541,7 +541,7 @@ function mergeGSCRollupMetrics(metrics, topQueryLimit, topPageLimit) {
   for (const m of metrics) {
     for (const p of (m.topPages || [])) {
       const key = p.page || p.url;
-      if (!key) continue;
+      if (!key) {continue;}
       const existing = pageMap.get(key) || { page: key, clicks: 0, impressions: 0, posWeightedSum: 0 };
       existing.clicks += p.clicks || 0;
       existing.impressions += p.impressions || 0;
@@ -592,7 +592,7 @@ function aggregateBingMetrics(dailyData, topQueryLimit) {
     // Merge queries
     for (const q of (day.queries || [])) {
       const key = q.query;
-      if (!key) continue;
+      if (!key) {continue;}
       const existing = queryMap.get(key) || { query: key, clicks: 0, impressions: 0 };
       existing.clicks += q.clicks || 0;
       existing.impressions += q.impressions || 0;
@@ -731,7 +731,7 @@ async function loadDimensionFiles(r2, prefix, dates) {
 async function loadR2JSON(r2, key) {
   try {
     const obj = await r2.get(key);
-    if (!obj) return null;
+    if (!obj) {return null;}
     return await obj.json();
   } catch {
     return null;
@@ -745,7 +745,7 @@ function groupByWeek(dates) {
   const groups = {};
   for (const dateStr of dates) {
     const weekKey = getISOWeekKey(dateStr);
-    if (!groups[weekKey]) groups[weekKey] = [];
+    if (!groups[weekKey]) {groups[weekKey] = [];}
     groups[weekKey].push(dateStr);
   }
   return groups;
@@ -770,7 +770,7 @@ function getISOWeekKey(dateStr) {
  */
 function parseISOWeek(weekKey) {
   const match = weekKey.match(/^(\d{4})-W(\d{2})$/);
-  if (!match) return null;
+  if (!match) {return null;}
   const year = parseInt(match[1]);
   const week = parseInt(match[2]);
   const d = new Date(year, 0, 4); // Jan 4 is always in week 1
@@ -785,7 +785,7 @@ function parseISOWeek(weekKey) {
  */
 export async function getStorageReport(env) {
   const r2 = env.R2_ANALYTICS;
-  if (!r2) return null;
+  if (!r2) {return null;}
 
   const report = {};
 

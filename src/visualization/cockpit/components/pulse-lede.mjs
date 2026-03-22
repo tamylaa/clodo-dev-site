@@ -128,13 +128,13 @@ function _renderBadge(diagnosis) {
 
 /** Extract the first clause of a diagnosis for the badge summary */
 function _extractSummary(text) {
-  if (!text) return '';
+  if (!text) {return '';}
   // Take up to the first period or em dash, whichever comes first
   const dashIdx = text.indexOf(' — ');
   const periodIdx = text.indexOf('. ');
   let cutoff = text.length;
-  if (dashIdx > 0 && dashIdx < cutoff) cutoff = dashIdx;
-  if (periodIdx > 0 && periodIdx < cutoff) cutoff = periodIdx;
+  if (dashIdx > 0 && dashIdx < cutoff) {cutoff = dashIdx;}
+  if (periodIdx > 0 && periodIdx < cutoff) {cutoff = periodIdx;}
   const result = text.substring(0, cutoff);
   return result.length > 80 ? result.substring(0, 77) + '...' : result;
 }
@@ -142,10 +142,10 @@ function _extractSummary(text) {
 /** Build data source pills */
 function _buildSourcePills(meta) {
   const sources = [];
-  if (meta?.dimensions?.queries > 0) sources.push('GSC');
-  if (meta?.dimensions?.countries > 0) sources.push('CF');
+  if (meta?.dimensions?.queries > 0) {sources.push('GSC');}
+  if (meta?.dimensions?.countries > 0) {sources.push('CF');}
   // Always show at least one source
-  if (sources.length === 0) sources.push('GSC');
+  if (sources.length === 0) {sources.push('GSC');}
   return `<span class="lede-sources">${sources.join(' · ')}</span>`;
 }
 

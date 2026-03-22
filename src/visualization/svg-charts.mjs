@@ -27,14 +27,14 @@ function esc(str) {
 }
 
 function truncate(str, maxLen = 30) {
-  if (!str || str.length <= maxLen) return str || '';
+  if (!str || str.length <= maxLen) {return str || '';}
   return str.slice(0, maxLen - 1) + '…';
 }
 
 // ── Coordinate transforms ─────────────────────────────────────────────────
 
 function mapRange(value, inMin, inMax, outMin, outMax) {
-  if (inMax === inMin) return (outMin + outMax) / 2;
+  if (inMax === inMin) {return (outMin + outMax) / 2;}
   return outMin + ((value - inMin) / (inMax - inMin)) * (outMax - outMin);
 }
 
@@ -179,7 +179,7 @@ export function renderSparklines(sparklineData, options = {}) {
 }
 
 function renderMiniSparkline(values, x, y, w, h, color) {
-  if (!values.length) return '';
+  if (!values.length) {return '';}
 
   // Position: lower number = better, so invert Y
   const min = Math.min(...values);
@@ -195,8 +195,8 @@ function renderMiniSparkline(values, x, y, w, h, color) {
 }
 
 function getDirectionArrow(direction) {
-  if (direction === 'improving' || direction === 'slightly_improving') return '↑';
-  if (direction === 'declining' || direction === 'slightly_declining') return '↓';
+  if (direction === 'improving' || direction === 'slightly_improving') {return '↑';}
+  if (direction === 'declining' || direction === 'slightly_declining') {return '↓';}
   return '→';
 }
 
@@ -341,8 +341,8 @@ export function renderPageHealthCards(pageData, options = {}) {
 }
 
 function getTrendColorFromDirection(direction) {
-  if (direction === 'improving' || direction === 'slightly_improving' || direction === 'growing' || direction === 'slightly_growing') return '#22c55e';
-  if (direction === 'declining' || direction === 'slightly_declining') return '#ef4444';
+  if (direction === 'improving' || direction === 'slightly_improving' || direction === 'growing' || direction === 'slightly_growing') {return '#22c55e';}
+  if (direction === 'declining' || direction === 'slightly_declining') {return '#ef4444';}
   return '#6b7280';
 }
 
@@ -534,7 +534,7 @@ export function renderBarChart(data, options = {}) {
  */
 export function renderKPIStrip(kpis, options = {}) {
   const { width = 700 } = options;
-  if (!kpis?.length) return '';
+  if (!kpis?.length) {return '';}
 
   const cardW = Math.min(120, (width - 10) / kpis.length - 8);
   const height = 80;
@@ -553,9 +553,9 @@ export function renderKPIStrip(kpis, options = {}) {
 
     // Value
     let displayValue;
-    if (kpi.format === 'percent') displayValue = `${kpi.value.toFixed(1)}%`;
-    else if (kpi.format === 'decimal') displayValue = kpi.value.toFixed(1);
-    else displayValue = Number(kpi.value).toLocaleString();
+    if (kpi.format === 'percent') {displayValue = `${kpi.value.toFixed(1)}%`;}
+    else if (kpi.format === 'decimal') {displayValue = kpi.value.toFixed(1);}
+    else {displayValue = Number(kpi.value).toLocaleString();}
 
     svg += `<text x="${x + cardW / 2}" y="45" text-anchor="middle" font-size="15" font-weight="700" fill="${DEFAULT_PALETTE.text}">${displayValue}</text>`;
 

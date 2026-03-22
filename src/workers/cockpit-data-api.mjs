@@ -127,7 +127,7 @@ export async function handleCockpitDataAPI(request, env, tenant) {
         siteDomain,
         siteUrl,
         timestamp: new Date().toISOString(),
-        cached: !!consolidatedData,
+        cached: Boolean(consolidatedData),
       }
     }), {
       headers: {
@@ -151,7 +151,7 @@ async function _resolveDefaultSite(accessToken) {
     const resp = await fetch(GSC_API.BASE_URL, {
       headers: { 'Authorization': `Bearer ${accessToken}` }
     });
-    if (!resp.ok) return null;
+    if (!resp.ok) {return null;}
     const data = await resp.json();
     const sites = (data.siteEntry || []).filter(s => s.permissionLevel !== 'siteUnverifiedUser');
     return sites.length === 1 ? sites[0].siteUrl : null;

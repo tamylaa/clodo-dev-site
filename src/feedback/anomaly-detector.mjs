@@ -136,7 +136,7 @@ RESPOND ONLY with this JSON:
  * @param {Object} env
  */
 export async function storeAnomalies(anomalies, env) {
-  if (!anomalies.length) return;
+  if (!anomalies.length) {return;}
 
   try {
     const record = {
@@ -171,15 +171,15 @@ export async function storeAnomalies(anomalies, env) {
 
 function detectPositionDrops(current, previous, thresholds) {
   const anomalies = [];
-  if (!current || !previous) return anomalies;
+  if (!current || !previous) {return anomalies;}
 
   const currentQueries = buildQueryMap(current);
   const previousQueries = buildQueryMap(previous);
 
   for (const [query, curr] of currentQueries) {
     const prev = previousQueries.get(query);
-    if (!prev) continue;
-    if (curr.impressions < thresholds.minImpressions) continue;
+    if (!prev) {continue;}
+    if (curr.impressions < thresholds.minImpressions) {continue;}
 
     const posDrop = curr.position - prev.position; // positive = dropped
     if (posDrop >= thresholds.positionDropMin) {
@@ -207,7 +207,7 @@ function detectPositionDrops(current, previous, thresholds) {
 
 function detectTrafficSurges(current, previous, thresholds) {
   const anomalies = [];
-  if (!current || !previous) return anomalies;
+  if (!current || !previous) {return anomalies;}
 
   // Country-level surges
   const currentGeo = current.geoBreakdown || [];
@@ -219,7 +219,7 @@ function detectTrafficSurges(current, previous, thresholds) {
 
   for (const g of (Array.isArray(currentGeo) ? currentGeo : [])) {
     const prev = prevGeoMap.get(g.country);
-    if (!prev || prev.impressions < 20) continue;
+    if (!prev || prev.impressions < 20) {continue;}
 
     const ratio = g.impressions / prev.impressions;
     if (ratio >= thresholds.trafficSurgeMultiplier) {
@@ -247,16 +247,16 @@ function detectTrafficSurges(current, previous, thresholds) {
 
 function detectCTRCollapses(current, previous, thresholds) {
   const anomalies = [];
-  if (!current || !previous) return anomalies;
+  if (!current || !previous) {return anomalies;}
 
   const currentQueries = buildQueryMap(current);
   const previousQueries = buildQueryMap(previous);
 
   for (const [query, curr] of currentQueries) {
     const prev = previousQueries.get(query);
-    if (!prev) continue;
-    if (curr.impressions < thresholds.minImpressions) continue;
-    if (!prev.ctr || prev.ctr === 0) continue;
+    if (!prev) {continue;}
+    if (curr.impressions < thresholds.minImpressions) {continue;}
+    if (!prev.ctr || prev.ctr === 0) {continue;}
 
     const ctrDropPct = ((prev.ctr - curr.ctr) / prev.ctr) * 100;
     if (ctrDropPct >= thresholds.ctrDropPercent) {
@@ -283,14 +283,14 @@ function detectCTRCollapses(current, previous, thresholds) {
 
 function detectNewKeywords(current, previous, thresholds) {
   const anomalies = [];
-  if (!current) return anomalies;
+  if (!current) {return anomalies;}
 
   const currentQueries = buildQueryMap(current);
   const previousQueries = previous ? buildQueryMap(previous) : new Map();
 
   for (const [query, curr] of currentQueries) {
-    if (previousQueries.has(query)) continue; // Not new
-    if (curr.impressions < thresholds.impressionSpikeMin) continue;
+    if (previousQueries.has(query)) {continue;} // Not new
+    if (curr.impressions < thresholds.impressionSpikeMin) {continue;}
 
     anomalies.push({
       id: `new-keyword-${hashStr(query)}`,
@@ -323,7 +323,7 @@ function detectNewKeywords(current, previous, thresholds) {
  */
 function detectContradictorySignals(current, previous, thresholds) {
   const anomalies = [];
-  if (!current || !previous) return anomalies;
+  if (!current || !previous) {return anomalies;}
 
   const currSummary = current.summary || {};
   const prevSummary = previous.summary || {};
@@ -338,7 +338,7 @@ function detectContradictorySignals(current, previous, thresholds) {
   const currCTR = currSummary.avgCTR || 0;
   const prevCTR = prevSummary.avgCTR || 0;
 
-  if (prevImp < 20) return anomalies; // Not enough baseline data
+  if (prevImp < 20) {return anomalies;} // Not enough baseline data
 
   const impChange = prevImp > 0 ? ((currImp - prevImp) / prevImp) * 100 : 0;
   const posChange = prevPos > 0 ? prevPos - currPos : 0; // positive = improved (lower number)
@@ -425,7 +425,7 @@ function buildQueryMap(consolidated) {
   const queries = consolidated?.gsc?.queries || [];
   for (const q of queries) {
     const name = q.query || q.keyword;
-    if (name) map.set(name, q);
+    if (name) {map.set(name, q);}
   }
   return map;
 }

@@ -112,7 +112,7 @@ export function renderDashboard(analyticsData = {}, branding = {}) {
   const recStatusMap = new Map();
   for (const batch of recommendationBatches) {
     for (const rec of (batch.recommendations || [])) {
-      if (rec.id) recStatusMap.set(rec.id, rec);
+      if (rec.id) {recStatusMap.set(rec.id, rec);}
     }
   }
   for (const insight of (computedInsights?.insights || [])) {
@@ -166,14 +166,14 @@ export function renderDashboard(analyticsData = {}, branding = {}) {
   const summary = consolidatedData?.summary || {};
   const sourceParts = [];
   if (dims.gscQueries > 0 || dims.gscDays > 0)
-    sourceParts.push(`GSC: ${dims.gscQueries || 0} queries, ${dims.gscDays || 0} days`);
-  else sourceParts.push('GSC: no data');
+    {sourceParts.push(`GSC: ${dims.gscQueries || 0} queries, ${dims.gscDays || 0} days`);}
+  else {sourceParts.push('GSC: no data');}
   if (dims.bingQueries > 0 || dims.bingDays > 0)
-    sourceParts.push(`Bing: ${dims.bingQueries || 0} queries`);
-  else sourceParts.push('Bing: no data');
+    {sourceParts.push(`Bing: ${dims.bingQueries || 0} queries`);}
+  else {sourceParts.push('Bing: no data');}
   if (summary.cfVisitors > 0 || summary.cfPageViews > 0 || dims.cfTopPages > 0)
-    sourceParts.push(`CF: ${(summary.cfVisitors || 0).toLocaleString()} visitors`);
-  else sourceParts.push('CF: no data');
+    {sourceParts.push(`CF: ${(summary.cfVisitors || 0).toLocaleString()} visitors`);}
+  else {sourceParts.push('CF: no data');}
   const sourceBreakdown = sourceParts.join(' · ');
 
   // ── Assemble final HTML ─────────────────────────────────────────────────

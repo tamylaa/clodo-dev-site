@@ -38,9 +38,9 @@ const REJECTION_EVENTS = new Set([
 ]);
 
 const EVENT_TO_REJECTION_REASON = {
-  [OUTBOUND_EVENTS.EMAIL_BOUNCED]:    REJECTION_REASONS.BOUNCED,
-  [OUTBOUND_EVENTS.EMAIL_COMPLAINED]: REJECTION_REASONS.UNSUBSCRIBED,
-  [OUTBOUND_EVENTS.UNSUBSCRIBED]:     REJECTION_REASONS.UNSUBSCRIBED,
+  [OUTBOUND_EVENTS.EMAIL_BOUNCED]: REJECTION_REASONS.BOUNCED,
+  [OUTBOUND_EVENTS.EMAIL_COMPLAINED]: REJECTION_REASONS.COMPLAINED,
+  [OUTBOUND_EVENTS.UNSUBSCRIBED]: REJECTION_REASONS.UNSUBSCRIBED,
 };
 
 // ── Handler ─────────────────────────────────────────────────────────────
@@ -86,6 +86,8 @@ export async function handleOutboundTrackingEvent(request, env) {
     // Update prospect status in lead_sources based on event type
     if (ENGAGEMENT_EVENTS.has(type)) {
       await updateProspectStatus(env, email, PROSPECT_STATUS.ENGAGED, type, data);
+      // Record engagement timestamp for decay protection
+      await updateEngagementTimestamp(env, email);
     } else if (REJECTION_EVENTS.has(type)) {
       const reason = EVENT_TO_REJECTION_REASON[type] || 'unknown';
       await rejectProspect(env, email, reason, data);
@@ -116,32 +118,32 @@ export async function handleOutboundTrackingEvent(request, env) {
  * Only advances forward in the lifecycle (won't downgrade engaged → sent).
  */
 async function updateProspectStatus(env, email, newStatus, eventType, data) {
-  if (!env.DB_ANALYTICS) return;
+  if (!env.DB) { return; }
 
   // Status hierarchy for forward-only transitions
   const hierarchy = {
-    [PROSPECT_STATUS.NEW]:       0,
-    [PROSPECT_STATUS.ENRICHED]:  1,
+    [PROSPECT_STATUS.NEW]: 0,
+    [PROSPECT_STATUS.ENRICHED]: 1,
     [PROSPECT_STATUS.QUALIFIED]: 2,
-    [PROSPECT_STATUS.SENT]:      3,
-    [PROSPECT_STATUS.ENGAGED]:   4,
+    [PROSPECT_STATUS.SENT]: 3,
+    [PROSPECT_STATUS.ENGAGED]: 4,
     [PROSPECT_STATUS.CONVERTED]: 5,
   };
 
   try {
     // Get current status
-    const row = await env.DB_ANALYTICS.prepare(
+    const row = await env.DB.prepare(
       `SELECT status FROM lead_sources WHERE contact_email = ? LIMIT 1`
     ).bind(email).first();
 
-    if (!row) return; // Unknown prospect — skip
+    if (!row) { return; } // Unknown prospect — skip
 
     const currentRank = hierarchy[row.status] ?? -1;
     const newRank = hierarchy[newStatus] ?? -1;
 
     // Only advance forward
     if (newRank > currentRank) {
-      await env.DB_ANALYTICS.prepare(
+      await env.DB.prepare(
         `UPDATE lead_sources SET status = ?, updated_at = datetime('now') WHERE contact_email = ?`
       ).bind(newStatus, email).run();
     }
@@ -151,14 +153,31 @@ async function updateProspectStatus(env, email, newStatus, eventType, data) {
 }
 
 /**
+ * Record when a prospect last engaged (opened/clicked).
+ * Used by applyScoreDecay() to protect engaged prospects from decay.
+ */
+async function updateEngagementTimestamp(env, email) {
+  if (!env.DB) { return; }
+
+  try {
+    await env.DB.prepare(
+      `UPDATE lead_sources SET last_engaged_at = datetime('now'), updated_at = datetime('now')
+       WHERE contact_email = ?`
+    ).bind(email).run();
+  } catch (err) {
+    console.error(`[OutboundTracking] Engagement timestamp update failed for ${email}:`, err);
+  }
+}
+
+/**
  * Mark a prospect as rejected (bounced, unsubscribed, complained).
  */
 async function rejectProspect(env, email, reason, data) {
-  if (!env.DB_ANALYTICS) return;
+  if (!env.DB) { return; }
 
   try {
-    await env.DB_ANALYTICS.prepare(
-      `UPDATE lead_sources SET status = ?, rejection_reason = ?, updated_at = datetime('now')
+    await env.DB.prepare(
+      `UPDATE lead_sources SET status = ?, rejected_reason = ?, updated_at = datetime('now')
        WHERE contact_email = ? AND status != ?`
     ).bind(PROSPECT_STATUS.REJECTED, reason, email, PROSPECT_STATUS.CONVERTED).run();
   } catch (err) {
@@ -172,7 +191,7 @@ async function rejectProspect(env, email, reason, data) {
  * Value: array of { email, ts, ...details }
  */
 async function logTrackingEvent(env, eventType, email, data) {
-  if (!env.KV_ANALYTICS) return;
+  if (!env.KV_ANALYTICS) { return; }
 
   const dateKey = new Date().toISOString().slice(0, 10);
   const logKey = `outbound-tracking:${dateKey}:${eventType}`;

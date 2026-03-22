@@ -66,8 +66,8 @@ export async function extractContacts(targetUrl, pageHtml) {
   // ── 1. Extract from the already-fetched homepage HTML ─────────────
   if (pageHtml) {
     const emails = extractEmailsFromHTML(pageHtml, domain);
-    for (const em of emails) found.set(em.email, em);
-    if (emails.length > 0) sources.push(targetUrl);
+    for (const em of emails) {found.set(em.email, em);}
+    if (emails.length > 0) {sources.push(targetUrl);}
     pagesScanned++;
   }
 
@@ -83,12 +83,12 @@ export async function extractContacts(targetUrl, pageHtml) {
   for (let i = 0; i < crawlResults.length; i++) {
     pagesScanned++;
     const result = crawlResults[i];
-    if (result.status !== 'fulfilled' || !result.value) continue;
+    if (result.status !== 'fulfilled' || !result.value) {continue;}
     const { emails, url } = result.value;
     for (const em of emails) {
-      if (!found.has(em.email)) found.set(em.email, em);
+      if (!found.has(em.email)) {found.set(em.email, em);}
     }
-    if (emails.length > 0) sources.push(url);
+    if (emails.length > 0) {sources.push(url);}
   }
 
   // ── 3. Crawl privacy/legal pages if still no emails ───────────────
@@ -99,12 +99,12 @@ export async function extractContacts(targetUrl, pageHtml) {
     for (let i = 0; i < extResults.length; i++) {
       pagesScanned++;
       const result = extResults[i];
-      if (result.status !== 'fulfilled' || !result.value) continue;
+      if (result.status !== 'fulfilled' || !result.value) {continue;}
       const { emails, url } = result.value;
       for (const em of emails) {
-        if (!found.has(em.email)) found.set(em.email, em);
+        if (!found.has(em.email)) {found.set(em.email, em);}
       }
-      if (emails.length > 0) sources.push(url);
+      if (emails.length > 0) {sources.push(url);}
     }
   }
 
@@ -120,7 +120,7 @@ export async function extractContacts(targetUrl, pageHtml) {
           addEmail(found, guessed, 'guess', domain);
         }
       }
-      if (found.size > 0) sources.push(`MX-verified guess (${domain})`);
+      if (found.size > 0) {sources.push(`MX-verified guess (${domain})`);}
     }
   }
 
@@ -162,9 +162,9 @@ async function fetchAndExtract(url, domain) {
       redirect: 'follow',
       signal: AbortSignal.timeout(CONTACT_FETCH_TIMEOUT),
     });
-    if (!resp.ok) return null;
+    if (!resp.ok) {return null;}
     const ct = resp.headers.get('content-type') || '';
-    if (!ct.includes('text/html') && !ct.includes('application/xhtml')) return null;
+    if (!ct.includes('text/html') && !ct.includes('application/xhtml')) {return null;}
     const html = await resp.text();
     return { emails: extractEmailsFromHTML(html, domain), url };
   } catch {
@@ -203,7 +203,7 @@ function extractEmailsFromHTML(html, domain) {
   // ── meta author / contact ─────────────────────────────────────────
   const metaEmailRe = /<meta[^>]+content=["']([^"']*@[^"']+)["'][^>]*>/gi;
   for (const m of html.matchAll(metaEmailRe)) {
-    if (isValidEmail(m[1])) addEmail(map, m[1], 'meta', domain);
+    if (isValidEmail(m[1])) {addEmail(map, m[1], 'meta', domain);}
   }
 
   // ── Footer-specific extraction (higher signal than random body) ───
@@ -215,7 +215,7 @@ function extractEmailsFromHTML(html, domain) {
       .replace(/<[^>]+>/g, ' ');
     const emailRe = /\b([a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,})\b/g;
     for (const m of footerText.matchAll(emailRe)) {
-      if (!map.has(m[1].toLowerCase())) addEmail(map, m[1], 'footer', domain);
+      if (!map.has(m[1].toLowerCase())) {addEmail(map, m[1], 'footer', domain);}
     }
   }
 
@@ -228,7 +228,7 @@ function extractEmailsFromHTML(html, domain) {
       const containerText = cm[0].replace(/<[^>]+>/g, ' ');
       const emailRe2 = /\b([a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,})\b/g;
       for (const m of containerText.matchAll(emailRe2)) {
-        if (!map.has(m[1].toLowerCase())) addEmail(map, m[1], 'vcard', domain);
+        if (!map.has(m[1].toLowerCase())) {addEmail(map, m[1], 'vcard', domain);}
       }
     }
   }
@@ -241,7 +241,7 @@ function extractEmailsFromHTML(html, domain) {
     .replace(/<[^>]+>/g, ' ');
   const textRe = /\b([a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,})\b/g;
   for (const m of cleaned.matchAll(textRe)) {
-    if (!map.has(m[1].toLowerCase())) addEmail(map, m[1], 'text', domain);
+    if (!map.has(m[1].toLowerCase())) {addEmail(map, m[1], 'text', domain);}
   }
 
   return [...map.values()];
@@ -251,14 +251,14 @@ function extractEmailsFromHTML(html, domain) {
  * Recursively scan a JSON-LD object for `email` / `contactPoint` fields.
  */
 function findEmailsInObj(obj, map, domain) {
-  if (!obj || typeof obj !== 'object') return;
+  if (!obj || typeof obj !== 'object') {return;}
   if (Array.isArray(obj)) { obj.forEach(item => findEmailsInObj(item, map, domain)); return; }
   for (const [key, val] of Object.entries(obj)) {
     if ((key === 'email' || key === 'contactPoint') && typeof val === 'string' && val.includes('@')) {
       const email = val.replace(/^mailto:/i, '');
-      if (isValidEmail(email)) addEmail(map, email, 'schema', domain);
+      if (isValidEmail(email)) {addEmail(map, email, 'schema', domain);}
     }
-    if (typeof val === 'object') findEmailsInObj(val, map, domain);
+    if (typeof val === 'object') {findEmailsInObj(val, map, domain);}
   }
 }
 
@@ -267,8 +267,8 @@ function findEmailsInObj(obj, map, domain) {
  */
 function addEmail(map, raw, source, domain) {
   const email = raw.toLowerCase().trim();
-  if (!isValidEmail(email)) return;
-  if (map.has(email)) return; // first source wins (higher signal)
+  if (!isValidEmail(email)) {return;}
+  if (map.has(email)) {return;} // first source wins (higher signal)
 
   const local = email.split('@')[0];
   const emailDomain = email.split('@')[1]?.replace(/^www\./, '');
@@ -277,16 +277,16 @@ function addEmail(map, raw, source, domain) {
   let score = 0;
 
   // Source weight
-  if (source === 'mailto')  score += 40;
-  if (source === 'schema')  score += 35;
-  if (source === 'meta')    score += 25;
-  if (source === 'footer')  score += 20;
-  if (source === 'vcard')   score += 18;
-  if (source === 'text')    score += 10;
-  if (source === 'guess')   score += 5;
+  if (source === 'mailto')  {score += 40;}
+  if (source === 'schema')  {score += 35;}
+  if (source === 'meta')    {score += 25;}
+  if (source === 'footer')  {score += 20;}
+  if (source === 'vcard')   {score += 18;}
+  if (source === 'text')    {score += 10;}
+  if (source === 'guess')   {score += 5;}
 
   // Same-domain boost (their own email, not a third-party)
-  if (isSameDomain) score += 20;
+  if (isSameDomain) {score += 20;}
 
   // Personal prefix boost (founders, decision-makers)
   if (PRIORITY_EMAIL_PREFIXES.some(p => local === p || local.startsWith(p + '.'))) {
@@ -305,11 +305,11 @@ function addEmail(map, raw, source, domain) {
  * Basic email validation (no DNS check — just format).
  */
 function isValidEmail(email) {
-  if (!email || email.length > 254) return false;
+  if (!email || email.length > 254) {return false;}
   // Reject obvious non-emails
-  if (email.includes('..') || email.startsWith('.') || email.endsWith('.')) return false;
+  if (email.includes('..') || email.startsWith('.') || email.endsWith('.')) {return false;}
   // Reject file-like patterns (image@2x.png, icon@3x.svg, etc.)
-  if (/\.(png|jpg|jpeg|gif|svg|webp|ico|bmp|css|js|woff|woff2|ttf|eot|pdf)$/i.test(email)) return false;
+  if (/\.(png|jpg|jpeg|gif|svg|webp|ico|bmp|css|js|woff|woff2|ttf|eot|pdf)$/i.test(email)) {return false;}
   // Quick structural check
   return /^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$/.test(email);
 }
@@ -374,15 +374,15 @@ function extractContactForms(html, pageUrl) {
     const isNewsletter = fields.length <= 2 && hasEmail && !hasMessage && !hasName;
 
     let type = 'unknown';
-    if (hasPassword) type = 'login';
-    else if (hasSearch) type = 'search';
-    else if (isNewsletter) type = 'newsletter';
-    else if (hasEmail && (hasMessage || hasName)) type = 'contact';
-    else if (hasMessage) type = 'contact';
+    if (hasPassword) {type = 'login';}
+    else if (hasSearch) {type = 'search';}
+    else if (isNewsletter) {type = 'newsletter';}
+    else if (hasEmail && (hasMessage || hasName)) {type = 'contact';}
+    else if (hasMessage) {type = 'contact';}
 
     // Only keep contact forms — skip login, search, newsletter
-    if (type !== 'contact') continue;
-    if (fields.length < 2) continue; // Too simple to be a real contact form
+    if (type !== 'contact') {continue;}
+    if (fields.length < 2) {continue;} // Too simple to be a real contact form
 
     // Resolve relative action URLs
     let absoluteAction = action;
@@ -498,7 +498,7 @@ export async function extractOutreachChannels(targetUrl, pageHtml) {
 
   // ── 1. Extract from homepage ──────────────────────────────────────
   if (pageHtml) {
-    for (const f of extractContactForms(pageHtml, targetUrl)) allForms.push(f);
+    for (const f of extractContactForms(pageHtml, targetUrl)) {allForms.push(f);}
     _mergeSocial(socialAccumulator, extractSocialHandles(pageHtml));
   }
 
@@ -516,9 +516,9 @@ export async function extractOutreachChannels(targetUrl, pageHtml) {
           redirect: 'follow',
           signal: AbortSignal.timeout(CONTACT_FETCH_TIMEOUT),
         });
-        if (!resp.ok) return null;
+        if (!resp.ok) {return null;}
         const ct = resp.headers.get('content-type') || '';
-        if (!ct.includes('text/html')) return null;
+        if (!ct.includes('text/html')) {return null;}
         const html = await resp.text();
         return { html, url: origin + path };
       } catch { return null; }
@@ -526,15 +526,15 @@ export async function extractOutreachChannels(targetUrl, pageHtml) {
   );
 
   for (const r of results) {
-    if (r.status !== 'fulfilled' || !r.value) continue;
-    for (const f of extractContactForms(r.value.html, r.value.url)) allForms.push(f);
+    if (r.status !== 'fulfilled' || !r.value) {continue;}
+    for (const f of extractContactForms(r.value.html, r.value.url)) {allForms.push(f);}
     _mergeSocial(socialAccumulator, extractSocialHandles(r.value.html));
   }
 
   // ── 3. Deduplicate forms by action URL ────────────────────────────
   const seen = new Set();
   const uniqueForms = allForms.filter(f => {
-    if (seen.has(f.action)) return false;
+    if (seen.has(f.action)) {return false;}
     seen.add(f.action);
     return true;
   });
@@ -548,7 +548,7 @@ export async function extractOutreachChannels(targetUrl, pageHtml) {
 /** Merge social handles — first non-null wins. */
 function _mergeSocial(target, source) {
   for (const key of Object.keys(target)) {
-    if (!target[key] && source[key]) target[key] = source[key];
+    if (!target[key] && source[key]) {target[key] = source[key];}
   }
 }
 
@@ -570,7 +570,7 @@ async function checkDomainMX(domain) {
         signal: AbortSignal.timeout(3000),
       }
     );
-    if (!resp.ok) return false;
+    if (!resp.ok) {return false;}
     const data = await resp.json();
     return Array.isArray(data.Answer) && data.Answer.length > 0;
   } catch {

@@ -110,7 +110,7 @@ export function resolveBrand(env = {}, tenant = null) {
  * @returns {string} CSS custom property block
  */
 export function brandCSSOverrides(brand) {
-  if (!brand) return '';
+  if (!brand) {return '';}
   
   const overrides = [];
   if (brand.primaryColor !== PLATFORM_DEFAULTS.primaryColor) {
@@ -122,7 +122,7 @@ export function brandCSSOverrides(brand) {
     overrides.push(`--success: ${brand.successColor}`);
   }
   
-  if (overrides.length === 0) return '';
+  if (overrides.length === 0) {return '';}
   return `:root { ${overrides.join('; ')}; }`;
 }
 

@@ -115,7 +115,7 @@ export async function executeWorkflow(profileOrOptions, runContext) {
   const executedStepIds = new Set();
 
   for (const group of groups) {
-    if (aborted) break;
+    if (aborted) {break;}
 
     // Check timeout
     if (Date.now() - startTime > timeoutMs) {
@@ -175,7 +175,7 @@ export async function executeWorkflow(profileOrOptions, runContext) {
 
     const groupResults = await Promise.all(groupPromises);
     stepResults.push(...groupResults);
-    for (const r of groupResults) executedStepIds.add(r.id);
+    for (const r of groupResults) {executedStepIds.add(r.id);}
 
     // Check for fatal errors (abort if not continueOnError)
     const groupErrors = groupResults.filter(r => r.status === 'error');
@@ -206,9 +206,9 @@ export async function executeWorkflow(profileOrOptions, runContext) {
   const notReached = stepResults.filter(r => r.status === 'not-reached').length;
 
   let status = 'success';
-  if (failures > 0 && successes > 0) status = 'partial';
-  if (failures > 0 && successes === 0) status = 'error';
-  if (notReached > 0 && status === 'success') status = 'partial';
+  if (failures > 0 && successes > 0) {status = 'partial';}
+  if (failures > 0 && successes === 0) {status = 'error';}
+  if (notReached > 0 && status === 'success') {status = 'partial';}
 
   return {
     profileId,

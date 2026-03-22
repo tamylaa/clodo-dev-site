@@ -77,9 +77,9 @@ export function createTranslator(locale, fallbackLocale = 'en') {
     const messages = _locales.get(normalized);
     const fallbackMessages = normalized !== fallbackNorm ? _locales.get(fallbackNorm) : null;
 
-    let template = messages?.[key] ?? fallbackMessages?.[key] ?? key;
+    const template = messages?.[key] ?? fallbackMessages?.[key] ?? key;
 
-    if (!params) return template;
+    if (!params) {return template;}
     return interpolate(template, params);
   }
 
@@ -87,7 +87,7 @@ export function createTranslator(locale, fallbackLocale = 'en') {
   t.has = (key) => {
     const messages = _locales.get(normalized);
     const fallbackMessages = _locales.get(fallbackNorm);
-    return !!(messages?.[key] || fallbackMessages?.[key]);
+    return Boolean(messages?.[key] || fallbackMessages?.[key]);
   };
 
   /** Get current locale */
@@ -144,13 +144,13 @@ export function interpolate(template, params) {
  */
 export function detectLocale(request, { userLocale, defaultLocale = 'en' } = {}) {
   // Priority 1: Explicit user preference
-  if (userLocale && hasLocale(userLocale)) return userLocale;
+  if (userLocale && hasLocale(userLocale)) {return userLocale;}
 
   // Priority 2: Cloudflare CF-IPCountry → mapped locale
   const cfCountry = request?.cf?.country || request?.headers?.get('CF-IPCountry');
   if (cfCountry) {
     const mapped = COUNTRY_LOCALE_MAP[cfCountry];
-    if (mapped && hasLocale(mapped)) return mapped;
+    if (mapped && hasLocale(mapped)) {return mapped;}
   }
 
   // Priority 3: Accept-Language header
@@ -158,10 +158,10 @@ export function detectLocale(request, { userLocale, defaultLocale = 'en' } = {})
   if (acceptLang) {
     const preferred = parseAcceptLanguage(acceptLang);
     for (const lang of preferred) {
-      if (hasLocale(lang)) return lang;
+      if (hasLocale(lang)) {return lang;}
       // Try base language (e.g., 'en' from 'en-US')
       const base = lang.split('-')[0];
-      if (hasLocale(base)) return base;
+      if (hasLocale(base)) {return base;}
     }
   }
 

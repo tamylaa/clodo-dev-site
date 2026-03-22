@@ -1013,7 +1013,7 @@ function serveWelcomeBackPage(workerUrl, email, brand = PLATFORM_DEFAULTS) {
  */
 function maskEmail(email) {
   const [local, domain] = email.split('@');
-  if (!domain) return email;
-  if (local.length <= 2) return local[0] + '***@' + domain;
+  if (!domain) {return email;}
+  if (local.length <= 2) {return local[0] + '***@' + domain;}
   return local[0] + '***@' + domain;
 }

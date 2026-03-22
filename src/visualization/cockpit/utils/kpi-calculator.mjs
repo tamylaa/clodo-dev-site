@@ -49,16 +49,16 @@ export function computeProgress(insights, aiRecs, recStatusMap) {
   for (const insight of insights) {
     const status = recStatusMap.get(insight.id)?.status || 'generated';
     total++;
-    if (status === 'completed') completed++;
-    if (status === 'acted' || status === 'in-progress') inProgress++;
-    if (status === 'dismissed') dismissed++;
+    if (status === 'completed') {completed++;}
+    if (status === 'acted' || status === 'in-progress') {inProgress++;}
+    if (status === 'dismissed') {dismissed++;}
   }
   for (const rec of aiRecs) {
     const status = recStatusMap.get(rec.id)?.status || 'generated';
     total++;
-    if (status === 'completed') completed++;
-    if (status === 'acted' || status === 'in-progress') inProgress++;
-    if (status === 'dismissed') dismissed++;
+    if (status === 'completed') {completed++;}
+    if (status === 'acted' || status === 'in-progress') {inProgress++;}
+    if (status === 'dismissed') {dismissed++;}
   }
 
   const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
@@ -154,7 +154,7 @@ function _aggregateFromQueryDateSeries(qds) {
   const byDate = new Map();
   for (const entry of qds) {
     const date = entry.date;
-    if (!date) continue; // Skip entries without dates
+    if (!date) {continue;} // Skip entries without dates
     if (!byDate.has(date)) {
       byDate.set(date, { date, clicks: 0, impressions: 0, positionWeightedSum: 0, positionWeight: 0 });
     }
@@ -199,7 +199,7 @@ export function computeWoWDeltas(kpiTrend) {
 
   // Build a date-keyed lookup for O(1) access
   const byDate = new Map();
-  for (const d of days) byDate.set(d.date, d);
+  for (const d of days) {byDate.set(d.date, d);}
 
   // Anchor to the most recent date in the dataset (accounts for GSC 2-day lag)
   const latestDate = new Date(days[days.length - 1].date + 'T00:00:00Z');
@@ -211,12 +211,12 @@ export function computeWoWDeltas(kpiTrend) {
   for (let i = 0; i < 7; i++) {
     const recentKey = _fmtDate(new Date(latestDate.getTime() - i * MS_PER_DAY));
     const priorKey = _fmtDate(new Date(latestDate.getTime() - (i + 7) * MS_PER_DAY));
-    if (byDate.has(recentKey)) recentDays.push(byDate.get(recentKey));
-    if (byDate.has(priorKey)) priorDays.push(byDate.get(priorKey));
+    if (byDate.has(recentKey)) {recentDays.push(byDate.get(recentKey));}
+    if (byDate.has(priorKey)) {priorDays.push(byDate.get(priorKey));}
   }
 
   // Need at least 4 days in each window to be meaningful
-  if (recentDays.length < 4 || priorDays.length < 4) return null;
+  if (recentDays.length < 4 || priorDays.length < 4) {return null;}
 
   const sum = (arr, key) => arr.reduce((s, d) => s + (d[key] || 0), 0);
   const avg = (arr, key) => {
@@ -234,7 +234,7 @@ export function computeWoWDeltas(kpiTrend) {
   const priorPosition = avg(priorDays, 'position');
 
   const pctChange = (current, previous) => {
-    if (previous === 0) return null;
+    if (previous === 0) {return null;}
     return ((current - previous) / previous) * 100;
   };
 

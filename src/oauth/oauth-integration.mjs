@@ -1,6 +1,7 @@
 /**
  * OAuth Integration Utilities — Reusable helpers for all endpoints
- * 
+ *
+ * DO NOT EDIT DIRECTLY without updating src/oauth/CLAUDE.md and getting human sign-off.
  * Provides:
  *   - OAuth flow initialization
  *   - Callback processing
@@ -56,8 +57,8 @@ export class OAuthIntegration {
 
     // Validate OAuth is enabled — try tenant config, then fallback to env directly
     let oauthConfig = this.tenant.getOAuthConfig?.(provider) ||
-                       this.tenant.oauth?.google?.[provider];
-    
+      this.tenant.oauth?.google?.[provider];
+
     // Fallback: if tenant config returns null, check env directly for credentials
     if (!oauthConfig && this.env.GOOGLE_CLIENT_ID && this.env.GOOGLE_CLIENT_SECRET) {
       oauthConfig = {
@@ -110,7 +111,7 @@ export class OAuthIntegration {
       createdAt: Date.now()
     };
     const stateJson = JSON.stringify(statePayload);
-    
+
     // Validate JSON before storing (defense against double-stringification)
     try {
       const check = JSON.parse(stateJson);
@@ -121,7 +122,7 @@ export class OAuthIntegration {
       console.error(`[OAuth] State serialization validation failed:`, serErr.message);
       throw new Error(`OAuth state serialization failed: ${serErr.message}`);
     }
-    
+
     console.log(`[OAuth] Storing state key: ${stateKey} (${stateJson.length} bytes)`);
     await (this.env.KV_SESSIONS || this.env.KV_ANALYTICS).put(
       stateKey,
@@ -158,7 +159,7 @@ export class OAuthIntegration {
 
     // Find and validate stored state
     const kvStore = this.env.KV_SESSIONS || this.env.KV_ANALYTICS;
-    
+
     // Try to find matching state (search since we don't know provider from state alone)
     let storedStateData = null;
     let stateKey = null;
@@ -213,7 +214,7 @@ export class OAuthIntegration {
     // Exchange code for tokens
     const { exchangeCodeForTokens } = await import('./google-oauth-handler.mjs');
     const oauthConfig = this.tenant.getOAuthConfig?.(provider) ||
-                       this.tenant.oauth?.google?.[provider];
+      this.tenant.oauth?.google?.[provider];
 
     // getOAuthConfig returns resolved {clientId, clientSecret}, or fallback to env directly
     const clientId = oauthConfig?.clientId || this.env.GOOGLE_CLIENT_ID;
@@ -296,7 +297,7 @@ export class OAuthIntegration {
   async getAccessToken(provider = 'gsc') {
     const manager = new TokenManager(this.env, this.tenant.siteId, provider);
     const oauthConfig = this.tenant.getOAuthConfig?.(provider) ||
-                       this.tenant.oauth?.google?.[provider];
+      this.tenant.oauth?.google?.[provider];
 
     const { accessToken } = await manager.getAccessToken({
       autoRefresh: true,
@@ -312,14 +313,14 @@ export class OAuthIntegration {
   // ── Private Helpers ────────────────────────────────────────────────
 
   _extractEmailFromToken(idToken) {
-    if (!idToken) return null;
+    if (!idToken) {return null;}
     try {
       const parts = idToken.split('.');
-      if (parts.length !== 3) return null;
-      
+      if (parts.length !== 3) {return null;}
+
       let payload = parts[1];
       payload += '='.repeat((4 - payload.length % 4) % 4);
-      
+
       const json = JSON.parse(atob(payload));
       return json.email || null;
     } catch {

@@ -444,14 +444,22 @@ describe('_diffGSCMetrics — behavioral diff (production function)', () => {
   });
 
   it('detects new and lost queries', () => {
-    const prev = { gsc: { queries: [
-      { query: 'seo tips', clicks: 10, impressions: 100, position: 5 },
-      { query: 'old query', clicks: 5, impressions: 50, position: 8 },
-    ], pages: [] }};
-    const current = { gsc: { queries: [
-      { query: 'seo tips', clicks: 15, impressions: 120, position: 4 },
-      { query: 'new query', clicks: 3, impressions: 30, position: 12 },
-    ], pages: [] }};
+    const prev = {
+      gsc: {
+        queries: [
+          { query: 'seo tips', clicks: 10, impressions: 100, position: 5 },
+          { query: 'old query', clicks: 5, impressions: 50, position: 8 },
+        ], pages: []
+      }
+    };
+    const current = {
+      gsc: {
+        queries: [
+          { query: 'seo tips', clicks: 15, impressions: 120, position: 4 },
+          { query: 'new query', clicks: 3, impressions: 30, position: 12 },
+        ], pages: []
+      }
+    };
 
     const diff = _diffGSCMetrics(prev, current);
     expect(diff.newQueries).toHaveLength(1);
@@ -461,22 +469,30 @@ describe('_diffGSCMetrics — behavioral diff (production function)', () => {
   });
 
   it('computes click/impression deltas correctly', () => {
-    const prev = { gsc: { queries: [{ query: 'a', clicks: 100, impressions: 1000, position: 3 }], pages: [] }};
-    const current = { gsc: { queries: [{ query: 'a', clicks: 150, impressions: 900, position: 2 }], pages: [] }};
+    const prev = { gsc: { queries: [{ query: 'a', clicks: 100, impressions: 1000, position: 3 }], pages: [] } };
+    const current = { gsc: { queries: [{ query: 'a', clicks: 150, impressions: 900, position: 2 }], pages: [] } };
     const diff = _diffGSCMetrics(prev, current);
     expect(diff.clicks.delta).toBe(50);
     expect(diff.impressions.delta).toBe(-100);
   });
 
   it('identifies position movers (delta >= 1)', () => {
-    const prev = { gsc: { queries: [
-      { query: 'mover', clicks: 10, impressions: 100, position: 10 },
-      { query: 'stable', clicks: 10, impressions: 100, position: 5 },
-    ], pages: [] }};
-    const current = { gsc: { queries: [
-      { query: 'mover', clicks: 10, impressions: 100, position: 3 },
-      { query: 'stable', clicks: 10, impressions: 100, position: 5.3 },
-    ], pages: [] }};
+    const prev = {
+      gsc: {
+        queries: [
+          { query: 'mover', clicks: 10, impressions: 100, position: 10 },
+          { query: 'stable', clicks: 10, impressions: 100, position: 5 },
+        ], pages: []
+      }
+    };
+    const current = {
+      gsc: {
+        queries: [
+          { query: 'mover', clicks: 10, impressions: 100, position: 3 },
+          { query: 'stable', clicks: 10, impressions: 100, position: 5.3 },
+        ], pages: []
+      }
+    };
     const diff = _diffGSCMetrics(prev, current);
     expect(diff.topMovers).toHaveLength(1);
     expect(diff.topMovers[0].query).toBe('mover');
@@ -491,7 +507,7 @@ describe('_diffGSCMetrics — behavioral diff (production function)', () => {
   });
 
   it('handles identical snapshots — zero deltas', () => {
-    const data = { gsc: { queries: [{ query: 'same', clicks: 10, impressions: 100, position: 5 }], pages: [{ page: '/a' }] }};
+    const data = { gsc: { queries: [{ query: 'same', clicks: 10, impressions: 100, position: 5 }], pages: [{ page: '/a' }] } };
     const diff = _diffGSCMetrics(data, data);
     expect(diff.clicks.delta).toBe(0);
     expect(diff.newQueries).toHaveLength(0);
@@ -562,13 +578,17 @@ describe('parseInt NaN guard — _isTenantDailyScheduleNow (production)', () => 
     const tenant = {
       siteId: 'test-override',
       config: { schedule: { timezone: 'UTC', dailyCron: '0 99 * * *' } }, // config says 99 (never match)
-      env: { KV_ANALYTICS: { get: vi.fn(async (key, type) => {
-        if (key === 'schedule-override:test-override') {
-          const data = { timezone: 'UTC', dailyCron: `0 ${currentHourUTC} * * *` };
-          return type === 'json' ? data : JSON.stringify(data);
+      env: {
+        KV_ANALYTICS: {
+          get: vi.fn(async (key, type) => {
+            if (key === 'schedule-override:test-override') {
+              const data = { timezone: 'UTC', dailyCron: `0 ${currentHourUTC} * * *` };
+              return type === 'json' ? data : JSON.stringify(data);
+            }
+            return null;
+          })
         }
-        return null;
-      }) } },
+      },
     };
     const result = await _isTenantDailyScheduleNow(tenant);
     expect(result).toBe(true); // KV override should win
@@ -612,10 +632,13 @@ describe('Admin Monitoring — Execution Summary (behavioral)', () => {
       listAllTenants: vi.fn(async () => []),
       resolveTenantContextForSite: vi.fn(async () => { throw new Error('no tenant'); }),
     }));
-    vi.doMock('../../src/observability/sli-slo.mjs', () => ({ scheduledSLOCheck: vi.fn(async () => {}) }));
-    vi.doMock('../../src/workers/affiliate-handler.mjs', () => ({ _emitMarketingEvent: vi.fn(async () => {}) }));
+    vi.doMock('../../src/observability/sli-slo.mjs', () => ({ scheduledSLOCheck: vi.fn(async () => { }) }));
+    vi.doMock('../../src/workers/affiliate-handler.mjs', () => ({ _emitMarketingEvent: vi.fn(async () => { }) }));
     vi.doMock('../../src/extractors/content-analyzer.mjs', () => ({ analyzePages: vi.fn(async () => ({ successfulPages: 0, pages: [] })) }));
     vi.doMock('../../src/notifications/user-comms.mjs', () => ({ processLifecycleEmails: vi.fn(async () => ({ sent: 0, processed: 0 })) }));
+    vi.doMock('../../src/outbound/prospect-discovery.mjs', () => ({ runDiscovery: vi.fn(async () => ({ totalFound: 0, totalStored: 0, totalDuplicates: 0, totalErrors: 0 })) }));
+    vi.doMock('../../src/outbound/prospect-enrichment.mjs', () => ({ enrichBatch: vi.fn(async () => ({ enriched: 0, total: 0, emailsFound: 0, qualified: 0 })) }));
+    vi.doMock('../../src/observability/execution-tracker.mjs', () => ({ recordPipelineRun: vi.fn(async () => { }) }));
 
     const { scheduled } = await import('../../src/workers/scheduled-handler.mjs');
 

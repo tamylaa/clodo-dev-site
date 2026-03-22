@@ -54,7 +54,7 @@ export function generateShareToken() {
  */
 export function validateShareInput(input, tier, currentActiveCount) {
   const limits = SHARE_TIER_LIMITS[tier];
-  if (!limits) return { valid: false, error: `Unknown tier: ${tier}` };
+  if (!limits) {return { valid: false, error: `Unknown tier: ${tier}` };}
 
   // Check active share count
   if (currentActiveCount >= limits.maxActiveShares) {
@@ -183,17 +183,17 @@ export async function createShare(env, params) {
  * @returns {Promise<object|null>} ShareRecord or null
  */
 export async function getShare(env, token) {
-  if (!token || !token.startsWith(SHARE_TOKEN_PREFIX)) return null;
+  if (!token || !token.startsWith(SHARE_TOKEN_PREFIX)) {return null;}
 
   const raw = await env.KV_ANALYTICS.get(SHARE_KV_KEYS.token(token), 'json');
-  if (!raw) return null;
+  if (!raw) {return null;}
 
   // Check expiry (belt-and-suspenders — KV TTL should handle this too)
-  if (raw.expiresAt && raw.expiresAt < Date.now()) return null;
+  if (raw.expiresAt && raw.expiresAt < Date.now()) {return null;}
 
   // Check status
-  if (raw.status === SHARE_STATUS.REVOKED) return null;
-  if (raw.status === SHARE_STATUS.PAUSED) return null;
+  if (raw.status === SHARE_STATUS.REVOKED) {return null;}
+  if (raw.status === SHARE_STATUS.PAUSED) {return null;}
 
   return raw;
 }
@@ -210,7 +210,7 @@ export async function getShare(env, token) {
 export async function recordShareAccess(env, token, accessInfo = {}) {
   const kv = env.KV_ANALYTICS;
   const raw = await kv.get(SHARE_KV_KEYS.token(token), 'json');
-  if (!raw) return;
+  if (!raw) {return;}
 
   // Update access count on the record
   raw.accessCount = (raw.accessCount || 0) + 1;
@@ -295,8 +295,8 @@ export async function revokeShare(env, token, ownerEmail) {
   const kv = env.KV_ANALYTICS;
   const record = await kv.get(SHARE_KV_KEYS.token(token), 'json');
 
-  if (!record) return false;
-  if (record.owner !== ownerEmail) return false;
+  if (!record) {return false;}
+  if (record.owner !== ownerEmail) {return false;}
 
   // Delete the token entirely (immediate revocation)
   await kv.delete(SHARE_KV_KEYS.token(token));
@@ -324,9 +324,9 @@ export async function toggleSharePause(env, token, ownerEmail, paused) {
   const kv = env.KV_ANALYTICS;
   const record = await kv.get(SHARE_KV_KEYS.token(token), 'json');
 
-  if (!record) return false;
-  if (record.owner !== ownerEmail) return false;
-  if (record.status === SHARE_STATUS.REVOKED) return false;
+  if (!record) {return false;}
+  if (record.owner !== ownerEmail) {return false;}
+  if (record.status === SHARE_STATUS.REVOKED) {return false;}
 
   record.status = paused ? SHARE_STATUS.PAUSED : SHARE_STATUS.ACTIVE;
 

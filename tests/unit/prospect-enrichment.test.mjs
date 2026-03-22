@@ -76,7 +76,7 @@ vi.mock('../../src/platform/event-bus.mjs', () => ({
     OUTBOUND_PROSPECT_ENRICHED: 'outbound.prospect_enriched',
     PROSPECT_DISCOVERED: 'outbound.prospect_discovered',
   },
-  emitPlatformEvent: vi.fn(async () => {}),
+  emitPlatformEvent: vi.fn(async () => { }),
 }));
 
 // Mock prospect-report (storeProspectReport)
@@ -665,8 +665,8 @@ describe('D1 Updates', () => {
     const env = createEnv([{ id: 1, domain: 'd1.test', company_name: 'D1Test', source: 'hackernews' }]);
     await enrichBatch(env, {});
 
-    // DB.prepare should be called: once for SELECT + at least once for UPDATE
-    expect(env.DB.prepare).toHaveBeenCalledTimes(2);
+    // DB.prepare: 1 SELECT (batch query) + 1 UPDATE (enrichment) + 1 UPDATE (sibling propagation)
+    expect(env.DB.prepare).toHaveBeenCalledTimes(3);
   });
 
   it('includes enriched_at timestamp in D1 update', async () => {

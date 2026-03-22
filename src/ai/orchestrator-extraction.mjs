@@ -215,7 +215,7 @@ export async function runShopifyExtraction(ctx) {
 export async function runImprovementTracking(ctx, extractedData, consolidatedData) {
   try {
     const contentDiff = extractedData?.shopifyContentDiff;
-    if (!contentDiff?.changes?.length) return null;
+    if (!contentDiff?.changes?.length) {return null;}
 
     const { processContentChanges } = await import('../feedback/improvement-records.mjs');
 

@@ -25,7 +25,7 @@ export class DataService {
    * @returns {string} Prefixed key if siteId is set
    */
   _key(key) {
-    if (!this.siteId) return key;
+    if (!this.siteId) {return key;}
     return `${this.siteId}/${key}`;
   }
 
@@ -77,7 +77,7 @@ export class DataService {
    * Get top queries over time period
    */
   async getTopQueriesOverTime(days = 30, limit = 20) {
-    if (!this.r2Bucket) return [];
+    if (!this.r2Bucket) {return [];}
 
     try {
       const queryCounts = new Map();
@@ -141,7 +141,7 @@ export class DataService {
    * Get daily metrics for dashboard (most recent data)
    */
   async getDailyMetrics(days = 7) {
-    if (!this.r2Bucket) return [];
+    if (!this.r2Bucket) {return [];}
 
     try {
       const metrics = [];
@@ -186,7 +186,7 @@ export class DataService {
    * Check if we have sufficient historical data
    */
   async hasSufficientData(minDays = 7) {
-    if (!this.r2Bucket) return false;
+    if (!this.r2Bucket) {return false;}
 
     try {
       const listResult = await this.r2Bucket.list({
@@ -214,7 +214,7 @@ export class DataService {
    * Get latest available data date
    */
   async getLatestDataDate() {
-    if (!this.r2Bucket) return null;
+    if (!this.r2Bucket) {return null;}
 
     try {
       const listResult = await this.r2Bucket.list({

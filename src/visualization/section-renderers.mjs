@@ -7,7 +7,7 @@
 // ── Shared Utility Functions ──────────────────────────────────────────────
 
 export function escHtml(str) {
-  if (!str) return '';
+  if (!str) {return '';}
   return str.replace(/[&<>"']/g, (m) => ({
     '&': '&amp;',
     '<': '&lt;',
@@ -18,15 +18,15 @@ export function escHtml(str) {
 }
 
 export function formatKPIValue(kpi) {
-  if (kpi.format === 'percent') return `${kpi.value.toFixed(1)}%`;
-  if (kpi.format === 'number') return kpi.value.toLocaleString();
-  if (kpi.format === 'currency') return `$${kpi.value.toLocaleString()}`;
+  if (kpi.format === 'percent') {return `${kpi.value.toFixed(1)}%`;}
+  if (kpi.format === 'number') {return kpi.value.toLocaleString();}
+  if (kpi.format === 'currency') {return `$${kpi.value.toLocaleString()}`;}
   return kpi.value;
 }
 
 export function getTrendArrow(trend) {
-  if (trend > 0) return '↗️';
-  if (trend < 0) return '↘️';
+  if (trend > 0) {return '↗️';}
+  if (trend < 0) {return '↘️';}
   return '→';
 }
 
@@ -46,10 +46,10 @@ export function renderKPIStripHTML(kpiData) {
 // ── Executive Summary ─────────────────────────────────────────────────────
 
 export function renderExecutiveSummary(computedInsights, kpiData, pageData) {
-  if (!computedInsights) return '';
+  if (!computedInsights) {return '';}
 
   const { verdict, findings } = computedInsights;
-  if (!verdict) return '';
+  if (!verdict) {return '';}
 
   return `
     <div class="exec-summary">
@@ -88,7 +88,7 @@ export function renderActionPlanHTML(recs, computedInsights, recStatusMap, rende
 // ── Geographic Table ──────────────────────────────────────────────────────
 
 export function renderGeoTable(geoData) {
-  if (!geoData?.rows?.length) return '<p>No geographic data available</p>';
+  if (!geoData?.rows?.length) {return '<p>No geographic data available</p>';}
 
   return `
     <table class="geo-table">
@@ -119,7 +119,7 @@ export function renderGeoTable(geoData) {
 // ── Content Audit Section ─────────────────────────────────────────────────
 
 export function renderContentAuditSection(contentInsights, contentAudit) {
-  if (!contentInsights?.pages?.length) return '';
+  if (!contentInsights?.pages?.length) {return '';}
 
   return `
     <div class="content-audit-section">

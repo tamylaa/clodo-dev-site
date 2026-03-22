@@ -266,3 +266,11 @@ test-results/
 Ensure `ADMIN_TOKEN` is **never** hardcoded in source files. It should only exist as:
 - A Cloudflare Workers secret (`wrangler secret put ADMIN_TOKEN`)
 - A `.dev.vars` file for local development (which is in `.gitignore`)
+
+---
+
+## CLAUDE Module Documentation Process
+
+- Critical modules (oauth, billing, migrations, consolidation, extractors) must have a folder-level `CLAUDE.md` describing edit rules and tests.
+- CI checks these files exist and that `.claude/hooks/pre-edit.sh` and `.claude/hooks/post-edit.sh` are executable.
+- See `docs/ARCHITECTURE.md` section "CLAUDE module docs status" and `docs/README.md` for model policy.

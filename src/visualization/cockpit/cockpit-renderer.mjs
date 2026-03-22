@@ -68,17 +68,17 @@ const METRIC_LABELS = {
  * (same format as `normalizePredictions` in api-routes.mjs).
  */
 function normalizeAIForecasts(raw, statisticalPredictions) {
-  if (!raw) return null;
+  if (!raw) {return null;}
 
   // Already has predictions array — return as-is
-  if (Array.isArray(raw.predictions) && raw.predictions.length) return raw;
+  if (Array.isArray(raw.predictions) && raw.predictions.length) {return raw;}
 
   // Try AI engine format: forecast.forecasts (object keyed by metric)
   const aiForecasts = raw.forecast?.forecasts;
   if (aiForecasts && typeof aiForecasts === 'object') {
     const predictions = [];
     for (const [metric, f] of Object.entries(aiForecasts)) {
-      if (!f || typeof f !== 'object') continue;
+      if (!f || typeof f !== 'object') {continue;}
       const isRatio = RATIO_METRICS.has(metric);
       const invert = LOWER_IS_BETTER.has(metric);
 
@@ -87,12 +87,12 @@ function normalizeAIForecasts(raw, statisticalPredictions) {
       let displaySuffix = '';
 
       if (isRatio) {
-        currentValue = +(currentValue * 100).toFixed(2);
-        predictedValue = +(predictedValue * 100).toFixed(2);
+        currentValue = Number((currentValue * 100).toFixed(2));
+        predictedValue = Number((predictedValue * 100).toFixed(2));
         displaySuffix = '%';
       } else if (invert) {
-        currentValue = +currentValue.toFixed(1);
-        predictedValue = +predictedValue.toFixed(1);
+        currentValue = Number(currentValue.toFixed(1));
+        predictedValue = Number(predictedValue.toFixed(1));
       } else {
         currentValue = Math.round(currentValue);
         predictedValue = Math.round(predictedValue);
@@ -114,16 +114,16 @@ function normalizeAIForecasts(raw, statisticalPredictions) {
         reasoning: f.reasoning || `${f.trend || 'stable'} trend`
       });
     }
-    if (predictions.length) return { ...raw, predictions };
+    if (predictions.length) {return { ...raw, predictions };}
   }
 
   // Fallback: statistical predictions (per-metric forecast arrays)
   if (statisticalPredictions && typeof statisticalPredictions === 'object' && !Array.isArray(statisticalPredictions)) {
     const predictions = [];
     for (const [metric, data] of Object.entries(statisticalPredictions)) {
-      if (!data || typeof data !== 'object') continue;
+      if (!data || typeof data !== 'object') {continue;}
       const forecast = data.forecast || [];
-      if (forecast.length === 0) continue;
+      if (forecast.length === 0) {continue;}
       const first = forecast[0];
       const last = forecast[forecast.length - 1];
       const isRatio = RATIO_METRICS.has(metric);
@@ -134,12 +134,12 @@ function normalizeAIForecasts(raw, statisticalPredictions) {
       let displaySuffix = '';
 
       if (isRatio) {
-        currentValue = +(currentValue * 100).toFixed(2);
-        predictedValue = +(predictedValue * 100).toFixed(2);
+        currentValue = Number((currentValue * 100).toFixed(2));
+        predictedValue = Number((predictedValue * 100).toFixed(2));
         displaySuffix = '%';
       } else if (invert) {
-        currentValue = +currentValue.toFixed(1);
-        predictedValue = +predictedValue.toFixed(1);
+        currentValue = Number(currentValue.toFixed(1));
+        predictedValue = Number(predictedValue.toFixed(1));
       } else {
         currentValue = Math.round(currentValue);
         predictedValue = Math.round(predictedValue);
@@ -161,7 +161,7 @@ function normalizeAIForecasts(raw, statisticalPredictions) {
         reasoning: `${data.trendStrength || 'stable'} trend over analysis period`
       });
     }
-    if (predictions.length) return { ...(raw || {}), predictions };
+    if (predictions.length) {return { ...(raw || {}), predictions };}
   }
 
   return raw;
@@ -232,7 +232,7 @@ export function computeCockpitData(analyticsData = {}) {
   const recStatusMap = new Map();
   for (const batch of recommendationBatches) {
     for (const rec of (batch.recommendations || [])) {
-      if (rec.id) recStatusMap.set(rec.id, rec);
+      if (rec.id) {recStatusMap.set(rec.id, rec);}
     }
   }
 
@@ -562,8 +562,8 @@ function extractQuickWins(insights, recStatusMap) {
   
   for (const insight of insights) {
     const status = recStatusMap.get(insight.id)?.status || 'generated';
-    if (status === 'completed' || status === 'dismissed') continue;
-    if (!insight.pageDetails?.length) continue;
+    if (status === 'completed' || status === 'dismissed') {continue;}
+    if (!insight.pageDetails?.length) {continue;}
 
     for (const pd of insight.pageDetails) {
       const time = pd.effortTime || '';
@@ -610,7 +610,7 @@ function extractActionEvents(batches) {
   for (const batch of (batches || [])) {
     for (const rec of (batch.recommendations || [])) {
       const date = rec.completedAt || rec.actionedAt || rec.actedAt;
-      if (!date) continue;
+      if (!date) {continue;}
       const keywords = rec.affectedKeywords || [];
       const pages = rec.affectedPages || [];
       if (keywords.length > 0 || pages.length > 0) {
@@ -633,11 +633,11 @@ function extractActionEvents(batches) {
  * scale the count proportionally. Falls back to null if insufficient data.
  */
 function _estimatePrevZeroClickCount(currentCount, weeklyAggregates) {
-  if (!weeklyAggregates || weeklyAggregates.length < 2) return null;
+  if (!weeklyAggregates || weeklyAggregates.length < 2) {return null;}
   const recent = weeklyAggregates[weeklyAggregates.length - 1];
   const prev = weeklyAggregates[weeklyAggregates.length - 2];
   // Use impression ratio to scale — more impressions with same CTR ≈ more zero-click opportunity
-  if (!recent || !prev || !recent.impressions) return null;
+  if (!recent || !prev || !recent.impressions) {return null;}
   const ratio = prev.impressions > 0 ? recent.impressions / prev.impressions : 1;
   const ctrChange = (recent.ctr || 0) - (prev.ctr || 0);
   // If CTR improved, estimate fewer zero-click keywords in previous period (more)
@@ -651,12 +651,12 @@ function _estimatePrevZeroClickCount(currentCount, weeklyAggregates) {
  * Returns the absolute difference (not percentage).
  */
 function _computePotentialDelta(periodKPIs) {
-  if (!periodKPIs || !periodKPIs.previous) return null;
+  if (!periodKPIs || !periodKPIs.previous) {return null;}
   const prev = periodKPIs.previous;
   const prevPotential = prev.ctr < 5 && prev.impressions > 0
     ? Math.round(prev.impressions * (0.05 - prev.ctr / 100))
     : 0;
   const curPotential = periodKPIs.potential || 0;
-  if (prevPotential === 0 && curPotential === 0) return null;
+  if (prevPotential === 0 && curPotential === 0) {return null;}
   return curPotential - prevPotential;
 }

@@ -153,7 +153,7 @@ export async function saveConfig(env, siteId, config, options = {}) {
     let existing = null;
     try {
       const raw = await kv.get(configKey(siteId));
-      if (raw) existing = JSON.parse(raw);
+      if (raw) {existing = JSON.parse(raw);}
     } catch { /* no existing config */ }
 
     if (existing) {
@@ -204,7 +204,7 @@ export function loadConfigFromEnv(env) {
  * Recursively freeze an object to prevent mutations.
  */
 function deepFreeze(obj) {
-  if (obj === null || typeof obj !== 'object') return obj;
+  if (obj === null || typeof obj !== 'object') {return obj;}
   Object.freeze(obj);
   for (const val of Object.values(obj)) {
     if (typeof val === 'object' && val !== null && !Object.isFrozen(val)) {

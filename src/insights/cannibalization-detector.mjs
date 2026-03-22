@@ -23,23 +23,23 @@
  */
 export function detectCannibalization(consolidatedData) {
   const qpm = consolidatedData?.queryPageMapping;
-  if (!qpm?.cannibalization?.length) return [];
+  if (!qpm?.cannibalization?.length) {return [];}
 
   /** @type {import('./insights-engine.mjs').InsightResult[]} */
   const insights = [];
 
   for (const item of qpm.cannibalization) {
     const { query, pages } = item;
-    if (!pages || pages.length < 2) continue;
+    if (!pages || pages.length < 2) {continue;}
 
     const pageCount = item.pageCount || pages.length;
     const totalImpressions = item.totalImpressions || pages.reduce((s, p) => s + (p.impressions || 0), 0);
 
     // Determine severity based on impressions + page count
     let severity = 'low';
-    if (totalImpressions > 500 && pageCount >= 3) severity = 'critical';
-    else if (totalImpressions > 500) severity = 'high';
-    else if (totalImpressions > 100) severity = 'medium';
+    if (totalImpressions > 500 && pageCount >= 3) {severity = 'critical';}
+    else if (totalImpressions > 500) {severity = 'high';}
+    else if (totalImpressions > 100) {severity = 'medium';}
 
     // Find the "winner" (highest CTR) and "losers"
     const sorted = [...pages].sort((a, b) => (b.ctr || 0) - (a.ctr || 0));

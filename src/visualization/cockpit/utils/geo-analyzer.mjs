@@ -17,7 +17,7 @@
  */
 export function computeGeoOpportunities(geoData) {
   const rows = geoData?.rows || [];
-  if (rows.length < 2) return [];
+  if (rows.length < 2) {return [];}
 
   // Calculate average CTR across all countries
   const totalImpressions = rows.reduce((s, r) => s + (r.impressions || 0), 0);

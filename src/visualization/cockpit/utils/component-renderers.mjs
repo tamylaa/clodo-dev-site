@@ -196,7 +196,7 @@ export function renderWeeklyMissionCard(opts) {
     </section>`;
   }
 
-  if (!task) return '';
+  if (!task) {return '';}
 
   // Effort in human terms
   const effortTime = _humanizeEffort(task.effortTime);
@@ -261,7 +261,7 @@ export function renderWeeklyMissionCard(opts) {
           ${pages ? `<div class="wm-pages"><strong>${t('component.pagesAffected')}</strong> ${pages}</div>` : ''}
           ${(() => {
             const topPage = (task.pageDetails || [])[0];
-            if (!topPage?.problem) return '';
+            if (!topPage?.problem) {return '';}
             return `<div class="wm-diagnosis"><span class="wm-diagnosis-icon">🔬</span> <strong>${t('component.topPageDiagnosis')}</strong> ${esc(topPage.problem)}</div>`;
           })()}
           ${task.whatDoneLooksLike ? `<div class="wm-done-looks-like"><span class="wm-done-icon">🏁</span> <strong>${t('component.doneMeans')}</strong> ${esc(task.whatDoneLooksLike)}</div>` : ''}
@@ -280,14 +280,14 @@ export function renderWeeklyMissionCard(opts) {
 
 /** Convert effort strings to human-friendly format */
 function _humanizeEffort(effortTime) {
-  if (!effortTime) return t('effort.about30min');
+  if (!effortTime) {return t('effort.about30min');}
   const str = String(effortTime).toLowerCase();
-  if (str.includes('15') || str.includes('quick')) return t('effort.about15min');
-  if (str.includes('30')) return t('effort.about30min');
-  if (str.includes('1') && str.includes('hour')) return t('effort.aboutAnHour');
-  if (str.includes('2') && str.includes('hour')) return t('effort.about2Hours');
-  if (str.includes('60') || str.includes('1h')) return t('effort.aboutAnHour');
-  if (str.includes('day') || str.includes('week') || str.includes('month')) return t('effort.multiSession');
+  if (str.includes('15') || str.includes('quick')) {return t('effort.about15min');}
+  if (str.includes('30')) {return t('effort.about30min');}
+  if (str.includes('1') && str.includes('hour')) {return t('effort.aboutAnHour');}
+  if (str.includes('2') && str.includes('hour')) {return t('effort.about2Hours');}
+  if (str.includes('60') || str.includes('1h')) {return t('effort.aboutAnHour');}
+  if (str.includes('day') || str.includes('week') || str.includes('month')) {return t('effort.multiSession');}
   return t('effort.default', { time: effortTime });
 }
 
@@ -460,7 +460,7 @@ export function renderSparkline(data, width = 60, height = 20) {
   }
 
   const values = data.map(d => typeof d === 'object' ? d.value : d).filter(v => typeof v === 'number' && !isNaN(v));
-  if (values.length < 2) return '<div class="sparkline-placeholder">—</div>';
+  if (values.length < 2) {return '<div class="sparkline-placeholder">—</div>';}
 
   const min = Math.min(...values);
   const max = Math.max(...values);

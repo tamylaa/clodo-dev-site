@@ -10,6 +10,12 @@ Comprehensive SEO analytics system built on Cloudflare Workers, featuring a 4-ta
 
 - **Visibility Cockpit:** 4-tab progressive-disclosure dashboard (Pulse, Action, Explore, AI)
 - **Measurement Feedback Loop:** Automated 7/14/28-day impact tracking after task completion
+
+## Onboarding Safety
+
+- For high-risk module edits, refer to module-level documentation in `src/*/CLAUDE.md` and `migrations/CLAUDE.md`.
+- `src/oauth/CLAUDE.md`, `src/billing/CLAUDE.md`, `migrations/CLAUDE.md`, `src/consolidation/CLAUDE.md`, `src/extractors/CLAUDE.md`.
+- `pre-edit.sh` and `post-edit.sh` are in `.claude/hooks/` and should be executable (`chmod +x`).
 - **6 AI Providers:** Claude (recommended), OpenAI, Google Gemini, Mistral, DeepSeek, Cloudflare Workers AI (free fallback)
 - **7 Data Extractors:** GSC, Bing, Cloudflare, PageSpeed, Content Analysis, Backlinks, Backfill
 - **Multi-Channel Notifications:** Email (Brevo/SendGrid/Mailgun/Resend), WhatsApp (Twilio), Slack

@@ -127,22 +127,22 @@ function scoreKeyword(query) {
 }
 
 function categorizeOpportunity(position, impressions, ctr) {
-  if (position <= 3 && ctr < getExpectedCTR(position) * 0.7) return 'ctr_optimization';
-  if (position >= 4 && position <= 10) return 'page_one_push';
-  if (position >= 11 && position <= 20) return 'striking_distance';
-  if (position > 20 && impressions > 100) return 'content_gap';
+  if (position <= 3 && ctr < getExpectedCTR(position) * 0.7) {return 'ctr_optimization';}
+  if (position >= 4 && position <= 10) {return 'page_one_push';}
+  if (position >= 11 && position <= 20) {return 'striking_distance';}
+  if (position > 20 && impressions > 100) {return 'content_gap';}
   return 'long_tail';
 }
 
 // ─── Page Scoring ───────────────────────────────────────────────────────────
 
 function scorePages(pages, queryPageMap, deviceBreakdown) {
-  if (pages.length === 0) return [];
+  if (pages.length === 0) {return [];}
 
   // Build page → keyword opportunity map
   const pageKeywords = {};
   for (const row of queryPageMap) {
-    if (!pageKeywords[row.page]) pageKeywords[row.page] = [];
+    if (!pageKeywords[row.page]) {pageKeywords[row.page] = [];}
     pageKeywords[row.page].push(row);
   }
 

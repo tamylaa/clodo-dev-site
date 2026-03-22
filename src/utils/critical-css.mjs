@@ -62,7 +62,7 @@ let _deferredCSS = null;
  * @returns {{ critical: string, deferred: string }}
  */
 export function splitCSS() {
-  if (_criticalCSS !== null) return { critical: _criticalCSS, deferred: _deferredCSS };
+  if (_criticalCSS !== null) {return { critical: _criticalCSS, deferred: _deferredCSS };}
 
   const fullCSS = getCockpitCSS();
   const sectionPattern = /\/\* ═+\s*\*\/\n\/\* ([A-Z][A-Z &/\-]+?)\s*\*\/\n\/\* ═+\s*\*\//g;

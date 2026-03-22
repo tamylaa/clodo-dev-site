@@ -71,9 +71,9 @@ export class OAuthDiagnostics {
       oauth: {
         google: {
           gsc: {
-            configured: !!this.env.GOOGLE_CLIENT_ID && !!this.env.GOOGLE_CLIENT_SECRET,
-            clientIdSet: !!this.env.GOOGLE_CLIENT_ID,
-            clientSecretSet: !!this.env.GOOGLE_CLIENT_SECRET,
+            configured: Boolean(this.env.GOOGLE_CLIENT_ID) && Boolean(this.env.GOOGLE_CLIENT_SECRET),
+            clientIdSet: Boolean(this.env.GOOGLE_CLIENT_ID),
+            clientSecretSet: Boolean(this.env.GOOGLE_CLIENT_SECRET),
             scope: 'https://www.googleapis.com/auth/webmasters.readonly'
           },
           gmail: {
@@ -90,7 +90,7 @@ export class OAuthDiagnostics {
           scope: 'https://graph.microsoft.com/.default'
         },
         encryption: {
-          keyConfigured: !!this.env.OAUTH_ENCRYPTION_KEY,
+          keyConfigured: Boolean(this.env.OAUTH_ENCRYPTION_KEY),
           keyLength: this.env.OAUTH_ENCRYPTION_KEY?.length || 0
         }
       },
@@ -220,8 +220,8 @@ export class OAuthDiagnostics {
   // ── Private Helpers ────────────────────────────────────────────────
 
   async _checkConfiguration() {
-    const googleConfigured = !!this.env.GOOGLE_CLIENT_ID && !!this.env.GOOGLE_CLIENT_SECRET;
-    const encryptionConfigured = !!this.env.OAUTH_ENCRYPTION_KEY;
+    const googleConfigured = Boolean(this.env.GOOGLE_CLIENT_ID) && Boolean(this.env.GOOGLE_CLIENT_SECRET);
+    const encryptionConfigured = Boolean(this.env.OAUTH_ENCRYPTION_KEY);
 
     return {
       status: googleConfigured && encryptionConfigured ? 'healthy' : 'warning',

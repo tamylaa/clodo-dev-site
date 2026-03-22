@@ -125,25 +125,25 @@ function buildCompetitorMap(consolidatedData, serpAnalysis, siteDomain) {
   if (serpAnalysis?.competitors) {
     for (const comp of serpAnalysis.competitors) {
       const domain = comp.domain;
-      if (!domain || isExcluded(domain, siteDomain)) continue;
+      if (!domain || isExcluded(domain, siteDomain)) {continue;}
 
       if (!map.has(domain)) {
         map.set(domain, { domain, keywords: new Set(), positions: [], appearances: 0 });
       }
       const entry = map.get(domain);
       entry.appearances += comp.appearances || 1;
-      if (comp.keywords) comp.keywords.forEach(k => entry.keywords.add(k));
-      if (comp.positions) comp.positions.forEach(p => entry.positions.push(p));
+      if (comp.keywords) {comp.keywords.forEach(k => entry.keywords.add(k));}
+      if (comp.positions) {comp.positions.forEach(p => entry.positions.push(p));}
     }
   }
 
   // Source 2: SERP keyword competitors (per-keyword analysis)
   if (serpAnalysis?.keywordCompetitors) {
     for (const kw of serpAnalysis.keywordCompetitors) {
-      if (!kw.topCompetitors) continue;
+      if (!kw.topCompetitors) {continue;}
       for (const comp of kw.topCompetitors) {
         const domain = comp.domain;
-        if (!domain || isExcluded(domain, siteDomain)) continue;
+        if (!domain || isExcluded(domain, siteDomain)) {continue;}
 
         if (!map.has(domain)) {
           map.set(domain, { domain, keywords: new Set(), positions: [], appearances: 0 });
@@ -198,15 +198,15 @@ function scoreProspects(competitorMap, queries, siteDomain, backlinkReport) {
   if (backlinkReport?.backlinks) {
     for (const bl of backlinkReport.backlinks) {
       const d = bl.sourceDomain || bl.domain;
-      if (d) existingLinkDomains.add(d.replace(/^www\./, ''));
+      if (d) {existingLinkDomains.add(d.replace(/^www\./, ''));}
     }
   }
 
   for (const [domain, data] of competitorMap) {
-    if (domain.startsWith('[topic:')) continue; // Skip synthetic entries
+    if (domain.startsWith('[topic:')) {continue;} // Skip synthetic entries
 
     const keywordOverlap = data.keywords.size;
-    if (keywordOverlap < MIN_KEYWORD_OVERLAP) continue;
+    if (keywordOverlap < MIN_KEYWORD_OVERLAP) {continue;}
 
     // 1. Relevance score (keyword overlap / total queries, normalized to 0-100)
     const relevanceScore = Math.min(100, Math.round((keywordOverlap / Math.max(10, totalQueries)) * 100 * 5));
@@ -524,12 +524,12 @@ function extractDomain(url) {
 }
 
 function isExcluded(domain, siteDomain) {
-  if (!domain) return true;
+  if (!domain) {return true;}
   const clean = domain.replace(/^www\./, '');
-  if (clean === siteDomain?.replace(/^www\./, '')) return true;
+  if (clean === siteDomain?.replace(/^www\./, '')) {return true;}
   // Check against excluded domains (also check parent domain for subdomains)
   for (const excluded of EXCLUDED_DOMAINS) {
-    if (clean === excluded || clean.endsWith('.' + excluded)) return true;
+    if (clean === excluded || clean.endsWith('.' + excluded)) {return true;}
   }
   return false;
 }
@@ -547,10 +547,10 @@ function clusterKeywords(queries) {
   const sorted = [...queries].sort((a, b) => b.impressions - a.impressions);
 
   for (const q of sorted) {
-    if (assigned.has(q.query)) continue;
+    if (assigned.has(q.query)) {continue;}
 
     const words = q.query.toLowerCase().split(/\s+/).filter(w => w.length > 2);
-    if (words.length === 0) continue;
+    if (words.length === 0) {continue;}
 
     // Use the most significant word as the cluster key
     const key = words[0];
@@ -563,7 +563,7 @@ function clusterKeywords(queries) {
 
     // Find other queries sharing words with this one
     for (const other of sorted) {
-      if (assigned.has(other.query)) continue;
+      if (assigned.has(other.query)) {continue;}
       const otherWords = other.query.toLowerCase().split(/\s+/);
       const overlap = words.filter(w => otherWords.includes(w));
       if (overlap.length >= 1) {

@@ -37,7 +37,7 @@ function buildBillingPage({ workerUrl, email, pricing, gateways, subStatus, site
   const credits = _sub.credits || 0;
   const remainingDays = _sub.remainingDays || 0;
   const sp = siteUrl ? `?site=${encodeURIComponent(siteUrl)}` : '';
-  const isAuthenticated = !!email;
+  const isAuthenticated = Boolean(email);
 
   const currency = pricing.currency;
   const tiers = pricing.tiers;
@@ -101,7 +101,7 @@ function buildBillingPage({ workerUrl, email, pricing, gateways, subStatus, site
   const tierIcons = { free: '&#x1F50D;', starter: '&#x1F680;', growth: '&#x1F4C8;', pro: '&#x26A1;' };
   const tierCardsHtml = TIER_ORDER.map(tierId => {
     const t = tiers[tierId];
-    if (!t) return '';
+    if (!t) {return '';}
     const isFree = t.monthlyUSD === 0;
     const isPopular = tierId === 'growth';
     const isBest = tierId === 'pro';

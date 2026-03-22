@@ -9,14 +9,14 @@ document.querySelectorAll('.tab').forEach(tab => {
     parent.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
     tab.classList.add('active');
     const target = document.getElementById(tab.dataset.tab);
-    if (target) target.classList.add('active');
+    if (target) {target.classList.add('active');}
   });
 });
 
 // ── Collapsible sections (universal — every section title) ──────
 function toggleSection(titleEl) {
   const body = titleEl.nextElementSibling;
-  if (!body || !body.classList.contains('section-body')) return;
+  if (!body || !body.classList.contains('section-body')) {return;}
   const isCollapsed = body.classList.contains('collapsed');
   if (isCollapsed) {
     body.classList.remove('collapsed');
@@ -37,7 +37,7 @@ document.querySelectorAll('.collapsible-trigger').forEach(trigger => {
   trigger.addEventListener('click', () => {
     const targetId = trigger.dataset.collapse;
     const body = document.getElementById(targetId);
-    if (!body) return;
+    if (!body) {return;}
     const isCollapsed = body.classList.contains('collapsed');
     if (isCollapsed) {
       body.classList.remove('collapsed');
@@ -58,9 +58,9 @@ document.querySelectorAll('.content-audit-header').forEach(header => {
   header.addEventListener('click', () => {
     const body = header.nextElementSibling;
     const chevron = header.querySelector('.chevron');
-    if (!body) return;
+    if (!body) {return;}
     body.classList.toggle('open');
-    if (chevron) chevron.classList.toggle('open');
+    if (chevron) {chevron.classList.toggle('open');}
   });
 });
 
@@ -164,7 +164,7 @@ async function executeReset() {
   const scopes = Array.from(document.querySelectorAll('input[name="reset-scope"]:checked')).map(c => c.value);
   if (scopes.length === 0) { alert('Select at least one category to reset.'); return; }
 
-  if (!confirm('Are you sure you want to reset the selected data? This cannot be undone.')) return;
+  if (!confirm('Are you sure you want to reset the selected data? This cannot be undone.')) {return;}
 
   const statusEl = document.getElementById('reset-status');
   const btn = document.getElementById('reset-confirm-btn');
@@ -208,7 +208,7 @@ function initializeModals() {
   const resetModal = document.getElementById('reset-modal');
   if (resetModal) {
     resetModal.addEventListener('click', (e) => {
-      if (e.target === e.currentTarget) closeResetModal();
+      if (e.target === e.currentTarget) {closeResetModal();}
     });
   }
 }
@@ -324,7 +324,7 @@ async function recAction(action, recId, btn) {
 
 async function recAddNote(recId, btn) {
   const note = prompt('Add a progress note:');
-  if (!note) return;
+  if (!note) {return;}
 
   const originalText = btn.textContent;
   btn.disabled = true;
@@ -355,7 +355,7 @@ async function recAddNote(recId, btn) {
         if (outcome) { outcome.after(notesContainer); }
         else {
           const steps = card.querySelector('.action-steps') || card.querySelector('.insight-actions');
-          if (steps) steps.after(notesContainer);
+          if (steps) {steps.after(notesContainer);}
         }
       }
       const noteEl = document.createElement('div');
@@ -386,7 +386,7 @@ function escHtmlJS(str) {
 // ── Load recommendation lifecycle summary ────────────────────────
 async function loadLifecycleSummary() {
   const container = document.getElementById('lifecycle-content');
-  if (!container) return;
+  if (!container) {return;}
 
   try {
     const resp = await fetch('/dashboard/actions/summary');
@@ -428,16 +428,16 @@ async function loadLifecycleSummary() {
       html += '<div class="funnel-count">' + stage.count + '</div>';
       html += '<div class="funnel-label">' + stage.icon + ' ' + stage.label + '</div>';
       html += '</div>';
-      if (i < funnel.length - 1) html += '<div class="funnel-arrow">→</div>';
+      if (i < funnel.length - 1) {html += '<div class="funnel-arrow">→</div>';}
     });
     html += '</div>';
 
     // Dismissal & expiry stats
     if (sc.dismissed > 0 || sc.expired > 0) {
       html += '<div style="font-size: 0.8rem; color: var(--text-light); margin-top: 0.25rem;">';
-      if (sc.dismissed) html += '⏭ ' + sc.dismissed + ' dismissed';
-      if (sc.dismissed && sc.expired) html += ' · ';
-      if (sc.expired) html += '⏰ ' + sc.expired + ' expired';
+      if (sc.dismissed) {html += '⏭ ' + sc.dismissed + ' dismissed';}
+      if (sc.dismissed && sc.expired) {html += ' · ';}
+      if (sc.expired) {html += '⏰ ' + sc.expired + ' expired';}
       html += '</div>';
     }
     html += '</div>';
@@ -612,7 +612,7 @@ function initializeDashboard(chartData) {
 // These are the readable source for functions inlined via dashboard-ai-assets.mjs.
 // The deployed dashboard uses the inlined version from getAIDashboardJS().
 
-var aiChatHistory = [];
+let aiChatHistory = [];
 
 /**
  * Check if the AI Engine worker is available and update the status bar.
@@ -624,7 +624,7 @@ function checkAIEngine() {
     .then(data => {
       const bar = document.getElementById('ai-status-bar');
       const text = document.getElementById('ai-status-text');
-      if (!bar || !text) return;
+      if (!bar || !text) {return;}
 
       if (data.available) {
         bar.className = 'ai-status-bar ai-status-online';
@@ -632,8 +632,8 @@ function checkAIEngine() {
         document.querySelectorAll('.ai-cap-btn').forEach(b => { b.disabled = false; });
         const ci = document.getElementById('ai-chat-input');
         const cs = document.getElementById('ai-chat-send');
-        if (ci) ci.disabled = false;
-        if (cs) cs.disabled = false;
+        if (ci) {ci.disabled = false;}
+        if (cs) {cs.disabled = false;}
       } else {
         bar.className = 'ai-status-bar ai-status-offline';
         text.textContent = '⚠️ AI Engine not available — ' + (data.message || 'Not configured');
@@ -642,8 +642,8 @@ function checkAIEngine() {
     .catch(e => {
       const bar = document.getElementById('ai-status-bar');
       const text = document.getElementById('ai-status-text');
-      if (bar) bar.className = 'ai-status-bar ai-status-offline';
-      if (text) text.textContent = '⚠️ AI Engine offline — ' + e.message;
+      if (bar) {bar.className = 'ai-status-bar ai-status-offline';}
+      if (text) {text.textContent = '⚠️ AI Engine offline — ' + e.message;}
     });
 }
 
@@ -653,12 +653,12 @@ function checkAIEngine() {
  */
 async function triggerAICap(cap) {
   const btn = document.getElementById('ai-btn-' + cap);
-  if (!btn) return;
+  if (!btn) {return;}
   const origHTML = btn.innerHTML;
   btn.disabled = true;
   btn.classList.add('ai-cap-loading');
   const nameEl = btn.querySelector('.ai-cap-name');
-  if (nameEl) nameEl.textContent = '⏳ Processing...';
+  if (nameEl) {nameEl.textContent = '⏳ Processing...';}
 
   const capMap = {
     intent:   { url: '/dashboard/ai-intent',   title: '🎯 Intent Classification' },
@@ -697,7 +697,7 @@ function showAIResult(title, data) {
   const panel = document.getElementById('ai-result-panel');
   const titleEl = document.getElementById('ai-result-title');
   const body = document.getElementById('ai-result-body');
-  if (!panel || !body) return;
+  if (!panel || !body) {return;}
 
   titleEl.textContent = title;
   if (data._error) {
@@ -732,8 +732,8 @@ function formatAIResult(data) {
     data.diagnoses.forEach(d => {
       html += '<div style="background:#fef2f2;border-left:3px solid #ef4444;padding:.75rem;margin-bottom:.75rem;border-radius:0 8px 8px 0">';
       html += '<strong>' + escHtmlJS(d.anomaly || d.metric || '') + '</strong>';
-      if (d.likelyCause) html += '<div style="margin-top:.25rem">Likely cause: ' + escHtmlJS(d.likelyCause) + '</div>';
-      if (d.immediateAction) html += '<div style="margin-top:.25rem;color:#15803d">➡ ' + escHtmlJS(d.immediateAction) + '</div>';
+      if (d.likelyCause) {html += '<div style="margin-top:.25rem">Likely cause: ' + escHtmlJS(d.likelyCause) + '</div>';}
+      if (d.immediateAction) {html += '<div style="margin-top:.25rem;color:#15803d">➡ ' + escHtmlJS(d.immediateAction) + '</div>';}
       html += '</div>';
     });
   }
@@ -748,7 +748,7 @@ function formatAIResult(data) {
         html += ' (' + cl.keywords.length + ' keywords)';
         html += '<div style="margin-top:.25rem;color:var(--text-light);font-size:.85rem">';
         html += cl.keywords.slice(0, 8).map(k => escHtmlJS(typeof k === 'string' ? k : k.query || '')).join(', ');
-        if (cl.keywords.length > 8) html += ' …';
+        if (cl.keywords.length > 8) {html += ' …';}
         html += '</div>';
       }
       html += '</div>';
@@ -768,7 +768,7 @@ function formatAIResult(data) {
         html += '<div class="before-after"><div class="before-box"><div class="ba-label">Current Meta</div><div class="ba-text">' + escHtmlJS(r.description.before || '') + '</div></div>';
         html += '<div class="after-box"><div class="ba-label">Suggested Meta</div><div class="ba-text">' + escHtmlJS(r.description.after || '') + '</div></div></div>';
       }
-      if (r.estimatedCTRLift) html += '<div style="margin-top:.5rem"><span class="impact-estimate">Est. CTR lift: ' + escHtmlJS(r.estimatedCTRLift) + '</span></div>';
+      if (r.estimatedCTRLift) {html += '<div style="margin-top:.5rem"><span class="impact-estimate">Est. CTR lift: ' + escHtmlJS(r.estimatedCTRLift) + '</span></div>';}
       html += '</div>';
     });
   }
@@ -778,8 +778,8 @@ function formatAIResult(data) {
     data.refined.forEach(r => {
       html += '<div style="border-left:3px solid #8b5cf6;padding:.75rem;margin-bottom:.75rem;background:#f5f3ff;border-radius:0 8px 8px 0">';
       html += '<strong>' + escHtmlJS(r.title || '') + '</strong>';
-      if (r.critique) html += '<div style="margin-top:.25rem;color:var(--text-light);font-size:.85rem">Critique: ' + escHtmlJS(r.critique) + '</div>';
-      if (r.improved) html += '<div style="margin-top:.5rem">' + escHtmlJS(r.improved) + '</div>';
+      if (r.critique) {html += '<div style="margin-top:.25rem;color:var(--text-light);font-size:.85rem">Critique: ' + escHtmlJS(r.critique) + '</div>';}
+      if (r.improved) {html += '<div style="margin-top:.5rem">' + escHtmlJS(r.improved) + '</div>';}
       html += '</div>';
     });
   }
@@ -789,7 +789,7 @@ function formatAIResult(data) {
     const f = data.forecast;
     html += '<div style="background:#f0fdf4;border:1px solid #bbf7d0;padding:1rem;border-radius:8px;margin-bottom:.75rem">';
     html += '<strong>14-Day Forecast</strong>';
-    if (f.interpretation) html += '<div style="margin-top:.5rem">' + escHtmlJS(f.interpretation) + '</div>';
+    if (f.interpretation) {html += '<div style="margin-top:.5rem">' + escHtmlJS(f.interpretation) + '</div>';}
     if (f.ranges) {
       html += '<table style="margin-top:.75rem"><tr><th>Metric</th><th>Low</th><th>Expected</th><th>High</th></tr>';
       Object.keys(f.ranges).forEach(k => {
@@ -800,7 +800,7 @@ function formatAIResult(data) {
       });
       html += '</table>';
     }
-    if (f.confidence) html += '<div style="margin-top:.5rem;font-size:.85rem;color:var(--text-light)">Confidence: ' + escHtmlJS(f.confidence) + '</div>';
+    if (f.confidence) {html += '<div style="margin-top:.5rem;font-size:.85rem;color:var(--text-light)">Confidence: ' + escHtmlJS(f.confidence) + '</div>';}
     html += '</div>';
   }
 
@@ -817,13 +817,13 @@ function formatAIResult(data) {
 async function sendAIChat() {
   const input = document.getElementById('ai-chat-input');
   const container = document.getElementById('ai-chat-messages');
-  if (!input || !container) return;
+  if (!input || !container) {return;}
   const message = input.value.trim();
-  if (!message) return;
+  if (!message) {return;}
 
   // Clear placeholder
   const ph = container.querySelector('.ai-chat-placeholder');
-  if (ph) ph.remove();
+  if (ph) {ph.remove();}
 
   // User bubble
   const userDiv = document.createElement('div');
@@ -850,7 +850,7 @@ async function sendAIChat() {
     if (data.success && data.response) {
       loadDiv.innerHTML = data.response.replace(/\n/g, '<br>');
       aiChatHistory.push({ role: 'user', content: message }, { role: 'assistant', content: data.response });
-      if (aiChatHistory.length > 10) aiChatHistory = aiChatHistory.slice(-10);
+      if (aiChatHistory.length > 10) {aiChatHistory = aiChatHistory.slice(-10);}
     } else {
       loadDiv.innerHTML = '<span style="color:#dc2626">' + escHtmlJS(data.error || 'No response from AI') + '</span>';
     }

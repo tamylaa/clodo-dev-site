@@ -53,14 +53,14 @@ const EXCLUDED_PATHS = new Set([
  * @returns {{ maxRequests: number, windowSeconds: number, prefix: string } | null}
  */
 export function matchRateLimitTier(path) {
-  if (EXCLUDED_PATHS.has(path)) return null;
+  if (EXCLUDED_PATHS.has(path)) {return null;}
   for (const tier of RATE_LIMIT_TIERS) {
     if (tier.maxRequests === 0) {
       // Skip tier (e.g. webhooks) — no rate limiting
-      if (path.startsWith(tier.prefix)) return null;
+      if (path.startsWith(tier.prefix)) {return null;}
       continue;
     }
-    if (path.startsWith(tier.prefix)) return tier;
+    if (path.startsWith(tier.prefix)) {return tier;}
   }
   return null;
 }

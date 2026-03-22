@@ -155,7 +155,7 @@ async function mergeBingData(r2, freshData, startDate, endDate) {
   for (const dayFile of historicalDays) {
     if (dayFile.dateSeries) {
       for (const ds of dayFile.dateSeries) {
-        if (ds.date) dateSeriesMap.set(ds.date, ds);
+        if (ds.date) {dateSeriesMap.set(ds.date, ds);}
       }
     }
   }
@@ -163,7 +163,7 @@ async function mergeBingData(r2, freshData, startDate, endDate) {
   // Overlay fresh date series
   if (freshData.dateSeries) {
     for (const ds of freshData.dateSeries) {
-      if (ds.date) dateSeriesMap.set(ds.date, ds);
+      if (ds.date) {dateSeriesMap.set(ds.date, ds);}
     }
   }
 
@@ -185,7 +185,7 @@ async function mergeCFData(r2, freshData, startDate, endDate) {
   for (const dayFile of historicalDays) {
     if (dayFile.dailyTraffic) {
       for (const dt of dayFile.dailyTraffic) {
-        if (dt.date) dailyMap.set(dt.date, dt);
+        if (dt.date) {dailyMap.set(dt.date, dt);}
       }
     }
   }
@@ -193,7 +193,7 @@ async function mergeCFData(r2, freshData, startDate, endDate) {
   // Overlay fresh daily traffic
   if (freshData.dailyTraffic) {
     for (const dt of freshData.dailyTraffic) {
-      if (dt.date) dailyMap.set(dt.date, dt);
+      if (dt.date) {dailyMap.set(dt.date, dt);}
     }
   }
 
@@ -268,7 +268,7 @@ async function loadLatestPageData(r2, source, startDate, endDate) {
 async function loadR2JSON(r2, key) {
   try {
     const obj = await r2.get(key);
-    if (!obj) return null;
+    if (!obj) {return null;}
     return await obj.json();
   } catch {
     return null;
@@ -288,12 +288,12 @@ function mergeQueryArrays(historical, fresh) {
 
   for (const q of historical) {
     const key = q.query || q.keyword;
-    if (key) map.set(key, q);
+    if (key) {map.set(key, q);}
   }
 
   for (const q of fresh) {
     const key = q.query || q.keyword;
-    if (!key) continue;
+    if (!key) {continue;}
     const existing = map.get(key);
     // Keep whichever entry has more impressions (proxy for wider date range)
     if (!existing || (q.impressions || 0) >= (existing.impressions || 0)) {
@@ -311,11 +311,11 @@ function mergePageArrays(historical, fresh) {
   const map = new Map();
 
   for (const p of historical) {
-    if (p.page) map.set(p.page, p);
+    if (p.page) {map.set(p.page, p);}
   }
 
   for (const p of fresh) {
-    if (!p.page) continue;
+    if (!p.page) {continue;}
     const existing = map.get(p.page);
     if (!existing || (p.impressions || 0) >= (existing.impressions || 0)) {
       map.set(p.page, p);
@@ -336,7 +336,7 @@ function mergePageArrays(historical, fresh) {
  * @returns {Promise<Object>} Same shape as extractData() results
  */
 export async function loadHistoricalWindow(env, windowDays = 90) {
-  if (!env.R2_ANALYTICS) return null;
+  if (!env.R2_ANALYTICS) {return null;}
 
   const today = new Date();
   const windowStart = new Date(today);

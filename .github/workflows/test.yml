@@ -33,6 +33,35 @@ jobs:
       - name: Run tests
         run: npm run test
 
+      - name: Check module CLAUDE docs exist
+        run: |
+          required_dirs=(src/oauth src/billing migrations src/consolidation src/extractors)
+          missing=0
+          for dir in "${required_dirs[@]}"; do
+            if [ ! -f "$dir/CLAUDE.md" ]; then
+              echo "Missing CLAUDE.md in $dir"
+              missing=1
+            fi
+          done
+          if [ $missing -ne 0 ]; then
+            echo "ERROR: One or more module CLAUDE docs are missing." >&2
+            exit 1
+          fi
+
+      - name: Check hook files executable
+        run: |
+          for f in .claude/hooks/pre-edit.sh .claude/hooks/post-edit.sh; do
+            if [ ! -f "$f" ]; then
+              echo "ERROR: Hook file missing: $f" >&2
+              exit 1
+            fi
+            if [ ! -x "$f" ]; then
+              echo "ERROR: Hook file not executable: $f" >&2
+              ls -l "$f"
+              exit 1
+            fi
+          done
+
       - name: Generate report
         if: always()
         run: |

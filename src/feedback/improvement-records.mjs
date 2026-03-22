@@ -116,7 +116,7 @@ export async function createImprovementRecord(contentChange, consolidatedData, e
 export async function processContentChanges(contentDiff, consolidatedData, env, options = {}) {
   const result = { created: 0, skipped: 0, records: [] };
 
-  if (!contentDiff?.changes?.length) return result;
+  if (!contentDiff?.changes?.length) {return result;}
 
   // Build URL → recommendation lookup for linking
   const recsByUrl = buildRecommendationUrlMap(options.completedRecommendations || []);
@@ -152,7 +152,7 @@ export async function processContentChanges(contentDiff, consolidatedData, env, 
  * @returns {Object|null}
  */
 export async function getImprovementRecord(id, env) {
-  if (!env?.KV_HISTORY) return null;
+  if (!env?.KV_HISTORY) {return null;}
   try {
     return await env.KV_HISTORY.get(`improvement:${id}`, 'json');
   } catch {
@@ -168,7 +168,7 @@ export async function getImprovementRecord(id, env) {
  * @returns {Array} Array of improvement records
  */
 export async function listImprovementRecords(env, options = {}) {
-  if (!env?.KV_HISTORY) return [];
+  if (!env?.KV_HISTORY) {return [];}
 
   const limit = options.limit || MAX_RECORDS_LIST;
   const records = [];
@@ -178,18 +178,18 @@ export async function listImprovementRecords(env, options = {}) {
 
     for (const key of list.keys) {
       // Skip index keys
-      if (key.name.startsWith('improvement-index:') || key.name.startsWith('improvement-impact:')) continue;
+      if (key.name.startsWith('improvement-index:') || key.name.startsWith('improvement-impact:')) {continue;}
 
       const record = await env.KV_HISTORY.get(key.name, 'json');
-      if (!record) continue;
+      if (!record) {continue;}
 
       // Apply filters
-      if (options.entityType && record.contentChange?.entityType !== options.entityType) continue;
-      if (options.status && record.status !== options.status) continue;
-      if (options.since && record.createdAt < options.since) continue;
+      if (options.entityType && record.contentChange?.entityType !== options.entityType) {continue;}
+      if (options.status && record.status !== options.status) {continue;}
+      if (options.since && record.createdAt < options.since) {continue;}
 
       records.push(record);
-      if (records.length >= limit) break;
+      if (records.length >= limit) {break;}
     }
   } catch (err) {
     console.warn('[ImprovementRecords] Failed to list records:', err.message);
@@ -206,16 +206,16 @@ export async function listImprovementRecords(env, options = {}) {
  * @returns {Array} Array of improvement records for the URL
  */
 export async function getImprovementsByUrl(url, env) {
-  if (!env?.KV_HISTORY || !url) return [];
+  if (!env?.KV_HISTORY || !url) {return [];}
 
   try {
     const index = await env.KV_HISTORY.get(`improvement-index:${normalizeUrlForIndex(url)}`, 'json');
-    if (!index?.length) return [];
+    if (!index?.length) {return [];}
 
     const records = [];
     for (const id of index) {
       const record = await env.KV_HISTORY.get(`improvement:${id}`, 'json');
-      if (record) records.push(record);
+      if (record) {records.push(record);}
     }
     return records;
   } catch {
@@ -236,23 +236,23 @@ export async function measureImprovementRecords(consolidatedData, env) {
   const now = new Date();
   const result = { measured: 0, impacts: [] };
 
-  if (!env?.KV_HISTORY) return result;
+  if (!env?.KV_HISTORY) {return result;}
 
   try {
     const list = await env.KV_HISTORY.list({ prefix: 'improvement:', limit: MAX_RECORDS_LIST });
 
     for (const key of list.keys) {
-      if (key.name.startsWith('improvement-index:') || key.name.startsWith('improvement-impact:')) continue;
+      if (key.name.startsWith('improvement-index:') || key.name.startsWith('improvement-impact:')) {continue;}
 
       const record = await env.KV_HISTORY.get(key.name, 'json');
-      if (!record?.measurementSchedule) continue;
-      if (record.status === 'measured') continue; // All measurements complete
+      if (!record?.measurementSchedule) {continue;}
+      if (record.status === 'measured') {continue;} // All measurements complete
 
       let updated = false;
 
       for (const schedule of record.measurementSchedule) {
-        if (schedule.status !== 'pending') continue;
-        if (new Date(schedule.scheduledAt) > now) continue;
+        if (schedule.status !== 'pending') {continue;}
+        if (new Date(schedule.scheduledAt) > now) {continue;}
 
         // This measurement is due
         const impact = measureImpact(record, consolidatedData, schedule.daysAfter);
@@ -318,10 +318,10 @@ function captureBaseline(contentChange, consolidatedData, capturedAt) {
     keywordMetrics: [],
   };
 
-  if (!consolidatedData) return baseline;
+  if (!consolidatedData) {return baseline;}
 
   const url = contentChange.url;
-  if (!url) return baseline;
+  if (!url) {return baseline;}
 
   // Page-level metrics from GSC pages data
   const gscPages = consolidatedData.gsc?.pages || consolidatedData.pages || [];
@@ -420,35 +420,35 @@ function evaluateImpact(deltas, baselineMetrics, daysAfter) {
   if (baselineMetrics.clicks > 0) {
     totalSignals += 2;
     const clickChange = deltas.clicks / baselineMetrics.clicks;
-    if (clickChange > 0.05) positiveSignals += 2;
-    else if (clickChange < -0.1) negativeSignals += 2;
+    if (clickChange > 0.05) {positiveSignals += 2;}
+    else if (clickChange < -0.1) {negativeSignals += 2;}
   }
 
   // Position improvement (strong signal)
   if (baselineMetrics.position > 0) {
     totalSignals += 2;
-    if (deltas.position > 0.5) positiveSignals += 2;  // Position improved by >0.5
-    else if (deltas.position < -1) negativeSignals += 2;
+    if (deltas.position > 0.5) {positiveSignals += 2;}  // Position improved by >0.5
+    else if (deltas.position < -1) {negativeSignals += 2;}
   }
 
   // CTR improvement (moderate signal)
   if (baselineMetrics.ctr > 0) {
     totalSignals += 1;
     const ctrChange = deltas.ctr / baselineMetrics.ctr;
-    if (ctrChange > 0.05) positiveSignals += 1;
-    else if (ctrChange < -0.1) negativeSignals += 1;
+    if (ctrChange > 0.05) {positiveSignals += 1;}
+    else if (ctrChange < -0.1) {negativeSignals += 1;}
   }
 
   // Impressions improvement (weak signal — can be seasonal)
   if (baselineMetrics.impressions > 0) {
     totalSignals += 1;
     const impChange = deltas.impressions / baselineMetrics.impressions;
-    if (impChange > 0.1) positiveSignals += 1;
-    else if (impChange < -0.2) negativeSignals += 1;
+    if (impChange > 0.1) {positiveSignals += 1;}
+    else if (impChange < -0.2) {negativeSignals += 1;}
   }
 
   // No data to evaluate
-  if (totalSignals === 0) return { success: null, confidence: 0 };
+  if (totalSignals === 0) {return { success: null, confidence: 0 };}
 
   const positiveRatio = positiveSignals / totalSignals;
   const negativeRatio = negativeSignals / totalSignals;
@@ -478,11 +478,11 @@ function evaluateImpact(deltas, baselineMetrics, daysAfter) {
  */
 function measureKeywordDeltas(record, consolidatedData) {
   const baselineKeywords = record.baseline?.keywordMetrics || [];
-  if (baselineKeywords.length === 0) return [];
+  if (baselineKeywords.length === 0) {return [];}
 
   const qpMap = consolidatedData?.gsc?.queryPageMap || consolidatedData?.queryPageMap || [];
   const url = record.contentChange?.url;
-  if (!url) return [];
+  if (!url) {return [];}
 
   const currentByQuery = new Map();
   for (const qp of qpMap) {
@@ -521,10 +521,10 @@ function measureKeywordDeltas(record, consolidatedData) {
  * Returns the highest severity among all modifications.
  */
 function computeOverallSeverity(change) {
-  if (change.changeType === 'added' || change.changeType === 'deleted') return 'high';
+  if (change.changeType === 'added' || change.changeType === 'deleted') {return 'high';}
   const mods = change.modifications || [];
-  if (mods.some(m => m.severity === 'high')) return 'high';
-  if (mods.some(m => m.severity === 'medium')) return 'medium';
+  if (mods.some(m => m.severity === 'high')) {return 'high';}
+  if (mods.some(m => m.severity === 'medium')) {return 'medium';}
   return 'low';
 }
 
@@ -532,20 +532,20 @@ function computeOverallSeverity(change) {
  * Compute a final verdict after all measurements are complete.
  */
 function computeVerdict(impacts) {
-  if (!impacts?.length) return 'inconclusive';
+  if (!impacts?.length) {return 'inconclusive';}
 
   // Use the 28-day measurement as primary (most stable)
   const latest = impacts.find(i => i.daysAfter === 28) || impacts[impacts.length - 1];
 
-  if (latest.success === true && latest.confidence >= 0.5) return 'positive';
-  if (latest.success === false && latest.confidence >= 0.5) return 'negative';
+  if (latest.success === true && latest.confidence >= 0.5) {return 'positive';}
+  if (latest.success === false && latest.confidence >= 0.5) {return 'negative';}
 
   // Check trend across measurements
   const successCount = impacts.filter(i => i.success === true).length;
-  if (successCount >= 2) return 'likely-positive';
+  if (successCount >= 2) {return 'likely-positive';}
 
   const failCount = impacts.filter(i => i.success === false).length;
-  if (failCount >= 2) return 'likely-negative';
+  if (failCount >= 2) {return 'likely-negative';}
 
   return 'inconclusive';
 }
@@ -555,7 +555,7 @@ function computeVerdict(impacts) {
  */
 function buildRecommendationUrlMap(completedRecommendations) {
   const map = new Map();
-  if (!Array.isArray(completedRecommendations)) return map;
+  if (!Array.isArray(completedRecommendations)) {return map;}
 
   for (const rec of completedRecommendations) {
     // Recommendations can have affectedPages or url fields
@@ -571,7 +571,7 @@ function buildRecommendationUrlMap(completedRecommendations) {
  * Try to find a linked recommendation for a content change.
  */
 function findLinkedRecommendation(change, recsByUrl) {
-  if (recsByUrl.size === 0 || !change.url) return null;
+  if (recsByUrl.size === 0 || !change.url) {return null;}
   return recsByUrl.get(normalizeUrlForMatch(change.url)) || null;
 }
 
@@ -579,7 +579,7 @@ function findLinkedRecommendation(change, recsByUrl) {
  * Update the URL-to-record-IDs index.
  */
 async function updateUrlIndex(url, recordId, env) {
-  if (!url || !env?.KV_HISTORY) return;
+  if (!url || !env?.KV_HISTORY) {return;}
 
   const indexKey = `improvement-index:${normalizeUrlForIndex(url)}`;
   try {
@@ -601,7 +601,7 @@ async function updateUrlIndex(url, recordId, env) {
  * Store a finalized impact summary for pattern detection.
  */
 async function storeImpactSummary(record, env) {
-  if (!env?.KV_HISTORY) return;
+  if (!env?.KV_HISTORY) {return;}
 
   const summary = {
     recordId: record.id,
@@ -631,7 +631,7 @@ async function storeImpactSummary(record, env) {
  * Normalize URL for matching (strip protocol, www, trailing slash).
  */
 function normalizeUrlForMatch(url) {
-  if (!url || typeof url !== 'string') return '';
+  if (!url || typeof url !== 'string') {return '';}
   return url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '').toLowerCase();
 }
 
@@ -639,7 +639,7 @@ function normalizeUrlForMatch(url) {
  * Normalize URL for index key (strip protocol, replace slashes).
  */
 function normalizeUrlForIndex(url) {
-  let normalized = normalizeUrlForMatch(url);
+  const normalized = normalizeUrlForMatch(url);
   // Replace slashes with colons for KV key compatibility
   return normalized.replace(/\//g, ':');
 }

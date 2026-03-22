@@ -29,7 +29,7 @@ const MAX_GLOBAL_EVENTS = 200;
  * @param {string} [metadata.detail] — Human-readable detail
  */
 export async function logJourneyEvent(env, email, event, metadata = {}) {
-  if (!env?.KV_ANALYTICS) return;
+  if (!env?.KV_ANALYTICS) {return;}
 
   const entry = {
     email: email || 'anonymous',
@@ -45,7 +45,7 @@ export async function logJourneyEvent(env, email, event, metadata = {}) {
     let userEvents = [];
     try {
       const raw = await env.KV_ANALYTICS.get(userKey, 'json');
-      if (Array.isArray(raw)) userEvents = raw;
+      if (Array.isArray(raw)) {userEvents = raw;}
     } catch (e) { console.warn('[Journey] Non-critical error:', e.message || e); }
     userEvents.push(entry);
     if (userEvents.length > MAX_USER_EVENTS) {
@@ -60,7 +60,7 @@ export async function logJourneyEvent(env, email, event, metadata = {}) {
     let globalEvents = [];
     try {
       const raw = await env.KV_ANALYTICS.get(globalKey, 'json');
-      if (Array.isArray(raw)) globalEvents = raw;
+      if (Array.isArray(raw)) {globalEvents = raw;}
     } catch (e) { console.warn('[Journey] Non-critical error:', e.message || e); }
     globalEvents.push(entry);
     if (globalEvents.length > MAX_GLOBAL_EVENTS) {

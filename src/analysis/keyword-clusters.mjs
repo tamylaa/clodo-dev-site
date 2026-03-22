@@ -64,7 +64,7 @@ function buildPageToQueryIndex(queryPageMap) {
   const index = {};
   for (const row of queryPageMap) {
     const page = row.page;
-    if (!index[page]) index[page] = [];
+    if (!index[page]) {index[page] = [];}
     index[page].push(row.query);
   }
   return index;
@@ -125,7 +125,7 @@ function tokenize(query) {
 }
 
 function tokenSimilarity(tokensA, tokensB) {
-  if (tokensA.length === 0 || tokensB.length === 0) return 0;
+  if (tokensA.length === 0 || tokensB.length === 0) {return 0;}
   const setA = new Set(tokensA);
   const setB = new Set(tokensB);
   const intersection = [...setA].filter(t => setB.has(t)).length;
@@ -166,14 +166,14 @@ function greedyCluster(queries, adjacency, { minSimilarity = 0.3 } = {}) {
   const clusters = [];
 
   for (const seed of sorted) {
-    if (assigned.has(seed.query)) continue;
+    if (assigned.has(seed.query)) {continue;}
 
     const members = [seed];
     assigned.add(seed.query);
 
     // Find all unassigned queries similar to the seed
     for (const candidate of sorted) {
-      if (assigned.has(candidate.query)) continue;
+      if (assigned.has(candidate.query)) {continue;}
       const sim = adjacency[pairKey(seed.query, candidate.query)] || 0;
       if (sim >= minSimilarity) {
         members.push(candidate);
@@ -229,7 +229,7 @@ function enrichCluster(cluster, queryPageMap, queryDeviceMap) {
   for (const row of queryDeviceMap) {
     if (querySet.has(row.query)) {
       const d = row.device || 'UNKNOWN';
-      if (!devices[d]) devices[d] = { clicks: 0, impressions: 0 };
+      if (!devices[d]) {devices[d] = { clicks: 0, impressions: 0 };}
       devices[d].clicks += row.clicks;
       devices[d].impressions += row.impressions;
     }

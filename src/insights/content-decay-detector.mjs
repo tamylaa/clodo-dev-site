@@ -39,7 +39,7 @@ const STALENESS_RATIO_THRESHOLD = 0.15; // 15pp max difference
  */
 export function detectContentDecay(consolidatedData) {
   const pageDateSeries = consolidatedData?.pageDateSeries || [];
-  if (pageDateSeries.length === 0) return [];
+  if (pageDateSeries.length === 0) {return [];}
 
   // ── Group date-series by page ─────────────────────────────────────
   const byPage = _groupBy(pageDateSeries, 'page');
@@ -51,12 +51,12 @@ export function detectContentDecay(consolidatedData) {
 
   for (const [page, entries] of Object.entries(byPage)) {
     const sorted = entries.sort((a, b) => a.date.localeCompare(b.date));
-    if (sorted.length < 14) continue; // Need at least 2 weeks of data
+    if (sorted.length < 14) {continue;} // Need at least 2 weeks of data
 
     // Split into trailing 7d vs prior 28d
     const recentDays = sorted.slice(-7);
     const priorDays = sorted.slice(-35, -7); // 28 days before the last 7
-    if (priorDays.length < 7) continue;
+    if (priorDays.length < 7) {continue;}
 
     const recentAvgClicks = _avg(recentDays, 'clicks');
     const priorAvgClicks = _avg(priorDays, 'clicks');
@@ -64,7 +64,7 @@ export function detectContentDecay(consolidatedData) {
     const priorAvgImpressions = _avg(priorDays, 'impressions');
 
     // Skip pages with negligible baseline traffic
-    if (priorAvgImpressions * priorDays.length < MIN_BASELINE_IMPRESSIONS) continue;
+    if (priorAvgImpressions * priorDays.length < MIN_BASELINE_IMPRESSIONS) {continue;}
 
     // Calculate decline
     const clickDecline = priorAvgClicks > 0
@@ -75,7 +75,7 @@ export function detectContentDecay(consolidatedData) {
       : 0;
 
     // Only flag if both clicks AND impressions are declining (avoids false positives)
-    if (clickDecline < DECAY_THRESHOLD_PCT && impressionDecline < DECAY_THRESHOLD_PCT) continue;
+    if (clickDecline < DECAY_THRESHOLD_PCT && impressionDecline < DECAY_THRESHOLD_PCT) {continue;}
 
     const isSevere = clickDecline >= SEVERE_DECAY_PCT || impressionDecline >= SEVERE_DECAY_PCT;
     const estimatedMonthlyLoss = Math.max(0, Math.round((priorAvgClicks - recentAvgClicks) * 30));
@@ -166,14 +166,14 @@ function _groupBy(arr, key) {
   const result = {};
   for (const item of arr) {
     const k = item[key];
-    if (!result[k]) result[k] = [];
+    if (!result[k]) {result[k] = [];}
     result[k].push(item);
   }
   return result;
 }
 
 function _avg(arr, key) {
-  if (arr.length === 0) return 0;
+  if (arr.length === 0) {return 0;}
   return arr.reduce((s, item) => s + (item[key] || 0), 0) / arr.length;
 }
 

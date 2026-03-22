@@ -65,11 +65,11 @@ vi.mock('../../src/tenancy/tenant-context.mjs', () => ({
 }));
 
 vi.mock('../../src/observability/sli-slo.mjs', () => ({
-  scheduledSLOCheck: vi.fn(async () => {}),
+  scheduledSLOCheck: vi.fn(async () => { }),
 }));
 
 vi.mock('../../src/workers/affiliate-handler.mjs', () => ({
-  _emitMarketingEvent: vi.fn(async () => {}),
+  _emitMarketingEvent: vi.fn(async () => { }),
 }));
 
 vi.mock('../../src/extractors/content-analyzer.mjs', () => ({
@@ -80,8 +80,34 @@ vi.mock('../../src/notifications/user-comms.mjs', () => ({
   processLifecycleEmails: vi.fn(async () => ({ sent: 0, processed: 0 })),
 }));
 
+vi.mock('../../src/outbound/prospect-discovery.mjs', () => ({
+  runDiscovery: vi.fn(async () => ({
+    batchId: 'disc-mock',
+    totalFound: 0,
+    totalStored: 0,
+    totalDuplicates: 0,
+    totalErrors: 0,
+    durationMs: 1,
+    sources: {},
+  })),
+}));
+
+vi.mock('../../src/outbound/prospect-enrichment.mjs', () => ({
+  enrichBatch: vi.fn(async () => ({
+    enriched: 0,
+    total: 0,
+    emailsFound: 0,
+    qualified: 0,
+  })),
+  applyScoreDecay: vi.fn(async () => ({
+    decayed: 3,
+    rejected: 1,
+  })),
+}));
+
 // Now import the module under test
 const { scheduled } = await import('../../src/workers/scheduled-handler.mjs');
+const { applyScoreDecay } = await import('../../src/outbound/prospect-enrichment.mjs');
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -137,7 +163,7 @@ function createMockEnv() {
   return {
     KV_ANALYTICS: {
       get: vi.fn(async () => null),
-      put: vi.fn(async () => {}),
+      put: vi.fn(async () => { }),
     },
   };
 }
@@ -1199,5 +1225,62 @@ describe('scheduled() — Workflow Failure', () => {
 
     // Both tenants should have been attempted
     expect(mockOrchestrator.executeWorkflow).toHaveBeenCalledTimes(2);
+  });
+});
+
+// ── Score Decay Cron Wiring ────────────────────────────────────────────────
+
+describe('scheduled() — Score Decay Cron Wiring', () => {
+  beforeEach(() => {
+    mockTenants.length = 0;
+    vi.clearAllMocks();
+    mockOrchestrator.executeWorkflow.mockReset();
+    applyScoreDecay.mockClear();
+  });
+
+  it('calls applyScoreDecay on weekly cron (0 3 * * 7)', async () => {
+    const tenant = createMockTenant();
+    mockTenants.push(tenant);
+
+    await scheduled(createMockEvent('0 3 * * 7'), createMockEnv(), {});
+
+    expect(applyScoreDecay).toHaveBeenCalled();
+  });
+
+  it('does NOT call applyScoreDecay on hourly cron', async () => {
+    const tenant = createMockTenant();
+    const currentUTCHour = new Date().getUTCHours();
+    tenant.config.schedule = { timezone: 'UTC', dailyCron: `0 ${currentUTCHour} * * *` };
+    mockTenants.push(tenant);
+
+    await scheduled(createMockEvent('0 * * * *'), createMockEnv(), {});
+
+    expect(applyScoreDecay).not.toHaveBeenCalled();
+  });
+
+  it('does NOT call applyScoreDecay on monthly cron', async () => {
+    const tenant = createMockTenant();
+    mockTenants.push(tenant);
+
+    await scheduled(createMockEvent('0 4 1 * *'), createMockEnv(), {});
+
+    expect(applyScoreDecay).not.toHaveBeenCalled();
+  });
+
+  it('handles applyScoreDecay failure gracefully', async () => {
+    applyScoreDecay.mockRejectedValueOnce(new Error('KV timeout'));
+
+    const tenant = createMockTenant();
+    mockTenants.push(tenant);
+
+    const spy = vi.spyOn(console, 'error');
+    await expect(
+      scheduled(createMockEvent('0 3 * * 7'), createMockEnv(), {})
+    ).resolves.toBeUndefined();
+
+    expect(spy.mock.calls.some(c =>
+      typeof c[0] === 'string' && c[0].includes('Score decay failed')
+    )).toBe(true);
+    spy.mockRestore();
   });
 });

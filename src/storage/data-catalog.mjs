@@ -70,7 +70,7 @@ export async function getAllCatalogs(env, tenant = null) {
  * @param {string[]} newDates - Array of YYYY-MM-DD dates that were stored
  */
 export async function updateCatalog(env, source, newDates, tenant = null) {
-  if (!newDates || newDates.length === 0) return;
+  if (!newDates || newDates.length === 0) {return;}
 
   const existing = await getCatalog(env, source, tenant) || {
     earliest: null,
@@ -204,7 +204,7 @@ export async function listStoredDates(r2, source, type = 'daily') {
     for (const obj of list.objects) {
       // Extract date from key like "gsc/daily/2025-01-15.json"
       const match = obj.key.match(/(\d{4}-\d{2}-\d{2})\.json$/);
-      if (match) dates.push(match[1]);
+      if (match) {dates.push(match[1]);}
     }
     cursor = list.truncated ? list.cursor : null;
   } while (cursor);
@@ -224,7 +224,7 @@ export async function listRollups(r2, source, granularity = 'weekly') {
     const list = await r2.list({ prefix, cursor, limit: 1000 });
     for (const obj of list.objects) {
       const match = obj.key.match(/([^/]+)\.json$/);
-      if (match) periods.push(match[1]);
+      if (match) {periods.push(match[1]);}
     }
     cursor = list.truncated ? list.cursor : null;
   } while (cursor);
@@ -270,7 +270,7 @@ export async function determineExtractionRange(env, source, tenant = null) {
   const catalog = await getCatalog(env, source, tenant);
   const limits = SOURCE_LIMITS[source];
 
-  if (!limits) return { mode: 'none', reason: `Unknown source: ${source}` };
+  if (!limits) {return { mode: 'none', reason: `Unknown source: ${source}` };}
 
   const today = new Date();
   const lagDate = new Date(today);
@@ -385,7 +385,7 @@ export async function getDataStatus(env, tenant = null) {
  * @returns {Array<{start: string, end: string, days: number}>}
  */
 function detectGaps(sortedDates) {
-  if (sortedDates.length < 2) return [];
+  if (sortedDates.length < 2) {return [];}
 
   const gaps = [];
   for (let i = 1; i < sortedDates.length; i++) {

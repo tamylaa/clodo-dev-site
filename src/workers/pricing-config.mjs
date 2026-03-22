@@ -199,7 +199,7 @@ const FX_CACHE_TTL = TTL.RATE_LIMIT_WINDOW; // 1 hour
  * Returns null on failure (caller should use fallback).
  */
 async function getLiveRate(env, targetCurrency) {
-  if (targetCurrency === 'USD') return 1;
+  if (targetCurrency === 'USD') {return 1;}
 
   const cacheKey = `fx:USD:${targetCurrency}`;
 
@@ -239,7 +239,7 @@ async function getLiveRate(env, targetCurrency) {
   // 4. Hardcoded emergency fallback (updated Feb 2026)
   if (!rate) {
     rate = FX_FALLBACK_RATES[targetCurrency] || null;
-    if (rate) console.warn(`[FX] Using hardcoded fallback rate for ${targetCurrency}: ${rate}`);
+    if (rate) {console.warn(`[FX] Using hardcoded fallback rate for ${targetCurrency}: ${rate}`);}
   }
 
   // 5. Cache the rate
@@ -274,12 +274,12 @@ function computeLocalPrice(usdCents, fxRate, pppFactor) {
  * ₹197.3 → ₹199,  ₹412 → ₹399,  ₹1,237 → ₹1,199
  */
 function charmRound(amount) {
-  if (amount <= 0) return 0;
-  if (amount < 50)    return Math.ceil(amount);           // tiny: round up
-  if (amount < 200)   return roundTo(amount, 9, 10);      // ₹X9 → 29, 49, 79, 99
-  if (amount < 1000)  return roundTo(amount, 99, 100);    // ₹X99 → 199, 299, 499
-  if (amount < 5000)  return roundTo(amount, 99, 500);    // ₹X99 → 999, 1499, 1999
-  if (amount < 20000) return roundTo(amount, 99, 1000);   // ₹X,X99 → 2999, 4999
+  if (amount <= 0) {return 0;}
+  if (amount < 50)    {return Math.ceil(amount);}           // tiny: round up
+  if (amount < 200)   {return roundTo(amount, 9, 10);}      // ₹X9 → 29, 49, 79, 99
+  if (amount < 1000)  {return roundTo(amount, 99, 100);}    // ₹X99 → 199, 299, 499
+  if (amount < 5000)  {return roundTo(amount, 99, 500);}    // ₹X99 → 999, 1499, 1999
+  if (amount < 20000) {return roundTo(amount, 99, 1000);}   // ₹X,X99 → 2999, 4999
   return roundTo(amount, 99, 5000);                       // big: round to nearest 5K-99
 }
 
@@ -526,7 +526,7 @@ function buildUSDPricing() {
 
 
 function formatCurrency(value, cc) {
-  if (value === 0) return `${cc.symbol}0`;
+  if (value === 0) {return `${cc.symbol}0`;}
   // Use Intl for proper locale formatting but strip the currency symbol (we add our own)
   try {
     const raw = new Intl.NumberFormat(cc.locale, {
@@ -546,19 +546,19 @@ function formatCurrency(value, cc) {
 
 async function validateCoupon(env, code, purchaseType, period) {
   const coupon = COUPONS[code?.toUpperCase()];
-  if (!coupon || !coupon.active) return { valid: false, error: 'Invalid or expired coupon code' };
+  if (!coupon || !coupon.active) {return { valid: false, error: 'Invalid or expired coupon code' };}
 
   // Expiry check
   if (coupon.expiresAt && new Date(coupon.expiresAt) < new Date()) {
     return { valid: false, error: 'This coupon has expired' };
   }
 
-  if (!coupon.appliesTo.includes(purchaseType)) return { valid: false, error: `This coupon doesn't apply to ${purchaseType} purchases` };
-  if (coupon.periods && period && !coupon.periods.includes(period)) return { valid: false, error: `This coupon is only valid for ${coupon.periods.join('/')} plans` };
+  if (!coupon.appliesTo.includes(purchaseType)) {return { valid: false, error: `This coupon doesn't apply to ${purchaseType} purchases` };}
+  if (coupon.periods && period && !coupon.periods.includes(period)) {return { valid: false, error: `This coupon is only valid for ${coupon.periods.join('/')} plans` };}
 
   const usageKey = `coupon-usage:${code.toUpperCase()}`;
   const used = parseInt(await env.KV_ANALYTICS.get(usageKey) || '0', 10);
-  if (coupon.maxUses && used >= coupon.maxUses) return { valid: false, error: 'Coupon usage limit reached' };
+  if (coupon.maxUses && used >= coupon.maxUses) {return { valid: false, error: 'Coupon usage limit reached' };}
 
   return { valid: true, coupon };
 }
@@ -571,7 +571,7 @@ async function recordCouponUsage(env, code, email) {
 }
 
 function applyCouponToAmount(coupon, amount) {
-  if (coupon.type === 'percent_off') return Math.round(amount * (1 - coupon.value / 100));
+  if (coupon.type === 'percent_off') {return Math.round(amount * (1 - coupon.value / 100));}
   return amount;
 }
 

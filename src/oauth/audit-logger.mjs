@@ -84,7 +84,7 @@ export class OAuthAuditLogger {
     );
 
     // Update aggregated stats
-    await this._updateSummary(action, provider, !!errorMessage);
+    await this._updateSummary(action, provider, Boolean(errorMessage));
 
     // Console log with appropriate level
     const severity = action === 'error' ? 'ERROR' :
@@ -121,9 +121,9 @@ export class OAuthAuditLogger {
 
       for (const log of dailyLog) {
         // Apply filters
-        if (options.action && log.action !== options.action) continue;
-        if (options.provider && log.provider !== options.provider) continue;
-        if (options.errorsOnly && log.success) continue;
+        if (options.action && log.action !== options.action) {continue;}
+        if (options.provider && log.provider !== options.provider) {continue;}
+        if (options.errorsOnly && log.success) {continue;}
 
         logs.push(log);
       }
