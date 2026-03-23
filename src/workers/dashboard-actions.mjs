@@ -20,6 +20,48 @@ import { recordPipelineRun, extractDataProof } from '../observability/execution-
 
 const _BRAND_HOST = new URL(PLATFORM_DEFAULTS.siteUrl).hostname;
 
+function _deriveContractScope(request, url) {
+  const fromHeader = request.headers.get('X-Contract-Scope') || request.headers.get('x-contract-scope');
+  const candidate = fromHeader || url.hostname || 'default-site';
+  return String(candidate).toLowerCase().replace(/[^a-z0-9:_-]/g, '_');
+}
+
+function _validateContractPayload(body = {}) {
+  const kpi = String(body.kpi || '').toLowerCase();
+  const windowDays = Number(body.windowDays);
+  const targetDelta = Number(body.targetDelta);
+  const baselineMetrics = body.baselineMetrics || {};
+  const allowedKpis = new Set(['impressions', 'clicks', 'ctr', 'position']);
+
+  if (!body.hypothesis || String(body.hypothesis).trim().length < 8) {
+    return { ok: false, error: 'hypothesis must be at least 8 characters' };
+  }
+  if (!allowedKpis.has(kpi)) {
+    return { ok: false, error: 'kpi must be one of impressions|clicks|ctr|position' };
+  }
+  if (![7, 14, 28].includes(windowDays)) {
+    return { ok: false, error: 'windowDays must be one of 7|14|28' };
+  }
+  if (!Number.isFinite(targetDelta)) {
+    return { ok: false, error: 'targetDelta must be numeric' };
+  }
+  if (!Number.isFinite(Number(baselineMetrics[kpi]))) {
+    return { ok: false, error: `baselineMetrics.${kpi} must be numeric` };
+  }
+
+  return {
+    ok: true,
+    payload: {
+      hypothesis: String(body.hypothesis).trim(),
+      kpi,
+      targetDelta,
+      windowDays,
+      baselineMetrics,
+      category: body.category || 'general',
+    }
+  };
+}
+
 /**
  * Handle dashboard action routes — accessible from the dashboard UI without admin token.
  * These routes perform the same actions as admin routes but are scoped to the dashboard.
@@ -97,9 +139,9 @@ export async function handleDashboardActions(request, env, ctx) {
         const progressKey = `page-progress:${parentId}`;
         const existing = await env.KV_HISTORY.get(progressKey, 'json') || { pages: {} };
         // Merge: body can contain { currentPageIndex, stepStates, pages }
-        if (body.currentPageIndex != null) {existing.currentPageIndex = body.currentPageIndex;}
-        if (body.stepStates) {existing.stepStates = body.stepStates;}
-        if (body.pages) {Object.assign(existing.pages || {}, body.pages);}
+        if (body.currentPageIndex != null) { existing.currentPageIndex = body.currentPageIndex; }
+        if (body.stepStates) { existing.stepStates = body.stepStates; }
+        if (body.pages) { Object.assign(existing.pages || {}, body.pages); }
         existing.lastUpdated = new Date().toISOString();
         existing.priorityId = parentId;
         await env.KV_HISTORY.put(progressKey, JSON.stringify(existing), { expirationTtl: TTL.PROGRESS_HISTORY });
@@ -154,7 +196,7 @@ export async function handleDashboardActions(request, env, ctx) {
         }
         // Merge completion records (enriched schema)
         if (body.completionRecords && Array.isArray(body.completionRecords)) {
-          if (!existing.completionRecords) {existing.completionRecords = [];}
+          if (!existing.completionRecords) { existing.completionRecords = []; }
           const existingIds = new Set(existing.completionRecords.map(r => r.taskId));
           for (const rec of body.completionRecords) {
             if (rec.taskId && !existingIds.has(rec.taskId)) {
@@ -181,6 +223,7 @@ export async function handleDashboardActions(request, env, ctx) {
     if (path.startsWith(ACTION_ROUTES.START)) {
       const recId = decodeURIComponent(path.split(ACTION_ROUTES.START)[1]);
       const body = await request.json().catch(() => ({}));
+      const contractScope = _deriveContractScope(request, url);
       const actionTracker = createActionTracker(env);
       await actionTracker.trackActionTaken(recId, {
         type: body.type || 'manual',
@@ -205,7 +248,20 @@ export async function handleDashboardActions(request, env, ctx) {
         console.warn('[Dashboard] Baseline capture at start failed (non-critical):', err.message);
       }
 
-      return new Response(JSON.stringify({ success: true, status: 'acted' }), {
+      // Optional inline contract attachment (admin/system-friendly API path)
+      let contract = null;
+      try {
+        if (body.contract && typeof body.contract === 'object') {
+          const v = _validateContractPayload(body.contract);
+          if (v.ok) {
+            contract = await actionTracker.attachContract(recId, v.payload, contractScope);
+          }
+        }
+      } catch (err) {
+        console.warn('[Dashboard] Contract attachment at start failed (non-critical):', err.message);
+      }
+
+      return new Response(JSON.stringify({ success: true, status: 'acted', contractAttached: Boolean(contract), contract }), {
         headers: { 'Content-Type': 'application/json' }
       });
     }
@@ -436,7 +492,7 @@ export async function handleDashboardActions(request, env, ctx) {
         const statusCounts = { generated: 0, viewed: 0, acted: 0, completed: 0, dismissed: 0, expired: 0 };
         for (const rec of allRecs) {
           const s = rec.status || 'generated';
-          if (statusCounts[s] !== undefined) {statusCounts[s]++;}
+          if (statusCounts[s] !== undefined) { statusCounts[s]++; }
         }
 
         return new Response(JSON.stringify({
@@ -482,7 +538,7 @@ export async function handleDashboardActions(request, env, ctx) {
         // Ensure we have at least something
         if (urls.length === 0) {
           let siteUrl = env.SITE_URL || '';
-          if (siteUrl.startsWith('sc-domain:')) {siteUrl = 'https://' + siteUrl.replace('sc-domain:', '');}
+          if (siteUrl.startsWith('sc-domain:')) { siteUrl = 'https://' + siteUrl.replace('sc-domain:', ''); }
           if (!siteUrl) {
             return Response.json({ error: 'No URLs available and SITE_URL not configured' }, { status: 400 });
           }
@@ -585,7 +641,7 @@ export async function handleDashboardActions(request, env, ctx) {
 
           if (pageUrls.length === 0) {
             const siteUrl = env.SITE_URL || '';
-            if (siteUrl) {pageUrls = [siteUrl];}
+            if (siteUrl) { pageUrls = [siteUrl]; }
           }
         }
 
@@ -660,7 +716,7 @@ export async function handleDashboardActions(request, env, ctx) {
             const consolidatedData = await env.KV_ANALYTICS.get('latest-consolidated', 'json');
             const gscPages = consolidatedData?.gsc?.pages || consolidatedData?.gscData?.pages || consolidatedData?.pages || [];
             let pageUrls = [...new Set(gscPages.map(p => p.page || p.url).filter(Boolean))];
-            if (pageUrls.length === 0 && env.SITE_URL) {pageUrls = [env.SITE_URL];}
+            if (pageUrls.length === 0 && env.SITE_URL) { pageUrls = [env.SITE_URL]; }
 
             if (pageUrls.length > 0) {
               console.log(`[TriggerAnalysis] Auto-crawling ${Math.min(pageUrls.length, 15)} pages for content audit`);
@@ -787,7 +843,7 @@ export async function handleDashboardActions(request, env, ctx) {
           let cursor;
           do {
             const listOpts = { prefix, limit: 1000 };
-            if (cursor) {listOpts.cursor = cursor;}
+            if (cursor) { listOpts.cursor = cursor; }
             const list = await kvNamespace.list(listOpts);
             for (const key of list.keys) {
               await kvNamespace.delete(key.name);
@@ -795,7 +851,7 @@ export async function handleDashboardActions(request, env, ctx) {
             }
             cursor = list.list_complete === false ? list.cursor : null;
           } while (cursor);
-          if (count > 0) {console.log(`[Reset] Deleted ${count} keys with prefix "${prefix}" from ${namespaceName}`);}
+          if (count > 0) { console.log(`[Reset] Deleted ${count} keys with prefix "${prefix}" from ${namespaceName}`); }
           return count;
         }
 
@@ -805,7 +861,7 @@ export async function handleDashboardActions(request, env, ctx) {
           for (const key of keys) {
             try { await kvNamespace.delete(key); count++; } catch { /* key may not exist */ }
           }
-          if (count > 0) {console.log(`[Reset] Deleted ${count} named keys from ${namespaceName}`);}
+          if (count > 0) { console.log(`[Reset] Deleted ${count} named keys from ${namespaceName}`); }
           return count;
         }
 
@@ -863,7 +919,7 @@ export async function handleDashboardActions(request, env, ctx) {
             let cursor;
             do {
               const listOpts = { limit: 1000 };
-              if (cursor) {listOpts.cursor = cursor;}
+              if (cursor) { listOpts.cursor = cursor; }
               const listed = await env.R2_ANALYTICS.list(listOpts);
               for (const obj of listed.objects || []) {
                 await env.R2_ANALYTICS.delete(obj.key);
@@ -940,7 +996,7 @@ export async function handleDashboardActions(request, env, ctx) {
         // POST /dashboard/ai-intent — keyword intent classification
         if (path === '/dashboard/ai-intent') {
           const keywords = (gsc.queries || gsc.keywords || []).slice(0, 100).map(q => q.query || q.keyword).filter(Boolean);
-          if (!keywords.length) {return jsonResp({ success: false, error: 'No keywords available. Run "Pull Fresh Data" first.' }, 400);}
+          if (!keywords.length) { return jsonResp({ success: false, error: 'No keywords available. Run "Pull Fresh Data" first.' }, 400); }
           const result = await client.classifyIntents(keywords, { siteUrl: env.SITE_URL || '' });
           return jsonResp({ success: true, ...result });
         }
@@ -948,7 +1004,7 @@ export async function handleDashboardActions(request, env, ctx) {
         // POST /dashboard/ai-anomaly — anomaly diagnosis
         if (path === '/dashboard/ai-anomaly') {
           const anomalies = consolidatedData.anomalies || consolidatedData.anomalyResults?.anomalies || [];
-          if (!anomalies.length) {return jsonResp({ success: false, error: 'No anomalies detected. Your metrics look stable!' }, 400);}
+          if (!anomalies.length) { return jsonResp({ success: false, error: 'No anomalies detected. Your metrics look stable!' }, 400); }
           const result = await client.diagnoseAnomalies(anomalies, consolidatedData);
           return jsonResp({ success: true, ...result });
         }
@@ -959,7 +1015,7 @@ export async function handleDashboardActions(request, env, ctx) {
             query: q.query || q.keyword, clicks: q.clicks || 0,
             impressions: q.impressions || 0, ctr: q.ctr || 0, position: q.position || 0
           })).filter(k => k.query);
-          if (keywords.length < 5) {return jsonResp({ success: false, error: 'Need at least 5 keywords. Run analytics first.' }, 400);}
+          if (keywords.length < 5) { return jsonResp({ success: false, error: 'Need at least 5 keywords. Run analytics first.' }, 400); }
           const result = await client.clusterKeywords(keywords);
           return jsonResp({ success: true, ...result });
         }
@@ -967,7 +1023,7 @@ export async function handleDashboardActions(request, env, ctx) {
         // POST /dashboard/ai-chat — conversational AI
         if (path === '/dashboard/ai-chat') {
           const body = await request.json().catch(() => ({}));
-          if (!body.message) {return jsonResp({ success: false, error: 'Message is required.' }, 400);}
+          if (!body.message) { return jsonResp({ success: false, error: 'Message is required.' }, 400); }
           const aiResult = await env.KV_ANALYTICS.get('latest-ai-result', 'json') || {};
           const analyticsContext = {
             summary: consolidatedData.summary || {},
@@ -992,7 +1048,7 @@ export async function handleDashboardActions(request, env, ctx) {
             h1: p.h1 || p.seo?.h1 || '',
             targetKeywords: (gsc.queries || []).filter(q => (q.page || q.url) === p.url).slice(0, 5).map(q => q.query || q.keyword)
           }));
-          if (!pages.length) {return jsonResp({ success: false, error: 'No content audit data. Click "Scan My Pages" first.' }, 400);}
+          if (!pages.length) { return jsonResp({ success: false, error: 'No content audit data. Click "Scan My Pages" first.' }, 400); }
           const result = await client.rewriteContent(pages, { siteUrl: env.SITE_URL || '' });
           return jsonResp({ success: true, ...result });
         }
@@ -1005,7 +1061,7 @@ export async function handleDashboardActions(request, env, ctx) {
             category: r.category || '', priority: r.priority || r.severity || 'medium',
             actions: r.actions || r.steps || []
           }));
-          if (!recs.length) {return jsonResp({ success: false, error: 'No recommendations to refine. Run analytics first.' }, 400);}
+          if (!recs.length) { return jsonResp({ success: false, error: 'No recommendations to refine. Run analytics first.' }, 400); }
           const result = await client.refineRecommendations(recs, { summary: consolidatedData.summary || {} });
           return jsonResp({ success: true, ...result });
         }
@@ -1030,7 +1086,7 @@ export async function handleDashboardActions(request, env, ctx) {
             }
           }
 
-          if (timeSeries.length < 7) {return jsonResp({ success: false, error: 'Need 7+ days of data for forecasting.' }, 400);}
+          if (timeSeries.length < 7) { return jsonResp({ success: false, error: 'Need 7+ days of data for forecasting.' }, 400); }
           const result = await client.generateForecast(timeSeries, {
             forecastDays: 14,
             siteUrl: env.SITE_URL || ''
@@ -1045,6 +1101,32 @@ export async function handleDashboardActions(request, env, ctx) {
 
     // ── Action Contract routes ─────────────────────────────────────────────
     const _jsonResp = (data, status = 200) => _sharedJsonResp(data, status);
+    const contractScope = _deriveContractScope(request, url);
+
+    // POST /dashboard/actions/contract/evaluate/:id — Manually trigger evaluation
+    // IMPORTANT: check this before generic /contract/:id to avoid route shadowing.
+    if (request.method === 'POST' && path.startsWith(ACTION_ROUTES.CONTRACT_EVAL)) {
+      const actionId = decodeURIComponent(path.split(ACTION_ROUTES.CONTRACT_EVAL)[1]);
+      if (!actionId) {
+        return _jsonResp({ error: 'Missing action ID' }, 400);
+      }
+      try {
+        const body = await request.json();
+        const { currentMetrics } = body;
+        if (!currentMetrics) {
+          return _jsonResp({ error: 'Missing currentMetrics in request body' }, 400);
+        }
+        const contractEngine = createActionContractEngine(env);
+        const outcome = await contractEngine.evaluateContract(actionId, currentMetrics, contractScope);
+        if (!outcome) {
+          return _jsonResp({ error: 'Contract not found or already evaluated' }, 404);
+        }
+        return _jsonResp({ success: true, outcome });
+      } catch (error) {
+        console.error('[Contract] Evaluate error:', error);
+        return _jsonResp({ error: 'Failed to evaluate contract' }, 500);
+      }
+    }
 
     // POST /dashboard/actions/contract/:id — Attach a contract to an action
     if (request.method === 'POST' && path.startsWith(ACTION_ROUTES.CONTRACT)) {
@@ -1054,19 +1136,12 @@ export async function handleDashboardActions(request, env, ctx) {
       }
       try {
         const body = await request.json();
-        const { hypothesis, kpi, targetDelta, windowDays, baselineMetrics, category } = body;
-        if (!hypothesis || !kpi || targetDelta == null || !windowDays) {
-          return _jsonResp({ error: 'Missing required fields: hypothesis, kpi, targetDelta, windowDays' }, 400);
+        const validation = _validateContractPayload(body);
+        if (!validation.ok) {
+          return _jsonResp({ error: validation.error }, 400);
         }
         const contractEngine = createActionContractEngine(env);
-        const contract = await contractEngine.createContract(actionId, {
-          hypothesis,
-          kpi,
-          targetDelta,
-          windowDays,
-          baselineMetrics: baselineMetrics || {},
-          category: category || 'general',
-        });
+        const contract = await contractEngine.createContract(actionId, validation.payload, contractScope);
         return _jsonResp({ success: true, contract });
       } catch (error) {
         console.error('[Contract] Create error:', error);
@@ -1082,7 +1157,7 @@ export async function handleDashboardActions(request, env, ctx) {
       }
       try {
         const contractEngine = createActionContractEngine(env);
-        const contract = await contractEngine.getContract(actionId);
+        const contract = await contractEngine.getContract(actionId, contractScope);
         if (!contract) {
           return _jsonResp({ contract: null });
         }
@@ -1093,38 +1168,14 @@ export async function handleDashboardActions(request, env, ctx) {
       }
     }
 
-    // POST /dashboard/actions/contract/evaluate/:id — Manually trigger evaluation
-    if (request.method === 'POST' && path.startsWith(ACTION_ROUTES.CONTRACT_EVAL)) {
-      const actionId = decodeURIComponent(path.split(ACTION_ROUTES.CONTRACT_EVAL)[1]);
-      if (!actionId) {
-        return _jsonResp({ error: 'Missing action ID' }, 400);
-      }
-      try {
-        const body = await request.json();
-        const { currentMetrics } = body;
-        if (!currentMetrics) {
-          return _jsonResp({ error: 'Missing currentMetrics in request body' }, 400);
-        }
-        const contractEngine = createActionContractEngine(env);
-        const outcome = await contractEngine.evaluateContract(actionId, currentMetrics);
-        if (!outcome) {
-          return _jsonResp({ error: 'Contract not found or already evaluated' }, 404);
-        }
-        return _jsonResp({ success: true, outcome });
-      } catch (error) {
-        console.error('[Contract] Evaluate error:', error);
-        return _jsonResp({ error: 'Failed to evaluate contract' }, 500);
-      }
-    }
-
     // GET /dashboard/actions/contracts — List all contracts with outcomes
     if (request.method === 'GET' && path === ACTION_ROUTES.CONTRACTS) {
       try {
         const contractEngine = createActionContractEngine(env);
         const statusFilter = url.searchParams.get('status') || null;
         const [contracts, outcomeScores] = await Promise.all([
-          contractEngine.getAllContracts(statusFilter),
-          contractEngine.getOutcomeScores(),
+          contractEngine.getAllContracts(statusFilter, contractScope),
+          contractEngine.getOutcomeScores(contractScope),
         ]);
         return _jsonResp({ contracts, outcomeScores });
       } catch (error) {

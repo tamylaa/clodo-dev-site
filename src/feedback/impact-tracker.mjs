@@ -221,12 +221,24 @@ export async function generateCheckIns(env) {
         // Generate the check-in message
         const checkIn = generateCheckInMessage(baseline, schedule, daysSinceMeasurement);
         if (checkIn) {
-          checkIns.push({
+          const entry = {
             id: checkInId,
             title: baseline.title,
             daysAfter: schedule.daysAfter,
             ...checkIn
-          });
+          };
+
+          // Attach contract outcome if an evaluated contract exists
+          try {
+            const { createActionContractEngine } = await import('../ai/action-contract.mjs');
+            const contract = await createActionContractEngine(env).getContract(baseline.recommendationId);
+            if (contract?.outcome) {
+              entry.contractOutcome = contract.outcome.classification;
+              entry.contractDelta = contract.outcome.actualDelta;
+            }
+          } catch { /* contract lookup is best-effort */ }
+
+          checkIns.push(entry);
         }
       }
     }

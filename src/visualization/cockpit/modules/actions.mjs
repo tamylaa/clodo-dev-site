@@ -13,29 +13,29 @@ import {
 export function getActionsModule() {
   // Inject i18n strings + constants into client-side JS at render time
   const i18nShareStrings = JSON.stringify({
-    gathering:       t('share.toast.gathering'),
-    contextCopied:   t('share.toast.contextCopied'),
-    linkCopied:      t('share.toast.linkCopied'),
-    copyFailed:      t('share.toast.copyFailed'),
-    createFailed:    t('share.toast.createFailed'),
-    couldNotCreate:  t('share.toast.couldNotCreate'),
-    taskNotFound:    t('share.toast.taskNotFound'),
-    shareOutcome:    t('share.button.shareOutcome'),
-    emailSent:       t('share.toast.emailSent'),
-    emailFailed:     t('share.toast.emailFailed'),
+    gathering: t('share.toast.gathering'),
+    contextCopied: t('share.toast.contextCopied'),
+    linkCopied: t('share.toast.linkCopied'),
+    copyFailed: t('share.toast.copyFailed'),
+    createFailed: t('share.toast.createFailed'),
+    couldNotCreate: t('share.toast.couldNotCreate'),
+    taskNotFound: t('share.toast.taskNotFound'),
+    shareOutcome: t('share.button.shareOutcome'),
+    emailSent: t('share.toast.emailSent'),
+    emailFailed: t('share.toast.emailFailed'),
     downloadStarted: t('share.toast.downloadStarted'),
   });
 
   const i18nChannelStrings = JSON.stringify({
-    copyLink:         t('share.channel.copyLink'),
-    email:            t('share.channel.email'),
-    whatsapp:         t('share.channel.whatsapp'),
-    slack:            t('share.channel.slack'),
-    download:         t('share.channel.download'),
-    menuTitle:        t('share.channel.menuTitle'),
+    copyLink: t('share.channel.copyLink'),
+    email: t('share.channel.email'),
+    whatsapp: t('share.channel.whatsapp'),
+    slack: t('share.channel.slack'),
+    download: t('share.channel.download'),
+    menuTitle: t('share.channel.menuTitle'),
     emailPlaceholder: t('share.channel.emailPlaceholder'),
-    sendEmail:        t('share.channel.sendEmail'),
-    emailSubject:     t('share.channel.emailSubject'),
+    sendEmail: t('share.channel.sendEmail'),
+    emailSubject: t('share.channel.emailSubject'),
   });
 
   return `
@@ -198,10 +198,55 @@ export function getActionsModule() {
         renderCurrentPage();
       });
 
-    window.callAPI('POST', '/dashboard/actions/start/' + encodeURIComponent(id), {
+    // ── Collect optional contract hypothesis from the form ──
+    var startPayload = {
       type: 'cockpit',
       description: 'Started from cockpit: ' + priority.title,
       title: priority.title
+    };
+
+    var hypEl = document.getElementById('contract-hypothesis');
+    if (hypEl && hypEl.value && hypEl.value.trim().length >= 8) {
+      var kpiEl = document.getElementById('contract-kpi');
+      var targetEl = document.getElementById('contract-target');
+      var windowEl = document.getElementById('contract-window');
+      var kpi = kpiEl ? kpiEl.value : 'ctr';
+      var targetDelta = targetEl ? parseFloat(targetEl.value) : 0;
+      var windowDays = windowEl ? parseInt(windowEl.value, 10) : 14;
+
+      // Build baseline from site summary or priority data
+      var summary = (D.consolidatedData && D.consolidatedData.summary) || {};
+      var baselineMetrics = {
+        impressions: summary.totalImpressions || 0,
+        clicks: summary.totalClicks || 0,
+        ctr: summary.avgCtr || 0,
+        position: summary.avgPosition || 0
+      };
+
+      if (targetDelta > 0) {
+        startPayload.contract = {
+          hypothesis: hypEl.value.trim(),
+          kpi: kpi,
+          targetDelta: targetDelta,
+          windowDays: windowDays,
+          baselineMetrics: baselineMetrics,
+          category: priority.category || priority.insightType || 'general'
+        };
+      }
+    }
+
+    window.callAPI('POST', '/dashboard/actions/start/' + encodeURIComponent(id), startPayload, function(ok) {
+      if (ok && startPayload.contract) {
+        var noteEl = document.getElementById('acf-saved-note');
+        if (noteEl) { noteEl.style.display = 'block'; }
+        // Clear the form after successful submission
+        if (document.getElementById('contract-hypothesis')) {
+          document.getElementById('contract-hypothesis').value = '';
+        }
+        if (document.getElementById('contract-target')) {
+          document.getElementById('contract-target').value = '';
+        }
+      }
     });
   };
 

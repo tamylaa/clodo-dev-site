@@ -595,6 +595,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     let aiResult = null, anomalyResults = null, trends = null;
     let intentAnalysis = null, predictions = null;
     let pageSpeed = null, impactData = null;
+    let outcomeScores = {};
     let aiAnalysisCompleted = false; // Track if user has completed initial AI analysis
 
     try {
@@ -734,6 +735,13 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       } catch (e) {
         console.warn('[UserCockpit] Non-critical error:', e.message || e);
       }
+
+      // Load outcome scores for action contract prioritization feedback
+      try {
+        const { createActionContractEngine } = await import('../ai/action-contract.mjs');
+        const contractEngine = createActionContractEngine(env);
+        outcomeScores = await contractEngine.getOutcomeScores(siteDomain || 'default-site');
+      } catch { /* non-critical */ }
 
       // Load outbound pipeline stats from D1 (prospect funnel counts)
       if (env.DB) {
@@ -1030,6 +1038,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       linkProspects,
       ownershipTrendline,
       outboundStats,
+      outcomeScores,
       branding: {
         productName: `${siteDomain} — ${brand.productName}`,
       },

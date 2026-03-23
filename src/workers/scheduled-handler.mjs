@@ -246,7 +246,7 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
       // Evaluate action contracts whose validation window has passed
       try {
         const actionTracker = createActionTracker(tenant.env);
-        const { evaluated, skipped } = await actionTracker.evaluateDueContracts();
+        const { evaluated, skipped } = await actionTracker.evaluateDueContracts(tenant.siteId || 'default-site');
         console.log(`[Scheduled:${tenant.siteId}] Contract evaluation: evaluated=${evaluated}, skipped=${skipped}`);
       } catch (err) {
         console.error(`[Scheduled:${tenant.siteId}] Contract evaluation failed: ${err.message}`);

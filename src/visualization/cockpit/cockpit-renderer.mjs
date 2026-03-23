@@ -298,7 +298,7 @@ export function computeCockpitData(analyticsData = {}) {
   const ranked = rankPriorities(allInsights, aiRecs, recStatusMap, {
     totalImpressions: consolidatedData?.summary?.totalImpressions || 0,
     totalClicks: consolidatedData?.summary?.totalClicks || 0
-  });
+  }, analyticsData?.outcomeScores || {});
   const quickWins = extractQuickWins(allInsights, recStatusMap);
 
   // ── Health score ────────────────────────────────────────────────────

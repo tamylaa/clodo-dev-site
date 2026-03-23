@@ -9,6 +9,7 @@
 import { loadLatestAnalyticsData } from './api-routes.mjs';
 import { handleLegacyDashboard } from './admin-routes.mjs';
 import { buildContracts } from '../contracts/index.mjs';
+import { createActionContractEngine } from '../ai/action-contract.mjs';
 import { TTL } from '../config/ttl.mjs';
 
 export async function handleVisualizationDashboard(request, env, tenant) {
@@ -40,6 +41,12 @@ export async function handleCockpit(request, env, tenant) {
       rawData.branding = tenant.getBranding();
       rawData.tenantInfo = { siteId: tenant.siteId, domain: tenant.domain, displayName: tenant.displayName };
     }
+
+    // Load outcome scores for prioritization feedback
+    try {
+      const contractEngine = createActionContractEngine(env);
+      rawData.outcomeScores = await contractEngine.getOutcomeScores(tenant?.siteId || 'default-site');
+    } catch { rawData.outcomeScores = {}; }
 
     // Run through the contract factory — guarantees every field has defaults
     const { analyticsData, appState } = buildContracts(rawData, {

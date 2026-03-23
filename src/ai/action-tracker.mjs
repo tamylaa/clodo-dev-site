@@ -56,7 +56,7 @@ export class ActionTracker {
    */
   async addProgressNote(recommendationId, note) {
     const rec = await this.getRecommendation(recommendationId);
-    if (!rec) {return null;}
+    if (!rec) { return null; }
 
     const progressNote = {
       id: `note-${Date.now()}`,
@@ -100,19 +100,19 @@ export class ActionTracker {
    */
   async getRecommendationWithLifecycle(recommendationId) {
     const rec = await this.getRecommendation(recommendationId);
-    if (!rec) {return null;}
+    if (!rec) { return null; }
 
     // Build timeline from lifecycle events
     const timeline = [];
-    if (rec.generatedAt) {timeline.push({ event: 'generated', at: rec.generatedAt, label: 'Recommendation created' });}
-    if (rec.viewedAt) {timeline.push({ event: 'viewed', at: rec.viewedAt, label: 'Viewed by ' + (rec.viewedBy || 'user') });}
-    if (rec.actedAt) {timeline.push({ event: 'started', at: rec.actedAt, label: rec.actionDescription || 'Work started' });}
+    if (rec.generatedAt) { timeline.push({ event: 'generated', at: rec.generatedAt, label: 'Recommendation created' }); }
+    if (rec.viewedAt) { timeline.push({ event: 'viewed', at: rec.viewedAt, label: 'Viewed by ' + (rec.viewedBy || 'user') }); }
+    if (rec.actedAt) { timeline.push({ event: 'started', at: rec.actedAt, label: rec.actionDescription || 'Work started' }); }
     for (const note of (rec.progressNotes || [])) {
       timeline.push({ event: 'progress', at: note.addedAt, label: note.text });
     }
-    if (rec.completedAt) {timeline.push({ event: 'completed', at: rec.completedAt, label: rec.completionDetails?.notes || 'Marked complete' });}
-    if (rec.dismissedAt) {timeline.push({ event: 'dismissed', at: rec.dismissedAt, label: 'Dismissed: ' + (rec.reason || 'no reason') });}
-    if (rec.impactMeasured) {timeline.push({ event: 'impact', at: rec.measuredAt, label: rec.impact?.success ? '✅ Positive impact' : '⚠ No measurable impact' });}
+    if (rec.completedAt) { timeline.push({ event: 'completed', at: rec.completedAt, label: rec.completionDetails?.notes || 'Marked complete' }); }
+    if (rec.dismissedAt) { timeline.push({ event: 'dismissed', at: rec.dismissedAt, label: 'Dismissed: ' + (rec.reason || 'no reason') }); }
+    if (rec.impactMeasured) { timeline.push({ event: 'impact', at: rec.measuredAt, label: rec.impact?.success ? '✅ Positive impact' : '⚠ No measurable impact' }); }
 
     timeline.sort((a, b) => new Date(a.at) - new Date(b.at));
 
@@ -150,7 +150,7 @@ export class ActionTracker {
 
       for (const key of list.keys) {
         const batch = await this.env.KV_HISTORY.get(key.name, 'json');
-        if (!batch) {continue;}
+        if (!batch) { continue; }
 
         let updated = false;
         for (const rec of batch.recommendations) {
@@ -171,7 +171,7 @@ export class ActionTracker {
           const allResolved = batch.recommendations.every(
             r => ['completed', 'dismissed', 'expired'].includes(r.status)
           );
-          if (allResolved) {batch.status = 'resolved';}
+          if (allResolved) { batch.status = 'resolved'; }
 
           await this.env.KV_HISTORY.put(key.name, JSON.stringify(batch), {
             expirationTtl: TTL.PROGRESS_HISTORY
@@ -195,7 +195,7 @@ export class ActionTracker {
   async measureImpact(recommendationId, currentMetrics, baselineMetrics) {
     try {
       const recommendation = await this.getRecommendation(recommendationId);
-      if (!recommendation) {return null;}
+      if (!recommendation) { return null; }
 
       const impact = this.calculateImpact(currentMetrics, baselineMetrics, recommendation);
 
@@ -367,7 +367,7 @@ export class ActionTracker {
       const batch = await this.env.KV_HISTORY.get(key.name, 'json');
       if (batch) {
         const rec = batch.recommendations.find(r => r.id === recommendationId);
-        if (rec) {return rec;}
+        if (rec) { return rec; }
       }
     }
     return null;
@@ -436,9 +436,9 @@ export class ActionTracker {
     // Confidence increases with time and matches expected impact timeline
     let confidence = Math.min(daysDiff / 14, 1) * 0.7; // 70% weight on time
 
-    if (estimatedImpact === 'high') {confidence += 0.2;}
-    else if (estimatedImpact === 'medium') {confidence += 0.15;}
-    else {confidence += 0.1;}
+    if (estimatedImpact === 'high') { confidence += 0.2; }
+    else if (estimatedImpact === 'medium') { confidence += 0.15; }
+    else { confidence += 0.1; }
 
     return Math.min(confidence, 1);
   }
@@ -461,7 +461,7 @@ export class ActionTracker {
   }
 
   aggregateImpactStats(impacts) {
-    if (impacts.length === 0) {return {};}
+    if (impacts.length === 0) { return {}; }
 
     const stats = {
       total: impacts.length,
@@ -486,7 +486,7 @@ export class ActionTracker {
         stats.byCategory[cat] = { total: 0, successful: 0, successRate: 0 };
       }
       stats.byCategory[cat].total++;
-      if (impact.impact.success) {stats.byCategory[cat].successful++;}
+      if (impact.impact.success) { stats.byCategory[cat].successful++; }
       stats.byCategory[cat].successRate = (stats.byCategory[cat].successful / stats.byCategory[cat].total) * 100;
     });
 
@@ -501,9 +501,9 @@ export class ActionTracker {
    * @param {Object} contractDef - { hypothesis, kpi, targetDelta, windowDays, baselineMetrics, category }
    * @returns {Object} Created contract
    */
-  async attachContract(recommendationId, contractDef) {
+  async attachContract(recommendationId, contractDef, scope = 'default-site') {
     const contractEngine = createActionContractEngine(this.env);
-    const contract = await contractEngine.createContract(recommendationId, contractDef);
+    const contract = await contractEngine.createContract(recommendationId, contractDef, scope);
     // Store contract reference on the recommendation record
     await this.updateRecommendationStatus(recommendationId, {
       contractId: contract.id,
@@ -523,9 +523,9 @@ export class ActionTracker {
    * @param {Object} currentMetrics
    * @returns {Object|null} Outcome or null if no contract
    */
-  async evaluateContract(recommendationId, currentMetrics) {
+  async evaluateContract(recommendationId, currentMetrics, scope = 'default-site') {
     const contractEngine = createActionContractEngine(this.env);
-    return contractEngine.evaluateContract(recommendationId, currentMetrics);
+    return contractEngine.evaluateContract(recommendationId, currentMetrics, scope);
   }
 
   /**
@@ -535,9 +535,9 @@ export class ActionTracker {
    *
    * @returns {{ evaluated: number, skipped: number }}
    */
-  async evaluateDueContracts() {
+  async evaluateDueContracts(scope = 'default-site') {
     const contractEngine = createActionContractEngine(this.env);
-    const due = await contractEngine.getContractsAwaitingEvaluation();
+    const due = await contractEngine.getContractsAwaitingEvaluation(scope);
 
     let evaluated = 0;
     let skipped = 0;
@@ -545,7 +545,7 @@ export class ActionTracker {
     // Load current site metrics once (shared baseline for comparison)
     let currentMetrics = null;
     try {
-      const consolidated = await this.env.KV_HISTORY.get('consolidated:default-site', 'json');
+      const consolidated = await this.env.KV_HISTORY.get(`consolidated:${scope}`, 'json');
       if (consolidated?.summary) {
         currentMetrics = {
           date: new Date().toISOString(),
@@ -563,7 +563,7 @@ export class ActionTracker {
         continue;
       }
       try {
-        await contractEngine.evaluateContract(contract.actionId, currentMetrics);
+        await contractEngine.evaluateContract(contract.actionId, currentMetrics, scope);
         evaluated++;
       } catch (err) {
         console.error(`[ActionTracker] Contract evaluation failed for ${contract.actionId}:`, err);

@@ -128,13 +128,13 @@ function _buildImpactSection(impactData) {
     ).join('');
     const contractBadge = c.contractOutcome
       ? (() => {
-          const cls = c.contractOutcome === 'positive' ? 'outcome-positive'
-            : c.contractOutcome === 'negative' ? 'outcome-negative' : 'outcome-neutral';
-          const label = c.contractOutcome === 'positive' ? '\u2705 Hypothesis confirmed'
-            : c.contractOutcome === 'negative' ? '\u274c Hypothesis not met' : '\u26a0\ufe0f Partial result';
-          const delta = c.contractDelta != null ? ` (${c.contractDelta > 0 ? '+' : ''}${(c.contractDelta * 100).toFixed(1)}%)` : '';
-          return `<span class="ir-contract-badge ${esc(cls)}">${label}${delta}</span>`;
-        })()
+        const cls = c.contractOutcome === 'positive' ? 'outcome-positive'
+          : c.contractOutcome === 'negative' ? 'outcome-negative' : 'outcome-neutral';
+        const label = c.contractOutcome === 'positive' ? '\u2705 Hypothesis confirmed'
+          : c.contractOutcome === 'negative' ? '\u274c Hypothesis not met' : '\u26a0\ufe0f Partial result';
+        const delta = c.contractDelta != null ? ` (${c.contractDelta > 0 ? '+' : ''}${(c.contractDelta * 100).toFixed(1)}%)` : '';
+        return `<span class="ir-contract-badge ${esc(cls)}">${label}${delta}</span>`;
+      })()
       : '';
     return `<div class="ir-win-card">
       <span class="ir-icon">\u2705</span>
@@ -215,12 +215,12 @@ export function buildActionView(d) {
         <h3 class="subsection-heading">${t('action.inProgress')}</h3>
         <div class="mission-list">
           ${inProgressTasks.map(p => {
-            const dueAt = p.contractDueAt ? new Date(p.contractDueAt) : null;
-            const daysLeft = dueAt ? Math.ceil((dueAt - Date.now()) / 86400000) : null;
-            const hypothesisBadge = p.contractHypothesis
-              ? `<span class="mi-hypothesis">🎯 ${esc(p.contractHypothesis)}${daysLeft !== null ? ` <span class="mi-due">(${daysLeft > 0 ? daysLeft + 'd left' : 'due now'})</span>` : ''}</span>`
-              : '';
-            return `
+    const dueAt = p.contractDueAt ? new Date(p.contractDueAt) : null;
+    const daysLeft = dueAt ? Math.ceil((dueAt - Date.now()) / 86400000) : null;
+    const hypothesisBadge = p.contractHypothesis
+      ? `<span class="mi-hypothesis">🎯 ${esc(p.contractHypothesis)}${daysLeft !== null ? ` <span class="mi-due">(${daysLeft > 0 ? daysLeft + 'd left' : 'due now'})</span>` : ''}</span>`
+      : '';
+    return `
           <div class="mission-item mission-active">
             <div class="mi-status-dot mi-dot-active"></div>
             <div class="mi-body">
@@ -233,7 +233,7 @@ export function buildActionView(d) {
               <button class="mi-resume" onclick="startPriority('${esc(p.id)}')">${t('action.resume')}</button>
             </div>
           </div>`;
-          }).join('')}
+  }).join('')}
         </div>
       </div>` : ''}
 
