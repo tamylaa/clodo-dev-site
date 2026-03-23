@@ -42,7 +42,7 @@ Confidence legend:
 | 19 | Index bloat | live | high | `src/insights/index-quality-detector.mjs`, `src/extractors/gsc-indexing.mjs` | Index quality ratio detector live; add excluded-page anomaly alerts. | Now |
 | 20 | Orphan pages | live | high | `src/insights/link-graph-detector.mjs`, `src/analysis/link-graph.mjs` | Confidence-gated via `_isConfidenceEligible`; add URL normalization. | Now |
 | 21 | Core Web Vitals | live | high | `src/extractors/pagespeed.mjs` | Add historical trend thresholds and regression alerts. | Later |
-| 22 | Redirect chains | missing | medium | none (only textual hints in migration detector) | Build redirect graph detector with chain-length and loop checks. | Now |
+| 22 | Redirect chains | live | high | `src/insights/technical-integrity-detector.mjs` | Keep threshold calibration and confidence gating tuned against production crawl data. | Now |
 | 23 | JavaScript rendering | missing | high | `src/extractors/content-analyzer.mjs` | Add render-mode and confidence pipeline; optional rendered fetch path. | Now |
 | 24 | Faceted navigation | missing | low | none | Add parameterized-URL clustering and canonical/noindex checks. | Later |
 | 25 | Log file analysis | missing | low | none | Add optional log-ingest module for bot crawl diagnostics. | Out-of-scope |
@@ -51,7 +51,7 @@ Confidence legend:
 | 28 | Hreflang | missing | low | none | Add hreflang extraction and bidirectional integrity checks. | Later |
 | 29 | Share of voice (SOV) | partial | medium | `src/extractors/serp-analyzer.mjs` | Add explicit SOV metric by keyword set and competitor domain. | Now |
 | 30 | SERP feature ownership | partial | medium | `src/extractors/serp-analyzer.mjs`, `src/insights/search-appearance-advisor.mjs` | Add ownership matrix by feature type over time. | Now |
-| 31 | AI Overview inclusion | missing | low | none | Add answer-surface inclusion tracker (AIO/GEO/AEO grouped metric). | Now |
+| 31 | AI Overview inclusion | partial | medium | `src/insights/answer-surface-trendline.mjs`, `src/insights/serp-ownership-detector.mjs` | Expand from grouped tracking to feature-level source attribution by query family. | Now |
 | 32 | Zero-click impact | live | high | cockpit explore/pulse rendering + opportunity scoring | Add segment drill-down by query intent and device. | Later |
 | 33 | Rank decay monitoring | live | high | `src/insights/content-decay-detector.mjs`, `src/insights/disappearing-pages-detector.mjs` | Add per-page decay confidence and stabilization windows. | Later |
 | 34 | SERP volatility | live | medium | cockpit ranking trend modules | Add volatility source attribution (algorithm vs competitor changes). | Later |
@@ -78,8 +78,8 @@ Confidence legend:
 | 55 | Scroll depth | missing | low | none | Requires frontend event instrumentation. | Out-of-scope |
 | 56 | Engagement as ranking signal | missing | low | none | Requires merged behavioral + SEO model. | Out-of-scope |
 | 57 | Branded search growth | partial | medium | `src/insights/brand-classifier.mjs` | Add time-series growth trend and benchmark targets. | Later |
-| 58 | GEO (generative engine optimization) | missing | low | none | Include under Phase-3 answer-surface metric family. | Now |
-| 59 | AEO (answer engine optimization) | missing | low | none | Include under Phase-3 answer-surface metric family. | Now |
+| 58 | GEO (generative engine optimization) | partial | medium | `src/insights/answer-surface-trendline.mjs` | Add per-surface breakout and confidence by data source. | Now |
+| 59 | AEO (answer engine optimization) | partial | medium | `src/insights/answer-surface-trendline.mjs` | Add per-surface breakout and confidence by data source. | Now |
 | 60 | Vector / semantic search | live | high | `src/insights/semantic-cannibalization-detector.mjs` (confidence-gated, ai-engine wiring live) | Expand embeddings use beyond cannibalization into coverage scoring. | Later |
 | 61 | Neural matching | missing | low | none | Add proxy signals only after answer-surface baseline is stable. | Out-of-scope |
 | 62 | Structured data coverage | partial | high | `src/extractors/content-analyzer.mjs`, `src/insights/search-appearance-advisor.mjs` | Add site-wide required-vs-present schema coverage matrix. | Now |
@@ -105,11 +105,12 @@ Do not open new tracks until prior DoD is complete.
 
 ### Phase 3 (Now) — SERP Ownership Depth
 - ✅ Add SERP ownership detector (`serp-ownership-detector.mjs`).
-- 🔲 Add explicit SOV + feature ownership trendline (design spec completed; implementation pending).
-- 🔲 Add answer-surface visibility model (GEO/AEO/AIO grouped) — data contract ADR completed; implementation pending.
+- ✅ Add explicit ownership trendline snapshots + rollups persisted to R2 (7d/28d deltas).
+- ✅ Add answer-surface visibility model (GEO/AEO/AIO grouped) with scheduled persistence and normalization.
+- ✅ Add trend deterioration detector for ownership regression (7d vs 28d).
 - 🔲 Add position-zero won/lost tracking — #38 partial.
 - DoD: ownership trendline and opportunity delta in Explore/Pulse.
-- **Status: PARTIAL** — serp-ownership detector live; trendline + grouped answer-surface implementation still pending.
+- **Status: PARTIAL** — ownership trendline + grouped answer-surface + deterioration detection are live; position-zero tracking and deeper feature-level ownership matrix remain pending.
 
 ### Phase 4 (Later) — Authority + Entity Depth
 - Entity salience/co-occurrence/topical authority/link gap depth.

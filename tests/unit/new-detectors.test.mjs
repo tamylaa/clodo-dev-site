@@ -695,6 +695,54 @@ describe('insights-engine — new detectors integration', () => {
     expect(result.summary.detectors['migration-tracker']).toBeDefined();
   });
 
+  it('surfaces redirect-chain technical-integrity insight in pipeline output', async () => {
+    const data = makeConsolidated();
+    const result = await runInsightsEngine(data, {
+      contentAudit: {
+        pages: [
+          {
+            url: 'https://site.com/start',
+            finalUrl: 'https://site.com/final',
+            redirectTrace: [
+              { url: 'https://site.com/start', status: 301 },
+              { url: 'https://site.com/mid-1', status: 302 },
+              { url: 'https://site.com/mid-2', status: 302 },
+              { url: 'https://site.com/final', status: 200 },
+            ],
+            elements: {
+              title: 'Redirected page',
+              metaDescription: 'Redirect chain test',
+              canonical: 'https://site.com/final',
+            },
+          },
+          {
+            url: 'https://site.com/referrer',
+            finalUrl: 'https://site.com/referrer',
+            internalLinkUrls: [
+              'https://site.com/start',
+              'https://site.com/start',
+              'https://site.com/start',
+            ],
+            elements: {
+              title: 'Referrer page',
+              metaDescription: 'Links to redirected URL',
+              canonical: 'https://site.com/referrer',
+            },
+          },
+        ],
+      },
+    });
+
+    const redirectInsight = result.insights.find(i =>
+      i.type === 'technical-integrity'
+      && (i.data?.maxChainDepth >= 3 || i.data?.longChains?.length > 0)
+    );
+
+    expect(result.summary.detectors['technical-integrity']).toBeDefined();
+    expect(result.summary.detectors['technical-integrity'].count).toBeGreaterThan(0);
+    expect(redirectInsight).toBeDefined();
+  });
+
   it('cross-signal detector runs after primary detectors', async () => {
     // Provide data that generates both decay and cannibalization
     const data = makeConsolidated({

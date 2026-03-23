@@ -2,6 +2,8 @@
 
 Purpose: close all partial items in Technical Integrity (Phase 2) and SERP Ownership Depth (Phase 3) without leaving open threads.
 
+Related execution plan: see `docs/DEPTH_EXECUTION_TODO.md` for the depth-first roadmap across product flow, visualization, trust, and frontier sequencing.
+
 ## Scope
 - In scope: redirect-chain depth detection, grouped answer-surface trendline, SOV/feature ownership trendline integration, DoD validation, docs, tests, rollout.
 - Out of scope: Phase 4 entity authority work, Phase 5 behavioral/log-ingest systems.
@@ -15,17 +17,17 @@ Purpose: close all partial items in Technical Integrity (Phase 2) and SERP Owner
 - [x] Keep stale-internal-link detection and combine remediation guidance.
 - [x] Emit deterministic payload for cockpit card rendering and API consumers.
 - [x] Add unit tests for chain depth, loop detection, and stale-link coexistence.
-- [ ] Add integration test coverage via insights pipeline detector stats.
+- [x] Add integration test coverage via insights pipeline detector stats.
 - [x] Update `SEO_CONCEPT_SHEET_63.md` Phase 2 status from partial to complete.
 
 ### B. Phase 3 Closure - SERP Ownership Depth
 - [x] Define grouped answer-surface contract (`geo`, `aeo`, `aio`, `blended`).
 - [x] Persist daily snapshots to R2 under tenant/date key hierarchy.
 - [x] Build aggregation job for `7d` and `28d` ownership deltas and trend slope.
-- [ ] Add trendline data to Explore/Pulse consumption contract.
-- [ ] Add detector insight for trend deterioration and positive momentum.
-- [ ] Add tests for snapshot schema validation and aggregation math.
-- [ ] Update `SEO_CONCEPT_SHEET_63.md` Phase 3 status once trendline ships.
+- [x] Add trendline data to Explore/Pulse consumption contract.
+- [ ] Add detector insight for trend deterioration and positive momentum (deterioration live, momentum pending).
+- [x] Add tests for snapshot schema validation and aggregation math.
+- [x] Update `SEO_CONCEPT_SHEET_63.md` Phase 3 status once trendline ships.
 
 ### C. Cross-Cutting Reliability
 - [ ] Enforce per-detector timeout budget and fail-safe fallback behavior.
@@ -35,6 +37,7 @@ Purpose: close all partial items in Technical Integrity (Phase 2) and SERP Owner
 
 ### D. Verification Gates
 - [x] `npx vitest --run tests/unit/technical-integrity-detector.test.mjs`
+- [x] `npx vitest --run tests/unit/new-detectors.test.mjs`
 - [ ] `npx vitest --run tests/unit/serp-ownership-detector.test.mjs tests/integration/insights-pipeline-confidence.test.mjs`
 - [ ] `npm test` full suite
 - [ ] `npm run lint`
