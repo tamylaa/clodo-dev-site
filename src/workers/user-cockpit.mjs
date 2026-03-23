@@ -974,6 +974,10 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
           indexingResults: indexingResults || undefined,
           productName: brand?.productName || undefined,
           aiEngine: aiClient?.enabled ? aiClient : undefined,
+          ownershipTrendline: ownershipTrendline || undefined,
+          r2Analytics: env.R2_ANALYTICS || undefined,
+          tenantId: tenant?.siteId || undefined,
+          siteId: tenant?.siteId || undefined,
         });
         console.log(`[UserCockpit] Insights engine produced ${insightsEngine?.insights?.length || 0} insights`);
       } else {

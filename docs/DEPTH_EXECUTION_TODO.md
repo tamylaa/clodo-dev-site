@@ -28,7 +28,7 @@ Purpose: deliver disproportionate value by going deeper on trust, loop closure, 
 
 ### C. Close remaining Phase 2 and Phase 3 checklist gaps
 - [ ] Add integration coverage for redirect chain insight in pipeline-level tests.
-- [ ] Add trend deterioration detector from ownership rollups (7d vs 28d).
+- [x] Add trend deterioration detector from ownership rollups (7d vs 28d).
 - [ ] Update `docs/SEO_CONCEPT_SHEET_63.md` Phase 3 status after trendline + deterioration is live.
 
 ## 31-60 Days (Loop Closure Depth)

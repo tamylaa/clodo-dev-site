@@ -84,6 +84,7 @@ export function buildInsightsSummaryCard(engineOutput) {
     'technical-integrity': '🔧 Technical Integrity',
     'index-quality': '📋 Index Quality',
     'serp-ownership': '🏆 SERP Ownership',
+    'ownership-deterioration': '📉 Ownership Deterioration',
   };
 
   const high = insights.filter(i => i.severity === 'critical' || i.severity === 'high').length;

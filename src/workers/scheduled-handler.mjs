@@ -380,8 +380,14 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
       if (consolidatedData && Object.keys(consolidatedData).length > 0) {
         const { runInsightsEngine } = await import('../insights/insights-engine.mjs');
         const { createAiEngineClient } = await import('../ai/ai-engine-client.mjs');
+        const { loadOwnershipRollupsFromR2 } = await import('../insights/answer-surface-trendline.mjs');
         const contentAudit = await tenant.kvGet('latest-content-audit', 'json');
         const indexingResults = await tenant.kvGet('latest-indexing', 'json');
+        const ownershipTrendline = await loadOwnershipRollupsFromR2(tenant.env.R2_ANALYTICS, {
+          tenantId: tenant.siteId,
+          siteId: tenant.siteId,
+          capturedAt: new Date(),
+        });
         const aiEngine = createAiEngineClient(tenant.env);
         const insightsResult = await runInsightsEngine(consolidatedData, {
           siteUrl: tenant.getSiteUrl(),
@@ -389,6 +395,10 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
           indexingResults: indexingResults || undefined,
           productName: tenant.brand?.productName || undefined,
           aiEngine: aiEngine?.enabled ? aiEngine : undefined,
+          ownershipTrendline: ownershipTrendline || undefined,
+          r2Analytics: tenant.env.R2_ANALYTICS || undefined,
+          tenantId: tenant.siteId,
+          siteId: tenant.siteId,
         });
         await tenant.kvPut('latest-insights-engine', JSON.stringify(insightsResult), {
           expirationTtl: TTL.CONSOLIDATED_DATA,

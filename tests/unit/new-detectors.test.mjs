@@ -685,6 +685,10 @@ describe('insights-engine — new detectors integration', () => {
     const result = await runInsightsEngine(data);
     expect(result.summary.detectors['emd-risk']).toBeDefined();
     expect(result.summary.detectors['thin-content']).toBeDefined();
+    expect(result.summary.detectors['technical-integrity']).toBeDefined();
+    expect(result.summary.detectors['index-quality']).toBeDefined();
+    expect(result.summary.detectors['serp-ownership']).toBeDefined();
+    expect(result.summary.detectors['ownership-deterioration']).toBeDefined();
     expect(result.summary.detectors['cross-signal']).toBeDefined();
     expect(result.summary.detectors['disappearing-pages']).toBeDefined();
     expect(result.summary.detectors['seo-experiment']).toBeDefined();

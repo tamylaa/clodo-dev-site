@@ -19,6 +19,7 @@
  */
 
 import { detectCannibalization } from './cannibalization-detector.mjs';
+import { detectSemanticCannibalization } from './semantic-cannibalization-detector.mjs';
 import { detectContentDecay } from './content-decay-detector.mjs';
 import { detectQuickWins } from './quick-wins-engine.mjs';
 import { detectSearchAppearanceOpportunities } from './search-appearance-advisor.mjs';
@@ -29,6 +30,11 @@ import { detectThinContentClusters } from './thin-content-detector.mjs';
 import { detectDisappearingPages } from './disappearing-pages-detector.mjs';
 import { detectSEOExperiments } from './seo-experiment-detector.mjs';
 import { detectMigrationImpact } from './migration-tracker.mjs';
+import { detectLinkGraphIssues } from './link-graph-detector.mjs';
+import { detectTechnicalIntegrity } from './technical-integrity-detector.mjs';
+import { detectIndexQuality } from './index-quality-detector.mjs';
+import { detectSerpOwnershipDepth } from './serp-ownership-detector.mjs';
+import { detectOwnershipDeterioration } from './ownership-deterioration-detector.mjs';
 
 /**
  * @typedef {Object} InsightResult
@@ -56,15 +62,36 @@ const SEVERITY_WEIGHT = { critical: 100, high: 75, medium: 50, low: 25, info: 10
  * @param {Object} [options.indexingResults] - URL Inspection data
  * @param {Object} [options.contentAudit] - Content audit data
  * @param {Object} [options.serpAnalysis] - SERP competitor analysis
+ * @param {Object} [options.ownershipTrendline] - Loaded ownership rollups contract
+ * @param {Object} [options.r2Analytics] - R2 binding for rollup fallback reads
+ * @param {string} [options.tenantId] - Tenant/site scope for rollup fallback reads
+ * @param {string} [options.siteId] - Site scope for rollup fallback reads
  * @returns {Promise<InsightsFeed>}
  */
 export async function runInsightsEngine(consolidatedData, options = {}) {
   const { siteUrl = '', productName = 'Visibility Engine' } = options;
   const startMs = performance.now();
 
+  // ── Data freshness validation ─────────────────────────────────────
+  const dataLagDays = consolidatedData?.metadata?.dataLagDays;
+  const isStale = dataLagDays != null && dataLagDays > 7;
+  const staleWarnings = [];
+  if (isStale) {
+    staleWarnings.push({
+      type: 'data-freshness',
+      severity: dataLagDays > 14 ? 'high' : 'medium',
+      title: `Data is ${dataLagDays} days old — insights may be outdated`,
+      description: `The latest GSC data is from ${dataLagDays} days ago. Detectors are running on stale data, which may produce misleading trends. Check that the scheduled analysis cron is running correctly.`,
+      data: { dataLagDays, extractedAt: consolidatedData?.metadata?.extractedAt },
+      suggestedAction: 'Verify the cron scheduler is running. Trigger a manual refresh if needed.',
+      projectedImpact: 0,
+    });
+  }
+
   // ── Run all primary detectors in parallel (each is fail-safe) ─────
   const detectorPromises = [
     _safeRun('cannibalization', () => detectCannibalization(consolidatedData)),
+    _safeRun('semantic-cannibalization', () => detectSemanticCannibalization(consolidatedData, options)),
     _safeRun('content-decay', () => detectContentDecay(consolidatedData)),
     _safeRun('quick-wins', () => detectQuickWins(consolidatedData)),
     _safeRun('search-appearance', () => detectSearchAppearanceOpportunities(consolidatedData, options)),
@@ -74,23 +101,28 @@ export async function runInsightsEngine(consolidatedData, options = {}) {
     _safeRun('disappearing-pages', () => detectDisappearingPages(consolidatedData, options)),
     _safeRun('seo-experiment', () => detectSEOExperiments(consolidatedData, options)),
     _safeRun('migration-tracker', () => detectMigrationImpact(consolidatedData, options)),
+    _safeRun('link-graph', () => detectLinkGraphIssues(consolidatedData, options)),
+    _safeRun('technical-integrity', () => detectTechnicalIntegrity(consolidatedData, options)),
+    _safeRun('index-quality', () => detectIndexQuality(consolidatedData, options)),
+    _safeRun('serp-ownership', () => detectSerpOwnershipDepth(consolidatedData, options)),
+    _safeRun('ownership-deterioration', () => detectOwnershipDeterioration(consolidatedData, options)),
   ];
 
   const detectorResults = await Promise.all(detectorPromises);
 
   // ── Merge all insights ────────────────────────────────────────────
   /** @type {InsightResult[]} */
-  let allInsights = [];
+  let allInsights = [...staleWarnings];
   const detectorStats = {};
 
-  for (const { name, insights, error } of detectorResults) {
-    detectorStats[name] = { count: insights.length, error: error || null };
+  for (const { name, insights, error, durationMs } of detectorResults) {
+    detectorStats[name] = { count: insights.length, error: error || null, durationMs };
     allInsights = allInsights.concat(insights);
   }
 
   // ── Run second-pass cross-signal detector (needs primary results) ─
   const crossResult = await _safeRun('cross-signal', () => detectCrossSignals(allInsights, consolidatedData));
-  detectorStats['cross-signal'] = { count: crossResult.insights.length, error: crossResult.error || null };
+  detectorStats['cross-signal'] = { count: crossResult.insights.length, error: crossResult.error || null, durationMs: crossResult.durationMs };
   allInsights = allInsights.concat(crossResult.insights);
 
   // ── Deduplicate by type+title ────────────────────────────────────
@@ -118,6 +150,17 @@ export async function runInsightsEngine(consolidatedData, options = {}) {
 
   const elapsedMs = Math.round(performance.now() - startMs);
 
+  // ── Structured pipeline summary for monitoring ────────────────────
+  const failedDetectors = Object.entries(detectorStats).filter(([, s]) => s.error);
+  const slowDetectors = Object.entries(detectorStats).filter(([, s]) => s.durationMs > 2000);
+  if (failedDetectors.length > 0 || slowDetectors.length > 0) {
+    console.warn(`[InsightsEngine] Pipeline completed in ${elapsedMs}ms — ${failedDetectors.length} failures, ${slowDetectors.length} slow (>2s)`,
+      JSON.stringify({
+        failed: failedDetectors.map(([n, s]) => ({ name: n, error: s.error, ms: s.durationMs })),
+        slow: slowDetectors.map(([n, s]) => ({ name: n, ms: s.durationMs })),
+      }));
+  }
+
   return {
     insights: allInsights,
     summary: {
@@ -132,6 +175,8 @@ export async function runInsightsEngine(consolidatedData, options = {}) {
     topInsights: allInsights.slice(0, 3),
     // Insights that agents can act on
     agentActionable: allInsights.filter(i => i.agentAction),
+    // Extraction confidence summary (if content audit was provided)
+    confidenceSummary: _buildConfidenceSummary(options.contentAudit),
   };
 }
 
@@ -142,6 +187,7 @@ const DETECTOR_TIMEOUT_MS = 5000;
  * Run a single detector with error isolation and timeout.
  */
 async function _safeRun(name, fn) {
+  const t0 = performance.now();
   try {
     const result = await Promise.race([
       Promise.resolve(fn()),
@@ -150,10 +196,10 @@ async function _safeRun(name, fn) {
       ),
     ]);
     const insights = Array.isArray(result) ? result : [];
-    return { name, insights, error: null };
+    return { name, insights, error: null, durationMs: Math.round(performance.now() - t0) };
   } catch (err) {
     console.warn(`[InsightsEngine] Detector "${name}" failed: ${err.message}`);
-    return { name, insights: [], error: err.message };
+    return { name, insights: [], error: err.message, durationMs: Math.round(performance.now() - t0) };
   }
 }
 
@@ -186,6 +232,16 @@ function _buildShareText(insight, siteUrl, productName) {
       return `🧪 ${insight.data?.totalExperiments || 'Multiple'} SEO experiments detected on ${domain}: ${insight.data?.improvements || 0} improvements, ${insight.data?.regressions || 0} regressions. Statistical proof that changes work. Via ${productName}.`;
     case 'migration-tracker':
       return `📦 Migration recovery for ${domain}: ${insight.data?.clickRecoveryPct || '?'}% of pre-migration traffic. ${insight.data?.pagesLost || 0} pages lost traffic, ${insight.data?.pagesGained || 0} gained. Tracked by ${productName}.`;
+    case 'semantic-cannibalization':
+      return `🔍 Found ${insight.data?.similarityPct || '?'}% content overlap between pages on ${domain} — semantic cannibalization detected before it shows in rankings. Discovered by ${productName}.`;
+    case 'link-graph':
+      return `🕸️ ${insight.data?.orphanCount || 'Multiple'} orphan pages found on ${domain} with few internal links. Internal architecture score: ${insight.data?.healthScore || '?'}/100. Mapped by ${productName}.`;
+    case 'technical-integrity':
+      return `🧩 Technical integrity issues found on ${domain}: canonical/redirect/duplicate conflicts detected that can split ranking signals. Diagnosed by ${productName}.`;
+    case 'index-quality':
+      return `📚 Index quality on ${domain}: ${insight.data?.indexedRatio != null ? Math.round(insight.data.indexedRatio * 100) : '?'}% indexed in inspected URLs. Non-indexed debt surfaced by ${productName}.`;
+    case 'ownership-deterioration':
+      return `📉 Ownership deterioration on ${domain}: 7d share is dropping vs 28d baseline. Surface-level decline detected by ${productName}.`;
     default:
       return `🔎 New SEO insight discovered for ${domain}: ${insight.title}. Analyzed by ${productName}.`;
   }
@@ -198,4 +254,20 @@ function _countBy(arr, key) {
     result[val] = (result[val] || 0) + 1;
   }
   return result;
+}
+
+/**
+ * Summarise extraction confidence across content audit pages.
+ * Returns null when no content audit is available.
+ */
+function _buildConfidenceSummary(contentAudit) {
+  if (!contentAudit?.pages?.length) { return null; }
+  const counts = { total: contentAudit.pages.length, high: 0, medium: 0, low: 0 };
+  for (const page of contentAudit.pages) {
+    const c = page.extractionConfidence || page.elements?.extractionConfidence || 'high';
+    if (c === 'high') { counts.high++; }
+    else if (c === 'medium') { counts.medium++; }
+    else { counts.low++; }
+  }
+  return counts;
 }
