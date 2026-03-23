@@ -4,6 +4,8 @@ import {
     aggregateOwnershipSnapshots,
     buildOwnershipKeys,
     persistOwnershipTrendlineToR2,
+    loadOwnershipRollupsFromR2,
+    normalizeOwnershipRollup,
 } from '../../src/insights/answer-surface-trendline.mjs';
 
 function makeConsolidated() {
@@ -85,7 +87,7 @@ describe('answer-surface-trendline', () => {
     });
 
     it('persists snapshot and three rollups to R2', async () => {
-        const put = vi.fn(async () => {});
+        const put = vi.fn(async () => { });
         const get = vi.fn(async () => null);
         const r2 = { put, get };
 
@@ -108,6 +110,84 @@ describe('answer-surface-trendline', () => {
         const result = await persistOwnershipTrendlineToR2(null, makeConsolidated(), {
             tenantId: 'tenant-a',
             siteId: 'site-a',
+        });
+        expect(result).toBeNull();
+    });
+
+    it('normalizes rollup groups with confidence hints', () => {
+        const rollup = normalizeOwnershipRollup({
+            period: 'daily',
+            periodKey: '2026-03-23',
+            groups: {
+                geo: { share: 0.5, delta: 0.1, samples: 120 },
+                aeo: { share: 0.3, delta: -0.02, samples: 40 },
+                aio: { share: 0.1, delta: 0.01, samples: 12 },
+            },
+        });
+
+        expect(rollup.groups.geo.confidenceHint).toBe('high');
+        expect(rollup.groups.aeo.confidenceHint).toBe('medium');
+        expect(rollup.groups.aio.confidenceHint).toBe('low');
+    });
+
+    it('loads latest rollups from R2 and returns normalized contract', async () => {
+        const get = vi.fn(async (key) => {
+            if (key.includes('/rollups/daily/tenant-a/site-a/2026/03/23.json')) {
+                return { json: async () => ({
+                    period: 'daily',
+                    periodKey: '2026-03-23',
+                    groups: {
+                        geo: { share: 0.4, delta: 0.03, samples: 95 },
+                        aeo: { share: 0.35, delta: -0.01, samples: 70 },
+                        aio: { share: 0.15, delta: 0.02, samples: 22 },
+                    },
+                }) };
+            }
+            if (key.includes('/rollups/weekly/tenant-a/site-a/2026-W13.json')) {
+                return { json: async () => ({
+                    period: 'weekly',
+                    periodKey: '2026-W13',
+                    groups: {
+                        geo: { share: 0.38, delta: 0.0, samples: 400 },
+                        aeo: { share: 0.33, delta: 0.0, samples: 320 },
+                        aio: { share: 0.14, delta: 0.0, samples: 110 },
+                    },
+                }) };
+            }
+            if (key.includes('/rollups/monthly/tenant-a/site-a/2026-03.json')) {
+                return { json: async () => ({
+                    period: 'monthly',
+                    periodKey: '2026-03',
+                    groups: {
+                        geo: { share: 0.37, delta: 0.0, samples: 1200 },
+                        aeo: { share: 0.31, delta: 0.0, samples: 900 },
+                        aio: { share: 0.13, delta: 0.0, samples: 300 },
+                    },
+                }) };
+            }
+            return null;
+        });
+
+        const r2 = { get };
+        const result = await loadOwnershipRollupsFromR2(r2, {
+            tenantId: 'tenant-a',
+            siteId: 'site-a',
+            capturedAt: new Date('2026-03-23T12:00:00.000Z'),
+        });
+
+        expect(result).toBeDefined();
+        expect(result.rollups.daily.groups.geo.share).toBe(0.4);
+        expect(result.rollups.daily.groups.geo.confidenceHint).toBe('high');
+        expect(result.rollups.weekly.groups.aeo.samples).toBe(320);
+        expect(result.periods.daily).toBe('2026-03-23');
+    });
+
+    it('returns null when rollups are missing in R2', async () => {
+        const r2 = { get: vi.fn(async () => null) };
+        const result = await loadOwnershipRollupsFromR2(r2, {
+            tenantId: 'tenant-a',
+            siteId: 'site-a',
+            capturedAt: new Date('2026-03-23T12:00:00.000Z'),
         });
         expect(result).toBeNull();
     });

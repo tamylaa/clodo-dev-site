@@ -33,9 +33,9 @@ async function safeJsonParse(request) {
 
 /** Validate body with Zod schema — returns { data } or { error: Response } */
 function validateBody(raw, schema) {
-  if (raw === null) {return { error: jsonResp({ error: 'Invalid JSON body' }, 400) };}
+  if (raw === null) { return { error: jsonResp({ error: 'Invalid JSON body' }, 400) }; }
   const result = schema.safeParse(raw);
-  if (!result.success) {return { error: jsonResp({ error: 'Invalid request', details: result.error.flatten().fieldErrors }, 400) };}
+  if (!result.success) { return { error: jsonResp({ error: 'Invalid request', details: result.error.flatten().fieldErrors }, 400) }; }
   return { data: result.data };
 }
 
@@ -45,16 +45,16 @@ function jsonResp(data, status = 200) {
 
 /** Extract a plain string from an AI rewrite field that may be a nested object */
 function rwStr(v) {
-  if (v == null) {return '';}
-  if (typeof v === 'string') {return v;}
-  if (typeof v === 'object') {return v.suggested || v.rewrite || v.new || v.text || v.value || v.content || v.title || v.description || '';}
+  if (v == null) { return ''; }
+  if (typeof v === 'string') { return v; }
+  if (typeof v === 'object') { return v.suggested || v.rewrite || v.new || v.text || v.value || v.content || v.title || v.description || ''; }
   return String(v);
 }
 
 /** Normalize rewrite entries so title/description are always strings */
 export function normalizeRewrites(rewrites, pagesReference) {
-  if (!Array.isArray(rewrites)) {return [];}
-  
+  if (!Array.isArray(rewrites)) { return []; }
+
   // Create a map of original pages for fallback lookup
   const pagesMap = {};
   if (Array.isArray(pagesReference)) {
@@ -62,11 +62,11 @@ export function normalizeRewrites(rewrites, pagesReference) {
       pagesMap[p.url] = p;
     });
   }
-  
+
   return rewrites.map(rw => {
     // Try to get original data from rewrite itself, then fall back to pagesReference
     const originalPage = pagesMap[rw.url];
-    
+
     return {
       ...rw,
       title: rwStr(rw.title),
@@ -89,9 +89,9 @@ export function normalizeRewrites(rewrites, pagesReference) {
  * If already an array, return as-is.
  */
 function normalizePredictions(predictions) {
-  if (!predictions) {return null;}
-  if (Array.isArray(predictions)) {return predictions;}
-  if (typeof predictions !== 'object') {return null;}
+  if (!predictions) { return null; }
+  if (Array.isArray(predictions)) { return predictions; }
+  if (typeof predictions !== 'object') { return null; }
 
   // Metrics where lower values are better (position)
   const lowerIsBetter = new Set(['position']);
@@ -101,9 +101,9 @@ function normalizePredictions(predictions) {
   // Convert object-keyed predictions to array
   const arr = [];
   for (const [metric, data] of Object.entries(predictions)) {
-    if (!data || typeof data !== 'object') {continue;}
+    if (!data || typeof data !== 'object') { continue; }
     const forecast = data.forecast || [];
-    if (forecast.length === 0) {continue;}
+    if (forecast.length === 0) { continue; }
 
     const first = forecast[0];
     const last = forecast[forecast.length - 1];
@@ -151,7 +151,7 @@ function normalizePredictions(predictions) {
  * Process AI chat responses to ensure conversational format and remove passive endings
  */
 function processAIResponse(response, context = {}) {
-  if (!response || typeof response !== 'string') {return response;}
+  if (!response || typeof response !== 'string') { return response; }
 
   let processed = response.trim();
 
@@ -258,7 +258,7 @@ export async function handleActionRoutes(request, env, tenant = null) {
       const recId = path.split('/api/actions/act/')[1];
       const raw = await safeJsonParse(request);
       const { data: body, error } = validateBody(raw ?? {}, ActionActBody);
-      if (error) {return error;}
+      if (error) { return error; }
       const actionData = { type: body.type, description: body.description };
       await actionTracker.trackActionTaken(recId, actionData);
       return new Response(JSON.stringify({ success: true }), {
@@ -271,7 +271,7 @@ export async function handleActionRoutes(request, env, tenant = null) {
       const recId = path.split('/api/actions/complete/')[1];
       const raw = await safeJsonParse(request);
       const { data: body, error } = validateBody(raw ?? {}, ActionCompleteBody);
-      if (error) {return error;}
+      if (error) { return error; }
       await actionTracker.markActionCompleted(recId, body.notes || '', body.completedAt);
 
       // Phase 5: capture granular baseline for impact attribution
@@ -398,7 +398,7 @@ export async function handleFeedbackRoutes(request, env, tenant = null) {
     if (method === 'POST' && path === '/api/feedback/dismiss-checkin') {
       const raw = await safeJsonParse(request);
       const { data, error } = validateBody(raw, FeedbackDismissBody);
-      if (error) {return error;}
+      if (error) { return error; }
       const { checkInId } = data;
 
       // Store dismissal in KV to prevent re-showing
@@ -414,7 +414,7 @@ export async function handleFeedbackRoutes(request, env, tenant = null) {
     if (method === 'POST' && path === '/api/feedback/apply-to-similar') {
       const raw = await safeJsonParse(request);
       const { data, error } = validateBody(raw, FeedbackApplyBody);
-      if (error) {return error;}
+      if (error) { return error; }
       const { checkInId, recommendation } = data;
 
       // Store the learning for future priority scoring
@@ -521,7 +521,7 @@ async function handleShopifyAnalyze(request, env) {
 
   const raw = await safeJsonParse(request);
   const { data: body, error } = validateBody(raw, ShopifyAnalyzeBody);
-  if (error) {return error;}
+  if (error) { return error; }
 
   const { shop, products, pages, requestType, planId: bodyPlanId } = body;
 
@@ -760,17 +760,29 @@ export async function loadLatestAnalyticsData(env, tenant = null) {
     predictions: null,
     pageSpeed: null,
     backlinks: null,
-    contentBriefs: null
+    contentBriefs: null,
+    ownershipTrendline: null,
   };
 
+  // Resilient KV reader — isolates parse errors per-key so one bad value
+  // doesn't prevent loading the rest of the data.
+  async function safeKvGet(key, type) {
+    try {
+      return await _kvGet(key, type);
+    } catch (err) {
+      console.error(`[Analytics API] KV parse error for "${key}":`, err.message);
+      return null;
+    }
+  }
+
   try {
-    result.consolidatedData = await _kvGet('latest-consolidated', 'json') || {};
-    result.opportunities = await _kvGet('latest-opportunities', 'json');
-    result.trends = await _kvGet('latest-trends', 'json');
-    result.clusters = await _kvGet('latest-clusters', 'json');
-    result.aiResult = await _kvGet('latest-ai-result', 'json');
-    result.contentAudit = await _kvGet('latest-content-audit', 'json');
-    const rawRewrites = await _kvGet('latest-content-rewrites', 'json');
+    result.consolidatedData = await safeKvGet('latest-consolidated', 'json') || {};
+    result.opportunities = await safeKvGet('latest-opportunities', 'json');
+    result.trends = await safeKvGet('latest-trends', 'json');
+    result.clusters = await safeKvGet('latest-clusters', 'json');
+    result.aiResult = await safeKvGet('latest-ai-result', 'json');
+    result.contentAudit = await safeKvGet('latest-content-audit', 'json');
+    const rawRewrites = await safeKvGet('latest-content-rewrites', 'json');
     if (rawRewrites) {
       result.contentRewrites = {
         ...rawRewrites,
@@ -779,17 +791,33 @@ export async function loadLatestAnalyticsData(env, tenant = null) {
     }
 
     // Phase 17: Competitive intelligence data
-    result.intentAnalysis = await _kvGet('latest-intent-analysis', 'json');
-    result.serpAnalysis = await _kvGet('latest-serp-analysis', 'json');
-    result.indexingResults = await _kvGet('latest-indexing', 'json');
-    result.anomalyResults = await _kvGet('latest-anomalies', 'json');
-    result.predictions = await _kvGet('latest-predictions', 'json');
+    result.intentAnalysis = await safeKvGet('latest-intent-analysis', 'json');
+    result.serpAnalysis = await safeKvGet('latest-serp-analysis', 'json');
+    result.indexingResults = await safeKvGet('latest-indexing', 'json');
+    result.anomalyResults = await safeKvGet('latest-anomalies', 'json');
+    result.predictions = await safeKvGet('latest-predictions', 'json');
 
     // New intelligence modules: CWV, backlinks, content briefs
-    result.pageSpeed = await _kvGet('latest-pagespeed', 'json');
-    result.backlinks = await _kvGet('latest-backlinks', 'json');
-    result.backlinkTrends = await _kvGet('backlink-trends', 'json');
-    result.contentBriefs = await _kvGet('latest-content-briefs', 'json');
+    result.pageSpeed = await safeKvGet('latest-pagespeed', 'json');
+    result.backlinks = await safeKvGet('latest-backlinks', 'json');
+    result.backlinkTrends = await safeKvGet('backlink-trends', 'json');
+    result.contentBriefs = await safeKvGet('latest-content-briefs', 'json');
+
+    // Insights engine results (written by scheduled handler)
+    result.insightsEngine = await safeKvGet('latest-insights-engine', 'json');
+
+    // Ownership trendline rollups are stored in R2, keyed by tenant/site id.
+    if (tenant?.siteId && env.R2_ANALYTICS) {
+      try {
+        const { loadOwnershipRollupsFromR2 } = await import('../insights/answer-surface-trendline.mjs');
+        result.ownershipTrendline = await loadOwnershipRollupsFromR2(env.R2_ANALYTICS, {
+          tenantId: tenant.siteId,
+          siteId: tenant.siteId,
+        });
+      } catch (err) {
+        console.warn('[Analytics API] Ownership trendline load failed (non-critical):', err.message);
+      }
+    }
 
     // Weekly mission state (cross-device sync)
     try {
@@ -823,7 +851,7 @@ export async function loadLatestAnalyticsData(env, tenant = null) {
     const list = await _histList({ prefix: 'recommendations:', limit: 20 });
     for (const key of list.keys) {
       const batch = await _histGet(key.name, 'json');
-      if (batch) {result.recommendationBatches.push(batch);}
+      if (batch) { result.recommendationBatches.push(batch); }
     }
 
     // Load impact attribution data for the virtuous cycle
@@ -931,7 +959,7 @@ export async function handleAIRoutes(request, env, tenant = null) {
     if (method === 'POST' && path === '/api/ai/chat') {
       const raw = await safeJsonParse(request);
       const { data: body, error } = validateBody(raw, AIChatBody);
-      if (error) {return error;}
+      if (error) { return error; }
 
       // ── Determine analytics context source ──────────────────────
       // When called from Shopify app, the body contains `shopContext` with
@@ -1061,11 +1089,11 @@ export async function handleAIRoutes(request, env, tenant = null) {
 
       // Success only if both generation AND storage succeeded
       const success = Boolean(result) && rewrites.length > 0;
-      
+
       return jsonResp({
         success,
-        message: success 
-          ? 'Content rewrites generated successfully' 
+        message: success
+          ? 'Content rewrites generated successfully'
           : (result ? 'Generated but failed to store rewrites' : 'No content audit data or AI Engine unavailable'),
         rewrites,
         pagesProcessed: rewrites.length
@@ -1076,13 +1104,13 @@ export async function handleAIRoutes(request, env, tenant = null) {
     if (method === 'POST' && path === '/api/ai/approve-rewrite') {
       const raw = await safeJsonParse(request);
       const { data: body, error } = validateBody(raw, AIRewriteApproveBody);
-      if (error) {return error;}
+      if (error) { return error; }
       const { rewriteId } = body;
 
       try {
         // Get current rewrites from KV
         const current = await _kvGet('latest-content-rewrites', 'json') || { rewrites: [] };
-        
+
         // Find and update the rewrite
         const rewriteIndex = current.rewrites?.findIndex(r => r.id === rewriteId);
         if (rewriteIndex === -1) {
@@ -1098,7 +1126,7 @@ export async function handleAIRoutes(request, env, tenant = null) {
         // Create action item in Action tab
         const actions = await _kvGet('latest-actions', 'json') || { actions: [] };
         const rewrite = current.rewrites[rewriteIndex];
-        
+
         actions.actions.push({
           id: `action-${rewriteId}`,
           type: 'approved_rewrite',
@@ -1125,7 +1153,7 @@ export async function handleAIRoutes(request, env, tenant = null) {
     if (method === 'POST' && path === '/api/ai/reject-rewrite') {
       const raw = await safeJsonParse(request);
       const { data: body, error } = validateBody(raw, AIRewriteRejectBody);
-      if (error) {return error;}
+      if (error) { return error; }
       const { rewriteId, feedback } = body;
       if (!rewriteId) {
         return jsonResp({ success: false, error: 'rewriteId is required' }, 400);
@@ -1134,7 +1162,7 @@ export async function handleAIRoutes(request, env, tenant = null) {
       try {
         // Get current rewrites from KV
         const current = await _kvGet('latest-content-rewrites', 'json') || { rewrites: [] };
-        
+
         // Find and update the rewrite
         const rewriteIndex = current.rewrites?.findIndex(r => r.id === rewriteId);
         if (rewriteIndex === -1) {
@@ -1205,7 +1233,7 @@ export async function handleAIRoutes(request, env, tenant = null) {
 
       const raw = await safeJsonParse(request);
       const { data: body, error } = validateBody(raw, AISchemaBody);
-      if (error) {return error;}
+      if (error) { return error; }
       const { pages, schemaTypes, enhance } = body;
 
       const result = await aiEngine.generateSchema(pages, { schemaTypes, enhance });

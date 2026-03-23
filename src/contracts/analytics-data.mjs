@@ -302,6 +302,13 @@ export function defaultAnalyticsData() {
     weeklyMissionState: null,
     impactData: null,
 
+    // Insights & link analysis
+    insightsEngine: null,
+    linkProspects: null,
+    ownershipTrendline: null,
+    outboundStats: null,
+    shareMetadata: null,
+
     // UI context
     branding: defaultBranding(),
     tenantInfo: defaultTenantInfo(),

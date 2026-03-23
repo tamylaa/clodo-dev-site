@@ -206,6 +206,91 @@ export async function persistOwnershipTrendlineToR2(r2, consolidatedData, option
 }
 
 /**
+ * Load latest ownership trendline rollups from R2.
+ *
+ * Returns a normalized contract for cockpit consumption.
+ *
+ * @param {Object} r2
+ * @param {Object} options
+ * @param {string} options.tenantId
+ * @param {string} options.siteId
+ * @param {Date} [options.capturedAt]
+ * @returns {Promise<Object|null>}
+ */
+export async function loadOwnershipRollupsFromR2(r2, options) {
+    if (!r2) { return null; }
+
+    const capturedAt = options?.capturedAt || new Date();
+    const tenantId = options?.tenantId;
+    const siteId = options?.siteId;
+    if (!tenantId || !siteId) { return null; }
+
+    const keys = buildOwnershipKeys({ tenantId, siteId, querySetId: 'default' }, capturedAt);
+
+    const [daily, weekly, monthly, previousDaily] = await Promise.all([
+        _readJson(r2, keys.dailyRollup),
+        _readJson(r2, keys.weeklyRollup),
+        _readJson(r2, keys.monthlyRollup),
+        _readJson(r2, keys.previousDaily),
+    ]);
+
+    const normalizedDaily = normalizeOwnershipRollup(daily, previousDaily);
+    const normalizedWeekly = normalizeOwnershipRollup(weekly, null);
+    const normalizedMonthly = normalizeOwnershipRollup(monthly, null);
+
+    if (!normalizedDaily && !normalizedWeekly && !normalizedMonthly) {
+        return null;
+    }
+
+    return {
+        schemaVersion: 1,
+        tenantId,
+        siteId,
+        periods: keys.periods,
+        rollups: {
+            daily: normalizedDaily,
+            weekly: normalizedWeekly,
+            monthly: normalizedMonthly,
+        },
+        generatedAt: new Date().toISOString(),
+    };
+}
+
+/**
+ * Normalize rollup groups to include confidenceHint for UI rendering.
+ *
+ * @param {Object|null} rollup
+ * @param {Object|null} previousFallback
+ * @returns {Object|null}
+ */
+export function normalizeOwnershipRollup(rollup, previousFallback = null) {
+    if (!rollup || !rollup.groups) { return null; }
+
+    const groups = {};
+    for (const group of GROUPS) {
+        const g = rollup.groups[group] || {};
+        const prevShare = previousFallback?.groups?.[group]?.share;
+        const samples = Number(g.samples || 0);
+        const share = Number(g.share || 0);
+        const computedDelta = Number((share - Number(prevShare || 0)).toFixed(4));
+
+        groups[group] = {
+            share: Number(share.toFixed(4)),
+            delta: Number.isFinite(g.delta) ? Number(g.delta) : computedDelta,
+            samples,
+            confidenceHint: _confidenceHint(samples),
+        };
+    }
+
+    return {
+        period: rollup.period,
+        periodKey: rollup.periodKey,
+        groups,
+        generatedAt: rollup.generatedAt || null,
+    };
+}
+
+/**
  * Build deterministic R2 keys for snapshot and rollups.
  *
  * @param {Object} snapshot
@@ -293,6 +378,12 @@ function _prevMonth(date) {
     const y = d.getUTCFullYear();
     const m = String(d.getUTCMonth() + 1).padStart(2, '0');
     return `${y}-${m}`;
+}
+
+function _confidenceHint(samples) {
+    if (samples >= 80) { return 'high'; }
+    if (samples >= 25) { return 'medium'; }
+    return 'low';
 }
 
 function _isoWeekKey(date) {

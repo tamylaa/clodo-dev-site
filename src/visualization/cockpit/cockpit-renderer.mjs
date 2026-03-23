@@ -68,17 +68,17 @@ const METRIC_LABELS = {
  * (same format as `normalizePredictions` in api-routes.mjs).
  */
 function normalizeAIForecasts(raw, statisticalPredictions) {
-  if (!raw) {return null;}
+  if (!raw) { return null; }
 
   // Already has predictions array — return as-is
-  if (Array.isArray(raw.predictions) && raw.predictions.length) {return raw;}
+  if (Array.isArray(raw.predictions) && raw.predictions.length) { return raw; }
 
   // Try AI engine format: forecast.forecasts (object keyed by metric)
   const aiForecasts = raw.forecast?.forecasts;
   if (aiForecasts && typeof aiForecasts === 'object') {
     const predictions = [];
     for (const [metric, f] of Object.entries(aiForecasts)) {
-      if (!f || typeof f !== 'object') {continue;}
+      if (!f || typeof f !== 'object') { continue; }
       const isRatio = RATIO_METRICS.has(metric);
       const invert = LOWER_IS_BETTER.has(metric);
 
@@ -114,16 +114,16 @@ function normalizeAIForecasts(raw, statisticalPredictions) {
         reasoning: f.reasoning || `${f.trend || 'stable'} trend`
       });
     }
-    if (predictions.length) {return { ...raw, predictions };}
+    if (predictions.length) { return { ...raw, predictions }; }
   }
 
   // Fallback: statistical predictions (per-metric forecast arrays)
   if (statisticalPredictions && typeof statisticalPredictions === 'object' && !Array.isArray(statisticalPredictions)) {
     const predictions = [];
     for (const [metric, data] of Object.entries(statisticalPredictions)) {
-      if (!data || typeof data !== 'object') {continue;}
+      if (!data || typeof data !== 'object') { continue; }
       const forecast = data.forecast || [];
-      if (forecast.length === 0) {continue;}
+      if (forecast.length === 0) { continue; }
       const first = forecast[0];
       const last = forecast[forecast.length - 1];
       const isRatio = RATIO_METRICS.has(metric);
@@ -161,10 +161,60 @@ function normalizeAIForecasts(raw, statisticalPredictions) {
         reasoning: `${data.trendStrength || 'stable'} trend over analysis period`
       });
     }
-    if (predictions.length) {return { ...(raw || {}), predictions };}
+    if (predictions.length) { return { ...(raw || {}), predictions }; }
   }
 
   return raw;
+}
+
+/**
+ * Synthesize an AI Briefing from ranked insights + diagnosis when AI narrative fields
+ * (situation, theOneThing, etc.) aren't populated by the AI engine.
+ * This ensures the AI Briefing section always renders when insights exist.
+ */
+function _synthesizeBriefingFromInsights(ranked, diagnosis, allInsights, periodKPIs) {
+  if ((!ranked || ranked.length === 0) && (!allInsights || allInsights.length === 0)) {
+    return null;
+  }
+
+  const criticalCount = allInsights.filter(i => i.severity === 'critical').length;
+  const highCount = allInsights.filter(i => i.severity === 'high').length;
+
+  // Build situation from diagnosis or insight summary
+  let situation = '';
+  if (diagnosis?.headline) {
+    situation = diagnosis.headline;
+  } else if (periodKPIs) {
+    const clicksTrend = periodKPIs.clicksDelta > 0 ? 'up' : periodKPIs.clicksDelta < 0 ? 'down' : 'stable';
+    situation = `Your organic traffic is ${clicksTrend}. ${allInsights.length} opportunities identified across ${new Set(allInsights.map(i => i.type)).size} categories.`;
+  }
+
+  // The One Thing = top ranked priority's suggested action
+  let theOneThing = '';
+  if (ranked.length > 0) {
+    const top = ranked[0];
+    theOneThing = top.suggestedAction || top.description || top.title || '';
+  }
+
+  // Risks = critical/high severity insights
+  const risks = allInsights
+    .filter(i => i.severity === 'critical' || i.severity === 'high')
+    .slice(0, 3)
+    .map(i => i.title || i.description);
+
+  // Change since last (use diagnosis diff if available)
+  const changeSinceLast = diagnosis?.changeSummary || null;
+
+  if (!situation && !theOneThing) { return null; }
+
+  return {
+    situation,
+    theOneThing,
+    overallOutlook: situation,
+    risks: risks.length > 0 ? risks : null,
+    changeSinceLast,
+    synthesized: true,
+  };
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -201,6 +251,8 @@ export function computeCockpitData(analyticsData = {}) {
     shareMetadata = null,
     insightsEngine = null,
     linkProspects = null,
+    ownershipTrendline = null,
+    outboundStats = null,
     branding: topBranding = {},
     tenantInfo: topTenantInfo = {},
   } = analyticsData || {};
@@ -232,7 +284,7 @@ export function computeCockpitData(analyticsData = {}) {
   const recStatusMap = new Map();
   for (const batch of recommendationBatches) {
     for (const rec of (batch.recommendations || [])) {
-      if (rec.id) {recStatusMap.set(rec.id, rec);}
+      if (rec.id) { recStatusMap.set(rec.id, rec); }
     }
   }
 
@@ -341,7 +393,7 @@ export function computeCockpitData(analyticsData = {}) {
   const keywordTrends = { total: sparklines.length, improving, declining, stable };
 
   // ── AI Engine forecasts (from predictions or trend analysis) ────
-  const aiForecasts = normalizeAIForecasts(
+  let aiForecasts = normalizeAIForecasts(
     predictions?.aiForecasts || trends?.aiForecasts || null,
     predictions?.predictions
   );
@@ -369,6 +421,14 @@ export function computeCockpitData(analyticsData = {}) {
     consolidatedData
   });
   const diagnosis = diagnose(diagnosticSignals);
+
+  // ── Synthesize AI Briefing from insights + diagnosis when AI narrative isn't available ──
+  if (!aiForecasts?.situation && !aiForecasts?.theOneThing) {
+    const briefing = _synthesizeBriefingFromInsights(ranked, diagnosis, allInsights, periodKPIs);
+    if (briefing) {
+      aiForecasts = { ...(aiForecasts || {}), ...briefing };
+    }
+  }
 
   // ── Action event markers (for sparkline overlays) ───────────────
   const actionEvents = extractActionEvents(recommendationBatches);
@@ -481,6 +541,8 @@ export function computeCockpitData(analyticsData = {}) {
     sessionState,
     insightsEngine: insightsEngine || null,
     linkProspects: linkProspects || null,
+    ownershipTrendline: ownershipTrendline || null,
+    outboundStats: outboundStats || null,
     // Pass through appState if the caller attached it to analyticsData
     appState: analyticsData?.appState || null,
   };
@@ -559,32 +621,32 @@ export function streamRenderCockpit(analyticsData = {}, precomputed = null, opti
 function extractQuickWins(insights, recStatusMap) {
   const wins = [];
   const seenTasks = new Set(); // Track unique tasks to avoid duplicates
-  
+
   for (const insight of insights) {
     const status = recStatusMap.get(insight.id)?.status || 'generated';
-    if (status === 'completed' || status === 'dismissed') {continue;}
-    if (!insight.pageDetails?.length) {continue;}
+    if (status === 'completed' || status === 'dismissed') { continue; }
+    if (!insight.pageDetails?.length) { continue; }
 
     for (const pd of insight.pageDetails) {
       const time = pd.effortTime || '';
       const mins = parseInt(time) || 30;
-      
+
       // Only include tasks that can be completed in under 15 minutes
       if (mins <= 15 && pd.url) {
         const task = (pd.whatToDo?.[0] || pd.problem || insight.title).substring(0, 80);
-        
+
         // Filter out the non-qualifying quick wins based on the audit
         // Skip items that mention "1-2 hours" or "2-5 hours" in their description
         if (task.toLowerCase().includes('1-2 hours') || task.toLowerCase().includes('2-5 hours')) {
           continue;
         }
-        
+
         // Skip duplicate tasks
         if (seenTasks.has(task)) {
           continue;
         }
         seenTasks.add(task);
-        
+
         wins.push({
           insightId: insight.id,
           url: pd.url,
@@ -610,7 +672,7 @@ function extractActionEvents(batches) {
   for (const batch of (batches || [])) {
     for (const rec of (batch.recommendations || [])) {
       const date = rec.completedAt || rec.actionedAt || rec.actedAt;
-      if (!date) {continue;}
+      if (!date) { continue; }
       const keywords = rec.affectedKeywords || [];
       const pages = rec.affectedPages || [];
       if (keywords.length > 0 || pages.length > 0) {
@@ -633,11 +695,11 @@ function extractActionEvents(batches) {
  * scale the count proportionally. Falls back to null if insufficient data.
  */
 function _estimatePrevZeroClickCount(currentCount, weeklyAggregates) {
-  if (!weeklyAggregates || weeklyAggregates.length < 2) {return null;}
+  if (!weeklyAggregates || weeklyAggregates.length < 2) { return null; }
   const recent = weeklyAggregates[weeklyAggregates.length - 1];
   const prev = weeklyAggregates[weeklyAggregates.length - 2];
   // Use impression ratio to scale — more impressions with same CTR ≈ more zero-click opportunity
-  if (!recent || !prev || !recent.impressions) {return null;}
+  if (!recent || !prev || !recent.impressions) { return null; }
   const ratio = prev.impressions > 0 ? recent.impressions / prev.impressions : 1;
   const ctrChange = (recent.ctr || 0) - (prev.ctr || 0);
   // If CTR improved, estimate fewer zero-click keywords in previous period (more)
@@ -651,12 +713,12 @@ function _estimatePrevZeroClickCount(currentCount, weeklyAggregates) {
  * Returns the absolute difference (not percentage).
  */
 function _computePotentialDelta(periodKPIs) {
-  if (!periodKPIs || !periodKPIs.previous) {return null;}
+  if (!periodKPIs || !periodKPIs.previous) { return null; }
   const prev = periodKPIs.previous;
   const prevPotential = prev.ctr < 5 && prev.impressions > 0
     ? Math.round(prev.impressions * (0.05 - prev.ctr / 100))
     : 0;
   const curPotential = periodKPIs.potential || 0;
-  if (prevPotential === 0 && curPotential === 0) {return null;}
+  if (prevPotential === 0 && curPotential === 0) { return null; }
   return curPotential - prevPotential;
 }

@@ -334,6 +334,61 @@ describe('Pulse view integration with new data fields', () => {
     // Untapped potential card should show delta
     expect(html).toContain('18 more than last week')
   })
+
+  it('renders ownership trendline summary when rollups exist', () => {
+    const html = buildPulseView({
+      ...makePulseData(),
+      ownershipTrendline: {
+        periods: {
+          daily: '2026-02-14',
+          weekly: '2026-W07',
+          monthly: '2026-02',
+        },
+        rollups: {
+          daily: {
+            periodKey: '2026-02-14',
+            groups: {
+              geo: { share: 0.42, delta: 0.03, samples: 140, confidenceHint: 'high' },
+              aeo: { share: 0.36, delta: -0.01, samples: 120, confidenceHint: 'medium' },
+              aio: { share: 0.22, delta: 0.0, samples: 80, confidenceHint: 'medium' },
+            },
+          },
+          weekly: {
+            periodKey: '2026-W07',
+            groups: {
+              geo: { share: 0.41, delta: 0.02, samples: 600, confidenceHint: 'high' },
+            },
+          },
+          monthly: {
+            periodKey: '2026-02',
+            groups: {
+              geo: { share: 0.4, delta: 0.01, samples: 2200, confidenceHint: 'high' },
+            },
+          },
+        },
+      },
+    })
+
+    expect(html).toContain('Answer Surface Ownership')
+    expect(html).toContain('Daily share by GEO/AEO/AIO')
+    expect(html).toContain('GEO')
+    expect(html).toContain('42%')
+    expect(html).toContain('+3%')
+    expect(html).toContain('140 samples')
+    expect(html).toContain('Weekly rollup ready: 2026-W07')
+    expect(html).toContain('Monthly rollup ready: 2026-02')
+  })
+
+  it('renders ownership warmup state when rollups are missing', () => {
+    const html = buildPulseView({
+      ...makePulseData(),
+      ownershipTrendline: null,
+    })
+
+    expect(html).toContain('Answer Surface Ownership')
+    expect(html).toContain('Trendline not available yet')
+    expect(html).toContain('Daily ownership rollups are still warming up')
+  })
 })
 
 // ═══════════════════════════════════════════════════════════════

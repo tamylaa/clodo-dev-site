@@ -79,6 +79,10 @@ export function buildPulseView(d) {
     weeklyMissionState = null,
     // Session state (returning-user detection)
     sessionState = null,
+    // Outbound pipeline stats
+    outboundStats = null,
+    // Ownership trendline rollups (geo/aeo/aio)
+    ownershipTrendline = null,
   } = d;
 
   // Top 3 priorities for display
@@ -167,51 +171,51 @@ export function buildPulseView(d) {
     <h3 class="kpi-section-heading">${t('pulse.kpiSectionOrganic')} <span class="kpi-section-period">${timeContext?.label || t('pulse.kpiPeriodDefault')}</span></h3>
     <section class="kpi-strip" id="pulse-kpi-strip">
       ${renderKPICard({
-        label: t('pulse.kpiClicksFriendly'),
-        value: pk.clicks,
-        delta: pk.clicksDelta,
-        sparklineSVG: clicksSparkline,
-        milestoneText: clicksMilestone?.label || null,
-        context: generateTooltip('clicks', enrichedPK, siteProfile),
-        actionText: t('pulse.seeClickPages'),
-        actionOnClick: "switchViewWithContext('explore', 'traffic-trend', { highlightMetric: 'clicks' })"
-      })}
+    label: t('pulse.kpiClicksFriendly'),
+    value: pk.clicks,
+    delta: pk.clicksDelta,
+    sparklineSVG: clicksSparkline,
+    milestoneText: clicksMilestone?.label || null,
+    context: generateTooltip('clicks', enrichedPK, siteProfile),
+    actionText: t('pulse.seeClickPages'),
+    actionOnClick: "switchViewWithContext('explore', 'traffic-trend', { highlightMetric: 'clicks' })"
+  })}
       ${renderKPICard({
-        label: t('pulse.kpiImpressionsFriendly'),
-        value: pk.impressions?.toLocaleString() || '0',
-        delta: pk.impressionsDelta,
-        sparklineSVG: impressionsSparkline,
-        milestoneText: impressionsMilestone?.label || null,
-        context: generateTooltip('impressions', enrichedPK, siteProfile),
-        actionText: t('pulse.seeSearches'),
-        actionOnClick: "switchView('explore', 'traffic-trend')"
-      })}
+    label: t('pulse.kpiImpressionsFriendly'),
+    value: pk.impressions?.toLocaleString() || '0',
+    delta: pk.impressionsDelta,
+    sparklineSVG: impressionsSparkline,
+    milestoneText: impressionsMilestone?.label || null,
+    context: generateTooltip('impressions', enrichedPK, siteProfile),
+    actionText: t('pulse.seeSearches'),
+    actionOnClick: "switchView('explore', 'traffic-trend')"
+  })}
       ${renderUnconvertedRankingsCard({
-        zeroClickCount: page1ZeroClickCount,
-        zeroClickCountPrev: page1ZeroClickCountPrev,
-        ctr: pk.ctr || 0,
-        sparklineSVG: ctrSparkline,
-        milestoneText: ctrMilestone?.label || null
-      })}
+    zeroClickCount: page1ZeroClickCount,
+    zeroClickCountPrev: page1ZeroClickCountPrev,
+    ctr: pk.ctr || 0,
+    sparklineSVG: ctrSparkline,
+    milestoneText: ctrMilestone?.label || null
+  })}
       ${renderKPICard({
-        label: t('pulse.kpiPositionFriendly'),
-        value: pk.position ? pk.position.toFixed(1) : '—',
-        delta: pk.positionDelta,
-        modifier: 'lower-better',
-        sparklineSVG: positionSparkline,
-        milestoneText: positionMilestone?.label || null,
-        context: generateTooltip('position', enrichedPK, siteProfile),
-        actionText: t('pulse.seeTopRanked'),
-        actionOnClick: "switchView('explore', 'keyword-opportunity')"
-      })}
+    label: t('pulse.kpiPositionFriendly'),
+    value: pk.position ? pk.position.toFixed(1) : '—',
+    delta: pk.positionDelta,
+    modifier: 'lower-better',
+    sparklineSVG: positionSparkline,
+    milestoneText: positionMilestone?.label || null,
+    context: generateTooltip('position', enrichedPK, siteProfile),
+    actionText: t('pulse.seeTopRanked'),
+    actionOnClick: "switchView('explore', 'keyword-opportunity')"
+  })}
       ${renderSiteHealthCard(siteHealth, ranked)}
     </section>
     ${pk.potential > 0 ? renderUntappedPotentialCard({
-      potential: pk.potential,
-      potentialDelta: potentialDelta,
-      nearMissCount: nearMissCount,
-      sparklineSVG: potentialSparkline
-    }) : ''}
+    potential: pk.potential,
+    potentialDelta: potentialDelta,
+    nearMissCount: nearMissCount,
+    sparklineSVG: potentialSparkline
+  }) : ''}
   </div>
 
   ${siteStats.cfVisitors > 0 || siteStats.totalVisitors > 0 ? `
@@ -298,15 +302,15 @@ export function buildPulseView(d) {
       This Week's Mission
       <span class="help-text">${t('pulse.weeklyMissionHelp')}</span>
       ${(() => {
-        const streakData = computeStreak(
-          d.streakWeeks || [],
-          { freezeUsed: d.streakFreezeUsed || false }
-        );
-        return buildStreakCounter(streakData, {
-          completed: weekState.completed,
-          total: weeklyMissionTasks.length || 3,
-        });
-      })()}
+      const streakData = computeStreak(
+        d.streakWeeks || [],
+        { freezeUsed: d.streakFreezeUsed || false }
+      );
+      return buildStreakCounter(streakData, {
+        completed: weekState.completed,
+        total: weeklyMissionTasks.length || 3,
+      });
+    })()}
     </h2>
     ${ranked.length === 0 ? '<div class="empty-state-card"><span class="empty-icon">🎉</span><p>' + t('pulse.noGaps') + '</p></div>' : ''}
     
@@ -331,14 +335,14 @@ export function buildPulseView(d) {
     <!-- Weekly Mission Card (hidden initially, shown after loading) -->
     <div id="priority-cards-container" style="display: none;">
       ${weeklyMissionTasks.length > 0 ? renderWeeklyMissionCard({
-        task: weeklyMissionTasks[weekState.currentIndex] || weeklyMissionTasks[0],
-        weekIndex: weekState.currentIndex + 1,
-        weekTotal: weeklyMissionTasks.length,
-        weekCompleted: weekState.completed,
-        weekDone: weekState.completed >= weeklyMissionTasks.length,
-        totalImpactLow: weekState.totalImpactLow,
-        totalImpactHigh: weekState.totalImpactHigh
-      }) : (ranked.length > 0 ? renderPriorityCard(ranked[0], 0, true) : '')}
+      task: weeklyMissionTasks[weekState.currentIndex] || weeklyMissionTasks[0],
+      weekIndex: weekState.currentIndex + 1,
+      weekTotal: weeklyMissionTasks.length,
+      weekCompleted: weekState.completed,
+      weekDone: weekState.completed >= weeklyMissionTasks.length,
+      totalImpactLow: weekState.totalImpactLow,
+      totalImpactHigh: weekState.totalImpactHigh
+    }) : (ranked.length > 0 ? renderPriorityCard(ranked[0], 0, true) : '')}
     </div>
   </section>
 
@@ -394,6 +398,10 @@ export function buildPulseView(d) {
       <span class="layer2-label">${t('pulse.digDeeper')}</span>
     </div>
 
+    ${_buildOwnershipTrendlineSummary(ownershipTrendline)}
+
+    ${_buildOutboundSummary(outboundStats)}
+
     <!-- Layer 2 sections moved to other tabs -->
 
   </div><!-- end pulse-layer2 -->
@@ -413,6 +421,71 @@ ${pulseLayer1}
 // ─────────────────────────────────────────────────────────────
 // Helper Builder Functions
 // ─────────────────────────────────────────────────────────────
+
+function _buildOwnershipTrendlineSummary(ownershipTrendline) {
+  const daily = ownershipTrendline?.rollups?.daily;
+  const groups = daily?.groups;
+
+  if (!groups) {
+    return `<details class="explore-card">
+      <summary class="ec-summary"><span class="ec-icon">🏆</span><div class="ec-info"><span class="ec-title">Answer Surface Ownership</span><span class="ec-hook">Trendline not available yet</span></div><span class="ec-chevron">▸</span></summary>
+      <div class="ec-body"><p class="section-desc">Daily ownership rollups are still warming up. This card will show GEO/AEO/AIO share movement as soon as rollups are available.</p></div>
+    </details>`;
+  }
+
+  const order = ['geo', 'aeo', 'aio'];
+  const rows = order.map((key) => {
+    const g = groups[key] || { share: 0, delta: 0, samples: 0, confidenceHint: 'low' };
+    const sharePct = Math.round((g.share || 0) * 100);
+    const deltaPct = Math.round((g.delta || 0) * 100);
+    const deltaClass = deltaPct > 0 ? 'positive' : deltaPct < 0 ? 'negative' : 'neutral';
+    const deltaLabel = deltaPct > 0 ? `+${deltaPct}%` : `${deltaPct}%`;
+    const confidence = String(g.confidenceHint || 'low');
+
+    return `<div class="ob-stage ownership-stage">
+      <span class="ob-label">${key.toUpperCase()}</span>
+      <div class="ob-bar-track"><div class="ob-bar-fill" style="width:${Math.max(0, Math.min(100, sharePct))}%"></div></div>
+      <span class="ob-count">${sharePct}%</span>
+      <span class="kpi-delta ${deltaClass}">${deltaLabel}</span>
+      <span class="ip-badge">${g.samples || 0} samples · ${confidence}</span>
+    </div>`;
+  }).join('');
+
+  const periodKey = daily?.periodKey || ownershipTrendline?.periods?.daily || '';
+  const weekly = ownershipTrendline?.rollups?.weekly;
+  const monthly = ownershipTrendline?.rollups?.monthly;
+
+  return `<details class="explore-card">
+    <summary class="ec-summary"><span class="ec-icon">🏆</span><div class="ec-info"><span class="ec-title">Answer Surface Ownership</span><span class="ec-hook">Daily share by GEO/AEO/AIO · ${esc(periodKey)}</span></div><span class="ec-chevron">▸</span></summary>
+    <div class="ec-body">
+      <div class="ob-funnel">${rows}</div>
+      <p class="section-desc">Delta values compare the current period against the prior available baseline. Confidence is sample-based and directional.</p>
+      ${weekly?.groups ? `<p class="section-desc">Weekly rollup ready: ${esc(weekly.periodKey || '')}</p>` : ''}
+      ${monthly?.groups ? `<p class="section-desc">Monthly rollup ready: ${esc(monthly.periodKey || '')}</p>` : ''}
+    </div>
+  </details>`;
+}
+
+function _buildOutboundSummary(outboundStats) {
+  if (!outboundStats?.total) { return ''; }
+  const f = outboundStats.funnel || {};
+  const stages = [
+    { label: 'Discovered', count: f.discovered || 0 },
+    { label: 'Enriched', count: f.enriched || 0 },
+    { label: 'Qualified', count: f.qualified || 0 },
+    { label: 'Sent', count: f.sent || 0 },
+    { label: 'Engaged', count: f.engaged || 0 },
+    { label: 'Converted', count: f.converted || 0 },
+  ];
+  const bars = stages.map(s => {
+    const pct = outboundStats.total > 0 ? Math.round((s.count / outboundStats.total) * 100) : 0;
+    return `<div class="ob-stage"><span class="ob-label">${s.label}</span><div class="ob-bar-track"><div class="ob-bar-fill" style="width:${pct}%"></div></div><span class="ob-count">${s.count}</span></div>`;
+  }).join('');
+  return `<details class="explore-card">
+    <summary class="ec-summary"><span class="ec-icon">📤</span><div class="ec-info"><span class="ec-title">Outbound Pipeline</span><span class="ec-hook">${outboundStats.total} prospects · ${f.converted || 0} converted</span></div><span class="ec-chevron">▸</span></summary>
+    <div class="ec-body"><div class="ob-funnel">${bars}</div></div>
+  </details>`;
+}
 
 function buildWowStrip(wowDeltas) {
   // Only show metrics with meaningful changes (>5% threshold)
@@ -572,7 +645,7 @@ function buildQuickWins(quickWins) {
 // ═══════════════════════════════════════════════════════════════
 
 function buildImpactHero(impactData) {
-  if (!impactData) {return '';}
+  if (!impactData) { return ''; }
   if (impactData.recentWins?.length) {
     return `
     <section class="impact-hero">
@@ -664,7 +737,7 @@ function buildContentHealth(contentAudit, contentRewrites, contentIssueCount) {
  * @returns {string} HTML
  */
 function _buildImpactResultsBanner(sessionState) {
-  if (!sessionState?.isReturning) {return '';}
+  if (!sessionState?.isReturning) { return ''; }
 
   const tasksWithImpact = (sessionState.completedTasks || [])
     .filter(t => t.isPastWindow && t.impact && t.impact.direction === 'positive');
@@ -672,7 +745,7 @@ function _buildImpactResultsBanner(sessionState) {
   const tasksStillWaiting = (sessionState.completedTasks || [])
     .filter(t => !t.isPastWindow && t.daysSince != null);
 
-  if (tasksWithImpact.length === 0 && tasksStillWaiting.length === 0) {return '';}
+  if (tasksWithImpact.length === 0 && tasksStillWaiting.length === 0) { return ''; }
 
   let html = '<section class="impact-results-banner">';
 
@@ -691,9 +764,9 @@ function _buildImpactResultsBanner(sessionState) {
       const imp = task.impact;
       const metricLabel = imp.metric === 'clicks' ? 'clicks'
         : imp.metric === 'impressions' ? 'impressions'
-        : imp.metric === 'ctr' ? 'CTR'
-        : imp.metric === 'position' ? 'ranking'
-        : imp.metric;
+          : imp.metric === 'ctr' ? 'CTR'
+            : imp.metric === 'position' ? 'ranking'
+              : imp.metric;
 
       const fromStr = imp.metric === 'ctr'
         ? imp.fromValue.toFixed(1) + '%'
@@ -748,14 +821,14 @@ function _buildImpactResultsBanner(sessionState) {
  * @returns {Array} Up to 3 tasks
  */
 function _selectWeeklyTasks(ranked, maxHours = 4) {
-  if (!ranked || ranked.length === 0) {return [];}
+  if (!ranked || ranked.length === 0) { return []; }
 
   const candidates = ranked.filter(r => {
     // Exclude completed/dismissed
-    if (r.status === 'completed' || r.status === 'dismissed') {return false;}
+    if (r.status === 'completed' || r.status === 'dismissed') { return false; }
     // Exclude tasks with very long effort (multi-week or month)
     const time = String(r.effortTime || '').toLowerCase();
-    if (time.includes('month') || time.includes('week') || time.includes('ongoing')) {return false;}
+    if (time.includes('month') || time.includes('week') || time.includes('ongoing')) { return false; }
     return true;
   });
 
@@ -765,7 +838,7 @@ function _selectWeeklyTasks(ranked, maxHours = 4) {
   const budgetMinutes = maxHours * 60;
 
   for (const task of candidates) {
-    if (selected.length >= 3) {break;}
+    if (selected.length >= 3) { break; }
     const minutes = _parseMinutes(task.effortTime);
     if (totalMinutes + minutes <= budgetMinutes) {
       selected.push(task);
@@ -783,13 +856,13 @@ function _selectWeeklyTasks(ranked, maxHours = 4) {
 
 /** Parse effort time string to approximate minutes */
 function _parseMinutes(effortTime) {
-  if (!effortTime) {return 30;}
+  if (!effortTime) { return 30; }
   const str = String(effortTime).toLowerCase();
   const numMatch = str.match(/(\d+)/);
   const num = numMatch ? parseInt(numMatch[1]) : 30;
-  if (str.includes('hour')) {return num * 60;}
-  if (str.includes('min')) {return num;}
-  if (str.includes('day')) {return num * 480;}
+  if (str.includes('hour')) { return num * 60; }
+  if (str.includes('min')) { return num; }
+  if (str.includes('day')) { return num * 480; }
   return num;
 }
 
@@ -827,7 +900,7 @@ function _buildTrafficSourcesDetail(siteStats) {
   const status = siteStats.cfStatusCodes;
 
   // No enhanced data available — return empty
-  if (!ts && !bot && !refs) {return '';}
+  if (!ts && !bot && !refs) { return ''; }
 
   let html = `<details class="traffic-sources-detail">
     <summary class="traffic-sources-summary">
@@ -930,13 +1003,13 @@ function _buildTrafficSourcesDetail(siteStats) {
         <div class="ts-ref-header">Top Referrers</div>
         <div class="ts-ref-list">
           ${topRefs.map(r => {
-            const catIcon = r.category === 'ai' ? '🤖' : r.category === 'social' ? '📱' : r.category === 'search' ? '🔍' : r.category === 'dev' ? '💻' : '🔗';
-            return `<div class="ts-ref-item">
+        const catIcon = r.category === 'ai' ? '🤖' : r.category === 'social' ? '📱' : r.category === 'search' ? '🔍' : r.category === 'dev' ? '💻' : '🔗';
+        return `<div class="ts-ref-item">
               <span class="ts-ref-icon">${catIcon}</span>
               <span class="ts-ref-domain">${esc(r.referrer)}</span>
               <span class="ts-ref-count">${r.requests.toLocaleString()}</span>
             </div>`;
-          }).join('')}
+      }).join('')}
         </div>
       </div>`;
     }
@@ -1038,7 +1111,7 @@ function _buildMultiSourceComparison(pk, siteStats) {
   }
 
   // Only show comparison with 2+ sources
-  if (sources.length < 2) {return '';}
+  if (sources.length < 2) { return ''; }
 
   // Find the largest value for bar widths
   const maxVal = Math.max(...sources.map(s => s.value));
@@ -1097,7 +1170,7 @@ function _buildGapNarrative(sources, pk, siteStats) {
 
   // GSC vs highest non-GSC source
   const biggest = others.reduce((best, s) => s.value > best.value ? s : best, others[0]);
-  if (biggest.value <= gsc.value) {return '';} // organic dominates — no interesting gap
+  if (biggest.value <= gsc.value) { return ''; } // organic dominates — no interesting gap
 
   const ratio = (biggest.value / Math.max(gsc.value, 1)).toFixed(1);
   const gap = biggest.value - gsc.value;

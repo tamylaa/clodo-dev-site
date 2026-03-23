@@ -111,6 +111,13 @@ export function createAnalyticsData(raw = {}) {
     weeklyMissionState: r.weeklyMissionState ?? null,
     impactData: r.impactData ?? null,
 
+    // Insights & link analysis
+    insightsEngine: r.insightsEngine ?? null,
+    linkProspects: r.linkProspects ?? null,
+    ownershipTrendline: r.ownershipTrendline ?? null,
+    outboundStats: r.outboundStats ?? null,
+    shareMetadata: r.shareMetadata ?? null,
+
     // UI context
     branding: { ...defaultBranding(), ...(r.branding || {}) },
     tenantInfo: { ...defaultTenantInfo(), ...(r.tenantInfo || {}) },
@@ -257,8 +264,8 @@ function deriveSections(sources, enrichment, data, isAdmin, subscriptionTier = '
   // Helper: 'render' if condition, 'empty' if source available but no data, 'hidden' otherwise
   const gscSection = (hasData) => hasGSC ? (hasData ? 'render' : 'empty') : 'hidden';
   const enrichedSection = (moduleStatus, hasData) => {
-    if (moduleStatus === 'complete' && hasData) {return 'render';}
-    if (hasGSC) {return 'empty';} // source available, enrichment hasn't run
+    if (moduleStatus === 'complete' && hasData) { return 'render'; }
+    if (hasGSC) { return 'empty'; } // source available, enrichment hasn't run
     return 'hidden';
   };
   // Premium section: 'locked' for free tier, otherwise falls through to normal logic
