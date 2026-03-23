@@ -19,9 +19,9 @@ Purpose: close all partial items in Technical Integrity (Phase 2) and SERP Owner
 - [x] Update `SEO_CONCEPT_SHEET_63.md` Phase 2 status from partial to complete.
 
 ### B. Phase 3 Closure - SERP Ownership Depth
-- [ ] Define grouped answer-surface contract (`geo`, `aeo`, `aio`, `blended`).
-- [ ] Persist daily snapshots to R2 under tenant/date key hierarchy.
-- [ ] Build aggregation job for `7d` and `28d` ownership deltas and trend slope.
+- [x] Define grouped answer-surface contract (`geo`, `aeo`, `aio`, `blended`).
+- [x] Persist daily snapshots to R2 under tenant/date key hierarchy.
+- [x] Build aggregation job for `7d` and `28d` ownership deltas and trend slope.
 - [ ] Add trendline data to Explore/Pulse consumption contract.
 - [ ] Add detector insight for trend deterioration and positive momentum.
 - [ ] Add tests for snapshot schema validation and aggregation math.

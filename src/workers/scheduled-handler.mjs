@@ -379,16 +379,36 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
       const consolidatedData = await tenant.kvGet('latest-consolidated', 'json');
       if (consolidatedData && Object.keys(consolidatedData).length > 0) {
         const { runInsightsEngine } = await import('../insights/insights-engine.mjs');
+        const { createAiEngineClient } = await import('../ai/ai-engine-client.mjs');
         const contentAudit = await tenant.kvGet('latest-content-audit', 'json');
+        const indexingResults = await tenant.kvGet('latest-indexing', 'json');
+        const aiEngine = createAiEngineClient(tenant.env);
         const insightsResult = await runInsightsEngine(consolidatedData, {
           siteUrl: tenant.getSiteUrl(),
           contentAudit: contentAudit || undefined,
+          indexingResults: indexingResults || undefined,
           productName: tenant.brand?.productName || undefined,
+          aiEngine: aiEngine?.enabled ? aiEngine : undefined,
         });
         await tenant.kvPut('latest-insights-engine', JSON.stringify(insightsResult), {
           expirationTtl: TTL.CONSOLIDATED_DATA,
         });
         console.log(`[Scheduled:${tenant.siteId}] ✓ Insights engine: ${insightsResult.insights?.length || 0} insights detected`);
+
+        // Phase 3-B: persist grouped answer-surface ownership trendline snapshots/rollups.
+        try {
+          const { persistOwnershipTrendlineToR2 } = await import('../insights/answer-surface-trendline.mjs');
+          const trendline = await persistOwnershipTrendlineToR2(tenant.env.R2_ANALYTICS, consolidatedData, {
+            tenantId: tenant.siteId,
+            siteId: tenant.siteId,
+            querySetId: 'default',
+          });
+          if (trendline) {
+            console.log(`[Scheduled:${tenant.siteId}] ✓ Ownership trendline snapshot persisted (${trendline.keys.periods.daily})`);
+          }
+        } catch (trendErr) {
+          console.warn(`[Scheduled:${tenant.siteId}] Ownership trendline persistence failed (non-fatal):`, trendErr.message);
+        }
 
         // Emit insight.generated if new insights were found (non-blocking)
         if (insightsResult.insights?.length > 0) {
