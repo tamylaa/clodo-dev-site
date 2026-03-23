@@ -23,28 +23,37 @@
  */
 export function detectCannibalization(consolidatedData) {
   const qpm = consolidatedData?.queryPageMapping;
-  if (!qpm?.cannibalization?.length) {return [];}
+  if (!qpm?.cannibalization?.length) { return []; }
 
   /** @type {import('./insights-engine.mjs').InsightResult[]} */
   const insights = [];
 
   for (const item of qpm.cannibalization) {
     const { query, pages } = item;
-    if (!pages || pages.length < 2) {continue;}
+    if (!pages || pages.length < 2) { continue; }
 
     const pageCount = item.pageCount || pages.length;
     const totalImpressions = item.totalImpressions || pages.reduce((s, p) => s + (p.impressions || 0), 0);
 
     // Determine severity based on impressions + page count
     let severity = 'low';
-    if (totalImpressions > 500 && pageCount >= 3) {severity = 'critical';}
-    else if (totalImpressions > 500) {severity = 'high';}
-    else if (totalImpressions > 100) {severity = 'medium';}
+    if (totalImpressions > 500 && pageCount >= 3) { severity = 'critical'; }
+    else if (totalImpressions > 500) { severity = 'high'; }
+    else if (totalImpressions > 100) { severity = 'medium'; }
 
-    // Find the "winner" (highest CTR) and "losers"
-    const sorted = [...pages].sort((a, b) => (b.ctr || 0) - (a.ctr || 0));
-    const winner = sorted[0];
-    const losers = sorted.slice(1);
+    // Find the "winner" using composite score: clicks (40%) + CTR (30%) + position (30%)
+    // This prevents a low-traffic page with artificially high CTR from "winning"
+    const maxClicks = Math.max(...pages.map(p => p.clicks || 0), 1);
+    const maxCtr = Math.max(...pages.map(p => p.ctr || 0), 0.001);
+    const scored = pages.map(p => {
+      const clickScore = (p.clicks || 0) / maxClicks;
+      const ctrScore = (p.ctr || 0) / maxCtr;
+      const posScore = p.position > 0 ? Math.max(0, 1 - (p.position - 1) / 20) : 0;
+      return { ...p, _winnerScore: clickScore * 0.4 + ctrScore * 0.3 + posScore * 0.3 };
+    });
+    scored.sort((a, b) => b._winnerScore - a._winnerScore);
+    const winner = scored[0];
+    const losers = scored.slice(1);
 
     // Estimate click gain: if all impressions went to the winner's CTR
     const currentClicks = pages.reduce((s, p) => s + (p.clicks || 0), 0);

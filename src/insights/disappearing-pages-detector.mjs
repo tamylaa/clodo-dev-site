@@ -38,7 +38,7 @@ const MAX_INDIVIDUAL_PAGES = 10;
  * @returns {import('./insights-engine.mjs').InsightResult[]}
  */
 export function detectDisappearingPages(consolidatedData, options = {}) {
-    const pageDateSeries = consolidatedData?.pageDateSeries || [];
+    const pageDateSeries = consolidatedData?.gsc?.pageDateSeries || consolidatedData?.pageDateSeries || [];
     if (pageDateSeries.length === 0) { return []; }
 
     const indexingResults = options.indexingResults?.results || [];

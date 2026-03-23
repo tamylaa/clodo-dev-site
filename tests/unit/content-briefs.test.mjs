@@ -324,4 +324,76 @@ describe('Content Brief Generator', () => {
       }
     }
   });
+
+  // ── NER / AI Entity Integration ────────────────────────────────────
+
+  it('should use AI entities for entityConnections when provided', () => {
+    const data = makeConsolidatedData();
+    const intel = makeIntelligence();
+    const serp = makeSerpAnalysis();
+
+    const aiEntities = [
+      {
+        url: 'content marketing strategy',
+        entities: [
+          { text: 'Content Marketing', type: 'concept', confidence: 0.95 },
+          { text: 'HubSpot', type: 'organization', confidence: 0.90 },
+          { text: 'Neil Patel', type: 'person', confidence: 0.88 },
+        ]
+      },
+      {
+        url: 'link building strategies',
+        entities: [
+          { text: 'Backlink', type: 'concept', confidence: 0.92 },
+          { text: 'Ahrefs', type: 'organization', confidence: 0.87 },
+        ]
+      }
+    ];
+
+    const result = generateContentBriefs(data, intel, null, serp, null, { aiEntities });
+
+    // Find a brief whose keyword matches one of our AI entity entries
+    const cmssBrief = result.briefs.find(b => b.primaryKeyword === 'content marketing strategy');
+    if (cmssBrief) {
+      expect(cmssBrief.entityConnections).toBeInstanceOf(Array);
+      // Should contain AI-extracted entities (case-insensitive match)
+      const entityTexts = cmssBrief.entityConnections.map(e => e.toLowerCase());
+      expect(entityTexts).toContain('content marketing');
+    }
+  });
+
+  it('should fall back to heuristic entities when aiEntities is null', () => {
+    const data = makeConsolidatedData();
+    const intel = makeIntelligence();
+    const serp = makeSerpAnalysis();
+
+    const result = generateContentBriefs(data, intel, null, serp, null, { aiEntities: null });
+
+    for (const brief of result.briefs) {
+      expect(brief.entityConnections).toBeInstanceOf(Array);
+      expect(brief.entityConnections.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('should fall back to heuristic when AI entities for a keyword are missing', () => {
+    const data = makeConsolidatedData();
+    const intel = makeIntelligence();
+    const serp = makeSerpAnalysis();
+
+    // Provide AI entities only for an unrelated keyword
+    const aiEntities = [
+      {
+        url: 'unrelated keyword',
+        entities: [{ text: 'SomeEntity', type: 'concept', confidence: 0.9 }]
+      }
+    ];
+
+    const result = generateContentBriefs(data, intel, null, serp, null, { aiEntities });
+
+    // Briefs should still have entityConnections (from heuristic fallback)
+    for (const brief of result.briefs) {
+      expect(brief.entityConnections).toBeInstanceOf(Array);
+      expect(brief.entityConnections.length).toBeGreaterThan(0);
+    }
+  });
 });

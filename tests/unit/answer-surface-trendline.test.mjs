@@ -133,37 +133,43 @@ describe('answer-surface-trendline', () => {
     it('loads latest rollups from R2 and returns normalized contract', async () => {
         const get = vi.fn(async (key) => {
             if (key.includes('/rollups/daily/tenant-a/site-a/2026/03/23.json')) {
-                return { json: async () => ({
-                    period: 'daily',
-                    periodKey: '2026-03-23',
-                    groups: {
-                        geo: { share: 0.4, delta: 0.03, samples: 95 },
-                        aeo: { share: 0.35, delta: -0.01, samples: 70 },
-                        aio: { share: 0.15, delta: 0.02, samples: 22 },
-                    },
-                }) };
+                return {
+                    json: async () => ({
+                        period: 'daily',
+                        periodKey: '2026-03-23',
+                        groups: {
+                            geo: { share: 0.4, delta: 0.03, samples: 95 },
+                            aeo: { share: 0.35, delta: -0.01, samples: 70 },
+                            aio: { share: 0.15, delta: 0.02, samples: 22 },
+                        },
+                    })
+                };
             }
             if (key.includes('/rollups/weekly/tenant-a/site-a/2026-W13.json')) {
-                return { json: async () => ({
-                    period: 'weekly',
-                    periodKey: '2026-W13',
-                    groups: {
-                        geo: { share: 0.38, delta: 0.0, samples: 400 },
-                        aeo: { share: 0.33, delta: 0.0, samples: 320 },
-                        aio: { share: 0.14, delta: 0.0, samples: 110 },
-                    },
-                }) };
+                return {
+                    json: async () => ({
+                        period: 'weekly',
+                        periodKey: '2026-W13',
+                        groups: {
+                            geo: { share: 0.38, delta: 0.0, samples: 400 },
+                            aeo: { share: 0.33, delta: 0.0, samples: 320 },
+                            aio: { share: 0.14, delta: 0.0, samples: 110 },
+                        },
+                    })
+                };
             }
             if (key.includes('/rollups/monthly/tenant-a/site-a/2026-03.json')) {
-                return { json: async () => ({
-                    period: 'monthly',
-                    periodKey: '2026-03',
-                    groups: {
-                        geo: { share: 0.37, delta: 0.0, samples: 1200 },
-                        aeo: { share: 0.31, delta: 0.0, samples: 900 },
-                        aio: { share: 0.13, delta: 0.0, samples: 300 },
-                    },
-                }) };
+                return {
+                    json: async () => ({
+                        period: 'monthly',
+                        periodKey: '2026-03',
+                        groups: {
+                            geo: { share: 0.37, delta: 0.0, samples: 1200 },
+                            aeo: { share: 0.31, delta: 0.0, samples: 900 },
+                            aio: { share: 0.13, delta: 0.0, samples: 300 },
+                        },
+                    })
+                };
             }
             return null;
         });

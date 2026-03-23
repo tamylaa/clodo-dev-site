@@ -249,7 +249,7 @@ function buildClustersSection(data, max) {
 
 function buildTrendsSection(data, maxTrends, maxAlerts) {
   const tr = data.trendAnalysis;
-  if (!tr) {return { heading: 'Trend Analysis', content: '' };}
+  if (!tr) { return { heading: 'Trend Analysis', content: '' }; }
 
   const lines = [];
 
@@ -309,7 +309,7 @@ function buildDeviceGeoSection(data) {
   // Geo breakdown
   const geo = data.geoBreakdown;
   if (geo && Object.keys(geo).length) {
-    if (lines.length) {lines.push('');}
+    if (lines.length) { lines.push(''); }
     lines.push('Top countries:');
     const countries = Object.entries(geo)
       .sort((a, b) => (b[1].impressions || 0) - (a[1].impressions || 0))
@@ -403,6 +403,15 @@ function buildContentAuditSection(data) {
   }
 
   const lines = [`${audit.pages.length} pages crawled. Full SEO element analysis:`];
+  const lowConfidencePagesSummary = audit.summary?.lowConfidencePages || 0;
+  const avgConfidenceSummary = audit.summary?.avgExtractionConfidenceScore;
+  if (avgConfidenceSummary !== undefined) {
+    lines.push(`Extraction confidence (0-1): avg ${avgConfidenceSummary}${lowConfidencePagesSummary > 0 ? ` · low-confidence pages: ${lowConfidencePagesSummary}` : ''}`);
+    if (lowConfidencePagesSummary > 0) {
+      lines.push('⚠ Low-confidence pages may be JS-rendered. Treat missing H1/thin-content/internal-link findings on those pages as provisional.');
+    }
+    lines.push('');
+  }
   lines.push('');
 
   // Sort by those with most GSC impressions first (if we can match)
@@ -412,9 +421,10 @@ function buildContentAuditSection(data) {
   let pagesNoSchema = 0, pagesNoImages = 0, pagesMissingAlt = 0;
   let pagesThinContent = 0, pagesLowInternalLinks = 0, pagesMissingOG = 0;
   let pagesMissingCanonical = 0, pagesMissingH1 = 0, pagesMissingViewport = 0;
+  let pagesLowExtractionConfidence = 0;
 
   for (const page of pagesWithMetrics) {
-    if (!page.elements) {continue;}
+    if (!page.elements) { continue; }
     const el = page.elements;
     const pagePath = page.url?.replace(/^https?:\/\/[^/]+/, '') || page.url;
     const title = el.title || '(no title)';
@@ -428,24 +438,31 @@ function buildContentAuditSection(data) {
     const imageCount = el.images?.length || 0;
     const imagesWithAlt = el.images?.filter(img => img.alt && img.alt.trim()).length || 0;
     const imagesMissingAlt = imageCount - imagesWithAlt;
-    const internalLinks = el.internalLinks?.length || 0;
+    const internalLinks = typeof el.internalLinks === 'number'
+      ? el.internalLinks
+      : (el.internalLinks?.length || 0);
     const externalLinks = el.externalLinks?.length || 0;
     const hasOG = el.ogTags && Object.keys(el.ogTags).length >= 2;
     const hasTwitterCards = el.twitterCards && Object.keys(el.twitterCards).length >= 1;
     const hasCanonical = Boolean(el.canonical);
     const hasViewport = Boolean(el.viewport);
     const lang = el.language || '(not set)';
+    const extractionConfidence = el.extractionConfidence || page.extractionConfidence || 'unknown';
+    const extractionConfidenceScore = typeof el.extractionConfidenceScore === 'number'
+      ? el.extractionConfidenceScore
+      : page.extractionConfidenceScore;
 
     // Track site-wide issues
-    if (!hasSchema) {pagesNoSchema++;}
-    if (imageCount === 0) {pagesNoImages++;}
-    if (imagesMissingAlt > 0) {pagesMissingAlt++;}
-    if (wordCount < 300) {pagesThinContent++;}
-    if (internalLinks < 3) {pagesLowInternalLinks++;}
-    if (!hasOG) {pagesMissingOG++;}
-    if (!hasCanonical) {pagesMissingCanonical++;}
-    if (!el.h1s?.length) {pagesMissingH1++;}
-    if (!hasViewport) {pagesMissingViewport++;}
+    if (!hasSchema) { pagesNoSchema++; }
+    if (imageCount === 0) { pagesNoImages++; }
+    if (imagesMissingAlt > 0) { pagesMissingAlt++; }
+    if (wordCount < 300) { pagesThinContent++; }
+    if (internalLinks < 3) { pagesLowInternalLinks++; }
+    if (!hasOG) { pagesMissingOG++; }
+    if (!hasCanonical) { pagesMissingCanonical++; }
+    if (!el.h1s?.length) { pagesMissingH1++; }
+    if (!hasViewport) { pagesMissingViewport++; }
+    if (extractionConfidence === 'low') { pagesLowExtractionConfidence++; }
 
     lines.push(`• ${pagePath}`);
     lines.push(`  Title: "${title}" (${el.titleLength || title.length} chars)`);
@@ -454,6 +471,7 @@ function buildContentAuditSection(data) {
     lines.push(`  Words: ${wordCount} | Schema: ${hasSchema ? schemaTypes.join(', ') || 'yes (unknown type)' : 'NONE'}`);
     lines.push(`  Images: ${imageCount} (${imagesMissingAlt} missing alt text) | Internal links: ${internalLinks} | External links: ${externalLinks}`);
     lines.push(`  OG tags: ${hasOG ? 'yes' : 'MISSING'} | Twitter card: ${hasTwitterCards ? 'yes' : 'MISSING'} | Canonical: ${hasCanonical ? 'yes' : 'MISSING'} | Viewport: ${hasViewport ? 'yes' : 'MISSING'}`);
+    lines.push(`  Extraction confidence: ${extractionConfidence}${extractionConfidenceScore != null ? ` (${extractionConfidenceScore})` : ''}`);
 
     // Include all issues (not just critical)
     const issues = page.issues || [];
@@ -466,69 +484,28 @@ function buildContentAuditSection(data) {
   // Add site-wide issue summary
   const total = pagesWithMetrics.length;
   lines.push('── SITE-WIDE ISSUE SUMMARY ──');
-  if (pagesNoSchema > 0) {lines.push(`⚠ ${pagesNoSchema}/${total} pages have NO structured data/schema markup → missing rich snippet opportunities`);}
-  if (pagesNoImages > 0) {lines.push(`⚠ ${pagesNoImages}/${total} pages have ZERO images → poor engagement, missing image search traffic`);}
-  if (pagesMissingAlt > 0) {lines.push(`⚠ ${pagesMissingAlt}/${total} pages have images with MISSING alt text → accessibility + image SEO issue`);}
-  if (pagesThinContent > 0) {lines.push(`⚠ ${pagesThinContent}/${total} pages have THIN content (<300 words) → unlikely to rank well`);}
-  if (pagesLowInternalLinks > 0) {lines.push(`⚠ ${pagesLowInternalLinks}/${total} pages have <3 internal links → weak internal link structure`);}
-  if (pagesMissingOG > 0) {lines.push(`⚠ ${pagesMissingOG}/${total} pages are MISSING Open Graph tags → poor social sharing appearance`);}
-  if (pagesMissingCanonical > 0) {lines.push(`⚠ ${pagesMissingCanonical}/${total} pages are MISSING canonical tags → duplicate content risk`);}
-  if (pagesMissingH1 > 0) {lines.push(`⚠ ${pagesMissingH1}/${total} pages are MISSING H1 tags → critical heading structure issue`);}
-  if (pagesMissingViewport > 0) {lines.push(`⚠ ${pagesMissingViewport}/${total} pages are MISSING viewport meta → mobile rendering issues`);}
+  if (pagesNoSchema > 0) { lines.push(`⚠ ${pagesNoSchema}/${total} pages have NO structured data/schema markup → missing rich snippet opportunities`); }
+  if (pagesNoImages > 0) { lines.push(`⚠ ${pagesNoImages}/${total} pages have ZERO images → poor engagement, missing image search traffic`); }
+  if (pagesMissingAlt > 0) { lines.push(`⚠ ${pagesMissingAlt}/${total} pages have images with MISSING alt text → accessibility + image SEO issue`); }
+  if (pagesThinContent > 0) { lines.push(`⚠ ${pagesThinContent}/${total} pages have THIN content (<300 words) → unlikely to rank well`); }
+  if (pagesLowInternalLinks > 0) { lines.push(`⚠ ${pagesLowInternalLinks}/${total} pages have <3 internal links → weak internal link structure`); }
+  if (pagesMissingOG > 0) { lines.push(`⚠ ${pagesMissingOG}/${total} pages are MISSING Open Graph tags → poor social sharing appearance`); }
+  if (pagesMissingCanonical > 0) { lines.push(`⚠ ${pagesMissingCanonical}/${total} pages are MISSING canonical tags → duplicate content risk`); }
+  if (pagesMissingH1 > 0) { lines.push(`⚠ ${pagesMissingH1}/${total} pages are MISSING H1 tags → critical heading structure issue`); }
+  if (pagesMissingViewport > 0) { lines.push(`⚠ ${pagesMissingViewport}/${total} pages are MISSING viewport meta → mobile rendering issues`); }
+  if (pagesLowExtractionConfidence > 0) { lines.push(`⚠ ${pagesLowExtractionConfidence}/${total} pages have LOW extraction confidence → content-depth and heading issues may be provisional`); }
 
   return { heading: 'Content Audit — Full Page-Level SEO Analysis', content: lines.join('\n') };
 }
 
+import { buildHistoricalEffectivenessSection, buildAdaptiveSystemRules } from '../feedback/learning-context.mjs';
+
 function buildHistoricalSection(data, maxCategories) {
-  const memory = data.historicalEffectiveness;
-  if (!memory || !memory.totalRecommendationsAnalyzed) {
-    return { heading: 'Historical Effectiveness', content: '' };
-  }
-
-  const lines = [];
-  lines.push(`Based on ${memory.totalRecommendationsAnalyzed} past recommendations:`);
-  if (memory.actionabilityScore != null) {
-    lines.push(`• Action rate: ${memory.actionabilityScore}% of recommendations were acted upon`);
-  }
-  if (memory.overallSuccessRate != null) {
-    lines.push(`• Success rate: ${memory.overallSuccessRate}% showed positive impact`);
-  }
-
-  const ranked = memory.rankedCategories || [];
-  if (ranked.length) {
-    lines.push('');
-    lines.push('Category effectiveness:');
-    for (const cat of ranked.slice(0, maxCategories)) {
-      const posStr = cat.avgPositionGain ? `, avg +${cat.avgPositionGain} positions` : '';
-      lines.push(`• ${cat.category.replace(/_/g, ' ')}: ${cat.successRate}% success (n=${cat.sampleSize})${posStr}`);
-    }
-  }
-
-  if (memory.topInsight) {
-    lines.push('');
-    lines.push(`KEY: ${memory.topInsight}`);
-  }
-
-  return { heading: 'Historical Effectiveness (Learning from Past Outcomes)', content: lines.join('\n') };
+  return buildHistoricalEffectivenessSection(data.historicalEffectiveness, { maxCategories });
 }
 
 function buildAdaptiveRules(data) {
-  const memory = data.historicalEffectiveness;
-  if (!memory?.rankedCategories?.length) {return '';}
-
-  const rules = [];
-  const best = memory.rankedCategories[0];
-  if (best && best.successRate >= 60) {
-    rules.push(`LEARNING: "${best.category.replace(/_/g, ' ')}" recommendations have ${best.successRate}% success rate — prioritize when evidence supports it.`);
-  }
-  const worst = memory.rankedCategories[memory.rankedCategories.length - 1];
-  if (worst && worst.successRate < 30 && worst.sampleSize >= 3) {
-    rules.push(`CAUTION: "${worst.category.replace(/_/g, ' ')}" has only ${worst.successRate}% success — only recommend with very strong evidence.`);
-  }
-  if (memory.actionabilityScore != null && memory.actionabilityScore < 40) {
-    rules.push('Past action rate was low — be more specific and prefer quick wins under 1 hour.');
-  }
-  return rules.length ? '\n\n' + rules.join('\n') : '';
+  return buildAdaptiveSystemRules(data.historicalEffectiveness);
 }
 
 // ── Phase 17: Keyword Intent Section ────────────────────────────────────
@@ -611,7 +588,7 @@ function buildSearchAppearancesSection(data) {
 
 function buildSERPCompetitiveSection(data) {
   const serp = data.serpCompetition;
-  if (!serp) {return { heading: 'Competitive SERP Intelligence', content: '' };}
+  if (!serp) { return { heading: 'Competitive SERP Intelligence', content: '' }; }
 
   const lines = [];
   lines.push(`Analysis mode: ${serp.mode}`);
@@ -631,7 +608,7 @@ function buildSERPCompetitiveSection(data) {
     lines.push(`⚠ CONTENT GAPS (${serp.contentGaps.length} keywords where competitors outrank you):`);
     for (const gap of serp.contentGaps.slice(0, 8)) {
       lines.push(`• "${gap.query}" — ${gap.explanation}`);
-      if (gap.recommendation) {lines.push(`  → ${gap.recommendation}`);}
+      if (gap.recommendation) { lines.push(`  → ${gap.recommendation}`); }
     }
   }
 
@@ -677,7 +654,7 @@ function buildIndexingSection(data) {
   lines.push(`${idx.inspected} URLs inspected:`);
   lines.push(`• Indexed: ${idx.summary?.indexed || 0}`);
   lines.push(`• Not indexed: ${idx.summary?.notIndexed || 0}`);
-  if (idx.summary?.crawled) {lines.push(`• Crawled (not yet indexed): ${idx.summary.crawled}`);}
+  if (idx.summary?.crawled) { lines.push(`• Crawled (not yet indexed): ${idx.summary.crawled}`); }
 
   // Indexing issues
   if (idx.issues?.length > 0) {
@@ -807,10 +784,10 @@ function buildPageSpeedSection(data) {
     const cwv = page.cwv || {};
 
     const parts = [`Score: ${score}/100`];
-    if (cwv.lcp?.value !== undefined) {parts.push(`LCP: ${safe(cwv.lcp.value / 1000, 2)}s [${cwv.lcp.rating || '?'}]`);}
-    if (cwv.inp?.value !== undefined) {parts.push(`INP: ${safe(cwv.inp.value, 0)}ms [${cwv.inp.rating || '?'}]`);}
-    if (cwv.cls?.value !== undefined) {parts.push(`CLS: ${safe(cwv.cls.value, 3)} [${cwv.cls.rating || '?'}]`);}
-    if (cwv.fcp?.value !== undefined) {parts.push(`FCP: ${safe(cwv.fcp.value / 1000, 2)}s`);}
+    if (cwv.lcp?.value !== undefined) { parts.push(`LCP: ${safe(cwv.lcp.value / 1000, 2)}s [${cwv.lcp.rating || '?'}]`); }
+    if (cwv.inp?.value !== undefined) { parts.push(`INP: ${safe(cwv.inp.value, 0)}ms [${cwv.inp.rating || '?'}]`); }
+    if (cwv.cls?.value !== undefined) { parts.push(`CLS: ${safe(cwv.cls.value, 3)} [${cwv.cls.rating || '?'}]`); }
+    if (cwv.fcp?.value !== undefined) { parts.push(`FCP: ${safe(cwv.fcp.value / 1000, 2)}s`); }
 
     lines.push(`• ${path} — ${parts.join(', ')}`);
   }
@@ -863,10 +840,10 @@ function buildBacklinkSection(data) {
     const m = bl.metrics;
     lines.push('');
     lines.push('Backlink metrics:');
-    if (m.totalBacklinks !== undefined) {lines.push(`• Total backlinks: ${fmt(m.totalBacklinks)}`);}
-    if (m.referringDomains !== undefined) {lines.push(`• Referring domains: ${fmt(m.referringDomains)}`);}
-    if (m.domainRating !== undefined) {lines.push(`• Domain rating: ${safe(m.domainRating, 0)}`);}
-    if (m.domainAuthority !== undefined) {lines.push(`• Domain authority: ${safe(m.domainAuthority, 0)}`);}
+    if (m.totalBacklinks !== undefined) { lines.push(`• Total backlinks: ${fmt(m.totalBacklinks)}`); }
+    if (m.referringDomains !== undefined) { lines.push(`• Referring domains: ${fmt(m.referringDomains)}`); }
+    if (m.domainRating !== undefined) { lines.push(`• Domain rating: ${safe(m.domainRating, 0)}`); }
+    if (m.domainAuthority !== undefined) { lines.push(`• Domain authority: ${safe(m.domainAuthority, 0)}`); }
   }
 
   // Page-level bottlenecks
@@ -920,11 +897,11 @@ function buildContentBriefSection(data) {
     const displayTitle = (brief.titles && brief.titles[0]) || brief.title || brief.primaryKeyword || 'Untitled';
     lines.push(`■ "${displayTitle}"`);
     const intentType = brief.intent?.type || brief.searchIntent || 'informational';
-    if (brief.primaryKeyword) {lines.push(`  Primary keyword: "${brief.primaryKeyword}" (${intentType} intent)`);}
-    if (brief.trafficPotential) {lines.push(`  Estimated traffic: ${fmt(brief.trafficPotential)}/mo`);}
-    if (brief.estimatedTraffic) {lines.push(`  Estimated traffic: ${fmt(brief.estimatedTraffic)}/mo`);}
+    if (brief.primaryKeyword) { lines.push(`  Primary keyword: "${brief.primaryKeyword}" (${intentType} intent)`); }
+    if (brief.trafficPotential) { lines.push(`  Estimated traffic: ${fmt(brief.trafficPotential)}/mo`); }
+    if (brief.estimatedTraffic) { lines.push(`  Estimated traffic: ${fmt(brief.estimatedTraffic)}/mo`); }
     const wordCount = typeof brief.wordCountTarget === 'object' ? brief.wordCountTarget?.target : (brief.wordCountTarget || brief.recommendedWordCount);
-    if (wordCount) {lines.push(`  Recommended length: ${fmt(wordCount)} words`);}
+    if (wordCount) { lines.push(`  Recommended length: ${fmt(wordCount)} words`); }
     if (brief.outline?.length) {
       lines.push('  Suggested outline:');
       for (const h2 of brief.outline.slice(0, 5)) {
@@ -937,7 +914,7 @@ function buildContentBriefSection(data) {
     const links = brief.internalLinks || brief.internalLinkTargets || [];
     if (links.length) {
       const linkTargets = links.slice(0, 3).map(l => typeof l === 'string' ? l : l.target || l.page || '').filter(Boolean);
-      if (linkTargets.length) {lines.push(`  Internal link to: ${linkTargets.join(', ')}`);}
+      if (linkTargets.length) { lines.push(`  Internal link to: ${linkTargets.join(', ')}`); }
     }
     const schema = brief.schemaType || brief.schemaRecommendation;
     if (schema) {
@@ -950,9 +927,9 @@ function buildContentBriefSection(data) {
     lines.push('');
     lines.push('Brief sources:');
     const src = summary.topicSources;
-    if (src.contentGaps) {lines.push(`• Content gaps: ${src.contentGaps}`);}
-    if (src.clusterGaps) {lines.push(`• Cluster/pillar gaps: ${src.clusterGaps}`);}
-    if (src.strikingDistance) {lines.push(`• Striking-distance opportunities: ${src.strikingDistance}`);}
+    if (src.contentGaps) { lines.push(`• Content gaps: ${src.contentGaps}`); }
+    if (src.clusterGaps) { lines.push(`• Cluster/pillar gaps: ${src.clusterGaps}`); }
+    if (src.strikingDistance) { lines.push(`• Striking-distance opportunities: ${src.strikingDistance}`); }
   }
 
   return { heading: 'Content Brief Opportunities', content: lines.join('\n') };
@@ -961,21 +938,21 @@ function buildContentBriefSection(data) {
 // ── Formatting helpers ─────────────────────────────────────────────────
 
 function fmt(n) {
-  if (n === undefined || n === null) {return '0';}
-  if (n >= 1_000_000) {return (n / 1_000_000).toFixed(1) + 'M';}
-  if (n >= 1_000) {return (n / 1_000).toFixed(1) + 'K';}
+  if (n === undefined || n === null) { return '0'; }
+  if (n >= 1_000_000) { return (n / 1_000_000).toFixed(1) + 'M'; }
+  if (n >= 1_000) { return (n / 1_000).toFixed(1) + 'K'; }
   return String(Math.round(n));
 }
 
 function pct(v) {
-  if (v === undefined || v === null) {return '0%';}
+  if (v === undefined || v === null) { return '0%'; }
   // If the value looks like a ratio (< 1), convert to percentage
-  if (Math.abs(v) < 1) {return (v * 100).toFixed(1) + '%';}
+  if (Math.abs(v) < 1) { return (v * 100).toFixed(1) + '%'; }
   return v.toFixed(1) + '%';
 }
 
 /** Safe toFixed — returns fallback string if value is undefined/null/NaN */
 function safe(v, decimals = 1, fallback = '?') {
-  if (v === undefined || v === null || isNaN(v)) {return fallback;}
+  if (v === undefined || v === null || isNaN(v)) { return fallback; }
   return Number(v).toFixed(decimals);
 }

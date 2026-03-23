@@ -50,16 +50,35 @@ const MIN_PAGES_SCANNED = 5;
  */
 export function detectThinContentClusters(consolidatedData, options = {}) {
   const contentAudit = options.contentAudit;
-  if (!contentAudit?.pages?.length) {return [];}
+  if (!contentAudit?.pages?.length) { return []; }
 
   const scannedPages = contentAudit.pages.filter(p => p.elements && !p.error);
-  if (scannedPages.length < MIN_PAGES_SCANNED) {return [];}
+  const eligiblePages = scannedPages.filter(_isConfidenceEligible);
+  const excludedLowConfidence = scannedPages.length - eligiblePages.length;
+  if (eligiblePages.length < MIN_PAGES_SCANNED) {
+    if (excludedLowConfidence > 0) {
+      return [{
+        type: 'thin-content',
+        severity: 'info',
+        title: 'Thin-content scan deferred due to low crawl confidence',
+        description: `${excludedLowConfidence} page${excludedLowConfidence !== 1 ? 's were' : ' was'} excluded because content extraction confidence is low. Thin-content findings are suppressed until crawl quality improves.`,
+        data: {
+          scannedPages: scannedPages.length,
+          eligiblePages: eligiblePages.length,
+          excludedLowConfidence,
+        },
+        suggestedAction: 'Re-run content crawl with improved rendering coverage. Then rerun thin-content analysis.',
+        projectedImpact: 0,
+      }];
+    }
+    return [];
+  }
 
   // ── 1. Collect thin pages with their URL patterns ─────────────────
   const thinPages = [];
-  for (const page of scannedPages) {
+  for (const page of eligiblePages) {
     const wordCount = page.elements?.wordCount || 0;
-    if (wordCount >= THIN_WORD_THRESHOLD) {continue;}
+    if (wordCount >= THIN_WORD_THRESHOLD) { continue; }
 
     thinPages.push({
       url: page.url,
@@ -69,13 +88,13 @@ export function detectThinContentClusters(consolidatedData, options = {}) {
     });
   }
 
-  if (thinPages.length === 0) {return [];}
+  if (thinPages.length === 0) { return []; }
 
   // ── 2. Group by URL pattern ───────────────────────────────────────
   const clusters = new Map();
   for (const page of thinPages) {
-    if (!page.pattern) {continue;}
-    if (!clusters.has(page.pattern)) {clusters.set(page.pattern, []);}
+    if (!page.pattern) { continue; }
+    if (!clusters.has(page.pattern)) { clusters.set(page.pattern, []); }
     clusters.get(page.pattern).push(page);
   }
 
@@ -94,7 +113,7 @@ export function detectThinContentClusters(consolidatedData, options = {}) {
   const qualifiedClusters = [];
 
   for (const [pattern, pages] of clusters) {
-    if (pages.length < MIN_CLUSTER_SIZE) {continue;}
+    if (pages.length < MIN_CLUSTER_SIZE) { continue; }
 
     // Enrich with GSC data
     let totalImpressions = 0;
@@ -128,7 +147,7 @@ export function detectThinContentClusters(consolidatedData, options = {}) {
   if (qualifiedClusters.length === 0) {
     // No clusters, but still many thin pages = ungrouped thin content
     if (thinPages.length >= 5) {
-      insights.push(_buildUngroupedThinInsight(thinPages, scannedPages.length));
+      insights.push(_buildUngroupedThinInsight(thinPages, eligiblePages.length, excludedLowConfidence));
     }
     return insights;
   }
@@ -144,7 +163,7 @@ export function detectThinContentClusters(consolidatedData, options = {}) {
     // High impressions + low CTR on thin pages = Google is testing and rejecting them
     const severity = hasImpressions && lowCtr ? 'high'
       : cluster.count >= 10 ? 'high'
-      : 'medium';
+        : 'medium';
 
     const gscContext = hasImpressions
       ? ` These pages have ${cluster.totalImpressions.toLocaleString()} impressions but only ${cluster.totalClicks} clicks (${(cluster.ctr * 100).toFixed(1)}% CTR) — Google is showing them but users aren't clicking.`
@@ -179,16 +198,17 @@ export function detectThinContentClusters(consolidatedData, options = {}) {
   // Summary insight if multiple clusters found
   if (qualifiedClusters.length >= 2) {
     const totalPages = qualifiedClusters.reduce((s, c) => s + c.count, 0);
-    const sitePct = Math.round((totalPages / scannedPages.length) * 100);
+    const sitePct = Math.round((totalPages / eligiblePages.length) * 100);
 
     insights.unshift({
       type: 'thin-content',
       severity: sitePct >= 30 ? 'critical' : 'high',
       title: `${totalPages} thin pages across ${qualifiedClusters.length} URL patterns — site quality at risk`,
-      description: `${sitePct}% of your scanned pages (${totalPages}/${scannedPages.length}) have fewer than ${THIN_WORD_THRESHOLD} words and follow templated URL patterns. Google's Helpful Content system evaluates site-wide quality — a high proportion of thin pages suppresses rankings for ALL your content, not just the thin pages.`,
+      description: `${sitePct}% of high-confidence scanned pages (${totalPages}/${eligiblePages.length}) have fewer than ${THIN_WORD_THRESHOLD} words and follow templated URL patterns. Google's Helpful Content system evaluates site-wide quality — a high proportion of thin pages suppresses rankings for ALL your content, not just the thin pages.`,
       data: {
         totalThinPages: totalPages,
-        scannedPages: scannedPages.length,
+        scannedPages: eligiblePages.length,
+        excludedLowConfidence,
         sitePct,
         clusterCount: qualifiedClusters.length,
         clusters: qualifiedClusters.slice(0, 5).map(c => ({
@@ -219,8 +239,8 @@ function _extractUrlPattern(url) {
   try {
     const pathname = new URL(url).pathname;
     const segments = pathname.split('/').filter(Boolean);
-    if (segments.length === 0) {return null;}
-    if (segments.length > MAX_PATTERN_DEPTH + 2) {return null;} // Too deep, probably unique
+    if (segments.length === 0) { return null; }
+    if (segments.length > MAX_PATTERN_DEPTH + 2) { return null; } // Too deep, probably unique
 
     // Common dynamic segment patterns
     const datePattern = /^\d{4}$/;
@@ -250,7 +270,7 @@ function _extractUrlPattern(url) {
     }
 
     // Need at least one static segment to form a meaningful pattern
-    if (!hasStatic) {return null;}
+    if (!hasStatic) { return null; }
 
     return '/' + patternParts.join('/');
   } catch {
@@ -264,7 +284,7 @@ function _extractUrlPattern(url) {
  * @param {number} scannedCount
  * @returns {import('./insights-engine.mjs').InsightResult}
  */
-function _buildUngroupedThinInsight(thinPages, scannedCount) {
+function _buildUngroupedThinInsight(thinPages, scannedCount, excludedLowConfidence = 0) {
   const pct = Math.round((thinPages.length / scannedCount) * 100);
   return {
     type: 'thin-content',
@@ -274,6 +294,7 @@ function _buildUngroupedThinInsight(thinPages, scannedCount) {
     data: {
       totalThinPages: thinPages.length,
       scannedPages: scannedCount,
+      excludedLowConfidence,
       sitePct: pct,
       pages: thinPages.slice(0, 5).map(p => ({
         url: p.url,
@@ -284,6 +305,17 @@ function _buildUngroupedThinInsight(thinPages, scannedCount) {
     suggestedAction: `Review each thin page: either expand with substantive content (target 800+ words) or consolidate/redirect pages that don't serve a clear user need.`,
     projectedImpact: Math.round(thinPages.length * 2),
   };
+}
+
+/**
+ * Use medium/high extraction confidence only; missing confidence defaults to eligible
+ * for backward compatibility with older cached audit payloads.
+ * @param {Object} page
+ * @returns {boolean}
+ */
+function _isConfidenceEligible(page) {
+  const confidence = page?.extractionConfidence || page?.elements?.extractionConfidence;
+  return !confidence || confidence === 'high' || confidence === 'medium';
 }
 
 // Export helpers for testing

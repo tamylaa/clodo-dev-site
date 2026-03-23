@@ -70,7 +70,7 @@ export class AnalyticsOrchestrator {
    * Tenant-scoped KV get. Uses tenant prefix if available, else raw env.
    */
   async _kvGet(key, type) {
-    if (this._tenant) {return this._tenant.kvGet(key, type);}
+    if (this._tenant) { return this._tenant.kvGet(key, type); }
     return this.env.KV_ANALYTICS.get(key, type);
   }
 
@@ -78,7 +78,7 @@ export class AnalyticsOrchestrator {
    * Tenant-scoped KV put. Uses tenant prefix if available, else raw env.
    */
   async _kvPut(key, value, options) {
-    if (this._tenant) {return this._tenant.kvPut(key, value, options);}
+    if (this._tenant) { return this._tenant.kvPut(key, value, options); }
     return this.env.KV_ANALYTICS.put(key, value, options);
   }
 
@@ -86,7 +86,7 @@ export class AnalyticsOrchestrator {
    * Tenant-scoped KV_HISTORY get.
    */
   async _historyGet(key, type) {
-    if (this._tenant) {return this._tenant.historyGet(key, type);}
+    if (this._tenant) { return this._tenant.historyGet(key, type); }
     return this.env.KV_HISTORY.get(key, type);
   }
 
@@ -94,7 +94,7 @@ export class AnalyticsOrchestrator {
    * Tenant-scoped KV_HISTORY put.
    */
   async _historyPut(key, value, options) {
-    if (this._tenant) {return this._tenant.historyPut(key, value, options);}
+    if (this._tenant) { return this._tenant.historyPut(key, value, options); }
     return this.env.KV_HISTORY.put(key, value, options);
   }
 
@@ -102,7 +102,7 @@ export class AnalyticsOrchestrator {
    * Tenant-scoped KV_HISTORY list.
    */
   async _historyList(options) {
-    if (this._tenant) {return this._tenant.historyList(options);}
+    if (this._tenant) { return this._tenant.historyList(options); }
     return this.env.KV_HISTORY.list(options);
   }
 
@@ -125,8 +125,8 @@ export class AnalyticsOrchestrator {
     };
   }
 
-   /* Get AI Engine client (lazy-loaded)
-   */
+  /* Get AI Engine client (lazy-loaded)
+  */
   async getAiEngineClient() {
     if (this.aiEngine === null) {
       const { createAiEngineClient } = await import('./ai-engine-client.mjs');
@@ -163,7 +163,16 @@ export class AnalyticsOrchestrator {
       // Map runner result to legacy flat format for backward compatibility.
       // Existing call sites (scheduled-handler, admin-routes, dashboard-actions)
       // expect result.extract, result.consolidate, result.intelligence, etc.
-      return this._mapWorkflowResult(workflowResult);
+      const mapped = this._mapWorkflowResult(workflowResult);
+
+      // ── Structured pipeline summary ────────────────────────────────
+      const failedSteps = workflowResult.steps.filter(s => s.status === 'error');
+      if (failedSteps.length > 0) {
+        console.warn(`[Orchestrator] ${workflowName} completed with ${failedSteps.length} failed steps in ${workflowResult.totalDurationMs}ms`,
+          JSON.stringify(failedSteps.map(s => ({ id: s.id, error: s.error, ms: s.durationMs }))));
+      }
+
+      return mapped;
     } catch (error) {
       console.error(`Workflow execution failed: ${workflowName}`, error);
       throw error;
@@ -637,7 +646,7 @@ export class AnalyticsOrchestrator {
       if (extras.anomalies) {
         stores.push(this._kvPut('latest-anomalies', JSON.stringify(extras.anomalies), ttl));
       }
-      if (stores.length > 0) {await Promise.allSettled(stores);}
+      if (stores.length > 0) { await Promise.allSettled(stores); }
     } catch (error) {
       console.warn('[Orchestrator] Phase 17 data storage failed:', error.message);
     }
@@ -654,13 +663,13 @@ export class AnalyticsOrchestrator {
       let previousData = null;
       try {
         previousData = await this._kvGet('previous-consolidated', 'json');
-      } catch { /* first run â€” no previous data */ }
+      } catch { /* first run - no previous data */ }
 
       const result = detectAnomalies(consolidatedData, previousData);
 
       // Enhance anomalies with AI-powered root-cause analysis
       if (result.anomalies.length > 0) {
-        console.log(`[Orchestrator] âš  ${result.stats.total} anomalies detected (${result.stats.critical} critical, ${result.stats.warning} warning)`);
+        console.log(`[Orchestrator] WARNING ${result.stats.total} anomalies detected (${result.stats.critical} critical, ${result.stats.warning} warning)`);
 
         // Try AI Engine for enhanced diagnosis
         const aiEngine = await this.getAiEngineClient();
@@ -774,7 +783,7 @@ export class AnalyticsOrchestrator {
       const batches = [];
       for (const key of list.keys) {
         const batch = await this._historyGet(key.name, 'json');
-        if (batch) {batches.push(batch);}
+        if (batch) { batches.push(batch); }
       }
       return batches;
     } catch (error) {
@@ -910,10 +919,10 @@ export class AnalyticsOrchestrator {
       const confidence = classification.confidence || classification.score || 0.8;
 
       // Count distribution
-      if (intent.toLowerCase().includes('transactional')) {result.distribution.transactional++;}
-      else if (intent.toLowerCase().includes('commercial')) {result.distribution.commercial++;}
-      else if (intent.toLowerCase().includes('navigational')) {result.distribution.navigational++;}
-      else {result.distribution.informational++;}
+      if (intent.toLowerCase().includes('transactional')) { result.distribution.transactional++; }
+      else if (intent.toLowerCase().includes('commercial')) { result.distribution.commercial++; }
+      else if (intent.toLowerCase().includes('navigational')) { result.distribution.navigational++; }
+      else { result.distribution.informational++; }
 
       result.classifications.push({
         query: consolidatedData.queries?.[index]?.query || classification.query,

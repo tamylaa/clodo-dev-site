@@ -43,7 +43,7 @@ export function generateContentBriefs(
   contentAudit = null,
   options = {}
 ) {
-  const { maxBriefs = 10, siteUrl = '' } = options;
+  const { maxBriefs = 10, siteUrl = '', aiEntities = null } = options;
 
   const gsc = consolidatedData?.gsc || {};
   const queries = gsc.queries || [];
@@ -66,7 +66,7 @@ export function generateContentBriefs(
   // Source 1: Content gaps — keywords with impressions but no/weak content
   for (const gap of contentGaps) {
     const query = gap.query || gap.keyword;
-    if (!query) {continue;}
+    if (!query) { continue; }
     const metrics = queryMetricsMap.get(query) || gap;
     candidates.push({
       source: 'content-gap',
@@ -84,7 +84,7 @@ export function generateContentBriefs(
   // Source 2: Keyword clusters without a clear pillar page
   for (const cluster of clusters) {
     const clusterQueries = cluster.queries || [];
-    if (clusterQueries.length < 2) {continue;}
+    if (clusterQueries.length < 2) { continue; }
 
     // Check if there's already a strong page for this cluster
     const topQuery = clusterQueries[0]?.query || cluster.theme || '';
@@ -92,7 +92,7 @@ export function generateContentBriefs(
       const mapping = queryPageMap.find(m => m.query === q.query);
       return mapping && mapping.position <= 5;
     });
-    if (hasStrongPage) {continue;} // Already ranking well
+    if (hasStrongPage) { continue; } // Already ranking well
 
     const totalImpressions = clusterQueries.reduce((s, q) => s + (q.impressions || 0), 0);
     const relatedQueries = clusterQueries.slice(1, 8).map(q => q.query);
@@ -115,11 +115,11 @@ export function generateContentBriefs(
 
   // Source 3: High-impression striking-distance keywords that could be upgraded with dedicated content
   for (const opp of opportunities) {
-    if (opp.tier !== 'striking_distance' && opp.tier !== 'almost_page_one') {continue;}
-    if (opp.impressions < 100) {continue;}
+    if (opp.tier !== 'striking_distance' && opp.tier !== 'almost_page_one') { continue; }
+    if (opp.impressions < 100) { continue; }
 
     // Skip if already covered
-    if (candidates.some(c => c.primaryKeyword === opp.query)) {continue;}
+    if (candidates.some(c => c.primaryKeyword === opp.query)) { continue; }
 
     candidates.push({
       source: 'opportunity',
@@ -146,13 +146,17 @@ export function generateContentBriefs(
   // ── Generate briefs for top candidates ────────────────────────────
   // Build per-keyword SERP data lookup for real competitor info
   const serpCompetitors = serpAnalysis?.competitorAnalysis || serpAnalysis?.competitors || {};
-  
+
+  // Build keyword → AI entities lookup from pre-fetched NER results
+  const aiEntityMap = buildAiEntityMap(aiEntities);
+
   const briefs = scored
     .slice(0, maxBriefs)
     .map((candidate, index) => {
       const kwSerpData = serpCompetitors[candidate.primaryKeyword] || null;
+      const kwEntities = aiEntityMap.get(candidate.primaryKeyword.toLowerCase()) || null;
       return buildBrief(
-        candidate, index + 1, queryPageMap, queries, existingContentMap, siteUrl, kwSerpData
+        candidate, index + 1, queryPageMap, queries, existingContentMap, siteUrl, kwSerpData, kwEntities
       );
     });
 
@@ -169,6 +173,25 @@ export function generateContentBriefs(
   };
 
   return { briefs, summary };
+}
+
+// ─── AI Entity Lookup ───────────────────────────────────────────────────────
+
+/**
+ * Build a keyword→entities map from pre-fetched NER results.
+ * Each NER result entry has `{ url, entities }` where `url` is the keyword text
+ * that was submitted as a pseudo-page to the NER endpoint.
+ */
+function buildAiEntityMap(aiEntities) {
+  const map = new Map();
+  if (!Array.isArray(aiEntities)) { return map; }
+  for (const entry of aiEntities) {
+    const key = (entry.url || '').toLowerCase();
+    if (key && Array.isArray(entry.entities)) {
+      map.set(key, entry.entities);
+    }
+  }
+  return map;
 }
 
 // ─── Scoring ────────────────────────────────────────────────────────────────
@@ -193,27 +216,27 @@ function scoreBriefCandidate(candidate, intentMap) {
   }
 
   // Cluster bonus (more keywords = more topical coverage)
-  if (candidate.relatedQueries?.length > 3) {score *= 1.3;}
+  if (candidate.relatedQueries?.length > 3) { score *= 1.3; }
 
   // Already have some ranking = easier to improve
-  if (candidate.position > 0 && candidate.position <= 20) {score *= 1.2;}
+  if (candidate.position > 0 && candidate.position <= 20) { score *= 1.2; }
 
   // Cannibalization penalty (harder to tackle)
-  if (candidate.cannibalized) {score *= 0.8;}
+  if (candidate.cannibalized) { score *= 0.8; }
 
   return Math.round(score);
 }
 
 // ─── Brief Builder ──────────────────────────────────────────────────────────
 
-function buildBrief(candidate, rank, queryPageMap, allQueries, existingContentMap, siteUrl, serpData) {
+function buildBrief(candidate, rank, queryPageMap, allQueries, existingContentMap, siteUrl, serpData, aiEntities) {
   const { primaryKeyword, relatedQueries, impressions, clicks, position, intent, existingPage } = candidate;
 
   // Find related keywords from queries that share pages with the primary keyword
   const enhancedRelated = findRelatedKeywords(primaryKeyword, relatedQueries, queryPageMap, allQueries);
 
   // Generate the new brief structure (passes queryPageMap + serpData for real data)
-  const brief = generateNewBriefStructure(primaryKeyword, enhancedRelated, impressions, position, intent, existingContentMap, siteUrl, queryPageMap, serpData);
+  const brief = generateNewBriefStructure(primaryKeyword, enhancedRelated, impressions, position, intent, existingContentMap, siteUrl, queryPageMap, serpData, aiEntities);
 
   // Estimate traffic potential
   const trafficPotential = estimateTrafficPotential(impressions, position);
@@ -261,7 +284,7 @@ function buildBrief(candidate, rank, queryPageMap, allQueries, existingContentMa
 
 // ─── New Brief Structure Generation ────────────────────────────────────────
 
-function generateNewBriefStructure(primaryKeyword, relatedKeywords, impressions, position, intent, existingContentMap, siteUrl, queryPageMap, serpData) {
+function generateNewBriefStructure(primaryKeyword, relatedKeywords, impressions, position, intent, existingContentMap, siteUrl, queryPageMap, serpData, aiEntities) {
   const intentType = intent?.intent?.toLowerCase() || 'informational';
 
   // Generate competitor analysis (uses real SERP data when available, falls back to queryPageMap)
@@ -273,8 +296,8 @@ function generateNewBriefStructure(primaryKeyword, relatedKeywords, impressions,
   // Generate specific structure (keyword-aware, not generic templates)
   const recommendedStructure = generateSpecificStructure(primaryKeyword, intentType, relatedKeywords);
 
-  // Generate entity connections (using related keywords for richer entities)
-  const entityConnections = generateEntityConnections(primaryKeyword, intentType, relatedKeywords);
+  // Generate entity connections (using AI NER entities when available, falls back to heuristic)
+  const entityConnections = generateEntityConnections(primaryKeyword, intentType, relatedKeywords, aiEntities);
 
   // Generate internal linking opportunities (uses real page data)
   const internalLinkingOpportunities = generateInternalLinking(primaryKeyword, relatedKeywords, queryPageMap, existingContentMap, siteUrl);
@@ -494,7 +517,24 @@ function generateSpecificStructure(keyword, intentType, relatedKeywords) {
   return intentStructures[intentType] || intentStructures.informational;
 }
 
-function generateEntityConnections(keyword, intentType, relatedKeywords) {
+function generateEntityConnections(keyword, intentType, relatedKeywords, aiEntities) {
+  // ── Use AI NER entities when available ────────────────────────────
+  if (aiEntities?.length) {
+    const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+    const seen = new Set();
+    const result = [];
+    for (const entity of aiEntities) {
+      const text = (entity.text || '').trim();
+      const key = text.toLowerCase();
+      if (!text || seen.has(key)) { continue; }
+      seen.add(key);
+      result.push(cap(text));
+    }
+    if (result.length > 0) { return result.slice(0, 6); }
+    // Fall through to heuristic if AI returned empty after dedup
+  }
+
+  // ── Heuristic fallback ────────────────────────────────────────────
   const kw = keyword.toLowerCase();
   const stopWords = new Set(['what', 'how', 'when', 'where', 'which', 'best', 'this', 'that', 'with', 'from', 'your', 'does', 'about', 'like', 'good', 'need', 'make', 'work', 'more', 'most', 'just', 'very', 'also', 'than', 'them', 'then', 'into', 'over', 'only']);
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -508,7 +548,7 @@ function generateEntityConnections(keyword, intentType, relatedKeywords) {
   }
   // Also keep individual significant words
   for (const w of kwWords) {
-    if (w.length > 4) {keyEntities.push(cap(w));}
+    if (w.length > 4) { keyEntities.push(cap(w)); }
   }
 
   // Mine related keywords for entity phrases not in the primary keyword
@@ -551,7 +591,7 @@ function generateEntityConnections(keyword, intentType, relatedKeywords) {
 function generateInternalLinking(primaryKeyword, relatedKeywords, queryPageMap, existingContentMap, siteUrl) {
   // Use the real internal link finder that checks actual site pages
   const result = findInternalLinkOpportunities(primaryKeyword, relatedKeywords || [], queryPageMap || [], existingContentMap, siteUrl);
-  
+
   const links = [];
   for (const link of (result.linkFrom || [])) {
     links.push(`${link.path} — link FROM this page (anchor: "${link.anchorText}")`);
@@ -559,11 +599,11 @@ function generateInternalLinking(primaryKeyword, relatedKeywords, queryPageMap, 
   for (const link of (result.linkTo || [])) {
     links.push(`${link.path} — link TO this page (${link.reason || 'related content'})`);
   }
-  
+
   if (links.length === 0) {
     links.push('No existing pages found to link from/to. Consider creating hub content to establish topical clusters.');
   }
-  
+
   return links;
 }
 
@@ -732,7 +772,7 @@ function findInternalLinkOpportunities(keyword, relatedKeywords, queryPageMap, e
   for (const kw of allKeywords) {
     const mappings = queryPageMap.filter(m => m.query === kw || m.query?.includes(kw));
     for (const mapping of mappings) {
-      if (linkedFrom.has(mapping.page)) {continue;}
+      if (linkedFrom.has(mapping.page)) { continue; }
       linkedFrom.add(mapping.page);
 
       links.from.push({
@@ -750,7 +790,7 @@ function findInternalLinkOpportunities(keyword, relatedKeywords, queryPageMap, e
 
   // Find pages to link TO from the new article (high-authority related pages)
   for (const [url, content] of existingContentMap.entries()) {
-    if (linkedFrom.has(url)) {continue;}
+    if (linkedFrom.has(url)) { continue; }
 
     // Check if this page covers a related topic
     const title = (content.title || '').toLowerCase();
@@ -843,9 +883,9 @@ function estimateTrafficPotential(impressions, currentPosition) {
 
 function getEstimatedCTR(position) {
   const curve = [0.316, 0.241, 0.186, 0.108, 0.078, 0.063, 0.051, 0.041, 0.032, 0.031];
-  if (position <= 0) {return 0;}
-  if (position <= 10) {return curve[Math.round(position) - 1] || 0.03;}
-  if (position <= 20) {return 0.021;}
+  if (position <= 0) { return 0; }
+  if (position <= 10) { return curve[Math.round(position) - 1] || 0.03; }
+  if (position <= 20) { return 0.021; }
   return 0.005;
 }
 
@@ -854,14 +894,14 @@ function getEstimatedCTR(position) {
 function buildIntentMap(intents) {
   const map = new Map();
   for (const item of intents) {
-    if (item.query) {map.set(item.query, item);}
+    if (item.query) { map.set(item.query, item); }
   }
   return map;
 }
 
 function buildContentMap(contentAudit) {
   const map = new Map();
-  if (!contentAudit?.pages) {return map;}
+  if (!contentAudit?.pages) { return map; }
   for (const page of contentAudit.pages) {
     if (page.url) {
       map.set(page.url, {
@@ -878,7 +918,7 @@ function buildContentMap(contentAudit) {
 function buildQueryMetricsMap(queries) {
   const map = new Map();
   for (const q of queries) {
-    if (q.query) {map.set(q.query, q);}
+    if (q.query) { map.set(q.query, q); }
   }
   return map;
 }
@@ -901,7 +941,7 @@ function findRelatedKeywords(primary, existing, queryPageMap, allQueries) {
   // Find queries with shared words
   const primaryWords = new Set(primary.toLowerCase().split(/\s+/));
   for (const q of allQueries) {
-    if (q.query === primary) {continue;}
+    if (q.query === primary) { continue; }
     const words = q.query.toLowerCase().split(/\s+/);
     const overlap = words.filter(w => primaryWords.has(w) && w.length > 3).length;
     if (overlap > 0 && q.impressions > 10) {
@@ -915,6 +955,6 @@ function findRelatedKeywords(primary, existing, queryPageMap, allQueries) {
 }
 
 function capitalize(str) {
-  if (!str) {return '';}
+  if (!str) { return ''; }
   return str.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 }

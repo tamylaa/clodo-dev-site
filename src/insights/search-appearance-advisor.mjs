@@ -60,6 +60,7 @@ const CONTENT_PATTERNS = {
 export function detectSearchAppearanceOpportunities(consolidatedData, options = {}) {
   /** @type {import('./insights-engine.mjs').InsightResult[]} */
   const insights = [];
+  const queries = consolidatedData?.gsc?.queries || consolidatedData?.queries || [];
 
   // ── 1. Analyze current search appearances ────────────────────────
   const searchAppearances = consolidatedData?.searchAppearances || [];
@@ -72,7 +73,16 @@ export function detectSearchAppearanceOpportunities(consolidatedData, options = 
 
   for (const page of auditPages) {
     const opps = new Set();
-    const content = (page.title || '') + ' ' + (page.metaDescription || '') + ' ' + (page.headings || []).join(' ');
+    const el = page.elements || page;
+    const title = el.title || page.title || '';
+    const metaDescription = el.metaDescription || page.metaDescription || '';
+    const headings = [
+      ...(el.h1s || []),
+      ...(el.h2s || []),
+      ...(el.h3s || []),
+      ...(page.headings || []),
+    ];
+    const content = `${title} ${metaDescription} ${headings.join(' ')}`;
 
     // Check for FAQ pattern
     if (CONTENT_PATTERNS.FAQ.patterns.some(p => p.test(content))) {
@@ -84,7 +94,7 @@ export function detectSearchAppearanceOpportunities(consolidatedData, options = 
     }
     // Check for Product pattern
     if (CONTENT_PATTERNS.PRODUCT.patterns.some(p => p.test(content)) ||
-        CONTENT_PATTERNS.PRODUCT.urlPatterns?.some(p => p.test(page.url || ''))) {
+      CONTENT_PATTERNS.PRODUCT.urlPatterns?.some(p => p.test(page.url || ''))) {
       opps.add('PRODUCT');
     }
 
@@ -96,7 +106,7 @@ export function detectSearchAppearanceOpportunities(consolidatedData, options = 
   // ── 3. Build insights for missing rich result types ──────────────
 
   // Check for globally missing types
-  const allQueriesWithFAQIntent = (consolidatedData?.queries || []).filter(q =>
+  const allQueriesWithFAQIntent = queries.filter(q =>
     /^(what|how|why|when|where|can|does|is|should|will)\s/i.test(q.query)
   );
   const questionImpressions = allQueriesWithFAQIntent.reduce((s, q) => s + (q.impressions || 0), 0);
@@ -129,7 +139,7 @@ export function detectSearchAppearanceOpportunities(consolidatedData, options = 
   }
 
   // Check for HowTo opportunities
-  const howToQueries = (consolidatedData?.queries || []).filter(q =>
+  const howToQueries = queries.filter(q =>
     /^how (to|do|can|should)/i.test(q.query)
   );
   const howToImpressions = howToQueries.reduce((s, q) => s + (q.impressions || 0), 0);
@@ -162,7 +172,7 @@ export function detectSearchAppearanceOpportunities(consolidatedData, options = 
     const typeBreakdown = {};
     for (const sa of searchAppearances) {
       const type = sa.searchAppearance || 'UNKNOWN';
-      if (!typeBreakdown[type]) {typeBreakdown[type] = { impressions: 0, clicks: 0 };}
+      if (!typeBreakdown[type]) { typeBreakdown[type] = { impressions: 0, clicks: 0 }; }
       typeBreakdown[type].impressions += sa.impressions || 0;
       typeBreakdown[type].clicks += sa.clicks || 0;
     }

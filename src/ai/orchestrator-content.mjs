@@ -11,9 +11,9 @@ import { TTL } from '../config/ttl.mjs';
 
 /** Extract a plain string from an AI field that may be a nested object */
 function _rwStr(v) {
-  if (v == null) {return '';}
-  if (typeof v === 'string') {return v;}
-  if (typeof v === 'object') {return v.suggested || v.rewrite || v.new || v.text || v.value || v.content || '';}
+  if (v == null) { return ''; }
+  if (typeof v === 'string') { return v; }
+  if (typeof v === 'object') { return v.suggested || v.rewrite || v.new || v.text || v.value || v.content || ''; }
   return String(v);
 }
 
@@ -80,21 +80,21 @@ export async function runContentRewrites(ctx, consolidatedData) {
       // AI Engine should return rewrites in same order as pages sent
       const normalizedRewrites = Array.isArray(rawRewrites)
         ? rawRewrites.map((rw, idx) => {
-            const originalPage = pages[idx]; // Get page by same index
+          const originalPage = pages[idx]; // Get page by same index
 
-            return {
-              ...rw,
-              // ALWAYS use original page title/description (most reliable)
-              originalTitle: (originalPage?.title) || _rwStr(rw.originalTitle) || _rwStr(rw.currentTitle) || '',
-              currentTitle: (originalPage?.title) || _rwStr(rw.currentTitle) || _rwStr(rw.originalTitle) || '',
-              originalDescription: (originalPage?.description) || _rwStr(rw.originalDescription) || _rwStr(rw.currentDescription) || '',
-              currentDescription: (originalPage?.description) || _rwStr(rw.currentDescription) || _rwStr(rw.originalDescription) || '',
-              title: _rwStr(rw.title) || _rwStr(rw.suggested) || _rwStr(rw.rewrite),
-              description: _rwStr(rw.description) || _rwStr(rw.suggestedDescription) || _rwStr(rw.suggestedMeta) || '',
-              reasoning: _rwStr(rw.reasoning) || _rwStr(rw.reason) || '',
-              url: rw.url || (originalPage?.url) || ''
-            };
-          })
+          return {
+            ...rw,
+            // ALWAYS use original page title/description (most reliable)
+            originalTitle: (originalPage?.title) || _rwStr(rw.originalTitle) || _rwStr(rw.currentTitle) || '',
+            currentTitle: (originalPage?.title) || _rwStr(rw.currentTitle) || _rwStr(rw.originalTitle) || '',
+            originalDescription: (originalPage?.description) || _rwStr(rw.originalDescription) || _rwStr(rw.currentDescription) || '',
+            currentDescription: (originalPage?.description) || _rwStr(rw.currentDescription) || _rwStr(rw.originalDescription) || '',
+            title: _rwStr(rw.title) || _rwStr(rw.suggested) || _rwStr(rw.rewrite),
+            description: _rwStr(rw.description) || _rwStr(rw.suggestedDescription) || _rwStr(rw.suggestedMeta) || '',
+            reasoning: _rwStr(rw.reasoning) || _rwStr(rw.reason) || '',
+            url: rw.url || (originalPage?.url) || ''
+          };
+        })
         : [];
 
       // Store pages reference for fallback
@@ -264,14 +264,14 @@ export async function runBacklinkAnalysis(ctx, consolidatedData) {
                   userId: ctx.tenant?.siteId || 'platform',
                   domains: changes.gained.slice(0, 10),
                   count: changes.gained.length,
-                }).catch(() => {}); /* silent */
+                }).catch(() => { }); /* silent */
               }
               if (changes.lost.length > 0) {
                 _emitMarketingEvent(ctx.env, 'backlink.lost', {
                   userId: ctx.tenant?.siteId || 'platform',
                   domains: changes.lost.slice(0, 10),
                   count: changes.lost.length,
-                }).catch(() => {}); /* silent */
+                }).catch(() => { }); /* silent */
               }
             } catch { /* marketing event non-critical */ }
           }
@@ -309,13 +309,13 @@ function _detectBacklinkChanges(prev, current) {
     const links = result.backlinks || result.referringDomainsList || [];
     for (const bl of links) {
       const d = bl.sourceDomain || bl.domain || bl.referringDomain;
-      if (d) {domains.add(d.replace(/^www\./, '').toLowerCase());}
+      if (d) { domains.add(d.replace(/^www\./, '').toLowerCase()); }
     }
     // Also count from topReferringSites if available
     if (result.topReferringSites) {
       for (const site of result.topReferringSites) {
         const d = site.domain || site.site;
-        if (d) {domains.add(d.replace(/^www\./, '').toLowerCase());}
+        if (d) { domains.add(d.replace(/^www\./, '').toLowerCase()); }
       }
     }
     return domains;
@@ -394,13 +394,35 @@ export async function runContentBriefGeneration(ctx, consolidatedData, intellige
       contentAudit = await ctx.kvGet('latest-content-audit', 'json');
     } catch { /* not critical */ }
 
+    // Pre-fetch NER entities for brief candidates via AI Engine
+    let aiEntities = null;
+    try {
+      const aiEngine = await ctx.getAiEngineClient();
+      if (aiEngine?.enabled) {
+        const gsc = consolidatedData?.gsc || {};
+        const queries = gsc.queries || [];
+        // Pick top keywords by impressions as NER candidates
+        const topKeywords = queries
+          .filter(q => q.query && q.impressions > 0)
+          .sort((a, b) => (b.impressions || 0) - (a.impressions || 0))
+          .slice(0, 20)
+          .map(q => ({ url: q.query, text: q.query }));
+
+        if (topKeywords.length > 0) {
+          aiEntities = await aiEngine.extractEntities(topKeywords);
+        }
+      }
+    } catch (err) {
+      console.warn('[Orchestrator] NER pre-fetch failed (non-critical):', err.message);
+    }
+
     const result = generateContentBriefs(
       consolidatedData,
       intelligence,
       intentAnalysis,
       serpAnalysis,
       contentAudit,
-      { maxBriefs: 10, siteUrl: ctx.siteUrl || '' }
+      { maxBriefs: 10, siteUrl: ctx.siteUrl || '', aiEntities }
     );
 
     if (result.briefs.length > 0) {

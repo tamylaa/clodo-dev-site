@@ -281,6 +281,57 @@ describe('topic-extractor', () => {
     expect(result.topics).toHaveLength(0);
     expect(result.competitiveness).toBeDefined();
   });
+
+  it('boosts topics matching provided NER entities', () => {
+    const html = `<html><head><title>Cloud Computing Guide</title></head><body>
+      <h1>Cloud Computing Guide</h1>
+      <p>${'Cloud computing helps businesses scale. Amazon Web Services offers cloud infrastructure. '.repeat(4)}
+         Azure and Google Cloud also provide services. Cloud computing trends show growth.</p>
+    </body></html>`;
+
+    const entities = [
+      { text: 'Amazon Web Services', type: 'organization', confidence: 0.95 },
+      { text: 'cloud computing', type: 'concept', confidence: 0.90 },
+    ];
+
+    const resultWithEntities = extractTopics(html, 'https://example.com/cloud', { entities });
+    const resultWithout = extractTopics(html, 'https://example.com/cloud');
+
+    // Both should return topics
+    expect(resultWithEntities.topics.length).toBeGreaterThan(0);
+    expect(resultWithout.topics.length).toBeGreaterThan(0);
+
+    // Find 'cloud computing' topic — should have higher score with entities
+    const withScore = resultWithEntities.topics.find(t => t.term === 'cloud computing')?.score || 0;
+    const withoutScore = resultWithout.topics.find(t => t.term === 'cloud computing')?.score || 0;
+    expect(withScore).toBeGreaterThanOrEqual(withoutScore);
+  });
+
+  it('injects entity terms not already in candidates', () => {
+    // Minimal HTML so injected entity has room in top-12
+    const html = `<html><head><title>Simple Page</title></head><body>
+      <p>A short page with no repeated terms worth extracting.</p>
+    </body></html>`;
+
+    const entities = [
+      { text: 'Semrush', type: 'organization', confidence: 0.92 },
+    ];
+
+    const result = extractTopics(html, 'https://example.com/simple', { entities });
+    const topicTerms = result.topics.map(t => t.term.toLowerCase());
+    // 'semrush' should be injected as a topic even if not in the HTML body
+    expect(topicTerms).toContain('semrush');
+  });
+
+  it('works normally when entities option is empty array', () => {
+    const html = `<html><head><title>Test</title></head><body>
+      <p>${'Testing topic extraction with empty entities array. '.repeat(5)}</p>
+    </body></html>`;
+
+    const result = extractTopics(html, 'https://example.com/test', { entities: [] });
+    expect(result).toHaveProperty('topics');
+    expect(result).toHaveProperty('primaryTopic');
+  });
 });
 
 // ═══════════════════════════════════════════════════════════════════

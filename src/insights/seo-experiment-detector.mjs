@@ -44,7 +44,7 @@ const MAX_EXPERIMENTS = 10;
  * @returns {import('./insights-engine.mjs').InsightResult[]}
  */
 export function detectSEOExperiments(consolidatedData, options = {}) {
-    const pageDateSeries = consolidatedData?.pageDateSeries || [];
+    const pageDateSeries = consolidatedData?.gsc?.pageDateSeries || consolidatedData?.pageDateSeries || [];
     if (pageDateSeries.length === 0) { return []; }
 
     const explicitExperiments = options.experiments || [];

@@ -44,7 +44,7 @@ const RECOVERY_WARN = 0.70;  // 70-90% = slow recovery
  */
 export function detectMigrationImpact(consolidatedData, options = {}) {
     const dailyTrends = consolidatedData?.dailyTrends || [];
-    const pageDateSeries = consolidatedData?.pageDateSeries || [];
+    const pageDateSeries = consolidatedData?.gsc?.pageDateSeries || consolidatedData?.pageDateSeries || [];
 
     if (dailyTrends.length < 10 && pageDateSeries.length === 0) { return []; }
 

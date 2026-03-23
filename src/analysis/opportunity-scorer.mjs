@@ -28,6 +28,9 @@ export function scoreOpportunities(consolidated) {
   const queryPageMap = gsc.queryPageMap || [];
   const deviceBreakdown = consolidated.deviceBreakdown || [];
 
+  // Compute site-specific CTR curve from actual query data
+  computeSiteSpecificCTR(queries);
+
   // ── Score keywords ────────────────────────────────────────────────────
   const keywordOpportunities = queries
     .map(q => scoreKeyword(q))
@@ -60,6 +63,7 @@ export function scoreOpportunities(consolidated) {
 
 // ─── Expected CTR Curve ─────────────────────────────────────────────────────
 // Based on industry averages for organic search results.
+// Use computeSiteSpecificCTR() to derive a curve from actual GSC data.
 
 const EXPECTED_CTR = [
   0.316,  // position 1
@@ -84,9 +88,48 @@ const EXPECTED_CTR = [
   0.010
 ];
 
+// Memoized site-specific curve (computed once per analysis run)
+let _siteSpecificCTR = null;
+
+/**
+ * Compute a site-specific CTR curve from actual GSC query data.
+ * Buckets queries by rounded position, computes median CTR per bucket.
+ * Falls back to generic curve for positions with insufficient data.
+ *
+ * @param {Array} queries - GSC query objects with { position, ctr, impressions }
+ * @param {Object} options - { minSamples: 5 } - minimum queries per position bucket
+ * @returns {number[]} 20-element CTR curve (index 0 = position 1)
+ */
+export function computeSiteSpecificCTR(queries, options = {}) {
+  const minSamples = options.minSamples || 5;
+  if (!queries?.length) { return EXPECTED_CTR; }
+
+  // Bucket CTR values by rounded position
+  const buckets = new Array(20).fill(null).map(() => []);
+  for (const q of queries) {
+    if (q.position == null || q.impressions < 10) { continue; }
+    const pos = Math.round(q.position);
+    if (pos < 1 || pos > 20) { continue; }
+    buckets[pos - 1].push(q.ctr || 0);
+  }
+
+  // Compute median CTR per bucket, fall back to generic curve
+  const curve = buckets.map((vals, i) => {
+    if (vals.length < minSamples) { return EXPECTED_CTR[i]; }
+    vals.sort((a, b) => a - b);
+    const mid = Math.floor(vals.length / 2);
+    const median = vals.length % 2 === 0 ? (vals[mid - 1] + vals[mid]) / 2 : vals[mid];
+    return Math.round(median * 10000) / 10000;
+  });
+
+  _siteSpecificCTR = curve;
+  return curve;
+}
+
 function getExpectedCTR(position) {
-  const idx = Math.max(0, Math.min(Math.round(position) - 1, EXPECTED_CTR.length - 1));
-  return EXPECTED_CTR[idx];
+  const curve = _siteSpecificCTR || EXPECTED_CTR;
+  const idx = Math.max(0, Math.min(Math.round(position) - 1, curve.length - 1));
+  return curve[idx];
 }
 
 // ─── Keyword Scoring ────────────────────────────────────────────────────────
@@ -127,22 +170,22 @@ function scoreKeyword(query) {
 }
 
 function categorizeOpportunity(position, impressions, ctr) {
-  if (position <= 3 && ctr < getExpectedCTR(position) * 0.7) {return 'ctr_optimization';}
-  if (position >= 4 && position <= 10) {return 'page_one_push';}
-  if (position >= 11 && position <= 20) {return 'striking_distance';}
-  if (position > 20 && impressions > 100) {return 'content_gap';}
+  if (position <= 3 && ctr < getExpectedCTR(position) * 0.7) { return 'ctr_optimization'; }
+  if (position >= 4 && position <= 10) { return 'page_one_push'; }
+  if (position >= 11 && position <= 20) { return 'striking_distance'; }
+  if (position > 20 && impressions > 100) { return 'content_gap'; }
   return 'long_tail';
 }
 
 // ─── Page Scoring ───────────────────────────────────────────────────────────
 
 function scorePages(pages, queryPageMap, deviceBreakdown) {
-  if (pages.length === 0) {return [];}
+  if (pages.length === 0) { return []; }
 
   // Build page → keyword opportunity map
   const pageKeywords = {};
   for (const row of queryPageMap) {
-    if (!pageKeywords[row.page]) {pageKeywords[row.page] = [];}
+    if (!pageKeywords[row.page]) { pageKeywords[row.page] = []; }
     pageKeywords[row.page].push(row);
   }
 

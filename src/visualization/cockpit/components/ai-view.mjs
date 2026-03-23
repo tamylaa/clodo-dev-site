@@ -7,10 +7,10 @@ import { buildEmptyStateCard } from './card-library.mjs';
 import { sectionGate } from '../utils/data-helpers.mjs';
 
 function rwStr(v) {
-  if (v == null) {return '';}
-  if (typeof v === 'string') {return v;}
-  if (typeof v === 'object' && v.text) {return v.text;}
-  if (typeof v === 'object' && v.content) {return v.content;}
+  if (v == null) { return ''; }
+  if (typeof v === 'string') { return v; }
+  if (typeof v === 'object' && v.text) { return v.text; }
+  if (typeof v === 'object' && v.content) { return v.content; }
   return String(v);
 }
 
@@ -18,7 +18,7 @@ function rwStr(v) {
  * Format a timestamp as human-readable relative time ("2 hours ago")
  */
 function formatTimeAgo(isoString) {
-  if (!isoString) {return null;}
+  if (!isoString) { return null; }
   try {
     const date = new Date(isoString);
     const now = new Date();
@@ -27,12 +27,12 @@ function formatTimeAgo(isoString) {
     const minutes = Math.floor(seconds / 60);
     const hours = Math.floor(minutes / 60);
     const days = Math.floor(hours / 24);
-    
-    if (seconds < 60) {return 'just now';}
-    if (minutes < 60) {return minutes + 'm ago';}
-    if (hours < 24) {return hours + 'h ago';}
-    if (days < 7) {return days + 'd ago';}
-    
+
+    if (seconds < 60) { return 'just now'; }
+    if (minutes < 60) { return minutes + 'm ago'; }
+    if (hours < 24) { return hours + 'h ago'; }
+    if (days < 7) { return days + 'd ago'; }
+
     return date.toLocaleDateString();
   } catch (e) {
     return null;
@@ -40,7 +40,7 @@ function formatTimeAgo(isoString) {
 }
 
 function buildAIOutlookBriefing(aiForecasts, kpis, siteStats, ranked) {
-  if (!aiForecasts?.situation && !aiForecasts?.theOneThing && !aiForecasts?.overallOutlook) {return '';}
+  if (!aiForecasts?.situation && !aiForecasts?.theOneThing && !aiForecasts?.overallOutlook) { return ''; }
 
   return `
   <section class="ai-briefing-section">
@@ -129,7 +129,8 @@ function buildContentDepthSection(contentInsights, contentAudit) {
   const pageIssues = [];
 
   for (const page of pages) {
-    const seo = page.seoElements || page;
+    // Support both merged insights shape and raw content-audit shape.
+    const seo = page.seoElements || page.elements || page;
     const url = page.url || page.page || '';
     const path = url.replace(/^https?:\/\/[^/]+/, '') || '/';
     const wordCount = seo.wordCount || 0;
@@ -137,7 +138,9 @@ function buildContentDepthSection(contentInsights, contentAudit) {
     const h2Count = seo.h2Count ?? (seo.h2s?.length ?? 0);
     const h3Count = seo.h3Count ?? (seo.h3s?.length ?? 0);
     const readability = seo.readabilityScore ?? null;
-    const internalLinkCount = seo.internalLinks?.length ?? seo.internalLinkCount ?? 0;
+    const internalLinkCount = typeof seo.internalLinks === 'number'
+      ? seo.internalLinks
+      : (seo.internalLinks?.length ?? seo.internalLinkCount ?? 0);
 
     totalWordCount += wordCount;
     totalH2Count += h2Count;
@@ -162,12 +165,12 @@ function buildContentDepthSection(contentInsights, contentAudit) {
 
   // Score content depth (0–100)
   let depthScore = 100;
-  if (missingH1 > 0) {depthScore -= Math.min(25, missingH1 * 5);}
-  if (multipleH1 > 0) {depthScore -= Math.min(10, multipleH1 * 3);}
-  if (thinContent > 0) {depthScore -= Math.min(20, thinContent * 5);}
-  if (lowReadability > 0) {depthScore -= Math.min(15, lowReadability * 5);}
-  if (avgWordCount < 500) {depthScore -= 10;}
-  if (parseFloat(avgH2) < 2) {depthScore -= 10;}
+  if (missingH1 > 0) { depthScore -= Math.min(25, missingH1 * 5); }
+  if (multipleH1 > 0) { depthScore -= Math.min(10, multipleH1 * 3); }
+  if (thinContent > 0) { depthScore -= Math.min(20, thinContent * 5); }
+  if (lowReadability > 0) { depthScore -= Math.min(15, lowReadability * 5); }
+  if (avgWordCount < 500) { depthScore -= 10; }
+  if (parseFloat(avgH2) < 2) { depthScore -= 10; }
   depthScore = Math.max(0, Math.min(100, depthScore));
 
   const scoreColor = depthScore >= 75 ? '#22c55e' : depthScore >= 50 ? '#eab308' : '#ef4444';
@@ -229,12 +232,12 @@ function buildContentDepthSection(contentInsights, contentAudit) {
 
   // Build actionable recommendations
   const recommendations = [];
-  if (missingH1 > 0) {recommendations.push(`Add H1 tags to ${missingH1} page${missingH1 > 1 ? 's' : ''} — H1 is a critical ranking signal and accessibility landmark`);}
-  if (thinContent > 0) {recommendations.push(`Expand ${thinContent} thin page${thinContent > 1 ? 's' : ''} (<300 words) — add depth with examples, data, or FAQs`);}
-  if (avgWordCount < 500 && avgWordCount > 0) {recommendations.push(`Average word count (${avgWordCount}) is below 500 — consider adding more depth to your core pages`);}
-  if (parseFloat(avgInternal) < 2) {recommendations.push(`Average internal links (${avgInternal}) is low — add contextual links between related pages to improve crawlability`);}
-  if (multipleH1 > 0) {recommendations.push(`Fix ${multipleH1} page${multipleH1 > 1 ? 's' : ''} with multiple H1 tags — each page should have exactly one H1`);}
-  if (lowReadability > 0) {recommendations.push(`Improve readability on ${lowReadability} page${lowReadability > 1 ? 's' : ''} — use shorter sentences, simpler words, and break up long paragraphs`);}
+  if (missingH1 > 0) { recommendations.push(`Add H1 tags to ${missingH1} page${missingH1 > 1 ? 's' : ''} — H1 is a critical ranking signal and accessibility landmark`); }
+  if (thinContent > 0) { recommendations.push(`Expand ${thinContent} thin page${thinContent > 1 ? 's' : ''} (<300 words) — add depth with examples, data, or FAQs`); }
+  if (avgWordCount < 500 && avgWordCount > 0) { recommendations.push(`Average word count (${avgWordCount}) is below 500 — consider adding more depth to your core pages`); }
+  if (parseFloat(avgInternal) < 2) { recommendations.push(`Average internal links (${avgInternal}) is low — add contextual links between related pages to improve crawlability`); }
+  if (multipleH1 > 0) { recommendations.push(`Fix ${multipleH1} page${multipleH1 > 1 ? 's' : ''} with multiple H1 tags — each page should have exactly one H1`); }
+  if (lowReadability > 0) { recommendations.push(`Improve readability on ${lowReadability} page${lowReadability > 1 ? 's' : ''} — use shorter sentences, simpler words, and break up long paragraphs`); }
 
   const recsHtml = recommendations.length > 0 ? `
     <div class="cd-recommendations">
@@ -370,9 +373,9 @@ export function buildAIView(d) {
   // Build capabilities chip list
   const capabilitiesHtml = aiEngineStatus?.capabilities?.length ? `<div class="ai-capabilities">
       ${aiEngineStatus.capabilities.map(c => {
-        const capName = typeof c === 'string' ? c : c.name || c.id || 'unknown';
-        return `<span class="ai-cap-chip">${esc(capName)}</span>`;
-      }).join('')}
+    const capName = typeof c === 'string' ? c : c.name || c.id || 'unknown';
+    return `<span class="ai-cap-chip">${esc(capName)}</span>`;
+  }).join('')}
     </div>` : '';
 
   // Build content rewrites
@@ -381,10 +384,10 @@ export function buildAIView(d) {
     const titleStr = rwStr(rw.title);
     const descStr = rwStr(rw.description);
     const confPct = rw.confidence ? Math.round(rw.confidence > 1 ? rw.confidence : rw.confidence * 100) : 0;
-    
+
     let html = `<div class="ai-rewrite-card-full">
       <div class="ai-rw-url-full">${rw.url ? `<a href="${esc(rw.url)}" target="_blank" rel="noopener">${esc(path)}</a>` : esc(path)}</div>`;
-    
+
     if (titleStr) {
       html += `<div class="ai-rw-field">
         <div class="ai-rw-column">
@@ -398,7 +401,7 @@ export function buildAIView(d) {
         </div>
       </div>`;
     }
-    
+
     if (descStr) {
       html += `<div class="ai-rw-field">
         <div class="ai-rw-column">
@@ -412,15 +415,15 @@ export function buildAIView(d) {
         </div>
       </div>`;
     }
-    
+
     if (rw.reasoning) {
       html += `<div class="ai-rw-reasoning"><strong>AI Reasoning:</strong> ${esc(rwStr(rw.reasoning))}</div>`;
     }
-    
+
     if (confPct > 0) {
       html += `<div class="ai-rw-confidence"><span class="ai-confidence-bar" style="--confidence: ${confPct}%"></span> ${confPct}% confidence</div>`;
     }
-    
+
     html += `</div>`;
     return html;
   }).join('') : '<div class="empty-state-card"><span class="empty-icon">⬡</span><p>No content rewrites yet.</p><p class="help-text">Click "Generate New Rewrites" to have the AI Engine optimize your page titles and descriptions.</p></div>';
@@ -428,14 +431,14 @@ export function buildAIView(d) {
   // Build forecasts
   const forecastsHtml = aiForecasts?.predictions?.length ? (() => {
     let html = '';
-    
+
     if (aiForecasts.overallOutlook) {
       html += `<div class="ai-fc-outlook">
         <span class="ai-fc-outlook-icon">⬡</span>
         <p>${esc(aiForecasts.overallOutlook)}</p>
       </div>`;
     }
-    
+
     html += `<div class="ai-forecast-grid">`;
     html += aiForecasts.predictions.slice(0, 6).map(f => {
       const pct = f.changePercent || 0;
@@ -444,7 +447,7 @@ export function buildAIView(d) {
       const suffix = f.displaySuffix || '';
       const fmtVal = (v) => v != null ? v.toLocaleString() + suffix : '—';
       const confPct = f.confidence ? Math.round((f.confidence > 1 ? f.confidence : f.confidence * 100)) : 0;
-      
+
       let fHtml = `<div class="ai-forecast-card">
         <div class="ai-fc-metric">${esc(f.metric || f.keyword || 'Traffic')}</div>
         <div class="ai-fc-values">
@@ -455,44 +458,44 @@ export function buildAIView(d) {
         <div class="ai-fc-change ${changeClass}">
           ${pct >= 0 ? '+' : ''}${pct.toFixed(1)}% predicted${f.invertSentiment && pct > 0 ? ' ⚠' : ''}
         </div>`;
-      
+
       if (confPct > 0) {
         fHtml += `<div class="ai-rw-confidence"><span class="ai-confidence-bar" style="--confidence: ${confPct}%"></span> ${confPct}% confidence</div>`;
       }
-      
+
       if (f.reasoning) {
         fHtml += `<div class="ai-fc-reasoning">${esc(f.reasoning)}</div>`;
       }
-      
+
       fHtml += `</div>`;
       return fHtml;
     }).join('');
     html += `</div>`;
-    
+
     if (aiForecasts.risks?.length || aiForecasts.opportunities?.length) {
       html += `<div class="ai-fc-signals">`;
-      
+
       if (aiForecasts.risks?.length) {
         html += `<div class="ai-fc-signal-group">
           <h4 class="ai-fc-signal-heading ai-fc-risks-heading">⚠ Risks</h4>
           <ul class="ai-fc-signal-list">${aiForecasts.risks.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
         </div>`;
       }
-      
+
       if (aiForecasts.opportunities?.length) {
         html += `<div class="ai-fc-signal-group">
           <h4 class="ai-fc-signal-heading ai-fc-opps-heading">✦ Opportunities</h4>
           <ul class="ai-fc-signal-list">${aiForecasts.opportunities.map(o => `<li>${esc(o)}</li>`).join('')}</ul>
         </div>`;
       }
-      
+
       html += `</div>`;
     }
-    
+
     if (aiForecasts.summary) {
       html += `<div class="ai-forecast-summary"><strong>Summary:</strong> ${esc(aiForecasts.summary)}</div>`;
     }
-    
+
     return html;
   })() : `<div class="empty-state-card">
     <div class="empty-state-icon">📈</div>

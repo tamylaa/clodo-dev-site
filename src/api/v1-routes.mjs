@@ -21,11 +21,11 @@ import {
 
 // ── Lazy-loaded handlers (keep cold-start minimal) ──────────────────────
 const loadCockpitData = () => import('../workers/cockpit-data-api.mjs');
-const loadPayment     = () => import('../workers/payment-handler.mjs');
-const loadAPIRoutes   = () => import('../workers/api-routes.mjs');
-const loadAIGate      = () => import('../workers/ai-gate.mjs');
-const loadHealth      = () => import('../workers/health-routes.mjs');
-const loadSLI         = () => import('../observability/sli-slo.mjs');
+const loadPayment = () => import('../workers/payment-handler.mjs');
+const loadAPIRoutes = () => import('../workers/api-routes.mjs');
+const loadAIGate = () => import('../workers/ai-gate.mjs');
+const loadHealth = () => import('../workers/health-routes.mjs');
+const loadSLI = () => import('../observability/sli-slo.mjs');
 
 // ── Date range query param helper ───────────────────────────────────────
 
@@ -45,21 +45,21 @@ const loadSLI         = () => import('../observability/sli-slo.mjs');
  */
 function extractFilterParams(url) {
   const params = new URLSearchParams();
-  const from   = url.searchParams.get('from');
-  const to     = url.searchParams.get('to');
+  const from = url.searchParams.get('from');
+  const to = url.searchParams.get('to');
   const period = url.searchParams.get('period');
-  const page   = url.searchParams.get('page');
-  const limit  = url.searchParams.get('limit');
+  const page = url.searchParams.get('page');
+  const limit = url.searchParams.get('limit');
 
   // Validate: ISO date (YYYY-MM-DD) or relative offset (-Nd)
   const isValidDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) || /^-\d+d$/.test(v);
   const isValidPeriod = (v) => /^\d+d$/.test(v) && parseInt(v) <= 365;
 
-  if (from && isValidDate(from)) {params.set('from', from);}
-  if (to && (isValidDate(to) || to === 'now')) {params.set('to', to);}
-  if (period && isValidPeriod(period)) {params.set('period', period);}
-  if (page && /^\d+$/.test(page) && parseInt(page) >= 1) {params.set('page', page);}
-  if (limit && /^\d+$/.test(limit) && parseInt(limit) >= 1 && parseInt(limit) <= 200) {params.set('limit', limit);}
+  if (from && isValidDate(from)) { params.set('from', from); }
+  if (to && (isValidDate(to) || to === 'now')) { params.set('to', to); }
+  if (period && isValidPeriod(period)) { params.set('period', period); }
+  if (page && /^\d+$/.test(page) && parseInt(page) >= 1) { params.set('page', page); }
+  if (limit && /^\d+$/.test(limit) && parseInt(limit) >= 1 && parseInt(limit) <= 200) { params.set('limit', limit); }
 
   const qs = params.toString();
   return qs ? `?${qs}` : '';

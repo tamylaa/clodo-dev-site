@@ -148,13 +148,13 @@ function computeReadabilityScore(text) {
   )));
 
   let grade;
-  if (score >= 90) {grade = 'very easy';}
-  else if (score >= 80) {grade = 'easy';}
-  else if (score >= 70) {grade = 'fairly easy';}
-  else if (score >= 60) {grade = 'standard';}
-  else if (score >= 50) {grade = 'fairly difficult';}
-  else if (score >= 30) {grade = 'difficult';}
-  else {grade = 'very difficult';}
+  if (score >= 90) { grade = 'very easy'; }
+  else if (score >= 80) { grade = 'easy'; }
+  else if (score >= 70) { grade = 'fairly easy'; }
+  else if (score >= 60) { grade = 'standard'; }
+  else if (score >= 50) { grade = 'fairly difficult'; }
+  else if (score >= 30) { grade = 'difficult'; }
+  else { grade = 'very difficult'; }
 
   return { score, grade };
 }
@@ -168,7 +168,7 @@ function computeReadabilityScore(text) {
  */
 function countSyllables(word) {
   word = word.toLowerCase().replace(/[^a-z]/g, '');
-  if (word.length <= 2) {return 1;}
+  if (word.length <= 2) { return 1; }
 
   // Remove trailing silent 'e'
   word = word.replace(/e$/, '');
@@ -226,14 +226,14 @@ function extractSEOElements(html, url) {
   elements.metaGenerator = extractMetaContent(html, 'generator') || '';
   // Lightweight HTML signals for platform detection (wp-content, shopify, etc.)
   const rawSignals = [];
-  if (/wp-content|wp-includes/i.test(html)) {rawSignals.push('wp-content');}
-  if (/cdn\.shopify\.com|shopify-section/i.test(html)) {rawSignals.push('shopify');}
-  if (/webflow|wf-page/i.test(html)) {rawSignals.push('webflow');}
-  if (/wixstatic|wix\.com/i.test(html)) {rawSignals.push('wix');}
-  if (/squarespace/i.test(html)) {rawSignals.push('squarespace');}
-  if (/astro-/i.test(html)) {rawSignals.push('astro');}
-  if (/__next|_next\/static/i.test(html)) {rawSignals.push('next');}
-  if (/___gatsby/i.test(html)) {rawSignals.push('gatsby');}
+  if (/wp-content|wp-includes/i.test(html)) { rawSignals.push('wp-content'); }
+  if (/cdn\.shopify\.com|shopify-section/i.test(html)) { rawSignals.push('shopify'); }
+  if (/webflow|wf-page/i.test(html)) { rawSignals.push('webflow'); }
+  if (/wixstatic|wix\.com/i.test(html)) { rawSignals.push('wix'); }
+  if (/squarespace/i.test(html)) { rawSignals.push('squarespace'); }
+  if (/astro-/i.test(html)) { rawSignals.push('astro'); }
+  if (/__next|_next\/static/i.test(html)) { rawSignals.push('next'); }
+  if (/___gatsby/i.test(html)) { rawSignals.push('gatsby'); }
   elements._rawHtmlSignals = rawSignals.join(' ');
 
   // ── Twitter Card ──────────────────────────────────────────────────
@@ -263,12 +263,12 @@ function extractSEOElements(html, url) {
 
   // ── Word Count & Readability (main content only) ────────────────────────────
   let mainContentText = '';
-  
+
   // Priority order: main, article, [role="main"], or largest content div
   const mainMatch = html.match(/<main[^>]*>([\s\S]*?)<\/main>/i);
   const articleMatch = html.match(/<article[^>]*>([\s\S]*?)<\/article>/i);
   const roleMainMatch = html.match(/<[^>]+role=["']main["'][^>]*>([\s\S]*?)<\/[^>]+>/i);
-  
+
   if (mainMatch) {
     mainContentText = mainMatch[1];
   } else if (articleMatch) {
@@ -280,18 +280,18 @@ function extractSEOElements(html, url) {
     const divMatches = html.match(/<div[^>]*>([\s\S]*?)<\/div>/gi) || [];
     let maxTextLength = 0;
     let bestContent = '';
-    
+
     for (const divMatch of divMatches) {
       const divContent = divMatch.replace(/<div[^>]*>/i, '').replace(/<\/div>/i, '');
       // Skip if it contains navigation/header/footer indicators
       if (/<nav/i.test(divMatch) || /<header/i.test(divMatch) || /<footer/i.test(divMatch) ||
-          /class=["'][^"']*nav[^"']*["']/i.test(divMatch) || 
-          /class=["'][^"']*header[^"']*["']/i.test(divMatch) ||
-          /class=["'][^"']*footer[^"']*["']/i.test(divMatch) ||
-          /id=["'][^"']*nav[^"']*["']/i.test(divMatch)) {
+        /class=["'][^"']*nav[^"']*["']/i.test(divMatch) ||
+        /class=["'][^"']*header[^"']*["']/i.test(divMatch) ||
+        /class=["'][^"']*footer[^"']*["']/i.test(divMatch) ||
+        /id=["'][^"']*nav[^"']*["']/i.test(divMatch)) {
         continue;
       }
-      
+
       // Extract text content (remove tags)
       const textContent = divContent
         .replace(/<script[\s\S]*?<\/script>/gi, '')
@@ -299,16 +299,16 @@ function extractSEOElements(html, url) {
         .replace(/<[^>]+>/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
-      
+
       if (textContent.length > maxTextLength && textContent.split(/\s+/).length > 50) {
         maxTextLength = textContent.length;
         bestContent = textContent;
       }
     }
-    
+
     mainContentText = bestContent || html.match(/<body[^>]*>([\s\S]*?)<\/body>/i)?.[1] || '';
   }
-  
+
   // Extract clean text from main content
   if (mainContentText) {
     const cleanText = mainContentText
@@ -317,13 +317,13 @@ function extractSEOElements(html, url) {
       .replace(/<[^>]+>/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
-    
+
     const wordCount = cleanText.split(/\s+/).filter(w => w.length > 0).length;
-    
+
     // Cap at 50,000 words - anything higher indicates selector is too broad
     elements.wordCount = Math.min(wordCount, 50000);
     elements.wordCountCapped = wordCount > 50000;
-    
+
     elements.bodyTextPreview = cleanText.substring(0, 800);
 
     // Flesch-Kincaid readability (needs ≥30 words for meaningful score)
@@ -363,12 +363,18 @@ function extractSEOElements(html, url) {
   const hostname = urlObj?.hostname || '';
   elements.internalLinks = 0;
   elements.externalLinks = 0;
+  elements.internalLinkUrls = [];
   for (const link of linkMatches) {
     const hrefMatch = link.match(/href=["']([^"'#]+)["']/i);
     if (hrefMatch) {
       const href = hrefMatch[1];
       if (href.startsWith('/') || href.startsWith(url) || (safeURL(href)?.hostname === hostname)) {
         elements.internalLinks++;
+        // Normalise to absolute URL for link graph construction
+        const absUrl = href.startsWith('/') && hostname
+          ? `https://${hostname}${href}`
+          : href;
+        elements.internalLinkUrls.push(absUrl);
       } else if (href.startsWith('http')) {
         elements.externalLinks++;
       }
@@ -385,7 +391,75 @@ function extractSEOElements(html, url) {
   const langMatch = html.match(/<html[^>]+lang=["']([^"']+)["']/i);
   elements.language = langMatch ? langMatch[1] : null;
 
+  // ── Extraction Confidence (SSR/JS blind-spot guard) ──────────────
+  const extractionQuality = assessExtractionConfidence(html, elements);
+  elements.renderMode = 'raw-html';
+  elements.extractionConfidence = extractionQuality.confidence;
+  elements.extractionConfidenceScore = extractionQuality.score;
+  elements.extractionSignals = extractionQuality.signals;
+
   return elements;
+}
+
+/**
+ * Estimate how trustworthy extracted page signals are when parsing raw HTML.
+ * This helps downstream detectors avoid false positives on JS-heavy pages.
+ *
+ * @param {string} html
+ * @param {SEOElements} el
+ * @returns {{ confidence: 'high'|'medium'|'low', score: number, signals: string[] }}
+ */
+function assessExtractionConfidence(html, el) {
+  const signals = [];
+  let score = 1;
+
+  const wordCount = el.wordCount || 0;
+  const previewLen = (el.bodyTextPreview || '').length;
+  const internalLinks = typeof el.internalLinks === 'number' ? el.internalLinks : 0;
+  const hasTitle = Boolean(el.title);
+  const hasMetaDescription = Boolean(el.metaDescription);
+  const headingCount = (el.h1Count || 0) + (el.h2Count || 0) + (el.h3Count || 0);
+
+  const scriptCount = (html.match(/<script\b/gi) || []).length;
+  const jsShellMarkers = /id=["']__next["']|id=["']app["']|data-reactroot|ng-app|enable javascript/i.test(html);
+
+  if (wordCount === 0) {
+    score -= 0.45;
+    signals.push('no_extracted_words');
+  } else if (wordCount < 80) {
+    score -= 0.25;
+    signals.push('very_low_word_count');
+  }
+
+  if (previewLen < 120) {
+    score -= 0.2;
+    signals.push('short_body_preview');
+  }
+
+  if (headingCount === 0 && internalLinks <= 1) {
+    score -= 0.2;
+    signals.push('missing_headings_and_links');
+  }
+
+  if (scriptCount >= 8 && jsShellMarkers && wordCount < 120) {
+    score -= 0.25;
+    signals.push('possible_js_shell_page');
+  }
+
+  if (hasTitle && hasMetaDescription && wordCount > 300 && internalLinks >= 3) {
+    score += 0.1;
+    signals.push('healthy_content_signals');
+  }
+
+  score = Math.max(0, Math.min(1, Number(score.toFixed(2))));
+
+  const confidence = score < 0.45
+    ? 'low'
+    : score < 0.75
+      ? 'medium'
+      : 'high';
+
+  return { confidence, score, signals };
 }
 
 /**
@@ -398,6 +472,15 @@ function extractSEOElements(html, url) {
  */
 function detectSEOIssues(el, url) {
   const issues = [];
+
+  // Data trust warning: this page may be JS shell / non-rendered HTML.
+  if (el.extractionConfidence === 'low') {
+    issues.push({
+      type: 'low_extraction_confidence',
+      severity: 'info',
+      message: 'Low extraction confidence. Page may rely on client-side rendering; content-depth and heading issues may be unreliable.'
+    });
+  }
 
   // Title issues
   if (!el.title) {
@@ -441,9 +524,9 @@ function detectSEOIssues(el, url) {
   // Open Graph
   if (!el.ogTitle || !el.ogDescription || !el.ogImage) {
     const missing = [];
-    if (!el.ogTitle) {missing.push('og:title');}
-    if (!el.ogDescription) {missing.push('og:description');}
-    if (!el.ogImage) {missing.push('og:image');}
+    if (!el.ogTitle) { missing.push('og:title'); }
+    if (!el.ogDescription) { missing.push('og:description'); }
+    if (!el.ogImage) { missing.push('og:image'); }
     issues.push({ type: 'incomplete_og', severity: 'info', message: `Missing Open Graph tags: ${missing.join(', ')}. Needed for social sharing.` });
   }
 
@@ -597,7 +680,7 @@ function generateSpecificSuggestions(el, issues, url) {
  * Applies specific patterns known to improve CTR.
  */
 function suggestBetterTitle(currentTitle, h1, slug, wordCount) {
-  if (!currentTitle) {return null;}
+  if (!currentTitle) { return null; }
 
   let improved = currentTitle;
   const original = currentTitle;
@@ -640,16 +723,16 @@ function suggestBetterTitle(currentTitle, h1, slug, wordCount) {
   }
 
   // Only return if we actually changed something meaningful
-  if (improved === original || improved.length < 20) {return null;}
+  if (improved === original || improved.length < 20) { return null; }
   return improved;
 }
 
 function buildTitleReason(current, suggested) {
   const reasons = [];
-  if (current.length < 30) {reasons.push('too short to be compelling');}
-  if (!current.match(/\d/)) {reasons.push('no numbers (numbers increase CTR by 36%)');}
-  if (!current.match(/20\d{2}/)) {reasons.push('no year (freshness signals matter)');}
-  if (current.length > 60) {reasons.push('too long — Google will truncate it');}
+  if (current.length < 30) { reasons.push('too short to be compelling'); }
+  if (!current.match(/\d/)) { reasons.push('no numbers (numbers increase CTR by 36%)'); }
+  if (!current.match(/20\d{2}/)) { reasons.push('no year (freshness signals matter)'); }
+  if (current.length > 60) { reasons.push('too long — Google will truncate it'); }
   return `Your current title: "${current}" — ${reasons.join(', ')}.`;
 }
 
@@ -659,7 +742,7 @@ function buildTitleReason(current, suggested) {
  * Generate a meta description from available page content.
  */
 function generateMetaDescription(title, h1, bodyPreview, slug) {
-  if (!bodyPreview && !title) {return null;}
+  if (!bodyPreview && !title) { return null; }
 
   // Use body preview as starting material
   let base = bodyPreview || title || '';
@@ -688,7 +771,7 @@ function generateMetaDescription(title, h1, bodyPreview, slug) {
  * Improve an existing meta description.
  */
 function improvMetaDescription(current, title, bodyPreview) {
-  if (!current) {return null;}
+  if (!current) { return null; }
 
   let improved = current;
 
@@ -752,18 +835,22 @@ function buildAuditSummary(pages) {
     pagesWithMissingH1: 0,
     pagesWithNoSchema: 0,
     pagesWithThinContent: 0,
+    lowConfidencePages: 0,
     avgWordCount: 0,
+    avgExtractionConfidenceScore: 0,
     avgTitleLength: 0,
     totalSuggestions: 0,
     topPriorityFixes: []
   };
 
   let totalWords = 0;
+  let totalConfidence = 0;
+  let confidenceCount = 0;
   let totalTitleLen = 0;
   let titleCount = 0;
 
   for (const page of pages) {
-    if (!page.elements) {continue;}
+    if (!page.elements) { continue; }
 
     const el = page.elements;
     const issues = page.issues || [];
@@ -773,11 +860,17 @@ function buildAuditSummary(pages) {
     summary.warningIssues += issues.filter(i => i.severity === 'warning').length;
     summary.infoIssues += issues.filter(i => i.severity === 'info').length;
 
-    if (!el.title) {summary.pagesWithMissingTitle++;}
-    if (!el.metaDescription) {summary.pagesWithMissingDescription++;}
-    if (el.h1Count === 0) {summary.pagesWithMissingH1++;}
-    if (!el.hasSchema) {summary.pagesWithNoSchema++;}
-    if (el.wordCount < 300) {summary.pagesWithThinContent++;}
+    if (!el.title) { summary.pagesWithMissingTitle++; }
+    if (!el.metaDescription) { summary.pagesWithMissingDescription++; }
+    if (el.h1Count === 0) { summary.pagesWithMissingH1++; }
+    if (!el.hasSchema) { summary.pagesWithNoSchema++; }
+    if (el.wordCount < 300) { summary.pagesWithThinContent++; }
+    if (el.extractionConfidence === 'low') { summary.lowConfidencePages++; }
+
+    if (typeof el.extractionConfidenceScore === 'number') {
+      totalConfidence += el.extractionConfidenceScore;
+      confidenceCount++;
+    }
 
     totalWords += el.wordCount || 0;
     if (el.title) {
@@ -789,6 +882,9 @@ function buildAuditSummary(pages) {
   }
 
   summary.avgWordCount = pages.length > 0 ? Math.round(totalWords / pages.length) : 0;
+  summary.avgExtractionConfidenceScore = confidenceCount > 0
+    ? Number((totalConfidence / confidenceCount).toFixed(2))
+    : 0;
   summary.avgTitleLength = titleCount > 0 ? Math.round(totalTitleLen / titleCount) : 0;
 
   // Collect top priority suggestions across all pages
@@ -818,7 +914,7 @@ function extractAllTags(html, tagName) {
   let m;
   while ((m = regex.exec(html)) !== null) {
     const text = cleanText(m[1]);
-    if (text) {matches.push(text);}
+    if (text) { matches.push(text); }
   }
   return matches;
 }
@@ -826,7 +922,7 @@ function extractAllTags(html, tagName) {
 function extractMetaContent(html, name) {
   const regex = new RegExp(`<meta[^>]+name=["']${escapeRegex(name)}["'][^>]+content=["']([^"']*)["']`, 'i');
   const match = html.match(regex);
-  if (match) {return match[1];}
+  if (match) { return match[1]; }
 
   // Try reverse attribute order
   const regex2 = new RegExp(`<meta[^>]+content=["']([^"']*)["'][^>]+name=["']${escapeRegex(name)}["']`, 'i');
@@ -837,7 +933,7 @@ function extractMetaContent(html, name) {
 function extractMetaProperty(html, property) {
   const regex = new RegExp(`<meta[^>]+property=["']${escapeRegex(property)}["'][^>]+content=["']([^"']*)["']`, 'i');
   const match = html.match(regex);
-  if (match) {return match[1];}
+  if (match) { return match[1]; }
 
   const regex2 = new RegExp(`<meta[^>]+content=["']([^"']*)["'][^>]+property=["']${escapeRegex(property)}["']`, 'i');
   const match2 = html.match(regex2);
@@ -883,7 +979,7 @@ function summarizeSchema(parsed) {
  * @returns {MergedInsight[]} Sorted by potential impact
  */
 export function mergeContentWithPerformance(contentAudit, gscData) {
-  if (!contentAudit?.pages?.length) {return [];}
+  if (!contentAudit?.pages?.length) { return []; }
 
   const pagePerformance = {};
 
@@ -909,7 +1005,7 @@ export function mergeContentWithPerformance(contentAudit, gscData) {
   for (const q of queries) {
     const queryPages = q.pages || [q.page].filter(Boolean);
     for (const pageUrl of queryPages) {
-      if (!pageKeywords[pageUrl]) {pageKeywords[pageUrl] = [];}
+      if (!pageKeywords[pageUrl]) { pageKeywords[pageUrl] = []; }
       pageKeywords[pageUrl].push({
         query: q.query || q.keyword,
         impressions: q.impressions || 0,
@@ -923,12 +1019,12 @@ export function mergeContentWithPerformance(contentAudit, gscData) {
   const mergedInsights = [];
 
   for (const page of contentAudit.pages) {
-    if (!page.elements) {continue;}
+    if (!page.elements) { continue; }
 
     const perf = findMatchingPerformance(page.url, pagePerformance);
     const keywords = findMatchingKeywords(page.url, pageKeywords);
 
-    if (!perf && keywords.length === 0) {continue;} // No GSC data for this page
+    if (!perf && keywords.length === 0) { continue; } // No GSC data for this page
 
     const insight = {
       url: page.url,
@@ -1125,9 +1221,9 @@ function generateHyperSpecificActions(insight) {
   // Action: Missing Open Graph tags
   if (!el.ogTitle || !el.ogDescription || !el.ogImage) {
     const missing = [];
-    if (!el.ogTitle) {missing.push('og:title');}
-    if (!el.ogDescription) {missing.push('og:description');}
-    if (!el.ogImage) {missing.push('og:image');}
+    if (!el.ogTitle) { missing.push('og:title'); }
+    if (!el.ogDescription) { missing.push('og:description'); }
+    if (!el.ogImage) { missing.push('og:image'); }
     actions.push({
       type: 'add_open_graph',
       priority: 'medium',
@@ -1178,11 +1274,11 @@ function generateHyperSpecificActions(insight) {
   if (!el.hasSchema && perf.impressions > 0) {
     const schemaType = inferSchemaType(el, insight.path);
     const schemaOpps = [];
-    if (el.h2Count >= 3) {schemaOpps.push('FAQ schema (your H2s could become FAQ items → dropdown rich snippets)');}
-    if (el.wordCount > 500) {schemaOpps.push('Article/BlogPosting schema (enables author + date in search results)');}
-    if (schemaType === 'HowTo') {schemaOpps.push('HowTo schema (step-by-step display in search results)');}
-    if (schemaType === 'Review') {schemaOpps.push('Review schema (star ratings in search results)');}
-    if (schemaType === 'Product') {schemaOpps.push('Product schema (price, availability, ratings in search)');}
+    if (el.h2Count >= 3) { schemaOpps.push('FAQ schema (your H2s could become FAQ items → dropdown rich snippets)'); }
+    if (el.wordCount > 500) { schemaOpps.push('Article/BlogPosting schema (enables author + date in search results)'); }
+    if (schemaType === 'HowTo') { schemaOpps.push('HowTo schema (step-by-step display in search results)'); }
+    if (schemaType === 'Review') { schemaOpps.push('Review schema (star ratings in search results)'); }
+    if (schemaType === 'Product') { schemaOpps.push('Product schema (price, availability, ratings in search)'); }
 
     if (schemaOpps.length > 0) {
       actions.push({
@@ -1254,21 +1350,21 @@ function incorporateKeywordInDescription(description, keyword) {
 
 function findMatchingPerformance(crawledUrl, performanceMap) {
   // Direct match
-  if (performanceMap[crawledUrl]) {return performanceMap[crawledUrl];}
+  if (performanceMap[crawledUrl]) { return performanceMap[crawledUrl]; }
 
   // Try with/without trailing slash
   const withSlash = crawledUrl.endsWith('/') ? crawledUrl : crawledUrl + '/';
   const withoutSlash = crawledUrl.endsWith('/') ? crawledUrl.slice(0, -1) : crawledUrl;
 
-  if (performanceMap[withSlash]) {return performanceMap[withSlash];}
-  if (performanceMap[withoutSlash]) {return performanceMap[withoutSlash];}
+  if (performanceMap[withSlash]) { return performanceMap[withSlash]; }
+  if (performanceMap[withoutSlash]) { return performanceMap[withoutSlash]; }
 
   // Try matching by path
   const crawledPath = safeURL(crawledUrl)?.pathname;
   if (crawledPath) {
     for (const [url, perf] of Object.entries(performanceMap)) {
       const urlPath = safeURL(url)?.pathname;
-      if (urlPath === crawledPath) {return perf;}
+      if (urlPath === crawledPath) { return perf; }
     }
   }
 
@@ -1279,9 +1375,9 @@ function findMatchingKeywords(crawledUrl, pageKeywords) {
   const crawledPath = safeURL(crawledUrl)?.pathname;
 
   for (const [url, keywords] of Object.entries(pageKeywords)) {
-    if (url === crawledUrl) {return keywords;}
+    if (url === crawledUrl) { return keywords; }
     const urlPath = safeURL(url)?.pathname;
-    if (crawledPath && urlPath === crawledPath) {return keywords;}
+    if (crawledPath && urlPath === crawledPath) { return keywords; }
   }
 
   return [];

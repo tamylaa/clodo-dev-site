@@ -214,8 +214,28 @@ export async function runShopifyExtraction(ctx) {
  */
 export async function runImprovementTracking(ctx, extractedData, consolidatedData) {
   try {
-    const contentDiff = extractedData?.shopifyContentDiff;
-    if (!contentDiff?.changes?.length) {return null;}
+    // Source 1: Shopify content diff (from extraction)
+    let contentDiff = extractedData?.shopifyContentDiff;
+
+    // Source 2: Content audit diff (for non-Shopify sites)
+    // Compare previous content audit with current to detect page-level changes
+    if (!contentDiff?.changes?.length) {
+      try {
+        const currentAudit = await ctx.kvGet('latest-content-audit', 'json');
+        const previousAudit = await ctx.kvGet('previous-content-audit', 'json');
+        if (currentAudit?.pages?.length && previousAudit?.pages?.length) {
+          contentDiff = _diffContentAudits(previousAudit, currentAudit);
+        }
+        // Store current as previous for next cycle's diff
+        if (currentAudit?.pages?.length) {
+          await ctx.kvPut('previous-content-audit', JSON.stringify(currentAudit), { expirationTtl: 60 * 60 * 24 * 30 });
+        }
+      } catch (err) {
+        console.warn('[Orchestrator] Content audit diff failed:', err.message);
+      }
+    }
+
+    if (!contentDiff?.changes?.length) { return null; }
 
     const { processContentChanges } = await import('../feedback/improvement-records.mjs');
 
@@ -241,4 +261,58 @@ export async function runImprovementTracking(ctx, extractedData, consolidatedDat
     console.warn('[Orchestrator] Improvement tracking failed:', error.message);
     return null;
   }
+}
+
+/**
+ * Diff two content audit snapshots to detect page-level changes.
+ * Produces a change list compatible with processContentChanges().
+ */
+function _diffContentAudits(previous, current) {
+  const prevByUrl = new Map((previous.pages || []).map(p => [p.url, p]));
+  const currByUrl = new Map((current.pages || []).map(p => [p.url, p]));
+  const changes = [];
+
+  for (const [url, curr] of currByUrl) {
+    const prev = prevByUrl.get(url);
+    if (!prev) {
+      changes.push({ changeType: 'added', url, title: curr.elements?.title || '', details: { wordCount: curr.elements?.wordCount || 0 } });
+      continue;
+    }
+    const ce = curr.elements || {};
+    const pe = prev.elements || {};
+    const mods = [];
+
+    if (ce.title && pe.title && ce.title !== pe.title) {
+      mods.push({ field: 'title', from: pe.title, to: ce.title });
+    }
+    if (ce.metaDescription && pe.metaDescription && ce.metaDescription !== pe.metaDescription) {
+      mods.push({ field: 'metaDescription', from: pe.metaDescription, to: ce.metaDescription });
+    }
+    const wcDelta = (ce.wordCount || 0) - (pe.wordCount || 0);
+    if (Math.abs(wcDelta) > 50 || (pe.wordCount > 0 && Math.abs(wcDelta / pe.wordCount) > 0.1)) {
+      mods.push({ field: 'wordCount', from: pe.wordCount, to: ce.wordCount });
+    }
+    const h1Prev = (pe.h1s || []).join('|');
+    const h1Curr = (ce.h1s || []).join('|');
+    if (h1Prev && h1Curr && h1Prev !== h1Curr) {
+      mods.push({ field: 'h1', from: h1Prev, to: h1Curr });
+    }
+
+    if (mods.length > 0) {
+      changes.push({
+        changeType: 'modified',
+        url,
+        title: ce.title || pe.title || '',
+        details: { modifications: mods, wordCount: ce.wordCount || 0, wordCountDelta: wcDelta },
+      });
+    }
+  }
+
+  for (const [url, prev] of prevByUrl) {
+    if (!currByUrl.has(url)) {
+      changes.push({ changeType: 'deleted', url, title: prev.elements?.title || '', details: {} });
+    }
+  }
+
+  return { changes, summary: { totalChanges: changes.length } };
 }

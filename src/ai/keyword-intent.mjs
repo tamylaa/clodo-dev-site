@@ -246,7 +246,10 @@ function detectIntentMismatches(qpMap, intentMap, contentAudit) {
     const el = pageAudit.elements;
     const wordCount = el.wordCount || 0;
     const hasSchema = el.hasSchema;
-    const hasCTA = el.hasCTA || (el.internalLinks?.length > 5);
+    const internalLinkCount = typeof el.internalLinks === 'number'
+      ? el.internalLinks
+      : (el.internalLinks?.length || 0);
+    const hasCTA = el.hasCTA || (internalLinkCount > 5);
 
     // Transactional query → should have CTA, short/focused content, schema
     if (intent.intent === 'transactional' && wordCount > 2000 && !hasCTA) {

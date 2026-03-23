@@ -43,7 +43,7 @@ export function buildOwnershipSnapshot(consolidatedData, options) {
         geo: { owned: 0, eligible: 0, share: 0 },
         aeo: { owned: 0, eligible: 0, share: 0 },
         aio: { owned: 0, eligible: 0, share: 0 },
-        pz:  { owned: 0, eligible: 0, share: 0 },
+        pz: { owned: 0, eligible: 0, share: 0 },
     };
 
     for (const q of queries) {

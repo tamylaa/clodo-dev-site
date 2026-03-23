@@ -59,7 +59,7 @@ import { destroySession, getRememberedEmail, createSession, clearRememberCookie,
 import { logJourneyEvent, JOURNEY_EVENTS } from './journey-tracker.mjs';
 import { TTL } from '../config/ttl.mjs';
 import { handleAffiliateRoutes, affiliateAttributionMiddleware } from './affiliate-handler.mjs';
-import { requireTier, requireFeature } from './tier-gate.mjs';
+import { requireTier } from './tier-gate.mjs';
 import { rateLimitMiddleware } from './rate-limiter.mjs';
 import { resolveBrand } from '../config/brand.mjs';
 
@@ -610,7 +610,7 @@ app.all('/api/ai/*', async (c) => {
   return handleAIRequest(c.req.raw, c.env, c.get('tenant'));
 });
 
-// Action tracking routes — auth required for all methods
+// Action tracking routes — auth required
 app.all('/api/actions/*', async (c) => {
   if (!isServiceBindingOrAdmin(c.req.raw, c.env) && !isAuthorizedAPIRequest(c.req.raw, c.env)) {
     return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, c.req.raw);
@@ -984,7 +984,7 @@ app.all('/admin/*', async (c) => {
 // ═══════════════════════════════════════════════════════════════════════════
 
 app.get('/api/openapi.json', (c) => handleOpenAPISpec());
-// Note: v1Routes enforce their own API-key auth + tier gating internally
+// v1Routes enforce API-key auth (agentAuthMiddleware) + requireFeature('api') tier gate
 app.route('/api/v1', v1Routes);
 
 

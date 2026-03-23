@@ -127,6 +127,11 @@ export function computeConfidence(signals = {}) {
     'disappearing': 60,     // Indexing + traffic signals are verifiable
     'seo-experiment': 70,     // Statistical tests are quantifiable
     'migration': 55,     // Aggregate metrics — directional
+    'semantic-cannibalization': 60,  // Embedding similarity — measurable but depends on AI engine quality
+    'link-graph': 65,     // Link structure is objectively measurable
+    'technical-integrity': 70, // Canonical/redirect/duplicate checks are deterministic
+    'index-quality': 68, // URL inspection outcomes are deterministic with moderate sampling bias
+    'serp-ownership': 58, // Position-weighted ownership is directional but query-backed
     'anomaly': 35,     // Anomalies need investigation, not action
     default: 50,
   };

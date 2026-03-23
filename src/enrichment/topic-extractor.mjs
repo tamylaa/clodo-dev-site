@@ -28,6 +28,8 @@ import {
  *
  * @param {string} html        — Raw page HTML.
  * @param {string} url         — The page URL (for domain extraction).
+ * @param {{ entities?: Array<{text: string, type: string, confidence: number}> }} [options]
+ *        — Optional NER entities to seed/boost topic extraction.
  * @returns {TopicResult}
  *
  * @typedef {Object} TopicResult
@@ -38,21 +40,21 @@ import {
  * @property {{ min: number, max: number, label: string }} potential
  *           — Estimated monthly impression range.
  */
-export function extractTopics(html, url) {
+export function extractTopics(html, url, options = {}) {
   // ── 1. Extract text layers ────────────────────────────────────────
-  const title    = extractTitle(html);
-  const h1       = extractHeadings(html, 'h1');
-  const h2       = extractHeadings(html, 'h2');
+  const title = extractTitle(html);
+  const h1 = extractHeadings(html, 'h1');
+  const h2 = extractHeadings(html, 'h2');
   const metaDesc = extractMetaDescription(html);
   const bodyText = stripToText(html);
 
   // ── 2. Tokenise & build n-gram frequencies ────────────────────────
-  const uniFreq  = buildFrequencies(bodyText, 1);
-  const biFreq   = buildFrequencies(bodyText, 2);
-  const triFreq  = buildFrequencies(bodyText, 3);
+  const uniFreq = buildFrequencies(bodyText, 1);
+  const biFreq = buildFrequencies(bodyText, 2);
+  const triFreq = buildFrequencies(bodyText, 3);
 
   const wordCount = bodyText.split(/\s+/).filter(w => w.length > 0).length;
-  const minCount  = Math.max(2, Math.floor(wordCount * TOPIC_MIN_FREQUENCY));
+  const minCount = Math.max(2, Math.floor(wordCount * TOPIC_MIN_FREQUENCY));
 
   // ── 3. Score candidates ───────────────────────────────────────────
   /** @type {Map<string, number>} term → score */
@@ -60,43 +62,66 @@ export function extractTopics(html, url) {
 
   // Unigrams (single meaningful words)
   for (const [term, count] of uniFreq) {
-    if (count < minCount) {continue;}
-    if (term.length < 4) {continue;} // skip short words
-    if (STOP_WORDS.has(term)) {continue;}
+    if (count < minCount) { continue; }
+    if (term.length < 4) { continue; } // skip short words
+    if (STOP_WORDS.has(term)) { continue; }
     candidates.set(term, count);
   }
 
   // Bigrams (two-word phrases — often the most topical)
   for (const [term, count] of biFreq) {
-    if (count < Math.max(2, minCount / 2)) {continue;}
+    if (count < Math.max(2, minCount / 2)) { continue; }
     const words = term.split(' ');
-    if (words.some(w => STOP_WORDS.has(w) && w.length < 4)) {continue;}
+    if (words.some(w => STOP_WORDS.has(w) && w.length < 4)) { continue; }
     candidates.set(term, count * 2); // bigrams get 2× weight
   }
 
   // Trigrams (three-word phrases — very specific)
   for (const [term, count] of triFreq) {
-    if (count < 2) {continue;}
+    if (count < 2) { continue; }
     const words = term.split(' ');
     // At most one stop word allowed in trigrams
-    if (words.filter(w => STOP_WORDS.has(w)).length > 1) {continue;}
+    if (words.filter(w => STOP_WORDS.has(w)).length > 1) { continue; }
     candidates.set(term, count * 3);
   }
 
   // ── 4. Boost terms appearing in title/headings ────────────────────
-  const titleTerms  = new Set(tokenise(title));
-  const h1Terms     = new Set(h1.flatMap(tokenise));
-  const h2Terms     = new Set(h2.flatMap(tokenise));
-  const descTerms   = new Set(tokenise(metaDesc));
+  const titleTerms = new Set(tokenise(title));
+  const h1Terms = new Set(h1.flatMap(tokenise));
+  const h2Terms = new Set(h2.flatMap(tokenise));
+  const descTerms = new Set(tokenise(metaDesc));
 
   for (const [term, score] of candidates) {
     let boost = 0;
     const termWords = term.split(' ');
-    if (termWords.some(w => titleTerms.has(w))) {boost += 10;}
-    if (termWords.some(w => h1Terms.has(w)))    {boost += 8;}
-    if (termWords.some(w => h2Terms.has(w)))    {boost += 5;}
-    if (termWords.some(w => descTerms.has(w)))  {boost += 4;}
-    if (boost > 0) {candidates.set(term, score + boost);}
+    if (termWords.some(w => titleTerms.has(w))) { boost += 10; }
+    if (termWords.some(w => h1Terms.has(w))) { boost += 8; }
+    if (termWords.some(w => h2Terms.has(w))) { boost += 5; }
+    if (termWords.some(w => descTerms.has(w))) { boost += 4; }
+    if (boost > 0) { candidates.set(term, score + boost); }
+  }
+
+  // ── 4b. Boost / inject NER entity seeds ───────────────────────────
+  const entities = options?.entities;
+  if (Array.isArray(entities) && entities.length > 0) {
+    for (const entity of entities) {
+      const text = (entity.text || '').toLowerCase().trim();
+      if (!text || text.length < 3) { continue; }
+      const tokens = text.split(/\s+/);
+      // Boost existing candidates that overlap with entity text
+      let matched = false;
+      for (const [term, score] of candidates) {
+        const termWords = term.split(' ');
+        if (tokens.some(t => termWords.includes(t))) {
+          candidates.set(term, score + 6);
+          matched = true;
+        }
+      }
+      // Inject entity as a new candidate if not already present
+      if (!matched && !candidates.has(text)) {
+        candidates.set(text, 6);
+      }
+    }
   }
 
   // ── 5. Rank and cap ───────────────────────────────────────────────
@@ -106,9 +131,9 @@ export function extractTopics(html, url) {
     .map(([term, score]) => ({
       term,
       score,
-      inTitle:    titleTerms.has(term) || term.split(' ').some(w => titleTerms.has(w)),
+      inTitle: titleTerms.has(term) || term.split(' ').some(w => titleTerms.has(w)),
       inHeadings: h1Terms.has(term) || h2Terms.has(term)
-                  || term.split(' ').some(w => h1Terms.has(w) || h2Terms.has(w)),
+        || term.split(' ').some(w => h1Terms.has(w) || h2Terms.has(w)),
     }));
 
   // ── 6. Generate "missing topics" ──────────────────────────────────
@@ -142,14 +167,14 @@ function extractHeadings(html, tag) {
   const results = [];
   for (const m of html.matchAll(re)) {
     const text = m[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-    if (text) {results.push(text);}
+    if (text) { results.push(text); }
   }
   return results;
 }
 
 function extractMetaDescription(html) {
   const m = html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([\s\S]*?)["'][^>]*>/i)
-         || html.match(/<meta[^>]+content=["']([\s\S]*?)["'][^>]+name=["']description["'][^>]*>/i);
+    || html.match(/<meta[^>]+content=["']([\s\S]*?)["'][^>]+name=["']description["'][^>]*>/i);
   return m ? m[1].trim() : '';
 }
 
@@ -170,9 +195,9 @@ function stripToText(html) {
 // ── Tokenisation & Frequency Analysis ───────────────────────────────────
 
 function tokenise(text) {
-  if (!text) {return [];}
+  if (!text) { return []; }
   return text.toLowerCase()
-    .replace(/[^a-z0-9\s\-]/g, '')
+    .replace(/[^a-z0-9\s-]/g, '')
     .split(/\s+/)
     .filter(w => w.length > 2 && !STOP_WORDS.has(w));
 }
@@ -185,7 +210,7 @@ function tokenise(text) {
  */
 function buildFrequencies(text, n) {
   const words = text
-    .replace(/[^a-z0-9\s\-]/g, '')
+    .replace(/[^a-z0-9\s-]/g, '')
     .split(/\s+/)
     .filter(w => w.length > 1);
 
@@ -208,26 +233,26 @@ function buildFrequencies(text, n) {
  */
 const TOPIC_RELATIONS = Object.freeze({
   // Tech
-  'seo':           ['search engine optimization', 'organic traffic', 'keyword research', 'serp', 'crawlability', 'indexing'],
-  'api':           ['rest', 'graphql', 'authentication', 'rate limiting', 'webhook', 'sdk'],
-  'cloud':         ['serverless', 'cdn', 'latency', 'edge computing', 'containers', 'microservices'],
+  'seo': ['search engine optimization', 'organic traffic', 'keyword research', 'serp', 'crawlability', 'indexing'],
+  'api': ['rest', 'graphql', 'authentication', 'rate limiting', 'webhook', 'sdk'],
+  'cloud': ['serverless', 'cdn', 'latency', 'edge computing', 'containers', 'microservices'],
   'machine learning': ['neural network', 'training data', 'inference', 'model', 'deep learning', 'nlp'],
-  'ai':            ['artificial intelligence', 'machine learning', 'automation', 'prompt', 'llm', 'generative'],
-  'saas':          ['subscription', 'churn', 'mrr', 'onboarding', 'retention', 'pricing'],
-  'ecommerce':     ['conversion rate', 'checkout', 'cart abandonment', 'product page', 'inventory', 'upsell'],
-  'marketing':     ['content marketing', 'email marketing', 'social media', 'brand awareness', 'lead generation', 'analytics'],
-  'security':      ['encryption', 'authentication', 'vulnerability', 'firewall', 'compliance', 'zero trust'],
-  'performance':   ['page speed', 'core web vitals', 'ttfb', 'lazy loading', 'caching', 'cdn'],
-  'design':        ['user experience', 'ui', 'accessibility', 'responsive', 'typography', 'color theory'],
-  'analytics':     ['tracking', 'dashboard', 'metrics', 'kpi', 'reporting', 'data visualization'],
-  'devops':        ['ci cd', 'deployment', 'monitoring', 'infrastructure', 'kubernetes', 'docker'],
-  'database':      ['sql', 'nosql', 'indexing', 'query optimization', 'migration', 'replication'],
-  'startup':       ['mvp', 'product market fit', 'fundraising', 'growth', 'lean', 'traction'],
-  'content':       ['blog', 'copywriting', 'editorial calendar', 'evergreen content', 'content strategy', 'topic cluster'],
+  'ai': ['artificial intelligence', 'machine learning', 'automation', 'prompt', 'llm', 'generative'],
+  'saas': ['subscription', 'churn', 'mrr', 'onboarding', 'retention', 'pricing'],
+  'ecommerce': ['conversion rate', 'checkout', 'cart abandonment', 'product page', 'inventory', 'upsell'],
+  'marketing': ['content marketing', 'email marketing', 'social media', 'brand awareness', 'lead generation', 'analytics'],
+  'security': ['encryption', 'authentication', 'vulnerability', 'firewall', 'compliance', 'zero trust'],
+  'performance': ['page speed', 'core web vitals', 'ttfb', 'lazy loading', 'caching', 'cdn'],
+  'design': ['user experience', 'ui', 'accessibility', 'responsive', 'typography', 'color theory'],
+  'analytics': ['tracking', 'dashboard', 'metrics', 'kpi', 'reporting', 'data visualization'],
+  'devops': ['ci cd', 'deployment', 'monitoring', 'infrastructure', 'kubernetes', 'docker'],
+  'database': ['sql', 'nosql', 'indexing', 'query optimization', 'migration', 'replication'],
+  'startup': ['mvp', 'product market fit', 'fundraising', 'growth', 'lean', 'traction'],
+  'content': ['blog', 'copywriting', 'editorial calendar', 'evergreen content', 'content strategy', 'topic cluster'],
   // Business
-  'pricing':       ['freemium', 'tiered pricing', 'annual discount', 'enterprise', 'value proposition', 'roi'],
-  'productivity':  ['automation', 'workflow', 'time management', 'collaboration', 'project management', 'tools'],
-  'leadership':    ['management', 'team building', 'culture', 'decision making', 'delegation', 'mentoring'],
+  'pricing': ['freemium', 'tiered pricing', 'annual discount', 'enterprise', 'value proposition', 'roi'],
+  'productivity': ['automation', 'workflow', 'time management', 'collaboration', 'project management', 'tools'],
+  'leadership': ['management', 'team building', 'culture', 'decision making', 'delegation', 'mentoring'],
 });
 
 /**
@@ -245,7 +270,7 @@ function generateMissingTopics(coveredTopics, bodyText) {
     const termWords = covered.term.split(' ');
     for (const word of termWords) {
       const related = TOPIC_RELATIONS[word];
-      if (!related) {continue;}
+      if (!related) { continue; }
       for (const rel of related) {
         // Only suggest if not already mentioned on the page
         if (!bodyLower.includes(rel) && !coveredTerms.has(rel)) {
@@ -275,28 +300,28 @@ function estimateCompetitiveness(topics, wordCount, h2Count) {
   let signal = 0;
 
   // Long-form content suggests competitive topic
-  if (wordCount > 2000) {signal += 2;}
-  else if (wordCount > 800) {signal += 1;}
+  if (wordCount > 2000) { signal += 2; }
+  else if (wordCount > 800) { signal += 1; }
 
   // Many subheadings = structured content = competitive topic
-  if (h2Count > 5) {signal += 2;}
-  else if (h2Count > 2) {signal += 1;}
+  if (h2Count > 5) { signal += 2; }
+  else if (h2Count > 2) { signal += 1; }
 
   // Multi-word topics tend to be more niche (less competitive)
   const avgTermWords = topics.length > 0
     ? topics.reduce((sum, t) => sum + t.term.split(' ').length, 0) / topics.length
     : 1;
-  if (avgTermWords > 2.5) {signal -= 1;} // long-tail = niche
+  if (avgTermWords > 2.5) { signal -= 1; } // long-tail = niche
 
   // Many distinct topics = broad coverage = competitive space
-  if (topics.length > 8) {signal += 1;}
+  if (topics.length > 8) { signal += 1; }
 
   // Check if any topics match high-competition seed terms
   const highCompTerms = new Set(['seo', 'marketing', 'ai', 'ecommerce', 'saas', 'cloud', 'analytics']);
-  if (topics.some(t => t.term.split(' ').some(w => highCompTerms.has(w)))) {signal += 1;}
+  if (topics.some(t => t.term.split(' ').some(w => highCompTerms.has(w)))) { signal += 1; }
 
-  if (signal >= 4) {return 'high';}
-  if (signal >= 2) {return 'medium';}
+  if (signal >= 4) { return 'high'; }
+  if (signal >= 2) { return 'medium'; }
   return 'low';
 }
 
