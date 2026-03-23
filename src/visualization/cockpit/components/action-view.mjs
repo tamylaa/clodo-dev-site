@@ -110,6 +110,55 @@ function calculateTrafficCeiling(impressions, position) {
   };
 }
 
+/**
+ * Build impact results section from measured wins/observations.
+ * Shows check-ins with positive/neutral/negative verdicts.
+ */
+function _buildImpactSection(impactData) {
+  const checkIns = impactData?.checkIns || [];
+  if (!checkIns.length) { return ''; }
+
+  const wins = checkIns.filter(c => c.verdict === 'positive' || c.success === true);
+  const observing = checkIns.filter(c => c.verdict === 'neutral' || c.verdict === 'pending');
+
+  const winCards = wins.slice(0, 3).map(c => {
+    const metrics = (c.metrics || []).filter(m => m.improved).slice(0, 2);
+    const metricHtml = metrics.map(m =>
+      `<span class="ir-metric">${esc(m.label)}: ${esc(String(m.before))} \u2192 ${esc(String(m.after))}</span>`
+    ).join('');
+    const contractBadge = c.contractOutcome
+      ? (() => {
+          const cls = c.contractOutcome === 'positive' ? 'outcome-positive'
+            : c.contractOutcome === 'negative' ? 'outcome-negative' : 'outcome-neutral';
+          const label = c.contractOutcome === 'positive' ? '\u2705 Hypothesis confirmed'
+            : c.contractOutcome === 'negative' ? '\u274c Hypothesis not met' : '\u26a0\ufe0f Partial result';
+          const delta = c.contractDelta != null ? ` (${c.contractDelta > 0 ? '+' : ''}${(c.contractDelta * 100).toFixed(1)}%)` : '';
+          return `<span class="ir-contract-badge ${esc(cls)}">${label}${delta}</span>`;
+        })()
+      : '';
+    return `<div class="ir-win-card">
+      <span class="ir-icon">\u2705</span>
+      <div class="ir-body">
+        <span class="ir-title">${esc(c.title || 'Impact measured')}</span>
+        <span class="ir-detail">${esc(c.message || c.narrative || `Measured after ${c.daysAfter || '?'}d`)}</span>
+        ${contractBadge}
+        ${metricHtml ? `<div class="ir-metrics">${metricHtml}</div>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+
+  const observingNote = observing.length > 0
+    ? `<p class="ir-observing">${observing.length} action${observing.length > 1 ? 's' : ''} still in observation window — results coming soon</p>`
+    : '';
+
+  return `<div class="mission-section impact-results-section">
+    <h3 class="subsection-heading">📊 Impact Measured</h3>
+    ${wins.length > 0 ? `<div class="ir-wins">${winCards}</div>` : ''}
+    ${observingNote}
+    ${wins.length === 0 && observing.length > 0 ? '<p class="ir-note">Impact measurements are collected at 7, 14, and 28 days after action.</p>' : ''}
+  </div>`;
+}
+
 export function buildActionView(d) {
   const { ranked = [], impactData, progress, quickWins, opportunities, shareMetadata } = d;
   const top3 = ranked.slice(0, 3);
@@ -165,20 +214,31 @@ export function buildActionView(d) {
       <div class="mission-section">
         <h3 class="subsection-heading">${t('action.inProgress')}</h3>
         <div class="mission-list">
-          ${inProgressTasks.map(p => `
+          ${inProgressTasks.map(p => {
+            const dueAt = p.contractDueAt ? new Date(p.contractDueAt) : null;
+            const daysLeft = dueAt ? Math.ceil((dueAt - Date.now()) / 86400000) : null;
+            const hypothesisBadge = p.contractHypothesis
+              ? `<span class="mi-hypothesis">🎯 ${esc(p.contractHypothesis)}${daysLeft !== null ? ` <span class="mi-due">(${daysLeft > 0 ? daysLeft + 'd left' : 'due now'})</span>` : ''}</span>`
+              : '';
+            return `
           <div class="mission-item mission-active">
             <div class="mi-status-dot mi-dot-active"></div>
             <div class="mi-body">
               <span class="mi-title">${esc(p.title)}</span>
               <span class="mi-meta">Last touched: ${p.lastTouched && !isNaN(new Date(p.lastTouched).getTime()) ? new Date(p.lastTouched).toLocaleDateString() : 'Recently'} · ${p.pageCount > 0 ? p.pageCount + ' pages' : ''}</span>
+              ${hypothesisBadge}
             </div>
             <div class="mi-actions">
               <button class="mi-share" onclick="event.stopPropagation(); shareTask('${esc(p.id)}')" title="${t('share.button.share')}" aria-label="${t('share.button.shareTask')}">📤</button>
               <button class="mi-resume" onclick="startPriority('${esc(p.id)}')">${t('action.resume')}</button>
             </div>
-          </div>`).join('')}
+          </div>`;
+          }).join('')}
         </div>
       </div>` : ''}
+
+      <!-- ─── 3b. IMPACT RESULTS (measured wins from completed actions) ─── -->
+      ${_buildImpactSection(impactData)}
 
       <!-- ─── 4. TODAY'S MISSION (top 3 new tasks) ─── -->
       <div class="mission-section">
@@ -191,15 +251,15 @@ export function buildActionView(d) {
 
       <!-- ─── 5. QUICK WINS — grouped by page ─── -->
       ${(() => {
-        if (!quickWins?.length) {return '';}
-        const byPage = {};
-        for (const qw of quickWins.slice(0, 6)) {
-          const key = qw.path || '/';
-          if (!byPage[key]) {byPage[key] = { path: key, url: qw.url, wins: [] };}
-          byPage[key].wins.push(qw);
-        }
-        const groups = Object.values(byPage);
-        return `
+      if (!quickWins?.length) { return ''; }
+      const byPage = {};
+      for (const qw of quickWins.slice(0, 6)) {
+        const key = qw.path || '/';
+        if (!byPage[key]) { byPage[key] = { path: key, url: qw.url, wins: [] }; }
+        byPage[key].wins.push(qw);
+      }
+      const groups = Object.values(byPage);
+      return `
       <div class="mission-section">
         <h3 class="subsection-heading">${t('action.quickWins')}</h3>
         <p class="section-desc">${t('action.quickWinsSubtitle')}</p>
@@ -223,7 +283,7 @@ export function buildActionView(d) {
           `).join('')}
         </div>
       </div>`;
-      })()}
+    })()}
 
       <!-- ─── 6. FULL LIST TOGGLE (all tasks, collapsed) ─── -->
       ${remaining.length > 0 ? `
@@ -277,13 +337,13 @@ export function buildActionView(d) {
 
           <div class="full-list-table" id="full-list-table">
             ${ranked.map((p, i) => {
-              const displayTitle = p.title && p.title.trim() ? p.title : `Task #${i + 1}`;
-              const sevDot = p.severity === 'critical' ? '🔴' : p.severity === 'high' ? '🟠' : p.severity === 'medium' ? '🟡' : '🟢';
-              const sevLabel = (p.severity || 'low').charAt(0).toUpperCase() + (p.severity || 'low').slice(1);
-              const effortVal = p.effort || 'medium';
-              const catVal = p.category || 'general';
-              const isActed = p.status === 'acted' || p.status === 'in-progress';
-              return `
+      const displayTitle = p.title && p.title.trim() ? p.title : `Task #${i + 1}`;
+      const sevDot = p.severity === 'critical' ? '🔴' : p.severity === 'high' ? '🟠' : p.severity === 'medium' ? '🟡' : '🟢';
+      const sevLabel = (p.severity || 'low').charAt(0).toUpperCase() + (p.severity || 'low').slice(1);
+      const effortVal = p.effort || 'medium';
+      const catVal = p.category || 'general';
+      const isActed = p.status === 'acted' || p.status === 'in-progress';
+      return `
               <div class="fl-row" data-severity="${esc(p.severity)}" data-effort="${esc(effortVal)}" data-category="${esc(catVal)}" data-status="${esc(p.status || 'ready')}">
                 <div class="fl-rank">#${i + 1}</div>
                 <div class="fl-severity" title="${sevLabel} priority"><span class="fl-sev-dot">${sevDot}</span></div>
@@ -296,7 +356,7 @@ export function buildActionView(d) {
                   <button onclick="startPriority('${esc(p.id)}')">${isActed ? 'Resume' : 'Start'}</button>
                 </div>
               </div>`;
-            }).join('')}
+    }).join('')}
             <div class="fl-empty-state" id="fl-empty-state">
               🔍 ${t('action.noMatchingTasks')}
             </div>
@@ -361,6 +421,46 @@ export function buildActionView(d) {
         </div>
         <div class="outcome-content" id="outcome-content"></div>
       </div>
+    </div>
+
+    <!-- Action Contract — Hypothesis + Validation Window -->
+    <div class="action-contract-form" id="action-contract-form">
+      <div class="acf-header">
+        <span class="acf-icon">📋</span>
+        <h3>Define your hypothesis <span class="acf-optional">(optional)</span></h3>
+      </div>
+      <p class="acf-desc">Set a measurable goal so you can auto-track whether this action worked.</p>
+      <div class="acf-fields">
+        <div class="acf-field acf-field-full">
+          <label class="acf-label" for="contract-hypothesis">If I do this, then…</label>
+          <input type="text" id="contract-hypothesis" class="acf-input"
+            placeholder="e.g. CTR on /pricing should improve by 1pp within 14 days"
+            maxlength="200" />
+        </div>
+        <div class="acf-field">
+          <label class="acf-label" for="contract-kpi">Measure</label>
+          <select id="contract-kpi" class="acf-select">
+            <option value="ctr">CTR</option>
+            <option value="clicks">Clicks</option>
+            <option value="impressions">Impressions</option>
+            <option value="position">Position</option>
+          </select>
+        </div>
+        <div class="acf-field">
+          <label class="acf-label" for="contract-target">Target change</label>
+          <input type="number" id="contract-target" class="acf-input acf-input-narrow"
+            placeholder="e.g. 0.01" step="0.001" min="0" />
+        </div>
+        <div class="acf-field">
+          <label class="acf-label" for="contract-window">Validate after</label>
+          <select id="contract-window" class="acf-select">
+            <option value="7">7 days</option>
+            <option value="14" selected>14 days</option>
+            <option value="28">28 days</option>
+          </select>
+        </div>
+      </div>
+      <p class="acf-note" id="acf-saved-note" style="display:none">✓ Hypothesis saved — we'll auto-measure and notify you.</p>
     </div>
     
     <div class="action-progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-label="Page completion progress">

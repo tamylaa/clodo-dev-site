@@ -12,6 +12,7 @@
  */
 
 import { TTL, TTL_MS } from '../config/ttl.mjs';
+import { createActionContractEngine } from './action-contract.mjs';
 
 export class ActionTracker {
   constructor(env) {
@@ -490,6 +491,91 @@ export class ActionTracker {
     });
 
     return stats;
+  }
+
+  /**
+   * Attach an action contract to a recommendation at the time the user starts working on it.
+   * Stores hypothesis, KPI goal, validation window, and baseline metrics.
+   *
+   * @param {string} recommendationId
+   * @param {Object} contractDef - { hypothesis, kpi, targetDelta, windowDays, baselineMetrics, category }
+   * @returns {Object} Created contract
+   */
+  async attachContract(recommendationId, contractDef) {
+    const contractEngine = createActionContractEngine(this.env);
+    const contract = await contractEngine.createContract(recommendationId, contractDef);
+    // Store contract reference on the recommendation record
+    await this.updateRecommendationStatus(recommendationId, {
+      contractId: contract.id,
+      contractHypothesis: contractDef.hypothesis,
+      contractKpi: contractDef.kpi,
+      contractWindowDays: contractDef.windowDays,
+      contractDueAt: contract.validationDueAt,
+    });
+    return contract;
+  }
+
+  /**
+   * Trigger contract evaluation for a specific action using current metrics.
+   * Called from the scheduled handler or manually via API.
+   *
+   * @param {string} recommendationId
+   * @param {Object} currentMetrics
+   * @returns {Object|null} Outcome or null if no contract
+   */
+  async evaluateContract(recommendationId, currentMetrics) {
+    const contractEngine = createActionContractEngine(this.env);
+    return contractEngine.evaluateContract(recommendationId, currentMetrics);
+  }
+
+  /**
+   * Evaluate all contracts that have passed their validation window.
+   * Fetches current consolidated metrics for comparison.
+   * Intended to be called from the weekly cron.
+   *
+   * @returns {{ evaluated: number, skipped: number }}
+   */
+  async evaluateDueContracts() {
+    const contractEngine = createActionContractEngine(this.env);
+    const due = await contractEngine.getContractsAwaitingEvaluation();
+
+    let evaluated = 0;
+    let skipped = 0;
+
+    // Load current site metrics once (shared baseline for comparison)
+    let currentMetrics = null;
+    try {
+      const consolidated = await this.env.KV_HISTORY.get('consolidated:default-site', 'json');
+      if (consolidated?.summary) {
+        currentMetrics = {
+          date: new Date().toISOString(),
+          impressions: consolidated.summary.totalImpressions || 0,
+          clicks: consolidated.summary.totalClicks || 0,
+          ctr: consolidated.summary.avgCtr || 0,
+          position: consolidated.summary.avgPosition || 0,
+        };
+      }
+    } catch { /* non-critical */ }
+
+    for (const contract of due) {
+      if (!currentMetrics) {
+        skipped++;
+        continue;
+      }
+      try {
+        await contractEngine.evaluateContract(contract.actionId, currentMetrics);
+        evaluated++;
+      } catch (err) {
+        console.error(`[ActionTracker] Contract evaluation failed for ${contract.actionId}:`, err);
+        skipped++;
+      }
+    }
+
+    if (evaluated > 0) {
+      console.log(`[ActionTracker] Evaluated ${evaluated} due contracts (${skipped} skipped)`);
+    }
+
+    return { evaluated, skipped };
   }
 }
 

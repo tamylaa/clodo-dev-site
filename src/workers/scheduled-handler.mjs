@@ -243,6 +243,15 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
       await orchestrator.executeWorkflow('lifecycle', { dryRun: false });
       console.log(`[Scheduled:${tenant.siteId}] ✓ Weekly lifecycle complete`);
 
+      // Evaluate action contracts whose validation window has passed
+      try {
+        const actionTracker = createActionTracker(tenant.env);
+        const { evaluated, skipped } = await actionTracker.evaluateDueContracts();
+        console.log(`[Scheduled:${tenant.siteId}] Contract evaluation: evaluated=${evaluated}, skipped=${skipped}`);
+      } catch (err) {
+        console.error(`[Scheduled:${tenant.siteId}] Contract evaluation failed: ${err.message}`);
+      }
+
       // track run time for admin visibility
       try {
         await tenant.kvPut('cron:last-weekly-success', new Date().toISOString(), { expirationTtl: TTL.DAYS_30 });

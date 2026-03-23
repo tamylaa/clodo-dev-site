@@ -264,4 +264,8 @@ export const ACTION_ROUTES = Object.freeze({
   LIFECYCLE:      `${_ACTION_BASE}/lifecycle/`,
   TIMELINE:       `${_ACTION_BASE}/timeline/`,
   SUMMARY:        `${_ACTION_BASE}/summary`,
+  // Contract routes
+  CONTRACT:       `${_ACTION_BASE}/contract/`,
+  CONTRACT_EVAL:  `${_ACTION_BASE}/contract/evaluate/`,
+  CONTRACTS:      `${_ACTION_BASE}/contracts`,
 });

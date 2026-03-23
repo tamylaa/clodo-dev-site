@@ -7,6 +7,7 @@
  */
 
 import { createActionTracker } from '../ai/action-tracker.mjs';
+import { createActionContractEngine } from '../ai/action-contract.mjs';
 import { createAnalyticsOrchestrator } from '../ai/analytics-orchestrator.mjs';
 import { createAnalyticsConfigManager } from '../ai/config-manager.mjs';
 import { parseContactsFromEnv } from '../notifications/index.js';
@@ -1039,6 +1040,96 @@ export async function handleDashboardActions(request, env, ctx) {
       } catch (error) {
         console.error('[AI-Engine] Error on ' + path + ':', error);
         return jsonResp({ success: false, error: 'AI engine request failed' }, 500);
+      }
+    }
+
+    // ── Action Contract routes ─────────────────────────────────────────────
+    const _jsonResp = (data, status = 200) => _sharedJsonResp(data, status);
+
+    // POST /dashboard/actions/contract/:id — Attach a contract to an action
+    if (request.method === 'POST' && path.startsWith(ACTION_ROUTES.CONTRACT)) {
+      const actionId = decodeURIComponent(path.split(ACTION_ROUTES.CONTRACT)[1]);
+      if (!actionId) {
+        return _jsonResp({ error: 'Missing action ID' }, 400);
+      }
+      try {
+        const body = await request.json();
+        const { hypothesis, kpi, targetDelta, windowDays, baselineMetrics, category } = body;
+        if (!hypothesis || !kpi || targetDelta == null || !windowDays) {
+          return _jsonResp({ error: 'Missing required fields: hypothesis, kpi, targetDelta, windowDays' }, 400);
+        }
+        const contractEngine = createActionContractEngine(env);
+        const contract = await contractEngine.createContract(actionId, {
+          hypothesis,
+          kpi,
+          targetDelta,
+          windowDays,
+          baselineMetrics: baselineMetrics || {},
+          category: category || 'general',
+        });
+        return _jsonResp({ success: true, contract });
+      } catch (error) {
+        console.error('[Contract] Create error:', error);
+        return _jsonResp({ error: 'Failed to create contract' }, 500);
+      }
+    }
+
+    // GET /dashboard/actions/contract/:id — Get contract status + outcome
+    if (request.method === 'GET' && path.startsWith(ACTION_ROUTES.CONTRACT)) {
+      const actionId = decodeURIComponent(path.split(ACTION_ROUTES.CONTRACT)[1]);
+      if (!actionId) {
+        return _jsonResp({ error: 'Missing action ID' }, 400);
+      }
+      try {
+        const contractEngine = createActionContractEngine(env);
+        const contract = await contractEngine.getContract(actionId);
+        if (!contract) {
+          return _jsonResp({ contract: null });
+        }
+        return _jsonResp({ contract });
+      } catch (error) {
+        console.error('[Contract] Get error:', error);
+        return _jsonResp({ error: 'Failed to get contract' }, 500);
+      }
+    }
+
+    // POST /dashboard/actions/contract/evaluate/:id — Manually trigger evaluation
+    if (request.method === 'POST' && path.startsWith(ACTION_ROUTES.CONTRACT_EVAL)) {
+      const actionId = decodeURIComponent(path.split(ACTION_ROUTES.CONTRACT_EVAL)[1]);
+      if (!actionId) {
+        return _jsonResp({ error: 'Missing action ID' }, 400);
+      }
+      try {
+        const body = await request.json();
+        const { currentMetrics } = body;
+        if (!currentMetrics) {
+          return _jsonResp({ error: 'Missing currentMetrics in request body' }, 400);
+        }
+        const contractEngine = createActionContractEngine(env);
+        const outcome = await contractEngine.evaluateContract(actionId, currentMetrics);
+        if (!outcome) {
+          return _jsonResp({ error: 'Contract not found or already evaluated' }, 404);
+        }
+        return _jsonResp({ success: true, outcome });
+      } catch (error) {
+        console.error('[Contract] Evaluate error:', error);
+        return _jsonResp({ error: 'Failed to evaluate contract' }, 500);
+      }
+    }
+
+    // GET /dashboard/actions/contracts — List all contracts with outcomes
+    if (request.method === 'GET' && path === ACTION_ROUTES.CONTRACTS) {
+      try {
+        const contractEngine = createActionContractEngine(env);
+        const statusFilter = url.searchParams.get('status') || null;
+        const [contracts, outcomeScores] = await Promise.all([
+          contractEngine.getAllContracts(statusFilter),
+          contractEngine.getOutcomeScores(),
+        ]);
+        return _jsonResp({ contracts, outcomeScores });
+      } catch (error) {
+        console.error('[Contract] List error:', error);
+        return _jsonResp({ error: 'Failed to list contracts' }, 500);
       }
     }
 

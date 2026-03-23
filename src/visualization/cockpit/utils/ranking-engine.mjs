@@ -19,7 +19,7 @@
  * @param {Map} recStatusMap - Status lookup (completed, acted, generated, etc.)
  * @returns {Array} Ranked priorities with { rank, type, id, title, why, severity, score, ... }
  */
-export function rankPriorities(insights, aiRecs, recStatusMap, siteMetrics = {}) {
+export function rankPriorities(insights, aiRecs, recStatusMap, siteMetrics = {}, outcomeScores = {}) {
   const scored = [];
   // Site-level ceiling for impact projections — prevents "+50 clicks" on a 0-click site
   const totalImpressions = siteMetrics.totalImpressions || 0;
@@ -38,8 +38,10 @@ export function rankPriorities(insights, aiRecs, recStatusMap, siteMetrics = {})
     const easeScore = calculateEaseScore(insight);
     const confidenceScore = calculateConfidenceScore(insight, status);
 
+    // Outcome-feedback multiplier: categories with a good track record rank higher
+    const outcomeMultiplier = _outcomeMultiplier(insight.category || insight.insightType, outcomeScores);
     // Unified priority score formula
-    const score = (estimatedClicks * 0.4) + (easeScore * 0.35) + (confidenceScore * 0.25);
+    const score = ((estimatedClicks * 0.4) + (easeScore * 0.35) + (confidenceScore * 0.25)) * outcomeMultiplier;
 
     scored.push({
       type: 'insight',
@@ -83,8 +85,10 @@ export function rankPriorities(insights, aiRecs, recStatusMap, siteMetrics = {})
     const easeScore = calculateEaseScore(rec);
     const confidenceScore = calculateConfidenceScore(rec, status);
 
+    // Outcome-feedback multiplier
+    const outcomeMultiplier = _outcomeMultiplier(rec.category, outcomeScores);
     // Unified priority score formula
-    const score = (estimatedClicks * 0.4) + (easeScore * 0.35) + (confidenceScore * 0.25);
+    const score = ((estimatedClicks * 0.4) + (easeScore * 0.35) + (confidenceScore * 0.25)) * outcomeMultiplier;
 
     scored.push({
       type: 'ai',
@@ -300,10 +304,29 @@ function assignPriorityLabelsByPercentiles(scoredItems) {
   }
 }
 
+/**
+ * Compute a score multiplier based on historical outcome data for a category.
+ * Categories with positive outcomes get a boost (up to 1.3x).
+ * Categories with mostly negative outcomes get a penalty (down to 0.7x).
+ * Categories with no data default to 1.0x.
+ *
+ * @param {string} category - Action category
+ * @param {Object} outcomeScores - Map of category → { averageSuccessRate, totalEvaluations }
+ * @returns {number} Multiplier (0.7–1.3)
+ */
+function _outcomeMultiplier(category, outcomeScores) {
+  if (!category || !outcomeScores) { return 1.0; }
+  const score = outcomeScores[category];
+  if (!score || score.totalEvaluations < 3) { return 1.0; } // Need ≥3 data points to trust
+  // successRate 0→0 (0.7x), 0.5→1.0x, 1.0→1.3x
+  return 0.7 + (score.averageSuccessRate * 0.6);
+}
+
 // Export helper functions for testing
 export {
   extractEstimatedClicks,
   calculateEaseScore,
   calculateConfidenceScore,
-  assignPriorityLabelsByPercentiles
+  assignPriorityLabelsByPercentiles,
+  _outcomeMultiplier
 }

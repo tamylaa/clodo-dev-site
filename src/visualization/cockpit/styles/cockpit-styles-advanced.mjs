@@ -3817,5 +3817,116 @@ export function getAdvancedCSS() {
   color: color-mix(in srgb, var(--sev-medium, #eab308) 80%, var(--text-primary));
   border: 1px solid color-mix(in srgb, var(--sev-medium, #eab308) 25%, transparent);
 }
+
+/* ── Action Contract Form ──────────────────────────────────────────────── */
+.action-contract-form {
+  background: var(--surface-2, #1a1a2e);
+  border: 1px solid var(--border-subtle, rgba(255,255,255,0.08));
+  border-radius: 10px;
+  padding: 16px 20px;
+  margin: 12px 0 16px;
+}
+.acf-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.acf-header h3 {
+  font-size: 0.9rem;
+  font-weight: 600;
+  margin: 0;
+  color: var(--text-primary);
+}
+.acf-icon { font-size: 1rem; }
+.acf-optional {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.acf-desc {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin: 0 0 12px;
+}
+.acf-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 10px;
+}
+.acf-field-full { grid-column: 1 / -1; }
+.acf-label {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+.acf-input, .acf-select {
+  width: 100%;
+  background: var(--surface-1, #111122);
+  border: 1px solid var(--border-subtle, rgba(255,255,255,0.12));
+  border-radius: 6px;
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  padding: 6px 10px;
+  box-sizing: border-box;
+  transition: border-color 0.15s;
+}
+.acf-input:focus, .acf-select:focus {
+  outline: none;
+  border-color: var(--accent, #6366f1);
+}
+.acf-input-narrow { max-width: 120px; }
+.acf-note {
+  font-size: 0.78rem;
+  color: var(--sev-low, #22c55e);
+  margin: 8px 0 0;
+}
+
+/* ── In-progress hypothesis badge ─────────────────────────────────────── */
+.mi-hypothesis {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-top: 4px;
+  font-style: italic;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 420px;
+}
+.mi-due {
+  color: var(--sev-medium, #eab308);
+  font-style: normal;
+  font-weight: 600;
+}
+
+/* ── Contract outcome badges ───────────────────────────────────────────── */
+.ir-contract-badge {
+  display: inline-block;
+  font-size: 0.73rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 20px;
+  margin: 4px 0;
+}
+.outcome-positive {
+  background: color-mix(in srgb, #22c55e 12%, transparent);
+  color: #22c55e;
+  border: 1px solid color-mix(in srgb, #22c55e 30%, transparent);
+}
+.outcome-neutral {
+  background: color-mix(in srgb, #eab308 12%, transparent);
+  color: #eab308;
+  border: 1px solid color-mix(in srgb, #eab308 30%, transparent);
+}
+.outcome-negative {
+  background: color-mix(in srgb, #ef4444 12%, transparent);
+  color: #ef4444;
+  border: 1px solid color-mix(in srgb, #ef4444 30%, transparent);
+}
 `;
 }
