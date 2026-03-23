@@ -12,6 +12,9 @@
  *   - buildSearchAppearanceCard(insights) — Rich result opportunities
  *   - buildBrandSplitCard(insights) — Brand vs non-brand analysis
  *   - buildLinkProspectsCard(prospects) — Link-building prospects
+ *   - buildSemanticCannibalizationCard(insights) — Content-similarity overlap
+ *   - buildLinkGraphCard(insights) — Internal link architecture health
+ *   - buildOwnershipRootCauseCard(ownershipTrendline) — Surface-level decline diagnosis
  */
 
 import { esc } from '../utils/escaping.mjs';
@@ -76,6 +79,11 @@ export function buildInsightsSummaryCard(engineOutput) {
     'disappearing-pages': '👻 Disappearing Pages',
     'seo-experiment': '🧪 SEO Experiments',
     'migration-tracker': '📦 Migration Recovery',
+    'semantic-cannibalization': '🧬 Semantic Overlap',
+    'link-graph': '🕸️ Link Architecture',
+    'technical-integrity': '🔧 Technical Integrity',
+    'index-quality': '📋 Index Quality',
+    'serp-ownership': '🏆 SERP Ownership',
   };
 
   const high = insights.filter(i => i.severity === 'critical' || i.severity === 'high').length;
@@ -99,6 +107,28 @@ export function buildInsightsSummaryCard(engineOutput) {
     </div>`;
   }
 
+  // Detector health status
+  const detectors = summary.detectors || {};
+  const detectorNames = Object.keys(detectors);
+  const failedDetectors = detectorNames.filter(n => detectors[n].error);
+  const detectorHealthHtml = failedDetectors.length > 0
+    ? `<div class="ec-detector-health" style="margin-bottom:12px;padding:8px 12px;background:rgba(255,180,0,.08);border-radius:6px;font-size:13px;color:#b8860b;">
+        <span>⚠️ ${detectorNames.length - failedDetectors.length} of ${detectorNames.length} analysis modules completed · ${failedDetectors.length} failed: ${failedDetectors.join(', ')}</span>
+      </div>`
+    : (detectorNames.length > 0
+      ? `<div class="ec-detector-health" style="margin-bottom:12px;padding:8px 12px;background:rgba(0,180,80,.06);border-radius:6px;font-size:13px;color:#2e7d32;">
+          <span>✅ All ${detectorNames.length} analysis modules completed${summary.elapsedMs ? ` in ${(summary.elapsedMs / 1000).toFixed(1)}s` : ''}</span>
+        </div>`
+      : '');
+
+  // Extraction confidence indicator (Phase 1 DoD: confidence visible in cockpit)
+  const conf = engineOutput.confidenceSummary;
+  const confidenceHtml = conf && conf.low > 0
+    ? `<div class="ec-detector-health" style="margin-bottom:12px;padding:8px 12px;background:rgba(255,160,0,.07);border-radius:6px;font-size:13px;color:#b8860b;">
+        <span>🔍 Crawl confidence: ${conf.high} high, ${conf.medium} medium, ${conf.low} low out of ${conf.total} pages. Some detector findings are suppressed on low-confidence pages to avoid false positives.</span>
+      </div>`
+    : '';
+
   return `<details class="explore-card" open>
     <summary class="ec-summary">
       <span class="ec-icon">🔍</span>
@@ -109,6 +139,8 @@ export function buildInsightsSummaryCard(engineOutput) {
       <span class="ec-chevron">▸</span>
     </summary>
     <div class="ec-body">
+      ${detectorHealthHtml}
+      ${confidenceHtml}
       ${typeSections}
       <div class="ec-so-what">
         <span class="ec-sw-icon">🎯</span>
@@ -769,6 +801,258 @@ export function buildMigrationTrackerCard(insights) {
 
 function _shortUrl(url) {
   try { return new URL(url).pathname; } catch { return url.length > 60 ? url.slice(0, 57) + '...' : url; }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Semantic Cannibalization Card
+// ═══════════════════════════════════════════════════════════════════
+
+/**
+ * @param {import('../../insights/insights-engine.mjs').InsightResult[]} insights
+ */
+export function buildSemanticCannibalizationCard(insights) {
+  const items = (insights || []).filter(i => i.type === 'semantic-cannibalization');
+  if (items.length === 0) { return ''; }
+
+  const critical = items.filter(i => i.severity === 'critical' || i.severity === 'high');
+  const totalProjected = items.reduce((s, i) => s + (i.projectedImpact || 0), 0);
+
+  return `<details class="explore-card"${critical.length > 0 ? ' open' : ''}>
+    <summary class="ec-summary">
+      <span class="ec-icon">🧬</span>
+      <div class="ec-info">
+        <span class="ec-title">Semantic Content Overlap</span>
+        <span class="ec-hook">${items.length} page pair${items.length > 1 ? 's' : ''} with high similarity${totalProjected > 0 ? ' · +' + totalProjected + ' potential clicks' : ''}</span>
+      </div>
+      <span class="ec-chevron">▸</span>
+    </summary>
+    <div class="ec-body">
+      <div class="insights-list">
+        ${items.map(i => {
+    const d = i.data || {};
+    return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
+            <div class="insight-header">
+              <span>${SEV[i.severity]?.icon || ''} <strong>${d.similarityPct || '?'}% overlap</strong></span>
+              <span class="insight-severity">${i.severity}</span>
+            </div>
+            <div class="insight-pages">
+              <div class="insight-page-row">
+                <span class="ip-url">${esc(d.pageA?.url || '')}</span>
+                ${d.pageA?.impressions != null ? `<span class="ip-stat">${d.pageA.impressions} imp</span>` : ''}
+              </div>
+              <div style="text-align:center;font-size:12px;color:var(--text-tertiary,#94a3b8);padding:2px 0">↕ ${d.similarityPct}% similar</div>
+              <div class="insight-page-row">
+                <span class="ip-url">${esc(d.pageB?.url || '')}</span>
+                ${d.pageB?.impressions != null ? `<span class="ip-stat">${d.pageB.impressions} imp</span>` : ''}
+              </div>
+            </div>
+            ${d.isAlsoKeywordCannibalized ? '<div class="insight-cause" style="margin-top:4px"><strong>⚠️ Also keyword-cannibalised</strong> — GSC confirms these pages compete for shared queries.</div>' : '<div class="insight-cause" style="margin-top:4px">📡 <em>Proactive detection</em> — not yet visible in GSC data.</div>'}
+            <div class="insight-action">${esc(i.suggestedAction)}</div>
+          </div>`;
+  }).join('')}
+      </div>
+      <div class="ec-so-what">
+        <span class="ec-sw-icon">💡</span>
+        <span>Semantic overlap means two pages cover the same topic — even if they don't target the same keyword. Search engines may split ranking signals between them. Consolidate or differentiate.</span>
+      </div>
+      ${renderShareButtons('Semantic Content Overlap', items.length + ' page pair' + (items.length > 1 ? 's' : '') + ' detected')}
+    </div>
+  </details>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Link Architecture Card
+// ═══════════════════════════════════════════════════════════════════
+
+/**
+ * @param {import('../../insights/insights-engine.mjs').InsightResult[]} insights
+ */
+export function buildLinkGraphCard(insights) {
+  const items = (insights || []).filter(i => i.type === 'link-graph');
+  if (items.length === 0) { return ''; }
+
+  // Find the health summary item
+  const healthItem = items.find(i => i.data?.healthScore != null && i.data?.totalPages);
+  const orphanItems = items.filter(i => i.data?.orphanCount > 0 && i.severity !== 'info');
+  const score = healthItem?.data?.healthScore ?? null;
+
+  const scoreColor = score === null ? '#94a3b8'
+    : score >= 70 ? 'var(--success, #22c55e)'
+      : score >= 40 ? 'var(--sev-medium, #eab308)'
+        : 'var(--sev-high, #f97316)';
+
+  return `<details class="explore-card"${orphanItems.some(i => i.severity === 'high') ? ' open' : ''}>
+    <summary class="ec-summary">
+      <span class="ec-icon">🕸️</span>
+      <div class="ec-info">
+        <span class="ec-title">Link Architecture</span>
+        <span class="ec-hook">${score !== null ? `Health: ${score}/100` : 'Analysis'}${orphanItems.length > 0 ? ` · ${orphanItems.reduce((s, i) => s + (i.data?.orphanCount || 0), 0)} orphan pages` : ''}</span>
+      </div>
+      <span class="ec-chevron">▸</span>
+    </summary>
+    <div class="ec-body">
+      ${score !== null ? `<div class="brand-stat-boxes" style="display:flex;gap:12px;margin-bottom:12px">
+        <div class="brand-stat-box">
+          <div class="bsb-label">Health Score</div>
+          <div class="bsb-value" style="color:${scoreColor};font-size:24px">${score}/100</div>
+        </div>
+        <div class="brand-stat-box">
+          <div class="bsb-label">Pages</div>
+          <div class="bsb-value">${healthItem.data.totalPages}</div>
+        </div>
+        <div class="brand-stat-box">
+          <div class="bsb-label">Internal Links</div>
+          <div class="bsb-value">${healthItem.data.totalInternalLinks}</div>
+        </div>
+        <div class="brand-stat-box">
+          <div class="bsb-label">Avg/Page</div>
+          <div class="bsb-value">${healthItem.data.avgLinksPerPage}</div>
+        </div>
+      </div>` : ''}
+      <div class="insights-list">
+        ${items.filter(i => i !== healthItem).map(i => {
+    const d = i.data || {};
+    return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
+            <div class="insight-header">
+              <span>${SEV[i.severity]?.icon || ''} <strong>${esc(i.title)}</strong></span>
+              <span class="insight-severity">${i.severity}</span>
+            </div>
+            <div class="insight-description">${esc(i.description)}</div>
+            ${d.orphans?.length ? `<div class="insight-pages">
+              ${d.orphans.slice(0, 3).map(o => `<div class="insight-page-row">
+                <span class="ip-url">${esc(o.path)}</span>
+                ${o.impressions ? `<span class="ip-stat">${o.impressions} imp</span>` : ''}
+                <span class="ip-badge">${o.inlinks} inlink${o.inlinks !== 1 ? 's' : ''}</span>
+              </div>`).join('')}
+            </div>` : ''}
+            ${d.suggestions?.length ? `<div style="margin-top:6px;font-size:12px;color:var(--text-secondary,#64748b)">
+              <strong>Suggestions:</strong>
+              ${d.suggestions.slice(0, 2).map(s => `<div style="margin-top:2px">→ Link from <code>${esc(s.from)}</code> to <code>${esc(s.to)}</code></div>`).join('')}
+            </div>` : ''}
+            <div class="insight-action">${esc(i.suggestedAction)}</div>
+          </div>`;
+  }).join('')}
+      </div>
+      <div class="ec-so-what">
+        <span class="ec-sw-icon">💡</span>
+        <span>Internal links distribute ranking signals across your site. Orphan pages are invisible to site-wide link equity. Connect them to hub content to boost crawl discovery and rankings.</span>
+      </div>
+      ${renderShareButtons('Link Architecture', (score !== null ? score + '/100 health' : 'analysis') + (orphanItems.length > 0 ? ' · orphans found' : ''))}
+    </div>
+  </details>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Ownership Root-Cause Card
+// ═══════════════════════════════════════════════════════════════════
+
+/**
+ * Root-cause breakdown for answer-surface ownership trendline.
+ * Diagnoses which surface is declining and whether the drift is daily, weekly, or monthly.
+ *
+ * @param {Object|null} ownershipTrendline
+ * @returns {string}
+ */
+export function buildOwnershipRootCauseCard(ownershipTrendline) {
+  const daily = ownershipTrendline?.rollups?.daily;
+  const weekly = ownershipTrendline?.rollups?.weekly;
+  const monthly = ownershipTrendline?.rollups?.monthly;
+  const groups = daily?.groups;
+
+  if (!groups) {
+    return `<details class="explore-card">
+      <summary class="ec-summary">
+        <span class="ec-icon">🏆</span>
+        <div class="ec-info">
+          <span class="ec-title">Ownership Root Cause</span>
+          <span class="ec-hook">Trendline is warming up</span>
+        </div>
+        <span class="ec-chevron">▸</span>
+      </summary>
+      <div class="ec-body">
+        <p class="section-desc">Daily ownership rollups are not available yet. As data accumulates, this section will identify which surface is declining and where the decline persists.</p>
+      </div>
+    </details>`;
+  }
+
+  const surfaces = ['geo', 'aeo', 'aio'];
+  const horizonLabel = {
+    daily: 'daily momentum',
+    weekly: 'weekly trend',
+    monthly: 'monthly baseline',
+  };
+
+  const rows = surfaces.map((surface) => {
+    const d = groups?.[surface] || {};
+    const w = weekly?.groups?.[surface] || {};
+    const m = monthly?.groups?.[surface] || {};
+
+    const horizonDeltas = [
+      { key: 'daily', value: Number(d.delta || 0) },
+      { key: 'weekly', value: Number(w.delta || 0) },
+      { key: 'monthly', value: Number(m.delta || 0) },
+    ];
+
+    horizonDeltas.sort((a, b) => a.value - b.value);
+    const strongestDrop = horizonDeltas[0];
+
+    const sharePct = Math.round(Number(d.share || 0) * 100);
+    const dailyDeltaPct = Math.round(Number(d.delta || 0) * 100);
+    const dailyDeltaClass = dailyDeltaPct > 0 ? 'positive' : dailyDeltaPct < 0 ? 'negative' : 'neutral';
+    const dailyDeltaLabel = dailyDeltaPct > 0 ? `+${dailyDeltaPct}%` : `${dailyDeltaPct}%`;
+    const where = strongestDrop.value < 0
+      ? `${Math.abs(Math.round(strongestDrop.value * 100))}% decline in ${horizonLabel[strongestDrop.key]}`
+      : 'No persistent decline detected';
+
+    const confidence = String(d.confidenceHint || w.confidenceHint || m.confidenceHint || 'low');
+    const samples = Number(d.samples || 0);
+
+    return {
+      surface,
+      sharePct,
+      dailyDeltaClass,
+      dailyDeltaLabel,
+      where,
+      confidence,
+      samples,
+      severityScore: Math.min(0, strongestDrop.value),
+    };
+  }).sort((a, b) => a.severityScore - b.severityScore);
+
+  const topDeclining = rows.filter(r => r.severityScore < 0).slice(0, 2);
+  const periodKey = daily?.periodKey || ownershipTrendline?.periods?.daily || '';
+
+  return `<details class="explore-card" open>
+    <summary class="ec-summary">
+      <span class="ec-icon">🧭</span>
+      <div class="ec-info">
+        <span class="ec-title">Ownership Root Cause</span>
+        <span class="ec-hook">Surface-level diagnosis · ${esc(periodKey)}</span>
+      </div>
+      <span class="ec-chevron">▸</span>
+    </summary>
+    <div class="ec-body">
+      <div class="insights-list">
+        ${rows.map(r => `<div class="insight-detail-card" style="border-left:3px solid ${r.severityScore < 0 ? 'var(--sev-high, #f97316)' : 'var(--border-color, #e2e8f0)'}">
+          <div class="insight-header">
+            <span><strong>${r.surface.toUpperCase()}</strong> · ${r.sharePct}% share</span>
+            <span class="kpi-delta ${r.dailyDeltaClass}">${r.dailyDeltaLabel}</span>
+          </div>
+          <div class="insight-description">${esc(r.where)}</div>
+          <div class="insight-cause" style="margin-top:6px">Samples: ${r.samples} · Confidence: ${esc(r.confidence)}</div>
+        </div>`).join('')}
+      </div>
+      ${topDeclining.length > 0
+        ? `<div class="ec-so-what">
+            <span class="ec-sw-icon">🎯</span>
+            <span>Top decline driver${topDeclining.length > 1 ? 's' : ''}: ${topDeclining.map(r => `${r.surface.toUpperCase()} (${r.where})`).join(' · ')}. Focus remediation on these surfaces first.</span>
+          </div>`
+        : `<div class="ec-so-what">
+            <span class="ec-sw-icon">✅</span>
+            <span>No surface shows persistent decline across horizons in the current period.</span>
+          </div>`}
+    </div>
+  </details>`;
 }
 
 // ═══════════════════════════════════════════════════════════════════

@@ -16,7 +16,7 @@ Purpose: deliver disproportionate value by going deeper on trust, loop closure, 
 - [x] Add server read path for ownership rollups (`daily`, `weekly`, `monthly`) from R2.
 - [x] Provide API contract for grouped surfaces (`geo`, `aeo`, `aio`) with `share`, `delta`, `samples`, `confidenceHint`.
 - [x] Render ownership trendline summary in Pulse with clear delta chips.
-- [ ] Render root-cause ownership breakdown in Explore (which surface is declining and where).
+- [x] Render root-cause ownership breakdown in Explore (which surface is declining and where).
 - [x] Add empty/degraded states when rollups are missing.
 - [x] Add integration tests for read-path fallback behavior when R2 objects are missing.
 

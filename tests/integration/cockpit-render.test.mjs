@@ -209,3 +209,131 @@ describe('Cockpit render — output structure', () => {
     expect(html).toContain('</body>');
   });
 });
+
+// ═══════════════════════════════════════════════════════════════════
+// New insight card types in cockpit rendering
+// ═══════════════════════════════════════════════════════════════════
+
+describe('Cockpit render — new insight cards', () => {
+  // buildContracts does not propagate insightsEngine — we inject it
+  // after contract creation, matching real user-cockpit.mjs behavior.
+  function renderWithInsights(insightsEngine) {
+    const { analyticsData } = buildContracts(
+      { consolidatedData: SAMPLE_CONSOLIDATED },
+      { role: 'admin', isAuthenticated: true, subscriptionTier: 'enterprise' },
+    );
+    analyticsData.insightsEngine = insightsEngine;
+    const computed = computeCockpitData(analyticsData);
+    return renderCockpit(analyticsData, computed);
+  }
+
+  it('renders semantic-cannibalization card when insights include that type', () => {
+    const html = renderWithInsights({
+      insights: [{
+        type: 'semantic-cannibalization',
+        severity: 'high',
+        title: '85% overlap: /a ↔ /b',
+        description: 'High content similarity detected.',
+        data: {
+          pageA: { url: 'https://example.com/a', title: 'Page A', impressions: 500 },
+          pageB: { url: 'https://example.com/b', title: 'Page B', impressions: 300 },
+          similarity: 0.85, similarityPct: 85, strategy: 'consolidate',
+          isAlsoKeywordCannibalized: false, sharedQueries: [],
+        },
+        suggestedAction: 'Consolidate pages.',
+        projectedImpact: 24,
+      }],
+      summary: { total: 1, detectors: { 'semantic-cannibalization': { count: 1, error: null } } },
+    });
+    expect(html).toContain('Semantic Content Overlap');
+  });
+
+  it('renders link-graph card when insights include that type', () => {
+    const html = renderWithInsights({
+      insights: [{
+        type: 'link-graph',
+        severity: 'low',
+        title: 'Link architecture health: 72/100',
+        description: '10 pages with 35 internal links.',
+        data: {
+          healthScore: 72, totalPages: 10, totalInternalLinks: 35,
+          avgLinksPerPage: 3.5, orphanCount: 2, hubCount: 1, authorityCount: 1,
+          hubs: [{ path: '/hub', outlinks: 12 }],
+          authorities: [{ path: '/main', inlinks: 9 }],
+        },
+        suggestedAction: 'Improve architecture.',
+        projectedImpact: 0,
+      }],
+      summary: { total: 1, detectors: { 'link-graph': { count: 1, error: null } } },
+    });
+    expect(html).toContain('Link Architecture');
+  });
+
+  it('renders new type labels in insights summary card', async () => {
+    // Note: The summary card is used as a gate (truthy check) in explore-view,
+    // not rendered inside the section body. Type labels are tested in unit tests
+    // (triangle-fixes.test.mjs T0.5). Here we verify the summary card is built.
+    const { buildInsightsSummaryCard } = await import('../../src/visualization/cockpit/components/insights-cards.mjs');
+    const engineOutput = {
+      insights: [
+        { type: 'technical-integrity', severity: 'medium', title: 'Canonical conflict', data: {} },
+        { type: 'index-quality', severity: 'low', title: 'Index ratio low', data: {} },
+        { type: 'serp-ownership', severity: 'low', title: 'Feature gap', data: {} },
+      ],
+      summary: { total: 3, detectors: {} },
+    };
+    const html = buildInsightsSummaryCard(engineOutput);
+    expect(html).toContain('Technical Integrity');
+    expect(html).toContain('Index Quality');
+    expect(html).toContain('SERP Ownership');
+  });
+
+  it('renders ownership root-cause card in Explore when ownership trendline exists', () => {
+    const { analyticsData } = buildContracts(
+      { consolidatedData: SAMPLE_CONSOLIDATED },
+      { role: 'admin', isAuthenticated: true, subscriptionTier: 'enterprise' },
+    );
+    analyticsData.ownershipTrendline = {
+      periods: { daily: '2026-03-23', weekly: '2026-W13', monthly: '2026-03' },
+      rollups: {
+        daily: {
+          periodKey: '2026-03-23',
+          groups: {
+            geo: { share: 0.42, delta: -0.03, samples: 140, confidenceHint: 'high' },
+            aeo: { share: 0.36, delta: -0.01, samples: 120, confidenceHint: 'medium' },
+            aio: { share: 0.22, delta: 0.01, samples: 90, confidenceHint: 'medium' },
+          },
+        },
+        weekly: {
+          periodKey: '2026-W13',
+          groups: {
+            geo: { share: 0.43, delta: -0.02, samples: 500, confidenceHint: 'high' },
+            aeo: { share: 0.35, delta: 0.0, samples: 420, confidenceHint: 'medium' },
+            aio: { share: 0.22, delta: 0.0, samples: 300, confidenceHint: 'medium' },
+          },
+        },
+      },
+    };
+
+    const computed = computeCockpitData(analyticsData);
+    const html = renderCockpit(analyticsData, computed);
+
+    expect(html).toContain('Ownership Root Cause');
+    expect(html).toContain('Surface-level diagnosis');
+    expect(html).toContain('Top decline driver');
+  });
+
+  it('renders ownership root-cause warmup state when trendline is missing', () => {
+    const { analyticsData } = buildContracts(
+      { consolidatedData: SAMPLE_CONSOLIDATED },
+      { role: 'admin', isAuthenticated: true, subscriptionTier: 'enterprise' },
+    );
+    analyticsData.ownershipTrendline = null;
+
+    const computed = computeCockpitData(analyticsData);
+    const html = renderCockpit(analyticsData, computed);
+
+    expect(html).toContain('Ownership Root Cause');
+    expect(html).toContain('Trendline is warming up');
+  });
+});

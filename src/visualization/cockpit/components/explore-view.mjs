@@ -42,10 +42,13 @@ import {
   buildDisappearingPagesCard,
   buildSEOExperimentCard,
   buildMigrationTrackerCard,
+  buildSemanticCannibalizationCard,
+  buildLinkGraphCard,
+  buildOwnershipRootCauseCard,
 } from './insights-cards.mjs';
 
 export function buildExploreView(d) {
-  const { keywordTrends, intentAnalysis, siteStats, pageData, indexingResults, serpAnalysis, geoOpportunities, pageSpeed, health, kpiTrend, wowDeltas, sparklineData, consolidatedData } = d;
+  const { keywordTrends, intentAnalysis, siteStats, pageData, indexingResults, serpAnalysis, geoOpportunities, pageSpeed, health, kpiTrend, wowDeltas, sparklineData, consolidatedData, ownershipTrendline } = d;
 
   const statsBar = buildStatsBar(siteStats, d.geoData);
   const trafficTrend = buildTrafficTrendSection(kpiTrend, siteStats);
@@ -79,6 +82,9 @@ export function buildExploreView(d) {
   const disappearingPagesCard = buildDisappearingPagesCard(insightsList);
   const seoExperimentCard = buildSEOExperimentCard(insightsList);
   const migrationTrackerCard = buildMigrationTrackerCard(insightsList);
+  const semanticCannibalizationCard = buildSemanticCannibalizationCard(insightsList);
+  const linkGraphCard = buildLinkGraphCard(insightsList);
+  const ownershipRootCauseCard = buildOwnershipRootCauseCard(ownershipTrendline);
 
   // Build section nav TOC — gives users a jump-link ribbon to navigate the 17+ sections
   const sectionNavItems = [
@@ -90,6 +96,7 @@ export function buildExploreView(d) {
     ...(intentDistribution ? [{ id: 'explore-intent', icon: '🎯', label: 'Intent' }] : []),
     { id: 'explore-devices', icon: '📱', label: 'Devices' },
     { id: 'explore-geo', icon: '🌍', label: 'Geo' },
+    ...(ownershipRootCauseCard ? [{ id: 'explore-ownership-root-cause', icon: '🧭', label: 'Ownership' }] : []),
     ...(vitals ? [{ id: 'explore-vitals', icon: '⚡', label: 'Vitals' }] : []),
     ...(insightsList.length > 0 ? [{ id: 'explore-insights-engine', icon: '🔍', label: 'Insights (' + insightsList.length + ')' }] : []),
   ];
@@ -212,6 +219,9 @@ export function buildExploreView(d) {
       </div>
     </details>
 
+    <!-- 12b. Ownership Root-Cause Breakdown -->
+    <div id="explore-ownership-root-cause">${ownershipRootCauseCard}</div>
+
     <!-- 13. Intent Mismatches -->
     ${mismatched}
 
@@ -245,6 +255,8 @@ export function buildExploreView(d) {
         ${disappearingPagesCard}
         ${seoExperimentCard}
         ${migrationTrackerCard}
+        ${semanticCannibalizationCard}
+        ${linkGraphCard}
       </div>
     </details>` : ''}
 
