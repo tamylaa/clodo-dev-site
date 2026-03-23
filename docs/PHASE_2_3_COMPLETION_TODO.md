@@ -30,15 +30,15 @@ Related execution plan: see `docs/DEPTH_EXECUTION_TODO.md` for the depth-first r
 - [x] Update `SEO_CONCEPT_SHEET_63.md` Phase 3 status once trendline ships.
 
 ### C. Cross-Cutting Reliability
-- [ ] Enforce per-detector timeout budget and fail-safe fallback behavior.
+- [x] Enforce per-detector timeout budget and fail-safe fallback behavior.
 - [ ] Ensure low-confidence extraction gating is respected in new outputs.
-- [ ] Add structured logs for detector duration, sample size, and degraded mode.
+- [x] Add structured logs for detector duration, sample size, and degraded mode.
 - [ ] Add migration/compatibility notes for old payload readers.
 
 ### D. Verification Gates
 - [x] `npx vitest --run tests/unit/technical-integrity-detector.test.mjs`
 - [x] `npx vitest --run tests/unit/new-detectors.test.mjs`
-- [ ] `npx vitest --run tests/unit/serp-ownership-detector.test.mjs tests/integration/insights-pipeline-confidence.test.mjs`
+- [x] `npx vitest --run tests/unit/serp-ownership-detector.test.mjs tests/integration/insights-pipeline-confidence.test.mjs`
 - [ ] `npm test` full suite
 - [ ] `npm run lint`
 - [ ] `npm run type-check`

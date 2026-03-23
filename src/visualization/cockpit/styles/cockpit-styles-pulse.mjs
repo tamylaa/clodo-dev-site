@@ -606,6 +606,23 @@ export function getPulseCSS() {
 }
 .gsc-delay-icon { flex-shrink: 0; }
 
+/* ── Stale Data Chip ──────────────────────────────────────────────── */
+.stale-data-chip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-xs) var(--space-md);
+  margin-bottom: var(--space-md);
+  background: color-mix(in srgb, var(--sev-high, #f97316) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sev-high, #f97316) 28%, transparent);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+.stale-data-chip .sdc-icon { flex-shrink: 0; }
+.stale-data-chip .sdc-text strong { color: var(--sev-high, #f97316); }
+
 /* â”€â”€ First-Visit Banner â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .first-visit-banner {
   display: none; /* shown via JS after localStorage check */

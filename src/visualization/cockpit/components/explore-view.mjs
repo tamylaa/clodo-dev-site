@@ -45,6 +45,7 @@ import {
   buildSemanticCannibalizationCard,
   buildLinkGraphCard,
   buildOwnershipRootCauseCard,
+  buildDetectorHealthPanel,
 } from './insights-cards.mjs';
 
 export function buildExploreView(d) {
@@ -85,6 +86,7 @@ export function buildExploreView(d) {
   const semanticCannibalizationCard = buildSemanticCannibalizationCard(insightsList);
   const linkGraphCard = buildLinkGraphCard(insightsList);
   const ownershipRootCauseCard = buildOwnershipRootCauseCard(ownershipTrendline);
+  const detectorHealthPanel = buildDetectorHealthPanel(insightsOutput.summary, insightsOutput.confidenceSummary);
 
   // Build section nav TOC — gives users a jump-link ribbon to navigate the 17+ sections
   const sectionNavItems = [
@@ -262,6 +264,9 @@ export function buildExploreView(d) {
 
     <!-- 17. Platform Analytics (Firebase/GA4, Vercel, Netlify) -->
     ${platformAnalytics}
+
+    <!-- 18. Analysis Module Health (collapsed panel — only visible on partial failures) -->
+    ${detectorHealthPanel}
 
   </div><!-- end explore-cards -->
 

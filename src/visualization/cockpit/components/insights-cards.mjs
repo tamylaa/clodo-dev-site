@@ -1044,11 +1044,11 @@ export function buildOwnershipRootCauseCard(ownershipTrendline) {
         </div>`).join('')}
       </div>
       ${topDeclining.length > 0
-        ? `<div class="ec-so-what">
+      ? `<div class="ec-so-what">
             <span class="ec-sw-icon">🎯</span>
             <span>Top decline driver${topDeclining.length > 1 ? 's' : ''}: ${topDeclining.map(r => `${r.surface.toUpperCase()} (${r.where})`).join(' · ')}. Focus remediation on these surfaces first.</span>
           </div>`
-        : `<div class="ec-so-what">
+      : `<div class="ec-so-what">
             <span class="ec-sw-icon">✅</span>
             <span>No surface shows persistent decline across horizons in the current period.</span>
           </div>`}
@@ -1080,13 +1080,111 @@ function renderShareButtons(title, hook) {
 
 function renderInsightRow(insight) {
   const sev = SEV[insight.severity] || SEV.info;
+  const confHint = insight.data?.confidenceHint;
+  const confBadge = (confHint === 'low' || confHint === 'medium')
+    ? `<span class="ir-confidence ir-conf-${confHint}" title="Directional — based on ${confHint}-confidence data. Treat as indicative, not definitive.">${confHint === 'low' ? '⚡ Directional' : '📊 Medium confidence'}</span>`
+    : '';
   return `<div class="insight-row ${insight.severity}">
     <span class="ir-icon">${sev.icon}</span>
     <div class="ir-content">
       <span class="ir-title">${esc(insight.title)}</span>
       <span class="ir-desc">${esc(insight.description)}</span>
       ${insight.projectedImpact > 0 ? `<span class="ir-impact">+${insight.projectedImpact} projected clicks</span>` : ''}
+      ${confBadge}
     </div>
     ${insight.agentAction ? `<span class="ir-agent" title="Agent can act on this">🤖</span>` : ''}
   </div>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Detector Health Panel
+// ═══════════════════════════════════════════════════════════════════
+
+/**
+ * Standalone detector health panel for the Explore view.
+ * Shows per-detector status (completed / failed / timed out) with duration.
+ * Collapsed by default — only relevant for debugging partial pipeline failures.
+ *
+ * @param {{ detectors: Record<string, { count: number, error: string|null, durationMs: number }>, elapsedMs: number }} engineSummary
+ * @param {{ total: number, high: number, medium: number, low: number }|null} confidenceSummary
+ * @returns {string} HTML — empty string if no detectors recorded
+ */
+export function buildDetectorHealthPanel(engineSummary, confidenceSummary) {
+  const detectors = engineSummary?.detectors || {};
+  const names = Object.keys(detectors);
+  if (names.length === 0) { return ''; }
+
+  const failed = names.filter(n => detectors[n].error);
+  const timedOut = names.filter(n => detectors[n].error?.includes('timed out'));
+  const slow = names.filter(n => !detectors[n].error && detectors[n].durationMs > 2000);
+  const ok = names.filter(n => !detectors[n].error);
+
+  const hasIssues = failed.length > 0 || slow.length > 0;
+  const elapsedSec = engineSummary?.elapsedMs ? (engineSummary.elapsedMs / 1000).toFixed(1) : null;
+
+  const hook = failed.length > 0
+    ? `${failed.length} module${failed.length > 1 ? 's' : ''} failed · ${ok.length} completed`
+    : `All ${names.length} modules completed${elapsedSec ? ` in ${elapsedSec}s` : ''}`;
+
+  const rows = names
+    .sort((a, b) => {
+      // Sort: failed first, then slow, then ok
+      const rankA = detectors[a].error ? 0 : detectors[a].durationMs > 2000 ? 1 : 2;
+      const rankB = detectors[b].error ? 0 : detectors[b].durationMs > 2000 ? 1 : 2;
+      return rankA - rankB;
+    })
+    .map(name => {
+      const s = detectors[name];
+      const isTimedOut = s.error?.includes('timed out');
+      const isFailed = Boolean(s.error);
+      const isSlow = !isFailed && s.durationMs > 2000;
+      const icon = isFailed ? (isTimedOut ? '⏱️' : '❌') : isSlow ? '🐢' : '✅';
+      const statusText = isFailed
+        ? (isTimedOut ? `timed out (${s.durationMs}ms)` : `failed: ${esc(s.error)}`)
+        : `${s.count} insight${s.count !== 1 ? 's' : ''} · ${s.durationMs}ms`;
+      return `<tr class="dh-row ${isFailed ? 'dh-fail' : isSlow ? 'dh-slow' : 'dh-ok'}">
+        <td class="dh-icon">${icon}</td>
+        <td class="dh-name"><code>${esc(name)}</code></td>
+        <td class="dh-status">${statusText}</td>
+      </tr>`;
+    }).join('');
+
+  const confRow = confidenceSummary && (confidenceSummary.low > 0 || confidenceSummary.medium > 0)
+    ? `<div class="dh-confidence">
+        🔍 Extraction confidence: ${confidenceSummary.high} high / ${confidenceSummary.medium} medium / ${confidenceSummary.low} low across ${confidenceSummary.total} crawled pages.
+        ${confidenceSummary.low > 0 ? 'Low-confidence pages are excluded from detector scoring to prevent false positives.' : ''}
+      </div>`
+    : '';
+
+  return `<details class="explore-card" id="explore-detector-health"${hasIssues ? ' open' : ''}>
+    <summary class="ec-summary">
+      <span class="ec-icon">${hasIssues ? '⚠️' : '🔬'}</span>
+      <div class="ec-info">
+        <span class="ec-title">Analysis Module Health</span>
+        <span class="ec-hook">${hook}</span>
+      </div>
+      <span class="ec-chevron">▸</span>
+    </summary>
+    <div class="ec-body">
+      ${confRow}
+      <table class="dh-table" style="width:100%;border-collapse:collapse;font-size:13px;margin-top:8px">
+        <thead>
+          <tr style="color:var(--text-tertiary,#94a3b8);font-size:11px;text-transform:uppercase;letter-spacing:.05em">
+            <th style="width:28px;padding:4px 0"></th>
+            <th style="text-align:left;padding:4px 6px">Module</th>
+            <th style="text-align:left;padding:4px 6px">Status</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+      ${timedOut.length > 0 ? `<div class="ec-so-what" style="margin-top:10px">
+        <span class="ec-sw-icon">⏱️</span>
+        <span>${timedOut.length} module${timedOut.length > 1 ? 's' : ''} timed out after the 5s budget. Check that data sources are responding; consider reducing sample sizes for time-sensitive detectors.</span>
+      </div>` : ''}
+      ${failed.length > 0 && timedOut.length === 0 ? `<div class="ec-so-what" style="margin-top:10px">
+        <span class="ec-sw-icon">🔍</span>
+        <span>Failed modules produce no insights for their detector type this run. The pipeline continues with all other modules. Check Worker logs for stack traces.</span>
+      </div>` : ''}
+    </div>
+  </details>`;
 }

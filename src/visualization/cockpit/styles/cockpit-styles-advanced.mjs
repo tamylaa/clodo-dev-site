@@ -3741,5 +3741,81 @@ export function getAdvancedCSS() {
   .msc-source-name { font-size: 10px; }
   .msc-values { min-width: 55px; }
 }
+
+/* ═══════════════════════════════════════════════════════════════════ */
+/* INSIGHT ROW — base layout + confidence badges                      */
+/* ═══════════════════════════════════════════════════════════════════ */
+
+.insight-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-sm);
+  margin-bottom: 2px;
+  transition: background 0.15s;
+}
+.insight-row:hover { background: color-mix(in srgb, var(--border) 30%, transparent); }
+.insight-row.critical { border-left: 3px solid var(--sev-critical, #ef4444); }
+.insight-row.high    { border-left: 3px solid var(--sev-high, #f97316); }
+.insight-row.medium  { border-left: 3px solid var(--sev-medium, #eab308); }
+.insight-row.low     { border-left: 3px solid var(--sev-low, #22c55e); }
+.insight-row.info    { border-left: 3px solid var(--border); }
+
+.ir-icon {
+  flex-shrink: 0;
+  font-size: 1rem;
+  line-height: 1.4;
+}
+.ir-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ir-title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: var(--leading-snug);
+}
+.ir-desc {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  line-height: var(--leading-normal);
+}
+.ir-impact {
+  font-size: var(--text-xs);
+  color: var(--success, #22c55e);
+  font-weight: 600;
+}
+.ir-agent {
+  flex-shrink: 0;
+  font-size: 0.875rem;
+  opacity: 0.7;
+  margin-left: var(--space-xs);
+}
+
+/* Confidence hint badges */
+.ir-confidence {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.6;
+}
+.ir-conf-low {
+  background: color-mix(in srgb, var(--sev-high, #f97316) 10%, transparent);
+  color: var(--sev-high, #f97316);
+  border: 1px solid color-mix(in srgb, var(--sev-high, #f97316) 25%, transparent);
+}
+.ir-conf-medium {
+  background: color-mix(in srgb, var(--sev-medium, #eab308) 10%, transparent);
+  color: color-mix(in srgb, var(--sev-medium, #eab308) 80%, var(--text-primary));
+  border: 1px solid color-mix(in srgb, var(--sev-medium, #eab308) 25%, transparent);
+}
 `;
 }

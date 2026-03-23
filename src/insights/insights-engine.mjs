@@ -196,10 +196,15 @@ async function _safeRun(name, fn) {
       ),
     ]);
     const insights = Array.isArray(result) ? result : [];
-    return { name, insights, error: null, durationMs: Math.round(performance.now() - t0) };
+    const durationMs = Math.round(performance.now() - t0);
+    console.log(JSON.stringify({ detector: name, durationMs, count: insights.length, degraded: false, timedOut: false }));
+    return { name, insights, error: null, durationMs };
   } catch (err) {
+    const timedOut = err.message.includes('timed out');
+    const durationMs = Math.round(performance.now() - t0);
     console.warn(`[InsightsEngine] Detector "${name}" failed: ${err.message}`);
-    return { name, insights: [], error: err.message, durationMs: Math.round(performance.now() - t0) };
+    console.log(JSON.stringify({ detector: name, durationMs, count: 0, degraded: true, timedOut }));
+    return { name, insights: [], error: err.message, durationMs };
   }
 }
 

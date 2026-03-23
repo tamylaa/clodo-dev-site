@@ -166,6 +166,12 @@ export function buildPulseView(d) {
   <!-- GSC Delay Note (informational, shown when period includes last 2-3 days) -->
   ${renderGscDelayNote({ timeContext, gscEndDate: meta?.gscEndDate })}
 
+  <!-- Stale Data Warning (shown when GSC data is more than 7 days old) -->
+  ${meta?.dataLagDays > 7 ? `<div class="stale-data-chip" role="alert" aria-live="polite">
+    <span class="sdc-icon">⚠️</span>
+    <span class="sdc-text">Data is <strong>${meta.dataLagDays} days old</strong> — insights may not reflect recent changes. Check your scheduled analysis cron.</span>
+  </div>` : ''}
+
   <!-- KPI Strip — Organic Search (period-scoped) -->
   <div class="kpi-section">
     <h3 class="kpi-section-heading">${t('pulse.kpiSectionOrganic')} <span class="kpi-section-period">${timeContext?.label || t('pulse.kpiPeriodDefault')}</span></h3>

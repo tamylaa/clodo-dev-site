@@ -5,7 +5,7 @@
  * daily/weekly/monthly rollups to R2.
  */
 
-const GROUPS = ['geo', 'aeo', 'aio'];
+const GROUPS = ['geo', 'aeo', 'aio', 'pz'];
 
 const GEO_RE = /\b(near me|nearby|map|maps|directions|local|location|city|service area)\b/i;
 const AEO_RE = /^(what|how|why|when|where|who|can|does|is|should|will)\b/i;
@@ -43,6 +43,7 @@ export function buildOwnershipSnapshot(consolidatedData, options) {
         geo: { owned: 0, eligible: 0, share: 0 },
         aeo: { owned: 0, eligible: 0, share: 0 },
         aio: { owned: 0, eligible: 0, share: 0 },
+        pz:  { owned: 0, eligible: 0, share: 0 },
     };
 
     for (const q of queries) {
@@ -57,6 +58,20 @@ export function buildOwnershipSnapshot(consolidatedData, options) {
                 groups[group].owned += 1;
             }
         }
+    }
+
+    // Position-zero group: question queries tracked at position ≤ 1 (featured
+    // snippet capture). Handled separately because its owned threshold (pos ≤ 1)
+    // differs from the other groups (pos ≤ 3 via _isOwned).
+    for (const q of queries) {
+        const query = String(q?.query || '').trim();
+        const impressions = q?.impressions || 0;
+        if (!query || impressions <= 0) { continue; }
+        if (!AEO_RE.test(query)) { continue; }
+        const pos = Number(q?.position || 0);
+        if (!Number.isFinite(pos) || pos <= 0) { continue; }
+        groups.pz.eligible += 1;
+        if (pos <= 1) { groups.pz.owned += 1; }
     }
 
     for (const group of GROUPS) {
