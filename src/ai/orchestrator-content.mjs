@@ -256,22 +256,22 @@ export async function runBacklinkAnalysis(ctx, consolidatedData) {
             result.changes = changes;
             console.log(`[Orchestrator] Backlink changes: +${changes.gained.length} gained, -${changes.lost.length} lost`);
 
-            // Emit backlink.changed to marketing worker (non-blocking)
+            // Emit backlink events to marketing worker via platform event bus (non-blocking)
             try {
-              const { _emitMarketingEvent } = await import('../workers/affiliate-handler.mjs');
+              const { emitPlatformEvent, PLATFORM_EVENTS } = await import('../platform/event-bus.mjs');
               if (changes.gained.length > 0) {
-                _emitMarketingEvent(ctx.env, 'backlink.added', {
+                emitPlatformEvent(ctx.env, PLATFORM_EVENTS.BACKLINK_ADDED, {
                   userId: ctx.tenant?.siteId || 'platform',
                   domains: changes.gained.slice(0, 10),
                   count: changes.gained.length,
-                }).catch(() => { }); /* silent */
+                }, { email: null, node: 'visibility-analytics' }).catch(() => { }); /* silent */
               }
               if (changes.lost.length > 0) {
-                _emitMarketingEvent(ctx.env, 'backlink.lost', {
+                emitPlatformEvent(ctx.env, PLATFORM_EVENTS.BACKLINK_LOST, {
                   userId: ctx.tenant?.siteId || 'platform',
                   domains: changes.lost.slice(0, 10),
                   count: changes.lost.length,
-                }).catch(() => { }); /* silent */
+                }, { email: null, node: 'visibility-analytics' }).catch(() => { }); /* silent */
               }
             } catch { /* marketing event non-critical */ }
           }

@@ -22,6 +22,7 @@ import {
   jsonError,
   verifyAdminToken,
   verifyTestKey,
+  validateRequiredSecrets,
 } from './middleware.mjs';
 import { captureError, ErrorSeverity } from '../monitoring/error-monitor.mjs';
 import { handleGetErrors, handleClearErrors } from './error-dashboard.mjs';
@@ -968,6 +969,9 @@ app.get('/admin/outbound/health', async (c) => {
 
 // Outbound tracking — receives reverse events from marketing worker via service binding
 app.post('/api/events', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — service binding or admin required', 403, c.req.raw);
+  }
   const { handleOutboundTrackingEvent } = await import('../outbound/outbound-tracking.mjs');
   return handleOutboundTrackingEvent(c.req.raw, c.env);
 });
@@ -1002,7 +1006,21 @@ app.notFound((c) => c.json({ error: 'Not found' }, 404));
 // Default Export — Cloudflare Worker interface
 // ═══════════════════════════════════════════════════════════════════════════
 
+let _secretsValidated = false;
+
 export default {
-  fetch: (request, env, ctx) => app.fetch(request, env, ctx),
+  fetch: (request, env, ctx) => {
+    if (!_secretsValidated) {
+      const result = validateRequiredSecrets(env);
+      _secretsValidated = true;
+      if (!result.ok) {
+        return new Response(
+          JSON.stringify({ error: 'Server misconfiguration', missing: result.missing }),
+          { status: 503, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+    }
+    return app.fetch(request, env, ctx);
+  },
   scheduled,
 };

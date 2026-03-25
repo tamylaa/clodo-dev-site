@@ -105,14 +105,21 @@ describe('isServiceBindingOrAdmin — hardened auth', () => {
     expect(isServiceBindingOrAdmin(req, env)).toBe(false);
   });
 
-  it('grants access from unknown hostname WITHOUT Origin (service binding)', () => {
-    const req = mockRequest('internal-service');
+  it('grants access with trusted cf-worker header', () => {
+    const req = mockRequest('internal-service', {
+      'cf-worker': 'visibility-marketing',
+    });
     expect(isServiceBindingOrAdmin(req, env)).toBe(true);
   });
 
-  it('denies access from unknown hostname WITH Origin header (browser spoofing)', () => {
+  it('denies access from unknown hostname without trusted service header', () => {
+    const req = mockRequest('some-random-host.com');
+    expect(isServiceBindingOrAdmin(req, env)).toBe(false);
+  });
+
+  it('denies access with untrusted cf-worker header', () => {
     const req = mockRequest('some-random-host.com', {
-      Origin: 'https://evil.com',
+      'cf-worker': 'evil-worker',
     });
     expect(isServiceBindingOrAdmin(req, env)).toBe(false);
   });

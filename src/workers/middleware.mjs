@@ -14,12 +14,58 @@ const _BRAND_HOST = new URL(PLATFORM_DEFAULTS.siteUrl).hostname;
 // ─── Auth Helpers ────────────────────────────────────────────────────────────
 
 /**
- * Verify a Bearer token against env.ADMIN_TOKEN.
+ * Constant-time string comparison to mitigate timing side-channels.
+ * Both strings are encoded to bytes and XOR'd over the longer length.
+ */
+function _timingSafeEqual(a, b) {
+  const enc = new TextEncoder();
+  const aBytes = enc.encode(a);
+  const bBytes = enc.encode(b);
+  let mismatch = aBytes.length ^ bBytes.length;
+  const maxLen = Math.max(aBytes.length, bBytes.length);
+  for (let i = 0; i < maxLen; i++) {
+    mismatch |= (aBytes[i] ?? 0) ^ (bBytes[i] ?? 0);
+  }
+  return mismatch === 0;
+}
+
+/**
+ * Parse a primary + rollover secret into a candidates array.
+ * Rollover can be comma-separated to support multiple old values during rotation.
+ */
+function _parseTokenCandidates(primary, rollover) {
+  const candidates = [];
+  if (primary) { candidates.push(primary.trim()); }
+  if (rollover) {
+    for (const v of rollover.split(',')) {
+      const trimmed = v.trim();
+      if (trimmed) { candidates.push(trimmed); }
+    }
+  }
+  return candidates;
+}
+
+/**
+ * Check if a raw token string matches any candidate via timing-safe comparison.
+ */
+function _hasMatchingToken(raw, candidates) {
+  let matched = false;
+  for (const candidate of candidates) {
+    if (_timingSafeEqual(raw, candidate)) { matched = true; }
+  }
+  return matched;
+}
+
+/**
+ * Verify a Bearer token against env.ADMIN_TOKEN (+ optional ADMIN_TOKEN_ROLLOVER).
+ * Uses timing-safe comparison to prevent token-length side-channel leaks.
+ * Supports zero-downtime rotation via the rollover pattern.
  */
 export function verifyAdminToken(token, env) {
-  if (!token || !token.startsWith('Bearer ')) {return false;}
-  const adminToken = env.ADMIN_TOKEN;
-  return token.slice(7) === adminToken;
+  if (!token || !token.startsWith('Bearer ')) { return false; }
+  const candidates = _parseTokenCandidates(env.ADMIN_TOKEN, env.ADMIN_TOKEN_ROLLOVER);
+  if (candidates.length === 0) { return false; }
+  return _hasMatchingToken(token.slice(7), candidates);
 }
 
 /**
@@ -27,7 +73,7 @@ export function verifyAdminToken(token, env) {
  */
 export function verifyTestKey(request, env) {
   const key = request.headers.get('x-test-key');
-  if (!env.TEST_KEY) {return true;}
+  if (!env.TEST_KEY) { return true; }
   return key === env.TEST_KEY;
 }
 
@@ -37,14 +83,14 @@ export function verifyTestKey(request, env) {
  */
 export function isAuthorizedAPIRequest(request, env) {
   const auth = request.headers.get('Authorization');
-  if (auth && verifyAdminToken(auth, env)) {return true;}
+  if (auth && verifyAdminToken(auth, env)) { return true; }
 
   const origin = request.headers.get('Origin') || '';
   const referer = request.headers.get('Referer') || '';
   const workerUrl = new URL(request.url);
   const self = workerUrl.origin;
 
-  if (origin === self || referer.startsWith(self + '/')) {return true;}
+  if (origin === self || referer.startsWith(self + '/')) { return true; }
 
   return false;
 }
@@ -60,30 +106,69 @@ export function isAuthorizedAPIRequest(request, env) {
  */
 export function isServiceBindingOrAdmin(request, env) {
   const auth = request.headers.get('Authorization');
-  if (auth && verifyAdminToken(auth, env)) {return true;}
+  if (auth && verifyAdminToken(auth, env)) { return true; }
 
   // Service binding shared secret (most reliable cross-worker auth)
   if (env.INTERNAL_SECRET) {
     const internal = request.headers.get('X-Internal-Secret');
-    if (internal && internal === env.INTERNAL_SECRET) {return true;}
+    if (internal) {
+      const candidates = _parseTokenCandidates(env.INTERNAL_SECRET, env.INTERNAL_SECRET_ROLLOVER);
+      if (_hasMatchingToken(internal, candidates)) { return true; }
+    }
   }
 
-  // Cloudflare service-binding heuristic: non-public hostname that is NOT
-  // the known workers.dev URL (service bindings use synthetic hostnames).
+  // Explicit service-binding signal:
+  // Cloudflare injects cf-worker on worker-to-worker calls. We only trust
+  // known internal workers and reject arbitrary caller-provided values.
+  const cfWorker = request.headers.get('cf-worker');
+  if (cfWorker && (cfWorker === 'visibility-marketing' || cfWorker === 'visibility-analytics' || cfWorker === 'ai-engine')) {
+    return true;
+  }
+
+  // Localhost should remain usable for local integration/dev workflows.
   const url = new URL(request.url);
-  const publicHosts = [
-    _BRAND_HOST,
-    new URL(PLATFORM_DEFAULTS.appUrlFallback).hostname,
-    'localhost',
-  ];
-  // Only trust non-public hostnames if the request did NOT come from the internet.
-  // A real service binding won't carry an Origin header (it's a server-to-server fetch).
-  const hasOrigin = Boolean(request.headers.get('Origin'));
-  if (!publicHosts.includes(url.hostname) && !hasOrigin) {
+  if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') {
     return true;
   }
 
   return false;
+}
+
+/**
+ * Verify an X-Internal-Secret header value against env.INTERNAL_SECRET
+ * (+ optional INTERNAL_SECRET_ROLLOVER). Timing-safe.
+ * Does NOT include hostname heuristics — pure secret comparison only.
+ */
+export function verifyInternalSecret(headerValue, env) {
+  if (!env.INTERNAL_SECRET || !headerValue) { return false; }
+  const candidates = _parseTokenCandidates(env.INTERNAL_SECRET, env.INTERNAL_SECRET_ROLLOVER);
+  return _hasMatchingToken(headerValue, candidates);
+}
+
+// ─── Startup Validation ──────────────────────────────────────────────────────
+
+/** Secrets that must be set for the worker to function correctly. */
+const REQUIRED_SECRETS = ['ADMIN_TOKEN'];
+
+/** Secrets that should be set for full functionality (warn if missing). */
+const RECOMMENDED_SECRETS = ['OAUTH_ENCRYPTION_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'];
+
+/**
+ * Validate that critical secrets are present in the environment.
+ * Returns an object with `ok` and `missing`/`warnings` arrays.
+ * Call once per cold-start (guard with a module-level flag).
+ */
+export function validateRequiredSecrets(env) {
+  const missing = REQUIRED_SECRETS.filter((s) => !env[s]);
+  const warnings = RECOMMENDED_SECRETS.filter((s) => !env[s]);
+  if (warnings.length) {
+    console.warn(`[Secrets] Recommended secrets missing: ${warnings.join(', ')}`);
+  }
+  if (missing.length) {
+    console.error(`[Secrets] CRITICAL — required secrets missing: ${missing.join(', ')}`);
+    return { ok: false, missing, warnings };
+  }
+  return { ok: true, missing: [], warnings };
 }
 
 // ─── Rate Limiting ───────────────────────────────────────────────────────────

@@ -30,7 +30,7 @@ import { storeProspectReport } from './prospect-report.mjs';
 // ── Configuration ───────────────────────────────────────────────────────
 
 const ENRICHMENT_BATCH_SIZE = 10;          // Max prospects per cron cycle
-const ENRICHMENT_FETCH_TIMEOUT = 8000;     // 8s fetch timeout per site
+const ENRICHMENT_FETCH_TIMEOUT = 12000;    // 12s fetch timeout per site (increased from 8s for slow sites)
 const ENRICHMENT_CONCURRENCY = 3;          // Parallel fetches at once
 const ENRICHMENT_USER_AGENT = 'VisibilityAudit/1.0 (+https://visibility.clodo.dev/audit)';
 const ENRICHMENT_COOLDOWN_HOURS = 48;      // Don't re-enrich within 48h
@@ -184,29 +184,44 @@ async function _enrichSingleProspect(env, prospect) {
   const targetUrl = prospect.source_url || `https://${prospect.domain}`;
   const startTime = Date.now();
 
-  // ── Fetch the website ──────────────────────────────────────────────
+  // ── Fetch the website (retry once on transient failure) ──────────────
   let html, headers, statusCode, fetchDuration;
-  try {
-    const response = await fetch(targetUrl, {
-      headers: {
-        'User-Agent': ENRICHMENT_USER_AGENT,
-        'Accept': 'text/html,application/xhtml+xml',
-        'Accept-Language': 'en-US,en;q=0.9',
-      },
-      redirect: 'follow',
-      signal: AbortSignal.timeout(ENRICHMENT_FETCH_TIMEOUT),
-    });
-    fetchDuration = Date.now() - startTime;
-    statusCode = response.status;
-    headers = Object.fromEntries(response.headers.entries());
-    html = await response.text();
-  } catch (err) {
-    // Site unreachable — mark as failed enrichment, don't reject the prospect
-    await _updateProspectEnrichment(env, prospect.id, {
-      enriched_at: new Date().toISOString(),
-      description: `Site unreachable: ${err.message}`,
-    });
-    return null;
+  const fetchOpts = {
+    headers: {
+      'User-Agent': ENRICHMENT_USER_AGENT,
+      'Accept': 'text/html,application/xhtml+xml',
+      'Accept-Language': 'en-US,en;q=0.9',
+    },
+    redirect: 'follow',
+    signal: AbortSignal.timeout(ENRICHMENT_FETCH_TIMEOUT),
+  };
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await fetch(targetUrl, attempt === 0
+        ? fetchOpts
+        : { ...fetchOpts, signal: AbortSignal.timeout(ENRICHMENT_FETCH_TIMEOUT) },
+      );
+      fetchDuration = Date.now() - startTime;
+      statusCode = response.status;
+      headers = Object.fromEntries(response.headers.entries());
+      html = await response.text();
+      break; // success — exit retry loop
+    } catch (err) {
+      const isTransient = err.name === 'TimeoutError' || err.name === 'AbortError'
+        || err.message?.includes('network') || err.message?.includes('fetch failed');
+      if (attempt === 0 && isTransient) {
+        console.log(`[Enrichment] Retrying ${prospect.domain} after transient error: ${err.message}`);
+        await new Promise(r => setTimeout(r, 1500 + Math.random() * 1000)); // jittered backoff
+        continue;
+      }
+      // Final attempt failed or non-transient error — mark as failed
+      await _updateProspectEnrichment(env, prospect.id, {
+        enriched_at: new Date().toISOString(),
+        description: `Site unreachable: ${err.message}`,
+      });
+      return null;
+    }
   }
 
   if (!html || html.length < 100) {
@@ -220,7 +235,7 @@ async function _enrichSingleProspect(env, prospect) {
   // ── Run all analysis in parallel ───────────────────────────────────
   const [audit, contacts, topics, outreachChannels] = await Promise.all([
     Promise.resolve(analyzeHTML(html, targetUrl, headers || {}, statusCode, fetchDuration)),
-    extractContacts(targetUrl, html).catch(() => ({ emails: [], best: null, sources: [], pagesScanned: 0 })),
+    extractContacts(targetUrl, html, env?.KV_CACHE).catch(() => ({ emails: [], best: null, sources: [], pagesScanned: 0 })),
     Promise.resolve(extractTopics(html, targetUrl)),
     extractOutreachChannels(targetUrl, html).catch(() => ({ contactForms: [], socialHandles: {} })),
   ]);

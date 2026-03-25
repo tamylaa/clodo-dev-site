@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ls -d /d/coding/clodo-dev-site/visibility-analytics/*/)",
+      "Read(//d/coding/clodo-dev-site/ai-engine/src/middleware/**)",
+      "Read(//d/coding/clodo-dev-site/ai-engine/src/providers/**)",
+      "Read(//d/coding/clodo-dev-site/ai-engine/src/lib/**)",
+      "Read(//d/coding/clodo-dev-site/ai-engine/**)",
+      "Read(//d/coding/clodo-dev-site/ai-engine/src/capabilities/**)",
+      "Bash(npx vitest:*)",
+      "Bash(npx wrangler:*)",
+      "Bash(curl -s https://ai-engine.wetechfounders.workers.dev/health)",
+      "Bash(curl -s https://visibility-analytics.wetechfounders.workers.dev/health)"
+    ],
+    "additionalDirectories": [
+      "D:\\coding\\clodo-dev-site\\ai-engine\\src\\middleware",
+      "D:\\coding\\clodo-dev-site\\ai-engine\\src"
+    ]
+  }
+}

@@ -8,10 +8,30 @@
  *   - Circuit breaker (prevents cascade failures when AI Engine is down)
  *   - SLI recording (tracks per-service latency)
  *   - Resilient retry (exponential backoff via resilientFetch)
+ *   - Zod response validation (catches contract drift early)
  */
 
 import { getCircuitBreaker } from '../utils/circuit-breaker.mjs';
 import { sli } from '../observability/sli-slo.mjs';
+import {
+  IntentClassifyResponse,
+  AnomalyDiagnoseResponse,
+  EmbeddingClusterResponse,
+  ContentRewriteResponse,
+  RefineRecsResponse,
+  SmartForecastResponse,
+  ChatResponse,
+  BatchAnalyzeResponse,
+  GenerateSchemaResponse,
+  EmbeddingsResponse,
+  EntityExtractionResponse,
+  EATAssessResponse,
+  CannibalizationResponse,
+  ContentGapsResponse,
+  PageScoreResponse,
+  SiteHealthPulseResponse,
+  validateAiResponse,
+} from '../../shared/ai-engine-contracts.mjs';
 
 export class AiEngineClient {
   constructor(env) {
@@ -39,20 +59,25 @@ export class AiEngineClient {
     };
 
     const doFetch = () => {
+      // Always include Bearer token for auth (works for both transport modes).
+      const authHeaders = this.token
+        ? { ...headers, 'Authorization': `Bearer ${this.token}` }
+        : headers;
+
       if (this.serviceBinding) {
-        // Service Binding: call worker directly, no HTTP round-trip
-        const h = { ...headers, 'x-ai-engine-service': 'visibility-analytics' };
+        // Service Binding: call worker directly, no HTTP round-trip.
+        // The binding provides zero-latency same-zone transport; auth is via token.
         return this.serviceBinding.fetch(new Request(`https://ai-engine${path}`, {
           method: options.method || 'GET',
-          headers: h,
+          headers: authHeaders,
           body: options.body
         }));
       }
 
-      // Fallback: public URL + Bearer token (works from external clients)
+      // Fallback: public URL (works from external clients / dev)
       return fetch(`${this.baseUrl}${path}`, {
         method: options.method || 'GET',
-        headers: { ...headers, 'Authorization': `Bearer ${this.token}` },
+        headers: authHeaders,
         body: options.body
       });
     };
@@ -87,6 +112,8 @@ export class AiEngineClient {
     }
   }
 
+  // ── Health & Discovery ────────────────────────────────────────────────
+
   /**
    * Check if AI Engine is available and responding
    */
@@ -120,6 +147,30 @@ export class AiEngineClient {
   }
 
   /**
+   * Get AI Engine status and version info
+   */
+  async getStatus() {
+    if (!this.enabled) { return { enabled: false }; }
+
+    try {
+      const response = await this._fetch('/ai/capabilities');
+      if (!response.ok) { return { enabled: true, available: false }; }
+
+      const data = await response.json();
+      return {
+        enabled: true,
+        available: true,
+        connectionMethod: this.serviceBinding ? 'service-binding' : 'http',
+        ...data
+      };
+    } catch (error) {
+      return { enabled: true, available: false, error: error.message };
+    }
+  }
+
+  // ── Core Capabilities ─────────────────────────────────────────────────
+
+  /**
    * Classify keyword intents using AI Engine
    */
   async classifyIntents(keywords, context = {}) {
@@ -133,7 +184,8 @@ export class AiEngineClient {
       if (!response.ok) { throw new Error(`HTTP ${response.status}`); }
 
       const result = await response.json();
-      return result.classifications || result;
+      const validated = validateAiResponse(IntentClassifyResponse, result, 'intent-classify');
+      return validated.classifications || validated;
     } catch (error) {
       console.warn('[AI Engine] Intent classification failed:', error.message);
       return null;
@@ -153,7 +205,8 @@ export class AiEngineClient {
       });
       if (!response.ok) { throw new Error(`HTTP ${response.status}`); }
 
-      return await response.json();
+      const result = await response.json();
+      return validateAiResponse(AnomalyDiagnoseResponse, result, 'anomaly-diagnose');
     } catch (error) {
       console.warn('[AI Engine] Anomaly diagnosis failed:', error.message);
       return null;
@@ -174,7 +227,8 @@ export class AiEngineClient {
       if (!response.ok) { throw new Error(`HTTP ${response.status}`); }
 
       const result = await response.json();
-      return result.clusters || result;
+      const validated = validateAiResponse(EmbeddingClusterResponse, result, 'embedding-cluster');
+      return validated.clusters || validated;
     } catch (error) {
       console.warn('[AI Engine] Keyword clustering failed:', error.message);
       return null;
@@ -194,7 +248,8 @@ export class AiEngineClient {
       });
       if (!response.ok) { throw new Error(`HTTP ${response.status}`); }
 
-      return await response.json();
+      const result = await response.json();
+      return validateAiResponse(ContentRewriteResponse, result, 'content-rewrite');
     } catch (error) {
       console.warn('[AI Engine] Content rewrite failed:', error.message);
       return null;
@@ -215,9 +270,10 @@ export class AiEngineClient {
       if (!response.ok) { throw new Error(`HTTP ${response.status}`); }
 
       const result = await response.json();
+      const validated = validateAiResponse(RefineRecsResponse, result, 'refine-recs');
       // Ensure we return an array or null — never a bare response object
-      const refined = result.refined || result.recommendations;
-      return Array.isArray(refined) ? refined : (Array.isArray(result) ? result : null);
+      const refined = validated.refined || validated.recommendations;
+      return Array.isArray(refined) ? refined : (Array.isArray(validated) ? validated : null);
     } catch (error) {
       console.warn('[AI Engine] Recommendation refinement failed:', error.message);
       return null;
@@ -237,7 +293,8 @@ export class AiEngineClient {
       });
       if (!response.ok) { throw new Error(`HTTP ${response.status}`); }
 
-      return await response.json();
+      const result = await response.json();
+      return validateAiResponse(SmartForecastResponse, result, 'smart-forecast');
     } catch (error) {
       console.warn('[AI Engine] Forecasting failed:', error.message);
       return null;
@@ -261,7 +318,8 @@ export class AiEngineClient {
       });
       if (!response.ok) { throw new Error(`HTTP ${response.status}`); }
 
-      return await response.json();
+      const result = await response.json();
+      return validateAiResponse(ChatResponse, result, 'chat');
     } catch (error) {
       console.warn('[AI Engine] Conversational AI failed:', error.message);
       return null;
@@ -269,7 +327,7 @@ export class AiEngineClient {
   }
 
   /**
-   * Batch analysis: Run multiple AI capabilities in a single call
+   * Batch analysis: Run multiple AI capabilities in a single call.
    * Useful for the daily cron to minimize round-trips.
    */
   async batchAnalyze(payload) {
@@ -282,7 +340,8 @@ export class AiEngineClient {
       });
       if (!response.ok) { throw new Error(`HTTP ${response.status}`); }
 
-      return await response.json();
+      const result = await response.json();
+      return validateAiResponse(BatchAnalyzeResponse, result, 'batch-analyze');
     } catch (error) {
       console.warn('[AI Engine] Batch analysis failed:', error.message);
       return null;
@@ -308,7 +367,8 @@ export class AiEngineClient {
       });
       if (!response.ok) { throw new Error(`HTTP ${response.status}`); }
 
-      return await response.json();
+      const result = await response.json();
+      return validateAiResponse(GenerateSchemaResponse, result, 'generate-schema');
     } catch (error) {
       console.warn('[AI Engine] Schema generation failed:', error.message);
       return null;
@@ -335,7 +395,8 @@ export class AiEngineClient {
       if (!response.ok) { throw new Error(`HTTP ${response.status}`); }
 
       const result = await response.json();
-      return result.embeddings || result;
+      const validated = validateAiResponse(EmbeddingsResponse, result, 'embeddings');
+      return validated.embeddings || validated;
     } catch (error) {
       console.warn('[AI Engine] Embedding generation failed:', error.message);
       return null;
@@ -348,7 +409,7 @@ export class AiEngineClient {
    *
    * @param {Array<{url: string, text: string}>} pages - Page text to analyze
    * @param {object} [options] - { minConfidence, entityTypes }
-   * @returns {Promise<Array<{url: string, entities: Array<{text: string, type: string, confidence: number}>}>|null>}
+   * @returns {Promise<Array<{url: string, entities: Array}>|null>}
    */
   async extractEntities(pages, options = {}) {
     if (!this.enabled) { return null; }
@@ -362,32 +423,134 @@ export class AiEngineClient {
       if (!response.ok) { throw new Error(`HTTP ${response.status}`); }
 
       const result = await response.json();
-      return result.pages || result;
+      const validated = validateAiResponse(EntityExtractionResponse, result, 'extract-entities');
+      return validated.pages || validated;
     } catch (error) {
       console.warn('[AI Engine] Entity extraction failed:', error.message);
       return null;
     }
   }
 
+  // ── Additional Capabilities (previously unwired) ──────────────────────
+
   /**
-   * Get AI Engine status and version info
+   * Assess E-A-T (Expertise, Authoritativeness, Trustworthiness) for site content.
+   *
+   * @param {object} payload - { url, content, backlinks, authorInfo }
+   * @returns {Promise<object|null>} — { scores, analysis, recommendations } or null
    */
-  async getStatus() {
-    if (!this.enabled) { return { enabled: false }; }
+  async assessEAT(payload) {
+    if (!this.enabled) { return null; }
 
     try {
-      const response = await this._fetch('/ai/capabilities');
-      if (!response.ok) { return { enabled: true, available: false }; }
+      const response = await this._fetch('/ai/eat-assess', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+      if (!response.ok) { throw new Error(`HTTP ${response.status}`); }
 
-      const data = await response.json();
-      return {
-        enabled: true,
-        available: true,
-        connectionMethod: this.serviceBinding ? 'service-binding' : 'http',
-        ...data
-      };
+      const result = await response.json();
+      return validateAiResponse(EATAssessResponse, result, 'eat-assess');
     } catch (error) {
-      return { enabled: true, available: false, error: error.message };
+      console.warn('[AI Engine] E-A-T assessment failed:', error.message);
+      return null;
+    }
+  }
+
+  /**
+   * Detect keyword cannibalization across pages using AI-powered analysis.
+   *
+   * @param {object} payload - { pages: [{ url, title, keywords, position, clicks, impressions }] }
+   * @returns {Promise<object|null>} — { conflicts, summary, overallSeverity } or null
+   */
+  async detectCannibalization(payload) {
+    if (!this.enabled) { return null; }
+
+    try {
+      const response = await this._fetch('/ai/cannibalization-detect', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+      if (!response.ok) { throw new Error(`HTTP ${response.status}`); }
+
+      const result = await response.json();
+      return validateAiResponse(CannibalizationResponse, result, 'cannibalization-detect');
+    } catch (error) {
+      console.warn('[AI Engine] Cannibalization detection failed:', error.message);
+      return null;
+    }
+  }
+
+  /**
+   * Identify content gaps and keyword opportunities.
+   *
+   * @param {object} payload - { existingPages, keywords, competitors }
+   * @returns {Promise<object|null>} — { gaps, summary, topOpportunities } or null
+   */
+  async analyzeContentGaps(payload) {
+    if (!this.enabled) { return null; }
+
+    try {
+      const response = await this._fetch('/ai/content-gaps', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+      if (!response.ok) { throw new Error(`HTTP ${response.status}`); }
+
+      const result = await response.json();
+      return validateAiResponse(ContentGapsResponse, result, 'content-gaps');
+    } catch (error) {
+      console.warn('[AI Engine] Content gap analysis failed:', error.message);
+      return null;
+    }
+  }
+
+  /**
+   * Score individual pages on SEO quality dimensions.
+   *
+   * @param {object} payload - { pages: [{ url, title, description, content, metrics }] }
+   * @returns {Promise<object|null>} — { scores, averageScore, summary } or null
+   */
+  async scorePages(payload) {
+    if (!this.enabled) { return null; }
+
+    try {
+      const response = await this._fetch('/ai/page-score', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+      if (!response.ok) { throw new Error(`HTTP ${response.status}`); }
+
+      const result = await response.json();
+      return validateAiResponse(PageScoreResponse, result, 'page-score');
+    } catch (error) {
+      console.warn('[AI Engine] Page scoring failed:', error.message);
+      return null;
+    }
+  }
+
+  /**
+   * Run a composite site health pulse (combines page-score, cannibalization,
+   * content-gaps, and anomaly analysis in a single call).
+   *
+   * @param {object} payload - { pages, keywords, anomalies, options }
+   * @returns {Promise<object|null>} — { healthScore, grade, dimensions, insights, topPriorities } or null
+   */
+  async siteHealthPulse(payload) {
+    if (!this.enabled) { return null; }
+
+    try {
+      const response = await this._fetch('/ai/site-health-pulse', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+      if (!response.ok) { throw new Error(`HTTP ${response.status}`); }
+
+      const result = await response.json();
+      return validateAiResponse(SiteHealthPulseResponse, result, 'site-health-pulse');
+    } catch (error) {
+      console.warn('[AI Engine] Site health pulse failed:', error.message);
+      return null;
     }
   }
 }

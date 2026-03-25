@@ -33,16 +33,18 @@ vi.mock('../../src/workers/middleware.mjs', () => ({
   ),
   verifyAdminToken: vi.fn(),
   verifyTestKey: vi.fn(),
+  verifyInternalSecret: vi.fn(() => false),
+  validateRequiredSecrets: vi.fn(() => ({ ok: true, missing: [], warnings: [] })),
   corsHeaders: vi.fn(() => ({})),
   checkRateLimit: vi.fn(async () => ({ limited: false })),
 }));
 
 vi.mock('../../src/monitoring/error-monitor.mjs', () => ({
-  captureError: vi.fn(async () => {}),
+  captureError: vi.fn(async () => { }),
   ErrorSeverity: { LOW: 'LOW', MEDIUM: 'MEDIUM', HIGH: 'HIGH', CRITICAL: 'CRITICAL' },
   wrapWithErrorCapture: vi.fn((h) => h),
   getRecentErrors: vi.fn(async () => []),
-  clearOldErrorLogs: vi.fn(async () => {}),
+  clearOldErrorLogs: vi.fn(async () => { }),
   renderErrorPage: vi.fn(() => '<html>Error</html>'),
 }));
 
@@ -57,8 +59,8 @@ vi.mock('../../src/observability/sli-slo.mjs', () => ({
   sli: { record: vi.fn() },
   SLOS: {},
   checkSLOs: vi.fn(() => []),
-  sendAlert: vi.fn(async () => {}),
-  scheduledSLOCheck: vi.fn(async () => {}),
+  sendAlert: vi.fn(async () => { }),
+  scheduledSLOCheck: vi.fn(async () => { }),
 }));
 
 vi.mock('../../src/utils/etag.mjs', () => ({
@@ -173,7 +175,7 @@ vi.mock('../../src/workers/session.mjs', () => ({
 }));
 
 vi.mock('../../src/workers/journey-tracker.mjs', () => ({
-  logJourneyEvent: vi.fn(async () => {}),
+  logJourneyEvent: vi.fn(async () => { }),
   JOURNEY_EVENTS: {
     SESSION_DESTROYED: 'session_destroyed',
     QUICK_LOGIN_FAILED: 'quick_login_failed',
@@ -196,8 +198,8 @@ vi.mock('../../src/config/ttl.mjs', () => ({
 vi.mock('../../src/workers/affiliate-handler.mjs', () => ({
   handleAffiliateRoutes: vi.fn(async () => stubResponse('affiliateRoutes')),
   affiliateAttributionMiddleware: vi.fn(async (_c, next) => { await next(); }),
-  recordAffiliateConversion: vi.fn(async () => {}),
-  _emitMarketingEvent: vi.fn(async () => {}),
+  recordAffiliateConversion: vi.fn(async () => { }),
+  _emitMarketingEvent: vi.fn(async () => { }),
 }));
 
 vi.mock('../../src/workers/tier-gate.mjs', () => ({
@@ -257,7 +259,7 @@ vi.mock('../../src/api/openapi-spec.mjs', () => ({
 }));
 
 vi.mock('../../src/workers/scheduled-handler.mjs', () => ({
-  scheduled: vi.fn(async () => {}),
+  scheduled: vi.fn(async () => { }),
 }));
 
 vi.mock('../../src/workers/auth-gate-page.mjs', () => ({
@@ -273,7 +275,7 @@ vi.mock('../../src/platform/event-bus.mjs', () => ({
   emitPlatformEvent: vi.fn(async () => ({ eventId: 'evt_1' })),
   getEventJournal: vi.fn(async () => ({ events: [], cursor: null })),
   getLeadProfile: vi.fn(async () => ({ email: 'lead@test.com', events: [] })),
-  linkIdentity: vi.fn(async () => {}),
+  linkIdentity: vi.fn(async () => { }),
   resolveShopToEmail: vi.fn(async () => 'shop@test.com'),
   resolveEmailToShops: vi.fn(async () => ['my-shop.myshopify.com']),
   getHealthStats: vi.fn(async () => ({ forwarded: 10, failed: 0 })),
@@ -361,13 +363,13 @@ const makeReq = (path, opts = {}) => {
 const makeEnv = (overrides = {}) => ({
   KV_ANALYTICS: {
     get: vi.fn(async () => null),
-    put: vi.fn(async () => {}),
+    put: vi.fn(async () => { }),
     list: vi.fn(async () => ({ keys: [] })),
-    delete: vi.fn(async () => {}),
+    delete: vi.fn(async () => { }),
   },
   KV_CACHE: {
     get: vi.fn(async () => null),
-    put: vi.fn(async () => {}),
+    put: vi.fn(async () => { }),
   },
   APP_URL: BASE,
   ADMIN_TOKEN: 'test-admin-token',

@@ -47,6 +47,25 @@ const args = process.argv.slice(2);
 const flag = (name) => args.includes(`--${name}`);
 const param = (name) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : null; };
 
+function loadDevVar(key) {
+  try {
+    const devVarsPath = resolve(__dirname, '..', 'config', '.dev.vars');
+    const lines = readFileSync(devVarsPath, 'utf8').split(/\r?\n/);
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line || line.startsWith('#')) { continue; }
+      const idx = line.indexOf('=');
+      if (idx < 1) { continue; }
+      const k = line.slice(0, idx).trim();
+      if (k !== key) { continue; }
+      return line.slice(idx + 1);
+    }
+  } catch {
+    // Optional fallback file; ignore when unavailable.
+  }
+  return null;
+}
+
 const PROD_URL = 'https://visibility-analytics.wetechfounders.workers.dev';
 const MARKETING_URL = 'https://visibility-marketing.wetechfounders.workers.dev';
 const SHOPIFY_URL = 'https://shopify-seo.clodo.dev';
@@ -54,7 +73,7 @@ const TARGET = param('target') || process.env.BASE_URL || PROD_URL;
 const MARKETING_TARGET = param('marketing-target') || process.env.MARKETING_URL || MARKETING_URL;
 const SHOPIFY_TARGET = param('shopify-target') || process.env.SHOPIFY_URL || SHOPIFY_URL;
 const PORT = parseInt(param('port') || '9090', 10);
-const TOKEN = process.env.ADMIN_TOKEN || param('token') || null;
+const TOKEN = process.env.ADMIN_TOKEN || param('token') || loadDevVar('ADMIN_TOKEN') || null;
 const NO_OPEN = flag('no-open');
 
 // ── Colors ───────────────────────────────────────────────────────────────
@@ -71,6 +90,7 @@ if (!TOKEN) {
   console.error(c.red('\n  ✗ ADMIN_TOKEN is required.\n'));
   console.error(c.dim('    Set it via:  $env:ADMIN_TOKEN = "your-token"'));
   console.error(c.dim('    Or pass:     --token your-token\n'));
+  console.error(c.dim('    Or set:      config/.dev.vars (ADMIN_TOKEN=...)\n'));
   process.exit(1);
 }
 
@@ -482,7 +502,7 @@ const server = http.createServer(async (req, res) => {
   const effectiveTarget = isMarketing ? MARKETING_TARGET : isShopify ? SHOPIFY_TARGET : TARGET;
   const effectivePath = isMarketing ? req.url.replace(/^\/marketing/, '') || '/'
     : isShopify ? req.url.replace(/^\/shopify/, '') || '/'
-    : req.url;
+      : req.url;
 
   // Build target URL
   const targetUrl = `${effectiveTarget}${effectivePath}`;
@@ -616,8 +636,8 @@ server.listen(PORT, () => {
   if (!NO_OPEN) {
     const indexUrl = `http://localhost:${PORT}/__proxy`;
     const openCmd = process.platform === 'win32' ? `start "${indexUrl}"` :
-                    process.platform === 'darwin' ? `open "${indexUrl}"` :
-                    `xdg-open "${indexUrl}"`;
+      process.platform === 'darwin' ? `open "${indexUrl}"` :
+        `xdg-open "${indexUrl}"`;
     exec(openCmd, (err) => {
       if (err) console.log(c.dim(`  (couldn't auto-open browser: ${err.message})`));
     });

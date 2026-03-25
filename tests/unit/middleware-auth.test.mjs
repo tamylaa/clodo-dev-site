@@ -166,11 +166,27 @@ describe('isServiceBindingOrAdmin', () => {
     expect(isServiceBindingOrAdmin(req, env)).toBe(true);
   });
 
-  it('returns true for non-public hostname (service binding)', () => {
-    // Service bindings use internal hostnames NOT in publicHosts list
-    // publicHosts are: visibility.clodo.dev and visibility-analytics.wetechfounders.workers.dev
-    const req = createRequest('https://internal-service-binding.example.workers.dev/api/test');
+  it('returns true for cf-worker header from trusted internal worker', () => {
+    // Cloudflare injects cf-worker on worker-to-worker calls; we trust known workers
+    const req = createRequest('https://visibility.clodo.dev/api/test', {
+      'cf-worker': 'visibility-marketing',
+    });
     expect(isServiceBindingOrAdmin(req, env)).toBe(true);
+  });
+
+  it('returns true for valid X-Internal-Secret header', () => {
+    const envWithSecret = createEnv({ INTERNAL_SECRET: 'shared-internal-secret' });
+    const req = createRequest('https://visibility.clodo.dev/api/test', {
+      'X-Internal-Secret': 'shared-internal-secret',
+    });
+    expect(isServiceBindingOrAdmin(req, envWithSecret)).toBe(true);
+  });
+
+  it('returns false for untrusted cf-worker header', () => {
+    const req = createRequest('https://visibility.clodo.dev/api/test', {
+      'cf-worker': 'unknown-worker',
+    });
+    expect(isServiceBindingOrAdmin(req, env)).toBe(false);
   });
 
   it('returns false for public hostname without admin token', () => {

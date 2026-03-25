@@ -194,25 +194,33 @@ export const COMPLIANCE = Object.freeze({
   MAX_COMPLAINT_RATE: 0.001,   // 0.1%
   /** Minimum hours between emails to same domain. */
   MIN_DOMAIN_GAP_HOURS: 72,
-  /** Personal email domains to never send cold emails to. */
+  /**
+   * Personal / freemail domains to never send cold emails to.
+   * Keep in sync with visibility-marketing PERSONAL_EMAIL_DOMAINS (constants.ts).
+   */
   BLOCKED_DOMAINS: Object.freeze([
-    'gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com',
-    'aol.com', 'icloud.com', 'mail.com', 'protonmail.com',
-    'zoho.com', 'yandex.com', 'gmx.com', 'live.com',
-    'me.com', 'msn.com', 'inbox.com', 'fastmail.com',
+    'gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'aol.com',
+    'icloud.com', 'mail.com', 'protonmail.com', 'zoho.com', 'yandex.com',
+    'gmx.com', 'gmx.de', 'live.com', 'msn.com', 'me.com',
+    'hey.com', 'fastmail.com', 'inbox.com',
+    'web.de', 'mail.ru', 'qq.com',
+    'yahoo.co.uk', 'yahoo.co.jp', 'outlook.de', 'outlook.fr',
+    'pm.me', 'tutanota.com', 'cock.li', 'riseup.net',
   ]),
 });
 
 /**
  * Check if an email domain is personal (blocked for cold outreach).
+ * Mirrors visibility-marketing isPersonalEmail() for consistency.
  * @param {string} email
  * @returns {boolean}
  */
+const _blockedSet = new Set(COMPLIANCE.BLOCKED_DOMAINS);
 export function isPersonalEmail(email) {
   if (!email || typeof email !== 'string') { return true; }
   const domain = email.split('@')[1]?.toLowerCase();
   if (!domain) { return true; }
-  return COMPLIANCE.BLOCKED_DOMAINS.includes(domain);
+  return _blockedSet.has(domain);
 }
 
 // ── Industry Keywords ───────────────────────────────────────────────────

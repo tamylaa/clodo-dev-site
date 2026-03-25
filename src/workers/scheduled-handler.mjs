@@ -19,6 +19,141 @@ import { recordPipelineRun } from '../observability/execution-tracker.mjs';
 import { runDiscovery } from '../outbound/prospect-discovery.mjs';
 import { enrichBatch, applyScoreDecay } from '../outbound/prospect-enrichment.mjs';
 
+// ─── Pipeline Alert Helper ───────────────────────────────────────────────────
+
+/**
+ * Send an alert when the cron pipeline encounters errors.
+ * Routes to Slack webhook (if configured), otherwise logs to KV for admin polling.
+ * Non-throwing — alerting must never crash the pipeline.
+ */
+async function _sendPipelineAlert(env, summary) {
+  if (!summary.errors || summary.errors.length === 0) return;
+
+  const alertPayload = {
+    text: `🚨 *Analytics Cron Alert* — ${summary.errors.length} error(s) in execution \`${summary.executionId}\``,
+    blocks: [
+      {
+        type: 'header',
+        text: { type: 'plain_text', text: '🚨 Analytics Pipeline Alert', emoji: true },
+      },
+      {
+        type: 'section',
+        text: {
+          type: 'mrkdwn',
+          text: [
+            `*Cron:* \`${summary.cron}\` | *Duration:* ${summary.durationMs}ms`,
+            `*Tenants:* ${summary.tenantsSucceeded}/${summary.tenantsProcessed} succeeded, ${summary.tenantsFailed} failed`,
+            `*Errors:*`,
+            ...summary.errors.slice(0, 5).map(e => `  • \`${e.phase ?? e.tenant ?? 'unknown'}\`: ${e.error}`),
+            summary.errors.length > 5 ? `  _...and ${summary.errors.length - 5} more_` : '',
+          ].filter(Boolean).join('\n'),
+        },
+      },
+    ],
+  };
+
+  // Try Slack webhook first
+  if (env.SLACK_WEBHOOK_URL) {
+    try {
+      const resp = await fetch(env.SLACK_WEBHOOK_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(alertPayload),
+      });
+      if (resp.ok) return;
+      console.warn(`[Alert] Slack webhook returned ${resp.status}`);
+    } catch (err) {
+      console.warn(`[Alert] Slack webhook failed: ${err.message}`);
+    }
+  }
+
+  // Fallback: persist alert in KV for admin dashboard polling
+  try {
+    const alertKey = `cron:alert:${Date.now()}`;
+    await env.KV_ANALYTICS.put(alertKey, JSON.stringify({
+      ts: new Date().toISOString(),
+      executionId: summary.executionId,
+      cron: summary.cron,
+      errorCount: summary.errors.length,
+      errors: summary.errors.slice(0, 10),
+      tenantsFailedCount: summary.tenantsFailed,
+    }), { expirationTtl: 7 * 86400 }); // 7-day retention
+  } catch { /* truly non-critical */ }
+}
+
+// ─── DLQ Replay ──────────────────────────────────────────────────────────────
+
+/**
+ * Sweep the dead-letter queue for failed marketing event forwards and retry them.
+ * DLQ keys: `dlq:marketing:{eventId}` — stored by event-bus.mjs on forward failure.
+ * Runs during the weekly cron cycle to avoid hammering marketing on every hourly run.
+ *
+ * @param {object} env — Worker env with KV_ANALYTICS, MARKETING
+ * @returns {{ replayed: number, failed: number, deleted: number }}
+ */
+async function _replayDLQ(env) {
+  if (!env?.KV_ANALYTICS || !env?.MARKETING) {
+    return { replayed: 0, failed: 0, deleted: 0 };
+  }
+
+  let replayed = 0;
+  let failed = 0;
+  let deleted = 0;
+
+  try {
+    const listed = await env.KV_ANALYTICS.list({ prefix: 'dlq:marketing:', limit: 50 });
+    if (!listed.keys || listed.keys.length === 0) {
+      return { replayed: 0, failed: 0, deleted: 0 };
+    }
+
+    console.log(`[DLQ] Found ${listed.keys.length} dead-lettered events to replay`);
+
+    for (const key of listed.keys) {
+      try {
+        const raw = await env.KV_ANALYTICS.get(key.name);
+        if (!raw) {
+          // Key expired between list and get
+          deleted++;
+          continue;
+        }
+
+        const envelope = JSON.parse(raw);
+
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 5000);
+        const response = await env.MARKETING.fetch(
+          new Request('https://internal/events', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'cf-worker': 'visibility-analytics',
+            },
+            body: JSON.stringify(envelope),
+            signal: controller.signal,
+          })
+        );
+        clearTimeout(timeoutId);
+
+        if (response.ok) {
+          await env.KV_ANALYTICS.delete(key.name);
+          replayed++;
+        } else {
+          // Still failing — leave in DLQ for next sweep (TTL will expire it eventually)
+          failed++;
+          console.warn(`[DLQ] Replay failed for ${key.name}: ${response.status}`);
+        }
+      } catch (err) {
+        failed++;
+        console.warn(`[DLQ] Replay error for ${key.name}: ${err.message}`);
+      }
+    }
+  } catch (err) {
+    console.error(`[DLQ] Sweep failed: ${err.message}`);
+  }
+
+  return { replayed, failed, deleted };
+}
+
 // ─── Main Entry Point ────────────────────────────────────────────────────────
 
 /**
@@ -130,10 +265,12 @@ export async function scheduled(event, env, ctx) {
     }
 
     // ── Outbound prospect enrichment — crawl websites, extract emails, run audit ──
-    // Enriches up to 5 unenriched prospects per cron run.
-    // Fetches site → analyzeHTML + extractContacts + extractTopics in parallel.
+    // Adaptive batch sizing: larger batches during off-peak hours to clear backlog faster.
+    // Peak (6-22 UTC): 8 prospects  |  Off-peak: 20 prospects
+    const utcHour = new Date().getUTCHours();
+    const enrichBatchSize = (utcHour < 6 || utcHour >= 22) ? 20 : 8;
     try {
-      const enrichResult = await enrichBatch(env, { batchSize: 8 });
+      const enrichResult = await enrichBatch(env, { batchSize: enrichBatchSize });
       console.log(`[Scheduled] Enrichment: enriched=${enrichResult.enriched}/${enrichResult.total}, emails=${enrichResult.emailsFound}, qualified=${enrichResult.qualified}`);
     } catch (err) {
       console.error(`[Scheduled] Prospect enrichment failed: ${err.message}`);
@@ -148,6 +285,15 @@ export async function scheduled(event, env, ctx) {
       } catch (err) {
         console.error(`[Scheduled] Score decay failed: ${err.message}`);
         summary.errors.push({ phase: 'score-decay', error: err.message });
+      }
+
+      // ── DLQ replay — retry failed marketing event forwards ──
+      try {
+        const dlqResult = await _replayDLQ(env);
+        console.log(`[Scheduled] DLQ replay: replayed=${dlqResult.replayed}, failed=${dlqResult.failed}, expired=${dlqResult.deleted}`);
+      } catch (err) {
+        console.error(`[Scheduled] DLQ replay failed: ${err.message}`);
+        summary.errors.push({ phase: 'dlq-replay', error: err.message });
       }
     }
 
@@ -166,7 +312,11 @@ export async function scheduled(event, env, ctx) {
       const history = Array.isArray(historyRaw) ? historyRaw : [];
       history.unshift({ executionId, cron, startedAt: summary.startedAt, durationMs: summary.durationMs, succeeded: summary.tenantsSucceeded, failed: summary.tenantsFailed, errorCount: summary.errors.length });
       await env.KV_ANALYTICS.put('cron:execution-history', JSON.stringify(history.slice(0, 10)), { expirationTtl: TTL.DAYS_30 });
-    } catch { /* admin metrics are non-critical */ }
+    } catch { /* non-critical */ }
+    // Send alert on failures (Slack or KV-based)
+    try {
+      await _sendPipelineAlert(env, summary);
+    } catch { /* alerting must never crash the pipeline */ }
     // Unified execution tracker — records into the same pipeline:execution-history
     // that all other trigger points use, so /admin/cron-status shows everything.
     try {
@@ -464,13 +614,15 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
                 if (conversions.length > 0) {
                   prospectResult.metadata.conversions = conversions;
                   console.log(`[Scheduled:${tenant.siteId}] 🎉 Prospect conversions: ${conversions.join(', ')}`);
-                  // Emit prospect.converted event → marketing worker can congratulate user
+                  // Emit user.converted event → marketing worker can congratulate user
+                  // NOTE: Must use 'user.converted' — marketing EVENT_TYPES expects this name
                   try {
                     const { _emitMarketingEvent } = await import('./affiliate-handler.mjs');
-                    _emitMarketingEvent(tenant.env, 'prospect.converted', {
+                    _emitMarketingEvent(tenant.env, 'user.converted', {
                       userId: tenant.siteId,
                       domains: conversions,
                       count: conversions.length,
+                      conversionType: 'link-prospect',
                     }).catch(() => { }); /* silent */
                   } catch { /* non-critical */ }
                 }

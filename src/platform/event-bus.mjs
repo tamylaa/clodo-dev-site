@@ -89,6 +89,8 @@ export const PLATFORM_EVENTS = Object.freeze({
   BROKEN_LINK_FOUND: 'broken_link.found',
   SHARE_ENGAGED: 'share.engaged',
   SHARE_CTA_CLICKED: 'share.cta_clicked',
+  BACKLINK_ADDED: 'backlink.added',
+  BACKLINK_LOST: 'backlink.lost',
 
   // ── Conversion ──
   USER_CONVERTED: 'user.converted',
@@ -146,6 +148,8 @@ const PLG_STAGE_MAP = Object.freeze({
   [PLATFORM_EVENTS.CONTENT_AUDIT_RUN]: 'engagement',
   [PLATFORM_EVENTS.SHARE_ENGAGED]: 'engagement',
   [PLATFORM_EVENTS.SHARE_CTA_CLICKED]: 'intent',
+  [PLATFORM_EVENTS.BACKLINK_ADDED]: 'engagement',
+  [PLATFORM_EVENTS.BACKLINK_LOST]: 'lifecycle',
   [PLATFORM_EVENTS.USER_CONVERTED]: 'conversion',
   [PLATFORM_EVENTS.AFFILIATE_CONVERSION]: 'conversion',
   [PLATFORM_EVENTS.SHARE_CONVERTED]: 'conversion',
@@ -190,6 +194,8 @@ const PQL_WEIGHTS = Object.freeze({
   [PLATFORM_EVENTS.PLAN_UPGRADED]: 30,
   [PLATFORM_EVENTS.USER_MILESTONE]: 5,
   [PLATFORM_EVENTS.INSIGHT_GENERATED]: 8,
+  [PLATFORM_EVENTS.BACKLINK_ADDED]: 5,   // positive site growth signal
+  [PLATFORM_EVENTS.BACKLINK_LOST]: -3,   // minor negative — churn risk signal
   [PLATFORM_EVENTS.TRIAL_EXPIRING]: 0,  // lifecycle signal, not engagement
   [PLATFORM_EVENTS.USER_CONVERTED]: 100,  // max signal
   [PLATFORM_EVENTS.USER_CHURNED]: -50,

@@ -121,9 +121,11 @@ describe('AiEngineClient (enhanced)', () => {
     expect(sb.fetch).toHaveBeenCalledTimes(1)
 
     // Verify the constructed Request goes to the SB
+    // Note: cf-worker header is set automatically by Cloudflare for service bindings,
+    // so the client no longer sends a custom x-ai-engine-service header.
     const calledReq = sb.fetch.mock.calls[0][0]
     expect(calledReq.url).toContain('ai-engine/ai/capabilities')
-    expect(calledReq.headers.get('x-ai-engine-service')).toBe('visibility-analytics')
+    expect(calledReq.headers.get('Content-Type')).toBe('application/json')
   })
 
   it('should fall back to HTTP with Bearer token when no Service Binding', async () => {
@@ -494,6 +496,7 @@ describe('Dashboard AI Proxy Routes (/dashboard/ai-*)', () => {
     })
 
     return {
+      ADMIN_TOKEN: 'test-token-for-development-only',
       KV_ANALYTICS: makeKV(store),
       KV_NOTIFICATIONS: makeKV(),
       KV_HISTORY: makeKV(),
@@ -585,6 +588,7 @@ describe('Dashboard AI Proxy Routes (/dashboard/ai-*)', () => {
     const store = new Map()
     store.set('latest-consolidated', JSON.stringify({ summary: {}, gsc: { queries: [] } }))
     const env = {
+      ADMIN_TOKEN: 'test-token-for-development-only',
       KV_ANALYTICS: makeKV(store),
       KV_NOTIFICATIONS: makeKV(),
       KV_HISTORY: makeKV()
@@ -855,6 +859,7 @@ describe('Health Check with AI Engine', () => {
 
   it('should include ai_engine as not_configured when no bindings', async () => {
     const env = {
+      ADMIN_TOKEN: 'test-token-for-development-only',
       KV_ANALYTICS: makeKV(),
       KV_NOTIFICATIONS: makeKV(),
       KV_HISTORY: makeKV()
@@ -874,6 +879,7 @@ describe('Health Check with AI Engine', () => {
       '/ai/capabilities': () => new Response(JSON.stringify({ capabilities: [] }))
     })
     const env = {
+      ADMIN_TOKEN: 'test-token-for-development-only',
       KV_ANALYTICS: makeKV(),
       KV_NOTIFICATIONS: makeKV(),
       KV_HISTORY: makeKV(),
@@ -893,6 +899,7 @@ describe('Health Check with AI Engine', () => {
     sb.fetch = vi.fn().mockRejectedValue(new Error('Service unavailable'))
 
     const env = {
+      ADMIN_TOKEN: 'test-token-for-development-only',
       KV_ANALYTICS: makeKV(),
       KV_NOTIFICATIONS: makeKV(),
       KV_HISTORY: makeKV(),

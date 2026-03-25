@@ -75,35 +75,36 @@ export async function runDiscovery(env, options = {}) {
   // Determine which sources to scrape
   const enabledSources = options.sources || _getEnabledSources(env);
 
-  // ── 1. Scrape each source ──────────────────────────────────────────
+  // ── 1. Scrape all sources in parallel ────────────────────────────────
   const allProspects = [];
 
-  for (const source of enabledSources) {
-    const sourceStart = Date.now();
-    const sourceResult = { found: 0, stored: 0, duplicates: 0, errors: 0, errorDetails: [] };
-
-    try {
+  const sourceResults = await Promise.allSettled(
+    enabledSources.map(async (source) => {
+      const sourceStart = Date.now();
       const prospects = await _scrapeSource(source, env);
-      sourceResult.found = prospects.length;
-      result.totalFound += prospects.length;
+      return { source, prospects, durationMs: Date.now() - sourceStart };
+    }),
+  );
 
-      // Score and filter
-      for (const prospect of prospects) {
-        prospect.score = _scoreProspect(prospect);
-        prospect.source = source;
-        prospect.discovery_batch = batchId;
-      }
-
-      const qualified = prospects.filter(p => p.score >= DISCOVERY_LIMITS.MIN_SCORE);
-      allProspects.push(...qualified);
-    } catch (err) {
-      sourceResult.errors++;
-      sourceResult.errorDetails.push(err.message);
+  for (const settled of sourceResults) {
+    if (settled.status === 'rejected') {
+      // Identify which source failed from the error context
       result.totalErrors++;
-      console.error(`[Discovery] Source '${source}' failed:`, err.message);
+      console.error(`[Discovery] Source scrape failed:`, settled.reason?.message || settled.reason);
+      continue;
+    }
+    const { source, prospects, durationMs } = settled.value;
+    const sourceResult = { found: prospects.length, stored: 0, duplicates: 0, errors: 0, errorDetails: [], durationMs };
+    result.totalFound += prospects.length;
+
+    for (const prospect of prospects) {
+      prospect.score = _scoreProspect(prospect);
+      prospect.source = source;
+      prospect.discovery_batch = batchId;
     }
 
-    sourceResult.durationMs = Date.now() - sourceStart;
+    const qualified = prospects.filter(p => p.score >= DISCOVERY_LIMITS.MIN_SCORE);
+    allProspects.push(...qualified);
     result.sources[source] = sourceResult;
   }
 
@@ -113,7 +114,28 @@ export async function runDiscovery(env, options = {}) {
 
   // ── 3. Store in D1 and emit events ─────────────────────────────────
   if (env?.DB && cappedProspects.length > 0) {
+    // Batch pre-check: fetch existing domains to skip unnecessary INSERTs.
+    // D1 has a 100-binding limit, so we chunk the pre-check.
+    const existingDomains = new Set();
+    const domainList = cappedProspects.map(p => p.domain);
+    for (let i = 0; i < domainList.length; i += 50) {
+      const chunk = domainList.slice(i, i + 50);
+      const placeholders = chunk.map(() => '?').join(',');
+      const rows = await env.DB.prepare(
+        `SELECT domain FROM lead_sources WHERE domain IN (${placeholders})`
+      ).bind(...chunk).all();
+      for (const row of (rows?.results || [])) {
+        existingDomains.add(row.domain);
+      }
+    }
+
     for (const prospect of cappedProspects) {
+      // Skip domains already in DB (avoids INSERT overhead)
+      if (existingDomains.has(prospect.domain)) {
+        result.totalDuplicates++;
+        result.sources[prospect.source].duplicates++;
+        continue;
+      }
       try {
         const stored = await _storeProspect(env, prospect);
         if (stored) {
@@ -739,7 +761,7 @@ export function _scoreProspect(prospect) {
 // ── D1 Persistence ──────────────────────────────────────────────────────
 
 /**
- * Store a prospect in lead_sources, handling dedup via UNIQUE(domain, source).
+ * Store a prospect in lead_sources using INSERT OR IGNORE for efficient dedup.
  * Returns true if stored (new row), false if duplicate.
  *
  * @param {object} env
@@ -747,42 +769,35 @@ export function _scoreProspect(prospect) {
  * @returns {Promise<boolean>}
  */
 async function _storeProspect(env, prospect) {
-  try {
-    await env.DB.prepare(`
-      INSERT INTO lead_sources (
-        source, source_id, domain, company_name, description,
-        industry, employee_range, tech_stack, contact_email,
-        contact_name, contact_title, linkedin_url, source_url,
-        score, status, discovery_batch, raw_data
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).bind(
-      prospect.source,
-      prospect.source_id || null,
-      prospect.domain,
-      prospect.company_name || null,
-      prospect.description || null,
-      prospect.industry || null,
-      prospect.employee_range || null,
-      prospect.tech_stack || null,
-      prospect.contact_email || null,
-      prospect.contact_name || null,
-      prospect.contact_title || null,
-      prospect.linkedin_url || null,
-      prospect.source_url || null,
-      prospect.score || 0,
-      PROSPECT_STATUS.NEW,
-      prospect.discovery_batch || null,
-      prospect.raw_data || null,
-    ).run();
+  const result = await env.DB.prepare(`
+    INSERT OR IGNORE INTO lead_sources (
+      source, source_id, domain, company_name, description,
+      industry, employee_range, tech_stack, contact_email,
+      contact_name, contact_title, linkedin_url, source_url,
+      score, status, discovery_batch, raw_data
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).bind(
+    prospect.source,
+    prospect.source_id || null,
+    prospect.domain,
+    prospect.company_name || null,
+    prospect.description || null,
+    prospect.industry || null,
+    prospect.employee_range || null,
+    prospect.tech_stack || null,
+    prospect.contact_email || null,
+    prospect.contact_name || null,
+    prospect.contact_title || null,
+    prospect.linkedin_url || null,
+    prospect.source_url || null,
+    prospect.score || 0,
+    PROSPECT_STATUS.NEW,
+    prospect.discovery_batch || null,
+    prospect.raw_data || null,
+  ).run();
 
-    return true;
-  } catch (err) {
-    // UNIQUE constraint violation = duplicate
-    if (err.message?.includes('UNIQUE')) {
-      return false;
-    }
-    throw err;
-  }
+  // INSERT OR IGNORE returns changes=0 on duplicate
+  return (result?.meta?.changes ?? 0) > 0;
 }
 
 /**

@@ -53,7 +53,7 @@ const EXTENDED_CRAWL_PATHS = ['/privacy', '/privacy-policy', '/legal', '/terms']
  * @property {number}           pagesScanned — Total pages crawled.
  * @property {boolean}          mxVerified — Whether domain has MX records.
  */
-export async function extractContacts(targetUrl, pageHtml) {
+export async function extractContacts(targetUrl, pageHtml, kv) {
   const parsed = new URL(targetUrl);
   const origin = parsed.origin;
   const domain = parsed.hostname.replace(/^www\./, '');
@@ -72,23 +72,30 @@ export async function extractContacts(targetUrl, pageHtml) {
   }
 
   // ── 2. Crawl standard contact pages ───────────────────────────────
-  const pathsToCrawl = CONTACT_CRAWL_PATHS
-    .filter(p => p !== '/')
-    .slice(0, CONTACT_CRAWL_LIMIT);
-
-  const crawlResults = await Promise.allSettled(
-    pathsToCrawl.map(path => fetchAndExtract(origin + path, domain)),
+  // Early-exit: if homepage yielded a non-generic same-domain email, skip crawl
+  const hasHighQualityEmail = [...found.values()].some(
+    em => em.score >= 20 && em.email.endsWith(`@${domain}`),
   );
 
-  for (let i = 0; i < crawlResults.length; i++) {
-    pagesScanned++;
-    const result = crawlResults[i];
-    if (result.status !== 'fulfilled' || !result.value) {continue;}
-    const { emails, url } = result.value;
-    for (const em of emails) {
-      if (!found.has(em.email)) {found.set(em.email, em);}
+  if (!hasHighQualityEmail) {
+    const pathsToCrawl = CONTACT_CRAWL_PATHS
+      .filter(p => p !== '/')
+      .slice(0, CONTACT_CRAWL_LIMIT);
+
+    const crawlResults = await Promise.allSettled(
+      pathsToCrawl.map(path => fetchAndExtract(origin + path, domain)),
+    );
+
+    for (let i = 0; i < crawlResults.length; i++) {
+      pagesScanned++;
+      const result = crawlResults[i];
+      if (result.status !== 'fulfilled' || !result.value) {continue;}
+      const { emails, url } = result.value;
+      for (const em of emails) {
+        if (!found.has(em.email)) {found.set(em.email, em);}
+      }
+      if (emails.length > 0) {sources.push(url);}
     }
-    if (emails.length > 0) {sources.push(url);}
   }
 
   // ── 3. Crawl privacy/legal pages if still no emails ───────────────
@@ -111,7 +118,7 @@ export async function extractContacts(targetUrl, pageHtml) {
   // ── 4. Common pattern guessing + MX validation (last resort) ──────
   let mxVerified = false;
   if (found.size === 0) {
-    const hasMx = await checkDomainMX(domain);
+    const hasMx = await checkDomainMX(domain, kv);
     mxVerified = hasMx;
     if (hasMx) {
       for (const prefix of COMMON_EMAIL_PREFIXES) {
@@ -561,7 +568,23 @@ function _mergeSocial(target, source) {
  * @param {string} domain
  * @returns {Promise<boolean>}
  */
-async function checkDomainMX(domain) {
+/**
+ * Check domain MX records with KV cache (avoids repeated DNS lookups).
+ * Cache: 7 days for found, 1 day for not-found.
+ * @param {string} domain
+ * @param {{ get(key: string): Promise<string|null>; put(key: string, value: string, options?: object): Promise<void> }} [kv] - Optional KV binding for caching
+ * @returns {Promise<boolean>}
+ */
+async function checkDomainMX(domain, kv) {
+  // Check cache first
+  if (kv) {
+    try {
+      const cached = await kv.get(`mx:${domain}`);
+      if (cached !== null) return cached === '1';
+    } catch { /* cache miss — proceed to DNS */ }
+  }
+
+  let hasMx = false;
   try {
     const resp = await fetch(
       `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(domain)}&type=MX`,
@@ -570,10 +593,20 @@ async function checkDomainMX(domain) {
         signal: AbortSignal.timeout(3000),
       }
     );
-    if (!resp.ok) {return false;}
-    const data = await resp.json();
-    return Array.isArray(data.Answer) && data.Answer.length > 0;
+    if (resp.ok) {
+      const data = await resp.json();
+      hasMx = Array.isArray(data.Answer) && data.Answer.length > 0;
+    }
   } catch {
-    return false; // DNS timeout or error — don't guess
+    // DNS timeout or error — don't guess, don't cache
+    return false;
   }
+
+  // Cache result
+  if (kv) {
+    const ttl = hasMx ? 604800 : 86400; // 7d valid, 1d invalid
+    kv.put(`mx:${domain}`, hasMx ? '1' : '0', { expirationTtl: ttl }).catch(() => {});
+  }
+
+  return hasMx;
 }

@@ -43,6 +43,17 @@ const EVENT_TO_REJECTION_REASON = {
   [OUTBOUND_EVENTS.UNSUBSCRIBED]: REJECTION_REASONS.UNSUBSCRIBED,
 };
 
+/** All known tracking event types — reject anything not in this set. */
+const KNOWN_TRACKING_EVENTS = new Set([
+  OUTBOUND_EVENTS.EMAIL_SENT,
+  OUTBOUND_EVENTS.EMAIL_OPENED,
+  OUTBOUND_EVENTS.EMAIL_CLICKED,
+  OUTBOUND_EVENTS.EMAIL_REPLIED,
+  OUTBOUND_EVENTS.EMAIL_BOUNCED,
+  OUTBOUND_EVENTS.EMAIL_COMPLAINED,
+  OUTBOUND_EVENTS.UNSUBSCRIBED,
+]);
+
 // ── Handler ─────────────────────────────────────────────────────────────
 
 /**
@@ -75,6 +86,14 @@ export async function handleOutboundTrackingEvent(request, env) {
 
   if (!type || !data?.email) {
     return new Response(JSON.stringify({ error: 'Missing type or email' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  // Only accept known tracking event types — reject unexpected payloads
+  if (!KNOWN_TRACKING_EVENTS.has(type)) {
+    return new Response(JSON.stringify({ error: 'Unknown tracking event type' }), {
       status: 400,
       headers: { 'Content-Type': 'application/json' },
     });

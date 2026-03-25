@@ -92,17 +92,36 @@ AI_ENGINE_URL = "https://ai-engine.wetechfounders.workers.dev"
 APP_URL = "https://visibility.clodo.dev"
 
 # ── Required Secrets (set via `wrangler secret put <NAME>`) ──────────────
-# ADMIN_TOKEN            — Bearer token for admin API endpoints
-# GOOGLE_CLIENT_ID       — Google OAuth2 client ID
-# GOOGLE_CLIENT_SECRET   — Google OAuth2 client secret
-# PAGESPEED_API_KEY      — PageSpeed Insights API key (optional, increases quota)
-# EMAIL_API_KEY          — Brevo/SendGrid API key for transactional email
-# STRIPE_SECRET_KEY      — Stripe API secret (optional if Razorpay-only)
-# STRIPE_WEBHOOK_SECRET  — Stripe webhook signing secret
-# RAZORPAY_KEY_ID        — Razorpay key ID
-# RAZORPAY_KEY_SECRET    — Razorpay key secret
-# RAZORPAY_WEBHOOK_SECRET — Razorpay webhook signing secret
-# TEST_KEY               — Test endpoint access key (dev only)
+# ADMIN_TOKEN              — Bearer token for admin API endpoints (REQUIRED)
+# ADMIN_TOKEN_ROLLOVER     — Previous admin token(s) during rotation (comma-separated)
+# OAUTH_ENCRYPTION_KEY     — AES key for encrypting OAuth tokens at rest (REQUIRED for OAuth)
+# GOOGLE_CLIENT_ID         — Google OAuth2 client ID (REQUIRED for OAuth)
+# GOOGLE_CLIENT_SECRET     — Google OAuth2 client secret (REQUIRED for OAuth)
+# INTERNAL_SECRET          — Shared secret for cross-worker X-Internal-Secret header auth
+# INTERNAL_SECRET_ROLLOVER — Previous internal secret(s) during rotation (comma-separated)
+#
+# ── Optional / Feature-Gated Secrets ─────────────────────────────────────
+# EMAIL_API_KEY            — Brevo/SendGrid API key for transactional email
+# AI_ENGINE_TOKEN          — Bearer token for AI Engine service binding
+# PAGESPEED_API_KEY        — PageSpeed Insights API key (increases quota)
+# STRIPE_SECRET_KEY        — Stripe API secret (if Stripe billing enabled)
+# STRIPE_WEBHOOK_SECRET    — Stripe webhook signing secret
+# RAZORPAY_KEY_ID          — Razorpay key ID (if Razorpay billing enabled)
+# RAZORPAY_KEY_SECRET      — Razorpay key secret
+# RAZORPAY_WEBHOOK_SECRET  — Razorpay webhook signing secret
+# SLACK_WEBHOOK_URL        — Slack notification webhook
+# ANTHROPIC_API_KEY        — Anthropic API key (if AI provider = anthropic)
+# OPENAI_API_KEY           — OpenAI API key (if AI provider = openai)
+# AHREFS_API_TOKEN         — Ahrefs backlink data API
+# BING_WEBMASTER_API_KEY   — Bing Webmaster Tools API key
+# CLOUDFLARE_API_TOKEN     — Cloudflare Analytics API token
+# TEST_KEY                 — Test endpoint access key (dev only)
+#
+# ── Rotation Protocol ────────────────────────────────────────────────────
+# 1. Set *_ROLLOVER secret with the OLD value(s)
+# 2. Deploy both workers
+# 3. Set the primary secret with the NEW value
+# 4. After validation window, clear the *_ROLLOVER secret
 
 # Routes for custom domain
 routes = [

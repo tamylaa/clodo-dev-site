@@ -16,6 +16,7 @@ import { OAuthMultiAppManager } from './multi-app-manager.mjs';
 import { TokenManager } from './token-manager.mjs';
 import { jsonResponse } from '../utils/api-envelope.mjs';
 import { TTL_MS } from '../config/ttl.mjs';
+import { verifyAdminToken } from '../workers/middleware.mjs';
 
 // ─── OAuth Diagnostics ──────────────────────────────────────────────────────
 
@@ -35,16 +36,16 @@ export class OAuthDiagnostics {
    */
   async getHealthStatus() {
     const now = Date.now();
-    
+
     // Check configuration
     const configHealth = await this._checkConfiguration();
-    
+
     // Check token status
     const tokenHealth = await this._checkTokenHealth();
-    
+
     // Check error rate
     const errorMetrics = await this._getErrorMetrics();
-    
+
     // Check audit logs
     const auditHealth = await this._checkAuditLogs();
 
@@ -159,7 +160,7 @@ export class OAuthDiagnostics {
    */
   async forceTokenRefresh(provider = 'gsc') {
     const manager = new TokenManager(this.env, this.siteId, provider);
-    
+
     // Build OAuth config from env
     const clientId = this.env.GOOGLE_CLIENT_ID;
     const clientSecret = this.env.GOOGLE_CLIENT_SECRET;
@@ -340,9 +341,9 @@ export class OAuthDiagnostics {
  *   POST /admin/oauth/refresh → Force token refresh
  */
 export async function handleOAuthDiagnosticsRequest(request, env, tenant) {
-  // Verify admin access
-  const token = request.headers.get('Authorization')?.replace('Bearer ', '');
-  if (token !== env.ADMIN_TOKEN) {
+  // Verify admin access (timing-safe + rollover-aware)
+  const authHeader = request.headers.get('Authorization');
+  if (!verifyAdminToken(authHeader, env)) {
     return jsonResponse({ error: 'Unauthorized' }, { status: 401 });
   }
 

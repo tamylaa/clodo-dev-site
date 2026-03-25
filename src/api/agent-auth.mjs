@@ -15,7 +15,7 @@
 
 import { getSessionUser } from '../workers/session.mjs';
 import { apiUnauthorized, apiRateLimited } from '../utils/api-envelope.mjs';
-import { checkRateLimit } from '../workers/middleware.mjs';
+import { checkRateLimit, verifyAdminToken, verifyInternalSecret } from '../workers/middleware.mjs';
 
 /** KV key prefix for API keys → email mapping */
 const API_KEY_PREFIX = 'apikey:';
@@ -36,8 +36,8 @@ export async function resolveAgentIdentity(request, env) {
   const auth = request.headers.get('Authorization') || '';
   if (auth.startsWith('Bearer ')) {
     const token = auth.slice(7).trim();
-    // Admin token — full access
-    if (token && token === env.ADMIN_TOKEN) {
+    // Admin token — full access (timing-safe + rollover-aware)
+    if (verifyAdminToken(auth, env)) {
       return { email: '__admin__', authMethod: 'admin_token' };
     }
     // User API key — lookup in KV
@@ -60,7 +60,7 @@ export async function resolveAgentIdentity(request, env) {
   // could bypass auth. This aligns with isServiceBindingOrAdmin() in middleware.
   if (env.INTERNAL_SECRET) {
     const internal = request.headers.get('X-Internal-Secret');
-    if (internal && internal === env.INTERNAL_SECRET) {
+    if (internal && verifyInternalSecret(internal, env)) {
       return { email: '__service__', authMethod: 'service_binding' };
     }
   }

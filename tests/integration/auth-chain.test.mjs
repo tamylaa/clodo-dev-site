@@ -63,7 +63,9 @@ describe('isServiceBindingOrAdmin', () => {
   });
 
   it('allows non-public hostname (service binding)', () => {
-    const req = new Request('https://internal-worker.service.local/dashboard');
+    const req = new Request('https://internal-worker.service.local/dashboard', {
+      headers: { 'cf-worker': 'visibility-marketing' },
+    });
     expect(isServiceBindingOrAdmin(req, env)).toBe(true);
   });
 
@@ -128,7 +130,9 @@ describe('Auth composition — route scenarios', () => {
     const adminReq = new Request('https://visibility.clodo.dev/dashboard', {
       headers: { Authorization: 'Bearer admin-tok' },
     });
-    const internalReq = new Request('https://internal-service.workers.dev/dashboard');
+    const internalReq = new Request('https://internal-service.workers.dev/dashboard', {
+      headers: { 'cf-worker': 'visibility-marketing' },
+    });
 
     expect(isServiceBindingOrAdmin(publicReq, env)).toBe(false);
     expect(isServiceBindingOrAdmin(adminReq, env)).toBe(true);

@@ -13,25 +13,26 @@
  *   OPTIONS *                       → CORS preflight
  */
 
-import { handleInstall, handleCallback, shopKey }  from './auth/oauth.mjs';
-import { getSession }                     from './auth/session.mjs';
-import { handleWebhook }                  from './webhooks/handler.mjs';
-import { handleGdprRequest }              from './gdpr/endpoints.mjs';
+import { handleInstall, handleCallback, shopKey } from './auth/oauth.mjs';
+import { getSession } from './auth/session.mjs';
+import { handleWebhook } from './webhooks/handler.mjs';
+import { handleGdprRequest } from './gdpr/endpoints.mjs';
 import { handleApiRequest, refreshShopData } from './api/routes.mjs';
-import { renderAppShell }                 from './frontend/app-shell.mjs';
-import { renderLandingPage }              from './frontend/landing-page.mjs';
-import { OG_IMAGE_SVG }                  from './frontend/og-image.mjs';
-import { renderOnboarding }               from './onboarding/wizard.mjs';
+import { renderAppShell } from './frontend/app-shell.mjs';
+import { renderLandingPage } from './frontend/landing-page.mjs';
+import { OG_IMAGE_SVG } from './frontend/og-image.mjs';
+import { renderOnboarding } from './onboarding/wizard.mjs';
 import { isOnboardingComplete, getOnboardingState } from './onboarding/flow.mjs';
-import { activateSubscription }           from './billing/subscription.mjs';
-import { sendAllWeeklyDigests }           from './email/weekly-digest.mjs';
+import { activateSubscription } from './billing/subscription.mjs';
+import { sendAllWeeklyDigests } from './email/weekly-digest.mjs';
 import { jsonResponse, htmlResponse, redirect, errorResponse, corsPreflightResponse } from './utils/response.mjs';
 import { APP_NAME, planPricingSummary, TRIAL_DAYS, CRON, POLICY_LAST_UPDATED } from './config/constants.mjs';
+import { verifyAdminToken } from '../../src/workers/middleware.mjs';
 
 export default {
   async fetch(request, env, ctx) {
-    const url    = new URL(request.url);
-    const path   = url.pathname;
+    const url = new URL(request.url);
+    const path = url.pathname;
     const method = request.method;
 
     try {
@@ -44,12 +45,11 @@ export default {
       if (path === '/health') {
         return jsonResponse({ status: 'ok', worker: 'shopify-seo-app', ts: Date.now() });
       }
- 
+
       // ── Admin status (admin token required) ──
       if (path === '/admin/status') {
         const authHeader = request.headers.get('Authorization') || '';
-        const token = authHeader.replace('Bearer ', '');
-        if (!token || token !== env.ADMIN_TOKEN) {
+        if (!verifyAdminToken(authHeader, env)) {
           return errorResponse('Unauthorized', 401);
         }
         return handleAdminStatus(env);
@@ -222,7 +222,7 @@ export default {
               await emitShopifyEvent(env, SHOPIFY_EVENTS.WEEKLY_DIGEST_SENT, {
                 count: digestResult?.sent || 0,
               }, { shop: 'system' });
-            } catch {} // non-blocking
+            } catch { } // non-blocking
           })
         );
       }
@@ -310,8 +310,8 @@ async function handleBillingCallback(url, env) {
         const { emitShopifyEvent, SHOPIFY_EVENTS } = await import('./platform/events.mjs');
         emitShopifyEvent(env, SHOPIFY_EVENTS.PLAN_UPGRADED, {
           plan: planId || 'starter', shop,
-        }, { shop, planId: planId || 'starter' }).catch(() => {}); /* silent: platform event bus */
-      } catch {} // non-blocking
+        }, { shop, planId: planId || 'starter' }).catch(() => { }); /* silent: platform event bus */
+      } catch { } // non-blocking
       // Redirect back to the app
       return redirect(`/shopify/app?shop=${encodeURIComponent(shop)}`);
     }
