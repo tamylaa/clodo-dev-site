@@ -39,6 +39,7 @@ e2e-orchestrator-summary-*.json
 # IDE
 .vscode/
 .idea/
+.claude/settings.local.json
 *.swp
 *.swo
 *~
@@ -67,6 +68,7 @@ backups/
 migrations/
 dashboard.html
 docs/LINK_PROSPECT_ARCHITECTURE.md
+SECRETS_EXECUTION_SUMMARY.md
 
 # Secrets & credentials (NEVER commit these)
 google secrets/
