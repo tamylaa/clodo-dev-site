@@ -7,6 +7,8 @@
  * @module orchestrator-extraction
  */
 
+import { TTL } from '../config/ttl.mjs';
+
 /**
  * Run GSC data extraction with optional backfill and parallel Shopify extraction.
  */
@@ -113,6 +115,8 @@ export async function runIndexingInspection(ctx, consolidatedData) {
           report.changes = changes;
         }
       }
+
+      await ctx.kvPut('latest-indexing', JSON.stringify(report), { expirationTtl: TTL.CONSOLIDATED_DATA }).catch(() => {});
     }
 
     return report;

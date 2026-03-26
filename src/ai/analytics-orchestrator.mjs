@@ -551,16 +551,19 @@ export class AnalyticsOrchestrator {
       if (aiResult && aiResult.length > 0) {
         console.log(`[Orchestrator] âœ“ AI Engine intent classification: ${aiResult.length} queries enhanced`);
         // Merge AI results with existing data structure
-        return this.mergeIntentResults(consolidatedData, aiResult);
+        const merged = this.mergeIntentResults(consolidatedData, aiResult);
+        await this._kvPut('latest-intent-analysis', JSON.stringify(merged), { expirationTtl: TTL.AI_RECOMMENDATIONS }).catch(() => {});
+        return merged;
       }
 
       // Fallback to existing classification logic
       const { classifyAllQueries } = await import('./keyword-intent.mjs');
       const result = classifyAllQueries(consolidatedData);
 
-      console.log(`[Orchestrator] âœ“ Keyword intent classification: ${result.totalClassified} queries â€” ` +
+      console.log(`[Orchestrator] âœ" Keyword intent classification: ${result.totalClassified} queries â€" ` +
         `${result.distribution.transactional}T/${result.distribution.commercial}C/${result.distribution.informational}I/${result.distribution.navigational}N`);
 
+      await this._kvPut('latest-intent-analysis', JSON.stringify(result), { expirationTtl: TTL.AI_RECOMMENDATIONS }).catch(() => {});
       return result;
     } catch (error) {
       console.warn('[Orchestrator] Keyword intent classification failed:', error.message);
@@ -579,8 +582,7 @@ export class AnalyticsOrchestrator {
       const featureCount = result.serpFeatures?.length || 0;
       const gapCount = result.contentGaps?.length || 0;
       console.log(`[Orchestrator] âœ“ SERP analysis (${result.mode}): ${featureCount} feature opportunities, ${gapCount} content gaps`);
-
-      return result;
+      await this._kvPut('latest-serp-analysis', JSON.stringify(result), { expirationTtl: TTL.AI_RECOMMENDATIONS }).catch(() => {});      return result;
     } catch (error) {
       console.warn('[Orchestrator] SERP analysis failed:', error.message);
       return null;
