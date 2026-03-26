@@ -9,13 +9,48 @@
  * (e.g. credit usage thresholds, site count).
  */
 
+import { TIERS } from '../../../billing/pricing-engine.mjs';
+
+// ── Server-side module constants (interpolated into generated JS) ──────
+
+/** Cockpit billing page path */
+const BILLING_PATH = '/my/billing';
+
+/** Auto-dismiss delay for the nudge toast (ms) */
+const AUTO_DISMISS_MS = 15_000;
+
+/** CSS z-index for the nudge toast */
+const NUDGE_Z_INDEX = '1001';
+
+// Compute display prices and credit allocations from the canonical pricing engine.
+// If prices change in pricing-engine.mjs, these update automatically.
+const _tierPricesJson = JSON.stringify({
+  starter: `$${(TIERS.starter.monthlyUSD / 100).toFixed(0)}/mo`,
+  growth: `$${(TIERS.growth.monthlyUSD / 100).toFixed(0)}/mo`,
+  pro: `$${(TIERS.pro.monthlyUSD / 100).toFixed(0)}/mo`,
+});
+
+const _tierLabelsJson = JSON.stringify({
+  free: TIERS.free.name,
+  starter: TIERS.starter.name,
+  growth: TIERS.growth.name,
+  pro: TIERS.pro.name,
+});
+
+const _tierCreditsJson = JSON.stringify({
+  free: TIERS.free.limits.aiCredits,
+  starter: TIERS.starter.limits.aiCredits,
+  growth: TIERS.growth.limits.aiCredits,
+  pro: TIERS.pro.limits.aiCredits,
+});
+
 /** @returns {string} Raw JS to inline in the cockpit IIFE */
 export function getUpgradeNudgeCode() {
     return `
   // ═══════════════════ UPGRADE NUDGE MODULE ═══════════════════
 
-  const TIER_LABELS = { free: 'Explorer', starter: 'Starter', growth: 'Growth', pro: 'Pro' };
-  const TIER_PRICES = { starter: '$6/mo', growth: '$16/mo', pro: '$30/mo' };
+  const TIER_LABELS = ${_tierLabelsJson};
+  const TIER_PRICES = ${_tierPricesJson};
   const TIER_ORDER = ['free', 'starter', 'growth', 'pro'];
 
   /**
@@ -44,7 +79,7 @@ export function getUpgradeNudgeCode() {
     const priceText = price ? ' — ' + price : '';
     const feature = opts.feature || 'This feature';
     const message = opts.message || feature + ' requires a ' + tierName + ' plan or higher.';
-    const billingUrl = '/my/billing';
+    const billingUrl = '${BILLING_PATH}';
 
     const nudge = document.createElement('div');
     nudge.id = 'contextual-upgrade-nudge';
@@ -64,7 +99,7 @@ export function getUpgradeNudgeCode() {
       '</div>';
 
     Object.assign(nudge.style, {
-      position: 'fixed', bottom: '16px', left: '16px', zIndex: '1001',
+      position: 'fixed', bottom: '16px', left: '16px', zIndex: '${NUDGE_Z_INDEX}',
       maxWidth: '380px',
       background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
       borderRadius: '14px', padding: '14px 18px',
@@ -77,8 +112,8 @@ export function getUpgradeNudgeCode() {
     // Dismiss handler
     nudge.querySelector('button').addEventListener('click', function() { nudge.remove(); });
 
-    // Auto-dismiss after 15s
-    setTimeout(function() { if (nudge.parentNode) nudge.remove(); }, 15000);
+    // Auto-dismiss after ${AUTO_DISMISS_MS}ms
+    setTimeout(function() { if (nudge.parentNode) nudge.remove(); }, ${AUTO_DISMISS_MS});
 
     document.body.appendChild(nudge);
   }
@@ -166,7 +201,7 @@ export function getUpgradeNudgeCode() {
   }
 
   function getMonthlyCredits(tier) {
-    var map = { free: 5, starter: 50, growth: 200, pro: 500 };
+    var map = ${_tierCreditsJson};
     return map[tier] || 50;
   }
 

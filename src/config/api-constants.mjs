@@ -179,6 +179,13 @@ export const CDN_URLS = Object.freeze({
   GOOGLE_FONTS_INTER: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap',
 });
 
+// ── Google Custom Search Engine ──────────────────────────────────────
+
+export const CSE_CONFIG = Object.freeze({
+  /** Number of results to request per CSE query (max 10 per API call) */
+  RESULTS_LIMIT: 10,
+});
+
 // ── Content & Scoring Thresholds ─────────────────────────────────────
 
 export const CONTENT_THRESHOLDS = Object.freeze({

@@ -5,6 +5,14 @@
  */
 
 import { TTL } from '../config/ttl.mjs';
+import {
+  FORECAST_DEFAULTS,
+  FORECAST_THRESHOLDS,
+  POSITION_THRESHOLDS,
+  IMPRESSION_THRESHOLDS,
+  CTR_THRESHOLDS,
+  WOW_THRESHOLDS,
+} from '../config/forecast-constants.mjs';
 
 /**
  * Predictive Analytics Engine
@@ -19,19 +27,19 @@ export class PredictiveAnalyticsService {
    */
   async analyzeTrends(options = {}) {
     const {
-      days = 30,
-      forecastDays = 7,
-      confidence = 0.85
+      days = FORECAST_DEFAULTS.DAYS,
+      forecastDays = FORECAST_DEFAULTS.FORECAST_DAYS,
+      confidence = FORECAST_DEFAULTS.CONFIDENCE
     } = options;
 
     try {
       // Get historical data
       const historicalData = await this.getHistoricalData(days);
 
-      if (historicalData.length < 7) {
+      if (historicalData.length < FORECAST_DEFAULTS.MIN_DATA_POINTS) {
         return {
           error: 'Insufficient historical data for trend analysis',
-          required: 7,
+          required: FORECAST_DEFAULTS.MIN_DATA_POINTS,
           available: historicalData.length
         };
       }
@@ -259,11 +267,11 @@ export class PredictiveAnalyticsService {
       const r2 = trend.r2 || 0;
 
       // R²-based strength: how well the linear model fits the data
-      trend.strength = r2 > 0.6 ? 'strong' : r2 > 0.3 ? 'moderate' : 'weak';
+      trend.strength = r2 > FORECAST_THRESHOLDS.R2_STRONG ? 'strong' : r2 > FORECAST_THRESHOLDS.R2_MODERATE ? 'moderate' : 'weak';
 
       // Direction: use relative slope (slope / average) to avoid scale issues
       const relSlope = trend.average ? trend.slope / trend.average : 0;
-      trend.direction = relSlope > 0.005 ? 'increasing' : relSlope < -0.005 ? 'decreasing' : 'stable';
+      trend.direction = relSlope > FORECAST_THRESHOLDS.DIRECTION_NOISE ? 'increasing' : relSlope < -FORECAST_THRESHOLDS.DIRECTION_NOISE ? 'decreasing' : 'stable';
     });
 
     return trends;
@@ -328,7 +336,7 @@ export class PredictiveAnalyticsService {
    */
   generatePredictions(trends, forecastDays, confidence) {
     const predictions = {};
-    const SEASON_LENGTH = 7; // weekly seasonality (day-of-week effects)
+    const SEASON_LENGTH = FORECAST_THRESHOLDS.SEASON_LENGTH; // weekly seasonality (day-of-week effects)
 
     Object.keys(trends).forEach(metric => {
       const trend = trends[metric];
@@ -354,7 +362,7 @@ export class PredictiveAnalyticsService {
         const predictedValue = trend.latest + (trend.slope * day);
         const xDev = Math.pow((n - 1 + day) - xMean, 2);
         const predictionFactor = Math.sqrt(1 + 1 / n + (sumXXDeviation > 0 ? xDev / sumXXDeviation : 1));
-        const uncertainty = se * predictionFactor * 1.96;
+        const uncertainty = se * predictionFactor * FORECAST_THRESHOLDS.Z_SCORE_95;
 
         predictions_.push({
           day,
@@ -449,7 +457,7 @@ export class PredictiveAnalyticsService {
       const sIdx = (n + h - 1) % m;
       const forecastValue = level + trend * h + seasonal[sIdx];
       // Prediction interval widens with horizon
-      const uncertainty = residualStd * Math.sqrt(h) * 1.96;
+      const uncertainty = residualStd * Math.sqrt(h) * FORECAST_THRESHOLDS.Z_SCORE_95;
 
       predictions.push({
         day: h,
@@ -539,7 +547,7 @@ export class PredictiveAnalyticsService {
     }
 
     // CTR improvement opportunity
-    if (trends.ctr?.direction === 'stable' && trends.ctr?.latest < 0.03) {
+    if (trends.ctr?.direction === 'stable' && trends.ctr?.latest < CTR_THRESHOLDS.STAGNANT) {
       opportunities.push({
         type: 'ctr_optimization',
         priority: 'medium',
@@ -575,8 +583,8 @@ export class PredictiveAnalyticsService {
     }
 
     return opportunities.sort((a, b) => {
-      const priorityOrder = { critical: 3, high: 2, medium: 1, low: 0 };
-      return priorityOrder[b.priority] - priorityOrder[a.priority];
+      const priorityOrd = { critical: 3, high: 2, medium: 1, low: 0 };
+      return priorityOrd[b.priority] - priorityOrd[a.priority];
     });
   }
 
@@ -640,11 +648,11 @@ export class PredictiveAnalyticsService {
     // CHANGE SINCE LAST BRIEFING: most significant change
     if (!aiForecasts.changeSinceLast) {
       let changeSinceLast = '';
-      if (imp.weekOverWeek && Math.abs(imp.weekOverWeek) > 5) {
-        changeSinceLast = `Impressions ${imp.weekOverWeek > 0 ? 'increased' : 'dropped'} ${Math.abs(imp.weekOverWeek).toFixed(0)}% week-over-week${Math.abs(imp.weekOverWeek) > 20 ? ' — this is a significant shift' : ''}.`;
-      } else if (pos.weekOverWeek && Math.abs(pos.weekOverWeek) > 1) {
+      if (imp.weekOverWeek && Math.abs(imp.weekOverWeek) > WOW_THRESHOLDS.IMP_SIGNIFICANT) {
+        changeSinceLast = `Impressions ${imp.weekOverWeek > 0 ? 'increased' : 'dropped'} ${Math.abs(imp.weekOverWeek).toFixed(0)}% week-over-week${Math.abs(imp.weekOverWeek) > WOW_THRESHOLDS.IMP_MAJOR ? ' \u2014 this is a significant shift' : ''}.`;
+      } else if (pos.weekOverWeek && Math.abs(pos.weekOverWeek) > WOW_THRESHOLDS.POS_SIGNAL) {
         changeSinceLast = `Average position ${pos.weekOverWeek > 0 ? 'slipped' : 'improved'} by ${Math.abs(pos.weekOverWeek).toFixed(1)} points week-over-week.`;
-      } else if (ctr.weekOverWeek && Math.abs(ctr.weekOverWeek) > 10) {
+      } else if (ctr.weekOverWeek && Math.abs(ctr.weekOverWeek) > WOW_THRESHOLDS.CTR_SIGNAL) {
         changeSinceLast = `Click-through rate ${ctr.weekOverWeek > 0 ? 'improved' : 'declined'} ${Math.abs(ctr.weekOverWeek).toFixed(0)}% week-over-week.`;
       } else {
         changeSinceLast = 'Performance has been relatively stable with no major changes since the last briefing.';
@@ -705,16 +713,16 @@ export class PredictiveAnalyticsService {
     if (clk.current === 0 && imp.current > 0) {
       risks.push('Zero clicks despite visible impressions — titles/descriptions may not be compelling');
     }
-    if (pos.direction === 'rising' || pos.weekOverWeek > 2) {
-      risks.push(`Position trending worse (${pos.direction}, +${(pos.weekOverWeek || 0).toFixed(1)}% WoW) — rankings slipping`);
+    if (pos.direction === 'rising' || pos.weekOverWeek > WOW_THRESHOLDS.POS_RISK) {
+      risks.push(`Position trending worse (${pos.direction}, +${(pos.weekOverWeek || 0).toFixed(1)}% WoW) \u2014 rankings slipping`);
     }
-    if (imp.direction === 'falling' && (imp.weekOverWeek || 0) < -5) {
+    if (imp.direction === 'falling' && (imp.weekOverWeek || 0) < -WOW_THRESHOLDS.IMP_SIGNIFICANT) {
       risks.push(`Impression volume dropping ${imp.weekOverWeek.toFixed(1)}% week-over-week`);
     }
-    if (pos.stdDev > 5) {
-      risks.push('High position volatility — rankings are unstable across queries');
+    if (pos.stdDev > WOW_THRESHOLDS.RANKING_INSTABILITY) {
+      risks.push('High position volatility \u2014 rankings are unstable across queries');
     }
-    if (imp.current > 100 && ctr.max < 0.02) {
+    if (imp.current > IMPRESSION_THRESHOLDS.MED_FLOOR && ctr.max < CTR_THRESHOLDS.LOW) {
       risks.push('CTR has never exceeded 2% — possible search intent mismatch');
     }
 
@@ -726,13 +734,13 @@ export class PredictiveAnalyticsService {
     if (imp.direction === 'rising') {
       opps.push('Impressions are growing — good time to optimize titles for clicks');
     }
-    if (pos.current < 15 && pos.current > 5) {
+    if (pos.current < POSITION_THRESHOLDS.STRIKING_DISTANCE_HIGH && pos.current > POSITION_THRESHOLDS.STRIKING_DISTANCE_LOW) {
       opps.push(`Position ${pos.current.toFixed(1)} is within striking distance of page 1 top spots`);
     }
-    if (pos.current <= 5) {
-      opps.push(`Ranking in top 5 — focus on rich snippets and CTR to convert visibility to traffic`);
+    if (pos.current <= POSITION_THRESHOLDS.TOP5) {
+      opps.push(`Ranking in top 5 \u2014 focus on rich snippets and CTR to convert visibility to traffic`);
     }
-    if (clk.current === 0 && imp.current > 50) {
+    if (clk.current === 0 && imp.current > IMPRESSION_THRESHOLDS.MIN_FLOOR) {
       opps.push('Even a 1% CTR at current impressions would yield meaningful click volume');
     }
     if (imp.slope > 0 && pos.current < pos.mean) {

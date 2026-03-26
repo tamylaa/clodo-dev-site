@@ -9,6 +9,32 @@
 import { buildStructuredPrompt } from './prompt-builder.mjs';
 import { AIProvider } from './ai-provider.mjs';
 
+// ── Module-level recommendation constants ────────────────────────────
+
+/** Default field values applied when an LLM or upstream omits a field. */
+const REC_DEFAULTS = Object.freeze({
+  STATUS: 'generated',
+  PRIORITY: 'medium',
+  CATEGORY: 'general',
+  IMPACT: 'medium',
+  COMPLEXITY: 'medium',
+  TIME_TO_IMPLEMENT: 'unknown',
+});
+
+/** Ordered list of valid priority labels (highest to lowest). */
+const VALID_PRIORITIES = Object.freeze(['critical', 'high', 'medium', 'low']);
+
+/** Numeric weight per priority level, used for sort ordering. */
+const PRIORITY_ORDER = Object.freeze({ critical: 3, high: 2, medium: 1, low: 0 });
+
+/**
+ * Categories that typically carry higher implementation risk.
+ * Used to surface risk-area headings in the insights summary.
+ */
+const RISKY_CATEGORIES = Object.freeze([
+  'technical_seo', 'cannibalization', 'schema_markup', 'content_depth', 'image_seo',
+]);
+
 // ── Public API ──────────────────────────────────────────────────────────
 
 /**
@@ -120,10 +146,10 @@ export function createTrackedRecommendations(baseResult, consolidatedData) {
     ...rec,
     id: rec.id || `${baseId}-${index}`,
     generatedAt: new Date().toISOString(),
-    status: rec.status || 'generated',
-    priority: rec.priority || 'medium',
-    category: rec.category || 'general',
-    estimatedImpact: rec.projectedImpact?.metric ? 'quantified' : (rec.estimatedImpact || 'medium'),
+    status: rec.status || REC_DEFAULTS.STATUS,
+    priority: rec.priority || REC_DEFAULTS.PRIORITY,
+    category: rec.category || REC_DEFAULTS.CATEGORY,
+    estimatedImpact: rec.projectedImpact?.metric ? 'quantified' : (rec.estimatedImpact || REC_DEFAULTS.IMPACT),
     tracking: {
       sentAt: null,
       viewedAt: null,
@@ -210,7 +236,7 @@ function validateRecommendations(recs) {
   return recs.map((rec, i) => ({
     id: rec.id || `rec-${i + 1}`,
     priority: validatePriority(rec.priority),
-    category: rec.category || 'general',
+    category: rec.category || REC_DEFAULTS.CATEGORY,
     title: rec.title || `Recommendation ${i + 1}`,
     description: rec.description || '',
     affectedPages: ensureArray(rec.affectedPages || rec.context?.affectedPages),
@@ -219,8 +245,8 @@ function validateRecommendations(recs) {
     specificChange: rec.specificChange || rec.recommendations?.[0]?.action || '',
     projectedImpact: rec.projectedImpact || null,
     evidence: rec.evidence || '',
-    complexity: rec.complexity || 'medium',
-    timeToImplement: rec.timeToImplement || 'unknown',
+    complexity: rec.complexity || REC_DEFAULTS.COMPLEXITY,
+    timeToImplement: rec.timeToImplement || REC_DEFAULTS.TIME_TO_IMPLEMENT,
     // Preserve any extra fields from the LLM
     ...(rec.examples ? { examples: rec.examples } : {}),
     ...(rec.recommendations ? { subRecommendations: rec.recommendations } : {})
@@ -228,8 +254,7 @@ function validateRecommendations(recs) {
 }
 
 function validatePriority(p) {
-  const valid = ['critical', 'high', 'medium', 'low'];
-  return valid.includes(p) ? p : 'medium';
+  return VALID_PRIORITIES.includes(p) ? p : REC_DEFAULTS.PRIORITY;
 }
 
 function ensureArray(val) {
@@ -258,7 +283,7 @@ function deriveInsights(recommendations) {
   return {
     topOpportunities: [...critical, ...high].slice(0, 3).map(r => r.title),
     riskAreas: recommendations
-      .filter(r => ['technical_seo', 'cannibalization', 'schema_markup', 'content_depth', 'image_seo'].includes(r.category))
+      .filter(r => RISKY_CATEGORIES.includes(r.category))
       .slice(0, 5)
       .map(r => r.title),
     criticalCount: critical.length,

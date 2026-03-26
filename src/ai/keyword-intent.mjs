@@ -18,6 +18,69 @@
  *   - serpFeatures: SERP features likely to appear for this intent
  */
 
+// ── Module-level classification constants ─────────────────────────────
+
+/** Confidence cap — never report more than 95% certainty. */
+const CONFIDENCE_CAP = 0.95;
+
+/** Business-value penalty threshold — low-confidence shifts value down. */
+const CONFIDENCE_LOW_THRESHOLD = 0.5;
+
+/** Minimum business-value floor after low-confidence adjustment. */
+const BV_LOW_FLOOR = 2;
+
+/** Word count at or above which a query is treated as "long-tail". */
+const LONG_TAIL_WORD_MIN = 5;
+
+/** Word count at or below which a query is treated as "short / navigational". */
+const SHORT_QUERY_MAX_WORDS = 2;
+
+/** Minimum business value a query must have to be considered "high value". */
+export const HIGH_VALUE_BV_MIN = 7;
+
+/** Business value per intent category (1–10 scale). */
+const BUSINESS_VALUE_MAP = Object.freeze({
+  transactional: 9,
+  commercial: 7,
+  informational: 4,
+  navigational: 5,
+});
+
+/**
+ * Default SERP features expected to appear for each intent category.
+ * Used for both pattern-based and hybrid classification.
+ */
+const SERP_FEATURES_MAP = Object.freeze({
+  transactional: ['shopping-ads', 'local-pack', 'site-links'],
+  commercial: ['featured-snippet', 'people-also-ask', 'review-stars', 'comparison-table'],
+  informational: ['featured-snippet', 'people-also-ask', 'knowledge-panel', 'video-carousel'],
+  navigational: ['site-links', 'knowledge-panel', 'twitter-box'],
+});
+
+/**
+ * Derive the recommended content type for a given intent and signal set.
+ * Extracted so both `classifyIntent` and `classifyIntentHybrid` share one definition.
+ *
+ * @param {string} intent - winning intent category
+ * @param {Array}  signals - collected signal objects (each has a `.signal` string)
+ * @returns {string} content type slug
+ */
+function _getContentType(intent, signals) {
+  switch (intent) {
+    case 'transactional':
+      return signals.some(s => s.signal === 'local-intent') ? 'landing-page-local' : 'landing-page';
+    case 'commercial':
+      return signals.some(s => s.signal === 'comparison') ? 'comparison-page' : 'listicle';
+    case 'informational':
+      if (signals.some(s => s.signal === 'definition-seeking')) { return 'glossary-entry'; }
+      if (signals.some(s => s.signal === 'tips-seeking')) { return 'listicle'; }
+      return 'guide';
+    case 'navigational':
+    default:
+      return 'brand-page';
+  }
+}
+
 // ── Public API ──────────────────────────────────────────────────────────
 
 /**
@@ -101,13 +164,13 @@ export function classifyIntent(query) {
   }
 
   // ── Query length heuristic ────────────────────────────────────────
-  // Long-tail queries (4+ words) tend to be more informational or commercial
-  if (wordCount >= 5 && scores.transactional === 0 && scores.commercial === 0) {
+  // Long-tail queries tend to be more informational or commercial
+  if (wordCount >= LONG_TAIL_WORD_MIN && scores.transactional === 0 && scores.commercial === 0) {
     scores.informational += 0.3;
     signals.push({ type: 'informational', signal: 'long-tail', weight: 0.3 });
   }
-  // Very short queries (1-2 words) with no other signals are often navigational
-  if (wordCount <= 2 && signals.length === 0) {
+  // Very short queries with no other signals are often navigational
+  if (wordCount <= SHORT_QUERY_MAX_WORDS && signals.length === 0) {
     scores.navigational += 0.3;
     signals.push({ type: 'navigational', signal: 'short-query', weight: 0.3 });
   }
@@ -124,43 +187,25 @@ export function classifyIntent(query) {
     signals.push({ type: 'informational', signal: 'default-fallback', weight: 0.4 });
   } else {
     intent = entries.find(([, v]) => v === maxScore)[0];
-    // Confidence = winner score vs total, capped at 0.95
+    // Confidence = winner score vs total, capped at CONFIDENCE_CAP
     const totalScore = entries.reduce((s, [, v]) => s + v, 0);
-    confidence = Math.min(0.95, maxScore / Math.max(totalScore, 1));
+    confidence = Math.min(CONFIDENCE_CAP, maxScore / Math.max(totalScore, 1));
   }
 
   // ── Business value mapping ────────────────────────────────────────
-  const businessValueMap = {
-    transactional: 9,
-    commercial: 7,
-    informational: 4,
-    navigational: 5
-  };
-  let businessValue = businessValueMap[intent];
+  let businessValue = BUSINESS_VALUE_MAP[intent];
 
   // Adjust business value by confidence
-  if (confidence < 0.5) { businessValue = Math.max(2, businessValue - 2); }
+  if (confidence < CONFIDENCE_LOW_THRESHOLD) { businessValue = Math.max(BV_LOW_FLOOR, businessValue - BV_LOW_FLOOR); }
 
-  // ── Recommended content type ──────────────────────────────────────
-  const contentTypeMap = {
-    transactional: signals.some(s => s.signal === 'local-intent') ? 'landing-page-local' : 'landing-page',
-    commercial: signals.some(s => s.signal === 'comparison') ? 'comparison-page' : 'listicle',
-    informational: signals.some(s => s.signal === 'definition-seeking') ? 'glossary-entry' :
-      signals.some(s => s.signal === 'tips-seeking') ? 'listicle' : 'guide',
-    navigational: 'brand-page'
+  return {
+    intent,
+    confidence,
+    businessValue,
+    contentType: _getContentType(intent, signals),
+    serpFeatures: SERP_FEATURES_MAP[intent],
+    signals,
   };
-  const contentType = contentTypeMap[intent];
-
-  // ── Expected SERP features ────────────────────────────────────────
-  const serpFeaturesMap = {
-    transactional: ['shopping-ads', 'local-pack', 'site-links'],
-    commercial: ['featured-snippet', 'people-also-ask', 'review-stars', 'comparison-table'],
-    informational: ['featured-snippet', 'people-also-ask', 'knowledge-panel', 'video-carousel'],
-    navigational: ['site-links', 'knowledge-panel', 'twitter-box']
-  };
-  const serpFeatures = serpFeaturesMap[intent];
-
-  return { intent, confidence, businessValue, contentType, serpFeatures, signals };
 }
 
 // ── SERP Feature & Metric Signals (Hybrid Enhancement) ──────────────────
@@ -341,7 +386,7 @@ export function classifyAllQueries(consolidatedData) {
 
   // Identify high-value queries that are underperforming
   const highValueQueries = byValue
-    .filter(q => q.businessValue >= 7 && q.position > 5)
+    .filter(q => q.businessValue >= HIGH_VALUE_BV_MIN && q.position > 5)
     .slice(0, 20);
 
   // Detect intent mismatches (query intent doesn't match content type)

@@ -14,6 +14,15 @@
 const ALGO = 'AES-GCM';
 const KEY_HASH_ALGO = 'SHA-256';
 
+/** Sentinel used when an email is missing or cannot be hashed. */
+const ANON_KEY = 'unknown';
+
+/** AES-GCM requires a 12-byte (96-bit) IV. */
+const GCM_IV_BYTES = 12;
+
+/** Object fields that contain personally-identifiable information. */
+const PII_FIELDS = Object.freeze(['email', 'shopOwnerEmail', 'customer_email', 'name', 'shopName']);
+
 /**
  * Deterministic hash of an email for use in KV keys.
  * Returns a hex string — same input always produces same output.
@@ -23,7 +32,7 @@ const KEY_HASH_ALGO = 'SHA-256';
  * @returns {Promise<string>} hex hash
  */
 export async function hashEmail(email) {
-    if (!email) { return 'unknown'; }
+    if (!email) { return ANON_KEY; }
     const normalized = email.toLowerCase().trim();
     const data = new TextEncoder().encode(normalized);
     const hash = await crypto.subtle.digest(KEY_HASH_ALGO, data);
@@ -45,7 +54,7 @@ export async function encryptPII(plaintext, encryptionKey) {
     try {
         const keyData = await crypto.subtle.digest(KEY_HASH_ALGO, new TextEncoder().encode(encryptionKey));
         const cryptoKey = await crypto.subtle.importKey('raw', keyData, ALGO, false, ['encrypt']);
-        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const iv = crypto.getRandomValues(new Uint8Array(GCM_IV_BYTES));
         const encoded = new TextEncoder().encode(plaintext);
         const ciphertext = await crypto.subtle.encrypt({ name: ALGO, iv }, cryptoKey, encoded);
 
@@ -108,7 +117,6 @@ export async function hashKVKey(prefix, email) {
 export async function encryptObjectPII(data, encryptionKey) {
     if (!encryptionKey || !data || typeof data !== 'object') { return data; }
 
-    const PII_FIELDS = ['email', 'shopOwnerEmail', 'customer_email', 'name', 'shopName'];
     const result = { ...data };
 
     for (const field of PII_FIELDS) {
@@ -130,7 +138,6 @@ export async function encryptObjectPII(data, encryptionKey) {
 export async function decryptObjectPII(data, encryptionKey) {
     if (!encryptionKey || !data || typeof data !== 'object') { return data; }
 
-    const PII_FIELDS = ['email', 'shopOwnerEmail', 'customer_email', 'name', 'shopName'];
     const result = { ...data };
 
     for (const field of PII_FIELDS) {

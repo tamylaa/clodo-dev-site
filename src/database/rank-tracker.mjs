@@ -10,6 +10,19 @@
 
 import { QUERIES } from './d1-schema.mjs';
 
+// ── Module-level constants ─────────────────────────────────────────────────────────
+
+const RANK_TRACKER = Object.freeze({
+  /** Maximum D1 statements per batch (platform limit). */
+  BATCH_SIZE: 100,
+
+  /** Default history window in days for position sparklines. */
+  DEFAULT_HISTORY_DAYS: 90,
+
+  /** Default number of top movers to return. */
+  DEFAULT_TOP_MOVERS: 20,
+});
+
 /**
  * Persist an array of keyword positions for a given site + date.
  * Uses INSERT OR UPDATE to safely handle re-runs on the same day.
@@ -23,8 +36,8 @@ export async function persistKeywordPositions(db, siteId, date, queries) {
     if (!db || !siteId || !date || !queries?.length) { return; }
 
     const now = Math.floor(Date.now() / 1000);
-    // D1 batch limit is 100 statements per batch
-    const BATCH_SIZE = 100;
+    // D1 batch limit is RANK_TRACKER.BATCH_SIZE statements per batch
+    const BATCH_SIZE = RANK_TRACKER.BATCH_SIZE;
 
     for (let i = 0; i < queries.length; i += BATCH_SIZE) {
         const batch = queries.slice(i, i + BATCH_SIZE);
@@ -53,7 +66,7 @@ export async function persistKeywordPositions(db, siteId, date, queries) {
  * @param {number} [limit=90] — max days to return
  * @returns {Promise<Array<{date:string, position:number, clicks:number, impressions:number, ctr:number}>>}
  */
-export async function getKeywordHistory(db, siteId, query, limit = 90) {
+export async function getKeywordHistory(db, siteId, query, limit = RANK_TRACKER.DEFAULT_HISTORY_DAYS) {
     if (!db || !siteId || !query) { return []; }
     const result = await db.prepare(QUERIES.getKeywordHistory).bind(siteId, query, limit).all();
     return result.results || [];
@@ -85,7 +98,7 @@ export async function getKeywordHistoryRange(db, siteId, query, startDate, endDa
  * @param {number} [limit=20]
  * @returns {Promise<Array<{query:string, current_position:number, previous_position:number, position_change:number}>>}
  */
-export async function getTopMovers(db, siteId, currentDate, previousDate, limit = 20) {
+export async function getTopMovers(db, siteId, currentDate, previousDate, limit = RANK_TRACKER.DEFAULT_TOP_MOVERS) {
     if (!db || !siteId) { return []; }
     const result = await db.prepare(QUERIES.getTopMovers).bind(siteId, currentDate, previousDate, limit).all();
     return result.results || [];

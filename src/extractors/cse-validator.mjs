@@ -4,7 +4,7 @@
  * Provides country-safe SERP competitor validation via Google Custom Search.
  * Designed to be lightweight and fail-safe (non-blocking fallback to heuristic).
  */
-import { EXTERNAL_URLS } from '../config/api-constants.mjs';
+import { EXTERNAL_URLS, CSE_CONFIG } from '../config/api-constants.mjs';
 
 /**
  * Fetch Google CSE organic results for a query.
@@ -20,7 +20,7 @@ export async function fetchCseResults(query, env) {
     url.searchParams.set('key', env.GOOGLE_CSE_API_KEY);
     url.searchParams.set('cx', env.GOOGLE_CSE_ID);
     url.searchParams.set('q', query);
-    url.searchParams.set('num', '10');
+    url.searchParams.set('num', String(CSE_CONFIG.RESULTS_LIMIT));
 
     const response = await fetch(url.toString());
     if (!response.ok) {
