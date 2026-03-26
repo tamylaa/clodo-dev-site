@@ -31,11 +31,11 @@ function makeEnv() {
     },
     KV_CONFIG: {
       get: async () => null,
-      put: async () => {}
+      put: async () => { }
     },
     R2_ANALYTICS: {
       get: async () => null,
-      put: async () => {}
+      put: async () => { }
     },
     AI: null
   }
@@ -316,8 +316,9 @@ describe('AnalyticsOrchestrator', () => {
       expect(orch.runPredictiveAnalysis).toHaveBeenCalled()
       expect(orch.runIntentClassification).toHaveBeenCalled()
       expect(orch.runSERPAnalysis).toHaveBeenCalled()
+      // Backlinks now included in quick-analysis (GSC heuristic, no external API)
+      expect(orch.runBacklinkAnalysis).toHaveBeenCalled()
       // These remain excluded from quick-analysis
-      expect(orch.runBacklinkAnalysis).not.toHaveBeenCalled()
       expect(orch.runContentBriefGeneration).not.toHaveBeenCalled()
       expect(orch.runContentRewrites).not.toHaveBeenCalled()
     })
@@ -338,8 +339,8 @@ describe('AnalyticsOrchestrator', () => {
       expect(callOrder).toContain('intent')
       expect(callOrder).toContain('serp')
       expect(callOrder).toContain('predictions')
-      // Backlinks still excluded
-      expect(callOrder).not.toContain('backlinks')
+      // Backlinks now included (GSC heuristic, no external API needed)
+      expect(callOrder).toContain('backlinks')
     })
   })
 })

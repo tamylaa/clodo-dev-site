@@ -584,6 +584,25 @@ export async function handleDashboardActions(request, env, ctx) {
       }
     }
 
+    // GET /dashboard/enrichment-status — poll background enrichment progress
+    if (path === '/dashboard/enrichment-status' && request.method === 'GET') {
+      try {
+        const progress = await env.KV_ANALYTICS.get('enrichment-progress', 'json');
+        if (!progress) {
+          return new Response(JSON.stringify({ complete: true, completedSteps: 0, totalSteps: 0 }), {
+            headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        return new Response(JSON.stringify(progress), {
+          headers: { 'Content-Type': 'application/json' }
+        });
+      } catch {
+        return new Response(JSON.stringify({ complete: true }), {
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+    }
+
     // GET /dashboard/pagespeed-history — return rolling PSI trend data
     if (path === '/dashboard/pagespeed-history' && request.method === 'GET') {
       try {
@@ -780,16 +799,34 @@ export async function handleDashboardActions(request, env, ctx) {
           details: { phase: 'sync', dataProof: trProof },
         });
 
-        // Phase 2: AI analysis in background (best-effort)
+        // Phase 2: Full enrichment in background (best-effort)
         // Uses already-consolidated data from KV, so no dependency on Phase 1 result object.
+        // Runs analysis-only (now includes all enrichment steps) via waitUntil.
         if (ctx && ctx.waitUntil) {
+          // Track progress in KV so the client can poll enrichment-status
+          const enrichmentKey = 'enrichment-progress';
+          const totalSteps = 11; // analysis-only step count
+          await env.KV_ANALYTICS.put(enrichmentKey, JSON.stringify({
+            startedAt: new Date().toISOString(),
+            complete: false,
+            completedSteps: 0,
+            totalSteps,
+          }), { expirationTtl: 300 }); // 5 min TTL
+
           const bgOrchestrator = createAnalyticsOrchestrator(env);
           const bgStart = Date.now();
           ctx.waitUntil(
             bgOrchestrator.executeWorkflow('analysis-only', workflowParams)
               .then(async (r) => {
-                console.log('[DashboardRefresh] ✓ Background AI analysis complete', r.analyze ? 'with recs' : 'no recs');
+                console.log('[DashboardRefresh] ✓ Background enrichment complete', r.analyze ? 'with recs' : 'no recs');
                 const bgProof = extractDataProof(r);
+                await env.KV_ANALYTICS.put(enrichmentKey, JSON.stringify({
+                  complete: true,
+                  completedSteps: totalSteps,
+                  totalSteps,
+                  finishedAt: new Date().toISOString(),
+                  durationMs: Date.now() - bgStart,
+                }), { expirationTtl: 300 });
                 await recordPipelineRun(env.KV_ANALYTICS, {
                   source: 'dashboard', workflow: 'analysis-only',
                   durationMs: Date.now() - bgStart, success: true,
@@ -797,7 +834,12 @@ export async function handleDashboardActions(request, env, ctx) {
                 });
               })
               .catch(async (err) => {
-                console.error('[DashboardRefresh] Background AI analysis failed (non-fatal):', err.message);
+                console.error('[DashboardRefresh] Background enrichment failed (non-fatal):', err.message);
+                await env.KV_ANALYTICS.put(enrichmentKey, JSON.stringify({
+                  complete: true,
+                  finishedAt: new Date().toISOString(),
+                  durationMs: Date.now() - bgStart,
+                }), { expirationTtl: 300 }).catch(() => {});
                 await recordPipelineRun(env.KV_ANALYTICS, {
                   source: 'dashboard', workflow: 'analysis-only',
                   durationMs: Date.now() - bgStart, success: false,

@@ -77,6 +77,7 @@ const PROFILES = {
       'serp-analysis',
       'indexing-inspection',
       'pagespeed-audit',
+      'backlink-analysis',
       'ai-recommendations',
       'improvement-tracking',
       'notifications',
@@ -110,14 +111,20 @@ const PROFILES = {
     steps: [
       'consolidate',      // Will load from KV since no extract step
       'deep-analysis',
+      'predictive-analysis',
       'anomaly-detection',
+      'intent-classification',
+      'serp-analysis',
+      'indexing-inspection',
+      'pagespeed-audit',
+      'backlink-analysis',
       'ai-recommendations',
       'improvement-tracking',
     ],
     options: {
       parallelize: true,
       continueOnError: true,
-      timeoutMs: 60000,
+      timeoutMs: 120000,
     },
   },
 

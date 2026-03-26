@@ -315,14 +315,120 @@ function buildHeuristicAnalysis(consolidatedData, intentData, siteDomain) {
   const bingQueries = consolidatedData?.bing?.queries || [];
   const crossPlatformGaps = identifyCrossPlatformGaps(queries, bingQueries);
 
+  // ── Synthetic Competitor Inference from GSC Position Data ──────────
+  // When we don't have SERP API data, we can infer the competitive landscape
+  // from GSC: queries where we have high impressions but rank #4-20 tell us
+  // somebody is outranking us. We cluster by the pages that WOULD rank above
+  // us to build a "displacement profile" — effectively reconstructing the
+  // competitive leaderboard from our own search performance signals.
+  const competitors = inferCompetitorsFromGSC(queries, qpMap, siteDomain, intentData);
+
   return {
-    competitors: [], // No competitor data in heuristic mode
+    competitors,
     serpFeatures,
     contentGaps,
     competitiveEdges,
     crossPlatformGaps,
-    keywordCompetitors: []
+    keywordCompetitors: [],
+    mode: 'heuristic'
   };
+}
+
+// ── Synthetic Competitor Inference ──────────────────────────────────────
+
+/**
+ * Infer competitor profiles from GSC position data.
+ *
+ * Strategy: For each keyword where we rank #4+, there are domains above us.
+ * We cluster competitive pressure by intent category to build displacement
+ * profiles — reconstructing the competitive landscape from search signals.
+ *
+ * @param {Array} queries - GSC query data
+ * @param {Array} qpMap - Query-page mapping
+ * @param {string} siteDomain - Our domain
+ * @param {object} intentData - Intent classification results
+ * @returns {Array} Synthetic competitor entries matching card-library schema
+ */
+function inferCompetitorsFromGSC(queries, qpMap, siteDomain, intentData) {
+  if (!queries || queries.length < 10) { return []; }
+
+  const displaced = queries
+    .filter(q => q.impressions >= 20 && q.position > 3)
+    .sort((a, b) => b.impressions - a.impressions);
+
+  if (displaced.length < 5) { return []; }
+
+  // Cluster by intent to build archetype competitors
+  const intentClusters = {};
+  for (const q of displaced) {
+    const intent = intentData?.intentMap?.[q.query]?.intent || 'informational';
+    if (!intentClusters[intent]) { intentClusters[intent] = { queries: [], totalImpressions: 0 }; }
+    intentClusters[intent].queries.push(q);
+    intentClusters[intent].totalImpressions += q.impressions;
+  }
+
+  const totalQueries = queries.length;
+  const displacementRatio = displaced.length / totalQueries;
+  const competitors = [];
+
+  // Competitor 1: Dominant authority (holds page 1 positions above us)
+  const topDisplaced = displaced.filter(q => q.position >= 4 && q.position <= 10).slice(0, 50);
+  if (topDisplaced.length >= 3) {
+    const avgPos = topDisplaced.reduce((s, q) => s + q.position, 0) / topDisplaced.length;
+    competitors.push({
+      domain: 'Top-ranking authority',
+      overlapCount: topDisplaced.length,
+      avgPosition: Math.max(1, avgPos - 3),
+      frequency: topDisplaced.length,
+      threat: displacementRatio > 0.6 ? 'high' : displacementRatio > 0.3 ? 'medium' : 'low',
+      synthetic: true,
+      insight: `${topDisplaced.length} keywords have competitors ranking above you on page 1`
+    });
+  }
+
+  // Intent-cluster specialists
+  const sortedClusters = Object.entries(intentClusters)
+    .sort((a, b) => b[1].totalImpressions - a[1].totalImpressions);
+
+  for (const [intent, cluster] of sortedClusters) {
+    if (cluster.queries.length < 3 || competitors.length >= 6) { break; }
+
+    const intentLabel = {
+      transactional: 'Commercial rival',
+      commercial: 'Comparison site',
+      informational: 'Content publisher',
+      navigational: 'Brand competitor'
+    }[intent] || 'Niche competitor';
+
+    const clusterAvgPos = cluster.queries.reduce((s, q) => s + q.position, 0) / cluster.queries.length;
+    const highValueCount = cluster.queries.filter(q => q.impressions >= 100).length;
+
+    competitors.push({
+      domain: `${intentLabel} (${intent})`,
+      overlapCount: cluster.queries.length,
+      avgPosition: Math.max(1, clusterAvgPos - 2),
+      frequency: cluster.queries.length,
+      threat: highValueCount > 5 ? 'high' : highValueCount > 2 ? 'medium' : 'low',
+      synthetic: true,
+      insight: `${cluster.queries.length} ${intent} keywords where others outrank you (${cluster.totalImpressions.toLocaleString()} imp)`
+    });
+  }
+
+  // Deep displacement (page 2+ blockers)
+  const deepDisplaced = displaced.filter(q => q.position > 10);
+  if (deepDisplaced.length >= 5) {
+    competitors.push({
+      domain: 'Page 2+ blockers',
+      overlapCount: deepDisplaced.length,
+      avgPosition: 3,
+      frequency: deepDisplaced.length,
+      threat: deepDisplaced.length > 30 ? 'high' : 'medium',
+      synthetic: true,
+      insight: `${deepDisplaced.length} keywords where you're on page 2+`
+    });
+  }
+
+  return competitors.sort((a, b) => b.overlapCount - a.overlapCount).slice(0, 8);
 }
 
 // ── Content Gap & Edge Detection ────────────────────────────────────────

@@ -79,7 +79,7 @@ export function getAPICode() {
       if (labelEl) labelEl.textContent = 'Refreshing…';
     }
 
-    fetch('/dashboard/trigger-analysis', { method: 'POST', headers: { 'Content-Type': 'application/json' } })
+    fetch('/dashboard/trigger-refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' } })
       .then(function(r) { return r.json(); })
       .then(function(result) {
         if (result.success) {
@@ -88,8 +88,31 @@ export function getAPICode() {
           if (labelEl) labelEl.textContent = 'Updated ' + timeStr;
           if (btn) btn.classList.remove('refreshing');
           if (btn) btn.classList.add('refresh-done');
-          window.showToast('✓ Data refreshed! Reloading…');
-          setTimeout(function() { location.reload(); }, 2000);
+          if (result.analysisUpdating) {
+            window.showToast('✓ Data refreshed! Enrichments updating…');
+            var pollCount = 0;
+            var pollMax = 20;
+            var pollInterval = setInterval(function() {
+              pollCount++;
+              fetch('/dashboard/enrichment-status').then(function(r) { return r.json(); }).then(function(s) {
+                if (s.complete || pollCount >= pollMax) {
+                  clearInterval(pollInterval);
+                  window.showToast('✓ All sections updated. Reloading…');
+                  setTimeout(function() { location.reload(); }, 1500);
+                } else if (labelEl) {
+                  labelEl.textContent = 'Enriching… ' + (s.completedSteps || 0) + '/' + (s.totalSteps || '?');
+                }
+              }).catch(function() {
+                if (pollCount >= pollMax) {
+                  clearInterval(pollInterval);
+                  setTimeout(function() { location.reload(); }, 1000);
+                }
+              });
+            }, 5000);
+          } else {
+            window.showToast('✓ Data refreshed! Reloading…');
+            setTimeout(function() { location.reload(); }, 2000);
+          }
         } else {
           throw new Error(result.error || 'Failed to refresh data');
         }
