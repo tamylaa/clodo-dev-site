@@ -101,7 +101,7 @@ async function runLiveSERPAnalysis(consolidatedData, intentData, env, siteDomain
             fetchedAt: new Date().toISOString()
           }), { expirationTtl: TTL.R2_CACHE_MAX_AGE });
         } catch (err) {
-          console.warn(`[SERP] CSE request failed for \"${kw.query}\":`, err.message);
+          console.warn(`[SERP] CSE request failed for '${kw.query}':`, err.message);
           results = [];
         }
       } else {
@@ -584,7 +584,7 @@ function detectTitlePatterns(titles, query) {
   }
 
   // Check for brackets (often indicate comprehensive guides)
-  if (titles.some(t => /[\[\(]/.test(t))) {
+  if (titles.some(t => /[[(]/.test(t))) {
     patterns.push('uses-brackets');
   }
 

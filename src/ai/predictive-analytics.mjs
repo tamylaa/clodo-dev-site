@@ -665,7 +665,7 @@ export class PredictiveAnalyticsService {
         taskLink = { text: '→ View technical issues', onclick: 'switchView(\'action\');' };
       } else if (imp.current > 1000 && ctr.current < 0.03) {
         theOneThing = 'Optimize your meta descriptions to improve click-through rates — small changes here can yield big traffic gains.';
-        taskLink = { text: '→ Generate description rewrites', onclick: 'switchView(\'ai\'); document.querySelector(\'button[onclick*=\"generateContentRewrites\"]\')?.click();' };
+        taskLink = { text: '→ Generate description rewrites', onclick: `switchView('ai'); document.querySelector('button[onclick*="generateContentRewrites"]')?.click();` };
       } else {
         theOneThing = 'Continue monitoring your performance and be ready to act on emerging opportunities.';
       }
@@ -852,7 +852,7 @@ export class PredictiveAnalyticsService {
     // ── Generate task link based on AI insights ─────────────────
     if (!aiForecasts.taskLink) {
       if (aiForecasts.theOneThing.toLowerCase().includes('title') || aiForecasts.theOneThing.toLowerCase().includes('meta')) {
-        aiForecasts.taskLink = { text: '→ Generate content rewrites', onclick: 'switchView(\'ai\'); document.querySelector(\'button[onclick*=\"generateContentRewrites\"]\')?.click();' };
+        aiForecasts.taskLink = { text: '→ Generate content rewrites', onclick: `switchView('ai'); document.querySelector('button[onclick*="generateContentRewrites"]')?.click();` };
       } else if (aiForecasts.theOneThing.toLowerCase().includes('technical') || aiForecasts.theOneThing.toLowerCase().includes('seo')) {
         aiForecasts.taskLink = { text: '→ View technical issues', onclick: 'switchView(\'action\');' };
       } else {

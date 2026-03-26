@@ -851,7 +851,7 @@ async function handleCheckout(request, env, tenant) {
   const returnUrl = `${new URL(request.url).origin}/my/billing`;
 
   // Resolve what's being bought
-  let amount, itemName, itemDesc, durationDays = 0, credits = 0, metadata;
+  let amount, itemName, itemDesc, durationDays = 0, credits = 0;
 
   if (purchaseType === 'trial') {
     amount = pricing.trial.amount;
@@ -932,7 +932,7 @@ async function handleCheckout(request, env, tenant) {
     }, 400);
   }
 
-  metadata = {
+  const metadata = {
     user_email: email,
     purchase_type: purchaseType,
     tier: tier || '',
