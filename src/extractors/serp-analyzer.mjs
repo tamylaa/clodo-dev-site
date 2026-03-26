@@ -15,6 +15,7 @@
  */
 import { TTL } from '../config/ttl.mjs';
 import { EXTERNAL_URLS } from '../config/api-constants.mjs';
+import { fetchCseResults, canUseCse } from './cse-validator.mjs';
 // ── Public API ──────────────────────────────────────────────────────────
 
 /**
@@ -47,6 +48,13 @@ export async function analyzeSERPCompetition(consolidatedData, intentData, env) 
   };
 }
 
+function getGscDomains(consolidatedData) {
+  const pages = consolidatedData?.gsc?.pages || [];
+  return new Set(pages
+    .map(p => extractDomain(p.page))
+    .filter(Boolean));
+}
+
 // ── Live SERP Analysis (Google Custom Search API) ───────────────────────
 
 async function runLiveSERPAnalysis(consolidatedData, intentData, env, siteDomain) {
@@ -70,6 +78,8 @@ async function runLiveSERPAnalysis(consolidatedData, intentData, env, siteDomain
   const competitors = {};
   const serpFeatures = [];
   const keywordCompetitors = [];
+  const gscDomains = getGscDomains(consolidatedData);
+  const useCse = canUseCse(env);
 
   for (const kw of ranked) {
     try {
@@ -83,29 +93,45 @@ async function runLiveSERPAnalysis(consolidatedData, intentData, env, siteDomain
       let results;
       if (cached && (Date.now() - new Date(cached.fetchedAt).getTime()) < 86400000) {
         results = cached.results;
-      } else {
-        results = await fetchGoogleCSE(kw.query, env);
-        // Cache for 24h
+      } else if (useCse) {
         try {
+          results = await fetchCseResults(kw.query, env);
           await env.KV_ANALYTICS?.put(cacheKey, JSON.stringify({
             results,
             fetchedAt: new Date().toISOString()
           }), { expirationTtl: TTL.R2_CACHE_MAX_AGE });
-        } catch { /* non-critical */ }
+        } catch (err) {
+          console.warn(`[SERP] CSE request failed for \"${kw.query}\":`, err.message);
+          results = [];
+        }
+      } else {
+        results = [];
       }
 
       if (!results || results.length === 0) { continue; }
 
       // Analyze competitors for this keyword
-      const analysis = analyzeKeywordSERP(kw, results, siteDomain);
+      const analysis = analyzeKeywordSERP(kw, results, siteDomain, gscDomains);
       keywordCompetitors.push(analysis);
 
       // Track competitor domains
       for (const result of results) {
         const domain = extractDomain(result.link);
         if (domain && domain !== siteDomain) {
+          const source = gscDomains.has(domain) ? 'CSE_CONFIRMED' : 'CSE_DISCOVERED';
           if (!competitors[domain]) {
-            competitors[domain] = { domain, appearances: 0, avgPosition: 0, positions: [], keywords: [] };
+            competitors[domain] = {
+              domain,
+              appearances: 0,
+              avgPosition: 0,
+              positions: [],
+              keywords: [],
+              source,
+              synthetic: false
+            };
+          }
+          if (competitors[domain].source === 'CSE_DISCOVERED' && source === 'CSE_CONFIRMED') {
+            competitors[domain].source = 'CSE_CONFIRMED';
           }
           competitors[domain].appearances++;
           competitors[domain].positions.push(results.indexOf(result) + 1);
@@ -136,6 +162,11 @@ async function runLiveSERPAnalysis(consolidatedData, intentData, env, siteDomain
     .sort((a, b) => b.appearances - a.appearances)
     .slice(0, 10);
 
+  // If CSE did not return any useful competitive data, fallback to heuristic.
+  if (competitorList.length === 0 && keywordCompetitors.length === 0) {
+    return buildHeuristicAnalysis(consolidatedData, intentData, siteDomain);
+  }
+
   const contentGaps = identifyContentGaps(keywordCompetitors, siteDomain);
   const competitiveEdges = identifyCompetitiveEdges(keywordCompetitors, siteDomain);
 
@@ -143,51 +174,27 @@ async function runLiveSERPAnalysis(consolidatedData, intentData, env, siteDomain
 }
 
 /**
- * Fetch Google Custom Search results for a query.
- * Returns top 10 organic results.
- */
-async function fetchGoogleCSE(query, env) {
-  const url = new URL(EXTERNAL_URLS.GOOGLE_CSE);
-  url.searchParams.set('key', env.GOOGLE_CSE_API_KEY);
-  url.searchParams.set('cx', env.GOOGLE_CSE_ID);
-  url.searchParams.set('q', query);
-  url.searchParams.set('num', '10');
-
-  const response = await fetch(url.toString());
-  if (!response.ok) {
-    const err = await response.json().catch(() => ({}));
-    throw new Error(`Google CSE API error: ${err.error?.message || response.statusText}`);
-  }
-
-  const data = await response.json();
-  return (data.items || []).map(item => ({
-    title: item.title || '',
-    link: item.link || '',
-    snippet: item.snippet || '',
-    displayLink: item.displayLink || '',
-    pagemap: item.pagemap || {},
-    formattedUrl: item.formattedUrl || ''
-  }));
-}
-
-/**
  * Analyze SERP results for a single keyword, comparing against our site.
  */
-function analyzeKeywordSERP(keyword, results, siteDomain) {
+function analyzeKeywordSERP(keyword, results, siteDomain, gscDomains = new Set()) {
   const ourResult = results.find(r => extractDomain(r.link) === siteDomain);
   const ourPosition = ourResult ? results.indexOf(ourResult) + 1 : null;
 
   const topCompetitors = results
     .filter(r => extractDomain(r.link) !== siteDomain)
     .slice(0, 3)
-    .map((r, i) => ({
-      position: results.indexOf(r) + 1,
-      domain: extractDomain(r.link),
-      title: r.title,
-      snippet: r.snippet,
-      titleLength: r.title?.length || 0,
-      snippetLength: r.snippet?.length || 0
-    }));
+    .map((r, i) => {
+      const domain = extractDomain(r.link);
+      return {
+        position: results.indexOf(r) + 1,
+        domain,
+        source: gscDomains.has(domain) ? 'CSE_CONFIRMED' : 'CSE_DISCOVERED',
+        title: r.title,
+        snippet: r.snippet,
+        titleLength: r.title?.length || 0,
+        snippetLength: r.snippet?.length || 0
+      };
+    });
 
   // Content pattern analysis — what do winners have in common?
   const winnerTitles = topCompetitors.map(c => c.title.toLowerCase());
@@ -382,6 +389,7 @@ function inferCompetitorsFromGSC(queries, qpMap, siteDomain, intentData) {
       frequency: topDisplaced.length,
       threat: displacementRatio > 0.6 ? 'high' : displacementRatio > 0.3 ? 'medium' : 'low',
       synthetic: true,
+      source: 'GSC_INFERRED',
       insight: `${topDisplaced.length} keywords have competitors ranking above you on page 1`
     });
   }
@@ -410,6 +418,7 @@ function inferCompetitorsFromGSC(queries, qpMap, siteDomain, intentData) {
       frequency: cluster.queries.length,
       threat: highValueCount > 5 ? 'high' : highValueCount > 2 ? 'medium' : 'low',
       synthetic: true,
+      source: 'GSC_INFERRED',
       insight: `${cluster.queries.length} ${intent} keywords where others outrank you (${cluster.totalImpressions.toLocaleString()} imp)`
     });
   }
@@ -424,6 +433,7 @@ function inferCompetitorsFromGSC(queries, qpMap, siteDomain, intentData) {
       frequency: deepDisplaced.length,
       threat: deepDisplaced.length > 30 ? 'high' : 'medium',
       synthetic: true,
+      source: 'GSC_INFERRED',
       insight: `${deepDisplaced.length} keywords where you're on page 2+`
     });
   }

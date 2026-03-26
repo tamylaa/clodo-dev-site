@@ -84,6 +84,20 @@ describe('SERP Analyzer', () => {
       expect(Array.isArray(result.competitiveEdges)).toBe(true);
     });
 
+    it('tags inferred competitors with source GSC_INFERRED', async () => {
+      const result = await analyzeSERPCompetition(
+        makeConsolidatedData(),
+        makeIntentData(),
+        makeEnv()
+      );
+
+      expect(result.competitors).toBeDefined();
+      expect(Array.isArray(result.competitors)).toBe(true);
+      if (result.competitors.length > 0) {
+        expect(result.competitors[0].source).toBe('GSC_INFERRED');
+      }
+    });
+
     it('includes SERP feature opportunities', async () => {
       const result = await analyzeSERPCompetition(
         makeConsolidatedData(),
@@ -159,6 +173,13 @@ describe('SERP Analyzer', () => {
       );
 
       expect(result).not.toBeNull();
+      expect(result.mode).toBe('live');
+      expect(result.competitors).toBeDefined();
+      expect(Array.isArray(result.competitors)).toBe(true);
+      expect(result.competitors.some(c => c.domain === 'example.com')).toBe(true);
+      const exampleCompetitor = result.competitors.find(c => c.domain === 'example.com');
+      expect(exampleCompetitor).toBeDefined();
+      expect(exampleCompetitor.source).toBe('CSE_DISCOVERED');
       // Should have made API calls for top queries
       expect(globalThis.fetch).toHaveBeenCalled();
     });
