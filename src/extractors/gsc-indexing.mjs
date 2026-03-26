@@ -53,10 +53,12 @@ export async function inspectURLs(env, options = {}) {
         clientSecret: env.GOOGLE_SEARCH_CONSOLE_CLIENT_SECRET,
         refreshToken: env.GOOGLE_SEARCH_CONSOLE_REFRESH_TOKEN
       };
-      // For OAuth, we'd need to import getGoogleAccessToken — but it's not exported
-      // For now, fall back to service account only
-      console.warn('[GSC/Inspect] URL Inspection requires service account auth');
-      return null;
+      if (!config.clientId || !config.clientSecret || !config.refreshToken) {
+        console.warn('[GSC/Inspect] Missing OAuth credentials, skipping URL inspection');
+        return null;
+      }
+      const { getGoogleAccessToken } = await import('./gsc.mjs');
+      accessToken = await getGoogleAccessToken(config);
     }
   } catch (error) {
     console.error('[GSC/Inspect] Auth failed:', error.message);

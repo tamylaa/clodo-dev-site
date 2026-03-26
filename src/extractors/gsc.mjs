@@ -177,7 +177,7 @@ export async function getServiceAccountAccessToken(keyData) {
   return tokenData.access_token;
 }
 
-async function getGoogleAccessToken(config) {
+export async function getGoogleAccessToken(config) {
   try {
     const response = await fetch(GOOGLE_OAUTH.TOKEN_ENDPOINT, {
       method: 'POST',

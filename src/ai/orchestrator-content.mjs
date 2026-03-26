@@ -218,7 +218,7 @@ export async function runPageSpeedAudit(ctx, consolidatedData, appendHistoryFn) 
   // to survive missed cron cycles without dashboard blanking.
   try {
     await ctx.kvPut('latest-pagespeed', JSON.stringify(result), {
-      expirationTtl: result.successfulPages > 0 ? TTL.CONSOLIDATED_DATA : TTL.CONTENT_AUDIT_EMPTY
+      expirationTtl: TTL.CONSOLIDATED_DATA  // Always use 7d TTL — don't let failed runs expire good data faster
     });
   } catch (kvErr) {
     console.error('[Orchestrator] PageSpeed KV write failed:', kvErr.message);

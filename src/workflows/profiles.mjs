@@ -71,7 +71,12 @@ const PROFILES = {
       'extract-quick',
       'consolidate',
       'deep-analysis',
+      'predictive-analysis',
       'anomaly-detection',
+      'intent-classification',
+      'serp-analysis',
+      'indexing-inspection',
+      'pagespeed-audit',
       'ai-recommendations',
       'improvement-tracking',
       'notifications',
@@ -79,7 +84,7 @@ const PROFILES = {
     options: {
       parallelize: true,
       continueOnError: true,
-      timeoutMs: 60000,  // 1 minute
+      timeoutMs: 120000,  // 2 minutes (more steps)
     },
   },
 

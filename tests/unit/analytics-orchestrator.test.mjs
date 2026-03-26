@@ -283,7 +283,7 @@ describe('AnalyticsOrchestrator', () => {
       orch.runAnomalyDetection = vi.fn(async () => { callOrder.push('anomalies'); return {} })
       orch.runAnalysis = vi.fn(async () => { callOrder.push('analysis'); return {} })
       orch.runImprovementTracking = vi.fn(async () => { callOrder.push('improvements'); return {} })
-      // Heavy steps still exist but should NOT be called in quick-analysis
+      // Enrichment steps — now included in quick-analysis for data completeness
       orch.runIndexingInspection = vi.fn(async () => { callOrder.push('indexing'); return { inspected: true } })
       orch.runPageSpeedAudit = vi.fn(async () => { callOrder.push('pagespeed'); return { score: 85 } })
       orch.runIntentClassification = vi.fn(async () => { callOrder.push('intent'); return {} })
@@ -306,20 +306,23 @@ describe('AnalyticsOrchestrator', () => {
       expect(result.extract).toBeDefined()
     })
 
-    it('does NOT call heavy steps (indexing, pageSpeed, etc.) in quick-analysis', async () => {
+    it('calls enrichment steps (indexing, pageSpeed, predictions, intent, serp) in quick-analysis', async () => {
       const orch = new AnalyticsOrchestrator(makeEnv())
       mockAllQuickSteps(orch)
 
       await orch.executeWorkflow('quick-analysis', { contacts: [] })
-      expect(orch.runIndexingInspection).not.toHaveBeenCalled()
-      expect(orch.runPageSpeedAudit).not.toHaveBeenCalled()
+      expect(orch.runIndexingInspection).toHaveBeenCalled()
+      expect(orch.runPageSpeedAudit).toHaveBeenCalled()
+      expect(orch.runPredictiveAnalysis).toHaveBeenCalled()
+      expect(orch.runIntentClassification).toHaveBeenCalled()
+      expect(orch.runSERPAnalysis).toHaveBeenCalled()
+      // These remain excluded from quick-analysis
       expect(orch.runBacklinkAnalysis).not.toHaveBeenCalled()
       expect(orch.runContentBriefGeneration).not.toHaveBeenCalled()
       expect(orch.runContentRewrites).not.toHaveBeenCalled()
-      expect(orch.runPredictiveAnalysis).not.toHaveBeenCalled()
     })
 
-    it('runs only fast steps: extract, consolidate, analysis, anomalies, improvements', async () => {
+    it('runs fast steps plus enrichment steps in quick-analysis', async () => {
       const orch = new AnalyticsOrchestrator(makeEnv())
       const callOrder = mockAllQuickSteps(orch)
 
@@ -329,9 +332,13 @@ describe('AnalyticsOrchestrator', () => {
       expect(callOrder).toContain('intelligence')
       expect(callOrder).toContain('anomalies')
       expect(callOrder).toContain('analysis')
-      // Heavy steps should NOT appear
-      expect(callOrder).not.toContain('indexing')
-      expect(callOrder).not.toContain('pagespeed')
+      // Enrichment steps now included for data completeness
+      expect(callOrder).toContain('indexing')
+      expect(callOrder).toContain('pagespeed')
+      expect(callOrder).toContain('intent')
+      expect(callOrder).toContain('serp')
+      expect(callOrder).toContain('predictions')
+      // Backlinks still excluded
       expect(callOrder).not.toContain('backlinks')
     })
   })

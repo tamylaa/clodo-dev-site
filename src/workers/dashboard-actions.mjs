@@ -557,7 +557,7 @@ export async function handleDashboardActions(request, env, ctx) {
 
         // Store as latest + append to history
         await env.KV_ANALYTICS.put('latest-pagespeed', JSON.stringify(result), {
-          expirationTtl: result.successfulPages > 0 ? TTL.CONTENT_AUDIT : TTL.CONTENT_AUDIT_EMPTY
+          expirationTtl: TTL.CONTENT_AUDIT
         });
         if (result.successfulPages > 0) {
           await AnalyticsOrchestrator.appendHistory(env, result);
