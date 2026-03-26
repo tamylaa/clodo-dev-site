@@ -32,7 +32,7 @@ function createEnv(overrides = {}) {
     TEST_KEY: 'test-key-456',
     KV_ANALYTICS: {
       get: vi.fn(async () => null),
-      put: vi.fn(async () => {}),
+      put: vi.fn(async () => { }),
     },
     ...overrides,
   };
@@ -314,9 +314,9 @@ describe('corsHeaders', () => {
   });
 
   it('allows localhost for development', () => {
-    const req = createRequest('https://visibility.clodo.dev/', { 'Origin': 'http://localhost:3000' });
+    const req = createRequest('https://visibility.clodo.dev/', { 'Origin': 'http://localhost:8787' });
     const headers = corsHeaders(req);
-    expect(headers['Access-Control-Allow-Origin']).toBe('http://localhost:3000');
+    expect(headers['Access-Control-Allow-Origin']).toBe('http://localhost:8787');
   });
 
   it('includes required CORS headers', () => {

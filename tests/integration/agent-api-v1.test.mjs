@@ -387,10 +387,12 @@ describe('Agent Auth — generateAPIKey', () => {
   it('should store bi-directional mapping', async () => {
     const { generateAPIKey } = await import('../../src/api/agent-auth.mjs');
     const key = await generateAPIKey(env, 'two@test.com');
-    // apikey:key → email
+    // apikey:key → email (plaintext key, email as value)
     expect(env._store.get(`apikey:${key}`)).toBe('two@test.com');
-    // user:email:apikey → key
-    expect(env._store.get('user:two@test.com:apikey')).toBe(key);
+    // user:apikey:<hash> → key (hashed email key, key as value)
+    const userKeyEntries = [...env._store.entries()].filter(([k]) => k.startsWith('user:apikey:'));
+    expect(userKeyEntries.length).toBe(1);
+    expect(userKeyEntries[0][1]).toBe(key);
   });
 
   it('should revoke old key when generating new one', async () => {

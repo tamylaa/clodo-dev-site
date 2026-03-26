@@ -139,14 +139,14 @@ export function classifyIntent(query) {
   let businessValue = businessValueMap[intent];
 
   // Adjust business value by confidence
-  if (confidence < 0.5) {businessValue = Math.max(2, businessValue - 2);}
+  if (confidence < 0.5) { businessValue = Math.max(2, businessValue - 2); }
 
   // ── Recommended content type ──────────────────────────────────────
   const contentTypeMap = {
     transactional: signals.some(s => s.signal === 'local-intent') ? 'landing-page-local' : 'landing-page',
     commercial: signals.some(s => s.signal === 'comparison') ? 'comparison-page' : 'listicle',
     informational: signals.some(s => s.signal === 'definition-seeking') ? 'glossary-entry' :
-                   signals.some(s => s.signal === 'tips-seeking') ? 'listicle' : 'guide',
+      signals.some(s => s.signal === 'tips-seeking') ? 'listicle' : 'guide',
     navigational: 'brand-page'
   };
   const contentType = contentTypeMap[intent];
@@ -163,6 +163,122 @@ export function classifyIntent(query) {
   return { intent, confidence, businessValue, contentType, serpFeatures, signals };
 }
 
+// ── SERP Feature & Metric Signals (Hybrid Enhancement) ──────────────────
+
+/**
+ * SERP-feature-to-intent signal map.
+ * When we know which SERP features appear for a query, these nudge the classification.
+ */
+const SERP_INTENT_SIGNALS = {
+  'shopping-ads': { type: 'transactional', weight: 0.7, signal: 'serp-shopping-ads' },
+  'local-pack': { type: 'transactional', weight: 0.6, signal: 'serp-local-pack' },
+  'product-carousel': { type: 'transactional', weight: 0.65, signal: 'serp-product-carousel' },
+  'featured-snippet': { type: 'informational', weight: 0.5, signal: 'serp-featured-snippet' },
+  'people-also-ask': { type: 'informational', weight: 0.4, signal: 'serp-paa' },
+  'knowledge-panel': { type: 'informational', weight: 0.45, signal: 'serp-knowledge-panel' },
+  'video-carousel': { type: 'informational', weight: 0.35, signal: 'serp-video-carousel' },
+  'review-stars': { type: 'commercial', weight: 0.5, signal: 'serp-review-stars' },
+  'comparison-table': { type: 'commercial', weight: 0.55, signal: 'serp-comparison' },
+  'site-links': { type: 'navigational', weight: 0.5, signal: 'serp-sitelinks' },
+  'twitter-box': { type: 'navigational', weight: 0.3, signal: 'serp-twitter' },
+  'image-pack': { type: 'informational', weight: 0.25, signal: 'serp-image-pack' },
+  'top-stories': { type: 'informational', weight: 0.3, signal: 'serp-news' },
+  'ads': { type: 'transactional', weight: 0.5, signal: 'serp-ads' },
+};
+
+/**
+ * Classify intent using both regex patterns AND SERP/metric context.
+ *
+ * @param {string} query — the search query
+ * @param {Object} [context] — optional SERP & metric context
+ * @param {string[]} [context.serpFeatures] — observed SERP features for this query
+ * @param {number}   [context.position]     — avg position (lower = more navigational if branded)
+ * @param {number}   [context.ctr]          — click-through rate (0-1)
+ * @param {number}   [context.impressions]  — total impressions
+ * @returns {{ intent, confidence, businessValue, contentType, serpFeatures, signals }}
+ */
+export function classifyIntentHybrid(query, context = {}) {
+  // Start with the regex-based classification
+  const base = classifyIntent(query);
+
+  if (!context || (!context.serpFeatures?.length && context.ctr === undefined)) {
+    return base;
+  }
+
+  // Clone scores from base signals
+  const scores = { transactional: 0, commercial: 0, navigational: 0, informational: 0 };
+  const allSignals = [...base.signals];
+
+  for (const s of base.signals) {
+    scores[s.type] = (scores[s.type] || 0) + s.weight;
+  }
+
+  // ── Add SERP feature signals ──────────────────────────────────────
+  if (Array.isArray(context.serpFeatures)) {
+    for (const feature of context.serpFeatures) {
+      const sig = SERP_INTENT_SIGNALS[feature];
+      if (sig) {
+        scores[sig.type] = (scores[sig.type] || 0) + sig.weight;
+        allSignals.push({ type: sig.type, signal: sig.signal, weight: sig.weight });
+      }
+    }
+  }
+
+  // ── CTR distribution signal ───────────────────────────────────────
+  // Very high CTR (>15%) at top positions suggests navigational (branded)
+  // Very low CTR (<1%) with high impressions suggests informational (browsing)
+  if (typeof context.ctr === 'number' && typeof context.position === 'number') {
+    if (context.ctr > 0.15 && context.position <= 3) {
+      scores.navigational += 0.4;
+      allSignals.push({ type: 'navigational', signal: 'high-ctr-top-position', weight: 0.4 });
+    } else if (context.ctr < 0.01 && context.impressions > 500) {
+      scores.informational += 0.3;
+      allSignals.push({ type: 'informational', signal: 'low-ctr-high-impressions', weight: 0.3 });
+    } else if (context.ctr > 0.05 && context.position > 5) {
+      // Good CTR despite lower position = strong commercial/transactional interest
+      scores.commercial += 0.3;
+      allSignals.push({ type: 'commercial', signal: 'high-ctr-low-position', weight: 0.3 });
+    }
+  }
+
+  // ── Re-determine winner ───────────────────────────────────────────
+  const entries = Object.entries(scores);
+  const maxScore = Math.max(...entries.map(([, v]) => v));
+  const intent = maxScore > 0 ? entries.find(([, v]) => v === maxScore)[0] : 'informational';
+  const totalScore = entries.reduce((s, [, v]) => s + v, 0);
+  const confidence = Math.min(0.95, maxScore / Math.max(totalScore, 1));
+
+  // Re-derive business value and content type using same maps as base
+  const businessValueMap = { transactional: 9, commercial: 7, informational: 4, navigational: 5 };
+  let businessValue = businessValueMap[intent];
+  if (confidence < 0.5) { businessValue = Math.max(2, businessValue - 2); }
+
+  const contentTypeMap = {
+    transactional: allSignals.some(s => s.signal === 'local-intent') ? 'landing-page-local' : 'landing-page',
+    commercial: allSignals.some(s => s.signal === 'comparison') ? 'comparison-page' : 'listicle',
+    informational: allSignals.some(s => s.signal === 'definition-seeking') ? 'glossary-entry' :
+      allSignals.some(s => s.signal === 'tips-seeking') ? 'listicle' : 'guide',
+    navigational: 'brand-page',
+  };
+
+  const serpFeaturesMap = {
+    transactional: ['shopping-ads', 'local-pack', 'site-links'],
+    commercial: ['featured-snippet', 'people-also-ask', 'review-stars', 'comparison-table'],
+    informational: ['featured-snippet', 'people-also-ask', 'knowledge-panel', 'video-carousel'],
+    navigational: ['site-links', 'knowledge-panel', 'twitter-box'],
+  };
+
+  return {
+    intent,
+    confidence,
+    businessValue,
+    contentType: contentTypeMap[intent],
+    serpFeatures: serpFeaturesMap[intent],
+    signals: allSignals,
+    hybrid: true,
+  };
+}
+
 /**
  * Classify all queries in a dataset and add intent metadata.
  * Returns enriched data + aggregate intent distribution.
@@ -174,13 +290,32 @@ export function classifyAllQueries(consolidatedData) {
   const queries = consolidatedData?.gsc?.queries || [];
   const qpMap = consolidatedData?.gsc?.queryPageMap || [];
 
+  // SERP analysis for hybrid classification — build a lookup
+  const serpData = consolidatedData?.serpAnalysis || {};
+  const serpByQuery = new Map();
+  if (serpData.results) {
+    for (const r of serpData.results) {
+      if (r.query) { serpByQuery.set(r.query, r.features || []); }
+    }
+  }
+
   // Build intent classification for each query
   const intentMap = {};
   const distribution = { transactional: 0, commercial: 0, informational: 0, navigational: 0 };
   const byValue = [];
 
   for (const q of queries) {
-    const classification = classifyIntent(q.query);
+    // Use hybrid classification when SERP features or metric context are available
+    const context = {
+      serpFeatures: serpByQuery.get(q.query) || [],
+      position: q.position,
+      ctr: q.ctr,
+      impressions: q.impressions,
+    };
+    const hasSerpContext = context.serpFeatures.length > 0;
+    const classification = hasSerpContext
+      ? classifyIntentHybrid(q.query, context)
+      : classifyIntent(q.query);
     intentMap[q.query] = {
       ...classification,
       impressions: q.impressions,
@@ -231,17 +366,17 @@ function detectIntentMismatches(qpMap, intentMap, contentAudit) {
   const auditPages = {};
   if (contentAudit?.pages) {
     for (const p of contentAudit.pages) {
-      if (p.url) {auditPages[p.url] = p;}
+      if (p.url) { auditPages[p.url] = p; }
     }
   }
 
   for (const row of qpMap) {
     const intent = intentMap[row.query];
-    if (!intent || intent.confidence < 0.6) {continue;}
+    if (!intent || intent.confidence < 0.6) { continue; }
 
     const pageUrl = row.page;
     const pageAudit = auditPages[pageUrl] || auditPages[pageUrl?.replace(/\/$/, '')] || null;
-    if (!pageAudit?.elements) {continue;}
+    if (!pageAudit?.elements) { continue; }
 
     const el = pageAudit.elements;
     const wordCount = el.wordCount || 0;
@@ -304,7 +439,7 @@ function detectIntentMismatches(qpMap, intentMap, contentAudit) {
  */
 function buildIntentSummary(distribution, highValueQueries, intentMismatches) {
   const total = Object.values(distribution).reduce((s, v) => s + v, 0);
-  if (total === 0) {return '';}
+  if (total === 0) { return ''; }
 
   const parts = [];
   parts.push(`Query intent distribution: ${total} queries classified`);

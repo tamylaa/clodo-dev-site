@@ -111,8 +111,8 @@ export function buildImageSEOInsight(missingAltPages, noImagePages, lookups) {
     const el = p.el || {};
     const gsc = getPageGSCData(p.url, lookups);
     const issues = [];
-    if (el.imagesWithoutAlt > 0) {issues.push(`${el.imagesWithoutAlt} images missing alt text`);}
-    if (el.totalImages === 0) {issues.push('no images at all');}
+    if (el.imagesWithoutAlt > 0) { issues.push(`${el.imagesWithoutAlt} images missing alt text`); }
+    if (el.totalImages === 0) { issues.push('no images at all'); }
 
     // Build specific alt text suggestions based on page keywords
     const altSuggestions = gsc.keywords.slice(0, 3).map(k =>
@@ -181,7 +181,7 @@ export function buildContentDepthInsight(thinContentPages, lookups) {
     if (topKws.length) {
       suggestedH2s.push(`What Is ${capitalizeKeyword(topKws[0].query)}?`);
       suggestedH2s.push(`How ${capitalizeKeyword(topKws[0].query)} Works`);
-      if (topKws[1]) {suggestedH2s.push(`${capitalizeKeyword(topKws[0].query)} vs ${capitalizeKeyword(topKws[1].query)}`);}
+      if (topKws[1]) { suggestedH2s.push(`${capitalizeKeyword(topKws[0].query)} vs ${capitalizeKeyword(topKws[1].query)}`); }
       suggestedH2s.push(`${capitalizeKeyword(topKws[0].query)}: Step-by-Step Guide`);
       suggestedH2s.push(`Common ${capitalizeKeyword(topKws[0].query)} Mistakes to Avoid`);
       suggestedH2s.push(`FAQ: ${capitalizeKeyword(topKws[0].query)}`);
@@ -226,7 +226,7 @@ export function buildContentDepthInsight(thinContentPages, lookups) {
   return {
     id: 'insight-content-depth',
     severity: 'high',
-    title: `${thinContentPages.length} Pages Are Too Short to Compete in Search`,
+    title: `${thinContentPages.length} ${thinContentPages.length === 1 ? 'Page Is' : 'Pages Are'} Too Short to Compete in Search`,
     why: `Your ${thinContentPages.length} pages have fewer than 300 words — that's not enough content to rank competitively. The average top-10 result has 1,447 words. Searchers want comprehensive answers, not quick summaries. These thin pages are like showing up to a job interview unprepared — you won't get the position.`,
     actions: pageDetails.map(p => `${p.path}: ${p.words} words — expand to ${p.words < 200 ? '1200' : '800'}+`),
     evidence: `${thinContentPages.length} pages below 300 words. Average page-1 result has 1,447 words.`,
@@ -247,7 +247,7 @@ export function buildInternalLinkingInsight(lowLinkPages, lookups) {
   // Build a map of all known pages with their impressions for cross-referencing
   const allPages = (lookups.qpMap || []).reduce((acc, row) => {
     const page = row.page?.replace(/\/$/, '');
-    if (page && !acc[page]) {acc[page] = { url: row.page, impressions: 0, clicks: 0 };}
+    if (page && !acc[page]) { acc[page] = { url: row.page, impressions: 0, clicks: 0 }; }
     if (page) {
       acc[page].impressions += row.impressions || 0;
       acc[page].clicks += row.clicks || 0;
@@ -369,24 +369,24 @@ export function buildTechnicalSEOInsight(siteIssues, lookups) {
       }
       const missing = [];
       const existing = [];
-      if (!el.ogTitle) {missing.push('og:title');} else {existing.push('og:title');}
-      if (!el.ogDescription) {missing.push('og:description');} else {existing.push('og:description');}
-      if (!el.ogImage) {missing.push('og:image');} else {existing.push('og:image');}
+      if (!el.ogTitle) { missing.push('og:title'); } else { existing.push('og:title'); }
+      if (!el.ogDescription) { missing.push('og:description'); } else { existing.push('og:description'); }
+      if (!el.ogImage) { missing.push('og:image'); } else { existing.push('og:image'); }
 
       // Build ONE combined code block with all needed tags
       const tagLines = [];
       tagLines.push('<!-- Open Graph Tags -->');
-      if (!el.ogTitle) {tagLines.push(`<meta property="og:title" content="${ogTitle}">`);}
-      if (!el.ogDescription) {tagLines.push(`<meta property="og:description" content="${ogDesc || 'A brief, compelling description for social sharing'}">`);}
-      if (!el.ogImage) {tagLines.push('<meta property="og:image" content="https://yourdomain.com/images/og-' + (p.path || '').replace(/^\//,'').replace(/\//g, '-') + '.png">');}
+      if (!el.ogTitle) { tagLines.push(`<meta property="og:title" content="${ogTitle}">`); }
+      if (!el.ogDescription) { tagLines.push(`<meta property="og:description" content="${ogDesc || 'A brief, compelling description for social sharing'}">`); }
+      if (!el.ogImage) { tagLines.push('<meta property="og:image" content="https://yourdomain.com/images/og-' + (p.path || '').replace(/^\//, '').replace(/\//g, '-') + '.png">'); }
       tagLines.push(`<meta property="og:url" content="${p.url}">`);
       tagLines.push('<meta property="og:type" content="website">');
       const combinedBlock = tagLines.join('\n');
 
       const steps = [];
       // Current state
-      if (existing.length) {steps.push(`Already present: ${existing.join(', ')}. Missing: ${missing.join(', ')}`);}
-      else {steps.push(`Missing all Open Graph tags: ${missing.join(', ')}`);}
+      if (existing.length) { steps.push(`Already present: ${existing.join(', ')}. Missing: ${missing.join(', ')}`); }
+      else { steps.push(`Missing all Open Graph tags: ${missing.join(', ')}`); }
 
       // One combined code block
       steps.push('Add this to the <head> section — copy the entire block:');
@@ -394,12 +394,12 @@ export function buildTechnicalSEOInsight(siteIssues, lookups) {
 
       // Image guidance specific to this page
       if (!el.ogImage) {
-        const pageSlug = (p.path || '').replace(/^\//,'').replace(/\//g, ' ').trim() || 'page';
-        steps.push(`Create a 1200×630px sharing image for "${pageSlug}": use your brand colors, include the title "${ogTitle.substring(0,50)}", and add your logo. Save as og-${pageSlug.replace(/\s+/g,'-')}.png`);
+        const pageSlug = (p.path || '').replace(/^\//, '').replace(/\//g, ' ').trim() || 'page';
+        steps.push(`Create a 1200×630px sharing image for "${pageSlug}": use your brand colors, include the title "${ogTitle.substring(0, 50)}", and add your logo. Save as og-${pageSlug.replace(/\s+/g, '-')}.png`);
       }
 
-      if (topKw) {steps.push(`This page's top keyword is "${topKw.query}" (pos ${topKw.position.toFixed(1)}, ${topKw.impressions} imp) — the OG title should include this naturally`);}
-      if (gsc.totalImpressions) {steps.push(`${gsc.totalImpressions} search impressions — adding OG tags means shared links show rich previews instead of blank cards`);}
+      if (topKw) { steps.push(`This page's top keyword is "${topKw.query}" (pos ${topKw.position.toFixed(1)}, ${topKw.impressions} imp) — the OG title should include this naturally`); }
+      if (gsc.totalImpressions) { steps.push(`${gsc.totalImpressions} search impressions — adding OG tags means shared links show rich previews instead of blank cards`); }
       steps.push('Validate at: developers.facebook.com/tools/debug/');
       return steps;
     },
@@ -458,8 +458,8 @@ export function buildTechnicalSEOInsight(siteIssues, lookups) {
         `${p.path} (${ctaContext}, ${el.wordCount || '?'} words) — no call-to-action detected`,
       ];
       // Current state context
-      if (el.h1s?.[0]) {steps.push(`Page heading: "${el.h1s[0]}"`);}
-      if (topKw) {steps.push(`Top keyword: "${topKw.query}" (pos ${topKw.position.toFixed(1)}) — ${gsc.totalImpressions || 0} impressions, ${gsc.totalClicks || 0} clicks`);}
+      if (el.h1s?.[0]) { steps.push(`Page heading: "${el.h1s[0]}"`); }
+      if (topKw) { steps.push(`Top keyword: "${topKw.query}" (pos ${topKw.position.toFixed(1)}) — ${gsc.totalImpressions || 0} impressions, ${gsc.totalClicks || 0} clicks`); }
 
       // Primary CTA — page-aware
       steps.push(`Add a primary CTA above the fold:`);
@@ -470,7 +470,7 @@ export function buildTechnicalSEOInsight(siteIssues, lookups) {
       const h3Text = pageTitle ? `Ready to ${ctaText.toLowerCase().replace('see ', '').replace('read ', '')}?` : 'Ready to take the next step?';
       steps.push(`<div class="cta-section"><h3>${h3Text}</h3><p>Brief value proposition here.</p><a href="${ctaHref}" class="cta-button">${ctaText}</a></div>`);
 
-      if (gsc.totalImpressions > 20) {steps.push(`${gsc.totalImpressions} impressions but ${gsc.totalClicks || 0} clicks — a clear CTA helps convert visitors who find this page`);}
+      if (gsc.totalImpressions > 20) { steps.push(`${gsc.totalImpressions} impressions but ${gsc.totalClicks || 0} clicks — a clear CTA helps convert visitors who find this page`); }
       return steps;
     }
   };
@@ -491,9 +491,9 @@ export function buildTechnicalSEOInsight(siteIssues, lookups) {
     Social: (p) => {
       const el = p.el || {};
       const missing = [];
-      if (!el.ogTitle) {missing.push('og:title');}
-      if (!el.ogDescription) {missing.push('og:description');}
-      if (!el.ogImage) {missing.push('og:image');}
+      if (!el.ogTitle) { missing.push('og:title'); }
+      if (!el.ogDescription) { missing.push('og:description'); }
+      if (!el.ogImage) { missing.push('og:image'); }
       return `Missing ${missing.join(', ')} — shared links show blank previews`;
     },
     H1: (p) => {

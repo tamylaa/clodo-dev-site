@@ -447,13 +447,17 @@ describe('handleAuditConfirm', () => {
 
     const response = await handleAuditConfirm(req, env);
     expect(response.status).toBe(200);
+
+    // Key is hashed via hashKVKey('prospect', email) — verify prefix
+    const kvKey = kvPut.mock.calls[0][0];
+    expect(kvKey).toMatch(/^prospect:/);
     expect(kvPut).toHaveBeenCalledWith(
-      'prospect:lead@example.com',
+      kvKey,
       expect.any(String),
       expect.objectContaining({ expirationTtl: expect.any(Number) }),
     );
 
-    // Verify stored JSON structure
+    // Verify stored JSON structure (no ENCRYPTION_KEY → plaintext fields)
     const stored = JSON.parse(kvPut.mock.calls[0][1]);
     expect(stored.email).toBe('lead@example.com');
     expect(stored.domain).toBe('example.com');

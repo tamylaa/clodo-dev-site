@@ -10,6 +10,7 @@ import { extractShopifyData } from '../extractors/shopify.mjs';
 import { TTL, TTL_MS } from '../config/ttl.mjs';
 import { GSC_API } from '../config/api-constants.mjs';
 import { getCircuitBreaker } from '../utils/circuit-breaker.mjs';
+import { persistKeywordPositions } from '../database/rank-tracker.mjs';
 
 export async function extractData(env, options = {}, tenant = null) {
   const results = {};
@@ -26,7 +27,7 @@ export async function extractData(env, options = {}, tenant = null) {
       if (result instanceof Error) {
         // Don't trip on credential/auth errors — those need immediate attention, not backoff
         const msg = result.message || '';
-        if (/40[13]|unauthorized|forbidden|invalid.?grant/i.test(msg)) {return false;}
+        if (/40[13]|unauthorized|forbidden|invalid.?grant/i.test(msg)) { return false; }
         return true;
       }
       if (result && typeof result.status === 'number') {
@@ -121,7 +122,7 @@ export async function extractData(env, options = {}, tenant = null) {
     if (siteId && env.KV_ANALYTICS) {
       try {
         const raw = await env.KV_ANALYTICS.get(`user-settings:${siteId}:admin`, 'json');
-        if (raw) {userSettings = raw;}
+        if (raw) { userSettings = raw; }
       } catch { /* settings not available — adapters will be skipped */ }
     }
 
@@ -148,6 +149,15 @@ export async function extractData(env, options = {}, tenant = null) {
   if (env.R2_ANALYTICS) {
     const timestamp = new Date().toISOString();
     await storeRawDataToR2(env.R2_ANALYTICS, results, timestamp, tenant);
+  }
+
+  // Persist keyword positions to D1 for long-term rank tracking
+  if (env.DB && results.gsc?.queries?.length) {
+    const siteId = tenant?.siteId || env.SITE_ID || 'default';
+    const dateKey = new Date().toISOString().split('T')[0];
+    persistKeywordPositions(env.DB, siteId, dateKey, results.gsc.queries).catch((err) => {
+      console.warn('[Extract] D1 rank persist failed (non-fatal):', err.message);
+    });
   }
 
   return results;
@@ -386,7 +396,7 @@ export async function handleExtractRequest(request, env, tenant = null) {
       if (cached) {
         const lastTime = new Date(cached);
         const hoursSince = (new Date() - lastTime) / TTL_MS.ONE_HOUR;
-        
+
         if (hoursSince < 2) {
           console.log(`[Extract] Using cached data from ${hoursSince.toFixed(1)} hours ago`);
           return new Response(JSON.stringify({
@@ -412,7 +422,7 @@ export async function handleExtractRequest(request, env, tenant = null) {
       resetTimeoutMs: 5 * 60 * 1000,
       isFailure: (result) => {
         if (result instanceof Error) {
-          if (/40[13]|unauthorized|forbidden|invalid.?grant/i.test(result.message || '')) {return false;}
+          if (/40[13]|unauthorized|forbidden|invalid.?grant/i.test(result.message || '')) { return false; }
           return true;
         }
         if (result && typeof result.status === 'number') {
@@ -495,6 +505,15 @@ export async function handleExtractRequest(request, env, tenant = null) {
     // Store raw data for historical analysis
     if (env.R2_ANALYTICS) {
       await storeRawDataToR2(env.R2_ANALYTICS, results, extractionData.timestamp, tenant);
+    }
+
+    // Persist keyword positions to D1 for long-term rank tracking
+    if (env.DB && results.gsc?.queries?.length) {
+      const extractSiteId = tenant?.siteId || env.SITE_ID || 'default';
+      const extractDateKey = new Date().toISOString().split('T')[0];
+      persistKeywordPositions(env.DB, extractSiteId, extractDateKey, results.gsc.queries).catch((err) => {
+        console.warn('[Extract] D1 rank persist failed (non-fatal):', err.message);
+      });
     }
 
     await _kvPut(

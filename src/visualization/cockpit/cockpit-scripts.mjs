@@ -40,6 +40,7 @@ import { getContentCrawlCode } from './modules/content-crawl.mjs';
 import { getImpactCheckinCode } from './modules/impact-checkin.mjs';
 import { getFreshnessPollCode } from './modules/freshness-poll.mjs';
 import { getGuidedTourCode } from './modules/guided-tour.mjs';
+import { getUpgradeNudgeCode } from './modules/upgrade-nudge.mjs';
 
 export function getCockpitJS() {
   return `
@@ -117,6 +118,9 @@ export function getCockpitJS() {
 
   // 18. GUIDED TOUR - Demo cockpit interactive walkthrough
   ${getGuidedTourCode()}
+
+  // 19. UPGRADE NUDGE - Contextual tier-limit prompts & 402 handling
+  ${getUpgradeNudgeCode()}
 
   // ═════════════════════════════════════════════════════════════
   // INITIALIZATION - Start progressive loading

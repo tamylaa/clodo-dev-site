@@ -94,7 +94,7 @@ async function runLiveSERPAnalysis(consolidatedData, intentData, env, siteDomain
         } catch { /* non-critical */ }
       }
 
-      if (!results || results.length === 0) {continue;}
+      if (!results || results.length === 0) { continue; }
 
       // Analyze competitors for this keyword
       const analysis = analyzeKeywordSERP(kw, results, siteDomain);
@@ -225,7 +225,7 @@ function buildHeuristicAnalysis(consolidatedData, intentData, siteDomain) {
     const featureTypes = {};
     for (const sa of searchAppearances) {
       const type = sa.searchAppearance || sa.type;
-      if (!featureTypes[type]) {featureTypes[type] = { type, clicks: 0, impressions: 0, count: 0 };}
+      if (!featureTypes[type]) { featureTypes[type] = { type, clicks: 0, impressions: 0, count: 0 }; }
       featureTypes[type].clicks += sa.clicks || 0;
       featureTypes[type].impressions += sa.impressions || 0;
       featureTypes[type].count++;
@@ -494,7 +494,7 @@ function identifyCompetitiveEdges(keywordCompetitors, siteDomain) {
  * Compare Google vs Bing performance to find cross-platform opportunities.
  */
 function identifyCrossPlatformGaps(gscQueries, bingQueries) {
-  if (!bingQueries.length || !gscQueries.length) {return [];}
+  if (!bingQueries.length || !gscQueries.length) { return []; }
 
   const gscMap = {};
   for (const q of gscQueries) {
@@ -550,7 +550,7 @@ function identifyCrossPlatformGaps(gscQueries, bingQueries) {
 // ── Utility Functions ───────────────────────────────────────────────────
 
 function extractDomain(url) {
-  if (!url) {return '';}
+  if (!url) { return ''; }
   try {
     return new URL(url).hostname.replace(/^www\./, '');
   } catch {
@@ -580,14 +580,14 @@ function detectTitlePatterns(titles, query) {
 
   // Average title length
   const avgLen = titles.reduce((s, t) => s + t.length, 0) / titles.length;
-  if (avgLen > 50) {patterns.push('long-titles');}
-  else if (avgLen < 35) {patterns.push('short-titles');}
+  if (avgLen > 50) { patterns.push('long-titles'); }
+  else if (avgLen < 35) { patterns.push('short-titles'); }
 
   // Check if query words appear in titles
   const matchRate = queryWords.filter(w =>
     titles.some(t => t.includes(w))
   ).length / queryWords.length;
-  if (matchRate > 0.8) {patterns.push('keyword-rich-titles');}
+  if (matchRate > 0.8) { patterns.push('keyword-rich-titles'); }
 
   return patterns;
 }

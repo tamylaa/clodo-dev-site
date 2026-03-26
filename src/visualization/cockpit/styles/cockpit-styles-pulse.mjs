@@ -1143,7 +1143,7 @@ export function getPulseCSS() {
 }
 
 .briefing-section-summary::before {
-  content: "â–¶";
+  content: "\\25B6";
   font-size: var(--text-sm);
   color: var(--text-tertiary);
   margin-right: var(--space-sm);
@@ -1258,5 +1258,101 @@ export function getPulseCSS() {
   text-decoration: underline;
 }
 
+/* ── Pulse Layer 2: detail cards (collapsible, pulse-native) ── */
+.pulse-detail-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  margin: var(--space-sm) 0;
+  overflow: hidden;
+  transition: box-shadow 0.2s ease;
+}
+.pulse-detail-card[open] {
+  box-shadow: var(--shadow-sm);
+}
+.pulse-detail-card[open] .pdc-chevron {
+  transform: rotate(90deg);
+}
+.pdc-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.pdc-summary::-webkit-details-marker { display: none; }
+.pdc-summary:hover { background: var(--bg-hover); }
+.pdc-icon {
+  font-size: var(--text-base);
+  flex-shrink: 0;
+}
+.pdc-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pdc-title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.pdc-hook {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+.pdc-chevron {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  transition: transform 0.2s ease;
+  flex-shrink: 0;
+}
+.pdc-body {
+  padding: var(--space-sm) var(--space-md) var(--space-md);
+  border-top: 1px solid var(--border);
+}
+
+/* ── Outbound funnel bars (Pulse Layer 2) ── */
+.ob-funnel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+.ob-stage {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  font-size: var(--text-xs);
+}
+.ob-label {
+  width: 80px;
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.ob-bar-track {
+  flex: 1;
+  height: 6px;
+  background: var(--bg-body);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+.ob-bar-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: var(--radius-full);
+  transition: width 0.5s ease;
+}
+.ownership-stage .ob-bar-fill {
+  background: var(--success);
+}
+.ob-count {
+  width: 36px;
+  text-align: right;
+  color: var(--text-secondary);
+}
 `;
+
 }

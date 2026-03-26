@@ -274,8 +274,17 @@ function buildSchemaGeneratorSection(contentInsights, contentAudit, aiEngineStat
   const siteDomain = meta?.siteDomain || '';
   const available = aiEngineStatus?.available;
 
-  // Build page checkboxes from crawled/analysed pages
-  const pageListHtml = pages.length > 0 ? pages.slice(0, 20).map((p, i) => {
+  // Build page checkboxes — deduplicate by URL before slicing
+  const _seenPaths = new Set();
+  const uniquePages = pages.filter(p => {
+    const url = p.url || p.page || '';
+    if (!url) { return false; }
+    const norm = url.replace(/^https?:\/\/[^/]+/, '').replace(/\/$/, '').toLowerCase() || '/';
+    if (_seenPaths.has(norm)) { return false; }
+    _seenPaths.add(norm);
+    return true;
+  });
+  const pageListHtml = uniquePages.length > 0 ? uniquePages.slice(0, 20).map((p, i) => {
     const url = p.url || p.page || '';
     const path = url.replace(/^https?:\/\/[^/]+/, '') || '/';
     const title = esc(p.seoElements?.title || p.title || path);
@@ -371,12 +380,16 @@ export function buildAIView(d) {
   }
 
   // Build capabilities chip list
-  const capabilitiesHtml = aiEngineStatus?.capabilities?.length ? `<div class="ai-capabilities">
+  const _capCount = aiEngineStatus?.capabilities?.length || 0;
+  const capabilitiesHtml = _capCount > 0 ? `<details class="ai-caps-details">
+    <summary class="ai-caps-summary">${_capCount} capabilities active ▸</summary>
+    <div class="ai-capabilities">
       ${aiEngineStatus.capabilities.map(c => {
     const capName = typeof c === 'string' ? c : c.name || c.id || 'unknown';
     return `<span class="ai-cap-chip">${esc(capName)}</span>`;
   }).join('')}
-    </div>` : '';
+    </div>
+  </details>` : '';
 
   // Build content rewrites
   const rewritesHtml = contentRewrites?.rewrites?.length ? contentRewrites.rewrites.map(rw => {
@@ -530,9 +543,19 @@ export function buildAIView(d) {
     </section>
   </div>
   
-  <!-- AI Outlook Container (hidden initially, shown after loading) -->
-  <div id="ai-outlook-container" style="display: none;">
+  <!-- ── Step 1: Briefing — read what the AI found ─────────────────── -->
+  <div class="ai-workflow-step" role="presentation">
+    <span class="ai-workflow-step-label">01 · Briefing</span>
+  </div>
+
+  <!-- AI Outlook: rendered SSR-visible (no JS required to see it) -->
+  <div id="ai-outlook-container">
     ${buildAIOutlookBriefing(aiForecasts, kpis, siteStats, ranked)}
+  </div>
+
+  <!-- ── Step 2: Ask — interact with AI chat ──────────────────────── -->
+  <div class="ai-workflow-step" role="presentation">
+    <span class="ai-workflow-step-label">02 · Ask AI</span>
   </div>
 
   <!-- AI Chat (prominent, 50% viewport height) -->
@@ -559,6 +582,11 @@ export function buildAIView(d) {
     </div>
   </section>
 
+  <!-- ── Step 3: Apply — use AI tools to improve your site ─────────── -->
+  <div class="ai-workflow-step" role="presentation">
+    <span class="ai-workflow-step-label">03 · Apply</span>
+  </div>
+
   <!-- AI Content Rewrites (below the fold) -->
   ${sectionGate('aiContentRewrites', d, () => `<section class="ai-rewrites-full-section">
     <h3 class="subsection-heading">Content Rewrites <span class="ai-badge">⬡ AI Engine</span></h3>
@@ -576,13 +604,18 @@ export function buildAIView(d) {
     <div class="ai-rewrites-list" id="ai-rewrites-list">
       ${rewritesHtml}
     </div>
-  </section>`, { lockedText: 'AI content rewrites require a Pro plan. Upgrade to unlock AI-powered title and description suggestions.' })}
+  </section>`, { lockedText: 'AI content rewrites require a Pro plan. Upgrade to unlock AI-powered title and description suggestions.', emptyText: 'AI rewrites will appear here once generated — click "Generate fresh suggestions" above to create them.' })}
 
   <!-- Schema Markup Generator -->
   ${sectionGate('aiSchemaGenerator', d, () => buildSchemaGeneratorSection(contentInsights, contentAudit, aiEngineStatus, d.meta), { lockedText: 'Schema markup generation requires a Pro plan.' })}
 
   <!-- Content Depth Analysis -->
   ${sectionGate('aiContentDepth', d, () => buildContentDepthSection(contentInsights, contentAudit), { lockedText: 'Content depth analysis requires a Pro plan.' })}
+
+  <!-- ── Step 4: Monitor — forecasts and outcome tracking ───────────── -->
+  <div class="ai-workflow-step" role="presentation">
+    <span class="ai-workflow-step-label">04 · Monitor</span>
+  </div>
 
   <!-- AI Forecasts -->
   ${sectionGate('aiForecasts', d, () => `<section class="ai-forecast-section">
@@ -605,7 +638,7 @@ export function buildAIView(d) {
     <div class="ai-forecast-container" id="ai-forecast-container">
       ${forecastsHtml}
     </div>
-  </section>`, { lockedText: 'AI visitor forecasts require a Pro plan. Upgrade to unlock predictive analytics.' })}
+  </section>`, { lockedText: 'AI visitor forecasts require a Pro plan. Upgrade to unlock predictive analytics.', emptyText: 'Forecasts are auto-generated daily after your analytics run. Check back after your next data sync or click Refresh Forecasts.' })}
 
   <!-- AI Engine Status (minimal, bottom of tab) -->
   <section class="ai-status-minimal">

@@ -420,7 +420,7 @@ export function renderMissionCard(p, index, shareMetadata = null) {
     : '';
 
   return `
-    <div class="mission-card ${severityClass}" data-priority-id="${esc(p.id)}" data-status="${p.status || 'ready'}">
+    <div class="mission-card ${severityClass}${index === 0 ? ' mission-card-primary' : ''}" data-priority-id="${esc(p.id)}" data-status="${p.status || 'ready'}">
       <div class="mc-header">
         <h4 class="mc-title">${esc(p.title)}</h4>
         <div class="mc-rank">#${index + 1}</div>

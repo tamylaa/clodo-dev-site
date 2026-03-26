@@ -928,7 +928,7 @@ Keep responses concise and actionable.`;
     };
   } catch (err) {
     console.error('[DirectAI] Chat failed:', err.message);
-    return { response: `AI request failed: ${err.message}. Check your API key.`, source: 'error' };
+    return { response: 'AI request failed. Please check your API key and try again.', source: 'error' };
   }
 }
 

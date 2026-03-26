@@ -36,6 +36,7 @@
 
 import { TTL } from '../config/ttl.mjs';
 import { SB_HEADERS } from '../../shared/contracts.mjs';
+import { hashKVKey, encryptObjectPII, decryptObjectPII } from '../shared/pii-safe.mjs';
 
 // ── Node Registry ─────────────────────────────────────────────────────
 
@@ -429,14 +430,11 @@ export async function linkIdentity(env, email, shop, source = 'unknown') {
 
   // Shop → Email mapping
   const shopKey = `identity:shop:${shop}`;
-  await env.KV_ANALYTICS.put(shopKey, JSON.stringify({
-    email,
-    linkedAt: now,
-    source,
-  }), { expirationTtl: IDENTITY_TTL });
+  const shopPayload = await encryptObjectPII({ email, linkedAt: now, source }, env.ENCRYPTION_KEY);
+  await env.KV_ANALYTICS.put(shopKey, JSON.stringify(shopPayload), { expirationTtl: IDENTITY_TTL });
 
   // Email → Shops mapping (multiple shops possible)
-  const emailKey = `identity:email:${email}`;
+  const emailKey = await hashKVKey('identity:email', email);
   let emailRecord;
   try {
     emailRecord = await env.KV_ANALYTICS.get(emailKey, 'json') || {};
@@ -462,7 +460,9 @@ export async function resolveShopToEmail(env, shop) {
   if (!env?.KV_ANALYTICS || !shop) { return null; }
   try {
     const record = await env.KV_ANALYTICS.get(`identity:shop:${shop}`, 'json');
-    return record?.email || null;
+    if (!record) { return null; }
+    const decrypted = await decryptObjectPII(record, env.ENCRYPTION_KEY);
+    return decrypted?.email || null;
   } catch { return null; }
 }
 
@@ -475,7 +475,8 @@ export async function resolveShopToEmail(env, shop) {
 export async function resolveEmailToShops(env, email) {
   if (!env?.KV_ANALYTICS || !email) { return []; }
   try {
-    const record = await env.KV_ANALYTICS.get(`identity:email:${email}`, 'json');
+    const emailKey = await hashKVKey('identity:email', email);
+    const record = await env.KV_ANALYTICS.get(emailKey, 'json');
     return record?.shops || [];
   } catch { return []; }
 }

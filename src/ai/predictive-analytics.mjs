@@ -140,7 +140,7 @@ export class PredictiveAnalyticsService {
           batch.map(async date => {
             try {
               const obj = await r2.get(`gsc/daily/${date}.json`);
-              if (!obj) {return null;}
+              if (!obj) { return null; }
               const data = await obj.json();
               return { date, ...data };
             } catch { return null; }
@@ -186,7 +186,7 @@ export class PredictiveAnalyticsService {
     try {
       const records = [];
       const kv = this.env.KV_ANALYTICS;
-      if (!kv) {return [];}
+      if (!kv) { return []; }
 
       for (const key of ['previous-consolidated', 'latest-consolidated']) {
         const data = await kv.get(key, 'json');
@@ -225,7 +225,7 @@ export class PredictiveAnalyticsService {
       return records
         .filter(r => {
           const key = r.timestamp?.split('T')[0] || '';
-          if (seen.has(key)) {return false;}
+          if (seen.has(key)) { return false; }
           seen.add(key);
           return true;
         })
@@ -276,7 +276,7 @@ export class PredictiveAnalyticsService {
     const values = data.map(item => this.getNestedValue(item, path)).filter(v => v != null);
 
     if (values.length < 2) {
-      return { slope: 0, r2: 0, values: values.length };
+      return { slope: 0, r2: 0, values: values.length, rawValues: values };
     }
 
     // Simple linear regression
@@ -303,7 +303,8 @@ export class PredictiveAnalyticsService {
       r2: Math.max(0, Math.min(1, r2)),
       values: n,
       latest: values[values.length - 1],
-      average: sumY / n
+      average: sumY / n,
+      rawValues: values,
     };
   }
 
@@ -321,52 +322,178 @@ export class PredictiveAnalyticsService {
   }
 
   /**
-   * Generate predictions based on trends
+   * Generate predictions based on trends.
+   * Uses Holt-Winters triple exponential smoothing when enough data is
+   * available (>= 2 seasonal cycles), otherwise falls back to linear.
    */
   generatePredictions(trends, forecastDays, confidence) {
     const predictions = {};
+    const SEASON_LENGTH = 7; // weekly seasonality (day-of-week effects)
 
     Object.keys(trends).forEach(metric => {
       const trend = trends[metric];
-      const predictions_ = [];
+      const rawValues = trend.rawValues || [];
 
-      // Compute standard error of regression for proper prediction intervals
-      // SE = sqrt(SSR / (n - 2)), where SSR = sum of squared residuals
+      // Use Holt-Winters if we have at least 2 full seasonal cycles
+      if (rawValues.length >= SEASON_LENGTH * 2) {
+        predictions[metric] = this._holtWintersForecast(rawValues, forecastDays, confidence, trend, SEASON_LENGTH);
+        return;
+      }
+
+      // Fallback: linear extrapolation with prediction intervals
+      const predictions_ = [];
       const n = trend.values || 2;
       const xMean = (n - 1) / 2;
       const sumXXDeviation = Array.from({ length: n }, (_, i) => Math.pow(i - xMean, 2))
         .reduce((s, v) => s + v, 0);
-      // Residual variance from R² and total variance
       const ssTot = trend.average > 0 ? trend.average * trend.average * n * (1 - trend.r2 + 0.01) : 1;
       const ssr = ssTot * Math.max(0, 1 - trend.r2);
       const se = n > 2 ? Math.sqrt(ssr / (n - 2)) : Math.abs(trend.slope);
 
       for (let day = 1; day <= forecastDays; day++) {
         const predictedValue = trend.latest + (trend.slope * day);
-        // Prediction interval: SE * sqrt(1 + 1/n + (x - x̄)² / Σ(xi - x̄)²)
         const xDev = Math.pow((n - 1 + day) - xMean, 2);
-        const predictionFactor = Math.sqrt(1 + 1/n + (sumXXDeviation > 0 ? xDev / sumXXDeviation : 1));
-        const uncertainty = se * predictionFactor * 1.96; // 95% interval
+        const predictionFactor = Math.sqrt(1 + 1 / n + (sumXXDeviation > 0 ? xDev / sumXXDeviation : 1));
+        const uncertainty = se * predictionFactor * 1.96;
 
         predictions_.push({
           day,
           value: Math.max(0, predictedValue),
-          range: {
-            min: Math.max(0, predictedValue - uncertainty),
-            max: predictedValue + uncertainty
-          },
-          confidence: trend.r2 * confidence
+          range: { min: Math.max(0, predictedValue - uncertainty), max: predictedValue + uncertainty },
+          confidence: trend.r2 * confidence,
         });
       }
 
       predictions[metric] = {
         forecast: predictions_,
         confidence: trend.r2 * confidence,
-        trendStrength: trend.strength
+        trendStrength: trend.strength,
+        method: 'linear',
       };
     });
 
     return predictions;
+  }
+
+  /**
+   * Holt-Winters triple exponential smoothing (additive seasonality).
+   *
+   * Produces forecasts that account for level, trend, AND weekly seasonality.
+   * Smoothing parameters are auto-tuned to minimize in-sample MSE using a
+   * simple grid search (no external optimizer needed).
+   *
+   * @param {number[]} values — observed time series
+   * @param {number} forecastDays — how many days to forecast
+   * @param {number} confidence — base confidence multiplier
+   * @param {Object} linearTrend — the linear regression trend for comparison
+   * @param {number} m — seasonal period (7 = weekly)
+   * @returns {Object} forecast object with method='holt-winters'
+   */
+  _holtWintersForecast(values, forecastDays, confidence, linearTrend, m = 7) {
+    const n = values.length;
+
+    // ── Initialize seasonal components from first full cycle ─────
+    const firstCycleMean = values.slice(0, m).reduce((s, v) => s + v, 0) / m;
+    const initialSeasonals = new Array(m);
+    for (let i = 0; i < m; i++) {
+      initialSeasonals[i] = values[i] - firstCycleMean;
+    }
+
+    // ── Initial level & trend from first two cycles ─────────────
+    let secondCycleMean = firstCycleMean;
+    if (n >= m * 2) {
+      secondCycleMean = values.slice(m, m * 2).reduce((s, v) => s + v, 0) / m;
+    }
+    const initialLevel = firstCycleMean;
+    const initialTrend = (secondCycleMean - firstCycleMean) / m;
+
+    // ── Grid search for optimal smoothing parameters ────────────
+    // α (level), β (trend), γ (seasonal) — coarse grid for speed
+    let bestAlpha = 0.3, bestBeta = 0.1, bestGamma = 0.3, bestMSE = Infinity;
+
+    for (const alpha of [0.1, 0.3, 0.5, 0.7]) {
+      for (const beta of [0.01, 0.1, 0.2]) {
+        for (const gamma of [0.1, 0.3, 0.5]) {
+          const mse = this._hwMSE(values, alpha, beta, gamma, m, initialLevel, initialTrend, initialSeasonals);
+          if (mse < bestMSE) {
+            bestMSE = mse;
+            bestAlpha = alpha;
+            bestBeta = beta;
+            bestGamma = gamma;
+          }
+        }
+      }
+    }
+
+    // ── Final pass with best parameters ─────────────────────────
+    let level = initialLevel;
+    let trend = initialTrend;
+    const seasonal = [...initialSeasonals];
+    const residuals = [];
+
+    for (let t = 0; t < n; t++) {
+      const sIdx = t % m;
+      const prevLevel = level;
+      level = bestAlpha * (values[t] - seasonal[sIdx]) + (1 - bestAlpha) * (prevLevel + trend);
+      trend = bestBeta * (level - prevLevel) + (1 - bestBeta) * trend;
+      seasonal[sIdx] = bestGamma * (values[t] - level) + (1 - bestGamma) * seasonal[sIdx];
+      const fitted = prevLevel + trend + seasonal[sIdx];
+      residuals.push(values[t] - fitted);
+    }
+
+    // ── Forecast with seasonal adjustment ───────────────────────
+    const residualStd = Math.sqrt(residuals.reduce((s, r) => s + r * r, 0) / Math.max(residuals.length - 3, 1));
+    const predictions = [];
+
+    for (let h = 1; h <= forecastDays; h++) {
+      const sIdx = (n + h - 1) % m;
+      const forecastValue = level + trend * h + seasonal[sIdx];
+      // Prediction interval widens with horizon
+      const uncertainty = residualStd * Math.sqrt(h) * 1.96;
+
+      predictions.push({
+        day: h,
+        value: Math.max(0, forecastValue),
+        range: {
+          min: Math.max(0, forecastValue - uncertainty),
+          max: forecastValue + uncertainty,
+        },
+        confidence: Math.min(0.95, confidence * (1 - bestMSE / (Math.max(1, linearTrend.average * linearTrend.average)))),
+      });
+    }
+
+    return {
+      forecast: predictions,
+      confidence: Math.min(0.95, linearTrend.r2 * confidence * 1.1), // slight boost for richer model
+      trendStrength: linearTrend.strength,
+      method: 'holt-winters',
+      parameters: { alpha: bestAlpha, beta: bestBeta, gamma: bestGamma, seasonLength: m },
+    };
+  }
+
+  /**
+   * Compute MSE for a given set of Holt-Winters parameters.
+   * Used by the grid search optimizer.
+   */
+  _hwMSE(values, alpha, beta, gamma, m, initLevel, initTrend, initSeasonals) {
+    let level = initLevel;
+    let trend = initTrend;
+    const seasonal = [...initSeasonals];
+    let sse = 0;
+
+    for (let t = 0; t < values.length; t++) {
+      const sIdx = t % m;
+      const forecast = level + trend + seasonal[sIdx];
+      const error = values[t] - forecast;
+      sse += error * error;
+
+      const prevLevel = level;
+      level = alpha * (values[t] - seasonal[sIdx]) + (1 - alpha) * (prevLevel + trend);
+      trend = beta * (level - prevLevel) + (1 - beta) * trend;
+      seasonal[sIdx] = gamma * (values[t] - level) + (1 - gamma) * seasonal[sIdx];
+    }
+
+    return sse / values.length;
   }
 
   /**
@@ -466,7 +593,7 @@ export class PredictiveAnalyticsService {
    * Zero additional API cost in either case.
    */
   _enrichWithInsights(aiForecasts) {
-    if (!aiForecasts) {return;}
+    if (!aiForecasts) { return; }
 
     // ── Step 1: Promote Claude insights from nested forecast object ───
     const nested = aiForecasts.forecast;
@@ -489,7 +616,7 @@ export class PredictiveAnalyticsService {
 
     // ── Stats-based enrichment for missing AI components ────────
     const stats = aiForecasts?.stats;
-    if (!stats) {return;}
+    if (!stats) { return; }
 
     const imp = stats.impressions || {};
     const clk = stats.clicks || {};
@@ -544,7 +671,7 @@ export class PredictiveAnalyticsService {
       }
 
       aiForecasts.theOneThing = theOneThing;
-      if (taskLink) {aiForecasts.taskLink = taskLink;}
+      if (taskLink) { aiForecasts.taskLink = taskLink; }
     }
 
     // ── Overall Outlook ───────────────────────────────────────────

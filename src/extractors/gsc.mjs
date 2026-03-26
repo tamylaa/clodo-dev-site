@@ -286,10 +286,10 @@ async function gscQuery(accessToken, siteUrl, { dimensions, rowLimit = 25000, st
 
     const data = await response.json();
     const rows = data.rows || [];
-    for (let i = 0; i < rows.length; i++) {allRows.push(rows[i]);}
+    for (let i = 0; i < rows.length; i++) { allRows.push(rows[i]); }
 
     // If we received fewer rows than the limit, we've exhausted the result set
-    if (rows.length < rowLimit) {break;}
+    if (rows.length < rowLimit) { break; }
 
     // Advance the cursor for the next page
     startRow += rows.length;
@@ -401,7 +401,7 @@ async function fetchAllDimensions(accessToken, config) {
 
   // Helper to extract value or log warning
   const unwrap = (result, name) => {
-    if (result.status === 'fulfilled') {return result.value;}
+    if (result.status === 'fulfilled') { return result.value; }
     console.warn(`[GSC] ${name} query failed:`, result.reason?.message);
     return [];
   };

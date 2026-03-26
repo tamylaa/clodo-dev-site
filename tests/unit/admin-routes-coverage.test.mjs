@@ -552,7 +552,7 @@ describe('handleDataManagementRoutes', () => {
         list: vi.fn(async () => ({
           objects: [{ key: 'obj1' }, { key: 'obj2' }],
         })),
-        delete: vi.fn(async () => {}),
+        delete: vi.fn(async () => { }),
       };
       env.R2_ANALYTICS = r2;
       const req = makeRequest('/admin/reset', {
@@ -572,7 +572,7 @@ describe('handleDataManagementRoutes', () => {
         list: vi.fn(async () => ({
           objects: [{ key: 'site1/obj1' }],
         })),
-        delete: vi.fn(async () => {}),
+        delete: vi.fn(async () => { }),
       };
       env.R2_ANALYTICS = r2;
       const tenant = {
@@ -681,7 +681,7 @@ describe('handleDataManagementRoutes', () => {
     it('reset with all scopes', async () => {
       env.R2_ANALYTICS = {
         list: vi.fn(async () => ({ objects: [{ key: 'x' }] })),
-        delete: vi.fn(async () => {}),
+        delete: vi.fn(async () => { }),
       };
       env.KV_HISTORY.__store.set('recommendations:b1', '{}');
       const req = makeRequest('/admin/reset', {
@@ -808,7 +808,7 @@ describe('handleDataManagementRoutes', () => {
     const res = await mod2.handleDataManagementRoutes(req, env, verifyAdminTrue);
     expect(res.status).toBe(500);
     const json = await res.json();
-    expect(json.error).toBe('catalog exploded');
+    expect(json.error).toBe('Internal server error');
   });
 
   // ── Tenant-based KV wiring ───────────────────────────────────
@@ -1110,7 +1110,6 @@ describe('handleTestRoutes', () => {
     expect(res.status).toBe(400);
     const json = await res.json();
     expect(json.error).toBe('Invalid JSON');
-    expect(json.details).toBe('empty body');
   });
 
   // ── 404 ──────────────────────────────────────────────────────

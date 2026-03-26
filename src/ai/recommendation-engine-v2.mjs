@@ -23,13 +23,18 @@ export async function generateRecommendations(enrichedData, env) {
   const provider = env.AI_PROVIDER || 'anthropic';
 
   try {
+    // Pre-filter: detect which recommendation categories are irrelevant
+    // so the AI doesn't waste tokens on solved problems
+    const skipCategories = detectIrrelevantCategories(enrichedData);
+
     // Build structured prompt from analysis data
     const { systemPrompt, userPrompt, tokenEstimate } = buildStructuredPrompt(enrichedData, {
       siteUrl: env.SITE_URL || '',
       maxOpportunities: 10,
       maxClusters: 5,
       maxTrends: 8,
-      maxAlerts: 5
+      maxAlerts: 5,
+      skipCategories,
     });
 
     console.log(`[AI] Prompt built — ~${tokenEstimate} estimated input tokens`);
@@ -74,6 +79,9 @@ export async function generateRecommendations(enrichedData, env) {
         console.warn('[AI] Recommendation refinement failed, using original:', aiError.message);
       }
     }
+
+    // Post-process: enrich with verifiable evidence citations
+    finalRecommendations = enrichWithEvidence(finalRecommendations, enrichedData);
 
     return {
       timestamp: new Date().toISOString(),
@@ -197,7 +205,7 @@ function parseStructuredResponse(text) {
  * Ensures required fields exist with sensible defaults.
  */
 function validateRecommendations(recs) {
-  if (!Array.isArray(recs)) {return [];}
+  if (!Array.isArray(recs)) { return []; }
 
   return recs.map((rec, i) => ({
     id: rec.id || `rec-${i + 1}`,
@@ -225,8 +233,8 @@ function validatePriority(p) {
 }
 
 function ensureArray(val) {
-  if (Array.isArray(val)) {return val;}
-  if (val) {return [val];}
+  if (Array.isArray(val)) { return val; }
+  if (val) { return [val]; }
   return [];
 }
 
@@ -256,4 +264,107 @@ function deriveInsights(recommendations) {
     criticalCount: critical.length,
     categories
   };
+}
+
+// ── Contextual pre-filtering ────────────────────────────────────────────
+
+/**
+ * Detect which recommendation categories are already addressed by the site,
+ * so the AI prompt can exclude them and focus on genuine gaps.
+ *
+ * @param {Object} data — enriched analytics data
+ * @returns {string[]} categories to skip
+ */
+function detectIrrelevantCategories(data) {
+  const skip = [];
+  const contentAudit = data.contentAudit || data.consolidatedData?.contentAudit || {};
+  const pageSpeed = data.pageSpeed || {};
+  const backlinks = data.backlinks || {};
+  const indexing = data.indexingResults || {};
+
+  // Skip schema recommendations if site already has rich schema on >80% of pages
+  const pages = contentAudit.pages || [];
+  if (pages.length > 0) {
+    const withSchema = pages.filter((p) => p.schema && p.schema.length > 0).length;
+    if (withSchema / pages.length > 0.8) {
+      skip.push('schema_markup');
+    }
+  }
+
+  // Skip page speed recommendations if all CWV scores are good (>= 90)
+  if (pageSpeed.scores) {
+    const { performance, accessibility, bestPractices, seo: seoScore } = pageSpeed.scores;
+    if (performance >= 90 && accessibility >= 90 && bestPractices >= 90 && seoScore >= 90) {
+      skip.push('core_web_vitals', 'page_speed');
+    }
+  }
+
+  // Skip backlink recommendations if domain authority is already high (>60)
+  if (backlinks.domainAuthority > 60 || backlinks.domainRating > 60) {
+    skip.push('domain_authority');
+  }
+
+  // Skip indexing recommendations if no indexing issues detected
+  if (indexing.indexed && !indexing.errors?.length && !indexing.warnings?.length) {
+    skip.push('indexing');
+  }
+
+  return skip;
+}
+
+/**
+ * Enrich recommendations with evidence citations from the source data.
+ * Adds verifiable data references so users can confirm the recommendation basis.
+ *
+ * @param {Array} recommendations — parsed AI recommendations
+ * @param {Object} data — enriched analytics data
+ * @returns {Array} recommendations with enriched evidence
+ */
+export function enrichWithEvidence(recommendations, data) {
+  if (!Array.isArray(recommendations) || !data) { return recommendations; }
+
+  const queries = data.consolidatedData?.gsc?.queries || data.queries || [];
+  const queryMap = new Map(queries.map((q) => [q.query, q]));
+
+  return recommendations.map((rec) => {
+    const citations = [];
+
+    // Attach real metric data for referenced keywords
+    for (const kw of rec.affectedKeywords || []) {
+      const qData = queryMap.get(kw);
+      if (qData) {
+        citations.push({
+          type: 'keyword',
+          keyword: kw,
+          position: qData.position,
+          clicks: qData.clicks,
+          impressions: qData.impressions,
+          ctr: qData.ctr,
+        });
+      }
+    }
+
+    // Attach page data for referenced pages
+    const pages = data.consolidatedData?.gsc?.pages || data.pages || [];
+    const pageMap = new Map(pages.map((p) => [p.page, p]));
+    for (const pageUrl of rec.affectedPages || []) {
+      const pData = pageMap.get(pageUrl);
+      if (pData) {
+        citations.push({
+          type: 'page',
+          url: pageUrl,
+          clicks: pData.clicks,
+          impressions: pData.impressions,
+          ctr: pData.ctr,
+          position: pData.position,
+        });
+      }
+    }
+
+    return {
+      ...rec,
+      citations: citations.length > 0 ? citations : rec.citations || [],
+      evidenceVerified: citations.length > 0,
+    };
+  });
 }

@@ -3928,5 +3928,78 @@ export function getAdvancedCSS() {
   color: #ef4444;
   border: 1px solid color-mix(in srgb, #ef4444 30%, transparent);
 }
+
+/* ── Explore: sticky section nav ─────────────────────────────────── */
+.explore-section-nav--sticky {
+  position: sticky;
+  top: 52px;
+  z-index: 50;
+  background: var(--bg-body);
+  padding: var(--space-xs) var(--space-md);
+  margin: 0 calc(-1 * var(--space-md));
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 2px 4px color-mix(in srgb, var(--shadow-color, #000) 6%, transparent);
+}
+
+/* ── AI View: guided workflow step dividers ──────────────────────── */
+.ai-workflow-step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-md) 0;
+  margin: var(--space-lg) 0 var(--space-sm);
+}
+.ai-workflow-step::before,
+.ai-workflow-step::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.ai-workflow-step-label {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+/* ── Action tab: primary task hero card ──────────────────────────── */
+.mission-card-primary {
+  border: 2px solid var(--accent) !important;
+  background: color-mix(in srgb, var(--accent) 4%, var(--bg-card));
+  box-shadow: var(--shadow-md);
+  position: relative;
+  padding-top: calc(var(--space-lg) + 12px);
+}
+.mission-card-primary::before {
+  content: 'Top Priority';
+  position: absolute;
+  top: -11px;
+  left: var(--space-md);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: #fff;
+  background: var(--accent);
+  padding: 2px 10px;
+  border-radius: var(--radius-full);
+  letter-spacing: 0.03em;
+}
+
+/* ── AI capabilities collapse control ───────────────────────────── */
+.ai-caps-details {
+  margin-top: var(--space-sm);
+}
+.ai-caps-summary {
+  font-size: var(--text-xs);
+  color: var(--accent);
+  cursor: pointer;
+  list-style: none;
+  padding: var(--space-xs) 0;
+  user-select: none;
+}
+.ai-caps-summary::-webkit-details-marker { display: none; }
+.ai-caps-summary::marker { display: none; }
 `;
 }

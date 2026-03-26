@@ -224,7 +224,7 @@ export function corsHeaders(request) {
   const allowed = origin && (
     _CORS_ALLOWED_ORIGINS.has(origin) ||
     origin === workerOrigin ||
-    origin.startsWith('http://localhost')
+    origin === 'http://localhost:8787'
   ) ? origin : PLATFORM_DEFAULTS.appUrlFallback;
   return {
     'Access-Control-Allow-Origin': allowed,

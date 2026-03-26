@@ -29,13 +29,13 @@ import {
 // =====================================================================
 
 const BASE_PRICES_USD = {
-  trial:           100,  // $1
-  monthly:         500,  // $5/mo
-  quarterly:      1300,  // $13/qtr  (save 12%)
-  annual:         4200,  // $42/yr   (save 30%)
-  credits_50:      200,  // $2
-  credits_200:     700,  // $7
-  credits_500:    1500,  // $15
+  trial: 100,  // $1
+  monthly: 500,  // $5/mo
+  quarterly: 1300,  // $13/qtr  (save 12%)
+  annual: 4200,  // $42/yr   (save 30%)
+  credits_50: 200,  // $2
+  credits_200: 700,  // $7
+  credits_500: 1500,  // $15
 };
 
 
@@ -134,41 +134,41 @@ const PLANS = {
     ],
     limits: { aiCredits: 0, cockpitAccess: true },
     periods: {
-      monthly:   { months: 1,  baseUSD: BASE_PRICES_USD.monthly,   discount: 0 },
-      quarterly: { months: 3,  baseUSD: BASE_PRICES_USD.quarterly,  discount: 0.12 },
-      annual:    { months: 12, baseUSD: BASE_PRICES_USD.annual,     discount: 0.30 },
+      monthly: { months: 1, baseUSD: BASE_PRICES_USD.monthly, discount: 0 },
+      quarterly: { months: 3, baseUSD: BASE_PRICES_USD.quarterly, discount: 0.12 },
+      annual: { months: 12, baseUSD: BASE_PRICES_USD.annual, discount: 0.30 },
     },
   },
 };
 
 const CREDIT_PACKS = {
-  starter: { id: 'starter', name: 'Starter', credits: 50,  baseUSD: BASE_PRICES_USD.credits_50,  badge: null },
-  growth:  { id: 'growth',  name: 'Growth',  credits: 200, baseUSD: BASE_PRICES_USD.credits_200, badge: 'BEST VALUE' },
-  pro:     { id: 'pro',     name: 'Pro',     credits: 500, baseUSD: BASE_PRICES_USD.credits_500, badge: 'SAVE 25%' },
+  starter: { id: 'starter', name: 'Starter', credits: 50, baseUSD: BASE_PRICES_USD.credits_50, badge: null },
+  growth: { id: 'growth', name: 'Growth', credits: 200, baseUSD: BASE_PRICES_USD.credits_200, badge: 'BEST VALUE' },
+  pro: { id: 'pro', name: 'Pro', credits: 500, baseUSD: BASE_PRICES_USD.credits_500, badge: 'SAVE 25%' },
 };
 
 // Credit costs per AI operation
 const CREDIT_COSTS = {
-  'ai_chat':         1,
-  'ai_query':        1,
+  'ai_chat': 1,
+  'ai_query': 1,
   'content_rewrite': 3,
-  'seo_forecast':    5,
-  'deep_analysis':   5,
-  'action_score':    1,
+  'seo_forecast': 5,
+  'deep_analysis': 5,
+  'action_score': 1,
 };
 
 // Integration add-ons — priced per month, shown as in-product upsells
 const INTEGRATIONS = {
-  gsc:        { id: 'gsc',        name: 'Google Search Console', baseUSD: 0,   included: true,  description: 'Core visibility data' },
-  bing:       { id: 'bing',       name: 'Bing Webmaster Tools',  baseUSD: 200, included: false, description: 'Bing search visibility' },
-  cloudflare: { id: 'cloudflare', name: 'Cloudflare Analytics',  baseUSD: 150, included: false, description: 'Edge performance & traffic' },
-  firebase:   { id: 'firebase',   name: 'Firebase / GA4',        baseUSD: 200, included: false, description: 'User behaviour analytics' },
-  pagespeed:  { id: 'pagespeed',  name: 'PageSpeed Insights',    baseUSD: 0,   included: true,  description: 'Core Web Vitals audit' },
-  ahrefs:     { id: 'ahrefs',     name: 'Ahrefs Backlinks',      baseUSD: 300, included: false, description: 'Backlink profile & DR' },
-  semrush:    { id: 'semrush',    name: 'Semrush Data',           baseUSD: 300, included: false, description: 'Competitive intelligence' },
+  gsc: { id: 'gsc', name: 'Google Search Console', baseUSD: 0, included: true, description: 'Core visibility data' },
+  bing: { id: 'bing', name: 'Bing Webmaster Tools', baseUSD: 200, included: false, description: 'Bing search visibility' },
+  cloudflare: { id: 'cloudflare', name: 'Cloudflare Analytics', baseUSD: 150, included: false, description: 'Edge performance & traffic' },
+  firebase: { id: 'firebase', name: 'Firebase / GA4', baseUSD: 200, included: false, description: 'User behaviour analytics' },
+  pagespeed: { id: 'pagespeed', name: 'PageSpeed Insights', baseUSD: 0, included: true, description: 'Core Web Vitals audit' },
+  ahrefs: { id: 'ahrefs', name: 'Ahrefs Backlinks', baseUSD: 300, included: false, description: 'Backlink profile & DR' },
+  semrush: { id: 'semrush', name: 'Semrush Data', baseUSD: 300, included: false, description: 'Competitive intelligence' },
   // Future
-  duckduckgo: { id: 'duckduckgo', name: 'DuckDuckGo',            baseUSD: 150, included: false, description: 'Privacy search visibility', comingSoon: true },
-  yandex:     { id: 'yandex',     name: 'Yandex Webmaster',       baseUSD: 150, included: false, description: 'Russian search visibility', comingSoon: true },
+  duckduckgo: { id: 'duckduckgo', name: 'DuckDuckGo', baseUSD: 150, included: false, description: 'Privacy search visibility', comingSoon: true },
+  yandex: { id: 'yandex', name: 'Yandex Webmaster', baseUSD: 150, included: false, description: 'Russian search visibility', comingSoon: true },
 };
 
 
@@ -177,13 +177,13 @@ const INTEGRATIONS = {
 // =====================================================================
 
 const COUPONS = {
-  'LAUNCH50':   { type: 'percent_off',   value: 50,  appliesTo: ['trial', 'base', 'tier'], maxUses: 500,  active: true, expiresAt: '2026-04-30', description: '50% off (launch special)' },
-  'FREETRIAL':  { type: 'percent_off',   value: 100, appliesTo: ['trial'],                 maxUses: 200,  active: true, expiresAt: '2026-06-30', description: 'Free 14-day trial' },
-  'PARTNER20':  { type: 'percent_off',   value: 20,  appliesTo: ['base', 'tier'],           maxUses: 1000, active: true, description: '20% off any plan' },
-  'BONUS50':    { type: 'bonus_credits', value: 50,  appliesTo: ['credits'],               maxUses: 300,  active: true, description: '50 bonus AI credits' },
-  'ANNUAL40':   { type: 'percent_off',   value: 40,  appliesTo: ['base', 'tier'], periods: ['annual'], maxUses: 100, active: true, description: '40% off annual plan' },
-  'BING_FREE':  { type: 'integration_unlock', value: 'bing',       appliesTo: ['integration'], maxUses: 100, active: true, description: 'Unlock Bing integration free for 3 months' },
-  'CF_FREE':    { type: 'integration_unlock', value: 'cloudflare', appliesTo: ['integration'], maxUses: 100, active: true, description: 'Unlock Cloudflare integration free for 3 months' },
+  'LAUNCH50': { type: 'percent_off', value: 50, appliesTo: ['trial', 'base', 'tier'], maxUses: 500, active: true, expiresAt: '2026-04-30', description: '50% off (launch special)' },
+  'FREETRIAL': { type: 'percent_off', value: 100, appliesTo: ['trial'], maxUses: 200, active: true, expiresAt: '2026-06-30', description: 'Free 14-day trial' },
+  'PARTNER20': { type: 'percent_off', value: 20, appliesTo: ['base', 'tier'], maxUses: 1000, active: true, description: '20% off any plan' },
+  'BONUS50': { type: 'bonus_credits', value: 50, appliesTo: ['credits'], maxUses: 300, active: true, description: '50 bonus AI credits' },
+  'ANNUAL40': { type: 'percent_off', value: 40, appliesTo: ['base', 'tier'], periods: ['annual'], maxUses: 100, active: true, description: '40% off annual plan' },
+  'BING_FREE': { type: 'integration_unlock', value: 'bing', appliesTo: ['integration'], maxUses: 100, active: true, description: 'Unlock Bing integration free for 3 months' },
+  'CF_FREE': { type: 'integration_unlock', value: 'cloudflare', appliesTo: ['integration'], maxUses: 100, active: true, description: 'Unlock Cloudflare integration free for 3 months' },
 };
 
 
@@ -199,7 +199,7 @@ const FX_CACHE_TTL = TTL.RATE_LIMIT_WINDOW; // 1 hour
  * Returns null on failure (caller should use fallback).
  */
 async function getLiveRate(env, targetCurrency) {
-  if (targetCurrency === 'USD') {return 1;}
+  if (targetCurrency === 'USD') { return 1; }
 
   const cacheKey = `fx:USD:${targetCurrency}`;
 
@@ -209,7 +209,7 @@ async function getLiveRate(env, targetCurrency) {
     if (cached && cached.rate && (Date.now() - cached.fetchedAt) < FX_CACHE_TTL * 1000) {
       return cached.rate;
     }
-  } catch {} /* silent: FX cache miss is non-critical, proceed to live fetch */
+  } catch { } /* silent: FX cache miss is non-critical, proceed to live fetch */
 
   // 2. Fetch live rate — primary: frankfurter.app
   let rate = null;
@@ -239,14 +239,14 @@ async function getLiveRate(env, targetCurrency) {
   // 4. Hardcoded emergency fallback (updated Feb 2026)
   if (!rate) {
     rate = FX_FALLBACK_RATES[targetCurrency] || null;
-    if (rate) {console.warn(`[FX] Using hardcoded fallback rate for ${targetCurrency}: ${rate}`);}
+    if (rate) { console.warn(`[FX] Using hardcoded fallback rate for ${targetCurrency}: ${rate}`); }
   }
 
   // 5. Cache the rate
   if (rate) {
     try {
       await env.KV_ANALYTICS.put(cacheKey, JSON.stringify({ rate, fetchedAt: Date.now(), source: 'live' }), { expirationTtl: FX_CACHE_TTL * 2 });
-    } catch {} /* silent: FX rate cache write failure is non-critical */
+    } catch { } /* silent: FX rate cache write failure is non-critical */
   }
 
   return rate;
@@ -274,12 +274,12 @@ function computeLocalPrice(usdCents, fxRate, pppFactor) {
  * ₹197.3 → ₹199,  ₹412 → ₹399,  ₹1,237 → ₹1,199
  */
 function charmRound(amount) {
-  if (amount <= 0) {return 0;}
-  if (amount < 50)    {return Math.ceil(amount);}           // tiny: round up
-  if (amount < 200)   {return roundTo(amount, 9, 10);}      // ₹X9 → 29, 49, 79, 99
-  if (amount < 1000)  {return roundTo(amount, 99, 100);}    // ₹X99 → 199, 299, 499
-  if (amount < 5000)  {return roundTo(amount, 99, 500);}    // ₹X99 → 999, 1499, 1999
-  if (amount < 20000) {return roundTo(amount, 99, 1000);}   // ₹X,X99 → 2999, 4999
+  if (amount <= 0) { return 0; }
+  if (amount < 50) { return Math.ceil(amount); }           // tiny: round up
+  if (amount < 200) { return roundTo(amount, 9, 10); }      // ₹X9 → 29, 49, 79, 99
+  if (amount < 1000) { return roundTo(amount, 99, 100); }    // ₹X99 → 199, 299, 499
+  if (amount < 5000) { return roundTo(amount, 99, 500); }    // ₹X99 → 999, 1499, 1999
+  if (amount < 20000) { return roundTo(amount, 99, 1000); }   // ₹X,X99 → 2999, 4999
   return roundTo(amount, 99, 5000);                       // big: round to nearest 5K-99
 }
 
@@ -526,7 +526,7 @@ function buildUSDPricing() {
 
 
 function formatCurrency(value, cc) {
-  if (value === 0) {return `${cc.symbol}0`;}
+  if (value === 0) { return `${cc.symbol}0`; }
   // Use Intl for proper locale formatting but strip the currency symbol (we add our own)
   try {
     const raw = new Intl.NumberFormat(cc.locale, {
@@ -546,32 +546,34 @@ function formatCurrency(value, cc) {
 
 async function validateCoupon(env, code, purchaseType, period) {
   const coupon = COUPONS[code?.toUpperCase()];
-  if (!coupon || !coupon.active) {return { valid: false, error: 'Invalid or expired coupon code' };}
+  if (!coupon || !coupon.active) { return { valid: false, error: 'Invalid or expired coupon code' }; }
 
   // Expiry check
   if (coupon.expiresAt && new Date(coupon.expiresAt) < new Date()) {
     return { valid: false, error: 'This coupon has expired' };
   }
 
-  if (!coupon.appliesTo.includes(purchaseType)) {return { valid: false, error: `This coupon doesn't apply to ${purchaseType} purchases` };}
-  if (coupon.periods && period && !coupon.periods.includes(period)) {return { valid: false, error: `This coupon is only valid for ${coupon.periods.join('/')} plans` };}
+  if (!coupon.appliesTo.includes(purchaseType)) { return { valid: false, error: `This coupon doesn't apply to ${purchaseType} purchases` }; }
+  if (coupon.periods && period && !coupon.periods.includes(period)) { return { valid: false, error: `This coupon is only valid for ${coupon.periods.join('/')} plans` }; }
 
   const usageKey = `coupon-usage:${code.toUpperCase()}`;
   const used = parseInt(await env.KV_ANALYTICS.get(usageKey) || '0', 10);
-  if (coupon.maxUses && used >= coupon.maxUses) {return { valid: false, error: 'Coupon usage limit reached' };}
+  if (coupon.maxUses && used >= coupon.maxUses) { return { valid: false, error: 'Coupon usage limit reached' }; }
 
   return { valid: true, coupon };
 }
 
 async function recordCouponUsage(env, code, email) {
+  const { hashKVKey } = await import('../shared/pii-safe.mjs');
   const usageKey = `coupon-usage:${code.toUpperCase()}`;
   const used = parseInt(await env.KV_ANALYTICS.get(usageKey) || '0', 10);
   await env.KV_ANALYTICS.put(usageKey, String(used + 1));
-  await env.KV_ANALYTICS.put(`coupon-user:${code.toUpperCase()}:${email}`, new Date().toISOString(), { expirationTtl: TTL.COUPON_USAGE });
+  const userCouponKey = await hashKVKey(`coupon-user:${code.toUpperCase()}`, email);
+  await env.KV_ANALYTICS.put(userCouponKey, new Date().toISOString(), { expirationTtl: TTL.COUPON_USAGE });
 }
 
 function applyCouponToAmount(coupon, amount) {
-  if (coupon.type === 'percent_off') {return Math.round(amount * (1 - coupon.value / 100));}
+  if (coupon.type === 'percent_off') { return Math.round(amount * (1 - coupon.value / 100)); }
   return amount;
 }
 

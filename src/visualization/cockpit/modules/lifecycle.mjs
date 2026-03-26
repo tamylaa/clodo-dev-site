@@ -97,6 +97,10 @@ export function getLifecycleCode() {
     var eff = data.effectiveness;
     var msg = '';
 
+    // Minimum sample threshold — suppress noisy low-n signals
+    var totalSamples = (q && q.learningMemory && q.learningMemory.totalSamples) || 0;
+    if (totalSamples < 5) { return; } // Too few data points for meaningful signal
+
     // Build a meaningful 1-liner from the data
     if (q && q.learningMemory && q.learningMemory.topInsight) {
       msg = q.learningMemory.topInsight;
@@ -105,15 +109,15 @@ export function getLifecycleCode() {
     } else if (q && q.learningMemory && q.learningMemory.overallSuccessRate != null) {
       var rate = q.learningMemory.overallSuccessRate;
       if (rate === 0) {
-        msg = 'No measurable impact from past actions yet. The AI is recalibrating recommendations.';
+        return; // 0% with low n is noise — don't show
       } else if (rate < 30) {
         msg = rate + '% of past actions showed impact. Focus on high-confidence tasks first.';
       } else {
-        msg = rate + '% success rate on past actions. Your strategy is working.';
+        msg = rate + '% of actions showed measurable impact. Your strategy is working.';
       }
     }
 
-    if (!msg) return;
+    if (!msg) { return; }
 
     hint.innerHTML = '<span class="afh-icon">💡</span>'
       + '<span class="afh-text">' + escH(msg) + '</span>'
@@ -130,12 +134,17 @@ export function getLifecycleCode() {
     var eff = data.effectiveness;
     var hasQuality = q && q.learningMemory;
     var hasEff = eff && eff.overall && eff.overall.total > 0;
-    if (!hasQuality && !hasEff) return; // Nothing to show yet
+    if (!hasQuality && !hasEff) { return; } // Nothing to show yet
+
+    // Suppress noisy signals when sample size < 5
+    var totalSamples = (q && q.learningMemory && q.learningMemory.totalSamples) || 0;
+    var effTotal = (eff && eff.overall && eff.overall.total) || 0;
+    if (totalSamples < 5 && effTotal < 5) { return; }
 
     var html = '';
 
     // ── AI Learning Transparency ─────────────────────────
-    if (hasQuality) {
+    if (hasQuality && totalSamples >= 5) {
       var lm = q.learningMemory;
       html += '<div class="al-card">';
       html += '<div class="al-header"><span class="al-icon">🧠</span><h3>What the AI Learned From Your Actions</h3></div>';

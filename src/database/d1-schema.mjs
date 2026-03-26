@@ -206,4 +206,57 @@ export const QUERIES = {
     WHERE created_at > ?
     GROUP BY api_type
   `,
+
+  // ─ Keyword Position History
+  upsertKeywordPosition: `
+    INSERT INTO keyword_positions (site_id, query, date, position, clicks, impressions, ctr, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(site_id, query, date) DO UPDATE SET
+      position = excluded.position,
+      clicks = excluded.clicks,
+      impressions = excluded.impressions,
+      ctr = excluded.ctr
+  `,
+
+  getKeywordHistory: `
+    SELECT date, position, clicks, impressions, ctr
+    FROM keyword_positions
+    WHERE site_id = ? AND query = ?
+    ORDER BY date ASC
+    LIMIT ?
+  `,
+
+  getKeywordHistoryRange: `
+    SELECT date, position, clicks, impressions, ctr
+    FROM keyword_positions
+    WHERE site_id = ? AND query = ? AND date >= ? AND date <= ?
+    ORDER BY date ASC
+  `,
+
+  getTopMovers: `
+    SELECT kp1.query,
+           kp1.position AS current_position,
+           kp2.position AS previous_position,
+           (kp2.position - kp1.position) AS position_change,
+           kp1.clicks, kp1.impressions
+    FROM keyword_positions kp1
+    JOIN keyword_positions kp2
+      ON kp1.site_id = kp2.site_id AND kp1.query = kp2.query
+    WHERE kp1.site_id = ? AND kp1.date = ? AND kp2.date = ?
+    ORDER BY ABS(kp2.position - kp1.position) DESC
+    LIMIT ?
+  `,
+
+  getKeywordsByDate: `
+    SELECT query, position, clicks, impressions, ctr
+    FROM keyword_positions
+    WHERE site_id = ? AND date = ?
+    ORDER BY impressions DESC
+    LIMIT ?
+  `,
+
+  deleteOldPositions: `
+    DELETE FROM keyword_positions
+    WHERE site_id = ? AND date < ?
+  `,
 };

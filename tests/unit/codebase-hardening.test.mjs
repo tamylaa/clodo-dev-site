@@ -172,8 +172,8 @@ describe('corsHeaders — allowlist enforcement', () => {
   });
 
   it('allows localhost for development', () => {
-    const headers = corsHeaders(mockRequest('http://localhost:3000'));
-    expect(headers['Access-Control-Allow-Origin']).toBe('http://localhost:3000');
+    const headers = corsHeaders(mockRequest('http://localhost:8787'));
+    expect(headers['Access-Control-Allow-Origin']).toBe('http://localhost:8787');
   });
 
   it('does NOT reflect arbitrary origin', () => {

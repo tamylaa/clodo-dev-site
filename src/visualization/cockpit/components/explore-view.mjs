@@ -102,7 +102,7 @@ export function buildExploreView(d) {
     ...(vitals ? [{ id: 'explore-vitals', icon: '⚡', label: 'Vitals' }] : []),
     ...(insightsList.length > 0 ? [{ id: 'explore-insights-engine', icon: '🔍', label: 'Insights (' + insightsList.length + ')' }] : []),
   ];
-  const sectionNav = `<nav class="explore-section-nav" aria-label="Jump to section">
+  const sectionNav = `<nav class="explore-section-nav explore-section-nav--sticky" aria-label="Jump to section">
     ${sectionNavItems.map(s =>
     `<a href="#${s.id}" class="esn-link" onclick="event.preventDefault();document.getElementById('${s.id}')?.scrollIntoView({behavior:'smooth',block:'start'})">
         <span class="esn-icon">${s.icon}</span><span class="esn-label">${esc(s.label)}</span>
@@ -158,8 +158,18 @@ export function buildExploreView(d) {
     ${buildKeywordOpportunityMap(d)}
   </div>
 
-  <!-- 4. Week-on-Week Comparison — detailed table -->
-  <div id="explore-wow">${wowTable}</div>
+  <!-- 4. Week-on-Week Comparison — collapsible detailed table -->
+  <details class="explore-card" id="explore-wow">
+    <summary class="ec-summary">
+      <span class="ec-icon">⇔</span>
+      <div class="ec-info">
+        <span class="ec-title">Week-on-Week Comparison</span>
+        <span class="ec-hook">Detailed metric changes vs prior 7-day period</span>
+      </div>
+      <span class="ec-chevron">▾</span>
+    </summary>
+    <div class="ec-body">${wowTable}</div>
+  </details>
 
   <!-- 5. Keyword Ranking Trends with Sparklines (open by default — most visual) -->
   <div id="explore-keywords" class="explore-cards">

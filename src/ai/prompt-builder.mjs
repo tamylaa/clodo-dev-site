@@ -86,7 +86,10 @@ export function buildStructuredPrompt(enrichedData, options = {}) {
   const userPrompt = filledSections.map(s => `## ${s.heading}\n${s.content}`).join('\n\n');
 
   // Build system prompt with optional adaptive learning rules
-  const systemPrompt = buildSystemPrompt(siteUrl) + buildAdaptiveRules(enrichedData);
+  const skipHint = Array.isArray(options.skipCategories) && options.skipCategories.length > 0
+    ? `\n\nSKIP THESE CATEGORIES (already addressed or not applicable for this site): ${options.skipCategories.join(', ')}. Focus your recommendations on areas where genuine improvement opportunities exist.`
+    : '';
+  const systemPrompt = buildSystemPrompt(siteUrl) + buildAdaptiveRules(enrichedData) + skipHint;
 
   // Rough token estimate: ~4 chars per token for English
   const tokenEstimate = Math.ceil((systemPrompt.length + userPrompt.length) / 4);

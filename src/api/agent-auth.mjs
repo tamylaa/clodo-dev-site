@@ -122,15 +122,19 @@ export async function generateAPIKey(env, email) {
   crypto.getRandomValues(bytes);
   const key = 'vk_' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 
-  // Revoke old key if exists
-  const oldKey = await env.KV_ANALYTICS.get(`user:${email}:apikey`);
+  // Revoke old key if exists (check both hashed and legacy plaintext keys)
+  const { hashKVKey } = await import('../shared/pii-safe.mjs');
+  const hashedUserKey = await hashKVKey('user:apikey', email);
+  const oldKey = await env.KV_ANALYTICS.get(hashedUserKey) || await env.KV_ANALYTICS.get(`user:${email}:apikey`);
   if (oldKey) {
     await env.KV_ANALYTICS.delete(`${API_KEY_PREFIX}${oldKey}`);
+    // Clean up legacy key if it existed
+    await env.KV_ANALYTICS.delete(`user:${email}:apikey`).catch(() => { });
   }
 
-  // Store bi-directional mapping
+  // Store bi-directional mapping (hashed email in keys for PII safety)
   await env.KV_ANALYTICS.put(`${API_KEY_PREFIX}${key}`, email);
-  await env.KV_ANALYTICS.put(`user:${email}:apikey`, key);
+  await env.KV_ANALYTICS.put(hashedUserKey, key);
 
   return key;
 }

@@ -17,6 +17,7 @@ import {
 import { computePeriodKPIs, buildTimeContext } from '../../src/visualization/cockpit/utils/time-context.mjs'
 import { getExploreChartsCode } from '../../src/visualization/cockpit/modules/explore-charts.mjs'
 import { getUICode } from '../../src/visualization/cockpit/modules/ui.mjs'
+import { getLifecycleCode } from '../../src/visualization/cockpit/modules/lifecycle.mjs'
 import { buildPulseView } from '../../src/visualization/cockpit/components/pulse-view.mjs'
 
 // ═══════════════════════════════════════════════════════════════
@@ -379,15 +380,120 @@ describe('Pulse view integration with new data fields', () => {
     expect(html).toContain('Monthly rollup ready: 2026-02')
   })
 
-  it('renders ownership warmup state when rollups are missing', () => {
+  it('hides ownership trendline card when rollups are missing', () => {
     const html = buildPulseView({
       ...makePulseData(),
       ownershipTrendline: null,
     })
 
-    expect(html).toContain('Answer Surface Ownership')
-    expect(html).toContain('Trendline not available yet')
-    expect(html).toContain('Daily ownership rollups are still warming up')
+    // No "not available yet" noise shown to visitors — card is hidden entirely
+    expect(html).not.toContain('Trendline not available yet')
+    expect(html).not.toContain('Daily ownership rollups are still warming up')
+  })
+})
+
+// ═══════════════════════════════════════════════════════════════
+// Gap ratio formatting (_formatRatio via _buildGapNarrative)
+// ═══════════════════════════════════════════════════════════════
+
+describe('Gap ratio formatting in gap narrative', () => {
+  function makeDataWithSources(clicks, cfVisitors) {
+    return {
+      ...makePulseData(),
+      periodKPIs: {
+        ...makePulseData().periodKPIs,
+        clicks,
+      },
+      siteStats: { trafficTrend: 'stable', cfVisitors },
+    }
+  }
+
+  it('formats large ratio without decimal (≥100x)', () => {
+    // clicks=1, cfVisitors=15426 → ratio ~15,426
+    const html = buildPulseView(makeDataWithSources(1, 15426))
+    // Should NOT have decimal like "15426.0×"
+    expect(html).not.toMatch(/15[,.]?426\.0×/)
+    // Should have clean formatted ratio
+    expect(html).toMatch(/15[,.]?426×/)
+  })
+
+  it('formats medium ratio without decimal (≥10x)', () => {
+    // clicks=1, cfVisitors=50 → ratio 50×
+    const html = buildPulseView(makeDataWithSources(1, 50))
+    expect(html).not.toContain('50.0×')
+    expect(html).toContain('50×')
+  })
+
+  it('formats small ratio with one decimal (<10x)', () => {
+    // clicks=2, cfVisitors=13 → ratio 6.5×
+    const html = buildPulseView(makeDataWithSources(2, 13))
+    expect(html).toContain('6.5×')
+  })
+
+  it('shows no gap narrative when organic dominates', () => {
+    // clicks=1000, cfVisitors=100 — GSC > CF, no gap
+    const html = buildPulseView(makeDataWithSources(1000, 100))
+    // gap-narrative div should be absent or empty
+    expect(html).not.toContain('gap suggests')
+    expect(html).not.toContain('more traffic than')
+  })
+})
+
+// ═══════════════════════════════════════════════════════════════
+// Ownership trendline card uses pulse-native CSS class
+// ═══════════════════════════════════════════════════════════════
+
+describe('Pulse Layer 2 card CSS classes', () => {
+  it('ownership trendline uses pulse-detail-card, not explore-card', () => {
+    const html = buildPulseView({
+      ...makePulseData(),
+      ownershipTrendline: {
+        rollups: {
+          daily: {
+            groups: {
+              geo: { share: 0.42, delta: 0.03, samples: 140, confidenceHint: 'high' },
+              aeo: { share: 0.35, delta: -0.01, samples: 90, confidenceHint: 'medium' },
+              aio: { share: 0.23, delta: 0.0, samples: 50, confidenceHint: 'low' },
+            },
+          },
+        },
+      },
+    })
+    expect(html).toContain('pulse-detail-card')
+    expect(html).not.toContain('explore-card')
+  })
+})
+
+// ═══════════════════════════════════════════════════════════════
+// AI feedback + learning panel — n<5 suppression (code-string checks)
+// ═══════════════════════════════════════════════════════════════
+
+describe('AI learning panel n<5 suppression', () => {
+  it('lifecycle code contains totalSamples < 5 guard for feedback hint', () => {
+    const code = getLifecycleCode()
+    // The hint function must have a low-n early return before building the message
+    expect(code).toContain('totalSamples < 5')
+  })
+
+  it('lifecycle code suppresses feedback hint when totalSamples < 5', () => {
+    const code = getLifecycleCode()
+    // Both guards must appear together — n<5 check and zero-rate suppression
+    const hintIdx = code.indexOf('_renderAIFeedbackHint')
+    const guardIdx = code.indexOf('totalSamples < 5', hintIdx)
+    expect(guardIdx).toBeGreaterThan(hintIdx)
+  })
+
+  it('lifecycle code learning panel contains totalSamples and effTotal guards', () => {
+    const code = getLifecycleCode()
+    const panelIdx = code.indexOf('_renderAILearningPanel')
+    const effIdx = code.indexOf('effTotal < 5', panelIdx)
+    expect(effIdx).toBeGreaterThan(panelIdx)
+  })
+
+  it('lifecycle code renders AI learning card only when totalSamples >= 5', () => {
+    const code = getLifecycleCode()
+    // The quality block is gated on `totalSamples >= 5`, not just `hasQuality`
+    expect(code).toContain('hasQuality && totalSamples >= 5')
   })
 })
 

@@ -348,6 +348,20 @@ app.get('/api/my/cockpit-data', async (c) => {
   return handleCockpitDataAPI(c.req.raw, c.env, c.get('tenant'));
 });
 
+// Keyword rank history — position history from D1
+app.get('/api/my/keyword-history', async (c) => {
+  const { getKeywordHistory: getKwHistory } = await import('../database/rank-tracker.mjs');
+  const db = c.env.DB;
+  if (!db) { return c.json({ ok: false, error: 'Not available' }, 503); }
+  const url = new URL(c.req.url);
+  const query = url.searchParams.get('q');
+  if (!query) { return c.json({ ok: false, error: 'Missing ?q= parameter' }, 400); }
+  const siteId = c.get('tenant')?.siteId || c.env.SITE_ID || 'default';
+  const limit = Math.min(parseInt(url.searchParams.get('limit') || '90', 10), 365);
+  const history = await getKwHistory(db, siteId, query, limit);
+  return c.json({ ok: true, data: history });
+});
+
 // User settings
 app.get('/my/settings', async (c) => {
   return handleUserSettings(c.req.raw, c.env, c.get('tenant'));

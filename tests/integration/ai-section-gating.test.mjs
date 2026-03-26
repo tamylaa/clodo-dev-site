@@ -69,7 +69,7 @@ describe('AI view — premium section gating', () => {
     const { html } = renderWithTier('free');
     // At least one locked section should render an upgrade prompt
     expect(html).toContain('🔒');
-    expect(html).toContain('Upgrade Plan');
+    expect(html).toContain('Upgrade to');
   });
 
   it('pro tier: premium AI sections are not locked', () => {
@@ -85,10 +85,10 @@ describe('AI view — premium section gating', () => {
     // The only 🔒 should NOT be in AI premium sections
     // We can't assert zero 🔒 (other sections might be locked), but we can check
     // that the upgrade text for AI sections is absent
-    expect(html).not.toContain('Content rewrites require a Pro plan');
-    expect(html).not.toContain('Schema markup generation requires a Pro plan');
-    expect(html).not.toContain('Content depth analysis requires a Pro plan');
-    expect(html).not.toContain('AI visitor forecasts require a Pro plan');
+    expect(html).not.toContain('Content Rewrites requires a Pro plan');
+    expect(html).not.toContain('Schema Markup Generator requires a Pro plan');
+    expect(html).not.toContain('Content Depth Analysis requires a Pro plan');
+    expect(html).not.toContain('AI Forecasting requires a Pro plan');
   });
 
   it('backwards compat: renders normally when appState not attached', () => {

@@ -52,7 +52,7 @@ function makeKV(store = new Map()) {
       if (v === undefined) return null;
       return type === 'json' ? (typeof v === 'string' ? JSON.parse(v) : v) : v;
     }),
-    put: vi.fn(async () => {}),
+    put: vi.fn(async () => { }),
   };
 }
 
@@ -91,7 +91,7 @@ describe('handleAdminEnrich', () => {
       model: 'gpt-4',
       tokensUsed: 500,
     }));
-    mockLogPlatformApiUsage = vi.fn(async () => {});
+    mockLogPlatformApiUsage = vi.fn(async () => { });
 
     // Mock global fetch for PageSpeed API
     global.fetch = vi.fn(async (url) => {
@@ -216,8 +216,8 @@ describe('handleAdminEnrich', () => {
 
     const data = c.json.mock.calls[0][0];
     expect(data.ai.success).toBe(false);
-    expect(data.ai.error).toContain('AI unavailable');
-    expect(data.errors).toContain('AI: AI unavailable');
+    expect(data.ai.error).toContain('AI enrichment failed');
+    expect(data.errors).toContain('AI: enrichment failed');
   });
 
   it('skips PageSpeed when API key not set', async () => {

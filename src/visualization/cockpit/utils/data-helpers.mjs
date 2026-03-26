@@ -14,19 +14,36 @@
  * @param {object} [opts] — { emptyText, lockedText }
  * @returns {string} HTML
  */
+/** Map section names to the minimum tier that unlocks them and a human label. */
+const SECTION_TIER_MAP = {
+  aiContentRewrites: { tier: 'Pro', label: 'AI Content Rewrites' },
+  aiForecasts: { tier: 'Pro', label: 'AI Forecasting' },
+  aiContentDepth: { tier: 'Pro', label: 'Content Depth Analysis' },
+  aiSchemaGenerator: { tier: 'Pro', label: 'Schema Markup Generator' },
+};
+
 export function sectionGate(sectionName, d, contentFn, opts = {}) {
   const state = d.appState?.sections?.[sectionName];
 
   // No appState wired → backwards compat: always render (existing ad-hoc checks in content handle empty data)
-  if (!state) {return contentFn();}
+  if (!state) { return contentFn(); }
 
   switch (state) {
     case 'render':
       return contentFn();
     case 'empty':
       return `<div class="section-empty-state"><span class="empty-icon">📭</span><p>${opts.emptyText || 'No data available yet. Connect a data source or run analysis.'}</p></div>`;
-    case 'locked':
-      return `<div class="section-locked-state"><span class="locked-icon">🔒</span><p>${opts.lockedText || 'This feature requires an upgrade.'}</p><a href="/pricing" class="upgrade-link">Upgrade Plan</a></div>`;
+    case 'locked': {
+      const info = SECTION_TIER_MAP[sectionName];
+      const featureLabel = info?.label || 'This feature';
+      const tierLabel = info?.tier || 'a paid';
+      const lockedText = opts.lockedText || `${featureLabel} requires a ${tierLabel} plan.`;
+      return `<div class="section-locked-state">
+  <span class="locked-icon">🔒</span>
+  <p>${lockedText}</p>
+  <a href="/my/billing" class="upgrade-link">Upgrade to ${tierLabel}</a>
+</div>`;
+    }
     case 'hidden':
     default:
       return '';

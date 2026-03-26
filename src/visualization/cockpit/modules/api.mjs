@@ -45,6 +45,14 @@ export function getAPICode() {
       var opts = { method: method, headers: { 'Content-Type': 'application/json' } };
       if (body) opts.body = JSON.stringify(body);
       fetch(path, opts).then(function(r) {
+        // Handle 402 payment required — show upgrade nudge instead of retrying
+        if (r.status === 402 && window.__upgradeNudge) {
+          window.__upgradeNudge.handleUpgradeRequired(r, 'This action');
+          showSaveStatus('failed');
+          restoreButton();
+          if (callback) callback(false, null);
+          return;
+        }
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.json();
       }).then(function(data) {

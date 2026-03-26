@@ -839,7 +839,7 @@ export async function handleDashboardActions(request, env, ctx) {
                   complete: true,
                   finishedAt: new Date().toISOString(),
                   durationMs: Date.now() - bgStart,
-                }), { expirationTtl: 300 }).catch(() => {});
+                }), { expirationTtl: 300 }).catch(() => { });
                 await recordPipelineRun(env.KV_ANALYTICS, {
                   source: 'dashboard', workflow: 'analysis-only',
                   durationMs: Date.now() - bgStart, success: false,

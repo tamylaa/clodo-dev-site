@@ -433,10 +433,8 @@ function _buildOwnershipTrendlineSummary(ownershipTrendline) {
   const groups = daily?.groups;
 
   if (!groups) {
-    return `<details class="explore-card">
-      <summary class="ec-summary"><span class="ec-icon">🏆</span><div class="ec-info"><span class="ec-title">Answer Surface Ownership</span><span class="ec-hook">Trendline not available yet</span></div><span class="ec-chevron">▸</span></summary>
-      <div class="ec-body"><p class="section-desc">Daily ownership rollups are still warming up. This card will show GEO/AEO/AIO share movement as soon as rollups are available.</p></div>
-    </details>`;
+    // No data yet — hide entirely rather than showing "not available" to visitors
+    return '';
   }
 
   const order = ['geo', 'aeo', 'aio'];
@@ -461,9 +459,9 @@ function _buildOwnershipTrendlineSummary(ownershipTrendline) {
   const weekly = ownershipTrendline?.rollups?.weekly;
   const monthly = ownershipTrendline?.rollups?.monthly;
 
-  return `<details class="explore-card">
-    <summary class="ec-summary"><span class="ec-icon">🏆</span><div class="ec-info"><span class="ec-title">Answer Surface Ownership</span><span class="ec-hook">Daily share by GEO/AEO/AIO · ${esc(periodKey)}</span></div><span class="ec-chevron">▸</span></summary>
-    <div class="ec-body">
+  return `<details class="pulse-detail-card">
+    <summary class="pdc-summary"><span class="pdc-icon">🏆</span><div class="pdc-info"><span class="pdc-title">Answer Surface Ownership</span><span class="pdc-hook">Daily share by GEO/AEO/AIO · ${esc(periodKey)}</span></div><span class="pdc-chevron">▸</span></summary>
+    <div class="pdc-body">
       <div class="ob-funnel">${rows}</div>
       <p class="section-desc">Delta values compare the current period against the prior available baseline. Confidence is sample-based and directional.</p>
       ${weekly?.groups ? `<p class="section-desc">Weekly rollup ready: ${esc(weekly.periodKey || '')}</p>` : ''}
@@ -487,9 +485,9 @@ function _buildOutboundSummary(outboundStats) {
     const pct = outboundStats.total > 0 ? Math.round((s.count / outboundStats.total) * 100) : 0;
     return `<div class="ob-stage"><span class="ob-label">${s.label}</span><div class="ob-bar-track"><div class="ob-bar-fill" style="width:${pct}%"></div></div><span class="ob-count">${s.count}</span></div>`;
   }).join('');
-  return `<details class="explore-card">
-    <summary class="ec-summary"><span class="ec-icon">📤</span><div class="ec-info"><span class="ec-title">Outbound Pipeline</span><span class="ec-hook">${outboundStats.total} prospects · ${f.converted || 0} converted</span></div><span class="ec-chevron">▸</span></summary>
-    <div class="ec-body"><div class="ob-funnel">${bars}</div></div>
+  return `<details class="pulse-detail-card">
+    <summary class="pdc-summary"><span class="pdc-icon">📤</span><div class="pdc-info"><span class="pdc-title">Outbound Pipeline</span><span class="pdc-hook">${outboundStats.total} prospects · ${f.converted || 0} converted</span></div><span class="pdc-chevron">▸</span></summary>
+    <div class="pdc-body"><div class="ob-funnel">${bars}</div></div>
   </details>`;
 }
 
@@ -1154,6 +1152,18 @@ function _buildMultiSourceComparison(pk, siteStats) {
 }
 
 /**
+ * Format a raw multiplier ratio as a clean human-readable string.
+ * 15426   → "15,426×"
+ * 5.7     → "5.7×"
+ * 1.9     → "1.9×"
+ */
+function _formatRatio(raw) {
+  if (raw >= 100) { return raw.toLocaleString(undefined, { maximumFractionDigits: 0 }) + '×'; }
+  if (raw >= 10)  { return raw.toFixed(0) + '×'; }
+  return raw.toFixed(1) + '×';
+}
+
+/**
  * Generate a plain-English explanation of the gap between sources.
  * E.g. "GA4 sees 1,200 sessions but GSC only reports 200 clicks — that
  * 6× gap suggests most visitors arrive via direct, referral, or AI channels."
@@ -1167,8 +1177,9 @@ function _buildGapNarrative(sources, pk, siteStats) {
     if (sources.length >= 2) {
       const sorted = [...sources].sort((a, b) => b.value - a.value);
       if (sorted[0].value > sorted[1].value * 1.5) {
-        const ratio = (sorted[0].value / Math.max(sorted[1].value, 1)).toFixed(1);
-        return `${esc(sorted[0].name)} sees <strong>${ratio}×</strong> more traffic than ${esc(sorted[1].name)} — the difference reveals visitors that one platform captures but the other misses.`;
+        const rawRatio = sorted[0].value / Math.max(sorted[1].value, 1);
+        const ratio = _formatRatio(rawRatio);
+        return `${esc(sorted[0].name)} sees <strong>${ratio}</strong> more traffic than ${esc(sorted[1].name)} — the difference reveals visitors that one platform captures but the other misses.`;
       }
     }
     return '';
@@ -1178,8 +1189,9 @@ function _buildGapNarrative(sources, pk, siteStats) {
   const biggest = others.reduce((best, s) => s.value > best.value ? s : best, others[0]);
   if (biggest.value <= gsc.value) { return ''; } // organic dominates — no interesting gap
 
-  const ratio = (biggest.value / Math.max(gsc.value, 1)).toFixed(1);
+  const rawRatio = biggest.value / Math.max(gsc.value, 1);
+  const ratio = _formatRatio(rawRatio);
   const gap = biggest.value - gsc.value;
 
-  return `${esc(biggest.name)} reports <strong>${biggest.value.toLocaleString()} ${esc(biggest.label)}</strong> while Google Search Console shows <strong>${gsc.value.toLocaleString()} clicks</strong> — a <strong>${ratio}×</strong> gap. That means <strong>${gap.toLocaleString()}</strong> visitors arrive via direct links, social, AI assistants, or other channels that search doesn't capture.`;
+  return `${esc(biggest.name)} reports <strong>${biggest.value.toLocaleString()} ${esc(biggest.label)}</strong> while Google Search Console shows <strong>${gsc.value.toLocaleString()} clicks</strong> — a <strong>${ratio}</strong> gap. That means <strong>${gap.toLocaleString()}</strong> visitors arrive via direct links, social, AI assistants, or other channels that search doesn't capture.`;
 }

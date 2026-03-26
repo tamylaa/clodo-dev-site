@@ -289,7 +289,7 @@ export function buildActionView(d) {
       ${remaining.length > 0 ? `
       <div class="expand-control">
         <button class="expand-btn" onclick="toggleFullList()">
-          ${remaining.length} ${t('action.moreOpportunities', { count: remaining.length })}
+          ${t('action.moreOpportunities', { count: remaining.length })}
         </button>
       </div>` : ''}
 

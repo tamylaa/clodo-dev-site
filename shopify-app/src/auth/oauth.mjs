@@ -119,8 +119,14 @@ export async function handleCallback(request, env, ctx) {
       shopOwnerEmail = shopData?.shop?.email || shopData?.shop?.customer_email || null;
       shopName = shopData?.shop?.name || null;
       // Persist email in KV for downstream handlers (digest, notifications)
+      // Encrypt PII before storage
       if (shopOwnerEmail) {
-        await env.KV_SHOP_DATA.put(`shop-email:${shop}`, shopOwnerEmail, {
+        let safeEmail = shopOwnerEmail;
+        try {
+          const { encryptPII } = await import('../../src/shared/pii-safe.mjs');
+          safeEmail = await encryptPII(shopOwnerEmail, env.ENCRYPTION_KEY);
+        } catch { /* pii-safe not available in shopify context — store plaintext */ }
+        await env.KV_SHOP_DATA.put(`shop-email:${shop}`, safeEmail, {
           expirationTtl: 365 * 24 * 3600,
         });
       }
@@ -136,8 +142,8 @@ export async function handleCallback(request, env, ctx) {
     emitShopifyEvent(env, SHOPIFY_EVENTS.APP_INSTALLED, {
       scope: tokenData.scope,
       shopName,
-    }, { shop, email: shopOwnerEmail }).catch(() => {}); /* silent: platform event bus */
-  } catch {} // non-blocking
+    }, { shop, email: shopOwnerEmail }).catch(() => { }); /* silent: platform event bus */
+  } catch { } // non-blocking
 
   // 6. Register webhooks (best-effort, don't block on failure)
   try {

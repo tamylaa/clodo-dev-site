@@ -161,8 +161,8 @@ describe('sectionGate', () => {
   it('locked card includes upgrade link', () => {
     const d = { appState: { sections: { testSection: 'locked' } } };
     const result = sectionGate('testSection', d, () => '');
-    expect(result).toContain('/pricing');
-    expect(result).toContain('Upgrade Plan');
+    expect(result).toContain('/my/billing');
+    expect(result).toContain('Upgrade to');
   });
 });
 
