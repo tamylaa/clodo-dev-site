@@ -38,6 +38,17 @@ function createEnv(overrides = {}) {
   };
 }
 
+async function simulateProtectedRouteStatus(request, env) {
+  const authorized = await isAuthorizedAPIRequest(request, env);
+  if (!authorized) {
+    return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, request);
+  }
+  return new Response(JSON.stringify({ ok: true }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
 // ── verifyAdminToken ─────────────────────────────────────────────────────────
 
 describe('verifyAdminToken', () => {
@@ -106,51 +117,118 @@ describe('verifyTestKey', () => {
 describe('isAuthorizedAPIRequest', () => {
   const env = createEnv();
 
-  it('returns true with valid Bearer token', () => {
+  it('returns true with valid Bearer token', async () => {
     const req = createRequest('https://visibility.clodo.dev/api/data', {
       'Authorization': 'Bearer secret-admin-token-123',
     });
-    expect(isAuthorizedAPIRequest(req, env)).toBe(true);
+    await expect(isAuthorizedAPIRequest(req, env)).resolves.toBe(true);
   });
 
-  it('returns true for same-origin request (Origin header)', () => {
+  it('returns true for same-origin request (Origin header)', async () => {
     const req = createRequest('https://visibility.clodo.dev/api/data', {
       'Origin': 'https://visibility.clodo.dev',
     });
-    expect(isAuthorizedAPIRequest(req, env)).toBe(true);
+    await expect(isAuthorizedAPIRequest(req, env)).resolves.toBe(true);
   });
 
-  it('returns true for same-origin request (Referer header)', () => {
+  it('returns true for same-origin request (Referer header)', async () => {
     const req = createRequest('https://visibility.clodo.dev/api/data', {
       'Referer': 'https://visibility.clodo.dev/my/cockpit',
     });
-    expect(isAuthorizedAPIRequest(req, env)).toBe(true);
+    await expect(isAuthorizedAPIRequest(req, env)).resolves.toBe(true);
   });
 
-  it('returns false for cross-origin without token', () => {
+  it('returns 200 for valid origin + valid session when FF_AUTH_NO_ORIGIN_FALLBACK is ON', async () => {
+    const envWithFlag = createEnv({
+      FF_AUTH_NO_ORIGIN_FALLBACK: 'true',
+      KV_SESSIONS: {
+        get: vi.fn(async (key, type) => {
+          if (key === 'session:valid-session-id') {
+            const session = { email: 'user@example.com', connectedAt: Date.now() };
+            return type === 'json' ? session : JSON.stringify(session);
+          }
+          return null;
+        }),
+        put: vi.fn(async () => { }),
+      },
+    });
+    const req = createRequest('https://visibility.clodo.dev/api/data', {
+      'Origin': 'https://visibility.clodo.dev',
+      'Cookie': '__session=valid-session-id',
+    });
+
+    const resp = await simulateProtectedRouteStatus(req, envWithFlag);
+    expect(resp.status).toBe(200);
+    expect(req.session?.email).toBe('user@example.com');
+  });
+
+  it('returns 401 for valid origin + no session when FF_AUTH_NO_ORIGIN_FALLBACK is ON', async () => {
+    const envWithFlag = createEnv({
+      FF_AUTH_NO_ORIGIN_FALLBACK: 'true',
+      KV_SESSIONS: {
+        get: vi.fn(async () => null),
+        put: vi.fn(async () => { }),
+      },
+    });
+    const req = createRequest('https://visibility.clodo.dev/api/data', {
+      'Origin': 'https://visibility.clodo.dev',
+    });
+
+    const resp = await simulateProtectedRouteStatus(req, envWithFlag);
+    expect(resp.status).toBe(401);
+  });
+
+  it('returns 401 for valid origin + expired session when FF_AUTH_NO_ORIGIN_FALLBACK is ON', async () => {
+    const envWithFlag = createEnv({
+      FF_AUTH_NO_ORIGIN_FALLBACK: 'true',
+      KV_SESSIONS: {
+        get: vi.fn(async () => null),
+        put: vi.fn(async () => { }),
+      },
+    });
+    const req = createRequest('https://visibility.clodo.dev/api/data', {
+      'Origin': 'https://visibility.clodo.dev',
+      'Cookie': '__session=expired-session-id',
+    });
+
+    const resp = await simulateProtectedRouteStatus(req, envWithFlag);
+    expect(resp.status).toBe(401);
+  });
+
+  it('returns 200 for valid origin + no session when FF_AUTH_NO_ORIGIN_FALLBACK is OFF', async () => {
+    const envWithFlagOff = createEnv({ FF_AUTH_NO_ORIGIN_FALLBACK: 'false' });
+    const req = createRequest('https://visibility.clodo.dev/api/data', {
+      'Origin': 'https://visibility.clodo.dev',
+    });
+
+    const resp = await simulateProtectedRouteStatus(req, envWithFlagOff);
+    expect(resp.status).toBe(200);
+  });
+
+  it('returns false for cross-origin without token', async () => {
     const req = createRequest('https://visibility.clodo.dev/api/data', {
       'Origin': 'https://evil-site.com',
     });
-    expect(isAuthorizedAPIRequest(req, env)).toBe(false);
+    await expect(isAuthorizedAPIRequest(req, env)).resolves.toBe(false);
   });
 
-  it('returns false for no auth headers at all', () => {
+  it('returns false for no auth headers at all', async () => {
     const req = createRequest('https://visibility.clodo.dev/api/data');
-    expect(isAuthorizedAPIRequest(req, env)).toBe(false);
+    await expect(isAuthorizedAPIRequest(req, env)).resolves.toBe(false);
   });
 
-  it('returns false when Referer does not match (different domain)', () => {
+  it('returns false when Referer does not match (different domain)', async () => {
     const req = createRequest('https://visibility.clodo.dev/api/data', {
       'Referer': 'https://attacker.com/visibility.clodo.dev/my',
     });
-    expect(isAuthorizedAPIRequest(req, env)).toBe(false);
+    await expect(isAuthorizedAPIRequest(req, env)).resolves.toBe(false);
   });
 
-  it('returns false for wrong Bearer token', () => {
+  it('returns false for wrong Bearer token', async () => {
     const req = createRequest('https://visibility.clodo.dev/api/data', {
       'Authorization': 'Bearer wrong-token',
     });
-    expect(isAuthorizedAPIRequest(req, env)).toBe(false);
+    await expect(isAuthorizedAPIRequest(req, env)).resolves.toBe(false);
   });
 });
 
@@ -182,11 +260,44 @@ describe('isServiceBindingOrAdmin', () => {
     expect(isServiceBindingOrAdmin(req, envWithSecret)).toBe(true);
   });
 
+  it('returns true for valid X-Internal-Secret when FF_STRICT_INTERNAL_AUTH is enabled', () => {
+    const strictEnv = createEnv({
+      FF_STRICT_INTERNAL_AUTH: 'true',
+      INTERNAL_SECRET: 'shared-internal-secret',
+    });
+    const req = createRequest('https://visibility.clodo.dev/api/test', {
+      'X-Internal-Secret': 'shared-internal-secret',
+    });
+    expect(isServiceBindingOrAdmin(req, strictEnv)).toBe(true);
+  });
+
   it('returns false for untrusted cf-worker header', () => {
     const req = createRequest('https://visibility.clodo.dev/api/test', {
       'cf-worker': 'unknown-worker',
     });
     expect(isServiceBindingOrAdmin(req, env)).toBe(false);
+  });
+
+  it('returns false for forged trusted cf-worker when FF_STRICT_INTERNAL_AUTH is enabled', () => {
+    const strictEnv = createEnv({
+      FF_STRICT_INTERNAL_AUTH: 'true',
+      INTERNAL_SECRET: 'shared-internal-secret',
+    });
+    const req = createRequest('https://visibility.clodo.dev/api/test', {
+      'cf-worker': 'visibility-marketing',
+    });
+    expect(isServiceBindingOrAdmin(req, strictEnv)).toBe(false);
+  });
+
+  it('returns true for trusted cf-worker when FF_STRICT_INTERNAL_AUTH is disabled', () => {
+    const nonStrictEnv = createEnv({
+      FF_STRICT_INTERNAL_AUTH: 'false',
+      INTERNAL_SECRET: 'shared-internal-secret',
+    });
+    const req = createRequest('https://visibility.clodo.dev/api/test', {
+      'cf-worker': 'visibility-marketing',
+    });
+    expect(isServiceBindingOrAdmin(req, nonStrictEnv)).toBe(true);
   });
 
   it('returns false for public hostname without admin token', () => {
@@ -287,6 +398,44 @@ describe('checkRateLimit', () => {
 
     const putCall = env.KV_ANALYTICS.put.mock.calls[0];
     expect(putCall[2].expirationTtl).toBe(120); // 60 + 60 buffer
+  });
+
+  it('supports retry-mode writes when FF_RATE_LIMIT_RMW_RETRY is enabled', async () => {
+    const store = new Map();
+    env = createEnv({
+      FF_RATE_LIMIT_RMW_RETRY: 'true',
+      KV_ANALYTICS: {
+        get: vi.fn(async (k, type) => {
+          const val = store.get(k);
+          if (!val) { return null; }
+          return type === 'json' ? JSON.parse(val) : val;
+        }),
+        put: vi.fn(async (k, v) => {
+          store.set(k, typeof v === 'string' ? v : JSON.stringify(v));
+        }),
+      },
+    });
+
+    const result = await checkRateLimit(env, 'test:key', 10, 60);
+    expect(result.allowed).toBe(true);
+
+    const stored = JSON.parse(store.get('ratelimit:test:key'));
+    expect(stored.count).toBe(1);
+    expect(stored._rev).toBeDefined();
+  });
+
+  it('fails closed when FF_RATE_LIMIT_FAIL_CLOSED is enabled and KV throws', async () => {
+    env = createEnv({
+      FF_RATE_LIMIT_FAIL_CLOSED: 'true',
+      KV_ANALYTICS: {
+        get: vi.fn(async () => { throw new Error('KV unavailable'); }),
+        put: vi.fn(async () => { }),
+      },
+    });
+
+    const result = await checkRateLimit(env, 'test:key', 10, 60);
+    expect(result.allowed).toBe(false);
+    expect(result.retryAfter).toBe(60);
   });
 });
 

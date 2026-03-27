@@ -18,6 +18,7 @@ import { scheduledSLOCheck } from '../observability/sli-slo.mjs';
 import { recordPipelineRun } from '../observability/execution-tracker.mjs';
 import { runDiscovery } from '../outbound/prospect-discovery.mjs';
 import { enrichBatch, applyScoreDecay } from '../outbound/prospect-enrichment.mjs';
+import { runScheduledCreditReconciler } from './credit-reconciler.mjs';
 
 // ─── Pipeline Alert Helper ───────────────────────────────────────────────────
 
@@ -126,6 +127,7 @@ async function _replayDLQ(env) {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
+              ...(env.INTERNAL_SECRET ? { 'X-Internal-Secret': env.INTERNAL_SECRET } : {}),
               'cf-worker': 'visibility-analytics',
             },
             body: JSON.stringify(envelope),
@@ -190,6 +192,31 @@ export async function scheduled(event, env, ctx) {
 
   try {
     logger.info('Starting analytics cycle with orchestrator', { executionId, cron });
+
+    // Daily 03:00 UTC reconciliation window (separate trigger from tenant pipeline).
+    if (cron === '0 3 * * *') {
+      const reconcileEnabled = String(env?.FF_CREDIT_RECONCILE_ENFORCE || 'false') === 'true' || env?.FF_CREDIT_RECONCILE_ENFORCE === '1';
+      if (!reconcileEnabled) {
+        console.log('[Scheduled] Credit reconciliation skipped (FF_CREDIT_RECONCILE_ENFORCE=OFF)');
+        return;
+      }
+      try {
+        const reconciliation = await runScheduledCreditReconciler(event, env);
+        summary.creditReconciliation = reconciliation
+          ? {
+            mode: reconciliation.mode,
+            mismatchesFound: reconciliation.summary?.mismatches_found || 0,
+            correctionsApplied: reconciliation.summary?.corrections_applied || 0,
+            flaggedForReview: reconciliation.summary?.flagged_for_review || 0,
+          }
+          : null;
+      } catch (err) {
+        const msg = `credit reconciliation failed: ${err.message}`;
+        console.error(`[Scheduled] ❌ ${msg}`);
+        summary.errors.push({ phase: 'credit-reconciliation', error: msg });
+      }
+      return;
+    }
 
     let tenantIds;
     try {

@@ -37,6 +37,13 @@ function createMockKV() {
       store.set(key, typeof value === 'string' ? value : JSON.stringify(value));
     }),
     delete: vi.fn(async (key) => store.delete(key)),
+    list: vi.fn(async ({ prefix = '', limit = 1000 } = {}) => {
+      const keys = [...store.keys()]
+        .filter((k) => k.startsWith(prefix))
+        .slice(0, limit)
+        .map((name) => ({ name }));
+      return { keys, list_complete: true, cursor: undefined };
+    }),
     _store: store,
   };
 }
@@ -458,6 +465,28 @@ describe('share-token-manager.mjs', () => {
       // Should not throw
       await recordShareAccess(env, 'vs_nonexistent12345678901234567', {});
     });
+
+    it('uses append-only mode when FF_SHARE_ACCESS_APPEND_ONLY is enabled', async () => {
+      const env = createEnv({ FF_SHARE_ACCESS_APPEND_ONLY: 'true' });
+      const { token } = await createShare(env, {
+        owner: 'u@t.com',
+        siteId: 'test',
+        siteDomain: 'test.com',
+        scopes: ['pulse'],
+        role: 'viewer',
+      });
+
+      await recordShareAccess(env, token, { ip: '9.9.9.9', userAgent: 'AppendOnlyBot' });
+
+      const record = await env.KV_ANALYTICS.get(SHARE_KV_KEYS.token(token), 'json');
+      expect(record.accessCount).toBe(1);
+      expect(record.lastAccessedAt).toBeGreaterThan(0);
+
+      // Access log key should not be used in append-only mode.
+      const legacyLog = await env.KV_ANALYTICS.get(SHARE_KV_KEYS.accessLog(token), 'json');
+      expect(legacyLog).toBeNull();
+      expect(env.KV_ANALYTICS.list).toHaveBeenCalled();
+    });
   });
 
   // ── listShares ──────────────────────────────────────────────────────
@@ -598,6 +627,24 @@ describe('share-token-manager.mjs', () => {
       await revokeShare(env, token, 'u@t.com');
 
       expect(env.KV_ANALYTICS.delete).toHaveBeenCalledWith(SHARE_KV_KEYS.accessLog(token));
+    });
+
+    it('deletes append-only access events on revocation when flag is enabled', async () => {
+      const env = createEnv({ FF_SHARE_ACCESS_APPEND_ONLY: 'true' });
+      const { token } = await createShare(env, {
+        owner: 'u@t.com',
+        siteId: 'test',
+        siteDomain: 'test.com',
+        scopes: ['pulse'],
+        role: 'viewer',
+      });
+
+      await recordShareAccess(env, token, { ip: '1.2.3.4' });
+      await revokeShare(env, token, 'u@t.com');
+
+      const deletedKeys = env.KV_ANALYTICS.delete.mock.calls.map(([key]) => key);
+      const appendOnlyDeleted = deletedKeys.some((key) => key.startsWith(`share-access-event:${token}:`));
+      expect(appendOnlyDeleted).toBe(true);
     });
   });
 

@@ -72,6 +72,7 @@ export async function emitShareEvent(env, eventType, payload) {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
+            ...(env.INTERNAL_SECRET ? { 'X-Internal-Secret': env.INTERNAL_SECRET } : {}),
             'cf-worker': 'visibility-analytics',
           },
           body: JSON.stringify({
@@ -105,12 +106,12 @@ export async function emitShareEvent(env, eventType, payload) {
 // ── PLG Stage Mapping ─────────────────────────────────────────────────
 
 const PLG_STAGE_MAP = Object.freeze({
-  [SHARE_EVENTS.CREATED]:     'awareness',
-  [SHARE_EVENTS.VIEWED]:      'activation',
-  [SHARE_EVENTS.ENGAGED]:     'engagement',
+  [SHARE_EVENTS.CREATED]: 'awareness',
+  [SHARE_EVENTS.VIEWED]: 'activation',
+  [SHARE_EVENTS.ENGAGED]: 'engagement',
   [SHARE_EVENTS.CTA_CLICKED]: 'intent',
-  [SHARE_EVENTS.CONVERTED]:   'conversion',
-  [SHARE_EVENTS.REVOKED]:     'lifecycle',
+  [SHARE_EVENTS.CONVERTED]: 'conversion',
+  [SHARE_EVENTS.REVOKED]: 'lifecycle',
 });
 
 // ── PQL Score Hints ───────────────────────────────────────────────────

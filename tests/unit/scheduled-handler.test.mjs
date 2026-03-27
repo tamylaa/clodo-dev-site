@@ -105,6 +105,19 @@ vi.mock('../../src/outbound/prospect-enrichment.mjs', () => ({
   })),
 }));
 
+const mockRunScheduledCreditReconciler = vi.fn(async () => ({
+  mode: 'audit',
+  summary: {
+    mismatches_found: 0,
+    corrections_applied: 0,
+    flagged_for_review: 0,
+  },
+}));
+
+vi.mock('../../src/workers/credit-reconciler.mjs', () => ({
+  runScheduledCreditReconciler: mockRunScheduledCreditReconciler,
+}));
+
 // Now import the module under test
 const { scheduled } = await import('../../src/workers/scheduled-handler.mjs');
 const { applyScoreDecay } = await import('../../src/outbound/prospect-enrichment.mjs');
@@ -217,6 +230,18 @@ describe('scheduled() — Cron Routing', () => {
     const calls = mockOrchestrator.executeWorkflow.mock.calls;
     const dailyCalls = calls.filter(c => c[0] !== 'lifecycle');
     expect(dailyCalls).toHaveLength(0);
+  });
+
+  it('reconciliation scheduler respects FF_CREDIT_RECONCILE_ENFORCE=OFF', async () => {
+    const env = createMockEnv();
+    env.FF_CREDIT_RECONCILE_ENFORCE = 'false';
+    env.DB = { prepare: vi.fn() };
+
+    const result = await scheduled(createMockEvent('0 3 * * *'), env, {});
+
+    expect(mockRunScheduledCreditReconciler).not.toHaveBeenCalled();
+    expect(env.DB.prepare).not.toHaveBeenCalled();
+    expect(result).toBeUndefined();
   });
 });
 

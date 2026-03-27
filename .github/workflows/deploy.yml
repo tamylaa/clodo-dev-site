@@ -37,13 +37,35 @@ jobs:
       - name: Type check
         run: npm run type-check
 
+      - name: Run credit concurrency harness (T1-02)
+        run: npm run test:credit-concurrency
+
       - name: Run tests
         run: npm run test
+
+  do_migration_gate:
+    name: DO Migration Gate (T5-07)
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run DO migration gate suite
+        run: npm run test:do-migration-gate
 
   deploy:
     name: Deploy to Cloudflare
     runs-on: ubuntu-latest
-    needs: test
+    needs: [test, do_migration_gate]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     environment:
       name: production

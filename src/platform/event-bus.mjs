@@ -361,6 +361,7 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
+              ...(env.INTERNAL_SECRET ? { 'X-Internal-Secret': env.INTERNAL_SECRET } : {}),
               'cf-worker': 'visibility-analytics',  // required by marketing's service-binding gate
             },
             body: JSON.stringify(marketingEnvelope),

@@ -36,6 +36,92 @@ function createMockEnv() {
   };
 }
 
+async function hashApiKey(token) {
+  const bytes = new TextEncoder().encode(token);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function attachAgentKeyD1(env, rows = []) {
+  const byHash = new Map(rows.map((row) => [row.key_hash, { ...row }]));
+  const byId = new Map(rows.map((row) => [row.id, { ...row }]));
+
+  for (const row of rows) {
+    byHash.set(row.key_hash, row);
+    byId.set(row.id, row);
+  }
+
+  env.DB = {
+    prepare: vi.fn((sql) => ({
+      bind: vi.fn((...args) => ({
+        first: vi.fn(async () => {
+          if (sql.includes('FROM agent_api_keys WHERE key_hash')) {
+            const [keyHash] = args;
+            return byHash.get(keyHash) || null;
+          }
+
+          if (sql.includes('FROM agent_api_keys WHERE id = ?')) {
+            const [keyId] = args;
+            return byId.get(keyId) || null;
+          }
+
+          if (sql.includes('SELECT id FROM agent_api_keys WHERE user_email')) {
+            const [userEmail] = args;
+            const active = [...byId.values()]
+              .filter((row) => row.user_email === userEmail && row.revoked_at == null)
+              .sort((a, b) => (b.created_at || 0) - (a.created_at || 0))[0];
+            return active ? { id: active.id } : null;
+          }
+
+          return null;
+        }),
+        run: vi.fn(async () => {
+          if (sql.includes('UPDATE agent_api_keys SET last_used_at')) {
+            const [lastUsedAt, keyId] = args;
+            const row = byId.get(keyId);
+            if (row) {
+              row.last_used_at = lastUsedAt;
+            }
+          }
+
+          if (sql.includes('UPDATE agent_api_keys SET revoked_at')) {
+            const [revokedAt, maybeRotatedFrom, maybeKeyId] = args;
+            const keyId = args.length >= 3 ? maybeKeyId : maybeRotatedFrom;
+            const row = byId.get(keyId);
+            if (row) {
+              row.revoked_at = revokedAt;
+              if (args.length >= 3) {
+                row.rotated_from = maybeRotatedFrom;
+              }
+            }
+          }
+
+          if (sql.includes('INSERT INTO agent_api_keys')) {
+            const [id, userEmail, keyHash, createdAt, expiresAt, lastUsedAt, revokedAt, rotatedFrom, metadata] = args;
+            const row = {
+              id,
+              user_email: userEmail,
+              key_hash: keyHash,
+              created_at: createdAt,
+              expires_at: expiresAt,
+              last_used_at: lastUsedAt,
+              revoked_at: revokedAt,
+              rotated_from: rotatedFrom,
+              metadata,
+            };
+            byHash.set(keyHash, row);
+            byId.set(id, row);
+          }
+
+          return { success: true };
+        }),
+      })),
+    })),
+  };
+
+  return { byHash, byId };
+}
+
 function makeRequest(path, opts = {}) {
   const method = opts.method || 'GET';
   const headers = new Headers(opts.headers || {});
@@ -201,6 +287,266 @@ describe('Agent API — v1 Auth', () => {
     expect(status).toBe(200);
     expect(body.ok).toBe(true);
   });
+
+  it('should return KEY_EXPIRED contract for expired D1 key', async () => {
+    const token = 'vk_http_expired_key';
+    const keyHash = await hashApiKey(token);
+    const expiredAt = Math.floor(Date.now() / 1000) - 30;
+    attachAgentKeyD1(env, [{
+      id: 'ak_http_expired',
+      user_email: 'expired-http@example.com',
+      key_hash: keyHash,
+      created_at: Math.floor(Date.now() / 1000) - 600,
+      expires_at: expiredAt,
+      last_used_at: null,
+      revoked_at: null,
+      rotated_from: null,
+      metadata: null,
+    }]);
+
+    const { status, body } = await callAPI(env, '/api/v1/billing/status', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+
+    expect(status).toBe(401);
+    expect(body.error).toBe('KEY_EXPIRED');
+    expect(body.expiredAt).toBe(new Date(expiredAt * 1000).toISOString());
+    expect(body.hint).toBe('rotate via POST /api/v1/auth/keys/rotate');
+  });
+
+  it('should return KEY_REVOKED contract for revoked D1 key', async () => {
+    const token = 'vk_http_revoked_key';
+    const keyHash = await hashApiKey(token);
+    const revokedAt = Math.floor(Date.now() / 1000) - 10;
+    attachAgentKeyD1(env, [{
+      id: 'ak_http_revoked',
+      user_email: 'revoked-http@example.com',
+      key_hash: keyHash,
+      created_at: Math.floor(Date.now() / 1000) - 600,
+      expires_at: Math.floor(Date.now() / 1000) + 600,
+      last_used_at: null,
+      revoked_at: revokedAt,
+      rotated_from: null,
+      metadata: null,
+    }]);
+
+    const { status, body } = await callAPI(env, '/api/v1/billing/status', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+
+    expect(status).toBe(401);
+    expect(body.error).toBe('KEY_REVOKED');
+    expect(body.revokedAt).toBe(new Date(revokedAt * 1000).toISOString());
+  });
+
+  it('should return KEY_NOT_FOUND contract when bearer key is unknown', async () => {
+    attachAgentKeyD1(env, []);
+
+    const { status, body } = await callAPI(env, '/api/v1/billing/status', {
+      headers: { Authorization: 'Bearer vk_unknown_key' },
+    });
+
+    expect(status).toBe(401);
+    expect(body.error).toBe('KEY_NOT_FOUND');
+  });
+
+  it('rotate with valid key returns new key and old key is rejected afterwards', async () => {
+    env.FF_AGENT_KEY_ROTATION_ENDPOINTS = 'true';
+    const now = Math.floor(Date.now() / 1000);
+    const oldToken = 'vk_rotate_old_key';
+    const oldHash = await hashApiKey(oldToken);
+
+    attachAgentKeyD1(env, [{
+      id: 'ak_old_rotate',
+      user_email: 'rotate-user@example.com',
+      key_hash: oldHash,
+      created_at: now - 60,
+      expires_at: now + 3600,
+      last_used_at: null,
+      revoked_at: null,
+      rotated_from: null,
+      metadata: null,
+    }]);
+
+    const rotate = await callAPI(env, '/api/v1/auth/keys/rotate', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${oldToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ label: 'CI rotate', ttlDays: 30 }),
+    });
+
+    expect(rotate.status).toBe(200);
+    expect(rotate.body.key).toMatch(/^vk_[a-f0-9]{64}$/);
+    expect(rotate.body.keyId).toMatch(/^ak_/);
+    expect(rotate.body.rotatedFrom).toBe('ak_old_rotate');
+    expect(typeof rotate.body.expiresAt).toBe('string');
+
+    const oldKeyStatus = await callAPI(env, '/api/v1/billing/status', {
+      headers: { Authorization: `Bearer ${oldToken}` },
+    });
+    expect(oldKeyStatus.status).toBe(401);
+    expect(oldKeyStatus.body.error).toBe('KEY_REVOKED');
+
+    const newKeyStatus = await callAPI(env, '/api/v1/billing/status', {
+      headers: { Authorization: `Bearer ${rotate.body.key}` },
+    });
+    expect(newKeyStatus.status).toBe(200);
+    expect(newKeyStatus.body.ok).toBe(true);
+  });
+
+  it('rotate with expired key returns 401', async () => {
+    env.FF_AGENT_KEY_ROTATION_ENDPOINTS = 'true';
+    const now = Math.floor(Date.now() / 1000);
+    const token = 'vk_rotate_expired';
+    const keyHash = await hashApiKey(token);
+
+    attachAgentKeyD1(env, [{
+      id: 'ak_rotate_expired',
+      user_email: 'expired-rotate@example.com',
+      key_hash: keyHash,
+      created_at: now - 1000,
+      expires_at: now - 20,
+      last_used_at: null,
+      revoked_at: null,
+      rotated_from: null,
+      metadata: null,
+    }]);
+
+    const rotate = await callAPI(env, '/api/v1/auth/keys/rotate', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ ttlDays: 30 }),
+    });
+
+    expect(rotate.status).toBe(401);
+    expect(rotate.body.error).toBe('KEY_EXPIRED');
+  });
+
+  it('revoke own key succeeds and that key is rejected afterwards', async () => {
+    env.FF_AGENT_KEY_ROTATION_ENDPOINTS = 'true';
+    const now = Math.floor(Date.now() / 1000);
+    const ownToken = 'vk_revoke_own_key';
+    const ownHash = await hashApiKey(ownToken);
+
+    attachAgentKeyD1(env, [{
+      id: 'ak_revoke_own',
+      user_email: 'owner@example.com',
+      key_hash: ownHash,
+      created_at: now - 60,
+      expires_at: now + 3600,
+      last_used_at: null,
+      revoked_at: null,
+      rotated_from: null,
+      metadata: null,
+    }]);
+
+    const revoke = await callAPI(env, '/api/v1/auth/keys/revoke', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${ownToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ keyId: 'ak_revoke_own' }),
+    });
+
+    expect(revoke.status).toBe(200);
+    expect(revoke.body.revoked).toBe(true);
+    expect(revoke.body.keyId).toBe('ak_revoke_own');
+    expect(typeof revoke.body.revokedAt).toBe('string');
+
+    const postRevoke = await callAPI(env, '/api/v1/billing/status', {
+      headers: { Authorization: `Bearer ${ownToken}` },
+    });
+    expect(postRevoke.status).toBe(401);
+    expect(postRevoke.body.error).toBe('KEY_REVOKED');
+  });
+
+  it('revoke other user key without admin returns 403', async () => {
+    env.FF_AGENT_KEY_ROTATION_ENDPOINTS = 'true';
+    const now = Math.floor(Date.now() / 1000);
+    const callerToken = 'vk_revoke_caller';
+    const callerHash = await hashApiKey(callerToken);
+    const otherToken = 'vk_revoke_other';
+    const otherHash = await hashApiKey(otherToken);
+
+    attachAgentKeyD1(env, [
+      {
+        id: 'ak_revoke_caller',
+        user_email: 'caller@example.com',
+        key_hash: callerHash,
+        created_at: now - 120,
+        expires_at: now + 3600,
+        last_used_at: null,
+        revoked_at: null,
+        rotated_from: null,
+        metadata: null,
+      },
+      {
+        id: 'ak_revoke_other',
+        user_email: 'other@example.com',
+        key_hash: otherHash,
+        created_at: now - 120,
+        expires_at: now + 3600,
+        last_used_at: null,
+        revoked_at: null,
+        rotated_from: null,
+        metadata: null,
+      }
+    ]);
+
+    const revoke = await callAPI(env, '/api/v1/auth/keys/revoke', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${callerToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ keyId: 'ak_revoke_other' }),
+    });
+
+    expect(revoke.status).toBe(403);
+
+    const otherStillValid = await callAPI(env, '/api/v1/billing/status', {
+      headers: { Authorization: `Bearer ${otherToken}` },
+    });
+    expect(otherStillValid.status).toBe(200);
+    expect(otherStillValid.body.ok).toBe(true);
+  });
+
+  it('returns standard 404 for rotate/revoke when FF_AGENT_KEY_ROTATION_ENDPOINTS is OFF', async () => {
+    env.FF_AGENT_KEY_ROTATION_ENDPOINTS = 'false';
+    const token = 'vk_rotation_flag_off';
+    env._store.set(`apikey:${token}`, 'flag-off@example.com');
+
+    const rotate = await callAPI(env, '/api/v1/auth/keys/rotate', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ ttlDays: 30 }),
+    });
+
+    const revoke = await callAPI(env, '/api/v1/auth/keys/revoke', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ keyId: 'ak_any' }),
+    });
+
+    expect(rotate.status).toBe(404);
+    expect(revoke.status).toBe(404);
+    expect(String(rotate.body?.error || '')).toContain('Unknown v1 endpoint');
+    expect(String(revoke.body?.error || '')).toContain('Unknown v1 endpoint');
+    expect(String(rotate.body?.error || '').toLowerCase()).not.toContain('feature disabled');
+    expect(String(revoke.body?.error || '').toLowerCase()).not.toContain('feature disabled');
+  });
 });
 
 // ── v1 Envelope Format ──────────────────────────────────────────────────
@@ -262,12 +608,200 @@ describe('Agent Auth — resolveAgentIdentity', () => {
     expect(result.authMethod).toBe('api_key');
   });
 
+  it('should resolve user from valid D1 API key', async () => {
+    const { resolveAgentIdentity } = await import('../../src/api/agent-auth.mjs');
+    const token = 'vk_d1_valid_key';
+    const keyHash = await hashApiKey(token);
+    attachAgentKeyD1(env, [{
+      id: 'ak_valid',
+      key_hash: keyHash,
+      user_email: 'd1-agent@example.com',
+      created_at: Math.floor(Date.now() / 1000) - 10,
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      revoked_at: null,
+      metadata: JSON.stringify({ scope: 'default' }),
+    }]);
+
+    const req = new Request('http://localhost/api/v1/test', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const result = await resolveAgentIdentity(req, env);
+
+    expect(result.email).toBe('d1-agent@example.com');
+    expect(result.authMethod).toBe('api_key');
+  });
+
+  it('should reject expired D1 API key even if KV mapping exists', async () => {
+    const { resolveAgentIdentity } = await import('../../src/api/agent-auth.mjs');
+    const token = 'vk_d1_expired_key';
+    const keyHash = await hashApiKey(token);
+    attachAgentKeyD1(env, [{
+      id: 'ak_expired',
+      key_hash: keyHash,
+      user_email: 'expired-agent@example.com',
+      created_at: Math.floor(Date.now() / 1000) - 120,
+      expires_at: Math.floor(Date.now() / 1000) - 30,
+      revoked_at: null,
+      metadata: null,
+    }]);
+    env._store.set(`apikey:${token}`, 'legacy@example.com');
+    env.FF_AGENT_KEYS_KV_FALLBACK = 'true';
+
+    const req = new Request('http://localhost/api/v1/test', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const result = await resolveAgentIdentity(req, env);
+
+    expect(result.email).toBeNull();
+    expect(result.authMethod).toBe('none');
+  });
+
+  it('should resolve legacy KV key during migration fallback', async () => {
+    const { resolveAgentIdentity } = await import('../../src/api/agent-auth.mjs');
+    const token = 'vk_legacy_kv_key';
+    env._store.set(`apikey:${token}`, 'legacy-agent@example.com');
+    env.FF_AGENT_KEYS_KV_FALLBACK = 'true';
+    attachAgentKeyD1(env, []);
+
+    const req = new Request('http://localhost/api/v1/test', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const result = await resolveAgentIdentity(req, env);
+
+    expect(result.email).toBe('legacy-agent@example.com');
+    expect(result.authMethod).toBe('api_key');
+  });
+
   it('should return null for no auth', async () => {
     const { resolveAgentIdentity } = await import('../../src/api/agent-auth.mjs');
     const req = new Request('http://localhost/api/v1/test');
     const result = await resolveAgentIdentity(req, env);
     expect(result.email).toBeNull();
     expect(result.authMethod).toBe('none');
+  });
+});
+
+describe('Agent Auth — resolveAgentKey (T2-01)', () => {
+  let env;
+
+  beforeEach(() => { env = createMockEnv(); });
+
+  it('valid D1 key resolves correctly and updates last_used_at', async () => {
+    const { resolveAgentKey } = await import('../../src/api/agent-auth.mjs');
+    const now = Math.floor(Date.now() / 1000);
+    const token = 'vk_d1_valid_key_last_used';
+    const keyHash = await hashApiKey(token);
+    const d1 = attachAgentKeyD1(env, [{
+      id: 'ak_valid_last_used',
+      user_email: 'd1-valid@example.com',
+      key_hash: keyHash,
+      created_at: now - 120,
+      expires_at: now + 3600,
+      last_used_at: null,
+      revoked_at: null,
+      rotated_from: null,
+      metadata: JSON.stringify({ label: 'primary' }),
+    }]);
+
+    const result = await resolveAgentKey(token, env);
+
+    expect(result.valid).toBe(true);
+    expect(result.email).toBe('d1-valid@example.com');
+    expect(result.keyId).toBe('ak_valid_last_used');
+    expect(result.source).toBe('d1');
+    expect(d1.byHash.get(keyHash)?.last_used_at).toBeTypeOf('number');
+  });
+
+  it('expired D1 key returns KEY_EXPIRED with correct timestamp', async () => {
+    const { resolveAgentKey } = await import('../../src/api/agent-auth.mjs');
+    const now = Math.floor(Date.now() / 1000);
+    const expiredAt = now - 25;
+    const token = 'vk_d1_expired_contract';
+    const keyHash = await hashApiKey(token);
+    attachAgentKeyD1(env, [{
+      id: 'ak_expired_contract',
+      user_email: 'd1-expired@example.com',
+      key_hash: keyHash,
+      created_at: now - 1000,
+      expires_at: expiredAt,
+      last_used_at: null,
+      revoked_at: null,
+      rotated_from: null,
+      metadata: null,
+    }]);
+
+    const result = await resolveAgentKey(token, env);
+
+    expect(result.valid).toBe(false);
+    expect(result.reason).toBe('KEY_EXPIRED');
+    expect(result.expiredAt).toBe(expiredAt);
+  });
+
+  it('legacy KV key resolves via fallback and logs legacy usage', async () => {
+    const { resolveAgentKey } = await import('../../src/api/agent-auth.mjs');
+    const token = 'vk_legacy_fallback_tracking';
+    env._store.set(`apikey:${token}`, 'legacy-agent@example.com');
+    env.FF_AGENT_KEYS_D1_READ = 'true';
+    env.FF_AGENT_KEYS_KV_FALLBACK = 'true';
+    attachAgentKeyD1(env, []);
+
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => { });
+    const result = await resolveAgentKey(token, env);
+
+    expect(result.valid).toBe(true);
+    expect(result.email).toBe('legacy-agent@example.com');
+    expect(result.source).toBe('kv_legacy');
+    expect(warnSpy).toHaveBeenCalled();
+    expect(warnSpy.mock.calls[0][0]).toMatchObject({ event: 'legacy_key_used' });
+
+    warnSpy.mockRestore();
+  });
+
+  it('revoked D1 key returns KEY_REVOKED regardless of expiry', async () => {
+    const { resolveAgentKey } = await import('../../src/api/agent-auth.mjs');
+    const now = Math.floor(Date.now() / 1000);
+    const revokedAt = now - 10;
+    const token = 'vk_d1_revoked_key';
+    const keyHash = await hashApiKey(token);
+    attachAgentKeyD1(env, [{
+      id: 'ak_revoked_contract',
+      user_email: 'd1-revoked@example.com',
+      key_hash: keyHash,
+      created_at: now - 1200,
+      expires_at: now - 20,
+      last_used_at: null,
+      revoked_at: revokedAt,
+      rotated_from: null,
+      metadata: null,
+    }]);
+
+    const result = await resolveAgentKey(token, env);
+
+    expect(result.valid).toBe(false);
+    expect(result.reason).toBe('KEY_REVOKED');
+    expect(result.revokedAt).toBe(revokedAt);
+  });
+
+  it('returns hard 401 AUTH_DISABLED and skips KV lookup when both auth paths are OFF', async () => {
+    env.FF_AGENT_KEYS_D1_READ = 'false';
+    env.FF_AGENT_KEYS_KV_FALLBACK = 'false';
+    env.KV_CACHE = {
+      get: vi.fn(async () => null),
+      put: vi.fn(async () => { }),
+      delete: vi.fn(async () => { }),
+      list: vi.fn(async () => ({ keys: [] })),
+    };
+    const token = 'vk_dual_off_auth';
+    env._store.set(`apikey:${token}`, 'dual-off@example.com');
+    env.KV_ANALYTICS.get.mockClear();
+
+    const { status, body } = await callAPI(env, '/api/v1/billing/status', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+
+    expect(status).toBe(401);
+    expect(body.error).toBe('AUTH_DISABLED');
+    expect(env.KV_ANALYTICS.get).not.toHaveBeenCalled();
   });
 });
 

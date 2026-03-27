@@ -25,23 +25,23 @@ const NUDGE_Z_INDEX = '1001';
 // Compute display prices and credit allocations from the canonical pricing engine.
 // If prices change in pricing-engine.mjs, these update automatically.
 const _tierPricesJson = JSON.stringify({
-  starter: `$${(TIERS.starter.monthlyUSD / 100).toFixed(0)}/mo`,
-  growth: `$${(TIERS.growth.monthlyUSD / 100).toFixed(0)}/mo`,
-  pro: `$${(TIERS.pro.monthlyUSD / 100).toFixed(0)}/mo`,
+    starter: `$${(TIERS.starter.monthlyUSD / 100).toFixed(0)}/mo`,
+    growth: `$${(TIERS.growth.monthlyUSD / 100).toFixed(0)}/mo`,
+    pro: `$${(TIERS.pro.monthlyUSD / 100).toFixed(0)}/mo`,
 });
 
 const _tierLabelsJson = JSON.stringify({
-  free: TIERS.free.name,
-  starter: TIERS.starter.name,
-  growth: TIERS.growth.name,
-  pro: TIERS.pro.name,
+    free: TIERS.free.name,
+    starter: TIERS.starter.name,
+    growth: TIERS.growth.name,
+    pro: TIERS.pro.name,
 });
 
 const _tierCreditsJson = JSON.stringify({
-  free: TIERS.free.limits.aiCredits,
-  starter: TIERS.starter.limits.aiCredits,
-  growth: TIERS.growth.limits.aiCredits,
-  pro: TIERS.pro.limits.aiCredits,
+    free: TIERS.free.limits.aiCredits,
+    starter: TIERS.starter.limits.aiCredits,
+    growth: TIERS.growth.limits.aiCredits,
+    pro: TIERS.pro.limits.aiCredits,
 });
 
 /** @returns {string} Raw JS to inline in the cockpit IIFE */

@@ -55,9 +55,9 @@ export async function handleAffiliateRoutes(request, env, tenant, isAdmin) {
 
   // Admin routes
   if (pathname === '/admin/affiliates') {
-    if (!isAdmin) {return jsonError('Unauthorized — admin access required', 403, request);}
-    if (method === 'GET') {return handleAdminAffiliatesDashboard(request, env, tenant);}
-    if (method === 'POST') {return handleAdminAffiliateUpsert(request, env, tenant);}
+    if (!isAdmin) { return jsonError('Unauthorized — admin access required', 403, request); }
+    if (method === 'GET') { return handleAdminAffiliatesDashboard(request, env, tenant); }
+    if (method === 'POST') { return handleAdminAffiliateUpsert(request, env, tenant); }
   }
 
   return jsonError('Not found', 404, request);
@@ -113,7 +113,7 @@ async function handleAffiliateClick(request, env, code, url) {
         landingPage,
         referrer: referrer.slice(0, 500),
         country,
-      }).catch(() => {}); /* silent: marketing event bus */
+      }).catch(() => { }); /* silent: marketing event bus */
     } catch (e) {
       // Non-critical — redirect still works
       console.warn('[Affiliate] Click insert failed:', e.message);
@@ -147,7 +147,7 @@ async function handleAffiliateClick(request, env, code, url) {
  * @returns {Promise<{recorded: boolean, affiliateCode?: string, commissionCents?: number}>}
  */
 export async function recordAffiliateConversion(env, email, payment, request) {
-  if (!env.DB) {return { recorded: false };}
+  if (!env.DB) { return { recorded: false }; }
 
   try {
     // 1. Read attribution cookie (available when user pays via browser)
@@ -160,21 +160,21 @@ export async function recordAffiliateConversion(env, email, payment, request) {
       } catch { /* KV miss is fine */ }
     }
 
-    if (!affCode) {return { recorded: false };}
+    if (!affCode) { return { recorded: false }; }
 
     // 3. Look up affiliate
     const affiliate = await env.DB.prepare(
       'SELECT id, code, commission_rate, status FROM affiliates WHERE code = ? AND status = ?'
     ).bind(affCode, 'active').first();
 
-    if (!affiliate) {return { recorded: false };}
+    if (!affiliate) { return { recorded: false }; }
 
     // 3. Prevent duplicate conversions for same user + event type
     const existing = await env.DB.prepare(
       'SELECT id FROM affiliate_conversions WHERE affiliate_id = ? AND user_id = ? AND event_type = ?'
     ).bind(affiliate.id, email, payment.eventType).first();
 
-    if (existing) {return { recorded: false };}
+    if (existing) { return { recorded: false }; }
 
     // 4. Calculate commission
     const rate = affiliate.commission_rate || DEFAULT_COMMISSION_RATE;
@@ -203,7 +203,7 @@ export async function recordAffiliateConversion(env, email, payment, request) {
       amountCents: payment.amountCents,
       commissionCents,
       plan: payment.plan,
-    }).catch(() => {}); /* silent: marketing event bus */
+    }).catch(() => { }); /* silent: marketing event bus */
 
     console.log(`[Affiliate] Conversion: ${affiliate.code} → ${email} (${payment.eventType}, ${commissionCents}c commission)`);
     return { recorded: true, affiliateCode: affiliate.code, commissionCents };
@@ -220,7 +220,7 @@ export async function recordAffiliateConversion(env, email, payment, request) {
  */
 async function handleAffiliateSelf(request, env, tenant) {
   const sessionUser = await getSessionUser(request, env);
-  if (!sessionUser) {return jsonError('Not authenticated', 401, request);}
+  if (!sessionUser) { return jsonError('Not authenticated', 401, request); }
 
   try {
     const affiliate = await env.DB.prepare(
@@ -417,6 +417,7 @@ export async function _emitMarketingEvent(env, eventType, payload) {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          ...(env.INTERNAL_SECRET ? { 'X-Internal-Secret': env.INTERNAL_SECRET } : {}),
           // Required by marketing worker's service-binding auth gate.
           // Cloudflare does not add this automatically — we set it explicitly
           // so the event router can distinguish internal service calls from
@@ -499,7 +500,7 @@ export async function affiliateAttributionMiddleware(c, next) {
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function _getAffiliateCookie(request) {
-  if (!request) {return null;}
+  if (!request) { return null; }
   const cookie = request.headers.get('Cookie') || '';
   const match = cookie.match(new RegExp(`(?:^|;\\s*)${AFFILIATE_COOKIE}=([^;]+)`));
   return match ? match[1].trim() : null;

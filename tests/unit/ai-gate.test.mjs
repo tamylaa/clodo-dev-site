@@ -78,7 +78,7 @@ function createEnv() {
   return {
     KV_ANALYTICS: {
       get: vi.fn(async () => null),
-      put: vi.fn(async () => {}),
+      put: vi.fn(async () => { }),
     },
   };
 }
@@ -136,7 +136,11 @@ describe('handleAIRequest — Operation Classification', () => {
     expect(consumeCredits).toHaveBeenCalledWith(
       expect.anything(),
       'user@test.com',
-      'seo_forecast'
+      'seo_forecast',
+      expect.objectContaining({
+        requestId: expect.any(String),
+        idempotencyKey: expect.stringContaining('ai:user@test.com:seo_forecast:'),
+      })
     );
   });
 
@@ -148,7 +152,11 @@ describe('handleAIRequest — Operation Classification', () => {
     expect(consumeCredits).toHaveBeenCalledWith(
       expect.anything(),
       'user@test.com',
-      'content_rewrite'
+      'content_rewrite',
+      expect.objectContaining({
+        requestId: expect.any(String),
+        idempotencyKey: expect.stringContaining('ai:user@test.com:content_rewrite:'),
+      })
     );
   });
 
@@ -160,7 +168,11 @@ describe('handleAIRequest — Operation Classification', () => {
     expect(consumeCredits).toHaveBeenCalledWith(
       expect.anything(),
       'user@test.com',
-      'deep_analysis'
+      'deep_analysis',
+      expect.objectContaining({
+        requestId: expect.any(String),
+        idempotencyKey: expect.stringContaining('ai:user@test.com:deep_analysis:'),
+      })
     );
   });
 
@@ -172,7 +184,11 @@ describe('handleAIRequest — Operation Classification', () => {
     expect(consumeCredits).toHaveBeenCalledWith(
       expect.anything(),
       'user@test.com',
-      'deep_analysis'
+      'deep_analysis',
+      expect.objectContaining({
+        requestId: expect.any(String),
+        idempotencyKey: expect.stringContaining('ai:user@test.com:deep_analysis:'),
+      })
     );
   });
 
@@ -184,7 +200,11 @@ describe('handleAIRequest — Operation Classification', () => {
     expect(consumeCredits).toHaveBeenCalledWith(
       expect.anything(),
       'user@test.com',
-      'ai_chat'
+      'ai_chat',
+      expect.objectContaining({
+        requestId: expect.any(String),
+        idempotencyKey: expect.stringContaining('ai:user@test.com:ai_chat:'),
+      })
     );
   });
 });

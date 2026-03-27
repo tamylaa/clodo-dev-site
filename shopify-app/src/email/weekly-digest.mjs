@@ -68,8 +68,8 @@ export async function buildWeeklyDigest(shop, env) {
   const subject = scoreDelta > 0
     ? `📈 ${shopName}: SEO score up ${scoreDelta} points this week`
     : scoreDelta < 0
-    ? `📉 ${shopName}: SEO score dropped ${Math.abs(scoreDelta)} points — here's what to fix`
-    : `📊 ${shopName}: Your weekly SEO digest`;
+      ? `📉 ${shopName}: SEO score dropped ${Math.abs(scoreDelta)} points — here's what to fix`
+      : `📊 ${shopName}: Your weekly SEO digest`;
 
   const html = wrapDigestEmail(`
     <h1 style="font-size:24px;margin:0 0 8px">Your Weekly SEO Digest</h1>
@@ -92,8 +92,8 @@ export async function buildWeeklyDigest(shop, env) {
       <div style="background:#f6f6f7;border-radius:8px;padding:16px;margin-bottom:24px">
         <p style="margin:0;font-size:14px"><strong>${recentChanges.length}</strong> content change${recentChanges.length === 1 ? '' : 's'} detected</p>
         ${recentChanges.slice(0, 3).map(c =>
-          `<p style="margin:4px 0 0;font-size:13px;color:#6d7175">• ${c.type}: ${c.title || c.handle || 'Unknown'}</p>`
-        ).join('')}
+    `<p style="margin:4px 0 0;font-size:13px;color:#6d7175">• ${c.type}: ${c.title || c.handle || 'Unknown'}</p>`
+  ).join('')}
         ${recentChanges.length > 3 ? `<p style="margin:4px 0 0;font-size:13px;color:#6d7175">...and ${recentChanges.length - 3} more</p>` : ''}
       </div>
     ` : ''}
@@ -187,7 +187,10 @@ export async function sendAllWeeklyDigests(env) {
           await env.ANALYTICS_ENGINE.fetch(
             new Request('https://internal/api/notifications/send', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: {
+                'Content-Type': 'application/json',
+                ...(env.INTERNAL_SECRET ? { 'X-Internal-Secret': env.INTERNAL_SECRET } : {}),
+              },
               body: JSON.stringify({
                 type: 'weekly-digest',
                 shop: digest.recipientShop,

@@ -81,32 +81,32 @@ describe('isServiceBindingOrAdmin', () => {
 describe('isAuthorizedAPIRequest', () => {
   const env = { ADMIN_TOKEN: 'secret' };
 
-  it('allows admin token', () => {
+  it('allows admin token', async () => {
     const req = new Request('https://example.com/api/data', {
       headers: { Authorization: 'Bearer secret' },
     });
-    expect(isAuthorizedAPIRequest(req, env)).toBe(true);
+    await expect(isAuthorizedAPIRequest(req, env)).resolves.toBe(true);
   });
 
-  it('allows same-origin request via Origin header', () => {
+  it('allows same-origin request via Origin header', async () => {
     const req = new Request('https://example.com/api/data', {
       headers: { Origin: 'https://example.com' },
     });
-    expect(isAuthorizedAPIRequest(req, env)).toBe(true);
+    await expect(isAuthorizedAPIRequest(req, env)).resolves.toBe(true);
   });
 
-  it('allows same-origin request via Referer header', () => {
+  it('allows same-origin request via Referer header', async () => {
     const req = new Request('https://example.com/api/data', {
       headers: { Referer: 'https://example.com/cockpit' },
     });
-    expect(isAuthorizedAPIRequest(req, env)).toBe(true);
+    await expect(isAuthorizedAPIRequest(req, env)).resolves.toBe(true);
   });
 
-  it('rejects cross-origin request without admin token', () => {
+  it('rejects cross-origin request without admin token', async () => {
     const req = new Request('https://example.com/api/data', {
       headers: { Origin: 'https://evil.com' },
     });
-    expect(isAuthorizedAPIRequest(req, env)).toBe(false);
+    await expect(isAuthorizedAPIRequest(req, env)).resolves.toBe(false);
   });
 });
 
@@ -139,7 +139,7 @@ describe('Auth composition — route scenarios', () => {
     expect(isServiceBindingOrAdmin(internalReq, env)).toBe(true);
   });
 
-  it('API route: admin OR same-origin', () => {
+  it('API route: admin OR same-origin', async () => {
     const crossOrigin = new Request('https://example.com/dashboard/api', {
       headers: { Origin: 'https://attacker.com' },
     });
@@ -150,9 +150,9 @@ describe('Auth composition — route scenarios', () => {
       headers: { Authorization: 'Bearer admin-tok' },
     });
 
-    expect(isAuthorizedAPIRequest(crossOrigin, env)).toBe(false);
-    expect(isAuthorizedAPIRequest(sameOrigin, env)).toBe(true);
-    expect(isAuthorizedAPIRequest(admin, env)).toBe(true);
+    await expect(isAuthorizedAPIRequest(crossOrigin, env)).resolves.toBe(false);
+    await expect(isAuthorizedAPIRequest(sameOrigin, env)).resolves.toBe(true);
+    await expect(isAuthorizedAPIRequest(admin, env)).resolves.toBe(true);
   });
 
   it('admin token verification is case-sensitive', () => {

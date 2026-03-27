@@ -65,11 +65,14 @@ export class AiEngineClient {
         : headers;
 
       if (this.serviceBinding) {
+        const bindingHeaders = this.env.INTERNAL_SECRET
+          ? { ...authHeaders, 'X-Internal-Secret': this.env.INTERNAL_SECRET }
+          : authHeaders;
         // Service Binding: call worker directly, no HTTP round-trip.
         // The binding provides zero-latency same-zone transport; auth is via token.
         return this.serviceBinding.fetch(new Request(`https://ai-engine${path}`, {
           method: options.method || 'GET',
-          headers: authHeaders,
+          headers: bindingHeaders,
           body: options.body
         }));
       }

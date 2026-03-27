@@ -8,6 +8,8 @@
 
 import { TTL } from '../config/ttl.mjs';
 import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { getSessionUser } from './session.mjs';
+import { callRateLimiterDO, deriveRateLimiterScope } from '../durables/rate-limiter-do.mjs';
 
 const _BRAND_HOST = new URL(PLATFORM_DEFAULTS.siteUrl).hostname;
 
@@ -81,7 +83,17 @@ export function verifyTestKey(request, env) {
  * Check whether a request is from the same-origin dashboard (Referer/Origin match)
  * or carries a valid bearer token.
  */
-export function isAuthorizedAPIRequest(request, env) {
+async function getValidSession(request, env) {
+  try {
+    const session = await getSessionUser(request, env);
+    if (!session || !session.email) { return null; }
+    return session;
+  } catch {
+    return null;
+  }
+}
+
+export async function isAuthorizedAPIRequest(request, env) {
   const auth = request.headers.get('Authorization');
   if (auth && verifyAdminToken(auth, env)) { return true; }
 
@@ -90,9 +102,23 @@ export function isAuthorizedAPIRequest(request, env) {
   const workerUrl = new URL(request.url);
   const self = workerUrl.origin;
 
-  if (origin === self || referer.startsWith(self + '/')) { return true; }
+  const sameOrigin = origin === self || referer.startsWith(self + '/');
+  if (!sameOrigin) { return false; }
 
-  return false;
+  // T2-04: harden same-origin fallback behind feature flag.
+  // OFF: preserve historical behavior (origin match is sufficient).
+  if (!_isEnabled(env.FF_AUTH_NO_ORIGIN_FALLBACK)) {
+    return true;
+  }
+
+  const session = await getValidSession(request, env);
+  if (!session) { return false; }
+
+  // Expose validated session to downstream handlers to avoid duplicate KV reads.
+  request.session = session;
+  request._sessionUser = session;
+  return true;
+
 }
 
 /**
@@ -107,6 +133,21 @@ export function isAuthorizedAPIRequest(request, env) {
 export function isServiceBindingOrAdmin(request, env) {
   const auth = request.headers.get('Authorization');
   if (auth && verifyAdminToken(auth, env)) { return true; }
+
+  const strictInternalAuth = _isEnabled(env.FF_STRICT_INTERNAL_AUTH);
+
+  // T2-03: strict mode removes cf-worker/hostname trust. Internal calls must
+  // present a valid shared secret (or admin token above).
+  if (strictInternalAuth) {
+    if (env.INTERNAL_SECRET) {
+      const internal = request.headers.get('X-Internal-Secret');
+      if (internal) {
+        const candidates = _parseTokenCandidates(env.INTERNAL_SECRET, env.INTERNAL_SECRET_ROLLOVER);
+        if (_hasMatchingToken(internal, candidates)) { return true; }
+      }
+    }
+    return false;
+  }
 
   // Service binding shared secret (most reliable cross-worker auth)
   if (env.INTERNAL_SECRET) {
@@ -173,6 +214,161 @@ export function validateRequiredSecrets(env) {
 
 // ─── Rate Limiting ───────────────────────────────────────────────────────────
 
+function _isEnabled(value) {
+  return value === true || value === 'true' || value === '1';
+}
+
+function _toShadowBoolInt(value) {
+  if (value === true) { return 1; }
+  if (value === false) { return 0; }
+  return null;
+}
+
+function _newShadowComparisonId() {
+  return `shadow_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+async function logShadowComparison(env, payload) {
+  const createdAt = Math.floor((payload.timestamp || Date.now()) / 1000);
+  const id = _newShadowComparisonId();
+  const kvResult = _toShadowBoolInt(payload.kv_allowed);
+  const doResult = _toShadowBoolInt(payload.do_allowed);
+  const match = payload.match ? 1 : 0;
+
+  if (env?.DB) {
+    try {
+      await env.DB
+        .prepare(`
+          INSERT INTO shadow_comparisons (
+            id,
+            type,
+            endpoint,
+            shop_id,
+            kv_result,
+            do_result,
+            match,
+            created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `)
+        .bind(
+          id,
+          payload.type,
+          payload.endpoint || null,
+          payload.shopId || null,
+          kvResult,
+          doResult,
+          match,
+          createdAt
+        )
+        .run();
+      return;
+    } catch {
+      // Fall back to KV logging when DB log write is unavailable.
+    }
+  }
+
+  if (env?.KV_ANALYTICS) {
+    try {
+      const key = `shadow-comparisons:${payload.type}:${createdAt}:${id}`;
+      await env.KV_ANALYTICS.put(
+        key,
+        JSON.stringify({
+          ...payload,
+          id,
+          kv_result: kvResult,
+          do_result: doResult,
+          match,
+          created_at: createdAt,
+        }),
+        { expirationTtl: TTL.DAYS_30 }
+      );
+    } catch {
+      // Shadow telemetry is non-blocking.
+    }
+  }
+}
+
+async function _checkRateLimitLegacy(kv, kvKey, maxRequests, windowSeconds) {
+  const stored = await kv.get(kvKey, 'json');
+  const now = Date.now();
+
+  if (!stored || now - stored.windowStart > windowSeconds * 1000) {
+    await kv.put(kvKey, JSON.stringify({ count: 1, windowStart: now }), {
+      expirationTtl: windowSeconds + 60
+    });
+    return { allowed: true };
+  }
+
+  if (stored.count >= maxRequests) {
+    const retryAfter = Math.ceil((stored.windowStart + windowSeconds * 1000 - now) / 1000);
+    return { allowed: false, retryAfter };
+  }
+
+  stored.count++;
+  await kv.put(kvKey, JSON.stringify(stored), {
+    expirationTtl: windowSeconds + 60
+  });
+  return { allowed: true };
+}
+
+async function _checkRateLimitWithRetry(kv, kvKey, maxRequests, windowSeconds) {
+  const now = Date.now();
+  const ttl = windowSeconds + 60;
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const stored = await kv.get(kvKey, 'json');
+
+    if (!stored || now - stored.windowStart > windowSeconds * 1000) {
+      const revision = `${now}:reset:${attempt}:${Math.random().toString(36).slice(2, 8)}`;
+      const resetValue = { count: 1, windowStart: now, _rev: revision };
+      await kv.put(kvKey, JSON.stringify(resetValue), { expirationTtl: ttl });
+
+      const verify = await kv.get(kvKey, 'json');
+      if (verify?._rev === revision) {
+        return { allowed: true };
+      }
+      continue;
+    }
+
+    if ((stored.count || 0) >= maxRequests) {
+      const retryAfter = Math.ceil((stored.windowStart + windowSeconds * 1000 - now) / 1000);
+      return { allowed: false, retryAfter };
+    }
+
+    const revision = `${now}:inc:${attempt}:${Math.random().toString(36).slice(2, 8)}`;
+    const nextValue = {
+      ...stored,
+      count: (stored.count || 0) + 1,
+      _rev: revision,
+    };
+
+    await kv.put(kvKey, JSON.stringify(nextValue), { expirationTtl: ttl });
+    const verify = await kv.get(kvKey, 'json');
+    if (verify?._rev === revision) {
+      return { allowed: true };
+    }
+  }
+
+  return { allowed: false, retryAfter: 1, transient: true };
+}
+
+async function _checkRateLimitKvPath(kv, kvKey, maxRequests, windowSeconds, retryModeEnabled, failClosed) {
+  try {
+    const result = retryModeEnabled
+      ? await _checkRateLimitWithRetry(kv, kvKey, maxRequests, windowSeconds)
+      : await _checkRateLimitLegacy(kv, kvKey, maxRequests, windowSeconds);
+
+    if (result.transient && !failClosed) {
+      return { allowed: true };
+    }
+    return result;
+  } catch {
+    return failClosed
+      ? { allowed: false, retryAfter: Math.max(1, windowSeconds) }
+      : { allowed: true };
+  }
+}
+
 /**
  * KV-backed rate limiter for expensive operations (AI generation).
  * Returns { allowed: boolean, retryAfter?: number }.
@@ -182,30 +378,50 @@ export async function checkRateLimit(env, key, maxRequests, windowSeconds) {
   // Use dedicated KV_CACHE namespace for high-frequency rate-limit counters
   // (falls back to KV_ANALYTICS for backwards compatibility in tests)
   const kv = env.KV_CACHE || env.KV_ANALYTICS;
-  try {
-    const stored = await kv.get(kvKey, 'json');
-    const now = Date.now();
+  const retryModeEnabled = _isEnabled(env.FF_RATE_LIMIT_RMW_RETRY);
+  const failClosed = _isEnabled(env.FF_RATE_LIMIT_FAIL_CLOSED);
+  const shadowOn = _isEnabled(env.FF_DO_RATE_LIMITER_SHADOW);
+  const enforceOn = _isEnabled(env.FF_DO_RATE_LIMITER_ENFORCE);
+  const canaryOn = _isEnabled(env.FF_DO_RATE_LIMITER_CANARY);
+  const { endpoint, shopId } = deriveRateLimiterScope(key);
+  const canaryShops = String(env.FF_DO_RATE_LIMITER_CANARY_SHOPS || '')
+    .split(',')
+    .map((shop) => shop.trim().toLowerCase())
+    .filter(Boolean);
+  const useEnforce = enforceOn || (canaryOn && canaryShops.includes(String(shopId || '').toLowerCase()));
 
-    if (!stored || now - stored.windowStart > windowSeconds * 1000) {
-      await kv.put(kvKey, JSON.stringify({ count: 1, windowStart: now }), {
-        expirationTtl: windowSeconds + 60
-      });
-      return { allowed: true };
+  if (useEnforce) {
+    try {
+      return await callRateLimiterDO(env, endpoint, shopId, maxRequests, windowSeconds);
+    } catch {
+      return failClosed
+        ? { allowed: false, retryAfter: Math.max(1, windowSeconds) }
+        : { allowed: true };
     }
-
-    if (stored.count >= maxRequests) {
-      const retryAfter = Math.ceil((stored.windowStart + windowSeconds * 1000 - now) / 1000);
-      return { allowed: false, retryAfter };
-    }
-
-    stored.count++;
-    await kv.put(kvKey, JSON.stringify(stored), {
-      expirationTtl: windowSeconds + 60
-    });
-    return { allowed: true };
-  } catch {
-    return { allowed: true }; // fail-open
   }
+
+  if (shadowOn) {
+    const [kvResult, doResult] = await Promise.all([
+      _checkRateLimitKvPath(kv, kvKey, maxRequests, windowSeconds, retryModeEnabled, failClosed),
+      callRateLimiterDO(env, endpoint, shopId, maxRequests, windowSeconds)
+        .catch((err) => ({ error: err.message })),
+    ]);
+
+    const doAllowed = typeof doResult?.['allowed'] === 'boolean' ? doResult['allowed'] : null;
+    await logShadowComparison(env, {
+      type: 'rate_limiter_shadow',
+      endpoint,
+      shopId,
+      kv_allowed: kvResult.allowed,
+      do_allowed: doAllowed,
+      match: doAllowed !== null && kvResult.allowed === doAllowed,
+      timestamp: Date.now(),
+    });
+
+    return kvResult;
+  }
+
+  return _checkRateLimitKvPath(kv, kvKey, maxRequests, windowSeconds, retryModeEnabled, failClosed);
 }
 
 // ─── CORS ────────────────────────────────────────────────────────────────────

@@ -676,14 +676,25 @@ async function addCredits(env, email, amount, reason, description) {
 /**
  * Consume AI credits. Returns { allowed, remaining } shape expected by ai-gate.
  */
-async function consumeCredits(env, email, operation) {
+async function consumeCredits(env, email, operation, opts = {}) {
   const cost = CREDIT_COSTS[operation] || 1;
   if (!env.DB) { return { allowed: false, balance: 0, cost, shortfall: cost }; }
 
   try {
     // Ensure user has a balance row
     await d1InitCredits(env.DB, email, 0).catch(e => console.error('[Billing] D1 credit init failed:', e.message));
-    const result = await d1ConsumeCredits(env.DB, email, cost, operation, {});
+    const requestId = typeof opts?.requestId === 'string' && opts.requestId.trim()
+      ? opts.requestId.trim()
+      : null;
+    const idempotencyKey = typeof opts?.idempotencyKey === 'string' && opts.idempotencyKey.trim()
+      ? opts.idempotencyKey.trim()
+      : requestId;
+    const metadata = {
+      ...(requestId ? { requestId } : {}),
+      ...(idempotencyKey ? { idempotencyKey } : {}),
+    };
+
+    const result = await d1ConsumeCredits(env.DB, email, cost, operation, metadata, env);
     if (!result.success) {
       return { allowed: false, balance: result.have || 0, cost, shortfall: result.need ? result.need - (result.have || 0) : cost };
     }

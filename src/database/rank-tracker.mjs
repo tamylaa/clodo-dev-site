@@ -13,14 +13,14 @@ import { QUERIES } from './d1-schema.mjs';
 // ── Module-level constants ─────────────────────────────────────────────────────────
 
 const RANK_TRACKER = Object.freeze({
-  /** Maximum D1 statements per batch (platform limit). */
-  BATCH_SIZE: 100,
+    /** Maximum D1 statements per batch (platform limit). */
+    BATCH_SIZE: 100,
 
-  /** Default history window in days for position sparklines. */
-  DEFAULT_HISTORY_DAYS: 90,
+    /** Default history window in days for position sparklines. */
+    DEFAULT_HISTORY_DAYS: 90,
 
-  /** Default number of top movers to return. */
-  DEFAULT_TOP_MOVERS: 20,
+    /** Default number of top movers to return. */
+    DEFAULT_TOP_MOVERS: 20,
 });
 
 /**

@@ -121,6 +121,25 @@ export const QUERIES = {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `,
 
+  getCreditTransactionById: `
+    SELECT id, user_id, amount, type, reason, metadata, balance_after, status, created_at, updated_at
+    FROM credits
+    WHERE id = ?
+  `,
+
+  setCreditTransactionOutcome: `
+    UPDATE credits
+    SET status = ?, balance_after = ?, updated_at = ?
+    WHERE id = ?
+  `,
+
+  consumeCreditBalanceIfEnough: `
+    UPDATE credit_balance
+    SET balance = balance - ?, updated_at = ?, last_transaction_id = ?
+    WHERE user_id = ? AND balance >= ?
+    RETURNING balance
+  `,
+
   getCreditBalance: `
     SELECT balance FROM credit_balance WHERE user_id = ?
   `,

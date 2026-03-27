@@ -64,7 +64,7 @@ export async function handleAIRequest(request, env, tenant) {
         if (userSettings?.aiApiKey) {
           request._userAiApiKey = userSettings.aiApiKey;
         }
-      } catch {} /* silent: credit status is non-critical for basic AI access */
+      } catch { } /* silent: credit status is non-critical for basic AI access */
 
       // Check 1: active subscription or trial
       if (!subStatus.active) {
@@ -78,9 +78,13 @@ export async function handleAIRequest(request, env, tenant) {
       // Check 2: consume AI credits
       const operation = url.pathname.includes('forecast') ? 'seo_forecast'
         : url.pathname.includes('rewrite') ? 'content_rewrite'
-        : url.pathname.includes('analysis') || url.pathname.includes('analyze') ? 'deep_analysis'
-        : 'ai_chat';
-      const creditResult = await consumeCredits(env, userEmail, operation);
+          : url.pathname.includes('analysis') || url.pathname.includes('analyze') ? 'deep_analysis'
+            : 'ai_chat';
+      const requestId = request.headers.get('x-request-id') || request.headers.get('cf-ray') || `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const creditResult = await consumeCredits(env, userEmail, operation, {
+        requestId,
+        idempotencyKey: `ai:${userEmail}:${operation}:${requestId}`,
+      });
       if (!creditResult.allowed) {
         return withCors(new Response(JSON.stringify({
           ok: false,
@@ -122,7 +126,7 @@ export async function handleAIRequest(request, env, tenant) {
 
   // ── Auth check for POST requests ─────────────────────────────────
   if (method === 'POST') {
-    if (!isServiceCall && !isAuthorizedAPIRequest(request, env)) {
+    if (!isServiceCall && !(await isAuthorizedAPIRequest(request, env))) {
       return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, request);
     }
     // Rate limit AI generation endpoints (5/hour per caller)
@@ -146,7 +150,7 @@ export async function handleAIRequest(request, env, tenant) {
       }, {
         email: sessionUser?.email || undefined,
         node: 'visibility-cockpit',
-      }).catch(() => {}); /* silent: engagement tracking */
+      }).catch(() => { }); /* silent: engagement tracking */
     } catch { /* event emission non-critical */ }
   }
 

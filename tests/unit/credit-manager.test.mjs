@@ -47,6 +47,9 @@ function createMockDB() {
               }
               if (sql.includes('INSERT INTO credits')) {
                 const [id, userId, amount, type, reason, metadata, balanceAfter, status, createdAt, updatedAt] = args;
+                if (data.credits.find((c) => c.id === id)) {
+                  throw new Error('UNIQUE constraint failed: credits.id');
+                }
                 data.credits.push({
                   id,
                   userId,
@@ -64,6 +67,16 @@ function createMockDB() {
               if (sql.includes('UPDATE credit_balance')) {
                 const [balance, updatedAt, txId, userId] = args;
                 data.credit_balance.set(userId, { balance, updatedAt, txId });
+                return { success: true };
+              }
+              if (sql.includes('UPDATE credits') && sql.includes('SET status')) {
+                const [status, balanceAfter, updatedAt, id] = args;
+                const tx = data.credits.find((c) => c.id === id);
+                if (tx) {
+                  tx.status = status;
+                  tx.balanceAfter = balanceAfter;
+                  tx.updatedAt = updatedAt;
+                }
                 return { success: true };
               }
               if (sql.includes('INSERT OR REPLACE INTO subscriptions')) {
@@ -92,10 +105,37 @@ function createMockDB() {
             }),
             first: vi.fn(async () => {
               // Simulate SELECT ... LIMIT 1
+              if (sql.includes('FROM credits') && sql.includes('WHERE id = ?')) {
+                const [id] = args;
+                const tx = data.credits.find((c) => c.id === id);
+                if (!tx) { return null; }
+                return {
+                  id: tx.id,
+                  user_id: tx.userId,
+                  amount: tx.amount,
+                  type: tx.type,
+                  reason: tx.reason,
+                  metadata: tx.metadata,
+                  balance_after: tx.balanceAfter,
+                  status: tx.status,
+                  created_at: tx.createdAt,
+                  updated_at: tx.updatedAt,
+                };
+              }
               if (sql.includes('SELECT balance FROM credit_balance')) {
                 const [userId] = args;
                 const record = data.credit_balance.get(userId);
                 return record || null;
+              }
+              if (sql.includes('SET balance = balance -') && sql.includes('RETURNING balance')) {
+                const [amount, updatedAt, txId, userId, minBalance] = args;
+                const record = data.credit_balance.get(userId);
+                if (!record || record.balance < minBalance) {
+                  return null;
+                }
+                const next = record.balance - amount;
+                data.credit_balance.set(userId, { balance: next, updatedAt, txId });
+                return { balance: next };
               }
               if (sql.includes('SELECT id, plan')) {
                 const [userId] = args;
@@ -225,6 +265,48 @@ describe('D1 Credit Manager', () => {
           status: 'completed',
         })
       );
+    });
+
+    it('should support atomic debit mode via metadata flag', async () => {
+      const result = await consumeCredits(
+        db,
+        'user@test.com',
+        20,
+        'API call',
+        {},
+        { FF_CREDIT_ATOMIC_SQL: 'true' }
+      );
+
+      expect(result.success).toBe(true);
+      expect(result.newBalance).toBe(80);
+      expect(db._data.credits).toHaveLength(1);
+      expect(db._data.credits[0].status).toBe('completed');
+    });
+
+    it('should be idempotent when idempotencyKey is reused', async () => {
+      const first = await consumeCredits(
+        db,
+        'user@test.com',
+        15,
+        'API call',
+        { idempotencyKey: 'req-123' },
+        { FF_CREDIT_ATOMIC_SQL: 'true' }
+      );
+      const second = await consumeCredits(
+        db,
+        'user@test.com',
+        15,
+        'API call',
+        { idempotencyKey: 'req-123' },
+        { FF_CREDIT_ATOMIC_SQL: 'true' }
+      );
+
+      expect(first.success).toBe(true);
+      expect(second.success).toBe(true);
+      expect(second.idempotentReplay).toBe(true);
+      expect(second.newBalance).toBe(first.newBalance);
+      expect(db._data.credit_balance.get('user@test.com').balance).toBe(85);
+      expect(db._data.credits).toHaveLength(1);
     });
   });
 

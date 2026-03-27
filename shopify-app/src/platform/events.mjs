@@ -52,6 +52,7 @@ export async function emitShopifyEvent(env, eventType, payload, identity = {}) {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          ...(env.INTERNAL_SECRET ? { 'X-Internal-Secret': env.INTERNAL_SECRET } : {}),
           [SB_HEADERS.SHOP_PLAN]: identity.planId || '',
           [SB_HEADERS.SHOP_DOMAIN]: identity.shop || '',
           [SB_HEADERS.CF_WORKER]: 'shopify-app',

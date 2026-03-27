@@ -55,87 +55,87 @@ export async function handleApiRequest(request, env, ctx) {
 
 function matchRoute(method, path) {
   if (method === 'GET') {
-    if (path === '/dashboard')    return withBilling(getDashboard);
+    if (path === '/dashboard') return withBilling(getDashboard);
     if (path === '/improvements') return requireFeature('improvementRecords', getImprovements);
-    if (path === '/products')     return getProducts;
-    if (path === '/patterns')     return requireFeature('patternDetection', getPatterns);
+    if (path === '/products') return getProducts;
+    if (path === '/patterns') return requireFeature('patternDetection', getPatterns);
     if (path === '/broken-links') return requireFeature('brokenLinkDetection', getBrokenLinks);
-    if (path === '/settings')     return getSettings;
-    if (path === '/changes')      return getChanges;
-    if (path === '/status')       return getStatus;
-    if (path === '/billing')      return getBilling;
+    if (path === '/settings') return getSettings;
+    if (path === '/changes') return getChanges;
+    if (path === '/status') return getStatus;
+    if (path === '/billing') return getBilling;
     if (path === '/billing/plans') return getBillingPlans;
-    if (path === '/onboarding')   return getOnboarding;
+    if (path === '/onboarding') return getOnboarding;
     // OAuth routes for GSC/Gmail integration
     if (path === '/oauth/status') return handleOAuthStatus;
-    if (path === '/connect-gsc')  return getConnectGsc;
-    if (path === '/templates')    return requireFeature('predictiveTemplates', getTemplates);
-    if (path === '/checklist')    return requireFeature('predictiveTemplates', getChecklist);
+    if (path === '/connect-gsc') return getConnectGsc;
+    if (path === '/templates') return requireFeature('predictiveTemplates', getTemplates);
+    if (path === '/checklist') return requireFeature('predictiveTemplates', getChecklist);
     // Tier 1 & 2: New capability routes
-    if (path === '/content-rewrites')  return requireFeature('contentRewrites', getContentRewrites);
-    if (path === '/impact')            return requireFeature('impactMeasurement', getImpact);
+    if (path === '/content-rewrites') return requireFeature('contentRewrites', getContentRewrites);
+    if (path === '/impact') return requireFeature('impactMeasurement', getImpact);
     // Cached results from previous runs
-    if (path === '/content-audit')     return requireFeature('contentAudit', getCachedContentAudit);
-    if (path === '/pagespeed')         return getCachedPageSpeed;
+    if (path === '/content-audit') return requireFeature('contentAudit', getCachedContentAudit);
+    if (path === '/pagespeed') return getCachedPageSpeed;
     if (path === '/pagespeed/history') return getPageSpeedHistory;
     // AI engine pre-flight check
-    if (path === '/ai/status')         return getAiStatus;
+    if (path === '/ai/status') return getAiStatus;
 
     // ── New Phase 1-3 routes ─────────────────────────
-    if (path === '/insight-card')       return requireFeature('insightCards', getInsightCard);
-    if (path === '/ai-visibility')     return requireFeature('aiVisibilityReport', getAIVisibility);
-    if (path === '/shares')            return requireFeature('shareLinks', getShares);
-    if (path === '/flow/triggers')     return requireFeature('flowConnector', getFlowTriggers);
-    if (path === '/alerts')            return getAlerts;
+    if (path === '/insight-card') return requireFeature('insightCards', getInsightCard);
+    if (path === '/ai-visibility') return requireFeature('aiVisibilityReport', getAIVisibility);
+    if (path === '/shares') return requireFeature('shareLinks', getShares);
+    if (path === '/flow/triggers') return requireFeature('flowConnector', getFlowTriggers);
+    if (path === '/alerts') return getAlerts;
     if (path === '/metafields/history') return requireFeature('metafieldWrites', getMetafieldHistory);
-    if (path === '/launch-reports')    return getLaunchReports;
-    if (path === '/case-study')        return getCaseStudy;
-    if (path === '/agency/dashboard')  return requireFeature('mcpServer', getAgencyDashboard);
-    if (path === '/linkedin')          return getLinkedInContent;
-    if (path === '/linkedin/history')  return getLinkedInHistory;
+    if (path === '/launch-reports') return getLaunchReports;
+    if (path === '/case-study') return getCaseStudy;
+    if (path === '/agency/dashboard') return requireFeature('mcpServer', getAgencyDashboard);
+    if (path === '/linkedin') return getLinkedInContent;
+    if (path === '/linkedin/history') return getLinkedInHistory;
     if (path === '/improvement-summary') return getImprovementSummary;
   }
   if (method === 'POST') {
-    if (path === '/settings')               return postSettings;
-    if (path === '/extract')                return triggerExtraction;
-    if (path === '/billing/subscribe')      return postBillingSubscribe;
-    if (path === '/billing/cancel')         return postBillingCancel;
-    if (path === '/onboarding/advance')     return postOnboardingAdvance;
-    if (path === '/onboarding/skip')        return postOnboardingSkip;
-    if (path === '/onboarding/reset')       return postOnboardingReset;
+    if (path === '/settings') return postSettings;
+    if (path === '/extract') return triggerExtraction;
+    if (path === '/billing/subscribe') return postBillingSubscribe;
+    if (path === '/billing/cancel') return postBillingCancel;
+    if (path === '/onboarding/advance') return postOnboardingAdvance;
+    if (path === '/onboarding/skip') return postOnboardingSkip;
+    if (path === '/onboarding/reset') return postOnboardingReset;
     // OAuth routes for GSC/Gmail integration
-    if (path === '/oauth/initiate')         return handleOAuthInitiate;
-    if (path === '/oauth/disconnect')       return handleOAuthDisconnect;
-    if (path === '/oauth/callback')         return handleOAuthCallback;
-    if (path === '/connect-gsc')            return postConnectGsc;
-    if (path === '/checklist/evaluate')     return requireFeature('predictiveTemplates', postChecklistEvaluate);
+    if (path === '/oauth/initiate') return handleOAuthInitiate;
+    if (path === '/oauth/disconnect') return handleOAuthDisconnect;
+    if (path === '/oauth/callback') return handleOAuthCallback;
+    if (path === '/connect-gsc') return postConnectGsc;
+    if (path === '/checklist/evaluate') return requireFeature('predictiveTemplates', postChecklistEvaluate);
     // Tier 1: Content Audit — deep crawl product/page HTML
-    if (path === '/content-audit')          return requireFeature('contentAudit', postContentAudit);
+    if (path === '/content-audit') return requireFeature('contentAudit', postContentAudit);
     // Tier 1: Conversational AI
-    if (path === '/ai-chat')               return requireFeature('aiChat', postAiChat);
+    if (path === '/ai-chat') return requireFeature('aiChat', postAiChat);
     // Tier 1: PageSpeed / Core Web Vitals
-    if (path === '/pagespeed')             return postPageSpeed;
+    if (path === '/pagespeed') return postPageSpeed;
     // Tier 2: Content Rewrites
     if (path === '/content-rewrites/generate') return requireFeature('contentRewrites', postGenerateRewrites);
-    if (path === '/content-rewrites/approve')  return requireFeature('contentRewrites', postApproveRewrite);
-    if (path === '/content-rewrites/reject')   return requireFeature('contentRewrites', postRejectRewrite);
+    if (path === '/content-rewrites/approve') return requireFeature('contentRewrites', postApproveRewrite);
+    if (path === '/content-rewrites/reject') return requireFeature('contentRewrites', postRejectRewrite);
     // Tier 2: AI Schema Generation
-    if (path === '/schema-generate')        return requireFeature('schemaGeneration', postSchemaGenerate);
+    if (path === '/schema-generate') return requireFeature('schemaGeneration', postSchemaGenerate);
     // Tier 2: Recommendation Lifecycle
     if (path.match(/^\/recommendations\/[^/]+\/(start|complete|dismiss)$/)) {
       return requireFeature('recommendationLifecycle', postRecommendationAction);
     }
 
     // ── New Phase 1-3 POST routes ───────────────────
-    if (path === '/share')                 return requireFeature('shareLinks', postCreateShare);
-    if (path === '/flow/action')           return requireFeature('flowConnector', postFlowAction);
-    if (path === '/metafields/write')      return requireFeature('metafieldWrites', postMetafieldWrite);
+    if (path === '/share') return requireFeature('shareLinks', postCreateShare);
+    if (path === '/flow/action') return requireFeature('flowConnector', postFlowAction);
+    if (path === '/metafields/write') return requireFeature('metafieldWrites', postMetafieldWrite);
     if (path === '/metafields/bulk-write') return requireFeature('metafieldWrites', postBulkMetafieldWrite);
     if (path === '/metafields/auto-generate') return requireFeature('metafieldWrites', postAutoGenerateMeta);
-    if (path === '/mcp')                   return requireFeature('mcpServer', postMcp);
-    if (path === '/agency/register')       return requireFeature('mcpServer', postAgencyRegister);
-    if (path === '/agency/add-store')      return requireFeature('mcpServer', postAgencyAddStore);
-    if (path === '/agency/remove-store')   return requireFeature('mcpServer', postAgencyRemoveStore);
+    if (path === '/mcp') return requireFeature('mcpServer', postMcp);
+    if (path === '/agency/register') return requireFeature('mcpServer', postAgencyRegister);
+    if (path === '/agency/add-store') return requireFeature('mcpServer', postAgencyAddStore);
+    if (path === '/agency/remove-store') return requireFeature('mcpServer', postAgencyRemoveStore);
   }
   return null;
 }
@@ -160,11 +160,11 @@ async function getDashboard(request, env, ctx, auth) {
     env.KV_SHOP_DATA.get(shopKey(shop, 'extraction-status')),
   ]);
 
-  const analytics    = safeJson(analyticsRaw);
-  const shopifyData  = safeJson(shopifyRaw);
+  const analytics = safeJson(analyticsRaw);
+  const shopifyData = safeJson(shopifyRaw);
   const improvements = safeJson(improvementsRaw, []);
-  const patterns     = safeJson(patternsRaw, []);
-  const extraction   = safeJson(extractionRaw, { status: 'idle' });
+  const patterns = safeJson(patternsRaw, []);
+  const extraction = safeJson(extractionRaw, { status: 'idle' });
 
   // Compute health score
   const healthScore = computeHealthScore(shopifyData, analytics);
@@ -507,6 +507,7 @@ async function refreshShopData(shop, session, env) {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
+              ...(env.INTERNAL_SECRET ? { 'X-Internal-Secret': env.INTERNAL_SECRET } : {}),
               [SB_HEADERS.SHOP_PLAN]: billing.planId,
               [SB_HEADERS.SHOP_DOMAIN]: shop,
             },
@@ -550,7 +551,7 @@ async function refreshShopData(shop, session, env) {
           const { emitShopifyEvent, SHOPIFY_EVENTS } = await import('../platform/events.mjs');
           emitShopifyEvent(env, SHOPIFY_EVENTS.PATTERN_DETECTED, {
             domain: shop, patternCount: patterns.length,
-          }, { shop, planId: billing.planId }).catch(() => {}); /* silent: platform event bus */
+          }, { shop, planId: billing.planId }).catch(() => { }); /* silent: platform event bus */
         }
       } catch (patErr) {
         console.warn(`[api] Pattern detection skipped for ${shop}:`, patErr.message);
@@ -571,7 +572,7 @@ async function refreshShopData(shop, session, env) {
           const { emitShopifyEvent, SHOPIFY_EVENTS } = await import('../platform/events.mjs');
           emitShopifyEvent(env, SHOPIFY_EVENTS.BROKEN_LINK_FOUND, {
             domain: shop, brokenCount: brokenLinks.length,
-          }, { shop, planId: billing.planId }).catch(() => {}); /* silent: platform event bus */
+          }, { shop, planId: billing.planId }).catch(() => { }); /* silent: platform event bus */
         }
       } catch (blErr) {
         console.warn(`[api] Broken link detection skipped for ${shop}:`, blErr.message);
@@ -600,12 +601,12 @@ async function refreshShopData(shop, session, env) {
         totalPages: result.stats.totalPages,
         healthScore: result.healthScore || null,
         gscConnected: result.stats.gscConnected || false,
-      }, { shop, planId: billing.planId }).catch(() => {}); /* silent: platform event bus */
+      }, { shop, planId: billing.planId }).catch(() => { }); /* silent: platform event bus */
 
       if (!prevData) {
         await env.KV_SHOP_DATA.put(shopKey(shop, 'first-analysis-done'), '1', { expirationTtl: 365 * 86400 });
       }
-    } catch {} // non-blocking
+    } catch { } // non-blocking
   } catch (err) {
     console.error(`[api] Data refresh failed for ${shop}:`, err.message);
     await env.KV_SHOP_DATA.put(
@@ -995,6 +996,7 @@ async function analyticsRequest(env, path, options = {}) {
   }
   const { method = 'POST', body, headers = {}, planId, shop } = options;
   const planHeaders = {};
+  if (env.INTERNAL_SECRET) planHeaders['X-Internal-Secret'] = env.INTERNAL_SECRET;
   if (planId) planHeaders[SB_HEADERS.SHOP_PLAN] = planId;
   if (shop) planHeaders[SB_HEADERS.SHOP_DOMAIN] = shop;
   const reqInit = {
@@ -1106,10 +1108,10 @@ async function postContentAudit(request, env, ctx, auth) {
   // Plan-based audit limits
   const maxProducts = billing?.planId === 'pro' ? CONTENT_AUDIT.PRO_PRODUCTS
     : billing?.planId === 'growth' ? CONTENT_AUDIT.GROWTH_PRODUCTS
-    : CONTENT_AUDIT.STARTER_PRODUCTS;
+      : CONTENT_AUDIT.STARTER_PRODUCTS;
   const maxPages = billing?.planId === 'pro' ? CONTENT_AUDIT.PRO_PAGES
     : billing?.planId === 'growth' ? CONTENT_AUDIT.GROWTH_PAGES
-    : CONTENT_AUDIT.STARTER_PAGES;
+      : CONTENT_AUDIT.STARTER_PAGES;
 
   const urls = [];
   const baseUrl = `https://${shop}`;
@@ -1148,7 +1150,7 @@ async function postContentAudit(request, env, ctx, auth) {
       ctx.waitUntil(emitShopifyEvent(env, SHOPIFY_EVENTS.CONTENT_AUDIT_RUN, {
         domain: shop, pagesAudited: result.pages?.length || 0,
       }, { shop, planId: billing?.planId }));
-    } catch {} // non-blocking
+    } catch { } // non-blocking
 
     return jsonResponse(result);
   } catch (err) {
@@ -1234,8 +1236,8 @@ async function postAiChat(request, env, ctx, auth) {
       emitShopifyEvent(env, SHOPIFY_EVENTS.AI_CHAT_USED, {
         messageLength: body.message?.length || 0,
         hasHistory: (body.history || []).length > 0,
-      }, { shop, planId: auth.billing?.planId }).catch(() => {}); /* silent: platform event bus */
-    } catch {} // non-blocking
+      }, { shop, planId: auth.billing?.planId }).catch(() => { }); /* silent: platform event bus */
+    } catch { } // non-blocking
   }
 }
 
@@ -1636,6 +1638,7 @@ async function getTemplates(request, env, ctx, auth) {
         new Request('https://internal/api/analytics/templates', {
           headers: {
             'Content-Type': 'application/json',
+            ...(env.INTERNAL_SECRET ? { 'X-Internal-Secret': env.INTERNAL_SECRET } : {}),
             [SB_HEADERS.SHOP_DOMAIN]: auth.shop,
           },
         })
@@ -2064,7 +2067,7 @@ async function postFlowAction(request, env, ctx, auth) {
     ctx.waitUntil(emitShopifyEvent(env, SHOPIFY_EVENTS.FLOW_TRIGGERED, {
       domain: auth.shop, actionType: body?.action_handle || body?.action || 'unknown',
     }, { shop: auth.shop, planId: auth.billing?.planId }));
-  } catch {} // non-blocking
+  } catch { } // non-blocking
 
   return response;
 }

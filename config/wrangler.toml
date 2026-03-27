@@ -53,11 +53,32 @@ preview_bucket_name = "visibility-analytics-data-preview"
 binding = "DB"
 database_name = "visibility-analytics-db"
 database_id = "c9961325-7a22-4aaf-80cc-a9c7522f6934"  # Replace after creating
+migrations_dir = "../migrations"
+
+[[durable_objects.bindings]]
+name = "RATE_LIMITER"
+class_name = "RateLimiterDO"
+
+[[durable_objects.bindings]]
+name = "CREDIT_LEDGER"
+class_name = "CreditLedgerDO"
+
+[[durable_objects.bindings]]
+name = "SHARE_STATE"
+class_name = "ShareStateDO"
+
+[[migrations]]
+tag = "v1-durable-objects"
+new_sqlite_classes = ["RateLimiterDO", "CreditLedgerDO", "ShareStateDO"]
 
 # Scheduled handlers — three-tier cron strategy
 # Hourly: check each tenant's preferred daily schedule (timezone-aware)
 # Weekly:  3 AM UTC Sunday — lifecycle rollups + re-validation
 # Monthly: 4 AM UTC 1st of month — deep cleanup + archive
+# NOTE: Daily credit reconciliation ("0 3 * * *") removed to stay within
+#       Free-plan 5-cron limit. The handler in scheduled-handler.mjs is
+#       retained and can be triggered manually via POST /admin/reconcile
+#       or re-added here when the account moves to a paid plan.
 [triggers]
 crons = ["0 * * * *", "0 3 * * 7", "0 4 1 * *"]
 
@@ -90,6 +111,14 @@ SITE_URL = "sc-domain:clodo.dev"
 # URL: set to your deployed ai-engine worker URL
 AI_ENGINE_URL = "https://ai-engine.wetechfounders.workers.dev"
 APP_URL = "https://visibility.clodo.dev"
+FF_CREDIT_RECONCILE_ENFORCE = "false"
+CREDIT_RECONCILE_THRESHOLD = "0"
+FF_DO_RATE_LIMITER_SHADOW = "false"
+FF_DO_RATE_LIMITER_ENFORCE = "false"
+FF_DO_CREDIT_LEDGER_SHADOW = "false"
+FF_DO_CREDIT_LEDGER_ENFORCE = "false"
+FF_DO_SHARE_STATE_SHADOW = "false"
+FF_DO_SHARE_STATE_ENFORCE = "false"
 
 # ── Required Secrets (set via `wrangler secret put <NAME>`) ──────────────
 # ADMIN_TOKEN              — Bearer token for admin API endpoints (REQUIRED)
@@ -131,13 +160,61 @@ routes = [
 # Production environment (configure routes for your domain)
 [env.production]
 name = "visibility-analytics-prod"
+
+[[env.production.durable_objects.bindings]]
+name = "RATE_LIMITER"
+class_name = "RateLimiterDO"
+
+[[env.production.durable_objects.bindings]]
+name = "CREDIT_LEDGER"
+class_name = "CreditLedgerDO"
+
+[[env.production.durable_objects.bindings]]
+name = "SHARE_STATE"
+class_name = "ShareStateDO"
+
 [env.production.vars]
 CACHE_TTL_SECONDS = "7200"
 DEBUG = "false"
+FF_CREDIT_ATOMIC_SQL = "false"
+FF_STRICT_INTERNAL_AUTH = "false"
+FF_AUTH_NO_ORIGIN_FALLBACK = "false"
+FF_AGENT_KEY_ROTATION_ENDPOINTS = "true"
+FF_AGENT_KEYS_D1_READ = "true"
+FF_DO_RATE_LIMITER_SHADOW = "false"
+FF_DO_RATE_LIMITER_ENFORCE = "false"
+FF_DO_CREDIT_LEDGER_SHADOW = "false"
+FF_DO_CREDIT_LEDGER_ENFORCE = "false"
+FF_DO_SHARE_STATE_SHADOW = "false"
+FF_DO_SHARE_STATE_ENFORCE = "false"
 
 # Development environment  
 [env.development]
 name = "visibility-analytics-dev"
+
+[[env.development.durable_objects.bindings]]
+name = "RATE_LIMITER_DEV"
+class_name = "RateLimiterDO"
+
+[[env.development.durable_objects.bindings]]
+name = "CREDIT_LEDGER_DEV"
+class_name = "CreditLedgerDO"
+
+[[env.development.durable_objects.bindings]]
+name = "SHARE_STATE_DEV"
+class_name = "ShareStateDO"
+
 [env.development.vars]
 DEBUG = "true"
 VERBOSE = "true"
+FF_CREDIT_ATOMIC_SQL = "false"
+FF_STRICT_INTERNAL_AUTH = "false"
+FF_AUTH_NO_ORIGIN_FALLBACK = "false"
+FF_AGENT_KEY_ROTATION_ENDPOINTS = "true"
+FF_AGENT_KEYS_D1_READ = "true"
+FF_DO_RATE_LIMITER_SHADOW = "false"
+FF_DO_RATE_LIMITER_ENFORCE = "false"
+FF_DO_CREDIT_LEDGER_SHADOW = "false"
+FF_DO_CREDIT_LEDGER_ENFORCE = "false"
+FF_DO_SHARE_STATE_SHADOW = "false"
+FF_DO_SHARE_STATE_ENFORCE = "false"

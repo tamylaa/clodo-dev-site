@@ -85,3 +85,22 @@ credentials*.json
 # Cloudflare Workers
 *.wasm
 *.wat
+
+# Runtime artifact outputs & track buffers (today's T1/T2/T5 batch)
+T1-01_OUTPUT
+T1-02_OUTPUT
+T1-03_OUTPUT
+T2-01_OUTPUT
+T2-02_OUTPUT
+T2-03_OUTPUT
+T2-04_OUTPUT
+T5-01_OUTPUT
+T5-02_OUTPUT
+TRACK1_CONTEXT
+TRACK2_CONTEXT
+_kv_mutations.txt
+_kv_mutations_runtime.txt
+_kv_rmw_candidates.txt
+_kv_rmw_runtime.txt
+_kv_usage_full.txt
+contextual

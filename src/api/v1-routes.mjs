@@ -13,7 +13,7 @@
  */
 
 import { Hono } from 'hono';
-import { agentAuthMiddleware } from './agent-auth.mjs';
+import { agentAuthMiddleware, generateAgentKey, resolveAgentKey } from './agent-auth.mjs';
 import { handleOpenAPISpec } from './openapi-spec.mjs';
 import {
   apiOk, apiError, apiNotFound, apiBadRequest, apiPaginated,
@@ -26,6 +26,82 @@ const loadAPIRoutes = () => import('../workers/api-routes.mjs');
 const loadAIGate = () => import('../workers/ai-gate.mjs');
 const loadHealth = () => import('../workers/health-routes.mjs');
 const loadSLI = () => import('../observability/sli-slo.mjs');
+
+const API_KEY_PREFIX = 'apikey:';
+
+function _isEnabled(value) {
+  return value === true || value === 'true' || value === '1';
+}
+
+function _isKvFallbackEnabled(value) {
+  return value !== false && value !== 'false' && value !== '0';
+}
+
+function _extractBearerToken(request) {
+  const auth = request.headers.get('Authorization') || '';
+  if (!auth.startsWith('Bearer ')) {
+    return null;
+  }
+  const token = auth.slice(7).trim();
+  return token || null;
+}
+
+function _toIso(epochSeconds) {
+  return new Date(Number(epochSeconds) * 1000).toISOString();
+}
+
+function _timingSafeEqual(a, b) {
+  const enc = new TextEncoder();
+  const aBytes = enc.encode(String(a || ''));
+  const bBytes = enc.encode(String(b || ''));
+  let mismatch = aBytes.length ^ bBytes.length;
+  const maxLen = Math.max(aBytes.length, bBytes.length);
+  for (let i = 0; i < maxLen; i++) {
+    mismatch |= (aBytes[i] ?? 0) ^ (bBytes[i] ?? 0);
+  }
+  return mismatch === 0;
+}
+
+async function _hashToken(token) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(token || '')));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function _revokeLegacyKvKey(env, userEmail, keyHash) {
+  const kv = env?.KV_ANALYTICS;
+  if (!kv || !userEmail || !keyHash || !_isKvFallbackEnabled(env?.FF_AGENT_KEYS_KV_FALLBACK)) {
+    return;
+  }
+
+  let cursor = undefined;
+  let matchedToken = null;
+
+  do {
+    const listed = await kv.list({ prefix: API_KEY_PREFIX, limit: 1000, cursor });
+    for (const key of listed.keys || []) {
+      const name = key?.name || '';
+      if (!name.startsWith(API_KEY_PREFIX)) {
+        continue;
+      }
+      const token = name.slice(API_KEY_PREFIX.length);
+      const tokenHash = await _hashToken(token);
+      if (_timingSafeEqual(tokenHash, keyHash)) {
+        matchedToken = token;
+        await kv.delete(name);
+      }
+    }
+    cursor = listed?.list_complete ? undefined : listed?.cursor;
+  } while (cursor);
+
+  if (matchedToken) {
+    const { hashKVKey } = await import('../shared/pii-safe.mjs');
+    const userKey = await hashKVKey('user:apikey', userEmail);
+    const current = await kv.get(userKey);
+    if (current === matchedToken) {
+      await kv.delete(userKey);
+    }
+  }
+}
 
 // ── Date range query param helper ───────────────────────────────────────
 
@@ -96,6 +172,134 @@ v1.get('/billing/tiers', async (c) => {
 // All routes below require Bearer token or session cookie
 
 v1.use('/*', agentAuthMiddleware());
+
+// ── Agent Key Rotation/Revoke ───────────────────────────────────────────
+
+v1.post('/auth/keys/rotate', async (c) => {
+  if (!_isEnabled(c.env.FF_AGENT_KEY_ROTATION_ENDPOINTS)) {
+    return apiNotFound('Unknown v1 endpoint', c.req.raw);
+  }
+
+  if (c.get('authMethod') !== 'api_key') {
+    return apiError('Bearer API key required', 401, c.req.raw, { code: 'UNAUTHORIZED' });
+  }
+
+  const token = _extractBearerToken(c.req.raw);
+  if (!token) {
+    return apiError('Bearer API key required', 401, c.req.raw, { code: 'UNAUTHORIZED' });
+  }
+
+  const currentKey = await resolveAgentKey(token, c.env);
+  if (!currentKey.valid || !currentKey.keyId) {
+    return apiError('Bearer API key required', 401, c.req.raw, { code: 'UNAUTHORIZED' });
+  }
+
+  let body = {};
+  try {
+    if ((c.req.raw.headers.get('Content-Length') || '0') !== '0') {
+      body = await c.req.raw.json();
+    }
+  } catch {
+    return apiBadRequest('Invalid JSON body', c.req.raw);
+  }
+
+  const label = typeof body?.label === 'string' ? body.label.trim().slice(0, 120) : null;
+  const ttlDaysRaw = body?.ttlDays;
+  if (ttlDaysRaw != null) {
+    const ttlDaysNum = Number(ttlDaysRaw);
+    if (!Number.isFinite(ttlDaysNum) || ttlDaysNum <= 0 || ttlDaysNum > 365) {
+      return apiBadRequest('ttlDays must be a number between 1 and 365', c.req.raw);
+    }
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const newKey = await generateAgentKey(c.get('agentEmail'), c.env, {
+    ttlDays: ttlDaysRaw,
+    metadata: label ? { label } : undefined,
+  });
+
+  // Ensure the caller's current key is immediately revoked and linked to the new key id.
+  if (c.env?.DB) {
+    await c.env.DB
+      .prepare('UPDATE agent_api_keys SET revoked_at = ?, rotated_from = ? WHERE id = ?')
+      .bind(now, newKey.keyId, currentKey.keyId)
+      .run();
+  }
+
+  // Key is returned exactly once and is never persisted in plaintext after this response.
+  return c.json({
+    key: newKey.key,
+    keyId: newKey.keyId,
+    expiresAt: _toIso(newKey.expiresAt),
+    rotatedFrom: currentKey.keyId,
+  }, 200);
+});
+
+v1.post('/auth/keys/revoke', async (c) => {
+  if (!_isEnabled(c.env.FF_AGENT_KEY_ROTATION_ENDPOINTS)) {
+    return apiNotFound('Unknown v1 endpoint', c.req.raw);
+  }
+
+  const authMethod = c.get('authMethod');
+  const isAdmin = authMethod === 'admin_token';
+  const isApiKeyCaller = authMethod === 'api_key';
+  if (!isAdmin && !isApiKeyCaller) {
+    return apiError('Bearer API key or admin token required', 401, c.req.raw, { code: 'UNAUTHORIZED' });
+  }
+
+  let body;
+  try {
+    body = await c.req.raw.json();
+  } catch {
+    return apiBadRequest('Invalid JSON body', c.req.raw);
+  }
+
+  const requestedKeyId = typeof body?.keyId === 'string' ? body.keyId.trim() : '';
+  if (!requestedKeyId) {
+    return apiBadRequest('keyId is required', c.req.raw);
+  }
+
+  let keyRow = null;
+  if (c.env?.DB) {
+    keyRow = await c.env.DB
+      .prepare('SELECT id, user_email, key_hash, revoked_at FROM agent_api_keys WHERE id = ? LIMIT 1')
+      .bind(requestedKeyId)
+      .first();
+  }
+
+  // Timing-safe key-id comparison to avoid existence-oracle behavior via lookup checks.
+  const matched = keyRow && _timingSafeEqual(String(keyRow.id || ''), requestedKeyId);
+
+  if (!isAdmin) {
+    const ownsKey = matched && _timingSafeEqual(String(keyRow.user_email || ''), String(c.get('agentEmail') || ''));
+    if (!ownsKey) {
+      // Same response for non-existent and non-owned key ids.
+      return apiError('Forbidden', 403, c.req.raw, { code: 'FORBIDDEN' });
+    }
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  let revokedAt = now;
+
+  if (matched) {
+    revokedAt = Number(keyRow.revoked_at) || now;
+    if (!keyRow.revoked_at) {
+      await c.env.DB
+        .prepare('UPDATE agent_api_keys SET revoked_at = ? WHERE id = ?')
+        .bind(now, requestedKeyId)
+        .run();
+      revokedAt = now;
+    }
+
+    await _revokeLegacyKvKey(c.env, keyRow.user_email, keyRow.key_hash);
+  }
+
+  return c.json({
+    revoked: true,
+    keyId: requestedKeyId,
+    revokedAt: _toIso(revokedAt),
+  }, 200);
+});
 
 // ── Events (internal cross-service calls) ───────────────────────────────
 

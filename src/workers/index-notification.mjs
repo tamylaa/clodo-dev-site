@@ -88,6 +88,19 @@ import { scheduled } from './scheduled-handler.mjs';
 export { scheduled };
 export { handleHealthCheck, handleManualTrigger };
 
+// T5-03: RateLimiterDO is now implemented and exported from the durable module.
+export { RateLimiterDO } from '../durables/rate-limiter-do.mjs';
+
+// T5-04: CreditLedgerDO is now implemented and exported from the durable module.
+export { CreditLedgerDO } from '../durables/credit-ledger-do.mjs';
+
+// T5-05: Temporary placeholder exports remain for upcoming tickets.
+export class ShareStateDO { }
+
+// T5-05: Remaining Durable Object exports stay commented until their
+// implementation tickets land.
+// export { ShareStateDO } from '../durables/share-state-do.mjs';
+
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Hono App
@@ -261,7 +274,7 @@ app.get('/dashboard', async (c) => {
 
 // Dashboard action routes (GET & POST) — requires admin or same-origin
 app.all('/dashboard/*', async (c) => {
-  if (!isServiceBindingOrAdmin(c.req.raw, c.env) && !isAuthorizedAPIRequest(c.req.raw, c.env)) {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env) && !(await isAuthorizedAPIRequest(c.req.raw, c.env))) {
     return jsonError('Unauthorized — admin access required', 403, c.req.raw);
   }
   return withCors(await handleDashboardActions(c.req.raw, c.env, c.executionCtx), c.req.raw);
@@ -590,31 +603,31 @@ app.all('/api/analytics/templates', async (c) => {
   return withCors(await handleAnalyticsAPI(c.req.raw, c.env, c.get('tenant')), c.req.raw);
 });
 app.all('/api/analytics/*', async (c) => {
-  if (!isAuthorizedAPIRequest(c.req.raw, c.env)) {
+  if (!(await isAuthorizedAPIRequest(c.req.raw, c.env))) {
     return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, c.req.raw);
   }
   return withCors(await handleAnalyticsAPI(c.req.raw, c.env, c.get('tenant')), c.req.raw);
 });
 app.all('/api/analytics-consolidated', async (c) => {
-  if (!isAuthorizedAPIRequest(c.req.raw, c.env)) {
+  if (!(await isAuthorizedAPIRequest(c.req.raw, c.env))) {
     return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, c.req.raw);
   }
   return withCors(await handleAnalyticsAPI(c.req.raw, c.env, c.get('tenant')), c.req.raw);
 });
 app.all('/api/recommendations', async (c) => {
-  if (!isAuthorizedAPIRequest(c.req.raw, c.env)) {
+  if (!(await isAuthorizedAPIRequest(c.req.raw, c.env))) {
     return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, c.req.raw);
   }
   return withCors(await handleAnalyticsAPI(c.req.raw, c.env, c.get('tenant')), c.req.raw);
 });
 app.all('/api/metrics', async (c) => {
-  if (!isAuthorizedAPIRequest(c.req.raw, c.env)) {
+  if (!(await isAuthorizedAPIRequest(c.req.raw, c.env))) {
     return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, c.req.raw);
   }
   return withCors(await handleAnalyticsAPI(c.req.raw, c.env, c.get('tenant')), c.req.raw);
 });
 app.all('/api/insights', async (c) => {
-  if (!isAuthorizedAPIRequest(c.req.raw, c.env)) {
+  if (!(await isAuthorizedAPIRequest(c.req.raw, c.env))) {
     return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, c.req.raw);
   }
   return withCors(await handleAnalyticsAPI(c.req.raw, c.env, c.get('tenant')), c.req.raw);
@@ -627,7 +640,7 @@ app.all('/api/ai/*', async (c) => {
 
 // Action tracking routes — auth required
 app.all('/api/actions/*', async (c) => {
-  if (!isServiceBindingOrAdmin(c.req.raw, c.env) && !isAuthorizedAPIRequest(c.req.raw, c.env)) {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env) && !(await isAuthorizedAPIRequest(c.req.raw, c.env))) {
     return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, c.req.raw);
   }
   return withCors(await handleActionRoutes(c.req.raw, c.env, c.get('tenant')), c.req.raw);
@@ -635,7 +648,7 @@ app.all('/api/actions/*', async (c) => {
 
 // Feedback routes — auth required
 app.all('/api/feedback/*', async (c) => {
-  if (!isAuthorizedAPIRequest(c.req.raw, c.env)) {
+  if (!(await isAuthorizedAPIRequest(c.req.raw, c.env))) {
     return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, c.req.raw);
   }
   return withCors(await handleFeedbackRoutes(c.req.raw, c.env, c.get('tenant')), c.req.raw);
@@ -764,7 +777,11 @@ app.post('/platform/dlq/replay', async (c) => {
       const resp = await c.env.MARKETING.fetch(
         new Request('https://internal/events', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'cf-worker': 'visibility-analytics' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(c.env.INTERNAL_SECRET ? { 'X-Internal-Secret': c.env.INTERNAL_SECRET } : {}),
+            'cf-worker': 'visibility-analytics',
+          },
           body: raw,
         })
       );

@@ -201,6 +201,55 @@ export const OPENAPI_SPEC = {
         },
       },
 
+      // ── API Key Auth ─────────────────────────────────────────────
+      RotateKeyRequest: {
+        type: 'object',
+        properties: {
+          label: {
+            type: 'string',
+            description: 'Optional display label for the rotated key (stored as metadata).',
+          },
+          ttlDays: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 365,
+            description: 'Optional key lifetime in days. Defaults to 90.',
+          },
+        },
+      },
+
+      RotateKeyResponse: {
+        type: 'object',
+        properties: {
+          key: {
+            type: 'string',
+            description: 'Raw API key, returned only once at rotation time.',
+          },
+          keyId: { type: 'string' },
+          expiresAt: { type: 'string', format: 'date-time' },
+          rotatedFrom: { type: 'string', description: 'Previous key id that was revoked during rotation.' },
+        },
+        required: ['key', 'keyId', 'expiresAt', 'rotatedFrom'],
+      },
+
+      RevokeKeyRequest: {
+        type: 'object',
+        properties: {
+          keyId: { type: 'string', description: 'Identifier of the key to revoke.' },
+        },
+        required: ['keyId'],
+      },
+
+      RevokeKeyResponse: {
+        type: 'object',
+        properties: {
+          revoked: { type: 'boolean' },
+          keyId: { type: 'string' },
+          revokedAt: { type: 'string', format: 'date-time' },
+        },
+        required: ['revoked', 'keyId', 'revokedAt'],
+      },
+
       // ── Actions ───────────────────────────────────────────────────
       ActionEvent: {
         type: 'object',
@@ -461,6 +510,68 @@ export const OPENAPI_SPEC = {
         operationId: 'v1GetTierInfo',
         responses: {
           200: { description: 'Tier info in envelope', content: { 'application/json': { schema: { $ref: '#/components/schemas/TierInfo' } } } },
+        },
+      },
+    },
+
+    // ── V1 API Key Auth ────────────────────────────────────────────
+    '/api/v1/auth/keys/rotate': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Rotate current API key',
+        description: 'Requires a valid current Bearer API key. The new key is returned once in the top-level `key` field and is never retrievable again. If lost, rotate again.',
+        operationId: 'v1RotateApiKey',
+        security: [{ bearerToken: [] }],
+        requestBody: {
+          required: false,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/RotateKeyRequest' },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: 'Key rotated; new key returned once',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/RotateKeyResponse' },
+              },
+            },
+          },
+          401: { description: 'Missing or invalid Bearer API key' },
+          404: { description: 'Endpoint disabled (FF_AGENT_KEY_ROTATION_ENDPOINTS=OFF)' },
+        },
+      },
+    },
+
+    '/api/v1/auth/keys/revoke': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Revoke API key by key id',
+        description: 'Requires valid Bearer API key (own keys) or admin Bearer token (any key). Idempotent: revoking an already-revoked key returns success.',
+        operationId: 'v1RevokeApiKey',
+        security: [{ bearerToken: [] }, { adminToken: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/RevokeKeyRequest' },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: 'Key revoked (or already revoked)',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/RevokeKeyResponse' },
+              },
+            },
+          },
+          401: { description: 'Missing or invalid credentials' },
+          403: { description: 'Caller is not allowed to revoke requested key id' },
+          404: { description: 'Endpoint disabled (FF_AGENT_KEY_ROTATION_ENDPOINTS=OFF)' },
         },
       },
     },
@@ -837,6 +948,7 @@ export const OPENAPI_SPEC = {
 
   tags: [
     { name: 'Infrastructure', description: 'Health checks, diagnostics, and system status' },
+    { name: 'Auth', description: 'API key and authentication lifecycle endpoints' },
     { name: 'Cockpit', description: 'Cockpit data and rendering' },
     { name: 'Analytics', description: 'SEO analytics data and insights' },
     { name: 'AI', description: 'AI-powered content analysis and rewrites' },
