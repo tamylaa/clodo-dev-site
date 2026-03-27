@@ -16,7 +16,7 @@
  *   --persist-to=<dir>                used when --local
  */
 
-import { execFile } from 'node:child_process';
+import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import {
@@ -24,7 +24,7 @@ import {
     canAutoCorrectMismatch,
 } from '../src/workers/credit-reconciler.mjs';
 
-const execFileAsync = promisify(execFile);
+const execAsync = promisify(exec);
 
 function parseArgs(argv) {
     const args = {};
@@ -77,12 +77,51 @@ function renderSql(sql, params) {
     return out;
 }
 
-function parseWranglerJson(stdout) {
-    const parsed = JSON.parse(stdout);
-    if (!Array.isArray(parsed) || parsed.length === 0) {
-        throw new Error('Unexpected wrangler JSON response');
+function parseWranglerJson(stdout, stderr = '') {
+    const combined = `${stdout || ''}\n${stderr || ''}`;
+    const starts = [];
+    const ends = [];
+
+    for (let i = 0; i < combined.length; i += 1) {
+        if (combined[i] === '[') {
+            starts.push(i);
+        }
+        if (combined[i] === ']') {
+            ends.push(i);
+        }
     }
-    return parsed[0];
+
+    for (const start of starts) {
+        for (let endIdx = ends.length - 1; endIdx >= 0; endIdx -= 1) {
+            const end = ends[endIdx];
+            if (end <= start) {
+                continue;
+            }
+
+            const candidate = combined.slice(start, end + 1).trim();
+            try {
+                const parsed = JSON.parse(candidate);
+                if (Array.isArray(parsed) && parsed.length > 0) {
+                    return parsed[0];
+                }
+            } catch {
+                // Continue scanning candidates.
+            }
+        }
+    }
+
+    throw new Error(`Unexpected wrangler JSON response. stderr: ${(stderr || '').trim() || 'none'}`);
+}
+
+function quoteForCmd(value) {
+    const arg = String(value);
+    if (arg.length === 0) {
+        return '""';
+    }
+    if (/[^A-Za-z0-9_./:=-]/.test(arg)) {
+        return `"${arg.replace(/"/g, '""')}"`;
+    }
+    return arg;
 }
 
 function createWranglerD1Adapter({
@@ -94,6 +133,7 @@ function createWranglerD1Adapter({
 }) {
     async function execute(sql, params = []) {
         const renderedSql = renderSql(sql, params);
+        const cliSql = renderedSql.replace(/\s+/g, ' ').trim();
 
         const commandArgs = [
             'wrangler',
@@ -103,7 +143,7 @@ function createWranglerD1Adapter({
             '--config',
             configPath,
             '--command',
-            renderedSql,
+            cliSql,
             '--json',
         ];
 
@@ -117,12 +157,24 @@ function createWranglerD1Adapter({
             commandArgs.push('--persist-to', persistTo);
         }
 
-        const { stdout } = await execFileAsync('npx', commandArgs, { maxBuffer: 10 * 1024 * 1024 });
-        const result = parseWranglerJson(stdout);
-        if (!result.success) {
-            throw new Error('Wrangler D1 command failed');
+        try {
+            const commandString = ['npx', ...commandArgs.map((arg) => quoteForCmd(arg))].join(' ');
+            const { stdout, stderr } = await execAsync(commandString, {
+                maxBuffer: 10 * 1024 * 1024,
+            });
+            const result = parseWranglerJson(stdout, stderr);
+            if (!result.success) {
+                throw new Error('Wrangler D1 command failed');
+            }
+            return result;
+        } catch (error) {
+            const details = [
+                error?.stderr ? String(error.stderr).trim() : '',
+                error?.stdout ? String(error.stdout).trim() : '',
+            ].filter(Boolean).join('\n');
+
+            throw new Error(details || error.message);
         }
-        return result;
     }
 
     return {
