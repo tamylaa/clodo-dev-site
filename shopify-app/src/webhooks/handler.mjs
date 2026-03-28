@@ -12,6 +12,7 @@ import { jsonResponse, errorResponse } from '../utils/response.mjs';
 import { deleteSession, getSession } from '../auth/session.mjs';
 import { shopKey } from '../auth/oauth.mjs';
 import { KV_TTL, WEBHOOK, WEBHOOK_DEDUP } from '../config/constants.mjs';
+import { ShopLifecycle, isUninstallPolicyEnforced } from '../../../src/platform/shop-lifecycle.mjs';
 
 /**
  * Main webhook handler — verifies HMAC, dispatches to topic handler.
@@ -22,8 +23,8 @@ export async function handleWebhook(request, env, ctx) {
   }
 
   const topic = request.headers.get('X-Shopify-Topic');
-  const shop  = request.headers.get('X-Shopify-Shop-Domain');
-  const hmac  = request.headers.get('X-Shopify-Hmac-Sha256');
+  const shop = request.headers.get('X-Shopify-Shop-Domain');
+  const hmac = request.headers.get('X-Shopify-Hmac-Sha256');
 
   if (!topic || !shop || !hmac) {
     return errorResponse('Missing required webhook headers', 400);
@@ -77,12 +78,12 @@ export async function handleWebhook(request, env, ctx) {
 /* ─── Topic handlers ──────────────────────────────────────── */
 
 const TOPIC_HANDLERS = {
-  'products/create':  handleProductChange,
-  'products/update':  handleProductChange,
-  'products/delete':  handleProductChange,
+  'products/create': handleProductChange,
+  'products/update': handleProductChange,
+  'products/delete': handleProductChange,
   'collections/update': handleCollectionUpdate,
-  'themes/update':    handleThemeUpdate,
-  'app/uninstalled':  handleAppUninstalled,
+  'themes/update': handleThemeUpdate,
+  'app/uninstalled': handleAppUninstalled,
 };
 
 /**
@@ -180,20 +181,26 @@ async function handleAppUninstalled(payload, shop, env) {
     emitShopifyEvent(env, SHOPIFY_EVENTS.APP_UNINSTALLED, {
       shopId: payload?.id,
       domain: payload?.domain,
-    }, { shop }).catch(() => {}); /* silent: platform event bus */
-  } catch {} // non-blocking — cleanup must continue
+    }, { shop }).catch(() => { }); /* silent: platform event bus */
+  } catch { } // non-blocking — cleanup must continue
 
-  // Delete session
+  if (isUninstallPolicyEnforced(env)) {
+    const lifecycle = new ShopLifecycle(env.DB || null, env.KV_SHOP_DATA, shop, {
+      env,
+      kvSessions: env.KV_SESSIONS,
+      r2Analytics: env.R2_ANALYTICS,
+    });
+    await lifecycle.onUninstall('shopify_webhook');
+    return;
+  }
+
+  // Legacy fallback behavior (FF_UNINSTALL_POLICY_ENFORCE=OFF): marker-only uninstall.
   await deleteSession(shop, env);
-
-  // Mark shop as uninstalled (for GDPR shop/redact within 48h)
   await env.KV_SHOP_DATA.put(
     shopKey(shop, 'uninstalled'),
     JSON.stringify({ at: new Date().toISOString() }),
-    { expirationTtl: KV_TTL.GDPR_UNINSTALL } // keep for 60 days for GDPR compliance
+    { expirationTtl: KV_TTL.GDPR_UNINSTALL }
   );
-
-  // Data remains in KV_SHOP_DATA until shop/redact GDPR webhook
 }
 
 /* ─── Change log helper ───────────────────────────────────── */

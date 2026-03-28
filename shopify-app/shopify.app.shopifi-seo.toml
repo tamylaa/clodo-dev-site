@@ -11,18 +11,18 @@ embedded = true
 automatically_update_urls_on_dev = true
 
 [webhooks]
-api_version = "2024-01"
+api_version = "2025-01"
 
   # GDPR compliance hooks (required for App Store approval)
   [webhooks.privacy_compliance]
-  customer_deletion_url = "https://shopify-seo.clodo.dev/webhooks/customers-redact"
-  customer_data_request_url = "https://shopify-seo.clodo.dev/webhooks/customers-data-request"
-  shop_deletion_url = "https://shopify-seo.clodo.dev/webhooks/shop-redact"
+  customer_deletion_url = "https://shopify-seo.clodo.dev/gdpr/customers/redact"
+  customer_data_request_url = "https://shopify-seo.clodo.dev/gdpr/customers/data_request"
+  shop_deletion_url = "https://shopify-seo.clodo.dev/gdpr/shop/redact"
 
   # App lifecycle hooks
   [[webhooks.subscriptions]]
   topics = ["app/uninstalled"]
-  uri = "/webhooks/app-uninstalled"
+  uri = "/webhooks/shopify"
 
 [access_scopes]
 # Full set needed for dashboard, content rewrites, theme injection, analytics

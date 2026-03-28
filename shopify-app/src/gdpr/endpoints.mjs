@@ -9,6 +9,7 @@ import { verifyWebhookHmac } from '../utils/crypto.mjs';
 import { jsonResponse, errorResponse } from '../utils/response.mjs';
 import { shopKey } from '../auth/oauth.mjs';
 import { GDPR_SHOP_KEYS } from '../config/constants.mjs';
+import { ShopLifecycle, isUninstallPolicyEnforced } from '../../../src/platform/shop-lifecycle.mjs';
 
 /**
  * Route GDPR requests.
@@ -67,6 +68,15 @@ export async function handleGdprRequest(request, env) {
 async function handleCustomerDataRequest(payload, shop, env) {
   console.log(`[gdpr] Customer data request from ${shop}, customer: ${payload.customer?.id}`);
 
+  if (isUninstallPolicyEnforced(env) && shop) {
+    const lifecycle = new ShopLifecycle(env.DB || null, env.KV_SHOP_DATA, shop, {
+      env,
+      kvSessions: env.KV_SESSIONS,
+      r2Analytics: env.R2_ANALYTICS,
+    });
+    await lifecycle.onGDPRRequest('customers/data_request', { includeKvValues: true }).catch(() => { });
+  }
+
   // We don't store customer PII — respond with empty
   return jsonResponse({
     received: true,
@@ -81,6 +91,15 @@ async function handleCustomerDataRequest(payload, shop, env) {
  */
 async function handleCustomerRedact(payload, shop, env) {
   console.log(`[gdpr] Customer redact from ${shop}, customer: ${payload.customer?.id}`);
+
+  if (isUninstallPolicyEnforced(env) && shop) {
+    const lifecycle = new ShopLifecycle(env.DB || null, env.KV_SHOP_DATA, shop, {
+      env,
+      kvSessions: env.KV_SESSIONS,
+      r2Analytics: env.R2_ANALYTICS,
+    });
+    await lifecycle.onGDPRRequest('customers/redact').catch(() => { });
+  }
 
   return jsonResponse({
     received: true,
@@ -98,6 +117,22 @@ async function handleShopRedact(payload, shop, env) {
 
   if (!shop) {
     return errorResponse('Missing shop_domain in payload', 400);
+  }
+
+  if (isUninstallPolicyEnforced(env)) {
+    const lifecycle = new ShopLifecycle(env.DB || null, env.KV_SHOP_DATA, shop, {
+      env,
+      kvSessions: env.KV_SESSIONS,
+      r2Analytics: env.R2_ANALYTICS,
+    });
+
+    await lifecycle.onGDPRRequest('shop/redact', {
+      shopKeys: GDPR_SHOP_KEYS,
+      includeKvValues: false,
+    });
+
+    console.log(`[gdpr] Shop redact complete for ${shop}`);
+    return jsonResponse({ received: true, shop, purged: true });
   }
 
   // Delete all shop-scoped KV entries using the comprehensive constant

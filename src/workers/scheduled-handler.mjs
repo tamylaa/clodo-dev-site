@@ -19,6 +19,12 @@ import { recordPipelineRun } from '../observability/execution-tracker.mjs';
 import { runDiscovery } from '../outbound/prospect-discovery.mjs';
 import { enrichBatch, applyScoreDecay } from '../outbound/prospect-enrichment.mjs';
 import { runScheduledCreditReconciler } from './credit-reconciler.mjs';
+import {
+  evaluateAutomationPolicy,
+  isAutomationPolicyGateEnabled,
+  resolveAutomationPolicySiteId,
+} from '../platform/automation-policy.mjs';
+import { isUninstallPolicyEnforced, runScheduledPurgeCheck } from '../platform/shop-lifecycle.mjs';
 
 // ─── Pipeline Alert Helper ───────────────────────────────────────────────────
 
@@ -192,6 +198,18 @@ export async function scheduled(event, env, ctx) {
 
   try {
     logger.info('Starting analytics cycle with orchestrator', { executionId, cron });
+
+    // Lifecycle policy check: move expired uninstall windows into pending_purge.
+    if (isUninstallPolicyEnforced(env)) {
+      try {
+        const purgeCheck = await runScheduledPurgeCheck(env, { limit: 200 });
+        summary.lifecyclePurgeCheck = purgeCheck;
+      } catch (err) {
+        const msg = `lifecycle purge check failed: ${err.message}`;
+        console.error(`[Scheduled] ❌ ${msg}`);
+        summary.errors.push({ phase: 'lifecycle-purge-check', error: msg });
+      }
+    }
 
     // Daily 03:00 UTC reconciliation window (separate trigger from tenant pipeline).
     if (cron === '0 3 * * *') {
@@ -413,11 +431,39 @@ async function _isTenantDailyScheduleNow(tenant) {
 async function _runScheduledForTenant(tenant, cron, executionId, logger) {
   try {
     const orchestrator = createAnalyticsOrchestrator(tenant.env, tenant.config, tenant);
+    const policyGateEnabled = isAutomationPolicyGateEnabled(tenant.env);
+    const siteId = resolveAutomationPolicySiteId({ tenant, env: tenant.env });
+
+    async function canRunScheduledWorkflow(workflowName) {
+      if (!policyGateEnabled) {
+        return true;
+      }
+
+      const decision = await evaluateAutomationPolicy(tenant.env, {
+        siteId,
+        workflow: workflowName,
+        actionType: 'scheduled-workflow',
+        metadata: { source: 'scheduled-handler', cron },
+      });
+
+      if (decision.allowed) {
+        return true;
+      }
+
+      console.log(
+        `[Scheduled:${tenant.siteId}] Skipping ${workflowName} due to automation policy (${decision.reason})`
+      );
+      return false;
+    }
 
     // Weekly lifecycle
     if (cron === '0 3 * * 7') {
+      if (!(await canRunScheduledWorkflow('lifecycle'))) {
+        return;
+      }
+
       console.log(`[Scheduled:${tenant.siteId}] Running weekly lifecycle management...`);
-      await orchestrator.executeWorkflow('lifecycle', { dryRun: false });
+      await orchestrator.executeWorkflow('lifecycle', { dryRun: false, _skipPolicyGate: true });
       console.log(`[Scheduled:${tenant.siteId}] ✓ Weekly lifecycle complete`);
 
       // Evaluate action contracts whose validation window has passed
@@ -439,8 +485,12 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
 
     // Monthly deep cleanup
     if (cron === '0 4 1 * *') {
+      if (!(await canRunScheduledWorkflow('lifecycle'))) {
+        return;
+      }
+
       console.log(`[Scheduled:${tenant.siteId}] Running monthly deep cleanup...`);
-      await orchestrator.executeWorkflow('lifecycle', { dryRun: false, deep: true });
+      await orchestrator.executeWorkflow('lifecycle', { dryRun: false, deep: true, _skipPolicyGate: true });
       console.log(`[Scheduled:${tenant.siteId}] ✓ Monthly cleanup complete`);
 
       // track run time
@@ -494,6 +544,12 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
       // instead of the default 7-day incremental window
       incremental: !forceFullPipeline,
     };
+
+    if (!(await canRunScheduledWorkflow(workflowName))) {
+      return;
+    }
+
+    workflowParams._skipPolicyGate = true;
 
     const result = await orchestrator.executeWorkflow(workflowName, workflowParams);
 

@@ -36,6 +36,7 @@ import {
   CONTENT_AUDIT, EXTRACTION,
 } from '../config/constants.mjs';
 import { SB_HEADERS } from '../../../shared/contracts.mjs';
+import { ShopLifecycle, isUninstallPolicyEnforced } from '../../../src/platform/shop-lifecycle.mjs';
 
 /**
  * Route dispatcher for /shopify/api/* requests.
@@ -372,6 +373,21 @@ async function getChanges(request, env, ctx, auth) {
 /* ─── Status ──────────────────────────────────────────────── */
 
 async function getStatus(request, env, ctx, auth) {
+  let lifecycleState = null;
+  if (isUninstallPolicyEnforced(env)) {
+    const lifecycle = new ShopLifecycle(env.DB || null, env.KV_SHOP_DATA, auth.shop, {
+      env,
+      kvSessions: env.KV_SESSIONS,
+      r2Analytics: env.R2_ANALYTICS,
+    });
+    const current = await lifecycle.getState();
+    if (current.state === 'uninstalled' || current.state === 'pending_purge' || current.state === 'purged') {
+      lifecycleState = await lifecycle.onReinstall();
+    } else {
+      lifecycleState = current;
+    }
+  }
+
   const [extractionRaw, stale] = await Promise.all([
     env.KV_SHOP_DATA.get(shopKey(auth.shop, 'extraction-status')),
     env.KV_SHOP_DATA.get(shopKey(auth.shop, 'data-stale')),
@@ -381,6 +397,7 @@ async function getStatus(request, env, ctx, auth) {
     shop: auth.shop,
     extraction: safeJson(extractionRaw, { status: 'idle' }),
     dataStale: !!stale,
+    ...(lifecycleState ? { lifecycle: lifecycleState } : {}),
     timestamp: new Date().toISOString(),
   });
 }

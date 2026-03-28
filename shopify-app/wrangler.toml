@@ -13,6 +13,13 @@ compatibility_flags = ["nodejs_compat"]
 APP_URL           = "https://shopify-seo.clodo.dev"
 SHOPIFY_API_VERSION = "2025-01"
 BILLING_TEST_MODE = "false"
+FF_UNINSTALL_POLICY_ENFORCE = "false"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "visibility-analytics-db"
+database_id = "c9961325-7a22-4aaf-80cc-a9c7522f6934"
+migrations_dir = "../migrations"
 
 # ── KV Namespaces ────────────────────────────────────────────
 [[kv_namespaces]]
@@ -59,6 +66,7 @@ name = "shopify-seo-app"
 APP_URL = "https://shopify-seo.clodo.dev"
 SHOPIFY_API_VERSION = "2025-01"
 BILLING_TEST_MODE = "false"
+FF_UNINSTALL_POLICY_ENFORCE = "false"
 
 [env.development]
 name = "shopify-seo-app-dev"
@@ -66,3 +74,4 @@ name = "shopify-seo-app-dev"
 [env.development.vars]
 APP_URL = "http://localhost:8788"
 BILLING_TEST_MODE = "true"
+FF_UNINSTALL_POLICY_ENFORCE = "false"
