@@ -18,6 +18,11 @@
 
 import { getStep, resolveSteps, computeParallelGroups } from './step-registry.mjs';
 import { getProfile } from './profiles.mjs';
+import {
+  evaluateAutomationPolicy,
+  isAutomationPolicyGateEnabled,
+  resolveAutomationPolicySiteId,
+} from '../platform/automation-policy.mjs';
 
 
 // ═══════════════════════════════════════════════════════════════════
@@ -89,6 +94,42 @@ export async function executeWorkflow(profileOrOptions, runContext) {
     timeoutMs = 120000,
   } = options;
 
+  // Optional central policy gate (FF_AUTOMATION_POLICY_GATE).
+  // Additive behavior: when disabled, workflow execution is unchanged.
+  if (isAutomationPolicyGateEnabled(env) && runContext?.skipPolicyGate !== true) {
+    const siteId = resolveAutomationPolicySiteId({
+      tenant,
+      env,
+      explicitSiteId: params?.siteId,
+    });
+    const decision = await evaluateAutomationPolicy(env, {
+      siteId,
+      workflow: profileId,
+      actionType: 'workflow',
+      metadata: { source: 'workflow-runner' },
+    });
+
+    if (!decision.allowed) {
+      const totalDurationMs = Date.now() - startTime;
+      return {
+        profileId,
+        status: 'error',
+        totalDurationMs,
+        steps: [],
+        data: {
+          policy: {
+            decisionId: decision.decisionId,
+            reason: decision.reason,
+            siteId: decision.siteId,
+            allowed: false,
+          },
+        },
+        errors: [`automation-policy:${decision.reason}`],
+        consolidated: null,
+      };
+    }
+  }
+
   // ── Resolve dependencies → topological order ────────────────────
   const resolvedIds = resolveSteps(requestedSteps);
   const groups = parallelize
@@ -115,7 +156,7 @@ export async function executeWorkflow(profileOrOptions, runContext) {
   const executedStepIds = new Set();
 
   for (const group of groups) {
-    if (aborted) {break;}
+    if (aborted) { break; }
 
     // Check timeout
     if (Date.now() - startTime > timeoutMs) {
@@ -175,7 +216,7 @@ export async function executeWorkflow(profileOrOptions, runContext) {
 
     const groupResults = await Promise.all(groupPromises);
     stepResults.push(...groupResults);
-    for (const r of groupResults) {executedStepIds.add(r.id);}
+    for (const r of groupResults) { executedStepIds.add(r.id); }
 
     // Check for fatal errors (abort if not continueOnError)
     const groupErrors = groupResults.filter(r => r.status === 'error');
@@ -206,9 +247,9 @@ export async function executeWorkflow(profileOrOptions, runContext) {
   const notReached = stepResults.filter(r => r.status === 'not-reached').length;
 
   let status = 'success';
-  if (failures > 0 && successes > 0) {status = 'partial';}
-  if (failures > 0 && successes === 0) {status = 'error';}
-  if (notReached > 0 && status === 'success') {status = 'partial';}
+  if (failures > 0 && successes > 0) { status = 'partial'; }
+  if (failures > 0 && successes === 0) { status = 'error'; }
+  if (notReached > 0 && status === 'success') { status = 'partial'; }
 
   return {
     profileId,

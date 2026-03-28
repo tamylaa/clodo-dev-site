@@ -260,6 +260,208 @@ export const OPENAPI_SPEC = {
         },
         required: ['insightId', 'action'],
       },
+
+      UserSettings: {
+        type: 'object',
+        properties: {
+          userEmail: { type: 'string', format: 'email' },
+          siteId: { type: 'string' },
+          settings: { type: 'object' },
+          emailPrefs: { type: 'object', nullable: true },
+          schedule: {
+            type: 'object',
+            properties: {
+              timezone: { type: 'string' },
+              reportHour: { type: 'integer', minimum: 0, maximum: 23 },
+              updatedAt: { type: 'string', format: 'date-time', nullable: true },
+            },
+          },
+        },
+        required: ['userEmail', 'siteId', 'settings'],
+      },
+
+      UserSettingsUpdate: {
+        type: 'object',
+        description: 'Validated update payload for user settings.',
+        properties: {
+          userEmail: { type: 'string', format: 'email', description: 'Required for admin/service callers' },
+          siteId: { type: 'string', description: 'Optional site override for admin/service callers' },
+          timezone: { type: 'string' },
+          reportHour: { type: 'integer', minimum: 0, maximum: 23 },
+          emailPrefs: {
+            type: 'object',
+            properties: {
+              lifecycle: { type: 'boolean' },
+              productUpdates: { type: 'boolean' },
+              seoTips: { type: 'boolean' },
+              creditAlerts: { type: 'boolean' },
+            },
+            additionalProperties: false,
+          },
+          settings: {
+            type: 'object',
+            description: 'Additional namespaced settings persisted in user-settings payload',
+          },
+        },
+        additionalProperties: false,
+      },
+
+      EnterpriseInquiryRequest: {
+        type: 'object',
+        properties: {
+          userEmail: { type: 'string', format: 'email', description: 'Required for admin/service callers' },
+          name: { type: 'string' },
+          email: { type: 'string', format: 'email', description: 'Optional; defaults to authenticated user email when omitted.' },
+          phone: { type: 'string' },
+          company: { type: 'string' },
+          countryCode: { type: 'string' },
+        },
+        required: ['name', 'phone'],
+      },
+
+      BillingCouponValidateRequest: {
+        type: 'object',
+        properties: {
+          code: { type: 'string' },
+          purchaseType: { type: 'string', enum: ['trial', 'base', 'tier', 'credits'] },
+          period: { type: 'string' },
+        },
+        required: ['code'],
+      },
+
+      BillingCouponValidateResponse: {
+        type: 'object',
+        properties: {
+          valid: { type: 'boolean' },
+          code: { type: 'string', nullable: true },
+          type: { type: 'string', nullable: true },
+          value: { type: 'number', nullable: true },
+          description: { type: 'string', nullable: true },
+          effect: { type: 'string', nullable: true },
+          error: { type: 'string', nullable: true },
+        },
+        required: ['valid'],
+      },
+
+      ShareCreateRequest: {
+        type: 'object',
+        properties: {
+          userEmail: { type: 'string', format: 'email', description: 'Required for admin/service callers' },
+          siteId: { type: 'string', description: 'Optional site override for admin/service callers' },
+          siteDomain: { type: 'string' },
+          scopes: { type: 'array', items: { type: 'string' } },
+          role: { type: 'string', enum: ['viewer', 'collaborator', 'contributor'] },
+          label: { type: 'string' },
+          expirySec: { type: 'integer', minimum: 60 },
+        },
+        required: ['scopes', 'role'],
+        additionalProperties: false,
+      },
+
+      SharePauseRequest: {
+        type: 'object',
+        properties: {
+          userEmail: { type: 'string', format: 'email', description: 'Required for admin/service callers' },
+          paused: { type: 'boolean' },
+        },
+        required: ['paused'],
+        additionalProperties: false,
+      },
+
+      SharesListResponse: {
+        type: 'object',
+        properties: {
+          shares: { type: 'array', items: { type: 'object' } },
+          tier: { type: 'string' },
+          limits: { type: 'object' },
+        },
+      },
+
+      // ── Automation Policy ───────────────────────────────────────
+      AutomationPolicy: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', nullable: true },
+          siteId: { type: 'string' },
+          enabled: { type: 'boolean' },
+          timezone: { type: 'string', example: 'UTC' },
+          quietHoursStart: { type: 'integer', minimum: 0, maximum: 23, nullable: true },
+          quietHoursEnd: { type: 'integer', minimum: 0, maximum: 23, nullable: true },
+          cooldownMinutes: { type: 'integer', minimum: 0 },
+          maxActionsPerDay: { type: 'integer', minimum: 1, nullable: true },
+          manualPauseUntil: { type: 'integer', nullable: true, description: 'Epoch seconds' },
+          manualPauseReason: { type: 'string', nullable: true },
+          createdAt: { type: 'integer', nullable: true, description: 'Epoch seconds' },
+          updatedAt: { type: 'integer', nullable: true, description: 'Epoch seconds' },
+          createdBy: { type: 'string', nullable: true },
+          updatedBy: { type: 'string', nullable: true },
+        },
+        required: ['siteId', 'enabled', 'timezone', 'cooldownMinutes'],
+      },
+
+      AutomationPolicyUpdate: {
+        type: 'object',
+        properties: {
+          siteId: { type: 'string', description: 'Optional for admin/service calls' },
+          enabled: { type: 'boolean' },
+          timezone: { type: 'string' },
+          quietHoursStart: { type: 'integer', minimum: 0, maximum: 23, nullable: true },
+          quietHoursEnd: { type: 'integer', minimum: 0, maximum: 23, nullable: true },
+          cooldownMinutes: { type: 'integer', minimum: 0 },
+          maxActionsPerDay: { type: 'integer', minimum: 1, nullable: true },
+          manualPauseUntil: { type: 'integer', nullable: true, description: 'Epoch seconds' },
+          manualPauseReason: { type: 'string', nullable: true },
+        },
+      },
+
+      AutomationPauseRequest: {
+        type: 'object',
+        properties: {
+          siteId: { type: 'string', description: 'Optional for admin/service calls' },
+          untilEpochSeconds: { type: 'integer', description: 'Pause expiration in epoch seconds' },
+          reason: { type: 'string', nullable: true },
+        },
+        required: ['untilEpochSeconds'],
+      },
+
+      AutomationUnpauseRequest: {
+        type: 'object',
+        properties: {
+          siteId: { type: 'string', description: 'Optional for admin/service calls' },
+        },
+      },
+
+      PolicyDecision: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', nullable: true },
+          siteId: { type: 'string' },
+          policyId: { type: 'string', nullable: true },
+          workflow: { type: 'string' },
+          actionType: { type: 'string' },
+          allowed: { type: 'boolean' },
+          reason: { type: 'string' },
+          details: { type: 'object', nullable: true },
+          decisionDate: { type: 'string' },
+          decidedAt: { type: 'integer', description: 'Epoch seconds' },
+        },
+        required: ['siteId', 'workflow', 'actionType', 'allowed', 'reason', 'decisionDate'],
+      },
+
+      ShopLifecycleState: {
+        type: 'object',
+        properties: {
+          shopId: { type: 'string' },
+          state: { type: 'string', enum: ['active', 'uninstalled', 'pending_purge', 'purged', 'reinstalled'] },
+          uninstalledAt: { type: 'integer', nullable: true, description: 'Epoch seconds' },
+          purgeScheduledAt: { type: 'integer', nullable: true, description: 'Epoch seconds' },
+          purgedAt: { type: 'integer', nullable: true, description: 'Epoch seconds' },
+          reinstalledAt: { type: 'integer', nullable: true, description: 'Epoch seconds' },
+          gdprReceivedAt: { type: 'integer', nullable: true, description: 'Epoch seconds' },
+          metadata: { type: 'object' },
+        },
+        required: ['shopId', 'state', 'metadata'],
+      },
     },
   },
 
@@ -514,6 +716,236 @@ export const OPENAPI_SPEC = {
       },
     },
 
+    '/api/v1/billing/coupons/validate': {
+      post: {
+        tags: ['Billing'],
+        summary: 'Validate billing coupon',
+        description: 'Validates coupon eligibility and returns its effect in envelope format.',
+        operationId: 'v1ValidateBillingCoupon',
+        security: [{ bearerToken: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/BillingCouponValidateRequest' },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: 'Coupon validation result in envelope',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/BillingCouponValidateResponse' },
+              },
+            },
+          },
+          400: { description: 'Invalid payload' },
+          401: { description: 'Bearer token required' },
+        },
+      },
+    },
+
+    '/api/v1/shop/lifecycle': {
+      get: {
+        tags: ['Lifecycle'],
+        summary: 'Get shop lifecycle state',
+        description: 'Returns lifecycle state and timestamps for uninstall/reinstall/purge workflows. Endpoint disabled unless FF_UNINSTALL_POLICY_ENFORCE is enabled.',
+        operationId: 'v1GetShopLifecycle',
+        security: [{ bearerToken: [] }],
+        parameters: [
+          { name: 'shopId', in: 'query', schema: { type: 'string' }, description: 'Optional shop/site override for admin/service calls' },
+        ],
+        responses: {
+          200: {
+            description: 'Lifecycle state in envelope',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/ShopLifecycleState' },
+              },
+            },
+          },
+          401: { description: 'Bearer token required' },
+          403: { description: 'Forbidden for cross-shop access' },
+          404: { description: 'Endpoint disabled (FF_UNINSTALL_POLICY_ENFORCE=OFF)' },
+        },
+      },
+    },
+
+    '/api/v1/user/settings': {
+      get: {
+        tags: ['Settings'],
+        summary: 'Get user settings',
+        description: 'Returns persisted user settings, email preferences, and schedule metadata. Requires FF_V1_PARITY_ENDPOINTS=ON.',
+        operationId: 'v1GetUserSettings',
+        security: [{ bearerToken: [] }],
+        parameters: [
+          { name: 'userEmail', in: 'query', schema: { type: 'string', format: 'email' }, description: 'Required for admin/service callers' },
+          { name: 'siteId', in: 'query', schema: { type: 'string' }, description: 'Optional site override for admin/service callers' },
+        ],
+        responses: {
+          200: {
+            description: 'Settings in envelope',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/UserSettings' },
+              },
+            },
+          },
+          400: { description: 'Missing required userEmail for system actor' },
+          401: { description: 'Bearer token required' },
+          403: { description: 'Forbidden cross-user/site access' },
+          404: { description: 'Endpoint disabled (FF_V1_PARITY_ENDPOINTS=OFF)' },
+        },
+      },
+      put: {
+        tags: ['Settings'],
+        summary: 'Update user settings',
+        description: 'Persists validated user settings and updates schedule/email preference keys where present. Requires FF_V1_PARITY_ENDPOINTS=ON.',
+        operationId: 'v1UpdateUserSettings',
+        security: [{ bearerToken: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/UserSettingsUpdate' },
+            },
+          },
+        },
+        responses: {
+          200: { description: 'Settings updated in envelope' },
+          400: { description: 'Invalid payload' },
+          401: { description: 'Bearer token required' },
+          403: { description: 'Forbidden cross-user/site access' },
+          404: { description: 'Endpoint disabled (FF_V1_PARITY_ENDPOINTS=OFF)' },
+        },
+      },
+    },
+
+    '/api/v1/enterprise/inquiries': {
+      post: {
+        tags: ['Enterprise'],
+        summary: 'Submit enterprise inquiry',
+        description: 'Submits an enterprise contact request. Requires Growth plan or higher.',
+        operationId: 'v1CreateEnterpriseInquiry',
+        security: [{ bearerToken: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/EnterpriseInquiryRequest' },
+            },
+          },
+        },
+        responses: {
+          200: { description: 'Inquiry accepted in envelope' },
+          400: { description: 'Invalid payload' },
+          401: { description: 'Bearer token required' },
+          402: { description: 'Plan tier too low for enterprise inquiry' },
+          403: { description: 'Forbidden cross-user access' },
+        },
+      },
+    },
+
+    '/api/v1/shares': {
+      get: {
+        tags: ['Shares'],
+        summary: 'List shares',
+        description: 'Lists share links for the authenticated user and tier limits. Requires FF_V1_PARITY_ENDPOINTS=ON.',
+        operationId: 'v1ListShares',
+        security: [{ bearerToken: [] }],
+        parameters: [
+          { name: 'userEmail', in: 'query', schema: { type: 'string', format: 'email' }, description: 'Required for admin/service callers' },
+        ],
+        responses: {
+          200: {
+            description: 'Share list in envelope',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/SharesListResponse' },
+              },
+            },
+          },
+          400: { description: 'Missing required userEmail for system actor' },
+          401: { description: 'Bearer token required' },
+          403: { description: 'Forbidden cross-user access' },
+          404: { description: 'Endpoint disabled (FF_V1_PARITY_ENDPOINTS=OFF)' },
+        },
+      },
+      post: {
+        tags: ['Shares'],
+        summary: 'Create share',
+        description: 'Creates a share link. Requires Starter plan or higher and FF_V1_PARITY_ENDPOINTS=ON.',
+        operationId: 'v1CreateShare',
+        security: [{ bearerToken: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/ShareCreateRequest' },
+            },
+          },
+        },
+        responses: {
+          201: { description: 'Share created in envelope' },
+          400: { description: 'Invalid payload' },
+          401: { description: 'Bearer token required' },
+          402: { description: 'Plan tier too low' },
+          403: { description: 'Forbidden cross-user/site access' },
+          404: { description: 'Endpoint disabled (FF_V1_PARITY_ENDPOINTS=OFF)' },
+        },
+      },
+    },
+
+    '/api/v1/shares/{token}': {
+      delete: {
+        tags: ['Shares'],
+        summary: 'Revoke share',
+        description: 'Revokes a share token for the authenticated user. Requires FF_V1_PARITY_ENDPOINTS=ON.',
+        operationId: 'v1RevokeShare',
+        security: [{ bearerToken: [] }],
+        parameters: [
+          { name: 'token', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'userEmail', in: 'query', schema: { type: 'string', format: 'email' }, description: 'Required for admin/service callers' },
+        ],
+        responses: {
+          200: { description: 'Share revoked in envelope' },
+          400: { description: 'Invalid token or query payload' },
+          401: { description: 'Bearer token required' },
+          403: { description: 'Forbidden cross-user access' },
+          404: { description: 'Share not found' },
+        },
+      },
+    },
+
+    '/api/v1/shares/{token}/pause': {
+      patch: {
+        tags: ['Shares'],
+        summary: 'Pause/unpause share',
+        description: 'Toggles pause state for an existing share token. Requires FF_V1_PARITY_ENDPOINTS=ON.',
+        operationId: 'v1ToggleSharePause',
+        security: [{ bearerToken: [] }],
+        parameters: [
+          { name: 'token', in: 'path', required: true, schema: { type: 'string' } },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/SharePauseRequest' },
+            },
+          },
+        },
+        responses: {
+          200: { description: 'Share pause state updated in envelope' },
+          400: { description: 'Invalid token or request body' },
+          401: { description: 'Bearer token required' },
+          403: { description: 'Forbidden cross-user access' },
+          404: { description: 'Share not found' },
+        },
+      },
+    },
+
     // ── V1 API Key Auth ────────────────────────────────────────────
     '/api/v1/auth/keys/rotate': {
       post: {
@@ -652,6 +1084,128 @@ export const OPENAPI_SPEC = {
         },
         responses: {
           200: { description: 'Feedback recorded in envelope' },
+        },
+      },
+    },
+
+    // ── V1 Automation Policy ──────────────────────────────────────
+    '/api/v1/automation/policy': {
+      get: {
+        tags: ['Policy'],
+        summary: 'Get automation policy',
+        description: 'Returns the effective automation policy for the resolved tenant/site. Endpoint disabled unless FF_AUTOMATION_POLICY_GATE is enabled.',
+        operationId: 'v1GetAutomationPolicy',
+        security: [{ bearerToken: [] }, { sessionCookie: [] }],
+        parameters: [
+          { name: 'siteId', in: 'query', schema: { type: 'string' }, description: 'Admin/service only: target site override' },
+        ],
+        responses: {
+          200: {
+            description: 'Automation policy in envelope',
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/AutomationPolicy' } } },
+          },
+          403: { description: 'Forbidden for cross-site access' },
+          404: { description: 'Endpoint disabled (FF_AUTOMATION_POLICY_GATE=OFF)' },
+        },
+      },
+      put: {
+        tags: ['Policy'],
+        summary: 'Update automation policy',
+        description: 'Updates automation policy fields. Endpoint disabled unless FF_AUTOMATION_POLICY_GATE is enabled.',
+        operationId: 'v1UpdateAutomationPolicy',
+        security: [{ bearerToken: [] }, { sessionCookie: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/AutomationPolicyUpdate' },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: 'Updated policy in envelope',
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/AutomationPolicy' } } },
+          },
+          400: { description: 'Invalid payload' },
+          403: { description: 'Forbidden for cross-site access' },
+          404: { description: 'Endpoint disabled (FF_AUTOMATION_POLICY_GATE=OFF)' },
+        },
+      },
+    },
+
+    '/api/v1/automation/policy/decisions': {
+      get: {
+        tags: ['Policy'],
+        summary: 'List automation policy decisions',
+        description: 'Returns paginated policy decisions for the resolved site. Endpoint disabled unless FF_AUTOMATION_POLICY_GATE is enabled.',
+        operationId: 'v1ListAutomationPolicyDecisions',
+        security: [{ bearerToken: [] }, { sessionCookie: [] }],
+        parameters: [
+          { name: 'siteId', in: 'query', schema: { type: 'string' }, description: 'Admin/service only: target site override' },
+          { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1 }, description: 'Page number' },
+          { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 200 }, description: 'Page size (max 200)' },
+        ],
+        responses: {
+          200: {
+            description: 'Decision list in envelope',
+            content: { 'application/json': { schema: { type: 'array', items: { $ref: '#/components/schemas/PolicyDecision' } } } },
+          },
+          403: { description: 'Forbidden for cross-site access' },
+          404: { description: 'Endpoint disabled (FF_AUTOMATION_POLICY_GATE=OFF)' },
+        },
+      },
+    },
+
+    '/api/v1/automation/policy/pause': {
+      post: {
+        tags: ['Policy'],
+        summary: 'Pause automation policy execution',
+        description: 'Sets a manual pause window until a specific epoch timestamp. Endpoint disabled unless FF_AUTOMATION_POLICY_GATE is enabled.',
+        operationId: 'v1PauseAutomationPolicy',
+        security: [{ bearerToken: [] }, { sessionCookie: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/AutomationPauseRequest' },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: 'Updated policy in envelope',
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/AutomationPolicy' } } },
+          },
+          400: { description: 'Invalid payload' },
+          403: { description: 'Forbidden for cross-site access' },
+          404: { description: 'Endpoint disabled (FF_AUTOMATION_POLICY_GATE=OFF)' },
+        },
+      },
+    },
+
+    '/api/v1/automation/policy/unpause': {
+      post: {
+        tags: ['Policy'],
+        summary: 'Clear automation policy pause',
+        description: 'Removes manual pause controls immediately. Endpoint disabled unless FF_AUTOMATION_POLICY_GATE is enabled.',
+        operationId: 'v1UnpauseAutomationPolicy',
+        security: [{ bearerToken: [] }, { sessionCookie: [] }],
+        requestBody: {
+          required: false,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/AutomationUnpauseRequest' },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: 'Updated policy in envelope',
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/AutomationPolicy' } } },
+          },
+          403: { description: 'Forbidden for cross-site access' },
+          404: { description: 'Endpoint disabled (FF_AUTOMATION_POLICY_GATE=OFF)' },
         },
       },
     },
@@ -953,8 +1507,13 @@ export const OPENAPI_SPEC = {
     { name: 'Analytics', description: 'SEO analytics data and insights' },
     { name: 'AI', description: 'AI-powered content analysis and rewrites' },
     { name: 'Billing', description: 'Subscription, credits, and payment management' },
+    { name: 'Settings', description: 'User settings and preference management' },
+    { name: 'Lifecycle', description: 'Shop uninstall lifecycle and purge status' },
+    { name: 'Shares', description: 'Share link lifecycle management' },
+    { name: 'Enterprise', description: 'Enterprise contact and escalation flows' },
     { name: 'Actions', description: 'Task management and progress tracking' },
     { name: 'Feedback', description: 'User feedback on recommendations' },
+    { name: 'Policy', description: 'Automation policy controls and policy decision history' },
     { name: 'OAuth', description: 'OAuth flows for Google Search Console' },
     { name: 'Webhooks', description: 'Payment gateway webhook receivers' },
     { name: 'Admin', description: 'Administrative and management endpoints' },

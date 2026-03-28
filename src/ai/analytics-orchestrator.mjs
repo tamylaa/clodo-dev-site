@@ -137,15 +137,23 @@ export class AnalyticsOrchestrator {
 
   async executeWorkflow(workflowName, params) {
     try {
+      const rawParams = params || {};
+      const skipPolicyGate = rawParams._skipPolicyGate === true;
+      let workflowParams = rawParams;
+      if (skipPolicyGate) {
+        const { _skipPolicyGate: _ignored, ...rest } = rawParams;
+        workflowParams = rest;
+      }
+
       // ── Specialized workflows — direct execution (not enrichment DAGs) ──
       if (workflowName === 'lifecycle') {
-        return { lifecycle: await this.runLifecycle(params) };
+        return { lifecycle: await this.runLifecycle(workflowParams) };
       }
       if (workflowName === 'backfill') {
-        return { backfill: await this.runBackfill(params) };
+        return { backfill: await this.runBackfill(workflowParams) };
       }
       if (workflowName === 'notification-only') {
-        return { notify: await this.runNotifications(params.analysis, params.contacts) };
+        return { notify: await this.runNotifications(workflowParams.analysis, workflowParams.contacts) };
       }
 
       // ── Analytics workflows — delegate to modular workflow runner ───────
@@ -155,9 +163,10 @@ export class AnalyticsOrchestrator {
       const workflowResult = await runWorkflow(workflowName, {
         env: this.env,
         tenant: this._tenant,
-        params,
+        params: workflowParams,
         customerConfig: this.config,
         _orchestrator: this,  // Reuse this instance in step executors
+        skipPolicyGate,
       });
 
       // Map runner result to legacy flat format for backward compatibility.

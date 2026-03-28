@@ -120,6 +120,9 @@ FF_DO_CREDIT_LEDGER_SHADOW = "true"
 FF_DO_CREDIT_LEDGER_ENFORCE = "false"
 FF_DO_SHARE_STATE_SHADOW = "false"
 FF_DO_SHARE_STATE_ENFORCE = "false"
+FF_AUTOMATION_POLICY_GATE = "false"
+FF_V1_PARITY_ENDPOINTS = "false"
+FF_UNINSTALL_POLICY_ENFORCE = "false"
 
 # ── Required Secrets (set via `wrangler secret put <NAME>`) ──────────────
 # ADMIN_TOKEN              — Bearer token for admin API endpoints (REQUIRED)
@@ -188,10 +191,16 @@ FF_DO_CREDIT_LEDGER_SHADOW = "false"
 FF_DO_CREDIT_LEDGER_ENFORCE = "false"
 FF_DO_SHARE_STATE_SHADOW = "false"
 FF_DO_SHARE_STATE_ENFORCE = "false"
+FF_AUTOMATION_POLICY_GATE = "false"
+FF_V1_PARITY_ENDPOINTS = "false"
+FF_UNINSTALL_POLICY_ENFORCE = "false"
 
 # Development environment  
 [env.development]
 name = "visibility-analytics-dev"
+
+[env.development.triggers]
+crons = []
 
 [[env.development.durable_objects.bindings]]
 name = "RATE_LIMITER_DEV"
@@ -219,3 +228,6 @@ FF_DO_CREDIT_LEDGER_SHADOW = "false"
 FF_DO_CREDIT_LEDGER_ENFORCE = "false"
 FF_DO_SHARE_STATE_SHADOW = "false"
 FF_DO_SHARE_STATE_ENFORCE = "false"
+FF_AUTOMATION_POLICY_GATE = "false"
+FF_V1_PARITY_ENDPOINTS = "false"
+FF_UNINSTALL_POLICY_ENFORCE = "false"

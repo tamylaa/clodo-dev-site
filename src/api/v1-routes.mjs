@@ -16,8 +16,34 @@ import { Hono } from 'hono';
 import { agentAuthMiddleware, generateAgentKey, resolveAgentKey } from './agent-auth.mjs';
 import { handleOpenAPISpec } from './openapi-spec.mjs';
 import {
-  apiOk, apiError, apiNotFound, apiBadRequest, apiPaginated,
+  apiOk, apiError, apiNotFound, apiBadRequest, apiPaginated, apiPaymentRequired, apiRateLimited,
 } from '../utils/api-envelope.mjs';
+import {
+  clearAutomationPause,
+  getAutomationPolicy,
+  isAutomationPolicyGateEnabled,
+  listPolicyDecisions,
+  normalizeEpochSeconds,
+  resolveAutomationPolicySiteId,
+  setAutomationPause,
+  upsertAutomationPolicy,
+} from '../platform/automation-policy.mjs';
+import { isUninstallPolicyEnforced, ShopLifecycle } from '../platform/shop-lifecycle.mjs';
+import { TTL } from '../config/ttl.mjs';
+import { resolveEffectiveTier, meetsMinimumTier } from '../workers/tier-gate.mjs';
+import { validateCoupon } from '../workers/pricing-config.mjs';
+import { handleEnterpriseInquiry } from '../workers/user-pages.mjs';
+import {
+  createShare,
+  countActiveShares,
+  listShares,
+  revokeShare,
+  toggleSharePause,
+  validateShareInput,
+} from '../sharing/share-token-manager.mjs';
+import { SHARE_EXPIRY_LABELS, SHARE_ROLES, SHARE_TIER_LIMITS } from '../sharing/share-constants.mjs';
+import { emitShareEvent } from '../sharing/share-events.mjs';
+import { checkRateLimit } from '../workers/middleware.mjs';
 
 // ── Lazy-loaded handlers (keep cold-start minimal) ──────────────────────
 const loadCockpitData = () => import('../workers/cockpit-data-api.mjs');
@@ -28,6 +54,10 @@ const loadHealth = () => import('../workers/health-routes.mjs');
 const loadSLI = () => import('../observability/sli-slo.mjs');
 
 const API_KEY_PREFIX = 'apikey:';
+const V1_PARITY_WRITE_RATE_LIMIT = Object.freeze({
+  maxRequests: 60,
+  windowSeconds: 60,
+});
 
 function _isEnabled(value) {
   return value === true || value === 'true' || value === '1';
@@ -48,6 +78,368 @@ function _extractBearerToken(request) {
 
 function _toIso(epochSeconds) {
   return new Date(Number(epochSeconds) * 1000).toISOString();
+}
+
+function _isAdminLikeAuth(authMethod) {
+  return authMethod === 'admin_token' || authMethod === 'service_binding';
+}
+
+function _isSystemActorEmail(email) {
+  return email === '__admin__' || email === '__service__';
+}
+
+function _resolveActorEmail(c, requestedUserEmail = null) {
+  const authMethod = c.get('authMethod');
+  const authEmail = String(c.get('agentEmail') || '').trim();
+  const requested = typeof requestedUserEmail === 'string' ? requestedUserEmail.trim() : '';
+
+  if (_isAdminLikeAuth(authMethod)) {
+    if (!requested) {
+      return { email: null, needsUserEmail: true };
+    }
+    return { email: requested.toLowerCase(), needsUserEmail: false };
+  }
+
+  if (!authEmail || _isSystemActorEmail(authEmail)) {
+    return { email: null, needsUserEmail: false };
+  }
+
+  if (requested && requested.toLowerCase() !== authEmail.toLowerCase()) {
+    return { email: null, forbidden: true, needsUserEmail: false };
+  }
+
+  return { email: authEmail.toLowerCase(), needsUserEmail: false };
+}
+
+function _resolveTenantSiteId(c) {
+  return c.get('tenant')?.siteId || c.env?.SITE_ID || 'default';
+}
+
+function _resolveTargetSiteId(c, requestedSiteId = null) {
+  const tenantSiteId = _resolveTenantSiteId(c);
+  const requested = typeof requestedSiteId === 'string' ? requestedSiteId.trim() : '';
+  if (!requested) {
+    return tenantSiteId;
+  }
+  if (_isAdminLikeAuth(c.get('authMethod'))) {
+    return requested;
+  }
+  return requested === tenantSiteId ? tenantSiteId : null;
+}
+
+async function _resolveUserTier(c, userEmail) {
+  if (_isAdminLikeAuth(c.get('authMethod'))) {
+    return { tier: 'pro', subStatus: null };
+  }
+  const { checkSubscriptionStatus } = await loadPayment();
+  const subStatus = await checkSubscriptionStatus(c.env, userEmail);
+  const tier = resolveEffectiveTier(subStatus);
+  return { tier, subStatus };
+}
+
+function _resolvePolicyTargetSiteId(c, requestedSiteId = null) {
+  const tenantSiteId = resolveAutomationPolicySiteId({ tenant: c.get('tenant'), env: c.env });
+  const candidate = typeof requestedSiteId === 'string' ? requestedSiteId.trim() : '';
+  if (!candidate) {
+    return tenantSiteId;
+  }
+  if (_isAdminLikeAuth(c.get('authMethod'))) {
+    return resolveAutomationPolicySiteId({ tenant: c.get('tenant'), env: c.env, explicitSiteId: candidate });
+  }
+  if (candidate !== tenantSiteId) {
+    return null;
+  }
+  return tenantSiteId;
+}
+
+function _shareLimitsPayload(tier) {
+  const limits = SHARE_TIER_LIMITS[tier] || SHARE_TIER_LIMITS.free;
+  return {
+    maxActiveShares: limits.maxActiveShares,
+    allowedScopes: limits.allowedScopes,
+    allowedRoles: limits.allowedRoles,
+    brandedShares: limits.brandedShares,
+    expiryOptions: Object.entries(SHARE_EXPIRY_LABELS)
+      .filter(([seconds]) => Number(seconds) <= limits.maxExpirySec)
+      .map(([seconds, label]) => ({ seconds: Number(seconds), label })),
+  };
+}
+
+function _isValidEmail(value) {
+  if (typeof value !== 'string') {
+    return false;
+  }
+  const normalized = value.trim();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized);
+}
+
+function _isValidTimezone(value) {
+  if (typeof value !== 'string' || !value.trim()) {
+    return false;
+  }
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: value.trim() }).format(new Date());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function _isV1ParityEndpointsEnabled(env) {
+  return _isEnabled(env?.FF_V1_PARITY_ENDPOINTS);
+}
+
+function _isUninstallLifecycleEnabled(env) {
+  return isUninstallPolicyEnforced(env);
+}
+
+function _requireV1ParityGate(c) {
+  if (!_isV1ParityEndpointsEnabled(c.env)) {
+    return apiNotFound('Unknown v1 endpoint', c.req.raw);
+  }
+  return null;
+}
+
+function _requireUninstallLifecycleGate(c) {
+  if (!_isUninstallLifecycleEnabled(c.env)) {
+    return apiNotFound('Unknown v1 endpoint', c.req.raw);
+  }
+  return null;
+}
+
+function _requireBearerAuth(c) {
+  const authMethod = c.get('authMethod');
+  const token = _extractBearerToken(c.req.raw);
+  const isBearerIdentity = authMethod === 'api_key' || authMethod === 'admin_token';
+  if (!token || !isBearerIdentity) {
+    return apiError('Bearer token required', 401, c.req.raw, { code: 'UNAUTHORIZED' });
+  }
+  return null;
+}
+
+async function _enforceParityWriteRateLimit(c, actorEmail) {
+  if (!actorEmail || _isSystemActorEmail(actorEmail) || !c.env?.KV_ANALYTICS) {
+    return null;
+  }
+  const rl = await checkRateLimit(
+    c.env,
+    `rl:v1:parity-write:${actorEmail}`,
+    V1_PARITY_WRITE_RATE_LIMIT.maxRequests,
+    V1_PARITY_WRITE_RATE_LIMIT.windowSeconds,
+  );
+  if (!rl.allowed) {
+    return apiRateLimited(rl.retryAfter || V1_PARITY_WRITE_RATE_LIMIT.windowSeconds, c.req.raw);
+  }
+  return null;
+}
+
+function _validateUserSettingsUpdatePayload(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { valid: false, error: 'Invalid settings payload' };
+  }
+
+  const allowedKeys = new Set(['userEmail', 'siteId', 'timezone', 'reportHour', 'emailPrefs', 'settings']);
+  for (const key of Object.keys(body)) {
+    if (!allowedKeys.has(key)) {
+      return { valid: false, error: `Unsupported field: ${key}` };
+    }
+  }
+
+  if (body.userEmail != null && !_isValidEmail(body.userEmail)) {
+    return { valid: false, error: 'userEmail must be a valid email address' };
+  }
+
+  if (body.siteId != null && (typeof body.siteId !== 'string' || !body.siteId.trim())) {
+    return { valid: false, error: 'siteId must be a non-empty string when provided' };
+  }
+
+  if (body.timezone != null && !_isValidTimezone(body.timezone)) {
+    return { valid: false, error: 'timezone must be a valid IANA timezone' };
+  }
+
+  if (body.reportHour != null) {
+    const reportHour = Number(body.reportHour);
+    if (!Number.isInteger(reportHour) || reportHour < 0 || reportHour > 23) {
+      return { valid: false, error: 'reportHour must be an integer between 0 and 23' };
+    }
+  }
+
+  if (body.emailPrefs != null) {
+    if (typeof body.emailPrefs !== 'object' || Array.isArray(body.emailPrefs)) {
+      return { valid: false, error: 'emailPrefs must be an object' };
+    }
+    const allowedPrefs = new Set(['lifecycle', 'productUpdates', 'seoTips', 'creditAlerts']);
+    for (const key of Object.keys(body.emailPrefs)) {
+      if (!allowedPrefs.has(key)) {
+        return { valid: false, error: `Unsupported emailPrefs field: ${key}` };
+      }
+      if (typeof body.emailPrefs[key] !== 'boolean') {
+        return { valid: false, error: `emailPrefs.${key} must be a boolean` };
+      }
+    }
+  }
+
+  if (body.settings != null && (typeof body.settings !== 'object' || Array.isArray(body.settings))) {
+    return { valid: false, error: 'settings must be an object when provided' };
+  }
+
+  const hasWritableField = ['timezone', 'reportHour', 'emailPrefs', 'settings']
+    .some((key) => Object.prototype.hasOwnProperty.call(body, key));
+  if (!hasWritableField) {
+    return { valid: false, error: 'At least one writable field is required' };
+  }
+
+  return {
+    valid: true,
+    data: {
+      userEmail: typeof body.userEmail === 'string' ? body.userEmail.trim().toLowerCase() : null,
+      siteId: typeof body.siteId === 'string' ? body.siteId.trim() : null,
+      timezone: typeof body.timezone === 'string' ? body.timezone.trim() : undefined,
+      reportHour: body.reportHour == null ? undefined : Number(body.reportHour),
+      emailPrefs: body.emailPrefs || null,
+      settings: body.settings || {},
+    },
+  };
+}
+
+function _validateShareCreatePayload(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { valid: false, error: 'Invalid share payload' };
+  }
+
+  const allowedKeys = new Set(['userEmail', 'siteId', 'siteDomain', 'scopes', 'role', 'label', 'expirySec']);
+  for (const key of Object.keys(body)) {
+    if (!allowedKeys.has(key)) {
+      return { valid: false, error: `Unsupported field: ${key}` };
+    }
+  }
+
+  if (body.userEmail != null && !_isValidEmail(body.userEmail)) {
+    return { valid: false, error: 'userEmail must be a valid email address' };
+  }
+
+  if (body.siteId != null && (typeof body.siteId !== 'string' || !body.siteId.trim())) {
+    return { valid: false, error: 'siteId must be a non-empty string when provided' };
+  }
+
+  if (body.siteDomain != null && (typeof body.siteDomain !== 'string' || !body.siteDomain.trim())) {
+    return { valid: false, error: 'siteDomain must be a non-empty string when provided' };
+  }
+
+  if (!Array.isArray(body.scopes) || body.scopes.length === 0 || body.scopes.some((scope) => typeof scope !== 'string' || !scope.trim())) {
+    return { valid: false, error: 'scopes must be a non-empty array of strings' };
+  }
+
+  if (body.role != null && typeof body.role !== 'string') {
+    return { valid: false, error: 'role must be a string when provided' };
+  }
+
+  if (body.label != null && (typeof body.label !== 'string' || body.label.length > 120)) {
+    return { valid: false, error: 'label must be a string with max length 120' };
+  }
+
+  if (body.expirySec != null) {
+    const expiry = Number(body.expirySec);
+    if (!Number.isInteger(expiry) || expiry < 60) {
+      return { valid: false, error: 'expirySec must be an integer of at least 60 seconds' };
+    }
+  }
+
+  return {
+    valid: true,
+    data: {
+      userEmail: typeof body.userEmail === 'string' ? body.userEmail.trim().toLowerCase() : null,
+      siteId: typeof body.siteId === 'string' ? body.siteId.trim() : null,
+      siteDomain: typeof body.siteDomain === 'string' ? body.siteDomain.trim() : null,
+      scopes: body.scopes.map((scope) => scope.trim()),
+      role: typeof body.role === 'string' ? body.role.trim() : undefined,
+      label: typeof body.label === 'string' ? body.label.trim() : undefined,
+      expirySec: body.expirySec == null ? undefined : Number(body.expirySec),
+    },
+  };
+}
+
+function _validateSharePausePayload(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { valid: false, error: 'Invalid pause payload' };
+  }
+
+  const allowedKeys = new Set(['userEmail', 'paused']);
+  for (const key of Object.keys(body)) {
+    if (!allowedKeys.has(key)) {
+      return { valid: false, error: `Unsupported field: ${key}` };
+    }
+  }
+
+  if (body.userEmail != null && !_isValidEmail(body.userEmail)) {
+    return { valid: false, error: 'userEmail must be a valid email address' };
+  }
+
+  if (typeof body.paused !== 'boolean') {
+    return { valid: false, error: 'paused must be a boolean' };
+  }
+
+  return {
+    valid: true,
+    data: {
+      userEmail: typeof body.userEmail === 'string' ? body.userEmail.trim().toLowerCase() : null,
+      paused: body.paused,
+    },
+  };
+}
+
+function _validateShareToken(token) {
+  return /^vs_[a-f0-9]{32}$/i.test(String(token || ''));
+}
+
+async function _loadUserSettingsData(env, siteId, actorEmail) {
+  const settingsKey = `user-settings:${siteId}:${actorEmail}`;
+  const settings = (await env.KV_ANALYTICS.get(settingsKey, 'json')) || {};
+  const emailPrefs = (await env.KV_ANALYTICS.get(`email-prefs:${actorEmail}`, 'json')) || null;
+  const scheduleOverride = (await env.KV_ANALYTICS.get(`schedule-override:${siteId}`, 'json')) || null;
+  return { settings, emailPrefs, scheduleOverride };
+}
+
+function _mapUserSettingsResponse({ userEmail, siteId, settings, emailPrefs, scheduleOverride }) {
+  let reportHour = null;
+  if (scheduleOverride?.dailyCron) {
+    const cronParts = String(scheduleOverride.dailyCron).trim().split(/\s+/);
+    const parsed = Number(cronParts.length >= 2 ? cronParts[1] : '9');
+    if (Number.isFinite(parsed)) {
+      reportHour = parsed;
+    }
+  }
+
+  return {
+    userEmail,
+    siteId,
+    settings,
+    emailPrefs,
+    schedule: {
+      timezone: scheduleOverride?.timezone || settings?.timezone || 'UTC',
+      reportHour: reportHour ?? settings?.reportHour ?? 9,
+      updatedAt: scheduleOverride?.updatedAt || null,
+    },
+  };
+}
+
+function _mapSharesListResponse({ shares, tier }) {
+  return {
+    shares,
+    tier,
+    limits: _shareLimitsPayload(tier),
+  };
+}
+
+function _mapShareCreateResponse({ token, record, origin }) {
+  return {
+    token,
+    url: `${origin}/s/${token}`,
+    scopes: record.scopes,
+    role: record.role,
+    label: record.label,
+    expiresAt: record.expiresAt,
+  };
 }
 
 function _timingSafeEqual(a, b) {
@@ -169,9 +561,493 @@ v1.get('/billing/tiers', async (c) => {
 });
 
 // ── Authenticated Routes ────────────────────────────────────────────────
-// All routes below require Bearer token or session cookie
+// All routes below require authenticated agent identity.
 
 v1.use('/*', agentAuthMiddleware());
+
+// ── Shop Lifecycle ────────────────────────────────────────────────
+
+v1.get('/shop/lifecycle', async (c) => {
+  const gateResponse = _requireUninstallLifecycleGate(c);
+  if (gateResponse) {
+    return gateResponse;
+  }
+
+  const authError = _requireBearerAuth(c);
+  if (authError) {
+    return authError;
+  }
+
+  const url = new URL(c.req.url);
+  const requestedShopId = (url.searchParams.get('shopId') || '').trim();
+  const tenantShopId = _resolveTenantSiteId(c);
+  const authMethod = c.get('authMethod');
+
+  let shopId = tenantShopId;
+  if (requestedShopId) {
+    if (_isAdminLikeAuth(authMethod)) {
+      shopId = requestedShopId;
+    } else if (requestedShopId !== tenantShopId) {
+      return apiError('Forbidden', 403, c.req.raw, { code: 'FORBIDDEN' });
+    }
+  }
+
+  const lifecycle = new ShopLifecycle(c.env?.DB || null, c.env?.KV_ANALYTICS || null, shopId, {
+    env: c.env,
+  });
+  const state = await lifecycle.getState();
+  return apiOk(state, { request: c.req.raw });
+});
+
+// ── User Settings Parity ─────────────────────────────────────────────
+
+v1.get('/user/settings', async (c) => {
+  const gateResponse = _requireV1ParityGate(c);
+  if (gateResponse) {
+    return gateResponse;
+  }
+  const authError = _requireBearerAuth(c);
+  if (authError) {
+    return authError;
+  }
+
+  const url = new URL(c.req.url);
+  const requestedUserEmail = url.searchParams.get('userEmail');
+  if (requestedUserEmail && !_isValidEmail(requestedUserEmail)) {
+    return apiBadRequest('userEmail must be a valid email address', c.req.raw);
+  }
+
+  const actor = _resolveActorEmail(c, url.searchParams.get('userEmail'));
+  if (actor.needsUserEmail) {
+    return apiBadRequest('userEmail is required for admin/service access', c.req.raw);
+  }
+  if (actor.forbidden) {
+    return apiError('Forbidden', 403, c.req.raw, { code: 'FORBIDDEN' });
+  }
+  if (!actor.email) {
+    return apiError('Unauthorized', 401, c.req.raw, { code: 'UNAUTHORIZED' });
+  }
+
+  const siteId = _resolveTargetSiteId(c, url.searchParams.get('siteId'));
+  if (!siteId) {
+    return apiError('Forbidden', 403, c.req.raw, { code: 'FORBIDDEN' });
+  }
+
+  const { settings, emailPrefs, scheduleOverride } = await _loadUserSettingsData(c.env, siteId, actor.email);
+  return apiOk(
+    _mapUserSettingsResponse({
+      userEmail: actor.email,
+      siteId,
+      settings,
+      emailPrefs,
+      scheduleOverride,
+    }),
+    { request: c.req.raw },
+  );
+});
+
+v1.put('/user/settings', async (c) => {
+  const gateResponse = _requireV1ParityGate(c);
+  if (gateResponse) {
+    return gateResponse;
+  }
+  const authError = _requireBearerAuth(c);
+  if (authError) {
+    return authError;
+  }
+
+  let body;
+  try {
+    body = await c.req.raw.json();
+  } catch {
+    return apiBadRequest('Invalid JSON body', c.req.raw);
+  }
+
+  const validation = _validateUserSettingsUpdatePayload(body);
+  if (!validation.valid) {
+    return apiBadRequest(validation.error, c.req.raw);
+  }
+
+  const actor = _resolveActorEmail(c, validation.data.userEmail);
+  if (actor.needsUserEmail) {
+    return apiBadRequest('userEmail is required for admin/service access', c.req.raw);
+  }
+  if (actor.forbidden) {
+    return apiError('Forbidden', 403, c.req.raw, { code: 'FORBIDDEN' });
+  }
+  if (!actor.email) {
+    return apiError('Unauthorized', 401, c.req.raw, { code: 'UNAUTHORIZED' });
+  }
+
+  const writeRateLimit = await _enforceParityWriteRateLimit(c, actor.email);
+  if (writeRateLimit) {
+    return writeRateLimit;
+  }
+
+  const siteId = _resolveTargetSiteId(c, validation.data.siteId);
+  if (!siteId) {
+    return apiError('Forbidden', 403, c.req.raw, { code: 'FORBIDDEN' });
+  }
+
+  const mergedSettings = {
+    ...(validation.data.settings || {}),
+    ...(validation.data.timezone ? { timezone: validation.data.timezone } : {}),
+    ...(validation.data.reportHour != null ? { reportHour: validation.data.reportHour } : {}),
+    updatedAt: new Date().toISOString(),
+  };
+
+  await c.env.KV_ANALYTICS.put(
+    `user-settings:${siteId}:${actor.email}`,
+    JSON.stringify(mergedSettings),
+    { expirationTtl: TTL.OAUTH_TOKEN }
+  );
+
+  if (validation.data.emailPrefs) {
+    await c.env.KV_ANALYTICS.put(
+      `email-prefs:${actor.email}`,
+      JSON.stringify({
+        lifecycle: validation.data.emailPrefs.lifecycle !== false,
+        productUpdates: validation.data.emailPrefs.productUpdates !== false,
+        seoTips: validation.data.emailPrefs.seoTips !== false,
+        creditAlerts: validation.data.emailPrefs.creditAlerts !== false,
+        allEmails: validation.data.emailPrefs.lifecycle !== false || validation.data.emailPrefs.productUpdates !== false,
+        updatedAt: new Date().toISOString(),
+      }),
+      { expirationTtl: TTL.OAUTH_TOKEN }
+    );
+  }
+
+  if (validation.data.timezone != null || validation.data.reportHour != null) {
+    const normalizedHour = validation.data.reportHour != null ? validation.data.reportHour : 9;
+    const scheduleOverride = {
+      timezone: validation.data.timezone || 'UTC',
+      dailyCron: `0 ${normalizedHour} * * *`,
+      updatedBy: actor.email,
+      updatedAt: new Date().toISOString(),
+    };
+    await c.env.KV_ANALYTICS.put(
+      `schedule-override:${siteId}`,
+      JSON.stringify(scheduleOverride),
+      { expirationTtl: TTL.OAUTH_TOKEN }
+    );
+  }
+
+  return apiOk({ success: true, userEmail: actor.email, siteId }, { request: c.req.raw });
+});
+
+// ── Enterprise Inquiry Parity ────────────────────────────────────────
+
+v1.post('/enterprise/inquiries', async (c) => {
+  const authError = _requireBearerAuth(c);
+  if (authError) {
+    return authError;
+  }
+
+  let body;
+  try {
+    body = await c.req.raw.json();
+  } catch {
+    return apiBadRequest('Invalid JSON body', c.req.raw);
+  }
+
+  const actor = _resolveActorEmail(c, body?.userEmail);
+  if (actor.needsUserEmail) {
+    return apiBadRequest('userEmail is required for admin/service access', c.req.raw);
+  }
+  if (actor.forbidden) {
+    return apiError('Forbidden', 403, c.req.raw, { code: 'FORBIDDEN' });
+  }
+  if (!actor.email) {
+    return apiError('Unauthorized', 401, c.req.raw, { code: 'UNAUTHORIZED' });
+  }
+
+  const { tier } = await _resolveUserTier(c, actor.email);
+  if (!meetsMinimumTier(tier, 'growth')) {
+    return apiPaymentRequired('This feature requires a Growth plan or higher.', '/my/billing', c.req.raw);
+  }
+
+  const payload = {
+    ...body,
+    email: body?.email || actor.email,
+  };
+
+  const rewritten = new Request(c.req.url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+
+  const raw = await handleEnterpriseInquiry(rewritten, c.env, c.get('tenant'));
+  let data = null;
+  try {
+    data = await raw.json();
+  } catch {
+    data = null;
+  }
+
+  if (!raw.ok) {
+    return apiError(data?.error || 'Enterprise inquiry failed', raw.status || 500, c.req.raw);
+  }
+
+  return apiOk(data || { success: true }, { request: c.req.raw, status: raw.status || 200 });
+});
+
+// ── Billing Coupon Validation Parity ────────────────────────────────
+
+v1.post('/billing/coupons/validate', async (c) => {
+  const authError = _requireBearerAuth(c);
+  if (authError) {
+    return authError;
+  }
+
+  let body;
+  try {
+    body = await c.req.raw.json();
+  } catch {
+    return apiBadRequest('Invalid JSON body', c.req.raw);
+  }
+
+  const code = typeof body?.code === 'string' ? body.code.trim().toUpperCase() : '';
+  if (!code) {
+    return apiBadRequest('code is required', c.req.raw);
+  }
+
+  const result = await validateCoupon(c.env, code, body?.purchaseType, body?.period);
+  if (!result.valid) {
+    return apiOk({ valid: false, error: result.error }, { request: c.req.raw });
+  }
+
+  const coupon = result.coupon;
+  return apiOk({
+    valid: true,
+    code,
+    type: coupon.type,
+    value: coupon.value,
+    description: coupon.description,
+    effect: coupon.type === 'percent_off'
+      ? `${coupon.value}% off`
+      : coupon.type === 'bonus_credits'
+        ? `+${coupon.value} bonus credits`
+        : coupon.description,
+  }, { request: c.req.raw });
+});
+
+// ── Share Management Parity ─────────────────────────────────────────
+
+v1.get('/shares', async (c) => {
+  const gateResponse = _requireV1ParityGate(c);
+  if (gateResponse) {
+    return gateResponse;
+  }
+  const authError = _requireBearerAuth(c);
+  if (authError) {
+    return authError;
+  }
+
+  const requestedUserEmail = new URL(c.req.url).searchParams.get('userEmail');
+  if (requestedUserEmail && !_isValidEmail(requestedUserEmail)) {
+    return apiBadRequest('userEmail must be a valid email address', c.req.raw);
+  }
+
+  const actor = _resolveActorEmail(c, requestedUserEmail);
+  if (actor.needsUserEmail) {
+    return apiBadRequest('userEmail is required for admin/service access', c.req.raw);
+  }
+  if (actor.forbidden) {
+    return apiError('Forbidden', 403, c.req.raw, { code: 'FORBIDDEN' });
+  }
+  if (!actor.email) {
+    return apiError('Unauthorized', 401, c.req.raw, { code: 'UNAUTHORIZED' });
+  }
+
+  const { tier } = await _resolveUserTier(c, actor.email);
+  const shares = await listShares(c.env, actor.email);
+
+  return apiOk(_mapSharesListResponse({ shares, tier }), { request: c.req.raw });
+});
+
+v1.post('/shares', async (c) => {
+  const gateResponse = _requireV1ParityGate(c);
+  if (gateResponse) {
+    return gateResponse;
+  }
+  const authError = _requireBearerAuth(c);
+  if (authError) {
+    return authError;
+  }
+
+  let body;
+  try {
+    body = await c.req.raw.json();
+  } catch {
+    return apiBadRequest('Invalid JSON body', c.req.raw);
+  }
+
+  const payloadValidation = _validateShareCreatePayload(body);
+  if (!payloadValidation.valid) {
+    return apiBadRequest(payloadValidation.error, c.req.raw);
+  }
+
+  const actor = _resolveActorEmail(c, payloadValidation.data.userEmail);
+  if (actor.needsUserEmail) {
+    return apiBadRequest('userEmail is required for admin/service access', c.req.raw);
+  }
+  if (actor.forbidden) {
+    return apiError('Forbidden', 403, c.req.raw, { code: 'FORBIDDEN' });
+  }
+  if (!actor.email) {
+    return apiError('Unauthorized', 401, c.req.raw, { code: 'UNAUTHORIZED' });
+  }
+
+  const writeRateLimit = await _enforceParityWriteRateLimit(c, actor.email);
+  if (writeRateLimit) {
+    return writeRateLimit;
+  }
+
+  const { tier } = await _resolveUserTier(c, actor.email);
+  if (!meetsMinimumTier(tier, 'starter')) {
+    return apiPaymentRequired('This feature requires a Starter plan or higher.', '/my/billing', c.req.raw);
+  }
+
+  const activeCount = await countActiveShares(c.env, actor.email);
+  const validation = validateShareInput({
+    scopes: payloadValidation.data.scopes,
+    role: payloadValidation.data.role,
+    label: payloadValidation.data.label,
+    expirySec: payloadValidation.data.expirySec,
+  }, tier, activeCount);
+  if (!validation.valid) {
+    return apiBadRequest(validation.error, c.req.raw);
+  }
+
+  const siteId = _resolveTargetSiteId(c, payloadValidation.data.siteId);
+  if (!siteId) {
+    return apiError('Forbidden', 403, c.req.raw, { code: 'FORBIDDEN' });
+  }
+
+  const settings = await c.env.KV_ANALYTICS.get(`user-settings:${siteId}:${actor.email}`, 'json');
+  const siteDomain = payloadValidation.data.siteDomain || settings?.siteDomain || c.get('tenant')?.domain || 'site';
+  const allowBrandedShares = SHARE_TIER_LIMITS[tier]?.brandedShares;
+  const brand = allowBrandedShares && c.get('tenant')?.getBrand ? c.get('tenant').getBrand() : null;
+
+  const { token, record } = await createShare(c.env, {
+    owner: actor.email,
+    siteId,
+    siteDomain,
+    scopes: payloadValidation.data.scopes,
+    role: payloadValidation.data.role || SHARE_ROLES.VIEWER,
+    label: payloadValidation.data.label,
+    expirySec: payloadValidation.data.expirySec,
+    brand,
+    tier,
+  });
+
+  emitShareEvent(c.env, 'share.created', {
+    owner: actor.email,
+    token,
+    scopes: record.scopes,
+    role: record.role,
+    tier,
+  }).catch(() => { });
+
+  return apiOk(_mapShareCreateResponse({ token, record, origin: new URL(c.req.url).origin }), { request: c.req.raw, status: 201 });
+});
+
+v1.delete('/shares/:token', async (c) => {
+  const gateResponse = _requireV1ParityGate(c);
+  if (gateResponse) {
+    return gateResponse;
+  }
+  const authError = _requireBearerAuth(c);
+  if (authError) {
+    return authError;
+  }
+
+  const requestedUserEmail = new URL(c.req.url).searchParams.get('userEmail');
+  if (requestedUserEmail && !_isValidEmail(requestedUserEmail)) {
+    return apiBadRequest('userEmail must be a valid email address', c.req.raw);
+  }
+
+  const actor = _resolveActorEmail(c, requestedUserEmail);
+  if (actor.needsUserEmail) {
+    return apiBadRequest('userEmail is required for admin/service access', c.req.raw);
+  }
+  if (actor.forbidden) {
+    return apiError('Forbidden', 403, c.req.raw, { code: 'FORBIDDEN' });
+  }
+  if (!actor.email) {
+    return apiError('Unauthorized', 401, c.req.raw, { code: 'UNAUTHORIZED' });
+  }
+
+  const writeRateLimit = await _enforceParityWriteRateLimit(c, actor.email);
+  if (writeRateLimit) {
+    return writeRateLimit;
+  }
+
+  const token = c.req.param('token');
+  if (!_validateShareToken(token)) {
+    return apiBadRequest('token must be a valid share token', c.req.raw);
+  }
+
+  const revoked = await revokeShare(c.env, token, actor.email);
+  if (!revoked) {
+    return apiNotFound('Share not found or already revoked', c.req.raw);
+  }
+
+  emitShareEvent(c.env, 'share.revoked', { owner: actor.email, token }).catch(() => { });
+  return apiOk({ revoked: true }, { request: c.req.raw });
+});
+
+v1.patch('/shares/:token/pause', async (c) => {
+  const gateResponse = _requireV1ParityGate(c);
+  if (gateResponse) {
+    return gateResponse;
+  }
+  const authError = _requireBearerAuth(c);
+  if (authError) {
+    return authError;
+  }
+
+  let body;
+  try {
+    body = await c.req.raw.json();
+  } catch {
+    return apiBadRequest('Invalid JSON body', c.req.raw);
+  }
+
+  const payloadValidation = _validateSharePausePayload(body);
+  if (!payloadValidation.valid) {
+    return apiBadRequest(payloadValidation.error, c.req.raw);
+  }
+
+  const actor = _resolveActorEmail(c, payloadValidation.data.userEmail);
+  if (actor.needsUserEmail) {
+    return apiBadRequest('userEmail is required for admin/service access', c.req.raw);
+  }
+  if (actor.forbidden) {
+    return apiError('Forbidden', 403, c.req.raw, { code: 'FORBIDDEN' });
+  }
+  if (!actor.email) {
+    return apiError('Unauthorized', 401, c.req.raw, { code: 'UNAUTHORIZED' });
+  }
+
+  const writeRateLimit = await _enforceParityWriteRateLimit(c, actor.email);
+  if (writeRateLimit) {
+    return writeRateLimit;
+  }
+
+  const token = c.req.param('token');
+  if (!_validateShareToken(token)) {
+    return apiBadRequest('token must be a valid share token', c.req.raw);
+  }
+
+  const toggled = await toggleSharePause(c.env, token, actor.email, payloadValidation.data.paused);
+  if (!toggled) {
+    return apiNotFound('Share not found or cannot be modified', c.req.raw);
+  }
+
+  return apiOk({ paused: payloadValidation.data.paused }, { request: c.req.raw });
+});
 
 // ── Agent Key Rotation/Revoke ───────────────────────────────────────────
 
@@ -299,6 +1175,166 @@ v1.post('/auth/keys/revoke', async (c) => {
     keyId: requestedKeyId,
     revokedAt: _toIso(revokedAt),
   }, 200);
+});
+
+// ── Automation Policy ────────────────────────────────────────────────
+
+v1.get('/automation/policy', async (c) => {
+  if (!isAutomationPolicyGateEnabled(c.env)) {
+    return apiNotFound('Unknown v1 endpoint', c.req.raw);
+  }
+
+  const requestedSiteId = new URL(c.req.url).searchParams.get('siteId');
+  const siteId = _resolvePolicyTargetSiteId(c, requestedSiteId);
+  if (!siteId) {
+    return apiError('Forbidden', 403, c.req.raw, { code: 'FORBIDDEN' });
+  }
+
+  try {
+    const policy = await getAutomationPolicy(c.env, { siteId, createIfMissing: true });
+    return apiOk(policy, { request: c.req.raw });
+  } catch (err) {
+    return apiError(`Failed to load policy: ${err.message}`, 500, c.req.raw);
+  }
+});
+
+v1.put('/automation/policy', async (c) => {
+  if (!isAutomationPolicyGateEnabled(c.env)) {
+    return apiNotFound('Unknown v1 endpoint', c.req.raw);
+  }
+
+  let body;
+  try {
+    body = await c.req.raw.json();
+  } catch {
+    return apiBadRequest('Invalid JSON body', c.req.raw);
+  }
+
+  const siteId = _resolvePolicyTargetSiteId(c, body?.siteId);
+  if (!siteId) {
+    return apiError('Forbidden', 403, c.req.raw, { code: 'FORBIDDEN' });
+  }
+
+  const patch = {};
+  for (const key of [
+    'enabled',
+    'timezone',
+    'quietHoursStart',
+    'quietHoursEnd',
+    'cooldownMinutes',
+    'maxActionsPerDay',
+    'manualPauseUntil',
+    'manualPauseReason',
+  ]) {
+    if (Object.prototype.hasOwnProperty.call(body || {}, key)) {
+      patch[key] = body[key];
+    }
+  }
+
+  try {
+    const updated = await upsertAutomationPolicy(c.env, {
+      siteId,
+      patch,
+      actor: c.get('agentEmail') || 'system',
+    });
+    return apiOk(updated, { request: c.req.raw });
+  } catch (err) {
+    return apiBadRequest(err.message || 'Invalid policy payload', c.req.raw);
+  }
+});
+
+v1.get('/automation/policy/decisions', async (c) => {
+  if (!isAutomationPolicyGateEnabled(c.env)) {
+    return apiNotFound('Unknown v1 endpoint', c.req.raw);
+  }
+
+  const url = new URL(c.req.url);
+  const requestedSiteId = url.searchParams.get('siteId');
+  const siteId = _resolvePolicyTargetSiteId(c, requestedSiteId);
+  if (!siteId) {
+    return apiError('Forbidden', 403, c.req.raw, { code: 'FORBIDDEN' });
+  }
+
+  const page = Math.max(1, Number(url.searchParams.get('page') || '1'));
+  const limit = Math.max(1, Math.min(200, Number(url.searchParams.get('limit') || '50')));
+
+  try {
+    const result = await listPolicyDecisions(c.env, { siteId, page, limit });
+    return apiPaginated(result.items, {
+      total: result.total,
+      page: result.page,
+      limit: result.limit,
+    }, {
+      request: c.req.raw,
+    });
+  } catch (err) {
+    return apiError(`Failed to list policy decisions: ${err.message}`, 500, c.req.raw);
+  }
+});
+
+v1.post('/automation/policy/pause', async (c) => {
+  if (!isAutomationPolicyGateEnabled(c.env)) {
+    return apiNotFound('Unknown v1 endpoint', c.req.raw);
+  }
+
+  let body;
+  try {
+    body = await c.req.raw.json();
+  } catch {
+    return apiBadRequest('Invalid JSON body', c.req.raw);
+  }
+
+  const siteId = _resolvePolicyTargetSiteId(c, body?.siteId);
+  if (!siteId) {
+    return apiError('Forbidden', 403, c.req.raw, { code: 'FORBIDDEN' });
+  }
+
+  const untilEpochSeconds = normalizeEpochSeconds(body?.untilEpochSeconds, null);
+  if (!untilEpochSeconds) {
+    return apiBadRequest('untilEpochSeconds is required', c.req.raw);
+  }
+
+  try {
+    const updated = await setAutomationPause(c.env, {
+      siteId,
+      untilEpochSeconds,
+      reason: body?.reason,
+      actor: c.get('agentEmail') || 'system',
+    });
+    return apiOk(updated, { request: c.req.raw });
+  } catch (err) {
+    return apiBadRequest(err.message || 'Invalid pause request', c.req.raw);
+  }
+});
+
+v1.post('/automation/policy/unpause', async (c) => {
+  if (!isAutomationPolicyGateEnabled(c.env)) {
+    return apiNotFound('Unknown v1 endpoint', c.req.raw);
+  }
+
+  let body = {};
+  try {
+    if ((c.req.raw.headers.get('Content-Length') || '0') !== '0') {
+      body = await c.req.raw.json();
+    }
+  } catch {
+    return apiBadRequest('Invalid JSON body', c.req.raw);
+  }
+
+  const siteId = _resolvePolicyTargetSiteId(c, body?.siteId);
+  if (!siteId) {
+    return apiError('Forbidden', 403, c.req.raw, { code: 'FORBIDDEN' });
+  }
+
+  try {
+    const updated = await clearAutomationPause(c.env, {
+      siteId,
+      actor: c.get('agentEmail') || 'system',
+    });
+    return apiOk(updated, { request: c.req.raw });
+  } catch (err) {
+    return apiError(`Failed to clear automation pause: ${err.message}`, 500, c.req.raw);
+  }
 });
 
 // ── Events (internal cross-service calls) ───────────────────────────────
