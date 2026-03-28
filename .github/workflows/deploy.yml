@@ -10,6 +10,8 @@ on:
   workflow_dispatch: {}
 
 jobs:
+  # NOTE: T4-01 k6 load tests are intentionally manual and staging-only.
+  # They are not executed in CI to avoid production-adjacent load from PR runs.
   test:
     name: Test, Lint & Type-Check
     runs-on: ubuntu-latest

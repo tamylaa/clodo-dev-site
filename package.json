@@ -17,6 +17,8 @@
     "deploy": "wrangler deploy --config config/wrangler.toml",
     "test": "vitest run",
     "test:integration": "vitest run tests/integration/",
+    "test:load": "k6 run load-tests/scenarios/ai-analysis.js",
+    "test:load:credits": "k6 run load-tests/scenarios/concurrent-credits.js",
     "test:credit-concurrency": "vitest run tests/unit/credit-manager.concurrent.test.mjs tests/fuzz/credit-manager.fuzz.test.mjs",
     "test:do-correctness": "vitest run tests/integration/do-correctness.test.mjs",
     "test:do-migration-gate": "vitest run tests/integration/do-migration-gate.test.mjs",
