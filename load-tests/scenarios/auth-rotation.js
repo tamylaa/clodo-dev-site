@@ -12,6 +12,23 @@ const PROBE_PATH = __ENV.AUTH_PROBE_PATH || '/api/v1/cockpit';
 const ROTATE_PATH = __ENV.AUTH_ROTATE_PATH || '/api/v1/auth/keys/rotate';
 
 const INITIAL_API_KEY = __ENV.TEST_API_KEY || '';
+const AUTH_VUS = Number(__ENV.AUTH_VUS || 1);
+
+// Module state is per-VU in k6, so this safely carries each VU's latest key.
+const currentVuKeys = {};
+
+function getCurrentVuKey() {
+  const vu = String(__VU || 0);
+  if (!currentVuKeys[vu]) {
+    currentVuKeys[vu] = INITIAL_API_KEY;
+  }
+  return currentVuKeys[vu];
+}
+
+function setCurrentVuKey(key) {
+  const vu = String(__VU || 0);
+  currentVuKeys[vu] = key;
+}
 
 function headers(apiKey) {
   const value = apiKey || '';
@@ -35,8 +52,8 @@ export const options = {
       executor: 'ramping-vus',
       startVUs: 1,
       stages: [
-        { duration: '1m', target: Number(__ENV.AUTH_VUS || 20) },
-        { duration: '3m', target: Number(__ENV.AUTH_VUS || 20) },
+        { duration: '1m', target: AUTH_VUS },
+        { duration: '3m', target: AUTH_VUS },
         { duration: '30s', target: 0 },
       ],
     },
@@ -52,7 +69,19 @@ export const options = {
 };
 
 export default function () {
-  const oldKey = INITIAL_API_KEY;
+  const oldKey = getCurrentVuKey();
+
+  if (!oldKey) {
+    authErrors.add(true);
+    check(null, {
+      'pre-rotation auth works': () => false,
+      'rotation returns new key': () => false,
+      'new key can authenticate': () => false,
+      'old key is rejected': () => false,
+    });
+    sleep(Number(__ENV.AUTH_SLEEP_SECONDS || 0.2));
+    return;
+  }
 
   const before = http.get(`${BASE_URL}${PROBE_PATH}`, {
     headers: headers(oldKey),
@@ -80,6 +109,8 @@ export default function () {
   let oldKeyRejected = false;
 
   if (rotateOk) {
+    setCurrentVuKey(newKey);
+
     const withNew = http.get(`${BASE_URL}${PROBE_PATH}`, {
       headers: headers(newKey),
       timeout: '10s',

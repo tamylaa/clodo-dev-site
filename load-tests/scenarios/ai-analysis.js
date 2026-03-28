@@ -10,6 +10,19 @@ const aiErrors = new Rate('ai_analysis_errors');
 const BASE_URL = __ENV.TARGET_URL || 'https://staging.your-domain.workers.dev';
 const AI_PATH = __ENV.AI_PATH || '/api/v1/ai/chat';
 const API_KEY = __ENV.TEST_API_KEY || '';
+const PROFILE = (__ENV.K6_PROFILE || 'strict').toLowerCase();
+
+const AI_RAMP_TARGET = Number(__ENV.AI_RAMP_TARGET || (PROFILE === 'smoke' ? 5 : 50));
+const AI_RAMP_UP = __ENV.AI_RAMP_UP || (PROFILE === 'smoke' ? '20s' : '2m');
+const AI_HOLD = __ENV.AI_HOLD || (PROFILE === 'smoke' ? '40s' : '5m');
+const AI_RAMP_DOWN = __ENV.AI_RAMP_DOWN || (PROFILE === 'smoke' ? '20s' : '1m');
+
+const AI_SPIKE_ENABLED = (__ENV.AI_SPIKE_ENABLED || (PROFILE === 'smoke' ? 'false' : 'true')).toLowerCase() === 'true';
+const AI_SPIKE_START = __ENV.AI_SPIKE_START || (PROFILE === 'smoke' ? '90s' : '9m');
+const AI_SPIKE_TARGET = Number(__ENV.AI_SPIKE_TARGET || (PROFILE === 'smoke' ? 10 : 200));
+const AI_SPIKE_UP = __ENV.AI_SPIKE_UP || (PROFILE === 'smoke' ? '10s' : '30s');
+const AI_SPIKE_HOLD = __ENV.AI_SPIKE_HOLD || (PROFILE === 'smoke' ? '20s' : '1m');
+const AI_SPIKE_DOWN = __ENV.AI_SPIKE_DOWN || (PROFILE === 'smoke' ? '10s' : '30s');
 
 function buildHeaders() {
   const headers = {
@@ -37,23 +50,27 @@ export const options = {
       executor: 'ramping-vus',
       startVUs: 0,
       stages: [
-        { duration: '2m', target: 50 },
-        { duration: '5m', target: 50 },
-        { duration: '1m', target: 0 },
+        { duration: AI_RAMP_UP, target: AI_RAMP_TARGET },
+        { duration: AI_HOLD, target: AI_RAMP_TARGET },
+        { duration: AI_RAMP_DOWN, target: 0 },
       ],
       gracefulRampDown: '30s',
     },
-    spike: {
-      executor: 'ramping-vus',
-      startTime: '9m',
-      startVUs: 0,
-      stages: [
-        { duration: '30s', target: 200 },
-        { duration: '1m', target: 200 },
-        { duration: '30s', target: 0 },
-      ],
-      gracefulRampDown: '15s',
-    },
+    ...(AI_SPIKE_ENABLED
+      ? {
+        spike: {
+          executor: 'ramping-vus',
+          startTime: AI_SPIKE_START,
+          startVUs: 0,
+          stages: [
+            { duration: AI_SPIKE_UP, target: AI_SPIKE_TARGET },
+            { duration: AI_SPIKE_HOLD, target: AI_SPIKE_TARGET },
+            { duration: AI_SPIKE_DOWN, target: 0 },
+          ],
+          gracefulRampDown: '15s',
+        },
+      }
+      : {}),
   },
   thresholds: {
     ...toK6Thresholds({

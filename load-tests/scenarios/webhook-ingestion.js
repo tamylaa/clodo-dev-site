@@ -12,14 +12,40 @@ const BASE_URL = __ENV.TARGET_URL || 'https://staging.your-domain.workers.dev';
 const WEBHOOK_PATH = __ENV.WEBHOOK_PATH || '/webhooks/shopify';
 const SHOPIFY_SECRET = __ENV.SHOPIFY_WEBHOOK_SECRET || '';
 const SHOP_DOMAIN = __ENV.TEST_SHOP_DOMAIN || 'k6-test-shop.myshopify.com';
+const PROFILE = (__ENV.K6_PROFILE || 'strict').toLowerCase();
 
-const TOPICS = [
+const DEFAULT_TOPICS = [
   'products/update',
   'app/uninstalled',
   'customers/redact',
   'shop/redact',
   'customers/data_request',
 ];
+
+const SMOKE_TOPICS = [
+  'customers/redact',
+  'shop/redact',
+  'customers/data_request',
+];
+
+function parseTopics(value) {
+  if (!value) {
+    return [];
+  }
+
+  return String(value)
+    .split(',')
+    .map((topic) => topic.trim())
+    .filter(Boolean);
+}
+
+const TOPICS = (() => {
+  const fromEnv = parseTopics(__ENV.WEBHOOK_TOPICS);
+  if (fromEnv.length > 0) {
+    return fromEnv;
+  }
+  return PROFILE === 'smoke' ? SMOKE_TOPICS : DEFAULT_TOPICS;
+})();
 
 function buildPayload(topic) {
   const now = Date.now();

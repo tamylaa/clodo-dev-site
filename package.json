@@ -27,6 +27,7 @@
     "test:e2e": "npx playwright test --config tests/e2e/playwright.config.mjs",
     "test:e2e:chart": "npx playwright test --config tests/e2e/playwright.config.mjs tests/e2e/chart-structure.spec.mjs",
     "e2e:open": "npx playwright test --debug --config tests/e2e/playwright.config.mjs",
+    "provision:k6-user": "node scripts/provision-k6-user.mjs",
     "build:client": "node scripts/build-client.mjs",
     "build:client:dev": "node scripts/build-client.mjs --dev",
     "build:client:analyze": "node scripts/build-client.mjs --analyze",
