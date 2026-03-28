@@ -30,7 +30,7 @@ function kvPut(nsId, key, value, remote) {
   try {
     run(`npx wrangler kv key put --namespace-id ${nsId} "${key}" --path "${tmpFile}"${remote}`);
   } finally {
-    try { fs.unlinkSync(tmpFile); } catch {}
+    try { fs.unlinkSync(tmpFile); } catch { }
   }
 }
 
@@ -47,11 +47,17 @@ function parseWranglerToml() {
   return map;
 }
 
-(async function main(){
+(async function main() {
   const kvMap = parseWranglerToml();
-  const nsId = kvMap['KV_ANALYTICS'];
-  if (!nsId) {
+  const analyticsNsId = kvMap['KV_ANALYTICS'];
+  const sessionsNsId = kvMap['KV_SESSIONS'] || analyticsNsId;
+
+  if (!analyticsNsId) {
     console.error('Cannot find KV_ANALYTICS namespace id in config/wrangler.toml');
+    process.exit(1);
+  }
+  if (!sessionsNsId) {
+    console.error('Cannot find KV_SESSIONS/KV_ANALYTICS namespace id in config/wrangler.toml');
     process.exit(1);
   }
 
@@ -152,39 +158,43 @@ function parseWranglerToml() {
   };
 
   try {
-    // Put session
-    kvPut(nsId, `session:${sessionId}`, sessionVal, remote);
+    // Put session in runtime session namespace first.
+    kvPut(sessionsNsId, `session:${sessionId}`, sessionVal, remote);
+    // Keep legacy copy in analytics namespace for compatibility tools.
+    if (analyticsNsId !== sessionsNsId) {
+      kvPut(analyticsNsId, `session:${sessionId}`, sessionVal, remote);
+    }
 
     // Put tokens
-    kvPut(nsId, `user:${EMAIL}:oauth:gsc:tokens`, tokensVal, remote);
+    kvPut(analyticsNsId, `user:${EMAIL}:oauth:gsc:tokens`, tokensVal, remote);
 
     // Put prospect object
-    kvPut(nsId, `prospect:${EMAIL}`, prospectVal, remote);
+    kvPut(analyticsNsId, `prospect:${EMAIL}`, prospectVal, remote);
 
     // Update prospects:all (safe get-append)
     let current = '';
     try {
-      current = run(`npx wrangler kv key get --namespace-id ${nsId} prospects:all${remote}`);
+      current = run(`npx wrangler kv key get --namespace-id ${analyticsNsId} prospects:all${remote}`);
     } catch (e) {
       current = '';
     }
     let arr = [];
     try { arr = JSON.parse(current); } catch { arr = [] }
     if (!arr.includes(EMAIL)) arr.push(EMAIL);
-    kvPut(nsId, 'prospects:all', arr, remote);
+    kvPut(analyticsNsId, 'prospects:all', arr, remote);
 
     // Write journey per-user and global recent
-    kvPut(nsId, `journey:${EMAIL}`, journeyVal, remote);
+    kvPut(analyticsNsId, `journey:${EMAIL}`, journeyVal, remote);
 
     let recent = [];
-    try { recent = JSON.parse(run(`npx wrangler kv key get --namespace-id ${nsId} journey:all:recent${remote}`)); } catch { recent = []; }
+    try { recent = JSON.parse(run(`npx wrangler kv key get --namespace-id ${analyticsNsId} journey:all:recent${remote}`)); } catch { recent = []; }
     recent = (Array.isArray(recent) ? recent : []).slice(-199);
     recent.push(...journeyVal);
-    kvPut(nsId, 'journey:all:recent', recent, remote);
+    kvPut(analyticsNsId, 'journey:all:recent', recent, remote);
 
     // Write cached consolidated data so /my renders charts via cache fast-path
     // (bypasses OAuth token validation — tokens are encrypted and can't be faked)
-    kvPut(nsId, `user:${EMAIL}:latest-consolidated`, consolidatedCacheVal, remote);
+    kvPut(analyticsNsId, `user:${EMAIL}:latest-consolidated`, consolidatedCacheVal, remote);
     console.log('✓ Cached consolidated data injected (90 days of dailyTotals)');
 
     // Optionally insert a platform_api_usage row into D1 if requested
