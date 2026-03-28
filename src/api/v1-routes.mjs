@@ -1099,14 +1099,6 @@ v1.post('/auth/keys/rotate', async (c) => {
     metadata: label ? { label } : undefined,
   });
 
-  // Ensure the caller's current key is immediately revoked and linked to the new key id.
-  if (c.env?.DB) {
-    await c.env.DB
-      .prepare('UPDATE agent_api_keys SET revoked_at = ?, rotated_from = ? WHERE id = ?')
-      .bind(now, newKey.keyId, currentKey.keyId)
-      .run();
-  }
-
   // Key is returned exactly once and is never persisted in plaintext after this response.
   return c.json({
     key: newKey.key,

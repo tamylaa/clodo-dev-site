@@ -117,6 +117,14 @@ function attachAgentKeyD1(env, rows = []) {
         }),
       })),
     })),
+    batch: vi.fn(async (statements = []) => {
+      for (const statement of statements) {
+        if (statement && typeof statement.run === 'function') {
+          await statement.run();
+        }
+      }
+      return { success: true };
+    }),
   };
 
   return { byHash, byId };

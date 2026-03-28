@@ -347,8 +347,9 @@ export async function generateAgentKey(userEmail, env, options = {}) {
 
   const d1ReadEnabled = _isEnabledDefaultOn(env?.FF_AGENT_KEYS_D1_READ);
   const kvFallbackEnabled = _isKvFallbackEnabled(env?.FF_AGENT_KEYS_KV_FALLBACK);
+  const d1WriteEnabled = Boolean(d1ReadEnabled && env?.DB);
 
-  if (d1ReadEnabled && env?.DB) {
+  if (d1WriteEnabled) {
     let rotatedFrom = null;
 
     const activeKey = await env.DB
@@ -358,12 +359,12 @@ export async function generateAgentKey(userEmail, env, options = {}) {
 
     if (activeKey?.id) {
       rotatedFrom = activeKey.id;
-      await env.DB
-        .prepare('UPDATE agent_api_keys SET revoked_at = ? WHERE id = ?')
-        .bind(now, activeKey.id)
-        .run();
     }
 
+    // Fail-safe order:
+    // 1) Insert new key first.
+    // 2) Revoke previous active key only after insert succeeds.
+    // This prevents lockout when rotate fails mid-flight.
     await env.DB
       .prepare('INSERT INTO agent_api_keys (id, user_email, key_hash, created_at, expires_at, last_used_at, revoked_at, rotated_from, metadata) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .bind(
@@ -378,23 +379,56 @@ export async function generateAgentKey(userEmail, env, options = {}) {
         options.metadata ? JSON.stringify(options.metadata) : null,
       )
       .run();
+
+    if (activeKey?.id) {
+      try {
+        await env.DB
+          .prepare('UPDATE agent_api_keys SET revoked_at = ? WHERE id = ?')
+          .bind(now, activeKey.id)
+          .run();
+      } catch (err) {
+        // Compensation: revoke the newly inserted key to avoid dual-active state.
+        await env.DB
+          .prepare('UPDATE agent_api_keys SET revoked_at = ? WHERE id = ?')
+          .bind(now, keyId)
+          .run()
+          .catch(() => { });
+        throw err;
+      }
+    }
   }
 
   // Keep KV path during migration window (or legacy mode when D1 read is OFF).
   if (env?.KV_ANALYTICS && (!d1ReadEnabled || kvFallbackEnabled)) {
-    // Revoke old key if exists (check both hashed and legacy plaintext keys)
-    const { hashKVKey } = await import('../shared/pii-safe.mjs');
-    const hashedUserKey = await hashKVKey('user:apikey', userEmail);
-    const oldKey = await env.KV_ANALYTICS.get(hashedUserKey) || await env.KV_ANALYTICS.get(`user:${userEmail}:apikey`);
-    if (oldKey) {
-      await env.KV_ANALYTICS.delete(`${API_KEY_PREFIX}${oldKey}`);
-      // Clean up legacy key if it existed
-      await env.KV_ANALYTICS.delete(`user:${userEmail}:apikey`).catch(() => { });
-    }
+    const syncLegacyKv = async () => {
+      // Revoke old key if exists (check both hashed and legacy plaintext keys)
+      const { hashKVKey } = await import('../shared/pii-safe.mjs');
+      const hashedUserKey = await hashKVKey('user:apikey', userEmail);
+      const oldKey = await env.KV_ANALYTICS.get(hashedUserKey) || await env.KV_ANALYTICS.get(`user:${userEmail}:apikey`);
+      if (oldKey) {
+        await env.KV_ANALYTICS.delete(`${API_KEY_PREFIX}${oldKey}`);
+        // Clean up legacy key if it existed
+        await env.KV_ANALYTICS.delete(`user:${userEmail}:apikey`).catch(() => { });
+      }
 
-    // Store bi-directional mapping (hashed email in keys for PII safety)
-    await env.KV_ANALYTICS.put(`${API_KEY_PREFIX}${key}`, userEmail);
-    await env.KV_ANALYTICS.put(hashedUserKey, key);
+      // Store bi-directional mapping (hashed email in keys for PII safety)
+      await env.KV_ANALYTICS.put(`${API_KEY_PREFIX}${key}`, userEmail);
+      await env.KV_ANALYTICS.put(hashedUserKey, key);
+    };
+
+    if (d1WriteEnabled) {
+      // D1 is source of truth; treat KV sync as best-effort during migration to avoid lockouts.
+      try {
+        await syncLegacyKv();
+      } catch (err) {
+        logger.warn('[AgentAuth] KV dual-write failed after D1 key write', {
+          event: 'kv_dual_write_failed',
+          message: err?.message || 'unknown_error',
+        });
+      }
+    } else {
+      await syncLegacyKv();
+    }
   }
 
   return { key, keyId, expiresAt };
