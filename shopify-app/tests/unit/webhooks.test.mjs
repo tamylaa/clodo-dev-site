@@ -95,6 +95,36 @@ describe('Webhooks', () => {
 
       expect(ctx.waitUntil).toHaveBeenCalledOnce();
     });
+
+    it('returns 200 when dedup KV write fails (best-effort dedup)', async () => {
+      const body = JSON.stringify(MOCK_PRODUCT_WEBHOOK_PAYLOAD);
+      const hmac = await computeTestHmac(TEST_API_SECRET, body, 'base64');
+
+      const originalPut = env.KV_SESSIONS.put;
+      env.KV_SESSIONS.put = vi.fn(async () => {
+        throw new Error('KV put() limit exceeded for the day.');
+      });
+
+      const request = new Request('https://app.test/webhooks/shopify', {
+        method: 'POST',
+        headers: {
+          'X-Shopify-Topic': 'products/update',
+          'X-Shopify-Shop-Domain': TEST_SHOP,
+          'X-Shopify-Hmac-Sha256': hmac,
+          'X-Shopify-Webhook-Id': 'dedup-limit-test-id',
+          'Content-Type': 'application/json',
+        },
+        body,
+      });
+
+      const ctx = { waitUntil: vi.fn() };
+      const response = await handleWebhook(request, env, ctx);
+
+      expect(response.status).toBe(200);
+      expect(ctx.waitUntil).toHaveBeenCalledOnce();
+
+      env.KV_SESSIONS.put = originalPut;
+    });
   });
 
   describe('TOPIC_HANDLERS', () => {

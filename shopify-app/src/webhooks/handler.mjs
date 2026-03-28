@@ -53,13 +53,18 @@ export async function handleWebhook(request, env, ctx) {
     const webhookId = request.headers.get('X-Shopify-Webhook-Id') || '';
     if (webhookId) {
       const dedupKey = `webhook-dedup:${shop}:${webhookId}`;
-      const seen = await env.KV_SESSIONS.get(dedupKey);
-      if (seen) {
-        console.log(`[webhook] Duplicate webhook ignored: ${topic} ${webhookId}`);
-        return jsonResponse({ received: true, topic, deduplicated: true });
+      try {
+        const seen = await env.KV_SESSIONS.get(dedupKey);
+        if (seen) {
+          console.log(`[webhook] Duplicate webhook ignored: ${topic} ${webhookId}`);
+          return jsonResponse({ received: true, topic, deduplicated: true });
+        }
+
+        // Best-effort dedup marker — never fail webhook ACK on KV quota/limits.
+        await env.KV_SESSIONS.put(dedupKey, '1', { expirationTtl: WEBHOOK_DEDUP.TTL });
+      } catch (err) {
+        console.warn(`[webhook] Dedup unavailable for ${topic} ${webhookId}: ${err?.message || 'unknown_error'}`);
       }
-      // Mark as seen with TTL
-      await env.KV_SESSIONS.put(dedupKey, '1', { expirationTtl: WEBHOOK_DEDUP.TTL });
     }
 
     ctx.waitUntil(
