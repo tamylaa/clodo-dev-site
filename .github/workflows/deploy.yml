@@ -62,10 +62,29 @@ jobs:
       - name: Run DO migration gate suite
         run: npm run test:do-migration-gate
 
+  integration:
+    name: Integration Gate (T4-02)
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run integration suite
+        run: npm run test:integration
+
   deploy:
     name: Deploy to Cloudflare
     runs-on: ubuntu-latest
-    needs: [test, do_migration_gate]
+    needs: [test, do_migration_gate, integration]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     environment:
       name: production
