@@ -16,6 +16,11 @@
 import { getSessionUser } from '../workers/session.mjs';
 import { apiUnauthorized, apiRateLimited } from '../utils/api-envelope.mjs';
 import { checkRateLimit, verifyAdminToken, verifyInternalSecret } from '../workers/middleware.mjs';
+import { createLogger } from '../platform/logger.mjs';
+import { SERVICE_NAMES } from '../config/service-names.mjs';
+
+const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'agent-auth' });
+
 
 /** KV key prefix for API keys → email mapping */
 const API_KEY_PREFIX = 'apikey:';
@@ -80,6 +85,7 @@ async function _resolveLegacyKvKey(token, env, { logLegacyUsage = false, keyHash
   }
 
   if (logLegacyUsage) {
+    // Preserve object-shaped warning payload for legacy contract tests and log consumers.
     console.warn({
       event: 'legacy_key_used',
       keyHash,

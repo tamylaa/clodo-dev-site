@@ -13,6 +13,11 @@ import { z } from 'zod';
 import { TTL } from '../config/ttl.mjs';
 import { resolveBrand, PLATFORM_DEFAULTS } from '../config/brand.mjs';
 import { buildNavLinks } from '../config/page-nav.mjs';
+import { createLogger } from '../platform/logger.mjs';
+import { SERVICE_NAMES } from '../config/service-names.mjs';
+
+const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'user-settings' });
+
 
 // ── Settings request validation ──────────────────────────────────────────
 const SaveSettingsBody = z.object({
@@ -47,7 +52,7 @@ const SaveSettingsBody = z.object({
 export async function handleUserSettings(request, env, tenant) {
   try {
     const sessionUser = await getSessionUser(request, env);
-    if (!sessionUser) {return serveAuthGatePage(request);}
+    if (!sessionUser) { return serveAuthGatePage(request); }
 
     const userTenant = Object.assign(Object.create(tenant), { siteId: userSiteId(sessionUser.email) });
     const { OAuthIntegration } = await import('../oauth/oauth-integration.mjs');
@@ -68,19 +73,19 @@ export async function handleUserSettings(request, env, tenant) {
     let userSettings = {};
     try {
       const raw = await env.KV_ANALYTICS.get(`user-settings:${tenant.siteId}:${userEmail}`, 'json');
-      if (raw) {userSettings = raw;}
-    } catch {} /* silent: KV read failure — proceed with default settings */
+      if (raw) { userSettings = raw; }
+    } catch { } /* silent: KV read failure — proceed with default settings */
 
     const brand = resolveBrand(env, tenant);
 
-    logJourneyEvent(env, userEmail, JOURNEY_EVENTS.SETTINGS_VIEWED, { page: '/my/settings' }).catch(() => {}); /* silent: telemetry */
+    logJourneyEvent(env, userEmail, JOURNEY_EVENTS.SETTINGS_VIEWED, { page: '/my/settings' }).catch(() => { }); /* silent: telemetry */
 
     const html = buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, userSettings, brand);
     return new Response(html, {
       headers: { 'Content-Type': 'text/html', 'Cache-Control': 'private, no-cache' }
     });
   } catch (error) {
-    console.error('[UserSettings] Error:', error);
+    logger.error('[UserSettings] Error:', error);
     return serveAuthGatePage(request, { errorMessage: `Settings error: ${error.message}` });
   }
 }
@@ -110,8 +115,8 @@ export async function handleSaveUserSettings(request, env, tenant, ctx) {
     let previousSettings = {};
     try {
       const raw = await env.KV_ANALYTICS.get(`user-settings:${tenant.siteId}:${userEmail}`, 'json');
-      if (raw) {previousSettings = raw;}
-    } catch {} /* silent: KV read failure — proceed with empty previous settings */
+      if (raw) { previousSettings = raw; }
+    } catch { } /* silent: KV read failure — proceed with empty previous settings */
 
     await env.KV_ANALYTICS.put(
       `user-settings:${tenant.siteId}:${userEmail}`,
@@ -149,7 +154,7 @@ export async function handleSaveUserSettings(request, env, tenant, ctx) {
         JSON.stringify(scheduleOverride),
         { expirationTtl: TTL.OAUTH_TOKEN }
       );
-      console.log(`[UserSettings] Schedule override saved: ${scheduleOverride.timezone} @ hour ${body.reportHour ?? 9}`);
+      logger.info(`[UserSettings] Schedule override saved: ${scheduleOverride.timezone} @ hour ${body.reportHour ?? 9}`);
     }
 
     // ── Instant-connect: trigger background extraction for newly configured platforms ──
@@ -163,7 +168,7 @@ export async function handleSaveUserSettings(request, env, tenant, ctx) {
       headers: { 'Content-Type': 'application/json' }
     });
   } catch (error) {
-    console.error('[UserSettings] Save error:', error);
+    logger.error('[UserSettings] Save error:', error);
     return new Response(JSON.stringify({ error: error.message }), {
       status: 500, headers: { 'Content-Type': 'application/json' }
     });
@@ -180,15 +185,15 @@ async function _triggerInstantExtraction(env, tenant, userEmail, newSettings, pr
   try {
     // Credential keys we monitor for changes
     const CREDENTIAL_KEYS = [
-      { key: 'cloudflareToken',  platform: 'cloudflare' },
+      { key: 'cloudflareToken', platform: 'cloudflare' },
       { key: 'cloudflareZoneId', platform: 'cloudflare' },
-      { key: 'bingApiKey',       platform: 'bing' },
-      { key: 'ga4PropertyId',    platform: 'firebase' },
-      { key: 'vercelToken',      platform: 'vercel' },
-      { key: 'vercelProjectId',  platform: 'vercel' },
-      { key: 'netlifyToken',     platform: 'netlify' },
-      { key: 'netlifySiteId',    platform: 'netlify' },
-      { key: 'shopifyDomain',     platform: 'shopify' },
+      { key: 'bingApiKey', platform: 'bing' },
+      { key: 'ga4PropertyId', platform: 'firebase' },
+      { key: 'vercelToken', platform: 'vercel' },
+      { key: 'vercelProjectId', platform: 'vercel' },
+      { key: 'netlifyToken', platform: 'netlify' },
+      { key: 'netlifySiteId', platform: 'netlify' },
+      { key: 'shopifyDomain', platform: 'shopify' },
       { key: 'shopifyAccessToken', platform: 'shopify' },
     ];
 
@@ -206,7 +211,7 @@ async function _triggerInstantExtraction(env, tenant, userEmail, newSettings, pr
       return; // No new credentials — nothing to do
     }
 
-    console.log(`[InstantConnect] Newly configured platforms: ${[...changedPlatforms].join(', ')} for ${userEmail}`);
+    logger.info(`[InstantConnect] Newly configured platforms: ${[...changedPlatforms].join(', ')} for ${userEmail}`);
 
     // Dynamically import the platform registry to avoid loading it on every save
     const { createPlatformRegistry } = await import('../platforms/registry.mjs');
@@ -248,10 +253,10 @@ async function _triggerInstantExtraction(env, tenant, userEmail, newSettings, pr
       expirationTtl: TTL.RATE_LIMIT_WINDOW, // 1h — just for debugging/audit
     });
 
-    console.log(`[InstantConnect] Extraction complete:`, JSON.stringify(extractionResult));
+    logger.info(`[InstantConnect] Extraction complete:`, JSON.stringify(extractionResult));
   } catch (err) {
     // Never let background extraction crash — log and move on
-    console.error('[InstantConnect] Background extraction failed:', err);
+    logger.error('[InstantConnect] Background extraction failed:', err);
   }
 }
 
@@ -595,7 +600,7 @@ function buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, settings, 
         <div class="hint">Create a custom app in Shopify Admin → Settings → Apps → Develop apps. Needs <code>read_products</code>, <code>read_content</code>, <code>read_themes</code> scopes.</div>
       </div>
       <div class="data-note">
-        <span class="warning-icon">⚠</span> Only store read-only tokens. We never modify your Shopify store data.
+        <span class="warning-icon">!</span> Only store read-only tokens. We never modify your Shopify store data.
       </div>
     </div>
 
@@ -618,11 +623,11 @@ function buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, settings, 
       <div class="field-group">
         <label>Report Hour (0–23)</label>
         <select id="sched-hour">
-          ${Array.from({length:24}, (_,h) => {
-            const selected = h === (settings.reportHour ?? 9) ? 'selected' : '';
-            const label = h === 0 ? '12 AM (midnight)' : h < 12 ? h + ' AM' : h === 12 ? '12 PM (noon)' : (h-12) + ' PM';
-            return '<option value="' + h + '" ' + selected + '>' + label + '</option>';
-          }).join('')}
+          ${Array.from({ length: 24 }, (_, h) => {
+    const selected = h === (settings.reportHour ?? 9) ? 'selected' : '';
+    const label = h === 0 ? '12 AM (midnight)' : h < 12 ? h + ' AM' : h === 12 ? '12 PM (noon)' : (h - 12) + ' PM';
+    return '<option value="' + h + '" ' + selected + '>' + label + '</option>';
+  }).join('')}
         </select>
         <div class="hint">Default: 9 AM. Your daily SEO report will be generated and emailed at this hour.</div>
       </div>
@@ -662,7 +667,7 @@ function buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, settings, 
         <label style="display:flex; align-items:center; gap:0.75rem; padding:0.75rem; background:var(--bg); border:1px solid var(--border); border-radius:8px; cursor:pointer; transition:border-color 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
           <input type="checkbox" id="pref-credits" ${(settings.emailPrefs?.creditAlerts !== false) ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--accent);cursor:pointer;" />
           <div>
-            <div style="font-weight:600;font-size:0.9rem;color:var(--text);">🧠 Credit & Billing Alerts</div>
+            <div style="font-weight:600;font-size:0.9rem;color:var(--text);">Credit & Billing Alerts</div>
             <div style="font-size:0.8rem;color:var(--text-muted);">Low credit warnings, trial expiry notices, payment confirmations</div>
           </div>
         </label>

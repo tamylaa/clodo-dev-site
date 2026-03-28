@@ -8,6 +8,10 @@
 import { escapeHtml } from '../utils/sanitize.mjs';
 import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
 import { TTL } from '../config/ttl.mjs';
+import { createLogger } from '../platform/logger.mjs';
+import { SERVICE_NAMES } from '../config/service-names.mjs';
+
+const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'user-pages' });
 
 // ─── Site Picker ─────────────────────────────────────────────────────────────
 
@@ -85,8 +89,8 @@ export async function handleEnterpriseInquiry(request, env, tenant) {
     let inquiries = [];
     try {
       const existing = await env.KV_ANALYTICS.get('enterprise-inquiries', 'json');
-      if (Array.isArray(existing)) {inquiries = existing;}
-    } catch {} /* silent: KV read failure — proceed with empty array */
+      if (Array.isArray(existing)) { inquiries = existing; }
+    } catch { } /* silent: KV read failure — proceed with empty array */
     inquiries.unshift(inquiry);
 
     await env.KV_ANALYTICS.put('enterprise-inquiries', JSON.stringify(inquiries.slice(0, 500)));
@@ -96,13 +100,13 @@ export async function handleEnterpriseInquiry(request, env, tenant) {
       expirationTtl: TTL.OAUTH_TOKEN
     });
 
-    console.log(`[Enterprise] New inquiry from ${email} (${name})`);
+    logger.info('enterprise_inquiry_received', { inquiryId });
 
     return new Response(JSON.stringify({ success: true, id: inquiryId }), {
       headers: { 'Content-Type': 'application/json' }
     });
   } catch (error) {
-    console.error('[Enterprise] Inquiry error:', error);
+    logger.error('enterprise_inquiry_failed', { message: error?.message || 'inquiry failed' });
     return new Response(JSON.stringify({ error: error.message }), {
       status: 500, headers: { 'Content-Type': 'application/json' }
     });

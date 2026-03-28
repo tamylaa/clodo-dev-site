@@ -92,6 +92,7 @@ export async function handleHealthCheck(request, env) {
 // ─── Manual Trigger ──────────────────────────────────────────────────────────
 
 export async function handleManualTrigger(request, env, ctx) {
+  const logger = createLogger('manual-trigger');
   const token = request.headers.get('Authorization');
   if (!token || !verifyAdminToken(token, env)) {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), {
@@ -130,7 +131,7 @@ export async function handleManualTrigger(request, env, ctx) {
       ctx.waitUntil(
         bgOrchestrator.executeWorkflow('analysis-only', workflowParams)
           .then(async (r) => {
-            console.log('[Trigger] ✓ Background AI analysis complete', r.analyze ? 'with recs' : 'no recs');
+            logger.info('Trigger background AI analysis complete', { hasRecommendations: Boolean(r.analyze) });
             const bgProof = extractDataProof(r);
             await recordPipelineRun(env.KV_ANALYTICS, {
               source: 'trigger',
@@ -141,7 +142,7 @@ export async function handleManualTrigger(request, env, ctx) {
             });
           })
           .catch(async (err) => {
-            console.error('[Trigger] Background AI failed (non-fatal):', err.message);
+            logger.error('Trigger background AI failed (non-fatal)', { message: err.message });
             await recordPipelineRun(env.KV_ANALYTICS, {
               source: 'trigger',
               workflow: 'analysis-only',
@@ -167,7 +168,7 @@ export async function handleManualTrigger(request, env, ctx) {
       headers: { 'Content-Type': 'application/json' }
     });
   } catch (error) {
-    console.error('[Trigger] Extract failed:', error.message);
+    logger.error('Trigger extract failed', { message: error.message });
     await recordPipelineRun(env.KV_ANALYTICS, {
       source: 'trigger',
       workflow: 'refresh-only',

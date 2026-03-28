@@ -14,6 +14,10 @@
 
 import { escapeHtml as _esc } from '../utils/sanitize.mjs';
 import { isServiceBindingOrAdmin, jsonError } from './middleware.mjs';
+import { createLogger } from '../platform/logger.mjs';
+import { SERVICE_NAMES } from '../config/service-names.mjs';
+
+const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'admin-outbound-dashboard' });
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Route Handlers
@@ -252,7 +256,12 @@ export async function handleAdminOutboundEmit(c) {
     }
   }
 
-  console.log(`[Emit] Backfill: emitted=${results.emitted}, forwarded=${results.forwarded}, skipped=${results.skipped}, errors=${results.errors}`);
+  logger.info('admin_outbound_emit_backfill_summary', {
+    emitted: results.emitted,
+    forwarded: results.forwarded,
+    skipped: results.skipped,
+    errors: results.errors,
+  });
   return c.json({ ok: true, ...results });
 }
 

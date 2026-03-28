@@ -12,6 +12,11 @@
  */
 
 import { QUERIES } from './d1-schema.mjs';
+import { createLogger } from '../platform/logger.mjs';
+import { SERVICE_NAMES } from '../config/service-names.mjs';
+
+const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'platform-api-tracker' });
+
 
 // Daily budget caps per user (in USD) — prevents abuse on reconnect spam
 const DAILY_BUDGET_PER_USER = 0.50;  // $0.50/user/day for platform calls
@@ -44,7 +49,7 @@ export async function logPlatformApiUsage(db, userId, apiType, provider, details
       now
     ).run();
   } catch (err) {
-    console.warn('[PlatformAPI] Failed to log usage (non-fatal):', err.message);
+    logger.warn('[PlatformAPI] Failed to log usage (non-fatal):', err.message);
   }
 }
 
@@ -67,7 +72,7 @@ export async function isWithinPlatformBudget(db, userId) {
 
     return (result?.daily_cost || 0) < DAILY_BUDGET_PER_USER;
   } catch (err) {
-    console.warn('[PlatformAPI] Budget check failed, defaulting to allow:', err.message);
+    logger.warn('[PlatformAPI] Budget check failed, defaulting to allow:', err.message);
     return true; // fail open — better to overspend slightly than block a new user
   }
 }
@@ -85,7 +90,7 @@ export async function getPlatformApiSummary(db, sinceDaysAgo = 30) {
     const { results } = await db.prepare(QUERIES.getPlatformApiUsageSummary).bind(since).all();
     return results || [];
   } catch (err) {
-    console.warn('[PlatformAPI] Summary query failed:', err.message);
+    logger.warn('[PlatformAPI] Summary query failed:', err.message);
     return [];
   }
 }

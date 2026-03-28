@@ -240,7 +240,8 @@ describe('Payment handler — minimum amount check', () => {
     const code = fs.readFileSync('src/workers/payment-handler.mjs', 'utf-8');
     // Verify the min-amount enforcement exists after the amount === 0 check
     expect(code).toContain('amount > 0 && amount < minAmount');
-    expect(code).toContain('below the minimum charge');
+    // Ensure user-facing text is routed through i18n instead of inline literals.
+    expect(code).toMatch(/getMessage\(['\"]AMOUNT_BELOW_MINIMUM['\"]/);
   });
 });
 

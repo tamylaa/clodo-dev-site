@@ -13,9 +13,12 @@
  */
 
 import { TTL } from '../config/ttl.mjs';
+import { createLogger } from '../platform/logger.mjs';
+import { SERVICE_NAMES } from '../config/service-names.mjs';
 
 const MAX_USER_EVENTS = 100;
 const MAX_GLOBAL_EVENTS = 200;
+const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'journey-tracker' });
 
 /**
  * Log a user journey event.
@@ -29,7 +32,7 @@ const MAX_GLOBAL_EVENTS = 200;
  * @param {string} [metadata.detail] — Human-readable detail
  */
 export async function logJourneyEvent(env, email, event, metadata = {}) {
-  if (!env?.KV_ANALYTICS) {return;}
+  if (!env?.KV_ANALYTICS) { return; }
 
   const entry = {
     email: email || 'anonymous',
@@ -45,8 +48,10 @@ export async function logJourneyEvent(env, email, event, metadata = {}) {
     let userEvents = [];
     try {
       const raw = await env.KV_ANALYTICS.get(userKey, 'json');
-      if (Array.isArray(raw)) {userEvents = raw;}
-    } catch (e) { console.warn('[Journey] Non-critical error:', e.message || e); }
+      if (Array.isArray(raw)) { userEvents = raw; }
+    } catch (e) {
+      logger.warn('journey_non_critical_read_error', { message: e?.message || String(e) });
+    }
     userEvents.push(entry);
     if (userEvents.length > MAX_USER_EVENTS) {
       userEvents = userEvents.slice(-MAX_USER_EVENTS);
@@ -60,8 +65,10 @@ export async function logJourneyEvent(env, email, event, metadata = {}) {
     let globalEvents = [];
     try {
       const raw = await env.KV_ANALYTICS.get(globalKey, 'json');
-      if (Array.isArray(raw)) {globalEvents = raw;}
-    } catch (e) { console.warn('[Journey] Non-critical error:', e.message || e); }
+      if (Array.isArray(raw)) { globalEvents = raw; }
+    } catch (e) {
+      logger.warn('journey_non_critical_read_error', { message: e?.message || String(e) });
+    }
     globalEvents.push(entry);
     if (globalEvents.length > MAX_GLOBAL_EVENTS) {
       globalEvents = globalEvents.slice(-MAX_GLOBAL_EVENTS);
@@ -70,7 +77,7 @@ export async function logJourneyEvent(env, email, event, metadata = {}) {
       expirationTtl: TTL.REMEMBER_ME
     });
   } catch (err) {
-    console.warn('[Journey] Failed to log event (non-fatal):', err.message);
+    logger.warn('journey_log_event_failed_non_fatal', { message: err?.message || 'unknown error' });
   }
 }
 

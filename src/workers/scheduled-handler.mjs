@@ -7,7 +7,7 @@
  *   "0 4 1 * *"   → Monthly deep cleanup + archive
  */
 
-import { createLogger } from '@tamyla/clodo-framework';
+import { createLogger, toStructuredConsole } from '../platform/logger.mjs';
 import { createAnalyticsOrchestrator } from '../ai/analytics-orchestrator.mjs';
 import { createAnalyticsFeatureFlags } from '../ai/feature-flags.mjs';
 import { parseContactsFromEnv } from '../notifications/index.js';
@@ -25,6 +25,9 @@ import {
   resolveAutomationPolicySiteId,
 } from '../platform/automation-policy.mjs';
 import { isUninstallPolicyEnforced, runScheduledPurgeCheck } from '../platform/shop-lifecycle.mjs';
+import { SERVICE_NAMES } from '../config/service-names.mjs';
+
+const log = toStructuredConsole(createLogger({ service: SERVICE_NAMES.SCHEDULED_HANDLER, logInTest: true }));
 
 // ─── Pipeline Alert Helper ───────────────────────────────────────────────────
 
@@ -68,9 +71,9 @@ async function _sendPipelineAlert(env, summary) {
         body: JSON.stringify(alertPayload),
       });
       if (resp.ok) return;
-      console.warn(`[Alert] Slack webhook returned ${resp.status}`);
+      log.warn(`[Alert] Slack webhook returned ${resp.status}`);
     } catch (err) {
-      console.warn(`[Alert] Slack webhook failed: ${err.message}`);
+      log.warn(`[Alert] Slack webhook failed: ${err.message}`);
     }
   }
 
@@ -113,7 +116,7 @@ async function _replayDLQ(env) {
       return { replayed: 0, failed: 0, deleted: 0 };
     }
 
-    console.log(`[DLQ] Found ${listed.keys.length} dead-lettered events to replay`);
+    log.log(`[DLQ] Found ${listed.keys.length} dead-lettered events to replay`);
 
     for (const key of listed.keys) {
       try {
@@ -134,7 +137,7 @@ async function _replayDLQ(env) {
             headers: {
               'Content-Type': 'application/json',
               ...(env.INTERNAL_SECRET ? { 'X-Internal-Secret': env.INTERNAL_SECRET } : {}),
-              'cf-worker': 'visibility-analytics',
+              'cf-worker': SERVICE_NAMES.CORE,
             },
             body: JSON.stringify(envelope),
             signal: controller.signal,
@@ -148,15 +151,15 @@ async function _replayDLQ(env) {
         } else {
           // Still failing — leave in DLQ for next sweep (TTL will expire it eventually)
           failed++;
-          console.warn(`[DLQ] Replay failed for ${key.name}: ${response.status}`);
+          log.warn(`[DLQ] Replay failed for ${key.name}: ${response.status}`);
         }
       } catch (err) {
         failed++;
-        console.warn(`[DLQ] Replay error for ${key.name}: ${err.message}`);
+        log.warn(`[DLQ] Replay error for ${key.name}: ${err.message}`);
       }
     }
   } catch (err) {
-    console.error(`[DLQ] Sweep failed: ${err.message}`);
+    log.error(`[DLQ] Sweep failed: ${err.message}`);
   }
 
   return { replayed, failed, deleted };
@@ -175,9 +178,9 @@ export async function scheduled(event, env, ctx) {
   const startTime = Date.now();
   let logger;
   try {
-    logger = createLogger('analytics-scheduler');
+    logger = createLogger({ service: SERVICE_NAMES.ANALYTICS_SCHEDULER, logInTest: true });
   } catch {
-    logger = { info: console.log, warn: console.warn, error: console.error };
+    logger = { info: log.log, warn: log.warn, error: log.error };
   }
 
   const executionId = `exec-${startTime}`;
@@ -206,7 +209,7 @@ export async function scheduled(event, env, ctx) {
         summary.lifecyclePurgeCheck = purgeCheck;
       } catch (err) {
         const msg = `lifecycle purge check failed: ${err.message}`;
-        console.error(`[Scheduled] ❌ ${msg}`);
+        log.error(`[Scheduled] ❌ ${msg}`);
         summary.errors.push({ phase: 'lifecycle-purge-check', error: msg });
       }
     }
@@ -215,7 +218,7 @@ export async function scheduled(event, env, ctx) {
     if (cron === '0 3 * * *') {
       const reconcileEnabled = String(env?.FF_CREDIT_RECONCILE_ENFORCE || 'false') === 'true' || env?.FF_CREDIT_RECONCILE_ENFORCE === '1';
       if (!reconcileEnabled) {
-        console.log('[Scheduled] Credit reconciliation skipped (FF_CREDIT_RECONCILE_ENFORCE=OFF)');
+        log.log('[Scheduled] Credit reconciliation skipped (FF_CREDIT_RECONCILE_ENFORCE=OFF)');
         return;
       }
       try {
@@ -230,7 +233,7 @@ export async function scheduled(event, env, ctx) {
           : null;
       } catch (err) {
         const msg = `credit reconciliation failed: ${err.message}`;
-        console.error(`[Scheduled] ❌ ${msg}`);
+        log.error(`[Scheduled] ❌ ${msg}`);
         summary.errors.push({ phase: 'credit-reconciliation', error: msg });
       }
       return;
@@ -241,7 +244,7 @@ export async function scheduled(event, env, ctx) {
       tenantIds = await listAllTenants(env);
     } catch (err) {
       const msg = `listAllTenants failed: ${err.message}`;
-      console.error(`[Scheduled] ❌ ${msg}`);
+      log.error(`[Scheduled] ❌ ${msg}`);
       summary.errors.push({ phase: 'tenant-discovery', error: msg });
       // Persist the failure so admin dashboard can surface it
       try {
@@ -250,20 +253,20 @@ export async function scheduled(event, env, ctx) {
       return;
     }
 
-    console.log(`[Scheduled] Processing ${tenantIds.length} tenant(s): ${tenantIds.join(', ')}`);
+    log.log(`[Scheduled] Processing ${tenantIds.length} tenant(s): ${tenantIds.join(', ')}`);
     summary.tenantsProcessed = tenantIds.length;
 
     for (const tenantId of tenantIds) {
       const tenantStart = Date.now();
       try {
         const tenant = await resolveTenantContextForSite(env, tenantId);
-        console.log(`[Scheduled] ── Tenant: ${tenant.siteId} (${tenant.domain}) ──`);
+        log.log(`[Scheduled] ── Tenant: ${tenant.siteId} (${tenant.domain}) ──`);
         await _runScheduledForTenant(tenant, cron, executionId, logger);
 
         summary.tenantsSucceeded++;
         summary.tenantResults[tenantId] = { status: 'success', durationMs: Date.now() - tenantStart };
       } catch (error) {
-        console.error(`[Scheduled] ❌ Tenant '${tenantId}' failed: ${error.message}`);
+        log.error(`[Scheduled] ❌ Tenant '${tenantId}' failed: ${error.message}`);
         summary.tenantsFailed++;
         summary.tenantResults[tenantId] = { status: 'failed', error: error.message, durationMs: Date.now() - tenantStart };
         summary.errors.push({ tenant: tenantId, error: error.message });
@@ -286,7 +289,7 @@ export async function scheduled(event, env, ctx) {
     try {
       await scheduledSLOCheck(env);
     } catch (err) {
-      console.error(`[Scheduled] SLO check failed: ${err.message}`);
+      log.error(`[Scheduled] SLO check failed: ${err.message}`);
       summary.errors.push({ phase: 'slo-check', error: err.message });
     }
 
@@ -294,7 +297,7 @@ export async function scheduled(event, env, ctx) {
     try {
       await _checkTrialExpiring(env);
     } catch (err) {
-      console.error(`[Scheduled] Trial expiry check failed: ${err.message}`);
+      log.error(`[Scheduled] Trial expiry check failed: ${err.message}`);
       summary.errors.push({ phase: 'trial-check', error: err.message });
     }
 
@@ -303,9 +306,9 @@ export async function scheduled(event, env, ctx) {
     // and emits outbound.prospect_discovered events to marketing worker.
     try {
       const discoveryResult = await runDiscovery(env);
-      console.log(`[Scheduled] Discovery: found=${discoveryResult.totalFound}, stored=${discoveryResult.totalStored}, dupes=${discoveryResult.totalDuplicates}`);
+      log.log(`[Scheduled] Discovery: found=${discoveryResult.totalFound}, stored=${discoveryResult.totalStored}, dupes=${discoveryResult.totalDuplicates}`);
     } catch (err) {
-      console.error(`[Scheduled] Prospect discovery failed: ${err.message}`);
+      log.error(`[Scheduled] Prospect discovery failed: ${err.message}`);
       summary.errors.push({ phase: 'outbound-discovery', error: err.message });
     }
 
@@ -316,9 +319,9 @@ export async function scheduled(event, env, ctx) {
     const enrichBatchSize = (utcHour < 6 || utcHour >= 22) ? 20 : 8;
     try {
       const enrichResult = await enrichBatch(env, { batchSize: enrichBatchSize });
-      console.log(`[Scheduled] Enrichment: enriched=${enrichResult.enriched}/${enrichResult.total}, emails=${enrichResult.emailsFound}, qualified=${enrichResult.qualified}`);
+      log.log(`[Scheduled] Enrichment: enriched=${enrichResult.enriched}/${enrichResult.total}, emails=${enrichResult.emailsFound}, qualified=${enrichResult.qualified}`);
     } catch (err) {
-      console.error(`[Scheduled] Prospect enrichment failed: ${err.message}`);
+      log.error(`[Scheduled] Prospect enrichment failed: ${err.message}`);
       summary.errors.push({ phase: 'outbound-enrichment', error: err.message });
     }
 
@@ -326,25 +329,25 @@ export async function scheduled(event, env, ctx) {
     if (cron === '0 3 * * 7') {
       try {
         const decayResult = await applyScoreDecay(env);
-        console.log(`[Scheduled] Score decay: decayed=${decayResult.decayed}, rejected=${decayResult.rejected}, shielded=${decayResult.shielded}`);
+        log.log(`[Scheduled] Score decay: decayed=${decayResult.decayed}, rejected=${decayResult.rejected}, shielded=${decayResult.shielded}`);
       } catch (err) {
-        console.error(`[Scheduled] Score decay failed: ${err.message}`);
+        log.error(`[Scheduled] Score decay failed: ${err.message}`);
         summary.errors.push({ phase: 'score-decay', error: err.message });
       }
 
       // ── DLQ replay — retry failed marketing event forwards ──
       try {
         const dlqResult = await _replayDLQ(env);
-        console.log(`[Scheduled] DLQ replay: replayed=${dlqResult.replayed}, failed=${dlqResult.failed}, expired=${dlqResult.deleted}`);
+        log.log(`[Scheduled] DLQ replay: replayed=${dlqResult.replayed}, failed=${dlqResult.failed}, expired=${dlqResult.deleted}`);
       } catch (err) {
-        console.error(`[Scheduled] DLQ replay failed: ${err.message}`);
+        log.error(`[Scheduled] DLQ replay failed: ${err.message}`);
         summary.errors.push({ phase: 'dlq-replay', error: err.message });
       }
     }
 
   } catch (err) {
     // Top-level catch — something catastrophic failed outside the tenant loop
-    console.error(`[Scheduled] ❌ Catastrophic failure: ${err.message}`);
+    log.error(`[Scheduled] ❌ Catastrophic failure: ${err.message}`);
     summary.errors.push({ phase: 'top-level', error: err.message });
   } finally {
     // Always persist execution summary for admin observability
@@ -381,7 +384,7 @@ export async function scheduled(event, env, ctx) {
         },
       });
     } catch { /* non-critical */ }
-    console.log(`[Scheduled] ✓ Execution complete in ${summary.durationMs}ms — ${summary.tenantsSucceeded}/${summary.tenantsProcessed} tenants succeeded, ${summary.tenantsFailed} failed`);
+    log.log(`[Scheduled] ✓ Execution complete in ${summary.durationMs}ms — ${summary.tenantsSucceeded}/${summary.tenantsProcessed} tenants succeeded, ${summary.tenantsFailed} failed`);
   }
 }
 
@@ -420,7 +423,7 @@ async function _isTenantDailyScheduleNow(tenant) {
     const normalizedHour = currentHour === 24 ? 0 : currentHour;
     return normalizedHour === preferredHour;
   } catch (tzErr) {
-    console.warn(`[Schedule] Invalid timezone '${timezone}' for tenant ${tenant.siteId}, falling back to UTC`);
+    log.warn(`[Schedule] Invalid timezone '${timezone}' for tenant ${tenant.siteId}, falling back to UTC`);
     return new Date().getUTCHours() === preferredHour;
   }
 }
@@ -434,7 +437,7 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
     const policyGateEnabled = isAutomationPolicyGateEnabled(tenant.env);
     const siteId = resolveAutomationPolicySiteId({ tenant, env: tenant.env });
 
-    async function canRunScheduledWorkflow(workflowName) {
+    const canRunScheduledWorkflow = async (workflowName) => {
       if (!policyGateEnabled) {
         return true;
       }
@@ -450,11 +453,11 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
         return true;
       }
 
-      console.log(
+      log.log(
         `[Scheduled:${tenant.siteId}] Skipping ${workflowName} due to automation policy (${decision.reason})`
       );
       return false;
-    }
+    };
 
     // Weekly lifecycle
     if (cron === '0 3 * * 7') {
@@ -462,17 +465,17 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
         return;
       }
 
-      console.log(`[Scheduled:${tenant.siteId}] Running weekly lifecycle management...`);
+      log.log(`[Scheduled:${tenant.siteId}] Running weekly lifecycle management...`);
       await orchestrator.executeWorkflow('lifecycle', { dryRun: false, _skipPolicyGate: true });
-      console.log(`[Scheduled:${tenant.siteId}] ✓ Weekly lifecycle complete`);
+      log.log(`[Scheduled:${tenant.siteId}] ✓ Weekly lifecycle complete`);
 
       // Evaluate action contracts whose validation window has passed
       try {
         const actionTracker = createActionTracker(tenant.env);
         const { evaluated, skipped } = await actionTracker.evaluateDueContracts(tenant.siteId || 'default-site');
-        console.log(`[Scheduled:${tenant.siteId}] Contract evaluation: evaluated=${evaluated}, skipped=${skipped}`);
+        log.log(`[Scheduled:${tenant.siteId}] Contract evaluation: evaluated=${evaluated}, skipped=${skipped}`);
       } catch (err) {
-        console.error(`[Scheduled:${tenant.siteId}] Contract evaluation failed: ${err.message}`);
+        log.error(`[Scheduled:${tenant.siteId}] Contract evaluation failed: ${err.message}`);
       }
 
       // track run time for admin visibility
@@ -489,9 +492,9 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
         return;
       }
 
-      console.log(`[Scheduled:${tenant.siteId}] Running monthly deep cleanup...`);
+      log.log(`[Scheduled:${tenant.siteId}] Running monthly deep cleanup...`);
       await orchestrator.executeWorkflow('lifecycle', { dryRun: false, deep: true, _skipPolicyGate: true });
-      console.log(`[Scheduled:${tenant.siteId}] ✓ Monthly cleanup complete`);
+      log.log(`[Scheduled:${tenant.siteId}] ✓ Monthly cleanup complete`);
 
       // track run time
       try {
@@ -505,10 +508,10 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
     if (!(await _isTenantDailyScheduleNow(tenant))) {
       const tz = tenant.config?.schedule?.timezone || 'UTC';
       const hr = tenant.config?.schedule?.dailyCron?.split(/\s+/)?.[1] || '9';
-      console.log(`[Scheduled:${tenant.siteId}] Skipping — not ${hr}:00 in ${tz} yet`);
+      log.log(`[Scheduled:${tenant.siteId}] Skipping — not ${hr}:00 in ${tz} yet`);
       return;
     }
-    console.log(`[Scheduled:${tenant.siteId}] ✓ Schedule matched — running daily pipeline`);
+    log.log(`[Scheduled:${tenant.siteId}] ✓ Schedule matched — running daily pipeline`);
 
     // Staleness check — alert and force full pipeline if data is very old
     let forceFullPipeline = false;
@@ -517,17 +520,17 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
       if (lastRun) {
         const hoursSince = (Date.now() - new Date(lastRun).getTime()) / TTL_MS.ONE_HOUR;
         if (hoursSince > 26) {
-          console.warn(`[Scheduled:${tenant.siteId}] ⚠ Stale data detected: last successful daily run was ${hoursSince.toFixed(1)}h ago`);
+          log.warn(`[Scheduled:${tenant.siteId}] ⚠ Stale data detected: last successful daily run was ${hoursSince.toFixed(1)}h ago`);
           // If data is very stale (>48h), force the full pipeline regardless of feature flag
           if (hoursSince > 48) {
             forceFullPipeline = true;
-            console.warn(`[Scheduled:${tenant.siteId}] 🔄 Forcing full-analytics pipeline due to staleness (${hoursSince.toFixed(0)}h)`);
+            log.warn(`[Scheduled:${tenant.siteId}] 🔄 Forcing full-analytics pipeline due to staleness (${hoursSince.toFixed(0)}h)`);
           }
         }
       } else {
         // No previous run recorded — this is the first run or KV expired. Force full.
         forceFullPipeline = true;
-        console.log(`[Scheduled:${tenant.siteId}] First daily run (no previous record) — using full pipeline`);
+        log.log(`[Scheduled:${tenant.siteId}] First daily run (no previous record) — using full pipeline`);
       }
     } catch { /* non-critical */ }
 
@@ -555,9 +558,9 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
 
     // Log notification outcome explicitly
     if (result.notify) {
-      console.log(`[Scheduled:${tenant.siteId}] Notification result:`, JSON.stringify(result.notify));
+      log.log(`[Scheduled:${tenant.siteId}] Notification result:`, JSON.stringify(result.notify));
     } else {
-      console.warn(`[Scheduled:${tenant.siteId}] ⚠ No notification result — emails may not have been sent`);
+      log.warn(`[Scheduled:${tenant.siteId}] ⚠ No notification result — emails may not have been sent`);
     }
 
     await tenant.kvPut('cron:last-daily-success', new Date().toISOString(), {
@@ -583,7 +586,7 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
     try {
       await _checkAndEmitMilestones(tenant, result.extract);
     } catch (mErr) {
-      console.warn(`[Scheduled:${tenant.siteId}] Milestone check failed (non-fatal):`, mErr.message);
+      log.warn(`[Scheduled:${tenant.siteId}] Milestone check failed (non-fatal):`, mErr.message);
     }
 
     // Auto-crawl content audit
@@ -604,16 +607,16 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
         }
 
         if (pageUrls.length > 0) {
-          console.log(`[Scheduled:${tenant.siteId}] Crawling ${Math.min(pageUrls.length, 15)} pages for content audit`);
+          log.log(`[Scheduled:${tenant.siteId}] Crawling ${Math.min(pageUrls.length, 15)} pages for content audit`);
           const audit = await analyzePages(pageUrls.slice(0, 15), { concurrency: 2, env: tenant.env });
           await tenant.kvPut('latest-content-audit', JSON.stringify(audit), {
             expirationTtl: TTL.CONSOLIDATED_DATA
           });
-          console.log(`[Scheduled:${tenant.siteId}] ✓ Content audit: ${audit.successfulPages} pages crawled`);
+          log.log(`[Scheduled:${tenant.siteId}] ✓ Content audit: ${audit.successfulPages} pages crawled`);
         }
       }
     } catch (crawlErr) {
-      console.warn(`[Scheduled:${tenant.siteId}] Content auto-crawl failed:`, crawlErr.message);
+      log.warn(`[Scheduled:${tenant.siteId}] Content auto-crawl failed:`, crawlErr.message);
     }
 
     // Auto-run Insights Engine + Link Prospect Agent (cached for user cockpit)
@@ -645,7 +648,7 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
         await tenant.kvPut('latest-insights-engine', JSON.stringify(insightsResult), {
           expirationTtl: TTL.CONSOLIDATED_DATA,
         });
-        console.log(`[Scheduled:${tenant.siteId}] ✓ Insights engine: ${insightsResult.insights?.length || 0} insights detected`);
+        log.log(`[Scheduled:${tenant.siteId}] ✓ Insights engine: ${insightsResult.insights?.length || 0} insights detected`);
 
         // Phase 3-B: persist grouped answer-surface ownership trendline snapshots/rollups.
         try {
@@ -656,10 +659,10 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
             querySetId: 'default',
           });
           if (trendline) {
-            console.log(`[Scheduled:${tenant.siteId}] ✓ Ownership trendline snapshot persisted (${trendline.keys.periods.daily})`);
+            log.log(`[Scheduled:${tenant.siteId}] ✓ Ownership trendline snapshot persisted (${trendline.keys.periods.daily})`);
           }
         } catch (trendErr) {
-          console.warn(`[Scheduled:${tenant.siteId}] Ownership trendline persistence failed (non-fatal):`, trendErr.message);
+          log.warn(`[Scheduled:${tenant.siteId}] Ownership trendline persistence failed (non-fatal):`, trendErr.message);
         }
 
         // Emit insight.generated if new insights were found (non-blocking)
@@ -696,7 +699,7 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
                   .map(p => p.domain);
                 if (conversions.length > 0) {
                   prospectResult.metadata.conversions = conversions;
-                  console.log(`[Scheduled:${tenant.siteId}] 🎉 Prospect conversions: ${conversions.join(', ')}`);
+                  log.log(`[Scheduled:${tenant.siteId}] 🎉 Prospect conversions: ${conversions.join(', ')}`);
                   // Emit user.converted event → marketing worker can congratulate user
                   // NOTE: Must use 'user.converted' — marketing EVENT_TYPES expects this name
                   try {
@@ -715,21 +718,21 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
             await tenant.kvPut('latest-link-prospects', JSON.stringify(prospectResult), {
               expirationTtl: TTL.CONSOLIDATED_DATA,
             });
-            console.log(`[Scheduled:${tenant.siteId}] ✓ Link prospects: ${prospectResult.prospects?.length || 0} qualified prospects`);
+            log.log(`[Scheduled:${tenant.siteId}] ✓ Link prospects: ${prospectResult.prospects?.length || 0} qualified prospects`);
           }
         } catch (lpErr) {
-          console.warn(`[Scheduled:${tenant.siteId}] Link prospect agent failed:`, lpErr.message);
+          log.warn(`[Scheduled:${tenant.siteId}] Link prospect agent failed:`, lpErr.message);
         }
       }
     } catch (ieErr) {
-      console.warn(`[Scheduled:${tenant.siteId}] Insights engine failed (non-fatal):`, ieErr.message);
+      log.warn(`[Scheduled:${tenant.siteId}] Insights engine failed (non-fatal):`, ieErr.message);
     }
 
     // ── Snapshot enrichments to R2 for durability (KV keys have 7d TTL, R2 persists) ──
     try {
       await _snapshotEnrichmentsToR2(tenant);
     } catch (snapErr) {
-      console.warn(`[Scheduled:${tenant.siteId}] R2 enrichment snapshot failed (non-fatal):`, snapErr.message);
+      log.warn(`[Scheduled:${tenant.siteId}] R2 enrichment snapshot failed (non-fatal):`, snapErr.message);
     }
 
     logger.info('Analytics workflow completed', {
@@ -738,17 +741,17 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
       workflow: workflowName,
     });
 
-    console.log(`✅ [${tenant.siteId}] Analytics cycle completed using ${workflowName} workflow`);
+    log.log(`✅ [${tenant.siteId}] Analytics cycle completed using ${workflowName} workflow`);
 
     // Lifecycle emails
     try {
       const { processLifecycleEmails } = await import('../notifications/user-comms.mjs');
       const lifecycleResult = await processLifecycleEmails(tenant.env);
       if (lifecycleResult.sent > 0) {
-        console.log(`[Scheduled:${tenant.siteId}] ✓ Lifecycle emails: ${lifecycleResult.sent} sent (${lifecycleResult.processed} prospects processed)`);
+        log.log(`[Scheduled:${tenant.siteId}] ✓ Lifecycle emails: ${lifecycleResult.sent} sent (${lifecycleResult.processed} prospects processed)`);
       }
     } catch (lcErr) {
-      console.warn(`[Scheduled:${tenant.siteId}] Lifecycle emails failed (non-fatal):`, lcErr.message);
+      log.warn(`[Scheduled:${tenant.siteId}] Lifecycle emails failed (non-fatal):`, lcErr.message);
     }
 
   } catch (error) {
@@ -758,7 +761,7 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
       error: error.message
     });
 
-    console.error(`❌ [${tenant.siteId}] Analytics cycle failed: ${error.message}`);
+    log.error(`❌ [${tenant.siteId}] Analytics cycle failed: ${error.message}`);
     throw error;
   }
 }
@@ -786,12 +789,12 @@ async function measureActionImpacts(actionTracker, extractedData, env, tenant = 
       if (baselineMetrics) {
         const impact = await actionTracker.measureImpact(action.id, currentMetrics, baselineMetrics);
         if (impact) {
-          console.log(`[Impact] Measured impact for recommendation ${action.id}: ${impact.success ? 'SUCCESS' : 'NO IMPACT'}`);
+          log.log(`[Impact] Measured impact for recommendation ${action.id}: ${impact.success ? 'SUCCESS' : 'NO IMPACT'}`);
         }
       }
     }
   } catch (error) {
-    console.error('[Impact] Failed to measure action impacts:', error);
+    log.error('[Impact] Failed to measure action impacts:', error);
   }
 }
 
@@ -815,7 +818,7 @@ async function getActionsNeedingImpactMeasurement(env, tenant = null) {
 
     return actions;
   } catch (error) {
-    console.error('[Impact] Failed to get actions needing measurement:', error);
+    log.error('[Impact] Failed to get actions needing measurement:', error);
     return [];
   }
 }
@@ -864,7 +867,7 @@ async function _snapshotEnrichmentsToR2(tenant) {
       const metaKey = `${prefix}enrichments/${kvKey.replace('latest-', '')}/${dateKey}.meta.json`;
       await r2.put(metaKey, JSON.stringify({ sourceKvKey: kvKey, snapshotDate: dateKey, tenantId: tenant.siteId, size: JSON.stringify(data).length }), { httpMetadata: { contentType: 'application/json' } });
     } catch (err) {
-      console.warn(`[Snapshot:${tenant.siteId}] Failed to snapshot ${kvKey}: ${err.message}`);
+      log.warn(`[Snapshot:${tenant.siteId}] Failed to snapshot ${kvKey}: ${err.message}`);
     }
   }
 }
@@ -906,7 +909,7 @@ async function _computeAndStoreConsolidatedDiff(tenant, r2, prefix, todayKey, cu
       { httpMetadata: { contentType: 'application/json' } }
     );
   } catch (err) {
-    console.warn(`[Diff:${tenant.siteId}] Consolidated diff failed: ${err.message}`);
+    log.warn(`[Diff:${tenant.siteId}] Consolidated diff failed: ${err.message}`);
   }
 }
 
@@ -1005,7 +1008,7 @@ async function _checkAndEmitMilestones(tenant, extractedData) {
         const flagKey = `milestone:${milestone.type}:${threshold}`;
         const alreadyEmitted = await tenant.kvGet(flagKey);
         if (!alreadyEmitted) {
-          console.log(`[Milestone:${tenant.siteId}] 🎯 ${milestone.type} crossed ${threshold} (current: ${currentValue})`);
+          log.log(`[Milestone:${tenant.siteId}] 🎯 ${milestone.type} crossed ${threshold} (current: ${currentValue})`);
           _emitMarketingEvent(tenant.env, 'user.milestone', {
             userId: tenant.siteId,
             milestoneType: milestone.type,
@@ -1065,9 +1068,9 @@ async function _checkTrialExpiring(env) {
       await env.KV_ANALYTICS.put(flagKey, new Date().toISOString(), {
         expirationTtl: 7 * 86400,
       });
-      console.log(`[Scheduled] Emitted trial.expiring for ${row.email} (${daysRemaining} days left)`);
+      log.log(`[Scheduled] Emitted trial.expiring for ${row.email} (${daysRemaining} days left)`);
     }
   } catch (e) {
-    console.warn('[Scheduled] Trial expiry scan failed:', e.message);
+    log.warn('[Scheduled] Trial expiry scan failed:', e.message);
   }
 }

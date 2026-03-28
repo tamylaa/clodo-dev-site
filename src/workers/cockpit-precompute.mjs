@@ -12,9 +12,12 @@
 
 import { computeCockpitData } from '../visualization/cockpit/cockpit-renderer.mjs';
 import { TTL } from '../config/ttl.mjs';
+import { createLogger } from '../platform/logger.mjs';
+import { SERVICE_NAMES } from '../config/service-names.mjs';
 
 const PRECOMPUTE_TTL = TTL.PRECOMPUTE; // 4 hours — same as consolidated data cache
 const PRECOMPUTE_SUFFIX = ':precomputed-insights';
+const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'cockpit-precompute' });
 
 /**
  * Run the insight engine pipeline and cache the result.
@@ -32,9 +35,12 @@ export async function precomputeAndCache(analyticsData, env, userKvPrefix) {
       JSON.stringify(computed),
       { expirationTtl: PRECOMPUTE_TTL }
     );
-    console.log(`[Precompute] ✓ Cached insight pipeline for ${userKvPrefix}`);
+    logger.info('cockpit_precompute_cached', { userKvPrefix });
   } catch (err) {
-    console.warn(`[Precompute] Failed (non-fatal): ${err.message}`);
+    logger.warn('cockpit_precompute_failed_non_fatal', {
+      message: err?.message || 'precompute failed',
+      userKvPrefix,
+    });
   }
 }
 

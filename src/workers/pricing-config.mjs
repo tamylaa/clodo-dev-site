@@ -16,6 +16,8 @@
 
 import { TTL } from '../config/ttl.mjs';
 import { EXTERNAL_URLS, FX_FALLBACK_RATES } from '../config/api-constants.mjs';
+import { createLogger } from '../platform/logger.mjs';
+import { SERVICE_NAMES } from '../config/service-names.mjs';
 import {
   TIERS as ENGINE_TIERS,
   PERIODS as ENGINE_PERIODS,
@@ -23,6 +25,8 @@ import {
   TRIAL as ENGINE_TRIAL,
   computePrepaidPrice,
 } from '../billing/pricing-engine.mjs';
+
+const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'pricing-config' });
 
 // =====================================================================
 // BASE PRICES (USD cents — the only source of truth)
@@ -220,7 +224,7 @@ async function getLiveRate(env, targetCurrency) {
       rate = data.rates?.[targetCurrency];
     }
   } catch (e) {
-    console.warn(`[FX] Primary API failed: ${e.message}`);
+    logger.warn(`[FX] Primary API failed: ${e.message}`);
   }
 
   // 3. Fallback: exchangerate.host
@@ -232,14 +236,14 @@ async function getLiveRate(env, targetCurrency) {
         rate = data.rates?.[targetCurrency];
       }
     } catch (e) {
-      console.warn(`[FX] Fallback API failed: ${e.message}`);
+      logger.warn(`[FX] Fallback API failed: ${e.message}`);
     }
   }
 
   // 4. Hardcoded emergency fallback (updated Feb 2026)
   if (!rate) {
     rate = FX_FALLBACK_RATES[targetCurrency] || null;
-    if (rate) { console.warn(`[FX] Using hardcoded fallback rate for ${targetCurrency}: ${rate}`); }
+    if (rate) { logger.warn(`[FX] Using hardcoded fallback rate for ${targetCurrency}: ${rate}`); }
   }
 
   // 5. Cache the rate
@@ -315,7 +319,7 @@ async function getLocalPricing(env, countryCode) {
 
   const fxRate = await getLiveRate(env, currency);
   if (!fxRate) {
-    console.warn(`[Pricing] No FX rate for ${currency}, falling back to USD`);
+    logger.warn(`[Pricing] No FX rate for ${currency}, falling back to USD`);
     return buildUSDPricing();
   }
 

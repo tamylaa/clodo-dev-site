@@ -39,10 +39,14 @@ import { logJourneyEvent, JOURNEY_EVENTS } from './journey-tracker.mjs';
 import { jsonResp } from '../utils/api-envelope.mjs';
 import { getCircuitBreaker, CircuitOpenError } from '../utils/circuit-breaker.mjs';
 import { getSessionUser } from './session.mjs';
+import { createLogger, toStructuredConsole } from '../platform/logger.mjs';
+import { getMessage } from '../config/i18n-messages.mjs';
+import { SERVICE_NAMES } from '../config/service-names.mjs';
 
 // Circuit breakers for payment gateways — prevents cascade failures during outages
 const razorpayBreaker = getCircuitBreaker('razorpay-api', { threshold: CIRCUIT_BREAKER_DEFAULTS.FAILURE_THRESHOLD, resetTimeoutMs: CIRCUIT_BREAKER_DEFAULTS.RESET_TIMEOUT_MS });
 const stripeBreaker = getCircuitBreaker('stripe-api', { threshold: CIRCUIT_BREAKER_DEFAULTS.FAILURE_THRESHOLD, resetTimeoutMs: CIRCUIT_BREAKER_DEFAULTS.RESET_TIMEOUT_MS });
+const log = toStructuredConsole(createLogger({ service: SERVICE_NAMES.PAYMENT_HANDLER, logInTest: true }));
 
 // ── Webhook payload validation schemas ────────────────────────────────────
 const RazorpayNotesSchema = z.object({
@@ -108,7 +112,7 @@ async function createRazorpayOrder(env, { email, purchaseType, itemId, period, a
 
   if (!resp.ok) {
     const err = await resp.json().catch(() => ({}));
-    console.error('[Razorpay] Order error:', JSON.stringify(err));
+    log.error('[Razorpay] Order error:', JSON.stringify(err));
     throw new Error(err?.error?.description || 'Failed to create payment order');
   }
 
@@ -132,20 +136,21 @@ async function verifyRazorpayWebhookSignature(payload, signature, secret) {
 }
 
 async function handleRazorpayWebhook(request, env) {
+  const locale = resolveRequestLocale(request);
   const payload = await request.text();
   const signature = request.headers.get('x-razorpay-signature');
 
   if (env.RAZORPAY_WEBHOOK_SECRET) {
     const valid = await verifyRazorpayWebhookSignature(payload, signature, env.RAZORPAY_WEBHOOK_SECRET);
-    if (!valid) { console.warn('[RZP Webhook] Invalid signature'); return jsonResp({ error: 'Invalid signature' }, 400); }
+    if (!valid) { log.warn('[RZP Webhook] Invalid signature'); return jsonResp({ error: getMessage('INVALID_SIGNATURE', {}, locale) }, 400); }
   } else {
-    console.error('[RZP Webhook] RAZORPAY_WEBHOOK_SECRET not configured — rejecting');
-    return jsonResp({ error: 'Webhook validation not configured' }, 503);
+    log.error('[RZP Webhook] RAZORPAY_WEBHOOK_SECRET not configured — rejecting');
+    return jsonResp({ error: getMessage('WEBHOOK_VALIDATION_NOT_CONFIGURED', {}, locale) }, 503);
   }
 
   let event;
-  try { event = JSON.parse(payload); } catch { return jsonResp({ error: 'Invalid JSON' }, 400); }
-  console.log(`[RZP Webhook] ${event.event}`);
+  try { event = JSON.parse(payload); } catch { return jsonResp({ error: getMessage('INVALID_JSON', {}, locale) }, 400); }
+  log.log(`[RZP Webhook] ${event.event}`);
 
   const payment = event.payload?.payment?.entity;
   const order = event.payload?.order?.entity;
@@ -154,7 +159,7 @@ async function handleRazorpayWebhook(request, env) {
     case 'payment.captured': {
       const notesResult = RazorpayNotesSchema.safeParse(payment?.notes);
       if (!notesResult.success) {
-        console.warn('[RZP Webhook] Invalid payment notes:', notesResult.error.flatten());
+        log.warn('[RZP Webhook] Invalid payment notes:', notesResult.error.flatten());
         break;
       }
       const notes = notesResult.data;
@@ -183,7 +188,7 @@ async function handleRazorpayWebhook(request, env) {
     case 'order.paid': {
       const orderNotesResult = RazorpayNotesSchema.safeParse(order?.notes);
       if (!orderNotesResult.success) {
-        console.warn('[RZP Webhook] Invalid order notes:', orderNotesResult.error.flatten());
+        log.warn('[RZP Webhook] Invalid order notes:', orderNotesResult.error.flatten());
         break;
       }
       const notes = orderNotesResult.data;
@@ -203,7 +208,7 @@ async function handleRazorpayWebhook(request, env) {
       break;
     }
     default:
-      console.log(`[RZP Webhook] Unhandled: ${event.event}`);
+      log.log(`[RZP Webhook] Unhandled: ${event.event}`);
   }
 
   return jsonResp({ received: true });
@@ -238,7 +243,7 @@ async function createStripeCheckout(env, { email, amount, currency, name, descri
 
   if (!resp.ok) {
     const err = await resp.json().catch(() => ({}));
-    console.error('[Stripe] Checkout error:', JSON.stringify(err));
+    log.error('[Stripe] Checkout error:', JSON.stringify(err));
     throw new Error(err?.error?.message || 'Failed to create checkout session');
   }
   return resp.json();
@@ -263,20 +268,21 @@ async function verifyStripeSignature(payload, signature, secret) {
 }
 
 async function handleStripeWebhook(request, env) {
+  const locale = resolveRequestLocale(request);
   const payload = await request.text();
   const signature = request.headers.get('stripe-signature');
 
   if (env.STRIPE_WEBHOOK_SECRET) {
     const valid = await verifyStripeSignature(payload, signature, env.STRIPE_WEBHOOK_SECRET);
-    if (!valid) { console.warn('[Stripe Webhook] Invalid sig'); return jsonResp({ error: 'Invalid signature' }, 400); }
+    if (!valid) { log.warn('[Stripe Webhook] Invalid sig'); return jsonResp({ error: getMessage('INVALID_SIGNATURE', {}, locale) }, 400); }
   } else {
-    console.error('[Stripe Webhook] STRIPE_WEBHOOK_SECRET not configured — rejecting');
-    return jsonResp({ error: 'Webhook validation not configured' }, 503);
+    log.error('[Stripe Webhook] STRIPE_WEBHOOK_SECRET not configured — rejecting');
+    return jsonResp({ error: getMessage('WEBHOOK_VALIDATION_NOT_CONFIGURED', {}, locale) }, 503);
   }
 
   let event;
-  try { event = JSON.parse(payload); } catch { return jsonResp({ error: 'Invalid JSON' }, 400); }
-  console.log(`[Stripe Webhook] ${event.type}`);
+  try { event = JSON.parse(payload); } catch { return jsonResp({ error: getMessage('INVALID_JSON', {}, locale) }, 400); }
+  log.log(`[Stripe Webhook] ${event.type}`);
 
   if (event.type === 'checkout.session.completed') {
     const session = event.data.object;
@@ -286,7 +292,7 @@ async function handleStripeWebhook(request, env) {
         : { ...session.metadata, user_email: session.customer_email }
     );
     if (!metaResult.success) {
-      console.warn('[Stripe Webhook] Invalid session metadata:', metaResult.error.flatten());
+      log.warn('[Stripe Webhook] Invalid session metadata:', metaResult.error.flatten());
       return jsonResp({ received: true });
     }
     const meta = metaResult.data;
@@ -326,10 +332,10 @@ async function handleStripeWebhook(request, env) {
             lastActivity: new Date().toISOString(),
           }).catch(() => { }); /* silent: marketing event bus */
           await env.KV_ANALYTICS.put(churnKey, new Date().toISOString(), { expirationTtl: TTL.SESSION });
-          console.log(`[Stripe Webhook] Emitted user.churned for ${email}`);
+          log.log(`[Stripe Webhook] Emitted user.churned for ${email}`);
         }
       } catch (e) {
-        console.warn('[Stripe Webhook] Churn emission failed:', e.message);
+        log.warn('[Stripe Webhook] Churn emission failed:', e.message);
       }
     }
   }
@@ -353,7 +359,7 @@ async function fulfillPurchase(env, email, p) {
     case 'trial': {
       const sub = await getSubscription(env, email);
       // Prevent double-trial (unless coupon overrides)
-      if (sub?.trialUsed && !p.coupon) { console.log(`[Billing] Trial already used by ${email}`); return; }
+      if (sub?.trialUsed && !p.coupon) { log.log(`[Billing] Trial already used by ${email}`); return; }
 
       const durationDays = p.durationDays || 14;
       const expiresAt = new Date(now.getTime() + durationDays * TTL_MS.ONE_DAY);
@@ -377,7 +383,7 @@ async function fulfillPurchase(env, email, p) {
       const bonusCredits = PLANS.trial.limits.aiCredits || 20;
       await addCredits(env, email, bonusCredits, 'trial_bonus', `Trial activation + ${bonusCredits} credits`);
       if (p.coupon) { await recordCouponUsage(env, p.coupon, email); }
-      console.log(`[Billing] Trial activated for ${email} (${durationDays}d, +${bonusCredits} credits)`);
+      log.log(`[Billing] Trial activated for ${email} (${durationDays}d, +${bonusCredits} credits)`);
       break;
     }
 
@@ -411,7 +417,7 @@ async function fulfillPurchase(env, email, p) {
         updatedAt: now.toISOString(),
       });
       if (p.coupon) { await recordCouponUsage(env, p.coupon, email); }
-      console.log(`[Billing] Base plan (${p.period}) activated for ${email}, expires ${expiresAt.toISOString()}`);
+      log.log(`[Billing] Base plan (${p.period}) activated for ${email}, expires ${expiresAt.toISOString()}`);
       break;
     }
 
@@ -421,11 +427,11 @@ async function fulfillPurchase(env, email, p) {
         : 'starter';
       const pack = packKey ? CREDIT_PACKS[packKey] : null;
       if (!pack) {
-        console.warn(`[Billing] Credit pack not found for credits=${p.credits}, falling back to explicit amount`);
+        log.warn(`[Billing] Credit pack not found for credits=${p.credits}, falling back to explicit amount`);
       }
       let creditsToAdd = p.credits || pack?.credits;
       if (!creditsToAdd || creditsToAdd <= 0) {
-        console.error(`[Billing] Cannot determine credits for purchase: p.credits=${p.credits}, pack=${packKey}`);
+        log.error(`[Billing] Cannot determine credits for purchase: p.credits=${p.credits}, pack=${packKey}`);
         break; // Don't silently default — log and skip
       }
 
@@ -445,7 +451,7 @@ async function fulfillPurchase(env, email, p) {
         gateway: p.gateway, paymentId: p.paymentId || p.orderId,
         amount: p.amount, currency: p.currency, credits: creditsToAdd,
       });
-      console.log(`[Billing] ${creditsToAdd} credits added for ${email}`);
+      log.log(`[Billing] ${creditsToAdd} credits added for ${email}`);
       break;
     }
 
@@ -511,7 +517,7 @@ async function fulfillPurchase(env, email, p) {
             gateway: p.gateway,
             period: p.period || 'monthly',
           }).catch(() => { }); /* silent: marketing event bus */
-          console.log(`[Billing] Emitted plan.upgraded: ${previousPlan} → ${newPlan} for ${email}`);
+          log.log(`[Billing] Emitted plan.upgraded: ${previousPlan} → ${newPlan} for ${email}`);
         } else if (newRank < prevRank && prevRank > 0) {
           const { _emitMarketingEvent } = await import('./affiliate-handler.mjs');
           _emitMarketingEvent(env, 'plan.downgraded', {
@@ -522,16 +528,16 @@ async function fulfillPurchase(env, email, p) {
             gateway: p.gateway,
             period: p.period || 'monthly',
           }).catch(() => { }); /* silent: marketing event bus */
-          console.log(`[Billing] Emitted plan.downgraded: ${previousPlan} → ${newPlan} for ${email}`);
+          log.log(`[Billing] Emitted plan.downgraded: ${previousPlan} → ${newPlan} for ${email}`);
         }
       } catch { /* plan change emission non-critical */ }
 
-      console.log(`[Billing] Tier ${p.tier} (${p.period}) activated for ${email}, expires ${expiresAt.toISOString()}`);
+      log.log(`[Billing] Tier ${p.tier} (${p.period}) activated for ${email}, expires ${expiresAt.toISOString()}`);
       break;
     }
 
     default:
-      console.warn(`[Billing] Unknown purchase type: ${p.purchaseType}`);
+      log.warn(`[Billing] Unknown purchase type: ${p.purchaseType}`);
   }
 
   // ── Affiliate conversion attribution (non-blocking) ─────────────────
@@ -546,7 +552,7 @@ async function fulfillPurchase(env, email, p) {
         plan: p.purchaseType === 'base' ? (p.period || 'monthly') : p.purchaseType,
         amountCents,
         currency: p.currency || 'USD',
-      }, p._request).catch(e => console.warn('[Billing] Affiliate attribution failed:', e.message));
+      }, p._request).catch(e => log.warn('[Billing] Affiliate attribution failed:', e.message));
     }
 
     // Emit user.converted event to marketing worker
@@ -582,7 +588,7 @@ async function getSubscription(env, email) {
       ...meta, // gateway, period, trialUsed, couponUsed, lastPayment, customerId, totalPayments, durationDays
     };
   } catch (err) {
-    console.error('[Billing] D1 getSubscription failed:', err.message);
+    log.error('[Billing] D1 getSubscription failed:', err.message);
     return null;
   }
 }
@@ -653,7 +659,7 @@ async function getCredits(env, email) {
   try {
     return await d1GetCredits(env.DB, email);
   } catch (err) {
-    console.error('[Billing] D1 getCredits failed:', err.message);
+    log.error('[Billing] D1 getCredits failed:', err.message);
     return 0;
   }
 }
@@ -664,11 +670,11 @@ async function addCredits(env, email, amount, reason, description) {
   const type = validTypes.includes(reason) ? reason : 'adjustment';
   try {
     // Ensure user has a balance row
-    await d1InitCredits(env.DB, email, 0).catch(e => console.error('[Billing] D1 credit init failed:', e.message));
+    await d1InitCredits(env.DB, email, 0).catch(e => log.error('[Billing] D1 credit init failed:', e.message));
     const result = await d1AddCredits(env.DB, email, amount, type, description || reason, {});
     return { balance: result.newBalance };
   } catch (err) {
-    console.error('[Billing] D1 addCredits failed:', err.message);
+    log.error('[Billing] D1 addCredits failed:', err.message);
     return { balance: 0 };
   }
 }
@@ -682,7 +688,7 @@ async function consumeCredits(env, email, operation, opts = {}) {
 
   try {
     // Ensure user has a balance row
-    await d1InitCredits(env.DB, email, 0).catch(e => console.error('[Billing] D1 credit init failed:', e.message));
+    await d1InitCredits(env.DB, email, 0).catch(e => log.error('[Billing] D1 credit init failed:', e.message));
     const requestId = typeof opts?.requestId === 'string' && opts.requestId.trim()
       ? opts.requestId.trim()
       : null;
@@ -700,7 +706,7 @@ async function consumeCredits(env, email, operation, opts = {}) {
     }
     return { allowed: true, balance: result.newBalance, cost };
   } catch (err) {
-    console.error('[Billing] D1 consumeCredits failed:', err.message);
+    log.error('[Billing] D1 consumeCredits failed:', err.message);
     return { allowed: false, balance: 0, cost, shortfall: cost };
   }
 }
@@ -716,7 +722,7 @@ async function logPaymentEvent(env, email, eventType, details) {
       metadata: { ...details, email },
     });
   } catch (err) {
-    console.error('[Billing] D1 logPaymentEvent failed:', err.message);
+    log.error('[Billing] D1 logPaymentEvent failed:', err.message);
   }
 }
 
@@ -731,6 +737,10 @@ function detectCountry(request) {
 
 function detectCurrency(request) {
   return detectCountry(request) === 'IN' ? 'INR' : 'USD';
+}
+
+function resolveRequestLocale(request) {
+  return request?.headers?.get('accept-language')?.split(',')?.[0]?.trim()?.slice(0, 2) || 'en';
 }
 
 function getAvailableGateways(request, env) {
@@ -846,42 +856,47 @@ async function handlePricingPage(request, env, tenant) {
 
 /** POST /my/billing/checkout */
 async function handleCheckout(request, env, tenant) {
+  const locale = resolveRequestLocale(request);
   const email = await getAuthEmail(request, env, tenant);
-  if (!email) { return jsonResp({ error: 'Not authenticated' }, 401); }
+  if (!email) { return jsonResp({ error: getMessage('NOT_AUTHENTICATED', {}, locale) }, 401); }
 
   let rawBody;
-  try { rawBody = await request.json(); } catch { return jsonResp({ error: 'Invalid JSON body' }, 400); }
+  try { rawBody = await request.json(); } catch { return jsonResp({ error: getMessage('INVALID_JSON_BODY', {}, locale) }, 400); }
   const bodyResult = CheckoutBodySchema.safeParse(rawBody);
   if (!bodyResult.success) {
-    return jsonResp({ error: 'Invalid checkout request', details: bodyResult.error.flatten().fieldErrors }, 400);
+    return jsonResp({ error: getMessage('INVALID_CHECKOUT_REQUEST', {}, locale), details: bodyResult.error.flatten().fieldErrors }, 400);
   }
   const { gateway, purchaseType, period, pack, tier, addons, coupon } = bodyResult.data;
   const countryCode = detectCountry(request);
   const pricing = await getLocalPricing(env, countryCode);
   const currency = pricing.currency;
   const returnUrl = `${new URL(request.url).origin}/my/billing`;
+  const brand = resolveBrand(env, tenant);
+  const productName = brand.productName || PLATFORM_DEFAULTS.productName;
 
   // Resolve what's being bought
   let amount, itemName, itemDesc, durationDays = 0, credits = 0;
 
   if (purchaseType === 'trial') {
     amount = pricing.trial.amount;
-    itemName = 'Cockpit Trial';
-    itemDesc = '14-day trial + 20 AI credits';
+    itemName = getMessage('CHECKOUT_ITEM_TRIAL', { productName }, locale);
+    itemDesc = getMessage('CHECKOUT_DESC_TRIAL', { days: 14, credits: 20 }, locale);
     durationDays = 14;
     credits = 20;
 
     // Check if trial already used
     const sub = await getSubscription(env, email);
-    if (sub?.trialUsed && !coupon) { return jsonResp({ error: 'Trial already used. Choose a plan instead.' }, 400); }
+    if (sub?.trialUsed && !coupon) { return jsonResp({ error: getMessage('TRIAL_ALREADY_USED', {}, locale) }, 400); }
 
   } else if (purchaseType === 'tier') {
     // New tier-based purchase: starter/growth/pro × monthly/quarterly/annual
     const selectedTier = tier || PLAN_TIERS.STARTER;
     const selectedPeriod = period || 'monthly';
     const tierPricing = pricing.tiers?.[selectedTier]?.prices?.[selectedPeriod];
-    if (!tierPricing) { return jsonResp({ error: `Invalid tier '${selectedTier}' or period '${selectedPeriod}'` }, 400); }
-    if (selectedTier === PLAN_TIERS.FREE) { return jsonResp({ error: 'Free tier does not require payment' }, 400); }
+    if (!tierPricing) {
+      return jsonResp({ error: getMessage('INVALID_TIER_OR_PERIOD', { tier: selectedTier, period: selectedPeriod }, locale) }, 400);
+    }
+    if (selectedTier === PLAN_TIERS.FREE) { return jsonResp({ error: getMessage('FREE_TIER_NO_PAYMENT', {}, locale) }, 400); }
 
     amount = tierPricing.amount;
     durationDays = tierPricing.days;
@@ -892,16 +907,16 @@ async function handleCheckout(request, env, tenant) {
   } else if (purchaseType === 'base') {
     // Legacy base plan purchase (backward compat)
     const periodConfig = PLANS.base.periods[period || 'monthly'];
-    if (!periodConfig) { return jsonResp({ error: 'Invalid period' }, 400); }
+    if (!periodConfig) { return jsonResp({ error: getMessage('INVALID_PERIOD', {}, locale) }, 400); }
     const pp = pricing.periods[period || 'monthly'];
     amount = pp.amount;
     durationDays = pp.days;
-    itemName = `Cockpit Pro (${period || 'monthly'})`;
-    itemDesc = `${pp.months} month${pp.months > 1 ? 's' : ''} cockpit access`;
+    itemName = getMessage('CHECKOUT_ITEM_BASE', { productName, period: period || 'monthly' }, locale);
+    itemDesc = getMessage('CHECKOUT_DESC_BASE', { months: pp.months }, locale);
 
   } else if (purchaseType === 'credits') {
     const cpack = CREDIT_PACKS[pack || PLAN_TIERS.STARTER];
-    if (!cpack) { return jsonResp({ error: 'Invalid credit pack' }, 400); }
+    if (!cpack) { return jsonResp({ error: getMessage('INVALID_CREDIT_PACK', {}, locale) }, 400); }
     const pp = pricing.creditPacks[pack || PLAN_TIERS.STARTER]?.pricing;
     amount = pp.amount;
     credits = cpack.credits;
@@ -909,7 +924,7 @@ async function handleCheckout(request, env, tenant) {
     itemDesc = `${cpack.credits} AI credits`;
 
   } else {
-    return jsonResp({ error: 'Invalid purchaseType. Use: trial, tier, base, or credits' }, 400);
+    return jsonResp({ error: getMessage('INVALID_PURCHASE_TYPE', {}, locale) }, 400);
   }
 
   // Apply coupon
@@ -933,13 +948,13 @@ async function handleCheckout(request, env, tenant) {
       gateway: 'coupon', paymentId: `coupon_${Date.now().toString(36)}`,
       amount: 0, currency,
     });
-    return jsonResp({ gateway: 'coupon', fulfilled: true, message: 'Activated with coupon!' });
+    return jsonResp({ gateway: 'coupon', fulfilled: true, message: getMessage('ACTIVATED_WITH_COUPON', {}, locale) });
   }
 
   // Reject sub-minimum amounts (coupon discount too large but not 100%)
   if (amount > 0 && amount < minAmount) {
     return jsonResp({
-      error: `Amount ${amount} is below the minimum charge (${minAmount} ${currency}). Use a different coupon or contact support.`,
+      error: getMessage('AMOUNT_BELOW_MINIMUM', { amount, minimum: minAmount, currency }, locale),
     }, 400);
   }
 
@@ -973,10 +988,10 @@ async function handleCheckout(request, env, tenant) {
     }
   } catch (error) {
     if (error instanceof CircuitOpenError) {
-      console.warn('[Checkout] Payment gateway circuit open:', error.circuitName);
-      return jsonResp({ error: 'Payment service temporarily unavailable. Please try again in a minute.' }, 503);
+      log.warn('[Checkout] Payment gateway circuit open:', error.circuitName);
+      return jsonResp({ error: getMessage('PAYMENT_TEMPORARILY_UNAVAILABLE', {}, locale) }, 503);
     }
-    console.error('[Checkout] Error:', error);
+    log.error('[Checkout] Error:', error);
     return jsonResp({ error: error.message }, 500);
   }
 }
@@ -984,19 +999,20 @@ async function handleCheckout(request, env, tenant) {
 
 /** POST /my/billing/verify — Razorpay client-side payment verification */
 async function handlePaymentVerify(request, env, tenant) {
+  const locale = resolveRequestLocale(request);
   const email = await getAuthEmail(request, env, tenant);
-  if (!email) { return jsonResp({ error: 'Not authenticated' }, 401); }
+  if (!email) { return jsonResp({ error: getMessage('NOT_AUTHENTICATED', {}, locale) }, 401); }
 
   let body;
-  try { body = await request.json(); } catch { return jsonResp({ error: 'Invalid JSON body' }, 400); }
+  try { body = await request.json(); } catch { return jsonResp({ error: getMessage('INVALID_JSON_BODY', {}, locale) }, 400); }
   const { razorpay_order_id, razorpay_payment_id, razorpay_signature, purchaseType, period, credits, durationDays, coupon } = body;
 
   if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
-    return jsonResp({ error: 'Missing verification fields' }, 400);
+    return jsonResp({ error: getMessage('MISSING_VERIFICATION_FIELDS', {}, locale) }, 400);
   }
 
   const valid = await verifyRazorpayPayment(razorpay_order_id, razorpay_payment_id, razorpay_signature, env.RAZORPAY_KEY_SECRET);
-  if (!valid) { return jsonResp({ error: 'Payment verification failed' }, 400); }
+  if (!valid) { return jsonResp({ error: getMessage('PAYMENT_VERIFICATION_FAILED', {}, locale) }, 400); }
 
   // Fetch authoritative amount from the Razorpay order (never trust client-provided amount)
   let orderAmount = 0;
@@ -1032,14 +1048,15 @@ async function handlePaymentVerify(request, env, tenant) {
 
 /** POST /my/billing/portal — Stripe management portal */
 async function handlePortal(request, env, tenant) {
+  const locale = resolveRequestLocale(request);
   const email = await getAuthEmail(request, env, tenant);
-  if (!email) { return jsonResp({ error: 'Not authenticated' }, 401); }
+  if (!email) { return jsonResp({ error: getMessage('NOT_AUTHENTICATED', {}, locale) }, 401); }
 
   const sub = await getSubscription(env, email);
-  if (!sub?.customerId || sub.gateway !== 'stripe') { return jsonResp({ error: 'No Stripe payment found' }, 404); }
+  if (!sub?.customerId || sub.gateway !== 'stripe') { return jsonResp({ error: getMessage('NO_STRIPE_PAYMENT_FOUND', {}, locale) }, 404); }
 
   const stripeKey = env.STRIPE_SECRET_KEY;
-  if (!stripeKey) { return jsonResp({ error: 'Stripe not configured' }, 500); }
+  if (!stripeKey) { return jsonResp({ error: getMessage('STRIPE_NOT_CONFIGURED', {}, locale) }, 500); }
 
   const returnUrl = `${new URL(request.url).origin}/my/billing`;
   const resp = await stripeBreaker.execute(() => fetch(`${PAYMENT_URLS.STRIPE_API}/billing_portal/sessions`, {
@@ -1048,7 +1065,10 @@ async function handlePortal(request, env, tenant) {
     body: `customer=${sub.customerId}&return_url=${encodeURIComponent(returnUrl)}`,
   }));
 
-  if (!resp.ok) { const e = await resp.json().catch(() => ({})); return jsonResp({ error: e?.error?.message || 'Portal creation failed' }, 500); }
+  if (!resp.ok) {
+    const e = await resp.json().catch(() => ({}));
+    return jsonResp({ error: e?.error?.message || getMessage('PORTAL_CREATION_FAILED', {}, locale) }, 500);
+  }
   const data = await resp.json();
   return jsonResp({ portalUrl: data.url });
 }
@@ -1056,13 +1076,14 @@ async function handlePortal(request, env, tenant) {
 
 /** POST /my/billing/coupon — Validate coupon (AJAX) */
 async function handleCouponValidate(request, env, tenant) {
+  const locale = resolveRequestLocale(request);
   const email = await getAuthEmail(request, env, tenant);
-  if (!email) { return jsonResp({ error: 'Not authenticated' }, 401); }
+  if (!email) { return jsonResp({ error: getMessage('NOT_AUTHENTICATED', {}, locale) }, 401); }
 
   let couponBody;
-  try { couponBody = await request.json(); } catch { return jsonResp({ error: 'Invalid JSON body' }, 400); }
+  try { couponBody = await request.json(); } catch { return jsonResp({ error: getMessage('INVALID_JSON_BODY', {}, locale) }, 400); }
   const { code, purchaseType, period } = couponBody;
-  if (!code) { return jsonResp({ error: 'No code provided' }, 400); }
+  if (!code) { return jsonResp({ error: getMessage('NO_CODE_PROVIDED', {}, locale) }, 400); }
 
   const result = await validateCoupon(env, code.toUpperCase(), purchaseType, period);
   if (!result.valid) { return jsonResp({ valid: false, error: result.error }); }
@@ -1082,8 +1103,9 @@ async function handleCouponValidate(request, env, tenant) {
 
 /** GET /api/billing/status — JSON subscription + credits status */
 async function handleBillingStatus(request, env, tenant) {
+  const locale = resolveRequestLocale(request);
   const email = await getAuthEmail(request, env, tenant);
-  if (!email) { return jsonResp({ error: 'Not authenticated' }, 401); }
+  if (!email) { return jsonResp({ error: getMessage('NOT_AUTHENTICATED', {}, locale) }, 401); }
 
   const ss = await checkSubscriptionStatus(env, email);
   const creds = await getCredits(env, email);

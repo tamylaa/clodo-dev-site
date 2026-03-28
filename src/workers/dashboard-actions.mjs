@@ -17,6 +17,11 @@ import { ACTION_ROUTES } from '../config/api-constants.mjs';
 import { extractShopifyPlanContext, SHOPIFY_PLAN_LIMITS } from './shopify-plan-context.mjs';
 import { jsonResp as _sharedJsonResp } from '../utils/api-envelope.mjs';
 import { recordPipelineRun, extractDataProof } from '../observability/execution-tracker.mjs';
+import { createLogger } from '../platform/logger.mjs';
+import { SERVICE_NAMES } from '../config/service-names.mjs';
+
+const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'dashboard-actions' });
+
 
 const _BRAND_HOST = new URL(PLATFORM_DEFAULTS.siteUrl).hostname;
 
@@ -124,7 +129,7 @@ export async function handleDashboardActions(request, env, ctx) {
           headers: { 'Content-Type': 'application/json' }
         });
       } catch (err) {
-        console.error('[DashboardActions] Freshness error:', err);
+        logger.error('[DashboardActions] Freshness error:', err);
         return new Response(JSON.stringify({ success: false, error: 'Internal server error' }), {
           status: 500, headers: { 'Content-Type': 'application/json' }
         });
@@ -149,7 +154,7 @@ export async function handleDashboardActions(request, env, ctx) {
           headers: { 'Content-Type': 'application/json' }
         });
       } catch (err) {
-        console.error('[DashboardActions] Progress state error:', err);
+        logger.error('[DashboardActions] Progress state error:', err);
         return new Response(JSON.stringify({ success: false, error: 'Internal server error' }), {
           status: 500, headers: { 'Content-Type': 'application/json' }
         });
@@ -170,7 +175,7 @@ export async function handleDashboardActions(request, env, ctx) {
           state: state || { completed: [], startedAt: {} }
         }), { headers: { 'Content-Type': 'application/json' } });
       } catch (err) {
-        console.error('[DashboardActions] Weekly mission GET error:', err);
+        logger.error('[DashboardActions] Weekly mission GET error:', err);
         return new Response(JSON.stringify({ success: false, error: 'Internal server error' }), {
           status: 500, headers: { 'Content-Type': 'application/json' }
         });
@@ -212,7 +217,7 @@ export async function handleDashboardActions(request, env, ctx) {
           headers: { 'Content-Type': 'application/json' }
         });
       } catch (err) {
-        console.error('[DashboardActions] Weekly mission POST error:', err);
+        logger.error('[DashboardActions] Weekly mission POST error:', err);
         return new Response(JSON.stringify({ success: false, error: 'Internal server error' }), {
           status: 500, headers: { 'Content-Type': 'application/json' }
         });
@@ -241,11 +246,11 @@ export async function handleDashboardActions(request, env, ctx) {
           const rec = await actionTracker.getRecommendation(recId);
           if (rec) {
             await captureGranularBaseline(rec, consolidatedData, env);
-            console.log(`[Dashboard] Baseline captured at action start for ${recId}`);
+            logger.info(`[Dashboard] Baseline captured at action start for ${recId}`);
           }
         }
       } catch (err) {
-        console.warn('[Dashboard] Baseline capture at start failed (non-critical):', err.message);
+        logger.warn('[Dashboard] Baseline capture at start failed (non-critical):', err.message);
       }
 
       // Optional inline contract attachment (admin/system-friendly API path)
@@ -258,7 +263,7 @@ export async function handleDashboardActions(request, env, ctx) {
           }
         }
       } catch (err) {
-        console.warn('[Dashboard] Contract attachment at start failed (non-critical):', err.message);
+        logger.warn('[Dashboard] Contract attachment at start failed (non-critical):', err.message);
       }
 
       return new Response(JSON.stringify({ success: true, status: 'acted', contractAttached: Boolean(contract), contract }), {
@@ -306,7 +311,7 @@ export async function handleDashboardActions(request, env, ctx) {
           existing.lastUpdated = new Date().toISOString();
           await env.KV_HISTORY.put(progressKey, JSON.stringify(existing), { expirationTtl: TTL.PROGRESS_HISTORY });
         } catch (err) {
-          console.warn('[Dashboard] Sub-page progress save failed:', err.message);
+          logger.warn('[Dashboard] Sub-page progress save failed:', err.message);
         }
         return new Response(JSON.stringify({ success: true, status: 'page-completed', pageIndex: pageIdx }), {
           headers: { 'Content-Type': 'application/json' }
@@ -325,11 +330,11 @@ export async function handleDashboardActions(request, env, ctx) {
           const rec = await actionTracker.getRecommendation(rawId);
           if (rec) {
             await captureGranularBaseline(rec, consolidatedData, env);
-            console.log(`[Dashboard] Fallback baseline captured at completion for ${rawId}`);
+            logger.info(`[Dashboard] Fallback baseline captured at completion for ${rawId}`);
           }
         }
       } catch (err) {
-        console.warn('[Dashboard] Granular baseline capture failed (non-critical):', err.message);
+        logger.warn('[Dashboard] Granular baseline capture failed (non-critical):', err.message);
       }
 
       return new Response(JSON.stringify({
@@ -364,7 +369,7 @@ export async function handleDashboardActions(request, env, ctx) {
           existing.lastUpdated = new Date().toISOString();
           await env.KV_HISTORY.put(progressKey, JSON.stringify(existing), { expirationTtl: TTL.PROGRESS_HISTORY });
         } catch (err) {
-          console.warn('[Dashboard] Sub-page dismiss save failed:', err.message);
+          logger.warn('[Dashboard] Sub-page dismiss save failed:', err.message);
         }
         return new Response(JSON.stringify({ success: true, status: 'page-skipped', pageIndex: pageIdx }), {
           headers: { 'Content-Type': 'application/json' }
@@ -506,7 +511,7 @@ export async function handleDashboardActions(request, env, ctx) {
           headers: { 'Content-Type': 'application/json' }
         });
       } catch (error) {
-        console.error('[Dashboard] Summary error:', error);
+        logger.error('[Dashboard] Summary error:', error);
         return new Response(JSON.stringify({ success: true, statusCounts: {}, totalRecommendations: 0 }), {
           headers: { 'Content-Type': 'application/json' }
         });
@@ -577,7 +582,7 @@ export async function handleDashboardActions(request, env, ctx) {
           }))
         }), { headers: { 'Content-Type': 'application/json' } });
       } catch (error) {
-        console.error('[PageSpeedTest] Error:', error);
+        logger.error('[PageSpeedTest] Error:', error);
         return new Response(JSON.stringify({ success: false, error: 'PageSpeed test failed' }), {
           status: 500, headers: { 'Content-Type': 'application/json' }
         });
@@ -664,7 +669,7 @@ export async function handleDashboardActions(request, env, ctx) {
           }
         }
 
-        console.log(`[DashboardCrawl] Discovered ${pageUrls.length} pages to crawl`);
+        logger.info(`[DashboardCrawl] Discovered ${pageUrls.length} pages to crawl`);
 
         if (pageUrls.length === 0) {
           return new Response(JSON.stringify({
@@ -677,7 +682,7 @@ export async function handleDashboardActions(request, env, ctx) {
         const planCtx = extractShopifyPlanContext(request);
         const crawlLimit = planCtx ? planCtx.limits.crawlPages : 20;
         const limitedUrls = pageUrls.slice(0, crawlLimit);
-        console.log(`[DashboardCrawl] Plan=${planCtx?.planId || 'default'}, crawling ${limitedUrls.length}/${pageUrls.length} pages`);
+        logger.info(`[DashboardCrawl] Plan=${planCtx?.planId || 'default'}, crawling ${limitedUrls.length}/${pageUrls.length} pages`);
         const audit = await analyzePages(limitedUrls, { concurrency: 3, env });
 
         await env.KV_ANALYTICS.put('latest-content-audit', JSON.stringify(audit), {
@@ -693,7 +698,7 @@ export async function handleDashboardActions(request, env, ctx) {
           analyzedAt: audit.analyzedAt
         }), { headers: { 'Content-Type': 'application/json' } });
       } catch (error) {
-        console.error('[DashboardCrawl] Error:', error);
+        logger.error('[DashboardCrawl] Error:', error);
         return new Response(JSON.stringify({
           success: false,
           error: 'Content crawl failed'
@@ -738,17 +743,17 @@ export async function handleDashboardActions(request, env, ctx) {
             if (pageUrls.length === 0 && env.SITE_URL) { pageUrls = [env.SITE_URL]; }
 
             if (pageUrls.length > 0) {
-              console.log(`[TriggerAnalysis] Auto-crawling ${Math.min(pageUrls.length, 15)} pages for content audit`);
+              logger.info(`[TriggerAnalysis] Auto-crawling ${Math.min(pageUrls.length, 15)} pages for content audit`);
               const audit = await analyzePages(pageUrls.slice(0, 15), { concurrency: 2, env });
               await env.KV_ANALYTICS.put('latest-content-audit', JSON.stringify(audit), {
                 expirationTtl: TTL.CONSOLIDATED_DATA
               });
-              console.log(`[TriggerAnalysis] ✓ Content audit: ${audit.successfulPages} pages crawled`);
+              logger.info(`[TriggerAnalysis] ✓ Content audit: ${audit.successfulPages} pages crawled`);
               contentAuditRan = true;
             }
           }
         } catch (crawlErr) {
-          console.warn('[TriggerAnalysis] Auto-crawl failed (non-critical):', crawlErr.message);
+          logger.warn('[TriggerAnalysis] Auto-crawl failed (non-critical):', crawlErr.message);
         }
 
         return new Response(JSON.stringify({
@@ -760,7 +765,7 @@ export async function handleDashboardActions(request, env, ctx) {
           timestamp: new Date().toISOString()
         }), { headers: { 'Content-Type': 'application/json' } });
       } catch (error) {
-        console.error('[DashboardTrigger] Error:', error);
+        logger.error('[DashboardTrigger] Error:', error);
         await recordPipelineRun(env.KV_ANALYTICS, {
           source: 'dashboard', workflow: 'quick-analysis',
           durationMs: Date.now() - taStart, success: false, error: error.message,
@@ -818,7 +823,7 @@ export async function handleDashboardActions(request, env, ctx) {
           ctx.waitUntil(
             bgOrchestrator.executeWorkflow('analysis-only', workflowParams)
               .then(async (r) => {
-                console.log('[DashboardRefresh] ✓ Background enrichment complete', r.analyze ? 'with recs' : 'no recs');
+                logger.info('[DashboardRefresh] ✓ Background enrichment complete', r.analyze ? 'with recs' : 'no recs');
                 const bgProof = extractDataProof(r);
                 await env.KV_ANALYTICS.put(enrichmentKey, JSON.stringify({
                   complete: true,
@@ -834,7 +839,7 @@ export async function handleDashboardActions(request, env, ctx) {
                 });
               })
               .catch(async (err) => {
-                console.error('[DashboardRefresh] Background enrichment failed (non-fatal):', err.message);
+                logger.error('[DashboardRefresh] Background enrichment failed (non-fatal):', err.message);
                 await env.KV_ANALYTICS.put(enrichmentKey, JSON.stringify({
                   complete: true,
                   finishedAt: new Date().toISOString(),
@@ -859,7 +864,7 @@ export async function handleDashboardActions(request, env, ctx) {
           timestamp: new Date().toISOString()
         }), { headers: { 'Content-Type': 'application/json' } });
       } catch (error) {
-        console.error('[DashboardRefresh] Error:', error);
+        logger.error('[DashboardRefresh] Error:', error);
         await recordPipelineRun(env.KV_ANALYTICS, {
           source: 'dashboard', workflow: 'refresh-only',
           durationMs: Date.now() - trStart, success: false, error: error.message,
@@ -893,7 +898,7 @@ export async function handleDashboardActions(request, env, ctx) {
             }
             cursor = list.list_complete === false ? list.cursor : null;
           } while (cursor);
-          if (count > 0) { console.log(`[Reset] Deleted ${count} keys with prefix "${prefix}" from ${namespaceName}`); }
+          if (count > 0) { logger.info(`[Reset] Deleted ${count} keys with prefix "${prefix}" from ${namespaceName}`); }
           return count;
         }
 
@@ -903,7 +908,7 @@ export async function handleDashboardActions(request, env, ctx) {
           for (const key of keys) {
             try { await kvNamespace.delete(key); count++; } catch { /* key may not exist */ }
           }
-          if (count > 0) { console.log(`[Reset] Deleted ${count} named keys from ${namespaceName}`); }
+          if (count > 0) { logger.info(`[Reset] Deleted ${count} named keys from ${namespaceName}`); }
           return count;
         }
 
@@ -970,7 +975,7 @@ export async function handleDashboardActions(request, env, ctx) {
               cursor = listed.truncated ? listed.cursor : null;
             } while (cursor);
           } catch (e) {
-            console.warn('[Reset] R2 deletion error:', e.message);
+            logger.warn('[Reset] R2 deletion error:', e.message);
           }
           deleted += r2Count;
           details.r2 = r2Count;
@@ -986,7 +991,7 @@ export async function handleDashboardActions(request, env, ctx) {
           details.notifications = notifCount;
         }
 
-        console.log(`[Reset] Complete: ${deleted} total items deleted across scopes: ${scopes.join(', ')}`);
+        logger.info(`[Reset] Complete: ${deleted} total items deleted across scopes: ${scopes.join(', ')}`);
 
         return new Response(JSON.stringify({
           success: true,
@@ -997,7 +1002,7 @@ export async function handleDashboardActions(request, env, ctx) {
           timestamp: new Date().toISOString()
         }), { headers: { 'Content-Type': 'application/json' } });
       } catch (error) {
-        console.error('[DashboardReset] Error:', error);
+        logger.error('[DashboardReset] Error:', error);
         return new Response(JSON.stringify({
           success: false,
           error: 'Reset failed'
@@ -1136,7 +1141,7 @@ export async function handleDashboardActions(request, env, ctx) {
           return jsonResp({ success: true, ...result });
         }
       } catch (error) {
-        console.error('[AI-Engine] Error on ' + path + ':', error);
+        logger.error('[AI-Engine] Error on ' + path + ':', error);
         return jsonResp({ success: false, error: 'AI engine request failed' }, 500);
       }
     }
@@ -1165,7 +1170,7 @@ export async function handleDashboardActions(request, env, ctx) {
         }
         return _jsonResp({ success: true, outcome });
       } catch (error) {
-        console.error('[Contract] Evaluate error:', error);
+        logger.error('[Contract] Evaluate error:', error);
         return _jsonResp({ error: 'Failed to evaluate contract' }, 500);
       }
     }
@@ -1186,7 +1191,7 @@ export async function handleDashboardActions(request, env, ctx) {
         const contract = await contractEngine.createContract(actionId, validation.payload, contractScope);
         return _jsonResp({ success: true, contract });
       } catch (error) {
-        console.error('[Contract] Create error:', error);
+        logger.error('[Contract] Create error:', error);
         return _jsonResp({ error: 'Failed to create contract' }, 500);
       }
     }
@@ -1205,7 +1210,7 @@ export async function handleDashboardActions(request, env, ctx) {
         }
         return _jsonResp({ contract });
       } catch (error) {
-        console.error('[Contract] Get error:', error);
+        logger.error('[Contract] Get error:', error);
         return _jsonResp({ error: 'Failed to get contract' }, 500);
       }
     }
@@ -1221,7 +1226,7 @@ export async function handleDashboardActions(request, env, ctx) {
         ]);
         return _jsonResp({ contracts, outcomeScores });
       } catch (error) {
-        console.error('[Contract] List error:', error);
+        logger.error('[Contract] List error:', error);
         return _jsonResp({ error: 'Failed to list contracts' }, 500);
       }
     }
@@ -1231,7 +1236,7 @@ export async function handleDashboardActions(request, env, ctx) {
       headers: { 'Content-Type': 'application/json' }
     });
   } catch (error) {
-    console.error('[DashboardActions] Error:', error);
+    logger.error('[DashboardActions] Error:', error);
     return new Response(JSON.stringify({ error: 'Internal server error' }), {
       status: 500,
       headers: { 'Content-Type': 'application/json' }

@@ -37,6 +37,11 @@
 import { TTL } from '../config/ttl.mjs';
 import { SB_HEADERS } from '../../shared/contracts.mjs';
 import { hashKVKey, encryptObjectPII, decryptObjectPII } from '../shared/pii-safe.mjs';
+import { createLogger } from './logger.mjs';
+import { SERVICE_NAMES } from '../config/service-names.mjs';
+
+const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'event-bus' });
+
 
 // ── Node Registry ─────────────────────────────────────────────────────
 
@@ -316,7 +321,7 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
       persisted = true;
       metrics.persisted = 1;
     } catch (e) {
-      console.warn('[EventBus] KV persistence failed:', e.message);
+      logger.warn('[EventBus] KV persistence failed:', e.message);
       metrics.persist_failed = 1;
     }
 
@@ -326,7 +331,7 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
         await linkIdentity(env, identity.email, identity.shop, node);
         metrics.identity_linked = 1;
       } catch (e) {
-        console.warn('[EventBus] Identity linking failed:', e.message);
+        logger.warn('[EventBus] Identity linking failed:', e.message);
       }
     }
   }
@@ -374,9 +379,9 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
           metrics.forwarded = 1;
           break; // success — stop retrying
         }
-        console.warn(`[EventBus] Marketing forwarding attempt ${attempt + 1} failed: ${response.status}`);
+        logger.warn(`[EventBus] Marketing forwarding attempt ${attempt + 1} failed: ${response.status}`);
       } catch (e) {
-        console.warn(`[EventBus] Marketing binding attempt ${attempt + 1} error:`, e.message);
+        logger.warn(`[EventBus] Marketing binding attempt ${attempt + 1} error:`, e.message);
       }
       // Wait before retry (200ms * 3^attempt)
       if (attempt < MAX_RETRIES) {
@@ -394,9 +399,9 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
             JSON.stringify(marketingEnvelope),
             { expirationTtl: 7 * 24 * 3600 } // 7-day retention for replay
           );
-          console.warn(`[EventBus] Event ${eventId} written to DLQ for manual replay`);
+          logger.warn(`[EventBus] Event ${eventId} written to DLQ for manual replay`);
         } catch (dlqErr) {
-          console.error('[EventBus] DLQ write failed:', dlqErr.message);
+          logger.error('[EventBus] DLQ write failed:', dlqErr.message);
         }
       }
     }
@@ -587,7 +592,7 @@ async function _updateLeadProfile(env, event) {
         const verify = await env.KV_ANALYTICS.get(key, 'json');
         if (verify && verify._version === profile._version) { break; } // Our write stuck
         // Version mismatch — another writer intervened; retry
-        console.warn(`[EventBus] Lead profile ${key} version conflict, retrying`);
+        logger.warn(`[EventBus] Lead profile ${key} version conflict, retrying`);
       } catch { break; } // KV read error — accept the write
     }
   }
@@ -739,7 +744,7 @@ export async function trackMetric(env, metric) {
     await _flushMetrics(env, { [metric]: 1 });
   } catch (e) {
     // Monitoring must never break the hot path
-    console.warn('[EventBus] Metric tracking failed:', e.message);
+    logger.warn('[EventBus] Metric tracking failed:', e.message);
   }
 }
 

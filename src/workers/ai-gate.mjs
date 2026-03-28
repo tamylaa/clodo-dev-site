@@ -13,15 +13,20 @@ import {
 import { handleAIRoutes } from './api-routes.mjs';
 import { checkSubscriptionStatus, consumeCredits } from './payment-handler.mjs';
 import { AI_LIMITS } from '../config/api-constants.mjs';
+import { getMessage } from '../config/i18n-messages.mjs';
+import { SERVICE_NAMES } from '../config/service-names.mjs';
 import { SB_HEADERS } from '../../shared/contracts.mjs';
 import { apiPaymentRequired, apiForbidden } from '../utils/api-envelope.mjs';
 import { extractShopifyPlanContext } from './shopify-plan-context.mjs';
+import { requestLogger, toStructuredConsole } from '../platform/logger.mjs';
 
 /**
  * Full /api/ai/* handler with subscription gate, credit consumption,
  * rate limiting, and billing-warning injection.
  */
 export async function handleAIRequest(request, env, tenant) {
+  const locale = request.headers.get('accept-language')?.split(',')?.[0]?.trim()?.slice(0, 2) || 'en';
+  const log = toStructuredConsole(requestLogger(request, env, { service: SERVICE_NAMES.AI_GATE }));
   const url = new URL(request.url);
   const method = request.method;
   const isServiceCall = isServiceBindingOrAdmin(request, env);
@@ -31,7 +36,7 @@ export async function handleAIRequest(request, env, tenant) {
     const planCtx = extractShopifyPlanContext(request);
     if (planCtx) {
       request._shopifyPlanContext = planCtx;
-      console.log(`[AI Gate] Shopify service call: shop=${planCtx.shop}, plan=${planCtx.planId}`);
+      log.info(`[AI Gate] Shopify service call: shop=${planCtx.shop}, plan=${planCtx.planId}`);
 
       // Apply per-plan rate limit for AI chat (keyed by shop domain)
       if (method === 'POST' && url.pathname === '/api/ai/chat') {
@@ -39,7 +44,7 @@ export async function handleAIRequest(request, env, tenant) {
         const limit = planCtx.limits.aiChatPerHour;
         const rl = await checkRateLimit(env, `shopify-ai-chat:${shopKey}`, limit, 3600);
         if (!rl.allowed) {
-          return jsonError(`Rate limited — try again in ${rl.retryAfter}s`, 429, request);
+          return jsonError(getMessage('RATE_LIMITED_RETRY', { seconds: rl.retryAfter }, locale), 429, request);
         }
       }
     }
@@ -64,12 +69,14 @@ export async function handleAIRequest(request, env, tenant) {
         if (userSettings?.aiApiKey) {
           request._userAiApiKey = userSettings.aiApiKey;
         }
-      } catch { } /* silent: credit status is non-critical for basic AI access */
+      } catch (_err) {
+        void _err;
+      } /* silent: credit status is non-critical for basic AI access */
 
       // Check 1: active subscription or trial
       if (!subStatus.active) {
         return withCors(apiPaymentRequired(
-          'Active plan required for AI features',
+          getMessage('ACTIVE_PLAN_REQUIRED_AI', {}, locale),
           `${url.origin}/my/billing`,
           request
         ), request);
@@ -88,7 +95,7 @@ export async function handleAIRequest(request, env, tenant) {
       if (!creditResult.allowed) {
         return withCors(new Response(JSON.stringify({
           ok: false,
-          error: 'Insufficient AI credits',
+          error: getMessage('INSUFFICIENT_AI_CREDITS', {}, locale),
           data: null,
           meta: {
             code: 'PAYMENT_REQUIRED',
@@ -120,21 +127,21 @@ export async function handleAIRequest(request, env, tenant) {
         };
       }
     } catch (e) {
-      console.warn('[AI Gate] Check failed:', e.message);
+      log.warn('[AI Gate] Check failed:', e.message);
     }
   }
 
   // ── Auth check for POST requests ─────────────────────────────────
   if (method === 'POST') {
     if (!isServiceCall && !(await isAuthorizedAPIRequest(request, env))) {
-      return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, request);
+      return jsonError(getMessage('UNAUTHORIZED_BEARER_OR_DASHBOARD', {}, locale), 401, request);
     }
     // Rate limit AI generation endpoints (5/hour per caller)
     if (url.pathname === '/api/ai/generate-forecasts' || url.pathname === '/api/ai/generate-rewrites') {
       const shopId = request.headers.get(SB_HEADERS.SHOP_DOMAIN) || request.headers.get('X-Shop') || 'global';
       const rl = await checkRateLimit(env, `ai-generate:${shopId}`, AI_LIMITS.RATE.MAX_GENERATION_PER_HOUR, 3600);
       if (!rl.allowed) {
-        return jsonError(`Rate limited — try again in ${rl.retryAfter}s`, 429, request);
+        return jsonError(getMessage('RATE_LIMITED_RETRY', { seconds: rl.retryAfter }, locale), 429, request);
       }
     }
   }

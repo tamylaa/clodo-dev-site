@@ -72,6 +72,10 @@ function makeRequest(body = {}) {
   };
 }
 
+function calledWithText(spy, text) {
+  return spy.mock.calls.some((args) => String(args?.[0] || '').includes(text));
+}
+
 /** Sets up all extractors to resolve with sensible defaults. */
 function setupHappyPath() {
   extractGoogleSearchConsole.mockResolvedValue({
@@ -125,7 +129,7 @@ describe('extractData', () => {
   // ── Branch #1: tenant ternary for tag ─────────────────────────────────
 
   it('uses [Extract] tag when no tenant supplied', async () => {
-    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => { });
     const env = makeEnv({ R2_ANALYTICS: null });
     await extractData(env);
     expect(spy).toHaveBeenCalledWith(expect.stringContaining('[Extract]'));
@@ -133,7 +137,7 @@ describe('extractData', () => {
   });
 
   it('uses [Extract:<siteId>] tag when tenant supplied', async () => {
-    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => { });
     const env = makeEnv({ R2_ANALYTICS: null });
     const tenant = makeTenant();
     await extractData(env, {}, tenant);
@@ -180,7 +184,7 @@ describe('extractData', () => {
   // ── Branch #7: Shopify returns null (not configured) ──────────────────
 
   it('handles Shopify returning null (not configured)', async () => {
-    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => { });
     extractShopifyData.mockResolvedValue(null);
     const env = makeEnv({ R2_ANALYTICS: null });
     const results = await extractData(env);
@@ -221,15 +225,12 @@ describe('extractData', () => {
     createPlatformRegistry.mockImplementation(() => {
       throw new Error('Registry broken');
     });
-    const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'warn').mockImplementation(() => { });
     const env = makeEnv({ R2_ANALYTICS: null });
     const results = await extractData(env);
     // Should not crash — the error is logged as non-fatal
     expect(results.gsc).toBeDefined();
-    expect(spy).toHaveBeenCalledWith(
-      expect.stringContaining('Platform adapter extraction failed'),
-      'Registry broken'
-    );
+    expect(calledWithText(spy, 'Platform adapter extraction failed')).toBe(true);
     spy.mockRestore();
   });
 
@@ -631,15 +632,12 @@ describe('storeRawDataToR2 (via extractData)', () => {
   it('does not throw when R2 put fails', async () => {
     const r2 = makeR2Bucket();
     r2.put.mockRejectedValue(new Error('R2 down'));
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => { });
     const env = makeEnv({ R2_ANALYTICS: r2 });
     const results = await extractData(env);
     // Extraction still returns results
     expect(results.gsc).toBeDefined();
-    expect(spy).toHaveBeenCalledWith(
-      expect.stringContaining('Failed to store raw data to R2'),
-      expect.any(Error)
-    );
+    expect(calledWithText(spy, 'Failed to store raw data to R2')).toBe(true);
     spy.mockRestore();
   });
 
@@ -826,7 +824,7 @@ describe('handleExtractRequest', () => {
 
   it('handles Shopify returning null in handler (not configured)', async () => {
     extractShopifyData.mockResolvedValue(null);
-    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => { });
     const env = makeEnv({ R2_ANALYTICS: null });
     const req = makeRequest({ source: 'shopify', forceRefresh: true });
     const resp = await handleExtractRequest(req, env);
@@ -919,7 +917,7 @@ describe('handleExtractRequest', () => {
     // Make KV put throw to trigger the outer catch
     env.KV_ANALYTICS.put.mockRejectedValue(new Error('KV write fail'));
     const req = makeRequest({ forceRefresh: true });
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => { });
     const resp = await handleExtractRequest(req, env);
     expect(resp.status).toBe(500);
     const body = JSON.parse(await resp.text());
@@ -950,7 +948,7 @@ describe('handleExtractRequest', () => {
     const env = makeEnv({ R2_ANALYTICS: null });
     env.KV_ANALYTICS.put.mockRejectedValue(new Error('fail'));
     const req = makeRequest({ forceRefresh: true });
-    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => { });
     const resp = await handleExtractRequest(req, env);
     expect(resp.headers.get('Content-Type')).toBe('application/json');
     vi.restoreAllMocks();

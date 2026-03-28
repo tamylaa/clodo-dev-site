@@ -4,25 +4,87 @@
     "es2020": true,
     "node": true
   },
-  "extends": ["eslint:recommended"],
+  "extends": [
+    "eslint:recommended"
+  ],
   "parserOptions": {
     "ecmaVersion": "latest",
     "sourceType": "module"
   },
   "rules": {
-    "no-unused-vars": ["warn", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
-    "no-console": ["warn", { "allow": ["warn", "error", "log"] }],
+    "no-unused-vars": [
+      "warn",
+      {
+        "argsIgnorePattern": "^_",
+        "varsIgnorePattern": "^_"
+      }
+    ],
+    "no-console": [
+      "warn",
+      {
+        "allow": [
+          "warn",
+          "error",
+          "log"
+        ]
+      }
+    ],
     "prefer-const": "error",
     "no-var": "error",
-    "eqeqeq": ["error", "always", { "null": "ignore" }],
-    "curly": ["warn", "all"],
+    "eqeqeq": [
+      "error",
+      "always",
+      {
+        "null": "ignore"
+      }
+    ],
+    "curly": [
+      "warn",
+      "all"
+    ],
     "no-implicit-coercion": "error",
+    "no-empty": "warn",
+    "no-inner-declarations": "warn",
+    "no-useless-escape": "warn",
+    "no-constant-condition": "warn",
     "no-eval": "error",
     "no-implied-eval": "error"
   },
   "overrides": [
     {
-      "files": ["*.mjs"],
+      "files": [
+        "src/workers/**/*.mjs",
+        "src/platform/**/*.mjs"
+      ],
+      "rules": {
+        "no-console": "error"
+      }
+    },
+    {
+      "files": [
+        "src/platform/logger.mjs"
+      ],
+      "rules": {
+        "no-console": "off"
+      }
+    },
+    {
+      "files": [
+        "scripts/**/*.{js,mjs}"
+      ],
+      "rules": {
+        "no-console": "warn",
+        "no-implicit-coercion": "off",
+        "no-inner-declarations": "off",
+        "no-empty": "off",
+        "prefer-const": "warn",
+        "no-var": "warn"
+      }
+    },
+    {
+      "files": [
+        "tests/**/*.{js,mjs}"
+      ],
       "rules": {
         "no-console": "off"
       }

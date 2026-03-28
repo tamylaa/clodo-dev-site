@@ -20,6 +20,11 @@
 import { getSessionUser } from './session.mjs';
 import { jsonError } from './middleware.mjs';
 import { TIMEOUTS } from '../config/ttl.mjs';
+import { createLogger } from '../platform/logger.mjs';
+import { SERVICE_NAMES } from '../config/service-names.mjs';
+
+const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'affiliate-handler', logInTest: true });
+
 
 // ─── Configuration ───────────────────────────────────────────────────────────
 
@@ -87,7 +92,7 @@ async function handleAffiliateClick(request, env, code, url) {
       'SELECT id, status FROM affiliates WHERE code = ? AND status = ?'
     ).bind(code, 'active').first();
   } catch (e) {
-    console.warn('[Affiliate] D1 lookup failed:', e.message);
+    logger.warn('[Affiliate] D1 lookup failed:', e.message);
   }
 
   if (affiliate) {
@@ -105,7 +110,7 @@ async function handleAffiliateClick(request, env, code, url) {
       // Update click counter on affiliate (non-blocking)
       env.DB.prepare(
         'UPDATE affiliates SET total_clicks = total_clicks + 1 WHERE id = ?'
-      ).bind(affiliate.id).run().catch(e => console.error('[Affiliate] Click count update failed:', e.message));
+      ).bind(affiliate.id).run().catch(e => logger.error('[Affiliate] Click count update failed:', e.message));
 
       // Emit affiliate.click to marketing worker (fire-and-forget)
       _emitMarketingEvent(env, 'affiliate.click', {
@@ -116,7 +121,7 @@ async function handleAffiliateClick(request, env, code, url) {
       }).catch(() => { }); /* silent: marketing event bus */
     } catch (e) {
       // Non-critical — redirect still works
-      console.warn('[Affiliate] Click insert failed:', e.message);
+      logger.warn('[Affiliate] Click insert failed:', e.message);
     }
   }
 
@@ -205,10 +210,10 @@ export async function recordAffiliateConversion(env, email, payment, request) {
       plan: payment.plan,
     }).catch(() => { }); /* silent: marketing event bus */
 
-    console.log(`[Affiliate] Conversion: ${affiliate.code} → ${email} (${payment.eventType}, ${commissionCents}c commission)`);
+    logger.info(`[Affiliate] Conversion: ${affiliate.code} → ${email} (${payment.eventType}, ${commissionCents}c commission)`);
     return { recorded: true, affiliateCode: affiliate.code, commissionCents };
   } catch (e) {
-    console.error('[Affiliate] Conversion recording failed:', e.message);
+    logger.error('[Affiliate] Conversion recording failed:', e.message);
     return { recorded: false };
   }
 }
@@ -261,7 +266,7 @@ async function handleAffiliateSelf(request, env, tenant) {
       payouts: payouts.results || [],
     }), { status: 200, headers: { 'Content-Type': 'application/json' } });
   } catch (e) {
-    console.error('[Affiliate] Self-stats error:', e.message);
+    logger.error('[Affiliate] Self-stats error:', e.message);
     return jsonError('Failed to load affiliate data', 500, request);
   }
 }
@@ -338,7 +343,7 @@ async function handleAdminAffiliatesDashboard(request, env, tenant) {
       headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' },
     });
   } catch (e) {
-    console.error('[Affiliate] Admin dashboard error:', e.message);
+    logger.error('[Affiliate] Admin dashboard error:', e.message);
     return jsonError('Failed to load affiliate dashboard', 500, request);
   }
 }
@@ -376,7 +381,7 @@ async function handleAdminAffiliateUpsert(request, env, tenant) {
       status: 200, headers: { 'Content-Type': 'application/json' },
     });
   } catch (e) {
-    console.error('[Affiliate] Upsert error:', e.message);
+    logger.error('[Affiliate] Upsert error:', e.message);
     return jsonError('Failed to save affiliate', 500, request);
   }
 }
@@ -405,7 +410,7 @@ export async function _emitMarketingEvent(env, eventType, payload) {
     await emitPlatformEvent(env, eventType, payload, identity);
     return;
   } catch (e) {
-    console.warn('[Marketing] Platform event bus failed, falling back:', e.message);
+    logger.warn('[Marketing] Platform event bus failed, falling back:', e.message);
   }
 
   // Legacy fallback: direct service binding path
@@ -433,17 +438,17 @@ export async function _emitMarketingEvent(env, eventType, payload) {
       }), { signal: controller.signal });
       clearTimeout(timeoutId);
       if (!response.ok) {
-        console.warn(`[Marketing] Event emission failed: ${response.status}`);
+        logger.warn(`[Marketing] Event emission failed: ${response.status}`);
       }
     } catch (e) {
       clearTimeout(timeoutId);
-      console.warn('[Marketing] Service binding call failed:', e.message);
+      logger.warn('[Marketing] Service binding call failed:', e.message);
     }
     return;
   }
 
   // No service binding — log for later review
-  console.log(`[Marketing] Event (no binding): ${eventType}`, JSON.stringify(payload).slice(0, 200));
+  logger.info(`[Marketing] Event (no binding): ${eventType}`, JSON.stringify(payload).slice(0, 200));
 }
 
 // ─── Affiliate Attribution Middleware ─────────────────────────────────────────
@@ -476,7 +481,7 @@ export async function affiliateAttributionMiddleware(c, next) {
           `affiliate-attribution:${sessionUser.email}`,
           refCode,
           { expirationTtl: ATTRIBUTION_WINDOW_DAYS * 86400 }
-        ).catch(e => console.error('[Affiliate] Attribution KV write failed:', e.message));
+        ).catch(e => logger.error('[Affiliate] Attribution KV write failed:', e.message));
       }
     } catch { /* non-critical */ }
 
@@ -489,7 +494,7 @@ export async function affiliateAttributionMiddleware(c, next) {
       c.env.DB.prepare(
         `INSERT OR IGNORE INTO affiliate_clicks (affiliate_id, ip_hash, landing_page, referrer, country)
          SELECT id, ?, ?, ?, ? FROM affiliates WHERE code = ? AND status = 'active'`
-      ).bind(ipHash, url.pathname, c.req.header('Referer') || '', country, refCode).run().catch(e => console.error('[Affiliate] Click insert failed:', e.message));
+      ).bind(ipHash, url.pathname, c.req.header('Referer') || '', country, refCode).run().catch(e => logger.error('[Affiliate] Click insert failed:', e.message));
     }
     return;
   }

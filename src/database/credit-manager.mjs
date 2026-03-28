@@ -8,6 +8,11 @@
 import { QUERIES } from './d1-schema.mjs';
 import { TTL } from '../config/ttl.mjs';
 import { callDODebit, getCreditLedgerStub } from '../durables/credit-ledger-do.mjs';
+import { createLogger } from '../platform/logger.mjs';
+import { SERVICE_NAMES } from '../config/service-names.mjs';
+
+const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'credit-manager' });
+
 
 const ATOMIC_CONSUME_SQL = `
   UPDATE credit_balance
@@ -390,7 +395,7 @@ async function _consumeCreditsPrimaryPath(db, userId, amount, reason, metadata, 
     }
     return _runLegacyConsumeCredits(db, userId, amount, reason, metadata, txId, now);
   } catch (err) {
-    console.error('[CreditManager] consumeCredits failed:', err.message);
+    logger.error('[CreditManager] consumeCredits failed:', err.message);
     return { success: false, reason: err.message, error: err };
   }
 }
@@ -433,7 +438,7 @@ export async function consumeCredits(db, userId, amount, reason, metadata = {}, 
       const doResult = await callDODebit(stub, doPayload);
       return _mapDOResultToConsumeResult(doResult, amount, txId);
     } catch (err) {
-      console.error('[CreditManager] CreditLedgerDO enforce failed:', err.message);
+      logger.error('[CreditManager] CreditLedgerDO enforce failed:', err.message);
       return {
         allowed: false,
         success: false,
@@ -524,7 +529,7 @@ export async function addCredits(db, userId, amount, type, reason, metadata = {}
 
     return { success: true, newBalance, transactionId: txId };
   } catch (err) {
-    console.error('[CreditManager] addCredits failed:', err.message);
+    logger.error('[CreditManager] addCredits failed:', err.message);
     throw err;
   }
 }

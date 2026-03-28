@@ -8,8 +8,10 @@
 
 import { TTL } from '../config/ttl.mjs';
 import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { SERVICE_NAMES } from '../config/service-names.mjs';
 import { getSessionUser } from './session.mjs';
 import { callRateLimiterDO, deriveRateLimiterScope } from '../durables/rate-limiter-do.mjs';
+import { toStructuredConsole, workerLogger } from '../platform/logger.mjs';
 
 const _BRAND_HOST = new URL(PLATFORM_DEFAULTS.siteUrl).hostname;
 
@@ -200,13 +202,14 @@ const RECOMMENDED_SECRETS = ['OAUTH_ENCRYPTION_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE
  * Call once per cold-start (guard with a module-level flag).
  */
 export function validateRequiredSecrets(env) {
+  const log = toStructuredConsole(workerLogger(env, SERVICE_NAMES.MIDDLEWARE, { component: 'secrets' }));
   const missing = REQUIRED_SECRETS.filter((s) => !env[s]);
   const warnings = RECOMMENDED_SECRETS.filter((s) => !env[s]);
   if (warnings.length) {
-    console.warn(`[Secrets] Recommended secrets missing: ${warnings.join(', ')}`);
+    log.warn(`[Secrets] Recommended secrets missing: ${warnings.join(', ')}`);
   }
   if (missing.length) {
-    console.error(`[Secrets] CRITICAL — required secrets missing: ${missing.join(', ')}`);
+    log.error(`[Secrets] CRITICAL - required secrets missing: ${missing.join(', ')}`);
     return { ok: false, missing, warnings };
   }
   return { ok: true, missing: [], warnings };

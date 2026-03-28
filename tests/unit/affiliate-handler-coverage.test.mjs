@@ -31,7 +31,7 @@ vi.mock('../../src/config/ttl.mjs', () => ({
 }));
 
 vi.mock('../../src/platform/event-bus.mjs', () => ({
-  emitPlatformEvent: vi.fn(async () => {}),
+  emitPlatformEvent: vi.fn(async () => { }),
 }));
 
 // ── Imports (after mocks) ────────────────────────────────────────────
@@ -157,6 +157,10 @@ function makeRequest(url = 'https://example.com/', opts = {}) {
   return new Request(url, opts);
 }
 
+function calledWithText(spy, text) {
+  return spy.mock.calls.some((args) => String(args?.[0] || '').includes(text));
+}
+
 // ── Lifecycle ────────────────────────────────────────────────────────
 
 beforeEach(() => {
@@ -217,16 +221,13 @@ describe('handleAffiliateRoutes — click tracking branch coverage', () => {
       first: vi.fn(async () => { throw new Error('D1 unavailable'); }),
       run: vi.fn(async () => ({ success: true })),
     }));
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => { });
     const req = makeRequest('https://example.com/ref/validcode', {
       headers: { 'CF-Connecting-IP': '1.2.3.4' },
     });
     const resp = await handleAffiliateRoutes(req, env, {}, false);
     expect(resp.status).toBe(302);
-    expect(warnSpy).toHaveBeenCalledWith(
-      expect.stringContaining('[Affiliate] D1 lookup failed'),
-      expect.anything(),
-    );
+    expect(calledWithText(warnSpy, '[Affiliate] D1 lookup failed')).toBe(true);
     warnSpy.mockRestore();
   });
 
@@ -256,16 +257,13 @@ describe('handleAffiliateRoutes — click tracking branch coverage', () => {
       return stmt;
     });
 
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => { });
     const req = makeRequest('https://example.com/ref/ins-fail', {
       headers: { 'CF-Connecting-IP': '10.0.0.1', 'CF-IPCountry': 'GB' },
     });
     const resp = await handleAffiliateRoutes(req, env, {}, false);
     expect(resp.status).toBe(302);
-    expect(warnSpy).toHaveBeenCalledWith(
-      expect.stringContaining('[Affiliate] Click insert failed'),
-      expect.anything(),
-    );
+    expect(calledWithText(warnSpy, '[Affiliate] Click insert failed')).toBe(true);
     warnSpy.mockRestore();
   });
 
@@ -418,7 +416,7 @@ describe('handleAffiliateRoutes — /api/affiliate/me branch coverage', () => {
       bind: vi.fn(function () { return this; }),
       first: vi.fn(async () => { throw new Error('DB down'); }),
     }));
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => { });
     const req = makeRequest('https://example.com/api/affiliate/me');
     const resp = await handleAffiliateRoutes(req, env, {}, false);
     expect(resp.status).toBe(500);
@@ -550,7 +548,7 @@ describe('handleAffiliateRoutes — admin dashboard branch coverage', () => {
       bind: vi.fn(function () { return this; }),
       all: vi.fn(async () => { throw new Error('DB error'); }),
     }));
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => { });
     const req = makeRequest('https://example.com/admin/affiliates');
     const resp = await handleAffiliateRoutes(req, env, {}, true);
     expect(resp.status).toBe(500);
@@ -681,7 +679,7 @@ describe('handleAffiliateRoutes — admin upsert branch coverage', () => {
       bind: vi.fn(function () { return this; }),
       run: vi.fn(async () => { throw new Error('Conflict'); }),
     }));
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => { });
     const req = makeRequest('https://example.com/admin/affiliates', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -694,7 +692,7 @@ describe('handleAffiliateRoutes — admin upsert branch coverage', () => {
 
   it('returns 500 when request.json() throws (malformed body)', async () => {
     const env = makeEnv();
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => { });
     const req = makeRequest('https://example.com/admin/affiliates', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -854,7 +852,7 @@ describe('recordAffiliateConversion — branch coverage', () => {
       }
       return stmt;
     });
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => { });
     const req = makeRequest('https://example.com/', {
       headers: { Cookie: '__aff=crash' },
     });
@@ -862,10 +860,7 @@ describe('recordAffiliateConversion — branch coverage', () => {
       eventType: 'sub', plan: 'pro', amountCents: 1000,
     }, req);
     expect(result.recorded).toBe(false);
-    expect(errSpy).toHaveBeenCalledWith(
-      expect.stringContaining('[Affiliate] Conversion recording failed'),
-      expect.anything(),
-    );
+    expect(calledWithText(errSpy, '[Affiliate] Conversion recording failed')).toBe(true);
     errSpy.mockRestore();
   });
 
@@ -974,7 +969,7 @@ describe('_emitMarketingEvent — branch coverage', () => {
 
   it('falls back to MARKETING service binding when event bus throws', async () => {
     emitPlatformEvent.mockRejectedValue(new Error('Event bus down'));
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => { });
     const env = makeEnv();
     await _emitMarketingEvent(env, 'fallback.event', { x: 1 });
     expect(env.MARKETING.fetch).toHaveBeenCalledTimes(1);
@@ -990,7 +985,7 @@ describe('_emitMarketingEvent — branch coverage', () => {
 
   it('sets cf-worker header on MARKETING service binding request', async () => {
     emitPlatformEvent.mockRejectedValue(new Error('bus fail'));
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => { });
     const env = makeEnv();
     await _emitMarketingEvent(env, 'test', {});
     const fetchReq = env.MARKETING.fetch.mock.calls[0][0];
@@ -1000,7 +995,7 @@ describe('_emitMarketingEvent — branch coverage', () => {
 
   it('warns when MARKETING fetch returns non-ok response', async () => {
     emitPlatformEvent.mockRejectedValue(new Error('bus fail'));
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => { });
     const env = makeEnv();
     env.MARKETING.fetch = vi.fn(async () => new Response('error', { status: 500 }));
     await _emitMarketingEvent(env, 'fail.event', {});
@@ -1012,42 +1007,38 @@ describe('_emitMarketingEvent — branch coverage', () => {
 
   it('catches MARKETING fetch exceptions gracefully', async () => {
     emitPlatformEvent.mockRejectedValue(new Error('bus fail'));
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => { });
     const env = makeEnv();
     env.MARKETING.fetch = vi.fn(async () => { throw new Error('Network error'); });
     await _emitMarketingEvent(env, 'net.fail', {});
-    expect(warnSpy).toHaveBeenCalledWith(
-      expect.stringContaining('[Marketing] Service binding call failed'),
-      expect.anything(),
-    );
+    expect(calledWithText(warnSpy, '[Marketing] Service binding call failed')).toBe(true);
     warnSpy.mockRestore();
   });
 
   it('logs to console when no MARKETING binding and event bus fails', async () => {
     emitPlatformEvent.mockRejectedValue(new Error('bus fail'));
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => { });
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => { });
     const env = makeEnv();
     delete env.MARKETING;
     await _emitMarketingEvent(env, 'orphan.event', { key: 'val' });
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('[Marketing] Event (no binding): orphan.event'),
-      expect.anything(),
-    );
+    expect(calledWithText(logSpy, '[Marketing] Event (no binding): orphan.event')).toBe(true);
     logSpy.mockRestore();
     warnSpy.mockRestore();
   });
 
   it('truncates payload to 200 chars in console.log fallback', async () => {
     emitPlatformEvent.mockRejectedValue(new Error('bus fail'));
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => { });
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => { });
     const env = makeEnv();
     delete env.MARKETING;
     const bigPayload = { data: 'x'.repeat(500) };
     await _emitMarketingEvent(env, 'big.event', bigPayload);
-    const logCall = logSpy.mock.calls[0];
-    const payloadStr = logCall[1];
+    const logCall = logSpy.mock.calls.find((args) => String(args?.[0] || '').includes('Event (no binding): big.event'));
+    expect(logCall).toBeTruthy();
+    const parsed = JSON.parse(logCall[0]);
+    const payloadStr = parsed.value;
     expect(payloadStr.length).toBeLessThanOrEqual(200);
     logSpy.mockRestore();
     warnSpy.mockRestore();
@@ -1079,7 +1070,7 @@ describe('affiliateAttributionMiddleware — branch coverage', () => {
 
   it('calls next() and returns when no ref param', async () => {
     const c = makeHonoContext('https://example.com/page');
-    const next = vi.fn(async () => {});
+    const next = vi.fn(async () => { });
     await affiliateAttributionMiddleware(c, next);
     expect(next).toHaveBeenCalledTimes(1);
     // No cookie should be set
@@ -1088,7 +1079,7 @@ describe('affiliateAttributionMiddleware — branch coverage', () => {
 
   it('calls next() without setting cookie for invalid ref code', async () => {
     const c = makeHonoContext('https://example.com/?ref=a'); // too short (min 2)
-    const next = vi.fn(async () => {});
+    const next = vi.fn(async () => { });
     await affiliateAttributionMiddleware(c, next);
     expect(next).toHaveBeenCalledTimes(1);
     expect(c.res.headers.has('Set-Cookie')).toBe(false);
@@ -1096,7 +1087,7 @@ describe('affiliateAttributionMiddleware — branch coverage', () => {
 
   it('calls next() without setting cookie for ref with special chars', async () => {
     const c = makeHonoContext('https://example.com/?ref=<script>');
-    const next = vi.fn(async () => {});
+    const next = vi.fn(async () => { });
     await affiliateAttributionMiddleware(c, next);
     expect(next).toHaveBeenCalledTimes(1);
     expect(c.res.headers.has('Set-Cookie')).toBe(false);
@@ -1104,7 +1095,7 @@ describe('affiliateAttributionMiddleware — branch coverage', () => {
 
   it('sets attribution cookie for valid ref code', async () => {
     const c = makeHonoContext('https://example.com/?ref=partner1');
-    const next = vi.fn(async () => {});
+    const next = vi.fn(async () => { });
     await affiliateAttributionMiddleware(c, next);
     expect(next).toHaveBeenCalledTimes(1);
     const cookie = c.res.headers.get('Set-Cookie');
@@ -1118,7 +1109,7 @@ describe('affiliateAttributionMiddleware — branch coverage', () => {
     getSessionUser.mockResolvedValue({ email: 'sess@test.com', sessionId: 's1' });
     const kv = makeKV();
     const c = makeHonoContext('https://example.com/?ref=kvwrite', { KV_ANALYTICS: kv });
-    const next = vi.fn(async () => {});
+    const next = vi.fn(async () => { });
     await affiliateAttributionMiddleware(c, next);
     expect(kv.put).toHaveBeenCalledWith(
       'affiliate-attribution:sess@test.com',
@@ -1131,7 +1122,7 @@ describe('affiliateAttributionMiddleware — branch coverage', () => {
     getSessionUser.mockResolvedValue(null);
     const kv = makeKV();
     const c = makeHonoContext('https://example.com/?ref=nouser', { KV_ANALYTICS: kv });
-    const next = vi.fn(async () => {});
+    const next = vi.fn(async () => { });
     await affiliateAttributionMiddleware(c, next);
     expect(kv.put).not.toHaveBeenCalled();
   });
@@ -1140,7 +1131,7 @@ describe('affiliateAttributionMiddleware — branch coverage', () => {
     getSessionUser.mockResolvedValue({ sessionId: 's1' }); // no email
     const kv = makeKV();
     const c = makeHonoContext('https://example.com/?ref=noemail', { KV_ANALYTICS: kv });
-    const next = vi.fn(async () => {});
+    const next = vi.fn(async () => { });
     await affiliateAttributionMiddleware(c, next);
     expect(kv.put).not.toHaveBeenCalled();
   });
@@ -1149,7 +1140,7 @@ describe('affiliateAttributionMiddleware — branch coverage', () => {
     // getSessionUser throws
     getSessionUser.mockRejectedValue(new Error('import failed'));
     const c = makeHonoContext('https://example.com/?ref=sesscrash');
-    const next = vi.fn(async () => {});
+    const next = vi.fn(async () => { });
     // Should not throw
     await affiliateAttributionMiddleware(c, next);
     expect(next).toHaveBeenCalledTimes(1);
@@ -1164,7 +1155,7 @@ describe('affiliateAttributionMiddleware — branch coverage', () => {
       { DB: db },
       { 'CF-Connecting-IP': '1.2.3.4', 'CF-IPCountry': 'US' },
     );
-    const next = vi.fn(async () => {});
+    const next = vi.fn(async () => { });
     await affiliateAttributionMiddleware(c, next);
     // DB prepare was called with INSERT
     expect(db.prepare).toHaveBeenCalledWith(
@@ -1175,7 +1166,7 @@ describe('affiliateAttributionMiddleware — branch coverage', () => {
   it('skips click insert when DB is not available', async () => {
     const c = makeHonoContext('https://example.com/?ref=nodb', {});
     delete c.env.DB;
-    const next = vi.fn(async () => {});
+    const next = vi.fn(async () => { });
     await affiliateAttributionMiddleware(c, next);
     // Cookie should still be set
     expect(c.res.headers.get('Set-Cookie')).toContain('__aff=nodb');
@@ -1184,7 +1175,7 @@ describe('affiliateAttributionMiddleware — branch coverage', () => {
   it('defaults CF-Connecting-IP to "unknown" and CF-IPCountry to "XX"', async () => {
     const db = makeD1();
     const c = makeHonoContext('https://example.com/?ref=defaults', { DB: db });
-    const next = vi.fn(async () => {});
+    const next = vi.fn(async () => { });
     await affiliateAttributionMiddleware(c, next);
     // DB was called — check that bind was called (click insert)
     expect(db.prepare).toHaveBeenCalledWith(
@@ -1199,7 +1190,7 @@ describe('affiliateAttributionMiddleware — branch coverage', () => {
       { DB: db },
       { Referer: 'https://google.com', 'CF-Connecting-IP': '1.2.3.4' },
     );
-    const next = vi.fn(async () => {});
+    const next = vi.fn(async () => { });
     await affiliateAttributionMiddleware(c, next);
     expect(db.prepare).toHaveBeenCalledWith(
       expect.stringContaining('INSERT OR IGNORE'),
@@ -1212,9 +1203,9 @@ describe('affiliateAttributionMiddleware — branch coverage', () => {
       bind: vi.fn(function () { return this; }),
       run: vi.fn(async () => { throw new Error('Insert failed'); }),
     }));
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => { });
     const c = makeHonoContext('https://example.com/?ref=clickfail', { DB: db });
-    const next = vi.fn(async () => {});
+    const next = vi.fn(async () => { });
     // Should not throw — error handled internally
     await affiliateAttributionMiddleware(c, next);
     expect(c.res.headers.get('Set-Cookie')).toContain('__aff=clickfail');
@@ -1225,9 +1216,9 @@ describe('affiliateAttributionMiddleware — branch coverage', () => {
     getSessionUser.mockResolvedValue({ email: 'kverr@test.com', sessionId: 'k1' });
     const kv = makeKV();
     kv.put = vi.fn(async () => { throw new Error('KV write failed'); });
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => { });
     const c = makeHonoContext('https://example.com/?ref=kvfail', { KV_ANALYTICS: kv });
-    const next = vi.fn(async () => {});
+    const next = vi.fn(async () => { });
     await affiliateAttributionMiddleware(c, next);
     // Cookie should still be set despite KV error
     expect(c.res.headers.get('Set-Cookie')).toContain('__aff=kvfail');

@@ -6,6 +6,10 @@
  */
 
 import { recordPipelineRun } from '../observability/execution-tracker.mjs';
+import { createLogger } from '../platform/logger.mjs';
+import { SERVICE_NAMES } from '../config/service-names.mjs';
+
+const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'credit-reconciler' });
 
 export const RECONCILIATION_RUNS_TABLE_SQL = `
   CREATE TABLE IF NOT EXISTS reconciliation_runs (
@@ -291,7 +295,7 @@ async function emitReconciliationAlert(env, report, event) {
         mode: report.mode,
     };
 
-    console.warn('[CreditReconciler][Alert]', JSON.stringify(payload));
+    logger.warn('credit_reconciler_alert', payload);
 
     if (env?.KV_ANALYTICS) {
         try {
@@ -313,7 +317,7 @@ async function emitReconciliationAlert(env, report, event) {
 
 export async function runScheduledCreditReconciler(event, env) {
     if (!env?.DB) {
-        console.warn('[CreditReconciler] DB binding is missing; skipping scheduled reconciliation.');
+        logger.warn('credit_reconciler_db_missing_skip_scheduled');
         return null;
     }
 
@@ -330,7 +334,7 @@ export async function runScheduledCreditReconciler(event, env) {
     });
 
     if (report.summary.mismatches_found > 0) {
-        console.log('[CreditReconciler][MismatchReport]', JSON.stringify(report));
+        logger.info('credit_reconciler_mismatch_report', report);
     }
 
     if (!enforce || report.summary.flagged_for_review > 0) {

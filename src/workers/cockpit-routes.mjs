@@ -11,6 +11,10 @@ import { handleLegacyDashboard } from './admin-routes.mjs';
 import { buildContracts } from '../contracts/index.mjs';
 import { createActionContractEngine } from '../ai/action-contract.mjs';
 import { TTL } from '../config/ttl.mjs';
+import { createLogger } from '../platform/logger.mjs';
+import { SERVICE_NAMES } from '../config/service-names.mjs';
+
+const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'cockpit-routes' });
 
 export async function handleVisualizationDashboard(request, env, tenant) {
   try {
@@ -26,7 +30,10 @@ export async function handleVisualizationDashboard(request, env, tenant) {
       }
     });
   } catch (error) {
-    console.error('[Dashboard] Render failed:', error);
+    logger.error('dashboard_render_failed', {
+      error,
+      tenantSiteId: tenant?.siteId || null,
+    });
     return await handleLegacyDashboard(request, env);
   }
 }
@@ -63,7 +70,10 @@ export async function handleCockpit(request, env, tenant) {
       }
     });
   } catch (error) {
-    console.error('[Cockpit] Render failed:', error);
+    logger.error('cockpit_render_failed', {
+      error,
+      tenantSiteId: tenant?.siteId || null,
+    });
     return await handleVisualizationDashboard(request, env, tenant);
   }
 }

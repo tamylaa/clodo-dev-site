@@ -20,6 +20,11 @@ import { TTL } from '../config/ttl.mjs';
 import { GSC_API, PAGESPEED_API, RETRY_DEFAULTS } from '../config/api-constants.mjs';
 import { jsonResp as _sharedJsonResp, jsonResponse as _sharedJsonResponse } from '../utils/api-envelope.mjs';
 import { checkRateLimit } from './middleware.mjs';
+import { createLogger } from '../platform/logger.mjs';
+import { SERVICE_NAMES } from '../config/service-names.mjs';
+
+const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'oauth-handler' });
+
 
 // ── Helpers: extract structured recs from AI text (mirrors admin-enrichment) ─
 function _extractRecommendations(text) {
@@ -192,7 +197,7 @@ async function handleOAuthInitiate(request, env, tenant) {
         details: { returnUrl }
       });
     } catch (logError) {
-      console.warn('[OAuth] Audit logging failed:', logError.message);
+      logger.warn('[OAuth] Audit logging failed:', logError.message);
     }
 
     logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_STARTED, { detail: provider }).catch(() => {}); /* silent: telemetry */
@@ -212,7 +217,7 @@ async function handleOAuthInitiate(request, env, tenant) {
 
     return jsonSuccess(result);
   } catch (error) {
-    console.error('[OAuth] Initiation error:', error.message);
+    logger.error('[OAuth] Initiation error:', error.message);
     return jsonError('OAuth initiation failed', 500, request);
   }
 }
@@ -259,7 +264,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
           action: 'error',
           errorMessage: `${error}: ${errorDescription}`
         });
-      } catch (e) { console.warn('[OAuth] Non-critical error:', e.message || e); }
+      } catch (e) { logger.warn('[OAuth] Non-critical error:', e.message || e); }
 
       const errorResp = formatOAuthErrorResponse(
         { code: error, message: errorDescription || 'User denied access' },
@@ -301,7 +306,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
           action: 'error',
           errorMessage: result.error
         });
-      } catch (e) { console.warn('[OAuth] Non-critical error:', e.message || e); }
+      } catch (e) { logger.warn('[OAuth] Non-critical error:', e.message || e); }
 
       const errorResp = formatOAuthErrorResponse(
         { code: result.error, message: result.errorDescription },
@@ -326,7 +331,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
         userId: result.userId,
         statusCode: 200
       });
-    } catch (e) { console.warn('[OAuth] Non-critical error:', e.message || e); }
+    } catch (e) { logger.warn('[OAuth] Non-critical error:', e.message || e); }
 
     const response = formatOAuthSuccessResponse(result, { format: preferJson ? 'json' : 'html' });
 
@@ -339,7 +344,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
       // Email extraction from ID token failed — this means the session and
       // user-scoped tokens cannot be created. Rather than silently showing
       // "success" and then failing at cockpit load, show a clear error.
-      console.error(`[OAuth] Email extraction failed. userId=${result.userId}, provider=${result.provider}`);
+      logger.error(`[OAuth] Email extraction failed. userId=${result.userId}, provider=${result.provider}`);
       logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_FAILED, { detail: 'email_extraction_failed' }).catch(() => {}); /* silent: telemetry */
       const errorResp = formatOAuthErrorResponse(
         { code: 'email_extraction_failed', message: 'Could not retrieve your email from Google. Please try connecting again — ensure you grant email permission when prompted.' },
@@ -416,7 +421,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
           }
         } catch (_) { /* marketing/share emission is non-critical */ }
       } catch (sessionErr) {
-        console.warn('[OAuth] Session creation failed:', sessionErr.message);
+        logger.warn('[OAuth] Session creation failed:', sessionErr.message);
         logJourneyEvent(env, email, JOURNEY_EVENTS.OAUTH_FAILED, { error: sessionErr.message }).catch(() => {}); /* silent: telemetry */
       }
 
@@ -434,12 +439,12 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
             method: 'auto',
             coupon: 'FREETRIAL',
           });
-          console.log(`[OAuth] ✓ Auto-trial activated for ${email}`);
+          logger.info(`[OAuth] ✓ Auto-trial activated for ${email}`);
         } else {
-          console.log(`[OAuth] Skipping auto-trial for ${email} (trialUsed=${existingSub.trialUsed}, plan=${existingSub.plan})`);
+          logger.info(`[OAuth] Skipping auto-trial for ${email} (trialUsed=${existingSub.trialUsed}, plan=${existingSub.plan})`);
         }
       } catch (trialErr) {
-        console.warn('[OAuth] Auto-trial activation failed (non-fatal):', trialErr.message);
+        logger.warn('[OAuth] Auto-trial activation failed (non-fatal):', trialErr.message);
       }
 
       // ── Immediate data extraction: populate cockpit on first connect ──
@@ -453,11 +458,11 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
             const { createAnalyticsOrchestrator } = await import('../ai/analytics-orchestrator.mjs');
             const orchestrator = createAnalyticsOrchestrator(env, tenant.config, tenant);
             const siteUrl = tenant.getSiteUrl();
-            console.log(`[OAuth] Starting immediate data extraction for ${tenant.siteId} (${siteUrl})`);
+            logger.info(`[OAuth] Starting immediate data extraction for ${tenant.siteId} (${siteUrl})`);
             await orchestrator.executeWorkflow('refresh-only', { siteUrl });
-            console.log(`[OAuth] ✓ Immediate data extraction complete for ${tenant.siteId}`);
+            logger.info(`[OAuth] ✓ Immediate data extraction complete for ${tenant.siteId}`);
           } catch (extractErr) {
-            console.warn('[OAuth] Immediate extraction failed (non-fatal):', extractErr.message);
+            logger.warn('[OAuth] Immediate extraction failed (non-fatal):', extractErr.message);
           }
         })());
 
@@ -471,7 +476,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
           // First connect = subscription was just auto-created (trial, recent)
           isFirstConnect = !sub || (sub.plan === 'trial' && sub.trialUsed === false);
         } catch (e) {
-          console.warn('[OAuth] Non-critical error:', e.message || e);
+          logger.warn('[OAuth] Non-critical error:', e.message || e);
         }
         if (isFirstConnect) {
           ctx.waitUntil((async () => {
@@ -520,12 +525,12 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
                         costEstimateUsd: 0.005,
                         context: 'first_connect'
                       });
-                      console.log(`[OAuth] ✓ Platform AI welcome enrichment complete for ${email}`);
+                      logger.info(`[OAuth] ✓ Platform AI welcome enrichment complete for ${email}`);
                     }
                   }
                 }
               } catch (aiErr) {
-                console.warn('[OAuth] Platform AI enrichment failed (non-fatal):', aiErr.message);
+                logger.warn('[OAuth] Platform AI enrichment failed (non-fatal):', aiErr.message);
               }
 
               // 2. Platform PageSpeed test — use company PAGESPEED_API_KEY
@@ -568,14 +573,14 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
                       costEstimateUsd: 0,
                       context: 'first_connect'
                     });
-                    console.log(`[OAuth] ✓ Platform PageSpeed test complete for ${email}: perf=${pageSpeedResult.scores.performance}`);
+                    logger.info(`[OAuth] ✓ Platform PageSpeed test complete for ${email}: perf=${pageSpeedResult.scores.performance}`);
                   }
                 }
               } catch (psiErr) {
-                console.warn('[OAuth] Platform PageSpeed test failed (non-fatal):', psiErr.message);
+                logger.warn('[OAuth] Platform PageSpeed test failed (non-fatal):', psiErr.message);
               }
             } catch (enrichErr) {
-              console.warn('[OAuth] First-connect enrichment failed (non-fatal):', enrichErr.message);
+              logger.warn('[OAuth] First-connect enrichment failed (non-fatal):', enrichErr.message);
             }
           })());
         }
@@ -599,7 +604,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
     if (shareAttributionClearCookie) {htmlResp.headers.append('Set-Cookie', shareAttributionClearCookie);}
     return htmlResp;
   } catch (error) {
-    console.error('[OAuth] Callback error:', error.message);
+    logger.error('[OAuth] Callback error:', error.message);
 
     try {
       const auditLogger = new OAuthAuditLogger(env, tenant.siteId);
@@ -607,7 +612,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
         action: 'error',
         errorMessage: error.message
       });
-    } catch (e) { console.warn('[OAuth] Non-critical error:', e.message || e); }
+    } catch (e) { logger.warn('[OAuth] Non-critical error:', e.message || e); }
 
     const preferJson = 
       request.headers.get('X-Requested-With') === 'XMLHttpRequest' ||
@@ -647,7 +652,7 @@ async function handleOAuthStatus(request, env, tenant) {
 
     return jsonSuccess(status);
   } catch (error) {
-    console.error('[OAuth] Status error:', error.message);
+    logger.error('[OAuth] Status error:', error.message);
     return jsonSuccess({ connected: false, error: error.message }, 500);
   }
 }
@@ -662,7 +667,7 @@ async function handleOAuthDisconnect(request, env, tenant) {
       const raw = await request.json();
       const parsed = OAuthProviderBody.safeParse(raw);
       body = parsed.success ? parsed.data : {};
-    } catch (e) { console.warn('[OAuth] Non-critical error:', e.message || e); }
+    } catch (e) { logger.warn('[OAuth] Non-critical error:', e.message || e); }
 
     const provider = body.provider || 'gsc';
 
@@ -674,12 +679,12 @@ async function handleOAuthDisconnect(request, env, tenant) {
       // Disconnect user-scoped tokens
       const userTenant = { ...tenant, siteId: userSiteId(sessionUser.email) };
       const userOauth = new OAuthIntegration(env, userTenant);
-      try { await userOauth.disconnect(provider); } catch (e) { console.warn('[OAuth] Non-critical error:', e.message || e); }
+      try { await userOauth.disconnect(provider); } catch (e) { logger.warn('[OAuth] Non-critical error:', e.message || e); }
 
       // Destroy session
       try {
         clearCookieHeader = await destroySession(request, env);
-      } catch (e) { console.warn('[OAuth] Non-critical error:', e.message || e); }
+      } catch (e) { logger.warn('[OAuth] Non-critical error:', e.message || e); }
     }
 
     // Also disconnect site-scoped tokens (backwards compat / admin)
@@ -694,7 +699,7 @@ async function handleOAuthDisconnect(request, env, tenant) {
         provider,
         statusCode: 200
       });
-    } catch (e) { console.warn('[OAuth] Non-critical error:', e.message || e); }
+    } catch (e) { logger.warn('[OAuth] Non-critical error:', e.message || e); }
 
     logJourneyEvent(env, sessionUser?.email || 'anonymous', JOURNEY_EVENTS.DISCONNECT, { detail: provider }).catch(() => {}); /* silent: telemetry */
 
@@ -704,7 +709,7 @@ async function handleOAuthDisconnect(request, env, tenant) {
     resp.headers.append('Set-Cookie', clearRememberCookie());
     return resp;
   } catch (error) {
-    console.error('[OAuth] Disconnect error:', error.message);
+    logger.error('[OAuth] Disconnect error:', error.message);
     return jsonError(error.message, 500, request);
   }
 }
@@ -734,7 +739,7 @@ async function handleGSCSites(request, env, tenant) {
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error('[OAuth] GSC Sites API error:', response.status, errorText);
+      logger.error('[OAuth] GSC Sites API error:', response.status, errorText);
       return jsonError(`Failed to fetch sites: ${response.status}`, response.status, request);
     }
 
@@ -746,7 +751,7 @@ async function handleGSCSites(request, env, tenant) {
 
     return jsonSuccess({ sites });
   } catch (error) {
-    console.error('[OAuth] GSC Sites error:', error.message);
+    logger.error('[OAuth] GSC Sites error:', error.message);
     if (error.message?.includes('No tokens found') || error.message?.includes('decrypt')) {
       return jsonError('Not authenticated — connect your Google account first', 401, request);
     }
@@ -811,7 +816,7 @@ async function handleGSCData(request, env, tenant) {
 
       if (!response.ok) {
         const errorText = await response.text();
-        console.warn(`[GSC] Query ${dimensions.join('×')} failed: ${response.status}`);
+        logger.warn(`[GSC] Query ${dimensions.join('×')} failed: ${response.status}`);
         return [];
       }
 
@@ -890,7 +895,7 @@ async function handleGSCData(request, env, tenant) {
       fetchedAt: new Date().toISOString()
     });
   } catch (error) {
-    console.error('[OAuth] GSC Data error:', error.message);
+    logger.error('[OAuth] GSC Data error:', error.message);
     if (error.message?.includes('No tokens found') || error.message?.includes('decrypt')) {
       return jsonError('Not authenticated — connect your Google account first', 401, request);
     }
@@ -1023,7 +1028,7 @@ async function handleApiKeyConnect(request, env, tenant) {
       redirectUrl: '/my',
     }), { status: 200, headers: responseHeaders });
   } catch (error) {
-    console.error('[OAuth] API-key connect error:', error.message);
+    logger.error('[OAuth] API-key connect error:', error.message);
     // Never expose internal error details to the client
     return jsonError('Connection failed. Please check your credentials and try again.', 500, request);
   }
@@ -1069,7 +1074,7 @@ async function handleOAuthDiagnosticsEndpoint(request, env, tenant) {
           const raw = await request.json();
           const parsed = OAuthProviderBody.safeParse(raw);
           body = parsed.success ? parsed.data : {};
-        } catch (e) { console.warn('[OAuth] Non-critical error:', e.message || e); }
+        } catch (e) { logger.warn('[OAuth] Non-critical error:', e.message || e); }
         const provider = body.provider || 'gsc';
         const result = await diagnostics.forceTokenRefresh(provider);
         return jsonSuccess(result);
@@ -1081,7 +1086,7 @@ async function handleOAuthDiagnosticsEndpoint(request, env, tenant) {
           const raw = await request.json();
           const parsed = AdminDisconnectBody.safeParse(raw);
           body = parsed.success ? parsed.data : {};
-        } catch (e) { console.warn('[OAuth] Non-critical error:', e.message || e); }
+        } catch (e) { logger.warn('[OAuth] Non-critical error:', e.message || e); }
         const provider = body.provider || 'gsc';
         const reason = body.reason || 'admin-disconnect';
         const result = await diagnostics.adminDisconnect(provider, reason);
@@ -1091,7 +1096,7 @@ async function handleOAuthDiagnosticsEndpoint(request, env, tenant) {
 
     return jsonError('Admin OAuth route not found', 404, request);
   } catch (error) {
-    console.error('[OAuth Admin] Error:', error.message);
+    logger.error('[OAuth Admin] Error:', error.message);
     return jsonError(error.message, 500, request);
   }
 }

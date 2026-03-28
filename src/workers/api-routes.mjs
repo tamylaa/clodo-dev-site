@@ -1,5 +1,5 @@
-﻿/**
- * API Routes — Handler for /api/* endpoints
+/**
+ * API Routes - Handler for /api/* endpoints
  *
  * Contains action tracking, feedback/learning loop, analytics data,
  * and AI Engine API routes.
@@ -9,11 +9,16 @@ import { createActionTracker } from '../ai/action-tracker.mjs';
 import { z } from 'zod';
 import { TTL } from '../config/ttl.mjs';
 import { AI_LIMITS } from '../config/api-constants.mjs';
+import { SERVICE_NAMES } from '../config/service-names.mjs';
+import { getMessage } from '../config/i18n-messages.mjs';
 import { jsonResp as _sharedJsonResp } from '../utils/api-envelope.mjs';
 import { extractShopifyPlanContext } from './shopify-plan-context.mjs';
 import { SB_HEADERS } from '../../shared/contracts.mjs';
+import { createLogger, toStructuredConsole } from '../platform/logger.mjs';
 
-// ── Request body schemas ─────────────────────────────────────────────────
+const log = toStructuredConsole(createLogger({ service: SERVICE_NAMES.API_ROUTES, logInTest: true }));
+
+// -- Request body schemas -------------------------------------------------
 const ActionViewBody = z.object({ contact: z.string().default('unknown') }).passthrough();
 const ActionActBody = z.object({ type: z.string().default('manual'), description: z.string().default('') }).passthrough();
 const ActionCompleteBody = z.object({ notes: z.string().default(''), completedAt: z.string().optional() }).passthrough();
@@ -26,21 +31,25 @@ const AIRewriteRejectBody = z.object({ rewriteId: z.string().min(1, 'rewriteId i
 const AISchemaBody = z.object({ pages: z.array(z.any()).min(1, 'pages array required'), schemaTypes: z.any().optional(), enhance: z.boolean().default(true) });
 const ShopifyAnalyzeBody = z.object({ shop: z.string().min(1), requestType: z.literal('shopify-seo-analysis'), products: z.array(z.any()).optional(), pages: z.array(z.any()).optional() }).passthrough();
 
-/** Safe JSON parse — returns null on invalid input */
+/** Safe JSON parse - returns null on invalid input */
 async function safeJsonParse(request) {
   try { return await request.json(); } catch { return null; }
 }
 
-/** Validate body with Zod schema — returns { data } or { error: Response } */
-function validateBody(raw, schema) {
-  if (raw === null) { return { error: jsonResp({ error: 'Invalid JSON body' }, 400) }; }
+/** Validate body with Zod schema - returns { data } or { error: Response } */
+function validateBody(raw, schema, locale = 'en') {
+  if (raw === null) { return { error: jsonResp({ error: getMessage('INVALID_JSON_BODY', {}, locale) }, 400) }; }
   const result = schema.safeParse(raw);
-  if (!result.success) { return { error: jsonResp({ error: 'Invalid request', details: result.error.flatten().fieldErrors }, 400) }; }
+  if (!result.success) { return { error: jsonResp({ error: getMessage('INVALID_REQUEST', {}, locale), details: result.error.flatten().fieldErrors }, 400) }; }
   return { data: result.data };
 }
 
 function jsonResp(data, status = 200) {
   return _sharedJsonResp(data, status);
+}
+
+function resolveRequestLocale(request) {
+  return request?.headers?.get('accept-language')?.split(',')?.[0]?.trim()?.slice(0, 2) || 'en';
 }
 
 /** Extract a plain string from an AI rewrite field that may be a nested object */
@@ -95,7 +104,7 @@ function normalizePredictions(predictions) {
 
   // Metrics where lower values are better (position)
   const lowerIsBetter = new Set(['position']);
-  // Metrics that are ratios (0-1 scale) → display as percentages
+  // Metrics that are ratios (0-1 scale) - display as percentages
   const isRatioMetric = new Set(['ctr']);
 
   // Convert object-keyed predictions to array
@@ -112,7 +121,7 @@ function normalizePredictions(predictions) {
 
     let currentValue, predictedValue, displaySuffix = '';
     if (isRatioMetric.has(metric)) {
-      // CTR: convert ratio (0.024) → display value (2.4), suffix %
+      // CTR: convert ratio (0.024) - display value (2.4), suffix %
       currentValue = Number((rawCurrent * 100).toFixed(2));
       predictedValue = Number((rawPredicted * 100).toFixed(2));
       displaySuffix = '%';
@@ -167,8 +176,8 @@ function processAIResponse(response, context = {}) {
   });
 
   // Convert bullet points to prose (basic conversion)
-  processed = processed.replace(/^\s*[-*•]\s+/gm, '');
-  processed = processed.replace(/\n\s*[-*•]\s+/g, ' ');
+  processed = processed.replace(/^\s*[-*\u2022]\s+/gm, '');
+  processed = processed.replace(/\n\s*[-*\u2022]\s+/g, ' ');
 
   // Format task references: "→ See task: [task name]"
   const recommendations = context.recommendations || [];
@@ -226,6 +235,7 @@ export { processAIResponse };
  * Handle action tracking API routes
  */
 export async function handleActionRoutes(request, env, tenant = null) {
+  const locale = resolveRequestLocale(request);
   const url = new URL(request.url);
   const method = request.method;
   const path = url.pathname;
@@ -257,7 +267,7 @@ export async function handleActionRoutes(request, env, tenant = null) {
     if (method === 'POST' && path.startsWith('/api/actions/act/')) {
       const recId = path.split('/api/actions/act/')[1];
       const raw = await safeJsonParse(request);
-      const { data: body, error } = validateBody(raw ?? {}, ActionActBody);
+      const { data: body, error } = validateBody(raw ?? {}, ActionActBody, locale);
       if (error) { return error; }
       const actionData = { type: body.type, description: body.description };
       await actionTracker.trackActionTaken(recId, actionData);
@@ -270,7 +280,7 @@ export async function handleActionRoutes(request, env, tenant = null) {
     if (method === 'POST' && path.startsWith('/api/actions/complete/')) {
       const recId = path.split('/api/actions/complete/')[1];
       const raw = await safeJsonParse(request);
-      const { data: body, error } = validateBody(raw ?? {}, ActionCompleteBody);
+      const { data: body, error } = validateBody(raw ?? {}, ActionCompleteBody, locale);
       if (error) { return error; }
       await actionTracker.markActionCompleted(recId, body.notes || '', body.completedAt);
 
@@ -281,7 +291,7 @@ export async function handleActionRoutes(request, env, tenant = null) {
         const rec = { id: recId, ...body };
         await captureGranularBaseline(rec, consolidatedData, env);
       } catch (err) {
-        console.warn('[Phase 5] Granular baseline capture failed (non-critical):', err);
+        log.warn('[Phase 5] Granular baseline capture failed (non-critical):', err);
       }
 
       return new Response(JSON.stringify({ success: true }), {
@@ -314,14 +324,14 @@ export async function handleActionRoutes(request, env, tenant = null) {
       });
     }
 
-    return new Response(JSON.stringify({ error: 'Action route not found' }), {
+    return new Response(JSON.stringify({ error: getMessage('ACTION_ROUTE_NOT_FOUND', {}, locale) }), {
       status: 404,
       headers: { 'Content-Type': 'application/json' }
     });
 
   } catch (error) {
-    console.error('Action route error:', error);
-    return new Response(JSON.stringify({ error: 'Internal server error' }), {
+    log.error('Action route error:', error);
+    return new Response(JSON.stringify({ error: getMessage('INTERNAL_SERVER_ERROR', {}, locale) }), {
       status: 500,
       headers: { 'Content-Type': 'application/json' }
     });
@@ -332,6 +342,7 @@ export async function handleActionRoutes(request, env, tenant = null) {
  * Handle feedback & learning loop API routes (Phase 5)
  */
 export async function handleFeedbackRoutes(request, env, tenant = null) {
+  const locale = resolveRequestLocale(request);
   const url = new URL(request.url);
   const method = request.method;
   const path = url.pathname;
@@ -397,7 +408,7 @@ export async function handleFeedbackRoutes(request, env, tenant = null) {
     // POST /api/feedback/dismiss-checkin - Dismiss an impact check-in notification
     if (method === 'POST' && path === '/api/feedback/dismiss-checkin') {
       const raw = await safeJsonParse(request);
-      const { data, error } = validateBody(raw, FeedbackDismissBody);
+      const { data, error } = validateBody(raw, FeedbackDismissBody, locale);
       if (error) { return error; }
       const { checkInId } = data;
 
@@ -413,7 +424,7 @@ export async function handleFeedbackRoutes(request, env, tenant = null) {
     // POST /api/feedback/apply-to-similar - Apply check-in insights to similar tasks
     if (method === 'POST' && path === '/api/feedback/apply-to-similar') {
       const raw = await safeJsonParse(request);
-      const { data, error } = validateBody(raw, FeedbackApplyBody);
+      const { data, error } = validateBody(raw, FeedbackApplyBody, locale);
       if (error) { return error; }
       const { checkInId, recommendation } = data;
 
@@ -431,14 +442,14 @@ export async function handleFeedbackRoutes(request, env, tenant = null) {
       });
     }
 
-    return new Response(JSON.stringify({ error: 'Feedback route not found' }), {
+    return new Response(JSON.stringify({ error: getMessage('FEEDBACK_ROUTE_NOT_FOUND', {}, locale) }), {
       status: 404,
       headers: { 'Content-Type': 'application/json' }
     });
 
   } catch (error) {
-    console.error('Feedback route error:', error);
-    return new Response(JSON.stringify({ error: 'Internal server error' }), {
+    log.error('Feedback route error:', error);
+    return new Response(JSON.stringify({ error: getMessage('INTERNAL_SERVER_ERROR', {}, locale) }), {
       status: 500,
       headers: { 'Content-Type': 'application/json' }
     });
@@ -446,14 +457,15 @@ export async function handleFeedbackRoutes(request, env, tenant = null) {
 }
 
 /**
- * Handle analytics data API — serves chart-ready data for visualizations
+ * Handle analytics data API - serves chart-ready data for visualizations
  */
 export async function handleAnalyticsAPI(request, env, tenant = null) {
+  const locale = resolveRequestLocale(request);
   const url = new URL(request.url);
   const path = url.pathname;
 
   try {
-    // GET /api/analytics/overview — all chart data in one call
+    // GET /api/analytics/overview - all chart data in one call
     if (request.method === 'GET' && path === '/api/analytics/overview') {
       const data = await loadLatestAnalyticsData(env, tenant);
       return new Response(JSON.stringify({
@@ -468,9 +480,9 @@ export async function handleAnalyticsAPI(request, env, tenant = null) {
       });
     }
 
-    // GET /api/analytics-consolidated — consolidated dashboard data
+    // GET /api/analytics-consolidated - consolidated dashboard data
     if (request.method === 'GET' && path === '/api/analytics-consolidated') {
-      console.log('[Analytics API] Handling /api/analytics-consolidated');
+      log.log('[Analytics API] Handling /api/analytics-consolidated');
       const data = await loadLatestAnalyticsData(env, tenant);
       return new Response(JSON.stringify(data), {
         headers: {
@@ -480,33 +492,33 @@ export async function handleAnalyticsAPI(request, env, tenant = null) {
       });
     }
 
-    // POST /api/analytics/analyze — Shopify SEO analysis via service binding
+    // POST /api/analytics/analyze - Shopify SEO analysis via service binding
     // Accepts: { shop, products, pages, requestType: 'shopify-seo-analysis' }
     // Returns: { recommendations, insights, timestamp, ... }
     if (request.method === 'POST' && path === '/api/analytics/analyze') {
       return await handleShopifyAnalyze(request, env);
     }
 
-    // GET /api/analytics/templates — Predictive templates for a shop
+    // GET /api/analytics/templates - Predictive templates for a shop
     // Expects X-Shop header
     if (request.method === 'GET' && path === '/api/analytics/templates') {
       return await handleShopifyTemplates(request, env);
     }
 
-    return new Response(JSON.stringify({ error: 'Analytics route not found' }), {
+    return new Response(JSON.stringify({ error: getMessage('ANALYTICS_ROUTE_NOT_FOUND', {}, locale) }), {
       status: 404,
       headers: { 'Content-Type': 'application/json' }
     });
   } catch (error) {
-    console.error('[Analytics API] Error:', error);
-    return new Response(JSON.stringify({ error: 'Internal server error' }), {
+    log.error('[Analytics API] Error:', error);
+    return new Response(JSON.stringify({ error: getMessage('INTERNAL_SERVER_ERROR', {}, locale) }), {
       status: 500,
       headers: { 'Content-Type': 'application/json' }
     });
   }
 }
 
-/* ─── Shopify SEO Analysis (service binding endpoint) ─────── */
+/* --- Shopify SEO Analysis (service binding endpoint) ------- */
 
 /**
  * Analyze Shopify product/page data and generate SEO recommendations.
@@ -516,23 +528,24 @@ export async function handleAnalyticsAPI(request, env, tenant = null) {
  * the recommendation engine expects, then runs AI analysis.
  */
 async function handleShopifyAnalyze(request, env) {
+  const locale = resolveRequestLocale(request);
   const json = 'application/json';
   const headers = { 'Content-Type': json };
 
   const raw = await safeJsonParse(request);
-  const { data: body, error } = validateBody(raw, ShopifyAnalyzeBody);
+  const { data: body, error } = validateBody(raw, ShopifyAnalyzeBody, locale);
   if (error) { return error; }
 
   const { shop, products, pages, requestType, planId: bodyPlanId } = body;
 
-  // ── Extract Shopify plan context from headers (primary) or body (fallback) ──
+  // -- Extract Shopify plan context from headers (primary) or body (fallback) --
   const planCtx = extractShopifyPlanContext(request);
   const effectivePlan = planCtx?.planId || bodyPlanId || 'starter';
   const planLimits = planCtx?.limits || (await import('./shopify-plan-context.mjs')).SHOPIFY_PLAN_LIMITS[effectivePlan] || (await import('./shopify-plan-context.mjs')).SHOPIFY_PLAN_LIMITS.starter;
 
-  console.log(`[Analytics API] Shopify SEO analysis for ${shop} [plan=${effectivePlan}]: ${(products || []).length} products, ${(pages || []).length} pages`);
+  log.log(`[Analytics API] Shopify SEO analysis for ${shop} [plan=${effectivePlan}]: ${(products || []).length} products, ${(pages || []).length} pages`);
 
-  // ── Convert Shopify data into contentAudit-style format ──
+  // -- Convert Shopify data into contentAudit-style format --
   const productPages = (products || []).map(p => ({
     url: `https://${shop}/products/${p.handle}`,
     elements: {
@@ -547,7 +560,7 @@ async function handleShopifyAnalyze(request, env) {
       internalLinks: 0,
       externalLinks: 0,
     },
-    issues: buildProductIssues(p),
+    issues: buildProductIssues(p, locale),
   }));
 
   const cmsPages = (pages || []).map(pg => ({
@@ -572,7 +585,7 @@ async function handleShopifyAnalyze(request, env) {
   const missingDesc = allPages.filter(p => !p.elements.metaDescription || p.elements.metaDescription.length < 50).length;
   const thinContent = allPages.filter(p => p.elements.wordCount < 300).length;
 
-  // ── Build consolidatedData for the recommendation engine ──
+  // -- Build consolidatedData for the recommendation engine --
   const consolidatedData = {
     summary: {
       totalPages: allPages.length,
@@ -599,7 +612,7 @@ async function handleShopifyAnalyze(request, env) {
     },
   };
 
-  // ── Call the recommendation engine ──
+  // -- Call the recommendation engine --
   try {
     const { generateRecommendations, createTrackedRecommendations } = await import('../ai/recommendation-engine-v2.mjs');
     const result = await generateRecommendations(consolidatedData, env);
@@ -617,7 +630,7 @@ async function handleShopifyAnalyze(request, env) {
       summary: consolidatedData.contentAudit.summary,
     }), { headers });
   } catch (aiError) {
-    console.error(`[Analytics API] AI analysis failed for ${shop}:`, aiError.message);
+    log.error(`[Analytics API] AI analysis failed for ${shop}:`, aiError.message);
 
     // Useful fallback with local-only analysis
     return new Response(JSON.stringify({
@@ -627,59 +640,60 @@ async function handleShopifyAnalyze(request, env) {
       timestamp: new Date().toISOString(),
       shop,
       summary: consolidatedData.contentAudit.summary,
-      error: 'AI analysis temporarily unavailable',
+      error: getMessage('AI_ANALYSIS_TEMP_UNAVAILABLE', {}, locale),
     }), { headers });
   }
 }
 
 /** Build issue list for a Shopify product */
-function buildProductIssues(product) {
+function buildProductIssues(product, locale = 'en') {
   const issues = [];
   const title = product.metafields_global_title_tag || product.title || '';
   const desc = product.metafields_global_description_tag || '';
 
   if (!title || title.length < 10) {
-    issues.push({ severity: 'critical', message: 'Missing or too-short SEO title' });
+    issues.push({ severity: 'critical', message: getMessage('SEO_TITLE_MISSING_TOO_SHORT', {}, locale) });
   } else if (title.length > 60) {
-    issues.push({ severity: 'warning', message: `SEO title too long (${title.length} chars, max 60)` });
+    issues.push({ severity: 'warning', message: getMessage('SEO_TITLE_TOO_LONG', { length: title.length }, locale) });
   }
 
   if (!desc || desc.length < 50) {
-    issues.push({ severity: 'critical', message: 'Missing or too-short meta description' });
+    issues.push({ severity: 'critical', message: getMessage('META_DESCRIPTION_MISSING_TOO_SHORT', {}, locale) });
   } else if (desc.length > 160) {
-    issues.push({ severity: 'warning', message: `Meta description too long (${desc.length} chars, max 160)` });
+    issues.push({ severity: 'warning', message: getMessage('META_DESCRIPTION_TOO_LONG', { length: desc.length }, locale) });
   }
 
   const images = product.images || [];
   const missingAlt = images.filter(i => !i.alt).length;
   if (missingAlt > 0) {
-    issues.push({ severity: 'warning', message: `${missingAlt} image(s) missing alt text` });
+    issues.push({ severity: 'warning', message: getMessage('IMAGES_MISSING_ALT_TEXT', { count: missingAlt }, locale) });
   }
   if (images.length === 0) {
-    issues.push({ severity: 'warning', message: 'No product images' });
+    issues.push({ severity: 'warning', message: getMessage('NO_PRODUCT_IMAGES', {}, locale) });
   }
 
   const bodyText = product.body_html ? product.body_html.replace(/<[^>]+>/g, '') : '';
   if (bodyText.split(/\s+/).length < 100) {
-    issues.push({ severity: 'warning', message: 'Thin product description (< 100 words)' });
+    issues.push({ severity: 'warning', message: getMessage('THIN_PRODUCT_DESCRIPTION', {}, locale) });
   }
 
   return issues;
 }
 
-/* ─── Shopify Predictive Templates (service binding endpoint) ─ */
+/* --- Shopify Predictive Templates (service binding endpoint) - */
 
 /**
  * Generate or return cached predictive templates for a Shopify shop.
  * Called by shopify-seo-app worker via ANALYTICS_ENGINE service binding.
  */
 async function handleShopifyTemplates(request, env) {
+  const locale = resolveRequestLocale(request);
   const json = 'application/json';
   const headers = { 'Content-Type': json };
   const shop = request.headers.get(SB_HEADERS.SHOP_DOMAIN) || request.headers.get('X-Shop');
 
   if (!shop) {
-    return new Response(JSON.stringify({ error: 'X-Shop header required' }), { status: 400, headers });
+    return new Response(JSON.stringify({ error: getMessage('X_SHOP_HEADER_REQUIRED', {}, locale) }), { status: 400, headers });
   }
 
   // Check KV for cached templates
@@ -737,7 +751,7 @@ async function handleShopifyTemplates(request, env) {
  * Used by both the analytics API and the dashboard visualization.
  */
 export async function loadLatestAnalyticsData(env, tenant = null) {
-  // Scoped KV helpers — route through tenant context when available
+  // Scoped KV helpers - route through tenant context when available
   const _kvGet = tenant ? (k, t) => tenant.kvGet(k, t) : (k, t) => env.KV_ANALYTICS.get(k, t);
   const _histGet = tenant ? (k, t) => tenant.historyGet(k, t) : (k, t) => env.KV_HISTORY.get(k, t);
   const _histList = tenant ? (o) => tenant.historyList(o) : (o) => env.KV_HISTORY.list(o);
@@ -764,13 +778,13 @@ export async function loadLatestAnalyticsData(env, tenant = null) {
     ownershipTrendline: null,
   };
 
-  // Resilient KV reader — isolates parse errors per-key so one bad value
+  // Resilient KV reader - isolates parse errors per-key so one bad value
   // doesn't prevent loading the rest of the data.
   async function safeKvGet(key, type) {
     try {
       return await _kvGet(key, type);
     } catch (err) {
-      console.error(`[Analytics API] KV parse error for "${key}":`, err.message);
+      log.error(`[Analytics API] KV parse error for "${key}":`, err.message);
       return null;
     }
   }
@@ -815,7 +829,7 @@ export async function loadLatestAnalyticsData(env, tenant = null) {
           siteId: tenant.siteId,
         });
       } catch (err) {
-        console.warn('[Analytics API] Ownership trendline load failed (non-critical):', err.message);
+        log.warn('[Analytics API] Ownership trendline load failed (non-critical):', err.message);
       }
     }
 
@@ -860,11 +874,11 @@ export async function loadLatestAnalyticsData(env, tenant = null) {
       const effectiveness = await getEffectivenessSummary(env, { days: 90 });
       result.impactData = effectiveness;
     } catch (err) {
-      console.warn('[Analytics API] Impact data load failed (non-critical):', err.message);
+      log.warn('[Analytics API] Impact data load failed (non-critical):', err.message);
       result.impactData = null;
     }
   } catch (error) {
-    console.error('[Analytics API] Failed to load data:', error);
+    log.error('[Analytics API] Failed to load data:', error);
   }
 
   return result;
@@ -875,7 +889,7 @@ export async function loadLatestAnalyticsData(env, tenant = null) {
  * Direct AI chat using user's own API key via AIProvider.
  * Provides a fallback when the platform AI Engine isn't available.
  */
-async function _directOpenAIChat(apiKey, message, context) {
+async function _directOpenAIChat(apiKey, message, context, locale = 'en') {
   const systemPrompt = `You are an expert SEO analyst for the website "${context.siteUrl || 'a website'}".
 You have access to the following live data:
 
@@ -927,16 +941,17 @@ Keep responses concise and actionable.`;
       usage: result.tokensUsed || null,
     };
   } catch (err) {
-    console.error('[DirectAI] Chat failed:', err.message);
-    return { response: 'AI request failed. Please check your API key and try again.', source: 'error' };
+    log.error('[DirectAI] Chat failed:', err.message);
+    return { response: getMessage('AI_REQUEST_FAILED_CHECK_API_KEY', {}, locale), source: 'error' };
   }
 }
 
 
 /**
- * Handle AI Engine API routes — conversational AI, status, and capabilities
+ * Handle AI Engine API routes - conversational AI, status, and capabilities
  */
 export async function handleAIRoutes(request, env, tenant = null) {
+  const locale = resolveRequestLocale(request);
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method;
@@ -949,19 +964,19 @@ export async function handleAIRoutes(request, env, tenant = null) {
     const { createAiEngineClient } = await import('../ai/ai-engine-client.mjs');
     const aiEngine = createAiEngineClient(env);
 
-    // GET /api/ai/status — AI Engine status + capabilities
+    // GET /api/ai/status - AI Engine status + capabilities
     if (method === 'GET' && path === '/api/ai/status') {
       const status = await aiEngine.getStatus();
       return jsonResp({ success: true, ...status });
     }
 
-    // POST /api/ai/chat — Conversational AI about your analytics
+    // POST /api/ai/chat - Conversational AI about your analytics
     if (method === 'POST' && path === '/api/ai/chat') {
       const raw = await safeJsonParse(request);
-      const { data: body, error } = validateBody(raw, AIChatBody);
+      const { data: body, error } = validateBody(raw, AIChatBody, locale);
       if (error) { return error; }
 
-      // ── Determine analytics context source ──────────────────────
+      // -- Determine analytics context source ----------------------
       // When called from Shopify app, the body contains `shopContext` with
       // the merchant's own store data. Use that instead of loading the
       // analytics engine's global KV data.
@@ -970,7 +985,7 @@ export async function handleAIRoutes(request, env, tenant = null) {
       let analyticsContext;
 
       if (shopCtx && shopPlanCtx) {
-        // Shopify app service-binding call — use the merchant's data
+        // Shopify app service-binding call - use the merchant's data
         analyticsContext = {
           siteUrl: shopCtx.shop ? `https://${shopCtx.shop}` : '',
           shop: shopCtx.shop || shopPlanCtx.shop || '',
@@ -991,9 +1006,9 @@ export async function handleAIRoutes(request, env, tenant = null) {
           brokenLinks: (shopCtx.brokenLinks || []).slice(0, 10),
           history: body.history || []
         };
-        console.log(`[AI Chat] Using Shopify shop context for ${analyticsContext.shop} [${shopPlanCtx.planId}]`);
+        log.log(`[AI Chat] Using Shopify shop context for ${analyticsContext.shop} [${shopPlanCtx.planId}]`);
       } else {
-        // Standard analytics engine call — use KV data
+        // Standard analytics engine call - use KV data
         const [consolidatedData, aiResult, contentAudit, anomalies] = await Promise.all([
           _kvGet('latest-consolidated', 'json').catch(() => ({})),
           _kvGet('latest-ai-result', 'json').catch(() => null),
@@ -1024,31 +1039,31 @@ export async function handleAIRoutes(request, env, tenant = null) {
         };
       }
 
-      // ── User's own API key → direct OpenAI call ──────────────────
+      // -- User's own API key - direct OpenAI call ------------------
       const userAiKey = request._userAiApiKey;
       let result;
 
       if (userAiKey) {
         // Route directly to OpenAI using user's own key
-        result = await _directOpenAIChat(userAiKey, body.message, analyticsContext);
+        result = await _directOpenAIChat(userAiKey, body.message, analyticsContext, locale);
       } else if (aiEngine.enabled) {
         // Use the platform AI Engine
         result = await aiEngine.converse(body.message, analyticsContext);
       } else {
         return jsonResp({
           success: false,
-          error: 'AI not available. Add your own OpenAI API key in Settings, or contact support.'
+          error: getMessage('AI_NOT_AVAILABLE_CONFIGURE', {}, locale)
         }, 503);
       }
 
       if (!result) {
         return jsonResp({
           success: false,
-          error: 'AI Engine did not return a response. It may be temporarily unavailable.'
+          error: getMessage('AI_ENGINE_NO_RESPONSE', {}, locale)
         }, 502);
       }
 
-      // Normalize the response field — AI Engine may return different field names
+      // Normalize the response field - AI Engine may return different field names
       const responseText = result.response || result.message || result.reply || result.text || result.content || '';
 
       // Post-process response to ensure conversational format
@@ -1057,7 +1072,7 @@ export async function handleAIRoutes(request, env, tenant = null) {
       return jsonResp({ success: true, ...result, response: processedResponse });
     }
 
-    // GET /api/ai/content-rewrites — Get stored AI content rewrites
+    // GET /api/ai/content-rewrites - Get stored AI content rewrites
     if (method === 'GET' && path === '/api/ai/content-rewrites') {
       const stored = await _kvGet('latest-content-rewrites', 'json');
       const rawRewrites = stored?.rewrites || stored?.pages || (Array.isArray(stored) ? stored : []);
@@ -1069,10 +1084,10 @@ export async function handleAIRoutes(request, env, tenant = null) {
       });
     }
 
-    // POST /api/ai/generate-rewrites — Trigger AI content rewrite generation on demand
+    // POST /api/ai/generate-rewrites - Trigger AI content rewrite generation on demand
     if (method === 'POST' && path === '/api/ai/generate-rewrites') {
       if (!aiEngine.enabled) {
-        return jsonResp({ success: false, error: 'AI Engine not configured' }, 503);
+        return jsonResp({ success: false, error: getMessage('AI_ENGINE_NOT_CONFIGURED', {}, locale) }, 503);
       }
 
       const { createAnalyticsOrchestrator } = await import('../ai/analytics-orchestrator.mjs');
@@ -1093,17 +1108,17 @@ export async function handleAIRoutes(request, env, tenant = null) {
       return jsonResp({
         success,
         message: success
-          ? 'Content rewrites generated successfully'
-          : (result ? 'Generated but failed to store rewrites' : 'No content audit data or AI Engine unavailable'),
+          ? getMessage('CONTENT_REWRITES_GENERATED_SUCCESS', {}, locale)
+          : (result ? getMessage('CONTENT_REWRITES_GENERATED_NOT_STORED', {}, locale) : getMessage('CONTENT_REWRITES_NO_DATA', {}, locale)),
         rewrites,
         pagesProcessed: rewrites.length
       });
     }
 
-    // POST /api/ai/approve-rewrite — Approve a content rewrite and create action item
+    // POST /api/ai/approve-rewrite - Approve a content rewrite and create action item
     if (method === 'POST' && path === '/api/ai/approve-rewrite') {
       const raw = await safeJsonParse(request);
-      const { data: body, error } = validateBody(raw, AIRewriteApproveBody);
+      const { data: body, error } = validateBody(raw, AIRewriteApproveBody, locale);
       if (error) { return error; }
       const { rewriteId } = body;
 
@@ -1114,7 +1129,7 @@ export async function handleAIRoutes(request, env, tenant = null) {
         // Find and update the rewrite
         const rewriteIndex = current.rewrites?.findIndex(r => r.id === rewriteId);
         if (rewriteIndex === -1) {
-          return jsonResp({ success: false, error: 'Rewrite not found' }, 404);
+          return jsonResp({ success: false, error: getMessage('REWRITE_NOT_FOUND', {}, locale) }, 404);
         }
 
         current.rewrites[rewriteIndex].status = 'approved';
@@ -1141,22 +1156,22 @@ export async function handleAIRoutes(request, env, tenant = null) {
 
         return jsonResp({
           success: true,
-          message: 'Rewrite approved and action item created'
+          message: getMessage('REWRITE_APPROVED_ACTION_CREATED', {}, locale)
         });
       } catch (error) {
-        console.error('Error approving rewrite:', error);
-        return jsonResp({ success: false, error: 'Failed to approve rewrite' }, 500);
+        log.error('Error approving rewrite:', error);
+        return jsonResp({ success: false, error: getMessage('FAILED_APPROVE_REWRITE', {}, locale) }, 500);
       }
     }
 
-    // POST /api/ai/reject-rewrite — Reject a content rewrite with optional feedback
+    // POST /api/ai/reject-rewrite - Reject a content rewrite with optional feedback
     if (method === 'POST' && path === '/api/ai/reject-rewrite') {
       const raw = await safeJsonParse(request);
-      const { data: body, error } = validateBody(raw, AIRewriteRejectBody);
+      const { data: body, error } = validateBody(raw, AIRewriteRejectBody, locale);
       if (error) { return error; }
       const { rewriteId, feedback } = body;
       if (!rewriteId) {
-        return jsonResp({ success: false, error: 'rewriteId is required' }, 400);
+        return jsonResp({ success: false, error: getMessage('REWRITE_ID_REQUIRED', {}, locale) }, 400);
       }
 
       try {
@@ -1166,7 +1181,7 @@ export async function handleAIRoutes(request, env, tenant = null) {
         // Find and update the rewrite
         const rewriteIndex = current.rewrites?.findIndex(r => r.id === rewriteId);
         if (rewriteIndex === -1) {
-          return jsonResp({ success: false, error: 'Rewrite not found' }, 404);
+          return jsonResp({ success: false, error: getMessage('REWRITE_NOT_FOUND', {}, locale) }, 404);
         }
 
         current.rewrites[rewriteIndex].status = 'rejected';
@@ -1180,15 +1195,15 @@ export async function handleAIRoutes(request, env, tenant = null) {
 
         return jsonResp({
           success: true,
-          message: 'Rewrite rejected' + (feedback ? ' with feedback' : '')
+          message: feedback ? getMessage('REWRITE_REJECTED_WITH_FEEDBACK', {}, locale) : getMessage('REWRITE_REJECTED', {}, locale)
         });
       } catch (error) {
-        console.error('Error rejecting rewrite:', error);
-        return jsonResp({ success: false, error: 'Failed to reject rewrite' }, 500);
+        log.error('Error rejecting rewrite:', error);
+        return jsonResp({ success: false, error: getMessage('FAILED_REJECT_REWRITE', {}, locale) }, 500);
       }
     }
 
-    // GET /api/ai/forecasts — Load stored AI forecasts
+    // GET /api/ai/forecasts - Load stored AI forecasts
     if (method === 'GET' && path === '/api/ai/forecasts') {
       const stored = await _kvGet('latest-predictions', 'json');
       // Add generatedAt timestamp if not present
@@ -1206,10 +1221,10 @@ export async function handleAIRoutes(request, env, tenant = null) {
       });
     }
 
-    // POST /api/ai/generate-forecasts — Trigger on-demand forecast generation
+    // POST /api/ai/generate-forecasts - Trigger on-demand forecast generation
     if (method === 'POST' && path === '/api/ai/generate-forecasts') {
       if (!aiEngine.enabled) {
-        return jsonResp({ success: false, error: 'AI Engine not configured' }, 503);
+        return jsonResp({ success: false, error: getMessage('AI_ENGINE_NOT_CONFIGURED', {}, locale) }, 503);
       }
       const { createAnalyticsOrchestrator } = await import('../ai/analytics-orchestrator.mjs');
       const orchestrator = createAnalyticsOrchestrator(env, null, tenant);
@@ -1217,37 +1232,37 @@ export async function handleAIRoutes(request, env, tenant = null) {
       const forecasts = result?.aiForecasts || null;
       return jsonResp({
         success: Boolean(result),
-        message: result ? 'Forecasts generated successfully' : 'Forecast generation failed — check AI Engine connection',
+        message: result ? getMessage('FORECASTS_GENERATED_SUCCESS', {}, locale) : getMessage('FORECAST_GENERATION_FAILED', {}, locale),
         forecasts,
         predictions: normalizePredictions(result?.predictions),
         opportunities: result?.opportunities || null
       });
     }
 
-    // POST /api/ai/generate-schema — AI-enhanced JSON-LD schema generation
+    // POST /api/ai/generate-schema - AI-enhanced JSON-LD schema generation
     // Accepts pages array from the insight engine and returns LLM-filled schemas.
     if (method === 'POST' && path === '/api/ai/generate-schema') {
       if (!aiEngine.enabled) {
-        return jsonResp({ success: false, error: 'AI Engine not configured' }, 503);
+        return jsonResp({ success: false, error: getMessage('AI_ENGINE_NOT_CONFIGURED', {}, locale) }, 503);
       }
 
       const raw = await safeJsonParse(request);
-      const { data: body, error } = validateBody(raw, AISchemaBody);
+      const { data: body, error } = validateBody(raw, AISchemaBody, locale);
       if (error) { return error; }
       const { pages, schemaTypes, enhance } = body;
 
       const result = await aiEngine.generateSchema(pages, { schemaTypes, enhance });
       if (!result) {
-        return jsonResp({ success: false, error: 'Schema generation failed — check AI Engine connection' }, 502);
+        return jsonResp({ success: false, error: getMessage('SCHEMA_GENERATION_FAILED', {}, locale) }, 502);
       }
 
       return jsonResp({ success: true, ...result });
     }
 
-    return jsonResp({ error: 'AI route not found' }, 404);
+    return jsonResp({ error: getMessage('AI_ROUTE_NOT_FOUND', {}, locale) }, 404);
 
   } catch (error) {
-    console.error('[AI Routes] Error:', error);
-    return jsonResp({ error: 'Internal server error' }, 500);
+    log.error('[AI Routes] Error:', error);
+    return jsonResp({ error: getMessage('INTERNAL_SERVER_ERROR', {}, locale) }, 500);
   }
 }

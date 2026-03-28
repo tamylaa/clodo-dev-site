@@ -62,7 +62,10 @@ import { TTL } from '../config/ttl.mjs';
 import { handleAffiliateRoutes, affiliateAttributionMiddleware } from './affiliate-handler.mjs';
 import { requireTier } from './tier-gate.mjs';
 import { rateLimitMiddleware } from './rate-limiter.mjs';
+import { getMessage } from '../config/i18n-messages.mjs';
+import { SERVICE_NAMES } from '../config/service-names.mjs';
 import { resolveBrand } from '../config/brand.mjs';
+import { requestLogger, toStructuredConsole } from '../platform/logger.mjs';
 
 // ── Share System ──────────────────────────────────────────────────────────
 import {
@@ -148,11 +151,12 @@ app.use('*', rateLimitMiddleware());
 
 // Resolve tenant context for every request & store in c.env
 app.use('*', async (c, next) => {
+  const log = toStructuredConsole(requestLogger(c.req.raw, c.env, { service: SERVICE_NAMES.INDEX_NOTIFICATION }));
   try {
     const tenant = await resolveTenantContext(c.req.raw, c.env);
     c.set('tenant', tenant);
   } catch (err) {
-    console.error('[Router] Tenant resolution failed:', err.message);
+    log.error('[Router] Tenant resolution failed:', err.message);
     // Fall through — routes that need tenant will handle null/undefined
   }
   await next();
@@ -163,6 +167,7 @@ app.use('*', affiliateAttributionMiddleware);
 
 // Global error boundary — logs to KV + Sentry for critical errors
 app.onError(async (err, c) => {
+  const locale = c.req.header('accept-language')?.split(',')?.[0]?.trim()?.slice(0, 2) || 'en';
   const requestId = c.req.header('x-request-id') || `req_${Date.now()}`;
   await captureError(err, 'hono-global', {
     env: c.env,
@@ -170,7 +175,7 @@ app.onError(async (err, c) => {
     requestId,
     metadata: { url: c.req.url, method: c.req.method },
   }).catch(() => { }); /* silent: error capture must never break the HTTP response */
-  return c.json({ error: 'Internal server error', requestId }, 500);
+  return c.json({ error: getMessage('INTERNAL_SERVER_ERROR', {}, locale), requestId }, 500);
 });
 
 // CORS preflight for all routes
@@ -228,9 +233,10 @@ app.get('/og-image.png', (c) => {
 
 // Client-side error beacon endpoint
 app.post('/api/client-error', async (c) => {
+  const log = toStructuredConsole(requestLogger(c.req.raw, c.env, { service: SERVICE_NAMES.INDEX_NOTIFICATION }));
   try {
     const body = await c.req.json();
-    console.error('[ClientError]', JSON.stringify({ msg: body.msg, src: body.src, line: body.line, col: body.col, ts: body.ts }));
+    log.error('[ClientError]', JSON.stringify({ msg: body.msg, src: body.src, line: body.line, col: body.col, ts: body.ts }));
     // Use KV_CACHE for ephemeral client-error beacons (isolated from analytics data)
     const errorKv = c.env?.KV_CACHE || c.env?.KV_ANALYTICS;
     if (errorKv) {
@@ -317,6 +323,7 @@ app.get('/report/:token', async (c) => {
 
 // Report engagement beacon (tracks dwell time from prospect report page)
 app.post('/api/report-engagement', async (c) => {
+  const log = toStructuredConsole(requestLogger(c.req.raw, c.env, { service: SERVICE_NAMES.INDEX_NOTIFICATION }));
   try {
     const body = await c.req.json();
     const { token, dwell, domain } = body;
@@ -324,7 +331,7 @@ app.post('/api/report-engagement', async (c) => {
       return c.json({ ok: true });
     }
 
-    console.log(`[Report] Engagement: token=${token}, dwell=${dwell}s, domain=${domain}`);
+    log.info(`[Report] Engagement: token=${token}, dwell=${dwell}s, domain=${domain}`);
 
     // Store engagement data for PQL scoring
     const engagementKey = `outbound-report-engagement:${token}`;
@@ -364,11 +371,12 @@ app.get('/api/my/cockpit-data', async (c) => {
 // Keyword rank history — position history from D1
 app.get('/api/my/keyword-history', async (c) => {
   const { getKeywordHistory: getKwHistory } = await import('../database/rank-tracker.mjs');
+  const locale = c.req.header('accept-language')?.split(',')?.[0]?.trim()?.slice(0, 2) || 'en';
   const db = c.env.DB;
-  if (!db) { return c.json({ ok: false, error: 'Not available' }, 503); }
+  if (!db) { return c.json({ ok: false, error: getMessage('NOT_AVAILABLE', {}, locale) }, 503); }
   const url = new URL(c.req.url);
   const query = url.searchParams.get('q');
-  if (!query) { return c.json({ ok: false, error: 'Missing ?q= parameter' }, 400); }
+  if (!query) { return c.json({ ok: false, error: getMessage('MISSING_QUERY_PARAM', {}, locale) }, 400); }
   const siteId = c.get('tenant')?.siteId || c.env.SITE_ID || 'default';
   const limit = Math.min(parseInt(url.searchParams.get('limit') || '90', 10), 365);
   const history = await getKwHistory(db, siteId, query, limit);
@@ -399,9 +407,10 @@ app.get('/my/logout', async (c) => {
 
 // Quick-login — re-authenticate via remember cookie without full OAuth
 app.post('/my/quick-login', async (c) => {
+  const locale = c.req.header('accept-language')?.split(',')?.[0]?.trim()?.slice(0, 2) || 'en';
   const email = getRememberedEmail(c.req.raw);
   if (!email) {
-    return c.json({ error: 'No remembered session' }, 401);
+    return c.json({ error: getMessage('NO_REMEMBERED_SESSION', {}, locale) }, 401);
   }
   // Verify tokens still exist in KV before granting a session
   const tokenKey = `user:${email}:oauth:gsc:tokens`;
@@ -512,8 +521,9 @@ app.post('/api/share-cta', async (c) => {
 
 // Share via email (authenticated — sends share link to recipient, requires Starter+)
 app.post('/api/share-email', requireTier('starter'), async (c) => {
+  const locale = c.req.header('accept-language')?.split(',')?.[0]?.trim()?.slice(0, 2) || 'en';
   const sessionUser = await getSessionUser(c.req.raw, c.env);
-  if (!sessionUser?.email) { return c.json({ ok: false, error: 'Authentication required' }, 401); }
+  if (!sessionUser?.email) { return c.json({ ok: false, error: getMessage('AUTHENTICATION_REQUIRED', {}, locale) }, 401); }
   return handleShareEmail(c.req.raw, c.env, sessionUser.email);
 });
 
@@ -528,8 +538,9 @@ app.get('/health', async (c) => {
 
 // SLI/SLO diagnostic endpoint (admin only)
 app.get('/api/diagnostics/slo', async (c) => {
+  const locale = c.req.header('accept-language')?.split(',')?.[0]?.trim()?.slice(0, 2) || 'en';
   if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
-    return c.json({ error: 'Unauthorized' }, 401);
+    return c.json({ error: getMessage('UNAUTHORIZED', {}, locale) }, 401);
   }
   const { getDiagnosticData } = await import('../observability/sli-slo.mjs');
   return c.json(getDiagnosticData());
@@ -662,6 +673,7 @@ app.all('/api/data-*', async (c) => {
 // ── Platform Event Bus endpoint (/platform/events) ──────────────────────
 // Receives events from Shopify app (and future nodes) via service binding.
 app.post('/platform/events', async (c) => {
+  const log = toStructuredConsole(requestLogger(c.req.raw, c.env, { service: SERVICE_NAMES.INDEX_NOTIFICATION }));
   if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
     return jsonError('Unauthorized — service binding or admin required', 403, c.req.raw);
   }
@@ -676,7 +688,7 @@ app.post('/platform/events', async (c) => {
     );
     return c.json({ ok: true, ...result });
   } catch (e) {
-    console.error('[Platform Events] Error:', e.message);
+    log.error('[Platform Events] Error:', e.message);
     return c.json({ ok: false, error: e.message }, 500);
   }
 });
@@ -780,7 +792,7 @@ app.post('/platform/dlq/replay', async (c) => {
           headers: {
             'Content-Type': 'application/json',
             ...(c.env.INTERNAL_SECRET ? { 'X-Internal-Secret': c.env.INTERNAL_SECRET } : {}),
-            'cf-worker': 'visibility-analytics',
+            'cf-worker': SERVICE_NAMES.CORE,
           },
           body: raw,
         })
@@ -802,14 +814,15 @@ app.get('/api/health', async (c) => {
 // ── Admin Insights Proxy (/admin/insights) ───────────────────────────────
 // Returns cached insights engine output for admin visibility into latest analysis.
 app.get('/admin/insights', async (c) => {
+  const locale = c.req.header('accept-language')?.split(',')?.[0]?.trim()?.slice(0, 2) || 'en';
   if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
     return jsonError('Unauthorized — admin access required', 403, c.req.raw);
   }
   try {
     const kv = c.env?.KV_ANALYTICS;
-    if (!kv) { return c.json({ ok: false, error: 'KV not bound' }, 503); }
+    if (!kv) { return c.json({ ok: false, error: getMessage('KV_NOT_BOUND', {}, locale) }, 503); }
     const raw = await kv.get('latest-insights-engine');
-    if (!raw) { return c.json({ ok: true, insights: null, message: 'No insights generated yet' }); }
+    if (!raw) { return c.json({ ok: true, insights: null, message: getMessage('NO_INSIGHTS_GENERATED_YET', {}, locale) }); }
     const data = JSON.parse(raw);
     return c.json({
       ok: true,
@@ -893,19 +906,21 @@ app.get('/admin', async (c) => {
 
 // ── Admin Migrations (D1 schema management) ─────────────────────────────
 app.get('/admin/migrations', async (c) => {
+  const locale = c.req.header('accept-language')?.split(',')?.[0]?.trim()?.slice(0, 2) || 'en';
   if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
     return jsonError('Unauthorized — admin access required', 403, c.req.raw);
   }
-  if (!c.env.DB) { return c.json({ error: 'D1 not bound' }, 503); }
+  if (!c.env.DB) { return c.json({ error: getMessage('D1_NOT_BOUND', {}, locale) }, 503); }
   const { getMigrationStatus } = await import('../database/migration-runner.mjs');
   const status = await getMigrationStatus(c.env.DB);
   return c.json(status);
 });
 app.post('/admin/migrations/run', async (c) => {
+  const locale = c.req.header('accept-language')?.split(',')?.[0]?.trim()?.slice(0, 2) || 'en';
   if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
     return jsonError('Unauthorized — admin access required', 403, c.req.raw);
   }
-  if (!c.env.DB) { return c.json({ error: 'D1 not bound' }, 503); }
+  if (!c.env.DB) { return c.json({ error: getMessage('D1_NOT_BOUND', {}, locale) }, 503); }
   const { runMigrations } = await import('../database/migration-runner.mjs');
   const result = await runMigrations(c.env.DB);
   return c.json(result, result.error ? 500 : 200);
@@ -1029,7 +1044,10 @@ app.all('/__test/*', async (c) => {
 });
 
 // Default JSON 404 to preserve previous behavior expected by integration tests
-app.notFound((c) => c.json({ error: 'Not found' }, 404));
+app.notFound((c) => {
+  const locale = c.req.header('accept-language')?.split(',')?.[0]?.trim()?.slice(0, 2) || 'en';
+  return c.json({ error: getMessage('NOT_FOUND', {}, locale) }, 404);
+});
 
 
 
@@ -1045,8 +1063,9 @@ export default {
       const result = validateRequiredSecrets(env);
       _secretsValidated = true;
       if (!result.ok) {
+        const locale = request.headers.get('accept-language')?.split(',')?.[0]?.trim()?.slice(0, 2) || 'en';
         return new Response(
-          JSON.stringify({ error: 'Server misconfiguration', missing: result.missing }),
+          JSON.stringify({ error: getMessage('SERVER_MISCONFIGURATION', {}, locale), missing: result.missing }),
           { status: 503, headers: { 'Content-Type': 'application/json' } },
         );
       }

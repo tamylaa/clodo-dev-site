@@ -21,6 +21,11 @@ import { verifyAdminToken } from './middleware.mjs';
 import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
 import { TTL } from '../config/ttl.mjs';
 import { PAGESPEED_API } from '../config/api-constants.mjs';
+import { createLogger } from '../platform/logger.mjs';
+import { SERVICE_NAMES } from '../config/service-names.mjs';
+
+const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'admin-enrichment' });
+
 
 /** Extract recommendation bullet points from AI response text — same logic as user-cockpit. */
 function _extractRecommendations(text) {
@@ -130,7 +135,7 @@ export async function handleAdminEnrich(c) {
       }
     }
   } catch (aiErr) {
-    console.error('[AdminEnrich] AI error:', aiErr.message);
+    logger.error('[AdminEnrich] AI error:', aiErr.message);
     results.ai = { success: false, error: 'AI enrichment failed' };
     results.errors.push('AI: enrichment failed');
   }
@@ -143,11 +148,10 @@ export async function handleAdminEnrich(c) {
       const { logPlatformApiUsage } = await import('../database/platform-api-tracker.mjs');
 
       // Derive domain from SITE_URL or KV prospect data
-      let domain;
       const prospect = await env.KV_ANALYTICS.get(`prospect:${email}`, 'json');
       const siteUrl = env.SITE_URL || PLATFORM_DEFAULTS.siteUrl.replace(/^https?:\/\//, '');
-      domain = siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
-      const testUrl = `https://${domain}`;
+      const normalizedDomain = siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
+      const testUrl = `https://${normalizedDomain}`;
 
       const psiUrl = `${PAGESPEED_API.BASE_URL}?url=${encodeURIComponent(testUrl)}&strategy=mobile&key=${env.PAGESPEED_API_KEY}`;
       const psiResp = await fetch(psiUrl);

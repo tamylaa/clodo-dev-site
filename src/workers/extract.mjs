@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Data Extraction Handler
  * Orchestrates extraction from all analytics sources
  */
@@ -11,6 +11,11 @@ import { TTL, TTL_MS } from '../config/ttl.mjs';
 import { GSC_API } from '../config/api-constants.mjs';
 import { getCircuitBreaker } from '../utils/circuit-breaker.mjs';
 import { persistKeywordPositions } from '../database/rank-tracker.mjs';
+import { createLogger } from '../platform/logger.mjs';
+import { SERVICE_NAMES } from '../config/service-names.mjs';
+
+const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'extract', logInTest: true });
+
 
 export async function extractData(env, options = {}, tenant = null) {
   const results = {};
@@ -25,7 +30,7 @@ export async function extractData(env, options = {}, tenant = null) {
     resetTimeoutMs: 5 * 60 * 1000, // 5-minute cooldown between probes
     isFailure: (result) => {
       if (result instanceof Error) {
-        // Don't trip on credential/auth errors — those need immediate attention, not backoff
+        // Don't trip on credential/auth errors � those need immediate attention, not backoff
         const msg = result.message || '';
         if (/40[13]|unauthorized|forbidden|invalid.?grant/i.test(msg)) { return false; }
         return true;
@@ -44,12 +49,12 @@ export async function extractData(env, options = {}, tenant = null) {
   // step fills in the complete time-series from R2 storage.
   try {
     const mode = incremental ? 'incremental date-series' : 'full window';
-    console.log(`${tag} Extracting Google Search Console data (${mode})...`);
+    logger.info(`${tag} Extracting Google Search Console data (${mode})...`);
     results.gsc = await gscBreaker.execute(
       () => extractGoogleSearchConsole(env, { incremental }),
       // Fallback when circuit is OPEN: return degraded result so pipeline continues
       () => {
-        console.warn(`${tag} GSC circuit OPEN — skipping extraction, using cached data`);
+        logger.warn(`${tag} GSC circuit OPEN � skipping extraction, using cached data`);
         return {
           error: 'circuit-open',
           timestamp: new Date().toISOString(),
@@ -68,49 +73,49 @@ export async function extractData(env, options = {}, tenant = null) {
           pageDeviceMap: [],
           pageDateSeries: [],
           searchAppearance: [],
-          errors: [{ source: 'circuit-breaker', error: 'GSC circuit OPEN — extraction skipped' }],
+          errors: [{ source: 'circuit-breaker', error: 'GSC circuit OPEN � extraction skipped' }],
         };
       }
     );
-    console.log(`${tag} âœ“ GSC: ${results.gsc.queries?.length || 0} queries, ${results.gsc.dailyTotals?.length || 0} days (${results.gsc.period?.startDate} â†’ ${results.gsc.period?.endDate})`);
+    logger.info(`${tag} ✓ GSC: ${results.gsc.queries?.length || 0} queries, ${results.gsc.dailyTotals?.length || 0} days (${results.gsc.period?.startDate} → ${results.gsc.period?.endDate})`);
   } catch (error) {
-    console.error(`${tag} GSC extraction failed:`, error);
+    logger.error(`${tag} GSC extraction failed:`, error);
     results.gsc = { error: error.message };
   }
 
   try {
-    console.log(`${tag} Extracting Bing Webmaster data...`);
+    logger.info(`${tag} Extracting Bing Webmaster data...`);
     results.bing = await extractBingWebmaster(env);
-    console.log(`${tag} âœ“ Bing extraction complete`);
+    logger.info(`${tag} ✓ Bing extraction complete`);
   } catch (error) {
-    console.error(`${tag} Bing extraction failed:`, error);
+    logger.error(`${tag} Bing extraction failed:`, error);
     results.bing = { error: error.message };
   }
 
   try {
-    console.log(`${tag} Extracting Cloudflare Analytics...`);
+    logger.info(`${tag} Extracting Cloudflare Analytics...`);
     results.cloudflare = await extractCloudflareAnalytics(env);
-    console.log(`${tag} âœ“ Cloudflare extraction complete`);
+    logger.info(`${tag} ✓ Cloudflare extraction complete`);
   } catch (error) {
-    console.error(`${tag} Cloudflare extraction failed:`, error);
+    logger.error(`${tag} Cloudflare extraction failed:`, error);
     results.cloudflare = { error: error.message };
   }
 
   // Shopify: Extract if configured
   try {
-    console.log(`${tag} Extracting Shopify data...`);
+    logger.info(`${tag} Extracting Shopify data...`);
     results.shopify = await extractShopifyData(env);
     if (results.shopify) {
-      console.log(`${tag} âœ“ Shopify: ${results.shopify.products?.length || 0} products, ${results.shopify.collections?.length || 0} collections`);
+      logger.info(`${tag} ✓ Shopify: ${results.shopify.products?.length || 0} products, ${results.shopify.collections?.length || 0} collections`);
     } else {
-      console.log(`${tag} âŠ˜ Shopify not configured, skipped`);
+      logger.info(`${tag} ⊘ Shopify not configured, skipped`);
     }
   } catch (error) {
-    console.error(`${tag} Shopify extraction failed:`, error);
+    logger.error(`${tag} Shopify extraction failed:`, error);
     results.shopify = { error: error.message };
   }
 
-  // ── Platform Adapter extraction (Firebase/GA4, Vercel, Netlify) ─────
+  // -- Platform Adapter extraction (Firebase/GA4, Vercel, Netlify) -----
   // These use the platform registry for lazy-loading and credential resolution.
   try {
     const { createPlatformRegistry } = await import('../platforms/registry.mjs');
@@ -123,7 +128,7 @@ export async function extractData(env, options = {}, tenant = null) {
       try {
         const raw = await env.KV_ANALYTICS.get(`user-settings:${siteId}:admin`, 'json');
         if (raw) { userSettings = raw; }
-      } catch { /* settings not available — adapters will be skipped */ }
+      } catch { /* settings not available � adapters will be skipped */ }
     }
 
     // Extract from all user-configured platform adapters
@@ -135,14 +140,14 @@ export async function extractData(env, options = {}, tenant = null) {
     for (const [platformId, result] of adapterResults) {
       if (result.success) {
         results[platformId] = result.data;
-        console.log(`${tag} ✓ ${platformId} adapter extraction complete`);
+        logger.info(`${tag} ? ${platformId} adapter extraction complete`);
       } else {
-        console.warn(`${tag} ${platformId} adapter failed:`, result.errors?.[0]?.message);
+        logger.warn(`${tag} ${platformId} adapter failed:`, result.errors?.[0]?.message);
         results[platformId] = { error: result.errors?.[0]?.message || 'Extraction failed' };
       }
     }
   } catch (error) {
-    console.warn(`${tag} Platform adapter extraction failed (non-fatal):`, error.message);
+    logger.warn(`${tag} Platform adapter extraction failed (non-fatal):`, error.message);
   }
 
   // Store raw data to R2 for historical time-series analysis
@@ -156,7 +161,7 @@ export async function extractData(env, options = {}, tenant = null) {
     const siteId = tenant?.siteId || env.SITE_ID || 'default';
     const dateKey = new Date().toISOString().split('T')[0];
     persistKeywordPositions(env.DB, siteId, dateKey, results.gsc.queries).catch((err) => {
-      console.warn('[Extract] D1 rank persist failed (non-fatal):', err.message);
+      logger.warn('[Extract] D1 rank persist failed (non-fatal):', err.message);
     });
   }
 
@@ -371,9 +376,9 @@ async function storeRawDataToR2(r2Bucket, results, timestamp, tenant = null) {
       }
     }
 
-    console.log('[Extract] Raw data stored in R2 object storage');
+    logger.info('[Extract] Raw data stored in R2 object storage');
   } catch (error) {
-    console.error('[Extract] Failed to store raw data to R2:', error);
+    logger.error('[Extract] Failed to store raw data to R2:', error);
     // Don't throw - storage failure shouldn't break extraction
   }
 }
@@ -388,7 +393,7 @@ export async function handleExtractRequest(request, env, tenant = null) {
     const source = body.source || 'all';
     const forceRefresh = body.forceRefresh || false;
 
-    console.log(`[Extract] Starting extraction - source: ${source}, force: ${forceRefresh}`);
+    logger.info(`[Extract] Starting extraction - source: ${source}, force: ${forceRefresh}`);
 
     // Check if recent extraction exists (unless forcing refresh)
     if (!forceRefresh) {
@@ -398,7 +403,7 @@ export async function handleExtractRequest(request, env, tenant = null) {
         const hoursSince = (new Date() - lastTime) / TTL_MS.ONE_HOUR;
 
         if (hoursSince < 2) {
-          console.log(`[Extract] Using cached data from ${hoursSince.toFixed(1)} hours ago`);
+          logger.info(`[Extract] Using cached data from ${hoursSince.toFixed(1)} hours ago`);
           return new Response(JSON.stringify({
             success: true,
             fromCache: true,
@@ -415,7 +420,7 @@ export async function handleExtractRequest(request, env, tenant = null) {
     const results = {};
     const startTime = Date.now();
 
-    // Extract from requested sources — uses circuit breaker + incremental mode
+    // Extract from requested sources � uses circuit breaker + incremental mode
     // to match the cron pipeline protections
     const gscBreaker = getCircuitBreaker('gsc-api', {
       threshold: 3,
@@ -434,11 +439,11 @@ export async function handleExtractRequest(request, env, tenant = null) {
 
     if (source === 'all' || source === 'gsc') {
       try {
-        console.log('[Extract] Extracting Google Search Console data...');
+        logger.info('[Extract] Extracting Google Search Console data...');
         results.gsc = await gscBreaker.execute(
           () => extractGoogleSearchConsole(env, { incremental: !forceRefresh }),
           () => {
-            console.warn('[Extract] GSC circuit OPEN — skipping API extraction');
+            logger.warn('[Extract] GSC circuit OPEN � skipping API extraction');
             return {
               error: 'circuit-open', queries: [], pages: [], dailyTotals: [],
               period: {}, dateSeriesPeriod: {}, incremental: false,
@@ -450,46 +455,46 @@ export async function handleExtractRequest(request, env, tenant = null) {
             };
           }
         );
-        console.log(`[Extract] âœ“ GSC: ${results.gsc.queries?.length || 0} queries, ${results.gsc.dailyTotals?.length || 0} days`);
+        logger.info(`[Extract] ✓ GSC: ${results.gsc.queries?.length || 0} queries, ${results.gsc.dailyTotals?.length || 0} days`);
       } catch (error) {
-        console.error('[Extract] GSC extraction failed:', error);
+        logger.error('[Extract] GSC extraction failed:', error);
         results.gsc = { error: error.message };
       }
     }
 
     if (source === 'all' || source === 'bing') {
       try {
-        console.log('[Extract] Extracting Bing Webmaster data...');
+        logger.info('[Extract] Extracting Bing Webmaster data...');
         results.bing = await extractBingWebmaster(env);
-        console.log('[Extract] âœ“ Bing extraction complete');
+        logger.info('[Extract] ✓ Bing extraction complete');
       } catch (error) {
-        console.error('[Extract] Bing extraction failed:', error);
+        logger.error('[Extract] Bing extraction failed:', error);
         results.bing = { error: error.message };
       }
     }
 
     if (source === 'all' || source === 'cloudflare') {
       try {
-        console.log('[Extract] Extracting Cloudflare Analytics...');
+        logger.info('[Extract] Extracting Cloudflare Analytics...');
         results.cloudflare = await extractCloudflareAnalytics(env);
-        console.log('[Extract] âœ“ Cloudflare extraction complete');
+        logger.info('[Extract] ✓ Cloudflare extraction complete');
       } catch (error) {
-        console.error('[Extract] Cloudflare extraction failed:', error);
+        logger.error('[Extract] Cloudflare extraction failed:', error);
         results.cloudflare = { error: error.message };
       }
     }
 
     if (source === 'all' || source === 'shopify') {
       try {
-        console.log('[Extract] Extracting Shopify data...');
+        logger.info('[Extract] Extracting Shopify data...');
         results.shopify = await extractShopifyData(env);
         if (results.shopify) {
-          console.log(`[Extract] âœ“ Shopify: ${results.shopify.products?.length || 0} products`);
+          logger.info(`[Extract] ✓ Shopify: ${results.shopify.products?.length || 0} products`);
         } else {
-          console.log('[Extract] âŠ˜ Shopify not configured, skipped');
+          logger.info('[Extract] ⊘ Shopify not configured, skipped');
         }
       } catch (error) {
-        console.error('[Extract] Shopify extraction failed:', error);
+        logger.error('[Extract] Shopify extraction failed:', error);
         results.shopify = { error: error.message };
       }
     }
@@ -512,7 +517,7 @@ export async function handleExtractRequest(request, env, tenant = null) {
       const extractSiteId = tenant?.siteId || env.SITE_ID || 'default';
       const extractDateKey = new Date().toISOString().split('T')[0];
       persistKeywordPositions(env.DB, extractSiteId, extractDateKey, results.gsc.queries).catch((err) => {
-        console.warn('[Extract] D1 rank persist failed (non-fatal):', err.message);
+        logger.warn('[Extract] D1 rank persist failed (non-fatal):', err.message);
       });
     }
 
@@ -532,7 +537,7 @@ export async function handleExtractRequest(request, env, tenant = null) {
       }));
     }
 
-    console.log(`[Extract] Extraction completed in ${extractionData.durationMs}ms`);
+    logger.info(`[Extract] Extraction completed in ${extractionData.durationMs}ms`);
 
     return new Response(JSON.stringify({
       success: true,
@@ -543,7 +548,7 @@ export async function handleExtractRequest(request, env, tenant = null) {
     });
 
   } catch (error) {
-    console.error('[Extract] Request handler error:', error);
+    logger.error('[Extract] Request handler error:', error);
     return new Response(JSON.stringify({
       success: false,
       error: error.message

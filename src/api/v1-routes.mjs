@@ -44,6 +44,11 @@ import {
 import { SHARE_EXPIRY_LABELS, SHARE_ROLES, SHARE_TIER_LIMITS } from '../sharing/share-constants.mjs';
 import { emitShareEvent } from '../sharing/share-events.mjs';
 import { checkRateLimit } from '../workers/middleware.mjs';
+import { createLogger } from '../platform/logger.mjs';
+import { SERVICE_NAMES } from '../config/service-names.mjs';
+
+const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'v1-routes' });
+
 
 // ── Lazy-loaded handlers (keep cold-start minimal) ──────────────────────
 const loadCockpitData = () => import('../workers/cockpit-data-api.mjs');
@@ -1391,7 +1396,7 @@ v1.post('/events/click', async (c) => {
 
         c.env.DB.prepare(
           'UPDATE affiliates SET total_clicks = total_clicks + 1 WHERE id = ?'
-        ).bind(affiliate.id).run().catch(e => console.error('[API] Affiliate click count update failed:', e.message));
+        ).bind(affiliate.id).run().catch(e => logger.error('[API] Affiliate click count update failed:', e.message));
 
         affiliateRecorded = true;
       }

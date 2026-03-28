@@ -16,11 +16,14 @@
  */
 
 import { TTL } from '../config/ttl.mjs';
+import { createLogger } from '../platform/logger.mjs';
+import { SERVICE_NAMES } from '../config/service-names.mjs';
 
 const SESSION_TTL = TTL.SESSION; // 30 days in seconds
 const COOKIE_NAME = '__session';
 const REMEMBER_COOKIE = '__remember';
 const REMEMBER_TTL = TTL.REMEMBER_ME; // 90 days
+const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'session' });
 
 // ─── Read ────────────────────────────────────────────────────────────────────
 
@@ -33,7 +36,7 @@ const REMEMBER_TTL = TTL.REMEMBER_ME; // 90 days
 export async function getSessionUser(request, env) {
   const cookieHeader = request.headers.get('Cookie') || '';
   const match = cookieHeader.match(new RegExp(`${COOKIE_NAME}=([^;\\s]+)`));
-  if (!match) {return null;}
+  if (!match) { return null; }
 
   const sessionId = match[1];
   const kv = env.KV_SESSIONS || env.KV_ANALYTICS;
@@ -41,15 +44,17 @@ export async function getSessionUser(request, env) {
   try {
     // Use 'json' format to auto-parse JSON from KV
     const data = await kv.get(`session:${sessionId}`, 'json');
-    
+
     // Validate structure
-    if (!data || typeof data !== 'object') {return null;}
-    if (!data.email || typeof data.email !== 'string') {return null;}
-    
+    if (!data || typeof data !== 'object') { return null; }
+    if (!data.email || typeof data.email !== 'string') { return null; }
+
     return { email: data.email, sessionId };
   } catch (err) {
     // JSON parse error or other KV error — corrupted session data
-    console.warn(`[Session] Failed to load session ${sessionId}:`, err.message);
+    logger.warn('session_load_failed', {
+      message: err?.message || 'session lookup failed',
+    });
     return null;
   }
 }
@@ -75,7 +80,7 @@ export async function createSession(env, email, request) {
   // Prepare session data object
   const sessionData = { email, connectedAt: Date.now() };
   const jsonStr = JSON.stringify(sessionData);
-  
+
   // Sanity check: verify JSON is valid before storing
   try {
     JSON.parse(jsonStr);
@@ -177,7 +182,7 @@ export function createRememberCookie(email, request) {
 export function getRememberedEmail(request) {
   const cookieHeader = request.headers.get('Cookie') || '';
   const match = cookieHeader.match(new RegExp(`${REMEMBER_COOKIE}=([^;\\s]+)`));
-  if (!match) {return null;}
+  if (!match) { return null; }
 
   try {
     return atob(match[1]);

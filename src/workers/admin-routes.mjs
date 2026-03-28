@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Admin Routes — Handler for /admin/*, /api/data-*, and /__test/* endpoints
  *
  * Contains data management routes (require admin auth), test-only routes,
@@ -10,6 +10,11 @@ import { TTL } from '../config/ttl.mjs';
 import { listAllTenants, resolveTenantContextForSite } from '../tenancy/tenant-context.mjs';
 import { escapeHtml as _escapeHtml } from '../utils/sanitize.mjs';
 import { recordPipelineRun, getExecutionDashboard, extractDataProof } from '../observability/execution-tracker.mjs';
+import { createLogger } from '../platform/logger.mjs';
+import { SERVICE_NAMES } from '../config/service-names.mjs';
+
+const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'admin-routes' });
+
 
 /**
  * Handle data management routes (admin only)
@@ -227,7 +232,7 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
           analyzedAt: audit.analyzedAt
         }), { headers: { 'Content-Type': 'application/json' } });
       } catch (error) {
-        console.error('[ContentCrawl] Error:', error);
+        logger.error('[ContentCrawl] Error:', error);
         return new Response(JSON.stringify({
           success: false,
           error: error.message
@@ -264,7 +269,7 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
           headers: { 'Content-Type': 'text/html' }
         });
       } catch (err) {
-        console.error('[CronStatus] Error:', err.message);
+        logger.error('[CronStatus] Error:', err.message);
         return new Response(JSON.stringify({ ok: false, error: 'Internal server error' }), {
           status: 500, headers: { 'Content-Type': 'application/json' }
         });
@@ -520,7 +525,7 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
           timestamp: new Date().toISOString()
         }), { headers: { 'Content-Type': 'application/json' } });
       } catch (error) {
-        console.error('[Reset] Error:', error);
+        logger.error('[Reset] Error:', error);
         return new Response(JSON.stringify({
           success: false,
           error: 'Internal server error'
@@ -533,7 +538,7 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
       headers: { 'Content-Type': 'application/json' }
     });
   } catch (error) {
-    console.error('[DataManagement] Error:', error);
+    logger.error('[DataManagement] Error:', error);
     return new Response(JSON.stringify({ error: 'Internal server error' }), {
       status: 500,
       headers: { 'Content-Type': 'application/json' }
@@ -564,7 +569,7 @@ export async function handleTestRoutes(request, env, verifyTestKey) {
         body = await request.json();
       } catch (err) {
         const raw = await request.text().catch(() => '<unreadable>');
-        console.error('Test seed JSON parse error:', err && err.message, 'raw:', raw);
+        logger.error('Test seed JSON parse error:', err && err.message, 'raw:', raw);
         return new Response(JSON.stringify({ error: 'Invalid JSON' }), {
           status: 400, headers: { 'Content-Type': 'application/json' }
         });
@@ -591,7 +596,7 @@ export async function handleTestRoutes(request, env, verifyTestKey) {
         body = await request.json();
       } catch (err) {
         const raw = await request.text().catch(() => '<unreadable>');
-        console.error('Test measure JSON parse error:', err && err.message, 'raw:', raw);
+        logger.error('Test measure JSON parse error:', err && err.message, 'raw:', raw);
         return new Response(JSON.stringify({ error: 'Invalid JSON' }), {
           status: 400, headers: { 'Content-Type': 'application/json' }
         });
@@ -620,13 +625,13 @@ export async function handleTestRoutes(request, env, verifyTestKey) {
         try {
           body = JSON.parse(raw);
         } catch (err) {
-          console.error('Test clear JSON parse error:', err && err.message, 'raw:', raw);
+          logger.error('Test clear JSON parse error:', err && err.message, 'raw:', raw);
           return new Response(JSON.stringify({ error: 'Invalid JSON' }), {
             status: 400, headers: { 'Content-Type': 'application/json' }
           });
         }
       } else {
-        console.error('Test clear received empty body');
+        logger.error('Test clear received empty body');
         return new Response(JSON.stringify({ error: 'Invalid JSON' }), {
           status: 400, headers: { 'Content-Type': 'application/json' }
         });
@@ -647,7 +652,7 @@ export async function handleTestRoutes(request, env, verifyTestKey) {
     });
 
   } catch (error) {
-    console.error('Test route error:', error);
+    logger.error('Test route error:', error);
     return new Response(JSON.stringify({ error: 'Internal server error' }), {
       status: 500, headers: { 'Content-Type': 'application/json' }
     });

@@ -19,6 +19,10 @@ import { CockpitQueryParamsSchema } from '../validation/schemas.mjs';
 import { TTL, TTL_MS } from '../config/ttl.mjs';
 import { GSC_API } from '../config/api-constants.mjs';
 import { checkRateLimit } from './middleware.mjs';
+import { createLogger } from '../platform/logger.mjs';
+import { SERVICE_NAMES } from '../config/service-names.mjs';
+
+const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'cockpit-data-api' });
 
 export async function handleCockpitDataAPI(request, env, tenant) {
   const url = new URL(request.url);
@@ -92,7 +96,9 @@ export async function handleCockpitDataAPI(request, env, tenant) {
             consolidatedData = cached.data;
           }
         }
-      } catch (e) { console.warn('[CockpitDataAPI] KV cache read failed:', e.message); }
+      } catch (e) {
+        logger.warn('cockpit_data_api_kv_cache_read_failed', { message: e?.message || 'unknown error' });
+      }
     }
 
     // ── 4. Fetch if cache miss ─────────────────────────────────────
@@ -106,7 +112,9 @@ export async function handleCockpitDataAPI(request, env, tenant) {
           JSON.stringify({ data: consolidatedData, cachedAt: Date.now(), siteUrl, days }),
           { expirationTtl: TTL.CONSOLIDATED_DATA }
         );
-      } catch (e) { console.warn('[CockpitDataAPI] KV cache write failed:', e.message); }
+      } catch (e) {
+        logger.warn('cockpit_data_api_kv_cache_write_failed', { message: e?.message || 'unknown error' });
+      }
     }
 
     // ── 5. Load AI enrichment from KV ──────────────────────────────
@@ -137,7 +145,7 @@ export async function handleCockpitDataAPI(request, env, tenant) {
     });
 
   } catch (error) {
-    console.error('[CockpitDataAPI] Error:', error);
+    logger.error('cockpit_data_api_error', { error });
     return new Response(JSON.stringify({ error: 'Internal server error' }), {
       status: 500,
       headers: { 'Content-Type': 'application/json' }
@@ -151,12 +159,12 @@ async function _resolveDefaultSite(accessToken) {
     const resp = await fetch(GSC_API.BASE_URL, {
       headers: { 'Authorization': `Bearer ${accessToken}` }
     });
-    if (!resp.ok) {return null;}
+    if (!resp.ok) { return null; }
     const data = await resp.json();
     const sites = (data.siteEntry || []).filter(s => s.permissionLevel !== 'siteUnverifiedUser');
     return sites.length === 1 ? sites[0].siteUrl : null;
   } catch (e) {
-    console.warn('[CockpitDataAPI] GSC site resolution failed:', e.message);
+    logger.warn('cockpit_data_api_gsc_site_resolution_failed', { message: e?.message || 'unknown error' });
     return null;
   }
 }

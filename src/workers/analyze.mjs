@@ -4,10 +4,15 @@
  * Runs consolidation and analysis on recently extracted data
  */
 import { TTL } from '../config/ttl.mjs';
+import { createLogger } from '../platform/logger.mjs';
+import { SERVICE_NAMES } from '../config/service-names.mjs';
+
+const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'analyze' });
+
 
 export async function handleAnalyzeRequest(request, env) {
   try {
-    console.log('[Analyze] Starting analysis pipeline...');
+    logger.info('[Analyze] Starting analysis pipeline...');
 
     // Load the most recent extraction data
     const lastExtraction = await env.KV_ANALYTICS.get('last-extraction', 'json');
@@ -21,59 +26,59 @@ export async function handleAnalyzeRequest(request, env) {
     }
 
     const extractedData = lastExtraction.results;
-    console.log(`[Analyze] Loaded extraction data from ${lastExtraction.timestamp}`);
+    logger.info(`[Analyze] Loaded extraction data from ${lastExtraction.timestamp}`);
 
     // Create analytics orchestrator
     const { createAnalyticsOrchestrator } = await import('../ai/analytics-orchestrator.mjs');
     const orchestrator = createAnalyticsOrchestrator(env);
 
     // Run consolidation
-    console.log('[Analyze] Running data consolidation...');
+    logger.info('[Analyze] Running data consolidation...');
     const consolidatedData = await orchestrator.runConsolidation(extractedData);
 
     // Store consolidated data
     await env.KV_ANALYTICS.put('latest-consolidated', JSON.stringify(consolidatedData), {
       expirationTtl: TTL.CONSOLIDATED_DATA
     });
-    console.log('[Analyze] ✓ Consolidation complete');
+    logger.info('[Analyze] ✓ Consolidation complete');
 
     // Run analysis steps
     const analysisResults = {};
 
     // Deep analysis (clusters, opportunities, trends)
-    console.log('[Analyze] Running deep analysis...');
+    logger.info('[Analyze] Running deep analysis...');
     analysisResults.intelligence = await orchestrator.runDeepAnalysis(consolidatedData);
 
     // Predictive analysis
-    console.log('[Analyze] Running predictive analysis...');
+    logger.info('[Analyze] Running predictive analysis...');
     analysisResults.predictions = await orchestrator.runPredictiveAnalysis();
 
     // Anomaly detection
-    console.log('[Analyze] Running anomaly detection...');
+    logger.info('[Analyze] Running anomaly detection...');
     analysisResults.anomalies = await orchestrator.runAnomalyDetection(consolidatedData);
 
     // Indexing inspection
-    console.log('[Analyze] Running indexing inspection...');
+    logger.info('[Analyze] Running indexing inspection...');
     analysisResults.indexing = await orchestrator.runIndexingInspection(consolidatedData);
 
     // Intent classification
-    console.log('[Analyze] Running intent classification...');
+    logger.info('[Analyze] Running intent classification...');
     analysisResults.intentAnalysis = await orchestrator.runIntentClassification(consolidatedData);
 
     // SERP analysis
-    console.log('[Analyze] Running SERP analysis...');
+    logger.info('[Analyze] Running SERP analysis...');
     analysisResults.serpAnalysis = await orchestrator.runSERPAnalysis(consolidatedData, analysisResults.intentAnalysis);
 
     // PageSpeed audit (this is the missing piece!)
-    console.log('[Analyze] Running PageSpeed audit...');
+    logger.info('[Analyze] Running PageSpeed audit...');
     analysisResults.pageSpeed = await orchestrator.runPageSpeedAudit(consolidatedData);
 
     // Backlink analysis
-    console.log('[Analyze] Running backlink analysis...');
+    logger.info('[Analyze] Running backlink analysis...');
     analysisResults.backlinks = await orchestrator.runBacklinkAnalysis(consolidatedData);
 
     // Main analysis (recommendations)
-    console.log('[Analyze] Running main analysis and recommendations...');
+    logger.info('[Analyze] Running main analysis and recommendations...');
     analysisResults.analyze = await orchestrator.runAnalysis(consolidatedData, analysisResults.predictions, analysisResults.intelligence, {
       indexing: analysisResults.indexing,
       anomalies: analysisResults.anomalies,
@@ -84,11 +89,11 @@ export async function handleAnalyzeRequest(request, env) {
     });
 
     // Content briefs
-    console.log('[Analyze] Generating content briefs...');
+    logger.info('[Analyze] Generating content briefs...');
     analysisResults.contentBriefs = await orchestrator.runContentBriefGeneration(consolidatedData, analysisResults.intelligence, analysisResults.intentAnalysis, analysisResults.serpAnalysis);
 
     // Content rewrites
-    console.log('[Analyze] Running content rewrites...');
+    logger.info('[Analyze] Running content rewrites...');
     analysisResults.contentRewrites = await orchestrator.runContentRewrites(consolidatedData);
 
     // Store analysis results
@@ -112,7 +117,7 @@ export async function handleAnalyzeRequest(request, env) {
     // Store full analysis for debugging
     await env.KV_ANALYTICS.put('last-analysis', JSON.stringify(analysisData), { expirationTtl: TTL.ANALYSIS_RESULTS });
 
-    console.log('[Analyze] ✓ Analysis pipeline completed successfully');
+    logger.info('[Analyze] ✓ Analysis pipeline completed successfully');
 
     return new Response(JSON.stringify({
       success: true,
@@ -135,8 +140,8 @@ export async function handleAnalyzeRequest(request, env) {
     });
 
   } catch (error) {
-    console.error('[Analyze] Pipeline failed:', error);
-    console.error('[Analyze] Pipeline error detail:', error.stack);
+    logger.error('[Analyze] Pipeline failed:', error);
+    logger.error('[Analyze] Pipeline error detail:', error.stack);
     return new Response(JSON.stringify({
       success: false,
       error: 'Analysis pipeline failed'
