@@ -65,7 +65,11 @@ Thumbs.db
 
 # Project specific
 backups/
-migrations/
+migrations/*
+!migrations/001[1-9]_*.sql
+!migrations/00[2-9][0-9]_*.sql
+!migrations/0[1-9][0-9][0-9]_*.sql
+!migrations/[1-9][0-9][0-9][0-9]_*.sql
 dashboard.html
 docs/LINK_PROSPECT_ARCHITECTURE.md
 SECRETS_EXECUTION_SUMMARY.md
@@ -96,8 +100,14 @@ T2-03_OUTPUT
 T2-04_OUTPUT
 T5-01_OUTPUT
 T5-02_OUTPUT
+T3-01_OUTPUT
+T3-02_OUTPUT
+T3-03_OUTPUT
+T3-04_OUTPUT
+T3-05_OUTPUT
 TRACK1_CONTEXT
 TRACK2_CONTEXT
+TRACK3_CONTEXT
 _kv_mutations.txt
 _kv_mutations_runtime.txt
 _kv_rmw_candidates.txt
