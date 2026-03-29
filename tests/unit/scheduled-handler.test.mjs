@@ -105,6 +105,25 @@ vi.mock('../../src/outbound/prospect-enrichment.mjs', () => ({
   })),
 }));
 
+const mockRunInsightsEngine = vi.fn(async () => ({ insights: [], summary: { detectors: {} } }));
+const mockLoadOwnershipRollupsFromR2 = vi.fn(async () => null);
+const mockPersistOwnershipTrendlineToR2 = vi.fn(async () => ({
+  keys: { periods: { daily: 'owner/daily/2026-01-01.json' } },
+}));
+
+vi.mock('../../src/insights/insights-engine.mjs', () => ({
+  runInsightsEngine: mockRunInsightsEngine,
+}));
+
+vi.mock('../../src/ai/ai-engine-client.mjs', () => ({
+  createAiEngineClient: vi.fn(() => ({ enabled: false })),
+}));
+
+vi.mock('../../src/insights/answer-surface-trendline.mjs', () => ({
+  loadOwnershipRollupsFromR2: mockLoadOwnershipRollupsFromR2,
+  persistOwnershipTrendlineToR2: mockPersistOwnershipTrendlineToR2,
+}));
+
 const mockRunScheduledCreditReconciler = vi.fn(async () => ({
   mode: 'audit',
   summary: {
@@ -562,6 +581,24 @@ describe('scheduled() — Daily Pipeline Execution', () => {
       expect.any(String),
       expect.objectContaining({ expirationTtl: expect.any(Number) })
     );
+  });
+
+  it('emits explicit alert when ownership trendline persistence fails', async () => {
+    const tenant = createScheduleMatchedTenant();
+    tenant._kvStore.set('latest-consolidated', JSON.stringify({
+      gsc: { queries: [], pages: [] },
+      summary: { totalClicks: 0 },
+    }));
+    mockPersistOwnershipTrendlineToR2.mockRejectedValueOnce(new Error('R2 unavailable'));
+    mockTenants.push(tenant);
+
+    await scheduled(createMockEvent('0 * * * *'), createMockEnv(), {});
+
+    const alertPut = tenant.env.KV_ANALYTICS.put.mock.calls.find(call =>
+      typeof call[0] === 'string' && call[0].startsWith('cron:alert:')
+    );
+
+    expect(alertPut).toBeDefined();
   });
 });
 

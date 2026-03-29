@@ -85,6 +85,7 @@ export function buildInsightsSummaryCard(engineOutput) {
     'index-quality': '📋 Index Quality',
     'serp-ownership': '🏆 SERP Ownership',
     'ownership-deterioration': '📉 Ownership Deterioration',
+    'ownership-momentum': '📈 Ownership Momentum',
   };
 
   const high = insights.filter(i => i.severity === 'critical' || i.severity === 'high').length;
@@ -989,24 +990,27 @@ export function buildOwnershipRootCauseCard(ownershipTrendline) {
     const m = monthly?.groups?.[surface] || {};
 
     const horizonDeltas = [
-      { key: 'daily', value: Number(d.delta || 0) },
-      { key: 'weekly', value: Number(w.delta || 0) },
-      { key: 'monthly', value: Number(m.delta || 0) },
+      { key: 'daily', value: _finiteNumber(d.delta) },
+      { key: 'weekly', value: _finiteNumber(w.delta) },
+      { key: 'monthly', value: _finiteNumber(m.delta) },
     ];
 
     horizonDeltas.sort((a, b) => a.value - b.value);
     const strongestDrop = horizonDeltas[0];
 
-    const sharePct = Math.round(Number(d.share || 0) * 100);
-    const dailyDeltaPct = Math.round(Number(d.delta || 0) * 100);
+    const sharePct = Math.round(_finiteNumber(d.share) * 100);
+    const dailyDeltaPct = Math.round(_finiteNumber(d.delta) * 100);
     const dailyDeltaClass = dailyDeltaPct > 0 ? 'positive' : dailyDeltaPct < 0 ? 'negative' : 'neutral';
     const dailyDeltaLabel = dailyDeltaPct > 0 ? `+${dailyDeltaPct}%` : `${dailyDeltaPct}%`;
     const where = strongestDrop.value < 0
       ? `${Math.abs(Math.round(strongestDrop.value * 100))}% decline in ${horizonLabel[strongestDrop.key]}`
       : 'No persistent decline detected';
 
-    const confidence = String(d.confidenceHint || w.confidenceHint || m.confidenceHint || 'low');
-    const samples = Number(d.samples || 0);
+    const rawConfidence = String(d.confidenceHint || w.confidenceHint || m.confidenceHint || 'low').toLowerCase();
+    const confidence = rawConfidence === 'high' || rawConfidence === 'medium' || rawConfidence === 'low'
+      ? rawConfidence
+      : 'low';
+    const samples = Math.max(0, Math.round(_finiteNumber(d.samples)));
 
     return {
       surface,
@@ -1076,6 +1080,11 @@ function renderShareButtons(title, hook) {
     <a href="${tweetUrl}" target="_blank" rel="noopener noreferrer" class="share-btn share-twitter" title="Share on Twitter" style="display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:500;color:#1d9bf0;background:#f0f9ff;text-decoration:none;border:1px solid #bfdbfe">𝕏 Share</a>
     <a href="${linkedInUrl}" target="_blank" rel="noopener noreferrer" class="share-btn share-linkedin" title="Share on LinkedIn" style="display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:500;color:#0a66c2;background:#f0f5ff;text-decoration:none;border:1px solid #93c5fd">in Share</a>
   </div>`;
+}
+
+function _finiteNumber(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
 }
 
 function renderInsightRow(insight) {

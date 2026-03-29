@@ -254,6 +254,21 @@ export const OWNERSHIP_DETERIORATION_THRESHOLDS = Object.freeze({
     MIN_CONFIDENCE: 'medium',
 });
 
+/**
+ * Thresholds for positive momentum detection using ownership rollups.
+ * Compares weekly (7d) share against monthly (28d/30d baseline).
+ */
+export const OWNERSHIP_MOMENTUM_THRESHOLDS = Object.freeze({
+    /** Minimum absolute gain in ownership share to flag (e.g. 0.04 = +4pp). */
+    MIN_GAIN_PCT: 0.04,
+    /** Strong gain threshold for high severity. */
+    HIGH_GAIN_PCT: 0.08,
+    /** Minimum samples required for directional confidence. */
+    MIN_WEEKLY_SAMPLES: 50,
+    /** Require at least this confidence hint to escalate severity. */
+    MIN_CONFIDENCE: 'medium',
+});
+
 // ── NER / Entity Extraction (AI Engine Route-Through) ───────────────────
 
 /**

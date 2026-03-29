@@ -35,6 +35,7 @@ import { detectTechnicalIntegrity } from './technical-integrity-detector.mjs';
 import { detectIndexQuality } from './index-quality-detector.mjs';
 import { detectSerpOwnershipDepth } from './serp-ownership-detector.mjs';
 import { detectOwnershipDeterioration } from './ownership-deterioration-detector.mjs';
+import { detectOwnershipMomentum } from './ownership-momentum-detector.mjs';
 
 /**
  * @typedef {Object} InsightResult
@@ -106,6 +107,7 @@ export async function runInsightsEngine(consolidatedData, options = {}) {
     _safeRun('index-quality', () => detectIndexQuality(consolidatedData, options)),
     _safeRun('serp-ownership', () => detectSerpOwnershipDepth(consolidatedData, options)),
     _safeRun('ownership-deterioration', () => detectOwnershipDeterioration(consolidatedData, options)),
+    _safeRun('ownership-momentum', () => detectOwnershipMomentum(consolidatedData, options)),
   ];
 
   const detectorResults = await Promise.all(detectorPromises);
@@ -247,6 +249,8 @@ function _buildShareText(insight, siteUrl, productName) {
       return `📚 Index quality on ${domain}: ${insight.data?.indexedRatio != null ? Math.round(insight.data.indexedRatio * 100) : '?'}% indexed in inspected URLs. Non-indexed debt surfaced by ${productName}.`;
     case 'ownership-deterioration':
       return `📉 Ownership deterioration on ${domain}: 7d share is dropping vs 28d baseline. Surface-level decline detected by ${productName}.`;
+    case 'ownership-momentum':
+      return `📈 Ownership momentum on ${domain}: 7d share is improving vs 28d baseline. Winning surfaces identified by ${productName}.`;
     default:
       return `🔎 New SEO insight discovered for ${domain}: ${insight.title}. Analyzed by ${productName}.`;
   }

@@ -663,6 +663,23 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
           }
         } catch (trendErr) {
           log.warn(`[Scheduled:${tenant.siteId}] Ownership trendline persistence failed (non-fatal):`, trendErr.message);
+          try {
+            await _sendPipelineAlert(tenant.env, {
+              executionId: `${executionId}:${tenant.siteId}:ownership-trendline`,
+              cron,
+              durationMs: 0,
+              tenantsProcessed: 1,
+              tenantsSucceeded: 0,
+              tenantsFailed: 1,
+              errors: [{
+                phase: 'ownership-trendline-persistence',
+                tenant: tenant.siteId,
+                error: trendErr.message,
+              }],
+            });
+          } catch {
+            /* non-critical */
+          }
         }
 
         // Emit insight.generated if new insights were found (non-blocking)

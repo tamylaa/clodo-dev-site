@@ -65,10 +65,11 @@ export function detectSearchAppearanceOpportunities(consolidatedData, options = 
   // ── 1. Analyze current search appearances ────────────────────────
   const searchAppearances = consolidatedData?.searchAppearances || [];
   const currentTypes = new Set(searchAppearances.map(sa => sa.searchAppearance?.toUpperCase()));
-  const totalImpressions = consolidatedData?.gscSummary?.totalImpressions || 0;
 
   // ── 2. Check what the content audit reveals (page-level) ─────────
-  const auditPages = options?.contentAudit?.pages || [];
+  const allAuditPages = options?.contentAudit?.pages || [];
+  const auditPages = allAuditPages.filter(_isConfidenceEligible);
+  const lowConfidenceExcludedCount = Math.max(0, allAuditPages.length - auditPages.length);
   const pageOpportunities = new Map(); // page → Set<richResultType>
 
   for (const page of auditPages) {
@@ -125,6 +126,8 @@ export function detectSearchAppearanceOpportunities(consolidatedData, options = 
         questionKeywords: allQueriesWithFAQIntent.length,
         questionImpressions,
         ctrLift: `${RICH_RESULT_CTR_LIFT.FAQ.min}-${RICH_RESULT_CTR_LIFT.FAQ.max}%`,
+        confidencePolicy: 'query-signals + high-medium-content-evidence',
+        lowConfidenceExcludedCount,
         topQuestionKeywords: allQueriesWithFAQIntent.slice(0, 5).map(q => q.query),
         schemaType: 'FAQPage',
         pagesWithFAQContent: [...pageOpportunities.entries()]
@@ -158,8 +161,14 @@ export function detectSearchAppearanceOpportunities(consolidatedData, options = 
         howToKeywords: howToQueries.length,
         howToImpressions,
         ctrLift: `${RICH_RESULT_CTR_LIFT.HOWTO.min}-${RICH_RESULT_CTR_LIFT.HOWTO.max}%`,
+        confidencePolicy: 'query-signals + high-medium-content-evidence',
+        lowConfidenceExcludedCount,
         topHowToKeywords: howToQueries.slice(0, 5).map(q => q.query),
         schemaType: 'HowTo',
+        pagesWithHowToContent: [...pageOpportunities.entries()]
+          .filter(([, types]) => types.has('HOWTO'))
+          .map(([url]) => url)
+          .slice(0, 5),
       },
       suggestedAction: `Add HowTo schema to guide/tutorial pages with clear step-by-step instructions.`,
       projectedImpact: projectedGain,
@@ -192,4 +201,9 @@ export function detectSearchAppearanceOpportunities(consolidatedData, options = 
   }
 
   return insights;
+}
+
+function _isConfidenceEligible(page) {
+  const confidence = page?.extractionConfidence || page?.elements?.extractionConfidence;
+  return !confidence || confidence === 'high' || confidence === 'medium';
 }

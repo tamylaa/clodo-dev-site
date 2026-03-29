@@ -336,4 +336,36 @@ describe('Cockpit render — new insight cards', () => {
     expect(html).toContain('Ownership Root Cause');
     expect(html).toContain('Trendline is warming up');
   });
+
+  it('renders ownership root-cause safely when trendline payload is malformed', () => {
+    const { analyticsData } = buildContracts(
+      { consolidatedData: SAMPLE_CONSOLIDATED },
+      { role: 'admin', isAuthenticated: true, subscriptionTier: 'enterprise' },
+    );
+
+    analyticsData.ownershipTrendline = {
+      periods: { daily: '<img src=x onerror=1>' },
+      rollups: {
+        daily: {
+          periodKey: '2026-03-23',
+          groups: {
+            geo: { share: 'not-a-number', delta: 'bad-delta', samples: 'bad-samples', confidenceHint: 'UNKNOWN' },
+            aeo: null,
+            aio: { share: 0.2, delta: null, samples: 40, confidenceHint: 'medium' },
+          },
+        },
+        weekly: { groups: 'invalid' },
+        monthly: {},
+      },
+    };
+
+    const computed = computeCockpitData(analyticsData);
+    const html = renderCockpit(analyticsData, computed);
+
+    expect(html).toContain('Ownership Root Cause');
+    expect(html).toContain('Surface-level diagnosis');
+    expect(html).not.toMatch(/\bNaN\b/);
+    expect(html).not.toMatch(/\bundefined\b/);
+    expect(html).not.toContain('onerror=1');
+  });
 });

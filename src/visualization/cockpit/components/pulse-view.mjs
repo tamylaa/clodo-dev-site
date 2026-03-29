@@ -440,18 +440,22 @@ function _buildOwnershipTrendlineSummary(ownershipTrendline) {
   const order = ['geo', 'aeo', 'aio'];
   const rows = order.map((key) => {
     const g = groups[key] || { share: 0, delta: 0, samples: 0, confidenceHint: 'low' };
-    const sharePct = Math.round((g.share || 0) * 100);
-    const deltaPct = Math.round((g.delta || 0) * 100);
+    const sharePct = Math.round(_finiteNumber(g.share) * 100);
+    const deltaPct = Math.round(_finiteNumber(g.delta) * 100);
     const deltaClass = deltaPct > 0 ? 'positive' : deltaPct < 0 ? 'negative' : 'neutral';
     const deltaLabel = deltaPct > 0 ? `+${deltaPct}%` : `${deltaPct}%`;
-    const confidence = String(g.confidenceHint || 'low');
+    const rawConfidence = String(g.confidenceHint || 'low').toLowerCase();
+    const confidence = rawConfidence === 'high' || rawConfidence === 'medium' || rawConfidence === 'low'
+      ? rawConfidence
+      : 'low';
+    const samples = Math.max(0, Math.round(_finiteNumber(g.samples)));
 
     return `<div class="ob-stage ownership-stage">
       <span class="ob-label">${key.toUpperCase()}</span>
       <div class="ob-bar-track"><div class="ob-bar-fill" style="width:${Math.max(0, Math.min(100, sharePct))}%"></div></div>
       <span class="ob-count">${sharePct}%</span>
       <span class="kpi-delta ${deltaClass}">${deltaLabel}</span>
-      <span class="ip-badge">${g.samples || 0} samples · ${confidence}</span>
+      <span class="ip-badge">${samples} samples · ${confidence}</span>
     </div>`;
   }).join('');
 
@@ -468,6 +472,11 @@ function _buildOwnershipTrendlineSummary(ownershipTrendline) {
       ${monthly?.groups ? `<p class="section-desc">Monthly rollup ready: ${esc(monthly.periodKey || '')}</p>` : ''}
     </div>
   </details>`;
+}
+
+function _finiteNumber(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
 }
 
 function _buildOutboundSummary(outboundStats) {
@@ -1159,7 +1168,7 @@ function _buildMultiSourceComparison(pk, siteStats) {
  */
 function _formatRatio(raw) {
   if (raw >= 100) { return raw.toLocaleString(undefined, { maximumFractionDigits: 0 }) + '×'; }
-  if (raw >= 10)  { return raw.toFixed(0) + '×'; }
+  if (raw >= 10) { return raw.toFixed(0) + '×'; }
   return raw.toFixed(1) + '×';
 }
 

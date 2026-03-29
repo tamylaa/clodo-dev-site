@@ -25,23 +25,24 @@ Related execution plan: see `docs/DEPTH_EXECUTION_TODO.md` for the depth-first r
 - [x] Persist daily snapshots to R2 under tenant/date key hierarchy.
 - [x] Build aggregation job for `7d` and `28d` ownership deltas and trend slope.
 - [x] Add trendline data to Explore/Pulse consumption contract.
-- [ ] Add detector insight for trend deterioration and positive momentum (deterioration live, momentum pending).
+- [x] Add detector insight for trend deterioration and positive momentum.
 - [x] Add tests for snapshot schema validation and aggregation math.
 - [x] Update `SEO_CONCEPT_SHEET_63.md` Phase 3 status once trendline ships.
 
 ### C. Cross-Cutting Reliability
 - [x] Enforce per-detector timeout budget and fail-safe fallback behavior.
-- [ ] Ensure low-confidence extraction gating is respected in new outputs.
+- [x] Ensure low-confidence extraction gating is respected in new outputs.
 - [x] Add structured logs for detector duration, sample size, and degraded mode.
-- [ ] Add migration/compatibility notes for old payload readers.
+- [x] Add migration/compatibility notes for old payload readers.
 
 ### D. Verification Gates
 - [x] `npx vitest --run tests/unit/technical-integrity-detector.test.mjs`
 - [x] `npx vitest --run tests/unit/new-detectors.test.mjs`
 - [x] `npx vitest --run tests/unit/serp-ownership-detector.test.mjs tests/integration/insights-pipeline-confidence.test.mjs`
-- [ ] `npm test` full suite
-- [ ] `npm run lint`
-- [ ] `npm run type-check`
+- [x] `npm test` full suite
+- [x] `npm run test -- --run tests/integration/insights-pipeline-confidence.test.mjs tests/integration/cockpit-render.test.mjs tests/unit/new-detectors.test.mjs tests/unit/insights-engine-modules.test.mjs tests/unit/scheduled-handler.test.mjs`
+- [x] `npm run lint` (warnings only)
+- [x] `npm run type-check`
 - [ ] Deploy and smoke-check `/cockpit` insight counts + new redirect chain section.
 
 ### E. Release + Rollout

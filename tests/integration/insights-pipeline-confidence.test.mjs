@@ -92,4 +92,41 @@ describe('Insights Engine Pipeline — confidence & aiEngine integration', () =>
         expect(result.summary.detectors['semantic-cannibalization']).toBeDefined();
         expect(result.summary.detectors['semantic-cannibalization'].error).toBeNull();
     });
+
+    it('surfaces redirect-chain technical-integrity outcomes in full pipeline output', async () => {
+        const contentAudit = {
+            pages: [
+                {
+                    url: 'https://example.com/old-path',
+                    finalUrl: 'https://example.com/final-path',
+                    extractionConfidence: 'high',
+                    redirectTrace: [
+                        'https://example.com/old-path',
+                        'https://example.com/mid-one',
+                        'https://example.com/mid-two',
+                        'https://example.com/final-path',
+                    ],
+                    elements: {
+                        title: 'Old path title',
+                        metaDescription: 'Redirect chain validation case.',
+                        internalLinkUrls: [],
+                    },
+                },
+            ],
+        };
+
+        const result = await runInsightsEngine(minimalConsolidated, { contentAudit });
+
+        expect(result.summary.detectors['technical-integrity']).toBeDefined();
+        expect(result.summary.detectors['technical-integrity'].error).toBeNull();
+
+        const redirectInsight = result.insights.find(i =>
+            i.type === 'technical-integrity'
+            && i.data?.longChains?.length > 0
+        );
+
+        expect(redirectInsight).toBeDefined();
+        expect(redirectInsight.data.maxChainDepth).toBeGreaterThanOrEqual(3);
+        expect(redirectInsight.data.longChains[0].trace).toContain('/mid-one');
+    });
 });

@@ -382,6 +382,33 @@ describe('emd-risk-detector', () => {
       expect(detectEmdRisk(data, options)).toEqual([]);
     });
 
+    it('excludes low-confidence pages from EMD risk evaluation', () => {
+      const data = makeConsolidated({ siteUrl: 'https://plumber-dallas.com' });
+      const options = {
+        contentAudit: {
+          pages: [
+            {
+              url: 'https://plumber-dallas.com/a',
+              extractionConfidence: 'low',
+              elements: { title: 'Plumber Dallas', h1s: ['Dallas Plumber'], metaDescription: 'Plumber in Dallas', wordCount: 350 },
+            },
+            {
+              url: 'https://plumber-dallas.com/b',
+              extractionConfidence: 'low',
+              elements: { title: 'Plumber Dallas Services', h1s: ['Dallas Plumber Services'], metaDescription: 'Top plumber in Dallas', wordCount: 300 },
+            },
+            {
+              url: 'https://plumber-dallas.com/c',
+              extractionConfidence: 'low',
+              elements: { title: 'Contact Plumber Dallas', h1s: ['Call Dallas Plumber'], metaDescription: 'Trusted Dallas plumber', wordCount: 280 },
+            },
+          ],
+        },
+      };
+
+      expect(detectEmdRisk(data, options)).toEqual([]);
+    });
+
     it('detects EMD risk when domain keyword saturates title + H1 + meta', () => {
       const data = makeConsolidated({ siteUrl: 'https://plumber-dallas.com' });
       const options = {

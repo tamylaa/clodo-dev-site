@@ -347,6 +347,33 @@ describe('search-appearance-advisor', () => {
     expect(faqInsight.agentAction).toBe('generate_schema:FAQPage');
   });
 
+  it('excludes low-confidence content-audit pages from FAQ page evidence', () => {
+    const queries = [];
+    for (let i = 0; i < 5; i++) {
+      queries.push({ query: `what is seo term ${i}`, impressions: 100, clicks: 2, position: 9 });
+    }
+
+    const data = makeConsolidated({ queries });
+    const result = detectSearchAppearanceOpportunities(data, {
+      contentAudit: {
+        pages: [{
+          url: 'https://example.com/faq',
+          extractionConfidence: 'low',
+          elements: {
+            title: 'SEO FAQ',
+            metaDescription: 'Frequently asked questions about SEO',
+            h1s: ['FAQ'],
+          },
+        }],
+      },
+    });
+
+    const faqInsight = result.find(r => r.data?.missingType === 'FAQ');
+    expect(faqInsight).toBeDefined();
+    expect(faqInsight.data.pagesWithFAQContent).toEqual([]);
+    expect(faqInsight.data.lowConfidenceExcludedCount).toBe(1);
+  });
+
   it('detects HowTo schema opportunity for tutorial queries', () => {
     const queries = [
       { query: 'how to optimize meta description', impressions: 200, clicks: 5 },

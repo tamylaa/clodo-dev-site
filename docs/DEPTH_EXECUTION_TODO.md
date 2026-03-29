@@ -27,8 +27,9 @@ Purpose: deliver disproportionate value by going deeper on trust, loop closure, 
 - [ ] Add detector-level health panel for partial failures with module names.
 
 ### C. Close remaining Phase 2 and Phase 3 checklist gaps
-- [ ] Add integration coverage for redirect chain insight in pipeline-level tests.
+- [x] Add integration coverage for redirect chain insight in pipeline-level tests.
 - [x] Add trend deterioration detector from ownership rollups (7d vs 28d).
+- [x] Add positive momentum detector from ownership rollups (7d vs 28d).
 - [ ] Update `docs/SEO_CONCEPT_SHEET_63.md` Phase 3 status after trendline + deterioration is live.
 
 ## 31-60 Days (Loop Closure Depth)
@@ -65,9 +66,10 @@ Purpose: deliver disproportionate value by going deeper on trust, loop closure, 
 
 ## Reliability and Ops Gates
 - [ ] Add structured logs for ownership snapshot/rollup writes with tenant + period keys.
-- [ ] Add alerting on rollup generation failures and stale snapshot age.
+- [x] Add alerting on ownership rollup generation/persistence failures.
+- [ ] Add alerting on stale snapshot age.
 - [ ] Validate R2 retention and object naming consistency in production.
-- [ ] Add smoke checks for cockpit rendering when ownership data is absent or malformed.
+- [x] Add integration checks for cockpit rendering when ownership data is absent or malformed.
 
 ## Success Metrics (Must Move)
 - [ ] Time-to-first-decision in cockpit under 60 seconds for active users.

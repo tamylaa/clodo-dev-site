@@ -49,19 +49,21 @@ export function detectEmdRisk(consolidatedData, options = {}) {
   const siteUrl = options.siteUrl || consolidatedData?.siteUrl || '';
   const contentAudit = options.contentAudit;
 
-  if (!siteUrl || !contentAudit?.pages?.length) {return [];}
+  if (!siteUrl || !contentAudit?.pages?.length) { return []; }
 
   // ── 1. Extract domain keywords ────────────────────────────────────
   const domainTokens = _extractDomainTokens(siteUrl);
-  if (domainTokens.length === 0) {return [];}
+  if (domainTokens.length === 0) { return []; }
 
   // ── 2. Scan pages for over-optimization pattern ───────────────────
   const scannedPages = contentAudit.pages.filter(p => p.elements && !p.error);
-  if (scannedPages.length < MIN_PAGES_SCANNED) {return [];}
+  const eligiblePages = scannedPages.filter(_isConfidenceEligible);
+  if (eligiblePages.length < MIN_PAGES_SCANNED) { return []; }
+  const lowConfidenceExcludedCount = Math.max(0, scannedPages.length - eligiblePages.length);
 
   const flaggedPages = [];
 
-  for (const page of scannedPages) {
+  for (const page of eligiblePages) {
     const el = page.elements;
     const titleLower = (el.title || '').toLowerCase();
     const h1Lower = (el.h1s || []).map(h => h.toLowerCase()).join(' ');
@@ -86,13 +88,13 @@ export function detectEmdRisk(consolidatedData, options = {}) {
     }
   }
 
-  if (flaggedPages.length === 0) {return [];}
+  if (flaggedPages.length === 0) { return []; }
 
   // ── 3. Generate insights ──────────────────────────────────────────
   /** @type {import('./insights-engine.mjs').InsightResult[]} */
   const insights = [];
-  const overOptPct = Math.round((flaggedPages.length / scannedPages.length) * 100);
-  const isSiteWide = flaggedPages.length / scannedPages.length >= SITE_WIDE_THRESHOLD_PCT;
+  const overOptPct = Math.round((flaggedPages.length / eligiblePages.length) * 100);
+  const isSiteWide = flaggedPages.length / eligiblePages.length >= SITE_WIDE_THRESHOLD_PCT;
 
   // Site-wide EMD risk insight
   if (isSiteWide) {
@@ -100,11 +102,13 @@ export function detectEmdRisk(consolidatedData, options = {}) {
       type: 'emd-risk',
       severity: overOptPct >= 60 ? 'high' : 'medium',
       title: `${overOptPct}% of pages show EMD over-optimization pattern`,
-      description: `${flaggedPages.length} of ${scannedPages.length} scanned pages repeat domain keywords ("${domainTokens.slice(0, 2).join('", "')}") in the title, H1, AND meta description simultaneously. This saturation pattern can trigger Google's EMD algorithm to devalue your rankings.`,
+      description: `${flaggedPages.length} of ${eligiblePages.length} confidence-eligible pages repeat domain keywords ("${domainTokens.slice(0, 2).join('", "')}") in the title, H1, AND meta description simultaneously. This saturation pattern can trigger Google's EMD algorithm to devalue your rankings.`,
       data: {
         flaggedCount: flaggedPages.length,
-        scannedCount: scannedPages.length,
+        scannedCount: eligiblePages.length,
         overOptPct,
+        lowConfidenceExcludedCount,
+        confidencePolicy: 'high-medium-only',
         domainTokens: domainTokens.slice(0, 3),
         topPages: flaggedPages.slice(0, 5).map(p => ({
           url: p.url,
@@ -188,6 +192,11 @@ function _shortPath(url) {
   } catch {
     return url?.length > 60 ? url.slice(0, 57) + '…' : (url || '');
   }
+}
+
+function _isConfidenceEligible(page) {
+  const confidence = page?.extractionConfidence || page?.elements?.extractionConfidence;
+  return !confidence || confidence === 'high' || confidence === 'medium';
 }
 
 // Export helpers for testing
