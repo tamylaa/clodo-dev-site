@@ -58,6 +58,7 @@ temp/
 *.tmp
 *.bak
 *.backup
+scripts/.proxy-pid
 
 # OS
 .DS_Store

@@ -40,7 +40,7 @@ The visibility-analytics worker uses a **layered access control model** with fou
 
 ### 2.1 The Admin Token
 
-Admin access is controlled by the `ADMIN_TOKEN` environment secret set in the Cloudflare Workers dashboard (or `wrangler.toml` for dev):
+Admin access is controlled by the `ADMIN_TOKEN` environment secret set in the Cloudflare Workers dashboard (or `wrangler.toml` for dev). During token rotation, `ADMIN_TOKEN_ROLLOVER` is also accepted:
 
 ```bash
 # Set the admin token for production
@@ -51,6 +51,10 @@ Every admin request must include:
 ```
 Authorization: Bearer <ADMIN_TOKEN>
 ```
+
+Operational note:
+- Runtime validation uses worker env secrets `ADMIN_TOKEN` and `ADMIN_TOKEN_ROLLOVER`.
+- Some ad-hoc scripts use `ADMIN_API_TOKEN` as a local shell variable name. That is only a script variable alias, not a worker secret key.
 
 ### 2.2 Service Binding Bypass
 

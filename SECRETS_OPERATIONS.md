@@ -244,6 +244,55 @@ This means `INTERNAL_SECRET` or service binding auth is failing.
    ```
    Should return `200` or structured error, not `403`.
 
+### "ADMIN_TOKEN_MISSING" or 403 on `/admin/*` checks
+
+Common causes:
+- Using the wrong local env variable name (`ADMIN_API_TOKEN` instead of `ADMIN_TOKEN`/`ADMIN_TOKEN_ROLLOVER`)
+- Token rotation in progress where rollover is still the active accepted token
+
+Quick check command:
+
+```bash
+npm run check:admin-token
+```
+
+This reads `config/.dev.vars`, probes `/admin/insights`, and prints which token source is currently active without printing secret values.
+
+Use this PowerShell check (safe: does not print token values):
+
+```powershell
+$lines = Get-Content 'config/.dev.vars'
+$admin = (($lines | Where-Object { $_ -match '^ADMIN_TOKEN=' } | Select-Object -First 1) -replace '^ADMIN_TOKEN=', '').Trim()
+$roll = (($lines | Where-Object { $_ -match '^ADMIN_TOKEN_ROLLOVER=' } | Select-Object -First 1) -replace '^ADMIN_TOKEN_ROLLOVER=', '').Trim()
+
+function Test-AdminToken([string]$name, [string]$token) {
+   if (-not $token) { Write-Output ("$name=MISSING"); return }
+   try {
+      $resp = Invoke-WebRequest -UseBasicParsing -Headers @{ Authorization = "Bearer $token" } -Uri 'https://visibility.clodo.dev/admin/insights' -Method GET -TimeoutSec 30
+      Write-Output ("$name=" + [int]$resp.StatusCode)
+   } catch {
+      if ($_.Exception.Response) {
+         Write-Output ("$name=" + [int]$_.Exception.Response.StatusCode)
+      } else {
+         Write-Output ("$name=ERROR")
+      }
+   }
+}
+
+Test-AdminToken 'ADMIN_TOKEN_STATUS' $admin
+Test-AdminToken 'ADMIN_TOKEN_ROLLOVER_STATUS' $roll
+```
+
+Interpretation:
+- `ADMIN_TOKEN_STATUS=200`: primary token is active
+- `ADMIN_TOKEN_STATUS=403` and `ADMIN_TOKEN_ROLLOVER_STATUS=200`: rotation window is active; use rollover token for checks until rotation finalization
+
+If a local script expects `ADMIN_API_TOKEN`, set it from the active value before running:
+
+```powershell
+$env:ADMIN_API_TOKEN = $roll   # or $admin, whichever returned 200
+```
+
 ### "Server misconfiguration: required secrets missing" at startup
 
 1. **Check startup validation in logs**:
