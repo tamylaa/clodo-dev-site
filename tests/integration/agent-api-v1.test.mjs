@@ -404,6 +404,34 @@ describe('Agent API — v1 Auth', () => {
     expect(newKeyStatus.body.ok).toBe(true);
   });
 
+  it('auth key probe endpoint returns current key metadata for valid key', async () => {
+    env.FF_AGENT_KEY_ROTATION_ENDPOINTS = 'true';
+    const now = Math.floor(Date.now() / 1000);
+    const token = 'vk_probe_current_key';
+    const keyHash = await hashApiKey(token);
+
+    attachAgentKeyD1(env, [{
+      id: 'ak_probe_current',
+      user_email: 'probe-user@example.com',
+      key_hash: keyHash,
+      created_at: now - 60,
+      expires_at: now + 3600,
+      last_used_at: null,
+      revoked_at: null,
+      rotated_from: null,
+      metadata: null,
+    }]);
+
+    const probe = await callAPI(env, '/api/v1/auth/keys/current', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+
+    expect(probe.status).toBe(200);
+    expect(probe.body.keyId).toBe('ak_probe_current');
+    expect(probe.body.email).toBe('probe-user@example.com');
+    expect(probe.body.source).toBe('d1');
+  });
+
   it('rotate with expired key returns 401', async () => {
     env.FF_AGENT_KEY_ROTATION_ENDPOINTS = 'true';
     const now = Math.floor(Date.now() / 1000);

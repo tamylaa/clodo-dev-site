@@ -280,6 +280,7 @@ export async function resolveAgentIdentity(request, env) {
  * Sets:
  *   c.set('agentEmail', email)
  *   c.set('authMethod', method)
+ *   c.set('keyResolution', keyResolution | null)
  *
  * @returns {Function} Hono middleware
  */
@@ -316,6 +317,7 @@ export function agentAuthMiddleware() {
 
     c.set('agentEmail', email);
     c.set('authMethod', authMethod);
+    c.set('keyResolution', keyResolution || null);
     await next();
   };
 }

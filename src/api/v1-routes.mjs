@@ -1056,6 +1056,37 @@ v1.patch('/shares/:token/pause', async (c) => {
 
 // ── Agent Key Rotation/Revoke ───────────────────────────────────────────
 
+v1.get('/auth/keys/current', async (c) => {
+  if (!_isEnabled(c.env.FF_AGENT_KEY_ROTATION_ENDPOINTS)) {
+    return apiNotFound('Unknown v1 endpoint', c.req.raw);
+  }
+
+  if (c.get('authMethod') !== 'api_key') {
+    return apiError('Bearer API key required', 401, c.req.raw, { code: 'UNAUTHORIZED' });
+  }
+
+  let currentKey = c.get('keyResolution');
+
+  // Fallback path for callers that bypass middleware context hydration.
+  if (!currentKey?.valid || !currentKey?.keyId) {
+    const token = _extractBearerToken(c.req.raw);
+    if (!token) {
+      return apiError('Bearer API key required', 401, c.req.raw, { code: 'UNAUTHORIZED' });
+    }
+
+    currentKey = await resolveAgentKey(token, c.env);
+    if (!currentKey.valid || !currentKey.keyId) {
+      return apiError('Bearer API key required', 401, c.req.raw, { code: 'UNAUTHORIZED' });
+    }
+  }
+
+  return c.json({
+    keyId: currentKey.keyId,
+    email: c.get('agentEmail') || null,
+    source: currentKey.source || 'd1',
+  }, 200);
+});
+
 v1.post('/auth/keys/rotate', async (c) => {
   if (!_isEnabled(c.env.FF_AGENT_KEY_ROTATION_ENDPOINTS)) {
     return apiNotFound('Unknown v1 endpoint', c.req.raw);
@@ -1065,14 +1096,19 @@ v1.post('/auth/keys/rotate', async (c) => {
     return apiError('Bearer API key required', 401, c.req.raw, { code: 'UNAUTHORIZED' });
   }
 
-  const token = _extractBearerToken(c.req.raw);
-  if (!token) {
-    return apiError('Bearer API key required', 401, c.req.raw, { code: 'UNAUTHORIZED' });
-  }
+  let currentKey = c.get('keyResolution');
 
-  const currentKey = await resolveAgentKey(token, c.env);
-  if (!currentKey.valid || !currentKey.keyId) {
-    return apiError('Bearer API key required', 401, c.req.raw, { code: 'UNAUTHORIZED' });
+  // Fallback path for callers that bypass middleware context hydration.
+  if (!currentKey?.valid || !currentKey?.keyId) {
+    const token = _extractBearerToken(c.req.raw);
+    if (!token) {
+      return apiError('Bearer API key required', 401, c.req.raw, { code: 'UNAUTHORIZED' });
+    }
+
+    currentKey = await resolveAgentKey(token, c.env);
+    if (!currentKey.valid || !currentKey.keyId) {
+      return apiError('Bearer API key required', 401, c.req.raw, { code: 'UNAUTHORIZED' });
+    }
   }
 
   let body = {};

@@ -8,7 +8,9 @@ const authLatency = new Trend('auth_rotation_latency', true);
 const authErrors = new Rate('auth_rotation_errors');
 
 const BASE_URL = __ENV.TARGET_URL || 'https://staging.your-domain.workers.dev';
-const PROBE_PATH = __ENV.AUTH_PROBE_PATH || '/api/v1/cockpit';
+// Use a lightweight authenticated probe by default so rotation SLO reflects
+// auth path performance, not full cockpit data hydration cost.
+const PROBE_PATH = __ENV.AUTH_PROBE_PATH || '/api/v1/auth/keys/current';
 const ROTATE_PATH = __ENV.AUTH_ROTATE_PATH || '/api/v1/auth/keys/rotate';
 
 const INITIAL_API_KEY = __ENV.TEST_API_KEY || '';
