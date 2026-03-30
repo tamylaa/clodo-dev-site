@@ -28,7 +28,7 @@ const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'oauth-han
 
 // ── Helpers: extract structured recs from AI text (mirrors admin-enrichment) ─
 function _extractRecommendations(text) {
-  if (!text) {return [];}
+  if (!text) { return []; }
   const recs = [];
   for (const line of text.split('\n')) {
     const trimmed = line.trim();
@@ -51,7 +51,7 @@ function _extractRecommendations(text) {
 }
 
 function _extractHeadline(text) {
-  if (!text) {return null;}
+  if (!text) { return null; }
   const first = text.split('\n').filter(l => l.trim())[0];
   return first?.replace(/^[#*\-\s]+/, '').replace(/\*+$/, '').trim().slice(0, 200) || null;
 }
@@ -200,7 +200,7 @@ async function handleOAuthInitiate(request, env, tenant) {
       logger.warn('[OAuth] Audit logging failed:', logError.message);
     }
 
-    logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_STARTED, { detail: provider }).catch(() => {}); /* silent: telemetry */
+    logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_STARTED, { detail: provider }).catch(() => { }); /* silent: telemetry */
 
     // If the request is a direct browser navigation (Accept: text/html),
     // return an HTML page that auto-redirects to Google instead of raw JSON.
@@ -251,13 +251,13 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
     const callbackAppUrl = url.origin;
 
     // Check if client prefers JSON (XMLHttpRequest or Accept header)
-    const preferJson = 
+    const preferJson =
       request.headers.get('X-Requested-With') === 'XMLHttpRequest' ||
       request.headers.get('Accept')?.includes('application/json');
 
     if (error) {
       // User denied access or Google returned an error
-      logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_FAILED, { detail: error }).catch(() => {}); /* silent: telemetry */
+      logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_FAILED, { detail: error }).catch(() => { }); /* silent: telemetry */
       try {
         const auditLogger = new OAuthAuditLogger(env, tenant.siteId);
         await auditLogger.log({
@@ -299,7 +299,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
     const result = await oauth.handleCallback({ code, state, appUrl: callbackAppUrl });
 
     if (!result.success) {
-      logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_FAILED, { detail: result.error || 'exchange_failed' }).catch(() => {}); /* silent: telemetry */
+      logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_FAILED, { detail: result.error || 'exchange_failed' }).catch(() => { }); /* silent: telemetry */
       try {
         const auditLogger = new OAuthAuditLogger(env, tenant.siteId);
         await auditLogger.log({
@@ -345,7 +345,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
       // user-scoped tokens cannot be created. Rather than silently showing
       // "success" and then failing at cockpit load, show a clear error.
       logger.error(`[OAuth] Email extraction failed. userId=${result.userId}, provider=${result.provider}`);
-      logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_FAILED, { detail: 'email_extraction_failed' }).catch(() => {}); /* silent: telemetry */
+      logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_FAILED, { detail: 'email_extraction_failed' }).catch(() => { }); /* silent: telemetry */
       const errorResp = formatOAuthErrorResponse(
         { code: 'email_extraction_failed', message: 'Could not retrieve your email from Google. Please try connecting again — ensure you grant email permission when prompted.' },
         { format: preferJson ? 'json' : 'html', status: 400 }
@@ -393,7 +393,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
         // ensures both events are recorded.
         logJourneyEvent(env, email, JOURNEY_EVENTS.SESSION_CREATED, { detail: result.provider || 'gsc' })
           .then(() => logJourneyEvent(env, email, JOURNEY_EVENTS.OAUTH_COMPLETED, { detail: result.provider || 'gsc' }))
-          .catch(() => {}); /* silent: telemetry chain */
+          .catch(() => { }); /* silent: telemetry chain */
         // Emit user.signup event to marketing worker (with share attribution if applicable)
         try {
           const { _emitMarketingEvent } = await import('./affiliate-handler.mjs');
@@ -407,7 +407,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
             provider: result.provider || 'google',
             referrer: request.headers.get('Referer') || '',
             shareAttribution: shareToken || null,
-          }).catch(() => {}); /* silent: marketing event bus */
+          }).catch(() => { }); /* silent: marketing event bus */
 
           // If signup was attributed to a share link, emit share.converted
           if (shareToken) {
@@ -415,14 +415,14 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
               shareToken,
               newUserId: email,
               provider: result.provider || 'google',
-            }).catch(() => {}); /* silent: marketing event bus */
+            }).catch(() => { }); /* silent: marketing event bus */
             // Clear the attribution cookie (one-time attribution)
             shareAttributionClearCookie = clearShareAttributionCookie();
           }
         } catch (_) { /* marketing/share emission is non-critical */ }
       } catch (sessionErr) {
         logger.warn('[OAuth] Session creation failed:', sessionErr.message);
-        logJourneyEvent(env, email, JOURNEY_EVENTS.OAUTH_FAILED, { error: sessionErr.message }).catch(() => {}); /* silent: telemetry */
+        logJourneyEvent(env, email, JOURNEY_EVENTS.OAUTH_FAILED, { error: sessionErr.message }).catch(() => { }); /* silent: telemetry */
       }
 
       // ── Auto-activate free trial for first-time users ──────────────
@@ -469,20 +469,20 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
         // ── Platform-paid first-connect enrichment ────────────────────
         // Use company API keys to generate AI insights + PageSpeed data
         // so the cockpit is fully populated on the user's first visit.
-        // Use subscription data (D1) to determine first connect instead of KV prospect.
-        let isFirstConnect = false;
+        const firstConnectDoneKey = `user:${email}:first-connect-enrichment-done`;
+        const firstConnectTsKey = `user:${email}:first-connect-enrichment-ts`;
+        let shouldRunFirstConnectEnrichment = false;
         try {
-          const sub = await getSubscription(env, email);
-          // First connect = subscription was just auto-created (trial, recent)
-          isFirstConnect = !sub || (sub.plan === 'trial' && sub.trialUsed === false);
+          const doneMarker = await env.KV_ANALYTICS.get(firstConnectDoneKey);
+          shouldRunFirstConnectEnrichment = doneMarker !== '1';
         } catch (e) {
           logger.warn('[OAuth] Non-critical error:', e.message || e);
         }
-        if (isFirstConnect) {
+        if (shouldRunFirstConnectEnrichment) {
           ctx.waitUntil((async () => {
             try {
               const { logPlatformApiUsage, isWithinPlatformBudget } = await import('../database/platform-api-tracker.mjs');
-              if (!env.DB || !(await isWithinPlatformBudget(env.DB, email))) {return;}
+              if (!env.DB || !(await isWithinPlatformBudget(env.DB, email))) { return; }
 
               const userKvPrefix = `user:${email}`;
 
@@ -497,7 +497,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
                   for (const delay of delays) {
                     await new Promise(r => setTimeout(r, delay));
                     cached = await env.KV_ANALYTICS.get(`${userKvPrefix}:latest-consolidated`, 'json');
-                    if (cached?.data) {break;}
+                    if (cached?.data) { break; }
                   }
                   if (cached?.data) {
                     const summary = cached.data.summary || cached.data.gscSummary || {};
@@ -579,6 +579,13 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
               } catch (psiErr) {
                 logger.warn('[OAuth] Platform PageSpeed test failed (non-fatal):', psiErr.message);
               }
+
+              const markerTimestamp = new Date().toISOString();
+              await env.KV_ANALYTICS.put(firstConnectDoneKey, '1', { expirationTtl: TTL.OAUTH_TOKEN });
+              await env.KV_ANALYTICS.put(firstConnectTsKey, markerTimestamp, { expirationTtl: TTL.OAUTH_TOKEN });
+              try {
+                await env.KV_ANALYTICS.delete(`user:${email}:first-connect-enrichment-pending`);
+              } catch { /* non-critical cleanup */ }
             } catch (enrichErr) {
               logger.warn('[OAuth] First-connect enrichment failed (non-fatal):', enrichErr.message);
             }
@@ -589,9 +596,9 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
 
     if (preferJson) {
       const jsonResp = jsonSuccess(response.json);
-      if (cookieHeader) {jsonResp.headers.append('Set-Cookie', cookieHeader);}
-      if (rememberCookieHeader) {jsonResp.headers.append('Set-Cookie', rememberCookieHeader);}
-      if (shareAttributionClearCookie) {jsonResp.headers.append('Set-Cookie', shareAttributionClearCookie);}
+      if (cookieHeader) { jsonResp.headers.append('Set-Cookie', cookieHeader); }
+      if (rememberCookieHeader) { jsonResp.headers.append('Set-Cookie', rememberCookieHeader); }
+      if (shareAttributionClearCookie) { jsonResp.headers.append('Set-Cookie', shareAttributionClearCookie); }
       return jsonResp;
     }
 
@@ -599,9 +606,9 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
       status: response.status,
       headers: { 'Content-Type': 'text/html; charset=utf-8' }
     });
-    if (cookieHeader) {htmlResp.headers.append('Set-Cookie', cookieHeader);}
-    if (rememberCookieHeader) {htmlResp.headers.append('Set-Cookie', rememberCookieHeader);}
-    if (shareAttributionClearCookie) {htmlResp.headers.append('Set-Cookie', shareAttributionClearCookie);}
+    if (cookieHeader) { htmlResp.headers.append('Set-Cookie', cookieHeader); }
+    if (rememberCookieHeader) { htmlResp.headers.append('Set-Cookie', rememberCookieHeader); }
+    if (shareAttributionClearCookie) { htmlResp.headers.append('Set-Cookie', shareAttributionClearCookie); }
     return htmlResp;
   } catch (error) {
     logger.error('[OAuth] Callback error:', error.message);
@@ -614,7 +621,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
       });
     } catch (e) { logger.warn('[OAuth] Non-critical error:', e.message || e); }
 
-    const preferJson = 
+    const preferJson =
       request.headers.get('X-Requested-With') === 'XMLHttpRequest' ||
       request.headers.get('Accept')?.includes('application/json');
 
@@ -701,11 +708,11 @@ async function handleOAuthDisconnect(request, env, tenant) {
       });
     } catch (e) { logger.warn('[OAuth] Non-critical error:', e.message || e); }
 
-    logJourneyEvent(env, sessionUser?.email || 'anonymous', JOURNEY_EVENTS.DISCONNECT, { detail: provider }).catch(() => {}); /* silent: telemetry */
+    logJourneyEvent(env, sessionUser?.email || 'anonymous', JOURNEY_EVENTS.DISCONNECT, { detail: provider }).catch(() => { }); /* silent: telemetry */
 
     const resp = jsonSuccess({ success: true, ...result });
     // Clear both session AND remember cookie on full disconnect
-    if (clearCookieHeader) {resp.headers.append('Set-Cookie', clearCookieHeader);}
+    if (clearCookieHeader) { resp.headers.append('Set-Cookie', clearCookieHeader); }
     resp.headers.append('Set-Cookie', clearRememberCookie());
     return resp;
   } catch (error) {
@@ -995,7 +1002,7 @@ async function handleApiKeyConnect(request, env, tenant) {
     let userSettings = {};
     try {
       const raw = await env.KV_ANALYTICS.get(settingsKey, 'json');
-      if (raw) {userSettings = raw;}
+      if (raw) { userSettings = raw; }
     } catch { /* fresh settings */ }
 
     // Merge new credentials
@@ -1019,7 +1026,7 @@ async function handleApiKeyConnect(request, env, tenant) {
     } catch { /* non-critical */ }
 
     const responseHeaders = { 'Content-Type': 'application/json' };
-    if (cookieHeader) {responseHeaders['Set-Cookie'] = cookieHeader;}
+    if (cookieHeader) { responseHeaders['Set-Cookie'] = cookieHeader; }
 
     return new Response(JSON.stringify({
       success: true,

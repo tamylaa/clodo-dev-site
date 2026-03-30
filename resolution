@@ -1,0 +1,112 @@
+I’m starting a code-path audit for all B1-B8 areas and will first map the exact route/handler files for onboarding, empty states, mobile UI, AI chat, and audit endpoint so every finding is tied to concrete line references.
+
+I’ve mapped the core files and confirmed where onboarding and audit logic live. Next I’ll read the route handlers and cockpit rendering paths to build the B1 flow timeline and then move into empty-state/mobile/AI/error/navigation audits with line-level evidence.
+
+I’ve captured the onboarding and audit endpoint logic; next I’m sweeping the requested empty-state phrases and mapping which of them actually appear in first-login paths so we can compute day-1 emptiness accurately.
+
+I’ve confirmed the mobile nav CSS and identified potentially small touch targets and scroll containers. I’ll now inspect AI chat runtime logic and credit handling, then I’ll validate onboarding timing and the public audit endpoint behavior with live requests.
+
+Compacted conversation
+
+I’ve now mapped AI credit/no-data handling in both the AI view renderer and client module. Next I’ll pull exact line-number evidence for each candidate issue and check existing tests around /audit input handling so the final report is concrete.
+
+I found strong coverage for share, billing, and affiliate routes; they’re not obvious dead stubs, but there may still be UX dead ends around navigation intent. I’ll now extract high-signal tests and exact error-copy lines (especially /audit and onboarding failures) to finalize severity judgments.
+
+Compacted conversation
+
+I’m consolidating final evidence for navigation and friction severity now, including precise references for the cockpit links and where settings access is less discoverable. I’ll produce the complete B1-B8 issue report next in one pass.
+
+I’ve validated the remaining route and mobile navigation evidence and now have enough to finalize the Lens B audit in the exact issue-by-issue format you asked for, with severity and concrete file references. I’m drafting that final report next.
+
+Lens B investigation is complete, investigation-only, with no code changes made.
+
+B1 - Setup-time realism
+Severity: High
+Evidence: The onboarding promise says 30-second setup in auth-gate-page.mjs:399, but first-load copy says 10-15 seconds in loading-page.mjs:166, OAuth success auto-continues after 2 seconds in oauth-integration.mjs:392, and loading can poll up to 20 times every 3 seconds in loading-page.mjs:284, loading-page.mjs:320, loading-page.mjs:340.
+UX impact: The promise and actual worst-case experience diverge, increasing early trust drop-off.
+Fix direction: Reword promise to realistic median plus explicit worst-case branch, or reduce timeout/poll path.
+Effort: Medium
+
+B2 - Day-1 empty states and percentage
+Severity: High
+Evidence: Section gating intentionally yields render/empty/locked states through factory.mjs:265, factory.mjs:266, factory.mjs:272, with many enrichment/premium sections mapped in factory.mjs:295, factory.mjs:302, factory.mjs:315, factory.mjs:316. Test expectations confirm GSC-connected-no-enrichment empties in contracts-integration.test.mjs:636 and contracts-integration.test.mjs:657.
+Runtime check result: total 34 visible sections, render 17, empty 13, locked 4, non-render 17, non-render percentage 50.0%.
+UX impact: About half of visible surface is non-render on day 1, which feels like a sparse product even when setup succeeded.
+Fix direction: Collapse or defer empty cards on first session into fewer guided blocks.
+Effort: Medium
+
+B3 - Mobile UX gaps
+Severity: Medium
+Evidence: Mobile bottom nav is present in cockpit-html-refactored.mjs:125, top tab nav is hidden on mobile in cockpit-styles-advanced.mjs:1180, and tab labels are reduced to 0.65rem in cockpit-styles-advanced.mjs:1188. Large data surfaces are removed on mobile, including full list and expand controls in cockpit-styles-components.mjs:242 and opportunity map chart in cockpit-styles-components.mjs:254.
+UX impact: Mobile is usable but materially less informative, with tiny labels and hidden analytical depth.
+Fix direction: Keep at least one compact but equivalent insight view for currently hidden desktop-only blocks.
+Effort: Medium
+
+B4 - AI behavior with no data or no credits
+Severity: Medium
+Evidence: Strong no-access messaging exists in ai-view.mjs:357, ai-view.mjs:361, ai-view.mjs:373, and billing nudges are implemented in ai.mjs:17.
+Gap 1: Send button is disabled for no-access users in ai-view.mjs:572, but suggestion chips remain clickable in ai-view.mjs:575, and they directly call chat in ai.mjs:289.
+Gap 2: No-data fallback can still claim analysis quality in ai.mjs:140.
+UX impact: Mixed affordance and occasional overconfident phrasing when underlying data is sparse.
+Fix direction: Disable suggestion chips under no-access and tighten no-data narrative wording.
+Effort: Low to Medium
+
+B5 - Worst user-visible errors outside v1 routes
+Severity: High overall
+Top 5:
+
+API path returns HTML errors, not JSON. Success path is JSON in free-audit.mjs:626 but error path is always HTML in free-audit.mjs:638.
+
+Malformed URL can fall into fetch-failed 502 instead of validation for some inputs. Validation blocks exist in free-audit.mjs:181 but fetch failure emits generic 502 branch in free-audit.mjs:230.
+
+Loading failure copy is generic and redirect-heavy in loading-page.mjs:269.
+
+AI surfaces raw transport status in user toasts via HTTP throw in ai.mjs:343 and catch toast in ai.mjs:359.
+
+OAuth configuration failures are user-visible but non-actionable for end users in oauth-integration.mjs:421.
+UX impact: Error language quality is uneven, with technical leakage in key paths.
+Fix direction: Normalize structured, user-actionable error surfaces by channel (UI vs API).
+Effort: Medium
+
+B6 - Navigation dead ends
+Severity: Low for hard dead ends, Medium for discoverability
+Evidence of implemented routes: settings and billing routes in index-notification.mjs:388 and index-notification.mjs:466, shares and share recipient routes in index-notification.mjs:488 and index-notification.mjs:509, affiliate pages in index-notification.mjs:871 and index-notification.mjs:875.
+Discoverability gap: Cockpit overflow includes shares/refer/billing but not settings in header.mjs:31, while mobile footer focuses on view tabs and auth action in cockpit-html-refactored.mjs:125.
+UX impact: Not dead routes, but path-to-settings is less obvious from cockpit, especially on mobile.
+Fix direction: Add explicit settings entry in cockpit overflow and mobile nav affordance.
+Effort: Low
+
+B7 - 24-72h GSC lag messaging
+Severity: Low risk, Good coverage
+Evidence: Explicit normal-lag copy appears in cockpit-html-refactored.mjs:159, and anomaly warning for lag greater than 3 days appears in cockpit-html-refactored.mjs:156.
+UX impact: This part is strong and expectation-setting is clear.
+Fix direction: Keep as-is, maybe move this hint higher during first week.
+Effort: Low
+
+B8 - Public audit endpoint behavior and abuse profile
+Severity: Medium
+Evidence: Rate limit constants are 10 per IP per hour in audit-constants.mjs:15 and audit-constants.mjs:18, applied in free-audit.mjs:92. SSRF protection exists in free-audit.mjs:189, and fetch timeout is 10 seconds in free-audit.mjs:223.
+Runtime check result:
+
+empty-url -> 400, text/html
+invalid-url sample ht!tp://bad -> 502, text/html
+private-ip -> 400, text/html
+rate-limit simulated -> 429, text/html
+Also, KV errors fail open in free-audit.mjs:104.
+UX impact: Security baseline is solid, but API ergonomics are inconsistent and malformed input handling has edge-case leakage.
+Fix direction: Return JSON errors for /api paths and harden malformed URL normalization path.
+Effort: Medium
+UX verdict
+Not fully Product Hunt ready yet for first-run confidence. The two blockers are setup-time expectation mismatch and high day-1 non-render surface. Most other issues are moderate and fixable quickly.
+
+What is already good
+
+Core route coverage is broad with no major true dead-end paths in primary flows.
+GSC lag messaging is explicit and correctly normalizes delay expectations.
+AI no-credit and no-plan states have clear upsell fallback behavior.
+Public audit includes protocol checks, private-network blocking, timeout, and IP rate limiting.
+Natural next steps:
+
+If you want, I can turn this into a ranked launch-readiness checklist with stop-ship vs post-launch tags.
+If you want, I can start Lens C as a fix plan only, mapped to effort and expected impact, still without editing code.
+

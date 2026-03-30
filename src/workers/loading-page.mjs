@@ -266,10 +266,7 @@ export function serveLoadingPage(workerUrl, siteDomain, siteUrl, opts = {}) {
       <strong>Future visits load instantly.</strong> Data is cached and refreshed automatically.
     </div>
 
-    <div class="error-msg" id="error">
-      Taking longer than expected. <a href="${workerUrl}/my?refresh=1">Try loading anyway</a>
-      or <a href="${workerUrl}/my">go back</a>.
-    </div>
+    <div class="error-msg" id="error">Something went wrong — try reconnecting your account. <a href="${workerUrl}/api/oauth/google/initiate?provider=gsc&returnUrl=${encodeURIComponent('/my')}">Reconnect account</a>.</div>
   </div>
 
   <script>

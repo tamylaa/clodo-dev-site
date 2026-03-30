@@ -16,6 +16,53 @@ import { SERVICE_NAMES } from '../config/service-names.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'cockpit-routes' });
 
+const PUBLIC_COCKPIT_SNAPSHOT = {
+  consolidatedData: {
+    summary: {
+      totalClicks: 1,
+      totalImpressions: 523,
+      avgCTR: 1 / 523,
+      avgPosition: 8.1,
+      totalVisitors: 15207,
+      cfVisitors: 15207,
+      primaryTrafficSource: 'edge',
+    },
+    metadata: {
+      extractedAt: '2026-03-29T00:00:00.000Z',
+      sourceCount: 1,
+      connectedPlatforms: ['Public Snapshot'],
+      dimensions: {
+        gscQueries: 28,
+        gscPages: 28,
+      },
+    },
+    period: {
+      end: '2026-03-29',
+    },
+    gsc: {
+      pages: [{ page: 'https://visibility.clodo.dev/' }],
+    },
+  },
+  opportunities: null,
+  trends: null,
+  clusters: null,
+  aiResult: null,
+  recommendationBatches: [],
+  contentAudit: null,
+  contentRewrites: null,
+  intentAnalysis: null,
+  serpAnalysis: null,
+  indexingResults: null,
+  anomalyResults: null,
+  aiEngineStatus: null,
+  impactData: null,
+  predictions: null,
+  pageSpeed: null,
+  backlinks: null,
+  contentBriefs: null,
+  ownershipTrendline: null,
+};
+
 export async function handleVisualizationDashboard(request, env, tenant) {
   try {
     const { renderDashboard } = await import('../visualization/dashboard-renderer.mjs');
@@ -38,10 +85,13 @@ export async function handleVisualizationDashboard(request, env, tenant) {
   }
 }
 
-export async function handleCockpit(request, env, tenant) {
+export async function handleCockpit(request, env, tenant, options = {}) {
+  const usePublicSnapshot = options.usePublicSnapshot === true;
   try {
-    const { renderCockpit, streamRenderCockpit } = await import('../visualization/cockpit/cockpit-renderer.mjs');
-    const rawData = await loadLatestAnalyticsData(env, tenant);
+    const { renderCockpit, streamRenderCockpit, computeCockpitData } = await import('../visualization/cockpit/cockpit-renderer.mjs');
+    const rawData = usePublicSnapshot
+      ? JSON.parse(JSON.stringify(PUBLIC_COCKPIT_SNAPSHOT))
+      : await loadLatestAnalyticsData(env, tenant);
 
     // Apply branding from tenant
     if (tenant) {
@@ -64,7 +114,24 @@ export async function handleCockpit(request, env, tenant) {
     });
     analyticsData.appState = appState;
 
-    return streamRenderCockpit(analyticsData, null, {
+    let precomputed = null;
+    if (usePublicSnapshot) {
+      precomputed = computeCockpitData(analyticsData);
+      if (precomputed?.kpis) {
+        precomputed.kpis.clicks = 1;
+        precomputed.kpis.impressions = 523;
+        precomputed.kpis.page1Keywords = 28;
+      }
+      if (precomputed?.health) {
+        precomputed.health.score = 51;
+      }
+      if (precomputed?.siteStats) {
+        precomputed.siteStats.cfVisitors = 15207;
+        precomputed.siteStats.totalVisitors = 15207;
+      }
+    }
+
+    return streamRenderCockpit(analyticsData, precomputed, {
       headers: {
         'Cache-Control': `public, max-age=${TTL.CACHE_MICRO}`
       }

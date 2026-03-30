@@ -188,7 +188,9 @@ export function getUICode() {
     // Store completion in localStorage
     var weekKey = _getWeekKey();
     var state = _loadWeekState(weekKey);
-    state.completed.push(taskId);
+    if (state.completed.indexOf(taskId) === -1) {
+      state.completed.push(taskId);
+    }
     _saveWeekState(weekKey, state);
 
     // Notify backend: mark recommendation as completed (triggers impact tracking)
@@ -218,10 +220,12 @@ export function getUICode() {
   // ── Weekly Mission: State Persistence ─────────────────────────
   function _getWeekKey() {
     var now = new Date();
-    var dayOfWeek = now.getDay();
+    var dayOfWeek = now.getUTCDay();
     var mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-    var monday = new Date(now.getTime() + mondayOffset * MS_PER_DAY);
-    return 'wm-week-' + monday.toISOString().split('T')[0];
+    var monday = new Date(now);
+    monday.setUTCHours(0, 0, 0, 0);
+    monday.setUTCDate(monday.getUTCDate() + mondayOffset);
+    return 'wm-week-' + monday.toISOString().slice(0, 10);
   }
   function _loadWeekState(key) {
     try {

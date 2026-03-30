@@ -1,0 +1,55 @@
+import { describe, it, expect } from 'vitest';
+
+import { computeCockpitData } from '../../src/visualization/cockpit/cockpit-renderer.mjs';
+import { buildHeader } from '../../src/visualization/cockpit/components/header.mjs';
+
+describe('cockpit meta and header active property', () => {
+    it('computeCockpitData exposes activePropertyDomain in meta', () => {
+        const computed = computeCockpitData({
+            consolidatedData: {
+                summary: { totalClicks: 10, totalImpressions: 100 },
+                metadata: { extractedAt: '2026-03-30T00:00:00.000Z', dimensions: {} },
+                gsc: { pages: [{ page: 'https://example.com/' }] },
+            },
+            tenantInfo: {
+                domain: 'example.com',
+                displayName: 'example.com',
+                selectedPropertyDomain: 'blog.example.com',
+            },
+            branding: { productName: 'Visibility Engine' },
+            recommendationBatches: [],
+        });
+
+        expect(computed.meta.activePropertyDomain).toBe('blog.example.com');
+    });
+
+    it('buildHeader renders active property badge when present', () => {
+        const html = buildHeader(
+            {
+                productName: 'Visibility Engine',
+                siteUrl: 'https://example.com',
+                siteDomain: 'example.com',
+                activePropertyDomain: 'blog.example.com',
+            },
+            { available: true, connectionMethod: 'http' },
+            { isAuthenticated: true, logoutUrl: '/my/logout' }
+        );
+
+        expect(html).toContain('title="Active property"');
+        expect(html).toContain('blog.example.com');
+    });
+
+    it('buildHeader omits active property badge when absent', () => {
+        const html = buildHeader(
+            {
+                productName: 'Visibility Engine',
+                siteUrl: 'https://example.com',
+                siteDomain: 'example.com',
+            },
+            { available: false },
+            { isAuthenticated: true, logoutUrl: '/my/logout' }
+        );
+
+        expect(html).not.toContain('title="Active property"');
+    });
+});

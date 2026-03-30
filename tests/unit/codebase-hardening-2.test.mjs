@@ -127,7 +127,7 @@ describe('Error information disclosure — no stack/message leaks', () => {
   it('health-routes.mjs does not leak error.message', () => {
     const code = fs.readFileSync('src/workers/health-routes.mjs', 'utf-8');
     // The JSON response body should use generic message, not error.message
-    const responseBlock = code.match(/JSON\.stringify\(\{[\s\S]{0,300}unhealthy[\s\S]{0,300}\}\)/); 
+    const responseBlock = code.match(/JSON\.stringify\(\{[\s\S]{0,300}unhealthy[\s\S]{0,300}\}\)/);
     expect(responseBlock).toBeTruthy();
     expect(responseBlock[0]).toContain("error: 'Health check failed'");
     expect(responseBlock[0]).not.toContain('error: error.message');
@@ -153,6 +153,21 @@ describe('OAuth integration — returnUrl validation', () => {
   it('protects against </script> breakout in JSON.stringify', () => {
     const code = fs.readFileSync('src/oauth/oauth-integration.mjs', 'utf-8');
     expect(code).toContain(".replace(/<\\//g, '<\\\\/')");
+  });
+});
+
+describe('OAuth first-connect enrichment marker flow', () => {
+  it('uses done marker key for idempotent enrichment gate', () => {
+    const code = fs.readFileSync('src/workers/oauth-handler.mjs', 'utf-8');
+    expect(code).toContain('first-connect-enrichment-done');
+    expect(code).toContain("shouldRunFirstConnectEnrichment = doneMarker !== '1'");
+  });
+
+  it('writes completion markers and clears pending marker after enrichment', () => {
+    const code = fs.readFileSync('src/workers/oauth-handler.mjs', 'utf-8');
+    expect(code).toContain('first-connect-enrichment-ts');
+    expect(code).toContain('first-connect-enrichment-pending');
+    expect(code).toContain('KV_ANALYTICS.delete');
   });
 });
 

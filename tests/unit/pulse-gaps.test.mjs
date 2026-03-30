@@ -308,6 +308,20 @@ describe('Gap 7: Server-side weekly mission state hydration', () => {
     const code = getUICode()
     expect(code).toContain("newIndex + ' of ' + total + ' this week'")
   })
+
+  it('uses UTC-based week key logic to match server-side buckets', () => {
+    const code = getUICode()
+    expect(code).toContain('getUTCDay()')
+    expect(code).toContain('setUTCHours(0, 0, 0, 0)')
+    expect(code).toContain('setUTCDate(monday.getUTCDate() + mondayOffset)')
+    expect(code).toContain("toISOString().slice(0, 10)")
+  })
+
+  it('deduplicates weekly mission completion ids before saving', () => {
+    const code = getUICode()
+    expect(code).toContain('state.completed.indexOf(taskId) === -1')
+    expect(code).toContain('state.completed.push(taskId)')
+  })
 })
 
 // ═══════════════════════════════════════════════════════════════

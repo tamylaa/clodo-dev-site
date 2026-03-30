@@ -260,9 +260,10 @@ export function getNavigationCode() {
     const navButtons = document.querySelectorAll('.nav-tab');
     navButtons.forEach(function(button) {
       button.addEventListener('click', function(e) {
-        e.preventDefault();
         const view = this.getAttribute('data-view');
-        if (window.switchView && view) {
+        if (!view) { return; }
+        e.preventDefault();
+        if (window.switchView) {
           window.switchView(view);
         }
       });

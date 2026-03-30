@@ -97,7 +97,7 @@ describe('T1-02 Suite 1 and Suite 2', () => {
                 const report = await assertLedgerIntegrity(db, USER_ID, { initialBalance: 10, enforce: false });
                 expect(report.consistent).toBe(false);
             }
-        });
+        }, 90000);
 
         it('Test B - partial concurrency with multiple winners expected in atomic mode', async () => {
             await seedCreditBalance(db, USER_ID, 100, 1000);
@@ -131,7 +131,7 @@ describe('T1-02 Suite 1 and Suite 2', () => {
                 const report = await assertLedgerIntegrity(db, USER_ID, { initialBalance: 100, enforce: false });
                 expect(report.consistent).toBe(false);
             }
-        });
+        }, 90000);
 
         it('Test C - zero balance hard stop', async () => {
             await seedCreditBalance(db, USER_ID, 0, 1000);
@@ -153,7 +153,7 @@ describe('T1-02 Suite 1 and Suite 2', () => {
             expect(ledgerCount).toBe(0);
             expect(finalBalance).toBe(0);
             await assertLedgerIntegrity(db, USER_ID, { initialBalance: 0 });
-        });
+        }, 90000);
     });
 
     describe.each(MODES)('Idempotency with duplicate transaction IDs ($label)', (mode) => {

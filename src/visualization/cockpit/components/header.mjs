@@ -11,6 +11,10 @@ export function buildHeader(meta, aiEngineStatus, authContext) {
     ? `<a href="${esc(authContext.logoutUrl || '/my/logout')}" class="icon-btn mysite-btn" title="Log out" aria-label="Log Out" style="background:linear-gradient(135deg,var(--accent),#8b5cf6);color:#fff;border-color:transparent;"><span class="btn-icon">↪</span><span class="btn-label">Log Out</span></a>`
     : `<a href="/my" class="icon-btn mysite-btn" title="Connect your Google Search Console" aria-label="Sign Up" style="background:linear-gradient(135deg,var(--accent),#8b5cf6);color:#fff;border-color:transparent;"><span class="btn-icon">⊕</span><span class="btn-label">Sign Up</span></a>`;
 
+  const activePropertyBadge = meta?.activePropertyDomain
+    ? `<span class="site-badge" title="Active property">${esc(meta.activePropertyDomain)}</span>`
+    : '';
+
   // In shared view, hide owner-only action buttons (scan, refresh, export, manage shares, refer, billing)
   const isShared = authContext?.isSharedView;
   const ownerButtons = isShared ? '' : `
@@ -53,10 +57,10 @@ export function buildHeader(meta, aiEngineStatus, authContext) {
     </button>
   </nav>
   <div class="topbar-right">
-    ${
-      aiEngineStatus?.available
-        ? '<span class="ai-status-dot ai-online" title="AI Engine connected via ' + esc(aiEngineStatus.connectionMethod || 'http') + '" role="status">⬡ AI</span>'
-        : '<span class="ai-status-dot ai-offline" title="AI Engine offline" role="status">⬡ AI</span>'
+    ${activePropertyBadge}
+    ${aiEngineStatus?.available
+      ? '<span class="ai-status-dot ai-online" title="AI Engine connected via ' + esc(aiEngineStatus.connectionMethod || 'http') + '" role="status">⬡ AI</span>'
+      : '<span class="ai-status-dot ai-offline" title="AI Engine offline" role="status">⬡ AI</span>'
     }
     ${ownerButtons}
     <button class="icon-btn" onclick="toggleCockpitTheme()" title="Toggle appearance" aria-label="Toggle appearance"><span class="btn-icon">◐</span><span class="btn-label">Theme</span></button>

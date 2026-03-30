@@ -51,7 +51,7 @@ export async function handleCockpitDataAPI(request, env, tenant) {
   try {
     // ── 2. Resolve OAuth + site ────────────────────────────────────
     const { OAuthIntegration } = await import('../oauth/oauth-integration.mjs');
-    const userTenant = Object.assign(Object.create(tenant), { siteId: userSiteId(sessionUser.email) });
+    const userTenant = tenant.withSiteId(userSiteId(sessionUser.email));
     const oauth = new OAuthIntegration(env, userTenant);
     const accessToken = await oauth.getAccessToken('gsc');
 
@@ -62,7 +62,19 @@ export async function handleCockpitDataAPI(request, env, tenant) {
       });
     }
 
-    const siteUrl = queryParams.site || await _resolveDefaultSite(accessToken);
+    const userKvPrefix = `user:${sessionUser.email}`;
+    const selectedSiteKey = `${userKvPrefix}:selected-site`;
+    const requestedSite = queryParams.site || null;
+    let persistedSelectedSite = null;
+    if (!requestedSite) {
+      try {
+        persistedSelectedSite = await env.KV_ANALYTICS.get(selectedSiteKey);
+      } catch (e) {
+        logger.warn('cockpit_data_api_selected_site_read_failed', { message: e?.message || 'unknown error' });
+      }
+    }
+
+    const siteUrl = await _resolveDefaultSite(accessToken, requestedSite || persistedSelectedSite);
     if (!siteUrl) {
       return new Response(JSON.stringify({ error: 'No verified GSC sites found' }), {
         status: 404,
@@ -70,11 +82,19 @@ export async function handleCockpitDataAPI(request, env, tenant) {
       });
     }
 
+    if (siteUrl !== persistedSelectedSite) {
+      try {
+        await env.KV_ANALYTICS.put(selectedSiteKey, siteUrl, { expirationTtl: TTL.OAUTH_TOKEN });
+      } catch (e) {
+        logger.warn('cockpit_data_api_selected_site_write_failed', { message: e?.message || 'unknown error' });
+      }
+    }
+
     // ── 3. Check cache ─────────────────────────────────────────────
     const days = queryParams.days;
     const forceRefresh = queryParams.refresh;
-    const userKvPrefix = `user:${sessionUser.email}`;
     let consolidatedData = null;
+    let servedFromCache = false;
 
     // Rate-limit force-refresh to prevent GSC API quota exhaustion
     if (forceRefresh) {
@@ -94,6 +114,7 @@ export async function handleCockpitDataAPI(request, env, tenant) {
           const ageMs = Date.now() - cached.cachedAt;
           if (ageMs < TTL_MS.FOUR_HOURS) {
             consolidatedData = cached.data;
+            servedFromCache = true;
           }
         }
       } catch (e) {
@@ -135,7 +156,7 @@ export async function handleCockpitDataAPI(request, env, tenant) {
         siteDomain,
         siteUrl,
         timestamp: new Date().toISOString(),
-        cached: Boolean(consolidatedData),
+        cached: servedFromCache,
       }
     }), {
       headers: {
@@ -154,7 +175,7 @@ export async function handleCockpitDataAPI(request, env, tenant) {
 }
 
 /** Resolve the user's default (or only) GSC site. */
-async function _resolveDefaultSite(accessToken) {
+async function _resolveDefaultSite(accessToken, preferredSiteUrl = null) {
   try {
     const resp = await fetch(GSC_API.BASE_URL, {
       headers: { 'Authorization': `Bearer ${accessToken}` }
@@ -162,6 +183,9 @@ async function _resolveDefaultSite(accessToken) {
     if (!resp.ok) { return null; }
     const data = await resp.json();
     const sites = (data.siteEntry || []).filter(s => s.permissionLevel !== 'siteUnverifiedUser');
+    if (preferredSiteUrl && sites.some(s => s.siteUrl === preferredSiteUrl)) {
+      return preferredSiteUrl;
+    }
     return sites.length === 1 ? sites[0].siteUrl : null;
   } catch (e) {
     logger.warn('cockpit_data_api_gsc_site_resolution_failed', { message: e?.message || 'unknown error' });

@@ -34,8 +34,8 @@ function makeKV(store = new Map()) {
       if (v === undefined) return null;
       return type === 'json' ? JSON.parse(v) : v;
     }),
-    put: vi.fn(async () => {}),
-    delete: vi.fn(async () => {}),
+    put: vi.fn(async () => { }),
+    delete: vi.fn(async () => { }),
   };
 }
 
@@ -95,6 +95,14 @@ describe('serveSitePickerPage', () => {
     const html = await resp.text();
     expect(html).toContain('siteOwner');
     expect(html).toContain('siteFullUser');
+  });
+
+  it('marks selected site when selectedSiteUrl is provided', async () => {
+    const resp = serveSitePickerPage(makeRequest(), {}, sites, undefined, 'https://example.com/');
+    const html = await resp.text();
+    expect(html).toContain('site-card-selected');
+    expect(html).toContain('site-active-pill');
+    expect(html).toContain('Current');
   });
 
   it('uses custom brand productName in title', async () => {
@@ -171,7 +179,7 @@ describe('handleEnterpriseInquiry', () => {
     const existing = [{ id: 'old', name: 'Old', email: 'old@test.com' }];
     // The handler calls .get(key, 'json') — our mock needs to return parsed JSON
     kv.get.mockResolvedValueOnce(existing);
-    
+
     const req = makeRequest('/my/enterprise', {
       method: 'POST',
       body: JSON.stringify({ name: 'New', email: 'new@test.com', phone: '999' }),

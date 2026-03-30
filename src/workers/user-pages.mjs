@@ -15,15 +15,16 @@ const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'user-page
 
 // ─── Site Picker ─────────────────────────────────────────────────────────────
 
-export function serveSitePickerPage(request, env, sites, brand = PLATFORM_DEFAULTS) {
+export function serveSitePickerPage(request, env, sites, brand = PLATFORM_DEFAULTS, selectedSiteUrl = '') {
   const workerUrl = new URL(request.url).origin;
   const siteCards = sites.map(s => {
     const domain = s.siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
     const icon = s.siteUrl.startsWith('sc-domain:') ? '🌐' : '🔗';
-    return `<a href="${workerUrl}/my?site=${encodeURIComponent(s.siteUrl)}" class="site-card">
+    const isSelected = selectedSiteUrl && s.siteUrl === selectedSiteUrl;
+    return `<a href="${workerUrl}/my?site=${encodeURIComponent(s.siteUrl)}" class="site-card${isSelected ? ' site-card-selected' : ''}">
       <span class="site-icon">${icon}</span>
       <div>
-        <div class="site-domain">${escapeHtml(domain)}</div>
+        <div class="site-domain">${escapeHtml(domain)}${isSelected ? ' <span class="site-active-pill">Current</span>' : ''}</div>
         <div class="site-type">${escapeHtml(s.permissionLevel)}</div>
       </div>
     </a>`;
@@ -43,8 +44,10 @@ export function serveSitePickerPage(request, env, sites, brand = PLATFORM_DEFAUL
     p { color:#94a3b8; margin-bottom:1.5rem; text-align:center; font-size:0.95rem; }
     .site-card { display:flex; align-items:center; gap:1rem; padding:1rem 1.25rem; background:#334155; border-radius:10px; margin-bottom:0.75rem; text-decoration:none; color:#e2e8f0; transition:all 0.2s; border:1px solid transparent; }
     .site-card:hover { background:#475569; border-color:#3b82f6; transform:translateX(4px); }
+    .site-card-selected { border-color:#22c55e; box-shadow:0 0 0 1px rgba(34,197,94,0.35) inset; }
     .site-icon { font-size:1.5rem; }
     .site-domain { font-weight:600; font-size:1rem; }
+    .site-active-pill { display:inline-block; margin-left:0.5rem; padding:0.1rem 0.45rem; border-radius:999px; font-size:0.68rem; background:rgba(34,197,94,0.2); color:#86efac; vertical-align:middle; }
     .site-type { font-size:0.8rem; color:#94a3b8; margin-top:2px; text-transform:capitalize; }
   </style>
 </head>

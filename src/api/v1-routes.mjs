@@ -1227,7 +1227,11 @@ v1.get('/automation/policy', async (c) => {
     const policy = await getAutomationPolicy(c.env, { siteId, createIfMissing: true });
     return apiOk(policy, { request: c.req.raw });
   } catch (err) {
-    return apiError(`Failed to load policy: ${err.message}`, 500, c.req.raw);
+    logger.error('automation_policy_load_failed', {
+      siteId,
+      message: err?.message || 'unknown error',
+    });
+    return apiError('Failed to load automation policy', 500, c.req.raw);
   }
 });
 
@@ -1301,7 +1305,13 @@ v1.get('/automation/policy/decisions', async (c) => {
       request: c.req.raw,
     });
   } catch (err) {
-    return apiError(`Failed to list policy decisions: ${err.message}`, 500, c.req.raw);
+    logger.error('automation_policy_decisions_list_failed', {
+      siteId,
+      page,
+      limit,
+      message: err?.message || 'unknown error',
+    });
+    return apiError('Failed to list automation policy decisions', 500, c.req.raw);
   }
 });
 
@@ -1366,7 +1376,11 @@ v1.post('/automation/policy/unpause', async (c) => {
     });
     return apiOk(updated, { request: c.req.raw });
   } catch (err) {
-    return apiError(`Failed to clear automation pause: ${err.message}`, 500, c.req.raw);
+    logger.error('automation_policy_unpause_failed', {
+      siteId,
+      message: err?.message || 'unknown error',
+    });
+    return apiError('Failed to clear automation pause', 500, c.req.raw);
   }
 });
 

@@ -129,7 +129,7 @@ app.use('*', async (c, next) => {
   c.res.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   c.res.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   c.res.headers.set('X-XSS-Protection', '0'); // CSP is preferred; disable deprecated XSS filter
-  c.res.headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+  c.res.headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://static.cloudflareinsights.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
   // CORS: echo allowed origins, reject unknown
   // Use APP_URL (actual browser-facing URL), not SITE_URL (which is a GSC identifier like sc-domain:...)
   const origin = c.req.header('Origin');
@@ -267,7 +267,8 @@ app.get('/', async (c) => {
 
 // Cockpit — public demo or admin analytics overview
 app.get('/cockpit', async (c) => {
-  return handleCockpit(c.req.raw, c.env, c.get('tenant'));
+  const hasLiveAccess = isServiceBindingOrAdmin(c.req.raw, c.env);
+  return handleCockpit(c.req.raw, c.env, c.get('tenant'), { usePublicSnapshot: !hasLiveAccess });
 });
 
 // Full visualization dashboard (admin-only)

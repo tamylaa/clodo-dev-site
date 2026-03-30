@@ -264,6 +264,8 @@ export function getActionsModule() {
     const p = currentPriority;
     if (!p) return;
 
+    clearInlineRetryNotice();
+
     const pages = p.pageDetails || [];
     const total = Math.max(pages.length, 1);
     const idx = currentPageIndex;
@@ -523,6 +525,36 @@ export function getActionsModule() {
     });
   }
 
+  function clearInlineRetryNotice() {
+    var existing = document.getElementById('action-inline-retry');
+    if (existing && existing.parentNode) {
+      existing.parentNode.removeChild(existing);
+    }
+  }
+
+  function showInlineRetryNotice(message, retryLabel, retryHandler) {
+    var card = document.getElementById('action-page-card');
+    if (!card) return;
+    clearInlineRetryNotice();
+    var box = document.createElement('div');
+    box.id = 'action-inline-retry';
+    box.style.marginTop = '12px';
+    box.style.padding = '12px';
+    box.style.borderRadius = '10px';
+    box.style.border = '1px solid var(--border)';
+    box.style.background = 'var(--bg-card)';
+    box.innerHTML = '<div style="margin-bottom:8px;color:var(--text-secondary);">' + window.escH(message) + '</div>'
+      + '<button class="copy-btn" type="button">' + window.escH(retryLabel) + '</button>';
+    card.appendChild(box);
+    var retryBtn = box.querySelector('button');
+    if (retryBtn) {
+      retryBtn.onclick = function() {
+        clearInlineRetryNotice();
+        retryHandler();
+      };
+    }
+  }
+
   window.toggleStep = function(key, el) {
     stepStates[key] = !stepStates[key];
     if (stepStates[key]) {
@@ -550,18 +582,27 @@ export function getActionsModule() {
     window.callAPI('POST', apiPath, {
       notes: note || 'Completed from cockpit'
     }, function(ok) {
-      if (!ok) window.showToast(ACTION_STRINGS.pageSaveFailed);
+      if (!ok) {
+        showInlineRetryNotice(
+          ACTION_STRINGS.pageSaveFailed || 'Page completion may not have been saved. Please retry.',
+          'Retry Done',
+          function() { window.actionDonePage(); }
+        );
+        return;
+      }
+
+      clearInlineRetryNotice();
+
+      currentPageIndex++;
+      saveProgress();
+
+      if (currentPageIndex >= pages.length || pages.length === 0) {
+        allPagesComplete();
+      } else {
+        renderCurrentPage();
+        window.showToast('Page marked done — ' + (pages.length - currentPageIndex) + ' remaining');
+      }
     });
-
-    currentPageIndex++;
-    saveProgress();
-
-    if (currentPageIndex >= pages.length || pages.length === 0) {
-      allPagesComplete();
-    } else {
-      renderCurrentPage();
-      window.showToast('Page marked done — ' + (pages.length - currentPageIndex) + ' remaining');
-    }
   };
 
   window.actionSkipPage = function() {
@@ -710,31 +751,36 @@ export function getActionsModule() {
       notes: ACTION_STRINGS.allPagesNote
     }, function(ok) {
       if (!ok) {
-        window.showToast(ACTION_STRINGS.completionNotRecorded);
+        showInlineRetryNotice(
+          ACTION_STRINGS.completionNotRecorded || 'Completion may not have been recorded. Please retry.',
+          'Retry Done - Complete!',
+          function() { allPagesComplete(); }
+        );
         return;
       }
+
+      clearInlineRetryNotice();
 
       showCompletionConfirmation(taskTitle);
       updateProgressTracker();
       unlockNextPriority();
+
+      // Return to the Action dashboard after a brief celebration
+      window.celebrate();
+
+      // Update local state so dashboard reflects completion without reload
+      if (currentPriority) {
+        currentPriority.status = 'completed';
+        window._updateDashboardStatus(currentPriority.id, 'completed');
+      }
+
+      // Reset AI Learning cache so next Action tab visit re-fetches fresh data
+      window._aiLearnLoaded = false;
+      currentPriority = null;
+      setTimeout(function() {
+        window.exitActionView();
+      }, 1200);
     });
-
-    // Return to the Action dashboard after a brief celebration
-    window.celebrate();
-
-    // Update local state so dashboard reflects completion without reload
-    if (currentPriority) {
-      currentPriority.status = 'completed';
-      window._updateDashboardStatus(currentPriority.id, 'completed');
-    }
-
-    // Reset AI Learning cache so next Action tab visit re-fetches fresh data
-    window._aiLearnLoaded = false;
-    var finishedId = currentPriority ? currentPriority.id : null;
-    currentPriority = null;
-    setTimeout(function() {
-      window.exitActionView();
-    }, 1200);
   }
 
   function findSimilarPages(priority) {

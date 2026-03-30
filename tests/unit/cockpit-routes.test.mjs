@@ -64,6 +64,11 @@ vi.mock('../../src/visualization/dashboard-renderer.mjs', () => ({
 
 vi.mock('../../src/visualization/cockpit/cockpit-renderer.mjs', () => ({
   renderCockpit: vi.fn(() => '<html>cockpit</html>'),
+  computeCockpitData: vi.fn(() => ({
+    kpis: { clicks: 0, impressions: 0, page1Keywords: 0 },
+    health: { score: 0 },
+    siteStats: { cfVisitors: 0, totalVisitors: 0 },
+  })),
   streamRenderCockpit: vi.fn((data, recMap, opts) => {
     if (shouldCockpitRenderFail) throw new Error('Stream render failed');
     if (mockCockpitStreamResponse) return mockCockpitStreamResponse;
@@ -89,7 +94,7 @@ function createMockEnv() {
   return {
     KV_ANALYTICS: {
       get: vi.fn(async () => null),
-      put: vi.fn(async () => {}),
+      put: vi.fn(async () => { }),
     },
   };
 }
@@ -190,6 +195,33 @@ describe('handleCockpit', () => {
   it('handles null tenant gracefully', async () => {
     const resp = await handleCockpit(createMockRequest(), createMockEnv(), null);
     expect(resp.status).toBe(200);
+  });
+
+  it('uses public snapshot precomputed data when usePublicSnapshot=true', async () => {
+    const { loadLatestAnalyticsData } = await import('../../src/workers/api-routes.mjs');
+    const { streamRenderCockpit } = await import('../../src/visualization/cockpit/cockpit-renderer.mjs');
+
+    await handleCockpit(createMockRequest(), createMockEnv(), createMockTenant(), { usePublicSnapshot: true });
+
+    expect(loadLatestAnalyticsData).not.toHaveBeenCalled();
+    expect(streamRenderCockpit).toHaveBeenCalled();
+    const precomputed = streamRenderCockpit.mock.calls[0][1];
+    expect(precomputed.kpis.clicks).toBe(1);
+    expect(precomputed.kpis.impressions).toBe(523);
+    expect(precomputed.kpis.page1Keywords).toBe(28);
+    expect(precomputed.health.score).toBe(51);
+    expect(precomputed.siteStats.cfVisitors).toBe(15207);
+  });
+
+  it('uses live loader and null precomputed when usePublicSnapshot is false', async () => {
+    const { loadLatestAnalyticsData } = await import('../../src/workers/api-routes.mjs');
+    const { streamRenderCockpit } = await import('../../src/visualization/cockpit/cockpit-renderer.mjs');
+
+    await handleCockpit(createMockRequest(), createMockEnv(), createMockTenant(), { usePublicSnapshot: false });
+
+    expect(loadLatestAnalyticsData).toHaveBeenCalled();
+    expect(streamRenderCockpit).toHaveBeenCalled();
+    expect(streamRenderCockpit.mock.calls[0][1]).toBeNull();
   });
 });
 

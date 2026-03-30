@@ -148,13 +148,13 @@ beforeEach(async () => {
   vi.clearAllMocks();
 
   // ── credit-manager mocks ──
-  mockD1InitCredits = vi.fn(async () => {});
+  mockD1InitCredits = vi.fn(async () => { });
   mockD1GetCredits = vi.fn(async () => 0);
   mockD1ConsumeCredits = vi.fn(async () => ({ success: true, newBalance: 10 }));
   mockD1AddCredits = vi.fn(async () => ({ newBalance: 20 }));
   mockD1GetSubscription = vi.fn(async () => null);
-  mockD1UpsertSubscription = vi.fn(async () => {});
-  mockLogBillingEvent = vi.fn(async () => {});
+  mockD1UpsertSubscription = vi.fn(async () => { });
+  mockLogBillingEvent = vi.fn(async () => { });
 
   vi.doMock('../../src/database/credit-manager.mjs', () => ({
     initializeCredits: mockD1InitCredits,
@@ -168,7 +168,7 @@ beforeEach(async () => {
 
   // ── pricing-config mocks ──
   mockValidateCoupon = vi.fn(async () => ({ valid: false, error: 'Invalid' }));
-  mockRecordCouponUsage = vi.fn(async () => {});
+  mockRecordCouponUsage = vi.fn(async () => { });
   mockApplyCouponToAmount = vi.fn((coupon, amount) => Math.round(amount * (1 - (coupon?.value || 0) / 100)));
   mockGetLocalPricing = vi.fn(async () => ({
     currency: 'USD',
@@ -281,7 +281,7 @@ beforeEach(async () => {
   }));
 
   // ── journey-tracker mock ──
-  mockLogJourneyEvent = vi.fn(async () => {});
+  mockLogJourneyEvent = vi.fn(async () => { });
   vi.doMock('../../src/workers/journey-tracker.mjs', () => ({
     logJourneyEvent: (...args) => mockLogJourneyEvent(...args),
     JOURNEY_EVENTS: { BILLING_VIEWED: 'billing.viewed' },
@@ -320,8 +320,8 @@ beforeEach(async () => {
   }));
 
   // ── affiliate-handler mock (dynamic import) ──
-  mockRecordAffConversion = vi.fn(async () => {});
-  mockEmitMarketingEvent = vi.fn(async () => {});
+  mockRecordAffConversion = vi.fn(async () => { });
+  mockEmitMarketingEvent = vi.fn(async () => { });
   vi.doMock('../../src/workers/affiliate-handler.mjs', () => ({
     recordAffiliateConversion: (...args) => mockRecordAffConversion(...args),
     _emitMarketingEvent: (...args) => mockEmitMarketingEvent(...args),
@@ -396,6 +396,12 @@ describe('fulfillPurchase — trial', () => {
     );
     // Should record coupon usage
     expect(mockRecordCouponUsage).toHaveBeenCalledWith(env, 'FREETRIAL', 'user@test.com');
+    // Should mark first-connect enrichment as pending until OAuth callback finishes enrichment
+    expect(env.KV_ANALYTICS.put).toHaveBeenCalledWith(
+      'user:user@test.com:first-connect-enrichment-pending',
+      '1',
+      expect.objectContaining({ expirationTtl: 1209600 })
+    );
   });
 
   it('should prevent double-trial without coupon', async () => {
@@ -785,7 +791,7 @@ describe('fulfillPurchase — tier', () => {
 describe('fulfillPurchase — unknown & affiliate', () => {
   it('should warn on unknown purchaseType', async () => {
     const env = makeEnv();
-    const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'warn').mockImplementation(() => { });
     await fulfillPurchase(env, 'user@test.com', {
       purchaseType: 'unknown_type',
       gateway: 'stripe',
@@ -899,7 +905,7 @@ describe('getSubscription', () => {
   it('should return null on D1 error', async () => {
     const env = makeEnv();
     mockD1GetSubscription.mockRejectedValueOnce(new Error('D1 down'));
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => { });
     const sub = await getSubscription(env, 'user@test.com');
     expect(sub).toBeNull();
     spy.mockRestore();
@@ -1099,7 +1105,7 @@ describe('getCredits', () => {
   it('should return 0 on D1 error', async () => {
     const env = makeEnv();
     mockD1GetCredits.mockRejectedValueOnce(new Error('D1 error'));
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => { });
     const credits = await getCredits(env, 'user@test.com');
     expect(credits).toBe(0);
     spy.mockRestore();
@@ -1145,7 +1151,7 @@ describe('addCredits', () => {
   it('should return { balance: 0 } on D1 addCredits failure', async () => {
     const env = makeEnv();
     mockD1AddCredits.mockRejectedValueOnce(new Error('D1 fail'));
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => { });
     const result = await addCredits(env, 'user@test.com', 10, 'purchase', 'test');
     expect(result.balance).toBe(0);
     spy.mockRestore();
@@ -1155,7 +1161,7 @@ describe('addCredits', () => {
     const env = makeEnv();
     mockD1InitCredits.mockRejectedValueOnce(new Error('Init failed'));
     mockD1AddCredits.mockResolvedValueOnce({ newBalance: 20 });
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => { });
     const result = await addCredits(env, 'user@test.com', 20, 'purchase', 'test');
     expect(result.balance).toBe(20);
     spy.mockRestore();
@@ -1214,7 +1220,7 @@ describe('consumeCredits', () => {
   it('should return allowed=false on D1 error', async () => {
     const env = makeEnv();
     mockD1ConsumeCredits.mockRejectedValueOnce(new Error('D1 fail'));
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => { });
     const result = await consumeCredits(env, 'user@test.com', 'ai_chat');
     expect(result.allowed).toBe(false);
     expect(result.balance).toBe(0);
@@ -1244,7 +1250,7 @@ describe('handleRazorpayWebhook', () => {
       headers: { 'x-razorpay-signature': 'sig' },
     });
 
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => { });
     const resp = await handleRazorpayWebhook(req, env);
     expect(resp.status).toBe(503);
     const data = await resp.json();
@@ -1260,7 +1266,7 @@ describe('handleRazorpayWebhook', () => {
       headers: { 'x-razorpay-signature': 'invalid_sig' },
     });
 
-    const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'warn').mockImplementation(() => { });
     const resp = await handleRazorpayWebhook(req, env);
     expect(resp.status).toBe(400);
     spy.mockRestore();
@@ -1272,7 +1278,7 @@ describe('handleRazorpayWebhook', () => {
     // With empty secret it returns 503, so we need to mock the handler differently
     // Actually, let's just test the flow where webhook secret is set but signature is valid
     // For this test, we'll directly test at a higher level using the env without secret
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => { });
     const req = makeRequest('/webhook/razorpay', {
       method: 'POST',
       body: 'not-json',
@@ -1297,7 +1303,7 @@ describe('handleRazorpayWebhook', () => {
       }),
     });
 
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => { });
     const resp = await handleRazorpayWebhook(req, env);
     // Without secret, returns 503
     expect(resp.status).toBe(503);
@@ -1312,7 +1318,7 @@ describe('handleRazorpayWebhook', () => {
       // No x-razorpay-signature header
     });
 
-    const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'warn').mockImplementation(() => { });
     const resp = await handleRazorpayWebhook(req, env);
     expect(resp.status).toBe(400);
     spy.mockRestore();
@@ -1333,7 +1339,7 @@ describe('handleStripeWebhook', () => {
       headers: { 'stripe-signature': 't=123,v1=abc' },
     });
 
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => { });
     const resp = await handleStripeWebhook(req, env);
     expect(resp.status).toBe(503);
     spy.mockRestore();
@@ -1347,7 +1353,7 @@ describe('handleStripeWebhook', () => {
       headers: { 'stripe-signature': 't=123,v1=invalidsig' },
     });
 
-    const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'warn').mockImplementation(() => { });
     const resp = await handleStripeWebhook(req, env);
     expect(resp.status).toBe(400);
     spy.mockRestore();
@@ -1360,7 +1366,7 @@ describe('handleStripeWebhook', () => {
       body: '{}',
     });
 
-    const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'warn').mockImplementation(() => { });
     const resp = await handleStripeWebhook(req, env);
     expect(resp.status).toBe(400);
     spy.mockRestore();
@@ -1374,7 +1380,7 @@ describe('handleStripeWebhook', () => {
       headers: { 'stripe-signature': 't=123,v1=abc' },
     });
 
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => { });
     const resp = await handleStripeWebhook(req, env);
     expect(resp.status).toBe(503);
     spy.mockRestore();
@@ -1692,7 +1698,7 @@ describe('handleCheckout', () => {
       body: { gateway: 'razorpay', purchaseType: 'trial' },
     });
 
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => { });
     const resp = await handleCheckout(req, env, {});
     expect(resp.status).toBe(500);
     spy.mockRestore();
@@ -2266,7 +2272,7 @@ describe('Edge cases & error boundaries', () => {
     mockD1InitCredits.mockRejectedValueOnce(new Error('Init boom'));
     mockD1ConsumeCredits.mockResolvedValueOnce({ success: true, newBalance: 5 });
 
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => { });
     const result = await consumeCredits(env, 'user@test.com', 'ai_chat');
     expect(result.allowed).toBe(true);
     spy.mockRestore();
@@ -2348,7 +2354,7 @@ describe('Re-exported constants', () => {
 describe('Stripe webhook — subscription lifecycle', () => {
   it('should handle missing STRIPE_WEBHOOK_SECRET by returning 503', async () => {
     const env = makeEnv({ STRIPE_WEBHOOK_SECRET: null });
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => { });
     const req = makeRequest('/webhook/stripe', {
       method: 'POST',
       body: '{}',
@@ -2379,7 +2385,7 @@ describe('Razorpay/Stripe gateway edge cases', () => {
       body: { gateway: 'razorpay', purchaseType: 'trial' },
     });
 
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => { });
     const resp = await handleCheckout(req, env, {});
     expect(resp.status).toBe(500);
     spy.mockRestore();
@@ -2396,7 +2402,7 @@ describe('Razorpay/Stripe gateway edge cases', () => {
       body: { gateway: 'stripe', purchaseType: 'trial' },
     });
 
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => { });
     const resp = await handleCheckout(req, env, {});
     expect(resp.status).toBe(500);
     spy.mockRestore();
@@ -2416,7 +2422,7 @@ describe('Razorpay/Stripe gateway edge cases', () => {
       body: { gateway: 'razorpay', purchaseType: 'trial' },
     });
 
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => { });
     const resp = await handleCheckout(req, env, {});
     expect(resp.status).toBe(500);
     spy.mockRestore();
@@ -2438,7 +2444,7 @@ describe('Razorpay/Stripe gateway edge cases', () => {
       body: { gateway: 'stripe', purchaseType: 'trial' },
     });
 
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => { });
     const resp = await handleCheckout(req, env, {});
     expect(resp.status).toBe(500);
     spy.mockRestore();
@@ -2458,7 +2464,7 @@ describe('Razorpay/Stripe gateway edge cases', () => {
       body: { gateway: 'razorpay', purchaseType: 'trial' },
     });
 
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => { });
     const resp = await handleCheckout(req, env, {});
     expect(resp.status).toBe(500);
     spy.mockRestore();

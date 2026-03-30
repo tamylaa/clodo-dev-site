@@ -10,8 +10,8 @@ function makeKV(store = new Map()) {
       if (v === undefined) return null;
       return type === 'json' ? (typeof v === 'string' ? JSON.parse(v) : v) : v;
     }),
-    put: vi.fn(async () => {}),
-    delete: vi.fn(async () => {}),
+    put: vi.fn(async () => { }),
+    delete: vi.fn(async () => { }),
     list: vi.fn(async () => ({ keys: [] })),
   };
 }
@@ -35,7 +35,7 @@ function makeRequest(path = '/my', opts = {}) {
 }
 
 function makeCtx() {
-  return { waitUntil: vi.fn((p) => { if (p?.catch) p.catch(() => {}); }) };
+  return { waitUntil: vi.fn((p) => { if (p?.catch) p.catch(() => { }); }) };
 }
 
 function makeTenant(overrides = {}) {
@@ -116,7 +116,7 @@ beforeEach(async () => {
     checkSubscriptionStatus: mockCheckSubscriptionStatus,
   }));
 
-  mockLogJourneyEvent = vi.fn(async () => {});
+  mockLogJourneyEvent = vi.fn(async () => { });
   vi.doMock('../../src/workers/journey-tracker.mjs', () => ({
     logJourneyEvent: mockLogJourneyEvent,
     JOURNEY_EVENTS: {
@@ -157,7 +157,7 @@ beforeEach(async () => {
     serveSitePickerPage: mockServeSitePickerPage,
   }));
 
-  mockPrecomputeAndCache = vi.fn(async () => {});
+  mockPrecomputeAndCache = vi.fn(async () => { });
   mockLoadPrecomputed = vi.fn(async () => null);
   vi.doMock('../../src/workers/cockpit-precompute.mjs', () => ({
     precomputeAndCache: mockPrecomputeAndCache,
@@ -226,7 +226,7 @@ beforeEach(async () => {
   }));
 
   mockTokenManager = {
-    forceRefresh: vi.fn(async () => {}),
+    forceRefresh: vi.fn(async () => { }),
   };
   vi.doMock('../../src/oauth/token-manager.mjs', () => ({
     TokenManager: vi.fn(function () { return mockTokenManager; }),
@@ -418,7 +418,7 @@ describe('handleUserCockpit — query param validation', () => {
     }));
     vi.doMock('../../src/workers/loading-page.mjs', () => ({ serveLoadingPage: vi.fn() }));
     vi.doMock('../../src/workers/payment-handler.mjs', () => ({ checkSubscriptionStatus: vi.fn() }));
-    vi.doMock('../../src/workers/journey-tracker.mjs', () => ({ logJourneyEvent: vi.fn(async () => {}), JOURNEY_EVENTS: {} }));
+    vi.doMock('../../src/workers/journey-tracker.mjs', () => ({ logJourneyEvent: vi.fn(async () => { }), JOURNEY_EVENTS: {} }));
     vi.doMock('../../src/workers/cockpit-ui-components.mjs', () => ({
       buildSetupStatusBanner: vi.fn(), buildCreditBadge: vi.fn(), buildSupportFooter: vi.fn(), buildUpgradeNudge: vi.fn(), buildFirstRunBanner: vi.fn(),
     }));
@@ -651,6 +651,61 @@ describe('handleUserCockpit — site resolution', () => {
     expect(mockServeSitePickerPage).toHaveBeenCalled();
   });
 
+  it('reuses persisted selected site when still valid across multiple sites', async () => {
+    const env = makeEnv();
+    setupGscPath(env);
+    env.KV_ANALYTICS.get.mockImplementation(async (key) => {
+      if (key.includes(':selected-site')) return 'https://site2.com';
+      if (key.includes('user-settings')) return null;
+      return null;
+    });
+    globalThis.fetch = vi.fn(async (url) => {
+      if (typeof url === 'string' && url.includes('/sites') && !url.includes('searchAnalytics')) {
+        return new Response(JSON.stringify({
+          siteEntry: [
+            { siteUrl: 'https://site1.com', permissionLevel: 'siteOwner' },
+            { siteUrl: 'https://site2.com', permissionLevel: 'siteOwner' },
+          ],
+        }), { status: 200 });
+      }
+      return new Response('{}', { status: 200 });
+    });
+
+    await handleUserCockpit(makeRequest('/my'), env, makeTenant(), makeCtx());
+    expect(mockServeSitePickerPage).not.toHaveBeenCalled();
+    expect(mockServeLoadingPage).toHaveBeenCalled();
+  });
+
+  it('passes persisted selected site to picker when selection becomes invalid', async () => {
+    const env = makeEnv();
+    setupGscPath(env);
+    env.KV_ANALYTICS.get.mockImplementation(async (key) => {
+      if (key.includes(':selected-site')) return 'https://old-site.com';
+      if (key.includes('user-settings')) return null;
+      return null;
+    });
+    globalThis.fetch = vi.fn(async (url) => {
+      if (String(url).includes(encodeURIComponent('https://old-site.com'))) {
+        return new Response('', { status: 404 });
+      }
+      return new Response(JSON.stringify({
+        siteEntry: [
+          { siteUrl: 'https://site1.com', permissionLevel: 'siteOwner' },
+          { siteUrl: 'https://site2.com', permissionLevel: 'siteOwner' },
+        ],
+      }), { status: 200 });
+    });
+
+    await handleUserCockpit(makeRequest('/my'), env, makeTenant(), makeCtx());
+    expect(mockServeSitePickerPage).toHaveBeenCalledWith(
+      expect.any(Request),
+      env,
+      expect.any(Array),
+      expect.any(Object),
+      'https://old-site.com'
+    );
+  });
+
   it('auto-selects single site', async () => {
     const env = makeEnv();
     setupGscPath(env);
@@ -669,6 +724,30 @@ describe('handleUserCockpit — site resolution', () => {
     const resp = await handleUserCockpit(makeRequest('/my'), env, makeTenant(), ctx);
     // Loading page shown on first load
     expect(mockServeLoadingPage).toHaveBeenCalled();
+  });
+});
+
+describe('handleUserCockpit — selected property metadata', () => {
+  it('injects selectedPropertyDomain into tenantInfo for cockpit rendering', async () => {
+    mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
+    mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
+
+    const env = makeEnv();
+    const cachedEntry = {
+      data: { summary: {}, queries: [], pages: [], dailyTotals: [] },
+      cachedAt: Date.now() - 60000,
+      siteUrl: 'https://selected.example.com',
+      days: 90,
+    };
+    env.KV_ANALYTICS.get.mockImplementation(async (key) => {
+      if (key.includes('latest-consolidated')) return cachedEntry;
+      if (key.includes('first-run-seen')) return '1';
+      return null;
+    });
+
+    await handleUserCockpit(makeRequest('/my'), env, makeTenant(), makeCtx());
+    const calledData = mockBuildContracts.mock.calls[0][0];
+    expect(calledData.tenantInfo.selectedPropertyDomain).toBe('selected.example.com');
   });
 });
 

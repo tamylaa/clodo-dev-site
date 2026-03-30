@@ -4,6 +4,12 @@ const mockState = vi.hoisted(() => ({
     tier: 'starter',
 }));
 
+const automationPolicyState = vi.hoisted(() => ({
+    getPolicyError: null,
+    listDecisionsError: null,
+    clearPauseError: null,
+}));
+
 vi.mock('../../src/api/agent-auth.mjs', () => ({
     agentAuthMiddleware: () => async (c, next) => {
         const forcedAuth = c.req.raw.headers.get('x-test-auth');
@@ -64,6 +70,35 @@ vi.mock('../../src/workers/payment-handler.mjs', () => ({
     handleBillingStatus: vi.fn(async () => new Response(JSON.stringify({ plan: mockState.tier }, null, 2), {
         headers: { 'Content-Type': 'application/json' },
     })),
+}));
+
+vi.mock('../../src/platform/automation-policy.mjs', () => ({
+    isAutomationPolicyGateEnabled: vi.fn((env) => env?.FF_AUTOMATION_POLICY_GATE === 'true' || env?.FF_AUTOMATION_POLICY_GATE === true),
+    resolveAutomationPolicySiteId: vi.fn((_authMethod, _actorEmail, requestedSiteId, fallbackSiteId) => requestedSiteId || fallbackSiteId || 'site-test'),
+    normalizeEpochSeconds: vi.fn((value, fallback) => {
+        const n = Number(value);
+        return Number.isFinite(n) && n > 0 ? n : fallback;
+    }),
+    getAutomationPolicy: vi.fn(async (_env, { siteId }) => {
+        if (automationPolicyState.getPolicyError) {
+            throw new Error(automationPolicyState.getPolicyError);
+        }
+        return { siteId, enabled: true };
+    }),
+    listPolicyDecisions: vi.fn(async (_env, { page, limit }) => {
+        if (automationPolicyState.listDecisionsError) {
+            throw new Error(automationPolicyState.listDecisionsError);
+        }
+        return { items: [], total: 0, page, limit };
+    }),
+    upsertAutomationPolicy: vi.fn(async (_env, { siteId, patch }) => ({ siteId, ...patch })),
+    setAutomationPause: vi.fn(async (_env, { siteId, untilEpochSeconds }) => ({ siteId, manualPauseUntil: untilEpochSeconds })),
+    clearAutomationPause: vi.fn(async (_env, { siteId }) => {
+        if (automationPolicyState.clearPauseError) {
+            throw new Error(automationPolicyState.clearPauseError);
+        }
+        return { siteId, manualPauseUntil: null };
+    }),
 }));
 
 function createKVStore() {
@@ -146,6 +181,9 @@ describe('v1 high-priority parity routes', () => {
     beforeEach(async () => {
         vi.resetModules();
         mockState.tier = 'starter';
+        automationPolicyState.getPolicyError = null;
+        automationPolicyState.listDecisionsError = null;
+        automationPolicyState.clearPauseError = null;
         env = createEnv();
         ({ v1Routes } = await import('../../src/api/v1-routes.mjs'));
     });
@@ -362,5 +400,52 @@ describe('v1 high-priority parity routes', () => {
             const res = await run();
             expect(res.status).toBe(404);
         }
+    });
+
+    it('GET /automation/policy hides internal error details on failure', async () => {
+        automationPolicyState.getPolicyError = 'db read exploded with internals';
+        const policyEnv = createEnv({ FF_AUTOMATION_POLICY_GATE: 'true' });
+
+        const res = await callV1(v1Routes, policyEnv, '/automation/policy', {
+            headers: bearerHeaders(),
+        });
+
+        expect(res.status).toBe(500);
+        const body = await res.json();
+        expect(body.ok).toBe(false);
+        expect(body.error).toBe('Failed to load automation policy');
+        expect(body.error).not.toContain('internals');
+    });
+
+    it('GET /automation/policy/decisions hides internal error details on failure', async () => {
+        automationPolicyState.listDecisionsError = 'sql timeout internals';
+        const policyEnv = createEnv({ FF_AUTOMATION_POLICY_GATE: 'true' });
+
+        const res = await callV1(v1Routes, policyEnv, '/automation/policy/decisions?page=2&limit=25', {
+            headers: bearerHeaders(),
+        });
+
+        expect(res.status).toBe(500);
+        const body = await res.json();
+        expect(body.ok).toBe(false);
+        expect(body.error).toBe('Failed to list automation policy decisions');
+        expect(body.error).not.toContain('internals');
+    });
+
+    it('POST /automation/policy/unpause hides internal error details on failure', async () => {
+        automationPolicyState.clearPauseError = 'manual pause clear failed internals';
+        const policyEnv = createEnv({ FF_AUTOMATION_POLICY_GATE: 'true' });
+
+        const res = await callV1(v1Routes, policyEnv, '/automation/policy/unpause', {
+            method: 'POST',
+            headers: bearerHeaders(),
+            body: {},
+        });
+
+        expect(res.status).toBe(500);
+        const body = await res.json();
+        expect(body.ok).toBe(false);
+        expect(body.error).toBe('Failed to clear automation pause');
+        expect(body.error).not.toContain('internals');
     });
 });

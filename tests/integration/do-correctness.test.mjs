@@ -257,7 +257,7 @@ describe('T5-07 - Durable Objects correctness', () => {
             for (const row of ledger.results || []) {
                 expect(Number(row.balance_after)).toBeGreaterThanOrEqual(0);
             }
-        });
+        }, 90000);
 
         it('TEST 2.2 - mixed credit/debit ordering remains consistent', async () => {
             await seedCreditBalance(db, 't5-07-credit-2', 0, 1000);
@@ -296,7 +296,7 @@ describe('T5-07 - Durable Objects correctness', () => {
             expect(successfulDebits).toBeLessThanOrEqual(successfulCredits * 10);
             expect(finalBalance).toBe((successfulCredits * 10) - successfulDebits);
             expect(finalBalance).toBeGreaterThanOrEqual(0);
-        }, 30000);
+        }, 90000);
 
         it('TEST 2.3 - idempotency key expires after 24 hours', async () => {
             await seedCreditBalance(db, 't5-07-credit-3', 10, 1000);

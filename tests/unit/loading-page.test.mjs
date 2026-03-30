@@ -49,11 +49,12 @@ describe('loading-page.mjs', () => {
       expect(html).toContain('_loading=1');
     });
 
-    it('shows fallback error message for timeout', async () => {
+    it('shows fallback reconnect guidance on error', async () => {
       const resp = serveLoadingPage(workerUrl, siteDomain, siteUrl);
       const html = await resp.text();
-      expect(html).toContain('Taking longer than expected');
-      expect(html).toContain('Try loading anyway');
+      expect(html).toContain('Something went wrong');
+      expect(html).toContain('Reconnect account');
+      expect(html).toContain('/api/oauth/google/initiate?provider=gsc');
     });
 
     it('escapes HTML entities in domain name for XSS prevention', async () => {

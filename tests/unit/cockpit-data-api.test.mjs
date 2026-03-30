@@ -18,7 +18,7 @@ vi.mock('../../src/validation/schemas.mjs', () => ({
 
 vi.mock('../../src/oauth/oauth-integration.mjs', () => ({
   OAuthIntegration: class MockOAuthIntegration {
-    constructor() {}
+    constructor() { }
     async getAccessToken() { return 'mock-access-token'; }
   },
 }));
@@ -31,7 +31,7 @@ vi.mock('../../src/workers/gsc-fetcher.mjs', () => ({
 }));
 
 vi.mock('../../src/config/ttl.mjs', () => ({
-  TTL: { CONSOLIDATED_DATA: 14400, CACHE_SHORT: 300 },
+  TTL: { CONSOLIDATED_DATA: 14400, CACHE_SHORT: 300, OAUTH_TOKEN: 86400 },
   TTL_MS: { FOUR_HOURS: 14400000 },
 }));
 
@@ -61,8 +61,8 @@ function makeKV(store = new Map()) {
       if (v === undefined) return null;
       return type === 'json' ? (typeof v === 'string' ? JSON.parse(v) : v) : v;
     }),
-    put: vi.fn(async () => {}),
-    delete: vi.fn(async () => {}),
+    put: vi.fn(async () => { }),
+    delete: vi.fn(async () => { }),
     list: vi.fn(async () => ({ keys: [] })),
   };
 }
@@ -78,6 +78,9 @@ function makeEnv(overrides = {}) {
 const tenant = {
   siteId: 'test-site',
   getOAuthConfig: () => ({}),
+  withSiteId: vi.fn(function withSiteId(siteId) {
+    return { ...this, siteId };
+  }),
 };
 
 // ── Tests ────────────────────────────────────────────────────────────────
@@ -87,6 +90,7 @@ describe('cockpit-data-api.mjs', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getSessionUser.mockResolvedValue(null);
+    tenant.withSiteId.mockClear();
     // Mock global fetch for _resolveDefaultSite
     global.fetch = vi.fn(async () => new Response(JSON.stringify({
       siteEntry: [{ siteUrl: 'https://example.com', permissionLevel: 'siteOwner' }]
@@ -141,6 +145,61 @@ describe('cockpit-data-api.mjs', () => {
       expect(resp.status).toBe(200);
       const body = await resp.json();
       expect(body.meta.siteUrl).toBe('https://example.com');
+      expect(tenant.withSiteId).toHaveBeenCalledWith('user:user@test.com');
+    });
+
+    it('uses persisted selected site when no query site is provided', async () => {
+      getSessionUser.mockResolvedValue({ email: 'user@test.com' });
+      const env = makeEnv();
+      env.KV_ANALYTICS.get.mockImplementation(async (key, type) => {
+        if (key === 'user:user@test.com:selected-site') return 'https://persisted.com';
+        return null;
+      });
+      global.fetch = vi.fn(async () => new Response(JSON.stringify({
+        siteEntry: [
+          { siteUrl: 'https://persisted.com', permissionLevel: 'siteOwner' },
+          { siteUrl: 'https://other.com', permissionLevel: 'siteOwner' },
+        ]
+      }), { status: 200 }));
+
+      const resp = await handleCockpitDataAPI(makeRequest('/api/my/cockpit-data'), env, tenant);
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      expect(body.meta.siteUrl).toBe('https://persisted.com');
+      expect(env.KV_ANALYTICS.put).not.toHaveBeenCalledWith(
+        'user:user@test.com:selected-site',
+        expect.anything(),
+        expect.anything()
+      );
+    });
+
+    it('persists selected site when explicit query site differs from persisted choice', async () => {
+      getSessionUser.mockResolvedValue({ email: 'user@test.com' });
+      const env = makeEnv();
+      env.KV_ANALYTICS.get.mockImplementation(async (key, type) => {
+        if (key === 'user:user@test.com:selected-site') return 'https://persisted.com';
+        return null;
+      });
+      global.fetch = vi.fn(async () => new Response(JSON.stringify({
+        siteEntry: [
+          { siteUrl: 'https://persisted.com', permissionLevel: 'siteOwner' },
+          { siteUrl: 'https://requested.com', permissionLevel: 'siteOwner' },
+        ]
+      }), { status: 200 }));
+
+      const resp = await handleCockpitDataAPI(
+        makeRequest('/api/my/cockpit-data?site=https://requested.com'),
+        env,
+        tenant
+      );
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      expect(body.meta.siteUrl).toBe('https://requested.com');
+      expect(env.KV_ANALYTICS.put).toHaveBeenCalledWith(
+        'user:user@test.com:selected-site',
+        'https://requested.com',
+        expect.objectContaining({ expirationTtl: 86400 })
+      );
     });
   });
 
@@ -168,6 +227,7 @@ describe('cockpit-data-api.mjs', () => {
       expect(resp.status).toBe(200);
       const body = await resp.json();
       expect(body.consolidatedData.summary.totalClicks).toBe(500);
+      expect(body.meta.cached).toBe(true);
     });
 
     it('fetches fresh data when cache is stale', async () => {
@@ -194,6 +254,7 @@ describe('cockpit-data-api.mjs', () => {
       const body = await resp.json();
       // Should have fetched fresh data (from mock fetchGSCData)
       expect(body.consolidatedData.summary.totalClicks).toBe(1000);
+      expect(body.meta.cached).toBe(false);
     });
 
     it('bypasses cache when refresh=1', async () => {

@@ -21,7 +21,7 @@ vi.mock('../../src/workers/auth-gate-page.mjs', () => ({
 }));
 
 vi.mock('../../src/workers/journey-tracker.mjs', () => ({
-  logJourneyEvent: vi.fn(async () => {}),
+  logJourneyEvent: vi.fn(async () => { }),
   JOURNEY_EVENTS: { SETTINGS_VIEWED: 'settings_viewed' },
 }));
 
@@ -44,7 +44,7 @@ vi.mock('../../src/config/page-nav.mjs', () => ({
 
 vi.mock('../../src/oauth/oauth-integration.mjs', () => ({
   OAuthIntegration: class MockOAuthIntegration {
-    constructor() {}
+    constructor() { }
     async getAccessToken() { return 'mock-token'; }
   },
 }));
@@ -66,8 +66,8 @@ function makeKV(store = new Map()) {
       if (v === undefined) return null;
       return type === 'json' ? (typeof v === 'string' ? JSON.parse(v) : v) : v;
     }),
-    put: vi.fn(async () => {}),
-    delete: vi.fn(async () => {}),
+    put: vi.fn(async () => { }),
+    delete: vi.fn(async () => { }),
     list: vi.fn(async () => ({ keys: [] })),
   };
 }
@@ -83,6 +83,9 @@ function makeEnv(overrides = {}) {
 const tenant = {
   siteId: 'test-site',
   getOAuthConfig: () => ({}),
+  withSiteId: vi.fn(function withSiteId(siteId) {
+    return { ...this, siteId };
+  }),
 };
 
 const ctx = { waitUntil: vi.fn() };
@@ -94,6 +97,7 @@ const ctx = { waitUntil: vi.fn() };
 describe('handleUserSettings (GET)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    tenant.withSiteId.mockClear();
     getSessionUser.mockResolvedValue(null);
   });
 
@@ -110,6 +114,7 @@ describe('handleUserSettings (GET)', () => {
     const resp = await handleUserSettings(makeRequest(), env, tenant);
     expect(resp.status).toBe(200);
     expect(resp.headers.get('Content-Type')).toBe('text/html');
+    expect(tenant.withSiteId).toHaveBeenCalledWith('user:user@test.com');
   });
 
   it('loads existing user settings from KV', async () => {

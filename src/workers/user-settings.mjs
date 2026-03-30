@@ -54,7 +54,7 @@ export async function handleUserSettings(request, env, tenant) {
     const sessionUser = await getSessionUser(request, env);
     if (!sessionUser) { return serveAuthGatePage(request); }
 
-    const userTenant = Object.assign(Object.create(tenant), { siteId: userSiteId(sessionUser.email) });
+    const userTenant = tenant.withSiteId(userSiteId(sessionUser.email));
     const { OAuthIntegration } = await import('../oauth/oauth-integration.mjs');
     const oauth = new OAuthIntegration(env, userTenant);
 

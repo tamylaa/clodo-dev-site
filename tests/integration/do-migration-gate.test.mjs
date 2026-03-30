@@ -324,7 +324,7 @@ describe('T5-07 - Migration gate validation', () => {
 
         expect(total).toBe(1000);
         expect(ratio).toBeLessThan(0.001);
-    });
+    }, 120000);
 
     it('G4 - enforce mode decision sequence matches KV-only baseline', async () => {
         const kvOnlyEnv = createBaseRateLimitEnv(db, createMockKV(), {

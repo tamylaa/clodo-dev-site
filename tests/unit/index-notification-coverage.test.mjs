@@ -427,6 +427,14 @@ describe('index-notification router', () => {
       const resp = await fetch(makeReq('/health'), env, ctx);
       expect(resp.headers.get('X-Frame-Options')).toBe('DENY');
     });
+
+    it('includes Cloudflare Insights origins in CSP script/connect directives', async () => {
+      const resp = await fetch(makeReq('/health'), env, ctx);
+      const csp = resp.headers.get('Content-Security-Policy') || '';
+      expect(csp).toContain("script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com");
+      expect(csp).toContain('connect-src');
+      expect(csp).toContain('https://static.cloudflareinsights.com');
+    });
   });
 
   // ─── CORS Middleware ────────────────────────────────────────────
@@ -555,11 +563,27 @@ describe('index-notification router', () => {
   // ─── /cockpit ──────────────────────────────────────────────────
 
   describe('GET /cockpit', () => {
-    it('delegates to handleCockpit', async () => {
+    it('uses public snapshot mode for non-admin requests', async () => {
       const resp = await fetch(makeReq('/cockpit'), env, ctx);
-      expect(handleCockpit).toHaveBeenCalled();
+      expect(handleCockpit).toHaveBeenCalledWith(
+        expect.any(Request),
+        env,
+        expect.anything(),
+        { usePublicSnapshot: true }
+      );
       const body = await resp.json();
       expect(body.handler).toBe('cockpit');
+    });
+
+    it('uses live cockpit mode for admin/service-binding requests', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      await fetch(makeReq('/cockpit'), env, ctx);
+      expect(handleCockpit).toHaveBeenCalledWith(
+        expect.any(Request),
+        env,
+        expect.anything(),
+        { usePublicSnapshot: false }
+      );
     });
   });
 

@@ -184,7 +184,10 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
 
     // ── Batch Phase 1: fetch access token + user settings + cache in parallel ──
     const userKvPrefix = `user:${sessionUser.email}`;
-    let siteUrl = url.searchParams.get('site');
+    const selectedSiteKey = `${userKvPrefix}:selected-site`;
+    const requestedSiteUrl = url.searchParams.get('site');
+    const hasExplicitSiteSelection = Boolean(requestedSiteUrl);
+    let siteUrl = requestedSiteUrl;
     const days = parseInt(url.searchParams.get('days') || '90', 10);
     const forceRefresh = url.searchParams.get('refresh') === '1';
 
@@ -199,16 +202,21 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       }
     }
 
-    const [tokenResult, settingsResult, cacheResult] = await Promise.allSettled([
+    const [tokenResult, settingsResult, cacheResult, selectedSiteResult] = await Promise.allSettled([
       oauth.getAccessToken('gsc'),
       env.KV_ANALYTICS.get(`user-settings:${tenant.siteId}:${sessionUser.email}`, 'json'),
       forceRefresh ? Promise.resolve(null) : env.KV_ANALYTICS.get(`${userKvPrefix}:latest-consolidated`, 'json'),
+      hasExplicitSiteSelection ? Promise.resolve(null) : env.KV_ANALYTICS.get(selectedSiteKey),
     ]);
 
     let accessToken = tokenResult.status === 'fulfilled' ? tokenResult.value : null;
     let userSettings = {};
     if (settingsResult.status === 'fulfilled' && settingsResult.value) { userSettings = settingsResult.value; }
     const cachedEntry = cacheResult.status === 'fulfilled' ? cacheResult.value : null;
+    let persistedSelectedSite = selectedSiteResult.status === 'fulfilled' ? selectedSiteResult.value : null;
+    if (!siteUrl && persistedSelectedSite) {
+      siteUrl = persistedSelectedSite;
+    }
 
     // ── Post-OAuth KV propagation retry ───────────────────────────────────
     // Cloudflare KV is eventually consistent across PoPs. When the user is
@@ -255,13 +263,16 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
 
     if (cachedEntry?.cachedAt && cachedEntry?.data) {
       const ageMs = Date.now() - cachedEntry.cachedAt;
-      if (ageMs < TTL_MS.FOUR_HOURS) { // 4 hours
+      const cacheMatchesRequestedSite = !siteUrl || cachedEntry.siteUrl === siteUrl;
+      if (ageMs < TTL_MS.FOUR_HOURS && cacheMatchesRequestedSite) { // 4 hours
         consolidatedData = cachedEntry.data;
         if (!consolidatedData.metadata) {
           consolidatedData.metadata = { extractedAt: new Date(cachedEntry.cachedAt).toISOString() };
         }
         consolidatedData.cachedAt = cachedEntry.cachedAt;
-        siteUrl = cachedEntry.siteUrl || siteUrl;
+        if (!siteUrl) {
+          siteUrl = cachedEntry.siteUrl || siteUrl;
+        }
         usedCacheFastPath = true;
         logger.info(`[UserCockpit] ✓ Cache fast-path (${Math.round(ageMs / 60000)}m old) for ${sessionUser.email}`);
         logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.COCKPIT_CACHE_HIT, { page: '/my', detail: 'fast-path' }).catch(() => { }); /* silent: telemetry */
@@ -377,11 +388,16 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         }
 
         if (sites.length > 1) {
-          logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.SITE_PICKER_SHOWN, { page: '/my', detail: `${sites.length}_sites` }).catch(() => { }); /* silent: telemetry */
-          return serveSitePickerPage(request, env, sites, brand);
+          const selectedStillValid = persistedSelectedSite && sites.some(s => s.siteUrl === persistedSelectedSite);
+          if (selectedStillValid) {
+            siteUrl = persistedSelectedSite;
+          } else {
+            logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.SITE_PICKER_SHOWN, { page: '/my', detail: `${sites.length}_sites` }).catch(() => { }); /* silent: telemetry */
+            return serveSitePickerPage(request, env, sites, brand, persistedSelectedSite || '');
+          }
+        } else {
+          siteUrl = sites[0].siteUrl;
         }
-
-        siteUrl = sites[0].siteUrl;
       } else {
         const validateResp = await _fetchGoogleWithRetry(
           `${GSC_API.BASE_URL}/${encodeURIComponent(siteUrl)}`
@@ -397,16 +413,45 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
             });
           }
           if (statusCode === 404) {
-            logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_FETCH_FAILED, { page: '/my', error: `site_not_found:${siteUrl}` }).catch(() => { }); /* silent: telemetry */
-            return serveAuthGatePage(request, {
-              errorMessage: `The site "${siteUrl}" was not found in your Google Search Console. It may have been removed. Please reconnect to select a different site.`,
-              reconnectUrl: `${workerUrl}/api/oauth/google/initiate?provider=gsc&returnUrl=${encodeURIComponent('/my')}`
-            });
+            let recoveredFromFallback = false;
+            if (!hasExplicitSiteSelection) {
+              const sitesResp = await _fetchGoogleWithRetry(GSC_API.BASE_URL);
+              if (sitesResp.ok) {
+                const sitesData = await sitesResp.json();
+                const sites = (sitesData.siteEntry || []).filter(
+                  s => s.permissionLevel !== 'siteUnverifiedUser'
+                );
+                if (sites.length === 1) {
+                  siteUrl = sites[0].siteUrl;
+                  recoveredFromFallback = true;
+                } else if (sites.length > 1) {
+                  return serveSitePickerPage(request, env, sites, brand, persistedSelectedSite || '');
+                }
+              }
+            }
+            if (recoveredFromFallback) {
+              // Continue with recovered site selection.
+            } else {
+              logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_FETCH_FAILED, { page: '/my', error: `site_not_found:${siteUrl}` }).catch(() => { }); /* silent: telemetry */
+              return serveAuthGatePage(request, {
+                errorMessage: `The site "${siteUrl}" was not found in your Google Search Console. It may have been removed. Please reconnect to select a different site.`,
+                reconnectUrl: `${workerUrl}/api/oauth/google/initiate?provider=gsc&returnUrl=${encodeURIComponent('/my')}`
+              });
+            }
           }
         }
       }
 
     } // end !usedCacheFastPath && hasGsc
+
+    if (hasGsc && siteUrl && siteUrl !== persistedSelectedSite) {
+      try {
+        await env.KV_ANALYTICS.put(selectedSiteKey, siteUrl, { expirationTtl: TTL.OAUTH_TOKEN });
+        persistedSelectedSite = siteUrl;
+      } catch (selectedSiteErr) {
+        logger.warn('[UserCockpit] Failed to persist selected site:', selectedSiteErr.message);
+      }
+    }
 
     // ── 3. Check cache before fetching fresh data ─────────────────
     if (!consolidatedData && !forceRefresh) {
@@ -1050,7 +1095,8 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       tenantInfo: {
         siteId: 'user-oauth',
         domain: siteDomain,
-        displayName: siteDomain
+        displayName: siteDomain,
+        selectedPropertyDomain: siteDomain
       },
       // ── Auth context & injections (rendered directly in template) ──
       authContext: {

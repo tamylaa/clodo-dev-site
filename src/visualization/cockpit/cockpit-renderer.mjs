@@ -347,6 +347,7 @@ export function computeCockpitData(analyticsData = {}) {
     totalInsights: allInsights.length + aiRecs.length,
     siteDomain,
     siteUrl,
+    activePropertyDomain: tenantInfo.selectedPropertyDomain || null,
     productName,
     branding,
     dimensions: {

@@ -379,6 +379,15 @@ async function fulfillPurchase(env, email, p) {
         updatedAt: now.toISOString(),
       });
 
+      try {
+        const pendingTtl = Math.max(86400, durationDays * 86400);
+        await env.KV_ANALYTICS.put(
+          `user:${email}:first-connect-enrichment-pending`,
+          '1',
+          { expirationTtl: pendingTtl }
+        );
+      } catch { /* non-critical enrichment marker */ }
+
       // Give bonus credits
       const bonusCredits = PLANS.trial.limits.aiCredits || 20;
       await addCredits(env, email, bonusCredits, 'trial_bonus', `Trial activation + ${bonusCredits} credits`);
