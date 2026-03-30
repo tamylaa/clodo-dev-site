@@ -21,22 +21,28 @@ import { SERVICE_NAMES } from '../config/service-names.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'gsc-fetcher' });
 
-
 // ── Row Parsers ──────────────────────────────────────────────────────────
 
 function parseQueryRows(rows) {
   const agg = new Map();
   for (const row of rows) {
     const q = row.keys[0];
-    if (!agg.has(q)) { agg.set(q, { query: q, clicks: 0, impressions: 0, ctrSum: 0, posSum: 0, count: 0 }); }
+    if (!agg.has(q)) {
+      agg.set(q, { query: q, clicks: 0, impressions: 0, ctrSum: 0, posSum: 0, count: 0 });
+    }
     const a = agg.get(q);
-    a.clicks += row.clicks; a.impressions += row.impressions;
-    a.ctrSum += row.ctr; a.posSum += row.position; a.count++;
+    a.clicks += row.clicks;
+    a.impressions += row.impressions;
+    a.ctrSum += row.ctr;
+    a.posSum += row.position;
+    a.count++;
   }
-  return [...agg.values()].map(a => ({
-    query: a.query, clicks: a.clicks, impressions: a.impressions,
+  return [...agg.values()].map((a) => ({
+    query: a.query,
+    clicks: a.clicks,
+    impressions: a.impressions,
     ctr: a.count > 0 ? a.ctrSum / a.count : 0,
-    position: a.count > 0 ? a.posSum / a.count : 0
+    position: a.count > 0 ? a.posSum / a.count : 0,
   }));
 }
 
@@ -44,31 +50,50 @@ function parsePageRows(rows) {
   const agg = new Map();
   for (const row of rows) {
     const p = row.keys[0];
-    if (!agg.has(p)) { agg.set(p, { page: p, clicks: 0, impressions: 0, ctrSum: 0, posSum: 0, count: 0 }); }
+    if (!agg.has(p)) {
+      agg.set(p, { page: p, clicks: 0, impressions: 0, ctrSum: 0, posSum: 0, count: 0 });
+    }
     const a = agg.get(p);
-    a.clicks += row.clicks; a.impressions += row.impressions;
-    a.ctrSum += row.ctr; a.posSum += row.position; a.count++;
+    a.clicks += row.clicks;
+    a.impressions += row.impressions;
+    a.ctrSum += row.ctr;
+    a.posSum += row.position;
+    a.count++;
   }
-  return [...agg.values()].map(a => ({
-    page: a.page, clicks: a.clicks, impressions: a.impressions,
+  return [...agg.values()].map((a) => ({
+    page: a.page,
+    clicks: a.clicks,
+    impressions: a.impressions,
     ctr: a.count > 0 ? a.ctrSum / a.count : 0,
-    position: a.count > 0 ? a.posSum / a.count : 0
+    position: a.count > 0 ? a.posSum / a.count : 0,
   }));
 }
 
 function parseMultiDim(rows, dimNames) {
-  return rows.map(row => {
-    const obj = { clicks: row.clicks, impressions: row.impressions, ctr: row.ctr, position: row.position };
-    dimNames.forEach((name, i) => { obj[name] = row.keys[i]; });
+  return rows.map((row) => {
+    const obj = {
+      clicks: row.clicks,
+      impressions: row.impressions,
+      ctr: row.ctr,
+      position: row.position,
+    };
+    dimNames.forEach((name, i) => {
+      obj[name] = row.keys[i];
+    });
     return obj;
   });
 }
 
 function parseDailyTotals(rows) {
-  return rows.map(row => ({
-    date: row.keys[0], clicks: row.clicks, impressions: row.impressions,
-    ctr: row.ctr, position: row.position
-  })).sort((a, b) => a.date.localeCompare(b.date));
+  return rows
+    .map((row) => ({
+      date: row.keys[0],
+      clicks: row.clicks,
+      impressions: row.impressions,
+      ctr: row.ctr,
+      position: row.position,
+    }))
+    .sort((a, b) => a.date.localeCompare(b.date));
 }
 
 // ── Main Fetcher ─────────────────────────────────────────────────────────
@@ -85,7 +110,9 @@ function parseDailyTotals(rows) {
  * @returns {Promise<object>}  - Consolidated analytics data with _meta
  */
 export async function fetchGSCData(siteUrl, accessToken, days = 90, env = {}, options = {}) {
-  const budget = DeadlineBudget.from(options.timeoutMs || TIMEOUTS.GSC_QUERY, { safetyMarginMs: 1000 });
+  const budget = DeadlineBudget.from(options.timeoutMs || TIMEOUTS.GSC_QUERY, {
+    safetyMarginMs: 1000,
+  });
   const signal = budget.createSignal();
   const breaker = getCircuitBreaker('gsc-api', {
     failureThreshold: CIRCUIT_BREAKER_DEFAULTS.FAILURE_THRESHOLD,
@@ -93,7 +120,9 @@ export async function fetchGSCData(siteUrl, accessToken, days = 90, env = {}, op
     halfOpenMax: CIRCUIT_BREAKER_DEFAULTS.HALF_OPEN_MAX,
     isFailure: (err) => {
       // 4xx errors are client-side (bad token, bad request) — don't trip breaker
-      if (err.message?.startsWith('HTTP 4')) { return false; }
+      if (err.message?.startsWith('HTTP 4')) {
+        return false;
+      }
       return true;
     },
   });
@@ -105,7 +134,9 @@ export async function fetchGSCData(siteUrl, accessToken, days = 90, env = {}, op
   const startStr = startDate.toISOString().split('T')[0];
   const endStr = endDate.toISOString().split('T')[0];
 
-  logger.info(`[GSC-Fetcher] Fetching ${siteUrl}: ${startStr} → ${endStr} (${days}d, budget: ${budget.remainingMs}ms)`);
+  logger.info(
+    `[GSC-Fetcher] Fetching ${siteUrl}: ${startStr} → ${endStr} (${days}d, budget: ${budget.remainingMs}ms)`
+  );
 
   const gscQuery = async (dimensions, rowLimit = 5000) => {
     const start = performance.now();
@@ -116,22 +147,31 @@ export async function fetchGSCData(siteUrl, accessToken, days = 90, env = {}, op
           {
             method: 'POST',
             headers: {
-              'Authorization': `Bearer ${accessToken}`,
-              'Content-Type': 'application/json'
+              Authorization: `Bearer ${accessToken}`,
+              'Content-Type': 'application/json',
             },
             body: JSON.stringify({ startDate: startStr, endDate: endStr, dimensions, rowLimit }),
-            signal
+            signal,
           },
-          { maxAttempts: RETRY_DEFAULTS.GSC_FETCH.maxAttempts, baseDelayMs: RETRY_DEFAULTS.GSC_FETCH.baseDelayMs, label: `GSC:${dimensions.join('×')}`, quiet: false }
+          {
+            maxAttempts: RETRY_DEFAULTS.GSC_FETCH.maxAttempts,
+            baseDelayMs: RETRY_DEFAULTS.GSC_FETCH.baseDelayMs,
+            label: `GSC:${dimensions.join('×')}`,
+            quiet: false,
+          }
         );
-        if (!r.ok) { throw new Error(`HTTP ${r.status}`); }
+        if (!r.ok) {
+          throw new Error(`HTTP ${r.status}`);
+        }
         return r;
       });
       sli.recordServiceLatency('gsc-api', performance.now() - start);
       return (await resp.json()).rows || [];
     } catch (err) {
       sli.recordServiceLatency('gsc-api', performance.now() - start);
-      if (err.name === 'CircuitOpenError') { sli.recordCircuitTrip(); }
+      if (err.name === 'CircuitOpenError') {
+        sli.recordCircuitTrip();
+      }
       logger.warn(`[GSC-Fetcher] Query ${dimensions.join('×')} failed: ${err.message}`);
       // Re-throw so Promise.allSettled captures as 'rejected' for _meta tracking
       throw err;
@@ -140,9 +180,15 @@ export async function fetchGSCData(siteUrl, accessToken, days = 90, env = {}, op
 
   // ── 9 parallel queries — each with named tracking ─────────────────
   const queryNames = [
-    'query×page', 'query×country', 'query×device', 'query×date',
-    'page×country', 'page×device', 'page×date',
-    'searchAppearance', 'date'
+    'query×page',
+    'query×country',
+    'query×device',
+    'query×date',
+    'page×country',
+    'page×device',
+    'page×date',
+    'searchAppearance',
+    'date',
   ];
 
   const results = await Promise.allSettled([
@@ -154,7 +200,7 @@ export async function fetchGSCData(siteUrl, accessToken, days = 90, env = {}, op
     gscQuery(['page', 'device'], GSC_API.ROW_LIMITS.PAGES),
     gscQuery(['page', 'date'], GSC_API.ROW_LIMITS.DATE_SERIES),
     gscQuery(['searchAppearance'], GSC_API.ROW_LIMITS.SEARCH_APPEARANCE),
-    gscQuery(['date'], GSC_API.ROW_LIMITS.DAILY_TOTALS)
+    gscQuery(['date'], GSC_API.ROW_LIMITS.DAILY_TOTALS),
   ]);
 
   // ── Per-query observability — log failures, track partial data ────
@@ -167,10 +213,13 @@ export async function fetchGSCData(siteUrl, accessToken, days = 90, env = {}, op
   };
 
   const unwrap = (r, idx) => {
-    if (r.status === 'fulfilled') { return r.value; }
+    if (r.status === 'fulfilled') {
+      return r.value;
+    }
     // Log every failed query; avoid silent drops.
     const reason = r.reason?.message || String(r.reason);
-    const isAbort = reason.includes('abort') || reason.includes('timeout') || reason.includes('Timeout');
+    const isAbort =
+      reason.includes('abort') || reason.includes('timeout') || reason.includes('Timeout');
     const tag = isAbort ? 'TIMEOUT' : 'ERROR';
     logger.warn(`[GSC-Fetcher] Query "${queryNames[idx]}" ${tag}: ${reason}`);
     _meta.complete = false;
@@ -179,13 +228,21 @@ export async function fetchGSCData(siteUrl, accessToken, days = 90, env = {}, op
   };
 
   const [
-    queryPage, queryCountry, queryDevice, queryDate,
-    pageCountry, pageDevice, pageDate,
-    searchAppearance, dailyTotals
+    queryPage,
+    queryCountry,
+    queryDevice,
+    queryDate,
+    pageCountry,
+    pageDevice,
+    pageDate,
+    searchAppearance,
+    dailyTotals,
   ] = results.map((r, i) => unwrap(r, i));
 
   if (!_meta.complete) {
-    logger.warn(`[GSC-Fetcher] Partial data: ${_meta.missingDimensions.length}/${queryNames.length} queries failed: [${_meta.missingDimensions.join(', ')}]`);
+    logger.warn(
+      `[GSC-Fetcher] Partial data: ${_meta.missingDimensions.length}/${queryNames.length} queries failed: [${_meta.missingDimensions.join(', ')}]`
+    );
   }
 
   // ── Shape into standard GSC data structure ─────────────────────────

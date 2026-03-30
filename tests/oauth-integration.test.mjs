@@ -16,12 +16,12 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { 
-  generatePKCE, 
-  createAuthorizationUrl, 
-  exchangeCodeForTokens, 
-  refreshAccessToken, 
-  revokeToken 
+import {
+  generatePKCE,
+  createAuthorizationUrl,
+  exchangeCodeForTokens,
+  refreshAccessToken,
+  revokeToken
 } from '../src/oauth/google-oauth-handler.mjs';
 import { TokenManager } from '../src/oauth/token-manager.mjs';
 import { OAuthIntegration, formatOAuthSuccessResponse, formatOAuthErrorResponse } from '../src/oauth/oauth-integration.mjs';
@@ -248,6 +248,26 @@ describe('OAuthIntegration', () => {
 
     expect(result.json).toHaveProperty('error', 'invalid_grant');
     expect(result.status).toBeDefined();
+  });
+
+  it('maps invalid_grant to reconnect guidance', () => {
+    const result = formatOAuthErrorResponse({ code: 'invalid_grant' });
+    expect(result.json.message).toContain('expired');
+    expect(result.json.message).toContain('reconnect');
+  });
+
+  it('uses a friendly fallback message when no code mapping exists', () => {
+    const result = formatOAuthErrorResponse({ code: 'unknown_error' });
+    expect(result.json.message).toContain('Google connection');
+  });
+
+  it('supports provider label substitution for white-label copy', () => {
+    const result = formatOAuthErrorResponse(
+      { code: 'invalid_grant' },
+      { providerLabel: 'Search Console' }
+    );
+    expect(result.json.message).toContain('Search Console');
+    expect(result.json.message).toContain('reconnect');
   });
 });
 
@@ -583,7 +603,7 @@ describe('Error Handling', () => {
 describe('End-to-End OAuth Flow', () => {
   it('should complete full OAuth initiation and preparation', async () => {
     const integration = new OAuthIntegration(mockEnv, mockTenant);
-    
+
     // Step 1: Initiate
     const { authUrl, state } = await integration.initiate({ provider: 'gsc' });
     expect(authUrl).toContain('accounts.google.com');

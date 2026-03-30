@@ -47,7 +47,7 @@ export function computeSiteHealth(input = {}) {
     criticalIssues = 0,
     highIssues = 0,
     mediumIssues = 0,
-    cacheHitRate = null
+    cacheHitRate = null,
   } = input;
 
   // ── Subscale 1: Core Web Vitals (0–100) ─────────────────────────
@@ -88,9 +88,8 @@ export function computeSiteHealth(input = {}) {
 
   // ── Dominant drag → status line ─────────────────────────────────
   const subscales = { cwv, tech, server };
-  const dominantDrag = cwv <= tech && cwv <= server ? 'cwv'
-    : tech <= cwv && tech <= server ? 'tech'
-    : 'server';
+  const dominantDrag =
+    cwv <= tech && cwv <= server ? 'cwv' : tech <= cwv && tech <= server ? 'tech' : 'server';
 
   const statusLine = buildStatusLine(dominantDrag, subscales, criticalIssues, highIssues);
 
@@ -106,19 +105,33 @@ function buildStatusLine(drag, subscales, criticalCount, highCount) {
 
   switch (drag) {
     case 'cwv':
-      if (subscales.cwv >= 75) {return 'Page load performance is strong';}
-      if (subscales.cwv >= 50) {return 'Load performance could be improved';}
+      if (subscales.cwv >= 75) {
+        return 'Page load performance is strong';
+      }
+      if (subscales.cwv >= 50) {
+        return 'Load performance could be improved';
+      }
       return 'Load performance needs attention';
 
     case 'tech':
-      if (subscales.tech >= 75) {return 'No significant technical issues';}
-      if (issueCount === 1) {return '1 technical issue affecting rankings';}
-      if (issueCount > 1) {return `${issueCount} technical issues affecting rankings`;}
+      if (subscales.tech >= 75) {
+        return 'No significant technical issues';
+      }
+      if (issueCount === 1) {
+        return '1 technical issue affecting rankings';
+      }
+      if (issueCount > 1) {
+        return `${issueCount} technical issues affecting rankings`;
+      }
       return 'Technical health needs review';
 
     case 'server':
-      if (subscales.server >= 75) {return 'Server performance is healthy';}
-      if (subscales.server >= 40) {return 'Caching suboptimal — low ranking impact';}
+      if (subscales.server >= 75) {
+        return 'Server performance is healthy';
+      }
+      if (subscales.server >= 40) {
+        return 'Caching suboptimal — low ranking impact';
+      }
       return 'Caching suboptimal — may affect page load speed';
 
     default:
@@ -141,14 +154,18 @@ function clamp(n, min, max) {
  * @returns {string} HTML
  */
 export function renderSiteHealthCard(health, ranked) {
-  if (!health) {return '';}
+  if (!health) {
+    return '';
+  }
 
   const { score, color, statusLine, subscales } = health;
 
   const accentColor =
-    color === 'green' ? 'var(--success)' :
-    color === 'amber' ? 'var(--sev-medium)' :
-    'var(--sev-critical)';
+    color === 'green'
+      ? 'var(--success)'
+      : color === 'amber'
+        ? 'var(--sev-medium)'
+        : 'var(--sev-critical)';
 
   // Find the top actionable technical issue for the drill-down
   const topTechFix = _findTopTechFix(ranked);
@@ -201,11 +218,15 @@ export function renderSiteHealthCard(health, ranked) {
             <span>Overall</span>
             <strong>${score}/100</strong>
           </div>
-          ${topTechFix ? `
+          ${
+            topTechFix
+              ? `
           <div class="sh-drilldown-fix">
             <span class="sh-fix-label">${_escHtml(topTechFix.title)}</span>
             <a href="#" class="sh-fix-link" onclick="event.preventDefault();switchView('action', 'task-${topTechFix.index + 1}')">Fix this →</a>
-          </div>` : ''}
+          </div>`
+              : ''
+          }
         </div>
       </div>
     </div>`;
@@ -217,35 +238,55 @@ export function renderSiteHealthCard(health, ranked) {
  * @returns {{ title: string, index: number }|null}
  */
 function _findTopTechFix(ranked) {
-  if (!ranked?.length) {return null;}
+  if (!ranked?.length) {
+    return null;
+  }
   for (let i = 0; i < ranked.length; i++) {
     const r = ranked[i];
     const cat = (r.category || r.title || '').toLowerCase();
     const sev = r.severity || '';
     // Match technical, performance, CWV, indexing, or speed-related issues
     if (
-      cat.includes('technical') || cat.includes('cwv') || cat.includes('speed') ||
-      cat.includes('index') || cat.includes('mobile') || cat.includes('performance') ||
-      cat.includes('core web') || cat.includes('cache') || cat.includes('vitals') ||
-      (sev === 'critical' || sev === 'high')
+      cat.includes('technical') ||
+      cat.includes('cwv') ||
+      cat.includes('speed') ||
+      cat.includes('index') ||
+      cat.includes('mobile') ||
+      cat.includes('performance') ||
+      cat.includes('core web') ||
+      cat.includes('cache') ||
+      cat.includes('vitals') ||
+      sev === 'critical' ||
+      sev === 'high'
     ) {
       return { title: (r.title || 'Fix technical issue').substring(0, 60), index: i };
     }
   }
   // Fallback: just use the first ranked item if nothing matches
-  return ranked[0] ? { title: (ranked[0].title || 'Top priority').substring(0, 60), index: 0 } : null;
+  return ranked[0]
+    ? { title: (ranked[0].title || 'Top priority').substring(0, 60), index: 0 }
+    : null;
 }
 
 /** Minimal HTML escaping for inline text */
 function _escHtml(str) {
-  if (!str) {return '';}
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  if (!str) {
+    return '';
+  }
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
-
 
 /** Color for a subscale bar based on its score */
 function subscaleColor(score) {
-  if (score >= 75) {return 'var(--success)';}
-  if (score >= 50) {return 'var(--sev-medium)';}
+  if (score >= 75) {
+    return 'var(--success)';
+  }
+  if (score >= 50) {
+    return 'var(--sev-medium)';
+  }
   return 'var(--sev-critical)';
 }

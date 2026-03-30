@@ -32,11 +32,7 @@ import {
   isPersonalEmail,
 } from '../config/outbound-constants.mjs';
 import { TTL } from '../config/ttl.mjs';
-import {
-  getAndAdvanceIndex,
-  getRedditCursor,
-  setRedditCursor,
-} from './discovery-rotation.mjs';
+import { getAndAdvanceIndex, getRedditCursor, setRedditCursor } from './discovery-rotation.mjs';
 
 // ── Main Orchestrator ───────────────────────────────────────────────────
 
@@ -83,7 +79,7 @@ export async function runDiscovery(env, options = {}) {
       const sourceStart = Date.now();
       const prospects = await _scrapeSource(source, env);
       return { source, prospects, durationMs: Date.now() - sourceStart };
-    }),
+    })
   );
 
   for (const settled of sourceResults) {
@@ -94,7 +90,14 @@ export async function runDiscovery(env, options = {}) {
       continue;
     }
     const { source, prospects, durationMs } = settled.value;
-    const sourceResult = { found: prospects.length, stored: 0, duplicates: 0, errors: 0, errorDetails: [], durationMs };
+    const sourceResult = {
+      found: prospects.length,
+      stored: 0,
+      duplicates: 0,
+      errors: 0,
+      errorDetails: [],
+      durationMs,
+    };
     result.totalFound += prospects.length;
 
     for (const prospect of prospects) {
@@ -103,7 +106,7 @@ export async function runDiscovery(env, options = {}) {
       prospect.discovery_batch = batchId;
     }
 
-    const qualified = prospects.filter(p => p.score >= DISCOVERY_LIMITS.MIN_SCORE);
+    const qualified = prospects.filter((p) => p.score >= DISCOVERY_LIMITS.MIN_SCORE);
     allProspects.push(...qualified);
     result.sources[source] = sourceResult;
   }
@@ -117,14 +120,16 @@ export async function runDiscovery(env, options = {}) {
     // Batch pre-check: fetch existing domains to skip unnecessary INSERTs.
     // D1 has a 100-binding limit, so we chunk the pre-check.
     const existingDomains = new Set();
-    const domainList = cappedProspects.map(p => p.domain);
+    const domainList = cappedProspects.map((p) => p.domain);
     for (let i = 0; i < domainList.length; i += 50) {
       const chunk = domainList.slice(i, i + 50);
       const placeholders = chunk.map(() => '?').join(',');
       const rows = await env.DB.prepare(
         `SELECT domain FROM lead_sources WHERE domain IN (${placeholders})`
-      ).bind(...chunk).all();
-      for (const row of (rows?.results || [])) {
+      )
+        .bind(...chunk)
+        .all();
+      for (const row of rows?.results || []) {
         existingDomains.add(row.domain);
       }
     }
@@ -171,15 +176,17 @@ export async function runDiscovery(env, options = {}) {
   // Save last run metadata to KV for admin dashboard
   if (env?.KV_ANALYTICS) {
     try {
-      await env.KV_ANALYTICS.put(
-        'outbound:discovery:last',
-        JSON.stringify(result),
-        { expirationTtl: TTL.OUTBOUND_DISCOVERY }
-      );
-    } catch { /* silent */ }
+      await env.KV_ANALYTICS.put('outbound:discovery:last', JSON.stringify(result), {
+        expirationTtl: TTL.OUTBOUND_DISCOVERY,
+      });
+    } catch {
+      /* silent */
+    }
   }
 
-  console.log(`[Discovery] Batch ${batchId}: found=${result.totalFound}, stored=${result.totalStored}, dupes=${result.totalDuplicates}, errors=${result.totalErrors}, ${result.durationMs}ms`);
+  console.log(
+    `[Discovery] Batch ${batchId}: found=${result.totalFound}, stored=${result.totalStored}, dupes=${result.totalDuplicates}, errors=${result.totalErrors}, ${result.durationMs}ms`
+  );
 
   return result;
 }
@@ -242,7 +249,7 @@ async function _scrapeProductHunt(env) {
     const response = await fetch('https://www.producthunt.com/feed', {
       headers: {
         'User-Agent': 'Mozilla/5.0 (compatible; VisibilityBot/1.0; +https://visibility.clodo.dev)',
-        'Accept': 'application/atom+xml, application/xml, text/xml, */*',
+        Accept: 'application/atom+xml, application/xml, text/xml, */*',
       },
     });
 
@@ -257,8 +264,8 @@ async function _scrapeProductHunt(env) {
 
     // Cap subrequests: PH redirect-following + TLD probing can generate 300+ fetches.
     // Workers free tier allows 1000 subrequests but we share budget with enrichment.
-    const PH_MAX_REDIRECTS = 15;   // Max entries to follow redirects for
-    const PH_MAX_TLD_PROBES = 3;   // TLDs to probe per entry (was 6)
+    const PH_MAX_REDIRECTS = 15; // Max entries to follow redirects for
+    const PH_MAX_TLD_PROBES = 3; // TLDs to probe per entry (was 6)
     let redirectCount = 0;
 
     for (const [, entryXml] of entries) {
@@ -266,10 +273,16 @@ async function _scrapeProductHunt(env) {
       const phLink = (entryXml.match(/<link[^>]+href="([^"]+)"/) || [])[1]?.trim();
       const content = (entryXml.match(/<content[^>]*>([\s\S]*?)<\/content>/) || [])[1] || '';
 
-      if (!title) { continue; }
+      if (!title) {
+        continue;
+      }
 
       // Decode HTML entities in content to extract the redirect URL
-      const decoded = content.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/&quot;/g, '"');
+      const decoded = content
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&amp;/g, '&')
+        .replace(/&quot;/g, '"');
 
       // The content contains a "Link" pointing to /r/p/{id}?app_id=339 — a redirect to the real site.
       // Try to follow it to discover the actual product domain.
@@ -282,7 +295,9 @@ async function _scrapeProductHunt(env) {
         try {
           const redir = await fetch(redirectMatch[1], {
             redirect: 'follow',
-            headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+            },
             signal: AbortSignal.timeout(4000),
           });
           // If redirect was followed, redir.url is the actual product website
@@ -290,12 +305,17 @@ async function _scrapeProductHunt(env) {
             domain = _extractDomain(redir.url);
             sourceUrl = redir.url;
           }
-        } catch { /* redirect failed — try slug fallback below */ }
+        } catch {
+          /* redirect failed — try slug fallback below */
+        }
       }
 
       // Fallback: derive domain from product slug (e.g., "Sanota" → sanota.com)
       if (!domain || _isBlockedDomain(domain) || domain.includes('producthunt.com')) {
-        const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 30);
+        const slug = title
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '')
+          .slice(0, 30);
         // Try common TLDs with a fast HEAD probe (capped to save subrequests)
         const tlds = ['.com', '.io', '.app'].slice(0, PH_MAX_TLD_PROBES);
         for (const tld of tlds) {
@@ -310,15 +330,22 @@ async function _scrapeProductHunt(env) {
               sourceUrl = `https://${slug}${tld}`;
               break;
             }
-          } catch { /* probe failed, try next */ }
+          } catch {
+            /* probe failed, try next */
+          }
         }
       }
 
-      if (!domain || _isBlockedDomain(domain) || domain.includes('producthunt.com')) { continue; }
+      if (!domain || _isBlockedDomain(domain) || domain.includes('producthunt.com')) {
+        continue;
+      }
 
       // Extract description from content text
       const descText = decoded.replace(/<[^>]+>/g, '').trim();
-      const phSlug = (title || domain).toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40);
+      const phSlug = (title || domain)
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .slice(0, 40);
 
       prospects.push({
         source_id: `ph-atom-${phSlug}`,
@@ -369,14 +396,20 @@ async function _scrapeHackerNews(env) {
 
       const data = await response.json();
       const hits = data?.hits || [];
-      if (hits.length === 0) { break; } // No more results
+      if (hits.length === 0) {
+        break;
+      } // No more results
 
       for (const hit of hits) {
         const postUrl = hit.url;
-        if (!postUrl) { continue; }
+        if (!postUrl) {
+          continue;
+        }
 
         const domain = _extractDomain(postUrl);
-        if (!domain || _isBlockedDomain(domain)) { continue; }
+        if (!domain || _isBlockedDomain(domain)) {
+          continue;
+        }
 
         const title = (hit.title || '').replace(/^(Show|Launch)\s+HN:\s*/i, '').trim();
         const companyName = _extractCompanyName(title, domain);
@@ -399,7 +432,9 @@ async function _scrapeHackerNews(env) {
       }
 
       // Stop if we have enough or if Algolia returned fewer than requested
-      if (prospects.length >= DISCOVERY_LIMITS.HN_DAILY || hits.length < hitsPerPage) { break; }
+      if (prospects.length >= DISCOVERY_LIMITS.HN_DAILY || hits.length < hitsPerPage) {
+        break;
+      }
     }
   } catch (err) {
     console.error('[Discovery:HN]', err.message);
@@ -425,7 +460,8 @@ async function _scrapeReddit(env) {
 
   // Pick subreddits for this run via rotation
   const startIdx = await getAndAdvanceIndex(
-    env?.KV_ANALYTICS, 'reddit',
+    env?.KV_ANALYTICS,
+    'reddit',
     Math.ceil(REDDIT_SUB_POOL.length / REDDIT_SUBS_PER_RUN)
   );
   const offset = startIdx * REDDIT_SUBS_PER_RUN;
@@ -454,7 +490,7 @@ async function _scrapeReddit(env) {
       if (!subResp.ok) {
         console.warn(`[Discovery:Reddit] Failed to fetch r/${sub}: ${subResp.status}`);
         if (subResp.status === 429) {
-          await new Promise(r => setTimeout(r, 2000));
+          await new Promise((r) => setTimeout(r, 2000));
         }
         continue;
       }
@@ -466,7 +502,15 @@ async function _scrapeReddit(env) {
       await setRedditCursor(env?.KV_ANALYTICS, sub, nextCursor);
 
       for (const { data: post } of posts) {
-        const SKIP_DOMAINS = new Set(['imgur.com', 'i.redd.it', 'v.redd.it', 'youtube.com', 'youtu.be', 'twitter.com', 'x.com']);
+        const SKIP_DOMAINS = new Set([
+          'imgur.com',
+          'i.redd.it',
+          'v.redd.it',
+          'youtube.com',
+          'youtu.be',
+          'twitter.com',
+          'x.com',
+        ]);
         let url = null;
         let domain = null;
 
@@ -491,7 +535,9 @@ async function _scrapeReddit(env) {
           }
         }
 
-        if (!domain || _isBlockedDomain(domain) || SKIP_DOMAINS.has(domain)) { continue; }
+        if (!domain || _isBlockedDomain(domain) || SKIP_DOMAINS.has(domain)) {
+          continue;
+        }
 
         prospects.push({
           source_id: `reddit-${post.id}`,
@@ -538,7 +584,9 @@ async function _scrapeApollo(env) {
   try {
     // Rotate keyword groups each run
     const groupIndex = await getAndAdvanceIndex(
-      env?.KV_ANALYTICS, 'apollo', APOLLO_KEYWORD_GROUPS.length
+      env?.KV_ANALYTICS,
+      'apollo',
+      APOLLO_KEYWORD_GROUPS.length
     );
     const keywords = APOLLO_KEYWORD_GROUPS[groupIndex] || APOLLO_KEYWORD_GROUPS[0];
     const perPage = Math.min(DISCOVERY_LIMITS.APOLLO_DAILY, 100);
@@ -567,17 +615,24 @@ async function _scrapeApollo(env) {
 
       const data = await response.json();
       const companies = data?.organizations || data?.accounts || [];
-      if (companies.length === 0) { break; } // No more results
+      if (companies.length === 0) {
+        break;
+      } // No more results
 
       for (const company of companies) {
         const domain = company.primary_domain || _extractDomain(company.website_url || '');
-        if (!domain || _isBlockedDomain(domain)) { continue; }
+        if (!domain || _isBlockedDomain(domain)) {
+          continue;
+        }
 
         prospects.push({
           source_id: `apollo-${company.id}`,
           domain,
           company_name: company.name,
-          description: _truncate(company.short_description || company.seo_description || '', DISCOVERY_LIMITS.MAX_DESCRIPTION),
+          description: _truncate(
+            company.short_description || company.seo_description || '',
+            DISCOVERY_LIMITS.MAX_DESCRIPTION
+          ),
           industry: company.industry || _inferIndustry(company.short_description || '', ''),
           employee_range: _mapEmployeeRange(company.estimated_num_employees),
           linkedin_url: company.linkedin_url,
@@ -594,7 +649,9 @@ async function _scrapeApollo(env) {
       }
 
       // Stop if we have enough or if Apollo returned fewer than requested
-      if (prospects.length >= DISCOVERY_LIMITS.APOLLO_DAILY || companies.length < perPage) { break; }
+      if (prospects.length >= DISCOVERY_LIMITS.APOLLO_DAILY || companies.length < perPage) {
+        break;
+      }
     }
   } catch (err) {
     console.error('[Discovery:Apollo]', err.message);
@@ -619,12 +676,15 @@ async function _scrapeGitHubTrending(env) {
   const prospects = [];
 
   try {
-    const response = await fetch('https://github.com/trending?since=weekly&spoken_language_code=en', {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; VisibilityBot/1.0)',
-        'Accept': 'text/html',
-      },
-    });
+    const response = await fetch(
+      'https://github.com/trending?since=weekly&spoken_language_code=en',
+      {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; VisibilityBot/1.0)',
+          Accept: 'text/html',
+        },
+      }
+    );
 
     if (!response.ok) {
       throw new Error(`GitHub Trending returned ${response.status}`);
@@ -634,7 +694,8 @@ async function _scrapeGitHubTrending(env) {
 
     // Parse trending repos: extract article blocks with repo links
     // GitHub trending HTML contains <article class="Box-row"> blocks
-    const repoPattern = /<h2[^>]*class="[^"]*lh-condensed[^"]*"[^>]*>\s*<a[^>]*href="\/([^"]+)"[^>]*>/g;
+    const repoPattern =
+      /<h2[^>]*class="[^"]*lh-condensed[^"]*"[^>]*>\s*<a[^>]*href="\/([^"]+)"[^>]*>/g;
     const descPattern = /<p[^>]*class="[^"]*col-9[^"]*"[^>]*>([\s\S]*?)<\/p>/g;
 
     const repos = [];
@@ -657,35 +718,46 @@ async function _scrapeGitHubTrending(env) {
 
     for (let i = 0; i < maxProbes; i++) {
       const repo = repos[i];
-      if (!repo?.fullName) { continue; }
+      if (!repo?.fullName) {
+        continue;
+      }
 
       try {
         const apiResp = await fetch(`https://api.github.com/repos/${repo.fullName}`, {
           headers: {
             'User-Agent': 'VisibilityBot/1.0',
-            'Accept': 'application/vnd.github.v3+json',
+            Accept: 'application/vnd.github.v3+json',
           },
           signal: AbortSignal.timeout(4000),
         });
 
         if (!apiResp.ok) {
           // Rate limited — stop probing
-          if (apiResp.status === 403 || apiResp.status === 429) { break; }
+          if (apiResp.status === 403 || apiResp.status === 429) {
+            break;
+          }
           continue;
         }
 
         const repoData = await apiResp.json();
         const homepage = repoData.homepage;
-        if (!homepage) { continue; }
+        if (!homepage) {
+          continue;
+        }
 
         const domain = _extractDomain(homepage);
-        if (!domain || _isBlockedDomain(domain)) { continue; }
+        if (!domain || _isBlockedDomain(domain)) {
+          continue;
+        }
 
         prospects.push({
           source_id: `gh-${repoData.id}`,
           domain,
           company_name: _extractCompanyName(repoData.name || '', domain),
-          description: _truncate(repoData.description || repo.description || '', DISCOVERY_LIMITS.MAX_DESCRIPTION),
+          description: _truncate(
+            repoData.description || repo.description || '',
+            DISCOVERY_LIMITS.MAX_DESCRIPTION
+          ),
           industry: _inferIndustry(repoData.description || '', repoData.language || ''),
           source_url: homepage,
           raw_data: _truncateJSON({
@@ -695,7 +767,9 @@ async function _scrapeGitHubTrending(env) {
             forks: repoData.forks_count,
           }),
         });
-      } catch { /* probe failed — continue */ }
+      } catch {
+        /* probe failed — continue */
+      }
     }
   } catch (err) {
     console.error('[Discovery:GitHub]', err.message);
@@ -720,8 +794,9 @@ export function _scoreProspect(prospect) {
   }
 
   // Is in target industry
-  const text = `${prospect.company_name || ''} ${prospect.description || ''} ${prospect.industry || ''}`.toLowerCase();
-  if (TARGET_INDUSTRIES.some(kw => text.includes(kw))) {
+  const text =
+    `${prospect.company_name || ''} ${prospect.description || ''} ${prospect.industry || ''}`.toLowerCase();
+  if (TARGET_INDUSTRIES.some((kw) => text.includes(kw))) {
     score += SCORING_CRITERIA.IS_SAAS_TECH;
   }
 
@@ -744,14 +819,22 @@ export function _scoreProspect(prospect) {
   }
 
   // Has content-related signals in description
-  const contentKeywords = ['blog', 'content', 'article', 'guide', 'resource', 'documentation', 'docs'];
-  if (contentKeywords.some(kw => text.includes(kw))) {
+  const contentKeywords = [
+    'blog',
+    'content',
+    'article',
+    'guide',
+    'resource',
+    'documentation',
+    'docs',
+  ];
+  if (contentKeywords.some((kw) => text.includes(kw))) {
     score += SCORING_CRITERIA.HAS_CONTENT;
   }
 
   // Uses SEO-relevant technology
   const techText = `${prospect.tech_stack || ''} ${text}`.toLowerCase();
-  if (SEO_RELEVANT_TECH.some(tech => techText.includes(tech))) {
+  if (SEO_RELEVANT_TECH.some((tech) => techText.includes(tech))) {
     score += SCORING_CRITERIA.SEO_TECH_STACK;
   }
 
@@ -769,32 +852,36 @@ export function _scoreProspect(prospect) {
  * @returns {Promise<boolean>}
  */
 async function _storeProspect(env, prospect) {
-  const result = await env.DB.prepare(`
+  const result = await env.DB.prepare(
+    `
     INSERT OR IGNORE INTO lead_sources (
       source, source_id, domain, company_name, description,
       industry, employee_range, tech_stack, contact_email,
       contact_name, contact_title, linkedin_url, source_url,
       score, status, discovery_batch, raw_data
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).bind(
-    prospect.source,
-    prospect.source_id || null,
-    prospect.domain,
-    prospect.company_name || null,
-    prospect.description || null,
-    prospect.industry || null,
-    prospect.employee_range || null,
-    prospect.tech_stack || null,
-    prospect.contact_email || null,
-    prospect.contact_name || null,
-    prospect.contact_title || null,
-    prospect.linkedin_url || null,
-    prospect.source_url || null,
-    prospect.score || 0,
-    PROSPECT_STATUS.NEW,
-    prospect.discovery_batch || null,
-    prospect.raw_data || null,
-  ).run();
+  `
+  )
+    .bind(
+      prospect.source,
+      prospect.source_id || null,
+      prospect.domain,
+      prospect.company_name || null,
+      prospect.description || null,
+      prospect.industry || null,
+      prospect.employee_range || null,
+      prospect.tech_stack || null,
+      prospect.contact_email || null,
+      prospect.contact_name || null,
+      prospect.contact_title || null,
+      prospect.linkedin_url || null,
+      prospect.source_url || null,
+      prospect.score || 0,
+      PROSPECT_STATUS.NEW,
+      prospect.discovery_batch || null,
+      prospect.raw_data || null
+    )
+    .run();
 
   // INSERT OR IGNORE returns changes=0 on duplicate
   return (result?.meta?.changes ?? 0) > 0;
@@ -805,21 +892,25 @@ async function _storeProspect(env, prospect) {
  */
 async function _logDiscoveryRun(env, batchId, result) {
   for (const [source, data] of Object.entries(result.sources)) {
-    await env.DB.prepare(`
+    await env.DB.prepare(
+      `
       INSERT INTO discovery_runs (
         batch_id, source, found, stored, duplicates, errors,
         error_details, duration_ms
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `).bind(
-      batchId,
-      source,
-      data.found || 0,
-      data.stored || 0,
-      data.duplicates || 0,
-      data.errors || 0,
-      data.errorDetails?.length > 0 ? JSON.stringify(data.errorDetails) : null,
-      data.durationMs || 0,
-    ).run();
+    `
+    )
+      .bind(
+        batchId,
+        source,
+        data.found || 0,
+        data.stored || 0,
+        data.duplicates || 0,
+        data.errors || 0,
+        data.errorDetails?.length > 0 ? JSON.stringify(data.errorDetails) : null,
+        data.durationMs || 0
+      )
+      .run();
   }
 }
 
@@ -831,7 +922,9 @@ async function _logDiscoveryRun(env, batchId, result) {
  * @returns {Promise<object>}
  */
 export async function getProspectPipeline(env) {
-  if (!env?.DB) { return { total: 0, bySource: {}, byStatus: {}, avgScore: 0 }; }
+  if (!env?.DB) {
+    return { total: 0, bySource: {}, byStatus: {}, avgScore: 0 };
+  }
 
   const [totalRow, sourceRows, statusRows, avgRow] = await Promise.all([
     env.DB.prepare('SELECT COUNT(*) as count FROM lead_sources').first(),
@@ -841,12 +934,12 @@ export async function getProspectPipeline(env) {
   ]);
 
   const bySource = {};
-  for (const row of (sourceRows?.results || [])) {
+  for (const row of sourceRows?.results || []) {
     bySource[row.source] = row.count;
   }
 
   const byStatus = {};
-  for (const row of (statusRows?.results || [])) {
+  for (const row of statusRows?.results || []) {
     byStatus[row.status] = row.count;
   }
 
@@ -865,7 +958,9 @@ export async function getProspectPipeline(env) {
  * @returns {Promise<object>}
  */
 export async function getDataQuality(env) {
-  if (!env?.DB) { return { score: 0, checks: [], blockers: [], warnings: [] }; }
+  if (!env?.DB) {
+    return { score: 0, checks: [], blockers: [], warnings: [] };
+  }
 
   const checks = [];
   const blockers = [];
@@ -874,42 +969,67 @@ export async function getDataQuality(env) {
 
   // 1. Contact email coverage
   const emailRow = await env.DB.prepare(
-    'SELECT COUNT(*) as total, SUM(CASE WHEN contact_email IS NOT NULL AND contact_email != \'\' THEN 1 ELSE 0 END) as with_email FROM lead_sources'
+    "SELECT COUNT(*) as total, SUM(CASE WHEN contact_email IS NOT NULL AND contact_email != '' THEN 1 ELSE 0 END) as with_email FROM lead_sources"
   ).first();
   const total = emailRow?.total || 0;
   const withEmail = emailRow?.with_email || 0;
   const emailPct = total > 0 ? Math.round((withEmail / total) * 100) : 0;
-  checks.push({ name: 'Contact Email Coverage', value: `${withEmail}/${total} (${emailPct}%)`, ok: emailPct >= 20 });
+  checks.push({
+    name: 'Contact Email Coverage',
+    value: `${withEmail}/${total} (${emailPct}%)`,
+    ok: emailPct >= 20,
+  });
   if (emailPct < 5) {
-    blockers.push({ id: 'NO_CONTACT_EMAILS', severity: 'critical', message: `Only ${emailPct}% of prospects have contact emails — Phase 2 outreach cannot proceed without emails. Need enrichment pipeline (Apollo.io or Hunter.io) to fill this gap.` });
+    blockers.push({
+      id: 'NO_CONTACT_EMAILS',
+      severity: 'critical',
+      message: `Only ${emailPct}% of prospects have contact emails — Phase 2 outreach cannot proceed without emails. Need enrichment pipeline (Apollo.io or Hunter.io) to fill this gap.`,
+    });
     qualityScore -= 40;
   } else if (emailPct < 20) {
-    warnings.push({ id: 'LOW_EMAIL_COVERAGE', message: `Only ${emailPct}% email coverage — enrichment pipeline needed to improve before outreach.` });
+    warnings.push({
+      id: 'LOW_EMAIL_COVERAGE',
+      message: `Only ${emailPct}% email coverage — enrichment pipeline needed to improve before outreach.`,
+    });
     qualityScore -= 20;
   }
 
   // 2. Company name quality (detect long sentence-like names)
   const nameRow = await env.DB.prepare(
-    'SELECT COUNT(*) as bad FROM lead_sources WHERE LENGTH(company_name) > 40 OR company_name LIKE \'%I built%\' OR company_name LIKE \'%I made%\' OR company_name LIKE \'%I rewrote%\''
+    "SELECT COUNT(*) as bad FROM lead_sources WHERE LENGTH(company_name) > 40 OR company_name LIKE '%I built%' OR company_name LIKE '%I made%' OR company_name LIKE '%I rewrote%'"
   ).first();
   const badNames = nameRow?.bad || 0;
   const namePct = total > 0 ? Math.round(((total - badNames) / total) * 100) : 0;
-  checks.push({ name: 'Company Name Quality', value: `${total - badNames}/${total} clean (${namePct}%)`, ok: namePct >= 80 });
+  checks.push({
+    name: 'Company Name Quality',
+    value: `${total - badNames}/${total} clean (${namePct}%)`,
+    ok: namePct >= 80,
+  });
   if (namePct < 60) {
-    warnings.push({ id: 'POOR_COMPANY_NAMES', message: `${badNames} prospects have sentence-like company names instead of real company names — HN title extraction needs improvement.` });
+    warnings.push({
+      id: 'POOR_COMPANY_NAMES',
+      message: `${badNames} prospects have sentence-like company names instead of real company names — HN title extraction needs improvement.`,
+    });
     qualityScore -= 10;
   }
 
   // 3. Industry diversity (not all "Tech" fallback)
   const industryRow = await env.DB.prepare(
-    'SELECT COUNT(DISTINCT industry) as unique_industries, SUM(CASE WHEN industry = \'Tech\' THEN 1 ELSE 0 END) as tech_fallback FROM lead_sources'
+    "SELECT COUNT(DISTINCT industry) as unique_industries, SUM(CASE WHEN industry = 'Tech' THEN 1 ELSE 0 END) as tech_fallback FROM lead_sources"
   ).first();
   const uniqueIndustries = industryRow?.unique_industries || 0;
   const techFallback = industryRow?.tech_fallback || 0;
   const techPct = total > 0 ? Math.round((techFallback / total) * 100) : 0;
-  checks.push({ name: 'Industry Classification', value: `${uniqueIndustries} categories, ${techPct}% generic "Tech"`, ok: techPct < 50 });
+  checks.push({
+    name: 'Industry Classification',
+    value: `${uniqueIndustries} categories, ${techPct}% generic "Tech"`,
+    ok: techPct < 50,
+  });
   if (techPct >= 60) {
-    warnings.push({ id: 'WEAK_INDUSTRY_CLASSIFICATION', message: `${techPct}% of prospects classified as generic "Tech" — need richer source data or NLP-based classification.` });
+    warnings.push({
+      id: 'WEAK_INDUSTRY_CLASSIFICATION',
+      message: `${techPct}% of prospects classified as generic "Tech" — need richer source data or NLP-based classification.`,
+    });
     qualityScore -= 10;
   }
 
@@ -918,9 +1038,16 @@ export async function getDataQuality(env) {
     'SELECT COUNT(DISTINCT source) as unique_sources FROM lead_sources'
   ).first();
   const uniqueSources = sourceRow?.unique_sources || 0;
-  checks.push({ name: 'Source Diversity', value: `${uniqueSources} source(s)`, ok: uniqueSources >= 2 });
+  checks.push({
+    name: 'Source Diversity',
+    value: `${uniqueSources} source(s)`,
+    ok: uniqueSources >= 2,
+  });
   if (uniqueSources <= 1) {
-    warnings.push({ id: 'SINGLE_SOURCE', message: `Only ${uniqueSources} source active — add Reddit (free with OAuth app) and Apollo.io (free 10k/month) for diversified pipeline.` });
+    warnings.push({
+      id: 'SINGLE_SOURCE',
+      message: `Only ${uniqueSources} source active — add Reddit (free with OAuth app) and Apollo.io (free 10k/month) for diversified pipeline.`,
+    });
     qualityScore -= 10;
   }
 
@@ -930,9 +1057,16 @@ export async function getDataQuality(env) {
   ).first();
   const qualified = qualifiedRow?.qualified || 0;
   const qualifiedPct = total > 0 ? Math.round((qualified / total) * 100) : 0;
-  checks.push({ name: 'Qualified Prospects (score >= 50)', value: `${qualified}/${total} (${qualifiedPct}%)`, ok: qualifiedPct >= 30 });
+  checks.push({
+    name: 'Qualified Prospects (score >= 50)',
+    value: `${qualified}/${total} (${qualifiedPct}%)`,
+    ok: qualifiedPct >= 30,
+  });
   if (qualifiedPct < 10) {
-    warnings.push({ id: 'LOW_QUALIFICATION_RATE', message: `Only ${qualifiedPct}% pass qualification threshold — scoring criteria may be too strict, or source quality too low.` });
+    warnings.push({
+      id: 'LOW_QUALIFICATION_RATE',
+      message: `Only ${qualifiedPct}% pass qualification threshold — scoring criteria may be too strict, or source quality too low.`,
+    });
     qualityScore -= 10;
   }
 
@@ -942,15 +1076,31 @@ export async function getDataQuality(env) {
   ).first();
   const withSize = sizeRow?.with_size || 0;
   const sizePct = total > 0 ? Math.round((withSize / total) * 100) : 0;
-  checks.push({ name: 'Company Size Data', value: `${withSize}/${total} (${sizePct}%)`, ok: sizePct >= 20 });
+  checks.push({
+    name: 'Company Size Data',
+    value: `${withSize}/${total} (${sizePct}%)`,
+    ok: sizePct >= 20,
+  });
   if (sizePct < 5) {
-    warnings.push({ id: 'NO_SIZE_DATA', message: `${sizePct}% have company size data — HN/Reddit don't provide this, need Apollo enrichment.` });
+    warnings.push({
+      id: 'NO_SIZE_DATA',
+      message: `${sizePct}% have company size data — HN/Reddit don't provide this, need Apollo enrichment.`,
+    });
     qualityScore -= 5;
   }
 
   return {
     score: Math.max(0, qualityScore),
-    grade: qualityScore >= 80 ? 'A' : qualityScore >= 60 ? 'B' : qualityScore >= 40 ? 'C' : qualityScore >= 20 ? 'D' : 'F',
+    grade:
+      qualityScore >= 80
+        ? 'A'
+        : qualityScore >= 60
+          ? 'B'
+          : qualityScore >= 40
+            ? 'C'
+            : qualityScore >= 20
+              ? 'D'
+              : 'F',
     total,
     checks,
     blockers,
@@ -965,20 +1115,42 @@ export async function getDataQuality(env) {
  */
 function _getNextSteps(blockers, warnings) {
   const steps = [];
-  const ids = new Set([...blockers.map(b => b.id), ...warnings.map(w => w.id)]);
+  const ids = new Set([...blockers.map((b) => b.id), ...warnings.map((w) => w.id)]);
 
   if (ids.has('NO_CONTACT_EMAILS') || ids.has('LOW_EMAIL_COVERAGE')) {
-    steps.push({ priority: 1, action: 'Add enrichment pipeline — integrate Apollo.io or Hunter.io to fill contact emails', effort: 'Phase 2a' });
+    steps.push({
+      priority: 1,
+      action: 'Add enrichment pipeline — integrate Apollo.io or Hunter.io to fill contact emails',
+      effort: 'Phase 2a',
+    });
   }
   if (ids.has('SINGLE_SOURCE')) {
-    steps.push({ priority: 2, action: 'Enable Reddit source — register Reddit OAuth app (free), add REDDIT_CLIENT_ID + REDDIT_CLIENT_SECRET to .dev.vars', effort: '15 min' });
-    steps.push({ priority: 3, action: 'Enable Apollo source — sign up at apollo.io (free 10k records/mo), add APOLLO_API_KEY to .dev.vars', effort: '10 min' });
+    steps.push({
+      priority: 2,
+      action:
+        'Enable Reddit source — register Reddit OAuth app (free), add REDDIT_CLIENT_ID + REDDIT_CLIENT_SECRET to .dev.vars',
+      effort: '15 min',
+    });
+    steps.push({
+      priority: 3,
+      action:
+        'Enable Apollo source — sign up at apollo.io (free 10k records/mo), add APOLLO_API_KEY to .dev.vars',
+      effort: '10 min',
+    });
   }
   if (ids.has('POOR_COMPANY_NAMES')) {
-    steps.push({ priority: 4, action: 'Re-run discovery after company name extraction fix (already patched this session)', effort: 'Automatic' });
+    steps.push({
+      priority: 4,
+      action: 'Re-run discovery after company name extraction fix (already patched this session)',
+      effort: 'Automatic',
+    });
   }
   if (ids.has('NO_SIZE_DATA')) {
-    steps.push({ priority: 5, action: 'Apollo enrichment will auto-populate employee_range and industry', effort: 'Phase 2a' });
+    steps.push({
+      priority: 5,
+      action: 'Apollo enrichment will auto-populate employee_range and industry',
+      effort: 'Phase 2a',
+    });
   }
 
   return steps.sort((a, b) => a.priority - b.priority);
@@ -991,14 +1163,20 @@ function _getNextSteps(blockers, warnings) {
  * @returns {Promise<object[]>}
  */
 export async function getDiscoveryHistory(env, limit = 10) {
-  if (!env?.DB) { return []; }
+  if (!env?.DB) {
+    return [];
+  }
 
-  const rows = await env.DB.prepare(`
+  const rows = await env.DB.prepare(
+    `
     SELECT batch_id, source, found, stored, duplicates, errors, duration_ms, created_at
     FROM discovery_runs
     ORDER BY created_at DESC
     LIMIT ?
-  `).bind(limit).all();
+  `
+  )
+    .bind(limit)
+    .all();
 
   return rows?.results || [];
 }
@@ -1013,10 +1191,13 @@ export async function getDiscoveryHistory(env, limit = 10) {
  * @returns {Promise<object[]>}
  */
 export async function getRecentProspects(env, options = {}) {
-  if (!env?.DB) { return []; }
+  if (!env?.DB) {
+    return [];
+  }
 
   const { limit = 25, status, source } = options;
-  let query = 'SELECT id, source, domain, company_name, industry, score, status, contact_email, description, tech_stack, raw_data, source_url, enriched_at, created_at FROM lead_sources';
+  let query =
+    'SELECT id, source, domain, company_name, industry, score, status, contact_email, description, tech_stack, raw_data, source_url, enriched_at, created_at FROM lead_sources';
   const conditions = [];
   const params = [];
 
@@ -1050,7 +1231,9 @@ export async function getRecentProspects(env, options = {}) {
  * @returns {string|null}
  */
 export function _extractDomain(url) {
-  if (!url || typeof url !== 'string') { return null; }
+  if (!url || typeof url !== 'string') {
+    return null;
+  }
   try {
     // Add protocol if missing
     let normalized = url.trim();
@@ -1062,7 +1245,9 @@ export function _extractDomain(url) {
     // Remove www prefix
     hostname = hostname.replace(/^www\./, '');
     // Validate it looks like a real domain
-    if (!hostname.includes('.') || hostname.length < 4) { return null; }
+    if (!hostname.includes('.') || hostname.length < 4) {
+      return null;
+    }
     return hostname;
   } catch {
     return null;
@@ -1075,33 +1260,68 @@ export function _extractDomain(url) {
 function _isBlockedDomain(domain) {
   const blocked = [
     // Major platforms (not prospects)
-    'google.com', 'facebook.com', 'twitter.com', 'x.com', 'linkedin.com',
-    'github.com', 'youtube.com', 'reddit.com', 'medium.com', 'wikipedia.org',
-    'amazon.com', 'apple.com', 'microsoft.com',
+    'google.com',
+    'facebook.com',
+    'twitter.com',
+    'x.com',
+    'linkedin.com',
+    'github.com',
+    'youtube.com',
+    'reddit.com',
+    'medium.com',
+    'wikipedia.org',
+    'amazon.com',
+    'apple.com',
+    'microsoft.com',
     // Link shorteners
-    'bit.ly', 't.co', 'goo.gl', 'tinyurl.com',
+    'bit.ly',
+    't.co',
+    'goo.gl',
+    'tinyurl.com',
     // File hosting
-    'imgur.com', 'dropbox.com', 'drive.google.com',
+    'imgur.com',
+    'dropbox.com',
+    'drive.google.com',
     // Our own domains
-    'clodo.dev', 'wetechfounders.workers.dev',
+    'clodo.dev',
+    'wetechfounders.workers.dev',
   ];
-  if (blocked.includes(domain)) { return true; }
+  if (blocked.includes(domain)) {
+    return true;
+  }
 
   // Block hosting platform subdomains (not real company domains)
   const hostingPlatforms = [
-    '.github.io', '.gitlab.io', '.netlify.app', '.vercel.app',
-    '.railway.app', '.herokuapp.com', '.fly.dev', '.render.com',
-    '.surge.sh', '.web.app', '.firebaseapp.com', '.cloudflare.dev',
-    '.workers.dev', '.pages.dev', '.onrender.com', '.up.railway.app',
-    '.repl.co', '.glitch.me',
+    '.github.io',
+    '.gitlab.io',
+    '.netlify.app',
+    '.vercel.app',
+    '.railway.app',
+    '.herokuapp.com',
+    '.fly.dev',
+    '.render.com',
+    '.surge.sh',
+    '.web.app',
+    '.firebaseapp.com',
+    '.cloudflare.dev',
+    '.workers.dev',
+    '.pages.dev',
+    '.onrender.com',
+    '.up.railway.app',
+    '.repl.co',
+    '.glitch.me',
   ];
-  if (hostingPlatforms.some(h => domain.endsWith(h))) { return true; }
+  if (hostingPlatforms.some((h) => domain.endsWith(h))) {
+    return true;
+  }
 
   // Block subdomains of major platforms (e.g., gist.github.com, dev.moment.com)
   const parts = domain.split('.');
   if (parts.length > 2) {
     const baseDomain = parts.slice(-2).join('.');
-    if (blocked.includes(baseDomain)) { return true; }
+    if (blocked.includes(baseDomain)) {
+      return true;
+    }
   }
 
   return false;
@@ -1112,16 +1332,36 @@ function _isBlockedDomain(domain) {
  */
 function _inferIndustry(text, context) {
   const combined = `${text} ${context}`.toLowerCase();
-  if (/\b(saas|software.as.a.service)\b/.test(combined)) { return 'SaaS'; }
-  if (/\b(e-?commerce|online.store|shopify|woocommerce)\b/.test(combined)) { return 'E-commerce'; }
-  if (/\b(marketing|seo|content.marketing|social.media)\b/.test(combined)) { return 'Marketing'; }
-  if (/\b(analytics|data|dashboard|metrics)\b/.test(combined)) { return 'Analytics'; }
-  if (/\b(ai|artificial.intelligence|machine.learning|ml)\b/.test(combined)) { return 'AI/ML'; }
-  if (/\b(fintech|finance|payment|banking)\b/.test(combined)) { return 'Fintech'; }
-  if (/\b(edtech|education|learning|course)\b/.test(combined)) { return 'EdTech'; }
-  if (/\b(healthtech|health|medical|wellness)\b/.test(combined)) { return 'HealthTech'; }
-  if (/\b(devtool|developer|api|sdk|framework)\b/.test(combined)) { return 'DevTools'; }
-  if (/\b(agency|consulting|freelance|service)\b/.test(combined)) { return 'Agency'; }
+  if (/\b(saas|software.as.a.service)\b/.test(combined)) {
+    return 'SaaS';
+  }
+  if (/\b(e-?commerce|online.store|shopify|woocommerce)\b/.test(combined)) {
+    return 'E-commerce';
+  }
+  if (/\b(marketing|seo|content.marketing|social.media)\b/.test(combined)) {
+    return 'Marketing';
+  }
+  if (/\b(analytics|data|dashboard|metrics)\b/.test(combined)) {
+    return 'Analytics';
+  }
+  if (/\b(ai|artificial.intelligence|machine.learning|ml)\b/.test(combined)) {
+    return 'AI/ML';
+  }
+  if (/\b(fintech|finance|payment|banking)\b/.test(combined)) {
+    return 'Fintech';
+  }
+  if (/\b(edtech|education|learning|course)\b/.test(combined)) {
+    return 'EdTech';
+  }
+  if (/\b(healthtech|health|medical|wellness)\b/.test(combined)) {
+    return 'HealthTech';
+  }
+  if (/\b(devtool|developer|api|sdk|framework)\b/.test(combined)) {
+    return 'DevTools';
+  }
+  if (/\b(agency|consulting|freelance|service)\b/.test(combined)) {
+    return 'Agency';
+  }
   return 'Tech'; // fallback for anything in our pipeline
 }
 
@@ -1135,7 +1375,9 @@ function _inferIndustry(text, context) {
  * @returns {string}
  */
 function _extractCompanyName(title, domain) {
-  if (!title) { return _domainToName(domain); }
+  if (!title) {
+    return _domainToName(domain);
+  }
 
   // Split on common delimiters: dash, em-dash, en-dash, colon, pipe
   const segments = title.split(/\s*[–\-—:|]\s*/);
@@ -1162,10 +1404,13 @@ function _extractCompanyName(title, domain) {
  * e.g., "acme-saas.com" → "Acme Saas", "myapp.io" → "Myapp"
  */
 function _domainToName(domain) {
-  if (!domain) { return 'Unknown'; }
-  const name = domain.split('.')[0]
+  if (!domain) {
+    return 'Unknown';
+  }
+  const name = domain
+    .split('.')[0]
     .replace(/[-_]/g, ' ')
-    .replace(/\b\w/g, c => c.toUpperCase());
+    .replace(/\b\w/g, (c) => c.toUpperCase());
   return name || domain;
 }
 
@@ -1173,11 +1418,21 @@ function _domainToName(domain) {
  * Map raw employee count to range bucket.
  */
 function _mapEmployeeRange(count) {
-  if (!count) { return null; }
-  if (count <= 10) { return '1-10'; }
-  if (count <= 50) { return '11-50'; }
-  if (count <= 200) { return '51-200'; }
-  if (count <= 500) { return '201-500'; }
+  if (!count) {
+    return null;
+  }
+  if (count <= 10) {
+    return '1-10';
+  }
+  if (count <= 50) {
+    return '11-50';
+  }
+  if (count <= 200) {
+    return '51-200';
+  }
+  if (count <= 500) {
+    return '201-500';
+  }
   return '500+';
 }
 
@@ -1188,7 +1443,9 @@ function _deduplicateByDomain(prospects) {
   const map = new Map();
   for (const p of prospects) {
     const key = p.domain;
-    if (!key) { continue; }
+    if (!key) {
+      continue;
+    }
     const existing = map.get(key);
     if (!existing || (p.score || 0) > (existing.score || 0)) {
       map.set(key, p);
@@ -1201,7 +1458,9 @@ function _deduplicateByDomain(prospects) {
  * Truncate a string to max length.
  */
 function _truncate(str, maxLen) {
-  if (!str) { return null; }
+  if (!str) {
+    return null;
+  }
   return str.length > maxLen ? str.slice(0, maxLen - 3) + '...' : str;
 }
 

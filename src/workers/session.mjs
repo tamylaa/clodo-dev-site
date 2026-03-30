@@ -36,7 +36,9 @@ const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'session' 
 export async function getSessionUser(request, env) {
   const cookieHeader = request.headers.get('Cookie') || '';
   const match = cookieHeader.match(new RegExp(`${COOKIE_NAME}=([^;\\s]+)`));
-  if (!match) { return null; }
+  if (!match) {
+    return null;
+  }
 
   const sessionId = match[1];
   const kv = env.KV_SESSIONS || env.KV_ANALYTICS;
@@ -46,8 +48,12 @@ export async function getSessionUser(request, env) {
     const data = await kv.get(`session:${sessionId}`, 'json');
 
     // Validate structure
-    if (!data || typeof data !== 'object') { return null; }
-    if (!data.email || typeof data.email !== 'string') { return null; }
+    if (!data || typeof data !== 'object') {
+      return null;
+    }
+    if (!data.email || typeof data.email !== 'string') {
+      return null;
+    }
 
     return { email: data.email, sessionId };
   } catch (err) {
@@ -71,7 +77,9 @@ export async function getSessionUser(request, env) {
 export async function createSession(env, email, request) {
   // Validate email before storing to prevent corrupted session data
   if (!email || typeof email !== 'string' || !email.includes('@')) {
-    throw new Error(`Invalid email for session: ${typeof email === 'string' ? email : typeof email}`);
+    throw new Error(
+      `Invalid email for session: ${typeof email === 'string' ? email : typeof email}`
+    );
   }
 
   const sessionId = crypto.randomUUID();
@@ -88,16 +96,10 @@ export async function createSession(env, email, request) {
     throw new Error(`Failed to serialize session data: ${err.message}`);
   }
 
-  await kv.put(
-    `session:${sessionId}`,
-    jsonStr,
-    { expirationTtl: SESSION_TTL }
-  );
+  await kv.put(`session:${sessionId}`, jsonStr, { expirationTtl: SESSION_TTL });
 
   // Determine if secure (production always is; local dev might not be)
-  const isSecure = request
-    ? new URL(request.url).protocol === 'https:'
-    : true;
+  const isSecure = request ? new URL(request.url).protocol === 'https:' : true;
 
   const cookieHeader = [
     `${COOKIE_NAME}=${sessionId}`,
@@ -105,8 +107,10 @@ export async function createSession(env, email, request) {
     isSecure ? 'Secure' : '',
     'SameSite=Lax',
     'Path=/',
-    `Max-Age=${SESSION_TTL}`
-  ].filter(Boolean).join('; ');
+    `Max-Age=${SESSION_TTL}`,
+  ]
+    .filter(Boolean)
+    .join('; ');
 
   return { sessionId, cookieHeader };
 }
@@ -127,7 +131,9 @@ export async function destroySession(request, env) {
     const kv = env.KV_SESSIONS || env.KV_ANALYTICS;
     try {
       await kv.delete(`session:${match[1]}`);
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
   }
 
   return `${COOKIE_NAME}=deleted; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`;
@@ -157,9 +163,7 @@ export function userSiteId(email) {
  * @returns {string} — Set-Cookie header value
  */
 export function createRememberCookie(email, request) {
-  const isSecure = request
-    ? new URL(request.url).protocol === 'https:'
-    : true;
+  const isSecure = request ? new URL(request.url).protocol === 'https:' : true;
 
   // Base64-encode the email so special chars don't break cookies
   const encoded = btoa(email);
@@ -170,8 +174,10 @@ export function createRememberCookie(email, request) {
     isSecure ? 'Secure' : '',
     'SameSite=Lax',
     'Path=/',
-    `Max-Age=${REMEMBER_TTL}`
-  ].filter(Boolean).join('; ');
+    `Max-Age=${REMEMBER_TTL}`,
+  ]
+    .filter(Boolean)
+    .join('; ');
 }
 
 /**
@@ -182,7 +188,9 @@ export function createRememberCookie(email, request) {
 export function getRememberedEmail(request) {
   const cookieHeader = request.headers.get('Cookie') || '';
   const match = cookieHeader.match(new RegExp(`${REMEMBER_COOKIE}=([^;\\s]+)`));
-  if (!match) { return null; }
+  if (!match) {
+    return null;
+  }
 
   try {
     return atob(match[1]);

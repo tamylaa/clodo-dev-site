@@ -41,6 +41,33 @@ export function serveLoadingPage(workerUrl, siteDomain, siteUrl, opts = {}) {
   const brand = opts.brand || PLATFORM_DEFAULTS;
   const userEmail = opts.userEmail ? escapeHtml(opts.userEmail) : '';
   const safeDomain = escapeHtml(siteDomain);
+  const encodedSiteUrl = encodeURIComponent(siteUrl || '');
+  const dashboardHref = `${workerUrl}/my${encodedSiteUrl ? `?site=${encodedSiteUrl}` : ''}`;
+  const reconnectReturnUrl = encodedSiteUrl ? `/my?site=${encodedSiteUrl}` : '/my';
+  const reconnectHref = `${workerUrl}/api/oauth/google/initiate?provider=gsc&returnUrl=${encodeURIComponent(reconnectReturnUrl)}`;
+  const loadingErrorMessages = {
+    timeout: {
+      title: 'Setup is taking longer than expected',
+      detail:
+        'Open your dashboard to keep going, or reconnect Google to restart the first sync cleanly.',
+    },
+    auth: {
+      title: 'Your Google connection needs attention',
+      detail:
+        'Reconnect your Google account, then return here. If the dashboard already loads, use Refresh there to continue the first sync.',
+    },
+    server: {
+      title: 'We hit a temporary setup issue',
+      detail:
+        'Open your dashboard to continue, then retry refresh in a moment. If this keeps happening, reconnect Google to restart the sync.',
+    },
+    fallback: {
+      title: 'Setup needs one more step',
+      detail:
+        'Open your dashboard to keep going. If search data is still missing there, reconnect Google and retry refresh.',
+    },
+  };
+  const loadingErrorMessagesJSON = JSON.stringify(loadingErrorMessages).replace(/</g, '\\u003c');
 
   const html = `<!DOCTYPE html>
 <html lang="en" data-theme="dark">
@@ -146,13 +173,23 @@ export function serveLoadingPage(workerUrl, siteDomain, siteUrl, opts = {}) {
     /* ── Error ───────────────────────────────── */
     .error-msg { display:none; margin-top:16px; padding:14px 16px; background:rgba(239,68,68,0.08);
                  border:1px solid rgba(239,68,68,0.15); border-radius:var(--radius);
-                 color:#ef4444; font-size:0.82rem; text-align:center; }
-    .error-msg a { color:var(--accent); text-decoration:none; }
+                 color:#fecaca; font-size:0.82rem; text-align:left; }
+    .error-title { font-size:0.9rem; font-weight:700; color:#fee2e2; margin-bottom:6px; }
+    .error-body { color:#fca5a5; line-height:1.5; }
+    .error-actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:14px; }
+    .error-action { display:inline-flex; align-items:center; justify-content:center; padding:9px 14px;
+                    border-radius:8px; border:1px solid rgba(148,163,184,0.22); color:var(--text-primary);
+                    text-decoration:none; font-size:0.78rem; font-weight:600; background:rgba(15,23,42,0.45); }
+    .error-action-primary { background:var(--accent); color:#fff; border-color:transparent; }
+    .error-hint { margin-top:10px; color:var(--text-secondary); font-size:0.75rem; }
+    .status-note { text-align:center; font-size:0.75rem; color:var(--text-tertiary); line-height:1.5; margin-top:12px; }
 
     @media (max-width:480px) {
       .field-row { grid-template-columns:1fr; }
       .site-card { flex-direction:column; text-align:center; }
       .site-detail { justify-content:center; }
+      .error-actions { flex-direction:column; }
+      .error-action { width:100%; }
     }
   </style>
 </head>
@@ -163,7 +200,7 @@ export function serveLoadingPage(workerUrl, siteDomain, siteUrl, opts = {}) {
     <div class="header">
       <div class="logo">\u25C9</div>
       <h1>Setting up your cockpit</h1>
-      <p class="subtitle">Pulling 90 days of search data — this takes 10\u201315 seconds on first visit</p>
+      <p class="subtitle">Pulling 90 days of search data — most first visits finish in under a minute, and large properties can take a bit longer</p>
     </div>
 
     <!-- Site card -->
@@ -258,6 +295,7 @@ export function serveLoadingPage(workerUrl, siteDomain, siteUrl, opts = {}) {
       <div class="tips-title">While you wait\u2026</div>
       <div class="tip"><span class="tip-icon">\uD83D\uDCC8</span> Your cockpit will show impressions, clicks, CTR, and position data from Google Search Console</div>
       <div class="tip"><span class="tip-icon">\uD83D\uDD0D</span> We analyze 90 days of data to surface ranking trends and quick-win opportunities</div>
+       <div class="tip"><span class="tip-icon">🕒</span> Google Search Console normally reports with a 2–3 day delay, so brand-new changes may take a couple of days to appear</div>
       <div class="tip"><span class="tip-icon">\u26A1</span> After the first load, your cockpit loads instantly from cache (refreshes every 4 hours)</div>
     </div>
 
@@ -265,8 +303,17 @@ export function serveLoadingPage(workerUrl, siteDomain, siteUrl, opts = {}) {
     <div class="note">
       <strong>Future visits load instantly.</strong> Data is cached and refreshed automatically.
     </div>
+    <div class="status-note" id="status-note">We’ll keep checking every few seconds and bring you straight into the cockpit when it’s ready.</div>
 
-    <div class="error-msg" id="error">Something went wrong — try reconnecting your account. <a href="${workerUrl}/api/oauth/google/initiate?provider=gsc&returnUrl=${encodeURIComponent('/my')}">Reconnect account</a>.</div>
+    <div class="error-msg" id="error">
+      <div class="error-title" id="error-title">${loadingErrorMessages.timeout.title}</div>
+      <div class="error-body" id="error-body">${loadingErrorMessages.timeout.detail}</div>
+      <div class="error-actions">
+        <a class="error-action error-action-primary" href="${reconnectHref}">Reconnect Google</a>
+        <a class="error-action" href="${dashboardHref}">Open dashboard</a>
+      </div>
+      <div class="error-hint">You will not lose your setup progress.</div>
+    </div>
   </div>
 
   <script>
@@ -282,6 +329,17 @@ export function serveLoadingPage(workerUrl, siteDomain, siteUrl, opts = {}) {
       var currentStep = 0;
       var pollCount = 0;
       var maxPolls = 20;
+      var loadingErrorMessages = ${loadingErrorMessagesJSON};
+
+      function showLoadingError(kind) {
+        var errorState = loadingErrorMessages[kind] || loadingErrorMessages.fallback;
+        var errorEl = document.getElementById('error');
+        document.getElementById('error-title').textContent = errorState.title;
+        document.getElementById('error-body').textContent = errorState.detail;
+        document.getElementById('status-note').textContent = 'You can safely continue from the dashboard while background sync finishes.';
+        progress.style.width = '96%';
+        errorEl.style.display = 'block';
+      }
 
       function advanceStep(n) {
         for (var i = 0; i < steps.length; i++) {
@@ -314,11 +372,11 @@ export function serveLoadingPage(workerUrl, siteDomain, siteUrl, opts = {}) {
       }
 
       // ── Poll for data readiness ─
-      var siteParam = '${encodeURIComponent(siteUrl)}';
+      var siteParam = ${JSON.stringify(encodeURIComponent(siteUrl))};
       function checkData() {
         pollCount++;
         if (pollCount > maxPolls) {
-          document.getElementById('error').style.display = 'block';
+          showLoadingError('timeout');
           return;
         }
         fetch('${workerUrl}/api/my/cockpit-data?site=' + siteParam, { credentials: 'same-origin' })
@@ -338,8 +396,12 @@ export function serveLoadingPage(workerUrl, siteDomain, siteUrl, opts = {}) {
             } else if (r.status === 202 || r.status === 404) {
               if (currentStep < 2) advanceStep(Math.min(currentStep + 1, 2));
               setTimeout(checkData, 3000);
+            } else if (r.status === 401 || r.status === 403) {
+              showLoadingError('auth');
+            } else if (r.status >= 500) {
+              showLoadingError('server');
             } else {
-              window.location.href = '${workerUrl}/my';
+              showLoadingError('fallback');
             }
           })
           .catch(function() {
@@ -403,7 +465,7 @@ export function serveLoadingPage(workerUrl, siteDomain, siteUrl, opts = {}) {
   return new Response(html, {
     headers: {
       'Content-Type': 'text/html',
-      'Cache-Control': 'no-cache, no-store'
-    }
+      'Cache-Control': 'no-cache, no-store',
+    },
   });
 }

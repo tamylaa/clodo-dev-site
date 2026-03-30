@@ -18,15 +18,6 @@ export {
   computeParallelGroups,
 } from './step-registry.mjs';
 
-export {
-  getProfile,
-  getProfileNames,
-  listProfiles,
-  createCustomProfile,
-} from './profiles.mjs';
+export { getProfile, getProfileNames, listProfiles, createCustomProfile } from './profiles.mjs';
 
-export {
-  executeWorkflow,
-  executeSingleStep,
-} from './workflow-runner.mjs';
-
+export { executeWorkflow, executeSingleStep } from './workflow-runner.mjs';

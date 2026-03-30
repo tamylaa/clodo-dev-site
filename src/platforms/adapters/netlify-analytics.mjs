@@ -21,9 +21,7 @@
 import { PlatformAdapter } from '../adapter-base.mjs';
 import { EXTERNAL_URLS } from '../../config/api-constants.mjs';
 import { TTL_MS } from '../../config/ttl.mjs';
-import {
-  isAiAgentSource, isSocialSource, isSearchEngineSource,
-} from '../agent-patterns.mjs';
+import { isAiAgentSource, isSocialSource, isSearchEngineSource } from '../agent-patterns.mjs';
 
 const NETLIFY_API_BASE = EXTERNAL_URLS.NETLIFY_API_BASE;
 
@@ -35,13 +33,13 @@ export class NetlifyAnalyticsAdapter extends PlatformAdapter {
   static requiredCredentials = ['apiToken', 'siteId'];
   static optionalCredentials = [];
   static capabilities = [
-    { id: 'visitors',    label: 'Unique Visitors',       category: 'traffic' },
-    { id: 'pageviews',   label: 'Page Views',            category: 'traffic' },
-    { id: 'bandwidth',   label: 'Bandwidth Usage',       category: 'performance' },
-    { id: 'top_pages',   label: 'Top Pages',             category: 'traffic' },
-    { id: 'top_sources', label: 'Top Sources',           category: 'traffic' },
-    { id: 'not_found',   label: '404 Pages',             category: 'performance' },
-    { id: 'status_codes',label: 'Status Code Breakdown', category: 'performance' },
+    { id: 'visitors', label: 'Unique Visitors', category: 'traffic' },
+    { id: 'pageviews', label: 'Page Views', category: 'traffic' },
+    { id: 'bandwidth', label: 'Bandwidth Usage', category: 'performance' },
+    { id: 'top_pages', label: 'Top Pages', category: 'traffic' },
+    { id: 'top_sources', label: 'Top Sources', category: 'traffic' },
+    { id: 'not_found', label: '404 Pages', category: 'performance' },
+    { id: 'status_codes', label: 'Status Code Breakdown', category: 'performance' },
   ];
 
   async validate(credentials) {
@@ -52,15 +50,22 @@ export class NetlifyAnalyticsAdapter extends PlatformAdapter {
 
     try {
       const response = await fetch(`${NETLIFY_API_BASE}/sites/${siteId}`, {
-        headers: { 'Authorization': `Bearer ${apiToken}` },
+        headers: { Authorization: `Bearer ${apiToken}` },
       });
 
       if (!response.ok) {
         if (response.status === 401 || response.status === 403) {
-          return { valid: false, error: 'Invalid access token — generate one at app.netlify.com → User Settings → Applications' };
+          return {
+            valid: false,
+            error:
+              'Invalid access token — generate one at app.netlify.com → User Settings → Applications',
+          };
         }
         if (response.status === 404) {
-          return { valid: false, error: 'Site not found — check your Site ID in Site Settings → General' };
+          return {
+            valid: false,
+            error: 'Site not found — check your Site ID in Site Settings → General',
+          };
         }
         return { valid: false, error: `Netlify API error: ${response.status}` };
       }
@@ -85,7 +90,9 @@ export class NetlifyAnalyticsAdapter extends PlatformAdapter {
       const { apiToken, siteId } = credentials;
       const days = options.days || 30;
 
-      console.log(`[Netlify-Adapter] Extracting ${days}-day analytics for site ${siteId.slice(0, 8)}…`);
+      console.log(
+        `[Netlify-Adapter] Extracting ${days}-day analytics for site ${siteId.slice(0, 8)}…`
+      );
 
       // ── Run ALL queries in parallel ─────────────────────────────────
       const [
@@ -104,16 +111,22 @@ export class NetlifyAnalyticsAdapter extends PlatformAdapter {
         _fetchBandwidth(apiToken, siteId, days),
       ]);
 
-      const _v = (r, fallback) => r.status === 'fulfilled' ? r.value : fallback;
+      const _v = (r, fallback) => (r.status === 'fulfilled' ? r.value : fallback);
       const errors = [];
       const labels = ['pageviews', 'visitors', 'topPages', 'sources', 'notFound', 'bandwidth'];
-      [pageviewsResult, visitorsResult, topPagesResult, sourcesResult, notFoundResult, bandwidthResult]
-        .forEach((r, i) => {
-          if (r.status === 'rejected') {
-            errors.push({ source: labels[i], error: r.reason?.message });
-            console.warn(`[Netlify-Adapter] ${labels[i]} query failed:`, r.reason?.message);
-          }
-        });
+      [
+        pageviewsResult,
+        visitorsResult,
+        topPagesResult,
+        sourcesResult,
+        notFoundResult,
+        bandwidthResult,
+      ].forEach((r, i) => {
+        if (r.status === 'rejected') {
+          errors.push({ source: labels[i], error: r.reason?.message });
+          console.warn(`[Netlify-Adapter] ${labels[i]} query failed:`, r.reason?.message);
+        }
+      });
 
       const pageviews = _v(pageviewsResult, { total: 0, daily: [] });
       const visitors = _v(visitorsResult, { total: 0, daily: [] });
@@ -125,7 +138,9 @@ export class NetlifyAnalyticsAdapter extends PlatformAdapter {
       // Classify sources into categories (including AI/agent)
       const sourceBreakdown = _classifySources(sources);
 
-      console.log(`[Netlify-Adapter] ✓ Done — ${visitors.total} visitors, ${pageviews.total} pageviews, ${sourceBreakdown.aiAgent} AI-agent referrals, ${errors.length} partial failures`);
+      console.log(
+        `[Netlify-Adapter] ✓ Done — ${visitors.total} visitors, ${pageviews.total} pageviews, ${sourceBreakdown.aiAgent} AI-agent referrals, ${errors.length} partial failures`
+      );
 
       return {
         timestamp: new Date().toISOString(),
@@ -145,7 +160,9 @@ export class NetlifyAnalyticsAdapter extends PlatformAdapter {
   }
 
   _buildSummary(data) {
-    if (!data) {return {};}
+    if (!data) {
+      return {};
+    }
     return {
       visitors: data.visitors || 0,
       pageviews: data.pageviews || 0,
@@ -166,7 +183,7 @@ export class NetlifyAnalyticsAdapter extends PlatformAdapter {
  */
 async function _fetchPageviews(apiToken, siteId, days) {
   const data = await _netlifyAnalyticsQuery(apiToken, siteId, 'pages', days);
-  const daily = (data || []).map(item => ({
+  const daily = (data || []).map((item) => ({
     date: item.date || item.day,
     count: item.count || item.pageviews || 0,
   }));
@@ -179,7 +196,7 @@ async function _fetchPageviews(apiToken, siteId, days) {
  */
 async function _fetchVisitors(apiToken, siteId, days) {
   const data = await _netlifyAnalyticsQuery(apiToken, siteId, 'visitors', days);
-  const daily = (data || []).map(item => ({
+  const daily = (data || []).map((item) => ({
     date: item.date || item.day,
     count: item.count || item.visitors || 0,
   }));
@@ -192,7 +209,7 @@ async function _fetchVisitors(apiToken, siteId, days) {
  */
 async function _fetchTopPages(apiToken, siteId, days) {
   const data = await _netlifyAnalyticsQuery(apiToken, siteId, 'ranking/pages', days);
-  return (data || []).slice(0, 50).map(item => ({
+  return (data || []).slice(0, 50).map((item) => ({
     path: item.resource || item.path || '(unknown)',
     count: item.count || 0,
   }));
@@ -203,7 +220,7 @@ async function _fetchTopPages(apiToken, siteId, days) {
  */
 async function _fetchTopSources(apiToken, siteId, days) {
   const data = await _netlifyAnalyticsQuery(apiToken, siteId, 'ranking/sources', days);
-  return (data || []).slice(0, 100).map(item => ({
+  return (data || []).slice(0, 100).map((item) => ({
     source: item.resource || item.source || '(direct)',
     count: item.count || 0,
   }));
@@ -214,7 +231,7 @@ async function _fetchTopSources(apiToken, siteId, days) {
  */
 async function _fetchNotFound(apiToken, siteId, days) {
   const data = await _netlifyAnalyticsQuery(apiToken, siteId, 'ranking/not_found', days);
-  return (data || []).slice(0, 30).map(item => ({
+  return (data || []).slice(0, 30).map((item) => ({
     path: item.resource || item.path || '(unknown)',
     count: item.count || 0,
   }));
@@ -225,7 +242,7 @@ async function _fetchNotFound(apiToken, siteId, days) {
  */
 async function _fetchBandwidth(apiToken, siteId, days) {
   const data = await _netlifyAnalyticsQuery(apiToken, siteId, 'bandwidth', days);
-  const daily = (data || []).map(item => ({
+  const daily = (data || []).map((item) => ({
     date: item.date || item.day,
     bytes: item.bytes || item.bandwidth || 0,
   }));
@@ -274,16 +291,24 @@ function _classifySources(sources) {
  * invisible to both GSC and client-side analytics.
  */
 function _categorizeSource(source) {
-  if (!source || source === '(direct)' || source === 'direct') {return 'direct';}
+  if (!source || source === '(direct)' || source === 'direct') {
+    return 'direct';
+  }
 
   // ── AI / Agent referrers ────────────────────────────────────────
-  if (isAiAgentSource(source)) {return 'aiAgent';}
+  if (isAiAgentSource(source)) {
+    return 'aiAgent';
+  }
 
   // ── Search engines (organic) ────────────────────────────────────
-  if (isSearchEngineSource(source)) {return 'organic';}
+  if (isSearchEngineSource(source)) {
+    return 'organic';
+  }
 
   // ── Social media ────────────────────────────────────────────────
-  if (isSocialSource(source)) {return 'social';}
+  if (isSocialSource(source)) {
+    return 'social';
+  }
 
   return 'referral';
 }
@@ -306,12 +331,16 @@ async function _netlifyAnalyticsQuery(apiToken, siteId, type, days) {
   const url = `${NETLIFY_API_BASE}/sites/${siteId}/analytics/${type}?from=${_daysAgoUnix(days)}&to=${_nowUnix()}&resolution=${resolution}`;
 
   const response = await netlifyBreaker.execute(() =>
-    resilientFetch(url, {
-      headers: {
-        'Authorization': `Bearer ${apiToken}`,
-        'Content-Type': 'application/json',
+    resilientFetch(
+      url,
+      {
+        headers: {
+          Authorization: `Bearer ${apiToken}`,
+          'Content-Type': 'application/json',
+        },
       },
-    }, { maxAttempts: 2, baseDelayMs: 500, label: 'netlify-analytics', quiet: true })
+      { maxAttempts: 2, baseDelayMs: 500, label: 'netlify-analytics', quiet: true }
+    )
   );
 
   if (!response.ok) {

@@ -17,10 +17,7 @@
 
 import { PlatformAdapter } from '../adapter-base.mjs';
 import { EXTERNAL_URLS } from '../../config/api-constants.mjs';
-import {
-  isAiAgentSource, isSocialSource,
-  AI_MEDIUM_VALUES,
-} from '../agent-patterns.mjs';
+import { isAiAgentSource, isSocialSource, AI_MEDIUM_VALUES } from '../agent-patterns.mjs';
 
 const GA4_API_BASE = EXTERNAL_URLS.GA4_API_BASE;
 
@@ -32,15 +29,15 @@ export class FirebaseGA4Adapter extends PlatformAdapter {
   static requiredCredentials = ['propertyId', 'accessToken'];
   static optionalCredentials = [];
   static capabilities = [
-    { id: 'sessions',         label: 'Sessions',                category: 'traffic' },
-    { id: 'pageviews',        label: 'Page Views',              category: 'traffic' },
-    { id: 'bounce_rate',      label: 'Bounce Rate',             category: 'engagement' },
-    { id: 'session_duration', label: 'Avg Session Duration',    category: 'engagement' },
-    { id: 'events',           label: 'Event Tracking',          category: 'engagement' },
-    { id: 'conversions',      label: 'Conversions',             category: 'engagement' },
-    { id: 'traffic_sources',  label: 'Traffic Sources',         category: 'traffic' },
-    { id: 'active_users',     label: 'Active Users',            category: 'traffic' },
-    { id: 'new_vs_returning', label: 'New vs Returning Users',  category: 'traffic' },
+    { id: 'sessions', label: 'Sessions', category: 'traffic' },
+    { id: 'pageviews', label: 'Page Views', category: 'traffic' },
+    { id: 'bounce_rate', label: 'Bounce Rate', category: 'engagement' },
+    { id: 'session_duration', label: 'Avg Session Duration', category: 'engagement' },
+    { id: 'events', label: 'Event Tracking', category: 'engagement' },
+    { id: 'conversions', label: 'Conversions', category: 'engagement' },
+    { id: 'traffic_sources', label: 'Traffic Sources', category: 'traffic' },
+    { id: 'active_users', label: 'Active Users', category: 'traffic' },
+    { id: 'new_vs_returning', label: 'New vs Returning Users', category: 'traffic' },
   ];
 
   async validate(credentials) {
@@ -55,15 +52,21 @@ export class FirebaseGA4Adapter extends PlatformAdapter {
     try {
       // Lightweight check: fetch metadata to verify credentials + property access
       const response = await fetch(`${GA4_API_BASE}/${propId}/metadata`, {
-        headers: { 'Authorization': `Bearer ${accessToken}` },
+        headers: { Authorization: `Bearer ${accessToken}` },
       });
 
       if (!response.ok) {
         if (response.status === 401 || response.status === 403) {
-          return { valid: false, error: 'Invalid or expired access token — re-authenticate with Google' };
+          return {
+            valid: false,
+            error: 'Invalid or expired access token — re-authenticate with Google',
+          };
         }
         if (response.status === 404) {
-          return { valid: false, error: 'GA4 property not found — check your Property ID (format: properties/123456789)' };
+          return {
+            valid: false,
+            error: 'GA4 property not found — check your Property ID (format: properties/123456789)',
+          };
         }
         return { valid: false, error: `GA4 API error: ${response.status} ${response.statusText}` };
       }
@@ -110,18 +113,34 @@ export class FirebaseGA4Adapter extends PlatformAdapter {
         _fetchUserType(accessToken, propertyId, startDate, endDate),
       ]);
 
-      const _v = (r, fallback) => r.status === 'fulfilled' ? r.value : fallback;
+      const _v = (r, fallback) => (r.status === 'fulfilled' ? r.value : fallback);
       const errors = [];
       const labels = ['overview', 'daily', 'topPages', 'trafficSources', 'events', 'userType'];
-      [overviewResult, dailyResult, topPagesResult, trafficSourcesResult, eventsResult, userTypeResult]
-        .forEach((r, i) => {
-          if (r.status === 'rejected') {
-            errors.push({ source: labels[i], error: r.reason?.message });
-            console.warn(`[GA4-Adapter] ${labels[i]} query failed:`, r.reason?.message);
-          }
-        });
+      [
+        overviewResult,
+        dailyResult,
+        topPagesResult,
+        trafficSourcesResult,
+        eventsResult,
+        userTypeResult,
+      ].forEach((r, i) => {
+        if (r.status === 'rejected') {
+          errors.push({ source: labels[i], error: r.reason?.message });
+          console.warn(`[GA4-Adapter] ${labels[i]} query failed:`, r.reason?.message);
+        }
+      });
 
-      const overview = _v(overviewResult, { sessions: 0, pageviews: 0, activeUsers: 0, newUsers: 0, bounceRate: 0, avgSessionDuration: 0, engagementRate: 0, conversions: 0, totalRevenue: 0 });
+      const overview = _v(overviewResult, {
+        sessions: 0,
+        pageviews: 0,
+        activeUsers: 0,
+        newUsers: 0,
+        bounceRate: 0,
+        avgSessionDuration: 0,
+        engagementRate: 0,
+        conversions: 0,
+        totalRevenue: 0,
+      });
       const daily = _v(dailyResult, []);
       const topPages = _v(topPagesResult, []);
       const trafficSources = _v(trafficSourcesResult, []);
@@ -131,7 +150,9 @@ export class FirebaseGA4Adapter extends PlatformAdapter {
       // ── Classify traffic sources into categories (including AI/agent) ─
       const sourceBreakdown = _classifyTrafficSources(trafficSources);
 
-      console.log(`[GA4-Adapter] ✓ Done — ${overview.sessions} sessions, ${overview.pageviews} pageviews, ${sourceBreakdown.aiAgent} AI-agent referrals, ${errors.length} partial failures`);
+      console.log(
+        `[GA4-Adapter] ✓ Done — ${overview.sessions} sessions, ${overview.pageviews} pageviews, ${sourceBreakdown.aiAgent} AI-agent referrals, ${errors.length} partial failures`
+      );
 
       return {
         timestamp: new Date().toISOString(),
@@ -149,7 +170,9 @@ export class FirebaseGA4Adapter extends PlatformAdapter {
   }
 
   _buildSummary(data) {
-    if (!data) {return {};}
+    if (!data) {
+      return {};
+    }
     return {
       sessions: data.overview?.sessions || 0,
       pageviews: data.overview?.pageviews || 0,
@@ -221,7 +244,7 @@ async function _fetchDailyMetrics(accessToken, propertyId, startDate, endDate) {
   };
 
   const data = await _ga4RunReport(accessToken, propertyId, body);
-  return (data.rows || []).map(row => ({
+  return (data.rows || []).map((row) => ({
     date: _formatGA4Date(row.dimensionValues?.[0]?.value),
     sessions: _num(row.metricValues?.[0]),
     pageviews: _num(row.metricValues?.[1]),
@@ -249,7 +272,7 @@ async function _fetchTopPages(accessToken, propertyId, startDate, endDate) {
   };
 
   const data = await _ga4RunReport(accessToken, propertyId, body);
-  return (data.rows || []).map(row => ({
+  return (data.rows || []).map((row) => ({
     page: row.dimensionValues?.[0]?.value || '(unknown)',
     pageviews: _num(row.metricValues?.[0]),
     sessions: _num(row.metricValues?.[1]),
@@ -265,10 +288,7 @@ async function _fetchTopPages(accessToken, propertyId, startDate, endDate) {
 async function _fetchTrafficSources(accessToken, propertyId, startDate, endDate) {
   const body = {
     dateRanges: [{ startDate, endDate }],
-    dimensions: [
-      { name: 'sessionSource' },
-      { name: 'sessionMedium' },
-    ],
+    dimensions: [{ name: 'sessionSource' }, { name: 'sessionMedium' }],
     metrics: [
       { name: 'sessions' },
       { name: 'activeUsers' },
@@ -280,7 +300,7 @@ async function _fetchTrafficSources(accessToken, propertyId, startDate, endDate)
   };
 
   const data = await _ga4RunReport(accessToken, propertyId, body);
-  return (data.rows || []).map(row => ({
+  return (data.rows || []).map((row) => ({
     source: row.dimensionValues?.[0]?.value || '(direct)',
     medium: row.dimensionValues?.[1]?.value || '(none)',
     sessions: _num(row.metricValues?.[0]),
@@ -297,16 +317,13 @@ async function _fetchTopEvents(accessToken, propertyId, startDate, endDate) {
   const body = {
     dateRanges: [{ startDate, endDate }],
     dimensions: [{ name: 'eventName' }],
-    metrics: [
-      { name: 'eventCount' },
-      { name: 'totalUsers' },
-    ],
+    metrics: [{ name: 'eventCount' }, { name: 'totalUsers' }],
     orderBys: [{ metric: { metricName: 'eventCount' }, desc: true }],
     limit: 30,
   };
 
   const data = await _ga4RunReport(accessToken, propertyId, body);
-  return (data.rows || []).map(row => ({
+  return (data.rows || []).map((row) => ({
     event: row.dimensionValues?.[0]?.value || '(unknown)',
     count: _num(row.metricValues?.[0]),
     users: _num(row.metricValues?.[1]),
@@ -320,15 +337,12 @@ async function _fetchUserType(accessToken, propertyId, startDate, endDate) {
   const body = {
     dateRanges: [{ startDate, endDate }],
     dimensions: [{ name: 'newVsReturning' }],
-    metrics: [
-      { name: 'activeUsers' },
-      { name: 'sessions' },
-    ],
+    metrics: [{ name: 'activeUsers' }, { name: 'sessions' }],
   };
 
   const data = await _ga4RunReport(accessToken, propertyId, body);
   const result = { newUsers: 0, returningUsers: 0, newSessions: 0, returningSessions: 0 };
-  for (const row of (data.rows || [])) {
+  for (const row of data.rows || []) {
     const type = row.dimensionValues?.[0]?.value?.toLowerCase() || '';
     const users = _num(row.metricValues?.[0]);
     const sessions = _num(row.metricValues?.[1]);
@@ -390,19 +404,35 @@ function _classifyTrafficSources(sources) {
  */
 function _categorizeSource(source, medium) {
   // ── AI / Agent traffic (the key insight — GSC misses these) ─────
-  if (isAiAgentSource(source)) {return 'aiAgent';}
-  if (AI_MEDIUM_VALUES.includes(medium)) {return 'aiAgent';}
+  if (isAiAgentSource(source)) {
+    return 'aiAgent';
+  }
+  if (AI_MEDIUM_VALUES.includes(medium)) {
+    return 'aiAgent';
+  }
 
   // ── Standard categories ─────────────────────────────────────────
-  if (medium === 'organic' || medium === 'organic-search') {return 'organic';}
-  if (source === '(direct)' || medium === '(none)') {return 'direct';}
-  if (medium === 'cpc' || medium === 'ppc' || medium === 'paid') {return 'paid';}
-  if (medium === 'email' || medium === 'newsletter') {return 'email';}
+  if (medium === 'organic' || medium === 'organic-search') {
+    return 'organic';
+  }
+  if (source === '(direct)' || medium === '(none)') {
+    return 'direct';
+  }
+  if (medium === 'cpc' || medium === 'ppc' || medium === 'paid') {
+    return 'paid';
+  }
+  if (medium === 'email' || medium === 'newsletter') {
+    return 'email';
+  }
 
   // Social
-  if (isSocialSource(source) || medium === 'social') {return 'social';}
+  if (isSocialSource(source) || medium === 'social') {
+    return 'social';
+  }
 
-  if (medium === 'referral') {return 'referral';}
+  if (medium === 'referral') {
+    return 'referral';
+  }
 
   return 'other';
 }
@@ -421,19 +451,25 @@ async function _ga4RunReport(accessToken, propertyId, requestBody) {
 
   const url = `${GA4_API_BASE}/${propertyId}:runReport`;
   const response = await ga4Breaker.execute(() =>
-    resilientFetch(url, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
+    resilientFetch(
+      url,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(requestBody),
       },
-      body: JSON.stringify(requestBody),
-    }, { maxAttempts: 2, baseDelayMs: 500, label: 'ga4-report', quiet: true })
+      { maxAttempts: 2, baseDelayMs: 500, label: 'ga4-report', quiet: true }
+    )
   );
 
   if (!response.ok) {
     const text = await response.text().catch(() => '');
-    throw new Error(`GA4 API error: ${response.status} ${response.statusText} — ${text.slice(0, 200)}`);
+    throw new Error(
+      `GA4 API error: ${response.status} ${response.statusText} — ${text.slice(0, 200)}`
+    );
   }
 
   return response.json();
@@ -445,21 +481,27 @@ async function _ga4RunReport(accessToken, propertyId, requestBody) {
 
 /** Normalize property ID to "properties/123456789" format */
 function _normalizePropertyId(id) {
-  if (!id) {return id;}
+  if (!id) {
+    return id;
+  }
   const str = String(id).trim();
   return str.startsWith('properties/') ? str : `properties/${str}`;
 }
 
 /** GA4 returns dates as "YYYYMMDD" — convert to "YYYY-MM-DD" */
 function _formatGA4Date(dateStr) {
-  if (!dateStr || dateStr.length !== 8) {return dateStr;}
-  return `${dateStr.slice(0,4)}-${dateStr.slice(4,6)}-${dateStr.slice(6,8)}`;
+  if (!dateStr || dateStr.length !== 8) {
+    return dateStr;
+  }
+  return `${dateStr.slice(0, 4)}-${dateStr.slice(4, 6)}-${dateStr.slice(6, 8)}`;
 }
 
 /** Extract number from GA4 metric value object */
 function _num(metricValue) {
   const val = metricValue?.value;
-  if (val === undefined || val === null) {return 0;}
+  if (val === undefined || val === null) {
+    return 0;
+  }
   const n = parseFloat(val);
   return isNaN(n) ? 0 : Math.round(n * 100) / 100;
 }

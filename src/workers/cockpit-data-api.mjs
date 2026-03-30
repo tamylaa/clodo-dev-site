@@ -33,10 +33,13 @@ export async function handleCockpitDataAPI(request, env, tenant) {
     const params = Object.fromEntries(url.searchParams);
     queryParams = CockpitQueryParamsSchema.parse(params);
   } catch (err) {
-    return new Response(JSON.stringify({ error: 'Invalid query parameters', details: err.message }), {
-      status: 400,
-      headers: { 'Content-Type': 'application/json' }
-    });
+    return new Response(
+      JSON.stringify({ error: 'Invalid query parameters', details: err.message }),
+      {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
   }
 
   // ── 1. Auth check ──────────────────────────────────────────────────
@@ -44,7 +47,7 @@ export async function handleCockpitDataAPI(request, env, tenant) {
   if (!sessionUser) {
     return new Response(JSON.stringify({ error: 'Not authenticated' }), {
       status: 401,
-      headers: { 'Content-Type': 'application/json' }
+      headers: { 'Content-Type': 'application/json' },
     });
   }
 
@@ -58,7 +61,7 @@ export async function handleCockpitDataAPI(request, env, tenant) {
     if (!accessToken) {
       return new Response(JSON.stringify({ error: 'GSC not connected' }), {
         status: 403,
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json' },
       });
     }
 
@@ -70,7 +73,9 @@ export async function handleCockpitDataAPI(request, env, tenant) {
       try {
         persistedSelectedSite = await env.KV_ANALYTICS.get(selectedSiteKey);
       } catch (e) {
-        logger.warn('cockpit_data_api_selected_site_read_failed', { message: e?.message || 'unknown error' });
+        logger.warn('cockpit_data_api_selected_site_read_failed', {
+          message: e?.message || 'unknown error',
+        });
       }
     }
 
@@ -78,7 +83,7 @@ export async function handleCockpitDataAPI(request, env, tenant) {
     if (!siteUrl) {
       return new Response(JSON.stringify({ error: 'No verified GSC sites found' }), {
         status: 404,
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json' },
       });
     }
 
@@ -86,7 +91,9 @@ export async function handleCockpitDataAPI(request, env, tenant) {
       try {
         await env.KV_ANALYTICS.put(selectedSiteKey, siteUrl, { expirationTtl: TTL.OAUTH_TOKEN });
       } catch (e) {
-        logger.warn('cockpit_data_api_selected_site_write_failed', { message: e?.message || 'unknown error' });
+        logger.warn('cockpit_data_api_selected_site_write_failed', {
+          message: e?.message || 'unknown error',
+        });
       }
     }
 
@@ -100,10 +107,13 @@ export async function handleCockpitDataAPI(request, env, tenant) {
     if (forceRefresh) {
       const rl = await checkRateLimit(env, `cockpit-refresh:${sessionUser.email}`, 5, 3600);
       if (!rl.allowed) {
-        return new Response(JSON.stringify({ error: `Refresh rate limited — try again in ${rl.retryAfter}s` }), {
-          status: 429,
-          headers: { 'Content-Type': 'application/json' }
-        });
+        return new Response(
+          JSON.stringify({ error: `Refresh rate limited — try again in ${rl.retryAfter}s` }),
+          {
+            status: 429,
+            headers: { 'Content-Type': 'application/json' },
+          }
+        );
       }
     }
 
@@ -118,7 +128,9 @@ export async function handleCockpitDataAPI(request, env, tenant) {
           }
         }
       } catch (e) {
-        logger.warn('cockpit_data_api_kv_cache_read_failed', { message: e?.message || 'unknown error' });
+        logger.warn('cockpit_data_api_kv_cache_read_failed', {
+          message: e?.message || 'unknown error',
+        });
       }
     }
 
@@ -134,12 +146,14 @@ export async function handleCockpitDataAPI(request, env, tenant) {
           { expirationTtl: TTL.CONSOLIDATED_DATA }
         );
       } catch (e) {
-        logger.warn('cockpit_data_api_kv_cache_write_failed', { message: e?.message || 'unknown error' });
+        logger.warn('cockpit_data_api_kv_cache_write_failed', {
+          message: e?.message || 'unknown error',
+        });
       }
     }
 
     // ── 5. Load AI enrichment from KV ──────────────────────────────
-    const v = (r) => r.status === 'fulfilled' ? r.value : null;
+    const v = (r) => (r.status === 'fulfilled' ? r.value : null);
     const [cachedAi, cachedTrends] = await Promise.allSettled([
       env.KV_ANALYTICS.get(`${userKvPrefix}:latest-ai-result`, 'json'),
       env.KV_ANALYTICS.get(`${userKvPrefix}:latest-trends`, 'json'),
@@ -148,28 +162,30 @@ export async function handleCockpitDataAPI(request, env, tenant) {
     const siteDomain = siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
 
     // ── 6. Return JSON ─────────────────────────────────────────────
-    return new Response(JSON.stringify({
-      consolidatedData,
-      aiResult: v(cachedAi),
-      trends: v(cachedTrends),
-      meta: {
-        siteDomain,
-        siteUrl,
-        timestamp: new Date().toISOString(),
-        cached: servedFromCache,
+    return new Response(
+      JSON.stringify({
+        consolidatedData,
+        aiResult: v(cachedAi),
+        trends: v(cachedTrends),
+        meta: {
+          siteDomain,
+          siteUrl,
+          timestamp: new Date().toISOString(),
+          cached: servedFromCache,
+        },
+      }),
+      {
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': `private, max-age=${TTL.CACHE_SHORT}`,
+        },
       }
-    }), {
-      headers: {
-        'Content-Type': 'application/json',
-        'Cache-Control': `private, max-age=${TTL.CACHE_SHORT}`,
-      }
-    });
-
+    );
   } catch (error) {
     logger.error('cockpit_data_api_error', { error });
     return new Response(JSON.stringify({ error: 'Internal server error' }), {
       status: 500,
-      headers: { 'Content-Type': 'application/json' }
+      headers: { 'Content-Type': 'application/json' },
     });
   }
 }
@@ -178,17 +194,21 @@ export async function handleCockpitDataAPI(request, env, tenant) {
 async function _resolveDefaultSite(accessToken, preferredSiteUrl = null) {
   try {
     const resp = await fetch(GSC_API.BASE_URL, {
-      headers: { 'Authorization': `Bearer ${accessToken}` }
+      headers: { Authorization: `Bearer ${accessToken}` },
     });
-    if (!resp.ok) { return null; }
+    if (!resp.ok) {
+      return null;
+    }
     const data = await resp.json();
-    const sites = (data.siteEntry || []).filter(s => s.permissionLevel !== 'siteUnverifiedUser');
-    if (preferredSiteUrl && sites.some(s => s.siteUrl === preferredSiteUrl)) {
+    const sites = (data.siteEntry || []).filter((s) => s.permissionLevel !== 'siteUnverifiedUser');
+    if (preferredSiteUrl && sites.some((s) => s.siteUrl === preferredSiteUrl)) {
       return preferredSiteUrl;
     }
     return sites.length === 1 ? sites[0].siteUrl : null;
   } catch (e) {
-    logger.warn('cockpit_data_api_gsc_site_resolution_failed', { message: e?.message || 'unknown error' });
+    logger.warn('cockpit_data_api_gsc_site_resolution_failed', {
+      message: e?.message || 'unknown error',
+    });
     return null;
   }
 }

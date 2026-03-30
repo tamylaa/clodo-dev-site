@@ -25,70 +25,80 @@ const AIO_RE = /\b(ai|overview|assistant|chatgpt|copilot|gemini|llm|generative)\
  * @returns {Object}
  */
 export function buildOwnershipSnapshot(consolidatedData, options) {
-    const {
-        tenantId,
-        siteId,
-        querySetId = 'default',
-        window = 'daily',
-        dimensions = {},
-        capturedAt = new Date(),
-    } = options || {};
+  const {
+    tenantId,
+    siteId,
+    querySetId = 'default',
+    window = 'daily',
+    dimensions = {},
+    capturedAt = new Date(),
+  } = options || {};
 
-    if (!tenantId || !siteId) {
-        throw new Error('buildOwnershipSnapshot requires tenantId and siteId');
+  if (!tenantId || !siteId) {
+    throw new Error('buildOwnershipSnapshot requires tenantId and siteId');
+  }
+
+  const queries = consolidatedData?.gsc?.queries || consolidatedData?.queries || [];
+  const groups = {
+    geo: { owned: 0, eligible: 0, share: 0 },
+    aeo: { owned: 0, eligible: 0, share: 0 },
+    aio: { owned: 0, eligible: 0, share: 0 },
+    pz: { owned: 0, eligible: 0, share: 0 },
+  };
+
+  for (const q of queries) {
+    const query = String(q?.query || '').trim();
+    const impressions = q?.impressions || 0;
+    if (!query || impressions <= 0) {
+      continue;
     }
 
-    const queries = consolidatedData?.gsc?.queries || consolidatedData?.queries || [];
-    const groups = {
-        geo: { owned: 0, eligible: 0, share: 0 },
-        aeo: { owned: 0, eligible: 0, share: 0 },
-        aio: { owned: 0, eligible: 0, share: 0 },
-        pz: { owned: 0, eligible: 0, share: 0 },
-    };
-
-    for (const q of queries) {
-        const query = String(q?.query || '').trim();
-        const impressions = q?.impressions || 0;
-        if (!query || impressions <= 0) { continue; }
-
-        const matched = _classifyGroups(query);
-        for (const group of matched) {
-            groups[group].eligible += 1;
-            if (_isOwned(q)) {
-                groups[group].owned += 1;
-            }
-        }
+    const matched = _classifyGroups(query);
+    for (const group of matched) {
+      groups[group].eligible += 1;
+      if (_isOwned(q)) {
+        groups[group].owned += 1;
+      }
     }
+  }
 
-    // Position-zero group: question queries tracked at position ≤ 1 (featured
-    // snippet capture). Handled separately because its owned threshold (pos ≤ 1)
-    // differs from the other groups (pos ≤ 3 via _isOwned).
-    for (const q of queries) {
-        const query = String(q?.query || '').trim();
-        const impressions = q?.impressions || 0;
-        if (!query || impressions <= 0) { continue; }
-        if (!AEO_RE.test(query)) { continue; }
-        const pos = Number(q?.position || 0);
-        if (!Number.isFinite(pos) || pos <= 0) { continue; }
-        groups.pz.eligible += 1;
-        if (pos <= 1) { groups.pz.owned += 1; }
+  // Position-zero group: question queries tracked at position ≤ 1 (featured
+  // snippet capture). Handled separately because its owned threshold (pos ≤ 1)
+  // differs from the other groups (pos ≤ 3 via _isOwned).
+  for (const q of queries) {
+    const query = String(q?.query || '').trim();
+    const impressions = q?.impressions || 0;
+    if (!query || impressions <= 0) {
+      continue;
     }
-
-    for (const group of GROUPS) {
-        const g = groups[group];
-        g.share = g.eligible > 0 ? Number((g.owned / g.eligible).toFixed(4)) : 0;
+    if (!AEO_RE.test(query)) {
+      continue;
     }
+    const pos = Number(q?.position || 0);
+    if (!Number.isFinite(pos) || pos <= 0) {
+      continue;
+    }
+    groups.pz.eligible += 1;
+    if (pos <= 1) {
+      groups.pz.owned += 1;
+    }
+  }
 
-    return {
-        schemaVersion: 1,
-        tenantId,
-        siteId,
-        capturedAt: capturedAt.toISOString(),
-        window,
-        querySetId,
-        groups,
-        dimensions,
-    };
+  for (const group of GROUPS) {
+    const g = groups[group];
+    g.share = g.eligible > 0 ? Number((g.owned / g.eligible).toFixed(4)) : 0;
+  }
+
+  return {
+    schemaVersion: 1,
+    tenantId,
+    siteId,
+    capturedAt: capturedAt.toISOString(),
+    window,
+    querySetId,
+    groups,
+    dimensions,
+  };
 }
 
 /**
@@ -104,49 +114,48 @@ export function buildOwnershipSnapshot(consolidatedData, options) {
  * @returns {Object}
  */
 export function aggregateOwnershipSnapshots(snapshots, options) {
-    const {
-        period,
-        periodKey,
-        tenantId,
-        siteId,
-        previousRollup = null,
-    } = options || {};
+  const { period, periodKey, tenantId, siteId, previousRollup = null } = options || {};
 
-    if (!period || !periodKey || !tenantId || !siteId) {
-        throw new Error('aggregateOwnershipSnapshots requires period, periodKey, tenantId, siteId');
-    }
+  if (!period || !periodKey || !tenantId || !siteId) {
+    throw new Error('aggregateOwnershipSnapshots requires period, periodKey, tenantId, siteId');
+  }
 
-    const usable = Array.isArray(snapshots) ? snapshots.filter(Boolean) : [];
-    const groups = {};
+  const usable = Array.isArray(snapshots) ? snapshots.filter(Boolean) : [];
+  const groups = {};
 
-    for (const group of GROUPS) {
-        const totals = usable.reduce((acc, s) => {
-            const g = s?.groups?.[group];
-            if (!g) { return acc; }
-            acc.owned += Number(g.owned || 0);
-            acc.eligible += Number(g.eligible || 0);
-            return acc;
-        }, { owned: 0, eligible: 0 });
+  for (const group of GROUPS) {
+    const totals = usable.reduce(
+      (acc, s) => {
+        const g = s?.groups?.[group];
+        if (!g) {
+          return acc;
+        }
+        acc.owned += Number(g.owned || 0);
+        acc.eligible += Number(g.eligible || 0);
+        return acc;
+      },
+      { owned: 0, eligible: 0 }
+    );
 
-        const share = totals.eligible > 0 ? totals.owned / totals.eligible : 0;
-        const prevShare = previousRollup?.groups?.[group]?.share;
+    const share = totals.eligible > 0 ? totals.owned / totals.eligible : 0;
+    const prevShare = previousRollup?.groups?.[group]?.share;
 
-        groups[group] = {
-            share: Number(share.toFixed(4)),
-            delta: Number((share - Number(prevShare || 0)).toFixed(4)),
-            samples: totals.eligible,
-        };
-    }
-
-    return {
-        schemaVersion: 1,
-        period,
-        periodKey,
-        tenantId,
-        siteId,
-        groups,
-        generatedAt: new Date().toISOString(),
+    groups[group] = {
+      share: Number(share.toFixed(4)),
+      delta: Number((share - Number(prevShare || 0)).toFixed(4)),
+      samples: totals.eligible,
     };
+  }
+
+  return {
+    schemaVersion: 1,
+    period,
+    periodKey,
+    tenantId,
+    siteId,
+    groups,
+    generatedAt: new Date().toISOString(),
+  };
 }
 
 /**
@@ -163,61 +172,63 @@ export function aggregateOwnershipSnapshots(snapshots, options) {
  * @returns {Promise<Object|null>}
  */
 export async function persistOwnershipTrendlineToR2(r2, consolidatedData, options) {
-    if (!r2) { return null; }
+  if (!r2) {
+    return null;
+  }
 
-    const capturedAt = options?.capturedAt || new Date();
-    const snapshot = buildOwnershipSnapshot(consolidatedData, {
-        ...options,
-        capturedAt,
-        window: 'daily',
-    });
+  const capturedAt = options?.capturedAt || new Date();
+  const snapshot = buildOwnershipSnapshot(consolidatedData, {
+    ...options,
+    capturedAt,
+    window: 'daily',
+  });
 
-    const keys = buildOwnershipKeys(snapshot, capturedAt);
+  const keys = buildOwnershipKeys(snapshot, capturedAt);
 
-    await r2.put(keys.snapshot, JSON.stringify(snapshot), {
-        httpMetadata: { contentType: 'application/json' },
-    });
+  await r2.put(keys.snapshot, JSON.stringify(snapshot), {
+    httpMetadata: { contentType: 'application/json' },
+  });
 
-    const previousDaily = await _readJson(r2, keys.previousDaily);
-    const dailyRollup = aggregateOwnershipSnapshots([snapshot], {
-        period: 'daily',
-        periodKey: keys.periods.daily,
-        tenantId: snapshot.tenantId,
-        siteId: snapshot.siteId,
-        previousRollup: previousDaily,
-    });
+  const previousDaily = await _readJson(r2, keys.previousDaily);
+  const dailyRollup = aggregateOwnershipSnapshots([snapshot], {
+    period: 'daily',
+    periodKey: keys.periods.daily,
+    tenantId: snapshot.tenantId,
+    siteId: snapshot.siteId,
+    previousRollup: previousDaily,
+  });
 
-    await r2.put(keys.dailyRollup, JSON.stringify(dailyRollup), {
-        httpMetadata: { contentType: 'application/json' },
-    });
+  await r2.put(keys.dailyRollup, JSON.stringify(dailyRollup), {
+    httpMetadata: { contentType: 'application/json' },
+  });
 
-    const previousWeekly = await _readJson(r2, keys.previousWeekly);
-    const weeklyRollup = aggregateOwnershipSnapshots([snapshot], {
-        period: 'weekly',
-        periodKey: keys.periods.weekly,
-        tenantId: snapshot.tenantId,
-        siteId: snapshot.siteId,
-        previousRollup: previousWeekly,
-    });
+  const previousWeekly = await _readJson(r2, keys.previousWeekly);
+  const weeklyRollup = aggregateOwnershipSnapshots([snapshot], {
+    period: 'weekly',
+    periodKey: keys.periods.weekly,
+    tenantId: snapshot.tenantId,
+    siteId: snapshot.siteId,
+    previousRollup: previousWeekly,
+  });
 
-    await r2.put(keys.weeklyRollup, JSON.stringify(weeklyRollup), {
-        httpMetadata: { contentType: 'application/json' },
-    });
+  await r2.put(keys.weeklyRollup, JSON.stringify(weeklyRollup), {
+    httpMetadata: { contentType: 'application/json' },
+  });
 
-    const previousMonthly = await _readJson(r2, keys.previousMonthly);
-    const monthlyRollup = aggregateOwnershipSnapshots([snapshot], {
-        period: 'monthly',
-        periodKey: keys.periods.monthly,
-        tenantId: snapshot.tenantId,
-        siteId: snapshot.siteId,
-        previousRollup: previousMonthly,
-    });
+  const previousMonthly = await _readJson(r2, keys.previousMonthly);
+  const monthlyRollup = aggregateOwnershipSnapshots([snapshot], {
+    period: 'monthly',
+    periodKey: keys.periods.monthly,
+    tenantId: snapshot.tenantId,
+    siteId: snapshot.siteId,
+    previousRollup: previousMonthly,
+  });
 
-    await r2.put(keys.monthlyRollup, JSON.stringify(monthlyRollup), {
-        httpMetadata: { contentType: 'application/json' },
-    });
+  await r2.put(keys.monthlyRollup, JSON.stringify(monthlyRollup), {
+    httpMetadata: { contentType: 'application/json' },
+  });
 
-    return { snapshot, dailyRollup, weeklyRollup, monthlyRollup, keys };
+  return { snapshot, dailyRollup, weeklyRollup, monthlyRollup, keys };
 }
 
 /**
@@ -233,42 +244,46 @@ export async function persistOwnershipTrendlineToR2(r2, consolidatedData, option
  * @returns {Promise<Object|null>}
  */
 export async function loadOwnershipRollupsFromR2(r2, options) {
-    if (!r2) { return null; }
+  if (!r2) {
+    return null;
+  }
 
-    const capturedAt = options?.capturedAt || new Date();
-    const tenantId = options?.tenantId;
-    const siteId = options?.siteId;
-    if (!tenantId || !siteId) { return null; }
+  const capturedAt = options?.capturedAt || new Date();
+  const tenantId = options?.tenantId;
+  const siteId = options?.siteId;
+  if (!tenantId || !siteId) {
+    return null;
+  }
 
-    const keys = buildOwnershipKeys({ tenantId, siteId, querySetId: 'default' }, capturedAt);
+  const keys = buildOwnershipKeys({ tenantId, siteId, querySetId: 'default' }, capturedAt);
 
-    const [daily, weekly, monthly, previousDaily] = await Promise.all([
-        _readJson(r2, keys.dailyRollup),
-        _readJson(r2, keys.weeklyRollup),
-        _readJson(r2, keys.monthlyRollup),
-        _readJson(r2, keys.previousDaily),
-    ]);
+  const [daily, weekly, monthly, previousDaily] = await Promise.all([
+    _readJson(r2, keys.dailyRollup),
+    _readJson(r2, keys.weeklyRollup),
+    _readJson(r2, keys.monthlyRollup),
+    _readJson(r2, keys.previousDaily),
+  ]);
 
-    const normalizedDaily = normalizeOwnershipRollup(daily, previousDaily);
-    const normalizedWeekly = normalizeOwnershipRollup(weekly, null);
-    const normalizedMonthly = normalizeOwnershipRollup(monthly, null);
+  const normalizedDaily = normalizeOwnershipRollup(daily, previousDaily);
+  const normalizedWeekly = normalizeOwnershipRollup(weekly, null);
+  const normalizedMonthly = normalizeOwnershipRollup(monthly, null);
 
-    if (!normalizedDaily && !normalizedWeekly && !normalizedMonthly) {
-        return null;
-    }
+  if (!normalizedDaily && !normalizedWeekly && !normalizedMonthly) {
+    return null;
+  }
 
-    return {
-        schemaVersion: 1,
-        tenantId,
-        siteId,
-        periods: keys.periods,
-        rollups: {
-            daily: normalizedDaily,
-            weekly: normalizedWeekly,
-            monthly: normalizedMonthly,
-        },
-        generatedAt: new Date().toISOString(),
-    };
+  return {
+    schemaVersion: 1,
+    tenantId,
+    siteId,
+    periods: keys.periods,
+    rollups: {
+      daily: normalizedDaily,
+      weekly: normalizedWeekly,
+      monthly: normalizedMonthly,
+    },
+    generatedAt: new Date().toISOString(),
+  };
 }
 
 /**
@@ -279,30 +294,32 @@ export async function loadOwnershipRollupsFromR2(r2, options) {
  * @returns {Object|null}
  */
 export function normalizeOwnershipRollup(rollup, previousFallback = null) {
-    if (!rollup || !rollup.groups) { return null; }
+  if (!rollup || !rollup.groups) {
+    return null;
+  }
 
-    const groups = {};
-    for (const group of GROUPS) {
-        const g = rollup.groups[group] || {};
-        const prevShare = previousFallback?.groups?.[group]?.share;
-        const samples = Number(g.samples || 0);
-        const share = Number(g.share || 0);
-        const computedDelta = Number((share - Number(prevShare || 0)).toFixed(4));
+  const groups = {};
+  for (const group of GROUPS) {
+    const g = rollup.groups[group] || {};
+    const prevShare = previousFallback?.groups?.[group]?.share;
+    const samples = Number(g.samples || 0);
+    const share = Number(g.share || 0);
+    const computedDelta = Number((share - Number(prevShare || 0)).toFixed(4));
 
-        groups[group] = {
-            share: Number(share.toFixed(4)),
-            delta: Number.isFinite(g.delta) ? Number(g.delta) : computedDelta,
-            samples,
-            confidenceHint: _confidenceHint(samples),
-        };
-    }
-
-    return {
-        period: rollup.period,
-        periodKey: rollup.periodKey,
-        groups,
-        generatedAt: rollup.generatedAt || null,
+    groups[group] = {
+      share: Number(share.toFixed(4)),
+      delta: Number.isFinite(g.delta) ? Number(g.delta) : computedDelta,
+      samples,
+      confidenceHint: _confidenceHint(samples),
     };
+  }
+
+  return {
+    period: rollup.period,
+    periodKey: rollup.periodKey,
+    groups,
+    generatedAt: rollup.generatedAt || null,
+  };
 }
 
 /**
@@ -313,98 +330,114 @@ export function normalizeOwnershipRollup(rollup, previousFallback = null) {
  * @returns {Object}
  */
 export function buildOwnershipKeys(snapshot, capturedAt) {
-    const tenantId = snapshot.tenantId;
-    const siteId = snapshot.siteId;
-    const ts = _toIsoSafe(capturedAt);
+  const tenantId = snapshot.tenantId;
+  const siteId = snapshot.siteId;
+  const ts = _toIsoSafe(capturedAt);
 
-    const yyyy = ts.slice(0, 4);
-    const mm = ts.slice(5, 7);
-    const dd = ts.slice(8, 10);
+  const yyyy = ts.slice(0, 4);
+  const mm = ts.slice(5, 7);
+  const dd = ts.slice(8, 10);
 
-    const dateOnly = `${yyyy}-${mm}-${dd}`;
-    const isoWeek = _isoWeekKey(capturedAt);
-    const prevDate = _shiftDate(capturedAt, -1);
-    const prevDateKey = _dateKey(prevDate);
-    const prevWeek = _shiftDate(capturedAt, -7);
-    const prevMonth = _prevMonth(capturedAt);
+  const dateOnly = `${yyyy}-${mm}-${dd}`;
+  const isoWeek = _isoWeekKey(capturedAt);
+  const prevDate = _shiftDate(capturedAt, -1);
+  const prevDateKey = _dateKey(prevDate);
+  const prevWeek = _shiftDate(capturedAt, -7);
+  const prevMonth = _prevMonth(capturedAt);
 
-    const querySetId = snapshot.querySetId || 'default';
+  const querySetId = snapshot.querySetId || 'default';
 
-    return {
-        snapshot: `ownership/v1/snapshots/${tenantId}/${siteId}/${yyyy}/${mm}/${dd}/${ts}-${querySetId}.json`,
-        dailyRollup: `ownership/v1/rollups/daily/${tenantId}/${siteId}/${yyyy}/${mm}/${dd}.json`,
-        weeklyRollup: `ownership/v1/rollups/weekly/${tenantId}/${siteId}/${isoWeek}.json`,
-        monthlyRollup: `ownership/v1/rollups/monthly/${tenantId}/${siteId}/${yyyy}-${mm}.json`,
-        previousDaily: `ownership/v1/rollups/daily/${tenantId}/${siteId}/${prevDateKey.slice(0, 4)}/${prevDateKey.slice(5, 7)}/${prevDateKey.slice(8, 10)}.json`,
-        previousWeekly: `ownership/v1/rollups/weekly/${tenantId}/${siteId}/${_isoWeekKey(prevWeek)}.json`,
-        previousMonthly: `ownership/v1/rollups/monthly/${tenantId}/${siteId}/${prevMonth}.json`,
-        periods: {
-            daily: dateOnly,
-            weekly: isoWeek,
-            monthly: `${yyyy}-${mm}`,
-        },
-    };
+  return {
+    snapshot: `ownership/v1/snapshots/${tenantId}/${siteId}/${yyyy}/${mm}/${dd}/${ts}-${querySetId}.json`,
+    dailyRollup: `ownership/v1/rollups/daily/${tenantId}/${siteId}/${yyyy}/${mm}/${dd}.json`,
+    weeklyRollup: `ownership/v1/rollups/weekly/${tenantId}/${siteId}/${isoWeek}.json`,
+    monthlyRollup: `ownership/v1/rollups/monthly/${tenantId}/${siteId}/${yyyy}-${mm}.json`,
+    previousDaily: `ownership/v1/rollups/daily/${tenantId}/${siteId}/${prevDateKey.slice(0, 4)}/${prevDateKey.slice(5, 7)}/${prevDateKey.slice(8, 10)}.json`,
+    previousWeekly: `ownership/v1/rollups/weekly/${tenantId}/${siteId}/${_isoWeekKey(prevWeek)}.json`,
+    previousMonthly: `ownership/v1/rollups/monthly/${tenantId}/${siteId}/${prevMonth}.json`,
+    periods: {
+      daily: dateOnly,
+      weekly: isoWeek,
+      monthly: `${yyyy}-${mm}`,
+    },
+  };
 }
 
 function _classifyGroups(query) {
-    const groups = [];
-    if (GEO_RE.test(query)) { groups.push('geo'); }
-    if (AEO_RE.test(query)) { groups.push('aeo'); }
-    if (AIO_RE.test(query)) { groups.push('aio'); }
+  const groups = [];
+  if (GEO_RE.test(query)) {
+    groups.push('geo');
+  }
+  if (AEO_RE.test(query)) {
+    groups.push('aeo');
+  }
+  if (AIO_RE.test(query)) {
+    groups.push('aio');
+  }
 
-    // Keep coverage deterministic: unmatched queries still contribute to AEO as generic answer intent.
-    if (groups.length === 0) { groups.push('aeo'); }
-    return groups;
+  // Keep coverage deterministic: unmatched queries still contribute to AEO as generic answer intent.
+  if (groups.length === 0) {
+    groups.push('aeo');
+  }
+  return groups;
 }
 
 function _isOwned(queryRow) {
-    const position = Number(queryRow?.position || 0);
-    if (!Number.isFinite(position) || position <= 0) { return false; }
-    return position <= 3;
+  const position = Number(queryRow?.position || 0);
+  if (!Number.isFinite(position) || position <= 0) {
+    return false;
+  }
+  return position <= 3;
 }
 
 async function _readJson(r2, key) {
-    try {
-        const obj = await r2.get(key);
-        if (!obj) { return null; }
-        return await obj.json();
-    } catch {
-        return null;
+  try {
+    const obj = await r2.get(key);
+    if (!obj) {
+      return null;
     }
+    return await obj.json();
+  } catch {
+    return null;
+  }
 }
 
 function _toIsoSafe(value) {
-    return new Date(value).toISOString().replace(/[:.]/g, '-');
+  return new Date(value).toISOString().replace(/[:.]/g, '-');
 }
 
 function _shiftDate(date, dayDelta) {
-    const d = new Date(date);
-    d.setUTCDate(d.getUTCDate() + dayDelta);
-    return d;
+  const d = new Date(date);
+  d.setUTCDate(d.getUTCDate() + dayDelta);
+  return d;
 }
 
 function _dateKey(date) {
-    return new Date(date).toISOString().slice(0, 10);
+  return new Date(date).toISOString().slice(0, 10);
 }
 
 function _prevMonth(date) {
-    const d = new Date(date);
-    d.setUTCMonth(d.getUTCMonth() - 1);
-    const y = d.getUTCFullYear();
-    const m = String(d.getUTCMonth() + 1).padStart(2, '0');
-    return `${y}-${m}`;
+  const d = new Date(date);
+  d.setUTCMonth(d.getUTCMonth() - 1);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  return `${y}-${m}`;
 }
 
 function _confidenceHint(samples) {
-    if (samples >= 80) { return 'high'; }
-    if (samples >= 25) { return 'medium'; }
-    return 'low';
+  if (samples >= 80) {
+    return 'high';
+  }
+  if (samples >= 25) {
+    return 'medium';
+  }
+  return 'low';
 }
 
 function _isoWeekKey(date) {
-    const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
-    d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
-    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-    const week = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
-    return `${d.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
+  const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const week = Math.ceil(((d - yearStart) / 86400000 + 1) / 7);
+  return `${d.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
 }

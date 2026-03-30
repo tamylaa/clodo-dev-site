@@ -13,7 +13,8 @@ import { TTL } from '../config/ttl.mjs';
  * Run GSC data extraction with optional backfill and parallel Shopify extraction.
  */
 export async function runExtraction(ctx, params) {
-  const { determineExtractionRange, recordExtraction, updateCatalog } = await import('../storage/data-catalog.mjs');
+  const { determineExtractionRange, recordExtraction, updateCatalog } =
+    await import('../storage/data-catalog.mjs');
   const { extractData } = await import('../workers/extract.mjs');
   const { mergeWithHistory } = await import('../storage/delta-merger.mjs');
 
@@ -47,7 +48,7 @@ export async function runExtraction(ctx, params) {
   }
 
   // Record extraction + update catalog with all days from dailyTotals
-  const gscDates = (rawData.gsc?.dailyTotals || []).map(d => d.date).filter(Boolean);
+  const gscDates = (rawData.gsc?.dailyTotals || []).map((d) => d.date).filter(Boolean);
   const today = new Date().toISOString().split('T')[0];
   await Promise.allSettled([
     recordExtraction(ctx.env, 'gsc'),
@@ -59,7 +60,7 @@ export async function runExtraction(ctx, params) {
     rawData.netlify ? recordExtraction(ctx.env, 'netlify') : Promise.resolve(),
     updateCatalog(ctx.env, 'gsc', gscDates.length > 0 ? gscDates : [today]),
     updateCatalog(ctx.env, 'bing', [today]),
-    updateCatalog(ctx.env, 'cloudflare', [today])
+    updateCatalog(ctx.env, 'cloudflare', [today]),
   ]);
 
   // Merge with R2 historical data (primarily for Bing/CF daily accumulation)
@@ -79,7 +80,7 @@ export async function runQuickExtraction(ctx, params) {
   const incremental = params.incremental !== false;
   const rawData = await extractData(ctx.env, { incremental });
 
-  const gscDates = (rawData.gsc?.dailyTotals || []).map(d => d.date).filter(Boolean);
+  const gscDates = (rawData.gsc?.dailyTotals || []).map((d) => d.date).filter(Boolean);
   const today = new Date().toISOString().split('T')[0];
   await Promise.allSettled([
     recordExtraction(ctx.env, 'gsc'),
@@ -99,14 +100,17 @@ export async function runIndexingInspection(ctx, consolidatedData) {
     const { inspectURLs } = await import('../extractors/gsc-indexing.mjs');
     const report = await inspectURLs(ctx.env, {
       consolidatedData,
-      budget: 50 // Inspect up to 50 URLs per daily run
+      budget: 50, // Inspect up to 50 URLs per daily run
     });
 
     if (report && report.inspected > 0) {
-      console.log(`[Orchestrator] ✓ Indexing inspection: ${report.summary.indexed} indexed, ${report.summary.notIndexed} not indexed`);
+      console.log(
+        `[Orchestrator] ✓ Indexing inspection: ${report.summary.indexed} indexed, ${report.summary.notIndexed} not indexed`
+      );
 
       // Check for indexing changes (newly deindexed pages)
-      const { loadIndexingHistory, detectIndexingChanges } = await import('../extractors/gsc-indexing.mjs');
+      const { loadIndexingHistory, detectIndexingChanges } =
+        await import('../extractors/gsc-indexing.mjs');
       const history = await loadIndexingHistory(ctx.env, 7);
       if (history.length > 0) {
         const changes = detectIndexingChanges(report, history);
@@ -116,7 +120,9 @@ export async function runIndexingInspection(ctx, consolidatedData) {
         }
       }
 
-      await ctx.kvPut('latest-indexing', JSON.stringify(report), { expirationTtl: TTL.CONSOLIDATED_DATA }).catch(() => { });
+      await ctx
+        .kvPut('latest-indexing', JSON.stringify(report), { expirationTtl: TTL.CONSOLIDATED_DATA })
+        .catch(() => {});
     }
 
     return report;
@@ -160,7 +166,8 @@ export async function runBackfill(ctx, params) {
 export async function runShopifyExtraction(ctx) {
   try {
     const { extractShopifyData } = await import('../extractors/shopify.mjs');
-    const { captureSnapshot, getPreviousSnapshot } = await import('../storage/shopify-snapshots.mjs');
+    const { captureSnapshot, getPreviousSnapshot } =
+      await import('../storage/shopify-snapshots.mjs');
     const { diffSnapshots } = await import('../analysis/content-differ.mjs');
 
     const shopifyData = await extractShopifyData(ctx.env);
@@ -183,21 +190,26 @@ export async function runShopifyExtraction(ctx) {
       if (previousSnapshot && currentSnapshot) {
         contentDiff = diffSnapshots(previousSnapshot, currentSnapshot);
         if (contentDiff.summary.totalChanges > 0) {
-          console.log(`[Orchestrator] 🔍 Shopify content changes: ${contentDiff.summary.totalChanges} (${contentDiff.summary.highSeverityCount} high severity)`);
+          console.log(
+            `[Orchestrator] 🔍 Shopify content changes: ${contentDiff.summary.totalChanges} (${contentDiff.summary.highSeverityCount} high severity)`
+          );
         }
       }
     }
 
     // Record extraction status
     if (ctx.env.KV_ANALYTICS) {
-      await ctx.kvPut('extraction:last:shopify', JSON.stringify({
-        timestamp: new Date().toISOString(),
-        products: shopifyData.products?.length || 0,
-        collections: shopifyData.collections?.length || 0,
-        pages: shopifyData.pages?.length || 0,
-        blogPosts: shopifyData.blogPosts?.length || 0,
-        changesDetected: contentDiff?.summary?.totalChanges || 0,
-      }));
+      await ctx.kvPut(
+        'extraction:last:shopify',
+        JSON.stringify({
+          timestamp: new Date().toISOString(),
+          products: shopifyData.products?.length || 0,
+          collections: shopifyData.collections?.length || 0,
+          pages: shopifyData.pages?.length || 0,
+          blogPosts: shopifyData.blogPosts?.length || 0,
+          changesDetected: contentDiff?.summary?.totalChanges || 0,
+        })
+      );
     }
 
     return {
@@ -232,14 +244,18 @@ export async function runImprovementTracking(ctx, extractedData, consolidatedDat
         }
         // Store current as previous for next cycle's diff
         if (currentAudit?.pages?.length) {
-          await ctx.kvPut('previous-content-audit', JSON.stringify(currentAudit), { expirationTtl: 60 * 60 * 24 * 30 });
+          await ctx.kvPut('previous-content-audit', JSON.stringify(currentAudit), {
+            expirationTtl: 60 * 60 * 24 * 30,
+          });
         }
       } catch (err) {
         console.warn('[Orchestrator] Content audit diff failed:', err.message);
       }
     }
 
-    if (!contentDiff?.changes?.length) { return null; }
+    if (!contentDiff?.changes?.length) {
+      return null;
+    }
 
     const { processContentChanges } = await import('../feedback/improvement-records.mjs');
 
@@ -249,15 +265,19 @@ export async function runImprovementTracking(ctx, extractedData, consolidatedDat
       const { createActionTracker } = await import('./action-tracker.mjs');
       const tracker = createActionTracker(ctx.env);
       const active = await tracker.getActiveRecommendations();
-      completedRecs = (active || []).filter(r => r.status === 'completed');
-    } catch { /* no-op — recs linking is optional */ }
+      completedRecs = (active || []).filter((r) => r.status === 'completed');
+    } catch {
+      /* no-op — recs linking is optional */
+    }
 
     const result = await processContentChanges(contentDiff, consolidatedData, ctx.env, {
       completedRecommendations: completedRecs,
     });
 
     if (result.created > 0) {
-      console.log(`[Orchestrator] ✓ Created ${result.created} improvement records (${result.skipped} low-severity skipped)`);
+      console.log(
+        `[Orchestrator] ✓ Created ${result.created} improvement records (${result.skipped} low-severity skipped)`
+      );
     }
 
     return result;
@@ -272,14 +292,19 @@ export async function runImprovementTracking(ctx, extractedData, consolidatedDat
  * Produces a change list compatible with processContentChanges().
  */
 function _diffContentAudits(previous, current) {
-  const prevByUrl = new Map((previous.pages || []).map(p => [p.url, p]));
-  const currByUrl = new Map((current.pages || []).map(p => [p.url, p]));
+  const prevByUrl = new Map((previous.pages || []).map((p) => [p.url, p]));
+  const currByUrl = new Map((current.pages || []).map((p) => [p.url, p]));
   const changes = [];
 
   for (const [url, curr] of currByUrl) {
     const prev = prevByUrl.get(url);
     if (!prev) {
-      changes.push({ changeType: 'added', url, title: curr.elements?.title || '', details: { wordCount: curr.elements?.wordCount || 0 } });
+      changes.push({
+        changeType: 'added',
+        url,
+        title: curr.elements?.title || '',
+        details: { wordCount: curr.elements?.wordCount || 0 },
+      });
       continue;
     }
     const ce = curr.elements || {};

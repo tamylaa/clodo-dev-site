@@ -1,7 +1,7 @@
 /**
  * Cloudflare Analytics Data Extractor
  * Fetches real data from Cloudflare GraphQL Analytics API
- * 
+ *
  * Uses httpRequests1dGroups (daily rollup, up to 365 days) for aggregated data.
  * Falls back to httpRequestsAdaptiveGroups (1-day window) only when needed.
  *
@@ -22,13 +22,16 @@ export async function extractCloudflareAnalytics(env) {
   const zoneId = env.CLOUDFLARE_ZONE_ID;
 
   if (!apiToken || !zoneId) {
-    console.warn('[Cloudflare] Missing credentials (CLOUDFLARE_API_TOKEN or CLOUDFLARE_ZONE_ID), skipping extraction');
+    console.warn(
+      '[Cloudflare] Missing credentials (CLOUDFLARE_API_TOKEN or CLOUDFLARE_ZONE_ID), skipping extraction'
+    );
     return null;
   }
 
   try {
     // Use the enhanced adapter for full extraction
-    const { CloudflareAnalyticsAdapter } = await import('../platforms/adapters/cloudflare-analytics.mjs');
+    const { CloudflareAnalyticsAdapter } =
+      await import('../platforms/adapters/cloudflare-analytics.mjs');
     const adapter = new CloudflareAnalyticsAdapter();
     const result = await adapter.extract({ apiToken, zoneId, accountId }, { days: 30 });
 
@@ -85,7 +88,7 @@ async function _legacyExtract(apiToken, zoneId) {
     fetchDailyTraffic(apiToken, zoneId, startStr, endStr),
     fetchTopPages(apiToken, zoneId, startStr, endStr),
     fetchTopCountries(apiToken, zoneId, startStr, endStr),
-    fetchCacheStats(apiToken, zoneId, startStr, endStr)
+    fetchCacheStats(apiToken, zoneId, startStr, endStr),
   ]);
 
   const result = {
@@ -96,7 +99,7 @@ async function _legacyExtract(apiToken, zoneId) {
     topPages: topPages.status === 'fulfilled' ? topPages.value : [],
     topCountries: topCountries.status === 'fulfilled' ? topCountries.value : [],
     cacheStats: cacheStats.status === 'fulfilled' ? cacheStats.value : getDefaultCacheStats(),
-    errors: []
+    errors: [],
   };
 
   [traffic, dailyTraffic, topPages, topCountries, cacheStats].forEach((r, i) => {
@@ -112,7 +115,14 @@ async function _legacyExtract(apiToken, zoneId) {
 }
 
 function getDefaultTraffic() {
-  return { pageViews: 0, visitors: 0, requests: 0, dataTransferred: 0, bounceRate: 0, avgSessionDuration: 0 };
+  return {
+    pageViews: 0,
+    visitors: 0,
+    requests: 0,
+    dataTransferred: 0,
+    bounceRate: 0,
+    avgSessionDuration: 0,
+  };
 }
 
 function getDefaultCacheStats() {
@@ -146,14 +156,17 @@ async function fetchTrafficMetrics(apiToken, zoneId, startDate, endDate) {
   const data = await cfGraphQL(apiToken, query);
   const groups = data?.viewer?.zones?.[0]?.httpRequests1dGroups || [];
 
-  const totals = groups.reduce((acc, group) => {
-    acc.requests += group.sum?.requests || 0;
-    acc.bytes += group.sum?.bytes || 0;
-    acc.cachedBytes += group.sum?.cachedBytes || 0;
-    acc.threats += group.sum?.threats || 0;
-    acc.visitors += group.uniq?.uniques || 0;
-    return acc;
-  }, { requests: 0, bytes: 0, cachedBytes: 0, threats: 0, visitors: 0 });
+  const totals = groups.reduce(
+    (acc, group) => {
+      acc.requests += group.sum?.requests || 0;
+      acc.bytes += group.sum?.bytes || 0;
+      acc.cachedBytes += group.sum?.cachedBytes || 0;
+      acc.threats += group.sum?.threats || 0;
+      acc.visitors += group.uniq?.uniques || 0;
+      return acc;
+    },
+    { requests: 0, bytes: 0, cachedBytes: 0, threats: 0, visitors: 0 }
+  );
 
   return {
     pageViews: totals.requests || 0,
@@ -161,7 +174,7 @@ async function fetchTrafficMetrics(apiToken, zoneId, startDate, endDate) {
     requests: totals.requests || 0,
     dataTransferred: totals.bytes || 0,
     bounceRate: 0,
-    avgSessionDuration: 0
+    avgSessionDuration: 0,
   };
 }
 
@@ -190,11 +203,11 @@ async function fetchDailyTraffic(apiToken, zoneId, startDate, endDate) {
   const data = await cfGraphQL(apiToken, query);
   const groups = data?.viewer?.zones?.[0]?.httpRequests1dGroups || [];
 
-  return groups.map(g => ({
+  return groups.map((g) => ({
     date: g.dimensions?.date,
     requests: g.sum?.requests || 0,
     bytes: g.sum?.bytes || 0,
-    visitors: g.uniq?.uniques || 0
+    visitors: g.uniq?.uniques || 0,
   }));
 }
 
@@ -233,11 +246,11 @@ async function fetchTopPages(apiToken, zoneId, startDate, endDate) {
   const groups = data?.viewer?.zones?.[0]?.httpRequestsAdaptiveGroups || [];
 
   return groups
-    .filter(g => g.dimensions?.clientRequestPath)
-    .map(g => ({
+    .filter((g) => g.dimensions?.clientRequestPath)
+    .map((g) => ({
       path: g.dimensions.clientRequestPath,
       requests: g.count || 0,
-      bytes: 0
+      bytes: 0,
     }));
 }
 
@@ -273,10 +286,10 @@ async function fetchTopCountries(apiToken, zoneId, startDate, endDate) {
   const groups = data?.viewer?.zones?.[0]?.httpRequestsAdaptiveGroups || [];
 
   return groups
-    .filter(g => g.dimensions?.clientCountryName)
-    .map(g => ({
+    .filter((g) => g.dimensions?.clientCountryName)
+    .map((g) => ({
       country: g.dimensions.clientCountryName,
-      requests: g.count || 0
+      requests: g.count || 0,
     }));
 }
 
@@ -302,17 +315,20 @@ async function fetchCacheStats(apiToken, zoneId, startDate, endDate) {
   const data = await cfGraphQL(apiToken, query);
   const groups = data?.viewer?.zones?.[0]?.httpRequests1dGroups || [];
 
-  const totals = groups.reduce((acc, g) => {
-    acc.cached += g.sum?.cachedBytes || 0;
-    acc.total += g.sum?.bytes || 0;
-    return acc;
-  }, { cached: 0, total: 0 });
+  const totals = groups.reduce(
+    (acc, g) => {
+      acc.cached += g.sum?.cachedBytes || 0;
+      acc.total += g.sum?.bytes || 0;
+      return acc;
+    },
+    { cached: 0, total: 0 }
+  );
 
   const uncached = totals.total - totals.cached;
   return {
     cachedBytes: totals.cached,
     uncachedBytes: uncached > 0 ? uncached : 0,
-    cacheHitRate: totals.total > 0 ? totals.cached / totals.total : 0
+    cacheHitRate: totals.total > 0 ? totals.cached / totals.total : 0,
   };
 }
 
@@ -321,10 +337,10 @@ async function cfGraphQL(apiToken, query) {
     const response = await fetch(EXTERNAL_URLS.CLOUDFLARE_GRAPHQL, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${apiToken}`,
-        'Content-Type': 'application/json'
+        Authorization: `Bearer ${apiToken}`,
+        'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ query })
+      body: JSON.stringify({ query }),
     });
 
     if (!response.ok) {
@@ -337,7 +353,6 @@ async function cfGraphQL(apiToken, query) {
     }
 
     return result.data;
-
   } catch (error) {
     console.error('[Cloudflare GraphQL] Error:', error);
     throw error;

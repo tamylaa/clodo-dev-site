@@ -8,14 +8,14 @@
  */
 export async function storeContact(kv, contactId, contactData, options = {}) {
   const {
-    ttl = null  // Contacts don't expire
+    ttl = null, // Contacts don't expire
   } = options;
 
   const contact = {
     ...contactData,
     contactId,
     createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
+    updatedAt: new Date().toISOString(),
   };
 
   const key = `contact:${contactId}`;
@@ -23,8 +23,8 @@ export async function storeContact(kv, contactId, contactData, options = {}) {
     metadata: {
       type: 'contact',
       name: contactData.name,
-      email: contactData.email
-    }
+      email: contactData.email,
+    },
   };
 
   if (ttl) {
@@ -72,7 +72,7 @@ export async function updateContactPreferences(kv, contactId, preferences) {
   contact.preferences = {
     ...contact.preferences,
     ...preferences,
-    updatedAt: new Date().toISOString()
+    updatedAt: new Date().toISOString(),
   };
 
   const key = `contact:${contactId}`;
@@ -85,9 +85,8 @@ export async function updateContactPreferences(kv, contactId, preferences) {
  */
 export async function getContactsByChannel(kv, channel) {
   const contacts = await listContacts(kv);
-  return contacts.filter(c => 
-    c.preferences?.enabled !== false && 
-    c.preferences?.[channel]?.enabled === true
+  return contacts.filter(
+    (c) => c.preferences?.enabled !== false && c.preferences?.[channel]?.enabled === true
   );
 }
 
@@ -108,7 +107,9 @@ export function parseContactsFromEnv(env) {
 
   // Parse comma-separated emails
   if (env.WEBMASTER_EMAILS) {
-    const emails = env.WEBMASTER_EMAILS.split(',').map(e => e.trim()).filter(Boolean);
+    const emails = env.WEBMASTER_EMAILS.split(',')
+      .map((e) => e.trim())
+      .filter(Boolean);
     emails.forEach((email, idx) => {
       contacts.push({
         id: `email-${idx}`,
@@ -117,15 +118,17 @@ export function parseContactsFromEnv(env) {
         enabled: true,
         preferences: {
           email: { enabled: true },
-          frequency: env.NOTIFICATION_FREQUENCY || 'weekly'
-        }
+          frequency: env.NOTIFICATION_FREQUENCY || 'weekly',
+        },
       });
     });
   }
 
   // Parse WhatsApp numbers
   if (env.WEBMASTER_WHATSAPP_NUMBERS) {
-    const numbers = env.WEBMASTER_WHATSAPP_NUMBERS.split(',').map(n => n.trim()).filter(Boolean);
+    const numbers = env.WEBMASTER_WHATSAPP_NUMBERS.split(',')
+      .map((n) => n.trim())
+      .filter(Boolean);
     numbers.forEach((number, idx) => {
       contacts.push({
         id: `whatsapp-${idx}`,
@@ -134,15 +137,17 @@ export function parseContactsFromEnv(env) {
         enabled: true,
         preferences: {
           whatsapp: { enabled: true },
-          frequency: env.NOTIFICATION_FREQUENCY || 'weekly'
-        }
+          frequency: env.NOTIFICATION_FREQUENCY || 'weekly',
+        },
       });
     });
   }
 
   // Parse Slack channels
   if (env.SLACK_CHANNELS) {
-    const channels = env.SLACK_CHANNELS.split(',').map(c => c.trim()).filter(Boolean);
+    const channels = env.SLACK_CHANNELS.split(',')
+      .map((c) => c.trim())
+      .filter(Boolean);
     channels.forEach((channel, idx) => {
       contacts.push({
         id: `slack-${idx}`,
@@ -151,8 +156,8 @@ export function parseContactsFromEnv(env) {
         enabled: true,
         preferences: {
           slack: { enabled: true },
-          frequency: env.NOTIFICATION_FREQUENCY || 'weekly'
-        }
+          frequency: env.NOTIFICATION_FREQUENCY || 'weekly',
+        },
       });
     });
   }
@@ -166,9 +171,15 @@ export function parseContactsFromEnv(env) {
 export function validateContact(contact) {
   const errors = [];
 
-  if (!contact.id) {errors.push('Contact ID is required');}
-  if (!contact.type) {errors.push('Contact type is required');}
-  if (!contact.address) {errors.push('Contact address is required');}
+  if (!contact.id) {
+    errors.push('Contact ID is required');
+  }
+  if (!contact.type) {
+    errors.push('Contact type is required');
+  }
+  if (!contact.address) {
+    errors.push('Contact address is required');
+  }
 
   if (contact.type === 'email') {
     if (!isValidEmail(contact.address)) {
@@ -186,7 +197,7 @@ export function validateContact(contact) {
 
   return {
     valid: errors.length === 0,
-    errors
+    errors,
   };
 }
 
@@ -213,22 +224,22 @@ export function formatContactForNotification(contact) {
     return {
       email: {
         enabled: contact.preferences?.email?.enabled !== false,
-        recipient: contact.address
-      }
+        recipient: contact.address,
+      },
     };
   } else if (contact.type === 'whatsapp') {
     return {
       whatsapp: {
         enabled: contact.preferences?.whatsapp?.enabled !== false,
-        phoneNumber: contact.address
-      }
+        phoneNumber: contact.address,
+      },
     };
   } else if (contact.type === 'slack') {
     return {
       slack: {
         enabled: contact.preferences?.slack?.enabled !== false,
-        channel: contact.address
-      }
+        channel: contact.address,
+      },
     };
   }
 }
@@ -242,5 +253,5 @@ export default {
   deleteContact,
   parseContactsFromEnv,
   validateContact,
-  formatContactForNotification
+  formatContactForNotification,
 };

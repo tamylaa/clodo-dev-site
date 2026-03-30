@@ -1,13 +1,13 @@
 /**
  * OAuth Admin Diagnostics — Health checks, monitoring, admin operations
- * 
+ *
  * Provides:
  *   - OAuth configuration validation
  *   - Token health metrics
  *   - Error rate monitoring
  *   - Audit log analysis
  *   - Admin operations (force refresh, disconnect user, etc.)
- * 
+ *
  * Access Control: Requires ADMIN_TOKEN header validation
  */
 
@@ -31,7 +31,7 @@ export class OAuthDiagnostics {
 
   /**
    * Get overall OAuth health status.
-   * 
+   *
    * @returns {Promise<object>}
    */
   async getHealthStatus() {
@@ -56,15 +56,15 @@ export class OAuthDiagnostics {
         configuration: configHealth,
         tokens: tokenHealth,
         errors: errorMetrics,
-        audit: auditHealth
+        audit: auditHealth,
       },
-      recommendations: this._generateRecommendations(configHealth, tokenHealth, errorMetrics)
+      recommendations: this._generateRecommendations(configHealth, tokenHealth, errorMetrics),
     };
   }
 
   /**
    * Get detailed OAuth configuration.
-   * 
+   *
    * @returns {Promise<object>}
    */
   async getConfiguration() {
@@ -72,40 +72,41 @@ export class OAuthDiagnostics {
       oauth: {
         google: {
           gsc: {
-            configured: Boolean(this.env.GOOGLE_CLIENT_ID) && Boolean(this.env.GOOGLE_CLIENT_SECRET),
+            configured:
+              Boolean(this.env.GOOGLE_CLIENT_ID) && Boolean(this.env.GOOGLE_CLIENT_SECRET),
             clientIdSet: Boolean(this.env.GOOGLE_CLIENT_ID),
             clientSecretSet: Boolean(this.env.GOOGLE_CLIENT_SECRET),
-            scope: 'https://www.googleapis.com/auth/webmasters.readonly'
+            scope: 'https://www.googleapis.com/auth/webmasters.readonly',
           },
           gmail: {
             configured: false,
-            scope: 'https://www.googleapis.com/auth/gmail.readonly'
+            scope: 'https://www.googleapis.com/auth/gmail.readonly',
           },
           drive: {
             configured: false,
-            scope: 'https://www.googleapis.com/auth/drive.readonly'
-          }
+            scope: 'https://www.googleapis.com/auth/drive.readonly',
+          },
         },
         microsoft: {
           configured: false,
-          scope: 'https://graph.microsoft.com/.default'
+          scope: 'https://graph.microsoft.com/.default',
         },
         encryption: {
           keyConfigured: Boolean(this.env.OAUTH_ENCRYPTION_KEY),
-          keyLength: this.env.OAUTH_ENCRYPTION_KEY?.length || 0
-        }
+          keyLength: this.env.OAUTH_ENCRYPTION_KEY?.length || 0,
+        },
       },
       deployment: {
         siteId: this.siteId,
         appUrl: this.env.APP_URL || 'https://api.workers.dev',
-        deployMode: this.env.DEPLOY_MODE || 'dedicated'
-      }
+        deployMode: this.env.DEPLOY_MODE || 'dedicated',
+      },
     };
   }
 
   /**
    * Get token statistics.
-   * 
+   *
    * @returns {Promise<object>}
    */
   async getTokenStats() {
@@ -135,7 +136,7 @@ export class OAuthDiagnostics {
 
   /**
    * Get audit summary.
-   * 
+   *
    * @returns {Promise<object>}
    */
   async getAuditSummary() {
@@ -144,7 +145,7 @@ export class OAuthDiagnostics {
 
   /**
    * Get recent errors.
-   * 
+   *
    * @param {number} limit
    * @returns {Promise<array>}
    */
@@ -154,7 +155,7 @@ export class OAuthDiagnostics {
 
   /**
    * Force refresh a token (admin action).
-   * 
+   *
    * @param {string} provider
    * @returns {Promise<{refreshed: true, newExpiresAt: number}>}
    */
@@ -171,13 +172,13 @@ export class OAuthDiagnostics {
 
     const result = await manager.forceRefresh({
       clientId,
-      clientSecret
+      clientSecret,
     });
 
     await this.auditLogger.log({
       action: 'admin_force_refresh',
       provider,
-      details: { newExpiresAt: result.newExpiresAt }
+      details: { newExpiresAt: result.newExpiresAt },
     });
 
     return result;
@@ -185,7 +186,7 @@ export class OAuthDiagnostics {
 
   /**
    * Disconnect OAuth account (admin action).
-   * 
+   *
    * @param {string} provider
    * @returns {Promise<{disconnected: true}>}
    */
@@ -196,7 +197,7 @@ export class OAuthDiagnostics {
     await this.auditLogger.log({
       action: 'admin_disconnect',
       provider,
-      details: { reason: 'admin_operation' }
+      details: { reason: 'admin_operation' },
     });
 
     return { disconnected: true };
@@ -204,7 +205,7 @@ export class OAuthDiagnostics {
 
   /**
    * Run full diagnostics and return health report.
-   * 
+   *
    * @returns {Promise<object>}
    */
   async runFullDiagnostics() {
@@ -214,14 +215,15 @@ export class OAuthDiagnostics {
       tokens: await this.getTokenStats(),
       audit: await this.getAuditSummary(),
       recentErrors: await this.getRecentErrors(10),
-      timestamp: new Date().toISOString()
+      timestamp: new Date().toISOString(),
     };
   }
 
   // ── Private Helpers ────────────────────────────────────────────────
 
   async _checkConfiguration() {
-    const googleConfigured = Boolean(this.env.GOOGLE_CLIENT_ID) && Boolean(this.env.GOOGLE_CLIENT_SECRET);
+    const googleConfigured =
+      Boolean(this.env.GOOGLE_CLIENT_ID) && Boolean(this.env.GOOGLE_CLIENT_SECRET);
     const encryptionConfigured = Boolean(this.env.OAUTH_ENCRYPTION_KEY);
 
     return {
@@ -229,8 +231,8 @@ export class OAuthDiagnostics {
       issues: [
         !this.env.GOOGLE_CLIENT_ID && 'Missing GOOGLE_CLIENT_ID',
         !this.env.GOOGLE_CLIENT_SECRET && 'Missing GOOGLE_CLIENT_SECRET',
-        !this.env.OAUTH_ENCRYPTION_KEY && 'Missing OAUTH_ENCRYPTION_KEY'
-      ].filter(Boolean)
+        !this.env.OAUTH_ENCRYPTION_KEY && 'Missing OAUTH_ENCRYPTION_KEY',
+      ].filter(Boolean),
     };
   }
 
@@ -254,7 +256,7 @@ export class OAuthDiagnostics {
             status: refreshNeeded ? 'warning' : 'healthy',
             connected: true,
             expiresIn: Math.floor(timeToExpiry / 1000),
-            refreshNeeded
+            refreshNeeded,
           };
         }
       } catch (error) {
@@ -267,16 +269,17 @@ export class OAuthDiagnostics {
 
   async _getErrorMetrics() {
     const summary = await this.auditLogger.getSummary();
-    const errorRate = summary.totalEvents > 0
-      ? (summary.failedEvents / summary.totalEvents * 100).toFixed(2)
-      : 'N/A';
+    const errorRate =
+      summary.totalEvents > 0
+        ? ((summary.failedEvents / summary.totalEvents) * 100).toFixed(2)
+        : 'N/A';
 
     return {
       successRate: summary.successRate,
       errorRate: errorRate + '%',
       totalEvents: summary.totalEvents,
       failedEvents: summary.failedEvents,
-      status: errorRate > 10 ? 'warning' : 'healthy'
+      status: errorRate > 10 ? 'warning' : 'healthy',
     };
   }
 
@@ -287,12 +290,16 @@ export class OAuthDiagnostics {
     return {
       lastUpdated: summary.lastUpdated,
       recentErrors: errors.length,
-      status: errors.length > 0 ? 'warning' : 'healthy'
+      status: errors.length > 0 ? 'warning' : 'healthy',
     };
   }
 
   _calculateOverallStatus(config, tokens, errors) {
-    if (config.status === 'warning' || errors.status === 'warning' || tokens.gsc?.status === 'error') {
+    if (
+      config.status === 'warning' ||
+      errors.status === 'warning' ||
+      tokens.gsc?.status === 'error'
+    ) {
       return 'warning';
     }
     if (errors.errorRate > '10%' || config.issues.length > 0) {
@@ -308,7 +315,7 @@ export class OAuthDiagnostics {
       recs.push({
         severity: 'high',
         message: 'OAuth configuration incomplete',
-        action: `Set missing secrets: ${config.issues.join(', ')}`
+        action: `Set missing secrets: ${config.issues.join(', ')}`,
       });
     }
 
@@ -316,7 +323,7 @@ export class OAuthDiagnostics {
       recs.push({
         severity: 'medium',
         message: 'GSC token expiring soon',
-        action: 'Run force refresh or have user reconnect'
+        action: 'Run force refresh or have user reconnect',
       });
     }
 
@@ -324,7 +331,7 @@ export class OAuthDiagnostics {
       recs.push({
         severity: 'medium',
         message: 'High OAuth error rate detected',
-        action: 'Review recent errors and check Google service status'
+        action: 'Review recent errors and check Google service status',
       });
     }
 
@@ -334,7 +341,7 @@ export class OAuthDiagnostics {
 
 /**
  * Create admin diagnostics endpoint handler.
- * 
+ *
  * Usage in worker:
  *   GET /admin/oauth/diagnostics → Full health check
  *   GET /admin/oauth/config → Configuration details
@@ -395,10 +402,7 @@ export async function handleOAuthDiagnosticsRequest(request, env, tenant) {
     return jsonResponse({ error: 'Not found' }, { status: 404 });
   } catch (error) {
     console.error('[OAuth Admin] Error:', error.message);
-    return jsonResponse(
-      { error: error.message },
-      { status: 500 }
-    );
+    return jsonResponse({ error: error.message }, { status: 500 });
   }
 }
 

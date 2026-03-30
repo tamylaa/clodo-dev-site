@@ -1,14 +1,14 @@
 /**
  * Environment Variable → Config Adapter
- * 
+ *
  * Bridges the legacy env-var-based configuration into the new customer config
  * schema. This is the BACKWARD COMPATIBILITY layer — it reads from env.*
  * and produces a partial config matching customerConfigDefaults shape.
- * 
+ *
  * This allows the existing clodo.dev deployment to continue working
  * WITHOUT a KV-stored customer config. As customers migrate to KV-stored
  * configs, this adapter becomes irrelevant.
- * 
+ *
  * Mapping:
  *   env.SITE_URL             → site.siteUrl
  *   env.SITE_URL (parsed)    → site.domain, site.name
@@ -33,7 +33,9 @@
  *   'example.com'           → 'example.com'
  */
 export function extractDomain(siteUrl) {
-  if (!siteUrl) {return '';}
+  if (!siteUrl) {
+    return '';
+  }
 
   let domain = siteUrl;
 
@@ -54,14 +56,15 @@ export function extractDomain(siteUrl) {
   return domain.toLowerCase();
 }
 
-
 /**
  * Convert a GSC siteUrl to an HTTPS URL.
  *   'sc-domain:example.com' → 'https://example.com'
  *   'https://example.com'   → 'https://example.com'
  */
 export function siteUrlToHttps(siteUrl) {
-  if (!siteUrl) {return '';}
+  if (!siteUrl) {
+    return '';
+  }
   if (siteUrl.startsWith('http://') || siteUrl.startsWith('https://')) {
     return siteUrl.replace(/\/$/, '');
   }
@@ -71,24 +74,24 @@ export function siteUrlToHttps(siteUrl) {
   return 'https://' + siteUrl;
 }
 
-
 /**
  * Derive a display name from a domain.
  *   'example-store.com' → 'Example Store'
  *   'clodo.dev'          → 'Clodo'
  */
 function domainToName(domain) {
-  if (!domain) {return '';}
+  if (!domain) {
+    return '';
+  }
   // Take the first part before the TLD
   const parts = domain.split('.');
   const name = parts[0];
   // convert hyphens to spaces and title-case
   return name
     .split('-')
-    .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join(' ');
 }
-
 
 // ─── Main Adapter ────────────────────────────────────────────────────────────
 
@@ -96,13 +99,15 @@ function domainToName(domain) {
  * Build a partial customer config from environment variables.
  * Only includes fields that are actually set in env.
  * The caller should merge this with defaults.
- * 
+ *
  * @param {Object} env - Cloudflare Worker env object
  * @param {string} [siteId] - Optional siteId override
  * @returns {Object} Partial config matching customerConfigDefaults shape
  */
 export function buildConfigFromEnv(env, siteId) {
-  if (!env) {return {};}
+  if (!env) {
+    return {};
+  }
 
   const rawSiteUrl = env.SITE_URL || '';
   const domain = extractDomain(rawSiteUrl);
@@ -125,7 +130,9 @@ export function buildConfigFromEnv(env, siteId) {
   // ── Data Sources ────────────────────────────────────────────────
   // Infer from available credentials
   config.dataSources = {
-    gsc: Boolean(env.GOOGLE_SEARCH_CONSOLE_CLIENT_ID || env.GOOGLE_SEARCH_CONSOLE_SERVICE_ACCOUNT_KEY),
+    gsc: Boolean(
+      env.GOOGLE_SEARCH_CONSOLE_CLIENT_ID || env.GOOGLE_SEARCH_CONSOLE_SERVICE_ACCOUNT_KEY
+    ),
     bing: Boolean(env.BING_WEBMASTER_API_KEY),
     pagespeed: Boolean(env.PAGESPEED_API_KEY),
     cloudflare: false, // Would need CF analytics token
@@ -162,21 +169,31 @@ export function buildConfigFromEnv(env, siteId) {
 
   // ── Pipeline ────────────────────────────────────────────────────
   config.pipeline = {};
-  if (env.ANALYTICS_RETENTION_DAYS) {config.pipeline.retentionDays = parseInt(env.ANALYTICS_RETENTION_DAYS, 10);}
-  if (env.CACHE_TTL_SECONDS) {config.pipeline.cacheTtlSeconds = parseInt(env.CACHE_TTL_SECONDS, 10);}
-  if (env.EXTRACTION_TIMEOUT) {config.pipeline.extractionTimeout = parseInt(env.EXTRACTION_TIMEOUT, 10);}
-  if (env.AI_ANALYSIS_ENABLED !== undefined) {config.pipeline.aiAnalysisEnabled = env.AI_ANALYSIS_ENABLED === 'true';}
+  if (env.ANALYTICS_RETENTION_DAYS) {
+    config.pipeline.retentionDays = parseInt(env.ANALYTICS_RETENTION_DAYS, 10);
+  }
+  if (env.CACHE_TTL_SECONDS) {
+    config.pipeline.cacheTtlSeconds = parseInt(env.CACHE_TTL_SECONDS, 10);
+  }
+  if (env.EXTRACTION_TIMEOUT) {
+    config.pipeline.extractionTimeout = parseInt(env.EXTRACTION_TIMEOUT, 10);
+  }
+  if (env.AI_ANALYSIS_ENABLED !== undefined) {
+    config.pipeline.aiAnalysisEnabled = env.AI_ANALYSIS_ENABLED === 'true';
+  }
 
   // ── AI Engine ───────────────────────────────────────────────────
   if (env.AI_ENGINE_URL) {
     config.ai = {
       engineUrl: env.AI_ENGINE_URL,
-      useServiceBinding: Boolean(env.AI_ENGINE),  // If service binding exists, prefer it
+      useServiceBinding: Boolean(env.AI_ENGINE), // If service binding exists, prefer it
     };
   }
 
   // Clean up empty sections
-  if (Object.keys(config.pipeline).length === 0) {delete config.pipeline;}
+  if (Object.keys(config.pipeline).length === 0) {
+    delete config.pipeline;
+  }
 
   return config;
 }

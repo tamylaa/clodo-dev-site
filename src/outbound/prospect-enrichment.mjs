@@ -21,7 +21,15 @@
 import { analyzeHTML } from '../workers/free-audit.mjs';
 import { extractContacts, extractOutreachChannels } from '../enrichment/contact-extractor.mjs';
 import { extractTopics } from '../enrichment/topic-extractor.mjs';
-import { PROSPECT_STATUS, SCORING_CRITERIA, QUALIFICATION_THRESHOLD, isPersonalEmail, OUTBOUND_EVENTS, SCORE_DECAY, SEO_TOOLS } from '../config/outbound-constants.mjs';
+import {
+  PROSPECT_STATUS,
+  SCORING_CRITERIA,
+  QUALIFICATION_THRESHOLD,
+  isPersonalEmail,
+  OUTBOUND_EVENTS,
+  SCORE_DECAY,
+  SEO_TOOLS,
+} from '../config/outbound-constants.mjs';
 import { PLATFORM_EVENTS, emitPlatformEvent } from '../platform/event-bus.mjs';
 import { TTL } from '../config/ttl.mjs';
 import { GRADE_THRESHOLDS } from '../config/audit-constants.mjs';
@@ -29,11 +37,11 @@ import { storeProspectReport } from './prospect-report.mjs';
 
 // ── Configuration ───────────────────────────────────────────────────────
 
-const ENRICHMENT_BATCH_SIZE = 10;          // Max prospects per cron cycle
-const ENRICHMENT_FETCH_TIMEOUT = 12000;    // 12s fetch timeout per site (increased from 8s for slow sites)
-const ENRICHMENT_CONCURRENCY = 3;          // Parallel fetches at once
+const ENRICHMENT_BATCH_SIZE = 10; // Max prospects per cron cycle
+const ENRICHMENT_FETCH_TIMEOUT = 12000; // 12s fetch timeout per site (increased from 8s for slow sites)
+const ENRICHMENT_CONCURRENCY = 3; // Parallel fetches at once
 const ENRICHMENT_USER_AGENT = 'VisibilityAudit/1.0 (+https://visibility.clodo.dev/audit)';
-const ENRICHMENT_COOLDOWN_HOURS = 48;      // Don't re-enrich within 48h
+const ENRICHMENT_COOLDOWN_HOURS = 48; // Don't re-enrich within 48h
 
 // ── Main Batch Enrichment ───────────────────────────────────────────────
 
@@ -78,7 +86,9 @@ export async function enrichBatch(env, options = {}) {
       `SELECT id, domain, source_url, company_name, source, tech_stack, prev_tech_stack FROM lead_sources
        WHERE id IN (${placeholders})
        ORDER BY score DESC`
-    ).bind(...options.ids).all();
+    )
+      .bind(...options.ids)
+      .all();
   } else {
     const cooldownCutoff = new Date(Date.now() - ENRICHMENT_COOLDOWN_HOURS * 3600000).toISOString();
     rows = await env.DB.prepare(
@@ -87,7 +97,9 @@ export async function enrichBatch(env, options = {}) {
          AND (enriched_at IS NULL OR enriched_at < ?)
        ORDER BY score DESC
        LIMIT ?`
-    ).bind(cooldownCutoff, batchSize).all();
+    )
+      .bind(cooldownCutoff, batchSize)
+      .all();
   }
 
   const rawProspects = rows?.results || [];
@@ -113,9 +125,7 @@ export async function enrichBatch(env, options = {}) {
   // ── 2. Enrich in parallel batches ──────────────────────────────────
   for (let i = 0; i < prospects.length; i += ENRICHMENT_CONCURRENCY) {
     const chunk = prospects.slice(i, i + ENRICHMENT_CONCURRENCY);
-    const enrichments = await Promise.allSettled(
-      chunk.map(p => _enrichSingleProspect(env, p))
-    );
+    const enrichments = await Promise.allSettled(chunk.map((p) => _enrichSingleProspect(env, p)));
 
     for (let j = 0; j < enrichments.length; j++) {
       const settlement = enrichments[j];
@@ -124,8 +134,12 @@ export async function enrichBatch(env, options = {}) {
       if (settlement.status === 'fulfilled' && settlement.value) {
         const enriched = settlement.value;
         result.enriched++;
-        if (enriched.contactEmail) { result.emailsFound++; }
-        if (enriched.qualified) { result.qualified++; }
+        if (enriched.contactEmail) {
+          result.emailsFound++;
+        }
+        if (enriched.qualified) {
+          result.qualified++;
+        }
         result.prospects.push({
           id: prospect.id,
           domain: prospect.domain,
@@ -138,9 +152,10 @@ export async function enrichBatch(env, options = {}) {
         });
       } else {
         result.errors++;
-        const errMsg = settlement.status === 'rejected'
-          ? settlement.reason?.message || 'Unknown error'
-          : 'No enrichment data returned';
+        const errMsg =
+          settlement.status === 'rejected'
+            ? settlement.reason?.message || 'Unknown error'
+            : 'No enrichment data returned';
         result.prospects.push({
           id: prospect.id,
           domain: prospect.domain,
@@ -156,17 +171,17 @@ export async function enrichBatch(env, options = {}) {
   // ── 3. Save batch metadata to KV ──────────────────────────────────
   if (env?.KV_ANALYTICS) {
     try {
-      await env.KV_ANALYTICS.put(
-        'outbound:enrichment:last',
-        JSON.stringify(result),
-        { expirationTtl: TTL.OUTBOUND_DISCOVERY }
-      );
+      await env.KV_ANALYTICS.put('outbound:enrichment:last', JSON.stringify(result), {
+        expirationTtl: TTL.OUTBOUND_DISCOVERY,
+      });
     } catch (kvErr) {
       console.warn('[Enrichment] KV batch write failed:', kvErr?.message);
     }
   }
 
-  console.log(`[Enrichment] Batch ${batchId}: enriched=${result.enriched}/${result.total}, emails=${result.emailsFound}, qualified=${result.qualified}, errors=${result.errors}, ${result.durationMs}ms`);
+  console.log(
+    `[Enrichment] Batch ${batchId}: enriched=${result.enriched}/${result.total}, emails=${result.emailsFound}, qualified=${result.qualified}, errors=${result.errors}, ${result.durationMs}ms`
+  );
 
   return result;
 }
@@ -189,7 +204,7 @@ async function _enrichSingleProspect(env, prospect) {
   const fetchOpts = {
     headers: {
       'User-Agent': ENRICHMENT_USER_AGENT,
-      'Accept': 'text/html,application/xhtml+xml',
+      Accept: 'text/html,application/xhtml+xml',
       'Accept-Language': 'en-US,en;q=0.9',
     },
     redirect: 'follow',
@@ -198,9 +213,11 @@ async function _enrichSingleProspect(env, prospect) {
 
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const response = await fetch(targetUrl, attempt === 0
-        ? fetchOpts
-        : { ...fetchOpts, signal: AbortSignal.timeout(ENRICHMENT_FETCH_TIMEOUT) },
+      const response = await fetch(
+        targetUrl,
+        attempt === 0
+          ? fetchOpts
+          : { ...fetchOpts, signal: AbortSignal.timeout(ENRICHMENT_FETCH_TIMEOUT) }
       );
       fetchDuration = Date.now() - startTime;
       statusCode = response.status;
@@ -208,11 +225,16 @@ async function _enrichSingleProspect(env, prospect) {
       html = await response.text();
       break; // success — exit retry loop
     } catch (err) {
-      const isTransient = err.name === 'TimeoutError' || err.name === 'AbortError'
-        || err.message?.includes('network') || err.message?.includes('fetch failed');
+      const isTransient =
+        err.name === 'TimeoutError' ||
+        err.name === 'AbortError' ||
+        err.message?.includes('network') ||
+        err.message?.includes('fetch failed');
       if (attempt === 0 && isTransient) {
-        console.log(`[Enrichment] Retrying ${prospect.domain} after transient error: ${err.message}`);
-        await new Promise(r => setTimeout(r, 1500 + Math.random() * 1000)); // jittered backoff
+        console.log(
+          `[Enrichment] Retrying ${prospect.domain} after transient error: ${err.message}`
+        );
+        await new Promise((r) => setTimeout(r, 1500 + Math.random() * 1000)); // jittered backoff
         continue;
       }
       // Final attempt failed or non-transient error — mark as failed
@@ -235,7 +257,12 @@ async function _enrichSingleProspect(env, prospect) {
   // ── Run all analysis in parallel ───────────────────────────────────
   const [audit, contacts, topics, outreachChannels] = await Promise.all([
     Promise.resolve(analyzeHTML(html, targetUrl, headers || {}, statusCode, fetchDuration)),
-    extractContacts(targetUrl, html, env?.KV_CACHE).catch(() => ({ emails: [], best: null, sources: [], pagesScanned: 0 })),
+    extractContacts(targetUrl, html, env?.KV_CACHE).catch(() => ({
+      emails: [],
+      best: null,
+      sources: [],
+      pagesScanned: 0,
+    })),
     Promise.resolve(extractTopics(html, targetUrl)),
     extractOutreachChannels(targetUrl, html).catch(() => ({ contactForms: [], socialHandles: {} })),
   ]);
@@ -257,7 +284,14 @@ async function _enrichSingleProspect(env, prospect) {
   }
 
   // ── Compute enriched score with compound angle multiplier ──────────
-  const enrichedScore = _computeEnrichedScore(audit, contacts, topics, prospect, angles.length, techDelta.scoringBoost);
+  const enrichedScore = _computeEnrichedScore(
+    audit,
+    contacts,
+    topics,
+    prospect,
+    angles.length,
+    techDelta.scoringBoost
+  );
   const qualified = enrichedScore >= QUALIFICATION_THRESHOLD;
 
   // ── Determine refined industry ─────────────────────────────────────
@@ -303,8 +337,12 @@ async function _enrichSingleProspect(env, prospect) {
       await env.DB.prepare(
         `UPDATE lead_sources SET enriched_at = ?, updated_at = datetime('now')
          WHERE domain = ? AND id != ? AND enriched_at IS NULL`
-      ).bind(enrichmentData.enriched_at, prospect.domain, prospect.id).run();
-    } catch { /* non-critical */ }
+      )
+        .bind(enrichmentData.enriched_at, prospect.domain, prospect.id)
+        .run();
+    } catch {
+      /* non-critical */
+    }
   }
 
   // ── Generate persistent prospect report ──────────────────────────
@@ -313,7 +351,14 @@ async function _enrichSingleProspect(env, prospect) {
   let reportUrl = null;
   if (qualified && contactEmail) {
     try {
-      const techStackArr = Array.isArray(techStack) ? techStack : (techStack ? String(techStack).split(',').map(t => t.trim()).filter(Boolean) : []);
+      const techStackArr = Array.isArray(techStack)
+        ? techStack
+        : techStack
+          ? String(techStack)
+              .split(',')
+              .map((t) => t.trim())
+              .filter(Boolean)
+          : [];
       const reportResult = await storeProspectReport(env, audit, {
         domain: prospect.domain,
         companyName: enrichmentData.description?.split(' — ')[0] || prospect.company_name,
@@ -326,7 +371,9 @@ async function _enrichSingleProspect(env, prospect) {
       reportUrl = reportResult.reportUrl;
       console.log(`[Enrichment] Generated report: ${reportUrl}`);
     } catch (err) {
-      console.error(`[Enrichment] Failed to generate report for ${prospect.domain}: ${err?.message}`);
+      console.error(
+        `[Enrichment] Failed to generate report for ${prospect.domain}: ${err?.message}`
+      );
     }
   }
 
@@ -336,34 +383,49 @@ async function _enrichSingleProspect(env, prospect) {
   // to never fire. Now correctly emits OUTBOUND_PROSPECT_ENRICHED.
   if (qualified && contactEmail) {
     try {
-      const techStackArr = Array.isArray(techStack) ? techStack : (techStack ? String(techStack).split(',').map(t => t.trim()).filter(Boolean) : []);
-      const eventResult = await emitPlatformEvent(env, PLATFORM_EVENTS.OUTBOUND_PROSPECT_ENRICHED, {
-        prospectId: prospect.id,
-        domain: prospect.domain,
-        companyName: enrichmentData.description?.split(' — ')[0] || prospect.company_name,
-        contactEmail,
-        contactName,
-        source: prospect.source,
-        score: enrichedScore,
-        auditScore: audit.score,
-        auditGrade: audit.grade || _scoreToGrade(audit.score),
-        issueCount: audit.issues?.length || 0,
-        passCount: audit.passes?.length || 0,
-        techStack: techStackArr,
-        primaryTopic: topics.primaryTopic,
-        angles: angles.slice(0, 3),
-        wordCount: audit.wordCount || null,
-        reportUrl,
-        contactForms: outreachChannels.contactForms || [],
-        socialHandles: outreachChannels.socialHandles || {},
-        batchId: `enrich-${Date.now()}`,
-      }, {
-        email: contactEmail,
-        node: 'visibility-analytics',
-      }, {
-        kvPersist: false, // Skip KV journal/stream/profile — D1 is source of truth. Saves 3 KV writes per event.
-      });
-      console.log(`[Enrichment] Event for ${prospect.domain}: persisted=${eventResult?.persisted}, forwarded=${eventResult?.forwarded}`);
+      const techStackArr = Array.isArray(techStack)
+        ? techStack
+        : techStack
+          ? String(techStack)
+              .split(',')
+              .map((t) => t.trim())
+              .filter(Boolean)
+          : [];
+      const eventResult = await emitPlatformEvent(
+        env,
+        PLATFORM_EVENTS.OUTBOUND_PROSPECT_ENRICHED,
+        {
+          prospectId: prospect.id,
+          domain: prospect.domain,
+          companyName: enrichmentData.description?.split(' — ')[0] || prospect.company_name,
+          contactEmail,
+          contactName,
+          source: prospect.source,
+          score: enrichedScore,
+          auditScore: audit.score,
+          auditGrade: audit.grade || _scoreToGrade(audit.score),
+          issueCount: audit.issues?.length || 0,
+          passCount: audit.passes?.length || 0,
+          techStack: techStackArr,
+          primaryTopic: topics.primaryTopic,
+          angles: angles.slice(0, 3),
+          wordCount: audit.wordCount || null,
+          reportUrl,
+          contactForms: outreachChannels.contactForms || [],
+          socialHandles: outreachChannels.socialHandles || {},
+          batchId: `enrich-${Date.now()}`,
+        },
+        {
+          email: contactEmail,
+          node: 'visibility-analytics',
+        },
+        {
+          kvPersist: false, // Skip KV journal/stream/profile — D1 is source of truth. Saves 3 KV writes per event.
+        }
+      );
+      console.log(
+        `[Enrichment] Event for ${prospect.domain}: persisted=${eventResult?.persisted}, forwarded=${eventResult?.forwarded}`
+      );
     } catch (emitErr) {
       console.warn(`[Enrichment] Event emission failed for ${prospect.domain}:`, emitErr?.message);
     }
@@ -398,7 +460,7 @@ function _buildPersonalisationAngles(audit, topics, prospect) {
   const angles = [];
 
   // ── Critical SEO issues → immediate value prop ──
-  const criticalIssues = (audit.issues || []).filter(i => i.severity === 'critical');
+  const criticalIssues = (audit.issues || []).filter((i) => i.severity === 'critical');
   if (criticalIssues.length > 0) {
     const topIssue = criticalIssues[0];
     angles.push({
@@ -419,7 +481,7 @@ function _buildPersonalisationAngles(audit, topics, prospect) {
     angles.push({
       type: 'moderate_visibility_score',
       hook: `Your visibility score is ${audit.score}/100 — a few fixes could push you to A-grade`,
-      detail: `${(audit.issues || []).filter(i => i.severity === 'warning').length} warning-level issues to address`,
+      detail: `${(audit.issues || []).filter((i) => i.severity === 'warning').length} warning-level issues to address`,
     });
   }
 
@@ -427,14 +489,18 @@ function _buildPersonalisationAngles(audit, topics, prospect) {
   if ((audit.schema || []).length === 0) {
     angles.push({
       type: 'missing_schema',
-      hook: 'Your site has no structured data — you\'re missing out on rich search results',
-      detail: 'Adding JSON-LD schema can increase CTR by 20-30% with rich snippets, ratings, and FAQs in search results',
+      hook: "Your site has no structured data — you're missing out on rich search results",
+      detail:
+        'Adding JSON-LD schema can increase CTR by 20-30% with rich snippets, ratings, and FAQs in search results',
     });
   }
 
   // ── Topic gaps → content strategy ──
   if (topics.missingTopics?.length > 2) {
-    const missing = topics.missingTopics.slice(0, 3).map(t => t.term).join(', ');
+    const missing = topics.missingTopics
+      .slice(0, 3)
+      .map((t) => t.term)
+      .join(', ');
     angles.push({
       type: 'content_gaps',
       hook: `Your site could rank for related terms like "${missing}" but doesn't cover them yet`,
@@ -452,12 +518,13 @@ function _buildPersonalisationAngles(audit, topics, prospect) {
   }
 
   // ── Missing OG/social tags → social sharing ──
-  const socialIssues = (audit.issues || []).filter(i => i.category === 'Social');
+  const socialIssues = (audit.issues || []).filter((i) => i.category === 'Social');
   if (socialIssues.length > 0) {
     angles.push({
       type: 'social_visibility',
-      hook: 'Your pages don\'t display well when shared on social media',
-      detail: 'Missing Open Graph tags means LinkedIn, Twitter, and Facebook show generic previews instead of your brand',
+      hook: "Your pages don't display well when shared on social media",
+      detail:
+        'Missing Open Graph tags means LinkedIn, Twitter, and Facebook show generic previews instead of your brand',
     });
   }
 
@@ -492,7 +559,14 @@ function _buildPersonalisationAngles(audit, topics, prospect) {
  * @param {number} [angleCount=0] — Number of personalisation angles built
  * @param {number} [techDeltaBoost=0] — Extra points from tech stack changes
  */
-export function _computeEnrichedScore(audit, contacts, topics, prospect, angleCount = 0, techDeltaBoost = 0) {
+export function _computeEnrichedScore(
+  audit,
+  contacts,
+  topics,
+  prospect,
+  angleCount = 0,
+  techDeltaBoost = 0
+) {
   let score = 0;
 
   // Has a working website with real content
@@ -517,21 +591,33 @@ export function _computeEnrichedScore(audit, contacts, topics, prospect, angleCo
   }
 
   // Content depth and SEO maturity
-  if (audit.wordCount >= 500) { score += 5; }
-  if ((audit.schema || []).length > 0) { score += 3; } // Already has schema = SEO-aware
-  if (audit.headings?.h2 >= 2) { score += 3; } // Structured content
+  if (audit.wordCount >= 500) {
+    score += 5;
+  }
+  if ((audit.schema || []).length > 0) {
+    score += 3;
+  } // Already has schema = SEO-aware
+  if (audit.headings?.h2 >= 2) {
+    score += 3;
+  } // Structured content
 
   // Topic relevance for our product
-  if (topics.primaryTopic) { score += 5; }
+  if (topics.primaryTopic) {
+    score += 5;
+  }
   if (topics.competitiveness === 'high' || topics.competitiveness === 'medium') {
     score += 5; // Competitive niche = need for visibility tools
   }
 
   // Contact extraction depth
-  if (contacts.pagesScanned >= 2) { score += 3; } // Multiple contact pages = real business
+  if (contacts.pagesScanned >= 2) {
+    score += 3;
+  } // Multiple contact pages = real business
 
   // Missing topics = content strategy opportunity
-  if (topics.missingTopics?.length > 3) { score += 5; }
+  if (topics.missingTopics?.length > 3) {
+    score += 5;
+  }
 
   // ── Tech stack delta boost (SEO tool removal, CMS migration) ───────
   score += techDeltaBoost;
@@ -559,23 +645,52 @@ function _refineIndustry(topics, audit, prospect) {
 
   // Try to infer from topic analysis
   const primary = (topics.primaryTopic || '').toLowerCase();
-  const allTopics = (topics.topics || []).map(t => t.term.toLowerCase()).join(' ');
-  const text = `${primary} ${allTopics} ${audit.title || ''} ${audit.description || ''}`.toLowerCase();
+  const allTopics = (topics.topics || []).map((t) => t.term.toLowerCase()).join(' ');
+  const text =
+    `${primary} ${allTopics} ${audit.title || ''} ${audit.description || ''}`.toLowerCase();
 
-  if (/\b(saas|software.as.a.service)\b/.test(text)) { return 'SaaS'; }
-  if (/\b(e-?commerce|shop|store|product|cart|checkout)\b/.test(text)) { return 'E-commerce'; }
-  if (/\b(marketing|seo|content.marketing|social.media|advertising)\b/.test(text)) { return 'Marketing'; }
-  if (/\b(analytics|data|dashboard|metrics|tracking)\b/.test(text)) { return 'Analytics'; }
-  if (/\b(ai|artificial.intelligence|machine.learning|ml|llm|gpt)\b/.test(text)) { return 'AI/ML'; }
-  if (/\b(fintech|finance|payment|banking|invoice)\b/.test(text)) { return 'Fintech'; }
-  if (/\b(edtech|education|learning|course|tutorial)\b/.test(text)) { return 'EdTech'; }
-  if (/\b(health|medical|wellness|fitness|patient)\b/.test(text)) { return 'HealthTech'; }
-  if (/\b(developer|api|sdk|framework|devtool|code|programming)\b/.test(text)) { return 'DevTools'; }
-  if (/\b(agency|consulting|freelance|design.agency)\b/.test(text)) { return 'Agency'; }
-  if (/\b(real.estate|property|rental)\b/.test(text)) { return 'Real Estate'; }
-  if (/\b(hr|hiring|recruit|talent|job)\b/.test(text)) { return 'HR Tech'; }
-  if (/\b(security|cyber|auth|identity|encryption)\b/.test(text)) { return 'Security'; }
-  if (/\b(iot|hardware|device|sensor|embedded)\b/.test(text)) { return 'IoT/Hardware'; }
+  if (/\b(saas|software.as.a.service)\b/.test(text)) {
+    return 'SaaS';
+  }
+  if (/\b(e-?commerce|shop|store|product|cart|checkout)\b/.test(text)) {
+    return 'E-commerce';
+  }
+  if (/\b(marketing|seo|content.marketing|social.media|advertising)\b/.test(text)) {
+    return 'Marketing';
+  }
+  if (/\b(analytics|data|dashboard|metrics|tracking)\b/.test(text)) {
+    return 'Analytics';
+  }
+  if (/\b(ai|artificial.intelligence|machine.learning|ml|llm|gpt)\b/.test(text)) {
+    return 'AI/ML';
+  }
+  if (/\b(fintech|finance|payment|banking|invoice)\b/.test(text)) {
+    return 'Fintech';
+  }
+  if (/\b(edtech|education|learning|course|tutorial)\b/.test(text)) {
+    return 'EdTech';
+  }
+  if (/\b(health|medical|wellness|fitness|patient)\b/.test(text)) {
+    return 'HealthTech';
+  }
+  if (/\b(developer|api|sdk|framework|devtool|code|programming)\b/.test(text)) {
+    return 'DevTools';
+  }
+  if (/\b(agency|consulting|freelance|design.agency)\b/.test(text)) {
+    return 'Agency';
+  }
+  if (/\b(real.estate|property|rental)\b/.test(text)) {
+    return 'Real Estate';
+  }
+  if (/\b(hr|hiring|recruit|talent|job)\b/.test(text)) {
+    return 'HR Tech';
+  }
+  if (/\b(security|cyber|auth|identity|encryption)\b/.test(text)) {
+    return 'Security';
+  }
+  if (/\b(iot|hardware|device|sensor|embedded)\b/.test(text)) {
+    return 'IoT/Hardware';
+  }
 
   return prospect.industry || 'Tech';
 }
@@ -587,46 +702,106 @@ function _detectTechStack(html, headers) {
   const lowerHtml = html.toLowerCase();
 
   // CMS
-  if (/wp-content|wordpress/i.test(html)) { tech.push('wordpress'); }
-  if (/shopify/i.test(html) || headers?.['x-shopify-stage']) { tech.push('shopify'); }
-  if (/squarespace/i.test(html)) { tech.push('squarespace'); }
-  if (/wix\.com/i.test(html)) { tech.push('wix'); }
-  if (/webflow/i.test(html)) { tech.push('webflow'); }
-  if (/ghost/i.test(headers?.['x-powered-by'] || '')) { tech.push('ghost'); }
+  if (/wp-content|wordpress/i.test(html)) {
+    tech.push('wordpress');
+  }
+  if (/shopify/i.test(html) || headers?.['x-shopify-stage']) {
+    tech.push('shopify');
+  }
+  if (/squarespace/i.test(html)) {
+    tech.push('squarespace');
+  }
+  if (/wix\.com/i.test(html)) {
+    tech.push('wix');
+  }
+  if (/webflow/i.test(html)) {
+    tech.push('webflow');
+  }
+  if (/ghost/i.test(headers?.['x-powered-by'] || '')) {
+    tech.push('ghost');
+  }
 
   // Frameworks
-  if (/__next/i.test(html) || headers?.['x-nextjs-cache']) { tech.push('next.js'); }
-  if (/__nuxt/i.test(html)) { tech.push('nuxt'); }
-  if (/gatsby/i.test(html)) { tech.push('gatsby'); }
-  if (/svelte/i.test(html)) { tech.push('svelte'); }
+  if (/__next/i.test(html) || headers?.['x-nextjs-cache']) {
+    tech.push('next.js');
+  }
+  if (/__nuxt/i.test(html)) {
+    tech.push('nuxt');
+  }
+  if (/gatsby/i.test(html)) {
+    tech.push('gatsby');
+  }
+  if (/svelte/i.test(html)) {
+    tech.push('svelte');
+  }
 
   // Analytics
-  if (/google-analytics|gtag|ga\(/i.test(html)) { tech.push('google-analytics'); }
-  if (/segment\.com|analytics\.js/i.test(html)) { tech.push('segment'); }
-  if (/hotjar/i.test(html)) { tech.push('hotjar'); }
-  if (/mixpanel/i.test(html)) { tech.push('mixpanel'); }
-  if (/plausible/i.test(html)) { tech.push('plausible'); }
-  if (/posthog/i.test(html)) { tech.push('posthog'); }
+  if (/google-analytics|gtag|ga\(/i.test(html)) {
+    tech.push('google-analytics');
+  }
+  if (/segment\.com|analytics\.js/i.test(html)) {
+    tech.push('segment');
+  }
+  if (/hotjar/i.test(html)) {
+    tech.push('hotjar');
+  }
+  if (/mixpanel/i.test(html)) {
+    tech.push('mixpanel');
+  }
+  if (/plausible/i.test(html)) {
+    tech.push('plausible');
+  }
+  if (/posthog/i.test(html)) {
+    tech.push('posthog');
+  }
 
   // Marketing
-  if (/hubspot/i.test(html)) { tech.push('hubspot'); }
-  if (/intercom/i.test(html)) { tech.push('intercom'); }
-  if (/drift/i.test(html)) { tech.push('drift'); }
-  if (/crisp/i.test(html)) { tech.push('crisp'); }
-  if (/mailchimp/i.test(html)) { tech.push('mailchimp'); }
+  if (/hubspot/i.test(html)) {
+    tech.push('hubspot');
+  }
+  if (/intercom/i.test(html)) {
+    tech.push('intercom');
+  }
+  if (/drift/i.test(html)) {
+    tech.push('drift');
+  }
+  if (/crisp/i.test(html)) {
+    tech.push('crisp');
+  }
+  if (/mailchimp/i.test(html)) {
+    tech.push('mailchimp');
+  }
 
   // SEO Tools (critical for delta detection)
-  if (/yoast/i.test(html)) { tech.push('yoast'); }
-  if (/rank.?math/i.test(html)) { tech.push('rank-math'); }
-  if (/aioseo|all.in.one.seo/i.test(html)) { tech.push('all-in-one-seo'); }
-  if (/ahrefs-site-verification/i.test(html)) { tech.push('ahrefs'); }
-  if (/google-site-verification/i.test(html)) { tech.push('google-search-console'); }
+  if (/yoast/i.test(html)) {
+    tech.push('yoast');
+  }
+  if (/rank.?math/i.test(html)) {
+    tech.push('rank-math');
+  }
+  if (/aioseo|all.in.one.seo/i.test(html)) {
+    tech.push('all-in-one-seo');
+  }
+  if (/ahrefs-site-verification/i.test(html)) {
+    tech.push('ahrefs');
+  }
+  if (/google-site-verification/i.test(html)) {
+    tech.push('google-search-console');
+  }
 
   // CDN/Hosting
-  if (headers?.server?.includes('cloudflare')) { tech.push('cloudflare'); }
-  if (headers?.server?.includes('vercel')) { tech.push('vercel'); }
-  if (headers?.server?.includes('netlify')) { tech.push('netlify'); }
-  if (headers?.['x-powered-by']?.includes('Express')) { tech.push('express'); }
+  if (headers?.server?.includes('cloudflare')) {
+    tech.push('cloudflare');
+  }
+  if (headers?.server?.includes('vercel')) {
+    tech.push('vercel');
+  }
+  if (headers?.server?.includes('netlify')) {
+    tech.push('netlify');
+  }
+  if (headers?.['x-powered-by']?.includes('Express')) {
+    tech.push('express');
+  }
 
   return tech.length > 0 ? tech : null;
 }
@@ -664,15 +839,19 @@ export function _detectTechStackDelta(prospect, currentStack) {
     return result;
   }
 
-  const current = new Set((currentStack || []).map(t => t.toLowerCase()));
-  const previous = new Set(previousStack.map(t => t.toLowerCase()));
+  const current = new Set((currentStack || []).map((t) => t.toLowerCase()));
+  const previous = new Set(previousStack.map((t) => t.toLowerCase()));
 
   // Find removals and additions
   for (const tool of previous) {
-    if (!current.has(tool)) { result.removed.push(tool); }
+    if (!current.has(tool)) {
+      result.removed.push(tool);
+    }
   }
   for (const tool of current) {
-    if (!previous.has(tool)) { result.added.push(tool); }
+    if (!previous.has(tool)) {
+      result.added.push(tool);
+    }
   }
 
   // No changes → no delta signal
@@ -681,7 +860,7 @@ export function _detectTechStackDelta(prospect, currentStack) {
   }
 
   // ── SEO tool removal → hot signal (evaluating alternatives) ────────
-  const removedSeoTools = result.removed.filter(t => SEO_TOOLS.includes(t));
+  const removedSeoTools = result.removed.filter((t) => SEO_TOOLS.includes(t));
   if (removedSeoTools.length > 0) {
     result.angles.push({
       type: 'seo_tool_removed',
@@ -692,34 +871,52 @@ export function _detectTechStackDelta(prospect, currentStack) {
   }
 
   // ── CMS migration → configuration likely broken ────────────────────
-  const CMS_LIST = ['wordpress', 'shopify', 'squarespace', 'wix', 'webflow', 'ghost', 'drupal', 'joomla'];
-  const removedCms = result.removed.filter(t => CMS_LIST.includes(t));
-  const addedCms = result.added.filter(t => CMS_LIST.includes(t));
+  const CMS_LIST = [
+    'wordpress',
+    'shopify',
+    'squarespace',
+    'wix',
+    'webflow',
+    'ghost',
+    'drupal',
+    'joomla',
+  ];
+  const removedCms = result.removed.filter((t) => CMS_LIST.includes(t));
+  const addedCms = result.added.filter((t) => CMS_LIST.includes(t));
   // Also detect CMS → framework migration (e.g., WordPress → Next.js)
   const FRAMEWORK_LIST = ['next.js', 'nuxt', 'gatsby', 'svelte'];
-  const addedFramework = result.added.filter(t => FRAMEWORK_LIST.includes(t));
+  const addedFramework = result.added.filter((t) => FRAMEWORK_LIST.includes(t));
 
   if (removedCms.length > 0 && (addedCms.length > 0 || addedFramework.length > 0)) {
     const from = removedCms[0];
-    const to = (addedCms[0] || addedFramework[0]);
+    const to = addedCms[0] || addedFramework[0];
     result.angles.push({
       type: 'cms_migration',
       hook: `Looks like you migrated from ${from} to ${to} — SEO configs often break during platform moves`,
-      detail: 'CMS migrations frequently cause redirect gaps, schema loss, and metadata resets. A quick audit can catch these before they impact rankings.',
+      detail:
+        'CMS migrations frequently cause redirect gaps, schema loss, and metadata resets. A quick audit can catch these before they impact rankings.',
     });
     result.scoringBoost += 8;
   }
 
   // ── Analytics added without Search Console → visibility gap ────────
-  const ANALYTICS_TOOLS = ['google-analytics', 'segment', 'mixpanel', 'posthog', 'plausible', 'hotjar'];
-  const addedAnalytics = result.added.filter(t => ANALYTICS_TOOLS.includes(t));
+  const ANALYTICS_TOOLS = [
+    'google-analytics',
+    'segment',
+    'mixpanel',
+    'posthog',
+    'plausible',
+    'hotjar',
+  ];
+  const addedAnalytics = result.added.filter((t) => ANALYTICS_TOOLS.includes(t));
   const hasSearchConsole = current.has('google-search-console');
 
   if (addedAnalytics.length > 0 && !hasSearchConsole) {
     result.angles.push({
       type: 'analytics_gap',
       hook: `You added ${addedAnalytics[0]} recently but don't have Google Search Console — you're missing organic search data`,
-      detail: 'Analytics tools show traffic after it arrives, but Search Console shows how people find you. Without it, you can\'t track keyword rankings or fix indexing issues.',
+      detail:
+        "Analytics tools show traffic after it arrives, but Search Console shows how people find you. Without it, you can't track keyword rankings or fix indexing issues.",
     });
     result.scoringBoost += 5;
   }
@@ -757,7 +954,9 @@ function _buildDescription(audit, topics, prospect) {
 // ── D1 Update Helper ────────────────────────────────────────────────────
 
 async function _updateProspectEnrichment(env, id, data) {
-  if (!env?.DB) { return; }
+  if (!env?.DB) {
+    return;
+  }
 
   const fields = [];
   const values = [];
@@ -769,21 +968,25 @@ async function _updateProspectEnrichment(env, id, data) {
     }
   }
 
-  fields.push('updated_at = datetime(\'now\')');
+  fields.push("updated_at = datetime('now')");
 
-  if (fields.length === 0) { return; }
+  if (fields.length === 0) {
+    return;
+  }
 
   values.push(id);
-  await env.DB.prepare(
-    `UPDATE lead_sources SET ${fields.join(', ')} WHERE id = ?`
-  ).bind(...values).run();
+  await env.DB.prepare(`UPDATE lead_sources SET ${fields.join(', ')} WHERE id = ?`)
+    .bind(...values)
+    .run();
 }
 
 // ── Grade Helper ────────────────────────────────────────────────────────
 
 function _scoreToGrade(score) {
   for (const t of GRADE_THRESHOLDS) {
-    if (score >= t.min) { return t.grade; }
+    if (score >= t.min) {
+      return t.grade;
+    }
   }
   return 'F';
 }
@@ -808,7 +1011,9 @@ function _scoreToGrade(score) {
  * @returns {Promise<{decayed: number, rejected: number, shielded: number}>}
  */
 export async function applyScoreDecay(env) {
-  if (!env?.DB) { return { decayed: 0, rejected: 0, shielded: 0 }; }
+  if (!env?.DB) {
+    return { decayed: 0, rejected: 0, shielded: 0 };
+  }
 
   const graceDays = SCORE_DECAY.GRACE_PERIOD_DAYS;
   const hotDays = SCORE_DECAY.HOT_PERIOD_DAYS;
@@ -825,14 +1030,18 @@ export async function applyScoreDecay(env) {
   // ISO cutoff for SQL bind — enriched_at is stored as ISO in the DB
   const graceCutoff = new Date(now - graceDays * 86400000).toISOString();
 
-  const staleProspects = await env.DB.prepare(`
+  const staleProspects = await env.DB.prepare(
+    `
     SELECT id, score, status, enriched_at, last_engaged_at FROM lead_sources
     WHERE enriched_at IS NOT NULL
       AND enriched_at < ?
       AND status IN (?, ?)
     ORDER BY score ASC
     LIMIT 200
-  `).bind(graceCutoff, PROSPECT_STATUS.ENRICHED, PROSPECT_STATUS.QUALIFIED).all();
+  `
+  )
+    .bind(graceCutoff, PROSPECT_STATUS.ENRICHED, PROSPECT_STATUS.QUALIFIED)
+    .all();
 
   const rows = staleProspects?.results || [];
   let decayed = 0;
@@ -853,19 +1062,21 @@ export async function applyScoreDecay(env) {
     const newScore = Math.max(0, (row.score || 0) - points);
 
     if (newScore < floor) {
-      await env.DB.prepare(
-        'UPDATE lead_sources SET score = ?, status = ? WHERE id = ?'
-      ).bind(newScore, PROSPECT_STATUS.REJECTED, row.id).run();
+      await env.DB.prepare('UPDATE lead_sources SET score = ?, status = ? WHERE id = ?')
+        .bind(newScore, PROSPECT_STATUS.REJECTED, row.id)
+        .run();
       rejected++;
     } else {
-      await env.DB.prepare(
-        'UPDATE lead_sources SET score = ? WHERE id = ?'
-      ).bind(newScore, row.id).run();
+      await env.DB.prepare('UPDATE lead_sources SET score = ? WHERE id = ?')
+        .bind(newScore, row.id)
+        .run();
       decayed++;
     }
   }
 
-  console.log(`[ScoreDecay] Decayed ${decayed}, rejected ${rejected}, shielded ${shielded} (engagement-protected)`);
+  console.log(
+    `[ScoreDecay] Decayed ${decayed}, rejected ${rejected}, shielded ${shielded} (engagement-protected)`
+  );
   return { decayed, rejected, shielded };
 }
 

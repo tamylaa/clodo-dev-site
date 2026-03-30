@@ -23,10 +23,7 @@ export function validateQueryParams(schema) {
     } catch (err) {
       if (err instanceof z.ZodError) {
         const errors = err.errors.map((e) => `${e.path.join('.')}: ${e.message}`);
-        return c.json(
-          { error: 'Invalid query parameters', details: errors },
-          { status: 400 }
-        );
+        return c.json({ error: 'Invalid query parameters', details: errors }, { status: 400 });
       }
       throw err;
     }
@@ -48,10 +45,7 @@ export function validateBody(schema) {
     } catch (err) {
       if (err instanceof z.ZodError) {
         const errors = err.errors.map((e) => `${e.path.join('.')}: ${e.message}`);
-        return c.json(
-          { error: 'Invalid request body', details: errors },
-          { status: 400 }
-        );
+        return c.json({ error: 'Invalid request body', details: errors }, { status: 400 });
       }
       if (err instanceof SyntaxError) {
         return c.json({ error: 'Invalid JSON' }, { status: 400 });
@@ -80,9 +74,7 @@ export function validateKVRead(value, schema, key = 'unknown') {
     if (err instanceof z.ZodError) {
       const errors = err.errors.map((e) => `${e.path.join('.')}: ${e.message}`);
       console.warn(`[Validation] KV data shape mismatch for key "${key}":`, errors.join('; '));
-      throw new Error(
-        `KV data corruption for key "${key}": ${errors.join('; ')}`
-      );
+      throw new Error(`KV data corruption for key "${key}": ${errors.join('; ')}`);
     }
     throw err;
   }
@@ -98,7 +90,9 @@ export function validateKVRead(value, schema, key = 'unknown') {
  */
 export function safeParseJSON(jsonStr, schema, context = 'unknown') {
   try {
-    if (!jsonStr) {return null;}
+    if (!jsonStr) {
+      return null;
+    }
     const parsed = JSON.parse(jsonStr);
     return schema.parse(parsed);
   } catch (err) {
@@ -118,7 +112,9 @@ export function safeParseJSON(jsonStr, schema, context = 'unknown') {
 export async function getKVValidated(namespace, key, schema) {
   try {
     const value = await namespace.get(key, 'json');
-    if (!value) {return null;}
+    if (!value) {
+      return null;
+    }
     return schema.parse(value);
   } catch (err) {
     if (err instanceof z.ZodError) {
@@ -153,9 +149,7 @@ export async function putKVValidated(namespace, key, value, schema, options = {}
   } catch (err) {
     if (err instanceof z.ZodError) {
       const errors = err.errors.map((e) => `${e.path.join('.')}: ${e.message}`);
-      throw new Error(
-        `Cannot write invalid data to KV key "${key}": ${errors.join('; ')}`
-      );
+      throw new Error(`Cannot write invalid data to KV key "${key}": ${errors.join('; ')}`);
     }
     throw err;
   }

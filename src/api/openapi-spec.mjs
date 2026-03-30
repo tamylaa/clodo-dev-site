@@ -22,7 +22,8 @@ export const OPENAPI_SPEC = {
   info: {
     title: `${PLATFORM_DEFAULTS.productName} API`,
     version: '1.0.0',
-    description: 'SEO visibility analytics platform API. Provides search performance data, AI-powered insights, billing management, and webhook integrations. Designed for both human dashboard users and autonomous AI agents.',
+    description:
+      'SEO visibility analytics platform API. Provides search performance data, AI-powered insights, billing management, and webhook integrations. Designed for both human dashboard users and autonomous AI agents.',
     contact: {
       name: 'API Support',
       url: `${PLATFORM_DEFAULTS.docsUrl}/api`,
@@ -161,9 +162,13 @@ export const OPENAPI_SPEC = {
       // ── Analytics ─────────────────────────────────────────────────
       CockpitData: {
         type: 'object',
-        description: 'Aggregated cockpit data including KPIs, insights, health score, and recommendations',
+        description:
+          'Aggregated cockpit data including KPIs, insights, health score, and recommendations',
         properties: {
-          health: { type: 'object', properties: { score: { type: 'number' }, grade: { type: 'string' } } },
+          health: {
+            type: 'object',
+            properties: { score: { type: 'number' }, grade: { type: 'string' } },
+          },
           kpis: {
             type: 'object',
             properties: {
@@ -184,7 +189,10 @@ export const OPENAPI_SPEC = {
       AIRequest: {
         type: 'object',
         properties: {
-          action: { type: 'string', enum: ['chat', 'query', 'rewrite', 'forecast', 'analysis', 'score'] },
+          action: {
+            type: 'string',
+            enum: ['chat', 'query', 'rewrite', 'forecast', 'analysis', 'score'],
+          },
           prompt: { type: 'string', description: 'User prompt or content to process' },
           context: { type: 'object', description: 'Additional context for the AI request' },
         },
@@ -227,7 +235,10 @@ export const OPENAPI_SPEC = {
           },
           keyId: { type: 'string' },
           expiresAt: { type: 'string', format: 'date-time' },
-          rotatedFrom: { type: 'string', description: 'Previous key id that was revoked during rotation.' },
+          rotatedFrom: {
+            type: 'string',
+            description: 'Previous key id that was revoked during rotation.',
+          },
         },
         required: ['key', 'keyId', 'expiresAt', 'rotatedFrom'],
       },
@@ -284,8 +295,15 @@ export const OPENAPI_SPEC = {
         type: 'object',
         description: 'Validated update payload for user settings.',
         properties: {
-          userEmail: { type: 'string', format: 'email', description: 'Required for admin/service callers' },
-          siteId: { type: 'string', description: 'Optional site override for admin/service callers' },
+          userEmail: {
+            type: 'string',
+            format: 'email',
+            description: 'Required for admin/service callers',
+          },
+          siteId: {
+            type: 'string',
+            description: 'Optional site override for admin/service callers',
+          },
           timezone: { type: 'string' },
           reportHour: { type: 'integer', minimum: 0, maximum: 23 },
           emailPrefs: {
@@ -309,9 +327,17 @@ export const OPENAPI_SPEC = {
       EnterpriseInquiryRequest: {
         type: 'object',
         properties: {
-          userEmail: { type: 'string', format: 'email', description: 'Required for admin/service callers' },
+          userEmail: {
+            type: 'string',
+            format: 'email',
+            description: 'Required for admin/service callers',
+          },
           name: { type: 'string' },
-          email: { type: 'string', format: 'email', description: 'Optional; defaults to authenticated user email when omitted.' },
+          email: {
+            type: 'string',
+            format: 'email',
+            description: 'Optional; defaults to authenticated user email when omitted.',
+          },
           phone: { type: 'string' },
           company: { type: 'string' },
           countryCode: { type: 'string' },
@@ -346,8 +372,15 @@ export const OPENAPI_SPEC = {
       ShareCreateRequest: {
         type: 'object',
         properties: {
-          userEmail: { type: 'string', format: 'email', description: 'Required for admin/service callers' },
-          siteId: { type: 'string', description: 'Optional site override for admin/service callers' },
+          userEmail: {
+            type: 'string',
+            format: 'email',
+            description: 'Required for admin/service callers',
+          },
+          siteId: {
+            type: 'string',
+            description: 'Optional site override for admin/service callers',
+          },
           siteDomain: { type: 'string' },
           scopes: { type: 'array', items: { type: 'string' } },
           role: { type: 'string', enum: ['viewer', 'collaborator', 'contributor'] },
@@ -361,7 +394,11 @@ export const OPENAPI_SPEC = {
       SharePauseRequest: {
         type: 'object',
         properties: {
-          userEmail: { type: 'string', format: 'email', description: 'Required for admin/service callers' },
+          userEmail: {
+            type: 'string',
+            format: 'email',
+            description: 'Required for admin/service callers',
+          },
           paused: { type: 'boolean' },
         },
         required: ['paused'],
@@ -452,7 +489,10 @@ export const OPENAPI_SPEC = {
         type: 'object',
         properties: {
           shopId: { type: 'string' },
-          state: { type: 'string', enum: ['active', 'uninstalled', 'pending_purge', 'purged', 'reinstalled'] },
+          state: {
+            type: 'string',
+            enum: ['active', 'uninstalled', 'pending_purge', 'purged', 'reinstalled'],
+          },
           uninstalledAt: { type: 'integer', nullable: true, description: 'Epoch seconds' },
           purgeScheduledAt: { type: 'integer', nullable: true, description: 'Epoch seconds' },
           purgedAt: { type: 'integer', nullable: true, description: 'Epoch seconds' },
@@ -475,7 +515,12 @@ export const OPENAPI_SPEC = {
         description: 'Returns service health status and component checks',
         operationId: 'getHealth',
         responses: {
-          200: { description: 'Service healthy', content: { 'application/json': { schema: { $ref: '#/components/schemas/HealthCheck' } } } },
+          200: {
+            description: 'Service healthy',
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/HealthCheck' } },
+            },
+          },
         },
       },
     },
@@ -487,7 +532,10 @@ export const OPENAPI_SPEC = {
         description: 'Returns this OpenAPI 3.1 spec document',
         operationId: 'getOpenAPISpec',
         responses: {
-          200: { description: 'OpenAPI spec', content: { 'application/json': { schema: { type: 'object' } } } },
+          200: {
+            description: 'OpenAPI spec',
+            content: { 'application/json': { schema: { type: 'object' } } },
+          },
         },
       },
     },
@@ -502,8 +550,16 @@ export const OPENAPI_SPEC = {
         deprecated: true,
         security: [{ sessionCookie: [] }, { bearerToken: [] }],
         responses: {
-          200: { description: 'Billing status', content: { 'application/json': { schema: { $ref: '#/components/schemas/BillingStatus' } } } },
-          401: { description: 'Not authenticated', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+          200: {
+            description: 'Billing status',
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/BillingStatus' } },
+            },
+          },
+          401: {
+            description: 'Not authenticated',
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } },
+          },
         },
       },
     },
@@ -516,7 +572,10 @@ export const OPENAPI_SPEC = {
         operationId: 'getTierInfo',
         deprecated: true,
         responses: {
-          200: { description: 'Tier and pricing info', content: { 'application/json': { schema: { $ref: '#/components/schemas/TierInfo' } } } },
+          200: {
+            description: 'Tier and pricing info',
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/TierInfo' } } },
+          },
         },
       },
     },
@@ -592,7 +651,12 @@ export const OPENAPI_SPEC = {
         deprecated: true,
         security: [{ sessionCookie: [] }, { bearerToken: [] }],
         responses: {
-          200: { description: 'Cockpit data', content: { 'application/json': { schema: { $ref: '#/components/schemas/CockpitData' } } } },
+          200: {
+            description: 'Cockpit data',
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/CockpitData' } },
+            },
+          },
           401: { description: 'Not authenticated' },
         },
       },
@@ -603,13 +667,29 @@ export const OPENAPI_SPEC = {
       get: {
         tags: ['Analytics'],
         summary: 'Get consolidated analytics data',
-        description: 'Returns the latest consolidated analytics snapshot wrapped in the standard envelope { ok, data, error, meta }. Supports date range filtering.',
+        description:
+          'Returns the latest consolidated analytics snapshot wrapped in the standard envelope { ok, data, error, meta }. Supports date range filtering.',
         operationId: 'v1GetConsolidatedAnalytics',
         security: [{ bearerToken: [] }, { sessionCookie: [] }],
         parameters: [
-          { name: 'from', in: 'query', schema: { type: 'string' }, description: 'Start date (YYYY-MM-DD or relative like -30d)' },
-          { name: 'to', in: 'query', schema: { type: 'string' }, description: 'End date (YYYY-MM-DD or "now")' },
-          { name: 'period', in: 'query', schema: { type: 'string', enum: ['7d', '30d', '90d', '180d', '365d'] }, description: 'Preset period (overrides from/to)' },
+          {
+            name: 'from',
+            in: 'query',
+            schema: { type: 'string' },
+            description: 'Start date (YYYY-MM-DD or relative like -30d)',
+          },
+          {
+            name: 'to',
+            in: 'query',
+            schema: { type: 'string' },
+            description: 'End date (YYYY-MM-DD or "now")',
+          },
+          {
+            name: 'period',
+            in: 'query',
+            schema: { type: 'string', enum: ['7d', '30d', '90d', '180d', '365d'] },
+            description: 'Preset period (overrides from/to)',
+          },
         ],
         responses: {
           200: { description: 'Consolidated analytics data in envelope' },
@@ -622,13 +702,29 @@ export const OPENAPI_SPEC = {
       get: {
         tags: ['Analytics'],
         summary: 'Get SEO recommendations',
-        description: 'Returns current AI-generated and rule-based SEO recommendations wrapped in envelope. Supports pagination.',
+        description:
+          'Returns current AI-generated and rule-based SEO recommendations wrapped in envelope. Supports pagination.',
         operationId: 'v1GetRecommendations',
         security: [{ bearerToken: [] }, { sessionCookie: [] }],
         parameters: [
-          { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1 }, description: 'Page number (default: 1)' },
-          { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 200 }, description: 'Items per page (default: 50, max: 200)' },
-          { name: 'period', in: 'query', schema: { type: 'string', enum: ['7d', '30d', '90d', '180d', '365d'] }, description: 'Data period for recommendation calculation' },
+          {
+            name: 'page',
+            in: 'query',
+            schema: { type: 'integer', minimum: 1 },
+            description: 'Page number (default: 1)',
+          },
+          {
+            name: 'limit',
+            in: 'query',
+            schema: { type: 'integer', minimum: 1, maximum: 200 },
+            description: 'Items per page (default: 50, max: 200)',
+          },
+          {
+            name: 'period',
+            in: 'query',
+            schema: { type: 'string', enum: ['7d', '30d', '90d', '180d', '365d'] },
+            description: 'Data period for recommendation calculation',
+          },
         ],
         responses: {
           200: { description: 'Recommendations list in envelope' },
@@ -640,13 +736,29 @@ export const OPENAPI_SPEC = {
       get: {
         tags: ['Analytics'],
         summary: 'Get performance metrics',
-        description: 'Returns key performance metrics and trends wrapped in envelope. Supports date range filtering.',
+        description:
+          'Returns key performance metrics and trends wrapped in envelope. Supports date range filtering.',
         operationId: 'v1GetMetrics',
         security: [{ bearerToken: [] }, { sessionCookie: [] }],
         parameters: [
-          { name: 'from', in: 'query', schema: { type: 'string' }, description: 'Start date (YYYY-MM-DD or relative like -30d)' },
-          { name: 'to', in: 'query', schema: { type: 'string' }, description: 'End date (YYYY-MM-DD or "now")' },
-          { name: 'period', in: 'query', schema: { type: 'string', enum: ['7d', '30d', '90d', '180d', '365d'] }, description: 'Preset period' },
+          {
+            name: 'from',
+            in: 'query',
+            schema: { type: 'string' },
+            description: 'Start date (YYYY-MM-DD or relative like -30d)',
+          },
+          {
+            name: 'to',
+            in: 'query',
+            schema: { type: 'string' },
+            description: 'End date (YYYY-MM-DD or "now")',
+          },
+          {
+            name: 'period',
+            in: 'query',
+            schema: { type: 'string', enum: ['7d', '30d', '90d', '180d', '365d'] },
+            description: 'Preset period',
+          },
         ],
         responses: {
           200: { description: 'Performance metrics in envelope' },
@@ -658,15 +770,41 @@ export const OPENAPI_SPEC = {
       get: {
         tags: ['Analytics'],
         summary: 'Get SEO insights',
-        description: 'Returns data-driven SEO insights and opportunities wrapped in envelope. Supports pagination and date filtering.',
+        description:
+          'Returns data-driven SEO insights and opportunities wrapped in envelope. Supports pagination and date filtering.',
         operationId: 'v1GetInsights',
         security: [{ bearerToken: [] }, { sessionCookie: [] }],
         parameters: [
-          { name: 'from', in: 'query', schema: { type: 'string' }, description: 'Start date (YYYY-MM-DD or relative like -30d)' },
-          { name: 'to', in: 'query', schema: { type: 'string' }, description: 'End date (YYYY-MM-DD or "now")' },
-          { name: 'period', in: 'query', schema: { type: 'string', enum: ['7d', '30d', '90d', '180d', '365d'] }, description: 'Preset period' },
-          { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1 }, description: 'Page number (default: 1)' },
-          { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 200 }, description: 'Items per page (default: 50, max: 200)' },
+          {
+            name: 'from',
+            in: 'query',
+            schema: { type: 'string' },
+            description: 'Start date (YYYY-MM-DD or relative like -30d)',
+          },
+          {
+            name: 'to',
+            in: 'query',
+            schema: { type: 'string' },
+            description: 'End date (YYYY-MM-DD or "now")',
+          },
+          {
+            name: 'period',
+            in: 'query',
+            schema: { type: 'string', enum: ['7d', '30d', '90d', '180d', '365d'] },
+            description: 'Preset period',
+          },
+          {
+            name: 'page',
+            in: 'query',
+            schema: { type: 'integer', minimum: 1 },
+            description: 'Page number (default: 1)',
+          },
+          {
+            name: 'limit',
+            in: 'query',
+            schema: { type: 'integer', minimum: 1, maximum: 200 },
+            description: 'Items per page (default: 50, max: 200)',
+          },
         ],
         responses: {
           200: { description: 'Insights list in envelope' },
@@ -679,11 +817,17 @@ export const OPENAPI_SPEC = {
       get: {
         tags: ['Cockpit'],
         summary: 'Get full cockpit data (v1)',
-        description: 'Returns full cockpit data including KPIs, health score, and recommendations in envelope format',
+        description:
+          'Returns full cockpit data including KPIs, health score, and recommendations in envelope format',
         operationId: 'v1GetCockpitData',
         security: [{ bearerToken: [] }, { sessionCookie: [] }],
         responses: {
-          200: { description: 'Cockpit data in envelope', content: { 'application/json': { schema: { $ref: '#/components/schemas/CockpitData' } } } },
+          200: {
+            description: 'Cockpit data in envelope',
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/CockpitData' } },
+            },
+          },
           401: { description: 'Not authenticated' },
         },
       },
@@ -698,7 +842,12 @@ export const OPENAPI_SPEC = {
         operationId: 'v1GetBillingStatus',
         security: [{ bearerToken: [] }, { sessionCookie: [] }],
         responses: {
-          200: { description: 'Billing status in envelope', content: { 'application/json': { schema: { $ref: '#/components/schemas/BillingStatus' } } } },
+          200: {
+            description: 'Billing status in envelope',
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/BillingStatus' } },
+            },
+          },
           401: { description: 'Not authenticated' },
         },
       },
@@ -711,7 +860,10 @@ export const OPENAPI_SPEC = {
         description: 'Returns all tiers and pricing in envelope format. No auth required.',
         operationId: 'v1GetTierInfo',
         responses: {
-          200: { description: 'Tier info in envelope', content: { 'application/json': { schema: { $ref: '#/components/schemas/TierInfo' } } } },
+          200: {
+            description: 'Tier info in envelope',
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/TierInfo' } } },
+          },
         },
       },
     },
@@ -750,11 +902,17 @@ export const OPENAPI_SPEC = {
       get: {
         tags: ['Lifecycle'],
         summary: 'Get shop lifecycle state',
-        description: 'Returns lifecycle state and timestamps for uninstall/reinstall/purge workflows. Endpoint disabled unless FF_UNINSTALL_POLICY_ENFORCE is enabled.',
+        description:
+          'Returns lifecycle state and timestamps for uninstall/reinstall/purge workflows. Endpoint disabled unless FF_UNINSTALL_POLICY_ENFORCE is enabled.',
         operationId: 'v1GetShopLifecycle',
         security: [{ bearerToken: [] }],
         parameters: [
-          { name: 'shopId', in: 'query', schema: { type: 'string' }, description: 'Optional shop/site override for admin/service calls' },
+          {
+            name: 'shopId',
+            in: 'query',
+            schema: { type: 'string' },
+            description: 'Optional shop/site override for admin/service calls',
+          },
         ],
         responses: {
           200: {
@@ -776,12 +934,23 @@ export const OPENAPI_SPEC = {
       get: {
         tags: ['Settings'],
         summary: 'Get user settings',
-        description: 'Returns persisted user settings, email preferences, and schedule metadata. Requires FF_V1_PARITY_ENDPOINTS=ON.',
+        description:
+          'Returns persisted user settings, email preferences, and schedule metadata. Requires FF_V1_PARITY_ENDPOINTS=ON.',
         operationId: 'v1GetUserSettings',
         security: [{ bearerToken: [] }],
         parameters: [
-          { name: 'userEmail', in: 'query', schema: { type: 'string', format: 'email' }, description: 'Required for admin/service callers' },
-          { name: 'siteId', in: 'query', schema: { type: 'string' }, description: 'Optional site override for admin/service callers' },
+          {
+            name: 'userEmail',
+            in: 'query',
+            schema: { type: 'string', format: 'email' },
+            description: 'Required for admin/service callers',
+          },
+          {
+            name: 'siteId',
+            in: 'query',
+            schema: { type: 'string' },
+            description: 'Optional site override for admin/service callers',
+          },
         ],
         responses: {
           200: {
@@ -801,7 +970,8 @@ export const OPENAPI_SPEC = {
       put: {
         tags: ['Settings'],
         summary: 'Update user settings',
-        description: 'Persists validated user settings and updates schedule/email preference keys where present. Requires FF_V1_PARITY_ENDPOINTS=ON.',
+        description:
+          'Persists validated user settings and updates schedule/email preference keys where present. Requires FF_V1_PARITY_ENDPOINTS=ON.',
         operationId: 'v1UpdateUserSettings',
         security: [{ bearerToken: [] }],
         requestBody: {
@@ -851,11 +1021,17 @@ export const OPENAPI_SPEC = {
       get: {
         tags: ['Shares'],
         summary: 'List shares',
-        description: 'Lists share links for the authenticated user and tier limits. Requires FF_V1_PARITY_ENDPOINTS=ON.',
+        description:
+          'Lists share links for the authenticated user and tier limits. Requires FF_V1_PARITY_ENDPOINTS=ON.',
         operationId: 'v1ListShares',
         security: [{ bearerToken: [] }],
         parameters: [
-          { name: 'userEmail', in: 'query', schema: { type: 'string', format: 'email' }, description: 'Required for admin/service callers' },
+          {
+            name: 'userEmail',
+            in: 'query',
+            schema: { type: 'string', format: 'email' },
+            description: 'Required for admin/service callers',
+          },
         ],
         responses: {
           200: {
@@ -875,7 +1051,8 @@ export const OPENAPI_SPEC = {
       post: {
         tags: ['Shares'],
         summary: 'Create share',
-        description: 'Creates a share link. Requires Starter plan or higher and FF_V1_PARITY_ENDPOINTS=ON.',
+        description:
+          'Creates a share link. Requires Starter plan or higher and FF_V1_PARITY_ENDPOINTS=ON.',
         operationId: 'v1CreateShare',
         security: [{ bearerToken: [] }],
         requestBody: {
@@ -901,12 +1078,18 @@ export const OPENAPI_SPEC = {
       delete: {
         tags: ['Shares'],
         summary: 'Revoke share',
-        description: 'Revokes a share token for the authenticated user. Requires FF_V1_PARITY_ENDPOINTS=ON.',
+        description:
+          'Revokes a share token for the authenticated user. Requires FF_V1_PARITY_ENDPOINTS=ON.',
         operationId: 'v1RevokeShare',
         security: [{ bearerToken: [] }],
         parameters: [
           { name: 'token', in: 'path', required: true, schema: { type: 'string' } },
-          { name: 'userEmail', in: 'query', schema: { type: 'string', format: 'email' }, description: 'Required for admin/service callers' },
+          {
+            name: 'userEmail',
+            in: 'query',
+            schema: { type: 'string', format: 'email' },
+            description: 'Required for admin/service callers',
+          },
         ],
         responses: {
           200: { description: 'Share revoked in envelope' },
@@ -922,12 +1105,11 @@ export const OPENAPI_SPEC = {
       patch: {
         tags: ['Shares'],
         summary: 'Pause/unpause share',
-        description: 'Toggles pause state for an existing share token. Requires FF_V1_PARITY_ENDPOINTS=ON.',
+        description:
+          'Toggles pause state for an existing share token. Requires FF_V1_PARITY_ENDPOINTS=ON.',
         operationId: 'v1ToggleSharePause',
         security: [{ bearerToken: [] }],
-        parameters: [
-          { name: 'token', in: 'path', required: true, schema: { type: 'string' } },
-        ],
+        parameters: [{ name: 'token', in: 'path', required: true, schema: { type: 'string' } }],
         requestBody: {
           required: true,
           content: {
@@ -951,7 +1133,8 @@ export const OPENAPI_SPEC = {
       post: {
         tags: ['Auth'],
         summary: 'Rotate current API key',
-        description: 'Requires a valid current Bearer API key. The new key is returned once in the top-level `key` field and is never retrievable again. If lost, rotate again.',
+        description:
+          'Requires a valid current Bearer API key. The new key is returned once in the top-level `key` field and is never retrievable again. If lost, rotate again.',
         operationId: 'v1RotateApiKey',
         security: [{ bearerToken: [] }],
         requestBody: {
@@ -981,7 +1164,8 @@ export const OPENAPI_SPEC = {
       post: {
         tags: ['Auth'],
         summary: 'Revoke API key by key id',
-        description: 'Requires valid Bearer API key (own keys) or admin Bearer token (any key). Idempotent: revoking an already-revoked key returns success.',
+        description:
+          'Requires valid Bearer API key (own keys) or admin Bearer token (any key). Idempotent: revoking an already-revoked key returns success.',
         operationId: 'v1RevokeApiKey',
         security: [{ bearerToken: [] }, { adminToken: [] }],
         requestBody: {
@@ -1093,16 +1277,24 @@ export const OPENAPI_SPEC = {
       get: {
         tags: ['Policy'],
         summary: 'Get automation policy',
-        description: 'Returns the effective automation policy for the resolved tenant/site. Endpoint disabled unless FF_AUTOMATION_POLICY_GATE is enabled.',
+        description:
+          'Returns the effective automation policy for the resolved tenant/site. Endpoint disabled unless FF_AUTOMATION_POLICY_GATE is enabled.',
         operationId: 'v1GetAutomationPolicy',
         security: [{ bearerToken: [] }, { sessionCookie: [] }],
         parameters: [
-          { name: 'siteId', in: 'query', schema: { type: 'string' }, description: 'Admin/service only: target site override' },
+          {
+            name: 'siteId',
+            in: 'query',
+            schema: { type: 'string' },
+            description: 'Admin/service only: target site override',
+          },
         ],
         responses: {
           200: {
             description: 'Automation policy in envelope',
-            content: { 'application/json': { schema: { $ref: '#/components/schemas/AutomationPolicy' } } },
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/AutomationPolicy' } },
+            },
           },
           403: { description: 'Forbidden for cross-site access' },
           404: { description: 'Endpoint disabled (FF_AUTOMATION_POLICY_GATE=OFF)' },
@@ -1111,7 +1303,8 @@ export const OPENAPI_SPEC = {
       put: {
         tags: ['Policy'],
         summary: 'Update automation policy',
-        description: 'Updates automation policy fields. Endpoint disabled unless FF_AUTOMATION_POLICY_GATE is enabled.',
+        description:
+          'Updates automation policy fields. Endpoint disabled unless FF_AUTOMATION_POLICY_GATE is enabled.',
         operationId: 'v1UpdateAutomationPolicy',
         security: [{ bearerToken: [] }, { sessionCookie: [] }],
         requestBody: {
@@ -1125,7 +1318,9 @@ export const OPENAPI_SPEC = {
         responses: {
           200: {
             description: 'Updated policy in envelope',
-            content: { 'application/json': { schema: { $ref: '#/components/schemas/AutomationPolicy' } } },
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/AutomationPolicy' } },
+            },
           },
           400: { description: 'Invalid payload' },
           403: { description: 'Forbidden for cross-site access' },
@@ -1138,18 +1333,38 @@ export const OPENAPI_SPEC = {
       get: {
         tags: ['Policy'],
         summary: 'List automation policy decisions',
-        description: 'Returns paginated policy decisions for the resolved site. Endpoint disabled unless FF_AUTOMATION_POLICY_GATE is enabled.',
+        description:
+          'Returns paginated policy decisions for the resolved site. Endpoint disabled unless FF_AUTOMATION_POLICY_GATE is enabled.',
         operationId: 'v1ListAutomationPolicyDecisions',
         security: [{ bearerToken: [] }, { sessionCookie: [] }],
         parameters: [
-          { name: 'siteId', in: 'query', schema: { type: 'string' }, description: 'Admin/service only: target site override' },
-          { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1 }, description: 'Page number' },
-          { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 200 }, description: 'Page size (max 200)' },
+          {
+            name: 'siteId',
+            in: 'query',
+            schema: { type: 'string' },
+            description: 'Admin/service only: target site override',
+          },
+          {
+            name: 'page',
+            in: 'query',
+            schema: { type: 'integer', minimum: 1 },
+            description: 'Page number',
+          },
+          {
+            name: 'limit',
+            in: 'query',
+            schema: { type: 'integer', minimum: 1, maximum: 200 },
+            description: 'Page size (max 200)',
+          },
         ],
         responses: {
           200: {
             description: 'Decision list in envelope',
-            content: { 'application/json': { schema: { type: 'array', items: { $ref: '#/components/schemas/PolicyDecision' } } } },
+            content: {
+              'application/json': {
+                schema: { type: 'array', items: { $ref: '#/components/schemas/PolicyDecision' } },
+              },
+            },
           },
           403: { description: 'Forbidden for cross-site access' },
           404: { description: 'Endpoint disabled (FF_AUTOMATION_POLICY_GATE=OFF)' },
@@ -1161,7 +1376,8 @@ export const OPENAPI_SPEC = {
       post: {
         tags: ['Policy'],
         summary: 'Pause automation policy execution',
-        description: 'Sets a manual pause window until a specific epoch timestamp. Endpoint disabled unless FF_AUTOMATION_POLICY_GATE is enabled.',
+        description:
+          'Sets a manual pause window until a specific epoch timestamp. Endpoint disabled unless FF_AUTOMATION_POLICY_GATE is enabled.',
         operationId: 'v1PauseAutomationPolicy',
         security: [{ bearerToken: [] }, { sessionCookie: [] }],
         requestBody: {
@@ -1175,7 +1391,9 @@ export const OPENAPI_SPEC = {
         responses: {
           200: {
             description: 'Updated policy in envelope',
-            content: { 'application/json': { schema: { $ref: '#/components/schemas/AutomationPolicy' } } },
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/AutomationPolicy' } },
+            },
           },
           400: { description: 'Invalid payload' },
           403: { description: 'Forbidden for cross-site access' },
@@ -1188,7 +1406,8 @@ export const OPENAPI_SPEC = {
       post: {
         tags: ['Policy'],
         summary: 'Clear automation policy pause',
-        description: 'Removes manual pause controls immediately. Endpoint disabled unless FF_AUTOMATION_POLICY_GATE is enabled.',
+        description:
+          'Removes manual pause controls immediately. Endpoint disabled unless FF_AUTOMATION_POLICY_GATE is enabled.',
         operationId: 'v1UnpauseAutomationPolicy',
         security: [{ bearerToken: [] }, { sessionCookie: [] }],
         requestBody: {
@@ -1202,7 +1421,9 @@ export const OPENAPI_SPEC = {
         responses: {
           200: {
             description: 'Updated policy in envelope',
-            content: { 'application/json': { schema: { $ref: '#/components/schemas/AutomationPolicy' } } },
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/AutomationPolicy' } },
+            },
           },
           403: { description: 'Forbidden for cross-site access' },
           404: { description: 'Endpoint disabled (FF_AUTOMATION_POLICY_GATE=OFF)' },
@@ -1326,7 +1547,12 @@ export const OPENAPI_SPEC = {
           },
         },
         responses: {
-          200: { description: 'AI response', content: { 'application/json': { schema: { $ref: '#/components/schemas/AIResponse' } } } },
+          200: {
+            description: 'AI response',
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/AIResponse' } },
+            },
+          },
           402: { description: 'Insufficient credits' },
           429: { description: 'Rate limited' },
         },
@@ -1421,7 +1647,10 @@ export const OPENAPI_SPEC = {
         description: 'Receives Stripe payment events. Verified by signature.',
         operationId: 'stripeWebhook',
         security: [{ webhookSignature: [] }],
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object' } } } },
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { type: 'object' } } },
+        },
         responses: {
           200: { description: 'Webhook processed' },
           400: { description: 'Invalid signature' },
@@ -1436,7 +1665,10 @@ export const OPENAPI_SPEC = {
         description: 'Receives Razorpay payment events. Verified by HMAC signature.',
         operationId: 'razorpayWebhook',
         security: [{ webhookSignature: [] }],
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object' } } } },
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { type: 'object' } } },
+        },
         responses: {
           200: { description: 'Webhook processed' },
           400: { description: 'Invalid signature' },

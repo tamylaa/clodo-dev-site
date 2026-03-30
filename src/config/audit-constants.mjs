@@ -25,7 +25,7 @@ export const GRADE_THRESHOLDS = Object.freeze([
   { min: 80, grade: 'B', label: 'Good' },
   { min: 70, grade: 'C', label: 'Needs work' },
   { min: 50, grade: 'D', label: 'Poor' },
-  { min:  0, grade: 'F', label: 'Critical' },
+  { min: 0, grade: 'F', label: 'Critical' },
 ]);
 
 /** Grade colours used in UI and emails. */
@@ -50,9 +50,9 @@ export const GRADE_COLORS = Object.freeze({
  *                           backlink monitoring, multi-page deep audits.
  */
 export const INFO_TIERS = Object.freeze({
-  PUBLIC:  1,
-  TRIAL:   2,
-  PAID:    3,
+  PUBLIC: 1,
+  TRIAL: 2,
+  PAID: 3,
 });
 
 /**
@@ -61,19 +61,51 @@ export const INFO_TIERS = Object.freeze({
  */
 export const TIER_SECTIONS = Object.freeze({
   // Level 1 — everyone sees these
-  onPageChecks:       { [INFO_TIERS.PUBLIC]: true,      [INFO_TIERS.TRIAL]: true,      [INFO_TIERS.PAID]: true },
-  topicCoverage:      { [INFO_TIERS.PUBLIC]: true,      [INFO_TIERS.TRIAL]: true,      [INFO_TIERS.PAID]: true },
-  serpPreview:         { [INFO_TIERS.PUBLIC]: true,      [INFO_TIERS.TRIAL]: true,      [INFO_TIERS.PAID]: true },
-  visibilityPotential:{ [INFO_TIERS.PUBLIC]: true,      [INFO_TIERS.TRIAL]: true,      [INFO_TIERS.PAID]: true },
+  onPageChecks: { [INFO_TIERS.PUBLIC]: true, [INFO_TIERS.TRIAL]: true, [INFO_TIERS.PAID]: true },
+  topicCoverage: { [INFO_TIERS.PUBLIC]: true, [INFO_TIERS.TRIAL]: true, [INFO_TIERS.PAID]: true },
+  serpPreview: { [INFO_TIERS.PUBLIC]: true, [INFO_TIERS.TRIAL]: true, [INFO_TIERS.PAID]: true },
+  visibilityPotential: {
+    [INFO_TIERS.PUBLIC]: true,
+    [INFO_TIERS.TRIAL]: true,
+    [INFO_TIERS.PAID]: true,
+  },
   // Level 2 — blurred teaser → unlocked with GSC
-  keywordRankings:    { [INFO_TIERS.PUBLIC]: 'blurred',  [INFO_TIERS.TRIAL]: true,      [INFO_TIERS.PAID]: true },
-  trafficTrends:      { [INFO_TIERS.PUBLIC]: 'blurred',  [INFO_TIERS.TRIAL]: true,      [INFO_TIERS.PAID]: true },
-  contentDecay:       { [INFO_TIERS.PUBLIC]: 'blurred',  [INFO_TIERS.TRIAL]: true,      [INFO_TIERS.PAID]: true },
-  aiRecommendations:  { [INFO_TIERS.PUBLIC]: 'blurred',  [INFO_TIERS.TRIAL]: true,      [INFO_TIERS.PAID]: true },
+  keywordRankings: {
+    [INFO_TIERS.PUBLIC]: 'blurred',
+    [INFO_TIERS.TRIAL]: true,
+    [INFO_TIERS.PAID]: true,
+  },
+  trafficTrends: {
+    [INFO_TIERS.PUBLIC]: 'blurred',
+    [INFO_TIERS.TRIAL]: true,
+    [INFO_TIERS.PAID]: true,
+  },
+  contentDecay: {
+    [INFO_TIERS.PUBLIC]: 'blurred',
+    [INFO_TIERS.TRIAL]: true,
+    [INFO_TIERS.PAID]: true,
+  },
+  aiRecommendations: {
+    [INFO_TIERS.PUBLIC]: 'blurred',
+    [INFO_TIERS.TRIAL]: true,
+    [INFO_TIERS.PAID]: true,
+  },
   // Level 3 — blurred teaser → unlocked with paid plan
-  historicalTrends:   { [INFO_TIERS.PUBLIC]: 'blurred',  [INFO_TIERS.TRIAL]: 'blurred', [INFO_TIERS.PAID]: true },
-  aiContentRewrites:  { [INFO_TIERS.PUBLIC]: 'blurred',  [INFO_TIERS.TRIAL]: 'blurred', [INFO_TIERS.PAID]: true },
-  backlinkMonitor:    { [INFO_TIERS.PUBLIC]: 'blurred',  [INFO_TIERS.TRIAL]: 'blurred', [INFO_TIERS.PAID]: true },
+  historicalTrends: {
+    [INFO_TIERS.PUBLIC]: 'blurred',
+    [INFO_TIERS.TRIAL]: 'blurred',
+    [INFO_TIERS.PAID]: true,
+  },
+  aiContentRewrites: {
+    [INFO_TIERS.PUBLIC]: 'blurred',
+    [INFO_TIERS.TRIAL]: 'blurred',
+    [INFO_TIERS.PAID]: true,
+  },
+  backlinkMonitor: {
+    [INFO_TIERS.PUBLIC]: 'blurred',
+    [INFO_TIERS.TRIAL]: 'blurred',
+    [INFO_TIERS.PAID]: true,
+  },
 });
 
 // ── Contact Extraction ──────────────────────────────────────────────────
@@ -98,14 +130,30 @@ export const CONTACT_FETCH_TIMEOUT = 5000;
 
 /** Email patterns to deprioritise (generic role addresses). */
 export const GENERIC_EMAIL_PREFIXES = Object.freeze([
-  'noreply', 'no-reply', 'mailer-daemon', 'postmaster',
-  'abuse', 'webmaster', 'hostmaster', 'admin', 'root',
-  'support', 'help', 'info', 'contact', 'sales',
+  'noreply',
+  'no-reply',
+  'mailer-daemon',
+  'postmaster',
+  'abuse',
+  'webmaster',
+  'hostmaster',
+  'admin',
+  'root',
+  'support',
+  'help',
+  'info',
+  'contact',
+  'sales',
 ]);
 
 /** Email patterns to prioritise (likely decision-makers). */
 export const PRIORITY_EMAIL_PREFIXES = Object.freeze([
-  'founder', 'ceo', 'cto', 'hello', 'me', 'hi',
+  'founder',
+  'ceo',
+  'cto',
+  'hello',
+  'me',
+  'hi',
 ]);
 
 // ── Topic Extraction ────────────────────────────────────────────────────
@@ -117,25 +165,157 @@ export const TOPIC_MIN_FREQUENCY = 0.003;
 export const TOPIC_MAX_COUNT = 12;
 
 /** English stop-words excluded from topic extraction. */
-export const STOP_WORDS = Object.freeze(new Set([
-  'a', 'an', 'the', 'and', 'or', 'but', 'in', 'on', 'at', 'to', 'for',
-  'of', 'with', 'by', 'from', 'as', 'is', 'was', 'are', 'were', 'be',
-  'been', 'being', 'have', 'has', 'had', 'do', 'does', 'did', 'will',
-  'would', 'could', 'should', 'may', 'might', 'shall', 'can', 'that',
-  'this', 'these', 'those', 'it', 'its', 'i', 'you', 'he', 'she', 'we',
-  'they', 'me', 'him', 'her', 'us', 'them', 'my', 'your', 'his', 'our',
-  'their', 'what', 'which', 'who', 'whom', 'when', 'where', 'why', 'how',
-  'all', 'each', 'every', 'both', 'few', 'more', 'most', 'other', 'some',
-  'such', 'no', 'nor', 'not', 'only', 'own', 'same', 'so', 'than', 'too',
-  'very', 'just', 'about', 'above', 'after', 'again', 'also', 'any',
-  'because', 'before', 'below', 'between', 'down', 'during', 'even',
-  'get', 'got', 'here', 'if', 'into', 'like', 'make', 'much', 'new',
-  'now', 'off', 'old', 'one', 'over', 'still', 'take', 'then', 'there',
-  'through', 'under', 'up', 'use', 'used', 'using', 'well', 'back',
-  'first', 'last', 'long', 'great', 'good', 'right', 'way', 'know',
-  'come', 'think', 'look', 'want', 'give', 'day', 'find', 'tell', 'let',
-  'put', 'say', 'said',
-]));
+export const STOP_WORDS = Object.freeze(
+  new Set([
+    'a',
+    'an',
+    'the',
+    'and',
+    'or',
+    'but',
+    'in',
+    'on',
+    'at',
+    'to',
+    'for',
+    'of',
+    'with',
+    'by',
+    'from',
+    'as',
+    'is',
+    'was',
+    'are',
+    'were',
+    'be',
+    'been',
+    'being',
+    'have',
+    'has',
+    'had',
+    'do',
+    'does',
+    'did',
+    'will',
+    'would',
+    'could',
+    'should',
+    'may',
+    'might',
+    'shall',
+    'can',
+    'that',
+    'this',
+    'these',
+    'those',
+    'it',
+    'its',
+    'i',
+    'you',
+    'he',
+    'she',
+    'we',
+    'they',
+    'me',
+    'him',
+    'her',
+    'us',
+    'them',
+    'my',
+    'your',
+    'his',
+    'our',
+    'their',
+    'what',
+    'which',
+    'who',
+    'whom',
+    'when',
+    'where',
+    'why',
+    'how',
+    'all',
+    'each',
+    'every',
+    'both',
+    'few',
+    'more',
+    'most',
+    'other',
+    'some',
+    'such',
+    'no',
+    'nor',
+    'not',
+    'only',
+    'own',
+    'same',
+    'so',
+    'than',
+    'too',
+    'very',
+    'just',
+    'about',
+    'above',
+    'after',
+    'again',
+    'also',
+    'any',
+    'because',
+    'before',
+    'below',
+    'between',
+    'down',
+    'during',
+    'even',
+    'get',
+    'got',
+    'here',
+    'if',
+    'into',
+    'like',
+    'make',
+    'much',
+    'new',
+    'now',
+    'off',
+    'old',
+    'one',
+    'over',
+    'still',
+    'take',
+    'then',
+    'there',
+    'through',
+    'under',
+    'up',
+    'use',
+    'used',
+    'using',
+    'well',
+    'back',
+    'first',
+    'last',
+    'long',
+    'great',
+    'good',
+    'right',
+    'way',
+    'know',
+    'come',
+    'think',
+    'look',
+    'want',
+    'give',
+    'day',
+    'find',
+    'tell',
+    'let',
+    'put',
+    'say',
+    'said',
+  ])
+);
 
 // ── Visibility Potential ────────────────────────────────────────────────
 
@@ -145,21 +325,21 @@ export const STOP_WORDS = Object.freeze(new Set([
  * These are *directional* — accuracy isn't the goal; curiosity gap is.
  */
 export const VISIBILITY_POTENTIAL = Object.freeze({
-  low:    { min: 50,   max: 500,   label: 'Niche' },
-  medium: { min: 500,  max: 5000,  label: 'Moderate' },
-  high:   { min: 5000, max: 50000, label: 'Competitive' },
+  low: { min: 50, max: 500, label: 'Niche' },
+  medium: { min: 500, max: 5000, label: 'Moderate' },
+  high: { min: 5000, max: 50000, label: 'Competitive' },
 });
 
 // ── Lead Status ─────────────────────────────────────────────────────────
 
 /** Audit lead lifecycle states (D1 `audit_leads.status`). */
 export const LEAD_STATUS = Object.freeze({
-  NEW:        'new',        // Audit completed, contact found/given
-  INVITED:    'invited',    // Trial invite email sent
-  CLICKED:    'clicked',    // Clicked invite link (attribution cookie set)
-  CONVERTED:  'converted',  // Completed OAuth, started trial
-  DECLINED:   'declined',   // Unsubscribed from re-audit emails
-  STALE:      'stale',      // No engagement after 30 days
+  NEW: 'new', // Audit completed, contact found/given
+  INVITED: 'invited', // Trial invite email sent
+  CLICKED: 'clicked', // Clicked invite link (attribution cookie set)
+  CONVERTED: 'converted', // Completed OAuth, started trial
+  DECLINED: 'declined', // Unsubscribed from re-audit emails
+  STALE: 'stale', // No engagement after 30 days
 });
 
 /** Max re-audit cycles before marking lead stale. */

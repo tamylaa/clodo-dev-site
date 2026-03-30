@@ -8,7 +8,7 @@
  *   - Error handling with user-friendly messages
  *   - Token status checking
  *   - Disconnection workflow
- * 
+ *
  * Used by:
  *   - Shopify App (shopify-app/src/api/routes.mjs)
  *   - Cockpit Dashboard (src/workers/index.mjs)
@@ -18,11 +18,17 @@
 import { TokenManager } from './token-manager.mjs';
 import { TTL } from '../config/ttl.mjs';
 import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { getMessage } from '../config/i18n-messages.mjs';
+import {
+  OAUTH_DEFAULT_PROVIDER_LABEL,
+  OAUTH_ERROR_FALLBACK_MESSAGE_KEY,
+  OAUTH_ERROR_MESSAGE_KEY_BY_CODE,
+} from '../config/oauth-error-constants.mjs';
 import {
   initiateOAuth as initiateOAuthFlow,
   handleOAuthCallback as processOAuthCallback,
   handleOAuthStatus,
-  handleOAuthDisconnect
+  handleOAuthDisconnect,
 } from './oauth-callback-router.mjs';
 
 // ─── OAuth Integration Wrapper ──────────────────────────────────────────────
@@ -43,7 +49,7 @@ export class OAuthIntegration {
 
   /**
    * Initiate OAuth flow (commonly called from UI).
-   * 
+   *
    * @param {Object} options
    * @param {string} [options.provider='gsc']     - OAuth provider
    * @param {string} [options.returnUrl='/']      - Where to redirect after success
@@ -53,11 +59,12 @@ export class OAuthIntegration {
     const provider = options.provider || 'gsc';
     const rawReturnUrl = options.returnUrl || '/';
     // Prevent open redirect — only allow relative paths
-    const returnUrl = (rawReturnUrl.startsWith('/') && !rawReturnUrl.startsWith('//')) ? rawReturnUrl : '/';
+    const returnUrl =
+      rawReturnUrl.startsWith('/') && !rawReturnUrl.startsWith('//') ? rawReturnUrl : '/';
 
     // Validate OAuth is enabled — try tenant config, then fallback to env directly
-    let oauthConfig = this.tenant.getOAuthConfig?.(provider) ||
-      this.tenant.oauth?.google?.[provider];
+    let oauthConfig =
+      this.tenant.getOAuthConfig?.(provider) || this.tenant.oauth?.google?.[provider];
 
     // Fallback: if tenant config returns null, check env directly for credentials
     if (!oauthConfig && this.env.GOOGLE_CLIENT_ID && this.env.GOOGLE_CLIENT_SECRET) {
@@ -65,12 +72,14 @@ export class OAuthIntegration {
         clientId: this.env.GOOGLE_CLIENT_ID,
         clientSecret: this.env.GOOGLE_CLIENT_SECRET,
         scopes: ['https://www.googleapis.com/auth/webmasters.readonly', 'openid', 'email'],
-        provider
+        provider,
       };
     }
 
     if (!oauthConfig) {
-      throw new Error(`OAuth not configured or enabled for provider: ${provider}. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET as Wrangler secrets.`);
+      throw new Error(
+        `OAuth not configured or enabled for provider: ${provider}. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET as Wrangler secrets.`
+      );
     }
 
     // Get client ID — getOAuthConfig returns resolved {clientId, clientSecret}
@@ -80,14 +89,16 @@ export class OAuthIntegration {
     }
 
     // Create auth URL
-    const {
-      createAuthorizationUrl,
-      generateRandomState
-    } = await import('./google-oauth-handler.mjs');
+    const { createAuthorizationUrl, generateRandomState } =
+      await import('./google-oauth-handler.mjs');
 
     const state = generateRandomState();
     // Prefer explicit appUrl from request origin (ensures redirect_uri matches browsing domain)
-    const appUrl = options.appUrl || this.tenant.getAppUrl?.() || this.env.APP_URL || PLATFORM_DEFAULTS.appUrlFallback;
+    const appUrl =
+      options.appUrl ||
+      this.tenant.getAppUrl?.() ||
+      this.env.APP_URL ||
+      PLATFORM_DEFAULTS.appUrlFallback;
     const redirectUri = `${appUrl}/api/oauth/google/callback`;
 
     // Generate URL with PKCE for web clients
@@ -96,7 +107,7 @@ export class OAuthIntegration {
       redirectUri,
       scope: oauthConfig.scopes?.join(' ') || 'https://www.googleapis.com/auth/webmasters.readonly',
       state,
-      usePKCE: false // Set to true for SPA if needed
+      usePKCE: false, // Set to true for SPA if needed
     });
 
     // Store state for CSRF validation (10-minute TTL)
@@ -108,7 +119,7 @@ export class OAuthIntegration {
       returnUrl,
       appUrl,
       codeVerifier,
-      createdAt: Date.now()
+      createdAt: Date.now(),
     };
     const stateJson = JSON.stringify(statePayload);
 
@@ -124,18 +135,16 @@ export class OAuthIntegration {
     }
 
     console.log(`[OAuth] Storing state key: ${stateKey} (${stateJson.length} bytes)`);
-    await (this.env.KV_SESSIONS || this.env.KV_ANALYTICS).put(
-      stateKey,
-      stateJson,
-      { expirationTtl: TTL.OAUTH_STATE }
-    );
+    await (this.env.KV_SESSIONS || this.env.KV_ANALYTICS).put(stateKey, stateJson, {
+      expirationTtl: TTL.OAUTH_STATE,
+    });
 
     return { authUrl: url, state, provider };
   }
 
   /**
    * Process OAuth callback (called when Google redirects back with code).
-   * 
+   *
    * @param {Object} options
    * @param {string} options.code   - Authorization code from Google
    * @param {string} options.state  - State parameter from Google
@@ -149,7 +158,7 @@ export class OAuthIntegration {
       return {
         success: false,
         error,
-        errorDescription
+        errorDescription,
       };
     }
 
@@ -178,9 +187,13 @@ export class OAuthIntegration {
           break;
         } else if (parsed) {
           // Data exists but is not valid state object
-          console.warn(`[OAuth] ⚠️  Key ${key} has invalid data type: ${typeof parsed}, value preview: ${String(parsed).slice(0, 80)}`);
+          console.warn(
+            `[OAuth] ⚠️  Key ${key} has invalid data type: ${typeof parsed}, value preview: ${String(parsed).slice(0, 80)}`
+          );
           // Clean up corrupted entry
-          await kvStore.delete(key).catch(e => console.error('[OAuth] Failed to delete invalid state key:', e.message));
+          await kvStore
+            .delete(key)
+            .catch((e) => console.error('[OAuth] Failed to delete invalid state key:', e.message));
         }
       } catch (parseErr) {
         // KV 'json' format throws on invalid JSON — log and clean up
@@ -199,7 +212,9 @@ export class OAuthIntegration {
     }
 
     if (!storedStateData) {
-      console.error(`[OAuth] State validation failed. state=${state}, siteId=${this.tenant.siteId}`);
+      console.error(
+        `[OAuth] State validation failed. state=${state}, siteId=${this.tenant.siteId}`
+      );
       throw new Error('Invalid or expired state (CSRF check failed)');
     }
 
@@ -213,15 +228,20 @@ export class OAuthIntegration {
 
     // Exchange code for tokens
     const { exchangeCodeForTokens } = await import('./google-oauth-handler.mjs');
-    const oauthConfig = this.tenant.getOAuthConfig?.(provider) ||
-      this.tenant.oauth?.google?.[provider];
+    const oauthConfig =
+      this.tenant.getOAuthConfig?.(provider) || this.tenant.oauth?.google?.[provider];
 
     // getOAuthConfig returns resolved {clientId, clientSecret}, or fallback to env directly
     const clientId = oauthConfig?.clientId || this.env.GOOGLE_CLIENT_ID;
     const clientSecret = oauthConfig?.clientSecret || this.env.GOOGLE_CLIENT_SECRET;
     // Use the appUrl stored during initiate (must match exactly for token exchange)
     // Fallback chain: stored state → request origin → tenant config → env
-    const appUrl = storedStateData.appUrl || options.appUrl || this.tenant.getAppUrl?.() || this.env.APP_URL || PLATFORM_DEFAULTS.appUrlFallback;
+    const appUrl =
+      storedStateData.appUrl ||
+      options.appUrl ||
+      this.tenant.getAppUrl?.() ||
+      this.env.APP_URL ||
+      PLATFORM_DEFAULTS.appUrlFallback;
     const redirectUri = `${appUrl}/api/oauth/google/callback`;
 
     const tokens = await exchangeCodeForTokens({
@@ -229,7 +249,7 @@ export class OAuthIntegration {
       clientId,
       clientSecret,
       redirectUri,
-      codeVerifier: storedStateData.codeVerifier
+      codeVerifier: storedStateData.codeVerifier,
     });
 
     // Extract email from ID token
@@ -242,7 +262,7 @@ export class OAuthIntegration {
       accessToken: tokens.access_token,
       expiresIn: tokens.expires_in,
       scope: tokens.scope,
-      userId: email
+      userId: email,
     });
 
     return {
@@ -250,13 +270,13 @@ export class OAuthIntegration {
       provider,
       userId: email || 'Connected',
       returnUrl,
-      tokenBundle: storeResult.tokenBundle  // Pass through for user-scoped copy
+      tokenBundle: storeResult.tokenBundle, // Pass through for user-scoped copy
     };
   }
 
   /**
    * Get OAuth connection status.
-   * 
+   *
    * @param {string} [provider='gsc']
    * @returns {Promise<{connected: boolean, userId?: string, expiresAt?: number, ...}>}
    */
@@ -273,7 +293,7 @@ export class OAuthIntegration {
 
   /**
    * Disconnect (revoke and delete tokens).
-   * 
+   *
    * @param {string} [provider='gsc']
    * @returns {Promise<{disconnected: boolean, message: string}>}
    */
@@ -290,21 +310,21 @@ export class OAuthIntegration {
 
   /**
    * Get access token for API calls (auto-refreshes if needed).
-   * 
+   *
    * @param {string} [provider='gsc']
    * @returns {Promise<string>}
    */
   async getAccessToken(provider = 'gsc') {
     const manager = new TokenManager(this.env, this.tenant.siteId, provider);
-    const oauthConfig = this.tenant.getOAuthConfig?.(provider) ||
-      this.tenant.oauth?.google?.[provider];
+    const oauthConfig =
+      this.tenant.getOAuthConfig?.(provider) || this.tenant.oauth?.google?.[provider];
 
     const { accessToken } = await manager.getAccessToken({
       autoRefresh: true,
       oauthConfig: {
         clientId: oauthConfig?.clientId || this.env.GOOGLE_CLIENT_ID,
-        clientSecret: oauthConfig?.clientSecret || this.env.GOOGLE_CLIENT_SECRET
-      }
+        clientSecret: oauthConfig?.clientSecret || this.env.GOOGLE_CLIENT_SECRET,
+      },
     });
 
     return accessToken;
@@ -313,13 +333,17 @@ export class OAuthIntegration {
   // ── Private Helpers ────────────────────────────────────────────────
 
   _extractEmailFromToken(idToken) {
-    if (!idToken) {return null;}
+    if (!idToken) {
+      return null;
+    }
     try {
       const parts = idToken.split('.');
-      if (parts.length !== 3) {return null;}
+      if (parts.length !== 3) {
+        return null;
+      }
 
       let payload = parts[1];
-      payload += '='.repeat((4 - payload.length % 4) % 4);
+      payload += '='.repeat((4 - (payload.length % 4)) % 4);
 
       const json = JSON.parse(atob(payload));
       return json.email || null;
@@ -393,7 +417,7 @@ export function formatOAuthSuccessResponse(data, options = {}) {
             </script>
           </body>
         </html>`,
-      status: 200
+      status: 200,
     };
   }
 
@@ -403,9 +427,9 @@ export function formatOAuthSuccessResponse(data, options = {}) {
       success: true,
       provider: data.provider,
       userId: data.userId,
-      returnUrl
+      returnUrl,
     },
-    status: 200
+    status: 200,
   };
 }
 
@@ -415,17 +439,13 @@ export function formatOAuthSuccessResponse(data, options = {}) {
 export function formatOAuthErrorResponse(error, options = {}) {
   const format = options.format || 'json';
   const status = options.status || 400;
+  const locale = options.locale || 'en';
+  const providerLabel =
+    options.providerLabel || error.providerLabel || OAUTH_DEFAULT_PROVIDER_LABEL;
+  const messageKey =
+    OAUTH_ERROR_MESSAGE_KEY_BY_CODE[error.code] || OAUTH_ERROR_FALLBACK_MESSAGE_KEY;
 
-  const errorMessages = {
-    'invalid_grant': 'Token expired or revoked. Please try again.',
-    'redirect_uri_mismatch': 'Configuration error. Please contact support.',
-    'unauthorized_client': 'Invalid credentials. Please check configuration.',
-    'invalid_code': 'Invalid authorization code. Please try again.',
-    'access_denied': 'You denied access. Please try again.',
-    'server_error': 'Google service temporarily unavailable. Please try again later.'
-  };
-
-  const message = errorMessages[error.code] || error.message || 'OAuth error occurred';
+  const message = getMessage(messageKey, { provider: providerLabel }, locale);
 
   if (format === 'html') {
     return {
@@ -472,7 +492,7 @@ export function formatOAuthErrorResponse(error, options = {}) {
             </div>
           </body>
         </html>`,
-      status
+      status,
     };
   }
 
@@ -481,9 +501,9 @@ export function formatOAuthErrorResponse(error, options = {}) {
       success: false,
       error: error.code || 'oauth_error',
       message,
-      details: error.details
+      details: error.details,
     },
-    status
+    status,
   };
 }
 
@@ -494,5 +514,5 @@ import { escapeHtml } from '../utils/sanitize.mjs';
 export default {
   OAuthIntegration,
   formatOAuthSuccessResponse,
-  formatOAuthErrorResponse
+  formatOAuthErrorResponse,
 };

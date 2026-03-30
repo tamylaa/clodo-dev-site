@@ -65,7 +65,8 @@ export function getNavigationCode() {
 
     // Apply cross-tab context if present
     if (window.__crossTabContext) {
-      setTimeout(() => _applyCrossTabContext(window.__crossTabContext), 200);
+      var queuedCrossTabContext = window.__crossTabContext;
+      setTimeout(function() { _applyCrossTabContext(queuedCrossTabContext); }, 200);
       window.__crossTabContext = null;
     }
   };
@@ -93,6 +94,10 @@ export function getNavigationCode() {
    * Highlights matching keywords, filters by severity, etc.
    */
   function _applyCrossTabContext(ctx) {
+    if (!ctx || typeof ctx !== 'object') {
+      return;
+    }
+
     // Highlight a specific keyword in keyword tables
     if (ctx.highlightKeyword) {
       const keyword = ctx.highlightKeyword.toLowerCase();

@@ -181,7 +181,6 @@ const _BRAND_PRODUCT_NAME = PLATFORM_DEFAULTS.productName;
  * @property {Injections} injections                   - HTML injections (banners, etc.)
  */
 
-
 // ═══════════════════════════════════════════════════════════════════
 // DEFAULT VALUES — Safe defaults for every field
 // ═══════════════════════════════════════════════════════════════════

@@ -1,6 +1,6 @@
 /**
  * OAuth Token Manager — Secure Token Lifecycle Management
- * 
+ *
  * Responsibility:
  *   - Encrypt tokens at rest (AES-GCM via Wrangler Secrets)
  *   - Store tokens in KV with tenant scoping
@@ -8,17 +8,17 @@
  *   - Track revocation status
  *   - Support multiple OAuth apps (test vs. prod)
  *   - Audit logging
- * 
+ *
  * Storage Structure (per tenant):
  *   `{siteId}:oauth:google:tokens`        → Encrypted token bundle
  *   `{siteId}:oauth:google:metadata`      → Connection metadata
  *   `{siteId}:oauth:google:refresh-state` → Refresh job tracking
- * 
+ *
  * Usage:
  *   import { TokenManager } from './token-manager.mjs';
- *   
+ *
  *   const manager = new TokenManager(env, siteId);
- *   
+ *
  *   // Store new tokens from OAuth callback
  *   await manager.storeTokens({
  *     refreshToken: tokens.refresh_token,
@@ -27,19 +27,19 @@
  *     scope: tokens.scope,
  *     userId: 'user@example.com'  // from Google ID token
  *   });
- *   
+ *
  *   // Get current access token (auto-refresh if needed)
  *   const accessToken = await manager.getAccessToken({ autoRefresh: true });
- *   
+ *
  *   // Disconnect and revoke tokens
  *   await manager.revokeAndDelete();
  */
 
-import { 
+import {
   refreshAccessToken as refreshTokenWithGoogle,
   revokeToken as revokeTokenWithGoogle,
   isRecoverableOAuthError,
-  getOAuthErrorMessage 
+  getOAuthErrorMessage,
 } from './google-oauth-handler.mjs';
 import { TTL, TTL_MS, TOKEN_DEFAULTS } from '../config/ttl.mjs';
 
@@ -60,7 +60,7 @@ export class TokenManager {
 
   /**
    * Store OAuth tokens after successful authorization code exchange.
-   * 
+   *
    * @param {Object} token
    * @param {string} token.refreshToken        - OAuth refresh token (long-lived)
    * @param {string} token.accessToken         - Access token (short-lived)
@@ -68,47 +68,42 @@ export class TokenManager {
    * @param {string} token.scope               - Granted scopes
    * @param {string} [token.userId]            - User identifier (from ID token)
    * @param {Object} [token.metadata]          - Additional context
-   * 
+   *
    * @returns {Promise<{stored: true, expiresAt: number}>}
    */
   async storeTokens(token) {
-    const {
-      refreshToken,
-      accessToken,
-      expiresIn = 3600,
-      scope,
-      userId,
-      metadata = {}
-    } = token;
+    const { refreshToken, accessToken, expiresIn = 3600, scope, userId, metadata = {} } = token;
 
     if (!refreshToken || !accessToken) {
       throw new Error('[TokenManager] Missing refreshToken or accessToken');
     }
 
     const now = Date.now();
-    const expiresAt = now + (expiresIn * 1000);
+    const expiresAt = now + expiresIn * 1000;
 
     // Encrypt sensitive data
     const encryptedTokens = await this._encryptTokens({
       refreshToken,
-      accessToken
+      accessToken,
     });
 
     // Validate encryptedTokens is a string (not already stringified)
     if (typeof encryptedTokens !== 'string') {
-      throw new Error(`[TokenManager] Encryption error: encryptedTokens must be string, got ${typeof encryptedTokens}`);
+      throw new Error(
+        `[TokenManager] Encryption error: encryptedTokens must be string, got ${typeof encryptedTokens}`
+      );
     }
 
     // Store encrypted tokens
     const tokenData = {
-      encryptedTokens,  // ✅ Already a string, will NOT be double-stringified
+      encryptedTokens, // ✅ Already a string, will NOT be double-stringified
       expiresAt,
       scope,
       userId: userId || 'unknown',
       connectedAt: new Date().toISOString(),
       refreshFailures: 0,
       lastRefreshedAt: now,
-      metadata
+      metadata,
     };
 
     const tokenBundle = JSON.stringify(tokenData);
@@ -132,30 +127,27 @@ export class TokenManager {
       stored: true,
       expiresAt,
       userId,
-      tokenBundle  // Serialized JSON — avoids KV re-read (eventual consistency)
+      tokenBundle, // Serialized JSON — avoids KV re-read (eventual consistency)
     };
   }
 
   /**
    * Retrieve and decrypt the current access token.
    * Automatically refreshes if expiry is within 10% of remaining time.
-   * 
+   *
    * @param {Object} options
    * @param {boolean} [options.autoRefresh=true] - Auto-refresh if near expiry
    * @param {Object} [options.oauthConfig]       - Required if autoRefresh=true
-   * 
+   *
    * @returns {Promise<{accessToken: string, expiresAt: number}>}
-   * 
+   *
    * @throws {Error} If tokens not found or refresh fails permanently
    */
   async getAccessToken(options = {}) {
     const { autoRefresh = true, oauthConfig } = options;
 
     try {
-      const tokenData = await this.env.KV_ANALYTICS.get(
-        `${this.kvPrefix}:tokens`,
-        'json'
-      );
+      const tokenData = await this.env.KV_ANALYTICS.get(`${this.kvPrefix}:tokens`, 'json');
 
       if (!tokenData) {
         throw new Error(`[TokenManager] No tokens found for ${this.siteId}/${this.provider}`);
@@ -163,7 +155,9 @@ export class TokenManager {
 
       // Validate token data structure
       if (typeof tokenData !== 'object' || tokenData === null) {
-        throw new Error(`[TokenManager] Invalid token data format (expected object, got ${typeof tokenData})`);
+        throw new Error(
+          `[TokenManager] Invalid token data format (expected object, got ${typeof tokenData})`
+        );
       }
 
       if (!tokenData.encryptedTokens || typeof tokenData.encryptedTokens !== 'string') {
@@ -180,7 +174,11 @@ export class TokenManager {
       // Without the clamp, a threshold > token lifetime causes immediate infinite refresh loops.
       /** @type {number} Raw threshold in ms before clamping */
       const rawThreshold = tokenData.expiresAt
-        ? (tokenData.expiresAt - (tokenData.connectedAt ? Date.parse(tokenData.connectedAt) : tokenData.expiresAt - TTL_MS.ONE_HOUR)) * 0.1
+        ? (tokenData.expiresAt -
+            (tokenData.connectedAt
+              ? Date.parse(tokenData.connectedAt)
+              : tokenData.expiresAt - TTL_MS.ONE_HOUR)) *
+          0.1
         : TOKEN_DEFAULTS.RENEWAL_BUFFER_MS;
       const renewalThreshold = Math.min(Math.max(rawThreshold, 60000), 600000);
 
@@ -208,13 +206,20 @@ export class TokenManager {
         accessToken: decryptedTokens.accessToken,
         expiresAt: tokenData.expiresAt,
         userId: tokenData.userId,
-        scope: tokenData.scope
+        scope: tokenData.scope,
       };
     } catch (error) {
-      if (error.message.includes('Failed to parse decrypted JSON') || error.message.includes('Double-stringified')) {
+      if (
+        error.message.includes('Failed to parse decrypted JSON') ||
+        error.message.includes('Double-stringified')
+      ) {
         console.error('[TokenManager] ⚠️  KV Corruption Detected:', error.message);
-        console.error(`[TokenManager] This likely indicates double-stringified or corrupted token data in KV.`);
-        console.error(`[TokenManager] Consider clearing KV_ANALYTICS:${this.kvPrefix}:tokens and re-authenticating.`);
+        console.error(
+          `[TokenManager] This likely indicates double-stringified or corrupted token data in KV.`
+        );
+        console.error(
+          `[TokenManager] Consider clearing KV_ANALYTICS:${this.kvPrefix}:tokens and re-authenticating.`
+        );
       }
       throw error;
     }
@@ -222,14 +227,11 @@ export class TokenManager {
 
   /**
    * Get token status without retrieving sensitive data.
-   * 
+   *
    * @returns {Promise<{connected: boolean, userId: string, expiresAt: number, scope: string, connectedAt: string}>}
    */
   async getTokenStatus() {
-    const tokenData = await this.env.KV_ANALYTICS.get(
-      `${this.kvPrefix}:tokens`,
-      'json'
-    );
+    const tokenData = await this.env.KV_ANALYTICS.get(`${this.kvPrefix}:tokens`, 'json');
 
     if (!tokenData) {
       return { connected: false };
@@ -245,21 +247,18 @@ export class TokenManager {
       isExpired,
       scope: tokenData.scope,
       connectedAt: tokenData.connectedAt,
-      refreshFailures: tokenData.refreshFailures || 0
+      refreshFailures: tokenData.refreshFailures || 0,
     };
   }
 
   /**
    * Revoke tokens and delete from storage (disconnect account).
-   * 
+   *
    * @returns {Promise<{revoked: boolean, message: string}>}
    */
   async revokeAndDelete() {
     try {
-      const tokenData = await this.env.KV_ANALYTICS.get(
-        `${this.kvPrefix}:tokens`,
-        'json'
-      );
+      const tokenData = await this.env.KV_ANALYTICS.get(`${this.kvPrefix}:tokens`, 'json');
 
       if (!tokenData) {
         console.log(`[TokenManager] No tokens to revoke for ${this.siteId}/${this.provider}`);
@@ -281,11 +280,13 @@ export class TokenManager {
       await this.env.KV_ANALYTICS.delete(`${this.kvPrefix}:metadata`);
       await this.env.KV_ANALYTICS.delete(`${this.kvPrefix}:refresh-state`);
 
-      console.log(`[TokenManager] ✓ Tokens revoked and deleted for ${this.siteId}/${this.provider}`);
+      console.log(
+        `[TokenManager] ✓ Tokens revoked and deleted for ${this.siteId}/${this.provider}`
+      );
 
       return {
         revoked: true,
-        message: 'Tokens revoked and deleted'
+        message: 'Tokens revoked and deleted',
       };
     } catch (error) {
       console.error('[TokenManager] Revoke and delete failed:', error.message);
@@ -295,18 +296,15 @@ export class TokenManager {
 
   /**
    * Force synchronous token refresh (admin operation).
-   * 
+   *
    * @param {Object} oauthConfig
    * @param {string} oauthConfig.clientId
    * @param {string} oauthConfig.clientSecret
-   * 
+   *
    * @returns {Promise<{refreshed: boolean, newExpiresAt: number}>}
    */
   async forceRefresh(oauthConfig) {
-    const tokenData = await this.env.KV_ANALYTICS.get(
-      `${this.kvPrefix}:tokens`,
-      'json'
-    );
+    const tokenData = await this.env.KV_ANALYTICS.get(`${this.kvPrefix}:tokens`, 'json');
 
     if (!tokenData) {
       throw new Error(`[TokenManager] No tokens found for refresh`);
@@ -315,14 +313,11 @@ export class TokenManager {
     const { decryptedTokens } = await this._getDecryptedTokens(tokenData);
     await this._refreshTokens(tokenData, decryptedTokens, oauthConfig);
 
-    const updated = await this.env.KV_ANALYTICS.get(
-      `${this.kvPrefix}:tokens`,
-      'json'
-    );
+    const updated = await this.env.KV_ANALYTICS.get(`${this.kvPrefix}:tokens`, 'json');
 
     return {
       refreshed: true,
-      newExpiresAt: updated.expiresAt
+      newExpiresAt: updated.expiresAt,
     };
   }
 
@@ -331,16 +326,16 @@ export class TokenManager {
   /**
    * Encrypt tokens using AES-GCM.
    * Encryption key comes from Wrangler Secrets.
-   * 
+   *
    * @private
    */
   async _encryptTokens(tokens) {
     const key = await this._getEncryptionKey();
     const iv = crypto.getRandomValues(new Uint8Array(12)); // 96-bit IV for GCM
-    
+
     const algOptions = {
       name: 'AES-GCM',
-      iv
+      iv,
     };
 
     const plaintext = JSON.stringify(tokens);
@@ -358,7 +353,7 @@ export class TokenManager {
 
   /**
    * Decrypt tokens using AES-GCM.
-   * 
+   *
    * @private
    */
   async _decryptTokens(encrypted) {
@@ -373,7 +368,7 @@ export class TokenManager {
       // Decode base64
       let combined;
       try {
-        combined = Uint8Array.from(atob(encrypted), c => c.charCodeAt(0));
+        combined = Uint8Array.from(atob(encrypted), (c) => c.charCodeAt(0));
       } catch (decodeErr) {
         throw new Error(`[TokenManager] Failed to decode base64: ${decodeErr.message}`);
       }
@@ -383,12 +378,14 @@ export class TokenManager {
       const ciphertext = combined.slice(12);
 
       if (iv.length !== 12 || ciphertext.length === 0) {
-        throw new Error(`[TokenManager] Invalid encrypted data structure: IV=${iv.length}B, ciphertext=${ciphertext.length}B`);
+        throw new Error(
+          `[TokenManager] Invalid encrypted data structure: IV=${iv.length}B, ciphertext=${ciphertext.length}B`
+        );
       }
 
       const algOptions = {
         name: 'AES-GCM',
-        iv
+        iv,
       };
 
       const plaintext = await crypto.subtle.decrypt(algOptions, key, ciphertext);
@@ -401,7 +398,9 @@ export class TokenManager {
 
       // Check for double-stringification (data starting with '"')
       if (text.startsWith('"') && text.endsWith('"')) {
-        console.warn(`[TokenManager] ⚠️  Double-stringified tokens detected (starts/ends with quotes)`);
+        console.warn(
+          `[TokenManager] ⚠️  Double-stringified tokens detected (starts/ends with quotes)`
+        );
         // Try to parse as if it were double-stringified
         try {
           const parsed = JSON.parse(text);
@@ -411,14 +410,18 @@ export class TokenManager {
           }
           return parsed;
         } catch (recoveryErr) {
-          throw new Error(`[TokenManager] Failed to parse decrypted text (possibly corrupted): ${text.slice(0, 100)}`);
+          throw new Error(
+            `[TokenManager] Failed to parse decrypted text (possibly corrupted): ${text.slice(0, 100)}`
+          );
         }
       }
 
       try {
         return JSON.parse(text);
       } catch (parseErr) {
-        throw new Error(`[TokenManager] Failed to parse decrypted JSON (${text.slice(0, 50)}...): ${parseErr.message}`);
+        throw new Error(
+          `[TokenManager] Failed to parse decrypted JSON (${text.slice(0, 50)}...): ${parseErr.message}`
+        );
       }
     } catch (error) {
       console.error('[TokenManager] Decryption failed:', error.message);
@@ -428,7 +431,7 @@ export class TokenManager {
 
   /**
    * Get decrypted tokens from stored token data.
-   * 
+   *
    * @private
    */
   async _getDecryptedTokens(tokenData) {
@@ -439,7 +442,7 @@ export class TokenManager {
   /**
    * Get symmetric encryption key from Wrangler Secrets.
    * Falls back to env.OAUTH_ENCRYPTION_KEY if available.
-   * 
+   *
    * @private
    */
   async _getEncryptionKey() {
@@ -463,19 +466,16 @@ export class TokenManager {
       keyBytes = new TextEncoder().encode(keyString.slice(0, 32));
     }
 
-    return crypto.subtle.importKey(
-      'raw',
-      keyBytes,
-      { name: 'AES-GCM' },
-      false,
-      ['encrypt', 'decrypt']
-    );
+    return crypto.subtle.importKey('raw', keyBytes, { name: 'AES-GCM' }, false, [
+      'encrypt',
+      'decrypt',
+    ]);
   }
 
   /**
    * Refresh access token using refresh token.
    * Updates stored token data on success.
-   * 
+   *
    * @private
    */
   async _refreshTokens(tokenData, decryptedTokens, oauthConfig) {
@@ -489,7 +489,7 @@ export class TokenManager {
       const newTokens = await refreshTokenWithGoogle({
         refreshToken: decryptedTokens.refreshToken,
         clientId,
-        clientSecret
+        clientSecret,
       });
 
       // Encrypt new access token and update storage
@@ -497,18 +497,16 @@ export class TokenManager {
         ...tokenData,
         encryptedTokens: await this._encryptTokens({
           refreshToken: decryptedTokens.refreshToken, // Refresh token unchanged
-          accessToken: newTokens.access_token
+          accessToken: newTokens.access_token,
         }),
-        expiresAt: Date.now() + (newTokens.expires_in * 1000),
+        expiresAt: Date.now() + newTokens.expires_in * 1000,
         lastRefreshedAt: Date.now(),
-        refreshFailures: 0
+        refreshFailures: 0,
       };
 
-      await this.env.KV_ANALYTICS.put(
-        `${this.kvPrefix}:tokens`,
-        JSON.stringify(updated),
-        { expirationTtl: TTL.OAUTH_TOKEN }
-      );
+      await this.env.KV_ANALYTICS.put(`${this.kvPrefix}:tokens`, JSON.stringify(updated), {
+        expirationTtl: TTL.OAUTH_TOKEN,
+      });
 
       console.log(`[TokenManager] ✓ Token refreshed for ${this.siteId}/${this.provider}`);
     } catch (error) {
@@ -517,14 +515,12 @@ export class TokenManager {
         ...tokenData,
         refreshFailures: (tokenData.refreshFailures || 0) + 1,
         lastRefreshErrorAt: new Date().toISOString(),
-        lastRefreshError: error.message
+        lastRefreshError: error.message,
       };
 
-      await this.env.KV_ANALYTICS.put(
-        `${this.kvPrefix}:tokens`,
-        JSON.stringify(updated),
-        { expirationTtl: TTL.OAUTH_TOKEN }
-      );
+      await this.env.KV_ANALYTICS.put(`${this.kvPrefix}:tokens`, JSON.stringify(updated), {
+        expirationTtl: TTL.OAUTH_TOKEN,
+      });
 
       console.error(`[TokenManager] Token refresh failed:`, error.message);
       throw error;

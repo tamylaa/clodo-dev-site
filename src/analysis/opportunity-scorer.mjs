@@ -19,7 +19,13 @@ export function scoreOpportunities(consolidated) {
       keywordOpportunities: [],
       pageOpportunities: [],
       quickWins: [],
-      stats: { totalKeywords: 0, totalPages: 0, scoredKeywords: 0, scoredPages: 0, totalPotentialClicks: 0 }
+      stats: {
+        totalKeywords: 0,
+        totalPages: 0,
+        scoredKeywords: 0,
+        scoredPages: 0,
+        totalPotentialClicks: 0,
+      },
     };
   }
 
@@ -33,8 +39,8 @@ export function scoreOpportunities(consolidated) {
 
   // ── Score keywords ────────────────────────────────────────────────────
   const keywordOpportunities = queries
-    .map(q => scoreKeyword(q))
-    .filter(k => k.score > 0)
+    .map((q) => scoreKeyword(q))
+    .filter((k) => k.score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, 50);
 
@@ -56,8 +62,8 @@ export function scoreOpportunities(consolidated) {
       totalPages: pages.length,
       scoredKeywords: keywordOpportunities.length,
       scoredPages: pageOpportunities.length,
-      totalPotentialClicks: Math.round(totalPotentialClicks)
-    }
+      totalPotentialClicks: Math.round(totalPotentialClicks),
+    },
   };
 }
 
@@ -66,26 +72,26 @@ export function scoreOpportunities(consolidated) {
 // Use computeSiteSpecificCTR() to derive a curve from actual GSC data.
 
 const EXPECTED_CTR = [
-  0.316,  // position 1
-  0.241,  // position 2
-  0.186,  // position 3
-  0.108,  // position 4
-  0.078,  // position 5
-  0.063,  // position 6
-  0.051,  // position 7
-  0.041,  // position 8
-  0.032,  // position 9
-  0.031,  // position 10
-  0.021,  // position 11-15 (avg)
+  0.316, // position 1
+  0.241, // position 2
+  0.186, // position 3
+  0.108, // position 4
+  0.078, // position 5
+  0.063, // position 6
+  0.051, // position 7
+  0.041, // position 8
+  0.032, // position 9
+  0.031, // position 10
+  0.021, // position 11-15 (avg)
   0.021,
   0.021,
   0.021,
   0.021,
-  0.010,  // position 16-20 (avg)
-  0.010,
-  0.010,
-  0.010,
-  0.010
+  0.01, // position 16-20 (avg)
+  0.01,
+  0.01,
+  0.01,
+  0.01,
 ];
 
 // Memoized site-specific curve (computed once per analysis run)
@@ -102,20 +108,28 @@ let _siteSpecificCTR = null;
  */
 export function computeSiteSpecificCTR(queries, options = {}) {
   const minSamples = options.minSamples || 5;
-  if (!queries?.length) { return EXPECTED_CTR; }
+  if (!queries?.length) {
+    return EXPECTED_CTR;
+  }
 
   // Bucket CTR values by rounded position
   const buckets = new Array(20).fill(null).map(() => []);
   for (const q of queries) {
-    if (q.position == null || q.impressions < 10) { continue; }
+    if (q.position == null || q.impressions < 10) {
+      continue;
+    }
     const pos = Math.round(q.position);
-    if (pos < 1 || pos > 20) { continue; }
+    if (pos < 1 || pos > 20) {
+      continue;
+    }
     buckets[pos - 1].push(q.ctr || 0);
   }
 
   // Compute median CTR per bucket, fall back to generic curve
   const curve = buckets.map((vals, i) => {
-    if (vals.length < minSamples) { return EXPECTED_CTR[i]; }
+    if (vals.length < minSamples) {
+      return EXPECTED_CTR[i];
+    }
     vals.sort((a, b) => a - b);
     const mid = Math.floor(vals.length / 2);
     const median = vals.length % 2 === 0 ? (vals[mid - 1] + vals[mid]) / 2 : vals[mid];
@@ -165,27 +179,39 @@ function scoreKeyword(query) {
     ctrGap: parseFloat(ctrGap.toFixed(4)),
     potentialClicks: Math.round(potentialClicks),
     score: Math.round(rawScore * 100) / 100,
-    category
+    category,
   };
 }
 
 function categorizeOpportunity(position, impressions, ctr) {
-  if (position <= 3 && ctr < getExpectedCTR(position) * 0.7) { return 'ctr_optimization'; }
-  if (position >= 4 && position <= 10) { return 'page_one_push'; }
-  if (position >= 11 && position <= 20) { return 'striking_distance'; }
-  if (position > 20 && impressions > 100) { return 'content_gap'; }
+  if (position <= 3 && ctr < getExpectedCTR(position) * 0.7) {
+    return 'ctr_optimization';
+  }
+  if (position >= 4 && position <= 10) {
+    return 'page_one_push';
+  }
+  if (position >= 11 && position <= 20) {
+    return 'striking_distance';
+  }
+  if (position > 20 && impressions > 100) {
+    return 'content_gap';
+  }
   return 'long_tail';
 }
 
 // ─── Page Scoring ───────────────────────────────────────────────────────────
 
 function scorePages(pages, queryPageMap, deviceBreakdown) {
-  if (pages.length === 0) { return []; }
+  if (pages.length === 0) {
+    return [];
+  }
 
   // Build page → keyword opportunity map
   const pageKeywords = {};
   for (const row of queryPageMap) {
-    if (!pageKeywords[row.page]) { pageKeywords[row.page] = []; }
+    if (!pageKeywords[row.page]) {
+      pageKeywords[row.page] = [];
+    }
     pageKeywords[row.page].push(row);
   }
 
@@ -193,9 +219,9 @@ function scorePages(pages, queryPageMap, deviceBreakdown) {
   const hasMobileData = deviceBreakdown && deviceBreakdown.length >= 2;
 
   return pages
-    .map(page => {
+    .map((page) => {
       const keywords = pageKeywords[page.page] || [];
-      const keywordScores = keywords.map(k => scoreKeyword(k));
+      const keywordScores = keywords.map((k) => scoreKeyword(k));
 
       const totalOpportunityScore = keywordScores.reduce((s, k) => s + k.score, 0);
       const totalPotentialClicks = keywordScores.reduce((s, k) => s + k.potentialClicks, 0);
@@ -216,10 +242,10 @@ function scorePages(pages, queryPageMap, deviceBreakdown) {
         keywordCount,
         opportunityScore: Math.round(totalOpportunityScore * 100) / 100,
         potentialClicks: Math.round(totalPotentialClicks),
-        categories
+        categories,
       };
     })
-    .filter(p => p.opportunityScore > 0)
+    .filter((p) => p.opportunityScore > 0)
     .sort((a, b) => b.opportunityScore - a.opportunityScore)
     .slice(0, 30);
 }
@@ -232,10 +258,12 @@ function identifyQuickWins(queries, queryPageMap, consolidated) {
 
   // 1. CTR optimization: Top 3 position but below expected CTR → fix title/description
   const ctrWins = queries
-    .filter(q => q.position <= 3 && q.ctr < getExpectedCTR(q.position) * 0.7 && q.impressions > 50)
+    .filter(
+      (q) => q.position <= 3 && q.ctr < getExpectedCTR(q.position) * 0.7 && q.impressions > 50
+    )
     .sort((a, b) => b.impressions - a.impressions)
     .slice(0, 10)
-    .map(q => ({
+    .map((q) => ({
       type: 'ctr_optimization',
       query: q.query,
       page: findBestPage(q.query, queryPageMap),
@@ -245,15 +273,15 @@ function identifyQuickWins(queries, queryPageMap, consolidated) {
       potentialClicks: Math.round(q.impressions * (getExpectedCTR(q.position) - q.ctr)),
       action: 'Optimize title tag and meta description to improve CTR',
       effort: 'low',
-      impact: 'high'
+      impact: 'high',
     }));
 
   // 2. Striking distance: Position 4-10, decent impressions → on-page optimization
   const strikingWins = queries
-    .filter(q => q.position >= 4 && q.position <= 10 && q.impressions > 100)
+    .filter((q) => q.position >= 4 && q.position <= 10 && q.impressions > 100)
     .sort((a, b) => b.impressions - a.impressions)
     .slice(0, 10)
-    .map(q => ({
+    .map((q) => ({
       type: 'striking_distance',
       query: q.query,
       page: findBestPage(q.query, queryPageMap),
@@ -262,15 +290,15 @@ function identifyQuickWins(queries, queryPageMap, consolidated) {
       potentialClicks: Math.round(q.impressions * (EXPECTED_CTR[0] - q.ctr)),
       action: 'Strengthen content depth and internal linking for this keyword',
       effort: 'medium',
-      impact: 'high'
+      impact: 'high',
     }));
 
   // 3. Almost page one: Position 11-15 → small nudge needed
   const almostWins = queries
-    .filter(q => q.position >= 11 && q.position <= 15 && q.impressions > 50)
+    .filter((q) => q.position >= 11 && q.position <= 15 && q.impressions > 50)
     .sort((a, b) => b.impressions - a.impressions)
     .slice(0, 10)
-    .map(q => ({
+    .map((q) => ({
       type: 'almost_page_one',
       query: q.query,
       page: findBestPage(q.query, queryPageMap),
@@ -279,19 +307,17 @@ function identifyQuickWins(queries, queryPageMap, consolidated) {
       potentialClicks: Math.round(q.impressions * EXPECTED_CTR[4]), // Assume page 1 mid
       action: 'Add internal links and expand content section for this topic',
       effort: 'medium',
-      impact: 'medium'
+      impact: 'medium',
     }));
 
   wins.push(...ctrWins, ...strikingWins, ...almostWins);
 
-  return wins
-    .sort((a, b) => b.potentialClicks - a.potentialClicks)
-    .slice(0, 20);
+  return wins.sort((a, b) => b.potentialClicks - a.potentialClicks).slice(0, 20);
 }
 
 function findBestPage(query, queryPageMap) {
   const matches = queryPageMap
-    .filter(r => r.query === query)
+    .filter((r) => r.query === query)
     .sort((a, b) => a.position - b.position);
   return matches.length > 0 ? matches[0].page : null;
 }

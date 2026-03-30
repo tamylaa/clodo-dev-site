@@ -24,7 +24,6 @@ import {
   resolveAutomationPolicySiteId,
 } from '../platform/automation-policy.mjs';
 
-
 // ═══════════════════════════════════════════════════════════════════
 // RESULT SHAPE
 // ═══════════════════════════════════════════════════════════════════
@@ -48,7 +47,6 @@ import {
  * @property {string[]} errors         - All error messages
  * @property {Object|null} consolidated - Consolidated data (for downstream use)
  */
-
 
 // ═══════════════════════════════════════════════════════════════════
 // RUNNER
@@ -88,11 +86,7 @@ export async function executeWorkflow(profileOrOptions, runContext) {
     options = profileOrOptions.options || {};
   }
 
-  const {
-    parallelize = true,
-    continueOnError = true,
-    timeoutMs = 120000,
-  } = options;
+  const { parallelize = true, continueOnError = true, timeoutMs = 120000 } = options;
 
   // Optional central policy gate (FF_AUTOMATION_POLICY_GATE).
   // Additive behavior: when disabled, workflow execution is unchanged.
@@ -132,9 +126,7 @@ export async function executeWorkflow(profileOrOptions, runContext) {
 
   // ── Resolve dependencies → topological order ────────────────────
   const resolvedIds = resolveSteps(requestedSteps);
-  const groups = parallelize
-    ? computeParallelGroups(resolvedIds)
-    : resolvedIds.map(id => [id]); // Sequential fallback
+  const groups = parallelize ? computeParallelGroups(resolvedIds) : resolvedIds.map((id) => [id]); // Sequential fallback
 
   // ── Build shared step context ───────────────────────────────────
   const ctx = _buildContext(env, tenant, params, customerConfig);
@@ -156,7 +148,9 @@ export async function executeWorkflow(profileOrOptions, runContext) {
   const executedStepIds = new Set();
 
   for (const group of groups) {
-    if (aborted) { break; }
+    if (aborted) {
+      break;
+    }
 
     // Check timeout
     if (Date.now() - startTime > timeoutMs) {
@@ -175,22 +169,34 @@ export async function executeWorkflow(profileOrOptions, runContext) {
     const groupPromises = group.map(async (stepId) => {
       const step = getStep(stepId);
       if (!step) {
-        return { id: stepId, status: 'skipped', durationMs: 0, data: null, error: `Unknown step: ${stepId}` };
+        return {
+          id: stepId,
+          status: 'skipped',
+          durationMs: 0,
+          data: null,
+          error: `Unknown step: ${stepId}`,
+        };
       }
 
       // Check if dependencies have all succeeded or are available
-      const depsMet = step.depends.every(dep => {
+      const depsMet = step.depends.every((dep) => {
         // Dependency met if: (a) not in our resolved list (external), or (b) completed
         return !resolvedIds.includes(dep) || ctx.results[dep] !== undefined;
       });
       // Also check soft dependencies (only enforced when present in this workflow)
       const softDeps = step.softDepends || [];
-      const softMet = softDeps.every(dep => {
+      const softMet = softDeps.every((dep) => {
         return !resolvedIds.includes(dep) || ctx.results[dep] !== undefined;
       });
 
       if (!depsMet || !softMet) {
-        return { id: stepId, status: 'skipped', durationMs: 0, data: null, error: 'Dependencies not met' };
+        return {
+          id: stepId,
+          status: 'skipped',
+          durationMs: 0,
+          data: null,
+          error: 'Dependencies not met',
+        };
       }
 
       const stepStart = Date.now();
@@ -205,23 +211,37 @@ export async function executeWorkflow(profileOrOptions, runContext) {
           ctx.consolidated = result;
         }
 
-        return { id: stepId, status: 'success', durationMs: Date.now() - stepStart, data: result, error: null };
+        return {
+          id: stepId,
+          status: 'success',
+          durationMs: Date.now() - stepStart,
+          data: result,
+          error: null,
+        };
       } catch (err) {
         const errMsg = err?.message || String(err);
         console.error(`[WorkflowRunner] Step "${stepId}" failed: ${errMsg}`);
         ctx.results[stepId] = null; // Null result so dependents can fallback
-        return { id: stepId, status: 'error', durationMs: Date.now() - stepStart, data: null, error: errMsg };
+        return {
+          id: stepId,
+          status: 'error',
+          durationMs: Date.now() - stepStart,
+          data: null,
+          error: errMsg,
+        };
       }
     });
 
     const groupResults = await Promise.all(groupPromises);
     stepResults.push(...groupResults);
-    for (const r of groupResults) { executedStepIds.add(r.id); }
+    for (const r of groupResults) {
+      executedStepIds.add(r.id);
+    }
 
     // Check for fatal errors (abort if not continueOnError)
-    const groupErrors = groupResults.filter(r => r.status === 'error');
+    const groupErrors = groupResults.filter((r) => r.status === 'error');
     if (groupErrors.length > 0) {
-      errors.push(...groupErrors.map(r => `${r.id}: ${r.error}`));
+      errors.push(...groupErrors.map((r) => `${r.id}: ${r.error}`));
       if (!continueOnError) {
         aborted = true;
       }
@@ -242,14 +262,20 @@ export async function executeWorkflow(profileOrOptions, runContext) {
   }
   // ── Build result ────────────────────────────────────────────────
   const totalDurationMs = Date.now() - startTime;
-  const successes = stepResults.filter(r => r.status === 'success').length;
-  const failures = stepResults.filter(r => r.status === 'error').length;
-  const notReached = stepResults.filter(r => r.status === 'not-reached').length;
+  const successes = stepResults.filter((r) => r.status === 'success').length;
+  const failures = stepResults.filter((r) => r.status === 'error').length;
+  const notReached = stepResults.filter((r) => r.status === 'not-reached').length;
 
   let status = 'success';
-  if (failures > 0 && successes > 0) { status = 'partial'; }
-  if (failures > 0 && successes === 0) { status = 'error'; }
-  if (notReached > 0 && status === 'success') { status = 'partial'; }
+  if (failures > 0 && successes > 0) {
+    status = 'partial';
+  }
+  if (failures > 0 && successes === 0) {
+    status = 'error';
+  }
+  if (notReached > 0 && status === 'success') {
+    status = 'partial';
+  }
 
   return {
     profileId,
@@ -261,7 +287,6 @@ export async function executeWorkflow(profileOrOptions, runContext) {
     consolidated: ctx.consolidated,
   };
 }
-
 
 // ═══════════════════════════════════════════════════════════════════
 // CONVENIENCE: Run a single step in isolation
@@ -277,15 +302,24 @@ export async function executeWorkflow(profileOrOptions, runContext) {
  */
 export async function executeSingleStep(stepId, runContext, preloadedResults = {}) {
   const result = await executeWorkflow(
-    { id: `single:${stepId}`, steps: [stepId], options: { parallelize: false, continueOnError: false } },
+    {
+      id: `single:${stepId}`,
+      steps: [stepId],
+      options: { parallelize: false, continueOnError: false },
+    },
     { ...runContext, _preloadedResults: preloadedResults }
   );
 
-  return result.steps.find(s => s.id === stepId) || {
-    id: stepId, status: 'error', durationMs: 0, data: null, error: 'Step not found in results',
-  };
+  return (
+    result.steps.find((s) => s.id === stepId) || {
+      id: stepId,
+      status: 'error',
+      durationMs: 0,
+      data: null,
+      error: 'Step not found in results',
+    }
+  );
 }
-
 
 // ═══════════════════════════════════════════════════════════════════
 // INTERNAL HELPERS
@@ -308,7 +342,7 @@ function _buildContext(env, tenant, params, customerConfig) {
     customerConfig,
     results: {},
     consolidated: null,
-    _orchestrator: null,  // Lazily populated by step-registry._getOrchestrator
+    _orchestrator: null, // Lazily populated by step-registry._getOrchestrator
 
     // Tenant-scoped KV helpers
     kvGet: tenant
@@ -327,9 +361,7 @@ function _buildContext(env, tenant, params, customerConfig) {
       ? (key, val, opts) => tenant.historyPut(key, val, opts)
       : (key, val, opts) => env.KV_HISTORY.put(key, val, opts),
 
-    historyList: tenant
-      ? (opts) => tenant.historyList(opts)
-      : (opts) => env.KV_HISTORY.list(opts),
+    historyList: tenant ? (opts) => tenant.historyList(opts) : (opts) => env.KV_HISTORY.list(opts),
   };
 }
 
@@ -347,4 +379,3 @@ function _errorResult(profileId, startTime, errorMsg) {
     consolidated: null,
   };
 }
-

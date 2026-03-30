@@ -13,7 +13,6 @@ import { SERVICE_NAMES } from '../config/service-names.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'credit-manager' });
 
-
 const ATOMIC_CONSUME_SQL = `
   UPDATE credit_balance
   SET balance = balance - :amount,
@@ -33,7 +32,11 @@ function _toIdempotentTxId(userId, metadata = {}) {
   if (!raw) {
     return `tx_${userId}_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
   }
-  const safe = String(raw).trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 60) || 'request';
+  const safe =
+    String(raw)
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]/g, '')
+      .slice(0, 60) || 'request';
   return `tx_${userId}_${safe}`;
 }
 
@@ -42,8 +45,12 @@ function _isAllowedConsumeResult(result) {
 }
 
 function _toShadowBoolInt(value) {
-  if (value === true) { return 1; }
-  if (value === false) { return 0; }
+  if (value === true) {
+    return 1;
+  }
+  if (value === false) {
+    return 0;
+  }
   return null;
 }
 
@@ -60,8 +67,8 @@ async function _logCreditShadowComparison(env, payload) {
 
   if (env?.DB) {
     try {
-      await env.DB
-        .prepare(`
+      await env.DB.prepare(
+        `
           INSERT INTO shadow_comparisons (
             id,
             type,
@@ -72,7 +79,8 @@ async function _logCreditShadowComparison(env, payload) {
             match,
             created_at
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        `)
+        `
+      )
         .bind(
           id,
           payload.type,
@@ -187,9 +195,7 @@ async function _runLegacyConsumeCredits(db, userId, amount, reason, metadata, tx
         now,
         now
       ),
-    db
-      .prepare(QUERIES.setCreditBalance)
-      .bind(newBalance, now, txId, userId),
+    db.prepare(QUERIES.setCreditBalance).bind(newBalance, now, txId, userId),
   ]);
 
   return { success: true, newBalance, transactionId: txId };
@@ -252,10 +258,7 @@ async function _runAtomicConsumeCredits(db, userId, amount, reason, metadata, tx
     .first();
 
   if (!updated) {
-    await db
-      .prepare(QUERIES.setCreditTransactionOutcome)
-      .bind('failed', null, now, txId)
-      .run();
+    await db.prepare(QUERIES.setCreditTransactionOutcome).bind('failed', null, now, txId).run();
 
     const have = await getCredits(db, userId);
     return {
@@ -281,10 +284,7 @@ async function _runAtomicConsumeCredits(db, userId, amount, reason, metadata, tx
  */
 export async function initializeCredits(db, userId, initialBalance = 0) {
   const now = Math.floor(Date.now() / 1000);
-  await db
-    .prepare(QUERIES.initCreditBalance)
-    .bind(userId, initialBalance, now)
-    .run();
+  await db.prepare(QUERIES.initCreditBalance).bind(userId, initialBalance, now).run();
 }
 
 /**
@@ -296,7 +296,16 @@ export async function getCredits(db, userId) {
   return result?.balance ?? 0;
 }
 
-async function _consumeCreditsPrimaryPath(db, userId, amount, reason, metadata, txId, now, useAtomicDebit) {
+async function _consumeCreditsPrimaryPath(
+  db,
+  userId,
+  amount,
+  reason,
+  metadata,
+  txId,
+  now,
+  useAtomicDebit
+) {
   try {
     if (useAtomicDebit) {
       const existing = await _getTransactionById(db, txId);
@@ -328,10 +337,7 @@ async function _consumeCreditsPrimaryPath(db, userId, amount, reason, metadata, 
 
       let row;
       try {
-        row = await db
-          .prepare(ATOMIC_CONSUME_SQL)
-          .bind(amount, now, txId, userId, amount)
-          .first();
+        row = await db.prepare(ATOMIC_CONSUME_SQL).bind(amount, now, txId, userId, amount).first();
       } catch (err) {
         if ((err?.message || '').toLowerCase().includes('unique')) {
           const replay = await _getTransactionById(db, txId);
@@ -486,7 +492,16 @@ export async function consumeCredits(db, userId, amount, reason, metadata = {}, 
     return atomicResult;
   }
 
-  return _consumeCreditsPrimaryPath(db, userId, amount, reason, metadata, txId, now, useAtomicDebit);
+  return _consumeCreditsPrimaryPath(
+    db,
+    userId,
+    amount,
+    reason,
+    metadata,
+    txId,
+    now,
+    useAtomicDebit
+  );
 }
 
 /**
@@ -522,9 +537,7 @@ export async function addCredits(db, userId, amount, type, reason, metadata = {}
           now,
           now
         ),
-      db
-        .prepare(QUERIES.setCreditBalance)
-        .bind(newBalance, now, txId, userId),
+      db.prepare(QUERIES.setCreditBalance).bind(newBalance, now, txId, userId),
     ]);
 
     return { success: true, newBalance, transactionId: txId };
@@ -538,10 +551,7 @@ export async function addCredits(db, userId, amount, type, reason, metadata = {}
  * Get paginated credit history for a user.
  */
 export async function getCreditHistory(db, userId, limit = 20, offset = 0) {
-  return db
-    .prepare(QUERIES.getCreditHistory)
-    .bind(userId, limit, offset)
-    .all();
+  return db.prepare(QUERIES.getCreditHistory).bind(userId, limit, offset).all();
 }
 
 /**
@@ -564,7 +574,19 @@ export async function upsertSubscription(db, userId, plan, creditLimit, options 
 
   return db
     .prepare(QUERIES.upsertSubscription)
-    .bind(subId, userId, plan, creditLimit, activatedAt, expiresAt, 'active', stripeId, metadata, now, now)
+    .bind(
+      subId,
+      userId,
+      plan,
+      creditLimit,
+      activatedAt,
+      expiresAt,
+      'active',
+      stripeId,
+      metadata,
+      now,
+      now
+    )
     .run();
 }
 

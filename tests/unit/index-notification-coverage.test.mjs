@@ -180,6 +180,8 @@ vi.mock('../../src/workers/journey-tracker.mjs', () => ({
     SESSION_DESTROYED: 'session_destroyed',
     QUICK_LOGIN_FAILED: 'quick_login_failed',
     QUICK_LOGIN: 'quick_login',
+    COCKPIT_NAV_CLICKED: 'cockpit_nav_clicked',
+    COCKPIT_OVERFLOW_OPENED: 'cockpit_overflow_opened',
     FORGET_ME: 'forget_me',
     FIRST_VISIT: 'first_visit',
     SIGNUP: 'signup',
@@ -735,6 +737,49 @@ describe('index-notification router', () => {
     it('GET /api/my/cockpit-data delegates to handleCockpitDataAPI', async () => {
       const resp = await fetch(makeReq('/api/my/cockpit-data'), env, ctx);
       expect(handleCockpitDataAPI).toHaveBeenCalled();
+    });
+
+    it('POST /api/my/nav-event logs cockpit nav clicks for the session user', async () => {
+      getSessionUser.mockResolvedValue({ email: 'nav@test.com' });
+
+      const resp = await fetch(makeReq('/api/my/nav-event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target: 'billing', source: 'overflow', destination: '/my/billing' }),
+      }), env, ctx);
+
+      expect(resp.status).toBe(200);
+      expect(logJourneyEvent).toHaveBeenCalledWith(
+        env,
+        'nav@test.com',
+        'cockpit_nav_clicked',
+        expect.objectContaining({
+          page: '/my',
+          target: 'billing',
+          source: 'overflow',
+          destination: '/my/billing',
+        }),
+      );
+      expect(ctx.waitUntil).toHaveBeenCalled();
+    });
+
+    it('POST /api/my/nav-event records overflow openings separately', async () => {
+      const resp = await fetch(makeReq('/api/my/nav-event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target: 'overflow-menu', source: 'overflow', destination: 'opened' }),
+      }), env, ctx);
+
+      expect(resp.status).toBe(200);
+      expect(logJourneyEvent).toHaveBeenCalledWith(
+        env,
+        'anonymous',
+        'cockpit_overflow_opened',
+        expect.objectContaining({
+          target: 'overflow-menu',
+          destination: 'opened',
+        }),
+      );
     });
   });
 

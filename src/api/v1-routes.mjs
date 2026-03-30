@@ -16,7 +16,13 @@ import { Hono } from 'hono';
 import { agentAuthMiddleware, generateAgentKey, resolveAgentKey } from './agent-auth.mjs';
 import { handleOpenAPISpec } from './openapi-spec.mjs';
 import {
-  apiOk, apiError, apiNotFound, apiBadRequest, apiPaginated, apiPaymentRequired, apiRateLimited,
+  apiOk,
+  apiError,
+  apiNotFound,
+  apiBadRequest,
+  apiPaginated,
+  apiPaymentRequired,
+  apiRateLimited,
 } from '../utils/api-envelope.mjs';
 import {
   clearAutomationPause,
@@ -41,14 +47,17 @@ import {
   toggleSharePause,
   validateShareInput,
 } from '../sharing/share-token-manager.mjs';
-import { SHARE_EXPIRY_LABELS, SHARE_ROLES, SHARE_TIER_LIMITS } from '../sharing/share-constants.mjs';
+import {
+  SHARE_EXPIRY_LABELS,
+  SHARE_ROLES,
+  SHARE_TIER_LIMITS,
+} from '../sharing/share-constants.mjs';
 import { emitShareEvent } from '../sharing/share-events.mjs';
 import { checkRateLimit } from '../workers/middleware.mjs';
 import { createLogger } from '../platform/logger.mjs';
 import { SERVICE_NAMES } from '../config/service-names.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'v1-routes' });
-
 
 // ── Lazy-loaded handlers (keep cold-start minimal) ──────────────────────
 const loadCockpitData = () => import('../workers/cockpit-data-api.mjs');
@@ -149,7 +158,11 @@ function _resolvePolicyTargetSiteId(c, requestedSiteId = null) {
     return tenantSiteId;
   }
   if (_isAdminLikeAuth(c.get('authMethod'))) {
-    return resolveAutomationPolicySiteId({ tenant: c.get('tenant'), env: c.env, explicitSiteId: candidate });
+    return resolveAutomationPolicySiteId({
+      tenant: c.get('tenant'),
+      env: c.env,
+      explicitSiteId: candidate,
+    });
   }
   if (candidate !== tenantSiteId) {
     return null;
@@ -230,7 +243,7 @@ async function _enforceParityWriteRateLimit(c, actorEmail) {
     c.env,
     `rl:v1:parity-write:${actorEmail}`,
     V1_PARITY_WRITE_RATE_LIMIT.maxRequests,
-    V1_PARITY_WRITE_RATE_LIMIT.windowSeconds,
+    V1_PARITY_WRITE_RATE_LIMIT.windowSeconds
   );
   if (!rl.allowed) {
     return apiRateLimited(rl.retryAfter || V1_PARITY_WRITE_RATE_LIMIT.windowSeconds, c.req.raw);
@@ -243,7 +256,14 @@ function _validateUserSettingsUpdatePayload(body) {
     return { valid: false, error: 'Invalid settings payload' };
   }
 
-  const allowedKeys = new Set(['userEmail', 'siteId', 'timezone', 'reportHour', 'emailPrefs', 'settings']);
+  const allowedKeys = new Set([
+    'userEmail',
+    'siteId',
+    'timezone',
+    'reportHour',
+    'emailPrefs',
+    'settings',
+  ]);
   for (const key of Object.keys(body)) {
     if (!allowedKeys.has(key)) {
       return { valid: false, error: `Unsupported field: ${key}` };
@@ -284,12 +304,16 @@ function _validateUserSettingsUpdatePayload(body) {
     }
   }
 
-  if (body.settings != null && (typeof body.settings !== 'object' || Array.isArray(body.settings))) {
+  if (
+    body.settings != null &&
+    (typeof body.settings !== 'object' || Array.isArray(body.settings))
+  ) {
     return { valid: false, error: 'settings must be an object when provided' };
   }
 
-  const hasWritableField = ['timezone', 'reportHour', 'emailPrefs', 'settings']
-    .some((key) => Object.prototype.hasOwnProperty.call(body, key));
+  const hasWritableField = ['timezone', 'reportHour', 'emailPrefs', 'settings'].some((key) =>
+    Object.prototype.hasOwnProperty.call(body, key)
+  );
   if (!hasWritableField) {
     return { valid: false, error: 'At least one writable field is required' };
   }
@@ -312,7 +336,15 @@ function _validateShareCreatePayload(body) {
     return { valid: false, error: 'Invalid share payload' };
   }
 
-  const allowedKeys = new Set(['userEmail', 'siteId', 'siteDomain', 'scopes', 'role', 'label', 'expirySec']);
+  const allowedKeys = new Set([
+    'userEmail',
+    'siteId',
+    'siteDomain',
+    'scopes',
+    'role',
+    'label',
+    'expirySec',
+  ]);
   for (const key of Object.keys(body)) {
     if (!allowedKeys.has(key)) {
       return { valid: false, error: `Unsupported field: ${key}` };
@@ -331,7 +363,11 @@ function _validateShareCreatePayload(body) {
     return { valid: false, error: 'siteDomain must be a non-empty string when provided' };
   }
 
-  if (!Array.isArray(body.scopes) || body.scopes.length === 0 || body.scopes.some((scope) => typeof scope !== 'string' || !scope.trim())) {
+  if (
+    !Array.isArray(body.scopes) ||
+    body.scopes.length === 0 ||
+    body.scopes.some((scope) => typeof scope !== 'string' || !scope.trim())
+  ) {
     return { valid: false, error: 'scopes must be a non-empty array of strings' };
   }
 
@@ -401,7 +437,8 @@ async function _loadUserSettingsData(env, siteId, actorEmail) {
   const settingsKey = `user-settings:${siteId}:${actorEmail}`;
   const settings = (await env.KV_ANALYTICS.get(settingsKey, 'json')) || {};
   const emailPrefs = (await env.KV_ANALYTICS.get(`email-prefs:${actorEmail}`, 'json')) || null;
-  const scheduleOverride = (await env.KV_ANALYTICS.get(`schedule-override:${siteId}`, 'json')) || null;
+  const scheduleOverride =
+    (await env.KV_ANALYTICS.get(`schedule-override:${siteId}`, 'json')) || null;
   return { settings, emailPrefs, scheduleOverride };
 }
 
@@ -460,7 +497,10 @@ function _timingSafeEqual(a, b) {
 }
 
 async function _hashToken(token) {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(token || '')));
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(String(token || ''))
+  );
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
@@ -528,11 +568,21 @@ function extractFilterParams(url) {
   const isValidDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) || /^-\d+d$/.test(v);
   const isValidPeriod = (v) => /^\d+d$/.test(v) && parseInt(v) <= 365;
 
-  if (from && isValidDate(from)) { params.set('from', from); }
-  if (to && (isValidDate(to) || to === 'now')) { params.set('to', to); }
-  if (period && isValidPeriod(period)) { params.set('period', period); }
-  if (page && /^\d+$/.test(page) && parseInt(page) >= 1) { params.set('page', page); }
-  if (limit && /^\d+$/.test(limit) && parseInt(limit) >= 1 && parseInt(limit) <= 200) { params.set('limit', limit); }
+  if (from && isValidDate(from)) {
+    params.set('from', from);
+  }
+  if (to && (isValidDate(to) || to === 'now')) {
+    params.set('to', to);
+  }
+  if (period && isValidPeriod(period)) {
+    params.set('period', period);
+  }
+  if (page && /^\d+$/.test(page) && parseInt(page) >= 1) {
+    params.set('page', page);
+  }
+  if (limit && /^\d+$/.test(limit) && parseInt(limit) >= 1 && parseInt(limit) <= 200) {
+    params.set('limit', limit);
+  }
 
   const qs = params.toString();
   return qs ? `?${qs}` : '';
@@ -638,7 +688,11 @@ v1.get('/user/settings', async (c) => {
     return apiError('Forbidden', 403, c.req.raw, { code: 'FORBIDDEN' });
   }
 
-  const { settings, emailPrefs, scheduleOverride } = await _loadUserSettingsData(c.env, siteId, actor.email);
+  const { settings, emailPrefs, scheduleOverride } = await _loadUserSettingsData(
+    c.env,
+    siteId,
+    actor.email
+  );
   return apiOk(
     _mapUserSettingsResponse({
       userEmail: actor.email,
@@ -647,7 +701,7 @@ v1.get('/user/settings', async (c) => {
       emailPrefs,
       scheduleOverride,
     }),
-    { request: c.req.raw },
+    { request: c.req.raw }
   );
 });
 
@@ -715,7 +769,9 @@ v1.put('/user/settings', async (c) => {
         productUpdates: validation.data.emailPrefs.productUpdates !== false,
         seoTips: validation.data.emailPrefs.seoTips !== false,
         creditAlerts: validation.data.emailPrefs.creditAlerts !== false,
-        allEmails: validation.data.emailPrefs.lifecycle !== false || validation.data.emailPrefs.productUpdates !== false,
+        allEmails:
+          validation.data.emailPrefs.lifecycle !== false ||
+          validation.data.emailPrefs.productUpdates !== false,
         updatedAt: new Date().toISOString(),
       }),
       { expirationTtl: TTL.OAUTH_TOKEN }
@@ -730,11 +786,9 @@ v1.put('/user/settings', async (c) => {
       updatedBy: actor.email,
       updatedAt: new Date().toISOString(),
     };
-    await c.env.KV_ANALYTICS.put(
-      `schedule-override:${siteId}`,
-      JSON.stringify(scheduleOverride),
-      { expirationTtl: TTL.OAUTH_TOKEN }
-    );
+    await c.env.KV_ANALYTICS.put(`schedule-override:${siteId}`, JSON.stringify(scheduleOverride), {
+      expirationTtl: TTL.OAUTH_TOKEN,
+    });
   }
 
   return apiOk({ success: true, userEmail: actor.email, siteId }, { request: c.req.raw });
@@ -768,7 +822,11 @@ v1.post('/enterprise/inquiries', async (c) => {
 
   const { tier } = await _resolveUserTier(c, actor.email);
   if (!meetsMinimumTier(tier, 'growth')) {
-    return apiPaymentRequired('This feature requires a Growth plan or higher.', '/my/billing', c.req.raw);
+    return apiPaymentRequired(
+      'This feature requires a Growth plan or higher.',
+      '/my/billing',
+      c.req.raw
+    );
   }
 
   const payload = {
@@ -823,18 +881,22 @@ v1.post('/billing/coupons/validate', async (c) => {
   }
 
   const coupon = result.coupon;
-  return apiOk({
-    valid: true,
-    code,
-    type: coupon.type,
-    value: coupon.value,
-    description: coupon.description,
-    effect: coupon.type === 'percent_off'
-      ? `${coupon.value}% off`
-      : coupon.type === 'bonus_credits'
-        ? `+${coupon.value} bonus credits`
-        : coupon.description,
-  }, { request: c.req.raw });
+  return apiOk(
+    {
+      valid: true,
+      code,
+      type: coupon.type,
+      value: coupon.value,
+      description: coupon.description,
+      effect:
+        coupon.type === 'percent_off'
+          ? `${coupon.value}% off`
+          : coupon.type === 'bonus_credits'
+            ? `+${coupon.value} bonus credits`
+            : coupon.description,
+    },
+    { request: c.req.raw }
+  );
 });
 
 // ── Share Management Parity ─────────────────────────────────────────
@@ -911,16 +973,24 @@ v1.post('/shares', async (c) => {
 
   const { tier } = await _resolveUserTier(c, actor.email);
   if (!meetsMinimumTier(tier, 'starter')) {
-    return apiPaymentRequired('This feature requires a Starter plan or higher.', '/my/billing', c.req.raw);
+    return apiPaymentRequired(
+      'This feature requires a Starter plan or higher.',
+      '/my/billing',
+      c.req.raw
+    );
   }
 
   const activeCount = await countActiveShares(c.env, actor.email);
-  const validation = validateShareInput({
-    scopes: payloadValidation.data.scopes,
-    role: payloadValidation.data.role,
-    label: payloadValidation.data.label,
-    expirySec: payloadValidation.data.expirySec,
-  }, tier, activeCount);
+  const validation = validateShareInput(
+    {
+      scopes: payloadValidation.data.scopes,
+      role: payloadValidation.data.role,
+      label: payloadValidation.data.label,
+      expirySec: payloadValidation.data.expirySec,
+    },
+    tier,
+    activeCount
+  );
   if (!validation.valid) {
     return apiBadRequest(validation.error, c.req.raw);
   }
@@ -931,7 +1001,8 @@ v1.post('/shares', async (c) => {
   }
 
   const settings = await c.env.KV_ANALYTICS.get(`user-settings:${siteId}:${actor.email}`, 'json');
-  const siteDomain = payloadValidation.data.siteDomain || settings?.siteDomain || c.get('tenant')?.domain || 'site';
+  const siteDomain =
+    payloadValidation.data.siteDomain || settings?.siteDomain || c.get('tenant')?.domain || 'site';
   const allowBrandedShares = SHARE_TIER_LIMITS[tier]?.brandedShares;
   const brand = allowBrandedShares && c.get('tenant')?.getBrand ? c.get('tenant').getBrand() : null;
 
@@ -953,9 +1024,12 @@ v1.post('/shares', async (c) => {
     scopes: record.scopes,
     role: record.role,
     tier,
-  }).catch(() => { });
+  }).catch(() => {});
 
-  return apiOk(_mapShareCreateResponse({ token, record, origin: new URL(c.req.url).origin }), { request: c.req.raw, status: 201 });
+  return apiOk(_mapShareCreateResponse({ token, record, origin: new URL(c.req.url).origin }), {
+    request: c.req.raw,
+    status: 201,
+  });
 });
 
 v1.delete('/shares/:token', async (c) => {
@@ -999,7 +1073,7 @@ v1.delete('/shares/:token', async (c) => {
     return apiNotFound('Share not found or already revoked', c.req.raw);
   }
 
-  emitShareEvent(c.env, 'share.revoked', { owner: actor.email, token }).catch(() => { });
+  emitShareEvent(c.env, 'share.revoked', { owner: actor.email, token }).catch(() => {});
   return apiOk({ revoked: true }, { request: c.req.raw });
 });
 
@@ -1080,11 +1154,14 @@ v1.get('/auth/keys/current', async (c) => {
     }
   }
 
-  return c.json({
-    keyId: currentKey.keyId,
-    email: c.get('agentEmail') || null,
-    source: currentKey.source || 'd1',
-  }, 200);
+  return c.json(
+    {
+      keyId: currentKey.keyId,
+      email: c.get('agentEmail') || null,
+      source: currentKey.source || 'd1',
+    },
+    200
+  );
 });
 
 v1.post('/auth/keys/rotate', async (c) => {
@@ -1136,12 +1213,15 @@ v1.post('/auth/keys/rotate', async (c) => {
   });
 
   // Key is returned exactly once and is never persisted in plaintext after this response.
-  return c.json({
-    key: newKey.key,
-    keyId: newKey.keyId,
-    expiresAt: _toIso(newKey.expiresAt),
-    rotatedFrom: currentKey.keyId,
-  }, 200);
+  return c.json(
+    {
+      key: newKey.key,
+      keyId: newKey.keyId,
+      expiresAt: _toIso(newKey.expiresAt),
+      rotatedFrom: currentKey.keyId,
+    },
+    200
+  );
 });
 
 v1.post('/auth/keys/revoke', async (c) => {
@@ -1153,7 +1233,9 @@ v1.post('/auth/keys/revoke', async (c) => {
   const isAdmin = authMethod === 'admin_token';
   const isApiKeyCaller = authMethod === 'api_key';
   if (!isAdmin && !isApiKeyCaller) {
-    return apiError('Bearer API key or admin token required', 401, c.req.raw, { code: 'UNAUTHORIZED' });
+    return apiError('Bearer API key or admin token required', 401, c.req.raw, {
+      code: 'UNAUTHORIZED',
+    });
   }
 
   let body;
@@ -1170,8 +1252,9 @@ v1.post('/auth/keys/revoke', async (c) => {
 
   let keyRow = null;
   if (c.env?.DB) {
-    keyRow = await c.env.DB
-      .prepare('SELECT id, user_email, key_hash, revoked_at FROM agent_api_keys WHERE id = ? LIMIT 1')
+    keyRow = await c.env.DB.prepare(
+      'SELECT id, user_email, key_hash, revoked_at FROM agent_api_keys WHERE id = ? LIMIT 1'
+    )
       .bind(requestedKeyId)
       .first();
   }
@@ -1180,7 +1263,9 @@ v1.post('/auth/keys/revoke', async (c) => {
   const matched = keyRow && _timingSafeEqual(String(keyRow.id || ''), requestedKeyId);
 
   if (!isAdmin) {
-    const ownsKey = matched && _timingSafeEqual(String(keyRow.user_email || ''), String(c.get('agentEmail') || ''));
+    const ownsKey =
+      matched &&
+      _timingSafeEqual(String(keyRow.user_email || ''), String(c.get('agentEmail') || ''));
     if (!ownsKey) {
       // Same response for non-existent and non-owned key ids.
       return apiError('Forbidden', 403, c.req.raw, { code: 'FORBIDDEN' });
@@ -1193,8 +1278,7 @@ v1.post('/auth/keys/revoke', async (c) => {
   if (matched) {
     revokedAt = Number(keyRow.revoked_at) || now;
     if (!keyRow.revoked_at) {
-      await c.env.DB
-        .prepare('UPDATE agent_api_keys SET revoked_at = ? WHERE id = ?')
+      await c.env.DB.prepare('UPDATE agent_api_keys SET revoked_at = ? WHERE id = ?')
         .bind(now, requestedKeyId)
         .run();
       revokedAt = now;
@@ -1203,11 +1287,14 @@ v1.post('/auth/keys/revoke', async (c) => {
     await _revokeLegacyKvKey(c.env, keyRow.user_email, keyRow.key_hash);
   }
 
-  return c.json({
-    revoked: true,
-    keyId: requestedKeyId,
-    revokedAt: _toIso(revokedAt),
-  }, 200);
+  return c.json(
+    {
+      revoked: true,
+      keyId: requestedKeyId,
+      revokedAt: _toIso(revokedAt),
+    },
+    200
+  );
 });
 
 // ── Automation Policy ────────────────────────────────────────────────
@@ -1297,13 +1384,17 @@ v1.get('/automation/policy/decisions', async (c) => {
 
   try {
     const result = await listPolicyDecisions(c.env, { siteId, page, limit });
-    return apiPaginated(result.items, {
-      total: result.total,
-      page: result.page,
-      limit: result.limit,
-    }, {
-      request: c.req.raw,
-    });
+    return apiPaginated(
+      result.items,
+      {
+        total: result.total,
+        page: result.page,
+        limit: result.limit,
+      },
+      {
+        request: c.req.raw,
+      }
+    );
   } catch (err) {
     logger.error('automation_policy_decisions_list_failed', {
       siteId,
@@ -1413,7 +1504,9 @@ v1.post('/events/click', async (c) => {
     const kvKey = `campaign-clicks:${slug}:${new Date().toISOString().slice(0, 10)}`;
     const cur = parseInt((await c.env.KV_ANALYTICS.get(kvKey)) || '0', 10);
     await c.env.KV_ANALYTICS.put(kvKey, String(cur + 1), { expirationTtl: 90 * 86400 });
-  } catch { /* non-critical */ }
+  } catch {
+    /* non-critical */
+  }
 
   // 2. If affiliate code provided, insert into D1 affiliate_clicks (best-effort)
   let affiliateRecorded = false;
@@ -1421,28 +1514,44 @@ v1.post('/events/click', async (c) => {
     try {
       const affiliate = await c.env.DB.prepare(
         'SELECT id FROM affiliates WHERE code = ? AND status = ?'
-      ).bind(affiliateCode, 'active').first();
+      )
+        .bind(affiliateCode, 'active')
+        .first();
 
       if (affiliate) {
         const ip = c.req.raw.headers.get('CF-Connecting-IP') || 'unknown';
         const data = new TextEncoder().encode(ip + ':affiliate-salt');
         const hash = await crypto.subtle.digest('SHA-256', data);
         const ipHash = Array.from(new Uint8Array(hash))
-          .slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('');
+          .slice(0, 8)
+          .map((b) => b.toString(16).padStart(2, '0'))
+          .join('');
         const country = c.req.raw.headers.get('CF-IPCountry') || 'XX';
 
         await c.env.DB.prepare(
           `INSERT INTO affiliate_clicks (affiliate_id, ip_hash, user_agent, landing_page, referrer, country)
            VALUES (?, ?, ?, ?, ?, ?)`
-        ).bind(affiliate.id, ipHash, userAgent.slice(0, 500), slug, referrer.slice(0, 500), country).run();
+        )
+          .bind(
+            affiliate.id,
+            ipHash,
+            userAgent.slice(0, 500),
+            slug,
+            referrer.slice(0, 500),
+            country
+          )
+          .run();
 
-        c.env.DB.prepare(
-          'UPDATE affiliates SET total_clicks = total_clicks + 1 WHERE id = ?'
-        ).bind(affiliate.id).run().catch(e => logger.error('[API] Affiliate click count update failed:', e.message));
+        c.env.DB.prepare('UPDATE affiliates SET total_clicks = total_clicks + 1 WHERE id = ?')
+          .bind(affiliate.id)
+          .run()
+          .catch((e) => logger.error('[API] Affiliate click count update failed:', e.message));
 
         affiliateRecorded = true;
       }
-    } catch { /* non-critical */ }
+    } catch {
+      /* non-critical */
+    }
   }
 
   return apiOk({ recorded: true, affiliateRecorded, slug }, { request: c.req.raw });
@@ -1485,7 +1594,7 @@ v1.get('/analytics/consolidated', async (c) => {
   const filterQS = extractFilterParams(new URL(c.req.url));
   const rewritten = new Request(
     new URL(`/api/analytics-consolidated${filterQS}`, c.req.url).toString(),
-    c.req.raw,
+    c.req.raw
   );
   const raw = await handleAnalyticsAPI(rewritten, c.env, c.get('tenant'));
   try {
@@ -1501,7 +1610,7 @@ v1.get('/analytics/recommendations', async (c) => {
   const filterQS = extractFilterParams(new URL(c.req.url));
   const rewritten = new Request(
     new URL(`/api/recommendations${filterQS}`, c.req.url).toString(),
-    c.req.raw,
+    c.req.raw
   );
   const raw = await handleAnalyticsAPI(rewritten, c.env, c.get('tenant'));
   try {
@@ -1517,7 +1626,7 @@ v1.get('/analytics/metrics', async (c) => {
   const filterQS = extractFilterParams(new URL(c.req.url));
   const rewritten = new Request(
     new URL(`/api/metrics${filterQS}`, c.req.url).toString(),
-    c.req.raw,
+    c.req.raw
   );
   const raw = await handleAnalyticsAPI(rewritten, c.env, c.get('tenant'));
   try {
@@ -1533,7 +1642,7 @@ v1.get('/analytics/insights', async (c) => {
   const filterQS = extractFilterParams(new URL(c.req.url));
   const rewritten = new Request(
     new URL(`/api/insights${filterQS}`, c.req.url).toString(),
-    c.req.raw,
+    c.req.raw
   );
   const raw = await handleAnalyticsAPI(rewritten, c.env, c.get('tenant'));
   try {
@@ -1559,10 +1668,10 @@ v1.post('/ai/chat', async (c) => {
 
 v1.get('/ai/status', async (c) => {
   const { handleAIRequest } = await loadAIGate();
-  const rewritten = new Request(
-    new URL('/api/ai/status', c.req.url).toString(),
-    { method: 'GET', headers: c.req.raw.headers },
-  );
+  const rewritten = new Request(new URL('/api/ai/status', c.req.url).toString(), {
+    method: 'GET',
+    headers: c.req.raw.headers,
+  });
   const raw = await handleAIRequest(rewritten, c.env, c.get('tenant'));
   try {
     const data = await raw.json();
@@ -1576,10 +1685,7 @@ v1.get('/ai/status', async (c) => {
 
 v1.post('/actions/status', async (c) => {
   const { handleActionRoutes } = await loadAPIRoutes();
-  const rewritten = new Request(
-    new URL('/api/actions/status', c.req.url).toString(),
-    c.req.raw,
-  );
+  const rewritten = new Request(new URL('/api/actions/status', c.req.url).toString(), c.req.raw);
   const raw = await handleActionRoutes(rewritten, c.env, c.get('tenant'));
   try {
     const data = await raw.json();
@@ -1593,10 +1699,7 @@ v1.post('/actions/status', async (c) => {
 
 v1.post('/feedback/rate', async (c) => {
   const { handleFeedbackRoutes } = await loadAPIRoutes();
-  const rewritten = new Request(
-    new URL('/api/feedback/rate', c.req.url).toString(),
-    c.req.raw,
-  );
+  const rewritten = new Request(new URL('/api/feedback/rate', c.req.url).toString(), c.req.raw);
   const raw = await handleFeedbackRoutes(rewritten, c.env, c.get('tenant'));
   try {
     const data = await raw.json();

@@ -221,6 +221,26 @@ describe('OAuthIntegration', () => {
     expect(result.json.error).toBeTruthy();
   });
 
+  it('maps invalid_grant to reconnect guidance', () => {
+    const result = formatOAuthErrorResponse({ code: 'invalid_grant' });
+    expect(result.json.message).toContain('expired');
+    expect(result.json.message).toContain('reconnect');
+  });
+
+  it('uses a friendly fallback message when no code mapping exists', () => {
+    const result = formatOAuthErrorResponse({ code: 'unknown_error' });
+    expect(result.json.message).toContain('Google connection');
+  });
+
+  it('supports provider label substitution for white-label copy', () => {
+    const result = formatOAuthErrorResponse(
+      { code: 'invalid_grant' },
+      { providerLabel: 'Search Console' }
+    );
+    expect(result.json.message).toContain('Search Console');
+    expect(result.json.message).toContain('reconnect');
+  });
+
   it('should have getStatus method', async () => {
     expect(typeof integration.getStatus).toBe('function');
   });
@@ -460,7 +480,7 @@ describe('Error Handling', () => {
   it('should handle missing encryption key', async () => {
     const envMissingKey = { ...mockEnv };
     delete envMissingKey.OAUTH_ENCRYPTION_KEY;
-    
+
     const manager = new TokenManager(envMissingKey, 'test-site');
     expect(manager).toBeDefined();
   });
@@ -468,7 +488,7 @@ describe('Error Handling', () => {
   it('should handle disabled OAuth provider', async () => {
     const disabledTenant = { ...mockTenant };
     disabledTenant.isOAuthEnabled = () => false;
-    
+
     const integration = new OAuthIntegration(mockEnv, disabledTenant);
     expect(integration).toBeDefined();
   });

@@ -23,8 +23,8 @@
 // ── States ──────────────────────────────────────────────────────────────
 
 export const CircuitState = Object.freeze({
-  CLOSED:    'CLOSED',
-  OPEN:      'OPEN',
+  CLOSED: 'CLOSED',
+  OPEN: 'OPEN',
   HALF_OPEN: 'HALF_OPEN',
 });
 
@@ -74,13 +74,10 @@ export class CircuitBreaker {
    * @param {Function} [options.isFailure]        — Custom predicate: (error|response) → boolean
    * @param {Function} [options.onStateChange]    — Callback: (name, from, to) => void
    */
-  constructor(name, {
-    threshold = 5,
-    resetTimeoutMs = 30000,
-    halfOpenMax = 1,
-    isFailure,
-    onStateChange,
-  } = {}) {
+  constructor(
+    name,
+    { threshold = 5, resetTimeoutMs = 30000, halfOpenMax = 1, isFailure, onStateChange } = {}
+  ) {
     this.name = name;
     this.threshold = threshold;
     this.resetTimeoutMs = resetTimeoutMs;
@@ -121,9 +118,7 @@ export class CircuitBreaker {
       totalFailures: this._totalFailures,
       totalSuccesses: this._totalSuccesses,
       totalRejected: this._totalRejected,
-      lastFailureTime: this._lastFailureTime
-        ? new Date(this._lastFailureTime).toISOString()
-        : null,
+      lastFailureTime: this._lastFailureTime ? new Date(this._lastFailureTime).toISOString() : null,
     };
   }
 
@@ -153,7 +148,9 @@ export class CircuitBreaker {
     if (currentState === CircuitState.HALF_OPEN) {
       if (this._halfOpenInFlight >= this.halfOpenMax) {
         this._totalRejected++;
-        if (fallback) {return fallback();}
+        if (fallback) {
+          return fallback();
+        }
         throw new CircuitOpenError(this.name, this.resetTimeoutMs);
       }
       this._halfOpenInFlight++;
@@ -172,7 +169,6 @@ export class CircuitBreaker {
 
       this._recordSuccess();
       return result;
-
     } catch (err) {
       // Only trip the breaker if the custom predicate considers this a real failure
       // (e.g., 401/403 auth errors should NOT trip the breaker)
@@ -180,7 +176,6 @@ export class CircuitBreaker {
         this._recordFailure(err);
       }
       throw err;
-
     } finally {
       if (currentState === CircuitState.HALF_OPEN) {
         this._halfOpenInFlight--;
@@ -220,7 +215,9 @@ export class CircuitBreaker {
     this._lastFailureTime = Date.now();
 
     const errMsg = errorOrResponse?.message || errorOrResponse?.status || 'unknown';
-    console.warn(`[CircuitBreaker:${this.name}] Failure #${this._failureCount}/${this.threshold}: ${errMsg}`);
+    console.warn(
+      `[CircuitBreaker:${this.name}] Failure #${this._failureCount}/${this.threshold}: ${errMsg}`
+    );
 
     if (this._state === CircuitState.HALF_OPEN) {
       // Probe failed — reopen
@@ -260,7 +257,9 @@ export class CircuitBreaker {
  * Does NOT treat 4xx as circuit failures (they're client errors, not service issues).
  */
 function defaultIsFailure(resultOrError) {
-  if (resultOrError instanceof Error) {return true;}
+  if (resultOrError instanceof Error) {
+    return true;
+  }
   if (resultOrError && typeof resultOrError.status === 'number') {
     return resultOrError.status >= 500;
   }

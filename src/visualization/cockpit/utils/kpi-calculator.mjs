@@ -23,14 +23,14 @@ const MS_PER_DAY = TTL_MS.ONE_DAY;
 export function extractKPIs(kpiData) {
   const kpis = kpiData?.kpis || [];
   return {
-    clicks: kpis.find(k => k.label === 'Total Clicks')?.value || 0,
-    impressions: kpis.find(k => k.label === 'Total Impressions')?.value || 0,
-    ctr: kpis.find(k => k.label === 'Avg CTR')?.value || 0,
-    position: kpis.find(k => k.label === 'Avg Position')?.value || 0,
-    potential: kpis.find(k => k.label === 'Potential Clicks')?.value || 0,
-    clicksDelta: kpis.find(k => k.label === 'Total Clicks')?.delta,
-    ctrDelta: kpis.find(k => k.label === 'Avg CTR')?.delta,
-    positionDelta: kpis.find(k => k.label === 'Avg Position')?.delta
+    clicks: kpis.find((k) => k.label === 'Total Clicks')?.value || 0,
+    impressions: kpis.find((k) => k.label === 'Total Impressions')?.value || 0,
+    ctr: kpis.find((k) => k.label === 'Avg CTR')?.value || 0,
+    position: kpis.find((k) => k.label === 'Avg Position')?.value || 0,
+    potential: kpis.find((k) => k.label === 'Potential Clicks')?.value || 0,
+    clicksDelta: kpis.find((k) => k.label === 'Total Clicks')?.delta,
+    ctrDelta: kpis.find((k) => k.label === 'Avg CTR')?.delta,
+    positionDelta: kpis.find((k) => k.label === 'Avg Position')?.delta,
   };
 }
 
@@ -44,21 +44,36 @@ export function extractKPIs(kpiData) {
  * @returns {Object} { total, completed, inProgress, dismissed, remaining, pct }
  */
 export function computeProgress(insights, aiRecs, recStatusMap) {
-  let total = 0, completed = 0, inProgress = 0, dismissed = 0;
+  let total = 0,
+    completed = 0,
+    inProgress = 0,
+    dismissed = 0;
 
   for (const insight of insights) {
     const status = recStatusMap.get(insight.id)?.status || 'generated';
     total++;
-    if (status === 'completed') {completed++;}
-    if (status === 'acted' || status === 'in-progress') {inProgress++;}
-    if (status === 'dismissed') {dismissed++;}
+    if (status === 'completed') {
+      completed++;
+    }
+    if (status === 'acted' || status === 'in-progress') {
+      inProgress++;
+    }
+    if (status === 'dismissed') {
+      dismissed++;
+    }
   }
   for (const rec of aiRecs) {
     const status = recStatusMap.get(rec.id)?.status || 'generated';
     total++;
-    if (status === 'completed') {completed++;}
-    if (status === 'acted' || status === 'in-progress') {inProgress++;}
-    if (status === 'dismissed') {dismissed++;}
+    if (status === 'completed') {
+      completed++;
+    }
+    if (status === 'acted' || status === 'in-progress') {
+      inProgress++;
+    }
+    if (status === 'dismissed') {
+      dismissed++;
+    }
   }
 
   const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
@@ -84,14 +99,14 @@ export function computeKPITrend(consolidatedData) {
   const dailyTotals = consolidatedData?.gsc?.dailyTotals || [];
   if (dailyTotals.length > 0) {
     const days = dailyTotals
-      .filter(d => d.date)
+      .filter((d) => d.date)
       .sort((a, b) => a.date.localeCompare(b.date))
-      .map(d => ({
+      .map((d) => ({
         date: d.date,
         clicks: d.clicks || 0,
         impressions: d.impressions || 0,
-        ctr: d.impressions > 0 ? ((d.clicks || 0) / d.impressions * 100) : 0,
-        position: d.position || null
+        ctr: d.impressions > 0 ? ((d.clicks || 0) / d.impressions) * 100 : 0,
+        position: d.position || null,
       }));
     return { days, hasData: days.length > 0 };
   }
@@ -100,9 +115,9 @@ export function computeKPITrend(consolidatedData) {
   const dailyTrends = consolidatedData?.dailyTrends || [];
   if (dailyTrends.length > 0) {
     const days = dailyTrends
-      .filter(d => d.date)
+      .filter((d) => d.date)
       .sort((a, b) => a.date.localeCompare(b.date))
-      .map(d => {
+      .map((d) => {
         const cf = d.cloudflare || {};
         const fb = d.firebase || {};
         const vr = d.vercel || {};
@@ -112,16 +127,21 @@ export function computeKPITrend(consolidatedData) {
         // clicks = bing clicks + cloudflare requests (as proxy for visits)
         // impressions = firebase sessions + vercel visitors + netlify visitors + bing impressions
         const clicks = (bg.clicks || 0) + (cf.requests || 0);
-        const impressions = (fb.sessions || 0) + (fb.pageviews || 0) + (vr.visitors || 0) + (nl.visitors || 0) + (bg.impressions || 0);
+        const impressions =
+          (fb.sessions || 0) +
+          (fb.pageviews || 0) +
+          (vr.visitors || 0) +
+          (nl.visitors || 0) +
+          (bg.impressions || 0);
         return {
           date: d.date,
           clicks,
           impressions,
-          ctr: impressions > 0 ? (clicks / impressions * 100) : 0,
-          position: bg.position || null
+          ctr: impressions > 0 ? (clicks / impressions) * 100 : 0,
+          position: bg.position || null,
         };
       })
-      .filter(d => d.clicks > 0 || d.impressions > 0);
+      .filter((d) => d.clicks > 0 || d.impressions > 0);
     if (days.length > 0) {
       return { days, hasData: true, multiSource: true };
     }
@@ -131,16 +151,19 @@ export function computeKPITrend(consolidatedData) {
   const summary = consolidatedData?.summary;
   if (summary && (summary.totalClicks > 0 || summary.totalImpressions > 0)) {
     // Use dateRange end or today as the anchor date
-    const anchorDate = consolidatedData?.period?.end
-      || consolidatedData?.metadata?.gscEndDate
-      || new Date().toISOString().split('T')[0];
-    const days = [{
-      date: anchorDate,
-      clicks: summary.totalClicks || 0,
-      impressions: summary.totalImpressions || 0,
-      ctr: summary.avgCTR != null ? summary.avgCTR * 100 : 0,
-      position: summary.avgPosition || null
-    }];
+    const anchorDate =
+      consolidatedData?.period?.end ||
+      consolidatedData?.metadata?.gscEndDate ||
+      new Date().toISOString().split('T')[0];
+    const days = [
+      {
+        date: anchorDate,
+        clicks: summary.totalClicks || 0,
+        impressions: summary.totalImpressions || 0,
+        ctr: summary.avgCTR != null ? summary.avgCTR * 100 : 0,
+        position: summary.avgPosition || null,
+      },
+    ];
     return { days, hasData: true, synthetic: true };
   }
 
@@ -149,14 +172,21 @@ export function computeKPITrend(consolidatedData) {
 
 /** Aggregate queryDateSeries rows into daily KPI buckets */
 function _aggregateFromQueryDateSeries(qds) {
-
   // Aggregate by date — track clicks, impressions AND weighted position
   const byDate = new Map();
   for (const entry of qds) {
     const date = entry.date;
-    if (!date) {continue;} // Skip entries without dates
+    if (!date) {
+      continue;
+    } // Skip entries without dates
     if (!byDate.has(date)) {
-      byDate.set(date, { date, clicks: 0, impressions: 0, positionWeightedSum: 0, positionWeight: 0 });
+      byDate.set(date, {
+        date,
+        clicks: 0,
+        impressions: 0,
+        positionWeightedSum: 0,
+        positionWeight: 0,
+      });
     }
     const day = byDate.get(date);
     day.clicks += entry.clicks || 0;
@@ -170,12 +200,12 @@ function _aggregateFromQueryDateSeries(qds) {
 
   const days = [...byDate.values()]
     .sort((a, b) => a.date.localeCompare(b.date))
-    .map(d => ({
+    .map((d) => ({
       date: d.date,
       clicks: d.clicks,
       impressions: d.impressions,
-      ctr: d.impressions > 0 ? ((d.clicks / d.impressions) * 100) : 0,
-      position: d.positionWeight > 0 ? d.positionWeightedSum / d.positionWeight : null
+      ctr: d.impressions > 0 ? (d.clicks / d.impressions) * 100 : 0,
+      position: d.positionWeight > 0 ? d.positionWeightedSum / d.positionWeight : null,
     }));
 
   return { days, hasData: days.length > 0 };
@@ -199,7 +229,9 @@ export function computeWoWDeltas(kpiTrend) {
 
   // Build a date-keyed lookup for O(1) access
   const byDate = new Map();
-  for (const d of days) {byDate.set(d.date, d);}
+  for (const d of days) {
+    byDate.set(d.date, d);
+  }
 
   // Anchor to the most recent date in the dataset (accounts for GSC 2-day lag)
   const latestDate = new Date(days[days.length - 1].date + 'T00:00:00Z');
@@ -211,16 +243,22 @@ export function computeWoWDeltas(kpiTrend) {
   for (let i = 0; i < 7; i++) {
     const recentKey = _fmtDate(new Date(latestDate.getTime() - i * MS_PER_DAY));
     const priorKey = _fmtDate(new Date(latestDate.getTime() - (i + 7) * MS_PER_DAY));
-    if (byDate.has(recentKey)) {recentDays.push(byDate.get(recentKey));}
-    if (byDate.has(priorKey)) {priorDays.push(byDate.get(priorKey));}
+    if (byDate.has(recentKey)) {
+      recentDays.push(byDate.get(recentKey));
+    }
+    if (byDate.has(priorKey)) {
+      priorDays.push(byDate.get(priorKey));
+    }
   }
 
   // Need at least 4 days in each window to be meaningful
-  if (recentDays.length < 4 || priorDays.length < 4) {return null;}
+  if (recentDays.length < 4 || priorDays.length < 4) {
+    return null;
+  }
 
   const sum = (arr, key) => arr.reduce((s, d) => s + (d[key] || 0), 0);
   const avg = (arr, key) => {
-    const vals = arr.filter(d => d[key] != null);
+    const vals = arr.filter((d) => d[key] != null);
     return vals.length > 0 ? vals.reduce((s, d) => s + d[key], 0) / vals.length : 0;
   };
 
@@ -234,7 +272,9 @@ export function computeWoWDeltas(kpiTrend) {
   const priorPosition = avg(priorDays, 'position');
 
   const pctChange = (current, previous) => {
-    if (previous === 0) {return null;}
+    if (previous === 0) {
+      return null;
+    }
     return ((current - previous) / previous) * 100;
   };
 
@@ -242,17 +282,29 @@ export function computeWoWDeltas(kpiTrend) {
   recentDays.sort((a, b) => a.date.localeCompare(b.date));
 
   return {
-    clicks: { current: recentClicks, previous: priorClicks, delta: pctChange(recentClicks, priorClicks) },
-    impressions: { current: recentImpressions, previous: priorImpressions, delta: pctChange(recentImpressions, priorImpressions) },
+    clicks: {
+      current: recentClicks,
+      previous: priorClicks,
+      delta: pctChange(recentClicks, priorClicks),
+    },
+    impressions: {
+      current: recentImpressions,
+      previous: priorImpressions,
+      delta: pctChange(recentImpressions, priorImpressions),
+    },
     ctr: { current: recentCTR, previous: priorCTR, delta: pctChange(recentCTR, priorCTR) },
-    position: { current: recentPosition, previous: priorPosition, delta: pctChange(recentPosition, priorPosition) },
+    position: {
+      current: recentPosition,
+      previous: priorPosition,
+      delta: pctChange(recentPosition, priorPosition),
+    },
     periodLabel: `${recentDays[0]?.date || ''} — ${recentDays[recentDays.length - 1]?.date || ''}`,
     dataQuality: {
       recentDaysCount: recentDays.length,
       priorDaysCount: priorDays.length,
       latestDataDate: days[days.length - 1].date,
-      dataLagDays: Math.round((Date.now() - latestDate.getTime()) / MS_PER_DAY)
-    }
+      dataLagDays: Math.round((Date.now() - latestDate.getTime()) / MS_PER_DAY),
+    },
   };
 }
 

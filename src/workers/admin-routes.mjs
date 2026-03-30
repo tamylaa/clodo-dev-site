@@ -9,12 +9,15 @@ import { createAnalyticsOrchestrator } from '../ai/analytics-orchestrator.mjs';
 import { TTL } from '../config/ttl.mjs';
 import { listAllTenants, resolveTenantContextForSite } from '../tenancy/tenant-context.mjs';
 import { escapeHtml as _escapeHtml } from '../utils/sanitize.mjs';
-import { recordPipelineRun, getExecutionDashboard, extractDataProof } from '../observability/execution-tracker.mjs';
+import {
+  recordPipelineRun,
+  getExecutionDashboard,
+  extractDataProof,
+} from '../observability/execution-tracker.mjs';
 import { createLogger } from '../platform/logger.mjs';
 import { SERVICE_NAMES } from '../config/service-names.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'admin-routes' });
-
 
 /**
  * Handle data management routes (admin only)
@@ -24,10 +27,14 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
   const method = request.method;
   const path = url.pathname;
   const _kvGet = tenant ? (k, t) => tenant.kvGet(k, t) : (k, t) => env.KV_ANALYTICS.get(k, t);
-  const _kvPut = tenant ? (k, v, o) => tenant.kvPut(k, v, o) : (k, v, o) => env.KV_ANALYTICS.put(k, v, o);
+  const _kvPut = tenant
+    ? (k, v, o) => tenant.kvPut(k, v, o)
+    : (k, v, o) => env.KV_ANALYTICS.put(k, v, o);
   const _kvDel = tenant ? (k) => tenant.kvDelete(k) : (k) => env.KV_ANALYTICS.delete(k);
   const _histGet = tenant ? (k, t) => tenant.historyGet(k, t) : (k, t) => env.KV_HISTORY.get(k, t);
-  const _histPut = tenant ? (k, v, o) => tenant.historyPut(k, v, o) : (k, v, o) => env.KV_HISTORY.put(k, v, o);
+  const _histPut = tenant
+    ? (k, v, o) => tenant.historyPut(k, v, o)
+    : (k, v, o) => env.KV_HISTORY.put(k, v, o);
   const _histDel = tenant ? (k) => tenant.historyDelete(k) : (k) => env.KV_HISTORY.delete(k);
   const _histList = tenant ? (o) => tenant.historyList(o) : (o) => env.KV_HISTORY.list(o);
 
@@ -36,7 +43,7 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
   if (!token || !verifyAdminToken(token, env)) {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), {
       status: 401,
-      headers: { 'Content-Type': 'application/json' }
+      headers: { 'Content-Type': 'application/json' },
     });
   }
 
@@ -46,7 +53,7 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
       const { getDataStatus } = await import('../storage/data-catalog.mjs');
       const status = await getDataStatus(env);
       return new Response(JSON.stringify(status), {
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json' },
       });
     }
 
@@ -56,7 +63,7 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
       const kvPrefix = tenant ? `${tenant.siteId}:` : '';
       const health = await getHealthSummary(env.KV_ANALYTICS, kvPrefix);
       return new Response(JSON.stringify(health), {
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json' },
       });
     }
 
@@ -64,33 +71,44 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
     if (method === 'GET' && path === '/api/insights') {
       const insights = await _kvGet('latest-insights-engine', 'json');
       if (!insights) {
-        return new Response(JSON.stringify({ ok: false, error: 'No cached insights. Run the pipeline first.' }), {
-          status: 404, headers: { 'Content-Type': 'application/json' }
-        });
+        return new Response(
+          JSON.stringify({ ok: false, error: 'No cached insights. Run the pipeline first.' }),
+          {
+            status: 404,
+            headers: { 'Content-Type': 'application/json' },
+          }
+        );
       }
       const typeFilter = url.searchParams.get('type');
       const sevFilter = url.searchParams.get('severity');
       let filtered = insights.insights || [];
-      if (typeFilter) { filtered = filtered.filter(i => i.type === typeFilter); }
-      if (sevFilter) { filtered = filtered.filter(i => i.severity === sevFilter); }
+      if (typeFilter) {
+        filtered = filtered.filter((i) => i.type === typeFilter);
+      }
+      if (sevFilter) {
+        filtered = filtered.filter((i) => i.severity === sevFilter);
+      }
 
       // Count by type and severity for summary
       const byType = {};
       const bySeverity = {};
-      for (const i of (insights.insights || [])) {
+      for (const i of insights.insights || []) {
         byType[i.type] = (byType[i.type] || 0) + 1;
         bySeverity[i.severity] = (bySeverity[i.severity] || 0) + 1;
       }
 
-      return new Response(JSON.stringify({
-        ok: true,
-        total: (insights.insights || []).length,
-        filtered: filtered.length,
-        byType,
-        bySeverity,
-        detectors: insights.summary?.detectors || {},
-        insights: filtered,
-      }), { headers: { 'Content-Type': 'application/json' } });
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          total: (insights.insights || []).length,
+          filtered: filtered.length,
+          byType,
+          bySeverity,
+          detectors: insights.summary?.detectors || {},
+          insights: filtered,
+        }),
+        { headers: { 'Content-Type': 'application/json' } }
+      );
     }
 
     // GET /api/data-storage-report — show R2 storage usage
@@ -98,7 +116,7 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
       const { getStorageReport } = await import('../storage/data-lifecycle.mjs');
       const report = await getStorageReport(env);
       return new Response(JSON.stringify(report || { error: 'No R2 bucket available' }), {
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json' },
       });
     }
 
@@ -110,19 +128,24 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
       try {
         const result = await orchestrator.executeWorkflow('backfill', body);
         await recordPipelineRun(env.KV_ANALYTICS, {
-          source: 'admin', workflow: 'backfill',
+          source: 'admin',
+          workflow: 'backfill',
           tenantId: tenant?.siteId || 'default',
-          durationMs: Date.now() - bfStart, success: true,
+          durationMs: Date.now() - bfStart,
+          success: true,
           details: { dataProof: extractDataProof(result) },
         });
         return new Response(JSON.stringify({ success: true, result }), {
-          headers: { 'Content-Type': 'application/json' }
+          headers: { 'Content-Type': 'application/json' },
         });
       } catch (err) {
         await recordPipelineRun(env.KV_ANALYTICS, {
-          source: 'admin', workflow: 'backfill',
+          source: 'admin',
+          workflow: 'backfill',
           tenantId: tenant?.siteId || 'default',
-          durationMs: Date.now() - bfStart, success: false, error: err.message,
+          durationMs: Date.now() - bfStart,
+          success: false,
+          error: err.message,
         });
         throw err;
       }
@@ -136,19 +159,24 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
       try {
         const result = await orchestrator.executeWorkflow('lifecycle', body);
         await recordPipelineRun(env.KV_ANALYTICS, {
-          source: 'admin', workflow: 'lifecycle',
+          source: 'admin',
+          workflow: 'lifecycle',
           tenantId: tenant?.siteId || 'default',
-          durationMs: Date.now() - lcStart, success: true,
+          durationMs: Date.now() - lcStart,
+          success: true,
           details: { dataProof: extractDataProof(result) },
         });
         return new Response(JSON.stringify({ success: true, result }), {
-          headers: { 'Content-Type': 'application/json' }
+          headers: { 'Content-Type': 'application/json' },
         });
       } catch (err) {
         await recordPipelineRun(env.KV_ANALYTICS, {
-          source: 'admin', workflow: 'lifecycle',
+          source: 'admin',
+          workflow: 'lifecycle',
           tenantId: tenant?.siteId || 'default',
-          durationMs: Date.now() - lcStart, success: false, error: err.message,
+          durationMs: Date.now() - lcStart,
+          success: false,
+          error: err.message,
         });
         throw err;
       }
@@ -163,19 +191,24 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
       try {
         const result = await orchestrator.executeWorkflow(workflowName, body);
         await recordPipelineRun(env.KV_ANALYTICS, {
-          source: 'admin', workflow: workflowName,
+          source: 'admin',
+          workflow: workflowName,
           tenantId: tenant?.siteId || 'default',
-          durationMs: Date.now() - raStart, success: true,
+          durationMs: Date.now() - raStart,
+          success: true,
           details: { dataProof: extractDataProof(result) },
         });
         return new Response(JSON.stringify({ success: true, workflow: workflowName, result }), {
-          headers: { 'Content-Type': 'application/json' }
+          headers: { 'Content-Type': 'application/json' },
         });
       } catch (err) {
         await recordPipelineRun(env.KV_ANALYTICS, {
-          source: 'admin', workflow: workflowName,
+          source: 'admin',
+          workflow: workflowName,
           tenantId: tenant?.siteId || 'default',
-          durationMs: Date.now() - raStart, success: false, error: err.message,
+          durationMs: Date.now() - raStart,
+          success: false,
+          error: err.message,
         });
         throw err;
       }
@@ -186,7 +219,7 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
       const { rebuildAllCatalogs } = await import('../storage/data-catalog.mjs');
       const result = await rebuildAllCatalogs(env);
       return new Response(JSON.stringify({ success: true, result }), {
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json' },
       });
     }
 
@@ -200,43 +233,59 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
 
         if (pageUrls.length === 0) {
           const consolidatedData = await _kvGet('latest-consolidated', 'json');
-          const gscPages = consolidatedData?.gsc?.pages || consolidatedData?.gscData?.pages || consolidatedData?.pages || [];
-          pageUrls = [...new Set(gscPages.map(p => p.page || p.url).filter(Boolean))];
+          const gscPages =
+            consolidatedData?.gsc?.pages ||
+            consolidatedData?.gscData?.pages ||
+            consolidatedData?.pages ||
+            [];
+          pageUrls = [...new Set(gscPages.map((p) => p.page || p.url).filter(Boolean))];
 
           if (pageUrls.length === 0) {
             const siteUrl = (tenant ? tenant.getSiteUrl() : env.SITE_URL) || '';
-            if (siteUrl) { pageUrls = [siteUrl]; }
+            if (siteUrl) {
+              pageUrls = [siteUrl];
+            }
           }
         }
 
         if (pageUrls.length === 0) {
-          return new Response(JSON.stringify({
-            success: false,
-            error: 'No pages to crawl. Run analytics extraction first, or provide URLs in the request body: { "urls": ["https://..."] }'
-          }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+          return new Response(
+            JSON.stringify({
+              success: false,
+              error:
+                'No pages to crawl. Run analytics extraction first, or provide URLs in the request body: { "urls": ["https://..."] }',
+            }),
+            { status: 400, headers: { 'Content-Type': 'application/json' } }
+          );
         }
 
         const limitedUrls = pageUrls.slice(0, 20);
         const audit = await analyzePages(limitedUrls, { concurrency: 3, env });
 
         await _kvPut('latest-content-audit', JSON.stringify(audit), {
-          expirationTtl: TTL.CONSOLIDATED_DATA
+          expirationTtl: TTL.CONSOLIDATED_DATA,
         });
 
-        return new Response(JSON.stringify({
-          success: true,
-          pagesAnalyzed: audit.successfulPages,
-          pagesFailed: audit.failedPages,
-          totalIssues: audit.summary?.totalIssues || 0,
-          totalSuggestions: audit.summary?.totalSuggestions || 0,
-          analyzedAt: audit.analyzedAt
-        }), { headers: { 'Content-Type': 'application/json' } });
+        return new Response(
+          JSON.stringify({
+            success: true,
+            pagesAnalyzed: audit.successfulPages,
+            pagesFailed: audit.failedPages,
+            totalIssues: audit.summary?.totalIssues || 0,
+            totalSuggestions: audit.summary?.totalSuggestions || 0,
+            analyzedAt: audit.analyzedAt,
+          }),
+          { headers: { 'Content-Type': 'application/json' } }
+        );
       } catch (error) {
         logger.error('[ContentCrawl] Error:', error);
-        return new Response(JSON.stringify({
-          success: false,
-          error: error.message
-        }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+        return new Response(
+          JSON.stringify({
+            success: false,
+            error: error.message,
+          }),
+          { status: 500, headers: { 'Content-Type': 'application/json' } }
+        );
       }
     }
 
@@ -249,7 +298,12 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
           try {
             tenants.push(await resolveTenantContextForSite(env, tid));
           } catch (tErr) {
-            tenants.push({ siteId: tid, domain: tid, kvGet: () => Promise.resolve(null), _resolveError: tErr.message });
+            tenants.push({
+              siteId: tid,
+              domain: tid,
+              kvGet: () => Promise.resolve(null),
+              _resolveError: tErr.message,
+            });
           }
         }
 
@@ -259,19 +313,20 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
         const format = url.searchParams.get('format');
         if (format === 'json') {
           return new Response(JSON.stringify({ ok: true, ...dashboard }), {
-            headers: { 'Content-Type': 'application/json' }
+            headers: { 'Content-Type': 'application/json' },
           });
         }
 
         // Rich HTML view
         const html = _renderCronStatusDashboard(dashboard);
         return new Response(html, {
-          headers: { 'Content-Type': 'text/html' }
+          headers: { 'Content-Type': 'text/html' },
         });
       } catch (err) {
         logger.error('[CronStatus] Error:', err.message);
         return new Response(JSON.stringify({ ok: false, error: 'Internal server error' }), {
-          status: 500, headers: { 'Content-Type': 'application/json' }
+          status: 500,
+          headers: { 'Content-Type': 'application/json' },
         });
       }
     }
@@ -284,17 +339,30 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
 
       // Format a relative time string
       function relTime(iso) {
-        if (!iso) { return '-'; }
+        if (!iso) {
+          return '-';
+        }
         const diff = Date.now() - new Date(iso).getTime();
-        if (diff < 60_000) { return 'just now'; }
-        if (diff < 3600_000) { return `${Math.floor(diff / 60_000)}m ago`; }
-        if (diff < 86400_000) { return `${Math.floor(diff / 3600_000)}h ago`; }
+        if (diff < 60_000) {
+          return 'just now';
+        }
+        if (diff < 3600_000) {
+          return `${Math.floor(diff / 60_000)}m ago`;
+        }
+        if (diff < 86400_000) {
+          return `${Math.floor(diff / 3600_000)}h ago`;
+        }
         return `${Math.floor(diff / 86400_000)}d ago`;
       }
 
       // Source badge color
       function srcColor(src) {
-        const colors = { cron: '#3b82f6', trigger: '#8b5cf6', dashboard: '#f59e0b', admin: '#6366f1' };
+        const colors = {
+          cron: '#3b82f6',
+          trigger: '#8b5cf6',
+          dashboard: '#f59e0b',
+          admin: '#6366f1',
+        };
         return colors[src] || '#6b7280';
       }
 
@@ -305,56 +373,102 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
           <div class="stat-card"><div class="stat-num">${stats.runsLast24h}</div><div class="stat-label">Runs Last 24h</div></div>
           <div class="stat-card"><div class="stat-num">${stats.successRate}%</div><div class="stat-label">Success Rate</div></div>
           <div class="stat-card"><div class="stat-num">${stats.avgDurationMs > 1000 ? (stats.avgDurationMs / 1000).toFixed(1) + 's' : stats.avgDurationMs + 'ms'}</div><div class="stat-label">Avg Duration</div></div>
-          ${Object.entries(stats.sourceBreakdown).map(([src, count]) =>
-        `<div class="stat-card"><div class="stat-num" style="color:${srcColor(src)}">${count}</div><div class="stat-label">${_escapeHtml(src)} runs</div></div>`
-      ).join('')}
+          ${Object.entries(stats.sourceBreakdown)
+            .map(
+              ([src, count]) =>
+                `<div class="stat-card"><div class="stat-num" style="color:${srcColor(src)}">${count}</div><div class="stat-label">${_escapeHtml(src)} runs</div></div>`
+            )
+            .join('')}
         </div>`;
 
       // Pipeline history table
-      const historyRows = pipelineHistory.map(r => {
-        const status = r.success
-          ? '<span class="badge badge-ok">OK</span>'
-          : '<span class="badge badge-err">FAIL</span>';
-        const dur = r.durationMs > 1000 ? (r.durationMs / 1000).toFixed(1) + 's' : (r.durationMs || 0) + 'ms';
-        const detailParts = [];
-        if (r.details?.tenantsProcessed) { detailParts.push(`${r.details.tenantsSucceeded}/${r.details.tenantsProcessed} tenants`); }
-        if (r.details?.hasExtraction !== undefined) { detailParts.push(r.details.hasExtraction ? 'extraction OK' : 'extraction failed'); }
-        if (r.details?.phase) { detailParts.push(r.details.phase); }
-        if (r.cron) { detailParts.push(`cron: ${r.cron}`); }
-        const detailStr = detailParts.join(' · ');
-
-        // Data proof badges
-        const proof = r.details?.dataProof;
-        let proofHtml = '';
-        if (proof) {
-          const badges = [];
-          if (proof.extraction) {
-            const e = proof.extraction;
-            badges.push(`<span class="proof-badge" title="GSC Queries">Q:${e.gscQueries}</span>`);
-            badges.push(`<span class="proof-badge" title="GSC Pages">P:${e.gscPages}</span>`);
-            if (e.bingQueries) { badges.push(`<span class="proof-badge proof-bing" title="Bing Queries">B:${e.bingQueries}</span>`); }
-            if (e.cfDailyTraffic) { badges.push(`<span class="proof-badge proof-cf" title="CF Days">CF:${e.cfDailyTraffic}d</span>`); }
-            if (e.gscHistoricalDays) { badges.push(`<span class="proof-badge proof-hist" title="Historical + Fresh days">${e.gscHistoricalDays}+${e.gscFreshDays}d</span>`); }
+      const historyRows = pipelineHistory
+        .map((r) => {
+          const status = r.success
+            ? '<span class="badge badge-ok">OK</span>'
+            : '<span class="badge badge-err">FAIL</span>';
+          const dur =
+            r.durationMs > 1000
+              ? (r.durationMs / 1000).toFixed(1) + 's'
+              : (r.durationMs || 0) + 'ms';
+          const detailParts = [];
+          if (r.details?.tenantsProcessed) {
+            detailParts.push(`${r.details.tenantsSucceeded}/${r.details.tenantsProcessed} tenants`);
           }
-          if (proof.consolidation) {
-            const c = proof.consolidation;
-            const clicks = c.totalClicks >= 1000 ? (c.totalClicks / 1000).toFixed(1) + 'k' : c.totalClicks;
-            const imps = c.totalImpressions >= 1000 ? (c.totalImpressions / 1000).toFixed(1) + 'k' : c.totalImpressions;
-            badges.push(`<span class="proof-badge proof-clicks" title="Total Clicks">${clicks} clicks</span>`);
-            badges.push(`<span class="proof-badge proof-imps" title="Total Impressions">${imps} imps</span>`);
-            if (c.cfPageViews) {
-              const pv = c.cfPageViews >= 1000 ? (c.cfPageViews / 1000).toFixed(1) + 'k' : c.cfPageViews;
-              badges.push(`<span class="proof-badge proof-cf" title="CF Page Views">${pv} PV</span>`);
+          if (r.details?.hasExtraction !== undefined) {
+            detailParts.push(r.details.hasExtraction ? 'extraction OK' : 'extraction failed');
+          }
+          if (r.details?.phase) {
+            detailParts.push(r.details.phase);
+          }
+          if (r.cron) {
+            detailParts.push(`cron: ${r.cron}`);
+          }
+          const detailStr = detailParts.join(' · ');
+
+          // Data proof badges
+          const proof = r.details?.dataProof;
+          let proofHtml = '';
+          if (proof) {
+            const badges = [];
+            if (proof.extraction) {
+              const e = proof.extraction;
+              badges.push(`<span class="proof-badge" title="GSC Queries">Q:${e.gscQueries}</span>`);
+              badges.push(`<span class="proof-badge" title="GSC Pages">P:${e.gscPages}</span>`);
+              if (e.bingQueries) {
+                badges.push(
+                  `<span class="proof-badge proof-bing" title="Bing Queries">B:${e.bingQueries}</span>`
+                );
+              }
+              if (e.cfDailyTraffic) {
+                badges.push(
+                  `<span class="proof-badge proof-cf" title="CF Days">CF:${e.cfDailyTraffic}d</span>`
+                );
+              }
+              if (e.gscHistoricalDays) {
+                badges.push(
+                  `<span class="proof-badge proof-hist" title="Historical + Fresh days">${e.gscHistoricalDays}+${e.gscFreshDays}d</span>`
+                );
+              }
             }
-            if (c.platformCount) { badges.push(`<span class="proof-badge proof-plat" title="Connected Platforms">${c.platformCount} src</span>`); }
+            if (proof.consolidation) {
+              const c = proof.consolidation;
+              const clicks =
+                c.totalClicks >= 1000 ? (c.totalClicks / 1000).toFixed(1) + 'k' : c.totalClicks;
+              const imps =
+                c.totalImpressions >= 1000
+                  ? (c.totalImpressions / 1000).toFixed(1) + 'k'
+                  : c.totalImpressions;
+              badges.push(
+                `<span class="proof-badge proof-clicks" title="Total Clicks">${clicks} clicks</span>`
+              );
+              badges.push(
+                `<span class="proof-badge proof-imps" title="Total Impressions">${imps} imps</span>`
+              );
+              if (c.cfPageViews) {
+                const pv =
+                  c.cfPageViews >= 1000 ? (c.cfPageViews / 1000).toFixed(1) + 'k' : c.cfPageViews;
+                badges.push(
+                  `<span class="proof-badge proof-cf" title="CF Page Views">${pv} PV</span>`
+                );
+              }
+              if (c.platformCount) {
+                badges.push(
+                  `<span class="proof-badge proof-plat" title="Connected Platforms">${c.platformCount} src</span>`
+                );
+              }
+            }
+            if (proof.workflow) {
+              if (proof.workflow.stepsCompleted) {
+                badges.push(
+                  `<span class="proof-badge proof-steps" title="Steps completed">${proof.workflow.stepsCompleted} steps</span>`
+                );
+              }
+            }
+            proofHtml = badges.length ? `<div class="proof-row">${badges.join('')}</div>` : '';
           }
-          if (proof.workflow) {
-            if (proof.workflow.stepsCompleted) { badges.push(`<span class="proof-badge proof-steps" title="Steps completed">${proof.workflow.stepsCompleted} steps</span>`); }
-          }
-          proofHtml = badges.length ? `<div class="proof-row">${badges.join('')}</div>` : '';
-        }
 
-        return `<tr>
+          return `<tr>
           <td>${_escapeHtml(relTime(r.timestamp))}<br><small style="color:#6b7280">${_escapeHtml(r.timestamp || '')}</small></td>
           <td><span class="src-badge" style="background:${srcColor(r.source)}">${_escapeHtml(r.source)}</span></td>
           <td>${_escapeHtml(r.workflow || '-')}</td>
@@ -364,29 +478,38 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
           <td>${r.error ? `<span style="color:#ef4444">${_escapeHtml(r.error).slice(0, 120)}</span>` : ''}</td>
           <td><small>${_escapeHtml(detailStr)}</small>${proofHtml}</td>
         </tr>`;
-      }).join('');
+        })
+        .join('');
 
       // Per-tenant status table
-      const tenantRows = Object.entries(tenantStatus).map(([tid, s]) => {
-        if (s.error) {
-          return `<tr><td>${_escapeHtml(tid)}</td><td colspan="6"><span style="color:#ef4444">${_escapeHtml(s.error)}</span></td></tr>`;
-        }
-        const dailyAge = s.daily ? relTime(s.daily) : '-';
-        const weeklyAge = s.weekly ? relTime(s.weekly) : '-';
-        const monthlyAge = s.monthly ? relTime(s.monthly) : '-';
-        const stale = s.daily && (Date.now() - new Date(s.daily).getTime() > 26 * 3600_000);
-        const dailyClass = stale ? 'style="color:#ef4444;font-weight:bold"' : '';
-        const lastRun = s.recentRuns?.[0];
-        const lastRunInfo = lastRun
-          ? `${lastRun.source}/${lastRun.workflow} ${relTime(lastRun.timestamp)}`
-          : 'none';
+      const tenantRows = Object.entries(tenantStatus)
+        .map(([tid, s]) => {
+          if (s.error) {
+            return `<tr><td>${_escapeHtml(tid)}</td><td colspan="6"><span style="color:#ef4444">${_escapeHtml(s.error)}</span></td></tr>`;
+          }
+          const dailyAge = s.daily ? relTime(s.daily) : '-';
+          const weeklyAge = s.weekly ? relTime(s.weekly) : '-';
+          const monthlyAge = s.monthly ? relTime(s.monthly) : '-';
+          const stale = s.daily && Date.now() - new Date(s.daily).getTime() > 26 * 3600_000;
+          const dailyClass = stale ? 'style="color:#ef4444;font-weight:bold"' : '';
+          const lastRun = s.recentRuns?.[0];
+          const lastRunInfo = lastRun
+            ? `${lastRun.source}/${lastRun.workflow} ${relTime(lastRun.timestamp)}`
+            : 'none';
 
-        // Insight count badge
-        const insightBadge = s.insightCount > 0
-          ? `<span class="proof-badge${s.insightHighCount > 0 ? ' proof-clicks' : ''}" title="${Object.entries(s.insightTypes || {}).map(([t, c]) => t + ':' + c).join(', ')}">${s.insightCount} insight${s.insightCount !== 1 ? 's' : ''}${s.insightHighCount > 0 ? ' (' + s.insightHighCount + ' high)' : ''}</span>`
-          : '<span style="color:#6b7280;font-size:0.75rem">none</span>';
+          // Insight count badge
+          const insightBadge =
+            s.insightCount > 0
+              ? `<span class="proof-badge${s.insightHighCount > 0 ? ' proof-clicks' : ''}" title="${Object.entries(
+                  s.insightTypes || {}
+                )
+                  .map(([t, c]) => t + ':' + c)
+                  .join(
+                    ', '
+                  )}">${s.insightCount} insight${s.insightCount !== 1 ? 's' : ''}${s.insightHighCount > 0 ? ' (' + s.insightHighCount + ' high)' : ''}</span>`
+              : '<span style="color:#6b7280;font-size:0.75rem">none</span>';
 
-        return `<tr>
+          return `<tr>
           <td>${_escapeHtml(s.domain || tid)}</td>
           <td ${dailyClass}>${_escapeHtml(dailyAge)}${s.daily ? `<br><small style="color:#6b7280">${_escapeHtml(s.daily)}</small>` : ''}</td>
           <td>${_escapeHtml(weeklyAge)}</td>
@@ -395,7 +518,8 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
           <td>${s.lastError ? `<span style="color:#ef4444">${_escapeHtml(s.lastError).slice(0, 100)}</span>` : '<span style="color:#22c55e">none</span>'}</td>
           <td><small>${_escapeHtml(lastRunInfo)}</small></td>
         </tr>`;
-      }).join('');
+        })
+        .join('');
 
       // Last cron execution info
       const cronInfo = lastCronExecution
@@ -474,27 +598,51 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
 
         if (scopes.includes('analytics')) {
           const analyticsKeys = [
-            'latest-consolidated', 'previous-consolidated',
-            'latest-opportunities', 'latest-trends', 'latest-clusters',
-            'latest-anomalies'
+            'latest-consolidated',
+            'previous-consolidated',
+            'latest-opportunities',
+            'latest-trends',
+            'latest-clusters',
+            'latest-anomalies',
           ];
           for (const key of analyticsKeys) {
-            try { await _kvDel(key); deleted++; } catch { /* */ }
+            try {
+              await _kvDel(key);
+              deleted++;
+            } catch {
+              /* */
+            }
           }
         }
 
         if (scopes.includes('ai')) {
           for (const key of ['latest-ai-result', 'learning-memory']) {
-            try { await _kvDel(key); deleted++; } catch { /* */ }
+            try {
+              await _kvDel(key);
+              deleted++;
+            } catch {
+              /* */
+            }
           }
         }
 
         if (scopes.includes('content')) {
-          try { await _kvDel('latest-content-audit'); deleted++; } catch { /* */ }
+          try {
+            await _kvDel('latest-content-audit');
+            deleted++;
+          } catch {
+            /* */
+          }
         }
 
         if (scopes.includes('history')) {
-          const prefixes = ['recommendations:', 'analysis:', 'notification:', 'consolidated:', 'execution:'];
+          const prefixes = [
+            'recommendations:',
+            'analysis:',
+            'notification:',
+            'consolidated:',
+            'execution:',
+          ];
           for (const prefix of prefixes) {
             try {
               const list = await _histList({ prefix, limit: 100 });
@@ -502,46 +650,59 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
                 await _histDel(key.name);
                 deleted++;
               }
-            } catch { /* */ }
+            } catch {
+              /* */
+            }
           }
         }
 
         if (scopes.includes('r2') && env.R2_ANALYTICS) {
           try {
             // In SaaS mode, only delete tenant-scoped R2 objects
-            const listPrefix = tenant && tenant.deployMode === 'saas' ? { prefix: `${tenant.siteId}/`, limit: 100 } : { limit: 100 };
+            const listPrefix =
+              tenant && tenant.deployMode === 'saas'
+                ? { prefix: `${tenant.siteId}/`, limit: 100 }
+                : { limit: 100 };
             const listed = await env.R2_ANALYTICS.list(listPrefix);
             for (const obj of listed.objects || []) {
               await env.R2_ANALYTICS.delete(obj.key);
               deleted++;
             }
-          } catch { /* */ }
+          } catch {
+            /* */
+          }
         }
 
-        return new Response(JSON.stringify({
-          success: true,
-          deleted,
-          scopes,
-          timestamp: new Date().toISOString()
-        }), { headers: { 'Content-Type': 'application/json' } });
+        return new Response(
+          JSON.stringify({
+            success: true,
+            deleted,
+            scopes,
+            timestamp: new Date().toISOString(),
+          }),
+          { headers: { 'Content-Type': 'application/json' } }
+        );
       } catch (error) {
         logger.error('[Reset] Error:', error);
-        return new Response(JSON.stringify({
-          success: false,
-          error: 'Internal server error'
-        }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+        return new Response(
+          JSON.stringify({
+            success: false,
+            error: 'Internal server error',
+          }),
+          { status: 500, headers: { 'Content-Type': 'application/json' } }
+        );
       }
     }
 
     return new Response(JSON.stringify({ error: 'Not found' }), {
       status: 404,
-      headers: { 'Content-Type': 'application/json' }
+      headers: { 'Content-Type': 'application/json' },
     });
   } catch (error) {
     logger.error('[DataManagement] Error:', error);
     return new Response(JSON.stringify({ error: 'Internal server error' }), {
       status: 500,
-      headers: { 'Content-Type': 'application/json' }
+      headers: { 'Content-Type': 'application/json' },
     });
   }
 }
@@ -555,7 +716,8 @@ export async function handleTestRoutes(request, env, verifyTestKey) {
 
   if (!verifyTestKey(request, env)) {
     return new Response(JSON.stringify({ error: 'Unauthorized test access' }), {
-      status: 401, headers: { 'Content-Type': 'application/json' }
+      status: 401,
+      headers: { 'Content-Type': 'application/json' },
     });
   }
 
@@ -571,21 +733,28 @@ export async function handleTestRoutes(request, env, verifyTestKey) {
         const raw = await request.text().catch(() => '<unreadable>');
         logger.error('Test seed JSON parse error:', err && err.message, 'raw:', raw);
         return new Response(JSON.stringify({ error: 'Invalid JSON' }), {
-          status: 400, headers: { 'Content-Type': 'application/json' }
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
         });
       }
 
       if (!body || !body.batchId || !Array.isArray(body.recommendations)) {
         return new Response(JSON.stringify({ error: 'Invalid seed payload' }), {
-          status: 400, headers: { 'Content-Type': 'application/json' }
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
         });
       }
 
-      await env.KV_HISTORY.put(`recommendations:${body.batchId}`, JSON.stringify({
-        id: body.batchId, status: 'active', recommendations: body.recommendations
-      }));
+      await env.KV_HISTORY.put(
+        `recommendations:${body.batchId}`,
+        JSON.stringify({
+          id: body.batchId,
+          status: 'active',
+          recommendations: body.recommendations,
+        })
+      );
       return new Response(JSON.stringify({ success: true }), {
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json' },
       });
     }
 
@@ -598,27 +767,33 @@ export async function handleTestRoutes(request, env, verifyTestKey) {
         const raw = await request.text().catch(() => '<unreadable>');
         logger.error('Test measure JSON parse error:', err && err.message, 'raw:', raw);
         return new Response(JSON.stringify({ error: 'Invalid JSON' }), {
-          status: 400, headers: { 'Content-Type': 'application/json' }
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
         });
       }
 
       const { recId, currentMetrics, baselineMetrics } = body || {};
       if (!recId || !currentMetrics || !baselineMetrics) {
         return new Response(JSON.stringify({ error: 'Invalid measure payload' }), {
-          status: 400, headers: { 'Content-Type': 'application/json' }
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
         });
       }
       const tracker = createActionTracker(env);
       const impact = await tracker.measureImpact(recId, currentMetrics, baselineMetrics);
       return new Response(JSON.stringify({ success: true, impact }), {
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json' },
       });
     }
 
     // POST /__test/clear - clear test keys
     if (request.method === 'POST' && path === '/__test/clear') {
       let raw = '';
-      try { raw = await request.text(); } catch (e) { raw = ''; }
+      try {
+        raw = await request.text();
+      } catch (e) {
+        raw = '';
+      }
 
       let body = {};
       if (raw && raw.trim().length > 0) {
@@ -627,13 +802,15 @@ export async function handleTestRoutes(request, env, verifyTestKey) {
         } catch (err) {
           logger.error('Test clear JSON parse error:', err && err.message, 'raw:', raw);
           return new Response(JSON.stringify({ error: 'Invalid JSON' }), {
-            status: 400, headers: { 'Content-Type': 'application/json' }
+            status: 400,
+            headers: { 'Content-Type': 'application/json' },
           });
         }
       } else {
         logger.error('Test clear received empty body');
         return new Response(JSON.stringify({ error: 'Invalid JSON' }), {
-          status: 400, headers: { 'Content-Type': 'application/json' }
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
         });
       }
 
@@ -643,18 +820,19 @@ export async function handleTestRoutes(request, env, verifyTestKey) {
         await env.KV_HISTORY.delete(k.name);
       }
       return new Response(JSON.stringify({ success: true }), {
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json' },
       });
     }
 
     return new Response(JSON.stringify({ error: 'Test route not found' }), {
-      status: 404, headers: { 'Content-Type': 'application/json' }
+      status: 404,
+      headers: { 'Content-Type': 'application/json' },
     });
-
   } catch (error) {
     logger.error('Test route error:', error);
     return new Response(JSON.stringify({ error: 'Internal server error' }), {
-      status: 500, headers: { 'Content-Type': 'application/json' }
+      status: 500,
+      headers: { 'Content-Type': 'application/json' },
     });
   }
 }
@@ -792,7 +970,7 @@ export async function handleLegacyDashboard(request, env) {
 </html>`;
 
     return new Response(html, {
-      headers: { 'Content-Type': 'text/html' }
+      headers: { 'Content-Type': 'text/html' },
     });
   } catch (error) {
     return new Response('Dashboard unavailable', { status: 500 });

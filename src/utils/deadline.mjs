@@ -48,7 +48,9 @@ export class DeadlineBudget {
    */
   createSignal() {
     const remaining = this.remainingMs;
-    if (remaining <= 0) {return AbortSignal.abort(new Error('DeadlineBudget expired'));}
+    if (remaining <= 0) {
+      return AbortSignal.abort(new Error('DeadlineBudget expired'));
+    }
     return AbortSignal.timeout(remaining);
   }
 
@@ -83,7 +85,9 @@ export class DeadlineBudget {
    * @returns {DeadlineBudget}
    */
   static from(timeoutOrBudget, options) {
-    if (timeoutOrBudget instanceof DeadlineBudget) {return timeoutOrBudget;}
+    if (timeoutOrBudget instanceof DeadlineBudget) {
+      return timeoutOrBudget;
+    }
     return new DeadlineBudget(timeoutOrBudget ?? 120000, options);
   }
 

@@ -30,7 +30,9 @@ const MAX_HISTORY = 25;
  * @returns {Object|null} Compact metrics or null if no meaningful data
  */
 export function extractDataProof(result) {
-  if (!result) {return null;}
+  if (!result) {
+    return null;
+  }
 
   const proof = {};
 
@@ -79,8 +81,8 @@ export function extractDataProof(result) {
       profileId: result._workflow.profileId,
       status: result._workflow.status,
       totalDurationMs: result._workflow.totalDurationMs,
-      stepsCompleted: result._workflow.steps?.filter(s => s.status === 'success').length ?? 0,
-      stepsFailed: result._workflow.steps?.filter(s => s.status === 'error').length ?? 0,
+      stepsCompleted: result._workflow.steps?.filter((s) => s.status === 'success').length ?? 0,
+      stepsFailed: result._workflow.steps?.filter((s) => s.status === 'error').length ?? 0,
       errors: result._workflow.errors?.length ? result._workflow.errors : undefined,
     };
   }
@@ -102,16 +104,19 @@ export function extractDataProof(result) {
  * @param {string} [details.error]     - error message if failed
  * @param {Object} [details.details]   - extra info (extraction counts, etc.)
  */
-export async function recordPipelineRun(kv, {
-  source,
-  workflow,
-  cron = null,
-  tenantId = 'default',
-  durationMs,
-  success,
-  error = null,
-  details = null,
-}) {
+export async function recordPipelineRun(
+  kv,
+  {
+    source,
+    workflow,
+    cron = null,
+    tenantId = 'default',
+    durationMs,
+    success,
+    error = null,
+    details = null,
+  }
+) {
   const entry = {
     id: `run-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     source,
@@ -131,18 +136,12 @@ export async function recordPipelineRun(kv, {
     const history = Array.isArray(raw) ? raw : [];
     history.unshift(entry);
 
-    await kv.put(
-      'pipeline:execution-history',
-      JSON.stringify(history.slice(0, MAX_HISTORY)),
-      { expirationTtl: TTL.DAYS_30 }
-    );
+    await kv.put('pipeline:execution-history', JSON.stringify(history.slice(0, MAX_HISTORY)), {
+      expirationTtl: TTL.DAYS_30,
+    });
 
     // Quick-access "last execution" key
-    await kv.put(
-      'pipeline:last-execution',
-      JSON.stringify(entry),
-      { expirationTtl: TTL.DAYS_30 }
-    );
+    await kv.put('pipeline:last-execution', JSON.stringify(entry), { expirationTtl: TTL.DAYS_30 });
   } catch (err) {
     console.warn('[ExecutionTracker] Failed to record execution (non-critical):', err.message);
   }
@@ -184,15 +183,19 @@ export async function getExecutionDashboard(env, tenants) {
         if (cachedInsights?.insights) {
           insightCount = cachedInsights.insights.length;
           for (const ins of cachedInsights.insights) {
-            if (ins.severity === 'critical' || ins.severity === 'high') {insightHighCount++;}
+            if (ins.severity === 'critical' || ins.severity === 'high') {
+              insightHighCount++;
+            }
             insightTypes[ins.type] = (insightTypes[ins.type] || 0) + 1;
           }
         }
-      } catch { /* insights are non-critical for dashboard */ }
+      } catch {
+        /* insights are non-critical for dashboard */
+      }
 
       // Pull the newest runs for this tenant from unified history
       const tenantRuns = pipelineHistory.filter(
-        r => r.tenantId === tenant.siteId || r.tenantId === 'default' || r.tenantId === 'all'
+        (r) => r.tenantId === tenant.siteId || r.tenantId === 'default' || r.tenantId === 'all'
       );
 
       tenantStatus[tenant.siteId] = {
@@ -213,17 +216,17 @@ export async function getExecutionDashboard(env, tenants) {
 
   // 4. Compute quick stats
   const now = Date.now();
-  const last24h = pipelineHistory.filter(
-    r => (now - new Date(r.timestamp).getTime()) < 86400_000
-  );
+  const last24h = pipelineHistory.filter((r) => now - new Date(r.timestamp).getTime() < 86400_000);
   const stats = {
     totalRuns: pipelineHistory.length,
     runsLast24h: last24h.length,
     successRate: pipelineHistory.length
-      ? Math.round((pipelineHistory.filter(r => r.success).length / pipelineHistory.length) * 100)
+      ? Math.round((pipelineHistory.filter((r) => r.success).length / pipelineHistory.length) * 100)
       : 0,
     avgDurationMs: pipelineHistory.length
-      ? Math.round(pipelineHistory.reduce((s, r) => s + (r.durationMs || 0), 0) / pipelineHistory.length)
+      ? Math.round(
+          pipelineHistory.reduce((s, r) => s + (r.durationMs || 0), 0) / pipelineHistory.length
+        )
       : 0,
     sourceBreakdown: {},
   };

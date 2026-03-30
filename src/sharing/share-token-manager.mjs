@@ -37,7 +37,7 @@ import {
 export function generateShareToken() {
   const bytes = new Uint8Array(SHARE_TOKEN_BYTES);
   crypto.getRandomValues(bytes);
-  const hex = [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
+  const hex = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
   return `${SHARE_TOKEN_PREFIX}${hex}`;
 }
 
@@ -57,7 +57,9 @@ function _shareAccessEventKey(token, now) {
 async function _hydrateAccessStatsFromEvents(kv, token, record) {
   const listing = await kv.list({ prefix: _shareAccessEventPrefix(token), limit: 1000 });
   const keys = listing?.keys || [];
-  if (keys.length === 0) { return record; }
+  if (keys.length === 0) {
+    return record;
+  }
 
   let latestTs = 0;
   for (const key of keys) {
@@ -89,7 +91,9 @@ async function _hydrateAccessStatsFromEvents(kv, token, record) {
  */
 export function validateShareInput(input, tier, currentActiveCount) {
   const limits = SHARE_TIER_LIMITS[tier];
-  if (!limits) { return { valid: false, error: `Unknown tier: ${tier}` }; }
+  if (!limits) {
+    return { valid: false, error: `Unknown tier: ${tier}` };
+  }
 
   // Check active share count
   if (currentActiveCount >= limits.maxActiveShares) {
@@ -181,9 +185,11 @@ export async function createShare(env, params) {
     siteDomain,
     scopes,
     role,
-    label: label || `Share ${new Date(now).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`,
+    label:
+      label ||
+      `Share ${new Date(now).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`,
     createdAt: now,
-    expiresAt: now + (ttl * 1000),
+    expiresAt: now + ttl * 1000,
     accessCount: 0,
     lastAccessedAt: null,
     status: SHARE_STATUS.ACTIVE,
@@ -194,15 +200,11 @@ export async function createShare(env, params) {
   const kv = env.KV_ANALYTICS;
 
   // Store share record
-  await kv.put(
-    SHARE_KV_KEYS.token(token),
-    JSON.stringify(record),
-    { expirationTtl: ttl }
-  );
+  await kv.put(SHARE_KV_KEYS.token(token), JSON.stringify(record), { expirationTtl: ttl });
 
   // Update owner's share index
   const indexKey = SHARE_KV_KEYS.byOwner(owner);
-  const existingIndex = await kv.get(indexKey, 'json') || [];
+  const existingIndex = (await kv.get(indexKey, 'json')) || [];
   existingIndex.push(token);
   await kv.put(indexKey, JSON.stringify(existingIndex));
 
@@ -218,21 +220,31 @@ export async function createShare(env, params) {
  * @returns {Promise<object|null>} ShareRecord or null
  */
 export async function getShare(env, token) {
-  if (!token || !token.startsWith(SHARE_TOKEN_PREFIX)) { return null; }
+  if (!token || !token.startsWith(SHARE_TOKEN_PREFIX)) {
+    return null;
+  }
 
   const raw = await env.KV_ANALYTICS.get(SHARE_KV_KEYS.token(token), 'json');
-  if (!raw) { return null; }
+  if (!raw) {
+    return null;
+  }
 
   if (_isEnabled(env.FF_SHARE_ACCESS_APPEND_ONLY)) {
     await _hydrateAccessStatsFromEvents(env.KV_ANALYTICS, token, raw);
   }
 
   // Check expiry (belt-and-suspenders — KV TTL should handle this too)
-  if (raw.expiresAt && raw.expiresAt < Date.now()) { return null; }
+  if (raw.expiresAt && raw.expiresAt < Date.now()) {
+    return null;
+  }
 
   // Check status
-  if (raw.status === SHARE_STATUS.REVOKED) { return null; }
-  if (raw.status === SHARE_STATUS.PAUSED) { return null; }
+  if (raw.status === SHARE_STATUS.REVOKED) {
+    return null;
+  }
+  if (raw.status === SHARE_STATUS.PAUSED) {
+    return null;
+  }
 
   return raw;
 }
@@ -249,18 +261,24 @@ export async function getShare(env, token) {
 export async function recordShareAccess(env, token, accessInfo = {}) {
   const kv = env.KV_ANALYTICS;
   const raw = await kv.get(SHARE_KV_KEYS.token(token), 'json');
-  if (!raw) { return; }
+  if (!raw) {
+    return;
+  }
 
   const appendOnlyMode = _isEnabled(env.FF_SHARE_ACCESS_APPEND_ONLY);
   const now = Date.now();
 
   if (appendOnlyMode) {
     const remainingTtl = Math.max(60, Math.floor((raw.expiresAt - now) / 1000));
-    await kv.put(_shareAccessEventKey(token, now), JSON.stringify({
-      at: now,
-      ip: accessInfo.ip || 'unknown',
-      ua: (accessInfo.userAgent || '').slice(0, 100),
-    }), { expirationTtl: remainingTtl });
+    await kv.put(
+      _shareAccessEventKey(token, now),
+      JSON.stringify({
+        at: now,
+        ip: accessInfo.ip || 'unknown',
+        ua: (accessInfo.userAgent || '').slice(0, 100),
+      }),
+      { expirationTtl: remainingTtl }
+    );
 
     await _hydrateAccessStatsFromEvents(kv, token, raw);
     await kv.put(SHARE_KV_KEYS.token(token), JSON.stringify(raw), { expirationTtl: remainingTtl });
@@ -277,7 +295,7 @@ export async function recordShareAccess(env, token, accessInfo = {}) {
 
   // Append to access log (capped)
   const logKey = SHARE_KV_KEYS.accessLog(token);
-  const log = await kv.get(logKey, 'json') || [];
+  const log = (await kv.get(logKey, 'json')) || [];
   log.push({
     at: Date.now(),
     ip: accessInfo.ip || 'unknown',
@@ -299,7 +317,7 @@ export async function recordShareAccess(env, token, accessInfo = {}) {
 export async function listShares(env, ownerEmail) {
   const kv = env.KV_ANALYTICS;
   const indexKey = SHARE_KV_KEYS.byOwner(ownerEmail);
-  const tokens = await kv.get(indexKey, 'json') || [];
+  const tokens = (await kv.get(indexKey, 'json')) || [];
   const appendOnlyMode = _isEnabled(env.FF_SHARE_ACCESS_APPEND_ONLY);
 
   const results = [];
@@ -312,7 +330,11 @@ export async function listShares(env, ownerEmail) {
         await _hydrateAccessStatsFromEvents(kv, token, record);
       }
       // Mark expired records
-      if (record.expiresAt && record.expiresAt < Date.now() && record.status === SHARE_STATUS.ACTIVE) {
+      if (
+        record.expiresAt &&
+        record.expiresAt < Date.now() &&
+        record.status === SHARE_STATUS.ACTIVE
+      ) {
         record.status = SHARE_STATUS.EXPIRED;
       }
       results.push(record);
@@ -338,7 +360,7 @@ export async function listShares(env, ownerEmail) {
  */
 export async function countActiveShares(env, ownerEmail) {
   const shares = await listShares(env, ownerEmail);
-  return shares.filter(s => s.status === SHARE_STATUS.ACTIVE).length;
+  return shares.filter((s) => s.status === SHARE_STATUS.ACTIVE).length;
 }
 
 /**
@@ -355,8 +377,12 @@ export async function revokeShare(env, token, ownerEmail) {
   const record = await kv.get(SHARE_KV_KEYS.token(token), 'json');
   const appendOnlyMode = _isEnabled(env.FF_SHARE_ACCESS_APPEND_ONLY);
 
-  if (!record) { return false; }
-  if (record.owner !== ownerEmail) { return false; }
+  if (!record) {
+    return false;
+  }
+  if (record.owner !== ownerEmail) {
+    return false;
+  }
 
   // Delete the token entirely (immediate revocation)
   await kv.delete(SHARE_KV_KEYS.token(token));
@@ -372,8 +398,8 @@ export async function revokeShare(env, token, ownerEmail) {
 
   // Remove from owner's index
   const indexKey = SHARE_KV_KEYS.byOwner(ownerEmail);
-  const tokens = await kv.get(indexKey, 'json') || [];
-  const filtered = tokens.filter(t => t !== token);
+  const tokens = (await kv.get(indexKey, 'json')) || [];
+  const filtered = tokens.filter((t) => t !== token);
   await kv.put(indexKey, JSON.stringify(filtered));
 
   return true;
@@ -392,9 +418,15 @@ export async function toggleSharePause(env, token, ownerEmail, paused) {
   const kv = env.KV_ANALYTICS;
   const record = await kv.get(SHARE_KV_KEYS.token(token), 'json');
 
-  if (!record) { return false; }
-  if (record.owner !== ownerEmail) { return false; }
-  if (record.status === SHARE_STATUS.REVOKED) { return false; }
+  if (!record) {
+    return false;
+  }
+  if (record.owner !== ownerEmail) {
+    return false;
+  }
+  if (record.status === SHARE_STATUS.REVOKED) {
+    return false;
+  }
 
   record.status = paused ? SHARE_STATUS.PAUSED : SHARE_STATUS.ACTIVE;
 

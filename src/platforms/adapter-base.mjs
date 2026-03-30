@@ -85,7 +85,7 @@ export class PlatformAdapter {
    * @param {PlatformCredentials} credentials
    * @param {Object} options
    * @param {number} [options.days=30] — Lookback period
-   * @param {string} [options.siteUrl]  — Target site  
+   * @param {string} [options.siteUrl]  — Target site
    * @returns {Promise<ExtractionResult>}
    */
   async extract(credentials, options = {}) {
@@ -101,7 +101,9 @@ export class PlatformAdapter {
   checkCredentials(credentials) {
     const missing = [];
     for (const key of this.constructor.requiredCredentials) {
-      if (!credentials?.[key]) {missing.push(key);}
+      if (!credentials?.[key]) {
+        missing.push(key);
+      }
     }
     return { ready: missing.length === 0, missing };
   }

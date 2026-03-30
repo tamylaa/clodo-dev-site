@@ -51,12 +51,17 @@ export async function emitShareEvent(env, eventType, payload) {
       shop: null,
       node: 'visibility-analytics',
     };
-    await emitPlatformEvent(env, eventType, {
-      ...payload,
-      category: 'share',
-      plgStage: PLG_STAGE_MAP[eventType] || 'unknown',
-      pqlScoreHint: pqlHint,
-    }, identity);
+    await emitPlatformEvent(
+      env,
+      eventType,
+      {
+        ...payload,
+        category: 'share',
+        plgStage: PLG_STAGE_MAP[eventType] || 'unknown',
+        pqlScoreHint: pqlHint,
+      },
+      identity
+    );
     return; // event bus handles MARKETING forwarding
   } catch (e) {
     console.warn('[ShareEvents] Platform event bus failed, falling back:', e.message);
@@ -100,7 +105,10 @@ export async function emitShareEvent(env, eventType, payload) {
     return;
   }
   // No marketing binding — log for debugging
-  console.log(`[ShareEvents] Event (no binding): ${eventType} plg=${PLG_STAGE_MAP[eventType] || '?'} pql=${pqlHint}`, JSON.stringify(payload).slice(0, 200));
+  console.log(
+    `[ShareEvents] Event (no binding): ${eventType} plg=${PLG_STAGE_MAP[eventType] || '?'} pql=${pqlHint}`,
+    JSON.stringify(payload).slice(0, 200)
+  );
 }
 
 // ── PLG Stage Mapping ─────────────────────────────────────────────────
@@ -151,25 +159,33 @@ function computePQLHint(eventType, payload) {
 export async function handleShareCTATracking(request, env, ctx) {
   try {
     let body;
-    try { body = await request.json(); } catch { return new Response(JSON.stringify({ ok: false }), { status: 400, headers: { 'Content-Type': 'application/json' } }); }
+    try {
+      body = await request.json();
+    } catch {
+      return new Response(JSON.stringify({ ok: false }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
     const { token, event, dwellSeconds } = body;
 
-    const eventType = event === 'engaged'
-      ? SHARE_EVENTS.ENGAGED
-      : SHARE_EVENTS.CTA_CLICKED;
+    const eventType = event === 'engaged' ? SHARE_EVENTS.ENGAGED : SHARE_EVENTS.CTA_CLICKED;
 
     if (ctx?.waitUntil) {
-      ctx.waitUntil(emitShareEvent(env, eventType, {
-        token,
-        dwellSeconds: dwellSeconds || 0,
-      }));
+      ctx.waitUntil(
+        emitShareEvent(env, eventType, {
+          token,
+          dwellSeconds: dwellSeconds || 0,
+        })
+      );
     }
 
     // For CTA clicks, set a share-attribution cookie so OAuth can track the source
     const headers = { 'Content-Type': 'application/json' };
     if (eventType === SHARE_EVENTS.CTA_CLICKED && token) {
       // 7-day attribution window
-      headers['Set-Cookie'] = `__share_ref=${token}; Path=/; Max-Age=${7 * 24 * 3600}; SameSite=Lax; Secure; HttpOnly`;
+      headers['Set-Cookie'] =
+        `__share_ref=${token}; Path=/; Max-Age=${7 * 24 * 3600}; SameSite=Lax; Secure; HttpOnly`;
     }
 
     return new Response(JSON.stringify({ ok: true }), {

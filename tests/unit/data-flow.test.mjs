@@ -639,22 +639,38 @@ describe('Section visibility — AI tab', () => {
     expect(appState.sections.aiForecasts).toBe('render');
   });
 
-  it('AI content rewrites are locked for free-tier users', () => {
+  it('AI content rewrites show guidance on a free user\'s first visit', () => {
     const { appState } = buildContracts({
       consolidatedData: { summary: { totalClicks: 100 }, gsc: {} },
       contentRewrites: { rewrites: [{ url: 'https://x.com/page' }] },
     }, { connectedSources: { gsc: true }, subscriptionTier: 'free' });
 
-    expect(appState.sections.aiContentRewrites).toBe('locked');
+    expect(appState.sections.aiContentRewrites).toBe('empty');
   });
 
-  it('AI forecasts are locked for free-tier users', () => {
+  it('AI forecasts show guidance on a free user\'s first visit', () => {
     const { appState } = buildContracts({
       consolidatedData: { summary: { totalClicks: 100 }, gsc: {} },
       predictions: { forecasts: [{ metric: 'clicks' }] },
     }, { connectedSources: { gsc: true } });
 
+    expect(appState.sections.aiForecasts).toBe('empty');
+  });
+
+  it('premium AI sections stay locked for returning free-tier users', () => {
+    const { appState } = buildContracts({
+      consolidatedData: { summary: { totalClicks: 100 }, gsc: {} },
+      predictions: { forecasts: [{ metric: 'clicks' }] },
+      contentRewrites: { rewrites: [{ url: 'https://x.com/page' }] },
+      weeklyMissionState: {
+        completed: ['task-check-impressions'],
+        completionRecords: [{ taskId: 'task-check-impressions', completedAt: '2024-06-18T12:00:00Z' }],
+      },
+    }, { connectedSources: { gsc: true }, subscriptionTier: 'free' });
+
+    expect(appState.isFirstVisit).toBe(false);
     expect(appState.sections.aiForecasts).toBe('locked');
+    expect(appState.sections.aiContentRewrites).toBe('locked');
   });
 
   it('admin users bypass plan-gating on premium sections', () => {

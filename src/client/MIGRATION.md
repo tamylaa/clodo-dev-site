@@ -42,16 +42,17 @@ the minified output.
 
 Pick modules with no cross-module state (easiest first):
 
-| # | Module | Complexity | Size |
-|---|---|---|---|
-| 1 | `theme.mjs` | Low | ~80 lines |
-| 2 | `keyboard.mjs` | Low | ~60 lines |
-| 3 | `api.mjs` | Medium | ~120 lines |
-| 4 | `utils.mjs` | Medium | ~90 lines |
+| #   | Module         | Complexity | Size       |
+| --- | -------------- | ---------- | ---------- |
+| 1   | `theme.mjs`    | Low        | ~80 lines  |
+| 2   | `keyboard.mjs` | Low        | ~60 lines  |
+| 3   | `api.mjs`      | Medium     | ~120 lines |
+| 4   | `utils.mjs`    | Medium     | ~90 lines  |
 
 ### Conversion pattern
 
 **Before** (`modules/theme.mjs`):
+
 ```js
 export function getThemeCode() {
   return `
@@ -61,6 +62,7 @@ export function getThemeCode() {
 ```
 
 **After** (`src/client/modules/theme.mjs`):
+
 ```js
 export function applyTheme(t) { ... }
 // No window assignment — esbuild handles exports via entry.mjs
@@ -70,6 +72,7 @@ Update `src/client/entry.mjs` to import and re-export each converted module.
 Delete the corresponding `getXxxCode()` function and remove it from `getCockpitJS()`.
 
 ### Test impact
+
 Each converted module automatically gains type-checking, linting, and the existing
 `client-bundle-syntax.test.mjs` regression guards. Add unit tests for the converted
 functions in `tests/unit/`.
@@ -79,6 +82,7 @@ functions in `tests/unit/`.
 ## Phase 3 — Full ESM bundle (major refactor, ~2–4 weeks)
 
 Once all 18 modules are converted:
+
 1. Delete `src/visualization/cockpit/cockpit-scripts.mjs` entirely
 2. `scripts/build-client.mjs` bundles `src/client/entry.mjs` directly (no string assembly)
 3. Source maps point to individual module source files
@@ -89,6 +93,7 @@ Once all 18 modules are converted:
 
 If Phase 3 feels too large, consider converting only the **interactive components**
 (chart controls, toggles, KPI cards) to Svelte or Preact islands:
+
 - SSR renders static HTML as-is
 - Chart/toggle JS becomes a proper component with typed props
 - esbuild compiles the islands, injects at known mount points
@@ -98,8 +103,8 @@ If Phase 3 feels too large, consider converting only the **interactive component
 
 ## Current test coverage for the JS-in-string zone
 
-| Test file | What it validates |
-|---|---|
-| `tests/unit/chart-dom.test.mjs` | Executes real annotation logic in `vm.createContext`, BUG GUARDs for Round 5 |
-| `tests/unit/client-bundle-syntax.test.mjs` | Bundle syntax, module completeness, size budget, safety checks |
-| `tests/e2e/chart-structure.spec.mjs` | Live Playwright tests against deployed site (requires `COOKIE_SESSION`) |
+| Test file                                  | What it validates                                                            |
+| ------------------------------------------ | ---------------------------------------------------------------------------- |
+| `tests/unit/chart-dom.test.mjs`            | Executes real annotation logic in `vm.createContext`, BUG GUARDs for Round 5 |
+| `tests/unit/client-bundle-syntax.test.mjs` | Bundle syntax, module completeness, size budget, safety checks               |
+| `tests/e2e/chart-structure.spec.mjs`       | Live Playwright tests against deployed site (requires `COOKIE_SESSION`)      |

@@ -12,7 +12,12 @@ import { t } from '../../../i18n/index.mjs';
 function renderContentBriefCard(brief) {
   const keyword = brief.targetKeyword || brief.primaryKeyword;
   const volume = brief.searchVolume || Math.round((brief.currentMetrics?.impressions || 0) * 0.1);
-  const trafficCeiling = brief.trafficCeiling || calculateTrafficCeiling(brief.currentMetrics?.impressions || 0, brief.currentMetrics?.position || 10);
+  const trafficCeiling =
+    brief.trafficCeiling ||
+    calculateTrafficCeiling(
+      brief.currentMetrics?.impressions || 0,
+      brief.currentMetrics?.position || 10
+    );
 
   const displayTitle = keyword;
 
@@ -40,33 +45,33 @@ function renderContentBriefCard(brief) {
       <div class="cbc-section">
         <h4>WHAT'S RANKING ABOVE YOU</h4>
         <ul>
-          ${brief.whatsRankingAboveYou?.map(comp => `<li>${esc(comp)}</li>`).join('') || '<li>Analysis pending - run SERP analysis to see competitors</li>'}
+          ${brief.whatsRankingAboveYou?.map((comp) => `<li>${esc(comp)}</li>`).join('') || '<li>Analysis pending - run SERP analysis to see competitors</li>'}
         </ul>
       </div>
 
       <div class="cbc-section">
         <h4>YOUR ANGLE</h4>
-        <p>${esc(brief.yourAngle || 'Focus on unique value proposition that competitors don\'t cover')}</p>
+        <p>${esc(brief.yourAngle || "Focus on unique value proposition that competitors don't cover")}</p>
       </div>
 
       <div class="cbc-section">
         <h4>RECOMMENDED STRUCTURE</h4>
         <ol>
-          ${brief.recommendedStructure?.map(section => `<li>${esc(section)}</li>`).join('') || '<li>Structure analysis pending</li>'}
+          ${brief.recommendedStructure?.map((section) => `<li>${esc(section)}</li>`).join('') || '<li>Structure analysis pending</li>'}
         </ol>
       </div>
 
       <div class="cbc-section">
         <h4>ENTITY CONNECTIONS</h4>
         <ul>
-          ${brief.entityConnections?.map(entity => `<li>${esc(entity)}</li>`).join('') || '<li>Entity analysis pending</li>'}
+          ${brief.entityConnections?.map((entity) => `<li>${esc(entity)}</li>`).join('') || '<li>Entity analysis pending</li>'}
         </ul>
       </div>
 
       <div class="cbc-section">
         <h4>INTERNAL LINKING OPPORTUNITIES</h4>
         <ul>
-          ${brief.internalLinkingOpportunities?.map(link => `<li>${esc(link)}</li>`).join('') || '<li>Internal linking analysis pending</li>'}
+          ${brief.internalLinkingOpportunities?.map((link) => `<li>${esc(link)}</li>`).join('') || '<li>Internal linking analysis pending</li>'}
         </ul>
       </div>
 
@@ -98,7 +103,12 @@ function renderContentBriefCard(brief) {
 import { CTR_BENCHMARKS } from '../../../config/insight-constants.mjs';
 
 function calculateTrafficCeiling(impressions, position) {
-  const baseCTR = position <= 3 ? (CTR_BENCHMARKS[3] || 0.11) : position <= 5 ? (CTR_BENCHMARKS[5] || 0.06) : (CTR_BENCHMARKS[10] || 0.02);
+  const baseCTR =
+    position <= 3
+      ? CTR_BENCHMARKS[3] || 0.11
+      : position <= 5
+        ? CTR_BENCHMARKS[5] || 0.06
+        : CTR_BENCHMARKS[10] || 0.02;
   const position5CTR = CTR_BENCHMARKS[5] || 0.06;
   const position3CTR = CTR_BENCHMARKS[3] || 0.11;
   const position1CTR = CTR_BENCHMARKS[1] || 0.28;
@@ -106,7 +116,7 @@ function calculateTrafficCeiling(impressions, position) {
   return {
     position5: Math.round(impressions * position5CTR),
     position3: Math.round(impressions * position3CTR),
-    position1: Math.round(impressions * position1CTR)
+    position1: Math.round(impressions * position1CTR),
   };
 }
 
@@ -116,27 +126,45 @@ function calculateTrafficCeiling(impressions, position) {
  */
 function _buildImpactSection(impactData) {
   const checkIns = impactData?.checkIns || [];
-  if (!checkIns.length) { return ''; }
+  if (!checkIns.length) {
+    return '';
+  }
 
-  const wins = checkIns.filter(c => c.verdict === 'positive' || c.success === true);
-  const observing = checkIns.filter(c => c.verdict === 'neutral' || c.verdict === 'pending');
+  const wins = checkIns.filter((c) => c.verdict === 'positive' || c.success === true);
+  const observing = checkIns.filter((c) => c.verdict === 'neutral' || c.verdict === 'pending');
 
-  const winCards = wins.slice(0, 3).map(c => {
-    const metrics = (c.metrics || []).filter(m => m.improved).slice(0, 2);
-    const metricHtml = metrics.map(m =>
-      `<span class="ir-metric">${esc(m.label)}: ${esc(String(m.before))} \u2192 ${esc(String(m.after))}</span>`
-    ).join('');
-    const contractBadge = c.contractOutcome
-      ? (() => {
-        const cls = c.contractOutcome === 'positive' ? 'outcome-positive'
-          : c.contractOutcome === 'negative' ? 'outcome-negative' : 'outcome-neutral';
-        const label = c.contractOutcome === 'positive' ? '\u2705 Hypothesis confirmed'
-          : c.contractOutcome === 'negative' ? '\u274c Hypothesis not met' : '\u26a0\ufe0f Partial result';
-        const delta = c.contractDelta != null ? ` (${c.contractDelta > 0 ? '+' : ''}${(c.contractDelta * 100).toFixed(1)}%)` : '';
-        return `<span class="ir-contract-badge ${esc(cls)}">${label}${delta}</span>`;
-      })()
-      : '';
-    return `<div class="ir-win-card">
+  const winCards = wins
+    .slice(0, 3)
+    .map((c) => {
+      const metrics = (c.metrics || []).filter((m) => m.improved).slice(0, 2);
+      const metricHtml = metrics
+        .map(
+          (m) =>
+            `<span class="ir-metric">${esc(m.label)}: ${esc(String(m.before))} \u2192 ${esc(String(m.after))}</span>`
+        )
+        .join('');
+      const contractBadge = c.contractOutcome
+        ? (() => {
+            const cls =
+              c.contractOutcome === 'positive'
+                ? 'outcome-positive'
+                : c.contractOutcome === 'negative'
+                  ? 'outcome-negative'
+                  : 'outcome-neutral';
+            const label =
+              c.contractOutcome === 'positive'
+                ? '\u2705 Hypothesis confirmed'
+                : c.contractOutcome === 'negative'
+                  ? '\u274c Hypothesis not met'
+                  : '\u26a0\ufe0f Partial result';
+            const delta =
+              c.contractDelta != null
+                ? ` (${c.contractDelta > 0 ? '+' : ''}${(c.contractDelta * 100).toFixed(1)}%)`
+                : '';
+            return `<span class="ir-contract-badge ${esc(cls)}">${label}${delta}</span>`;
+          })()
+        : '';
+      return `<div class="ir-win-card">
       <span class="ir-icon">\u2705</span>
       <div class="ir-body">
         <span class="ir-title">${esc(c.title || 'Impact measured')}</span>
@@ -145,11 +173,13 @@ function _buildImpactSection(impactData) {
         ${metricHtml ? `<div class="ir-metrics">${metricHtml}</div>` : ''}
       </div>
     </div>`;
-  }).join('');
+    })
+    .join('');
 
-  const observingNote = observing.length > 0
-    ? `<p class="ir-observing">${observing.length} action${observing.length > 1 ? 's' : ''} still in observation window — results coming soon</p>`
-    : '';
+  const observingNote =
+    observing.length > 0
+      ? `<p class="ir-observing">${observing.length} action${observing.length > 1 ? 's' : ''} still in observation window — results coming soon</p>`
+      : '';
 
   return `<div class="mission-section impact-results-section">
     <h3 class="subsection-heading">📊 Impact Measured</h3>
@@ -159,14 +189,123 @@ function _buildImpactSection(impactData) {
   </div>`;
 }
 
+function renderMobileMoreOpportunities(remaining) {
+  if (!remaining.length) {
+    return '';
+  }
+
+  return `<div class="mission-section mobile-more-opportunities">
+    <details class="mobile-more-opportunities-details">
+      <summary class="mobile-more-opportunities-summary">
+        <div class="mobile-more-opportunities-heading">
+          <span class="mobile-more-opportunities-title">${t('action.moreOpportunities', { count: remaining.length })}</span>
+          <span class="mobile-more-opportunities-subtitle">Open the rest of your ranked queue without the desktop table.</span>
+        </div>
+        <span class="mobile-more-opportunities-chevron" aria-hidden="true">▾</span>
+      </summary>
+      <div class="mobile-more-opportunities-list">
+        ${remaining
+          .map((task, index) => {
+            const displayTitle =
+              task.title && task.title.trim() ? task.title : `Task #${index + 4}`;
+            const severity = task.severity || 'low';
+            const severityLabel = severity.charAt(0).toUpperCase() + severity.slice(1);
+            const pageLabel =
+              task.pageCount > 0
+                ? `${task.pageCount} page${task.pageCount !== 1 ? 's' : ''}`
+                : 'Site-wide';
+            const effortLabel = task.effortTime || 'Task';
+            const categoryLabel = (task.category || 'general').replace(/_/g, ' ');
+            const isActed = task.status === 'acted' || task.status === 'in-progress';
+
+            return `<article class="mobile-more-opportunity-card" data-severity="${esc(severity)}">
+          <div class="mobile-more-opportunity-top">
+            <span class="mobile-more-opportunity-rank">#${index + 4}</span>
+            <span class="mobile-more-opportunity-severity mobile-more-opportunity-severity-${esc(severity)}">${esc(severityLabel)}</span>
+          </div>
+          <div class="mobile-more-opportunity-title">${esc(displayTitle)}</div>
+          <div class="mobile-more-opportunity-meta">
+            <span>${esc(effortLabel)}</span>
+            <span>${esc(pageLabel)}</span>
+            <span>${esc(categoryLabel)}</span>
+          </div>
+          <div class="mobile-more-opportunity-actions">
+            <button class="mobile-more-opportunity-share" onclick="event.stopPropagation(); shareTask('${esc(task.id)}')" title="${t('share.button.share')}" aria-label="${t('share.button.shareTask')}">📤 Share</button>
+            <button class="mobile-more-opportunity-start" onclick="startPriority('${esc(task.id)}')">${isActed ? t('action.resume') : 'Start'}</button>
+          </div>
+        </article>`;
+          })
+          .join('')}
+      </div>
+    </details>
+  </div>`;
+}
+
+function renderFirstRunPrimaryAction(topPriority) {
+  if (!topPriority) {
+    return `<div class="mission-section">
+      <div class="empty-state-card">
+        <span class="empty-icon">🪄</span>
+        <h3>${t('action.awaitingTasksTitle')}</h3>
+        <p>${t('action.awaitingTasksDesc')}</p>
+        <div class="action-first-run-actions">
+          <button class="btn-primary" onclick="triggerRefresh()">${t('action.awaitingTasksRefresh')}</button>
+          <button class="btn-secondary" onclick="triggerContentCrawl()">${t('action.awaitingTasksScan')}</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  const displayTitle =
+    topPriority.title && topPriority.title.trim()
+      ? topPriority.title
+      : t('action.startHereFallbackTitle');
+  const pageLabel =
+    topPriority.pageCount > 0
+      ? `${topPriority.pageCount} page${topPriority.pageCount !== 1 ? 's' : ''}`
+      : t('action.startHereFallbackScope');
+  const effortLabel = topPriority.effortTime || t('action.startHereFallbackEffort');
+  const reason = truncate(
+    topPriority.why || topPriority.description || t('action.startHereFallbackReason'),
+    180
+  );
+
+  return `<div class="mission-section">
+    <div class="empty-state-card">
+      <span class="empty-icon">🧭</span>
+      <h3>${t('action.startHereTitle')}</h3>
+      <p>${t('action.startHereDesc')}</p>
+      <p class="section-desc"><strong>${esc(displayTitle)}</strong> · ${esc(effortLabel)} · ${esc(pageLabel)}</p>
+      <p class="section-desc">${esc(reason)}</p>
+      <div class="action-first-run-actions">
+        <button class="btn-primary" onclick="startPriority('${esc(topPriority.id)}')">${t('action.startHereButton')}</button>
+        <button class="btn-secondary" onclick="switchView('explore', 'keyword-opportunity')">${t('action.startHereSecondary')}</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderNoMissionState() {
+  return `<div class="mission-section">
+    <div class="empty-state-card">
+      <span class="empty-icon">✅</span>
+      <h3>${t('action.noTasksTitle')}</h3>
+      <p>${t('action.noTasksDesc')}</p>
+      <button class="btn-primary" onclick="triggerRefresh()">${t('action.noTasksRefresh')}</button>
+    </div>
+  </div>`;
+}
+
 export function buildActionView(d) {
   const { ranked = [], impactData, progress, quickWins, opportunities, shareMetadata } = d;
   const top3 = ranked.slice(0, 3);
   const remaining = ranked.slice(3);
   const { activeCount, completedCount, readyCount } = getRankedSummary(ranked);
+  const isFirstVisit = Boolean(d.appState?.isFirstVisit);
+  const hasRankedTasks = top3.length > 0;
 
   // Check if there are any in-progress tasks
-  const inProgressTasks = ranked.filter(p => p.status === 'acted' || p.status === 'in-progress');
+  const inProgressTasks = ranked.filter((p) => p.status === 'acted' || p.status === 'in-progress');
 
   return `<!-- ═══════════════════════════════════════════════════════════════
      ACTION VIEW — Daily Mission Control
@@ -190,7 +329,11 @@ export function buildActionView(d) {
         <p class="section-desc">${t('action.actionCenterDesc')}</p>
       </div>
 
-      ${ranked.length > 0 ? `
+      ${isFirstVisit ? renderFirstRunPrimaryAction(top3[0] || null) : ''}
+
+      ${
+        ranked.length > 0
+          ? `
       <div class="progress-strip">
         <div class="ps-bar-track" role="progressbar" aria-valuenow="${completedCount}" aria-valuemin="0" aria-valuemax="${ranked.length}" aria-label="Task completion progress">
           <div class="ps-bar-fill" style="width: ${ranked.length > 0 ? Math.round((completedCount / ranked.length) * 100) : 0}%"></div>
@@ -202,25 +345,30 @@ export function buildActionView(d) {
           <span class="ps-divider">·</span>
           <span class="ps-stat">${readyCount} <span class="ps-label">ready</span></span>
           <span class="ps-divider">·</span>
-          <span class="ps-stat ps-stat-highlight">${ranked.filter(p => p.severity === 'critical' || p.severity === 'high').length} <span class="ps-label">high priority</span></span>
+          <span class="ps-stat ps-stat-highlight">${ranked.filter((p) => p.severity === 'critical' || p.severity === 'high').length} <span class="ps-label">high priority</span></span>
         </div>
-      </div>` : ''}
+      </div>`
+          : ''
+      }
 
       <!-- ─── 2. AI FEEDBACK HINT (1-liner if data exists) ─── -->
       <div class="ai-feedback-hint" id="ai-feedback-hint" style="display:none"></div>
 
       <!-- ─── 3. IN PROGRESS (resume first — reduces decision paralysis) ─── -->
-      ${inProgressTasks.length > 0 ? `
+      ${
+        inProgressTasks.length > 0
+          ? `
       <div class="mission-section">
         <h3 class="subsection-heading">${t('action.inProgress')}</h3>
         <div class="mission-list">
-          ${inProgressTasks.map(p => {
-    const dueAt = p.contractDueAt ? new Date(p.contractDueAt) : null;
-    const daysLeft = dueAt ? Math.ceil((dueAt - Date.now()) / 86400000) : null;
-    const hypothesisBadge = p.contractHypothesis
-      ? `<span class="mi-hypothesis">🎯 ${esc(p.contractHypothesis)}${daysLeft !== null ? ` <span class="mi-due">(${daysLeft > 0 ? daysLeft + 'd left' : 'due now'})</span>` : ''}</span>`
-      : '';
-    return `
+          ${inProgressTasks
+            .map((p) => {
+              const dueAt = p.contractDueAt ? new Date(p.contractDueAt) : null;
+              const daysLeft = dueAt ? Math.ceil((dueAt - Date.now()) / 86400000) : null;
+              const hypothesisBadge = p.contractHypothesis
+                ? `<span class="mi-hypothesis">🎯 ${esc(p.contractHypothesis)}${daysLeft !== null ? ` <span class="mi-due">(${daysLeft > 0 ? daysLeft + 'd left' : 'due now'})</span>` : ''}</span>`
+                : '';
+              return `
           <div class="mission-item mission-active">
             <div class="mi-status-dot mi-dot-active"></div>
             <div class="mi-body">
@@ -233,44 +381,61 @@ export function buildActionView(d) {
               <button class="mi-resume" onclick="startPriority('${esc(p.id)}')">${t('action.resume')}</button>
             </div>
           </div>`;
-  }).join('')}
+            })
+            .join('')}
         </div>
-      </div>` : ''}
+      </div>`
+          : ''
+      }
 
       <!-- ─── 3b. IMPACT RESULTS (measured wins from completed actions) ─── -->
       ${_buildImpactSection(impactData)}
 
       <!-- ─── 4. TODAY'S MISSION (top 3 new tasks) ─── -->
-      <div class="mission-section">
+      ${
+        hasRankedTasks
+          ? `<div class="mission-section">
         <h3 class="subsection-heading">🎯 ${t('action.todaysMission')}</h3>
         <p class="section-desc">${t('action.todaysMissionDesc')}</p>
         <div class="mission-cards">
           ${top3.map((p, i) => renderMissionCard(p, i, shareMetadata)).join('')}
         </div>
-      </div>
+      </div>`
+          : !isFirstVisit
+            ? renderNoMissionState()
+            : ''
+      }
 
       <!-- ─── 5. QUICK WINS — grouped by page ─── -->
       ${(() => {
-      if (!quickWins?.length) { return ''; }
-      const byPage = {};
-      for (const qw of quickWins.slice(0, 6)) {
-        const key = qw.path || '/';
-        if (!byPage[key]) { byPage[key] = { path: key, url: qw.url, wins: [] }; }
-        byPage[key].wins.push(qw);
-      }
-      const groups = Object.values(byPage);
-      return `
+        if (!quickWins?.length) {
+          return '';
+        }
+        const byPage = {};
+        for (const qw of quickWins.slice(0, 6)) {
+          const key = qw.path || '/';
+          if (!byPage[key]) {
+            byPage[key] = { path: key, url: qw.url, wins: [] };
+          }
+          byPage[key].wins.push(qw);
+        }
+        const groups = Object.values(byPage);
+        return `
       <div class="mission-section">
         <h3 class="subsection-heading">${t('action.quickWins')}</h3>
         <p class="section-desc">${t('action.quickWinsSubtitle')}</p>
         <div class="quick-wins-container">
-          ${groups.map(g => `
+          ${groups
+            .map(
+              (g) => `
             <div class="qw-page-group">
               <div class="qw-page-header">
                 <span class="qw-path">${esc(g.path)}</span>
                 ${g.wins.length > 1 ? `<span class="qw-count">${g.wins.length} wins</span>` : ''}
               </div>
-              ${g.wins.map(qw => `
+              ${g.wins
+                .map(
+                  (qw) => `
               <div class="qw-task-row" data-severity="${qw.severity}">
                 <span class="qw-task">${esc(qw.task)}</span>
                 <div class="qw-task-actions">
@@ -278,37 +443,51 @@ export function buildActionView(d) {
                   <button class="qw-share" onclick="event.stopPropagation(); shareTask('${esc(qw.insightId)}')" title="${t('share.button.share')}" aria-label="${t('share.button.shareTask')}">📤</button>
                   <button class="qw-go" onclick="startQuickWin('${esc(qw.insightId)}', '${esc(qw.url)}')">Do it →</button>
                 </div>
-              </div>`).join('')}
+              </div>`
+                )
+                .join('')}
             </div>
-          `).join('')}
+          `
+            )
+            .join('')}
         </div>
       </div>`;
-    })()}
+      })()}
 
       <!-- ─── 6. FULL LIST TOGGLE (all tasks, collapsed) ─── -->
-      ${remaining.length > 0 ? `
+      ${
+        remaining.length > 0
+          ? `
       <div class="expand-control">
         <button class="expand-btn" onclick="toggleFullList()">
           ${t('action.moreOpportunities', { count: remaining.length })}
         </button>
-      </div>` : ''}
+      </div>`
+          : ''
+      }
+
+      ${renderMobileMoreOpportunities(remaining)}
 
       <div class="full-list-container" id="full-list-container" style="display: none;">
         <div class="mission-section">
           <h3 class="subsection-heading">${t('action.allOpportunities')}</h3>
 
-          ${opportunities?.stats?.totalPotentialClicks > 0 ? `
+          ${
+            opportunities?.stats?.totalPotentialClicks > 0
+              ? `
           <div class="impact-kpi-banner">
             <span class="ikb-icon">🚀</span>
             <span class="ikb-text">Complete all → estimated <strong>+${Math.round(opportunities.stats.totalPotentialClicks).toLocaleString()}</strong> clicks/month</span>
-          </div>` : ''}
+          </div>`
+              : ''
+          }
 
           <div class="filter-tabs">
             <button class="filter-tab active" data-filter="all" onclick="filterOpportunities('all')">All (${ranked.length})</button>
-            <button class="filter-tab" data-filter="critical" onclick="filterOpportunities('critical')">Critical (${ranked.filter(p => p.severity === 'critical').length})</button>
-            <button class="filter-tab" data-filter="high" onclick="filterOpportunities('high')">High (${ranked.filter(p => p.severity === 'high').length})</button>
-            <button class="filter-tab" data-filter="medium" onclick="filterOpportunities('medium')">Medium (${ranked.filter(p => p.severity === 'medium').length})</button>
-            <button class="filter-tab" data-filter="low" onclick="filterOpportunities('low')">Low (${ranked.filter(p => p.severity === 'low').length})</button>
+            <button class="filter-tab" data-filter="critical" onclick="filterOpportunities('critical')">Critical (${ranked.filter((p) => p.severity === 'critical').length})</button>
+            <button class="filter-tab" data-filter="high" onclick="filterOpportunities('high')">High (${ranked.filter((p) => p.severity === 'high').length})</button>
+            <button class="filter-tab" data-filter="medium" onclick="filterOpportunities('medium')">Medium (${ranked.filter((p) => p.severity === 'medium').length})</button>
+            <button class="filter-tab" data-filter="low" onclick="filterOpportunities('low')">Low (${ranked.filter((p) => p.severity === 'low').length})</button>
           </div>
 
           <div class="advanced-filters">
@@ -321,7 +500,7 @@ export function buildActionView(d) {
             </select>
             <select class="af-select" id="af-category" onchange="filterByCategory(this.value)">
               <option value="all">${t('action.allTypes')}</option>
-              ${[...new Set(ranked.map(p => p.category || 'general'))].map(cat => `<option value="${esc(cat)}">${esc(cat.replace(/_/g, ' '))}</option>`).join('')}
+              ${[...new Set(ranked.map((p) => p.category || 'general'))].map((cat) => `<option value="${esc(cat)}">${esc(cat.replace(/_/g, ' '))}</option>`).join('')}
             </select>
           </div>
 
@@ -336,14 +515,23 @@ export function buildActionView(d) {
           </div>
 
           <div class="full-list-table" id="full-list-table">
-            ${ranked.map((p, i) => {
-      const displayTitle = p.title && p.title.trim() ? p.title : `Task #${i + 1}`;
-      const sevDot = p.severity === 'critical' ? '🔴' : p.severity === 'high' ? '🟠' : p.severity === 'medium' ? '🟡' : '🟢';
-      const sevLabel = (p.severity || 'low').charAt(0).toUpperCase() + (p.severity || 'low').slice(1);
-      const effortVal = p.effort || 'medium';
-      const catVal = p.category || 'general';
-      const isActed = p.status === 'acted' || p.status === 'in-progress';
-      return `
+            ${ranked
+              .map((p, i) => {
+                const displayTitle = p.title && p.title.trim() ? p.title : `Task #${i + 1}`;
+                const sevDot =
+                  p.severity === 'critical'
+                    ? '🔴'
+                    : p.severity === 'high'
+                      ? '🟠'
+                      : p.severity === 'medium'
+                        ? '🟡'
+                        : '🟢';
+                const sevLabel =
+                  (p.severity || 'low').charAt(0).toUpperCase() + (p.severity || 'low').slice(1);
+                const effortVal = p.effort || 'medium';
+                const catVal = p.category || 'general';
+                const isActed = p.status === 'acted' || p.status === 'in-progress';
+                return `
               <div class="fl-row" data-severity="${esc(p.severity)}" data-effort="${esc(effortVal)}" data-category="${esc(catVal)}" data-status="${esc(p.status || 'ready')}">
                 <div class="fl-rank">#${i + 1}</div>
                 <div class="fl-severity" title="${sevLabel} priority"><span class="fl-sev-dot">${sevDot}</span></div>
@@ -356,7 +544,8 @@ export function buildActionView(d) {
                   <button onclick="startPriority('${esc(p.id)}')">${isActed ? 'Resume' : 'Start'}</button>
                 </div>
               </div>`;
-    }).join('')}
+              })
+              .join('')}
             <div class="fl-empty-state" id="fl-empty-state">
               🔍 ${t('action.noMatchingTasks')}
             </div>
@@ -365,7 +554,9 @@ export function buildActionView(d) {
       </div>
 
       <!-- ─── 7. CONTENT TO CREATE (separate workflow — new content, not fixes) ─── -->
-      ${d.contentBriefs?.briefs?.length > 0 ? `
+      ${
+        d.contentBriefs?.briefs?.length > 0
+          ? `
       <div class="mission-section">
         <h3 class="subsection-heading">📝 Content to Create</h3>
         <p class="section-desc">Ready-to-write article blueprints for topics your audience searches but you haven't covered yet.</p>
@@ -386,10 +577,15 @@ export function buildActionView(d) {
         </div>
         <div id="content-briefs-content" style="display: none;">
           <div class="content-briefs-container">
-            ${d.contentBriefs.briefs.slice(0, 8).map(brief => renderContentBriefCard(brief)).join('')}
+            ${d.contentBriefs.briefs
+              .slice(0, 8)
+              .map((brief) => renderContentBriefCard(brief))
+              .join('')}
           </div>
         </div>
-      </div>` : ''}
+      </div>`
+          : ''
+      }
 
       <!-- ─── 8. AI LEARNING & EFFECTIVENESS (async, full panel) ─── -->
       <div class="mission-section ai-learning-section" id="ai-learning-section" style="display:none">

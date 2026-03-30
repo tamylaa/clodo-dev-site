@@ -35,16 +35,12 @@ export async function captureSnapshot(shopifyData, env, options = {}) {
   const snapshot = buildSnapshot(shopifyData, date);
 
   if (env.R2_ANALYTICS) {
-    await env.R2_ANALYTICS.put(
-      r2Key,
-      JSON.stringify(snapshot),
-      {
-        httpMetadata: {
-          contentType: 'application/json',
-          cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}`,
-        },
-      }
-    );
+    await env.R2_ANALYTICS.put(r2Key, JSON.stringify(snapshot), {
+      httpMetadata: {
+        contentType: 'application/json',
+        cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}`,
+      },
+    });
     console.log(`[ShopifySnapshot] Stored snapshot: ${r2Key} (${snapshot.items.length} items)`);
   } else {
     console.warn('[ShopifySnapshot] R2_ANALYTICS not available, snapshot not persisted');
@@ -64,7 +60,6 @@ export async function captureSnapshot(shopifyData, env, options = {}) {
   };
 }
 
-
 // ─── Snapshot Retrieval ──────────────────────────────────────────────────────
 
 /**
@@ -75,12 +70,16 @@ export async function captureSnapshot(shopifyData, env, options = {}) {
  * @returns {Object|null} Snapshot or null
  */
 export async function getSnapshot(date, env) {
-  if (!env.R2_ANALYTICS) {return null;}
+  if (!env.R2_ANALYTICS) {
+    return null;
+  }
 
   const r2Key = `shopify/snapshots/${date}.json`;
   const object = await env.R2_ANALYTICS.get(r2Key);
 
-  if (!object) {return null;}
+  if (!object) {
+    return null;
+  }
 
   const text = await object.text();
   try {
@@ -97,10 +96,14 @@ export async function getSnapshot(date, env) {
  * @returns {Object|null} Latest snapshot or null
  */
 export async function getLatestSnapshot(env) {
-  if (!env.KV_ANALYTICS) {return null;}
+  if (!env.KV_ANALYTICS) {
+    return null;
+  }
 
   const latestDate = await env.KV_ANALYTICS.get('shopify:latest-snapshot-date');
-  if (!latestDate) {return null;}
+  if (!latestDate) {
+    return null;
+  }
 
   return getSnapshot(latestDate, env);
 }
@@ -119,11 +122,12 @@ export async function getPreviousSnapshot(currentDate, env) {
     const prevDate = new Date(d.getTime() - i * TTL_MS.ONE_DAY);
     const dateStr = prevDate.toISOString().split('T')[0];
     const snapshot = await getSnapshot(dateStr, env);
-    if (snapshot) {return snapshot;}
+    if (snapshot) {
+      return snapshot;
+    }
   }
   return null;
 }
-
 
 // ─── Snapshot Builder ────────────────────────────────────────────────────────
 
@@ -139,7 +143,7 @@ export function buildSnapshot(shopifyData, date) {
   const items = [];
 
   // Products
-  for (const p of (shopifyData.products || [])) {
+  for (const p of shopifyData.products || []) {
     items.push({
       type: 'product',
       id: p.id,
@@ -159,7 +163,7 @@ export function buildSnapshot(shopifyData, date) {
   }
 
   // Collections
-  for (const c of (shopifyData.collections || [])) {
+  for (const c of shopifyData.collections || []) {
     items.push({
       type: 'collection',
       id: c.id,
@@ -176,7 +180,7 @@ export function buildSnapshot(shopifyData, date) {
   }
 
   // Pages
-  for (const p of (shopifyData.pages || [])) {
+  for (const p of shopifyData.pages || []) {
     items.push({
       type: 'page',
       id: p.id,
@@ -191,7 +195,7 @@ export function buildSnapshot(shopifyData, date) {
   }
 
   // Blog posts
-  for (const a of (shopifyData.blogPosts || [])) {
+  for (const a of shopifyData.blogPosts || []) {
     items.push({
       type: 'article',
       id: a.id,
@@ -217,7 +221,6 @@ export function buildSnapshot(shopifyData, date) {
   };
 }
 
-
 // ─── Content Hashing ─────────────────────────────────────────────────────────
 
 /**
@@ -230,18 +233,17 @@ export function buildSnapshot(shopifyData, date) {
  * @returns {string} Hash string (hex)
  */
 export function computeContentHash(text) {
-  if (!text) {return '0';}
+  if (!text) {
+    return '0';
+  }
 
   // Normalize: strip whitespace variations to ignore insignificant changes
-  const normalized = text
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase();
+  const normalized = text.replace(/\s+/g, ' ').trim().toLowerCase();
 
   // DJB2 hash
   let hash = 5381;
   for (let i = 0; i < normalized.length; i++) {
-    hash = ((hash << 5) + hash + normalized.charCodeAt(i)) & 0xFFFFFFFF;
+    hash = ((hash << 5) + hash + normalized.charCodeAt(i)) & 0xffffffff;
   }
 
   return (hash >>> 0).toString(16).padStart(8, '0');

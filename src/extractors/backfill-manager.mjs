@@ -1,10 +1,10 @@
 /**
  * Historical Backfill Manager
- * 
+ *
  * Handles first-time data loading by pulling maximum available history
  * from each source in resumable chunks. Designed for Cloudflare Workers
  * where each execution has a CPU time budget.
- * 
+ *
  * Strategy:
  *   - GSC: 16 months ÷ 30-day chunks = ~16 chunks (9 API calls per chunk)
  *   - Bing: Single pass (API returns full available history)
@@ -21,21 +21,21 @@ import {
   updateCatalog,
   recordExtraction,
   SOURCE_LIMITS,
-  addDays
+  addDays,
 } from '../storage/data-catalog.mjs';
 
 // ─── Configuration ──────────────────────────────────────────────────────────
 
-const CHUNK_DAYS = 30;            // Days per GSC chunk
-const CHUNKS_PER_EXECUTION = 2;   // How many chunks to process before yielding
-const MAX_RETRIES = 2;            // Retries per chunk on failure
+const CHUNK_DAYS = 30; // Days per GSC chunk
+const CHUNKS_PER_EXECUTION = 2; // How many chunks to process before yielding
+const MAX_RETRIES = 2; // Retries per chunk on failure
 
 // ─── Main Entry Point ───────────────────────────────────────────────────────
 
 /**
  * Run one iteration of the backfill process.
  * Returns { done, progress, message } — call repeatedly until done=true.
- * 
+ *
  * @param {Object} env - Worker environment
  * @param {Object} options - { sources?: string[], force?: boolean }
  * @returns {Promise<Object>}
@@ -52,7 +52,7 @@ export async function runBackfillIteration(env, options = {}) {
   // Mark as running
   await updateBackfillStatus(env, {
     state: 'running',
-    started: status.started || new Date().toISOString()
+    started: status.started || new Date().toISOString(),
   });
 
   const results = {};
@@ -62,27 +62,29 @@ export async function runBackfillIteration(env, options = {}) {
     for (const source of sources) {
       const sourceResult = await runSourceBackfill(env, source);
       results[source] = sourceResult;
-      if (!sourceResult.done) {allComplete = false;}
+      if (!sourceResult.done) {
+        allComplete = false;
+      }
     }
 
     // Calculate overall progress
-    const progressValues = Object.values(results).map(r => r.progress || 0);
-    const overallProgress = progressValues.length > 0
-      ? Math.round(progressValues.reduce((a, b) => a + b, 0) / progressValues.length)
-      : 100;
+    const progressValues = Object.values(results).map((r) => r.progress || 0);
+    const overallProgress =
+      progressValues.length > 0
+        ? Math.round(progressValues.reduce((a, b) => a + b, 0) / progressValues.length)
+        : 100;
 
     if (allComplete) {
       await updateBackfillStatus(env, {
         state: 'complete',
         progress: 100,
-        completedAt: new Date().toISOString()
+        completedAt: new Date().toISOString(),
       });
       return { done: true, progress: 100, message: 'Backfill complete for all sources', results };
     }
 
     await updateBackfillStatus(env, { progress: overallProgress });
     return { done: false, progress: overallProgress, message: 'Backfill in progress', results };
-
   } catch (error) {
     console.error('[Backfill] Iteration failed:', error);
     await updateBackfillStatus(env, { state: 'error', lastError: error.message });
@@ -132,7 +134,7 @@ async function backfillGSC(env, progress) {
   const completedSet = new Set(progress.completedChunks || []);
 
   // Find next chunks to process
-  const pendingChunks = chunks.filter(c => !completedSet.has(c.id));
+  const pendingChunks = chunks.filter((c) => !completedSet.has(c.id));
 
   if (pendingChunks.length === 0) {
     await updateSourceBackfillProgress(env, 'gsc', { completed: true });
@@ -155,7 +157,7 @@ async function backfillGSC(env, progress) {
       errors.push({ chunk: chunk.id, error: error.message });
 
       // If retries exhausted, mark chunk with error and continue
-      const chunkErrors = (progress.errors || []).filter(e => e.chunk === chunk.id);
+      const chunkErrors = (progress.errors || []).filter((e) => e.chunk === chunk.id);
       if (chunkErrors.length >= MAX_RETRIES) {
         console.warn(`[Backfill/GSC] Skipping chunk ${chunk.id} after ${MAX_RETRIES} failures`);
         newlyCompleted.push(chunk.id); // Mark as "done" to move on
@@ -171,7 +173,7 @@ async function backfillGSC(env, progress) {
     completedChunks: allCompleted,
     totalChunks,
     errors: [...(progress.errors || []), ...errors],
-    completed: allCompleted.length >= totalChunks
+    completed: allCompleted.length >= totalChunks,
   });
 
   return {
@@ -179,7 +181,7 @@ async function backfillGSC(env, progress) {
     progress: progressPct,
     chunksProcessed: newlyCompleted.length,
     totalChunks,
-    errors
+    errors,
   };
 }
 
@@ -193,7 +195,7 @@ async function extractAndStoreGSCChunk(env, startDate, endDate) {
   // extractor to respect it. We also need an explicit end date override.
   const data = await extractGoogleSearchConsole(env, {
     startDate,
-    endDate
+    endDate,
   });
 
   if (!data || data.error) {
@@ -211,7 +213,9 @@ async function extractAndStoreGSCChunk(env, startDate, endDate) {
     if (data.dailyTotals && data.dailyTotals.length > 0) {
       for (const day of data.dailyTotals) {
         const dateKey = day.date;
-        if (!dateKey) {continue;}
+        if (!dateKey) {
+          continue;
+        }
 
         const dailyMetrics = {
           date: dateKey,
@@ -220,14 +224,12 @@ async function extractAndStoreGSCChunk(env, startDate, endDate) {
           ctr: day.ctr || 0,
           position: day.position || 0,
           extractedAt: timestamp,
-          backfillChunk: `${startDate}_${endDate}`
+          backfillChunk: `${startDate}_${endDate}`,
         };
 
-        await env.R2_ANALYTICS.put(
-          `gsc/daily/${dateKey}.json`,
-          JSON.stringify(dailyMetrics),
-          { httpMetadata: { contentType: 'application/json' } }
-        );
+        await env.R2_ANALYTICS.put(`gsc/daily/${dateKey}.json`, JSON.stringify(dailyMetrics), {
+          httpMetadata: { contentType: 'application/json' },
+        });
         storedDates.push(dateKey);
       }
     }
@@ -243,7 +245,7 @@ async function extractAndStoreGSCChunk(env, startDate, endDate) {
       { key: 'query-device', data: data.queryDeviceMap },
       { key: 'page-country', data: data.pageCountryMap },
       { key: 'page-device', data: data.pageDeviceMap },
-      { key: 'search-appearance', data: data.searchAppearance }
+      { key: 'search-appearance', data: data.searchAppearance },
     ];
 
     for (const { key, data: dimData } of multiDimSets) {
@@ -253,7 +255,7 @@ async function extractAndStoreGSCChunk(env, startDate, endDate) {
           JSON.stringify({
             period: { start: startDate, end: endDate },
             data: dimData,
-            extractedAt: timestamp
+            extractedAt: timestamp,
           }),
           { httpMetadata: { contentType: 'application/json' } }
         );
@@ -266,7 +268,9 @@ async function extractAndStoreGSCChunk(env, startDate, endDate) {
     await updateCatalog(env, 'gsc', storedDates);
   }
 
-  console.log(`[Backfill/GSC] Stored ${storedDates.length} days of data for ${startDate} → ${endDate}`);
+  console.log(
+    `[Backfill/GSC] Stored ${storedDates.length} days of data for ${startDate} → ${endDate}`
+  );
 }
 
 // ─── Bing Backfill (Single Pass) ────────────────────────────────────────────
@@ -304,7 +308,7 @@ async function backfillBing(env, progress) {
           JSON.stringify({
             date: dateKey,
             pages: data.pageStats,
-            extractedAt: timestamp
+            extractedAt: timestamp,
           }),
           { httpMetadata: { contentType: 'application/json' } }
         );
@@ -314,7 +318,9 @@ async function backfillBing(env, progress) {
       const storedDates = [dateKey];
       if (data.dateSeries) {
         for (const day of data.dateSeries) {
-          if (day.date) {storedDates.push(day.date);}
+          if (day.date) {
+            storedDates.push(day.date);
+          }
         }
       }
 
@@ -326,7 +332,6 @@ async function backfillBing(env, progress) {
 
     console.log('[Backfill/Bing] ✓ Complete');
     return { done: true, progress: 100, message: 'Bing backfill complete' };
-
   } catch (error) {
     console.error('[Backfill/Bing] Failed:', error.message);
     return { done: false, progress: 0, error: error.message };
@@ -364,7 +369,9 @@ async function backfillCloudflare(env, progress) {
       const storedDates = [dateKey];
       if (data.dailyTraffic) {
         for (const day of data.dailyTraffic) {
-          if (day.date) {storedDates.push(day.date);}
+          if (day.date) {
+            storedDates.push(day.date);
+          }
         }
       }
 
@@ -377,11 +384,9 @@ async function backfillCloudflare(env, progress) {
       const errors = await extractCloudflareErrors(env);
       if (errors && env.R2_ANALYTICS) {
         const dateKey = new Date().toISOString().split('T')[0];
-        await env.R2_ANALYTICS.put(
-          `cloudflare/errors/${dateKey}.json`,
-          JSON.stringify(errors),
-          { httpMetadata: { contentType: 'application/json' } }
-        );
+        await env.R2_ANALYTICS.put(`cloudflare/errors/${dateKey}.json`, JSON.stringify(errors), {
+          httpMetadata: { contentType: 'application/json' },
+        });
       }
     } catch {
       // Expanded extractor not available yet — that's fine
@@ -392,7 +397,6 @@ async function backfillCloudflare(env, progress) {
 
     console.log('[Backfill/CF] ✓ Complete');
     return { done: true, progress: 100, message: 'Cloudflare backfill complete' };
-
   } catch (error) {
     console.error('[Backfill/CF] Failed:', error.message);
     return { done: false, progress: 0, error: error.message };
@@ -416,13 +420,15 @@ function buildChunkPlan(startDate, endDate, chunkSize) {
     let chunkEnd = chunkEndDate.toISOString().split('T')[0];
 
     // Don't overshoot the end date
-    if (chunkEnd > endDate) {chunkEnd = endDate;}
+    if (chunkEnd > endDate) {
+      chunkEnd = endDate;
+    }
 
     chunks.push({
       id: `chunk-${chunkIndex}`,
       start: chunkStart,
       end: chunkEnd,
-      index: chunkIndex
+      index: chunkIndex,
     });
 
     chunkIndex++;

@@ -18,7 +18,12 @@
  *   • Returns { applied: [...], skipped: [...], error?: string }.
  */
 
-import { CREDITS_TABLE_SQL, SUBSCRIPTIONS_TABLE_SQL, EMAIL_DEDUP_TABLE_SQL, PLATFORM_API_USAGE_TABLE_SQL } from './d1-schema.mjs';
+import {
+  CREDITS_TABLE_SQL,
+  SUBSCRIPTIONS_TABLE_SQL,
+  EMAIL_DEDUP_TABLE_SQL,
+  PLATFORM_API_USAGE_TABLE_SQL,
+} from './d1-schema.mjs';
 
 // ── Migration Definitions ───────────────────────────────────────────
 // Add new migrations at the END.  Never modify an applied migration.
@@ -175,11 +180,12 @@ export async function runMigrations(db, opts = {}) {
 
     // 3. Load already-applied versions
     const rows = await db.prepare('SELECT version FROM _migrations ORDER BY version').all();
-    const appliedSet = new Set((rows.results || []).map(r => r.version));
+    const appliedSet = new Set((rows.results || []).map((r) => r.version));
 
     // 4. Determine pending
-    const pending = MIGRATIONS.filter(m => !appliedSet.has(m.version))
-      .sort((a, b) => a.version - b.version);
+    const pending = MIGRATIONS.filter((m) => !appliedSet.has(m.version)).sort(
+      (a, b) => a.version - b.version
+    );
 
     for (const m of pending) {
       if (dry) {
@@ -206,9 +212,7 @@ export async function runMigrations(db, opts = {}) {
     }
 
     // Everything already applied
-    const skippedNames = MIGRATIONS
-      .filter(m => appliedSet.has(m.version))
-      .map(m => m.name);
+    const skippedNames = MIGRATIONS.filter((m) => appliedSet.has(m.version)).map((m) => m.name);
     result.skipped = skippedNames;
   } catch (err) {
     result.error = `Migration bootstrap failed: ${err.message}`;
@@ -226,15 +230,23 @@ export async function runMigrations(db, opts = {}) {
 export async function getMigrationStatus(db) {
   try {
     await db.exec(BOOTSTRAP_SQL);
-    const rows = await db.prepare('SELECT version, name, applied_at FROM _migrations ORDER BY version').all();
-    const appliedSet = new Set((rows.results || []).map(r => r.version));
+    const rows = await db
+      .prepare('SELECT version, name, applied_at FROM _migrations ORDER BY version')
+      .all();
+    const appliedSet = new Set((rows.results || []).map((r) => r.version));
 
     return {
       applied: rows.results || [],
-      pending: MIGRATIONS.filter(m => !appliedSet.has(m.version))
-        .map(m => ({ version: m.version, name: m.name })),
+      pending: MIGRATIONS.filter((m) => !appliedSet.has(m.version)).map((m) => ({
+        version: m.version,
+        name: m.name,
+      })),
     };
   } catch (err) {
-    return { applied: [], pending: MIGRATIONS.map(m => ({ version: m.version, name: m.name })), error: err.message };
+    return {
+      applied: [],
+      pending: MIGRATIONS.map((m) => ({ version: m.version, name: m.name })),
+      error: err.message,
+    };
   }
 }

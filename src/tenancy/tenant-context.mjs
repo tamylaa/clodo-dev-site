@@ -43,7 +43,6 @@ export function getDeployMode(env) {
   return mode === 'saas' ? 'saas' : 'dedicated';
 }
 
-
 // ─── TenantContext Class ────────────────────────────────────────────────────
 
 export class TenantContext {
@@ -157,19 +156,25 @@ export class TenantContext {
 
   /** Get from R2 with tenant prefix. */
   async r2Get(key) {
-    if (!this.env.R2_ANALYTICS) {return null;}
+    if (!this.env.R2_ANALYTICS) {
+      return null;
+    }
     return this.env.R2_ANALYTICS.get(this.r2Key(key));
   }
 
   /** Put to R2 with tenant prefix. */
   async r2Put(key, value, options) {
-    if (!this.env.R2_ANALYTICS) {return;}
+    if (!this.env.R2_ANALYTICS) {
+      return;
+    }
     return this.env.R2_ANALYTICS.put(this.r2Key(key), value, options);
   }
 
   /** List from R2 with tenant prefix. */
   async r2List(options = {}) {
-    if (!this.env.R2_ANALYTICS) {return { objects: [], truncated: false };}
+    if (!this.env.R2_ANALYTICS) {
+      return { objects: [], truncated: false };
+    }
     return this.env.R2_ANALYTICS.list({
       ...options,
       prefix: this.r2Key(options.prefix || ''),
@@ -195,7 +200,9 @@ export class TenantContext {
     // In SaaS mode, try tenant-specific credentials from KV
     if (this.deployMode === 'saas') {
       const creds = await this.kvGet('credentials:gsc', 'json');
-      if (creds) {return creds;}
+      if (creds) {
+        return creds;
+      }
     }
 
     // Fallback: env-level secrets (works for dedicated and as SaaS fallback)
@@ -260,7 +267,7 @@ export class TenantContext {
   /**
    * Get an OAuth credential value from environment.
    * Looks up Wrangler Secret by name.
-   * 
+   *
    * @param {string} secretName - E.g., 'GOOGLE_CLIENT_ID'
    * @returns {string|null}
    */
@@ -271,23 +278,28 @@ export class TenantContext {
   /**
    * Get the app base URL for OAuth redirect URIs.
    * Falls back through config → env → brand defaults.
-   * 
+   *
    * @returns {string}
    */
   getAppUrl() {
-    return this.config?.app?.url || this.env.APP_URL || this.getBrand().siteUrl || PLATFORM_DEFAULTS.appUrlFallback;
+    return (
+      this.config?.app?.url ||
+      this.env.APP_URL ||
+      this.getBrand().siteUrl ||
+      PLATFORM_DEFAULTS.appUrlFallback
+    );
   }
 
   /**
    * Get OAuth configuration for a given provider.
    * Returns null if provider not enabled.
-   * 
+   *
    * @param {string} provider - 'gsc', 'drive', 'gmail', etc.
    * @returns {{clientId: string, clientSecret: string, scopes: string[]}|null}
    */
   getOAuthConfig(provider = 'gsc') {
     const googleConfig = this.config?.oauth?.google?.[provider];
-    
+
     if (!googleConfig?.enabled) {
       return null;
     }
@@ -304,13 +316,13 @@ export class TenantContext {
       clientId,
       clientSecret,
       scopes: googleConfig.scopes || ['https://www.googleapis.com/auth/webmasters.readonly'],
-      provider
+      provider,
     };
   }
 
   /**
    * Check if OAuth is configured and enabled for a provider.
-   * 
+   *
    * @param {string} provider - 'gsc' (default)
    * @returns {boolean}
    */
@@ -330,7 +342,6 @@ export class TenantContext {
     };
   }
 }
-
 
 // ─── Tenant Resolution ──────────────────────────────────────────────────────
 
@@ -376,11 +387,13 @@ export async function resolveTenantContextForSite(env, siteId) {
       deployMode,
     });
   } catch (err) {
-    console.warn(`[TenantContext] Failed to load config for '${siteId}', using env fallback:`, err.message);
+    console.warn(
+      `[TenantContext] Failed to load config for '${siteId}', using env fallback:`,
+      err.message
+    );
     return await _resolveDedicatedTenant(env, siteId);
   }
 }
-
 
 // ─── Private Helpers ────────────────────────────────────────────────────────
 
@@ -397,12 +410,16 @@ async function _resolveSaaSTenant(request, env) {
   let siteId = null;
   try {
     siteId = await kv.get(`tenant-map:${hostname}`);
-  } catch { /* KV error */ }
+  } catch {
+    /* KV error */
+  }
 
   if (!siteId) {
     // Fallback: derive siteId from hostname
     siteId = hostname.replace(/\./g, '-');
-    console.warn(`[TenantContext] No tenant mapping for hostname '${hostname}', derived siteId: '${siteId}'`);
+    console.warn(
+      `[TenantContext] No tenant mapping for hostname '${hostname}', derived siteId: '${siteId}'`
+    );
   }
 
   try {
@@ -447,7 +464,6 @@ async function _resolveDedicatedTenant(env, siteIdOverride) {
   });
 }
 
-
 // ─── Tenant Registry (SaaS mode) ───────────────────────────────────────────
 
 /**
@@ -477,7 +493,9 @@ export async function listAllTenants(env) {
       for (const key of list.keys) {
         // tenant-registry:{siteId} → exists
         const siteId = key.name.replace('tenant-registry:', '');
-        if (siteId) {tenants.push(siteId);}
+        if (siteId) {
+          tenants.push(siteId);
+        }
       }
       cursor = list.list_complete === false ? list.cursor : null;
     } while (cursor);
@@ -499,22 +517,27 @@ export async function registerTenant(env, siteId, registrationData = {}) {
   const kv = env.KV_CONFIG || env.KV_ANALYTICS;
 
   // Store tenant registry entry
-  await kv.put(`tenant-registry:${siteId}`, JSON.stringify({
-    siteId,
-    hostname: registrationData.hostname || '',
-    domain: registrationData.domain || '',
-    name: registrationData.name || siteId,
-    tier: registrationData.tier || 'growth',
-    registeredAt: new Date().toISOString(),
-    active: true,
-  }));
+  await kv.put(
+    `tenant-registry:${siteId}`,
+    JSON.stringify({
+      siteId,
+      hostname: registrationData.hostname || '',
+      domain: registrationData.domain || '',
+      name: registrationData.name || siteId,
+      tier: registrationData.tier || 'growth',
+      registeredAt: new Date().toISOString(),
+      active: true,
+    })
+  );
 
   // Store hostname → siteId mapping (for request routing)
   if (registrationData.hostname) {
     await kv.put(`tenant-map:${registrationData.hostname}`, siteId);
   }
 
-  console.log(`[TenantContext] Registered tenant '${siteId}' (hostname: ${registrationData.hostname || 'none'})`);
+  console.log(
+    `[TenantContext] Registered tenant '${siteId}' (hostname: ${registrationData.hostname || 'none'})`
+  );
 }
 
 /**

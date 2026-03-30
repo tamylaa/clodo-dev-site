@@ -36,6 +36,13 @@ describe('loading-page.mjs', () => {
       expect(html).toContain('Fetching search analytics');
     });
 
+    it('surfaces the normal GSC reporting delay during onboarding', async () => {
+      const resp = serveLoadingPage(workerUrl, siteDomain, siteUrl);
+      const html = await resp.text();
+      expect(html).toContain('Google Search Console normally reports with a 2–3 day delay');
+      expect(html).toContain('brand-new changes may take a couple of days to appear');
+    });
+
     it('includes polling script targeting cockpit-data API', async () => {
       const resp = serveLoadingPage(workerUrl, siteDomain, siteUrl);
       const html = await resp.text();
@@ -49,12 +56,24 @@ describe('loading-page.mjs', () => {
       expect(html).toContain('_loading=1');
     });
 
-    it('shows fallback reconnect guidance on error', async () => {
+    it('shows actionable recovery actions on error', async () => {
       const resp = serveLoadingPage(workerUrl, siteDomain, siteUrl);
       const html = await resp.text();
-      expect(html).toContain('Something went wrong');
-      expect(html).toContain('Reconnect account');
+      expect(html).toContain('Reconnect Google');
+      expect(html).toContain('Open dashboard');
+      expect(html).toContain('You will not lose your setup progress.');
       expect(html).toContain('/api/oauth/google/initiate?provider=gsc');
+    });
+
+    it('includes explicit timeout, auth, and server failure branches', async () => {
+      const resp = serveLoadingPage(workerUrl, siteDomain, siteUrl);
+      const html = await resp.text();
+      expect(html).toContain("showLoadingError('timeout')");
+      expect(html).toContain("showLoadingError('auth')");
+      expect(html).toContain("showLoadingError('server')");
+      expect(html).toContain('Your Google connection needs attention');
+      expect(html).toContain('We hit a temporary setup issue');
+      expect(html).toContain('Setup needs one more step');
     });
 
     it('escapes HTML entities in domain name for XSS prevention', async () => {
@@ -70,6 +89,13 @@ describe('loading-page.mjs', () => {
       const resp = serveLoadingPage(workerUrl, 'my site.com', spacedUrl);
       const html = await resp.text();
       expect(html).toContain(encodeURIComponent(spacedUrl));
+    });
+
+    it('preserves the selected site in reconnect and dashboard recovery links', async () => {
+      const resp = serveLoadingPage(workerUrl, siteDomain, siteUrl);
+      const html = await resp.text();
+      expect(html).toContain('href="https://visibility.clodo.dev/my?site=sc-domain%3Aclodo.dev"');
+      expect(html).toContain('returnUrl=%2Fmy%3Fsite%3Dsc-domain%253Aclodo.dev');
     });
   });
 });

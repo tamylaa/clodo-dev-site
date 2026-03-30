@@ -1,16 +1,16 @@
 /**
  * Cockpit HTML Template — The Visibility Engine experience.
- * 
+ *
  * REFACTORED for modularity:
  * - Separated concerns (utils, components, views)
  * - Each view is a self-contained module
  * - Shared utilities for formatting, rendering, escaping
  * - Maintains all original functionality without any capability loss
- * 
+ *
  * Information architecture: Progressive disclosure ("onion peeling")
  *   Layer 1 (always visible): Health, KPIs, narrative, priorities, quick wins, progress
  *   Layer 2 (expand on demand): Deeper data sections with smart summaries
- * 
+ *
  * Four views:
  *   Pulse   – Glanceable overview with expandable depth
  *   Action  – Mission control + step-by-step guided task flow
@@ -32,9 +32,11 @@ import { buildClientDataJSON } from './utils/data-helpers.mjs';
 import { esc } from './utils/escaping.mjs';
 import { getCriticalCSS } from '../../utils/critical-css.mjs';
 import { streamHTML, sectionChunk } from '../../utils/streaming-ssr.mjs';
+import { NAV_ITEMS } from '../../config/page-nav.mjs';
 
 // ── Asset hashing for cache-busted external CSS/JS ───────────────────────
-let _cssHash = null, _jsHash = null;
+let _cssHash = null,
+  _jsHash = null;
 
 /** FNV-1a hash — fast, deterministic, same algo as cockpit-assets.mjs. */
 function fnv1a(str) {
@@ -47,26 +49,81 @@ function fnv1a(str) {
 }
 
 function getCSSHash() {
-  if (!_cssHash) {_cssHash = fnv1a(getCockpitCSS());}
+  if (!_cssHash) {
+    _cssHash = fnv1a(getCockpitCSS());
+  }
   return _cssHash;
 }
 
 function getJSHash() {
-  if (!_jsHash) {_jsHash = fnv1a(getCockpitJS());}
+  if (!_jsHash) {
+    _jsHash = fnv1a(getCockpitJS());
+  }
   return _jsHash;
 }
 
 function getRelativeTime(timestamp) {
-  if (!timestamp) {return 'recently';}
+  if (!timestamp) {
+    return 'recently';
+  }
   const now = new Date();
   const then = new Date(timestamp);
   const diffMs = now - then;
   const diffHours = Math.floor(diffMs / TTL_MS.ONE_HOUR);
   const diffDays = Math.floor(diffHours / 24);
-  
-  if (diffHours < 1) {return 'just now';}
-  if (diffHours < 24) {return `${diffHours} hour${diffHours !== 1 ? 's' : ''} ago`;}
+
+  if (diffHours < 1) {
+    return 'just now';
+  }
+  if (diffHours < 24) {
+    return `${diffHours} hour${diffHours !== 1 ? 's' : ''} ago`;
+  }
   return `${diffDays} day${diffDays !== 1 ? 's' : ''} ago`;
+}
+
+const MOBILE_FOOTER_TABS = [
+  { view: 'pulse', icon: '◎', label: 'Pulse', subtitle: 'Overview' },
+  {
+    view: 'action',
+    icon: '▶',
+    label: 'Action',
+    subtitle: 'Do next',
+    notificationDotId: 'action-notification-dot-footer',
+  },
+  { view: 'explore', icon: '◈', label: 'Explore', subtitle: 'Insights' },
+  { view: 'ai', icon: '⬡', label: 'AI', subtitle: 'Ask anything' },
+];
+
+function buildMobileFooterPrimaryTab(tab, isSelected = false) {
+  return `<button class="nav-tab" data-view="${tab.view}" role="tab" aria-selected="${isSelected ? 'true' : 'false'}" aria-label="${esc(tab.label)}: ${esc(tab.subtitle)}">
+      <span class="nav-icon" aria-hidden="true">${esc(tab.icon)}</span>
+      <span class="nav-label">${esc(tab.label)}</span>
+      <span class="nav-subtitle">${esc(tab.subtitle)}</span>
+      ${tab.notificationDotId ? `<span id="${tab.notificationDotId}" class="nav-notification-dot" style="display:none; position: absolute; top:6px; right:10px; width:6px; height:6px; background:var(--danger); border-radius:50%; border:1px solid var(--bg-card);"></span>` : ''}
+    </button>`;
+}
+
+function buildMobileFooterAuthTab(authContext) {
+  if (authContext?.isAuthenticated) {
+    return `<a href="${esc(NAV_ITEMS.settings.path)}" class="nav-tab mysite-footer-tab" aria-label="${esc(NAV_ITEMS.settings.label)}: Account settings" style="text-decoration:none; background:var(--bg-card); color:var(--text-secondary); border-radius:8px; border:1px solid var(--border);">
+      <span class="nav-icon" aria-hidden="true">${esc(NAV_ITEMS.settings.icon)}</span>
+      <span class="nav-label">${esc(NAV_ITEMS.settings.label)}</span>
+      <span class="nav-subtitle">Account</span>
+    </a>`;
+  }
+
+  return `<a href="/my" class="nav-tab mysite-footer-tab" aria-label="Sign Up: connect Google Search Console" style="text-decoration:none; background:linear-gradient(135deg,var(--accent),#8b5cf6); color:#fff; border-radius:8px;">
+      <span class="nav-icon" aria-hidden="true">⊕</span>
+      <span class="nav-label">Sign Up</span>
+      <span class="nav-subtitle">Connect</span>
+    </a>`;
+}
+
+function buildMobileFooterNav(authContext) {
+  return `<nav class="footer-nav" role="navigation" aria-label="Primary navigation (mobile)">
+    ${MOBILE_FOOTER_TABS.map((tab, index) => buildMobileFooterPrimaryTab(tab, index === 0)).join('')}
+    ${buildMobileFooterAuthTab(authContext)}
+  </nav>`;
 }
 
 export function buildCockpitHTML(d) {
@@ -77,72 +134,69 @@ export function buildCockpitHTML(d) {
   const authContext = d.authContext || null;
   const injections = d.injections || {};
 
-  // Auth-aware footer tab
-  const footerAuthTab = authContext?.isAuthenticated
-    ? `<a href="${esc(authContext.logoutUrl || '/my/logout')}" class="nav-tab mysite-footer-tab" style="text-decoration:none; background:var(--bg-card); color:var(--text-secondary); border-radius:8px; border:1px solid var(--border);">
-      <span class="nav-icon" aria-hidden="true">↪</span>
-      <span class="nav-label">Log Out</span>
-    </a>`
-    : `<a href="/my" class="nav-tab mysite-footer-tab" style="text-decoration:none; background:linear-gradient(135deg,var(--accent),#8b5cf6); color:#fff; border-radius:8px;">
-      <span class="nav-icon" aria-hidden="true">⊕</span>
-      <span class="nav-label">Sign Up</span>
-    </a>`;
-  
-  return `<!DOCTYPE html>
+  return (
+    `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${esc(d.meta?.productName || 'Visibility Engine')} · ` + title + `</title>
+  <title>${esc(d.meta?.productName || 'Visibility Engine')} · ` +
+    title +
+    `</title>
 
   <!-- Critical CSS: inlined for instant first paint -->
-  <style>` + getCriticalCSS() + `</style>
+  <style>` +
+    getCriticalCSS() +
+    `</style>
 
   <!-- Full CSS: async-loaded via media swap (non-render-blocking) -->
-  <link rel="stylesheet" href="/cockpit.css?v=` + cssHash + `" media="print" onload="this.media='all'">
-  <noscript><link rel="stylesheet" href="/cockpit.css?v=` + cssHash + `"></noscript>
+  <link rel="stylesheet" href="/cockpit.css?v=` +
+    cssHash +
+    `" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="/cockpit.css?v=` +
+    cssHash +
+    `"></noscript>
 
-  <link rel="preload" href="/cockpit.js?v=` + jsHash + `" as="script">
+  <link rel="preload" href="/cockpit.js?v=` +
+    jsHash +
+    `" as="script">
 </head>
 <body>
 
-` + buildAccessibilityDIV() + `
+` +
+    buildAccessibilityDIV() +
+    `
 
-` + buildHeader(d.meta, d.aiEngineStatus, authContext) + `
+` +
+    buildHeader(d.meta, d.aiEngineStatus, authContext) +
+    `
 
-` + (injections.afterHeader || '') + `
+` +
+    (injections.afterHeader || '') +
+    `
 
-` + buildPulseView(d) + `
+` +
+    buildPulseView(d) +
+    `
 
-` + buildActionView(d) + `
+` +
+    buildActionView(d) +
+    `
 
-` + buildExploreView(d) + `
+` +
+    buildExploreView(d) +
+    `
 
-` + buildAIView(d) + `
+` +
+    buildAIView(d) +
+    `
 
 <!-- Persistent Data Attribution Footer -->
 <footer class="data-attribution-footer" id="data-attribution-footer">
   <!-- Mobile footer nav (visible ≤768px) -->
-  <nav class="footer-nav" role="navigation" aria-label="Primary navigation (mobile)">
-    <button class="nav-tab" data-view="pulse" role="tab" aria-selected="true">
-      <span class="nav-icon" aria-hidden="true">◎</span>
-      <span class="nav-label">Pulse</span>
-    </button>
-    <button class="nav-tab" data-view="action" role="tab" aria-selected="false">
-      <span class="nav-icon" aria-hidden="true">▶</span>
-      <span class="nav-label">Action</span>
-      <span id="action-notification-dot-footer" class="nav-notification-dot" style="display:none; position: absolute; top:6px; right:10px; width:6px; height:6px; background:var(--danger); border-radius:50%; border:1px solid var(--bg-card);"></span>
-    </button>
-    <button class="nav-tab" data-view="explore" role="tab" aria-selected="false">
-      <span class="nav-icon" aria-hidden="true">◈</span>
-      <span class="nav-label">Explore</span>
-    </button>
-    <button class="nav-tab" data-view="ai" role="tab" aria-selected="false">
-      <span class="nav-icon" aria-hidden="true">⬡</span>
-      <span class="nav-label">AI</span>
-    </button>
-    ` + footerAuthTab + `
-  </nav>
+  ` +
+    buildMobileFooterNav(authContext) +
+    `
 
   <button class="data-attribution-btn" onclick="toggleDataAttribution()" aria-label="Data sources and refresh info">
     <span class="data-attribution-icon">ⓘ</span>
@@ -162,7 +216,9 @@ export function buildCockpitHTML(d) {
   </div>
 </footer>
 
-` + buildClinicalsNoteModal() + `
+` +
+    buildClinicalsNoteModal() +
+    `
 
 <!-- Toast notifications -->
 <div id="cockpit-toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
@@ -182,14 +238,21 @@ export function buildCockpitHTML(d) {
 window.onerror = function(msg, src, line, col, err) {
   try { navigator.sendBeacon('/api/client-error', JSON.stringify({ msg: String(msg).slice(0,200), src: String(src).slice(0,100), line: line, col: col, stack: err && err.stack ? err.stack.slice(0,500) : '', ts: Date.now() })); } catch(e) {}
 };
-window.__cockpitData = ` + jsonData + `;
+window.__cockpitData = ` +
+    jsonData +
+    `;
 </script>
-<script src="/cockpit.js?v=` + jsHash + `" defer></script>
+<script src="/cockpit.js?v=` +
+    jsHash +
+    `" defer></script>
 
-` + (injections.beforeBody || '') + `
+` +
+    (injections.beforeBody || '') +
+    `
 
 </body>
-</html>`;
+</html>`
+  );
 }
 
 /**
@@ -219,7 +282,7 @@ window.__cockpitData = ` + jsonData + `;
 export function streamCockpitHTML(earlyMetaOrD, computeFnOrOptions, maybeOptions) {
   // Detect legacy usage: streamCockpitHTML(d, { status, headers })
   const isLegacy = typeof computeFnOrOptions !== 'function';
-  const options = isLegacy ? (computeFnOrOptions || {}) : (maybeOptions || {});
+  const options = isLegacy ? computeFnOrOptions || {} : maybeOptions || {};
   const { status = 200, headers = {} } = options;
 
   // For <head> chunk we only need meta + authContext — available in both paths
@@ -231,20 +294,11 @@ export function streamCockpitHTML(earlyMetaOrD, computeFnOrOptions, maybeOptions
   const title = esc(earlyMeta.meta?.siteDomain || 'Analytics');
   const criticalCSS = getCriticalCSS();
 
-  const footerAuthTab = authContext?.isAuthenticated
-    ? `<a href="${esc(authContext.logoutUrl || '/my/logout')}" class="nav-tab mysite-footer-tab" style="text-decoration:none; background:var(--bg-card); color:var(--text-secondary); border-radius:8px; border:1px solid var(--border);">
-      <span class="nav-icon" aria-hidden="true">↪</span>
-      <span class="nav-label">Log Out</span>
-    </a>`
-    : `<a href="/my" class="nav-tab mysite-footer-tab" style="text-decoration:none; background:linear-gradient(135deg,var(--accent),#8b5cf6); color:#fff; border-radius:8px;">
-      <span class="nav-icon" aria-hidden="true">⊕</span>
-      <span class="nav-label">Sign Up</span>
-    </a>`;
-
-  return streamHTML(async function* () {
-    // ── Chunk 1: <head> with inlined critical CSS ──────────────────
-    // This flushes IMMEDIATELY — browser starts fetching CSS/JS
-    yield `<!DOCTYPE html>
+  return streamHTML(
+    async function* () {
+      // ── Chunk 1: <head> with inlined critical CSS ──────────────────
+      // This flushes IMMEDIATELY — browser starts fetching CSS/JS
+      yield `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -257,46 +311,30 @@ export function streamCockpitHTML(earlyMetaOrD, computeFnOrOptions, maybeOptions
 </head>
 <body>`;
 
-    // ── NOW compute: browser is already fetching CSS/JS in parallel ──
-    const d = isLegacy ? earlyMetaOrD : computeFnOrOptions();
-    const jsonData = buildClientDataJSON(d);
-    const injections = d.injections || {};
+      // ── NOW compute: browser is already fetching CSS/JS in parallel ──
+      const d = isLegacy ? earlyMetaOrD : computeFnOrOptions();
+      const jsonData = buildClientDataJSON(d);
+      const injections = d.injections || {};
 
-    // ── Chunk 2: Accessibility + Header ────────────────────────────
-    yield sectionChunk('header', buildAccessibilityDIV() + '\n' + buildHeader(d.meta, d.aiEngineStatus, authContext));
+      // ── Chunk 2: Accessibility + Header ────────────────────────────
+      yield sectionChunk(
+        'header',
+        buildAccessibilityDIV() + '\n' + buildHeader(d.meta, d.aiEngineStatus, authContext)
+      );
 
-    yield injections.afterHeader || '';
+      yield injections.afterHeader || '';
 
-    // ── Chunk 3–6: View sections (each flushed independently) ──────
-    yield sectionChunk('pulse', buildPulseView(d));
-    yield sectionChunk('action', buildActionView(d));
-    yield sectionChunk('explore', buildExploreView(d));
-    yield sectionChunk('ai', buildAIView(d));
+      // ── Chunk 3–6: View sections (each flushed independently) ──────
+      yield sectionChunk('pulse', buildPulseView(d));
+      yield sectionChunk('action', buildActionView(d));
+      yield sectionChunk('explore', buildExploreView(d));
+      yield sectionChunk('ai', buildAIView(d));
 
-    // ── Chunk 7: Footer + modals + scripts ─────────────────────────
-    yield `
+      // ── Chunk 7: Footer + modals + scripts ─────────────────────────
+      yield `
 <!-- Persistent Data Attribution Footer -->
 <footer class="data-attribution-footer" id="data-attribution-footer">
-  <nav class="footer-nav" role="navigation" aria-label="Primary navigation (mobile)">
-    <button class="nav-tab" data-view="pulse" role="tab" aria-selected="true">
-      <span class="nav-icon" aria-hidden="true">◎</span>
-      <span class="nav-label">Pulse</span>
-    </button>
-    <button class="nav-tab" data-view="action" role="tab" aria-selected="false">
-      <span class="nav-icon" aria-hidden="true">▶</span>
-      <span class="nav-label">Action</span>
-      <span id="action-notification-dot-footer" class="nav-notification-dot" style="display:none; position: absolute; top:6px; right:10px; width:6px; height:6px; background:var(--danger); border-radius:50%; border:1px solid var(--bg-card);"></span>
-    </button>
-    <button class="nav-tab" data-view="explore" role="tab" aria-selected="false">
-      <span class="nav-icon" aria-hidden="true">◈</span>
-      <span class="nav-label">Explore</span>
-    </button>
-    <button class="nav-tab" data-view="ai" role="tab" aria-selected="false">
-      <span class="nav-icon" aria-hidden="true">⬡</span>
-      <span class="nav-label">AI</span>
-    </button>
-    ${footerAuthTab}
-  </nav>
+  ${buildMobileFooterNav(authContext)}
   <button class="data-attribution-btn" onclick="toggleDataAttribution()" aria-label="Data sources and refresh info">
     <span class="data-attribution-icon">ⓘ</span>
   </button>
@@ -332,5 +370,7 @@ ${injections.beforeBody || ''}
 
 </body>
 </html>`;
-  }, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', ...headers } });
+    },
+    { status, headers: { 'Content-Type': 'text/html; charset=utf-8', ...headers } }
+  );
 }

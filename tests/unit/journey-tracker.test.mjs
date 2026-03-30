@@ -150,6 +150,8 @@ describe('journey-tracker.mjs', () => {
       expect(JOURNEY_EVENTS.QUICK_LOGIN).toBe('quick_login');
       expect(JOURNEY_EVENTS.LOADING_PAGE_SHOWN).toBe('loading_page_shown');
       expect(JOURNEY_EVENTS.COCKPIT_LOADED).toBe('cockpit_loaded');
+      expect(JOURNEY_EVENTS.COCKPIT_NAV_CLICKED).toBe('cockpit_nav_clicked');
+      expect(JOURNEY_EVENTS.COCKPIT_OVERFLOW_OPENED).toBe('cockpit_overflow_opened');
       expect(JOURNEY_EVENTS.TOKEN_EXPIRED).toBe('token_expired');
       expect(JOURNEY_EVENTS.DISCONNECT).toBe('disconnect');
       expect(JOURNEY_EVENTS.FORGET_ME).toBe('forget_me');

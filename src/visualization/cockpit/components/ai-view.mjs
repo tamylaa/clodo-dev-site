@@ -5,20 +5,65 @@
 import { esc } from '../utils/escaping.mjs';
 import { buildEmptyStateCard } from './card-library.mjs';
 import { sectionGate } from '../utils/data-helpers.mjs';
+import { COCKPIT_AI_COPY } from '../../../config/cockpit-ai-copy.mjs';
 
 function rwStr(v) {
-  if (v == null) { return ''; }
-  if (typeof v === 'string') { return v; }
-  if (typeof v === 'object' && v.text) { return v.text; }
-  if (typeof v === 'object' && v.content) { return v.content; }
+  if (v == null) {
+    return '';
+  }
+  if (typeof v === 'string') {
+    return v;
+  }
+  if (typeof v === 'object' && v.text) {
+    return v.text;
+  }
+  if (typeof v === 'object' && v.content) {
+    return v.content;
+  }
   return String(v);
+}
+
+function formatAICopy(template, vars = {}) {
+  return String(template || '').replace(/\{([a-zA-Z0-9_]+)\}/g, (_all, key) => {
+    if (!Object.prototype.hasOwnProperty.call(vars, key)) {
+      return '';
+    }
+    const value = vars[key];
+    return value == null ? '' : String(value);
+  });
+}
+
+function hasAIAccess(aiEngineStatus) {
+  return Boolean(aiEngineStatus?.available && aiEngineStatus?.userHasAccess !== false);
+}
+
+function isAIAccessBlocked(aiEngineStatus) {
+  return aiEngineStatus?.showUpgradePrompt || aiEngineStatus?.userHasAccess === false;
+}
+
+function getAIAccessHelpText(aiEngineStatus) {
+  if (hasAIAccess(aiEngineStatus)) {
+    return '';
+  }
+
+  return isAIAccessBlocked(aiEngineStatus)
+    ? COCKPIT_AI_COPY.ACCESS_REQUIRED_SECTION_HINT
+    : COCKPIT_AI_COPY.OFFLINE_SECTION_HINT;
+}
+
+function getAIDisabledTooltip(aiEngineStatus) {
+  return isAIAccessBlocked(aiEngineStatus)
+    ? COCKPIT_AI_COPY.ACCESS_REQUIRED_TOOLTIP
+    : COCKPIT_AI_COPY.ACTIONS_UNAVAILABLE_TOOLTIP;
 }
 
 /**
  * Format a timestamp as human-readable relative time ("2 hours ago")
  */
 function formatTimeAgo(isoString) {
-  if (!isoString) { return null; }
+  if (!isoString) {
+    return null;
+  }
   try {
     const date = new Date(isoString);
     const now = new Date();
@@ -28,10 +73,18 @@ function formatTimeAgo(isoString) {
     const hours = Math.floor(minutes / 60);
     const days = Math.floor(hours / 24);
 
-    if (seconds < 60) { return 'just now'; }
-    if (minutes < 60) { return minutes + 'm ago'; }
-    if (hours < 24) { return hours + 'h ago'; }
-    if (days < 7) { return days + 'd ago'; }
+    if (seconds < 60) {
+      return 'just now';
+    }
+    if (minutes < 60) {
+      return minutes + 'm ago';
+    }
+    if (hours < 24) {
+      return hours + 'h ago';
+    }
+    if (days < 7) {
+      return days + 'd ago';
+    }
 
     return date.toLocaleDateString();
   } catch (e) {
@@ -40,7 +93,9 @@ function formatTimeAgo(isoString) {
 }
 
 function buildAIOutlookBriefing(aiForecasts, kpis, siteStats, ranked) {
-  if (!aiForecasts?.situation && !aiForecasts?.theOneThing && !aiForecasts?.overallOutlook) { return ''; }
+  if (!aiForecasts?.situation && !aiForecasts?.theOneThing && !aiForecasts?.overallOutlook) {
+    return '';
+  }
 
   return `
   <section class="ai-briefing-section">
@@ -63,7 +118,9 @@ function buildAIOutlookBriefing(aiForecasts, kpis, siteStats, ranked) {
         </details>
 
         <!-- CHANGE SINCE LAST BRIEFING -->
-        ${aiForecasts.changeSinceLast ? `
+        ${
+          aiForecasts.changeSinceLast
+            ? `
         <details class="briefing-section briefing-collapsible" open>
           <summary class="briefing-section-summary">
             <h3 class="briefing-section-title">Change Since Last Briefing</h3>
@@ -72,7 +129,9 @@ function buildAIOutlookBriefing(aiForecasts, kpis, siteStats, ranked) {
             <p class="briefing-text">${esc(aiForecasts.changeSinceLast)}</p>
           </div>
         </details>
-        ` : ''}
+        `
+            : ''
+        }
 
         <!-- THE ONE THING -->
         <details class="briefing-section briefing-priority briefing-collapsible" open>
@@ -86,7 +145,9 @@ function buildAIOutlookBriefing(aiForecasts, kpis, siteStats, ranked) {
         </details>
 
         <!-- RISKS (collapsed) -->
-        ${aiForecasts.risks?.length ? `
+        ${
+          aiForecasts.risks?.length
+            ? `
         <details class="briefing-risks">
           <summary class="briefing-risks-summary">
             <span class="briefing-risks-icon">⚠</span>
@@ -94,11 +155,16 @@ function buildAIOutlookBriefing(aiForecasts, kpis, siteStats, ranked) {
           </summary>
           <div class="briefing-risks-content">
             <ul class="briefing-risks-list">
-              ${aiForecasts.risks.slice(0, 2).map(risk => `<li>${esc(risk)}</li>`).join('')}
+              ${aiForecasts.risks
+                .slice(0, 2)
+                .map((risk) => `<li>${esc(risk)}</li>`)
+                .join('')}
             </ul>
           </div>
         </details>
-        ` : ''}
+        `
+            : ''
+        }
       </div>
     </div>
   </section>`;
@@ -124,8 +190,13 @@ function buildContentDepthSection(contentInsights, contentAudit) {
 
   // Compute site-wide content health metrics
   const totalPages = pages.length;
-  let missingH1 = 0, multipleH1 = 0, thinContent = 0, lowReadability = 0;
-  let totalWordCount = 0, totalH2Count = 0, totalInternalLinks = 0;
+  let missingH1 = 0,
+    multipleH1 = 0,
+    thinContent = 0,
+    lowReadability = 0;
+  let totalWordCount = 0,
+    totalH2Count = 0,
+    totalInternalLinks = 0;
   const pageIssues = [];
 
   for (const page of pages) {
@@ -134,28 +205,54 @@ function buildContentDepthSection(contentInsights, contentAudit) {
     const url = page.url || page.page || '';
     const path = url.replace(/^https?:\/\/[^/]+/, '') || '/';
     const wordCount = seo.wordCount || 0;
-    const h1Count = seo.h1Count ?? (seo.h1s?.length ?? 0);
-    const h2Count = seo.h2Count ?? (seo.h2s?.length ?? 0);
-    const h3Count = seo.h3Count ?? (seo.h3s?.length ?? 0);
+    const h1Count = seo.h1Count ?? seo.h1s?.length ?? 0;
+    const h2Count = seo.h2Count ?? seo.h2s?.length ?? 0;
+    const h3Count = seo.h3Count ?? seo.h3s?.length ?? 0;
     const readability = seo.readabilityScore ?? null;
-    const internalLinkCount = typeof seo.internalLinks === 'number'
-      ? seo.internalLinks
-      : (seo.internalLinks?.length ?? seo.internalLinkCount ?? 0);
+    const internalLinkCount =
+      typeof seo.internalLinks === 'number'
+        ? seo.internalLinks
+        : (seo.internalLinks?.length ?? seo.internalLinkCount ?? 0);
 
     totalWordCount += wordCount;
     totalH2Count += h2Count;
     totalInternalLinks += internalLinkCount;
 
     const issues = [];
-    if (h1Count === 0) { missingH1++; issues.push('Missing H1'); }
-    if (h1Count > 1) { multipleH1++; issues.push(h1Count + ' H1 tags (should be 1)'); }
-    if (wordCount > 0 && wordCount < 300) { thinContent++; issues.push('Thin content (' + wordCount + ' words)'); }
-    if (readability !== null && readability < 30) { lowReadability++; issues.push('Low readability (score ' + Math.round(readability) + ')'); }
-    if (h2Count === 0 && wordCount > 500) { issues.push('No H2 headings despite ' + wordCount + '+ word count'); }
-    if (internalLinkCount === 0) { issues.push('No internal links — orphan page risk'); }
+    if (h1Count === 0) {
+      missingH1++;
+      issues.push('Missing H1');
+    }
+    if (h1Count > 1) {
+      multipleH1++;
+      issues.push(h1Count + ' H1 tags (should be 1)');
+    }
+    if (wordCount > 0 && wordCount < 300) {
+      thinContent++;
+      issues.push('Thin content (' + wordCount + ' words)');
+    }
+    if (readability !== null && readability < 30) {
+      lowReadability++;
+      issues.push('Low readability (score ' + Math.round(readability) + ')');
+    }
+    if (h2Count === 0 && wordCount > 500) {
+      issues.push('No H2 headings despite ' + wordCount + '+ word count');
+    }
+    if (internalLinkCount === 0) {
+      issues.push('No internal links — orphan page risk');
+    }
 
     if (issues.length > 0) {
-      pageIssues.push({ path, issues, wordCount, h1Count, h2Count, h3Count, readability, internalLinkCount });
+      pageIssues.push({
+        path,
+        issues,
+        wordCount,
+        h1Count,
+        h2Count,
+        h3Count,
+        readability,
+        internalLinkCount,
+      });
     }
   }
 
@@ -165,12 +262,24 @@ function buildContentDepthSection(contentInsights, contentAudit) {
 
   // Score content depth (0–100)
   let depthScore = 100;
-  if (missingH1 > 0) { depthScore -= Math.min(25, missingH1 * 5); }
-  if (multipleH1 > 0) { depthScore -= Math.min(10, multipleH1 * 3); }
-  if (thinContent > 0) { depthScore -= Math.min(20, thinContent * 5); }
-  if (lowReadability > 0) { depthScore -= Math.min(15, lowReadability * 5); }
-  if (avgWordCount < 500) { depthScore -= 10; }
-  if (parseFloat(avgH2) < 2) { depthScore -= 10; }
+  if (missingH1 > 0) {
+    depthScore -= Math.min(25, missingH1 * 5);
+  }
+  if (multipleH1 > 0) {
+    depthScore -= Math.min(10, multipleH1 * 3);
+  }
+  if (thinContent > 0) {
+    depthScore -= Math.min(20, thinContent * 5);
+  }
+  if (lowReadability > 0) {
+    depthScore -= Math.min(15, lowReadability * 5);
+  }
+  if (avgWordCount < 500) {
+    depthScore -= 10;
+  }
+  if (parseFloat(avgH2) < 2) {
+    depthScore -= 10;
+  }
   depthScore = Math.max(0, Math.min(100, depthScore));
 
   const scoreColor = depthScore >= 75 ? '#22c55e' : depthScore >= 50 ? '#eab308' : '#ef4444';
@@ -196,17 +305,22 @@ function buildContentDepthSection(contentInsights, contentAudit) {
   </div>`;
 
   // Build issue summary
-  const issueCountHtml = (missingH1 + multipleH1 + thinContent + lowReadability) > 0 ? `
+  const issueCountHtml =
+    missingH1 + multipleH1 + thinContent + lowReadability > 0
+      ? `
     <div class="content-depth-issues-summary">
       ${missingH1 > 0 ? `<span class="cd-issue-chip cd-issue-critical">${missingH1} missing H1</span>` : ''}
       ${multipleH1 > 0 ? `<span class="cd-issue-chip cd-issue-warning">${multipleH1} multiple H1s</span>` : ''}
       ${thinContent > 0 ? `<span class="cd-issue-chip cd-issue-critical">${thinContent} thin content</span>` : ''}
       ${lowReadability > 0 ? `<span class="cd-issue-chip cd-issue-warning">${lowReadability} low readability</span>` : ''}
-    </div>` : '<div class="cd-all-good"><span>✓</span> No critical content issues found</div>';
+    </div>`
+      : '<div class="cd-all-good"><span>✓</span> No critical content issues found</div>';
 
   // Build per-page issue table (top 10 worst pages)
   const sortedIssues = pageIssues.sort((a, b) => b.issues.length - a.issues.length).slice(0, 10);
-  const tableHtml = sortedIssues.length > 0 ? `
+  const tableHtml =
+    sortedIssues.length > 0
+      ? `
     <details class="cd-page-details">
       <summary class="cd-page-details-summary">
         <span>${pageIssues.length} pages with content issues</span>
@@ -217,35 +331,67 @@ function buildContentDepthSection(contentInsights, contentAudit) {
             <tr><th>Page</th><th>Words</th><th>H1</th><th>H2</th><th>Links</th><th>Issues</th></tr>
           </thead>
           <tbody>
-            ${sortedIssues.map(p => `<tr>
+            ${sortedIssues
+              .map(
+                (p) => `<tr>
               <td class="cd-page-path" title="${esc(p.path)}">${esc(p.path.length > 40 ? '…' + p.path.slice(-38) : p.path)}</td>
               <td>${p.wordCount || '—'}</td>
               <td>${p.h1Count}</td>
               <td>${p.h2Count}</td>
               <td>${p.internalLinkCount}</td>
-              <td class="cd-issues-cell">${p.issues.map(i => `<span class="cd-issue-tag">${esc(i)}</span>`).join(' ')}</td>
-            </tr>`).join('')}
+              <td class="cd-issues-cell">${p.issues.map((i) => `<span class="cd-issue-tag">${esc(i)}</span>`).join(' ')}</td>
+            </tr>`
+              )
+              .join('')}
           </tbody>
         </table>
       </div>
-    </details>` : '';
+    </details>`
+      : '';
 
   // Build actionable recommendations
   const recommendations = [];
-  if (missingH1 > 0) { recommendations.push(`Add H1 tags to ${missingH1} page${missingH1 > 1 ? 's' : ''} — H1 is a critical ranking signal and accessibility landmark`); }
-  if (thinContent > 0) { recommendations.push(`Expand ${thinContent} thin page${thinContent > 1 ? 's' : ''} (<300 words) — add depth with examples, data, or FAQs`); }
-  if (avgWordCount < 500 && avgWordCount > 0) { recommendations.push(`Average word count (${avgWordCount}) is below 500 — consider adding more depth to your core pages`); }
-  if (parseFloat(avgInternal) < 2) { recommendations.push(`Average internal links (${avgInternal}) is low — add contextual links between related pages to improve crawlability`); }
-  if (multipleH1 > 0) { recommendations.push(`Fix ${multipleH1} page${multipleH1 > 1 ? 's' : ''} with multiple H1 tags — each page should have exactly one H1`); }
-  if (lowReadability > 0) { recommendations.push(`Improve readability on ${lowReadability} page${lowReadability > 1 ? 's' : ''} — use shorter sentences, simpler words, and break up long paragraphs`); }
+  if (missingH1 > 0) {
+    recommendations.push(
+      `Add H1 tags to ${missingH1} page${missingH1 > 1 ? 's' : ''} — H1 is a critical ranking signal and accessibility landmark`
+    );
+  }
+  if (thinContent > 0) {
+    recommendations.push(
+      `Expand ${thinContent} thin page${thinContent > 1 ? 's' : ''} (<300 words) — add depth with examples, data, or FAQs`
+    );
+  }
+  if (avgWordCount < 500 && avgWordCount > 0) {
+    recommendations.push(
+      `Average word count (${avgWordCount}) is below 500 — consider adding more depth to your core pages`
+    );
+  }
+  if (parseFloat(avgInternal) < 2) {
+    recommendations.push(
+      `Average internal links (${avgInternal}) is low — add contextual links between related pages to improve crawlability`
+    );
+  }
+  if (multipleH1 > 0) {
+    recommendations.push(
+      `Fix ${multipleH1} page${multipleH1 > 1 ? 's' : ''} with multiple H1 tags — each page should have exactly one H1`
+    );
+  }
+  if (lowReadability > 0) {
+    recommendations.push(
+      `Improve readability on ${lowReadability} page${lowReadability > 1 ? 's' : ''} — use shorter sentences, simpler words, and break up long paragraphs`
+    );
+  }
 
-  const recsHtml = recommendations.length > 0 ? `
+  const recsHtml =
+    recommendations.length > 0
+      ? `
     <div class="cd-recommendations">
       <h4 class="cd-recs-heading">Recommendations</h4>
       <ul class="cd-recs-list">
-        ${recommendations.map(r => `<li>${esc(r)}</li>`).join('')}
+        ${recommendations.map((r) => `<li>${esc(r)}</li>`).join('')}
       </ul>
-    </div>` : '';
+    </div>`
+      : '';
 
   return `<section class="ai-content-depth-section">
     <h3 class="subsection-heading">Content Depth Analysis <span class="ai-badge">Beyond Meta</span></h3>
@@ -272,39 +418,62 @@ function buildContentDepthSection(contentInsights, contentAudit) {
 function buildSchemaGeneratorSection(contentInsights, contentAudit, aiEngineStatus, meta) {
   const pages = contentInsights?.pages || contentAudit?.pages || [];
   const siteDomain = meta?.siteDomain || '';
-  const available = aiEngineStatus?.available;
+  const actionsEnabled = hasAIAccess(aiEngineStatus);
+  const actionDisabledAttr = actionsEnabled
+    ? ''
+    : `disabled title="${esc(getAIDisabledTooltip(aiEngineStatus))}"`;
+  const actionHelpHtml = actionsEnabled
+    ? ''
+    : `<p class="help-text">${esc(getAIAccessHelpText(aiEngineStatus))}</p>`;
 
   // Build page checkboxes — deduplicate by URL before slicing
   const _seenPaths = new Set();
-  const uniquePages = pages.filter(p => {
+  const uniquePages = pages.filter((p) => {
     const url = p.url || p.page || '';
-    if (!url) { return false; }
-    const norm = url.replace(/^https?:\/\/[^/]+/, '').replace(/\/$/, '').toLowerCase() || '/';
-    if (_seenPaths.has(norm)) { return false; }
+    if (!url) {
+      return false;
+    }
+    const norm =
+      url
+        .replace(/^https?:\/\/[^/]+/, '')
+        .replace(/\/$/, '')
+        .toLowerCase() || '/';
+    if (_seenPaths.has(norm)) {
+      return false;
+    }
     _seenPaths.add(norm);
     return true;
   });
-  const pageListHtml = uniquePages.length > 0 ? uniquePages.slice(0, 20).map((p, i) => {
-    const url = p.url || p.page || '';
-    const path = url.replace(/^https?:\/\/[^/]+/, '') || '/';
-    const title = esc(p.seoElements?.title || p.title || path);
-    const h2Count = p.seoElements?.h2Count ?? p.seoElements?.h2s?.length ?? 0;
-    return `<label class="schema-page-option">
+  const pageListHtml =
+    uniquePages.length > 0
+      ? uniquePages
+          .slice(0, 20)
+          .map((p, i) => {
+            const url = p.url || p.page || '';
+            const path = url.replace(/^https?:\/\/[^/]+/, '') || '/';
+            const title = esc(p.seoElements?.title || p.title || path);
+            const h2Count = p.seoElements?.h2Count ?? p.seoElements?.h2s?.length ?? 0;
+            return `<label class="schema-page-option">
       <input type="checkbox" class="schema-page-cb" value="${i}" data-url="${esc(url)}" data-title="${title}" data-h2s='${esc(JSON.stringify((p.seoElements?.h2s || []).slice(0, 8)))}' data-desc="${esc(p.seoElements?.description || p.description || '')}" data-words="${p.seoElements?.wordCount || 0}">
       <span class="schema-page-path">${esc(path)}</span>
       <span class="schema-page-title">${title}</span>
       ${h2Count > 0 ? `<span class="schema-page-meta">${h2Count} H2s</span>` : ''}
     </label>`;
-  }).join('\n') : '';
+          })
+          .join('\n')
+      : '';
 
-  const emptyHtml = pages.length === 0 ? `
+  const emptyHtml =
+    pages.length === 0
+      ? `
     <div class="schema-manual-entry">
       <p class="help-text">No crawled pages available. Enter a URL manually:</p>
       <div class="schema-manual-row">
         <input type="text" id="schema-manual-url" class="schema-input" placeholder="https://example.com/page">
         <input type="text" id="schema-manual-title" class="schema-input" placeholder="Page title">
       </div>
-    </div>` : '';
+    </div>`
+      : '';
 
   return `<section class="ai-schema-section">
     <h3 class="subsection-heading">Schema Markup Generator <span class="ai-badge">⬡ JSON-LD</span></h3>
@@ -338,11 +507,12 @@ function buildSchemaGeneratorSection(contentInsights, contentAudit, aiEngineStat
 
       <!-- Generate button -->
       <div class="schema-gen-controls">
-        <button class="btn-small schema-gen-btn" id="schema-gen-btn" onclick="generateSchemaForSelected()" ${!available ? 'disabled title="AI Engine offline"' : ''}>
+        <button class="btn-small schema-gen-btn" id="schema-gen-btn" onclick="generateSchemaForSelected()" ${actionDisabledAttr}>
           Generate Schema Markup
         </button>
         <span class="schema-gen-hint" id="schema-gen-hint"></span>
       </div>
+      ${actionHelpHtml}
     </div>
 
     <!-- Results container (populated by JS) -->
@@ -351,18 +521,64 @@ function buildSchemaGeneratorSection(contentInsights, contentAudit, aiEngineStat
 }
 
 export function buildAIView(d) {
-  const { aiEngineStatus, contentRewrites, aiForecasts, aiSummary, kpis, siteStats, ranked, contentInsights, contentAudit } = d;
+  const {
+    aiEngineStatus,
+    contentRewrites,
+    aiForecasts,
+    aiSummary,
+    kpis,
+    siteStats,
+    ranked,
+    contentInsights,
+    contentAudit,
+  } = d;
   const showUpgrade = aiEngineStatus?.showUpgradePrompt;
+  const aiActionsEnabled = hasAIAccess(aiEngineStatus);
+  const aiDisabledTooltip = esc(getAIDisabledTooltip(aiEngineStatus));
+  const aiChatDisabledAttr = aiActionsEnabled ? '' : `disabled title="${aiDisabledTooltip}"`;
+  const aiSuggestionDisabledAttr = aiChatDisabledAttr;
+  const aiActionHelpText = getAIAccessHelpText(aiEngineStatus);
+  const aiActionHelpHtml = aiActionsEnabled
+    ? ''
+    : `<p class="help-text">${esc(aiActionHelpText)}</p>`;
+  const aiChatHelpHtml = aiActionsEnabled
+    ? ''
+    : `<p class="help-text" style="padding:.5rem .75rem 0;">${esc(aiActionHelpText)}</p>`;
+  const aiChatPlaceholder = aiActionsEnabled
+    ? "Ask about your site's SEO..."
+    : isAIAccessBlocked(aiEngineStatus)
+      ? COCKPIT_AI_COPY.ACCESS_REQUIRED_INPUT_PLACEHOLDER
+      : COCKPIT_AI_COPY.OFFLINE_INPUT_PLACEHOLDER;
+  const rewriteGenerateAttr = aiActionsEnabled
+    ? 'title="Re-runs the AI with your latest ranking and CTR data."'
+    : `disabled title="${aiDisabledTooltip}"`;
+  const rewriteReviewDisabledAttr = aiActionsEnabled ? '' : `disabled title="${aiDisabledTooltip}"`;
+  const forecastRefreshAttr = aiActionsEnabled
+    ? 'title="Refresh from cache"'
+    : `disabled title="${aiDisabledTooltip}"`;
+  const forecastLoadAttr = aiActionsEnabled
+    ? 'title="Load cached forecasts"'
+    : `disabled title="${aiDisabledTooltip}"`;
+  const forecastGenerateAttr = aiActionsEnabled ? '' : `disabled title="${aiDisabledTooltip}"`;
+  const aiStatusText = aiActionsEnabled
+    ? formatAICopy(COCKPIT_AI_COPY.STATUS_CONNECTED, {
+        count: (aiEngineStatus?.capabilities || []).length,
+      })
+    : isAIAccessBlocked(aiEngineStatus)
+      ? COCKPIT_AI_COPY.STATUS_ACCESS_REQUIRED
+      : COCKPIT_AI_COPY.STATUS_OFFLINE;
 
   if (!aiEngineStatus?.available) {
-    const upgradeHtml = showUpgrade ? `
+    const upgradeHtml = showUpgrade
+      ? `
   <section class="ai-upgrade-section" style="padding:1.2rem">
     <div style="background:linear-gradient(135deg,#1e1e2e,#2a2a3e);border:1px solid rgba(168,130,255,0.3);border-radius:12px;padding:1.5rem;text-align:center">
       <h3 style="color:#a882ff;margin:0 0 .5rem">AI Credits Exhausted</h3>
       <p style="color:#999;font-size:.85rem;margin:0 0 1rem">Your AI analysis credits have been used. Upgrade your plan to continue receiving AI-powered insights.</p>
       <a href="/upgrade" style="display:inline-block;background:#a882ff;color:#fff;padding:.6rem 1.5rem;border-radius:8px;text-decoration:none;font-weight:600">Upgrade Plan</a>
     </div>
-  </section>` : '';
+  </section>`
+      : '';
     return `<!-- ═══════ AI VIEW ═══════ -->
 <main class="view view-ai" id="view-ai" role="tabpanel" aria-labelledby="tab-ai" aria-hidden="true">
   <section class="ai-header-section">
@@ -381,28 +597,37 @@ export function buildAIView(d) {
 
   // Build capabilities chip list
   const _capCount = aiEngineStatus?.capabilities?.length || 0;
-  const capabilitiesHtml = _capCount > 0 ? `<details class="ai-caps-details">
+  const capabilitiesHtml =
+    _capCount > 0
+      ? `<details class="ai-caps-details">
     <summary class="ai-caps-summary">${_capCount} capabilities active ▸</summary>
     <div class="ai-capabilities">
-      ${aiEngineStatus.capabilities.map(c => {
-    const capName = typeof c === 'string' ? c : c.name || c.id || 'unknown';
-    return `<span class="ai-cap-chip">${esc(capName)}</span>`;
-  }).join('')}
+      ${aiEngineStatus.capabilities
+        .map((c) => {
+          const capName = typeof c === 'string' ? c : c.name || c.id || 'unknown';
+          return `<span class="ai-cap-chip">${esc(capName)}</span>`;
+        })
+        .join('')}
     </div>
-  </details>` : '';
+  </details>`
+      : '';
 
   // Build content rewrites
-  const rewritesHtml = contentRewrites?.rewrites?.length ? contentRewrites.rewrites.map(rw => {
-    const path = (rw.url || '').replace(new RegExp('^https?://[^/]+'), '') || '/';
-    const titleStr = rwStr(rw.title);
-    const descStr = rwStr(rw.description);
-    const confPct = rw.confidence ? Math.round(rw.confidence > 1 ? rw.confidence : rw.confidence * 100) : 0;
+  const rewritesHtml = contentRewrites?.rewrites?.length
+    ? contentRewrites.rewrites
+        .map((rw) => {
+          const path = (rw.url || '').replace(new RegExp('^https?://[^/]+'), '') || '/';
+          const titleStr = rwStr(rw.title);
+          const descStr = rwStr(rw.description);
+          const confPct = rw.confidence
+            ? Math.round(rw.confidence > 1 ? rw.confidence : rw.confidence * 100)
+            : 0;
 
-    let html = `<div class="ai-rewrite-card-full">
+          let html = `<div class="ai-rewrite-card-full">
       <div class="ai-rw-url-full">${rw.url ? `<a href="${esc(rw.url)}" target="_blank" rel="noopener">${esc(path)}</a>` : esc(path)}</div>`;
 
-    if (titleStr) {
-      html += `<div class="ai-rw-field">
+          if (titleStr) {
+            html += `<div class="ai-rw-field">
         <div class="ai-rw-column">
           <span class="ai-rw-label">Current</span>
           <div class="ai-rw-before">${esc(rwStr(rw.originalTitle) || rwStr(rw.currentTitle) || '—')}</div>
@@ -413,10 +638,10 @@ export function buildAIView(d) {
           <button class="copy-btn-labeled" onclick="copyText(this, '${esc(titleStr).replace(/'/g, "\\'")}')">Copy title</button>
         </div>
       </div>`;
-    }
+          }
 
-    if (descStr) {
-      html += `<div class="ai-rw-field">
+          if (descStr) {
+            html += `<div class="ai-rw-field">
         <div class="ai-rw-column">
           <span class="ai-rw-label">Current</span>
           <div class="ai-rw-before">${esc(rwStr(rw.originalDescription) || rwStr(rw.currentDescription) || '—')}</div>
@@ -427,41 +652,48 @@ export function buildAIView(d) {
           <button class="copy-btn-labeled" onclick="copyText(this, '${esc(descStr).replace(/'/g, "\\'")}')">Copy description</button>
         </div>
       </div>`;
-    }
+          }
 
-    if (rw.reasoning) {
-      html += `<div class="ai-rw-reasoning"><strong>AI Reasoning:</strong> ${esc(rwStr(rw.reasoning))}</div>`;
-    }
+          if (rw.reasoning) {
+            html += `<div class="ai-rw-reasoning"><strong>AI Reasoning:</strong> ${esc(rwStr(rw.reasoning))}</div>`;
+          }
 
-    if (confPct > 0) {
-      html += `<div class="ai-rw-confidence"><span class="ai-confidence-bar" style="--confidence: ${confPct}%"></span> ${confPct}% confidence</div>`;
-    }
+          if (confPct > 0) {
+            html += `<div class="ai-rw-confidence"><span class="ai-confidence-bar" style="--confidence: ${confPct}%"></span> ${confPct}% confidence</div>`;
+          }
 
-    html += `</div>`;
-    return html;
-  }).join('') : '<div class="empty-state-card"><span class="empty-icon">⬡</span><p>No content rewrites yet.</p><p class="help-text">Click "Generate New Rewrites" to have the AI Engine optimize your page titles and descriptions.</p></div>';
+          html += `</div>`;
+          return html;
+        })
+        .join('')
+    : '<div class="empty-state-card"><span class="empty-icon">⬡</span><p>No content rewrites yet.</p><p class="help-text">Click "Generate New Rewrites" to have the AI Engine optimize your page titles and descriptions.</p></div>';
 
   // Build forecasts
-  const forecastsHtml = aiForecasts?.predictions?.length ? (() => {
-    let html = '';
+  const forecastsHtml = aiForecasts?.predictions?.length
+    ? (() => {
+        let html = '';
 
-    if (aiForecasts.overallOutlook) {
-      html += `<div class="ai-fc-outlook">
+        if (aiForecasts.overallOutlook) {
+          html += `<div class="ai-fc-outlook">
         <span class="ai-fc-outlook-icon">⬡</span>
         <p>${esc(aiForecasts.overallOutlook)}</p>
       </div>`;
-    }
+        }
 
-    html += `<div class="ai-forecast-grid">`;
-    html += aiForecasts.predictions.slice(0, 6).map(f => {
-      const pct = f.changePercent || 0;
-      const isGood = f.invertSentiment ? pct <= 0 : pct >= 0;
-      const changeClass = isGood ? 'positive' : 'negative';
-      const suffix = f.displaySuffix || '';
-      const fmtVal = (v) => v != null ? v.toLocaleString() + suffix : '—';
-      const confPct = f.confidence ? Math.round((f.confidence > 1 ? f.confidence : f.confidence * 100)) : 0;
+        html += `<div class="ai-forecast-grid">`;
+        html += aiForecasts.predictions
+          .slice(0, 6)
+          .map((f) => {
+            const pct = f.changePercent || 0;
+            const isGood = f.invertSentiment ? pct <= 0 : pct >= 0;
+            const changeClass = isGood ? 'positive' : 'negative';
+            const suffix = f.displaySuffix || '';
+            const fmtVal = (v) => (v != null ? v.toLocaleString() + suffix : '—');
+            const confPct = f.confidence
+              ? Math.round(f.confidence > 1 ? f.confidence : f.confidence * 100)
+              : 0;
 
-      let fHtml = `<div class="ai-forecast-card">
+            let fHtml = `<div class="ai-forecast-card">
         <div class="ai-fc-metric">${esc(f.metric || f.keyword || 'Traffic')}</div>
         <div class="ai-fc-values">
           <span class="ai-fc-current">${fmtVal(f.currentValue)}</span>
@@ -472,50 +704,62 @@ export function buildAIView(d) {
           ${pct >= 0 ? '+' : ''}${pct.toFixed(1)}% predicted${f.invertSentiment && pct > 0 ? ' ⚠' : ''}
         </div>`;
 
-      if (confPct > 0) {
-        fHtml += `<div class="ai-rw-confidence"><span class="ai-confidence-bar" style="--confidence: ${confPct}%"></span> ${confPct}% confidence</div>`;
-      }
+            if (confPct > 0) {
+              fHtml += `<div class="ai-rw-confidence"><span class="ai-confidence-bar" style="--confidence: ${confPct}%"></span> ${confPct}% confidence</div>`;
+            }
 
-      if (f.reasoning) {
-        fHtml += `<div class="ai-fc-reasoning">${esc(f.reasoning)}</div>`;
-      }
+            if (f.reasoning) {
+              fHtml += `<div class="ai-fc-reasoning">${esc(f.reasoning)}</div>`;
+            }
 
-      fHtml += `</div>`;
-      return fHtml;
-    }).join('');
-    html += `</div>`;
+            fHtml += `</div>`;
+            return fHtml;
+          })
+          .join('');
+        html += `</div>`;
 
-    if (aiForecasts.risks?.length || aiForecasts.opportunities?.length) {
-      html += `<div class="ai-fc-signals">`;
+        if (aiForecasts.risks?.length || aiForecasts.opportunities?.length) {
+          html += `<div class="ai-fc-signals">`;
 
-      if (aiForecasts.risks?.length) {
-        html += `<div class="ai-fc-signal-group">
+          if (aiForecasts.risks?.length) {
+            html += `<div class="ai-fc-signal-group">
           <h4 class="ai-fc-signal-heading ai-fc-risks-heading">⚠ Risks</h4>
-          <ul class="ai-fc-signal-list">${aiForecasts.risks.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
+          <ul class="ai-fc-signal-list">${aiForecasts.risks.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
         </div>`;
-      }
+          }
 
-      if (aiForecasts.opportunities?.length) {
-        html += `<div class="ai-fc-signal-group">
+          if (aiForecasts.opportunities?.length) {
+            html += `<div class="ai-fc-signal-group">
           <h4 class="ai-fc-signal-heading ai-fc-opps-heading">✦ Opportunities</h4>
-          <ul class="ai-fc-signal-list">${aiForecasts.opportunities.map(o => `<li>${esc(o)}</li>`).join('')}</ul>
+          <ul class="ai-fc-signal-list">${aiForecasts.opportunities.map((o) => `<li>${esc(o)}</li>`).join('')}</ul>
         </div>`;
-      }
+          }
 
-      html += `</div>`;
-    }
+          html += `</div>`;
+        }
 
-    if (aiForecasts.summary) {
-      html += `<div class="ai-forecast-summary"><strong>Summary:</strong> ${esc(aiForecasts.summary)}</div>`;
-    }
+        if (aiForecasts.summary) {
+          html += `<div class="ai-forecast-summary"><strong>Summary:</strong> ${esc(aiForecasts.summary)}</div>`;
+        }
 
-    return html;
-  })() : `<div class="empty-state-card">
+        return html;
+      })()
+    : `<div class="empty-state-card">
     <div class="empty-state-icon">📈</div>
     <h3 class="empty-state-heading">7-day visitor predictions with confidence ranges</h3>
     <p class="empty-state-body">AI-powered forecasts help you anticipate trends and plan content calendar adjustments.</p>
-    <button class="empty-state-cta" onclick="generateForecasts()">Generate forecasts →</button>
+    <button class="empty-state-cta" onclick="generateForecasts()" ${forecastGenerateAttr}>Generate forecasts →</button>
   </div>`;
+
+  const rewritesHtmlWithAccessState = rewritesHtml
+    .replace(
+      /(<button class="rw-accept-btn"[^>]*onclick="acceptRewrite\(this\.dataset\.rewriteId\)")>/g,
+      `$1 ${rewriteReviewDisabledAttr}>`
+    )
+    .replace(
+      /(<button class="rw-reject-btn"[^>]*onclick="rejectRewrite\(this\.dataset\.rewriteId\)")>/g,
+      `$1 ${rewriteReviewDisabledAttr}>`
+    );
 
   return `<!-- ═══════ AI VIEW ═══════ -->
 <main class="view view-ai" id="view-ai" role="tabpanel" aria-labelledby="tab-ai" aria-hidden="true">
@@ -568,17 +812,18 @@ export function buildAIView(d) {
         <!-- Proactive message will be added dynamically on tab activation -->
       </div>
       <div class="ai-chat-input-area">
-        <input type="text" class="ai-chat-input" id="ai-chat-input" placeholder="Ask about your site's SEO..." onkeydown="if(event.key==='Enter')sendAIChat()">
-        <button class="ai-chat-send" onclick="sendAIChat()" ${!aiEngineStatus?.available || !aiEngineStatus?.userHasAccess ? 'disabled' : ''}>Send</button>
+        <input type="text" class="ai-chat-input" id="ai-chat-input" placeholder="${esc(aiChatPlaceholder)}" onkeydown="if(event.key==='Enter')sendAIChat()" ${aiChatDisabledAttr}>
+        <button class="ai-chat-send" onclick="sendAIChat()" ${aiChatDisabledAttr}>Send</button>
       </div>
       <div class="ai-chat-suggestions">
-        <button class="ai-suggest-chip" onclick="askAISuggestion('What are my biggest SEO opportunities right now?')">Biggest opportunities</button>
-        <button class="ai-suggest-chip" onclick="askAISuggestion('Which pages should I optimize first for better rankings?')">Pages to optimize</button>
-        <button class="ai-suggest-chip" onclick="askAISuggestion('What content strategy would improve my click-through rate?')">Improve CTR</button>
-        <button class="ai-suggest-chip" onclick="askAISuggestion('Are there any technical SEO issues I should address?')">Technical issues</button>
-        <button class="ai-suggest-chip" onclick="askAISuggestion('What changed this week in my search performance?')">What changed this week?</button>
-        <button class="ai-suggest-chip" onclick="askAISuggestion('What\\'s my single biggest lever right now for improving search visibility?')">What's my single biggest lever right now?</button>
+        <button class="ai-suggest-chip" onclick="askAISuggestion('What are my biggest SEO opportunities right now?')" ${aiSuggestionDisabledAttr}>Biggest opportunities</button>
+        <button class="ai-suggest-chip" onclick="askAISuggestion('Which pages should I optimize first for better rankings?')" ${aiSuggestionDisabledAttr}>Pages to optimize</button>
+        <button class="ai-suggest-chip" onclick="askAISuggestion('What content strategy would improve my click-through rate?')" ${aiSuggestionDisabledAttr}>Improve CTR</button>
+        <button class="ai-suggest-chip" onclick="askAISuggestion('Are there any technical SEO issues I should address?')" ${aiSuggestionDisabledAttr}>Technical issues</button>
+        <button class="ai-suggest-chip" onclick="askAISuggestion('What changed this week in my search performance?')" ${aiSuggestionDisabledAttr}>What changed this week?</button>
+        <button class="ai-suggest-chip" onclick="askAISuggestion('What\\'s my single biggest lever right now for improving search visibility?')" ${aiSuggestionDisabledAttr}>What's my single biggest lever right now?</button>
       </div>
+      ${aiChatHelpHtml}
     </div>
   </section>
 
@@ -588,23 +833,33 @@ export function buildAIView(d) {
   </div>
 
   <!-- AI Content Rewrites (below the fold) -->
-  ${sectionGate('aiContentRewrites', d, () => `<section class="ai-rewrites-full-section">
+  ${sectionGate(
+    'aiContentRewrites',
+    d,
+    () => `<section class="ai-rewrites-full-section">
     <h3 class="subsection-heading">Content Rewrites <span class="ai-badge">⬡ AI Engine</span></h3>
     <p class="section-desc">AI-generated title and description rewrites based on search intent analysis and keyword data.</p>
     <div class="ai-rewrites-controls">
       <button 
         class="btn-small" 
         onclick="generateContentRewrites()" 
-        title="Re-runs the AI with your latest ranking and CTR data."
-        ${!aiEngineStatus?.available ? 'disabled' : ''}
+        ${rewriteGenerateAttr}
       >
         Generate fresh suggestions
       </button>
     </div>
+    ${aiActionHelpHtml}
     <div class="ai-rewrites-list" id="ai-rewrites-list">
-      ${rewritesHtml}
+      ${rewritesHtmlWithAccessState}
     </div>
-  </section>`, { lockedText: 'AI content rewrites require a Pro plan. Upgrade to unlock AI-powered title and description suggestions.', emptyText: 'AI rewrites will appear here once generated — click "Generate fresh suggestions" above to create them.' })}
+  </section>`,
+    {
+      lockedText:
+        'AI content rewrites require a Pro plan. Upgrade to unlock AI-powered title and description suggestions.',
+      emptyText:
+        'AI rewrites will appear here once generated — click "Generate fresh suggestions" above to create them.',
+    }
+  )}
 
   <!-- Schema Markup Generator -->
   ${sectionGate('aiSchemaGenerator', d, () => buildSchemaGeneratorSection(contentInsights, contentAudit, aiEngineStatus, d.meta), { lockedText: 'Schema markup generation requires a Pro plan.' })}
@@ -618,33 +873,44 @@ export function buildAIView(d) {
   </div>
 
   <!-- AI Forecasts -->
-  ${sectionGate('aiForecasts', d, () => `<section class="ai-forecast-section">
+  ${sectionGate(
+    'aiForecasts',
+    d,
+    () => `<section class="ai-forecast-section">
     <h3 class="subsection-heading">AI Visitor Forecasts <span class="ai-badge">⬡ Predictive</span></h3>
     <p class="section-desc">AI-powered predictions for your search visitors based on current trends, seasonality, and optimization potential.</p>
-    ${aiForecasts && (aiForecasts.predictions?.length || aiForecasts.overallOutlook) ? (
-      `<div class="ai-forecast-meta">
+    ${
+      aiForecasts && (aiForecasts.predictions?.length || aiForecasts.overallOutlook)
+        ? `<div class="ai-forecast-meta">
         <span class="ai-forecast-sync">✓ Auto-generated daily · ${formatTimeAgo(aiForecasts.generatedAt) || 'Last updated recently'}</span>
-        <button class="btn-small-ghost" onclick="loadForecasts()" title="Refresh from cache">
+        <button class="btn-small-ghost" onclick="loadForecasts()" ${forecastRefreshAttr}>
           📥 Refresh
         </button>
       </div>`
-    ) : (
-      `<div class="ai-forecast-controls">
-        <button class="btn-small" onclick="loadForecasts()" title="Load cached forecasts">
+        : `<div class="ai-forecast-controls">
+        <button class="btn-small" onclick="loadForecasts()" ${forecastLoadAttr}>
           📥 Refresh Forecasts
         </button>
       </div>`
-    )}
+    }
+    ${aiActionHelpHtml}
     <div class="ai-forecast-container" id="ai-forecast-container">
       ${forecastsHtml}
     </div>
-  </section>`, { lockedText: 'AI visitor forecasts require a Pro plan. Upgrade to unlock predictive analytics.', emptyText: 'Forecasts are auto-generated daily after your analytics run. Check back after your next data sync or click Refresh Forecasts.' })}
+  </section>`,
+    {
+      lockedText:
+        'AI visitor forecasts require a Pro plan. Upgrade to unlock predictive analytics.',
+      emptyText:
+        'Forecasts are auto-generated daily after your analytics run. Check back after your next data sync or click Refresh Forecasts.',
+    }
+  )}
 
   <!-- AI Engine Status (minimal, bottom of tab) -->
   <section class="ai-status-minimal">
     <div class="ai-status-card">
       <span class="ai-status-icon">⬡</span>
-      <span class="ai-status-text">AI Engine: Connected · ${(aiEngineStatus.capabilities || []).length} capabilities active</span>
+      <span class="ai-status-text">${esc(aiStatusText)}</span>
       ${capabilitiesHtml}
     </div>
   </section>

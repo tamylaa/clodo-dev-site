@@ -42,21 +42,30 @@ import { handleEnterpriseInquiry } from './user-pages.mjs';
 import { handleAIRequest } from './ai-gate.mjs';
 import { handleOAuthRoutes } from './oauth-handler.mjs';
 import {
-  handleBillingPage, handleCheckout, handlePaymentVerify,
-  handleCouponValidate, handlePortal, handleStripeWebhook,
-  handleRazorpayWebhook, handleBillingStatus, handleTierInfo,
+  handleBillingPage,
+  handleCheckout,
+  handlePaymentVerify,
+  handleCouponValidate,
+  handlePortal,
+  handleStripeWebhook,
+  handleRazorpayWebhook,
+  handleBillingStatus,
+  handleTierInfo,
 } from './payment-handler.mjs';
-import {
-  handleActionRoutes, handleFeedbackRoutes,
-  handleAnalyticsAPI,
-} from './api-routes.mjs';
+import { handleActionRoutes, handleFeedbackRoutes, handleAnalyticsAPI } from './api-routes.mjs';
 import { handleDataManagementRoutes, handleTestRoutes } from './admin-routes.mjs';
 import { handleDashboardActions } from './dashboard-actions.mjs';
 import { handleAdminUsers } from './admin-users-dashboard.mjs';
 import { handleAdminEnrich } from './admin-enrichment.mjs';
 import { handleTenantRoutes } from '../tenancy/tenant-api.mjs';
 import { resolveTenantContext } from '../tenancy/tenant-context.mjs';
-import { destroySession, getRememberedEmail, createSession, clearRememberCookie, getSessionUser } from './session.mjs';
+import {
+  destroySession,
+  getRememberedEmail,
+  createSession,
+  clearRememberCookie,
+  getSessionUser,
+} from './session.mjs';
 import { logJourneyEvent, JOURNEY_EVENTS } from './journey-tracker.mjs';
 import { TTL } from '../config/ttl.mjs';
 import { handleAffiliateRoutes, affiliateAttributionMiddleware } from './affiliate-handler.mjs';
@@ -69,8 +78,10 @@ import { requestLogger, toStructuredConsole } from '../platform/logger.mjs';
 
 // ── Share System ──────────────────────────────────────────────────────────
 import {
-  handleListShares, handleCreateShare,
-  handleRevokeShare, handleTogglePause,
+  handleListShares,
+  handleCreateShare,
+  handleRevokeShare,
+  handleTogglePause,
 } from '../sharing/share-routes.mjs';
 import { handleShareManagementPage } from '../sharing/share-management-page.mjs';
 import { handleShareCockpit, handleShareAction } from '../sharing/share-cockpit.mjs';
@@ -98,12 +109,11 @@ export { RateLimiterDO } from '../durables/rate-limiter-do.mjs';
 export { CreditLedgerDO } from '../durables/credit-ledger-do.mjs';
 
 // T5-05: Temporary placeholder exports remain for upcoming tickets.
-export class ShareStateDO { }
+export class ShareStateDO {}
 
 // T5-05: Remaining Durable Object exports stay commented until their
 // implementation tickets land.
 // export { ShareStateDO } from '../durables/share-state-do.mjs';
-
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Hono App
@@ -129,7 +139,10 @@ app.use('*', async (c, next) => {
   c.res.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   c.res.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   c.res.headers.set('X-XSS-Protection', '0'); // CSP is preferred; disable deprecated XSS filter
-  c.res.headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://static.cloudflareinsights.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+  c.res.headers.set(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://static.cloudflareinsights.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+  );
   // CORS: echo allowed origins, reject unknown
   // Use APP_URL (actual browser-facing URL), not SITE_URL (which is a GSC identifier like sc-domain:...)
   const origin = c.req.header('Origin');
@@ -140,7 +153,10 @@ app.use('*', async (c, next) => {
     if (allowed.has(origin)) {
       c.res.headers.set('Access-Control-Allow-Origin', origin);
       c.res.headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-      c.res.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+      c.res.headers.set(
+        'Access-Control-Allow-Headers',
+        'Content-Type, Authorization, X-Requested-With'
+      );
       c.res.headers.set('Access-Control-Allow-Credentials', 'true');
     }
   }
@@ -151,7 +167,9 @@ app.use('*', rateLimitMiddleware());
 
 // Resolve tenant context for every request & store in c.env
 app.use('*', async (c, next) => {
-  const log = toStructuredConsole(requestLogger(c.req.raw, c.env, { service: SERVICE_NAMES.INDEX_NOTIFICATION }));
+  const log = toStructuredConsole(
+    requestLogger(c.req.raw, c.env, { service: SERVICE_NAMES.INDEX_NOTIFICATION })
+  );
   try {
     const tenant = await resolveTenantContext(c.req.raw, c.env);
     c.set('tenant', tenant);
@@ -174,7 +192,7 @@ app.onError(async (err, c) => {
     severity: ErrorSeverity.HIGH,
     requestId,
     metadata: { url: c.req.url, method: c.req.method },
-  }).catch(() => { }); /* silent: error capture must never break the HTTP response */
+  }).catch(() => {}); /* silent: error capture must never break the HTTP response */
   return c.json({ error: getMessage('INTERNAL_SERVER_ERROR', {}, locale), requestId }, 500);
 });
 
@@ -197,7 +215,6 @@ app.options('*', (c) => {
   }
   return new Response(null, { status: 200, headers });
 });
-
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Static Assets (cacheable CSS/JS)
@@ -233,20 +250,26 @@ app.get('/og-image.png', (c) => {
 
 // Client-side error beacon endpoint
 app.post('/api/client-error', async (c) => {
-  const log = toStructuredConsole(requestLogger(c.req.raw, c.env, { service: SERVICE_NAMES.INDEX_NOTIFICATION }));
+  const log = toStructuredConsole(
+    requestLogger(c.req.raw, c.env, { service: SERVICE_NAMES.INDEX_NOTIFICATION })
+  );
   try {
     const body = await c.req.json();
-    log.error('[ClientError]', JSON.stringify({ msg: body.msg, src: body.src, line: body.line, col: body.col, ts: body.ts }));
+    log.error(
+      '[ClientError]',
+      JSON.stringify({ msg: body.msg, src: body.src, line: body.line, col: body.col, ts: body.ts })
+    );
     // Use KV_CACHE for ephemeral client-error beacons (isolated from analytics data)
     const errorKv = c.env?.KV_CACHE || c.env?.KV_ANALYTICS;
     if (errorKv) {
       const key = `client-error:${Date.now()}`;
       await errorKv.put(key, JSON.stringify(body), { expirationTtl: 86400 * 7 });
     }
-  } catch { /* swallow */ }
+  } catch {
+    /* swallow */
+  }
   return c.json({ ok: true });
 });
-
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Page Routes (HTML)
@@ -281,7 +304,10 @@ app.get('/dashboard', async (c) => {
 
 // Dashboard action routes (GET & POST) — requires admin or same-origin
 app.all('/dashboard/*', async (c) => {
-  if (!isServiceBindingOrAdmin(c.req.raw, c.env) && !(await isAuthorizedAPIRequest(c.req.raw, c.env))) {
+  if (
+    !isServiceBindingOrAdmin(c.req.raw, c.env) &&
+    !(await isAuthorizedAPIRequest(c.req.raw, c.env))
+  ) {
     return jsonError('Unauthorized — admin access required', 403, c.req.raw);
   }
   return withCors(await handleDashboardActions(c.req.raw, c.env, c.executionCtx), c.req.raw);
@@ -296,7 +322,9 @@ app.get('/pricing', async (c) => {
 app.get('/audit', (c) => {
   // If ?url= is present, run the audit directly (inline audit from landing page)
   const url = new URL(c.req.raw.url).searchParams.get('url');
-  if (url) { return handleAuditRequest(c.req.raw, c.env); }
+  if (url) {
+    return handleAuditRequest(c.req.raw, c.env);
+  }
   return handleAuditPage(c.req.raw, { env: c.env });
 });
 app.post('/audit', async (c) => handleAuditRequest(c.req.raw, c.env));
@@ -307,7 +335,8 @@ app.post('/api/audit/confirm', async (c) => handleAuditConfirm(c.req.raw, c.env)
 // Served as a persistent, cached page (no live re-audit on click)
 app.get('/report/:token', async (c) => {
   const token = c.req.param('token');
-  const { getProspectReport, renderReportPage, trackReportView } = await import('../outbound/prospect-report.mjs');
+  const { getProspectReport, renderReportPage, trackReportView } =
+    await import('../outbound/prospect-report.mjs');
 
   const report = await getProspectReport(c.env, token);
   if (!report) {
@@ -324,7 +353,9 @@ app.get('/report/:token', async (c) => {
 
 // Report engagement beacon (tracks dwell time from prospect report page)
 app.post('/api/report-engagement', async (c) => {
-  const log = toStructuredConsole(requestLogger(c.req.raw, c.env, { service: SERVICE_NAMES.INDEX_NOTIFICATION }));
+  const log = toStructuredConsole(
+    requestLogger(c.req.raw, c.env, { service: SERVICE_NAMES.INDEX_NOTIFICATION })
+  );
   try {
     const body = await c.req.json();
     const { token, dwell, domain } = body;
@@ -347,10 +378,11 @@ app.post('/api/report-engagement', async (c) => {
     await c.env.KV_ANALYTICS.put(engagementKey, JSON.stringify(data), {
       expirationTtl: 90 * 86400,
     });
-  } catch { /* sendBeacon — always 200 */ }
+  } catch {
+    /* sendBeacon — always 200 */
+  }
   return c.json({ ok: true });
 });
-
 
 // ═══════════════════════════════════════════════════════════════════════════
 // User Cockpit Routes (/my/*)
@@ -369,15 +401,55 @@ app.get('/api/my/cockpit-data', async (c) => {
   return handleCockpitDataAPI(c.req.raw, c.env, c.get('tenant'));
 });
 
+// Cockpit nav telemetry — keepalive beacon from overflow actions
+app.post('/api/my/nav-event', async (c) => {
+  try {
+    const body = await c.req.json().catch(() => null);
+    const target = typeof body?.target === 'string' ? body.target.trim().slice(0, 64) : '';
+    if (!target) {
+      return c.json({ ok: true });
+    }
+
+    const source = typeof body?.source === 'string' ? body.source.trim().slice(0, 32) : 'overflow';
+    const destination =
+      typeof body?.destination === 'string' ? body.destination.trim().slice(0, 160) : '';
+    const sessionUser = await getSessionUser(c.req.raw, c.env);
+    const email = sessionUser?.email || getRememberedEmail(c.req.raw) || 'anonymous';
+    const journeyEvent =
+      target === 'overflow-menu'
+        ? JOURNEY_EVENTS.COCKPIT_OVERFLOW_OPENED
+        : JOURNEY_EVENTS.COCKPIT_NAV_CLICKED;
+    const detail = [source, target, destination].filter(Boolean).join(' | ').slice(0, 220);
+
+    c.executionCtx.waitUntil(
+      logJourneyEvent(c.env, email, journeyEvent, {
+        page: '/my',
+        detail,
+        source,
+        target,
+        destination,
+      })
+    );
+  } catch {
+    /* sendBeacon — always 200 */
+  }
+
+  return c.json({ ok: true });
+});
+
 // Keyword rank history — position history from D1
 app.get('/api/my/keyword-history', async (c) => {
   const { getKeywordHistory: getKwHistory } = await import('../database/rank-tracker.mjs');
   const locale = c.req.header('accept-language')?.split(',')?.[0]?.trim()?.slice(0, 2) || 'en';
   const db = c.env.DB;
-  if (!db) { return c.json({ ok: false, error: getMessage('NOT_AVAILABLE', {}, locale) }, 503); }
+  if (!db) {
+    return c.json({ ok: false, error: getMessage('NOT_AVAILABLE', {}, locale) }, 503);
+  }
   const url = new URL(c.req.url);
   const query = url.searchParams.get('q');
-  if (!query) { return c.json({ ok: false, error: getMessage('MISSING_QUERY_PARAM', {}, locale) }, 400); }
+  if (!query) {
+    return c.json({ ok: false, error: getMessage('MISSING_QUERY_PARAM', {}, locale) }, 400);
+  }
   const siteId = c.get('tenant')?.siteId || c.env.SITE_ID || 'default';
   const limit = Math.min(parseInt(url.searchParams.get('limit') || '90', 10), 365);
   const history = await getKwHistory(db, siteId, query, limit);
@@ -395,7 +467,9 @@ app.post('/my/settings', async (c) => {
 // Logout — destroy session only, keep remember cookie so user sees "Welcome back"
 app.get('/my/logout', async (c) => {
   const clearCookie = await destroySession(c.req.raw, c.env);
-  logJourneyEvent(c.env, 'session', JOURNEY_EVENTS.SESSION_DESTROYED, { page: '/my/logout' }).catch(() => { }); /* silent: telemetry */
+  logJourneyEvent(c.env, 'session', JOURNEY_EVENTS.SESSION_DESTROYED, { page: '/my/logout' }).catch(
+    () => {}
+  ); /* silent: telemetry */
   return new Response(null, {
     status: 302,
     headers: new Headers([
@@ -417,7 +491,9 @@ app.post('/my/quick-login', async (c) => {
   const tokenKey = `user:${email}:oauth:gsc:tokens`;
   const tokens = await c.env.KV_ANALYTICS.get(tokenKey);
   if (!tokens) {
-    logJourneyEvent(c.env, email, JOURNEY_EVENTS.QUICK_LOGIN_FAILED, { detail: 'tokens_expired' }).catch(() => { }); /* silent: telemetry */
+    logJourneyEvent(c.env, email, JOURNEY_EVENTS.QUICK_LOGIN_FAILED, {
+      detail: 'tokens_expired',
+    }).catch(() => {}); /* silent: telemetry */
     return new Response(null, {
       status: 302,
       headers: new Headers([
@@ -428,7 +504,9 @@ app.post('/my/quick-login', async (c) => {
     });
   }
   const session = await createSession(c.env, email, c.req.raw);
-  logJourneyEvent(c.env, email, JOURNEY_EVENTS.QUICK_LOGIN, { page: '/my/quick-login' }).catch(() => { }); /* silent: telemetry */
+  logJourneyEvent(c.env, email, JOURNEY_EVENTS.QUICK_LOGIN, { page: '/my/quick-login' }).catch(
+    () => {}
+  ); /* silent: telemetry */
   return new Response(JSON.stringify({ success: true }), {
     status: 200,
     headers: new Headers([
@@ -442,7 +520,11 @@ app.post('/my/quick-login', async (c) => {
 // Forget — clear remember cookie entirely (user clicked "Not you?")
 app.get('/my/forget', async (c) => {
   const forgotEmail = getRememberedEmail(c.req.raw);
-  if (forgotEmail) { logJourneyEvent(c.env, forgotEmail, JOURNEY_EVENTS.FORGET_ME, { page: '/my/forget' }).catch(() => { }); } /* silent: telemetry */
+  if (forgotEmail) {
+    logJourneyEvent(c.env, forgotEmail, JOURNEY_EVENTS.FORGET_ME, { page: '/my/forget' }).catch(
+      () => {}
+    );
+  } /* silent: telemetry */
   return new Response(null, {
     status: 302,
     headers: new Headers([
@@ -479,7 +561,6 @@ app.post('/my/billing/portal', async (c) => {
   return handlePortal(c.req.raw, c.env, c.get('tenant'));
 });
 
-
 // ═══════════════════════════════════════════════════════════════════════════
 // Share System Routes
 // ═══════════════════════════════════════════════════════════════════════════
@@ -507,12 +588,25 @@ app.patch('/my/shares/:token/pause', requireTier('starter'), async (c) => {
 
 // Public share view (no auth — token-based access)
 app.get('/s/:token', async (c) => {
-  return handleShareCockpit(c.req.raw, c.env, c.get('tenant'), c.executionCtx, c.req.param('token'));
+  return handleShareCockpit(
+    c.req.raw,
+    c.env,
+    c.get('tenant'),
+    c.executionCtx,
+    c.req.param('token')
+  );
 });
 
 // Collaborator action (mark step done via share token)
 app.post('/s/:token/actions/:actionId/done', async (c) => {
-  return handleShareAction(c.req.raw, c.env, c.get('tenant'), c.executionCtx, c.req.param('token'), c.req.param('actionId'));
+  return handleShareAction(
+    c.req.raw,
+    c.env,
+    c.get('tenant'),
+    c.executionCtx,
+    c.req.param('token'),
+    c.req.param('actionId')
+  );
 });
 
 // Share CTA tracking (anonymous — tracks engagement from share recipients)
@@ -524,10 +618,11 @@ app.post('/api/share-cta', async (c) => {
 app.post('/api/share-email', requireTier('starter'), async (c) => {
   const locale = c.req.header('accept-language')?.split(',')?.[0]?.trim()?.slice(0, 2) || 'en';
   const sessionUser = await getSessionUser(c.req.raw, c.env);
-  if (!sessionUser?.email) { return c.json({ ok: false, error: getMessage('AUTHENTICATION_REQUIRED', {}, locale) }, 401); }
+  if (!sessionUser?.email) {
+    return c.json({ ok: false, error: getMessage('AUTHENTICATION_REQUIRED', {}, locale) }, 401);
+  }
   return handleShareEmail(c.req.raw, c.env, sessionUser.email);
 });
-
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Infrastructure Routes
@@ -551,7 +646,6 @@ app.post('/trigger', async (c) => {
   return handleManualTrigger(c.req.raw, c.env, c.executionCtx);
 });
 
-
 // ═══════════════════════════════════════════════════════════════════════════
 // API Routes (/api/*)
 // ═══════════════════════════════════════════════════════════════════════════
@@ -559,11 +653,17 @@ app.post('/trigger', async (c) => {
 // OAuth routes (public + admin)
 app.all('/api/oauth/*', async (c) => {
   const isAdmin = isServiceBindingOrAdmin(c.req.raw, c.env);
-  return withCors(await handleOAuthRoutes(c.req.raw, c.env, c.get('tenant'), isAdmin, c.executionCtx), c.req.raw);
+  return withCors(
+    await handleOAuthRoutes(c.req.raw, c.env, c.get('tenant'), isAdmin, c.executionCtx),
+    c.req.raw
+  );
 });
 app.all('/admin/oauth/*', async (c) => {
   const isAdmin = isServiceBindingOrAdmin(c.req.raw, c.env);
-  return withCors(await handleOAuthRoutes(c.req.raw, c.env, c.get('tenant'), isAdmin, c.executionCtx), c.req.raw);
+  return withCors(
+    await handleOAuthRoutes(c.req.raw, c.env, c.get('tenant'), isAdmin, c.executionCtx),
+    c.req.raw
+  );
 });
 
 // Tenant management (admin only)
@@ -604,13 +704,21 @@ app.post('/webhook/razorpay', async (c) => {
 // Analytics API — with inline service-binding auth for sensitive endpoints
 app.all('/api/analytics/analyze', async (c) => {
   if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
-    return jsonError('Unauthorized — this endpoint is for internal service use only', 403, c.req.raw);
+    return jsonError(
+      'Unauthorized — this endpoint is for internal service use only',
+      403,
+      c.req.raw
+    );
   }
   return withCors(await handleAnalyticsAPI(c.req.raw, c.env, c.get('tenant')), c.req.raw);
 });
 app.all('/api/analytics/templates', async (c) => {
   if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
-    return jsonError('Unauthorized — this endpoint is for internal service use only', 403, c.req.raw);
+    return jsonError(
+      'Unauthorized — this endpoint is for internal service use only',
+      403,
+      c.req.raw
+    );
   }
   return withCors(await handleAnalyticsAPI(c.req.raw, c.env, c.get('tenant')), c.req.raw);
 });
@@ -652,7 +760,10 @@ app.all('/api/ai/*', async (c) => {
 
 // Action tracking routes — auth required
 app.all('/api/actions/*', async (c) => {
-  if (!isServiceBindingOrAdmin(c.req.raw, c.env) && !(await isAuthorizedAPIRequest(c.req.raw, c.env))) {
+  if (
+    !isServiceBindingOrAdmin(c.req.raw, c.env) &&
+    !(await isAuthorizedAPIRequest(c.req.raw, c.env))
+  ) {
     return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, c.req.raw);
   }
   return withCors(await handleActionRoutes(c.req.raw, c.env, c.get('tenant')), c.req.raw);
@@ -674,19 +785,16 @@ app.all('/api/data-*', async (c) => {
 // ── Platform Event Bus endpoint (/platform/events) ──────────────────────
 // Receives events from Shopify app (and future nodes) via service binding.
 app.post('/platform/events', async (c) => {
-  const log = toStructuredConsole(requestLogger(c.req.raw, c.env, { service: SERVICE_NAMES.INDEX_NOTIFICATION }));
+  const log = toStructuredConsole(
+    requestLogger(c.req.raw, c.env, { service: SERVICE_NAMES.INDEX_NOTIFICATION })
+  );
   if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
     return jsonError('Unauthorized — service binding or admin required', 403, c.req.raw);
   }
   try {
     const body = await c.req.json();
     const { emitPlatformEvent } = await import('../platform/event-bus.mjs');
-    const result = await emitPlatformEvent(
-      c.env,
-      body.event,
-      body.data || {},
-      body.identity || {}
-    );
+    const result = await emitPlatformEvent(c.env, body.event, body.data || {}, body.identity || {});
     return c.json({ ok: true, ...result });
   } catch (e) {
     log.error('[Platform Events] Error:', e.message);
@@ -746,8 +854,12 @@ app.get('/platform/identity/resolve', async (c) => {
   const shop = url.searchParams.get('shop');
   const email = url.searchParams.get('email');
   const result = {};
-  if (shop) { result.email = await resolveShopToEmail(c.env, shop); }
-  if (email) { result.shops = await resolveEmailToShops(c.env, email); }
+  if (shop) {
+    result.email = await resolveShopToEmail(c.env, shop);
+  }
+  if (email) {
+    result.shops = await resolveEmailToShops(c.env, email);
+  }
   return c.json({ ok: true, ...result });
 });
 
@@ -772,7 +884,9 @@ app.get('/platform/dlq', async (c) => {
   const items = [];
   for (const key of listed.keys) {
     const raw = await c.env.KV_ANALYTICS.get(key.name);
-    if (raw) { items.push({ key: key.name, event: JSON.parse(raw) }); }
+    if (raw) {
+      items.push({ key: key.name, event: JSON.parse(raw) });
+    }
   }
   return c.json({ ok: true, count: items.length, items });
 });
@@ -782,10 +896,13 @@ app.post('/platform/dlq/replay', async (c) => {
     return jsonError('Unauthorized — admin access required', 403, c.req.raw);
   }
   const listed = await c.env.KV_ANALYTICS.list({ prefix: 'dlq:marketing:', limit: 100 });
-  let replayed = 0, failed = 0;
+  let replayed = 0,
+    failed = 0;
   for (const key of listed.keys) {
     const raw = await c.env.KV_ANALYTICS.get(key.name);
-    if (!raw) { continue; }
+    if (!raw) {
+      continue;
+    }
     try {
       const resp = await c.env.MARKETING.fetch(
         new Request('https://internal/events', {
@@ -801,8 +918,12 @@ app.post('/platform/dlq/replay', async (c) => {
       if (resp.ok) {
         await c.env.KV_ANALYTICS.delete(key.name);
         replayed++;
-      } else { failed++; }
-    } catch { failed++; }
+      } else {
+        failed++;
+      }
+    } catch {
+      failed++;
+    }
   }
   return c.json({ ok: true, replayed, failed, remaining: listed.keys.length - replayed });
 });
@@ -821,9 +942,17 @@ app.get('/admin/insights', async (c) => {
   }
   try {
     const kv = c.env?.KV_ANALYTICS;
-    if (!kv) { return c.json({ ok: false, error: getMessage('KV_NOT_BOUND', {}, locale) }, 503); }
+    if (!kv) {
+      return c.json({ ok: false, error: getMessage('KV_NOT_BOUND', {}, locale) }, 503);
+    }
     const raw = await kv.get('latest-insights-engine');
-    if (!raw) { return c.json({ ok: true, insights: null, message: getMessage('NO_INSIGHTS_GENERATED_YET', {}, locale) }); }
+    if (!raw) {
+      return c.json({
+        ok: true,
+        insights: null,
+        message: getMessage('NO_INSIGHTS_GENERATED_YET', {}, locale),
+      });
+    }
     const data = JSON.parse(raw);
     return c.json({
       ok: true,
@@ -911,7 +1040,9 @@ app.get('/admin/migrations', async (c) => {
   if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
     return jsonError('Unauthorized — admin access required', 403, c.req.raw);
   }
-  if (!c.env.DB) { return c.json({ error: getMessage('D1_NOT_BOUND', {}, locale) }, 503); }
+  if (!c.env.DB) {
+    return c.json({ error: getMessage('D1_NOT_BOUND', {}, locale) }, 503);
+  }
   const { getMigrationStatus } = await import('../database/migration-runner.mjs');
   const status = await getMigrationStatus(c.env.DB);
   return c.json(status);
@@ -921,7 +1052,9 @@ app.post('/admin/migrations/run', async (c) => {
   if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
     return jsonError('Unauthorized — admin access required', 403, c.req.raw);
   }
-  if (!c.env.DB) { return c.json({ error: getMessage('D1_NOT_BOUND', {}, locale) }, 503); }
+  if (!c.env.DB) {
+    return c.json({ error: getMessage('D1_NOT_BOUND', {}, locale) }, 503);
+  }
   const { runMigrations } = await import('../database/migration-runner.mjs');
   const result = await runMigrations(c.env.DB);
   return c.json(result, result.error ? 500 : 200);
@@ -964,13 +1097,19 @@ app.get('/admin/outbound/health', async (c) => {
   const url = new URL(c.req.url);
   const days = parseInt(url.searchParams.get('days') || '7', 10);
   const eventTypes = [
-    'outbound.email_sent', 'outbound.email_opened', 'outbound.email_clicked',
-    'outbound.email_bounced', 'outbound.email_complained', 'outbound.unsubscribed',
+    'outbound.email_sent',
+    'outbound.email_opened',
+    'outbound.email_clicked',
+    'outbound.email_bounced',
+    'outbound.email_complained',
+    'outbound.unsubscribed',
   ];
 
   const dailyStats = [];
   const totals = {};
-  eventTypes.forEach(t => { totals[t] = 0; });
+  eventTypes.forEach((t) => {
+    totals[t] = 0;
+  });
 
   for (let i = 0; i < days; i++) {
     const d = new Date();
@@ -990,7 +1129,10 @@ app.get('/admin/outbound/health', async (c) => {
   }
 
   // Engagement & report view stats
-  const reportKeys = await c.env.KV_ANALYTICS?.list({ prefix: 'outbound-report-engagement:', limit: 100 }).catch(() => ({ keys: [] }));
+  const reportKeys = await c.env.KV_ANALYTICS?.list({
+    prefix: 'outbound-report-engagement:',
+    limit: 100,
+  }).catch(() => ({ keys: [] }));
   const totalReportViews = reportKeys?.keys?.length ?? 0;
 
   return c.json({
@@ -999,15 +1141,18 @@ app.get('/admin/outbound/health', async (c) => {
     dailyStats,
     reportEngagement: { uniqueReports: totalReportViews },
     rates: {
-      openRate: totals['outbound.email_sent'] > 0
-        ? (totals['outbound.email_opened'] / totals['outbound.email_sent']).toFixed(4)
-        : '0',
-      clickRate: totals['outbound.email_opened'] > 0
-        ? (totals['outbound.email_clicked'] / totals['outbound.email_opened']).toFixed(4)
-        : '0',
-      bounceRate: totals['outbound.email_sent'] > 0
-        ? (totals['outbound.email_bounced'] / totals['outbound.email_sent']).toFixed(4)
-        : '0',
+      openRate:
+        totals['outbound.email_sent'] > 0
+          ? (totals['outbound.email_opened'] / totals['outbound.email_sent']).toFixed(4)
+          : '0',
+      clickRate:
+        totals['outbound.email_opened'] > 0
+          ? (totals['outbound.email_clicked'] / totals['outbound.email_opened']).toFixed(4)
+          : '0',
+      bounceRate:
+        totals['outbound.email_sent'] > 0
+          ? (totals['outbound.email_bounced'] / totals['outbound.email_sent']).toFixed(4)
+          : '0',
     },
   });
 });
@@ -1026,7 +1171,19 @@ app.post('/api/events', async (c) => {
 app.all('/admin/*', async (c) => {
   // Skip if already handled by specific admin routes
   const pathname = new URL(c.req.url).pathname;
-  if (pathname.startsWith('/admin/oauth/') || pathname.startsWith('/admin/errors') || pathname.startsWith('/admin/users') || pathname === '/admin/enrich' || pathname === '/admin/affiliates' || pathname.startsWith('/admin/migrations') || pathname === '/admin/shares' || pathname === '/admin/insights' || pathname.startsWith('/admin/outbound')) { return; }
+  if (
+    pathname.startsWith('/admin/oauth/') ||
+    pathname.startsWith('/admin/errors') ||
+    pathname.startsWith('/admin/users') ||
+    pathname === '/admin/enrich' ||
+    pathname === '/admin/affiliates' ||
+    pathname.startsWith('/admin/migrations') ||
+    pathname === '/admin/shares' ||
+    pathname === '/admin/insights' ||
+    pathname.startsWith('/admin/outbound')
+  ) {
+    return;
+  }
   return handleDataManagementRoutes(c.req.raw, c.env, verifyAdminToken, c.get('tenant'));
 });
 
@@ -1038,7 +1195,6 @@ app.get('/api/openapi.json', (c) => handleOpenAPISpec());
 // v1Routes enforce API-key auth (agentAuthMiddleware) + requireFeature('api') tier gate
 app.route('/api/v1', v1Routes);
 
-
 // Test-only routes
 app.all('/__test/*', async (c) => {
   return handleTestRoutes(c.req.raw, c.env, verifyTestKey);
@@ -1049,8 +1205,6 @@ app.notFound((c) => {
   const locale = c.req.header('accept-language')?.split(',')?.[0]?.trim()?.slice(0, 2) || 'en';
   return c.json({ error: getMessage('NOT_FOUND', {}, locale) }, 404);
 });
-
-
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Default Export — Cloudflare Worker interface
@@ -1064,10 +1218,14 @@ export default {
       const result = validateRequiredSecrets(env);
       _secretsValidated = true;
       if (!result.ok) {
-        const locale = request.headers.get('accept-language')?.split(',')?.[0]?.trim()?.slice(0, 2) || 'en';
+        const locale =
+          request.headers.get('accept-language')?.split(',')?.[0]?.trim()?.slice(0, 2) || 'en';
         return new Response(
-          JSON.stringify({ error: getMessage('SERVER_MISCONFIGURATION', {}, locale), missing: result.missing }),
-          { status: 503, headers: { 'Content-Type': 'application/json' } },
+          JSON.stringify({
+            error: getMessage('SERVER_MISCONFIGURATION', {}, locale),
+            missing: result.missing,
+          }),
+          { status: 503, headers: { 'Content-Type': 'application/json' } }
         );
       }
     }

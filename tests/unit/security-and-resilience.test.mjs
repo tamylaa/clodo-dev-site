@@ -84,6 +84,30 @@ describe('SSRF Protection — isPrivateOrReserved', () => {
     expect(html).toContain('internal or private');
   });
 
+  it('rejects metadata.google.internal with trailing dot', async () => {
+    const resp = await handleAuditRequest(makeAuditRequest('http://metadata.google.internal./computeMetadata/v1/'), {});
+    const html = await resp.text();
+    expect(html).toContain('internal or private');
+  });
+
+  it('rejects single-label intranet hostnames', async () => {
+    const resp = await handleAuditRequest(makeAuditRequest('http://intranet/dashboard'), {});
+    const html = await resp.text();
+    expect(html).toContain('Invalid URL format');
+  });
+
+  it('rejects .local hostnames before fetch', async () => {
+    const resp = await handleAuditRequest(makeAuditRequest('http://printer.local/status'), {});
+    const html = await resp.text();
+    expect(html).toContain('internal or private');
+  });
+
+  it('rejects .internal hostnames before fetch', async () => {
+    const resp = await handleAuditRequest(makeAuditRequest('http://service.cluster.internal/health'), {});
+    const html = await resp.text();
+    expect(html).toContain('internal or private');
+  });
+
   it('rejects IPv6 loopback [::1]', async () => {
     const resp = await handleAuditRequest(makeAuditRequest('http://[::1]/'), {});
     const html = await resp.text();

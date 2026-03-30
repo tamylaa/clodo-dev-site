@@ -73,7 +73,9 @@ export function apiOk(data, { status = 200, meta, request, cacheControl, rateLim
   if (rateLimit) {
     headers['X-RateLimit-Limit'] = String(rateLimit.limit);
     headers['X-RateLimit-Remaining'] = String(rateLimit.remaining);
-    if (rateLimit.reset) {headers['X-RateLimit-Reset'] = String(rateLimit.reset);}
+    if (rateLimit.reset) {
+      headers['X-RateLimit-Reset'] = String(rateLimit.reset);
+    }
   }
 
   if (request) {
@@ -166,7 +168,9 @@ export function apiCreated(data, options) {
 /** 204 No Content */
 export function apiNoContent(request) {
   const headers = { 'Cache-Control': CACHE_HEADERS.NO_STORE };
-  if (request) {Object.assign(headers, corsHeaders(request));}
+  if (request) {
+    Object.assign(headers, corsHeaders(request));
+  }
   return new Response(null, { status: 204, headers });
 }
 
@@ -192,12 +196,10 @@ export function apiNotFound(message = 'Not found', request) {
 
 /** 429 Rate Limited */
 export function apiRateLimited(retryAfter, request) {
-  return apiError(
-    `Rate limited — try again in ${retryAfter} seconds`,
-    429,
-    request,
-    { code: 'RATE_LIMITED', retryAfter }
-  );
+  return apiError(`Rate limited — try again in ${retryAfter} seconds`, 429, request, {
+    code: 'RATE_LIMITED',
+    retryAfter,
+  });
 }
 
 /** 402 Payment Required */
@@ -213,10 +215,10 @@ function corsHeaders(request) {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-API-Key',
-    'Access-Control-Expose-Headers': 'X-Request-Id, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After',
+    'Access-Control-Expose-Headers':
+      'X-Request-Id, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After',
   };
 }
-
 
 // ── Legacy JSON Response Helpers ────────────────────────────────────────
 // Drop-in replacements for the 6+ duplicate `jsonResp` / `jsonResponse`

@@ -78,7 +78,9 @@ export function diffSnapshots(previous, current) {
   // 3. Detect modifications in items that exist in both snapshots
   for (const [key, curr] of currItems.entries()) {
     const prev = prevItems.get(key);
-    if (!prev) {continue;} // New item, already handled
+    if (!prev) {
+      continue;
+    } // New item, already handled
 
     const itemChanges = diffItem(prev, curr);
     if (itemChanges.length > 0) {
@@ -99,7 +101,6 @@ export function diffSnapshots(previous, current) {
 
   return { changes, summary };
 }
-
 
 // ─── Item-Level Diffing ──────────────────────────────────────────────────────
 
@@ -122,9 +123,12 @@ function diffItem(prev, curr) {
   // Content change (detected via hash)
   if (prev.contentHash !== curr.contentHash) {
     const wordDiff = (curr.wordCount || 0) - (prev.wordCount || 0);
-    const wordDiffPercent = prev.wordCount > 0
-      ? Math.round((wordDiff / prev.wordCount) * 100)
-      : (curr.wordCount > 0 ? 100 : 0);
+    const wordDiffPercent =
+      prev.wordCount > 0
+        ? Math.round((wordDiff / prev.wordCount) * 100)
+        : curr.wordCount > 0
+          ? 100
+          : 0;
 
     // Only report if change is significant (>10% or >50 words)
     if (Math.abs(wordDiffPercent) > 10 || Math.abs(wordDiff) > 50) {
@@ -177,8 +181,8 @@ function diffItem(prev, curr) {
   if (prev.tags && curr.tags) {
     const prevTags = new Set(prev.tags);
     const currTags = new Set(curr.tags);
-    const added = [...currTags].filter(t => !prevTags.has(t));
-    const removed = [...prevTags].filter(t => !currTags.has(t));
+    const added = [...currTags].filter((t) => !prevTags.has(t));
+    const removed = [...prevTags].filter((t) => !currTags.has(t));
 
     if (added.length > 0 || removed.length > 0) {
       modifications.push({
@@ -215,14 +219,13 @@ function diffItem(prev, curr) {
   return modifications;
 }
 
-
 // ─── Summary Builder ─────────────────────────────────────────────────────────
 
 /**
  * Build a summary of all changes for quick overview.
  */
 function buildDiffSummary(changes, previous, current) {
-  const byType = {};  // 'added' | 'deleted' | 'modified'
+  const byType = {}; // 'added' | 'deleted' | 'modified'
   const byEntity = {}; // 'product' | 'collection' | 'page' | 'article'
 
   for (const change of changes) {
@@ -234,9 +237,11 @@ function buildDiffSummary(changes, previous, current) {
   }
 
   // Compute high-severity count
-  const highSeverityCount = changes.filter(c => {
-    if (c.changeType === 'added' || c.changeType === 'deleted') {return true;}
-    return c.modifications?.some(m => m.severity === 'high');
+  const highSeverityCount = changes.filter((c) => {
+    if (c.changeType === 'added' || c.changeType === 'deleted') {
+      return true;
+    }
+    return c.modifications?.some((m) => m.severity === 'high');
   }).length;
 
   // Compute aggregate content stat changes
@@ -244,12 +249,25 @@ function buildDiffSummary(changes, previous, current) {
   const currStats = current.stats || {};
 
   const statChanges = {};
-  const statKeys = ['totalProducts', 'totalCollections', 'totalPages', 'totalBlogPosts',
-    'totalWordCount', 'avgWordCount', 'productsWithoutDescription',
-    'imagesWithoutAlt', 'imageAltCoverage', 'productDescriptionCoverage'];
+  const statKeys = [
+    'totalProducts',
+    'totalCollections',
+    'totalPages',
+    'totalBlogPosts',
+    'totalWordCount',
+    'avgWordCount',
+    'productsWithoutDescription',
+    'imagesWithoutAlt',
+    'imageAltCoverage',
+    'productDescriptionCoverage',
+  ];
 
   for (const key of statKeys) {
-    if (prevStats[key] !== undefined && currStats[key] !== undefined && prevStats[key] !== currStats[key]) {
+    if (
+      prevStats[key] !== undefined &&
+      currStats[key] !== undefined &&
+      prevStats[key] !== currStats[key]
+    ) {
       statChanges[key] = {
         from: prevStats[key],
         to: currStats[key],
@@ -268,7 +286,6 @@ function buildDiffSummary(changes, previous, current) {
     currentDate: current.date,
   };
 }
-
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 

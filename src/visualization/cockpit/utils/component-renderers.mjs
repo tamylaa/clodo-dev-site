@@ -26,10 +26,30 @@ export function renderKPICard(opts) {
   // Support legacy positional API: renderKPICard(label, value, delta, modifier, context, sublabel, crossTabLink)
   if (typeof opts === 'string') {
     const [label, value, delta, modifier, context, sublabel, crossTabLink] = arguments;
-    return renderKPICard({ label, value, delta, modifier, context, sublabel, actionOnClick: crossTabLink });
+    return renderKPICard({
+      label,
+      value,
+      delta,
+      modifier,
+      context,
+      sublabel,
+      actionOnClick: crossTabLink,
+    });
   }
 
-  const { label, value, delta, modifier, context, sublabel, actionText, actionOnClick, sparklineSVG, milestoneText, cardClass } = opts;
+  const {
+    label,
+    value,
+    delta,
+    modifier,
+    context,
+    sublabel,
+    actionText,
+    actionOnClick,
+    sparklineSVG,
+    milestoneText,
+    cardClass,
+  } = opts;
 
   // Delta with directional arrow
   let deltaHTML = '';
@@ -57,11 +77,12 @@ export function renderKPICard(opts) {
     : '';
 
   // Specific action link
-  const actionHTML = actionText && actionOnClick
-    ? `<a href="#" class="kpi-action-link" onclick="${actionOnClick}; return false;">${esc(actionText)}</a>`
-    : actionOnClick
-      ? `<a href="#" class="kpi-explore-link" onclick="${actionOnClick}; return false;" title="View in Explore tab">◈</a>`
-      : '';
+  const actionHTML =
+    actionText && actionOnClick
+      ? `<a href="#" class="kpi-action-link" onclick="${actionOnClick}; return false;">${esc(actionText)}</a>`
+      : actionOnClick
+        ? `<a href="#" class="kpi-explore-link" onclick="${actionOnClick}; return false;" title="View in Explore tab">◈</a>`
+        : '';
 
   return `
     <div class="kpi-card${cardClass ? ' ' + cardClass : ''}">
@@ -178,8 +199,13 @@ export function renderUntappedPotentialCard(opts) {
  */
 export function renderWeeklyMissionCard(opts) {
   const {
-    task, weekIndex = 1, weekTotal = 3, weekCompleted = 0,
-    weekDone = false, totalImpactLow = 0, totalImpactHigh = 0
+    task,
+    weekIndex = 1,
+    weekTotal = 3,
+    weekCompleted = 0,
+    weekDone = false,
+    totalImpactLow = 0,
+    totalImpactHigh = 0,
   } = opts;
 
   // Week complete state
@@ -196,7 +222,9 @@ export function renderWeeklyMissionCard(opts) {
     </section>`;
   }
 
-  if (!task) {return '';}
+  if (!task) {
+    return '';
+  }
 
   // Effort in human terms
   const effortTime = _humanizeEffort(task.effortTime);
@@ -205,7 +233,8 @@ export function renderWeeklyMissionCard(opts) {
   const impactBase = Math.round(task.estimatedImpact || 0);
   const impactLow = Math.max(1, Math.round(impactBase * 0.7));
   const impactHigh = Math.round(impactBase * 1.3);
-  const impactStr = impactBase > 0 ? `+${impactLow}–${impactHigh} clicks` : t('component.improvedVisibility');
+  const impactStr =
+    impactBase > 0 ? `+${impactLow}–${impactHigh} clicks` : t('component.improvedVisibility');
 
   // Confidence label — use computed score when available
   const confidence = task.confidence || (task.dataSource === 'computed' ? 'High' : 'Moderate');
@@ -213,21 +242,39 @@ export function renderWeeklyMissionCard(opts) {
     ? task.confidenceLabel + ' ' + t('insight.confidence.high').split(' ')[1]
     : typeof confidence === 'string'
       ? t(`insight.confidence.${confidence.toLowerCase()}`)
-      : confidence >= 0.7 ? t('insight.confidence.high') : confidence >= 0.4 ? t('insight.confidence.moderate') : t('insight.confidence.exploratory');
+      : confidence >= 0.7
+        ? t('insight.confidence.high')
+        : confidence >= 0.4
+          ? t('insight.confidence.moderate')
+          : t('insight.confidence.exploratory');
 
   // Confidence badge class
   const confClass = (task.confidenceLabel || '').toLowerCase();
-  const confBadgeClass = confClass === 'high' ? 'wm-conf-high' : confClass === 'moderate' ? 'wm-conf-mod' : confClass === 'low' ? 'wm-conf-low' : 'wm-conf-exp';
+  const confBadgeClass =
+    confClass === 'high'
+      ? 'wm-conf-high'
+      : confClass === 'moderate'
+        ? 'wm-conf-mod'
+        : confClass === 'low'
+          ? 'wm-conf-low'
+          : 'wm-conf-exp';
 
   // Build step list from task actions
-  const steps = (task.actions || []).map((a, i) =>
-    `<li class="wm-step" data-step="${i + 1}"><span class="wm-step-num">${i + 1}</span> ${esc(typeof a === 'string' ? a : a.text || a.description || '')}</li>`
-  ).join('');
+  const steps = (task.actions || [])
+    .map(
+      (a, i) =>
+        `<li class="wm-step" data-step="${i + 1}"><span class="wm-step-num">${i + 1}</span> ${esc(typeof a === 'string' ? a : a.text || a.description || '')}</li>`
+    )
+    .join('');
 
   // Page list
-  const pages = (task.pageDetails || []).slice(0, 5).map(p =>
-    `<a href="${esc(p.url || p.path || '')}" target="_blank" class="wm-page-link">${esc(p.path || p.url || '')}</a>`
-  ).join('');
+  const pages = (task.pageDetails || [])
+    .slice(0, 5)
+    .map(
+      (p) =>
+        `<a href="${esc(p.url || p.path || '')}" target="_blank" class="wm-page-link">${esc(p.path || p.url || '')}</a>`
+    )
+    .join('');
 
   // Reversibility warning
   const reversibilityHTML = task.reversibility
@@ -239,8 +286,10 @@ export function renderWeeklyMissionCard(opts) {
       <div class="wm-header">
         <span class="wm-badge">${weekIndex} of ${weekTotal} this week</span>
         <div class="wm-progress-dots">
-          ${Array.from({ length: weekTotal }, (_, i) =>
-            `<span class="wm-dot ${i < weekCompleted ? 'wm-dot-done' : i === weekCompleted ? 'wm-dot-active' : ''}"></span>`
+          ${Array.from(
+            { length: weekTotal },
+            (_, i) =>
+              `<span class="wm-dot ${i < weekCompleted ? 'wm-dot-done' : i === weekCompleted ? 'wm-dot-active' : ''}"></span>`
           ).join('')}
         </div>
       </div>
@@ -261,7 +310,9 @@ export function renderWeeklyMissionCard(opts) {
           ${pages ? `<div class="wm-pages"><strong>${t('component.pagesAffected')}</strong> ${pages}</div>` : ''}
           ${(() => {
             const topPage = (task.pageDetails || [])[0];
-            if (!topPage?.problem) {return '';}
+            if (!topPage?.problem) {
+              return '';
+            }
             return `<div class="wm-diagnosis"><span class="wm-diagnosis-icon">🔬</span> <strong>${t('component.topPageDiagnosis')}</strong> ${esc(topPage.problem)}</div>`;
           })()}
           ${task.whatDoneLooksLike ? `<div class="wm-done-looks-like"><span class="wm-done-icon">🏁</span> <strong>${t('component.doneMeans')}</strong> ${esc(task.whatDoneLooksLike)}</div>` : ''}
@@ -280,14 +331,28 @@ export function renderWeeklyMissionCard(opts) {
 
 /** Convert effort strings to human-friendly format */
 function _humanizeEffort(effortTime) {
-  if (!effortTime) {return t('effort.about30min');}
+  if (!effortTime) {
+    return t('effort.about30min');
+  }
   const str = String(effortTime).toLowerCase();
-  if (str.includes('15') || str.includes('quick')) {return t('effort.about15min');}
-  if (str.includes('30')) {return t('effort.about30min');}
-  if (str.includes('1') && str.includes('hour')) {return t('effort.aboutAnHour');}
-  if (str.includes('2') && str.includes('hour')) {return t('effort.about2Hours');}
-  if (str.includes('60') || str.includes('1h')) {return t('effort.aboutAnHour');}
-  if (str.includes('day') || str.includes('week') || str.includes('month')) {return t('effort.multiSession');}
+  if (str.includes('15') || str.includes('quick')) {
+    return t('effort.about15min');
+  }
+  if (str.includes('30')) {
+    return t('effort.about30min');
+  }
+  if (str.includes('1') && str.includes('hour')) {
+    return t('effort.aboutAnHour');
+  }
+  if (str.includes('2') && str.includes('hour')) {
+    return t('effort.about2Hours');
+  }
+  if (str.includes('60') || str.includes('1h')) {
+    return t('effort.aboutAnHour');
+  }
+  if (str.includes('day') || str.includes('week') || str.includes('month')) {
+    return t('effort.multiSession');
+  }
   return t('effort.default', { time: effortTime });
 }
 
@@ -296,10 +361,10 @@ export function renderPriorityCard(p, index, compressed = false) {
     p.severity === 'critical'
       ? 'sev-critical'
       : p.severity === 'high'
-      ? 'sev-high'
-      : p.severity === 'medium'
-      ? 'sev-medium'
-      : 'sev-low';
+        ? 'sev-high'
+        : p.severity === 'medium'
+          ? 'sev-medium'
+          : 'sev-low';
 
   // Compressed version for Pulse tab
   if (compressed) {
@@ -307,9 +372,9 @@ export function renderPriorityCard(p, index, compressed = false) {
       p.projectedImpact?.projectedValue && p.projectedImpact?.currentValue
         ? `${p.projectedImpact.metric || 'clicks'} from ${p.projectedImpact.currentValue} → ${p.projectedImpact.projectedValue}`
         : p.expectedOutcome
-        ? truncate(p.expectedOutcome, 40)
-        : 'Improve search performance';
-    
+          ? truncate(p.expectedOutcome, 40)
+          : 'Improve search performance';
+
     return `
     <div class="priority-card ${severityClass} priority-compressed" onclick="startPriority('${esc(p.id)}')" style="cursor: pointer;">
       <div class="pc-rank">#${index + 1}</div>
@@ -328,9 +393,14 @@ export function renderPriorityCard(p, index, compressed = false) {
     p.estimatedImpact >= 3
       ? t('component.highImpact')
       : p.estimatedImpact >= 2
-      ? t('component.mediumImpact')
-      : t('component.lowImpact');
-  const intentIcons = { transactional: '💰', commercial: '🛒', informational: 'ℹ️', navigational: '🧭' };
+        ? t('component.mediumImpact')
+        : t('component.lowImpact');
+  const intentIcons = {
+    transactional: '💰',
+    commercial: '🛒',
+    informational: 'ℹ️',
+    navigational: '🧭',
+  };
   const intentLabels = {
     transactional: 'Decision stage',
     commercial: 'Consideration stage',
@@ -345,11 +415,13 @@ export function renderPriorityCard(p, index, compressed = false) {
   const projectedOutcome =
     p.projectedImpact?.projectedValue && p.projectedImpact?.currentValue
       ? `<div class="pc-outcome"><span class="pc-outcome-icon">🎯</span> Expected: ${p.projectedImpact.metric || 'clicks'} from ${p.projectedImpact.currentValue} → ${p.projectedImpact.projectedValue}${
-          p.projectedImpact.confidence ? ' (' + Math.round(p.projectedImpact.confidence * 100) + '% confidence)' : ''
+          p.projectedImpact.confidence
+            ? ' (' + Math.round(p.projectedImpact.confidence * 100) + '% confidence)'
+            : ''
         }</div>`
       : p.expectedOutcome
-      ? `<div class="pc-outcome"><span class="pc-outcome-icon">🎯</span> ${esc(truncate(p.expectedOutcome, 120))}</div>`
-      : '';
+        ? `<div class="pc-outcome"><span class="pc-outcome-icon">🎯</span> ${esc(truncate(p.expectedOutcome, 120))}</div>`
+        : '';
 
   return `
     <div class="priority-card ${severityClass}" data-priority-id="${esc(p.id)}" data-severity="${p.severity}">
@@ -383,41 +455,52 @@ export function renderMissionCard(p, index, shareMetadata = null) {
     p.severity === 'critical'
       ? 'sev-critical'
       : p.severity === 'high'
-      ? 'sev-high'
-      : p.severity === 'medium'
-      ? 'sev-medium'
-      : 'sev-low';
+        ? 'sev-high'
+        : p.severity === 'medium'
+          ? 'sev-medium'
+          : 'sev-low';
 
   const sevLabel = (p.severity || 'low').charAt(0).toUpperCase() + (p.severity || 'low').slice(1);
 
   // Add explore link for keyword-related tasks
-  const hasKeywordData = p.title && (p.title.toLowerCase().includes('keyword') || p.title.toLowerCase().includes('rank') || p.title.toLowerCase().includes('position'));
-  const exploreLink = hasKeywordData ? `<a href="#" class="mc-explore-link" onclick="switchView('explore', 'keyword-opportunity')" title="See keyword data in Explore">See in Explore ◈</a>` : '';
+  const hasKeywordData =
+    p.title &&
+    (p.title.toLowerCase().includes('keyword') ||
+      p.title.toLowerCase().includes('rank') ||
+      p.title.toLowerCase().includes('position'));
+  const exploreLink = hasKeywordData
+    ? `<a href="#" class="mc-explore-link" onclick="switchView('explore', 'keyword-opportunity')" title="See keyword data in Explore">See in Explore ◈</a>`
+    : '';
 
   // Determine if there's expandable content
   const hasExpandable = p.why || p.confidence || p.whatDoneLooksLike || p.reversibility;
 
   // Show affected page URLs for specificity (up to 5)
   const pageDetails = p.pageDetails || [];
-  const pagePills = pageDetails.length > 0 && pageDetails.length <= 5
-    ? pageDetails.map(pd => {
-      const label = pd.path || pd.url?.replace(/^https?:\/\/[^/]+/, '') || '';
-      const kwCount = pd.keywords?.length || 0;
-      const kwLabel = kwCount > 0 ? kwCount + ' kw' : '';
-      const impLabel = pd.impressions ? pd.impressions + ' imp' : '';
-      const detail = [kwLabel, impLabel].filter(Boolean).join(', ');
-      return `<span class="mc-page-pill" title="${esc(pd.url || label)}">${esc(label)}${detail ? ' <small>(' + detail + ')</small>' : ''}</span>`;
-    }).join('')
-    : '';
+  const pagePills =
+    pageDetails.length > 0 && pageDetails.length <= 5
+      ? pageDetails
+          .map((pd) => {
+            const label = pd.path || pd.url?.replace(/^https?:\/\/[^/]+/, '') || '';
+            const kwCount = pd.keywords?.length || 0;
+            const kwLabel = kwCount > 0 ? kwCount + ' kw' : '';
+            const impLabel = pd.impressions ? pd.impressions + ' imp' : '';
+            const detail = [kwLabel, impLabel].filter(Boolean).join(', ');
+            return `<span class="mc-page-pill" title="${esc(pd.url || label)}">${esc(label)}${detail ? ' <small>(' + detail + ')</small>' : ''}</span>`;
+          })
+          .join('')
+      : '';
   const pagePillsHTML = pagePills
     ? `<div class="mc-affected-pages"><span class="mc-pages-label">Affected pages:</span><div class="mc-pages-list">${pagePills}</div></div>`
     : '';
 
   // Show projected clicks total if available
-  const projectedTotal = p.totalProjectedClicks || pageDetails.reduce((s, pd) => s + (pd.projectedClicks || 0), 0);
-  const projectedHTML = projectedTotal > 0
-    ? `<div class="mc-projected"><span class="mc-projected-icon">📈</span> ~${projectedTotal} potential clicks/month <small>(based on industry avg CTR)</small></div>`
-    : '';
+  const projectedTotal =
+    p.totalProjectedClicks || pageDetails.reduce((s, pd) => s + (pd.projectedClicks || 0), 0);
+  const projectedHTML =
+    projectedTotal > 0
+      ? `<div class="mc-projected"><span class="mc-projected-icon">📈</span> ~${projectedTotal} potential clicks/month <small>(based on industry avg CTR)</small></div>`
+      : '';
 
   return `
     <div class="mission-card ${severityClass}${index === 0 ? ' mission-card-primary' : ''}" data-priority-id="${esc(p.id)}" data-status="${p.status || 'ready'}">
@@ -431,7 +514,9 @@ export function renderMissionCard(p, index, shareMetadata = null) {
         ${p.pageCount > 0 ? `<span class="mc-meta-item">📄 ${p.pageCount} pages</span>` : ''}
           ${p.dataSource === 'computed' ? `<span class="mc-meta-item">${t('component.dataDriven')}</span>` : p.dataSource === 'ai-engine' ? `<span class="mc-meta-item">${t('component.aiAnalysis')}</span>` : ''}
       </div>
-      ${hasExpandable ? `
+      ${
+        hasExpandable
+          ? `
       <details class="mc-expand">
         <summary class="mc-expand-toggle">${t('component.whyMatters')} <span class="mc-expand-chevron">▾</span></summary>
         <div class="mc-expand-body">
@@ -441,7 +526,9 @@ export function renderMissionCard(p, index, shareMetadata = null) {
           ${p.whatDoneLooksLike ? `<div class="mc-done-looks-like"><span class="mc-done-icon">🏁</span><span class="mc-done-text">${esc(p.whatDoneLooksLike)}</span></div>` : ''}
           ${p.reversibility ? `<div class="mc-reversibility">${esc(p.reversibility)}</div>` : ''}
         </div>
-      </details>` : ''}
+      </details>`
+          : ''
+      }
       <div class="mc-actions">
         <button class="mc-start" onclick="startPriority('${esc(p.id)}')">Start \u2192</button>
         <div class="mc-secondary-actions">
@@ -459,8 +546,12 @@ export function renderSparkline(data, width = 60, height = 20) {
     return '<div class="sparkline-placeholder">—</div>';
   }
 
-  const values = data.map(d => typeof d === 'object' ? d.value : d).filter(v => typeof v === 'number' && !isNaN(v));
-  if (values.length < 2) {return '<div class="sparkline-placeholder">—</div>';}
+  const values = data
+    .map((d) => (typeof d === 'object' ? d.value : d))
+    .filter((v) => typeof v === 'number' && !isNaN(v));
+  if (values.length < 2) {
+    return '<div class="sparkline-placeholder">—</div>';
+  }
 
   const min = Math.min(...values);
   const max = Math.max(...values);

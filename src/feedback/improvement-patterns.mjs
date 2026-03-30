@@ -1,11 +1,11 @@
 /**
  * Improvement Pattern Detection — WS3.4
- * 
+ *
  * Analyzes historical improvement records to detect recurring patterns:
  * - Which types of content changes consistently improve/harm SEO metrics
  * - What modification fields (title, content, images) have the most impact
  * - What entity types (product, collection, page) respond best to changes
- * 
+ *
  * Outputs feed into:
  * 1. learning-context.mjs → AI prompts get smarter recommendations
  * 2. Dashboard → users see what types of changes work
@@ -16,7 +16,7 @@
 
 /**
  * Detect improvement patterns from historical impact summaries.
- * 
+ *
  * @param {Array} impactSummaries - Array of improvement-impact:{id} records
  * @returns {{ patterns: Array, topInsight: string|null, stats: Object }}
  */
@@ -26,21 +26,26 @@ export function detectImprovementPatterns(impactSummaries) {
   }
 
   // Filter to records that have a verdict (fully measured)
-  const measured = impactSummaries.filter(s => s.verdict && s.verdict !== 'inconclusive');
+  const measured = impactSummaries.filter((s) => s.verdict && s.verdict !== 'inconclusive');
 
   const stats = {
     totalRecords: impactSummaries.length,
     withVerdict: measured.length,
-    positiveCount: measured.filter(s => s.verdict === 'positive' || s.verdict === 'likely-positive').length,
-    negativeCount: measured.filter(s => s.verdict === 'negative' || s.verdict === 'likely-negative').length,
+    positiveCount: measured.filter(
+      (s) => s.verdict === 'positive' || s.verdict === 'likely-positive'
+    ).length,
+    negativeCount: measured.filter(
+      (s) => s.verdict === 'negative' || s.verdict === 'likely-negative'
+    ).length,
   };
 
   if (measured.length < 3) {
     return {
       patterns: [],
-      topInsight: measured.length > 0
-        ? `Only ${measured.length} changes measured so far — need at least 3 for pattern detection.`
-        : null,
+      topInsight:
+        measured.length > 0
+          ? `Only ${measured.length} changes measured so far — need at least 3 for pattern detection.`
+          : null,
       stats,
     };
   }
@@ -63,7 +68,7 @@ export function detectImprovementPatterns(impactSummaries) {
   patterns.push(...detectCombinedPatterns(measured));
 
   // Sort by confidence * sampleSize (most reliable first)
-  patterns.sort((a, b) => (b.confidence * b.sampleSize) - (a.confidence * a.sampleSize));
+  patterns.sort((a, b) => b.confidence * b.sampleSize - a.confidence * a.sampleSize);
 
   // Generate top insight
   const topInsight = generateTopInsight(patterns, stats);
@@ -74,14 +79,16 @@ export function detectImprovementPatterns(impactSummaries) {
 /**
  * Find URLs where a successful pattern could be applied.
  * Given a pattern and a Shopify snapshot, identifies pages that would benefit.
- * 
+ *
  * @param {Object} pattern - A single pattern from detectImprovementPatterns()
  * @param {Object} shopifyData - Current Shopify extraction data
  * @param {Object} consolidatedData - Current consolidated analytics data
  * @returns {Array} Applicable URLs with expected impact estimates
  */
 export function findApplicableUrls(pattern, shopifyData, consolidatedData) {
-  if (!pattern || !shopifyData) {return [];}
+  if (!pattern || !shopifyData) {
+    return [];
+  }
 
   const applicableUrls = [];
   const gscPages = consolidatedData?.gsc?.pages || consolidatedData?.pages || [];
@@ -94,22 +101,30 @@ export function findApplicableUrls(pattern, shopifyData, consolidatedData) {
   }
 
   // Determine which entity types to check
-  const entityTypes = pattern.entityType ? [pattern.entityType] : ['product', 'collection', 'page', 'article'];
+  const entityTypes = pattern.entityType
+    ? [pattern.entityType]
+    : ['product', 'collection', 'page', 'article'];
 
   for (const entityType of entityTypes) {
     const items = getItemsByType(shopifyData, entityType);
 
     for (const item of items) {
-      if (!item.url) {continue;}
+      if (!item.url) {
+        continue;
+      }
       const norm = normalizeUrl(item.url);
       const metrics = pageMetrics.get(norm);
 
       // Only suggest for pages with GSC visibility (enough data to measure)
-      if (!metrics || metrics.impressions < 10) {continue;}
+      if (!metrics || metrics.impressions < 10) {
+        continue;
+      }
 
       // Check if the pattern's modification would be applicable
       const applicable = isPatternApplicable(pattern, item, entityType);
-      if (!applicable) {continue;}
+      if (!applicable) {
+        continue;
+      }
 
       applicableUrls.push({
         url: item.url,
@@ -135,7 +150,7 @@ export function findApplicableUrls(pattern, shopifyData, consolidatedData) {
 /**
  * Build a prompt section for the AI system based on detected patterns.
  * Injects into learning-context.mjs's enrichment pipeline.
- * 
+ *
  * @param {Object} patternsResult - Output of detectImprovementPatterns()
  * @returns {{ heading: string, content: string }}
  */
@@ -150,38 +165,51 @@ export function buildPatternPromptSection(patternsResult) {
   const lines = [];
   const { patterns, stats } = patternsResult;
 
-  lines.push(`Based on ${stats.withVerdict} measured content changes (${stats.positiveCount} positive, ${stats.negativeCount} negative):`);
+  lines.push(
+    `Based on ${stats.withVerdict} measured content changes (${stats.positiveCount} positive, ${stats.negativeCount} negative):`
+  );
   lines.push('');
 
   // Top 5 most reliable patterns
-  const top = patterns.filter(p => p.sampleSize >= 3).slice(0, 5);
+  const top = patterns.filter((p) => p.sampleSize >= 3).slice(0, 5);
 
   if (top.length > 0) {
     lines.push('Proven content change patterns:');
     for (const p of top) {
-      const direction = p.successRate >= 60 ? '✓ EFFECTIVE' : p.successRate <= 30 ? '✗ INEFFECTIVE' : '~ MIXED';
+      const direction =
+        p.successRate >= 60 ? '✓ EFFECTIVE' : p.successRate <= 30 ? '✗ INEFFECTIVE' : '~ MIXED';
       lines.push(`• ${direction}: ${p.description} (${p.successRate}% success, n=${p.sampleSize})`);
       if (p.avgImpact) {
         const impactParts = [];
-        if (p.avgImpact.positionGain) {impactParts.push(`avg +${p.avgImpact.positionGain.toFixed(1)} positions`);}
-        if (p.avgImpact.clicksGain) {impactParts.push(`avg +${p.avgImpact.clicksGain.toFixed(0)} clicks`);}
-        if (p.avgImpact.ctrGain) {impactParts.push(`avg +${(p.avgImpact.ctrGain * 100).toFixed(1)}% CTR`);}
-        if (impactParts.length) {lines.push(`  Impact: ${impactParts.join(', ')}`);}
+        if (p.avgImpact.positionGain) {
+          impactParts.push(`avg +${p.avgImpact.positionGain.toFixed(1)} positions`);
+        }
+        if (p.avgImpact.clicksGain) {
+          impactParts.push(`avg +${p.avgImpact.clicksGain.toFixed(0)} clicks`);
+        }
+        if (p.avgImpact.ctrGain) {
+          impactParts.push(`avg +${(p.avgImpact.ctrGain * 100).toFixed(1)}% CTR`);
+        }
+        if (impactParts.length) {
+          lines.push(`  Impact: ${impactParts.join(', ')}`);
+        }
       }
     }
     lines.push('');
   }
 
   // Actionable recommendations based on patterns
-  const effective = patterns.filter(p => p.successRate >= 60 && p.sampleSize >= 3);
+  const effective = patterns.filter((p) => p.successRate >= 60 && p.sampleSize >= 3);
   if (effective.length > 0) {
-    lines.push('RECOMMENDATION: Prioritize suggesting these change types — they have historically worked:');
+    lines.push(
+      'RECOMMENDATION: Prioritize suggesting these change types — they have historically worked:'
+    );
     for (const p of effective.slice(0, 3)) {
       lines.push(`• ${p.description}`);
     }
   }
 
-  const ineffective = patterns.filter(p => p.successRate <= 30 && p.sampleSize >= 3);
+  const ineffective = patterns.filter((p) => p.successRate <= 30 && p.sampleSize >= 3);
   if (ineffective.length > 0) {
     lines.push('');
     lines.push('CAUTION: These change types have NOT shown positive results:');
@@ -203,13 +231,15 @@ export function buildPatternPromptSection(patternsResult) {
 
 /**
  * Load all improvement impact summaries from KV for pattern analysis.
- * 
+ *
  * @param {Object} env - Worker env
  * @param {Object} options - { days?: number }
  * @returns {Array} Array of impact summaries
  */
 export async function loadImpactSummaries(env, options = {}) {
-  if (!env?.KV_HISTORY) {return [];}
+  if (!env?.KV_HISTORY) {
+    return [];
+  }
 
   const days = options.days || 90;
   const cutoff = new Date();
@@ -234,15 +264,17 @@ export async function loadImpactSummaries(env, options = {}) {
 // ── Pattern Detection Helpers ───────────────────────────────────────────
 
 function detectEntityTypePatterns(measured) {
-  const groups = groupBy(measured, s => s.entityType);
+  const groups = groupBy(measured, (s) => s.entityType);
   const patterns = [];
 
   for (const [entityType, records] of Object.entries(groups)) {
-    if (records.length < 2) {continue;}
+    if (records.length < 2) {
+      continue;
+    }
 
-    const successCount = records.filter(r => isPositive(r)).length;
+    const successCount = records.filter((r) => isPositive(r)).length;
     const successRate = Math.round((successCount / records.length) * 100);
-    const avgImpact = computeAverageImpact(records.filter(r => isPositive(r)));
+    const avgImpact = computeAverageImpact(records.filter((r) => isPositive(r)));
 
     patterns.push({
       type: 'entity-type',
@@ -265,18 +297,22 @@ function detectModificationFieldPatterns(measured) {
   for (const record of measured) {
     const fields = record.modifications || [];
     for (const field of fields) {
-      if (!fieldRecords.has(field)) {fieldRecords.set(field, []);}
+      if (!fieldRecords.has(field)) {
+        fieldRecords.set(field, []);
+      }
       fieldRecords.get(field).push(record);
     }
   }
 
   const patterns = [];
   for (const [field, records] of fieldRecords) {
-    if (records.length < 2) {continue;}
+    if (records.length < 2) {
+      continue;
+    }
 
-    const successCount = records.filter(r => isPositive(r)).length;
+    const successCount = records.filter((r) => isPositive(r)).length;
     const successRate = Math.round((successCount / records.length) * 100);
-    const avgImpact = computeAverageImpact(records.filter(r => isPositive(r)));
+    const avgImpact = computeAverageImpact(records.filter((r) => isPositive(r)));
 
     patterns.push({
       type: 'modification-field',
@@ -293,15 +329,17 @@ function detectModificationFieldPatterns(measured) {
 }
 
 function detectChangeTypePatterns(measured) {
-  const groups = groupBy(measured, s => s.changeType);
+  const groups = groupBy(measured, (s) => s.changeType);
   const patterns = [];
 
   for (const [changeType, records] of Object.entries(groups)) {
-    if (records.length < 2) {continue;}
+    if (records.length < 2) {
+      continue;
+    }
 
-    const successCount = records.filter(r => isPositive(r)).length;
+    const successCount = records.filter((r) => isPositive(r)).length;
     const successRate = Math.round((successCount / records.length) * 100);
-    const avgImpact = computeAverageImpact(records.filter(r => isPositive(r)));
+    const avgImpact = computeAverageImpact(records.filter((r) => isPositive(r)));
 
     patterns.push({
       type: 'change-type',
@@ -318,13 +356,15 @@ function detectChangeTypePatterns(measured) {
 }
 
 function detectSeverityPatterns(measured) {
-  const groups = groupBy(measured, s => s.severity);
+  const groups = groupBy(measured, (s) => s.severity);
   const patterns = [];
 
   for (const [severity, records] of Object.entries(groups)) {
-    if (records.length < 2) {continue;}
+    if (records.length < 2) {
+      continue;
+    }
 
-    const successCount = records.filter(r => isPositive(r)).length;
+    const successCount = records.filter((r) => isPositive(r)).length;
     const successRate = Math.round((successCount / records.length) * 100);
 
     patterns.push({
@@ -334,7 +374,7 @@ function detectSeverityPatterns(measured) {
       sampleSize: records.length,
       successRate,
       confidence: computeConfidence(records.length, successRate),
-      avgImpact: computeAverageImpact(records.filter(r => isPositive(r))),
+      avgImpact: computeAverageImpact(records.filter((r) => isPositive(r))),
     });
   }
 
@@ -349,17 +389,21 @@ function detectCombinedPatterns(measured) {
     const fields = record.modifications || [];
     for (const field of fields) {
       const key = `${record.entityType}:${field}`;
-      if (!combos.has(key)) {combos.set(key, []);}
+      if (!combos.has(key)) {
+        combos.set(key, []);
+      }
       combos.get(key).push(record);
     }
   }
 
   const patterns = [];
   for (const [key, records] of combos) {
-    if (records.length < 2) {continue;}
+    if (records.length < 2) {
+      continue;
+    }
 
     const [entityType, field] = key.split(':');
-    const successCount = records.filter(r => isPositive(r)).length;
+    const successCount = records.filter((r) => isPositive(r)).length;
     const successRate = Math.round((successCount / records.length) * 100);
 
     patterns.push({
@@ -370,7 +414,7 @@ function detectCombinedPatterns(measured) {
       sampleSize: records.length,
       successRate,
       confidence: computeConfidence(records.length, successRate),
-      avgImpact: computeAverageImpact(records.filter(r => isPositive(r))),
+      avgImpact: computeAverageImpact(records.filter((r) => isPositive(r))),
     });
   }
 
@@ -387,7 +431,9 @@ function groupBy(items, keyFn) {
   const groups = {};
   for (const item of items) {
     const key = keyFn(item) || 'unknown';
-    if (!groups[key]) {groups[key] = [];}
+    if (!groups[key]) {
+      groups[key] = [];
+    }
     groups[key].push(item);
   }
   return groups;
@@ -401,7 +447,9 @@ function computeConfidence(sampleSize, successRate) {
 }
 
 function computeAverageImpact(positiveRecords) {
-  if (!positiveRecords.length) {return null;}
+  if (!positiveRecords.length) {
+    return null;
+  }
 
   let totalPositionGain = 0;
   let totalClicksGain = 0;
@@ -410,14 +458,18 @@ function computeAverageImpact(positiveRecords) {
 
   for (const record of positiveRecords) {
     const impact = record.finalImpact;
-    if (!impact?.deltas) {continue;}
+    if (!impact?.deltas) {
+      continue;
+    }
     count++;
     totalPositionGain += impact.deltas.position || 0;
     totalClicksGain += impact.deltas.clicks || 0;
     totalCtrGain += impact.deltas.ctr || 0;
   }
 
-  if (count === 0) {return null;}
+  if (count === 0) {
+    return null;
+  }
 
   return {
     positionGain: totalPositionGain / count,
@@ -427,18 +479,21 @@ function computeAverageImpact(positiveRecords) {
 }
 
 function generateTopInsight(patterns, stats) {
-  if (!patterns.length) {return null;}
+  if (!patterns.length) {
+    return null;
+  }
 
-  const successRate = stats.withVerdict > 0
-    ? Math.round((stats.positiveCount / stats.withVerdict) * 100)
-    : 0;
+  const successRate =
+    stats.withVerdict > 0 ? Math.round((stats.positiveCount / stats.withVerdict) * 100) : 0;
 
   // Find the most impactful effective pattern
-  const effective = patterns.filter(p => p.successRate >= 60 && p.sampleSize >= 3);
+  const effective = patterns.filter((p) => p.successRate >= 60 && p.sampleSize >= 3);
   if (effective.length > 0) {
     const best = effective[0];
-    return `${best.description} have ${best.successRate}% success rate ` +
-      `(n=${best.sampleSize}). Overall, ${successRate}% of tracked content changes had positive SEO impact.`;
+    return (
+      `${best.description} have ${best.successRate}% success rate ` +
+      `(n=${best.sampleSize}). Overall, ${successRate}% of tracked content changes had positive SEO impact.`
+    );
   }
 
   return `${successRate}% of ${stats.withVerdict} tracked content changes showed positive SEO impact.`;
@@ -446,49 +501,72 @@ function generateTopInsight(patterns, stats) {
 
 function getItemsByType(shopifyData, entityType) {
   switch (entityType) {
-    case 'product': return shopifyData.products || [];
-    case 'collection': return shopifyData.collections || [];
-    case 'page': return shopifyData.pages || [];
-    case 'article': return shopifyData.blogPosts || [];
-    default: return [];
+    case 'product':
+      return shopifyData.products || [];
+    case 'collection':
+      return shopifyData.collections || [];
+    case 'page':
+      return shopifyData.pages || [];
+    case 'article':
+      return shopifyData.blogPosts || [];
+    default:
+      return [];
   }
 }
 
 function isPatternApplicable(pattern, item, entityType) {
-  if (pattern.entityType && pattern.entityType !== entityType) {return null;}
+  if (pattern.entityType && pattern.entityType !== entityType) {
+    return null;
+  }
 
   // For title patterns: check if title is weak (short/generic)
-  if (pattern.field === 'title' || pattern.type === 'modification-field' && pattern.field === 'title') {
+  if (
+    pattern.field === 'title' ||
+    (pattern.type === 'modification-field' && pattern.field === 'title')
+  ) {
     if (item.title && item.title.length < 30) {
-      return { reason: `Short title (${item.title.length} chars) — title optimization has ${pattern.successRate}% success rate` };
+      return {
+        reason: `Short title (${item.title.length} chars) — title optimization has ${pattern.successRate}% success rate`,
+      };
     }
   }
 
   // For content patterns: check if content is thin
   if (pattern.field === 'content') {
     if (item.wordCount != null && item.wordCount < 100) {
-      return { reason: `Thin content (${item.wordCount} words) — content improvements have ${pattern.successRate}% success rate` };
+      return {
+        reason: `Thin content (${item.wordCount} words) — content improvements have ${pattern.successRate}% success rate`,
+      };
     }
   }
 
   // For image patterns: check if missing alt text
   if (pattern.field === 'imageCount' || pattern.field === 'imagesWithoutAlt') {
     if (item.imagesWithoutAlt > 0) {
-      return { reason: `${item.imagesWithoutAlt} images without alt text — image fixes have ${pattern.successRate}% success rate` };
+      return {
+        reason: `${item.imagesWithoutAlt} images without alt text — image fixes have ${pattern.successRate}% success rate`,
+      };
     }
   }
 
   // Generic applicability for entity-type patterns
   if (pattern.type === 'entity-type' && pattern.entityType === entityType) {
-    return { reason: `${formatEntityType(entityType)} changes have ${pattern.successRate}% success rate` };
+    return {
+      reason: `${formatEntityType(entityType)} changes have ${pattern.successRate}% success rate`,
+    };
   }
 
   return null;
 }
 
 function normalizeUrl(url) {
-  if (!url || typeof url !== 'string') {return '';}
-  return url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '').toLowerCase();
+  if (!url || typeof url !== 'string') {
+    return '';
+  }
+  return url
+    .replace(/^https?:\/\/(www\.)?/, '')
+    .replace(/\/$/, '')
+    .toLowerCase();
 }
 
 function formatEntityType(type) {

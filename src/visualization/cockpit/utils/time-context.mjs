@@ -38,14 +38,18 @@ const MS_PER_DAY = TTL_MS.ONE_DAY;
  * @returns {TimeContext|null} null if insufficient data
  */
 export function buildTimeContext(kpiTrend, mode = '7d') {
-  if (!kpiTrend?.hasData || !kpiTrend.days?.length) {return null;}
+  if (!kpiTrend?.hasData || !kpiTrend.days?.length) {
+    return null;
+  }
 
   const periodDays = mode === '28d' ? 28 : 7;
   const minRequired = Math.ceil(periodDays * 0.6); // need 60% coverage
 
   const days = kpiTrend.days;
   const byDate = new Map();
-  for (const d of days) {byDate.set(d.date, d);}
+  for (const d of days) {
+    byDate.set(d.date, d);
+  }
 
   // Anchor to most recent data date
   const latestDate = new Date(days[days.length - 1].date + 'T00:00:00Z');
@@ -56,11 +60,17 @@ export function buildTimeContext(kpiTrend, mode = '7d') {
   for (let i = 0; i < periodDays; i++) {
     const currentKey = _fmtDate(new Date(latestDate.getTime() - i * MS_PER_DAY));
     const comparisonKey = _fmtDate(new Date(latestDate.getTime() - (i + periodDays) * MS_PER_DAY));
-    if (byDate.has(currentKey)) {currentDays.push(byDate.get(currentKey));}
-    if (byDate.has(comparisonKey)) {comparisonDays.push(byDate.get(comparisonKey));}
+    if (byDate.has(currentKey)) {
+      currentDays.push(byDate.get(currentKey));
+    }
+    if (byDate.has(comparisonKey)) {
+      comparisonDays.push(byDate.get(comparisonKey));
+    }
   }
 
-  if (currentDays.length < minRequired) {return null;}
+  if (currentDays.length < minRequired) {
+    return null;
+  }
 
   // Sort by date ascending
   currentDays.sort((a, b) => a.date.localeCompare(b.date));
@@ -84,8 +94,8 @@ export function buildTimeContext(kpiTrend, mode = '7d') {
       comparisonDaysCount: comparisonDays.length,
       coverage: currentDays.length / periodDays,
       latestDataDate: currentEnd,
-      dataLagDays: Math.round((Date.now() - latestDate.getTime()) / MS_PER_DAY)
-    }
+      dataLagDays: Math.round((Date.now() - latestDate.getTime()) / MS_PER_DAY),
+    },
   };
 }
 
@@ -99,8 +109,14 @@ export function buildTimeContext(kpiTrend, mode = '7d') {
 export function computePeriodKPIs(ctx) {
   if (!ctx) {
     return {
-      clicks: 0, impressions: 0, ctr: 0, position: 0,
-      clicksDelta: null, impressionsDelta: null, ctrDelta: null, positionDelta: null
+      clicks: 0,
+      impressions: 0,
+      ctr: 0,
+      position: 0,
+      clicksDelta: null,
+      impressionsDelta: null,
+      ctrDelta: null,
+      positionDelta: null,
     };
   }
 
@@ -108,7 +124,7 @@ export function computePeriodKPIs(ctx) {
 
   const sum = (arr, key) => arr.reduce((s, d) => s + (d[key] || 0), 0);
   const avg = (arr, key) => {
-    const vals = arr.filter(d => d[key] != null);
+    const vals = arr.filter((d) => d[key] != null);
     return vals.length > 0 ? vals.reduce((s, d) => s + d[key], 0) / vals.length : 0;
   };
 
@@ -123,7 +139,9 @@ export function computePeriodKPIs(ctx) {
   const prevPosition = avg(comparisonDays, 'position');
 
   const pctChange = (current, previous) => {
-    if (previous === 0) {return current > 0 ? 100 : null;}
+    if (previous === 0) {
+      return current > 0 ? 100 : null;
+    }
     return ((current - previous) / previous) * 100;
   };
 
@@ -142,12 +160,11 @@ export function computePeriodKPIs(ctx) {
       clicks: prevClicks,
       impressions: prevImpressions,
       ctr: prevCTR,
-      position: prevPosition
+      position: prevPosition,
     },
     // Potential (approximate from impressions and CTR gap to 5% benchmark)
-    potential: curCTR < 5 && curImpressions > 0
-      ? Math.round(curImpressions * (0.05 - curCTR / 100))
-      : 0
+    potential:
+      curCTR < 5 && curImpressions > 0 ? Math.round(curImpressions * (0.05 - curCTR / 100)) : 0,
   };
 }
 
@@ -155,7 +172,20 @@ export function computePeriodKPIs(ctx) {
 function _formatLabel(curStart, curEnd, compStart, compEnd) {
   const fmt = (dateStr) => {
     const d = new Date(dateStr + 'T00:00:00Z');
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
     return `${months[d.getUTCMonth()]} ${d.getUTCDate()}`;
   };
 
@@ -170,13 +200,15 @@ function _formatLabel(curStart, curEnd, compStart, compEnd) {
   const compStartMonth = compStart.substring(5, 7);
   const compEndMonth = compEnd.substring(5, 7);
 
-  const curLabel = curStartMonth === curEndMonth
-    ? `${curStartFmt}–${new Date(curEnd + 'T00:00:00Z').getUTCDate()}`
-    : `${curStartFmt} – ${curEndFmt}`;
+  const curLabel =
+    curStartMonth === curEndMonth
+      ? `${curStartFmt}–${new Date(curEnd + 'T00:00:00Z').getUTCDate()}`
+      : `${curStartFmt} – ${curEndFmt}`;
 
-  const compLabel = compStartMonth === compEndMonth
-    ? `${compStartFmt}–${new Date(compEnd + 'T00:00:00Z').getUTCDate()}`
-    : `${compStartFmt} – ${compEndFmt}`;
+  const compLabel =
+    compStartMonth === compEndMonth
+      ? `${compStartFmt}–${new Date(compEnd + 'T00:00:00Z').getUTCDate()}`
+      : `${compStartFmt} – ${compEndFmt}`;
 
   return `${curLabel} vs ${compLabel}`;
 }

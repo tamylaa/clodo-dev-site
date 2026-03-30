@@ -32,7 +32,9 @@ const MIN_CANNIBAL_IMPRESSIONS = 50;
  * @returns {import('./insights-engine.mjs').InsightResult[]}
  */
 export function detectCrossSignals(allInsights, consolidatedData) {
-  if (!Array.isArray(allInsights) || allInsights.length === 0) { return []; }
+  if (!Array.isArray(allInsights) || allInsights.length === 0) {
+    return [];
+  }
 
   /** @type {import('./insights-engine.mjs').InsightResult[]} */
   const crossInsights = [];
@@ -48,15 +50,21 @@ export function detectCrossSignals(allInsights, consolidatedData) {
     if (insight.type === 'cannibalization') {
       // Map each page in the cannibalization insight (winner + losers)
       const pages = [];
-      if (insight.data?.winner?.page) { pages.push(insight.data.winner.page); }
+      if (insight.data?.winner?.page) {
+        pages.push(insight.data.winner.page);
+      }
       if (insight.data?.losers) {
         for (const l of insight.data.losers) {
-          if (l.page) { pages.push(l.page); }
+          if (l.page) {
+            pages.push(l.page);
+          }
         }
       }
       for (const page of pages) {
         const key = _normUrl(page);
-        if (!cannibalByPage.has(key)) { cannibalByPage.set(key, []); }
+        if (!cannibalByPage.has(key)) {
+          cannibalByPage.set(key, []);
+        }
         cannibalByPage.get(key).push(insight);
       }
     }
@@ -67,21 +75,27 @@ export function detectCrossSignals(allInsights, consolidatedData) {
 
   for (const [pageKey, decayInsight] of decayByPage) {
     const cannibalInsights = cannibalByPage.get(pageKey);
-    if (!cannibalInsights?.length) { continue; }
+    if (!cannibalInsights?.length) {
+      continue;
+    }
 
     const monthlyLoss = decayInsight.data?.estimatedMonthlyLoss || 0;
-    if (monthlyLoss < MIN_MONTHLY_LOSS) { continue; }
+    if (monthlyLoss < MIN_MONTHLY_LOSS) {
+      continue;
+    }
 
     // Find the strongest cannibalization signal for this page
     const strongest = cannibalInsights.reduce((best, ci) =>
       (ci.data?.totalImpressions || 0) > (best.data?.totalImpressions || 0) ? ci : best
     );
 
-    if ((strongest.data?.totalImpressions || 0) < MIN_CANNIBAL_IMPRESSIONS) { continue; }
+    if ((strongest.data?.totalImpressions || 0) < MIN_CANNIBAL_IMPRESSIONS) {
+      continue;
+    }
 
     // Determine if this page is the winner or loser in the cannibalization
-    const isWinner = strongest.data?.winner?.page &&
-      _normUrl(strongest.data.winner.page) === pageKey;
+    const isWinner =
+      strongest.data?.winner?.page && _normUrl(strongest.data.winner.page) === pageKey;
 
     matchedPages.push({
       page: decayInsight.data.page,
@@ -97,16 +111,19 @@ export function detectCrossSignals(allInsights, consolidatedData) {
     });
   }
 
-  if (matchedPages.length === 0) { return crossInsights.length ? crossInsights : _detectAdditionalCrossSignals(allInsights, crossInsights); }
+  if (matchedPages.length === 0) {
+    return crossInsights.length
+      ? crossInsights
+      : _detectAdditionalCrossSignals(allInsights, crossInsights);
+  }
 
   // Sort by monthly loss — biggest impact first
   matchedPages.sort((a, b) => b.monthlyLoss - a.monthlyLoss);
 
   // Generate per-page cross-signal insights (top 5)
   for (const match of matchedPages.slice(0, 5)) {
-    const severity = match.monthlyLoss >= 100 ? 'critical'
-      : match.monthlyLoss >= 30 ? 'high'
-        : 'medium';
+    const severity =
+      match.monthlyLoss >= 100 ? 'critical' : match.monthlyLoss >= 30 ? 'high' : 'medium';
 
     const competitorContext = match.isWinner
       ? `Another page (${_shortPath(match.competingPage)}) is diluting your ranking authority.`
@@ -141,13 +158,13 @@ export function detectCrossSignals(allInsights, consolidatedData) {
     const totalLoss = matchedPages.reduce((s, m) => s + m.monthlyLoss, 0);
     crossInsights.unshift({
       type: 'cross-signal',
-      severity: matchedPages.some(m => m.monthlyLoss >= 100) ? 'critical' : 'high',
+      severity: matchedPages.some((m) => m.monthlyLoss >= 100) ? 'critical' : 'high',
       title: `${matchedPages.length} pages affected by decay + cannibalization`,
       description: `${matchedPages.length} pages are both losing traffic AND competing internally for the same keywords, with a combined estimated loss of ~${totalLoss} clicks/month. Internal competition is likely accelerating the decline.`,
       data: {
         pagesAffected: matchedPages.length,
         totalMonthlyLoss: totalLoss,
-        topPages: matchedPages.slice(0, 3).map(m => ({
+        topPages: matchedPages.slice(0, 3).map((m) => ({
           page: m.page,
           query: m.query,
           loss: m.monthlyLoss,
@@ -193,33 +210,50 @@ function _detectAdditionalCrossSignals(allInsights, crossInsights) {
   for (const [pageKey, qwInsight] of quickWinsByPage) {
     const query = (qwInsight.data?.query || '').toLowerCase();
     const cannibal = cannibalByQuery.get(query);
-    if (!cannibal) { continue; }
+    if (!cannibal) {
+      continue;
+    }
     crossInsights.push({
       type: 'cross-signal',
       severity: 'high',
       title: `"${_truncate(query, 35)}" — quick win blocked by cannibalization`,
       description: `This keyword is at striking distance (position ${qwInsight.data?.position?.toFixed(1)}) but ${cannibal.data?.pageCount || 2} pages compete for it. Fix the cannibalization first to unlock the ranking jump.`,
-      data: { signal: 'quickwin-cannibalization', query, page: qwInsight.data.page, cannibalPageCount: cannibal.data?.pageCount },
+      data: {
+        signal: 'quickwin-cannibalization',
+        query,
+        page: qwInsight.data.page,
+        cannibalPageCount: cannibal.data?.pageCount,
+      },
       suggestedAction: `Consolidate competing pages for "${_truncate(query, 35)}" to concentrate ranking signals, then the quick win should activate naturally.`,
       projectedImpact: qwInsight.projectedImpact || 0,
     });
-    if (crossInsights.length >= 10) { break; }
+    if (crossInsights.length >= 10) {
+      break;
+    }
   }
 
   // Thin content + decay: thin pages decaying faster — content depth is the root cause
   for (const [pageKey, thinInsight] of thinByPage) {
     const decayInsight = decayByPage2.get(pageKey);
-    if (!decayInsight) { continue; }
+    if (!decayInsight) {
+      continue;
+    }
     crossInsights.push({
       type: 'cross-signal',
       severity: 'high',
       title: `${_shortPath(pageKey)} — thin content accelerating decay`,
       description: `This page has thin content and is losing traffic. The lack of depth makes it vulnerable to competitors with richer content.`,
-      data: { signal: 'thin-decay', page: pageKey, monthlyLoss: decayInsight.data?.estimatedMonthlyLoss || 0 },
+      data: {
+        signal: 'thin-decay',
+        page: pageKey,
+        monthlyLoss: decayInsight.data?.estimatedMonthlyLoss || 0,
+      },
       suggestedAction: `Expand the content depth on this page — add sections, examples, and data to at least 800 words. This addresses both the thin content flag and the traffic decline.`,
       projectedImpact: decayInsight.data?.estimatedMonthlyLoss || 0,
     });
-    if (crossInsights.length >= 12) { break; }
+    if (crossInsights.length >= 12) {
+      break;
+    }
   }
 
   return crossInsights;
@@ -241,11 +275,13 @@ function _shortPath(url) {
   try {
     return new URL(url).pathname;
   } catch {
-    return url?.length > 60 ? url.slice(0, 57) + '…' : (url || '');
+    return url?.length > 60 ? url.slice(0, 57) + '…' : url || '';
   }
 }
 
 function _truncate(str, max) {
-  if (!str) { return ''; }
+  if (!str) {
+    return '';
+  }
   return str.length > max ? str.slice(0, max - 1) + '…' : str;
 }

@@ -1,6 +1,6 @@
 /**
  * AI Recommendation Engine v2
- * 
+ *
  * Generates structured, evidence-backed recommendations using the Phase 2
  * analysis intelligence (keyword clusters, opportunity scores, trend data).
  * Uses the unified AIProvider for all LLM calls (retry, fallback, cost tracking).
@@ -32,7 +32,11 @@ const PRIORITY_ORDER = Object.freeze({ critical: 3, high: 2, medium: 1, low: 0 }
  * Used to surface risk-area headings in the insights summary.
  */
 const RISKY_CATEGORIES = Object.freeze([
-  'technical_seo', 'cannibalization', 'schema_markup', 'content_depth', 'image_seo',
+  'technical_seo',
+  'cannibalization',
+  'schema_markup',
+  'content_depth',
+  'image_seo',
 ]);
 
 // ── Public API ──────────────────────────────────────────────────────────
@@ -40,7 +44,7 @@ const RISKY_CATEGORIES = Object.freeze([
 /**
  * Generate recommendations from enriched data via the configured AI provider.
  * Returns structured JSON recommendations, never raw text.
- * 
+ *
  * @param {Object} enrichedData - Consolidated data + analysis intelligence
  * @param {Object} env - Worker environment bindings
  * @returns {Object} { recommendations, metadata, raw }
@@ -67,13 +71,16 @@ export async function generateRecommendations(enrichedData, env) {
 
     // Use unified AIProvider (retry + fallback built-in)
     const ai = new AIProvider(env);
-    const result = await ai.complete({
-      systemPrompt,
-      userPrompt,
-      jsonMode: provider !== 'anthropic',  // Anthropic doesn't support json mode flag
-    }, {
-      label: 'recommendations',
-    });
+    const result = await ai.complete(
+      {
+        systemPrompt,
+        userPrompt,
+        jsonMode: provider !== 'anthropic', // Anthropic doesn't support json mode flag
+      },
+      {
+        label: 'recommendations',
+      }
+    );
 
     // Parse and validate structured output
     const parsed = parseStructuredResponse(result.content);
@@ -91,15 +98,18 @@ export async function generateRecommendations(enrichedData, env) {
           industry: enrichedData.metadata?.industry,
           currentMetrics: {
             totalClicks: enrichedData.totalClicks,
-            totalImpressions: enrichedData.totalImpressions
-          }
+            totalImpressions: enrichedData.totalImpressions,
+          },
         });
 
         if (Array.isArray(refined) && refined.length > 0) {
           finalRecommendations = refined;
           console.log(`[AI] ✓ Recommendations refined by AI Engine (${refined.length} items)`);
         } else if (refined) {
-          console.warn('[AI] AI Engine returned non-array refined result, ignoring:', typeof refined);
+          console.warn(
+            '[AI] AI Engine returned non-array refined result, ignoring:',
+            typeof refined
+          );
         }
       } catch (aiError) {
         console.warn('[AI] Recommendation refinement failed, using original:', aiError.message);
@@ -124,9 +134,8 @@ export async function generateRecommendations(enrichedData, env) {
         analysisTimeMs: result.analysisTimeMs || 0,
         parseSuccess: parsed.parseSuccess,
         attempts: result.attempts,
-      }
+      },
     };
-
   } catch (error) {
     console.error(`[AI] Recommendation generation failed:`, error);
     throw error;
@@ -149,7 +158,9 @@ export function createTrackedRecommendations(baseResult, consolidatedData) {
     status: rec.status || REC_DEFAULTS.STATUS,
     priority: rec.priority || REC_DEFAULTS.PRIORITY,
     category: rec.category || REC_DEFAULTS.CATEGORY,
-    estimatedImpact: rec.projectedImpact?.metric ? 'quantified' : (rec.estimatedImpact || REC_DEFAULTS.IMPACT),
+    estimatedImpact: rec.projectedImpact?.metric
+      ? 'quantified'
+      : rec.estimatedImpact || REC_DEFAULTS.IMPACT,
     tracking: {
       sentAt: null,
       viewedAt: null,
@@ -161,9 +172,9 @@ export function createTrackedRecommendations(baseResult, consolidatedData) {
         impressions: consolidatedData.summary?.totalImpressions || 0,
         clicks: consolidatedData.summary?.totalClicks || 0,
         ctr: consolidatedData.summary?.avgCTR || 0,
-        position: consolidatedData.summary?.avgPosition || 0
-      }
-    }
+        position: consolidatedData.summary?.avgPosition || 0,
+      },
+    },
   }));
 }
 
@@ -190,7 +201,7 @@ function parseStructuredResponse(text) {
     return {
       recommendations: validateRecommendations(parsed.recommendations || []),
       summary: parsed.summary || null,
-      parseSuccess: true
+      parseSuccess: true,
     };
   } catch (firstError) {
     // Fallback: extract JSON object from response
@@ -201,7 +212,7 @@ function parseStructuredResponse(text) {
         return {
           recommendations: validateRecommendations(parsed.recommendations || []),
           summary: parsed.summary || null,
-          parseSuccess: true
+          parseSuccess: true,
         };
       }
     } catch (secondError) {
@@ -213,7 +224,7 @@ function parseStructuredResponse(text) {
           return {
             recommendations: validateRecommendations(parsed),
             summary: null,
-            parseSuccess: true
+            parseSuccess: true,
           };
         }
       } catch (thirdError) {
@@ -231,7 +242,9 @@ function parseStructuredResponse(text) {
  * Ensures required fields exist with sensible defaults.
  */
 function validateRecommendations(recs) {
-  if (!Array.isArray(recs)) { return []; }
+  if (!Array.isArray(recs)) {
+    return [];
+  }
 
   return recs.map((rec, i) => ({
     id: rec.id || `rec-${i + 1}`,
@@ -249,7 +262,7 @@ function validateRecommendations(recs) {
     timeToImplement: rec.timeToImplement || REC_DEFAULTS.TIME_TO_IMPLEMENT,
     // Preserve any extra fields from the LLM
     ...(rec.examples ? { examples: rec.examples } : {}),
-    ...(rec.recommendations ? { subRecommendations: rec.recommendations } : {})
+    ...(rec.recommendations ? { subRecommendations: rec.recommendations } : {}),
   }));
 }
 
@@ -258,8 +271,12 @@ function validatePriority(p) {
 }
 
 function ensureArray(val) {
-  if (Array.isArray(val)) { return val; }
-  if (val) { return [val]; }
+  if (Array.isArray(val)) {
+    return val;
+  }
+  if (val) {
+    return [val];
+  }
   return [];
 }
 
@@ -270,8 +287,8 @@ function deriveInsights(recommendations) {
     return { topOpportunities: [], riskAreas: [], criticalCount: 0, categories: {} };
   }
 
-  const critical = recommendations.filter(r => r.priority === 'critical');
-  const high = recommendations.filter(r => r.priority === 'high');
+  const critical = recommendations.filter((r) => r.priority === 'critical');
+  const high = recommendations.filter((r) => r.priority === 'high');
 
   // Category distribution
   const categories = {};
@@ -281,13 +298,13 @@ function deriveInsights(recommendations) {
   }
 
   return {
-    topOpportunities: [...critical, ...high].slice(0, 3).map(r => r.title),
+    topOpportunities: [...critical, ...high].slice(0, 3).map((r) => r.title),
     riskAreas: recommendations
-      .filter(r => RISKY_CATEGORIES.includes(r.category))
+      .filter((r) => RISKY_CATEGORIES.includes(r.category))
       .slice(0, 5)
-      .map(r => r.title),
+      .map((r) => r.title),
     criticalCount: critical.length,
-    categories
+    categories,
   };
 }
 
@@ -346,7 +363,9 @@ function detectIrrelevantCategories(data) {
  * @returns {Array} recommendations with enriched evidence
  */
 export function enrichWithEvidence(recommendations, data) {
-  if (!Array.isArray(recommendations) || !data) { return recommendations; }
+  if (!Array.isArray(recommendations) || !data) {
+    return recommendations;
+  }
 
   const queries = data.consolidatedData?.gsc?.queries || data.queries || [];
   const queryMap = new Map(queries.map((q) => [q.query, q]));

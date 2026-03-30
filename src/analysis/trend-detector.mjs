@@ -16,21 +16,15 @@ export function detectTrends(consolidated) {
       pageTrends: [],
       alerts: [],
       seasonality: null,
-      stats: { analyzedKeywords: 0, analyzedPages: 0, alertCount: 0 }
+      stats: { analyzedKeywords: 0, analyzedPages: 0, alertCount: 0 },
     };
   }
 
   // ── Keyword trends ────────────────────────────────────────────────────
-  const keywordTrends = analyzeKeywordTrends(
-    gsc.queryDateSeries || [],
-    gsc.queries || []
-  );
+  const keywordTrends = analyzeKeywordTrends(gsc.queryDateSeries || [], gsc.queries || []);
 
   // ── Page trends ───────────────────────────────────────────────────────
-  const pageTrends = analyzePageTrends(
-    gsc.pageDateSeries || [],
-    gsc.pages || []
-  );
+  const pageTrends = analyzePageTrends(gsc.pageDateSeries || [], gsc.pages || []);
 
   // ── Alerts ────────────────────────────────────────────────────────────
   const alerts = generateAlerts(keywordTrends, pageTrends);
@@ -46,8 +40,8 @@ export function detectTrends(consolidated) {
     stats: {
       analyzedKeywords: keywordTrends.length,
       analyzedPages: pageTrends.length,
-      alertCount: alerts.length
-    }
+      alertCount: alerts.length,
+    },
   };
 }
 
@@ -67,11 +61,13 @@ function analyzeKeywordTrends(queryDateSeries, queries) {
 
   for (const [query, dataPoints] of Object.entries(byQuery)) {
     const sorted = dataPoints.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-    if (sorted.length < 3) {continue;} // Need at least 3 data points
+    if (sorted.length < 3) {
+      continue;
+    } // Need at least 3 data points
 
-    const positionSeries = sorted.map(d => ({ date: d.date, value: d.position }));
-    const clickSeries = sorted.map(d => ({ date: d.date, value: d.clicks }));
-    const impressionSeries = sorted.map(d => ({ date: d.date, value: d.impressions }));
+    const positionSeries = sorted.map((d) => ({ date: d.date, value: d.position }));
+    const clickSeries = sorted.map((d) => ({ date: d.date, value: d.clicks }));
+    const impressionSeries = sorted.map((d) => ({ date: d.date, value: d.impressions }));
 
     const positionTrend = computeTrendMetrics(positionSeries);
     const clickTrend = computeTrendMetrics(clickSeries);
@@ -93,15 +89,15 @@ function analyzeKeywordTrends(queryDateSeries, queries) {
         slope7d: positionTrend.slope7d,
         slope14d: positionTrend.slope14d,
         slope28d: positionTrend.slope28d,
-        volatility: positionTrend.volatility
+        volatility: positionTrend.volatility,
       },
       clicks: {
         direction: clickDirection,
         slope7d: clickTrend.slope7d,
         slope14d: clickTrend.slope14d,
         recent7dAvg: clickTrend.recent7dAvg,
-        previous7dAvg: clickTrend.previous7dAvg
-      }
+        previous7dAvg: clickTrend.previous7dAvg,
+      },
     });
   }
 
@@ -122,11 +118,13 @@ function analyzePageTrends(pageDateSeries, pages) {
 
   for (const [page, dataPoints] of Object.entries(byPage)) {
     const sorted = dataPoints.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-    if (sorted.length < 3) {continue;}
+    if (sorted.length < 3) {
+      continue;
+    }
 
-    const clickSeries = sorted.map(d => ({ date: d.date, value: d.clicks }));
-    const impressionSeries = sorted.map(d => ({ date: d.date, value: d.impressions }));
-    const positionSeries = sorted.map(d => ({ date: d.date, value: d.position }));
+    const clickSeries = sorted.map((d) => ({ date: d.date, value: d.clicks }));
+    const impressionSeries = sorted.map((d) => ({ date: d.date, value: d.impressions }));
+    const positionSeries = sorted.map((d) => ({ date: d.date, value: d.position }));
 
     const clickTrend = computeTrendMetrics(clickSeries);
     const impressionTrend = computeTrendMetrics(impressionSeries);
@@ -144,17 +142,17 @@ function analyzePageTrends(pageDateSeries, pages) {
         direction: classifyTrafficTrend(clickTrend),
         slope7d: clickTrend.slope7d,
         recent7dAvg: clickTrend.recent7dAvg,
-        previous7dAvg: clickTrend.previous7dAvg
+        previous7dAvg: clickTrend.previous7dAvg,
       },
       impressions: {
         direction: classifyTrafficTrend(impressionTrend),
-        slope7d: impressionTrend.slope7d
+        slope7d: impressionTrend.slope7d,
       },
       position: {
         direction: classifyPositionTrend(positionTrend),
         slope7d: positionTrend.slope7d,
-        volatility: positionTrend.volatility
-      }
+        volatility: positionTrend.volatility,
+      },
     });
   }
 
@@ -169,7 +167,8 @@ function generateAlerts(keywordTrends, pageTrends) {
   for (const kw of keywordTrends) {
     // "About to break through": position 11-15, trending up (negative slope = improving)
     if (
-      kw.currentPosition >= 11 && kw.currentPosition <= 15 &&
+      kw.currentPosition >= 11 &&
+      kw.currentPosition <= 15 &&
       (kw.position.direction === 'improving' || kw.position.direction === 'slightly_improving') &&
       kw.totalImpressions > 50
     ) {
@@ -181,7 +180,7 @@ function generateAlerts(keywordTrends, pageTrends) {
         positionSlope: kw.position.slope7d,
         impressions: kw.totalImpressions,
         message: `"${kw.query}" at position ${kw.currentPosition} is trending toward page 1`,
-        action: 'Boost with internal links and content expansion to push to page 1'
+        action: 'Boost with internal links and content expansion to push to page 1',
       });
     }
 
@@ -199,15 +198,12 @@ function generateAlerts(keywordTrends, pageTrends) {
         positionSlope: kw.position.slope7d,
         impressions: kw.totalImpressions,
         message: `"${kw.query}" is losing position (currently ${kw.currentPosition})`,
-        action: 'Review content freshness, competitor changes, and add supporting content'
+        action: 'Review content freshness, competitor changes, and add supporting content',
       });
     }
 
     // "Volatile": high volatility keywords (unstable rankings)
-    if (
-      kw.position.volatility > 3 &&
-      kw.totalImpressions > 100
-    ) {
+    if (kw.position.volatility > 3 && kw.totalImpressions > 100) {
       alerts.push({
         type: 'volatile_keyword',
         severity: 'info',
@@ -216,7 +212,7 @@ function generateAlerts(keywordTrends, pageTrends) {
         volatility: kw.position.volatility,
         impressions: kw.totalImpressions,
         message: `"${kw.query}" has volatile rankings (±${kw.position.volatility.toFixed(1)} positions)`,
-        action: 'Consolidate competing pages and strengthen topical authority'
+        action: 'Consolidate competing pages and strengthen topical authority',
       });
     }
 
@@ -234,7 +230,7 @@ function generateAlerts(keywordTrends, pageTrends) {
         previousAvg: kw.clicks.previous7dAvg,
         dropPercent: Math.round((1 - kw.clicks.recent7dAvg / kw.clicks.previous7dAvg) * 100),
         message: `"${kw.query}" clicks dropped ${Math.round((1 - kw.clicks.recent7dAvg / kw.clicks.previous7dAvg) * 100)}% week-over-week`,
-        action: 'Investigate SERP changes, check for manual actions or algorithm updates'
+        action: 'Investigate SERP changes, check for manual actions or algorithm updates',
       });
     }
   }
@@ -254,22 +250,23 @@ function generateAlerts(keywordTrends, pageTrends) {
         recentAvg: pg.clicks.recent7dAvg,
         previousAvg: pg.clicks.previous7dAvg,
         message: `${pg.page} traffic surged ${Math.round((pg.clicks.recent7dAvg / pg.clicks.previous7dAvg - 1) * 100)}%`,
-        action: 'Capitalize on momentum — add CTAs, internal links from this page, and expand content'
+        action:
+          'Capitalize on momentum — add CTAs, internal links from this page, and expand content',
       });
     }
   }
 
   // Sort: critical first, then warnings, then opportunities
   const severityOrder = { critical: 0, warning: 1, opportunity: 2, info: 3 };
-  return alerts.sort((a, b) =>
-    (severityOrder[a.severity] || 4) - (severityOrder[b.severity] || 4)
-  );
+  return alerts.sort((a, b) => (severityOrder[a.severity] || 4) - (severityOrder[b.severity] || 4));
 }
 
 // ─── Seasonality Analysis ───────────────────────────────────────────────────
 
 function analyzeSeasonality(dailyTrends) {
-  if (!dailyTrends || dailyTrends.length < 14) {return null;}
+  if (!dailyTrends || dailyTrends.length < 14) {
+    return null;
+  }
 
   const sorted = [...dailyTrends].sort((a, b) => a.date.localeCompare(b.date));
 
@@ -296,8 +293,14 @@ function analyzeSeasonality(dailyTrends) {
     if (values.length > 0) {
       const avg = values.reduce((s, v) => s + v, 0) / values.length;
       dayAverages[dayNames[dow]] = Math.round(avg);
-      if (avg > maxAvg) { maxAvg = avg; maxDay = dayNames[dow]; }
-      if (avg < minAvg) { minAvg = avg; minDay = dayNames[dow]; }
+      if (avg > maxAvg) {
+        maxAvg = avg;
+        maxDay = dayNames[dow];
+      }
+      if (avg < minAvg) {
+        minAvg = avg;
+        minDay = dayNames[dow];
+      }
     }
   }
 
@@ -305,7 +308,7 @@ function analyzeSeasonality(dailyTrends) {
     dayOfWeekPattern: dayAverages,
     peakDay: maxDay,
     lowDay: minDay,
-    peakToLowRatio: minAvg > 0 ? parseFloat((maxAvg / minAvg).toFixed(2)) : null
+    peakToLowRatio: minAvg > 0 ? parseFloat((maxAvg / minAvg).toFixed(2)) : null,
   };
 }
 
@@ -313,18 +316,27 @@ function analyzeSeasonality(dailyTrends) {
 
 function computeTrendMetrics(series) {
   if (series.length < 3) {
-    return { slope7d: null, slope14d: null, slope28d: null, volatility: 0, recent7dAvg: 0, previous7dAvg: 0 };
+    return {
+      slope7d: null,
+      slope14d: null,
+      slope28d: null,
+      volatility: 0,
+      recent7dAvg: 0,
+      previous7dAvg: 0,
+    };
   }
 
-  const values = series.map(s => s.value);
+  const values = series.map((s) => s.value);
   const n = values.length;
 
   // Recent vs previous averages (7-day windows)
   const recent7 = values.slice(-Math.min(7, n));
-  const previous7 = n >= 14 ? values.slice(-14, -7) : values.slice(0, Math.min(7, Math.floor(n / 2)));
+  const previous7 =
+    n >= 14 ? values.slice(-14, -7) : values.slice(0, Math.min(7, Math.floor(n / 2)));
 
   const recent7dAvg = recent7.reduce((s, v) => s + v, 0) / recent7.length;
-  const previous7dAvg = previous7.length > 0 ? previous7.reduce((s, v) => s + v, 0) / previous7.length : 0;
+  const previous7dAvg =
+    previous7.length > 0 ? previous7.reduce((s, v) => s + v, 0) / previous7.length : 0;
 
   // Linear regression slope for different windows
   const slope7d = linearSlope(values.slice(-Math.min(7, n)));
@@ -342,16 +354,21 @@ function computeTrendMetrics(series) {
     slope28d: slope28d !== null ? parseFloat(slope28d.toFixed(3)) : null,
     volatility,
     recent7dAvg: parseFloat(recent7dAvg.toFixed(2)),
-    previous7dAvg: parseFloat(previous7dAvg.toFixed(2))
+    previous7dAvg: parseFloat(previous7dAvg.toFixed(2)),
   };
 }
 
 function linearSlope(values) {
   const n = values.length;
-  if (n < 2) {return null;}
+  if (n < 2) {
+    return null;
+  }
 
   // Simple linear regression: y = mx + b
-  let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
+  let sumX = 0,
+    sumY = 0,
+    sumXY = 0,
+    sumXX = 0;
   for (let i = 0; i < n; i++) {
     sumX += i;
     sumY += values[i];
@@ -360,7 +377,9 @@ function linearSlope(values) {
   }
 
   const denominator = n * sumXX - sumX * sumX;
-  if (denominator === 0) {return 0;}
+  if (denominator === 0) {
+    return 0;
+  }
 
   return (n * sumXY - sumX * sumY) / denominator;
 }
@@ -369,23 +388,43 @@ function linearSlope(values) {
 
 function classifyPositionTrend(metrics) {
   const slope = metrics.slope7d;
-  if (slope === null) {return 'unknown';}
+  if (slope === null) {
+    return 'unknown';
+  }
   // Negative slope = position improving (moving toward 1)
-  if (slope < -0.3) {return 'improving';}
-  if (slope < -0.1) {return 'slightly_improving';}
-  if (slope > 0.3) {return 'declining';}
-  if (slope > 0.1) {return 'slightly_declining';}
+  if (slope < -0.3) {
+    return 'improving';
+  }
+  if (slope < -0.1) {
+    return 'slightly_improving';
+  }
+  if (slope > 0.3) {
+    return 'declining';
+  }
+  if (slope > 0.1) {
+    return 'slightly_declining';
+  }
   return 'stable';
 }
 
 function classifyTrafficTrend(metrics) {
   const slope = metrics.slope7d;
-  if (slope === null) {return 'unknown';}
+  if (slope === null) {
+    return 'unknown';
+  }
   // Positive slope = traffic growing
-  if (slope > 0.5) {return 'growing';}
-  if (slope > 0.1) {return 'slightly_growing';}
-  if (slope < -0.5) {return 'declining';}
-  if (slope < -0.1) {return 'slightly_declining';}
+  if (slope > 0.5) {
+    return 'growing';
+  }
+  if (slope > 0.1) {
+    return 'slightly_growing';
+  }
+  if (slope < -0.5) {
+    return 'declining';
+  }
+  if (slope < -0.1) {
+    return 'slightly_declining';
+  }
   return 'stable';
 }
 
@@ -395,7 +434,9 @@ function groupByField(array, field) {
   const groups = {};
   for (const item of array) {
     const key = item[field];
-    if (!groups[key]) {groups[key] = [];}
+    if (!groups[key]) {
+      groups[key] = [];
+    }
     groups[key].push(item);
   }
   return groups;

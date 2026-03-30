@@ -46,7 +46,9 @@ export function streamHTML(generatorFn, { status = 200, headers = {} } = {}) {
     async pull(controller) {
       try {
         // Create the generator lazily on first pull
-        if (!this._gen) {this._gen = generatorFn();}
+        if (!this._gen) {
+          this._gen = generatorFn();
+        }
         const { value, done } = await this._gen.next();
         if (done) {
           controller.close();
@@ -111,5 +113,9 @@ export function sectionChunk(name, html) {
 // ── Utility ─────────────────────────────────────────────────────────────
 
 function escHTML(s) {
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }

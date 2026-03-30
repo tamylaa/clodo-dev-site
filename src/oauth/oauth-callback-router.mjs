@@ -1,20 +1,20 @@
 /**
  * OAuth Callback Router — Unified Multi-Tenant Callback Handling
- * 
+ *
  * Routes OAuth callbacks from Google to the correct context:
  *   - Shopify App (via `/shopify/api/oauth/callback`)
  *   - Cockpit Dashboard (via `/api/oauth/callback`)
  *   - Public Dashboard (via `/dashboard/oauth/callback`)
- * 
+ *
  * Flow:
  *   1. Initiate request → Generate state, store in KV, redirect to Google
  *   2. Google OAuth → User consents, redirected to callback URL with `code` + `state`
  *   3. Callback handler → Validate state, exchange code for tokens, store encrypted tokens
  *   4. Response → JSON success or HTML auto-close window
- * 
+ *
  * Usage as middleware in Workers:
  *   import { handleOAuthCallback, handleOAuthStatus, initiateOAuth } from './oauth-callback-router.mjs';
- *   
+ *
  *   // In route handler:
  *   if (pathname === '/api/oauth/google/callback') {
  *     return handleOAuthCallback(request, env, tenant);
@@ -31,7 +31,7 @@ import {
   createAuthorizationUrl,
   generateRandomState,
   exchangeCodeForTokens,
-  getOAuthErrorMessage
+  getOAuthErrorMessage,
 } from './google-oauth-handler.mjs';
 
 import { TokenManager } from './token-manager.mjs';
@@ -43,15 +43,15 @@ import { jsonResponse } from '../utils/api-envelope.mjs';
 
 /**
  * Initiate OAuth flow — Generate authorization URL and redirect.
- * 
+ *
  * Query Parameters:
  *   - provider: 'gsc' (default), 'drive', 'gmail'
  *   - returnUrl: Where to redirect after success (e.g., '/dashboard/settings')
- * 
+ *
  * @param {Request} request
  * @param {Object} env         - Worker environment
  * @param {Object} tenant      - TenantContext instance
- * 
+ *
  * @returns {Response}
  */
 export async function initiateOAuth(request, env, tenant) {
@@ -60,17 +60,15 @@ export async function initiateOAuth(request, env, tenant) {
     const provider = url.searchParams.get('provider') || 'gsc';
     const rawReturnUrl = url.searchParams.get('returnUrl') || '/settings';
     // Prevent open redirect — only allow relative paths
-    const returnUrl = (rawReturnUrl.startsWith('/') && !rawReturnUrl.startsWith('//')) ? rawReturnUrl : '/settings';
+    const returnUrl =
+      rawReturnUrl.startsWith('/') && !rawReturnUrl.startsWith('//') ? rawReturnUrl : '/settings';
 
     // Get OAuth config for this tenant
     const clientId = tenant.getCredential('GOOGLE_CLIENT_ID');
     const redirectUri = buildRedirectUri(env, tenant, provider);
 
     if (!clientId) {
-      return jsonResponse(
-        { error: 'OAuth not configured for this account' },
-        { status: 501 }
-      );
+      return jsonResponse({ error: 'OAuth not configured for this account' }, { status: 501 });
     }
 
     // Determine scope based on provider
@@ -84,19 +82,23 @@ export async function initiateOAuth(request, env, tenant) {
       clientId,
       redirectUri,
       scope,
-      state
+      state,
     });
 
     // Store state in KV for verification (10-minute TTL)
     const stateKey = `oauth-state:${provider}:${tenant.siteId}:${state}`;
     const kvSessions = env.KV_SESSIONS || env.KV_ANALYTICS;
-    await kvSessions.put(stateKey, JSON.stringify({
-      state,
-      provider,
-      siteId: tenant.siteId,
-      returnUrl,
-      createdAt: new Date().toISOString()
-    }), { expirationTtl: TTL.OAUTH_STATE });
+    await kvSessions.put(
+      stateKey,
+      JSON.stringify({
+        state,
+        provider,
+        siteId: tenant.siteId,
+        returnUrl,
+        createdAt: new Date().toISOString(),
+      }),
+      { expirationTtl: TTL.OAUTH_STATE }
+    );
 
     console.log(`[OAuth] ✓ Initiated flow for ${tenant.siteId}/${provider}`);
 
@@ -104,14 +106,11 @@ export async function initiateOAuth(request, env, tenant) {
     return jsonResponse({
       authUrl,
       state,
-      provider
+      provider,
     });
   } catch (error) {
     console.error('[OAuth] Initiation error:', error.message);
-    return jsonResponse(
-      { error: error.message },
-      { status: 400 }
-    );
+    return jsonResponse({ error: error.message }, { status: 400 });
   }
 }
 
@@ -120,16 +119,16 @@ export async function initiateOAuth(request, env, tenant) {
 /**
  * Handle OAuth callback from Google.
  * Exchanges authorization code for tokens and stores them encrypted.
- * 
+ *
  * Query Parameters:
  *   - code: Authorization code from Google
  *   - state: State parameter for CSRF validation
  *   - error: (if user denied access)
- * 
+ *
  * @param {Request} request
  * @param {Object} env         - Worker environment
  * @param {Object} tenant      - TenantContext instance
- * 
+ *
  * @returns {Response}
  */
 export async function handleOAuthCallback(request, env, tenant) {
@@ -143,7 +142,8 @@ export async function handleOAuthCallback(request, env, tenant) {
     // User denied access
     if (error) {
       console.warn(`[OAuth] User denied access: ${error} — ${errorDescription}`);
-      return htmlResponse(`
+      return htmlResponse(
+        `
         <html>
           <body style="font-family: sans-serif; padding: 20px;">
             <h2>❌ Authorization Canceled</h2>
@@ -152,14 +152,13 @@ export async function handleOAuthCallback(request, env, tenant) {
             <button onclick="window.close()">Close</button>
           </body>
         </html>
-      `, 400);
+      `,
+        400
+      );
     }
 
     if (!code || !stateParam) {
-      return htmlResponse(
-        '<h2>❌ Invalid callback parameters</h2>',
-        400
-      );
+      return htmlResponse('<h2>❌ Invalid callback parameters</h2>', 400);
     }
 
     // Validate state (CSRF protection)
@@ -167,25 +166,33 @@ export async function handleOAuthCallback(request, env, tenant) {
     const stateKeyPrefix = `oauth-state:`;
     const kvSessions = env.KV_SESSIONS || env.KV_ANALYTICS;
     const states = await kvSessions.list({ prefix: stateKeyPrefix });
-    
+
     let storedState = null;
     let provider = 'gsc';
-    
+
     for (const { name } of states.keys) {
       let data;
       try {
         // Use 'json' format to auto-parse; KV.get with 'json' returns parsed object
         // If stored value is not valid JSON, KV throws; we catch and delete
         const stored = await kvSessions.get(name, 'json');
-        if (!stored) {continue;}
-        
-        // Validate data is an object (not double-stringified or corrupted)
-        if (typeof stored !== 'object' || stored === null) {
-          console.warn(`[OAuth] Invalid state data type in ${name}: expected object, got ${typeof stored}`);
-          await kvSessions.delete(name).catch(e => console.error('[OAuth] Failed to delete corrupted state key:', e.message));
+        if (!stored) {
           continue;
         }
-        
+
+        // Validate data is an object (not double-stringified or corrupted)
+        if (typeof stored !== 'object' || stored === null) {
+          console.warn(
+            `[OAuth] Invalid state data type in ${name}: expected object, got ${typeof stored}`
+          );
+          await kvSessions
+            .delete(name)
+            .catch((e) =>
+              console.error('[OAuth] Failed to delete corrupted state key:', e.message)
+            );
+          continue;
+        }
+
         data = stored;
       } catch (parseErr) {
         // KV data corruption: JSON.parse failed or other error
@@ -199,7 +206,7 @@ export async function handleOAuthCallback(request, env, tenant) {
         }
         continue;
       }
-      
+
       if (data?.state === stateParam && data?.siteId === tenant.siteId) {
         storedState = data;
         provider = data.provider;
@@ -225,7 +232,7 @@ export async function handleOAuthCallback(request, env, tenant) {
       code,
       clientId,
       clientSecret,
-      redirectUri
+      redirectUri,
     });
 
     // Store encrypted tokens
@@ -235,7 +242,7 @@ export async function handleOAuthCallback(request, env, tenant) {
       accessToken: tokens.access_token,
       expiresIn: tokens.expires_in,
       scope: tokens.scope,
-      userId: extractEmailFromToken(tokens.id_token)  // if available
+      userId: extractEmailFromToken(tokens.id_token), // if available
     });
 
     console.log(`[OAuth] ✓ Tokens stored for ${tenant.siteId}/${provider}`);
@@ -248,7 +255,7 @@ export async function handleOAuthCallback(request, env, tenant) {
       return jsonResponse({
         success: true,
         provider,
-        returnUrl: storedState.returnUrl || '/'
+        returnUrl: storedState.returnUrl || '/',
       });
     } else {
       // HTML response with auto-close
@@ -320,7 +327,8 @@ export async function handleOAuthCallback(request, env, tenant) {
   } catch (error) {
     console.error('[OAuth] Callback error:', error.message);
 
-    return htmlResponse(`
+    return htmlResponse(
+      `
       <html>
         <body style="font-family: sans-serif; padding: 20px;">
           <h2>❌ Connection Failed</h2>
@@ -330,7 +338,9 @@ export async function handleOAuthCallback(request, env, tenant) {
           </p>
         </body>
       </html>
-    `, 400);
+    `,
+      400
+    );
   }
 }
 
@@ -338,10 +348,10 @@ export async function handleOAuthCallback(request, env, tenant) {
 
 /**
  * Get OAuth token status for current tenant.
- * 
+ *
  * Query Parameters:
  *   - provider: 'gsc' (default)
- * 
+ *
  * Returns: { connected: boolean, userId: string, expiresAt: number, ... }
  */
 export async function handleOAuthStatus(request, env, tenant) {
@@ -355,16 +365,13 @@ export async function handleOAuthStatus(request, env, tenant) {
     return jsonResponse(status);
   } catch (error) {
     console.error('[OAuth] Status error:', error.message);
-    return jsonResponse(
-      { error: error.message },
-      { status: 500 }
-    );
+    return jsonResponse({ error: error.message }, { status: 500 });
   }
 }
 
 /**
  * Disconnect OAuth account (revoke and delete tokens).
- * 
+ *
  * POST body:
  *   { provider: 'gsc' }
  */
@@ -379,14 +386,11 @@ export async function handleOAuthDisconnect(request, env, tenant) {
     return jsonResponse({
       disconnected: true,
       provider,
-      message: result.message
+      message: result.message,
     });
   } catch (error) {
     console.error('[OAuth] Disconnect error:', error.message);
-    return jsonResponse(
-      { error: error.message },
-      { status: 500 }
-    );
+    return jsonResponse({ error: error.message }, { status: 500 });
   }
 }
 
@@ -399,7 +403,7 @@ function getOAuthScope(provider) {
   const scopes = {
     gsc: 'https://www.googleapis.com/auth/webmasters.readonly',
     drive: 'https://www.googleapis.com/auth/drive.readonly',
-    gmail: 'https://www.googleapis.com/auth/gmail.readonly'
+    gmail: 'https://www.googleapis.com/auth/gmail.readonly',
   };
 
   return scopes[provider] || scopes.gsc;
@@ -407,15 +411,13 @@ function getOAuthScope(provider) {
 
 /**
  * Build the callback URI based on tenant context.
- * 
+ *
  * Format: https://{app-domain}/api/oauth/callback?provider={provider}
  */
 function buildRedirectUri(env, tenant, provider) {
   const appUrl = tenant.getAppUrl?.() || env.APP_URL || PLATFORM_DEFAULTS.appUrlFallback;
-  const path = tenant.deployMode === 'saas' 
-    ? `/api/oauth/callback`
-    : `/api/oauth/callback`;
-  
+  const path = tenant.deployMode === 'saas' ? `/api/oauth/callback` : `/api/oauth/callback`;
+
   return `${appUrl}${path}?provider=${provider}`;
 }
 
@@ -425,16 +427,20 @@ function buildRedirectUri(env, tenant, provider) {
  * We only care about payload (email claim).
  */
 function extractEmailFromToken(idToken) {
-  if (!idToken) {return null;}
+  if (!idToken) {
+    return null;
+  }
 
   try {
     const parts = idToken.split('.');
-    if (parts.length !== 3) {return null;}
+    if (parts.length !== 3) {
+      return null;
+    }
 
     // Decode payload (add padding if needed)
     let payload = parts[1];
-    payload += '='.repeat((4 - payload.length % 4) % 4);
-    
+    payload += '='.repeat((4 - (payload.length % 4)) % 4);
+
     const json = JSON.parse(atob(payload));
     return json.email || null;
   } catch (error) {
@@ -454,8 +460,8 @@ function htmlResponse(html, status = 200) {
     status,
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'no-cache, no-store, must-revalidate'
-    }
+      'Cache-Control': 'no-cache, no-store, must-revalidate',
+    },
   });
 }
 
@@ -463,5 +469,5 @@ export default {
   initiateOAuth,
   handleOAuthCallback,
   handleOAuthStatus,
-  handleOAuthDisconnect
+  handleOAuthDisconnect,
 };

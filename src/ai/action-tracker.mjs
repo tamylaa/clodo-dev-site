@@ -1,12 +1,12 @@
 /**
  * Action Tracking & Impact Measurement System
  * Tracks the complete recommendation -> action -> progress -> impact -> closure cycle
- * 
+ *
  * Lifecycle states:
  *   generated → viewed → acted → completed → [impact measured]
  *                 ↓                               ↓
  *             dismissed                    → feeds learning memory
- * 
+ *
  * The "acted" state supports progress notes — a lightweight timeline
  * of updates before the recommendation is finally marked "completed".
  */
@@ -26,7 +26,7 @@ export class ActionTracker {
     await this.updateRecommendationStatus(recommendationId, {
       status: 'viewed',
       viewedAt: new Date().toISOString(),
-      viewedBy: contactInfo
+      viewedBy: contactInfo,
     });
   }
 
@@ -41,7 +41,7 @@ export class ActionTracker {
       actionType: actionData && actionData.type,
       actionDescription: actionData && actionData.description,
       title: actionData?.title || undefined,
-      progressNotes: actionData?.progressNotes || []
+      progressNotes: actionData?.progressNotes || [],
     };
 
     await this.updateRecommendationStatus(recommendationId, update);
@@ -56,12 +56,14 @@ export class ActionTracker {
    */
   async addProgressNote(recommendationId, note) {
     const rec = await this.getRecommendation(recommendationId);
-    if (!rec) { return null; }
+    if (!rec) {
+      return null;
+    }
 
     const progressNote = {
       id: `note-${Date.now()}`,
       text: note,
-      addedAt: new Date().toISOString()
+      addedAt: new Date().toISOString(),
     };
 
     const existingNotes = rec.progressNotes || [];
@@ -69,7 +71,7 @@ export class ActionTracker {
 
     await this.updateRecommendationStatus(recommendationId, {
       progressNotes: existingNotes,
-      lastProgressAt: progressNote.addedAt
+      lastProgressAt: progressNote.addedAt,
     });
 
     return progressNote;
@@ -82,7 +84,7 @@ export class ActionTracker {
     await this.updateRecommendationStatus(recommendationId, {
       status: 'completed',
       completedAt: new Date().toISOString(),
-      completionDetails: completionData
+      completionDetails: completionData,
     });
   }
 
@@ -100,19 +102,53 @@ export class ActionTracker {
    */
   async getRecommendationWithLifecycle(recommendationId) {
     const rec = await this.getRecommendation(recommendationId);
-    if (!rec) { return null; }
+    if (!rec) {
+      return null;
+    }
 
     // Build timeline from lifecycle events
     const timeline = [];
-    if (rec.generatedAt) { timeline.push({ event: 'generated', at: rec.generatedAt, label: 'Recommendation created' }); }
-    if (rec.viewedAt) { timeline.push({ event: 'viewed', at: rec.viewedAt, label: 'Viewed by ' + (rec.viewedBy || 'user') }); }
-    if (rec.actedAt) { timeline.push({ event: 'started', at: rec.actedAt, label: rec.actionDescription || 'Work started' }); }
-    for (const note of (rec.progressNotes || [])) {
+    if (rec.generatedAt) {
+      timeline.push({ event: 'generated', at: rec.generatedAt, label: 'Recommendation created' });
+    }
+    if (rec.viewedAt) {
+      timeline.push({
+        event: 'viewed',
+        at: rec.viewedAt,
+        label: 'Viewed by ' + (rec.viewedBy || 'user'),
+      });
+    }
+    if (rec.actedAt) {
+      timeline.push({
+        event: 'started',
+        at: rec.actedAt,
+        label: rec.actionDescription || 'Work started',
+      });
+    }
+    for (const note of rec.progressNotes || []) {
       timeline.push({ event: 'progress', at: note.addedAt, label: note.text });
     }
-    if (rec.completedAt) { timeline.push({ event: 'completed', at: rec.completedAt, label: rec.completionDetails?.notes || 'Marked complete' }); }
-    if (rec.dismissedAt) { timeline.push({ event: 'dismissed', at: rec.dismissedAt, label: 'Dismissed: ' + (rec.reason || 'no reason') }); }
-    if (rec.impactMeasured) { timeline.push({ event: 'impact', at: rec.measuredAt, label: rec.impact?.success ? '✅ Positive impact' : '⚠ No measurable impact' }); }
+    if (rec.completedAt) {
+      timeline.push({
+        event: 'completed',
+        at: rec.completedAt,
+        label: rec.completionDetails?.notes || 'Marked complete',
+      });
+    }
+    if (rec.dismissedAt) {
+      timeline.push({
+        event: 'dismissed',
+        at: rec.dismissedAt,
+        label: 'Dismissed: ' + (rec.reason || 'no reason'),
+      });
+    }
+    if (rec.impactMeasured) {
+      timeline.push({
+        event: 'impact',
+        at: rec.measuredAt,
+        label: rec.impact?.success ? '✅ Positive impact' : '⚠ No measurable impact',
+      });
+    }
 
     timeline.sort((a, b) => new Date(a.at) - new Date(b.at));
 
@@ -125,7 +161,7 @@ export class ActionTracker {
       ...rec,
       timeline,
       ageDays,
-      isStale
+      isStale,
     };
   }
 
@@ -133,7 +169,7 @@ export class ActionTracker {
    * Auto-expire stale recommendations that have been ignored for too long.
    * Recommendations in "generated" or "viewed" state for > maxAgeDays are
    * marked as "expired" (a form of dismissal).
-   * 
+   *
    * @returns {{ expired: number, checked: number }}
    */
   async autoExpireStale(maxAgeDays = 21) {
@@ -145,12 +181,14 @@ export class ActionTracker {
     try {
       const list = await this.env.KV_HISTORY.list({
         prefix: 'recommendations:',
-        limit: 20
+        limit: 20,
       });
 
       for (const key of list.keys) {
         const batch = await this.env.KV_HISTORY.get(key.name, 'json');
-        if (!batch) { continue; }
+        if (!batch) {
+          continue;
+        }
 
         let updated = false;
         for (const rec of batch.recommendations) {
@@ -168,13 +206,15 @@ export class ActionTracker {
 
         if (updated) {
           // Update batch status if all recs are resolved
-          const allResolved = batch.recommendations.every(
-            r => ['completed', 'dismissed', 'expired'].includes(r.status)
+          const allResolved = batch.recommendations.every((r) =>
+            ['completed', 'dismissed', 'expired'].includes(r.status)
           );
-          if (allResolved) { batch.status = 'resolved'; }
+          if (allResolved) {
+            batch.status = 'resolved';
+          }
 
           await this.env.KV_HISTORY.put(key.name, JSON.stringify(batch), {
-            expirationTtl: TTL.PROGRESS_HISTORY
+            expirationTtl: TTL.PROGRESS_HISTORY,
           });
         }
       }
@@ -183,7 +223,9 @@ export class ActionTracker {
     }
 
     if (expired > 0) {
-      console.log(`[ActionTracker] Auto-expired ${expired} stale recommendations (checked ${checked})`);
+      console.log(
+        `[ActionTracker] Auto-expired ${expired} stale recommendations (checked ${checked})`
+      );
     }
 
     return { expired, checked };
@@ -195,7 +237,9 @@ export class ActionTracker {
   async measureImpact(recommendationId, currentMetrics, baselineMetrics) {
     try {
       const recommendation = await this.getRecommendation(recommendationId);
-      if (!recommendation) { return null; }
+      if (!recommendation) {
+        return null;
+      }
 
       const impact = this.calculateImpact(currentMetrics, baselineMetrics, recommendation);
 
@@ -203,7 +247,7 @@ export class ActionTracker {
       await this.updateRecommendationStatus(recommendationId, {
         impactMeasured: true,
         impact: impact,
-        measuredAt: new Date().toISOString()
+        measuredAt: new Date().toISOString(),
       });
 
       // Store impact data for learning
@@ -224,7 +268,7 @@ export class ActionTracker {
       // Get recent recommendation batches
       const list = await this.env.KV_HISTORY.list({
         prefix: 'recommendations:',
-        limit: 5
+        limit: 5,
       });
 
       const recommendations = [];
@@ -236,7 +280,7 @@ export class ActionTracker {
             if (rec.status !== 'completed' && rec.status !== 'dismissed') {
               recommendations.push({
                 ...rec,
-                batchId: batch.id
+                batchId: batch.id,
               });
             }
           }
@@ -263,7 +307,7 @@ export class ActionTracker {
       const impacts = [];
       const list = await this.env.KV_HISTORY.list({
         prefix: 'impact:',
-        limit: 100
+        limit: 100,
       });
 
       for (const key of list.keys) {
@@ -289,24 +333,24 @@ export class ActionTracker {
       // Find the recommendation in batches
       const list = await this.env.KV_HISTORY.list({
         prefix: 'recommendations:',
-        limit: 20
+        limit: 20,
       });
 
       let found = false;
       for (const key of list.keys) {
         const batch = await this.env.KV_HISTORY.get(key.name, 'json');
         if (batch) {
-          const recIndex = batch.recommendations.findIndex(r => r.id === recommendationId);
+          const recIndex = batch.recommendations.findIndex((r) => r.id === recommendationId);
           if (recIndex !== -1) {
             // Update the recommendation
             batch.recommendations[recIndex] = {
               ...batch.recommendations[recIndex],
-              ...updates
+              ...updates,
             };
 
             // Save updated batch
             await this.env.KV_HISTORY.put(key.name, JSON.stringify(batch), {
-              expirationTtl: TTL.PROGRESS_HISTORY
+              expirationTtl: TTL.PROGRESS_HISTORY,
             });
 
             found = true;
@@ -319,22 +363,22 @@ export class ActionTracker {
       if (!found) {
         const newBatch = {
           id: `batch-adhoc-${Date.now()}`,
-          recommendations: [{
-            id: recommendationId,
-            title: updates.title || recommendationId,
-            status: 'generated',
-            generatedAt: new Date().toISOString(),
-            source: 'computed-insight',
-            ...updates
-          }],
+          recommendations: [
+            {
+              id: recommendationId,
+              title: updates.title || recommendationId,
+              status: 'generated',
+              generatedAt: new Date().toISOString(),
+              source: 'computed-insight',
+              ...updates,
+            },
+          ],
           createdAt: new Date().toISOString(),
-          status: 'active'
+          status: 'active',
         };
-        await this.env.KV_HISTORY.put(
-          `recommendations:${newBatch.id}`,
-          JSON.stringify(newBatch),
-          { expirationTtl: TTL.PROGRESS_HISTORY }
-        );
+        await this.env.KV_HISTORY.put(`recommendations:${newBatch.id}`, JSON.stringify(newBatch), {
+          expirationTtl: TTL.PROGRESS_HISTORY,
+        });
       }
     } catch (error) {
       console.error('[ActionTracker] Failed to update recommendation status:', error);
@@ -347,34 +391,37 @@ export class ActionTracker {
       recommendationId,
       actionData,
       createdAt: new Date().toISOString(),
-      status: 'active'
+      status: 'active',
     };
 
-    await this.env.KV_HISTORY.put(
-      `action:${actionRecord.id}`,
-      JSON.stringify(actionRecord),
-      { expirationTtl: TTL.PROGRESS_HISTORY }
-    );
+    await this.env.KV_HISTORY.put(`action:${actionRecord.id}`, JSON.stringify(actionRecord), {
+      expirationTtl: TTL.PROGRESS_HISTORY,
+    });
   }
 
   async getRecommendation(recommendationId) {
     const list = await this.env.KV_HISTORY.list({
       prefix: 'recommendations:',
-      limit: 10
+      limit: 10,
     });
 
     for (const key of list.keys) {
       const batch = await this.env.KV_HISTORY.get(key.name, 'json');
       if (batch) {
-        const rec = batch.recommendations.find(r => r.id === recommendationId);
-        if (rec) { return rec; }
+        const rec = batch.recommendations.find((r) => r.id === recommendationId);
+        if (rec) {
+          return rec;
+        }
       }
     }
     return null;
   }
 
   calculateImpact(currentMetrics, baselineMetrics, recommendation) {
-    const daysDiff = Math.max(1, (new Date(currentMetrics.date) - new Date(baselineMetrics.date)) / TTL_MS.ONE_DAY);
+    const daysDiff = Math.max(
+      1,
+      (new Date(currentMetrics.date) - new Date(baselineMetrics.date)) / TTL_MS.ONE_DAY
+    );
 
     return {
       recommendationId: recommendation.id,
@@ -385,33 +432,40 @@ export class ActionTracker {
           baseline: baselineMetrics.impressions,
           current: currentMetrics.impressions,
           change: currentMetrics.impressions - baselineMetrics.impressions,
-          changePercent: baselineMetrics.impressions ?
-            ((currentMetrics.impressions - baselineMetrics.impressions) / baselineMetrics.impressions) * 100 : 0
+          changePercent: baselineMetrics.impressions
+            ? ((currentMetrics.impressions - baselineMetrics.impressions) /
+                baselineMetrics.impressions) *
+              100
+            : 0,
         },
         clicks: {
           baseline: baselineMetrics.clicks,
           current: currentMetrics.clicks,
           change: currentMetrics.clicks - baselineMetrics.clicks,
-          changePercent: baselineMetrics.clicks ?
-            ((currentMetrics.clicks - baselineMetrics.clicks) / baselineMetrics.clicks) * 100 : 0
+          changePercent: baselineMetrics.clicks
+            ? ((currentMetrics.clicks - baselineMetrics.clicks) / baselineMetrics.clicks) * 100
+            : 0,
         },
         ctr: {
           baseline: baselineMetrics.ctr,
           current: currentMetrics.ctr,
           change: currentMetrics.ctr - baselineMetrics.ctr,
-          changePercent: baselineMetrics.ctr ?
-            ((currentMetrics.ctr - baselineMetrics.ctr) / baselineMetrics.ctr) * 100 : 0
+          changePercent: baselineMetrics.ctr
+            ? ((currentMetrics.ctr - baselineMetrics.ctr) / baselineMetrics.ctr) * 100
+            : 0,
         },
         position: {
           baseline: baselineMetrics.position,
           current: currentMetrics.position,
           change: baselineMetrics.position - currentMetrics.position, // Lower position number is better
-          changePercent: baselineMetrics.position ?
-            ((baselineMetrics.position - currentMetrics.position) / baselineMetrics.position) * 100 : 0
-        }
+          changePercent: baselineMetrics.position
+            ? ((baselineMetrics.position - currentMetrics.position) / baselineMetrics.position) *
+              100
+            : 0,
+        },
       },
       success: this.determineSuccess(currentMetrics, baselineMetrics, recommendation),
-      confidence: this.calculateConfidence(daysDiff, recommendation.estimatedImpact)
+      confidence: this.calculateConfidence(daysDiff, recommendation.estimatedImpact),
     };
   }
 
@@ -436,9 +490,13 @@ export class ActionTracker {
     // Confidence increases with time and matches expected impact timeline
     let confidence = Math.min(daysDiff / 14, 1) * 0.7; // 70% weight on time
 
-    if (estimatedImpact === 'high') { confidence += 0.2; }
-    else if (estimatedImpact === 'medium') { confidence += 0.15; }
-    else { confidence += 0.1; }
+    if (estimatedImpact === 'high') {
+      confidence += 0.2;
+    } else if (estimatedImpact === 'medium') {
+      confidence += 0.15;
+    } else {
+      confidence += 0.1;
+    }
 
     return Math.min(confidence, 1);
   }
@@ -450,44 +508,50 @@ export class ActionTracker {
       impact,
       currentMetrics,
       baselineMetrics,
-      measuredAt: new Date().toISOString()
+      measuredAt: new Date().toISOString(),
     };
 
-    await this.env.KV_HISTORY.put(
-      `impact:${impactRecord.id}`,
-      JSON.stringify(impactRecord),
-      { expirationTtl: TTL.AI_BACKLOG }
-    );
+    await this.env.KV_HISTORY.put(`impact:${impactRecord.id}`, JSON.stringify(impactRecord), {
+      expirationTtl: TTL.AI_BACKLOG,
+    });
   }
 
   aggregateImpactStats(impacts) {
-    if (impacts.length === 0) { return {}; }
+    if (impacts.length === 0) {
+      return {};
+    }
 
     const stats = {
       total: impacts.length,
-      successful: impacts.filter(i => i.impact.success).length,
+      successful: impacts.filter((i) => i.impact.success).length,
       successRate: 0,
       avgTimeToImpact: 0,
       avgCTRImprovement: 0,
       avgPositionImprovement: 0,
-      byCategory: {}
+      byCategory: {},
     };
 
     stats.successRate = (stats.successful / stats.total) * 100;
 
-    stats.avgTimeToImpact = impacts.reduce((sum, i) => sum + i.impact.timeToImpact, 0) / impacts.length;
-    stats.avgCTRImprovement = impacts.reduce((sum, i) => sum + i.impact.metrics.ctr.changePercent, 0) / impacts.length;
-    stats.avgPositionImprovement = impacts.reduce((sum, i) => sum + i.impact.metrics.position.changePercent, 0) / impacts.length;
+    stats.avgTimeToImpact =
+      impacts.reduce((sum, i) => sum + i.impact.timeToImpact, 0) / impacts.length;
+    stats.avgCTRImprovement =
+      impacts.reduce((sum, i) => sum + i.impact.metrics.ctr.changePercent, 0) / impacts.length;
+    stats.avgPositionImprovement =
+      impacts.reduce((sum, i) => sum + i.impact.metrics.position.changePercent, 0) / impacts.length;
 
     // Group by category
-    impacts.forEach(impact => {
+    impacts.forEach((impact) => {
       const cat = impact.impact.category || 'other';
       if (!stats.byCategory[cat]) {
         stats.byCategory[cat] = { total: 0, successful: 0, successRate: 0 };
       }
       stats.byCategory[cat].total++;
-      if (impact.impact.success) { stats.byCategory[cat].successful++; }
-      stats.byCategory[cat].successRate = (stats.byCategory[cat].successful / stats.byCategory[cat].total) * 100;
+      if (impact.impact.success) {
+        stats.byCategory[cat].successful++;
+      }
+      stats.byCategory[cat].successRate =
+        (stats.byCategory[cat].successful / stats.byCategory[cat].total) * 100;
     });
 
     return stats;
@@ -555,7 +619,9 @@ export class ActionTracker {
           position: consolidated.summary.avgPosition || 0,
         };
       }
-    } catch { /* non-critical */ }
+    } catch {
+      /* non-critical */
+    }
 
     for (const contract of due) {
       if (!currentMetrics) {

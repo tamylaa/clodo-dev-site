@@ -26,14 +26,14 @@ export async function sendWhatsAppNotification(config, recipientPhoneNumber, mes
     {
       method: 'POST',
       headers: {
-        'Authorization': `Basic ${auth}`,
-        'Content-Type': 'application/x-www-form-urlencoded'
+        Authorization: `Basic ${auth}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
       },
       body: new URLSearchParams({
         From: twilioPhoneNumber,
         To: recipientPhoneNumber,
-        Body: message
-      }).toString()
+        Body: message,
+      }).toString(),
     }
   );
 
@@ -43,11 +43,11 @@ export async function sendWhatsAppNotification(config, recipientPhoneNumber, mes
   }
 
   const data = await response.json();
-  return { 
-    success: true, 
+  return {
+    success: true,
     provider: 'twilio-whatsapp',
     messageSid: data.sid,
-    status: data.status
+    status: data.status,
   };
 }
 
@@ -56,20 +56,20 @@ export async function sendWhatsAppNotification(config, recipientPhoneNumber, mes
  */
 export function formatWhatsAppNotification(recommendations, consolidatedData) {
   const { summary } = consolidatedData;
-  
+
   // Get top issues and wins
-  const critical = recommendations.filter(r => r.priority === 'critical').slice(0, 2);
-  const high = recommendations.filter(r => r.priority === 'high').slice(0, 2);
-  
+  const critical = recommendations.filter((r) => r.priority === 'critical').slice(0, 2);
+  const high = recommendations.filter((r) => r.priority === 'high').slice(0, 2);
+
   let message = `📊 *Weekly SEO Report*\n\n`;
-  
+
   message += `📈 *Performance*\n`;
   message += `CTR: ${(summary.avgCTR * 100).toFixed(1)}% | Position: #${summary.avgPosition.toFixed(1)}\n`;
   message += `Trend: ${summary.trafficTrend}\n\n`;
 
   if (critical.length > 0) {
     message += `🚨 *Critical (Fix Now)*\n`;
-    critical.forEach(r => {
+    critical.forEach((r) => {
       message += `• ${r.title}\n`;
     });
     message += '\n';
@@ -77,7 +77,7 @@ export function formatWhatsAppNotification(recommendations, consolidatedData) {
 
   if (high.length > 0) {
     message += `⚠️ *High Priority*\n`;
-    high.forEach(r => {
+    high.forEach((r) => {
       message += `• ${r.title}\n`;
     });
     message += '\n';
@@ -91,7 +91,12 @@ export function formatWhatsAppNotification(recommendations, consolidatedData) {
 /**
  * Send multi-part WhatsApp messages with templates
  */
-export async function sendWhatsAppTemplateNotification(config, recipientPhoneNumber, templateName, variables) {
+export async function sendWhatsAppTemplateNotification(
+  config,
+  recipientPhoneNumber,
+  templateName,
+  variables
+) {
   const { twilioAccountSid, twilioAuthToken } = config;
 
   if (!twilioAccountSid || !twilioAuthToken) {
@@ -105,15 +110,15 @@ export async function sendWhatsAppTemplateNotification(config, recipientPhoneNum
     {
       method: 'POST',
       headers: {
-        'Authorization': `Basic ${auth}`,
-        'Content-Type': 'application/x-www-form-urlencoded'
+        Authorization: `Basic ${auth}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
       },
       body: new URLSearchParams({
         From: config.twilioPhoneNumber,
         To: recipientPhoneNumber,
-        ContentSid: templateName,  // Twilio content template SID
-        ContentVariables: JSON.stringify(variables)
-      }).toString()
+        ContentSid: templateName, // Twilio content template SID
+        ContentVariables: JSON.stringify(variables),
+      }).toString(),
     }
   );
 
@@ -127,12 +132,12 @@ export async function sendWhatsAppTemplateNotification(config, recipientPhoneNum
     success: true,
     provider: 'twilio-whatsapp-template',
     messageSid: data.sid,
-    status: data.status
+    status: data.status,
   };
 }
 
 export default {
   sendWhatsAppNotification,
   formatWhatsAppNotification,
-  sendWhatsAppTemplateNotification
+  sendWhatsAppTemplateNotification,
 };

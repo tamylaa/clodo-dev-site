@@ -1,7 +1,7 @@
 /**
  * Data Service for historical analytics data
  * Uses R2 object storage for optimal time-series analytics
- * 
+ *
  * Supports optional siteId prefix for multi-tenant storage:
  *   - Without siteId: keys are flat (e.g. 'gsc/daily/2026-02-15.json')  — backward compatible
  *   - With siteId: keys are prefixed (e.g. 'clodo-dev/gsc/daily/2026-02-15.json') — multi-tenant safe
@@ -25,7 +25,9 @@ export class DataService {
    * @returns {string} Prefixed key if siteId is set
    */
   _key(key) {
-    if (!this.siteId) {return key;}
+    if (!this.siteId) {
+      return key;
+    }
     return `${this.siteId}/${key}`;
   }
 
@@ -46,7 +48,7 @@ export class DataService {
       // Get list of daily metric files
       const listResult = await this.r2Bucket.list({
         prefix: this._key('gsc/daily/'),
-        limit: days
+        limit: days,
       });
 
       // Fetch and parse each daily metrics file
@@ -77,7 +79,9 @@ export class DataService {
    * Get top queries over time period
    */
   async getTopQueriesOverTime(days = 30, limit = 20) {
-    if (!this.r2Bucket) {return [];}
+    if (!this.r2Bucket) {
+      return [];
+    }
 
     try {
       const queryCounts = new Map();
@@ -87,7 +91,7 @@ export class DataService {
       // Get recent query files
       const listResult = await this.r2Bucket.list({
         prefix: this._key('gsc/queries/'),
-        limit: Math.min(days, 30) // Limit to avoid too many requests
+        limit: Math.min(days, 30), // Limit to avoid too many requests
       });
 
       // Aggregate query performance across days
@@ -104,7 +108,7 @@ export class DataService {
                   total_clicks: 0,
                   total_impressions: 0,
                   positions: [],
-                  days_present: 0
+                  days_present: 0,
                 };
 
                 existing.total_clicks += query.clicks || 0;
@@ -123,9 +127,9 @@ export class DataService {
 
       // Convert to array and calculate averages
       const results = Array.from(queryCounts.values())
-        .map(item => ({
+        .map((item) => ({
           ...item,
-          avg_position: item.positions.reduce((a, b) => a + b, 0) / item.positions.length
+          avg_position: item.positions.reduce((a, b) => a + b, 0) / item.positions.length,
         }))
         .sort((a, b) => b.total_impressions - a.total_impressions)
         .slice(0, limit);
@@ -141,7 +145,9 @@ export class DataService {
    * Get daily metrics for dashboard (most recent data)
    */
   async getDailyMetrics(days = 7) {
-    if (!this.r2Bucket) {return [];}
+    if (!this.r2Bucket) {
+      return [];
+    }
 
     try {
       const metrics = [];
@@ -151,7 +157,7 @@ export class DataService {
       // Get daily metric files
       const listResult = await this.r2Bucket.list({
         prefix: this._key('gsc/daily/'),
-        limit: days
+        limit: days,
       });
 
       for (const object of listResult.objects || []) {
@@ -166,7 +172,7 @@ export class DataService {
                 impressions: dayMetrics.totalImpressions,
                 ctr: dayMetrics.avgCTR,
                 position: dayMetrics.avgPosition,
-                queries_count: dayMetrics.queryCount
+                queries_count: dayMetrics.queryCount,
               });
             }
           }
@@ -186,22 +192,23 @@ export class DataService {
    * Check if we have sufficient historical data
    */
   async hasSufficientData(minDays = 7) {
-    if (!this.r2Bucket) {return false;}
+    if (!this.r2Bucket) {
+      return false;
+    }
 
     try {
       const listResult = await this.r2Bucket.list({
         prefix: this._key('gsc/daily/'),
-        limit: 30
+        limit: 30,
       });
 
-      const recentObjects = (listResult.objects || [])
-        .filter(obj => {
-          const dateStr = obj.key.split('/').pop().replace('.json', '');
-          const objDate = new Date(dateStr);
-          const weekAgo = new Date();
-          weekAgo.setDate(weekAgo.getDate() - 7);
-          return objDate >= weekAgo;
-        });
+      const recentObjects = (listResult.objects || []).filter((obj) => {
+        const dateStr = obj.key.split('/').pop().replace('.json', '');
+        const objDate = new Date(dateStr);
+        const weekAgo = new Date();
+        weekAgo.setDate(weekAgo.getDate() - 7);
+        return objDate >= weekAgo;
+      });
 
       return recentObjects.length >= minDays;
     } catch (error) {
@@ -214,12 +221,14 @@ export class DataService {
    * Get latest available data date
    */
   async getLatestDataDate() {
-    if (!this.r2Bucket) {return null;}
+    if (!this.r2Bucket) {
+      return null;
+    }
 
     try {
       const listResult = await this.r2Bucket.list({
         prefix: this._key('gsc/daily/'),
-        limit: 1
+        limit: 1,
       });
 
       if (listResult.objects && listResult.objects.length > 0) {

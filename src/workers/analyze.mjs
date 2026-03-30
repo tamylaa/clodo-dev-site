@@ -9,7 +9,6 @@ import { SERVICE_NAMES } from '../config/service-names.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'analyze' });
 
-
 export async function handleAnalyzeRequest(request, env) {
   try {
     logger.info('[Analyze] Starting analysis pipeline...');
@@ -17,12 +16,15 @@ export async function handleAnalyzeRequest(request, env) {
     // Load the most recent extraction data
     const lastExtraction = await env.KV_ANALYTICS.get('last-extraction', 'json');
     if (!lastExtraction || !lastExtraction.results) {
-      return new Response(JSON.stringify({
-        error: 'No recent extraction data found. Run extraction first.'
-      }), {
-        status: 400,
-        headers: { 'Content-Type': 'application/json' }
-      });
+      return new Response(
+        JSON.stringify({
+          error: 'No recent extraction data found. Run extraction first.',
+        }),
+        {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
+        }
+      );
     }
 
     const extractedData = lastExtraction.results;
@@ -38,7 +40,7 @@ export async function handleAnalyzeRequest(request, env) {
 
     // Store consolidated data
     await env.KV_ANALYTICS.put('latest-consolidated', JSON.stringify(consolidatedData), {
-      expirationTtl: TTL.CONSOLIDATED_DATA
+      expirationTtl: TTL.CONSOLIDATED_DATA,
     });
     logger.info('[Analyze] ✓ Consolidation complete');
 
@@ -67,7 +69,10 @@ export async function handleAnalyzeRequest(request, env) {
 
     // SERP analysis
     logger.info('[Analyze] Running SERP analysis...');
-    analysisResults.serpAnalysis = await orchestrator.runSERPAnalysis(consolidatedData, analysisResults.intentAnalysis);
+    analysisResults.serpAnalysis = await orchestrator.runSERPAnalysis(
+      consolidatedData,
+      analysisResults.intentAnalysis
+    );
 
     // PageSpeed audit (this is the missing piece!)
     logger.info('[Analyze] Running PageSpeed audit...');
@@ -79,18 +84,28 @@ export async function handleAnalyzeRequest(request, env) {
 
     // Main analysis (recommendations)
     logger.info('[Analyze] Running main analysis and recommendations...');
-    analysisResults.analyze = await orchestrator.runAnalysis(consolidatedData, analysisResults.predictions, analysisResults.intelligence, {
-      indexing: analysisResults.indexing,
-      anomalies: analysisResults.anomalies,
-      intentAnalysis: analysisResults.intentAnalysis,
-      serpAnalysis: analysisResults.serpAnalysis,
-      pageSpeed: analysisResults.pageSpeed,
-      backlinks: analysisResults.backlinks
-    });
+    analysisResults.analyze = await orchestrator.runAnalysis(
+      consolidatedData,
+      analysisResults.predictions,
+      analysisResults.intelligence,
+      {
+        indexing: analysisResults.indexing,
+        anomalies: analysisResults.anomalies,
+        intentAnalysis: analysisResults.intentAnalysis,
+        serpAnalysis: analysisResults.serpAnalysis,
+        pageSpeed: analysisResults.pageSpeed,
+        backlinks: analysisResults.backlinks,
+      }
+    );
 
     // Content briefs
     logger.info('[Analyze] Generating content briefs...');
-    analysisResults.contentBriefs = await orchestrator.runContentBriefGeneration(consolidatedData, analysisResults.intelligence, analysisResults.intentAnalysis, analysisResults.serpAnalysis);
+    analysisResults.contentBriefs = await orchestrator.runContentBriefGeneration(
+      consolidatedData,
+      analysisResults.intelligence,
+      analysisResults.intentAnalysis,
+      analysisResults.serpAnalysis
+    );
 
     // Content rewrites
     logger.info('[Analyze] Running content rewrites...');
@@ -100,54 +115,89 @@ export async function handleAnalyzeRequest(request, env) {
     const analysisData = {
       timestamp: new Date().toISOString(),
       consolidatedData,
-      ...analysisResults
+      ...analysisResults,
     };
 
     // Store individual results for API access
-    await env.KV_ANALYTICS.put('latest-intelligence', JSON.stringify(analysisResults.intelligence), { expirationTtl: TTL.ANALYSIS_RESULTS });
-    await env.KV_ANALYTICS.put('latest-predictions', JSON.stringify(analysisResults.predictions), { expirationTtl: TTL.ANALYSIS_RESULTS });
-    await env.KV_ANALYTICS.put('latest-anomalies', JSON.stringify(analysisResults.anomalies), { expirationTtl: TTL.ANALYSIS_RESULTS });
-    await env.KV_ANALYTICS.put('latest-indexing', JSON.stringify(analysisResults.indexing), { expirationTtl: TTL.ANALYSIS_RESULTS });
-    await env.KV_ANALYTICS.put('latest-intent-analysis', JSON.stringify(analysisResults.intentAnalysis), { expirationTtl: TTL.ANALYSIS_RESULTS });
-    await env.KV_ANALYTICS.put('latest-serp-analysis', JSON.stringify(analysisResults.serpAnalysis), { expirationTtl: TTL.ANALYSIS_RESULTS });
-    await env.KV_ANALYTICS.put('latest-backlinks', JSON.stringify(analysisResults.backlinks), { expirationTtl: TTL.ANALYSIS_RESULTS });
-    await env.KV_ANALYTICS.put('latest-content-briefs', JSON.stringify(analysisResults.contentBriefs), { expirationTtl: TTL.ANALYSIS_RESULTS });
-    await env.KV_ANALYTICS.put('latest-content-rewrites', JSON.stringify(analysisResults.contentRewrites), { expirationTtl: TTL.ANALYSIS_RESULTS });
+    await env.KV_ANALYTICS.put(
+      'latest-intelligence',
+      JSON.stringify(analysisResults.intelligence),
+      { expirationTtl: TTL.ANALYSIS_RESULTS }
+    );
+    await env.KV_ANALYTICS.put('latest-predictions', JSON.stringify(analysisResults.predictions), {
+      expirationTtl: TTL.ANALYSIS_RESULTS,
+    });
+    await env.KV_ANALYTICS.put('latest-anomalies', JSON.stringify(analysisResults.anomalies), {
+      expirationTtl: TTL.ANALYSIS_RESULTS,
+    });
+    await env.KV_ANALYTICS.put('latest-indexing', JSON.stringify(analysisResults.indexing), {
+      expirationTtl: TTL.ANALYSIS_RESULTS,
+    });
+    await env.KV_ANALYTICS.put(
+      'latest-intent-analysis',
+      JSON.stringify(analysisResults.intentAnalysis),
+      { expirationTtl: TTL.ANALYSIS_RESULTS }
+    );
+    await env.KV_ANALYTICS.put(
+      'latest-serp-analysis',
+      JSON.stringify(analysisResults.serpAnalysis),
+      { expirationTtl: TTL.ANALYSIS_RESULTS }
+    );
+    await env.KV_ANALYTICS.put('latest-backlinks', JSON.stringify(analysisResults.backlinks), {
+      expirationTtl: TTL.ANALYSIS_RESULTS,
+    });
+    await env.KV_ANALYTICS.put(
+      'latest-content-briefs',
+      JSON.stringify(analysisResults.contentBriefs),
+      { expirationTtl: TTL.ANALYSIS_RESULTS }
+    );
+    await env.KV_ANALYTICS.put(
+      'latest-content-rewrites',
+      JSON.stringify(analysisResults.contentRewrites),
+      { expirationTtl: TTL.ANALYSIS_RESULTS }
+    );
 
     // Store full analysis for debugging
-    await env.KV_ANALYTICS.put('last-analysis', JSON.stringify(analysisData), { expirationTtl: TTL.ANALYSIS_RESULTS });
+    await env.KV_ANALYTICS.put('last-analysis', JSON.stringify(analysisData), {
+      expirationTtl: TTL.ANALYSIS_RESULTS,
+    });
 
     logger.info('[Analyze] ✓ Analysis pipeline completed successfully');
 
-    return new Response(JSON.stringify({
-      success: true,
-      analysis: {
-        timestamp: analysisData.timestamp,
-        hasIntelligence: Boolean(analysisResults.intelligence),
-        hasPredictions: Boolean(analysisResults.predictions),
-        hasAnomalies: Boolean(analysisResults.anomalies),
-        hasIndexing: Boolean(analysisResults.indexing),
-        hasIntentAnalysis: Boolean(analysisResults.intentAnalysis),
-        hasSerpAnalysis: Boolean(analysisResults.serpAnalysis),
-        hasPageSpeed: Boolean(analysisResults.pageSpeed),
-        hasBacklinks: Boolean(analysisResults.backlinks),
-        hasContentBriefs: Boolean(analysisResults.contentBriefs),
-        hasContentRewrites: Boolean(analysisResults.contentRewrites),
-        recommendationsCount: analysisResults.analyze?.recommendations?.length || 0
+    return new Response(
+      JSON.stringify({
+        success: true,
+        analysis: {
+          timestamp: analysisData.timestamp,
+          hasIntelligence: Boolean(analysisResults.intelligence),
+          hasPredictions: Boolean(analysisResults.predictions),
+          hasAnomalies: Boolean(analysisResults.anomalies),
+          hasIndexing: Boolean(analysisResults.indexing),
+          hasIntentAnalysis: Boolean(analysisResults.intentAnalysis),
+          hasSerpAnalysis: Boolean(analysisResults.serpAnalysis),
+          hasPageSpeed: Boolean(analysisResults.pageSpeed),
+          hasBacklinks: Boolean(analysisResults.backlinks),
+          hasContentBriefs: Boolean(analysisResults.contentBriefs),
+          hasContentRewrites: Boolean(analysisResults.contentRewrites),
+          recommendationsCount: analysisResults.analyze?.recommendations?.length || 0,
+        },
+      }),
+      {
+        headers: { 'Content-Type': 'application/json' },
       }
-    }), {
-      headers: { 'Content-Type': 'application/json' }
-    });
-
+    );
   } catch (error) {
     logger.error('[Analyze] Pipeline failed:', error);
     logger.error('[Analyze] Pipeline error detail:', error.stack);
-    return new Response(JSON.stringify({
-      success: false,
-      error: 'Analysis pipeline failed'
-    }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' }
-    });
+    return new Response(
+      JSON.stringify({
+        success: false,
+        error: 'Analysis pipeline failed',
+      }),
+      {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
   }
 }

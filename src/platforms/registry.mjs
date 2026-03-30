@@ -25,8 +25,17 @@ const PLATFORM_CATALOG = {
     category: 'search',
     included: true,
     description: 'Organic search performance — clicks, impressions, position, CTR',
-    capabilities: ['organic_clicks', 'impressions', 'position', 'ctr', 'queries', 'pages', 'devices', 'countries'],
-    requiredCredentials: [],  // OAuth — handled by OAuthIntegration
+    capabilities: [
+      'organic_clicks',
+      'impressions',
+      'position',
+      'ctr',
+      'queries',
+      'pages',
+      'devices',
+      'countries',
+    ],
+    requiredCredentials: [], // OAuth — handled by OAuthIntegration
     settingsFields: [],
     adapterPath: '../extractors/gsc.mjs',
     adapterExport: 'extractGSCData',
@@ -40,11 +49,31 @@ const PLATFORM_CATALOG = {
     category: 'traffic',
     included: false,
     description: 'Edge traffic — visitors, requests, bots, cache, status codes',
-    capabilities: ['visitors', 'requests', 'bot_traffic', 'status_codes', 'cache_performance', 'top_pages', 'countries', 'referrers', 'content_types'],
+    capabilities: [
+      'visitors',
+      'requests',
+      'bot_traffic',
+      'status_codes',
+      'cache_performance',
+      'top_pages',
+      'countries',
+      'referrers',
+      'content_types',
+    ],
     requiredCredentials: ['cloudflareToken', 'cloudflareZoneId'],
     settingsFields: [
-      { key: 'cloudflareToken', label: 'API Token', type: 'password', help: 'Create at dash.cloudflare.com → My Profile → API Tokens' },
-      { key: 'cloudflareZoneId', label: 'Zone ID', type: 'text', help: 'Found on your domain\'s overview page in Cloudflare' },
+      {
+        key: 'cloudflareToken',
+        label: 'API Token',
+        type: 'password',
+        help: 'Create at dash.cloudflare.com → My Profile → API Tokens',
+      },
+      {
+        key: 'cloudflareZoneId',
+        label: 'Zone ID',
+        type: 'text',
+        help: "Found on your domain's overview page in Cloudflare",
+      },
     ],
     adapterPath: './adapters/cloudflare-analytics.mjs',
     adapterExport: 'CloudflareAnalyticsAdapter',
@@ -61,7 +90,12 @@ const PLATFORM_CATALOG = {
     capabilities: ['organic_clicks', 'impressions', 'position', 'queries', 'pages', 'crawl_stats'],
     requiredCredentials: ['bingApiKey'],
     settingsFields: [
-      { key: 'bingApiKey', label: 'API Key', type: 'password', help: 'From Bing Webmaster Tools → Settings → API Access' },
+      {
+        key: 'bingApiKey',
+        label: 'API Key',
+        type: 'password',
+        help: 'From Bing Webmaster Tools → Settings → API Access',
+      },
     ],
     adapterPath: '../extractors/bing.mjs',
     adapterExport: 'extractBingWebmaster',
@@ -78,7 +112,12 @@ const PLATFORM_CATALOG = {
     capabilities: ['lcp', 'cls', 'inp', 'ttfb', 'performance_score'],
     requiredCredentials: [],
     settingsFields: [
-      { key: 'pageSpeedApiKey', label: 'API Key (optional)', type: 'password', help: 'Increases rate limit. Works without key at lower quota.' },
+      {
+        key: 'pageSpeedApiKey',
+        label: 'API Key (optional)',
+        type: 'password',
+        help: 'Increases rate limit. Works without key at lower quota.',
+      },
     ],
     adapterPath: '../extractors/pagespeed.mjs',
     adapterExport: 'extractPageSpeedData',
@@ -93,10 +132,23 @@ const PLATFORM_CATALOG = {
     included: false,
     comingSoon: false,
     description: 'User behaviour — sessions, pageviews, bounce rate, events, conversions',
-    capabilities: ['sessions', 'pageviews', 'bounce_rate', 'session_duration', 'events', 'conversions', 'traffic_sources'],
+    capabilities: [
+      'sessions',
+      'pageviews',
+      'bounce_rate',
+      'session_duration',
+      'events',
+      'conversions',
+      'traffic_sources',
+    ],
     requiredCredentials: ['ga4PropertyId'],
     settingsFields: [
-      { key: 'ga4PropertyId', label: 'GA4 Property ID', type: 'text', help: 'Format: properties/123456789. Found in GA4 → Admin → Property Details' },
+      {
+        key: 'ga4PropertyId',
+        label: 'GA4 Property ID',
+        type: 'text',
+        help: 'Format: properties/123456789. Found in GA4 → Admin → Property Details',
+      },
     ],
     adapterPath: './adapters/firebase-ga4.mjs',
     adapterExport: 'FirebaseGA4Adapter',
@@ -114,8 +166,18 @@ const PLATFORM_CATALOG = {
     capabilities: ['visitors', 'pageviews', 'web_vitals', 'top_pages'],
     requiredCredentials: ['vercelToken', 'vercelProjectId'],
     settingsFields: [
-      { key: 'vercelToken', label: 'API Token', type: 'password', help: 'From vercel.com → Settings → Tokens' },
-      { key: 'vercelProjectId', label: 'Project ID', type: 'text', help: 'From your project settings' },
+      {
+        key: 'vercelToken',
+        label: 'API Token',
+        type: 'password',
+        help: 'From vercel.com → Settings → Tokens',
+      },
+      {
+        key: 'vercelProjectId',
+        label: 'Project ID',
+        type: 'text',
+        help: 'From your project settings',
+      },
     ],
     adapterPath: './adapters/vercel-analytics.mjs',
     adapterExport: 'VercelAnalyticsAdapter',
@@ -133,8 +195,18 @@ const PLATFORM_CATALOG = {
     capabilities: ['visitors', 'pageviews', 'bandwidth', 'top_pages'],
     requiredCredentials: ['netlifyToken', 'netlifySiteId'],
     settingsFields: [
-      { key: 'netlifyToken', label: 'Personal Access Token', type: 'password', help: 'From app.netlify.com → User Settings → Applications' },
-      { key: 'netlifySiteId', label: 'Site ID', type: 'text', help: 'From Site Settings → General → Site ID' },
+      {
+        key: 'netlifyToken',
+        label: 'Personal Access Token',
+        type: 'password',
+        help: 'From app.netlify.com → User Settings → Applications',
+      },
+      {
+        key: 'netlifySiteId',
+        label: 'Site ID',
+        type: 'text',
+        help: 'From Site Settings → General → Site ID',
+      },
     ],
     adapterPath: './adapters/netlify-analytics.mjs',
     adapterExport: 'NetlifyAnalyticsAdapter',
@@ -157,8 +229,8 @@ export function createPlatformRegistry() {
      * @returns {Object[]}
      */
     listPlatforms(options = {}) {
-      return Object.values(PLATFORM_CATALOG).filter(p =>
-        options.includeComingSoon || !p.comingSoon
+      return Object.values(PLATFORM_CATALOG).filter(
+        (p) => options.includeComingSoon || !p.comingSoon
       );
     },
 
@@ -178,14 +250,22 @@ export function createPlatformRegistry() {
      */
     async getAdapter(platformId) {
       const meta = PLATFORM_CATALOG[platformId];
-      if (!meta) {throw new Error(`Unknown platform: ${platformId}`);}
-      if (meta.comingSoon) {throw new Error(`Platform ${platformId} is coming soon`);}
+      if (!meta) {
+        throw new Error(`Unknown platform: ${platformId}`);
+      }
+      if (meta.comingSoon) {
+        throw new Error(`Platform ${platformId} is coming soon`);
+      }
 
-      if (_adapterCache.has(platformId)) {return _adapterCache.get(platformId);}
+      if (_adapterCache.has(platformId)) {
+        return _adapterCache.get(platformId);
+      }
 
       const mod = await import(meta.adapterPath);
       const AdapterClass = mod[meta.adapterExport] || mod.default;
-      if (!AdapterClass) {throw new Error(`Adapter export "${meta.adapterExport}" not found in ${meta.adapterPath}`);}
+      if (!AdapterClass) {
+        throw new Error(`Adapter export "${meta.adapterExport}" not found in ${meta.adapterPath}`);
+      }
 
       // Adapter can be a class (instantiate) or a plain function (wrap)
       let adapter;
@@ -221,7 +301,7 @@ export function createPlatformRegistry() {
           continue;
         }
 
-        const hasCredentials = platform.requiredCredentials.every(k => Boolean(userSettings[k]));
+        const hasCredentials = platform.requiredCredentials.every((k) => Boolean(userSettings[k]));
         if (hasCredentials) {
           connected.push({ ...platform, source: 'user-configured' });
         } else {
@@ -244,19 +324,19 @@ export function createPlatformRegistry() {
       const { connected } = this.getConnectionStatus(userSettings);
 
       // Filter to platforms that have adapters and credentials
-      let extractable = connected.filter(p =>
-        !p.included && p.source === 'user-configured'
-      );
+      let extractable = connected.filter((p) => !p.included && p.source === 'user-configured');
 
       // Allow callers to limit extraction to specific platforms
       if (options.platforms?.length) {
         const allowed = new Set(options.platforms);
-        extractable = extractable.filter(p => allowed.has(p.id));
+        extractable = extractable.filter((p) => allowed.has(p.id));
       }
 
       const results = new Map();
 
-      if (extractable.length === 0) {return results;}
+      if (extractable.length === 0) {
+        return results;
+      }
 
       const tasks = extractable.map(async (platform) => {
         try {
@@ -380,7 +460,9 @@ function _wrapLegacyExtractor(platformId, extractFn) {
  * @returns {Object} — Shallow copy with resolved displayName, description, settingsFields
  */
 export function resolveI18nPlatform(platform, t) {
-  if (!t || !platform?.i18nPrefix) {return platform;}
+  if (!t || !platform?.i18nPrefix) {
+    return platform;
+  }
 
   const prefix = platform.i18nPrefix;
   const resolved = { ...platform };
@@ -389,13 +471,13 @@ export function resolveI18nPlatform(platform, t) {
   resolved.description = t(`${prefix}.description`) || platform.description;
 
   if (platform.settingsFields?.length) {
-    resolved.settingsFields = platform.settingsFields.map(field => {
+    resolved.settingsFields = platform.settingsFields.map((field) => {
       const fKey = field.key.replace(/^(cloudflare|bing|vercel|netlify|ga4|pageSpeed)/, '');
       const fieldId = fKey.charAt(0).toLowerCase() + fKey.slice(1) || field.key;
       return {
         ...field,
         label: t(`${prefix}.field.${fieldId}.label`) || field.label,
-        help:  t(`${prefix}.field.${fieldId}.help`)  || field.help,
+        help: t(`${prefix}.field.${fieldId}.help`) || field.help,
       };
     });
   }

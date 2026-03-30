@@ -25,11 +25,11 @@ const MS_PER_DAY = TTL_MS.ONE_DAY;
  * Sites are assigned to the highest tier whose minImpressions they meet.
  */
 export const SITE_TIERS = [
-  { id: 'nascent',    label: 'New site',          minImpressions: 0 },
-  { id: 'emerging',   label: 'Emerging',          minImpressions: 100 },
-  { id: 'growing',    label: 'Growing',           minImpressions: 500 },
-  { id: 'established',label: 'Established',       minImpressions: 2000 },
-  { id: 'authority',  label: 'Authority',         minImpressions: 10000 },
+  { id: 'nascent', label: 'New site', minImpressions: 0 },
+  { id: 'emerging', label: 'Emerging', minImpressions: 100 },
+  { id: 'growing', label: 'Growing', minImpressions: 500 },
+  { id: 'established', label: 'Established', minImpressions: 2000 },
+  { id: 'authority', label: 'Authority', minImpressions: 10000 },
 ];
 
 /**
@@ -40,20 +40,20 @@ export const SITE_TIERS = [
  */
 export const MILESTONE_TABLE = {
   clicks: {
-    nascent:     [
-      { value: 1,   label: '1 click this week' },
-      { value: 5,   label: '5 clicks this week' },
-      { value: 10,  label: '10 clicks this week' },
-      { value: 25,  label: '25 clicks this week' },
+    nascent: [
+      { value: 1, label: '1 click this week' },
+      { value: 5, label: '5 clicks this week' },
+      { value: 10, label: '10 clicks this week' },
+      { value: 25, label: '25 clicks this week' },
     ],
-    emerging:    [
-      { value: 10,  label: '10 clicks this week' },
-      { value: 25,  label: '25 clicks this week' },
-      { value: 50,  label: '50 clicks this week' },
+    emerging: [
+      { value: 10, label: '10 clicks this week' },
+      { value: 25, label: '25 clicks this week' },
+      { value: 50, label: '50 clicks this week' },
       { value: 100, label: '100 clicks this week' },
     ],
-    growing:     [
-      { value: 50,  label: '50 clicks this week' },
+    growing: [
+      { value: 50, label: '50 clicks this week' },
       { value: 100, label: '100 clicks this week' },
       { value: 250, label: '250 clicks this week' },
       { value: 500, label: '500 clicks this week' },
@@ -61,64 +61,64 @@ export const MILESTONE_TABLE = {
     established: [
       { value: 200, label: '200 clicks this week' },
       { value: 500, label: '500 clicks this week' },
-      { value: 1000,label: '1,000 clicks this week' },
-      { value: 2500,label: '2,500 clicks this week' },
+      { value: 1000, label: '1,000 clicks this week' },
+      { value: 2500, label: '2,500 clicks this week' },
     ],
-    authority:   [
+    authority: [
       { value: 1000, label: '1K clicks this week' },
       { value: 2500, label: '2.5K clicks this week' },
       { value: 5000, label: '5K clicks this week' },
-      { value: 10000,label: '10K clicks this week' },
+      { value: 10000, label: '10K clicks this week' },
     ],
   },
 
   impressions: {
-    nascent:     [
-      { value: 50,   label: '50 impressions this week' },
-      { value: 100,  label: '100 impressions this week' },
-      { value: 250,  label: '250 impressions this week' },
-      { value: 500,  label: '500 impressions this week' },
+    nascent: [
+      { value: 50, label: '50 impressions this week' },
+      { value: 100, label: '100 impressions this week' },
+      { value: 250, label: '250 impressions this week' },
+      { value: 500, label: '500 impressions this week' },
     ],
-    emerging:    [
-      { value: 250,  label: '250 impressions this week' },
-      { value: 500,  label: '500 impressions this week' },
+    emerging: [
+      { value: 250, label: '250 impressions this week' },
+      { value: 500, label: '500 impressions this week' },
       { value: 1000, label: '1K impressions this week' },
       { value: 2000, label: '2K impressions this week' },
     ],
-    growing:     [
+    growing: [
       { value: 1000, label: '1K impressions this week' },
       { value: 2500, label: '2.5K impressions this week' },
       { value: 5000, label: '5K impressions this week' },
-      { value: 10000,label: '10K impressions this week' },
+      { value: 10000, label: '10K impressions this week' },
     ],
     established: [
-      { value: 5000,  label: '5K impressions this week' },
+      { value: 5000, label: '5K impressions this week' },
       { value: 10000, label: '10K impressions this week' },
       { value: 25000, label: '25K impressions this week' },
       { value: 50000, label: '50K impressions this week' },
     ],
-    authority:   [
+    authority: [
       { value: 20000, label: '20K impressions this week' },
       { value: 50000, label: '50K impressions this week' },
-      { value: 100000,label: '100K impressions this week' },
-      { value: 250000,label: '250K impressions this week' },
+      { value: 100000, label: '100K impressions this week' },
+      { value: 250000, label: '250K impressions this week' },
     ],
   },
 
   ctr: {
-    nascent:     [
+    nascent: [
       { value: 0.5, label: '0.5% click-through rate' },
       { value: 1.0, label: '1% click-through rate' },
       { value: 2.0, label: '2% click-through rate' },
       { value: 3.0, label: '3% click-through rate' },
     ],
-    emerging:    [
+    emerging: [
       { value: 1.0, label: '1% click-through rate' },
       { value: 2.0, label: '2% click-through rate' },
       { value: 3.5, label: '3.5% click-through rate' },
       { value: 5.0, label: '5% click-through rate' },
     ],
-    growing:     [
+    growing: [
       { value: 2.0, label: '2% click-through rate' },
       { value: 3.5, label: '3.5% click-through rate' },
       { value: 5.0, label: '5% click-through rate' },
@@ -128,11 +128,11 @@ export const MILESTONE_TABLE = {
       { value: 3.0, label: '3% click-through rate' },
       { value: 5.0, label: '5% click-through rate' },
       { value: 7.0, label: '7% click-through rate' },
-      { value: 10.0,label: '10% click-through rate' },
+      { value: 10.0, label: '10% click-through rate' },
     ],
-    authority:   [
-      { value: 5.0,  label: '5% click-through rate' },
-      { value: 7.0,  label: '7% click-through rate' },
+    authority: [
+      { value: 5.0, label: '5% click-through rate' },
+      { value: 7.0, label: '7% click-through rate' },
       { value: 10.0, label: '10% click-through rate' },
       { value: 15.0, label: '15% click-through rate' },
     ],
@@ -140,66 +140,66 @@ export const MILESTONE_TABLE = {
 
   position: {
     // Lower is better — thresholds descend
-    nascent:     [
+    nascent: [
       { value: 30, label: 'Average position under 30' },
       { value: 20, label: 'Average position under 20' },
       { value: 15, label: 'Average position under 15' },
       { value: 10, label: 'Page 1 average' },
     ],
-    emerging:    [
+    emerging: [
       { value: 20, label: 'Average position under 20' },
       { value: 15, label: 'Average position under 15' },
       { value: 10, label: 'Page 1 average' },
-      { value: 7,  label: 'Top 7 average' },
+      { value: 7, label: 'Top 7 average' },
     ],
-    growing:     [
+    growing: [
       { value: 15, label: 'Average position under 15' },
       { value: 10, label: 'Page 1 average' },
-      { value: 7,  label: 'Top 7 average' },
-      { value: 5,  label: 'Top 5 average' },
+      { value: 7, label: 'Top 7 average' },
+      { value: 5, label: 'Top 5 average' },
     ],
     established: [
       { value: 10, label: 'Page 1 average' },
-      { value: 7,  label: 'Top 7 average' },
-      { value: 5,  label: 'Top 5 average' },
-      { value: 3,  label: 'Top 3 average' },
+      { value: 7, label: 'Top 7 average' },
+      { value: 5, label: 'Top 5 average' },
+      { value: 3, label: 'Top 3 average' },
     ],
-    authority:   [
-      { value: 7,  label: 'Top 7 average' },
-      { value: 5,  label: 'Top 5 average' },
-      { value: 3,  label: 'Top 3 average' },
-      { value: 1.5,label: 'Dominant position' },
+    authority: [
+      { value: 7, label: 'Top 7 average' },
+      { value: 5, label: 'Top 5 average' },
+      { value: 3, label: 'Top 3 average' },
+      { value: 1.5, label: 'Dominant position' },
     ],
   },
 
   potential: {
     // Additional visitors from near-miss optimization
-    nascent:     [
-      { value: 5,   label: '+5 potential visitors' },
-      { value: 15,  label: '+15 potential visitors' },
-      { value: 30,  label: '+30 potential visitors' },
-      { value: 50,  label: '+50 potential visitors' },
+    nascent: [
+      { value: 5, label: '+5 potential visitors' },
+      { value: 15, label: '+15 potential visitors' },
+      { value: 30, label: '+30 potential visitors' },
+      { value: 50, label: '+50 potential visitors' },
     ],
-    emerging:    [
-      { value: 20,  label: '+20 potential visitors' },
-      { value: 50,  label: '+50 potential visitors' },
+    emerging: [
+      { value: 20, label: '+20 potential visitors' },
+      { value: 50, label: '+50 potential visitors' },
       { value: 100, label: '+100 potential visitors' },
       { value: 200, label: '+200 potential visitors' },
     ],
-    growing:     [
-      { value: 50,  label: '+50 potential visitors' },
+    growing: [
+      { value: 50, label: '+50 potential visitors' },
       { value: 150, label: '+150 potential visitors' },
       { value: 300, label: '+300 potential visitors' },
       { value: 500, label: '+500 potential visitors' },
     ],
     established: [
-      { value: 200,  label: '+200 potential visitors' },
-      { value: 500,  label: '+500 potential visitors' },
+      { value: 200, label: '+200 potential visitors' },
+      { value: 500, label: '+500 potential visitors' },
       { value: 1000, label: '+1K potential visitors' },
       { value: 2500, label: '+2.5K potential visitors' },
     ],
-    authority:   [
-      { value: 500,  label: '+500 potential visitors' },
+    authority: [
+      { value: 500, label: '+500 potential visitors' },
       { value: 1500, label: '+1.5K potential visitors' },
       { value: 3000, label: '+3K potential visitors' },
       { value: 5000, label: '+5K potential visitors' },
@@ -216,7 +216,9 @@ export const MILESTONE_TABLE = {
 export function assignTier(weeklyImpressions = 0) {
   let tier = SITE_TIERS[0].id;
   for (const t of SITE_TIERS) {
-    if (weeklyImpressions >= t.minImpressions) {tier = t.id;}
+    if (weeklyImpressions >= t.minImpressions) {
+      tier = t.id;
+    }
   }
   return tier;
 }
@@ -231,7 +233,9 @@ export function assignTier(weeklyImpressions = 0) {
  */
 export function getNextMilestone(metric, currentValue, tier) {
   const thresholds = MILESTONE_TABLE[metric]?.[tier];
-  if (!thresholds) {return null;}
+  if (!thresholds) {
+    return null;
+  }
 
   if (metric === 'position') {
     // Position: lower is better — find the first threshold below current value
@@ -245,7 +249,9 @@ export function getNextMilestone(metric, currentValue, tier) {
 
   // Normal metrics: higher is better — find the first threshold above current value
   for (const t of thresholds) {
-    if (currentValue < t.value) {return t;}
+    if (currentValue < t.value) {
+      return t;
+    }
   }
   return null; // All milestones achieved
 }
@@ -259,7 +265,9 @@ export function getNextMilestone(metric, currentValue, tier) {
  * @returns {Array<{weekStart: string, clicks: number, impressions: number, ctr: number, position: number|null}>}
  */
 export function computeWeeklyAggregates(kpiTrend, maxWeeks = 8) {
-  if (!kpiTrend?.hasData || !kpiTrend.days?.length) {return [];}
+  if (!kpiTrend?.hasData || !kpiTrend.days?.length) {
+    return [];
+  }
 
   const days = kpiTrend.days;
 
@@ -281,16 +289,24 @@ export function computeWeeklyAggregates(kpiTrend, maxWeeks = 8) {
 
   // Aggregate each week and filter to weeks with at least 3 days of data
   const weeks = [...weekBuckets.values()]
-    .filter(w => w.days.length >= 3) // Don't show partial weeks
-    .map(w => {
+    .filter((w) => w.days.length >= 3) // Don't show partial weeks
+    .map((w) => {
       const clicks = w.days.reduce((s, d) => s + (d.clicks || 0), 0);
       const impressions = w.days.reduce((s, d) => s + (d.impressions || 0), 0);
       const ctr = impressions > 0 ? (clicks / impressions) * 100 : 0;
-      const positionDays = w.days.filter(d => d.position != null);
-      const position = positionDays.length > 0
-        ? positionDays.reduce((s, d) => s + d.position, 0) / positionDays.length
-        : null;
-      return { weekStart: w.weekStart, clicks, impressions, ctr, position, dayCount: w.days.length };
+      const positionDays = w.days.filter((d) => d.position != null);
+      const position =
+        positionDays.length > 0
+          ? positionDays.reduce((s, d) => s + d.position, 0) / positionDays.length
+          : null;
+      return {
+        weekStart: w.weekStart,
+        clicks,
+        impressions,
+        ctr,
+        position,
+        dayCount: w.days.length,
+      };
     })
     .sort((a, b) => a.weekStart.localeCompare(b.weekStart));
 
@@ -310,12 +326,14 @@ export function computeWeeklyAggregates(kpiTrend, maxWeeks = 8) {
  * @returns {string} SVG HTML string, or empty string if fewer than 2 data points
  */
 export function renderSparklineSVG(values, opts = {}) {
-  if (!values || values.length < 2) {return '';}
+  if (!values || values.length < 2) {
+    return '';
+  }
 
   const {
     color = 'var(--accent)',
     highlightColor = 'var(--text-primary)',
-    lowerBetter = false
+    lowerBetter = false,
   } = opts;
 
   const width = 80;
@@ -328,12 +346,10 @@ export function renderSparklineSVG(values, opts = {}) {
   const max = Math.max(...values);
   const min = Math.min(...values);
   const range = max - min || 1;
-  const normalized = values.map(v => (v - min) / range);
+  const normalized = values.map((v) => (v - min) / range);
 
   // For position (lower is better), invert: smaller value → taller bar
-  const heights = lowerBetter
-    ? normalized.map(n => 1 - n)
-    : normalized;
+  const heights = lowerBetter ? normalized.map((n) => 1 - n) : normalized;
 
   const minBarHeight = 3; // Minimum visible bar height
 

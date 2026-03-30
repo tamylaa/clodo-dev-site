@@ -52,4 +52,23 @@ describe('cockpit meta and header active property', () => {
 
         expect(html).not.toContain('title="Active property"');
     });
+
+    it('buildHeader tags overflow actions for nav telemetry', () => {
+        const html = buildHeader(
+            {
+                productName: 'Visibility Engine',
+                siteUrl: 'https://example.com',
+                siteDomain: 'example.com',
+            },
+            { available: true, connectionMethod: 'http' },
+            { isAuthenticated: true, logoutUrl: '/my/logout' }
+        );
+
+        expect(html).toContain('data-nav-target="settings"');
+        expect(html).toContain('data-nav-target="shares"');
+        expect(html).toContain('data-nav-target="refer"');
+        expect(html).toContain('data-nav-target="billing"');
+        expect(html).toContain('data-nav-target="scan-pages"');
+        expect(html).toContain('data-nav-target="export-share"');
+    });
 });

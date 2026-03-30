@@ -10,7 +10,6 @@
  * @module workflows/profiles
  */
 
-
 // ═══════════════════════════════════════════════════════════════════
 // PROFILE SHAPE
 // ═══════════════════════════════════════════════════════════════════
@@ -26,14 +25,12 @@
  * @property {number} [options.timeoutMs=120000] - Max total execution time
  */
 
-
 // ═══════════════════════════════════════════════════════════════════
 // PREDEFINED PROFILES
 // ═══════════════════════════════════════════════════════════════════
 
 /** @type {Record<string, WorkflowProfile>} */
 const PROFILES = {
-
   // ── Full admin cron pipeline — everything ──────────────────────
   'full-analytics': {
     id: 'full-analytics',
@@ -59,7 +56,7 @@ const PROFILES = {
     options: {
       parallelize: true,
       continueOnError: true,
-      timeoutMs: 180000,  // 3 minutes
+      timeoutMs: 180000, // 3 minutes
     },
   },
 
@@ -85,7 +82,7 @@ const PROFILES = {
     options: {
       parallelize: true,
       continueOnError: true,
-      timeoutMs: 120000,  // 2 minutes (more steps)
+      timeoutMs: 120000, // 2 minutes (more steps)
     },
   },
 
@@ -93,14 +90,11 @@ const PROFILES = {
   'refresh-only': {
     id: 'refresh-only',
     label: 'Refresh Only (extract + consolidate)',
-    steps: [
-      'extract-quick',
-      'consolidate',
-    ],
+    steps: ['extract-quick', 'consolidate'],
     options: {
       parallelize: false,
       continueOnError: false,
-      timeoutMs: 55000,  // 55 seconds (extraction ~25s + consolidation ~10s + buffer)
+      timeoutMs: 55000, // 55 seconds (extraction ~25s + consolidation ~10s + buffer)
     },
   },
 
@@ -109,7 +103,7 @@ const PROFILES = {
     id: 'analysis-only',
     label: 'Analysis Only (from cached consolidated data)',
     steps: [
-      'consolidate',      // Will load from KV since no extract step
+      'consolidate', // Will load from KV since no extract step
       'deep-analysis',
       'predictive-analysis',
       'anomaly-detection',
@@ -148,7 +142,7 @@ const PROFILES = {
   },
 
   // ── Intelligence-only — just the competitive intel steps ────────
-  'intelligence': {
+  intelligence: {
     id: 'intelligence',
     label: 'Competitive Intelligence Module',
     steps: [
@@ -167,7 +161,7 @@ const PROFILES = {
   },
 
   // ── Content pipeline — content audit + AI rewrites + briefs ────
-  'content': {
+  content: {
     id: 'content',
     label: 'Content Intelligence Pipeline',
     steps: [
@@ -185,7 +179,6 @@ const PROFILES = {
     },
   },
 };
-
 
 // ═══════════════════════════════════════════════════════════════════
 // PROFILE API
@@ -213,7 +206,7 @@ export function getProfileNames() {
  * @returns {Array<{id: string, label: string, stepCount: number}>}
  */
 export function listProfiles() {
-  return Object.values(PROFILES).map(p => ({
+  return Object.values(PROFILES).map((p) => ({
     id: p.id,
     label: p.label,
     stepCount: p.steps.length,
@@ -241,4 +234,3 @@ export function createCustomProfile(id, stepIds, options = {}) {
     },
   };
 }
-

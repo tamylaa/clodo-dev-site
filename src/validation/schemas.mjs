@@ -20,10 +20,12 @@ export const GoogleAccountSchema = z.object({
   expiresAt: z.number().optional(),
 });
 
-export const SiteURLSchema = z.string().refine(
-  (val) => /^https?:\/\/.+/.test(val) || /^sc-domain:.+/.test(val),
-  'Must be a URL (http/https) or Google SC domain property (sc-domain:...)'
-);
+export const SiteURLSchema = z
+  .string()
+  .refine(
+    (val) => /^https?:\/\/.+/.test(val) || /^sc-domain:.+/.test(val),
+    'Must be a URL (http/https) or Google SC domain property (sc-domain:...)'
+  );
 
 export const DateRangeSchema = z.object({
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD format'),
@@ -59,16 +61,22 @@ export const GSCConsolidatedDataSchema = z.object({
   }),
   queries: z.array(GSCQuerySchema).default([]),
   pages: z.array(GSCPageSchema).default([]),
-  dailyTotals: z.array(z.object({
-    date: z.string(),
-    clicks: z.number().int().gte(0),
-    impressions: z.number().int().gte(0),
-  })).default([]),
-  metadata: z.object({
-    extractedAt: z.string().optional(),
-    gscEndDate: z.string().optional(),
-    dataLagDays: z.number().optional(),
-  }).optional(),
+  dailyTotals: z
+    .array(
+      z.object({
+        date: z.string(),
+        clicks: z.number().int().gte(0),
+        impressions: z.number().int().gte(0),
+      })
+    )
+    .default([]),
+  metadata: z
+    .object({
+      extractedAt: z.string().optional(),
+      gscEndDate: z.string().optional(),
+      dataLagDays: z.number().optional(),
+    })
+    .optional(),
 });
 
 // ═══════════════════════════════════════════════════════════════
@@ -137,7 +145,15 @@ export const CreditTransactionSchema = z.object({
   timestamp: z.number().int().positive().optional(),
 });
 
-export const SubscriptionPlanSchema = z.enum(['free', 'starter', 'growth', 'pro', 'trial', 'base', 'enterprise']);
+export const SubscriptionPlanSchema = z.enum([
+  'free',
+  'starter',
+  'growth',
+  'pro',
+  'trial',
+  'base',
+  'enterprise',
+]);
 
 export const SubscriptionSchema = z.object({
   userId: z.string(),
@@ -165,10 +181,14 @@ export const CachedAIResultSchema = z.object({
   source: z.enum(['platform', 'user']).default('platform'),
   model: z.string(),
   summary: z.string().optional(),
-  recommendations: z.array(z.object({
-    text: z.string(),
-    priority: z.enum(['high', 'medium', 'low']),
-  })).optional(),
+  recommendations: z
+    .array(
+      z.object({
+        text: z.string(),
+        priority: z.enum(['high', 'medium', 'low']),
+      })
+    )
+    .optional(),
 });
 
 // ═══════════════════════════════════════════════════════════════

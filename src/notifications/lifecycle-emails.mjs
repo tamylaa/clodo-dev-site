@@ -1,6 +1,6 @@
 /**
  * Lifecycle Email Templates
- * 
+ *
  * Branded, responsive email templates for the entire user journey:
  * welcome, onboarding drip, trial expiring, plan expired, credit alerts,
  * milestone celebrations, and re-engagement.
@@ -143,14 +143,27 @@ function step(num, title, desc) {
 </div>`;
 }
 
-function escHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
-
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
 // ═══════════════════════════════════════════════════════════════════
 // WELCOME EMAIL — sent immediately on first GSC connect
 // ═══════════════════════════════════════════════════════════════════
 
-export function buildWelcomeEmail({ email, cockpitUrl, billingUrl, settingsUrl, trialActivated = true, credits = 20, brand: optBrand }) {
+export function buildWelcomeEmail({
+  email,
+  cockpitUrl,
+  billingUrl,
+  settingsUrl,
+  trialActivated = true,
+  credits = 20,
+  brand: optBrand,
+}) {
   BRAND = getEmailBrand(optBrand);
   const subject = `🎉 Welcome to ${BRAND.name} — your SEO autopilot is ready`;
   const preheader = `Your free trial is active with ${credits} AI credits. See what's happening with your site.`;
@@ -206,27 +219,41 @@ Follow us: ${BRAND.xUrl}`;
 
   return {
     subject,
-    html: wrapEmail(bodyHtml, { preheader, cockpitUrl, unsubscribeUrl: `${settingsUrl}#email-prefs` }),
-    text
+    html: wrapEmail(bodyHtml, {
+      preheader,
+      cockpitUrl,
+      unsubscribeUrl: `${settingsUrl}#email-prefs`,
+    }),
+    text,
   };
 }
-
 
 // ═══════════════════════════════════════════════════════════════════
 // DAY 1 — "Your first insights are ready"
 // ═══════════════════════════════════════════════════════════════════
 
-export function buildDay1Email({ email, cockpitUrl, topKeywords = [], totalImpressions = 0, brand: optBrand }) {
+export function buildDay1Email({
+  email,
+  cockpitUrl,
+  topKeywords = [],
+  totalImpressions = 0,
+  brand: optBrand,
+}) {
   BRAND = getEmailBrand(optBrand);
   const subject = `📊 Your first SEO insights are in — here's what we found`;
   const preheader = `${totalImpressions > 0 ? totalImpressions.toLocaleString() + ' impressions tracked. ' : ''}See your keyword trends.`;
 
-  const keywordRows = topKeywords.slice(0, 5).map(kw => `
+  const keywordRows = topKeywords
+    .slice(0, 5)
+    .map(
+      (kw) => `
 <tr>
   <td style="padding:8px 12px;font-size:13px;color:#f8fafc;border-bottom:1px solid #334155;">${escHtml(kw.query || kw.keyword || '')}</td>
   <td style="padding:8px 12px;font-size:13px;color:${BRAND.muted};text-align:right;border-bottom:1px solid #334155;">${(kw.position || 0).toFixed(1)}</td>
   <td style="padding:8px 12px;font-size:13px;color:${BRAND.muted};text-align:right;border-bottom:1px solid #334155;">${(kw.clicks || 0).toLocaleString()}</td>
-</tr>`).join('');
+</tr>`
+    )
+    .join('');
 
   const bodyHtml = `
 <h1 style="font-size:20px;font-weight:700;color:#f8fafc;margin:0 0 8px;">Your first day's insights 📊</h1>
@@ -234,13 +261,19 @@ export function buildDay1Email({ email, cockpitUrl, topKeywords = [], totalImpre
   We've been crunching your Search Console data overnight. Here's a quick peek at what your site looks like in Google.
 </p>
 
-${totalImpressions > 0 ? `
+${
+  totalImpressions > 0
+    ? `
 <div style="background:#0f172a;border:1px solid #334155;border-radius:12px;padding:16px;margin-bottom:20px;text-align:center;">
   <div style="font-size:28px;font-weight:700;color:#f8fafc;">${totalImpressions.toLocaleString()}</div>
   <div style="font-size:12px;color:${BRAND.muted};">total impressions tracked</div>
-</div>` : ''}
+</div>`
+    : ''
+}
 
-${keywordRows ? `
+${
+  keywordRows
+    ? `
 <div style="font-size:14px;font-weight:600;color:#f8fafc;margin-bottom:8px;">🔑 Your top keywords</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0f172a;border:1px solid #334155;border-radius:10px;overflow:hidden;margin-bottom:20px;">
 <tr style="background:#334155;">
@@ -249,7 +282,9 @@ ${keywordRows ? `
   <th style="padding:8px 12px;text-align:right;font-size:12px;color:${BRAND.muted};font-weight:600;">Clicks</th>
 </tr>
 ${keywordRows}
-</table>` : ''}
+</table>`
+    : ''
+}
 
 ${ctaButton('See Full Dashboard →', cockpitUrl)}
 
@@ -262,7 +297,13 @@ ${ctaButton('See Full Dashboard →', cockpitUrl)}
 ${totalImpressions > 0 ? `Total impressions tracked: ${totalImpressions.toLocaleString()}` : ''}
 
 Top keywords:
-${topKeywords.slice(0, 5).map(kw => `- ${kw.query || kw.keyword}: position ${(kw.position || 0).toFixed(1)}, ${(kw.clicks || 0)} clicks`).join('\n')}
+${topKeywords
+  .slice(0, 5)
+  .map(
+    (kw) =>
+      `- ${kw.query || kw.keyword}: position ${(kw.position || 0).toFixed(1)}, ${kw.clicks || 0} clicks`
+  )
+  .join('\n')}
 
 See your full dashboard: ${cockpitUrl}
 
@@ -271,16 +312,22 @@ Tomorrow: We'll send you actionable tips to improve your rankings.`;
   return {
     subject,
     html: wrapEmail(bodyHtml, { preheader, cockpitUrl }),
-    text
+    text,
   };
 }
-
 
 // ═══════════════════════════════════════════════════════════════════
 // DAY 3 — Actionable tips
 // ═══════════════════════════════════════════════════════════════════
 
-export function buildDay3Email({ email, cockpitUrl, settingsUrl, creditsUsed = 0, creditsRemaining = 20, brand: optBrand }) {
+export function buildDay3Email({
+  email,
+  cockpitUrl,
+  settingsUrl,
+  creditsUsed = 0,
+  creditsRemaining = 20,
+  brand: optBrand,
+}) {
   BRAND = getEmailBrand(optBrand);
   const subject = `🎯 3 quick wins to boost your rankings`;
   const preheader = `AI-powered tips based on your site data. ${creditsRemaining} credits remaining.`;
@@ -306,10 +353,14 @@ ${step(3, 'Connect more data sources', 'Each source unlocks new cockpit sections
   </div>
 </div>
 
-${creditsUsed === 0 ? `
+${
+  creditsUsed === 0
+    ? `
 <div style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.2);border-radius:10px;padding:14px;font-size:13px;color:${BRAND.warning};margin-bottom:16px;">
   ⚠️ You haven't used any AI credits yet! Try the AI tab — it's like having an SEO consultant on demand.
-</div>` : ''}
+</div>`
+    : ''
+}
 
 ${ctaButton('Open AI Chat →', cockpitUrl + '#ai')}
 
@@ -331,16 +382,24 @@ Open your cockpit: ${cockpitUrl}`;
   return {
     subject,
     html: wrapEmail(bodyHtml, { preheader, cockpitUrl }),
-    text
+    text,
   };
 }
-
 
 // ═══════════════════════════════════════════════════════════════════
 // DAY 7 — Weekly recap
 // ═══════════════════════════════════════════════════════════════════
 
-export function buildDay7Email({ email, cockpitUrl, billingUrl, trialDaysLeft = 7, creditsRemaining = 0, impressionsDelta = 0, clicksDelta = 0, brand: optBrand }) {
+export function buildDay7Email({
+  email,
+  cockpitUrl,
+  billingUrl,
+  trialDaysLeft = 7,
+  creditsRemaining = 0,
+  impressionsDelta = 0,
+  clicksDelta = 0,
+  brand: optBrand,
+}) {
   BRAND = getEmailBrand(optBrand);
   const subject = `📈 Your weekly SEO recap — ${impressionsDelta >= 0 ? '+' : ''}${impressionsDelta}% impressions`;
   const preheader = `Week 1 complete. ${trialDaysLeft} trial days left. See your trends.`;
@@ -370,9 +429,10 @@ export function buildDay7Email({ email, cockpitUrl, billingUrl, trialDaysLeft = 
 <div style="background:rgba(139,92,246,0.1);border:1px solid rgba(139,92,246,0.2);border-radius:10px;padding:16px;margin-bottom:20px;">
   <div style="font-size:14px;font-weight:600;color:#a78bfa;margin-bottom:4px;">⏰ ${trialDaysLeft} days left in your trial</div>
   <div style="font-size:13px;color:${BRAND.muted};line-height:1.5;">
-    ${creditsRemaining > 0
-      ? `You still have <strong style="color:${BRAND.color};">${creditsRemaining} AI credits</strong>. Use them before your trial ends!`
-      : `Your AI credits are used up. <a href="${billingUrl}" style="color:${BRAND.color};text-decoration:underline;">Get more credits</a> to keep the insights flowing.`
+    ${
+      creditsRemaining > 0
+        ? `You still have <strong style="color:${BRAND.color};">${creditsRemaining} AI credits</strong>. Use them before your trial ends!`
+        : `Your AI credits are used up. <a href="${billingUrl}" style="color:${BRAND.color};text-decoration:underline;">Get more credits</a> to keep the insights flowing.`
     }
   </div>
 </div>
@@ -394,20 +454,28 @@ See plans: ${billingUrl}`;
   return {
     subject,
     html: wrapEmail(bodyHtml, { preheader, cockpitUrl }),
-    text
+    text,
   };
 }
-
 
 // ═══════════════════════════════════════════════════════════════════
 // TRIAL EXPIRING — 3 days / 1 day before trial ends
 // ═══════════════════════════════════════════════════════════════════
 
-export function buildTrialExpiringEmail({ email, cockpitUrl, billingUrl, daysLeft = 3, creditsRemaining = 0, keywordsTracked = 0, brand: optBrand }) {
+export function buildTrialExpiringEmail({
+  email,
+  cockpitUrl,
+  billingUrl,
+  daysLeft = 3,
+  creditsRemaining = 0,
+  keywordsTracked = 0,
+  brand: optBrand,
+}) {
   BRAND = getEmailBrand(optBrand);
-  const subject = daysLeft <= 1
-    ? `⚠️ Your trial expires tomorrow — don't lose your data`
-    : `⏰ ${daysLeft} days left on your trial — upgrade to keep going`;
+  const subject =
+    daysLeft <= 1
+      ? `⚠️ Your trial expires tomorrow — don't lose your data`
+      : `⏰ ${daysLeft} days left on your trial — upgrade to keep going`;
   const preheader = `${keywordsTracked} keywords being tracked. Upgrade now to keep your history.`;
 
   const urgency = daysLeft <= 1 ? BRAND.danger : BRAND.warning;
@@ -468,19 +536,25 @@ Questions? ${BRAND.supportEmail}`;
   return {
     subject,
     html: wrapEmail(bodyHtml, { preheader, cockpitUrl }),
-    text
+    text,
   };
 }
-
 
 // ═══════════════════════════════════════════════════════════════════
 // PLAN EXPIRED — sent when trial or plan expires
 // ═══════════════════════════════════════════════════════════════════
 
-export function buildPlanExpiredEmail({ email, cockpitUrl, billingUrl, planName = 'trial', brand: optBrand }) {
+export function buildPlanExpiredEmail({
+  email,
+  cockpitUrl,
+  billingUrl,
+  planName = 'trial',
+  brand: optBrand,
+}) {
   BRAND = getEmailBrand(optBrand);
   const subject = `😔 Your ${planName} has expired — we saved your data`;
-  const preheader = 'Your cockpit data is preserved. Reactivate anytime to pick up where you left off.';
+  const preheader =
+    'Your cockpit data is preserved. Reactivate anytime to pick up where you left off.';
 
   const bodyHtml = `
 <h1 style="font-size:20px;font-weight:700;color:#f8fafc;margin:0 0 8px;">Your ${planName} has ended 😔</h1>
@@ -523,16 +597,21 @@ Not ready? Reply to tell us what we could improve.`;
   return {
     subject,
     html: wrapEmail(bodyHtml, { preheader, cockpitUrl }),
-    text
+    text,
   };
 }
-
 
 // ═══════════════════════════════════════════════════════════════════
 // CREDIT LOW — when credits drop below 5
 // ═══════════════════════════════════════════════════════════════════
 
-export function buildCreditLowEmail({ email, cockpitUrl, billingUrl, creditsRemaining = 3, brand: optBrand }) {
+export function buildCreditLowEmail({
+  email,
+  cockpitUrl,
+  billingUrl,
+  creditsRemaining = 3,
+  brand: optBrand,
+}) {
   BRAND = getEmailBrand(optBrand);
   const subject = `🧠 ${creditsRemaining} AI credit${creditsRemaining !== 1 ? 's' : ''} remaining — top up?`;
   const preheader = `You're running low on AI credits. Top up to keep using AI features.`;
@@ -566,25 +645,51 @@ Top up: ${billingUrl}`;
   return {
     subject,
     html: wrapEmail(bodyHtml, { preheader, cockpitUrl }),
-    text
+    text,
   };
 }
-
 
 // ═══════════════════════════════════════════════════════════════════
 // MILESTONE — usage celebration
 // ═══════════════════════════════════════════════════════════════════
 
-export function buildMilestoneEmail({ email, cockpitUrl, milestone, value, billingUrl, brand: optBrand }) {
+export function buildMilestoneEmail({
+  email,
+  cockpitUrl,
+  milestone,
+  value,
+  billingUrl,
+  brand: optBrand,
+}) {
   BRAND = getEmailBrand(optBrand);
   const milestones = {
-    first_ai: { icon: '🧠', title: 'First AI insight!', desc: 'You just used the AI engine for the first time.' },
-    ten_queries: { icon: '🔑', title: '10+ keywords tracked!', desc: 'Your keyword coverage is growing — nice work.' },
-    week_streak: { icon: '🔥', title: '7-day streak!', desc: 'You\'ve checked your cockpit every day for a week.' },
-    credits_used_10: { icon: '⚡', title: '10 AI credits used!', desc: 'You\'re getting great value from AI insights.' },
+    first_ai: {
+      icon: '🧠',
+      title: 'First AI insight!',
+      desc: 'You just used the AI engine for the first time.',
+    },
+    ten_queries: {
+      icon: '🔑',
+      title: '10+ keywords tracked!',
+      desc: 'Your keyword coverage is growing — nice work.',
+    },
+    week_streak: {
+      icon: '🔥',
+      title: '7-day streak!',
+      desc: "You've checked your cockpit every day for a week.",
+    },
+    credits_used_10: {
+      icon: '⚡',
+      title: '10 AI credits used!',
+      desc: "You're getting great value from AI insights.",
+    },
   };
 
-  const m = milestones[milestone] || { icon: '🎉', title: `Milestone: ${milestone}`, desc: `You reached ${value}!` };
+  const m = milestones[milestone] || {
+    icon: '🎉',
+    title: `Milestone: ${milestone}`,
+    desc: `You reached ${value}!`,
+  };
 
   const subject = `${m.icon} ${m.title} — ${BRAND.name}`;
   const preheader = m.desc;
@@ -607,10 +712,9 @@ ${ctaButton('Keep Going →', cockpitUrl)}
   return {
     subject,
     html: wrapEmail(bodyHtml, { preheader, cockpitUrl }),
-    text
+    text,
   };
 }
-
 
 // ═══════════════════════════════════════════════════════════════════
 // RE-ENGAGEMENT — sent 7 days after plan expired if no reactivation
@@ -660,10 +764,9 @@ Reply to tell us what would bring you back.`;
   return {
     subject,
     html: wrapEmail(bodyHtml, { preheader, cockpitUrl }),
-    text
+    text,
   };
 }
-
 
 export default {
   buildWelcomeEmail,

@@ -32,11 +32,15 @@ const PII_FIELDS = Object.freeze(['email', 'shopOwnerEmail', 'customer_email', '
  * @returns {Promise<string>} hex hash
  */
 export async function hashEmail(email) {
-    if (!email) { return ANON_KEY; }
-    const normalized = email.toLowerCase().trim();
-    const data = new TextEncoder().encode(normalized);
-    const hash = await crypto.subtle.digest(KEY_HASH_ALGO, data);
-    return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, '0')).join('');
+  if (!email) {
+    return ANON_KEY;
+  }
+  const normalized = email.toLowerCase().trim();
+  const data = new TextEncoder().encode(normalized);
+  const hash = await crypto.subtle.digest(KEY_HASH_ALGO, data);
+  return Array.from(new Uint8Array(hash))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
 }
 
 /**
@@ -49,23 +53,28 @@ export async function hashEmail(email) {
  * @returns {Promise<string>}
  */
 export async function encryptPII(plaintext, encryptionKey) {
-    if (!encryptionKey || !plaintext) { return plaintext || ''; }
+  if (!encryptionKey || !plaintext) {
+    return plaintext || '';
+  }
 
-    try {
-        const keyData = await crypto.subtle.digest(KEY_HASH_ALGO, new TextEncoder().encode(encryptionKey));
-        const cryptoKey = await crypto.subtle.importKey('raw', keyData, ALGO, false, ['encrypt']);
-        const iv = crypto.getRandomValues(new Uint8Array(GCM_IV_BYTES));
-        const encoded = new TextEncoder().encode(plaintext);
-        const ciphertext = await crypto.subtle.encrypt({ name: ALGO, iv }, cryptoKey, encoded);
+  try {
+    const keyData = await crypto.subtle.digest(
+      KEY_HASH_ALGO,
+      new TextEncoder().encode(encryptionKey)
+    );
+    const cryptoKey = await crypto.subtle.importKey('raw', keyData, ALGO, false, ['encrypt']);
+    const iv = crypto.getRandomValues(new Uint8Array(GCM_IV_BYTES));
+    const encoded = new TextEncoder().encode(plaintext);
+    const ciphertext = await crypto.subtle.encrypt({ name: ALGO, iv }, cryptoKey, encoded);
 
-        // Format: "enc:iv_base64:ciphertext_base64"
-        const ivB64 = btoa(String.fromCharCode(...iv));
-        const ctB64 = btoa(String.fromCharCode(...new Uint8Array(ciphertext)));
-        return `enc:${ivB64}:${ctB64}`;
-    } catch (err) {
-        console.error('[PII] Encryption failed, storing plaintext:', err.message);
-        return plaintext;
-    }
+    // Format: "enc:iv_base64:ciphertext_base64"
+    const ivB64 = btoa(String.fromCharCode(...iv));
+    const ctB64 = btoa(String.fromCharCode(...new Uint8Array(ciphertext)));
+    return `enc:${ivB64}:${ctB64}`;
+  } catch (err) {
+    console.error('[PII] Encryption failed, storing plaintext:', err.message);
+    return plaintext;
+  }
 }
 
 /**
@@ -77,20 +86,25 @@ export async function encryptPII(plaintext, encryptionKey) {
  * @returns {Promise<string>}
  */
 export async function decryptPII(value, encryptionKey) {
-    if (!value || !encryptionKey || !value.startsWith('enc:')) { return value || ''; }
+  if (!value || !encryptionKey || !value.startsWith('enc:')) {
+    return value || '';
+  }
 
-    try {
-        const [, ivB64, ctB64] = value.split(':');
-        const keyData = await crypto.subtle.digest(KEY_HASH_ALGO, new TextEncoder().encode(encryptionKey));
-        const cryptoKey = await crypto.subtle.importKey('raw', keyData, ALGO, false, ['decrypt']);
-        const iv = Uint8Array.from(atob(ivB64), c => c.charCodeAt(0));
-        const ciphertext = Uint8Array.from(atob(ctB64), c => c.charCodeAt(0));
-        const decrypted = await crypto.subtle.decrypt({ name: ALGO, iv }, cryptoKey, ciphertext);
-        return new TextDecoder().decode(decrypted);
-    } catch (err) {
-        console.error('[PII] Decryption failed:', err.message);
-        return value; // Return raw value as fallback
-    }
+  try {
+    const [, ivB64, ctB64] = value.split(':');
+    const keyData = await crypto.subtle.digest(
+      KEY_HASH_ALGO,
+      new TextEncoder().encode(encryptionKey)
+    );
+    const cryptoKey = await crypto.subtle.importKey('raw', keyData, ALGO, false, ['decrypt']);
+    const iv = Uint8Array.from(atob(ivB64), (c) => c.charCodeAt(0));
+    const ciphertext = Uint8Array.from(atob(ctB64), (c) => c.charCodeAt(0));
+    const decrypted = await crypto.subtle.decrypt({ name: ALGO, iv }, cryptoKey, ciphertext);
+    return new TextDecoder().decode(decrypted);
+  } catch (err) {
+    console.error('[PII] Decryption failed:', err.message);
+    return value; // Return raw value as fallback
+  }
 }
 
 /**
@@ -102,8 +116,8 @@ export async function decryptPII(value, encryptionKey) {
  * @returns {Promise<string>}
  */
 export async function hashKVKey(prefix, email) {
-    const hashed = await hashEmail(email);
-    return `${prefix}:${hashed}`;
+  const hashed = await hashEmail(email);
+  return `${prefix}:${hashed}`;
 }
 
 /**
@@ -115,17 +129,19 @@ export async function hashKVKey(prefix, email) {
  * @returns {Promise<object>}
  */
 export async function encryptObjectPII(data, encryptionKey) {
-    if (!encryptionKey || !data || typeof data !== 'object') { return data; }
+  if (!encryptionKey || !data || typeof data !== 'object') {
+    return data;
+  }
 
-    const result = { ...data };
+  const result = { ...data };
 
-    for (const field of PII_FIELDS) {
-        if (typeof result[field] === 'string' && result[field]) {
-            result[field] = await encryptPII(result[field], encryptionKey);
-        }
+  for (const field of PII_FIELDS) {
+    if (typeof result[field] === 'string' && result[field]) {
+      result[field] = await encryptPII(result[field], encryptionKey);
     }
+  }
 
-    return result;
+  return result;
 }
 
 /**
@@ -136,15 +152,17 @@ export async function encryptObjectPII(data, encryptionKey) {
  * @returns {Promise<object>}
  */
 export async function decryptObjectPII(data, encryptionKey) {
-    if (!encryptionKey || !data || typeof data !== 'object') { return data; }
+  if (!encryptionKey || !data || typeof data !== 'object') {
+    return data;
+  }
 
-    const result = { ...data };
+  const result = { ...data };
 
-    for (const field of PII_FIELDS) {
-        if (typeof result[field] === 'string' && result[field].startsWith('enc:')) {
-            result[field] = await decryptPII(result[field], encryptionKey);
-        }
+  for (const field of PII_FIELDS) {
+    if (typeof result[field] === 'string' && result[field].startsWith('enc:')) {
+      result[field] = await decryptPII(result[field], encryptionKey);
     }
+  }
 
-    return result;
+  return result;
 }

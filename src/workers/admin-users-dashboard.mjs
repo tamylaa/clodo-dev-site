@@ -48,17 +48,22 @@ export async function handleAdminUsers(c) {
     _getPlatformCosts(c.env),
   ]);
 
-  const prospectEmails = prospectListRaw.status === 'fulfilled' && Array.isArray(prospectListRaw.value)
-    ? prospectListRaw.value : [];
+  const prospectEmails =
+    prospectListRaw.status === 'fulfilled' && Array.isArray(prospectListRaw.value)
+      ? prospectListRaw.value
+      : [];
   const events = recentEvents.status === 'fulfilled' ? recentEvents.value : [];
   const costs = platformCosts.status === 'fulfilled' ? platformCosts.value : [];
 
   // Fetch prospect details for each email (batched)
   const prospects = [];
-  for (const email of prospectEmails.slice(-50)) { // Last 50 users
+  for (const email of prospectEmails.slice(-50)) {
+    // Last 50 users
     try {
       const p = await c.env.KV_ANALYTICS.get(`prospect:${email}`, 'json');
-      if (p) {prospects.push({ ...p, email });}
+      if (p) {
+        prospects.push({ ...p, email });
+      }
     } catch {} /* silent: skip individual prospect KV read failures */
   }
 
@@ -75,7 +80,9 @@ export async function handleAdminUsers(c) {
 // ── Internal Helpers ──────────────────────────────────────────────────────
 
 async function _getPlatformCosts(env) {
-  if (!env.DB) {return [];}
+  if (!env.DB) {
+    return [];
+  }
   try {
     const { getPlatformApiSummary } = await import('../database/platform-api-tracker.mjs');
     return await getPlatformApiSummary(env.DB, 30);
@@ -87,31 +94,54 @@ async function _getPlatformCosts(env) {
 import { escapeHtml as _escapeHtml } from '../utils/sanitize.mjs';
 
 function _timeAgo(isoStr) {
-  if (!isoStr) {return 'never';}
+  if (!isoStr) {
+    return 'never';
+  }
   const ms = Date.now() - new Date(isoStr).getTime();
-  if (ms < TTL_MS.ONE_MINUTE) {return 'just now';}
-  if (ms < TTL_MS.ONE_HOUR) {return Math.floor(ms / TTL_MS.ONE_MINUTE) + 'm ago';}
-  if (ms < TTL_MS.ONE_DAY) {return Math.floor(ms / TTL_MS.ONE_HOUR) + 'h ago';}
+  if (ms < TTL_MS.ONE_MINUTE) {
+    return 'just now';
+  }
+  if (ms < TTL_MS.ONE_HOUR) {
+    return Math.floor(ms / TTL_MS.ONE_MINUTE) + 'm ago';
+  }
+  if (ms < TTL_MS.ONE_DAY) {
+    return Math.floor(ms / TTL_MS.ONE_HOUR) + 'h ago';
+  }
   return Math.floor(ms / TTL_MS.ONE_DAY) + 'd ago';
 }
 
 function _eventBadge(event) {
   const colors = {
-    oauth_started: '#8b5cf6', oauth_completed: '#10b981',
-    session_created: '#10b981', cockpit_loaded: '#3b82f6',
-    oauth_failed: '#ef4444', token_expired: '#ef4444',
-    gsc_fetch_failed: '#ef4444', gsc_no_sites: '#f59e0b', gsc_timeout: '#f59e0b',
-    cockpit_cache_hit: '#06b6d4', cockpit_cache_miss: '#f97316',
-    auth_gate_viewed: '#6366f1', welcome_back_viewed: '#8b5cf6',
-    loading_page_shown: '#06b6d4', quick_login: '#10b981',
-    quick_login_failed: '#ef4444', session_destroyed: '#f97316',
-    ai_result_viewed: '#f97316', settings_viewed: '#6366f1',
-    billing_viewed: '#8b5cf6', enterprise_inquiry: '#10b981',
-    disconnect: '#f97316', forget_me: '#f97316',
+    oauth_started: '#8b5cf6',
+    oauth_completed: '#10b981',
+    session_created: '#10b981',
+    cockpit_loaded: '#3b82f6',
+    oauth_failed: '#ef4444',
+    token_expired: '#ef4444',
+    gsc_fetch_failed: '#ef4444',
+    gsc_no_sites: '#f59e0b',
+    gsc_timeout: '#f59e0b',
+    cockpit_cache_hit: '#06b6d4',
+    cockpit_cache_miss: '#f97316',
+    auth_gate_viewed: '#6366f1',
+    welcome_back_viewed: '#8b5cf6',
+    loading_page_shown: '#06b6d4',
+    quick_login: '#10b981',
+    quick_login_failed: '#ef4444',
+    session_destroyed: '#f97316',
+    ai_result_viewed: '#f97316',
+    settings_viewed: '#6366f1',
+    billing_viewed: '#8b5cf6',
+    enterprise_inquiry: '#10b981',
+    disconnect: '#f97316',
+    forget_me: '#f97316',
     // KV propagation lag observability
-    kv_retry_success: '#10b981', kv_retry_failed: '#ef4444',
+    kv_retry_success: '#10b981',
+    kv_retry_failed: '#ef4444',
     // GSC connection sequence observability
-    site_picker_shown: '#8b5cf6', gsc_data_ready: '#10b981', cockpit_error: '#ef4444',
+    site_picker_shown: '#8b5cf6',
+    gsc_data_ready: '#10b981',
+    cockpit_error: '#ef4444',
   };
   const color = colors[event] || '#94a3b8';
   return `<span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:0.75rem;font-weight:600;background:${color}22;color:${color};border:1px solid ${color}44;">${_escapeHtml(event)}</span>`;
@@ -121,11 +151,13 @@ function _eventBadge(event) {
 
 function renderDashboard(prospects, events, costs) {
   const totalUsers = prospects.length;
-  const firstTimeUsers = prospects.filter(p => p.connectionCount === 1).length;
+  const firstTimeUsers = prospects.filter((p) => p.connectionCount === 1).length;
   const repeatUsers = totalUsers - firstTimeUsers;
   const totalCost = costs.reduce((s, c) => s + (c.total_cost || 0), 0);
 
-  const userRows = prospects.map(p => `
+  const userRows = prospects
+    .map(
+      (p) => `
     <tr>
       <td><a href="?user=${encodeURIComponent(p.email)}" style="color:#3b82f6;text-decoration:none;">${_escapeHtml(p.email)}</a></td>
       <td>${p.connectionCount || 1}</td>
@@ -133,25 +165,37 @@ function renderDashboard(prospects, events, costs) {
       <td>${_timeAgo(p.lastConnectedAt)}</td>
       <td>${_escapeHtml(p.source || 'oauth')}</td>
     </tr>
-  `).join('');
+  `
+    )
+    .join('');
 
-  const eventRows = events.slice(-50).reverse().map(e => `
+  const eventRows = events
+    .slice(-50)
+    .reverse()
+    .map(
+      (e) => `
     <tr>
-      <td style="white-space:nowrap;">${new Date(e.timestamp).toLocaleString('en-US', { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' })}</td>
+      <td style="white-space:nowrap;">${new Date(e.timestamp).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
       <td>${_escapeHtml(e.email)}</td>
       <td>${_eventBadge(e.event)}</td>
       <td style="max-width:300px;overflow:hidden;text-overflow:ellipsis;">${_escapeHtml(e.detail || e.error || e.page || '')}</td>
     </tr>
-  `).join('');
+  `
+    )
+    .join('');
 
-  const costRows = costs.map(c => `
+  const costRows = costs
+    .map(
+      (c) => `
     <tr>
       <td>${_escapeHtml(c.api_type || '')}</td>
       <td>${_escapeHtml(c.provider || '')}</td>
       <td>${c.call_count || 0}</td>
       <td>$${(c.total_cost || 0).toFixed(4)}</td>
     </tr>
-  `).join('');
+  `
+    )
+    .join('');
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -201,24 +245,34 @@ function renderDashboard(prospects, events, costs) {
     ${eventRows ? `<table><thead><tr><th>Time</th><th>User</th><th>Event</th><th>Detail</th></tr></thead><tbody>${eventRows}</tbody></table>` : '<div class="empty">No events recorded yet. Events will appear after users interact with /my.</div>'}
   </div>
 
-  ${costs.length ? `
+  ${
+    costs.length
+      ? `
   <div class="section">
     <h2>Platform API Costs (30 days)</h2>
     <table><thead><tr><th>API Type</th><th>Provider</th><th>Calls</th><th>Cost</th></tr></thead><tbody>${costRows}</tbody></table>
-  </div>` : ''}
+  </div>`
+      : ''
+  }
 
 </body>
 </html>`;
 }
 
 function renderUserDrillDown(email, prospect, journey) {
-  const eventRows = journey.slice().reverse().map(e => `
+  const eventRows = journey
+    .slice()
+    .reverse()
+    .map(
+      (e) => `
     <tr>
-      <td style="white-space:nowrap;">${new Date(e.timestamp).toLocaleString('en-US', { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit' })}</td>
+      <td style="white-space:nowrap;">${new Date(e.timestamp).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })}</td>
       <td>${_eventBadge(e.event)}</td>
       <td>${_escapeHtml(e.detail || e.error || e.page || '')}</td>
     </tr>
-  `).join('');
+  `
+    )
+    .join('');
 
   const connCount = prospect?.connectionCount || 0;
   const firstSeen = prospect?.firstConnectedAt || 'unknown';

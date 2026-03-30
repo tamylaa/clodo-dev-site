@@ -39,7 +39,9 @@
  * @returns {string} Plain text sentence (no HTML)
  */
 export function composeBusinessContext({ pk, diagnosis, businessProfile = null } = {}) {
-  if (!pk) {return '';}
+  if (!pk) {
+    return '';
+  }
 
   // If user provided a business profile, use enhanced translation
   if (businessProfile?.conversionRate > 0) {
@@ -59,7 +61,9 @@ export function composeBusinessContext({ pk, diagnosis, businessProfile = null }
  * @returns {string} Plain text sentence
  */
 export function composeMetricBusinessContext(metric, pk, businessProfile = null) {
-  if (!pk) {return '';}
+  if (!pk) {
+    return '';
+  }
 
   const hasProfile = businessProfile?.conversionRate > 0;
   const rate = businessProfile?.conversionRate || 0;
@@ -68,7 +72,9 @@ export function composeMetricBusinessContext(metric, pk, businessProfile = null)
   switch (metric) {
     case 'clicks': {
       const clicks = pk.clicks || 0;
-      if (clicks === 0) {return '';}
+      if (clicks === 0) {
+        return '';
+      }
       if (hasProfile) {
         const leads = Math.round(clicks * rate);
         if (leads < 1) {
@@ -83,7 +89,9 @@ export function composeMetricBusinessContext(metric, pk, businessProfile = null)
     case 'impressions': {
       const impressions = pk.impressions || 0;
       const ctr = pk.ctr || 0;
-      if (impressions === 0) {return '';}
+      if (impressions === 0) {
+        return '';
+      }
       const expectedClicks = Math.round(impressions * (ctr / 100));
       if (ctr > 0) {
         return `At your current ${ctr.toFixed(1)}% click rate, ${impressions.toLocaleString()} appearances translate to roughly ${expectedClicks} visitor${expectedClicks !== 1 ? 's' : ''}.`;
@@ -93,7 +101,9 @@ export function composeMetricBusinessContext(metric, pk, businessProfile = null)
 
     case 'potential': {
       const potential = pk.potential || 0;
-      if (potential <= 0) {return '';}
+      if (potential <= 0) {
+        return '';
+      }
       if (hasProfile) {
         const potentialLeads = Math.round(potential * rate);
         const potentialLeadsMonthly = potentialLeads * 4;
@@ -211,7 +221,9 @@ function _pct(rate) {
 }
 
 function _currency(amount) {
-  if (amount >= 1000) {return `$${(amount / 1000).toFixed(1)}K`;}
+  if (amount >= 1000) {
+    return `$${(amount / 1000).toFixed(1)}K`;
+  }
   return `$${Math.round(amount)}`;
 }
 
@@ -220,7 +232,7 @@ function _conversionNoun(businessModel) {
     saas: 'lead',
     ecommerce: 'sale',
     'content/advertising': 'engaged reader',
-    'local services': 'inquiry'
+    'local services': 'inquiry',
   };
   return nouns[businessModel] || 'lead';
 }

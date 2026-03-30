@@ -1,9 +1,9 @@
 /**
  * SVG Chart Generators — Pure server-side SVG for email-compatible visualizations
- * 
+ *
  * Generates inline SVG strings for: scatter plots, sparklines, geo heatmap tables,
  * page health cards, impact timelines, bar charts, and donut charts.
- * 
+ *
  * No external dependencies. Works in email clients and web browsers.
  */
 
@@ -13,7 +13,7 @@ const DEFAULT_PALETTE = {
   text: '#374151',
   textLight: '#6b7280',
   axis: '#9ca3af',
-  accent: '#3b82f6'
+  accent: '#3b82f6',
 };
 
 // ── Helper: SVG escaping ──────────────────────────────────────────────────
@@ -27,14 +27,18 @@ function esc(str) {
 }
 
 function truncate(str, maxLen = 30) {
-  if (!str || str.length <= maxLen) {return str || '';}
+  if (!str || str.length <= maxLen) {
+    return str || '';
+  }
   return str.slice(0, maxLen - 1) + '…';
 }
 
 // ── Coordinate transforms ─────────────────────────────────────────────────
 
 function mapRange(value, inMin, inMax, outMin, outMax) {
-  if (inMax === inMin) {return (outMin + outMax) / 2;}
+  if (inMax === inMin) {
+    return (outMin + outMax) / 2;
+  }
   return outMin + ((value - inMin) / (inMax - inMin)) * (outMax - outMin);
 }
 
@@ -43,7 +47,7 @@ function mapRange(value, inMin, inMax, outMin, outMax) {
 /**
  * Generate an SVG scatter plot of keyword opportunities.
  * X = impressions, Y = position (inverted: position 1 at top).
- * 
+ *
  * @param {object} scatterData - From formatScatterPlotData()
  * @param {object} [options] - { width: 600, height: 400, title }
  * @returns {string} SVG markup
@@ -59,8 +63,8 @@ export function renderScatterPlot(scatterData, options = {}) {
   const { minX = 0, maxX = 100, minY = 0, maxY = 50 } = bounds;
 
   // Position is inverted (lower = better = higher on chart)
-  const toX = v => margin.left + mapRange(v, minX, maxX, 0, plotW);
-  const toY = v => margin.top + mapRange(v, minY, maxY, plotH, 0); // Inverted
+  const toX = (v) => margin.left + mapRange(v, minX, maxX, 0, plotW);
+  const toY = (v) => margin.top + mapRange(v, minY, maxY, plotH, 0); // Inverted
 
   // Quadrant dividers
   const midX = toX(maxX / 2);
@@ -127,7 +131,7 @@ export function renderScatterPlot(scatterData, options = {}) {
 /**
  * Generate SVG sparklines for keyword position trends.
  * Returns a vertical stack of labeled sparklines.
- * 
+ *
  * @param {object} sparklineData - From formatSparklineData()
  * @param {object} [options] - { width: 500, rowHeight: 32, maxRows: 15 }
  * @returns {string} SVG markup
@@ -179,7 +183,9 @@ export function renderSparklines(sparklineData, options = {}) {
 }
 
 function renderMiniSparkline(values, x, y, w, h, color) {
-  if (!values.length) {return '';}
+  if (!values.length) {
+    return '';
+  }
 
   // Position: lower number = better, so invert Y
   const min = Math.min(...values);
@@ -195,8 +201,12 @@ function renderMiniSparkline(values, x, y, w, h, color) {
 }
 
 function getDirectionArrow(direction) {
-  if (direction === 'improving' || direction === 'slightly_improving') {return '↑';}
-  if (direction === 'declining' || direction === 'slightly_declining') {return '↓';}
+  if (direction === 'improving' || direction === 'slightly_improving') {
+    return '↑';
+  }
+  if (direction === 'declining' || direction === 'slightly_declining') {
+    return '↓';
+  }
   return '→';
 }
 
@@ -209,7 +219,7 @@ function formatDirection(direction) {
 /**
  * Generate an SVG heatmap-style table for geographic performance.
  * Each row = country, colored by opportunity gap.
- * 
+ *
  * @param {object} geoData - From formatGeoHeatmapData()
  * @param {object} [options] - { width: 500, maxRows: 20 }
  * @returns {string} SVG markup
@@ -229,7 +239,7 @@ export function renderGeoHeatmap(geoData, options = {}) {
     { label: 'Impressions', x: 170, w: 80, align: 'end' },
     { label: 'Avg Pos', x: 260, w: 60, align: 'end' },
     { label: 'CTR', x: 330, w: 60, align: 'end' },
-    { label: 'Gap', x: 400, w: 80, align: 'start' } // Visual bar
+    { label: 'Gap', x: 400, w: 80, align: 'start' }, // Visual bar
   ];
 
   let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:${DEFAULT_PALETTE.bg}">`;
@@ -274,7 +284,7 @@ export function renderGeoHeatmap(geoData, options = {}) {
 /**
  * Generate SVG page health cards in a vertical layout.
  * Each card shows page URL, health status, key metrics, and trend indicators.
- * 
+ *
  * @param {object} pageData - From formatPageHealthCards()
  * @param {object} [options] - { width: 600, maxCards: 10 }
  * @returns {string} SVG markup
@@ -318,7 +328,7 @@ export function renderPageHealthCards(pageData, options = {}) {
       { label: 'Imp', value: page.metrics.impressions || 0 },
       { label: 'CTR', value: ((page.metrics.ctr || 0) * 100).toFixed(1) + '%' },
       { label: 'Keywords', value: page.metrics.keywordCount || 0 },
-      { label: 'Score', value: page.metrics.opportunityScore?.toFixed(0) || '–' }
+      { label: 'Score', value: page.metrics.opportunityScore?.toFixed(0) || '–' },
     ];
 
     const metricSpacing = (width - 40) / metrics.length;
@@ -341,8 +351,17 @@ export function renderPageHealthCards(pageData, options = {}) {
 }
 
 function getTrendColorFromDirection(direction) {
-  if (direction === 'improving' || direction === 'slightly_improving' || direction === 'growing' || direction === 'slightly_growing') {return '#22c55e';}
-  if (direction === 'declining' || direction === 'slightly_declining') {return '#ef4444';}
+  if (
+    direction === 'improving' ||
+    direction === 'slightly_improving' ||
+    direction === 'growing' ||
+    direction === 'slightly_growing'
+  ) {
+    return '#22c55e';
+  }
+  if (direction === 'declining' || direction === 'slightly_declining') {
+    return '#ef4444';
+  }
   return '#6b7280';
 }
 
@@ -350,7 +369,7 @@ function getTrendColorFromDirection(direction) {
 
 /**
  * Generate an SVG vertical timeline of recommendations and their impacts.
- * 
+ *
  * @param {object} timelineData - From formatImpactTimeline()
  * @param {object} [options] - { width: 500, maxEntries: 15 }
  * @returns {string} SVG markup
@@ -386,7 +405,9 @@ export function renderImpactTimeline(timelineData, options = {}) {
     svg += `<text x="${lineX}" y="${y + 16}" text-anchor="middle" font-size="7" fill="white">${entry.statusIcon}</text>`;
 
     // Date
-    const dateStr = entry.date ? new Date(entry.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
+    const dateStr = entry.date
+      ? new Date(entry.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+      : '';
     svg += `<text x="${lineX + 15}" y="${y + 8}" font-size="8" fill="${DEFAULT_PALETTE.textLight}">${dateStr}</text>`;
 
     // Title
@@ -412,7 +433,7 @@ export function renderImpactTimeline(timelineData, options = {}) {
 
 /**
  * Generate a simple SVG donut chart.
- * 
+ *
  * @param {Array} data - [{ name, count, color }]
  * @param {object} [options] - { width: 200, title }
  * @returns {string} SVG markup
@@ -482,7 +503,7 @@ export function renderDonutChart(data, options = {}) {
 
 /**
  * Generate a horizontal bar chart.
- * 
+ *
  * @param {Array} data - [{ name, value, color }]
  * @param {object} [options] - { width: 400, barHeight: 24, title }
  * @returns {string} SVG markup
@@ -496,7 +517,7 @@ export function renderBarChart(data, options = {}) {
   const titleH = title ? 30 : 0;
   const height = titleH + data.length * (barHeight + gap) + 10;
 
-  const maxVal = Math.max(1, ...data.map(d => d.value));
+  const maxVal = Math.max(1, ...data.map((d) => d.value));
 
   let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:${DEFAULT_PALETTE.bg}">`;
 
@@ -527,14 +548,16 @@ export function renderBarChart(data, options = {}) {
 
 /**
  * Generate a horizontal strip of KPI metric cards.
- * 
+ *
  * @param {Array} kpis - From formatKPICards().kpis
  * @param {object} [options] - { width: 700 }
  * @returns {string} SVG markup
  */
 export function renderKPIStrip(kpis, options = {}) {
   const { width = 700 } = options;
-  if (!kpis?.length) {return '';}
+  if (!kpis?.length) {
+    return '';
+  }
 
   const cardW = Math.min(120, (width - 10) / kpis.length - 8);
   const height = 80;
@@ -553,9 +576,13 @@ export function renderKPIStrip(kpis, options = {}) {
 
     // Value
     let displayValue;
-    if (kpi.format === 'percent') {displayValue = `${kpi.value.toFixed(1)}%`;}
-    else if (kpi.format === 'decimal') {displayValue = kpi.value.toFixed(1);}
-    else {displayValue = Number(kpi.value).toLocaleString();}
+    if (kpi.format === 'percent') {
+      displayValue = `${kpi.value.toFixed(1)}%`;
+    } else if (kpi.format === 'decimal') {
+      displayValue = kpi.value.toFixed(1);
+    } else {
+      displayValue = Number(kpi.value).toLocaleString();
+    }
 
     svg += `<text x="${x + cardW / 2}" y="45" text-anchor="middle" font-size="15" font-weight="700" fill="${DEFAULT_PALETTE.text}">${displayValue}</text>`;
 

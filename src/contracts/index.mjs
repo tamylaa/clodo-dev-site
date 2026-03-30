@@ -25,8 +25,4 @@ export {
   defaultSections,
 } from './app-state.mjs';
 
-export {
-  createAnalyticsData,
-  createAppState,
-  buildContracts,
-} from './factory.mjs';
+export { createAnalyticsData, createAppState, buildContracts } from './factory.mjs';

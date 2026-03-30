@@ -30,7 +30,13 @@ import {
   SHARE_TIER_LIMITS,
   SHARE_ROUTES,
 } from './share-constants.mjs';
-import { apiOk, apiBadRequest, apiUnauthorized, apiNotFound, apiCreated } from '../utils/api-envelope.mjs';
+import {
+  apiOk,
+  apiBadRequest,
+  apiUnauthorized,
+  apiNotFound,
+  apiCreated,
+} from '../utils/api-envelope.mjs';
 import { emitShareEvent } from './share-events.mjs';
 import { resolveEffectiveTier } from '../workers/tier-gate.mjs';
 
@@ -51,19 +57,22 @@ export async function handleListShares(request, env, tenant) {
   const limits = SHARE_TIER_LIMITS[tier];
   const shares = await listShares(env, sessionUser.email);
 
-  return apiOk({
-    shares,
-    tier,
-    limits: {
-      maxActiveShares: limits.maxActiveShares,
-      allowedScopes: limits.allowedScopes,
-      allowedRoles: limits.allowedRoles,
-      brandedShares: limits.brandedShares,
-      expiryOptions: Object.entries(SHARE_EXPIRY_LABELS)
-        .filter(([sec]) => Number(sec) <= limits.maxExpirySec)
-        .map(([sec, label]) => ({ seconds: Number(sec), label })),
+  return apiOk(
+    {
+      shares,
+      tier,
+      limits: {
+        maxActiveShares: limits.maxActiveShares,
+        allowedScopes: limits.allowedScopes,
+        allowedRoles: limits.allowedRoles,
+        brandedShares: limits.brandedShares,
+        expiryOptions: Object.entries(SHARE_EXPIRY_LABELS)
+          .filter(([sec]) => Number(sec) <= limits.maxExpirySec)
+          .map(([sec, label]) => ({ seconds: Number(sec), label })),
+      },
     },
-  }, { request });
+    { request }
+  );
 }
 
 /**
@@ -91,11 +100,7 @@ export async function handleCreateShare(request, env, tenant, ctx) {
   const tier = resolveEffectiveTier(subStatus);
   const activeCount = await countActiveShares(env, sessionUser.email);
 
-  const validation = validateShareInput(
-    { scopes, role, label, expirySec },
-    tier,
-    activeCount
-  );
+  const validation = validateShareInput({ scopes, role, label, expirySec }, tier, activeCount);
 
   if (!validation.valid) {
     return apiBadRequest(validation.error, request);
@@ -126,25 +131,30 @@ export async function handleCreateShare(request, env, tenant, ctx) {
 
   // Emit marketing event (non-blocking)
   if (ctx?.waitUntil) {
-    ctx.waitUntil(emitShareEvent(env, 'share.created', {
-      owner: sessionUser.email,
-      token,
-      scopes,
-      role,
-      tier,
-    }));
+    ctx.waitUntil(
+      emitShareEvent(env, 'share.created', {
+        owner: sessionUser.email,
+        token,
+        scopes,
+        role,
+        tier,
+      })
+    );
   }
 
   const shareUrl = `${new URL(request.url).origin}/s/${token}`;
 
-  return apiCreated({
-    token,
-    url: shareUrl,
-    scopes: record.scopes,
-    role: record.role,
-    label: record.label,
-    expiresAt: record.expiresAt,
-  }, { request });
+  return apiCreated(
+    {
+      token,
+      url: shareUrl,
+      scopes: record.scopes,
+      role: record.role,
+      label: record.label,
+      expiresAt: record.expiresAt,
+    },
+    { request }
+  );
 }
 
 /**
@@ -163,10 +173,12 @@ export async function handleRevokeShare(request, env, tenant, ctx, token) {
 
   // Emit marketing event (non-blocking)
   if (ctx?.waitUntil) {
-    ctx.waitUntil(emitShareEvent(env, 'share.revoked', {
-      owner: sessionUser.email,
-      token,
-    }));
+    ctx.waitUntil(
+      emitShareEvent(env, 'share.revoked', {
+        owner: sessionUser.email,
+        token,
+      })
+    );
   }
 
   return apiOk({ revoked: true }, { request });

@@ -17,14 +17,16 @@ import { createActionTracker } from '../ai/action-tracker.mjs';
  * @param {Object} contacts - Contact configuration
  */
 export async function dispatchNotifications(env, recommendations, consolidatedData, contacts = {}) {
-  console.log(`[Notification] Dispatching to ${recommendations.length} recommendations. Channels: email=${contacts.email?.enabled && contacts.email?.recipient ? 'YES' : 'NO'}, whatsapp=${contacts.whatsapp?.enabled ? 'YES' : 'NO'}, slack=${contacts.slack?.enabled ? 'YES' : 'NO'}`);
+  console.log(
+    `[Notification] Dispatching to ${recommendations.length} recommendations. Channels: email=${contacts.email?.enabled && contacts.email?.recipient ? 'YES' : 'NO'}, whatsapp=${contacts.whatsapp?.enabled ? 'YES' : 'NO'}, slack=${contacts.slack?.enabled ? 'YES' : 'NO'}`
+  );
 
   const actionTracker = createActionTracker(env);
   const results = {
     email: null,
     whatsapp: null,
     slack: null,
-    errors: []
+    errors: [],
   };
 
   // NOTE: Recommendations are marked 'sent' AFTER at least one channel succeeds.
@@ -34,14 +36,20 @@ export async function dispatchNotifications(env, recommendations, consolidatedDa
   // Email notification
   if (contacts.email?.enabled && contacts.email?.recipient) {
     try {
-      console.log(`[Notification] Preparing email for ${contacts.email.recipient} with ${recommendations.length} recommendations...`);
+      console.log(
+        `[Notification] Preparing email for ${contacts.email.recipient} with ${recommendations.length} recommendations...`
+      );
 
       // Pull branding/email config from contacts (set by caller from customer config)
       const branding = contacts.branding || {};
       const emailIdentity = contacts.emailIdentity || {};
 
       const htmlBody = formatEmailNotification(recommendations, consolidatedData, branding);
-      const textBody = formatEmailNotificationPlainText(recommendations, consolidatedData, branding);
+      const textBody = formatEmailNotificationPlainText(
+        recommendations,
+        consolidatedData,
+        branding
+      );
 
       const emailConfig = {
         provider: env.EMAIL_PROVIDER || emailIdentity.provider || 'brevo',
@@ -67,7 +75,7 @@ export async function dispatchNotifications(env, recommendations, consolidatedDa
         success: true,
         recipient: contacts.email.recipient,
         provider: emailConfig.provider,
-        messageId: emailResult.messageId
+        messageId: emailResult.messageId,
       };
       anyChannelSucceeded = true;
 
@@ -76,7 +84,7 @@ export async function dispatchNotifications(env, recommendations, consolidatedDa
       console.error('❌ Email notification failed:', error.message);
       results.errors.push({
         channel: 'email',
-        error: error.message
+        error: error.message,
       });
     }
   }
@@ -85,11 +93,11 @@ export async function dispatchNotifications(env, recommendations, consolidatedDa
   if (contacts.whatsapp?.enabled && contacts.whatsapp?.phoneNumber) {
     try {
       const message = formatWhatsAppNotification(recommendations, consolidatedData);
-      
+
       const whatsappConfig = {
         twilioAccountSid: env.TWILIO_ACCOUNT_SID,
         twilioAuthToken: env.TWILIO_AUTH_TOKEN,
-        twilioPhoneNumber: env.TWILIO_WHATSAPP_NUMBER
+        twilioPhoneNumber: env.TWILIO_WHATSAPP_NUMBER,
       };
 
       const whatsappResult = await sendWhatsAppNotification(
@@ -102,7 +110,7 @@ export async function dispatchNotifications(env, recommendations, consolidatedDa
         success: true,
         recipient: contacts.whatsapp.phoneNumber,
         provider: 'twilio',
-        messageSid: whatsappResult.messageSid
+        messageSid: whatsappResult.messageSid,
       };
       anyChannelSucceeded = true;
 
@@ -111,7 +119,7 @@ export async function dispatchNotifications(env, recommendations, consolidatedDa
       console.error('❌ WhatsApp notification failed:', error.message);
       results.errors.push({
         channel: 'whatsapp',
-        error: error.message
+        error: error.message,
       });
     }
   }
@@ -119,19 +127,14 @@ export async function dispatchNotifications(env, recommendations, consolidatedDa
   // Slack notification
   if (contacts.slack?.enabled && contacts.slack?.webhookUrl) {
     try {
-      await sendSlackNotification(
-        contacts.slack.webhookUrl,
-        recommendations,
-        consolidatedData,
-        {
-          channel: contacts.slack.channel || '#analytics'
-        }
-      );
+      await sendSlackNotification(contacts.slack.webhookUrl, recommendations, consolidatedData, {
+        channel: contacts.slack.channel || '#analytics',
+      });
 
       results.slack = {
         success: true,
         channel: contacts.slack.channel || '#analytics',
-        provider: 'slack'
+        provider: 'slack',
       };
       anyChannelSucceeded = true;
 
@@ -140,7 +143,7 @@ export async function dispatchNotifications(env, recommendations, consolidatedDa
       console.error('❌ Slack notification failed:', error.message);
       results.errors.push({
         channel: 'slack',
-        error: error.message
+        error: error.message,
       });
     }
   }
@@ -150,11 +153,13 @@ export async function dispatchNotifications(env, recommendations, consolidatedDa
     for (const rec of recommendations) {
       await actionTracker.updateRecommendationStatus(rec.id, {
         status: 'sent',
-        sentAt: new Date().toISOString()
+        sentAt: new Date().toISOString(),
       });
     }
   } else if (results.errors.length > 0) {
-    console.warn(`[Notification] All ${results.errors.length} channel(s) failed — recommendations NOT marked as sent (will retry next cycle)`);
+    console.warn(
+      `[Notification] All ${results.errors.length} channel(s) failed — recommendations NOT marked as sent (will retry next cycle)`
+    );
   }
 
   return results;
@@ -167,17 +172,17 @@ export function parseContactsFromEnv(env) {
   return {
     email: {
       enabled: env.NOTIFY_EMAIL === 'true',
-      recipient: env.WEBMASTER_EMAIL
+      recipient: env.WEBMASTER_EMAIL,
     },
     whatsapp: {
       enabled: env.NOTIFY_WHATSAPP === 'true',
-      phoneNumber: env.WEBMASTER_WHATSAPP
+      phoneNumber: env.WEBMASTER_WHATSAPP,
     },
     slack: {
       enabled: env.NOTIFY_SLACK === 'true',
       webhookUrl: env.SLACK_WEBHOOK_URL,
-      channel: env.SLACK_CHANNEL
-    }
+      channel: env.SLACK_CHANNEL,
+    },
   };
 }
 
@@ -189,7 +194,7 @@ export async function sendTestNotification(env, channel = 'all') {
     timestamp: new Date().toISOString(),
     period: {
       start: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-      end: new Date().toISOString().split('T')[0]
+      end: new Date().toISOString().split('T')[0],
     },
     summary: {
       topPerformingPages: ['/blog/cloudflare-workers', '/docs/api'],
@@ -197,8 +202,8 @@ export async function sendTestNotification(env, channel = 'all') {
       topQueries: ['cloudflare workers', 'api documentation'],
       trafficTrend: 'increasing',
       avgCTR: 0.034,
-      avgPosition: 5.2
-    }
+      avgPosition: 5.2,
+    },
   };
 
   const testRecommendations = [
@@ -213,10 +218,10 @@ export async function sendTestNotification(env, channel = 'all') {
           action: 'Update title tags to include target keyword',
           rationale: 'Better CTR',
           expectedImpact: '+15% CTR',
-          complexity: 'low'
-        }
-      ]
-    }
+          complexity: 'low',
+        },
+      ],
+    },
   ];
 
   const contacts = parseContactsFromEnv(env);
@@ -225,7 +230,7 @@ export async function sendTestNotification(env, channel = 'all') {
     console.log('📧 Sending test email...');
     try {
       await dispatchNotifications(env, testRecommendations, testData, {
-        email: contacts.email
+        email: contacts.email,
       });
       console.log('✅ Test email sent');
     } catch (error) {
@@ -237,7 +242,7 @@ export async function sendTestNotification(env, channel = 'all') {
     console.log('💬 Sending test WhatsApp...');
     try {
       await dispatchNotifications(env, testRecommendations, testData, {
-        whatsapp: contacts.whatsapp
+        whatsapp: contacts.whatsapp,
       });
       console.log('✅ Test WhatsApp sent');
     } catch (error) {
@@ -249,7 +254,7 @@ export async function sendTestNotification(env, channel = 'all') {
     console.log('🔔 Sending test Slack...');
     try {
       await dispatchNotifications(env, testRecommendations, testData, {
-        slack: contacts.slack
+        slack: contacts.slack,
       });
       console.log('✅ Test Slack sent');
     } catch (error) {
@@ -261,5 +266,5 @@ export async function sendTestNotification(env, channel = 'all') {
 export default {
   dispatchNotifications,
   parseContactsFromEnv,
-  sendTestNotification
+  sendTestNotification,
 };

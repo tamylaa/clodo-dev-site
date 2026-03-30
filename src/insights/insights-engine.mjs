@@ -92,10 +92,14 @@ export async function runInsightsEngine(consolidatedData, options = {}) {
   // ── Run all primary detectors in parallel (each is fail-safe) ─────
   const detectorPromises = [
     _safeRun('cannibalization', () => detectCannibalization(consolidatedData)),
-    _safeRun('semantic-cannibalization', () => detectSemanticCannibalization(consolidatedData, options)),
+    _safeRun('semantic-cannibalization', () =>
+      detectSemanticCannibalization(consolidatedData, options)
+    ),
     _safeRun('content-decay', () => detectContentDecay(consolidatedData)),
     _safeRun('quick-wins', () => detectQuickWins(consolidatedData)),
-    _safeRun('search-appearance', () => detectSearchAppearanceOpportunities(consolidatedData, options)),
+    _safeRun('search-appearance', () =>
+      detectSearchAppearanceOpportunities(consolidatedData, options)
+    ),
     _safeRun('brand-split', () => classifyBrandKeywords(consolidatedData, options)),
     _safeRun('emd-risk', () => detectEmdRisk(consolidatedData, options)),
     _safeRun('thin-content', () => detectThinContentClusters(consolidatedData, options)),
@@ -106,7 +110,9 @@ export async function runInsightsEngine(consolidatedData, options = {}) {
     _safeRun('technical-integrity', () => detectTechnicalIntegrity(consolidatedData, options)),
     _safeRun('index-quality', () => detectIndexQuality(consolidatedData, options)),
     _safeRun('serp-ownership', () => detectSerpOwnershipDepth(consolidatedData, options)),
-    _safeRun('ownership-deterioration', () => detectOwnershipDeterioration(consolidatedData, options)),
+    _safeRun('ownership-deterioration', () =>
+      detectOwnershipDeterioration(consolidatedData, options)
+    ),
     _safeRun('ownership-momentum', () => detectOwnershipMomentum(consolidatedData, options)),
   ];
 
@@ -123,15 +129,23 @@ export async function runInsightsEngine(consolidatedData, options = {}) {
   }
 
   // ── Run second-pass cross-signal detector (needs primary results) ─
-  const crossResult = await _safeRun('cross-signal', () => detectCrossSignals(allInsights, consolidatedData));
-  detectorStats['cross-signal'] = { count: crossResult.insights.length, error: crossResult.error || null, durationMs: crossResult.durationMs };
+  const crossResult = await _safeRun('cross-signal', () =>
+    detectCrossSignals(allInsights, consolidatedData)
+  );
+  detectorStats['cross-signal'] = {
+    count: crossResult.insights.length,
+    error: crossResult.error || null,
+    durationMs: crossResult.durationMs,
+  };
   allInsights = allInsights.concat(crossResult.insights);
 
   // ── Deduplicate by type+title ────────────────────────────────────
   const seen = new Set();
-  allInsights = allInsights.filter(insight => {
+  allInsights = allInsights.filter((insight) => {
     const key = `${insight.type}:${insight.title}`;
-    if (seen.has(key)) { return false; }
+    if (seen.has(key)) {
+      return false;
+    }
     seen.add(key);
     return true;
   });
@@ -156,11 +170,13 @@ export async function runInsightsEngine(consolidatedData, options = {}) {
   const failedDetectors = Object.entries(detectorStats).filter(([, s]) => s.error);
   const slowDetectors = Object.entries(detectorStats).filter(([, s]) => s.durationMs > 2000);
   if (failedDetectors.length > 0 || slowDetectors.length > 0) {
-    console.warn(`[InsightsEngine] Pipeline completed in ${elapsedMs}ms — ${failedDetectors.length} failures, ${slowDetectors.length} slow (>2s)`,
+    console.warn(
+      `[InsightsEngine] Pipeline completed in ${elapsedMs}ms — ${failedDetectors.length} failures, ${slowDetectors.length} slow (>2s)`,
       JSON.stringify({
         failed: failedDetectors.map(([n, s]) => ({ name: n, error: s.error, ms: s.durationMs })),
         slow: slowDetectors.map(([n, s]) => ({ name: n, ms: s.durationMs })),
-      }));
+      })
+    );
   }
 
   return {
@@ -176,7 +192,7 @@ export async function runInsightsEngine(consolidatedData, options = {}) {
     // Top 3 for the Pulse view quick-access
     topInsights: allInsights.slice(0, 3),
     // Insights that agents can act on
-    agentActionable: allInsights.filter(i => i.agentAction),
+    agentActionable: allInsights.filter((i) => i.agentAction),
     // Extraction confidence summary (if content audit was provided)
     confidenceSummary: _buildConfidenceSummary(options.contentAudit),
   };
@@ -194,12 +210,23 @@ async function _safeRun(name, fn) {
     const result = await Promise.race([
       Promise.resolve(fn()),
       new Promise((_, reject) =>
-        setTimeout(() => reject(new Error(`Detector "${name}" timed out after ${DETECTOR_TIMEOUT_MS}ms`)), DETECTOR_TIMEOUT_MS)
+        setTimeout(
+          () => reject(new Error(`Detector "${name}" timed out after ${DETECTOR_TIMEOUT_MS}ms`)),
+          DETECTOR_TIMEOUT_MS
+        )
       ),
     ]);
     const insights = Array.isArray(result) ? result : [];
     const durationMs = Math.round(performance.now() - t0);
-    console.log(JSON.stringify({ detector: name, durationMs, count: insights.length, degraded: false, timedOut: false }));
+    console.log(
+      JSON.stringify({
+        detector: name,
+        durationMs,
+        count: insights.length,
+        degraded: false,
+        timedOut: false,
+      })
+    );
     return { name, insights, error: null, durationMs };
   } catch (err) {
     const timedOut = err.message.includes('timed out');
@@ -215,7 +242,13 @@ async function _safeRun(name, fn) {
  */
 function _buildShareText(insight, siteUrl, productName) {
   let domain = 'my site';
-  try { if (siteUrl) { domain = new URL(siteUrl).hostname; } } catch { /* keep default */ }
+  try {
+    if (siteUrl) {
+      domain = new URL(siteUrl).hostname;
+    }
+  } catch {
+    /* keep default */
+  }
   switch (insight.type) {
     case 'cannibalization':
       return `🔍 Found ${insight.data?.query ? `"${insight.data.query}"` : 'keywords'} ranking on multiple pages — cannibalizing my own rankings! Fixing this with ${productName}.`;
@@ -270,13 +303,19 @@ function _countBy(arr, key) {
  * Returns null when no content audit is available.
  */
 function _buildConfidenceSummary(contentAudit) {
-  if (!contentAudit?.pages?.length) { return null; }
+  if (!contentAudit?.pages?.length) {
+    return null;
+  }
   const counts = { total: contentAudit.pages.length, high: 0, medium: 0, low: 0 };
   for (const page of contentAudit.pages) {
     const c = page.extractionConfidence || page.elements?.extractionConfidence || 'high';
-    if (c === 'high') { counts.high++; }
-    else if (c === 'medium') { counts.medium++; }
-    else { counts.low++; }
+    if (c === 'high') {
+      counts.high++;
+    } else if (c === 'medium') {
+      counts.medium++;
+    } else {
+      counts.low++;
+    }
   }
   return counts;
 }

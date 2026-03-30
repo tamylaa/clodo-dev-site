@@ -27,7 +27,9 @@ import {
 import { isUninstallPolicyEnforced, runScheduledPurgeCheck } from '../platform/shop-lifecycle.mjs';
 import { SERVICE_NAMES } from '../config/service-names.mjs';
 
-const log = toStructuredConsole(createLogger({ service: SERVICE_NAMES.SCHEDULED_HANDLER, logInTest: true }));
+const log = toStructuredConsole(
+  createLogger({ service: SERVICE_NAMES.SCHEDULED_HANDLER, logInTest: true })
+);
 
 // ─── Pipeline Alert Helper ───────────────────────────────────────────────────
 
@@ -54,9 +56,13 @@ async function _sendPipelineAlert(env, summary) {
             `*Cron:* \`${summary.cron}\` | *Duration:* ${summary.durationMs}ms`,
             `*Tenants:* ${summary.tenantsSucceeded}/${summary.tenantsProcessed} succeeded, ${summary.tenantsFailed} failed`,
             `*Errors:*`,
-            ...summary.errors.slice(0, 5).map(e => `  • \`${e.phase ?? e.tenant ?? 'unknown'}\`: ${e.error}`),
+            ...summary.errors
+              .slice(0, 5)
+              .map((e) => `  • \`${e.phase ?? e.tenant ?? 'unknown'}\`: ${e.error}`),
             summary.errors.length > 5 ? `  _...and ${summary.errors.length - 5} more_` : '',
-          ].filter(Boolean).join('\n'),
+          ]
+            .filter(Boolean)
+            .join('\n'),
         },
       },
     ],
@@ -80,15 +86,21 @@ async function _sendPipelineAlert(env, summary) {
   // Fallback: persist alert in KV for admin dashboard polling
   try {
     const alertKey = `cron:alert:${Date.now()}`;
-    await env.KV_ANALYTICS.put(alertKey, JSON.stringify({
-      ts: new Date().toISOString(),
-      executionId: summary.executionId,
-      cron: summary.cron,
-      errorCount: summary.errors.length,
-      errors: summary.errors.slice(0, 10),
-      tenantsFailedCount: summary.tenantsFailed,
-    }), { expirationTtl: 7 * 86400 }); // 7-day retention
-  } catch { /* truly non-critical */ }
+    await env.KV_ANALYTICS.put(
+      alertKey,
+      JSON.stringify({
+        ts: new Date().toISOString(),
+        executionId: summary.executionId,
+        cron: summary.cron,
+        errorCount: summary.errors.length,
+        errors: summary.errors.slice(0, 10),
+        tenantsFailedCount: summary.tenantsFailed,
+      }),
+      { expirationTtl: 7 * 86400 }
+    ); // 7-day retention
+  } catch {
+    /* truly non-critical */
+  }
 }
 
 // ─── DLQ Replay ──────────────────────────────────────────────────────────────
@@ -216,7 +228,9 @@ export async function scheduled(event, env, ctx) {
 
     // Daily 03:00 UTC reconciliation window (separate trigger from tenant pipeline).
     if (cron === '0 3 * * *') {
-      const reconcileEnabled = String(env?.FF_CREDIT_RECONCILE_ENFORCE || 'false') === 'true' || env?.FF_CREDIT_RECONCILE_ENFORCE === '1';
+      const reconcileEnabled =
+        String(env?.FF_CREDIT_RECONCILE_ENFORCE || 'false') === 'true' ||
+        env?.FF_CREDIT_RECONCILE_ENFORCE === '1';
       if (!reconcileEnabled) {
         log.log('[Scheduled] Credit reconciliation skipped (FF_CREDIT_RECONCILE_ENFORCE=OFF)');
         return;
@@ -225,11 +239,11 @@ export async function scheduled(event, env, ctx) {
         const reconciliation = await runScheduledCreditReconciler(event, env);
         summary.creditReconciliation = reconciliation
           ? {
-            mode: reconciliation.mode,
-            mismatchesFound: reconciliation.summary?.mismatches_found || 0,
-            correctionsApplied: reconciliation.summary?.corrections_applied || 0,
-            flaggedForReview: reconciliation.summary?.flagged_for_review || 0,
-          }
+              mode: reconciliation.mode,
+              mismatchesFound: reconciliation.summary?.mismatches_found || 0,
+              correctionsApplied: reconciliation.summary?.corrections_applied || 0,
+              flaggedForReview: reconciliation.summary?.flagged_for_review || 0,
+            }
           : null;
       } catch (err) {
         const msg = `credit reconciliation failed: ${err.message}`;
@@ -248,8 +262,18 @@ export async function scheduled(event, env, ctx) {
       summary.errors.push({ phase: 'tenant-discovery', error: msg });
       // Persist the failure so admin dashboard can surface it
       try {
-        await env.KV_ANALYTICS.put('cron:last-execution', JSON.stringify({ ...summary, durationMs: Date.now() - startTime, completedAt: new Date().toISOString() }), { expirationTtl: TTL.DAYS_30 });
-      } catch { /* ignore */ }
+        await env.KV_ANALYTICS.put(
+          'cron:last-execution',
+          JSON.stringify({
+            ...summary,
+            durationMs: Date.now() - startTime,
+            completedAt: new Date().toISOString(),
+          }),
+          { expirationTtl: TTL.DAYS_30 }
+        );
+      } catch {
+        /* ignore */
+      }
       return;
     }
 
@@ -264,11 +288,18 @@ export async function scheduled(event, env, ctx) {
         await _runScheduledForTenant(tenant, cron, executionId, logger);
 
         summary.tenantsSucceeded++;
-        summary.tenantResults[tenantId] = { status: 'success', durationMs: Date.now() - tenantStart };
+        summary.tenantResults[tenantId] = {
+          status: 'success',
+          durationMs: Date.now() - tenantStart,
+        };
       } catch (error) {
         log.error(`[Scheduled] ❌ Tenant '${tenantId}' failed: ${error.message}`);
         summary.tenantsFailed++;
-        summary.tenantResults[tenantId] = { status: 'failed', error: error.message, durationMs: Date.now() - tenantStart };
+        summary.tenantResults[tenantId] = {
+          status: 'failed',
+          error: error.message,
+          durationMs: Date.now() - tenantStart,
+        };
         summary.errors.push({ tenant: tenantId, error: error.message });
         // record last failure for admin UI — use tenant-scoped key so /admin/cron-status can read it
         try {
@@ -277,7 +308,9 @@ export async function scheduled(event, env, ctx) {
             await errTenant.kvPut('cron:last-error', error.message, { expirationTtl: TTL.DAYS_30 });
           } else {
             // Tenant resolution itself failed — fall back to raw KV
-            await env.KV_ANALYTICS.put(`cron:last-error:${tenantId}`, error.message, { expirationTtl: TTL.DAYS_30 });
+            await env.KV_ANALYTICS.put(`cron:last-error:${tenantId}`, error.message, {
+              expirationTtl: TTL.DAYS_30,
+            });
           }
         } catch {
           /* ignore */
@@ -306,7 +339,9 @@ export async function scheduled(event, env, ctx) {
     // and emits outbound.prospect_discovered events to marketing worker.
     try {
       const discoveryResult = await runDiscovery(env);
-      log.log(`[Scheduled] Discovery: found=${discoveryResult.totalFound}, stored=${discoveryResult.totalStored}, dupes=${discoveryResult.totalDuplicates}`);
+      log.log(
+        `[Scheduled] Discovery: found=${discoveryResult.totalFound}, stored=${discoveryResult.totalStored}, dupes=${discoveryResult.totalDuplicates}`
+      );
     } catch (err) {
       log.error(`[Scheduled] Prospect discovery failed: ${err.message}`);
       summary.errors.push({ phase: 'outbound-discovery', error: err.message });
@@ -316,10 +351,12 @@ export async function scheduled(event, env, ctx) {
     // Adaptive batch sizing: larger batches during off-peak hours to clear backlog faster.
     // Peak (6-22 UTC): 8 prospects  |  Off-peak: 20 prospects
     const utcHour = new Date().getUTCHours();
-    const enrichBatchSize = (utcHour < 6 || utcHour >= 22) ? 20 : 8;
+    const enrichBatchSize = utcHour < 6 || utcHour >= 22 ? 20 : 8;
     try {
       const enrichResult = await enrichBatch(env, { batchSize: enrichBatchSize });
-      log.log(`[Scheduled] Enrichment: enriched=${enrichResult.enriched}/${enrichResult.total}, emails=${enrichResult.emailsFound}, qualified=${enrichResult.qualified}`);
+      log.log(
+        `[Scheduled] Enrichment: enriched=${enrichResult.enriched}/${enrichResult.total}, emails=${enrichResult.emailsFound}, qualified=${enrichResult.qualified}`
+      );
     } catch (err) {
       log.error(`[Scheduled] Prospect enrichment failed: ${err.message}`);
       summary.errors.push({ phase: 'outbound-enrichment', error: err.message });
@@ -329,7 +366,9 @@ export async function scheduled(event, env, ctx) {
     if (cron === '0 3 * * 7') {
       try {
         const decayResult = await applyScoreDecay(env);
-        log.log(`[Scheduled] Score decay: decayed=${decayResult.decayed}, rejected=${decayResult.rejected}, shielded=${decayResult.shielded}`);
+        log.log(
+          `[Scheduled] Score decay: decayed=${decayResult.decayed}, rejected=${decayResult.rejected}, shielded=${decayResult.shielded}`
+        );
       } catch (err) {
         log.error(`[Scheduled] Score decay failed: ${err.message}`);
         summary.errors.push({ phase: 'score-decay', error: err.message });
@@ -338,13 +377,14 @@ export async function scheduled(event, env, ctx) {
       // ── DLQ replay — retry failed marketing event forwards ──
       try {
         const dlqResult = await _replayDLQ(env);
-        log.log(`[Scheduled] DLQ replay: replayed=${dlqResult.replayed}, failed=${dlqResult.failed}, expired=${dlqResult.deleted}`);
+        log.log(
+          `[Scheduled] DLQ replay: replayed=${dlqResult.replayed}, failed=${dlqResult.failed}, expired=${dlqResult.deleted}`
+        );
       } catch (err) {
         log.error(`[Scheduled] DLQ replay failed: ${err.message}`);
         summary.errors.push({ phase: 'dlq-replay', error: err.message });
       }
     }
-
   } catch (err) {
     // Top-level catch — something catastrophic failed outside the tenant loop
     log.error(`[Scheduled] ❌ Catastrophic failure: ${err.message}`);
@@ -354,21 +394,42 @@ export async function scheduled(event, env, ctx) {
     summary.durationMs = Date.now() - startTime;
     summary.completedAt = new Date().toISOString();
     try {
-      await env.KV_ANALYTICS.put('cron:last-execution', JSON.stringify(summary), { expirationTtl: TTL.DAYS_30 });
+      await env.KV_ANALYTICS.put('cron:last-execution', JSON.stringify(summary), {
+        expirationTtl: TTL.DAYS_30,
+      });
       // Also maintain a rolling history of the last 10 executions (legacy key)
       const historyRaw = await env.KV_ANALYTICS.get('cron:execution-history', 'json');
       const history = Array.isArray(historyRaw) ? historyRaw : [];
-      history.unshift({ executionId, cron, startedAt: summary.startedAt, durationMs: summary.durationMs, succeeded: summary.tenantsSucceeded, failed: summary.tenantsFailed, errorCount: summary.errors.length });
-      await env.KV_ANALYTICS.put('cron:execution-history', JSON.stringify(history.slice(0, 10)), { expirationTtl: TTL.DAYS_30 });
-    } catch { /* non-critical */ }
+      history.unshift({
+        executionId,
+        cron,
+        startedAt: summary.startedAt,
+        durationMs: summary.durationMs,
+        succeeded: summary.tenantsSucceeded,
+        failed: summary.tenantsFailed,
+        errorCount: summary.errors.length,
+      });
+      await env.KV_ANALYTICS.put('cron:execution-history', JSON.stringify(history.slice(0, 10)), {
+        expirationTtl: TTL.DAYS_30,
+      });
+    } catch {
+      /* non-critical */
+    }
     // Send alert on failures (Slack or KV-based)
     try {
       await _sendPipelineAlert(env, summary);
-    } catch { /* alerting must never crash the pipeline */ }
+    } catch {
+      /* alerting must never crash the pipeline */
+    }
     // Unified execution tracker — records into the same pipeline:execution-history
     // that all other trigger points use, so /admin/cron-status shows everything.
     try {
-      const workflow = cron === '0 3 * * 7' ? 'lifecycle' : cron === '0 4 1 * *' ? 'lifecycle-deep' : 'daily-pipeline';
+      const workflow =
+        cron === '0 3 * * 7'
+          ? 'lifecycle'
+          : cron === '0 4 1 * *'
+            ? 'lifecycle-deep'
+            : 'daily-pipeline';
       await recordPipelineRun(env.KV_ANALYTICS, {
         source: 'cron',
         workflow,
@@ -376,15 +437,19 @@ export async function scheduled(event, env, ctx) {
         tenantId: 'all',
         durationMs: summary.durationMs,
         success: summary.tenantsFailed === 0 && summary.errors.length === 0,
-        error: summary.errors.length ? summary.errors.map(e => e.error).join('; ') : null,
+        error: summary.errors.length ? summary.errors.map((e) => e.error).join('; ') : null,
         details: {
           tenantsProcessed: summary.tenantsProcessed,
           tenantsSucceeded: summary.tenantsSucceeded,
           tenantsFailed: summary.tenantsFailed,
         },
       });
-    } catch { /* non-critical */ }
-    log.log(`[Scheduled] ✓ Execution complete in ${summary.durationMs}ms — ${summary.tenantsSucceeded}/${summary.tenantsProcessed} tenants succeeded, ${summary.tenantsFailed} failed`);
+    } catch {
+      /* non-critical */
+    }
+    log.log(
+      `[Scheduled] ✓ Execution complete in ${summary.durationMs}ms — ${summary.tenantsSucceeded}/${summary.tenantsProcessed} tenants succeeded, ${summary.tenantsFailed} failed`
+    );
   }
 }
 
@@ -396,14 +461,21 @@ export async function scheduled(event, env, ctx) {
 async function _isTenantDailyScheduleNow(tenant) {
   let timezone, preferredHour;
   try {
-    const override = await tenant.env.KV_ANALYTICS.get(`schedule-override:${tenant.siteId}`, 'json');
+    const override = await tenant.env.KV_ANALYTICS.get(
+      `schedule-override:${tenant.siteId}`,
+      'json'
+    );
     if (override) {
       timezone = override.timezone || 'UTC';
       const cronParts = (override.dailyCron || '0 9 * * *').trim().split(/\s+/);
       preferredHour = parseInt(cronParts.length >= 2 ? cronParts[1] : '9', 10);
-      if (isNaN(preferredHour)) { preferredHour = 9; }
+      if (isNaN(preferredHour)) {
+        preferredHour = 9;
+      }
     }
-  } catch { /* non-critical */ }
+  } catch {
+    /* non-critical */
+  }
 
   if (timezone === undefined) {
     const schedule = tenant.config?.schedule || {};
@@ -411,19 +483,27 @@ async function _isTenantDailyScheduleNow(tenant) {
     const dailyCron = schedule.dailyCron || '0 9 * * *';
     const cronParts = dailyCron.trim().split(/\s+/);
     preferredHour = parseInt(cronParts.length >= 2 ? cronParts[1] : '9', 10);
-    if (isNaN(preferredHour)) { preferredHour = 9; }
+    if (isNaN(preferredHour)) {
+      preferredHour = 9;
+    }
   }
 
   try {
     const now = new Date();
     const currentHour = parseInt(
-      new Intl.DateTimeFormat('en-US', { hour: 'numeric', hour12: false, timeZone: timezone }).format(now),
+      new Intl.DateTimeFormat('en-US', {
+        hour: 'numeric',
+        hour12: false,
+        timeZone: timezone,
+      }).format(now),
       10
     );
     const normalizedHour = currentHour === 24 ? 0 : currentHour;
     return normalizedHour === preferredHour;
   } catch (tzErr) {
-    log.warn(`[Schedule] Invalid timezone '${timezone}' for tenant ${tenant.siteId}, falling back to UTC`);
+    log.warn(
+      `[Schedule] Invalid timezone '${timezone}' for tenant ${tenant.siteId}, falling back to UTC`
+    );
     return new Date().getUTCHours() === preferredHour;
   }
 }
@@ -472,16 +552,24 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
       // Evaluate action contracts whose validation window has passed
       try {
         const actionTracker = createActionTracker(tenant.env);
-        const { evaluated, skipped } = await actionTracker.evaluateDueContracts(tenant.siteId || 'default-site');
-        log.log(`[Scheduled:${tenant.siteId}] Contract evaluation: evaluated=${evaluated}, skipped=${skipped}`);
+        const { evaluated, skipped } = await actionTracker.evaluateDueContracts(
+          tenant.siteId || 'default-site'
+        );
+        log.log(
+          `[Scheduled:${tenant.siteId}] Contract evaluation: evaluated=${evaluated}, skipped=${skipped}`
+        );
       } catch (err) {
         log.error(`[Scheduled:${tenant.siteId}] Contract evaluation failed: ${err.message}`);
       }
 
       // track run time for admin visibility
       try {
-        await tenant.kvPut('cron:last-weekly-success', new Date().toISOString(), { expirationTtl: TTL.DAYS_30 });
-      } catch { /* non-critical */ }
+        await tenant.kvPut('cron:last-weekly-success', new Date().toISOString(), {
+          expirationTtl: TTL.DAYS_30,
+        });
+      } catch {
+        /* non-critical */
+      }
 
       return;
     }
@@ -493,13 +581,21 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
       }
 
       log.log(`[Scheduled:${tenant.siteId}] Running monthly deep cleanup...`);
-      await orchestrator.executeWorkflow('lifecycle', { dryRun: false, deep: true, _skipPolicyGate: true });
+      await orchestrator.executeWorkflow('lifecycle', {
+        dryRun: false,
+        deep: true,
+        _skipPolicyGate: true,
+      });
       log.log(`[Scheduled:${tenant.siteId}] ✓ Monthly cleanup complete`);
 
       // track run time
       try {
-        await tenant.kvPut('cron:last-monthly-success', new Date().toISOString(), { expirationTtl: TTL.DAYS_30 });
-      } catch { /* non-critical */ }
+        await tenant.kvPut('cron:last-monthly-success', new Date().toISOString(), {
+          expirationTtl: TTL.DAYS_30,
+        });
+      } catch {
+        /* non-critical */
+      }
 
       return;
     }
@@ -520,23 +616,35 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
       if (lastRun) {
         const hoursSince = (Date.now() - new Date(lastRun).getTime()) / TTL_MS.ONE_HOUR;
         if (hoursSince > 26) {
-          log.warn(`[Scheduled:${tenant.siteId}] ⚠ Stale data detected: last successful daily run was ${hoursSince.toFixed(1)}h ago`);
+          log.warn(
+            `[Scheduled:${tenant.siteId}] ⚠ Stale data detected: last successful daily run was ${hoursSince.toFixed(1)}h ago`
+          );
           // If data is very stale (>48h), force the full pipeline regardless of feature flag
           if (hoursSince > 48) {
             forceFullPipeline = true;
-            log.warn(`[Scheduled:${tenant.siteId}] 🔄 Forcing full-analytics pipeline due to staleness (${hoursSince.toFixed(0)}h)`);
+            log.warn(
+              `[Scheduled:${tenant.siteId}] 🔄 Forcing full-analytics pipeline due to staleness (${hoursSince.toFixed(0)}h)`
+            );
           }
         }
       } else {
         // No previous run recorded — this is the first run or KV expired. Force full.
         forceFullPipeline = true;
-        log.log(`[Scheduled:${tenant.siteId}] First daily run (no previous record) — using full pipeline`);
+        log.log(
+          `[Scheduled:${tenant.siteId}] First daily run (no previous record) — using full pipeline`
+        );
       }
-    } catch { /* non-critical */ }
+    } catch {
+      /* non-critical */
+    }
 
     const featureFlags = createAnalyticsFeatureFlags(tenant.env);
     const useParallelProcessing = await featureFlags.shouldUseParallelProcessing();
-    const workflowName = forceFullPipeline ? 'full-analytics' : (useParallelProcessing ? 'full-analytics' : 'quick-analysis');
+    const workflowName = forceFullPipeline
+      ? 'full-analytics'
+      : useParallelProcessing
+        ? 'full-analytics'
+        : 'quick-analysis';
 
     const workflowParams = {
       siteUrl: tenant.getSiteUrl(),
@@ -560,11 +668,13 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
     if (result.notify) {
       log.log(`[Scheduled:${tenant.siteId}] Notification result:`, JSON.stringify(result.notify));
     } else {
-      log.warn(`[Scheduled:${tenant.siteId}] ⚠ No notification result — emails may not have been sent`);
+      log.warn(
+        `[Scheduled:${tenant.siteId}] ⚠ No notification result — emails may not have been sent`
+      );
     }
 
     await tenant.kvPut('cron:last-daily-success', new Date().toISOString(), {
-      expirationTtl: TTL.DAYS_30
+      expirationTtl: TTL.DAYS_30,
     });
 
     // Measure impact for completed actions
@@ -579,8 +689,10 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
         source: 'scheduled',
         pagesAnalyzed: result.extract?.gsc?.pages?.length || 0,
         queriesAnalyzed: result.extract?.gsc?.queries?.length || 0,
-      }).catch(() => { }); /* silent: marketing event bus */
-    } catch { /* analysis event emission non-critical */ }
+      }).catch(() => {}); /* silent: marketing event bus */
+    } catch {
+      /* analysis event emission non-critical */
+    }
 
     // ── Milestone detection → emit user.milestone to marketing worker ──
     try {
@@ -592,27 +704,42 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
     // Auto-crawl content audit
     try {
       const existingAudit = await tenant.kvGet('latest-content-audit', 'json');
-      const auditAge = existingAudit?.analyzedAt ? (Date.now() - new Date(existingAudit.analyzedAt).getTime()) : Infinity;
+      const auditAge = existingAudit?.analyzedAt
+        ? Date.now() - new Date(existingAudit.analyzedAt).getTime()
+        : Infinity;
       const THREE_DAYS = TTL_MS.THREE_DAYS;
 
       if (!existingAudit || auditAge > THREE_DAYS) {
         const { analyzePages } = await import('../extractors/content-analyzer.mjs');
         const consolidatedData = await tenant.kvGet('latest-consolidated', 'json');
-        const gscPages = consolidatedData?.gsc?.pages || consolidatedData?.gscData?.pages || consolidatedData?.pages || [];
-        let pageUrls = [...new Set(gscPages.map(p => p.page || p.url).filter(Boolean))];
+        const gscPages =
+          consolidatedData?.gsc?.pages ||
+          consolidatedData?.gscData?.pages ||
+          consolidatedData?.pages ||
+          [];
+        let pageUrls = [...new Set(gscPages.map((p) => p.page || p.url).filter(Boolean))];
 
         if (pageUrls.length === 0) {
           const siteUrl = tenant.getSiteUrl();
-          if (siteUrl) { pageUrls = [siteUrl]; }
+          if (siteUrl) {
+            pageUrls = [siteUrl];
+          }
         }
 
         if (pageUrls.length > 0) {
-          log.log(`[Scheduled:${tenant.siteId}] Crawling ${Math.min(pageUrls.length, 15)} pages for content audit`);
-          const audit = await analyzePages(pageUrls.slice(0, 15), { concurrency: 2, env: tenant.env });
-          await tenant.kvPut('latest-content-audit', JSON.stringify(audit), {
-            expirationTtl: TTL.CONSOLIDATED_DATA
+          log.log(
+            `[Scheduled:${tenant.siteId}] Crawling ${Math.min(pageUrls.length, 15)} pages for content audit`
+          );
+          const audit = await analyzePages(pageUrls.slice(0, 15), {
+            concurrency: 2,
+            env: tenant.env,
           });
-          log.log(`[Scheduled:${tenant.siteId}] ✓ Content audit: ${audit.successfulPages} pages crawled`);
+          await tenant.kvPut('latest-content-audit', JSON.stringify(audit), {
+            expirationTtl: TTL.CONSOLIDATED_DATA,
+          });
+          log.log(
+            `[Scheduled:${tenant.siteId}] ✓ Content audit: ${audit.successfulPages} pages crawled`
+          );
         }
       }
     } catch (crawlErr) {
@@ -625,7 +752,8 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
       if (consolidatedData && Object.keys(consolidatedData).length > 0) {
         const { runInsightsEngine } = await import('../insights/insights-engine.mjs');
         const { createAiEngineClient } = await import('../ai/ai-engine-client.mjs');
-        const { loadOwnershipRollupsFromR2 } = await import('../insights/answer-surface-trendline.mjs');
+        const { loadOwnershipRollupsFromR2 } =
+          await import('../insights/answer-surface-trendline.mjs');
         const contentAudit = await tenant.kvGet('latest-content-audit', 'json');
         const indexingResults = await tenant.kvGet('latest-indexing', 'json');
         const ownershipTrendline = await loadOwnershipRollupsFromR2(tenant.env.R2_ANALYTICS, {
@@ -648,21 +776,33 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
         await tenant.kvPut('latest-insights-engine', JSON.stringify(insightsResult), {
           expirationTtl: TTL.CONSOLIDATED_DATA,
         });
-        log.log(`[Scheduled:${tenant.siteId}] ✓ Insights engine: ${insightsResult.insights?.length || 0} insights detected`);
+        log.log(
+          `[Scheduled:${tenant.siteId}] ✓ Insights engine: ${insightsResult.insights?.length || 0} insights detected`
+        );
 
         // Phase 3-B: persist grouped answer-surface ownership trendline snapshots/rollups.
         try {
-          const { persistOwnershipTrendlineToR2 } = await import('../insights/answer-surface-trendline.mjs');
-          const trendline = await persistOwnershipTrendlineToR2(tenant.env.R2_ANALYTICS, consolidatedData, {
-            tenantId: tenant.siteId,
-            siteId: tenant.siteId,
-            querySetId: 'default',
-          });
+          const { persistOwnershipTrendlineToR2 } =
+            await import('../insights/answer-surface-trendline.mjs');
+          const trendline = await persistOwnershipTrendlineToR2(
+            tenant.env.R2_ANALYTICS,
+            consolidatedData,
+            {
+              tenantId: tenant.siteId,
+              siteId: tenant.siteId,
+              querySetId: 'default',
+            }
+          );
           if (trendline) {
-            log.log(`[Scheduled:${tenant.siteId}] ✓ Ownership trendline snapshot persisted (${trendline.keys.periods.daily})`);
+            log.log(
+              `[Scheduled:${tenant.siteId}] ✓ Ownership trendline snapshot persisted (${trendline.keys.periods.daily})`
+            );
           }
         } catch (trendErr) {
-          log.warn(`[Scheduled:${tenant.siteId}] Ownership trendline persistence failed (non-fatal):`, trendErr.message);
+          log.warn(
+            `[Scheduled:${tenant.siteId}] Ownership trendline persistence failed (non-fatal):`,
+            trendErr.message
+          );
           try {
             await _sendPipelineAlert(tenant.env, {
               executionId: `${executionId}:${tenant.siteId}:ownership-trendline`,
@@ -671,11 +811,13 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
               tenantsProcessed: 1,
               tenantsSucceeded: 0,
               tenantsFailed: 1,
-              errors: [{
-                phase: 'ownership-trendline-persistence',
-                tenant: tenant.siteId,
-                error: trendErr.message,
-              }],
+              errors: [
+                {
+                  phase: 'ownership-trendline-persistence',
+                  tenant: tenant.siteId,
+                  error: trendErr.message,
+                },
+              ],
             });
           } catch {
             /* non-critical */
@@ -691,8 +833,10 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
               insightCount: insightsResult.insights.length,
               topInsightType: insightsResult.insights[0]?.type || 'unknown',
               severity: insightsResult.insights[0]?.severity || 'info',
-            }).catch(() => { }); /* silent: marketing event bus */
-          } catch { /* insight event emission non-critical */ }
+            }).catch(() => {}); /* silent: marketing event bus */
+          } catch {
+            /* insight event emission non-critical */
+          }
         }
 
         // Link prospects
@@ -701,22 +845,29 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
           const backlinks = await tenant.kvGet('latest-backlinks', 'json');
           if (serpAnalysis?.competitors || consolidatedData?.gsc?.queries?.length) {
             const { identifyLinkProspects } = await import('../agents/link-prospect-agent.mjs');
-            const prospectResult = identifyLinkProspects(consolidatedData, serpAnalysis, backlinks, {
-              siteUrl: tenant.getSiteUrl(),
-            });
+            const prospectResult = identifyLinkProspects(
+              consolidatedData,
+              serpAnalysis,
+              backlinks,
+              {
+                siteUrl: tenant.getSiteUrl(),
+              }
+            );
 
             // ── Conversion detection: check if previously-identified prospects
             //    now appear in gained backlinks (virtuous cycle closure) ──
             try {
               const prevProspects = await tenant.kvGet('latest-link-prospects', 'json');
               if (prevProspects?.prospects?.length && backlinks?.changes?.gained?.length) {
-                const gainedSet = new Set(backlinks.changes.gained.map(d => d.toLowerCase()));
+                const gainedSet = new Set(backlinks.changes.gained.map((d) => d.toLowerCase()));
                 const conversions = prevProspects.prospects
-                  .filter(p => gainedSet.has(p.domain.toLowerCase()))
-                  .map(p => p.domain);
+                  .filter((p) => gainedSet.has(p.domain.toLowerCase()))
+                  .map((p) => p.domain);
                 if (conversions.length > 0) {
                   prospectResult.metadata.conversions = conversions;
-                  log.log(`[Scheduled:${tenant.siteId}] 🎉 Prospect conversions: ${conversions.join(', ')}`);
+                  log.log(
+                    `[Scheduled:${tenant.siteId}] 🎉 Prospect conversions: ${conversions.join(', ')}`
+                  );
                   // Emit user.converted event → marketing worker can congratulate user
                   // NOTE: Must use 'user.converted' — marketing EVENT_TYPES expects this name
                   try {
@@ -726,16 +877,22 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
                       domains: conversions,
                       count: conversions.length,
                       conversionType: 'link-prospect',
-                    }).catch(() => { }); /* silent */
-                  } catch { /* non-critical */ }
+                    }).catch(() => {}); /* silent */
+                  } catch {
+                    /* non-critical */
+                  }
                 }
               }
-            } catch { /* conversion detection non-critical */ }
+            } catch {
+              /* conversion detection non-critical */
+            }
 
             await tenant.kvPut('latest-link-prospects', JSON.stringify(prospectResult), {
               expirationTtl: TTL.CONSOLIDATED_DATA,
             });
-            log.log(`[Scheduled:${tenant.siteId}] ✓ Link prospects: ${prospectResult.prospects?.length || 0} qualified prospects`);
+            log.log(
+              `[Scheduled:${tenant.siteId}] ✓ Link prospects: ${prospectResult.prospects?.length || 0} qualified prospects`
+            );
           }
         } catch (lpErr) {
           log.warn(`[Scheduled:${tenant.siteId}] Link prospect agent failed:`, lpErr.message);
@@ -749,7 +906,10 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
     try {
       await _snapshotEnrichmentsToR2(tenant);
     } catch (snapErr) {
-      log.warn(`[Scheduled:${tenant.siteId}] R2 enrichment snapshot failed (non-fatal):`, snapErr.message);
+      log.warn(
+        `[Scheduled:${tenant.siteId}] R2 enrichment snapshot failed (non-fatal):`,
+        snapErr.message
+      );
     }
 
     logger.info('Analytics workflow completed', {
@@ -765,17 +925,18 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
       const { processLifecycleEmails } = await import('../notifications/user-comms.mjs');
       const lifecycleResult = await processLifecycleEmails(tenant.env);
       if (lifecycleResult.sent > 0) {
-        log.log(`[Scheduled:${tenant.siteId}] ✓ Lifecycle emails: ${lifecycleResult.sent} sent (${lifecycleResult.processed} prospects processed)`);
+        log.log(
+          `[Scheduled:${tenant.siteId}] ✓ Lifecycle emails: ${lifecycleResult.sent} sent (${lifecycleResult.processed} prospects processed)`
+        );
       }
     } catch (lcErr) {
       log.warn(`[Scheduled:${tenant.siteId}] Lifecycle emails failed (non-fatal):`, lcErr.message);
     }
-
   } catch (error) {
     logger.error('Analytics workflow failed', {
       executionId,
       tenant: tenant.siteId,
-      error: error.message
+      error: error.message,
     });
 
     log.error(`❌ [${tenant.siteId}] Analytics cycle failed: ${error.message}`);
@@ -787,16 +948,22 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
 
 async function measureActionImpacts(actionTracker, extractedData, env, tenant = null) {
   try {
-    if (!extractedData?.gsc) { return; }
+    if (!extractedData?.gsc) {
+      return;
+    }
 
     const currentMetrics = {
       date: extractedData.gsc.date,
       impressions: extractedData.gsc.queries?.reduce((sum, q) => sum + q.impressions, 0) || 0,
       clicks: extractedData.gsc.queries?.reduce((sum, q) => sum + q.clicks, 0) || 0,
-      ctr: extractedData.gsc.queries?.length ?
-        extractedData.gsc.queries.reduce((sum, q) => sum + q.ctr, 0) / extractedData.gsc.queries.length : 0,
-      position: extractedData.gsc.queries?.length ?
-        extractedData.gsc.queries.reduce((sum, q) => sum + q.position, 0) / extractedData.gsc.queries.length : 0
+      ctr: extractedData.gsc.queries?.length
+        ? extractedData.gsc.queries.reduce((sum, q) => sum + q.ctr, 0) /
+          extractedData.gsc.queries.length
+        : 0,
+      position: extractedData.gsc.queries?.length
+        ? extractedData.gsc.queries.reduce((sum, q) => sum + q.position, 0) /
+          extractedData.gsc.queries.length
+        : 0,
     };
 
     const actionsNeedingMeasurement = await getActionsNeedingImpactMeasurement(env, tenant);
@@ -804,9 +971,15 @@ async function measureActionImpacts(actionTracker, extractedData, env, tenant = 
     for (const action of actionsNeedingMeasurement) {
       const baselineMetrics = action.baselineMetrics;
       if (baselineMetrics) {
-        const impact = await actionTracker.measureImpact(action.id, currentMetrics, baselineMetrics);
+        const impact = await actionTracker.measureImpact(
+          action.id,
+          currentMetrics,
+          baselineMetrics
+        );
         if (impact) {
-          log.log(`[Impact] Measured impact for recommendation ${action.id}: ${impact.success ? 'SUCCESS' : 'NO IMPACT'}`);
+          log.log(
+            `[Impact] Measured impact for recommendation ${action.id}: ${impact.success ? 'SUCCESS' : 'NO IMPACT'}`
+          );
         }
       }
     }
@@ -819,7 +992,9 @@ async function getActionsNeedingImpactMeasurement(env, tenant = null) {
   try {
     const actions = [];
     const _histList = tenant ? (o) => tenant.historyList(o) : (o) => env.KV_HISTORY.list(o);
-    const _histGet = tenant ? (k, t) => tenant.historyGet(k, t) : (k, t) => env.KV_HISTORY.get(k, t);
+    const _histGet = tenant
+      ? (k, t) => tenant.historyGet(k, t)
+      : (k, t) => env.KV_HISTORY.get(k, t);
     const list = await _histList({ prefix: 'recommendations:', limit: 10 });
 
     for (const key of list.keys) {
@@ -859,7 +1034,9 @@ const ENRICHMENT_SNAPSHOT_KEYS = [
 
 async function _snapshotEnrichmentsToR2(tenant) {
   const r2 = tenant.env.R2_ANALYTICS;
-  if (!r2) { return; }
+  if (!r2) {
+    return;
+  }
 
   const dateKey = new Date().toISOString().split('T')[0];
   const prefix = tenant.siteId ? `${tenant.siteId}/` : '';
@@ -867,7 +1044,9 @@ async function _snapshotEnrichmentsToR2(tenant) {
   for (const kvKey of ENRICHMENT_SNAPSHOT_KEYS) {
     try {
       const data = await tenant.kvGet(kvKey, 'json');
-      if (!data || Object.keys(data).length === 0) { continue; }
+      if (!data || Object.keys(data).length === 0) {
+        continue;
+      }
 
       // Write-ahead diff for consolidated data: compare with yesterday's snapshot
       if (kvKey === 'latest-consolidated') {
@@ -878,11 +1057,22 @@ async function _snapshotEnrichmentsToR2(tenant) {
       // Write metadata as a separate sidecar file to avoid copying the entire
       // consolidated object in memory (which can be 10-30MB for large sites).
       const r2Key = `${prefix}enrichments/${kvKey.replace('latest-', '')}/${dateKey}.json`;
-      await r2.put(r2Key, JSON.stringify(data), { httpMetadata: { contentType: 'application/json' } });
+      await r2.put(r2Key, JSON.stringify(data), {
+        httpMetadata: { contentType: 'application/json' },
+      });
 
       // Write lightweight sidecar with provenance metadata
       const metaKey = `${prefix}enrichments/${kvKey.replace('latest-', '')}/${dateKey}.meta.json`;
-      await r2.put(metaKey, JSON.stringify({ sourceKvKey: kvKey, snapshotDate: dateKey, tenantId: tenant.siteId, size: JSON.stringify(data).length }), { httpMetadata: { contentType: 'application/json' } });
+      await r2.put(
+        metaKey,
+        JSON.stringify({
+          sourceKvKey: kvKey,
+          snapshotDate: dateKey,
+          tenantId: tenant.siteId,
+          size: JSON.stringify(data).length,
+        }),
+        { httpMetadata: { contentType: 'application/json' } }
+      );
     } catch (err) {
       log.warn(`[Snapshot:${tenant.siteId}] Failed to snapshot ${kvKey}: ${err.message}`);
     }
@@ -910,7 +1100,9 @@ async function _computeAndStoreConsolidatedDiff(tenant, r2, prefix, todayKey, cu
         break;
       }
     }
-    if (!prevData) { return; } // No prior snapshot found within 7 days
+    if (!prevData) {
+      return;
+    } // No prior snapshot found within 7 days
 
     // Compute high-level diff metrics
     const diff = {
@@ -949,27 +1141,48 @@ function _diffGSCMetrics(prev, current) {
   const cTotalImps = cQueries.reduce((s, q) => s + (q.impressions || 0), 0);
 
   // New / lost queries
-  const prevQuerySet = new Set(pQueries.map(q => q.query));
-  const currQuerySet = new Set(cQueries.map(q => q.query));
-  const newQueries = cQueries.filter(q => !prevQuerySet.has(q.query)).slice(0, 20);
-  const lostQueries = pQueries.filter(q => !currQuerySet.has(q.query)).slice(0, 20);
+  const prevQuerySet = new Set(pQueries.map((q) => q.query));
+  const currQuerySet = new Set(cQueries.map((q) => q.query));
+  const newQueries = cQueries.filter((q) => !prevQuerySet.has(q.query)).slice(0, 20);
+  const lostQueries = pQueries.filter((q) => !currQuerySet.has(q.query)).slice(0, 20);
 
   // Biggest position movers
-  const prevPosMap = new Map(pQueries.map(q => [q.query, q.position]));
+  const prevPosMap = new Map(pQueries.map((q) => [q.query, q.position]));
   const movers = cQueries
-    .filter(q => prevPosMap.has(q.query))
-    .map(q => ({ query: q.query, from: prevPosMap.get(q.query), to: q.position, delta: prevPosMap.get(q.query) - q.position }))
-    .filter(m => Math.abs(m.delta) >= 1)
+    .filter((q) => prevPosMap.has(q.query))
+    .map((q) => ({
+      query: q.query,
+      from: prevPosMap.get(q.query),
+      to: q.position,
+      delta: prevPosMap.get(q.query) - q.position,
+    }))
+    .filter((m) => Math.abs(m.delta) >= 1)
     .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))
     .slice(0, 10);
 
   return {
     clicks: { previous: pTotalClicks, current: cTotalClicks, delta: cTotalClicks - pTotalClicks },
     impressions: { previous: pTotalImps, current: cTotalImps, delta: cTotalImps - pTotalImps },
-    queryCount: { previous: pQueries.length, current: cQueries.length, delta: cQueries.length - pQueries.length },
-    pageCount: { previous: pPages.length, current: cPages.length, delta: cPages.length - pPages.length },
-    newQueries: newQueries.map(q => ({ query: q.query, impressions: q.impressions, position: q.position })),
-    lostQueries: lostQueries.map(q => ({ query: q.query, impressions: q.impressions, position: q.position })),
+    queryCount: {
+      previous: pQueries.length,
+      current: cQueries.length,
+      delta: cQueries.length - pQueries.length,
+    },
+    pageCount: {
+      previous: pPages.length,
+      current: cPages.length,
+      delta: cPages.length - pPages.length,
+    },
+    newQueries: newQueries.map((q) => ({
+      query: q.query,
+      impressions: q.impressions,
+      position: q.position,
+    })),
+    lostQueries: lostQueries.map((q) => ({
+      query: q.query,
+      impressions: q.impressions,
+      position: q.position,
+    })),
     topMovers: movers,
   };
 }
@@ -988,7 +1201,9 @@ const MILESTONES = [
 ];
 
 async function _checkAndEmitMilestones(tenant, extractedData) {
-  if (!extractedData?.gsc) { return; }
+  if (!extractedData?.gsc) {
+    return;
+  }
 
   const { _emitMarketingEvent } = await import('./affiliate-handler.mjs');
   const gsc = extractedData.gsc;
@@ -1008,13 +1223,17 @@ async function _checkAndEmitMilestones(tenant, extractedData) {
     const today = new Date().toISOString().slice(0, 10);
     const yesterday = new Date(Date.now() - TTL_MS.ONE_DAY).toISOString().slice(0, 10);
     if (lastDate === yesterday) {
-      streakDays = (parseInt(prev || '0', 10)) + 1;
+      streakDays = parseInt(prev || '0', 10) + 1;
     } else if (lastDate === today) {
       streakDays = parseInt(prev || '1', 10); // already counted today
     }
-    await tenant.kvPut('milestone:streak_count', String(streakDays), { expirationTtl: TTL.COUPON_USAGE });
+    await tenant.kvPut('milestone:streak_count', String(streakDays), {
+      expirationTtl: TTL.COUPON_USAGE,
+    });
     await tenant.kvPut('milestone:streak_date', today, { expirationTtl: TTL.COUPON_USAGE });
-  } catch { /* streak tracking non-critical */ }
+  } catch {
+    /* streak tracking non-critical */
+  }
   metrics.streak_days = streakDays;
 
   // Check each milestone threshold
@@ -1025,14 +1244,18 @@ async function _checkAndEmitMilestones(tenant, extractedData) {
         const flagKey = `milestone:${milestone.type}:${threshold}`;
         const alreadyEmitted = await tenant.kvGet(flagKey);
         if (!alreadyEmitted) {
-          log.log(`[Milestone:${tenant.siteId}] 🎯 ${milestone.type} crossed ${threshold} (current: ${currentValue})`);
+          log.log(
+            `[Milestone:${tenant.siteId}] 🎯 ${milestone.type} crossed ${threshold} (current: ${currentValue})`
+          );
           _emitMarketingEvent(tenant.env, 'user.milestone', {
             userId: tenant.siteId,
             milestoneType: milestone.type,
             milestoneValue: threshold,
             currentValue,
-          }).catch(() => { }); /* silent: marketing event bus */
-          await tenant.kvPut(flagKey, new Date().toISOString(), { expirationTtl: TTL.COUPON_USAGE });
+          }).catch(() => {}); /* silent: marketing event bus */
+          await tenant.kvPut(flagKey, new Date().toISOString(), {
+            expirationTtl: TTL.COUPON_USAGE,
+          });
         }
       }
     }
@@ -1049,7 +1272,9 @@ async function _checkAndEmitMilestones(tenant, extractedData) {
 const TRIAL_WARNING_DAYS = 3;
 
 async function _checkTrialExpiring(env) {
-  if (!env?.DB) { return; }
+  if (!env?.DB) {
+    return;
+  }
 
   try {
     const now = Math.floor(Date.now() / 1000);
@@ -1062,16 +1287,22 @@ async function _checkTrialExpiring(env) {
          AND expires_at > ?
          AND expires_at <= ?
        LIMIT 100`
-    ).bind(now, warningThreshold).all();
+    )
+      .bind(now, warningThreshold)
+      .all();
 
-    if (!results?.length) { return; }
+    if (!results?.length) {
+      return;
+    }
 
     const { _emitMarketingEvent } = await import('./affiliate-handler.mjs');
 
     for (const row of results) {
       const flagKey = `trial-expiring-emitted:${row.email}`;
       const alreadyEmitted = await env.KV_ANALYTICS.get(flagKey);
-      if (alreadyEmitted) { continue; }
+      if (alreadyEmitted) {
+        continue;
+      }
 
       const daysRemaining = Math.ceil((row.expires_at - now) / 86400);
       _emitMarketingEvent(env, 'trial.expiring', {
@@ -1079,7 +1310,7 @@ async function _checkTrialExpiring(env) {
         plan: row.plan,
         daysRemaining,
         expiresAt: new Date(row.expires_at * 1000).toISOString(),
-      }).catch(() => { }); /* silent: marketing event bus */
+      }).catch(() => {}); /* silent: marketing event bus */
 
       // Flag for 7 days — won't re-emit for same trial period
       await env.KV_ANALYTICS.put(flagKey, new Date().toISOString(), {

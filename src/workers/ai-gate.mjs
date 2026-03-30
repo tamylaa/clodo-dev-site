@@ -7,8 +7,12 @@
 
 import { getSessionUser, userSiteId } from './session.mjs';
 import {
-  isServiceBindingOrAdmin, isAuthorizedAPIRequest,
-  checkRateLimit, corsHeaders, withCors, jsonError
+  isServiceBindingOrAdmin,
+  isAuthorizedAPIRequest,
+  checkRateLimit,
+  corsHeaders,
+  withCors,
+  jsonError,
 } from './middleware.mjs';
 import { handleAIRoutes } from './api-routes.mjs';
 import { checkSubscriptionStatus, consumeCredits } from './payment-handler.mjs';
@@ -25,7 +29,8 @@ import { requestLogger, toStructuredConsole } from '../platform/logger.mjs';
  * rate limiting, and billing-warning injection.
  */
 export async function handleAIRequest(request, env, tenant) {
-  const locale = request.headers.get('accept-language')?.split(',')?.[0]?.trim()?.slice(0, 2) || 'en';
+  const locale =
+    request.headers.get('accept-language')?.split(',')?.[0]?.trim()?.slice(0, 2) || 'en';
   const log = toStructuredConsole(requestLogger(request, env, { service: SERVICE_NAMES.AI_GATE }));
   const url = new URL(request.url);
   const method = request.method;
@@ -44,7 +49,11 @@ export async function handleAIRequest(request, env, tenant) {
         const limit = planCtx.limits.aiChatPerHour;
         const rl = await checkRateLimit(env, `shopify-ai-chat:${shopKey}`, limit, 3600);
         if (!rl.allowed) {
-          return jsonError(getMessage('RATE_LIMITED_RETRY', { seconds: rl.retryAfter }, locale), 429, request);
+          return jsonError(
+            getMessage('RATE_LIMITED_RETRY', { seconds: rl.retryAfter }, locale),
+            429,
+            request
+          );
         }
       }
     }
@@ -64,7 +73,8 @@ export async function handleAIRequest(request, env, tenant) {
       try {
         const siteId = userSiteId(userEmail);
         const userSettings = await env.KV_ANALYTICS.get(
-          `user-settings:${siteId}:${userEmail}`, 'json'
+          `user-settings:${siteId}:${userEmail}`,
+          'json'
         );
         if (userSettings?.aiApiKey) {
           request._userAiApiKey = userSettings.aiApiKey;
@@ -75,36 +85,51 @@ export async function handleAIRequest(request, env, tenant) {
 
       // Check 1: active subscription or trial
       if (!subStatus.active) {
-        return withCors(apiPaymentRequired(
-          getMessage('ACTIVE_PLAN_REQUIRED_AI', {}, locale),
-          `${url.origin}/my/billing`,
+        return withCors(
+          apiPaymentRequired(
+            getMessage('ACTIVE_PLAN_REQUIRED_AI', {}, locale),
+            `${url.origin}/my/billing`,
+            request
+          ),
           request
-        ), request);
+        );
       }
 
       // Check 2: consume AI credits
-      const operation = url.pathname.includes('forecast') ? 'seo_forecast'
-        : url.pathname.includes('rewrite') ? 'content_rewrite'
-          : url.pathname.includes('analysis') || url.pathname.includes('analyze') ? 'deep_analysis'
+      const operation = url.pathname.includes('forecast')
+        ? 'seo_forecast'
+        : url.pathname.includes('rewrite')
+          ? 'content_rewrite'
+          : url.pathname.includes('analysis') || url.pathname.includes('analyze')
+            ? 'deep_analysis'
             : 'ai_chat';
-      const requestId = request.headers.get('x-request-id') || request.headers.get('cf-ray') || `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const requestId =
+        request.headers.get('x-request-id') ||
+        request.headers.get('cf-ray') ||
+        `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       const creditResult = await consumeCredits(env, userEmail, operation, {
         requestId,
         idempotencyKey: `ai:${userEmail}:${operation}:${requestId}`,
       });
       if (!creditResult.allowed) {
-        return withCors(new Response(JSON.stringify({
-          ok: false,
-          error: getMessage('INSUFFICIENT_AI_CREDITS', {}, locale),
-          data: null,
-          meta: {
-            code: 'PAYMENT_REQUIRED',
-            balance: creditResult.balance,
-            cost: creditResult.cost,
-            topUpUrl: `${url.origin}/my/billing`,
-            upgradeUrl: `${url.origin}/my/billing`,
-          },
-        }), { status: 402, headers: { 'Content-Type': 'application/json' } }), request);
+        return withCors(
+          new Response(
+            JSON.stringify({
+              ok: false,
+              error: getMessage('INSUFFICIENT_AI_CREDITS', {}, locale),
+              data: null,
+              meta: {
+                code: 'PAYMENT_REQUIRED',
+                balance: creditResult.balance,
+                cost: creditResult.cost,
+                topUpUrl: `${url.origin}/my/billing`,
+                upgradeUrl: `${url.origin}/my/billing`,
+              },
+            }),
+            { status: 402, headers: { 'Content-Type': 'application/json' } }
+          ),
+          request
+        );
       }
 
       // Attach credit/plan warnings as request context
@@ -137,11 +162,24 @@ export async function handleAIRequest(request, env, tenant) {
       return jsonError(getMessage('UNAUTHORIZED_BEARER_OR_DASHBOARD', {}, locale), 401, request);
     }
     // Rate limit AI generation endpoints (5/hour per caller)
-    if (url.pathname === '/api/ai/generate-forecasts' || url.pathname === '/api/ai/generate-rewrites') {
-      const shopId = request.headers.get(SB_HEADERS.SHOP_DOMAIN) || request.headers.get('X-Shop') || 'global';
-      const rl = await checkRateLimit(env, `ai-generate:${shopId}`, AI_LIMITS.RATE.MAX_GENERATION_PER_HOUR, 3600);
+    if (
+      url.pathname === '/api/ai/generate-forecasts' ||
+      url.pathname === '/api/ai/generate-rewrites'
+    ) {
+      const shopId =
+        request.headers.get(SB_HEADERS.SHOP_DOMAIN) || request.headers.get('X-Shop') || 'global';
+      const rl = await checkRateLimit(
+        env,
+        `ai-generate:${shopId}`,
+        AI_LIMITS.RATE.MAX_GENERATION_PER_HOUR,
+        3600
+      );
       if (!rl.allowed) {
-        return jsonError(getMessage('RATE_LIMITED_RETRY', { seconds: rl.retryAfter }, locale), 429, request);
+        return jsonError(
+          getMessage('RATE_LIMITED_RETRY', { seconds: rl.retryAfter }, locale),
+          429,
+          request
+        );
       }
     }
   }
@@ -150,15 +188,22 @@ export async function handleAIRequest(request, env, tenant) {
   if (isUserCockpitRequest && !isServiceCall) {
     try {
       const { emitPlatformEvent } = await import('../platform/event-bus.mjs');
-      const sessionUser = request._sessionUser || await getSessionUser(request, env);
-      emitPlatformEvent(env, 'ai.chat_used', {
-        operation: url.pathname.split('/').pop() || 'chat',
-        source: 'cockpit',
-      }, {
-        email: sessionUser?.email || undefined,
-        node: 'visibility-cockpit',
-      }).catch(() => { }); /* silent: engagement tracking */
-    } catch { /* event emission non-critical */ }
+      const sessionUser = request._sessionUser || (await getSessionUser(request, env));
+      emitPlatformEvent(
+        env,
+        'ai.chat_used',
+        {
+          operation: url.pathname.split('/').pop() || 'chat',
+          source: 'cockpit',
+        },
+        {
+          email: sessionUser?.email || undefined,
+          node: 'visibility-cockpit',
+        }
+      ).catch(() => {}); /* silent: engagement tracking */
+    } catch {
+      /* event emission non-critical */
+    }
   }
 
   // ── Delegate to AI route handler ─────────────────────────────────

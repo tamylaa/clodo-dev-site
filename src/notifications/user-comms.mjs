@@ -23,14 +23,13 @@ import {
 import { resolveBrand, PLATFORM_DEFAULTS } from '../config/brand.mjs';
 import { TTL, TTL_MS } from '../config/ttl.mjs';
 
-
 // ─── Configuration ───────────────────────────────────────────────────
 
 const LIFECYCLE_STAGES = [
-  { id: 'welcome',         dayOffset: 0,  builder: 'welcome' },
-  { id: 'day1_insights',   dayOffset: 1,  builder: 'day1' },
-  { id: 'day3_tips',       dayOffset: 3,  builder: 'day3' },
-  { id: 'day7_recap',      dayOffset: 7,  builder: 'day7' },
+  { id: 'welcome', dayOffset: 0, builder: 'welcome' },
+  { id: 'day1_insights', dayOffset: 1, builder: 'day1' },
+  { id: 'day3_tips', dayOffset: 3, builder: 'day3' },
+  { id: 'day7_recap', dayOffset: 7, builder: 'day7' },
 ];
 
 const EMAIL_TYPES = {
@@ -45,14 +44,15 @@ const EMAIL_TYPES = {
   re_engagement: 're_engagement',
 };
 
-
 // ─── Helpers ─────────────────────────────────────────────────────────
 
 /** Build the email config from env vars, with tenant brand fallback */
 function getEmailConfig(env, tenant = null) {
   const provider = env.EMAIL_PROVIDER || 'sendgrid';
   const apiKey = env.EMAIL_API_KEY || env.SENDGRID_API_KEY || env.BREVO_API_KEY || '';
-  if (!apiKey) {return null;}
+  if (!apiKey) {
+    return null;
+  }
 
   const brand = resolveBrand(env, tenant);
   return {
@@ -74,11 +74,17 @@ function getCockpitUrl(env, tenant = null) {
 async function isEmailOptedOut(env, email, emailType) {
   try {
     const prefs = await env.KV_ANALYTICS.get(`email-prefs:${email}`, 'json');
-    if (!prefs) {return false;}
+    if (!prefs) {
+      return false;
+    }
     // Global opt-out
-    if (prefs.allEmails === false) {return true;}
+    if (prefs.allEmails === false) {
+      return true;
+    }
     // Per-type opt-out
-    if (prefs[emailType] === false) {return true;}
+    if (prefs[emailType] === false) {
+      return true;
+    }
     return false;
   } catch {
     return false;
@@ -88,10 +94,14 @@ async function isEmailOptedOut(env, email, emailType) {
 /** Mark an email as sent to prevent duplicates */
 async function markEmailSent(env, email, emailType) {
   const key = `email-sent:${email}:${emailType}`;
-  await env.KV_ANALYTICS.put(key, JSON.stringify({
-    sentAt: new Date().toISOString(),
-    type: emailType,
-  }), { expirationTtl: TTL.PAGESPEED_HISTORY }); // 90 day TTL
+  await env.KV_ANALYTICS.put(
+    key,
+    JSON.stringify({
+      sentAt: new Date().toISOString(),
+      type: emailType,
+    }),
+    { expirationTtl: TTL.PAGESPEED_HISTORY }
+  ); // 90 day TTL
 }
 
 /** Check if this email was already sent */
@@ -112,7 +122,6 @@ async function getProspect(env, email) {
     return null;
   }
 }
-
 
 // ═══════════════════════════════════════════════════════════════════
 // PUBLIC API
@@ -167,7 +176,6 @@ export async function sendWelcomeEmail(env, email, { credits = 20, trialActivate
   }
 }
 
-
 /**
  * Process lifecycle emails for ALL prospects.
  * Called from the scheduled (cron) handler.
@@ -183,7 +191,9 @@ export async function processLifecycleEmails(env) {
   let prospectList = [];
   try {
     const raw = await env.KV_ANALYTICS.get('prospects:all', 'json');
-    if (Array.isArray(raw)) {prospectList = raw;}
+    if (Array.isArray(raw)) {
+      prospectList = raw;
+    }
   } catch {} /* silent: KV read failure — proceed with empty prospect list */
 
   if (prospectList.length === 0) {
@@ -200,10 +210,14 @@ export async function processLifecycleEmails(env) {
     try {
       processed++;
       const prospect = await getProspect(env, email);
-      if (!prospect) {continue;}
+      if (!prospect) {
+        continue;
+      }
 
       // Check global opt-out
-      if (await isEmailOptedOut(env, email, 'lifecycle')) {continue;}
+      if (await isEmailOptedOut(env, email, 'lifecycle')) {
+        continue;
+      }
 
       const daysSinceJoin = Math.floor(
         (Date.now() - new Date(prospect.firstConnectedAt).getTime()) / TTL_MS.ONE_DAY
@@ -211,12 +225,20 @@ export async function processLifecycleEmails(env) {
 
       // ── Drip sequence based on days since join ────────────────────
       for (const stage of LIFECYCLE_STAGES) {
-        if (stage.id === 'welcome') {continue;} // Welcome is sent immediately, not via cron
-        if (daysSinceJoin < stage.dayOffset) {continue;}
-        if (await wasEmailSent(env, email, stage.id)) {continue;}
+        if (stage.id === 'welcome') {
+          continue;
+        } // Welcome is sent immediately, not via cron
+        if (daysSinceJoin < stage.dayOffset) {
+          continue;
+        }
+        if (await wasEmailSent(env, email, stage.id)) {
+          continue;
+        }
 
         const result = await _sendDripEmail(env, config, email, stage, baseUrl);
-        if (result.sent) {sent++;}
+        if (result.sent) {
+          sent++;
+        }
         break; // Send at most one drip email per prospect per cron run
       }
 
@@ -231,17 +253,17 @@ export async function processLifecycleEmails(env) {
 
       // ── Re-engagement (7 days after expiry) ───────────────────────
       await _checkReEngagement(env, config, email, baseUrl);
-
     } catch (err) {
       errors.push({ email, error: err.message });
       console.error(`[UserComms] Error processing ${email}:`, err.message);
     }
   }
 
-  console.log(`[UserComms] Lifecycle processing complete: ${processed} prospects, ${sent} emails sent, ${errors.length} errors`);
+  console.log(
+    `[UserComms] Lifecycle processing complete: ${processed} prospects, ${sent} emails sent, ${errors.length} errors`
+  );
   return { processed, sent, errors: errors.length };
 }
-
 
 /**
  * Save user email preferences.
@@ -249,7 +271,7 @@ export async function processLifecycleEmails(env) {
  */
 export async function saveEmailPreferences(env, email, prefs) {
   const key = `email-prefs:${email}`;
-  const existing = await env.KV_ANALYTICS.get(key, 'json').catch(() => ({})) || {};
+  const existing = (await env.KV_ANALYTICS.get(key, 'json').catch(() => ({}))) || {};
   const merged = {
     ...existing,
     ...prefs,
@@ -266,17 +288,18 @@ export async function saveEmailPreferences(env, email, prefs) {
  */
 export async function getEmailPreferences(env, email) {
   try {
-    return (await env.KV_ANALYTICS.get(`email-prefs:${email}`, 'json')) || {
-      lifecycle: true,
-      productUpdates: true,
-      seoTips: true,
-      creditAlerts: true,
-    };
+    return (
+      (await env.KV_ANALYTICS.get(`email-prefs:${email}`, 'json')) || {
+        lifecycle: true,
+        productUpdates: true,
+        seoTips: true,
+        creditAlerts: true,
+      }
+    );
   } catch {
     return { lifecycle: true, productUpdates: true, seoTips: true, creditAlerts: true };
   }
 }
-
 
 // ═══════════════════════════════════════════════════════════════════
 // INTERNAL — Drip email senders
@@ -324,12 +347,23 @@ async function _sendDripEmail(env, config, email, stage, baseUrl) {
       try {
         const sub = await env.KV_ANALYTICS.get(`subscription:${email}`, 'json');
         if (sub?.expiresAt) {
-          trialDaysLeft = Math.max(0, Math.ceil((new Date(sub.expiresAt).getTime() - Date.now()) / TTL_MS.ONE_DAY));
+          trialDaysLeft = Math.max(
+            0,
+            Math.ceil((new Date(sub.expiresAt).getTime() - Date.now()) / TTL_MS.ONE_DAY)
+          );
         }
         const creds = await env.KV_ANALYTICS.get(`credits:${email}`, 'json');
         creditsRemaining = creds?.balance || 0;
       } catch {} /* silent: subscription/credit data unavailable — use defaults */
-      template = buildDay7Email({ email, cockpitUrl, billingUrl, trialDaysLeft, creditsRemaining, impressionsDelta: 0, clicksDelta: 0 });
+      template = buildDay7Email({
+        email,
+        cockpitUrl,
+        billingUrl,
+        trialDaysLeft,
+        creditsRemaining,
+        impressionsDelta: 0,
+        clicksDelta: 0,
+      });
       break;
     }
 
@@ -354,20 +388,27 @@ async function _sendDripEmail(env, config, email, stage, baseUrl) {
   }
 }
 
-
 async function _checkTrialExpiring(env, config, email, baseUrl) {
   try {
     const sub = await env.KV_ANALYTICS.get(`subscription:${email}`, 'json');
-    if (!sub || sub.plan !== 'trial' || sub.status !== 'active') {return;}
+    if (!sub || sub.plan !== 'trial' || sub.status !== 'active') {
+      return;
+    }
 
     const daysLeft = Math.ceil((new Date(sub.expiresAt).getTime() - Date.now()) / TTL_MS.ONE_DAY);
 
     // Send at 3 days and 1 day
     for (const threshold of [3, 1]) {
-      if (daysLeft > threshold) {continue;}
+      if (daysLeft > threshold) {
+        continue;
+      }
       const emailType = `trial_expiring_${threshold}d`;
-      if (await wasEmailSent(env, email, emailType)) {continue;}
-      if (await isEmailOptedOut(env, email, 'lifecycle')) {continue;}
+      if (await wasEmailSent(env, email, emailType)) {
+        continue;
+      }
+      if (await isEmailOptedOut(env, email, 'lifecycle')) {
+        continue;
+      }
 
       const creds = await env.KV_ANALYTICS.get(`credits:${email}`, 'json');
       const template = buildTrialExpiringEmail({
@@ -381,7 +422,10 @@ async function _checkTrialExpiring(env, config, email, baseUrl) {
 
       await sendEmailNotification(
         { ...config, subject: template.subject },
-        email, template.html, template.text, env
+        email,
+        template.html,
+        template.text,
+        env
       );
       await markEmailSent(env, email, emailType);
       console.log(`[UserComms] ✓ Trial expiring (${threshold}d) email sent to ${email}`);
@@ -392,16 +436,23 @@ async function _checkTrialExpiring(env, config, email, baseUrl) {
   }
 }
 
-
 async function _checkPlanExpired(env, config, email, baseUrl) {
   try {
     const sub = await env.KV_ANALYTICS.get(`subscription:${email}`, 'json');
-    if (!sub || !sub.expiresAt) {return;}
+    if (!sub || !sub.expiresAt) {
+      return;
+    }
 
     const expired = new Date(sub.expiresAt) <= new Date();
-    if (!expired) {return;}
-    if (await wasEmailSent(env, email, EMAIL_TYPES.plan_expired)) {return;}
-    if (await isEmailOptedOut(env, email, 'lifecycle')) {return;}
+    if (!expired) {
+      return;
+    }
+    if (await wasEmailSent(env, email, EMAIL_TYPES.plan_expired)) {
+      return;
+    }
+    if (await isEmailOptedOut(env, email, 'lifecycle')) {
+      return;
+    }
 
     const template = buildPlanExpiredEmail({
       email,
@@ -412,7 +463,10 @@ async function _checkPlanExpired(env, config, email, baseUrl) {
 
     await sendEmailNotification(
       { ...config, subject: template.subject },
-      email, template.html, template.text, env
+      email,
+      template.html,
+      template.text,
+      env
     );
     await markEmailSent(env, email, EMAIL_TYPES.plan_expired);
     console.log(`[UserComms] ✓ Plan expired email sent to ${email}`);
@@ -421,18 +475,23 @@ async function _checkPlanExpired(env, config, email, baseUrl) {
   }
 }
 
-
 async function _checkCreditLow(env, config, email, baseUrl) {
   try {
     const creds = await env.KV_ANALYTICS.get(`credits:${email}`, 'json');
-    if (!creds || creds.balance > 5 || creds.balance <= 0) {return;}
-    if (await isEmailOptedOut(env, email, 'creditAlerts')) {return;}
+    if (!creds || creds.balance > 5 || creds.balance <= 0) {
+      return;
+    }
+    if (await isEmailOptedOut(env, email, 'creditAlerts')) {
+      return;
+    }
 
     // Only send once per low-credit episode (reset when they top up)
     const lastAlert = await env.KV_ANALYTICS.get(`email-sent:${email}:credit_low`, 'json');
     if (lastAlert) {
       const hoursSince = (Date.now() - new Date(lastAlert.sentAt).getTime()) / TTL_MS.ONE_HOUR;
-      if (hoursSince < 72) {return;} // Don't nag more than once per 3 days
+      if (hoursSince < 72) {
+        return;
+      } // Don't nag more than once per 3 days
     }
 
     const template = buildCreditLowEmail({
@@ -444,7 +503,10 @@ async function _checkCreditLow(env, config, email, baseUrl) {
 
     await sendEmailNotification(
       { ...config, subject: template.subject },
-      email, template.html, template.text, env
+      email,
+      template.html,
+      template.text,
+      env
     );
     await markEmailSent(env, email, EMAIL_TYPES.credit_low);
     console.log(`[UserComms] ✓ Credit low email sent to ${email}`);
@@ -453,20 +515,31 @@ async function _checkCreditLow(env, config, email, baseUrl) {
   }
 }
 
-
 async function _checkReEngagement(env, config, email, baseUrl) {
   try {
     const sub = await env.KV_ANALYTICS.get(`subscription:${email}`, 'json');
-    if (!sub || !sub.expiresAt) {return;}
+    if (!sub || !sub.expiresAt) {
+      return;
+    }
 
     const expired = new Date(sub.expiresAt) <= new Date();
-    if (!expired) {return;}
+    if (!expired) {
+      return;
+    }
 
-    const daysSinceExpiry = Math.floor((Date.now() - new Date(sub.expiresAt).getTime()) / TTL_MS.ONE_DAY);
-    if (daysSinceExpiry < 7 || daysSinceExpiry > 30) {return;} // 7-30 day window
+    const daysSinceExpiry = Math.floor(
+      (Date.now() - new Date(sub.expiresAt).getTime()) / TTL_MS.ONE_DAY
+    );
+    if (daysSinceExpiry < 7 || daysSinceExpiry > 30) {
+      return;
+    } // 7-30 day window
 
-    if (await wasEmailSent(env, email, EMAIL_TYPES.re_engagement)) {return;}
-    if (await isEmailOptedOut(env, email, 'lifecycle')) {return;}
+    if (await wasEmailSent(env, email, EMAIL_TYPES.re_engagement)) {
+      return;
+    }
+    if (await isEmailOptedOut(env, email, 'lifecycle')) {
+      return;
+    }
 
     const template = buildReEngagementEmail({
       email,
@@ -476,7 +549,10 @@ async function _checkReEngagement(env, config, email, baseUrl) {
 
     await sendEmailNotification(
       { ...config, subject: template.subject },
-      email, template.html, template.text, env
+      email,
+      template.html,
+      template.text,
+      env
     );
     await markEmailSent(env, email, EMAIL_TYPES.re_engagement);
     console.log(`[UserComms] ✓ Re-engagement email sent to ${email}`);
@@ -484,7 +560,6 @@ async function _checkReEngagement(env, config, email, baseUrl) {
     console.error(`[UserComms] Re-engagement check failed for ${email}:`, err.message);
   }
 }
-
 
 export default {
   sendWelcomeEmail,

@@ -43,13 +43,15 @@ function makeMinimalData(overrides = {}) {
     health: { score: 72, grade: 'B', emoji: '🟡', breakdown: [], ringColor: 'var(--ring-ok)' },
     kpis: { clicks: 500, impressions: 10000, ctr: 5.0, position: 8, potential: 200, clicksDelta: 15, ctrDelta: 0.3, positionDelta: -1.2 },
     ranked: [
-      { rank: 1, type: 'insight', id: 'ins-1', title: 'Fix low CTR pages', why: 'CTR is 0.2%',
+      {
+        rank: 1, type: 'insight', id: 'ins-1', title: 'Fix low CTR pages', why: 'CTR is 0.2%',
         severity: 'high', score: 3.1, estimatedImpact: 3.5, effort: 'low', effortTime: '15 min',
         pageCount: 2, pageDetails: [
           { url: 'https://example.com/a', path: '/a', whatToDo: ['Rewrite title'], problem: 'Low CTR' },
           { url: 'https://example.com/b', path: '/b', whatToDo: ['Add meta desc'], problem: 'Missing meta' }
         ],
-        status: 'generated', actions: ['Rewrite titles'], evidence: 'GSC data' }
+        status: 'generated', actions: ['Rewrite titles'], evidence: 'GSC data'
+      }
     ],
     quickWins: [
       { insightId: 'ins-1', url: 'https://example.com/a', path: '/a', task: 'Rewrite title tag', time: '5 min', severity: 'high' }
@@ -72,7 +74,7 @@ function makeMinimalData(overrides = {}) {
     findings: [{ type: 'positive', text: 'Traffic growing' }],
     contentAudit: null,
     contentRewrites: null,
-    aiEngineStatus: { available: true, connectionMethod: 'service-binding' },
+    aiEngineStatus: { available: true, connectionMethod: 'service-binding', userHasAccess: true },
     aiForecasts: null,
     aiSummary: 'Site has room for growth',
     impactData: null,
@@ -104,6 +106,24 @@ describe('buildCockpitHTML', () => {
     expect(html).toContain('data-view="action"')
     expect(html).toContain('data-view="explore"')
     expect(html).toContain('data-view="ai"')
+  })
+
+  it('shows settings quick action in mobile footer when authenticated', () => {
+    const html = buildCockpitHTML(makeMinimalData({
+      authContext: { isAuthenticated: true, logoutUrl: '/my/logout' }
+    }))
+    expect(html).toContain('href="/my/settings"')
+    expect(html).toContain('mysite-footer-tab')
+    expect(html).toContain('Settings</span>')
+    expect(html).toContain('Account</span>')
+  })
+
+  it('renders clearer mobile footer tab subtitles', () => {
+    const html = buildCockpitHTML(makeMinimalData())
+    expect(html).toContain('<span class="nav-subtitle">Overview</span>')
+    expect(html).toContain('<span class="nav-subtitle">Do next</span>')
+    expect(html).toContain('<span class="nav-subtitle">Insights</span>')
+    expect(html).toContain('<span class="nav-subtitle">Ask anything</span>')
   })
 
   it('should include all 4 view sections', () => {
@@ -141,10 +161,66 @@ describe('buildCockpitHTML', () => {
     expect(html).toContain('progress-ambient')
   })
 
+  it('preserves the normal GSC lag note in the footer attribution area', () => {
+    const html = buildCockpitHTML(makeMinimalData())
+    expect(html).toContain('GSC data delayed 2–3 days — this is normal')
+  })
+
   it('should render KPI cards', () => {
     const html = buildCockpitHTML(makeMinimalData())
     expect(html).toContain('500') // clicks
     expect(html).toContain('10,000') // impressions formatted
+  })
+
+  it('disables AI chat controls when user lacks AI access', () => {
+    const html = buildCockpitHTML(makeMinimalData({
+      aiEngineStatus: { available: true, connectionMethod: 'service-binding', userHasAccess: false }
+    }))
+    expect(html).toContain('class="ai-chat-input" id="ai-chat-input"')
+    expect(html).toContain('class="ai-chat-send" onclick="sendAIChat()" disabled')
+    expect(html).toContain('class="ai-suggest-chip" onclick="askAISuggestion(\'What are my biggest SEO opportunities right now?\')" disabled')
+    expect(html).toContain('Open Billing to restore AI chat')
+    expect(html).toContain('Restore AI access in Billing to use chat, rewrites, schema, and forecast actions.')
+    expect(html).toMatch(/onclick="generateContentRewrites\(\)"[\s\S]*?disabled title="Restore AI access in Billing to continue"/)
+    expect(html).toMatch(/id="schema-gen-btn"[\s\S]*?disabled title="Restore AI access in Billing to continue"/)
+    expect(html).toMatch(/onclick="loadForecasts\(\)"[\s\S]*?disabled title="Restore AI access in Billing to continue"/)
+    expect(html).toMatch(/onclick="generateForecasts\(\)" disabled title="Restore AI access in Billing to continue"/)
+    expect(html).toContain('AI Engine: Access required - open Billing to restore live AI actions')
+  })
+
+  it('renders a compact mobile keyword opportunity summary alongside the desktop map', () => {
+    const html = buildCockpitHTML(makeMinimalData({
+      scatterData: {
+        points: [
+          { keyword: 'seo dashboard', x: 2400, y: 14.2, clicks: 32 },
+          { keyword: 'visibility analytics', x: 1800, y: 11.4, clicks: 14 },
+          { keyword: 'rank tracking', x: 900, y: 18.5, clicks: 5 }
+        ]
+      }
+    }))
+    expect(html).toContain('kom-mobile-summary')
+    expect(html).toContain('Start with these visible-but-not-ranking keywords while you are on mobile.')
+    expect(html).toContain('seo dashboard')
+    expect(html).toContain('visibility analytics')
+    expect(html).toContain('Open Explore on desktop for the full quadrant map.')
+  })
+
+  it('renders a compact mobile action backlog when desktop full-list controls are hidden', () => {
+    const ranked = [
+      { rank: 1, type: 'insight', id: 'i1', title: 'Task One', why: 'Reason', severity: 'critical', score: 5, estimatedImpact: 4, effort: 'low', effortTime: '10 min', pageCount: 1, pageDetails: [], status: 'generated', actions: [], evidence: '', category: 'content' },
+      { rank: 2, type: 'insight', id: 'i2', title: 'Task Two', why: 'Reason', severity: 'high', score: 4, estimatedImpact: 3, effort: 'medium', effortTime: '25 min', pageCount: 2, pageDetails: [], status: 'generated', actions: [], evidence: '', category: 'technical' },
+      { rank: 3, type: 'insight', id: 'i3', title: 'Task Three', why: 'Reason', severity: 'medium', score: 3, estimatedImpact: 2, effort: 'medium', effortTime: '35 min', pageCount: 0, pageDetails: [], status: 'generated', actions: [], evidence: '', category: 'links' },
+      { rank: 4, type: 'insight', id: 'i4', title: 'Task Four', why: 'Reason', severity: 'high', score: 3, estimatedImpact: 2, effort: 'low', effortTime: '15 min', pageCount: 3, pageDetails: [], status: 'generated', actions: [], evidence: '', category: 'content' },
+      { rank: 5, type: 'insight', id: 'i5', title: 'Task Five', why: 'Reason', severity: 'low', score: 2, estimatedImpact: 1, effort: 'high', effortTime: '2 hrs', pageCount: 1, pageDetails: [], status: 'in-progress', actions: [], evidence: '', category: 'technical' }
+    ]
+
+    const html = buildCockpitHTML(makeMinimalData({ ranked }))
+    expect(html).toContain('mobile-more-opportunities')
+    expect(html).toContain('Open the rest of your ranked queue without the desktop table.')
+    expect(html).toContain('Task Four')
+    expect(html).toContain('Task Five')
+    expect(html).toContain('📤 Share')
+    expect(html).toContain('Resume')
   })
 })
 
@@ -600,5 +676,16 @@ describe('streamCockpitHTML', () => {
     const response = streamCockpitHTML(makeMinimalData())
     const html = await response.text()
     expect(html).toContain('example.com')
+  })
+
+  it('shows settings quick action in streamed mobile footer when authenticated', async () => {
+    const response = streamCockpitHTML(makeMinimalData({
+      authContext: { isAuthenticated: true, logoutUrl: '/my/logout' }
+    }))
+    const html = await response.text()
+    expect(html).toContain('href="/my/settings"')
+    expect(html).toContain('Settings</span>')
+    expect(html).toContain('Account</span>')
+    expect(html).toContain('<span class="nav-subtitle">Overview</span>')
   })
 })

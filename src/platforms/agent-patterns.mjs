@@ -26,31 +26,48 @@
  */
 export const AI_AGENT_SOURCES = Object.freeze([
   // OpenAI family
-  'chatgpt', 'openai', 'chat.openai', 'searchgpt',
+  'chatgpt',
+  'openai',
+  'chat.openai',
+  'searchgpt',
   // Anthropic
-  'claude', 'anthropic',
+  'claude',
+  'anthropic',
   // Google AI
-  'bard', 'bard.google', 'gemini', 'gemini.google',
+  'bard',
+  'bard.google',
+  'gemini',
+  'gemini.google',
   // Microsoft
-  'copilot', 'copilot.microsoft', 'bing-copilot',
+  'copilot',
+  'copilot.microsoft',
+  'bing-copilot',
   // Perplexity
-  'perplexity', 'perplexity.ai',
+  'perplexity',
+  'perplexity.ai',
   // Other AI search engines
-  'you.com', 'you',
-  'phind', 'phind.com',
-  'kagi', 'kagi.com',
-  'brave-search', 'brave',
+  'you.com',
+  'you',
+  'phind',
+  'phind.com',
+  'kagi',
+  'kagi.com',
+  'brave-search',
+  'brave',
   'neeva',
-  'andi', 'andi.search',
+  'andi',
+  'andi.search',
   'arc-search',
   // AI assistants / chat platforms
-  'poe', 'poe.com',
+  'poe',
+  'poe.com',
   'meta.ai',
   'pi.ai',
   'huggingchat',
   // AI content platforms
   'writesonic',
-  'jasper', 'jasper.ai',
+  'jasper',
+  'jasper.ai',
 ]);
 
 /**
@@ -58,9 +75,7 @@ export const AI_AGENT_SOURCES = Object.freeze([
  * Used by Firebase/GA4 adapter which has source+medium pairs.
  * @type {readonly string[]}
  */
-export const AI_MEDIUM_VALUES = Object.freeze([
-  'ai', 'chatbot', 'assistant',
-]);
+export const AI_MEDIUM_VALUES = Object.freeze(['ai', 'chatbot', 'assistant']);
 
 // ═══════════════════════════════════════════════════════════════════════════
 // SOCIAL MEDIA PATTERNS
@@ -71,8 +86,16 @@ export const AI_MEDIUM_VALUES = Object.freeze([
  * @type {readonly string[]}
  */
 export const SOCIAL_SOURCES = Object.freeze([
-  'facebook', 'twitter', 'x.com', 'linkedin', 'reddit',
-  'instagram', 'tiktok', 'youtube', 'pinterest', 'threads',
+  'facebook',
+  'twitter',
+  'x.com',
+  'linkedin',
+  'reddit',
+  'instagram',
+  'tiktok',
+  'youtube',
+  'pinterest',
+  'threads',
 ]);
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -84,7 +107,11 @@ export const SOCIAL_SOURCES = Object.freeze([
  * @type {readonly string[]}
  */
 export const SEARCH_ENGINE_SOURCES = Object.freeze([
-  'google.', 'bing.com', 'yahoo.', 'duckduckgo', 'baidu.',
+  'google.',
+  'bing.com',
+  'yahoo.',
+  'duckduckgo',
+  'baidu.',
 ]);
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -96,16 +123,16 @@ export const SEARCH_ENGINE_SOURCES = Object.freeze([
  * @type {Readonly<Record<string, string>>}
  */
 export const MEDIUM_CATEGORIES = Object.freeze({
-  'organic':        'organic',
+  organic: 'organic',
   'organic-search': 'organic',
-  '(none)':         'direct',
-  'cpc':            'paid',
-  'ppc':            'paid',
-  'paid':           'paid',
-  'email':          'email',
-  'newsletter':     'email',
-  'social':         'social',
-  'referral':       'referral',
+  '(none)': 'direct',
+  cpc: 'paid',
+  ppc: 'paid',
+  paid: 'paid',
+  email: 'email',
+  newsletter: 'email',
+  social: 'social',
+  referral: 'referral',
 });
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -116,9 +143,7 @@ export const MEDIUM_CATEGORIES = Object.freeze({
  * Recognized device categories from analytics platforms.
  * @type {readonly string[]}
  */
-export const DEVICE_TYPES = Object.freeze([
-  'desktop', 'mobile', 'tablet',
-]);
+export const DEVICE_TYPES = Object.freeze(['desktop', 'mobile', 'tablet']);
 
 // ═══════════════════════════════════════════════════════════════════════════
 // ADAPTER QUERY DEFAULTS
@@ -130,15 +155,15 @@ export const DEVICE_TYPES = Object.freeze([
  */
 export const ADAPTER_DEFAULTS = Object.freeze({
   /** Default lookback period in days */
-  QUERY_DAYS:           30,
+  QUERY_DAYS: 30,
   /** Max rows for top-pages queries */
-  TOP_PAGES_LIMIT:      50,
+  TOP_PAGES_LIMIT: 50,
   /** Max rows for traffic-source queries */
   TRAFFIC_SOURCES_LIMIT: 100,
   /** Max rows for events queries */
-  TOP_EVENTS_LIMIT:     30,
+  TOP_EVENTS_LIMIT: 30,
   /** Max daily time-series rows */
-  DAILY_ROWS_LIMIT:     90,
+  DAILY_ROWS_LIMIT: 90,
 });
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -151,7 +176,7 @@ export const ADAPTER_DEFAULTS = Object.freeze({
  * @returns {boolean}
  */
 export function isAiAgentSource(source) {
-  return AI_AGENT_SOURCES.some(p => source.includes(p));
+  return AI_AGENT_SOURCES.some((p) => source.includes(p));
 }
 
 /**
@@ -160,7 +185,7 @@ export function isAiAgentSource(source) {
  * @returns {boolean}
  */
 export function isSocialSource(source) {
-  return SOCIAL_SOURCES.some(p => source.includes(p));
+  return SOCIAL_SOURCES.some((p) => source.includes(p));
 }
 
 /**
@@ -169,5 +194,5 @@ export function isSocialSource(source) {
  * @returns {boolean}
  */
 export function isSearchEngineSource(source) {
-  return SEARCH_ENGINE_SOURCES.some(p => source.includes(p));
+  return SEARCH_ENGINE_SOURCES.some((p) => source.includes(p));
 }

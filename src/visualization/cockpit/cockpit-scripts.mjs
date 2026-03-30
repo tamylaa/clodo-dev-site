@@ -1,19 +1,19 @@
 /**
  * Cockpit Client-Side Scripts - FULLY MODULAR
- * 
+ *
  * Complete refactored version with zero code duplication.
  * All code organized into focused modules in ./modules/
- * 
+ *
  * Modules:
  * - theme.mjs - Dark/light theme toggle
  * - ui.mjs - UI helpers (toasts, copy, escaping, modals)
- * - api.mjs - API calls with retry & error handling  
+ * - api.mjs - API calls with retry & error handling
  * - keyboard.mjs - Keyboard shortcuts (1-4, ESC)
  * - navigation.mjs - View switching, filtering
  * - actions.mjs - Priority flows & action steps
  * - explore-charts.mjs - Chart rendering (sparklines, opportunity map, trends)
  * - ai.mjs - AI chat, content rewrites, forecasts
- * - export.mjs - Export/share functions  
+ * - export.mjs - Export/share functions
  * - lifecycle.mjs - Lifecycle funnel & metrics
  * - full-list.mjs - Full opportunities list toggle
  * - content-crawl.mjs - SEO content crawl trigger

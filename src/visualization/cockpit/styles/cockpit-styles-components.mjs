@@ -177,6 +177,9 @@ export function getComponentsCSS() {
   .apc-metrics-row { flex-wrap: wrap; gap: var(--space-sm); }
 }
 
+.kom-mobile-summary { display: none; }
+.mobile-more-opportunities { display: none; }
+
 @media (max-width: 640px) {
   /* Nav + topbar + labels handled by 768px bottom-bar breakpoint */
   /* Only content layout overrides here */
@@ -241,6 +244,118 @@ export function getComponentsCSS() {
   }
   .full-list-container { display: none !important; } /* Hide full list on mobile */
   .expand-control { display: none; } /* Hide expand control on mobile */
+  .mobile-more-opportunities { display: block; }
+  .mobile-more-opportunities-details {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+  }
+  .mobile-more-opportunities-summary {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    padding: var(--space-md);
+    cursor: pointer;
+  }
+  .mobile-more-opportunities-summary::-webkit-details-marker { display: none; }
+  .mobile-more-opportunities-summary::marker { display: none; content: ''; }
+  .mobile-more-opportunities-heading {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .mobile-more-opportunities-title {
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+  .mobile-more-opportunities-subtitle {
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+  }
+  .mobile-more-opportunities-chevron {
+    color: var(--text-tertiary);
+    transition: transform 0.2s ease;
+  }
+  .mobile-more-opportunities-details[open] .mobile-more-opportunities-chevron {
+    transform: rotate(180deg);
+  }
+  .mobile-more-opportunities-list {
+    display: grid;
+    gap: var(--space-sm);
+    padding: 0 var(--space-md) var(--space-md);
+  }
+  .mobile-more-opportunity-card {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: var(--space-sm);
+  }
+  .mobile-more-opportunity-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    margin-bottom: 8px;
+  }
+  .mobile-more-opportunity-rank {
+    color: var(--text-tertiary);
+    font-size: var(--text-xs);
+    font-weight: 700;
+  }
+  .mobile-more-opportunity-severity {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: var(--text-xs);
+    font-weight: 600;
+  }
+  .mobile-more-opportunity-severity-critical { background: rgba(239,68,68,0.12); color: var(--sev-critical); }
+  .mobile-more-opportunity-severity-high { background: rgba(249,115,22,0.12); color: var(--sev-high); }
+  .mobile-more-opportunity-severity-medium { background: rgba(245,158,11,0.12); color: var(--sev-medium); }
+  .mobile-more-opportunity-severity-low { background: rgba(16,185,129,0.12); color: var(--success); }
+  .mobile-more-opportunity-title {
+    color: var(--text-primary);
+    font-weight: 600;
+    line-height: 1.4;
+  }
+  .mobile-more-opportunity-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    margin-top: 8px;
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+  }
+  .mobile-more-opportunity-actions {
+    display: flex;
+    gap: var(--space-sm);
+    margin-top: var(--space-sm);
+  }
+  .mobile-more-opportunity-share,
+  .mobile-more-opportunity-start {
+    flex: 1;
+    min-height: 40px;
+    border-radius: 10px;
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+  .mobile-more-opportunity-share {
+    background: transparent;
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+  }
+  .mobile-more-opportunity-start {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+  }
 
   /* Action page card mobile */
   .action-page-card { padding: var(--space-sm); }
@@ -252,16 +367,65 @@ export function getComponentsCSS() {
 
   /* Explore tab mobile styles */
   .keyword-opportunity-map .kom-chart-container { display: none; }
-  .keyword-opportunity-map .kom-header::after {
-    content: "Full opportunity map available on desktop â†’";
+  .keyword-opportunity-map .kom-mobile-summary {
     display: block;
-    font-size: var(--text-sm);
-    color: var(--text-secondary);
-    margin-top: var(--space-sm);
-    padding: var(--space-sm);
+    margin-top: var(--space-md);
+    padding: var(--space-md);
     background: var(--bg-inset);
+    border: 1px solid var(--border);
     border-radius: var(--radius-md);
-    text-align: center;
+  }
+  .kom-mobile-intro,
+  .kom-mobile-note {
+    font-size: var(--text-sm);
+    line-height: 1.45;
+    color: var(--text-secondary);
+  }
+  .kom-mobile-intro { margin: 0; }
+  .kom-mobile-note { margin: var(--space-sm) 0 0; }
+  .kom-mobile-list {
+    display: grid;
+    gap: var(--space-sm);
+    margin-top: var(--space-sm);
+  }
+  .kom-mobile-card {
+    display: flex;
+    gap: var(--space-sm);
+    align-items: flex-start;
+    padding: var(--space-sm);
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+  }
+  .kom-mobile-rank {
+    min-width: 32px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    background: rgba(59,130,246,0.14);
+    color: var(--accent);
+    font-size: var(--text-xs);
+    font-weight: 700;
+  }
+  .kom-mobile-copy {
+    flex: 1;
+    min-width: 0;
+  }
+  .kom-mobile-keyword {
+    color: var(--text-primary);
+    font-weight: 600;
+    line-height: 1.35;
+    word-break: break-word;
+  }
+  .kom-mobile-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    margin-top: 6px;
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
   }
   .explore-section { overflow-x: auto; } /* Allow horizontal scrolling for charts */
 

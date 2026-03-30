@@ -12,9 +12,9 @@
 // Each tier defines a name, minimum conversions required, and commission rate.
 
 export const AFFILIATE_TIERS = Object.freeze([
-  Object.freeze({ name: 'Starter',  minConversions: 0,   rate: 0.20, highlight: true  }),
-  Object.freeze({ name: 'Silver',   minConversions: 10,  rate: 0.25, highlight: false }),
-  Object.freeze({ name: 'Gold',     minConversions: 50,  rate: 0.30, highlight: false }),
+  Object.freeze({ name: 'Starter', minConversions: 0, rate: 0.2, highlight: true }),
+  Object.freeze({ name: 'Silver', minConversions: 10, rate: 0.25, highlight: false }),
+  Object.freeze({ name: 'Gold', minConversions: 50, rate: 0.3, highlight: false }),
   Object.freeze({ name: 'Platinum', minConversions: 200, rate: 0.35, highlight: false }),
 ]);
 
@@ -36,13 +36,13 @@ export const AFFILIATE_REVIEW_HOURS = 48;
 
 export const AFFILIATE_ROUTES = Object.freeze({
   /** Public affiliate application / landing page. */
-  APPLY:    '/affiliate',
+  APPLY: '/affiliate',
   /** Self-service portal (dashboard). */
-  PORTAL:   '/affiliate/portal',
+  PORTAL: '/affiliate/portal',
   /** Referral click tracking. */
-  REF:      '/ref',
+  REF: '/ref',
   /** Self-service API. */
-  API_ME:   '/api/affiliate/me',
+  API_ME: '/api/affiliate/me',
 });
 
 // ── How It Works Steps ────────────────────────────────────────────────
@@ -71,7 +71,8 @@ export const AFFILIATE_BENEFITS = Object.freeze([
   Object.freeze({
     icon: '💰',
     title: 'Recurring Revenue',
-    description: 'Earn commission every month your referral stays subscribed — not just on the first sale.',
+    description:
+      'Earn commission every month your referral stays subscribed — not just on the first sale.',
   }),
   Object.freeze({
     icon: '📈',
@@ -93,6 +94,6 @@ export const AFFILIATE_BENEFITS = Object.freeze([
 // ── Marketing API Paths ───────────────────────────────────────────────
 
 export const MARKETING_API = Object.freeze({
-  APPLY:  '/api/affiliate/apply',
+  APPLY: '/api/affiliate/apply',
   PORTAL: '/api/affiliate/portal',
 });

@@ -16,7 +16,6 @@ import { SERVICE_NAMES } from '../config/service-names.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'extract', logInTest: true });
 
-
 export async function extractData(env, options = {}, tenant = null) {
   const results = {};
   const tag = tenant ? `[Extract:${tenant.siteId}]` : '[Extract]';
@@ -32,7 +31,9 @@ export async function extractData(env, options = {}, tenant = null) {
       if (result instanceof Error) {
         // Don't trip on credential/auth errors � those need immediate attention, not backoff
         const msg = result.message || '';
-        if (/40[13]|unauthorized|forbidden|invalid.?grant/i.test(msg)) { return false; }
+        if (/40[13]|unauthorized|forbidden|invalid.?grant/i.test(msg)) {
+          return false;
+        }
         return true;
       }
       if (result && typeof result.status === 'number') {
@@ -77,7 +78,9 @@ export async function extractData(env, options = {}, tenant = null) {
         };
       }
     );
-    logger.info(`${tag} ✓ GSC: ${results.gsc.queries?.length || 0} queries, ${results.gsc.dailyTotals?.length || 0} days (${results.gsc.period?.startDate} → ${results.gsc.period?.endDate})`);
+    logger.info(
+      `${tag} ✓ GSC: ${results.gsc.queries?.length || 0} queries, ${results.gsc.dailyTotals?.length || 0} days (${results.gsc.period?.startDate} → ${results.gsc.period?.endDate})`
+    );
   } catch (error) {
     logger.error(`${tag} GSC extraction failed:`, error);
     results.gsc = { error: error.message };
@@ -106,7 +109,9 @@ export async function extractData(env, options = {}, tenant = null) {
     logger.info(`${tag} Extracting Shopify data...`);
     results.shopify = await extractShopifyData(env);
     if (results.shopify) {
-      logger.info(`${tag} ✓ Shopify: ${results.shopify.products?.length || 0} products, ${results.shopify.collections?.length || 0} collections`);
+      logger.info(
+        `${tag} ✓ Shopify: ${results.shopify.products?.length || 0} products, ${results.shopify.collections?.length || 0} collections`
+      );
     } else {
       logger.info(`${tag} ⊘ Shopify not configured, skipped`);
     }
@@ -127,8 +132,12 @@ export async function extractData(env, options = {}, tenant = null) {
     if (siteId && env.KV_ANALYTICS) {
       try {
         const raw = await env.KV_ANALYTICS.get(`user-settings:${siteId}:admin`, 'json');
-        if (raw) { userSettings = raw; }
-      } catch { /* settings not available � adapters will be skipped */ }
+        if (raw) {
+          userSettings = raw;
+        }
+      } catch {
+        /* settings not available � adapters will be skipped */
+      }
     }
 
     // Extract from all user-configured platform adapters
@@ -188,7 +197,7 @@ async function storeRawDataToR2(r2Bucket, results, timestamp, tenant = null) {
         const batchSize = 10;
         for (let i = 0; i < days.length; i += batchSize) {
           await Promise.allSettled(
-            days.slice(i, i + batchSize).map(day =>
+            days.slice(i, i + batchSize).map((day) =>
               r2Put(
                 `gsc/daily/${day.date}.json`,
                 JSON.stringify({
@@ -197,9 +206,14 @@ async function storeRawDataToR2(r2Bucket, results, timestamp, tenant = null) {
                   impressions: day.impressions || 0,
                   ctr: day.ctr || 0,
                   position: day.position || 0,
-                  extractedAt: timestamp
+                  extractedAt: timestamp,
                 }),
-                { httpMetadata: { contentType: 'application/json', cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}` } }
+                {
+                  httpMetadata: {
+                    contentType: 'application/json',
+                    cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}`,
+                  },
+                }
               )
             )
           );
@@ -218,19 +232,21 @@ async function storeRawDataToR2(r2Bucket, results, timestamp, tenant = null) {
           position: (() => {
             const totalImp = results.gsc.queries?.reduce((sum, q) => sum + q.impressions, 0) || 0;
             return totalImp > 0
-              ? results.gsc.queries.reduce((sum, q) => sum + q.position * (q.impressions || 0), 0) / totalImp
+              ? results.gsc.queries.reduce((sum, q) => sum + q.position * (q.impressions || 0), 0) /
+                  totalImp
               : 0;
           })(),
           queryCount: results.gsc.queries?.length || 0,
           pageCount: results.gsc.pages?.length || 0,
-          extractedAt: timestamp
+          extractedAt: timestamp,
         };
 
-        await r2Put(
-          `gsc/daily/${dateKey}.json`,
-          JSON.stringify(gscMetrics),
-          { httpMetadata: { contentType: 'application/json', cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}` } }
-        );
+        await r2Put(`gsc/daily/${dateKey}.json`, JSON.stringify(gscMetrics), {
+          httpMetadata: {
+            contentType: 'application/json',
+            cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}`,
+          },
+        });
       }
 
       // Store detailed query data (compressed for storage efficiency)
@@ -238,19 +254,15 @@ async function storeRawDataToR2(r2Bucket, results, timestamp, tenant = null) {
         const queryData = {
           date: results.gsc.date,
           queries: results.gsc.queries.slice(0, GSC_API.ROW_LIMITS.SEARCH_APPEARANCE), // Limit to top 1000 queries
-          extractedAt: timestamp
+          extractedAt: timestamp,
         };
 
-        await r2Put(
-          `gsc/queries/${dateKey}.json`,
-          JSON.stringify(queryData),
-          {
-            httpMetadata: {
-              contentType: 'application/json',
-              cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}` // 24 hours
-            }
-          }
-        );
+        await r2Put(`gsc/queries/${dateKey}.json`, JSON.stringify(queryData), {
+          httpMetadata: {
+            contentType: 'application/json',
+            cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}`, // 24 hours
+          },
+        });
       }
 
       // Store page performance data
@@ -258,19 +270,15 @@ async function storeRawDataToR2(r2Bucket, results, timestamp, tenant = null) {
         const pageData = {
           date: results.gsc.date,
           pages: results.gsc.pages.slice(0, 500), // Limit to top 500 pages
-          extractedAt: timestamp
+          extractedAt: timestamp,
         };
 
-        await r2Put(
-          `gsc/pages/${dateKey}.json`,
-          JSON.stringify(pageData),
-          {
-            httpMetadata: {
-              contentType: 'application/json',
-              cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}`
-            }
-          }
-        );
+        await r2Put(`gsc/pages/${dateKey}.json`, JSON.stringify(pageData), {
+          httpMetadata: {
+            contentType: 'application/json',
+            cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}`,
+          },
+        });
       }
 
       // Store multi-dimensional datasets for historical analysis
@@ -280,7 +288,7 @@ async function storeRawDataToR2(r2Bucket, results, timestamp, tenant = null) {
         { key: 'query-device', data: results.gsc.queryDeviceMap },
         { key: 'page-country', data: results.gsc.pageCountryMap },
         { key: 'page-device', data: results.gsc.pageDeviceMap },
-        { key: 'search-appearance', data: results.gsc.searchAppearance }
+        { key: 'search-appearance', data: results.gsc.searchAppearance },
       ];
 
       for (const { key, data } of multiDimSets) {
@@ -288,7 +296,12 @@ async function storeRawDataToR2(r2Bucket, results, timestamp, tenant = null) {
           await r2Put(
             `gsc/${key}/${dateKey}.json`,
             JSON.stringify({ date: results.gsc.date, data, extractedAt: timestamp }),
-            { httpMetadata: { contentType: 'application/json', cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}` } }
+            {
+              httpMetadata: {
+                contentType: 'application/json',
+                cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}`,
+              },
+            }
           );
         }
       }
@@ -303,19 +316,15 @@ async function storeRawDataToR2(r2Bucket, results, timestamp, tenant = null) {
         topPages: results.cloudflare.topPages || [],
         topCountries: results.cloudflare.topCountries || [],
         cacheStats: results.cloudflare.cacheStats || {},
-        extractedAt: timestamp
+        extractedAt: timestamp,
       };
 
-      await r2Put(
-        `cloudflare/daily/${dateKey}.json`,
-        JSON.stringify(cfData),
-        {
-          httpMetadata: {
-            contentType: 'application/json',
-            cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}`
-          }
-        }
-      );
+      await r2Put(`cloudflare/daily/${dateKey}.json`, JSON.stringify(cfData), {
+        httpMetadata: {
+          contentType: 'application/json',
+          cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}`,
+        },
+      });
     }
 
     // Store Bing data
@@ -325,19 +334,15 @@ async function storeRawDataToR2(r2Bucket, results, timestamp, tenant = null) {
         queries: results.bing.queries || [],
         pages: results.bing.pages || [],
         traffic: results.bing.traffic || {},
-        extractedAt: timestamp
+        extractedAt: timestamp,
       };
 
-      await r2Put(
-        `bing/daily/${dateKey}.json`,
-        JSON.stringify(bingData),
-        {
-          httpMetadata: {
-            contentType: 'application/json',
-            cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}`
-          }
-        }
-      );
+      await r2Put(`bing/daily/${dateKey}.json`, JSON.stringify(bingData), {
+        httpMetadata: {
+          contentType: 'application/json',
+          cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}`,
+        },
+      });
     }
 
     // Store Shopify data
@@ -350,19 +355,15 @@ async function storeRawDataToR2(r2Bucket, results, timestamp, tenant = null) {
         pages: results.shopify.pages || [],
         blogPosts: results.shopify.blogPosts || [],
         stats: results.shopify.stats || {},
-        extractedAt: timestamp
+        extractedAt: timestamp,
       };
 
-      await r2Put(
-        `shopify/daily/${dateKey}.json`,
-        JSON.stringify(shopifyData),
-        {
-          httpMetadata: {
-            contentType: 'application/json',
-            cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}`
-          }
-        }
-      );
+      await r2Put(`shopify/daily/${dateKey}.json`, JSON.stringify(shopifyData), {
+        httpMetadata: {
+          contentType: 'application/json',
+          cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}`,
+        },
+      });
     }
 
     // Store platform adapter data (Firebase/GA4, Vercel, Netlify)
@@ -371,7 +372,12 @@ async function storeRawDataToR2(r2Bucket, results, timestamp, tenant = null) {
         await r2Put(
           `${platformId}/daily/${dateKey}.json`,
           JSON.stringify({ date: dateKey, ...results[platformId], extractedAt: timestamp }),
-          { httpMetadata: { contentType: 'application/json', cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}` } }
+          {
+            httpMetadata: {
+              contentType: 'application/json',
+              cacheControl: `max-age=${TTL.R2_CACHE_MAX_AGE}`,
+            },
+          }
         );
       }
     }
@@ -386,7 +392,9 @@ async function storeRawDataToR2(r2Bucket, results, timestamp, tenant = null) {
 export async function handleExtractRequest(request, env, tenant = null) {
   // Scoped KV helpers
   const _kvGet = tenant ? (k, t) => tenant.kvGet(k, t) : (k, t) => env.KV_ANALYTICS.get(k, t);
-  const _kvPut = tenant ? (k, v, o) => tenant.kvPut(k, v, o) : (k, v, o) => env.KV_ANALYTICS.put(k, v, o);
+  const _kvPut = tenant
+    ? (k, v, o) => tenant.kvPut(k, v, o)
+    : (k, v, o) => env.KV_ANALYTICS.put(k, v, o);
 
   try {
     const body = await request.json().catch(() => ({}));
@@ -404,15 +412,18 @@ export async function handleExtractRequest(request, env, tenant = null) {
 
         if (hoursSince < 2) {
           logger.info(`[Extract] Using cached data from ${hoursSince.toFixed(1)} hours ago`);
-          return new Response(JSON.stringify({
-            success: true,
-            fromCache: true,
-            lastExtractionTime: cached,
-            message: 'Using recent cached data'
-          }), {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' }
-          });
+          return new Response(
+            JSON.stringify({
+              success: true,
+              fromCache: true,
+              lastExtractionTime: cached,
+              message: 'Using recent cached data',
+            }),
+            {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }
+          );
         }
       }
     }
@@ -427,7 +438,9 @@ export async function handleExtractRequest(request, env, tenant = null) {
       resetTimeoutMs: 5 * 60 * 1000,
       isFailure: (result) => {
         if (result instanceof Error) {
-          if (/40[13]|unauthorized|forbidden|invalid.?grant/i.test(result.message || '')) { return false; }
+          if (/40[13]|unauthorized|forbidden|invalid.?grant/i.test(result.message || '')) {
+            return false;
+          }
           return true;
         }
         if (result && typeof result.status === 'number') {
@@ -445,17 +458,30 @@ export async function handleExtractRequest(request, env, tenant = null) {
           () => {
             logger.warn('[Extract] GSC circuit OPEN � skipping API extraction');
             return {
-              error: 'circuit-open', queries: [], pages: [], dailyTotals: [],
-              period: {}, dateSeriesPeriod: {}, incremental: false,
-              queryPageMap: [], queryCountryMap: [], queryDeviceMap: [],
-              queryDateSeries: [], pageCountryMap: [], pageDeviceMap: [],
-              pageDateSeries: [], searchAppearance: [],
+              error: 'circuit-open',
+              queries: [],
+              pages: [],
+              dailyTotals: [],
+              period: {},
+              dateSeriesPeriod: {},
+              incremental: false,
+              queryPageMap: [],
+              queryCountryMap: [],
+              queryDeviceMap: [],
+              queryDateSeries: [],
+              pageCountryMap: [],
+              pageDeviceMap: [],
+              pageDateSeries: [],
+              searchAppearance: [],
               errors: [{ source: 'circuit-breaker', error: 'GSC circuit OPEN' }],
-              timestamp: new Date().toISOString(), date: new Date().toISOString().split('T')[0],
+              timestamp: new Date().toISOString(),
+              date: new Date().toISOString().split('T')[0],
             };
           }
         );
-        logger.info(`[Extract] ✓ GSC: ${results.gsc.queries?.length || 0} queries, ${results.gsc.dailyTotals?.length || 0} days`);
+        logger.info(
+          `[Extract] ✓ GSC: ${results.gsc.queries?.length || 0} queries, ${results.gsc.dailyTotals?.length || 0} days`
+        );
       } catch (error) {
         logger.error('[Extract] GSC extraction failed:', error);
         results.gsc = { error: error.message };
@@ -504,7 +530,7 @@ export async function handleExtractRequest(request, env, tenant = null) {
       timestamp: new Date().toISOString(),
       durationMs: Date.now() - startTime,
       source,
-      results
+      results,
     };
 
     // Store raw data for historical analysis
@@ -516,9 +542,11 @@ export async function handleExtractRequest(request, env, tenant = null) {
     if (env.DB && results.gsc?.queries?.length) {
       const extractSiteId = tenant?.siteId || env.SITE_ID || 'default';
       const extractDateKey = new Date().toISOString().split('T')[0];
-      persistKeywordPositions(env.DB, extractSiteId, extractDateKey, results.gsc.queries).catch((err) => {
-        logger.warn('[Extract] D1 rank persist failed (non-fatal):', err.message);
-      });
+      persistKeywordPositions(env.DB, extractSiteId, extractDateKey, results.gsc.queries).catch(
+        (err) => {
+          logger.warn('[Extract] D1 rank persist failed (non-fatal):', err.message);
+        }
+      );
     }
 
     await _kvPut(
@@ -531,31 +559,38 @@ export async function handleExtractRequest(request, env, tenant = null) {
 
     // Store last full extraction timestamp for incremental updates
     if (source === 'all') {
-      await _kvPut('last-full-extraction', JSON.stringify({
-        timestamp: extractionData.timestamp,
-        source: 'all'
-      }));
+      await _kvPut(
+        'last-full-extraction',
+        JSON.stringify({
+          timestamp: extractionData.timestamp,
+          source: 'all',
+        })
+      );
     }
 
     logger.info(`[Extract] Extraction completed in ${extractionData.durationMs}ms`);
 
-    return new Response(JSON.stringify({
-      success: true,
-      extraction: extractionData
-    }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' }
-    });
-
+    return new Response(
+      JSON.stringify({
+        success: true,
+        extraction: extractionData,
+      }),
+      {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
   } catch (error) {
     logger.error('[Extract] Request handler error:', error);
-    return new Response(JSON.stringify({
-      success: false,
-      error: error.message
-    }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' }
-    });
+    return new Response(
+      JSON.stringify({
+        success: false,
+        error: error.message,
+      }),
+      {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
   }
 }
-

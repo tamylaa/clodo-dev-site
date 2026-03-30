@@ -37,14 +37,18 @@ import { esc } from '../utils/escaping.mjs';
  * @returns {string} HTML string (empty if no actionable alerts)
  */
 export function renderAlertBanner(anomalyResults) {
-  if (!anomalyResults?.anomalies?.length) {return '';}
+  if (!anomalyResults?.anomalies?.length) {
+    return '';
+  }
 
   // Only surface critical or warning anomalies
   const actionable = anomalyResults.anomalies.filter(
-    a => a.severity === 'critical' || a.severity === 'warning'
+    (a) => a.severity === 'critical' || a.severity === 'warning'
   );
 
-  if (actionable.length === 0) {return '';}
+  if (actionable.length === 0) {
+    return '';
+  }
 
   // Show only the single most critical anomaly
   const alert = actionable[0];
@@ -105,7 +109,9 @@ function _humanize(anomaly) {
         title: anomaly.keyword
           ? `"${_truncate(anomaly.keyword, 40)}" dropped significantly in rankings`
           : 'A key ranking dropped significantly',
-        detail: anomaly.description || 'One of your important keywords lost ranking positions this week. Check the Action tab for recovery steps.'
+        detail:
+          anomaly.description ||
+          'One of your important keywords lost ranking positions this week. Check the Action tab for recovery steps.',
       };
 
     case 'traffic-surge':
@@ -113,7 +119,9 @@ function _humanize(anomaly) {
         title: anomaly.page
           ? `Unexpected traffic surge on ${_truncate(anomaly.page, 40)}`
           : 'Traffic surge detected',
-        detail: anomaly.description || 'An unusual traffic spike was detected. This could indicate viral content, a bot crawl, or a sudden interest shift.'
+        detail:
+          anomaly.description ||
+          'An unusual traffic spike was detected. This could indicate viral content, a bot crawl, or a sudden interest shift.',
       };
 
     case 'ctr-collapse':
@@ -121,7 +129,9 @@ function _humanize(anomaly) {
         title: anomaly.keyword
           ? `CTR collapsed for "${_truncate(anomaly.keyword, 40)}"`
           : 'Click-through rate dropped sharply',
-        detail: anomaly.description || 'People are seeing your result but not clicking. A competitor may have improved their snippet or a featured snippet appeared.'
+        detail:
+          anomaly.description ||
+          'People are seeing your result but not clicking. A competitor may have improved their snippet or a featured snippet appeared.',
       };
 
     case 'new-keyword':
@@ -129,19 +139,23 @@ function _humanize(anomaly) {
         title: anomaly.keyword
           ? `New keyword appearing: "${_truncate(anomaly.keyword, 40)}"`
           : 'New search visibility detected',
-        detail: anomaly.description || 'You\'re appearing for new search terms. This can be an opportunity to optimize content for these queries.'
+        detail:
+          anomaly.description ||
+          "You're appearing for new search terms. This can be an opportunity to optimize content for these queries.",
       };
 
     case 'contradictory':
       return {
         title: 'Contradictory signals detected',
-        detail: anomaly.description || 'Your metrics are sending mixed signals — some improving while others decline. This may indicate a shifting search landscape.'
+        detail:
+          anomaly.description ||
+          'Your metrics are sending mixed signals — some improving while others decline. This may indicate a shifting search landscape.',
       };
 
     default:
       return {
         title: anomaly.title || 'Change detected',
-        detail: anomaly.description || 'An unusual change was detected in your search metrics.'
+        detail: anomaly.description || 'An unusual change was detected in your search metrics.',
       };
   }
 }
@@ -170,9 +184,14 @@ function _buildActionLink(anomaly) {
  */
 function _buildDiagnosisDetail(anomaly) {
   const causes = anomaly.context?.possibleCauses;
-  if (!causes || !Array.isArray(causes) || causes.length === 0) {return '';}
+  if (!causes || !Array.isArray(causes) || causes.length === 0) {
+    return '';
+  }
 
-  const causeItems = causes.slice(0, 3).map(c => `<li>${esc(c)}</li>`).join('');
+  const causeItems = causes
+    .slice(0, 3)
+    .map((c) => `<li>${esc(c)}</li>`)
+    .join('');
   return `
     <details class="alert-diagnosis">
       <summary class="alert-diagnosis-toggle">Why is this happening?</summary>
@@ -191,6 +210,8 @@ function _slugify(str) {
 
 /** Truncate a string */
 function _truncate(str, max) {
-  if (!str || str.length <= max) {return str || '';}
+  if (!str || str.length <= max) {
+    return str || '';
+  }
   return str.substring(0, max - 1) + '…';
 }

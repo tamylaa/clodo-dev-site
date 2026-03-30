@@ -71,7 +71,7 @@ const TEMPLATES = [
     },
     diagnose(s) {
       return `${s.unindexedPageCount} page${s.unindexedPageCount !== 1 ? 's' : ''} dropped out of Google's index this week — that's the direct cause of your ${Math.abs(Math.round(s.impressionsDelta * 100))}% impression drop. Your rankings are intact; you've just become temporarily invisible for those pages.`;
-    }
+    },
   },
 
   // Template 2 — Rank Improvement With Impression Drop (Coverage Narrowing)
@@ -84,14 +84,14 @@ const TEMPLATES = [
     estimatedFixTime: null,
     match(s) {
       // Position improved (delta negative = better position) but impressions fell
-      return s.positionDelta < -0.10 && s.impressionsDelta < -0.10;
+      return s.positionDelta < -0.1 && s.impressionsDelta < -0.1;
     },
     headline(s) {
       return `Rankings improved ${Math.abs(Math.round(s.positionDelta * 100))}% but impressions fell — coverage narrowing`;
     },
     diagnose(s) {
       return `Your rankings improved ${Math.abs(Math.round(s.positionDelta * 100))}% but you appeared in ${Math.abs(Math.round(s.impressionsDelta * 100))}% fewer searches — you're ranking better on fewer keywords. Check whether any content was recently removed or consolidated.`;
-    }
+    },
   },
 
   // Template 3 — Page 1 CTR Collapse
@@ -103,8 +103,7 @@ const TEMPLATES = [
     confidence: 'high',
     estimatedFixTime: '30 minutes',
     match(s) {
-      return s.page1Keywords >= 10 &&
-        s.page1ZeroClickKeywords / s.page1Keywords > 0.6;
+      return s.page1Keywords >= 10 && s.page1ZeroClickKeywords / s.page1Keywords > 0.6;
     },
     headline(s) {
       return `${s.page1Keywords} page-1 rankings earn zero clicks — snippet gap`;
@@ -112,7 +111,7 @@ const TEMPLATES = [
     diagnose(s) {
       const zeroPct = Math.round((s.page1ZeroClickKeywords / s.page1Keywords) * 100);
       return `You're ranking on page 1 for ${s.page1Keywords} searches but earning clicks on almost none of them (${zeroPct}% zero-click). Your titles and descriptions aren't matching what searchers expect to find — this is a snippet problem, not a ranking problem.`;
-    }
+    },
   },
 
   // Template 4 — Position Slide on High-Impression Keyword
@@ -124,8 +123,10 @@ const TEMPLATES = [
     confidence: 'high',
     estimatedFixTime: null,
     match(s) {
-      return s.topKeywordSlide != null &&
-        (s.topKeywordSlide.curPosition - s.topKeywordSlide.prevPosition) > 5;
+      return (
+        s.topKeywordSlide != null &&
+        s.topKeywordSlide.curPosition - s.topKeywordSlide.prevPosition > 5
+      );
     },
     headline(s) {
       const kw = s.topKeywordSlide;
@@ -135,7 +136,7 @@ const TEMPLATES = [
       const kw = s.topKeywordSlide;
       const sharePct = Math.round(kw.impressionShare * 100);
       return `Your most-seen search "${kw.keyword}" dropped from position ${Math.round(kw.prevPosition)} to position ${Math.round(kw.curPosition)} this week. This single keyword accounts for ${sharePct}% of your total impressions — recovering this ranking is your highest-leverage action.`;
-    }
+    },
   },
 
   // Template 5 — New Content Gaining Traction
@@ -147,14 +148,14 @@ const TEMPLATES = [
     confidence: 'medium',
     estimatedFixTime: null,
     match(s) {
-      return s.newKeywordsEnteredTop20 >= 5 && s.impressionsDelta > 0.10;
+      return s.newKeywordsEnteredTop20 >= 5 && s.impressionsDelta > 0.1;
     },
     headline(s) {
       return `${s.newKeywordsEnteredTop20} new keywords gaining traction — new traction`;
     },
     diagnose(s) {
       return `${s.newKeywordsEnteredTop20} new searches are finding your content this week — your recent publishing is paying off. Impressions grew ${Math.round(s.impressionsDelta * 100)}%. The next step is converting these impressions into clicks by improving your snippets.`;
-    }
+    },
   },
 
   // Template 6 — Technical Health Regression
@@ -166,15 +167,16 @@ const TEMPLATES = [
     confidence: 'medium',
     estimatedFixTime: '30 minutes',
     match(s) {
-      return s.newCriticalTechnicalIssues > 0 &&
-        (s.impressionsDelta < -0.05 || s.positionDelta > 0.05);
+      return (
+        s.newCriticalTechnicalIssues > 0 && (s.impressionsDelta < -0.05 || s.positionDelta > 0.05)
+      );
     },
     headline(s) {
       return `${s.newCriticalTechnicalIssues} new technical issue${s.newCriticalTechnicalIssues !== 1 ? 's' : ''} appeared — technical issues`;
     },
     diagnose(s) {
       return `${s.newCriticalTechnicalIssues} new technical issue${s.newCriticalTechnicalIssues !== 1 ? 's' : ''} appeared this week that may be suppressing your rankings. Technical problems are often invisible until they cause measurable drops — address these before working on content.`;
-    }
+    },
   },
 
   // Template 7 — Stable With Untapped Potential
@@ -186,16 +188,18 @@ const TEMPLATES = [
     confidence: 'medium',
     estimatedFixTime: null,
     match(s) {
-      return Math.abs(s.impressionsDelta) < 0.05 &&
+      return (
+        Math.abs(s.impressionsDelta) < 0.05 &&
         Math.abs(s.positionDelta) < 0.05 &&
-        s.untappedPotentialClicks > 100;
+        s.untappedPotentialClicks > 100
+      );
     },
     headline(s) {
       return `Stable week with untapped potential — near-miss opportunity`;
     },
     diagnose(s) {
       return `Your performance is stable this week — no major changes in either direction. Your biggest lever right now is near-miss keywords that are just outside the top 3. Moving these up would add an estimated ${s.untappedPotentialClicks} additional visitors.`;
-    }
+    },
   },
 
   // Template 8 — Impression Growth Without Click Growth
@@ -214,7 +218,7 @@ const TEMPLATES = [
     },
     diagnose(s) {
       return `More people are seeing your site in search results — impressions grew ${Math.round(s.impressionsDelta * 100)}% — but clicks haven't followed. You're winning visibility but your snippets aren't compelling enough to earn the click. Rewriting your top-5 meta descriptions is the priority.`;
-    }
+    },
   },
 
   // Template 9 — Broad Decline Across All Metrics
@@ -226,7 +230,7 @@ const TEMPLATES = [
     confidence: 'low',
     estimatedFixTime: null,
     match(s) {
-      return s.impressionsDelta < -0.20 && s.positionDelta > 0.10 && s.clicksDelta < -0.10;
+      return s.impressionsDelta < -0.2 && s.positionDelta > 0.1 && s.clicksDelta < -0.1;
     },
     headline(s) {
       // Low confidence: don't assert cause in headline
@@ -234,7 +238,7 @@ const TEMPLATES = [
     },
     diagnose(s) {
       return `Impressions, clicks, and rankings all declined this week — this pattern typically indicates a Google algorithm update affected your content category, or a significant technical issue. Check Google Search Status Dashboard for any announced updates this week.`;
-    }
+    },
   },
 
   // Template 10 — No Significant Change (Fallback)
@@ -253,8 +257,8 @@ const TEMPLATES = [
     },
     diagnose() {
       return 'No significant changes this week. Your performance is consistent with recent trends. Focus on the priority task below to make steady progress.';
-    }
-  }
+    },
+  },
 ];
 
 // ═══════════════════════════════════════════════════════════════
@@ -325,10 +329,11 @@ export function extractDiagnosticSignals({
   sparklineData = null,
   insights = [],
   ranked = [],
-  consolidatedData = null
+  consolidatedData = null,
 } = {}) {
   // Impression / click / position / CTR deltas as decimals (e.g., -0.28 for -28%)
-  const impressionsDelta = periodKPIs.impressionsDelta != null ? periodKPIs.impressionsDelta / 100 : 0;
+  const impressionsDelta =
+    periodKPIs.impressionsDelta != null ? periodKPIs.impressionsDelta / 100 : 0;
   const clicksDelta = periodKPIs.clicksDelta != null ? periodKPIs.clicksDelta / 100 : 0;
   const positionDelta = periodKPIs.positionDelta != null ? periodKPIs.positionDelta / 100 : 0;
   const ctrDelta = periodKPIs.ctrDelta != null ? periodKPIs.ctrDelta / 100 : 0;
@@ -338,8 +343,10 @@ export function extractDiagnosticSignals({
 
   // Page-1 keyword analysis from scatter data
   const points = scatterData?.points || [];
-  const page1Keywords = points.filter(p => p.y <= 10 && p.x >= 1).length;
-  const page1ZeroClickKeywords = points.filter(p => p.y <= 10 && p.x >= 1 && (p.clicks || 0) === 0).length;
+  const page1Keywords = points.filter((p) => p.y <= 10 && p.x >= 1).length;
+  const page1ZeroClickKeywords = points.filter(
+    (p) => p.y <= 10 && p.x >= 1 && (p.clicks || 0) === 0
+  ).length;
 
   // Top keyword position slide
   const topKeywordSlide = _detectTopKeywordSlide(sparklineData, consolidatedData, periodKPIs);
@@ -349,7 +356,8 @@ export function extractDiagnosticSignals({
 
   // Technical issues — count critical/high that are newly surfaced
   const newCriticalTechnicalIssues = insights.filter(
-    i => (i.severity === 'critical' || i.severity === 'high') &&
+    (i) =>
+      (i.severity === 'critical' || i.severity === 'high') &&
       (i.type === 'technical-seo' || i.id?.includes('technical'))
   ).length;
 
@@ -375,7 +383,7 @@ export function extractDiagnosticSignals({
     currentClicks: periodKPIs.clicks || 0,
     currentPosition: periodKPIs.position || 0,
     currentCTR: periodKPIs.ctr || 0,
-    topPriorityId
+    topPriorityId,
   };
 }
 
@@ -394,7 +402,7 @@ function buildResult(tmpl, signals) {
     estimatedFixTime: tmpl.estimatedFixTime,
     primaryActionId: signals.topPriorityId || null,
     causeLabel: tmpl.causeLabel,
-    secondary: null
+    secondary: null,
   };
 }
 
@@ -416,7 +424,7 @@ function normalizeSignals(s) {
     currentClicks: s.currentClicks ?? 0,
     currentPosition: s.currentPosition ?? 0,
     currentCTR: s.currentCTR ?? 0,
-    topPriorityId: s.topPriorityId ?? null
+    topPriorityId: s.topPriorityId ?? null,
   };
 }
 
@@ -426,7 +434,9 @@ function normalizeSignals(s) {
  */
 function _detectTopKeywordSlide(sparklineData, consolidatedData, periodKPIs) {
   const sparklines = sparklineData?.sparklines || [];
-  if (sparklines.length === 0) {return null;}
+  if (sparklines.length === 0) {
+    return null;
+  }
 
   // Find the keyword with highest impressions
   let top = null;
@@ -437,11 +447,15 @@ function _detectTopKeywordSlide(sparklineData, consolidatedData, periodKPIs) {
     }
   }
 
-  if (!top || !top.data || top.data.length < 2) {return null;}
+  if (!top || !top.data || top.data.length < 2) {
+    return null;
+  }
 
   // Compare last position vs first position in the sparkline series
-  const positions = top.data.filter(d => d.position != null).map(d => d.position);
-  if (positions.length < 2) {return null;}
+  const positions = top.data.filter((d) => d.position != null).map((d) => d.position);
+  if (positions.length < 2) {
+    return null;
+  }
 
   // Use first half average vs second half average for stability
   const mid = Math.floor(positions.length / 2);
@@ -449,7 +463,9 @@ function _detectTopKeywordSlide(sparklineData, consolidatedData, periodKPIs) {
   const curAvg = positions.slice(mid).reduce((a, b) => a + b, 0) / (positions.length - mid);
 
   const slide = curAvg - prevAvg;
-  if (slide <= 5) {return null;} // Not a significant slide
+  if (slide <= 5) {
+    return null;
+  } // Not a significant slide
 
   const totalImpressions = periodKPIs?.impressions || 1;
   const impressionShare = (top.impressions || 0) / totalImpressions;
@@ -458,7 +474,7 @@ function _detectTopKeywordSlide(sparklineData, consolidatedData, periodKPIs) {
     keyword: top.query || top.keyword || 'unknown',
     prevPosition: prevAvg,
     curPosition: curAvg,
-    impressionShare
+    impressionShare,
   };
 }
 
@@ -468,11 +484,13 @@ function _countNewTop20Keywords(sparklineData) {
   let count = 0;
   for (const sp of sparklines) {
     if (sp.direction === 'improving' || sp.direction === 'new') {
-      const positions = sp.data?.filter(d => d.position != null).map(d => d.position) || [];
+      const positions = sp.data?.filter((d) => d.position != null).map((d) => d.position) || [];
       if (positions.length >= 2) {
         const latest = positions[positions.length - 1];
         const first = positions[0];
-        if (latest <= 20 && first > 20) {count++;}
+        if (latest <= 20 && first > 20) {
+          count++;
+        }
       } else if (sp.direction === 'new' && sp.avgPosition && sp.avgPosition <= 20) {
         count++;
       }

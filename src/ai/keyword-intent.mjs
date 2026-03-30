@@ -1,15 +1,15 @@
 /**
  * Keyword Intent Classifier
- * 
+ *
  * Algorithmically classifies search queries by user intent and business value.
  * Zero API cost — uses linguistic patterns, query structure, and context signals.
- * 
+ *
  * Intent types:
  *   - transactional: User wants to buy/convert (highest business value)
  *   - commercial:    User is researching before purchase (high value)
  *   - informational: User wants to learn/understand (medium value — builds trust)
  *   - navigational:  User looking for a specific site/page (varies)
- * 
+ *
  * Each classification includes:
  *   - intent: primary intent category
  *   - confidence: 0-1 confidence score
@@ -68,12 +68,18 @@ const SERP_FEATURES_MAP = Object.freeze({
 function _getContentType(intent, signals) {
   switch (intent) {
     case 'transactional':
-      return signals.some(s => s.signal === 'local-intent') ? 'landing-page-local' : 'landing-page';
+      return signals.some((s) => s.signal === 'local-intent')
+        ? 'landing-page-local'
+        : 'landing-page';
     case 'commercial':
-      return signals.some(s => s.signal === 'comparison') ? 'comparison-page' : 'listicle';
+      return signals.some((s) => s.signal === 'comparison') ? 'comparison-page' : 'listicle';
     case 'informational':
-      if (signals.some(s => s.signal === 'definition-seeking')) { return 'glossary-entry'; }
-      if (signals.some(s => s.signal === 'tips-seeking')) { return 'listicle'; }
+      if (signals.some((s) => s.signal === 'definition-seeking')) {
+        return 'glossary-entry';
+      }
+      if (signals.some((s) => s.signal === 'tips-seeking')) {
+        return 'listicle';
+      }
       return 'guide';
     case 'navigational':
     default:
@@ -90,7 +96,14 @@ function _getContentType(intent, signals) {
  */
 export function classifyIntent(query) {
   if (!query || typeof query !== 'string') {
-    return { intent: 'informational', confidence: 0.3, businessValue: 3, contentType: 'article', serpFeatures: [], signals: [] };
+    return {
+      intent: 'informational',
+      confidence: 0.3,
+      businessValue: 3,
+      contentType: 'article',
+      serpFeatures: [],
+      signals: [],
+    };
   }
 
   const q = query.toLowerCase().trim();
@@ -102,44 +115,136 @@ export function classifyIntent(query) {
 
   // ── Transactional signals ─────────────────────────────────────────
   const transactionalPatterns = [
-    { pattern: /\b(buy|purchase|order|subscribe|sign\s?up|register|download|get\s+started)\b/, weight: 0.9, signal: 'purchase-action' },
-    { pattern: /\b(price|pricing|cost|how\s+much|cheap|affordable|budget|expensive)\b/, weight: 0.85, signal: 'price-inquiry' },
-    { pattern: /\b(deal|discount|coupon|promo|sale|offer|free\s+trial|free\s+shipping)\b/, weight: 0.9, signal: 'deal-seeking' },
+    {
+      pattern: /\b(buy|purchase|order|subscribe|sign\s?up|register|download|get\s+started)\b/,
+      weight: 0.9,
+      signal: 'purchase-action',
+    },
+    {
+      pattern: /\b(price|pricing|cost|how\s+much|cheap|affordable|budget|expensive)\b/,
+      weight: 0.85,
+      signal: 'price-inquiry',
+    },
+    {
+      pattern: /\b(deal|discount|coupon|promo|sale|offer|free\s+trial|free\s+shipping)\b/,
+      weight: 0.9,
+      signal: 'deal-seeking',
+    },
     { pattern: /\b(shop|store|cart|checkout|payment)\b/, weight: 0.85, signal: 'shopping-action' },
-    { pattern: /\b(hire|book|schedule|appointment|consultation|quote)\b/, weight: 0.8, signal: 'service-booking' },
-    { pattern: /\b(for\s+sale|in\s+stock|available|delivery)\b/, weight: 0.8, signal: 'availability-check' },
-    { pattern: /\b(near\s+me|open\s+now|hours|location|directions)\b/, weight: 0.75, signal: 'local-intent' }
+    {
+      pattern: /\b(hire|book|schedule|appointment|consultation|quote)\b/,
+      weight: 0.8,
+      signal: 'service-booking',
+    },
+    {
+      pattern: /\b(for\s+sale|in\s+stock|available|delivery)\b/,
+      weight: 0.8,
+      signal: 'availability-check',
+    },
+    {
+      pattern: /\b(near\s+me|open\s+now|hours|location|directions)\b/,
+      weight: 0.75,
+      signal: 'local-intent',
+    },
   ];
 
   // ── Commercial investigation signals ──────────────────────────────
   const commercialPatterns = [
-    { pattern: /\b(best|top\s+\d+|top\s+rated|highest\s+rated)\b/, weight: 0.85, signal: 'best-of-list' },
-    { pattern: /\b(review|reviews|rating|ratings|testimonial)\b/, weight: 0.8, signal: 'review-seeking' },
-    { pattern: /\b(vs\.?|versus|compared?\s+to|comparison|differ(?:ence|ent))\b/, weight: 0.85, signal: 'comparison' },
-    { pattern: /\b(alternative|alternatives?\s+to|similar\s+to|like)\b/, weight: 0.8, signal: 'alternative-seeking' },
-    { pattern: /\b(recommend|suggestion|which\s+(?:one|is)|should\s+i)\b/, weight: 0.75, signal: 'recommendation-seeking' },
-    { pattern: /\b(pros?\s+(?:and|&)\s+cons?|advantages?|disadvantages?|benefits?|drawbacks?)\b/, weight: 0.75, signal: 'evaluation' },
-    { pattern: /\b(worth\s+it|reliable|trustworthy|legitimate|legit)\b/, weight: 0.7, signal: 'trust-evaluation' }
+    {
+      pattern: /\b(best|top\s+\d+|top\s+rated|highest\s+rated)\b/,
+      weight: 0.85,
+      signal: 'best-of-list',
+    },
+    {
+      pattern: /\b(review|reviews|rating|ratings|testimonial)\b/,
+      weight: 0.8,
+      signal: 'review-seeking',
+    },
+    {
+      pattern: /\b(vs\.?|versus|compared?\s+to|comparison|differ(?:ence|ent))\b/,
+      weight: 0.85,
+      signal: 'comparison',
+    },
+    {
+      pattern: /\b(alternative|alternatives?\s+to|similar\s+to|like)\b/,
+      weight: 0.8,
+      signal: 'alternative-seeking',
+    },
+    {
+      pattern: /\b(recommend|suggestion|which\s+(?:one|is)|should\s+i)\b/,
+      weight: 0.75,
+      signal: 'recommendation-seeking',
+    },
+    {
+      pattern: /\b(pros?\s+(?:and|&)\s+cons?|advantages?|disadvantages?|benefits?|drawbacks?)\b/,
+      weight: 0.75,
+      signal: 'evaluation',
+    },
+    {
+      pattern: /\b(worth\s+it|reliable|trustworthy|legitimate|legit)\b/,
+      weight: 0.7,
+      signal: 'trust-evaluation',
+    },
   ];
 
   // ── Navigational signals ──────────────────────────────────────────
   const navigationalPatterns = [
-    { pattern: /\b(login|log\s+in|sign\s+in|my\s+account|dashboard|portal)\b/, weight: 0.9, signal: 'site-login' },
-    { pattern: /\b(official\s+(?:site|website|page)|\.com|\.org|\.io)\b/, weight: 0.85, signal: 'official-site' },
-    { pattern: /\b(contact|support|help\s+center|customer\s+service|about\s+us)\b/, weight: 0.7, signal: 'support-seeking' },
-    { pattern: /\b(app|extension|plugin|download\s+for)\b/, weight: 0.65, signal: 'product-navigation' }
+    {
+      pattern: /\b(login|log\s+in|sign\s+in|my\s+account|dashboard|portal)\b/,
+      weight: 0.9,
+      signal: 'site-login',
+    },
+    {
+      pattern: /\b(official\s+(?:site|website|page)|\.com|\.org|\.io)\b/,
+      weight: 0.85,
+      signal: 'official-site',
+    },
+    {
+      pattern: /\b(contact|support|help\s+center|customer\s+service|about\s+us)\b/,
+      weight: 0.7,
+      signal: 'support-seeking',
+    },
+    {
+      pattern: /\b(app|extension|plugin|download\s+for)\b/,
+      weight: 0.65,
+      signal: 'product-navigation',
+    },
   ];
 
   // ── Informational signals ─────────────────────────────────────────
   const informationalPatterns = [
     { pattern: /^(how|what|why|when|where|who|which)\b/, weight: 0.85, signal: 'question-word' },
-    { pattern: /\b(guide|tutorial|learn|course|training|explained|explanation|101)\b/, weight: 0.8, signal: 'learning-intent' },
-    { pattern: /\b(tips?|tricks?|hacks?|ideas?|ways?\s+to|steps?\s+to)\b/, weight: 0.75, signal: 'tips-seeking' },
-    { pattern: /\b(example|examples?|template|sample|checklist)\b/, weight: 0.7, signal: 'example-seeking' },
-    { pattern: /\b(definition|meaning|what\s+is|what\s+are|difference\s+between)\b/, weight: 0.85, signal: 'definition-seeking' },
-    { pattern: /\b(history|timeline|evolution|origin|background)\b/, weight: 0.7, signal: 'background-research' },
-    { pattern: /\b(statistics|stats|data|research|study|survey|report)\b/, weight: 0.65, signal: 'data-seeking' },
-    { pattern: /\?$/, weight: 0.6, signal: 'question-mark' }
+    {
+      pattern: /\b(guide|tutorial|learn|course|training|explained|explanation|101)\b/,
+      weight: 0.8,
+      signal: 'learning-intent',
+    },
+    {
+      pattern: /\b(tips?|tricks?|hacks?|ideas?|ways?\s+to|steps?\s+to)\b/,
+      weight: 0.75,
+      signal: 'tips-seeking',
+    },
+    {
+      pattern: /\b(example|examples?|template|sample|checklist)\b/,
+      weight: 0.7,
+      signal: 'example-seeking',
+    },
+    {
+      pattern: /\b(definition|meaning|what\s+is|what\s+are|difference\s+between)\b/,
+      weight: 0.85,
+      signal: 'definition-seeking',
+    },
+    {
+      pattern: /\b(history|timeline|evolution|origin|background)\b/,
+      weight: 0.7,
+      signal: 'background-research',
+    },
+    {
+      pattern: /\b(statistics|stats|data|research|study|survey|report)\b/,
+      weight: 0.65,
+      signal: 'data-seeking',
+    },
+    { pattern: /\?$/, weight: 0.6, signal: 'question-mark' },
   ];
 
   // Score each intent
@@ -147,20 +252,32 @@ export function classifyIntent(query) {
     transactional: 0,
     commercial: 0,
     navigational: 0,
-    informational: 0
+    informational: 0,
   };
 
   for (const { pattern, weight, signal } of transactionalPatterns) {
-    if (pattern.test(q)) { scores.transactional += weight; signals.push({ type: 'transactional', signal, weight }); }
+    if (pattern.test(q)) {
+      scores.transactional += weight;
+      signals.push({ type: 'transactional', signal, weight });
+    }
   }
   for (const { pattern, weight, signal } of commercialPatterns) {
-    if (pattern.test(q)) { scores.commercial += weight; signals.push({ type: 'commercial', signal, weight }); }
+    if (pattern.test(q)) {
+      scores.commercial += weight;
+      signals.push({ type: 'commercial', signal, weight });
+    }
   }
   for (const { pattern, weight, signal } of navigationalPatterns) {
-    if (pattern.test(q)) { scores.navigational += weight; signals.push({ type: 'navigational', signal, weight }); }
+    if (pattern.test(q)) {
+      scores.navigational += weight;
+      signals.push({ type: 'navigational', signal, weight });
+    }
   }
   for (const { pattern, weight, signal } of informationalPatterns) {
-    if (pattern.test(q)) { scores.informational += weight; signals.push({ type: 'informational', signal, weight }); }
+    if (pattern.test(q)) {
+      scores.informational += weight;
+      signals.push({ type: 'informational', signal, weight });
+    }
   }
 
   // ── Query length heuristic ────────────────────────────────────────
@@ -196,7 +313,9 @@ export function classifyIntent(query) {
   let businessValue = BUSINESS_VALUE_MAP[intent];
 
   // Adjust business value by confidence
-  if (confidence < CONFIDENCE_LOW_THRESHOLD) { businessValue = Math.max(BV_LOW_FLOOR, businessValue - BV_LOW_FLOOR); }
+  if (confidence < CONFIDENCE_LOW_THRESHOLD) {
+    businessValue = Math.max(BV_LOW_FLOOR, businessValue - BV_LOW_FLOOR);
+  }
 
   return {
     intent,
@@ -228,7 +347,7 @@ const SERP_INTENT_SIGNALS = {
   'twitter-box': { type: 'navigational', weight: 0.3, signal: 'serp-twitter' },
   'image-pack': { type: 'informational', weight: 0.25, signal: 'serp-image-pack' },
   'top-stories': { type: 'informational', weight: 0.3, signal: 'serp-news' },
-  'ads': { type: 'transactional', weight: 0.5, signal: 'serp-ads' },
+  ads: { type: 'transactional', weight: 0.5, signal: 'serp-ads' },
 };
 
 /**
@@ -296,13 +415,20 @@ export function classifyIntentHybrid(query, context = {}) {
   // Re-derive business value and content type using same maps as base
   const businessValueMap = { transactional: 9, commercial: 7, informational: 4, navigational: 5 };
   let businessValue = businessValueMap[intent];
-  if (confidence < 0.5) { businessValue = Math.max(2, businessValue - 2); }
+  if (confidence < 0.5) {
+    businessValue = Math.max(2, businessValue - 2);
+  }
 
   const contentTypeMap = {
-    transactional: allSignals.some(s => s.signal === 'local-intent') ? 'landing-page-local' : 'landing-page',
-    commercial: allSignals.some(s => s.signal === 'comparison') ? 'comparison-page' : 'listicle',
-    informational: allSignals.some(s => s.signal === 'definition-seeking') ? 'glossary-entry' :
-      allSignals.some(s => s.signal === 'tips-seeking') ? 'listicle' : 'guide',
+    transactional: allSignals.some((s) => s.signal === 'local-intent')
+      ? 'landing-page-local'
+      : 'landing-page',
+    commercial: allSignals.some((s) => s.signal === 'comparison') ? 'comparison-page' : 'listicle',
+    informational: allSignals.some((s) => s.signal === 'definition-seeking')
+      ? 'glossary-entry'
+      : allSignals.some((s) => s.signal === 'tips-seeking')
+        ? 'listicle'
+        : 'guide',
     navigational: 'brand-page',
   };
 
@@ -327,7 +453,7 @@ export function classifyIntentHybrid(query, context = {}) {
 /**
  * Classify all queries in a dataset and add intent metadata.
  * Returns enriched data + aggregate intent distribution.
- * 
+ *
  * @param {Object} consolidatedData - Full consolidated data object
  * @returns {{ intentMap, distribution, highValueQueries, intentMismatches }}
  */
@@ -340,7 +466,9 @@ export function classifyAllQueries(consolidatedData) {
   const serpByQuery = new Map();
   if (serpData.results) {
     for (const r of serpData.results) {
-      if (r.query) { serpByQuery.set(r.query, r.features || []); }
+      if (r.query) {
+        serpByQuery.set(r.query, r.features || []);
+      }
     }
   }
 
@@ -366,7 +494,7 @@ export function classifyAllQueries(consolidatedData) {
       impressions: q.impressions,
       clicks: q.clicks,
       position: q.position,
-      ctr: q.ctr
+      ctr: q.ctr,
     };
     distribution[classification.intent]++;
     byValue.push({
@@ -377,7 +505,7 @@ export function classifyAllQueries(consolidatedData) {
       position: q.position,
       ctr: q.ctr,
       // Weighted value = business value × impressions (opportunity sizing)
-      weightedValue: classification.businessValue * (q.impressions || 1)
+      weightedValue: classification.businessValue * (q.impressions || 1),
     });
   }
 
@@ -386,7 +514,7 @@ export function classifyAllQueries(consolidatedData) {
 
   // Identify high-value queries that are underperforming
   const highValueQueries = byValue
-    .filter(q => q.businessValue >= HIGH_VALUE_BV_MIN && q.position > 5)
+    .filter((q) => q.businessValue >= HIGH_VALUE_BV_MIN && q.position > 5)
     .slice(0, 20);
 
   // Detect intent mismatches (query intent doesn't match content type)
@@ -398,7 +526,7 @@ export function classifyAllQueries(consolidatedData) {
     highValueQueries,
     intentMismatches,
     totalClassified: queries.length,
-    summary: buildIntentSummary(distribution, highValueQueries, intentMismatches)
+    summary: buildIntentSummary(distribution, highValueQueries, intentMismatches),
   };
 }
 
@@ -411,25 +539,30 @@ function detectIntentMismatches(qpMap, intentMap, contentAudit) {
   const auditPages = {};
   if (contentAudit?.pages) {
     for (const p of contentAudit.pages) {
-      if (p.url) { auditPages[p.url] = p; }
+      if (p.url) {
+        auditPages[p.url] = p;
+      }
     }
   }
 
   for (const row of qpMap) {
     const intent = intentMap[row.query];
-    if (!intent || intent.confidence < 0.6) { continue; }
+    if (!intent || intent.confidence < 0.6) {
+      continue;
+    }
 
     const pageUrl = row.page;
     const pageAudit = auditPages[pageUrl] || auditPages[pageUrl?.replace(/\/$/, '')] || null;
-    if (!pageAudit?.elements) { continue; }
+    if (!pageAudit?.elements) {
+      continue;
+    }
 
     const el = pageAudit.elements;
     const wordCount = el.wordCount || 0;
     const hasSchema = el.hasSchema;
-    const internalLinkCount = typeof el.internalLinks === 'number'
-      ? el.internalLinks
-      : (el.internalLinks?.length || 0);
-    const hasCTA = el.hasCTA || (internalLinkCount > 5);
+    const internalLinkCount =
+      typeof el.internalLinks === 'number' ? el.internalLinks : el.internalLinks?.length || 0;
+    const hasCTA = el.hasCTA || internalLinkCount > 5;
 
     // Transactional query → should have CTA, short/focused content, schema
     if (intent.intent === 'transactional' && wordCount > 2000 && !hasCTA) {
@@ -441,7 +574,7 @@ function detectIntentMismatches(qpMap, intentMap, contentAudit) {
         explanation: `"${row.query}" has transactional intent (users want to buy/act) but lands on a long-form page (${wordCount} words) with no clear CTA`,
         fix: 'Add prominent CTA, pricing section, or conversion element above the fold',
         impressions: row.impressions,
-        position: row.position
+        position: row.position,
       });
     }
 
@@ -455,7 +588,7 @@ function detectIntentMismatches(qpMap, intentMap, contentAudit) {
         explanation: `"${row.query}" has commercial/comparison intent but the page has no structured data (review, product, or comparison schema)`,
         fix: 'Add Review or Product schema. Structure content as comparison table or pros/cons list',
         impressions: row.impressions,
-        position: row.position
+        position: row.position,
       });
     }
 
@@ -469,14 +602,12 @@ function detectIntentMismatches(qpMap, intentMap, contentAudit) {
         explanation: `"${row.query}" has informational intent (users want to learn) but the page has only ${wordCount} words — insufficient depth`,
         fix: 'Expand to 1000+ words with FAQs, examples, step-by-step instructions, and supporting data',
         impressions: row.impressions,
-        position: row.position
+        position: row.position,
       });
     }
   }
 
-  return mismatches
-    .sort((a, b) => (b.impressions || 0) - (a.impressions || 0))
-    .slice(0, 15);
+  return mismatches.sort((a, b) => (b.impressions || 0) - (a.impressions || 0)).slice(0, 15);
 }
 
 /**
@@ -484,7 +615,9 @@ function detectIntentMismatches(qpMap, intentMap, contentAudit) {
  */
 function buildIntentSummary(distribution, highValueQueries, intentMismatches) {
   const total = Object.values(distribution).reduce((s, v) => s + v, 0);
-  if (total === 0) { return ''; }
+  if (total === 0) {
+    return '';
+  }
 
   const parts = [];
   parts.push(`Query intent distribution: ${total} queries classified`);
@@ -495,9 +628,13 @@ function buildIntentSummary(distribution, highValueQueries, intentMismatches) {
   }
 
   if (highValueQueries.length > 0) {
-    parts.push(`\n${highValueQueries.length} high-value queries (transactional/commercial) are underperforming:`);
+    parts.push(
+      `\n${highValueQueries.length} high-value queries (transactional/commercial) are underperforming:`
+    );
     for (const q of highValueQueries.slice(0, 5)) {
-      parts.push(`  • "${q.query}" [${q.intent}] — pos: ${q.position?.toFixed(1)}, imp: ${q.impressions}, value: ${q.businessValue}/10`);
+      parts.push(
+        `  • "${q.query}" [${q.intent}] — pos: ${q.position?.toFixed(1)}, imp: ${q.impressions}, value: ${q.businessValue}/10`
+      );
     }
   }
 

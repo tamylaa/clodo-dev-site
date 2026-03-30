@@ -1354,5 +1354,4 @@ export function getPulseCSS() {
   color: var(--text-secondary);
 }
 `;
-
 }

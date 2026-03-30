@@ -49,43 +49,52 @@ export async function handleHealthCheck(request, env) {
           name: 'ai_engine',
           status: available ? 'healthy' : 'degraded',
           connectionMethod: env.AI_ENGINE ? 'service-binding' : 'http',
-          message: available ? 'AI Engine responding' : 'AI Engine unreachable'
+          message: available ? 'AI Engine responding' : 'AI Engine unreachable',
         });
       } else {
-        checks.push({ name: 'ai_engine', status: 'not_configured', message: 'AI Engine not configured (optional)' });
+        checks.push({
+          name: 'ai_engine',
+          status: 'not_configured',
+          message: 'AI Engine not configured (optional)',
+        });
       }
     } catch (error) {
       checks.push({ name: 'ai_engine', status: 'unhealthy', error: error.message });
     }
 
-    const allHealthy = checks.every(check => check.status === 'healthy' || check.status === 'not_configured');
+    const allHealthy = checks.every(
+      (check) => check.status === 'healthy' || check.status === 'not_configured'
+    );
 
     const response = {
       status: allHealthy ? 'healthy' : 'unhealthy',
       service: 'visibility-analytics',
       version: '2.0.0',
       timestamp: new Date().toISOString(),
-      checks
+      checks,
     };
 
     logger.info('Health check completed', { healthy: allHealthy });
 
     return new Response(JSON.stringify(response), {
       status: allHealthy ? 200 : 503,
-      headers: { 'Content-Type': 'application/json' }
+      headers: { 'Content-Type': 'application/json' },
     });
   } catch (error) {
     logger.error('Health check failed', { error: error.message });
 
-    return new Response(JSON.stringify({
-      status: 'unhealthy',
-      service: 'visibility-analytics',
-      error: 'Health check failed',
-      timestamp: new Date().toISOString()
-    }), {
-      status: 503,
-      headers: { 'Content-Type': 'application/json' }
-    });
+    return new Response(
+      JSON.stringify({
+        status: 'unhealthy',
+        service: 'visibility-analytics',
+        error: 'Health check failed',
+        timestamp: new Date().toISOString(),
+      }),
+      {
+        status: 503,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
   }
 }
 
@@ -97,7 +106,7 @@ export async function handleManualTrigger(request, env, ctx) {
   if (!token || !verifyAdminToken(token, env)) {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), {
       status: 401,
-      headers: { 'Content-Type': 'application/json' }
+      headers: { 'Content-Type': 'application/json' },
     });
   }
 
@@ -107,7 +116,7 @@ export async function handleManualTrigger(request, env, ctx) {
     const orchestrator = createAnalyticsOrchestrator(env);
     const workflowParams = {
       siteUrl: env.SITE_URL || '',
-      contacts: parseContactsFromEnv(env)
+      contacts: parseContactsFromEnv(env),
     };
 
     // Phase 1: Extract + consolidate (synchronous, fast ~15s)
@@ -129,16 +138,23 @@ export async function handleManualTrigger(request, env, ctx) {
       const bgOrchestrator = createAnalyticsOrchestrator(env);
       const bgStart = Date.now();
       ctx.waitUntil(
-        bgOrchestrator.executeWorkflow('analysis-only', workflowParams)
+        bgOrchestrator
+          .executeWorkflow('analysis-only', workflowParams)
           .then(async (r) => {
-            logger.info('Trigger background AI analysis complete', { hasRecommendations: Boolean(r.analyze) });
+            logger.info('Trigger background AI analysis complete', {
+              hasRecommendations: Boolean(r.analyze),
+            });
             const bgProof = extractDataProof(r);
             await recordPipelineRun(env.KV_ANALYTICS, {
               source: 'trigger',
               workflow: 'analysis-only',
               durationMs: Date.now() - bgStart,
               success: true,
-              details: { hasRecommendations: Boolean(r.analyze), phase: 'background', dataProof: bgProof },
+              details: {
+                hasRecommendations: Boolean(r.analyze),
+                phase: 'background',
+                dataProof: bgProof,
+              },
             });
           })
           .catch(async (err) => {
@@ -155,18 +171,21 @@ export async function handleManualTrigger(request, env, ctx) {
       );
     }
 
-    return new Response(JSON.stringify({
-      success: true,
-      message: result.extractionError
-        ? 'Data refreshed with errors — AI analysis updating in background.'
-        : 'Data refreshed. AI analysis updating in background.',
-      hasExtraction: !result.extractionError,
-      analysisUpdating: true,
-      error: result.extractionError || undefined,
-      timestamp: new Date().toISOString()
-    }), {
-      headers: { 'Content-Type': 'application/json' }
-    });
+    return new Response(
+      JSON.stringify({
+        success: true,
+        message: result.extractionError
+          ? 'Data refreshed with errors — AI analysis updating in background.'
+          : 'Data refreshed. AI analysis updating in background.',
+        hasExtraction: !result.extractionError,
+        analysisUpdating: true,
+        error: result.extractionError || undefined,
+        timestamp: new Date().toISOString(),
+      }),
+      {
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
   } catch (error) {
     logger.error('Trigger extract failed', { message: error.message });
     await recordPipelineRun(env.KV_ANALYTICS, {
@@ -176,13 +195,16 @@ export async function handleManualTrigger(request, env, ctx) {
       success: false,
       error: error.message,
     });
-    return new Response(JSON.stringify({
-      success: false,
-      error: error.message,
-      timestamp: new Date().toISOString()
-    }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' }
-    });
+    return new Response(
+      JSON.stringify({
+        success: false,
+        error: error.message,
+        timestamp: new Date().toISOString(),
+      }),
+      {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
   }
 }

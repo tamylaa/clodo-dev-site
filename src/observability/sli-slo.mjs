@@ -50,8 +50,8 @@ class SLICollector {
 
   reset() {
     this.totalRequests = 0;
-    this.errorRequests = 0;  // 5xx
-    this.clientErrors = 0;   // 4xx
+    this.errorRequests = 0; // 5xx
+    this.clientErrors = 0; // 4xx
     this.cacheHits = 0;
     this.cacheMisses = 0;
     this.circuitTrips = 0;
@@ -62,7 +62,7 @@ class SLICollector {
     this._latencyCount = 0;
 
     // Per-service latency tracking
-    this._serviceLatencies = {};  // { serviceName: [ms, ms, ...] }
+    this._serviceLatencies = {}; // { serviceName: [ms, ms, ...] }
 
     // Timestamp of first event in this window
     this._windowStart = Date.now();
@@ -73,18 +73,29 @@ class SLICollector {
   /** Record a completed request. */
   recordRequest(durationMs, statusCode) {
     this.totalRequests++;
-    if (statusCode >= 500) {this.errorRequests++;}
-    else if (statusCode >= 400) {this.clientErrors++;}
+    if (statusCode >= 500) {
+      this.errorRequests++;
+    } else if (statusCode >= 400) {
+      this.clientErrors++;
+    }
 
     this._latencies[this._latencyIdx] = durationMs;
     this._latencyIdx = (this._latencyIdx + 1) % this.maxSamples;
-    if (this._latencyCount < this.maxSamples) {this._latencyCount++;}
+    if (this._latencyCount < this.maxSamples) {
+      this._latencyCount++;
+    }
   }
 
   /** Record a cache hit (KV, R2, or in-memory). */
-  recordCacheHit() { this.cacheHits++; }
-  recordCacheMiss() { this.cacheMisses++; }
-  recordCircuitTrip() { this.circuitTrips++; }
+  recordCacheHit() {
+    this.cacheHits++;
+  }
+  recordCacheMiss() {
+    this.cacheMisses++;
+  }
+  recordCircuitTrip() {
+    this.circuitTrips++;
+  }
 
   /** Record latency for a specific external service (GSC, AI, etc.). */
   recordServiceLatency(service, durationMs) {
@@ -92,7 +103,9 @@ class SLICollector {
       this._serviceLatencies[service] = [];
     }
     const arr = this._serviceLatencies[service];
-    if (arr.length >= 200) {arr.shift();} // Cap per-service
+    if (arr.length >= 200) {
+      arr.shift();
+    } // Cap per-service
     arr.push(durationMs);
   }
 
@@ -100,8 +113,12 @@ class SLICollector {
 
   /** Get latency percentile (p50, p95, p99). */
   percentile(p) {
-    if (this._latencyCount === 0) {return 0;}
-    const sorted = Array.from(this._latencies.subarray(0, this._latencyCount)).sort((a, b) => a - b);
+    if (this._latencyCount === 0) {
+      return 0;
+    }
+    const sorted = Array.from(this._latencies.subarray(0, this._latencyCount)).sort(
+      (a, b) => a - b
+    );
     const idx = Math.min(Math.floor(sorted.length * (p / 100)), sorted.length - 1);
     return sorted[idx];
   }
@@ -174,7 +191,9 @@ function roundPct(v) {
 }
 
 function percentileOf(arr, p) {
-  if (arr.length === 0) {return 0;}
+  if (arr.length === 0) {
+    return 0;
+  }
   const sorted = [...arr].sort((a, b) => a - b);
   const idx = Math.min(Math.floor(sorted.length * (p / 100)), sorted.length - 1);
   return sorted[idx];
@@ -239,9 +258,7 @@ export function checkSLOs({ minSamples = 20 } = {}) {
 
   for (const [key, slo] of Object.entries(SLOS)) {
     const actual = slo.check();
-    const violated = slo.compare === 'lt'
-      ? actual >= slo.target
-      : actual < slo.target;
+    const violated = slo.compare === 'lt' ? actual >= slo.target : actual < slo.target;
 
     if (violated) {
       violations.push({
@@ -262,11 +279,13 @@ export function checkSLOs({ minSamples = 20 } = {}) {
 }
 
 function sloSeverity(slo, actual) {
-  const ratio = slo.compare === 'lt'
-    ? actual / slo.target
-    : slo.target / actual;
-  if (ratio > 2) {return 'critical';}
-  if (ratio > 1.5) {return 'high';}
+  const ratio = slo.compare === 'lt' ? actual / slo.target : slo.target / actual;
+  if (ratio > 2) {
+    return 'critical';
+  }
+  if (ratio > 1.5) {
+    return 'high';
+  }
   return 'warning';
 }
 
@@ -282,25 +301,30 @@ function sloSeverity(slo, actual) {
  */
 export async function sendAlert(violations, env, { source = 'visibility-analytics' } = {}) {
   const url = env.ALERT_WEBHOOK_URL;
-  if (!url || violations.length === 0) {return;}
+  if (!url || violations.length === 0) {
+    return;
+  }
 
-  const text = violations.map(v =>
-    `⚠️ *${v.name}* — ${v.actual} (target: ${v.target}) [${v.severity}]`
-  ).join('\n');
+  const text = violations
+    .map((v) => `⚠️ *${v.name}* — ${v.actual} (target: ${v.target}) [${v.severity}]`)
+    .join('\n');
 
   const payload = {
     text: `🚨 SLO Violation — ${source}\n${text}`,
     // Slack-compatible fields
-    blocks: [{
-      type: 'section',
-      text: { type: 'mrkdwn', text: `🚨 *SLO Violation* — ${source}` },
-    }, ...violations.map(v => ({
-      type: 'section',
-      fields: [
-        { type: 'mrkdwn', text: `*${v.name}*\n${v.actual}` },
-        { type: 'mrkdwn', text: `*Target*\n${v.target}` },
-      ],
-    }))],
+    blocks: [
+      {
+        type: 'section',
+        text: { type: 'mrkdwn', text: `🚨 *SLO Violation* — ${source}` },
+      },
+      ...violations.map((v) => ({
+        type: 'section',
+        fields: [
+          { type: 'mrkdwn', text: `*${v.name}*\n${v.actual}` },
+          { type: 'mrkdwn', text: `*Target*\n${v.target}` },
+        ],
+      })),
+    ],
   };
 
   try {
@@ -374,7 +398,7 @@ export function getDiagnosticData() {
       name: slo.name,
       target: `${slo.compare === 'lt' ? '<' : '>'} ${slo.target}${slo.unit}`,
       actual: `${Math.round(slo.check() * 100) / 100}${slo.unit}`,
-      ok: !sloResult.violations.some(v => v.slo === key),
+      ok: !sloResult.violations.some((v) => v.slo === key),
     })),
     metrics: sli.getMetrics(),
     violations: sloResult.violations,

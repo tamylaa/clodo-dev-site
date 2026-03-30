@@ -23,14 +23,17 @@ import { TIMEOUTS } from '../config/ttl.mjs';
 import { createLogger } from '../platform/logger.mjs';
 import { SERVICE_NAMES } from '../config/service-names.mjs';
 
-const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'affiliate-handler', logInTest: true });
-
+const logger = createLogger({
+  service: SERVICE_NAMES.CORE,
+  component: 'affiliate-handler',
+  logInTest: true,
+});
 
 // ─── Configuration ───────────────────────────────────────────────────────────
 
 const AFFILIATE_COOKIE = '__aff';
 const ATTRIBUTION_WINDOW_DAYS = 30;
-const DEFAULT_COMMISSION_RATE = 0.20; // 20%
+const DEFAULT_COMMISSION_RATE = 0.2; // 20%
 
 // ─── Route Dispatcher ────────────────────────────────────────────────────────
 
@@ -60,9 +63,15 @@ export async function handleAffiliateRoutes(request, env, tenant, isAdmin) {
 
   // Admin routes
   if (pathname === '/admin/affiliates') {
-    if (!isAdmin) { return jsonError('Unauthorized — admin access required', 403, request); }
-    if (method === 'GET') { return handleAdminAffiliatesDashboard(request, env, tenant); }
-    if (method === 'POST') { return handleAdminAffiliateUpsert(request, env, tenant); }
+    if (!isAdmin) {
+      return jsonError('Unauthorized — admin access required', 403, request);
+    }
+    if (method === 'GET') {
+      return handleAdminAffiliatesDashboard(request, env, tenant);
+    }
+    if (method === 'POST') {
+      return handleAdminAffiliateUpsert(request, env, tenant);
+    }
   }
 
   return jsonError('Not found', 404, request);
@@ -77,7 +86,8 @@ export async function handleAffiliateRoutes(request, env, tenant, isAdmin) {
 async function handleAffiliateClick(request, env, code, url) {
   const rawLanding = url.searchParams.get('to') || '/my';
   // Prevent open redirect — only allow relative paths, never absolute URLs or protocol-relative
-  const landingPage = (rawLanding.startsWith('/') && !rawLanding.startsWith('//')) ? rawLanding : '/my';
+  const landingPage =
+    rawLanding.startsWith('/') && !rawLanding.startsWith('//') ? rawLanding : '/my';
   const referrer = request.headers.get('Referer') || '';
 
   if (!code || !code.match(/^[a-zA-Z0-9_-]{2,32}$/)) {
@@ -90,7 +100,9 @@ async function handleAffiliateClick(request, env, code, url) {
   try {
     affiliate = await env.DB.prepare(
       'SELECT id, status FROM affiliates WHERE code = ? AND status = ?'
-    ).bind(code, 'active').first();
+    )
+      .bind(code, 'active')
+      .first();
   } catch (e) {
     logger.warn('[Affiliate] D1 lookup failed:', e.message);
   }
@@ -105,12 +117,15 @@ async function handleAffiliateClick(request, env, code, url) {
       await env.DB.prepare(
         `INSERT INTO affiliate_clicks (affiliate_id, ip_hash, landing_page, referrer, country)
          VALUES (?, ?, ?, ?, ?)`
-      ).bind(affiliate.id, ipHash, landingPage, referrer.slice(0, 500), country).run();
+      )
+        .bind(affiliate.id, ipHash, landingPage, referrer.slice(0, 500), country)
+        .run();
 
       // Update click counter on affiliate (non-blocking)
-      env.DB.prepare(
-        'UPDATE affiliates SET total_clicks = total_clicks + 1 WHERE id = ?'
-      ).bind(affiliate.id).run().catch(e => logger.error('[Affiliate] Click count update failed:', e.message));
+      env.DB.prepare('UPDATE affiliates SET total_clicks = total_clicks + 1 WHERE id = ?')
+        .bind(affiliate.id)
+        .run()
+        .catch((e) => logger.error('[Affiliate] Click count update failed:', e.message));
 
       // Emit affiliate.click to marketing worker (fire-and-forget)
       _emitMarketingEvent(env, 'affiliate.click', {
@@ -118,7 +133,7 @@ async function handleAffiliateClick(request, env, code, url) {
         landingPage,
         referrer: referrer.slice(0, 500),
         country,
-      }).catch(() => { }); /* silent: marketing event bus */
+      }).catch(() => {}); /* silent: marketing event bus */
     } catch (e) {
       // Non-critical — redirect still works
       logger.warn('[Affiliate] Click insert failed:', e.message);
@@ -152,7 +167,9 @@ async function handleAffiliateClick(request, env, code, url) {
  * @returns {Promise<{recorded: boolean, affiliateCode?: string, commissionCents?: number}>}
  */
 export async function recordAffiliateConversion(env, email, payment, request) {
-  if (!env.DB) { return { recorded: false }; }
+  if (!env.DB) {
+    return { recorded: false };
+  }
 
   try {
     // 1. Read attribution cookie (available when user pays via browser)
@@ -162,24 +179,36 @@ export async function recordAffiliateConversion(env, email, payment, request) {
     if (!affCode) {
       try {
         affCode = await env.KV_ANALYTICS.get(`affiliate-attribution:${email}`);
-      } catch { /* KV miss is fine */ }
+      } catch {
+        /* KV miss is fine */
+      }
     }
 
-    if (!affCode) { return { recorded: false }; }
+    if (!affCode) {
+      return { recorded: false };
+    }
 
     // 3. Look up affiliate
     const affiliate = await env.DB.prepare(
       'SELECT id, code, commission_rate, status FROM affiliates WHERE code = ? AND status = ?'
-    ).bind(affCode, 'active').first();
+    )
+      .bind(affCode, 'active')
+      .first();
 
-    if (!affiliate) { return { recorded: false }; }
+    if (!affiliate) {
+      return { recorded: false };
+    }
 
     // 3. Prevent duplicate conversions for same user + event type
     const existing = await env.DB.prepare(
       'SELECT id FROM affiliate_conversions WHERE affiliate_id = ? AND user_id = ? AND event_type = ?'
-    ).bind(affiliate.id, email, payment.eventType).first();
+    )
+      .bind(affiliate.id, email, payment.eventType)
+      .first();
 
-    if (existing) { return { recorded: false }; }
+    if (existing) {
+      return { recorded: false };
+    }
 
     // 4. Calculate commission
     const rate = affiliate.commission_rate || DEFAULT_COMMISSION_RATE;
@@ -189,7 +218,16 @@ export async function recordAffiliateConversion(env, email, payment, request) {
     await env.DB.prepare(
       `INSERT INTO affiliate_conversions (affiliate_id, user_id, event_type, plan, amount_cents, commission_cents)
        VALUES (?, ?, ?, ?, ?, ?)`
-    ).bind(affiliate.id, email, payment.eventType, payment.plan || '', payment.amountCents, commissionCents).run();
+    )
+      .bind(
+        affiliate.id,
+        email,
+        payment.eventType,
+        payment.plan || '',
+        payment.amountCents,
+        commissionCents
+      )
+      .run();
 
     // 6. Update affiliate totals
     await env.DB.prepare(
@@ -198,7 +236,9 @@ export async function recordAffiliateConversion(env, email, payment, request) {
          total_revenue_cents = total_revenue_cents + ?,
          total_commission_cents = total_commission_cents + ?
        WHERE id = ?`
-    ).bind(payment.amountCents, commissionCents, affiliate.id).run();
+    )
+      .bind(payment.amountCents, commissionCents, affiliate.id)
+      .run();
 
     // 7. Emit event to marketing worker (non-blocking)
     _emitMarketingEvent(env, 'affiliate.conversion', {
@@ -208,9 +248,11 @@ export async function recordAffiliateConversion(env, email, payment, request) {
       amountCents: payment.amountCents,
       commissionCents,
       plan: payment.plan,
-    }).catch(() => { }); /* silent: marketing event bus */
+    }).catch(() => {}); /* silent: marketing event bus */
 
-    logger.info(`[Affiliate] Conversion: ${affiliate.code} → ${email} (${payment.eventType}, ${commissionCents}c commission)`);
+    logger.info(
+      `[Affiliate] Conversion: ${affiliate.code} → ${email} (${payment.eventType}, ${commissionCents}c commission)`
+    );
     return { recorded: true, affiliateCode: affiliate.code, commissionCents };
   } catch (e) {
     logger.error('[Affiliate] Conversion recording failed:', e.message);
@@ -225,46 +267,59 @@ export async function recordAffiliateConversion(env, email, payment, request) {
  */
 async function handleAffiliateSelf(request, env, tenant) {
   const sessionUser = await getSessionUser(request, env);
-  if (!sessionUser) { return jsonError('Not authenticated', 401, request); }
+  if (!sessionUser) {
+    return jsonError('Not authenticated', 401, request);
+  }
 
   try {
-    const affiliate = await env.DB.prepare(
-      'SELECT * FROM affiliates WHERE email = ? LIMIT 1'
-    ).bind(sessionUser.email).first();
+    const affiliate = await env.DB.prepare('SELECT * FROM affiliates WHERE email = ? LIMIT 1')
+      .bind(sessionUser.email)
+      .first();
 
     if (!affiliate) {
-      return new Response(JSON.stringify({ affiliate: null, message: 'Not registered as an affiliate' }), {
-        status: 200, headers: { 'Content-Type': 'application/json' },
-      });
+      return new Response(
+        JSON.stringify({ affiliate: null, message: 'Not registered as an affiliate' }),
+        {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }
+      );
     }
 
     // Fetch recent conversions
     const conversions = await env.DB.prepare(
       `SELECT event_type, plan, amount_cents, commission_cents, converted_at
        FROM affiliate_conversions WHERE affiliate_id = ? ORDER BY converted_at DESC LIMIT 50`
-    ).bind(affiliate.id).all();
+    )
+      .bind(affiliate.id)
+      .all();
 
     // Fetch payout history
     const payouts = await env.DB.prepare(
       `SELECT amount_cents, status, period_start, period_end, paid_at
        FROM affiliate_payouts WHERE affiliate_id = ? ORDER BY created_at DESC LIMIT 20`
-    ).bind(affiliate.id).all();
+    )
+      .bind(affiliate.id)
+      .all();
 
-    return new Response(JSON.stringify({
-      affiliate: {
-        code: affiliate.code,
-        name: affiliate.name,
-        status: affiliate.status,
-        commissionRate: affiliate.commission_rate,
-        totalClicks: affiliate.total_clicks,
-        totalConversions: affiliate.total_conversions,
-        totalRevenueCents: affiliate.total_revenue_cents,
-        totalCommissionCents: affiliate.total_commission_cents,
-        createdAt: affiliate.created_at,
-      },
-      conversions: conversions.results || [],
-      payouts: payouts.results || [],
-    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    return new Response(
+      JSON.stringify({
+        affiliate: {
+          code: affiliate.code,
+          name: affiliate.name,
+          status: affiliate.status,
+          commissionRate: affiliate.commission_rate,
+          totalClicks: affiliate.total_clicks,
+          totalConversions: affiliate.total_conversions,
+          totalRevenueCents: affiliate.total_revenue_cents,
+          totalCommissionCents: affiliate.total_commission_cents,
+          createdAt: affiliate.created_at,
+        },
+        conversions: conversions.results || [],
+        payouts: payouts.results || [],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
   } catch (e) {
     logger.error('[Affiliate] Self-stats error:', e.message);
     return jsonError('Failed to load affiliate data', 500, request);
@@ -293,7 +348,9 @@ async function handleAdminAffiliatesDashboard(request, env, tenant) {
        GROUP BY c.affiliate_id`
     ).all();
 
-    const rows = (affiliates.results || []).map(a => `
+    const rows = (affiliates.results || [])
+      .map(
+        (a) => `
       <tr>
         <td>${_esc(a.code)}</td>
         <td>${_esc(a.name || '')}</td>
@@ -306,7 +363,9 @@ async function handleAdminAffiliatesDashboard(request, env, tenant) {
         <td>$${(a.total_commission_cents / 100).toFixed(2)}</td>
         <td>${a.created_at?.split('T')[0] || '-'}</td>
       </tr>
-    `).join('');
+    `
+      )
+      .join('');
 
     const html = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
@@ -328,7 +387,7 @@ async function handleAdminAffiliatesDashboard(request, env, tenant) {
 <h1>Affiliate Dashboard</h1>
 <div class="stats">
   <div class="stat"><div class="stat-value">${(affiliates.results || []).length}</div><div class="stat-label">Total Affiliates</div></div>
-  <div class="stat"><div class="stat-value">${(affiliates.results || []).filter(a => a.status === 'active').length}</div><div class="stat-label">Active</div></div>
+  <div class="stat"><div class="stat-value">${(affiliates.results || []).filter((a) => a.status === 'active').length}</div><div class="stat-label">Active</div></div>
   <div class="stat"><div class="stat-value">$${((affiliates.results || []).reduce((s, a) => s + (a.total_commission_cents || 0), 0) / 100).toFixed(2)}</div><div class="stat-label">Total Commission</div></div>
   <div class="stat"><div class="stat-value">${(pendingPayouts.results || []).length}</div><div class="stat-label">Pending Payouts</div></div>
 </div>
@@ -375,10 +434,13 @@ async function handleAdminAffiliateUpsert(request, env, tenant) {
          email = excluded.email,
          commission_rate = excluded.commission_rate,
          status = COALESCE(excluded.status, affiliates.status)`
-    ).bind(code, name || '', email, rate, status || 'active').run();
+    )
+      .bind(code, name || '', email, rate, status || 'active')
+      .run();
 
     return new Response(JSON.stringify({ success: true, code }), {
-      status: 200, headers: { 'Content-Type': 'application/json' },
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
     });
   } catch (e) {
     logger.error('[Affiliate] Upsert error:', e.message);
@@ -418,24 +480,27 @@ export async function _emitMarketingEvent(env, eventType, payload) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), TIMEOUTS.SERVICE_BINDING);
     try {
-      const response = await env.MARKETING.fetch(new Request('https://internal/events', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(env.INTERNAL_SECRET ? { 'X-Internal-Secret': env.INTERNAL_SECRET } : {}),
-          // Required by marketing worker's service-binding auth gate.
-          // Cloudflare does not add this automatically — we set it explicitly
-          // so the event router can distinguish internal service calls from
-          // spoofed HTTP requests.
-          'cf-worker': 'visibility-analytics',
-        },
-        body: JSON.stringify({
-          event: eventType,
-          source: 'visibility-analytics',
-          timestamp: new Date().toISOString(),
-          data: payload,
+      const response = await env.MARKETING.fetch(
+        new Request('https://internal/events', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(env.INTERNAL_SECRET ? { 'X-Internal-Secret': env.INTERNAL_SECRET } : {}),
+            // Required by marketing worker's service-binding auth gate.
+            // Cloudflare does not add this automatically — we set it explicitly
+            // so the event router can distinguish internal service calls from
+            // spoofed HTTP requests.
+            'cf-worker': 'visibility-analytics',
+          },
+          body: JSON.stringify({
+            event: eventType,
+            source: 'visibility-analytics',
+            timestamp: new Date().toISOString(),
+            data: payload,
+          }),
         }),
-      }), { signal: controller.signal });
+        { signal: controller.signal }
+      );
       clearTimeout(timeoutId);
       if (!response.ok) {
         logger.warn(`[Marketing] Event emission failed: ${response.status}`);
@@ -448,7 +513,10 @@ export async function _emitMarketingEvent(env, eventType, payload) {
   }
 
   // No service binding — log for later review
-  logger.info(`[Marketing] Event (no binding): ${eventType}`, JSON.stringify(payload).slice(0, 200));
+  logger.info(
+    `[Marketing] Event (no binding): ${eventType}`,
+    JSON.stringify(payload).slice(0, 200)
+  );
 }
 
 // ─── Affiliate Attribution Middleware ─────────────────────────────────────────
@@ -477,13 +545,13 @@ export async function affiliateAttributionMiddleware(c, next) {
       const { getSessionUser } = await import('./session.mjs');
       const sessionUser = await getSessionUser(c.req.raw, c.env);
       if (sessionUser?.email) {
-        c.env.KV_ANALYTICS.put(
-          `affiliate-attribution:${sessionUser.email}`,
-          refCode,
-          { expirationTtl: ATTRIBUTION_WINDOW_DAYS * 86400 }
-        ).catch(e => logger.error('[Affiliate] Attribution KV write failed:', e.message));
+        c.env.KV_ANALYTICS.put(`affiliate-attribution:${sessionUser.email}`, refCode, {
+          expirationTtl: ATTRIBUTION_WINDOW_DAYS * 86400,
+        }).catch((e) => logger.error('[Affiliate] Attribution KV write failed:', e.message));
       }
-    } catch { /* non-critical */ }
+    } catch {
+      /* non-critical */
+    }
 
     // Log click if DB available (best-effort, non-blocking)
     if (c.env.DB) {
@@ -494,7 +562,10 @@ export async function affiliateAttributionMiddleware(c, next) {
       c.env.DB.prepare(
         `INSERT OR IGNORE INTO affiliate_clicks (affiliate_id, ip_hash, landing_page, referrer, country)
          SELECT id, ?, ?, ?, ? FROM affiliates WHERE code = ? AND status = 'active'`
-      ).bind(ipHash, url.pathname, c.req.header('Referer') || '', country, refCode).run().catch(e => logger.error('[Affiliate] Click insert failed:', e.message));
+      )
+        .bind(ipHash, url.pathname, c.req.header('Referer') || '', country, refCode)
+        .run()
+        .catch((e) => logger.error('[Affiliate] Click insert failed:', e.message));
     }
     return;
   }
@@ -505,7 +576,9 @@ export async function affiliateAttributionMiddleware(c, next) {
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function _getAffiliateCookie(request) {
-  if (!request) { return null; }
+  if (!request) {
+    return null;
+  }
   const cookie = request.headers.get('Cookie') || '';
   const match = cookie.match(new RegExp(`(?:^|;\\s*)${AFFILIATE_COOKIE}=([^;]+)`));
   return match ? match[1].trim() : null;
@@ -514,9 +587,16 @@ function _getAffiliateCookie(request) {
 async function _hashIp(ip) {
   const data = new TextEncoder().encode(ip + ':affiliate-salt');
   const hash = await crypto.subtle.digest('SHA-256', data);
-  return Array.from(new Uint8Array(hash)).slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('');
+  return Array.from(new Uint8Array(hash))
+    .slice(0, 8)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
 }
 
 function _esc(str) {
-  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }

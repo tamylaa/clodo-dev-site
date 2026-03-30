@@ -1180,12 +1180,13 @@ export function getAdvancedCSS() {
   .topbar-nav { display: none; }
 
   /* Footer becomes primary mobile nav container */
-  .data-attribution-footer { justify-content: space-between; padding: 8px 14px; z-index: 1100; }
+  .data-attribution-footer { justify-content: space-between; padding: 8px 12px; gap: 8px; z-index: 1100; }
 
-  .footer-nav { display: flex; gap: var(--space-sm); align-items: center; }
-  .footer-nav .nav-tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 6px 8px; border-radius: var(--radius-sm); background: transparent; border: none; min-width: 56px; position: relative; }
+  .footer-nav { display: flex; gap: 4px; align-items: stretch; flex: 1; justify-content: space-between; }
+  .footer-nav .nav-tab { display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 6px 4px; border-radius: var(--radius-sm); background: transparent; border: none; min-width: 0; position: relative; text-align: center; }
   .footer-nav .nav-tab .nav-icon { font-size: 1rem; }
-  .footer-nav .nav-tab .nav-label { font-size: 0.65rem; color: var(--text-secondary); }
+  .footer-nav .nav-tab .nav-label { font-size: 0.68rem; line-height: 1.05; color: var(--text-secondary); font-weight: 600; }
+  .footer-nav .nav-tab .nav-subtitle { display: block; font-size: 0.54rem; line-height: 1.1; color: var(--text-muted); max-width: 72px; white-space: normal; }
   .footer-nav .nav-tab.active { background: transparent; color: var(--accent); }
   .footer-nav .nav-tab:active { transform: translateY(1px); }
 
@@ -1213,6 +1214,7 @@ export function getAdvancedCSS() {
   .nav-tab span.nav-icon { display: block; font-size: 1rem; }
   .nav-tab span.nav-label { display: block; font-size: 0.65rem; }
   .nav-tab span.nav-subtitle { display: none; }
+  .footer-nav .nav-tab span.nav-subtitle { display: block; }
 
   /* Hide toolbar text labels at this breakpoint too */
   .icon-btn .btn-label { display: none; }

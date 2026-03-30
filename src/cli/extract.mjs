@@ -18,8 +18,10 @@ async function main() {
     // Convert environment variables to the format expected by workers
     const env = {
       // Google Search Console
-      GOOGLE_SEARCH_CONSOLE_SERVICE_ACCOUNT_KEY: process.env.GOOGLE_SEARCH_CONSOLE_SERVICE_ACCOUNT_KEY,
-      GOOGLE_SEARCH_CONSOLE_AUTH_METHOD: process.env.GOOGLE_SEARCH_CONSOLE_AUTH_METHOD || 'service_account',
+      GOOGLE_SEARCH_CONSOLE_SERVICE_ACCOUNT_KEY:
+        process.env.GOOGLE_SEARCH_CONSOLE_SERVICE_ACCOUNT_KEY,
+      GOOGLE_SEARCH_CONSOLE_AUTH_METHOD:
+        process.env.GOOGLE_SEARCH_CONSOLE_AUTH_METHOD || 'service_account',
       GOOGLE_SEARCH_CONSOLE_ENABLED: process.env.GOOGLE_SEARCH_CONSOLE_ENABLED !== 'false',
 
       // Bing Webmaster
@@ -52,7 +54,7 @@ async function main() {
       // Other settings
       ANALYTICS_RETENTION_DAYS: parseInt(process.env.ANALYTICS_RETENTION_DAYS) || 90,
       CACHE_TTL_SECONDS: parseInt(process.env.CACHE_TTL_SECONDS) || 3600,
-      EXTRACTION_TIMEOUT: parseInt(process.env.EXTRACTION_TIMEOUT) || 30000
+      EXTRACTION_TIMEOUT: parseInt(process.env.EXTRACTION_TIMEOUT) || 30000,
     };
 
     // Run extraction
@@ -82,14 +84,16 @@ async function main() {
     if (results.cloudflare && !results.cloudflare.error) {
       console.log('✅ Cloudflare Analytics: Success');
     } else {
-      console.log('❌ Cloudflare Analytics:', results.cloudflare?.error || 'No credentials configured');
+      console.log(
+        '❌ Cloudflare Analytics:',
+        results.cloudflare?.error || 'No credentials configured'
+      );
     }
 
     console.log('\n🎉 Extraction complete!');
 
     // Exit with success
     process.exit(0);
-
   } catch (error) {
     console.error('\n❌ Extraction failed:', error.message);
     console.error(error.stack);

@@ -71,7 +71,9 @@ function _resolveBranding(env) {
 function generateReportToken() {
   const bytes = new Uint8Array(6);
   crypto.getRandomValues(bytes);
-  const hex = Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+  const hex = Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
   return `${REPORT_PREFIX}${hex}`;
 }
 
@@ -110,7 +112,10 @@ export async function storeProspectReport(env, auditData, prospectInfo) {
     primaryTopic: prospectInfo.primaryTopic || null,
     techStack: Array.isArray(prospectInfo.techStack)
       ? prospectInfo.techStack
-      : (prospectInfo.techStack || '').split?.(',').map(s => s.trim()).filter(Boolean) || [],
+      : (prospectInfo.techStack || '')
+          .split?.(',')
+          .map((s) => s.trim())
+          .filter(Boolean) || [],
     angles: prospectInfo.angles || [],
     source: prospectInfo.source || 'enrichment',
     createdAt: new Date().toISOString(),
@@ -141,7 +146,9 @@ export async function storeProspectReport(env, auditData, prospectInfo) {
  * @returns {object|null} Report data or null if not found/expired
  */
 export async function getProspectReport(env, token) {
-  if (!token || !token.startsWith(REPORT_PREFIX)) { return null; }
+  if (!token || !token.startsWith(REPORT_PREFIX)) {
+    return null;
+  }
 
   const key = `${REPORT_KV_PREFIX}${token}`;
   const raw = await env.KV_ANALYTICS.get(key, 'json');
@@ -155,7 +162,9 @@ export async function trackReportView(env, token, request) {
   try {
     const key = `${REPORT_KV_PREFIX}${token}`;
     const report = await env.KV_ANALYTICS.get(key, 'json');
-    if (!report) { return; }
+    if (!report) {
+      return;
+    }
 
     // Increment view count
     report.views = (report.views || 0) + 1;
@@ -171,21 +180,28 @@ export async function trackReportView(env, token, request) {
 
     // Emit analytics event (best-effort)
     try {
-      await emitPlatformEvent(env, PLATFORM_EVENTS.AUDIT_COMPLETED || 'audit.completed', {
-        domain: report.domain,
-        score: report.auditScore,
-        grade: report.auditGrade,
-        source: 'outbound-report',
-        token,
-        utmSource,
-        utmContent,
-        contactEmail: report.contactEmail,
-        viewNumber: report.views,
-      }, {
-        email: report.contactEmail,
-        node: 'visibility-analytics',
-      });
-    } catch { /* non-critical — event bus may be unavailable */ }
+      await emitPlatformEvent(
+        env,
+        PLATFORM_EVENTS.AUDIT_COMPLETED || 'audit.completed',
+        {
+          domain: report.domain,
+          score: report.auditScore,
+          grade: report.auditGrade,
+          source: 'outbound-report',
+          token,
+          utmSource,
+          utmContent,
+          contactEmail: report.contactEmail,
+          viewNumber: report.views,
+        },
+        {
+          email: report.contactEmail,
+          node: 'visibility-analytics',
+        }
+      );
+    } catch {
+      /* non-critical — event bus may be unavailable */
+    }
   } catch (err) {
     console.error(`[ProspectReport] trackReportView failed for ${token}:`, err);
     // Non-critical — don't throw, just log
@@ -198,46 +214,74 @@ export async function trackReportView(env, token, request) {
  */
 export function renderReportPage(report, env) {
   const {
-    domain, companyName, auditScore, auditGrade,
-    issues, passes, issueCount, passCount,
-    seoData, primaryTopic, techStack, angles,
-    createdAt, token,
+    domain,
+    companyName,
+    auditScore,
+    auditGrade,
+    issues,
+    passes,
+    issueCount,
+    passCount,
+    seoData,
+    primaryTopic,
+    techStack,
+    angles,
+    createdAt,
+    token,
   } = report;
 
   const baseUrl = env?.APP_URL || 'https://visibility.clodo.dev';
   const brand = _resolveBranding(env);
   const gradeColor = _gradeColor(auditGrade);
   const auditDate = new Date(createdAt).toLocaleDateString('en-GB', {
-    day: 'numeric', month: 'short', year: 'numeric',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
   });
 
   // Build issues HTML
-  const issuesHtml = (issues || []).map(issue => `
+  const issuesHtml = (issues || [])
+    .map(
+      (issue) => `
     <div style="padding:12px 16px;border-left:3px solid #ef4444;background:#fef2f2;border-radius:6px;margin-bottom:8px">
       <div style="font-weight:600;color:#991b1b">${_escapeHtml(issue.title || issue.check || 'Issue')}</div>
       ${issue.detail ? `<div style="color:#7f1d1d;font-size:14px;margin-top:4px">${_escapeHtml(issue.detail)}</div>` : ''}
     </div>
-  `).join('');
+  `
+    )
+    .join('');
 
   // Build passes HTML
-  const passesHtml = (passes || []).map(pass => `
+  const passesHtml = (passes || [])
+    .map(
+      (pass) => `
     <div style="padding:8px 16px;border-left:3px solid #22c55e;background:#f0fdf4;border-radius:6px;margin-bottom:6px">
       <span style="color:#166534;font-weight:500">\u2713 ${_escapeHtml(pass.title || pass.check || 'Passed')}</span>
     </div>
-  `).join('');
+  `
+    )
+    .join('');
 
   // Quick win section (if angles exist)
-  const quickWinHtml = angles.length > 0 ? `
+  const quickWinHtml =
+    angles.length > 0
+      ? `
     <div style="background:#f0fdf4;border-radius:8px;padding:20px;margin:24px 0;border-left:4px solid #22c55e">
       <h3 style="margin:0 0 12px;color:#166534;font-size:18px">Top Recommendations</h3>
-      ${angles.slice(0, 3).map(a => `
+      ${angles
+        .slice(0, 3)
+        .map(
+          (a) => `
         <div style="margin-bottom:12px">
           <div style="font-weight:600;color:#166534">${_escapeHtml(a.hook || a.type)}</div>
           <div style="color:#334155;font-size:14px">${_escapeHtml(a.detail || '')}</div>
         </div>
-      `).join('')}
+      `
+        )
+        .join('')}
     </div>
-  ` : '';
+  `
+      : '';
 
   // SERP preview
   const serpTitle = seoData.title || domain;
@@ -326,29 +370,41 @@ export function renderReportPage(report, env) {
     ${quickWinHtml}
 
     <!-- Issues -->
-    ${issueCount > 0 ? `
+    ${
+      issueCount > 0
+        ? `
     <div class="card">
       <h2 style="color:#ef4444">\u2717 ${issueCount} Issues to Fix</h2>
       ${issuesHtml}
     </div>
-    ` : ''}
+    `
+        : ''
+    }
 
     <!-- Passes -->
-    ${passCount > 0 ? `
+    ${
+      passCount > 0
+        ? `
     <div class="card">
       <h2 style="color:#22c55e">\u2713 ${passCount} Checks Passed</h2>
       ${passesHtml}
     </div>
-    ` : ''}
+    `
+        : ''
+    }
 
-    ${techStack.length > 0 ? `
+    ${
+      techStack.length > 0
+        ? `
     <div class="card">
       <h2>Technology Detected</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        ${techStack.map(t => `<span style="background:#e0e7ff;color:#3730a3;padding:4px 12px;border-radius:20px;font-size:13px;font-weight:500">${_escapeHtml(t)}</span>`).join('')}
+        ${techStack.map((t) => `<span style="background:#e0e7ff;color:#3730a3;padding:4px 12px;border-radius:20px;font-size:13px;font-weight:500">${_escapeHtml(t)}</span>`).join('')}
       </div>
     </div>
-    ` : ''}
+    `
+        : ''
+    }
 
     ${_renderStarterPackSection({ techStack, primaryTopic }, brand)}
 
@@ -393,7 +449,9 @@ export function renderReportPage(report, env) {
  */
 function _renderStarterPackSection(prospectSignals, brand) {
   const platforms = getRelevantPlatforms(prospectSignals, 8);
-  if (platforms.length === 0) { return ''; }
+  if (platforms.length === 0) {
+    return '';
+  }
 
   const effortBadge = (effort) => {
     const colors = { low: '#22c55e', medium: '#eab308', high: '#f97316' };
@@ -411,7 +469,9 @@ function _renderStarterPackSection(prospectSignals, brand) {
       <h2 style="display:flex;align-items:center;gap:8px">🔗 Backlink Starter Pack <span style="font-size:13px;color:#64748b;font-weight:400">Matched to your tech stack</span></h2>
       <p style="color:#64748b;font-size:14px;margin-bottom:16px">These high-authority platforms accept free listings or profiles. Claiming them builds your domain's backlink foundation — essential for ranking.</p>
       <div style="display:flex;flex-direction:column;gap:10px">
-        ${platforms.map(p => `
+        ${platforms
+          .map(
+            (p) => `
           <div style="display:flex;align-items:center;gap:12px;padding:10px 14px;background:#f8fafc;border-radius:8px;border:1px solid #e2e8f0">
             <div style="min-width:36px;text-align:center">
               <span style="font-size:20px;font-weight:800;color:${brand.color}">${p.da}</span>
@@ -423,17 +483,27 @@ function _renderStarterPackSection(prospectSignals, brand) {
             </div>
             <a href="${_escapeHtml(p.url)}" target="_blank" rel="noopener" style="color:${brand.color};font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap">Claim →</a>
           </div>
-        `).join('')}
+        `
+          )
+          .join('')}
       </div>
     </div>
   `;
 }
 
 function _scoreToGrade(score) {
-  if (score >= 90) { return 'A'; }
-  if (score >= 80) { return 'B'; }
-  if (score >= 65) { return 'C'; }
-  if (score >= 50) { return 'D'; }
+  if (score >= 90) {
+    return 'A';
+  }
+  if (score >= 80) {
+    return 'B';
+  }
+  if (score >= 65) {
+    return 'C';
+  }
+  if (score >= 50) {
+    return 'D';
+  }
   return 'F';
 }
 
@@ -443,7 +513,9 @@ function _gradeColor(grade) {
 }
 
 function _escapeHtml(str) {
-  if (!str) { return ''; }
+  if (!str) {
+    return '';
+  }
   return String(str)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')

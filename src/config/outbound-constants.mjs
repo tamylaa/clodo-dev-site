@@ -46,13 +46,13 @@ export const SOURCE_LABELS = Object.freeze({
  *                                                       └→ rejected
  */
 export const PROSPECT_STATUS = Object.freeze({
-  NEW: 'new',        // Just discovered, not yet enriched
-  ENRICHED: 'enriched',   // Enrichment pipeline ran (tech stack, traffic)
-  QUALIFIED: 'qualified',  // Passed score threshold, ready for outreach
-  SENT: 'sent',       // First outbound email sent
-  ENGAGED: 'engaged',    // Opened/clicked an email
-  CONVERTED: 'converted',  // Became a lead/trial/customer
-  REJECTED: 'rejected',   // Bounced, unsubscribed, or below threshold
+  NEW: 'new', // Just discovered, not yet enriched
+  ENRICHED: 'enriched', // Enrichment pipeline ran (tech stack, traffic)
+  QUALIFIED: 'qualified', // Passed score threshold, ready for outreach
+  SENT: 'sent', // First outbound email sent
+  ENGAGED: 'engaged', // Opened/clicked an email
+  CONVERTED: 'converted', // Became a lead/trial/customer
+  REJECTED: 'rejected', // Bounced, unsubscribed, or below threshold
 });
 
 /** Rejection reasons for PROSPECT_STATUS.REJECTED. */
@@ -189,9 +189,9 @@ export const COMPLIANCE = Object.freeze({
   /** Max cold emails per sequence (CAN-SPAM best practice). */
   MAX_SEQUENCE_STEPS: 3,
   /** Auto-pause campaign if bounce rate exceeds this. */
-  MAX_BOUNCE_RATE: 0.05,    // 5%
+  MAX_BOUNCE_RATE: 0.05, // 5%
   /** Auto-pause campaign if complaint rate exceeds this. */
-  MAX_COMPLAINT_RATE: 0.001,   // 0.1%
+  MAX_COMPLAINT_RATE: 0.001, // 0.1%
   /** Minimum hours between emails to same domain. */
   MIN_DOMAIN_GAP_HOURS: 72,
   /**
@@ -199,13 +199,35 @@ export const COMPLIANCE = Object.freeze({
    * Keep in sync with visibility-marketing PERSONAL_EMAIL_DOMAINS (constants.ts).
    */
   BLOCKED_DOMAINS: Object.freeze([
-    'gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'aol.com',
-    'icloud.com', 'mail.com', 'protonmail.com', 'zoho.com', 'yandex.com',
-    'gmx.com', 'gmx.de', 'live.com', 'msn.com', 'me.com',
-    'hey.com', 'fastmail.com', 'inbox.com',
-    'web.de', 'mail.ru', 'qq.com',
-    'yahoo.co.uk', 'yahoo.co.jp', 'outlook.de', 'outlook.fr',
-    'pm.me', 'tutanota.com', 'cock.li', 'riseup.net',
+    'gmail.com',
+    'yahoo.com',
+    'hotmail.com',
+    'outlook.com',
+    'aol.com',
+    'icloud.com',
+    'mail.com',
+    'protonmail.com',
+    'zoho.com',
+    'yandex.com',
+    'gmx.com',
+    'gmx.de',
+    'live.com',
+    'msn.com',
+    'me.com',
+    'hey.com',
+    'fastmail.com',
+    'inbox.com',
+    'web.de',
+    'mail.ru',
+    'qq.com',
+    'yahoo.co.uk',
+    'yahoo.co.jp',
+    'outlook.de',
+    'outlook.fr',
+    'pm.me',
+    'tutanota.com',
+    'cock.li',
+    'riseup.net',
   ]),
 });
 
@@ -217,9 +239,13 @@ export const COMPLIANCE = Object.freeze({
  */
 const _blockedSet = new Set(COMPLIANCE.BLOCKED_DOMAINS);
 export function isPersonalEmail(email) {
-  if (!email || typeof email !== 'string') { return true; }
+  if (!email || typeof email !== 'string') {
+    return true;
+  }
   const domain = email.split('@')[1]?.toLowerCase();
-  if (!domain) { return true; }
+  if (!domain) {
+    return true;
+  }
   return _blockedSet.has(domain);
 }
 
@@ -227,11 +253,34 @@ export function isPersonalEmail(email) {
 
 /** Keywords that suggest a prospect is in our target market (SaaS/tech/digital). */
 export const TARGET_INDUSTRIES = Object.freeze([
-  'saas', 'software', 'tech', 'digital', 'ecommerce', 'e-commerce',
-  'marketing', 'seo', 'content', 'analytics', 'data', 'ai',
-  'startup', 'fintech', 'edtech', 'healthtech', 'martech',
-  'devtools', 'developer', 'cloud', 'automation', 'platform',
-  'agency', 'consulting', 'design', 'web', 'mobile', 'app',
+  'saas',
+  'software',
+  'tech',
+  'digital',
+  'ecommerce',
+  'e-commerce',
+  'marketing',
+  'seo',
+  'content',
+  'analytics',
+  'data',
+  'ai',
+  'startup',
+  'fintech',
+  'edtech',
+  'healthtech',
+  'martech',
+  'devtools',
+  'developer',
+  'cloud',
+  'automation',
+  'platform',
+  'agency',
+  'consulting',
+  'design',
+  'web',
+  'mobile',
+  'app',
 ]);
 
 // ── Discovery Rotation — Query pools, subreddit pools, keyword rotation ──
@@ -254,9 +303,18 @@ export const HN_QUERY_POOL = Object.freeze([
  * Avoids hitting the same 4 subs every hour.
  */
 export const REDDIT_SUB_POOL = Object.freeze([
-  'SaaS', 'startups', 'Entrepreneur', 'sideproject',
-  'indiehackers', 'webdev', 'InternetIsBeautiful', 'AlphaandBetausers',
-  'RoastMyStartup', 'growmybusiness', 'EntrepreneurRideAlong', 'microsaas',
+  'SaaS',
+  'startups',
+  'Entrepreneur',
+  'sideproject',
+  'indiehackers',
+  'webdev',
+  'InternetIsBeautiful',
+  'AlphaandBetausers',
+  'RoastMyStartup',
+  'growmybusiness',
+  'EntrepreneurRideAlong',
+  'microsaas',
 ]);
 
 /** Number of subreddits to scrape per cron run. */
@@ -308,21 +366,43 @@ export const SCORE_DECAY = Object.freeze({
  */
 export const SEO_TOOLS = Object.freeze([
   // WordPress SEO plugins (detectable via HTML class/script patterns)
-  'yoast', 'rank-math', 'all-in-one-seo',
+  'yoast',
+  'rank-math',
+  'all-in-one-seo',
   // Standalone SEO platforms (verification meta tags / scripts)
-  'ahrefs', 'semrush', 'moz',
+  'ahrefs',
+  'semrush',
+  'moz',
   // Schema / structured data tools
-  'schema-pro', 'json-ld',
+  'schema-pro',
+  'json-ld',
   // Search console verification (meta tag removal)
   'google-search-console',
 ]);
 
 /** Tech stack indicators that suggest SEO relevance. */
 export const SEO_RELEVANT_TECH = Object.freeze([
-  'wordpress', 'shopify', 'woocommerce', 'magento', 'squarespace',
-  'wix', 'webflow', 'ghost', 'hugo', 'gatsby', 'next.js', 'nuxt',
-  'drupal', 'joomla', 'contentful', 'strapi', 'sanity',
-  'hubspot', 'marketo', 'mailchimp', 'intercom',
+  'wordpress',
+  'shopify',
+  'woocommerce',
+  'magento',
+  'squarespace',
+  'wix',
+  'webflow',
+  'ghost',
+  'hugo',
+  'gatsby',
+  'next.js',
+  'nuxt',
+  'drupal',
+  'joomla',
+  'contentful',
+  'strapi',
+  'sanity',
+  'hubspot',
+  'marketo',
+  'mailchimp',
+  'intercom',
 ]);
 
 // ── Foundation Platforms (Backlink Starter Pack) ────────────────────────
@@ -343,41 +423,241 @@ export const SEO_RELEVANT_TECH = Object.freeze([
  */
 export const FOUNDATION_PLATFORMS = Object.freeze([
   // ── Developer ──
-  { name: 'GitHub', url: 'https://github.com', da: 96, category: 'developer', linkType: 'profile', effort: 'low', tags: ['developer', 'saas', 'tech', 'devtools', 'cloud', 'automation'] },
-  { name: 'Dev.to', url: 'https://dev.to', da: 90, category: 'developer', linkType: 'dofollow', effort: 'medium', tags: ['developer', 'tech', 'devtools', 'saas', 'cloud'] },
-  { name: 'Stack Overflow', url: 'https://stackoverflow.com', da: 94, category: 'developer', linkType: 'nofollow', effort: 'medium', tags: ['developer', 'tech', 'devtools'] },
-  { name: 'HackerNoon', url: 'https://hackernoon.com', da: 82, category: 'developer', linkType: 'dofollow', effort: 'high', tags: ['developer', 'tech', 'startup', 'saas', 'ai'] },
+  {
+    name: 'GitHub',
+    url: 'https://github.com',
+    da: 96,
+    category: 'developer',
+    linkType: 'profile',
+    effort: 'low',
+    tags: ['developer', 'saas', 'tech', 'devtools', 'cloud', 'automation'],
+  },
+  {
+    name: 'Dev.to',
+    url: 'https://dev.to',
+    da: 90,
+    category: 'developer',
+    linkType: 'dofollow',
+    effort: 'medium',
+    tags: ['developer', 'tech', 'devtools', 'saas', 'cloud'],
+  },
+  {
+    name: 'Stack Overflow',
+    url: 'https://stackoverflow.com',
+    da: 94,
+    category: 'developer',
+    linkType: 'nofollow',
+    effort: 'medium',
+    tags: ['developer', 'tech', 'devtools'],
+  },
+  {
+    name: 'HackerNoon',
+    url: 'https://hackernoon.com',
+    da: 82,
+    category: 'developer',
+    linkType: 'dofollow',
+    effort: 'high',
+    tags: ['developer', 'tech', 'startup', 'saas', 'ai'],
+  },
 
   // ── Startup / Business ──
-  { name: 'Crunchbase', url: 'https://www.crunchbase.com', da: 91, category: 'startup', linkType: 'nofollow', effort: 'low', tags: ['startup', 'saas', 'fintech', 'tech', 'ai'] },
-  { name: 'Product Hunt', url: 'https://www.producthunt.com', da: 90, category: 'startup', linkType: 'dofollow', effort: 'medium', tags: ['startup', 'saas', 'tech', 'devtools', 'ai', 'app', 'mobile'] },
-  { name: 'AngelList', url: 'https://angel.co', da: 88, category: 'startup', linkType: 'nofollow', effort: 'low', tags: ['startup', 'saas', 'fintech', 'tech'] },
-  { name: 'F6S', url: 'https://www.f6s.com', da: 70, category: 'startup', linkType: 'dofollow', effort: 'low', tags: ['startup', 'saas', 'tech'] },
-  { name: 'BetaList', url: 'https://betalist.com', da: 65, category: 'startup', linkType: 'dofollow', effort: 'low', tags: ['startup', 'saas', 'app', 'tech'] },
+  {
+    name: 'Crunchbase',
+    url: 'https://www.crunchbase.com',
+    da: 91,
+    category: 'startup',
+    linkType: 'nofollow',
+    effort: 'low',
+    tags: ['startup', 'saas', 'fintech', 'tech', 'ai'],
+  },
+  {
+    name: 'Product Hunt',
+    url: 'https://www.producthunt.com',
+    da: 90,
+    category: 'startup',
+    linkType: 'dofollow',
+    effort: 'medium',
+    tags: ['startup', 'saas', 'tech', 'devtools', 'ai', 'app', 'mobile'],
+  },
+  {
+    name: 'AngelList',
+    url: 'https://angel.co',
+    da: 88,
+    category: 'startup',
+    linkType: 'nofollow',
+    effort: 'low',
+    tags: ['startup', 'saas', 'fintech', 'tech'],
+  },
+  {
+    name: 'F6S',
+    url: 'https://www.f6s.com',
+    da: 70,
+    category: 'startup',
+    linkType: 'dofollow',
+    effort: 'low',
+    tags: ['startup', 'saas', 'tech'],
+  },
+  {
+    name: 'BetaList',
+    url: 'https://betalist.com',
+    da: 65,
+    category: 'startup',
+    linkType: 'dofollow',
+    effort: 'low',
+    tags: ['startup', 'saas', 'app', 'tech'],
+  },
 
   // ── Content / Publishing ──
-  { name: 'Medium', url: 'https://medium.com', da: 95, category: 'content', linkType: 'nofollow', effort: 'low', tags: ['content', 'marketing', 'startup', 'saas', 'tech', 'seo'] },
-  { name: 'Blogger', url: 'https://www.blogger.com', da: 99, category: 'content', linkType: 'dofollow', effort: 'low', tags: ['content', 'marketing', 'web'] },
-  { name: 'Substack', url: 'https://substack.com', da: 88, category: 'content', linkType: 'dofollow', effort: 'medium', tags: ['content', 'marketing', 'startup', 'seo'] },
-  { name: 'Hashnode', url: 'https://hashnode.com', da: 78, category: 'content', linkType: 'dofollow', effort: 'low', tags: ['developer', 'tech', 'devtools', 'content'] },
+  {
+    name: 'Medium',
+    url: 'https://medium.com',
+    da: 95,
+    category: 'content',
+    linkType: 'nofollow',
+    effort: 'low',
+    tags: ['content', 'marketing', 'startup', 'saas', 'tech', 'seo'],
+  },
+  {
+    name: 'Blogger',
+    url: 'https://www.blogger.com',
+    da: 99,
+    category: 'content',
+    linkType: 'dofollow',
+    effort: 'low',
+    tags: ['content', 'marketing', 'web'],
+  },
+  {
+    name: 'Substack',
+    url: 'https://substack.com',
+    da: 88,
+    category: 'content',
+    linkType: 'dofollow',
+    effort: 'medium',
+    tags: ['content', 'marketing', 'startup', 'seo'],
+  },
+  {
+    name: 'Hashnode',
+    url: 'https://hashnode.com',
+    da: 78,
+    category: 'content',
+    linkType: 'dofollow',
+    effort: 'low',
+    tags: ['developer', 'tech', 'devtools', 'content'],
+  },
 
   // ── Design / Creative ──
-  { name: 'Dribbble', url: 'https://dribbble.com', da: 92, category: 'design', linkType: 'nofollow', effort: 'medium', tags: ['design', 'agency', 'web', 'app', 'mobile'] },
-  { name: 'Behance', url: 'https://www.behance.net', da: 93, category: 'design', linkType: 'nofollow', effort: 'medium', tags: ['design', 'agency', 'web'] },
-  { name: 'Pixabay', url: 'https://pixabay.com', da: 89, category: 'design', linkType: 'profile', effort: 'low', tags: ['design', 'content', 'web'] },
-  { name: 'Pexels', url: 'https://www.pexels.com', da: 88, category: 'design', linkType: 'profile', effort: 'low', tags: ['design', 'content', 'web'] },
+  {
+    name: 'Dribbble',
+    url: 'https://dribbble.com',
+    da: 92,
+    category: 'design',
+    linkType: 'nofollow',
+    effort: 'medium',
+    tags: ['design', 'agency', 'web', 'app', 'mobile'],
+  },
+  {
+    name: 'Behance',
+    url: 'https://www.behance.net',
+    da: 93,
+    category: 'design',
+    linkType: 'nofollow',
+    effort: 'medium',
+    tags: ['design', 'agency', 'web'],
+  },
+  {
+    name: 'Pixabay',
+    url: 'https://pixabay.com',
+    da: 89,
+    category: 'design',
+    linkType: 'profile',
+    effort: 'low',
+    tags: ['design', 'content', 'web'],
+  },
+  {
+    name: 'Pexels',
+    url: 'https://www.pexels.com',
+    da: 88,
+    category: 'design',
+    linkType: 'profile',
+    effort: 'low',
+    tags: ['design', 'content', 'web'],
+  },
 
   // ── Directories ──
-  { name: 'G2', url: 'https://www.g2.com', da: 89, category: 'directory', linkType: 'dofollow', effort: 'medium', tags: ['saas', 'software', 'tech', 'devtools'] },
-  { name: 'Capterra', url: 'https://www.capterra.com', da: 88, category: 'directory', linkType: 'nofollow', effort: 'medium', tags: ['saas', 'software', 'tech'] },
-  { name: 'AlternativeTo', url: 'https://alternativeto.net', da: 78, category: 'directory', linkType: 'dofollow', effort: 'low', tags: ['saas', 'software', 'tech', 'app'] },
-  { name: 'SaaSHub', url: 'https://www.saashub.com', da: 59, category: 'directory', linkType: 'dofollow', effort: 'low', tags: ['saas', 'software', 'startup'] },
+  {
+    name: 'G2',
+    url: 'https://www.g2.com',
+    da: 89,
+    category: 'directory',
+    linkType: 'dofollow',
+    effort: 'medium',
+    tags: ['saas', 'software', 'tech', 'devtools'],
+  },
+  {
+    name: 'Capterra',
+    url: 'https://www.capterra.com',
+    da: 88,
+    category: 'directory',
+    linkType: 'nofollow',
+    effort: 'medium',
+    tags: ['saas', 'software', 'tech'],
+  },
+  {
+    name: 'AlternativeTo',
+    url: 'https://alternativeto.net',
+    da: 78,
+    category: 'directory',
+    linkType: 'dofollow',
+    effort: 'low',
+    tags: ['saas', 'software', 'tech', 'app'],
+  },
+  {
+    name: 'SaaSHub',
+    url: 'https://www.saashub.com',
+    da: 59,
+    category: 'directory',
+    linkType: 'dofollow',
+    effort: 'low',
+    tags: ['saas', 'software', 'startup'],
+  },
 
   // ── Social / Community ──
-  { name: 'LinkedIn', url: 'https://www.linkedin.com', da: 98, category: 'social', linkType: 'nofollow', effort: 'low', tags: ['startup', 'saas', 'marketing', 'consulting', 'agency', 'tech'] },
-  { name: 'Reddit', url: 'https://www.reddit.com', da: 97, category: 'social', linkType: 'nofollow', effort: 'medium', tags: ['developer', 'tech', 'saas', 'startup', 'marketing'] },
-  { name: 'Quora', url: 'https://www.quora.com', da: 93, category: 'social', linkType: 'nofollow', effort: 'medium', tags: ['marketing', 'seo', 'content', 'tech', 'startup', 'consulting'] },
-  { name: 'Indie Hackers', url: 'https://www.indiehackers.com', da: 72, category: 'social', linkType: 'dofollow', effort: 'medium', tags: ['startup', 'saas', 'developer', 'devtools'] },
+  {
+    name: 'LinkedIn',
+    url: 'https://www.linkedin.com',
+    da: 98,
+    category: 'social',
+    linkType: 'nofollow',
+    effort: 'low',
+    tags: ['startup', 'saas', 'marketing', 'consulting', 'agency', 'tech'],
+  },
+  {
+    name: 'Reddit',
+    url: 'https://www.reddit.com',
+    da: 97,
+    category: 'social',
+    linkType: 'nofollow',
+    effort: 'medium',
+    tags: ['developer', 'tech', 'saas', 'startup', 'marketing'],
+  },
+  {
+    name: 'Quora',
+    url: 'https://www.quora.com',
+    da: 93,
+    category: 'social',
+    linkType: 'nofollow',
+    effort: 'medium',
+    tags: ['marketing', 'seo', 'content', 'tech', 'startup', 'consulting'],
+  },
+  {
+    name: 'Indie Hackers',
+    url: 'https://www.indiehackers.com',
+    da: 72,
+    category: 'social',
+    linkType: 'dofollow',
+    effort: 'medium',
+    tags: ['startup', 'saas', 'developer', 'devtools'],
+  },
 ]);
 
 /**
@@ -401,7 +681,9 @@ export function getRelevantPlatforms(prospectSignals = {}, limit = 8) {
   const signals = new Set();
   for (const t of techStack) {
     const lower = typeof t === 'string' ? t.toLowerCase() : '';
-    if (lower) { signals.add(lower); }
+    if (lower) {
+      signals.add(lower);
+    }
     // Also map common tech to vertical tags
     for (const industry of TARGET_INDUSTRIES) {
       if (lower.includes(industry) || industry.includes(lower)) {
@@ -421,12 +703,12 @@ export function getRelevantPlatforms(prospectSignals = {}, limit = 8) {
 
   // If no signals at all, return top platforms by DA (fallback)
   if (signals.size === 0) {
-    return FOUNDATION_PLATFORMS.slice().sort((a, b) => b.da - a.da).slice(0, limit);
+    return FOUNDATION_PLATFORMS.slice()
+      .sort((a, b) => b.da - a.da)
+      .slice(0, limit);
   }
 
-  const matched = FOUNDATION_PLATFORMS.filter(p =>
-    p.tags.some(tag => signals.has(tag))
-  );
+  const matched = FOUNDATION_PLATFORMS.filter((p) => p.tags.some((tag) => signals.has(tag)));
 
   // Sort by DA descending
   matched.sort((a, b) => b.da - a.da);

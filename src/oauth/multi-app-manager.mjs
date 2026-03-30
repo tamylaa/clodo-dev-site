@@ -1,12 +1,12 @@
 /**
  * OAuth Multi-App Manager — Support multiple OAuth apps per provider
- * 
+ *
  * Enables:
  *   - Test vs Production Google apps
  *   - Regional app switching
  *   - App rotation for rate limiting
  *   - App-specific token storage
- * 
+ *
  * Storage Structure:
  *   {siteId}:oauth:apps:{app-id}:tokens
  *   {siteId}:oauth:apps:{app-id}:metadata
@@ -27,7 +27,7 @@ export class OAuthMultiAppManager {
 
   /**
    * Register an OAuth app configuration.
-   * 
+   *
    * @param {Object} app
    * @param {string} app.id               - Unique app identifier (e.g., 'gsc-prod', 'gsc-test')
    * @param {string} app.provider         - Provider name (e.g., 'gsc', 'drive')
@@ -37,7 +37,7 @@ export class OAuthMultiAppManager {
    * @param {string[]} app.scopes         - OAuth scopes
    * @param {boolean} [app.isDefault]     - Set as default app
    * @param {Object} [app.metadata]       - Custom metadata
-   * 
+   *
    * @returns {Promise<{registered: true, appId: string}>}
    */
   async registerApp(app) {
@@ -49,7 +49,7 @@ export class OAuthMultiAppManager {
       clientSecretSecret,
       scopes,
       isDefault = false,
-      metadata = {}
+      metadata = {},
     } = app;
 
     if (!id || !provider) {
@@ -71,8 +71,8 @@ export class OAuthMultiAppManager {
         tokensIssued: 0,
         tokensRefreshed: 0,
         tokenErrors: 0,
-        lastUsedAt: null
-      }
+        lastUsedAt: null,
+      },
     };
 
     const key = `${this.siteId}:oauth:apps:${id}`;
@@ -90,14 +90,14 @@ export class OAuthMultiAppManager {
 
   /**
    * Get app configuration.
-   * 
+   *
    * @param {string} appId - App identifier
    * @returns {Promise<Object>}
    */
   async getApp(appId) {
     const key = `${this.siteId}:oauth:apps:${appId}`;
     const data = await this.kvStore.get(key, 'json');
-    
+
     if (!data) {
       throw new Error(`[MultiAppManager] App not found: ${appId}`);
     }
@@ -107,7 +107,7 @@ export class OAuthMultiAppManager {
 
   /**
    * Get the active (default) app for a provider.
-   * 
+   *
    * @param {string} provider - Provider name (e.g., 'gsc')
    * @returns {Promise<Object>}
    */
@@ -124,20 +124,20 @@ export class OAuthMultiAppManager {
 
   /**
    * Set the active (default) app for a provider.
-   * 
+   *
    * @param {string} provider - Provider name
    * @param {string} appId    - App ID to make default
    */
   async setDefaultApp(provider, appId) {
     // Verify app exists
     await this.getApp(appId);
-    
+
     return this._setDefaultApp(provider, appId);
   }
 
   /**
    * List all registered apps for a provider.
-   * 
+   *
    * @param {string} provider
    * @returns {Promise<Object[]>}
    */
@@ -158,7 +158,7 @@ export class OAuthMultiAppManager {
 
   /**
    * Get token manager for a specific app.
-   * 
+   *
    * @param {string} appId - App ID
    * @returns {TokenManager}
    */
@@ -168,14 +168,14 @@ export class OAuthMultiAppManager {
 
   /**
    * Record app usage statistic.
-   * 
+   *
    * @param {string} appId - App ID used
    * @param {string} action - 'token_issued', 'token_refreshed', 'token_error'
    */
   async recordUsage(appId, action) {
     try {
       const app = await this.getApp(appId);
-      
+
       if (action === 'token_issued') {
         app.stats.tokensIssued++;
       } else if (action === 'token_refreshed') {
@@ -205,14 +205,16 @@ export class OAuthMultiAppManager {
       enabledApps: 0,
       totalTokensIssued: 0,
       totalTokenErrors: 0,
-      apps: {}
+      apps: {},
     };
 
     for (const { name } of keys) {
       const app = await this.kvStore.get(name, 'json');
       if (app) {
         stats.totalApps++;
-        if (app.enabled) {stats.enabledApps++;}
+        if (app.enabled) {
+          stats.enabledApps++;
+        }
         stats.totalTokensIssued += app.stats.tokensIssued;
         stats.totalTokenErrors += app.stats.tokenErrors;
         stats.apps[app.id] = app.stats;

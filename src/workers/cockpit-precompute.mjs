@@ -30,11 +30,9 @@ const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'cockpit-p
 export async function precomputeAndCache(analyticsData, env, userKvPrefix) {
   try {
     const computed = computeCockpitData(analyticsData);
-    await env.KV_ANALYTICS.put(
-      `${userKvPrefix}${PRECOMPUTE_SUFFIX}`,
-      JSON.stringify(computed),
-      { expirationTtl: PRECOMPUTE_TTL }
-    );
+    await env.KV_ANALYTICS.put(`${userKvPrefix}${PRECOMPUTE_SUFFIX}`, JSON.stringify(computed), {
+      expirationTtl: PRECOMPUTE_TTL,
+    });
     logger.info('cockpit_precompute_cached', { userKvPrefix });
   } catch (err) {
     logger.warn('cockpit_precompute_failed_non_fatal', {
@@ -54,10 +52,7 @@ export async function precomputeAndCache(analyticsData, env, userKvPrefix) {
  */
 export async function loadPrecomputed(env, userKvPrefix) {
   try {
-    return await env.KV_ANALYTICS.get(
-      `${userKvPrefix}${PRECOMPUTE_SUFFIX}`,
-      'json'
-    );
+    return await env.KV_ANALYTICS.get(`${userKvPrefix}${PRECOMPUTE_SUFFIX}`, 'json');
   } catch {
     return null;
   }

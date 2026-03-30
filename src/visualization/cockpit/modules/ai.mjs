@@ -3,25 +3,43 @@
  * Chat, content rewrites, and forecast generation
  */
 
+import { COCKPIT_AI_COPY } from '../../../config/cockpit-ai-copy.mjs';
+
 export function getAICode() {
+  const aiCopyJSON = JSON.stringify(COCKPIT_AI_COPY).replace(/<\//g, '<\\/');
   return `
   // ══════════════════════════════════════════════════════════════
   // AI ENGINE — Chat, Content Rewrites, Forecasts
   // ══════════════════════════════════════════════════════════════
+
+  var AI_COPY = ${aiCopyJSON};
+
+  function formatCopy(template, vars) {
+    var input = String(template || '');
+    var map = vars || {};
+    return input.replace(/\{([a-zA-Z0-9_]+)\}/g, function(_, key) {
+      return Object.prototype.hasOwnProperty.call(map, key) ? String(map[key]) : '';
+    });
+  }
+
+  function formatSuffix(value) {
+    return Number(value) === 1 ? '' : 's';
+  }
 
   var aiChatHistory = [];
 
   // ── Billing Error Handler ─────────────────────────────────────
   // Handles 402 (insufficient credits) and 403 (no subscription) responses
   // from the AI gate, showing upgrade/top-up prompts instead of generic errors.
-  function handleBillingError(response) {
+  function handleBillingError(response, featureLabel) {
     return response.json().then(function(data) {
       // Support both old format (data.balance) and new envelope (data.meta.balance)
       var meta = data.meta || {};
       var balance = data.balance || meta.balance || 0;
       var cost = data.cost || meta.cost || 1;
-      var topUpUrl = data.topUpUrl || meta.topUpUrl || '/pricing';
-      var upgradeUrl = data.upgradeUrl || meta.upgradeUrl || '/pricing';
+      var topUpUrl = data.topUpUrl || meta.topUpUrl || '/my/billing';
+      var upgradeUrl = data.upgradeUrl || meta.upgradeUrl || '/my/billing';
+      var feature = featureLabel || AI_COPY.FEATURE_CHAT;
 
       if (response.status === 402) {
         // Insufficient credits — show top-up prompt
@@ -29,13 +47,18 @@ export function getAICode() {
           isBillingError: true,
           html: '<div class="ai-billing-nudge">' +
             '<div class="ai-billing-icon">&#x1F4B3;</div>' +
-            '<strong>Insufficient AI credits</strong><br>' +
+            '<strong>' + escH(AI_COPY.BILLING_INSUFFICIENT_TITLE) + '</strong><br>' +
             '<span style="color:var(--muted);font-size:.85em;">' +
-            'Balance: ' + balance + ' credits &bull; This action costs ' + cost + ' credit' + (cost > 1 ? 's' : '') +
+            escH(formatCopy(AI_COPY.BILLING_INSUFFICIENT_BODY, {
+              feature: feature,
+              balance: balance,
+              cost: cost,
+              creditSuffix: formatSuffix(cost)
+            })) +
             '</span><br>' +
-            '<a href="' + escH(topUpUrl) + '" class="ai-billing-btn" style="margin-top:.5rem;display:inline-block;background:linear-gradient(135deg,#3b82f6,#8b5cf6);color:#fff;padding:.4rem 1rem;border-radius:6px;text-decoration:none;font-size:.85em;font-weight:600;">Top Up Credits</a>' +
+            '<a href="' + escH(topUpUrl) + '" class="ai-billing-btn" style="margin-top:.5rem;display:inline-block;background:linear-gradient(135deg,#3b82f6,#8b5cf6);color:#fff;padding:.4rem 1rem;border-radius:6px;text-decoration:none;font-size:.85em;font-weight:600;">' + escH(AI_COPY.BILLING_TOP_UP_CTA) + '</a>' +
             '</div>',
-          toast: 'Insufficient AI credits — top up to continue'
+          toast: AI_COPY.BILLING_INSUFFICIENT_TOAST
         };
       } else if (response.status === 403) {
         // No active subscription — show upgrade prompt
@@ -43,16 +66,22 @@ export function getAICode() {
           isBillingError: true,
           html: '<div class="ai-billing-nudge">' +
             '<div class="ai-billing-icon">&#x1F512;</div>' +
-            '<strong>Active plan required</strong><br>' +
+            '<strong>' + escH(AI_COPY.BILLING_PLAN_REQUIRED_TITLE) + '</strong><br>' +
             '<span style="color:var(--muted);font-size:.85em;">' +
-            'AI features require an active subscription.' +
+            escH(AI_COPY.BILLING_PLAN_REQUIRED_BODY) +
             '</span><br>' +
-            '<a href="' + escH(upgradeUrl) + '" class="ai-billing-btn" style="margin-top:.5rem;display:inline-block;background:linear-gradient(135deg,#3b82f6,#8b5cf6);color:#fff;padding:.4rem 1rem;border-radius:6px;text-decoration:none;font-size:.85em;font-weight:600;">Upgrade Plan</a>' +
+            '<a href="' + escH(upgradeUrl) + '" class="ai-billing-btn" style="margin-top:.5rem;display:inline-block;background:linear-gradient(135deg,#3b82f6,#8b5cf6);color:#fff;padding:.4rem 1rem;border-radius:6px;text-decoration:none;font-size:.85em;font-weight:600;">' + escH(AI_COPY.BILLING_UPGRADE_CTA) + '</a>' +
             '</div>',
-          toast: 'Active plan required for AI features'
+          toast: AI_COPY.BILLING_PLAN_REQUIRED_TOAST
         };
       }
       return { isBillingError: false };
+    }).catch(function() {
+      return {
+        isBillingError: true,
+        html: '',
+        toast: response.status === 403 ? AI_COPY.BILLING_PLAN_REQUIRED_TOAST : AI_COPY.BILLING_INSUFFICIENT_TOAST
+      };
     });
   }
 
@@ -63,20 +92,40 @@ export function getAICode() {
     if (balance !== null) {
       var balanceNum = parseInt(balance, 10);
       var indicator = document.getElementById('ai-credit-balance');
-      if (indicator) {
-        indicator.textContent = balanceNum + ' credits';
+      if (indicator && !Number.isNaN(balanceNum)) {
+        indicator.textContent = formatCopy(AI_COPY.CREDIT_BALANCE_LABEL, { balance: balanceNum });
         indicator.style.color = balanceNum <= 5 ? 'var(--warn)' : 'var(--muted)';
       }
     }
     if (warning) {
+      var handledByUpgradeNudge = false;
+      if (window.__upgradeNudge && typeof window.__upgradeNudge.checkBillingWarnings === 'function') {
+        window.__upgradeNudge.checkBillingWarnings(response);
+        handledByUpgradeNudge = true;
+      }
       var warnings = warning.split(',');
       for (var i = 0; i < warnings.length; i++) {
-        if (warnings[i] === 'zero_credits') {
-          showToast('AI credits exhausted — top up to continue');
-        } else if (warnings[i].startsWith('low_credits:')) {
-          showToast('Low credits: ' + warnings[i].split(':')[1] + ' remaining');
-        } else if (warnings[i].startsWith('expiring_soon:')) {
-          showToast('Plan expires in ' + warnings[i].split(':')[1] + ' days');
+        var currentWarning = warnings[i].trim();
+        if (currentWarning === 'zero_credits') {
+          if (!handledByUpgradeNudge) {
+            showToast(AI_COPY.CREDIT_WARNING_ZERO);
+          }
+        } else if (currentWarning.indexOf('low_credits:') === 0) {
+          var remainingCredits = parseInt(currentWarning.split(':')[1], 10);
+          if (!handledByUpgradeNudge && !Number.isNaN(remainingCredits)) {
+            showToast(formatCopy(AI_COPY.CREDIT_WARNING_LOW, {
+              remaining: remainingCredits,
+              creditSuffix: formatSuffix(remainingCredits)
+            }));
+          }
+        } else if (currentWarning.indexOf('expiring_soon:') === 0) {
+          var remainingDays = parseInt(currentWarning.split(':')[1], 10);
+          if (!Number.isNaN(remainingDays)) {
+            showToast(formatCopy(AI_COPY.CREDIT_WARNING_EXPIRING, {
+              days: remainingDays,
+              daySuffix: formatSuffix(remainingDays)
+            }));
+          }
         }
       }
     }
@@ -137,7 +186,7 @@ export function getAICode() {
         var topIssue = ranked[0];
         messages.push('Your biggest opportunity right now is fixing "' + (topIssue.title || 'content issue') + '". It could bring you ' + (topIssue.potentialClicks || 10) + ' more visitors per day. Want to tackle this together?');
       } else {
-        messages.push('I\\'ve analyzed your search performance. Your CTR of ' + (ctr * 100).toFixed(1) + '% could be much higher. Want me to show you how to improve your titles and descriptions?');
+        messages.push(formatCopy(AI_COPY.PROACTIVE_FALLBACK_NO_DATA, { ctrPct: (ctr * 100).toFixed(1) }));
       }
     }
 
@@ -192,6 +241,10 @@ export function getAICode() {
 
   window.sendAIChat = function() {
     var input = document.getElementById('ai-chat-input');
+    if (!input || input.disabled) {
+      showToast(AI_COPY.ACCESS_REQUIRED_TOAST);
+      return;
+    }
     var msg = (input.value || '').trim();
     if (!msg) return;
     input.value = '';
@@ -250,11 +303,11 @@ export function getAICode() {
     }).then(function(r) {
       // Check for billing errors (402/403) before parsing success response
       if (r.status === 402 || r.status === 403) {
-        return handleBillingError(r).then(function(billing) {
+        return handleBillingError(r, AI_COPY.FEATURE_CHAT).then(function(billing) {
           messages.removeChild(loadDiv);
           var nudgeDiv = document.createElement('div');
           nudgeDiv.className = 'ai-chat-msg ai-msg-system ai-msg-billing';
-          nudgeDiv.innerHTML = '<span class="ai-msg-icon">⬡</span><div class="ai-msg-body">' + billing.html + '</div>';
+          nudgeDiv.innerHTML = '<span class="ai-msg-icon">⬡</span><div class="ai-msg-body">' + (billing.html || escH(billing.toast)) + '</div>';
           messages.appendChild(nudgeDiv);
           messages.scrollTop = messages.scrollHeight;
           return null; // Signal to skip normal handling
@@ -287,7 +340,12 @@ export function getAICode() {
   };
 
   window.askAISuggestion = function(text) {
-    document.getElementById('ai-chat-input').value = text;
+    var input = document.getElementById('ai-chat-input');
+    if (!input || input.disabled) {
+      showToast(AI_COPY.ACCESS_REQUIRED_TOAST);
+      return;
+    }
+    input.value = text;
     sendAIChat();
   };
 
@@ -295,6 +353,10 @@ export function getAICode() {
     // Switch to AI view and pre-fill the chat with a content brief request
     if (typeof switchView === 'function') switchView('ai');
     var input = document.getElementById('ai-chat-input');
+    if (input && input.disabled) {
+      showToast(AI_COPY.ACCESS_REQUIRED_TOAST);
+      return;
+    }
     if (input) {
       input.value = 'Create a content brief for the keyword: ' + keyword;
       input.focus();
@@ -328,7 +390,7 @@ export function getAICode() {
       headers: { 'Content-Type': 'application/json' }
     }).then(function(r) { 
       if (r.status === 402 || r.status === 403) {
-        return handleBillingError(r).then(function(billing) {
+        return handleBillingError(r, AI_COPY.FEATURE_REWRITES).then(function(billing) {
           showToast(billing.toast);
           if (btn) { btn.disabled = false; btn.textContent = 'Generate fresh suggestions'; }
           rewriteGenerationInProgress = false;
@@ -340,7 +402,7 @@ export function getAICode() {
         throw new Error('Rate limited by AI Engine. Please wait a minute and try again.');
       }
       if (!r.ok) {
-        throw new Error('HTTP ' + r.status + ': ' + r.statusText);
+        throw new Error(AI_COPY.REWRITE_REQUEST_FAILED);
       }
       return r.json(); 
     }).then(function(data) {
@@ -356,7 +418,7 @@ export function getAICode() {
       rewriteGenerationInProgress = false;
     }).catch(function(err) {
       lastRewriteGenerationTime = Date.now();
-      showToast('Error: ' + err.message);
+      showToast(err.message || 'Unable to generate content rewrites right now.');
       if (btn) { btn.disabled = false; btn.textContent = 'Generate fresh suggestions'; }
       rewriteGenerationInProgress = false;
     });
@@ -465,7 +527,7 @@ export function getAICode() {
       headers: { 'Content-Type': 'application/json' }
     }).then(function(r) { 
       if (r.status === 402 || r.status === 403) {
-        return handleBillingError(r).then(function(billing) {
+        return handleBillingError(r, AI_COPY.FEATURE_FORECASTS).then(function(billing) {
           showToast(billing.toast);
           if (btn) { btn.disabled = false; btn.textContent = '🔮 Generate Forecasts'; }
           forecastGenerationInProgress = false;
@@ -477,7 +539,7 @@ export function getAICode() {
         throw new Error('Rate limited by AI Engine. Please wait a minute and try again.');
       }
       if (!r.ok) {
-        throw new Error('HTTP ' + r.status + ': ' + r.statusText);
+        throw new Error(AI_COPY.FORECAST_REQUEST_FAILED);
       }
       return r.json(); 
     }).then(function(data) {
@@ -501,7 +563,7 @@ export function getAICode() {
       forecastGenerationInProgress = false;
     }).catch(function(err) {
       lastForecastGenerationTime = Date.now();
-      showToast('Error: ' + err.message);
+      showToast(err.message || 'Unable to generate forecasts right now.');
       if (btn) { btn.disabled = false; btn.textContent = '🔮 Generate Forecasts'; }
       forecastGenerationInProgress = false;
     });
@@ -509,7 +571,17 @@ export function getAICode() {
 
   window.loadForecasts = function() {
     showToast('Loading forecasts…');
-    fetch('/api/ai/forecasts').then(function(r) { return r.json(); }).then(function(data) {
+    fetch('/api/ai/forecasts').then(function(r) {
+      if (r.status === 402 || r.status === 403) {
+        return handleBillingError(r, AI_COPY.FEATURE_FORECASTS).then(function(billing) {
+          showToast(billing.toast);
+          return null;
+        });
+      }
+      updateCreditDisplay(r);
+      return r.json();
+    }).then(function(data) {
+      if (!data) return;
       if (data.success) {
         var forecasts = data.forecasts || {};
         if (typeof forecasts !== 'object' || Array.isArray(forecasts)) forecasts = { predictions: Array.isArray(forecasts) ? forecasts : [] };
@@ -600,7 +672,17 @@ export function getAICode() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ rewriteId: rewriteId })
-    }).then(function(r) { return r.json(); }).then(function(data) {
+    }).then(function(r) {
+      if (r.status === 402 || r.status === 403) {
+        return handleBillingError(r, AI_COPY.FEATURE_REWRITE_FEEDBACK).then(function(billing) {
+          showToast(billing.toast);
+          return null;
+        });
+      }
+      updateCreditDisplay(r);
+      return r.json();
+    }).then(function(data) {
+      if (!data) return;
       if (data.success) {
         var card = document.getElementById('rw-' + rewriteId);
         if (card) { card.classList.add('accepted'); }
@@ -608,8 +690,8 @@ export function getAICode() {
       } else {
         showToast(data.error || 'Failed to accept rewrite');
       }
-    }).catch(function(err) {
-      showToast('Error: ' + err.message);
+    }).catch(function() {
+      showToast(AI_COPY.REWRITE_SAVE_FAILED);
     });
   };
 
@@ -621,7 +703,17 @@ export function getAICode() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ rewriteId: rewriteId, feedback: feedback || '' })
-    }).then(function(r) { return r.json(); }).then(function(data) {
+    }).then(function(r) {
+      if (r.status === 402 || r.status === 403) {
+        return handleBillingError(r, AI_COPY.FEATURE_REWRITE_FEEDBACK).then(function(billing) {
+          showToast(billing.toast);
+          return null;
+        });
+      }
+      updateCreditDisplay(r);
+      return r.json();
+    }).then(function(data) {
+      if (!data) return;
       if (data.success) {
         if (card) {
           card.style.opacity = '0.5';
@@ -631,8 +723,8 @@ export function getAICode() {
       } else {
         showToast(data.error || 'Failed to reject rewrite');
       }
-    }).catch(function(err) {
-      showToast('Error: ' + err.message);
+    }).catch(function() {
+      showToast(AI_COPY.REWRITE_FEEDBACK_FAILED);
     });
   };
 
@@ -709,7 +801,7 @@ export function getAICode() {
       body: JSON.stringify(payload)
     }).then(function(r) {
       if (r.status === 402 || r.status === 403) {
-        return handleBillingError(r).then(function(billing) {
+        return handleBillingError(r, AI_COPY.FEATURE_SCHEMA).then(function(billing) {
           showToast(billing.toast);
           if (btn) { btn.disabled = false; btn.textContent = 'Generate Schema Markup'; }
           if (hint) { hint.textContent = ''; }
@@ -719,7 +811,7 @@ export function getAICode() {
       }
       updateCreditDisplay(r);
       if (r.status === 429) throw new Error('Rate limited. Please wait a minute.');
-      if (!r.ok) throw new Error('HTTP ' + r.status);
+      if (!r.ok) throw new Error(AI_COPY.SCHEMA_REQUEST_FAILED);
       return r.json();
     }).then(function(data) {
       if (!data) return; // Billing error already handled
@@ -733,7 +825,7 @@ export function getAICode() {
       if (hint) { hint.textContent = ''; }
       schemaGenerationInProgress = false;
     }).catch(function(err) {
-      showToast('Error: ' + err.message);
+      showToast(err.message || 'Unable to generate schema right now.');
       if (btn) { btn.disabled = false; btn.textContent = 'Generate Schema Markup'; }
       if (hint) { hint.textContent = ''; }
       schemaGenerationInProgress = false;

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { COCKPIT_AI_COPY } from '../../src/config/cockpit-ai-copy.mjs'
 
 /**
  * Cockpit AI Module Tests
@@ -81,7 +82,7 @@ beforeEach(() => {
   global.window = {
     __cockpitData: global.D,
     switchView: vi.fn(),
-    escH: (str) => str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')
+    escH: (str) => str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
   }
 })
 
@@ -125,123 +126,125 @@ function generateProactiveOpeningMessage() {
     const topIssue = ranked[0]
     return `Your biggest opportunity right now is fixing "${topIssue.query || 'content issue'}". It could bring you ${topIssue.potentialClicks || 10} more visitors per day. Want to tackle this together?`
   } else {
-    return `I've analyzed your search performance. Your CTR of ${(ctr * 100).toFixed(1)}% could be much higher. Want me to show you how to improve your titles and descriptions?`
+    return COCKPIT_AI_COPY.PROACTIVE_FALLBACK_NO_DATA.replace('{ctrPct}', (ctr * 100).toFixed(1))
   }
 }
 
-  it('should generate low CTR message when impressions > 1000 and CTR < 2%', () => {
-    global.D.kpis.potential = 10 // Don't trigger high potential
-    global.D.siteStats.cfCacheHitRate = 0.95 // Don't trigger cache
-    global.D.siteStats.trafficTrend = 'stable' // Don't trigger decline
-    global.D.kpis.impressions = 15420
-    global.D.kpis.ctr = 0.015 // 1.5%
-    global.D.kpis.clicks = 231
+it('should generate low CTR message when impressions > 1000 and CTR < 2%', () => {
+  global.D.kpis.potential = 10 // Don't trigger high potential
+  global.D.siteStats.cfCacheHitRate = 0.95 // Don't trigger cache
+  global.D.siteStats.trafficTrend = 'stable' // Don't trigger decline
+  global.D.kpis.impressions = 15420
+  global.D.kpis.ctr = 0.015 // 1.5%
+  global.D.kpis.clicks = 231
 
-    const result = generateProactiveOpeningMessage()
-    expect(result).toContain('15,420 people saw your results')
-    expect(result).toContain('231 clicked through')
-    expect(result).toContain('titles')
+  const result = generateProactiveOpeningMessage()
+  expect(result).toContain('15,420 people saw your results')
+  expect(result).toContain('231 clicked through')
+  expect(result).toContain('titles')
+})
+
+it('should generate traffic decline message when trend is declining', () => {
+  global.D.kpis.potential = 10 // Don't trigger high potential
+  global.D.siteStats.cfCacheHitRate = 0.95 // Don't trigger cache
+  global.D.siteStats.trafficTrend = 'declining'
+  global.D.kpis.clicksDelta = -25
+
+  const result = generateProactiveOpeningMessage()
+  expect(result).toContain('Traffic dropped')
+  expect(result).toContain('traced it to a likely cause')
+})
+
+it('should generate page 1 zero clicks message when applicable', () => {
+  global.D.kpis.potential = 10 // Don't trigger high potential
+  global.D.siteStats.cfCacheHitRate = 0.95 // Don't trigger cache
+  global.D.siteStats.trafficTrend = 'stable' // Don't trigger decline
+  global.D.kpis.impressions = 500 // Don't trigger low CTR
+  global.D.ranked = [
+    { position: 1, clicks: 0 },
+    { position: 2, clicks: 0 },
+    { position: 3, clicks: 0 },
+    { position: 4, clicks: 0 },
+    { position: 5, clicks: 0 },
+    { position: 6, clicks: 0 },
+    { position: 7, clicks: 0 }
+  ]
+
+  const result = generateProactiveOpeningMessage()
+  expect(result).toContain('keywords ranking on page 1')
+  expect(result).toContain('generating zero clicks')
+  expect(result).toContain('good news')
+})
+
+it('should generate high potential message when potential > 50', () => {
+  global.D.kpis.potential = 75
+
+  const result = generateProactiveOpeningMessage()
+  expect(result).toContain('75 more visitors')
+  expect(result).toContain('low-hanging fruit')
+})
+
+it('should generate cache performance message when hit rate is low', () => {
+  global.D.kpis.potential = 10 // Don't trigger high potential
+  global.D.siteStats.trafficTrend = 'stable' // Don't trigger decline
+  global.D.siteStats.cfCacheHitRate = 0.65
+
+  const result = generateProactiveOpeningMessage()
+  expect(result).toContain('page speed score')
+  expect(result).toContain('65%')
+  expect(result).toContain('costing you visitors')
+})
+
+it('should generate data-driven fallback message', () => {
+  // Clear all conditions
+  global.D.kpis.impressions = 500
+  global.D.kpis.ctr = 0.05
+  global.D.siteStats.trafficTrend = 'stable'
+  global.D.ranked = [] // No ranked data, so fallback to CTR message
+  global.D.kpis.potential = 10
+  global.D.siteStats.cfCacheHitRate = 0.95
+
+  const result = generateProactiveOpeningMessage()
+  expect(result).toContain('Based on your current snapshot')
+  expect(result).toContain('CTR is 5.0%')
+  expect(result).toContain('title and description improvements')
+  expect(result).not.toContain("I've analyzed your search performance")
+})
+
+it('should prioritize messages correctly when multiple conditions apply', () => {
+  // Set up multiple applicable conditions (low CTR and traffic decline both apply)
+  global.D.kpis.potential = 10
+  global.D.kpis.impressions = 20000
+  global.D.kpis.ctr = 0.01
+  global.D.kpis.clicks = 200
+  global.D.siteStats.trafficTrend = 'declining'
+  global.D.kpis.clicksDelta = -30
+  global.D.siteStats.cfCacheHitRate = 0.95 // Don't trigger cache
+
+  const result = generateProactiveOpeningMessage()
+  // Should get the highest priority applicable message (low CTR has priority 30, traffic decline 20)
+  expect(result).toContain('20,000 people saw your results') // Low CTR message
+})
+
+it('should handle missing data gracefully', () => {
+  global.D = {}
+
+  const result = generateProactiveOpeningMessage()
+  expect(typeof result).toBe('string')
+  expect(result.length).toBeGreaterThan(0)
+})
+
+it('should always return actionable messages ending with questions or calls-to-action', () => {
+  const messages = []
+  for (let i = 0; i < 20; i++) {
+    messages.push(generateProactiveOpeningMessage())
+  }
+
+  messages.forEach(message => {
+    expect(message).toMatch(/[?!.]$/)
+    expect(message).toMatch(/(want|show|fix|start|help|tackle|together)/i)
   })
-
-  it('should generate traffic decline message when trend is declining', () => {
-    global.D.kpis.potential = 10 // Don't trigger high potential
-    global.D.siteStats.cfCacheHitRate = 0.95 // Don't trigger cache
-    global.D.siteStats.trafficTrend = 'declining'
-    global.D.kpis.clicksDelta = -25
-
-    const result = generateProactiveOpeningMessage()
-    expect(result).toContain('Traffic dropped')
-    expect(result).toContain('traced it to a likely cause')
-  })
-
-  it('should generate page 1 zero clicks message when applicable', () => {
-    global.D.kpis.potential = 10 // Don't trigger high potential
-    global.D.siteStats.cfCacheHitRate = 0.95 // Don't trigger cache
-    global.D.siteStats.trafficTrend = 'stable' // Don't trigger decline
-    global.D.kpis.impressions = 500 // Don't trigger low CTR
-    global.D.ranked = [
-      { position: 1, clicks: 0 },
-      { position: 2, clicks: 0 },
-      { position: 3, clicks: 0 },
-      { position: 4, clicks: 0 },
-      { position: 5, clicks: 0 },
-      { position: 6, clicks: 0 },
-      { position: 7, clicks: 0 }
-    ]
-
-    const result = generateProactiveOpeningMessage()
-    expect(result).toContain('keywords ranking on page 1')
-    expect(result).toContain('generating zero clicks')
-    expect(result).toContain('good news')
-  })
-
-  it('should generate high potential message when potential > 50', () => {
-    global.D.kpis.potential = 75
-
-    const result = generateProactiveOpeningMessage()
-    expect(result).toContain('75 more visitors')
-    expect(result).toContain('low-hanging fruit')
-  })
-
-  it('should generate cache performance message when hit rate is low', () => {
-    global.D.kpis.potential = 10 // Don't trigger high potential
-    global.D.siteStats.trafficTrend = 'stable' // Don't trigger decline
-    global.D.siteStats.cfCacheHitRate = 0.65
-
-    const result = generateProactiveOpeningMessage()
-    expect(result).toContain('page speed score')
-    expect(result).toContain('65%')
-    expect(result).toContain('costing you visitors')
-  })
-
-  it('should generate data-driven fallback message', () => {
-    // Clear all conditions
-    global.D.kpis.impressions = 500
-    global.D.kpis.ctr = 0.05
-    global.D.siteStats.trafficTrend = 'stable'
-    global.D.ranked = [] // No ranked data, so fallback to CTR message
-    global.D.kpis.potential = 10
-    global.D.siteStats.cfCacheHitRate = 0.95
-
-    const result = generateProactiveOpeningMessage()
-    expect(result).toContain('CTR of 5.0%')
-    expect(result).toContain('higher')
-  })
-
-  it('should prioritize messages correctly when multiple conditions apply', () => {
-    // Set up multiple applicable conditions (low CTR and traffic decline both apply)
-    global.D.kpis.potential = 10
-    global.D.kpis.impressions = 20000
-    global.D.kpis.ctr = 0.01
-    global.D.kpis.clicks = 200
-    global.D.siteStats.trafficTrend = 'declining'
-    global.D.kpis.clicksDelta = -30
-    global.D.siteStats.cfCacheHitRate = 0.95 // Don't trigger cache
-
-    const result = generateProactiveOpeningMessage()
-    // Should get the highest priority applicable message (low CTR has priority 30, traffic decline 20)
-    expect(result).toContain('20,000 people saw your results') // Low CTR message
-  })
-
-  it('should handle missing data gracefully', () => {
-    global.D = {}
-
-    const result = generateProactiveOpeningMessage()
-    expect(typeof result).toBe('string')
-    expect(result.length).toBeGreaterThan(0)
-  })
-
-  it('should always return actionable messages ending with questions or calls-to-action', () => {
-    const messages = []
-    for (let i = 0; i < 20; i++) {
-      messages.push(generateProactiveOpeningMessage())
-    }
-
-    messages.forEach(message => {
-      expect(message).toMatch(/[?!.]$/)
-      expect(message).toMatch(/(want|show|fix|start|help|tackle|together)/i)
-    })
-  })
+})
 
 describe('AI Chat Initialization', () => {
   it('should initialize chat with proactive message', () => {

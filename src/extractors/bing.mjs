@@ -34,16 +34,19 @@ export async function extractBingWebmaster(env) {
     console.log('[Bing] Starting multi-dimensional extraction...');
 
     // Step 2: Fetch all data in parallel
-    const [queryStats, rankTraffic, pageStats, crawlStats, trafficSummary] = await Promise.allSettled([
-      fetchQueryStats(apiKey, siteUrl),
-      fetchRankAndTrafficStats(apiKey, siteUrl),
-      fetchPageStats(apiKey, siteUrl),
-      fetchCrawlStats(apiKey, siteUrl),
-      fetchTrafficSummary(apiKey, siteUrl)
-    ]);
+    const [queryStats, rankTraffic, pageStats, crawlStats, trafficSummary] =
+      await Promise.allSettled([
+        fetchQueryStats(apiKey, siteUrl),
+        fetchRankAndTrafficStats(apiKey, siteUrl),
+        fetchPageStats(apiKey, siteUrl),
+        fetchCrawlStats(apiKey, siteUrl),
+        fetchTrafficSummary(apiKey, siteUrl),
+      ]);
 
     const unwrap = (r, name, fallback) => {
-      if (r.status === 'fulfilled') {return r.value;}
+      if (r.status === 'fulfilled') {
+        return r.value;
+      }
       console.error(`[Bing] ${name} fetch failed:`, r.reason?.message);
       return fallback;
     };
@@ -52,13 +55,17 @@ export async function extractBingWebmaster(env) {
     const traffic = unwrap(rankTraffic, 'rankTraffic', []);
     const pages = unwrap(pageStats, 'pageStats', []);
     const crawl = unwrap(crawlStats, 'crawlStats', []);
-    const trafficBreakdown = unwrap(trafficSummary, 'trafficSummary', { organic: 0, referral: 0, direct: 0 });
+    const trafficBreakdown = unwrap(trafficSummary, 'trafficSummary', {
+      organic: 0,
+      referral: 0,
+      direct: 0,
+    });
 
     // Build date series from rank/traffic stats (they come as daily entries)
-    const dateSeries = traffic.map(row => ({
+    const dateSeries = traffic.map((row) => ({
       date: row.date,
       clicks: row.clicks || 0,
-      impressions: row.impressions || 0
+      impressions: row.impressions || 0,
     }));
 
     const result = {
@@ -69,7 +76,7 @@ export async function extractBingWebmaster(env) {
       traffic: trafficBreakdown,
       dateSeries,
       pageStats: crawl,
-      errors: []
+      errors: [],
     };
 
     // Log any partial failures
@@ -80,9 +87,10 @@ export async function extractBingWebmaster(env) {
       }
     });
 
-    console.log(`[Bing] ✓ Extraction complete — ${result.queries.length} queries, ${result.pages.length} pages, ${result.dateSeries.length} days`);
+    console.log(
+      `[Bing] ✓ Extraction complete — ${result.queries.length} queries, ${result.pages.length} pages, ${result.dateSeries.length} days`
+    );
     return result;
-
   } catch (error) {
     console.error('[Bing] Extraction error:', error);
     throw error;
@@ -116,7 +124,9 @@ async function resolveVerifiedSiteUrl(apiKey, env) {
 
   // Find verified site matching our domain
   for (const site of sites) {
-    if (!site.IsVerified) {continue;}
+    if (!site.IsVerified) {
+      continue;
+    }
     const siteDomain = (site.Url || '')
       .replace(/^https?:\/\//, '')
       .replace(/^www\./, '')
@@ -129,7 +139,7 @@ async function resolveVerifiedSiteUrl(apiKey, env) {
   }
 
   // Fallback: return first verified site
-  const verified = sites.find(s => s.IsVerified);
+  const verified = sites.find((s) => s.IsVerified);
   return verified?.Url || null;
 }
 
@@ -143,8 +153,8 @@ async function bingGet(apiKey, url) {
   const response = await fetch(fullUrl, {
     method: 'GET',
     headers: {
-      'Content-Type': 'application/json; charset=utf-8'
-    }
+      'Content-Type': 'application/json; charset=utf-8',
+    },
   });
 
   if (!response.ok) {
@@ -152,8 +162,12 @@ async function bingGet(apiKey, url) {
     let errorMsg = `Bing API error: ${response.status}`;
     try {
       const err = JSON.parse(body);
-      if (err.Message) {errorMsg += ` — ${err.Message}`;}
-    } catch { /* not JSON */ }
+      if (err.Message) {
+        errorMsg += ` — ${err.Message}`;
+      }
+    } catch {
+      /* not JSON */
+    }
     throw new Error(errorMsg);
   }
 
@@ -167,19 +181,22 @@ async function bingGet(apiKey, url) {
  * Response: { d: [{ Query, Clicks, Impressions, AvgClickPosition, AvgImpressionPosition, Date }] }
  */
 async function fetchQueryStats(apiKey, siteUrl) {
-  const data = await bingGet(apiKey,
+  const data = await bingGet(
+    apiKey,
     `${BING_API_BASE}/GetQueryStats?siteUrl=${encodeURIComponent(siteUrl)}`
   );
 
   const rows = data?.d || data || [];
-  return rows.map(row => ({
-    query: row.Query || '',
-    clicks: row.Clicks || 0,
-    impressions: row.Impressions || 0,
-    ctr: row.Impressions > 0 ? (row.Clicks || 0) / row.Impressions : 0,
-    position: row.AvgImpressionPosition || row.AvgClickPosition || 0,
-    date: parseBingDate(row.Date)
-  })).slice(0, 1000);
+  return rows
+    .map((row) => ({
+      query: row.Query || '',
+      clicks: row.Clicks || 0,
+      impressions: row.Impressions || 0,
+      ctr: row.Impressions > 0 ? (row.Clicks || 0) / row.Impressions : 0,
+      position: row.AvgImpressionPosition || row.AvgClickPosition || 0,
+      date: parseBingDate(row.Date),
+    }))
+    .slice(0, 1000);
 }
 
 /**
@@ -187,16 +204,19 @@ async function fetchQueryStats(apiKey, siteUrl) {
  * Response: { d: [{ Date, Clicks, Impressions }] }
  */
 async function fetchRankAndTrafficStats(apiKey, siteUrl) {
-  const data = await bingGet(apiKey,
+  const data = await bingGet(
+    apiKey,
     `${BING_API_BASE}/GetRankAndTrafficStats?siteUrl=${encodeURIComponent(siteUrl)}`
   );
 
   const rows = data?.d || data || [];
-  return rows.map(row => ({
-    date: parseBingDate(row.Date),
-    clicks: row.Clicks || 0,
-    impressions: row.Impressions || 0
-  })).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  return rows
+    .map((row) => ({
+      date: parseBingDate(row.Date),
+      clicks: row.Clicks || 0,
+      impressions: row.Impressions || 0,
+    }))
+    .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
 }
 
 /**
@@ -204,18 +224,21 @@ async function fetchRankAndTrafficStats(apiKey, siteUrl) {
  * Response: { d: [{ Url, Clicks, Impressions, ... }] }
  */
 async function fetchPageStats(apiKey, siteUrl) {
-  const data = await bingGet(apiKey,
+  const data = await bingGet(
+    apiKey,
     `${BING_API_BASE}/GetPageStats?siteUrl=${encodeURIComponent(siteUrl)}`
   );
 
   const rows = data?.d || data || [];
-  return rows.map(row => ({
-    page: row.Url || row.Page || '',
-    clicks: row.Clicks || 0,
-    impressions: row.Impressions || 0,
-    ctr: row.Impressions > 0 ? (row.Clicks || 0) / row.Impressions : 0,
-    position: row.AvgImpressionPosition || row.AvgClickPosition || 0
-  })).slice(0, 500);
+  return rows
+    .map((row) => ({
+      page: row.Url || row.Page || '',
+      clicks: row.Clicks || 0,
+      impressions: row.Impressions || 0,
+      ctr: row.Impressions > 0 ? (row.Clicks || 0) / row.Impressions : 0,
+      position: row.AvgImpressionPosition || row.AvgClickPosition || 0,
+    }))
+    .slice(0, 500);
 }
 
 /**
@@ -223,18 +246,21 @@ async function fetchPageStats(apiKey, siteUrl) {
  * Response: { d: [{ Date, CrawledPages, ... }] }
  */
 async function fetchCrawlStats(apiKey, siteUrl) {
-  const data = await bingGet(apiKey,
+  const data = await bingGet(
+    apiKey,
     `${BING_API_BASE}/GetCrawlStats?siteUrl=${encodeURIComponent(siteUrl)}`
   );
 
   const rows = data?.d || data || [];
-  return rows.map(row => ({
-    date: parseBingDate(row.Date),
-    crawledPages: row.CrawledPages || row.AllCrawledPages || 0,
-    inIndex: row.InIndex ?? null,
-    httpStatus: row.HttpStatus || 0,
-    crawlErrors: row.CrawlErrors || 0
-  })).slice(0, 500);
+  return rows
+    .map((row) => ({
+      date: parseBingDate(row.Date),
+      crawledPages: row.CrawledPages || row.AllCrawledPages || 0,
+      inIndex: row.InIndex ?? null,
+      httpStatus: row.HttpStatus || 0,
+      crawlErrors: row.CrawlErrors || 0,
+    }))
+    .slice(0, 500);
 }
 
 /**
@@ -242,7 +268,8 @@ async function fetchCrawlStats(apiKey, siteUrl) {
  * Response: { d: { OrganicClicks, ReferralClicks, DirectClicks, ... } }
  */
 async function fetchTrafficSummary(apiKey, siteUrl) {
-  const data = await bingGet(apiKey,
+  const data = await bingGet(
+    apiKey,
     `${BING_API_BASE}/GetTrafficSummary?siteUrl=${encodeURIComponent(siteUrl)}`
   );
 
@@ -250,7 +277,7 @@ async function fetchTrafficSummary(apiKey, siteUrl) {
   return {
     organic: summary.OrganicClicks || summary.Organic || 0,
     referral: summary.ReferralClicks || summary.Referral || 0,
-    direct: summary.DirectClicks || summary.Direct || 0
+    direct: summary.DirectClicks || summary.Direct || 0,
   };
 }
 
@@ -260,7 +287,9 @@ async function fetchTrafficSummary(apiKey, siteUrl) {
  * Parse Bing's date format: "/Date(1316156400000-0700)/" → "2011-09-16"
  */
 function parseBingDate(dateStr) {
-  if (!dateStr) {return null;}
+  if (!dateStr) {
+    return null;
+  }
   // Handle Bing's WCF date format: /Date(timestamp)/
   const match = dateStr.match?.(/\/Date\((\d+)([+-]\d{4})?\)\//);
   if (match) {
@@ -277,17 +306,20 @@ function parseBingDate(dateStr) {
  * Summarize daily traffic stats into totals
  */
 function summarizeTraffic(trafficRows) {
-  const totals = trafficRows.reduce((acc, row) => {
-    acc.clicks += row.clicks || 0;
-    acc.impressions += row.impressions || 0;
-    return acc;
-  }, { clicks: 0, impressions: 0 });
+  const totals = trafficRows.reduce(
+    (acc, row) => {
+      acc.clicks += row.clicks || 0;
+      acc.impressions += row.impressions || 0;
+      return acc;
+    },
+    { clicks: 0, impressions: 0 }
+  );
 
   return {
     organic: totals.clicks,
     referral: 0,
     direct: 0,
     totalClicks: totals.clicks,
-    totalImpressions: totals.impressions
+    totalImpressions: totals.impressions,
   };
 }

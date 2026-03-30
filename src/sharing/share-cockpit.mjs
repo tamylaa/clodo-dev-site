@@ -11,7 +11,15 @@
  */
 
 import { getShare, recordShareAccess, roleAllows } from './share-token-manager.mjs';
-import { SHARE_SCOPES, SHARE_ROLES, SHARE_STATUS, SHARE_TIER_LIMITS, SHARE_CONTEXT_SCHEMA, SHARE_CONTEXT_TYPE, resolveLifecyclePhase } from './share-constants.mjs';
+import {
+  SHARE_SCOPES,
+  SHARE_ROLES,
+  SHARE_STATUS,
+  SHARE_TIER_LIMITS,
+  SHARE_CONTEXT_SCHEMA,
+  SHARE_CONTEXT_TYPE,
+  resolveLifecyclePhase,
+} from './share-constants.mjs';
 import { buildContracts } from '../contracts/index.mjs';
 import { TTL } from '../config/ttl.mjs';
 import { resolveBrand, PLATFORM_DEFAULTS, brandCSSOverrides } from '../config/brand.mjs';
@@ -127,7 +135,7 @@ export async function handleShareCockpit(request, env, tenant, ctx, token) {
         _tkvGet('latest-intent-analysis', 'json'),
         _tkvGet('latest-predictions', 'json'),
       ]);
-      const pv = (r) => r.status === 'fulfilled' ? r.value : null;
+      const pv = (r) => (r.status === 'fulfilled' ? r.value : null);
       opportunities = pv(platformResults[0]);
       clusters = pv(platformResults[1]);
       contentAudit = pv(platformResults[2]);
@@ -155,7 +163,7 @@ export async function handleShareCockpit(request, env, tenant, ctx, token) {
       const monday = new Date(now);
       monday.setUTCDate(now.getUTCDate() - ((day + 6) % 7));
       const weekKey = 'wm-week-' + monday.toISOString().slice(0, 10);
-      weeklyMissionState = await _tHistGet('weekly-mission:' + weekKey, 'json') || null;
+      weeklyMissionState = (await _tHistGet('weekly-mission:' + weekKey, 'json')) || null;
     } catch {
       weeklyMissionState = null;
     }
@@ -170,7 +178,7 @@ export async function handleShareCockpit(request, env, tenant, ctx, token) {
     console.error('[ShareCockpit] Error loading data:', err);
     return renderShareError(
       'Data Unavailable',
-      'We couldn\'t load the shared data right now. Please try again later.',
+      "We couldn't load the shared data right now. Please try again later.",
       tenant
     );
   }
@@ -180,7 +188,7 @@ export async function handleShareCockpit(request, env, tenant, ctx, token) {
   // Match both exact scopes ("pulse") AND sub-scoped entries ("action:task-42"
   // should match hasScope("action")).  Without the prefix check, shares with
   // action:<id> scopes result in ALL data being nulled → empty view.
-  const hasScope = (s) => scopes.has(s) || [...scopes].some(sc => sc.startsWith(s + ':'));
+  const hasScope = (s) => scopes.has(s) || [...scopes].some((sc) => sc.startsWith(s + ':'));
 
   // ── 4b. Resolve white-label brand ───────────────────────────────────
   // Resolve owner's LIVE tier (not the stale tier snapshot from share creation).
@@ -196,14 +204,19 @@ export async function handleShareCockpit(request, env, tenant, ctx, token) {
   const isBranded = tierLimits.brandedShares && share.brand;
   const effectiveBrand = isBranded
     ? { ...PLATFORM_DEFAULTS, ...share.brand }
-    : (tenant?.getBrand?.() || PLATFORM_DEFAULTS);
+    : tenant?.getBrand?.() || PLATFORM_DEFAULTS;
   const brandCSS = isBranded ? brandCSSOverrides(effectiveBrand) : '';
 
   // Build analyticsData with only scoped sections populated
   const analyticsData = {
-    consolidatedData: hasScope(SHARE_SCOPES.PULSE) || hasScope(SHARE_SCOPES.EXPLORE) || hasScope(SHARE_SCOPES.REPORT)
-      ? consolidatedData : null,
-    opportunities: hasScope(SHARE_SCOPES.ACTION) || hasScope(SHARE_SCOPES.EXPLORE) ? opportunities : null,
+    consolidatedData:
+      hasScope(SHARE_SCOPES.PULSE) ||
+      hasScope(SHARE_SCOPES.EXPLORE) ||
+      hasScope(SHARE_SCOPES.REPORT)
+        ? consolidatedData
+        : null,
+    opportunities:
+      hasScope(SHARE_SCOPES.ACTION) || hasScope(SHARE_SCOPES.EXPLORE) ? opportunities : null,
     trends: hasScope(SHARE_SCOPES.PULSE) || hasScope(SHARE_SCOPES.EXPLORE) ? trends : null,
     clusters: hasScope(SHARE_SCOPES.EXPLORE) ? clusters : null,
     aiResult: hasScope(SHARE_SCOPES.AI) ? aiResult : null,
@@ -240,9 +253,10 @@ export async function handleShareCockpit(request, env, tenant, ctx, token) {
       shareOwner: maskEmail(share.owner),
     },
     injections: {
-      afterHeader: buildShareBanner(share, effectiveBrand)
-                   + (brandCSS ? `<style>${brandCSS}</style>` : '')
-                   + `<style>
+      afterHeader:
+        buildShareBanner(share, effectiveBrand) +
+        (brandCSS ? `<style>${brandCSS}</style>` : '') +
+        `<style>
 /* Hide owner-only action buttons in shared views */
 .wm-share-btn, .wm-share-json-btn,
 .pc-share, .pc-share-json,
@@ -251,13 +265,15 @@ export async function handleShareCockpit(request, env, tenant, ctx, token) {
 .mc-secondary-actions,
 .pc-share-mini { display: none !important; }
 </style>`,
-      beforeBody: buildShareCTA(share, effectiveBrand, new URL(request.url).origin, isBranded)
-                  + buildDeepLinkScript(share.scopes, deepLinkView, deepLinkSection, token),
+      beforeBody:
+        buildShareCTA(share, effectiveBrand, new URL(request.url).origin, isBranded) +
+        buildDeepLinkScript(share.scopes, deepLinkView, deepLinkSection, token),
     },
   };
 
   // ── 5. Build contracts and render ───────────────────────────────────
-  const { streamRenderCockpit, computeCockpitData } = await import('../visualization/cockpit/cockpit-renderer.mjs');
+  const { streamRenderCockpit, computeCockpitData } =
+    await import('../visualization/cockpit/cockpit-renderer.mjs');
   const { analyticsData: contractData, appState } = buildContracts(analyticsData, {
     role: 'viewer',
     isAuthenticated: false,
@@ -265,8 +281,8 @@ export async function handleShareCockpit(request, env, tenant, ctx, token) {
     pipeline: 'shared',
     // Whittle down appState: hide views the share doesn't include
     visibleViews: share.scopes
-      .map(s => s.includes(':') ? s.split(':')[0] : s)
-      .filter(s => s !== SHARE_SCOPES.REPORT),
+      .map((s) => (s.includes(':') ? s.split(':')[0] : s))
+      .filter((s) => s !== SHARE_SCOPES.REPORT),
   });
   contractData.appState = appState;
 
@@ -274,15 +290,15 @@ export async function handleShareCockpit(request, env, tenant, ctx, token) {
   // If scopes contain action:{id} sub-scopes, pre-compute cockpit data and
   // filter the ranked list to only the specified action IDs.
   const actionSubScopes = share.scopes
-    .filter(s => s.startsWith('action:'))
-    .map(s => s.split(':')[1]);
+    .filter((s) => s.startsWith('action:'))
+    .map((s) => s.split(':')[1]);
 
   if (actionSubScopes.length > 0) {
     const precomputed = computeCockpitData(contractData);
     const actionIdSet = new Set(actionSubScopes);
-    precomputed.ranked = (precomputed.ranked || []).filter(r => actionIdSet.has(r.id));
+    precomputed.ranked = (precomputed.ranked || []).filter((r) => actionIdSet.has(r.id));
     // Also filter quickWins to matching actions
-    precomputed.quickWins = (precomputed.quickWins || []).filter(qw => {
+    precomputed.quickWins = (precomputed.quickWins || []).filter((qw) => {
       const parentId = qw.parentId || qw.insightId;
       return !parentId || actionIdSet.has(parentId);
     });
@@ -290,7 +306,7 @@ export async function handleShareCockpit(request, env, tenant, ctx, token) {
     // Embed structured JSON context envelope for AI agent consumption.
     // This enables machine-readable task handoff without lossy screen-scraping.
     // Schema v2.0 mirrors buildTaskContext() in actions.mjs for full lifecycle fidelity.
-    const actionContexts = precomputed.ranked.map(task => ({
+    const actionContexts = precomputed.ranked.map((task) => ({
       schemaVersion: SHARE_CONTEXT_SCHEMA,
       type: SHARE_CONTEXT_TYPE,
       exportedAt: new Date().toISOString(),
@@ -322,7 +338,7 @@ export async function handleShareCockpit(request, env, tenant, ctx, token) {
         pageCount: task.pageCount || 0,
         estimatedImpact: task.estimatedImpact || null,
         totalProjectedClicks: task.totalProjectedClicks || 0,
-        pages: (task.pageDetails || []).map(pd => ({
+        pages: (task.pageDetails || []).map((pd) => ({
           url: pd.url || pd.path || '',
           path: pd.path || (pd.url || '').replace(/^https?:\/\/[^/]+/, '') || '',
           problem: pd.problem || '',
@@ -331,14 +347,20 @@ export async function handleShareCockpit(request, env, tenant, ctx, token) {
           clicks: pd.clicks || 0,
           ctr: pd.ctr || null,
           projectedClicks: pd.projectedClicks || 0,
-          keywords: (pd.keywords || []).slice(0, 15).map(kw =>
-            typeof kw === 'string' ? { query: kw } : {
-              query: kw.query || '', position: kw.position || null,
-              impressions: kw.impressions || 0, clicks: kw.clicks || 0,
-            }
+          keywords: (pd.keywords || []).slice(0, 15).map((kw) =>
+            typeof kw === 'string'
+              ? { query: kw }
+              : {
+                  query: kw.query || '',
+                  position: kw.position || null,
+                  impressions: kw.impressions || 0,
+                  clicks: kw.clicks || 0,
+                }
           ),
           steps: (pd.whatToDo || []).map((step, si) => ({
-            index: si + 1, instruction: step, completed: false,
+            index: si + 1,
+            instruction: step,
+            completed: false,
           })),
           currentTitle: pd.currentTitle || null,
           suggestedTitle: pd.suggestedTitle || null,
@@ -356,19 +378,21 @@ export async function handleShareCockpit(request, env, tenant, ctx, token) {
         expectedOutcome: task.expectedOutcome || '',
         reversibility: task.reversibility || '',
         requiresConfirmation: task.requiresConfirmation || false,
-        projectedImpact: task.projectedImpact ? {
-          metric: task.projectedImpact.metric || 'clicks',
-          currentValue: task.projectedImpact.currentValue || null,
-          projectedValue: task.projectedImpact.projectedValue || null,
-          confidence: task.projectedImpact.confidence || null,
-        } : null,
+        projectedImpact: task.projectedImpact
+          ? {
+              metric: task.projectedImpact.metric || 'clicks',
+              currentValue: task.projectedImpact.currentValue || null,
+              projectedValue: task.projectedImpact.projectedValue || null,
+              confidence: task.projectedImpact.confidence || null,
+            }
+          : null,
       },
     }));
 
     // Inject the context envelope into the page
-    const contextScript = `<script type="application/json" id="__actionContext">${
-      JSON.stringify(actionContexts.length === 1 ? actionContexts[0] : actionContexts)
-    }<\/script>`;
+    const contextScript = `<script type="application/json" id="__actionContext">${JSON.stringify(
+      actionContexts.length === 1 ? actionContexts[0] : actionContexts
+    )}<\/script>`;
     contractData.injections = contractData.injections || {};
     contractData.injections.beforeBody = (contractData.injections.beforeBody || '') + contextScript;
 
@@ -413,12 +437,15 @@ export async function handleShareAction(request, env, tenant, ctx, token, action
   }
 
   // Check that 'action' scope is included
-  const hasActionScope = share.scopes.some(s => s === 'action' || s.startsWith('action:'));
+  const hasActionScope = share.scopes.some((s) => s === 'action' || s.startsWith('action:'));
   if (!hasActionScope) {
-    return new Response(JSON.stringify({ ok: false, error: 'Action scope not included in this share' }), {
-      status: 403,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return new Response(
+      JSON.stringify({ ok: false, error: 'Action scope not included in this share' }),
+      {
+        status: 403,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
   }
 
   // Proxy the action completion to the owner's action handler
@@ -431,7 +458,7 @@ export async function handleShareAction(request, env, tenant, ctx, token, action
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${env.ADMIN_TOKEN}`,
+        Authorization: `Bearer ${env.ADMIN_TOKEN}`,
       },
     });
     const result = await handleDashboardActions(proxyRequest, env, ctx);
@@ -453,18 +480,23 @@ function buildShareBanner(share, brand) {
   const role = escapeHtml(share.role);
   const primaryColor = brand.primaryColor || PLATFORM_DEFAULTS.primaryColor;
   const expiresDate = new Date(share.expiresAt).toLocaleDateString(undefined, {
-    month: 'short', day: 'numeric', year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
   });
-  const scopeLabels = share.scopes.map(s => escapeHtml(s)).join(', ');
+  const scopeLabels = share.scopes.map((s) => escapeHtml(s)).join(', ');
 
   // Contextual helper text based on role and scopes
-  const isCollaborator = share.role === SHARE_ROLES.COLLABORATOR || share.role === SHARE_ROLES.CONTRIBUTOR;
-  const hasActionScope = share.scopes.some(s => s === 'action' || s.startsWith('action:'));
+  const isCollaborator =
+    share.role === SHARE_ROLES.COLLABORATOR || share.role === SHARE_ROLES.CONTRIBUTOR;
+  const hasActionScope = share.scopes.some((s) => s === 'action' || s.startsWith('action:'));
   let helperText = '';
   if (isCollaborator && hasActionScope) {
-    helperText = '<div style="font-size:12px;color:var(--text-tertiary,#94a3b8);margin-top:4px;">You can view task details and mark tasks as done when completed.</div>';
+    helperText =
+      '<div style="font-size:12px;color:var(--text-tertiary,#94a3b8);margin-top:4px;">You can view task details and mark tasks as done when completed.</div>';
   } else if (hasActionScope) {
-    helperText = '<div style="font-size:12px;color:var(--text-tertiary,#94a3b8);margin-top:4px;">Review the task details below. Contact the owner to discuss next steps.</div>';
+    helperText =
+      '<div style="font-size:12px;color:var(--text-tertiary,#94a3b8);margin-top:4px;">Review the task details below. Contact the owner to discuss next steps.</div>';
   }
 
   return `
@@ -521,9 +553,7 @@ function buildShareCTA(share, brand, origin, isBranded) {
   const primaryColor = brand.primaryColor || PLATFORM_DEFAULTS.primaryColor;
   const hoverColor = brand.accentHoverColor || PLATFORM_DEFAULTS.accentHoverColor;
   // If branded, link to owner's site URL; otherwise link to platform signup
-  const signupUrl = isBranded && brand.siteUrl
-    ? `${brand.siteUrl}/my`
-    : `${origin}/my`;
+  const signupUrl = isBranded && brand.siteUrl ? `${brand.siteUrl}/my` : `${origin}/my`;
   const poweredByText = isBranded
     ? `Shared via <strong>${brandName}</strong>`
     : `Powered by <strong>${brandName}</strong> — Get your own SEO command center.`;
@@ -608,9 +638,10 @@ document.addEventListener('DOMContentLoaded',function(){
 function buildDeepLinkScript(scopes, deepLinkView, deepLinkSection, token) {
   // Determine initial view: explicit deep-link > single-scope default > first scope
   const scopeViews = scopes
-    .map(s => s.includes(':') ? s.split(':')[0] : s)
-    .filter(s => s !== 'report');
-  const defaultView = deepLinkView || (scopeViews.length === 1 ? scopeViews[0] : scopeViews[0] || 'pulse');
+    .map((s) => (s.includes(':') ? s.split(':')[0] : s))
+    .filter((s) => s !== 'report');
+  const defaultView =
+    deepLinkView || (scopeViews.length === 1 ? scopeViews[0] : scopeViews[0] || 'pulse');
   const defaultSection = deepLinkSection || '';
 
   return `
@@ -655,10 +686,14 @@ document.addEventListener('DOMContentLoaded',function(){
 // ── Helper: Resolve brand name (backward compat) ──────────────────────
 
 function shareBrandName(share, tenant) {
-  if (share.brand?.productName) {return share.brand.productName;}
+  if (share.brand?.productName) {
+    return share.brand.productName;
+  }
   if (tenant?.getBranding) {
     const b = tenant.getBranding();
-    if (b?.productName) {return b.productName;}
+    if (b?.productName) {
+      return b.productName;
+    }
   }
   return PLATFORM_DEFAULTS.productName;
 }
@@ -666,7 +701,9 @@ function shareBrandName(share, tenant) {
 // ── Helper: Mask email for privacy (show first 2 chars + domain) ──────
 
 function maskEmail(email) {
-  if (!email || !email.includes('@')) {return 'someone';}
+  if (!email || !email.includes('@')) {
+    return 'someone';
+  }
   const [local, domain] = email.split('@');
   const masked = local.slice(0, 2) + '***';
   return `${masked}@${domain}`;
@@ -679,7 +716,8 @@ function renderShareError(title, message, tenant) {
   const brandName = brand.productName || PLATFORM_DEFAULTS.productName;
   const primaryColor = brand.primaryColor || PLATFORM_DEFAULTS.primaryColor;
   const hoverColor = brand.accentHoverColor || PLATFORM_DEFAULTS.accentHoverColor;
-  return new Response(`<!DOCTYPE html>
+  return new Response(
+    `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -706,8 +744,10 @@ function renderShareError(title, message, tenant) {
     <a href="/my">${t('share.cta.getOwnDashboard')}</a>
   </div>
 </body>
-</html>`, {
-    status: 410,
-    headers: { 'Content-Type': 'text/html;charset=utf-8', 'Cache-Control': 'no-store' },
-  });
+</html>`,
+    {
+      status: 410,
+      headers: { 'Content-Type': 'text/html;charset=utf-8', 'Cache-Control': 'no-store' },
+    }
+  );
 }

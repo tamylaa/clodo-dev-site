@@ -1,16 +1,16 @@
 /**
  * Anomaly Detection Engine (Phase 5.4)
- * 
+ *
  * Detects sudden, significant changes in SEO metrics that warrant
  * immediate attention — not waiting for the weekly analysis cycle.
- * 
+ *
  * Anomalies detected:
  * - Position drops: keyword drops ≥ 5 positions in ≤ 3 days
  * - Traffic surges: country/page traffic increases ≥ 200% vs 7-day baseline
  * - CTR collapses: CTR drops ≥ 40% for a high-impression keyword
  * - Impression spikes: sudden new visibility (keyword appears in data for first time with 100+ impressions)
  * - Contradictory signals: cross-metric paradoxes (e.g., impressions ↓ but position ↑)
- * 
+ *
  * Each anomaly gets a severity (critical/warning/info) and an AI-ready
  * diagnosis context block for immediate analysis.
  */
@@ -19,7 +19,7 @@ import { TTL } from '../config/ttl.mjs';
 
 /**
  * Scan consolidated data for anomalies vs stored previous-cycle data.
- * 
+ *
  * @param {Object} currentData - Current consolidated analytics data
  * @param {Object} previousData - Previous cycle's consolidated data (from KV)
  * @param {Object} options - Detection thresholds
@@ -27,12 +27,12 @@ import { TTL } from '../config/ttl.mjs';
  */
 export function detectAnomalies(currentData, previousData, options = {}) {
   const thresholds = {
-    positionDropMin: options.positionDropMin || 5,        // ≥ 5 position drop
+    positionDropMin: options.positionDropMin || 5, // ≥ 5 position drop
     trafficSurgeMultiplier: options.trafficSurgeMultiplier || 3, // ≥ 3x baseline
-    ctrDropPercent: options.ctrDropPercent || 40,          // ≥ 40% CTR drop
+    ctrDropPercent: options.ctrDropPercent || 40, // ≥ 40% CTR drop
     impressionSpikeMin: options.impressionSpikeMin || 100, // ≥ 100 impressions for new keywords
-    minImpressions: options.minImpressions || 50,          // Only analyze keywords with 50+ impressions
-    ...options
+    minImpressions: options.minImpressions || 50, // Only analyze keywords with 50+ impressions
+    ...options,
   };
 
   const anomalies = [];
@@ -54,27 +54,28 @@ export function detectAnomalies(currentData, previousData, options = {}) {
 
   // Sort by severity, then by magnitude
   const severityOrder = { critical: 0, warning: 1, info: 2 };
-  anomalies.sort((a, b) =>
-    (severityOrder[a.severity] ?? 3) - (severityOrder[b.severity] ?? 3) ||
-    (b.magnitude || 0) - (a.magnitude || 0)
+  anomalies.sort(
+    (a, b) =>
+      (severityOrder[a.severity] ?? 3) - (severityOrder[b.severity] ?? 3) ||
+      (b.magnitude || 0) - (a.magnitude || 0)
   );
 
   return {
     anomalies,
     stats: {
       total: anomalies.length,
-      critical: anomalies.filter(a => a.severity === 'critical').length,
-      warning: anomalies.filter(a => a.severity === 'warning').length,
-      info: anomalies.filter(a => a.severity === 'info').length,
-      types: countBy(anomalies, 'type')
-    }
+      critical: anomalies.filter((a) => a.severity === 'critical').length,
+      warning: anomalies.filter((a) => a.severity === 'warning').length,
+      info: anomalies.filter((a) => a.severity === 'info').length,
+      types: countBy(anomalies, 'type'),
+    },
   };
 }
 
 /**
  * Build an AI diagnosis prompt for a set of anomalies.
  * This can be sent to the AI for immediate analysis outside the normal cycle.
- * 
+ *
  * @param {Array} anomalies - Anomalies from detectAnomalies()
  * @param {Object} currentData - Current consolidated data for context
  * @param {Object} options - { maxAnomalies: 5 }
@@ -114,7 +115,9 @@ RESPOND ONLY with this JSON:
 
   // Site context
   const summary = currentData?.summary || {};
-  lines.push(`Site metrics: ${summary.totalClicks || 0} clicks, ${summary.totalImpressions || 0} impressions, avg pos ${summary.avgPosition?.toFixed(1) || '?'}, CTR ${((summary.avgCTR || 0) * 100).toFixed(1)}%\n`);
+  lines.push(
+    `Site metrics: ${summary.totalClicks || 0} clicks, ${summary.totalImpressions || 0} impressions, avg pos ${summary.avgPosition?.toFixed(1) || '?'}, CTR ${((summary.avgCTR || 0) * 100).toFixed(1)}%\n`
+  );
 
   for (let i = 0; i < topAnomalies.length; i++) {
     const a = topAnomalies[i];
@@ -131,12 +134,14 @@ RESPOND ONLY with this JSON:
 
 /**
  * Store anomalies for dashboard display and historical tracking.
- * 
+ *
  * @param {Array} anomalies
  * @param {Object} env
  */
 export async function storeAnomalies(anomalies, env) {
-  if (!anomalies.length) {return;}
+  if (!anomalies.length) {
+    return;
+  }
 
   try {
     const record = {
@@ -144,42 +149,43 @@ export async function storeAnomalies(anomalies, env) {
       anomalies: anomalies.slice(0, 20), // Keep top 20
       stats: {
         total: anomalies.length,
-        critical: anomalies.filter(a => a.severity === 'critical').length,
-        warning: anomalies.filter(a => a.severity === 'warning').length
-      }
+        critical: anomalies.filter((a) => a.severity === 'critical').length,
+        warning: anomalies.filter((a) => a.severity === 'warning').length,
+      },
     };
 
-    await env.KV_ANALYTICS.put(
-      'latest-anomalies',
-      JSON.stringify(record),
-      { expirationTtl: TTL.CONSOLIDATED_DATA }
-    );
+    await env.KV_ANALYTICS.put('latest-anomalies', JSON.stringify(record), {
+      expirationTtl: TTL.CONSOLIDATED_DATA,
+    });
 
     // Also store in history for pattern tracking
-    await env.KV_HISTORY.put(
-      `anomalies:${Date.now()}`,
-      JSON.stringify(record),
-      { expirationTtl: TTL.ACTIONS }
-    );
+    await env.KV_HISTORY.put(`anomalies:${Date.now()}`, JSON.stringify(record), {
+      expirationTtl: TTL.ACTIONS,
+    });
   } catch (err) {
     console.warn('[AnomalyDetector] Failed to store anomalies:', err.message);
   }
 }
 
-
 // ── Detection functions ─────────────────────────────────────────────────
 
 function detectPositionDrops(current, previous, thresholds) {
   const anomalies = [];
-  if (!current || !previous) {return anomalies;}
+  if (!current || !previous) {
+    return anomalies;
+  }
 
   const currentQueries = buildQueryMap(current);
   const previousQueries = buildQueryMap(previous);
 
   for (const [query, curr] of currentQueries) {
     const prev = previousQueries.get(query);
-    if (!prev) {continue;}
-    if (curr.impressions < thresholds.minImpressions) {continue;}
+    if (!prev) {
+      continue;
+    }
+    if (curr.impressions < thresholds.minImpressions) {
+      continue;
+    }
 
     const posDrop = curr.position - prev.position; // positive = dropped
     if (posDrop >= thresholds.positionDropMin) {
@@ -196,8 +202,8 @@ function detectPositionDrops(current, previous, thresholds) {
           currentPosition: curr.position,
           impressions: curr.impressions,
           clicks: curr.clicks,
-          previousClicks: prev.clicks
-        }
+          previousClicks: prev.clicks,
+        },
       });
     }
   }
@@ -207,19 +213,23 @@ function detectPositionDrops(current, previous, thresholds) {
 
 function detectTrafficSurges(current, previous, thresholds) {
   const anomalies = [];
-  if (!current || !previous) {return anomalies;}
+  if (!current || !previous) {
+    return anomalies;
+  }
 
   // Country-level surges
   const currentGeo = current.geoBreakdown || [];
   const previousGeo = previous.geoBreakdown || [];
   const prevGeoMap = new Map();
-  for (const g of (Array.isArray(previousGeo) ? previousGeo : [])) {
+  for (const g of Array.isArray(previousGeo) ? previousGeo : []) {
     prevGeoMap.set(g.country, g);
   }
 
-  for (const g of (Array.isArray(currentGeo) ? currentGeo : [])) {
+  for (const g of Array.isArray(currentGeo) ? currentGeo : []) {
     const prev = prevGeoMap.get(g.country);
-    if (!prev || prev.impressions < 20) {continue;}
+    if (!prev || prev.impressions < 20) {
+      continue;
+    }
 
     const ratio = g.impressions / prev.impressions;
     if (ratio >= thresholds.trafficSurgeMultiplier) {
@@ -236,8 +246,8 @@ function detectTrafficSurges(current, previous, thresholds) {
           currentImpressions: g.impressions,
           previousClicks: prev.clicks,
           currentClicks: g.clicks,
-          ratio
-        }
+          ratio,
+        },
       });
     }
   }
@@ -247,16 +257,24 @@ function detectTrafficSurges(current, previous, thresholds) {
 
 function detectCTRCollapses(current, previous, thresholds) {
   const anomalies = [];
-  if (!current || !previous) {return anomalies;}
+  if (!current || !previous) {
+    return anomalies;
+  }
 
   const currentQueries = buildQueryMap(current);
   const previousQueries = buildQueryMap(previous);
 
   for (const [query, curr] of currentQueries) {
     const prev = previousQueries.get(query);
-    if (!prev) {continue;}
-    if (curr.impressions < thresholds.minImpressions) {continue;}
-    if (!prev.ctr || prev.ctr === 0) {continue;}
+    if (!prev) {
+      continue;
+    }
+    if (curr.impressions < thresholds.minImpressions) {
+      continue;
+    }
+    if (!prev.ctr || prev.ctr === 0) {
+      continue;
+    }
 
     const ctrDropPct = ((prev.ctr - curr.ctr) / prev.ctr) * 100;
     if (ctrDropPct >= thresholds.ctrDropPercent) {
@@ -272,8 +290,8 @@ function detectCTRCollapses(current, previous, thresholds) {
           currentCTR: curr.ctr,
           position: curr.position,
           impressions: curr.impressions,
-          dropPercent: ctrDropPct
-        }
+          dropPercent: ctrDropPct,
+        },
       });
     }
   }
@@ -283,14 +301,20 @@ function detectCTRCollapses(current, previous, thresholds) {
 
 function detectNewKeywords(current, previous, thresholds) {
   const anomalies = [];
-  if (!current) {return anomalies;}
+  if (!current) {
+    return anomalies;
+  }
 
   const currentQueries = buildQueryMap(current);
   const previousQueries = previous ? buildQueryMap(previous) : new Map();
 
   for (const [query, curr] of currentQueries) {
-    if (previousQueries.has(query)) {continue;} // Not new
-    if (curr.impressions < thresholds.impressionSpikeMin) {continue;}
+    if (previousQueries.has(query)) {
+      continue;
+    } // Not new
+    if (curr.impressions < thresholds.impressionSpikeMin) {
+      continue;
+    }
 
     anomalies.push({
       id: `new-keyword-${hashStr(query)}`,
@@ -303,14 +327,13 @@ function detectNewKeywords(current, previous, thresholds) {
         impressions: curr.impressions,
         clicks: curr.clicks,
         position: curr.position,
-        ctr: curr.ctr
-      }
+        ctr: curr.ctr,
+      },
     });
   }
 
   return anomalies;
 }
-
 
 // ── Contradictory Signal Detection ──────────────────────────────────────
 
@@ -323,7 +346,9 @@ function detectNewKeywords(current, previous, thresholds) {
  */
 function detectContradictorySignals(current, previous, thresholds) {
   const anomalies = [];
-  if (!current || !previous) {return anomalies;}
+  if (!current || !previous) {
+    return anomalies;
+  }
 
   const currSummary = current.summary || {};
   const prevSummary = previous.summary || {};
@@ -338,7 +363,9 @@ function detectContradictorySignals(current, previous, thresholds) {
   const currCTR = currSummary.avgCTR || 0;
   const prevCTR = prevSummary.avgCTR || 0;
 
-  if (prevImp < 20) {return anomalies;} // Not enough baseline data
+  if (prevImp < 20) {
+    return anomalies;
+  } // Not enough baseline data
 
   const impChange = prevImp > 0 ? ((currImp - prevImp) / prevImp) * 100 : 0;
   const posChange = prevPos > 0 ? prevPos - currPos : 0; // positive = improved (lower number)
@@ -362,9 +389,9 @@ function detectContradictorySignals(current, previous, thresholds) {
           'Pages may have dropped from Google index (check Coverage report)',
           'Seasonal search volume decline for your keyword set',
           'Google algorithm update filtering low-authority results from broader queries',
-          'Lost visibility on high-volume queries while retaining niche ones'
-        ]
-      }
+          'Lost visibility on high-volume queries while retaining niche ones',
+        ],
+      },
     });
   }
 
@@ -385,9 +412,9 @@ function detectContradictorySignals(current, previous, thresholds) {
           'New SERP features (featured snippets, PAA) pushing organic results below the fold',
           'Competitor snippets became more compelling (better titles/descriptions)',
           'Your meta titles/descriptions may not match current search intent',
-          'Google may be showing site-links or other rich results that reduce standard CTR'
-        ]
-      }
+          'Google may be showing site-links or other rich results that reduce standard CTR',
+        ],
+      },
     });
   }
 
@@ -408,15 +435,14 @@ function detectContradictorySignals(current, previous, thresholds) {
           'Ranking for new irrelevant or low-intent queries',
           'Position on new queries is too low (page 3+) for meaningful clicks',
           'Meta descriptions may not match the expanded query set',
-          'Competitor content is more compelling for the new query types'
-        ]
-      }
+          'Competitor content is more compelling for the new query types',
+        ],
+      },
     });
   }
 
   return anomalies;
 }
-
 
 // ── Helpers ─────────────────────────────────────────────────────────────
 
@@ -425,7 +451,9 @@ function buildQueryMap(consolidated) {
   const queries = consolidated?.gsc?.queries || [];
   for (const q of queries) {
     const name = q.query || q.keyword;
-    if (name) {map.set(name, q);}
+    if (name) {
+      map.set(name, q);
+    }
   }
   return map;
 }
@@ -443,7 +471,7 @@ function hashStr(str) {
   const s = String(str || '');
   let hash = 0;
   for (let i = 0; i < s.length; i++) {
-    hash = ((hash << 5) - hash) + s.charCodeAt(i);
+    hash = (hash << 5) - hash + s.charCodeAt(i);
     hash |= 0;
   }
   return Math.abs(hash).toString(36);

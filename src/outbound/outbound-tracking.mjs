@@ -21,15 +21,15 @@
  * @module outbound/outbound-tracking
  */
 
-import { OUTBOUND_EVENTS, PROSPECT_STATUS, REJECTION_REASONS }
-  from '../config/outbound-constants.mjs';
+import {
+  OUTBOUND_EVENTS,
+  PROSPECT_STATUS,
+  REJECTION_REASONS,
+} from '../config/outbound-constants.mjs';
 
 // ── Event → Status Mapping ──────────────────────────────────────────────
 
-const ENGAGEMENT_EVENTS = new Set([
-  OUTBOUND_EVENTS.EMAIL_OPENED,
-  OUTBOUND_EVENTS.EMAIL_CLICKED,
-]);
+const ENGAGEMENT_EVENTS = new Set([OUTBOUND_EVENTS.EMAIL_OPENED, OUTBOUND_EVENTS.EMAIL_CLICKED]);
 
 const REJECTION_EVENTS = new Set([
   OUTBOUND_EVENTS.EMAIL_BOUNCED,
@@ -137,7 +137,9 @@ export async function handleOutboundTrackingEvent(request, env) {
  * Only advances forward in the lifecycle (won't downgrade engaged → sent).
  */
 async function updateProspectStatus(env, email, newStatus, eventType, data) {
-  if (!env.DB) { return; }
+  if (!env.DB) {
+    return;
+  }
 
   // Status hierarchy for forward-only transitions
   const hierarchy = {
@@ -153,9 +155,13 @@ async function updateProspectStatus(env, email, newStatus, eventType, data) {
     // Get current status
     const row = await env.DB.prepare(
       `SELECT status FROM lead_sources WHERE contact_email = ? LIMIT 1`
-    ).bind(email).first();
+    )
+      .bind(email)
+      .first();
 
-    if (!row) { return; } // Unknown prospect — skip
+    if (!row) {
+      return;
+    } // Unknown prospect — skip
 
     const currentRank = hierarchy[row.status] ?? -1;
     const newRank = hierarchy[newStatus] ?? -1;
@@ -164,7 +170,9 @@ async function updateProspectStatus(env, email, newStatus, eventType, data) {
     if (newRank > currentRank) {
       await env.DB.prepare(
         `UPDATE lead_sources SET status = ?, updated_at = datetime('now') WHERE contact_email = ?`
-      ).bind(newStatus, email).run();
+      )
+        .bind(newStatus, email)
+        .run();
     }
   } catch (err) {
     console.error(`[OutboundTracking] DB update failed for ${email}:`, err);
@@ -176,13 +184,17 @@ async function updateProspectStatus(env, email, newStatus, eventType, data) {
  * Used by applyScoreDecay() to protect engaged prospects from decay.
  */
 async function updateEngagementTimestamp(env, email) {
-  if (!env.DB) { return; }
+  if (!env.DB) {
+    return;
+  }
 
   try {
     await env.DB.prepare(
       `UPDATE lead_sources SET last_engaged_at = datetime('now'), updated_at = datetime('now')
        WHERE contact_email = ?`
-    ).bind(email).run();
+    )
+      .bind(email)
+      .run();
   } catch (err) {
     console.error(`[OutboundTracking] Engagement timestamp update failed for ${email}:`, err);
   }
@@ -192,13 +204,17 @@ async function updateEngagementTimestamp(env, email) {
  * Mark a prospect as rejected (bounced, unsubscribed, complained).
  */
 async function rejectProspect(env, email, reason, data) {
-  if (!env.DB) { return; }
+  if (!env.DB) {
+    return;
+  }
 
   try {
     await env.DB.prepare(
       `UPDATE lead_sources SET status = ?, rejected_reason = ?, updated_at = datetime('now')
        WHERE contact_email = ? AND status != ?`
-    ).bind(PROSPECT_STATUS.REJECTED, reason, email, PROSPECT_STATUS.CONVERTED).run();
+    )
+      .bind(PROSPECT_STATUS.REJECTED, reason, email, PROSPECT_STATUS.CONVERTED)
+      .run();
   } catch (err) {
     console.error(`[OutboundTracking] Rejection failed for ${email}:`, err);
   }
@@ -210,7 +226,9 @@ async function rejectProspect(env, email, reason, data) {
  * Value: array of { email, ts, ...details }
  */
 async function logTrackingEvent(env, eventType, email, data) {
-  if (!env.KV_ANALYTICS) { return; }
+  if (!env.KV_ANALYTICS) {
+    return;
+  }
 
   const dateKey = new Date().toISOString().slice(0, 10);
   const logKey = `outbound-tracking:${dateKey}:${eventType}`;

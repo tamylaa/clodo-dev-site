@@ -87,12 +87,15 @@ export async function handleTenantRoutes(request, env) {
   }
 }
 
-
 // ─── Route Handlers ─────────────────────────────────────────────────────────
 
 async function _registerTenant(request, env) {
   let body;
-  try { body = await request.json(); } catch { return _json({ error: 'Invalid JSON body' }, 400); }
+  try {
+    body = await request.json();
+  } catch {
+    return _json({ error: 'Invalid JSON body' }, 400);
+  }
   const { siteId, hostname, domain, siteUrl, name, tier } = body;
 
   if (!siteId || !domain) {
@@ -123,11 +126,14 @@ async function _registerTenant(request, env) {
   };
   await saveConfig(env, siteId, initialConfig);
 
-  return _json({
-    success: true,
-    tenant: { siteId, hostname, domain, name, tier: tier || 'growth' },
-    message: `Tenant '${siteId}' registered successfully`,
-  }, 201);
+  return _json(
+    {
+      success: true,
+      tenant: { siteId, hostname, domain, name, tier: tier || 'growth' },
+      message: `Tenant '${siteId}' registered successfully`,
+    },
+    201
+  );
 }
 
 async function _listTenants(env) {
@@ -173,7 +179,11 @@ async function _getTenant(env, siteId) {
 
   let registry = {};
   if (registryRaw) {
-    try { registry = JSON.parse(registryRaw); } catch { registry = { siteId, raw: registryRaw }; }
+    try {
+      registry = JSON.parse(registryRaw);
+    } catch {
+      registry = { siteId, raw: registryRaw };
+    }
   }
 
   return _json({
@@ -185,7 +195,11 @@ async function _getTenant(env, siteId) {
 
 async function _updateTenant(request, env, siteId) {
   let body;
-  try { body = await request.json(); } catch { return _json({ error: 'Invalid JSON body' }, 400); }
+  try {
+    body = await request.json();
+  } catch {
+    return _json({ error: 'Invalid JSON body' }, 400);
+  }
 
   // Validate siteId exists
   const kv = env.KV_CONFIG || env.KV_ANALYTICS;
@@ -228,7 +242,11 @@ async function _getTenantUsage(env, siteId) {
 
 async function _storeTenantCredentials(request, env, siteId) {
   let body;
-  try { body = await request.json(); } catch { return _json({ error: 'Invalid JSON body' }, 400); }
+  try {
+    body = await request.json();
+  } catch {
+    return _json({ error: 'Invalid JSON body' }, 400);
+  }
   const { source, credentials } = body;
 
   if (!source || !credentials) {
@@ -255,7 +273,6 @@ async function _storeTenantCredentials(request, env, siteId) {
     message: `Credentials for '${source}' stored for tenant '${siteId}'`,
   });
 }
-
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 

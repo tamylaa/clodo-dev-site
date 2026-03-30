@@ -1,9 +1,9 @@
 /**
  * Structured AI Prompt Builder
- * 
+ *
  * Assembles a rich, token-efficient analysis brief from all Phase 2 intelligence
  * (keyword clusters, opportunity scores, trend analysis) and consolidated data.
- * 
+ *
  * Target: ~3,000 tokens of structured context → 4,096 tokens of specific advice.
  * Replaces the old 6-data-point prompt with evidence-backed context.
  */
@@ -12,7 +12,7 @@
 
 /**
  * Build a structured AI prompt from consolidated data + analysis intelligence.
- * 
+ *
  * @param {Object} enrichedData - Consolidated data enriched with analysis results
  * @param {Object} options - Token budget and formatting options
  * @returns {{ systemPrompt: string, userPrompt: string, tokenEstimate: number }}
@@ -81,14 +81,15 @@ export function buildStructuredPrompt(enrichedData, options = {}) {
   sections.push(buildContentBriefSection(enrichedData));
 
   // Filter out empty sections
-  const filledSections = sections.filter(s => s.content.trim().length > 0);
+  const filledSections = sections.filter((s) => s.content.trim().length > 0);
 
-  const userPrompt = filledSections.map(s => `## ${s.heading}\n${s.content}`).join('\n\n');
+  const userPrompt = filledSections.map((s) => `## ${s.heading}\n${s.content}`).join('\n\n');
 
   // Build system prompt with optional adaptive learning rules
-  const skipHint = Array.isArray(options.skipCategories) && options.skipCategories.length > 0
-    ? `\n\nSKIP THESE CATEGORIES (already addressed or not applicable for this site): ${options.skipCategories.join(', ')}. Focus your recommendations on areas where genuine improvement opportunities exist.`
-    : '';
+  const skipHint =
+    Array.isArray(options.skipCategories) && options.skipCategories.length > 0
+      ? `\n\nSKIP THESE CATEGORIES (already addressed or not applicable for this site): ${options.skipCategories.join(', ')}. Focus your recommendations on areas where genuine improvement opportunities exist.`
+      : '';
   const systemPrompt = buildSystemPrompt(siteUrl) + buildAdaptiveRules(enrichedData) + skipHint;
 
   // Rough token estimate: ~4 chars per token for English
@@ -189,7 +190,9 @@ function buildPerformanceOverview(data) {
   // Cloudflare traffic
   const cf = data.cloudflare;
   if (cf?.traffic) {
-    lines.push(`Page views: ${fmt(cf.traffic.pageViews || 0)}, Unique visitors: ${fmt(cf.traffic.uniqueVisitors || 0)}`);
+    lines.push(
+      `Page views: ${fmt(cf.traffic.pageViews || 0)}, Unique visitors: ${fmt(cf.traffic.uniqueVisitors || 0)}`
+    );
   }
 
   return { heading: 'Performance Overview', content: lines.join('\n') };
@@ -201,15 +204,17 @@ function buildOpportunitiesSection(data, max) {
     return { heading: 'Top Opportunities', content: '' };
   }
 
-  const lines = [`${opp.stats.scoredKeywords} keywords scored. Top ${Math.min(max, opp.keywordOpportunities.length)}:`];
+  const lines = [
+    `${opp.stats.scoredKeywords} keywords scored. Top ${Math.min(max, opp.keywordOpportunities.length)}:`,
+  ];
   lines.push('');
 
   for (const kw of opp.keywordOpportunities.slice(0, max)) {
     const page = kw.bestPage || '?';
     lines.push(
       `• "${kw.keyword || kw.query}" — score: ${safe(kw.score)}, category: ${kw.category}` +
-      `\n  pos: ${safe(kw.position)}, CTR: ${pct(kw.ctr)}, expected CTR: ${pct(kw.expectedCTR)}, gap: ${pct(kw.ctrGap)}` +
-      `\n  impressions: ${fmt(kw.impressions)}, clicks: ${fmt(kw.clicks)}, best page: ${page}`
+        `\n  pos: ${safe(kw.position)}, CTR: ${pct(kw.ctr)}, expected CTR: ${pct(kw.expectedCTR)}, gap: ${pct(kw.ctrGap)}` +
+        `\n  impressions: ${fmt(kw.impressions)}, clicks: ${fmt(kw.clicks)}, best page: ${page}`
     );
   }
 
@@ -218,7 +223,9 @@ function buildOpportunitiesSection(data, max) {
     lines.push('');
     lines.push(`Top pages by opportunity (${opp.pageOpportunities.length} total):`);
     for (const pg of opp.pageOpportunities.slice(0, 5)) {
-      lines.push(`• ${pg.page} — aggregate score: ${safe(pg.totalScore)}, keywords: ${pg.keywordCount}, avg pos: ${safe(pg.position || 0)}`);
+      lines.push(
+        `• ${pg.page} — aggregate score: ${safe(pg.totalScore)}, keywords: ${pg.keywordCount}, avg pos: ${safe(pg.position || 0)}`
+      );
     }
   }
 
@@ -231,19 +238,29 @@ function buildClustersSection(data, max) {
     return { heading: 'Keyword Clusters', content: '' };
   }
 
-  const lines = [`${cl.stats.clusterCount} clusters found (${cl.stats.clustered}/${cl.stats.totalQueries} queries clustered):`];
+  const lines = [
+    `${cl.stats.clusterCount} clusters found (${cl.stats.clustered}/${cl.stats.totalQueries} queries clustered):`,
+  ];
   lines.push('');
 
   for (const cluster of cl.clusters.slice(0, max)) {
     const cannibalFlag = cluster.cannibalization ? ' ⚠️ CANNIBALIZATION' : '';
     lines.push(
       `• [${cluster.theme}] (${cluster.queryCount} keywords)${cannibalFlag}` +
-      `\n  impressions: ${fmt(cluster.totalImpressions)}, clicks: ${fmt(cluster.totalClicks)}, avg pos: ${safe(cluster.avgPosition)}` +
-      `\n  keywords: ${cluster.queries.slice(0, 5).map(q => `"${q.query}"`).join(', ')}${cluster.queryCount > 5 ? ` +${cluster.queryCount - 5} more` : ''}`
+        `\n  impressions: ${fmt(cluster.totalImpressions)}, clicks: ${fmt(cluster.totalClicks)}, avg pos: ${safe(cluster.avgPosition)}` +
+        `\n  keywords: ${cluster.queries
+          .slice(0, 5)
+          .map((q) => `"${q.query}"`)
+          .join(', ')}${cluster.queryCount > 5 ? ` +${cluster.queryCount - 5} more` : ''}`
     );
 
     if (cluster.cannibalization) {
-      lines.push(`  ↳ cannibalized pages: ${cluster.pages.slice(0, 3).map(p => p.page).join(', ')}`);
+      lines.push(
+        `  ↳ cannibalized pages: ${cluster.pages
+          .slice(0, 3)
+          .map((p) => p.page)
+          .join(', ')}`
+      );
     }
   }
 
@@ -252,7 +269,9 @@ function buildClustersSection(data, max) {
 
 function buildTrendsSection(data, maxTrends, maxAlerts) {
   const tr = data.trendAnalysis;
-  if (!tr) { return { heading: 'Trend Analysis', content: '' }; }
+  if (!tr) {
+    return { heading: 'Trend Analysis', content: '' };
+  }
 
   const lines = [];
 
@@ -267,29 +286,39 @@ function buildTrendsSection(data, maxTrends, maxAlerts) {
 
   // Keyword trends
   if (tr.keywordTrends?.length) {
-    const improving = tr.keywordTrends.filter(t => t.positionTrend?.direction?.includes('improving'));
-    const declining = tr.keywordTrends.filter(t => t.positionTrend?.direction?.includes('declining'));
+    const improving = tr.keywordTrends.filter((t) =>
+      t.positionTrend?.direction?.includes('improving')
+    );
+    const declining = tr.keywordTrends.filter((t) =>
+      t.positionTrend?.direction?.includes('declining')
+    );
 
     if (improving.length) {
       lines.push(`📈 ${improving.length} improving keyword(s):`);
       for (const t of improving.slice(0, Math.floor(maxTrends / 2))) {
-        lines.push(`• "${t.keyword || t.query}" — pos trend: ${t.positionTrend.direction} (slope: ${safe(t.positionTrend.slope7d, 3)}/day)`);
+        lines.push(
+          `• "${t.keyword || t.query}" — pos trend: ${t.positionTrend.direction} (slope: ${safe(t.positionTrend.slope7d, 3)}/day)`
+        );
       }
     }
     if (declining.length) {
       lines.push(`📉 ${declining.length} declining keyword(s):`);
       for (const t of declining.slice(0, Math.floor(maxTrends / 2))) {
-        lines.push(`• "${t.keyword || t.query}" — pos trend: ${t.positionTrend.direction} (slope: ${safe(t.positionTrend.slope7d, 3)}/day)`);
+        lines.push(
+          `• "${t.keyword || t.query}" — pos trend: ${t.positionTrend.direction} (slope: ${safe(t.positionTrend.slope7d, 3)}/day)`
+        );
       }
     }
   }
 
   // Seasonality
   if (tr.seasonality?.dayOfWeek?.length) {
-    const bestDay = tr.seasonality.dayOfWeek.reduce((a, b) => a.avgClicks > b.avgClicks ? a : b);
-    const worstDay = tr.seasonality.dayOfWeek.reduce((a, b) => a.avgClicks < b.avgClicks ? a : b);
+    const bestDay = tr.seasonality.dayOfWeek.reduce((a, b) => (a.avgClicks > b.avgClicks ? a : b));
+    const worstDay = tr.seasonality.dayOfWeek.reduce((a, b) => (a.avgClicks < b.avgClicks ? a : b));
     lines.push('');
-    lines.push(`Seasonality: Best day = ${bestDay.day} (${safe(bestDay.avgClicks, 0)} avg clicks), Worst = ${worstDay.day} (${safe(worstDay.avgClicks, 0)} avg clicks)`);
+    lines.push(
+      `Seasonality: Best day = ${bestDay.day} (${safe(bestDay.avgClicks, 0)} avg clicks), Worst = ${worstDay.day} (${safe(worstDay.avgClicks, 0)} avg clicks)`
+    );
   }
 
   return { heading: 'Trend Analysis & Alerts', content: lines.join('\n') };
@@ -304,7 +333,9 @@ function buildDeviceGeoSection(data) {
     lines.push('Device breakdown:');
     for (const [device, stats] of Object.entries(devices)) {
       if (stats.queries !== undefined) {
-        lines.push(`• ${device}: ${stats.queries} queries, avg pos ${(stats.avgPosition || 0).toFixed(1)}, CTR ${pct(stats.avgCTR || 0)}`);
+        lines.push(
+          `• ${device}: ${stats.queries} queries, avg pos ${(stats.avgPosition || 0).toFixed(1)}, CTR ${pct(stats.avgCTR || 0)}`
+        );
       }
     }
   }
@@ -312,13 +343,17 @@ function buildDeviceGeoSection(data) {
   // Geo breakdown
   const geo = data.geoBreakdown;
   if (geo && Object.keys(geo).length) {
-    if (lines.length) { lines.push(''); }
+    if (lines.length) {
+      lines.push('');
+    }
     lines.push('Top countries:');
     const countries = Object.entries(geo)
       .sort((a, b) => (b[1].impressions || 0) - (a[1].impressions || 0))
       .slice(0, 5);
     for (const [country, stats] of countries) {
-      lines.push(`• ${country}: ${fmt(stats.impressions || 0)} impressions, avg pos ${(stats.avgPosition || 0).toFixed(1)}, CTR ${pct(stats.avgCTR || 0)}`);
+      lines.push(
+        `• ${country}: ${fmt(stats.impressions || 0)} impressions, avg pos ${(stats.avgPosition || 0).toFixed(1)}, CTR ${pct(stats.avgCTR || 0)}`
+      );
     }
   }
 
@@ -358,30 +393,38 @@ function buildQueryPageSection(data) {
     if (sd.length > 0) {
       lines.push(`Striking distance keywords (positions 4-15, >50 imp):`);
       for (const kw of sd.slice(0, 10)) {
-        lines.push(`• "${kw.query}" — pos: ${safe(kw.position)}, imp: ${fmt(kw.impressions)}, clicks: ${fmt(kw.clicks || 0)}`);
+        lines.push(
+          `• "${kw.query}" — pos: ${safe(kw.position)}, imp: ${fmt(kw.impressions)}, clicks: ${fmt(kw.clicks || 0)}`
+        );
       }
     }
     if (hilc.length > 0) {
       lines.push('');
       lines.push(`High-impression / low-CTR keywords:`);
       for (const kw of hilc.slice(0, 10)) {
-        lines.push(`• "${kw.query}" — pos: ${safe(kw.position)}, imp: ${fmt(kw.impressions)}, CTR: ${pct(kw.ctr)}`);
+        lines.push(
+          `• "${kw.query}" — pos: ${safe(kw.position)}, imp: ${fmt(kw.impressions)}, CTR: ${pct(kw.ctr)}`
+        );
       }
     }
     return { heading: 'Query-Page Pairs', content: lines.join('\n') };
   }
 
   // Sort by impressions descending, take top 25
-  const sorted = [...qpMap].sort((a, b) => (b.impressions || 0) - (a.impressions || 0)).slice(0, 25);
+  const sorted = [...qpMap]
+    .sort((a, b) => (b.impressions || 0) - (a.impressions || 0))
+    .slice(0, 25);
 
-  const lines = [`Top ${sorted.length} query-page pairs by impressions (CRITICAL — use these for page-specific recommendations):`];
+  const lines = [
+    `Top ${sorted.length} query-page pairs by impressions (CRITICAL — use these for page-specific recommendations):`,
+  ];
   lines.push('');
 
   for (const row of sorted) {
     const pagePath = row.page?.replace(/^https?:\/\/[^/]+/, '') || row.page;
     lines.push(
       `• "${row.query}" → ${pagePath}` +
-      `\n  pos: ${safe(row.position)}, imp: ${fmt(row.impressions)}, clicks: ${fmt(row.clicks || 0)}, CTR: ${pct(row.ctr || 0)}`
+        `\n  pos: ${safe(row.position)}, imp: ${fmt(row.impressions)}, clicks: ${fmt(row.clicks || 0)}, CTR: ${pct(row.ctr || 0)}`
     );
   }
 
@@ -391,11 +434,19 @@ function buildQueryPageSection(data) {
     lines.push('');
     lines.push(`⚠ CANNIBALIZATION: ${cannibal.length} queries rank on multiple pages:`);
     for (const c of cannibal.slice(0, 5)) {
-      lines.push(`• "${c.query}" ranks on ${c.pageCount} pages: ${c.pages.slice(0, 3).map(p => p.page?.replace(/^https?:\/\/[^/]+/, '')).join(', ')}`);
+      lines.push(
+        `• "${c.query}" ranks on ${c.pageCount} pages: ${c.pages
+          .slice(0, 3)
+          .map((p) => p.page?.replace(/^https?:\/\/[^/]+/, ''))
+          .join(', ')}`
+      );
     }
   }
 
-  return { heading: 'Query-Page Pairs (for page-specific recommendations)', content: lines.join('\n') };
+  return {
+    heading: 'Query-Page Pairs (for page-specific recommendations)',
+    content: lines.join('\n'),
+  };
 }
 
 function buildContentAuditSection(data) {
@@ -409,9 +460,13 @@ function buildContentAuditSection(data) {
   const lowConfidencePagesSummary = audit.summary?.lowConfidencePages || 0;
   const avgConfidenceSummary = audit.summary?.avgExtractionConfidenceScore;
   if (avgConfidenceSummary !== undefined) {
-    lines.push(`Extraction confidence (0-1): avg ${avgConfidenceSummary}${lowConfidencePagesSummary > 0 ? ` · low-confidence pages: ${lowConfidencePagesSummary}` : ''}`);
+    lines.push(
+      `Extraction confidence (0-1): avg ${avgConfidenceSummary}${lowConfidencePagesSummary > 0 ? ` · low-confidence pages: ${lowConfidencePagesSummary}` : ''}`
+    );
     if (lowConfidencePagesSummary > 0) {
-      lines.push('⚠ Low-confidence pages may be JS-rendered. Treat missing H1/thin-content/internal-link findings on those pages as provisional.');
+      lines.push(
+        '⚠ Low-confidence pages may be JS-rendered. Treat missing H1/thin-content/internal-link findings on those pages as provisional.'
+      );
     }
     lines.push('');
   }
@@ -421,13 +476,21 @@ function buildContentAuditSection(data) {
   const pagesWithMetrics = audit.pages.slice(0, 15);
 
   // Track site-wide issues for summary
-  let pagesNoSchema = 0, pagesNoImages = 0, pagesMissingAlt = 0;
-  let pagesThinContent = 0, pagesLowInternalLinks = 0, pagesMissingOG = 0;
-  let pagesMissingCanonical = 0, pagesMissingH1 = 0, pagesMissingViewport = 0;
+  let pagesNoSchema = 0,
+    pagesNoImages = 0,
+    pagesMissingAlt = 0;
+  let pagesThinContent = 0,
+    pagesLowInternalLinks = 0,
+    pagesMissingOG = 0;
+  let pagesMissingCanonical = 0,
+    pagesMissingH1 = 0,
+    pagesMissingViewport = 0;
   let pagesLowExtractionConfidence = 0;
 
   for (const page of pagesWithMetrics) {
-    if (!page.elements) { continue; }
+    if (!page.elements) {
+      continue;
+    }
     const el = page.elements;
     const pagePath = page.url?.replace(/^https?:\/\/[^/]+/, '') || page.url;
     const title = el.title || '(no title)';
@@ -437,13 +500,12 @@ function buildContentAuditSection(data) {
     const h3Count = el.h3s?.length || 0;
     const wordCount = el.wordCount || 0;
     const hasSchema = el.hasSchema;
-    const schemaTypes = el.schemas?.map(s => s.type || s['@type']).filter(Boolean) || [];
+    const schemaTypes = el.schemas?.map((s) => s.type || s['@type']).filter(Boolean) || [];
     const imageCount = el.images?.length || 0;
-    const imagesWithAlt = el.images?.filter(img => img.alt && img.alt.trim()).length || 0;
+    const imagesWithAlt = el.images?.filter((img) => img.alt && img.alt.trim()).length || 0;
     const imagesMissingAlt = imageCount - imagesWithAlt;
-    const internalLinks = typeof el.internalLinks === 'number'
-      ? el.internalLinks
-      : (el.internalLinks?.length || 0);
+    const internalLinks =
+      typeof el.internalLinks === 'number' ? el.internalLinks : el.internalLinks?.length || 0;
     const externalLinks = el.externalLinks?.length || 0;
     const hasOG = el.ogTags && Object.keys(el.ogTags).length >= 2;
     const hasTwitterCards = el.twitterCards && Object.keys(el.twitterCards).length >= 1;
@@ -451,35 +513,66 @@ function buildContentAuditSection(data) {
     const hasViewport = Boolean(el.viewport);
     const lang = el.language || '(not set)';
     const extractionConfidence = el.extractionConfidence || page.extractionConfidence || 'unknown';
-    const extractionConfidenceScore = typeof el.extractionConfidenceScore === 'number'
-      ? el.extractionConfidenceScore
-      : page.extractionConfidenceScore;
+    const extractionConfidenceScore =
+      typeof el.extractionConfidenceScore === 'number'
+        ? el.extractionConfidenceScore
+        : page.extractionConfidenceScore;
 
     // Track site-wide issues
-    if (!hasSchema) { pagesNoSchema++; }
-    if (imageCount === 0) { pagesNoImages++; }
-    if (imagesMissingAlt > 0) { pagesMissingAlt++; }
-    if (wordCount < 300) { pagesThinContent++; }
-    if (internalLinks < 3) { pagesLowInternalLinks++; }
-    if (!hasOG) { pagesMissingOG++; }
-    if (!hasCanonical) { pagesMissingCanonical++; }
-    if (!el.h1s?.length) { pagesMissingH1++; }
-    if (!hasViewport) { pagesMissingViewport++; }
-    if (extractionConfidence === 'low') { pagesLowExtractionConfidence++; }
+    if (!hasSchema) {
+      pagesNoSchema++;
+    }
+    if (imageCount === 0) {
+      pagesNoImages++;
+    }
+    if (imagesMissingAlt > 0) {
+      pagesMissingAlt++;
+    }
+    if (wordCount < 300) {
+      pagesThinContent++;
+    }
+    if (internalLinks < 3) {
+      pagesLowInternalLinks++;
+    }
+    if (!hasOG) {
+      pagesMissingOG++;
+    }
+    if (!hasCanonical) {
+      pagesMissingCanonical++;
+    }
+    if (!el.h1s?.length) {
+      pagesMissingH1++;
+    }
+    if (!hasViewport) {
+      pagesMissingViewport++;
+    }
+    if (extractionConfidence === 'low') {
+      pagesLowExtractionConfidence++;
+    }
 
     lines.push(`• ${pagePath}`);
     lines.push(`  Title: "${title}" (${el.titleLength || title.length} chars)`);
-    lines.push(`  Meta desc: "${desc.substring(0, 100)}${desc.length > 100 ? '...' : ''}" (${el.metaDescriptionLength || desc.length} chars)`);
+    lines.push(
+      `  Meta desc: "${desc.substring(0, 100)}${desc.length > 100 ? '...' : ''}" (${el.metaDescriptionLength || desc.length} chars)`
+    );
     lines.push(`  H1: "${h1}" | H2s: ${h2Count} | H3s: ${h3Count}`);
-    lines.push(`  Words: ${wordCount} | Schema: ${hasSchema ? schemaTypes.join(', ') || 'yes (unknown type)' : 'NONE'}`);
-    lines.push(`  Images: ${imageCount} (${imagesMissingAlt} missing alt text) | Internal links: ${internalLinks} | External links: ${externalLinks}`);
-    lines.push(`  OG tags: ${hasOG ? 'yes' : 'MISSING'} | Twitter card: ${hasTwitterCards ? 'yes' : 'MISSING'} | Canonical: ${hasCanonical ? 'yes' : 'MISSING'} | Viewport: ${hasViewport ? 'yes' : 'MISSING'}`);
-    lines.push(`  Extraction confidence: ${extractionConfidence}${extractionConfidenceScore != null ? ` (${extractionConfidenceScore})` : ''}`);
+    lines.push(
+      `  Words: ${wordCount} | Schema: ${hasSchema ? schemaTypes.join(', ') || 'yes (unknown type)' : 'NONE'}`
+    );
+    lines.push(
+      `  Images: ${imageCount} (${imagesMissingAlt} missing alt text) | Internal links: ${internalLinks} | External links: ${externalLinks}`
+    );
+    lines.push(
+      `  OG tags: ${hasOG ? 'yes' : 'MISSING'} | Twitter card: ${hasTwitterCards ? 'yes' : 'MISSING'} | Canonical: ${hasCanonical ? 'yes' : 'MISSING'} | Viewport: ${hasViewport ? 'yes' : 'MISSING'}`
+    );
+    lines.push(
+      `  Extraction confidence: ${extractionConfidence}${extractionConfidenceScore != null ? ` (${extractionConfidenceScore})` : ''}`
+    );
 
     // Include all issues (not just critical)
     const issues = page.issues || [];
     if (issues.length > 0) {
-      lines.push(`  ⚠ Issues: ${issues.map(i => `[${i.severity}] ${i.title}`).join(', ')}`);
+      lines.push(`  ⚠ Issues: ${issues.map((i) => `[${i.severity}] ${i.title}`).join(', ')}`);
     }
     lines.push('');
   }
@@ -487,21 +580,64 @@ function buildContentAuditSection(data) {
   // Add site-wide issue summary
   const total = pagesWithMetrics.length;
   lines.push('── SITE-WIDE ISSUE SUMMARY ──');
-  if (pagesNoSchema > 0) { lines.push(`⚠ ${pagesNoSchema}/${total} pages have NO structured data/schema markup → missing rich snippet opportunities`); }
-  if (pagesNoImages > 0) { lines.push(`⚠ ${pagesNoImages}/${total} pages have ZERO images → poor engagement, missing image search traffic`); }
-  if (pagesMissingAlt > 0) { lines.push(`⚠ ${pagesMissingAlt}/${total} pages have images with MISSING alt text → accessibility + image SEO issue`); }
-  if (pagesThinContent > 0) { lines.push(`⚠ ${pagesThinContent}/${total} pages have THIN content (<300 words) → unlikely to rank well`); }
-  if (pagesLowInternalLinks > 0) { lines.push(`⚠ ${pagesLowInternalLinks}/${total} pages have <3 internal links → weak internal link structure`); }
-  if (pagesMissingOG > 0) { lines.push(`⚠ ${pagesMissingOG}/${total} pages are MISSING Open Graph tags → poor social sharing appearance`); }
-  if (pagesMissingCanonical > 0) { lines.push(`⚠ ${pagesMissingCanonical}/${total} pages are MISSING canonical tags → duplicate content risk`); }
-  if (pagesMissingH1 > 0) { lines.push(`⚠ ${pagesMissingH1}/${total} pages are MISSING H1 tags → critical heading structure issue`); }
-  if (pagesMissingViewport > 0) { lines.push(`⚠ ${pagesMissingViewport}/${total} pages are MISSING viewport meta → mobile rendering issues`); }
-  if (pagesLowExtractionConfidence > 0) { lines.push(`⚠ ${pagesLowExtractionConfidence}/${total} pages have LOW extraction confidence → content-depth and heading issues may be provisional`); }
+  if (pagesNoSchema > 0) {
+    lines.push(
+      `⚠ ${pagesNoSchema}/${total} pages have NO structured data/schema markup → missing rich snippet opportunities`
+    );
+  }
+  if (pagesNoImages > 0) {
+    lines.push(
+      `⚠ ${pagesNoImages}/${total} pages have ZERO images → poor engagement, missing image search traffic`
+    );
+  }
+  if (pagesMissingAlt > 0) {
+    lines.push(
+      `⚠ ${pagesMissingAlt}/${total} pages have images with MISSING alt text → accessibility + image SEO issue`
+    );
+  }
+  if (pagesThinContent > 0) {
+    lines.push(
+      `⚠ ${pagesThinContent}/${total} pages have THIN content (<300 words) → unlikely to rank well`
+    );
+  }
+  if (pagesLowInternalLinks > 0) {
+    lines.push(
+      `⚠ ${pagesLowInternalLinks}/${total} pages have <3 internal links → weak internal link structure`
+    );
+  }
+  if (pagesMissingOG > 0) {
+    lines.push(
+      `⚠ ${pagesMissingOG}/${total} pages are MISSING Open Graph tags → poor social sharing appearance`
+    );
+  }
+  if (pagesMissingCanonical > 0) {
+    lines.push(
+      `⚠ ${pagesMissingCanonical}/${total} pages are MISSING canonical tags → duplicate content risk`
+    );
+  }
+  if (pagesMissingH1 > 0) {
+    lines.push(
+      `⚠ ${pagesMissingH1}/${total} pages are MISSING H1 tags → critical heading structure issue`
+    );
+  }
+  if (pagesMissingViewport > 0) {
+    lines.push(
+      `⚠ ${pagesMissingViewport}/${total} pages are MISSING viewport meta → mobile rendering issues`
+    );
+  }
+  if (pagesLowExtractionConfidence > 0) {
+    lines.push(
+      `⚠ ${pagesLowExtractionConfidence}/${total} pages have LOW extraction confidence → content-depth and heading issues may be provisional`
+    );
+  }
 
   return { heading: 'Content Audit — Full Page-Level SEO Analysis', content: lines.join('\n') };
 }
 
-import { buildHistoricalEffectivenessSection, buildAdaptiveSystemRules } from '../feedback/learning-context.mjs';
+import {
+  buildHistoricalEffectivenessSection,
+  buildAdaptiveSystemRules,
+} from '../feedback/learning-context.mjs';
 
 function buildHistoricalSection(data, maxCategories) {
   return buildHistoricalEffectivenessSection(data.historicalEffectiveness, { maxCategories });
@@ -525,17 +661,25 @@ function buildKeywordIntentSection(data) {
   // High-value underperforming queries
   if (intents.highValueQueries?.length > 0) {
     lines.push('');
-    lines.push(`🎯 HIGH-VALUE QUERIES NEEDING ATTENTION (transactional/commercial intent, underperforming):`);
+    lines.push(
+      `🎯 HIGH-VALUE QUERIES NEEDING ATTENTION (transactional/commercial intent, underperforming):`
+    );
     for (const q of intents.highValueQueries.slice(0, 8)) {
-      lines.push(`• "${q.query}" [${q.intent}] — pos: ${safe(q.position)}, imp: ${fmt(q.impressions)}, biz value: ${q.businessValue}/10`);
-      lines.push(`  Recommended content type: ${q.contentType}, likely SERP features: ${q.serpFeatures?.join(', ') || 'standard'}`);
+      lines.push(
+        `• "${q.query}" [${q.intent}] — pos: ${safe(q.position)}, imp: ${fmt(q.impressions)}, biz value: ${q.businessValue}/10`
+      );
+      lines.push(
+        `  Recommended content type: ${q.contentType}, likely SERP features: ${q.serpFeatures?.join(', ') || 'standard'}`
+      );
     }
   }
 
   // Intent mismatches — highest ROI fixes
   if (intents.intentMismatches?.length > 0) {
     lines.push('');
-    lines.push(`⚠ INTENT MISMATCHES (page content doesn't match search intent — fix these for highest ROI):`);
+    lines.push(
+      `⚠ INTENT MISMATCHES (page content doesn't match search intent — fix these for highest ROI):`
+    );
     for (const m of intents.intentMismatches.slice(0, 8)) {
       lines.push(`• "${m.query}" [${m.intent}] → ${m.page}`);
       lines.push(`  Problem: ${m.explanation}`);
@@ -543,7 +687,10 @@ function buildKeywordIntentSection(data) {
     }
   }
 
-  return { heading: 'Keyword Intent Analysis (Business Value Prioritization)', content: lines.join('\n') };
+  return {
+    heading: 'Keyword Intent Analysis (Business Value Prioritization)',
+    content: lines.join('\n'),
+  };
 }
 
 // ── Phase 17: Search Appearances (SERP Features) ───────────────────────
@@ -560,11 +707,15 @@ function buildSearchAppearancesSection(data) {
 
   for (const sa of appearances) {
     const type = sa.searchAppearance || sa.type || 'unknown';
-    lines.push(`• ${type}: ${fmt(sa.impressions || 0)} impressions, ${fmt(sa.clicks || 0)} clicks, CTR: ${pct(sa.ctr || 0)}, pos: ${safe(sa.position)}`);
+    lines.push(
+      `• ${type}: ${fmt(sa.impressions || 0)} impressions, ${fmt(sa.clicks || 0)} clicks, CTR: ${pct(sa.ctr || 0)}, pos: ${safe(sa.position)}`
+    );
   }
 
   // Missing features analysis
-  const hasFeature = new Set(appearances.map(a => (a.searchAppearance || a.type || '').toUpperCase()));
+  const hasFeature = new Set(
+    appearances.map((a) => (a.searchAppearance || a.type || '').toUpperCase())
+  );
   const missingFeatures = [];
   if (!hasFeature.has('RICH_RESULT') && !hasFeature.has('FAQ_RICH_RESULT')) {
     missingFeatures.push('FAQ/Rich Results (add FAQ schema to eligible pages)');
@@ -591,7 +742,9 @@ function buildSearchAppearancesSection(data) {
 
 function buildSERPCompetitiveSection(data) {
   const serp = data.serpCompetition;
-  if (!serp) { return { heading: 'Competitive SERP Intelligence', content: '' }; }
+  if (!serp) {
+    return { heading: 'Competitive SERP Intelligence', content: '' };
+  }
 
   const lines = [];
   lines.push(`Analysis mode: ${serp.mode}`);
@@ -601,17 +754,23 @@ function buildSERPCompetitiveSection(data) {
     lines.push('');
     lines.push('Top competing domains in your keyword space:');
     for (const c of serp.competitors.slice(0, 5)) {
-      lines.push(`• ${c.domain}: appears ${c.appearances}x, avg pos ${safe(c.avgPosition)}, keywords: ${c.keywords.slice(0, 3).join(', ')}`);
+      lines.push(
+        `• ${c.domain}: appears ${c.appearances}x, avg pos ${safe(c.avgPosition)}, keywords: ${c.keywords.slice(0, 3).join(', ')}`
+      );
     }
   }
 
   // Content gaps
   if (serp.contentGaps?.length > 0) {
     lines.push('');
-    lines.push(`⚠ CONTENT GAPS (${serp.contentGaps.length} keywords where competitors outrank you):`);
+    lines.push(
+      `⚠ CONTENT GAPS (${serp.contentGaps.length} keywords where competitors outrank you):`
+    );
     for (const gap of serp.contentGaps.slice(0, 8)) {
       lines.push(`• "${gap.query}" — ${gap.explanation}`);
-      if (gap.recommendation) { lines.push(`  → ${gap.recommendation}`); }
+      if (gap.recommendation) {
+        lines.push(`  → ${gap.recommendation}`);
+      }
     }
   }
 
@@ -657,7 +816,9 @@ function buildIndexingSection(data) {
   lines.push(`${idx.inspected} URLs inspected:`);
   lines.push(`• Indexed: ${idx.summary?.indexed || 0}`);
   lines.push(`• Not indexed: ${idx.summary?.notIndexed || 0}`);
-  if (idx.summary?.crawled) { lines.push(`• Crawled (not yet indexed): ${idx.summary.crawled}`); }
+  if (idx.summary?.crawled) {
+    lines.push(`• Crawled (not yet indexed): ${idx.summary.crawled}`);
+  }
 
   // Indexing issues
   if (idx.issues?.length > 0) {
@@ -677,7 +838,10 @@ function buildIndexingSection(data) {
     }
   }
 
-  return { heading: 'Indexing Status (Pages Not Indexed = Zero Traffic)', content: lines.join('\n') };
+  return {
+    heading: 'Indexing Status (Pages Not Indexed = Zero Traffic)',
+    content: lines.join('\n'),
+  };
 }
 
 // ── Phase 17: Anomaly Alerts ────────────────────────────────────────────
@@ -690,7 +854,9 @@ function buildAnomalySection(data) {
 
   const lines = [];
   const stats = anomalies.stats || {};
-  lines.push(`${stats.total || anomalies.anomalies.length} anomalies detected (${stats.critical || 0} critical, ${stats.warning || 0} warning):`);
+  lines.push(
+    `${stats.total || anomalies.anomalies.length} anomalies detected (${stats.critical || 0} critical, ${stats.warning || 0} warning):`
+  );
   lines.push('');
 
   for (const a of anomalies.anomalies.slice(0, 10)) {
@@ -698,11 +864,16 @@ function buildAnomalySection(data) {
     const emoji = severity === 'critical' ? '🚨' : severity === 'warning' ? '⚠' : 'ℹ';
     lines.push(`${emoji} [${severity}] ${a.metric || a.type}: ${a.message || a.description}`);
     if (a.currentValue !== undefined && a.previousValue !== undefined) {
-      lines.push(`  Previous: ${a.previousValue} → Current: ${a.currentValue} (${a.changePercent ? a.changePercent + '%' : 'changed'})`);
+      lines.push(
+        `  Previous: ${a.previousValue} → Current: ${a.currentValue} (${a.changePercent ? a.changePercent + '%' : 'changed'})`
+      );
     }
   }
 
-  return { heading: 'Anomaly Alerts (Sudden Changes Requiring Investigation)', content: lines.join('\n') };
+  return {
+    heading: 'Anomaly Alerts (Sudden Changes Requiring Investigation)',
+    content: lines.join('\n'),
+  };
 }
 
 // ── Phase 17: Cross-Platform Section (Google vs Bing) ───────────────────
@@ -722,13 +893,18 @@ function buildCrossPlatformSection(data) {
   // Overall Bing stats
   const bingTotalClicks = bingQueries.reduce((s, q) => s + (q.clicks || 0), 0);
   const bingTotalImp = bingQueries.reduce((s, q) => s + (q.impressions || 0), 0);
-  const bingAvgPos = bingQueries.length > 0 ? bingQueries.reduce((s, q) => s + (q.position || 0), 0) / bingQueries.length : 0;
-  lines.push(`Bing totals: ${fmt(bingTotalImp)} impressions, ${fmt(bingTotalClicks)} clicks, avg pos ${safe(bingAvgPos)}`);
+  const bingAvgPos =
+    bingQueries.length > 0
+      ? bingQueries.reduce((s, q) => s + (q.position || 0), 0) / bingQueries.length
+      : 0;
+  lines.push(
+    `Bing totals: ${fmt(bingTotalImp)} impressions, ${fmt(bingTotalClicks)} clicks, avg pos ${safe(bingAvgPos)}`
+  );
 
   // Top Bing queries not in GSC top queries
-  const gscQuerySet = new Set(gscQueries.map(q => q.query?.toLowerCase()));
+  const gscQuerySet = new Set(gscQueries.map((q) => q.query?.toLowerCase()));
   const bingOnly = bingQueries
-    .filter(q => !gscQuerySet.has((q.query || q.keyword || '').toLowerCase()))
+    .filter((q) => !gscQuerySet.has((q.query || q.keyword || '').toLowerCase()))
     .sort((a, b) => (b.impressions || 0) - (a.impressions || 0))
     .slice(0, 5);
 
@@ -736,7 +912,9 @@ function buildCrossPlatformSection(data) {
     lines.push('');
     lines.push('Bing-only keywords (not tracked in Google — potential Google opportunities):');
     for (const q of bingOnly) {
-      lines.push(`• "${q.query || q.keyword}" — ${fmt(q.impressions || 0)} imp, pos: ${safe(q.position)}`);
+      lines.push(
+        `• "${q.query || q.keyword}" — ${fmt(q.impressions || 0)} imp, pos: ${safe(q.position)}`
+      );
     }
   }
 
@@ -746,7 +924,9 @@ function buildCrossPlatformSection(data) {
     lines.push('');
     lines.push('Top Bing keywords by clicks:');
     for (const q of bingTop) {
-      lines.push(`• "${q.query || q.keyword}" — ${fmt(q.clicks || 0)} clicks, ${fmt(q.impressions || 0)} imp, pos: ${safe(q.position)}`);
+      lines.push(
+        `• "${q.query || q.keyword}" — ${fmt(q.clicks || 0)} clicks, ${fmt(q.impressions || 0)} imp, pos: ${safe(q.position)}`
+      );
     }
   }
 
@@ -774,8 +954,10 @@ function buildPageSpeedSection(data) {
   // CWV pass/fail overview
   if (summary.cwvPassing !== undefined || summary.cwvFailing !== undefined) {
     const total = (summary.cwvPassing || 0) + (summary.cwvFailing || 0);
-    const passRate = total > 0 ? ((summary.cwvPassing || 0) / total * 100).toFixed(0) : '?';
-    lines.push(`CWV pass rate: ${passRate}% of pages pass all Core Web Vitals (${summary.cwvPassing || 0}/${total})`);
+    const passRate = total > 0 ? (((summary.cwvPassing || 0) / total) * 100).toFixed(0) : '?';
+    lines.push(
+      `CWV pass rate: ${passRate}% of pages pass all Core Web Vitals (${summary.cwvPassing || 0}/${total})`
+    );
   }
 
   // Per-page breakdown
@@ -787,10 +969,18 @@ function buildPageSpeedSection(data) {
     const cwv = page.cwv || {};
 
     const parts = [`Score: ${score}/100`];
-    if (cwv.lcp?.value !== undefined) { parts.push(`LCP: ${safe(cwv.lcp.value / 1000, 2)}s [${cwv.lcp.rating || '?'}]`); }
-    if (cwv.inp?.value !== undefined) { parts.push(`INP: ${safe(cwv.inp.value, 0)}ms [${cwv.inp.rating || '?'}]`); }
-    if (cwv.cls?.value !== undefined) { parts.push(`CLS: ${safe(cwv.cls.value, 3)} [${cwv.cls.rating || '?'}]`); }
-    if (cwv.fcp?.value !== undefined) { parts.push(`FCP: ${safe(cwv.fcp.value / 1000, 2)}s`); }
+    if (cwv.lcp?.value !== undefined) {
+      parts.push(`LCP: ${safe(cwv.lcp.value / 1000, 2)}s [${cwv.lcp.rating || '?'}]`);
+    }
+    if (cwv.inp?.value !== undefined) {
+      parts.push(`INP: ${safe(cwv.inp.value, 0)}ms [${cwv.inp.rating || '?'}]`);
+    }
+    if (cwv.cls?.value !== undefined) {
+      parts.push(`CLS: ${safe(cwv.cls.value, 3)} [${cwv.cls.rating || '?'}]`);
+    }
+    if (cwv.fcp?.value !== undefined) {
+      parts.push(`FCP: ${safe(cwv.fcp.value / 1000, 2)}s`);
+    }
 
     lines.push(`• ${path} — ${parts.join(', ')}`);
   }
@@ -827,14 +1017,18 @@ function buildBacklinkSection(data) {
   // Authority overview
   const mode = bl.mode === 'api' ? 'API data' : 'GSC-estimated heuristic';
   lines.push(`Analysis mode: ${mode}`);
-  lines.push(`Domain authority score: ${safe(bl.authorityScore, 0)}/100 (${bl.estimatedAuthority || '?'})`);
+  lines.push(
+    `Domain authority score: ${safe(bl.authorityScore, 0)}/100 (${bl.estimatedAuthority || '?'})`
+  );
 
   // Authority signals
   if (bl.signals?.length) {
     lines.push('');
     lines.push('Authority signals:');
     for (const sig of bl.signals) {
-      lines.push(`• ${sig.signal || sig.name}: ${sig.description || sig.value} — ${sig.impact || sig.interpretation || ''}`);
+      lines.push(
+        `• ${sig.signal || sig.name}: ${sig.description || sig.value} — ${sig.impact || sig.interpretation || ''}`
+      );
     }
   }
 
@@ -843,10 +1037,18 @@ function buildBacklinkSection(data) {
     const m = bl.metrics;
     lines.push('');
     lines.push('Backlink metrics:');
-    if (m.totalBacklinks !== undefined) { lines.push(`• Total backlinks: ${fmt(m.totalBacklinks)}`); }
-    if (m.referringDomains !== undefined) { lines.push(`• Referring domains: ${fmt(m.referringDomains)}`); }
-    if (m.domainRating !== undefined) { lines.push(`• Domain rating: ${safe(m.domainRating, 0)}`); }
-    if (m.domainAuthority !== undefined) { lines.push(`• Domain authority: ${safe(m.domainAuthority, 0)}`); }
+    if (m.totalBacklinks !== undefined) {
+      lines.push(`• Total backlinks: ${fmt(m.totalBacklinks)}`);
+    }
+    if (m.referringDomains !== undefined) {
+      lines.push(`• Referring domains: ${fmt(m.referringDomains)}`);
+    }
+    if (m.domainRating !== undefined) {
+      lines.push(`• Domain rating: ${safe(m.domainRating, 0)}`);
+    }
+    if (m.domainAuthority !== undefined) {
+      lines.push(`• Domain authority: ${safe(m.domainAuthority, 0)}`);
+    }
   }
 
   // Page-level bottlenecks
@@ -855,7 +1057,9 @@ function buildBacklinkSection(data) {
     lines.push('Pages where authority (not content) is the ranking bottleneck:');
     for (const pb of bl.pageBottlenecks.slice(0, 8)) {
       const path = pb.page ? new URL(pb.page).pathname : pb.page;
-      lines.push(`• ${path} — avg pos: ${safe(pb.avgPosition)}, imp: ${fmt(pb.impressions)}, reason: ${pb.bottleneck || 'low authority'}`);
+      lines.push(
+        `• ${path} — avg pos: ${safe(pb.avgPosition)}, imp: ${fmt(pb.impressions)}, reason: ${pb.bottleneck || 'low authority'}`
+      );
     }
   }
 
@@ -886,9 +1090,13 @@ function buildContentBriefSection(data) {
   const lines = [];
   const summary = briefs.summary || {};
 
-  lines.push(`Content briefs generated: ${briefs.briefs.length} (from ${summary.totalCandidates || '?'} candidates)`);
+  lines.push(
+    `Content briefs generated: ${briefs.briefs.length} (from ${summary.totalCandidates || '?'} candidates)`
+  );
   if (summary.estimatedTotalTrafficPotential) {
-    lines.push(`Estimated total traffic potential: ${fmt(summary.estimatedTotalTrafficPotential)} monthly visits`);
+    lines.push(
+      `Estimated total traffic potential: ${fmt(summary.estimatedTotalTrafficPotential)} monthly visits`
+    );
   }
 
   // Top briefs
@@ -897,14 +1105,26 @@ function buildContentBriefSection(data) {
   for (const brief of briefs.briefs.slice(0, 8)) {
     lines.push('');
     // Use titles array (first option) or primaryKeyword as fallback
-    const displayTitle = (brief.titles && brief.titles[0]) || brief.title || brief.primaryKeyword || 'Untitled';
+    const displayTitle =
+      (brief.titles && brief.titles[0]) || brief.title || brief.primaryKeyword || 'Untitled';
     lines.push(`■ "${displayTitle}"`);
     const intentType = brief.intent?.type || brief.searchIntent || 'informational';
-    if (brief.primaryKeyword) { lines.push(`  Primary keyword: "${brief.primaryKeyword}" (${intentType} intent)`); }
-    if (brief.trafficPotential) { lines.push(`  Estimated traffic: ${fmt(brief.trafficPotential)}/mo`); }
-    if (brief.estimatedTraffic) { lines.push(`  Estimated traffic: ${fmt(brief.estimatedTraffic)}/mo`); }
-    const wordCount = typeof brief.wordCountTarget === 'object' ? brief.wordCountTarget?.target : (brief.wordCountTarget || brief.recommendedWordCount);
-    if (wordCount) { lines.push(`  Recommended length: ${fmt(wordCount)} words`); }
+    if (brief.primaryKeyword) {
+      lines.push(`  Primary keyword: "${brief.primaryKeyword}" (${intentType} intent)`);
+    }
+    if (brief.trafficPotential) {
+      lines.push(`  Estimated traffic: ${fmt(brief.trafficPotential)}/mo`);
+    }
+    if (brief.estimatedTraffic) {
+      lines.push(`  Estimated traffic: ${fmt(brief.estimatedTraffic)}/mo`);
+    }
+    const wordCount =
+      typeof brief.wordCountTarget === 'object'
+        ? brief.wordCountTarget?.target
+        : brief.wordCountTarget || brief.recommendedWordCount;
+    if (wordCount) {
+      lines.push(`  Recommended length: ${fmt(wordCount)} words`);
+    }
     if (brief.outline?.length) {
       lines.push('  Suggested outline:');
       for (const h2 of brief.outline.slice(0, 5)) {
@@ -912,12 +1132,22 @@ function buildContentBriefSection(data) {
       }
     }
     if (brief.relatedKeywords?.length) {
-      lines.push(`  Related keywords to include: ${brief.relatedKeywords.slice(0, 5).map(k => `"${k}"`).join(', ')}`);
+      lines.push(
+        `  Related keywords to include: ${brief.relatedKeywords
+          .slice(0, 5)
+          .map((k) => `"${k}"`)
+          .join(', ')}`
+      );
     }
     const links = brief.internalLinks || brief.internalLinkTargets || [];
     if (links.length) {
-      const linkTargets = links.slice(0, 3).map(l => typeof l === 'string' ? l : l.target || l.page || '').filter(Boolean);
-      if (linkTargets.length) { lines.push(`  Internal link to: ${linkTargets.join(', ')}`); }
+      const linkTargets = links
+        .slice(0, 3)
+        .map((l) => (typeof l === 'string' ? l : l.target || l.page || ''))
+        .filter(Boolean);
+      if (linkTargets.length) {
+        lines.push(`  Internal link to: ${linkTargets.join(', ')}`);
+      }
     }
     const schema = brief.schemaType || brief.schemaRecommendation;
     if (schema) {
@@ -930,9 +1160,15 @@ function buildContentBriefSection(data) {
     lines.push('');
     lines.push('Brief sources:');
     const src = summary.topicSources;
-    if (src.contentGaps) { lines.push(`• Content gaps: ${src.contentGaps}`); }
-    if (src.clusterGaps) { lines.push(`• Cluster/pillar gaps: ${src.clusterGaps}`); }
-    if (src.strikingDistance) { lines.push(`• Striking-distance opportunities: ${src.strikingDistance}`); }
+    if (src.contentGaps) {
+      lines.push(`• Content gaps: ${src.contentGaps}`);
+    }
+    if (src.clusterGaps) {
+      lines.push(`• Cluster/pillar gaps: ${src.clusterGaps}`);
+    }
+    if (src.strikingDistance) {
+      lines.push(`• Striking-distance opportunities: ${src.strikingDistance}`);
+    }
   }
 
   return { heading: 'Content Brief Opportunities', content: lines.join('\n') };
@@ -941,21 +1177,33 @@ function buildContentBriefSection(data) {
 // ── Formatting helpers ─────────────────────────────────────────────────
 
 function fmt(n) {
-  if (n === undefined || n === null) { return '0'; }
-  if (n >= 1_000_000) { return (n / 1_000_000).toFixed(1) + 'M'; }
-  if (n >= 1_000) { return (n / 1_000).toFixed(1) + 'K'; }
+  if (n === undefined || n === null) {
+    return '0';
+  }
+  if (n >= 1_000_000) {
+    return (n / 1_000_000).toFixed(1) + 'M';
+  }
+  if (n >= 1_000) {
+    return (n / 1_000).toFixed(1) + 'K';
+  }
   return String(Math.round(n));
 }
 
 function pct(v) {
-  if (v === undefined || v === null) { return '0%'; }
+  if (v === undefined || v === null) {
+    return '0%';
+  }
   // If the value looks like a ratio (< 1), convert to percentage
-  if (Math.abs(v) < 1) { return (v * 100).toFixed(1) + '%'; }
+  if (Math.abs(v) < 1) {
+    return (v * 100).toFixed(1) + '%';
+  }
   return v.toFixed(1) + '%';
 }
 
 /** Safe toFixed — returns fallback string if value is undefined/null/NaN */
 function safe(v, decimals = 1, fallback = '?') {
-  if (v === undefined || v === null || isNaN(v)) { return fallback; }
+  if (v === undefined || v === null || isNaN(v)) {
+    return fallback;
+  }
   return Number(v).toFixed(decimals);
 }

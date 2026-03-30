@@ -52,10 +52,17 @@ export async function handleClearErrors(c) {
 // ── HTML Renderer ─────────────────────────────────────────────────────────
 
 function renderErrorDashboard(errors) {
-  const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const esc = (s) =>
+    String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
   const severityColor = { critical: '#e74c3c', high: '#e67e22', medium: '#f39c12', low: '#95a5a6' };
 
-  const rows = errors.map((e) => `
+  const rows = errors
+    .map(
+      (e) => `
     <tr class="severity-${esc(e.severity)}">
       <td><span class="badge" style="background:${severityColor[e.severity] || '#999'}">${esc(e.severity)}</span></td>
       <td class="ts">${esc(e.timestamp)}</td>
@@ -63,7 +70,9 @@ function renderErrorDashboard(errors) {
       <td class="msg">${esc(e.message)}</td>
       <td class="mono">${esc(e.requestId)}</td>
       <td>${esc(e.userId)}</td>
-    </tr>`).join('');
+    </tr>`
+    )
+    .join('');
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -103,11 +112,15 @@ tr:hover{background:#1e293b}
   <button class="danger" onclick="if(confirm('Clear errors older than 7 days?'))fetch('/admin/errors/clear',{method:'POST',headers:{'Authorization':document.querySelector('[data-token]')?.dataset.token||prompt('Admin token:')}}).then(r=>r.json()).then(d=>{alert(d.message);location.reload()})">Clear Old</button>
   <span class="count">${errors.length} error${errors.length === 1 ? '' : 's'}</span>
 </div>
-${errors.length === 0 ? '<div class="empty">No errors recorded. System healthy.</div>' : `
+${
+  errors.length === 0
+    ? '<div class="empty">No errors recorded. System healthy.</div>'
+    : `
 <table>
 <thead><tr><th>Severity</th><th>Time</th><th>Context</th><th>Message</th><th>Request ID</th><th>User</th></tr></thead>
 <tbody>${rows}</tbody>
-</table>`}
+</table>`
+}
 </body>
 </html>`;
 }

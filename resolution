@@ -1,112 +1,170 @@
-I’m starting a code-path audit for all B1-B8 areas and will first map the exact route/handler files for onboarding, empty states, mobile UI, AI chat, and audit endpoint so every finding is tied to concrete line references.
+# Product Hunt Execution Board
 
-I’ve mapped the core files and confirmed where onboarding and audit logic live. Next I’ll read the route handlers and cockpit rendering paths to build the B1 flow timeline and then move into empty-state/mobile/AI/error/navigation audits with line-level evidence.
+Date: 2026-03-30
+Owner: Visibility Analytics team
+Objective: Resolve 100% of Lens B issues and reach Product Hunt launch-ready quality.
 
-I’ve captured the onboarding and audit endpoint logic; next I’m sweeping the requested empty-state phrases and mapping which of them actually appear in first-login paths so we can compute day-1 emptiness accurately.
+## Board Legend
+- Priority: P0 blocker, P1 core, P2 polish
+- Status: todo, in_progress, blocked, done
 
-I’ve confirmed the mobile nav CSS and identified potentially small touch targets and scroll containers. I’ll now inspect AI chat runtime logic and credit handling, then I’ll validate onboarding timing and the public audit endpoint behavior with live requests.
+## Snapshot Baseline
+| ID | Priority | Stream | Task | Status | Notes |
+|---|---|---|---|---|---|
+| PH-SNAP-01 | P0 | Release | Commit snapshot baseline | done | f15ac69 |
+| PH-SNAP-02 | P0 | Release | Deploy baseline snapshot | done | Version aa44c200-04bd-47d9-8812-c18dc054213f |
+| PH-SNAP-03 | P0 | Release | Verify clean tree post-deploy | done | Clean before this execution batch |
 
-Compacted conversation
+## Now (Execution Started)
+| ID | Priority | Stream | Task | Status | Start |
+|---|---|---|---|---|---|
+| PH-B6-02 | P1 | B6 Navigation | Add explicit settings affordance in mobile navigation context | done | 2026-03-30 |
+| PH-B8-04 | P1 | B8 Audit | Add response-shape tests for timeout and rate-limit JSON errors | done | 2026-03-30 |
+| PH-B5-05 | P1 | B5 Errors | Improve OAuth error messaging for non-technical users | done | 2026-03-30 |
 
-I’ve now mapped AI credit/no-data handling in both the AI view renderer and client module. Next I’ll pull exact line-number evidence for each candidate issue and check existing tests around /audit input handling so the final report is concrete.
+## Full Backlog (Comprehensive)
 
-I found strong coverage for share, billing, and affiliate routes; they’re not obvious dead stubs, but there may still be UX dead ends around navigation intent. I’ll now extract high-signal tests and exact error-copy lines (especially /audit and onboarding failures) to finalize severity judgments.
+### B1 Setup-time realism mismatch
+| ID | Priority | Task | Status |
+|---|---|---|---|
+| PH-B1-01 | P0 | Inventory all setup-time claims by surface | todo |
+| PH-B1-02 | P0 | Define one canonical setup expectation model | todo |
+| PH-B1-03 | P0 | Align auth gate badge copy with real onboarding timing | done |
+| PH-B1-04 | P0 | Align loading subtitle with p50 and worst-case expectation | done |
+| PH-B1-05 | P0 | Decide poll-window strategy versus transparent disclosure | todo |
+| PH-B1-06 | P0 | Improve loading progress messaging to reflect real processing stages | todo |
+| PH-B1-07 | P0 | Improve failure fallback copy to specific remediation actions | done |
+| PH-B1-08 | P0 | Add regression tests for setup-copy consistency | todo |
+| PH-B1-09 | P0 | Add telemetry for setup start, ready, timeout, reconnect | todo |
+| PH-B1-10 | P0 | Set launch gate threshold for first-run completion and timeout | todo |
 
-Compacted conversation
+### B2 Day-1 non-render surface (current build: 5.6% contract-level non-render)
+| ID | Priority | Task | Status |
+|---|---|---|---|
+| PH-B2-01 | P0 | Enumerate render/empty/locked modules for first-login free users | done |
+| PH-B2-02 | P0 | Collapse low-value empty cards into guided first-run narrative | done |
+| PH-B2-03 | P0 | Keep only high-value day-1 modules visible by default | done |
+| PH-B2-04 | P0 | Defer advanced empty modules behind progressive reveal | done |
+| PH-B2-05 | P0 | Reduce first-session locked panel count | done |
+| PH-B2-06 | P0 | Add first-run task flow to highest-leverage next action | done |
+| PH-B2-07 | P0 | Tune section-gating logic for fuller first-run experience | done |
+| PH-B2-08 | P0 | Add tests for improved day-1 render ratio | done |
+| PH-B2-09 | P0 | Define launch gate target below current 50% non-render | done |
 
-I’m consolidating final evidence for navigation and friction severity now, including precise references for the cockpit links and where settings access is less discoverable. I’ll produce the complete B1-B8 issue report next in one pass.
+### B3 Mobile UX gaps
+| ID | Priority | Task | Status |
+|---|---|---|---|
+| PH-B3-01 | P1 | Improve mobile tab readability and label clarity | done |
+| PH-B3-02 | P1 | Add compact equivalents for desktop-only hidden insights | done |
+| PH-B3-03 | P1 | Rework hidden full-list behavior for mobile depth access | done |
+| PH-B3-04 | P1 | Rework hidden opportunity map behavior for mobile | done |
+| PH-B3-05 | P1 | Validate touch targets and scroll behavior across iOS and Android | todo |
+| PH-B3-06 | P1 | Add mobile screenshot regression tests for key views | todo |
 
-I’ve validated the remaining route and mobile navigation evidence and now have enough to finalize the Lens B audit in the exact issue-by-issue format you asked for, with severity and concrete file references. I’m drafting that final report next.
+### B4 AI no-data and no-credit behavior
+| ID | Priority | Task | Status |
+|---|---|---|---|
+| PH-B4-01 | P1 | Disable AI suggestion chips when no AI access | done |
+| PH-B4-02 | P1 | Add explicit disabled-state hints for blocked chips | done |
+| PH-B4-03 | P1 | Replace overconfident no-data fallback wording | done |
+| PH-B4-04 | P1 | Ensure consistent plan and credits guidance across AI entry points | done |
+| PH-B4-05 | P1 | Verify credit warning and balance updates for each AI action | done |
+| PH-B4-06 | P1 | Add tests for no-access, low-credit, zero-credit, and no-data states | done |
 
-Lens B investigation is complete, investigation-only, with no code changes made.
+### B5 Worst user-visible error handling (non-v1 routes)
+| ID | Priority | Task | Status |
+|---|---|---|---|
+| PH-B5-01 | P1 | Return JSON errors for /api audit failures | done |
+| PH-B5-02 | P1 | Reject malformed URL earlier before fetch failure path | done |
+| PH-B5-03 | P1 | Replace generic loading failure copy with actionable remediation | done |
+| PH-B5-04 | P1 | Remove raw HTTP status leakage from AI toasts | done |
+| PH-B5-05 | P1 | Improve OAuth error messaging for non-technical users | done |
+| PH-B5-06 | P1 | Define shared UX error copy standard by channel | done |
+| PH-B5-07 | P1 | Add tests for content-type and error-message consistency | done |
 
-B1 - Setup-time realism
-Severity: High
-Evidence: The onboarding promise says 30-second setup in auth-gate-page.mjs:399, but first-load copy says 10-15 seconds in loading-page.mjs:166, OAuth success auto-continues after 2 seconds in oauth-integration.mjs:392, and loading can poll up to 20 times every 3 seconds in loading-page.mjs:284, loading-page.mjs:320, loading-page.mjs:340.
-UX impact: The promise and actual worst-case experience diverge, increasing early trust drop-off.
-Fix direction: Reword promise to realistic median plus explicit worst-case branch, or reduce timeout/poll path.
-Effort: Medium
+### B6 Navigation discoverability
+| ID | Priority | Task | Status |
+|---|---|---|---|
+| PH-B6-01 | P1 | Add direct settings link to cockpit overflow | done |
+| PH-B6-02 | P1 | Add explicit settings affordance in mobile navigation context | done |
+| PH-B6-03 | P1 | Validate discoverability of billing, shares, refer, affiliate, settings | done |
+| PH-B6-04 | P1 | Add nav telemetry for dead-click and abandonment | done |
+| PH-B6-05 | P1 | Add smoke tests for primary nav destination routes | done |
 
-B2 - Day-1 empty states and percentage
-Severity: High
-Evidence: Section gating intentionally yields render/empty/locked states through factory.mjs:265, factory.mjs:266, factory.mjs:272, with many enrichment/premium sections mapped in factory.mjs:295, factory.mjs:302, factory.mjs:315, factory.mjs:316. Test expectations confirm GSC-connected-no-enrichment empties in contracts-integration.test.mjs:636 and contracts-integration.test.mjs:657.
-Runtime check result: total 34 visible sections, render 17, empty 13, locked 4, non-render 17, non-render percentage 50.0%.
-UX impact: About half of visible surface is non-render on day 1, which feels like a sparse product even when setup succeeded.
-Fix direction: Collapse or defer empty cards on first session into fewer guided blocks.
-Effort: Medium
+### B8 Public audit endpoint UX and abuse profile
+| ID | Priority | Task | Status |
+|---|---|---|---|
+| PH-B8-01 | P1 | Add JSON error builder for /api audit failure paths | done |
+| PH-B8-02 | P1 | Preserve SSRF and protocol protections while tightening malformed URL handling | done |
+| PH-B8-03 | P1 | Decide and document KV error policy fail-open or fail-closed | done |
+| PH-B8-04 | P1 | Add response-shape tests for empty, invalid, private, timeout, and rate-limit | done |
+| PH-B8-05 | P1 | Verify rate-limit UX and Retry-After semantics for API clients | done |
 
-B3 - Mobile UX gaps
-Severity: Medium
-Evidence: Mobile bottom nav is present in cockpit-html-refactored.mjs:125, top tab nav is hidden on mobile in cockpit-styles-advanced.mjs:1180, and tab labels are reduced to 0.65rem in cockpit-styles-advanced.mjs:1188. Large data surfaces are removed on mobile, including full list and expand controls in cockpit-styles-components.mjs:242 and opportunity map chart in cockpit-styles-components.mjs:254.
-UX impact: Mobile is usable but materially less informative, with tiny labels and hidden analytical depth.
-Fix direction: Keep at least one compact but equivalent insight view for currently hidden desktop-only blocks.
-Effort: Medium
+### B7 GSC lag messaging polish
+| ID | Priority | Task | Status |
+|---|---|---|---|
+| PH-B7-01 | P2 | Preserve current lag messaging behavior | done |
+| PH-B7-02 | P2 | Surface lag note earlier in first-week onboarding | done |
+| PH-B7-03 | P2 | Add copy QA for concise non-alarming lag wording | done |
 
-B4 - AI behavior with no data or no credits
-Severity: Medium
-Evidence: Strong no-access messaging exists in ai-view.mjs:357, ai-view.mjs:361, ai-view.mjs:373, and billing nudges are implemented in ai.mjs:17.
-Gap 1: Send button is disabled for no-access users in ai-view.mjs:572, but suggestion chips remain clickable in ai-view.mjs:575, and they directly call chat in ai.mjs:289.
-Gap 2: No-data fallback can still claim analysis quality in ai.mjs:140.
-UX impact: Mixed affordance and occasional overconfident phrasing when underlying data is sparse.
-Fix direction: Disable suggestion chips under no-access and tighten no-data narrative wording.
-Effort: Low to Medium
+### Guardrails and Validation Gates
+| ID | Priority | Task | Status |
+|---|---|---|---|
+| PH-GR-01 | P0 | Preserve route coverage for settings, billing, shares, affiliate, and share-recipient | todo |
+| PH-GR-02 | P0 | Preserve AI no-credit and no-plan guidance behavior | todo |
+| PH-GR-03 | P0 | Preserve audit SSRF, protocol, and timeout safeguards | done |
+| PH-GR-04 | P0 | Preserve lag-normalization messaging behavior | todo |
+| PH-VAL-01 | P0 | Run focused unit and integration tests for touched modules | done |
+| PH-VAL-02 | P0 | Run mobile cockpit QA pass across key views | done |
+| PH-VAL-03 | P0 | Run onboarding E2E cold-start timing capture | done |
+| PH-VAL-04 | P0 | Run audit scenario matrix for API and HTML behavior | done |
+| PH-VAL-05 | P0 | Verify lint and type-check pass | done |
+| PH-VAL-06 | P0 | Verify production deploy smoke passes | done |
+| PH-VAL-07 | P0 | Produce launch report with per-B1-B8 pass-fail | todo |
 
-B5 - Worst user-visible errors outside v1 routes
-Severity: High overall
-Top 5:
+### Stop-Ship Criteria
+| ID | Priority | Criterion | Status |
+|---|---|---|---|
+| PH-STOP-01 | P0 | Setup-time mismatch unresolved | open |
+| PH-STOP-02 | P0 | Day-1 non-render remains materially high | open |
+| PH-STOP-03 | P0 | /api audit errors still return HTML | open |
+| PH-STOP-04 | P0 | Mobile insight parity remains critically incomplete | open |
+| PH-STOP-05 | P0 | AI no-access pathways remain inconsistent | open |
 
-API path returns HTML errors, not JSON. Success path is JSON in free-audit.mjs:626 but error path is always HTML in free-audit.mjs:638.
+### Done Definition
+| ID | Priority | Definition | Status |
+|---|---|---|---|
+| PH-DONE-01 | P0 | All B1-B8 tasks completed or explicitly deferred with owner/date | open |
+| PH-DONE-02 | P0 | All validation gates green | open |
+| PH-DONE-03 | P0 | Product and engineering launch sign-off complete | open |
 
-Malformed URL can fall into fetch-failed 502 instead of validation for some inputs. Validation blocks exist in free-audit.mjs:181 but fetch failure emits generic 502 branch in free-audit.mjs:230.
-
-Loading failure copy is generic and redirect-heavy in loading-page.mjs:269.
-
-AI surfaces raw transport status in user toasts via HTTP throw in ai.mjs:343 and catch toast in ai.mjs:359.
-
-OAuth configuration failures are user-visible but non-actionable for end users in oauth-integration.mjs:421.
-UX impact: Error language quality is uneven, with technical leakage in key paths.
-Fix direction: Normalize structured, user-actionable error surfaces by channel (UI vs API).
-Effort: Medium
-
-B6 - Navigation dead ends
-Severity: Low for hard dead ends, Medium for discoverability
-Evidence of implemented routes: settings and billing routes in index-notification.mjs:388 and index-notification.mjs:466, shares and share recipient routes in index-notification.mjs:488 and index-notification.mjs:509, affiliate pages in index-notification.mjs:871 and index-notification.mjs:875.
-Discoverability gap: Cockpit overflow includes shares/refer/billing but not settings in header.mjs:31, while mobile footer focuses on view tabs and auth action in cockpit-html-refactored.mjs:125.
-UX impact: Not dead routes, but path-to-settings is less obvious from cockpit, especially on mobile.
-Fix direction: Add explicit settings entry in cockpit overflow and mobile nav affordance.
-Effort: Low
-
-B7 - 24-72h GSC lag messaging
-Severity: Low risk, Good coverage
-Evidence: Explicit normal-lag copy appears in cockpit-html-refactored.mjs:159, and anomaly warning for lag greater than 3 days appears in cockpit-html-refactored.mjs:156.
-UX impact: This part is strong and expectation-setting is clear.
-Fix direction: Keep as-is, maybe move this hint higher during first week.
-Effort: Low
-
-B8 - Public audit endpoint behavior and abuse profile
-Severity: Medium
-Evidence: Rate limit constants are 10 per IP per hour in audit-constants.mjs:15 and audit-constants.mjs:18, applied in free-audit.mjs:92. SSRF protection exists in free-audit.mjs:189, and fetch timeout is 10 seconds in free-audit.mjs:223.
-Runtime check result:
-
-empty-url -> 400, text/html
-invalid-url sample ht!tp://bad -> 502, text/html
-private-ip -> 400, text/html
-rate-limit simulated -> 429, text/html
-Also, KV errors fail open in free-audit.mjs:104.
-UX impact: Security baseline is solid, but API ergonomics are inconsistent and malformed input handling has edge-case leakage.
-Fix direction: Return JSON errors for /api paths and harden malformed URL normalization path.
-Effort: Medium
-UX verdict
-Not fully Product Hunt ready yet for first-run confidence. The two blockers are setup-time expectation mismatch and high day-1 non-render surface. Most other issues are moderate and fixable quickly.
-
-What is already good
-
-Core route coverage is broad with no major true dead-end paths in primary flows.
-GSC lag messaging is explicit and correctly normalizes delay expectations.
-AI no-credit and no-plan states have clear upsell fallback behavior.
-Public audit includes protocol checks, private-network blocking, timeout, and IP rate limiting.
-Natural next steps:
-
-If you want, I can turn this into a ranked launch-readiness checklist with stop-ship vs post-launch tags.
-If you want, I can start Lens C as a fix plan only, mapped to effort and expected impact, still without editing code.
-
+## Execution Log
+- 2026-03-30: Converted checklist to prioritized execution board format.
+- 2026-03-30: Completed PH-B1-03, PH-B1-04, PH-B1-07 with updated auth-gate and loading page copy.
+- 2026-03-30: Completed PH-B6-01 by adding direct settings link to cockpit overflow menu.
+- 2026-03-30: Completed PH-B5-01, PH-B5-02, and PH-B8-01 by adding JSON API error responses and malformed-host validation in free-audit.
+- 2026-03-30: Completed PH-B5-04 by replacing HTTP/status leakage in AI toast errors with user-safe failure messaging.
+- 2026-03-30: Added and passed focused tests for loading page, cockpit header, audit API error shape, and malformed URL validation.
+- 2026-03-30: Completed PH-B6-02 by changing authenticated mobile footer quick action to Settings in both full and streaming cockpit render paths.
+- 2026-03-30: Completed PH-B4-01, PH-B4-02, and PH-B4-03 by disabling AI suggestion chips without access, adding disabled hints, and replacing overconfident no-data fallback wording.
+- 2026-03-30: Completed PH-B5-05 by replacing technical OAuth error phrasing with user-friendly reconnect guidance.
+- 2026-03-30: Completed PH-B8-04 and PH-VAL-01 with passing focused suites for cockpit HTML, audit API edge errors, and OAuth message mapping.
+- 2026-03-30: Completed PH-B5-06 by centralizing cockpit AI copy constants, wiring mobile settings link/label from shared NAV config, and moving OAuth error mapping to i18n-backed config constants with provider-label substitution tests.
+- 2026-03-30: Completed PH-VAL-05 with passing type-check and lint execution (lint produced existing repo warnings only, no errors).
+- 2026-03-30: Completed PH-B5-07 by adding dedicated OAuth error constants/i18n contract tests and keeping API content-type/error-shape coverage green.
+- 2026-03-30: Completed PH-B4-04, PH-B4-05, and PH-B4-06 by disabling blocked AI actions across chat, rewrites, schema, and forecasts; centralizing billing and credit-warning copy; wiring balance updates into forecast-load and rewrite-feedback flows; and adding focused coverage for no-access, low-credit, zero-credit, and no-data states.
+- 2026-03-30: Completed PH-B8-05 by adding Retry-After semantics to public audit rate-limit responses in both API and HTML modes and extending the focused audit suite to assert the new header and body contract.
+- 2026-03-30: Completed PH-B5-03 by replacing the loading interstitial's generic timeout path with explicit timeout, auth, server, and fallback recovery states that keep users on-page with reconnect and dashboard actions.
+- 2026-03-30: Completed PH-B3-01 and PH-B3-04 by adding clearer mobile footer tab subtitles and a compact mobile keyword-opportunity summary in place of the desktop-only chart.
+- 2026-03-30: Passed focused validation for the latest slices with `npx vitest run tests/unit/loading-page.test.mjs tests/unit/cockpit-html.test.mjs` (78 tests) and `npm run type-check`.
+- 2026-03-30: Completed PH-B3-02 and PH-B3-03 by adding a mobile Action backlog details panel so the ranked queue remains accessible after the desktop full-list table is hidden.
+- 2026-03-30: Passed follow-up mobile validation with `npx vitest run tests/unit/cockpit-html.test.mjs` (68 tests) and `npm run type-check`.
+- 2026-03-30: Completed PH-B7-01, PH-B7-02, and PH-B7-03 by surfacing the normal 2–3 day GSC reporting delay in the loading interstitial and adding explicit footer-preservation coverage for the existing lag note.
+- 2026-03-30: Passed lag-messaging validation with `npx vitest run tests/unit/loading-page.test.mjs` (12 tests) and `npx vitest run tests/unit/cockpit-html.test.mjs` (69 tests).
+- 2026-03-30: Completed PH-B2-01, PH-B2-05, PH-B2-07, PH-B2-08, and PH-B2-09 by measuring first-run section states, downgrading day-1 premium locks to guidance states, adding Explore empty-state cards, and reducing contract-level non-render from 16.7% to 5.6% on the current build.
+- 2026-03-30: Completed PH-B6-03, PH-B6-04, and PH-B6-05 by tagging cockpit overflow actions with telemetry attributes, adding `/api/my/nav-event` journey beacons, and keeping route smoke coverage green for settings, billing, shares, and affiliate flows.
+- 2026-03-30: Completed PH-B8-02 and PH-B8-03 by normalizing audit hostnames, rejecting `.local`/`.internal`/single-label hosts before fetch, and keeping the KV rate-limit policy explicitly fail-open while the security suite stays green.
+- 2026-03-30: Completed PH-VAL-02, PH-VAL-03, and PH-VAL-04 on the current local build with a Wrangler-backed live pass: mobile `/cockpit` tabs + overflow rendered cleanly with zero console errors, fresh-load cockpit data resolved in 1268 ms with DOMContentLoaded at 125 ms, and the audit matrix returned the expected JSON/HTML error contracts for invalid protocol, private IP, internal suffix, single-label, and localhost scenarios.
+- 2026-03-30: Follow-up live production probes still reflect an older deploy (`/cockpit` only, stale audit behavior for `.local` and single-label cases), so PH-VAL-06 remains the gate for production parity rather than code correctness.
+- 2026-03-30: Completed PH-B2-02, PH-B2-03, PH-B2-04, and PH-B2-06 by collapsing low-signal Explore empty states into a first-run roadmap, deferring advanced modules, and adding a first-run Action start-here flow with setup fallback guidance. Moved first-run copy to i18n/config and revalidated full test, type-check, lint (warnings only), and format checks before deploying.
+- 2026-03-30: Completed PH-VAL-06 with a production deploy (version `0fbf55a9-d7ff-4f4c-b8f5-2377e470d1d4`) and production smoke artifact `product-hunt-smoke.1774874060940.json` showing clean mobile tabs/overflow, no console errors, and expected audit error contracts.

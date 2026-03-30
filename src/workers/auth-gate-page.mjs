@@ -27,7 +27,13 @@ import { escapeHtml } from '../utils/sanitize.mjs';
  * @returns {Response}
  */
 export function serveAuthGatePage(request, options = {}) {
-  const { errorMessage = null, reconnectUrl = null, rememberedEmail = null, sessionUser = null, brand: optBrand = null } = options;
+  const {
+    errorMessage = null,
+    reconnectUrl = null,
+    rememberedEmail = null,
+    sessionUser = null,
+    brand: optBrand = null,
+  } = options;
   const brand = optBrand || PLATFORM_DEFAULTS;
   const workerUrl = new URL(request.url).origin;
 
@@ -396,9 +402,9 @@ export function serveAuthGatePage(request, options = {}) {
     <!-- \u2550\u2550\u2550 CTA \u2014 two paths \u2550\u2550\u2550 -->
     <div class="cta-section">
       <div class="cta-card primary">
-        <span class="cta-badge trial">\u26A1 30-SECOND SETUP</span>
+        <span class="cta-badge trial">\u26A1 GUIDED SETUP</span>
         <div class="cta-title">Connect your site</div>
-        <div class="cta-desc">Sign in with Google, pick your site, and your dashboard is ready. No installation, no code, no waiting.</div>
+        <div class="cta-desc">Sign in with Google, pick your site, and your dashboard is ready. Most first connections complete in under a minute.</div>
         <ol class="cta-steps">
           <li><span class="num">1</span>Sign in with your Google account</li>
           <li><span class="num">2</span>Pick which site to analyze</li>
@@ -818,7 +824,7 @@ export function serveAuthGatePage(request, options = {}) {
 </body>
 </html>`;
   return new Response(html, {
-    headers: { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache' }
+    headers: { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache' },
   });
 }
 
@@ -883,7 +889,7 @@ function serveAuthenticatedReturnPage(workerUrl, sessionUser, brand = PLATFORM_D
 </html>`;
 
   return new Response(html, {
-    headers: { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache, no-store' }
+    headers: { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache, no-store' },
   });
 }
 
@@ -1004,7 +1010,7 @@ function serveWelcomeBackPage(workerUrl, email, brand = PLATFORM_DEFAULTS) {
 </html>`;
 
   return new Response(html, {
-    headers: { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache, no-store' }
+    headers: { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache, no-store' },
   });
 }
 
@@ -1013,7 +1019,11 @@ function serveWelcomeBackPage(workerUrl, email, brand = PLATFORM_DEFAULTS) {
  */
 function maskEmail(email) {
   const [local, domain] = email.split('@');
-  if (!domain) {return email;}
-  if (local.length <= 2) {return local[0] + '***@' + domain;}
+  if (!domain) {
+    return email;
+  }
+  if (local.length <= 2) {
+    return local[0] + '***@' + domain;
+  }
   return local[0] + '***@' + domain;
 }

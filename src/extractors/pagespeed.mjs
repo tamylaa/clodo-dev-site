@@ -24,12 +24,12 @@ const PSI_API = PAGESPEED_API.BASE_URL;
 
 // CWV thresholds per Google's official guidelines
 const CWV_THRESHOLDS = {
-  LCP:  { good: 2500, poor: 4000 },   // ms
-  FID:  { good: 100,  poor: 300 },     // ms
-  INP:  { good: 200,  poor: 500 },     // ms
-  CLS:  { good: 0.1,  poor: 0.25 },    // score
-  TTFB: { good: 800,  poor: 1800 },    // ms
-  FCP:  { good: 1800, poor: 3000 }     // ms
+  LCP: { good: 2500, poor: 4000 }, // ms
+  FID: { good: 100, poor: 300 }, // ms
+  INP: { good: 200, poor: 500 }, // ms
+  CLS: { good: 0.1, poor: 0.25 }, // score
+  TTFB: { good: 800, poor: 1800 }, // ms
+  FCP: { good: 1800, poor: 3000 }, // ms
 };
 
 /**
@@ -44,13 +44,10 @@ const CWV_THRESHOLDS = {
  * @returns {Promise<PageSpeedReport>}
  */
 export async function runPageSpeedAudit(urls, options = {}) {
-  if (!urls || !Array.isArray(urls)) {urls = [];}
-  const {
-    apiKey = null,
-    concurrency = 2,
-    timeout = 30000,
-    strategy = 'mobile'
-  } = options;
+  if (!urls || !Array.isArray(urls)) {
+    urls = [];
+  }
+  const { apiKey = null, concurrency = 2, timeout = 30000, strategy = 'mobile' } = options;
 
   const results = [];
   const errors = [];
@@ -59,7 +56,7 @@ export async function runPageSpeedAudit(urls, options = {}) {
   for (let i = 0; i < urls.length; i += concurrency) {
     const batch = urls.slice(i, i + concurrency);
     const batchResults = await Promise.allSettled(
-      batch.map(url => fetchPageSpeed(url, { apiKey, timeout, strategy }))
+      batch.map((url) => fetchPageSpeed(url, { apiKey, timeout, strategy }))
     );
 
     for (let j = 0; j < batchResults.length; j++) {
@@ -68,14 +65,14 @@ export async function runPageSpeedAudit(urls, options = {}) {
       } else {
         errors.push({
           url: batch[j],
-          error: batchResults[j].reason?.message || 'Unknown error'
+          error: batchResults[j].reason?.message || 'Unknown error',
         });
       }
     }
 
     // Rate limit: wait between batches to avoid 429s
     if (i + concurrency < urls.length) {
-      await new Promise(r => setTimeout(r, 1500));
+      await new Promise((r) => setTimeout(r, 1500));
     }
   }
 
@@ -89,7 +86,7 @@ export async function runPageSpeedAudit(urls, options = {}) {
     strategy,
     totalPages: urls.length,
     successfulPages: results.length,
-    failedPages: errors.length
+    failedPages: errors.length,
   };
 }
 
@@ -100,9 +97,11 @@ async function fetchPageSpeed(url, { apiKey, timeout, strategy }) {
   const params = new URLSearchParams({
     url,
     strategy,
-    category: 'performance'
+    category: 'performance',
   });
-  if (apiKey) {params.set('key', apiKey);}
+  if (apiKey) {
+    params.set('key', apiKey);
+  }
 
   const maxRetries = 3;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -112,14 +111,16 @@ async function fetchPageSpeed(url, { apiKey, timeout, strategy }) {
     try {
       const response = await fetch(`${PSI_API}?${params}`, {
         signal: controller.signal,
-        headers: { 'Accept': 'application/json' }
+        headers: { Accept: 'application/json' },
       });
 
       if (response.status === 429 && attempt < maxRetries) {
         clearTimeout(timer);
         const backoff = (attempt + 1) * 10000; // 10s, 20s, 30s
-        console.log(`[PageSpeed] 429 rate limited for ${url} — retrying in ${backoff / 1000}s (attempt ${attempt + 1}/${maxRetries})`);
-        await new Promise(r => setTimeout(r, backoff));
+        console.log(
+          `[PageSpeed] 429 rate limited for ${url} — retrying in ${backoff / 1000}s (attempt ${attempt + 1}/${maxRetries})`
+        );
+        await new Promise((r) => setTimeout(r, backoff));
         continue;
       }
 
@@ -173,32 +174,32 @@ function parsePageSpeedResult(url, data) {
       value: fieldLCP?.p75 ?? labLCP,
       source: fieldLCP ? 'field' : 'lab',
       rating: rateCWV('LCP', fieldLCP?.p75 ?? labLCP),
-      unit: 'ms'
+      unit: 'ms',
     },
     inp: {
       value: fieldINP?.p75 ?? fieldFID?.p75 ?? labTBT,
       source: fieldINP ? 'field' : fieldFID ? 'field' : 'lab-tbt',
       rating: rateCWV('INP', fieldINP?.p75 ?? fieldFID?.p75 ?? (labTBT ? labTBT * 0.6 : null)),
-      unit: 'ms'
+      unit: 'ms',
     },
     cls: {
       value: fieldCLS?.p75 ?? labCLS,
       source: fieldCLS ? 'field' : 'lab',
       rating: rateCWV('CLS', fieldCLS?.p75 ?? labCLS),
-      unit: ''
+      unit: '',
     },
     fcp: {
       value: fieldFCP?.p75 ?? labFCP,
       source: fieldFCP ? 'field' : 'lab',
       rating: rateCWV('FCP', fieldFCP?.p75 ?? labFCP),
-      unit: 'ms'
+      unit: 'ms',
     },
     ttfb: {
       value: fieldTTFB?.p75 ?? labTTFB,
       source: fieldTTFB ? 'field' : 'lab',
       rating: rateCWV('TTFB', fieldTTFB?.p75 ?? labTTFB),
-      unit: 'ms'
-    }
+      unit: 'ms',
+    },
   };
 
   // Extract actionable opportunities from Lighthouse
@@ -221,8 +222,8 @@ function parsePageSpeedResult(url, data) {
       cls: labCLS,
       tbt: labTBT,
       ttfb: labTTFB,
-      si: labSI
-    }
+      si: labSI,
+    },
   };
 }
 
@@ -231,7 +232,9 @@ function parsePageSpeedResult(url, data) {
  */
 function extractFieldMetric(metrics, key) {
   const metric = metrics[key];
-  if (!metric) {return null;}
+  if (!metric) {
+    return null;
+  }
 
   const percentile = metric.percentile;
   const distributions = metric.distributions || [];
@@ -240,7 +243,7 @@ function extractFieldMetric(metrics, key) {
     p75: percentile,
     good: distributions[0]?.proportion || 0,
     needsImprovement: distributions[1]?.proportion || 0,
-    poor: distributions[2]?.proportion || 0
+    poor: distributions[2]?.proportion || 0,
   };
 }
 
@@ -249,11 +252,19 @@ function extractFieldMetric(metrics, key) {
  * @returns {'good' | 'needs-improvement' | 'poor' | 'unknown'}
  */
 function rateCWV(metric, value) {
-  if (value == null) {return 'unknown';}
+  if (value == null) {
+    return 'unknown';
+  }
   const t = CWV_THRESHOLDS[metric];
-  if (!t) {return 'unknown';}
-  if (value <= t.good) {return 'good';}
-  if (value <= t.poor) {return 'needs-improvement';}
+  if (!t) {
+    return 'unknown';
+  }
+  if (value <= t.good) {
+    return 'good';
+  }
+  if (value <= t.poor) {
+    return 'needs-improvement';
+  }
   return 'poor';
 }
 
@@ -278,22 +289,27 @@ function extractOpportunities(audits) {
     'font-display',
     'third-party-summary',
     'lcp-lazy-loaded',
-    'prioritize-lcp-image'
+    'prioritize-lcp-image',
   ];
 
   return opportunityKeys
-    .map(key => {
+    .map((key) => {
       const audit = audits[key];
-      if (!audit || audit.score === 1 || audit.score === null) {return null;}
+      if (!audit || audit.score === 1 || audit.score === null) {
+        return null;
+      }
 
       return {
         id: key,
         title: audit.title,
-        description: (audit.description || '').replace(/\[.*?\]\(.*?\)/g, '').trim().substring(0, 200),
+        description: (audit.description || '')
+          .replace(/\[.*?\]\(.*?\)/g, '')
+          .trim()
+          .substring(0, 200),
         savings: audit.numericValue ? Math.round(audit.numericValue) : null,
         savingsUnit: audit.numericUnit || 'ms',
         score: audit.score,
-        severity: audit.score <= 0.5 ? 'high' : 'medium'
+        severity: audit.score <= 0.5 ? 'high' : 'medium',
       };
     })
     .filter(Boolean)
@@ -310,18 +326,20 @@ function extractDiagnostics(audits) {
     'bootup-time',
     'critical-request-chains',
     'network-requests',
-    'total-byte-weight'
+    'total-byte-weight',
   ];
 
   return diagKeys
-    .map(key => {
+    .map((key) => {
       const audit = audits[key];
-      if (!audit || audit.score === 1) {return null;}
+      if (!audit || audit.score === 1) {
+        return null;
+      }
       return {
         id: key,
         title: audit.title,
         value: audit.displayValue || null,
-        score: audit.score
+        score: audit.score,
       };
     })
     .filter(Boolean);
@@ -340,37 +358,47 @@ function buildPageSpeedSummary(results) {
       avgCLS: null,
       avgINP: null,
       topIssues: [],
-      performanceTier: 'unknown'
+      performanceTier: 'unknown',
     };
   }
 
-  const scores = results.map(r => r.performanceScore);
+  const scores = results.map((r) => r.performanceScore);
   const avgScore = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
 
   // Count pages passing/failing CWV assessment
-  let passing = 0, failing = 0;
+  let passing = 0,
+    failing = 0;
   for (const r of results) {
     const lcpOk = r.cwv.lcp.rating !== 'poor';
     const inpOk = r.cwv.inp.rating !== 'poor';
     const clsOk = r.cwv.cls.rating !== 'poor';
-    if (lcpOk && inpOk && clsOk) {passing++;}
-    else {failing++;}
+    if (lcpOk && inpOk && clsOk) {
+      passing++;
+    } else {
+      failing++;
+    }
   }
 
   // Aggregate CWV averages
-  const lcpValues = results.map(r => r.cwv.lcp.value).filter(v => v != null);
-  const clsValues = results.map(r => r.cwv.cls.value).filter(v => v != null);
-  const inpValues = results.map(r => r.cwv.inp.value).filter(v => v != null);
+  const lcpValues = results.map((r) => r.cwv.lcp.value).filter((v) => v != null);
+  const clsValues = results.map((r) => r.cwv.cls.value).filter((v) => v != null);
+  const inpValues = results.map((r) => r.cwv.inp.value).filter((v) => v != null);
 
-  const avgLCP = lcpValues.length ? Math.round(lcpValues.reduce((a, b) => a + b, 0) / lcpValues.length) : null;
-  const avgCLS = clsValues.length ? Number((clsValues.reduce((a, b) => a + b, 0) / clsValues.length).toFixed(3)) : null;
-  const avgINP = inpValues.length ? Math.round(inpValues.reduce((a, b) => a + b, 0) / inpValues.length) : null;
+  const avgLCP = lcpValues.length
+    ? Math.round(lcpValues.reduce((a, b) => a + b, 0) / lcpValues.length)
+    : null;
+  const avgCLS = clsValues.length
+    ? Number((clsValues.reduce((a, b) => a + b, 0) / clsValues.length).toFixed(3))
+    : null;
+  const avgINP = inpValues.length
+    ? Math.round(inpValues.reduce((a, b) => a + b, 0) / inpValues.length)
+    : null;
 
   // Aggregate top issues across all pages
   const issueCount = {};
   for (const r of results) {
     for (const opp of r.opportunities) {
-      issueCount[opp.id] = (issueCount[opp.id] || { ...opp, count: 0 });
+      issueCount[opp.id] = issueCount[opp.id] || { ...opp, count: 0 };
       issueCount[opp.id].count++;
     }
   }
@@ -380,9 +408,7 @@ function buildPageSpeedSummary(results) {
     .map(({ id, title, count, severity }) => ({ id, title, count, severity }));
 
   const performanceTier =
-    avgScore >= 90 ? 'excellent' :
-    avgScore >= 70 ? 'good' :
-    avgScore >= 50 ? 'needs-work' : 'poor';
+    avgScore >= 90 ? 'excellent' : avgScore >= 70 ? 'good' : avgScore >= 50 ? 'needs-work' : 'poor';
 
   return {
     avgPerformanceScore: avgScore,
@@ -393,7 +419,7 @@ function buildPageSpeedSummary(results) {
     avgINP,
     topIssues,
     performanceTier,
-    pagesAudited: results.length
+    pagesAudited: results.length,
   };
 }
 
@@ -403,28 +429,38 @@ function buildPageSpeedSummary(results) {
  * @returns {string[]} Human-readable issue descriptions
  */
 export function getPageCWVIssues(pageResult) {
-  if (!pageResult) {return [];}
+  if (!pageResult) {
+    return [];
+  }
   const issues = [];
   const cwv = pageResult.cwv || {};
   const performanceScore = pageResult.performanceScore;
   const opportunities = pageResult.opportunities || [];
 
   if (cwv.lcp?.rating === 'poor') {
-    issues.push(`LCP is ${(cwv.lcp.value / 1000).toFixed(1)}s (poor — Google threshold is 2.5s). This blocks ranking improvement.`);
+    issues.push(
+      `LCP is ${(cwv.lcp.value / 1000).toFixed(1)}s (poor — Google threshold is 2.5s). This blocks ranking improvement.`
+    );
   } else if (cwv.lcp?.rating === 'needs-improvement') {
     issues.push(`LCP is ${(cwv.lcp.value / 1000).toFixed(1)}s (needs improvement — aim for <2.5s)`);
   }
 
   if (cwv.cls?.rating === 'poor') {
-    issues.push(`CLS is ${cwv.cls.value.toFixed(3)} (poor — Google threshold is 0.1). Layout shifts hurt user experience and rankings.`);
+    issues.push(
+      `CLS is ${cwv.cls.value.toFixed(3)} (poor — Google threshold is 0.1). Layout shifts hurt user experience and rankings.`
+    );
   }
 
   if (cwv.inp?.rating === 'poor') {
-    issues.push(`INP is ${Math.round(cwv.inp.value)}ms (poor — Google threshold is 200ms). Page is slow to respond to interactions.`);
+    issues.push(
+      `INP is ${Math.round(cwv.inp.value)}ms (poor — Google threshold is 200ms). Page is slow to respond to interactions.`
+    );
   }
 
   if (performanceScore != null && performanceScore < 50) {
-    issues.push(`Lighthouse performance score is ${performanceScore}/100 — this page needs significant optimization.`);
+    issues.push(
+      `Lighthouse performance score is ${performanceScore}/100 — this page needs significant optimization.`
+    );
   }
 
   // Top 3 fixable opportunities

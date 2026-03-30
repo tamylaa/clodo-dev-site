@@ -23,6 +23,8 @@ const en = {
   'common.cancel': 'Cancel',
   'common.close': 'Close',
   'common.retry': 'Retry',
+  'common.refreshData': 'Refresh data →',
+  'common.openSettings': 'Open Settings →',
   'common.back': 'Back',
   'common.next': 'Next',
   'common.done': 'Done',
@@ -74,9 +76,10 @@ const en = {
   'pulse.healthScore': 'Health Score',
   'pulse.siteHealth': 'Site Health',
   'pulse.trafficTrend': 'Traffic Trend',
-  'pulse.weeklyMission': 'This Week\'s Mission',
+  'pulse.weeklyMission': "This Week's Mission",
   'pulse.weeklyMissionHelp': 'Focus on one task at a time — 3 per week',
-  'pulse.noGaps': 'No gaps found — people searching for what you offer are finding you and clicking through. Keep doing what you\'re doing.',
+  'pulse.noGaps':
+    "No gaps found — people searching for what you offer are finding you and clicking through. Keep doing what you're doing.",
   'pulse.missedClicks': '+{count} people you could be reaching',
   'pulse.kpiClicksLabel': 'Clicks',
   'pulse.kpiImpressionsLabel': 'Impressions',
@@ -114,7 +117,7 @@ const en = {
   'pulse.periodDays': '{count} days',
 
   // ── Action Center ─────────────────────────────────────────────────
-  'action.todaysMission': 'Today\'s Mission',
+  'action.todaysMission': "Today's Mission",
   'action.actionCenter': 'Action Center',
   'action.actionCenterDesc': 'Complete high-impact tasks to drive more organic traffic.',
   'action.inProgress': '🔧 In Progress',
@@ -127,14 +130,34 @@ const en = {
   'action.effortTask': 'Task (15-60 min)',
   'action.effortProject': 'Project (1hr+)',
   'action.allTypes': 'All types',
-  'action.noMatchingTasks': 'No tasks match your current filters. Try broadening your search or resetting filters.',
-  'action.whatYoullAchieve': 'What You\'ll Achieve',
+  'action.noMatchingTasks':
+    'No tasks match your current filters. Try broadening your search or resetting filters.',
+  'action.whatYoullAchieve': "What You'll Achieve",
   'action.doneNextPage': 'Done → Next Page',
   'action.skipPage': 'Skip this page',
   'action.addNote': 'Add Note',
   'action.back': '← Back',
-  'action.quickWins': '⚡ While You\'re At It',
+  'action.quickWins': "⚡ While You're At It",
   'action.quickWinsSubtitle': 'Quick wins you can knock out in under 15 minutes each.',
+  'action.startHereTitle': 'Start here',
+  'action.startHereDesc':
+    "Take the highest-leverage fix first. Once this is done, the rest of today's queue will make more sense.",
+  'action.startHereButton': 'Start top task →',
+  'action.startHereSecondary': 'See supporting data',
+  'action.startHereFallbackReason':
+    'This task is ranked first based on the clearest visibility gap in your latest data.',
+  'action.startHereFallbackTitle': 'Top priority',
+  'action.startHereFallbackScope': 'Site-wide',
+  'action.startHereFallbackEffort': 'Task',
+  'action.awaitingTasksTitle': 'Your first task is still being prepared',
+  'action.awaitingTasksDesc':
+    'Refresh your synced data or scan pages to generate the first ranked fixes. This tab will narrow you to one best next step as soon as that analysis lands.',
+  'action.awaitingTasksRefresh': 'Refresh data →',
+  'action.awaitingTasksScan': 'Scan pages →',
+  'action.noTasksTitle': 'No new tasks right now',
+  'action.noTasksDesc':
+    'You are caught up for now. Refresh after the next sync to pull a fresh ranked queue.',
+  'action.noTasksRefresh': 'Refresh data →',
   'action.startTask': 'Start this task',
   'action.markComplete': 'Mark complete',
   'action.dismiss': 'Dismiss',
@@ -143,95 +166,141 @@ const en = {
   'action.howToFix': 'How to fix',
   'action.projectedImpact': 'Expected: {metric} from {from} to {to}',
   'action.progress': '{done} done · {inProgress} in progress · {ready} ready',
-  'action.allComplete': '{count, plural, one {# task} other {# tasks}} completed this week. Estimated impact: +{low}–{high} clicks over 2–4 weeks.',
+  'action.allComplete':
+    '{count, plural, one {# task} other {# tasks}} completed this week. Estimated impact: +{low}–{high} clicks over 2–4 weeks.',
   'action.contentBrief': 'Content Brief',
   'action.contentRewrite': 'AI content rewrite',
 
   // ── Insight Titles & Descriptions ─────────────────────────────────
   // Used by insight builders — keep {placeholders} for interpolation
-  'insight.page1Keywords.title': 'You\'re on page 1 for {count} searches — but no one is clicking. Fix the headline.',
-  'insight.page1Keywords.why': 'You rank in the top 10 for {count} searches across {pageCount, plural, one {# page} other {# pages}} ({topPages}) — but {impressions} impressions generated zero clicks. At these positions, industry averages suggest ~{projected} clicks/month. Your titles and descriptions aren\'t compelling enough to win the click.',
+  'insight.page1Keywords.title':
+    "You're on page 1 for {count} searches — but no one is clicking. Fix the headline.",
+  'insight.page1Keywords.why':
+    "You rank in the top 10 for {count} searches across {pageCount, plural, one {# page} other {# pages}} ({topPages}) — but {impressions} impressions generated zero clicks. At these positions, industry averages suggest ~{projected} clicks/month. Your titles and descriptions aren't compelling enough to win the click.",
   'insight.page1Keywords.actionWithTitle': '{path}: rewrite title — {diagnosis}',
   'insight.page1Keywords.actionNoTitle': '{path}: add title targeting "{keyword}"',
 
-  'insight.ctrCrisis.title': '{count, plural, one {# page ranking} other {# pages ranking}} on page 1 with near-zero CTR — {impTotal} impressions wasted',
-  'insight.ctrCrisis.why': '{count, plural, one {# page has} other {# pages have}} significant impressions but almost no clicks. {issuesSummary}. Fix the snippets searchers see in Google and you\'ll recover this traffic.',
+  'insight.ctrCrisis.title':
+    '{count, plural, one {# page ranking} other {# pages ranking}} on page 1 with near-zero CTR — {impTotal} impressions wasted',
+  'insight.ctrCrisis.why':
+    "{count, plural, one {# page has} other {# pages have}} significant impressions but almost no clicks. {issuesSummary}. Fix the snippets searchers see in Google and you'll recover this traffic.",
 
-  'insight.criticalPages.title': '{count, plural, one {# page} other {# pages}} underperforming across multiple signals — full review needed',
-  'insight.criticalPages.why': '{count, plural, one {# page needs} other {# pages need}} attention across content, technical, and SEO issues. Top pages affected: {topPages}. Combined {issueCount} fixes identified.',
+  'insight.criticalPages.title':
+    '{count, plural, one {# page} other {# pages}} underperforming across multiple signals — full review needed',
+  'insight.criticalPages.why':
+    '{count, plural, one {# page needs} other {# pages need}} attention across content, technical, and SEO issues. Top pages affected: {topPages}. Combined {issueCount} fixes identified.',
 
-  'insight.strikingDistance.title': '{count, plural, one {# keyword} other {# keywords}} within striking distance of page 1 — push them over',
-  'insight.strikingDistance.why': '{count, plural, one {# keyword sits} other {# keywords sit}} at positions 11–20, just off page 1. A small position improvement would move them into the top 10 where clicks happen.',
+  'insight.strikingDistance.title':
+    '{count, plural, one {# keyword} other {# keywords}} within striking distance of page 1 — push them over',
+  'insight.strikingDistance.why':
+    '{count, plural, one {# keyword sits} other {# keywords sit}} at positions 11–20, just off page 1. A small position improvement would move them into the top 10 where clicks happen.',
 
-  'insight.declining.title': '{count, plural, one {# keyword} other {# keywords}} losing position — act before they drop further',
-  'insight.declining.why': '{count, plural, one {# keyword has} other {# keywords have}} declined in position recently. Refreshing content and strengthening internal links can reverse the trend.',
+  'insight.declining.title':
+    '{count, plural, one {# keyword} other {# keywords}} losing position — act before they drop further',
+  'insight.declining.why':
+    '{count, plural, one {# keyword has} other {# keywords have}} declined in position recently. Refreshing content and strengthening internal links can reverse the trend.',
 
-  'insight.schema.title': '{count, plural, one {# page} other {# pages}} missing structured data — no rich snippets in search',
-  'insight.schema.why': '{count, plural, one {# page lacks} other {# pages lack}} JSON-LD schema markup. Adding structured data makes your listing eligible for rich results (stars, FAQs, breadcrumbs) which increase CTR by 20–30%.',
+  'insight.schema.title':
+    '{count, plural, one {# page} other {# pages}} missing structured data — no rich snippets in search',
+  'insight.schema.why':
+    '{count, plural, one {# page lacks} other {# pages lack}} JSON-LD schema markup. Adding structured data makes your listing eligible for rich results (stars, FAQs, breadcrumbs) which increase CTR by 20–30%.',
 
-  'insight.images.title': '{count, plural, one {# image issue} other {# image issues}} affecting SEO across {pageCount, plural, one {# page} other {# pages}}',
-  'insight.images.why': '{altIssues, plural, one {# image is} other {# images are}} missing alt text, and {noImageCount, plural, one {# page has} other {# pages have}} no images at all. Image alt text helps Google understand page content and drives image search traffic.',
+  'insight.images.title':
+    '{count, plural, one {# image issue} other {# image issues}} affecting SEO across {pageCount, plural, one {# page} other {# pages}}',
+  'insight.images.why':
+    '{altIssues, plural, one {# image is} other {# images are}} missing alt text, and {noImageCount, plural, one {# page has} other {# pages have}} no images at all. Image alt text helps Google understand page content and drives image search traffic.',
 
-  'insight.contentDepth.title': '{count, plural, one {# page} other {# pages}} with thin content — below the {target}-word target',
-  'insight.contentDepth.why': '{count, plural, one {# page has} other {# pages have}} materially less content than what ranks well for similar queries. Expanding with FAQs, examples, and detail can improve rankings.',
+  'insight.contentDepth.title':
+    '{count, plural, one {# page} other {# pages}} with thin content — below the {target}-word target',
+  'insight.contentDepth.why':
+    '{count, plural, one {# page has} other {# pages have}} materially less content than what ranks well for similar queries. Expanding with FAQs, examples, and detail can improve rankings.',
 
-  'insight.internalLinking.title': '{count, plural, one {# page} other {# pages}} with weak internal linking — isolated from your site\'s link equity',
-  'insight.internalLinking.why': '{count, plural, one {# page has} other {# pages have}} fewer than 3 internal links pointing to it. Internal links distribute ranking authority and help Google discover content.',
+  'insight.internalLinking.title':
+    "{count, plural, one {# page} other {# pages}} with weak internal linking — isolated from your site's link equity",
+  'insight.internalLinking.why':
+    '{count, plural, one {# page has} other {# pages have}} fewer than 3 internal links pointing to it. Internal links distribute ranking authority and help Google discover content.',
 
-  'insight.technical.title': '{count} technical SEO {count, plural, one {issue} other {issues}} across {pageCount, plural, one {# page} other {# pages}}',
-  'insight.technical.why': '{issueBreakdown}. Technical issues directly affect crawling, indexing, and mobile usability.',
+  'insight.technical.title':
+    '{count} technical SEO {count, plural, one {issue} other {issues}} across {pageCount, plural, one {# page} other {# pages}}',
+  'insight.technical.why':
+    '{issueBreakdown}. Technical issues directly affect crawling, indexing, and mobile usability.',
 
-  'insight.intentMismatch.title': '{count, plural, one {# page} other {# pages}} misaligned with search intent — content doesn\'t match what searchers want',
-  'insight.intentMismatch.why': 'Searchers with {intentType} intent are landing on pages designed for a different purpose. Aligning content with searcher intent is the highest-leverage CTR fix.',
+  'insight.intentMismatch.title':
+    "{count, plural, one {# page} other {# pages}} misaligned with search intent — content doesn't match what searchers want",
+  'insight.intentMismatch.why':
+    'Searchers with {intentType} intent are landing on pages designed for a different purpose. Aligning content with searcher intent is the highest-leverage CTR fix.',
 
-  'insight.serpFeatures.title': '{count} SERP feature {count, plural, one {opportunity} other {opportunities}} — your competitors have rich results, you don\'t',
-  'insight.serpFeatures.why': 'Competitors show {features} in search results for queries you rank for. Adding the right schema and content format can win these features.',
+  'insight.serpFeatures.title':
+    "{count} SERP feature {count, plural, one {opportunity} other {opportunities}} — your competitors have rich results, you don't",
+  'insight.serpFeatures.why':
+    'Competitors show {features} in search results for queries you rank for. Adding the right schema and content format can win these features.',
 
-  'insight.contentGaps.title': '{count} content {count, plural, one {gap} other {gaps}} — topics your competitors cover but you don\'t',
-  'insight.contentGaps.why': '{count, plural, one {# topic} other {# topics}} where competitors rank but you have no content. Creating targeted pages for these queries opens new traffic channels.',
+  'insight.contentGaps.title':
+    "{count} content {count, plural, one {gap} other {gaps}} — topics your competitors cover but you don't",
+  'insight.contentGaps.why':
+    '{count, plural, one {# topic} other {# topics}} where competitors rank but you have no content. Creating targeted pages for these queries opens new traffic channels.',
 
-  'insight.crossPlatform.title': '{count} cross-platform {count, plural, one {gap} other {gaps}} — performance differs between search engines',
-  'insight.crossPlatform.why': '{count, plural, one {# query performs} other {# queries perform}} differently across search engines. Investigating these gaps can uncover platform-specific optimisation opportunities.',
+  'insight.crossPlatform.title':
+    '{count} cross-platform {count, plural, one {gap} other {gaps}} — performance differs between search engines',
+  'insight.crossPlatform.why':
+    '{count, plural, one {# query performs} other {# queries perform}} differently across search engines. Investigating these gaps can uncover platform-specific optimisation opportunities.',
 
-  'insight.indexing.title': '{count, plural, one {# page} other {# pages}} not indexed — invisible to searchers',
-  'insight.indexing.why': '{count, plural, one {# page is} other {# pages are}} not appearing in Google\'s index. Until indexed, these pages receive zero search traffic regardless of content quality.',
+  'insight.indexing.title':
+    '{count, plural, one {# page} other {# pages}} not indexed — invisible to searchers',
+  'insight.indexing.why':
+    "{count, plural, one {# page is} other {# pages are}} not appearing in Google's index. Until indexed, these pages receive zero search traffic regardless of content quality.",
 
-  'insight.anomaly.title': '{count} traffic {count, plural, one {anomaly} other {anomalies}} detected — investigation needed',
-  'insight.anomaly.why': '{count, plural, one {# metric shows} other {# metrics show}} unusual changes. These may indicate algorithm updates, technical issues, or seasonal shifts. Investigation recommended.',
+  'insight.anomaly.title':
+    '{count} traffic {count, plural, one {anomaly} other {anomalies}} detected — investigation needed',
+  'insight.anomaly.why':
+    '{count, plural, one {# metric shows} other {# metrics show}} unusual changes. These may indicate algorithm updates, technical issues, or seasonal shifts. Investigation recommended.',
 
   // ── Insight Card Titles (used by insights-cards.mjs) ──────────────
   'insightCard.engine.title': 'Insights Engine',
   'insightCard.engine.noIssues': 'No issues detected — your site looks healthy',
-  'insightCard.engine.noIssuesDetail': 'No significant SEO issues detected in the latest analysis. We\'ll keep monitoring and alert you when action is needed.',
-  'insightCard.engine.focusHint': 'These insights are auto-detected from your GSC data. {agentCount} can be acted on by agents automatically. Focus on high-severity items first for maximum impact.',
+  'insightCard.engine.noIssuesDetail':
+    "No significant SEO issues detected in the latest analysis. We'll keep monitoring and alert you when action is needed.",
+  'insightCard.engine.focusHint':
+    'These insights are auto-detected from your GSC data. {agentCount} can be acted on by agents automatically. Focus on high-severity items first for maximum impact.',
 
   'insightCard.cannibalization.title': 'Keyword Cannibalization',
-  'insightCard.cannibalization.hook': '{count} cannibalized {count, plural, one {keyword} other {keywords}}{impact}',
-  'insightCard.cannibalization.why': 'When multiple pages compete for the same keyword, Google can\'t decide which to rank — hurting both. Consolidate by setting canonicals or merging content.',
+  'insightCard.cannibalization.hook':
+    '{count} cannibalized {count, plural, one {keyword} other {keywords}}{impact}',
+  'insightCard.cannibalization.why':
+    "When multiple pages compete for the same keyword, Google can't decide which to rank — hurting both. Consolidate by setting canonicals or merging content.",
 
   'insightCard.contentDecay.title': 'Content Decay Alert',
-  'insightCard.contentDecay.hook': '{count} {count, plural, one {page} other {pages}} losing traffic{impact}',
-  'insightCard.contentDecay.why': 'Content decay is natural — pages lose relevance over time. Refresh top-traffic pages before they slide off page 1. Prioritize pages with the largest absolute traffic loss.',
+  'insightCard.contentDecay.hook':
+    '{count} {count, plural, one {page} other {pages}} losing traffic{impact}',
+  'insightCard.contentDecay.why':
+    'Content decay is natural — pages lose relevance over time. Refresh top-traffic pages before they slide off page 1. Prioritize pages with the largest absolute traffic loss.',
 
   'insightCard.quickWins.title': 'Quick Wins',
-  'insightCard.quickWins.hook': '{count} {count, plural, one {opportunity} other {opportunities}} · +{impact} projected monthly clicks',
+  'insightCard.quickWins.hook':
+    '{count} {count, plural, one {opportunity} other {opportunities}} · +{impact} projected monthly clicks',
   'insightCard.quickWins.strikingDistance': 'Striking Distance',
   'insightCard.quickWins.strikingHint': 'Position 4-10, high impressions',
   'insightCard.quickWins.lowCTR': 'High Impressions, Low CTR',
   'insightCard.quickWins.lowCTRHint': 'Being seen but not clicked',
-  'insightCard.quickWins.why': 'Quick wins are the fastest path to more traffic. Striking distance keywords need a small ranking boost (internal links, content refresh). Low-CTR keywords need better titles and descriptions.',
+  'insightCard.quickWins.why':
+    'Quick wins are the fastest path to more traffic. Striking distance keywords need a small ranking boost (internal links, content refresh). Low-CTR keywords need better titles and descriptions.',
 
   'insightCard.searchAppearance.title': 'Search Appearance',
-  'insightCard.searchAppearance.hook': '{count} rich result {count, plural, one {opportunity} other {opportunities}}{impact}',
-  'insightCard.searchAppearance.why': 'Rich results (FAQ, How-to, Reviews) take up more space in search and boost CTR by 20-30%. Adding the right schema markup is a one-time fix with lasting returns.',
+  'insightCard.searchAppearance.hook':
+    '{count} rich result {count, plural, one {opportunity} other {opportunities}}{impact}',
+  'insightCard.searchAppearance.why':
+    'Rich results (FAQ, How-to, Reviews) take up more space in search and boost CTR by 20-30%. Adding the right schema markup is a one-time fix with lasting returns.',
 
   'insightCard.brandSplit.title': 'Brand vs Non-Brand',
   'insightCard.brandSplit.hook': '{brandPct}% brand · {nonBrandPct}% non-brand traffic',
-  'insightCard.brandSplit.why': 'A healthy brand/non-brand mix shows your site attracts both existing customers and new visitors. If brand traffic dominates, content strategy needs to target more informational queries.',
+  'insightCard.brandSplit.why':
+    'A healthy brand/non-brand mix shows your site attracts both existing customers and new visitors. If brand traffic dominates, content strategy needs to target more informational queries.',
 
   'insightCard.linkProspects.title': 'Link Prospects',
-  'insightCard.linkProspects.hook': '{count} link {count, plural, one {prospect} other {prospects}} identified',
-  'insightCard.linkProspects.why': 'External links remain one of the strongest ranking signals. These prospects are pages that link to similar content or competitors but not to you — making outreach more likely to succeed.',
+  'insightCard.linkProspects.hook':
+    '{count} link {count, plural, one {prospect} other {prospects}} identified',
+  'insightCard.linkProspects.why':
+    'External links remain one of the strongest ranking signals. These prospects are pages that link to similar content or competitors but not to you — making outreach more likely to succeed.',
 
   // ── Insight Severity Labels ───────────────────────────────────────
   'insightCard.severity.critical': 'Critical',
@@ -256,34 +325,46 @@ const en = {
 
   // ── Cross-Signal Insight Card ─────────────────────────────────────
   'insightCard.crossSignal.title': 'Decay + Cannibalization',
-  'insightCard.crossSignal.hook': '{count} {count, plural, one {page} other {pages}} affected{impact}',
-  'insightCard.crossSignal.why': 'When a page is both losing traffic AND competing with another page for the same keyword, internal competition is likely accelerating the decline. Consolidating competing pages resolves both issues at once.',
+  'insightCard.crossSignal.hook':
+    '{count} {count, plural, one {page} other {pages}} affected{impact}',
+  'insightCard.crossSignal.why':
+    'When a page is both losing traffic AND competing with another page for the same keyword, internal competition is likely accelerating the decline. Consolidating competing pages resolves both issues at once.',
 
   // ── EMD Risk Insight Card ─────────────────────────────────────────
   'insightCard.emdRisk.title': 'EMD Over-Optimization Risk',
-  'insightCard.emdRisk.hook': '{count} {count, plural, one {page} other {pages}} with keyword saturation{siteWide}',
-  'insightCard.emdRisk.why': 'Repeating the same domain keyword across title, H1, and meta description on multiple pages signals over-optimization. Google\'s EMD algorithm devalues sites that rely on keyword repetition rather than content quality.',
+  'insightCard.emdRisk.hook':
+    '{count} {count, plural, one {page} other {pages}} with keyword saturation{siteWide}',
+  'insightCard.emdRisk.why':
+    "Repeating the same domain keyword across title, H1, and meta description on multiple pages signals over-optimization. Google's EMD algorithm devalues sites that rely on keyword repetition rather than content quality.",
   'insightCard.emdRisk.siteWideTag': ' · site-wide pattern',
 
   // ── Thin Content Cluster Card ─────────────────────────────────────
   'insightCard.thinContent.title': 'Thin Content Clusters',
-  'insightCard.thinContent.hook': '{count} thin {count, plural, one {page} other {pages}} across {clusters} URL {clusters, plural, one {pattern} other {patterns}}',
-  'insightCard.thinContent.why': 'Google\'s Helpful Content system evaluates site-wide quality. A high proportion of thin, templated pages suppresses rankings for ALL content — not just the thin pages. Consolidate or expand these pages before they drag down your entire domain.',
+  'insightCard.thinContent.hook':
+    '{count} thin {count, plural, one {page} other {pages}} across {clusters} URL {clusters, plural, one {pattern} other {patterns}}',
+  'insightCard.thinContent.why':
+    "Google's Helpful Content system evaluates site-wide quality. A high proportion of thin, templated pages suppresses rankings for ALL content — not just the thin pages. Consolidate or expand these pages before they drag down your entire domain.",
 
   // ── Disappearing Pages Insight Card ────────────────────────────────
   'insightCard.disappearingPages.title': 'Disappearing Pages',
-  'insightCard.disappearingPages.hook': '{count} {count, plural, one {page} other {pages}} silently dropped from the index{impact}',
-  'insightCard.disappearingPages.why': 'Pages can quietly disappear from Google\'s index without manual action. When a previously indexed page shows zero impressions for 7+ consecutive days, it\'s likely been deindexed. Request re-indexing via URL Inspection before traffic loss compounds.',
+  'insightCard.disappearingPages.hook':
+    '{count} {count, plural, one {page} other {pages}} silently dropped from the index{impact}',
+  'insightCard.disappearingPages.why':
+    "Pages can quietly disappear from Google's index without manual action. When a previously indexed page shows zero impressions for 7+ consecutive days, it's likely been deindexed. Request re-indexing via URL Inspection before traffic loss compounds.",
 
   // ── SEO Experiment Insight Card ────────────────────────────────────
   'insightCard.seoExperiment.title': 'SEO Experiments',
-  'insightCard.seoExperiment.hook': '{count} {count, plural, one {experiment} other {experiments}} detected · {improvements} improved, {regressions} regressed',
-  'insightCard.seoExperiment.why': 'Comparing CTR before and after title/meta changes with a statistical t-test proves whether a change actually worked. Significant improvements should be replicated across similar pages; significant regressions should be reverted immediately.',
+  'insightCard.seoExperiment.hook':
+    '{count} {count, plural, one {experiment} other {experiments}} detected · {improvements} improved, {regressions} regressed',
+  'insightCard.seoExperiment.why':
+    'Comparing CTR before and after title/meta changes with a statistical t-test proves whether a change actually worked. Significant improvements should be replicated across similar pages; significant regressions should be reverted immediately.',
 
   // ── Migration Tracker Insight Card ─────────────────────────────────
   'insightCard.migrationTracker.title': 'Migration Recovery',
-  'insightCard.migrationTracker.hook': 'Traffic at {recoveryPct}% of pre-migration levels · {pagesLost} pages lost, {pagesGained} gained',
-  'insightCard.migrationTracker.why': 'After a site migration, traffic typically drops 20-40% and should recover within 2-6 weeks if redirects are properly configured. Pages that haven\'t recovered after 4 weeks likely have redirect or canonicalization issues that need manual investigation.',
+  'insightCard.migrationTracker.hook':
+    'Traffic at {recoveryPct}% of pre-migration levels · {pagesLost} pages lost, {pagesGained} gained',
+  'insightCard.migrationTracker.why':
+    "After a site migration, traffic typically drops 20-40% and should recover within 2-6 weeks if redirects are properly configured. Pages that haven't recovered after 4 weeks likely have redirect or canonicalization issues that need manual investigation.",
 
   // ── Content Decay — Staleness Cause ───────────────────────────────
   'insightCard.contentDecay.causeRankingDrop': 'Position is dropping',
@@ -306,7 +387,8 @@ const en = {
   // ── Backlink Starter Pack (Prospect Report) ───────────────────────
   'report.starterPack.title': 'Backlink Starter Pack',
   'report.starterPack.subtitle': 'Matched to your tech stack',
-  'report.starterPack.description': 'These high-authority platforms accept free listings or profiles. Claiming them builds your domain\'s backlink foundation — essential for ranking.',
+  'report.starterPack.description':
+    "These high-authority platforms accept free listings or profiles. Claiming them builds your domain's backlink foundation — essential for ranking.",
   'report.starterPack.claim': 'Claim',
   'report.starterPack.effort.low': 'Quick',
   'report.starterPack.effort.medium': 'Medium',
@@ -357,14 +439,77 @@ const en = {
   'explore.topPages': 'Top Pages',
   'explore.geoReach': 'Geographic Reach',
   'explore.deviceBreakdown': 'Device Breakdown',
+  'explore.intentDistribution': 'Search Intent Distribution',
+  'explore.keywordOpportunityMap': 'Keyword Opportunity Map',
+  'explore.keywordTopicClusters': 'Keyword Topic Clusters',
+  'explore.indexingStatus': 'Indexing & Crawl Status',
+  'explore.competitorLeaderboard': 'Competitor Leaderboard',
+  'explore.domainAuthorityBacklinks': 'Domain Authority & Backlinks',
   'explore.searchAppearance': 'Search Appearance',
   'explore.compareRange': 'Compare range',
   'explore.filterBy': 'Filter by {dimension}',
+  'explore.empty.trafficTrendHeading': 'Traffic trend is still filling in',
+  'explore.empty.trafficTrendBodyFirstVisit':
+    'We need a few synced days before the trend line is useful. Your dashboard will populate this automatically after the next Search Console refresh.',
+  'explore.empty.trafficTrendBodyReturning':
+    'Daily search totals are not available yet. Refresh once your latest Search Console data has synced.',
+  'explore.empty.topicClustersSparseHeading': 'Topic clusters need a bit more signal',
+  'explore.empty.topicClustersSparseBody':
+    'We found queries, but not enough overlapping phrases to group them into reliable themes yet. Another sync usually gives this section enough context.',
+  'explore.empty.topicClustersHeading': 'Topic clusters need more search data',
+  'explore.empty.topicClustersBodyFirstVisit':
+    'We group queries into themes once enough distinct searches have landed. Check back after your next sync for cluster-level opportunities.',
+  'explore.empty.topicClustersBodyReturning':
+    'Topic clustering will appear after we collect more query history for this property.',
+  'explore.empty.deviceBreakdownHeading': 'Device split is still syncing',
+  'explore.empty.deviceBreakdownBodyFirstVisit':
+    'Mobile and desktop performance will appear here once Search Console finishes splitting your traffic by device.',
+  'explore.empty.deviceBreakdownBodyReturning':
+    'Device-level performance has not been returned yet. Refresh after the next data sync to compare mobile versus desktop.',
+  'explore.empty.keywordOpportunityHeading': 'Opportunity mapping needs a little history first',
+  'explore.empty.keywordOpportunityBodyFirstVisit':
+    'This chart highlights high-impression keywords that are close to page one. It will appear once your first round of opportunity analysis finishes.',
+  'explore.empty.keywordOpportunityBodyReturning':
+    'Opportunity analysis has not completed yet. Refresh after the next sync to surface page-two keywords worth attacking.',
+  'explore.empty.intentHeading': 'Intent analysis needs another pass',
+  'explore.empty.intentBody':
+    'We classify your queries by what people are trying to do. Refresh after the next sync to unlock this audience view.',
+  'explore.empty.indexingHeading': 'Crawl diagnostics are still running',
+  'explore.empty.indexingBody':
+    'Indexing checks land after your first crawl and sync cycle. Refresh to pull in the latest crawl status.',
+  'explore.empty.competitorHeading': 'Competitor comparisons are still warming up',
+  'explore.empty.competitorBody':
+    'We need the first SERP analysis pass before we can show who is winning the same searches you want.',
+  'explore.empty.authorityHeading': 'Authority context is not connected yet',
+  'explore.empty.authorityBody':
+    'Backlink and authority comparisons appear once that source is connected or imported for this property.',
+  'explore.empty.geoHeading': 'Geographic reach needs more segmented traffic',
+  'explore.empty.geoBody':
+    'Country-level performance appears once Search Console returns enough location data for this property.',
+  'explore.firstRun.roadmapTitle': 'What Unlocks Next',
+  'explore.firstRun.roadmapHook':
+    '{count, plural, one {# more module unlocks after the next sync} other {# more modules unlock after the next sync}}',
+  'explore.firstRun.roadmapHeading': 'Explore is intentionally slim on day 1',
+  'explore.firstRun.roadmapBody':
+    'We keep the signal-heavy views visible first, then expand the deeper diagnostic modules once the next sync produces stable data.',
+  'explore.firstRun.roadmapNextStep':
+    'Start with the Action tab for the first fix, then come back here after the next refresh to open the rest of the lab.',
+  'explore.firstRun.roadmapActionStart': 'Start with Action →',
+  'explore.firstRun.roadmapActionRefresh': 'Refresh data',
+  'explore.firstRun.group.keywordDetail.label': 'Keyword detail',
+  'explore.firstRun.group.keywordDetail.detail':
+    'Query-level rankings, trend lines, and topic clusters open after the next Search Console sync adds enough history.',
+  'explore.firstRun.group.audienceBreakdown.label': 'Audience breakdown',
+  'explore.firstRun.group.audienceBreakdown.detail':
+    'Device, intent, and geo views appear once we have enough segmented traffic to avoid noisy conclusions.',
+  'explore.firstRun.group.externalContext.label': 'External context',
+  'explore.firstRun.group.externalContext.detail':
+    'Competitor, indexing, and backlink modules wait for their first enrichment pass so you do not start from placeholders.',
 
   // ── AI Features ───────────────────────────────────────────────────
   'ai.outlook': 'AI Outlook',
   'ai.chat': 'Chat with your data',
-  'ai.chatPlaceholder': 'Ask anything about your site\'s SEO…',
+  'ai.chatPlaceholder': "Ask anything about your site's SEO…",
   'ai.forecast': 'SEO Forecast',
   'ai.rewrite': 'Content Rewrite',
   'ai.credits': '{count, plural, one {# credit} other {# credits}}',
@@ -433,7 +578,8 @@ const en = {
   'settings.connect': 'Connect',
   'settings.disconnect': 'Disconnect',
   'settings.connected': 'Connected',
-  'settings.accessWithoutGsc': 'You can access settings with any connected data source — Google Search Console is not required.',
+  'settings.accessWithoutGsc':
+    'You can access settings with any connected data source — Google Search Console is not required.',
   'settings.platformCredentials': 'Platform Credentials',
 
   // ── Authentication ────────────────────────────────────────────────
@@ -446,7 +592,8 @@ const en = {
   'auth.connectGA4': 'Connect Firebase / GA4',
   'auth.connectVercel': 'Connect Vercel',
   'auth.connectNetlify': 'Connect Netlify',
-  'auth.noGscAlternatives': "Don't have Google Search Console? Connect another data source to get started.",
+  'auth.noGscAlternatives':
+    "Don't have Google Search Console? Connect another data source to get started.",
   'auth.validating': 'Validating credentials…',
   'auth.connected': 'Connected! Redirecting to your cockpit…',
   'auth.connectionFailed': 'Connection failed — please check your credentials.',
@@ -471,10 +618,11 @@ const en = {
   'platform.cloudflare.field.token.label': 'API Token',
   'platform.cloudflare.field.token.help': 'Create at dash.cloudflare.com → My Profile → API Tokens',
   'platform.cloudflare.field.zoneId.label': 'Zone ID',
-  'platform.cloudflare.field.zoneId.help': 'Found on your domain\'s overview page in Cloudflare',
+  'platform.cloudflare.field.zoneId.help': "Found on your domain's overview page in Cloudflare",
   'platform.cloudflare.error.missingCredentials': 'API Token and Zone ID are required',
   'platform.cloudflare.error.zoneNotFound': 'Zone not found — check your Zone ID',
-  'platform.cloudflare.error.invalidToken': 'Invalid API token — check permissions (Zone Analytics:Read required)',
+  'platform.cloudflare.error.invalidToken':
+    'Invalid API token — check permissions (Zone Analytics:Read required)',
 
   // ── Platform: Bing ────────────────────────────────────────────────
   'platform.bing.displayName': 'Bing Webmaster Tools',
@@ -490,12 +638,16 @@ const en = {
 
   // ── Platform: Firebase / GA4 ─────────────────────────────────────
   'platform.firebase.displayName': 'Firebase / GA4',
-  'platform.firebase.description': 'User behaviour — sessions, pageviews, bounce rate, events, conversions',
+  'platform.firebase.description':
+    'User behaviour — sessions, pageviews, bounce rate, events, conversions',
   'platform.firebase.field.propertyId.label': 'GA4 Property ID',
-  'platform.firebase.field.propertyId.help': 'Format: properties/123456789. Found in GA4 → Admin → Property Details',
+  'platform.firebase.field.propertyId.help':
+    'Format: properties/123456789. Found in GA4 → Admin → Property Details',
   'platform.firebase.error.missingCredentials': 'GA4 Property ID and Access Token are required',
-  'platform.firebase.error.invalidToken': 'Invalid or expired access token — re-authenticate with Google',
-  'platform.firebase.error.propertyNotFound': 'GA4 property not found — check your Property ID (format: properties/123456789)',
+  'platform.firebase.error.invalidToken':
+    'Invalid or expired access token — re-authenticate with Google',
+  'platform.firebase.error.propertyNotFound':
+    'GA4 property not found — check your Property ID (format: properties/123456789)',
   'platform.firebase.error.apiError': 'GA4 API error: {status} {statusText}',
   'platform.firebase.cap.sessions': 'Sessions',
   'platform.firebase.cap.pageviews': 'Page Views',
@@ -515,8 +667,10 @@ const en = {
   'platform.vercel.field.projectId.label': 'Project ID',
   'platform.vercel.field.projectId.help': 'From your project settings',
   'platform.vercel.error.missingCredentials': 'API Token and Project ID are required',
-  'platform.vercel.error.invalidToken': 'Invalid API Token — generate one at vercel.com → Settings → Tokens',
-  'platform.vercel.error.projectNotFound': 'Project not found — check your Project ID in project settings',
+  'platform.vercel.error.invalidToken':
+    'Invalid API Token — generate one at vercel.com → Settings → Tokens',
+  'platform.vercel.error.projectNotFound':
+    'Project not found — check your Project ID in project settings',
   'platform.vercel.error.apiError': 'Vercel API error: {status}',
   'platform.vercel.error.speedInsightsError': 'Speed Insights API error: {status}',
   'platform.vercel.cap.visitors': 'Unique Visitors',
@@ -536,8 +690,10 @@ const en = {
   'platform.netlify.field.siteId.label': 'Site ID',
   'platform.netlify.field.siteId.help': 'From Site Settings → General → Site ID',
   'platform.netlify.error.missingCredentials': 'Personal Access Token and Site ID are required',
-  'platform.netlify.error.invalidToken': 'Invalid access token — generate one at app.netlify.com → User Settings → Applications',
-  'platform.netlify.error.siteNotFound': 'Site not found — check your Site ID in Site Settings → General',
+  'platform.netlify.error.invalidToken':
+    'Invalid access token — generate one at app.netlify.com → User Settings → Applications',
+  'platform.netlify.error.siteNotFound':
+    'Site not found — check your Site ID in Site Settings → General',
   'platform.netlify.error.apiError': 'Netlify API error: {status}',
   'platform.netlify.cap.visitors': 'Unique Visitors',
   'platform.netlify.cap.pageviews': 'Page Views',
@@ -568,9 +724,12 @@ const en = {
   'action.error.notFound': 'Priority not found',
   // ...existing code...
   'action.definitionOfDone': 'Definition of Done',
-  'action.outcomeDefault': 'Complete this task to improve your search visibility and drive more organic traffic.',
-  'action.error.pageSaveFailed': '⚠️ Page completion may not have been saved — check your connection',
-  'action.error.completionNotRecorded': '⚠️ Completion may not have been recorded — please check and retry',
+  'action.outcomeDefault':
+    'Complete this task to improve your search visibility and drive more organic traffic.',
+  'action.error.pageSaveFailed':
+    '⚠️ Page completion may not have been saved — check your connection',
+  'action.error.completionNotRecorded':
+    '⚠️ Completion may not have been recorded — please check and retry',
   'action.pageMarkedDone': 'Page marked done — {remaining} remaining',
   'action.nextPriorityReady': '💡 Next priority ready: "{title}"',
   'action.noSimilarPages': 'No similar pages found',
@@ -580,28 +739,37 @@ const en = {
   // ── Auth Gate Page — Landing Copy ─────────────────────────────────
   'auth.gate.heroLabel': 'For site owners who do their own SEO',
   'auth.gate.heroTitle': 'Know what changed.\nWhy it matters.\nWhat to do next.',
-  'auth.gate.heroSub': 'Most SEO tools show you charts and leave you to figure out what they mean. This one diagnoses whats happening in your search data, prescribes the single highest-impact action, and measures whether it worked — so the next recommendation is even better.',
+  'auth.gate.heroSub':
+    'Most SEO tools show you charts and leave you to figure out what they mean. This one diagnoses whats happening in your search data, prescribes the single highest-impact action, and measures whether it worked — so the next recommendation is even better.',
   'auth.gate.pageTitle': 'Know what changed, why it matters, what to do next',
-  'auth.gate.metaDescription': 'Your search data, interpreted. Not another dashboard — an operating system for organic growth. Connect Google Search Console and get actionable insights in 30 seconds.',
+  'auth.gate.metaDescription':
+    'Your search data, interpreted. Not another dashboard — an operating system for organic growth. Connect Google Search Console and get actionable insights in 30 seconds.',
 
   // Auth Gate — Feature Differentiation
   'auth.gate.diffTitle': 'This isn\u2019t another SEO dashboard',
   'auth.gate.diff.diagnoses.title': 'Diagnoses, not dashboards',
-  'auth.gate.diff.diagnoses.desc': 'A causal diagnostic engine reads your data and tells you <strong>why</strong> impressions went up but clicks didn\u2019t. Not a chart \u2014 a diagnosis with a next step.',
-  'auth.gate.diff.diagnoses.instead': 'Other tools: \u201CHere\u2019s a graph. You figure it out.\u201D',
+  'auth.gate.diff.diagnoses.desc':
+    'A causal diagnostic engine reads your data and tells you <strong>why</strong> impressions went up but clicks didn\u2019t. Not a chart \u2014 a diagnosis with a next step.',
+  'auth.gate.diff.diagnoses.instead':
+    'Other tools: \u201CHere\u2019s a graph. You figure it out.\u201D',
   'auth.gate.diff.learns.title': 'It learns from your actions',
-  'auth.gate.diff.learns.desc': 'Complete a task, and the system measures the impact. Did clicks increase? Did rankings improve? That feedback sharpens every future recommendation.',
-  'auth.gate.diff.learns.instead': 'Other tools: give the same advice whether you follow it or not.',
+  'auth.gate.diff.learns.desc':
+    'Complete a task, and the system measures the impact. Did clicks increase? Did rankings improve? That feedback sharpens every future recommendation.',
+  'auth.gate.diff.learns.instead':
+    'Other tools: give the same advice whether you follow it or not.',
   'auth.gate.diff.contradictions.title': 'Spots contradictions',
-  'auth.gate.diff.contradictions.desc': 'Detects when your metrics don\u2019t add up \u2014 like impressions growing while clicks flatline, or position improving but CTR dropping. Surfaces the real problem, not just the symptom.',
+  'auth.gate.diff.contradictions.desc':
+    'Detects when your metrics don\u2019t add up \u2014 like impressions growing while clicks flatline, or position improving but CTR dropping. Surfaces the real problem, not just the symptom.',
   'auth.gate.diff.contradictions.instead': 'Other tools: show each metric in isolation.',
   'auth.gate.diff.oneAction.title': 'One action at a time',
-  'auth.gate.diff.oneAction.desc': 'Today\u2019s single most impactful task, with step-by-step instructions. Three tasks per week. Changes are measured automatically.',
+  'auth.gate.diff.oneAction.desc':
+    'Today\u2019s single most impactful task, with step-by-step instructions. Three tasks per week. Changes are measured automatically.',
   'auth.gate.diff.oneAction.instead': 'Other tools: \u201CWe found 847 issues. Fix them all.\u201D',
 
   // Auth Gate — Data Sources Section
   'auth.gate.sources.label': 'Connect any source \u2014 or several',
-  'auth.gate.sources.desc': 'Start with whichever source you have. Google Search Console shows search rankings. Firebase/GA4 shows user sessions and conversions. Cloudflare shows edge traffic and bot visits. Add more sources anytime from Settings \u2014 each one deepens the picture.',
+  'auth.gate.sources.desc':
+    'Start with whichever source you have. Google Search Console shows search rankings. Firebase/GA4 shows user sessions and conversions. Cloudflare shows edge traffic and bot visits. Add more sources anytime from Settings \u2014 each one deepens the picture.',
   'auth.gate.sources.legend.included': 'included with Google sign-in',
   'auth.gate.sources.legend.credentials': 'bring your own credentials',
   'auth.gate.sources.legend.addon': 'add-on integration',
@@ -609,15 +777,18 @@ const en = {
   // Auth Gate — Alternative Connections
   'auth.gate.altConnect.divider': 'Don\u2019t have Google Search Console?',
   'auth.gate.altConnect.cfSubmit': 'Connect & view your cockpit',
-  'auth.gate.altConnect.ga4Desc': 'GA4 uses the same Google sign-in as Search Console. We\u2019ll request analytics read-only access instead.',
+  'auth.gate.altConnect.ga4Desc':
+    'GA4 uses the same Google sign-in as Search Console. We\u2019ll request analytics read-only access instead.',
   'auth.gate.altConnect.ga4Submit': 'Sign in with Google (Analytics)',
   'auth.gate.altConnect.validateError.cfFields': 'Please enter both API Token and Zone ID.',
-  'auth.gate.altConnect.validateError.ga4Field': 'Please enter your GA4 Property ID (e.g. properties/123456789).',
+  'auth.gate.altConnect.validateError.ga4Field':
+    'Please enter your GA4 Property ID (e.g. properties/123456789).',
 
   // Auth Gate — CTA Section
-  'auth.gate.cta.trialBadge': '30-SECOND SETUP',
+  'auth.gate.cta.trialBadge': 'GUIDED SETUP',
   'auth.gate.cta.trialTitle': 'Connect your site',
-  'auth.gate.cta.trialDesc': 'Sign in with Google, pick your site, and your cockpit is ready. No installation, no code, no waiting.',
+  'auth.gate.cta.trialDesc':
+    'Sign in with Google, pick your site, and your cockpit is ready. Most first connections complete in under a minute.',
   'auth.gate.cta.trialStep1': 'Sign in with your Google account',
   'auth.gate.cta.trialStep2': 'Pick which site to analyze',
   'auth.gate.cta.trialStep3': 'Read this week\u2019s headline \u2014 done',
@@ -625,7 +796,8 @@ const en = {
   'auth.gate.cta.connectGoogleLoading': 'Opening Google Sign-in\u2026',
   'auth.gate.cta.enterpriseBadge': 'ENTERPRISE',
   'auth.gate.cta.enterpriseTitle': 'Self-hosted deployment',
-  'auth.gate.cta.enterpriseDesc': 'Run the cockpit on your own Cloudflare account. Full data sovereignty, custom domain, white-label branding.',
+  'auth.gate.cta.enterpriseDesc':
+    'Run the cockpit on your own Cloudflare account. Full data sovereignty, custom domain, white-label branding.',
   'auth.gate.cta.enterpriseStep1': 'Your Cloudflare account, your data',
   'auth.gate.cta.enterpriseStep2': 'Custom domain & branding',
   'auth.gate.cta.enterpriseStep3': 'Multi-site management',
@@ -661,28 +833,35 @@ const en = {
 
   // Auth Gate — Insight Preview
   'auth.gate.insight.liveLabel': 'LIVE EXAMPLE',
-  'auth.gate.insight.headline': 'Impressions grew 36% but clicks didn\u2019t follow \u2014 snippet gap',
-  'auth.gate.insight.body': 'More people are seeing your site in search results but aren\u2019t choosing to click. Your titles and meta descriptions need to be more compelling, or you\u2019re ranking too low for searchers to notice you.',
+  'auth.gate.insight.headline':
+    'Impressions grew 36% but clicks didn\u2019t follow \u2014 snippet gap',
+  'auth.gate.insight.body':
+    'More people are seeing your site in search results but aren\u2019t choosing to click. Your titles and meta descriptions need to be more compelling, or you\u2019re ranking too low for searchers to notice you.',
   'auth.gate.insight.kpi1Label': 'People who saw you',
   'auth.gate.insight.kpi2Label': 'People who chose you',
   'auth.gate.insight.kpi3Label': 'Avg position',
   'auth.gate.insight.soWhatStrong': 'The interpretation:',
-  'auth.gate.insight.soWhatBody': 'This is a real headline from a {productName} user. Not a chart. Not a number. A sentence that tells you what happened and why \u2014 so you know what to do without being an SEO expert.',
+  'auth.gate.insight.soWhatBody':
+    'This is a real headline from a {productName} user. Not a chart. Not a number. A sentence that tells you what happened and why \u2014 so you know what to do without being an SEO expert.',
 
   // Auth Gate — Four Views
   'auth.gate.layers.title': 'Four views, one cockpit',
   'auth.gate.layers.pulse.title': 'Pulse',
   'auth.gate.layers.pulse.tag': 'INCLUDED',
-  'auth.gate.layers.pulse.desc': '5-second glance. What happened this week, summarized in a headline. KPI strip with human-readable labels. Traffic trend. Weekly mission card.',
+  'auth.gate.layers.pulse.desc':
+    '5-second glance. What happened this week, summarized in a headline. KPI strip with human-readable labels. Traffic trend. Weekly mission card.',
   'auth.gate.layers.action.title': 'Action',
   'auth.gate.layers.action.tag': 'INCLUDED',
-  'auth.gate.layers.action.desc': 'Today\u2019s work. Three prioritized tasks with step-by-step guides, quick wins grouped by page, progress tracking. Complete one, get the next.',
+  'auth.gate.layers.action.desc':
+    'Today\u2019s work. Three prioritized tasks with step-by-step guides, quick wins grouped by page, progress tracking. Complete one, get the next.',
   'auth.gate.layers.explore.title': 'Explore',
   'auth.gate.layers.explore.tag': 'INCLUDED',
-  'auth.gate.layers.explore.desc': 'Deep dive when you want it. Keyword rankings, geographic reach, search intent mapping, health diagnostics, competitor leaderboard. 15+ data cards, each with a \u201CSo what?\u201D summary.',
+  'auth.gate.layers.explore.desc':
+    'Deep dive when you want it. Keyword rankings, geographic reach, search intent mapping, health diagnostics, competitor leaderboard. 15+ data cards, each with a \u201CSo what?\u201D summary.',
   'auth.gate.layers.ai.title': 'AI',
   'auth.gate.layers.ai.tag': 'AI CREDITS',
-  'auth.gate.layers.ai.desc': 'Ask your data anything. Content rewrites with reasoning. SEO forecasts. Schema markup generator. Uses AI credits \u2014 you control exactly how much you spend.',
+  'auth.gate.layers.ai.desc':
+    'Ask your data anything. Content rewrites with reasoning. SEO forecasts. Schema markup generator. Uses AI credits \u2014 you control exactly how much you spend.',
 
   // Auth Gate — Footer & Welcome-back
   'auth.gate.footer': '{productName} \u00B7 Built on Cloudflare Workers \u00B7 {demoLink}',
@@ -701,7 +880,8 @@ const en = {
   'notification.weeklyDigest.title': 'Weekly SEO Digest',
   'notification.weeklyDigest.desc': 'Your weekly summary for {site} is ready.',
   'notification.creditExhausted.title': 'AI Credits Exhausted',
-  'notification.creditExhausted.desc': 'You\u2019ve used all your AI credits. Top up to continue using AI features.',
+  'notification.creditExhausted.desc':
+    'You\u2019ve used all your AI credits. Top up to continue using AI features.',
 
   // ── API Error Messages (agent-facing) ─────────────────────────────
   'api.error.rateLimited': 'Rate limited \u2014 try again in {seconds} seconds',
@@ -722,11 +902,13 @@ const en = {
 
   // ── Branding / White-Label Settings ───────────────────────────────
   'settings.branding.title': 'White-Label Branding',
-  'settings.branding.description': 'Customize the look and feel of your cockpit instance. Changes apply to all pages and emails.',
+  'settings.branding.description':
+    'Customize the look and feel of your cockpit instance. Changes apply to all pages and emails.',
   'settings.branding.productName': 'Product Name',
   'settings.branding.productNameHint': 'Replaces "Visibility Engine" throughout the UI',
   'settings.branding.logoUrl': 'Logo URL',
-  'settings.branding.logoUrlHint': 'Square image (min 64\u00D764px). Leave blank to use the default glyph.',
+  'settings.branding.logoUrlHint':
+    'Square image (min 64\u00D764px). Leave blank to use the default glyph.',
   'settings.branding.primaryColor': 'Primary Color',
   'settings.branding.primaryColorHint': 'Used for buttons, links, and accent elements',
   'settings.branding.accentBgColor': 'Accent Background',
@@ -746,7 +928,7 @@ const en = {
   'tour.pulse.title': 'Pulse',
   'tour.pulse.text': 'Your weekly headline — one sentence that tells you what changed and why.',
   'tour.action.title': 'Action',
-  'tour.action.text': 'Today\'s single most impactful task. Do this, and watch the needle move.',
+  'tour.action.text': "Today's single most impactful task. Do this, and watch the needle move.",
   'tour.explore.title': 'Explore',
   'tour.explore.text': 'Deep-dive into keywords, pages, and health scores.',
   'tour.ai.title': 'AI',
@@ -754,7 +936,7 @@ const en = {
 
   // ── First-Run Banner (P3.2) ─────────────────────────
   'firstRun.welcome': 'Welcome to {productName}!',
-  'firstRun.headline': 'Here\'s your first headline',
+  'firstRun.headline': "Here's your first headline",
   'firstRun.loop.read': 'Read your insight',
   'firstRun.loop.act': 'Take the action',
   'firstRun.loop.measure': 'Measure the impact',
@@ -767,7 +949,8 @@ const en = {
   // ── Share System ──────────────────────────────────────
   // Management page
   'share.title': 'Share Links',
-  'share.subtitle': 'Give freelancers, clients, and partners scoped access to your cockpit — no signup needed.',
+  'share.subtitle':
+    'Give freelancers, clients, and partners scoped access to your cockpit — no signup needed.',
   'share.create': 'Create Share Link',
   'share.createDescription': 'Choose which views to share and what the recipient can do.',
   'share.noShares': 'No active share links yet. Create one to collaborate with your team.',
@@ -812,7 +995,8 @@ const en = {
   'share.action.pause': 'Pause',
   'share.action.resume': 'Resume',
   'share.action.revoke': 'Revoke',
-  'share.action.revokeConfirm': 'Revoke this share link? The recipient will lose access immediately.',
+  'share.action.revokeConfirm':
+    'Revoke this share link? The recipient will lose access immediately.',
   'share.action.label': 'Label (optional)',
   'share.action.labelPlaceholder': 'e.g. "SEO freelancer — May report"',
 
@@ -864,10 +1048,11 @@ const en = {
   'share.cta.getOwnDashboard': 'Get Your Own Dashboard →',
 
   // Errors
-  'share.error.scopeNotAllowed': 'Your plan doesn\'t include the "{scope}" scope. Upgrade to unlock it.',
+  'share.error.scopeNotAllowed':
+    'Your plan doesn\'t include the "{scope}" scope. Upgrade to unlock it.',
   'share.error.roleNotAllowed': 'The "{role}" role requires a higher plan.',
-  'share.error.quotaExceeded': 'You\'ve reached the share limit for your plan ({max} active).',
-  'share.error.invalidExpiry': 'That expiry duration isn\'t available on your plan.',
+  'share.error.quotaExceeded': "You've reached the share limit for your plan ({max} active).",
+  'share.error.invalidExpiry': "That expiry duration isn't available on your plan.",
   'share.error.labelTooLong': 'Label must be under {max} characters.',
   'share.error.noScopes': 'Select at least one scope to share.',
 
@@ -913,16 +1098,17 @@ const en = {
   'audit.potential.competitive': 'Competitive topic — estimated {min}–{max} impressions/month',
   'audit.potential.unlockCTA': 'Your actual impressions are ░░░░. Connect GSC to reveal them.',
   'audit.contact.found': 'We found these contacts on your site:',
-  'audit.contact.confirm': 'We\'ll email your report here and track your score weekly.',
+  'audit.contact.confirm': "We'll email your report here and track your score weekly.",
   'audit.contact.fallback': 'Enter your email to save your report & get weekly score tracking',
   'audit.contact.privacy': 'One report + weekly score updates. Unsubscribe anytime.',
   'audit.topic.coverage': 'Your page covers these topics:',
-  'audit.topic.missing': 'Related topics your competitors cover that you don\'t:',
+  'audit.topic.missing': "Related topics your competitors cover that you don't:",
   'audit.topic.gapLabel': 'Topic gap',
   'audit.serp.preview': 'How your page appears in Google:',
   'audit.serp.truncated': 'Title will be truncated in search results',
   'audit.error.rateLimit': 'Rate limit exceeded. Please try again in an hour.',
-  'audit.error.fetchFailed': 'Failed to fetch the page: {error}. Make sure the URL is publicly accessible.',
+  'audit.error.fetchFailed':
+    'Failed to fetch the page: {error}. Make sure the URL is publicly accessible.',
   'audit.error.invalidUrl': 'Invalid URL format. Please enter a valid website address.',
   'audit.error.invalidProtocol': 'Only HTTP and HTTPS URLs are supported.',
   'audit.error.privateNetwork': 'Cannot audit internal or private network addresses.',

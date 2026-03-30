@@ -1,22 +1,22 @@
 /**
  * Customer Configuration Loader
- * 
+ *
  * Loads customer config from KV storage, merges with defaults, validates,
  * and caches for the lifetime of the request.
- * 
+ *
  * Loading priority:
  *   1. KV: `customer-config:{siteId}` → stored customer config (JSON)
  *   2. Env adapter: bridges legacy env vars into config shape (backward compat)
  *   3. Defaults: everything falls back to customerConfigDefaults
- * 
+ *
  * The returned config object is frozen — mutations are a bug.
- * 
+ *
  * Usage:
  *   import { loadConfig, loadConfigFromEnv } from './config-loader.mjs';
- *   
+ *
  *   // In Worker: load from KV (preferred)
  *   const config = await loadConfig(env, 'store-abc123');
- *   
+ *
  *   // Fallback: derive from env vars (backward compat for existing deployment)
  *   const config = loadConfigFromEnv(env);
  */
@@ -31,13 +31,12 @@ const CONFIG_KEY_PREFIX = 'customer-config:';
 
 /**
  * Build the KV key for a customer config.
- * @param {string} siteId 
+ * @param {string} siteId
  * @returns {string}
  */
 export function configKey(siteId) {
   return `${CONFIG_KEY_PREFIX}${siteId}`;
 }
-
 
 // ─── In-Memory Cache ─────────────────────────────────────────────────────────
 
@@ -53,12 +52,11 @@ export function clearConfigCache() {
   _cache = new Map();
 }
 
-
 // ─── Main Loader ─────────────────────────────────────────────────────────────
 
 /**
  * Load a customer's configuration from KV, merge with defaults, validate.
- * 
+ *
  * @param {Object} env - Worker environment (must have KV_ANALYTICS or KV_CONFIG)
  * @param {string} siteId - Customer site identifier (e.g. 'store-abc123')
  * @param {Object} [options]
@@ -109,13 +107,17 @@ export async function loadConfig(env, siteId, options = {}) {
   }
 
   if (!validation.valid) {
-    console.warn(`[ConfigLoader] Config for '${siteId}' has validation errors:`,
-      validation.errors.map(e => `${e.field}: ${e.message}`).join('; '));
+    console.warn(
+      `[ConfigLoader] Config for '${siteId}' has validation errors:`,
+      validation.errors.map((e) => `${e.field}: ${e.message}`).join('; ')
+    );
   }
 
   if (validation.warnings.length > 0) {
-    console.warn(`[ConfigLoader] Config for '${siteId}' warnings:`,
-      validation.warnings.map(w => `${w.field}: ${w.message}`).join('; '));
+    console.warn(
+      `[ConfigLoader] Config for '${siteId}' warnings:`,
+      validation.warnings.map((w) => `${w.field}: ${w.message}`).join('; ')
+    );
   }
 
   // 5. Freeze and cache
@@ -125,12 +127,11 @@ export async function loadConfig(env, siteId, options = {}) {
   return frozen;
 }
 
-
 // ─── Save Config ─────────────────────────────────────────────────────────────
 
 /**
  * Save a customer config to KV. Validates before writing.
- * 
+ *
  * @param {Object} env - Worker environment
  * @param {string} siteId - Customer site identifier
  * @param {Object} config - Complete or partial config to save
@@ -153,8 +154,12 @@ export async function saveConfig(env, siteId, config, options = {}) {
     let existing = null;
     try {
       const raw = await kv.get(configKey(siteId));
-      if (raw) {existing = JSON.parse(raw);}
-    } catch { /* no existing config */ }
+      if (raw) {
+        existing = JSON.parse(raw);
+      }
+    } catch {
+      /* no existing config */
+    }
 
     if (existing) {
       const { deepMerge } = await import('./customer-config.schema.mjs');
@@ -167,8 +172,10 @@ export async function saveConfig(env, siteId, config, options = {}) {
   const validation = validateConfig(merged);
 
   if (!validation.valid) {
-    console.warn('[ConfigLoader] Saving config with validation errors:',
-      validation.errors.map(e => `${e.field}: ${e.message}`).join('; '));
+    console.warn(
+      '[ConfigLoader] Saving config with validation errors:',
+      validation.errors.map((e) => `${e.field}: ${e.message}`).join('; ')
+    );
   }
 
   // Save the customer's partial config (NOT the merged-with-defaults version)
@@ -182,13 +189,12 @@ export async function saveConfig(env, siteId, config, options = {}) {
   return validation;
 }
 
-
 // ─── Convenience: Load from Env Only ─────────────────────────────────────────
 
 /**
  * Build a config purely from env vars. No KV. For backward compatibility.
  * Use this when migrating from the old env-var-only approach.
- * 
+ *
  * @param {Object} env - Worker environment
  * @returns {Object} Complete, validated config (not frozen)
  */
@@ -197,14 +203,15 @@ export function loadConfigFromEnv(env) {
   return mergeWithDefaults(partial);
 }
 
-
 // ─── Deep Freeze ─────────────────────────────────────────────────────────────
 
 /**
  * Recursively freeze an object to prevent mutations.
  */
 function deepFreeze(obj) {
-  if (obj === null || typeof obj !== 'object') {return obj;}
+  if (obj === null || typeof obj !== 'object') {
+    return obj;
+  }
   Object.freeze(obj);
   for (const val of Object.values(obj)) {
     if (typeof val === 'object' && val !== null && !Object.isFrozen(val)) {

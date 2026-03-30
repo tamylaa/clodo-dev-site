@@ -79,7 +79,9 @@ export function createTranslator(locale, fallbackLocale = 'en') {
 
     const template = messages?.[key] ?? fallbackMessages?.[key] ?? key;
 
-    if (!params) {return template;}
+    if (!params) {
+      return template;
+    }
     return interpolate(template, params);
   }
 
@@ -144,13 +146,17 @@ export function interpolate(template, params) {
  */
 export function detectLocale(request, { userLocale, defaultLocale = 'en' } = {}) {
   // Priority 1: Explicit user preference
-  if (userLocale && hasLocale(userLocale)) {return userLocale;}
+  if (userLocale && hasLocale(userLocale)) {
+    return userLocale;
+  }
 
   // Priority 2: Cloudflare CF-IPCountry → mapped locale
   const cfCountry = request?.cf?.country || request?.headers?.get('CF-IPCountry');
   if (cfCountry) {
     const mapped = COUNTRY_LOCALE_MAP[cfCountry];
-    if (mapped && hasLocale(mapped)) {return mapped;}
+    if (mapped && hasLocale(mapped)) {
+      return mapped;
+    }
   }
 
   // Priority 3: Accept-Language header
@@ -158,10 +164,14 @@ export function detectLocale(request, { userLocale, defaultLocale = 'en' } = {})
   if (acceptLang) {
     const preferred = parseAcceptLanguage(acceptLang);
     for (const lang of preferred) {
-      if (hasLocale(lang)) {return lang;}
+      if (hasLocale(lang)) {
+        return lang;
+      }
       // Try base language (e.g., 'en' from 'en-US')
       const base = lang.split('-')[0];
-      if (hasLocale(base)) {return base;}
+      if (hasLocale(base)) {
+        return base;
+      }
     }
   }
 
@@ -176,7 +186,7 @@ export function detectLocale(request, { userLocale, defaultLocale = 'en' } = {})
 function parseAcceptLanguage(header) {
   return header
     .split(',')
-    .map(part => {
+    .map((part) => {
       const [lang, q] = part.trim().split(';q=');
       return { lang: lang.trim().toLowerCase(), quality: q ? parseFloat(q) : 1.0 };
     })
@@ -186,18 +196,33 @@ function parseAcceptLanguage(header) {
 
 /** Country code → default locale mapping for common markets */
 const COUNTRY_LOCALE_MAP = Object.freeze({
-  US: 'en', GB: 'en', CA: 'en', AU: 'en', NZ: 'en',
-  IN: 'en',  // India: English as default (Hindi optional)
-  PK: 'en',  // Pakistan: English/Urdu
-  ES: 'es', MX: 'es', AR: 'es', CO: 'es', CL: 'es',
-  BR: 'pt', PT: 'pt',
-  FR: 'fr', BE: 'fr',
-  DE: 'de', AT: 'de', CH: 'de',
+  US: 'en',
+  GB: 'en',
+  CA: 'en',
+  AU: 'en',
+  NZ: 'en',
+  IN: 'en', // India: English as default (Hindi optional)
+  PK: 'en', // Pakistan: English/Urdu
+  ES: 'es',
+  MX: 'es',
+  AR: 'es',
+  CO: 'es',
+  CL: 'es',
+  BR: 'pt',
+  PT: 'pt',
+  FR: 'fr',
+  BE: 'fr',
+  DE: 'de',
+  AT: 'de',
+  CH: 'de',
   JP: 'ja',
   KR: 'ko',
-  CN: 'zh', TW: 'zh',
+  CN: 'zh',
+  TW: 'zh',
   RU: 'ru',
-  SA: 'ar', AE: 'ar', EG: 'ar',
+  SA: 'ar',
+  AE: 'ar',
+  EG: 'ar',
   TR: 'tr',
   ID: 'id',
   TH: 'th',

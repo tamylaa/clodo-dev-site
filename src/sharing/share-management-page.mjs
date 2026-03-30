@@ -31,18 +31,18 @@ import { resolveEffectiveTier } from '../workers/tier-gate.mjs';
 
 /** Scope display metadata for the UI. */
 const SCOPE_META = {
-  pulse:   { icon: '📊', label: 'Pulse',   desc: 'Weekly headline & key metrics' },
-  action:  { icon: '🎯', label: 'Action',  desc: 'Priority tasks & step-by-step actions' },
+  pulse: { icon: '📊', label: 'Pulse', desc: 'Weekly headline & key metrics' },
+  action: { icon: '🎯', label: 'Action', desc: 'Priority tasks & step-by-step actions' },
   explore: { icon: '🔍', label: 'Explore', desc: 'Data tables, charts, keyword drilldowns' },
-  ai:      { icon: '🤖', label: 'AI',      desc: 'AI-powered analysis & recommendations' },
-  report:  { icon: '📄', label: 'Report',  desc: 'Print-optimized summary view' },
+  ai: { icon: '🤖', label: 'AI', desc: 'AI-powered analysis & recommendations' },
+  report: { icon: '📄', label: 'Report', desc: 'Print-optimized summary view' },
 };
 
 /** Role display metadata. */
 const ROLE_META = {
-  viewer:       { icon: '👁️',  label: 'Viewer',       desc: 'Read-only access' },
-  collaborator: { icon: '✏️',  label: 'Collaborator', desc: 'Can mark actions done & add notes' },
-  contributor:  { icon: '🔧', label: 'Contributor',  desc: 'Full interaction including AI & crawls' },
+  viewer: { icon: '👁️', label: 'Viewer', desc: 'Read-only access' },
+  collaborator: { icon: '✏️', label: 'Collaborator', desc: 'Can mark actions done & add notes' },
+  contributor: { icon: '🔧', label: 'Contributor', desc: 'Full interaction including AI & crawls' },
 };
 
 /**
@@ -59,15 +59,18 @@ export async function handleShareManagementPage(request, env, tenant) {
   const tier = resolveEffectiveTier(subStatus);
   const limits = SHARE_TIER_LIMITS[tier];
   const shares = await listShares(env, sessionUser.email);
-  const activeCount = shares.filter(s => s.status === SHARE_STATUS.ACTIVE).length;
+  const activeCount = shares.filter((s) => s.status === SHARE_STATUS.ACTIVE).length;
   const origin = new URL(request.url).origin;
 
-  return new Response(renderPage({ shares, tier, limits, activeCount, brand, origin, email: sessionUser.email }), {
-    headers: {
-      'Content-Type': 'text/html;charset=utf-8',
-      'Cache-Control': 'private, no-store',
-    },
-  });
+  return new Response(
+    renderPage({ shares, tier, limits, activeCount, brand, origin, email: sessionUser.email }),
+    {
+      headers: {
+        'Content-Type': 'text/html;charset=utf-8',
+        'Cache-Control': 'private, no-store',
+      },
+    }
+  );
 }
 
 // ── Page Renderer ─────────────────────────────────────────────────────
@@ -104,7 +107,7 @@ function renderPage({ shares, tier, limits, activeCount, brand, origin, email })
     })
     .join('\n');
 
-  const shareRows = shares.map(s => renderShareRow(s, origin)).join('');
+  const shareRows = shares.map((s) => renderShareRow(s, origin)).join('');
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -231,12 +234,13 @@ function renderPage({ shares, tier, limits, activeCount, brand, origin, email })
     <!-- Existing Shares -->
     <div class="card">
       <h2>📋 Your Shares</h2>
-      ${shares.length === 0
-        ? `<div class="empty-state">
+      ${
+        shares.length === 0
+          ? `<div class="empty-state">
              <div class="icon">🔗</div>
              <p>No share links yet.<br>Create one above to give someone scoped access to your cockpit.</p>
            </div>`
-        : `<ul class="share-list">${shareRows}</ul>`
+          : `<ul class="share-list">${shareRows}</ul>`
       }
     </div>
   </div>
@@ -329,16 +333,23 @@ function renderPage({ shares, tier, limits, activeCount, brand, origin, email })
 // ── Share Row Renderer ────────────────────────────────────────────────
 
 function renderShareRow(share, origin) {
-  const statusClass = {
-    active: 'status-active',
-    paused: 'status-paused',
-    expired: 'status-expired',
-    revoked: 'status-revoked',
-  }[share.status] || 'status-expired';
+  const statusClass =
+    {
+      active: 'status-active',
+      paused: 'status-paused',
+      expired: 'status-expired',
+      revoked: 'status-revoked',
+    }[share.status] || 'status-expired';
 
-  const created = new Date(share.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  const expires = new Date(share.expiresAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  const scopeText = share.scopes.map(s => SCOPE_META[s]?.label || s).join(', ');
+  const created = new Date(share.createdAt).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+  });
+  const expires = new Date(share.expiresAt).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+  });
+  const scopeText = share.scopes.map((s) => SCOPE_META[s]?.label || s).join(', ');
   const roleText = ROLE_META[share.role]?.label || share.role;
   const isActive = share.status === SHARE_STATUS.ACTIVE;
   const isPaused = share.status === SHARE_STATUS.PAUSED;
@@ -356,13 +367,17 @@ function renderShareRow(share, origin) {
         </div>
       </div>
       <div class="share-actions">
-        ${isActive || isPaused ? `
+        ${
+          isActive || isPaused
+            ? `
           <button class="btn btn-ghost btn-sm" onclick="copyShareUrl('${escapeJsString(share.token)}')">📋 Copy</button>
           <button class="btn btn-ghost btn-sm" onclick="togglePause('${escapeJsString(share.token)}', ${!isPaused})">
             ${isPaused ? '▶️ Resume' : '⏸️ Pause'}
           </button>
           <button class="btn btn-danger btn-sm" onclick="revokeShareLink('${escapeJsString(share.token)}')">🗑️ Revoke</button>
-        ` : ''}
+        `
+            : ''
+        }
       </div>
     </li>`;
 }

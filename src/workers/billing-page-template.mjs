@@ -23,12 +23,21 @@ import { NAV_ITEMS } from '../config/page-nav.mjs';
 import { escapeHtml as esc, sanitizeColor, escapeJsString } from '../utils/sanitize.mjs';
 import { TIER_ORDER } from './tier-gate.mjs';
 
-
 // =====================================================================
 // BILLING PAGE HTML
 // =====================================================================
 
-function buildBillingPage({ workerUrl, email, pricing, gateways, subStatus, siteUrl, paymentResult, isPublic, brand: optBrand }) {
+function buildBillingPage({
+  workerUrl,
+  email,
+  pricing,
+  gateways,
+  subStatus,
+  siteUrl,
+  paymentResult,
+  isPublic,
+  brand: optBrand,
+}) {
   const brand = optBrand || PLATFORM_DEFAULTS;
   const _sub = subStatus || {};
   const isActive = _sub.active || false;
@@ -47,42 +56,49 @@ function buildBillingPage({ workerUrl, email, pricing, gateways, subStatus, site
   const trialUsed = sub?.trialUsed || false;
 
   // FX info line (only for non-USD)
-  const fxInfoHtml = pricing.fxRate !== 1 ? `
+  const fxInfoHtml =
+    pricing.fxRate !== 1
+      ? `
     <div style="font-size:.7rem;color:var(--dim);margin-bottom:1rem;text-align:center;">
       Prices in ${currency} &bull; 1 USD = ${pricing.fxRate.toFixed(2)} ${currency} (live rate) &bull; PPP-adjusted for local affordability
-    </div>` : '';
+    </div>`
+      : '';
 
   // Payment result banner
-  const bannerHtml = paymentResult === 'success'
-    ? '<div class="banner success">&#x2705; Payment successful! Your access is now active.</div>'
-    : paymentResult === 'cancelled'
-    ? '<div class="banner warn">Payment was cancelled. You can try again anytime.</div>'
-    : '';
+  const bannerHtml =
+    paymentResult === 'success'
+      ? '<div class="banner success">&#x2705; Payment successful! Your access is now active.</div>'
+      : paymentResult === 'cancelled'
+        ? '<div class="banner warn">Payment was cancelled. You can try again anytime.</div>'
+        : '';
 
   // Current status card
-  const statusHtml = isActive ? `
+  const statusHtml = isActive
+    ? `
     <div class="status-card active">
       <div class="status-header">
         <span class="badge badge-active">${esc(sub.plan === 'trial' ? 'TRIAL' : 'ACTIVE')}</span>
-        <span class="status-plan">${esc(sub.plan === 'trial' ? '14-Day Trial' : (sub.tierName || 'Cockpit Pro'))}${sub.period ? ` (${esc(sub.period)})` : ''}</span>
+        <span class="status-plan">${esc(sub.plan === 'trial' ? '14-Day Trial' : sub.tierName || 'Cockpit Pro')}${sub.period ? ` (${esc(sub.period)})` : ''}</span>
       </div>
       <div class="status-grid">
         <div class="stat"><span class="stat-label">Remaining</span><span class="stat-value">${remainingDays} day${remainingDays !== 1 ? 's' : ''}</span></div>
         <div class="stat"><span class="stat-label">AI Credits</span><span class="stat-value">${credits}</span></div>
-        <div class="stat"><span class="stat-label">Expires</span><span class="stat-value">${sub.expiresAt ? new Date(sub.expiresAt).toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' }) : '-'}</span></div>
+        <div class="stat"><span class="stat-label">Expires</span><span class="stat-value">${sub.expiresAt ? new Date(sub.expiresAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}</span></div>
         <div class="stat"><span class="stat-label">Paid via</span><span class="stat-value" style="text-transform:capitalize">${esc(sub.gateway || '-')}</span></div>
       </div>
-    </div>` :
-    isExpired ? `
+    </div>`
+    : isExpired
+      ? `
     <div class="status-card expired">
       <div class="status-header">
         <span class="badge badge-expired">EXPIRED</span>
-        <span class="status-plan">Access expired ${new Date(subStatus.expiredAt).toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' })}</span>
+        <span class="status-plan">Access expired ${new Date(subStatus.expiredAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
       </div>
       <div class="status-grid">
         <div class="stat"><span class="stat-label">AI Credits</span><span class="stat-value">${credits} (saved)</span></div>
       </div>
-    </div>` : `
+    </div>`
+      : `
     <div class="status-card free">
       <div class="status-header">
         <span class="badge badge-free">FREE</span>
@@ -93,28 +109,64 @@ function buildBillingPage({ workerUrl, email, pricing, gateways, subStatus, site
 
   // Build tier comparison cards
   const tierFeatures = {
-    free:    ['1 site', 'Weekly data refresh', '5 AI credits/mo', '30-day retention', 'GSC + PageSpeed'],
-    starter: ['3 sites', 'Daily data refresh', '50 AI credits/mo', '90-day retention', 'GSC + PageSpeed + Bing', 'Alerts & exports'],
-    growth:  ['10 sites', 'Daily data refresh', '200 AI credits/mo', '1-year retention', '5 integrations', 'AI assistant + team access + API'],
-    pro:     ['50 sites', 'Real-time refresh', '500 AI credits/mo', '2-year retention', 'All integrations', 'All features unlocked'],
+    free: [
+      '1 site',
+      'Weekly data refresh',
+      '5 AI credits/mo',
+      '30-day retention',
+      'GSC + PageSpeed',
+    ],
+    starter: [
+      '3 sites',
+      'Daily data refresh',
+      '50 AI credits/mo',
+      '90-day retention',
+      'GSC + PageSpeed + Bing',
+      'Alerts & exports',
+    ],
+    growth: [
+      '10 sites',
+      'Daily data refresh',
+      '200 AI credits/mo',
+      '1-year retention',
+      '5 integrations',
+      'AI assistant + team access + API',
+    ],
+    pro: [
+      '50 sites',
+      'Real-time refresh',
+      '500 AI credits/mo',
+      '2-year retention',
+      'All integrations',
+      'All features unlocked',
+    ],
   };
-  const tierIcons = { free: '&#x1F50D;', starter: '&#x1F680;', growth: '&#x1F4C8;', pro: '&#x26A1;' };
-  const tierCardsHtml = TIER_ORDER.map(tierId => {
+  const tierIcons = {
+    free: '&#x1F50D;',
+    starter: '&#x1F680;',
+    growth: '&#x1F4C8;',
+    pro: '&#x26A1;',
+  };
+  const tierCardsHtml = TIER_ORDER.map((tierId) => {
     const t = tiers[tierId];
-    if (!t) {return '';}
+    if (!t) {
+      return '';
+    }
     const isFree = t.monthlyUSD === 0;
     const isPopular = tierId === 'growth';
     const isBest = tierId === 'pro';
-    const badgeHtml = isPopular ? '<div class="card-badge pop-badge">MOST POPULAR</div>'
-                    : isBest ? '<div class="card-badge rec-badge">BEST VALUE</div>'
-                    : '';
+    const badgeHtml = isPopular
+      ? '<div class="card-badge pop-badge">MOST POPULAR</div>'
+      : isBest
+        ? '<div class="card-badge rec-badge">BEST VALUE</div>'
+        : '';
     const priceHtml = isFree
       ? '<div class="card-price">Free</div><div class="card-per-mo">forever</div>'
       : `<div class="card-price tier-price" data-tier="${tierId}" data-monthly="${esc(t.prices.monthly.display)}" data-quarterly="${esc(t.prices.quarterly.display)}" data-annual="${esc(t.prices.annual.display)}" data-permo-quarterly="${esc(t.prices.quarterly.perMonth)}" data-permo-annual="${esc(t.prices.annual.perMonth)}">${esc(t.prices.monthly.display)}<small>/mo</small></div>
          <div class="card-per-mo tier-period-label" data-tier="${tierId}">billed monthly</div>`;
 
     const features = tierFeatures[tierId] || [];
-    const featureListHtml = features.map(f => `<li>${esc(f)}</li>`).join('');
+    const featureListHtml = features.map((f) => `<li>${esc(f)}</li>`).join('');
 
     return `
     <div class="tier-card${isPopular ? ' popular' : ''}${isBest ? ' best' : ''}${isFree ? ' free-tier' : ''}" data-tier="${tierId}" ${isFree ? '' : `onclick="selectTier('${tierId}')"`}>
@@ -129,7 +181,8 @@ function buildBillingPage({ workerUrl, email, pricing, gateways, subStatus, site
   }).join('');
 
   // Trial banner
-  const trialBannerHtml = !trialUsed ? `
+  const trialBannerHtml = !trialUsed
+    ? `
     <div class="trial-banner" onclick="selectTrial()">
       <div class="trial-inner">
         <div class="trial-icon">&#x1F381;</div>
@@ -139,12 +192,14 @@ function buildBillingPage({ workerUrl, email, pricing, gateways, subStatus, site
         </div>
         <button class="btn btn-trial" onclick="selectTrial(); event.stopPropagation();">Start Trial</button>
       </div>
-    </div>` : '';
+    </div>`
+    : '';
 
   // Credit pack cards
-  const creditCardsHtml = Object.entries(pricing.creditPacks).map(([key, cp]) => {
-    const pp = cp.pricing;
-    return `
+  const creditCardsHtml = Object.entries(pricing.creditPacks)
+    .map(([key, cp]) => {
+      const pp = cp.pricing;
+      return `
     <div class="credit-card${cp.badge === 'BEST VALUE' ? ' recommended' : ''}" onclick="buyCredits('${cp.id}')">
       ${cp.badge ? `<div class="card-badge ${cp.badge === 'BEST VALUE' ? 'rec-badge' : 'save-badge'}">${cp.badge}</div>` : ''}
       <div class="credit-amount">${cp.credits}</div>
@@ -152,34 +207,43 @@ function buildBillingPage({ workerUrl, email, pricing, gateways, subStatus, site
       <div class="credit-price">${esc(pp.display)}</div>
       <div class="credit-per">${esc(cp.perCredit)}/credit</div>
     </div>`;
-  }).join('');
+    })
+    .join('');
 
   // Add-on integration cards
   const addons = pricing.addons || {};
   const addonIntegrations = addons.integrations || {};
-  const addonCardsHtml = Object.entries(addonIntegrations).map(([key, addon]) => {
-    const comingSoon = addon.comingSoon;
-    return `
+  const addonCardsHtml = Object.entries(addonIntegrations)
+    .map(([key, addon]) => {
+      const comingSoon = addon.comingSoon;
+      return `
     <div class="addon-card${comingSoon ? ' coming-soon' : ''}" ${comingSoon ? '' : `onclick="toggleAddon('${key}')"`}>
       <div class="addon-name">${esc(addon.name)}</div>
       <div class="addon-desc">${esc(addon.description)}</div>
       <div class="addon-price">${comingSoon ? 'Coming soon' : `${esc(addon.pricing.display)}/mo`}</div>
     </div>`;
-  }).join('');
+    })
+    .join('');
 
   // Gateway section
-  const gatewayHtml = gateways.map(g => `
+  const gatewayHtml = gateways
+    .map(
+      (g) => `
     <label class="gw-option${g.recommended ? ' recommended' : ''}" data-gw="${g.id}">
       <input type="radio" name="gateway" value="${g.id}" ${g.recommended ? 'checked' : ''}>
       <span class="gw-icon">${g.icon}</span>
       <div><div class="gw-name">${esc(g.name)}</div><div class="gw-desc">${esc(g.desc)}</div></div>
-    </label>`).join('');
+    </label>`
+    )
+    .join('');
 
   // What credits buy
-  const creditCostsHtml = Object.entries(CREDIT_COSTS).map(([op, cost]) => {
-    const label = op.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-    return `<div class="cost-row"><span>${esc(label)}</span><span class="cost-val">${cost} credit${cost > 1 ? 's' : ''}</span></div>`;
-  }).join('');
+  const creditCostsHtml = Object.entries(CREDIT_COSTS)
+    .map(([op, cost]) => {
+      const label = op.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+      return `<div class="cost-row"><span>${esc(label)}</span><span class="cost-val">${cost} credit${cost > 1 ? 's' : ''}</span></div>`;
+    })
+    .join('');
 
   // Competitor comparison
   const competitorHtml = `
@@ -341,17 +405,21 @@ h1{font-size:1.5rem;font-weight:700;margin-bottom:.3rem}
 <header class="topbar">
   <div class="topbar-left"><span class="logo">&#x25C9;</span><span class="logo-text">${esc(brand.productName)}</span></div>
   <nav class="topbar-nav">
-    ${isPublic ? `
+    ${
+      isPublic
+        ? `
     <a href="${workerUrl}/">Home</a>
     <a href="${workerUrl}/cockpit">Demo</a>
     <a href="${workerUrl}/pricing" class="active">Pricing</a>
-    ` : `
+    `
+        : `
     <a href="${workerUrl}/my${sp}">Cockpit</a>
     <a href="${workerUrl}/my/settings${sp}">Settings</a>
     <a href="${workerUrl}${NAV_ITEMS.billing.path}${sp}" class="active">${NAV_ITEMS.billing.label}</a>
     <a href="${workerUrl}${NAV_ITEMS.shares.path}${sp}">${NAV_ITEMS.shares.label}</a>
     <a href="${workerUrl}${NAV_ITEMS.refer.path}">${NAV_ITEMS.refer.icon}\u00A0${NAV_ITEMS.refer.label}</a>
-    `}
+    `
+    }
   </nav>
 </header>
 
@@ -391,9 +459,13 @@ h1{font-size:1.5rem;font-weight:700;margin-bottom:.3rem}
 
   <!-- ═══ COCKPIT ACCESS (legacy — now driven by tiers above) ═══ -->
   <p style="color:var(--muted);font-size:.85rem;margin-bottom:1rem">
-    ${isActive ? 'Extend your access or switch tiers. Time stacks &mdash; buy again to extend.'
-     : isExpired ? 'Your access expired. Reactivate below to pick up where you left off.'
-     : 'Credits power AI features: chat, content rewrites, forecasts. Buy what you need. Credits never expire.'}
+    ${
+      isActive
+        ? 'Extend your access or switch tiers. Time stacks &mdash; buy again to extend.'
+        : isExpired
+          ? 'Your access expired. Reactivate below to pick up where you left off.'
+          : 'Credits power AI features: chat, content rewrites, forecasts. Buy what you need. Credits never expire.'
+    }
   </p>
 
   <!-- ═══ AI CREDITS ═══ -->
@@ -413,19 +485,27 @@ h1{font-size:1.5rem;font-weight:700;margin-bottom:.3rem}
   </details>
 
   <!-- ═══ ADD-ONS ═══ -->
-  ${Object.keys(addonIntegrations).length > 0 ? `
+  ${
+    Object.keys(addonIntegrations).length > 0
+      ? `
   <div class="section-title">&#x1F9E9; Integration Add-ons <span style="font-size:.7rem;color:var(--dim);font-weight:400">&mdash; enhance your cockpit</span></div>
   <p style="color:var(--muted);font-size:.85rem;margin-bottom:1rem">
     Connect more data sources. Each add-on is billed monthly and can be cancelled anytime.
   </p>
-  <div class="addon-grid">${addonCardsHtml}</div>` : ''}
+  <div class="addon-grid">${addonCardsHtml}</div>`
+      : ''
+  }
 
   <!-- ═══ COUPON ═══ -->
-  ${isPublic ? '' : `<div class="coupon-row">
+  ${
+    isPublic
+      ? ''
+      : `<div class="coupon-row">
     <input class="coupon-input" id="coupon-input" type="text" placeholder="Have a coupon code?" maxlength="20">
     <button class="btn btn-outline" onclick="applyCoupon()">Apply</button>
   </div>
-  <div id="coupon-result"></div>`}
+  <div id="coupon-result"></div>`
+  }
 
   <!-- ═══ PAY ═══ -->
   <div class="section-title" id="pay-section">&#x1F4B3; ${isPublic ? 'Get Started' : 'Pay with'}</div>
@@ -556,7 +636,9 @@ async function applyCoupon() {
 
 async function pay() {
   if (!state.purchaseType) return;
-  ${isPublic ? `
+  ${
+    isPublic
+      ? `
   // Public mode: redirect to sign-up, preserving selected plan in URL
   var params = new URLSearchParams();
   params.set('plan', state.purchaseType === 'tier' ? state.tier : state.purchaseType);
@@ -564,7 +646,9 @@ async function pay() {
   if (state.pack) params.set('pack', state.pack);
   window.location.href = '${workerUrl}/my?' + params.toString();
   return;
-  ` : ''}
+  `
+      : ''
+  }
   var gateway = document.querySelector('input[name=gateway]:checked')?.value || 'razorpay';
   var overlay = document.getElementById('overlay');
   overlay.classList.add('show');

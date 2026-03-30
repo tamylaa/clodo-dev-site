@@ -1,21 +1,21 @@
 /**
  * Google OAuth2 Handler — Authorization Code Flow
- * 
+ *
  * Implements RFC 6749 (OAuth 2.0) for Google APIs with support for:
  *   - Authorization code grant (web server flow)
  *   - PKCE (Proof Key for Code Exchange) for public clients
  *   - Refresh token grant for automatic token renewal
  *   - Multi-tenant configuration (different Google apps per customer)
- * 
+ *
  * Provider: Can be extended to support other OAuth providers (Microsoft, etc.)
- * 
+ *
  * Usage:
- *   import { 
- *     createAuthorizationUrl, 
- *     exchangeCodeForTokens, 
- *     refreshAccessToken 
+ *   import {
+ *     createAuthorizationUrl,
+ *     exchangeCodeForTokens,
+ *     refreshAccessToken
  *   } from './google-oauth-handler.mjs';
- * 
+ *
  *   // 1. Redirect user to authorization URL
  *   const { url, state, codeChallenge } = createAuthorizationUrl({
  *     clientId: env.GOOGLE_CLIENT_ID,
@@ -24,10 +24,10 @@
  *     state: generateRandomState(),
  *     usePKCE: true
  *   });
- *   
+ *
  *   // 2. Store state for CSRF validation
  *   await kv.put(`oauth-state:${state}`, JSON.stringify({ state, codeChallenge, ...metadata }), { expirationTtl: 600 });
- *   
+ *
  *   // 3. User redirected back with code
  *   const tokens = await exchangeCodeForTokens({
  *     code: req.query.code,
@@ -37,7 +37,7 @@
  *     redirectUri: 'https://example.com/oauth/callback',
  *     codeVerifier: stored.codeVerifier  // if PKCE used
  *   });
- *   
+ *
  *   // 4. Later: refresh access token
  *   const newAccessToken = await refreshAccessToken({
  *     refreshToken: stored.refreshToken,
@@ -70,13 +70,12 @@ export function generateRandomState() {
 export function generatePKCE() {
   // Generate random 43-character string per OAuth spec
   const codeVerifier = base64urlEncode(crypto.getRandomValues(new Uint8Array(32)));
-  
+
   // SHA256 hash of verifier
-  return crypto.subtle.digest('SHA-256', new TextEncoder().encode(codeVerifier))
-    .then(digest => ({
-      codeVerifier,
-      codeChallenge: base64urlEncode(new Uint8Array(digest))
-    }));
+  return crypto.subtle.digest('SHA-256', new TextEncoder().encode(codeVerifier)).then((digest) => ({
+    codeVerifier,
+    codeChallenge: base64urlEncode(new Uint8Array(digest)),
+  }));
 }
 
 /**
@@ -91,7 +90,7 @@ function base64urlEncode(buffer) {
 
 /**
  * Create a Google authorization URL to redirect the user to.
- * 
+ *
  * @param {Object} options
  * @param {string} options.clientId               - Google OAuth app client ID
  * @param {string} options.redirectUri            - Callback URL (must be registered in Google Console)
@@ -100,7 +99,7 @@ function base64urlEncode(buffer) {
  * @param {boolean} [options.usePKCE=false]       - Include PKCE for public clients
  * @param {string} [options.accessType='offline'] - 'online' or 'offline' (for refresh token)
  * @param {string} [options.prompt='consent']     - 'prompt=consent' forces re-auth
- * 
+ *
  * @returns {{url: string, state: string, codeChallenge?: string, codeVerifier?: string}}
  */
 export async function createAuthorizationUrl(options) {
@@ -111,7 +110,7 @@ export async function createAuthorizationUrl(options) {
     state,
     usePKCE = false,
     accessType = 'offline',
-    prompt = 'consent'
+    prompt = 'consent',
   } = options;
 
   if (!clientId || !redirectUri || !scope) {
@@ -125,24 +124,24 @@ export async function createAuthorizationUrl(options) {
     scope,
     state,
     access_type: accessType,
-    prompt
+    prompt,
   });
 
   let result = {
     url: `${GOOGLE_AUTH_ENDPOINT}?${params}`,
-    state
+    state,
   };
 
   if (usePKCE) {
     const pkce = await generatePKCE();
     params.append('code_challenge', pkce.codeChallenge);
     params.append('code_challenge_method', 'S256');
-    
+
     result = {
       url: `${GOOGLE_AUTH_ENDPOINT}?${params}`,
       state,
       codeChallenge: pkce.codeChallenge,
-      codeVerifier: pkce.codeVerifier
+      codeVerifier: pkce.codeVerifier,
     };
   }
 
@@ -153,14 +152,14 @@ export async function createAuthorizationUrl(options) {
 
 /**
  * Exchange an authorization code for access/refresh tokens.
- * 
+ *
  * @param {Object} options
  * @param {string} options.code                   - Authorization code from callback
  * @param {string} options.clientId               - Google OAuth app client ID
  * @param {string} options.clientSecret           - Google OAuth app client secret
  * @param {string} options.redirectUri            - Same redirect URI as in auth request
  * @param {string} [options.codeVerifier]         - PKCE code verifier (if PKCE used)
- * 
+ *
  * @returns {{
  *   access_token: string,
  *   refresh_token: string,
@@ -169,17 +168,11 @@ export async function createAuthorizationUrl(options) {
  *   token_type: 'Bearer',
  *   id_token?: string
  * }}
- * 
+ *
  * @throws {Error} If token exchange fails
  */
 export async function exchangeCodeForTokens(options) {
-  const {
-    code,
-    clientId,
-    clientSecret,
-    redirectUri,
-    codeVerifier
-  } = options;
+  const { code, clientId, clientSecret, redirectUri, codeVerifier } = options;
 
   if (!code || !clientId || !clientSecret || !redirectUri) {
     throw new Error('[OAuth] Missing required options: code, clientId, clientSecret, redirectUri');
@@ -190,7 +183,7 @@ export async function exchangeCodeForTokens(options) {
     code,
     client_id: clientId,
     client_secret: clientSecret,
-    redirect_uri: redirectUri
+    redirect_uri: redirectUri,
   });
 
   // Add PKCE verifier if provided (public clients)
@@ -202,7 +195,7 @@ export async function exchangeCodeForTokens(options) {
     const response = await fetch(GOOGLE_TOKEN_ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body
+      body,
     });
 
     if (!response.ok) {
@@ -218,7 +211,7 @@ export async function exchangeCodeForTokens(options) {
       expires_in: tokens.expires_in || 3600,
       scope: tokens.scope,
       token_type: tokens.token_type || 'Bearer',
-      ...(tokens.id_token && { id_token: tokens.id_token })
+      ...(tokens.id_token && { id_token: tokens.id_token }),
     };
   } catch (error) {
     console.error('[OAuth] Token exchange error:', error.message);
@@ -230,26 +223,22 @@ export async function exchangeCodeForTokens(options) {
 
 /**
  * Refresh an access token using a refresh token.
- * 
+ *
  * @param {Object} options
  * @param {string} options.refreshToken          - OAuth refresh token
  * @param {string} options.clientId              - Google OAuth app client ID
  * @param {string} options.clientSecret          - Google OAuth app client secret
- * 
+ *
  * @returns {{
  *   access_token: string,
  *   expires_in: number,
  *   token_type: 'Bearer'
  * }}
- * 
+ *
  * @throws {Error} If refresh fails (e.g., token revoked)
  */
 export async function refreshAccessToken(options) {
-  const {
-    refreshToken,
-    clientId,
-    clientSecret
-  } = options;
+  const { refreshToken, clientId, clientSecret } = options;
 
   if (!refreshToken || !clientId || !clientSecret) {
     throw new Error('[OAuth] Missing required options: refreshToken, clientId, clientSecret');
@@ -259,20 +248,20 @@ export async function refreshAccessToken(options) {
     grant_type: 'refresh_token',
     refresh_token: refreshToken,
     client_id: clientId,
-    client_secret: clientSecret
+    client_secret: clientSecret,
   });
 
   try {
     const response = await fetch(GOOGLE_TOKEN_ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body
+      body,
     });
 
     if (!response.ok) {
       const error = await response.text();
       console.error(`[OAuth] Refresh failed (${response.status}):`, error.slice(0, 500));
-      
+
       // Specific errors
       if (response.status === 400 && error.includes('invalid_grant')) {
         throw new Error('Token revoked or expired');
@@ -284,7 +273,7 @@ export async function refreshAccessToken(options) {
     return {
       access_token: tokens.access_token,
       expires_in: tokens.expires_in || 3600,
-      token_type: tokens.token_type || 'Bearer'
+      token_type: tokens.token_type || 'Bearer',
     };
   } catch (error) {
     console.error('[OAuth] Token refresh error:', error.message);
@@ -297,10 +286,10 @@ export async function refreshAccessToken(options) {
 /**
  * Revoke an access or refresh token.
  * Useful for "disconnect" functionality.
- * 
+ *
  * @param {Object} options
  * @param {string} options.token                 - Access or refresh token to revoke
- * 
+ *
  * @returns {boolean} True if revocation succeeded
  */
 export async function revokeToken(options) {
@@ -314,7 +303,7 @@ export async function revokeToken(options) {
     const response = await fetch(GOOGLE_REVOKE_ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ token })
+      body: new URLSearchParams({ token }),
     });
 
     // Google returns 200 for both successful and already-revoked tokens
@@ -340,12 +329,12 @@ export async function revokeToken(options) {
  */
 export function isRecoverableOAuthError(error) {
   const message = error.message || '';
-  
+
   // Temporary network/server errors
   if (message.includes('503') || message.includes('timeout') || message.includes('ECONNREFUSED')) {
     return true;
   }
-  
+
   // Not permanent revocation
   return !message.includes('invalid_grant');
 }
@@ -357,7 +346,7 @@ export function isRecoverableOAuthError(error) {
  */
 export function getOAuthErrorMessage(error) {
   const message = error.message || '';
-  
+
   if (message.includes('invalid_grant')) {
     return 'Token was revoked or expired. Please reconnect.';
   }
@@ -373,7 +362,7 @@ export function getOAuthErrorMessage(error) {
   if (message.includes('503') || message.includes('400')) {
     return 'Google service temporarily unavailable. Please try again.';
   }
-  
+
   return message || 'Unknown OAuth error';
 }
 
@@ -385,5 +374,5 @@ export default {
   refreshAccessToken,
   revokeToken,
   isRecoverableOAuthError,
-  getOAuthErrorMessage
+  getOAuthErrorMessage,
 };

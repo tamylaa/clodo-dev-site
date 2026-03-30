@@ -6,9 +6,9 @@
  */
 
 import {
-    TECHNICAL_INTEGRITY_THRESHOLDS,
-    TECHNICAL_INTEGRITY_SEVERITY,
-    TECHNICAL_INTEGRITY_LIMITS,
+  TECHNICAL_INTEGRITY_THRESHOLDS,
+  TECHNICAL_INTEGRITY_SEVERITY,
+  TECHNICAL_INTEGRITY_LIMITS,
 } from '../config/analysis-constants.mjs';
 
 /**
@@ -18,421 +18,495 @@ import {
  * @returns {import('./insights-engine.mjs').InsightResult[]}
  */
 export function detectTechnicalIntegrity(consolidatedData, options = {}) {
-    const contentAudit = options.contentAudit;
-    if (!contentAudit?.pages?.length) { return []; }
+  const contentAudit = options.contentAudit;
+  if (!contentAudit?.pages?.length) {
+    return [];
+  }
 
-    const eligiblePages = contentAudit.pages.filter(_isConfidenceEligible);
-    if (eligiblePages.length === 0) { return []; }
+  const eligiblePages = contentAudit.pages.filter(_isConfidenceEligible);
+  if (eligiblePages.length === 0) {
+    return [];
+  }
 
-    const gscImpressions = _buildPageImpressionLookup(consolidatedData);
-    const insights = [];
+  const gscImpressions = _buildPageImpressionLookup(consolidatedData);
+  const insights = [];
 
-    const canonical = _detectCanonicalIssues(eligiblePages, gscImpressions);
-    if (canonical) { insights.push(canonical); }
+  const canonical = _detectCanonicalIssues(eligiblePages, gscImpressions);
+  if (canonical) {
+    insights.push(canonical);
+  }
 
-    const redirects = _detectRedirectIssues(eligiblePages, gscImpressions);
-    if (redirects) { insights.push(redirects); }
+  const redirects = _detectRedirectIssues(eligiblePages, gscImpressions);
+  if (redirects) {
+    insights.push(redirects);
+  }
 
-    const duplicates = _detectDuplicateClusters(eligiblePages, gscImpressions);
-    insights.push(...duplicates);
+  const duplicates = _detectDuplicateClusters(eligiblePages, gscImpressions);
+  insights.push(...duplicates);
 
-    return insights;
+  return insights;
 }
 
 function _detectCanonicalIssues(pages, gscImpressions) {
-    const missing = [];
-    const conflicts = [];
+  const missing = [];
+  const conflicts = [];
 
-    for (const page of pages) {
-        const el = page.elements || {};
-        const currentUrl = page.finalUrl || page.url;
-        const currentPath = _normPath(currentUrl);
-        const canonical = el.canonical;
+  for (const page of pages) {
+    const el = page.elements || {};
+    const currentUrl = page.finalUrl || page.url;
+    const currentPath = _normPath(currentUrl);
+    const canonical = el.canonical;
 
-        if (!canonical) {
-            missing.push({
-                url: page.url,
-                path: currentPath,
-                impressions: gscImpressions[currentPath] || 0,
-            });
-            continue;
-        }
-
-        const canonicalPath = _normPath(canonical, currentUrl);
-        const canonicalHost = _host(canonical, currentUrl);
-        const currentHost = _host(currentUrl);
-
-        if (canonicalPath && currentPath && canonicalPath !== currentPath) {
-            conflicts.push({
-                url: page.url,
-                path: currentPath,
-                canonical,
-                canonicalPath,
-                impressions: gscImpressions[currentPath] || 0,
-            });
-        } else if (canonicalHost && currentHost && canonicalHost !== currentHost) {
-            conflicts.push({
-                url: page.url,
-                path: currentPath,
-                canonical,
-                canonicalPath,
-                impressions: gscImpressions[currentPath] || 0,
-                crossDomain: true,
-            });
-        }
+    if (!canonical) {
+      missing.push({
+        url: page.url,
+        path: currentPath,
+        impressions: gscImpressions[currentPath] || 0,
+      });
+      continue;
     }
 
-    if (missing.length === 0 && conflicts.length === 0) { return null; }
+    const canonicalPath = _normPath(canonical, currentUrl);
+    const canonicalHost = _host(canonical, currentUrl);
+    const currentHost = _host(currentUrl);
 
-    const totalImpressions = [...missing, ...conflicts].reduce((s, p) => s + (p.impressions || 0), 0);
-    const severity = conflicts.length > 0
-        ? TECHNICAL_INTEGRITY_SEVERITY.CANONICAL_CONFLICT
-        : TECHNICAL_INTEGRITY_SEVERITY.MISSING_CANONICAL;
+    if (canonicalPath && currentPath && canonicalPath !== currentPath) {
+      conflicts.push({
+        url: page.url,
+        path: currentPath,
+        canonical,
+        canonicalPath,
+        impressions: gscImpressions[currentPath] || 0,
+      });
+    } else if (canonicalHost && currentHost && canonicalHost !== currentHost) {
+      conflicts.push({
+        url: page.url,
+        path: currentPath,
+        canonical,
+        canonicalPath,
+        impressions: gscImpressions[currentPath] || 0,
+        crossDomain: true,
+      });
+    }
+  }
 
-    const examples = conflicts.length > 0 ? conflicts : missing;
+  if (missing.length === 0 && conflicts.length === 0) {
+    return null;
+  }
 
-    return {
-        type: 'technical-integrity',
-        severity,
-        title: `${missing.length + conflicts.length} canonical integrity issue${(missing.length + conflicts.length) !== 1 ? 's' : ''}`,
-        description: conflicts.length > 0
-            ? `${conflicts.length} page${conflicts.length !== 1 ? 's have' : ' has'} canonical targets that conflict with crawled URLs. This can split ranking signals and create duplicate-index confusion.`
-            : `${missing.length} page${missing.length !== 1 ? 's are' : ' is'} missing canonical tags, increasing duplicate URL risk (slash/parameter variants).`,
-        data: {
-            missingCanonicalCount: missing.length,
-            canonicalConflictCount: conflicts.length,
-            totalAffectedImpressions: totalImpressions,
-            examples: examples.slice(0, TECHNICAL_INTEGRITY_LIMITS.MAX_CANONICAL_ISSUES),
-        },
-        suggestedAction: conflicts.length > 0
-            ? 'Align canonical tags with the preferred live URL for each page. Use one canonical destination per content item and avoid cross-domain canonicals unless intentional syndication.'
-            : 'Add self-referencing canonical tags to all indexable pages, then verify with URL Inspection for your highest-impression pages first.',
-        projectedImpact: Math.round(totalImpressions * 0.02),
-    };
+  const totalImpressions = [...missing, ...conflicts].reduce((s, p) => s + (p.impressions || 0), 0);
+  const severity =
+    conflicts.length > 0
+      ? TECHNICAL_INTEGRITY_SEVERITY.CANONICAL_CONFLICT
+      : TECHNICAL_INTEGRITY_SEVERITY.MISSING_CANONICAL;
+
+  const examples = conflicts.length > 0 ? conflicts : missing;
+
+  return {
+    type: 'technical-integrity',
+    severity,
+    title: `${missing.length + conflicts.length} canonical integrity issue${missing.length + conflicts.length !== 1 ? 's' : ''}`,
+    description:
+      conflicts.length > 0
+        ? `${conflicts.length} page${conflicts.length !== 1 ? 's have' : ' has'} canonical targets that conflict with crawled URLs. This can split ranking signals and create duplicate-index confusion.`
+        : `${missing.length} page${missing.length !== 1 ? 's are' : ' is'} missing canonical tags, increasing duplicate URL risk (slash/parameter variants).`,
+    data: {
+      missingCanonicalCount: missing.length,
+      canonicalConflictCount: conflicts.length,
+      totalAffectedImpressions: totalImpressions,
+      examples: examples.slice(0, TECHNICAL_INTEGRITY_LIMITS.MAX_CANONICAL_ISSUES),
+    },
+    suggestedAction:
+      conflicts.length > 0
+        ? 'Align canonical tags with the preferred live URL for each page. Use one canonical destination per content item and avoid cross-domain canonicals unless intentional syndication.'
+        : 'Add self-referencing canonical tags to all indexable pages, then verify with URL Inspection for your highest-impression pages first.',
+    projectedImpact: Math.round(totalImpressions * 0.02),
+  };
 }
 
 function _detectRedirectIssues(pages, gscImpressions) {
-    const LONG_CHAIN_MIN_DEPTH = 3;
-    const redirectedPages = [];
-    const redirectMap = new Map();
-    const chainAnalyses = [];
+  const LONG_CHAIN_MIN_DEPTH = 3;
+  const redirectedPages = [];
+  const redirectMap = new Map();
+  const chainAnalyses = [];
 
-    for (const page of pages) {
-        const fromPath = _normPath(page.url);
-        const trace = _extractRedirectTracePaths(page);
-        const toPath = _normPath(page.finalUrl) || trace[trace.length - 1] || null;
+  for (const page of pages) {
+    const fromPath = _normPath(page.url);
+    const trace = _extractRedirectTracePaths(page);
+    const toPath = _normPath(page.finalUrl) || trace[trace.length - 1] || null;
 
-        if (!fromPath || !toPath) { continue; }
-        const chain = _buildRedirectChain(trace, fromPath, toPath);
-        const analysis = _analyzeRedirectChain(chain);
+    if (!fromPath || !toPath) {
+      continue;
+    }
+    const chain = _buildRedirectChain(trace, fromPath, toPath);
+    const analysis = _analyzeRedirectChain(chain);
 
-        if (!analysis.hasRedirectEvent) { continue; }
-
-        if (fromPath !== toPath) {
-            redirectMap.set(fromPath, toPath);
-        }
-
-        chainAnalyses.push({
-            url: page.url,
-            finalUrl: page.finalUrl || null,
-            impressions: gscImpressions[fromPath] || gscImpressions[toPath] || 0,
-            chainDepth: analysis.chainDepth,
-            trace: chain,
-            hasLoop: analysis.hasLoop,
-            loopAt: analysis.loopAt,
-        });
-
-        if (fromPath === toPath && !analysis.hasLoop) { continue; }
-        redirectedPages.push({
-            from: fromPath,
-            to: toPath,
-            url: page.url,
-            finalUrl: page.finalUrl,
-            chainDepth: analysis.chainDepth,
-            trace: chain,
-            impressions: gscImpressions[fromPath] || gscImpressions[toPath] || 0,
-        });
+    if (!analysis.hasRedirectEvent) {
+      continue;
     }
 
-    if (chainAnalyses.length === 0) { return null; }
-
-    const staleInternalLinks = [];
-    for (const page of pages) {
-        const linkUrls = page.internalLinkUrls || page.elements?.internalLinkUrls || [];
-        if (!Array.isArray(linkUrls) || linkUrls.length === 0) { continue; }
-
-        for (const href of linkUrls) {
-            const linkPath = _normPath(href, page.url);
-            if (!linkPath || !redirectMap.has(linkPath)) { continue; }
-            staleInternalLinks.push({
-                page: _normPath(page.url),
-                href: linkPath,
-                target: redirectMap.get(linkPath),
-            });
-        }
+    if (fromPath !== toPath) {
+      redirectMap.set(fromPath, toPath);
     }
 
-    const loopedChains = chainAnalyses
-        .filter(item => item.hasLoop)
-        .map(item => ({
-            url: item.url,
-            trace: item.trace,
-            loopAt: item.loopAt,
-        }));
+    chainAnalyses.push({
+      url: page.url,
+      finalUrl: page.finalUrl || null,
+      impressions: gscImpressions[fromPath] || gscImpressions[toPath] || 0,
+      chainDepth: analysis.chainDepth,
+      trace: chain,
+      hasLoop: analysis.hasLoop,
+      loopAt: analysis.loopAt,
+    });
 
-    const longChains = chainAnalyses
-        .filter(item => item.chainDepth >= LONG_CHAIN_MIN_DEPTH)
-        .sort((a, b) => {
-            if (b.chainDepth !== a.chainDepth) { return b.chainDepth - a.chainDepth; }
-            return (b.impressions || 0) - (a.impressions || 0);
-        })
-        .map(item => ({
-            url: item.url,
-            finalUrl: item.finalUrl,
-            chainDepth: item.chainDepth,
-            trace: item.trace,
-            impressions: item.impressions,
-        }));
+    if (fromPath === toPath && !analysis.hasLoop) {
+      continue;
+    }
+    redirectedPages.push({
+      from: fromPath,
+      to: toPath,
+      url: page.url,
+      finalUrl: page.finalUrl,
+      chainDepth: analysis.chainDepth,
+      trace: chain,
+      impressions: gscImpressions[fromPath] || gscImpressions[toPath] || 0,
+    });
+  }
 
-    const maxChainDepth = chainAnalyses.reduce((max, item) => Math.max(max, item.chainDepth), 0);
-    const avgChainDepth = chainAnalyses.length
-        ? Number((chainAnalyses.reduce((sum, item) => sum + item.chainDepth, 0) / chainAnalyses.length).toFixed(2))
-        : 0;
+  if (chainAnalyses.length === 0) {
+    return null;
+  }
 
-    const hasStaleLinkRisk = staleInternalLinks.length >= TECHNICAL_INTEGRITY_THRESHOLDS.REDIRECTED_INTERNAL_LINK_WARN;
-    const hasChainRisk = loopedChains.length > 0 || longChains.length > 0;
-
-    if (!hasStaleLinkRisk && !hasChainRisk) {
-        return null;
+  const staleInternalLinks = [];
+  for (const page of pages) {
+    const linkUrls = page.internalLinkUrls || page.elements?.internalLinkUrls || [];
+    if (!Array.isArray(linkUrls) || linkUrls.length === 0) {
+      continue;
     }
 
-    const totalImpressions = redirectedPages.reduce((s, p) => s + (p.impressions || 0), 0);
-
-    let severity = TECHNICAL_INTEGRITY_SEVERITY.REDIRECTED_INTERNAL_LINKS;
-    if (loopedChains.length > 0 || maxChainDepth >= 4) {
-        severity = 'high';
-    } else if (hasChainRisk) {
-        severity = TECHNICAL_INTEGRITY_SEVERITY.REDIRECT_CHAIN_RISK;
+    for (const href of linkUrls) {
+      const linkPath = _normPath(href, page.url);
+      if (!linkPath || !redirectMap.has(linkPath)) {
+        continue;
+      }
+      staleInternalLinks.push({
+        page: _normPath(page.url),
+        href: linkPath,
+        target: redirectMap.get(linkPath),
+      });
     }
+  }
 
-    const title = hasStaleLinkRisk
-        ? `${staleInternalLinks.length} internal links point to redirected URLs`
-        : `${longChains.length + loopedChains.length} redirect chain integrity issue${(longChains.length + loopedChains.length) !== 1 ? 's' : ''}`;
+  const loopedChains = chainAnalyses
+    .filter((item) => item.hasLoop)
+    .map((item) => ({
+      url: item.url,
+      trace: item.trace,
+      loopAt: item.loopAt,
+    }));
 
-    const description = hasStaleLinkRisk
-        ? `${redirectedPages.length} redirected URL${redirectedPages.length !== 1 ? 's are' : ' is'} still used in internal linking. This wastes crawl budget and weakens internal equity flow.`
-        : loopedChains.length > 0
-            ? `${loopedChains.length} redirect loop${loopedChains.length !== 1 ? 's were' : ' was'} detected. Loops can block crawlers and prevent stable canonical consolidation.`
-            : `${longChains.length} URL${longChains.length !== 1 ? 's use' : ' uses'} multi-hop redirects. Long chains dilute crawl efficiency and add latency.`;
+  const longChains = chainAnalyses
+    .filter((item) => item.chainDepth >= LONG_CHAIN_MIN_DEPTH)
+    .sort((a, b) => {
+      if (b.chainDepth !== a.chainDepth) {
+        return b.chainDepth - a.chainDepth;
+      }
+      return (b.impressions || 0) - (a.impressions || 0);
+    })
+    .map((item) => ({
+      url: item.url,
+      finalUrl: item.finalUrl,
+      chainDepth: item.chainDepth,
+      trace: item.trace,
+      impressions: item.impressions,
+    }));
 
-    return {
-        type: 'technical-integrity',
-        severity,
-        title,
-        description,
-        data: {
-            redirectedPageCount: chainAnalyses.length,
-            staleInternalLinkCount: staleInternalLinks.length,
-            maxChainDepth,
-            avgChainDepth,
-            longChains: longChains.slice(0, TECHNICAL_INTEGRITY_LIMITS.MAX_REDIRECT_ISSUES),
-            loops: loopedChains.slice(0, TECHNICAL_INTEGRITY_LIMITS.MAX_REDIRECT_ISSUES),
-            redirectedPages: redirectedPages.slice(0, TECHNICAL_INTEGRITY_LIMITS.MAX_REDIRECT_ISSUES),
-            staleLinkExamples: staleInternalLinks.slice(0, TECHNICAL_INTEGRITY_LIMITS.MAX_REDIRECT_ISSUES),
-            totalAffectedImpressions: totalImpressions,
-        },
-        suggestedAction: hasStaleLinkRisk
-            ? 'Update internal links to point directly to final destination URLs (avoid redirect hops). Prioritize pages with search impressions first.'
-            : 'Collapse multi-hop redirects into single-hop rules and remove loops. Keep one stable destination URL per retired page.',
-        projectedImpact: Math.round(totalImpressions * 0.01) + (longChains.length * 3) + (loopedChains.length * 8),
-    };
+  const maxChainDepth = chainAnalyses.reduce((max, item) => Math.max(max, item.chainDepth), 0);
+  const avgChainDepth = chainAnalyses.length
+    ? Number(
+        (
+          chainAnalyses.reduce((sum, item) => sum + item.chainDepth, 0) / chainAnalyses.length
+        ).toFixed(2)
+      )
+    : 0;
+
+  const hasStaleLinkRisk =
+    staleInternalLinks.length >= TECHNICAL_INTEGRITY_THRESHOLDS.REDIRECTED_INTERNAL_LINK_WARN;
+  const hasChainRisk = loopedChains.length > 0 || longChains.length > 0;
+
+  if (!hasStaleLinkRisk && !hasChainRisk) {
+    return null;
+  }
+
+  const totalImpressions = redirectedPages.reduce((s, p) => s + (p.impressions || 0), 0);
+
+  let severity = TECHNICAL_INTEGRITY_SEVERITY.REDIRECTED_INTERNAL_LINKS;
+  if (loopedChains.length > 0 || maxChainDepth >= 4) {
+    severity = 'high';
+  } else if (hasChainRisk) {
+    severity = TECHNICAL_INTEGRITY_SEVERITY.REDIRECT_CHAIN_RISK;
+  }
+
+  const title = hasStaleLinkRisk
+    ? `${staleInternalLinks.length} internal links point to redirected URLs`
+    : `${longChains.length + loopedChains.length} redirect chain integrity issue${longChains.length + loopedChains.length !== 1 ? 's' : ''}`;
+
+  const description = hasStaleLinkRisk
+    ? `${redirectedPages.length} redirected URL${redirectedPages.length !== 1 ? 's are' : ' is'} still used in internal linking. This wastes crawl budget and weakens internal equity flow.`
+    : loopedChains.length > 0
+      ? `${loopedChains.length} redirect loop${loopedChains.length !== 1 ? 's were' : ' was'} detected. Loops can block crawlers and prevent stable canonical consolidation.`
+      : `${longChains.length} URL${longChains.length !== 1 ? 's use' : ' uses'} multi-hop redirects. Long chains dilute crawl efficiency and add latency.`;
+
+  return {
+    type: 'technical-integrity',
+    severity,
+    title,
+    description,
+    data: {
+      redirectedPageCount: chainAnalyses.length,
+      staleInternalLinkCount: staleInternalLinks.length,
+      maxChainDepth,
+      avgChainDepth,
+      longChains: longChains.slice(0, TECHNICAL_INTEGRITY_LIMITS.MAX_REDIRECT_ISSUES),
+      loops: loopedChains.slice(0, TECHNICAL_INTEGRITY_LIMITS.MAX_REDIRECT_ISSUES),
+      redirectedPages: redirectedPages.slice(0, TECHNICAL_INTEGRITY_LIMITS.MAX_REDIRECT_ISSUES),
+      staleLinkExamples: staleInternalLinks.slice(
+        0,
+        TECHNICAL_INTEGRITY_LIMITS.MAX_REDIRECT_ISSUES
+      ),
+      totalAffectedImpressions: totalImpressions,
+    },
+    suggestedAction: hasStaleLinkRisk
+      ? 'Update internal links to point directly to final destination URLs (avoid redirect hops). Prioritize pages with search impressions first.'
+      : 'Collapse multi-hop redirects into single-hop rules and remove loops. Keep one stable destination URL per retired page.',
+    projectedImpact:
+      Math.round(totalImpressions * 0.01) + longChains.length * 3 + loopedChains.length * 8,
+  };
 }
 
 function _detectDuplicateClusters(pages, gscImpressions) {
-    const bySignature = new Map();
-    const byTitle = new Map();
+  const bySignature = new Map();
+  const byTitle = new Map();
 
-    for (const page of pages) {
-        const el = page.elements || {};
-        const path = _normPath(page.finalUrl || page.url);
-        const title = _normText(el.title || '');
-        const description = _normText(el.metaDescription || '');
-        if (!path || !title) { continue; }
-
-        const entry = {
-            url: page.url,
-            path,
-            title: el.title || '',
-            metaDescription: el.metaDescription || '',
-            impressions: gscImpressions[path] || 0,
-        };
-
-        if (title.length >= TECHNICAL_INTEGRITY_THRESHOLDS.MIN_TITLE_LEN_FOR_DUP_CHECK && description) {
-            const signature = `${title}|||${description}`;
-            if (!bySignature.has(signature)) { bySignature.set(signature, []); }
-            bySignature.get(signature).push(entry);
-        }
-
-        if (title.length >= TECHNICAL_INTEGRITY_THRESHOLDS.MIN_TITLE_LEN_FOR_DUP_CHECK) {
-            if (!byTitle.has(title)) { byTitle.set(title, []); }
-            byTitle.get(title).push(entry);
-        }
+  for (const page of pages) {
+    const el = page.elements || {};
+    const path = _normPath(page.finalUrl || page.url);
+    const title = _normText(el.title || '');
+    const description = _normText(el.metaDescription || '');
+    if (!path || !title) {
+      continue;
     }
 
-    const clusters = [];
-    const seenPaths = new Set();
+    const entry = {
+      url: page.url,
+      path,
+      title: el.title || '',
+      metaDescription: el.metaDescription || '',
+      impressions: gscImpressions[path] || 0,
+    };
 
-    for (const [, group] of bySignature) {
-        if (group.length < TECHNICAL_INTEGRITY_THRESHOLDS.MIN_DUPLICATE_CLUSTER_SIZE) { continue; }
-        const key = group.map(g => g.path).sort().join('|');
-        if (seenPaths.has(key)) { continue; }
-        seenPaths.add(key);
-        clusters.push({ mode: 'title+description', pages: group });
+    if (title.length >= TECHNICAL_INTEGRITY_THRESHOLDS.MIN_TITLE_LEN_FOR_DUP_CHECK && description) {
+      const signature = `${title}|||${description}`;
+      if (!bySignature.has(signature)) {
+        bySignature.set(signature, []);
+      }
+      bySignature.get(signature).push(entry);
     }
 
-    for (const [, group] of byTitle) {
-        if (group.length < TECHNICAL_INTEGRITY_THRESHOLDS.MIN_DUPLICATE_CLUSTER_SIZE) { continue; }
-        const key = group.map(g => g.path).sort().join('|');
-        if (seenPaths.has(key)) { continue; }
-        seenPaths.add(key);
-        clusters.push({ mode: 'title-only', pages: group });
+    if (title.length >= TECHNICAL_INTEGRITY_THRESHOLDS.MIN_TITLE_LEN_FOR_DUP_CHECK) {
+      if (!byTitle.has(title)) {
+        byTitle.set(title, []);
+      }
+      byTitle.get(title).push(entry);
     }
+  }
 
-    if (clusters.length === 0) { return []; }
+  const clusters = [];
+  const seenPaths = new Set();
 
-    clusters.sort((a, b) => _clusterImpressions(b) - _clusterImpressions(a));
+  for (const [, group] of bySignature) {
+    if (group.length < TECHNICAL_INTEGRITY_THRESHOLDS.MIN_DUPLICATE_CLUSTER_SIZE) {
+      continue;
+    }
+    const key = group
+      .map((g) => g.path)
+      .sort()
+      .join('|');
+    if (seenPaths.has(key)) {
+      continue;
+    }
+    seenPaths.add(key);
+    clusters.push({ mode: 'title+description', pages: group });
+  }
 
-    return clusters
-        .slice(0, TECHNICAL_INTEGRITY_LIMITS.MAX_DUPLICATE_CLUSTERS)
-        .map((cluster) => {
-            const impressions = _clusterImpressions(cluster);
-            const severity = impressions >= 200
-                ? TECHNICAL_INTEGRITY_SEVERITY.DUPLICATE_CLUSTER
-                : TECHNICAL_INTEGRITY_SEVERITY.DUPLICATE_CLUSTER_LOW_TRAFFIC;
+  for (const [, group] of byTitle) {
+    if (group.length < TECHNICAL_INTEGRITY_THRESHOLDS.MIN_DUPLICATE_CLUSTER_SIZE) {
+      continue;
+    }
+    const key = group
+      .map((g) => g.path)
+      .sort()
+      .join('|');
+    if (seenPaths.has(key)) {
+      continue;
+    }
+    seenPaths.add(key);
+    clusters.push({ mode: 'title-only', pages: group });
+  }
 
-            return {
-                type: 'technical-integrity',
-                severity,
-                title: `${cluster.pages.length} pages share duplicate ${cluster.mode === 'title+description' ? 'title + meta description' : 'titles'}`,
-                description: `These pages likely compete for similar queries and can dilute relevance signals. Duplicate snippet metadata is also a CTR risk.`,
-                data: {
-                    duplicateMode: cluster.mode,
-                    pageCount: cluster.pages.length,
-                    totalAffectedImpressions: impressions,
-                    pages: cluster.pages,
-                },
-                suggestedAction: cluster.mode === 'title+description'
-                    ? 'Differentiate each page by unique search intent and rewrite one title/meta pair per page. Consider consolidating near-duplicate pages when content overlap is high.'
-                    : 'Rewrite duplicate titles to reflect distinct page intent. For truly overlapping pages, consolidate and canonicalize to one primary URL.',
-                projectedImpact: Math.round(impressions * 0.015),
-            };
-        });
+  if (clusters.length === 0) {
+    return [];
+  }
+
+  clusters.sort((a, b) => _clusterImpressions(b) - _clusterImpressions(a));
+
+  return clusters.slice(0, TECHNICAL_INTEGRITY_LIMITS.MAX_DUPLICATE_CLUSTERS).map((cluster) => {
+    const impressions = _clusterImpressions(cluster);
+    const severity =
+      impressions >= 200
+        ? TECHNICAL_INTEGRITY_SEVERITY.DUPLICATE_CLUSTER
+        : TECHNICAL_INTEGRITY_SEVERITY.DUPLICATE_CLUSTER_LOW_TRAFFIC;
+
+    return {
+      type: 'technical-integrity',
+      severity,
+      title: `${cluster.pages.length} pages share duplicate ${cluster.mode === 'title+description' ? 'title + meta description' : 'titles'}`,
+      description: `These pages likely compete for similar queries and can dilute relevance signals. Duplicate snippet metadata is also a CTR risk.`,
+      data: {
+        duplicateMode: cluster.mode,
+        pageCount: cluster.pages.length,
+        totalAffectedImpressions: impressions,
+        pages: cluster.pages,
+      },
+      suggestedAction:
+        cluster.mode === 'title+description'
+          ? 'Differentiate each page by unique search intent and rewrite one title/meta pair per page. Consider consolidating near-duplicate pages when content overlap is high.'
+          : 'Rewrite duplicate titles to reflect distinct page intent. For truly overlapping pages, consolidate and canonicalize to one primary URL.',
+      projectedImpact: Math.round(impressions * 0.015),
+    };
+  });
 }
 
 function _clusterImpressions(cluster) {
-    return cluster.pages.reduce((s, p) => s + (p.impressions || 0), 0);
+  return cluster.pages.reduce((s, p) => s + (p.impressions || 0), 0);
 }
 
 function _buildPageImpressionLookup(consolidatedData) {
-    const lookup = {};
-    const qpm = consolidatedData?.gsc?.queryPageMap || [];
-    for (const row of qpm) {
-        const path = _normPath(row.page);
-        if (!path) { continue; }
-        lookup[path] = (lookup[path] || 0) + (row.impressions || 0);
+  const lookup = {};
+  const qpm = consolidatedData?.gsc?.queryPageMap || [];
+  for (const row of qpm) {
+    const path = _normPath(row.page);
+    if (!path) {
+      continue;
     }
-    return lookup;
+    lookup[path] = (lookup[path] || 0) + (row.impressions || 0);
+  }
+  return lookup;
 }
 
 function _normText(text) {
-    return String(text || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  return String(text || '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function _host(url, base) {
-    try { return new URL(url, base).hostname.toLowerCase(); }
-    catch { return ''; }
+  try {
+    return new URL(url, base).hostname.toLowerCase();
+  } catch {
+    return '';
+  }
 }
 
 function _normPath(url, base) {
-    if (!url) { return null; }
-    try {
-        const parsed = new URL(url, base);
-        const path = parsed.pathname.replace(/\/+$/, '');
-        return path || '/';
-    } catch {
-        const raw = String(url).split('?')[0].split('#')[0].replace(/\/+$/, '');
-        return raw || '/';
-    }
+  if (!url) {
+    return null;
+  }
+  try {
+    const parsed = new URL(url, base);
+    const path = parsed.pathname.replace(/\/+$/, '');
+    return path || '/';
+  } catch {
+    const raw = String(url).split('?')[0].split('#')[0].replace(/\/+$/, '');
+    return raw || '/';
+  }
 }
 
 function _extractRedirectTracePaths(page) {
-    const rawTrace = page?.redirectTrace || page?.elements?.redirectTrace;
-    if (!Array.isArray(rawTrace)) { return []; }
+  const rawTrace = page?.redirectTrace || page?.elements?.redirectTrace;
+  if (!Array.isArray(rawTrace)) {
+    return [];
+  }
 
-    return rawTrace
-        .map((step) => {
-            if (typeof step === 'string') { return _normPath(step, page.url); }
-            if (step && typeof step === 'object') {
-                return _normPath(step.url || step.location || step.target || step.to, page.url);
-            }
-            return null;
-        })
-        .filter(Boolean);
+  return rawTrace
+    .map((step) => {
+      if (typeof step === 'string') {
+        return _normPath(step, page.url);
+      }
+      if (step && typeof step === 'object') {
+        return _normPath(step.url || step.location || step.target || step.to, page.url);
+      }
+      return null;
+    })
+    .filter(Boolean);
 }
 
 function _buildRedirectChain(tracePaths, fromPath, toPath) {
-    const chain = [];
+  const chain = [];
 
-    if (Array.isArray(tracePaths) && tracePaths.length > 0) {
-        for (const path of tracePaths) {
-            if (!path) { continue; }
-            if (chain.length === 0 || chain[chain.length - 1] !== path) {
-                chain.push(path);
-            }
-        }
+  if (Array.isArray(tracePaths) && tracePaths.length > 0) {
+    for (const path of tracePaths) {
+      if (!path) {
+        continue;
+      }
+      if (chain.length === 0 || chain[chain.length - 1] !== path) {
+        chain.push(path);
+      }
     }
+  }
 
-    if (chain.length === 0 || chain[0] !== fromPath) {
-        chain.unshift(fromPath);
-    }
-    if (chain.length === 1 && fromPath !== toPath) {
-        chain.push(toPath);
-    }
-    if (chain[chain.length - 1] !== toPath && !chain.includes(toPath)) {
-        chain.push(toPath);
-    }
+  if (chain.length === 0 || chain[0] !== fromPath) {
+    chain.unshift(fromPath);
+  }
+  if (chain.length === 1 && fromPath !== toPath) {
+    chain.push(toPath);
+  }
+  if (chain[chain.length - 1] !== toPath && !chain.includes(toPath)) {
+    chain.push(toPath);
+  }
 
-    return chain;
+  return chain;
 }
 
 function _analyzeRedirectChain(chain) {
-    if (!Array.isArray(chain) || chain.length === 0) {
-        return { hasRedirectEvent: false, chainDepth: 0, hasLoop: false, loopAt: null };
+  if (!Array.isArray(chain) || chain.length === 0) {
+    return { hasRedirectEvent: false, chainDepth: 0, hasLoop: false, loopAt: null };
+  }
+
+  const chainDepth = Math.max(0, chain.length - 1);
+  const seen = new Set();
+  let hasLoop = false;
+  let loopAt = null;
+
+  for (const path of chain) {
+    if (seen.has(path)) {
+      hasLoop = true;
+      loopAt = path;
+      break;
     }
+    seen.add(path);
+  }
 
-    const chainDepth = Math.max(0, chain.length - 1);
-    const seen = new Set();
-    let hasLoop = false;
-    let loopAt = null;
-
-    for (const path of chain) {
-        if (seen.has(path)) {
-            hasLoop = true;
-            loopAt = path;
-            break;
-        }
-        seen.add(path);
-    }
-
-    return {
-        hasRedirectEvent: chainDepth > 0 || hasLoop,
-        chainDepth,
-        hasLoop,
-        loopAt,
-    };
+  return {
+    hasRedirectEvent: chainDepth > 0 || hasLoop,
+    chainDepth,
+    hasLoop,
+    loopAt,
+  };
 }
 
 function _isConfidenceEligible(page) {
-    const confidence = page?.extractionConfidence || page?.elements?.extractionConfidence;
-    return !confidence || confidence === 'high' || confidence === 'medium';
+  const confidence = page?.extractionConfidence || page?.elements?.extractionConfidence;
+  return !confidence || confidence === 'high' || confidence === 'medium';
 }

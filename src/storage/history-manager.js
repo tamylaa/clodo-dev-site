@@ -15,7 +15,7 @@ import { TTL } from '../config/ttl.mjs';
 export async function storeAnalysisResult(kv, analysisResult, options = {}) {
   const {
     namespace: _namespace = 'analytics',
-    ttl = TTL.ACTIONS  // 30 days default
+    ttl = TTL.ACTIONS, // 30 days default
   } = options;
 
   const resultId = analysisResult.consolidatedDataId || generateId();
@@ -24,7 +24,7 @@ export async function storeAnalysisResult(kv, analysisResult, options = {}) {
   const metadata = {
     ...analysisResult,
     storedAt: new Date().toISOString(),
-    recommendationCount: analysisResult.recommendations.length
+    recommendationCount: analysisResult.recommendations.length,
   };
 
   await kv.put(key, JSON.stringify(metadata), {
@@ -32,8 +32,8 @@ export async function storeAnalysisResult(kv, analysisResult, options = {}) {
     metadata: {
       type: 'analysis-result',
       timestamp: new Date().toISOString(),
-      model: analysisResult.model
-    }
+      model: analysisResult.model,
+    },
   });
 
   return resultId;
@@ -53,7 +53,7 @@ export async function getAnalysisResult(kv, resultId) {
  */
 export async function storeNotificationRecord(kv, notificationRecord, options = {}) {
   const {
-    ttl = TTL.PAGESPEED_HISTORY  // 90 days
+    ttl = TTL.PAGESPEED_HISTORY, // 90 days
   } = options;
 
   const recordId = generateId();
@@ -62,7 +62,7 @@ export async function storeNotificationRecord(kv, notificationRecord, options = 
   const record = {
     ...notificationRecord,
     recordedAt: new Date().toISOString(),
-    id: recordId
+    id: recordId,
   };
 
   await kv.put(key, JSON.stringify(record), {
@@ -70,8 +70,8 @@ export async function storeNotificationRecord(kv, notificationRecord, options = 
     metadata: {
       type: 'notification',
       channel: notificationRecord.channel,
-      status: notificationRecord.status
-    }
+      status: notificationRecord.status,
+    },
   });
 
   return recordId;
@@ -92,7 +92,9 @@ export async function getNotificationHistory(kv, channel, limit = 10) {
     if (record && record.channel === channel) {
       results.push(record);
     }
-    if (results.length >= limit) {break;}
+    if (results.length >= limit) {
+      break;
+    }
   }
 
   return results.sort((a, b) => new Date(b.recordedAt) - new Date(a.recordedAt));
@@ -103,8 +105,8 @@ export async function getNotificationHistory(kv, channel, limit = 10) {
  */
 export async function storeConsolidatedData(kv, consolidatedData, options = {}) {
   const {
-    ttl = TTL.CONSOLIDATED_DATA,  // 7 days
-    asLatest = true
+    ttl = TTL.CONSOLIDATED_DATA, // 7 days
+    asLatest = true,
   } = options;
 
   const dataId = generateId();
@@ -113,7 +115,7 @@ export async function storeConsolidatedData(kv, consolidatedData, options = {}) 
   const data = {
     ...consolidatedData,
     dataId,
-    timestamp
+    timestamp,
   };
 
   // Store timestamped version
@@ -123,8 +125,8 @@ export async function storeConsolidatedData(kv, consolidatedData, options = {}) 
     metadata: {
       type: 'consolidated-data',
       timestamp,
-      sourceCount: consolidatedData.metadata.sourceCount
-    }
+      sourceCount: consolidatedData.metadata.sourceCount,
+    },
   });
 
   // Optionally store as "latest" for quick retrieval
@@ -133,8 +135,8 @@ export async function storeConsolidatedData(kv, consolidatedData, options = {}) 
       expirationTtl: ttl,
       metadata: {
         type: 'consolidated-data-latest',
-        timestamp
-      }
+        timestamp,
+      },
     });
   }
 
@@ -153,7 +155,7 @@ export async function getLatestConsolidatedData(kv) {
  */
 export async function logExecution(kv, executionLog, options = {}) {
   const {
-    ttl = TTL.ACTIONS  // 30 days
+    ttl = TTL.ACTIONS, // 30 days
   } = options;
 
   const logId = generateId();
@@ -162,7 +164,7 @@ export async function logExecution(kv, executionLog, options = {}) {
   const log = {
     ...executionLog,
     logId,
-    timestamp: new Date().toISOString()
+    timestamp: new Date().toISOString(),
   };
 
   await kv.put(key, JSON.stringify(log), {
@@ -170,8 +172,8 @@ export async function logExecution(kv, executionLog, options = {}) {
     metadata: {
       type: 'execution-log',
       status: executionLog.status,
-      timestamp: log.timestamp
-    }
+      timestamp: log.timestamp,
+    },
   });
 
   return logId;
@@ -189,7 +191,9 @@ export async function getExecutionHistory(kv, limit = 20) {
     if (log) {
       results.push(log);
     }
-    if (results.length >= limit) {break;}
+    if (results.length >= limit) {
+      break;
+    }
   }
 
   return results.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
@@ -204,7 +208,7 @@ export async function getSummaryStats(kv) {
     totalNotifications: 0,
     notificationsByChannel: {},
     lastExecution: null,
-    storageUsed: 0
+    storageUsed: 0,
   };
 
   try {
@@ -234,16 +238,16 @@ export async function getSummaryStats(kv) {
  */
 export async function cleanupExpiredData(kv, options = {}) {
   const { dryRun = false } = options;
-  
+
   const stats = {
     deleted: 0,
     errors: 0,
-    dryRun
+    dryRun,
   };
 
   // KV handles expiration automatically, but we can implement manual cleanup if needed
   console.log(`Cleanup ${dryRun ? 'simulated' : 'executed'}`);
-  
+
   return stats;
 }
 
@@ -264,5 +268,5 @@ export default {
   logExecution,
   getExecutionHistory,
   getSummaryStats,
-  cleanupExpiredData
+  cleanupExpiredData,
 };

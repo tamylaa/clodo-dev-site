@@ -16,31 +16,73 @@ import { extractShopifyPlanContext } from './shopify-plan-context.mjs';
 import { SB_HEADERS } from '../../shared/contracts.mjs';
 import { createLogger, toStructuredConsole } from '../platform/logger.mjs';
 
-const log = toStructuredConsole(createLogger({ service: SERVICE_NAMES.API_ROUTES, logInTest: true }));
+const log = toStructuredConsole(
+  createLogger({ service: SERVICE_NAMES.API_ROUTES, logInTest: true })
+);
 
 // -- Request body schemas -------------------------------------------------
 const ActionViewBody = z.object({ contact: z.string().default('unknown') }).passthrough();
-const ActionActBody = z.object({ type: z.string().default('manual'), description: z.string().default('') }).passthrough();
-const ActionCompleteBody = z.object({ notes: z.string().default(''), completedAt: z.string().optional() }).passthrough();
+const ActionActBody = z
+  .object({ type: z.string().default('manual'), description: z.string().default('') })
+  .passthrough();
+const ActionCompleteBody = z
+  .object({ notes: z.string().default(''), completedAt: z.string().optional() })
+  .passthrough();
 const ActionDismissBody = z.object({ reason: z.string().default('not_relevant') }).passthrough();
 const FeedbackDismissBody = z.object({ checkInId: z.string().min(1) });
 const FeedbackApplyBody = z.object({ checkInId: z.string().min(1), recommendation: z.any() });
-const AIChatBody = z.object({ message: z.string().min(1, 'Message is required'), context: z.any().optional() }).passthrough();
-const AIRewriteApproveBody = z.object({ rewriteId: z.string().min(1, 'rewriteId is required') }).passthrough();
-const AIRewriteRejectBody = z.object({ rewriteId: z.string().min(1, 'rewriteId is required'), feedback: z.string().optional() }).passthrough();
-const AISchemaBody = z.object({ pages: z.array(z.any()).min(1, 'pages array required'), schemaTypes: z.any().optional(), enhance: z.boolean().default(true) });
-const ShopifyAnalyzeBody = z.object({ shop: z.string().min(1), requestType: z.literal('shopify-seo-analysis'), products: z.array(z.any()).optional(), pages: z.array(z.any()).optional() }).passthrough();
+const AIChatBody = z
+  .object({ message: z.string().min(1, 'Message is required'), context: z.any().optional() })
+  .passthrough();
+const AIRewriteApproveBody = z
+  .object({ rewriteId: z.string().min(1, 'rewriteId is required') })
+  .passthrough();
+const AIRewriteRejectBody = z
+  .object({
+    rewriteId: z.string().min(1, 'rewriteId is required'),
+    feedback: z.string().optional(),
+  })
+  .passthrough();
+const AISchemaBody = z.object({
+  pages: z.array(z.any()).min(1, 'pages array required'),
+  schemaTypes: z.any().optional(),
+  enhance: z.boolean().default(true),
+});
+const ShopifyAnalyzeBody = z
+  .object({
+    shop: z.string().min(1),
+    requestType: z.literal('shopify-seo-analysis'),
+    products: z.array(z.any()).optional(),
+    pages: z.array(z.any()).optional(),
+  })
+  .passthrough();
 
 /** Safe JSON parse - returns null on invalid input */
 async function safeJsonParse(request) {
-  try { return await request.json(); } catch { return null; }
+  try {
+    return await request.json();
+  } catch {
+    return null;
+  }
 }
 
 /** Validate body with Zod schema - returns { data } or { error: Response } */
 function validateBody(raw, schema, locale = 'en') {
-  if (raw === null) { return { error: jsonResp({ error: getMessage('INVALID_JSON_BODY', {}, locale) }, 400) }; }
+  if (raw === null) {
+    return { error: jsonResp({ error: getMessage('INVALID_JSON_BODY', {}, locale) }, 400) };
+  }
   const result = schema.safeParse(raw);
-  if (!result.success) { return { error: jsonResp({ error: getMessage('INVALID_REQUEST', {}, locale), details: result.error.flatten().fieldErrors }, 400) }; }
+  if (!result.success) {
+    return {
+      error: jsonResp(
+        {
+          error: getMessage('INVALID_REQUEST', {}, locale),
+          details: result.error.flatten().fieldErrors,
+        },
+        400
+      ),
+    };
+  }
   return { data: result.data };
 }
 
@@ -54,25 +96,43 @@ function resolveRequestLocale(request) {
 
 /** Extract a plain string from an AI rewrite field that may be a nested object */
 function rwStr(v) {
-  if (v == null) { return ''; }
-  if (typeof v === 'string') { return v; }
-  if (typeof v === 'object') { return v.suggested || v.rewrite || v.new || v.text || v.value || v.content || v.title || v.description || ''; }
+  if (v == null) {
+    return '';
+  }
+  if (typeof v === 'string') {
+    return v;
+  }
+  if (typeof v === 'object') {
+    return (
+      v.suggested ||
+      v.rewrite ||
+      v.new ||
+      v.text ||
+      v.value ||
+      v.content ||
+      v.title ||
+      v.description ||
+      ''
+    );
+  }
   return String(v);
 }
 
 /** Normalize rewrite entries so title/description are always strings */
 export function normalizeRewrites(rewrites, pagesReference) {
-  if (!Array.isArray(rewrites)) { return []; }
+  if (!Array.isArray(rewrites)) {
+    return [];
+  }
 
   // Create a map of original pages for fallback lookup
   const pagesMap = {};
   if (Array.isArray(pagesReference)) {
-    pagesReference.forEach(p => {
+    pagesReference.forEach((p) => {
       pagesMap[p.url] = p;
     });
   }
 
-  return rewrites.map(rw => {
+  return rewrites.map((rw) => {
     // Try to get original data from rewrite itself, then fall back to pagesReference
     const originalPage = pagesMap[rw.url];
 
@@ -81,11 +141,17 @@ export function normalizeRewrites(rewrites, pagesReference) {
       title: rwStr(rw.title),
       description: rwStr(rw.description),
       // Prioritize data that's already on the rewrite
-      originalTitle: rwStr(rw.originalTitle) || (originalPage?.title ? rwStr(originalPage.title) : ''),
-      currentTitle: rwStr(rw.currentTitle) || (originalPage?.title ? rwStr(originalPage.title) : ''),
-      originalDescription: rwStr(rw.originalDescription) || (originalPage?.description ? rwStr(originalPage.description) : ''),
-      currentDescription: rwStr(rw.currentDescription) || (originalPage?.description ? rwStr(originalPage.description) : ''),
-      reasoning: rwStr(rw.reasoning)
+      originalTitle:
+        rwStr(rw.originalTitle) || (originalPage?.title ? rwStr(originalPage.title) : ''),
+      currentTitle:
+        rwStr(rw.currentTitle) || (originalPage?.title ? rwStr(originalPage.title) : ''),
+      originalDescription:
+        rwStr(rw.originalDescription) ||
+        (originalPage?.description ? rwStr(originalPage.description) : ''),
+      currentDescription:
+        rwStr(rw.currentDescription) ||
+        (originalPage?.description ? rwStr(originalPage.description) : ''),
+      reasoning: rwStr(rw.reasoning),
     };
   });
 }
@@ -98,9 +164,15 @@ export function normalizeRewrites(rewrites, pagesReference) {
  * If already an array, return as-is.
  */
 function normalizePredictions(predictions) {
-  if (!predictions) { return null; }
-  if (Array.isArray(predictions)) { return predictions; }
-  if (typeof predictions !== 'object') { return null; }
+  if (!predictions) {
+    return null;
+  }
+  if (Array.isArray(predictions)) {
+    return predictions;
+  }
+  if (typeof predictions !== 'object') {
+    return null;
+  }
 
   // Metrics where lower values are better (position)
   const lowerIsBetter = new Set(['position']);
@@ -110,16 +182,22 @@ function normalizePredictions(predictions) {
   // Convert object-keyed predictions to array
   const arr = [];
   for (const [metric, data] of Object.entries(predictions)) {
-    if (!data || typeof data !== 'object') { continue; }
+    if (!data || typeof data !== 'object') {
+      continue;
+    }
     const forecast = data.forecast || [];
-    if (forecast.length === 0) { continue; }
+    if (forecast.length === 0) {
+      continue;
+    }
 
     const first = forecast[0];
     const last = forecast[forecast.length - 1];
     const rawCurrent = first.value ?? 0;
     const rawPredicted = last.value ?? 0;
 
-    let currentValue, predictedValue, displaySuffix = '';
+    let currentValue,
+      predictedValue,
+      displaySuffix = '';
     if (isRatioMetric.has(metric)) {
       // CTR: convert ratio (0.024) - display value (2.4), suffix %
       currentValue = Number((rawCurrent * 100).toFixed(2));
@@ -134,9 +212,12 @@ function normalizePredictions(predictions) {
       predictedValue = Math.round(rawPredicted);
     }
 
-    const changePercent = currentValue > 0
-      ? ((predictedValue - currentValue) / currentValue) * 100
-      : (predictedValue > 0 ? 100 : 0);
+    const changePercent =
+      currentValue > 0
+        ? ((predictedValue - currentValue) / currentValue) * 100
+        : predictedValue > 0
+          ? 100
+          : 0;
 
     // For position, invert the sentiment: going up is bad
     const invertedForPosition = lowerIsBetter.has(metric);
@@ -150,7 +231,7 @@ function normalizePredictions(predictions) {
       displaySuffix,
       invertSentiment: invertedForPosition,
       confidence: data.confidence || 0,
-      reasoning: `${data.trendStrength || 'stable'} trend over analysis period`
+      reasoning: `${data.trendStrength || 'stable'} trend over analysis period`,
     });
   }
   return arr.length > 0 ? arr : null;
@@ -160,18 +241,16 @@ function normalizePredictions(predictions) {
  * Process AI chat responses to ensure conversational format and remove passive endings
  */
 function processAIResponse(response, context = {}) {
-  if (!response || typeof response !== 'string') { return response; }
+  if (!response || typeof response !== 'string') {
+    return response;
+  }
 
   let processed = response.trim();
 
   // Remove enthusiastic phrases like "Great question!" or "Excellent point!"
-  const enthusiasticPatterns = [
-    /Great question[!.]?/gi,
-    /excellent/gi,
-    /Good /gi
-  ];
+  const enthusiasticPatterns = [/Great question[!.]?/gi, /excellent/gi, /Good /gi];
 
-  enthusiasticPatterns.forEach(pattern => {
+  enthusiasticPatterns.forEach((pattern) => {
     processed = processed.replace(pattern, '');
   });
 
@@ -181,7 +260,7 @@ function processAIResponse(response, context = {}) {
 
   // Format task references: "→ See task: [task name]"
   const recommendations = context.recommendations || [];
-  recommendations.forEach(rec => {
+  recommendations.forEach((rec) => {
     const taskTitle = rec.title || '';
     if (taskTitle) {
       // Replace task title with formatted reference
@@ -192,7 +271,7 @@ function processAIResponse(response, context = {}) {
   });
 
   // Limit to max 3 short paragraphs
-  const paragraphs = processed.split('\n\n').filter(p => p.trim().length > 0);
+  const paragraphs = processed.split('\n\n').filter((p) => p.trim().length > 0);
   if (paragraphs.length > 3) {
     processed = paragraphs.slice(0, 3).join('\n\n');
   }
@@ -206,10 +285,10 @@ function processAIResponse(response, context = {}) {
     /\s+Is there anything else[^?]*\?/gi,
     /\s+Would you like to[^?]*\?/gi,
     /\s+Please let me know[^.]*\./gi,
-    /\s+Feel free to ask[^.]*\./gi
+    /\s+Feel free to ask[^.]*\./gi,
   ];
 
-  passivePatterns.forEach(pattern => {
+  passivePatterns.forEach((pattern) => {
     processed = processed.replace(pattern, '');
   });
 
@@ -248,7 +327,7 @@ export async function handleActionRoutes(request, env, tenant = null) {
     if (method === 'GET' && path === '/api/actions/recommendations') {
       const recommendations = await actionTracker.getActiveRecommendations();
       return new Response(JSON.stringify({ success: true, recommendations }), {
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json' },
       });
     }
 
@@ -259,7 +338,7 @@ export async function handleActionRoutes(request, env, tenant = null) {
       const body = ActionViewBody.safeParse(raw ?? {}).data ?? { contact: 'unknown' };
       await actionTracker.trackRecommendationViewed(recId, body.contact);
       return new Response(JSON.stringify({ success: true }), {
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json' },
       });
     }
 
@@ -268,11 +347,13 @@ export async function handleActionRoutes(request, env, tenant = null) {
       const recId = path.split('/api/actions/act/')[1];
       const raw = await safeJsonParse(request);
       const { data: body, error } = validateBody(raw ?? {}, ActionActBody, locale);
-      if (error) { return error; }
+      if (error) {
+        return error;
+      }
       const actionData = { type: body.type, description: body.description };
       await actionTracker.trackActionTaken(recId, actionData);
       return new Response(JSON.stringify({ success: true }), {
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json' },
       });
     }
 
@@ -281,13 +362,15 @@ export async function handleActionRoutes(request, env, tenant = null) {
       const recId = path.split('/api/actions/complete/')[1];
       const raw = await safeJsonParse(request);
       const { data: body, error } = validateBody(raw ?? {}, ActionCompleteBody, locale);
-      if (error) { return error; }
+      if (error) {
+        return error;
+      }
       await actionTracker.markActionCompleted(recId, body.notes || '', body.completedAt);
 
       // Phase 5: capture granular baseline for impact attribution
       try {
         const { captureGranularBaseline } = await import('../feedback/impact-tracker.mjs');
-        const consolidatedData = await _kvGet('latest-consolidated', 'json') || {};
+        const consolidatedData = (await _kvGet('latest-consolidated', 'json')) || {};
         const rec = { id: recId, ...body };
         await captureGranularBaseline(rec, consolidatedData, env);
       } catch (err) {
@@ -295,7 +378,7 @@ export async function handleActionRoutes(request, env, tenant = null) {
       }
 
       return new Response(JSON.stringify({ success: true }), {
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json' },
       });
     }
 
@@ -307,10 +390,10 @@ export async function handleActionRoutes(request, env, tenant = null) {
       await actionTracker.updateRecommendationStatus(recId, {
         status: 'dismissed',
         dismissedAt: new Date().toISOString(),
-        reason: body.reason || 'not_relevant'
+        reason: body.reason || 'not_relevant',
       });
       return new Response(JSON.stringify({ success: true }), {
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json' },
       });
     }
 
@@ -320,21 +403,26 @@ export async function handleActionRoutes(request, env, tenant = null) {
       const days = parseInt(url.searchParams.get('days')) || 30;
       const stats = await actionTracker.getImpactStatistics(category, days);
       return new Response(JSON.stringify({ success: true, stats }), {
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json' },
       });
     }
 
-    return new Response(JSON.stringify({ error: getMessage('ACTION_ROUTE_NOT_FOUND', {}, locale) }), {
-      status: 404,
-      headers: { 'Content-Type': 'application/json' }
-    });
-
+    return new Response(
+      JSON.stringify({ error: getMessage('ACTION_ROUTE_NOT_FOUND', {}, locale) }),
+      {
+        status: 404,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
   } catch (error) {
     log.error('Action route error:', error);
-    return new Response(JSON.stringify({ error: getMessage('INTERNAL_SERVER_ERROR', {}, locale) }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' }
-    });
+    return new Response(
+      JSON.stringify({ error: getMessage('INTERNAL_SERVER_ERROR', {}, locale) }),
+      {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
   }
 }
 
@@ -347,7 +435,9 @@ export async function handleFeedbackRoutes(request, env, tenant = null) {
   const method = request.method;
   const path = url.pathname;
   const _kvGet = tenant ? (k, t) => tenant.kvGet(k, t) : (k, t) => env.KV_ANALYTICS.get(k, t);
-  const _kvPut = tenant ? (k, v, o) => tenant.kvPut(k, v, o) : (k, v, o) => env.KV_ANALYTICS.put(k, v, o);
+  const _kvPut = tenant
+    ? (k, v, o) => tenant.kvPut(k, v, o)
+    : (k, v, o) => env.KV_ANALYTICS.put(k, v, o);
 
   try {
     // GET /api/feedback/effectiveness - Impact attribution summary
@@ -357,7 +447,7 @@ export async function handleFeedbackRoutes(request, env, tenant = null) {
       const limit = parseInt(url.searchParams.get('limit')) || 50;
       const summary = await getEffectivenessSummary(env, { days, limit });
       return new Response(JSON.stringify({ success: true, summary }), {
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json' },
       });
     }
 
@@ -367,7 +457,7 @@ export async function handleFeedbackRoutes(request, env, tenant = null) {
       const { getRecommendationImpact } = await import('../feedback/impact-tracker.mjs');
       const impact = await getRecommendationImpact(recId, env);
       return new Response(JSON.stringify({ success: true, impact }), {
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json' },
       });
     }
 
@@ -377,39 +467,47 @@ export async function handleFeedbackRoutes(request, env, tenant = null) {
       const days = parseInt(url.searchParams.get('days')) || 90;
       const scores = await computeQualityScores(env, { days });
       return new Response(JSON.stringify({ success: true, scores }), {
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json' },
       });
     }
 
     // GET /api/feedback/anomalies - Latest detected anomalies
     if (method === 'GET' && path === '/api/feedback/anomalies') {
       const anomalies = await _kvGet('latest-anomalies', 'json');
-      return new Response(JSON.stringify({
-        success: true,
-        anomalies: anomalies || { anomalies: [], stats: { total: 0 } }
-      }), {
-        headers: { 'Content-Type': 'application/json' }
-      });
+      return new Response(
+        JSON.stringify({
+          success: true,
+          anomalies: anomalies || { anomalies: [], stats: { total: 0 } },
+        }),
+        {
+          headers: { 'Content-Type': 'application/json' },
+        }
+      );
     }
 
     // GET /api/feedback/learning-memory - Current AI learning memory
     if (method === 'GET' && path === '/api/feedback/learning-memory') {
       const { loadLearningMemory } = await import('../feedback/quality-scorer.mjs');
       const memory = await loadLearningMemory(env);
-      return new Response(JSON.stringify({
-        success: true,
-        learningMemory: memory || null,
-        hasMemory: Boolean(memory)
-      }), {
-        headers: { 'Content-Type': 'application/json' }
-      });
+      return new Response(
+        JSON.stringify({
+          success: true,
+          learningMemory: memory || null,
+          hasMemory: Boolean(memory),
+        }),
+        {
+          headers: { 'Content-Type': 'application/json' },
+        }
+      );
     }
 
     // POST /api/feedback/dismiss-checkin - Dismiss an impact check-in notification
     if (method === 'POST' && path === '/api/feedback/dismiss-checkin') {
       const raw = await safeJsonParse(request);
       const { data, error } = validateBody(raw, FeedbackDismissBody, locale);
-      if (error) { return error; }
+      if (error) {
+        return error;
+      }
       const { checkInId } = data;
 
       // Store dismissal in KV to prevent re-showing
@@ -417,7 +515,7 @@ export async function handleFeedbackRoutes(request, env, tenant = null) {
       await _kvPut(dismissedKey, 'true', { expirationTtl: TTL.DISMISSED_ITEMS });
 
       return new Response(JSON.stringify({ success: true }), {
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json' },
       });
     }
 
@@ -425,34 +523,44 @@ export async function handleFeedbackRoutes(request, env, tenant = null) {
     if (method === 'POST' && path === '/api/feedback/apply-to-similar') {
       const raw = await safeJsonParse(request);
       const { data, error } = validateBody(raw, FeedbackApplyBody, locale);
-      if (error) { return error; }
+      if (error) {
+        return error;
+      }
       const { checkInId, recommendation } = data;
 
       // Store the learning for future priority scoring
       const learningKey = `checkin-learning:${checkInId}`;
-      await _kvPut(learningKey, JSON.stringify({
-        checkInId,
-        recommendation,
-        appliedAt: new Date().toISOString(),
-        type: 'apply-to-similar'
-      }));
+      await _kvPut(
+        learningKey,
+        JSON.stringify({
+          checkInId,
+          recommendation,
+          appliedAt: new Date().toISOString(),
+          type: 'apply-to-similar',
+        })
+      );
 
       return new Response(JSON.stringify({ success: true }), {
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json' },
       });
     }
 
-    return new Response(JSON.stringify({ error: getMessage('FEEDBACK_ROUTE_NOT_FOUND', {}, locale) }), {
-      status: 404,
-      headers: { 'Content-Type': 'application/json' }
-    });
-
+    return new Response(
+      JSON.stringify({ error: getMessage('FEEDBACK_ROUTE_NOT_FOUND', {}, locale) }),
+      {
+        status: 404,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
   } catch (error) {
     log.error('Feedback route error:', error);
-    return new Response(JSON.stringify({ error: getMessage('INTERNAL_SERVER_ERROR', {}, locale) }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' }
-    });
+    return new Response(
+      JSON.stringify({ error: getMessage('INTERNAL_SERVER_ERROR', {}, locale) }),
+      {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
   }
 }
 
@@ -468,16 +576,19 @@ export async function handleAnalyticsAPI(request, env, tenant = null) {
     // GET /api/analytics/overview - all chart data in one call
     if (request.method === 'GET' && path === '/api/analytics/overview') {
       const data = await loadLatestAnalyticsData(env, tenant);
-      return new Response(JSON.stringify({
-        success: true,
-        data,
-        generatedAt: new Date().toISOString()
-      }), {
-        headers: {
-          'Content-Type': 'application/json',
-          'Cache-Control': `public, max-age=${TTL.CACHE_SHORT}` // 5min cache
+      return new Response(
+        JSON.stringify({
+          success: true,
+          data,
+          generatedAt: new Date().toISOString(),
+        }),
+        {
+          headers: {
+            'Content-Type': 'application/json',
+            'Cache-Control': `public, max-age=${TTL.CACHE_SHORT}`, // 5min cache
+          },
         }
-      });
+      );
     }
 
     // GET /api/analytics-consolidated - consolidated dashboard data
@@ -487,8 +598,8 @@ export async function handleAnalyticsAPI(request, env, tenant = null) {
       return new Response(JSON.stringify(data), {
         headers: {
           'Content-Type': 'application/json',
-          'Cache-Control': `public, max-age=${TTL.RATE_LIMIT_WINDOW}` // 1 hour cache
-        }
+          'Cache-Control': `public, max-age=${TTL.RATE_LIMIT_WINDOW}`, // 1 hour cache
+        },
       });
     }
 
@@ -505,16 +616,22 @@ export async function handleAnalyticsAPI(request, env, tenant = null) {
       return await handleShopifyTemplates(request, env);
     }
 
-    return new Response(JSON.stringify({ error: getMessage('ANALYTICS_ROUTE_NOT_FOUND', {}, locale) }), {
-      status: 404,
-      headers: { 'Content-Type': 'application/json' }
-    });
+    return new Response(
+      JSON.stringify({ error: getMessage('ANALYTICS_ROUTE_NOT_FOUND', {}, locale) }),
+      {
+        status: 404,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
   } catch (error) {
     log.error('[Analytics API] Error:', error);
-    return new Response(JSON.stringify({ error: getMessage('INTERNAL_SERVER_ERROR', {}, locale) }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' }
-    });
+    return new Response(
+      JSON.stringify({ error: getMessage('INTERNAL_SERVER_ERROR', {}, locale) }),
+      {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
   }
 }
 
@@ -534,19 +651,26 @@ async function handleShopifyAnalyze(request, env) {
 
   const raw = await safeJsonParse(request);
   const { data: body, error } = validateBody(raw, ShopifyAnalyzeBody, locale);
-  if (error) { return error; }
+  if (error) {
+    return error;
+  }
 
   const { shop, products, pages, requestType, planId: bodyPlanId } = body;
 
   // -- Extract Shopify plan context from headers (primary) or body (fallback) --
   const planCtx = extractShopifyPlanContext(request);
   const effectivePlan = planCtx?.planId || bodyPlanId || 'starter';
-  const planLimits = planCtx?.limits || (await import('./shopify-plan-context.mjs')).SHOPIFY_PLAN_LIMITS[effectivePlan] || (await import('./shopify-plan-context.mjs')).SHOPIFY_PLAN_LIMITS.starter;
+  const planLimits =
+    planCtx?.limits ||
+    (await import('./shopify-plan-context.mjs')).SHOPIFY_PLAN_LIMITS[effectivePlan] ||
+    (await import('./shopify-plan-context.mjs')).SHOPIFY_PLAN_LIMITS.starter;
 
-  log.log(`[Analytics API] Shopify SEO analysis for ${shop} [plan=${effectivePlan}]: ${(products || []).length} products, ${(pages || []).length} pages`);
+  log.log(
+    `[Analytics API] Shopify SEO analysis for ${shop} [plan=${effectivePlan}]: ${(products || []).length} products, ${(pages || []).length} pages`
+  );
 
   // -- Convert Shopify data into contentAudit-style format --
-  const productPages = (products || []).map(p => ({
+  const productPages = (products || []).map((p) => ({
     url: `https://${shop}/products/${p.handle}`,
     elements: {
       title: p.metafields_global_title_tag || p.title || '',
@@ -555,7 +679,7 @@ async function handleShopifyAnalyze(request, env) {
       h1s: [p.title || ''],
       wordCount: p.body_html ? p.body_html.replace(/<[^>]+>/g, '').split(/\s+/).length : 0,
       totalImages: (p.images || []).length,
-      imagesWithoutAlt: (p.images || []).filter(i => !i.alt).length,
+      imagesWithoutAlt: (p.images || []).filter((i) => !i.alt).length,
       hasSchema: false,
       internalLinks: 0,
       externalLinks: 0,
@@ -563,7 +687,7 @@ async function handleShopifyAnalyze(request, env) {
     issues: buildProductIssues(p, locale),
   }));
 
-  const cmsPages = (pages || []).map(pg => ({
+  const cmsPages = (pages || []).map((pg) => ({
     url: `https://${shop}/pages/${pg.handle}`,
     elements: {
       title: pg.title || '',
@@ -581,9 +705,13 @@ async function handleShopifyAnalyze(request, env) {
   }));
 
   const allPages = [...productPages, ...cmsPages];
-  const missingTitle = allPages.filter(p => !p.elements.title || p.elements.titleLength < 10).length;
-  const missingDesc = allPages.filter(p => !p.elements.metaDescription || p.elements.metaDescription.length < 50).length;
-  const thinContent = allPages.filter(p => p.elements.wordCount < 300).length;
+  const missingTitle = allPages.filter(
+    (p) => !p.elements.title || p.elements.titleLength < 10
+  ).length;
+  const missingDesc = allPages.filter(
+    (p) => !p.elements.metaDescription || p.elements.metaDescription.length < 50
+  ).length;
+  const thinContent = allPages.filter((p) => p.elements.wordCount < 300).length;
 
   // -- Build consolidatedData for the recommendation engine --
   const consolidatedData = {
@@ -599,49 +727,63 @@ async function handleShopifyAnalyze(request, env) {
       summary: {
         pagesWithMissingTitle: missingTitle,
         pagesWithMissingDescription: missingDesc,
-        pagesWithMissingH1: allPages.filter(p => !p.elements.h1s?.[0]).length,
+        pagesWithMissingH1: allPages.filter((p) => !p.elements.h1s?.[0]).length,
         pagesWithNoSchema: allPages.length,
         pagesWithThinContent: thinContent,
-        avgWordCount: allPages.length > 0
-          ? Math.round(allPages.reduce((s, p) => s + p.elements.wordCount, 0) / allPages.length)
-          : 0,
+        avgWordCount:
+          allPages.length > 0
+            ? Math.round(allPages.reduce((s, p) => s + p.elements.wordCount, 0) / allPages.length)
+            : 0,
         totalIssues: allPages.reduce((s, p) => s + p.issues.length, 0),
-        criticalIssues: allPages.reduce((s, p) => s + p.issues.filter(i => i.severity === 'critical').length, 0),
-        warningIssues: allPages.reduce((s, p) => s + p.issues.filter(i => i.severity === 'warning').length, 0),
+        criticalIssues: allPages.reduce(
+          (s, p) => s + p.issues.filter((i) => i.severity === 'critical').length,
+          0
+        ),
+        warningIssues: allPages.reduce(
+          (s, p) => s + p.issues.filter((i) => i.severity === 'warning').length,
+          0
+        ),
       },
     },
   };
 
   // -- Call the recommendation engine --
   try {
-    const { generateRecommendations, createTrackedRecommendations } = await import('../ai/recommendation-engine-v2.mjs');
+    const { generateRecommendations, createTrackedRecommendations } =
+      await import('../ai/recommendation-engine-v2.mjs');
     const result = await generateRecommendations(consolidatedData, env);
     const tracked = createTrackedRecommendations(result.recommendations || [], consolidatedData);
 
-    return new Response(JSON.stringify({
-      recommendations: tracked,
-      insights: result.insights || [],
-      provider: result.provider,
-      model: result.model,
-      timestamp: new Date().toISOString(),
-      shop,
-      plan: effectivePlan,
-      pagesAnalyzed: Math.min(allPages.length, planLimits.analysisProducts),
-      summary: consolidatedData.contentAudit.summary,
-    }), { headers });
+    return new Response(
+      JSON.stringify({
+        recommendations: tracked,
+        insights: result.insights || [],
+        provider: result.provider,
+        model: result.model,
+        timestamp: new Date().toISOString(),
+        shop,
+        plan: effectivePlan,
+        pagesAnalyzed: Math.min(allPages.length, planLimits.analysisProducts),
+        summary: consolidatedData.contentAudit.summary,
+      }),
+      { headers }
+    );
   } catch (aiError) {
     log.error(`[Analytics API] AI analysis failed for ${shop}:`, aiError.message);
 
     // Useful fallback with local-only analysis
-    return new Response(JSON.stringify({
-      recommendations: [],
-      insights: [],
-      provider: 'local-fallback',
-      timestamp: new Date().toISOString(),
-      shop,
-      summary: consolidatedData.contentAudit.summary,
-      error: getMessage('AI_ANALYSIS_TEMP_UNAVAILABLE', {}, locale),
-    }), { headers });
+    return new Response(
+      JSON.stringify({
+        recommendations: [],
+        insights: [],
+        provider: 'local-fallback',
+        timestamp: new Date().toISOString(),
+        shop,
+        summary: consolidatedData.contentAudit.summary,
+        error: getMessage('AI_ANALYSIS_TEMP_UNAVAILABLE', {}, locale),
+      }),
+      { headers }
+    );
   }
 }
 
@@ -652,21 +794,36 @@ function buildProductIssues(product, locale = 'en') {
   const desc = product.metafields_global_description_tag || '';
 
   if (!title || title.length < 10) {
-    issues.push({ severity: 'critical', message: getMessage('SEO_TITLE_MISSING_TOO_SHORT', {}, locale) });
+    issues.push({
+      severity: 'critical',
+      message: getMessage('SEO_TITLE_MISSING_TOO_SHORT', {}, locale),
+    });
   } else if (title.length > 60) {
-    issues.push({ severity: 'warning', message: getMessage('SEO_TITLE_TOO_LONG', { length: title.length }, locale) });
+    issues.push({
+      severity: 'warning',
+      message: getMessage('SEO_TITLE_TOO_LONG', { length: title.length }, locale),
+    });
   }
 
   if (!desc || desc.length < 50) {
-    issues.push({ severity: 'critical', message: getMessage('META_DESCRIPTION_MISSING_TOO_SHORT', {}, locale) });
+    issues.push({
+      severity: 'critical',
+      message: getMessage('META_DESCRIPTION_MISSING_TOO_SHORT', {}, locale),
+    });
   } else if (desc.length > 160) {
-    issues.push({ severity: 'warning', message: getMessage('META_DESCRIPTION_TOO_LONG', { length: desc.length }, locale) });
+    issues.push({
+      severity: 'warning',
+      message: getMessage('META_DESCRIPTION_TOO_LONG', { length: desc.length }, locale),
+    });
   }
 
   const images = product.images || [];
-  const missingAlt = images.filter(i => !i.alt).length;
+  const missingAlt = images.filter((i) => !i.alt).length;
   if (missingAlt > 0) {
-    issues.push({ severity: 'warning', message: getMessage('IMAGES_MISSING_ALT_TEXT', { count: missingAlt }, locale) });
+    issues.push({
+      severity: 'warning',
+      message: getMessage('IMAGES_MISSING_ALT_TEXT', { count: missingAlt }, locale),
+    });
   }
   if (images.length === 0) {
     issues.push({ severity: 'warning', message: getMessage('NO_PRODUCT_IMAGES', {}, locale) });
@@ -674,7 +831,10 @@ function buildProductIssues(product, locale = 'en') {
 
   const bodyText = product.body_html ? product.body_html.replace(/<[^>]+>/g, '') : '';
   if (bodyText.split(/\s+/).length < 100) {
-    issues.push({ severity: 'warning', message: getMessage('THIN_PRODUCT_DESCRIPTION', {}, locale) });
+    issues.push({
+      severity: 'warning',
+      message: getMessage('THIN_PRODUCT_DESCRIPTION', {}, locale),
+    });
   }
 
   return issues;
@@ -693,7 +853,10 @@ async function handleShopifyTemplates(request, env) {
   const shop = request.headers.get(SB_HEADERS.SHOP_DOMAIN) || request.headers.get('X-Shop');
 
   if (!shop) {
-    return new Response(JSON.stringify({ error: getMessage('X_SHOP_HEADER_REQUIRED', {}, locale) }), { status: 400, headers });
+    return new Response(
+      JSON.stringify({ error: getMessage('X_SHOP_HEADER_REQUIRED', {}, locale) }),
+      { status: 400, headers }
+    );
   }
 
   // Check KV for cached templates
@@ -710,8 +873,20 @@ async function handleShopifyTemplates(request, env) {
       name: 'Product SEO Optimization',
       entityType: 'product',
       checklist: [
-        { field: 'title', rule: 'length', min: 30, max: 60, label: 'SEO title is 30-60 characters' },
-        { field: 'description', rule: 'length', min: 120, max: 160, label: 'Meta description is 120-160 characters' },
+        {
+          field: 'title',
+          rule: 'length',
+          min: 30,
+          max: 60,
+          label: 'SEO title is 30-60 characters',
+        },
+        {
+          field: 'description',
+          rule: 'length',
+          min: 120,
+          max: 160,
+          label: 'Meta description is 120-160 characters',
+        },
         { field: 'images', rule: 'hasAltText', label: 'All images have descriptive alt text' },
         { field: 'body', rule: 'minWords', min: 200, label: 'Product description has 200+ words' },
         { field: 'title', rule: 'containsKeyword', label: 'Title includes primary keyword' },
@@ -723,8 +898,20 @@ async function handleShopifyTemplates(request, env) {
       name: 'Page SEO Optimization',
       entityType: 'page',
       checklist: [
-        { field: 'title', rule: 'length', min: 30, max: 60, label: 'Page title is 30-60 characters' },
-        { field: 'description', rule: 'length', min: 120, max: 160, label: 'Meta description is 120-160 characters' },
+        {
+          field: 'title',
+          rule: 'length',
+          min: 30,
+          max: 60,
+          label: 'Page title is 30-60 characters',
+        },
+        {
+          field: 'description',
+          rule: 'length',
+          min: 120,
+          max: 160,
+          label: 'Meta description is 120-160 characters',
+        },
         { field: 'body', rule: 'minWords', min: 500, label: 'Page content has 500+ words' },
         { field: 'headings', rule: 'hasH1', label: 'Page has exactly one H1 heading' },
         { field: 'links', rule: 'hasInternal', min: 3, label: 'Page has 3+ internal links' },
@@ -740,7 +927,9 @@ async function handleShopifyTemplates(request, env) {
 
   // Cache for 1 hour
   if (env.KV_CACHE) {
-    await env.KV_CACHE.put(cacheKey, JSON.stringify(result), { expirationTtl: TTL.RATE_LIMIT_WINDOW });
+    await env.KV_CACHE.put(cacheKey, JSON.stringify(result), {
+      expirationTtl: TTL.RATE_LIMIT_WINDOW,
+    });
   }
 
   return new Response(JSON.stringify(result), { headers });
@@ -790,7 +979,7 @@ export async function loadLatestAnalyticsData(env, tenant = null) {
   }
 
   try {
-    result.consolidatedData = await safeKvGet('latest-consolidated', 'json') || {};
+    result.consolidatedData = (await safeKvGet('latest-consolidated', 'json')) || {};
     result.opportunities = await safeKvGet('latest-opportunities', 'json');
     result.trends = await safeKvGet('latest-trends', 'json');
     result.clusters = await safeKvGet('latest-clusters', 'json');
@@ -800,7 +989,11 @@ export async function loadLatestAnalyticsData(env, tenant = null) {
     if (rawRewrites) {
       result.contentRewrites = {
         ...rawRewrites,
-        rewrites: normalizeRewrites(rawRewrites.rewrites || rawRewrites.pages || (Array.isArray(rawRewrites) ? rawRewrites : []))
+        rewrites: normalizeRewrites(
+          rawRewrites.rewrites ||
+            rawRewrites.pages ||
+            (Array.isArray(rawRewrites) ? rawRewrites : [])
+        ),
       };
     }
 
@@ -823,7 +1016,8 @@ export async function loadLatestAnalyticsData(env, tenant = null) {
     // Ownership trendline rollups are stored in R2, keyed by tenant/site id.
     if (tenant?.siteId && env.R2_ANALYTICS) {
       try {
-        const { loadOwnershipRollupsFromR2 } = await import('../insights/answer-surface-trendline.mjs');
+        const { loadOwnershipRollupsFromR2 } =
+          await import('../insights/answer-surface-trendline.mjs');
         result.ownershipTrendline = await loadOwnershipRollupsFromR2(env.R2_ANALYTICS, {
           tenantId: tenant.siteId,
           siteId: tenant.siteId,
@@ -840,8 +1034,10 @@ export async function loadLatestAnalyticsData(env, tenant = null) {
       const monday = new Date(now);
       monday.setUTCDate(now.getUTCDate() - ((day + 6) % 7));
       const weekKey = 'wm-week-' + monday.toISOString().slice(0, 10);
-      result.weeklyMissionState = await _histGet('weekly-mission:' + weekKey, 'json') || null;
-    } catch { result.weeklyMissionState = null; }
+      result.weeklyMissionState = (await _histGet('weekly-mission:' + weekKey, 'json')) || null;
+    } catch {
+      result.weeklyMissionState = null;
+    }
 
     // AI Engine status
     try {
@@ -855,17 +1051,21 @@ export async function loadLatestAnalyticsData(env, tenant = null) {
           available,
           connectionMethod: env.AI_ENGINE ? 'service-binding' : 'http',
           capabilities: capabilities?.capabilities || [],
-          providers: capabilities?.providers || {}
+          providers: capabilities?.providers || {},
         };
       } else {
         result.aiEngineStatus = { enabled: false, available: false };
       }
-    } catch { result.aiEngineStatus = { enabled: false, available: false }; }
+    } catch {
+      result.aiEngineStatus = { enabled: false, available: false };
+    }
 
     const list = await _histList({ prefix: 'recommendations:', limit: 20 });
     for (const key of list.keys) {
       const batch = await _histGet(key.name, 'json');
-      if (batch) { result.recommendationBatches.push(batch); }
+      if (batch) {
+        result.recommendationBatches.push(batch);
+      }
     }
 
     // Load impact attribution data for the virtuous cycle
@@ -884,7 +1084,6 @@ export async function loadLatestAnalyticsData(env, tenant = null) {
   return result;
 }
 
-
 /**
  * Direct AI chat using user's own API key via AIProvider.
  * Provides a fallback when the platform AI Engine isn't available.
@@ -896,14 +1095,14 @@ You have access to the following live data:
 SUMMARY: ${JSON.stringify(context.summary || {}, null, 2)}
 
 TOP KEYWORDS (by impressions):
-${(context.topQueries || []).map(q => `- "${q.query}" pos:${q.position?.toFixed(1)} clicks:${q.clicks} imp:${q.impressions}`).join('\n')}
+${(context.topQueries || []).map((q) => `- "${q.query}" pos:${q.position?.toFixed(1)} clicks:${q.clicks} imp:${q.impressions}`).join('\n')}
 
 TOP PAGES:
-${(context.topPages || []).map(p => `- ${p.page} clicks:${p.clicks} imp:${p.impressions}`).join('\n')}
+${(context.topPages || []).map((p) => `- ${p.page} clicks:${p.clicks} imp:${p.impressions}`).join('\n')}
 
-${context.anomalies?.length ? `ANOMALIES:\n${context.anomalies.map(a => `- ${a.type}: ${a.description || a.message || JSON.stringify(a)}`).join('\n')}` : ''}
+${context.anomalies?.length ? `ANOMALIES:\n${context.anomalies.map((a) => `- ${a.type}: ${a.description || a.message || JSON.stringify(a)}`).join('\n')}` : ''}
 
-${context.recommendations?.length ? `RECOMMENDATIONS:\n${context.recommendations.map(r => `- [${r.priority}] ${r.title} (${r.category})`).join('\n')}` : ''}
+${context.recommendations?.length ? `RECOMMENDATIONS:\n${context.recommendations.map((r) => `- [${r.priority}] ${r.title} (${r.category})`).join('\n')}` : ''}
 
 Answer questions about this SEO data conversationally. Be specific with numbers from the data.
 When suggesting improvements, reference actual keywords and pages from the data.
@@ -921,13 +1120,13 @@ Keep responses concise and actionable.`;
 
     // Build messages array including conversation history
     const messages = [
-      ...(context.history || []).slice(-6).map(h => ({
+      ...(context.history || []).slice(-6).map((h) => ({
         role: h.role === 'user' ? 'user' : 'assistant',
-        content: h.content || h.message || ''
+        content: h.content || h.message || '',
       })),
-      { role: 'user', content: message }
+      { role: 'user', content: message },
     ];
-    const userPrompt = messages.map(m => `${m.role}: ${m.content}`).join('\n\n');
+    const userPrompt = messages.map((m) => `${m.role}: ${m.content}`).join('\n\n');
 
     const result = await ai.complete(
       { systemPrompt, userPrompt, maxTokens: AI_LIMITS.MAX_OUTPUT_TOKENS },
@@ -946,7 +1145,6 @@ Keep responses concise and actionable.`;
   }
 }
 
-
 /**
  * Handle AI Engine API routes - conversational AI, status, and capabilities
  */
@@ -956,9 +1154,12 @@ export async function handleAIRoutes(request, env, tenant = null) {
   const path = url.pathname;
   const method = request.method;
   const _kvGet = tenant ? (k, t) => tenant.kvGet(k, t) : (k, t) => env.KV_ANALYTICS.get(k, t);
-  const _kvPut = tenant ? (k, v, o) => tenant.kvPut(k, v, o) : (k, v, o) => env.KV_ANALYTICS.put(k, v, o);
+  const _kvPut = tenant
+    ? (k, v, o) => tenant.kvPut(k, v, o)
+    : (k, v, o) => env.KV_ANALYTICS.put(k, v, o);
 
-  const jsonResp = (data, status = 200) => _sharedJsonResp(data, status, { 'Cache-Control': 'no-store' });
+  const jsonResp = (data, status = 200) =>
+    _sharedJsonResp(data, status, { 'Cache-Control': 'no-store' });
 
   try {
     const { createAiEngineClient } = await import('../ai/ai-engine-client.mjs');
@@ -974,7 +1175,9 @@ export async function handleAIRoutes(request, env, tenant = null) {
     if (method === 'POST' && path === '/api/ai/chat') {
       const raw = await safeJsonParse(request);
       const { data: body, error } = validateBody(raw, AIChatBody, locale);
-      if (error) { return error; }
+      if (error) {
+        return error;
+      }
 
       // -- Determine analytics context source ----------------------
       // When called from Shopify app, the body contains `shopContext` with
@@ -994,48 +1197,62 @@ export async function handleAIRoutes(request, env, tenant = null) {
           topQueries: [],
           topPages: [],
           anomalies: [],
-          recommendations: (shopCtx.recommendations || []).slice(0, 10).map(r => ({
-            title: r.title, category: r.category, priority: r.priority,
-            status: r.status
+          recommendations: (shopCtx.recommendations || []).slice(0, 10).map((r) => ({
+            title: r.title,
+            category: r.category,
+            priority: r.priority,
+            status: r.status,
           })),
-          contentPages: (shopCtx.pages || []).slice(0, 10).map(p => ({
-            url: p.url, title: p.title || p.elements?.title,
-            wordCount: p.wordCount || p.elements?.wordCount
+          contentPages: (shopCtx.pages || []).slice(0, 10).map((p) => ({
+            url: p.url,
+            title: p.title || p.elements?.title,
+            wordCount: p.wordCount || p.elements?.wordCount,
           })),
           patterns: (shopCtx.patterns || []).slice(0, 10),
           brokenLinks: (shopCtx.brokenLinks || []).slice(0, 10),
-          history: body.history || []
+          history: body.history || [],
         };
-        log.log(`[AI Chat] Using Shopify shop context for ${analyticsContext.shop} [${shopPlanCtx.planId}]`);
+        log.log(
+          `[AI Chat] Using Shopify shop context for ${analyticsContext.shop} [${shopPlanCtx.planId}]`
+        );
       } else {
         // Standard analytics engine call - use KV data
         const [consolidatedData, aiResult, contentAudit, anomalies] = await Promise.all([
           _kvGet('latest-consolidated', 'json').catch(() => ({})),
           _kvGet('latest-ai-result', 'json').catch(() => null),
           _kvGet('latest-content-audit', 'json').catch(() => null),
-          _kvGet('latest-anomalies', 'json').catch(() => null)
+          _kvGet('latest-anomalies', 'json').catch(() => null),
         ]);
 
         const gsc = consolidatedData?.gsc || consolidatedData?.gscData || {};
         analyticsContext = {
           siteUrl: (tenant ? tenant.getSiteUrl() : env.SITE_URL) || '',
           summary: consolidatedData?.summary || {},
-          topQueries: (gsc.queries || []).slice(0, 20).map(q => ({
-            query: q.query, clicks: q.clicks, impressions: q.impressions,
-            ctr: q.ctr, position: q.position
+          topQueries: (gsc.queries || []).slice(0, 20).map((q) => ({
+            query: q.query,
+            clicks: q.clicks,
+            impressions: q.impressions,
+            ctr: q.ctr,
+            position: q.position,
           })),
-          topPages: (gsc.pages || []).slice(0, 10).map(p => ({
-            page: p.page, clicks: p.clicks, impressions: p.impressions
+          topPages: (gsc.pages || []).slice(0, 10).map((p) => ({
+            page: p.page,
+            clicks: p.clicks,
+            impressions: p.impressions,
           })),
           anomalies: anomalies?.anomalies?.slice(0, 5) || [],
-          recommendations: (aiResult?.recommendations || []).slice(0, 10).map(r => ({
-            title: r.title, category: r.category, priority: r.priority,
-            status: r.status
+          recommendations: (aiResult?.recommendations || []).slice(0, 10).map((r) => ({
+            title: r.title,
+            category: r.category,
+            priority: r.priority,
+            status: r.status,
           })),
-          contentPages: (contentAudit?.pages || []).slice(0, 5).map(p => ({
-            url: p.url, title: p.elements?.title, wordCount: p.elements?.wordCount
+          contentPages: (contentAudit?.pages || []).slice(0, 5).map((p) => ({
+            url: p.url,
+            title: p.elements?.title,
+            wordCount: p.elements?.wordCount,
           })),
-          history: body.history || []
+          history: body.history || [],
         };
       }
 
@@ -1050,21 +1267,28 @@ export async function handleAIRoutes(request, env, tenant = null) {
         // Use the platform AI Engine
         result = await aiEngine.converse(body.message, analyticsContext);
       } else {
-        return jsonResp({
-          success: false,
-          error: getMessage('AI_NOT_AVAILABLE_CONFIGURE', {}, locale)
-        }, 503);
+        return jsonResp(
+          {
+            success: false,
+            error: getMessage('AI_NOT_AVAILABLE_CONFIGURE', {}, locale),
+          },
+          503
+        );
       }
 
       if (!result) {
-        return jsonResp({
-          success: false,
-          error: getMessage('AI_ENGINE_NO_RESPONSE', {}, locale)
-        }, 502);
+        return jsonResp(
+          {
+            success: false,
+            error: getMessage('AI_ENGINE_NO_RESPONSE', {}, locale),
+          },
+          502
+        );
       }
 
       // Normalize the response field - AI Engine may return different field names
-      const responseText = result.response || result.message || result.reply || result.text || result.content || '';
+      const responseText =
+        result.response || result.message || result.reply || result.text || result.content || '';
 
       // Post-process response to ensure conversational format
       const processedResponse = processAIResponse(responseText, analyticsContext);
@@ -1075,24 +1299,28 @@ export async function handleAIRoutes(request, env, tenant = null) {
     // GET /api/ai/content-rewrites - Get stored AI content rewrites
     if (method === 'GET' && path === '/api/ai/content-rewrites') {
       const stored = await _kvGet('latest-content-rewrites', 'json');
-      const rawRewrites = stored?.rewrites || stored?.pages || (Array.isArray(stored) ? stored : []);
+      const rawRewrites =
+        stored?.rewrites || stored?.pages || (Array.isArray(stored) ? stored : []);
       const pagesRef = stored?.pages || [];
       return jsonResp({
         success: true,
         rewrites: normalizeRewrites(rawRewrites, pagesRef),
-        hasData: Boolean(stored)
+        hasData: Boolean(stored),
       });
     }
 
     // POST /api/ai/generate-rewrites - Trigger AI content rewrite generation on demand
     if (method === 'POST' && path === '/api/ai/generate-rewrites') {
       if (!aiEngine.enabled) {
-        return jsonResp({ success: false, error: getMessage('AI_ENGINE_NOT_CONFIGURED', {}, locale) }, 503);
+        return jsonResp(
+          { success: false, error: getMessage('AI_ENGINE_NOT_CONFIGURED', {}, locale) },
+          503
+        );
       }
 
       const { createAnalyticsOrchestrator } = await import('../ai/analytics-orchestrator.mjs');
       const orchestrator = createAnalyticsOrchestrator(env, null, tenant);
-      const consolidatedData = await _kvGet('latest-consolidated', 'json') || {};
+      const consolidatedData = (await _kvGet('latest-consolidated', 'json')) || {};
       const result = await orchestrator.runContentRewrites(consolidatedData);
 
       // Try to fetch the stored, normalized rewrites from KV (has original values properly set)
@@ -1109,9 +1337,11 @@ export async function handleAIRoutes(request, env, tenant = null) {
         success,
         message: success
           ? getMessage('CONTENT_REWRITES_GENERATED_SUCCESS', {}, locale)
-          : (result ? getMessage('CONTENT_REWRITES_GENERATED_NOT_STORED', {}, locale) : getMessage('CONTENT_REWRITES_NO_DATA', {}, locale)),
+          : result
+            ? getMessage('CONTENT_REWRITES_GENERATED_NOT_STORED', {}, locale)
+            : getMessage('CONTENT_REWRITES_NO_DATA', {}, locale),
         rewrites,
-        pagesProcessed: rewrites.length
+        pagesProcessed: rewrites.length,
       });
     }
 
@@ -1119,27 +1349,34 @@ export async function handleAIRoutes(request, env, tenant = null) {
     if (method === 'POST' && path === '/api/ai/approve-rewrite') {
       const raw = await safeJsonParse(request);
       const { data: body, error } = validateBody(raw, AIRewriteApproveBody, locale);
-      if (error) { return error; }
+      if (error) {
+        return error;
+      }
       const { rewriteId } = body;
 
       try {
         // Get current rewrites from KV
-        const current = await _kvGet('latest-content-rewrites', 'json') || { rewrites: [] };
+        const current = (await _kvGet('latest-content-rewrites', 'json')) || { rewrites: [] };
 
         // Find and update the rewrite
-        const rewriteIndex = current.rewrites?.findIndex(r => r.id === rewriteId);
+        const rewriteIndex = current.rewrites?.findIndex((r) => r.id === rewriteId);
         if (rewriteIndex === -1) {
-          return jsonResp({ success: false, error: getMessage('REWRITE_NOT_FOUND', {}, locale) }, 404);
+          return jsonResp(
+            { success: false, error: getMessage('REWRITE_NOT_FOUND', {}, locale) },
+            404
+          );
         }
 
         current.rewrites[rewriteIndex].status = 'approved';
         current.rewrites[rewriteIndex].approvedAt = new Date().toISOString();
 
         // Save updated rewrites
-        await _kvPut('latest-content-rewrites', JSON.stringify(current), { expirationTtl: TTL.CONTENT_REWRITES });
+        await _kvPut('latest-content-rewrites', JSON.stringify(current), {
+          expirationTtl: TTL.CONTENT_REWRITES,
+        });
 
         // Create action item in Action tab
-        const actions = await _kvGet('latest-actions', 'json') || { actions: [] };
+        const actions = (await _kvGet('latest-actions', 'json')) || { actions: [] };
         const rewrite = current.rewrites[rewriteIndex];
 
         actions.actions.push({
@@ -1149,18 +1386,21 @@ export async function handleAIRoutes(request, env, tenant = null) {
           description: `URL: ${rewrite.url}\nOriginal: ${rewrite.before}\nSuggestion: ${rewrite.after}`,
           status: 'pending',
           createdAt: new Date().toISOString(),
-          rewriteId: rewriteId
+          rewriteId: rewriteId,
         });
 
         await _kvPut('latest-actions', JSON.stringify(actions), { expirationTtl: TTL.ACTIONS });
 
         return jsonResp({
           success: true,
-          message: getMessage('REWRITE_APPROVED_ACTION_CREATED', {}, locale)
+          message: getMessage('REWRITE_APPROVED_ACTION_CREATED', {}, locale),
         });
       } catch (error) {
         log.error('Error approving rewrite:', error);
-        return jsonResp({ success: false, error: getMessage('FAILED_APPROVE_REWRITE', {}, locale) }, 500);
+        return jsonResp(
+          { success: false, error: getMessage('FAILED_APPROVE_REWRITE', {}, locale) },
+          500
+        );
       }
     }
 
@@ -1168,20 +1408,28 @@ export async function handleAIRoutes(request, env, tenant = null) {
     if (method === 'POST' && path === '/api/ai/reject-rewrite') {
       const raw = await safeJsonParse(request);
       const { data: body, error } = validateBody(raw, AIRewriteRejectBody, locale);
-      if (error) { return error; }
+      if (error) {
+        return error;
+      }
       const { rewriteId, feedback } = body;
       if (!rewriteId) {
-        return jsonResp({ success: false, error: getMessage('REWRITE_ID_REQUIRED', {}, locale) }, 400);
+        return jsonResp(
+          { success: false, error: getMessage('REWRITE_ID_REQUIRED', {}, locale) },
+          400
+        );
       }
 
       try {
         // Get current rewrites from KV
-        const current = await _kvGet('latest-content-rewrites', 'json') || { rewrites: [] };
+        const current = (await _kvGet('latest-content-rewrites', 'json')) || { rewrites: [] };
 
         // Find and update the rewrite
-        const rewriteIndex = current.rewrites?.findIndex(r => r.id === rewriteId);
+        const rewriteIndex = current.rewrites?.findIndex((r) => r.id === rewriteId);
         if (rewriteIndex === -1) {
-          return jsonResp({ success: false, error: getMessage('REWRITE_NOT_FOUND', {}, locale) }, 404);
+          return jsonResp(
+            { success: false, error: getMessage('REWRITE_NOT_FOUND', {}, locale) },
+            404
+          );
         }
 
         current.rewrites[rewriteIndex].status = 'rejected';
@@ -1191,15 +1439,22 @@ export async function handleAIRoutes(request, env, tenant = null) {
         }
 
         // Save updated rewrites
-        await _kvPut('latest-content-rewrites', JSON.stringify(current), { expirationTtl: TTL.CONTENT_REWRITES });
+        await _kvPut('latest-content-rewrites', JSON.stringify(current), {
+          expirationTtl: TTL.CONTENT_REWRITES,
+        });
 
         return jsonResp({
           success: true,
-          message: feedback ? getMessage('REWRITE_REJECTED_WITH_FEEDBACK', {}, locale) : getMessage('REWRITE_REJECTED', {}, locale)
+          message: feedback
+            ? getMessage('REWRITE_REJECTED_WITH_FEEDBACK', {}, locale)
+            : getMessage('REWRITE_REJECTED', {}, locale),
         });
       } catch (error) {
         log.error('Error rejecting rewrite:', error);
-        return jsonResp({ success: false, error: getMessage('FAILED_REJECT_REWRITE', {}, locale) }, 500);
+        return jsonResp(
+          { success: false, error: getMessage('FAILED_REJECT_REWRITE', {}, locale) },
+          500
+        );
       }
     }
 
@@ -1217,14 +1472,17 @@ export async function handleAIRoutes(request, env, tenant = null) {
         predictions: normalizePredictions(stored?.predictions),
         opportunities: stored?.opportunities || null,
         generatedAt: stored?.generatedAt,
-        hasData: Boolean(stored?.aiForecasts || stored?.predictions)
+        hasData: Boolean(stored?.aiForecasts || stored?.predictions),
       });
     }
 
     // POST /api/ai/generate-forecasts - Trigger on-demand forecast generation
     if (method === 'POST' && path === '/api/ai/generate-forecasts') {
       if (!aiEngine.enabled) {
-        return jsonResp({ success: false, error: getMessage('AI_ENGINE_NOT_CONFIGURED', {}, locale) }, 503);
+        return jsonResp(
+          { success: false, error: getMessage('AI_ENGINE_NOT_CONFIGURED', {}, locale) },
+          503
+        );
       }
       const { createAnalyticsOrchestrator } = await import('../ai/analytics-orchestrator.mjs');
       const orchestrator = createAnalyticsOrchestrator(env, null, tenant);
@@ -1232,10 +1490,12 @@ export async function handleAIRoutes(request, env, tenant = null) {
       const forecasts = result?.aiForecasts || null;
       return jsonResp({
         success: Boolean(result),
-        message: result ? getMessage('FORECASTS_GENERATED_SUCCESS', {}, locale) : getMessage('FORECAST_GENERATION_FAILED', {}, locale),
+        message: result
+          ? getMessage('FORECASTS_GENERATED_SUCCESS', {}, locale)
+          : getMessage('FORECAST_GENERATION_FAILED', {}, locale),
         forecasts,
         predictions: normalizePredictions(result?.predictions),
-        opportunities: result?.opportunities || null
+        opportunities: result?.opportunities || null,
       });
     }
 
@@ -1243,24 +1503,31 @@ export async function handleAIRoutes(request, env, tenant = null) {
     // Accepts pages array from the insight engine and returns LLM-filled schemas.
     if (method === 'POST' && path === '/api/ai/generate-schema') {
       if (!aiEngine.enabled) {
-        return jsonResp({ success: false, error: getMessage('AI_ENGINE_NOT_CONFIGURED', {}, locale) }, 503);
+        return jsonResp(
+          { success: false, error: getMessage('AI_ENGINE_NOT_CONFIGURED', {}, locale) },
+          503
+        );
       }
 
       const raw = await safeJsonParse(request);
       const { data: body, error } = validateBody(raw, AISchemaBody, locale);
-      if (error) { return error; }
+      if (error) {
+        return error;
+      }
       const { pages, schemaTypes, enhance } = body;
 
       const result = await aiEngine.generateSchema(pages, { schemaTypes, enhance });
       if (!result) {
-        return jsonResp({ success: false, error: getMessage('SCHEMA_GENERATION_FAILED', {}, locale) }, 502);
+        return jsonResp(
+          { success: false, error: getMessage('SCHEMA_GENERATION_FAILED', {}, locale) },
+          502
+        );
       }
 
       return jsonResp({ success: true, ...result });
     }
 
     return jsonResp({ error: getMessage('AI_ROUTE_NOT_FOUND', {}, locale) }, 404);
-
   } catch (error) {
     log.error('[AI Routes] Error:', error);
     return jsonResp({ error: getMessage('INTERNAL_SERVER_ERROR', {}, locale) }, 500);

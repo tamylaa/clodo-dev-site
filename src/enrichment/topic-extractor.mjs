@@ -53,7 +53,7 @@ export function extractTopics(html, url, options = {}) {
   const biFreq = buildFrequencies(bodyText, 2);
   const triFreq = buildFrequencies(bodyText, 3);
 
-  const wordCount = bodyText.split(/\s+/).filter(w => w.length > 0).length;
+  const wordCount = bodyText.split(/\s+/).filter((w) => w.length > 0).length;
   const minCount = Math.max(2, Math.floor(wordCount * TOPIC_MIN_FREQUENCY));
 
   // ── 3. Score candidates ───────────────────────────────────────────
@@ -62,26 +62,40 @@ export function extractTopics(html, url, options = {}) {
 
   // Unigrams (single meaningful words)
   for (const [term, count] of uniFreq) {
-    if (count < minCount) { continue; }
-    if (term.length < 4) { continue; } // skip short words
-    if (STOP_WORDS.has(term)) { continue; }
+    if (count < minCount) {
+      continue;
+    }
+    if (term.length < 4) {
+      continue;
+    } // skip short words
+    if (STOP_WORDS.has(term)) {
+      continue;
+    }
     candidates.set(term, count);
   }
 
   // Bigrams (two-word phrases — often the most topical)
   for (const [term, count] of biFreq) {
-    if (count < Math.max(2, minCount / 2)) { continue; }
+    if (count < Math.max(2, minCount / 2)) {
+      continue;
+    }
     const words = term.split(' ');
-    if (words.some(w => STOP_WORDS.has(w) && w.length < 4)) { continue; }
+    if (words.some((w) => STOP_WORDS.has(w) && w.length < 4)) {
+      continue;
+    }
     candidates.set(term, count * 2); // bigrams get 2× weight
   }
 
   // Trigrams (three-word phrases — very specific)
   for (const [term, count] of triFreq) {
-    if (count < 2) { continue; }
+    if (count < 2) {
+      continue;
+    }
     const words = term.split(' ');
     // At most one stop word allowed in trigrams
-    if (words.filter(w => STOP_WORDS.has(w)).length > 1) { continue; }
+    if (words.filter((w) => STOP_WORDS.has(w)).length > 1) {
+      continue;
+    }
     candidates.set(term, count * 3);
   }
 
@@ -94,11 +108,21 @@ export function extractTopics(html, url, options = {}) {
   for (const [term, score] of candidates) {
     let boost = 0;
     const termWords = term.split(' ');
-    if (termWords.some(w => titleTerms.has(w))) { boost += 10; }
-    if (termWords.some(w => h1Terms.has(w))) { boost += 8; }
-    if (termWords.some(w => h2Terms.has(w))) { boost += 5; }
-    if (termWords.some(w => descTerms.has(w))) { boost += 4; }
-    if (boost > 0) { candidates.set(term, score + boost); }
+    if (termWords.some((w) => titleTerms.has(w))) {
+      boost += 10;
+    }
+    if (termWords.some((w) => h1Terms.has(w))) {
+      boost += 8;
+    }
+    if (termWords.some((w) => h2Terms.has(w))) {
+      boost += 5;
+    }
+    if (termWords.some((w) => descTerms.has(w))) {
+      boost += 4;
+    }
+    if (boost > 0) {
+      candidates.set(term, score + boost);
+    }
   }
 
   // ── 4b. Boost / inject NER entity seeds ───────────────────────────
@@ -106,13 +130,15 @@ export function extractTopics(html, url, options = {}) {
   if (Array.isArray(entities) && entities.length > 0) {
     for (const entity of entities) {
       const text = (entity.text || '').toLowerCase().trim();
-      if (!text || text.length < 3) { continue; }
+      if (!text || text.length < 3) {
+        continue;
+      }
       const tokens = text.split(/\s+/);
       // Boost existing candidates that overlap with entity text
       let matched = false;
       for (const [term, score] of candidates) {
         const termWords = term.split(' ');
-        if (tokens.some(t => termWords.includes(t))) {
+        if (tokens.some((t) => termWords.includes(t))) {
           candidates.set(term, score + 6);
           matched = true;
         }
@@ -131,9 +157,11 @@ export function extractTopics(html, url, options = {}) {
     .map(([term, score]) => ({
       term,
       score,
-      inTitle: titleTerms.has(term) || term.split(' ').some(w => titleTerms.has(w)),
-      inHeadings: h1Terms.has(term) || h2Terms.has(term)
-        || term.split(' ').some(w => h1Terms.has(w) || h2Terms.has(w)),
+      inTitle: titleTerms.has(term) || term.split(' ').some((w) => titleTerms.has(w)),
+      inHeadings:
+        h1Terms.has(term) ||
+        h2Terms.has(term) ||
+        term.split(' ').some((w) => h1Terms.has(w) || h2Terms.has(w)),
     }));
 
   // ── 6. Generate "missing topics" ──────────────────────────────────
@@ -166,15 +194,21 @@ function extractHeadings(html, tag) {
   const re = new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'gi');
   const results = [];
   for (const m of html.matchAll(re)) {
-    const text = m[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-    if (text) { results.push(text); }
+    const text = m[1]
+      .replace(/<[^>]+>/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (text) {
+      results.push(text);
+    }
   }
   return results;
 }
 
 function extractMetaDescription(html) {
-  const m = html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([\s\S]*?)["'][^>]*>/i)
-    || html.match(/<meta[^>]+content=["']([\s\S]*?)["'][^>]+name=["']description["'][^>]*>/i);
+  const m =
+    html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([\s\S]*?)["'][^>]*>/i) ||
+    html.match(/<meta[^>]+content=["']([\s\S]*?)["'][^>]+name=["']description["'][^>]*>/i);
   return m ? m[1].trim() : '';
 }
 
@@ -182,7 +216,7 @@ function stripToText(html) {
   return html
     .replace(/<script[\s\S]*?<\/script>/gi, '')
     .replace(/<style[\s\S]*?<\/style>/gi, '')
-    .replace(/<nav[\s\S]*?<\/nav>/gi, '')      // skip navigation
+    .replace(/<nav[\s\S]*?<\/nav>/gi, '') // skip navigation
     .replace(/<footer[\s\S]*?<\/footer>/gi, '') // skip footer
     .replace(/<header[\s\S]*?<\/header>/gi, '') // skip header
     .replace(/<[^>]+>/g, ' ')
@@ -195,11 +229,14 @@ function stripToText(html) {
 // ── Tokenisation & Frequency Analysis ───────────────────────────────────
 
 function tokenise(text) {
-  if (!text) { return []; }
-  return text.toLowerCase()
+  if (!text) {
+    return [];
+  }
+  return text
+    .toLowerCase()
     .replace(/[^a-z0-9\s-]/g, '')
     .split(/\s+/)
-    .filter(w => w.length > 2 && !STOP_WORDS.has(w));
+    .filter((w) => w.length > 2 && !STOP_WORDS.has(w));
 }
 
 /**
@@ -212,7 +249,7 @@ function buildFrequencies(text, n) {
   const words = text
     .replace(/[^a-z0-9\s-]/g, '')
     .split(/\s+/)
-    .filter(w => w.length > 1);
+    .filter((w) => w.length > 1);
 
   /** @type {Map<string, number>} */
   const freq = new Map();
@@ -233,26 +270,89 @@ function buildFrequencies(text, n) {
  */
 const TOPIC_RELATIONS = Object.freeze({
   // Tech
-  'seo': ['search engine optimization', 'organic traffic', 'keyword research', 'serp', 'crawlability', 'indexing'],
-  'api': ['rest', 'graphql', 'authentication', 'rate limiting', 'webhook', 'sdk'],
-  'cloud': ['serverless', 'cdn', 'latency', 'edge computing', 'containers', 'microservices'],
-  'machine learning': ['neural network', 'training data', 'inference', 'model', 'deep learning', 'nlp'],
-  'ai': ['artificial intelligence', 'machine learning', 'automation', 'prompt', 'llm', 'generative'],
-  'saas': ['subscription', 'churn', 'mrr', 'onboarding', 'retention', 'pricing'],
-  'ecommerce': ['conversion rate', 'checkout', 'cart abandonment', 'product page', 'inventory', 'upsell'],
-  'marketing': ['content marketing', 'email marketing', 'social media', 'brand awareness', 'lead generation', 'analytics'],
-  'security': ['encryption', 'authentication', 'vulnerability', 'firewall', 'compliance', 'zero trust'],
-  'performance': ['page speed', 'core web vitals', 'ttfb', 'lazy loading', 'caching', 'cdn'],
-  'design': ['user experience', 'ui', 'accessibility', 'responsive', 'typography', 'color theory'],
-  'analytics': ['tracking', 'dashboard', 'metrics', 'kpi', 'reporting', 'data visualization'],
-  'devops': ['ci cd', 'deployment', 'monitoring', 'infrastructure', 'kubernetes', 'docker'],
-  'database': ['sql', 'nosql', 'indexing', 'query optimization', 'migration', 'replication'],
-  'startup': ['mvp', 'product market fit', 'fundraising', 'growth', 'lean', 'traction'],
-  'content': ['blog', 'copywriting', 'editorial calendar', 'evergreen content', 'content strategy', 'topic cluster'],
+  seo: [
+    'search engine optimization',
+    'organic traffic',
+    'keyword research',
+    'serp',
+    'crawlability',
+    'indexing',
+  ],
+  api: ['rest', 'graphql', 'authentication', 'rate limiting', 'webhook', 'sdk'],
+  cloud: ['serverless', 'cdn', 'latency', 'edge computing', 'containers', 'microservices'],
+  'machine learning': [
+    'neural network',
+    'training data',
+    'inference',
+    'model',
+    'deep learning',
+    'nlp',
+  ],
+  ai: ['artificial intelligence', 'machine learning', 'automation', 'prompt', 'llm', 'generative'],
+  saas: ['subscription', 'churn', 'mrr', 'onboarding', 'retention', 'pricing'],
+  ecommerce: [
+    'conversion rate',
+    'checkout',
+    'cart abandonment',
+    'product page',
+    'inventory',
+    'upsell',
+  ],
+  marketing: [
+    'content marketing',
+    'email marketing',
+    'social media',
+    'brand awareness',
+    'lead generation',
+    'analytics',
+  ],
+  security: [
+    'encryption',
+    'authentication',
+    'vulnerability',
+    'firewall',
+    'compliance',
+    'zero trust',
+  ],
+  performance: ['page speed', 'core web vitals', 'ttfb', 'lazy loading', 'caching', 'cdn'],
+  design: ['user experience', 'ui', 'accessibility', 'responsive', 'typography', 'color theory'],
+  analytics: ['tracking', 'dashboard', 'metrics', 'kpi', 'reporting', 'data visualization'],
+  devops: ['ci cd', 'deployment', 'monitoring', 'infrastructure', 'kubernetes', 'docker'],
+  database: ['sql', 'nosql', 'indexing', 'query optimization', 'migration', 'replication'],
+  startup: ['mvp', 'product market fit', 'fundraising', 'growth', 'lean', 'traction'],
+  content: [
+    'blog',
+    'copywriting',
+    'editorial calendar',
+    'evergreen content',
+    'content strategy',
+    'topic cluster',
+  ],
   // Business
-  'pricing': ['freemium', 'tiered pricing', 'annual discount', 'enterprise', 'value proposition', 'roi'],
-  'productivity': ['automation', 'workflow', 'time management', 'collaboration', 'project management', 'tools'],
-  'leadership': ['management', 'team building', 'culture', 'decision making', 'delegation', 'mentoring'],
+  pricing: [
+    'freemium',
+    'tiered pricing',
+    'annual discount',
+    'enterprise',
+    'value proposition',
+    'roi',
+  ],
+  productivity: [
+    'automation',
+    'workflow',
+    'time management',
+    'collaboration',
+    'project management',
+    'tools',
+  ],
+  leadership: [
+    'management',
+    'team building',
+    'culture',
+    'decision making',
+    'delegation',
+    'mentoring',
+  ],
 });
 
 /**
@@ -260,7 +360,7 @@ const TOPIC_RELATIONS = Object.freeze({
  * but doesn't mention.
  */
 function generateMissingTopics(coveredTopics, bodyText) {
-  const coveredTerms = new Set(coveredTopics.map(t => t.term));
+  const coveredTerms = new Set(coveredTopics.map((t) => t.term));
   const bodyLower = bodyText.toLowerCase();
 
   /** @type {Topic[]} */
@@ -270,11 +370,18 @@ function generateMissingTopics(coveredTopics, bodyText) {
     const termWords = covered.term.split(' ');
     for (const word of termWords) {
       const related = TOPIC_RELATIONS[word];
-      if (!related) { continue; }
+      if (!related) {
+        continue;
+      }
       for (const rel of related) {
         // Only suggest if not already mentioned on the page
         if (!bodyLower.includes(rel) && !coveredTerms.has(rel)) {
-          missing.push({ term: rel, score: covered.score * 0.6, inTitle: false, inHeadings: false });
+          missing.push({
+            term: rel,
+            score: covered.score * 0.6,
+            inTitle: false,
+            inHeadings: false,
+          });
           coveredTerms.add(rel); // prevent duplicates
         }
       }
@@ -300,28 +407,53 @@ function estimateCompetitiveness(topics, wordCount, h2Count) {
   let signal = 0;
 
   // Long-form content suggests competitive topic
-  if (wordCount > 2000) { signal += 2; }
-  else if (wordCount > 800) { signal += 1; }
+  if (wordCount > 2000) {
+    signal += 2;
+  } else if (wordCount > 800) {
+    signal += 1;
+  }
 
   // Many subheadings = structured content = competitive topic
-  if (h2Count > 5) { signal += 2; }
-  else if (h2Count > 2) { signal += 1; }
+  if (h2Count > 5) {
+    signal += 2;
+  } else if (h2Count > 2) {
+    signal += 1;
+  }
 
   // Multi-word topics tend to be more niche (less competitive)
-  const avgTermWords = topics.length > 0
-    ? topics.reduce((sum, t) => sum + t.term.split(' ').length, 0) / topics.length
-    : 1;
-  if (avgTermWords > 2.5) { signal -= 1; } // long-tail = niche
+  const avgTermWords =
+    topics.length > 0
+      ? topics.reduce((sum, t) => sum + t.term.split(' ').length, 0) / topics.length
+      : 1;
+  if (avgTermWords > 2.5) {
+    signal -= 1;
+  } // long-tail = niche
 
   // Many distinct topics = broad coverage = competitive space
-  if (topics.length > 8) { signal += 1; }
+  if (topics.length > 8) {
+    signal += 1;
+  }
 
   // Check if any topics match high-competition seed terms
-  const highCompTerms = new Set(['seo', 'marketing', 'ai', 'ecommerce', 'saas', 'cloud', 'analytics']);
-  if (topics.some(t => t.term.split(' ').some(w => highCompTerms.has(w)))) { signal += 1; }
+  const highCompTerms = new Set([
+    'seo',
+    'marketing',
+    'ai',
+    'ecommerce',
+    'saas',
+    'cloud',
+    'analytics',
+  ]);
+  if (topics.some((t) => t.term.split(' ').some((w) => highCompTerms.has(w)))) {
+    signal += 1;
+  }
 
-  if (signal >= 4) { return 'high'; }
-  if (signal >= 2) { return 'medium'; }
+  if (signal >= 4) {
+    return 'high';
+  }
+  if (signal >= 2) {
+    return 'medium';
+  }
   return 'low';
 }
 

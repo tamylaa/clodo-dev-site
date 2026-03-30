@@ -18,48 +18,65 @@ import { SERVICE_NAMES } from '../config/service-names.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'user-settings' });
 
-
 // ── Settings request validation ──────────────────────────────────────────
-const SaveSettingsBody = z.object({
-  bingApiKey: z.string().optional(),
-  cloudflareToken: z.string().optional(),
-  cloudflareZoneId: z.string().optional(),
-  aiApiKey: z.string().optional(),
-  pageSpeedApiKey: z.string().optional(),
-  emailNotifications: z.boolean().optional(),
-  autoRefresh: z.boolean().optional(),
-  theme: z.enum(['light', 'dark']).optional(),
-  preferredPeriod: z.enum(['7d', '28d', '90d']).optional(),
-  timezone: z.string().max(50).optional(),
-  reportHour: z.number().int().min(0).max(23).optional(),
-  emailPrefs: z.object({
-    lifecycle: z.boolean().optional(),
-    productUpdates: z.boolean().optional(),
-    seoTips: z.boolean().optional(),
-    creditAlerts: z.boolean().optional(),
-  }).optional(),
-  branding: z.object({
-    productName: z.string().max(50).optional(),
-    logoUrl: z.string().url().max(500).optional(),
-    primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
-    accentBgColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
-    supportEmail: z.string().email().max(100).optional(),
-  }).optional(),
-}).passthrough();
+const SaveSettingsBody = z
+  .object({
+    bingApiKey: z.string().optional(),
+    cloudflareToken: z.string().optional(),
+    cloudflareZoneId: z.string().optional(),
+    aiApiKey: z.string().optional(),
+    pageSpeedApiKey: z.string().optional(),
+    emailNotifications: z.boolean().optional(),
+    autoRefresh: z.boolean().optional(),
+    theme: z.enum(['light', 'dark']).optional(),
+    preferredPeriod: z.enum(['7d', '28d', '90d']).optional(),
+    timezone: z.string().max(50).optional(),
+    reportHour: z.number().int().min(0).max(23).optional(),
+    emailPrefs: z
+      .object({
+        lifecycle: z.boolean().optional(),
+        productUpdates: z.boolean().optional(),
+        seoTips: z.boolean().optional(),
+        creditAlerts: z.boolean().optional(),
+      })
+      .optional(),
+    branding: z
+      .object({
+        productName: z.string().max(50).optional(),
+        logoUrl: z.string().url().max(500).optional(),
+        primaryColor: z
+          .string()
+          .regex(/^#[0-9a-fA-F]{6}$/)
+          .optional(),
+        accentBgColor: z
+          .string()
+          .regex(/^#[0-9a-fA-F]{6}$/)
+          .optional(),
+        supportEmail: z.string().email().max(100).optional(),
+      })
+      .optional(),
+  })
+  .passthrough();
 
 // ─── GET /my/settings ────────────────────────────────────────────────────────
 
 export async function handleUserSettings(request, env, tenant) {
   try {
     const sessionUser = await getSessionUser(request, env);
-    if (!sessionUser) { return serveAuthGatePage(request); }
+    if (!sessionUser) {
+      return serveAuthGatePage(request);
+    }
 
     const userTenant = tenant.withSiteId(userSiteId(sessionUser.email));
     const { OAuthIntegration } = await import('../oauth/oauth-integration.mjs');
     const oauth = new OAuthIntegration(env, userTenant);
 
     let accessToken;
-    try { accessToken = await oauth.getAccessToken('gsc'); } catch { accessToken = null; }
+    try {
+      accessToken = await oauth.getAccessToken('gsc');
+    } catch {
+      accessToken = null;
+    }
 
     // Allow access when user has a session — GSC token is optional.
     // Users who connected via Cloudflare/GA4 API keys can still manage settings.
@@ -67,22 +84,27 @@ export async function handleUserSettings(request, env, tenant) {
 
     const url = new URL(request.url);
     const siteUrl = url.searchParams.get('site') || '';
-    const siteDomain = siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '') || 'your site';
+    const siteDomain =
+      siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '') || 'your site';
     const workerUrl = url.origin;
 
     let userSettings = {};
     try {
       const raw = await env.KV_ANALYTICS.get(`user-settings:${tenant.siteId}:${userEmail}`, 'json');
-      if (raw) { userSettings = raw; }
-    } catch { } /* silent: KV read failure — proceed with default settings */
+      if (raw) {
+        userSettings = raw;
+      }
+    } catch {} /* silent: KV read failure — proceed with default settings */
 
     const brand = resolveBrand(env, tenant);
 
-    logJourneyEvent(env, userEmail, JOURNEY_EVENTS.SETTINGS_VIEWED, { page: '/my/settings' }).catch(() => { }); /* silent: telemetry */
+    logJourneyEvent(env, userEmail, JOURNEY_EVENTS.SETTINGS_VIEWED, { page: '/my/settings' }).catch(
+      () => {}
+    ); /* silent: telemetry */
 
     const html = buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, userSettings, brand);
     return new Response(html, {
-      headers: { 'Content-Type': 'text/html', 'Cache-Control': 'private, no-cache' }
+      headers: { 'Content-Type': 'text/html', 'Cache-Control': 'private, no-cache' },
     });
   } catch (error) {
     logger.error('[UserSettings] Error:', error);
@@ -97,17 +119,32 @@ export async function handleSaveUserSettings(request, env, tenant, ctx) {
     const sessionUser = await getSessionUser(request, env);
     if (!sessionUser) {
       return new Response(JSON.stringify({ error: 'Not authenticated' }), {
-        status: 401, headers: { 'Content-Type': 'application/json' }
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
       });
     }
     const userEmail = sessionUser.email;
     let rawBody;
-    try { rawBody = await request.json(); } catch { return new Response(JSON.stringify({ error: 'Invalid JSON body' }), { status: 400, headers: { 'Content-Type': 'application/json' } }); }
+    try {
+      rawBody = await request.json();
+    } catch {
+      return new Response(JSON.stringify({ error: 'Invalid JSON body' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
     const bodyResult = SaveSettingsBody.safeParse(rawBody);
     if (!bodyResult.success) {
-      return new Response(JSON.stringify({ error: 'Invalid settings', details: bodyResult.error.flatten().fieldErrors }), {
-        status: 400, headers: { 'Content-Type': 'application/json' }
-      });
+      return new Response(
+        JSON.stringify({
+          error: 'Invalid settings',
+          details: bodyResult.error.flatten().fieldErrors,
+        }),
+        {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
+        }
+      );
     }
     const body = bodyResult.data;
 
@@ -115,14 +152,16 @@ export async function handleSaveUserSettings(request, env, tenant, ctx) {
     let previousSettings = {};
     try {
       const raw = await env.KV_ANALYTICS.get(`user-settings:${tenant.siteId}:${userEmail}`, 'json');
-      if (raw) { previousSettings = raw; }
-    } catch { } /* silent: KV read failure — proceed with empty previous settings */
+      if (raw) {
+        previousSettings = raw;
+      }
+    } catch {} /* silent: KV read failure — proceed with empty previous settings */
 
     await env.KV_ANALYTICS.put(
       `user-settings:${tenant.siteId}:${userEmail}`,
       JSON.stringify({
         ...body,
-        updatedAt: new Date().toISOString()
+        updatedAt: new Date().toISOString(),
       }),
       { expirationTtl: TTL.OAUTH_TOKEN }
     );
@@ -135,7 +174,8 @@ export async function handleSaveUserSettings(request, env, tenant, ctx) {
           productUpdates: body.emailPrefs.productUpdates !== false,
           seoTips: body.emailPrefs.seoTips !== false,
           creditAlerts: body.emailPrefs.creditAlerts !== false,
-          allEmails: body.emailPrefs.lifecycle !== false || body.emailPrefs.productUpdates !== false,
+          allEmails:
+            body.emailPrefs.lifecycle !== false || body.emailPrefs.productUpdates !== false,
           updatedAt: new Date().toISOString(),
         }),
         { expirationTtl: TTL.OAUTH_TOKEN }
@@ -147,14 +187,16 @@ export async function handleSaveUserSettings(request, env, tenant, ctx) {
         timezone: body.timezone || 'UTC',
         dailyCron: `0 ${body.reportHour ?? 9} * * *`,
         updatedBy: userEmail,
-        updatedAt: new Date().toISOString()
+        updatedAt: new Date().toISOString(),
       };
       await env.KV_ANALYTICS.put(
         `schedule-override:${tenant.siteId}`,
         JSON.stringify(scheduleOverride),
         { expirationTtl: TTL.OAUTH_TOKEN }
       );
-      logger.info(`[UserSettings] Schedule override saved: ${scheduleOverride.timezone} @ hour ${body.reportHour ?? 9}`);
+      logger.info(
+        `[UserSettings] Schedule override saved: ${scheduleOverride.timezone} @ hour ${body.reportHour ?? 9}`
+      );
     }
 
     // ── Instant-connect: trigger background extraction for newly configured platforms ──
@@ -165,12 +207,13 @@ export async function handleSaveUserSettings(request, env, tenant, ctx) {
     }
 
     return new Response(JSON.stringify({ success: true }), {
-      headers: { 'Content-Type': 'application/json' }
+      headers: { 'Content-Type': 'application/json' },
     });
   } catch (error) {
     logger.error('[UserSettings] Save error:', error);
     return new Response(JSON.stringify({ error: error.message }), {
-      status: 500, headers: { 'Content-Type': 'application/json' }
+      status: 500,
+      headers: { 'Content-Type': 'application/json' },
     });
   }
 }
@@ -211,7 +254,9 @@ async function _triggerInstantExtraction(env, tenant, userEmail, newSettings, pr
       return; // No new credentials — nothing to do
     }
 
-    logger.info(`[InstantConnect] Newly configured platforms: ${[...changedPlatforms].join(', ')} for ${userEmail}`);
+    logger.info(
+      `[InstantConnect] Newly configured platforms: ${[...changedPlatforms].join(', ')} for ${userEmail}`
+    );
 
     // Dynamically import the platform registry to avoid loading it on every save
     const { createPlatformRegistry } = await import('../platforms/registry.mjs');
@@ -236,11 +281,15 @@ async function _triggerInstantExtraction(env, tenant, userEmail, newSettings, pr
         };
         // Also store the actual data in the standard cache key so consolidator picks it up
         const dataKey = `cache:${tenant}:${platform}`;
-        await env.KV_ANALYTICS.put(dataKey, JSON.stringify({
-          data: result.data,
-          extractedAt: new Date().toISOString(),
-          source: 'instant-connect',
-        }), { expirationTtl: TTL.USER_SETTINGS }); // 24h TTL
+        await env.KV_ANALYTICS.put(
+          dataKey,
+          JSON.stringify({
+            data: result.data,
+            extractedAt: new Date().toISOString(),
+            source: 'instant-connect',
+          }),
+          { expirationTtl: TTL.USER_SETTINGS }
+        ); // 24h TTL
       } else {
         extractionResult.platforms[platform] = {
           success: false,
@@ -265,24 +314,55 @@ async function _triggerInstantExtraction(env, tenant, userEmail, newSettings, pr
 function _buildTimezoneOptions(selected) {
   const zones = [
     'UTC',
-    'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles',
-    'America/Toronto', 'America/Vancouver', 'America/Sao_Paulo', 'America/Mexico_City',
-    'Europe/London', 'Europe/Paris', 'Europe/Berlin', 'Europe/Moscow', 'Europe/Istanbul',
-    'Asia/Kolkata', 'Asia/Dubai', 'Asia/Singapore', 'Asia/Tokyo', 'Asia/Shanghai',
-    'Asia/Seoul', 'Asia/Jakarta', 'Asia/Bangkok', 'Asia/Karachi', 'Asia/Dhaka',
-    'Australia/Sydney', 'Australia/Melbourne', 'Pacific/Auckland',
-    'Africa/Lagos', 'Africa/Cairo', 'Africa/Johannesburg',
+    'America/New_York',
+    'America/Chicago',
+    'America/Denver',
+    'America/Los_Angeles',
+    'America/Toronto',
+    'America/Vancouver',
+    'America/Sao_Paulo',
+    'America/Mexico_City',
+    'Europe/London',
+    'Europe/Paris',
+    'Europe/Berlin',
+    'Europe/Moscow',
+    'Europe/Istanbul',
+    'Asia/Kolkata',
+    'Asia/Dubai',
+    'Asia/Singapore',
+    'Asia/Tokyo',
+    'Asia/Shanghai',
+    'Asia/Seoul',
+    'Asia/Jakarta',
+    'Asia/Bangkok',
+    'Asia/Karachi',
+    'Asia/Dhaka',
+    'Australia/Sydney',
+    'Australia/Melbourne',
+    'Pacific/Auckland',
+    'Africa/Lagos',
+    'Africa/Cairo',
+    'Africa/Johannesburg',
   ];
-  return zones.map(tz => {
-    const sel = tz === selected ? ' selected' : '';
-    const label = tz.replace(/_/g, ' ').replace('/', ' / ');
-    return `<option value="${tz}"${sel}>${label}</option>`;
-  }).join('');
+  return zones
+    .map((tz) => {
+      const sel = tz === selected ? ' selected' : '';
+      const label = tz.replace(/_/g, ' ').replace('/', ' / ');
+      return `<option value="${tz}"${sel}>${label}</option>`;
+    })
+    .join('');
 }
 
 // ─── Settings Page Template ──────────────────────────────────────────────────
 
-function buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, settings, brand = PLATFORM_DEFAULTS) {
+function buildSettingsPage(
+  workerUrl,
+  siteUrl,
+  siteDomain,
+  userEmail,
+  settings,
+  brand = PLATFORM_DEFAULTS
+) {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -624,10 +704,17 @@ function buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, settings, 
         <label>Report Hour (0–23)</label>
         <select id="sched-hour">
           ${Array.from({ length: 24 }, (_, h) => {
-    const selected = h === (settings.reportHour ?? 9) ? 'selected' : '';
-    const label = h === 0 ? '12 AM (midnight)' : h < 12 ? h + ' AM' : h === 12 ? '12 PM (noon)' : (h - 12) + ' PM';
-    return '<option value="' + h + '" ' + selected + '>' + label + '</option>';
-  }).join('')}
+            const selected = h === (settings.reportHour ?? 9) ? 'selected' : '';
+            const label =
+              h === 0
+                ? '12 AM (midnight)'
+                : h < 12
+                  ? h + ' AM'
+                  : h === 12
+                    ? '12 PM (noon)'
+                    : h - 12 + ' PM';
+            return '<option value="' + h + '" ' + selected + '>' + label + '</option>';
+          }).join('')}
         </select>
         <div class="hint">Default: 9 AM. Your daily SEO report will be generated and emailed at this hour.</div>
       </div>
@@ -644,28 +731,28 @@ function buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, settings, 
       </div>
       <div style="display:flex; flex-direction:column; gap:0.75rem;">
         <label style="display:flex; align-items:center; gap:0.75rem; padding:0.75rem; background:var(--bg); border:1px solid var(--border); border-radius:8px; cursor:pointer; transition:border-color 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
-          <input type="checkbox" id="pref-lifecycle" ${(settings.emailPrefs?.lifecycle !== false) ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--accent);cursor:pointer;" />
+          <input type="checkbox" id="pref-lifecycle" ${settings.emailPrefs?.lifecycle !== false ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--accent);cursor:pointer;" />
           <div>
             <div style="font-weight:600;font-size:0.9rem;color:var(--text);">🚀 Onboarding & Lifecycle</div>
             <div style="font-size:0.8rem;color:var(--text-muted);">Welcome email, quick-start tips, weekly recaps, trial reminders</div>
           </div>
         </label>
         <label style="display:flex; align-items:center; gap:0.75rem; padding:0.75rem; background:var(--bg); border:1px solid var(--border); border-radius:8px; cursor:pointer; transition:border-color 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
-          <input type="checkbox" id="pref-product" ${(settings.emailPrefs?.productUpdates !== false) ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--accent);cursor:pointer;" />
+          <input type="checkbox" id="pref-product" ${settings.emailPrefs?.productUpdates !== false ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--accent);cursor:pointer;" />
           <div>
             <div style="font-weight:600;font-size:0.9rem;color:var(--text);">📦 Product Updates</div>
             <div style="font-size:0.8rem;color:var(--text-muted);">New features, improvements, and changelog highlights</div>
           </div>
         </label>
         <label style="display:flex; align-items:center; gap:0.75rem; padding:0.75rem; background:var(--bg); border:1px solid var(--border); border-radius:8px; cursor:pointer; transition:border-color 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
-          <input type="checkbox" id="pref-seo" ${(settings.emailPrefs?.seoTips !== false) ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--accent);cursor:pointer;" />
+          <input type="checkbox" id="pref-seo" ${settings.emailPrefs?.seoTips !== false ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--accent);cursor:pointer;" />
           <div>
             <div style="font-weight:600;font-size:0.9rem;color:var(--text);">💡 SEO Tips & Insights</div>
             <div style="font-size:0.8rem;color:var(--text-muted);">Actionable SEO advice tailored to your site data</div>
           </div>
         </label>
         <label style="display:flex; align-items:center; gap:0.75rem; padding:0.75rem; background:var(--bg); border:1px solid var(--border); border-radius:8px; cursor:pointer; transition:border-color 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
-          <input type="checkbox" id="pref-credits" ${(settings.emailPrefs?.creditAlerts !== false) ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--accent);cursor:pointer;" />
+          <input type="checkbox" id="pref-credits" ${settings.emailPrefs?.creditAlerts !== false ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--accent);cursor:pointer;" />
           <div>
             <div style="font-weight:600;font-size:0.9rem;color:var(--text);">Credit & Billing Alerts</div>
             <div style="font-size:0.8rem;color:var(--text-muted);">Low credit warnings, trial expiry notices, payment confirmations</div>
@@ -678,7 +765,7 @@ function buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, settings, 
     <div class="section" id="branding-section">
       <div class="section-header">
         <span class="section-title">🎨 White-Label Branding</span>
-        <span class="badge ${(settings.branding?.productName || settings.branding?.logoUrl || settings.branding?.primaryColor) ? 'on' : 'off'}">${(settings.branding?.productName || settings.branding?.logoUrl || settings.branding?.primaryColor) ? 'Custom' : 'Default'}</span>
+        <span class="badge ${settings.branding?.productName || settings.branding?.logoUrl || settings.branding?.primaryColor ? 'on' : 'off'}">${settings.branding?.productName || settings.branding?.logoUrl || settings.branding?.primaryColor ? 'Custom' : 'Default'}</span>
       </div>
       <div class="source-desc">
         Customize the look and feel of your cockpit instance. Changes apply to all pages and emails.

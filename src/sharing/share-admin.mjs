@@ -62,21 +62,31 @@ export async function handleAdminListShares(request, env, tenant = null) {
       const ownerEmail = key.name.replace('shares-by-user:', '');
 
       // If owner filter specified, skip non-matching owners
-      if (ownerFilter && ownerEmail !== ownerFilter) {continue;}
+      if (ownerFilter && ownerEmail !== ownerFilter) {
+        continue;
+      }
 
-      const tokens = await kv.get(key.name, 'json') || [];
+      const tokens = (await kv.get(key.name, 'json')) || [];
 
       for (const token of tokens) {
         const record = await kv.get(SHARE_KV_KEYS.token(token), 'json');
-        if (!record) {continue;}
+        if (!record) {
+          continue;
+        }
 
         // Mark expired records inline (belt-and-suspenders)
-        if (record.expiresAt && record.expiresAt < Date.now() && record.status === SHARE_STATUS.ACTIVE) {
+        if (
+          record.expiresAt &&
+          record.expiresAt < Date.now() &&
+          record.status === SHARE_STATUS.ACTIVE
+        ) {
           record.status = SHARE_STATUS.EXPIRED;
         }
 
         // Apply status filter
-        if (statusFilter && record.status !== statusFilter) {continue;}
+        if (statusFilter && record.status !== statusFilter) {
+          continue;
+        }
 
         allShares.push({
           token: record.token,
@@ -105,38 +115,44 @@ export async function handleAdminListShares(request, env, tenant = null) {
     // Summary stats
     const summary = {
       total: allShares.length,
-      active: allShares.filter(s => s.status === SHARE_STATUS.ACTIVE).length,
-      paused: allShares.filter(s => s.status === SHARE_STATUS.PAUSED).length,
-      expired: allShares.filter(s => s.status === SHARE_STATUS.EXPIRED).length,
-      revoked: allShares.filter(s => s.status === SHARE_STATUS.REVOKED).length,
-      uniqueOwners: new Set(allShares.map(s => s.owner)).size,
+      active: allShares.filter((s) => s.status === SHARE_STATUS.ACTIVE).length,
+      paused: allShares.filter((s) => s.status === SHARE_STATUS.PAUSED).length,
+      expired: allShares.filter((s) => s.status === SHARE_STATUS.EXPIRED).length,
+      revoked: allShares.filter((s) => s.status === SHARE_STATUS.REVOKED).length,
+      uniqueOwners: new Set(allShares.map((s) => s.owner)).size,
       totalAccesses: allShares.reduce((sum, s) => sum + (s.accessCount || 0), 0),
     };
 
-    return new Response(JSON.stringify({
-      ok: true,
-      data: {
-        shares: page,
-        summary,
-        pagination: {
-          returned: page.length,
-          total: allShares.length,
-          cursor: listResult.list_complete ? null : listResult.cursor,
-          hasMore: !listResult.list_complete,
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        data: {
+          shares: page,
+          summary,
+          pagination: {
+            returned: page.length,
+            total: allShares.length,
+            cursor: listResult.list_complete ? null : listResult.cursor,
+            hasMore: !listResult.list_complete,
+          },
         },
-      },
-    }), {
-      headers: { 'Content-Type': 'application/json' },
-    });
+      }),
+      {
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
   } catch (err) {
     console.error('[AdminShares] Error:', err);
-    return new Response(JSON.stringify({
-      ok: false,
-      error: 'Failed to list shares',
-      detail: err.message,
-    }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return new Response(
+      JSON.stringify({
+        ok: false,
+        error: 'Failed to list shares',
+        detail: err.message,
+      }),
+      {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
   }
 }

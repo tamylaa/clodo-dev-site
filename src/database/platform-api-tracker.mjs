@@ -17,9 +17,8 @@ import { SERVICE_NAMES } from '../config/service-names.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'platform-api-tracker' });
 
-
 // Daily budget caps per user (in USD) — prevents abuse on reconnect spam
-const DAILY_BUDGET_PER_USER = 0.50;  // $0.50/user/day for platform calls
+const DAILY_BUDGET_PER_USER = 0.5; // $0.50/user/day for platform calls
 
 /**
  * Log a platform API call to D1.
@@ -38,16 +37,19 @@ export async function logPlatformApiUsage(db, userId, apiType, provider, details
   const now = Date.now();
 
   try {
-    await db.prepare(QUERIES.insertPlatformApiUsage).bind(
-      id,
-      userId,
-      apiType,
-      provider,
-      details.tokensUsed || 0,
-      details.costEstimateUsd || 0,
-      details.context || 'unknown',
-      now
-    ).run();
+    await db
+      .prepare(QUERIES.insertPlatformApiUsage)
+      .bind(
+        id,
+        userId,
+        apiType,
+        provider,
+        details.tokensUsed || 0,
+        details.costEstimateUsd || 0,
+        details.context || 'unknown',
+        now
+      )
+      .run();
   } catch (err) {
     logger.warn('[PlatformAPI] Failed to log usage (non-fatal):', err.message);
   }
@@ -64,11 +66,16 @@ export async function logPlatformApiUsage(db, userId, apiType, provider, details
 export async function isWithinPlatformBudget(db, userId) {
   try {
     const oneDayAgo = Date.now() - 86400000;
-    const result = await db.prepare(`
+    const result = await db
+      .prepare(
+        `
       SELECT COALESCE(SUM(cost_estimate_usd), 0) as daily_cost
       FROM platform_api_usage
       WHERE user_id = ? AND created_at > ?
-    `).bind(userId, oneDayAgo).first();
+    `
+      )
+      .bind(userId, oneDayAgo)
+      .first();
 
     return (result?.daily_cost || 0) < DAILY_BUDGET_PER_USER;
   } catch (err) {
@@ -86,7 +93,7 @@ export async function isWithinPlatformBudget(db, userId) {
  */
 export async function getPlatformApiSummary(db, sinceDaysAgo = 30) {
   try {
-    const since = Date.now() - (sinceDaysAgo * 86400000);
+    const since = Date.now() - sinceDaysAgo * 86400000;
     const { results } = await db.prepare(QUERIES.getPlatformApiUsageSummary).bind(since).all();
     return results || [];
   } catch (err) {

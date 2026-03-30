@@ -1,9 +1,9 @@
 /**
  * Data Catalog Manager
- * 
+ *
  * Tracks what data exists across all sources — date ranges, gaps, completeness.
  * Uses KV for fast lookups and R2 for the master manifest.
- * 
+ *
  * KV Keys:
  *   catalog:{source}        → { earliest, latest, totalDays, gaps[], lastUpdated }
  *   extraction:last:{source} → ISO timestamp of last successful extraction
@@ -18,9 +18,9 @@ import { TTL, TTL_MS } from '../config/ttl.mjs';
 const SOURCES = ['gsc', 'bing', 'cloudflare'];
 
 const SOURCE_LIMITS = {
-  gsc: { maxHistoryDays: 480, dataLagDays: 2 },       // ~16 months, 2-day lag
-  bing: { maxHistoryDays: 180, dataLagDays: 1 },      // ~6 months
-  cloudflare: { maxHistoryDays: 30, dataLagDays: 0 }   // 30 days max
+  gsc: { maxHistoryDays: 480, dataLagDays: 2 }, // ~16 months, 2-day lag
+  bing: { maxHistoryDays: 180, dataLagDays: 1 }, // ~6 months
+  cloudflare: { maxHistoryDays: 30, dataLagDays: 0 }, // 30 days max
 };
 
 const CATALOG_TTL = TTL.COUPON_USAGE; // 1 year
@@ -70,15 +70,17 @@ export async function getAllCatalogs(env, tenant = null) {
  * @param {string[]} newDates - Array of YYYY-MM-DD dates that were stored
  */
 export async function updateCatalog(env, source, newDates, tenant = null) {
-  if (!newDates || newDates.length === 0) {return;}
+  if (!newDates || newDates.length === 0) {
+    return;
+  }
 
-  const existing = await getCatalog(env, source, tenant) || {
+  const existing = (await getCatalog(env, source, tenant)) || {
     earliest: null,
     latest: null,
     totalDays: 0,
     dates: [],
     gaps: [],
-    lastUpdated: null
+    lastUpdated: null,
   };
 
   // Merge new dates with existing
@@ -97,11 +99,11 @@ export async function updateCatalog(env, source, newDates, tenant = null) {
     totalDays: sortedDates.length,
     dates: sortedDates,
     gaps,
-    lastUpdated: new Date().toISOString()
+    lastUpdated: new Date().toISOString(),
   };
 
   await _kvPut(env, tenant, `catalog:${source}`, JSON.stringify(catalog), {
-    expirationTtl: CATALOG_TTL
+    expirationTtl: CATALOG_TTL,
   });
 
   return catalog;
@@ -110,9 +112,14 @@ export async function updateCatalog(env, source, newDates, tenant = null) {
 /**
  * Record a successful extraction timestamp for a source
  */
-export async function recordExtraction(env, source, timestamp = new Date().toISOString(), tenant = null) {
+export async function recordExtraction(
+  env,
+  source,
+  timestamp = new Date().toISOString(),
+  tenant = null
+) {
   await _kvPut(env, tenant, `extraction:last:${source}`, timestamp, {
-    expirationTtl: CATALOG_TTL
+    expirationTtl: CATALOG_TTL,
   });
 }
 
@@ -153,10 +160,10 @@ export async function updateBackfillStatus(env, updates, tenant = null) {
   const newStatus = {
     ...current,
     ...updates,
-    lastUpdated: new Date().toISOString()
+    lastUpdated: new Date().toISOString(),
   };
   await _kvPut(env, tenant, 'backfill:status', JSON.stringify(newStatus), {
-    expirationTtl: CATALOG_TTL
+    expirationTtl: CATALOG_TTL,
   });
   return newStatus;
 }
@@ -165,12 +172,14 @@ export async function updateBackfillStatus(env, updates, tenant = null) {
  * Get source-specific backfill progress
  */
 export async function getSourceBackfillProgress(env, source, tenant = null) {
-  return await _kvGet(env, tenant, `backfill:${source}`, 'json') || {
-    completedChunks: [],
-    nextStartDate: null,
-    totalChunks: 0,
-    errors: []
-  };
+  return (
+    (await _kvGet(env, tenant, `backfill:${source}`, 'json')) || {
+      completedChunks: [],
+      nextStartDate: null,
+      totalChunks: 0,
+      errors: [],
+    }
+  );
 }
 
 /**
@@ -180,7 +189,7 @@ export async function updateSourceBackfillProgress(env, source, updates, tenant 
   const current = await getSourceBackfillProgress(env, source, tenant);
   const newProgress = { ...current, ...updates, lastUpdated: new Date().toISOString() };
   await _kvPut(env, tenant, `backfill:${source}`, JSON.stringify(newProgress), {
-    expirationTtl: CATALOG_TTL
+    expirationTtl: CATALOG_TTL,
   });
   return newProgress;
 }
@@ -204,7 +213,9 @@ export async function listStoredDates(r2, source, type = 'daily') {
     for (const obj of list.objects) {
       // Extract date from key like "gsc/daily/2025-01-15.json"
       const match = obj.key.match(/(\d{4}-\d{2}-\d{2})\.json$/);
-      if (match) {dates.push(match[1]);}
+      if (match) {
+        dates.push(match[1]);
+      }
     }
     cursor = list.truncated ? list.cursor : null;
   } while (cursor);
@@ -224,7 +235,9 @@ export async function listRollups(r2, source, granularity = 'weekly') {
     const list = await r2.list({ prefix, cursor, limit: 1000 });
     for (const obj of list.objects) {
       const match = obj.key.match(/([^/]+)\.json$/);
-      if (match) {periods.push(match[1]);}
+      if (match) {
+        periods.push(match[1]);
+      }
     }
     cursor = list.truncated ? list.cursor : null;
   } while (cursor);
@@ -249,16 +262,17 @@ export async function checkCompleteness(env, r2, source, startDate, endDate) {
   cutoff.setDate(cutoff.getDate() - lagDays);
   const cutoffStr = cutoff.toISOString().split('T')[0];
 
-  const applicableDates = expectedDates.filter(d => d <= cutoffStr);
-  const missingDates = applicableDates.filter(d => !storedDates.has(d));
+  const applicableDates = expectedDates.filter((d) => d <= cutoffStr);
+  const missingDates = applicableDates.filter((d) => !storedDates.has(d));
 
   return {
-    completeness: applicableDates.length > 0
-      ? ((applicableDates.length - missingDates.length) / applicableDates.length) * 100
-      : 100,
+    completeness:
+      applicableDates.length > 0
+        ? ((applicableDates.length - missingDates.length) / applicableDates.length) * 100
+        : 100,
     missingDates,
     totalExpected: applicableDates.length,
-    totalStored: applicableDates.length - missingDates.length
+    totalStored: applicableDates.length - missingDates.length,
   };
 }
 
@@ -270,7 +284,9 @@ export async function determineExtractionRange(env, source, tenant = null) {
   const catalog = await getCatalog(env, source, tenant);
   const limits = SOURCE_LIMITS[source];
 
-  if (!limits) {return { mode: 'none', reason: `Unknown source: ${source}` };}
+  if (!limits) {
+    return { mode: 'none', reason: `Unknown source: ${source}` };
+  }
 
   const today = new Date();
   const lagDate = new Date(today);
@@ -288,7 +304,7 @@ export async function determineExtractionRange(env, source, tenant = null) {
       mode: 'backfill',
       startDate: maxStartDate,
       endDate,
-      reason: 'No existing data — full historical backfill'
+      reason: 'No existing data — full historical backfill',
     };
   }
 
@@ -308,7 +324,7 @@ export async function determineExtractionRange(env, source, tenant = null) {
       startDate: gaps[0].start,
       endDate: gaps[gaps.length - 1].end,
       gaps,
-      reason: `${gaps.length} gap(s) in historical data`
+      reason: `${gaps.length} gap(s) in historical data`,
     };
   }
 
@@ -318,7 +334,7 @@ export async function determineExtractionRange(env, source, tenant = null) {
     startDate: nextDay,
     endDate,
     dayCount: daysBetween(nextDay, endDate),
-    reason: `Incremental: ${nextDay} → ${endDate}`
+    reason: `Incremental: ${nextDay} → ${endDate}`,
   };
 }
 
@@ -337,7 +353,9 @@ export async function rebuildCatalog(env, r2, source, tenant = null) {
   }
 
   const catalog = await updateCatalog(env, source, dates, tenant);
-  console.log(`[Catalog] ✓ ${source}: ${dates.length} days (${catalog.earliest} → ${catalog.latest}), ${catalog.gaps.length} gaps`);
+  console.log(
+    `[Catalog] ✓ ${source}: ${dates.length} days (${catalog.earliest} → ${catalog.latest}), ${catalog.gaps.length} gaps`
+  );
   return catalog;
 }
 
@@ -361,19 +379,22 @@ export async function getDataStatus(env, tenant = null) {
   const [catalogs, lastExtractions, backfillStatus] = await Promise.all([
     getAllCatalogs(env, tenant),
     getAllLastExtractions(env, tenant),
-    getBackfillStatus(env, tenant)
+    getBackfillStatus(env, tenant),
   ]);
 
   return {
     sources: Object.fromEntries(
-      SOURCES.map(s => [s, {
-        catalog: catalogs[s],
-        lastExtraction: lastExtractions[s],
-        maxHistoryDays: SOURCE_LIMITS[s].maxHistoryDays
-      }])
+      SOURCES.map((s) => [
+        s,
+        {
+          catalog: catalogs[s],
+          lastExtraction: lastExtractions[s],
+          maxHistoryDays: SOURCE_LIMITS[s].maxHistoryDays,
+        },
+      ])
     ),
     backfill: backfillStatus,
-    generatedAt: new Date().toISOString()
+    generatedAt: new Date().toISOString(),
   };
 }
 
@@ -385,7 +406,9 @@ export async function getDataStatus(env, tenant = null) {
  * @returns {Array<{start: string, end: string, days: number}>}
  */
 function detectGaps(sortedDates) {
-  if (sortedDates.length < 2) {return [];}
+  if (sortedDates.length < 2) {
+    return [];
+  }
 
   const gaps = [];
   for (let i = 1; i < sortedDates.length; i++) {
@@ -399,7 +422,7 @@ function detectGaps(sortedDates) {
       gaps.push({
         start: gapStart,
         end: gapEnd,
-        days: diffDays - 1
+        days: diffDays - 1,
       });
     }
   }

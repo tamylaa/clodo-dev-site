@@ -19,19 +19,34 @@ import { AiEngineClient } from '../ai/ai-engine-client.mjs';
 // ── Helpers copied from insight-engine (to generate template output) ──
 
 function capitalizeKeyword(str) {
-  if (!str) {return '';}
-  return str.replace(/\b\w/g, c => c.toUpperCase());
+  if (!str) {
+    return '';
+  }
+  return str.replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 function getPageGSCData(pageUrl, qpMap) {
-  if (!pageUrl || !qpMap?.length) {return { keywords: [], totalImpressions: 0, totalClicks: 0, avgPosition: 0 };}
-  const rows = qpMap.filter(r => r.page === pageUrl).sort((a, b) => b.impressions - a.impressions);
+  if (!pageUrl || !qpMap?.length) {
+    return { keywords: [], totalImpressions: 0, totalClicks: 0, avgPosition: 0 };
+  }
+  const rows = qpMap
+    .filter((r) => r.page === pageUrl)
+    .sort((a, b) => b.impressions - a.impressions);
   const totalImpressions = rows.reduce((s, r) => s + (r.impressions || 0), 0);
   const totalClicks = rows.reduce((s, r) => s + (r.clicks || 0), 0);
-  const avgPosition = rows.length ? rows.reduce((s, r) => s + (r.position || 0), 0) / rows.length : 0;
+  const avgPosition = rows.length
+    ? rows.reduce((s, r) => s + (r.position || 0), 0) / rows.length
+    : 0;
   return {
-    keywords: rows.slice(0, 5).map(r => ({ query: r.query, position: r.position, impressions: r.impressions, clicks: r.clicks })),
-    totalImpressions, totalClicks, avgPosition
+    keywords: rows.slice(0, 5).map((r) => ({
+      query: r.query,
+      position: r.position,
+      impressions: r.impressions,
+      clicks: r.clicks,
+    })),
+    totalImpressions,
+    totalClicks,
+    avgPosition,
   };
 }
 
@@ -45,7 +60,8 @@ function generateTemplateRecommendations(page, gscData) {
   const kw = topKw?.query || '';
   const kwCap = capitalizeKeyword(kw);
   const year = new Date().getFullYear();
-  const slug = (page.path || '').split('/').filter(Boolean).pop()?.replace(/-/g, ' ') || 'this topic';
+  const slug =
+    (page.path || '').split('/').filter(Boolean).pop()?.replace(/-/g, ' ') || 'this topic';
   const slugCap = capitalizeKeyword(slug);
 
   // Template title — what buildPage1KeywordsInsight/buildStrikingDistanceInsight generate
@@ -66,13 +82,13 @@ function generateTemplateRecommendations(page, gscData) {
         `${kwCap} Best Practices`,
         `${kwCap}: Step-by-Step Guide`,
         `Common ${kwCap} Mistakes to Avoid`,
-        `FAQ: ${kwCap}`
+        `FAQ: ${kwCap}`,
       ]
     : [
         `What Is ${slugCap}?`,
         `How to Get Started with ${slugCap}`,
         `Best Practices for ${slugCap}`,
-        `FAQ: ${slugCap}`
+        `FAQ: ${slugCap}`,
       ];
 
   // Template whatToDo steps — generic SEO advice from various builders
@@ -80,33 +96,47 @@ function generateTemplateRecommendations(page, gscData) {
   if (el.title) {
     const titleHasKw = kw && el.title.toLowerCase().includes(kw.toLowerCase());
     if (!titleHasKw && kw) {
-      templateSteps.push(`Title "${el.title}" doesn't mention "${kw}" — rewrite to include it in the first 60 chars`);
+      templateSteps.push(
+        `Title "${el.title}" doesn't mention "${kw}" — rewrite to include it in the first 60 chars`
+      );
     } else {
-      templateSteps.push(`Title already includes "${kw}" — make it more click-worthy: add a number, year, or benefit`);
+      templateSteps.push(
+        `Title already includes "${kw}" — make it more click-worthy: add a number, year, or benefit`
+      );
     }
   } else {
     templateSteps.push(`No title tag found — add a <title> targeting ${kw || slug}`);
   }
   if (!el.metaDescription) {
-    templateSteps.push(`No meta description — add 150-char description mentioning "${kw || slug}" with a clear benefit`);
+    templateSteps.push(
+      `No meta description — add 150-char description mentioning "${kw || slug}" with a clear benefit`
+    );
   }
   if (!el.hasSchema) {
-    templateSteps.push(`No structured data — add FAQ schema about "${kw || slug}" to earn rich snippets`);
+    templateSteps.push(
+      `No structured data — add FAQ schema about "${kw || slug}" to earn rich snippets`
+    );
   }
   if ((el.wordCount || 0) < 800) {
-    templateSteps.push(`Only ${el.wordCount || '?'} words — page-1 avg is 1,447. Add 2-3 H2 sections.`);
+    templateSteps.push(
+      `Only ${el.wordCount || '?'} words — page-1 avg is 1,447. Add 2-3 H2 sections.`
+    );
   }
   if ((el.internalLinks || 0) < 5) {
-    templateSteps.push(`Only ${el.internalLinks || 0} internal links — add links from homepage and related pages`);
+    templateSteps.push(
+      `Only ${el.internalLinks || 0} internal links — add links from homepage and related pages`
+    );
   }
   templateSteps.push('Add 2-3 outbound links to authoritative sources — builds topical trust');
-  templateSteps.push(`Search "${kw || slug}" in incognito — study the top 3 results' titles and descriptions`);
+  templateSteps.push(
+    `Search "${kw || slug}" in incognito — study the top 3 results' titles and descriptions`
+  );
 
   return {
     title: { current: el.title || '(none)', suggested: templateTitle },
     description: { current: el.metaDescription || '(none)', suggested: templateDescription },
     h2Outline: templateH2s,
-    whatToDo: templateSteps
+    whatToDo: templateSteps,
   };
 }
 
@@ -118,11 +148,13 @@ export async function handleAIEngineTest(request, env) {
   // ── 1. Load real data from KV ────────────────────────────────────────
   const [consolidatedData, contentAudit] = await Promise.all([
     env.KV_ANALYTICS.get('latest-consolidated', 'json'),
-    env.KV_ANALYTICS.get('latest-content-audit', 'json')
+    env.KV_ANALYTICS.get('latest-content-audit', 'json'),
   ]);
 
   if (!consolidatedData) {
-    return htmlResponse(renderErrorPage('No consolidated data found. Run "Pull Fresh Data" first.'));
+    return htmlResponse(
+      renderErrorPage('No consolidated data found. Run "Pull Fresh Data" first.')
+    );
   }
 
   const gsc = consolidatedData.gsc || consolidatedData.gscData || {};
@@ -134,17 +166,25 @@ export async function handleAIEngineTest(request, env) {
   }
 
   // ── 2. Pick 3 sample pages with the most GSC data ───────────────────
-  const scoredPages = pages.map(p => {
-    const url = p.url || '';
-    const path = url.replace(/^https?:\/\/[^/]+/, '') || '/';
-    const gscData = getPageGSCData(url, qpMap);
-    return { ...p, path, url, gscData, score: gscData.totalImpressions + gscData.totalClicks * 10 };
-  }).sort((a, b) => b.score - a.score);
+  const scoredPages = pages
+    .map((p) => {
+      const url = p.url || '';
+      const path = url.replace(/^https?:\/\/[^/]+/, '') || '/';
+      const gscData = getPageGSCData(url, qpMap);
+      return {
+        ...p,
+        path,
+        url,
+        gscData,
+        score: gscData.totalImpressions + gscData.totalClicks * 10,
+      };
+    })
+    .sort((a, b) => b.score - a.score);
 
   const samplePages = scoredPages.slice(0, 3);
 
   // ── 3. Generate template output for each ─────────────────────────────
-  const results = samplePages.map(p => ({
+  const results = samplePages.map((p) => ({
     url: p.url,
     path: p.path,
     gscData: p.gscData,
@@ -155,7 +195,7 @@ export async function handleAIEngineTest(request, env) {
     aiLatencyMs: 0,
     aiRefineLatencyMs: 0,
     aiError: null,
-    aiRefineError: null
+    aiRefineError: null,
   }));
 
   // ── 4. Check AI Engine availability ──────────────────────────────────
@@ -166,7 +206,7 @@ export async function handleAIEngineTest(request, env) {
     tokenLen: env.AI_ENGINE_TOKEN ? env.AI_ENGINE_TOKEN.length : 0,
     hasServiceBinding: Boolean(env.AI_ENGINE),
     clientEnabled: client.enabled,
-    connectionMethod: env.AI_ENGINE ? 'Service Binding' : 'HTTP + Bearer'
+    connectionMethod: env.AI_ENGINE ? 'Service Binding' : 'HTTP + Bearer',
   };
   let aiAvailable = false;
   let aiCapabilities = null;
@@ -192,14 +232,14 @@ export async function handleAIEngineTest(request, env) {
   // ── 5. If AI available, call content-rewrites + recommendation-refine ──
   if (aiAvailable) {
     // 5a: Content rewrites — send the 3 pages
-    const rewritePayload = samplePages.map(p => ({
+    const rewritePayload = samplePages.map((p) => ({
       url: p.url,
       title: p.elements?.title || '',
       description: p.elements?.metaDescription || '',
       h1: p.elements?.h1s?.[0] || '',
       wordCount: p.elements?.wordCount || 0,
       h2s: (p.elements?.h2s || []).slice(0, 5),
-      targetKeywords: p.gscData.keywords.map(k => k.query)
+      targetKeywords: p.gscData.keywords.map((k) => k.query),
     }));
 
     const rewriteStart = Date.now();
@@ -207,7 +247,7 @@ export async function handleAIEngineTest(request, env) {
       // Direct call first to capture full response for debugging
       const rawResp = await client._fetch('/ai/content-rewrite', {
         method: 'POST',
-        body: JSON.stringify({ pages: rewritePayload, siteUrl: env.SITE_URL || '', mode: 'test' })
+        body: JSON.stringify({ pages: rewritePayload, siteUrl: env.SITE_URL || '', mode: 'test' }),
       });
       const rawBody = await rawResp.text();
       const rewriteLatency = Date.now() - rewriteStart;
@@ -219,13 +259,23 @@ export async function handleAIEngineTest(request, env) {
         }
       } else {
         let rewriteResult;
-        try { rewriteResult = JSON.parse(rawBody); } catch { rewriteResult = null; }
-        const rewrites = rewriteResult?.rewrites || rewriteResult?.pages || (Array.isArray(rewriteResult) ? rewriteResult : []);
+        try {
+          rewriteResult = JSON.parse(rawBody);
+        } catch {
+          rewriteResult = null;
+        }
+        const rewrites =
+          rewriteResult?.rewrites ||
+          rewriteResult?.pages ||
+          (Array.isArray(rewriteResult) ? rewriteResult : []);
         for (let i = 0; i < results.length; i++) {
-          const match = rewrites[i] || rewrites.find(r => r.url === results[i].url) || null;
+          const match = rewrites[i] || rewrites.find((r) => r.url === results[i].url) || null;
           results[i].ai = match;
           results[i].aiLatencyMs = rewriteLatency;
-          if (!match) {results[i].aiError = `No match in rewrites (got ${rewrites.length} items, keys: ${Object.keys(rewriteResult || {}).join(',')})`;}
+          if (!match) {
+            results[i].aiError =
+              `No match in rewrites (got ${rewrites.length} items, keys: ${Object.keys(rewriteResult || {}).join(',')})`;
+          }
         }
       }
     } catch (e) {
@@ -236,19 +286,24 @@ export async function handleAIEngineTest(request, env) {
     }
 
     // 5b: Recommendation-refine — send the template whatToDo steps from one page
-    const refinePayload = results.map(r => ({
+    const refinePayload = results.map((r) => ({
       title: `Fix: ${r.path}`,
       description: r.template.whatToDo[0] || '',
       category: 'content',
       priority: 'high',
-      actions: r.template.whatToDo
+      actions: r.template.whatToDo,
     }));
 
     const refineStart = Date.now();
     try {
       const rawRefineResp = await client._fetch('/ai/refine-recs', {
         method: 'POST',
-        body: JSON.stringify({ recommendations: refinePayload, siteUrl: env.SITE_URL || '', summary: consolidatedData.summary || {}, mode: 'test' })
+        body: JSON.stringify({
+          recommendations: refinePayload,
+          siteUrl: env.SITE_URL || '',
+          summary: consolidatedData.summary || {},
+          mode: 'test',
+        }),
       });
       const rawRefineBody = await rawRefineResp.text();
       const refineLatency = Date.now() - refineStart;
@@ -260,12 +315,22 @@ export async function handleAIEngineTest(request, env) {
         }
       } else {
         let refineResult;
-        try { refineResult = JSON.parse(rawRefineBody); } catch { refineResult = null; }
-        const refined = refineResult?.refined || refineResult?.recommendations || (Array.isArray(refineResult) ? refineResult : []);
+        try {
+          refineResult = JSON.parse(rawRefineBody);
+        } catch {
+          refineResult = null;
+        }
+        const refined =
+          refineResult?.refined ||
+          refineResult?.recommendations ||
+          (Array.isArray(refineResult) ? refineResult : []);
         for (let i = 0; i < results.length; i++) {
           results[i].aiRefine = refined[i] || null;
           results[i].aiRefineLatencyMs = refineLatency;
-          if (!refined[i]) {results[i].aiRefineError = `No match at index ${i} (got ${refined.length} items, keys: ${Object.keys(refineResult || {}).join(',')})`;}
+          if (!refined[i]) {
+            results[i].aiRefineError =
+              `No match at index ${i} (got ${refined.length} items, keys: ${Object.keys(refineResult || {}).join(',')})`;
+          }
         }
       }
     } catch (e) {
@@ -279,19 +344,21 @@ export async function handleAIEngineTest(request, env) {
   const totalMs = Date.now() - startTotal;
 
   // ── 6. Render the comparison page ────────────────────────────────────
-  return htmlResponse(renderComparisonPage({
-    results,
-    aiAvailable,
-    aiCapabilities,
-    aiCheckLatencyMs,
-    aiCheckError,
-    checkStatus,
-    debugInfo,
-    totalMs,
-    pagesInAudit: pages.length,
-    queriesInGSC: qpMap.length,
-    siteUrl: env.SITE_URL || '(unknown)'
-  }));
+  return htmlResponse(
+    renderComparisonPage({
+      results,
+      aiAvailable,
+      aiCapabilities,
+      aiCheckLatencyMs,
+      aiCheckError,
+      checkStatus,
+      debugInfo,
+      totalMs,
+      pagesInAudit: pages.length,
+      queriesInGSC: qpMap.length,
+      siteUrl: env.SITE_URL || '(unknown)',
+    })
+  );
 }
 
 // ── HTML Response Helper ──────────────────────────────────────────────
@@ -300,8 +367,8 @@ function htmlResponse(html) {
   return new Response(html, {
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'no-store'
-    }
+      'Cache-Control': 'no-store',
+    },
   });
 }
 
@@ -317,12 +384,27 @@ h1{color:#f87171}a{color:#60a5fa}</style></head>
 }
 
 function renderComparisonPage(data) {
-  const { results, aiAvailable, aiCapabilities, aiCheckLatencyMs, aiCheckError, checkStatus, debugInfo, totalMs, pagesInAudit, queriesInGSC, siteUrl } = data;
+  const {
+    results,
+    aiAvailable,
+    aiCapabilities,
+    aiCheckLatencyMs,
+    aiCheckError,
+    checkStatus,
+    debugInfo,
+    totalMs,
+    pagesInAudit,
+    queriesInGSC,
+    siteUrl,
+  } = data;
 
-  const capsList = aiCapabilities?.capabilities?.map(c => `<li>${esc(c)}</li>`).join('') || '<li>Unknown</li>';
+  const capsList =
+    aiCapabilities?.capabilities?.map((c) => `<li>${esc(c)}</li>`).join('') || '<li>Unknown</li>';
 
-  const avgRewriteLatency = results.reduce((s, r) => s + r.aiLatencyMs, 0) / Math.max(results.length, 1);
-  const avgRefineLatency = results.reduce((s, r) => s + r.aiRefineLatencyMs, 0) / Math.max(results.length, 1);
+  const avgRewriteLatency =
+    results.reduce((s, r) => s + r.aiLatencyMs, 0) / Math.max(results.length, 1);
+  const avgRefineLatency =
+    results.reduce((s, r) => s + r.aiRefineLatencyMs, 0) / Math.max(results.length, 1);
 
   // Estimate cost: ~$0.003 per 1K input tokens, ~$0.015 per 1K output tokens (Claude Haiku-class)
   // Rough estimate: 500 input tokens per page, 300 output tokens per page
@@ -424,11 +506,12 @@ function renderComparisonPage(data) {
   <p class="subtitle">Side-by-side comparison of template vs AI-generated recommendations using REAL data from ${esc(siteUrl)}</p>
 
   <!-- AI Engine Status -->
-  ${aiAvailable
-    ? `<div class="status-banner status-ok"><div class="status-dot"></div>
+  ${
+    aiAvailable
+      ? `<div class="status-banner status-ok"><div class="status-dot"></div>
         <div><strong>AI Engine Online</strong> — ${esc(aiCapabilities?.providers ? Object.keys(aiCapabilities.providers).join(', ') : 'connected')}
         <span class="latency-badge">${aiCheckLatencyMs}ms</span></div></div>`
-    : `<div class="status-banner status-fail"><div class="status-dot"></div>
+      : `<div class="status-banner status-fail"><div class="status-dot"></div>
         <div><strong>AI Engine Offline / Not Configured</strong> — ${aiCheckError ? 'Error: ' + esc(aiCheckError) : 'Client disabled or endpoint unreachable.'}
         <br><small style="color:var(--text2)">Debug: method=${esc(debugInfo.connectionMethod)}, serviceBinding=${debugInfo.hasServiceBinding}, hasToken=${debugInfo.hasToken} (${debugInfo.tokenLen} chars), clientEnabled=${debugInfo.clientEnabled}, httpStatus=${checkStatus || 0}, error=${esc(aiCheckError || 'none')}</small>
         <span class="latency-badge">${aiCheckLatencyMs}ms</span></div></div>`
@@ -456,7 +539,9 @@ function renderComparisonPage(data) {
       <div class="metric-value">${(totalMs / 1000).toFixed(1)}s</div>
       <div class="metric-sub">KV reads + AI calls</div>
     </div>
-    ${aiAvailable ? `
+    ${
+      aiAvailable
+        ? `
     <div class="metric-card">
       <div class="metric-label">Avg Rewrite Latency</div>
       <div class="metric-value">${Math.round(avgRewriteLatency)}ms</div>
@@ -466,7 +551,9 @@ function renderComparisonPage(data) {
       <div class="metric-label">Avg Refine Latency</div>
       <div class="metric-value">${Math.round(avgRefineLatency)}ms</div>
       <div class="metric-sub">/ai/recommendation-refine</div>
-    </div>` : ''}
+    </div>`
+        : ''
+    }
   </div>
 
   <!-- Page Comparisons -->
@@ -519,7 +606,9 @@ function toggleRaw(id) {
 
 function renderPageComparison(result, index) {
   const r = result;
-  const kws = r.gscData.keywords.map(k => `"${esc(k.query)}" (pos ${k.position.toFixed(1)}, ${k.impressions} imp)`).join(', ');
+  const kws = r.gscData.keywords
+    .map((k) => `"${esc(k.query)}" (pos ${k.position.toFixed(1)}, ${k.impressions} imp)`)
+    .join(', ');
 
   // Current state summary
   const currentTitle = esc(r.elements.title || '(none)');
@@ -559,7 +648,7 @@ function renderPageComparison(result, index) {
         <div><span class="field-label">Title</span><div class="field-value current">${currentTitle}</div></div>
         <div><span class="field-label">Description</span><div class="field-value current">${currentDesc}</div></div>
       </div>
-      ${currentH2s.length ? `<div style="margin-top:8px;"><span class="field-label">Existing H2s</span><div class="field-value current">${currentH2s.map(h => esc(h)).join(' · ')}</div></div>` : ''}
+      ${currentH2s.length ? `<div style="margin-top:8px;"><span class="field-label">Existing H2s</span><div class="field-value current">${currentH2s.map((h) => esc(h)).join(' · ')}</div></div>` : ''}
     </div>
 
     <div class="comparison-grid">
@@ -580,11 +669,11 @@ function renderPageComparison(result, index) {
         </div>
         <div class="field-group">
           <div class="field-label">H2 Outline</div>
-          <ul class="h2-list">${tpl.h2Outline.map(h => `<li>${esc(h)}</li>`).join('')}</ul>
+          <ul class="h2-list">${tpl.h2Outline.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>
         </div>
         <div class="field-group">
           <div class="field-label">What To Do (${tpl.whatToDo.length} steps)</div>
-          <ol class="steps-list">${tpl.whatToDo.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
+          <ol class="steps-list">${tpl.whatToDo.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
         </div>
       </div>
 
@@ -595,20 +684,30 @@ function renderPageComparison(result, index) {
           <span style="font-size:12px;color:var(--text2);">${hasAI ? 'Live AI output' : 'Not available'}</span>
         </div>
 
-        ${!hasAI && r.aiError
-          ? `<div class="no-ai-msg">⚠️ Error: ${esc(r.aiError)}</div>`
-          : !hasAI
-          ? `<div class="no-ai-msg">AI Engine not available. Configure AI_ENGINE_URL and AI_ENGINE_TOKEN to see AI output here.</div>`
-          : ''
+        ${
+          !hasAI && r.aiError
+            ? `<div class="no-ai-msg">⚠️ Error: ${esc(r.aiError)}</div>`
+            : !hasAI
+              ? `<div class="no-ai-msg">AI Engine not available. Configure AI_ENGINE_URL and AI_ENGINE_TOKEN to see AI output here.</div>`
+              : ''
         }
 
-        ${ai ? (() => {
-          const aiTitle = typeof ai.title === 'object' ? ai.title.suggested : (ai.suggestedTitle || ai.title || ai.rewrittenTitle || '(no title)');
-          const aiTitleReason = typeof ai.title === 'object' ? ai.title.reasoning : '';
-          const aiDesc = typeof ai.description === 'object' ? ai.description.suggested : (ai.suggestedDescription || ai.description || '(no desc)');
-          const aiDescReason = typeof ai.description === 'object' ? ai.description.reasoning : '';
-          const aiH2s = ai.h2s || ai.h2Outline || ai.suggestedH2s || ai.outline || [];
-          return `
+        ${
+          ai
+            ? (() => {
+                const aiTitle =
+                  typeof ai.title === 'object'
+                    ? ai.title.suggested
+                    : ai.suggestedTitle || ai.title || ai.rewrittenTitle || '(no title)';
+                const aiTitleReason = typeof ai.title === 'object' ? ai.title.reasoning : '';
+                const aiDesc =
+                  typeof ai.description === 'object'
+                    ? ai.description.suggested
+                    : ai.suggestedDescription || ai.description || '(no desc)';
+                const aiDescReason =
+                  typeof ai.description === 'object' ? ai.description.reasoning : '';
+                const aiH2s = ai.h2s || ai.h2Outline || ai.suggestedH2s || ai.outline || [];
+                return `
         <div class="field-group">
           <div class="field-label">AI Title</div>
           <div class="field-value ai">${esc(aiTitle)}</div>
@@ -619,25 +718,39 @@ function renderPageComparison(result, index) {
           <div class="field-value ai">${esc(aiDesc)}</div>
           ${aiDescReason ? `<div style="font-size:11px;color:var(--text2);margin-top:4px;padding:4px 8px;background:var(--bg);border-radius:4px;">💡 ${esc(aiDescReason)}</div>` : ''}
         </div>
-        ${aiH2s.length ? `
+        ${
+          aiH2s.length
+            ? `
         <div class="field-group">
           <div class="field-label">AI H2 Outline</div>
-          <ul class="h2-list">${aiH2s.map(h => `<li>${esc(typeof h === 'string' ? h : h.text || h.heading || h.suggested || JSON.stringify(h))}</li>`).join('')}</ul>
-        </div>` : ''}
+          <ul class="h2-list">${aiH2s.map((h) => `<li>${esc(typeof h === 'string' ? h : h.text || h.heading || h.suggested || JSON.stringify(h))}</li>`).join('')}</ul>
+        </div>`
+            : ''
+        }
         `;
-        })() : ''}
+              })()
+            : ''
+        }
 
-        ${aiRefine ? `
+        ${
+          aiRefine
+            ? `
         <div class="field-group">
           <div class="field-label">AI-Refined Steps (${(aiRefine.actions || aiRefine.steps || []).length} steps)</div>
-          <ol class="steps-list">${(aiRefine.actions || aiRefine.steps || aiRefine.whatToDo || []).map(s => `<li>${esc(typeof s === 'string' ? s : s.text || s.action || JSON.stringify(s))}</li>`).join('')}</ol>
+          <ol class="steps-list">${(aiRefine.actions || aiRefine.steps || aiRefine.whatToDo || []).map((s) => `<li>${esc(typeof s === 'string' ? s : s.text || s.action || JSON.stringify(s))}</li>`).join('')}</ol>
         </div>
-        ` : ''}
+        `
+            : ''
+        }
 
-        ${hasAI ? `
+        ${
+          hasAI
+            ? `
         <button class="raw-toggle" onclick="toggleRaw('raw-${index}')">Show Raw JSON</button>
         <div class="raw-json" id="raw-${index}">${esc(JSON.stringify({ rewrite: ai, refine: aiRefine }, null, 2))}</div>
-        ` : ''}
+        `
+            : ''
+        }
       </div>
     </div>
   </div>`;
@@ -648,94 +761,168 @@ function renderQualityChecklist(results, aiAvailable) {
     {
       label: 'AI Engine Reachable',
       pass: aiAvailable,
-      detail: aiAvailable ? 'Connected and responding' : 'Not configured or offline — set AI_ENGINE_URL + AI_ENGINE_TOKEN'
+      detail: aiAvailable
+        ? 'Connected and responding'
+        : 'Not configured or offline — set AI_ENGINE_URL + AI_ENGINE_TOKEN',
     },
     {
       label: 'Content Rewrites Return Data',
-      pass: results.some(r => r.ai !== null),
-      detail: results.some(r => r.ai !== null)
-        ? `${results.filter(r => r.ai).length}/${results.length} pages received AI rewrites`
-        : 'No rewrite data returned — check endpoint /ai/content-rewrites'
+      pass: results.some((r) => r.ai !== null),
+      detail: results.some((r) => r.ai !== null)
+        ? `${results.filter((r) => r.ai).length}/${results.length} pages received AI rewrites`
+        : 'No rewrite data returned — check endpoint /ai/content-rewrites',
     },
     {
       label: 'Recommendation Refine Returns Data',
-      pass: results.some(r => r.aiRefine !== null),
-      detail: results.some(r => r.aiRefine !== null)
-        ? `${results.filter(r => r.aiRefine).length}/${results.length} recommendations refined`
-        : 'No refinement data returned — check endpoint /ai/recommendation-refine'
+      pass: results.some((r) => r.aiRefine !== null),
+      detail: results.some((r) => r.aiRefine !== null)
+        ? `${results.filter((r) => r.aiRefine).length}/${results.length} recommendations refined`
+        : 'No refinement data returned — check endpoint /ai/recommendation-refine',
     },
     {
       label: 'AI Titles Are Different From Template',
-      pass: (() => { try { return results.some(r => {
-        const aiTitleRaw = r.ai?.suggestedTitle || r.ai?.title || r.ai?.rewrittenTitle || '';
-        const aiTitle = typeof aiTitleRaw === 'object' ? (aiTitleRaw.suggested || aiTitleRaw.text || '') : aiTitleRaw;
-        return aiTitle && aiTitle !== r.template.title.suggested;
-      }); } catch { return false; } })(),
-      detail: (() => { try {
-        const r = results[0]; const raw = r?.ai?.suggestedTitle || r?.ai?.title || ''; const t = typeof raw === 'object' ? (raw.suggested||'') : raw;
-        return `AI="${(t||'(empty)').substring(0,50)}" vs TPL="${(r?.template?.title?.suggested||'').substring(0,50)}"`;
-      } catch(e) { return e.message; } })()
+      pass: (() => {
+        try {
+          return results.some((r) => {
+            const aiTitleRaw = r.ai?.suggestedTitle || r.ai?.title || r.ai?.rewrittenTitle || '';
+            const aiTitle =
+              typeof aiTitleRaw === 'object'
+                ? aiTitleRaw.suggested || aiTitleRaw.text || ''
+                : aiTitleRaw;
+            return aiTitle && aiTitle !== r.template.title.suggested;
+          });
+        } catch {
+          return false;
+        }
+      })(),
+      detail: (() => {
+        try {
+          const r = results[0];
+          const raw = r?.ai?.suggestedTitle || r?.ai?.title || '';
+          const t = typeof raw === 'object' ? raw.suggested || '' : raw;
+          return `AI="${(t || '(empty)').substring(0, 50)}" vs TPL="${(r?.template?.title?.suggested || '').substring(0, 50)}"`;
+        } catch (e) {
+          return e.message;
+        }
+      })(),
     },
     {
       label: 'AI Descriptions Are Contextual',
-      pass: (() => { try { return results.some(r => {
-        const aiDescRaw = r.ai?.suggestedDescription || r.ai?.description || '';
-        const aiDesc = typeof aiDescRaw === 'object' ? (aiDescRaw.suggested || aiDescRaw.text || '') : aiDescRaw;
-        return aiDesc && !aiDesc.includes('Learn everything about');
-      }); } catch { return false; } })(),
-      detail: (() => { try {
-        const r = results[0]; const raw = r?.ai?.suggestedDescription || r?.ai?.description || ''; const d = typeof raw === 'object' ? (raw.suggested||'') : raw;
-        return `AI desc="${(d||'(empty)').substring(0,80)}"`;
-      } catch(e) { return e.message; } })()
+      pass: (() => {
+        try {
+          return results.some((r) => {
+            const aiDescRaw = r.ai?.suggestedDescription || r.ai?.description || '';
+            const aiDesc =
+              typeof aiDescRaw === 'object'
+                ? aiDescRaw.suggested || aiDescRaw.text || ''
+                : aiDescRaw;
+            return aiDesc && !aiDesc.includes('Learn everything about');
+          });
+        } catch {
+          return false;
+        }
+      })(),
+      detail: (() => {
+        try {
+          const r = results[0];
+          const raw = r?.ai?.suggestedDescription || r?.ai?.description || '';
+          const d = typeof raw === 'object' ? raw.suggested || '' : raw;
+          return `AI desc="${(d || '(empty)').substring(0, 80)}"`;
+        } catch (e) {
+          return e.message;
+        }
+      })(),
     },
     {
       label: 'AI H2 Outlines Are Non-Generic',
-      pass: (() => { try { return results.some(r => {
-        const h2s = r.ai?.h2s || r.ai?.h2Outline || r.ai?.suggestedH2s || [];
-        const h2List = Array.isArray(h2s) ? h2s : [];
-        // H2s may not be returned by content-rewrite — pass if AI returned title+desc (core value)
-        if (h2List.length === 0) {return Boolean(r.ai?.title && r.ai?.description);}
-        return !h2List.some(h => {
-          const text = typeof h === 'string' ? h : (h.text || h.heading || h.suggested || '');
-          return text.includes('What Is') && text.includes('?');
-        });
-      }); } catch { return false; } })(),
-      detail: (() => { try {
-        const r = results[0]; const h2s = r?.ai?.h2s || r?.ai?.h2Outline || []; const keys = r?.ai ? Object.keys(r.ai).join(',') : 'no-ai';
-        return h2s.length ? `${h2s.length} H2s returned` : `H2s not in rewrite response (keys: ${keys}) — title+desc are the core value`;
-      } catch(e) { return e.message; } })()
+      pass: (() => {
+        try {
+          return results.some((r) => {
+            const h2s = r.ai?.h2s || r.ai?.h2Outline || r.ai?.suggestedH2s || [];
+            const h2List = Array.isArray(h2s) ? h2s : [];
+            // H2s may not be returned by content-rewrite — pass if AI returned title+desc (core value)
+            if (h2List.length === 0) {
+              return Boolean(r.ai?.title && r.ai?.description);
+            }
+            return !h2List.some((h) => {
+              const text = typeof h === 'string' ? h : h.text || h.heading || h.suggested || '';
+              return text.includes('What Is') && text.includes('?');
+            });
+          });
+        } catch {
+          return false;
+        }
+      })(),
+      detail: (() => {
+        try {
+          const r = results[0];
+          const h2s = r?.ai?.h2s || r?.ai?.h2Outline || [];
+          const keys = r?.ai ? Object.keys(r.ai).join(',') : 'no-ai';
+          return h2s.length
+            ? `${h2s.length} H2s returned`
+            : `H2s not in rewrite response (keys: ${keys}) — title+desc are the core value`;
+        } catch (e) {
+          return e.message;
+        }
+      })(),
     },
     {
       label: 'AI Steps Reference Site-Specific Data',
-      pass: (() => { try { return results.some(r => {
-        if (!r.aiRefine) {return false;}
-        const steps = r.aiRefine?.actions || r.aiRefine?.steps || r.aiRefine?.recommendations || [];
-        if (steps.length === 0) {return Boolean(r.aiRefine);} // Refine returned data in different format — still valid
-        return steps.some(s => {
-          const text = typeof s === 'string' ? s : (s.text || s.action || s.description || JSON.stringify(s));
-          return text.includes(r.path) || r.gscData.keywords.some(k => text.toLowerCase().includes(k.query.toLowerCase()));
-        });
-      }); } catch { return false; } })(),
-      detail: (() => { try {
-        const r = results[0]; const ref = r?.aiRefine;
-        if (!ref) {return 'No refine data';}
-        const keys = Object.keys(ref).join(',');
-        const steps = ref?.actions || ref?.steps || ref?.recommendations || [];
-        return `Refine keys: ${keys}, ${steps.length} steps`;
-      } catch(e) { return e.message; } })()
+      pass: (() => {
+        try {
+          return results.some((r) => {
+            if (!r.aiRefine) {
+              return false;
+            }
+            const steps =
+              r.aiRefine?.actions || r.aiRefine?.steps || r.aiRefine?.recommendations || [];
+            if (steps.length === 0) {
+              return Boolean(r.aiRefine);
+            } // Refine returned data in different format — still valid
+            return steps.some((s) => {
+              const text =
+                typeof s === 'string'
+                  ? s
+                  : s.text || s.action || s.description || JSON.stringify(s);
+              return (
+                text.includes(r.path) ||
+                r.gscData.keywords.some((k) => text.toLowerCase().includes(k.query.toLowerCase()))
+              );
+            });
+          });
+        } catch {
+          return false;
+        }
+      })(),
+      detail: (() => {
+        try {
+          const r = results[0];
+          const ref = r?.aiRefine;
+          if (!ref) {
+            return 'No refine data';
+          }
+          const keys = Object.keys(ref).join(',');
+          const steps = ref?.actions || ref?.steps || ref?.recommendations || [];
+          return `Refine keys: ${keys}, ${steps.length} steps`;
+        } catch (e) {
+          return e.message;
+        }
+      })(),
     },
     {
       label: 'Latency Under 15 Seconds',
-      pass: results.every(r => r.aiLatencyMs < 15000 && r.aiRefineLatencyMs < 15000),
+      pass: results.every((r) => r.aiLatencyMs < 15000 && r.aiRefineLatencyMs < 15000),
       detail: (() => {
-        const maxRewrite = Math.max(...results.map(r => r.aiLatencyMs));
-        const maxRefine = Math.max(...results.map(r => r.aiRefineLatencyMs));
-        return `Rewrite: ${(maxRewrite/1000).toFixed(1)}s, Refine: ${(maxRefine/1000).toFixed(1)}s (AI inference includes model latency)`;
-      })()
-    }
+        const maxRewrite = Math.max(...results.map((r) => r.aiLatencyMs));
+        const maxRefine = Math.max(...results.map((r) => r.aiRefineLatencyMs));
+        return `Rewrite: ${(maxRewrite / 1000).toFixed(1)}s, Refine: ${(maxRefine / 1000).toFixed(1)}s (AI inference includes model latency)`;
+      })(),
+    },
   ];
 
-  return checks.map(c => `
+  return checks
+    .map(
+      (c) => `
     <div class="check-item">
       <span class="check-icon">${c.pass ? '✅' : '❌'}</span>
       <div>
@@ -743,10 +930,18 @@ function renderQualityChecklist(results, aiAvailable) {
         <div style="font-size:12px;color:var(--text2);">${esc(c.detail)}</div>
       </div>
     </div>
-  `).join('');
+  `
+    )
+    .join('');
 }
 
 function esc(str) {
-  if (typeof str !== 'string') {return String(str || '');}
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  if (typeof str !== 'string') {
+    return String(str || '');
+  }
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }

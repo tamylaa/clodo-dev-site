@@ -73,8 +73,8 @@ export async function handleVisualizationDashboard(request, env, tenant) {
     return new Response(html, {
       headers: {
         'Content-Type': 'text/html',
-        'Cache-Control': `public, max-age=${TTL.CACHE_MICRO}`
-      }
+        'Cache-Control': `public, max-age=${TTL.CACHE_MICRO}`,
+      },
     });
   } catch (error) {
     logger.error('dashboard_render_failed', {
@@ -88,7 +88,8 @@ export async function handleVisualizationDashboard(request, env, tenant) {
 export async function handleCockpit(request, env, tenant, options = {}) {
   const usePublicSnapshot = options.usePublicSnapshot === true;
   try {
-    const { renderCockpit, streamRenderCockpit, computeCockpitData } = await import('../visualization/cockpit/cockpit-renderer.mjs');
+    const { renderCockpit, streamRenderCockpit, computeCockpitData } =
+      await import('../visualization/cockpit/cockpit-renderer.mjs');
     const rawData = usePublicSnapshot
       ? JSON.parse(JSON.stringify(PUBLIC_COCKPIT_SNAPSHOT))
       : await loadLatestAnalyticsData(env, tenant);
@@ -96,14 +97,22 @@ export async function handleCockpit(request, env, tenant, options = {}) {
     // Apply branding from tenant
     if (tenant) {
       rawData.branding = tenant.getBranding();
-      rawData.tenantInfo = { siteId: tenant.siteId, domain: tenant.domain, displayName: tenant.displayName };
+      rawData.tenantInfo = {
+        siteId: tenant.siteId,
+        domain: tenant.domain,
+        displayName: tenant.displayName,
+      };
     }
 
     // Load outcome scores for prioritization feedback
     try {
       const contractEngine = createActionContractEngine(env);
-      rawData.outcomeScores = await contractEngine.getOutcomeScores(tenant?.siteId || 'default-site');
-    } catch { rawData.outcomeScores = {}; }
+      rawData.outcomeScores = await contractEngine.getOutcomeScores(
+        tenant?.siteId || 'default-site'
+      );
+    } catch {
+      rawData.outcomeScores = {};
+    }
 
     // Run through the contract factory — guarantees every field has defaults
     const { analyticsData, appState } = buildContracts(rawData, {
@@ -133,8 +142,8 @@ export async function handleCockpit(request, env, tenant, options = {}) {
 
     return streamRenderCockpit(analyticsData, precomputed, {
       headers: {
-        'Cache-Control': `public, max-age=${TTL.CACHE_MICRO}`
-      }
+        'Cache-Control': `public, max-age=${TTL.CACHE_MICRO}`,
+      },
     });
   } catch (error) {
     logger.error('cockpit_render_failed', {

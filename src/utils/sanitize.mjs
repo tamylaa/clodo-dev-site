@@ -40,7 +40,7 @@ export function escapeJsString(str) {
     .replace(/"/g, '\\"')
     .replace(/\n/g, '\\n')
     .replace(/\r/g, '\\r')
-    .replace(/<\//g, '<\\/');  // prevent </script> breakout
+    .replace(/<\//g, '<\\/'); // prevent </script> breakout
 }
 
 /**
@@ -63,12 +63,18 @@ export function escapeAttr(str) {
  * @returns {string} Safe CSS color value
  */
 export function sanitizeColor(color, fallback = '#3b82f6') {
-  if (!color || typeof color !== 'string') {return fallback;}
+  if (!color || typeof color !== 'string') {
+    return fallback;
+  }
   const trimmed = color.trim();
   // Allow hex colors
-  if (/^#[0-9a-fA-F]{3,8}$/.test(trimmed)) {return trimmed;}
+  if (/^#[0-9a-fA-F]{3,8}$/.test(trimmed)) {
+    return trimmed;
+  }
   // Allow named CSS colors (letters only, max 30 chars)
-  if (/^[a-zA-Z]{1,30}$/.test(trimmed)) {return trimmed;}
+  if (/^[a-zA-Z]{1,30}$/.test(trimmed)) {
+    return trimmed;
+  }
   return fallback;
 }
 
@@ -81,13 +87,19 @@ export function sanitizeColor(color, fallback = '#3b82f6') {
  * @returns {string} Safe URL
  */
 export function sanitizeUrl(url, fallback = '#') {
-  if (!url || typeof url !== 'string') {return fallback;}
+  if (!url || typeof url !== 'string') {
+    return fallback;
+  }
   const trimmed = url.trim();
   try {
     // Allow relative paths
-    if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {return trimmed;}
+    if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+      return trimmed;
+    }
     const parsed = new URL(trimmed);
-    if (['http:', 'https:', 'mailto:'].includes(parsed.protocol)) {return trimmed;}
+    if (['http:', 'https:', 'mailto:'].includes(parsed.protocol)) {
+      return trimmed;
+    }
     return fallback;
   } catch {
     return fallback;

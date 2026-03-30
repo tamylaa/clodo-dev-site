@@ -11,7 +11,7 @@
  * @param {string} sectionName — key in appState.sections (e.g. 'aiForecasts')
  * @param {object} d — the computed cockpit data (must have d.appState)
  * @param {function} contentFn — returns HTML string when section should render
- * @param {object} [opts] — { emptyText, lockedText }
+ * @param {object} [opts] — { emptyText, lockedText, emptyHtml }
  * @returns {string} HTML
  */
 /** Map section names to the minimum tier that unlocks them and a human label. */
@@ -26,12 +26,17 @@ export function sectionGate(sectionName, d, contentFn, opts = {}) {
   const state = d.appState?.sections?.[sectionName];
 
   // No appState wired → backwards compat: always render (existing ad-hoc checks in content handle empty data)
-  if (!state) { return contentFn(); }
+  if (!state) {
+    return contentFn();
+  }
 
   switch (state) {
     case 'render':
       return contentFn();
     case 'empty':
+      if (opts.emptyHtml) {
+        return opts.emptyHtml;
+      }
       return `<div class="section-empty-state"><span class="empty-icon">📭</span><p>${opts.emptyText || 'No data available yet. Connect a data source or run analysis.'}</p></div>`;
     case 'locked': {
       const info = SECTION_TIER_MAP[sectionName];
@@ -53,13 +58,20 @@ export function sectionGate(sectionName, d, contentFn, opts = {}) {
 export function getJourneyLensData(intentAnalysis) {
   const intentDist = intentAnalysis?.distribution || {};
   const totalIntentQueries =
-    Object.values(intentDist).reduce((s, v) => s + (typeof v === 'number' ? v : v.count || 0), 0) || 0;
+    Object.values(intentDist).reduce((s, v) => s + (typeof v === 'number' ? v : v.count || 0), 0) ||
+    0;
   const transactionalCount =
-    typeof intentDist.transactional === 'number' ? intentDist.transactional : intentDist.transactional?.count || 0;
+    typeof intentDist.transactional === 'number'
+      ? intentDist.transactional
+      : intentDist.transactional?.count || 0;
   const commercialCount =
-    typeof intentDist.commercial === 'number' ? intentDist.commercial : intentDist.commercial?.count || 0;
+    typeof intentDist.commercial === 'number'
+      ? intentDist.commercial
+      : intentDist.commercial?.count || 0;
   const informationalCount =
-    typeof intentDist.informational === 'number' ? intentDist.informational : intentDist.informational?.count || 0;
+    typeof intentDist.informational === 'number'
+      ? intentDist.informational
+      : intentDist.informational?.count || 0;
 
   return {
     totalIntentQueries,
@@ -76,14 +88,21 @@ export function getContentAuditSummary(contentAudit) {
     return { contentIssueCount: 0 };
   }
   const contentIssueCount =
-    contentAudit.pages?.reduce((n, p) => n + ((p.issues || p.seoIssues || []).length > 0 ? 1 : 0), 0) || 0;
+    contentAudit.pages?.reduce(
+      (n, p) => n + ((p.issues || p.seoIssues || []).length > 0 ? 1 : 0),
+      0
+    ) || 0;
   return { contentIssueCount };
 }
 
 export function getRankedSummary(ranked) {
-  const activeCount = ranked.filter((p) => p.status === 'acted' || p.status === 'in-progress').length;
+  const activeCount = ranked.filter(
+    (p) => p.status === 'acted' || p.status === 'in-progress'
+  ).length;
   const completedCount = ranked.filter((p) => p.status === 'completed').length;
-  const readyCount = ranked.filter((p) => !p.status || p.status === 'generated' || p.status === 'not-started').length;
+  const readyCount = ranked.filter(
+    (p) => !p.status || p.status === 'generated' || p.status === 'not-started'
+  ).length;
 
   return {
     activeCount,
@@ -94,7 +113,9 @@ export function getRankedSummary(ranked) {
 }
 
 export function getMissedClicks(kpis) {
-  return kpis.impressions > 0 && kpis.ctr < 5 ? Math.round(kpis.impressions * (0.05 - kpis.ctr / 100)) : 0;
+  return kpis.impressions > 0 && kpis.ctr < 5
+    ? Math.round(kpis.impressions * (0.05 - kpis.ctr / 100))
+    : 0;
 }
 
 export function buildClientDataJSON(d) {
@@ -135,23 +156,23 @@ export function buildClientDataJSON(d) {
       requiresConfirmation: p.requiresConfirmation ?? false,
     })),
     // ── Client-consumed fields (used by modules) ────────────
-    scatter: d.scatterData,                    // explore-charts, navigation
-    geo: d.geoData,                            // explore-charts
-    sparklines: d.sparklineData,               // explore-charts
-    health: d.health,                          // ai
-    kpis: d.kpis,                              // ai
-    meta: d.meta,                              // context (export uses whole D)
-    siteStats: d.siteStats || {},              // ai
-    keywordTrends: d.keywordTrends || {},       // ai
+    scatter: d.scatterData, // explore-charts, navigation
+    geo: d.geoData, // explore-charts
+    sparklines: d.sparklineData, // explore-charts
+    health: d.health, // ai
+    kpis: d.kpis, // ai
+    meta: d.meta, // context (export uses whole D)
+    siteStats: d.siteStats || {}, // ai
+    keywordTrends: d.keywordTrends || {}, // ai
     contentRewrites: d.contentRewrites || null, // actions
-    aiForecasts: d.aiForecasts || null,         // ai
-    kpiTrend: d.kpiTrend || null,              // explore-charts, period-toggle
-    actionEvents: d.actionEvents || [],        // explore-charts
-    diagnosis: d.diagnosis || null,            // period-toggle
+    aiForecasts: d.aiForecasts || null, // ai
+    kpiTrend: d.kpiTrend || null, // explore-charts, period-toggle
+    actionEvents: d.actionEvents || [], // explore-charts
+    diagnosis: d.diagnosis || null, // period-toggle
     // ── Fields consumed by export.mjs, ai.mjs, actions.mjs ──
-    consolidatedData: d.consolidatedData || null,   // CSV export (query rows)
-    opportunities: d.opportunities || null,         // CSV export + AI chat context
-    authContext: d.authContext || null,              // share URL auth, share detection
+    consolidatedData: d.consolidatedData || null, // CSV export (query rows)
+    opportunities: d.opportunities || null, // CSV export + AI chat context
+    authContext: d.authContext || null, // share URL auth, share detection
   };
   return JSON.stringify(payload).replace(/<\//g, '<\\/');
 }

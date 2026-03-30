@@ -25,7 +25,11 @@ import { emitShareEvent } from './share-events.mjs';
 export async function handleShareEmail(request, env, userEmail) {
   try {
     let body;
-    try { body = await request.json(); } catch { return Response.json({ ok: false, error: 'Invalid JSON body' }, { status: 400 }); }
+    try {
+      body = await request.json();
+    } catch {
+      return Response.json({ ok: false, error: 'Invalid JSON body' }, { status: 400 });
+    }
     const { to, shareUrl, taskTitle, taskId } = body;
 
     // Validate inputs
@@ -39,15 +43,20 @@ export async function handleShareEmail(request, env, userEmail) {
     // Rate limit: max 10 share emails per hour per user
     const rateLimitKey = `share-email:${userEmail}:${Math.floor(Date.now() / 3600000)}`;
     const kv = env.KV_ANALYTICS || env.ANALYTICS_KV;
-    const count = parseInt(await kv?.get(rateLimitKey) || '0', 10);
+    const count = parseInt((await kv?.get(rateLimitKey)) || '0', 10);
     if (count >= 10) {
-      return Response.json({ ok: false, error: 'Email rate limit reached. Try again later.' }, { status: 429 });
+      return Response.json(
+        { ok: false, error: 'Email rate limit reached. Try again later.' },
+        { status: 429 }
+      );
     }
     await kv?.put(rateLimitKey, String(count + 1), { expirationTtl: 3600 });
 
     // Build email
     const senderName = userEmail.split('@')[0];
-    const subject = t('share.channel.emailSubject', { title: (taskTitle || 'SEO Task').substring(0, 60) });
+    const subject = t('share.channel.emailSubject', {
+      title: (taskTitle || 'SEO Task').substring(0, 60),
+    });
     const htmlBody = buildShareEmailHTML(senderName, userEmail, taskTitle, shareUrl);
     const textBody = buildShareEmailText(senderName, taskTitle, shareUrl);
 
@@ -77,7 +86,9 @@ export async function handleShareEmail(request, env, userEmail) {
         taskTitle: (taskTitle || '').substring(0, 80),
         shareUrl,
       });
-    } catch { /* non-critical */ }
+    } catch {
+      /* non-critical */
+    }
 
     return Response.json({ ok: true });
   } catch (err) {
@@ -131,6 +142,12 @@ Sent via Visibility Engine`;
 
 /** HTML-escape helper */
 function escHTML(s) {
-  if (!s) {return '';}
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  if (!s) {
+    return '';
+  }
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }

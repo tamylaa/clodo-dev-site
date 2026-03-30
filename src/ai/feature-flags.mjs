@@ -6,7 +6,7 @@ export class AnalyticsFeatureFlags {
     this.featureManager = new FeatureFlagManager({
       storage: env.KV_FEATURE_FLAGS || env.KV_ANALYTICS,
       defaultFlags: this.getDefaultFlags(),
-      refreshInterval: 300000 // 5 minutes
+      refreshInterval: 300000, // 5 minutes
     });
   }
 
@@ -16,81 +16,81 @@ export class AnalyticsFeatureFlags {
       'notification-email-enhanced': {
         enabled: true,
         rollout: 0.5, // 50% of users
-        description: 'Enhanced email templates with better formatting'
+        description: 'Enhanced email templates with better formatting',
       },
       'notification-whatsapp-priority': {
         enabled: false,
         rollout: 0.2, // 20% of users
-        description: 'Priority WhatsApp notifications for critical alerts'
+        description: 'Priority WhatsApp notifications for critical alerts',
       },
       'notification-slack-threads': {
         enabled: true,
         rollout: 0.8, // 80% of users
-        description: 'Use Slack threads for follow-up notifications'
+        description: 'Use Slack threads for follow-up notifications',
       },
 
       // Analysis features
       'analysis-predictive-enabled': {
         enabled: true,
         rollout: 1.0, // All users
-        description: 'Enable predictive analytics in reports'
+        description: 'Enable predictive analytics in reports',
       },
       'analysis-trend-analysis': {
         enabled: true,
         rollout: 0.7, // 70% of users
-        description: 'Advanced trend analysis with forecasting'
+        description: 'Advanced trend analysis with forecasting',
       },
       'analysis-competitive-insights': {
         enabled: false,
         rollout: 0.3, // 30% of users
-        description: 'Competitive analysis insights (beta)'
+        description: 'Competitive analysis insights (beta)',
       },
 
       // Performance features
       'performance-caching-enabled': {
         enabled: true,
         rollout: 1.0,
-        description: 'Enable response caching for better performance'
+        description: 'Enable response caching for better performance',
       },
       'performance-parallel-processing': {
         enabled: true,
         rollout: 0.9, // 90% of users
-        description: 'Parallel processing of data sources'
+        description: 'Parallel processing of data sources',
       },
 
       // UI/UX features
       'dashboard-real-time-updates': {
         enabled: false,
         rollout: 0.1, // 10% of users (beta testing)
-        description: 'Real-time dashboard updates via WebSocket'
+        description: 'Real-time dashboard updates via WebSocket',
       },
       'dashboard-custom-metrics': {
         enabled: true,
         rollout: 0.6, // 60% of users
-        description: 'Custom metrics selection in dashboard'
+        description: 'Custom metrics selection in dashboard',
       },
 
       // Phase 5: Feedback & learning loop
       'feedback-learning-loop': {
         enabled: true,
         rollout: 1.0,
-        description: 'Enable the feedback learning loop — quality scoring + adaptive prompting'
+        description: 'Enable the feedback learning loop — quality scoring + adaptive prompting',
       },
       'feedback-anomaly-detection': {
         enabled: true,
         rollout: 1.0,
-        description: 'Enable anomaly detection on each analysis cycle'
+        description: 'Enable anomaly detection on each analysis cycle',
       },
       'feedback-auto-impact-measurement': {
         enabled: true,
         rollout: 1.0,
-        description: 'Automatically measure recommendation impact at 7/14/28 day intervals'
+        description: 'Automatically measure recommendation impact at 7/14/28 day intervals',
       },
       'feedback-adaptive-prompting': {
         enabled: true,
         rollout: 1.0,
-        description: 'Inject historical effectiveness data into AI prompts'
-      }
+        description: 'Inject historical effectiveness data into AI prompts',
+      },
     };
   }
 
@@ -193,7 +193,7 @@ export class AnalyticsFeatureFlags {
     const currentConfig = await this.getFlagValue(flagName);
     return await this.updateFlag(flagName, {
       ...currentConfig,
-      rollout: Math.max(0, Math.min(1, percentage))
+      rollout: Math.max(0, Math.min(1, percentage)),
     });
   }
 
@@ -215,7 +215,7 @@ export class AnalyticsFeatureFlags {
         firstUsed: new Date().toISOString(),
         usageCount: 0,
         lastUsed: null,
-        metadata: {}
+        metadata: {},
       };
     }
 
@@ -234,7 +234,7 @@ export class AnalyticsFeatureFlags {
       period: days,
       totalUsers: 0,
       totalUsage: 0,
-      averageUsage: 0
+      averageUsage: 0,
     };
 
     return stats;

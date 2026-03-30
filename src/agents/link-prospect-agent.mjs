@@ -43,13 +43,35 @@ const MAX_PROSPECTS = 10;
 
 /** Domains to always exclude (search engines, social, CDNs, etc.) */
 const EXCLUDED_DOMAINS = new Set([
-  'google.com', 'youtube.com', 'facebook.com', 'twitter.com', 'x.com',
-  'instagram.com', 'linkedin.com', 'reddit.com', 'pinterest.com',
-  'wikipedia.org', 'amazon.com', 'ebay.com', 'etsy.com', 'shopify.com',
-  'myshopify.com', 'wordpress.com', 'medium.com', 'quora.com',
-  'tiktok.com', 'apple.com', 'microsoft.com', 'cloudflare.com',
-  'googleapis.com', 'gstatic.com', 'cdn.shopify.com',
-  'w3.org', 'schema.org', 'bing.com', 'yahoo.com',
+  'google.com',
+  'youtube.com',
+  'facebook.com',
+  'twitter.com',
+  'x.com',
+  'instagram.com',
+  'linkedin.com',
+  'reddit.com',
+  'pinterest.com',
+  'wikipedia.org',
+  'amazon.com',
+  'ebay.com',
+  'etsy.com',
+  'shopify.com',
+  'myshopify.com',
+  'wordpress.com',
+  'medium.com',
+  'quora.com',
+  'tiktok.com',
+  'apple.com',
+  'microsoft.com',
+  'cloudflare.com',
+  'googleapis.com',
+  'gstatic.com',
+  'cdn.shopify.com',
+  'w3.org',
+  'schema.org',
+  'bing.com',
+  'yahoo.com',
 ]);
 
 // ── Public API ─────────────────────────────────────────────────────
@@ -65,7 +87,12 @@ const EXCLUDED_DOMAINS = new Set([
  * @param {string} [options.brandName] - Brand name for outreach personalization
  * @returns {{ prospects: LinkProspect[], insights: InsightResult[], metadata: Object }}
  */
-export function identifyLinkProspects(consolidatedData, serpAnalysis, backlinkReport, options = {}) {
+export function identifyLinkProspects(
+  consolidatedData,
+  serpAnalysis,
+  backlinkReport,
+  options = {}
+) {
   const siteUrl = options.siteUrl || '';
   const siteDomain = extractDomain(siteUrl);
   const brandName = options.brandName || siteDomain.split('.')[0] || 'our site';
@@ -78,14 +105,14 @@ export function identifyLinkProspects(consolidatedData, serpAnalysis, backlinkRe
   const scoredProspects = scoreProspects(competitorMap, queries, siteDomain, backlinkReport);
 
   // ── Step 3: Generate contact heuristics ──────────────────────────
-  const withContacts = scoredProspects.map(p => ({
+  const withContacts = scoredProspects.map((p) => ({
     ...p,
     contact: generateContactHeuristics(p.domain),
     partnershipSignals: detectPartnershipSignals(p),
   }));
 
   // ── Step 4: Generate outreach templates ──────────────────────────
-  const withOutreach = withContacts.map(p => ({
+  const withOutreach = withContacts.map((p) => ({
     ...p,
     outreach: generateOutreachTemplate(p, brandName, queries),
   }));
@@ -125,25 +152,35 @@ function buildCompetitorMap(consolidatedData, serpAnalysis, siteDomain) {
   if (serpAnalysis?.competitors) {
     for (const comp of serpAnalysis.competitors) {
       const domain = comp.domain;
-      if (!domain || isExcluded(domain, siteDomain)) {continue;}
+      if (!domain || isExcluded(domain, siteDomain)) {
+        continue;
+      }
 
       if (!map.has(domain)) {
         map.set(domain, { domain, keywords: new Set(), positions: [], appearances: 0 });
       }
       const entry = map.get(domain);
       entry.appearances += comp.appearances || 1;
-      if (comp.keywords) {comp.keywords.forEach(k => entry.keywords.add(k));}
-      if (comp.positions) {comp.positions.forEach(p => entry.positions.push(p));}
+      if (comp.keywords) {
+        comp.keywords.forEach((k) => entry.keywords.add(k));
+      }
+      if (comp.positions) {
+        comp.positions.forEach((p) => entry.positions.push(p));
+      }
     }
   }
 
   // Source 2: SERP keyword competitors (per-keyword analysis)
   if (serpAnalysis?.keywordCompetitors) {
     for (const kw of serpAnalysis.keywordCompetitors) {
-      if (!kw.topCompetitors) {continue;}
+      if (!kw.topCompetitors) {
+        continue;
+      }
       for (const comp of kw.topCompetitors) {
         const domain = comp.domain;
-        if (!domain || isExcluded(domain, siteDomain)) {continue;}
+        if (!domain || isExcluded(domain, siteDomain)) {
+          continue;
+        }
 
         if (!map.has(domain)) {
           map.set(domain, { domain, keywords: new Set(), positions: [], appearances: 0 });
@@ -161,7 +198,7 @@ function buildCompetitorMap(consolidatedData, serpAnalysis, siteDomain) {
   // queries where we rank poorly (position > 10) — competitors are likely above us
   const queries = consolidatedData?.queries || consolidatedData?.gsc?.queries || [];
   const highCompetitionQueries = queries
-    .filter(q => q.impressions > 100 && q.position > 5)
+    .filter((q) => q.impressions > 100 && q.position > 5)
     .sort((a, b) => b.impressions - a.impressions)
     .slice(0, 50);
 
@@ -176,7 +213,7 @@ function buildCompetitorMap(consolidatedData, serpAnalysis, siteDomain) {
       // We'll note this as a gap in the insights
       map.set(`[topic:${topic}]`, {
         domain: `[topic:${topic}]`,
-        keywords: new Set(kws.map(k => k.query)),
+        keywords: new Set(kws.map((k) => k.query)),
         positions: [],
         appearances: kws.length,
       });
@@ -198,23 +235,33 @@ function scoreProspects(competitorMap, queries, siteDomain, backlinkReport) {
   if (backlinkReport?.backlinks) {
     for (const bl of backlinkReport.backlinks) {
       const d = bl.sourceDomain || bl.domain;
-      if (d) {existingLinkDomains.add(d.replace(/^www\./, ''));}
+      if (d) {
+        existingLinkDomains.add(d.replace(/^www\./, ''));
+      }
     }
   }
 
   for (const [domain, data] of competitorMap) {
-    if (domain.startsWith('[topic:')) {continue;} // Skip synthetic entries
+    if (domain.startsWith('[topic:')) {
+      continue;
+    } // Skip synthetic entries
 
     const keywordOverlap = data.keywords.size;
-    if (keywordOverlap < MIN_KEYWORD_OVERLAP) {continue;}
+    if (keywordOverlap < MIN_KEYWORD_OVERLAP) {
+      continue;
+    }
 
     // 1. Relevance score (keyword overlap / total queries, normalized to 0-100)
-    const relevanceScore = Math.min(100, Math.round((keywordOverlap / Math.max(10, totalQueries)) * 100 * 5));
+    const relevanceScore = Math.min(
+      100,
+      Math.round((keywordOverlap / Math.max(10, totalQueries)) * 100 * 5)
+    );
 
     // 2. Authority estimate (from average position — sites ranking high are likely authoritative)
-    const avgPosition = data.positions.length > 0
-      ? data.positions.reduce((s, p) => s + p, 0) / data.positions.length
-      : 50;
+    const avgPosition =
+      data.positions.length > 0
+        ? data.positions.reduce((s, p) => s + p, 0) / data.positions.length
+        : 50;
     // Lower avg position = higher authority. Normalize inversely.
     const estimatedDA = Math.min(90, Math.max(10, Math.round(100 - avgPosition * 2)));
 
@@ -229,10 +276,7 @@ function scoreProspects(competitorMap, queries, siteDomain, backlinkReport) {
 
     // 4. Final score
     const finalScore = Math.round(
-      relevanceScore * 0.35 +
-      estimatedDA * 0.30 +
-      linkabilityScore * 0.25 +
-      50 * 0.10 // base contact ease score
+      relevanceScore * 0.35 + estimatedDA * 0.3 + linkabilityScore * 0.25 + 50 * 0.1 // base contact ease score
     );
 
     // Build rationale
@@ -266,7 +310,9 @@ function buildRationale(domain, overlapCount, avgPosition, sharedKeywords) {
     parts.push(`Competes on page 1 (avg position ${avgPosition.toFixed(1)})`);
   }
 
-  parts.push(`Shares ${overlapCount} keyword${overlapCount > 1 ? 's' : ''}: "${sharedKeywords.slice(0, 3).join('", "')}"`);
+  parts.push(
+    `Shares ${overlapCount} keyword${overlapCount > 1 ? 's' : ''}: "${sharedKeywords.slice(0, 3).join('", "')}"`
+  );
 
   if (overlapCount >= 5) {
     parts.push('High topical overlap suggests editorial fit');
@@ -293,7 +339,8 @@ function generateContactHeuristics(domain) {
     contactPageUrl: `https://${domain}/contact`,
     partnerPageUrl: `https://${domain}/partners`,
     difficulty: 'medium', // Heuristic — no way to know without checking
-    suggestedApproach: 'Start with partnerships@ or press@ for editorial outreach. Fall back to contact@ for general inquiries.',
+    suggestedApproach:
+      'Start with partnerships@ or press@ for editorial outreach. Fall back to contact@ for general inquiries.',
   };
 }
 
@@ -351,11 +398,12 @@ function generateOutreachTemplate(prospect, brandName, queries) {
   const sharedKws = prospect.sharedKeywords.slice(0, 3).join(', ');
 
   // Pick the best angle based on prospect profile
-  const angle = prospect.estimatedDA >= 60
-    ? 'partnership'
-    : prospect.overlapKeywords >= 5
-      ? 'content_collaboration'
-      : 'resource_suggestion';
+  const angle =
+    prospect.estimatedDA >= 60
+      ? 'partnership'
+      : prospect.overlapKeywords >= 5
+        ? 'content_collaboration'
+        : 'resource_suggestion';
 
   const templates = {
     partnership: {
@@ -416,7 +464,7 @@ Best,
     personalizationNotes: [
       `Reference specific content on ${domain} about ${sharedKws}`,
       'Mention mutual connections in the space if any',
-      'Include a data point or insight they haven\'t seen',
+      "Include a data point or insight they haven't seen",
     ],
   };
 }
@@ -454,9 +502,11 @@ function generateProspectInsights(prospects, totalQueryCount) {
       type: 'link-prospect',
       severity: 'info',
       title: 'Not enough data for link prospect analysis',
-      description: 'Connect SERP analysis (Google CSE API) or build more keyword data to discover link-building opportunities.',
+      description:
+        'Connect SERP analysis (Google CSE API) or build more keyword data to discover link-building opportunities.',
       data: { reason: 'insufficient_data' },
-      suggestedAction: 'Add GOOGLE_CSE_API_KEY and GOOGLE_CSE_ID to enable live SERP analysis for competitor discovery.',
+      suggestedAction:
+        'Add GOOGLE_CSE_API_KEY and GOOGLE_CSE_ID to enable live SERP analysis for competitor discovery.',
       projectedImpact: 0,
     });
     return insights;
@@ -470,7 +520,7 @@ function generateProspectInsights(prospects, totalQueryCount) {
     title: `${topProspects.length} high-priority link prospects identified`,
     description: `Based on SERP competitor analysis, we found ${prospects.length} domains with overlapping keyword targets. The top ${topProspects.length} have the highest relevance and estimated authority.`,
     data: {
-      prospects: topProspects.map(p => ({
+      prospects: topProspects.map((p) => ({
         rank: p.rank,
         domain: p.domain,
         relevanceScore: p.relevanceScore,
@@ -488,8 +538,8 @@ function generateProspectInsights(prospects, totalQueryCount) {
   });
 
   // Partnership opportunity insight
-  const withPartnerPrograms = prospects.filter(p =>
-    p.partnershipSignals.some(s => s.type === 'partner_directory')
+  const withPartnerPrograms = prospects.filter((p) =>
+    p.partnershipSignals.some((s) => s.type === 'partner_directory')
   );
   if (withPartnerPrograms.length > 0) {
     insights.push({
@@ -498,7 +548,7 @@ function generateProspectInsights(prospects, totalQueryCount) {
       title: `${withPartnerPrograms.length} sites likely have partner directories`,
       description: `These high-authority sites probably maintain partner/integration directories — a low-effort way to get listed.`,
       data: {
-        domains: withPartnerPrograms.map(p => ({
+        domains: withPartnerPrograms.map((p) => ({
           domain: p.domain,
           estimatedDA: p.estimatedDA,
           partnerPageUrl: p.contact.partnerPageUrl,
@@ -524,12 +574,18 @@ function extractDomain(url) {
 }
 
 function isExcluded(domain, siteDomain) {
-  if (!domain) {return true;}
+  if (!domain) {
+    return true;
+  }
   const clean = domain.replace(/^www\./, '');
-  if (clean === siteDomain?.replace(/^www\./, '')) {return true;}
+  if (clean === siteDomain?.replace(/^www\./, '')) {
+    return true;
+  }
   // Check against excluded domains (also check parent domain for subdomains)
   for (const excluded of EXCLUDED_DOMAINS) {
-    if (clean === excluded || clean.endsWith('.' + excluded)) {return true;}
+    if (clean === excluded || clean.endsWith('.' + excluded)) {
+      return true;
+    }
   }
   return false;
 }
@@ -547,10 +603,17 @@ function clusterKeywords(queries) {
   const sorted = [...queries].sort((a, b) => b.impressions - a.impressions);
 
   for (const q of sorted) {
-    if (assigned.has(q.query)) {continue;}
+    if (assigned.has(q.query)) {
+      continue;
+    }
 
-    const words = q.query.toLowerCase().split(/\s+/).filter(w => w.length > 2);
-    if (words.length === 0) {continue;}
+    const words = q.query
+      .toLowerCase()
+      .split(/\s+/)
+      .filter((w) => w.length > 2);
+    if (words.length === 0) {
+      continue;
+    }
 
     // Use the most significant word as the cluster key
     const key = words[0];
@@ -563,9 +626,11 @@ function clusterKeywords(queries) {
 
     // Find other queries sharing words with this one
     for (const other of sorted) {
-      if (assigned.has(other.query)) {continue;}
+      if (assigned.has(other.query)) {
+        continue;
+      }
       const otherWords = other.query.toLowerCase().split(/\s+/);
-      const overlap = words.filter(w => otherWords.includes(w));
+      const overlap = words.filter((w) => otherWords.includes(w));
       if (overlap.length >= 1) {
         clusters.get(key).push(other);
         assigned.add(other.query);

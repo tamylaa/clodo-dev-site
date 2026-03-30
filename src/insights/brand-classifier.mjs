@@ -17,17 +17,27 @@
 
 /** Levenshtein distance for fuzzy brand matching */
 function levenshtein(a, b) {
-  const m = a.length, n = b.length;
-  if (m === 0) {return n;}
-  if (n === 0) {return m;}
+  const m = a.length,
+    n = b.length;
+  if (m === 0) {
+    return n;
+  }
+  if (n === 0) {
+    return m;
+  }
   const d = Array.from({ length: m + 1 }, () => new Array(n + 1));
-  for (let i = 0; i <= m; i++) {d[i][0] = i;}
-  for (let j = 0; j <= n; j++) {d[0][j] = j;}
+  for (let i = 0; i <= m; i++) {
+    d[i][0] = i;
+  }
+  for (let j = 0; j <= n; j++) {
+    d[0][j] = j;
+  }
   for (let i = 1; i <= m; i++) {
     for (let j = 1; j <= n; j++) {
-      d[i][j] = a[i - 1] === b[j - 1]
-        ? d[i - 1][j - 1]
-        : 1 + Math.min(d[i - 1][j], d[i][j - 1], d[i - 1][j - 1]);
+      d[i][j] =
+        a[i - 1] === b[j - 1]
+          ? d[i - 1][j - 1]
+          : 1 + Math.min(d[i - 1][j], d[i][j - 1], d[i - 1][j - 1]);
     }
   }
   return d[m][n];
@@ -44,8 +54,15 @@ function extractBrandTokens(opts = {}) {
   const tokens = new Set();
 
   if (opts.brandName) {
-    const parts = opts.brandName.toLowerCase().replace(/[^a-z0-9\s]/g, '').split(/\s+/);
-    parts.forEach(p => { if (p.length > 1) {tokens.add(p);} });
+    const parts = opts.brandName
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, '')
+      .split(/\s+/);
+    parts.forEach((p) => {
+      if (p.length > 1) {
+        tokens.add(p);
+      }
+    });
   }
 
   if (opts.siteUrl) {
@@ -56,8 +73,8 @@ function extractBrandTokens(opts = {}) {
         .replace(/\.(com|org|net|io|co|dev|app|shop|store|myshopify\.com)$/i, '')
         .replace(/^www\./, '');
       // Split on dots and hyphens
-      const parts = core.split(/[.\-_]+/).filter(p => p.length > 1);
-      parts.forEach(p => tokens.add(p.toLowerCase()));
+      const parts = core.split(/[.\-_]+/).filter((p) => p.length > 1);
+      parts.forEach((p) => tokens.add(p.toLowerCase()));
     } catch {
       // invalid URL — skip
     }
@@ -73,7 +90,9 @@ function extractBrandTokens(opts = {}) {
  * @returns {{ isBrand: boolean, matchedToken?: string }}
  */
 function classifyQuery(query, brandTokens) {
-  if (!query || !brandTokens?.length) {return { isBrand: false };}
+  if (!query || !brandTokens?.length) {
+    return { isBrand: false };
+  }
   const qLower = query.toLowerCase();
   const qWords = qLower.split(/\s+/);
 
@@ -107,7 +126,9 @@ export function classifyBrandKeywords(consolidatedData, options = {}) {
   const insights = [];
 
   const queries = consolidatedData?.queries || [];
-  if (queries.length === 0) {return insights;}
+  if (queries.length === 0) {
+    return insights;
+  }
 
   // Extract brand tokens
   const siteUrl = options.siteUrl || consolidatedData?.siteUrl || '';
@@ -144,11 +165,12 @@ export function classifyBrandKeywords(consolidatedData, options = {}) {
     type: 'brand-analysis',
     severity: nonBrandShare < 0.4 ? 'high' : nonBrandShare < 0.6 ? 'medium' : 'info',
     title: `Brand/Non-Brand Split: ${Math.round((1 - nonBrandShare) * 100)}% / ${Math.round(nonBrandShare * 100)}%`,
-    description: nonBrandShare < 0.4
-      ? `Only ${Math.round(nonBrandShare * 100)}% of your clicks come from non-brand queries. Your organic discovery is low — focus content strategy on non-brand keyword targets.`
-      : nonBrandShare >= 0.7
-        ? `${Math.round(nonBrandShare * 100)}% of clicks are non-brand — your content strategy drives strong organic discovery.`
-        : `Balanced brand/non-brand mix. Continue building non-brand content to increase organic discovery.`,
+    description:
+      nonBrandShare < 0.4
+        ? `Only ${Math.round(nonBrandShare * 100)}% of your clicks come from non-brand queries. Your organic discovery is low — focus content strategy on non-brand keyword targets.`
+        : nonBrandShare >= 0.7
+          ? `${Math.round(nonBrandShare * 100)}% of clicks are non-brand — your content strategy drives strong organic discovery.`
+          : `Balanced brand/non-brand mix. Continue building non-brand content to increase organic discovery.`,
     data: {
       brand: {
         queryCount: brand.queries.length,
@@ -159,7 +181,7 @@ export function classifyBrandKeywords(consolidatedData, options = {}) {
         topQueries: brand.queries
           .sort((a, b) => b.clicks - a.clicks)
           .slice(0, 5)
-          .map(q => ({ query: q.query, clicks: q.clicks, impressions: q.impressions })),
+          .map((q) => ({ query: q.query, clicks: q.clicks, impressions: q.impressions })),
       },
       nonBrand: {
         queryCount: nonBrand.queries.length,
@@ -170,20 +192,21 @@ export function classifyBrandKeywords(consolidatedData, options = {}) {
         topQueries: nonBrand.queries
           .sort((a, b) => b.clicks - a.clicks)
           .slice(0, 10)
-          .map(q => ({ query: q.query, clicks: q.clicks, impressions: q.impressions })),
+          .map((q) => ({ query: q.query, clicks: q.clicks, impressions: q.impressions })),
       },
       nonBrandShare: Number((nonBrandShare * 100).toFixed(1)),
       brandTokens,
     },
-    suggestedAction: nonBrandShare < 0.4
-      ? 'Create content targeting non-brand informational and transactional keywords. Prioritize topics where competitors rank but you don\'t.'
-      : 'Monitor the brand/non-brand ratio monthly. Aim for a healthy 30-40% brand / 60-70% non-brand split.',
+    suggestedAction:
+      nonBrandShare < 0.4
+        ? "Create content targeting non-brand informational and transactional keywords. Prioritize topics where competitors rank but you don't."
+        : 'Monitor the brand/non-brand ratio monthly. Aim for a healthy 30-40% brand / 60-70% non-brand split.',
     projectedImpact: 0, // informational
   });
 
   // ── Insight: Non-Brand opportunities (high impression, low CTR) ──
   const nonBrandOpportunities = nonBrand.queries
-    .filter(q => q.impressions > 50 && (q.ctr || 0) < 0.03 && (q.position || 100) <= 15)
+    .filter((q) => q.impressions > 50 && (q.ctr || 0) < 0.03 && (q.position || 100) <= 15)
     .sort((a, b) => b.impressions - a.impressions)
     .slice(0, 10);
 
@@ -198,7 +221,7 @@ export function classifyBrandKeywords(consolidatedData, options = {}) {
       title: `${nonBrandOpportunities.length} non-brand keywords with untapped CTR`,
       description: `These non-brand keywords have ${totalOppImpressions.toLocaleString()} impressions but low CTR. Improving title/description could add ~${projectedGain} monthly clicks.`,
       data: {
-        opportunities: nonBrandOpportunities.map(q => ({
+        opportunities: nonBrandOpportunities.map((q) => ({
           query: q.query,
           position: Number((q.position || 0).toFixed(1)),
           impressions: q.impressions,
@@ -206,7 +229,8 @@ export function classifyBrandKeywords(consolidatedData, options = {}) {
           ctr: Number(((q.ctr || 0) * 100).toFixed(2)),
         })),
       },
-      suggestedAction: 'Rewrite meta titles and descriptions for these non-brand keywords to improve CTR.',
+      suggestedAction:
+        'Rewrite meta titles and descriptions for these non-brand keywords to improve CTR.',
       projectedImpact: projectedGain,
       agentAction: 'optimize_non_brand_meta',
     });

@@ -1,9 +1,9 @@
 /**
  * Impact Attribution Engine (Phase 5.1)
- * 
+ *
  * Captures granular per-keyword and per-page baselines when recommendations
  * are completed, then automatically measures impact at 7/14/28 day intervals.
- * 
+ *
  * Unlike the existing ActionTracker (which captures site-wide aggregates),
  * this tracks the EXACT keywords and pages a recommendation targets.
  */
@@ -14,7 +14,7 @@ import { TTL, TTL_MS } from '../config/ttl.mjs';
  * Capture granular baseline metrics for a completed recommendation.
  * Called when a recommendation transitions to "completed" status.
  * Stores per-keyword positions/CTR/impressions and per-page metrics.
- * 
+ *
  * @param {Object} recommendation - The completed recommendation with affectedPages/affectedKeywords
  * @param {Object} consolidatedData - Current consolidated analytics data
  * @param {Object} env - Worker env with KV_HISTORY binding
@@ -31,16 +31,10 @@ export async function captureGranularBaseline(recommendation, consolidatedData, 
   const resolvedPages = resolveAffectedPages(recommendation);
 
   // Extract per-keyword metrics from consolidated data
-  const keywordBaselines = extractKeywordBaselines(
-    resolvedKeywords,
-    consolidatedData
-  );
+  const keywordBaselines = extractKeywordBaselines(resolvedKeywords, consolidatedData);
 
   // Extract per-page metrics
-  const pageBaselines = extractPageBaselines(
-    resolvedPages,
-    consolidatedData
-  );
+  const pageBaselines = extractPageBaselines(resolvedPages, consolidatedData);
 
   const baseline = {
     id: `baseline-${recId}`,
@@ -53,18 +47,20 @@ export async function captureGranularBaseline(recommendation, consolidatedData, 
       totalClicks: consolidatedData?.summary?.totalClicks || 0,
       totalImpressions: consolidatedData?.summary?.totalImpressions || 0,
       avgCTR: consolidatedData?.summary?.avgCTR || 0,
-      avgPosition: consolidatedData?.summary?.avgPosition || 0
+      avgPosition: consolidatedData?.summary?.avgPosition || 0,
     },
     keywords: keywordBaselines,
     pages: pageBaselines,
     // For schema-type actions: store expected types for verification on next crawl
-    ...(recommendation.expectedSchemaTypes ? { expectedSchemaTypes: recommendation.expectedSchemaTypes } : {}),
+    ...(recommendation.expectedSchemaTypes
+      ? { expectedSchemaTypes: recommendation.expectedSchemaTypes }
+      : {}),
     // Schedule future measurements
     measurementSchedule: [
       { daysAfter: 7, scheduledAt: addDays(now, 7), status: 'pending' },
       { daysAfter: 14, scheduledAt: addDays(now, 14), status: 'pending' },
-      { daysAfter: 28, scheduledAt: addDays(now, 28), status: 'pending' }
-    ]
+      { daysAfter: 28, scheduledAt: addDays(now, 28), status: 'pending' },
+    ],
   };
 
   // Persist
@@ -84,8 +80,8 @@ export async function captureGranularBaseline(recommendation, consolidatedData, 
 /**
  * Run scheduled impact measurements for all baselines with pending schedules.
  * Called during each cron cycle. Compares current data vs stored baselines.
- * 
- * @param {Object} consolidatedData - Current consolidated analytics data  
+ *
+ * @param {Object} consolidatedData - Current consolidated analytics data
  * @param {Object} env - Worker env with KV_HISTORY binding
  * @returns {{ measured: number, attributions: Array }}
  */
@@ -98,20 +94,22 @@ export async function runScheduledMeasurements(consolidatedData, env) {
 
     for (const key of list.keys) {
       const baseline = await env.KV_HISTORY.get(key.name, 'json');
-      if (!baseline?.measurementSchedule) { continue; }
+      if (!baseline?.measurementSchedule) {
+        continue;
+      }
 
       // Find pending measurements that are due
       let updated = false;
       for (const schedule of baseline.measurementSchedule) {
-        if (schedule.status !== 'pending') { continue; }
-        if (new Date(schedule.scheduledAt) > now) { continue; }
+        if (schedule.status !== 'pending') {
+          continue;
+        }
+        if (new Date(schedule.scheduledAt) > now) {
+          continue;
+        }
 
         // This measurement is due — run it
-        const attribution = measureImpactVsBaseline(
-          baseline,
-          consolidatedData,
-          schedule.daysAfter
-        );
+        const attribution = measureImpactVsBaseline(baseline, consolidatedData, schedule.daysAfter);
 
         schedule.status = 'completed';
         schedule.completedAt = now.toISOString();
@@ -122,7 +120,7 @@ export async function runScheduledMeasurements(consolidatedData, env) {
           recommendationId: baseline.recommendationId,
           title: baseline.title,
           daysAfter: schedule.daysAfter,
-          ...attribution
+          ...attribution,
         });
 
         // Store individual impact record for the learning system
@@ -131,7 +129,7 @@ export async function runScheduledMeasurements(consolidatedData, env) {
 
       if (updated) {
         await env.KV_HISTORY.put(key.name, JSON.stringify(baseline), {
-          expirationTtl: TTL.IMPACT_RECORD
+          expirationTtl: TTL.IMPACT_RECORD,
         });
       }
     }
@@ -144,7 +142,7 @@ export async function runScheduledMeasurements(consolidatedData, env) {
 
 /**
  * Get all impact attributions for a specific recommendation.
- * 
+ *
  * @param {string} recommendationId
  * @param {Object} env
  * @returns {Object|null} Baseline with completed attributions
@@ -160,7 +158,7 @@ export async function getRecommendationImpact(recommendationId, env) {
 /**
  * Get a summary of all measured impacts for the learning system.
  * Returns category-level effectiveness data.
- * 
+ *
  * @param {Object} env
  * @param {Object} options - { days: 90 }
  * @returns {{ byCategory: Object, byPriority: Object, overall: Object, recentWins: Array, recentFailures: Array }}
@@ -189,7 +187,7 @@ export async function getEffectivenessSummary(env, options = {}) {
 /**
  * Generate check-in notifications for completed measurements that haven't been viewed.
  * Called when building cockpit data to show results check-ins on Pulse tab visits.
- * 
+ *
  * @param {Object} env
  * @returns {Array} Array of check-in objects ready for display
  */
@@ -201,22 +199,32 @@ export async function generateCheckIns(env) {
 
     for (const key of list.keys) {
       const baseline = await env.KV_HISTORY.get(key.name, 'json');
-      if (!baseline?.measurementSchedule) { continue; }
+      if (!baseline?.measurementSchedule) {
+        continue;
+      }
 
       // Check each completed measurement for potential check-ins
       for (const schedule of baseline.measurementSchedule) {
-        if (schedule.status !== 'completed') { continue; }
+        if (schedule.status !== 'completed') {
+          continue;
+        }
 
         // Only show check-ins for measurements completed in the last 30 days
         const completedAt = new Date(schedule.completedAt);
-        const daysSinceMeasurement = Math.floor((Date.now() - completedAt.getTime()) / TTL_MS.ONE_DAY);
-        if (daysSinceMeasurement > 30) { continue; }
+        const daysSinceMeasurement = Math.floor(
+          (Date.now() - completedAt.getTime()) / TTL_MS.ONE_DAY
+        );
+        if (daysSinceMeasurement > 30) {
+          continue;
+        }
 
         // Check if this check-in has already been viewed (we'll use a simple flag)
         const checkInId = `${baseline.recommendationId}-${schedule.daysAfter}`;
         const viewedKey = `checkin-viewed:${checkInId}`;
         const alreadyViewed = await env.KV_HISTORY.get(viewedKey);
-        if (alreadyViewed) { continue; }
+        if (alreadyViewed) {
+          continue;
+        }
 
         // Generate the check-in message
         const checkIn = generateCheckInMessage(baseline, schedule, daysSinceMeasurement);
@@ -225,18 +233,22 @@ export async function generateCheckIns(env) {
             id: checkInId,
             title: baseline.title,
             daysAfter: schedule.daysAfter,
-            ...checkIn
+            ...checkIn,
           };
 
           // Attach contract outcome if an evaluated contract exists
           try {
             const { createActionContractEngine } = await import('../ai/action-contract.mjs');
-            const contract = await createActionContractEngine(env).getContract(baseline.recommendationId);
+            const contract = await createActionContractEngine(env).getContract(
+              baseline.recommendationId
+            );
             if (contract?.outcome) {
               entry.contractOutcome = contract.outcome.classification;
               entry.contractDelta = contract.outcome.actualDelta;
             }
-          } catch { /* contract lookup is best-effort */ }
+          } catch {
+            /* contract lookup is best-effort */
+          }
 
           checkIns.push(entry);
         }
@@ -248,19 +260,25 @@ export async function generateCheckIns(env) {
 
   // Sort by recency (most recent first)
   return checkIns.sort((a, b) => {
-    if (a.daysAfter !== b.daysAfter) { return b.daysAfter - a.daysAfter; } // Higher days first
+    if (a.daysAfter !== b.daysAfter) {
+      return b.daysAfter - a.daysAfter;
+    } // Higher days first
     return new Date(b.completedAt) - new Date(a.completedAt);
   });
 }
 
 function generateCheckInMessage(baseline, schedule, daysSinceMeasurement) {
   const attribution = schedule.attribution;
-  if (!attribution) { return null; }
+  if (!attribution) {
+    return null;
+  }
 
   const success = attribution.success;
   const confidence = attribution.confidence || 0;
 
-  let message, recommendation, applyToSimilar = false;
+  let message,
+    recommendation,
+    applyToSimilar = false;
   const metrics = [];
 
   // Add metrics if available
@@ -276,7 +294,7 @@ function generateCheckInMessage(baseline, schedule, daysSinceMeasurement) {
           before: values.before.toString(),
           after: values.after.toString(),
           improved,
-          change: changeStr
+          change: changeStr,
         });
       }
     }
@@ -284,28 +302,32 @@ function generateCheckInMessage(baseline, schedule, daysSinceMeasurement) {
 
   if (success) {
     if (schedule.daysAfter === 7) {
-      message = "Great! Your changes are already showing results.";
-      recommendation = "This worked well — consider applying the same approach to similar pages.";
+      message = 'Great! Your changes are already showing results.';
+      recommendation = 'This worked well — consider applying the same approach to similar pages.';
       applyToSimilar = true;
     } else if (schedule.daysAfter === 14) {
-      message = "Excellent! The improvement is holding strong.";
-      recommendation = "This pattern is proven effective. Look for other pages with similar issues.";
+      message = 'Excellent! The improvement is holding strong.';
+      recommendation =
+        'This pattern is proven effective. Look for other pages with similar issues.';
       applyToSimilar = true;
     } else if (schedule.daysAfter === 28) {
-      message = "Outstanding! This change delivered lasting results.";
-      recommendation = "This approach should be prioritized for similar opportunities.";
+      message = 'Outstanding! This change delivered lasting results.';
+      recommendation = 'This approach should be prioritized for similar opportunities.';
       applyToSimilar = true;
     }
   } else {
     if (schedule.daysAfter === 7) {
-      message = "No measurable change yet — this is completely normal.";
-      recommendation = "Content changes often take 2-4 weeks to show in search data. The 14-day check will tell us more.";
+      message = 'No measurable change yet — this is completely normal.';
+      recommendation =
+        'Content changes often take 2-4 weeks to show in search data. The 14-day check will tell us more.';
     } else if (schedule.daysAfter === 14) {
       message = "Still no signal, but that's expected for content changes.";
-      recommendation = "Some improvements take time. We'll check again at 28 days for the final measurement.";
+      recommendation =
+        "Some improvements take time. We'll check again at 28 days for the final measurement.";
     } else if (schedule.daysAfter === 28) {
-      message = "No measurable impact detected after 28 days.";
-      recommendation = "This approach didn't move the needle. Try different tactics for similar pages.";
+      message = 'No measurable impact detected after 28 days.';
+      recommendation =
+        "This approach didn't move the needle. Try different tactics for similar pages.";
     }
   }
 
@@ -315,15 +337,16 @@ function generateCheckInMessage(baseline, schedule, daysSinceMeasurement) {
     recommendation,
     applyToSimilar,
     metrics: metrics.length > 0 ? metrics : null,
-    completedAt: schedule.completedAt
+    completedAt: schedule.completedAt,
   };
 }
-
 
 // ── Internal helpers ────────────────────────────────────────────────────
 
 function extractKeywordBaselines(keywords, consolidated) {
-  if (!keywords?.length || !consolidated) { return []; }
+  if (!keywords?.length || !consolidated) {
+    return [];
+  }
 
   // Build lookup from GSC query data
   const gscQueries = consolidated.gsc?.queries || [];
@@ -342,7 +365,7 @@ function extractKeywordBaselines(keywords, consolidated) {
     }
   }
 
-  return keywords.map(kw => {
+  return keywords.map((kw) => {
     const agg = queryMap.get(kw);
     const latest = latestByQuery.get(kw);
     return {
@@ -350,13 +373,15 @@ function extractKeywordBaselines(keywords, consolidated) {
       position: latest?.position ?? agg?.position ?? null,
       clicks: agg?.clicks ?? latest?.clicks ?? 0,
       impressions: agg?.impressions ?? latest?.impressions ?? 0,
-      ctr: agg?.ctr ?? (latest?.impressions ? latest.clicks / latest.impressions : 0)
+      ctr: agg?.ctr ?? (latest?.impressions ? latest.clicks / latest.impressions : 0),
     };
   });
 }
 
 function extractPageBaselines(pages, consolidated) {
-  if (!pages?.length || !consolidated) { return []; }
+  if (!pages?.length || !consolidated) {
+    return [];
+  }
 
   const gscPages = consolidated.gsc?.pages || [];
   const pageMap = new Map();
@@ -364,14 +389,14 @@ function extractPageBaselines(pages, consolidated) {
     pageMap.set(p.page, p);
   }
 
-  return pages.map(page => {
+  return pages.map((page) => {
     const data = pageMap.get(page);
     return {
       page,
       clicks: data?.clicks ?? 0,
       impressions: data?.impressions ?? 0,
       ctr: data?.ctr ?? 0,
-      position: data?.position ?? null
+      position: data?.position ?? null,
     };
   });
 }
@@ -383,58 +408,74 @@ function extractPageBaselines(pages, consolidated) {
 function measureImpactVsBaseline(baseline, currentData, daysAfter) {
   // Current keyword metrics
   const currentKeywords = extractKeywordBaselines(
-    baseline.keywords.map(k => k.query),
+    baseline.keywords.map((k) => k.query),
     currentData
   );
 
   // Current page metrics
   const currentPages = extractPageBaselines(
-    baseline.pages.map(p => p.page),
+    baseline.pages.map((p) => p.page),
     currentData
   );
 
   // Compute keyword-level deltas
-  const keywordDeltas = baseline.keywords.map(baseKw => {
-    const currentKw = currentKeywords.find(c => c.query === baseKw.query) || {};
+  const keywordDeltas = baseline.keywords.map((baseKw) => {
+    const currentKw = currentKeywords.find((c) => c.query === baseKw.query) || {};
     return {
       query: baseKw.query,
-      positionDelta: baseKw.position != null && currentKw.position != null
-        ? baseKw.position - currentKw.position  // positive = improved
-        : null,
+      positionDelta:
+        baseKw.position != null && currentKw.position != null
+          ? baseKw.position - currentKw.position // positive = improved
+          : null,
       clicksDelta: (currentKw.clicks || 0) - (baseKw.clicks || 0),
       impressionsDelta: (currentKw.impressions || 0) - (baseKw.impressions || 0),
       ctrDelta: (currentKw.ctr || 0) - (baseKw.ctr || 0),
       baseline: baseKw,
-      current: currentKw
+      current: currentKw,
     };
   });
 
   // Compute page-level deltas
-  const pageDeltas = baseline.pages.map(basePg => {
-    const currentPg = currentPages.find(c => c.page === basePg.page) || {};
+  const pageDeltas = baseline.pages.map((basePg) => {
+    const currentPg = currentPages.find((c) => c.page === basePg.page) || {};
     return {
       page: basePg.page,
-      positionDelta: basePg.position != null && currentPg.position != null
-        ? basePg.position - currentPg.position
-        : null,
+      positionDelta:
+        basePg.position != null && currentPg.position != null
+          ? basePg.position - currentPg.position
+          : null,
       clicksDelta: (currentPg.clicks || 0) - (basePg.clicks || 0),
       impressionsDelta: (currentPg.impressions || 0) - (basePg.impressions || 0),
       ctrDelta: (currentPg.ctr || 0) - (basePg.ctr || 0),
       baseline: basePg,
-      current: currentPg
+      current: currentPg,
     };
   });
 
   // Aggregate success signal
-  const avgPositionDelta = mean(keywordDeltas.map(d => d.positionDelta).filter(d => d !== null));
+  const avgPositionDelta = mean(
+    keywordDeltas.map((d) => d.positionDelta).filter((d) => d !== null)
+  );
   const totalClicksDelta = keywordDeltas.reduce((s, d) => s + d.clicksDelta, 0);
-  const avgCtrDelta = mean(keywordDeltas.map(d => d.ctrDelta));
+  const avgCtrDelta = mean(keywordDeltas.map((d) => d.ctrDelta));
 
-  const success = determineGranularSuccess(avgPositionDelta, totalClicksDelta, avgCtrDelta, baseline.category);
+  const success = determineGranularSuccess(
+    avgPositionDelta,
+    totalClicksDelta,
+    avgCtrDelta,
+    baseline.category
+  );
   const confidence = computeConfidence(daysAfter, keywordDeltas.length, pageDeltas.length);
 
   // Generate human-readable attribution
-  const narrative = buildNarrative(baseline, avgPositionDelta, totalClicksDelta, avgCtrDelta, daysAfter, success);
+  const narrative = buildNarrative(
+    baseline,
+    avgPositionDelta,
+    totalClicksDelta,
+    avgCtrDelta,
+    daysAfter,
+    success
+  );
 
   return {
     daysAfter,
@@ -447,10 +488,11 @@ function measureImpactVsBaseline(baseline, currentData, daysAfter) {
       avgPositionDelta: round(avgPositionDelta, 2),
       totalClicksDelta,
       avgCtrDelta: round(avgCtrDelta, 4),
-      keywordsImproved: keywordDeltas.filter(d => d.positionDelta > 0).length,
-      keywordsDeclined: keywordDeltas.filter(d => d.positionDelta !== null && d.positionDelta < 0).length,
-      pagesImproved: pageDeltas.filter(d => d.clicksDelta > 0).length
-    }
+      keywordsImproved: keywordDeltas.filter((d) => d.positionDelta > 0).length,
+      keywordsDeclined: keywordDeltas.filter((d) => d.positionDelta !== null && d.positionDelta < 0)
+        .length,
+      pagesImproved: pageDeltas.filter((d) => d.clicksDelta > 0).length,
+    },
   };
 }
 
@@ -458,22 +500,22 @@ function determineGranularSuccess(avgPosDelta, totalClicksDelta, avgCtrDelta, ca
   // Stricter per-category thresholds
   switch (category) {
     case 'content_optimization':
-      return avgCtrDelta > 0.005 || avgPosDelta > 0.5;  // CTR up 0.5% or position up 0.5
+      return avgCtrDelta > 0.005 || avgPosDelta > 0.5; // CTR up 0.5% or position up 0.5
     case 'keyword_targeting':
-      return totalClicksDelta > 5 || avgPosDelta > 1;  // 5+ more clicks or position up 1
+      return totalClicksDelta > 5 || avgPosDelta > 1; // 5+ more clicks or position up 1
     case 'technical_seo':
       return avgPosDelta > 0.3 || avgCtrDelta > 0.003;
     case 'cannibalization':
-      return avgPosDelta > 1;  // Cannibalization fix should show clear position gain
+      return avgPosDelta > 1; // Cannibalization fix should show clear position gain
     case 'device_optimization':
     case 'geo_targeting':
       return totalClicksDelta > 3 || avgCtrDelta > 0.005;
     case 'disappearing-pages':
-      return avgPosDelta > 0.5 || totalClicksDelta > 3;  // Re-indexing should recover traffic
+      return avgPosDelta > 0.5 || totalClicksDelta > 3; // Re-indexing should recover traffic
     case 'seo-experiment':
-      return avgCtrDelta > 0.003 || avgPosDelta > 0.3;  // Experiment result measured
+      return avgCtrDelta > 0.003 || avgPosDelta > 0.3; // Experiment result measured
     case 'migration-tracker':
-      return avgPosDelta > 0.5 || totalClicksDelta > 5;  // Migration recovery signal
+      return avgPosDelta > 0.5 || totalClicksDelta > 5; // Migration recovery signal
     default:
       return avgPosDelta > 0 || totalClicksDelta > 0;
   }
@@ -502,7 +544,10 @@ function buildNarrative(baseline, avgPosDelta, totalClicksDelta, avgCtrDelta, da
   const parts = [];
 
   if (avgPosDelta !== null && !isNaN(avgPosDelta)) {
-    const posTxt = avgPosDelta > 0 ? `+${avgPosDelta.toFixed(1)} positions` : `${avgPosDelta.toFixed(1)} positions`;
+    const posTxt =
+      avgPosDelta > 0
+        ? `+${avgPosDelta.toFixed(1)} positions`
+        : `${avgPosDelta.toFixed(1)} positions`;
     parts.push(posTxt);
   }
   if (totalClicksDelta !== 0) {
@@ -531,15 +576,13 @@ async function storeImpactRecord(baseline, attribution, daysAfter, env) {
     confidence: attribution.confidence,
     summary: attribution.summary,
     narrative: attribution.narrative,
-    measuredAt: new Date().toISOString()
+    measuredAt: new Date().toISOString(),
   };
 
   try {
-    await env.KV_HISTORY.put(
-      `impact-v2:${record.id}`,
-      JSON.stringify(record),
-      { expirationTtl: TTL.COUPON_USAGE }
-    );
+    await env.KV_HISTORY.put(`impact-v2:${record.id}`, JSON.stringify(record), {
+      expirationTtl: TTL.COUPON_USAGE,
+    });
   } catch (err) {
     console.warn('[ImpactTracker] Failed to store impact record:', err.message);
   }
@@ -552,15 +595,15 @@ function aggregateEffectiveness(impacts) {
       byCategory: {},
       byPriority: {},
       recentWins: [],
-      recentFailures: []
+      recentFailures: [],
     };
   }
 
   const overall = {
     total: impacts.length,
-    successful: impacts.filter(i => i.success).length,
+    successful: impacts.filter((i) => i.success).length,
     successRate: 0,
-    avgConfidence: mean(impacts.map(i => i.confidence))
+    avgConfidence: mean(impacts.map((i) => i.confidence)),
   };
   overall.successRate = round((overall.successful / overall.total) * 100, 1);
 
@@ -569,12 +612,26 @@ function aggregateEffectiveness(impacts) {
   for (const imp of impacts) {
     const cat = imp.category || 'general';
     if (!byCategory[cat]) {
-      byCategory[cat] = { total: 0, successful: 0, successRate: 0, avgPositionDelta: 0, avgClicksDelta: 0, _posList: [], _clicksList: [] };
+      byCategory[cat] = {
+        total: 0,
+        successful: 0,
+        successRate: 0,
+        avgPositionDelta: 0,
+        avgClicksDelta: 0,
+        _posList: [],
+        _clicksList: [],
+      };
     }
     byCategory[cat].total++;
-    if (imp.success) { byCategory[cat].successful++; }
-    if (imp.summary?.avgPositionDelta != null) { byCategory[cat]._posList.push(imp.summary.avgPositionDelta); }
-    if (imp.summary?.totalClicksDelta != null) { byCategory[cat]._clicksList.push(imp.summary.totalClicksDelta); }
+    if (imp.success) {
+      byCategory[cat].successful++;
+    }
+    if (imp.summary?.avgPositionDelta != null) {
+      byCategory[cat]._posList.push(imp.summary.avgPositionDelta);
+    }
+    if (imp.summary?.totalClicksDelta != null) {
+      byCategory[cat]._clicksList.push(imp.summary.totalClicksDelta);
+    }
   }
   for (const cat of Object.keys(byCategory)) {
     const c = byCategory[cat];
@@ -593,26 +650,37 @@ function aggregateEffectiveness(impacts) {
       byPriority[pri] = { total: 0, successful: 0, successRate: 0 };
     }
     byPriority[pri].total++;
-    if (imp.success) { byPriority[pri].successful++; }
+    if (imp.success) {
+      byPriority[pri].successful++;
+    }
   }
   for (const pri of Object.keys(byPriority)) {
-    byPriority[pri].successRate = round((byPriority[pri].successful / byPriority[pri].total) * 100, 1);
+    byPriority[pri].successRate = round(
+      (byPriority[pri].successful / byPriority[pri].total) * 100,
+      1
+    );
   }
 
   // Recent notable outcomes
   const sorted = [...impacts].sort((a, b) => new Date(b.measuredAt) - new Date(a.measuredAt));
-  const recentWins = sorted.filter(i => i.success).slice(0, 5).map(i => ({
-    title: i.title,
-    category: i.category,
-    narrative: i.narrative,
-    measuredAt: i.measuredAt
-  }));
-  const recentFailures = sorted.filter(i => !i.success).slice(0, 5).map(i => ({
-    title: i.title,
-    category: i.category,
-    narrative: i.narrative,
-    measuredAt: i.measuredAt
-  }));
+  const recentWins = sorted
+    .filter((i) => i.success)
+    .slice(0, 5)
+    .map((i) => ({
+      title: i.title,
+      category: i.category,
+      narrative: i.narrative,
+      measuredAt: i.measuredAt,
+    }));
+  const recentFailures = sorted
+    .filter((i) => !i.success)
+    .slice(0, 5)
+    .map((i) => ({
+      title: i.title,
+      category: i.category,
+      narrative: i.narrative,
+      measuredAt: i.measuredAt,
+    }));
 
   return { overall, byCategory, byPriority, recentWins, recentFailures };
 }
@@ -630,7 +698,9 @@ function aggregateEffectiveness(impacts) {
 function resolveAffectedKeywords(recommendation, consolidatedData) {
   // Try explicit list first
   const explicit = recommendation.affectedKeywords || [];
-  if (explicit.length > 0) { return explicit; }
+  if (explicit.length > 0) {
+    return explicit;
+  }
 
   const found = new Set();
 
@@ -642,8 +712,10 @@ function resolveAffectedKeywords(recommendation, consolidatedData) {
   }
 
   // From pageDetails — some contain queries
-  for (const pd of (recommendation.pageDetails || [])) {
-    if (pd.query) { found.add(pd.query.toLowerCase()); }
+  for (const pd of recommendation.pageDetails || []) {
+    if (pd.query) {
+      found.add(pd.query.toLowerCase());
+    }
     if (pd.topQueries) {
       for (const q of pd.topQueries) {
         found.add((typeof q === 'string' ? q : q.query || '').toLowerCase());
@@ -653,7 +725,10 @@ function resolveAffectedKeywords(recommendation, consolidatedData) {
 
   // Match title/description tokens against actual GSC queries
   if (found.size === 0 && consolidatedData?.gsc?.queries?.length) {
-    const titleWords = (recommendation.title || '').toLowerCase().split(/\s+/).filter(w => w.length > 3);
+    const titleWords = (recommendation.title || '')
+      .toLowerCase()
+      .split(/\s+/)
+      .filter((w) => w.length > 3);
     const gscQueries = consolidatedData.gsc.queries;
     for (const q of gscQueries) {
       const queryLower = (q.query || '').toLowerCase();
@@ -663,7 +738,9 @@ function resolveAffectedKeywords(recommendation, consolidatedData) {
           break;
         }
       }
-      if (found.size >= 10) { break; } // Cap to avoid over-matching
+      if (found.size >= 10) {
+        break;
+      } // Cap to avoid over-matching
     }
   }
 
@@ -676,12 +753,18 @@ function resolveAffectedKeywords(recommendation, consolidatedData) {
  */
 function resolveAffectedPages(recommendation) {
   const explicit = recommendation.affectedPages || [];
-  if (explicit.length > 0) { return explicit; }
+  if (explicit.length > 0) {
+    return explicit;
+  }
 
   const pages = new Set();
-  for (const pd of (recommendation.pageDetails || [])) {
-    if (pd.url) { pages.add(pd.url); }
-    if (pd.page) { pages.add(pd.page); }
+  for (const pd of recommendation.pageDetails || []) {
+    if (pd.url) {
+      pages.add(pd.url);
+    }
+    if (pd.page) {
+      pages.add(pd.page);
+    }
   }
 
   return [...pages];
@@ -706,25 +789,32 @@ export async function verifySchemaImplementation(consolidatedData, env) {
 
     for (const key of list.keys) {
       const baseline = await env.KV_HISTORY.get(key.name, 'json');
-      if (!baseline) { continue; }
+      if (!baseline) {
+        continue;
+      }
 
       // Only check baselines for schema-related recommendations
-      const isSchemaRec = baseline.category === 'schema' ||
+      const isSchemaRec =
+        baseline.category === 'schema' ||
         baseline.title?.toLowerCase().includes('schema') ||
         baseline.title?.toLowerCase().includes('rich snippet') ||
         baseline.title?.toLowerCase().includes('structured data');
-      if (!isSchemaRec) { continue; }
+      if (!isSchemaRec) {
+        continue;
+      }
 
       // Get the expected schema types from the baseline (if stored)
       const expectedTypes = baseline.expectedSchemaTypes || [];
 
       // Check each affected page
-      for (const pageUrl of (baseline.pages?.map(p => p.url || p) || [])) {
+      for (const pageUrl of baseline.pages?.map((p) => p.url || p) || []) {
         const ci = findContentInsight(consolidatedData, pageUrl);
-        if (!ci) { continue; }
+        if (!ci) {
+          continue;
+        }
 
         const el = ci.elements || ci.el || {};
-        const foundTypes = (el.schemas || []).map(s => s.type);
+        const foundTypes = (el.schemas || []).map((s) => s.type);
 
         if (!el.hasSchema || foundTypes.length === 0) {
           results.missing++;
@@ -733,11 +823,11 @@ export async function verifySchemaImplementation(consolidatedData, env) {
             status: 'missing',
             expected: expectedTypes,
             found: [],
-            message: 'Schema markup not yet detected on this page'
+            message: 'Schema markup not yet detected on this page',
           });
         } else if (expectedTypes.length > 0) {
-          const matched = expectedTypes.filter(t =>
-            foundTypes.some(f => f.toLowerCase() === t.toLowerCase())
+          const matched = expectedTypes.filter((t) =>
+            foundTypes.some((f) => f.toLowerCase() === t.toLowerCase())
           );
           if (matched.length === expectedTypes.length) {
             results.verified++;
@@ -746,18 +836,18 @@ export async function verifySchemaImplementation(consolidatedData, env) {
               status: 'verified',
               expected: expectedTypes,
               found: foundTypes,
-              message: `All expected schema types confirmed: ${matched.join(', ')}`
+              message: `All expected schema types confirmed: ${matched.join(', ')}`,
             });
           } else {
             results.partial++;
-            const missingTypes = expectedTypes.filter(t => !matched.includes(t));
+            const missingTypes = expectedTypes.filter((t) => !matched.includes(t));
             results.results.push({
               url: pageUrl,
               status: 'partial',
               expected: expectedTypes,
               found: foundTypes,
               missing: missingTypes,
-              message: `Found ${foundTypes.join(', ')} but still missing: ${missingTypes.join(', ')}`
+              message: `Found ${foundTypes.join(', ')} but still missing: ${missingTypes.join(', ')}`,
             });
           }
         } else {
@@ -768,7 +858,7 @@ export async function verifySchemaImplementation(consolidatedData, env) {
             status: 'verified',
             expected: [],
             found: foundTypes,
-            message: `Schema markup detected: ${foundTypes.join(', ')}`
+            message: `Schema markup detected: ${foundTypes.join(', ')}`,
           });
         }
       }
@@ -785,18 +875,22 @@ export async function verifySchemaImplementation(consolidatedData, env) {
  */
 function findContentInsight(consolidatedData, url) {
   const insights = consolidatedData?.contentInsights || [];
-  return insights.find(ci => ci.url === url || ci.page === url);
+  return insights.find((ci) => ci.url === url || ci.page === url);
 }
 
 // ── Utilities ───────────────────────────────────────────────────────────
 
 function mean(arr) {
-  if (!arr.length) { return 0; }
+  if (!arr.length) {
+    return 0;
+  }
   return arr.reduce((s, v) => s + v, 0) / arr.length;
 }
 
 function round(v, decimals) {
-  if (v == null || isNaN(v)) { return 0; }
+  if (v == null || isNaN(v)) {
+    return 0;
+  }
   const factor = 10 ** decimals;
   return Math.round(v * factor) / factor;
 }

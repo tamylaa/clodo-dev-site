@@ -30,7 +30,13 @@ import {
 import { buildPageTopbar } from '../config/page-nav.mjs';
 
 // ── Helpers ──────────────────────────────────────────────────────
-function esc(s) { return (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function esc(s) {
+  return (s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
 /**
  * Resolve the marketing worker URL.
@@ -40,9 +46,11 @@ function esc(s) { return (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').
  * @returns {string}
  */
 export function resolveMarketingUrl(env = {}) {
-  return env.MARKETING_URL
-    || env.MARKETING_BASE_URL
-    || 'https://visibility-marketing.wetechfounders.workers.dev';
+  return (
+    env.MARKETING_URL ||
+    env.MARKETING_BASE_URL ||
+    'https://visibility-marketing.wetechfounders.workers.dev'
+  );
 }
 
 // ── Shared CSS ───────────────────────────────────────────────────
@@ -67,7 +75,6 @@ function affiliateBaseCSS(brand) {
   `;
 }
 
-
 // ══════════════════════════════════════════════════════════════════
 // APPLICATION PAGE — GET /affiliate
 // ══════════════════════════════════════════════════════════════════
@@ -87,30 +94,36 @@ export function renderAffiliateApplicationPage(request, env, tenant = null) {
   const marketingUrl = resolveMarketingUrl(env);
 
   // Build tier cards from constants
-  const tierCardsHtml = AFFILIATE_TIERS.map(t => `
+  const tierCardsHtml = AFFILIATE_TIERS.map(
+    (t) => `
       <div class="tier${t.highlight ? ' highlight' : ''}">
         <div class="name">${esc(t.name)}</div>
         <div class="rate">${(t.rate * 100).toFixed(0)}<span>%</span></div>
         <div class="req">${t.minConversions}+ conversions</div>
-      </div>`).join('');
+      </div>`
+  ).join('');
 
   // Build steps from constants
-  const stepsHtml = AFFILIATE_STEPS.map(s => `
+  const stepsHtml = AFFILIATE_STEPS.map(
+    (s) => `
       <div class="step">
         <div class="num">${s.num}</div>
         <h3>${esc(s.title)}</h3>
         <p>${esc(s.description)}</p>
-      </div>`).join('');
+      </div>`
+  ).join('');
 
   // Build benefits from constants
-  const benefitsHtml = AFFILIATE_BENEFITS.map(b => `
+  const benefitsHtml = AFFILIATE_BENEFITS.map(
+    (b) => `
       <div class="benefit">
         <span class="icon">${b.icon}</span>
         <div>
           <h4>${esc(b.title)}</h4>
           <p>${esc(b.description)}</p>
         </div>
-      </div>`).join('');
+      </div>`
+  ).join('');
 
   // Topbar — public visitor context
   const topbar = buildPageTopbar({
@@ -319,7 +332,6 @@ export function renderAffiliateApplicationPage(request, env, tenant = null) {
   });
 }
 
-
 // ══════════════════════════════════════════════════════════════════
 // PORTAL PAGE — GET /affiliate/portal
 // ══════════════════════════════════════════════════════════════════
@@ -348,11 +360,13 @@ export function renderAffiliatePortalPage(request, env, tenant = null) {
   });
 
   // Serialize tiers to client-side JS from constants (single source of truth)
-  const tiersJson = JSON.stringify(AFFILIATE_TIERS.map(t => ({
-    name: t.name,
-    min: t.minConversions,
-    rate: (t.rate * 100),
-  })));
+  const tiersJson = JSON.stringify(
+    AFFILIATE_TIERS.map((t) => ({
+      name: t.name,
+      min: t.minConversions,
+      rate: t.rate * 100,
+    }))
+  );
 
   const html = `<!DOCTYPE html>
 <html lang="en">

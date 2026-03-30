@@ -5,7 +5,9 @@
 
 /** Escape HTML special characters to prevent XSS injection */
 function escapeHtml(str) {
-  if (!str) {return '';}
+  if (!str) {
+    return '';
+  }
   return String(str)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -24,51 +26,79 @@ function escapeHtml(str) {
 export function formatEmailNotification(recommendations, consolidatedData, branding = {}) {
   const emailHeading = branding.emailHeading || 'SEO Analytics Report';
   const accentColor = branding.primaryColor || '#667eea';
-  const headerGradient = branding.emailHeaderGradient || 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)';
+  const headerGradient =
+    branding.emailHeaderGradient || 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)';
   const summary = consolidatedData?.summary || {};
   const period = consolidatedData?.period || {};
   const periodStart = period.start ? new Date(period.start).toISOString().split('T')[0] : 'N/A';
-  const periodEnd = period.end ? new Date(period.end).toISOString().split('T')[0] : new Date().toISOString().split('T')[0];
+  const periodEnd = period.end
+    ? new Date(period.end).toISOString().split('T')[0]
+    : new Date().toISOString().split('T')[0];
 
   // Separate recommendations by priority
   const byPriority = {
-    critical: recommendations.filter(r => r.priority === 'critical'),
-    high: recommendations.filter(r => r.priority === 'high'),
-    medium: recommendations.filter(r => r.priority === 'medium'),
-    low: recommendations.filter(r => r.priority === 'low')
+    critical: recommendations.filter((r) => r.priority === 'critical'),
+    high: recommendations.filter((r) => r.priority === 'high'),
+    medium: recommendations.filter((r) => r.priority === 'medium'),
+    low: recommendations.filter((r) => r.priority === 'low'),
   };
 
   // Build performance metrics section (only if data exists)
   const hasPerformanceData = summary.avgCTR || summary.avgPosition || summary.totalClicks;
-  const performanceSection = hasPerformanceData ? `
+  const performanceSection = hasPerformanceData
+    ? `
     <div class="section">
       <div class="section-title">📈 Current Performance</div>
-      ${summary.topPerformingPages?.length > 0 ? `
+      ${
+        summary.topPerformingPages?.length > 0
+          ? `
       <div class="metric-box">
         <div class="metric-label">Top Performing Pages</div>
-        <div class="metric-value">${summary.topPerformingPages.slice(0, 3).map(p => escapeHtml(p)).join(', ')}</div>
-      </div>` : ''}
-      ${summary.totalClicks ? `
+        <div class="metric-value">${summary.topPerformingPages
+          .slice(0, 3)
+          .map((p) => escapeHtml(p))
+          .join(', ')}</div>
+      </div>`
+          : ''
+      }
+      ${
+        summary.totalClicks
+          ? `
       <div class="metric-box">
         <div class="metric-label">Total Clicks / Impressions</div>
         <div class="metric-value">${(summary.totalClicks || 0).toLocaleString()} / ${(summary.totalImpressions || 0).toLocaleString()}</div>
-      </div>` : ''}
-      ${summary.avgCTR ? `
+      </div>`
+          : ''
+      }
+      ${
+        summary.avgCTR
+          ? `
       <div class="metric-box">
         <div class="metric-label">Avg CTR</div>
         <div class="metric-value">${(summary.avgCTR * 100).toFixed(2)}%</div>
-      </div>` : ''}
-      ${summary.avgPosition ? `
+      </div>`
+          : ''
+      }
+      ${
+        summary.avgPosition
+          ? `
       <div class="metric-box">
         <div class="metric-label">Avg Position</div>
         <div class="metric-value">#${summary.avgPosition.toFixed(1)}</div>
-      </div>` : ''}
-      ${summary.trafficTrend && summary.trafficTrend !== 'insufficient_data' ? `
+      </div>`
+          : ''
+      }
+      ${
+        summary.trafficTrend && summary.trafficTrend !== 'insufficient_data'
+          ? `
       <div class="metric-box">
         <div class="metric-label">Traffic Trend</div>
         <div class="metric-value">${summary.trafficTrend === 'increasing' ? '📈 Increasing' : summary.trafficTrend === 'decreasing' ? '📉 Decreasing' : '➡️ Stable'}</div>
-      </div>` : ''}
-    </div>` : '';
+      </div>`
+          : ''
+      }
+    </div>`
+    : '';
 
   const html = `
 <!DOCTYPE html>
@@ -110,45 +140,63 @@ export function formatEmailNotification(recommendations, consolidatedData, brand
 
     ${performanceSection}
 
-    ${byPriority.critical.length > 0 ? `
+    ${
+      byPriority.critical.length > 0
+        ? `
     <div class="section">
       <div class="section-title">🚨 Critical Issues (Act Immediately)</div>
-      ${byPriority.critical.map(rec => formatRecommendationBlock(rec)).join('')}
+      ${byPriority.critical.map((rec) => formatRecommendationBlock(rec)).join('')}
     </div>
-    ` : ''}
+    `
+        : ''
+    }
 
-    ${byPriority.high.length > 0 ? `
+    ${
+      byPriority.high.length > 0
+        ? `
     <div class="section">
       <div class="section-title">⚠️ High Priority (This Week)</div>
-      ${byPriority.high.map(rec => formatRecommendationBlock(rec)).join('')}
+      ${byPriority.high.map((rec) => formatRecommendationBlock(rec)).join('')}
     </div>
-    ` : ''}
+    `
+        : ''
+    }
 
-    ${byPriority.medium.length > 0 ? `
+    ${
+      byPriority.medium.length > 0
+        ? `
     <div class="section">
       <div class="section-title">💡 Medium Priority</div>
-      ${byPriority.medium.map(rec => formatRecommendationBlock(rec)).join('')}
+      ${byPriority.medium.map((rec) => formatRecommendationBlock(rec)).join('')}
     </div>
-    ` : ''}
+    `
+        : ''
+    }
 
-    ${byPriority.low.length > 0 ? `
+    ${
+      byPriority.low.length > 0
+        ? `
     <div class="section">
       <div class="section-title">📋 Low Priority</div>
-      ${byPriority.low.map(rec => formatRecommendationBlock(rec)).join('')}
+      ${byPriority.low.map((rec) => formatRecommendationBlock(rec)).join('')}
     </div>
-    ` : ''}
+    `
+        : ''
+    }
 
     <div class="section">
       <div class="section-title">🎯 Quick Wins</div>
       <div class="action-items">
-        ${recommendations
-          .filter(r => r.priority === 'high' || r.priority === 'critical')
-          .slice(0, 5)
-          .map(r => {
-            const action = getFirstAction(r);
-            return `<div class="action-item">${action}</div>`;
-          })
-          .join('') || '<div class="action-item">Review the full dashboard for details</div>'}
+        ${
+          recommendations
+            .filter((r) => r.priority === 'high' || r.priority === 'critical')
+            .slice(0, 5)
+            .map((r) => {
+              const action = getFirstAction(r);
+              return `<div class="action-item">${action}</div>`;
+            })
+            .join('') || '<div class="action-item">Review the full dashboard for details</div>'
+        }
       </div>
     </div>
 
@@ -169,9 +217,13 @@ export function formatEmailNotification(recommendations, consolidatedData, brand
  */
 function getFirstAction(rec) {
   // v2 format: steps array
-  if (rec.steps?.length > 0) {return escapeHtml(rec.steps[0]);}
+  if (rec.steps?.length > 0) {
+    return escapeHtml(rec.steps[0]);
+  }
   // v1 format: nested recommendations array
-  if (rec.recommendations?.length > 0) {return escapeHtml(rec.recommendations[0]?.action || rec.recommendations[0]);}
+  if (rec.recommendations?.length > 0) {
+    return escapeHtml(rec.recommendations[0]?.action || rec.recommendations[0]);
+  }
   // Fallback
   return escapeHtml(rec.description || rec.title || 'Review recommendation');
 }
@@ -188,7 +240,8 @@ function formatRecommendationBlock(recommendation) {
   const expectedOutcomeText = escapeHtml(recommendation.expectedOutcome || '');
 
   // Get action steps — v2 uses steps[], v1 uses recommendations[]
-  const steps = recommendation.steps || (recommendation.recommendations || []).map(a => a.action || a);
+  const steps =
+    recommendation.steps || (recommendation.recommendations || []).map((a) => a.action || a);
 
   return `
     <div class="recommendation ${escapeHtml(recommendation.priority || 'medium')}">
@@ -199,21 +252,34 @@ function formatRecommendationBlock(recommendation) {
         ${primaryPageText ? `<span class="rec-type" style="margin-left:4px">📄 ${primaryPageText}</span>` : ''}
       </div>
       <p style="margin: 10px 0; font-size: 13px;">${descText}</p>
-      ${steps.length > 0 ? `
+      ${
+        steps.length > 0
+          ? `
         <div style="font-size: 12px; color: #555;">
           <strong>Steps:</strong>
           <ul style="margin: 5px 0; padding-left: 20px;">
-            ${steps.slice(0, 3).map(s => `
+            ${steps
+              .slice(0, 3)
+              .map(
+                (s) => `
               <li>${escapeHtml(typeof s === 'string' ? s : s.action || JSON.stringify(s))}</li>
-            `).join('')}
+            `
+              )
+              .join('')}
           </ul>
         </div>
-      ` : ''}
-      ${expectedOutcomeText ? `
+      `
+          : ''
+      }
+      ${
+        expectedOutcomeText
+          ? `
         <div style="font-size: 12px; color: #667eea; margin-top: 8px;">
           <strong>Expected Impact:</strong> ${expectedOutcomeText}
         </div>
-      ` : ''}
+      `
+          : ''
+      }
     </div>
   `;
 }
@@ -226,7 +292,9 @@ export function formatEmailNotificationPlainText(recommendations, consolidatedDa
   const summary = consolidatedData?.summary || {};
   const period = consolidatedData?.period || {};
   const periodStart = period.start ? new Date(period.start).toISOString().split('T')[0] : 'N/A';
-  const periodEnd = period.end ? new Date(period.end).toISOString().split('T')[0] : new Date().toISOString().split('T')[0];
+  const periodEnd = period.end
+    ? new Date(period.end).toISOString().split('T')[0]
+    : new Date().toISOString().split('T')[0];
 
   let text = `
 ${emailHeading}
@@ -255,26 +323,26 @@ CURRENT PERFORMANCE
     text += '\n';
   }
 
-  const critical = recommendations.filter(r => r.priority === 'critical');
+  const critical = recommendations.filter((r) => r.priority === 'critical');
   if (critical.length > 0) {
     text += `\nCRITICAL ISSUES (ACT IMMEDIATELY)\n`;
-    critical.forEach(r => {
+    critical.forEach((r) => {
       text += `\n• ${r.title}\n  ${r.description}\n`;
     });
   }
 
-  const high = recommendations.filter(r => r.priority === 'high');
+  const high = recommendations.filter((r) => r.priority === 'high');
   if (high.length > 0) {
     text += `\nHIGH PRIORITY\n`;
-    high.forEach(r => {
+    high.forEach((r) => {
       text += `\n• ${r.title}\n  ${r.description}\n`;
     });
   }
 
-  const medium = recommendations.filter(r => r.priority === 'medium');
+  const medium = recommendations.filter((r) => r.priority === 'medium');
   if (medium.length > 0) {
     text += `\nMEDIUM PRIORITY\n`;
-    medium.forEach(r => {
+    medium.forEach((r) => {
       text += `\n• ${r.title}\n  ${r.description}\n`;
     });
   }
@@ -287,5 +355,5 @@ CURRENT PERFORMANCE
 
 export default {
   formatEmailNotification,
-  formatEmailNotificationPlainText
+  formatEmailNotificationPlainText,
 };

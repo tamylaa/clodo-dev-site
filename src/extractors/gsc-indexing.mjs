@@ -1,13 +1,13 @@
 /**
  * GSC URL Inspection Extractor
- * 
+ *
  * Uses the Google Search Console URL Inspection API to check:
  *   - Indexing status (INDEXED, NOT_INDEXED, BLOCKED, etc.)
  *   - Coverage state (submitted/indexed, crawled/not indexed, etc.)
  *   - Last crawl time and HTTP status
  *   - Mobile usability
  *   - Rich results (structured data)
- * 
+ *
  * Rate limit: 2,000 URL inspections per day per property.
  * Strategy: Prioritize pages that matter most —
  *   1. Pages with declining traffic (potential deindexing)
@@ -21,7 +21,7 @@ import { GSC_API } from '../config/api-constants.mjs';
 
 /**
  * Inspect a prioritized batch of URLs and return indexing health data.
- * 
+ *
  * @param {Object} env - Worker environment
  * @param {Object} options
  * @param {string[]} options.urls - Explicit list of URLs to inspect (optional)
@@ -51,7 +51,7 @@ export async function inspectURLs(env, options = {}) {
       const config = {
         clientId: env.GOOGLE_SEARCH_CONSOLE_CLIENT_ID,
         clientSecret: env.GOOGLE_SEARCH_CONSOLE_CLIENT_SECRET,
-        refreshToken: env.GOOGLE_SEARCH_CONSOLE_REFRESH_TOKEN
+        refreshToken: env.GOOGLE_SEARCH_CONSOLE_REFRESH_TOKEN,
       };
       if (!config.clientId || !config.clientSecret || !config.refreshToken) {
         console.warn('[GSC/Inspect] Missing OAuth credentials, skipping URL inspection');
@@ -84,7 +84,7 @@ export async function inspectURLs(env, options = {}) {
   for (let i = 0; i < urlsToInspect.length; i += batchSize) {
     const batch = urlsToInspect.slice(i, i + batchSize);
     const batchResults = await Promise.allSettled(
-      batch.map(url => inspectSingleURL(accessToken, siteUrl, url))
+      batch.map((url) => inspectSingleURL(accessToken, siteUrl, url))
     );
 
     for (let j = 0; j < batchResults.length; j++) {
@@ -95,7 +95,7 @@ export async function inspectURLs(env, options = {}) {
         results.push({
           url: batch[j],
           error: result.reason?.message || 'Inspection failed',
-          inspectedAt: new Date().toISOString()
+          inspectedAt: new Date().toISOString(),
         });
       }
     }
@@ -110,27 +110,29 @@ export async function inspectURLs(env, options = {}) {
     results,
     summary,
     budgetUsed: results.length,
-    budgetRemaining: 2000 - results.length // Approximate — doesn't account for other calls today
+    budgetRemaining: 2000 - results.length, // Approximate — doesn't account for other calls today
   };
 
   // Store to R2
   if (env.R2_ANALYTICS) {
     const dateKey = new Date().toISOString().split('T')[0];
-    await env.R2_ANALYTICS.put(
-      `gsc/indexing/${dateKey}.json`,
-      JSON.stringify(report),
-      { httpMetadata: { contentType: 'application/json' } }
-    );
+    await env.R2_ANALYTICS.put(`gsc/indexing/${dateKey}.json`, JSON.stringify(report), {
+      httpMetadata: { contentType: 'application/json' },
+    });
   }
 
   // Store latest in KV for dashboard
   try {
     await env.KV_ANALYTICS.put('latest-indexing', JSON.stringify(report), {
-      expirationTtl: TTL.CONSOLIDATED_DATA
+      expirationTtl: TTL.CONSOLIDATED_DATA,
     });
-  } catch { /* non-critical */ }
+  } catch {
+    /* non-critical */
+  }
 
-  console.log(`[GSC/Inspect] ✓ ${results.length} URLs inspected — ${summary.indexed} indexed, ${summary.notIndexed} not indexed, ${summary.errors} errors`);
+  console.log(
+    `[GSC/Inspect] ✓ ${results.length} URLs inspected — ${summary.indexed} indexed, ${summary.notIndexed} not indexed, ${summary.errors} errors`
+  );
 
   return report;
 }
@@ -142,20 +144,17 @@ export async function inspectURLs(env, options = {}) {
  * https://developers.google.com/search-console/docs/url-inspection
  */
 async function inspectSingleURL(accessToken, siteUrl, url) {
-  const response = await fetch(
-    GSC_API.INSPECTION_URL,
-    {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${accessToken}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        inspectionUrl: url,
-        siteUrl: siteUrl
-      })
-    }
-  );
+  const response = await fetch(GSC_API.INSPECTION_URL, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      inspectionUrl: url,
+      siteUrl: siteUrl,
+    }),
+  });
 
   if (!response.ok) {
     const errorText = await response.text();
@@ -186,32 +185,34 @@ async function inspectSingleURL(accessToken, siteUrl, url) {
 
     // Mobile usability
     mobileUsability: result.mobileUsabilityResult?.verdict || null,
-    mobileIssues: (result.mobileUsabilityResult?.issues || []).map(i => ({
+    mobileIssues: (result.mobileUsabilityResult?.issues || []).map((i) => ({
       issueType: i.issueType,
       severity: i.severity,
-      message: i.message
+      message: i.message,
     })),
 
     // Rich results
-    richResults: (result.richResultsResult?.detectedItems || []).map(item => ({
+    richResults: (result.richResultsResult?.detectedItems || []).map((item) => ({
       type: item.richResultType,
-      items: (item.items || []).map(i => ({
+      items: (item.items || []).map((i) => ({
         name: i.name,
-        issues: (i.issues || []).map(issue => ({
+        issues: (i.issues || []).map((issue) => ({
           issueMessage: issue.issueMessage,
-          severity: issue.severity
-        }))
-      }))
+          severity: issue.severity,
+        })),
+      })),
     })),
 
     // AMP (if applicable)
-    ampResult: result.ampResult ? {
-      verdict: result.ampResult.verdict,
-      issues: (result.ampResult.issues || []).map(i => ({
-        issueMessage: i.issueMessage,
-        severity: i.severity
-      }))
-    } : null
+    ampResult: result.ampResult
+      ? {
+          verdict: result.ampResult.verdict,
+          issues: (result.ampResult.issues || []).map((i) => ({
+            issueMessage: i.issueMessage,
+            severity: i.severity,
+          })),
+        }
+      : null,
   };
 }
 
@@ -246,11 +247,17 @@ async function prioritizeURLs(env, consolidatedData, budget) {
         }
       }
     }
-  } catch { /* no previous data */ }
+  } catch {
+    /* no previous data */
+  }
 
   // 3. Lower priority: Pages from Cloudflare with traffic but not in GSC
   if (consolidatedData?.cloudflare?.topPages) {
-    const siteUrl = env?.SITE_URL ? (env.SITE_URL.startsWith('sc-domain:') ? 'https://' + env.SITE_URL.replace('sc-domain:', '') : env.SITE_URL) : '';
+    const siteUrl = env?.SITE_URL
+      ? env.SITE_URL.startsWith('sc-domain:')
+        ? 'https://' + env.SITE_URL.replace('sc-domain:', '')
+        : env.SITE_URL
+      : '';
     for (const page of consolidatedData.cloudflare.topPages) {
       if (page.path) {
         const fullUrl = `${siteUrl}${page.path}`;
@@ -271,17 +278,17 @@ async function prioritizeURLs(env, consolidatedData, budget) {
 // ─── Summary Builder ────────────────────────────────────────────────────────
 
 function buildIndexingSummary(results) {
-  const validResults = results.filter(r => !r.error);
+  const validResults = results.filter((r) => !r.error);
 
-  const indexed = validResults.filter(r =>
-    r.verdict === 'PASS' || r.indexingState?.includes('Submitted and indexed')
+  const indexed = validResults.filter(
+    (r) => r.verdict === 'PASS' || r.indexingState?.includes('Submitted and indexed')
   ).length;
 
-  const notIndexed = validResults.filter(r =>
-    r.verdict === 'FAIL' || r.verdict === 'NEUTRAL'
+  const notIndexed = validResults.filter(
+    (r) => r.verdict === 'FAIL' || r.verdict === 'NEUTRAL'
   ).length;
 
-  const errors = results.filter(r => r.error).length;
+  const errors = results.filter((r) => r.error).length;
 
   // Group by indexing state
   const byState = {};
@@ -291,19 +298,24 @@ function buildIndexingSummary(results) {
   }
 
   // Mobile usability summary
-  const mobileFriendly = validResults.filter(r => r.mobileUsability === 'VERDICT_PASS').length;
+  const mobileFriendly = validResults.filter((r) => r.mobileUsability === 'VERDICT_PASS').length;
   const mobileIssueCount = validResults.reduce((sum, r) => sum + (r.mobileIssues?.length || 0), 0);
 
   // Rich results summary
-  const withRichResults = validResults.filter(r => r.richResults && r.richResults.length > 0).length;
+  const withRichResults = validResults.filter(
+    (r) => r.richResults && r.richResults.length > 0
+  ).length;
 
   // Crawl freshness
   const crawlTimes = validResults
-    .filter(r => r.lastCrawlTime)
-    .map(r => new Date(r.lastCrawlTime).getTime());
-  const avgCrawlAge = crawlTimes.length > 0
-    ? Math.round((Date.now() - crawlTimes.reduce((a, b) => a + b, 0) / crawlTimes.length) / TTL_MS.ONE_DAY)
-    : null;
+    .filter((r) => r.lastCrawlTime)
+    .map((r) => new Date(r.lastCrawlTime).getTime());
+  const avgCrawlAge =
+    crawlTimes.length > 0
+      ? Math.round(
+          (Date.now() - crawlTimes.reduce((a, b) => a + b, 0) / crawlTimes.length) / TTL_MS.ONE_DAY
+        )
+      : null;
 
   return {
     total: results.length,
@@ -314,7 +326,7 @@ function buildIndexingSummary(results) {
     mobileFriendly,
     mobileIssueCount,
     withRichResults,
-    avgCrawlAgeDays: avgCrawlAge
+    avgCrawlAgeDays: avgCrawlAge,
   };
 }
 
@@ -325,7 +337,9 @@ function buildIndexingSummary(results) {
  * (e.g., page was indexed last week but not indexed now = deindexed alert)
  */
 export async function loadIndexingHistory(env, days = 7) {
-  if (!env.R2_ANALYTICS) { return []; }
+  if (!env.R2_ANALYTICS) {
+    return [];
+  }
 
   const history = [];
   const today = new Date();
@@ -341,7 +355,9 @@ export async function loadIndexingHistory(env, days = 7) {
         const data = await obj.json();
         history.push(data);
       }
-    } catch { /* missing day is fine */ }
+    } catch {
+      /* missing day is fine */
+    }
   }
 
   return history;
@@ -351,17 +367,19 @@ export async function loadIndexingHistory(env, days = 7) {
  * Detect indexing changes by comparing current vs previous inspection reports
  */
 export function detectIndexingChanges(currentReport, previousReports) {
-  if (!currentReport?.results || previousReports.length === 0) { return []; }
+  if (!currentReport?.results || previousReports.length === 0) {
+    return [];
+  }
 
   // Build map of previous states
   const previousStates = new Map();
   for (const report of previousReports) {
-    for (const result of (report.results || [])) {
+    for (const result of report.results || []) {
       if (result.url && !result.error) {
         previousStates.set(result.url, {
           verdict: result.verdict,
           indexingState: result.indexingState,
-          date: report.timestamp
+          date: report.timestamp,
         });
       }
     }
@@ -369,9 +387,13 @@ export function detectIndexingChanges(currentReport, previousReports) {
 
   const changes = [];
   for (const result of currentReport.results) {
-    if (result.error) { continue; }
+    if (result.error) {
+      continue;
+    }
     const previous = previousStates.get(result.url);
-    if (!previous) { continue; }
+    if (!previous) {
+      continue;
+    }
 
     if (previous.verdict !== result.verdict) {
       changes.push({
@@ -381,7 +403,7 @@ export function detectIndexingChanges(currentReport, previousReports) {
         currentState: result.indexingState,
         previousDate: previous.date,
         currentDate: currentReport.timestamp,
-        severity: result.verdict === 'FAIL' ? 'critical' : 'info'
+        severity: result.verdict === 'FAIL' ? 'critical' : 'info',
       });
     }
   }

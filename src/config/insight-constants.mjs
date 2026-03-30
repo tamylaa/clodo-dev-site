@@ -12,9 +12,18 @@
 // Source: industry aggregates — labelled as estimates in UI.
 // Keys are SERP position (1-based); values are decimal CTR.
 export const CTR_BENCHMARKS = Object.freeze({
-  1: 0.28, 2: 0.15, 3: 0.11, 4: 0.08, 5: 0.06,
-  6: 0.05, 7: 0.04, 8: 0.03, 9: 0.03, 10: 0.02,
-  15: 0.005, 20: 0.002,
+  1: 0.28,
+  2: 0.15,
+  3: 0.11,
+  4: 0.08,
+  5: 0.06,
+  6: 0.05,
+  7: 0.04,
+  8: 0.03,
+  9: 0.03,
+  10: 0.02,
+  15: 0.005,
+  20: 0.002,
 });
 
 // ── Effort Baselines (minutes per page by task category) ─────────────────
@@ -109,60 +118,76 @@ export function computeConfidence(signals = {}) {
 
   // Base score by category (some insight types are inherently more certain)
   const categoryBase = {
-    'page1-keywords': 70,     // We KNOW they rank page 1 with zero clicks — very clear signal
-    'ctr-crisis': 65,     // Clear CTR gap, but root cause less certain
-    'critical-pages': 55,     // Multi-signal aggregation — inherently noisier
-    'striking-distance': 50,  // Position change is harder to guarantee
-    'declining': 45,     // Trend data can reverse
-    'schema': 75,     // Binary: has schema or doesn't — very clear
-    'images': 70,     // Binary: alt-text missing or not
-    'content-depth': 55,     // Word count is a rough proxy for quality
-    'internal-linking': 60,   // Link count is measurable, impact less clear
-    'technical': 70,     // Technical issues are verifiable
-    'intent-mismatch': 50,    // Intent classification is imprecise
-    'serp-features': 45,     // SERP feature data is sparse
-    'content-gaps': 40,     // Speculative — potential new content
-    'cross-platform': 40,     // Platform comparison is directional
-    'indexing': 65,     // Indexing status is verifiable
-    'disappearing': 60,     // Indexing + traffic signals are verifiable
-    'seo-experiment': 70,     // Statistical tests are quantifiable
-    'migration': 55,     // Aggregate metrics — directional
-    'semantic-cannibalization': 60,  // Embedding similarity — measurable but depends on AI engine quality
-    'link-graph': 65,     // Link structure is objectively measurable
+    'page1-keywords': 70, // We KNOW they rank page 1 with zero clicks — very clear signal
+    'ctr-crisis': 65, // Clear CTR gap, but root cause less certain
+    'critical-pages': 55, // Multi-signal aggregation — inherently noisier
+    'striking-distance': 50, // Position change is harder to guarantee
+    declining: 45, // Trend data can reverse
+    schema: 75, // Binary: has schema or doesn't — very clear
+    images: 70, // Binary: alt-text missing or not
+    'content-depth': 55, // Word count is a rough proxy for quality
+    'internal-linking': 60, // Link count is measurable, impact less clear
+    technical: 70, // Technical issues are verifiable
+    'intent-mismatch': 50, // Intent classification is imprecise
+    'serp-features': 45, // SERP feature data is sparse
+    'content-gaps': 40, // Speculative — potential new content
+    'cross-platform': 40, // Platform comparison is directional
+    indexing: 65, // Indexing status is verifiable
+    disappearing: 60, // Indexing + traffic signals are verifiable
+    'seo-experiment': 70, // Statistical tests are quantifiable
+    migration: 55, // Aggregate metrics — directional
+    'semantic-cannibalization': 60, // Embedding similarity — measurable but depends on AI engine quality
+    'link-graph': 65, // Link structure is objectively measurable
     'technical-integrity': 70, // Canonical/redirect/duplicate checks are deterministic
     'index-quality': 68, // URL inspection outcomes are deterministic with moderate sampling bias
     'serp-ownership': 58, // Position-weighted ownership is directional but query-backed
-    'anomaly': 35,     // Anomalies need investigation, not action
+    anomaly: 35, // Anomalies need investigation, not action
     default: 50,
   };
 
   let score = categoryBase[category] ?? 50;
 
   // Impression volume boost — higher volume = more reliable signal
-  if (impressions >= 1000) { score += 10; }
-  else if (impressions >= 100) { score += 5; }
-  else if (impressions < 10) { score -= 5; }
+  if (impressions >= 1000) {
+    score += 10;
+  } else if (impressions >= 100) {
+    score += 5;
+  } else if (impressions < 10) {
+    score -= 5;
+  }
 
   // Content audit boost — having scan data makes diagnosis more precise
-  if (hasContentAudit) { score += 8; }
-  else if (scannedPages > 0) { score += Math.min(5, scannedPages * 2); }
+  if (hasContentAudit) {
+    score += 8;
+  } else if (scannedPages > 0) {
+    score += Math.min(5, scannedPages * 2);
+  }
 
   // Keyword count boost — more keywords = broader evidence
-  if (keywordCount >= 10) { score += 5; }
-  else if (keywordCount >= 3) { score += 2; }
+  if (keywordCount >= 10) {
+    score += 5;
+  } else if (keywordCount >= 3) {
+    score += 2;
+  }
 
   // Page count penalty — more pages = more generalised = less precise per-page
-  if (pageCount > 10) { score -= 5; }
+  if (pageCount > 10) {
+    score -= 5;
+  }
 
   // Stale data penalty
-  if (dataAgeDays > 30) { score -= 10; }
-  else if (dataAgeDays > 14) { score -= 5; }
+  if (dataAgeDays > 30) {
+    score -= 10;
+  } else if (dataAgeDays > 14) {
+    score -= 5;
+  }
 
   // Clamp to [15, 95]
   score = Math.max(15, Math.min(95, Math.round(score)));
 
   // Human label
-  const label = score >= 80 ? 'High' : score >= 60 ? 'Moderate' : score >= 40 ? 'Low' : 'Exploratory';
+  const label =
+    score >= 80 ? 'High' : score >= 60 ? 'Moderate' : score >= 40 ? 'Low' : 'Exploratory';
 
   return { score, label, percent: `${score}%` };
 }
@@ -182,7 +207,13 @@ export function computeConfidence(signals = {}) {
  * @returns {{ minutes: number, label: string }}
  */
 export function computePageEffort(opts = {}) {
-  const { issueTypes = [], issueCount = 0, wordGap = 0, missingAltCount = 0, linksToAdd = 0 } = opts;
+  const {
+    issueTypes = [],
+    issueCount = 0,
+    wordGap = 0,
+    missingAltCount = 0,
+    linksToAdd = 0,
+  } = opts;
 
   let minutes = 0;
 
@@ -212,9 +243,15 @@ export function computePageEffort(opts = {}) {
   }
 
   // Granular counts
-  if (missingAltCount > 0) { minutes += missingAltCount * EFFORT_BASELINES.imageAltFix; }
-  if (wordGap > 0) { minutes += Math.ceil(wordGap / 100) * EFFORT_BASELINES.contentWriting; }
-  if (linksToAdd > 0) { minutes += linksToAdd * EFFORT_BASELINES.internalLink; }
+  if (missingAltCount > 0) {
+    minutes += missingAltCount * EFFORT_BASELINES.imageAltFix;
+  }
+  if (wordGap > 0) {
+    minutes += Math.ceil(wordGap / 100) * EFFORT_BASELINES.contentWriting;
+  }
+  if (linksToAdd > 0) {
+    minutes += linksToAdd * EFFORT_BASELINES.internalLink;
+  }
 
   // Fallback if no specific types given
   if (minutes === 0 && issueCount > 0) {
@@ -226,10 +263,15 @@ export function computePageEffort(opts = {}) {
 
   // Human label
   let label;
-  if (minutes <= 15) { label = `~${minutes} min`; }
-  else if (minutes <= 60) { label = `~${Math.round(minutes / 5) * 5} min`; }
-  else if (minutes <= 120) { label = `~${(minutes / 60).toFixed(1)} hrs`; }
-  else { label = `~${Math.round(minutes / 60)} hrs`; }
+  if (minutes <= 15) {
+    label = `~${minutes} min`;
+  } else if (minutes <= 60) {
+    label = `~${Math.round(minutes / 5) * 5} min`;
+  } else if (minutes <= 120) {
+    label = `~${(minutes / 60).toFixed(1)} hrs`;
+  } else {
+    label = `~${Math.round(minutes / 60)} hrs`;
+  }
 
   return { minutes, label };
 }
@@ -242,10 +284,15 @@ export function computePageEffort(opts = {}) {
 export function computeInsightEffort(pageEfforts) {
   const total = pageEfforts.reduce((s, e) => s + (e.minutes || 0), 0);
   let label;
-  if (total <= 15) { label = `~${total} min`; }
-  else if (total <= 60) { label = `~${Math.round(total / 5) * 5} min`; }
-  else if (total <= 120) { label = `~${(total / 60).toFixed(1)} hrs`; }
-  else { label = `~${Math.round(total / 60)} hrs`; }
+  if (total <= 15) {
+    label = `~${total} min`;
+  } else if (total <= 60) {
+    label = `~${Math.round(total / 5) * 5} min`;
+  } else if (total <= 120) {
+    label = `~${(total / 60).toFixed(1)} hrs`;
+  } else {
+    label = `~${Math.round(total / 60)} hrs`;
+  }
   return { minutes: total, label };
 }
 
@@ -267,7 +314,8 @@ export function buildDoneDescription(opts = {}) {
   const { path, topKeyword, projectedClicks, currentPosition, category } = opts;
   const pageName = path || 'this page';
   const kwPhrase = topKeyword ? ` for "${topKeyword}"` : '';
-  const clickPhrase = projectedClicks > 0 ? `, targeting ~${projectedClicks} additional clicks/month` : '';
+  const clickPhrase =
+    projectedClicks > 0 ? `, targeting ~${projectedClicks} additional clicks/month` : '';
 
   switch (category) {
     case 'page1-keywords':

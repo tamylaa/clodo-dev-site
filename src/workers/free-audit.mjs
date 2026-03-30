@@ -59,30 +59,75 @@ import { hashKVKey, encryptObjectPII } from '../shared/pii-safe.mjs';
 
 /** Hostname blocklist — prevent scanning internal networks */
 const BLOCKED_HOSTNAMES = new Set([
-  'localhost', '0.0.0.0', '[::1]', 'metadata.google.internal',
-  'metadata.google', 'instance-data', 'kubernetes.default.svc',
+  'localhost',
+  '0.0.0.0',
+  '[::1]',
+  'metadata.google.internal',
+  'metadata.google',
+  'instance-data',
+  'kubernetes.default.svc',
 ]);
+
+const BLOCKED_HOSTNAME_SUFFIXES = ['.internal', '.local', '.localdomain', '.lan', '.home.arpa'];
+
+function normalizeHostname(hostname) {
+  return String(hostname || '')
+    .trim()
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.+$/g, '')
+    .toLowerCase();
+}
 
 /** Test whether hostname resolves to a private/reserved IP range */
 function isPrivateOrReserved(hostname) {
-  if (BLOCKED_HOSTNAMES.has(hostname.toLowerCase())) { return true; }
+  const normalizedHost = normalizeHostname(hostname);
+  if (!normalizedHost) {
+    return true;
+  }
+  if (BLOCKED_HOSTNAMES.has(normalizedHost)) {
+    return true;
+  }
+  if (BLOCKED_HOSTNAME_SUFFIXES.some((suffix) => normalizedHost.endsWith(suffix))) {
+    return true;
+  }
 
   // IPv4 private/reserved ranges
-  const ipv4 = hostname.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  const ipv4 = normalizedHost.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   if (ipv4) {
     const [, a, b] = ipv4.map(Number);
-    if (a === 10) { return true; }                             // 10.0.0.0/8
-    if (a === 172 && b >= 16 && b <= 31) { return true; }      // 172.16.0.0/12
-    if (a === 192 && b === 168) { return true; }                // 192.168.0.0/16
-    if (a === 127) { return true; }                             // 127.0.0.0/8
-    if (a === 169 && b === 254) { return true; }                // 169.254.0.0/16 (link-local + cloud metadata)
-    if (a === 0) { return true; }                               // 0.0.0.0/8
-    if (a >= 224) { return true; }                              // multicast + reserved
+    if (a === 10) {
+      return true;
+    } // 10.0.0.0/8
+    if (a === 172 && b >= 16 && b <= 31) {
+      return true;
+    } // 172.16.0.0/12
+    if (a === 192 && b === 168) {
+      return true;
+    } // 192.168.0.0/16
+    if (a === 127) {
+      return true;
+    } // 127.0.0.0/8
+    if (a === 169 && b === 254) {
+      return true;
+    } // 169.254.0.0/16 (link-local + cloud metadata)
+    if (a === 0) {
+      return true;
+    } // 0.0.0.0/8
+    if (a >= 224) {
+      return true;
+    } // multicast + reserved
   }
 
   // IPv6 loopback / link-local
-  const cleaned = hostname.replace(/^\[|\]$/g, '');
-  if (cleaned === '::1' || cleaned.startsWith('fe80:') || cleaned.startsWith('fc00:') || cleaned.startsWith('fd')) { return true; }
+  const cleaned = normalizedHost;
+  if (
+    cleaned === '::1' ||
+    cleaned.startsWith('fe80:') ||
+    cleaned.startsWith('fc00:') ||
+    cleaned.startsWith('fd')
+  ) {
+    return true;
+  }
 
   return false;
 }
@@ -90,30 +135,39 @@ function isPrivateOrReserved(hostname) {
 // ── Rate Limiting (KV-backed per-IP) ─────────────────────────────────────
 
 async function checkAuditRateLimit(req, env) {
-  if (!env?.KV_CACHE) { return true; } // no KV → allow (dev mode)
-  const ip = req.headers.get('CF-Connecting-IP') ||
+  if (!env?.KV_CACHE) {
+    return { allowed: true, retryAfter: null };
+  } // no KV → allow (dev mode)
+  const ip =
+    req.headers.get('CF-Connecting-IP') ||
     req.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
     'unknown';
   const key = `audit-rl:${ip}`;
   try {
-    const count = parseInt(await env.KV_CACHE.get(key) || '0', 10);
-    if (count >= AUDIT_RATE_LIMIT) { return false; }
+    const count = parseInt((await env.KV_CACHE.get(key)) || '0', 10);
+    if (count >= AUDIT_RATE_LIMIT) {
+      return { allowed: false, retryAfter: AUDIT_RATE_WINDOW };
+    }
     await env.KV_CACHE.put(key, String(count + 1), { expirationTtl: AUDIT_RATE_WINDOW });
-    return true;
+    return { allowed: true, retryAfter: null };
   } catch {
-    return true; // fail-open on KV errors
+    return { allowed: true, retryAfter: null }; // fail-open on KV errors
   }
 }
 
 // ── Hash helper (IP anonymisation for D1) ────────────────────────────────
 
 async function hashIP(ip) {
-  if (!ip || ip === 'unknown') { return null; }
+  if (!ip || ip === 'unknown') {
+    return null;
+  }
   try {
     const data = new TextEncoder().encode(ip);
     const buf = await crypto.subtle.digest('SHA-256', data);
-    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
-  } catch { return null; }
+    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  } catch {
+    return null;
+  }
 }
 
 // ── Audit Form Page (GET /audit) ─────────────────────────────────────────
@@ -127,7 +181,10 @@ async function hashIP(ip) {
 export function handleAuditPage(req, opts = {}) {
   const brand = resolveBrand(opts.env, opts.tenant);
   return new Response(renderAuditFormPage('', brand), {
-    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'public, max-age=3600',
+    },
   });
 }
 
@@ -151,7 +208,7 @@ export async function handleAuditRequest(req, env) {
         const body = await req.json();
         targetUrl = body.url?.trim();
       } catch {
-        return errorResponse('Invalid request body', 400);
+        return errorResponse('Invalid request body', 400, null, req);
       }
     }
   } else {
@@ -159,14 +216,14 @@ export async function handleAuditRequest(req, env) {
   }
 
   if (!targetUrl) {
-    return errorResponse('Please provide a URL to audit', 400);
+    return errorResponse('Please provide a URL to audit', 400, null, req);
   }
 
   // ── Pre-normalization protocol check ──────────────────────────
   // Reject non-HTTP protocols BEFORE normalization adds 'https://' prefix,
   // otherwise 'ftp://evil.com' would become 'https://ftp://evil.com' and bypass.
   if (/^(ftp|file|gopher|data|javascript|blob|ws|wss):\/\//i.test(targetUrl)) {
-    return errorResponse('Only HTTP and HTTPS URLs are supported.', 400);
+    return errorResponse('Only HTTP and HTTPS URLs are supported.', 400, null, req);
   }
 
   // Normalize URL
@@ -178,21 +235,47 @@ export async function handleAuditRequest(req, env) {
   try {
     parsedTarget = new URL(targetUrl);
   } catch {
-    return errorResponse('Invalid URL format. Please enter a valid website address.', 400);
+    return errorResponse(
+      'Invalid URL format. Please enter a valid website address.',
+      400,
+      null,
+      req
+    );
+  }
+
+  // Catch malformed hostnames before attempting network fetch.
+  const cleanedHost = normalizeHostname(parsedTarget.hostname);
+  const isIPv6 = cleanedHost.includes(':');
+  const isIPv4 = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(cleanedHost);
+  const isHostname =
+    /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$/i.test(
+      cleanedHost
+    );
+  const blockedHost = isPrivateOrReserved(cleanedHost);
+  const hasPublicHostnameShape = isHostname && cleanedHost.includes('.');
+  if (!cleanedHost || (!isIPv6 && !isIPv4 && !hasPublicHostnameShape && !blockedHost)) {
+    return errorResponse(
+      'Invalid URL format. Please enter a valid website address.',
+      400,
+      null,
+      req
+    );
   }
 
   // ── SSRF Protection ───────────────────────────────────────────
   if (parsedTarget.protocol !== 'https:' && parsedTarget.protocol !== 'http:') {
-    return errorResponse('Only HTTP and HTTPS URLs are supported.', 400);
+    return errorResponse('Only HTTP and HTTPS URLs are supported.', 400, null, req);
   }
-  if (isPrivateOrReserved(parsedTarget.hostname)) {
-    return errorResponse('Cannot audit internal or private network addresses.', 400);
+  if (blockedHost) {
+    return errorResponse('Cannot audit internal or private network addresses.', 400, null, req);
   }
 
   // ── Rate Limiting ─────────────────────────────────────────────
-  const allowed = await checkAuditRateLimit(req, env);
-  if (!allowed) {
-    return errorResponse('Rate limit exceeded. Please try again in an hour.', 429);
+  const rateLimit = await checkAuditRateLimit(req, env);
+  if (!rateLimit.allowed) {
+    return errorResponse('Rate limit exceeded. Please try again in an hour.', 429, null, req, {
+      retryAfter: rateLimit.retryAfter,
+    });
   }
 
   // Resolve brand for white-label support (once, reused for cached + fresh paths)
@@ -206,7 +289,9 @@ export async function handleAuditRequest(req, env) {
       if (cached) {
         return respondWithAudit(cached, req, true, brand);
       }
-    } catch { /* no cache — proceed */ }
+    } catch {
+      /* no cache — proceed */
+    }
   }
 
   // Fetch the page
@@ -216,7 +301,7 @@ export async function handleAuditRequest(req, env) {
     const response = await fetch(targetUrl, {
       headers: {
         'User-Agent': `${brand.productName.replace(/\s+/g, '')}-Audit/1.0 (SEO Analyzer; +${brand.siteUrl}/audit)`,
-        'Accept': 'text/html,application/xhtml+xml',
+        Accept: 'text/html,application/xhtml+xml',
         'Accept-Language': 'en-US,en;q=0.9',
       },
       redirect: 'follow',
@@ -227,13 +312,23 @@ export async function handleAuditRequest(req, env) {
     headers = Object.fromEntries(response.headers.entries());
     html = await response.text();
   } catch (err) {
-    return errorResponse(`Failed to fetch the page: ${err.message}. Make sure the URL is publicly accessible.`, 502);
+    return errorResponse(
+      `Failed to fetch the page: ${err.message}. Make sure the URL is publicly accessible.`,
+      502,
+      null,
+      req
+    );
   }
 
   // ── Run analysis + contact extraction + topic extraction in parallel ──
   const [audit, contactResult, topicResult] = await Promise.all([
     Promise.resolve(analyzeHTML(html, targetUrl, headers, statusCode, fetchDuration)),
-    extractContacts(targetUrl, html).catch(() => ({ emails: [], best: null, sources: [], pagesScanned: 0 })),
+    extractContacts(targetUrl, html).catch(() => ({
+      emails: [],
+      best: null,
+      sources: [],
+      pagesScanned: 0,
+    })),
     Promise.resolve(extractTopics(html, targetUrl)),
   ]);
 
@@ -246,23 +341,34 @@ export async function handleAuditRequest(req, env) {
   if (env?.KV_CACHE) {
     try {
       await env.KV_CACHE.put(cacheKey, JSON.stringify(audit), { expirationTtl: TTL.AUDIT_CACHE });
-    } catch { /* non-critical */ }
+    } catch {
+      /* non-critical */
+    }
   }
 
   // ── Emit audit.completed event (fire-and-forget) ──────────────
   try {
-    const ip = req.headers.get('CF-Connecting-IP') || req.headers.get('X-Forwarded-For')?.split(',')[0]?.trim();
-    emitPlatformEvent(env, PLATFORM_EVENTS.AUDIT_COMPLETED, {
-      url: targetUrl,
-      domain: parsedTarget.hostname,
-      score: audit.score,
-      grade: audit.grade,
-      issueCount: audit.issues.length,
-      topicCount: topicResult.topics.length,
-      contactsFound: contactResult.emails.length,
-      competitiveness: topicResult.competitiveness,
-    }, { ip }).catch(() => { });
-  } catch { /* non-critical */ }
+    const ip =
+      req.headers.get('CF-Connecting-IP') ||
+      req.headers.get('X-Forwarded-For')?.split(',')[0]?.trim();
+    emitPlatformEvent(
+      env,
+      PLATFORM_EVENTS.AUDIT_COMPLETED,
+      {
+        url: targetUrl,
+        domain: parsedTarget.hostname,
+        score: audit.score,
+        grade: audit.grade,
+        issueCount: audit.issues.length,
+        topicCount: topicResult.topics.length,
+        contactsFound: contactResult.emails.length,
+        competitiveness: topicResult.competitiveness,
+      },
+      { ip }
+    ).catch(() => {});
+  } catch {
+    /* non-critical */
+  }
 
   return respondWithAudit(audit, req, false, brand);
 }
@@ -279,7 +385,9 @@ export async function handleAuditRequest(req, env) {
  */
 export async function handleAuditConfirm(req, env) {
   let body;
-  try { body = await req.json(); } catch {
+  try {
+    body = await req.json();
+  } catch {
     return jsonResponse({ error: 'Invalid JSON' }, 400);
   }
 
@@ -294,10 +402,14 @@ export async function handleAuditConfirm(req, env) {
   }
 
   let domain;
-  try { domain = new URL(url).hostname.replace(/^www\./, ''); } catch {
+  try {
+    domain = new URL(url).hostname.replace(/^www\./, '');
+  } catch {
     return jsonResponse({ error: 'Invalid URL' }, 400);
   }
-  const ip = req.headers.get('CF-Connecting-IP') || req.headers.get('X-Forwarded-For')?.split(',')[0]?.trim();
+  const ip =
+    req.headers.get('CF-Connecting-IP') ||
+    req.headers.get('X-Forwarded-For')?.split(',')[0]?.trim();
   const ipHash = await hashIP(ip);
   const userAgent = (req.headers.get('User-Agent') || '').slice(0, 200);
   const referrer = req.headers.get('Referer') || null;
@@ -308,25 +420,39 @@ export async function handleAuditConfirm(req, env) {
       // Upsert: if same domain+email exists, update score rather than insert duplicate
       const existing = await env.DB.prepare(
         'SELECT id, audit_count FROM audit_leads WHERE domain = ? AND email = ? LIMIT 1'
-      ).bind(domain, email).first();
+      )
+        .bind(domain, email)
+        .first();
 
       if (existing) {
         await env.DB.prepare(
           `UPDATE audit_leads SET last_score = ?, score_delta = ? - score, audit_count = audit_count + 1,
            updated_at = datetime('now') WHERE id = ?`
-        ).bind(score || 0, score || 0, existing.id).run();
+        )
+          .bind(score || 0, score || 0, existing.id)
+          .run();
       } else {
         await env.DB.prepare(
           `INSERT INTO audit_leads (url, domain, email, email_source, score, grade, ip_hash, user_agent, referrer, topics_json)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-        ).bind(
-          url, domain, email, source || 'user-input',
-          score || 0, grade || '?',
-          ipHash, userAgent, referrer,
-          topics ? JSON.stringify(topics) : null
-        ).run();
+        )
+          .bind(
+            url,
+            domain,
+            email,
+            source || 'user-input',
+            score || 0,
+            grade || '?',
+            ipHash,
+            userAgent,
+            referrer,
+            topics ? JSON.stringify(topics) : null
+          )
+          .run();
       }
-    } catch { /* D1 error — non-critical, continue */ }
+    } catch {
+      /* D1 error — non-critical, continue */
+    }
   }
 
   // ── 2. Write prospect:{hash} to KV for lifecycle emails ──────
@@ -346,26 +472,36 @@ export async function handleAuditConfirm(req, env) {
       await env.KV_ANALYTICS.put(kvKey, JSON.stringify(safeProspect), {
         expirationTtl: TTL.AUDIT_LEAD,
       });
-    } catch { /* non-critical */ }
+    } catch {
+      /* non-critical */
+    }
   }
 
   // ── 3. Emit lead.captured event ───────────────────────────────
   try {
-    emitPlatformEvent(env, PLATFORM_EVENTS.LEAD_CAPTURED, {
-      email,
-      domain,
-      source: 'free-audit',
-      score: score || 0,
-      grade: grade || '?',
-      url,
-    }, { email }).catch(() => { });
-  } catch { /* non-critical */ }
+    emitPlatformEvent(
+      env,
+      PLATFORM_EVENTS.LEAD_CAPTURED,
+      {
+        email,
+        domain,
+        source: 'free-audit',
+        score: score || 0,
+        grade: grade || '?',
+        url,
+      },
+      { email }
+    ).catch(() => {});
+  } catch {
+    /* non-critical */
+  }
 
   // ── 4. Set attribution cookie ─────────────────────────────────
-  const cookieHeader = `${AUDIT_ATTRIBUTION_COOKIE}=${encodeURIComponent(domain)};` +
+  const cookieHeader =
+    `${AUDIT_ATTRIBUTION_COOKIE}=${encodeURIComponent(domain)};` +
     ` Path=/; Max-Age=${AUDIT_ATTRIBUTION_MAX_AGE}; HttpOnly; Secure; SameSite=Lax`;
 
-  return jsonResponse({ ok: true, message: 'Report saved. We\'ll track your score weekly.' }, 200, {
+  return jsonResponse({ ok: true, message: "Report saved. We'll track your score weekly." }, 200, {
     'Set-Cookie': cookieHeader,
   });
 }
@@ -384,40 +520,81 @@ export function analyzeHTML(html, url, headers, statusCode, fetchDuration) {
   const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
   const title = titleMatch ? titleMatch[1].trim() : '';
   if (!title) {
-    issues.push({ category: 'Meta', severity: 'critical', issue: 'Missing page title', fix: 'Add a <title> tag with your primary keyword. Keep it under 60 characters.' });
+    issues.push({
+      category: 'Meta',
+      severity: 'critical',
+      issue: 'Missing page title',
+      fix: 'Add a <title> tag with your primary keyword. Keep it under 60 characters.',
+    });
     score -= 15;
   } else if (title.length > 60) {
-    issues.push({ category: 'Meta', severity: 'warning', issue: `Title too long (${title.length} chars)`, fix: 'Shorten to under 60 characters to avoid truncation in search results.' });
+    issues.push({
+      category: 'Meta',
+      severity: 'warning',
+      issue: `Title too long (${title.length} chars)`,
+      fix: 'Shorten to under 60 characters to avoid truncation in search results.',
+    });
     score -= 5;
   } else if (title.length < 20) {
-    issues.push({ category: 'Meta', severity: 'warning', issue: `Title too short (${title.length} chars)`, fix: 'Expand to 30-60 characters to fully utilize SERP real estate.' });
+    issues.push({
+      category: 'Meta',
+      severity: 'warning',
+      issue: `Title too short (${title.length} chars)`,
+      fix: 'Expand to 30-60 characters to fully utilize SERP real estate.',
+    });
     score -= 3;
   } else {
     passes.push({ category: 'Meta', check: `Title tag present (${title.length} chars)` });
   }
 
   // ── 2. Meta Description ────────────────────────────────────────────
-  const descMatch = html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([\s\S]*?)["'][^>]*>/i) ||
+  const descMatch =
+    html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([\s\S]*?)["'][^>]*>/i) ||
     html.match(/<meta[^>]+content=["']([\s\S]*?)["'][^>]+name=["']description["'][^>]*>/i);
   const description = descMatch ? descMatch[1].trim() : '';
   if (!description) {
-    issues.push({ category: 'Meta', severity: 'critical', issue: 'Missing meta description', fix: 'Add a compelling meta description (120-160 chars) with your target keyword and a call to action.' });
+    issues.push({
+      category: 'Meta',
+      severity: 'critical',
+      issue: 'Missing meta description',
+      fix: 'Add a compelling meta description (120-160 chars) with your target keyword and a call to action.',
+    });
     score -= 10;
   } else if (description.length > 160) {
-    issues.push({ category: 'Meta', severity: 'warning', issue: `Meta description too long (${description.length} chars)`, fix: 'Shorten to 120-160 characters for optimal display.' });
+    issues.push({
+      category: 'Meta',
+      severity: 'warning',
+      issue: `Meta description too long (${description.length} chars)`,
+      fix: 'Shorten to 120-160 characters for optimal display.',
+    });
     score -= 3;
   } else if (description.length < 70) {
-    issues.push({ category: 'Meta', severity: 'warning', issue: `Meta description too short (${description.length} chars)`, fix: 'Expand to 120-160 characters to improve click-through rate.' });
+    issues.push({
+      category: 'Meta',
+      severity: 'warning',
+      issue: `Meta description too short (${description.length} chars)`,
+      fix: 'Expand to 120-160 characters to improve click-through rate.',
+    });
     score -= 3;
   } else {
-    passes.push({ category: 'Meta', check: `Meta description present (${description.length} chars)` });
+    passes.push({
+      category: 'Meta',
+      check: `Meta description present (${description.length} chars)`,
+    });
   }
 
   // ── 3. Canonical Tag ───────────────────────────────────────────────
-  const canonicalMatch = html.match(/<link[^>]+rel=["']canonical["'][^>]+href=["']([\s\S]*?)["'][^>]*>/i);
+  const canonicalMatch = html.match(
+    /<link[^>]+rel=["']canonical["'][^>]+href=["']([\s\S]*?)["'][^>]*>/i
+  );
   const canonical = canonicalMatch ? canonicalMatch[1].trim() : '';
   if (!canonical) {
-    issues.push({ category: 'Technical', severity: 'warning', issue: 'Missing canonical tag', fix: 'Add <link rel="canonical" href="..."> to prevent duplicate content issues.' });
+    issues.push({
+      category: 'Technical',
+      severity: 'warning',
+      issue: 'Missing canonical tag',
+      fix: 'Add <link rel="canonical" href="..."> to prevent duplicate content issues.',
+    });
     score -= 5;
   } else {
     passes.push({ category: 'Technical', check: 'Canonical tag present' });
@@ -429,22 +606,38 @@ export function analyzeHTML(html, url, headers, statusCode, fetchDuration) {
   const h3Matches = html.match(/<h3[^>]*>[\s\S]*?<\/h3>/gi) || [];
 
   if (h1Matches.length === 0) {
-    issues.push({ category: 'Content', severity: 'critical', issue: 'Missing H1 heading', fix: 'Add exactly one H1 tag with your primary keyword.' });
+    issues.push({
+      category: 'Content',
+      severity: 'critical',
+      issue: 'Missing H1 heading',
+      fix: 'Add exactly one H1 tag with your primary keyword.',
+    });
     score -= 10;
   } else if (h1Matches.length > 1) {
-    issues.push({ category: 'Content', severity: 'warning', issue: `Multiple H1 tags (${h1Matches.length})`, fix: 'Use only one H1 per page for clear topical focus.' });
+    issues.push({
+      category: 'Content',
+      severity: 'warning',
+      issue: `Multiple H1 tags (${h1Matches.length})`,
+      fix: 'Use only one H1 per page for clear topical focus.',
+    });
     score -= 5;
   } else {
     passes.push({ category: 'Content', check: 'Single H1 tag present' });
   }
 
   if (h2Matches.length === 0 && html.length > 2000) {
-    issues.push({ category: 'Content', severity: 'info', issue: 'No H2 headings found', fix: 'Add H2 subheadings to structure your content and target secondary keywords.' });
+    issues.push({
+      category: 'Content',
+      severity: 'info',
+      issue: 'No H2 headings found',
+      fix: 'Add H2 subheadings to structure your content and target secondary keywords.',
+    });
     score -= 3;
   }
 
   // ── 5. Schema.org Markup ───────────────────────────────────────────
-  const jsonLdMatches = html.match(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi) || [];
+  const jsonLdMatches =
+    html.match(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi) || [];
   const microdataMatch = html.match(/itemscope|itemtype/i);
   const rdfa = html.match(/typeof=["']schema:/i);
 
@@ -453,16 +646,30 @@ export function analyzeHTML(html, url, headers, statusCode, fetchDuration) {
     try {
       const content = block.replace(/<script[^>]*>/i, '').replace(/<\/script>/i, '');
       const parsed = JSON.parse(content);
-      const type = parsed['@type'] || (Array.isArray(parsed['@graph']) ? parsed['@graph'].map(g => g['@type']).join(', ') : 'Unknown');
+      const type =
+        parsed['@type'] ||
+        (Array.isArray(parsed['@graph'])
+          ? parsed['@graph'].map((g) => g['@type']).join(', ')
+          : 'Unknown');
       schemaTypes.push(type);
-    } catch { /* malformed JSON-LD */ }
+    } catch {
+      /* malformed JSON-LD */
+    }
   }
 
   if (jsonLdMatches.length === 0 && !microdataMatch && !rdfa) {
-    issues.push({ category: 'Schema', severity: 'warning', issue: 'No structured data found', fix: 'Add JSON-LD schema markup (Article, Product, FAQPage, Organization, etc.) to qualify for rich results.' });
+    issues.push({
+      category: 'Schema',
+      severity: 'warning',
+      issue: 'No structured data found',
+      fix: 'Add JSON-LD schema markup (Article, Product, FAQPage, Organization, etc.) to qualify for rich results.',
+    });
     score -= 8;
   } else {
-    passes.push({ category: 'Schema', check: `Schema markup detected: ${schemaTypes.join(', ') || 'Microdata/RDFa'}` });
+    passes.push({
+      category: 'Schema',
+      check: `Schema markup detected: ${schemaTypes.join(', ') || 'Microdata/RDFa'}`,
+    });
   }
 
   // ── 6. Open Graph Tags ─────────────────────────────────────────────
@@ -470,12 +677,23 @@ export function analyzeHTML(html, url, headers, statusCode, fetchDuration) {
   const ogDesc = html.match(/<meta[^>]+property=["']og:description["']/i);
   const ogImage = html.match(/<meta[^>]+property=["']og:image["']/i);
   const ogMissing = [];
-  if (!ogTitle) { ogMissing.push('og:title'); }
-  if (!ogDesc) { ogMissing.push('og:description'); }
-  if (!ogImage) { ogMissing.push('og:image'); }
+  if (!ogTitle) {
+    ogMissing.push('og:title');
+  }
+  if (!ogDesc) {
+    ogMissing.push('og:description');
+  }
+  if (!ogImage) {
+    ogMissing.push('og:image');
+  }
 
   if (ogMissing.length > 0) {
-    issues.push({ category: 'Social', severity: 'info', issue: `Missing Open Graph tags: ${ogMissing.join(', ')}`, fix: 'Add OG tags to control how your page appears when shared on social media.' });
+    issues.push({
+      category: 'Social',
+      severity: 'info',
+      issue: `Missing Open Graph tags: ${ogMissing.join(', ')}`,
+      fix: 'Add OG tags to control how your page appears when shared on social media.',
+    });
     score -= ogMissing.length * 2;
   } else {
     passes.push({ category: 'Social', check: 'Open Graph tags present' });
@@ -484,7 +702,12 @@ export function analyzeHTML(html, url, headers, statusCode, fetchDuration) {
   // ── 7. Mobile Viewport ─────────────────────────────────────────────
   const viewportMatch = html.match(/<meta[^>]+name=["']viewport["']/i);
   if (!viewportMatch) {
-    issues.push({ category: 'Mobile', severity: 'critical', issue: 'Missing viewport meta tag', fix: 'Add <meta name="viewport" content="width=device-width, initial-scale=1"> for mobile-friendliness.' });
+    issues.push({
+      category: 'Mobile',
+      severity: 'critical',
+      issue: 'Missing viewport meta tag',
+      fix: 'Add <meta name="viewport" content="width=device-width, initial-scale=1"> for mobile-friendliness.',
+    });
     score -= 10;
   } else {
     passes.push({ category: 'Mobile', check: 'Viewport meta tag present' });
@@ -494,7 +717,12 @@ export function analyzeHTML(html, url, headers, statusCode, fetchDuration) {
   if (parsedUrl.protocol === 'https:') {
     passes.push({ category: 'Security', check: 'HTTPS enabled' });
   } else {
-    issues.push({ category: 'Security', severity: 'critical', issue: 'Not using HTTPS', fix: 'Migrate to HTTPS. Google penalizes non-HTTPS sites in rankings.' });
+    issues.push({
+      category: 'Security',
+      severity: 'critical',
+      issue: 'Not using HTTPS',
+      fix: 'Migrate to HTTPS. Google penalizes non-HTTPS sites in rankings.',
+    });
     score -= 15;
   }
 
@@ -502,19 +730,36 @@ export function analyzeHTML(html, url, headers, statusCode, fetchDuration) {
   if (headers?.['strict-transport-security']) {
     passes.push({ category: 'Security', check: 'HSTS header present' });
   } else if (parsedUrl.protocol === 'https:') {
-    issues.push({ category: 'Security', severity: 'info', issue: 'Missing HSTS header', fix: 'Add Strict-Transport-Security header to enforce HTTPS.' });
+    issues.push({
+      category: 'Security',
+      severity: 'info',
+      issue: 'Missing HSTS header',
+      fix: 'Add Strict-Transport-Security header to enforce HTTPS.',
+    });
     score -= 2;
   }
 
   // ── 10. Robots ─────────────────────────────────────────────────────
-  const robotsMatch = html.match(/<meta[^>]+name=["']robots["'][^>]+content=["']([\s\S]*?)["'][^>]*>/i);
+  const robotsMatch = html.match(
+    /<meta[^>]+name=["']robots["'][^>]+content=["']([\s\S]*?)["'][^>]*>/i
+  );
   const robotsContent = robotsMatch ? robotsMatch[1].toLowerCase() : '';
   if (robotsContent.includes('noindex')) {
-    issues.push({ category: 'Technical', severity: 'critical', issue: 'Page is set to NOINDEX', fix: 'Remove noindex directive if you want this page to appear in search results.' });
+    issues.push({
+      category: 'Technical',
+      severity: 'critical',
+      issue: 'Page is set to NOINDEX',
+      fix: 'Remove noindex directive if you want this page to appear in search results.',
+    });
     score -= 20;
   }
   if (robotsContent.includes('nofollow')) {
-    issues.push({ category: 'Technical', severity: 'warning', issue: 'Page is set to NOFOLLOW', fix: 'Remove nofollow unless you intentionally want to prevent link equity flow.' });
+    issues.push({
+      category: 'Technical',
+      severity: 'warning',
+      issue: 'Page is set to NOFOLLOW',
+      fix: 'Remove nofollow unless you intentionally want to prevent link equity flow.',
+    });
     score -= 5;
   }
 
@@ -526,10 +771,15 @@ export function analyzeHTML(html, url, headers, statusCode, fetchDuration) {
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  const wordCount = textContent.split(/\s+/).filter(w => w.length > 0).length;
+  const wordCount = textContent.split(/\s+/).filter((w) => w.length > 0).length;
 
   if (wordCount < 300) {
-    issues.push({ category: 'Content', severity: 'warning', issue: `Thin content (${wordCount} words)`, fix: 'Aim for at least 500+ words of valuable content for informational pages.' });
+    issues.push({
+      category: 'Content',
+      severity: 'warning',
+      issue: `Thin content (${wordCount} words)`,
+      fix: 'Aim for at least 500+ words of valuable content for informational pages.',
+    });
     score -= 5;
   } else if (wordCount >= 1000) {
     passes.push({ category: 'Content', check: `Comprehensive content (${wordCount} words)` });
@@ -539,24 +789,42 @@ export function analyzeHTML(html, url, headers, statusCode, fetchDuration) {
 
   // ── 12. Internal Links ─────────────────────────────────────────────
   const allLinks = html.match(/<a[^>]+href=["']([\s\S]*?)["']/gi) || [];
-  const internalLinks = allLinks.filter(l => {
+  const internalLinks = allLinks.filter((l) => {
     const href = l.match(/href=["']([\s\S]*?)["']/i)?.[1] || '';
-    if (href.startsWith('#') || href.startsWith('javascript:') || href.startsWith('mailto:')) { return false; }
-    if (href.startsWith('/') || href.startsWith(url)) { return true; }
-    try { return new URL(href).hostname === parsedUrl.hostname; } catch { return false; }
+    if (href.startsWith('#') || href.startsWith('javascript:') || href.startsWith('mailto:')) {
+      return false;
+    }
+    if (href.startsWith('/') || href.startsWith(url)) {
+      return true;
+    }
+    try {
+      return new URL(href).hostname === parsedUrl.hostname;
+    } catch {
+      return false;
+    }
   });
 
   if (internalLinks.length < 3 && wordCount > 300) {
-    issues.push({ category: 'Content', severity: 'info', issue: `Few internal links (${internalLinks.length})`, fix: 'Add relevant internal links to help search engines discover and understand your site structure.' });
+    issues.push({
+      category: 'Content',
+      severity: 'info',
+      issue: `Few internal links (${internalLinks.length})`,
+      fix: 'Add relevant internal links to help search engines discover and understand your site structure.',
+    });
     score -= 3;
   }
 
   // ── 13. Image Alt Text ─────────────────────────────────────────────
   const images = html.match(/<img[^>]*>/gi) || [];
-  const imagesWithoutAlt = images.filter(img => !img.match(/alt=["'][^"']+["']/i));
+  const imagesWithoutAlt = images.filter((img) => !img.match(/alt=["'][^"']+["']/i));
   if (imagesWithoutAlt.length > 0 && images.length > 0) {
     const pct = Math.round((imagesWithoutAlt.length / images.length) * 100);
-    issues.push({ category: 'Content', severity: pct > 50 ? 'warning' : 'info', issue: `${imagesWithoutAlt.length}/${images.length} images missing alt text (${pct}%)`, fix: 'Add descriptive alt text to images for accessibility and image search ranking.' });
+    issues.push({
+      category: 'Content',
+      severity: pct > 50 ? 'warning' : 'info',
+      issue: `${imagesWithoutAlt.length}/${images.length} images missing alt text (${pct}%)`,
+      fix: 'Add descriptive alt text to images for accessibility and image search ranking.',
+    });
     score -= Math.min(5, imagesWithoutAlt.length);
   } else if (images.length > 0) {
     passes.push({ category: 'Content', check: `All ${images.length} images have alt text` });
@@ -564,10 +832,20 @@ export function analyzeHTML(html, url, headers, statusCode, fetchDuration) {
 
   // ── 14. Response Time ──────────────────────────────────────────────
   if (fetchDuration > 3000) {
-    issues.push({ category: 'Performance', severity: 'warning', issue: `Slow server response (${fetchDuration}ms)`, fix: 'Optimize server response time. Aim for under 200ms TTFB.' });
+    issues.push({
+      category: 'Performance',
+      severity: 'warning',
+      issue: `Slow server response (${fetchDuration}ms)`,
+      fix: 'Optimize server response time. Aim for under 200ms TTFB.',
+    });
     score -= 5;
   } else if (fetchDuration > 1000) {
-    issues.push({ category: 'Performance', severity: 'info', issue: `Moderate server response (${fetchDuration}ms)`, fix: 'Server response time could be improved. Consider caching or CDN.' });
+    issues.push({
+      category: 'Performance',
+      severity: 'info',
+      issue: `Moderate server response (${fetchDuration}ms)`,
+      fix: 'Server response time could be improved. Consider caching or CDN.',
+    });
     score -= 2;
   } else {
     passes.push({ category: 'Performance', check: `Fast server response (${fetchDuration}ms)` });
@@ -576,7 +854,12 @@ export function analyzeHTML(html, url, headers, statusCode, fetchDuration) {
   // ── 15. HTML Size ──────────────────────────────────────────────────
   const htmlSizeKB = Math.round(new Blob([html]).size / 1024);
   if (htmlSizeKB > 500) {
-    issues.push({ category: 'Performance', severity: 'warning', issue: `Large HTML size (${htmlSizeKB}KB)`, fix: 'Reduce HTML payload. Consider lazy-loading, code-splitting, or removing inline assets.' });
+    issues.push({
+      category: 'Performance',
+      severity: 'warning',
+      issue: `Large HTML size (${htmlSizeKB}KB)`,
+      fix: 'Reduce HTML payload. Consider lazy-loading, code-splitting, or removing inline assets.',
+    });
     score -= 3;
   }
 
@@ -607,7 +890,9 @@ export function analyzeHTML(html, url, headers, statusCode, fetchDuration) {
 
 function scoreToGrade(score) {
   for (const t of GRADE_THRESHOLDS) {
-    if (score >= t.min) { return t.grade; }
+    if (score >= t.min) {
+      return t.grade;
+    }
   }
   return 'F';
 }
@@ -619,11 +904,8 @@ function severityWeight(s) {
 // ── Response Builders ───────────────────────────────────────────────────
 
 function respondWithAudit(audit, req, fromCache, brand) {
-  const accept = req.headers.get('Accept') || '';
-  const url = new URL(req.url);
-
   // JSON API response
-  if (accept.includes('application/json') || url.pathname.startsWith('/api/')) {
+  if (wantsJSONResponse(req)) {
     return new Response(JSON.stringify({ ...audit, fromCache }), {
       headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=900' },
     });
@@ -635,11 +917,29 @@ function respondWithAudit(audit, req, fromCache, brand) {
   });
 }
 
-function errorResponse(message, status, brand) {
+function errorResponse(message, status, brand, req = null, options = {}) {
+  const retryAfter = Number.isFinite(options.retryAfter) ? options.retryAfter : null;
+  if (req && wantsJSONResponse(req)) {
+    return jsonResponse(
+      retryAfter ? { error: message, retryAfter } : { error: message },
+      status,
+      retryAfter ? { 'Retry-After': String(retryAfter) } : {}
+    );
+  }
+
   return new Response(renderAuditFormPage(message, brand || resolveBrand()), {
     status,
-    headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      ...(retryAfter ? { 'Retry-After': String(retryAfter) } : {}),
+    },
   });
+}
+
+function wantsJSONResponse(req) {
+  const accept = req.headers.get('Accept') || '';
+  const url = new URL(req.url);
+  return accept.includes('application/json') || url.pathname.startsWith('/api/');
 }
 
 function jsonResponse(data, status = 200, extraHeaders = {}) {
@@ -711,19 +1011,29 @@ function renderAuditFormPage(errorMessage = '', brand = resolveBrand()) {
 
 function renderAuditResultsPage(audit, fromCache, brand = resolveBrand()) {
   const gradeColor = GRADE_COLORS[audit.grade] || '#94a3b8';
-  const criticalCount = audit.issues.filter(i => i.severity === 'critical').length;
-  const warningCount = audit.issues.filter(i => i.severity === 'warning').length;
-  const infoCount = audit.issues.filter(i => i.severity === 'info').length;
+  const criticalCount = audit.issues.filter((i) => i.severity === 'critical').length;
+  const warningCount = audit.issues.filter((i) => i.severity === 'warning').length;
+  const infoCount = audit.issues.filter((i) => i.severity === 'info').length;
   const contacts = audit.contacts || { emails: [], best: null };
-  const topics = audit.topics || { topics: [], missingTopics: [], primaryTopic: '', competitiveness: 'medium', potential: { min: 500, max: 5000, label: 'Moderate' } };
+  const topics = audit.topics || {
+    topics: [],
+    missingTopics: [],
+    primaryTopic: '',
+    competitiveness: 'medium',
+    potential: { min: 500, max: 5000, label: 'Moderate' },
+  };
   const domain = new URL(audit.url).hostname;
 
   // SERP preview data
   const serpTitle = audit.title
-    ? (audit.title.length > SERP_TITLE_MAX ? audit.title.slice(0, SERP_TITLE_MAX - 1) + '…' : audit.title)
+    ? audit.title.length > SERP_TITLE_MAX
+      ? audit.title.slice(0, SERP_TITLE_MAX - 1) + '…'
+      : audit.title
     : 'No title found';
   const serpDesc = audit.description
-    ? (audit.description.length > SERP_DESC_MAX ? audit.description.slice(0, SERP_DESC_MAX - 1) + '…' : audit.description)
+    ? audit.description.length > SERP_DESC_MAX
+      ? audit.description.slice(0, SERP_DESC_MAX - 1) + '…'
+      : audit.description
     : 'No meta description — Google will generate a snippet from page content.';
   const serpUrl = audit.url.replace(/^https?:\/\//, '').replace(/\/$/, '');
 
@@ -785,26 +1095,44 @@ function renderAuditResultsPage(audit, fromCache, brand = resolveBrand()) {
     </div>
 
     <!-- ── Topic Coverage ────────────────────────────────────────── -->
-    ${topics.topics.length > 0 ? `
+    ${
+      topics.topics.length > 0
+        ? `
     <div class="section">
       <h2>📊 Topic Coverage</h2>
       <div class="topic-grid">
-        ${topics.topics.slice(0, 8).map(t => `
+        ${topics.topics
+          .slice(0, 8)
+          .map(
+            (t) => `
           <span class="topic-chip ${t.inTitle ? 'in-title' : ''} ${t.inHeadings ? 'in-heading' : ''}">
             ${esc(t.term)}${t.inTitle ? ' <small>📌 title</small>' : ''}${t.inHeadings ? ' <small>📌 heading</small>' : ''}
           </span>
-        `).join('')}
+        `
+          )
+          .join('')}
       </div>
-      ${topics.missingTopics.length > 0 ? `
+      ${
+        topics.missingTopics.length > 0
+          ? `
         <h3 style="margin-top:1.25rem;font-size:1rem;color:#f97316;">Related topics your competitors likely cover:</h3>
         <div class="topic-grid">
-          ${topics.missingTopics.slice(0, 6).map(t => `
+          ${topics.missingTopics
+            .slice(0, 6)
+            .map(
+              (t) => `
             <span class="topic-chip topic-missing">${esc(t.term)}</span>
-          `).join('')}
+          `
+            )
+            .join('')}
         </div>
         <p class="topic-hint">Pages that cover these related terms tend to rank higher for your primary topic.</p>
-      ` : ''}
-    </div>` : ''}
+      `
+          : ''
+      }
+    </div>`
+        : ''
+    }
 
     <!-- ── Visibility Potential ───────────────────────────────────── -->
     <div class="section">
@@ -817,29 +1145,45 @@ function renderAuditResultsPage(audit, fromCache, brand = resolveBrand()) {
     </div>
 
     <!-- ── Issues ────────────────────────────────────────────────── -->
-    ${audit.issues.length > 0 ? `
+    ${
+      audit.issues.length > 0
+        ? `
     <div class="section">
       <h2>🔍 Issues Found</h2>
-      ${audit.issues.map(i => `
+      ${audit.issues
+        .map(
+          (i) => `
         <div class="issue-card ${i.severity}">
           <div class="issue-category">${esc(i.category)} · ${i.severity.toUpperCase()}</div>
           <div class="issue-title">${esc(i.issue)}</div>
           <div class="issue-fix">${esc(i.fix)}</div>
         </div>
-      `).join('')}
-    </div>` : ''}
+      `
+        )
+        .join('')}
+    </div>`
+        : ''
+    }
 
-    ${audit.passes.length > 0 ? `
+    ${
+      audit.passes.length > 0
+        ? `
     <div class="section">
       <h2>✅ Passed Checks</h2>
-      ${audit.passes.map(p => `
+      ${audit.passes
+        .map(
+          (p) => `
         <div class="pass-card">
           <span class="pass-icon">✓</span>
           <span class="pass-text">${esc(p.check)}</span>
           <span class="pass-category">${esc(p.category)}</span>
         </div>
-      `).join('')}
-    </div>` : ''}
+      `
+        )
+        .join('')}
+    </div>`
+        : ''
+    }
 
     <!-- ═══════ LEVEL 2: GSC connected — blurred teasers ══════════ -->
 
@@ -910,26 +1254,35 @@ function renderAuditResultsPage(audit, fromCache, brand = resolveBrand()) {
 
     <div class="cta-box" id="leadCapture">
       <h2>Track your visibility score over time</h2>
-      ${contacts.emails.length > 0 ? `
+      ${
+        contacts.emails.length > 0
+          ? `
         <p>We found ${contacts.emails.length === 1 ? 'this contact' : 'these contacts'} on your site:</p>
         <div class="contact-options" id="contactOptions">
-          ${contacts.emails.slice(0, 4).map((em, i) => `
+          ${contacts.emails
+            .slice(0, 4)
+            .map(
+              (em, i) => `
             <label class="contact-radio">
               <input type="radio" name="contact-email" value="${esc(em.email)}" ${i === 0 ? 'checked' : ''}>
               <span class="contact-label">${esc(em.email)}</span>
               <span class="contact-source">${esc(em.source)}</span>
             </label>
-          `).join('')}
+          `
+            )
+            .join('')}
           <label class="contact-radio">
             <input type="radio" name="contact-email" value="__custom__" id="customRadio">
             <span class="contact-label">Use a different email</span>
           </label>
           <input type="email" id="customEmailInput" placeholder="your@email.com" style="display:none;margin-top:0.5rem;">
         </div>
-      ` : `
+      `
+          : `
         <p>Enter your email to save your report and get weekly score tracking:</p>
         <input type="email" id="customEmailInput" placeholder="your@email.com" class="email-input-standalone" required>
-      `}
+      `
+      }
       <p class="privacy-note">One report + weekly score updates. Unsubscribe anytime.</p>
       <button class="cta-btn" id="confirmBtn" onclick="confirmLead()">Send my report &amp; track weekly →</button>
       <div id="confirmResult" style="display:none;margin-top:1rem;"></div>
@@ -1017,7 +1370,7 @@ function renderAuditResultsPage(audit, fromCache, brand = resolveBrand()) {
           score: ${audit.score},
           grade: ${JSON.stringify(audit.grade)},
           source: source,
-          topics: ${JSON.stringify((topics.topics || []).slice(0, 5).map(t => t.term))}
+          topics: ${JSON.stringify((topics.topics || []).slice(0, 5).map((t) => t.term))}
         })
       })
       .then(function(r) { return r.json(); })
@@ -1156,6 +1509,13 @@ function auditCSS() {
 
 /** Escape HTML entities */
 function esc(str) {
-  if (!str) { return ''; }
-  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  if (!str) {
+    return '';
+  }
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }

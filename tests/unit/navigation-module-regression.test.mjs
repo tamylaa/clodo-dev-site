@@ -9,4 +9,11 @@ describe('navigation module regression guards', () => {
         expect(code).toContain('if (!view) { return; }');
         expect(code).toContain('e.preventDefault();');
     });
+
+    it('captures cross-tab context before clearing the global and guards null context', () => {
+        const code = getNavigationCode();
+        expect(code).toContain('var queuedCrossTabContext = window.__crossTabContext;');
+        expect(code).toContain('_applyCrossTabContext(queuedCrossTabContext)');
+        expect(code).toContain("if (!ctx || typeof ctx !== 'object') {");
+    });
 });

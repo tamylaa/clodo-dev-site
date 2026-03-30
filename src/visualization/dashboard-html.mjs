@@ -170,13 +170,17 @@ export function buildDashboardHTML(d, cssString, jsString, branding = {}) {
     </div>
 
     <!-- Content Audit -->
-    ${d.contentAuditHTML ? `
+    ${
+      d.contentAuditHTML
+        ? `
     <div class="section">
       <div class="section-title" onclick="toggleSection(this)">🔍 Content Audit — Page-Level SEO Analysis</div>
       <div class="section-body">
         ${d.contentAuditHTML}
       </div>
-    </div>` : ''}
+    </div>`
+        : ''
+    }
 
     <!-- AI Engine — Premium Capabilities -->
     <div class="section" id="ai-engine-section">
@@ -299,7 +303,7 @@ export function buildDashboardHTML(d, cssString, jsString, branding = {}) {
     window.__branding = ${JSON.stringify({
       dashboardTitle: dashboardTitle,
       reportFooter: reportFooter,
-      dashboardSubtitle: dashboardSubtitle
+      dashboardSubtitle: dashboardSubtitle,
     })};
   <\/script>
   <script>${jsString}<\/script>

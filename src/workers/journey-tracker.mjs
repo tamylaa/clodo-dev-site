@@ -32,7 +32,9 @@ const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'journey-t
  * @param {string} [metadata.detail] — Human-readable detail
  */
 export async function logJourneyEvent(env, email, event, metadata = {}) {
-  if (!env?.KV_ANALYTICS) { return; }
+  if (!env?.KV_ANALYTICS) {
+    return;
+  }
 
   const entry = {
     email: email || 'anonymous',
@@ -48,7 +50,9 @@ export async function logJourneyEvent(env, email, event, metadata = {}) {
     let userEvents = [];
     try {
       const raw = await env.KV_ANALYTICS.get(userKey, 'json');
-      if (Array.isArray(raw)) { userEvents = raw; }
+      if (Array.isArray(raw)) {
+        userEvents = raw;
+      }
     } catch (e) {
       logger.warn('journey_non_critical_read_error', { message: e?.message || String(e) });
     }
@@ -57,7 +61,7 @@ export async function logJourneyEvent(env, email, event, metadata = {}) {
       userEvents = userEvents.slice(-MAX_USER_EVENTS);
     }
     await env.KV_ANALYTICS.put(userKey, JSON.stringify(userEvents), {
-      expirationTtl: TTL.OAUTH_TOKEN
+      expirationTtl: TTL.OAUTH_TOKEN,
     });
 
     // 2. Append to global recent events
@@ -65,7 +69,9 @@ export async function logJourneyEvent(env, email, event, metadata = {}) {
     let globalEvents = [];
     try {
       const raw = await env.KV_ANALYTICS.get(globalKey, 'json');
-      if (Array.isArray(raw)) { globalEvents = raw; }
+      if (Array.isArray(raw)) {
+        globalEvents = raw;
+      }
     } catch (e) {
       logger.warn('journey_non_critical_read_error', { message: e?.message || String(e) });
     }
@@ -74,7 +80,7 @@ export async function logJourneyEvent(env, email, event, metadata = {}) {
       globalEvents = globalEvents.slice(-MAX_GLOBAL_EVENTS);
     }
     await env.KV_ANALYTICS.put(globalKey, JSON.stringify(globalEvents), {
-      expirationTtl: TTL.REMEMBER_ME
+      expirationTtl: TTL.REMEMBER_ME,
     });
   } catch (err) {
     logger.warn('journey_log_event_failed_non_fatal', { message: err?.message || 'unknown error' });
@@ -134,14 +140,16 @@ export const JOURNEY_EVENTS = {
   GSC_NO_SITES: 'gsc_no_sites',
   GSC_TIMEOUT: 'gsc_timeout',
   // First-visit funnel
-  SITE_PICKER_SHOWN: 'site_picker_shown',   // user has multiple GSC sites; shown picker
-  GSC_DATA_READY: 'gsc_data_ready',         // background fetch wrote data to KV successfully
-  COCKPIT_ERROR: 'cockpit_error',           // unhandled error in cockpit render path
+  SITE_PICKER_SHOWN: 'site_picker_shown', // user has multiple GSC sites; shown picker
+  GSC_DATA_READY: 'gsc_data_ready', // background fetch wrote data to KV successfully
+  COCKPIT_ERROR: 'cockpit_error', // unhandled error in cockpit render path
   // Post-OAuth KV propagation observability
   KV_RETRY_SUCCESS: 'kv_retry_success',
   KV_RETRY_FAILED: 'kv_retry_failed',
   // Engagement
   AI_RESULT_VIEWED: 'ai_result_viewed',
+  COCKPIT_NAV_CLICKED: 'cockpit_nav_clicked',
+  COCKPIT_OVERFLOW_OPENED: 'cockpit_overflow_opened',
   SETTINGS_VIEWED: 'settings_viewed',
   BILLING_VIEWED: 'billing_viewed',
   ENTERPRISE_INQUIRY: 'enterprise_inquiry',

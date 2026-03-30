@@ -69,7 +69,10 @@ export async function captureError(err, context, options = {}) {
   }
 
   // Send to Sentry (if configured — CRITICAL and HIGH only)
-  if (options.env?.SENTRY_DSN && (severity === ErrorSeverity.CRITICAL || severity === ErrorSeverity.HIGH)) {
+  if (
+    options.env?.SENTRY_DSN &&
+    (severity === ErrorSeverity.CRITICAL || severity === ErrorSeverity.HIGH)
+  ) {
     try {
       // Parse DSN: https://<public_key>@<host>/<project_id>
       const dsn = options.env.SENTRY_DSN;
@@ -90,13 +93,19 @@ export async function captureError(err, context, options = {}) {
             platform: 'javascript',
             logger: context,
             message: { formatted: errorLog.message },
-            exception: err?.stack ? {
-              values: [{
-                type: err.constructor?.name || 'Error',
-                value: err.message,
-                stacktrace: { frames: [{ filename: context, function: 'unknown', in_app: true }] },
-              }],
-            } : undefined,
+            exception: err?.stack
+              ? {
+                  values: [
+                    {
+                      type: err.constructor?.name || 'Error',
+                      value: err.message,
+                      stacktrace: {
+                        frames: [{ filename: context, function: 'unknown', in_app: true }],
+                      },
+                    },
+                  ],
+                }
+              : undefined,
             extra: errorLog.metadata,
             user: { id: userId },
             tags: { context, requestId, severity },
@@ -131,10 +140,10 @@ export function wrapWithErrorCapture(handler, context, env) {
         return args[0].json({ error: 'Internal server error', requestId }, { status: 500 });
       }
       // Plain Response
-      return new Response(
-        JSON.stringify({ error: 'Internal server error', requestId }),
-        { status: 500, headers: { 'Content-Type': 'application/json' } }
-      );
+      return new Response(JSON.stringify({ error: 'Internal server error', requestId }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      });
     }
   };
 }
@@ -144,7 +153,9 @@ export function wrapWithErrorCapture(handler, context, env) {
  * Scans KV keys and returns recent errors paginated.
  */
 export async function getRecentErrors(env, limit = 50) {
-  if (!env.KV_ERRORS) {return [];}
+  if (!env.KV_ERRORS) {
+    return [];
+  }
   try {
     const list = await env.KV_ERRORS.list({ prefix: ERROR_LOG_KEY_PREFIX, limit: 200 });
     const errors = [];
@@ -152,7 +163,9 @@ export async function getRecentErrors(env, limit = 50) {
     for (const key of list.keys.slice(-limit)) {
       try {
         const log = await env.KV_ERRORS.get(key.name, 'json');
-        if (log) {errors.unshift(log);}
+        if (log) {
+          errors.unshift(log);
+        }
       } catch {} /* silent: skip individual error log read failures */
     }
 
@@ -167,7 +180,9 @@ export async function getRecentErrors(env, limit = 50) {
  * Clear error logs older than N days.
  */
 export async function clearOldErrorLogs(env, daysOld = 7) {
-  if (!env.KV_ERRORS) {return 0;}
+  if (!env.KV_ERRORS) {
+    return 0;
+  }
   const threshold = Date.now() - daysOld * TTL_MS.ONE_DAY;
   const list = await env.KV_ERRORS.list({ prefix: ERROR_LOG_KEY_PREFIX, limit: 500 });
 

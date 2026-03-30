@@ -42,7 +42,6 @@ import { SERVICE_NAMES } from '../config/service-names.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'event-bus' });
 
-
 // ── Node Registry ─────────────────────────────────────────────────────
 
 /**
@@ -52,19 +51,19 @@ const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'event-bus
 export const NODE_REGISTRY = Object.freeze({
   'shopify-app': {
     name: 'Shopify App',
-    identityField: 'shop',       // primary key: shop domain
+    identityField: 'shop', // primary key: shop domain
     headerSignature: SB_HEADERS.SHOP_DOMAIN,
     planHeader: SB_HEADERS.SHOP_PLAN,
   },
   'visibility-cockpit': {
     name: 'Visibility Engine',
-    identityField: 'email',      // primary key: OAuth email
-    headerSignature: null,        // identified by session cookie
-    planHeader: null,             // plan resolved from D1
+    identityField: 'email', // primary key: OAuth email
+    headerSignature: null, // identified by session cookie
+    planHeader: null, // plan resolved from D1
   },
   'visibility-analytics': {
     name: 'Analytics Engine',
-    identityField: 'siteId',     // primary key: tenant site ID
+    identityField: 'siteId', // primary key: tenant site ID
     headerSignature: 'cf-worker',
     planHeader: null,
   },
@@ -200,27 +199,27 @@ const PQL_WEIGHTS = Object.freeze({
   [PLATFORM_EVENTS.PLAN_UPGRADED]: 30,
   [PLATFORM_EVENTS.USER_MILESTONE]: 5,
   [PLATFORM_EVENTS.INSIGHT_GENERATED]: 8,
-  [PLATFORM_EVENTS.BACKLINK_ADDED]: 5,   // positive site growth signal
-  [PLATFORM_EVENTS.BACKLINK_LOST]: -3,   // minor negative — churn risk signal
-  [PLATFORM_EVENTS.TRIAL_EXPIRING]: 0,  // lifecycle signal, not engagement
-  [PLATFORM_EVENTS.USER_CONVERTED]: 100,  // max signal
+  [PLATFORM_EVENTS.BACKLINK_ADDED]: 5, // positive site growth signal
+  [PLATFORM_EVENTS.BACKLINK_LOST]: -3, // minor negative — churn risk signal
+  [PLATFORM_EVENTS.TRIAL_EXPIRING]: 0, // lifecycle signal, not engagement
+  [PLATFORM_EVENTS.USER_CONVERTED]: 100, // max signal
   [PLATFORM_EVENTS.USER_CHURNED]: -50,
   [PLATFORM_EVENTS.APP_UNINSTALLED]: -30,
-  [PLATFORM_EVENTS.AUDIT_COMPLETED]: 5,   // first touch — low but meaningful
-  [PLATFORM_EVENTS.LEAD_CAPTURED]: 15,   // email captured — warm signal
-  [PLATFORM_EVENTS.TRIAL_INVITED]: 0,   // system action, not user engagement
-  [PLATFORM_EVENTS.AUDIT_RERUN]: 8,   // re-engagement signal
+  [PLATFORM_EVENTS.AUDIT_COMPLETED]: 5, // first touch — low but meaningful
+  [PLATFORM_EVENTS.LEAD_CAPTURED]: 15, // email captured — warm signal
+  [PLATFORM_EVENTS.TRIAL_INVITED]: 0, // system action, not user engagement
+  [PLATFORM_EVENTS.AUDIT_RERUN]: 8, // re-engagement signal
 
   // Outbound campaign weights
-  [PLATFORM_EVENTS.OUTBOUND_PROSPECT_DISCOVERED]: 0,  // system action, no engagement yet
-  [PLATFORM_EVENTS.OUTBOUND_PROSPECT_ENRICHED]: 0,  // system action
-  [PLATFORM_EVENTS.OUTBOUND_EMAIL_SENT]: 0,  // system action
-  [PLATFORM_EVENTS.OUTBOUND_EMAIL_OPENED]: 3,  // passive engagement signal
-  [PLATFORM_EVENTS.OUTBOUND_EMAIL_CLICKED]: 10,  // active intent signal
-  [PLATFORM_EVENTS.OUTBOUND_EMAIL_REPLIED]: 25,  // high intent — warm lead
-  [PLATFORM_EVENTS.OUTBOUND_EMAIL_BOUNCED]: -5,  // cleanup — reduce score
-  [PLATFORM_EVENTS.OUTBOUND_EMAIL_COMPLAINED]: -15,  // spam report — strong negative signal
-  [PLATFORM_EVENTS.OUTBOUND_UNSUBSCRIBED]: -10,  // opt-out — strong negative signal
+  [PLATFORM_EVENTS.OUTBOUND_PROSPECT_DISCOVERED]: 0, // system action, no engagement yet
+  [PLATFORM_EVENTS.OUTBOUND_PROSPECT_ENRICHED]: 0, // system action
+  [PLATFORM_EVENTS.OUTBOUND_EMAIL_SENT]: 0, // system action
+  [PLATFORM_EVENTS.OUTBOUND_EMAIL_OPENED]: 3, // passive engagement signal
+  [PLATFORM_EVENTS.OUTBOUND_EMAIL_CLICKED]: 10, // active intent signal
+  [PLATFORM_EVENTS.OUTBOUND_EMAIL_REPLIED]: 25, // high intent — warm lead
+  [PLATFORM_EVENTS.OUTBOUND_EMAIL_BOUNCED]: -5, // cleanup — reduce score
+  [PLATFORM_EVENTS.OUTBOUND_EMAIL_COMPLAINED]: -15, // spam report — strong negative signal
+  [PLATFORM_EVENTS.OUTBOUND_UNSUBSCRIBED]: -10, // opt-out — strong negative signal
 });
 
 /** PQL thresholds for lead segmentation. */
@@ -237,9 +236,15 @@ export const PQL_THRESHOLDS = Object.freeze({
  * @returns {'cold' | 'warm' | 'hot' | 'pql'}
  */
 export function classifyPQL(score) {
-  if (score >= PQL_THRESHOLDS.PQL) { return 'pql'; }
-  if (score >= PQL_THRESHOLDS.HOT) { return 'hot'; }
-  if (score >= PQL_THRESHOLDS.WARM) { return 'warm'; }
+  if (score >= PQL_THRESHOLDS.PQL) {
+    return 'pql';
+  }
+  if (score >= PQL_THRESHOLDS.HOT) {
+    return 'hot';
+  }
+  if (score >= PQL_THRESHOLDS.WARM) {
+    return 'warm';
+  }
   return 'cold';
 }
 
@@ -308,11 +313,9 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
     try {
       await Promise.all([
         // Individual event (for replay/audit)
-        env.KV_ANALYTICS.put(
-          `evt:${eventId}`,
-          JSON.stringify(event),
-          { expirationTtl: EVENT_JOURNAL_TTL }
-        ),
+        env.KV_ANALYTICS.put(`evt:${eventId}`, JSON.stringify(event), {
+          expirationTtl: EVENT_JOURNAL_TTL,
+        }),
         // Append to recent stream (for admin dashboard / polling consumers)
         _appendToRecentStream(env, event),
         // Update lead profile with PQL accumulation
@@ -344,11 +347,11 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
     // Build the envelope the marketing worker expects: { event, source, timestamp, data }
     const marketingEnvelope = {
       event: event.event,
-      source: 'visibility-analytics',  // MUST be exactly this — marketing rejects anything else
+      source: 'visibility-analytics', // MUST be exactly this — marketing rejects anything else
       timestamp: event.timestamp,
       data: {
         ...event.data,
-        _sourceNode: node,  // preserve originating node for attribution
+        _sourceNode: node, // preserve originating node for attribution
         _pqlDelta: event.pqlDelta,
         _plgStage: event.plgStage,
         _platformEventId: event.id,
@@ -367,7 +370,7 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
             headers: {
               'Content-Type': 'application/json',
               ...(env.INTERNAL_SECRET ? { 'X-Internal-Secret': env.INTERNAL_SECRET } : {}),
-              'cf-worker': 'visibility-analytics',  // required by marketing's service-binding gate
+              'cf-worker': 'visibility-analytics', // required by marketing's service-binding gate
             },
             body: JSON.stringify(marketingEnvelope),
             signal: controller.signal,
@@ -379,13 +382,15 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
           metrics.forwarded = 1;
           break; // success — stop retrying
         }
-        logger.warn(`[EventBus] Marketing forwarding attempt ${attempt + 1} failed: ${response.status}`);
+        logger.warn(
+          `[EventBus] Marketing forwarding attempt ${attempt + 1} failed: ${response.status}`
+        );
       } catch (e) {
         logger.warn(`[EventBus] Marketing binding attempt ${attempt + 1} error:`, e.message);
       }
       // Wait before retry (200ms * 3^attempt)
       if (attempt < MAX_RETRIES) {
-        await new Promise(r => setTimeout(r, 200 * Math.pow(3, attempt)));
+        await new Promise((r) => setTimeout(r, 200 * Math.pow(3, attempt)));
       }
     }
 
@@ -409,7 +414,7 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
 
   // ── 4. Flush accumulated metrics in a single KV write ──────────
   if (kvPersist) {
-    _flushMetrics(env, metrics).catch(() => { });
+    _flushMetrics(env, metrics).catch(() => {});
   }
 
   return { eventId, persisted, forwarded };
@@ -430,7 +435,9 @@ const IDENTITY_TTL = 365 * 24 * 3600; // 1 year
  * @param {string} source — which node established the link
  */
 export async function linkIdentity(env, email, shop, source = 'unknown') {
-  if (!env?.KV_ANALYTICS || !email || !shop) { return; }
+  if (!env?.KV_ANALYTICS || !email || !shop) {
+    return;
+  }
 
   const now = new Date().toISOString();
 
@@ -443,8 +450,10 @@ export async function linkIdentity(env, email, shop, source = 'unknown') {
   const emailKey = await hashKVKey('identity:email', email);
   let emailRecord;
   try {
-    emailRecord = await env.KV_ANALYTICS.get(emailKey, 'json') || {};
-  } catch { emailRecord = {}; }
+    emailRecord = (await env.KV_ANALYTICS.get(emailKey, 'json')) || {};
+  } catch {
+    emailRecord = {};
+  }
 
   const shops = new Set(emailRecord.shops || []);
   shops.add(shop);
@@ -463,13 +472,19 @@ export async function linkIdentity(env, email, shop, source = 'unknown') {
  * @returns {Promise<string|null>}
  */
 export async function resolveShopToEmail(env, shop) {
-  if (!env?.KV_ANALYTICS || !shop) { return null; }
+  if (!env?.KV_ANALYTICS || !shop) {
+    return null;
+  }
   try {
     const record = await env.KV_ANALYTICS.get(`identity:shop:${shop}`, 'json');
-    if (!record) { return null; }
+    if (!record) {
+      return null;
+    }
     const decrypted = await decryptObjectPII(record, env.ENCRYPTION_KEY);
     return decrypted?.email || null;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -479,12 +494,16 @@ export async function resolveShopToEmail(env, shop) {
  * @returns {Promise<string[]>}
  */
 export async function resolveEmailToShops(env, email) {
-  if (!env?.KV_ANALYTICS || !email) { return []; }
+  if (!env?.KV_ANALYTICS || !email) {
+    return [];
+  }
   try {
     const emailKey = await hashKVKey('identity:email', email);
     const record = await env.KV_ANALYTICS.get(emailKey, 'json');
     return record?.shops || [];
-  } catch { return []; }
+  } catch {
+    return [];
+  }
 }
 
 // ── Lead Profile + PQL Accumulation ───────────────────────────────────
@@ -497,18 +516,28 @@ export async function resolveEmailToShops(env, email) {
  * @returns {Promise<object|null>} Lead profile or null
  */
 export async function getLeadProfile(env, identity) {
-  if (!env?.KV_ANALYTICS) { return null; }
+  if (!env?.KV_ANALYTICS) {
+    return null;
+  }
   const key = _leadKey(identity);
-  if (!key) { return null; }
+  if (!key) {
+    return null;
+  }
   try {
-    return await env.KV_ANALYTICS.get(key, 'json') || _newLeadProfile(identity);
-  } catch { return _newLeadProfile(identity); }
+    return (await env.KV_ANALYTICS.get(key, 'json')) || _newLeadProfile(identity);
+  } catch {
+    return _newLeadProfile(identity);
+  }
 }
 
 function _leadKey(identity) {
   // Prefer email-based key (more stable across nodes)
-  if (identity?.email) { return `lead:email:${identity.email}`; }
-  if (identity?.shop) { return `lead:shop:${identity.shop}`; }
+  if (identity?.email) {
+    return `lead:email:${identity.email}`;
+  }
+  if (identity?.shop) {
+    return `lead:shop:${identity.shop}`;
+  }
   return null;
 }
 
@@ -536,13 +565,17 @@ function _newLeadProfile(identity) {
  */
 async function _updateLeadProfile(env, event) {
   const key = _leadKey(event.identity);
-  if (!key || !env?.KV_ANALYTICS) { return; }
+  if (!key || !env?.KV_ANALYTICS) {
+    return;
+  }
 
   for (let attempt = 0; attempt < 2; attempt++) {
     let profile;
     try {
-      profile = await env.KV_ANALYTICS.get(key, 'json') || _newLeadProfile(event.identity);
-    } catch { profile = _newLeadProfile(event.identity); }
+      profile = (await env.KV_ANALYTICS.get(key, 'json')) || _newLeadProfile(event.identity);
+    } catch {
+      profile = _newLeadProfile(event.identity);
+    }
 
     const readVersion = profile._version || 0;
 
@@ -561,9 +594,15 @@ async function _updateLeadProfile(env, event) {
     }
 
     // Update identity fields if newly available
-    if (event.identity.email && !profile.email) { profile.email = event.identity.email; }
-    if (event.identity.shop && !profile.shop) { profile.shop = event.identity.shop; }
-    if (event.identity.planId) { profile.planId = event.identity.planId; }
+    if (event.identity.email && !profile.email) {
+      profile.email = event.identity.email;
+    }
+    if (event.identity.shop && !profile.shop) {
+      profile.shop = event.identity.shop;
+    }
+    if (event.identity.planId) {
+      profile.planId = event.identity.planId;
+    }
 
     // Append event summary to recent list (capped)
     const recentEvents = profile.recentEvents || [];
@@ -590,10 +629,14 @@ async function _updateLeadProfile(env, event) {
     if (attempt === 0) {
       try {
         const verify = await env.KV_ANALYTICS.get(key, 'json');
-        if (verify && verify._version === profile._version) { break; } // Our write stuck
+        if (verify && verify._version === profile._version) {
+          break;
+        } // Our write stuck
         // Version mismatch — another writer intervened; retry
         logger.warn(`[EventBus] Lead profile ${key} version conflict, retrying`);
-      } catch { break; } // KV read error — accept the write
+      } catch {
+        break;
+      } // KV read error — accept the write
     }
   }
 }
@@ -610,7 +653,9 @@ async function _updateLeadProfile(env, event) {
  * TTL-based auto-cleanup replaces manual array slicing.
  */
 async function _appendToRecentStream(env, event) {
-  if (!env?.KV_ANALYTICS) { return; }
+  if (!env?.KV_ANALYTICS) {
+    return;
+  }
   const ts = new Date(event.timestamp).getTime();
   const paddedTs = String(ts).padStart(15, '0');
   const seq = String(++_eventSeq).padStart(6, '0');
@@ -650,7 +695,9 @@ async function _appendToRecentStream(env, event) {
  * @returns {Promise<{ events: object[], cursor: string|null }>}
  */
 export async function getEventJournal(env, options = {}) {
-  if (!env?.KV_ANALYTICS) { return { events: [], cursor: null }; }
+  if (!env?.KV_ANALYTICS) {
+    return { events: [], cursor: null };
+  }
 
   const { limit = 50, afterId, source, plgStage } = options;
 
@@ -659,22 +706,30 @@ export async function getEventJournal(env, options = {}) {
   let listResult;
   try {
     listResult = await env.KV_ANALYTICS.list({ prefix: 'platform:evt:' });
-  } catch { /* silent: KV list failure */ return { events: [], cursor: null }; }
+  } catch {
+    /* silent: KV list failure */ return { events: [], cursor: null };
+  }
 
   const keys = listResult?.keys || [];
   // Extract events from metadata (no extra get() calls needed)
-  const stream = keys.map(k => k.metadata).filter(Boolean);
+  const stream = keys.map((k) => k.metadata).filter(Boolean);
 
   // Apply cursor
   let filtered = stream;
   if (afterId) {
-    const idx = filtered.findIndex(e => e.id === afterId);
-    if (idx >= 0) { filtered = filtered.slice(idx + 1); }
+    const idx = filtered.findIndex((e) => e.id === afterId);
+    if (idx >= 0) {
+      filtered = filtered.slice(idx + 1);
+    }
   }
 
   // Apply filters
-  if (source) { filtered = filtered.filter(e => e.source === source); }
-  if (plgStage) { filtered = filtered.filter(e => e.plgStage === plgStage); }
+  if (source) {
+    filtered = filtered.filter((e) => e.source === source);
+  }
+  if (plgStage) {
+    filtered = filtered.filter((e) => e.plgStage === plgStage);
+  }
 
   const page = filtered.slice(0, limit);
   const cursor = page.length > 0 ? page[page.length - 1].id : null;
@@ -739,7 +794,9 @@ let _metricsSeq = 0;
  * @param {'emitted'|'persisted'|'forwarded'|'fwd_failed'|'persist_failed'|'identity_linked'} metric
  */
 export async function trackMetric(env, metric) {
-  if (!env?.KV_ANALYTICS) { return; }
+  if (!env?.KV_ANALYTICS) {
+    return;
+  }
   try {
     await _flushMetrics(env, { [metric]: 1 });
   } catch (e) {
@@ -754,7 +811,9 @@ export async function trackMetric(env, metric) {
  * Eliminates the read-modify-write race that existed when using a shared JSON blob.
  */
 async function _flushMetrics(env, metrics) {
-  if (!env?.KV_ANALYTICS || !metrics) { return; }
+  if (!env?.KV_ANALYTICS || !metrics) {
+    return;
+  }
   try {
     const ts = String(Date.now()).padStart(15, '0');
     const seq = String(++_metricsSeq).padStart(6, '0');
@@ -776,7 +835,9 @@ async function _flushMetrics(env, metrics) {
  * @returns {Promise<object>}
  */
 export async function getHealthStats(env) {
-  if (!env?.KV_ANALYTICS) { return _emptyStats(); }
+  if (!env?.KV_ANALYTICS) {
+    return _emptyStats();
+  }
   try {
     const stats = _emptyStats();
 
@@ -784,7 +845,9 @@ export async function getHealthStats(env) {
     const listResult = await env.KV_ANALYTICS.list({ prefix: METRICS_PREFIX });
     for (const key of listResult?.keys || []) {
       const delta = key.metadata;
-      if (!delta) { continue; }
+      if (!delta) {
+        continue;
+      }
       for (const [metric, value] of Object.entries(delta)) {
         if (metric === 'ts') {
           // Track latest timestamp
@@ -799,12 +862,12 @@ export async function getHealthStats(env) {
 
     // Derived metrics
     const total = stats.forwarded + stats.fwd_failed;
-    stats.forwardingSuccessRate = total > 0
-      ? `${((stats.forwarded / total) * 100).toFixed(1)}%`
-      : 'N/A';
-    stats.persistenceSuccessRate = stats.emitted > 0
-      ? `${(((stats.emitted - stats.persist_failed) / stats.emitted) * 100).toFixed(1)}%`
-      : 'N/A';
+    stats.forwardingSuccessRate =
+      total > 0 ? `${((stats.forwarded / total) * 100).toFixed(1)}%` : 'N/A';
+    stats.persistenceSuccessRate =
+      stats.emitted > 0
+        ? `${(((stats.emitted - stats.persist_failed) / stats.emitted) * 100).toFixed(1)}%`
+        : 'N/A';
     return stats;
   } catch (e) {
     return { ..._emptyStats(), error: e.message };

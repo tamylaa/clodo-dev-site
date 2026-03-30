@@ -78,7 +78,8 @@ export function computeStreak(completedWeeks, options = {}) {
   let checkWeek = currentWeek;
   let freezeUsed = options.freezeUsed || false;
 
-  for (let i = 0; i < 200; i++) { // max 200 weeks lookback
+  for (let i = 0; i < 200; i++) {
+    // max 200 weeks lookback
     if (sorted.includes(checkWeek)) {
       streak++;
       checkWeek = prevWeek(checkWeek);
@@ -108,7 +109,9 @@ export function computeStreak(completedWeeks, options = {}) {
     } else {
       tempStreak = 1;
     }
-    if (tempStreak > best) {best = tempStreak;}
+    if (tempStreak > best) {
+      best = tempStreak;
+    }
     lastWeek = wk;
   }
 
@@ -164,9 +167,14 @@ function daysUntilWeekEnd(date) {
 
 const MILESTONES = [
   { weeks: 3, label: '🔥 3 Weeks!', emoji: '🔥', message: 'Consistency is the secret weapon.' },
-  { weeks: 5, label: '⭐ 5 Weeks!', emoji: '⭐', message: 'You\'re building real momentum.' },
+  { weeks: 5, label: '⭐ 5 Weeks!', emoji: '⭐', message: "You're building real momentum." },
   { weeks: 10, label: '🏆 10 Weeks!', emoji: '🏆', message: 'Top 5% of SEO practitioners.' },
-  { weeks: 25, label: '💎 25 Weeks!', emoji: '💎', message: 'Half a year of consistent optimization.' },
+  {
+    weeks: 25,
+    label: '💎 25 Weeks!',
+    emoji: '💎',
+    message: 'Half a year of consistent optimization.',
+  },
   { weeks: 50, label: '👑 50 Weeks!', emoji: '👑', message: 'A full year. Legendary discipline.' },
 ];
 
@@ -174,7 +182,9 @@ function getMilestone(streak) {
   // Return the highest milestone achieved
   let milestone = null;
   for (const m of MILESTONES) {
-    if (streak >= m.weeks) {milestone = m;}
+    if (streak >= m.weeks) {
+      milestone = m;
+    }
   }
   return milestone;
 }
@@ -183,7 +193,7 @@ function getMilestone(streak) {
  * Check if streak just hit a new milestone this week.
  */
 export function isNewMilestone(streak) {
-  return MILESTONES.some(m => m.weeks === streak);
+  return MILESTONES.some((m) => m.weeks === streak);
 }
 
 // ── HTML Renderer ───────────────────────────────────────────────────────
@@ -202,10 +212,16 @@ export function buildStreakCounter(streakState, weekState = {}) {
   const isActive = current > 0;
 
   // Flame intensity based on streak length
-  const flameLevel = current >= 10 ? 'streak-flame-max' :
-                     current >= 5  ? 'streak-flame-high' :
-                     current >= 3  ? 'streak-flame-mid' :
-                     current > 0   ? 'streak-flame-low' : 'streak-flame-none';
+  const flameLevel =
+    current >= 10
+      ? 'streak-flame-max'
+      : current >= 5
+        ? 'streak-flame-high'
+        : current >= 3
+          ? 'streak-flame-mid'
+          : current > 0
+            ? 'streak-flame-low'
+            : 'streak-flame-none';
 
   // Progress dots for this week
   const progressDots = Array.from({ length: weekTotal }, (_, i) => {
@@ -219,14 +235,16 @@ export function buildStreakCounter(streakState, weekState = {}) {
     : '';
 
   // Urgency indicator (last day to maintain streak)
-  const urgencyHTML = (isActive && daysUntilExpiry <= 2 && weekCompleted === 0)
-    ? `<span class="streak-urgency">${daysUntilExpiry === 0 ? 'Last day!' : daysUntilExpiry + 'd left'}</span>`
-    : '';
+  const urgencyHTML =
+    isActive && daysUntilExpiry <= 2 && weekCompleted === 0
+      ? `<span class="streak-urgency">${daysUntilExpiry === 0 ? 'Last day!' : daysUntilExpiry + 'd left'}</span>`
+      : '';
 
   // Freeze indicator
-  const freezeHTML = (freezeAvailable && current >= 3)
-    ? `<span class="streak-freeze" title="You have a streak freeze — one missed week won't break your streak">🧊</span>`
-    : '';
+  const freezeHTML =
+    freezeAvailable && current >= 3
+      ? `<span class="streak-freeze" title="You have a streak freeze — one missed week won't break your streak">🧊</span>`
+      : '';
 
   return `
   <div class="streak-counter ${flameLevel}" data-streak="${current}" data-week="${esc(weekKey)}" role="status" aria-label="Weekly streak: ${current} weeks">

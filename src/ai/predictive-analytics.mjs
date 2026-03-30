@@ -29,7 +29,7 @@ export class PredictiveAnalyticsService {
     const {
       days = FORECAST_DEFAULTS.DAYS,
       forecastDays = FORECAST_DEFAULTS.FORECAST_DAYS,
-      confidence = FORECAST_DEFAULTS.CONFIDENCE
+      confidence = FORECAST_DEFAULTS.CONFIDENCE,
     } = options;
 
     try {
@@ -40,7 +40,7 @@ export class PredictiveAnalyticsService {
         return {
           error: 'Insufficient historical data for trend analysis',
           required: FORECAST_DEFAULTS.MIN_DATA_POINTS,
-          available: historicalData.length
+          available: historicalData.length,
         };
       }
 
@@ -58,20 +58,22 @@ export class PredictiveAnalyticsService {
 
         if (aiEngine.enabled) {
           // Build time series data from historical records
-          const timeSeries = historicalData.map(d => ({
-            date: d.timestamp || d.period?.end,
-            impressions: d.summary?.totalImpressions || 0,
-            clicks: d.summary?.totalClicks || 0,
-            ctr: d.summary?.avgCTR || 0,
-            position: d.summary?.avgPosition || 0
-          })).filter(d => d.date);
+          const timeSeries = historicalData
+            .map((d) => ({
+              date: d.timestamp || d.period?.end,
+              impressions: d.summary?.totalImpressions || 0,
+              clicks: d.summary?.totalClicks || 0,
+              ctr: d.summary?.avgCTR || 0,
+              position: d.summary?.avgPosition || 0,
+            }))
+            .filter((d) => d.date);
 
           if (timeSeries.length >= 7) {
             aiForecasts = await aiEngine.generateForecast(timeSeries, {
               forecastDays,
               siteUrl: this.env.SITE_URL || '',
               confidence,
-              includeBriefing: true  // Request AI to generate structured briefing
+              includeBriefing: true, // Request AI to generate structured briefing
             });
 
             // Guard: AI Engine may return { error: "..." } as HTTP 200
@@ -83,12 +85,17 @@ export class PredictiveAnalyticsService {
             if (aiForecasts) {
               // Enrich AI forecasts with narrative insights derived from stats
               this._enrichWithInsights(aiForecasts);
-              console.log(`[PredictiveAnalytics] ✓ AI Engine smart forecast received (${forecastDays} days)`);
+              console.log(
+                `[PredictiveAnalytics] ✓ AI Engine smart forecast received (${forecastDays} days)`
+              );
             }
           }
         }
       } catch (aiErr) {
-        console.warn('[PredictiveAnalytics] AI Engine forecast unavailable, using local predictions:', aiErr.message);
+        console.warn(
+          '[PredictiveAnalytics] AI Engine forecast unavailable, using local predictions:',
+          aiErr.message
+        );
       }
 
       // Identify opportunities
@@ -103,8 +110,8 @@ export class PredictiveAnalyticsService {
         aiEnhanced: Boolean(aiForecasts),
         analysisPeriod: {
           days,
-          dataPoints: historicalData.length
-        }
+          dataPoints: historicalData.length,
+        },
       };
     } catch (error) {
       console.error('[PredictiveAnalytics] Trend analysis failed:', error);
@@ -145,13 +152,17 @@ export class PredictiveAnalyticsService {
       for (let i = 0; i < dates.length; i += batchSize) {
         const batch = dates.slice(i, i + batchSize);
         const results = await Promise.allSettled(
-          batch.map(async date => {
+          batch.map(async (date) => {
             try {
               const obj = await r2.get(`gsc/daily/${date}.json`);
-              if (!obj) { return null; }
+              if (!obj) {
+                return null;
+              }
               const data = await obj.json();
               return { date, ...data };
-            } catch { return null; }
+            } catch {
+              return null;
+            }
           })
         );
         for (const result of results) {
@@ -169,15 +180,15 @@ export class PredictiveAnalyticsService {
       // Reshape R2 records into the format analyzeTrends expects
       return records
         .sort((a, b) => (a.date || '').localeCompare(b.date || ''))
-        .map(r => ({
+        .map((r) => ({
           timestamp: r.date,
           period: { start: r.date, end: r.date },
           summary: {
             totalImpressions: r.impressions ?? r.totalImpressions ?? 0,
             totalClicks: r.clicks ?? r.totalClicks ?? 0,
             avgCTR: r.ctr ?? r.avgCTR ?? 0,
-            avgPosition: r.position ?? r.avgPosition ?? 0
-          }
+            avgPosition: r.position ?? r.avgPosition ?? 0,
+          },
         }));
     } catch (error) {
       console.error('[PredictiveAnalytics] Failed to fetch historical data:', error);
@@ -194,7 +205,9 @@ export class PredictiveAnalyticsService {
     try {
       const records = [];
       const kv = this.env.KV_ANALYTICS;
-      if (!kv) { return []; }
+      if (!kv) {
+        return [];
+      }
 
       for (const key of ['previous-consolidated', 'latest-consolidated']) {
         const data = await kv.get(key, 'json');
@@ -210,8 +223,8 @@ export class PredictiveAnalyticsService {
                   totalImpressions: day.impressions ?? 0,
                   totalClicks: day.clicks ?? 0,
                   avgCTR: day.ctr ?? 0,
-                  avgPosition: day.position ?? 0
-                }
+                  avgPosition: day.position ?? 0,
+                },
               });
             }
           } else {
@@ -221,8 +234,8 @@ export class PredictiveAnalyticsService {
                 totalImpressions: data.summary?.totalImpressions || gsc.totalImpressions || 0,
                 totalClicks: data.summary?.totalClicks || gsc.totalClicks || 0,
                 avgCTR: data.summary?.avgCTR || gsc.avgCTR || 0,
-                avgPosition: data.summary?.avgPosition || gsc.avgPosition || 0
-              }
+                avgPosition: data.summary?.avgPosition || gsc.avgPosition || 0,
+              },
             });
           }
         }
@@ -231,9 +244,11 @@ export class PredictiveAnalyticsService {
       // Deduplicate by date
       const seen = new Set();
       return records
-        .filter(r => {
+        .filter((r) => {
           const key = r.timestamp?.split('T')[0] || '';
-          if (seen.has(key)) { return false; }
+          if (seen.has(key)) {
+            return false;
+          }
           seen.add(key);
           return true;
         })
@@ -257,21 +272,31 @@ export class PredictiveAnalyticsService {
       clicks: this.calculateMetricTrend(historicalData, 'summary.totalClicks'),
       ctr: this.calculateMetricTrend(historicalData, 'summary.avgCTR'),
       position: this.calculateMetricTrend(historicalData, 'summary.avgPosition'),
-      traffic: this.calculateTrafficTrend(historicalData)
+      traffic: this.calculateTrafficTrend(historicalData),
     };
 
     // Calculate trend strength and direction using R² (scale-independent)
     // and relative slope (slope / average) for direction assessment
-    Object.keys(trends).forEach(metric => {
+    Object.keys(trends).forEach((metric) => {
       const trend = trends[metric];
       const r2 = trend.r2 || 0;
 
       // R²-based strength: how well the linear model fits the data
-      trend.strength = r2 > FORECAST_THRESHOLDS.R2_STRONG ? 'strong' : r2 > FORECAST_THRESHOLDS.R2_MODERATE ? 'moderate' : 'weak';
+      trend.strength =
+        r2 > FORECAST_THRESHOLDS.R2_STRONG
+          ? 'strong'
+          : r2 > FORECAST_THRESHOLDS.R2_MODERATE
+            ? 'moderate'
+            : 'weak';
 
       // Direction: use relative slope (slope / average) to avoid scale issues
       const relSlope = trend.average ? trend.slope / trend.average : 0;
-      trend.direction = relSlope > FORECAST_THRESHOLDS.DIRECTION_NOISE ? 'increasing' : relSlope < -FORECAST_THRESHOLDS.DIRECTION_NOISE ? 'decreasing' : 'stable';
+      trend.direction =
+        relSlope > FORECAST_THRESHOLDS.DIRECTION_NOISE
+          ? 'increasing'
+          : relSlope < -FORECAST_THRESHOLDS.DIRECTION_NOISE
+            ? 'decreasing'
+            : 'stable';
     });
 
     return trends;
@@ -281,7 +306,7 @@ export class PredictiveAnalyticsService {
    * Calculate trend for a specific metric
    */
   calculateMetricTrend(data, path) {
-    const values = data.map(item => this.getNestedValue(item, path)).filter(v => v != null);
+    const values = data.map((item) => this.getNestedValue(item, path)).filter((v) => v != null);
 
     if (values.length < 2) {
       return { slope: 0, r2: 0, values: values.length, rawValues: values };
@@ -291,7 +316,7 @@ export class PredictiveAnalyticsService {
     const n = values.length;
     const sumX = (n * (n - 1)) / 2;
     const sumY = values.reduce((sum, val) => sum + val, 0);
-    const sumXY = values.reduce((sum, val, i) => sum + (val * i), 0);
+    const sumXY = values.reduce((sum, val, i) => sum + val * i, 0);
     const sumXX = (n * (n - 1) * (2 * n - 1)) / 6;
 
     const slope = (n * sumXY - sumX * sumY) / (n * sumXX - sumX * sumX);
@@ -304,7 +329,7 @@ export class PredictiveAnalyticsService {
       return sum + Math.pow(val - predicted, 2);
     }, 0);
     const ssTot = values.reduce((sum, val) => sum + Math.pow(val - yMean, 2), 0);
-    const r2 = ssTot === 0 ? 0 : 1 - (ssRes / ssTot);
+    const r2 = ssTot === 0 ? 0 : 1 - ssRes / ssTot;
 
     return {
       slope: slope || 0,
@@ -321,12 +346,15 @@ export class PredictiveAnalyticsService {
    */
   calculateTrafficTrend(data) {
     const trafficValues = data
-      .map(item => item.cloudflare?.traffic?.pageViews)
-      .filter(v => v != null);
+      .map((item) => item.cloudflare?.traffic?.pageViews)
+      .filter((v) => v != null);
 
-    return this.calculateMetricTrend(data.map((item, i) => ({
-      summary: { totalTraffic: trafficValues[i] || 0 }
-    })), 'summary.totalTraffic');
+    return this.calculateMetricTrend(
+      data.map((item, i) => ({
+        summary: { totalTraffic: trafficValues[i] || 0 },
+      })),
+      'summary.totalTraffic'
+    );
   }
 
   /**
@@ -338,13 +366,19 @@ export class PredictiveAnalyticsService {
     const predictions = {};
     const SEASON_LENGTH = FORECAST_THRESHOLDS.SEASON_LENGTH; // weekly seasonality (day-of-week effects)
 
-    Object.keys(trends).forEach(metric => {
+    Object.keys(trends).forEach((metric) => {
       const trend = trends[metric];
       const rawValues = trend.rawValues || [];
 
       // Use Holt-Winters if we have at least 2 full seasonal cycles
       if (rawValues.length >= SEASON_LENGTH * 2) {
-        predictions[metric] = this._holtWintersForecast(rawValues, forecastDays, confidence, trend, SEASON_LENGTH);
+        predictions[metric] = this._holtWintersForecast(
+          rawValues,
+          forecastDays,
+          confidence,
+          trend,
+          SEASON_LENGTH
+        );
         return;
       }
 
@@ -352,22 +386,30 @@ export class PredictiveAnalyticsService {
       const predictions_ = [];
       const n = trend.values || 2;
       const xMean = (n - 1) / 2;
-      const sumXXDeviation = Array.from({ length: n }, (_, i) => Math.pow(i - xMean, 2))
-        .reduce((s, v) => s + v, 0);
-      const ssTot = trend.average > 0 ? trend.average * trend.average * n * (1 - trend.r2 + 0.01) : 1;
+      const sumXXDeviation = Array.from({ length: n }, (_, i) => Math.pow(i - xMean, 2)).reduce(
+        (s, v) => s + v,
+        0
+      );
+      const ssTot =
+        trend.average > 0 ? trend.average * trend.average * n * (1 - trend.r2 + 0.01) : 1;
       const ssr = ssTot * Math.max(0, 1 - trend.r2);
       const se = n > 2 ? Math.sqrt(ssr / (n - 2)) : Math.abs(trend.slope);
 
       for (let day = 1; day <= forecastDays; day++) {
-        const predictedValue = trend.latest + (trend.slope * day);
-        const xDev = Math.pow((n - 1 + day) - xMean, 2);
-        const predictionFactor = Math.sqrt(1 + 1 / n + (sumXXDeviation > 0 ? xDev / sumXXDeviation : 1));
+        const predictedValue = trend.latest + trend.slope * day;
+        const xDev = Math.pow(n - 1 + day - xMean, 2);
+        const predictionFactor = Math.sqrt(
+          1 + 1 / n + (sumXXDeviation > 0 ? xDev / sumXXDeviation : 1)
+        );
         const uncertainty = se * predictionFactor * FORECAST_THRESHOLDS.Z_SCORE_95;
 
         predictions_.push({
           day,
           value: Math.max(0, predictedValue),
-          range: { min: Math.max(0, predictedValue - uncertainty), max: predictedValue + uncertainty },
+          range: {
+            min: Math.max(0, predictedValue - uncertainty),
+            max: predictedValue + uncertainty,
+          },
           confidence: trend.r2 * confidence,
         });
       }
@@ -417,12 +459,24 @@ export class PredictiveAnalyticsService {
 
     // ── Grid search for optimal smoothing parameters ────────────
     // α (level), β (trend), γ (seasonal) — coarse grid for speed
-    let bestAlpha = 0.3, bestBeta = 0.1, bestGamma = 0.3, bestMSE = Infinity;
+    let bestAlpha = 0.3,
+      bestBeta = 0.1,
+      bestGamma = 0.3,
+      bestMSE = Infinity;
 
     for (const alpha of [0.1, 0.3, 0.5, 0.7]) {
       for (const beta of [0.01, 0.1, 0.2]) {
         for (const gamma of [0.1, 0.3, 0.5]) {
-          const mse = this._hwMSE(values, alpha, beta, gamma, m, initialLevel, initialTrend, initialSeasonals);
+          const mse = this._hwMSE(
+            values,
+            alpha,
+            beta,
+            gamma,
+            m,
+            initialLevel,
+            initialTrend,
+            initialSeasonals
+          );
           if (mse < bestMSE) {
             bestMSE = mse;
             bestAlpha = alpha;
@@ -450,7 +504,9 @@ export class PredictiveAnalyticsService {
     }
 
     // ── Forecast with seasonal adjustment ───────────────────────
-    const residualStd = Math.sqrt(residuals.reduce((s, r) => s + r * r, 0) / Math.max(residuals.length - 3, 1));
+    const residualStd = Math.sqrt(
+      residuals.reduce((s, r) => s + r * r, 0) / Math.max(residuals.length - 3, 1)
+    );
     const predictions = [];
 
     for (let h = 1; h <= forecastDays; h++) {
@@ -466,7 +522,10 @@ export class PredictiveAnalyticsService {
           min: Math.max(0, forecastValue - uncertainty),
           max: forecastValue + uncertainty,
         },
-        confidence: Math.min(0.95, confidence * (1 - bestMSE / (Math.max(1, linearTrend.average * linearTrend.average)))),
+        confidence: Math.min(
+          0.95,
+          confidence * (1 - bestMSE / Math.max(1, linearTrend.average * linearTrend.average))
+        ),
       });
     }
 
@@ -522,9 +581,9 @@ export class PredictiveAnalyticsService {
           'Audit recent changes that may have caused traffic drop',
           'Check for technical issues (crawling, indexing)',
           'Implement content refresh strategy',
-          'Optimize for declining keywords'
+          'Optimize for declining keywords',
         ],
-        confidence: predictions.traffic?.confidence || 0
+        confidence: predictions.traffic?.confidence || 0,
       });
     }
 
@@ -540,9 +599,9 @@ export class PredictiveAnalyticsService {
           'Optimize title tags and meta descriptions',
           'Improve content relevance and quality',
           'Build high-quality backlinks',
-          'Enhance page speed and mobile experience'
+          'Enhance page speed and mobile experience',
         ],
-        confidence: predictions.position?.confidence || 0
+        confidence: predictions.position?.confidence || 0,
       });
     }
 
@@ -558,9 +617,9 @@ export class PredictiveAnalyticsService {
           'A/B test title tag variations',
           'Optimize meta descriptions for click appeal',
           'Use power words and emotional triggers',
-          'Include numbers and brackets for attention'
+          'Include numbers and brackets for attention',
         ],
-        confidence: predictions.ctr?.confidence || 0
+        confidence: predictions.ctr?.confidence || 0,
       });
     }
 
@@ -576,9 +635,9 @@ export class PredictiveAnalyticsService {
           'Scale up content production',
           'Optimize for trending keywords',
           'Prepare for increased server load',
-          'Plan promotional campaigns'
+          'Plan promotional campaigns',
         ],
-        confidence: predictions.traffic?.confidence || 0
+        confidence: predictions.traffic?.confidence || 0,
       });
     }
 
@@ -601,7 +660,9 @@ export class PredictiveAnalyticsService {
    * Zero additional API cost in either case.
    */
   _enrichWithInsights(aiForecasts) {
-    if (!aiForecasts) { return; }
+    if (!aiForecasts) {
+      return;
+    }
 
     // ── Step 1: Promote Claude insights from nested forecast object ───
     const nested = aiForecasts.forecast;
@@ -624,7 +685,9 @@ export class PredictiveAnalyticsService {
 
     // ── Stats-based enrichment for missing AI components ────────
     const stats = aiForecasts?.stats;
-    if (!stats) { return; }
+    if (!stats) {
+      return;
+    }
 
     const imp = stats.impressions || {};
     const clk = stats.clicks || {};
@@ -636,11 +699,17 @@ export class PredictiveAnalyticsService {
     // SITUATION: 2 sentences with specific numbers
     if (!aiForecasts.situation) {
       const situationParts = [];
-      situationParts.push(`Your site reached ${Math.round(imp.current || 0)} people this period but converted only ${Math.round(clk.current || 0)} of them.`);
+      situationParts.push(
+        `Your site reached ${Math.round(imp.current || 0)} people this period but converted only ${Math.round(clk.current || 0)} of them.`
+      );
       if (ctr.current > 0) {
-        situationParts.push(`The gap is ${ctr.current < 0.02 ? 'almost entirely' : 'largely'} a ${ctr.current < 0.02 ? 'click-through' : 'conversion'} problem${pos.current && pos.current > 10 ? ', not a ranking problem' : ''} — you're ${pos.current && pos.current <= 10 ? 'visible' : 'somewhat visible'}, but ${ctr.current < 0.02 ? 'not compelling' : 'could be more compelling'}.`);
+        situationParts.push(
+          `The gap is ${ctr.current < 0.02 ? 'almost entirely' : 'largely'} a ${ctr.current < 0.02 ? 'click-through' : 'conversion'} problem${pos.current && pos.current > 10 ? ', not a ranking problem' : ''} — you're ${pos.current && pos.current <= 10 ? 'visible' : 'somewhat visible'}, but ${ctr.current < 0.02 ? 'not compelling' : 'could be more compelling'}.`
+        );
       } else {
-        situationParts.push(`The gap is entirely a click-through problem — you're visible, but not compelling.`);
+        situationParts.push(
+          `The gap is entirely a click-through problem — you're visible, but not compelling.`
+        );
       }
       aiForecasts.situation = situationParts.join(' ');
     }
@@ -655,7 +724,8 @@ export class PredictiveAnalyticsService {
       } else if (ctr.weekOverWeek && Math.abs(ctr.weekOverWeek) > WOW_THRESHOLDS.CTR_SIGNAL) {
         changeSinceLast = `Click-through rate ${ctr.weekOverWeek > 0 ? 'improved' : 'declined'} ${Math.abs(ctr.weekOverWeek).toFixed(0)}% week-over-week.`;
       } else {
-        changeSinceLast = 'Performance has been relatively stable with no major changes since the last briefing.';
+        changeSinceLast =
+          'Performance has been relatively stable with no major changes since the last briefing.';
       }
       aiForecasts.changeSinceLast = changeSinceLast;
     }
@@ -666,37 +736,54 @@ export class PredictiveAnalyticsService {
       let taskLink = null;
 
       if (ctr.current < 0.02 && pos.current <= 20) {
-        theOneThing = 'The highest-leverage action is rewriting title tags on your zero-click page-1 keywords — this could recover significant click volume with minimal effort.';
-        taskLink = { text: '→ Start optimizing titles', onclick: 'switchView(\'action\');' };
+        theOneThing =
+          'The highest-leverage action is rewriting title tags on your zero-click page-1 keywords — this could recover significant click volume with minimal effort.';
+        taskLink = { text: '→ Start optimizing titles', onclick: "switchView('action');" };
       } else if (pos.current > 15) {
-        theOneThing = 'Focus on technical SEO fixes to improve your search rankings — better visibility will drive more traffic.';
-        taskLink = { text: '→ View technical issues', onclick: 'switchView(\'action\');' };
+        theOneThing =
+          'Focus on technical SEO fixes to improve your search rankings — better visibility will drive more traffic.';
+        taskLink = { text: '→ View technical issues', onclick: "switchView('action');" };
       } else if (imp.current > 1000 && ctr.current < 0.03) {
-        theOneThing = 'Optimize your meta descriptions to improve click-through rates — small changes here can yield big traffic gains.';
-        taskLink = { text: '→ Generate description rewrites', onclick: `switchView('ai'); document.querySelector('button[onclick*="generateContentRewrites"]')?.click();` };
+        theOneThing =
+          'Optimize your meta descriptions to improve click-through rates — small changes here can yield big traffic gains.';
+        taskLink = {
+          text: '→ Generate description rewrites',
+          onclick: `switchView('ai'); document.querySelector('button[onclick*="generateContentRewrites"]')?.click();`,
+        };
       } else {
-        theOneThing = 'Continue monitoring your performance and be ready to act on emerging opportunities.';
+        theOneThing =
+          'Continue monitoring your performance and be ready to act on emerging opportunities.';
       }
 
       aiForecasts.theOneThing = theOneThing;
-      if (taskLink) { aiForecasts.taskLink = taskLink; }
+      if (taskLink) {
+        aiForecasts.taskLink = taskLink;
+      }
     }
 
     // ── Overall Outlook ───────────────────────────────────────────
     const parts = [];
 
     if (imp.direction === 'rising' && imp.weekOverWeek > 0) {
-      parts.push(`Impressions are rising (+${imp.weekOverWeek.toFixed(1)}% WoW) at ${Math.round(imp.current)}/day`);
+      parts.push(
+        `Impressions are rising (+${imp.weekOverWeek.toFixed(1)}% WoW) at ${Math.round(imp.current)}/day`
+      );
     } else if (imp.direction === 'falling') {
-      parts.push(`Impressions are declining (${imp.weekOverWeek?.toFixed(1)}% WoW) at ${Math.round(imp.current)}/day`);
+      parts.push(
+        `Impressions are declining (${imp.weekOverWeek?.toFixed(1)}% WoW) at ${Math.round(imp.current)}/day`
+      );
     } else {
       parts.push(`Impressions are stable at ~${Math.round(imp.current || imp.mean || 0)}/day`);
     }
 
     if (pos.current && pos.current < pos.mean) {
-      parts.push(`position has improved to ${pos.current.toFixed(1)} (avg was ${pos.mean.toFixed(1)})`);
+      parts.push(
+        `position has improved to ${pos.current.toFixed(1)} (avg was ${pos.mean.toFixed(1)})`
+      );
     } else if (pos.current > pos.mean) {
-      parts.push(`position has slipped to ${pos.current.toFixed(1)} (avg was ${pos.mean.toFixed(1)})`);
+      parts.push(
+        `position has slipped to ${pos.current.toFixed(1)} (avg was ${pos.mean.toFixed(1)})`
+      );
     }
 
     if (clk.current === 0 && imp.current > 50) {
@@ -711,10 +798,14 @@ export class PredictiveAnalyticsService {
     const risks = [];
 
     if (clk.current === 0 && imp.current > 0) {
-      risks.push('Zero clicks despite visible impressions — titles/descriptions may not be compelling');
+      risks.push(
+        'Zero clicks despite visible impressions — titles/descriptions may not be compelling'
+      );
     }
     if (pos.direction === 'rising' || pos.weekOverWeek > WOW_THRESHOLDS.POS_RISK) {
-      risks.push(`Position trending worse (${pos.direction}, +${(pos.weekOverWeek || 0).toFixed(1)}% WoW) \u2014 rankings slipping`);
+      risks.push(
+        `Position trending worse (${pos.direction}, +${(pos.weekOverWeek || 0).toFixed(1)}% WoW) \u2014 rankings slipping`
+      );
     }
     if (imp.direction === 'falling' && (imp.weekOverWeek || 0) < -WOW_THRESHOLDS.IMP_SIGNIFICANT) {
       risks.push(`Impression volume dropping ${imp.weekOverWeek.toFixed(1)}% week-over-week`);
@@ -734,11 +825,18 @@ export class PredictiveAnalyticsService {
     if (imp.direction === 'rising') {
       opps.push('Impressions are growing — good time to optimize titles for clicks');
     }
-    if (pos.current < POSITION_THRESHOLDS.STRIKING_DISTANCE_HIGH && pos.current > POSITION_THRESHOLDS.STRIKING_DISTANCE_LOW) {
-      opps.push(`Position ${pos.current.toFixed(1)} is within striking distance of page 1 top spots`);
+    if (
+      pos.current < POSITION_THRESHOLDS.STRIKING_DISTANCE_HIGH &&
+      pos.current > POSITION_THRESHOLDS.STRIKING_DISTANCE_LOW
+    ) {
+      opps.push(
+        `Position ${pos.current.toFixed(1)} is within striking distance of page 1 top spots`
+      );
     }
     if (pos.current <= POSITION_THRESHOLDS.TOP5) {
-      opps.push(`Ranking in top 5 \u2014 focus on rich snippets and CTR to convert visibility to traffic`);
+      opps.push(
+        `Ranking in top 5 \u2014 focus on rich snippets and CTR to convert visibility to traffic`
+      );
     }
     if (clk.current === 0 && imp.current > IMPRESSION_THRESHOLDS.MIN_FLOOR) {
       opps.push('Even a 1% CTR at current impressions would yield meaningful click volume');
@@ -760,17 +858,23 @@ export class PredictiveAnalyticsService {
     // Always parse and distribute AI outlook content for proper briefing structure
     // Even if AI provided some structure, ensure intelligent distribution across sections
     if (outlook) {
-      const sentences = outlook.split(/[.!?]+/).filter(s => s.trim().length > 0);
+      const sentences = outlook.split(/[.!?]+/).filter((s) => s.trim().length > 0);
 
       if (sentences.length >= 3) {
         // Distribute across all three sections for comprehensive briefing
-        aiForecasts.situation = sentences.slice(0, Math.min(2, sentences.length)).join('. ').trim() + '.';
-        aiForecasts.changeSinceLast = sentences.slice(1, sentences.length - 1).join('. ').trim() + '.';
+        aiForecasts.situation =
+          sentences.slice(0, Math.min(2, sentences.length)).join('. ').trim() + '.';
+        aiForecasts.changeSinceLast =
+          sentences
+            .slice(1, sentences.length - 1)
+            .join('. ')
+            .trim() + '.';
         aiForecasts.theOneThing = sentences[sentences.length - 1].trim() + '.';
       } else if (sentences.length === 2) {
         // Two sentences: situation and one thing
         aiForecasts.situation = sentences[0].trim() + '.';
-        aiForecasts.changeSinceLast = 'Performance trends indicate evolving opportunities in search visibility.';
+        aiForecasts.changeSinceLast =
+          'Performance trends indicate evolving opportunities in search visibility.';
         aiForecasts.theOneThing = sentences[1].trim() + '.';
       } else if (sentences.length === 1) {
         // Single sentence: use for situation and derive others
@@ -788,11 +892,12 @@ export class PredictiveAnalyticsService {
     // ── Extract SITUATION from AI outlook ──────────────────────────
     if (!aiForecasts.situation) {
       // Split AI outlook into sentences for intelligent distribution
-      const sentences = outlook.split(/[.!?]+/).filter(s => s.trim().length > 0);
+      const sentences = outlook.split(/[.!?]+/).filter((s) => s.trim().length > 0);
 
       if (sentences.length >= 3) {
         // Use first 1-2 sentences for situation (current state)
-        aiForecasts.situation = sentences.slice(0, Math.min(2, sentences.length)).join('. ').trim() + '.';
+        aiForecasts.situation =
+          sentences.slice(0, Math.min(2, sentences.length)).join('. ').trim() + '.';
       } else if (sentences.length === 2) {
         // Use first sentence for situation
         aiForecasts.situation = sentences[0].trim() + '.';
@@ -807,7 +912,7 @@ export class PredictiveAnalyticsService {
 
     // ── Extract THE ONE THING from AI insights ────────────────────
     if (!aiForecasts.theOneThing) {
-      const sentences = outlook.split(/[.!?]+/).filter(s => s.trim().length > 0);
+      const sentences = outlook.split(/[.!?]+/).filter((s) => s.trim().length > 0);
 
       if (sentences.length >= 3) {
         // Use last sentence as the key action/recommendation
@@ -825,29 +930,39 @@ export class PredictiveAnalyticsService {
         // Use the first opportunity as the thing to pursue
         aiForecasts.theOneThing = `Capitalize on this opportunity: ${opportunities[0]}`;
       } else {
-        aiForecasts.theOneThing = 'Continue monitoring your search performance for emerging opportunities.';
+        aiForecasts.theOneThing =
+          'Continue monitoring your search performance for emerging opportunities.';
       }
     }
 
     // ── Generate CHANGE SINCE LAST BRIEFING from AI data ────────
     if (!aiForecasts.changeSinceLast) {
-      const sentences = outlook.split(/[.!?]+/).filter(s => s.trim().length > 0);
+      const sentences = outlook.split(/[.!?]+/).filter((s) => s.trim().length > 0);
 
       if (sentences.length >= 3) {
         // Use middle sentence(s) for change description
         const middleStart = Math.min(2, sentences.length - 1);
         const middleEnd = Math.max(middleStart + 1, sentences.length - 1);
-        aiForecasts.changeSinceLast = sentences.slice(middleStart, middleEnd).join('. ').trim() + '.';
+        aiForecasts.changeSinceLast =
+          sentences.slice(middleStart, middleEnd).join('. ').trim() + '.';
       } else {
         // Look for trend information in the AI outlook
-        if (outlook.toLowerCase().includes('rising') || outlook.toLowerCase().includes('increasing')) {
+        if (
+          outlook.toLowerCase().includes('rising') ||
+          outlook.toLowerCase().includes('increasing')
+        ) {
           aiForecasts.changeSinceLast = 'Performance has been trending upward recently.';
-        } else if (outlook.toLowerCase().includes('falling') || outlook.toLowerCase().includes('declining')) {
-          aiForecasts.changeSinceLast = 'Recent performance shows a declining trend that needs attention.';
+        } else if (
+          outlook.toLowerCase().includes('falling') ||
+          outlook.toLowerCase().includes('declining')
+        ) {
+          aiForecasts.changeSinceLast =
+            'Recent performance shows a declining trend that needs attention.';
         } else if (outlook.toLowerCase().includes('stable')) {
           aiForecasts.changeSinceLast = 'Performance has remained stable in recent periods.';
         } else {
-          aiForecasts.changeSinceLast = 'Recent changes indicate evolving opportunities in your search visibility.';
+          aiForecasts.changeSinceLast =
+            'Recent changes indicate evolving opportunities in your search visibility.';
         }
       }
     }
@@ -859,12 +974,24 @@ export class PredictiveAnalyticsService {
 
     // ── Generate task link based on AI insights ─────────────────
     if (!aiForecasts.taskLink) {
-      if (aiForecasts.theOneThing.toLowerCase().includes('title') || aiForecasts.theOneThing.toLowerCase().includes('meta')) {
-        aiForecasts.taskLink = { text: '→ Generate content rewrites', onclick: `switchView('ai'); document.querySelector('button[onclick*="generateContentRewrites"]')?.click();` };
-      } else if (aiForecasts.theOneThing.toLowerCase().includes('technical') || aiForecasts.theOneThing.toLowerCase().includes('seo')) {
-        aiForecasts.taskLink = { text: '→ View technical issues', onclick: 'switchView(\'action\');' };
+      if (
+        aiForecasts.theOneThing.toLowerCase().includes('title') ||
+        aiForecasts.theOneThing.toLowerCase().includes('meta')
+      ) {
+        aiForecasts.taskLink = {
+          text: '→ Generate content rewrites',
+          onclick: `switchView('ai'); document.querySelector('button[onclick*="generateContentRewrites"]')?.click();`,
+        };
+      } else if (
+        aiForecasts.theOneThing.toLowerCase().includes('technical') ||
+        aiForecasts.theOneThing.toLowerCase().includes('seo')
+      ) {
+        aiForecasts.taskLink = {
+          text: '→ View technical issues',
+          onclick: "switchView('action');",
+        };
       } else {
-        aiForecasts.taskLink = { text: '→ Start optimizing', onclick: 'switchView(\'action\');' };
+        aiForecasts.taskLink = { text: '→ Start optimizing', onclick: "switchView('action');" };
       }
     }
   }
@@ -891,15 +1018,13 @@ export class PredictiveAnalyticsService {
         data: predictions,
         metadata: {
           ...metadata,
-          version: '2.0.0'
-        }
+          version: '2.0.0',
+        },
       };
 
-      await this.env.KV_ANALYTICS.put(
-        id,
-        JSON.stringify(predictionRecord),
-        { expirationTtl: TTL.ACTIONS }
-      );
+      await this.env.KV_ANALYTICS.put(id, JSON.stringify(predictionRecord), {
+        expirationTtl: TTL.ACTIONS,
+      });
       return id;
     } catch (error) {
       console.error('[PredictiveAnalytics] Failed to store predictions:', error);

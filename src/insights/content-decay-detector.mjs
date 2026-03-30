@@ -20,10 +20,10 @@
 const MIN_BASELINE_IMPRESSIONS = 30;
 
 /** Percentage decline to flag as decaying */
-const DECAY_THRESHOLD_PCT = 0.20; // 20%
+const DECAY_THRESHOLD_PCT = 0.2; // 20%
 
 /** Severe decay percentage */
-const SEVERE_DECAY_PCT = 0.40; // 40%
+const SEVERE_DECAY_PCT = 0.4; // 40%
 
 /**
  * Maximum ratio difference between click decline and impression decline
@@ -38,8 +38,11 @@ const STALENESS_RATIO_THRESHOLD = 0.15; // 15pp max difference
  * @returns {import('./insights-engine.mjs').InsightResult[]}
  */
 export function detectContentDecay(consolidatedData) {
-  const pageDateSeries = consolidatedData?.gsc?.pageDateSeries || consolidatedData?.pageDateSeries || [];
-  if (pageDateSeries.length === 0) { return []; }
+  const pageDateSeries =
+    consolidatedData?.gsc?.pageDateSeries || consolidatedData?.pageDateSeries || [];
+  if (pageDateSeries.length === 0) {
+    return [];
+  }
 
   // ── Group date-series by page ─────────────────────────────────────
   const byPage = _groupBy(pageDateSeries, 'page');
@@ -51,12 +54,16 @@ export function detectContentDecay(consolidatedData) {
 
   for (const [page, entries] of Object.entries(byPage)) {
     const sorted = entries.sort((a, b) => a.date.localeCompare(b.date));
-    if (sorted.length < 14) { continue; } // Need at least 2 weeks of data
+    if (sorted.length < 14) {
+      continue;
+    } // Need at least 2 weeks of data
 
     // Split into trailing 7d vs prior 28d
     const recentDays = sorted.slice(-7);
     const priorDays = sorted.slice(-35, -7); // 28 days before the last 7
-    if (priorDays.length < 7) { continue; }
+    if (priorDays.length < 7) {
+      continue;
+    }
 
     const recentAvgClicks = _avg(recentDays, 'clicks');
     const priorAvgClicks = _avg(priorDays, 'clicks');
@@ -64,18 +71,22 @@ export function detectContentDecay(consolidatedData) {
     const priorAvgImpressions = _avg(priorDays, 'impressions');
 
     // Skip pages with negligible baseline traffic
-    if (priorAvgImpressions * priorDays.length < MIN_BASELINE_IMPRESSIONS) { continue; }
+    if (priorAvgImpressions * priorDays.length < MIN_BASELINE_IMPRESSIONS) {
+      continue;
+    }
 
     // Calculate decline
-    const clickDecline = priorAvgClicks > 0
-      ? (priorAvgClicks - recentAvgClicks) / priorAvgClicks
-      : 0;
-    const impressionDecline = priorAvgImpressions > 0
-      ? (priorAvgImpressions - recentAvgImpressions) / priorAvgImpressions
-      : 0;
+    const clickDecline =
+      priorAvgClicks > 0 ? (priorAvgClicks - recentAvgClicks) / priorAvgClicks : 0;
+    const impressionDecline =
+      priorAvgImpressions > 0
+        ? (priorAvgImpressions - recentAvgImpressions) / priorAvgImpressions
+        : 0;
 
     // Only flag if both clicks AND impressions are declining (avoids false positives)
-    if (clickDecline < DECAY_THRESHOLD_PCT && impressionDecline < DECAY_THRESHOLD_PCT) { continue; }
+    if (clickDecline < DECAY_THRESHOLD_PCT && impressionDecline < DECAY_THRESHOLD_PCT) {
+      continue;
+    }
 
     const isSevere = clickDecline >= SEVERE_DECAY_PCT || impressionDecline >= SEVERE_DECAY_PCT;
     const estimatedMonthlyLoss = Math.max(0, Math.round((priorAvgClicks - recentAvgClicks) * 30));
@@ -100,11 +111,12 @@ export function detectContentDecay(consolidatedData) {
 
     // Determine likely cause — three-signal classification
     const ratioDiff = Math.abs(decay.impressionDecline - decay.clickDecline);
-    const cause = ratioDiff <= STALENESS_RATIO_THRESHOLD * 100
-      ? 'content staleness' // Both declining proportionally = page losing overall relevance
-      : decay.impressionDecline > decay.clickDecline
-        ? 'ranking drop'    // Impressions dropping faster = losing positions
-        : 'CTR decline';    // Clicks dropping faster = same positions but less appealing
+    const cause =
+      ratioDiff <= STALENESS_RATIO_THRESHOLD * 100
+        ? 'content staleness' // Both declining proportionally = page losing overall relevance
+        : decay.impressionDecline > decay.clickDecline
+          ? 'ranking drop' // Impressions dropping faster = losing positions
+          : 'CTR decline'; // Clicks dropping faster = same positions but less appealing
 
     const actionMap = {
       'content staleness': `Refresh ${_shortPath(decay.page)} with updated statistics, recent examples, and a new publish date. The content is losing relevance — both clicks and impressions are declining at similar rates, suggesting competitors have published fresher alternatives.`,
@@ -129,9 +141,10 @@ export function detectContentDecay(consolidatedData) {
       },
       suggestedAction: actionMap[cause],
       projectedImpact: decay.estimatedMonthlyLoss,
-      agentAction: cause === 'CTR decline'
-        ? `rewrite_meta:${decay.page}` // Agent can auto-generate new title/meta
-        : `content_refresh_brief:${decay.page}`, // Agent can generate a content brief (ranking drop OR staleness)
+      agentAction:
+        cause === 'CTR decline'
+          ? `rewrite_meta:${decay.page}` // Agent can auto-generate new title/meta
+          : `content_refresh_brief:${decay.page}`, // Agent can generate a content brief (ranking drop OR staleness)
     });
   }
 
@@ -140,13 +153,13 @@ export function detectContentDecay(consolidatedData) {
     const totalLoss = decayingPages.reduce((s, p) => s + p.estimatedMonthlyLoss, 0);
     insights.unshift({
       type: 'content-decay',
-      severity: decayingPages.some(p => p.isSevere) ? 'high' : 'medium',
+      severity: decayingPages.some((p) => p.isSevere) ? 'high' : 'medium',
       title: `${decayingPages.length} pages losing traffic`,
       description: `${decayingPages.length} pages are experiencing traffic decline, with an estimated total loss of ${totalLoss} clicks/month. Prioritize the top performers for content refresh.`,
       data: {
         pagesDecaying: decayingPages.length,
         totalMonthlyLoss: totalLoss,
-        topPages: decayingPages.slice(0, 5).map(p => ({
+        topPages: decayingPages.slice(0, 5).map((p) => ({
           page: p.page,
           loss: p.estimatedMonthlyLoss,
           decline: `${p.clickDecline}%`,
@@ -166,14 +179,18 @@ function _groupBy(arr, key) {
   const result = {};
   for (const item of arr) {
     const k = item[key];
-    if (!result[k]) { result[k] = []; }
+    if (!result[k]) {
+      result[k] = [];
+    }
     result[k].push(item);
   }
   return result;
 }
 
 function _avg(arr, key) {
-  if (arr.length === 0) { return 0; }
+  if (arr.length === 0) {
+    return 0;
+  }
   return arr.reduce((s, item) => s + (item[key] || 0), 0) / arr.length;
 }
 

@@ -1,9 +1,9 @@
 /**
  * Delta Merger
- * 
+ *
  * Loads historical data from R2 and merges with newly extracted delta data
  * to produce a complete dataset for the analysis window.
- * 
+ *
  * For the daily cron pipeline:
  *   1. Fetch the last N days of daily data from R2
  *   2. Merge with the new delta extraction (1-2 days of fresh data)
@@ -19,7 +19,7 @@ import { TTL_MS } from '../config/ttl.mjs';
 /**
  * Load historical data from R2 and merge with fresh delta extraction results.
  * Returns data in the same shape as extractData() so the consolidator can consume it.
- * 
+ *
  * @param {Object} env - Worker environment
  * @param {Object} deltaResults - Fresh extraction results { gsc, bing, cloudflare }
  * @param {Object} options - { windowDays: number (default 28) }
@@ -42,13 +42,16 @@ export async function mergeWithHistory(env, deltaResults, options = {}) {
     if (gscCatalog?.earliest) {
       startDate = gscCatalog.earliest;
     }
-  } catch { /* catalog unavailable */ }
+  } catch {
+    /* catalog unavailable */
+  }
 
   if (!startDate) {
     // Fallback: use the extraction's own period, or 90 days
     const gscPeriod = deltaResults.gsc?.period;
-    startDate = gscPeriod?.startDate
-      || new Date(today.getTime() - TTL_MS.NINETY_DAYS).toISOString().split('T')[0];
+    startDate =
+      gscPeriod?.startDate ||
+      new Date(today.getTime() - TTL_MS.NINETY_DAYS).toISOString().split('T')[0];
   }
 
   console.log(`[DeltaMerger] Merging with full R2 history (${startDate} → ${endDate})`);
@@ -68,7 +71,12 @@ export async function mergeWithHistory(env, deltaResults, options = {}) {
 
     // Merge Cloudflare data
     if (deltaResults.cloudflare && !deltaResults.cloudflare.error) {
-      merged.cloudflare = await mergeCFData(env.R2_ANALYTICS, deltaResults.cloudflare, startDate, endDate);
+      merged.cloudflare = await mergeCFData(
+        env.R2_ANALYTICS,
+        deltaResults.cloudflare,
+        startDate,
+        endDate
+      );
     }
 
     console.log('[DeltaMerger] ✓ Merge complete');
@@ -97,7 +105,7 @@ async function mergeGSCData(r2, freshData, startDate, endDate) {
         clicks: day.clicks || 0,
         impressions: day.impressions || 0,
         ctr: day.ctr || 0,
-        position: day.position || 0
+        position: day.position || 0,
       });
     }
   }
@@ -111,7 +119,7 @@ async function mergeGSCData(r2, freshData, startDate, endDate) {
           clicks: day.clicks || 0,
           impressions: day.impressions || 0,
           ctr: day.ctr || 0,
-          position: day.position || 0
+          position: day.position || 0,
         });
       }
     }
@@ -135,11 +143,11 @@ async function mergeGSCData(r2, freshData, startDate, endDate) {
     dailyTotals: sortedDays,
     period: {
       startDate: sortedDays.length > 0 ? sortedDays[0].date : startDate,
-      endDate: sortedDays.length > 0 ? sortedDays[sortedDays.length - 1].date : endDate
+      endDate: sortedDays.length > 0 ? sortedDays[sortedDays.length - 1].date : endDate,
     },
     mergedFromHistory: true,
     historicalDays: historicalDays.length,
-    freshDays: (freshData.dailyTotals || []).length
+    freshDays: (freshData.dailyTotals || []).length,
   };
 }
 
@@ -155,7 +163,9 @@ async function mergeBingData(r2, freshData, startDate, endDate) {
   for (const dayFile of historicalDays) {
     if (dayFile.dateSeries) {
       for (const ds of dayFile.dateSeries) {
-        if (ds.date) {dateSeriesMap.set(ds.date, ds);}
+        if (ds.date) {
+          dateSeriesMap.set(ds.date, ds);
+        }
       }
     }
   }
@@ -163,14 +173,18 @@ async function mergeBingData(r2, freshData, startDate, endDate) {
   // Overlay fresh date series
   if (freshData.dateSeries) {
     for (const ds of freshData.dateSeries) {
-      if (ds.date) {dateSeriesMap.set(ds.date, ds);}
+      if (ds.date) {
+        dateSeriesMap.set(ds.date, ds);
+      }
     }
   }
 
   return {
     ...freshData,
-    dateSeries: [...dateSeriesMap.values()].sort((a, b) => (a.date || '').localeCompare(b.date || '')),
-    mergedFromHistory: true
+    dateSeries: [...dateSeriesMap.values()].sort((a, b) =>
+      (a.date || '').localeCompare(b.date || '')
+    ),
+    mergedFromHistory: true,
   };
 }
 
@@ -185,7 +199,9 @@ async function mergeCFData(r2, freshData, startDate, endDate) {
   for (const dayFile of historicalDays) {
     if (dayFile.dailyTraffic) {
       for (const dt of dayFile.dailyTraffic) {
-        if (dt.date) {dailyMap.set(dt.date, dt);}
+        if (dt.date) {
+          dailyMap.set(dt.date, dt);
+        }
       }
     }
   }
@@ -193,14 +209,16 @@ async function mergeCFData(r2, freshData, startDate, endDate) {
   // Overlay fresh daily traffic
   if (freshData.dailyTraffic) {
     for (const dt of freshData.dailyTraffic) {
-      if (dt.date) {dailyMap.set(dt.date, dt);}
+      if (dt.date) {
+        dailyMap.set(dt.date, dt);
+      }
     }
   }
 
   return {
     ...freshData,
     dailyTraffic: [...dailyMap.values()].sort((a, b) => (a.date || '').localeCompare(b.date || '')),
-    mergedFromHistory: true
+    mergedFromHistory: true,
   };
 }
 
@@ -218,7 +236,7 @@ async function loadDailyFiles(r2, source, startDate, endDate) {
   for (let i = 0; i < dates.length; i += batchSize) {
     const batch = dates.slice(i, i + batchSize);
     const results = await Promise.allSettled(
-      batch.map(date => loadR2JSON(r2, `${source}/daily/${date}.json`))
+      batch.map((date) => loadR2JSON(r2, `${source}/daily/${date}.json`))
     );
 
     for (const result of results) {
@@ -268,7 +286,9 @@ async function loadLatestPageData(r2, source, startDate, endDate) {
 async function loadR2JSON(r2, key) {
   try {
     const obj = await r2.get(key);
-    if (!obj) {return null;}
+    if (!obj) {
+      return null;
+    }
     return await obj.json();
   } catch {
     return null;
@@ -288,12 +308,16 @@ function mergeQueryArrays(historical, fresh) {
 
   for (const q of historical) {
     const key = q.query || q.keyword;
-    if (key) {map.set(key, q);}
+    if (key) {
+      map.set(key, q);
+    }
   }
 
   for (const q of fresh) {
     const key = q.query || q.keyword;
-    if (!key) {continue;}
+    if (!key) {
+      continue;
+    }
     const existing = map.get(key);
     // Keep whichever entry has more impressions (proxy for wider date range)
     if (!existing || (q.impressions || 0) >= (existing.impressions || 0)) {
@@ -311,11 +335,15 @@ function mergePageArrays(historical, fresh) {
   const map = new Map();
 
   for (const p of historical) {
-    if (p.page) {map.set(p.page, p);}
+    if (p.page) {
+      map.set(p.page, p);
+    }
   }
 
   for (const p of fresh) {
-    if (!p.page) {continue;}
+    if (!p.page) {
+      continue;
+    }
     const existing = map.get(p.page);
     if (!existing || (p.impressions || 0) >= (existing.impressions || 0)) {
       map.set(p.page, p);
@@ -330,13 +358,15 @@ function mergePageArrays(historical, fresh) {
 /**
  * Load a complete historical window from R2 for the consolidator.
  * Used when no new extraction is needed (data is up to date).
- * 
+ *
  * @param {Object} env
  * @param {number} windowDays
  * @returns {Promise<Object>} Same shape as extractData() results
  */
 export async function loadHistoricalWindow(env, windowDays = 90) {
-  if (!env.R2_ANALYTICS) {return null;}
+  if (!env.R2_ANALYTICS) {
+    return null;
+  }
 
   const today = new Date();
   const windowStart = new Date(today);
@@ -349,7 +379,7 @@ export async function loadHistoricalWindow(env, windowDays = 90) {
   const [gscDays, bingDays, cfDays] = await Promise.all([
     loadDailyFiles(env.R2_ANALYTICS, 'gsc', startDate, endDate),
     loadDailyFiles(env.R2_ANALYTICS, 'bing', startDate, endDate),
-    loadDailyFiles(env.R2_ANALYTICS, 'cloudflare', startDate, endDate)
+    loadDailyFiles(env.R2_ANALYTICS, 'cloudflare', startDate, endDate),
   ]);
 
   // Reconstruct extraction-shaped results from historical files
@@ -365,13 +395,13 @@ export async function loadHistoricalWindow(env, windowDays = 90) {
  */
 function reconstructGSCFromHistory(dailyFiles, startDate, endDate) {
   const dailyTotals = dailyFiles
-    .filter(d => d.date)
-    .map(d => ({
+    .filter((d) => d.date)
+    .map((d) => ({
       date: d.date,
       clicks: d.clicks || 0,
       impressions: d.impressions || 0,
       ctr: d.ctr || 0,
-      position: d.position || 0
+      position: d.position || 0,
     }))
     .sort((a, b) => a.date.localeCompare(b.date));
 
@@ -383,7 +413,7 @@ function reconstructGSCFromHistory(dailyFiles, startDate, endDate) {
     date: new Date().toISOString().split('T')[0],
     period: { startDate, endDate },
     queries: [], // Would need to load from queries/ files
-    pages: [],   // Would need to load from pages/ files
+    pages: [], // Would need to load from pages/ files
     dailyTotals,
     queryPageMap: [],
     queryCountryMap: [],
@@ -395,7 +425,7 @@ function reconstructGSCFromHistory(dailyFiles, startDate, endDate) {
     searchAppearance: [],
     errors: [],
     fromHistory: true,
-    summary: { totalClicks, totalImpressions }
+    summary: { totalClicks, totalImpressions },
   };
 }
 
@@ -404,7 +434,7 @@ function reconstructBingFromHistory(dailyFiles) {
   const latest = dailyFiles[dailyFiles.length - 1] || {};
   return {
     ...latest,
-    fromHistory: true
+    fromHistory: true,
   };
 }
 
@@ -412,7 +442,7 @@ function reconstructCFFromHistory(dailyFiles) {
   const latest = dailyFiles[dailyFiles.length - 1] || {};
   return {
     ...latest,
-    fromHistory: true
+    fromHistory: true,
   };
 }
 

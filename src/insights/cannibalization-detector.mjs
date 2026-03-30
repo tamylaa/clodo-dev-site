@@ -23,29 +23,38 @@
  */
 export function detectCannibalization(consolidatedData) {
   const qpm = consolidatedData?.queryPageMapping;
-  if (!qpm?.cannibalization?.length) { return []; }
+  if (!qpm?.cannibalization?.length) {
+    return [];
+  }
 
   /** @type {import('./insights-engine.mjs').InsightResult[]} */
   const insights = [];
 
   for (const item of qpm.cannibalization) {
     const { query, pages } = item;
-    if (!pages || pages.length < 2) { continue; }
+    if (!pages || pages.length < 2) {
+      continue;
+    }
 
     const pageCount = item.pageCount || pages.length;
-    const totalImpressions = item.totalImpressions || pages.reduce((s, p) => s + (p.impressions || 0), 0);
+    const totalImpressions =
+      item.totalImpressions || pages.reduce((s, p) => s + (p.impressions || 0), 0);
 
     // Determine severity based on impressions + page count
     let severity = 'low';
-    if (totalImpressions > 500 && pageCount >= 3) { severity = 'critical'; }
-    else if (totalImpressions > 500) { severity = 'high'; }
-    else if (totalImpressions > 100) { severity = 'medium'; }
+    if (totalImpressions > 500 && pageCount >= 3) {
+      severity = 'critical';
+    } else if (totalImpressions > 500) {
+      severity = 'high';
+    } else if (totalImpressions > 100) {
+      severity = 'medium';
+    }
 
     // Find the "winner" using composite score: clicks (40%) + CTR (30%) + position (30%)
     // This prevents a low-traffic page with artificially high CTR from "winning"
-    const maxClicks = Math.max(...pages.map(p => p.clicks || 0), 1);
-    const maxCtr = Math.max(...pages.map(p => p.ctr || 0), 0.001);
-    const scored = pages.map(p => {
+    const maxClicks = Math.max(...pages.map((p) => p.clicks || 0), 1);
+    const maxCtr = Math.max(...pages.map((p) => p.ctr || 0), 0.001);
+    const scored = pages.map((p) => {
       const clickScore = (p.clicks || 0) / maxClicks;
       const ctrScore = (p.ctr || 0) / maxCtr;
       const posScore = p.position > 0 ? Math.max(0, 1 - (p.position - 1) / 20) : 0;
@@ -61,7 +70,7 @@ export function detectCannibalization(consolidatedData) {
     const projectedGain = Math.max(0, potentialClicks - currentClicks);
 
     // Determine fix strategy
-    const strategy = losers.every(l => l.clicks === 0)
+    const strategy = losers.every((l) => l.clicks === 0)
       ? 'canonical' // Losers get zero clicks → just add canonical to winner
       : pageCount >= 3
         ? 'consolidate' // 3+ pages → merge content into winner
@@ -85,15 +94,23 @@ export function detectCannibalization(consolidatedData) {
         currentClicks,
         potentialClicks,
         projectedGain,
-        winner: { page: winner.page, position: winner.position, ctr: winner.ctr, clicks: winner.clicks },
-        losers: losers.map(l => ({ page: l.page, position: l.position, ctr: l.ctr, clicks: l.clicks })),
+        winner: {
+          page: winner.page,
+          position: winner.position,
+          ctr: winner.ctr,
+          clicks: winner.clicks,
+        },
+        losers: losers.map((l) => ({
+          page: l.page,
+          position: l.position,
+          ctr: l.ctr,
+          clicks: l.clicks,
+        })),
         strategy,
       },
       suggestedAction: strategyText[strategy],
       projectedImpact: projectedGain,
-      agentAction: strategy === 'canonical'
-        ? `add_canonical:${winner.page}`
-        : null, // Only canonical can be auto-applied safely
+      agentAction: strategy === 'canonical' ? `add_canonical:${winner.page}` : null, // Only canonical can be auto-applied safely
     });
   }
 

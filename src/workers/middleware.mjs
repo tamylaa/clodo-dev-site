@@ -39,11 +39,15 @@ function _timingSafeEqual(a, b) {
  */
 function _parseTokenCandidates(primary, rollover) {
   const candidates = [];
-  if (primary) { candidates.push(primary.trim()); }
+  if (primary) {
+    candidates.push(primary.trim());
+  }
   if (rollover) {
     for (const v of rollover.split(',')) {
       const trimmed = v.trim();
-      if (trimmed) { candidates.push(trimmed); }
+      if (trimmed) {
+        candidates.push(trimmed);
+      }
     }
   }
   return candidates;
@@ -55,7 +59,9 @@ function _parseTokenCandidates(primary, rollover) {
 function _hasMatchingToken(raw, candidates) {
   let matched = false;
   for (const candidate of candidates) {
-    if (_timingSafeEqual(raw, candidate)) { matched = true; }
+    if (_timingSafeEqual(raw, candidate)) {
+      matched = true;
+    }
   }
   return matched;
 }
@@ -66,9 +72,13 @@ function _hasMatchingToken(raw, candidates) {
  * Supports zero-downtime rotation via the rollover pattern.
  */
 export function verifyAdminToken(token, env) {
-  if (!token || !token.startsWith('Bearer ')) { return false; }
+  if (!token || !token.startsWith('Bearer ')) {
+    return false;
+  }
   const candidates = _parseTokenCandidates(env.ADMIN_TOKEN, env.ADMIN_TOKEN_ROLLOVER);
-  if (candidates.length === 0) { return false; }
+  if (candidates.length === 0) {
+    return false;
+  }
   return _hasMatchingToken(token.slice(7), candidates);
 }
 
@@ -77,7 +87,9 @@ export function verifyAdminToken(token, env) {
  */
 export function verifyTestKey(request, env) {
   const key = request.headers.get('x-test-key');
-  if (!env.TEST_KEY) { return true; }
+  if (!env.TEST_KEY) {
+    return true;
+  }
   return key === env.TEST_KEY;
 }
 
@@ -88,7 +100,9 @@ export function verifyTestKey(request, env) {
 async function getValidSession(request, env) {
   try {
     const session = await getSessionUser(request, env);
-    if (!session || !session.email) { return null; }
+    if (!session || !session.email) {
+      return null;
+    }
     return session;
   } catch {
     return null;
@@ -97,7 +111,9 @@ async function getValidSession(request, env) {
 
 export async function isAuthorizedAPIRequest(request, env) {
   const auth = request.headers.get('Authorization');
-  if (auth && verifyAdminToken(auth, env)) { return true; }
+  if (auth && verifyAdminToken(auth, env)) {
+    return true;
+  }
 
   const origin = request.headers.get('Origin') || '';
   const referer = request.headers.get('Referer') || '';
@@ -105,7 +121,9 @@ export async function isAuthorizedAPIRequest(request, env) {
   const self = workerUrl.origin;
 
   const sameOrigin = origin === self || referer.startsWith(self + '/');
-  if (!sameOrigin) { return false; }
+  if (!sameOrigin) {
+    return false;
+  }
 
   // T2-04: harden same-origin fallback behind feature flag.
   // OFF: preserve historical behavior (origin match is sufficient).
@@ -114,13 +132,14 @@ export async function isAuthorizedAPIRequest(request, env) {
   }
 
   const session = await getValidSession(request, env);
-  if (!session) { return false; }
+  if (!session) {
+    return false;
+  }
 
   // Expose validated session to downstream handlers to avoid duplicate KV reads.
   request.session = session;
   request._sessionUser = session;
   return true;
-
 }
 
 /**
@@ -134,7 +153,9 @@ export async function isAuthorizedAPIRequest(request, env) {
  */
 export function isServiceBindingOrAdmin(request, env) {
   const auth = request.headers.get('Authorization');
-  if (auth && verifyAdminToken(auth, env)) { return true; }
+  if (auth && verifyAdminToken(auth, env)) {
+    return true;
+  }
 
   const strictInternalAuth = _isEnabled(env.FF_STRICT_INTERNAL_AUTH);
 
@@ -145,7 +166,9 @@ export function isServiceBindingOrAdmin(request, env) {
       const internal = request.headers.get('X-Internal-Secret');
       if (internal) {
         const candidates = _parseTokenCandidates(env.INTERNAL_SECRET, env.INTERNAL_SECRET_ROLLOVER);
-        if (_hasMatchingToken(internal, candidates)) { return true; }
+        if (_hasMatchingToken(internal, candidates)) {
+          return true;
+        }
       }
     }
     return false;
@@ -156,7 +179,9 @@ export function isServiceBindingOrAdmin(request, env) {
     const internal = request.headers.get('X-Internal-Secret');
     if (internal) {
       const candidates = _parseTokenCandidates(env.INTERNAL_SECRET, env.INTERNAL_SECRET_ROLLOVER);
-      if (_hasMatchingToken(internal, candidates)) { return true; }
+      if (_hasMatchingToken(internal, candidates)) {
+        return true;
+      }
     }
   }
 
@@ -164,7 +189,12 @@ export function isServiceBindingOrAdmin(request, env) {
   // Cloudflare injects cf-worker on worker-to-worker calls. We only trust
   // known internal workers and reject arbitrary caller-provided values.
   const cfWorker = request.headers.get('cf-worker');
-  if (cfWorker && (cfWorker === 'visibility-marketing' || cfWorker === 'visibility-analytics' || cfWorker === 'ai-engine')) {
+  if (
+    cfWorker &&
+    (cfWorker === 'visibility-marketing' ||
+      cfWorker === 'visibility-analytics' ||
+      cfWorker === 'ai-engine')
+  ) {
     return true;
   }
 
@@ -183,7 +213,9 @@ export function isServiceBindingOrAdmin(request, env) {
  * Does NOT include hostname heuristics — pure secret comparison only.
  */
 export function verifyInternalSecret(headerValue, env) {
-  if (!env.INTERNAL_SECRET || !headerValue) { return false; }
+  if (!env.INTERNAL_SECRET || !headerValue) {
+    return false;
+  }
   const candidates = _parseTokenCandidates(env.INTERNAL_SECRET, env.INTERNAL_SECRET_ROLLOVER);
   return _hasMatchingToken(headerValue, candidates);
 }
@@ -202,7 +234,9 @@ const RECOMMENDED_SECRETS = ['OAUTH_ENCRYPTION_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE
  * Call once per cold-start (guard with a module-level flag).
  */
 export function validateRequiredSecrets(env) {
-  const log = toStructuredConsole(workerLogger(env, SERVICE_NAMES.MIDDLEWARE, { component: 'secrets' }));
+  const log = toStructuredConsole(
+    workerLogger(env, SERVICE_NAMES.MIDDLEWARE, { component: 'secrets' })
+  );
   const missing = REQUIRED_SECRETS.filter((s) => !env[s]);
   const warnings = RECOMMENDED_SECRETS.filter((s) => !env[s]);
   if (warnings.length) {
@@ -222,8 +256,12 @@ function _isEnabled(value) {
 }
 
 function _toShadowBoolInt(value) {
-  if (value === true) { return 1; }
-  if (value === false) { return 0; }
+  if (value === true) {
+    return 1;
+  }
+  if (value === false) {
+    return 0;
+  }
   return null;
 }
 
@@ -240,8 +278,8 @@ async function logShadowComparison(env, payload) {
 
   if (env?.DB) {
     try {
-      await env.DB
-        .prepare(`
+      await env.DB.prepare(
+        `
           INSERT INTO shadow_comparisons (
             id,
             type,
@@ -252,7 +290,8 @@ async function logShadowComparison(env, payload) {
             match,
             created_at
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        `)
+        `
+      )
         .bind(
           id,
           payload.type,
@@ -297,7 +336,7 @@ async function _checkRateLimitLegacy(kv, kvKey, maxRequests, windowSeconds) {
 
   if (!stored || now - stored.windowStart > windowSeconds * 1000) {
     await kv.put(kvKey, JSON.stringify({ count: 1, windowStart: now }), {
-      expirationTtl: windowSeconds + 60
+      expirationTtl: windowSeconds + 60,
     });
     return { allowed: true };
   }
@@ -309,7 +348,7 @@ async function _checkRateLimitLegacy(kv, kvKey, maxRequests, windowSeconds) {
 
   stored.count++;
   await kv.put(kvKey, JSON.stringify(stored), {
-    expirationTtl: windowSeconds + 60
+    expirationTtl: windowSeconds + 60,
   });
   return { allowed: true };
 }
@@ -355,7 +394,14 @@ async function _checkRateLimitWithRetry(kv, kvKey, maxRequests, windowSeconds) {
   return { allowed: false, retryAfter: 1, transient: true };
 }
 
-async function _checkRateLimitKvPath(kv, kvKey, maxRequests, windowSeconds, retryModeEnabled, failClosed) {
+async function _checkRateLimitKvPath(
+  kv,
+  kvKey,
+  maxRequests,
+  windowSeconds,
+  retryModeEnabled,
+  failClosed
+) {
   try {
     const result = retryModeEnabled
       ? await _checkRateLimitWithRetry(kv, kvKey, maxRequests, windowSeconds)
@@ -391,7 +437,8 @@ export async function checkRateLimit(env, key, maxRequests, windowSeconds) {
     .split(',')
     .map((shop) => shop.trim().toLowerCase())
     .filter(Boolean);
-  const useEnforce = enforceOn || (canaryOn && canaryShops.includes(String(shopId || '').toLowerCase()));
+  const useEnforce =
+    enforceOn || (canaryOn && canaryShops.includes(String(shopId || '').toLowerCase()));
 
   if (useEnforce) {
     try {
@@ -406,8 +453,9 @@ export async function checkRateLimit(env, key, maxRequests, windowSeconds) {
   if (shadowOn) {
     const [kvResult, doResult] = await Promise.all([
       _checkRateLimitKvPath(kv, kvKey, maxRequests, windowSeconds, retryModeEnabled, failClosed),
-      callRateLimiterDO(env, endpoint, shopId, maxRequests, windowSeconds)
-        .catch((err) => ({ error: err.message })),
+      callRateLimiterDO(env, endpoint, shopId, maxRequests, windowSeconds).catch((err) => ({
+        error: err.message,
+      })),
     ]);
 
     const doAllowed = typeof doResult?.['allowed'] === 'boolean' ? doResult['allowed'] : null;
@@ -430,26 +478,31 @@ export async function checkRateLimit(env, key, maxRequests, windowSeconds) {
 // ─── CORS ────────────────────────────────────────────────────────────────────
 
 /** Allowed origins for CORS — only our own domains */
-const _CORS_ALLOWED_ORIGINS = new Set([
-  `https://${_BRAND_HOST}`,
-  PLATFORM_DEFAULTS.appUrlFallback,
-]);
+const _CORS_ALLOWED_ORIGINS = new Set([`https://${_BRAND_HOST}`, PLATFORM_DEFAULTS.appUrlFallback]);
 
 /** Standard CORS headers for API responses (allowlist-based) */
 export function corsHeaders(request) {
   const origin = request.headers.get('Origin') || '';
-  const workerOrigin = (() => { try { return new URL(request.url).origin; } catch { return ''; } })();
+  const workerOrigin = (() => {
+    try {
+      return new URL(request.url).origin;
+    } catch {
+      return '';
+    }
+  })();
   // Allow the request's own origin (same-origin) and known origins
-  const allowed = origin && (
-    _CORS_ALLOWED_ORIGINS.has(origin) ||
-    origin === workerOrigin ||
-    origin === 'http://localhost:8787'
-  ) ? origin : PLATFORM_DEFAULTS.appUrlFallback;
+  const allowed =
+    origin &&
+    (_CORS_ALLOWED_ORIGINS.has(origin) ||
+      origin === workerOrigin ||
+      origin === 'http://localhost:8787')
+      ? origin
+      : PLATFORM_DEFAULTS.appUrlFallback;
   return {
     'Access-Control-Allow-Origin': allowed,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-    'Access-Control-Max-Age': String(TTL.CORS_MAX_AGE)
+    'Access-Control-Max-Age': String(TTL.CORS_MAX_AGE),
   };
 }
 
@@ -468,6 +521,6 @@ export function withCors(response, request) {
 export function jsonError(message, status, request) {
   return new Response(JSON.stringify({ error: message }), {
     status,
-    headers: { 'Content-Type': 'application/json', ...corsHeaders(request) }
+    headers: { 'Content-Type': 'application/json', ...corsHeaders(request) },
   });
 }

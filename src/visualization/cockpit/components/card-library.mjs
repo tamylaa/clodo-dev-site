@@ -1,9 +1,9 @@
 /**
  * Card Library — Reusable card-builder functions for cockpit views
- * 
+ *
  * Any view (Explore, Pulse, Action, etc.) can import cards from here.
  * Each function returns an HTML string for a collapsible `<details>` card.
- * 
+ *
  * Available cards:
  *   - buildIntentDistributionCard(intentAnalysis)
  *   - buildDeviceBreakdownCard(siteStats, pageData)
@@ -13,7 +13,7 @@
  *   - buildVitalsCard(pageSpeed)
  *   - buildAuthorityCard(backlinks)
  *   - buildBriefsCard(contentBriefs)
- * 
+ *
  * Dependencies: esc() from escaping.mjs, formatCTR() from formatters.mjs
  */
 
@@ -31,15 +31,7 @@ import { formatCTR } from '../utils/formatters.mjs';
  * - Actionable guidance for users
  */
 export function buildEmptyStateCard(config) {
-  const {
-    icon,
-    heading,
-    body,
-    ctaText,
-    ctaAction,
-    sectionTitle,
-    sectionIcon
-  } = config;
+  const { icon, heading, body, ctaText, ctaAction, sectionTitle, sectionIcon } = config;
 
   return `<details class="explore-card" open>
     <summary class="ec-summary">
@@ -74,12 +66,17 @@ export function buildIntentDistributionCard(intentAnalysis) {
       ctaText: 'Run first analysis →',
       ctaAction: 'triggerContentCrawl()',
       sectionTitle: 'Search Intent Distribution',
-      sectionIcon: '🧭'
+      sectionIcon: '🧭',
     });
   }
-  
+
   // Check if all distribution values are zero (classifier ran but found nothing)
-  const totalClassified = intentAnalysis.totalClassified || Object.values(intentAnalysis.distribution).reduce((s, v) => s + (typeof v === 'number' ? v : v.count || 0), 0);
+  const totalClassified =
+    intentAnalysis.totalClassified ||
+    Object.values(intentAnalysis.distribution).reduce(
+      (s, v) => s + (typeof v === 'number' ? v : v.count || 0),
+      0
+    );
   if (totalClassified === 0) {
     return `<details class="explore-card">
       <summary class="ec-summary">
@@ -98,29 +95,95 @@ export function buildIntentDistributionCard(intentAnalysis) {
       </div>
     </details>`;
   }
-  const summary = intentAnalysis.distribution ? Object.entries(intentAnalysis.distribution).map(([k,v]) => {
-    const count = typeof v === 'number' ? v : v.count || 0;
-    return count + ' ' + k;
-  }).join(', ') : 'Understanding why users search for you';
+  const summary = intentAnalysis.distribution
+    ? Object.entries(intentAnalysis.distribution)
+        .map(([k, v]) => {
+          const count = typeof v === 'number' ? v : v.count || 0;
+          return count + ' ' + k;
+        })
+        .join(', ')
+    : 'Understanding why users search for you';
   // Support both .queries (legacy) and .highValueQueries (classifyAllQueries output)
   const allQueries = intentAnalysis.queries || intentAnalysis.highValueQueries || [];
-  const highValueQueries = intentAnalysis.highValueQueries || allQueries.filter(q => (q.businessValue || 0) >= 7);
+  const highValueQueries =
+    intentAnalysis.highValueQueries || allQueries.filter((q) => (q.businessValue || 0) >= 7);
   const highValue = highValueQueries.length;
-  
+
   let distGrid = '';
   if (intentAnalysis.distribution) {
-    distGrid = '<div class="intent-dist-grid">' + Object.entries(intentAnalysis.distribution).map(([intent, data]) => {
-      const count = typeof data === 'number' ? data : data.count || 0;
-      const pct = typeof data === 'object' && data.percentage ? data.percentage : 0;
-      const colors = { informational: 'var(--accent)', navigational: 'var(--sev-medium)', transactional: 'var(--success)', commercial: 'var(--sev-high)' };
-      const icons = { informational: 'ℹ️', navigational: '🧭', transactional: '💰', commercial: '🛒' };
-      return '<div class="intent-card"><div class="intent-icon">' + (icons[intent] || '🔍') + '</div><div class="intent-name">' + esc(intent) + '</div><div class="intent-count">' + count + ' keyword' + (count !== 1 ? 's' : '') + (pct ? ' (' + pct.toFixed(0) + '%)' : '') + '</div><div class="intent-bar"><div class="intent-bar-fill" style="width:' + Math.min(100, pct || (count / Math.max(1, Object.values(intentAnalysis.distribution).reduce((s, v) => s + (typeof v === 'number' ? v : v.count || 0), 0)) * 100)) + '%;background:' + (colors[intent] || 'var(--text-tertiary)') + '"></div></div></div>';
-    }).join('') + '</div>';
+    distGrid =
+      '<div class="intent-dist-grid">' +
+      Object.entries(intentAnalysis.distribution)
+        .map(([intent, data]) => {
+          const count = typeof data === 'number' ? data : data.count || 0;
+          const pct = typeof data === 'object' && data.percentage ? data.percentage : 0;
+          const colors = {
+            informational: 'var(--accent)',
+            navigational: 'var(--sev-medium)',
+            transactional: 'var(--success)',
+            commercial: 'var(--sev-high)',
+          };
+          const icons = {
+            informational: 'ℹ️',
+            navigational: '🧭',
+            transactional: '💰',
+            commercial: '🛒',
+          };
+          return (
+            '<div class="intent-card"><div class="intent-icon">' +
+            (icons[intent] || '🔍') +
+            '</div><div class="intent-name">' +
+            esc(intent) +
+            '</div><div class="intent-count">' +
+            count +
+            ' keyword' +
+            (count !== 1 ? 's' : '') +
+            (pct ? ' (' + pct.toFixed(0) + '%)' : '') +
+            '</div><div class="intent-bar"><div class="intent-bar-fill" style="width:' +
+            Math.min(
+              100,
+              pct ||
+                (count /
+                  Math.max(
+                    1,
+                    Object.values(intentAnalysis.distribution).reduce(
+                      (s, v) => s + (typeof v === 'number' ? v : v.count || 0),
+                      0
+                    )
+                  )) *
+                  100
+            ) +
+            '%;background:' +
+            (colors[intent] || 'var(--text-tertiary)') +
+            '"></div></div></div>'
+          );
+        })
+        .join('') +
+      '</div>';
   }
 
   let hvqList = '';
   if (highValue > 0) {
-    hvqList = '<div class="high-value-queries"><h3 class="subsection-heading">💎 High-Value Keywords <span class="help-text">business value ≥ 7/10</span></h3><div class="hvq-grid">' + highValueQueries.slice(0, 10).map(q => '<div class="hvq-card"><span class="hvq-query">"' + esc(q.query) + '"</span><span class="hvq-intent">' + esc(q.intent || '') + '</span><span class="hvq-value">' + q.businessValue + '/10</span>' + (q.contentType ? '<span class="hvq-content-type">' + esc(q.contentType) + '</span>' : '') + '</div>').join('') + '</div></div>';
+    hvqList =
+      '<div class="high-value-queries"><h3 class="subsection-heading">💎 High-Value Keywords <span class="help-text">business value ≥ 7/10</span></h3><div class="hvq-grid">' +
+      highValueQueries
+        .slice(0, 10)
+        .map(
+          (q) =>
+            '<div class="hvq-card"><span class="hvq-query">"' +
+            esc(q.query) +
+            '"</span><span class="hvq-intent">' +
+            esc(q.intent || '') +
+            '</span><span class="hvq-value">' +
+            q.businessValue +
+            '/10</span>' +
+            (q.contentType
+              ? '<span class="hvq-content-type">' + esc(q.contentType) + '</span>'
+              : '') +
+            '</div>'
+        )
+        .join('') +
+      '</div></div>';
   }
 
   return `<details class="explore-card">
@@ -148,8 +211,10 @@ export function buildIntentDistributionCard(intentAnalysis) {
 // ═══════════════════════════════════════════════════════════════
 
 export function buildDeviceBreakdownCard(siteStats, pageData) {
-  if (!siteStats.devices && !pageData?.cards?.length) {return '';}
-  
+  if (!siteStats.devices && !pageData?.cards?.length) {
+    return '';
+  }
+
   // Normalize devices: handle both array [{device:"DESKTOP",...}] and object {DESKTOP:{...}} formats
   let devicesObj = siteStats.devices;
   if (Array.isArray(devicesObj)) {
@@ -160,40 +225,99 @@ export function buildDeviceBreakdownCard(siteStats, pageData) {
     }
     devicesObj = normalized;
   }
-  
-  const deviceSummary = devicesObj ? Object.entries(devicesObj).map(([dev, data]) => {
-    const clicks = typeof data === 'number' ? data : data.clicks || 0;
-    const imp = typeof data === 'object' ? data.impressions || 0 : 0;
-    // Show impressions when clicks are 0 (site may have visibility but no clicks yet)
-    if (clicks > 0) {return clicks + ' ' + dev.toLowerCase() + ' visitors';}
-    if (imp > 0) {return imp + ' ' + dev.toLowerCase() + ' searches';}
-    return dev.toLowerCase();
-  }).join(' · ') : 'See how people access you by device';
+
+  const deviceSummary = devicesObj
+    ? Object.entries(devicesObj)
+        .map(([dev, data]) => {
+          const clicks = typeof data === 'number' ? data : data.clicks || 0;
+          const imp = typeof data === 'object' ? data.impressions || 0 : 0;
+          // Show impressions when clicks are 0 (site may have visibility but no clicks yet)
+          if (clicks > 0) {
+            return clicks + ' ' + dev.toLowerCase() + ' visitors';
+          }
+          if (imp > 0) {
+            return imp + ' ' + dev.toLowerCase() + ' searches';
+          }
+          return dev.toLowerCase();
+        })
+        .join(' · ')
+    : 'See how people access you by device';
 
   let deviceGrid = '';
   if (devicesObj) {
-    deviceGrid = '<div class="device-dist-grid">' + Object.entries(devicesObj).map(([device, data]) => {
-      const clicks = typeof data === 'number' ? data : data.clicks || 0;
-      const imp = typeof data === 'object' ? data.impressions || 0 : 0;
-      const ctr = typeof data === 'object' && data.ctr != null ? data.ctr : (typeof data === 'object' && data.avgCTR != null ? data.avgCTR : 0);
-      const pos = typeof data === 'object' && data.position != null ? data.position : (typeof data === 'object' && data.avgPosition != null ? data.avgPosition : 0);
-      const qCount = typeof data === 'object' ? data.queryCount || 0 : 0;
-      const icons = { MOBILE: '📱', DESKTOP: '💻', TABLET: '📲', mobile: '📱', desktop: '💻', tablet: '📲' };
-      return '<div class="device-card"><div class="device-icon">' + (icons[device] || '🖥️') + '</div><div class="device-name">' + esc(device.toLowerCase()) + '</div><div class="device-stats">' + (clicks > 0 ? '<span>' + clicks.toLocaleString() + ' visitors</span>' : '') + (imp > 0 ? '<span>' + imp.toLocaleString() + ' searches</span>' : '') + (qCount > 0 ? '<span>' + qCount + ' keywords</span>' : '') + (ctr > 0 ? '<span>' + formatCTR(ctr) + ' chose you</span>' : '') + (pos > 0 ? '<span>rank #' + pos.toFixed(1) + '</span>' : '') + (clicks === 0 && imp === 0 ? '<span class="text-muted">No data yet</span>' : '') + '</div></div>';
-    }).join('') + '</div>';
+    deviceGrid =
+      '<div class="device-dist-grid">' +
+      Object.entries(devicesObj)
+        .map(([device, data]) => {
+          const clicks = typeof data === 'number' ? data : data.clicks || 0;
+          const imp = typeof data === 'object' ? data.impressions || 0 : 0;
+          const ctr =
+            typeof data === 'object' && data.ctr != null
+              ? data.ctr
+              : typeof data === 'object' && data.avgCTR != null
+                ? data.avgCTR
+                : 0;
+          const pos =
+            typeof data === 'object' && data.position != null
+              ? data.position
+              : typeof data === 'object' && data.avgPosition != null
+                ? data.avgPosition
+                : 0;
+          const qCount = typeof data === 'object' ? data.queryCount || 0 : 0;
+          const icons = {
+            MOBILE: '📱',
+            DESKTOP: '💻',
+            TABLET: '📲',
+            mobile: '📱',
+            desktop: '💻',
+            tablet: '📲',
+          };
+          return (
+            '<div class="device-card"><div class="device-icon">' +
+            (icons[device] || '🖥️') +
+            '</div><div class="device-name">' +
+            esc(device.toLowerCase()) +
+            '</div><div class="device-stats">' +
+            (clicks > 0 ? '<span>' + clicks.toLocaleString() + ' visitors</span>' : '') +
+            (imp > 0 ? '<span>' + imp.toLocaleString() + ' searches</span>' : '') +
+            (qCount > 0 ? '<span>' + qCount + ' keywords</span>' : '') +
+            (ctr > 0 ? '<span>' + formatCTR(ctr) + ' chose you</span>' : '') +
+            (pos > 0 ? '<span>rank #' + pos.toFixed(1) + '</span>' : '') +
+            (clicks === 0 && imp === 0 ? '<span class="text-muted">No data yet</span>' : '') +
+            '</div></div>'
+          );
+        })
+        .join('') +
+      '</div>';
   }
 
   let pageDetails = '';
   if (pageData?.cards?.length) {
-    const paths = pageData.cards.slice(0, 8).map(card => {
-      const path = (card.url || '').replace(/^https?:\/\/[^/]+/, '') || '/';
-      const devices = card.devices || card.deviceBreakdown || {};
-      return '<div class="device-page-row"><span class="dp-path">' + esc(path) + '</span><div class="dp-devices">' + Object.entries(devices).map(([dev, stats]) => {
-        const c = typeof stats === 'number' ? stats : stats.clicks || 0;
-        return '<span class="dp-chip">' + dev.toLowerCase() + ': ' + c + '</span>';
-      }).join('') + '</div></div>';
-    }).join('');
-    pageDetails = '<details class="device-page-details"><summary class="subsection-heading" style="cursor:pointer">Per-page device breakdown (' + pageData.cards.length + ' pages)</summary><div class="device-pages-grid">' + paths + '</div></details>';
+    const paths = pageData.cards
+      .slice(0, 8)
+      .map((card) => {
+        const path = (card.url || '').replace(/^https?:\/\/[^/]+/, '') || '/';
+        const devices = card.devices || card.deviceBreakdown || {};
+        return (
+          '<div class="device-page-row"><span class="dp-path">' +
+          esc(path) +
+          '</span><div class="dp-devices">' +
+          Object.entries(devices)
+            .map(([dev, stats]) => {
+              const c = typeof stats === 'number' ? stats : stats.clicks || 0;
+              return '<span class="dp-chip">' + dev.toLowerCase() + ': ' + c + '</span>';
+            })
+            .join('') +
+          '</div></div>'
+        );
+      })
+      .join('');
+    pageDetails =
+      '<details class="device-page-details"><summary class="subsection-heading" style="cursor:pointer">Per-page device breakdown (' +
+      pageData.cards.length +
+      ' pages)</summary><div class="device-pages-grid">' +
+      paths +
+      '</div></details>';
   }
 
   return `<details class="explore-card">
@@ -221,7 +345,8 @@ export function buildDeviceBreakdownCard(siteStats, pageData) {
 // ═══════════════════════════════════════════════════════════════
 
 export function buildIndexingCard(indexingResults) {
-  if (!indexingResults) {return `<details class="explore-card explore-card--empty">
+  if (!indexingResults) {
+    return `<details class="explore-card explore-card--empty">
     <summary class="ec-summary">
       <span class="ec-icon">🔍</span>
       <div class="ec-info">
@@ -239,53 +364,109 @@ export function buildIndexingCard(indexingResults) {
         </div>
       </div>
     </div>
-  </details>`;}
+  </details>`;
+  }
 
   // Handle both direct properties and nested summary structure
   const summary = indexingResults.summary || indexingResults;
 
-  const summaryText = (summary.indexed != null ? summary.indexed + ' pages found' : '') +
+  const summaryText =
+    (summary.indexed != null ? summary.indexed + ' pages found' : '') +
     (summary.notIndexed ? ' · ' + summary.notIndexed + ' pages missing' : '') +
     (summary.errors ? ' · ' + summary.errors + ' errors' : '');
 
   let summaryGrid = '';
   if (summary.indexed != null) {
-    summaryGrid += '<div class="idx-card idx-ok"><span class="idx-value">' + summary.indexed + '</span><span class="idx-label">Found</span></div>';
+    summaryGrid +=
+      '<div class="idx-card idx-ok"><span class="idx-value">' +
+      summary.indexed +
+      '</span><span class="idx-label">Found</span></div>';
   }
   if (summary.notIndexed != null) {
-    summaryGrid += '<div class="idx-card idx-warn"><span class="idx-value">' + summary.notIndexed + '</span><span class="idx-label">Missing</span></div>';
+    summaryGrid +=
+      '<div class="idx-card idx-warn"><span class="idx-value">' +
+      summary.notIndexed +
+      '</span><span class="idx-label">Missing</span></div>';
   }
   if (summary.crawled != null) {
-    summaryGrid += '<div class="idx-card"><span class="idx-value">' + summary.crawled + '</span><span class="idx-label">Crawled</span></div>';
+    summaryGrid +=
+      '<div class="idx-card"><span class="idx-value">' +
+      summary.crawled +
+      '</span><span class="idx-label">Crawled</span></div>';
   }
   if (summary.errors != null) {
-    summaryGrid += '<div class="idx-card idx-bad"><span class="idx-value">' + summary.errors + '</span><span class="idx-label">Errors</span></div>';
+    summaryGrid +=
+      '<div class="idx-card idx-bad"><span class="idx-value">' +
+      summary.errors +
+      '</span><span class="idx-label">Errors</span></div>';
   }
 
   let details = '';
   if (summary.mobileFriendly != null || summary.mobileIssueCount != null) {
-    details += '<div class="idx-detail-row"><span class="idx-detail-label">📱 Mobile Usability:</span><span class="idx-detail-value">' + (summary.mobileFriendly || 0) + ' valid / ' + (summary.mobileIssueCount || 0) + ' issues</span></div>';
+    details +=
+      '<div class="idx-detail-row"><span class="idx-detail-label">📱 Mobile Usability:</span><span class="idx-detail-value">' +
+      (summary.mobileFriendly || 0) +
+      ' valid / ' +
+      (summary.mobileIssueCount || 0) +
+      ' issues</span></div>';
   }
   if (summary.withRichResults != null) {
-    details += '<div class="idx-detail-row"><span class="idx-detail-label">⭐ Rich Results:</span><span class="idx-detail-value">' + (summary.withRichResults || 0) + ' pages with structured data</span></div>';
+    details +=
+      '<div class="idx-detail-row"><span class="idx-detail-label">⭐ Rich Results:</span><span class="idx-detail-value">' +
+      (summary.withRichResults || 0) +
+      ' pages with structured data</span></div>';
   }
   if (summary.sitemaps) {
-    const sitemapCount = Array.isArray(summary.sitemaps) ? summary.sitemaps.length : (typeof summary.sitemaps === 'number' ? summary.sitemaps : 'Data available');
-    details += '<div class="idx-detail-row"><span class="idx-detail-label">🗺️ Sitemaps:</span><span class="idx-detail-value">' + sitemapCount + ' submitted</span></div>';
+    const sitemapCount = Array.isArray(summary.sitemaps)
+      ? summary.sitemaps.length
+      : typeof summary.sitemaps === 'number'
+        ? summary.sitemaps
+        : 'Data available';
+    details +=
+      '<div class="idx-detail-row"><span class="idx-detail-label">🗺️ Sitemaps:</span><span class="idx-detail-value">' +
+      sitemapCount +
+      ' submitted</span></div>';
   }
   if (summary.canonicalIssues) {
-    const canCount = typeof summary.canonicalIssues === 'number' ? summary.canonicalIssues : (summary.canonicalIssues.count || 0);
-    details += '<div class="idx-detail-row"><span class="idx-detail-label">🔗 Canonical Issues:</span><span class="idx-detail-value" style="color:var(--sev-high)">' + canCount + ' pages</span></div>';
+    const canCount =
+      typeof summary.canonicalIssues === 'number'
+        ? summary.canonicalIssues
+        : summary.canonicalIssues.count || 0;
+    details +=
+      '<div class="idx-detail-row"><span class="idx-detail-label">🔗 Canonical Issues:</span><span class="idx-detail-value" style="color:var(--sev-high)">' +
+      canCount +
+      ' pages</span></div>';
   }
 
   let pageList = '';
   if (indexingResults.results?.length) {
-    pageList = '<details class="idx-pages-detail"><summary class="subsection-heading" style="cursor:pointer">Page-level indexing status (' + indexingResults.results.length + ' pages)</summary><div class="idx-pages-grid">' + indexingResults.results.slice(0, 10).map(p => {
-      const path = (p.url || '').replace(/^https?:\/\/[^/]+/, '') || '/';
-      const status = p.indexingState || p.coverageState || p.verdict || p.status || 'unknown';
-      const color = status === 'Submitted and indexed' || status === 'indexed' || status === 'PASS' ? 'var(--success)' : status === 'FAIL' ? 'var(--sev-high)' : 'var(--text-muted)';
-      return '<div class="idx-page-row"><span class="idx-page-path">' + esc(path) + '</span><span class="idx-page-status" style="color:' + color + '">' + esc(status) + '</span></div>';
-    }).join('') + '</div></details>';
+    pageList =
+      '<details class="idx-pages-detail"><summary class="subsection-heading" style="cursor:pointer">Page-level indexing status (' +
+      indexingResults.results.length +
+      ' pages)</summary><div class="idx-pages-grid">' +
+      indexingResults.results
+        .slice(0, 10)
+        .map((p) => {
+          const path = (p.url || '').replace(/^https?:\/\/[^/]+/, '') || '/';
+          const status = p.indexingState || p.coverageState || p.verdict || p.status || 'unknown';
+          const color =
+            status === 'Submitted and indexed' || status === 'indexed' || status === 'PASS'
+              ? 'var(--success)'
+              : status === 'FAIL'
+                ? 'var(--sev-high)'
+                : 'var(--text-muted)';
+          return (
+            '<div class="idx-page-row"><span class="idx-page-path">' +
+            esc(path) +
+            '</span><span class="idx-page-status" style="color:' +
+            color +
+            '">' +
+            esc(status) +
+            '</span></div>'
+          );
+        })
+        .join('') +
+      '</div></details>';
   }
 
   return `<details class="explore-card">
@@ -314,7 +495,8 @@ export function buildIndexingCard(indexingResults) {
 // ═══════════════════════════════════════════════════════════════
 
 export function buildCompetitorCard(serpAnalysis) {
-  if (!serpAnalysis?.competitors?.length) {return `<details class="explore-card explore-card--empty">
+  if (!serpAnalysis?.competitors?.length) {
+    return `<details class="explore-card explore-card--empty">
     <summary class="ec-summary">
       <span class="ec-icon">🏅</span>
       <div class="ec-info">
@@ -332,19 +514,49 @@ export function buildCompetitorCard(serpAnalysis) {
         </div>
       </div>
     </div>
-  </details>`;}
-  const topDomain = serpAnalysis.competitors[0] ? esc(serpAnalysis.competitors[0].domain || '') : '';
-  const compCards = serpAnalysis.competitors.slice(0, 10).map((c, i) => {
-    let stats = '';
-    if (c.overlapCount != null) {stats += '<span class="comp-stat">' + c.overlapCount + ' shared searches</span>';}
-    if (c.avgPosition != null) {stats += '<span class="comp-stat">avg rank #' + c.avgPosition.toFixed(1) + '</span>';}
-    if (c.frequency != null) {stats += '<span class="comp-stat">' + c.frequency + '× seen</span>';}
-    if (c.threat != null) {
-      const threatColor = c.threat === 'high' ? 'var(--sev-critical)' : c.threat === 'medium' ? 'var(--sev-medium)' : 'var(--success)';
-      stats += '<span class="comp-stat comp-threat" style="color:' + threatColor + '">' + c.threat + ' threat</span>';
-    }
-    return '<div class="competitor-card"><span class="comp-rank">#' + (i + 1) + '</span><span class="comp-domain">' + esc(c.domain || c.url || '') + '</span><div class="comp-stats">' + stats + '</div></div>';
-  }).join('');
+  </details>`;
+  }
+  const topDomain = serpAnalysis.competitors[0]
+    ? esc(serpAnalysis.competitors[0].domain || '')
+    : '';
+  const compCards = serpAnalysis.competitors
+    .slice(0, 10)
+    .map((c, i) => {
+      let stats = '';
+      if (c.overlapCount != null) {
+        stats += '<span class="comp-stat">' + c.overlapCount + ' shared searches</span>';
+      }
+      if (c.avgPosition != null) {
+        stats += '<span class="comp-stat">avg rank #' + c.avgPosition.toFixed(1) + '</span>';
+      }
+      if (c.frequency != null) {
+        stats += '<span class="comp-stat">' + c.frequency + '× seen</span>';
+      }
+      if (c.threat != null) {
+        const threatColor =
+          c.threat === 'high'
+            ? 'var(--sev-critical)'
+            : c.threat === 'medium'
+              ? 'var(--sev-medium)'
+              : 'var(--success)';
+        stats +=
+          '<span class="comp-stat comp-threat" style="color:' +
+          threatColor +
+          '">' +
+          c.threat +
+          ' threat</span>';
+      }
+      return (
+        '<div class="competitor-card"><span class="comp-rank">#' +
+        (i + 1) +
+        '</span><span class="comp-domain">' +
+        esc(c.domain || c.url || '') +
+        '</span><div class="comp-stats">' +
+        stats +
+        '</div></div>'
+      );
+    })
+    .join('');
 
   return `<details class="explore-card">
     <summary class="ec-summary">
@@ -370,12 +582,35 @@ export function buildCompetitorCard(serpAnalysis) {
 // ═══════════════════════════════════════════════════════════════
 
 export function buildMismatchCard(mismatches) {
-  if (!mismatches || mismatches.length === 0) {return '';}
-  const mmCards = mismatches.map(m => {
-    let impact = '';
-    if (m.impressions) {impact = '<span class="mm-impact">' + m.impressions.toLocaleString() + ' people search this way</span>';}
-    return '<div class="mismatch-card"><div class="mm-header"><span class="mm-query">"' + esc(m.query) + '"</span><span class="mm-type mm-type-' + (m.intent || '').toLowerCase() + '">' + esc(m.intent || '') + '</span></div><div class="mm-explanation">' + esc(m.explanation || '') + '</div><div class="mm-fix"><span class="mm-fix-icon">🛠️</span><span>' + esc(m.fix || '') + '</span></div>' + impact + '</div>';
-  }).join('');
+  if (!mismatches || mismatches.length === 0) {
+    return '';
+  }
+  const mmCards = mismatches
+    .map((m) => {
+      let impact = '';
+      if (m.impressions) {
+        impact =
+          '<span class="mm-impact">' +
+          m.impressions.toLocaleString() +
+          ' people search this way</span>';
+      }
+      return (
+        '<div class="mismatch-card"><div class="mm-header"><span class="mm-query">"' +
+        esc(m.query) +
+        '"</span><span class="mm-type mm-type-' +
+        (m.intent || '').toLowerCase() +
+        '">' +
+        esc(m.intent || '') +
+        '</span></div><div class="mm-explanation">' +
+        esc(m.explanation || '') +
+        '</div><div class="mm-fix"><span class="mm-fix-icon">🛠️</span><span>' +
+        esc(m.fix || '') +
+        '</span></div>' +
+        impact +
+        '</div>'
+      );
+    })
+    .join('');
 
   return `<details class="explore-card">
     <summary class="ec-summary">
@@ -407,11 +642,11 @@ export function buildVitalsCard(pageSpeed, systemStatus) {
     return buildEmptyStateCard({
       icon: '⚡',
       heading: 'PageSpeed API temporarily unavailable',
-      body: 'Google\'s PageSpeed Insights API is currently rate limiting requests. Core Web Vitals data will be available once the API quota resets. This usually resolves within a few hours.',
+      body: "Google's PageSpeed Insights API is currently rate limiting requests. Core Web Vitals data will be available once the API quota resets. This usually resolves within a few hours.",
       ctaText: 'Retest Now',
       ctaAction: 'retestPageSpeed()',
       sectionTitle: 'Core Web Vitals',
-      sectionIcon: '⚡'
+      sectionIcon: '⚡',
     });
   }
 
@@ -420,18 +655,44 @@ export function buildVitalsCard(pageSpeed, systemStatus) {
     pageSpeed = {
       auditedAt: pageSpeed.timestamp,
       strategy: pageSpeed.strategy || 'mobile',
-      pages: [{
-        url: pageSpeed.url,
-        performanceScore: pageSpeed.scores.performance,
-        cwv: {
-          lcp: { value: pageSpeed.cwv?.lcp, rating: (pageSpeed.cwv?.lcp || 0) < 2500 ? 'good' : (pageSpeed.cwv?.lcp || 0) < 4000 ? 'needs-improvement' : 'poor' },
-          inp: { value: pageSpeed.cwv?.fid, rating: (pageSpeed.cwv?.fid || 0) < 200 ? 'good' : (pageSpeed.cwv?.fid || 0) < 500 ? 'needs-improvement' : 'poor' },
-          cls: { value: pageSpeed.cwv?.cls || 0, rating: (pageSpeed.cwv?.cls || 0) < 0.1 ? 'good' : (pageSpeed.cwv?.cls || 0) < 0.25 ? 'needs-improvement' : 'poor' },
+      pages: [
+        {
+          url: pageSpeed.url,
+          performanceScore: pageSpeed.scores.performance,
+          cwv: {
+            lcp: {
+              value: pageSpeed.cwv?.lcp,
+              rating:
+                (pageSpeed.cwv?.lcp || 0) < 2500
+                  ? 'good'
+                  : (pageSpeed.cwv?.lcp || 0) < 4000
+                    ? 'needs-improvement'
+                    : 'poor',
+            },
+            inp: {
+              value: pageSpeed.cwv?.fid,
+              rating:
+                (pageSpeed.cwv?.fid || 0) < 200
+                  ? 'good'
+                  : (pageSpeed.cwv?.fid || 0) < 500
+                    ? 'needs-improvement'
+                    : 'poor',
+            },
+            cls: {
+              value: pageSpeed.cwv?.cls || 0,
+              rating:
+                (pageSpeed.cwv?.cls || 0) < 0.1
+                  ? 'good'
+                  : (pageSpeed.cwv?.cls || 0) < 0.25
+                    ? 'needs-improvement'
+                    : 'poor',
+            },
+          },
         },
-      }],
+      ],
       summary: {
         avgPerformanceScore: pageSpeed.scores.performance,
-        cwvFailing: (pageSpeed.scores.performance < 50 ? 1 : 0),
+        cwvFailing: pageSpeed.scores.performance < 50 ? 1 : 0,
       },
     };
   }
@@ -447,7 +708,7 @@ export function buildVitalsCard(pageSpeed, systemStatus) {
         ctaText: 'Run First Test →',
         ctaAction: 'retestPageSpeed()',
         sectionTitle: 'Core Web Vitals',
-        sectionIcon: '⚡'
+        sectionIcon: '⚡',
       });
     }
 
@@ -458,7 +719,7 @@ export function buildVitalsCard(pageSpeed, systemStatus) {
       ctaText: 'Run Speed Test →',
       ctaAction: 'retestPageSpeed()',
       sectionTitle: 'Core Web Vitals',
-      sectionIcon: '⚡'
+      sectionIcon: '⚡',
     });
   }
 
@@ -467,33 +728,94 @@ export function buildVitalsCard(pageSpeed, systemStatus) {
   let freshness = '';
   if (auditedAt) {
     const mins = Math.floor((Date.now() - auditedAt.getTime()) / 60000);
-    if (mins < 2) {freshness = 'just now';}
-    else if (mins < 60) {freshness = mins + 'm ago';}
-    else if (mins < 1440) {freshness = Math.floor(mins / 60) + 'h ago';}
-    else {freshness = Math.floor(mins / 1440) + 'd ago';}
+    if (mins < 2) {
+      freshness = 'just now';
+    } else if (mins < 60) {
+      freshness = mins + 'm ago';
+    } else if (mins < 1440) {
+      freshness = Math.floor(mins / 60) + 'h ago';
+    } else {
+      freshness = Math.floor(mins / 1440) + 'd ago';
+    }
   }
 
-  const pageCards = pageSpeed.pages.slice(0, 8).map(p => {
-    const path = p.url ? (() => { try { return new URL(p.url).pathname; } catch { return p.url; } })() : '?';
-    const score = p.performanceScore != null ? Math.round(p.performanceScore) : '?';
-    const cwv = p.cwv || {};
-    const scoreColor = score >= 90 ? 'var(--success)' : score >= 50 ? 'var(--sev-medium)' : 'var(--sev-critical)';
-    let metrics = '';
-    if (cwv.lcp?.value != null) {metrics += '<span class="cwv-metric cwv-' + (cwv.lcp.rating || 'unknown') + '">LCP ' + (cwv.lcp.value / 1000).toFixed(2) + 's</span>';}
-    if (cwv.inp?.value != null) {metrics += '<span class="cwv-metric cwv-' + (cwv.inp.rating || 'unknown') + '">INP ' + Math.round(cwv.inp.value) + 'ms</span>';}
-    if (cwv.cls?.value != null) {metrics += '<span class="cwv-metric cwv-' + (cwv.cls.rating || 'unknown') + '">CLS ' + cwv.cls.value.toFixed(3) + '</span>';}
-    if (cwv.fcp?.value != null) {metrics += '<span class="cwv-metric">FCP ' + (cwv.fcp.value / 1000).toFixed(2) + 's</span>';}
-    return '<div class="cwv-page-card"><div class="cwv-page-header"><span class="cwv-page-path">' + esc(path) + '</span><span class="cwv-page-score" style="color:' + scoreColor + '">' + score + '/100</span></div><div class="cwv-metrics">' + metrics + '</div></div>';
-  }).join('');
+  const pageCards = pageSpeed.pages
+    .slice(0, 8)
+    .map((p) => {
+      const path = p.url
+        ? (() => {
+            try {
+              return new URL(p.url).pathname;
+            } catch {
+              return p.url;
+            }
+          })()
+        : '?';
+      const score = p.performanceScore != null ? Math.round(p.performanceScore) : '?';
+      const cwv = p.cwv || {};
+      const scoreColor =
+        score >= 90 ? 'var(--success)' : score >= 50 ? 'var(--sev-medium)' : 'var(--sev-critical)';
+      let metrics = '';
+      if (cwv.lcp?.value != null) {
+        metrics +=
+          '<span class="cwv-metric cwv-' +
+          (cwv.lcp.rating || 'unknown') +
+          '">LCP ' +
+          (cwv.lcp.value / 1000).toFixed(2) +
+          's</span>';
+      }
+      if (cwv.inp?.value != null) {
+        metrics +=
+          '<span class="cwv-metric cwv-' +
+          (cwv.inp.rating || 'unknown') +
+          '">INP ' +
+          Math.round(cwv.inp.value) +
+          'ms</span>';
+      }
+      if (cwv.cls?.value != null) {
+        metrics +=
+          '<span class="cwv-metric cwv-' +
+          (cwv.cls.rating || 'unknown') +
+          '">CLS ' +
+          cwv.cls.value.toFixed(3) +
+          '</span>';
+      }
+      if (cwv.fcp?.value != null) {
+        metrics += '<span class="cwv-metric">FCP ' + (cwv.fcp.value / 1000).toFixed(2) + 's</span>';
+      }
+      return (
+        '<div class="cwv-page-card"><div class="cwv-page-header"><span class="cwv-page-path">' +
+        esc(path) +
+        '</span><span class="cwv-page-score" style="color:' +
+        scoreColor +
+        '">' +
+        score +
+        '/100</span></div><div class="cwv-metrics">' +
+        metrics +
+        '</div></div>'
+      );
+    })
+    .join('');
 
   let issues = '';
   if (pageSpeed.summary?.topIssues?.length) {
-    issues = '<div class="cwv-opportunities"><h3 class="subsection-heading" style="margin-top:var(--space-lg)">🔧 Top Fixable Issues</h3><div class="cwv-opp-list">' + pageSpeed.summary.topIssues.slice(0, 6).map(issue => {
-      let row = '<div class="cwv-opp-row"><span class="cwv-opp-title">' + esc(issue.title) + '</span>';
-      if (issue.count) {row += '<span class="cwv-opp-pages">' + issue.count + ' pages</span>';}
-      if (issue.severity) {row += '<span class="cwv-opp-savings">' + issue.severity + '</span>';}
-      return row + '</div>';
-    }).join('') + '</div></div>';
+    issues =
+      '<div class="cwv-opportunities"><h3 class="subsection-heading" style="margin-top:var(--space-lg)">🔧 Top Fixable Issues</h3><div class="cwv-opp-list">' +
+      pageSpeed.summary.topIssues
+        .slice(0, 6)
+        .map((issue) => {
+          let row =
+            '<div class="cwv-opp-row"><span class="cwv-opp-title">' + esc(issue.title) + '</span>';
+          if (issue.count) {
+            row += '<span class="cwv-opp-pages">' + issue.count + ' pages</span>';
+          }
+          if (issue.severity) {
+            row += '<span class="cwv-opp-savings">' + issue.severity + '</span>';
+          }
+          return row + '</div>';
+        })
+        .join('') +
+      '</div></div>';
   }
 
   const strategy = pageSpeed.strategy || 'mobile';
@@ -549,27 +871,32 @@ export function buildVitalsCard(pageSpeed, systemStatus) {
  */
 function getSignalLabel(signalName, description) {
   const labelMap = {
-    'weak_top3': 'Only {{count}} searches ranking in top 3 positions',
-    'moderate_top3': '{{count}} searches in top 3 positions',
-    'strong_top3': '{{count}} searches competing well in top 3',
-    'strong_page1': '{{percent}}% of searches on page 1 (industry avg: 45%)',
-    'moderate_page1': '{{percent}}% of searches on page 1 (industry avg: 45%)',
-    'weak_page1': 'Limited page 1 coverage — only {{percent}}% ranking on page 1',
-    'competitive_rankings': 'Competing for {{count}} competitive short-tail searches',
-    'long_tail_focus': '{{percent}}% of searches are long-tail (3+ words) — limited competitive reach',
-    'high_impressions': 'Strong index coverage with {{value}} total searches',
-    'moderate_impressions': 'Moderate reach with {{value}} total searches',
-    'low_impressions': 'Limited index coverage — under {{value}} total searches',
-    'broad_content': '{{count}} pages actively receiving organic visitors',
-    'moderate_content': '{{count}} pages receiving organic visitors',
-    'thin_content': 'Thin content base — only {{count}} pages generating visitors'
+    weak_top3: 'Only {{count}} searches ranking in top 3 positions',
+    moderate_top3: '{{count}} searches in top 3 positions',
+    strong_top3: '{{count}} searches competing well in top 3',
+    strong_page1: '{{percent}}% of searches on page 1 (industry avg: 45%)',
+    moderate_page1: '{{percent}}% of searches on page 1 (industry avg: 45%)',
+    weak_page1: 'Limited page 1 coverage — only {{percent}}% ranking on page 1',
+    competitive_rankings: 'Competing for {{count}} competitive short-tail searches',
+    long_tail_focus:
+      '{{percent}}% of searches are long-tail (3+ words) — limited competitive reach',
+    high_impressions: 'Strong index coverage with {{value}} total searches',
+    moderate_impressions: 'Moderate reach with {{value}} total searches',
+    low_impressions: 'Limited index coverage — under {{value}} total searches',
+    broad_content: '{{count}} pages actively receiving organic visitors',
+    moderate_content: '{{count}} pages receiving organic visitors',
+    thin_content: 'Thin content base — only {{count}} pages generating visitors',
   };
 
-  if (!description) {return signalName;}
-  
+  if (!description) {
+    return signalName;
+  }
+
   const label = labelMap[signalName];
-  if (!label) {return description;}
-  
+  if (!label) {
+    return description;
+  }
+
   // Extract numeric values from description
   let result = label;
   const matches = description.match(/\d+/g);
@@ -586,7 +913,7 @@ function getSignalLabel(signalName, description) {
       result = result.replace('{{value}}', matches[0]);
     }
   }
-  
+
   return result;
 }
 
@@ -595,19 +922,19 @@ function getSignalLabel(signalName, description) {
  */
 function getSiteSpecificRecommendations(signals, authority, domain, queries) {
   const recs = [];
-  
+
   // Extract topic from domain
   const topic = domain.split('.')[0];
   const topicKeywords = {
-    'clodo': 'developer communities, DevOps platforms, and open-source projects',
-    'cloudflare': 'edge computing, CDN services, security solutions, and developer tools',
-    'stripe': 'fintech partnerships, payment solutions, and e-commerce platforms',
-    'vercel': 'frontend frameworks, JAMstack community, and developer tooling',
-    'github': 'open source communities, code hosting, and developer documentation'
+    clodo: 'developer communities, DevOps platforms, and open-source projects',
+    cloudflare: 'edge computing, CDN services, security solutions, and developer tools',
+    stripe: 'fintech partnerships, payment solutions, and e-commerce platforms',
+    vercel: 'frontend frameworks, JAMstack community, and developer tooling',
+    github: 'open source communities, code hosting, and developer documentation',
   };
-  
+
   const targetTopic = topicKeywords[topic] || 'industry-specific and niche community sites';
-  
+
   if (authority === 'low') {
     recs.push(
       `Target backlinks from ${targetTopic} — sites already linking to competitors in your space.`,
@@ -631,17 +958,21 @@ function getSiteSpecificRecommendations(signals, authority, domain, queries) {
   }
 
   // Add authority bottleneck recommendation if relevant
-  const authorityBottlenecks = queries.filter(q =>
-    q.position >= 4 && q.position <= 10 &&
-    (q.impressions || 0) >= 500 &&
-    (q.query.split(/\s+/).length || 0) <= 3
+  const authorityBottlenecks = queries.filter(
+    (q) =>
+      q.position >= 4 &&
+      q.position <= 10 &&
+      (q.impressions || 0) >= 500 &&
+      (q.query.split(/\s+/).length || 0) <= 3
   );
 
   if (authorityBottlenecks.length > 0) {
-    const topBottleneck = authorityBottlenecks.sort((a, b) => (b.impressions || 0) - (a.impressions || 0))[0];
+    const topBottleneck = authorityBottlenecks.sort(
+      (a, b) => (b.impressions || 0) - (a.impressions || 0)
+    )[0];
     recs.push(
       `Authority bottleneck: "${topBottleneck.query}" (${topBottleneck.impressions} searches at position ${Math.round(topBottleneck.position || 0)}) ` +
-      `needs backlinks to break top 3. This single search could unlock significant visitors.`
+        `needs backlinks to break top 3. This single search could unlock significant visitors.`
     );
   }
 
@@ -652,16 +983,22 @@ function getSiteSpecificRecommendations(signals, authority, domain, queries) {
  * Render a small sparkline showing backlink trend over the last 90 days
  */
 function renderBacklinkSparkline(backlinkTrends) {
-  if (!backlinkTrends?.dataPoints?.length) {return '';}
+  if (!backlinkTrends?.dataPoints?.length) {
+    return '';
+  }
 
   const data = backlinkTrends.dataPoints;
-  if (data.length < 2) {return '';}
+  if (data.length < 2) {
+    return '';
+  }
 
   // Get last 30 days for the sparkline
   const recentData = data.slice(-30);
-  const values = recentData.map(d => d.referringDomains || 0);
+  const values = recentData.map((d) => d.referringDomains || 0);
 
-  if (values.length < 2) {return '';}
+  if (values.length < 2) {
+    return '';
+  }
 
   // Calculate dimensions
   const width = 120;
@@ -686,7 +1023,7 @@ function renderBacklinkSparkline(backlinkTrends) {
   const first = values[0];
   const last = values[values.length - 1];
   const change = last - first;
-  const changePercent = first > 0 ? ((change / first) * 100) : 0;
+  const changePercent = first > 0 ? (change / first) * 100 : 0;
 
   let trendColor = 'var(--text-tertiary)';
   let trendSymbol = '→';
@@ -712,7 +1049,12 @@ function renderBacklinkSparkline(backlinkTrends) {
   `;
 }
 
-export function buildAuthorityCard(backlinks, siteDomain = 'your domain', queries = [], backlinkTrends = null) {
+export function buildAuthorityCard(
+  backlinks,
+  siteDomain = 'your domain',
+  queries = [],
+  backlinkTrends = null
+) {
   if (!backlinks) {
     return buildEmptyStateCard({
       icon: '🔗',
@@ -721,15 +1063,22 @@ export function buildAuthorityCard(backlinks, siteDomain = 'your domain', querie
       ctaText: 'Connect Backlink API',
       ctaAction: 'connectBacklinkAPI()',
       sectionTitle: 'Domain Authority',
-      sectionIcon: '🔗'
+      sectionIcon: '🔗',
     });
   }
-  
+
   // Get site-specific recommendations
-  const recommendations = backlinks.recommendations?.length ? backlinks.recommendations : 
-    getSiteSpecificRecommendations(backlinks.signals || [], backlinks.estimatedAuthority || 'medium', siteDomain, queries);
-  
-  return backlinks ? `<details class="explore-card">
+  const recommendations = backlinks.recommendations?.length
+    ? backlinks.recommendations
+    : getSiteSpecificRecommendations(
+        backlinks.signals || [],
+        backlinks.estimatedAuthority || 'medium',
+        siteDomain,
+        queries
+      );
+
+  return backlinks
+    ? `<details class="explore-card">
     <summary class="ec-summary">
       <span class="ec-icon">🔗</span>
       <div class="ec-info">
@@ -748,33 +1097,106 @@ export function buildAuthorityCard(backlinks, siteDomain = 'your domain', querie
         <div class="authority-mode-badge">${backlinks.mode === 'moz' ? '🎯 Moz Data' : backlinks.mode === 'ahrefs' ? '📡 Ahrefs Data' : '📊 Estimated from GSC'}</div>
         ${backlinkTrends?.dataPoints?.length > 1 ? '<div class="authority-sparkline">' + renderBacklinkSparkline(backlinkTrends) + '</div>' : ''}
       </div>
-      ${backlinks.signals?.length ? '<div class="authority-signals"><h3 class="subsection-heading">🔍 Authority Diagnostics</h3><p class="section-desc">What your ranking data reveals about domain authority:</p>' + backlinks.signals.slice(0, 4).map(sig => {
-        const label = getSignalLabel(sig.signal || sig.name || '', sig.description || sig.value || '');
-        return '<div class="auth-signal-row"><span class="auth-signal-name">' + esc(label) + '</span><span class="auth-signal-interp ' + (sig.impact === 'positive' ? 'auth-positive' : sig.impact === 'negative' ? 'auth-negative' : '') + '">' + (sig.impact === 'positive' ? '✓ Strength' : sig.impact === 'negative' ? '⚠ Weakness' : '→ Neutral') + '</span></div>';
-      }).join('') + '</div>' : ''}
-      ${backlinks.pageBottlenecks?.length ? '<div class="authority-bottlenecks"><h3 class="subsection-heading" style="margin-top:var(--space-lg)">🚧 Authority Bottlenecks</h3><p class="section-desc">Pages ranking 4-10 for high-volume searches — likely need backlinks, not content changes:</p>' + backlinks.pageBottlenecks.slice(0, 5).map(pb => {
-        const path = pb.page ? (() => { try { return new URL(pb.page).pathname; } catch { return pb.page; } })() : '?';
-        return '<div class="auth-bn-row"><span class="auth-bn-path">' + esc(path) + '</span><span class="auth-bn-pos">Pos #' + (pb.avgPosition?.toFixed(0) || '?') + '</span><span class="auth-bn-imp">' + (pb.impressions || 0).toLocaleString() + ' imp</span></div>';
-      }).join('') + '</div>' : ''}
-      ${recommendations?.length ? '<div class="authority-recs"><h3 class="subsection-heading" style="margin-top:var(--space-lg)">🎯 Backlink Strategy for ' + esc(siteDomain) + '</h3>' + recommendations.slice(0, 4).map((rec, idx) => {
-        const isString = typeof rec === 'string';
-        const action = isString ? rec : (rec.action || '');
-        return '<div class="auth-rec-row auth-rec-' + (idx === 0 ? 'priority' : 'standard') + '"><span class="auth-rec-num">' + (idx + 1) + '.</span><span class="auth-rec-action">' + esc(action) + '</span></div>';
-      }).join('') + '</div>' : ''}
+      ${
+        backlinks.signals?.length
+          ? '<div class="authority-signals"><h3 class="subsection-heading">🔍 Authority Diagnostics</h3><p class="section-desc">What your ranking data reveals about domain authority:</p>' +
+            backlinks.signals
+              .slice(0, 4)
+              .map((sig) => {
+                const label = getSignalLabel(
+                  sig.signal || sig.name || '',
+                  sig.description || sig.value || ''
+                );
+                return (
+                  '<div class="auth-signal-row"><span class="auth-signal-name">' +
+                  esc(label) +
+                  '</span><span class="auth-signal-interp ' +
+                  (sig.impact === 'positive'
+                    ? 'auth-positive'
+                    : sig.impact === 'negative'
+                      ? 'auth-negative'
+                      : '') +
+                  '">' +
+                  (sig.impact === 'positive'
+                    ? '✓ Strength'
+                    : sig.impact === 'negative'
+                      ? '⚠ Weakness'
+                      : '→ Neutral') +
+                  '</span></div>'
+                );
+              })
+              .join('') +
+            '</div>'
+          : ''
+      }
+      ${
+        backlinks.pageBottlenecks?.length
+          ? '<div class="authority-bottlenecks"><h3 class="subsection-heading" style="margin-top:var(--space-lg)">🚧 Authority Bottlenecks</h3><p class="section-desc">Pages ranking 4-10 for high-volume searches — likely need backlinks, not content changes:</p>' +
+            backlinks.pageBottlenecks
+              .slice(0, 5)
+              .map((pb) => {
+                const path = pb.page
+                  ? (() => {
+                      try {
+                        return new URL(pb.page).pathname;
+                      } catch {
+                        return pb.page;
+                      }
+                    })()
+                  : '?';
+                return (
+                  '<div class="auth-bn-row"><span class="auth-bn-path">' +
+                  esc(path) +
+                  '</span><span class="auth-bn-pos">Pos #' +
+                  (pb.avgPosition?.toFixed(0) || '?') +
+                  '</span><span class="auth-bn-imp">' +
+                  (pb.impressions || 0).toLocaleString() +
+                  ' imp</span></div>'
+                );
+              })
+              .join('') +
+            '</div>'
+          : ''
+      }
+      ${
+        recommendations?.length
+          ? '<div class="authority-recs"><h3 class="subsection-heading" style="margin-top:var(--space-lg)">🎯 Backlink Strategy for ' +
+            esc(siteDomain) +
+            '</h3>' +
+            recommendations
+              .slice(0, 4)
+              .map((rec, idx) => {
+                const isString = typeof rec === 'string';
+                const action = isString ? rec : rec.action || '';
+                return (
+                  '<div class="auth-rec-row auth-rec-' +
+                  (idx === 0 ? 'priority' : 'standard') +
+                  '"><span class="auth-rec-num">' +
+                  (idx + 1) +
+                  '.</span><span class="auth-rec-action">' +
+                  esc(action) +
+                  '</span></div>'
+                );
+              })
+              .join('') +
+            '</div>'
+          : ''
+      }
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
         <span><strong>Authority bottleneck?</strong> If a page ranks 4-10 for high-traffic searches but can't break top 3, backlinks are likely the blocker, not content quality. A well-placed backlink or two can unlock rankings. See the Authority Bottlenecks section above for your highest-impact opportunities.</span>
       </div>
     </div>
-  </details>` : buildEmptyStateCard({
-    icon: '🔗',
-    heading: 'Domain Authority Analysis',
-    body: 'Connect your backlink data to see domain authority scores, identify authority bottlenecks, and get personalized backlink strategies.',
-    ctaText: 'Connect Backlink API',
-    ctaAction: 'connectBacklinkAPI()',
-    sectionTitle: 'Domain Authority',
-    sectionIcon: '🔗'
-  });
+  </details>`
+    : buildEmptyStateCard({
+        icon: '🔗',
+        heading: 'Domain Authority Analysis',
+        body: 'Connect your backlink data to see domain authority scores, identify authority bottlenecks, and get personalized backlink strategies.',
+        ctaText: 'Connect Backlink API',
+        ctaAction: 'connectBacklinkAPI()',
+        sectionTitle: 'Domain Authority',
+        sectionIcon: '🔗',
+      });
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -786,29 +1208,82 @@ export function buildBriefsCard(contentBriefs) {
     return buildEmptyStateCard({
       icon: '📝',
       heading: 'Content Gap Analysis',
-      body: 'Discover topics your audience searches for but you haven\'t covered yet. Get ready-to-write article blueprints with titles, outlines, and keyword strategies.',
+      body: "Discover topics your audience searches for but you haven't covered yet. Get ready-to-write article blueprints with titles, outlines, and keyword strategies.",
       ctaText: 'Run Content Analysis',
       ctaAction: 'runContentAnalysis()',
       sectionTitle: 'Content Briefs',
-      sectionIcon: '📝'
+      sectionIcon: '📝',
     });
   }
 
-  const briefCards = contentBriefs.briefs.slice(0, 6).map(brief => {
-    const displayTitle = (brief.titles && brief.titles[0]) || brief.title || brief.primaryKeyword || 'Untitled';
-    const intentType = brief.intent?.type || brief.searchIntent || '';
-    const traffic = brief.trafficPotential || brief.estimatedTraffic;
-    const wordCount = typeof brief.wordCountTarget === 'object' ? brief.wordCountTarget?.target : (brief.wordCountTarget || brief.recommendedWordCount);
-    let outline = '';
-    if (brief.outline?.length) {
-      outline = '<div class="cb-outline"><strong>Outline:</strong><ol class="cb-outline-list">' + brief.outline.slice(0, 4).map(h => '<li>' + esc(h.heading || h) + '</li>').join('') + (brief.outline.length > 4 ? '<li class="cb-more">+' + (brief.outline.length - 4) + ' more sections</li>' : '') + '</ol></div>';
-    }
-    let related = '';
-    if (brief.relatedKeywords?.length) {
-      related = '<div class="cb-related">Related: ' + brief.relatedKeywords.slice(0, 4).map(k => '<span class="cb-kw-chip">' + esc(k) + '</span>').join('') + '</div>';
-    }
-    return '<div class="cb-card"><div class="cb-header"><span class="cb-title">' + esc(displayTitle) + '</span>' + (intentType ? '<span class="cb-intent cb-intent-' + intentType.toLowerCase() + '">' + esc(intentType) + '</span>' : '') + '</div>' + (brief.primaryKeyword ? '<div class="cb-keyword">🎯 "' + esc(brief.primaryKeyword) + '"</div>' : '') + '<div class="cb-meta">' + (traffic ? '<span class="cb-traffic">~' + Math.round(traffic).toLocaleString() + ' visits/mo</span>' : '') + (wordCount ? '<span class="cb-length">' + wordCount.toLocaleString() + ' words</span>' : '') + (brief.competitionLevel ? '<span class="cb-comp">' + esc(brief.competitionLevel) + ' competition</span>' : '') + '</div>' + outline + related + '</div>';
-  }).join('');
+  const briefCards = contentBriefs.briefs
+    .slice(0, 6)
+    .map((brief) => {
+      const displayTitle =
+        (brief.titles && brief.titles[0]) || brief.title || brief.primaryKeyword || 'Untitled';
+      const intentType = brief.intent?.type || brief.searchIntent || '';
+      const traffic = brief.trafficPotential || brief.estimatedTraffic;
+      const wordCount =
+        typeof brief.wordCountTarget === 'object'
+          ? brief.wordCountTarget?.target
+          : brief.wordCountTarget || brief.recommendedWordCount;
+      let outline = '';
+      if (brief.outline?.length) {
+        outline =
+          '<div class="cb-outline"><strong>Outline:</strong><ol class="cb-outline-list">' +
+          brief.outline
+            .slice(0, 4)
+            .map((h) => '<li>' + esc(h.heading || h) + '</li>')
+            .join('') +
+          (brief.outline.length > 4
+            ? '<li class="cb-more">+' + (brief.outline.length - 4) + ' more sections</li>'
+            : '') +
+          '</ol></div>';
+      }
+      let related = '';
+      if (brief.relatedKeywords?.length) {
+        related =
+          '<div class="cb-related">Related: ' +
+          brief.relatedKeywords
+            .slice(0, 4)
+            .map((k) => '<span class="cb-kw-chip">' + esc(k) + '</span>')
+            .join('') +
+          '</div>';
+      }
+      return (
+        '<div class="cb-card"><div class="cb-header"><span class="cb-title">' +
+        esc(displayTitle) +
+        '</span>' +
+        (intentType
+          ? '<span class="cb-intent cb-intent-' +
+            intentType.toLowerCase() +
+            '">' +
+            esc(intentType) +
+            '</span>'
+          : '') +
+        '</div>' +
+        (brief.primaryKeyword
+          ? '<div class="cb-keyword">🎯 "' + esc(brief.primaryKeyword) + '"</div>'
+          : '') +
+        '<div class="cb-meta">' +
+        (traffic
+          ? '<span class="cb-traffic">~' +
+            Math.round(traffic).toLocaleString() +
+            ' visits/mo</span>'
+          : '') +
+        (wordCount
+          ? '<span class="cb-length">' + wordCount.toLocaleString() + ' words</span>'
+          : '') +
+        (brief.competitionLevel
+          ? '<span class="cb-comp">' + esc(brief.competitionLevel) + ' competition</span>'
+          : '') +
+        '</div>' +
+        outline +
+        related +
+        '</div>'
+      );
+    })
+    .join('');
 
   return `<details class="explore-card">
     <summary class="ec-summary">
@@ -848,10 +1323,13 @@ export function buildPlatformAnalyticsCard(siteStats) {
   const nl = siteStats?.netlify;
   const cf = siteStats?.cloudflare;
 
-  if (!fb && !vc && !nl && !cf) {return '';}
+  if (!fb && !vc && !nl && !cf) {
+    return '';
+  }
 
   // Aggregate AI-agent referrals across all connected platforms
-  const totalAiReferrals = (fb?.aiAgentReferrals || 0) + (vc?.aiAgentReferrals || 0) + (nl?.aiAgentReferrals || 0);
+  const totalAiReferrals =
+    (fb?.aiAgentReferrals || 0) + (vc?.aiAgentReferrals || 0) + (nl?.aiAgentReferrals || 0);
   const allAiSources = [
     ...(fb?.aiAgentSources || []),
     ...(vc?.aiAgentSources || []),
@@ -903,11 +1381,13 @@ export function buildPlatformAnalyticsCard(siteStats) {
       .sort((a, b) => (b.sessions || b.visitors || 0) - (a.sessions || a.visitors || 0))
       .slice(0, 5);
 
-    const sourceRows = topAi.map(s => {
-      const name = esc(s.source || s.referrer || 'unknown');
-      const count = s.sessions || s.visitors || 0;
-      return `<div class="ai-source-row"><span class="ai-source-name">\ud83e\udd16 ${name}</span><span class="ai-source-count">${_fmtK(count)}</span></div>`;
-    }).join('');
+    const sourceRows = topAi
+      .map((s) => {
+        const name = esc(s.source || s.referrer || 'unknown');
+        const count = s.sessions || s.visitors || 0;
+        return `<div class="ai-source-row"><span class="ai-source-name">\ud83e\udd16 ${name}</span><span class="ai-source-count">${_fmtK(count)}</span></div>`;
+      })
+      .join('');
 
     aiInsightHtml = `
       <div class="platform-ai-insight">
@@ -926,8 +1406,13 @@ export function buildPlatformAnalyticsCard(siteStats) {
   // Traffic source breakdown bars (if Firebase has source data)
   let sourceBreakdownHtml = '';
   if (fb && (fb.organicTraffic || fb.directTraffic || fb.socialTraffic || fb.aiAgentReferrals)) {
-    const total = (fb.organicTraffic || 0) + (fb.directTraffic || 0) + (fb.socialTraffic || 0)
-                + (fb.paidTraffic || 0) + (fb.referralTraffic || 0) + (fb.aiAgentReferrals || 0);
+    const total =
+      (fb.organicTraffic || 0) +
+      (fb.directTraffic || 0) +
+      (fb.socialTraffic || 0) +
+      (fb.paidTraffic || 0) +
+      (fb.referralTraffic || 0) +
+      (fb.aiAgentReferrals || 0);
     if (total > 0) {
       const pct = (v) => Math.round((v / total) * 100);
       sourceBreakdownHtml = `
@@ -961,10 +1446,16 @@ export function buildPlatformAnalyticsCard(siteStats) {
       </div>`;
   }
 
-  const platformNames = [fb && 'GA4', vc && 'Vercel', nl && 'Netlify', cf && 'Cloudflare'].filter(Boolean).join(' + ');
-  const soWhat = totalAiReferrals > 0
-    ? 'Your site received <strong>' + _fmtK(totalAiReferrals) + ' AI-agent visits</strong> that Google Search Console doesn\u2019t report. This \u201cinvisible traffic\u201d means your real audience is larger than GSC suggests. Monitor this trend \u2014 AI-driven visits are growing across the web.'
-    : platformNames + ' data gives you a complete traffic picture beyond organic search. As AI assistants start driving traffic, you\u2019ll see those referrals surface here \u2014 giving you visibility GSC can\u2019t provide.';
+  const platformNames = [fb && 'GA4', vc && 'Vercel', nl && 'Netlify', cf && 'Cloudflare']
+    .filter(Boolean)
+    .join(' + ');
+  const soWhat =
+    totalAiReferrals > 0
+      ? 'Your site received <strong>' +
+        _fmtK(totalAiReferrals) +
+        ' AI-agent visits</strong> that Google Search Console doesn\u2019t report. This \u201cinvisible traffic\u201d means your real audience is larger than GSC suggests. Monitor this trend \u2014 AI-driven visits are growing across the web.'
+      : platformNames +
+        ' data gives you a complete traffic picture beyond organic search. As AI assistants start driving traffic, you\u2019ll see those referrals surface here \u2014 giving you visibility GSC can\u2019t provide.';
 
   return `<details class="explore-card" open>
     <summary class="ec-summary">
@@ -990,16 +1481,30 @@ export function buildPlatformAnalyticsCard(siteStats) {
 // \u2500\u2500 Platform card helpers \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
 
 function _fmtK(n) {
-  if (!n || n === 0) {return '0';}
-  if (n >= 1000000) {return (n / 1000000).toFixed(1) + 'M';}
-  if (n >= 1000) {return (n / 1000).toFixed(1) + 'K';}
+  if (!n || n === 0) {
+    return '0';
+  }
+  if (n >= 1000000) {
+    return (n / 1000000).toFixed(1) + 'M';
+  }
+  if (n >= 1000) {
+    return (n / 1000).toFixed(1) + 'K';
+  }
   return String(n);
 }
 
 function _fmtBandwidth(bytes) {
-  if (!bytes || bytes === 0) {return '0 B';}
-  if (bytes >= 1073741824) {return (bytes / 1073741824).toFixed(1) + ' GB';}
-  if (bytes >= 1048576) {return (bytes / 1048576).toFixed(1) + ' MB';}
-  if (bytes >= 1024) {return (bytes / 1024).toFixed(1) + ' KB';}
+  if (!bytes || bytes === 0) {
+    return '0 B';
+  }
+  if (bytes >= 1073741824) {
+    return (bytes / 1073741824).toFixed(1) + ' GB';
+  }
+  if (bytes >= 1048576) {
+    return (bytes / 1048576).toFixed(1) + ' MB';
+  }
+  if (bytes >= 1024) {
+    return (bytes / 1024).toFixed(1) + ' KB';
+  }
   return bytes + ' B';
 }

@@ -44,50 +44,54 @@ cockpit/
 ## Utilities at a Glance
 
 ### Escaping (`utils/escaping.mjs`)
+
 ```javascript
-esc(str)              // HTML escape: <div> → &lt;div&gt;
-rwStr(obj)            // Extract .suggested/.rewrite/.text
-truncate(str, 60)     // "Hello world…" (max 60 chars)
+esc(str); // HTML escape: <div> → &lt;div&gt;
+rwStr(obj); // Extract .suggested/.rewrite/.text
+truncate(str, 60); // "Hello world…" (max 60 chars)
 ```
 
 ### Formatters (`utils/formatters.mjs`)
+
 ```javascript
-formatCTR(2.5)                    // "2.5%"
-formatTrendArrow('increasing')    // "↑"
-formatTrendWord('decreasing')     // "Declining"
-formatHealthExplain(75)           // Contextual message
-formatGreeting(14)                // "Good afternoon"
+formatCTR(2.5); // "2.5%"
+formatTrendArrow('increasing'); // "↑"
+formatTrendWord('decreasing'); // "Declining"
+formatHealthExplain(75); // Contextual message
+formatGreeting(14); // "Good afternoon"
 ```
 
 ### Data Helpers (`utils/data-helpers.mjs`)
+
 ```javascript
-getJourneyLensData(intentAnalysis)     // Journey metrics
-getContentAuditSummary(contentAudit)   // Issue counts
-getRankedSummary(ranked)               // Active/completed/ready counts
-getMissedClicks(kpis)                  // Conversion gap
-buildClientDataJSON(d)                 // Browser payload
+getJourneyLensData(intentAnalysis); // Journey metrics
+getContentAuditSummary(contentAudit); // Issue counts
+getRankedSummary(ranked); // Active/completed/ready counts
+getMissedClicks(kpis); // Conversion gap
+buildClientDataJSON(d); // Browser payload
 ```
 
 ### Renderers (`utils/component-renderers.mjs`)
+
 ```javascript
-renderKPICard(label, value, delta, modifier, context)
-renderPriorityCard(priority, index)
-renderExploreRow(row, index)
+renderKPICard(label, value, delta, modifier, context);
+renderPriorityCard(priority, index);
+renderExploreRow(row, index);
 ```
 
 ---
 
 ## Components at a Glance
 
-| Component | Exports | Lines | Purpose |
-|-----------|---------|-------|---------|
-| header | `buildHeader(meta, aiEngineStatus)` | 39 | Navigation bar |
-| pulse-view | `buildPulseView(d)` | 480 | Overview + dig deeper |
-| action-view | `buildActionView(d)` | 102 | Mission control |
-| explore-view | `buildExploreView(d)` | 380 | Data laboratory (14 sections) |
-| ai-view | `buildAIView(d)` | 76 | AI features |
-| card-library | 8 shared card builders | 404 | Reusable cards (any view) |
-| modals | `buildAccessibilityDIV()`, `buildClinicalsNoteModal()` | 27 | Dialogs |
+| Component    | Exports                                                | Lines | Purpose                       |
+| ------------ | ------------------------------------------------------ | ----- | ----------------------------- |
+| header       | `buildHeader(meta, aiEngineStatus)`                    | 39    | Navigation bar                |
+| pulse-view   | `buildPulseView(d)`                                    | 480   | Overview + dig deeper         |
+| action-view  | `buildActionView(d)`                                   | 102   | Mission control               |
+| explore-view | `buildExploreView(d)`                                  | 380   | Data laboratory (14 sections) |
+| ai-view      | `buildAIView(d)`                                       | 76    | AI features                   |
+| card-library | 8 shared card builders                                 | 404   | Reusable cards (any view)     |
+| modals       | `buildAccessibilityDIV()`, `buildClinicalsNoteModal()` | 27    | Dialogs                       |
 
 ---
 
@@ -140,6 +144,7 @@ ${buildNewView(d)}
 ## Testing Examples
 
 ### Unit Test: Formatter
+
 ```javascript
 import { formatCTR } from './utils/formatters.mjs';
 
@@ -151,6 +156,7 @@ test('formatCTR formats percentage', () => {
 ```
 
 ### Unit Test: Data Helper
+
 ```javascript
 import { getMissedClicks } from './utils/data-helpers.mjs';
 
@@ -161,6 +167,7 @@ test('getMissedClicks calculates opportunity', () => {
 ```
 
 ### Integration Test: Component
+
 ```javascript
 import { buildHeader } from './components/header.mjs';
 
@@ -175,13 +182,13 @@ test('buildHeader renders nav tabs', () => {
 
 ## File Sizes
 
-| File | Lines | Size |
-|------|-------|------|
-| cockpit-html.mjs (old) | 1704 | ~53 KB |
-| cockpit-html-refactored.mjs | 23 | <1 KB |
-| utils/* (total) | 291 | ~9 KB |
-| components/* (total) | 1027 | ~32 KB |
-| **Total (new)** | 1341 | ~41 KB |
+| File                        | Lines | Size   |
+| --------------------------- | ----- | ------ |
+| cockpit-html.mjs (old)      | 1704  | ~53 KB |
+| cockpit-html-refactored.mjs | 23    | <1 KB  |
+| utils/\* (total)            | 291   | ~9 KB  |
+| components/\* (total)       | 1027  | ~32 KB |
+| **Total (new)**             | 1341  | ~41 KB |
 
 ---
 
@@ -237,18 +244,22 @@ Run through this before deployment:
 ## Quick Debugging
 
 ### "Module not found" error
+
 - Verify file paths in imports (check `./components/` vs `./utils/`)
 - Ensure .mjs extensions are included
 
 ### "Function not exported" error
+
 - Check `export function` in source file
 - Verify import statement matches export name
 
 ### Different HTML output
+
 - Compare Line 87-1704 of original
 - Check template literals for whitespace/escaping
 
 ### Missing data
+
 - Verify `buildClientDataJSON()` includes all fields
 - Check data passed from cockpit-renderer.mjs
 
@@ -260,7 +271,7 @@ Run through this before deployment:
 ✅ **Utilities are reusable**  
 ✅ **Views are isolated**  
 ✅ **Easy to test**  
-✅ **Safe to modify**  
+✅ **Safe to modify**
 
 ---
 

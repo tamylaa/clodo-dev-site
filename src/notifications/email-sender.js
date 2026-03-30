@@ -29,11 +29,24 @@ export async function sendEmailNotification(config, recipientEmail, htmlBody, te
   try {
     switch (config.provider?.toLowerCase()) {
       case 'sendgrid':
-        return await sendViaSendGrid(config.apiKey, recipientEmail, htmlBody, textBody, senderConfig);
+        return await sendViaSendGrid(
+          config.apiKey,
+          recipientEmail,
+          htmlBody,
+          textBody,
+          senderConfig
+        );
       case 'brevo':
         return await sendViaBrevo(config.apiKey, recipientEmail, htmlBody, textBody, senderConfig);
       case 'mailgun':
-        return await sendViaMailgun(config.apiKey, config.domain, recipientEmail, htmlBody, textBody, senderConfig);
+        return await sendViaMailgun(
+          config.apiKey,
+          config.domain,
+          recipientEmail,
+          htmlBody,
+          textBody,
+          senderConfig
+        );
       case 'resend':
         return await sendViaResend(config.apiKey, recipientEmail, htmlBody, textBody, senderConfig);
       default:
@@ -52,27 +65,29 @@ async function sendViaSendGrid(apiKey, recipientEmail, htmlBody, textBody, sende
   const response = await fetch('https://api.sendgrid.com/v3/mail/send', {
     method: 'POST',
     headers: {
-      'Authorization': `Bearer ${apiKey}`,
-      'Content-Type': 'application/json'
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      personalizations: [{
-        to: [{ email: recipientEmail }],
-        subject: sender.subject || 'Analytics Report'
-      }],
+      personalizations: [
+        {
+          to: [{ email: recipientEmail }],
+          subject: sender.subject || 'Analytics Report',
+        },
+      ],
       from: {
         email: sender.fromAddress || 'noreply@' + (recipientEmail.split('@')[1] || 'example.com'),
-        name: sender.fromName || 'Analytics'
+        name: sender.fromName || 'Analytics',
       },
       content: [
         { type: 'text/plain', value: textBody },
-        { type: 'text/html', value: htmlBody }
+        { type: 'text/html', value: htmlBody },
       ],
       trackingSettings: {
         clickTracking: { enable: true },
-        openTracking: { enable: true }
-      }
-    })
+        openTracking: { enable: true },
+      },
+    }),
   });
 
   if (!response.ok) {
@@ -90,20 +105,20 @@ async function sendViaBrevo(apiKey, recipientEmail, htmlBody, textBody, sender =
     method: 'POST',
     headers: {
       'api-key': apiKey,
-      'Content-Type': 'application/json'
+      'Content-Type': 'application/json',
     },
     body: JSON.stringify({
       to: [{ email: recipientEmail }],
       sender: {
         name: sender.fromName || 'Analytics',
-        email: sender.fromAddress || 'noreply@' + (recipientEmail.split('@')[1] || 'example.com')
+        email: sender.fromAddress || 'noreply@' + (recipientEmail.split('@')[1] || 'example.com'),
       },
       subject: sender.subject || 'Analytics Report',
       htmlContent: htmlBody,
       textContent: textBody,
       tags: sender.tags || ['analytics', 'notification'],
-      trackingEnabled: true
-    })
+      trackingEnabled: true,
+    }),
   });
 
   if (!response.ok) {
@@ -120,7 +135,10 @@ async function sendViaBrevo(apiKey, recipientEmail, htmlBody, textBody, sender =
  */
 async function sendViaMailgun(apiKey, domain, recipientEmail, htmlBody, textBody, sender = {}) {
   const formData = new FormData();
-  formData.append('from', `${sender.fromName || 'Analytics'} <${sender.fromAddress || ('noreply@' + domain)}>`);
+  formData.append(
+    'from',
+    `${sender.fromName || 'Analytics'} <${sender.fromAddress || 'noreply@' + domain}>`
+  );
   formData.append('to', recipientEmail);
   formData.append('subject', sender.subject || 'Analytics Report');
   formData.append('text', textBody);
@@ -132,9 +150,9 @@ async function sendViaMailgun(apiKey, domain, recipientEmail, htmlBody, textBody
   const response = await fetch(`https://api.mailgun.net/v3/${domain}/messages`, {
     method: 'POST',
     headers: {
-      'Authorization': `Basic ${btoa(`api:${apiKey}`)}`
+      Authorization: `Basic ${btoa(`api:${apiKey}`)}`,
     },
-    body: formData
+    body: formData,
   });
 
   if (!response.ok) {
@@ -152,8 +170,8 @@ async function sendViaResend(apiKey, recipientEmail, htmlBody, textBody, sender 
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
-      'Authorization': `Bearer ${apiKey}`,
-      'Content-Type': 'application/json'
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
     },
     body: JSON.stringify({
       from: `${sender.fromName || 'Analytics'} <${sender.fromAddress || 'noreply@' + (recipientEmail.split('@')[1] || 'example.com')}>`,
@@ -163,9 +181,9 @@ async function sendViaResend(apiKey, recipientEmail, htmlBody, textBody, sender 
       text: textBody,
       tags: [
         { name: 'category', value: 'analytics' },
-        { name: 'type', value: 'recommendations' }
-      ]
-    })
+        { name: 'type', value: 'recommendations' },
+      ],
+    }),
   });
 
   if (!response.ok) {
@@ -181,5 +199,5 @@ export default {
   sendViaSendGrid,
   sendViaBrevo,
   sendViaMailgun,
-  sendViaResend
+  sendViaResend,
 };

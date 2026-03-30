@@ -158,6 +158,12 @@ describe('sectionGate', () => {
     expect(result).toContain('Connect GSC first');
   });
 
+  it('uses custom empty HTML when provided', () => {
+    const d = { appState: { sections: { testSection: 'empty' } } };
+    const result = sectionGate('testSection', d, () => '', { emptyHtml: '<section>Custom empty card</section>' });
+    expect(result).toBe('<section>Custom empty card</section>');
+  });
+
   it('locked card includes upgrade link', () => {
     const d = { appState: { sections: { testSection: 'locked' } } };
     const result = sectionGate('testSection', d, () => '');

@@ -22,7 +22,11 @@ import {
 export function clusterKeywords(consolidated) {
   const gsc = consolidated?.gsc;
   if (!gsc?.queries?.length) {
-    return { clusters: [], orphans: [], stats: { totalQueries: 0, clustered: 0, orphaned: 0, clusterCount: 0 } };
+    return {
+      clusters: [],
+      orphans: [],
+      stats: { totalQueries: 0, clustered: 0, orphaned: 0, clusterCount: 0 },
+    };
   }
 
   const queries = gsc.queries;
@@ -42,21 +46,27 @@ export function clusterKeywords(consolidated) {
   const rawClusters = greedyCluster(queries, adjacency, { minSimilarity: 0.3 });
 
   // ── Step 5: Enrich clusters ──────────────────────────────────────────
-  const enriched = rawClusters.map(cluster =>
+  const enriched = rawClusters.map((cluster) =>
     enrichCluster(cluster, queryPageMap, gsc.queryDeviceMap || [])
   );
 
   // ── Step 6: Sort and split ───────────────────────────────────────────
   const clusters = enriched
-    .filter(c => c.queries.length >= 2)
+    .filter((c) => c.queries.length >= 2)
     .sort((a, b) => b.totalImpressions - a.totalImpressions);
 
-  const clusteredQueries = new Set(clusters.flatMap(c => c.queries.map(q => q.query)));
+  const clusteredQueries = new Set(clusters.flatMap((c) => c.queries.map((q) => q.query)));
   const orphans = queries
-    .filter(q => !clusteredQueries.has(q.query))
+    .filter((q) => !clusteredQueries.has(q.query))
     .sort((a, b) => b.impressions - a.impressions)
     .slice(0, 50)
-    .map(q => ({ query: q.query, clicks: q.clicks, impressions: q.impressions, ctr: q.ctr, position: q.position }));
+    .map((q) => ({
+      query: q.query,
+      clicks: q.clicks,
+      impressions: q.impressions,
+      ctr: q.ctr,
+      position: q.position,
+    }));
 
   return {
     clusters: clusters.slice(0, 30),
@@ -65,8 +75,8 @@ export function clusterKeywords(consolidated) {
       totalQueries: queries.length,
       clustered: clusteredQueries.size,
       orphaned: queries.length - clusteredQueries.size,
-      clusterCount: clusters.length
-    }
+      clusterCount: clusters.length,
+    },
   };
 }
 
@@ -76,7 +86,9 @@ function buildPageToQueryIndex(queryPageMap) {
   const index = {};
   for (const row of queryPageMap) {
     const page = row.page;
-    if (!index[page]) { index[page] = []; }
+    if (!index[page]) {
+      index[page] = [];
+    }
     index[page].push(row.query);
   }
   return index;
@@ -111,9 +123,9 @@ function buildSharedPageAdjacency(pageToQueries) {
 
 function buildNgramAdjacency(queries) {
   const pairs = {};
-  const tokenized = queries.map(q => ({
+  const tokenized = queries.map((q) => ({
     query: q.query,
-    tokens: tokenize(q.query)
+    tokens: tokenize(q.query),
   }));
 
   for (let i = 0; i < tokenized.length; i++) {
@@ -133,24 +145,66 @@ function tokenize(query) {
     .toLowerCase()
     .replace(/[^a-z0-9\s]/g, '')
     .split(/\s+/)
-    .filter(t => t.length > 1 && !STOP_WORDS.has(t));
+    .filter((t) => t.length > 1 && !STOP_WORDS.has(t));
 }
 
 function tokenSimilarity(tokensA, tokensB) {
-  if (tokensA.length === 0 || tokensB.length === 0) { return 0; }
+  if (tokensA.length === 0 || tokensB.length === 0) {
+    return 0;
+  }
   const setA = new Set(tokensA);
   const setB = new Set(tokensB);
-  const intersection = [...setA].filter(t => setB.has(t)).length;
+  const intersection = [...setA].filter((t) => setB.has(t)).length;
   const union = new Set([...setA, ...setB]).size;
   return union > 0 ? intersection / union : 0; // Jaccard similarity
 }
 
 const STOP_WORDS = new Set([
-  'a', 'an', 'the', 'is', 'are', 'was', 'were', 'be', 'been',
-  'to', 'of', 'in', 'for', 'on', 'at', 'by', 'with', 'from',
-  'and', 'or', 'but', 'not', 'no', 'it', 'its', 'do', 'does',
-  'how', 'what', 'when', 'where', 'which', 'who', 'why', 'can',
-  'vs', 'que', 'de', 'la', 'le', 'les', 'un', 'une', 'des', 'du'
+  'a',
+  'an',
+  'the',
+  'is',
+  'are',
+  'was',
+  'were',
+  'be',
+  'been',
+  'to',
+  'of',
+  'in',
+  'for',
+  'on',
+  'at',
+  'by',
+  'with',
+  'from',
+  'and',
+  'or',
+  'but',
+  'not',
+  'no',
+  'it',
+  'its',
+  'do',
+  'does',
+  'how',
+  'what',
+  'when',
+  'where',
+  'which',
+  'who',
+  'why',
+  'can',
+  'vs',
+  'que',
+  'de',
+  'la',
+  'le',
+  'les',
+  'un',
+  'une',
+  'des',
+  'du',
 ]);
 
 // ─── Merge Adjacency Scores ────────────────────────────────────────────────
@@ -166,9 +220,7 @@ const STOP_WORDS = new Set([
  * @returns {Object} merged adjacency map
  */
 function mergeAdjacency(sharedPagePairs, ngramPairs, embeddingPairs) {
-  const weights = embeddingPairs
-    ? CLUSTER_SIGNAL_WEIGHTS
-    : CLUSTER_SIGNAL_WEIGHTS_FALLBACK;
+  const weights = embeddingPairs ? CLUSTER_SIGNAL_WEIGHTS : CLUSTER_SIGNAL_WEIGHTS_FALLBACK;
 
   const merged = {};
   const allKeys = new Set([
@@ -180,11 +232,12 @@ function mergeAdjacency(sharedPagePairs, ngramPairs, embeddingPairs) {
   for (const key of allKeys) {
     const pageSim = sharedPagePairs[key] || 0;
     const ngramSim = ngramPairs[key] || 0;
-    const embedSim = embeddingPairs ? (embeddingPairs[key] || 0) : 0;
+    const embedSim = embeddingPairs ? embeddingPairs[key] || 0 : 0;
 
-    merged[key] = pageSim * weights.PAGE_ADJACENCY
-      + ngramSim * weights.NGRAM_SIMILARITY
-      + embedSim * weights.EMBEDDING_SIMILARITY;
+    merged[key] =
+      pageSim * weights.PAGE_ADJACENCY +
+      ngramSim * weights.NGRAM_SIMILARITY +
+      embedSim * weights.EMBEDDING_SIMILARITY;
   }
 
   return merged;
@@ -199,14 +252,18 @@ function greedyCluster(queries, adjacency, { minSimilarity = 0.3 } = {}) {
   const clusters = [];
 
   for (const seed of sorted) {
-    if (assigned.has(seed.query)) { continue; }
+    if (assigned.has(seed.query)) {
+      continue;
+    }
 
     const members = [seed];
     assigned.add(seed.query);
 
     // Find all unassigned queries similar to the seed
     for (const candidate of sorted) {
-      if (assigned.has(candidate.query)) { continue; }
+      if (assigned.has(candidate.query)) {
+        continue;
+      }
       const sim = adjacency[pairKey(seed.query, candidate.query)] || 0;
       if (sim >= minSimilarity) {
         members.push(candidate);
@@ -216,7 +273,7 @@ function greedyCluster(queries, adjacency, { minSimilarity = 0.3 } = {}) {
 
     clusters.push({
       seed: seed.query,
-      members
+      members,
     });
   }
 
@@ -226,7 +283,7 @@ function greedyCluster(queries, adjacency, { minSimilarity = 0.3 } = {}) {
 // ─── Cluster Enrichment ────────────────────────────────────────────────────
 
 function enrichCluster(cluster, queryPageMap, queryDeviceMap) {
-  const querySet = new Set(cluster.members.map(m => m.query));
+  const querySet = new Set(cluster.members.map((m) => m.query));
 
   // Aggregate metrics
   const totalClicks = cluster.members.reduce((s, m) => s + m.clicks, 0);
@@ -255,14 +312,16 @@ function enrichCluster(cluster, queryPageMap, queryDeviceMap) {
   const cannibalizing = pages.length >= 2 && pages[1].impressions > pages[0].impressions * 0.3;
 
   // Derive theme label from common tokens
-  const theme = deriveThemeLabel(cluster.members.map(m => m.query));
+  const theme = deriveThemeLabel(cluster.members.map((m) => m.query));
 
   // Device split for this cluster
   const devices = {};
   for (const row of queryDeviceMap) {
     if (querySet.has(row.query)) {
       const d = row.device || 'UNKNOWN';
-      if (!devices[d]) { devices[d] = { clicks: 0, impressions: 0 }; }
+      if (!devices[d]) {
+        devices[d] = { clicks: 0, impressions: 0 };
+      }
       devices[d].clicks += row.clicks;
       devices[d].impressions += row.impressions;
     }
@@ -271,23 +330,24 @@ function enrichCluster(cluster, queryPageMap, queryDeviceMap) {
   return {
     theme,
     seed: cluster.seed,
-    queries: cluster.members.map(m => ({
+    queries: cluster.members.map((m) => ({
       query: m.query,
       clicks: m.clicks,
       impressions: m.impressions,
       ctr: m.ctr,
-      position: m.position
+      position: m.position,
     })),
     pages,
-    devices: Object.entries(devices).length > 0
-      ? Object.entries(devices).map(([device, d]) => ({ device, ...d }))
-      : null,
+    devices:
+      Object.entries(devices).length > 0
+        ? Object.entries(devices).map(([device, d]) => ({ device, ...d }))
+        : null,
     totalClicks,
     totalImpressions,
     avgPosition: parseFloat(avgPosition.toFixed(1)),
     avgCTR: parseFloat(avgCTR.toFixed(4)),
     queryCount: cluster.members.length,
-    cannibalizing
+    cannibalizing,
   };
 }
 
@@ -342,7 +402,11 @@ export async function clusterKeywordsEnhanced(consolidated, options = {}) {
   const { aiEngine } = options;
   const gsc = consolidated?.gsc;
   if (!gsc?.queries?.length) {
-    return { clusters: [], orphans: [], stats: { totalQueries: 0, clustered: 0, orphaned: 0, clusterCount: 0, embeddingUsed: false } };
+    return {
+      clusters: [],
+      orphans: [],
+      stats: { totalQueries: 0, clustered: 0, orphaned: 0, clusterCount: 0, embeddingUsed: false },
+    };
   }
 
   const queries = gsc.queries;
@@ -361,7 +425,9 @@ export async function clusterKeywordsEnhanced(consolidated, options = {}) {
     embeddingPairs = await buildEmbeddingAdjacency(queries, aiEngine);
     embeddingUsed = embeddingPairs !== null;
     if (!embeddingUsed) {
-      console.warn('[KeywordClusters] Embedding signal unavailable — falling back to 2-signal merge');
+      console.warn(
+        '[KeywordClusters] Embedding signal unavailable — falling back to 2-signal merge'
+      );
     }
   }
 
@@ -370,20 +436,26 @@ export async function clusterKeywordsEnhanced(consolidated, options = {}) {
 
   // ── Steps 4-6: Same as sync version ──────────────────────────────
   const rawClusters = greedyCluster(queries, adjacency, { minSimilarity: 0.3 });
-  const enriched = rawClusters.map(cluster =>
+  const enriched = rawClusters.map((cluster) =>
     enrichCluster(cluster, queryPageMap, gsc.queryDeviceMap || [])
   );
 
   const clusters = enriched
-    .filter(c => c.queries.length >= 2)
+    .filter((c) => c.queries.length >= 2)
     .sort((a, b) => b.totalImpressions - a.totalImpressions);
 
-  const clusteredQueries = new Set(clusters.flatMap(c => c.queries.map(q => q.query)));
+  const clusteredQueries = new Set(clusters.flatMap((c) => c.queries.map((q) => q.query)));
   const orphans = queries
-    .filter(q => !clusteredQueries.has(q.query))
+    .filter((q) => !clusteredQueries.has(q.query))
     .sort((a, b) => b.impressions - a.impressions)
     .slice(0, 50)
-    .map(q => ({ query: q.query, clicks: q.clicks, impressions: q.impressions, ctr: q.ctr, position: q.position }));
+    .map((q) => ({
+      query: q.query,
+      clicks: q.clicks,
+      impressions: q.impressions,
+      ctr: q.ctr,
+      position: q.position,
+    }));
 
   return {
     clusters: clusters.slice(0, 30),
@@ -414,18 +486,22 @@ async function buildEmbeddingAdjacency(queries, aiEngine) {
     .sort((a, b) => b.impressions - a.impressions)
     .slice(0, CLUSTER_EMBEDDING_LIMITS.MAX_KEYWORDS_TO_EMBED);
 
-  const texts = topQueries.map(q => q.query);
+  const texts = topQueries.map((q) => q.query);
   const batchSize = CLUSTER_EMBEDDING_LIMITS.EMBEDDING_BATCH_SIZE;
   const allEmbeddings = [];
 
   for (let i = 0; i < texts.length; i += batchSize) {
     const batch = texts.slice(i, i + batchSize);
     const embeddings = await aiEngine.generateEmbeddings(batch);
-    if (!embeddings) { return null; }
+    if (!embeddings) {
+      return null;
+    }
     allEmbeddings.push(...embeddings);
   }
 
-  if (allEmbeddings.length !== topQueries.length) { return null; }
+  if (allEmbeddings.length !== topQueries.length) {
+    return null;
+  }
 
   // Build pairwise similarity map
   const pairs = {};

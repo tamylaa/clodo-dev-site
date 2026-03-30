@@ -23,7 +23,12 @@ const RICH_RESULT_CTR_LIFT = {
   HOWTO: { min: 10, max: 20, description: 'HowTo Rich Result', schemaType: 'HowTo' },
   PRODUCT: { min: 20, max: 35, description: 'Product Rich Result (Stars)', schemaType: 'Product' },
   REVIEW: { min: 15, max: 25, description: 'Review Rich Result', schemaType: 'Review' },
-  BREADCRUMB: { min: 5, max: 10, description: 'Breadcrumb Navigation', schemaType: 'BreadcrumbList' },
+  BREADCRUMB: {
+    min: 5,
+    max: 10,
+    description: 'Breadcrumb Navigation',
+    schemaType: 'BreadcrumbList',
+  },
   VIDEO: { min: 15, max: 30, description: 'Video Rich Result', schemaType: 'VideoObject' },
   ARTICLE: { min: 5, max: 15, description: 'Article Rich Result', schemaType: 'Article' },
   EVENT: { min: 10, max: 20, description: 'Event Rich Result', schemaType: 'Event' },
@@ -33,11 +38,22 @@ const RICH_RESULT_CTR_LIFT = {
 /** Content patterns that suggest a rich result opportunity */
 const CONTENT_PATTERNS = {
   FAQ: {
-    patterns: [/\bfaq\b/i, /frequently asked/i, /\bq\s*&\s*a\b/i, /^(what|how|why|when|where|can|does|is)\s/im],
+    patterns: [
+      /\bfaq\b/i,
+      /frequently asked/i,
+      /\bq\s*&\s*a\b/i,
+      /^(what|how|why|when|where|can|does|is)\s/im,
+    ],
     headingPatterns: [/^(q|question)[\s:.]/i, /\?$/],
   },
   HOWTO: {
-    patterns: [/\bhow to\b/i, /step[s]?\s*\d/i, /\btutorial\b/i, /\bguide\b/i, /\binstructions?\b/i],
+    patterns: [
+      /\bhow to\b/i,
+      /step[s]?\s*\d/i,
+      /\btutorial\b/i,
+      /\bguide\b/i,
+      /\binstructions?\b/i,
+    ],
     headingPatterns: [/^step\s*\d/i, /^how to/i],
   },
   PRODUCT: {
@@ -64,7 +80,7 @@ export function detectSearchAppearanceOpportunities(consolidatedData, options = 
 
   // ── 1. Analyze current search appearances ────────────────────────
   const searchAppearances = consolidatedData?.searchAppearances || [];
-  const currentTypes = new Set(searchAppearances.map(sa => sa.searchAppearance?.toUpperCase()));
+  const currentTypes = new Set(searchAppearances.map((sa) => sa.searchAppearance?.toUpperCase()));
 
   // ── 2. Check what the content audit reveals (page-level) ─────────
   const allAuditPages = options?.contentAudit?.pages || [];
@@ -86,16 +102,18 @@ export function detectSearchAppearanceOpportunities(consolidatedData, options = 
     const content = `${title} ${metaDescription} ${headings.join(' ')}`;
 
     // Check for FAQ pattern
-    if (CONTENT_PATTERNS.FAQ.patterns.some(p => p.test(content))) {
+    if (CONTENT_PATTERNS.FAQ.patterns.some((p) => p.test(content))) {
       opps.add('FAQ');
     }
     // Check for HowTo pattern
-    if (CONTENT_PATTERNS.HOWTO.patterns.some(p => p.test(content))) {
+    if (CONTENT_PATTERNS.HOWTO.patterns.some((p) => p.test(content))) {
       opps.add('HOWTO');
     }
     // Check for Product pattern
-    if (CONTENT_PATTERNS.PRODUCT.patterns.some(p => p.test(content)) ||
-      CONTENT_PATTERNS.PRODUCT.urlPatterns?.some(p => p.test(page.url || ''))) {
+    if (
+      CONTENT_PATTERNS.PRODUCT.patterns.some((p) => p.test(content)) ||
+      CONTENT_PATTERNS.PRODUCT.urlPatterns?.some((p) => p.test(page.url || ''))
+    ) {
       opps.add('PRODUCT');
     }
 
@@ -107,12 +125,16 @@ export function detectSearchAppearanceOpportunities(consolidatedData, options = 
   // ── 3. Build insights for missing rich result types ──────────────
 
   // Check for globally missing types
-  const allQueriesWithFAQIntent = queries.filter(q =>
+  const allQueriesWithFAQIntent = queries.filter((q) =>
     /^(what|how|why|when|where|can|does|is|should|will)\s/i.test(q.query)
   );
   const questionImpressions = allQueriesWithFAQIntent.reduce((s, q) => s + (q.impressions || 0), 0);
 
-  if (!currentTypes.has('FAQ_PAGE') && !currentTypes.has('RICH_RESULT') && questionImpressions > 100) {
+  if (
+    !currentTypes.has('FAQ_PAGE') &&
+    !currentTypes.has('RICH_RESULT') &&
+    questionImpressions > 100
+  ) {
     const avgCtrLift = (RICH_RESULT_CTR_LIFT.FAQ.min + RICH_RESULT_CTR_LIFT.FAQ.max) / 2 / 100;
     const projectedGain = Math.round(questionImpressions * avgCtrLift);
 
@@ -128,7 +150,7 @@ export function detectSearchAppearanceOpportunities(consolidatedData, options = 
         ctrLift: `${RICH_RESULT_CTR_LIFT.FAQ.min}-${RICH_RESULT_CTR_LIFT.FAQ.max}%`,
         confidencePolicy: 'query-signals + high-medium-content-evidence',
         lowConfidenceExcludedCount,
-        topQuestionKeywords: allQueriesWithFAQIntent.slice(0, 5).map(q => q.query),
+        topQuestionKeywords: allQueriesWithFAQIntent.slice(0, 5).map((q) => q.query),
         schemaType: 'FAQPage',
         pagesWithFAQContent: [...pageOpportunities.entries()]
           .filter(([, types]) => types.has('FAQ'))
@@ -142,9 +164,7 @@ export function detectSearchAppearanceOpportunities(consolidatedData, options = 
   }
 
   // Check for HowTo opportunities
-  const howToQueries = queries.filter(q =>
-    /^how (to|do|can|should)/i.test(q.query)
-  );
+  const howToQueries = queries.filter((q) => /^how (to|do|can|should)/i.test(q.query));
   const howToImpressions = howToQueries.reduce((s, q) => s + (q.impressions || 0), 0);
 
   if (!currentTypes.has('HOWTO') && howToImpressions > 50) {
@@ -163,7 +183,7 @@ export function detectSearchAppearanceOpportunities(consolidatedData, options = 
         ctrLift: `${RICH_RESULT_CTR_LIFT.HOWTO.min}-${RICH_RESULT_CTR_LIFT.HOWTO.max}%`,
         confidencePolicy: 'query-signals + high-medium-content-evidence',
         lowConfidenceExcludedCount,
-        topHowToKeywords: howToQueries.slice(0, 5).map(q => q.query),
+        topHowToKeywords: howToQueries.slice(0, 5).map((q) => q.query),
         schemaType: 'HowTo',
         pagesWithHowToContent: [...pageOpportunities.entries()]
           .filter(([, types]) => types.has('HOWTO'))
@@ -181,7 +201,9 @@ export function detectSearchAppearanceOpportunities(consolidatedData, options = 
     const typeBreakdown = {};
     for (const sa of searchAppearances) {
       const type = sa.searchAppearance || 'UNKNOWN';
-      if (!typeBreakdown[type]) { typeBreakdown[type] = { impressions: 0, clicks: 0 }; }
+      if (!typeBreakdown[type]) {
+        typeBreakdown[type] = { impressions: 0, clicks: 0 };
+      }
       typeBreakdown[type].impressions += sa.impressions || 0;
       typeBreakdown[type].clicks += sa.clicks || 0;
     }
@@ -193,9 +215,13 @@ export function detectSearchAppearanceOpportunities(consolidatedData, options = 
       description: `Your site appears with ${Object.keys(typeBreakdown).join(', ')} in search results. These rich results boost your click-through rate.`,
       data: {
         activeTypes: typeBreakdown,
-        totalAppearanceImpressions: searchAppearances.reduce((s, sa) => s + (sa.impressions || 0), 0),
+        totalAppearanceImpressions: searchAppearances.reduce(
+          (s, sa) => s + (sa.impressions || 0),
+          0
+        ),
       },
-      suggestedAction: 'Review each rich result type to ensure all eligible pages have the correct schema markup.',
+      suggestedAction:
+        'Review each rich result type to ensure all eligible pages have the correct schema markup.',
       projectedImpact: 0,
     });
   }

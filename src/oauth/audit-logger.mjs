@@ -1,6 +1,6 @@
 /**
  * OAuth Audit Logger — Track all OAuth operations for compliance & debugging
- * 
+ *
  * Logs:
  *   - OAuth flow initiation
  *   - Authorization code exchange
@@ -9,7 +9,7 @@
  *   - Connection status checks
  *   - Errors and failures
  *   - Full user journey
- * 
+ *
  * Storage:
  *   {siteId}:oauth:audit:2026-02-21  (daily log files)
  *   {siteId}:oauth:audit-summary     (aggregated stats)
@@ -26,7 +26,7 @@ export class OAuthAuditLogger {
 
   /**
    * Log an OAuth event.
-   * 
+   *
    * @param {Object} event
    * @param {string} event.action          - 'initiate', 'exchange', 'refresh', 'revoke', 'check', 'error'
    * @param {string} event.provider        - OAuth provider ('gsc', 'drive', etc.)
@@ -46,7 +46,7 @@ export class OAuthAuditLogger {
       appId,
       statusCode,
       errorMessage,
-      metadata = {}
+      metadata = {},
     } = event;
 
     const now = new Date();
@@ -64,14 +64,14 @@ export class OAuthAuditLogger {
       errorMessage,
       success: !errorMessage,
       details,
-      metadata
+      metadata,
     };
 
     // Daily log file
     const dailyKey = `${this.siteId}:oauth:audit:${dateKey}`;
     const dailyLog = await this._getOrCreateDailyLog(dailyKey);
     dailyLog.push(logEntry);
-    
+
     // Keep last 100 logs per day
     if (dailyLog.length > 100) {
       dailyLog.shift();
@@ -87,8 +87,7 @@ export class OAuthAuditLogger {
     await this._updateSummary(action, provider, Boolean(errorMessage));
 
     // Console log with appropriate level
-    const severity = action === 'error' ? 'ERROR' :
-                    errorMessage ? 'WARN' : 'INFO';
+    const severity = action === 'error' ? 'ERROR' : errorMessage ? 'WARN' : 'INFO';
     console.log(
       `[OAuth:${severity}] ${action}/${provider} user:${userId} ${errorMessage ? 'FAILED: ' + errorMessage : 'OK'}`
     );
@@ -96,14 +95,14 @@ export class OAuthAuditLogger {
 
   /**
    * Get audit logs for a date range.
-   * 
+   *
    * @param {Object} options
    * @param {string} [options.startDate]   - YYYY-MM-DD (default: today)
    * @param {string} [options.endDate]     - YYYY-MM-DD (default: today)
    * @param {string} [options.action]      - Filter by action
    * @param {string} [options.provider]    - Filter by provider
    * @param {boolean} [options.errorsOnly] - Only failed operations
-   * 
+   *
    * @returns {Promise<Object[]>}
    */
   async getLogs(options = {}) {
@@ -117,13 +116,19 @@ export class OAuthAuditLogger {
     for (let d = new Date(startDate); d < endDate; d.setDate(d.getDate() + 1)) {
       const dateStr = d.toISOString().split('T')[0];
       const dailyKey = `${this.siteId}:oauth:audit:${dateStr}`;
-      const dailyLog = await this.kvStore.get(dailyKey, 'json') || [];
+      const dailyLog = (await this.kvStore.get(dailyKey, 'json')) || [];
 
       for (const log of dailyLog) {
         // Apply filters
-        if (options.action && log.action !== options.action) {continue;}
-        if (options.provider && log.provider !== options.provider) {continue;}
-        if (options.errorsOnly && log.success) {continue;}
+        if (options.action && log.action !== options.action) {
+          continue;
+        }
+        if (options.provider && log.provider !== options.provider) {
+          continue;
+        }
+        if (options.errorsOnly && log.success) {
+          continue;
+        }
 
         logs.push(log);
       }
@@ -134,7 +139,7 @@ export class OAuthAuditLogger {
 
   /**
    * Get audit summary statistics.
-   * 
+   *
    * @returns {Promise<{...}>}
    */
   async getSummary() {
@@ -145,10 +150,10 @@ export class OAuthAuditLogger {
 
   /**
    * Get user OAuth activity (for a specific user).
-   * 
+   *
    * @param {string} userId - User email
    * @param {number} [daysBefore=30] - How many days to look back
-   * 
+   *
    * @returns {Promise<Object[]>}
    */
   async getUserActivity(userId, daysBefore = 30) {
@@ -158,15 +163,15 @@ export class OAuthAuditLogger {
 
     const logs = await this.getLogs({
       startDate: startDate.toISOString().split('T')[0],
-      endDate: endDate.toISOString().split('T')[0]
+      endDate: endDate.toISOString().split('T')[0],
     });
 
-    return logs.filter(log => log.userId === userId || log.userId === 'unknown');
+    return logs.filter((log) => log.userId === userId || log.userId === 'unknown');
   }
 
   /**
    * Get error summary (recent failures).
-   * 
+   *
    * @param {number} [limit=50]
    * @returns {Promise<Object[]>}
    */
@@ -178,7 +183,7 @@ export class OAuthAuditLogger {
     const logs = await this.getLogs({
       startDate: startDate.toISOString().split('T')[0],
       endDate: endDate.toISOString().split('T')[0],
-      errorsOnly: true
+      errorsOnly: true,
     });
 
     return logs.slice(0, limit);
@@ -209,18 +214,14 @@ export class OAuthAuditLogger {
     summary.byProvider[provider] = (summary.byProvider[provider] || 0) + 1;
 
     // Update success rate
-    summary.successRate = 
-      summary.totalEvents > 0 
-        ? (summary.successfulEvents / summary.totalEvents * 100).toFixed(2) + '%'
+    summary.successRate =
+      summary.totalEvents > 0
+        ? ((summary.successfulEvents / summary.totalEvents) * 100).toFixed(2) + '%'
         : 'N/A';
 
     summary.lastUpdated = new Date().toISOString();
 
-    await this.kvStore.put(
-      key,
-      JSON.stringify(summary),
-      { expirationTtl: TTL.REMEMBER_ME }
-    );
+    await this.kvStore.put(key, JSON.stringify(summary), { expirationTtl: TTL.REMEMBER_ME });
   }
 
   _getEmptySummary() {
@@ -231,7 +232,7 @@ export class OAuthAuditLogger {
       successRate: 'N/A',
       byAction: {},
       byProvider: {},
-      lastUpdated: new Date().toISOString()
+      lastUpdated: new Date().toISOString(),
     };
   }
 }

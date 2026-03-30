@@ -3,7 +3,12 @@
  * Routes /api/* endpoints
  */
 
-import { handleActionRoutes, handleFeedbackRoutes, handleAnalyticsAPI, handleAIRoutes } from './api-routes.mjs';
+import {
+  handleActionRoutes,
+  handleFeedbackRoutes,
+  handleAnalyticsAPI,
+  handleAIRoutes,
+} from './api-routes.mjs';
 
 export async function handleAPIRequest(request, env) {
   const url = new URL(request.url);
@@ -27,10 +32,13 @@ export async function handleAPIRequest(request, env) {
     return handleAnalyticsAPI(request, env);
   }
 
-  return new Response(JSON.stringify({
-    error: 'API endpoint not found'
-  }), {
-    status: 404,
-    headers: { 'Content-Type': 'application/json' }
-  });
+  return new Response(
+    JSON.stringify({
+      error: 'API endpoint not found',
+    }),
+    {
+      status: 404,
+      headers: { 'Content-Type': 'application/json' },
+    }
+  );
 }

@@ -12,7 +12,6 @@ import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
 import { escapeHtml, sanitizeUrl } from '../utils/sanitize.mjs';
 import { t } from '../i18n/index.mjs';
 
-
 /* ── Shared styles for cockpit injected UI ── */
 const COMPONENT_STYLES = `
 <style id="cockpit-ui-component-styles">
@@ -75,24 +74,43 @@ export function buildSetupStatusBanner(workerUrl, siteUrl, userEmail, sources) {
   const items = [
     { key: 'gsc', label: t('setup.source.gsc'), icon: '\uD83D\uDD0D', connected: sources.gsc },
     { key: 'bing', label: t('setup.source.bing'), icon: '\uD83D\uDD0E', connected: sources.bing },
-    { key: 'cloudflare', label: t('setup.source.cloudflare'), icon: '\u2601\uFE0F', connected: sources.cloudflare },
+    {
+      key: 'cloudflare',
+      label: t('setup.source.cloudflare'),
+      icon: '\u2601\uFE0F',
+      connected: sources.cloudflare,
+    },
     { key: 'ai', label: t('setup.source.ai'), icon: '\uD83E\uDD16', connected: sources.ai },
-    { key: 'pageSpeed', label: t('setup.source.pageSpeed'), icon: '\u26A1', connected: sources.pageSpeed },
-    { key: 'contentAudit', label: t('setup.source.contentAudit'), icon: '\uD83D\uDCDD', connected: sources.contentAudit }
+    {
+      key: 'pageSpeed',
+      label: t('setup.source.pageSpeed'),
+      icon: '\u26A1',
+      connected: sources.pageSpeed,
+    },
+    {
+      key: 'contentAudit',
+      label: t('setup.source.contentAudit'),
+      icon: '\uD83D\uDCDD',
+      connected: sources.contentAudit,
+    },
   ];
 
-  const connectedCount = items.filter(i => i.connected).length;
+  const connectedCount = items.filter((i) => i.connected).length;
   const totalCount = items.length;
   const allConnected = connectedCount === totalCount;
   const pct = Math.round((connectedCount / totalCount) * 100);
 
-  const pillsHtml = items.map(i => {
-    const cls = i.connected ? 'setup-pill connected' : 'setup-pill missing';
-    const dot = i.connected ? '\u2713' : '\u25CB';
-    return `<span class="${cls}">${dot} ${escapeHtml(i.label)}</span>`;
-  }).join('');
+  const pillsHtml = items
+    .map((i) => {
+      const cls = i.connected ? 'setup-pill connected' : 'setup-pill missing';
+      const dot = i.connected ? '\u2713' : '\u25CB';
+      return `<span class="${cls}">${dot} ${escapeHtml(i.label)}</span>`;
+    })
+    .join('');
 
-  if (allConnected) {return '';}
+  if (allConnected) {
+    return '';
+  }
 
   const ringSize = 40;
   const r = 16;
@@ -128,7 +146,6 @@ export function buildSetupStatusBanner(workerUrl, siteUrl, userEmail, sources) {
 </div>`;
 }
 
-
 /**
  * Build a credit balance + plan status badge bar.
  */
@@ -141,9 +158,25 @@ export function buildCreditBadge(workerUrl, siteUrl, subStatus) {
 
   const isLow = credits > 0 && credits <= 5;
   const isExpiring = active && remainingDays > 0 && remainingDays <= 3;
-  const creditColor = credits === 0 ? 'var(--danger,#ef4444)' : isLow ? 'var(--warning,#f59e0b)' : 'var(--accent,#3b82f6)';
-  const planLabel = plan === 'trial' ? t('billing.plan.trial') : plan === 'base' ? t('billing.plan.pro') : plan === 'expired' ? t('billing.plan.expired') : t('billing.plan.free');
-  const planColor = active ? 'var(--success,#10b981)' : plan === 'expired' ? 'var(--warning,#f59e0b)' : 'var(--text-tertiary,#64748b)';
+  const creditColor =
+    credits === 0
+      ? 'var(--danger,#ef4444)'
+      : isLow
+        ? 'var(--warning,#f59e0b)'
+        : 'var(--accent,#3b82f6)';
+  const planLabel =
+    plan === 'trial'
+      ? t('billing.plan.trial')
+      : plan === 'base'
+        ? t('billing.plan.pro')
+        : plan === 'expired'
+          ? t('billing.plan.expired')
+          : t('billing.plan.free');
+  const planColor = active
+    ? 'var(--success,#10b981)'
+    : plan === 'expired'
+      ? 'var(--warning,#f59e0b)'
+      : 'var(--text-tertiary,#64748b)';
 
   let warningHtml = '';
   if (credits === 0 && active) {
@@ -177,7 +210,6 @@ export function buildCreditBadge(workerUrl, siteUrl, subStatus) {
 </div>`;
 }
 
-
 /**
  * Build a slim support & community footer bar for the cockpit.
  */
@@ -210,7 +242,6 @@ export function buildSupportFooter(workerUrl, siteUrl, brand = PLATFORM_DEFAULTS
   </a>
 </div>`;
 }
-
 
 /**
  * Build contextual upgrade nudge based on user's plan/credit status.
@@ -276,7 +307,6 @@ export function buildUpgradeNudge(workerUrl, siteUrl, subStatus) {
   }
 </style>`;
 }
-
 
 /**
  * Build a post-login first-run welcome banner.

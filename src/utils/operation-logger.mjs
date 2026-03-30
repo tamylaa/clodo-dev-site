@@ -35,7 +35,9 @@ const MAX_LOG_ENTRIES = 200;
  * @param {string} [kvPrefix] — KV key prefix for multi-tenant
  */
 export async function logOperation(kv, op, status, durationMs, meta = {}, kvPrefix = '') {
-  if (!kv) {return;}
+  if (!kv) {
+    return;
+  }
 
   const key = `${kvPrefix}ops-log`;
   const entry = {
@@ -55,9 +57,7 @@ export async function logOperation(kv, op, status, durationMs, meta = {}, kvPref
     entries.push(entry);
 
     // Keep only the most recent entries
-    const trimmed = entries.length > MAX_LOG_ENTRIES
-      ? entries.slice(-MAX_LOG_ENTRIES)
-      : entries;
+    const trimmed = entries.length > MAX_LOG_ENTRIES ? entries.slice(-MAX_LOG_ENTRIES) : entries;
 
     await kv.put(key, JSON.stringify(trimmed), { expirationTtl: TTL.ANALYSIS_RESULTS });
   } catch (err) {
@@ -74,7 +74,9 @@ export async function logOperation(kv, op, status, durationMs, meta = {}, kvPref
  * @returns {Promise<HealthSummary>}
  */
 export async function getHealthSummary(kv, kvPrefix = '') {
-  if (!kv) {return { status: 'unknown', message: 'KV not available' };}
+  if (!kv) {
+    return { status: 'unknown', message: 'KV not available' };
+  }
 
   const key = `${kvPrefix}ops-log`;
 
@@ -90,7 +92,9 @@ export async function getHealthSummary(kv, kvPrefix = '') {
 
     for (const e of entries) {
       const ts = new Date(e.ts).getTime();
-      if (ts < recentCutoff) {continue;}
+      if (ts < recentCutoff) {
+        continue;
+      }
 
       if (!byOp[e.op]) {
         byOp[e.op] = { total: 0, ok: 0, errors: 0, timeouts: 0, avgMs: 0, _sumMs: 0 };
@@ -98,9 +102,13 @@ export async function getHealthSummary(kv, kvPrefix = '') {
       const b = byOp[e.op];
       b.total++;
       b._sumMs += e.durationMs || 0;
-      if (e.status === 'ok') {b.ok++;}
-      else if (e.status === 'timeout') {b.timeouts++;}
-      else if (e.status === 'error') {b.errors++;}
+      if (e.status === 'ok') {
+        b.ok++;
+      } else if (e.status === 'timeout') {
+        b.timeouts++;
+      } else if (e.status === 'error') {
+        b.errors++;
+      }
     }
 
     // Calculate averages
@@ -116,8 +124,11 @@ export async function getHealthSummary(kv, kvPrefix = '') {
     const errorRate = totalOps > 0 ? totalErrors / totalOps : 0;
 
     let status = 'healthy';
-    if (errorRate > 0.5) {status = 'degraded';}
-    else if (errorRate > 0.2) {status = 'warning';}
+    if (errorRate > 0.5) {
+      status = 'degraded';
+    } else if (errorRate > 0.2) {
+      status = 'warning';
+    }
 
     return {
       status,

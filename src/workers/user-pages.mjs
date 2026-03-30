@@ -15,20 +15,28 @@ const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'user-page
 
 // ─── Site Picker ─────────────────────────────────────────────────────────────
 
-export function serveSitePickerPage(request, env, sites, brand = PLATFORM_DEFAULTS, selectedSiteUrl = '') {
+export function serveSitePickerPage(
+  request,
+  env,
+  sites,
+  brand = PLATFORM_DEFAULTS,
+  selectedSiteUrl = ''
+) {
   const workerUrl = new URL(request.url).origin;
-  const siteCards = sites.map(s => {
-    const domain = s.siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
-    const icon = s.siteUrl.startsWith('sc-domain:') ? '🌐' : '🔗';
-    const isSelected = selectedSiteUrl && s.siteUrl === selectedSiteUrl;
-    return `<a href="${workerUrl}/my?site=${encodeURIComponent(s.siteUrl)}" class="site-card${isSelected ? ' site-card-selected' : ''}">
+  const siteCards = sites
+    .map((s) => {
+      const domain = s.siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
+      const icon = s.siteUrl.startsWith('sc-domain:') ? '🌐' : '🔗';
+      const isSelected = selectedSiteUrl && s.siteUrl === selectedSiteUrl;
+      return `<a href="${workerUrl}/my?site=${encodeURIComponent(s.siteUrl)}" class="site-card${isSelected ? ' site-card-selected' : ''}">
       <span class="site-icon">${icon}</span>
       <div>
         <div class="site-domain">${escapeHtml(domain)}${isSelected ? ' <span class="site-active-pill">Current</span>' : ''}</div>
         <div class="site-type">${escapeHtml(s.permissionLevel)}</div>
       </div>
     </a>`;
-  }).join('');
+    })
+    .join('');
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -60,7 +68,7 @@ export function serveSitePickerPage(request, env, sites, brand = PLATFORM_DEFAUL
 </body>
 </html>`;
   return new Response(html, {
-    headers: { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache' }
+    headers: { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache' },
   });
 }
 
@@ -69,12 +77,20 @@ export function serveSitePickerPage(request, env, sites, brand = PLATFORM_DEFAUL
 export async function handleEnterpriseInquiry(request, env, tenant) {
   try {
     let body;
-    try { body = await request.json(); } catch { return new Response(JSON.stringify({ error: 'Invalid JSON body' }), { status: 400, headers: { 'Content-Type': 'application/json' } }); }
+    try {
+      body = await request.json();
+    } catch {
+      return new Response(JSON.stringify({ error: 'Invalid JSON body' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
     const { name, email, phone, company, countryCode } = body;
 
     if (!name || !email || !phone) {
       return new Response(JSON.stringify({ error: 'Missing required fields' }), {
-        status: 400, headers: { 'Content-Type': 'application/json' }
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
       });
     }
 
@@ -82,36 +98,41 @@ export async function handleEnterpriseInquiry(request, env, tenant) {
     const inquiryId = Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
     const inquiry = {
       id: inquiryId,
-      name, email, phone: `${countryCode || ''} ${phone}`,
+      name,
+      email,
+      phone: `${countryCode || ''} ${phone}`,
       company: company || '',
       submittedAt: new Date().toISOString(),
-      status: 'new'
+      status: 'new',
     };
 
     // Append to inquiry list
     let inquiries = [];
     try {
       const existing = await env.KV_ANALYTICS.get('enterprise-inquiries', 'json');
-      if (Array.isArray(existing)) { inquiries = existing; }
-    } catch { } /* silent: KV read failure — proceed with empty array */
+      if (Array.isArray(existing)) {
+        inquiries = existing;
+      }
+    } catch {} /* silent: KV read failure — proceed with empty array */
     inquiries.unshift(inquiry);
 
     await env.KV_ANALYTICS.put('enterprise-inquiries', JSON.stringify(inquiries.slice(0, 500)));
 
     // Also store individually for easy lookup
     await env.KV_ANALYTICS.put(`enterprise-inquiry:${inquiryId}`, JSON.stringify(inquiry), {
-      expirationTtl: TTL.OAUTH_TOKEN
+      expirationTtl: TTL.OAUTH_TOKEN,
     });
 
     logger.info('enterprise_inquiry_received', { inquiryId });
 
     return new Response(JSON.stringify({ success: true, id: inquiryId }), {
-      headers: { 'Content-Type': 'application/json' }
+      headers: { 'Content-Type': 'application/json' },
     });
   } catch (error) {
     logger.error('enterprise_inquiry_failed', { message: error?.message || 'inquiry failed' });
     return new Response(JSON.stringify({ error: error.message }), {
-      status: 500, headers: { 'Content-Type': 'application/json' }
+      status: 500,
+      headers: { 'Content-Type': 'application/json' },
     });
   }
 }

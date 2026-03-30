@@ -40,7 +40,7 @@ afterEach(() => {
 
 function makeAIViewData(overrides = {}) {
   return {
-    aiEngineStatus: { available: true, connectionMethod: 'service-binding', capabilities: ['REWRITE', 'SCHEMA'] },
+    aiEngineStatus: { available: true, connectionMethod: 'service-binding', userHasAccess: true, capabilities: ['REWRITE', 'SCHEMA'] },
     contentRewrites: null,
     aiForecasts: null,
     aiSummary: null,
@@ -290,6 +290,18 @@ describe('Generate button state', () => {
     // and schema section isn't rendered. Verify the offline message.
     expect(html).toContain('AI Engine is offline');
   });
+
+  it('disables blocked AI entry points when access is unavailable', () => {
+    const html = buildAIView(makeAIViewData({
+      aiEngineStatus: { available: true, userHasAccess: false, showUpgradePrompt: true, capabilities: ['REWRITE', 'SCHEMA'] }
+    }));
+
+    expect(html).toContain('Restore AI access in Billing to use chat, rewrites, schema, and forecast actions.');
+    expect(html).toMatch(/onclick="generateContentRewrites\(\)"[\s\S]*?disabled title="Restore AI access in Billing to continue"/);
+    expect(html).toMatch(/id="schema-gen-btn"[\s\S]*?disabled title="Restore AI access in Billing to continue"/);
+    expect(html).toMatch(/onclick="loadForecasts\(\)"[\s\S]*?disabled title="Restore AI access in Billing to continue"/);
+    expect(html).toMatch(/onclick="generateForecasts\(\)" disabled title="Restore AI access in Billing to continue"/);
+  });
 });
 
 
@@ -472,6 +484,39 @@ describe('Schema JS handlers (getAICode output)', () => {
   it('shows toast notification on success', () => {
     expect(jsCode).toContain('showToast');
     expect(jsCode).toContain('Schema markup generated');
+  });
+
+  it('updates credit display for every AI action response that can carry billing headers', () => {
+    [
+      /window\.sendAIChat = function\(\) {[\s\S]*?updateCreditDisplay\(r\);/,
+      /window\.generateContentRewrites = function\(\) {[\s\S]*?updateCreditDisplay\(r\);/,
+      /window\.generateForecasts = function\(\) {[\s\S]*?updateCreditDisplay\(r\);/,
+      /window\.loadForecasts = function\(\) {[\s\S]*?updateCreditDisplay\(r\);/,
+      /window\.acceptRewrite = function\(rewriteId\) {[\s\S]*?updateCreditDisplay\(r\);/,
+      /window\.rejectRewrite = function\(rewriteId\) {[\s\S]*?updateCreditDisplay\(r\);/,
+      /window\.generateSchemaForSelected = function\(\) {[\s\S]*?updateCreditDisplay\(r\);/
+    ].forEach((pattern) => expect(jsCode).toMatch(pattern));
+  });
+
+  it('routes billing errors through each blocked AI action flow', () => {
+    [
+      /window\.sendAIChat = function\(\) {[\s\S]*?handleBillingError\(r, AI_COPY\.FEATURE_CHAT\)/,
+      /window\.generateContentRewrites = function\(\) {[\s\S]*?handleBillingError\(r, AI_COPY\.FEATURE_REWRITES\)/,
+      /window\.generateForecasts = function\(\) {[\s\S]*?handleBillingError\(r, AI_COPY\.FEATURE_FORECASTS\)/,
+      /window\.loadForecasts = function\(\) {[\s\S]*?handleBillingError\(r, AI_COPY\.FEATURE_FORECASTS\)/,
+      /window\.acceptRewrite = function\(rewriteId\) {[\s\S]*?handleBillingError\(r, AI_COPY\.FEATURE_REWRITE_FEEDBACK\)/,
+      /window\.rejectRewrite = function\(rewriteId\) {[\s\S]*?handleBillingError\(r, AI_COPY\.FEATURE_REWRITE_FEEDBACK\)/,
+      /window\.generateSchemaForSelected = function\(\) {[\s\S]*?handleBillingError\(r, AI_COPY\.FEATURE_SCHEMA\)/
+    ].forEach((pattern) => expect(jsCode).toMatch(pattern));
+  });
+
+  it('keeps low-credit and zero-credit warning copy centralized', () => {
+    expect(jsCode).toContain('X-Credit-Balance');
+    expect(jsCode).toContain('X-Billing-Warning');
+    expect(jsCode).toContain('zero_credits');
+    expect(jsCode).toContain('low_credits:');
+    expect(jsCode).toContain('AI_COPY.CREDIT_WARNING_ZERO');
+    expect(jsCode).toContain('AI_COPY.CREDIT_WARNING_LOW');
   });
 
   it('renders summary bar with counts', () => {

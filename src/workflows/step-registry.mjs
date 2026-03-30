@@ -56,14 +56,12 @@ import { TTL } from '../config/ttl.mjs';
  * @property {Function} historyList     - Tenant-scoped KV_HISTORY list
  */
 
-
 // ═══════════════════════════════════════════════════════════════════
 // STEP DEFINITIONS
 // ═══════════════════════════════════════════════════════════════════
 
 /** @type {EnrichmentStep[]} */
 const STEPS = [
-
   // ── Extraction & Consolidation ─────────────────────────────────
 
   {
@@ -98,7 +96,7 @@ const STEPS = [
     id: 'consolidate',
     label: 'Data Consolidation',
     depends: [],
-    softDepends: ['extract', 'extract-quick'],  // Wait for extraction IF present in the same workflow
+    softDepends: ['extract', 'extract-quick'], // Wait for extraction IF present in the same workflow
     reads: [],
     writes: ['latest-consolidated'],
     cost: 'light',
@@ -109,12 +107,14 @@ const STEPS = [
       const extractResult = ctx.results['extract'] || ctx.results['extract-quick'];
       if (!extractResult) {
         // Fallback: read existing consolidated data from KV
-        return await ctx.kvGet('latest-consolidated', 'json') || {};
+        return (await ctx.kvGet('latest-consolidated', 'json')) || {};
       }
       const consolidated = await orch.runConsolidation(extractResult);
       // Persist to KV so downstream workflows (analysis-only) can pick it up
       try {
-        await ctx.kvPut('latest-consolidated', JSON.stringify(consolidated), { expirationTtl: TTL.CONSOLIDATED_DATA });
+        await ctx.kvPut('latest-consolidated', JSON.stringify(consolidated), {
+          expirationTtl: TTL.CONSOLIDATED_DATA,
+        });
       } catch (err) {
         console.warn('[Consolidate] Failed to store consolidated data to KV:', err.message);
       }
@@ -353,13 +353,12 @@ const STEPS = [
   },
 ];
 
-
 // ═══════════════════════════════════════════════════════════════════
 // REGISTRY API
 // ═══════════════════════════════════════════════════════════════════
 
 /** Map of step-id → step definition */
-const _stepMap = new Map(STEPS.map(s => [s.id, s]));
+const _stepMap = new Map(STEPS.map((s) => [s.id, s]));
 
 /**
  * Get all registered step definitions.
@@ -383,7 +382,7 @@ export function getStep(id) {
  * @returns {string[]}
  */
 export function getStepIds() {
-  return STEPS.map(s => s.id);
+  return STEPS.map((s) => s.id);
 }
 
 /**
@@ -408,9 +407,13 @@ export function resolveSteps(requestedStepIds) {
   const order = [];
 
   function visit(id) {
-    if (visited.has(id)) {return;}
+    if (visited.has(id)) {
+      return;
+    }
     const step = _stepMap.get(id);
-    if (!step) {return;} // Skip unknown steps
+    if (!step) {
+      return;
+    } // Skip unknown steps
     visited.add(id);
     for (const dep of step.depends) {
       visit(dep);
@@ -440,26 +443,38 @@ export function computeParallelGroups(stepIds) {
   while (completed.size < stepIds.length) {
     const group = [];
     for (const id of stepIds) {
-      if (completed.has(id)) {continue;}
+      if (completed.has(id)) {
+        continue;
+      }
       const step = _stepMap.get(id);
-      if (!step) { completed.add(id); continue; }
+      if (!step) {
+        completed.add(id);
+        continue;
+      }
       // Check hard deps
-      const depsReady = step.depends.every(dep => !stepSet.has(dep) || completed.has(dep));
-      if (!depsReady) {continue;}
+      const depsReady = step.depends.every((dep) => !stepSet.has(dep) || completed.has(dep));
+      if (!depsReady) {
+        continue;
+      }
       // Check soft deps: if the soft-dep step is in this workflow, treat it like a hard dep
       const softDeps = step.softDepends || [];
-      const softReady = softDeps.every(dep => !stepSet.has(dep) || completed.has(dep));
-      if (!softReady) {continue;}
+      const softReady = softDeps.every((dep) => !stepSet.has(dep) || completed.has(dep));
+      if (!softReady) {
+        continue;
+      }
       group.push(id);
     }
-    if (group.length === 0) {break;} // Avoid infinite loop on circular deps
-    for (const id of group) {completed.add(id);}
+    if (group.length === 0) {
+      break;
+    } // Avoid infinite loop on circular deps
+    for (const id of group) {
+      completed.add(id);
+    }
     groups.push(group);
   }
 
   return groups;
 }
-
 
 // ═══════════════════════════════════════════════════════════════════
 // INTERNAL HELPERS
@@ -473,9 +488,10 @@ export function computeParallelGroups(stepIds) {
  * @returns {Promise<import('../ai/analytics-orchestrator.mjs').AnalyticsOrchestrator>}
  */
 async function _getOrchestrator(ctx) {
-  if (ctx._orchestrator) {return ctx._orchestrator;}
+  if (ctx._orchestrator) {
+    return ctx._orchestrator;
+  }
   const { AnalyticsOrchestrator } = await import('../ai/analytics-orchestrator.mjs');
   ctx._orchestrator = new AnalyticsOrchestrator(ctx.env, ctx.customerConfig, ctx.tenant);
   return ctx._orchestrator;
 }
-

@@ -107,26 +107,38 @@ export function buildPulseView(d) {
   const pk = hasPeriodData ? periodKPIs : kpis;
 
   // Enrich pk with page-1 keyword counts for cross-metric tooltips
-  const enrichedPK = { ...pk, page1ZeroClickCount, page1Keywords: page1ZeroClickCount + (pk.clicks > 0 ? Math.round(pk.clicks / Math.max(pk.ctr || 1, 0.01) * 100) : 0), nearMissCount };
+  const enrichedPK = {
+    ...pk,
+    page1ZeroClickCount,
+    page1Keywords:
+      page1ZeroClickCount +
+      (pk.clicks > 0 ? Math.round((pk.clicks / Math.max(pk.ctr || 1, 0.01)) * 100) : 0),
+    nearMissCount,
+  };
 
   // Site profile for contextual tooltips
-  const siteProfile = { siteTier, page1ZeroClickCount, page1Keywords: enrichedPK.page1Keywords, nearMissCount };
+  const siteProfile = {
+    siteTier,
+    page1ZeroClickCount,
+    page1Keywords: enrichedPK.page1Keywords,
+    nearMissCount,
+  };
 
   // ── Build sparklines from weekly aggregates ──────────────────────
   const clicksSparkline = renderSparklineSVG(
-    weeklyAggregates.map(w => w.clicks),
+    weeklyAggregates.map((w) => w.clicks),
     { color: 'var(--accent)', highlightColor: 'var(--accent)' }
   );
   const impressionsSparkline = renderSparklineSVG(
-    weeklyAggregates.map(w => w.impressions),
+    weeklyAggregates.map((w) => w.impressions),
     { color: 'var(--accent)', highlightColor: 'var(--accent)' }
   );
   const ctrSparkline = renderSparklineSVG(
-    weeklyAggregates.map(w => w.ctr),
+    weeklyAggregates.map((w) => w.ctr),
     { color: 'var(--sev-medium)', highlightColor: 'var(--sev-medium)' }
   );
   const positionSparkline = renderSparklineSVG(
-    weeklyAggregates.filter(w => w.position != null).map(w => w.position),
+    weeklyAggregates.filter((w) => w.position != null).map((w) => w.position),
     { color: 'var(--accent)', highlightColor: 'var(--accent)', lowerBetter: true }
   );
   const potentialSparkline = ''; // Potential is computed, not tracked historically yet
@@ -167,64 +179,75 @@ export function buildPulseView(d) {
   ${renderGscDelayNote({ timeContext, gscEndDate: meta?.gscEndDate })}
 
   <!-- Stale Data Warning (shown when GSC data is more than 7 days old) -->
-  ${meta?.dataLagDays > 7 ? `<div class="stale-data-chip" role="alert" aria-live="polite">
+  ${
+    meta?.dataLagDays > 7
+      ? `<div class="stale-data-chip" role="alert" aria-live="polite">
     <span class="sdc-icon">⚠️</span>
     <span class="sdc-text">Data is <strong>${meta.dataLagDays} days old</strong> — insights may not reflect recent changes. Check your scheduled analysis cron.</span>
-  </div>` : ''}
+  </div>`
+      : ''
+  }
 
   <!-- KPI Strip — Organic Search (period-scoped) -->
   <div class="kpi-section">
     <h3 class="kpi-section-heading">${t('pulse.kpiSectionOrganic')} <span class="kpi-section-period">${timeContext?.label || t('pulse.kpiPeriodDefault')}</span></h3>
     <section class="kpi-strip" id="pulse-kpi-strip">
       ${renderKPICard({
-    label: t('pulse.kpiClicksFriendly'),
-    value: pk.clicks,
-    delta: pk.clicksDelta,
-    sparklineSVG: clicksSparkline,
-    milestoneText: clicksMilestone?.label || null,
-    context: generateTooltip('clicks', enrichedPK, siteProfile),
-    actionText: t('pulse.seeClickPages'),
-    actionOnClick: "switchViewWithContext('explore', 'traffic-trend', { highlightMetric: 'clicks' })"
-  })}
+        label: t('pulse.kpiClicksFriendly'),
+        value: pk.clicks,
+        delta: pk.clicksDelta,
+        sparklineSVG: clicksSparkline,
+        milestoneText: clicksMilestone?.label || null,
+        context: generateTooltip('clicks', enrichedPK, siteProfile),
+        actionText: t('pulse.seeClickPages'),
+        actionOnClick:
+          "switchViewWithContext('explore', 'traffic-trend', { highlightMetric: 'clicks' })",
+      })}
       ${renderKPICard({
-    label: t('pulse.kpiImpressionsFriendly'),
-    value: pk.impressions?.toLocaleString() || '0',
-    delta: pk.impressionsDelta,
-    sparklineSVG: impressionsSparkline,
-    milestoneText: impressionsMilestone?.label || null,
-    context: generateTooltip('impressions', enrichedPK, siteProfile),
-    actionText: t('pulse.seeSearches'),
-    actionOnClick: "switchView('explore', 'traffic-trend')"
-  })}
+        label: t('pulse.kpiImpressionsFriendly'),
+        value: pk.impressions?.toLocaleString() || '0',
+        delta: pk.impressionsDelta,
+        sparklineSVG: impressionsSparkline,
+        milestoneText: impressionsMilestone?.label || null,
+        context: generateTooltip('impressions', enrichedPK, siteProfile),
+        actionText: t('pulse.seeSearches'),
+        actionOnClick: "switchView('explore', 'traffic-trend')",
+      })}
       ${renderUnconvertedRankingsCard({
-    zeroClickCount: page1ZeroClickCount,
-    zeroClickCountPrev: page1ZeroClickCountPrev,
-    ctr: pk.ctr || 0,
-    sparklineSVG: ctrSparkline,
-    milestoneText: ctrMilestone?.label || null
-  })}
+        zeroClickCount: page1ZeroClickCount,
+        zeroClickCountPrev: page1ZeroClickCountPrev,
+        ctr: pk.ctr || 0,
+        sparklineSVG: ctrSparkline,
+        milestoneText: ctrMilestone?.label || null,
+      })}
       ${renderKPICard({
-    label: t('pulse.kpiPositionFriendly'),
-    value: pk.position ? pk.position.toFixed(1) : '—',
-    delta: pk.positionDelta,
-    modifier: 'lower-better',
-    sparklineSVG: positionSparkline,
-    milestoneText: positionMilestone?.label || null,
-    context: generateTooltip('position', enrichedPK, siteProfile),
-    actionText: t('pulse.seeTopRanked'),
-    actionOnClick: "switchView('explore', 'keyword-opportunity')"
-  })}
+        label: t('pulse.kpiPositionFriendly'),
+        value: pk.position ? pk.position.toFixed(1) : '—',
+        delta: pk.positionDelta,
+        modifier: 'lower-better',
+        sparklineSVG: positionSparkline,
+        milestoneText: positionMilestone?.label || null,
+        context: generateTooltip('position', enrichedPK, siteProfile),
+        actionText: t('pulse.seeTopRanked'),
+        actionOnClick: "switchView('explore', 'keyword-opportunity')",
+      })}
       ${renderSiteHealthCard(siteHealth, ranked)}
     </section>
-    ${pk.potential > 0 ? renderUntappedPotentialCard({
-    potential: pk.potential,
-    potentialDelta: potentialDelta,
-    nearMissCount: nearMissCount,
-    sparklineSVG: potentialSparkline
-  }) : ''}
+    ${
+      pk.potential > 0
+        ? renderUntappedPotentialCard({
+            potential: pk.potential,
+            potentialDelta: potentialDelta,
+            nearMissCount: nearMissCount,
+            sparklineSVG: potentialSparkline,
+          })
+        : ''
+    }
   </div>
 
-  ${siteStats.cfVisitors > 0 || siteStats.totalVisitors > 0 ? `
+  ${
+    siteStats.cfVisitors > 0 || siteStats.totalVisitors > 0
+      ? `
   <!-- KPI Strip — All Traffic Sources -->
   <div class="kpi-section kpi-section-secondary">
     <h3 class="kpi-section-heading">${t('pulse.kpiAllTraffic')}</h3>
@@ -232,7 +255,9 @@ export function buildPulseView(d) {
     ${_buildMultiSourceComparison(pk, siteStats)}
     <section class="kpi-strip kpi-strip-compact">
       ${siteStats.cfVisitors > 0 ? renderKPICard('People Who Already Know You', siteStats.cfVisitors.toLocaleString(), null, '', 'People who came directly to your site or via referral links. Good: growing steadily. Moves when: your brand recognition and referral traffic increase.') : ''}
-      ${pk.clicks > 0 && siteStats.cfVisitors > 0 ? `<div class="kpi-card traffic-breakdown-card">
+      ${
+        pk.clicks > 0 && siteStats.cfVisitors > 0
+          ? `<div class="kpi-card traffic-breakdown-card">
         <span class="kpi-value">${(pk.clicks + siteStats.cfVisitors).toLocaleString()}</span>
         <span class="kpi-label">Total Visitors</span>
         <div class="traffic-breakdown">
@@ -240,13 +265,19 @@ export function buildPulseView(d) {
           <span class="tb-sep">·</span>
           <span class="tb-segment tb-direct" title="Direct &amp; referral">Other: ${siteStats.cfVisitors.toLocaleString()}</span>
         </div>
-      </div>` : ''}
+      </div>`
+          : ''
+      }
     </section>
     ${_buildTrafficSourcesDetail(siteStats)}
-  </div>` : ''}
+  </div>`
+      : ''
+  }
 
   <!-- Mini Trend Chart (always visible in Layer 1) -->
-  ${kpiTrend?.hasData && kpiTrend.days.length >= 3 ? `
+  ${
+    kpiTrend?.hasData && kpiTrend.days.length >= 3
+      ? `
   <!-- Mini Trend Chart Skeleton (shown initially, replaced by content) -->
   <div id="mini-trend-skeleton" class="skeleton-container" style="display: block;">
     <section class="mini-trend-section">
@@ -297,7 +328,9 @@ export function buildPulseView(d) {
         <span class="mtl-item mtl-period" id="chart-day-count">${kpiTrend.days.length} days</span>
       </div>
     </section>
-  </div>` : ''}
+  </div>`
+      : ''
+  }
 
   <!-- Week-over-Week Comparison -->
   ${wowDeltas ? buildWowStrip(wowDeltas) : ''}
@@ -308,15 +341,14 @@ export function buildPulseView(d) {
       This Week's Mission
       <span class="help-text">${t('pulse.weeklyMissionHelp')}</span>
       ${(() => {
-      const streakData = computeStreak(
-        d.streakWeeks || [],
-        { freezeUsed: d.streakFreezeUsed || false }
-      );
-      return buildStreakCounter(streakData, {
-        completed: weekState.completed,
-        total: weeklyMissionTasks.length || 3,
-      });
-    })()}
+        const streakData = computeStreak(d.streakWeeks || [], {
+          freezeUsed: d.streakFreezeUsed || false,
+        });
+        return buildStreakCounter(streakData, {
+          completed: weekState.completed,
+          total: weeklyMissionTasks.length || 3,
+        });
+      })()}
     </h2>
     ${ranked.length === 0 ? '<div class="empty-state-card"><span class="empty-icon">🎉</span><p>' + t('pulse.noGaps') + '</p></div>' : ''}
     
@@ -340,24 +372,34 @@ export function buildPulseView(d) {
     
     <!-- Weekly Mission Card (hidden initially, shown after loading) -->
     <div id="priority-cards-container" style="display: none;">
-      ${weeklyMissionTasks.length > 0 ? renderWeeklyMissionCard({
-      task: weeklyMissionTasks[weekState.currentIndex] || weeklyMissionTasks[0],
-      weekIndex: weekState.currentIndex + 1,
-      weekTotal: weeklyMissionTasks.length,
-      weekCompleted: weekState.completed,
-      weekDone: weekState.completed >= weeklyMissionTasks.length,
-      totalImpactLow: weekState.totalImpactLow,
-      totalImpactHigh: weekState.totalImpactHigh
-    }) : (ranked.length > 0 ? renderPriorityCard(ranked[0], 0, true) : '')}
+      ${
+        weeklyMissionTasks.length > 0
+          ? renderWeeklyMissionCard({
+              task: weeklyMissionTasks[weekState.currentIndex] || weeklyMissionTasks[0],
+              weekIndex: weekState.currentIndex + 1,
+              weekTotal: weeklyMissionTasks.length,
+              weekCompleted: weekState.completed,
+              weekDone: weekState.completed >= weeklyMissionTasks.length,
+              totalImpactLow: weekState.totalImpactLow,
+              totalImpactHigh: weekState.totalImpactHigh,
+            })
+          : ranked.length > 0
+            ? renderPriorityCard(ranked[0], 0, true)
+            : ''
+      }
     </div>
   </section>
 
   <!-- Impact Check-ins -->
   ${_buildImpactResultsBanner(sessionState)}
-  ${impactData?.checkIns?.length > 0 ? `
+  ${
+    impactData?.checkIns?.length > 0
+      ? `
   <section class="impact-checkins">
     <h2 class="section-heading">📊 ${t('pulse.impactCheckIn')}</h2>
-    ${impactData.checkIns.map(checkIn => `
+    ${impactData.checkIns
+      .map(
+        (checkIn) => `
       <div class="checkin-card" data-checkin-id="${esc(checkIn.id)}" data-days="${checkIn.daysAfter}">
         <div class="checkin-header">
           <span class="checkin-icon">${checkIn.success ? '✅' : checkIn.daysAfter >= 14 ? '⏳' : '📊'}</span>
@@ -365,9 +407,13 @@ export function buildPulseView(d) {
         </div>
         <div class="checkin-body">
           <p class="checkin-message">${esc(checkIn.message)}</p>
-          ${checkIn.metrics ? `
+          ${
+            checkIn.metrics
+              ? `
             <div class="checkin-metrics">
-              ${checkIn.metrics.map(metric => `
+              ${checkIn.metrics
+                .map(
+                  (metric) => `
                 <div class="metric-item">
                   <span class="metric-label">${esc(metric.label)}:</span>
                   <span class="metric-values">
@@ -377,9 +423,13 @@ export function buildPulseView(d) {
                     ${metric.change ? `<span class="metric-change">(${esc(metric.change)})</span>` : ''}
                   </span>
                 </div>
-              `).join('')}
+              `
+                )
+                .join('')}
             </div>
-          ` : ''}
+          `
+              : ''
+          }
           ${checkIn.recommendation ? `<p class="checkin-recommendation">${esc(checkIn.recommendation)}</p>` : ''}
         </div>
         <div class="checkin-actions">
@@ -388,8 +438,12 @@ export function buildPulseView(d) {
           <button class="btn btn-share-outcome" onclick="shareTask('${esc(checkIn.id)}', 'json')" title="${t('share.button.copyOutcomeContext')}" aria-label="${t('share.button.shareResult')}">📤 ${t('share.button.shareResult')}</button>
         </div>
       </div>
-    `).join('')}
-  </section>` : ''}
+    `
+      )
+      .join('')}
+  </section>`
+      : ''
+  }
 
   <!-- Progress — Ambient (weekly-scoped, not full backlog) -->
   <section class="progress-ambient">
@@ -438,26 +492,29 @@ function _buildOwnershipTrendlineSummary(ownershipTrendline) {
   }
 
   const order = ['geo', 'aeo', 'aio'];
-  const rows = order.map((key) => {
-    const g = groups[key] || { share: 0, delta: 0, samples: 0, confidenceHint: 'low' };
-    const sharePct = Math.round(_finiteNumber(g.share) * 100);
-    const deltaPct = Math.round(_finiteNumber(g.delta) * 100);
-    const deltaClass = deltaPct > 0 ? 'positive' : deltaPct < 0 ? 'negative' : 'neutral';
-    const deltaLabel = deltaPct > 0 ? `+${deltaPct}%` : `${deltaPct}%`;
-    const rawConfidence = String(g.confidenceHint || 'low').toLowerCase();
-    const confidence = rawConfidence === 'high' || rawConfidence === 'medium' || rawConfidence === 'low'
-      ? rawConfidence
-      : 'low';
-    const samples = Math.max(0, Math.round(_finiteNumber(g.samples)));
+  const rows = order
+    .map((key) => {
+      const g = groups[key] || { share: 0, delta: 0, samples: 0, confidenceHint: 'low' };
+      const sharePct = Math.round(_finiteNumber(g.share) * 100);
+      const deltaPct = Math.round(_finiteNumber(g.delta) * 100);
+      const deltaClass = deltaPct > 0 ? 'positive' : deltaPct < 0 ? 'negative' : 'neutral';
+      const deltaLabel = deltaPct > 0 ? `+${deltaPct}%` : `${deltaPct}%`;
+      const rawConfidence = String(g.confidenceHint || 'low').toLowerCase();
+      const confidence =
+        rawConfidence === 'high' || rawConfidence === 'medium' || rawConfidence === 'low'
+          ? rawConfidence
+          : 'low';
+      const samples = Math.max(0, Math.round(_finiteNumber(g.samples)));
 
-    return `<div class="ob-stage ownership-stage">
+      return `<div class="ob-stage ownership-stage">
       <span class="ob-label">${key.toUpperCase()}</span>
       <div class="ob-bar-track"><div class="ob-bar-fill" style="width:${Math.max(0, Math.min(100, sharePct))}%"></div></div>
       <span class="ob-count">${sharePct}%</span>
       <span class="kpi-delta ${deltaClass}">${deltaLabel}</span>
       <span class="ip-badge">${samples} samples · ${confidence}</span>
     </div>`;
-  }).join('');
+    })
+    .join('');
 
   const periodKey = daily?.periodKey || ownershipTrendline?.periods?.daily || '';
   const weekly = ownershipTrendline?.rollups?.weekly;
@@ -480,7 +537,9 @@ function _finiteNumber(value) {
 }
 
 function _buildOutboundSummary(outboundStats) {
-  if (!outboundStats?.total) { return ''; }
+  if (!outboundStats?.total) {
+    return '';
+  }
   const f = outboundStats.funnel || {};
   const stages = [
     { label: 'Discovered', count: f.discovered || 0 },
@@ -490,10 +549,12 @@ function _buildOutboundSummary(outboundStats) {
     { label: 'Engaged', count: f.engaged || 0 },
     { label: 'Converted', count: f.converted || 0 },
   ];
-  const bars = stages.map(s => {
-    const pct = outboundStats.total > 0 ? Math.round((s.count / outboundStats.total) * 100) : 0;
-    return `<div class="ob-stage"><span class="ob-label">${s.label}</span><div class="ob-bar-track"><div class="ob-bar-fill" style="width:${pct}%"></div></div><span class="ob-count">${s.count}</span></div>`;
-  }).join('');
+  const bars = stages
+    .map((s) => {
+      const pct = outboundStats.total > 0 ? Math.round((s.count / outboundStats.total) * 100) : 0;
+      return `<div class="ob-stage"><span class="ob-label">${s.label}</span><div class="ob-bar-track"><div class="ob-bar-fill" style="width:${pct}%"></div></div><span class="ob-count">${s.count}</span></div>`;
+    })
+    .join('');
   return `<details class="pulse-detail-card">
     <summary class="pdc-summary"><span class="pdc-icon">📤</span><div class="pdc-info"><span class="pdc-title">Outbound Pipeline</span><span class="pdc-hook">${outboundStats.total} prospects · ${f.converted || 0} converted</span></div><span class="pdc-chevron">▸</span></summary>
     <div class="pdc-body"><div class="ob-funnel">${bars}</div></div>
@@ -508,26 +569,34 @@ function buildWowStrip(wowDeltas) {
   if (wowDeltas.impressions?.delta != null && Math.abs(wowDeltas.impressions.delta) >= threshold) {
     const color = wowDeltas.impressions.delta > 0 ? 'var(--success)' : 'var(--sev-critical)';
     const arrow = wowDeltas.impressions.delta > 0 ? '↑' : '↓';
-    signals.push(`<span style="color:${color}">Impressions ${arrow}${Math.abs(wowDeltas.impressions.delta).toFixed(0)}%</span>`);
+    signals.push(
+      `<span style="color:${color}">Impressions ${arrow}${Math.abs(wowDeltas.impressions.delta).toFixed(0)}%</span>`
+    );
   }
 
   if (wowDeltas.ctr?.delta != null && Math.abs(wowDeltas.ctr.delta) >= threshold) {
     const color = wowDeltas.ctr.delta > 0 ? 'var(--success)' : 'var(--sev-critical)';
     const arrow = wowDeltas.ctr.delta > 0 ? '↑' : '↓';
-    signals.push(`<span style="color:${color}">CTR ${arrow}${Math.abs(wowDeltas.ctr.delta).toFixed(0)}%</span>`);
+    signals.push(
+      `<span style="color:${color}">CTR ${arrow}${Math.abs(wowDeltas.ctr.delta).toFixed(0)}%</span>`
+    );
   }
 
   if (wowDeltas.clicks?.delta != null && Math.abs(wowDeltas.clicks.delta) >= threshold) {
     const color = wowDeltas.clicks.delta > 0 ? 'var(--success)' : 'var(--sev-critical)';
     const arrow = wowDeltas.clicks.delta > 0 ? '↑' : '↓';
-    signals.push(`<span style="color:${color}">Clicks ${arrow}${Math.abs(wowDeltas.clicks.delta).toFixed(0)}%</span>`);
+    signals.push(
+      `<span style="color:${color}">Clicks ${arrow}${Math.abs(wowDeltas.clicks.delta).toFixed(0)}%</span>`
+    );
   }
 
   // Position: lower is better, so invert the color logic
   if (wowDeltas.position?.delta != null && Math.abs(wowDeltas.position.delta) >= threshold) {
     const color = wowDeltas.position.delta < 0 ? 'var(--success)' : 'var(--sev-critical)';
     const arrow = wowDeltas.position.delta < 0 ? '↑' : '↓';
-    signals.push(`<span style="color:${color}">Rank ${arrow}${Math.abs(wowDeltas.position.delta).toFixed(0)}%</span>`);
+    signals.push(
+      `<span style="color:${color}">Rank ${arrow}${Math.abs(wowDeltas.position.delta).toFixed(0)}%</span>`
+    );
   }
 
   // If no meaningful changes, show stable message
@@ -555,26 +624,35 @@ function buildExecutiveSummary(verdict, findings) {
   <section class="exec-summary-section">
     <h3 class="subsection-heading">Executive Summary</h3>
     <div class="exec-verdict">${verdict}</div>
-    ${findings?.length ? `
+    ${
+      findings?.length
+        ? `
     <div class="exec-findings">
-      ${findings.map(f => `
+      ${findings
+        .map(
+          (f) => `
         <div class="exec-finding">
           <span class="exec-finding-icon">${f.icon || '\u2022'}</span>
           <div><strong>${esc(f.title || '')}</strong><br><span class="exec-finding-detail">${esc(f.detail || '')}</span></div>
         </div>
-      `).join('')}
-    </div>` : ''}
+      `
+        )
+        .join('')}
+    </div>`
+        : ''
+    }
   </section>`;
 }
 
 function buildJourneyLens(journeyData, journeyNarrative, highValueQueries) {
-  const { totalIntentQueries, informationalCount, commercialCount, transactionalCount } = journeyData;
+  const { totalIntentQueries, informationalCount, commercialCount, transactionalCount } =
+    journeyData;
   return `
   <section class="journey-lens">
     <h2 class="section-heading">Your User Journey</h2>
     <p class="section-desc">Where in their decision process do people find you? This shapes what content to create next.</p>
     <div class="journey-funnel">
-      <div class="jf-stage ${informationalCount > 0 ? 'jf-active' : 'jf-empty'}" style="--stage-pct: ${totalIntentQueries > 0 ? Math.round(informationalCount / totalIntentQueries * 100) : 0}%">
+      <div class="jf-stage ${informationalCount > 0 ? 'jf-active' : 'jf-empty'}" style="--stage-pct: ${totalIntentQueries > 0 ? Math.round((informationalCount / totalIntentQueries) * 100) : 0}%">
         <div class="jf-bar"><div class="jf-fill jf-awareness"></div></div>
         <div class="jf-label">
           <strong>Awareness</strong>
@@ -582,7 +660,7 @@ function buildJourneyLens(journeyData, journeyNarrative, highValueQueries) {
         </div>
         <span class="jf-desc">People learning, researching, asking questions</span>
       </div>
-      <div class="jf-stage ${commercialCount > 0 ? 'jf-active' : 'jf-empty'}" style="--stage-pct: ${totalIntentQueries > 0 ? Math.round(commercialCount / totalIntentQueries * 100) : 0}%">
+      <div class="jf-stage ${commercialCount > 0 ? 'jf-active' : 'jf-empty'}" style="--stage-pct: ${totalIntentQueries > 0 ? Math.round((commercialCount / totalIntentQueries) * 100) : 0}%">
         <div class="jf-bar"><div class="jf-fill jf-consideration"></div></div>
         <div class="jf-label">
           <strong>Consideration</strong>
@@ -590,7 +668,7 @@ function buildJourneyLens(journeyData, journeyNarrative, highValueQueries) {
         </div>
         <span class="jf-desc">Comparing options, reading reviews, evaluating</span>
       </div>
-      <div class="jf-stage ${transactionalCount > 0 ? 'jf-active' : 'jf-empty'}" style="--stage-pct: ${totalIntentQueries > 0 ? Math.round(transactionalCount / totalIntentQueries * 100) : 0}%">
+      <div class="jf-stage ${transactionalCount > 0 ? 'jf-active' : 'jf-empty'}" style="--stage-pct: ${totalIntentQueries > 0 ? Math.round((transactionalCount / totalIntentQueries) * 100) : 0}%">
         <div class="jf-bar"><div class="jf-fill jf-decision"></div></div>
         <div class="jf-label">
           <strong>Decision</strong>
@@ -601,7 +679,7 @@ function buildJourneyLens(journeyData, journeyNarrative, highValueQueries) {
     </div>
     <div class="journey-narrative">
       <span class="jn-icon">🧠</span>
-      <p>${journeyNarrative}${highValueQueries.length > 0 ? ' <strong>' + highValueQueries.length + ' high-value keyword' + (highValueQueries.length !== 1 ? 's' : '') + '</strong> where you\'re underperforming — these are decision-stage searches where you should be winning.' : ''}</p>
+      <p>${journeyNarrative}${highValueQueries.length > 0 ? ' <strong>' + highValueQueries.length + ' high-value keyword' + (highValueQueries.length !== 1 ? 's' : '') + "</strong> where you're underperforming — these are decision-stage searches where you should be winning." : ''}</p>
     </div>
   </section>`;
 }
@@ -612,7 +690,10 @@ function buildIntentMismatches(mismatches) {
     <h3 class="subsection-heading">⚠️ Journey-Stage Mismatches <span class="count-badge">${mismatches.length}</span></h3>
     <p class="section-desc">Your page answers the wrong question. The user wants one thing, but your page delivers another — that's why they're bouncing.</p>
     <div class="mismatch-list">
-      ${mismatches.slice(0, 3).map(m => `
+      ${mismatches
+        .slice(0, 3)
+        .map(
+          (m) => `
       <div class="mismatch-card">
         <div class="mm-header">
           <span class="mm-query">"${esc(m.query)}"</span>
@@ -624,7 +705,9 @@ function buildIntentMismatches(mismatches) {
           <span>${esc(m.fix || '')}</span>
         </div>
         ${m.impressions ? `<span class="mm-impact">${m.impressions.toLocaleString()} people search this way</span>` : ''}
-      </div>`).join('')}
+      </div>`
+        )
+        .join('')}
     </div>
     ${mismatches.length > 3 ? `<button class="show-all-btn" onclick="switchView('explore')">See all ${mismatches.length} mismatches →</button>` : ''}
   </section>`;
@@ -636,7 +719,9 @@ function buildQuickWins(quickWins) {
     <h2 class="section-heading">Quick Wins <span class="badge-time">⚡ under 15 min each</span></h2>
     <p class="section-desc">Small changes that can improve your search presence right away.</p>
     <div class="qw-grid">
-      ${quickWins.map(qw => `
+      ${quickWins
+        .map(
+          (qw) => `
         <div class="qw-card" data-severity="${qw.severity}">
           <span class="qw-path">${esc(qw.path)}</span>
           <span class="qw-task">${esc(qw.task)}</span>
@@ -645,7 +730,9 @@ function buildQuickWins(quickWins) {
             <button class="qw-go" onclick="startQuickWin('${esc(qw.insightId)}', '${esc(qw.url)}')">Do it →</button>
           </div>
         </div>
-      `).join('')}
+      `
+        )
+        .join('')}
     </div>
   </section>`;
 }
@@ -658,7 +745,9 @@ function buildQuickWins(quickWins) {
 // ═══════════════════════════════════════════════════════════════
 
 function buildImpactHero(impactData) {
-  if (!impactData) { return ''; }
+  if (!impactData) {
+    return '';
+  }
   if (impactData.recentWins?.length) {
     return `
     <section class="impact-hero">
@@ -750,21 +839,30 @@ function buildContentHealth(contentAudit, contentRewrites, contentIssueCount) {
  * @returns {string} HTML
  */
 function _buildImpactResultsBanner(sessionState) {
-  if (!sessionState?.isReturning) { return ''; }
+  if (!sessionState?.isReturning) {
+    return '';
+  }
 
-  const tasksWithImpact = (sessionState.completedTasks || [])
-    .filter(t => t.isPastWindow && t.impact && t.impact.direction === 'positive');
+  const tasksWithImpact = (sessionState.completedTasks || []).filter(
+    (t) => t.isPastWindow && t.impact && t.impact.direction === 'positive'
+  );
 
-  const tasksStillWaiting = (sessionState.completedTasks || [])
-    .filter(t => !t.isPastWindow && t.daysSince != null);
+  const tasksStillWaiting = (sessionState.completedTasks || []).filter(
+    (t) => !t.isPastWindow && t.daysSince != null
+  );
 
-  if (tasksWithImpact.length === 0 && tasksStillWaiting.length === 0) { return ''; }
+  if (tasksWithImpact.length === 0 && tasksStillWaiting.length === 0) {
+    return '';
+  }
 
   let html = '<section class="impact-results-banner">';
 
   // Proactive wins
   if (tasksWithImpact.length > 0) {
-    const totalAdditionalVisitors = tasksWithImpact.reduce((sum, t) => sum + (t.impact.additionalVisitors || 0), 0);
+    const totalAdditionalVisitors = tasksWithImpact.reduce(
+      (sum, t) => sum + (t.impact.additionalVisitors || 0),
+      0
+    );
 
     html += `
       <div class="irb-header">
@@ -775,22 +873,29 @@ function _buildImpactResultsBanner(sessionState) {
 
     for (const task of tasksWithImpact) {
       const imp = task.impact;
-      const metricLabel = imp.metric === 'clicks' ? 'clicks'
-        : imp.metric === 'impressions' ? 'impressions'
-          : imp.metric === 'ctr' ? 'CTR'
-            : imp.metric === 'position' ? 'ranking'
-              : imp.metric;
+      const metricLabel =
+        imp.metric === 'clicks'
+          ? 'clicks'
+          : imp.metric === 'impressions'
+            ? 'impressions'
+            : imp.metric === 'ctr'
+              ? 'CTR'
+              : imp.metric === 'position'
+                ? 'ranking'
+                : imp.metric;
 
-      const fromStr = imp.metric === 'ctr'
-        ? imp.fromValue.toFixed(1) + '%'
-        : imp.metric === 'position'
-          ? '#' + imp.fromValue.toFixed(1)
-          : imp.fromValue.toLocaleString();
-      const toStr = imp.metric === 'ctr'
-        ? imp.toValue.toFixed(1) + '%'
-        : imp.metric === 'position'
-          ? '#' + imp.toValue.toFixed(1)
-          : imp.toValue.toLocaleString();
+      const fromStr =
+        imp.metric === 'ctr'
+          ? imp.fromValue.toFixed(1) + '%'
+          : imp.metric === 'position'
+            ? '#' + imp.fromValue.toFixed(1)
+            : imp.fromValue.toLocaleString();
+      const toStr =
+        imp.metric === 'ctr'
+          ? imp.toValue.toFixed(1) + '%'
+          : imp.metric === 'position'
+            ? '#' + imp.toValue.toFixed(1)
+            : imp.toValue.toLocaleString();
 
       html += `
         <div class="irb-win-card">
@@ -809,7 +914,9 @@ function _buildImpactResultsBanner(sessionState) {
 
   // Tasks still within observation window
   if (tasksStillWaiting.length > 0) {
-    const soonest = Math.min(...tasksStillWaiting.map(t => t.observationWindowDays - t.daysSince));
+    const soonest = Math.min(
+      ...tasksStillWaiting.map((t) => t.observationWindowDays - t.daysSince)
+    );
     html += `
       <div class="irb-waiting">
         <span class="irb-waiting-icon">⏳</span>
@@ -834,14 +941,20 @@ function _buildImpactResultsBanner(sessionState) {
  * @returns {Array} Up to 3 tasks
  */
 function _selectWeeklyTasks(ranked, maxHours = 4) {
-  if (!ranked || ranked.length === 0) { return []; }
+  if (!ranked || ranked.length === 0) {
+    return [];
+  }
 
-  const candidates = ranked.filter(r => {
+  const candidates = ranked.filter((r) => {
     // Exclude completed/dismissed
-    if (r.status === 'completed' || r.status === 'dismissed') { return false; }
+    if (r.status === 'completed' || r.status === 'dismissed') {
+      return false;
+    }
     // Exclude tasks with very long effort (multi-week or month)
     const time = String(r.effortTime || '').toLowerCase();
-    if (time.includes('month') || time.includes('week') || time.includes('ongoing')) { return false; }
+    if (time.includes('month') || time.includes('week') || time.includes('ongoing')) {
+      return false;
+    }
     return true;
   });
 
@@ -851,7 +964,9 @@ function _selectWeeklyTasks(ranked, maxHours = 4) {
   const budgetMinutes = maxHours * 60;
 
   for (const task of candidates) {
-    if (selected.length >= 3) { break; }
+    if (selected.length >= 3) {
+      break;
+    }
     const minutes = _parseMinutes(task.effortTime);
     if (totalMinutes + minutes <= budgetMinutes) {
       selected.push(task);
@@ -869,13 +984,21 @@ function _selectWeeklyTasks(ranked, maxHours = 4) {
 
 /** Parse effort time string to approximate minutes */
 function _parseMinutes(effortTime) {
-  if (!effortTime) { return 30; }
+  if (!effortTime) {
+    return 30;
+  }
   const str = String(effortTime).toLowerCase();
   const numMatch = str.match(/(\d+)/);
   const num = numMatch ? parseInt(numMatch[1]) : 30;
-  if (str.includes('hour')) { return num * 60; }
-  if (str.includes('min')) { return num; }
-  if (str.includes('day')) { return num * 480; }
+  if (str.includes('hour')) {
+    return num * 60;
+  }
+  if (str.includes('min')) {
+    return num;
+  }
+  if (str.includes('day')) {
+    return num * 480;
+  }
   return num;
 }
 
@@ -892,7 +1015,7 @@ function _getWeekState(kvState) {
       completed: completedArr.length,
       completedIds: completedArr,
       totalImpactLow: kvState.totalImpactLow || 0,
-      totalImpactHigh: kvState.totalImpactHigh || 0
+      totalImpactHigh: kvState.totalImpactHigh || 0,
     };
   }
   return {
@@ -900,7 +1023,7 @@ function _getWeekState(kvState) {
     completed: 0,
     completedIds: [],
     totalImpactLow: 0,
-    totalImpactHigh: 0
+    totalImpactHigh: 0,
   };
 }
 
@@ -913,7 +1036,9 @@ function _buildTrafficSourcesDetail(siteStats) {
   const status = siteStats.cfStatusCodes;
 
   // No enhanced data available — return empty
-  if (!ts && !bot && !refs) { return ''; }
+  if (!ts && !bot && !refs) {
+    return '';
+  }
 
   let html = `<details class="traffic-sources-detail">
     <summary class="traffic-sources-summary">
@@ -928,8 +1053,8 @@ function _buildTrafficSourcesDetail(siteStats) {
   // ── Source bar chart ────────────────────────────────────────────
   if (ts?.hasData) {
     const totalHuman = ts.organic + ts.direct;
-    const orgPct = totalHuman > 0 ? (ts.organic / totalHuman * 100) : 0;
-    const dirPct = totalHuman > 0 ? (ts.direct / totalHuman * 100) : 0;
+    const orgPct = totalHuman > 0 ? (ts.organic / totalHuman) * 100 : 0;
+    const dirPct = totalHuman > 0 ? (ts.direct / totalHuman) * 100 : 0;
 
     html += `<div class="ts-bar-section">
       <div class="ts-bar-header">Human Traffic</div>
@@ -953,16 +1078,20 @@ function _buildTrafficSourcesDetail(siteStats) {
       { label: 'Dev Platforms', value: cats.dev || 0, cls: 'ts-cat-dev' },
       { label: 'Direct', value: cats.direct || 0, cls: 'ts-cat-direct' },
       { label: 'Other Referrals', value: cats.referral || 0, cls: 'ts-cat-referral' },
-    ].filter(c => c.value > 0);
+    ].filter((c) => c.value > 0);
 
     if (catEntries.length > 0) {
       html += `<div class="ts-categories">
         <div class="ts-cat-header">Traffic by Source</div>
         <div class="ts-cat-grid">
-          ${catEntries.map(c => `<div class="ts-cat-item ${c.cls}">
+          ${catEntries
+            .map(
+              (c) => `<div class="ts-cat-item ${c.cls}">
             <span class="ts-cat-value">${c.value.toLocaleString()}</span>
             <span class="ts-cat-label">${esc(c.label)}</span>
-          </div>`).join('')}
+          </div>`
+            )
+            .join('')}
         </div>
       </div>`;
     }
@@ -974,10 +1103,14 @@ function _buildTrafficSourcesDetail(siteStats) {
     html += `<div class="ts-ai-section">
       <div class="ts-ai-header">🤖 AI Crawler Activity</div>
       <div class="ts-ai-list">
-        ${aiCrawlers.map(b => `<div class="ts-ai-item">
+        ${aiCrawlers
+          .map(
+            (b) => `<div class="ts-ai-item">
           <span class="ts-ai-name">${esc(b.userAgent)}</span>
           <span class="ts-ai-count">${b.requests.toLocaleString()} req</span>
-        </div>`).join('')}
+        </div>`
+          )
+          .join('')}
       </div>
     </div>`;
   }
@@ -986,43 +1119,65 @@ function _buildTrafficSourcesDetail(siteStats) {
   const fb = siteStats.firebase;
   const vc = siteStats.vercel;
   const nl = siteStats.netlify;
-  const crossPlatformAi = (fb?.aiAgentReferrals || 0) + (vc?.aiAgentReferrals || 0) + (nl?.aiAgentReferrals || 0);
+  const crossPlatformAi =
+    (fb?.aiAgentReferrals || 0) + (vc?.aiAgentReferrals || 0) + (nl?.aiAgentReferrals || 0);
   if (crossPlatformAi > 0) {
     const sources = [
       ...(fb?.aiAgentSources || []),
       ...(vc?.aiAgentSources || []),
       ...(nl?.aiAgentSources || []),
-    ].sort((a, b) => (b.sessions || b.visitors || 0) - (a.sessions || a.visitors || 0)).slice(0, 5);
+    ]
+      .sort((a, b) => (b.sessions || b.visitors || 0) - (a.sessions || a.visitors || 0))
+      .slice(0, 5);
 
     html += `<div class="ts-ai-section" style="margin-top:var(--space-md)">
       <div class="ts-ai-header">🤖 AI-Agent Visits (Analytics Platforms)</div>
       <div style="font-size:0.82rem;color:var(--fg-muted);margin-bottom:var(--space-sm)">
         ${crossPlatformAi.toLocaleString()} sessions from ChatGPT, Perplexity, Claude &amp; others — invisible in GSC
       </div>
-      ${sources.length > 0 ? `<div class="ts-ai-list">
-        ${sources.map(s => `<div class="ts-ai-item">
+      ${
+        sources.length > 0
+          ? `<div class="ts-ai-list">
+        ${sources
+          .map(
+            (s) => `<div class="ts-ai-item">
           <span class="ts-ai-name">${esc(s.source || s.referrer || 'unknown')}</span>
           <span class="ts-ai-count">${(s.sessions || s.visitors || 0).toLocaleString()}</span>
-        </div>`).join('')}
-      </div>` : ''}
+        </div>`
+          )
+          .join('')}
+      </div>`
+          : ''
+      }
     </div>`;
   }
 
   // ── Top Referrers ────────────────────────────────────────────
   if (refs?.length > 0) {
-    const topRefs = refs.filter(r => r.referrer !== '(direct)').slice(0, 8);
+    const topRefs = refs.filter((r) => r.referrer !== '(direct)').slice(0, 8);
     if (topRefs.length > 0) {
       html += `<div class="ts-referrers-section">
         <div class="ts-ref-header">Top Referrers</div>
         <div class="ts-ref-list">
-          ${topRefs.map(r => {
-        const catIcon = r.category === 'ai' ? '🤖' : r.category === 'social' ? '📱' : r.category === 'search' ? '🔍' : r.category === 'dev' ? '💻' : '🔗';
-        return `<div class="ts-ref-item">
+          ${topRefs
+            .map((r) => {
+              const catIcon =
+                r.category === 'ai'
+                  ? '🤖'
+                  : r.category === 'social'
+                    ? '📱'
+                    : r.category === 'search'
+                      ? '🔍'
+                      : r.category === 'dev'
+                        ? '💻'
+                        : '🔗';
+              return `<div class="ts-ref-item">
               <span class="ts-ref-icon">${catIcon}</span>
               <span class="ts-ref-domain">${esc(r.referrer)}</span>
               <span class="ts-ref-count">${r.requests.toLocaleString()}</span>
             </div>`;
-      }).join('')}
+            })
+            .join('')}
         </div>
       </div>`;
     }
@@ -1076,7 +1231,9 @@ function _buildMultiSourceComparison(pk, siteStats) {
       metric: 'visitors',
       value: siteStats.cfVisitors,
       label: 'edge visitors',
-      secondary: siteStats.cfPageViews ? `${siteStats.cfPageViews.toLocaleString()} pageviews` : null,
+      secondary: siteStats.cfPageViews
+        ? `${siteStats.cfPageViews.toLocaleString()} pageviews`
+        : null,
       color: '#f48120',
     });
   }
@@ -1124,10 +1281,12 @@ function _buildMultiSourceComparison(pk, siteStats) {
   }
 
   // Only show comparison with 2+ sources
-  if (sources.length < 2) { return ''; }
+  if (sources.length < 2) {
+    return '';
+  }
 
   // Find the largest value for bar widths
-  const maxVal = Math.max(...sources.map(s => s.value));
+  const maxVal = Math.max(...sources.map((s) => s.value));
 
   // Compute the gap analysis narrative
   const gapNarrative = _buildGapNarrative(sources, pk, siteStats);
@@ -1140,21 +1299,25 @@ function _buildMultiSourceComparison(pk, siteStats) {
         <span class="msc-badge">${sources.length} sources</span>
       </div>
       <div class="msc-bars">
-        ${sources.map(s => `
+        ${sources
+          .map(
+            (s) => `
           <div class="msc-row">
             <div class="msc-source">
               <span class="msc-source-icon">${s.icon}</span>
               <span class="msc-source-name">${esc(s.name)}</span>
             </div>
             <div class="msc-bar-wrap">
-              <div class="msc-bar" style="width:${maxVal > 0 ? (s.value / maxVal * 100).toFixed(1) : 0}%;background:${s.color};"></div>
+              <div class="msc-bar" style="width:${maxVal > 0 ? ((s.value / maxVal) * 100).toFixed(1) : 0}%;background:${s.color};"></div>
             </div>
             <div class="msc-values">
               <span class="msc-primary">${s.value.toLocaleString()}</span>
               <span class="msc-label">${esc(s.label)}</span>
             </div>
           </div>
-        `).join('')}
+        `
+          )
+          .join('')}
       </div>
       ${gapNarrative ? `<div class="msc-narrative">${gapNarrative}</div>` : ''}
     </div>`;
@@ -1167,8 +1330,12 @@ function _buildMultiSourceComparison(pk, siteStats) {
  * 1.9     → "1.9×"
  */
 function _formatRatio(raw) {
-  if (raw >= 100) { return raw.toLocaleString(undefined, { maximumFractionDigits: 0 }) + '×'; }
-  if (raw >= 10) { return raw.toFixed(0) + '×'; }
+  if (raw >= 100) {
+    return raw.toLocaleString(undefined, { maximumFractionDigits: 0 }) + '×';
+  }
+  if (raw >= 10) {
+    return raw.toFixed(0) + '×';
+  }
   return raw.toFixed(1) + '×';
 }
 
@@ -1178,8 +1345,8 @@ function _formatRatio(raw) {
  * 6× gap suggests most visitors arrive via direct, referral, or AI channels."
  */
 function _buildGapNarrative(sources, pk, siteStats) {
-  const gsc = sources.find(s => s.name === 'Google Search');
-  const others = sources.filter(s => s.name !== 'Google Search');
+  const gsc = sources.find((s) => s.name === 'Google Search');
+  const others = sources.filter((s) => s.name !== 'Google Search');
 
   if (!gsc || others.length === 0) {
     // No GSC — compare the two largest sources
@@ -1195,8 +1362,10 @@ function _buildGapNarrative(sources, pk, siteStats) {
   }
 
   // GSC vs highest non-GSC source
-  const biggest = others.reduce((best, s) => s.value > best.value ? s : best, others[0]);
-  if (biggest.value <= gsc.value) { return ''; } // organic dominates — no interesting gap
+  const biggest = others.reduce((best, s) => (s.value > best.value ? s : best), others[0]);
+  if (biggest.value <= gsc.value) {
+    return '';
+  } // organic dominates — no interesting gap
 
   const rawRatio = biggest.value / Math.max(gsc.value, 1);
   const ratio = _formatRatio(rawRatio);

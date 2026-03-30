@@ -29,7 +29,6 @@ import {
   defaultSections,
 } from './app-state.mjs';
 
-
 // ═══════════════════════════════════════════════════════════════════
 // ANALYTICS DATA FACTORY
 // ═══════════════════════════════════════════════════════════════════
@@ -89,9 +88,7 @@ export function createAnalyticsData(raw = {}) {
 
     // AI layer
     aiResult: r.aiResult ?? null,
-    recommendationBatches: Array.isArray(r.recommendationBatches)
-      ? r.recommendationBatches
-      : [],
+    recommendationBatches: Array.isArray(r.recommendationBatches) ? r.recommendationBatches : [],
     aiEngineStatus: {
       ...defaultAIEngineStatus(),
       ...(r.aiEngineStatus || {}),
@@ -126,7 +123,6 @@ export function createAnalyticsData(raw = {}) {
   };
 }
 
-
 // ═══════════════════════════════════════════════════════════════════
 // APP STATE FACTORY
 // ═══════════════════════════════════════════════════════════════════
@@ -158,13 +154,22 @@ export function createAppState(userContext = {}, analyticsData = {}) {
   // ── Enrichment status detection ───────────────────────────────────
   const enrichment = deriveEnrichmentStatus(analyticsData);
 
-  // ── Section visibility derivation ─────────────────────────────────
-  const subscriptionTier = userContext.subscriptionTier || 'free';
-  const sections = deriveSections(dataSources, enrichment, analyticsData, isAdmin, subscriptionTier);
-
   // ── Session state ─────────────────────────────────────────────────
   const wmState = analyticsData.weeklyMissionState;
-  const hasCompletedTasks = (wmState?.completed?.length > 0) || (wmState?.completionRecords?.length > 0);
+  const hasCompletedTasks =
+    wmState?.completed?.length > 0 || wmState?.completionRecords?.length > 0;
+  const isFirstVisit = !hasCompletedTasks;
+
+  // ── Section visibility derivation ─────────────────────────────────
+  const subscriptionTier = userContext.subscriptionTier || 'free';
+  const sections = deriveSections(
+    dataSources,
+    enrichment,
+    analyticsData,
+    isAdmin,
+    subscriptionTier,
+    isFirstVisit
+  );
 
   return {
     ...base,
@@ -176,12 +181,11 @@ export function createAppState(userContext = {}, analyticsData = {}) {
     enrichment,
     sections,
     subscriptionTier: userContext.subscriptionTier || 'free',
-    isFirstVisit: !hasCompletedTasks,
+    isFirstVisit,
     isReturning: hasCompletedTasks,
     pipeline: userContext.pipeline || (isAdmin ? 'admin' : 'user-oauth'),
   };
 }
-
 
 // ═══════════════════════════════════════════════════════════════════
 // DERIVATION HELPERS
@@ -218,7 +222,7 @@ function deriveDataSources(data, overrides = {}) {
  */
 function deriveEnrichmentStatus(data) {
   const base = defaultEnrichment();
-  const status = (v) => v != null ? 'complete' : 'idle';
+  const status = (v) => (v != null ? 'complete' : 'idle');
   return {
     ...base,
     opportunities: status(data.opportunities),
@@ -254,22 +258,42 @@ function deriveEnrichmentStatus(data) {
  * @param {import('./analytics-data.mjs').AnalyticsData} data
  * @param {boolean} isAdmin
  * @param {string} subscriptionTier — 'free' | 'pro' | 'enterprise'
+ * @param {boolean} isFirstVisit
  * @returns {import('./app-state.mjs').SectionStates}
  */
-function deriveSections(sources, enrichment, data, isAdmin, subscriptionTier = 'free') {
+function deriveSections(
+  sources,
+  enrichment,
+  data,
+  isAdmin,
+  subscriptionTier = 'free',
+  isFirstVisit = false
+) {
   const hasGSC = sources.gsc;
   const c = data.consolidatedData || {};
   const isPaid = isAdmin || subscriptionTier === 'pro' || subscriptionTier === 'enterprise';
 
   // Helper: 'render' if condition, 'empty' if source available but no data, 'hidden' otherwise
-  const gscSection = (hasData) => hasGSC ? (hasData ? 'render' : 'empty') : 'hidden';
+  const gscSection = (hasData) => (hasGSC ? (hasData ? 'render' : 'empty') : 'hidden');
   const enrichedSection = (moduleStatus, hasData) => {
-    if (moduleStatus === 'complete' && hasData) { return 'render'; }
-    if (hasGSC) { return 'empty'; } // source available, enrichment hasn't run
+    if (moduleStatus === 'complete' && hasData) {
+      return 'render';
+    }
+    if (hasGSC) {
+      return 'empty';
+    } // source available, enrichment hasn't run
     return 'hidden';
   };
-  // Premium section: 'locked' for free tier, otherwise falls through to normal logic
-  const premiumSection = (normalState) => isPaid ? normalState : (normalState === 'hidden' ? 'hidden' : 'locked');
+  // On a true first visit, show setup guidance before showing paywalls on premium sections.
+  const premiumSection = (normalState) => {
+    if (isPaid) {
+      return normalState;
+    }
+    if (normalState === 'hidden') {
+      return 'hidden';
+    }
+    return isFirstVisit ? 'empty' : 'locked';
+  };
 
   return {
     // ── Pulse tab ─────────────────────────────────────────────────
@@ -277,7 +301,10 @@ function deriveSections(sources, enrichment, data, isAdmin, subscriptionTier = '
     pulseHealthScore: gscSection(true), // health score can always compute from GSC
     pulseTrafficTrend: gscSection(Boolean(c.gsc?.dailyTotals?.length)),
     pulseWoW: gscSection(Boolean(c.gsc?.dailyTotals?.length >= 14)),
-    pulseAlertBanner: enrichedSection(enrichment.anomalies, Boolean(data.anomalyResults?.anomalies?.length)),
+    pulseAlertBanner: enrichedSection(
+      enrichment.anomalies,
+      Boolean(data.anomalyResults?.anomalies?.length)
+    ),
     pulsePriorities: gscSection(true), // priorities derive from insights
     pulseQuickWins: gscSection(true),
     pulseWeeklyMission: gscSection(true), // always show (empty state = first-week welcome)
@@ -292,30 +319,49 @@ function deriveSections(sources, enrichment, data, isAdmin, subscriptionTier = '
     exploreTrafficTrend: gscSection(Boolean(c.gsc?.dailyTotals?.length)),
     exploreWoW: gscSection(Boolean(c.gsc?.dailyTotals?.length >= 14)),
     exploreKeywordTable: gscSection(Boolean(c.gsc?.queries?.length)),
-    exploreKeywordOpportunityMap: enrichedSection(enrichment.opportunities, Boolean(data.opportunities)),
-    exploreKeywordSparklines: enrichedSection(enrichment.trends, Boolean(data.trends || c.gsc?.querySparklines)),
+    exploreKeywordOpportunityMap: enrichedSection(
+      enrichment.opportunities,
+      Boolean(data.opportunities)
+    ),
+    exploreKeywordSparklines: enrichedSection(
+      enrichment.trends,
+      Boolean(data.trends || c.gsc?.querySparklines)
+    ),
     exploreTopicClusters: gscSection(Boolean(c.gsc?.queries?.length >= 5)),
     explorePagePerformance: enrichedSection(enrichment.opportunities, Boolean(data.opportunities)),
     exploreDeviceBreakdown: gscSection(Boolean(c.deviceBreakdown)),
     exploreGeoReach: gscSection(Boolean(c.geoBreakdown || c.gsc)),
     exploreIndexing: enrichedSection(enrichment.indexing, Boolean(data.indexingResults)),
-    exploreCompetitorLeaderboard: enrichedSection(enrichment.serpAnalysis, Boolean(data.serpAnalysis)),
-    exploreIntentDistribution: enrichedSection(enrichment.intentAnalysis, Boolean(data.intentAnalysis)),
-    exploreDomainAuthority: sources.backlinks ? 'render' : (hasGSC ? 'empty' : 'hidden'),
+    exploreCompetitorLeaderboard: enrichedSection(
+      enrichment.serpAnalysis,
+      Boolean(data.serpAnalysis)
+    ),
+    exploreIntentDistribution: enrichedSection(
+      enrichment.intentAnalysis,
+      Boolean(data.intentAnalysis)
+    ),
+    exploreDomainAuthority: sources.backlinks ? 'render' : hasGSC ? 'empty' : 'hidden',
     exploreHealthDiagnostic: gscSection(true),
 
     // ── Action tab ────────────────────────────────────────────────
     actionPriorities: gscSection(true), // insights always compute from GSC
     actionQuickWins: gscSection(true),
-    actionContentToCreate: enrichedSection(enrichment.contentBriefs, Boolean(data.contentBriefs?.briefs?.length)),
+    actionContentToCreate: enrichedSection(
+      enrichment.contentBriefs,
+      Boolean(data.contentBriefs?.briefs?.length)
+    ),
     actionProgress: gscSection(true),
 
     // ── AI tab ────────────────────────────────────────────────────
     aiEngine: sources.ai ? 'render' : 'empty',
-    aiContentRewrites: premiumSection(enrichedSection(enrichment.contentRewrites, Boolean(data.contentRewrites?.rewrites?.length))),
+    aiContentRewrites: premiumSection(
+      enrichedSection(enrichment.contentRewrites, Boolean(data.contentRewrites?.rewrites?.length))
+    ),
     aiForecasts: premiumSection(enrichedSection(enrichment.predictions, Boolean(data.predictions))),
-    aiContentDepth: premiumSection(sources.contentAudit ? 'render' : (hasGSC ? 'empty' : 'hidden')),
-    aiSchemaGenerator: premiumSection(sources.contentAudit ? 'render' : (hasGSC ? 'empty' : 'hidden')),
+    aiContentDepth: premiumSection(sources.contentAudit ? 'render' : hasGSC ? 'empty' : 'hidden'),
+    aiSchemaGenerator: premiumSection(
+      sources.contentAudit ? 'render' : hasGSC ? 'empty' : 'hidden'
+    ),
 
     // ── Admin-only sections ───────────────────────────────────────
     adminDiagnostics: isAdmin ? 'render' : 'hidden',

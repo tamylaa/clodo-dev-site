@@ -17,7 +17,9 @@
  */
 export function computeGeoOpportunities(geoData) {
   const rows = geoData?.rows || [];
-  if (rows.length < 2) {return [];}
+  if (rows.length < 2) {
+    return [];
+  }
 
   // Calculate average CTR across all countries
   const totalImpressions = rows.reduce((s, r) => s + (r.impressions || 0), 0);
@@ -26,10 +28,10 @@ export function computeGeoOpportunities(geoData) {
 
   // Find countries with significant impressions but below-average CTR
   return rows
-    .filter(r => (r.impressions || 0) > 10 && (r.avgCTR || 0) < avgCTR * 0.7)
+    .filter((r) => (r.impressions || 0) > 10 && (r.avgCTR || 0) < avgCTR * 0.7)
     .sort((a, b) => (b.impressions || 0) - (a.impressions || 0))
     .slice(0, 5)
-    .map(r => ({
+    .map((r) => ({
       country: r.country,
       clicks: r.clicks || 0,
       impressions: r.impressions || 0,
@@ -37,7 +39,7 @@ export function computeGeoOpportunities(geoData) {
       position: r.avgPosition || 0,
       avgCTR,
       gapPercent: avgCTR > 0 ? Math.round(((avgCTR - (r.avgCTR || 0)) / avgCTR) * 100) : 0,
-      recommendation: generateGeoRecommendation(r, avgCTR)
+      recommendation: generateGeoRecommendation(r, avgCTR),
     }));
 }
 
@@ -54,13 +56,27 @@ export function generateGeoRecommendation(row, avgCTR) {
   const imp = row.impressions || 0;
 
   if (ctr === 0 && imp > 50) {
-    return 'You appear in ' + imp + ' searches but get zero clicks. Your titles/descriptions likely don\'t resonate in this market. Consider localizing content.';
+    return (
+      'You appear in ' +
+      imp +
+      " searches but get zero clicks. Your titles/descriptions likely don't resonate in this market. Consider localizing content."
+    );
   }
   if (pos > 20) {
-    return 'Average position ' + pos.toFixed(0) + ' means most users never see you. Focus on content relevance and authority for this market.';
+    return (
+      'Average position ' +
+      pos.toFixed(0) +
+      ' means most users never see you. Focus on content relevance and authority for this market.'
+    );
   }
   if (ctr < avgCTR * 0.5) {
     return 'CTR is less than half your average. Consider translating meta descriptions or adding location-specific content to attract these users.';
   }
-  return 'CTR is ' + Math.round(((avgCTR - ctr) / avgCTR) * 100) + '% below your site average. Localized content could capture more of these ' + imp + ' monthly impressions.';
+  return (
+    'CTR is ' +
+    Math.round(((avgCTR - ctr) / avgCTR) * 100) +
+    '% below your site average. Localized content could capture more of these ' +
+    imp +
+    ' monthly impressions.'
+  );
 }

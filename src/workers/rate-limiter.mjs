@@ -28,23 +28,17 @@ import { checkRateLimit } from './middleware.mjs';
 /** @type {ReadonlyArray<{prefix: string, maxRequests: number, windowSeconds: number}>} */
 export const RATE_LIMIT_TIERS = Object.freeze([
   // Order matters — first match wins (most specific first)
-  { prefix: '/api/webhooks/',   maxRequests: 0,  windowSeconds: 0  },   // skip — signature-verified
-  { prefix: '/audit',           maxRequests: 10, windowSeconds: 3600 }, // 10 audits/hour
-  { prefix: '/api/oauth/',      maxRequests: 30, windowSeconds: 60 },
-  { prefix: '/my/billing/',     maxRequests: 10, windowSeconds: 60 },
-  { prefix: '/trigger',         maxRequests: 5,  windowSeconds: 60 },
-  { prefix: '/api/',            maxRequests: 60, windowSeconds: 60 },
-  { prefix: '/my/',             maxRequests: 60, windowSeconds: 60 },
+  { prefix: '/api/webhooks/', maxRequests: 0, windowSeconds: 0 }, // skip — signature-verified
+  { prefix: '/audit', maxRequests: 10, windowSeconds: 3600 }, // 10 audits/hour
+  { prefix: '/api/oauth/', maxRequests: 30, windowSeconds: 60 },
+  { prefix: '/my/billing/', maxRequests: 10, windowSeconds: 60 },
+  { prefix: '/trigger', maxRequests: 5, windowSeconds: 60 },
+  { prefix: '/api/', maxRequests: 60, windowSeconds: 60 },
+  { prefix: '/my/', maxRequests: 60, windowSeconds: 60 },
 ]);
 
 /** Routes excluded from rate limiting entirely */
-const EXCLUDED_PATHS = new Set([
-  '/health',
-  '/cockpit.css',
-  '/cockpit.js',
-  '/cockpit',
-  '/',
-]);
+const EXCLUDED_PATHS = new Set(['/health', '/cockpit.css', '/cockpit.js', '/cockpit', '/']);
 
 /**
  * Find the matching rate limit tier for a given path.
@@ -53,14 +47,20 @@ const EXCLUDED_PATHS = new Set([
  * @returns {{ maxRequests: number, windowSeconds: number, prefix: string } | null}
  */
 export function matchRateLimitTier(path) {
-  if (EXCLUDED_PATHS.has(path)) {return null;}
+  if (EXCLUDED_PATHS.has(path)) {
+    return null;
+  }
   for (const tier of RATE_LIMIT_TIERS) {
     if (tier.maxRequests === 0) {
       // Skip tier (e.g. webhooks) — no rate limiting
-      if (path.startsWith(tier.prefix)) {return null;}
+      if (path.startsWith(tier.prefix)) {
+        return null;
+      }
       continue;
     }
-    if (path.startsWith(tier.prefix)) {return tier;}
+    if (path.startsWith(tier.prefix)) {
+      return tier;
+    }
   }
   return null;
 }

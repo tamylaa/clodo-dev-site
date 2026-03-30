@@ -68,7 +68,9 @@ export async function extractShopifyData(env, options = {}) {
       ]);
 
     const unwrap = (r, name, fallback) => {
-      if (r.status === 'fulfilled') {return r.value;}
+      if (r.status === 'fulfilled') {
+        return r.value;
+      }
       console.error(`[Shopify] ${name} extraction failed:`, r.reason?.message);
       return fallback;
     };
@@ -108,8 +110,8 @@ export async function extractShopifyData(env, options = {}) {
 
     console.log(
       `[Shopify] ✓ Extraction complete: ${products.length} products, ` +
-      `${collections.length} collections, ${pages.length} pages, ` +
-      `${blogPosts.length} blog posts`
+        `${collections.length} collections, ${pages.length} pages, ` +
+        `${blogPosts.length} blog posts`
     );
 
     return result;
@@ -129,7 +131,6 @@ export async function extractShopifyData(env, options = {}) {
   }
 }
 
-
 // ─── Product Extraction ──────────────────────────────────────────────────────
 
 /**
@@ -141,9 +142,19 @@ export async function extractShopifyData(env, options = {}) {
  */
 async function extractProducts(ctx) {
   const fields = [
-    'id', 'handle', 'title', 'body_html', 'product_type', 'tags',
-    'images', 'variants', 'published_at', 'updated_at', 'status',
-    'vendor', 'created_at',
+    'id',
+    'handle',
+    'title',
+    'body_html',
+    'product_type',
+    'tags',
+    'images',
+    'variants',
+    'published_at',
+    'updated_at',
+    'status',
+    'vendor',
+    'created_at',
   ].join(',');
 
   const rawProducts = await fetchAllPaginated(
@@ -169,17 +180,23 @@ function normalizeProduct(p) {
     bodyWordCount: countWords(bodyText),
     bodyText,
     productType: p.product_type || '',
-    tags: typeof p.tags === 'string' ? p.tags.split(',').map(t => t.trim()).filter(Boolean) : (p.tags || []),
+    tags:
+      typeof p.tags === 'string'
+        ? p.tags
+            .split(',')
+            .map((t) => t.trim())
+            .filter(Boolean)
+        : p.tags || [],
     vendor: p.vendor || '',
     status: p.status || 'active',
-    images: (p.images || []).map(img => ({
+    images: (p.images || []).map((img) => ({
       id: img.id,
       src: img.src,
       alt: img.alt || '',
       width: img.width,
       height: img.height,
     })),
-    imagesWithoutAlt: (p.images || []).filter(img => !img.alt).length,
+    imagesWithoutAlt: (p.images || []).filter((img) => !img.alt).length,
     imageCount: (p.images || []).length,
     variantCount: (p.variants || []).length,
     hasVariants: (p.variants || []).length > 1,
@@ -188,7 +205,6 @@ function normalizeProduct(p) {
     createdAt: p.created_at || null,
   };
 }
-
 
 // ─── Collection Extraction ───────────────────────────────────────────────────
 
@@ -199,13 +215,27 @@ function normalizeProduct(p) {
  */
 async function extractCollections(ctx) {
   const fields = [
-    'id', 'handle', 'title', 'body_html', 'published_at',
-    'updated_at', 'sort_order', 'products_count',
+    'id',
+    'handle',
+    'title',
+    'body_html',
+    'published_at',
+    'updated_at',
+    'sort_order',
+    'products_count',
   ].join(',');
 
   const [customResult, smartResult] = await Promise.allSettled([
-    fetchAllPaginated(ctx, `/custom_collections.json?fields=${fields}&limit=250`, 'custom_collections'),
-    fetchAllPaginated(ctx, `/smart_collections.json?fields=${fields}&limit=250`, 'smart_collections'),
+    fetchAllPaginated(
+      ctx,
+      `/custom_collections.json?fields=${fields}&limit=250`,
+      'custom_collections'
+    ),
+    fetchAllPaginated(
+      ctx,
+      `/smart_collections.json?fields=${fields}&limit=250`,
+      'smart_collections'
+    ),
   ]);
 
   const custom = customResult.status === 'fulfilled' ? customResult.value : [];
@@ -219,8 +249,8 @@ async function extractCollections(ctx) {
   }
 
   return [
-    ...custom.map(c => normalizeCollection(c, 'custom')),
-    ...smart.map(c => normalizeCollection(c, 'smart')),
+    ...custom.map((c) => normalizeCollection(c, 'custom')),
+    ...smart.map((c) => normalizeCollection(c, 'smart')),
   ];
 }
 
@@ -242,7 +272,6 @@ function normalizeCollection(c, type) {
   };
 }
 
-
 // ─── Page Extraction ─────────────────────────────────────────────────────────
 
 /**
@@ -251,15 +280,17 @@ function normalizeCollection(c, type) {
  */
 async function extractPages(ctx) {
   const fields = [
-    'id', 'handle', 'title', 'body_html', 'published_at',
-    'updated_at', 'created_at', 'author',
+    'id',
+    'handle',
+    'title',
+    'body_html',
+    'published_at',
+    'updated_at',
+    'created_at',
+    'author',
   ].join(',');
 
-  const rawPages = await fetchAllPaginated(
-    ctx,
-    `/pages.json?fields=${fields}&limit=250`,
-    'pages'
-  );
+  const rawPages = await fetchAllPaginated(ctx, `/pages.json?fields=${fields}&limit=250`, 'pages');
 
   return rawPages.map(normalizePage);
 }
@@ -281,7 +312,6 @@ function normalizePage(p) {
   };
 }
 
-
 // ─── Blog Post Extraction ────────────────────────────────────────────────────
 
 /**
@@ -297,14 +327,25 @@ async function extractBlogPosts(ctx) {
     'blogs'
   );
 
-  if (!blogs.length) {return [];}
+  if (!blogs.length) {
+    return [];
+  }
 
   // Step 2: For each blog, fetch its articles
   const allArticles = [];
   for (const blog of blogs) {
     const fields = [
-      'id', 'handle', 'title', 'body_html', 'summary_html', 'tags',
-      'published_at', 'updated_at', 'created_at', 'author', 'image',
+      'id',
+      'handle',
+      'title',
+      'body_html',
+      'summary_html',
+      'tags',
+      'published_at',
+      'updated_at',
+      'created_at',
+      'author',
+      'image',
     ].join(',');
 
     const articles = await fetchAllPaginated(
@@ -337,7 +378,13 @@ function normalizeArticle(a, blog) {
     bodyText,
     summaryHtml: a.summary_html || '',
     summaryWordCount: countWords(summaryText),
-    tags: typeof a.tags === 'string' ? a.tags.split(',').map(t => t.trim()).filter(Boolean) : (a.tags || []),
+    tags:
+      typeof a.tags === 'string'
+        ? a.tags
+            .split(',')
+            .map((t) => t.trim())
+            .filter(Boolean)
+        : a.tags || [],
     author: a.author || '',
     hasImage: Boolean(a.image && a.image.src),
     imageAlt: a.image?.alt || '',
@@ -346,7 +393,6 @@ function normalizeArticle(a, blog) {
     createdAt: a.created_at || null,
   };
 }
-
 
 // ─── Metafield Extraction ────────────────────────────────────────────────────
 
@@ -369,8 +415,8 @@ export async function extractMetafields(ctx, resourceType, resourceId) {
   );
 
   return raw
-    .filter(m => isSeoRelevantMetafield(m))
-    .map(m => ({
+    .filter((m) => isSeoRelevantMetafield(m))
+    .map((m) => ({
       id: m.id,
       namespace: m.namespace,
       key: m.key,
@@ -389,12 +435,20 @@ function isSeoRelevantMetafield(m) {
   const key = (m.key || '').toLowerCase();
 
   const seoNamespaces = ['global', 'seo', 'yoast', 'shopify--seo', 'custom'];
-  const seoKeys = ['title_tag', 'description_tag', 'seo_title', 'seo_description',
-    'meta_title', 'meta_description', 'canonical_url', 'og_title', 'og_description'];
+  const seoKeys = [
+    'title_tag',
+    'description_tag',
+    'seo_title',
+    'seo_description',
+    'meta_title',
+    'meta_description',
+    'canonical_url',
+    'og_title',
+    'og_description',
+  ];
 
   return seoNamespaces.includes(ns) || seoKeys.includes(key);
 }
-
 
 // ─── Aggregate Stats ─────────────────────────────────────────────────────────
 
@@ -404,14 +458,16 @@ function buildAggregateStats(products, collections, pages, blogPosts) {
   const totalWordCount = allContent.reduce((sum, item) => sum + (item.bodyWordCount || 0), 0);
   const avgWordCount = allContent.length > 0 ? Math.round(totalWordCount / allContent.length) : 0;
 
-  const productsWithoutDescription = products.filter(p => p.bodyWordCount === 0).length;
-  const productsWithShortDescription = products.filter(p => p.bodyWordCount > 0 && p.bodyWordCount < 50).length;
+  const productsWithoutDescription = products.filter((p) => p.bodyWordCount === 0).length;
+  const productsWithShortDescription = products.filter(
+    (p) => p.bodyWordCount > 0 && p.bodyWordCount < 50
+  ).length;
   const imagesWithoutAlt = products.reduce((sum, p) => sum + (p.imagesWithoutAlt || 0), 0);
   const totalImages = products.reduce((sum, p) => sum + (p.imageCount || 0), 0);
 
-  const collectionsWithoutDescription = collections.filter(c => c.bodyWordCount === 0).length;
-  const pagesWithShortContent = pages.filter(p => p.bodyWordCount < 100).length;
-  const blogPostsWithShortContent = blogPosts.filter(a => a.bodyWordCount < 300).length;
+  const collectionsWithoutDescription = collections.filter((c) => c.bodyWordCount === 0).length;
+  const pagesWithShortContent = pages.filter((p) => p.bodyWordCount < 100).length;
+  const blogPostsWithShortContent = blogPosts.filter((a) => a.bodyWordCount < 300).length;
 
   return {
     totalProducts: products.length,
@@ -427,32 +483,35 @@ function buildAggregateStats(products, collections, pages, blogPosts) {
     // Product quality
     productsWithoutDescription,
     productsWithShortDescription,
-    productDescriptionCoverage: products.length > 0
-      ? Math.round(((products.length - productsWithoutDescription) / products.length) * 100)
-      : 0,
+    productDescriptionCoverage:
+      products.length > 0
+        ? Math.round(((products.length - productsWithoutDescription) / products.length) * 100)
+        : 0,
 
     // Image quality
     totalImages,
     imagesWithoutAlt,
-    imageAltCoverage: totalImages > 0
-      ? Math.round(((totalImages - imagesWithoutAlt) / totalImages) * 100)
-      : 0,
+    imageAltCoverage:
+      totalImages > 0 ? Math.round(((totalImages - imagesWithoutAlt) / totalImages) * 100) : 0,
 
     // Collection quality
     collectionsWithoutDescription,
-    collectionDescriptionCoverage: collections.length > 0
-      ? Math.round(((collections.length - collectionsWithoutDescription) / collections.length) * 100)
-      : 0,
+    collectionDescriptionCoverage:
+      collections.length > 0
+        ? Math.round(
+            ((collections.length - collectionsWithoutDescription) / collections.length) * 100
+          )
+        : 0,
 
     // Content depth
     pagesWithShortContent,
     blogPostsWithShortContent,
-    avgBlogPostWordCount: blogPosts.length > 0
-      ? Math.round(blogPosts.reduce((sum, a) => sum + a.bodyWordCount, 0) / blogPosts.length)
-      : 0,
+    avgBlogPostWordCount:
+      blogPosts.length > 0
+        ? Math.round(blogPosts.reduce((sum, a) => sum + a.bodyWordCount, 0) / blogPosts.length)
+        : 0,
   };
 }
-
 
 // ─── Paginated Fetch ─────────────────────────────────────────────────────────
 
@@ -523,7 +582,6 @@ async function fetchAllPaginated(ctx, path, dataKey) {
   return allItems;
 }
 
-
 /**
  * Parse the Link header to extract the next page URL.
  * Format: <url>; rel="next", <url>; rel="previous"
@@ -532,16 +590,19 @@ async function fetchAllPaginated(ctx, path, dataKey) {
  * @returns {string|null} Next page URL or null
  */
 export function parseNextPageUrl(linkHeader) {
-  if (!linkHeader) {return null;}
+  if (!linkHeader) {
+    return null;
+  }
 
   const parts = linkHeader.split(',');
   for (const part of parts) {
     const match = part.match(/<([^>]+)>;\s*rel="next"/);
-    if (match) {return match[1];}
+    if (match) {
+      return match[1];
+    }
   }
   return null;
 }
-
 
 // ─── Rate Limiter ────────────────────────────────────────────────────────────
 
@@ -571,7 +632,6 @@ export function createRateLimiter(planTier = 'standard') {
   };
 }
 
-
 // ─── Utility Functions ───────────────────────────────────────────────────────
 
 /**
@@ -597,16 +657,18 @@ export function normalizeDomain(domain) {
  * Strip HTML tags and decode entities, returning plain text.
  */
 export function stripHtml(html) {
-  if (!html) {return '';}
+  if (!html) {
+    return '';
+  }
   return html
-    .replace(/<[^>]+>/g, ' ')          // Remove tags
-    .replace(/&nbsp;/gi, ' ')          // Decode &nbsp;
-    .replace(/&amp;/gi, '&')           // Decode &amp;
-    .replace(/&lt;/gi, '<')            // Decode &lt;
-    .replace(/&gt;/gi, '>')            // Decode &gt;
-    .replace(/&quot;/gi, '"')          // Decode &quot;
-    .replace(/&#39;/gi, "'")           // Decode &#39;
-    .replace(/\s+/g, ' ')             // Collapse whitespace
+    .replace(/<[^>]+>/g, ' ') // Remove tags
+    .replace(/&nbsp;/gi, ' ') // Decode &nbsp;
+    .replace(/&amp;/gi, '&') // Decode &amp;
+    .replace(/&lt;/gi, '<') // Decode &lt;
+    .replace(/&gt;/gi, '>') // Decode &gt;
+    .replace(/&quot;/gi, '"') // Decode &quot;
+    .replace(/&#39;/gi, "'") // Decode &#39;
+    .replace(/\s+/g, ' ') // Collapse whitespace
     .trim();
 }
 
@@ -614,10 +676,12 @@ export function stripHtml(html) {
  * Count words in text.
  */
 export function countWords(text) {
-  if (!text || !text.trim()) {return 0;}
+  if (!text || !text.trim()) {
+    return 0;
+  }
   return text.trim().split(/\s+/).length;
 }
 
 function sleep(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms));
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }

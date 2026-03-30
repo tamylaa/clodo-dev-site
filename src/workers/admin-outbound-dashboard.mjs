@@ -32,7 +32,8 @@ export async function handleAdminOutbound(c) {
     return jsonError('Unauthorized — admin access required', 403, c.req.raw);
   }
 
-  const { getProspectPipeline, getDiscoveryHistory, getRecentProspects, getDataQuality } = await import('../outbound/prospect-discovery.mjs');
+  const { getProspectPipeline, getDiscoveryHistory, getRecentProspects, getDataQuality } =
+    await import('../outbound/prospect-discovery.mjs');
 
   const url = new URL(c.req.url);
   const accept = c.req.raw.headers.get('Accept') || '';
@@ -57,7 +58,7 @@ export async function handleAdminOutbound(c) {
   const lastRunStored = history.length > 0 ? history[0].stored : 0;
 
   // Email count from DB (not page-limited)
-  const emailCheck = dataQuality.checks?.find(ch => ch.name === 'Contact Email Coverage');
+  const emailCheck = dataQuality.checks?.find((ch) => ch.name === 'Contact Email Coverage');
   const emailCountFromDB = emailCheck ? parseInt(emailCheck.value) || 0 : 0;
 
   const summary = {
@@ -69,16 +70,30 @@ export async function handleAdminOutbound(c) {
     phase2Ready: dataQuality.phase2Ready
       ? '✅ Phase 2 (outbound sequences) is unblocked'
       : `❌ Phase 2 blocked — ${dataQuality.blockers.length} critical issue(s)`,
-    sources: Object.entries(pipeline.bySource).map(([s, ct]) => `${s}: ${ct}`).join(' | ') || 'None active',
-    status: Object.entries(pipeline.byStatus).map(([s, ct]) => `${s}: ${ct}`).join(' | ') || 'Empty',
+    sources:
+      Object.entries(pipeline.bySource)
+        .map(([s, ct]) => `${s}: ${ct}`)
+        .join(' | ') || 'None active',
+    status:
+      Object.entries(pipeline.byStatus)
+        .map(([s, ct]) => `${s}: ${ct}`)
+        .join(' | ') || 'Empty',
   };
 
   // ── Format prospects with enrichment data ──
-  const formattedProspects = prospects.map(p => {
+  const formattedProspects = prospects.map((p) => {
     let rawParsed = null;
-    try { rawParsed = p.raw_data ? JSON.parse(p.raw_data) : null; } catch { /* ignore */ }
+    try {
+      rawParsed = p.raw_data ? JSON.parse(p.raw_data) : null;
+    } catch {
+      /* ignore */
+    }
     let techParsed = null;
-    try { techParsed = p.tech_stack ? JSON.parse(p.tech_stack) : null; } catch { /* ignore */ }
+    try {
+      techParsed = p.tech_stack ? JSON.parse(p.tech_stack) : null;
+    } catch {
+      /* ignore */
+    }
 
     return {
       id: p.id,
@@ -108,8 +123,8 @@ export async function handleAdminOutbound(c) {
     };
   });
 
-  const enrichedCount = formattedProspects.filter(p => p.enrichedAt).length;
-  const qualifiedCount = formattedProspects.filter(p => p.status === 'qualified').length;
+  const enrichedCount = formattedProspects.filter((p) => p.enrichedAt).length;
+  const qualifiedCount = formattedProspects.filter((p) => p.status === 'qualified').length;
 
   const data = {
     summary,
@@ -193,10 +208,20 @@ export async function handleAdminOutboundEmit(c) {
      WHERE status = 'qualified' AND contact_email IS NOT NULL
      ORDER BY score DESC
      LIMIT ?`
-  ).bind(batchSize).all();
+  )
+    .bind(batchSize)
+    .all();
 
   const prospects = rows?.results || [];
-  const results = { total: prospects.length, emitted: 0, forwarded: 0, skipped: 0, errors: 0, dryRun, prospects: [] };
+  const results = {
+    total: prospects.length,
+    emitted: 0,
+    forwarded: 0,
+    skipped: 0,
+    errors: 0,
+    dryRun,
+    prospects: [],
+  };
 
   for (const p of prospects) {
     // Check if already emitted via KV flag
@@ -210,46 +235,76 @@ export async function handleAdminOutboundEmit(c) {
 
     if (dryRun) {
       results.emitted++;
-      results.prospects.push({ id: p.id, domain: p.domain, email: p.contact_email, score: p.score, status: 'would-emit' });
+      results.prospects.push({
+        id: p.id,
+        domain: p.domain,
+        email: p.contact_email,
+        score: p.score,
+        status: 'would-emit',
+      });
       continue;
     }
 
     let rawParsed = {};
-    try { rawParsed = p.raw_data ? JSON.parse(p.raw_data) : {}; } catch { /* ignore */ }
+    try {
+      rawParsed = p.raw_data ? JSON.parse(p.raw_data) : {};
+    } catch {
+      /* ignore */
+    }
     let techParsed = [];
-    try { techParsed = p.tech_stack ? JSON.parse(p.tech_stack) : []; } catch { /* ignore */ }
+    try {
+      techParsed = p.tech_stack ? JSON.parse(p.tech_stack) : [];
+    } catch {
+      /* ignore */
+    }
 
     try {
-      const eventResult = await emitPlatformEvent(c.env, PLATFORM_EVENTS.OUTBOUND_PROSPECT_ENRICHED, {
-        domain: p.domain,
-        companyName: p.company_name,
-        contactEmail: p.contact_email,
-        contactName: p.contact_name,
-        source: p.source,
-        score: p.score,
-        auditScore: rawParsed.auditScore || null,
-        auditGrade: rawParsed.auditGrade || null,
-        issueCount: rawParsed.issueCount || 0,
-        passCount: rawParsed.passCount || 0,
-        techStack: Array.isArray(techParsed) ? techParsed : [],
-        primaryTopic: rawParsed.primaryTopic || null,
-        angles: rawParsed.angles || [],
-        wordCount: rawParsed.wordCount || null,
-        reportUrl: null,
-        batchId: `backfill-${Date.now()}`,
-      }, {
-        email: p.contact_email,
-        node: 'visibility-analytics',
-      }, {
-        kvPersist: false, // Skip KV journal/stream/profile to conserve KV writes (free tier: 1,000/day)
-      });
+      const eventResult = await emitPlatformEvent(
+        c.env,
+        PLATFORM_EVENTS.OUTBOUND_PROSPECT_ENRICHED,
+        {
+          domain: p.domain,
+          companyName: p.company_name,
+          contactEmail: p.contact_email,
+          contactName: p.contact_name,
+          source: p.source,
+          score: p.score,
+          auditScore: rawParsed.auditScore || null,
+          auditGrade: rawParsed.auditGrade || null,
+          issueCount: rawParsed.issueCount || 0,
+          passCount: rawParsed.passCount || 0,
+          techStack: Array.isArray(techParsed) ? techParsed : [],
+          primaryTopic: rawParsed.primaryTopic || null,
+          angles: rawParsed.angles || [],
+          wordCount: rawParsed.wordCount || null,
+          reportUrl: null,
+          batchId: `backfill-${Date.now()}`,
+        },
+        {
+          email: p.contact_email,
+          node: 'visibility-analytics',
+        },
+        {
+          kvPersist: false, // Skip KV journal/stream/profile to conserve KV writes (free tier: 1,000/day)
+        }
+      );
 
       results.emitted++;
-      if (eventResult?.forwarded) { results.forwarded++; }
-      results.prospects.push({ id: p.id, domain: p.domain, email: p.contact_email, score: p.score, forwarded: eventResult?.forwarded });
+      if (eventResult?.forwarded) {
+        results.forwarded++;
+      }
+      results.prospects.push({
+        id: p.id,
+        domain: p.domain,
+        email: p.contact_email,
+        score: p.score,
+        forwarded: eventResult?.forwarded,
+      });
 
       // Mark as emitted so we don't re-emit on next call
-      await c.env.KV_ANALYTICS?.put(emitKey, new Date().toISOString(), { expirationTtl: 30 * 86400 }).catch(() => { });
+      await c.env.KV_ANALYTICS?.put(emitKey, new Date().toISOString(), {
+        expirationTtl: 30 * 86400,
+      }).catch(() => {});
     } catch (err) {
       results.errors++;
       results.prospects.push({ id: p.id, domain: p.domain, error: err?.message });
@@ -270,7 +325,15 @@ export async function handleAdminOutboundEmit(c) {
 // ═══════════════════════════════════════════════════════════════════════════
 
 const GRADE_COLORS = { A: '#10b981', B: '#22c55e', C: '#f59e0b', D: '#f97316', F: '#ef4444' };
-const STATUS_COLORS = { new: '#94a3b8', enriched: '#3b82f6', qualified: '#10b981', sent: '#8b5cf6', engaged: '#f59e0b', converted: '#06b6d4', rejected: '#ef4444' };
+const STATUS_COLORS = {
+  new: '#94a3b8',
+  enriched: '#3b82f6',
+  qualified: '#10b981',
+  sent: '#8b5cf6',
+  engaged: '#f59e0b',
+  converted: '#06b6d4',
+  rejected: '#ef4444',
+};
 
 function _badge(text, color) {
   return `<span class="badge" style="background:${color}18;color:${color};border-color:${color}44;">${_esc(String(text))}</span>`;
@@ -284,16 +347,32 @@ function _card(label, value, color) {
 }
 
 function _timeAgo(isoStr) {
-  if (!isoStr) { return 'never'; }
+  if (!isoStr) {
+    return 'never';
+  }
   const ms = Date.now() - new Date(isoStr).getTime();
-  if (ms < 60_000) { return 'just now'; }
-  if (ms < 3_600_000) { return Math.floor(ms / 60_000) + 'm ago'; }
-  if (ms < 86_400_000) { return Math.floor(ms / 3_600_000) + 'h ago'; }
+  if (ms < 60_000) {
+    return 'just now';
+  }
+  if (ms < 3_600_000) {
+    return Math.floor(ms / 60_000) + 'm ago';
+  }
+  if (ms < 86_400_000) {
+    return Math.floor(ms / 3_600_000) + 'h ago';
+  }
   return Math.floor(ms / 86_400_000) + 'd ago';
 }
 
 function _renderDashboard(data) {
-  const { summary, dataQuality, pipeline, counts, lastEnrichment, discoveryHistory, recentProspects } = data;
+  const {
+    summary,
+    dataQuality,
+    pipeline,
+    counts,
+    lastEnrichment,
+    discoveryHistory,
+    recentProspects,
+  } = data;
 
   // ── Summary Cards ──────────────────────────────────────────────
   const cards = [
@@ -302,69 +381,88 @@ function _renderDashboard(data) {
     _card('Enriched', counts.enriched, counts.enriched > 0 ? '#3b82f6' : '#94a3b8'),
     _card('Qualified', counts.qualified, counts.qualified > 0 ? '#22c55e' : '#94a3b8'),
     _card('Unenriched', counts.unenriched, counts.unenriched > 0 ? '#f59e0b' : '#10b981'),
-    _card('Quality Grade', `${dataQuality.grade} (${dataQuality.score})`, GRADE_COLORS[dataQuality.grade] || '#94a3b8'),
+    _card(
+      'Quality Grade',
+      `${dataQuality.grade} (${dataQuality.score})`,
+      GRADE_COLORS[dataQuality.grade] || '#94a3b8'
+    ),
   ].join('');
 
   // ── Data Quality Checks ────────────────────────────────────────
-  const qualityRows = (dataQuality.checks || []).map(ch => {
-    const passed = ch.ok === true;
-    const icon = passed ? '✅' : '❌';
-    const color = passed ? '#10b981' : '#ef4444';
-    return `<tr>
+  const qualityRows = (dataQuality.checks || [])
+    .map((ch) => {
+      const passed = ch.ok === true;
+      const icon = passed ? '✅' : '❌';
+      const color = passed ? '#10b981' : '#ef4444';
+      return `<tr>
       <td style="font-size:1.1rem;width:30px;text-align:center;">${icon}</td>
       <td style="color:${color};font-weight:600;">${_esc(ch.name || '')}</td>
       <td>${_esc(ch.value != null ? String(ch.value) : '')}</td>
     </tr>`;
-  }).join('');
+    })
+    .join('');
 
   // ── Blockers ───────────────────────────────────────────────────
-  const blockerList = (dataQuality.blockers || []).map(b => {
-    const msg = typeof b === 'string' ? b : b.message || JSON.stringify(b);
-    return `<div class="alert alert-error">🚫 ${_esc(msg)}</div>`;
-  }).join('');
+  const blockerList = (dataQuality.blockers || [])
+    .map((b) => {
+      const msg = typeof b === 'string' ? b : b.message || JSON.stringify(b);
+      return `<div class="alert alert-error">🚫 ${_esc(msg)}</div>`;
+    })
+    .join('');
 
   // ── Warnings ───────────────────────────────────────────────────
-  const warningList = (dataQuality.warnings || []).map(w => {
-    const msg = typeof w === 'string' ? w : w.message || JSON.stringify(w);
-    return `<div class="alert alert-warn">⚠️ ${_esc(msg)}</div>`;
-  }).join('');
+  const warningList = (dataQuality.warnings || [])
+    .map((w) => {
+      const msg = typeof w === 'string' ? w : w.message || JSON.stringify(w);
+      return `<div class="alert alert-warn">⚠️ ${_esc(msg)}</div>`;
+    })
+    .join('');
 
   // ── Next Steps ─────────────────────────────────────────────────
-  const nextSteps = (dataQuality.nextSteps || []).map(s =>
-    `<li><strong>${_esc(s.action)}</strong> <span class="muted">(${_esc(s.effort || '')})</span></li>`
-  ).join('');
+  const nextSteps = (dataQuality.nextSteps || [])
+    .map(
+      (s) =>
+        `<li><strong>${_esc(s.action)}</strong> <span class="muted">(${_esc(s.effort || '')})</span></li>`
+    )
+    .join('');
 
   // ── Prospect Table ─────────────────────────────────────────────
-  const prospectRows = recentProspects.map(p => {
-    const sColor = STATUS_COLORS[p.status] || '#94a3b8';
-    const gColor = GRADE_COLORS[p.auditGrade] || '#64748b';
+  const prospectRows = recentProspects
+    .map((p) => {
+      const sColor = STATUS_COLORS[p.status] || '#94a3b8';
+      const gColor = GRADE_COLORS[p.auditGrade] || '#64748b';
 
-    // Email cell
-    const emailCell = p.email
-      ? `<a href="mailto:${_esc(p.email)}" class="link">${_esc(p.email)}</a>`
-      : '<span class="muted">—</span>';
+      // Email cell
+      const emailCell = p.email
+        ? `<a href="mailto:${_esc(p.email)}" class="link">${_esc(p.email)}</a>`
+        : '<span class="muted">—</span>';
 
-    // Audit grade cell
-    const auditCell = p.auditGrade
-      ? _badge(`${p.auditGrade} (${p.auditScore})`, gColor)
-      : '<span class="muted">—</span>';
+      // Audit grade cell
+      const auditCell = p.auditGrade
+        ? _badge(`${p.auditGrade} (${p.auditScore})`, gColor)
+        : '<span class="muted">—</span>';
 
-    // Tech stack cell
-    const techCell = p.techStack?.length > 0
-      ? p.techStack.slice(0, 3).map(t => `<span class="tag">${_esc(t)}</span>`).join(' ')
-      : '<span class="muted">—</span>';
+      // Tech stack cell
+      const techCell =
+        p.techStack?.length > 0
+          ? p.techStack
+              .slice(0, 3)
+              .map((t) => `<span class="tag">${_esc(t)}</span>`)
+              .join(' ')
+          : '<span class="muted">—</span>';
 
-    // Angles cell
-    const anglesCell = p.angles?.length > 0
-      ? `<span title="${_esc(p.angles.map(a => a.hook || a.type).join('\n'))}">${p.angles.length} angle${p.angles.length > 1 ? 's' : ''}</span>`
-      : '<span class="muted">—</span>';
+      // Angles cell
+      const anglesCell =
+        p.angles?.length > 0
+          ? `<span title="${_esc(p.angles.map((a) => a.hook || a.type).join('\n'))}">${p.angles.length} angle${p.angles.length > 1 ? 's' : ''}</span>`
+          : '<span class="muted">—</span>';
 
-    // Enriched time
-    const enrichedCell = p.enrichedAt
-      ? `<span title="${_esc(p.enrichedAt)}">${_timeAgo(p.enrichedAt)}</span>`
-      : '<span class="muted">—</span>';
+      // Enriched time
+      const enrichedCell = p.enrichedAt
+        ? `<span title="${_esc(p.enrichedAt)}">${_timeAgo(p.enrichedAt)}</span>`
+        : '<span class="muted">—</span>';
 
-    return `<tr>
+      return `<tr>
       <td class="company-cell">
         <div class="company-name">${_esc(p.company)}</div>
         <a href="https://${_esc(p.domain)}" target="_blank" rel="noopener" class="domain-link">${_esc(p.domain)}</a>
@@ -378,10 +476,14 @@ function _renderDashboard(data) {
       <td>${_esc(p.industry)}</td>
       <td>${enrichedCell}</td>
     </tr>`;
-  }).join('');
+    })
+    .join('');
 
   // ── Discovery History Table ────────────────────────────────────
-  const historyRows = (discoveryHistory || []).slice(0, 15).map(h => `<tr>
+  const historyRows = (discoveryHistory || [])
+    .slice(0, 15)
+    .map(
+      (h) => `<tr>
     <td>${_esc(h.source || '')}</td>
     <td class="center">${h.found ?? 0}</td>
     <td class="center">${h.stored ?? 0}</td>
@@ -389,7 +491,9 @@ function _renderDashboard(data) {
     <td class="center">${h.errors ?? 0}</td>
     <td class="center">${h.duration_ms ? h.duration_ms + 'ms' : '—'}</td>
     <td class="muted small">${_esc(h.created_at || '')}</td>
-  </tr>`).join('');
+  </tr>`
+    )
+    .join('');
 
   // ── Enrichment Status ──────────────────────────────────────────
   const enrichSection = lastEnrichment
@@ -405,14 +509,20 @@ function _renderDashboard(data) {
     : '<p class="muted">No enrichment runs yet. Click "Enrich Batch" to start.</p>';
 
   // ── Source Breakdown ───────────────────────────────────────────
-  const sourceBreakdown = Object.entries(pipeline.bySource || {}).map(([s, ct]) =>
-    `<div class="breakdown-row"><span>${_esc(s)}</span><span class="fw-600">${ct}</span></div>`
-  ).join('');
+  const sourceBreakdown = Object.entries(pipeline.bySource || {})
+    .map(
+      ([s, ct]) =>
+        `<div class="breakdown-row"><span>${_esc(s)}</span><span class="fw-600">${ct}</span></div>`
+    )
+    .join('');
 
   // ── Status Funnel ──────────────────────────────────────────────
-  const statusFunnel = Object.entries(pipeline.byStatus || {}).map(([s, ct]) =>
-    `<div class="breakdown-row">${_badge(s, STATUS_COLORS[s] || '#94a3b8')}<span class="fw-600">${ct}</span></div>`
-  ).join('');
+  const statusFunnel = Object.entries(pipeline.byStatus || {})
+    .map(
+      ([s, ct]) =>
+        `<div class="breakdown-row">${_badge(s, STATUS_COLORS[s] || '#94a3b8')}<span class="fw-600">${ct}</span></div>`
+    )
+    .join('');
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -590,21 +700,23 @@ function _renderDashboard(data) {
 // ── Enrichment Details Sub-table ─────────────────────────────────────────
 
 function _renderEnrichmentDetails(prospects) {
-  const rows = prospects.map(p => {
-    if (p.error) {
-      return `<tr>
+  const rows = prospects
+    .map((p) => {
+      if (p.error) {
+        return `<tr>
         <td>${_esc(p.domain || '')}</td>
         <td class="muted" colspan="4">${_esc(p.error)}</td>
       </tr>`;
-    }
-    return `<tr>
+      }
+      return `<tr>
       <td>${_esc(p.domain || '')}</td>
       <td class="center">${_badge(p.auditGrade || '—', GRADE_COLORS[p.auditGrade] || '#94a3b8')}</td>
       <td>${p.email ? `<span class="link">${_esc(p.email)}</span>` : '<span class="muted">—</span>'}</td>
       <td class="center">${p.score ?? '—'}</td>
       <td class="center">${p.angles || 0} angles</td>
     </tr>`;
-  }).join('');
+    })
+    .join('');
 
   return `<table class="enrich-detail">
     <thead><tr><th>Domain</th><th>Audit</th><th>Email</th><th>Score</th><th>Angles</th></tr></thead>

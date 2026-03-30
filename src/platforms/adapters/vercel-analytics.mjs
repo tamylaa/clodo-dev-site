@@ -18,9 +18,7 @@
 
 import { PlatformAdapter } from '../adapter-base.mjs';
 import { EXTERNAL_URLS } from '../../config/api-constants.mjs';
-import {
-  isAiAgentSource, isSocialSource, isSearchEngineSource,
-} from '../agent-patterns.mjs';
+import { isAiAgentSource, isSocialSource, isSearchEngineSource } from '../agent-patterns.mjs';
 
 const VERCEL_API_BASE = EXTERNAL_URLS.VERCEL_API_BASE;
 
@@ -32,14 +30,14 @@ export class VercelAnalyticsAdapter extends PlatformAdapter {
   static requiredCredentials = ['apiToken', 'projectId'];
   static optionalCredentials = ['teamId'];
   static capabilities = [
-    { id: 'visitors',    label: 'Unique Visitors',       category: 'traffic' },
-    { id: 'pageviews',   label: 'Page Views',            category: 'traffic' },
-    { id: 'web_vitals',  label: 'Web Vitals (CWV)',      category: 'performance' },
-    { id: 'top_pages',   label: 'Top Pages',             category: 'traffic' },
-    { id: 'referrers',   label: 'Top Referrers',         category: 'traffic' },
-    { id: 'countries',   label: 'Traffic by Country',    category: 'traffic' },
-    { id: 'devices',     label: 'Device Breakdown',      category: 'traffic' },
-    { id: 'speed',       label: 'Speed Insights',        category: 'performance' },
+    { id: 'visitors', label: 'Unique Visitors', category: 'traffic' },
+    { id: 'pageviews', label: 'Page Views', category: 'traffic' },
+    { id: 'web_vitals', label: 'Web Vitals (CWV)', category: 'performance' },
+    { id: 'top_pages', label: 'Top Pages', category: 'traffic' },
+    { id: 'referrers', label: 'Top Referrers', category: 'traffic' },
+    { id: 'countries', label: 'Traffic by Country', category: 'traffic' },
+    { id: 'devices', label: 'Device Breakdown', category: 'traffic' },
+    { id: 'speed', label: 'Speed Insights', category: 'performance' },
   ];
 
   async validate(credentials) {
@@ -51,15 +49,21 @@ export class VercelAnalyticsAdapter extends PlatformAdapter {
     try {
       const teamParam = credentials.teamId ? `&teamId=${credentials.teamId}` : '';
       const response = await fetch(`${VERCEL_API_BASE}/v9/projects/${projectId}?${teamParam}`, {
-        headers: { 'Authorization': `Bearer ${apiToken}` },
+        headers: { Authorization: `Bearer ${apiToken}` },
       });
 
       if (!response.ok) {
         if (response.status === 401 || response.status === 403) {
-          return { valid: false, error: 'Invalid API Token — generate one at vercel.com → Settings → Tokens' };
+          return {
+            valid: false,
+            error: 'Invalid API Token — generate one at vercel.com → Settings → Tokens',
+          };
         }
         if (response.status === 404) {
-          return { valid: false, error: 'Project not found — check your Project ID in project settings' };
+          return {
+            valid: false,
+            error: 'Project not found — check your Project ID in project settings',
+          };
         }
         return { valid: false, error: `Vercel API error: ${response.status}` };
       }
@@ -91,7 +95,9 @@ export class VercelAnalyticsAdapter extends PlatformAdapter {
       const from = startDate.toISOString();
       const to = endDate.toISOString();
 
-      console.log(`[Vercel-Adapter] Extracting ${days}-day analytics for project ${projectId.slice(0, 8)}…`);
+      console.log(
+        `[Vercel-Adapter] Extracting ${days}-day analytics for project ${projectId.slice(0, 8)}…`
+      );
 
       // ── Run ALL queries in parallel ─────────────────────────────────
       const [
@@ -110,28 +116,42 @@ export class VercelAnalyticsAdapter extends PlatformAdapter {
         _fetchDevices(apiToken, projectId, from, to, teamId),
       ]);
 
-      const _v = (r, fallback) => r.status === 'fulfilled' ? r.value : fallback;
+      const _v = (r, fallback) => (r.status === 'fulfilled' ? r.value : fallback);
       const errors = [];
       const labels = ['visitors', 'topPages', 'referrers', 'countries', 'webVitals', 'devices'];
-      [visitorResult, topPagesResult, referrerResult, countriesResult, webVitalsResult, devicesResult]
-        .forEach((r, i) => {
-          if (r.status === 'rejected') {
-            errors.push({ source: labels[i], error: r.reason?.message });
-            console.warn(`[Vercel-Adapter] ${labels[i]} query failed:`, r.reason?.message);
-          }
-        });
+      [
+        visitorResult,
+        topPagesResult,
+        referrerResult,
+        countriesResult,
+        webVitalsResult,
+        devicesResult,
+      ].forEach((r, i) => {
+        if (r.status === 'rejected') {
+          errors.push({ source: labels[i], error: r.reason?.message });
+          console.warn(`[Vercel-Adapter] ${labels[i]} query failed:`, r.reason?.message);
+        }
+      });
 
       const visitors = _v(visitorResult, { visitors: 0, pageviews: 0, daily: [] });
       const topPages = _v(topPagesResult, []);
       const referrers = _v(referrerResult, []);
       const countries = _v(countriesResult, []);
-      const webVitals = _v(webVitalsResult, { lcp: null, fid: null, cls: null, inp: null, ttfb: null });
+      const webVitals = _v(webVitalsResult, {
+        lcp: null,
+        fid: null,
+        cls: null,
+        inp: null,
+        ttfb: null,
+      });
       const devices = _v(devicesResult, { desktop: 0, mobile: 0, tablet: 0 });
 
       // Classify referrers into categories (including AI/agent)
       const referrerBreakdown = _classifyReferrers(referrers);
 
-      console.log(`[Vercel-Adapter] ✓ Done — ${visitors.visitors} visitors, ${visitors.pageviews} pageviews, ${referrerBreakdown.aiAgent} AI-agent referrals, ${errors.length} partial failures`);
+      console.log(
+        `[Vercel-Adapter] ✓ Done — ${visitors.visitors} visitors, ${visitors.pageviews} pageviews, ${referrerBreakdown.aiAgent} AI-agent referrals, ${errors.length} partial failures`
+      );
 
       return {
         timestamp: new Date().toISOString(),
@@ -151,7 +171,9 @@ export class VercelAnalyticsAdapter extends PlatformAdapter {
   }
 
   _buildSummary(data) {
-    if (!data) {return {};}
+    if (!data) {
+      return {};
+    }
     return {
       visitors: data.visitors || 0,
       pageviews: data.pageviews || 0,
@@ -174,22 +196,27 @@ export class VercelAnalyticsAdapter extends PlatformAdapter {
 async function _fetchVisitorMetrics(apiToken, projectId, from, to, teamId) {
   // Vercel Analytics uses the /v1/web/analytics endpoint
   const data = await _vercelAnalyticsQuery(apiToken, projectId, {
-    from, to, teamId,
+    from,
+    to,
+    teamId,
     type: 'visitors', // aggregate visitor count
   });
 
   // Parse the time-series for daily sparkline
-  const daily = (data.data || []).map(point => ({
+  const daily = (data.data || []).map((point) => ({
     date: point.key || point.date,
     visitors: point.visitors || point.total || 0,
     pageviews: point.pageviews || 0,
   }));
 
-  const totals = daily.reduce((acc, d) => {
-    acc.visitors += d.visitors;
-    acc.pageviews += d.pageviews;
-    return acc;
-  }, { visitors: 0, pageviews: 0 });
+  const totals = daily.reduce(
+    (acc, d) => {
+      acc.visitors += d.visitors;
+      acc.pageviews += d.pageviews;
+      return acc;
+    },
+    { visitors: 0, pageviews: 0 }
+  );
 
   return { ...totals, daily };
 }
@@ -199,12 +226,14 @@ async function _fetchVisitorMetrics(apiToken, projectId, from, to, teamId) {
  */
 async function _fetchTopPages(apiToken, projectId, from, to, teamId) {
   const data = await _vercelAnalyticsQuery(apiToken, projectId, {
-    from, to, teamId,
+    from,
+    to,
+    teamId,
     type: 'top_pages',
     limit: 50,
   });
 
-  return (data.data || []).map(item => ({
+  return (data.data || []).map((item) => ({
     page: item.key || item.path || '(unknown)',
     pageviews: item.total || item.pageviews || 0,
     visitors: item.visitors || 0,
@@ -216,12 +245,14 @@ async function _fetchTopPages(apiToken, projectId, from, to, teamId) {
  */
 async function _fetchTopReferrers(apiToken, projectId, from, to, teamId) {
   const data = await _vercelAnalyticsQuery(apiToken, projectId, {
-    from, to, teamId,
+    from,
+    to,
+    teamId,
     type: 'top_referrers',
     limit: 100,
   });
 
-  return (data.data || []).map(item => ({
+  return (data.data || []).map((item) => ({
     referrer: item.key || item.referrer || '(direct)',
     visitors: item.total || item.visitors || 0,
     pageviews: item.pageviews || 0,
@@ -233,12 +264,14 @@ async function _fetchTopReferrers(apiToken, projectId, from, to, teamId) {
  */
 async function _fetchCountries(apiToken, projectId, from, to, teamId) {
   const data = await _vercelAnalyticsQuery(apiToken, projectId, {
-    from, to, teamId,
+    from,
+    to,
+    teamId,
     type: 'top_countries',
     limit: 50,
   });
 
-  return (data.data || []).map(item => ({
+  return (data.data || []).map((item) => ({
     country: item.key || item.country || '(unknown)',
     visitors: item.total || item.visitors || 0,
   }));
@@ -252,7 +285,7 @@ async function _fetchWebVitals(apiToken, projectId, from, to, teamId) {
     const teamParam = teamId ? `&teamId=${teamId}` : '';
     const response = await fetch(
       `${VERCEL_API_BASE}/v1/speed-insights/${projectId}?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}${teamParam}`,
-      { headers: { 'Authorization': `Bearer ${apiToken}` } }
+      { headers: { Authorization: `Bearer ${apiToken}` } }
     );
 
     if (!response.ok) {
@@ -283,18 +316,25 @@ async function _fetchWebVitals(apiToken, projectId, from, to, teamId) {
  */
 async function _fetchDevices(apiToken, projectId, from, to, teamId) {
   const data = await _vercelAnalyticsQuery(apiToken, projectId, {
-    from, to, teamId,
+    from,
+    to,
+    teamId,
     type: 'top_devices',
     limit: 10,
   });
 
   const result = { desktop: 0, mobile: 0, tablet: 0, other: 0 };
-  for (const item of (data.data || [])) {
+  for (const item of data.data || []) {
     const device = (item.key || '').toLowerCase();
-    if (device.includes('desktop'))     {result.desktop = item.total || 0;}
-    else if (device.includes('mobile')) {result.mobile = item.total || 0;}
-    else if (device.includes('tablet')) {result.tablet = item.total || 0;}
-    else {result.other += item.total || 0;}
+    if (device.includes('desktop')) {
+      result.desktop = item.total || 0;
+    } else if (device.includes('mobile')) {
+      result.mobile = item.total || 0;
+    } else if (device.includes('tablet')) {
+      result.tablet = item.total || 0;
+    } else {
+      result.other += item.total || 0;
+    }
   }
   return result;
 }
@@ -341,16 +381,24 @@ function _classifyReferrers(referrers) {
  * GSC completely misses.
  */
 function _categorizeReferrer(referrer) {
-  if (!referrer || referrer === '(direct)') {return 'direct';}
+  if (!referrer || referrer === '(direct)') {
+    return 'direct';
+  }
 
   // ── AI / Agent referrers ────────────────────────────────────────
-  if (isAiAgentSource(referrer)) {return 'aiAgent';}
+  if (isAiAgentSource(referrer)) {
+    return 'aiAgent';
+  }
 
   // ── Search engines (organic) ────────────────────────────────────
-  if (isSearchEngineSource(referrer)) {return 'organic';}
+  if (isSearchEngineSource(referrer)) {
+    return 'organic';
+  }
 
   // ── Social media ────────────────────────────────────────────────
-  if (isSocialSource(referrer)) {return 'social';}
+  if (isSocialSource(referrer)) {
+    return 'social';
+  }
 
   return 'referral';
 }
@@ -374,12 +422,16 @@ async function _vercelAnalyticsQuery(apiToken, projectId, params) {
   const url = `${VERCEL_API_BASE}/v1/web/analytics/${projectId}?type=${type}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}${limitParam}${teamParam}`;
 
   const response = await vercelBreaker.execute(() =>
-    resilientFetch(url, {
-      headers: {
-        'Authorization': `Bearer ${apiToken}`,
-        'Content-Type': 'application/json',
+    resilientFetch(
+      url,
+      {
+        headers: {
+          Authorization: `Bearer ${apiToken}`,
+          'Content-Type': 'application/json',
+        },
       },
-    }, { maxAttempts: 2, baseDelayMs: 500, label: 'vercel-analytics', quiet: true })
+      { maxAttempts: 2, baseDelayMs: 500, label: 'vercel-analytics', quiet: true }
+    )
   );
 
   if (!response.ok) {

@@ -3,7 +3,7 @@
  * Fetches multi-dimensional data from GSC API using OAuth or Service Account authentication
  *
  * DO NOT EDIT DIRECTLY without updating src/extractors/CLAUDE.md and human review.
- * 
+ *
  * Extraction strategy (9 query sets):
  *   1. query × page       → keyword-to-page mapping
  *   2. query × country     → geo performance per keyword
@@ -44,7 +44,7 @@ async function extractWithOAuth(env, options = {}) {
     clientId: env.GOOGLE_SEARCH_CONSOLE_CLIENT_ID,
     clientSecret: env.GOOGLE_SEARCH_CONSOLE_CLIENT_SECRET,
     refreshToken: env.GOOGLE_SEARCH_CONSOLE_REFRESH_TOKEN,
-    siteUrl: env.SITE_URL
+    siteUrl: env.SITE_URL,
   };
 
   if (!config.siteUrl) {
@@ -107,7 +107,7 @@ async function extractWithServiceAccount(env, options = {}) {
  * Get an access token using a Google service account key.
  * Uses the Web Crypto API (crypto.subtle) instead of Node.js crypto,
  * so it works on Cloudflare Workers, Deno, browsers, etc.
- * 
+ *
  * Exported for reuse by gsc-indexing.mjs (URL Inspection API).
  */
 export async function getServiceAccountAccessToken(keyData) {
@@ -118,7 +118,7 @@ export async function getServiceAccountAccessToken(keyData) {
     scope: 'https://www.googleapis.com/auth/webmasters.readonly',
     aud: GOOGLE_OAUTH.TOKEN_ENDPOINT,
     iat: now,
-    exp: now + 3600
+    exp: now + 3600,
   };
 
   // Base64url encode helper
@@ -126,7 +126,9 @@ export async function getServiceAccountAccessToken(keyData) {
     const json = JSON.stringify(obj);
     const bytes = new TextEncoder().encode(json);
     return btoa(String.fromCharCode(...bytes))
-      .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '');
   };
 
   const headerB64 = b64url(header);
@@ -138,7 +140,7 @@ export async function getServiceAccountAccessToken(keyData) {
     .replace(/-----BEGIN PRIVATE KEY-----/g, '')
     .replace(/-----END PRIVATE KEY-----/g, '')
     .replace(/\s/g, '');
-  const binaryKey = Uint8Array.from(atob(pemBody), c => c.charCodeAt(0));
+  const binaryKey = Uint8Array.from(atob(pemBody), (c) => c.charCodeAt(0));
 
   const cryptoKey = await crypto.subtle.importKey(
     'pkcs8',
@@ -156,7 +158,9 @@ export async function getServiceAccountAccessToken(keyData) {
   );
 
   const signatureB64 = btoa(String.fromCharCode(...new Uint8Array(signatureBuffer)))
-    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
 
   const jwt = `${signingInput}.${signatureB64}`;
 
@@ -164,12 +168,14 @@ export async function getServiceAccountAccessToken(keyData) {
   const response = await fetch(GOOGLE_OAUTH.TOKEN_ENDPOINT, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: `grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=${jwt}`
+    body: `grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=${jwt}`,
   });
 
   if (!response.ok) {
     const errorText = await response.text();
-    throw new Error(`Google token exchange failed: ${response.status} — ${errorText.slice(0, 300)}`);
+    throw new Error(
+      `Google token exchange failed: ${response.status} — ${errorText.slice(0, 300)}`
+    );
   }
 
   const tokenData = await response.json();
@@ -186,12 +192,14 @@ export async function getGoogleAccessToken(config) {
         client_id: config.clientId,
         client_secret: config.clientSecret,
         refresh_token: config.refreshToken,
-        grant_type: 'refresh_token'
-      })
+        grant_type: 'refresh_token',
+      }),
     });
 
     if (!response || !response.ok) {
-      throw new Error('Failed to get Google access token: ' + (response ? response.status : 'no response'));
+      throw new Error(
+        'Failed to get Google access token: ' + (response ? response.status : 'no response')
+      );
     }
 
     const data = await response.json();
@@ -207,15 +215,13 @@ export async function getGoogleAccessToken(config) {
 /**
  * Compute the date range for extraction.
  * Supports explicit overrides (for backfill) or incremental `since`.
- * 
+ *
  * @param {Date|string|null} since - Fetch data starting from this date
  * @param {string|null} explicitStart - Explicit start date (YYYY-MM-DD), overrides `since`
  * @param {string|null} explicitEnd - Explicit end date (YYYY-MM-DD), overrides default
  */
 function getDateRange(since, explicitStart = null, explicitEnd = null) {
-  const endDate = explicitEnd
-    ? new Date(explicitEnd)
-    : new Date(Date.now() - GSC_DATA_LAG_MS); // 2-day lag
+  const endDate = explicitEnd ? new Date(explicitEnd) : new Date(Date.now() - GSC_DATA_LAG_MS); // 2-day lag
 
   // When no 'since' or explicit start: use full platform history (~16 months).
   // GSC API efficiently aggregates any date range in a single API call.
@@ -228,7 +234,7 @@ function getDateRange(since, explicitStart = null, explicitEnd = null) {
 
   return {
     startDate: startDate.toISOString().split('T')[0],
-    endDate: endDate.toISOString().split('T')[0]
+    endDate: endDate.toISOString().split('T')[0],
   };
 }
 
@@ -245,7 +251,11 @@ function getDateRange(since, explicitStart = null, explicitEnd = null) {
  * @param {Object} opts - Query options
  * @returns {Promise<Array>} Array of result rows
  */
-async function gscQuery(accessToken, siteUrl, { dimensions, rowLimit = 25000, startDate, endDate, dimensionFilterGroups }) {
+async function gscQuery(
+  accessToken,
+  siteUrl,
+  { dimensions, rowLimit = 25000, startDate, endDate, dimensionFilterGroups }
+) {
   const dimLabel = dimensions.join('×');
   const allRows = [];
   let startRow = 0;
@@ -267,10 +277,10 @@ async function gscQuery(accessToken, siteUrl, { dimensions, rowLimit = 25000, st
       {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${accessToken}`,
-          'Content-Type': 'application/json'
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
         },
-        body: JSON.stringify(body)
+        body: JSON.stringify(body),
       },
       {
         label: `GSC:${dimLabel}`,
@@ -281,28 +291,38 @@ async function gscQuery(accessToken, siteUrl, { dimensions, rowLimit = 25000, st
 
     if (!response.ok) {
       const errorText = await response.text();
-      throw new Error(`GSC API ${dimLabel} failed: ${response.status} — ${errorText.slice(0, 200)}`);
+      throw new Error(
+        `GSC API ${dimLabel} failed: ${response.status} — ${errorText.slice(0, 200)}`
+      );
     }
 
     const data = await response.json();
     const rows = data.rows || [];
-    for (let i = 0; i < rows.length; i++) { allRows.push(rows[i]); }
+    for (let i = 0; i < rows.length; i++) {
+      allRows.push(rows[i]);
+    }
 
     // If we received fewer rows than the limit, we've exhausted the result set
-    if (rows.length < rowLimit) { break; }
+    if (rows.length < rowLimit) {
+      break;
+    }
 
     // Advance the cursor for the next page
     startRow += rows.length;
 
     // Safety cap to prevent infinite pagination loops
     if (allRows.length >= GSC_PAGINATION_CAP) {
-      console.warn(`[GSC] Pagination cap reached for ${dimLabel}: ${allRows.length} rows (cap: ${GSC_PAGINATION_CAP})`);
+      console.warn(
+        `[GSC] Pagination cap reached for ${dimLabel}: ${allRows.length} rows (cap: ${GSC_PAGINATION_CAP})`
+      );
       break;
     }
   }
 
   if (startRow > 0) {
-    console.log(`[GSC] ${dimLabel}: paginated ${Math.ceil(allRows.length / rowLimit)} pages, ${allRows.length} total rows`);
+    console.log(
+      `[GSC] ${dimLabel}: paginated ${Math.ceil(allRows.length / rowLimit)} pages, ${allRows.length} total rows`
+    );
   }
 
   return allRows;
@@ -314,7 +334,11 @@ async function fetchAllDimensions(accessToken, config) {
   const { siteUrl, since, startDate: explicitStart, endDate: explicitEnd, incremental } = config;
 
   // Full window for aggregate queries (query×page, query×country, etc.)
-  const { startDate: aggStartDate, endDate: aggEndDate } = getDateRange(null, explicitStart, explicitEnd);
+  const { startDate: aggStartDate, endDate: aggEndDate } = getDateRange(
+    null,
+    explicitStart,
+    explicitEnd
+  );
 
   // Delta window for date-series queries (query×date, page×date, daily totals).
   // In incremental mode, date-series queries use a shorter window (7 days) which
@@ -322,12 +346,14 @@ async function fetchAllDimensions(accessToken, config) {
   // queries per day vs only ~20 queries per day across 480 days.
   const dateSeriesStart = incremental
     ? new Date(Date.now() - GSC_DATA_LAG_MS - GSC_DELTA_WINDOW_MS).toISOString().split('T')[0]
-    : (explicitStart || (since ? new Date(since).toISOString().split('T')[0] : aggStartDate));
+    : explicitStart || (since ? new Date(since).toISOString().split('T')[0] : aggStartDate);
   const dateSeriesEnd = aggEndDate; // Always same end
 
   const aggLabel = explicitStart ? 'Backfill' : 'Full';
   const dateLabel = incremental ? `Incremental(${dateSeriesStart})` : aggLabel;
-  console.log(`[GSC] Extraction — aggregates: ${aggLabel} ${aggStartDate}→${aggEndDate}, date-series: ${dateLabel} ${dateSeriesStart}→${dateSeriesEnd}`);
+  console.log(
+    `[GSC] Extraction — aggregates: ${aggLabel} ${aggStartDate}→${aggEndDate}, date-series: ${dateLabel} ${dateSeriesStart}→${dateSeriesEnd}`
+  );
 
   // Run GSC queries in 3 sequential batches to stay within the 128MB Worker memory limit.
   // Each batch runs its queries in parallel, but only one batch is alive at a time.
@@ -339,19 +365,22 @@ async function fetchAllDimensions(accessToken, config) {
     gscQuery(accessToken, siteUrl, {
       dimensions: ['query', 'page'],
       rowLimit: 5000,
-      startDate: aggStartDate, endDate: aggEndDate
+      startDate: aggStartDate,
+      endDate: aggEndDate,
     }),
     // 2. query × country — geo performance per keyword (aggregate — full window)
     gscQuery(accessToken, siteUrl, {
       dimensions: ['query', 'country'],
       rowLimit: 5000,
-      startDate: aggStartDate, endDate: aggEndDate
+      startDate: aggStartDate,
+      endDate: aggEndDate,
     }),
     // 3. query × device — device performance per keyword (aggregate — full window)
     gscQuery(accessToken, siteUrl, {
       dimensions: ['query', 'device'],
       rowLimit: 10000,
-      startDate: aggStartDate, endDate: aggEndDate
+      startDate: aggStartDate,
+      endDate: aggEndDate,
     }),
   ]);
 
@@ -361,25 +390,29 @@ async function fetchAllDimensions(accessToken, config) {
     gscQuery(accessToken, siteUrl, {
       dimensions: ['page', 'country'],
       rowLimit: 5000,
-      startDate: aggStartDate, endDate: aggEndDate
+      startDate: aggStartDate,
+      endDate: aggEndDate,
     }),
     // 5. page × device — page device performance (aggregate — full window)
     gscQuery(accessToken, siteUrl, {
       dimensions: ['page', 'device'],
       rowLimit: 5000,
-      startDate: aggStartDate, endDate: aggEndDate
+      startDate: aggStartDate,
+      endDate: aggEndDate,
     }),
     // 6. query × date — keyword trends over time (date-series — delta window)
     gscQuery(accessToken, siteUrl, {
       dimensions: ['query', 'date'],
       rowLimit: 10000,
-      startDate: dateSeriesStart, endDate: dateSeriesEnd
+      startDate: dateSeriesStart,
+      endDate: dateSeriesEnd,
     }),
     // 7. page × date — page trends over time (date-series — delta window)
     gscQuery(accessToken, siteUrl, {
       dimensions: ['page', 'date'],
       rowLimit: 10000,
-      startDate: dateSeriesStart, endDate: dateSeriesEnd
+      startDate: dateSeriesStart,
+      endDate: dateSeriesEnd,
     }),
   ]);
 
@@ -389,19 +422,23 @@ async function fetchAllDimensions(accessToken, config) {
     gscQuery(accessToken, siteUrl, {
       dimensions: ['searchAppearance'],
       rowLimit: 1000,
-      startDate: aggStartDate, endDate: aggEndDate
+      startDate: aggStartDate,
+      endDate: aggEndDate,
     }),
     // 9. date — daily totals for trend line (date-series — delta window)
     gscQuery(accessToken, siteUrl, {
       dimensions: ['date'],
       rowLimit: 500,
-      startDate: dateSeriesStart, endDate: dateSeriesEnd
-    })
+      startDate: dateSeriesStart,
+      endDate: dateSeriesEnd,
+    }),
   ]);
 
   // Helper to extract value or log warning
   const unwrap = (result, name) => {
-    if (result.status === 'fulfilled') { return result.value; }
+    if (result.status === 'fulfilled') {
+      return result.value;
+    }
     console.warn(`[GSC] ${name} query failed:`, result.reason?.message);
     return [];
   };
@@ -426,22 +463,46 @@ async function fetchAllDimensions(accessToken, config) {
     pageCountryMap: parseMultiDim(unwrap(pageCountry, 'page×country'), ['page', 'country']),
     pageDeviceMap: parseMultiDim(unwrap(pageDevice, 'page×device'), ['page', 'device']),
     pageDateSeries: parseMultiDim(unwrap(pageDate, 'page×date'), ['page', 'date']),
-    searchAppearance: parseMultiDim(unwrap(searchAppearance, 'searchAppearance'), ['searchAppearance']),
+    searchAppearance: parseMultiDim(unwrap(searchAppearance, 'searchAppearance'), [
+      'searchAppearance',
+    ]),
     dailyTotals: parseDailyTotals(unwrap(dailyTotals, 'date')),
 
     // Extraction metadata
-    errors: []
+    errors: [],
   };
 
   // Collect any errors
-  const names = ['query×page', 'query×country', 'query×device', 'query×date', 'page×country', 'page×device', 'page×date', 'searchAppearance', 'date'];
-  [queryPage, queryCountry, queryDevice, queryDate, pageCountry, pageDevice, pageDate, searchAppearance, dailyTotals].forEach((r, i) => {
+  const names = [
+    'query×page',
+    'query×country',
+    'query×device',
+    'query×date',
+    'page×country',
+    'page×device',
+    'page×date',
+    'searchAppearance',
+    'date',
+  ];
+  [
+    queryPage,
+    queryCountry,
+    queryDevice,
+    queryDate,
+    pageCountry,
+    pageDevice,
+    pageDate,
+    searchAppearance,
+    dailyTotals,
+  ].forEach((r, i) => {
     if (r.status === 'rejected') {
       result.errors.push({ source: names[i], error: r.reason?.message });
     }
   });
 
-  console.log(`[GSC] ✓ Multi-dimensional extraction complete — ${result.queries.length} queries, ${result.pages.length} pages, ${result.dailyTotals.length} days, ${result.queryPageMap.length} query-page pairs`);
+  console.log(
+    `[GSC] ✓ Multi-dimensional extraction complete — ${result.queries.length} queries, ${result.pages.length} pages, ${result.dailyTotals.length} days, ${result.queryPageMap.length} query-page pairs`
+  );
 
   return result;
 }
@@ -453,12 +514,12 @@ async function fetchAllDimensions(accessToken, config) {
  * Each GSC row has keys[] matching the dimensions array, plus clicks/impressions/ctr/position.
  */
 function parseMultiDim(rows, dimensionNames) {
-  return rows.map(row => {
+  return rows.map((row) => {
     const entry = {
       clicks: row.clicks,
       impressions: row.impressions,
       ctr: row.ctr,
-      position: row.position
+      position: row.position,
     };
     dimensionNames.forEach((dim, i) => {
       entry[dim] = row.keys[i];
@@ -485,12 +546,12 @@ function parseQueryRows(deviceRows) {
   }
 
   return Array.from(queryMap.values())
-    .map(q => ({
+    .map((q) => ({
       query: q.query,
       clicks: q.clicks,
       impressions: q.impressions,
       ctr: q.impressions > 0 ? q.clicks / q.impressions : 0,
-      position: q.impressions > 0 ? q.posWeightedSum / q.impressions : 0
+      position: q.impressions > 0 ? q.posWeightedSum / q.impressions : 0,
     }))
     .sort((a, b) => b.impressions - a.impressions);
 }
@@ -512,12 +573,12 @@ function parsePageRows(deviceRows) {
   }
 
   return Array.from(pageMap.values())
-    .map(p => ({
+    .map((p) => ({
       page: p.page,
       clicks: p.clicks,
       impressions: p.impressions,
       ctr: p.impressions > 0 ? p.clicks / p.impressions : 0,
-      position: p.impressions > 0 ? p.posWeightedSum / p.impressions : 0
+      position: p.impressions > 0 ? p.posWeightedSum / p.impressions : 0,
     }))
     .sort((a, b) => b.impressions - a.impressions);
 }
@@ -527,12 +588,12 @@ function parsePageRows(deviceRows) {
  */
 function parseDailyTotals(rows) {
   return rows
-    .map(row => ({
+    .map((row) => ({
       date: row.keys[0],
       clicks: row.clicks,
       impressions: row.impressions,
       ctr: row.ctr,
-      position: row.position
+      position: row.position,
     }))
     .sort((a, b) => a.date.localeCompare(b.date));
 }

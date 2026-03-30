@@ -26,17 +26,21 @@ import { SERVICE_NAMES } from '../config/service-names.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'admin-enrichment' });
 
-
 /** Extract recommendation bullet points from AI response text — same logic as user-cockpit. */
 function _extractRecommendations(text) {
-  if (!text) { return []; }
+  if (!text) {
+    return [];
+  }
   const recs = [];
   const lines = text.split('\n');
   for (const line of lines) {
     const trimmed = line.trim();
     if (/^[\d]+[.)]\s|^[-*•]\s/.test(trimmed)) {
       const cleaned = trimmed.replace(/^[\d]+[.)]\s*|^[-*•]\s*/, '').trim();
-      const title = cleaned.replace(/^\*\*(.+?)\*\*\s*[-–—:]?\s*/, '$1 — ').replace(/\s*[-–—]\s*$/, '').trim();
+      const title = cleaned
+        .replace(/^\*\*(.+?)\*\*\s*[-–—:]?\s*/, '$1 — ')
+        .replace(/\s*[-–—]\s*$/, '')
+        .trim();
       if (cleaned.length > 10 && cleaned.length < 500) {
         recs.push({
           id: `ai-rec-${recs.length + 1}`,
@@ -53,9 +57,17 @@ function _extractRecommendations(text) {
 }
 
 function _extractHeadline(text) {
-  if (!text) { return null; }
-  const first = text.split('\n').filter(l => l.trim())[0];
-  return first?.replace(/^[#*\-\s]+/, '').replace(/\*+$/, '').trim().slice(0, 200) || null;
+  if (!text) {
+    return null;
+  }
+  const first = text.split('\n').filter((l) => l.trim())[0];
+  return (
+    first
+      ?.replace(/^[#*\-\s]+/, '')
+      .replace(/\*+$/, '')
+      .trim()
+      .slice(0, 200) || null
+  );
 }
 
 export async function handleAdminEnrich(c) {
@@ -72,9 +84,17 @@ export async function handleAdminEnrich(c) {
   } catch {
     return c.json({ error: 'Missing JSON body with email' }, 400);
   }
-  if (!email) { return c.json({ error: 'email is required' }, 400); }
+  if (!email) {
+    return c.json({ error: 'email is required' }, 400);
+  }
 
-  const results = { email, timestamp: new Date().toISOString(), ai: null, pagespeed: null, errors: [] };
+  const results = {
+    email,
+    timestamp: new Date().toISOString(),
+    ai: null,
+    pagespeed: null,
+    errors: [],
+  };
   const userKvPrefix = `user:${email}`;
 
   // ── 1. AI Welcome Enrichment ────────────────────────────────────────────
@@ -93,12 +113,14 @@ export async function handleAdminEnrich(c) {
       if (cached?.data) {
         const summary = cached.data.summary || cached.data.gscSummary || {};
         const topQueries = (cached.data.queries || cached.data.topQueries || []).slice(0, 15);
-        prompt = `Welcome analysis for a new user. Their site has ${summary.totalClicks || 0} clicks, ` +
+        prompt =
+          `Welcome analysis for a new user. Their site has ${summary.totalClicks || 0} clicks, ` +
           `${summary.totalImpressions || 0} impressions, avg position ${(summary.avgPosition || 0).toFixed(1)} ` +
-          `over 90 days. Top keywords: ${topQueries.map(q => q.query).join(', ')}. ` +
+          `over 90 days. Top keywords: ${topQueries.map((q) => q.query).join(', ')}. ` +
           `Provide: 1) A warm, encouraging one-sentence headline. 2) Top 3 quick wins. 3) One thing they're doing well.`;
       } else {
-        prompt = `Welcome analysis for a new user who just connected their Google Search Console. ` +
+        prompt =
+          `Welcome analysis for a new user who just connected their Google Search Console. ` +
           `We don't have their data yet. Provide: 1) A warm, encouraging one-sentence headline about getting started. ` +
           `2) Top 3 things to check first in Search Console. 3) One encouraging note about taking the first step.`;
       }
@@ -121,7 +143,7 @@ export async function handleAdminEnrich(c) {
         await logPlatformApiUsage(env.DB, email, 'ai_welcome', aiResponse.model || 'unknown', {
           tokensUsed: aiResponse.tokensUsed || 500,
           costEstimateUsd: 0.005,
-          context: 'admin_enrich_trigger'
+          context: 'admin_enrich_trigger',
         });
         results.ai = {
           success: true,
@@ -187,13 +209,21 @@ export async function handleAdminEnrich(c) {
         await logPlatformApiUsage(env.DB, email, 'pagespeed', 'pagespeed', {
           tokensUsed: 0,
           costEstimateUsd: 0,
-          context: 'admin_enrich_trigger'
+          context: 'admin_enrich_trigger',
         });
 
-        results.pagespeed = { success: true, scores: pageSpeedResult.scores, cwv: pageSpeedResult.cwv };
+        results.pagespeed = {
+          success: true,
+          scores: pageSpeedResult.scores,
+          cwv: pageSpeedResult.cwv,
+        };
       } else {
         const errorText = await psiResp.text();
-        results.pagespeed = { success: false, status: psiResp.status, error: errorText.slice(0, 300) };
+        results.pagespeed = {
+          success: false,
+          status: psiResp.status,
+          error: errorText.slice(0, 300),
+        };
       }
     }
   } catch (psiErr) {

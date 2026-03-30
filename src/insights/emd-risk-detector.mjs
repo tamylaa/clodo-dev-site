@@ -31,7 +31,7 @@
 const MIN_PAGES_SCANNED = 3;
 
 /** Percentage of pages that must exhibit the pattern to flag site-wide risk */
-const SITE_WIDE_THRESHOLD_PCT = 0.30; // 30%
+const SITE_WIDE_THRESHOLD_PCT = 0.3; // 30%
 
 /** Minimum domain token length to consider (avoids matching "a", "to", etc.) */
 const MIN_TOKEN_LENGTH = 3;
@@ -49,16 +49,22 @@ export function detectEmdRisk(consolidatedData, options = {}) {
   const siteUrl = options.siteUrl || consolidatedData?.siteUrl || '';
   const contentAudit = options.contentAudit;
 
-  if (!siteUrl || !contentAudit?.pages?.length) { return []; }
+  if (!siteUrl || !contentAudit?.pages?.length) {
+    return [];
+  }
 
   // ── 1. Extract domain keywords ────────────────────────────────────
   const domainTokens = _extractDomainTokens(siteUrl);
-  if (domainTokens.length === 0) { return []; }
+  if (domainTokens.length === 0) {
+    return [];
+  }
 
   // ── 2. Scan pages for over-optimization pattern ───────────────────
-  const scannedPages = contentAudit.pages.filter(p => p.elements && !p.error);
+  const scannedPages = contentAudit.pages.filter((p) => p.elements && !p.error);
   const eligiblePages = scannedPages.filter(_isConfidenceEligible);
-  if (eligiblePages.length < MIN_PAGES_SCANNED) { return []; }
+  if (eligiblePages.length < MIN_PAGES_SCANNED) {
+    return [];
+  }
   const lowConfidenceExcludedCount = Math.max(0, scannedPages.length - eligiblePages.length);
 
   const flaggedPages = [];
@@ -66,7 +72,7 @@ export function detectEmdRisk(consolidatedData, options = {}) {
   for (const page of eligiblePages) {
     const el = page.elements;
     const titleLower = (el.title || '').toLowerCase();
-    const h1Lower = (el.h1s || []).map(h => h.toLowerCase()).join(' ');
+    const h1Lower = (el.h1s || []).map((h) => h.toLowerCase()).join(' ');
     const metaLower = (el.metaDescription || '').toLowerCase();
 
     // Check if ANY domain token appears in ALL three elements
@@ -88,7 +94,9 @@ export function detectEmdRisk(consolidatedData, options = {}) {
     }
   }
 
-  if (flaggedPages.length === 0) { return []; }
+  if (flaggedPages.length === 0) {
+    return [];
+  }
 
   // ── 3. Generate insights ──────────────────────────────────────────
   /** @type {import('./insights-engine.mjs').InsightResult[]} */
@@ -110,7 +118,7 @@ export function detectEmdRisk(consolidatedData, options = {}) {
         lowConfidenceExcludedCount,
         confidencePolicy: 'high-medium-only',
         domainTokens: domainTokens.slice(0, 3),
-        topPages: flaggedPages.slice(0, 5).map(p => ({
+        topPages: flaggedPages.slice(0, 5).map((p) => ({
           url: p.url,
           token: p.token,
           wordCount: p.wordCount,
@@ -125,9 +133,10 @@ export function detectEmdRisk(consolidatedData, options = {}) {
   // Individual page alerts (top 3, only if not already covered by site-wide)
   const pagesToAlert = isSiteWide ? flaggedPages.slice(0, 3) : flaggedPages.slice(0, 5);
   for (const page of pagesToAlert) {
-    const thinWarning = page.wordCount > 0 && page.wordCount < 300
-      ? ' This page also has thin content, compounding the risk.'
-      : '';
+    const thinWarning =
+      page.wordCount > 0 && page.wordCount < 300
+        ? ' This page also has thin content, compounding the risk.'
+        : '';
 
     insights.push({
       type: 'emd-risk',
@@ -172,8 +181,8 @@ function _extractDomainTokens(siteUrl) {
     // Split on dots, hyphens, underscores
     return core
       .split(/[.\-_]+/)
-      .map(t => t.toLowerCase())
-      .filter(t => t.length >= MIN_TOKEN_LENGTH);
+      .map((t) => t.toLowerCase())
+      .filter((t) => t.length >= MIN_TOKEN_LENGTH);
   } catch {
     return [];
   }
@@ -181,16 +190,35 @@ function _extractDomainTokens(siteUrl) {
 
 /** Common stop words that shouldn't count as domain keywords */
 const STOP_WORDS = new Set([
-  'the', 'and', 'for', 'are', 'but', 'not', 'you', 'all',
-  'can', 'had', 'her', 'was', 'one', 'our', 'out', 'has',
-  'get', 'best', 'top', 'new', 'www', 'com',
+  'the',
+  'and',
+  'for',
+  'are',
+  'but',
+  'not',
+  'you',
+  'all',
+  'can',
+  'had',
+  'her',
+  'was',
+  'one',
+  'our',
+  'out',
+  'has',
+  'get',
+  'best',
+  'top',
+  'new',
+  'www',
+  'com',
 ]);
 
 function _shortPath(url) {
   try {
     return new URL(url).pathname;
   } catch {
-    return url?.length > 60 ? url.slice(0, 57) + '…' : (url || '');
+    return url?.length > 60 ? url.slice(0, 57) + '…' : url || '';
   }
 }
 

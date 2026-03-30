@@ -1,6 +1,6 @@
 /**
  * Data Formatter — Transform raw analytics intelligence into chart-ready structures
- * 
+ *
  * Converts the output of keyword-clusters, opportunity-scorer, trend-detector,
  * and consolidator into normalized data shapes for SVG charts and Chart.js.
  */
@@ -10,10 +10,14 @@ import { TTL_MS } from '../config/ttl.mjs';
 // ── Quadrant assignment for scatter plots ──────────────────────────────────
 
 const QUADRANTS = {
-  QUICK_WINS: { label: 'Quick Wins', color: '#22c55e', description: 'High impressions, positions 4-10' },
-  HARVEST:    { label: 'Harvest',    color: '#3b82f6', description: 'Top 3, high impressions' },
+  QUICK_WINS: {
+    label: 'Quick Wins',
+    color: '#22c55e',
+    description: 'High impressions, positions 4-10',
+  },
+  HARVEST: { label: 'Harvest', color: '#3b82f6', description: 'Top 3, high impressions' },
   LONG_SHOTS: { label: 'Long Shots', color: '#f59e0b', description: 'High impressions, page 2+' },
-  MAINTAIN:   { label: 'Maintain',   color: '#6b7280', description: 'Low impressions, good positions' }
+  MAINTAIN: { label: 'Maintain', color: '#6b7280', description: 'Low impressions, good positions' },
 };
 
 /**
@@ -24,9 +28,15 @@ export function assignQuadrant(position, impressions, medianImpressions = 100) {
   const goodPosition = position <= 10;
   const topPosition = position <= 3;
 
-  if (topPosition && highImpressions) {return 'HARVEST';}
-  if (goodPosition && highImpressions) {return 'QUICK_WINS';}
-  if (!goodPosition && highImpressions) {return 'LONG_SHOTS';}
+  if (topPosition && highImpressions) {
+    return 'HARVEST';
+  }
+  if (goodPosition && highImpressions) {
+    return 'QUICK_WINS';
+  }
+  if (!goodPosition && highImpressions) {
+    return 'LONG_SHOTS';
+  }
   return 'MAINTAIN';
 }
 
@@ -36,7 +46,7 @@ export function assignQuadrant(position, impressions, medianImpressions = 100) {
  * Format opportunity data for a scatter plot.
  * X = impressions (volume), Y = position (inverted — lower is better),
  * size = CTR gap, color = quadrant.
- * 
+ *
  * @param {object} opportunities - Output from scoreOpportunities()
  * @param {object} [trends] - Optional output from detectTrends()
  * @returns {{ points: Array, quadrants: object, bounds: object }}
@@ -50,7 +60,8 @@ export function formatScatterPlotData(opportunities, trends = null) {
 
   // Compute median impressions for quadrant threshold
   const sortedImpressions = [...keywords].sort((a, b) => a.impressions - b.impressions);
-  const medianImpressions = sortedImpressions[Math.floor(sortedImpressions.length / 2)]?.impressions || 100;
+  const medianImpressions =
+    sortedImpressions[Math.floor(sortedImpressions.length / 2)]?.impressions || 100;
 
   // Build trend lookup for color enrichment
   const trendLookup = new Map();
@@ -60,7 +71,7 @@ export function formatScatterPlotData(opportunities, trends = null) {
     }
   }
 
-  const points = keywords.map(kw => {
+  const points = keywords.map((kw) => {
     const quadrant = assignQuadrant(kw.position, kw.impressions, medianImpressions);
     const trend = trendLookup.get(kw.query) || 'stable';
 
@@ -76,7 +87,7 @@ export function formatScatterPlotData(opportunities, trends = null) {
       category: kw.category,
       score: kw.score,
       ctrGap: kw.ctrGap || 0,
-      potentialClicks: kw.potentialClicks || 0
+      potentialClicks: kw.potentialClicks || 0,
     };
   });
 
@@ -86,22 +97,28 @@ export function formatScatterPlotData(opportunities, trends = null) {
 }
 
 function getTrendColor(direction) {
-  if (direction === 'improving' || direction === 'slightly_improving') {return '#22c55e';}
-  if (direction === 'declining' || direction === 'slightly_declining') {return '#ef4444';}
+  if (direction === 'improving' || direction === 'slightly_improving') {
+    return '#22c55e';
+  }
+  if (direction === 'declining' || direction === 'slightly_declining') {
+    return '#ef4444';
+  }
   return '#6b7280';
 }
 
 function computeBounds(points) {
-  if (!points.length) {return { minX: 0, maxX: 100, minY: 0, maxY: 50 };}
+  if (!points.length) {
+    return { minX: 0, maxX: 100, minY: 0, maxY: 50 };
+  }
 
-  const xs = points.map(p => p.x);
-  const ys = points.map(p => p.y);
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
 
   return {
     minX: 0,
     maxX: Math.ceil(Math.max(...xs) * 1.1),
     minY: 0,
-    maxY: Math.ceil(Math.max(...ys) * 1.1)
+    maxY: Math.ceil(Math.max(...ys) * 1.1),
   };
 }
 
@@ -110,7 +127,7 @@ function computeBounds(points) {
 /**
  * Format keyword trend data into sparkline-ready arrays.
  * Each keyword gets a mini time-series of position values plus color.
- * 
+ *
  * @param {object} trends - Output from detectTrends()
  * @param {object} consolidatedData - Consolidated data with dailyTrends
  * @param {object} [options] - { maxKeywords: 20 }
@@ -126,26 +143,24 @@ export function formatSparklineData(trends, consolidatedData, options = {}) {
   // Build per-query daily position series from consolidated data
   const queryDailySeries = buildQueryDailySeries(consolidatedData);
 
-  const sparklines = trends.keywordTrends
-    .slice(0, maxKeywords)
-    .map(kw => {
-      const series = queryDailySeries.get(kw.query) || [];
-      const direction = kw.position?.direction || 'stable';
+  const sparklines = trends.keywordTrends.slice(0, maxKeywords).map((kw) => {
+    const series = queryDailySeries.get(kw.query) || [];
+    const direction = kw.position?.direction || 'stable';
 
-      return {
-        query: kw.query,
-        direction,
-        color: getTrendColor(direction),
-        currentPosition: kw.currentPosition,
-        totalImpressions: kw.totalImpressions,
-        volatility: kw.position?.volatility || 0,
-        values: series.map(d => d.position),
-        dates: series.map(d => d.date),
-        slope7d: kw.position?.slope7d,
-        slope28d: kw.position?.slope28d,
-        clicksTrend: kw.clicks?.direction || 'stable'
-      };
-    });
+    return {
+      query: kw.query,
+      direction,
+      color: getTrendColor(direction),
+      currentPosition: kw.currentPosition,
+      totalImpressions: kw.totalImpressions,
+      volatility: kw.position?.volatility || 0,
+      values: series.map((d) => d.position),
+      dates: series.map((d) => d.date),
+      slope7d: kw.position?.slope7d,
+      slope28d: kw.position?.slope28d,
+      clicksTrend: kw.clicks?.direction || 'stable',
+    };
+  });
 
   return { sparklines };
 }
@@ -160,13 +175,17 @@ function buildQueryDailySeries(consolidatedData) {
   const qds = consolidatedData?.gsc?.queryDateSeries;
   if (Array.isArray(qds)) {
     for (const entry of qds) {
-      if (!entry.query) {continue;}
-      if (!seriesMap.has(entry.query)) {seriesMap.set(entry.query, []);}
+      if (!entry.query) {
+        continue;
+      }
+      if (!seriesMap.has(entry.query)) {
+        seriesMap.set(entry.query, []);
+      }
       seriesMap.get(entry.query).push({
         date: entry.date,
         position: entry.position,
         clicks: entry.clicks,
-        impressions: entry.impressions
+        impressions: entry.impressions,
       });
     }
     // Sort each series by date
@@ -183,7 +202,7 @@ function buildQueryDailySeries(consolidatedData) {
 /**
  * Format geographic data for a heatmap table (country performance).
  * Color intensity = opportunity size (gap between current and potential CTR).
- * 
+ *
  * @param {object} consolidatedData - With geoBreakdown
  * @returns {{ rows: Array, stats: object }}
  */
@@ -198,7 +217,7 @@ export function formatGeoHeatmapData(consolidatedData) {
   const totalImpressions = geo.reduce((s, g) => s + (g.impressions || 0), 0);
   const globalAvgCTR = totalImpressions > 0 ? totalClicks / totalImpressions : 0;
 
-  const rows = geo.map(g => {
+  const rows = geo.map((g) => {
     const ctr = g.avgCTR || (g.impressions > 0 ? g.clicks / g.impressions : 0);
     const opportunityGap = Math.max(0, globalAvgCTR - ctr);
 
@@ -213,7 +232,7 @@ export function formatGeoHeatmapData(consolidatedData) {
       // 0-1 intensity for coloring: higher gap = more intense (red-ish)
       intensity: globalAvgCTR > 0 ? Math.min(1, opportunityGap / globalAvgCTR) : 0,
       // Green to red: low gap = green, high gap = red
-      color: opportunityGapColor(opportunityGap, globalAvgCTR)
+      color: opportunityGapColor(opportunityGap, globalAvgCTR),
     };
   });
 
@@ -224,17 +243,23 @@ export function formatGeoHeatmapData(consolidatedData) {
       topCountry: rows[0]?.country || null,
       globalAvgCTR,
       totalClicks,
-      totalImpressions
-    }
+      totalImpressions,
+    },
   };
 }
 
 function opportunityGapColor(gap, baseline) {
-  if (baseline === 0) {return '#6b7280';}
+  if (baseline === 0) {
+    return '#6b7280';
+  }
   const ratio = Math.min(1, gap / baseline);
   // Green (low gap) → Yellow → Red (high gap)
-  if (ratio < 0.3) {return '#22c55e';}
-  if (ratio < 0.6) {return '#f59e0b';}
+  if (ratio < 0.3) {
+    return '#22c55e';
+  }
+  if (ratio < 0.6) {
+    return '#f59e0b';
+  }
   return '#ef4444';
 }
 
@@ -243,7 +268,7 @@ function opportunityGapColor(gap, baseline) {
 /**
  * Format page-level data into health card structures.
  * Each page gets a summary of its keyword portfolio, trends, and device split.
- * 
+ *
  * @param {object} opportunities - Output from scoreOpportunities()
  * @param {object} trends - Output from detectTrends()
  * @param {object} clusters - Output from clusterKeywords()
@@ -251,7 +276,13 @@ function opportunityGapColor(gap, baseline) {
  * @param {object} [options] - { maxPages: 15 }
  * @returns {{ pages: Array }}
  */
-export function formatPageHealthCards(opportunities, trends, clusters, consolidatedData, options = {}) {
+export function formatPageHealthCards(
+  opportunities,
+  trends,
+  clusters,
+  consolidatedData,
+  options = {}
+) {
   const { maxPages = 15 } = options;
 
   if (!opportunities?.pageOpportunities?.length) {
@@ -272,54 +303,56 @@ export function formatPageHealthCards(opportunities, trends, clusters, consolida
   // Build device breakdown per page from consolidated data
   const pageDeviceMap = buildPageDeviceMap(consolidatedData);
 
-  const pages = opportunities.pageOpportunities
-    .slice(0, maxPages)
-    .map(pageOpp => {
-      const pageTrend = pageTrendMap.get(pageOpp.page);
-      const keywords = pageKeywordMap.get(pageOpp.page) || [];
-      const devices = pageDeviceMap.get(pageOpp.page) || [];
+  const pages = opportunities.pageOpportunities.slice(0, maxPages).map((pageOpp) => {
+    const pageTrend = pageTrendMap.get(pageOpp.page);
+    const keywords = pageKeywordMap.get(pageOpp.page) || [];
+    const devices = pageDeviceMap.get(pageOpp.page) || [];
 
-      // Overall health: green/yellow/red based on opportunity score and trends
-      const health = computePageHealth(pageOpp, pageTrend);
+    // Overall health: green/yellow/red based on opportunity score and trends
+    const health = computePageHealth(pageOpp, pageTrend);
 
-      return {
-        page: pageOpp.page,
-        health,
-        metrics: {
-          position: pageOpp.position,
-          impressions: pageOpp.impressions,
-          clicks: pageOpp.clicks,
-          ctr: pageOpp.ctr,
-          keywordCount: pageOpp.keywordCount,
-          opportunityScore: pageOpp.opportunityScore,
-          potentialClicks: pageOpp.potentialClicks
-        },
-        categories: pageOpp.categories || {},
-        positionTrend: pageTrend?.position?.direction || 'stable',
-        clicksTrend: pageTrend?.clicks?.direction || 'stable',
-        volatility: pageTrend?.position?.volatility || 0,
-        keywords: keywords.slice(0, 10), // Top 10 keywords for this page
-        devices
-      };
-    });
+    return {
+      page: pageOpp.page,
+      health,
+      metrics: {
+        position: pageOpp.position,
+        impressions: pageOpp.impressions,
+        clicks: pageOpp.clicks,
+        ctr: pageOpp.ctr,
+        keywordCount: pageOpp.keywordCount,
+        opportunityScore: pageOpp.opportunityScore,
+        potentialClicks: pageOpp.potentialClicks,
+      },
+      categories: pageOpp.categories || {},
+      positionTrend: pageTrend?.position?.direction || 'stable',
+      clicksTrend: pageTrend?.clicks?.direction || 'stable',
+      volatility: pageTrend?.position?.volatility || 0,
+      keywords: keywords.slice(0, 10), // Top 10 keywords for this page
+      devices,
+    };
+  });
 
   return { pages };
 }
 
 function buildPageKeywordMap(clusters) {
   const map = new Map();
-  if (!clusters?.clusters) {return map;}
+  if (!clusters?.clusters) {
+    return map;
+  }
 
   for (const cluster of clusters.clusters) {
-    for (const page of (cluster.pages || [])) {
-      if (!map.has(page.page)) {map.set(page.page, []);}
+    for (const page of cluster.pages || []) {
+      if (!map.has(page.page)) {
+        map.set(page.page, []);
+      }
       for (const q of cluster.queries) {
         map.get(page.page).push({
           query: q.query,
           position: q.position,
           clicks: q.clicks,
           impressions: q.impressions,
-          cluster: cluster.theme
+          cluster: cluster.theme,
         });
       }
     }
@@ -340,12 +373,16 @@ function buildPageDeviceMap(consolidatedData) {
   if (Array.isArray(deviceData)) {
     for (const entry of deviceData) {
       const page = entry.page;
-      if (!page) {continue;}
-      if (!map.has(page)) {map.set(page, []);}
+      if (!page) {
+        continue;
+      }
+      if (!map.has(page)) {
+        map.set(page, []);
+      }
       map.get(page).push({
         device: entry.device || 'UNKNOWN',
         clicks: entry.clicks || 0,
-        impressions: entry.impressions || 0
+        impressions: entry.impressions || 0,
       });
     }
   }
@@ -356,9 +393,13 @@ function computePageHealth(pageOpp, pageTrend) {
   let score = 100;
 
   // Penalize bad position
-  if (pageOpp.position > 20) {score -= 40;}
-  else if (pageOpp.position > 10) {score -= 20;}
-  else if (pageOpp.position > 5) {score -= 10;}
+  if (pageOpp.position > 20) {
+    score -= 40;
+  } else if (pageOpp.position > 10) {
+    score -= 20;
+  } else if (pageOpp.position > 5) {
+    score -= 10;
+  }
 
   // CTR performance — the most important signal
   const impressions = pageOpp.impressions || 0;
@@ -382,19 +423,29 @@ function computePageHealth(pageOpp, pageTrend) {
 
   // Penalize declining trends
   const posDir = pageTrend?.position?.direction;
-  if (posDir === 'declining') {score -= 25;}
-  else if (posDir === 'slightly_declining') {score -= 10;}
-  else if (posDir === 'improving') {score += 5;} // Reduced — improving position alone doesn't offset zero clicks
+  if (posDir === 'declining') {
+    score -= 25;
+  } else if (posDir === 'slightly_declining') {
+    score -= 10;
+  } else if (posDir === 'improving') {
+    score += 5;
+  } // Reduced — improving position alone doesn't offset zero clicks
 
   // Penalize high volatility
-  if ((pageTrend?.position?.volatility || 0) > 5) {score -= 15;}
+  if ((pageTrend?.position?.volatility || 0) > 5) {
+    score -= 15;
+  }
 
   // Clamp
   score = Math.max(0, Math.min(100, score));
 
   // Map to health level
-  if (score >= 70) {return { level: 'good', color: '#22c55e', label: 'Healthy' };}
-  if (score >= 40) {return { level: 'warning', color: '#f59e0b', label: 'Needs Work' };}
+  if (score >= 70) {
+    return { level: 'good', color: '#22c55e', label: 'Healthy' };
+  }
+  if (score >= 40) {
+    return { level: 'warning', color: '#f59e0b', label: 'Needs Work' };
+  }
   return { level: 'critical', color: '#ef4444', label: 'Critical' };
 }
 
@@ -403,7 +454,7 @@ function computePageHealth(pageOpp, pageTrend) {
 /**
  * Format recommendation history and impact data for a timeline visualization.
  * Each entry shows what was recommended, what was done, and what happened.
- * 
+ *
  * @param {Array} recommendationBatches - Prior recommendation batches from KV_HISTORY
  * @param {object} [options] - { maxEntries: 30, daysBack: 90 }
  * @returns {{ entries: Array, stats: object }}
@@ -420,7 +471,9 @@ export function formatImpactTimeline(recommendationBatches, options = {}) {
 
   for (const batch of recommendationBatches) {
     const batchDate = batch.createdAt || batch.timestamp || '';
-    if (batchDate && batchDate < cutoff) {continue;}
+    if (batchDate && batchDate < cutoff) {
+      continue;
+    }
 
     const recs = Array.isArray(batch.recommendations) ? batch.recommendations : [];
     for (const rec of recs) {
@@ -436,7 +489,7 @@ export function formatImpactTimeline(recommendationBatches, options = {}) {
         affectedPages: rec.affectedPages || [],
         impact: rec.impact || null,
         completedAt: rec.completedAt || null,
-        complexity: rec.complexity || 'medium'
+        complexity: rec.complexity || 'medium',
       });
     }
   }
@@ -446,9 +499,9 @@ export function formatImpactTimeline(recommendationBatches, options = {}) {
 
   const stats = {
     total: entries.length,
-    acted: entries.filter(e => e.status === 'acted' || e.status === 'completed').length,
-    completed: entries.filter(e => e.status === 'completed').length,
-    withImpact: entries.filter(e => e.impact).length
+    acted: entries.filter((e) => e.status === 'acted' || e.status === 'completed').length,
+    completed: entries.filter((e) => e.status === 'completed').length,
+    withImpact: entries.filter((e) => e.impact).length,
   };
 
   return { entries: entries.slice(0, maxEntries), stats };
@@ -456,22 +509,33 @@ export function formatImpactTimeline(recommendationBatches, options = {}) {
 
 function getPriorityColor(priority) {
   switch (priority) {
-    case 'critical': return '#ef4444';
-    case 'high':     return '#f59e0b';
-    case 'medium':   return '#3b82f6';
-    case 'low':      return '#6b7280';
-    default:         return '#6b7280';
+    case 'critical':
+      return '#ef4444';
+    case 'high':
+      return '#f59e0b';
+    case 'medium':
+      return '#3b82f6';
+    case 'low':
+      return '#6b7280';
+    default:
+      return '#6b7280';
   }
 }
 
 function getStatusIcon(status) {
   switch (status) {
-    case 'generated':  return '📋';
-    case 'sent':       return '📨';
-    case 'viewed':     return '👁️';
-    case 'acted':      return '⚡';
-    case 'completed':  return '✅';
-    default:           return '📋';
+    case 'generated':
+      return '📋';
+    case 'sent':
+      return '📨';
+    case 'viewed':
+      return '👁️';
+    case 'acted':
+      return '⚡';
+    case 'completed':
+      return '✅';
+    default:
+      return '📋';
   }
 }
 
@@ -479,7 +543,7 @@ function getStatusIcon(status) {
 
 /**
  * Format top-level KPI data for dashboard summary cards.
- * 
+ *
  * @param {object} consolidatedData - Full consolidated data
  * @param {object} opportunities - Scored opportunities
  * @param {object} trends - Detected trends
@@ -496,10 +560,13 @@ export function formatKPICards(consolidatedData, opportunities, trends, aiResult
     format: 'number',
     trend: summary.trafficTrend || 'stable',
     trendColor: getTrendColor(
-      summary.trafficTrend === 'increasing' ? 'improving' :
-      summary.trafficTrend === 'decreasing' ? 'declining' : 'stable'
+      summary.trafficTrend === 'increasing'
+        ? 'improving'
+        : summary.trafficTrend === 'decreasing'
+          ? 'declining'
+          : 'stable'
     ),
-    icon: '🖱️'
+    icon: '🖱️',
   });
 
   kpis.push({
@@ -508,7 +575,7 @@ export function formatKPICards(consolidatedData, opportunities, trends, aiResult
     format: 'number',
     trend: 'stable',
     trendColor: '#6b7280',
-    icon: '👁️'
+    icon: '👁️',
   });
 
   kpis.push({
@@ -517,7 +584,7 @@ export function formatKPICards(consolidatedData, opportunities, trends, aiResult
     format: 'decimal',
     trend: trends?.keywordTrends?.[0]?.position?.direction || 'stable',
     trendColor: getTrendColor(trends?.keywordTrends?.[0]?.position?.direction || 'stable'),
-    icon: '📊'
+    icon: '📊',
   });
 
   kpis.push({
@@ -526,7 +593,7 @@ export function formatKPICards(consolidatedData, opportunities, trends, aiResult
     format: 'percent',
     trend: 'stable',
     trendColor: '#6b7280',
-    icon: '🎯'
+    icon: '🎯',
   });
 
   kpis.push({
@@ -535,7 +602,7 @@ export function formatKPICards(consolidatedData, opportunities, trends, aiResult
     format: 'number',
     trend: 'opportunity',
     trendColor: '#22c55e',
-    icon: '🚀'
+    icon: '🚀',
   });
 
   kpis.push({
@@ -544,7 +611,7 @@ export function formatKPICards(consolidatedData, opportunities, trends, aiResult
     format: 'number',
     trend: (trends?.stats?.alertCount || 0) > 3 ? 'declining' : 'stable',
     trendColor: (trends?.stats?.alertCount || 0) > 3 ? '#ef4444' : '#6b7280',
-    icon: '⚠️'
+    icon: '⚠️',
   });
 
   // Cloudflare site-wide traffic (different from search impressions)
@@ -555,7 +622,7 @@ export function formatKPICards(consolidatedData, opportunities, trends, aiResult
       format: 'number',
       trend: 'stable',
       trendColor: '#8b5cf6',
-      icon: '🌐'
+      icon: '🌐',
     });
   }
 
@@ -567,7 +634,7 @@ export function formatKPICards(consolidatedData, opportunities, trends, aiResult
       format: 'number',
       trend: 'stable',
       trendColor: '#3b82f6',
-      icon: '💡'
+      icon: '💡',
     });
   }
 
@@ -578,7 +645,7 @@ export function formatKPICards(consolidatedData, opportunities, trends, aiResult
 
 /**
  * Format recommendation category and priority distribution for donut/bar charts.
- * 
+ *
  * @param {Array} recommendations - Array of recommendation objects
  * @returns {{ categories: Array, priorities: Array }}
  */
@@ -607,7 +674,7 @@ export function formatDistributionData(recommendations) {
     'disappearing-pages': '#a855f7',
     'seo-experiment': '#0891b2',
     'migration-tracker': '#f97316',
-    general: '#6b7280'
+    general: '#6b7280',
   };
 
   const categories = Object.entries(catCounts)
@@ -615,16 +682,16 @@ export function formatDistributionData(recommendations) {
       name: name.replace(/_/g, ' '),
       rawName: name,
       count,
-      color: CATEGORY_COLORS[name] || '#6b7280'
+      color: CATEGORY_COLORS[name] || '#6b7280',
     }))
     .sort((a, b) => b.count - a.count);
 
   const priorities = ['critical', 'high', 'medium', 'low']
-    .filter(p => priCounts[p])
-    .map(name => ({
+    .filter((p) => priCounts[p])
+    .map((name) => ({
       name,
       count: priCounts[name],
-      color: getPriorityColor(name)
+      color: getPriorityColor(name),
     }));
 
   return { categories, priorities };

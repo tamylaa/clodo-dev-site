@@ -29,7 +29,6 @@ const TIER_QUOTAS = {
   enterprise: { monthlyCalls: Infinity, monthlyTokens: Infinity },
 };
 
-
 // ─── AI Meter ───────────────────────────────────────────────────────────────
 
 export class AIMeter {
@@ -97,13 +96,16 @@ export class AIMeter {
       callsLimit: quota.monthlyCalls === Infinity ? 'unlimited' : quota.monthlyCalls,
       tokens: usage.tokens,
       tokensLimit: quota.monthlyTokens === Infinity ? 'unlimited' : quota.monthlyTokens,
-      remaining: quota.monthlyCalls === Infinity ? 'unlimited' : Math.max(0, quota.monthlyCalls - usage.calls),
-      percentUsed: quota.monthlyCalls === Infinity ? 0 : Math.round((usage.calls / quota.monthlyCalls) * 100),
+      remaining:
+        quota.monthlyCalls === Infinity
+          ? 'unlimited'
+          : Math.max(0, quota.monthlyCalls - usage.calls),
+      percentUsed:
+        quota.monthlyCalls === Infinity ? 0 : Math.round((usage.calls / quota.monthlyCalls) * 100),
       lastUsed: usage.lastUsed,
     };
   }
 }
-
 
 // ─── Factory ────────────────────────────────────────────────────────────────
 

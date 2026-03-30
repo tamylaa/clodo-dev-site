@@ -21,7 +21,6 @@ import { SERVICE_NAMES } from '../config/service-names.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'agent-auth' });
 
-
 /** KV key prefix for API keys → email mapping */
 const API_KEY_PREFIX = 'apikey:';
 
@@ -149,7 +148,13 @@ export async function resolveAgentKey(token, env) {
   // FF_AGENT_KEYS_D1_READ=OFF keeps legacy KV-only behavior.
   if (!d1ReadEnabled || !env?.DB) {
     if (!d1ReadEnabled && !_isKvFallbackEnabled(env?.FF_AGENT_KEYS_KV_FALLBACK)) {
-      return { valid: false, reason: 'AUTH_DISABLED', hint: 'Both D1 and KV auth paths are disabled', source: 'disabled', keyHash };
+      return {
+        valid: false,
+        reason: 'AUTH_DISABLED',
+        hint: 'Both D1 and KV auth paths are disabled',
+        source: 'disabled',
+        keyHash,
+      };
     }
     const email = await _resolveLegacyKvKey(token, env);
     if (email) {
@@ -158,8 +163,9 @@ export async function resolveAgentKey(token, env) {
     return { valid: false, reason: 'KEY_NOT_FOUND', source: 'kv_legacy', keyHash };
   }
 
-  const row = await env.DB
-    .prepare('SELECT id, user_email, expires_at, last_used_at, revoked_at, metadata FROM agent_api_keys WHERE key_hash = ? LIMIT 1')
+  const row = await env.DB.prepare(
+    'SELECT id, user_email, expires_at, last_used_at, revoked_at, metadata FROM agent_api_keys WHERE key_hash = ? LIMIT 1'
+  )
     .bind(keyHash)
     .first();
 
@@ -190,8 +196,7 @@ export async function resolveAgentKey(token, env) {
     }
 
     try {
-      await env.DB
-        .prepare('UPDATE agent_api_keys SET last_used_at = ? WHERE id = ?')
+      await env.DB.prepare('UPDATE agent_api_keys SET last_used_at = ? WHERE id = ?')
         .bind(now, row.id)
         .run();
     } catch {
@@ -298,7 +303,7 @@ export function agentAuthMiddleware() {
 
       return apiUnauthorized(
         'Authentication required — provide Bearer token or sign in via session',
-        c.req.raw,
+        c.req.raw
       );
     }
 
@@ -308,7 +313,7 @@ export function agentAuthMiddleware() {
         c.env,
         `rl:agent:${email}`,
         AGENT_RATE_LIMIT.maxRequests,
-        AGENT_RATE_LIMIT.windowSeconds,
+        AGENT_RATE_LIMIT.windowSeconds
       );
       if (!rl.allowed) {
         return apiRateLimited(rl.retryAfter || AGENT_RATE_LIMIT.windowSeconds, c.req.raw);
@@ -354,8 +359,9 @@ export async function generateAgentKey(userEmail, env, options = {}) {
   if (d1WriteEnabled) {
     let rotatedFrom = null;
 
-    const activeKey = await env.DB
-      .prepare('SELECT id FROM agent_api_keys WHERE user_email = ? AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 1')
+    const activeKey = await env.DB.prepare(
+      'SELECT id FROM agent_api_keys WHERE user_email = ? AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 1'
+    )
       .bind(userEmail)
       .first();
 
@@ -367,8 +373,9 @@ export async function generateAgentKey(userEmail, env, options = {}) {
     // 1) Insert new key first.
     // 2) Revoke previous active key only after insert succeeds.
     // This prevents lockout when rotate fails mid-flight.
-    await env.DB
-      .prepare('INSERT INTO agent_api_keys (id, user_email, key_hash, created_at, expires_at, last_used_at, revoked_at, rotated_from, metadata) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    await env.DB.prepare(
+      'INSERT INTO agent_api_keys (id, user_email, key_hash, created_at, expires_at, last_used_at, revoked_at, rotated_from, metadata) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    )
       .bind(
         keyId,
         userEmail,
@@ -378,23 +385,21 @@ export async function generateAgentKey(userEmail, env, options = {}) {
         null,
         null,
         rotatedFrom,
-        options.metadata ? JSON.stringify(options.metadata) : null,
+        options.metadata ? JSON.stringify(options.metadata) : null
       )
       .run();
 
     if (activeKey?.id) {
       try {
-        await env.DB
-          .prepare('UPDATE agent_api_keys SET revoked_at = ? WHERE id = ?')
+        await env.DB.prepare('UPDATE agent_api_keys SET revoked_at = ? WHERE id = ?')
           .bind(now, activeKey.id)
           .run();
       } catch (err) {
         // Compensation: revoke the newly inserted key to avoid dual-active state.
-        await env.DB
-          .prepare('UPDATE agent_api_keys SET revoked_at = ? WHERE id = ?')
+        await env.DB.prepare('UPDATE agent_api_keys SET revoked_at = ? WHERE id = ?')
           .bind(now, keyId)
           .run()
-          .catch(() => { });
+          .catch(() => {});
         throw err;
       }
     }
@@ -406,11 +411,13 @@ export async function generateAgentKey(userEmail, env, options = {}) {
       // Revoke old key if exists (check both hashed and legacy plaintext keys)
       const { hashKVKey } = await import('../shared/pii-safe.mjs');
       const hashedUserKey = await hashKVKey('user:apikey', userEmail);
-      const oldKey = await env.KV_ANALYTICS.get(hashedUserKey) || await env.KV_ANALYTICS.get(`user:${userEmail}:apikey`);
+      const oldKey =
+        (await env.KV_ANALYTICS.get(hashedUserKey)) ||
+        (await env.KV_ANALYTICS.get(`user:${userEmail}:apikey`));
       if (oldKey) {
         await env.KV_ANALYTICS.delete(`${API_KEY_PREFIX}${oldKey}`);
         // Clean up legacy key if it existed
-        await env.KV_ANALYTICS.delete(`user:${userEmail}:apikey`).catch(() => { });
+        await env.KV_ANALYTICS.delete(`user:${userEmail}:apikey`).catch(() => {});
       }
 
       // Store bi-directional mapping (hashed email in keys for PII safety)

@@ -665,6 +665,81 @@ describe('free-audit', () => {
     const req = new Request('https://localhost/api/audit');
     const response = await handleAuditRequest(req, {});
     expect(response.status).toBe(400);
+    expect(response.headers.get('Content-Type')).toContain('application/json');
+    const body = await response.json();
+    expect(body.error).toContain('Please provide a URL to audit');
+  });
+
+  it('rejects malformed URL with validation error before fetch', async () => {
+    const req = new Request('https://localhost/api/audit?url=ht!tp://bad');
+    const response = await handleAuditRequest(req, {});
+    expect(response.status).toBe(400);
+    expect(response.headers.get('Content-Type')).toContain('application/json');
+    const body = await response.json();
+    expect(body.error).toContain('Invalid URL format');
+  });
+
+  it('returns JSON 429 when API audit is rate limited', async () => {
+    const req = new Request('https://localhost/api/audit?url=https://example.com', {
+      headers: {
+        Accept: 'application/json',
+        'CF-Connecting-IP': '198.51.100.20',
+      },
+    });
+
+    const response = await handleAuditRequest(req, {
+      KV_CACHE: {
+        get: vi.fn().mockResolvedValue('10'),
+        put: vi.fn(),
+      },
+    });
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get('Content-Type')).toContain('application/json');
+    expect(response.headers.get('Retry-After')).toBe('3600');
+    const body = await response.json();
+    expect(body.error).toContain('Rate limit exceeded');
+    expect(body.retryAfter).toBe(3600);
+  });
+
+  it('returns HTML 429 with Retry-After header when page audit is rate limited', async () => {
+    const req = new Request('https://localhost/audit?url=https://example.com', {
+      headers: {
+        'CF-Connecting-IP': '198.51.100.21',
+      },
+    });
+
+    const response = await handleAuditRequest(req, {
+      KV_CACHE: {
+        get: vi.fn().mockResolvedValue('10'),
+        put: vi.fn(),
+      },
+    });
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get('Content-Type')).toContain('text/html');
+    expect(response.headers.get('Retry-After')).toBe('3600');
+    const body = await response.text();
+    expect(body).toContain('Rate limit exceeded');
+  });
+
+  it('returns JSON 502 when upstream fetch fails in API mode', async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn().mockRejectedValue(new Error('Request timed out'));
+
+    try {
+      const req = new Request('https://localhost/api/audit?url=https://example.com', {
+        headers: { Accept: 'application/json' },
+      });
+      const response = await handleAuditRequest(req, {});
+
+      expect(response.status).toBe(502);
+      expect(response.headers.get('Content-Type')).toContain('application/json');
+      const body = await response.json();
+      expect(body.error).toContain('Failed to fetch the page');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 
   it('normalizes URLs without protocol', async () => {

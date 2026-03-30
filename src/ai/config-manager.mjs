@@ -12,37 +12,37 @@ export class AnalyticsConfigManager {
       notificationChannels: {
         email: true,
         whatsapp: false,
-        slack: false
+        slack: false,
       },
       dataSources: {
         gsc: true,
         bing: true,
-        cloudflare: true
+        cloudflare: true,
       },
       thresholds: {
         minImpressions: 1000,
         minClicks: 10,
         ctrThreshold: 0.01,
-        positionThreshold: 20
+        positionThreshold: 20,
       },
       schedule: {
         frequency: 'weekly',
         time: '09:00',
-        timezone: 'UTC'
+        timezone: 'UTC',
       },
       contacts: [],
       features: {
         predictiveAnalytics: true,
         trendAnalysis: true,
         competitiveAnalysis: false,
-        realTimeUpdates: false
+        realTimeUpdates: false,
       },
       performance: {
         cacheEnabled: true,
         cacheTtl: TTL.RATE_LIMIT_WINDOW,
         parallelProcessing: true,
-        timeout: 30000
-      }
+        timeout: 30000,
+      },
     };
   }
 
@@ -62,7 +62,7 @@ export class AnalyticsConfigManager {
 
   async updateConfig(siteId, updates) {
     try {
-      const existingConfig = await this.getConfig(siteId) || this.getDefaultConfig();
+      const existingConfig = (await this.getConfig(siteId)) || this.getDefaultConfig();
       const updatedConfig = { ...existingConfig, ...updates };
 
       const configKey = `config:${siteId}`;
@@ -195,7 +195,7 @@ export class AnalyticsConfigManager {
   async isValidSiteConfig(siteId) {
     try {
       const config = await this.getConfig(siteId);
-      return config && await this.validateConfig(config);
+      return config && (await this.validateConfig(config));
     } catch (error) {
       return false;
     }
@@ -217,7 +217,7 @@ export class AnalyticsConfigManager {
 
   async exportConfigs(siteIds = null) {
     const configs = {};
-    const ids = siteIds || await this.listConfigs();
+    const ids = siteIds || (await this.listConfigs());
 
     for (const siteId of ids) {
       configs[siteId] = await this.getConfig(siteId);
@@ -246,22 +246,47 @@ export class AnalyticsConfigManager {
         ...this.getDefaultConfig(),
         notificationChannels: { email: true, whatsapp: false, slack: false },
         dataSources: { gsc: true, bing: false, cloudflare: false },
-        features: { predictiveAnalytics: false, trendAnalysis: false, competitiveAnalysis: false, realTimeUpdates: false }
+        features: {
+          predictiveAnalytics: false,
+          trendAnalysis: false,
+          competitiveAnalysis: false,
+          realTimeUpdates: false,
+        },
       },
       advanced: {
         ...this.getDefaultConfig(),
         notificationChannels: { email: true, whatsapp: true, slack: true },
         dataSources: { gsc: true, bing: true, cloudflare: true },
-        features: { predictiveAnalytics: true, trendAnalysis: true, competitiveAnalysis: true, realTimeUpdates: true }
+        features: {
+          predictiveAnalytics: true,
+          trendAnalysis: true,
+          competitiveAnalysis: true,
+          realTimeUpdates: true,
+        },
       },
       enterprise: {
         ...this.getDefaultConfig(),
         notificationChannels: { email: true, whatsapp: true, slack: true },
         dataSources: { gsc: true, bing: true, cloudflare: true },
-        thresholds: { minImpressions: 10000, minClicks: 100, ctrThreshold: 0.02, positionThreshold: 10 },
-        features: { predictiveAnalytics: true, trendAnalysis: true, competitiveAnalysis: true, realTimeUpdates: true },
-        performance: { cacheEnabled: true, cacheTtl: TTL.CACHE_MEDIUM, parallelProcessing: true, timeout: 60000 }
-      }
+        thresholds: {
+          minImpressions: 10000,
+          minClicks: 100,
+          ctrThreshold: 0.02,
+          positionThreshold: 10,
+        },
+        features: {
+          predictiveAnalytics: true,
+          trendAnalysis: true,
+          competitiveAnalysis: true,
+          realTimeUpdates: true,
+        },
+        performance: {
+          cacheEnabled: true,
+          cacheTtl: TTL.CACHE_MEDIUM,
+          parallelProcessing: true,
+          timeout: 60000,
+        },
+      },
     };
   }
 

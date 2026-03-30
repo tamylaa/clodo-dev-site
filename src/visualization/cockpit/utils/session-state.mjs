@@ -36,7 +36,7 @@ const OBSERVATION_WINDOWS = {
   indexing: 3,
   internal_linking: 7,
   backlinks: 14,
-  default: 7
+  default: 7,
 };
 
 // ═══════════════════════════════════════════════════════════════════
@@ -57,7 +57,7 @@ export function buildSessionState({
   weeklyMissionState = null,
   impactData = null,
   periodKPIs = null,
-  recommendationBatches = []
+  recommendationBatches = [],
 } = {}) {
   const now = new Date();
   const records = weeklyMissionState?.completionRecords || [];
@@ -70,16 +70,14 @@ export function buildSessionState({
       completedTasks: [],
       observationWindowActive: false,
       timeframeLabel: '',
-      totalCompleted: 0
+      totalCompleted: 0,
     };
   }
 
   // Build enriched task list from completion records
-  const completedTasks = records.map(rec => {
+  const completedTasks = records.map((rec) => {
     const completedAt = rec.completedAt ? new Date(rec.completedAt) : null;
-    const daysSince = completedAt
-      ? Math.floor((now - completedAt) / TTL_MS.ONE_DAY)
-      : null;
+    const daysSince = completedAt ? Math.floor((now - completedAt) / TTL_MS.ONE_DAY) : null;
 
     // Determine observation window for this task type
     const category = _inferCategory(rec.taskId, recommendationBatches);
@@ -87,9 +85,7 @@ export function buildSessionState({
     const isPastWindow = daysSince != null && daysSince >= windowDays;
 
     // Compute impact delta if we have both snapshot and current values
-    const impact = isPastWindow
-      ? _computeImpactDelta(rec, periodKPIs)
-      : null;
+    const impact = isPastWindow ? _computeImpactDelta(rec, periodKPIs) : null;
 
     return {
       taskId: rec.taskId,
@@ -99,12 +95,12 @@ export function buildSessionState({
       estimatedImpact: rec.estimatedImpact || '',
       observationWindowDays: windowDays,
       isPastWindow,
-      impact
+      impact,
     };
   });
 
   // For bare completedIds without records (older format), create minimal entries
-  const recordIds = new Set(records.map(r => r.taskId));
+  const recordIds = new Set(records.map((r) => r.taskId));
   for (const id of completedIds) {
     if (!recordIds.has(id)) {
       completedTasks.push({
@@ -115,7 +111,7 @@ export function buildSessionState({
         estimatedImpact: '',
         observationWindowDays: OBSERVATION_WINDOWS.default,
         isPastWindow: false,
-        impact: null
+        impact: null,
       });
     }
   }
@@ -124,14 +120,14 @@ export function buildSessionState({
   const timeframeLabel = _computeTimeframeLabel(completedTasks);
 
   // Check if any task is still within its observation window
-  const observationWindowActive = completedTasks.some(t => !t.isPastWindow);
+  const observationWindowActive = completedTasks.some((t) => !t.isPastWindow);
 
   return {
     isReturning: completedTasks.length > 0,
     completedTasks,
     observationWindowActive,
     timeframeLabel,
-    totalCompleted: completedTasks.length
+    totalCompleted: completedTasks.length,
   };
 }
 
@@ -145,8 +141,10 @@ export function buildSessionState({
  */
 function _inferCategory(taskId, batches) {
   for (const batch of batches) {
-    for (const rec of (batch.recommendations || [])) {
-      if (rec.id === taskId) {return rec.category || 'default';}
+    for (const rec of batch.recommendations || []) {
+      if (rec.id === taskId) {
+        return rec.category || 'default';
+      }
     }
   }
   return 'default';
@@ -160,8 +158,12 @@ function _inferCategory(taskId, batches) {
  * impact direction (e.g., CTR going UP for snippet tasks).
  */
 function _computeImpactDelta(record, periodKPIs) {
-  if (!record.metricValuesAtCompletion || !periodKPIs) {return null;}
-  if (!record.impactedMetrics?.length) {return null;}
+  if (!record.metricValuesAtCompletion || !periodKPIs) {
+    return null;
+  }
+  if (!record.impactedMetrics?.length) {
+    return null;
+  }
 
   const snapshot = record.metricValuesAtCompletion;
   const current = periodKPIs;
@@ -172,14 +174,19 @@ function _computeImpactDelta(record, periodKPIs) {
   for (const metric of record.impactedMetrics) {
     const fromVal = snapshot[metric];
     const toVal = current[metric];
-    if (fromVal == null || toVal == null) {continue;}
+    if (fromVal == null || toVal == null) {
+      continue;
+    }
 
     const delta = toVal - fromVal;
-    const isPositive = metric === 'position'
-      ? delta < 0  // Lower position = better
-      : delta > 0; // Higher clicks/impressions/CTR = better
+    const isPositive =
+      metric === 'position'
+        ? delta < 0 // Lower position = better
+        : delta > 0; // Higher clicks/impressions/CTR = better
 
-    if (!isPositive) {continue;} // Only report positive impact
+    if (!isPositive) {
+      continue;
+    } // Only report positive impact
 
     const magnitude = Math.abs(delta);
     if (!bestImpact || magnitude > bestImpact.magnitude) {
@@ -191,11 +198,12 @@ function _computeImpactDelta(record, periodKPIs) {
         magnitude,
         direction: 'positive',
         // Estimate additional visitors for click/impression changes
-        additionalVisitors: metric === 'clicks'
-          ? Math.round(delta)
-          : metric === 'impressions'
-            ? Math.round(delta * (current.ctr || 1) / 100)
-            : 0
+        additionalVisitors:
+          metric === 'clicks'
+            ? Math.round(delta)
+            : metric === 'impressions'
+              ? Math.round((delta * (current.ctr || 1)) / 100)
+              : 0,
       };
     }
   }
@@ -208,14 +216,24 @@ function _computeImpactDelta(record, periodKPIs) {
  * "Over the past 3 days".
  */
 function _computeTimeframeLabel(tasks) {
-  const withDates = tasks.filter(t => t.daysSince != null);
-  if (withDates.length === 0) {return 'Recently';}
+  const withDates = tasks.filter((t) => t.daysSince != null);
+  if (withDates.length === 0) {
+    return 'Recently';
+  }
 
-  const mostRecent = Math.min(...withDates.map(t => t.daysSince));
+  const mostRecent = Math.min(...withDates.map((t) => t.daysSince));
 
-  if (mostRecent <= 1) {return 'Yesterday';}
-  if (mostRecent <= 3) {return 'A few days ago';}
-  if (mostRecent <= 7) {return 'Last week';}
-  if (mostRecent <= 14) {return 'Two weeks ago';}
+  if (mostRecent <= 1) {
+    return 'Yesterday';
+  }
+  if (mostRecent <= 3) {
+    return 'A few days ago';
+  }
+  if (mostRecent <= 7) {
+    return 'Last week';
+  }
+  if (mostRecent <= 14) {
+    return 'Two weeks ago';
+  }
   return 'Recently';
 }

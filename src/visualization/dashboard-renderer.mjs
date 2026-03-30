@@ -19,7 +19,7 @@ import {
   renderPageHealthCards,
   renderImpactTimeline,
   renderDonutChart,
-  renderKPIStrip
+  renderKPIStrip,
 } from './svg-charts.mjs';
 
 import {
@@ -29,7 +29,7 @@ import {
   formatPageHealthCards,
   formatImpactTimeline,
   formatKPICards,
-  formatDistributionData
+  formatDistributionData,
 } from './data-formatter.mjs';
 
 import { mergeContentWithPerformance } from '../extractors/content-analyzer.mjs';
@@ -40,7 +40,7 @@ import {
   renderExecutiveSummary,
   renderActionPlanHTML,
   renderGeoTable,
-  renderContentAuditSection
+  renderContentAuditSection,
 } from './section-renderers.mjs';
 import { buildDashboardHTML } from './dashboard-html.mjs';
 import { getDashboardCSS, getDashboardJS } from './dashboard-assets.mjs';
@@ -70,7 +70,7 @@ export function renderDashboard(analyticsData = {}, branding = {}) {
     intentAnalysis = null,
     serpAnalysis = null,
     indexingResults = null,
-    anomalyResults = null
+    anomalyResults = null,
   } = data;
 
   // ── Prepare chart data ──────────────────────────────────────────────────
@@ -88,53 +88,75 @@ export function renderDashboard(analyticsData = {}, branding = {}) {
   if (contentAudit?.pages?.length) {
     try {
       contentInsights = mergeContentWithPerformance(contentAudit, consolidatedData);
-    } catch { /* content analyzer merge failed */ }
+    } catch {
+      /* content analyzer merge failed */
+    }
   }
 
   // ── Compute data-driven insights (always available, no AI dependency) ───
   const extras = { intentAnalysis, serpAnalysis, indexingResults, anomalyResults };
   const computedInsights = computeDataDrivenInsights(
-    scatterData, pageData, sparklineData, geoData, kpiData, consolidatedData, contentInsights, extras
+    scatterData,
+    pageData,
+    sparklineData,
+    geoData,
+    kpiData,
+    consolidatedData,
+    contentInsights,
+    extras
   );
 
   // ── Combine AI + computed insights for distribution charts ──────────────
   const allInsights = [
     ...recs,
-    ...(computedInsights?.insights || []).map(insight => ({
+    ...(computedInsights?.insights || []).map((insight) => ({
       id: insight.id,
       category: 'data_driven',
-      priority: insight.severity === 'critical' ? 'high' : insight.severity === 'high' ? 'high' : 'medium'
-    }))
+      priority:
+        insight.severity === 'critical' ? 'high' : insight.severity === 'high' ? 'high' : 'medium',
+    })),
   ];
   const updatedDistData = formatDistributionData(allInsights);
 
   // ── Build recommendation status lookup ──────────────────────────────────
   const recStatusMap = new Map();
   for (const batch of recommendationBatches) {
-    for (const rec of (batch.recommendations || [])) {
-      if (rec.id) {recStatusMap.set(rec.id, rec);}
+    for (const rec of batch.recommendations || []) {
+      if (rec.id) {
+        recStatusMap.set(rec.id, rec);
+      }
     }
   }
-  for (const insight of (computedInsights?.insights || [])) {
+  for (const insight of computedInsights?.insights || []) {
     if (insight.id && !recStatusMap.has(insight.id)) {
       recStatusMap.set(insight.id, {
         id: insight.id,
         status: 'generated',
         title: insight.title,
-        source: 'computed-insight'
+        source: 'computed-insight',
       });
     }
   }
 
   // ── Generate SVG fallbacks (server-side rendering) ──────────────────────
   const svgKPIs = renderKPIStrip(kpiData.kpis, { width: 900 });
-  const svgScatter = renderScatterPlot(scatterData, { width: 700, height: 450, title: 'Keyword Opportunity Map' });
+  const svgScatter = renderScatterPlot(scatterData, {
+    width: 700,
+    height: 450,
+    title: 'Keyword Opportunity Map',
+  });
   const svgSparklines = renderSparklines(sparklineData, { width: 600 });
   const svgGeo = renderGeoHeatmap(geoData, { width: 600 });
   const svgPages = renderPageHealthCards(pageData, { width: 700 });
   const svgTimeline = renderImpactTimeline(timelineData, { width: 600 });
-  const svgCategories = renderDonutChart(updatedDistData.categories, { width: 240, title: 'By Category' });
-  const svgPriorities = renderDonutChart(updatedDistData.priorities, { width: 240, title: 'By Priority' });
+  const svgCategories = renderDonutChart(updatedDistData.categories, {
+    width: 240,
+    title: 'By Category',
+  });
+  const svgPriorities = renderDonutChart(updatedDistData.priorities, {
+    width: 240,
+    title: 'By Priority',
+  });
 
   // ── Serialize chart data for client-side Chart.js ───────────────────────
   const chartDataJSON = JSON.stringify({
@@ -145,7 +167,7 @@ export function renderDashboard(analyticsData = {}, branding = {}) {
     timeline: timelineData,
     kpis: kpiData,
     distribution: updatedDistData,
-    contentInsights: contentInsights
+    contentInsights: contentInsights,
   });
 
   // ── Build section HTML ──────────────────────────────────────────────────
@@ -154,33 +176,66 @@ export function renderDashboard(analyticsData = {}, branding = {}) {
     : 'No data yet';
   const kpiStripHTML = renderKPIStripHTML(kpiData);
   const executiveSummaryHTML = renderExecutiveSummary(computedInsights, kpiData, pageData);
-  const actionPlanHTML = renderActionPlanHTML(recs, computedInsights, recStatusMap, renderComputedInsights, renderAIRecommendations);
+  const actionPlanHTML = renderActionPlanHTML(
+    recs,
+    computedInsights,
+    recStatusMap,
+    renderComputedInsights,
+    renderAIRecommendations
+  );
   const geoTableHTML = renderGeoTable(geoData);
   const dataRange = consolidatedData?.metadata?.dateRange || 'Unknown';
   const gscEndDate = consolidatedData?.metadata?.gscEndDate || null;
-  const auditTime = contentAudit?.analyzedAt ? new Date(contentAudit.analyzedAt).toLocaleString() : 'Not audited';
+  const auditTime = contentAudit?.analyzedAt
+    ? new Date(contentAudit.analyzedAt).toLocaleString()
+    : 'Not audited';
   const contentAuditHTML = renderContentAuditSection(contentInsights, contentAudit);
 
   // ── Build per-source status breakdown ───────────────────────────────────
   const dims = consolidatedData?.metadata?.dimensions || {};
   const summary = consolidatedData?.summary || {};
   const sourceParts = [];
-  if (dims.gscQueries > 0 || dims.gscDays > 0)
-    {sourceParts.push(`GSC: ${dims.gscQueries || 0} queries, ${dims.gscDays || 0} days`);}
-  else {sourceParts.push('GSC: no data');}
-  if (dims.bingQueries > 0 || dims.bingDays > 0)
-    {sourceParts.push(`Bing: ${dims.bingQueries || 0} queries`);}
-  else {sourceParts.push('Bing: no data');}
-  if (summary.cfVisitors > 0 || summary.cfPageViews > 0 || dims.cfTopPages > 0)
-    {sourceParts.push(`CF: ${(summary.cfVisitors || 0).toLocaleString()} visitors`);}
-  else {sourceParts.push('CF: no data');}
+  if (dims.gscQueries > 0 || dims.gscDays > 0) {
+    sourceParts.push(`GSC: ${dims.gscQueries || 0} queries, ${dims.gscDays || 0} days`);
+  } else {
+    sourceParts.push('GSC: no data');
+  }
+  if (dims.bingQueries > 0 || dims.bingDays > 0) {
+    sourceParts.push(`Bing: ${dims.bingQueries || 0} queries`);
+  } else {
+    sourceParts.push('Bing: no data');
+  }
+  if (summary.cfVisitors > 0 || summary.cfPageViews > 0 || dims.cfTopPages > 0) {
+    sourceParts.push(`CF: ${(summary.cfVisitors || 0).toLocaleString()} visitors`);
+  } else {
+    sourceParts.push('CF: no data');
+  }
   const sourceBreakdown = sourceParts.join(' · ');
 
   // ── Assemble final HTML ─────────────────────────────────────────────────
-  return buildDashboardHTML({
-    timestamp, kpiStripHTML, executiveSummaryHTML, actionPlanHTML, contentAuditHTML,
-    svgScatter, svgCategories, svgPriorities, svgTimeline,
-    svgGeo, geoTableHTML, svgPages, svgSparklines,
-    chartDataJSON, dataRange, gscEndDate, auditTime, sourceBreakdown
-  }, getDashboardCSS(), getDashboardJS(), branding);
+  return buildDashboardHTML(
+    {
+      timestamp,
+      kpiStripHTML,
+      executiveSummaryHTML,
+      actionPlanHTML,
+      contentAuditHTML,
+      svgScatter,
+      svgCategories,
+      svgPriorities,
+      svgTimeline,
+      svgGeo,
+      geoTableHTML,
+      svgPages,
+      svgSparklines,
+      chartDataJSON,
+      dataRange,
+      gscEndDate,
+      auditTime,
+      sourceBreakdown,
+    },
+    getDashboardCSS(),
+    getDashboardJS(),
+    branding
+  );
 }

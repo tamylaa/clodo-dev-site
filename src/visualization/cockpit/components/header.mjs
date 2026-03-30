@@ -15,18 +15,21 @@ export function buildHeader(meta, aiEngineStatus, authContext) {
     ? `<span class="site-badge" title="Active property">${esc(meta.activePropertyDomain)}</span>`
     : '';
 
-  // In shared view, hide owner-only action buttons (scan, refresh, export, manage shares, refer, billing)
+  // In shared view, hide owner-only action buttons (scan, refresh, export, settings, shares, refer, billing)
   const isShared = authContext?.isSharedView;
-  const ownerButtons = isShared ? '' : `
+  const ownerButtons = isShared
+    ? ''
+    : `
     <button class="icon-btn" id="refresh-btn" onclick="triggerRefresh()" title="Pull fresh data & re-analyze" aria-label="Refresh data"><span class="btn-icon">⟳</span><span class="btn-label">Refresh</span></button>
     <div class="topbar-overflow">
       <button class="icon-btn" onclick="toggleOverflowMenu()" title="More actions" aria-label="More actions" aria-haspopup="true"><span class="btn-icon">\u22EF</span></button>
       <div class="overflow-menu" id="overflow-menu" style="display:none;">
-        <a href="${NAV_ITEMS.shares.path}" class="overflow-item">${NAV_ITEMS.shares.icon} ${NAV_ITEMS.shares.label}</a>
-        <a href="${NAV_ITEMS.refer.path}" class="overflow-item">${NAV_ITEMS.refer.icon} Refer &amp; Earn</a>
-        <a href="${NAV_ITEMS.billing.path}" class="overflow-item">${NAV_ITEMS.billing.icon} ${NAV_ITEMS.billing.label}</a>
-        <button class="overflow-item" onclick="triggerContentCrawl()">🔍 Scan Pages</button>
-        <button class="overflow-item" onclick="openExportMenu()">↗ Export / Share</button>
+        <a href="${NAV_ITEMS.settings.path}" class="overflow-item" data-nav-target="settings" data-nav-source="overflow" data-nav-destination="${NAV_ITEMS.settings.path}">${NAV_ITEMS.settings.icon} ${NAV_ITEMS.settings.label}</a>
+        <a href="${NAV_ITEMS.shares.path}" class="overflow-item" data-nav-target="shares" data-nav-source="overflow" data-nav-destination="${NAV_ITEMS.shares.path}">${NAV_ITEMS.shares.icon} ${NAV_ITEMS.shares.label}</a>
+        <a href="${NAV_ITEMS.refer.path}" class="overflow-item" data-nav-target="refer" data-nav-source="overflow" data-nav-destination="${NAV_ITEMS.refer.path}">${NAV_ITEMS.refer.icon} Refer &amp; Earn</a>
+        <a href="${NAV_ITEMS.billing.path}" class="overflow-item" data-nav-target="billing" data-nav-source="overflow" data-nav-destination="${NAV_ITEMS.billing.path}">${NAV_ITEMS.billing.icon} ${NAV_ITEMS.billing.label}</a>
+        <button class="overflow-item" onclick="triggerContentCrawl()" data-nav-target="scan-pages" data-nav-source="overflow" data-nav-destination="triggerContentCrawl">🔍 Scan Pages</button>
+        <button class="overflow-item" onclick="openExportMenu()" data-nav-target="export-share" data-nav-source="overflow" data-nav-destination="openExportMenu">↗ Export / Share</button>
       </div>
     </div>`;
 
@@ -58,9 +61,12 @@ export function buildHeader(meta, aiEngineStatus, authContext) {
   </nav>
   <div class="topbar-right">
     ${activePropertyBadge}
-    ${aiEngineStatus?.available
-      ? '<span class="ai-status-dot ai-online" title="AI Engine connected via ' + esc(aiEngineStatus.connectionMethod || 'http') + '" role="status">⬡ AI</span>'
-      : '<span class="ai-status-dot ai-offline" title="AI Engine offline" role="status">⬡ AI</span>'
+    ${
+      aiEngineStatus?.available
+        ? '<span class="ai-status-dot ai-online" title="AI Engine connected via ' +
+          esc(aiEngineStatus.connectionMethod || 'http') +
+          '" role="status">⬡ AI</span>'
+        : '<span class="ai-status-dot ai-offline" title="AI Engine offline" role="status">⬡ AI</span>'
     }
     ${ownerButtons}
     <button class="icon-btn" onclick="toggleCockpitTheme()" title="Toggle appearance" aria-label="Toggle appearance"><span class="btn-icon">◐</span><span class="btn-label">Theme</span></button>

@@ -26,10 +26,26 @@
 
 /** Expected CTR by position (based on industry averages) */
 const EXPECTED_CTR_BY_POSITION = {
-  1: 0.316, 2: 0.241, 3: 0.186, 4: 0.111, 5: 0.081,
-  6: 0.063, 7: 0.052, 8: 0.044, 9: 0.038, 10: 0.033,
-  11: 0.026, 12: 0.023, 13: 0.020, 14: 0.018, 15: 0.016,
-  16: 0.014, 17: 0.013, 18: 0.012, 19: 0.011, 20: 0.010,
+  1: 0.316,
+  2: 0.241,
+  3: 0.186,
+  4: 0.111,
+  5: 0.081,
+  6: 0.063,
+  7: 0.052,
+  8: 0.044,
+  9: 0.038,
+  10: 0.033,
+  11: 0.026,
+  12: 0.023,
+  13: 0.02,
+  14: 0.018,
+  15: 0.016,
+  16: 0.014,
+  17: 0.013,
+  18: 0.012,
+  19: 0.011,
+  20: 0.01,
 };
 
 /**
@@ -49,7 +65,9 @@ export function detectQuickWins(consolidatedData) {
     const currentCTR = kw.impressions > 0 ? kw.clicks / kw.impressions : 0;
     const projectedGain = Math.round((expectedCTR - currentCTR) * kw.impressions);
 
-    if (projectedGain <= 0) {continue;}
+    if (projectedGain <= 0) {
+      continue;
+    }
 
     insights.push({
       type: 'quick-win',
@@ -80,10 +98,14 @@ export function detectQuickWins(consolidatedData) {
     const expectedCTR = EXPECTED_CTR_BY_POSITION[pos] || 0.03;
     const ctrGap = expectedCTR - kw.ctr;
 
-    if (ctrGap <= 0.01) {continue;} // Already at or above expected CTR
+    if (ctrGap <= 0.01) {
+      continue;
+    } // Already at or above expected CTR
 
     const projectedGain = Math.round(ctrGap * kw.impressions);
-    if (projectedGain <= 0) {continue;}
+    if (projectedGain <= 0) {
+      continue;
+    }
 
     insights.push({
       type: 'quick-win',
@@ -112,10 +134,14 @@ export function detectQuickWins(consolidatedData) {
     const pos = Math.round(page.position);
     const expectedCTR = EXPECTED_CTR_BY_POSITION[pos] || 0.02;
     const ctrGap = expectedCTR - page.ctr;
-    if (ctrGap <= 0.005) {continue;}
+    if (ctrGap <= 0.005) {
+      continue;
+    }
 
     const projectedGain = Math.round(ctrGap * page.impressions);
-    if (projectedGain <= 0) {continue;}
+    if (projectedGain <= 0) {
+      continue;
+    }
 
     insights.push({
       type: 'quick-win',
@@ -149,9 +175,9 @@ export function detectQuickWins(consolidatedData) {
         totalWins: insights.length,
         totalProjectedGain: totalGain,
         breakdown: {
-          strikingDistance: insights.filter(i => i.data?.category === 'striking-distance').length,
-          ctrGap: insights.filter(i => i.data?.category === 'ctr-gap').length,
-          pageCtrGap: insights.filter(i => i.data?.category === 'page-ctr-gap').length,
+          strikingDistance: insights.filter((i) => i.data?.category === 'striking-distance').length,
+          ctrGap: insights.filter((i) => i.data?.category === 'ctr-gap').length,
+          pageCtrGap: insights.filter((i) => i.data?.category === 'page-ctr-gap').length,
         },
       },
       suggestedAction: `Start with the highest-impact quick wins. Each one is a simple title/meta/content tweak that compounds over time.`,

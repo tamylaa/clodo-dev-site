@@ -1,6 +1,6 @@
 /**
  * Recommendation Deduplication & History
- * 
+ *
  * Before sending recommendations, checks history to:
  * 1. Skip if identical recommendation was already acted on → measure impact instead
  * 2. Escalate priority if previously recommended but not acted on
@@ -14,16 +14,19 @@ import { TTL_MS } from '../config/ttl.mjs';
 
 /**
  * Deduplicate recommendations against prior history.
- * 
+ *
  * @param {Array} newRecs - Freshly generated recommendations
  * @param {Array} priorBatches - Previous recommendation batches from KV
  * @returns {{ recommendations: Array, stats: Object }}
  */
 export function deduplicateRecommendations(newRecs, priorBatches = []) {
   // Normalize: ensure newRecs is always an array
-  const recsArray = Array.isArray(newRecs) ? newRecs : (newRecs ? [newRecs] : []);
+  const recsArray = Array.isArray(newRecs) ? newRecs : newRecs ? [newRecs] : [];
   if (recsArray.length === 0) {
-    return { recommendations: [], stats: { total: 0, kept: 0, escalated: 0, skipped: 0, merged: 0 } };
+    return {
+      recommendations: [],
+      stats: { total: 0, kept: 0, escalated: 0, skipped: 0, merged: 0 },
+    };
   }
 
   // Build a history index: key → { rec, status, batchAge }
@@ -66,8 +69,8 @@ export function deduplicateRecommendations(newRecs, priorBatches = []) {
       kept: merged.length,
       escalated,
       skipped,
-      merged: mergeCount
-    }
+      merged: mergeCount,
+    },
   };
 }
 
@@ -77,7 +80,9 @@ function buildHistoryIndex(batches) {
   const index = new Map();
 
   for (const batch of batches) {
-    if (!batch?.recommendations) {continue;}
+    if (!batch?.recommendations) {
+      continue;
+    }
     const batchAge = daysSince(batch.createdAt);
 
     for (const rec of batch.recommendations) {
@@ -91,7 +96,7 @@ function buildHistoryIndex(batches) {
           status: rec.status || 'generated',
           batchAge,
           previousPriority: rec.priority || 'medium',
-          timesRecommended: (existing?.timesRecommended || 0) + 1
+          timesRecommended: (existing?.timesRecommended || 0) + 1,
         });
       } else if (existing) {
         existing.timesRecommended++;
@@ -110,7 +115,7 @@ function buildHistoryIndex(batches) {
  */
 function recKey(rec) {
   const category = (rec.category || 'general').toLowerCase();
-  
+
   const pages = normalizeList(rec.affectedPages || rec.context?.affectedPages || []);
   const keywords = normalizeList(rec.affectedKeywords || rec.context?.affectedQueries || []);
 
@@ -123,9 +128,11 @@ function recKey(rec) {
 }
 
 function normalizeList(arr) {
-  if (!Array.isArray(arr)) {return [];}
+  if (!Array.isArray(arr)) {
+    return [];
+  }
   return arr
-    .map(s => normalizeText(String(s)))
+    .map((s) => normalizeText(String(s)))
     .filter(Boolean)
     .sort();
 }
@@ -148,14 +155,16 @@ function escalate(rec, prior) {
     escalated: true,
     escalationReason: `Previously recommended ${prior.timesRecommended} time(s) without action (last status: ${prior.status})`,
     previousPriority: rec.priority || 'medium',
-    timesRecommended: (prior.timesRecommended || 0) + 1
+    timesRecommended: (prior.timesRecommended || 0) + 1,
   };
 }
 
 // ── Merge overlapping ──────────────────────────────────────────────────
 
 function mergeOverlapping(recs) {
-  if (recs.length <= 1) {return recs;}
+  if (recs.length <= 1) {
+    return recs;
+  }
 
   // Group by category + primary page
   const groups = new Map();
@@ -194,8 +203,12 @@ function mergeOverlapping(recs) {
 
     for (let i = 1; i < group.length; i++) {
       const other = group[i];
-      for (const kw of (other.affectedKeywords || other.context?.affectedQueries || [])) {allKeywords.add(kw);}
-      for (const pg of (other.affectedPages || other.context?.affectedPages || [])) {allPages.add(pg);}
+      for (const kw of other.affectedKeywords || other.context?.affectedQueries || []) {
+        allKeywords.add(kw);
+      }
+      for (const pg of other.affectedPages || other.context?.affectedPages || []) {
+        allPages.add(pg);
+      }
 
       // Append evidence
       if (other.evidence && other.evidence !== primary.evidence) {
@@ -216,7 +229,9 @@ function mergeOverlapping(recs) {
 // ── Helpers ────────────────────────────────────────────────────────────
 
 function daysSince(dateStr) {
-  if (!dateStr) {return Infinity;}
+  if (!dateStr) {
+    return Infinity;
+  }
   const then = new Date(dateStr).getTime();
   const now = Date.now();
   return Math.max(0, (now - then) / TTL_MS.ONE_DAY);

@@ -31,22 +31,13 @@ import { getCockpitCSS } from '../visualization/cockpit/cockpit-styles.mjs';
  * These map to the section comment headers in cockpit-styles.mjs.
  * Order matters: they appear in this order in the critical CSS output.
  */
-const CRITICAL_SECTIONS = [
-  'DESIGN TOKENS',
-  'RESET & BASE',
-  'TOP BAR',
-  'VIEWS',
-  'PULSE VIEW',
-];
+const CRITICAL_SECTIONS = ['DESIGN TOKENS', 'RESET & BASE', 'TOP BAR', 'VIEWS', 'PULSE VIEW'];
 
 /**
  * Section headers that mark the END of critical CSS.
  * Everything after these is deferred.
  */
-const CRITICAL_END_MARKERS = [
-  'PERIOD TOGGLE',
-  'Health ring',
-];
+const CRITICAL_END_MARKERS = ['PERIOD TOGGLE', 'Health ring'];
 
 // ── Extraction Engine ───────────────────────────────────────────────────
 
@@ -62,7 +53,9 @@ let _deferredCSS = null;
  * @returns {{ critical: string, deferred: string }}
  */
 export function splitCSS() {
-  if (_criticalCSS !== null) {return { critical: _criticalCSS, deferred: _deferredCSS };}
+  if (_criticalCSS !== null) {
+    return { critical: _criticalCSS, deferred: _deferredCSS };
+  }
 
   const fullCSS = getCockpitCSS();
   const sectionPattern = /\/\* ═+\s*\*\/\n\/\* ([A-Z][A-Z &/\-]+?)\s*\*\/\n\/\* ═+\s*\*\//g;
@@ -84,9 +77,7 @@ export function splitCSS() {
   // Find where critical CSS ends
   let criticalEndIndex = 0;
   for (const section of sections) {
-    const isCriticalEnd = CRITICAL_END_MARKERS.some(
-      marker => section.name.includes(marker)
-    );
+    const isCriticalEnd = CRITICAL_END_MARKERS.some((marker) => section.name.includes(marker));
     if (isCriticalEnd) {
       criticalEndIndex = section.index;
       break;
@@ -156,7 +147,11 @@ export function buildCriticalHead(title, cssHash, jsHash, { lang = 'en', extraHe
 // ── Utility ─────────────────────────────────────────────────────────────
 
 function escHTML(s) {
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 /**

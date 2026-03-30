@@ -59,9 +59,9 @@ export const AI_LIMITS = Object.freeze({
 
   /** Default temperature for different operation types */
   TEMPERATURE: Object.freeze({
-    ANALYSIS: 0.3,   // Factual, deterministic
-    CREATIVE: 0.7,   // Content rewrites, suggestions
-    CHAT: 0.5,   // Conversational balance
+    ANALYSIS: 0.3, // Factual, deterministic
+    CREATIVE: 0.7, // Content rewrites, suggestions
+    CHAT: 0.5, // Conversational balance
   }),
 
   /** Rate limits for AI operations */
@@ -176,7 +176,8 @@ export const SHOPIFY_DEFAULTS = Object.freeze({
 
 export const CDN_URLS = Object.freeze({
   CHART_JS: 'https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js',
-  GOOGLE_FONTS_INTER: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap',
+  GOOGLE_FONTS_INTER:
+    'https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap',
 });
 
 // ── Google Custom Search Engine ──────────────────────────────────────

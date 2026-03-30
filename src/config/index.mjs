@@ -1,8 +1,8 @@
 /**
  * Config Module — Public API
- * 
+ *
  * Single import point for all config functionality.
- * 
+ *
  * Usage:
  *   import { loadConfig, loadConfigFromEnv, saveConfig } from '../config/index.mjs';
  *   import { validateConfig } from '../config/index.mjs';
@@ -19,10 +19,7 @@ export {
 } from './customer-config.schema.mjs';
 
 // Validation
-export {
-  validateConfig,
-  assertValidConfig,
-} from './config-validator.mjs';
+export { validateConfig, assertValidConfig } from './config-validator.mjs';
 
 // Loader
 export {
@@ -34,8 +31,4 @@ export {
 } from './config-loader.mjs';
 
 // Env adapter
-export {
-  buildConfigFromEnv,
-  extractDomain,
-  siteUrlToHttps,
-} from './env-adapter.mjs';
+export { buildConfigFromEnv, extractDomain, siteUrlToHttps } from './env-adapter.mjs';

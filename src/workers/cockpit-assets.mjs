@@ -18,8 +18,10 @@ import { TTL } from '../config/ttl.mjs';
 
 // ── Lazy content + ETag cache (persists within Worker isolate) ───────────
 
-let _css = null, _cssEtag = null;
-let _js = null, _jsEtag = null;
+let _css = null,
+  _cssEtag = null;
+let _js = null,
+  _jsEtag = null;
 
 /** FNV-1a hash — fast, deterministic, good distribution for ETags. */
 function fnv1a(str) {
@@ -56,8 +58,8 @@ export function handleCockpitCSS(request) {
     headers: {
       'Content-Type': 'text/css; charset=utf-8',
       'Cache-Control': `public, max-age=${TTL.STATIC_ASSET}, immutable`,
-      'ETag': _cssEtag,
-    }
+      ETag: _cssEtag,
+    },
   });
 }
 
@@ -70,7 +72,7 @@ export function handleCockpitJS(request) {
     headers: {
       'Content-Type': 'application/javascript; charset=utf-8',
       'Cache-Control': `public, max-age=${TTL.STATIC_ASSET}, immutable`,
-      'ETag': _jsEtag,
-    }
+      ETag: _jsEtag,
+    },
   });
 }

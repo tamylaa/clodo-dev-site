@@ -5,9 +5,13 @@
 
 import { t } from '../../../i18n/index.mjs';
 import {
-  SHARE_ROUTES, SHARE_ROLES, SHARE_EXPIRY,
-  SHARE_CONTEXT_SCHEMA, SHARE_CONTEXT_TYPE,
-  TASK_PHASES, LIFECYCLE_PHASE_MAP,
+  SHARE_ROUTES,
+  SHARE_ROLES,
+  SHARE_EXPIRY,
+  SHARE_CONTEXT_SCHEMA,
+  SHARE_CONTEXT_TYPE,
+  TASK_PHASES,
+  LIFECYCLE_PHASE_MAP,
 } from '../../../sharing/share-constants.mjs';
 
 export function getActionsModule() {

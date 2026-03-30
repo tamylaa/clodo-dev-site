@@ -33,9 +33,12 @@ const SAMPLE_CONSOLIDATED = {
   metadata: { connectedPlatforms: ['gsc'], dimensions: { gscQueries: 10 } },
 };
 
-function renderWithTier(tier) {
+function renderWithTier(tier, options = {}) {
+  const weeklyMissionState = options.firstVisit
+    ? null
+    : { completed: ['seed-task'] };
   const { analyticsData, appState } = buildContracts(
-    { consolidatedData: SAMPLE_CONSOLIDATED, aiEngineStatus: { available: true } },
+    { consolidatedData: SAMPLE_CONSOLIDATED, aiEngineStatus: { available: true }, weeklyMissionState },
     { role: 'user', isAuthenticated: true, subscriptionTier: tier }
   );
   // Attach appState to analyticsData so computeCockpitData can pass it through
