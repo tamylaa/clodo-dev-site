@@ -14,13 +14,20 @@
  */
 
 import { getSessionUser, userSiteId } from './session.mjs';
-import { validateQueryParams } from '../validation/middleware.mjs';
 import { CockpitQueryParamsSchema } from '../validation/schemas.mjs';
 import { TTL, TTL_MS } from '../config/ttl.mjs';
+import { COCKPIT_CACHE } from '../config/cockpit-cache-constants.mjs';
 import { GSC_API } from '../config/api-constants.mjs';
 import { checkRateLimit } from './middleware.mjs';
 import { createLogger } from '../platform/logger.mjs';
 import { SERVICE_NAMES } from '../config/service-names.mjs';
+import { OAuthIntegration } from '../oauth/oauth-integration.mjs';
+import {
+  buildCockpitVariantKey,
+  buildConsolidatedCacheKey,
+  acquireExtractionLock,
+  releaseExtractionLock,
+} from './cockpit-extraction-state.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'cockpit-data-api' });
 
@@ -53,7 +60,6 @@ export async function handleCockpitDataAPI(request, env, tenant) {
 
   try {
     // ── 2. Resolve OAuth + site ────────────────────────────────────
-    const { OAuthIntegration } = await import('../oauth/oauth-integration.mjs');
     const userTenant = tenant.withSiteId(userSiteId(sessionUser.email));
     const oauth = new OAuthIntegration(env, userTenant);
     const accessToken = await oauth.getAccessToken('gsc');
@@ -66,6 +72,7 @@ export async function handleCockpitDataAPI(request, env, tenant) {
     }
 
     const userKvPrefix = `user:${sessionUser.email}`;
+    const consolidatedCacheKey = buildConsolidatedCacheKey(userKvPrefix);
     const selectedSiteKey = `${userKvPrefix}:selected-site`;
     const requestedSite = queryParams.site || null;
     let persistedSelectedSite = null;
@@ -119,7 +126,7 @@ export async function handleCockpitDataAPI(request, env, tenant) {
 
     if (!forceRefresh) {
       try {
-        const cached = await env.KV_ANALYTICS.get(`${userKvPrefix}:latest-consolidated`, 'json');
+        const cached = await env.KV_ANALYTICS.get(consolidatedCacheKey, 'json');
         if (cached?.cachedAt && cached?.siteUrl === siteUrl && cached?.days === days) {
           const ageMs = Date.now() - cached.cachedAt;
           if (ageMs < TTL_MS.FOUR_HOURS) {
@@ -136,19 +143,54 @@ export async function handleCockpitDataAPI(request, env, tenant) {
 
     // ── 4. Fetch if cache miss ─────────────────────────────────────
     if (!consolidatedData) {
-      const { fetchGSCData } = await import('./gsc-fetcher.mjs');
-      consolidatedData = await fetchGSCData(siteUrl, accessToken, days, env);
+      const variantKey = buildCockpitVariantKey(siteUrl, days);
+      const lock = await acquireExtractionLock(env, userKvPrefix, variantKey, {
+        source: 'cockpit-data-api',
+        siteUrl,
+        days,
+      });
+
+      if (!lock.acquired) {
+        return new Response(
+          JSON.stringify({
+            pending: true,
+            retryAfter: lock.retryAfter || COCKPIT_CACHE.EXTRACTION_PENDING_RETRY_SECONDS,
+            meta: {
+              siteUrl,
+              siteDomain: siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, ''),
+              reason: 'extraction_in_flight',
+            },
+          }),
+          {
+            status: 202,
+            headers: {
+              'Content-Type': 'application/json',
+              'Cache-Control': 'no-store',
+              'Retry-After': String(
+                lock.retryAfter || COCKPIT_CACHE.EXTRACTION_PENDING_RETRY_SECONDS
+              ),
+            },
+          }
+        );
+      }
 
       try {
-        await env.KV_ANALYTICS.put(
-          `${userKvPrefix}:latest-consolidated`,
-          JSON.stringify({ data: consolidatedData, cachedAt: Date.now(), siteUrl, days }),
-          { expirationTtl: TTL.CONSOLIDATED_DATA }
-        );
-      } catch (e) {
-        logger.warn('cockpit_data_api_kv_cache_write_failed', {
-          message: e?.message || 'unknown error',
-        });
+        const { fetchGSCData } = await import('./gsc-fetcher.mjs');
+        consolidatedData = await fetchGSCData(siteUrl, accessToken, days, env);
+
+        try {
+          await env.KV_ANALYTICS.put(
+            consolidatedCacheKey,
+            JSON.stringify({ data: consolidatedData, cachedAt: Date.now(), siteUrl, days }),
+            { expirationTtl: TTL.CONSOLIDATED_DATA }
+          );
+        } catch (e) {
+          logger.warn('cockpit_data_api_kv_cache_write_failed', {
+            message: e?.message || 'unknown error',
+          });
+        }
+      } finally {
+        await releaseExtractionLock(env, userKvPrefix, variantKey, lock.token);
       }
     }
 

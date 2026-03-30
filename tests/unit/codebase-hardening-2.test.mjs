@@ -159,15 +159,16 @@ describe('OAuth integration — returnUrl validation', () => {
 describe('OAuth first-connect enrichment marker flow', () => {
   it('uses done marker key for idempotent enrichment gate', () => {
     const code = fs.readFileSync('src/workers/oauth-handler.mjs', 'utf-8');
-    expect(code).toContain('first-connect-enrichment-done');
+    expect(code).toContain('COCKPIT_CACHE.FIRST_CONNECT_DONE_SUFFIX');
     expect(code).toContain("shouldRunFirstConnectEnrichment = doneMarker !== '1'");
   });
 
   it('writes completion markers and clears pending marker after enrichment', () => {
     const code = fs.readFileSync('src/workers/oauth-handler.mjs', 'utf-8');
-    expect(code).toContain('first-connect-enrichment-ts');
-    expect(code).toContain('first-connect-enrichment-pending');
-    expect(code).toContain('KV_ANALYTICS.delete');
+    expect(code).toContain('COCKPIT_CACHE.FIRST_CONNECT_TS_SUFFIX');
+    expect(code).toContain('COCKPIT_CACHE.FIRST_CONNECT_PENDING_SUFFIX');
+    expect(code).toContain('firstConnectPendingKey');
+    expect(code).toContain('KV_ANALYTICS.delete(firstConnectPendingKey)');
   });
 });
 

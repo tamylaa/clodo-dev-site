@@ -41,6 +41,7 @@ vi.mock('../../src/workers/user-pages.mjs', () => ({
 vi.mock('../../src/workers/cockpit-precompute.mjs', () => ({
   precomputeAndCache: vi.fn(async () => {}),
   loadPrecomputed: vi.fn(async () => null),
+  isPrecomputedCompatible: vi.fn(() => true),
 }));
 
 vi.mock('../../src/validation/schemas.mjs', () => ({

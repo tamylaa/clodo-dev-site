@@ -689,7 +689,10 @@ describe('free-audit', () => {
 
     const response = await handleAuditRequest(req, {
       KV_CACHE: {
-        get: vi.fn().mockResolvedValue('10'),
+        get: vi.fn().mockResolvedValue({
+          count: 10,
+          windowStart: Date.now(),
+        }),
         put: vi.fn(),
       },
     });
@@ -711,7 +714,10 @@ describe('free-audit', () => {
 
     const response = await handleAuditRequest(req, {
       KV_CACHE: {
-        get: vi.fn().mockResolvedValue('10'),
+        get: vi.fn().mockResolvedValue({
+          count: 10,
+          windowStart: Date.now(),
+        }),
         put: vi.fn(),
       },
     });

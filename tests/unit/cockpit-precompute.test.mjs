@@ -6,7 +6,11 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { precomputeAndCache, loadPrecomputed } from '../../src/workers/cockpit-precompute.mjs';
+import {
+  precomputeAndCache,
+  loadPrecomputed,
+  isPrecomputedCompatible,
+} from '../../src/workers/cockpit-precompute.mjs';
 
 // ── Mock computeCockpitData ──────────────────────────────────────────────────
 
@@ -55,8 +59,21 @@ describe('precomputeAndCache', () => {
 
     const [key, value, opts] = env.KV_ANALYTICS.put.mock.calls[0];
     expect(key).toBe('user:alice@test.com:precomputed-insights');
-    expect(JSON.parse(value)).toEqual(fakeComputed);
+    const stored = JSON.parse(value);
+    expect(stored).toMatchObject(fakeComputed);
+    expect(stored._precomputeMeta).toBeDefined();
     expect(opts.expirationTtl).toBeGreaterThan(0);
+  });
+
+  it('uses a variant-scoped key when variantKey is provided', async () => {
+    computeCockpitData.mockReturnValue({ ok: true });
+
+    await precomputeAndCache({}, env, 'user:alice@test.com', {
+      variantKey: 'v1|site=sc-domain:example.com|days=90',
+    });
+
+    const [key] = env.KV_ANALYTICS.put.mock.calls[0];
+    expect(key.startsWith('user:alice@test.com:precomputed-insights:')).toBe(true);
   });
 
   it('does not throw when computeCockpitData throws', async () => {
@@ -119,7 +136,9 @@ describe('precomputeAndCache', () => {
 
     await precomputeAndCache({}, env, 'user:empty@test.com');
     expect(env.KV_ANALYTICS.put).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(env.KV_ANALYTICS.put.mock.calls[0][1])).toEqual({});
+    const stored = JSON.parse(env.KV_ANALYTICS.put.mock.calls[0][1]);
+    expect(stored._precomputeMeta).toBeDefined();
+    expect(Object.keys(stored).filter((key) => key !== '_precomputeMeta')).toEqual([]);
   });
 });
 
@@ -184,5 +203,34 @@ describe('loadPrecomputed', () => {
     expect(result.zero).toBe(0);
     expect(result.falseVal).toBe(false);
     expect(result.emptyString).toBe('');
+  });
+
+  it('validates metadata compatibility for variant-aware reads', () => {
+    const precomputed = {
+      _precomputeMeta: {
+        variantKey: 'v1|site=sc-domain:example.com|days=90',
+        sourceExtractedAt: '2026-03-30T10:00:00.000Z',
+      },
+    };
+
+    expect(
+      isPrecomputedCompatible(precomputed, {
+        variantKey: 'v1|site=sc-domain:example.com|days=90',
+        sourceExtractedAt: '2026-03-30T09:00:00.000Z',
+      })
+    ).toBe(true);
+
+    expect(
+      isPrecomputedCompatible(precomputed, {
+        variantKey: 'v1|site=sc-domain:other.com|days=90',
+      })
+    ).toBe(false);
+
+    expect(
+      isPrecomputedCompatible(precomputed, {
+        variantKey: 'v1|site=sc-domain:example.com|days=90',
+        sourceExtractedAt: '2026-03-30T11:00:00.000Z',
+      })
+    ).toBe(false);
   });
 });

@@ -162,6 +162,7 @@ beforeEach(async () => {
   vi.doMock('../../src/workers/cockpit-precompute.mjs', () => ({
     precomputeAndCache: mockPrecomputeAndCache,
     loadPrecomputed: mockLoadPrecomputed,
+    isPrecomputedCompatible: vi.fn(() => true),
   }));
 
   vi.doMock('../../src/validation/schemas.mjs', () => ({
@@ -423,7 +424,11 @@ describe('handleUserCockpit — query param validation', () => {
       buildSetupStatusBanner: vi.fn(), buildCreditBadge: vi.fn(), buildSupportFooter: vi.fn(), buildUpgradeNudge: vi.fn(), buildFirstRunBanner: vi.fn(),
     }));
     vi.doMock('../../src/workers/user-pages.mjs', () => ({ serveSitePickerPage: vi.fn() }));
-    vi.doMock('../../src/workers/cockpit-precompute.mjs', () => ({ precomputeAndCache: vi.fn(), loadPrecomputed: vi.fn() }));
+    vi.doMock('../../src/workers/cockpit-precompute.mjs', () => ({
+      precomputeAndCache: vi.fn(),
+      loadPrecomputed: vi.fn(),
+      isPrecomputedCompatible: vi.fn(() => true),
+    }));
     vi.doMock('../../src/contracts/index.mjs', () => ({ buildContracts: vi.fn(() => ({ analyticsData: {}, appState: {} })) }));
     vi.doMock('../../src/config/ttl.mjs', () => ({ TTL: {}, TTL_MS: { SIX_HOURS: 21600000, FOUR_HOURS: 14400000 } }));
     vi.doMock('../../src/config/brand.mjs', () => ({ resolveBrand: vi.fn() }));

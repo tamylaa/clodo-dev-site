@@ -45,6 +45,7 @@ vi.mock('../../src/workers/middleware.mjs', () => ({
 
 import { handleCockpitDataAPI } from '../../src/workers/cockpit-data-api.mjs';
 import { getSessionUser } from '../../src/workers/session.mjs';
+import { fetchGSCData } from '../../src/workers/gsc-fetcher.mjs';
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 
@@ -61,7 +62,9 @@ function makeKV(store = new Map()) {
       if (v === undefined) return null;
       return type === 'json' ? (typeof v === 'string' ? JSON.parse(v) : v) : v;
     }),
-    put: vi.fn(async () => { }),
+    put: vi.fn(async (key, value) => {
+      store.set(key, value);
+    }),
     delete: vi.fn(async () => { }),
     list: vi.fn(async () => ({ keys: [] })),
   };
@@ -280,6 +283,34 @@ describe('cockpit-data-api.mjs', () => {
       expect(resp.status).toBe(200);
       const body = await resp.json();
       expect(body.consolidatedData.summary.totalClicks).toBe(1000); // fresh fetch
+    });
+
+    it('coalesces 3 simultaneous uncached requests into one extraction and two pending responses', async () => {
+      getSessionUser.mockResolvedValue({ email: 'user@test.com' });
+
+      const env = makeEnv();
+      let resolveFetch;
+      fetchGSCData.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFetch = resolve;
+          })
+      );
+
+      const req = makeRequest('/api/my/cockpit-data?site=https://example.com');
+      const p1 = handleCockpitDataAPI(req, env, tenant);
+      const p2 = handleCockpitDataAPI(req, env, tenant);
+      const p3 = handleCockpitDataAPI(req, env, tenant);
+
+      // Allow pending requests to attempt lock acquisition.
+      await new Promise((r) => setTimeout(r, 20));
+      resolveFetch({ summary: { totalClicks: 777 }, queries: [{ query: 'q' }] });
+
+      const [r1, r2, r3] = await Promise.all([p1, p2, p3]);
+      const statuses = [r1.status, r2.status, r3.status].sort((a, b) => a - b);
+
+      expect(fetchGSCData).toHaveBeenCalledTimes(1);
+      expect(statuses).toEqual([200, 202, 202]);
     });
   });
 

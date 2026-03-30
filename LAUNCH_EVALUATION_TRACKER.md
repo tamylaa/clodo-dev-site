@@ -28,7 +28,9 @@ Scope: Product Hunt launch readiness evaluation and blocker burn-down
 - Flow 4: Error propagation and customer-visible failure surfaces.
 - Flow 5: Mobile UX and navigation behavior at narrow widths.
 
-### 1.2 Current prioritized findings
+### 1.2 Historical prioritized findings (resolved in current build)
+
+Status snapshot: backlog items L-001 through L-010 are now marked DONE; the list below is retained as baseline audit context.
 
 1. Mobile footer auth CTA interception (Sign Up / Log Out tap does not navigate)
 - Severity: LAUNCH BLOCKER
@@ -161,6 +163,7 @@ Recommended default: Option A or B.
 - 2026-03-29: Fix pass completed. L-001/L-002/L-003 fixed, /cockpit now defaults to a safe public snapshot with live data gated to admin auth, and loading error copy now directs users to reconnect.
 - 2026-03-30: Confirmed-fix implementation pass completed for Groups 1-4 and selection integrity hardening. Added inline retry surfaces for page/final action completion failures; made weekly mission completion idempotent and UTC-consistent; replaced remaining unsafe tenant clones with `withSiteId(...)`; switched first-connect enrichment gating to explicit marker keys with completion timestamp and pending-marker cleanup; persisted selected GSC property across `/my` and `/api/my/cockpit-data` with explicit query precedence and stale-selection fallback to picker; added active property domain indicator in cockpit header; sanitized v1 automation-policy 500 responses while retaining server-side error logging; updated CSP to allow Cloudflare Insights script/connect origins.
 - 2026-03-30: Regression test hardening pass completed for all confirmed-fix modules (actions/ui/user-cockpit/cockpit-data-api/oauth/payment/user-pages/header/cockpit-renderer/v1-routes/index-notification/cockpit-routes plus navigation/loading/user-settings). Focused verification suites: 14/14 files passed, 536 passed, 0 failed. Full `npm test` baseline run in this workspace: 298 files executed, 6963 passed, 8 failed (timeouts/concurrency failures in pre-existing DO and credit-manager stress suites plus one affiliate marketing-event assertion path).
+- 2026-03-30: Lens C hardening and validation pass completed. Full repository validation rerun is green after formatting (`npm test`: 303 files, 7020 passed, 0 failed; `npm run type-check`: pass; `npm run lint`: warning-only, 0 errors; `npm run format:check`: pass). Production deploy completed to version `e8707bca-8718-43ee-9ae7-a6fe1b6d33ae`, and smoke artifact `product-hunt-smoke.1774885457922.json` confirms mobile tab/overflow behavior, zero console errors, and expected audit API/HTML error contracts.
 
 ---
 
@@ -224,3 +227,4 @@ No-Go conditions:
 ## 5) Decision Log
 
 - 2026-03-29: Team confirmed `/cockpit` was intentionally exposed for dogfooding/demo. Final launch posture pending.
+- 2026-03-30: Post-hardening production smoke is green on current deploy; launch readiness evidence now references artifact `product-hunt-smoke.1774885457922.json` and full-suite validation (`7020/7020`).

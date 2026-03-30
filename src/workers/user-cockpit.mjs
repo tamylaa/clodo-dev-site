@@ -25,7 +25,17 @@ import {
   buildFirstRunBanner,
 } from './cockpit-ui-components.mjs';
 import { serveSitePickerPage } from './user-pages.mjs';
-import { precomputeAndCache, loadPrecomputed } from './cockpit-precompute.mjs';
+import {
+  precomputeAndCache,
+  loadPrecomputed,
+  isPrecomputedCompatible,
+} from './cockpit-precompute.mjs';
+import {
+  buildCockpitVariantKey,
+  buildConsolidatedCacheKey,
+  acquireExtractionLock,
+  releaseExtractionLock,
+} from './cockpit-extraction-state.mjs';
 import { CockpitQueryParamsSchema } from '../validation/schemas.mjs';
 import { buildContracts } from '../contracts/index.mjs';
 import { TTL, TTL_MS } from '../config/ttl.mjs';
@@ -218,6 +228,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
 
     // ── Batch Phase 1: fetch access token + user settings + cache in parallel ──
     const userKvPrefix = `user:${sessionUser.email}`;
+    const consolidatedCacheKey = buildConsolidatedCacheKey(userKvPrefix);
     const selectedSiteKey = `${userKvPrefix}:selected-site`;
     const requestedSiteUrl = url.searchParams.get('site');
     const hasExplicitSiteSelection = Boolean(requestedSiteUrl);
@@ -239,16 +250,14 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       }
     }
 
-    const [tokenResult, settingsResult, cacheResult, selectedSiteResult] = await Promise.allSettled(
-      [
+    const [tokenResult, settingsResult, cacheResult, selectedSiteResult, firstRunSeenResult] =
+      await Promise.allSettled([
         oauth.getAccessToken('gsc'),
         env.KV_ANALYTICS.get(`user-settings:${tenant.siteId}:${sessionUser.email}`, 'json'),
-        forceRefresh
-          ? Promise.resolve(null)
-          : env.KV_ANALYTICS.get(`${userKvPrefix}:latest-consolidated`, 'json'),
+        forceRefresh ? Promise.resolve(null) : env.KV_ANALYTICS.get(consolidatedCacheKey, 'json'),
         hasExplicitSiteSelection ? Promise.resolve(null) : env.KV_ANALYTICS.get(selectedSiteKey),
-      ]
-    );
+        env.KV_ANALYTICS.get(`${userKvPrefix}:first-run-seen`),
+      ]);
 
     let accessToken = tokenResult.status === 'fulfilled' ? tokenResult.value : null;
     let userSettings = {};
@@ -256,6 +265,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       userSettings = settingsResult.value;
     }
     const cachedEntry = cacheResult.status === 'fulfilled' ? cacheResult.value : null;
+    let firstRunSeen = firstRunSeenResult.status === 'fulfilled' ? firstRunSeenResult.value : null;
     let persistedSelectedSite =
       selectedSiteResult.status === 'fulfilled' ? selectedSiteResult.value : null;
     if (!siteUrl && persistedSelectedSite) {
@@ -564,33 +574,44 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
 
     // ── 3. Check cache before fetching fresh data ─────────────────
     if (!consolidatedData && !forceRefresh) {
-      try {
-        const cached = await env.KV_ANALYTICS.get(`${userKvPrefix}:latest-consolidated`, 'json');
+      const applyCacheEntry = (cached, detail = 'step3') => {
         if (
-          cached?.cachedAt &&
-          (hasGsc ? cached?.siteUrl === siteUrl : true) &&
-          cached?.days === days
+          !cached?.cachedAt ||
+          !cached?.data ||
+          (hasGsc ? cached?.siteUrl !== siteUrl : false) ||
+          cached?.days !== days
         ) {
-          const ageMs = Date.now() - cached.cachedAt;
-          if (ageMs < TTL_MS.FOUR_HOURS) {
-            // 4 hours
-            consolidatedData = cached.data;
-            // Ensure metadata fallback so freshness indicator works even with legacy cache
-            if (!consolidatedData.metadata) {
-              consolidatedData.metadata = { extractedAt: new Date(cached.cachedAt).toISOString() };
-            }
-            consolidatedData.cachedAt = cached.cachedAt;
-            if (cached.siteUrl) {
-              siteUrl = cached.siteUrl;
-            }
-            logger.info(
-              `[UserCockpit] ✓ Cache hit (${Math.round(ageMs / 60000)}m old) for ${sessionUser.email}`
-            );
-            logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.COCKPIT_CACHE_HIT, {
-              page: '/my',
-              detail: 'step3',
-            }).catch(() => {}); /* silent: telemetry */
-          }
+          return false;
+        }
+        const ageMs = Date.now() - cached.cachedAt;
+        if (ageMs >= TTL_MS.FOUR_HOURS) {
+          return false;
+        }
+
+        consolidatedData = cached.data;
+        if (!consolidatedData.metadata) {
+          consolidatedData.metadata = { extractedAt: new Date(cached.cachedAt).toISOString() };
+        }
+        consolidatedData.cachedAt = cached.cachedAt;
+        if (cached.siteUrl) {
+          siteUrl = cached.siteUrl;
+        }
+        logger.info(
+          `[UserCockpit] ✓ Cache hit (${Math.round(ageMs / 60000)}m old) for ${sessionUser.email}`
+        );
+        logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.COCKPIT_CACHE_HIT, {
+          page: '/my',
+          detail,
+        }).catch(() => {}); /* silent: telemetry */
+        return true;
+      };
+
+      // Reuse phase-1 cache payload to avoid duplicate KV reads on hot paths.
+      let usedStep3Cache = applyCacheEntry(cachedEntry, 'step3-phase1');
+      try {
+        if (!usedStep3Cache && !cachedEntry) {
+          const cached = await env.KV_ANALYTICS.get(consolidatedCacheKey, 'json');
+          usedStep3Cache = applyCacheEntry(cached, 'step3');
         }
       } catch (cacheErr) {
         logger.warn('[UserCockpit] Cache read failed:', cacheErr.message);
@@ -604,54 +625,69 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
 
       // ── 3b. Determine data-fetch strategy (GSC vs multi-source) ───
       if (hasGsc && siteUrl) {
+        const extractionVariantKey = buildCockpitVariantKey(siteUrl, days);
+        const siteDomain = siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
+
         // Show loading interstitial on first visit (no cache) — async fetch in background
         const isFirstLoad = url.searchParams.get('_loading') !== '1';
         if (isFirstLoad && ctx && ctx.waitUntil) {
           // Kick off background GSC fetch so cockpit-data API can serve it
-          const siteDomain = siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
           logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.LOADING_PAGE_SHOWN, {
             page: '/my',
             detail: siteDomain,
           }).catch(() => {}); /* silent: telemetry */
-          ctx.waitUntil(
-            (async () => {
-              try {
-                const { fetchGSCData } = await import('./gsc-fetcher.mjs');
-                const data = await fetchGSCData(siteUrl, accessToken, days, env);
-                await env.KV_ANALYTICS.put(
-                  `${userKvPrefix}:latest-consolidated`,
-                  JSON.stringify({ data, cachedAt: Date.now(), siteUrl, days }),
-                  { expirationTtl: TTL.CONSOLIDATED_DATA }
-                );
-                logger.info(
-                  `[UserCockpit] ✓ Background GSC fetch complete for ${sessionUser.email}`
-                );
-                // Log data-ready event from inside waitUntil — this fires after the loading
-                // page is already shown, giving admin visibility into when data first arrived.
-                logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_DATA_READY, {
-                  page: '/my',
-                  detail: siteUrl,
-                }).catch(() => {}); /* silent: telemetry */
-              } catch (bgErr) {
-                logger.warn('[UserCockpit] Background GSC fetch failed:', bgErr.message);
-                const isTimeout =
-                  bgErr.message?.includes('timeout') ||
-                  bgErr.message?.includes('abort') ||
-                  bgErr.name === 'AbortError';
-                if (isTimeout) {
-                  logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_TIMEOUT, {
+          const lock = await acquireExtractionLock(env, userKvPrefix, extractionVariantKey, {
+            source: 'user-cockpit-bg',
+            siteUrl,
+            days,
+          });
+          if (lock.acquired) {
+            ctx.waitUntil(
+              (async () => {
+                try {
+                  const { fetchGSCData } = await import('./gsc-fetcher.mjs');
+                  const data = await fetchGSCData(siteUrl, accessToken, days, env);
+                  await env.KV_ANALYTICS.put(
+                    consolidatedCacheKey,
+                    JSON.stringify({ data, cachedAt: Date.now(), siteUrl, days }),
+                    { expirationTtl: TTL.CONSOLIDATED_DATA }
+                  );
+                  logger.info(
+                    `[UserCockpit] ✓ Background GSC fetch complete for ${sessionUser.email}`
+                  );
+                  // Log data-ready event from inside waitUntil — this fires after the loading
+                  // page is already shown, giving admin visibility into when data first arrived.
+                  logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_DATA_READY, {
                     page: '/my',
-                    error: bgErr.message,
+                    detail: siteUrl,
                   }).catch(() => {}); /* silent: telemetry */
-                } else {
-                  logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_FETCH_FAILED, {
-                    page: '/my',
-                    error: bgErr.message,
-                  }).catch(() => {}); /* silent: telemetry */
+                } catch (bgErr) {
+                  logger.warn('[UserCockpit] Background GSC fetch failed:', bgErr.message);
+                  const isTimeout =
+                    bgErr.message?.includes('timeout') ||
+                    bgErr.message?.includes('abort') ||
+                    bgErr.name === 'AbortError';
+                  if (isTimeout) {
+                    logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_TIMEOUT, {
+                      page: '/my',
+                      error: bgErr.message,
+                    }).catch(() => {}); /* silent: telemetry */
+                  } else {
+                    logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_FETCH_FAILED, {
+                      page: '/my',
+                      error: bgErr.message,
+                    }).catch(() => {}); /* silent: telemetry */
+                  }
+                } finally {
+                  await releaseExtractionLock(env, userKvPrefix, extractionVariantKey, lock.token);
                 }
-              }
-            })()
-          );
+              })()
+            );
+          } else {
+            logger.info(
+              `[UserCockpit] Extraction already in-flight for ${sessionUser.email} (${siteDomain})`
+            );
+          }
           return serveLoadingPage(workerUrl, siteDomain, siteUrl, {
             userEmail: sessionUser.email,
             brand,
@@ -659,16 +695,32 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         }
 
         // Fallback: synchronous fetch (loading page redirect or direct hit)
-        const { fetchGSCData } = await import('./gsc-fetcher.mjs');
-        consolidatedData = await fetchGSCData(siteUrl, accessToken, days, env);
+        const lock = await acquireExtractionLock(env, userKvPrefix, extractionVariantKey, {
+          source: 'user-cockpit-sync',
+          siteUrl,
+          days,
+        });
+        if (!lock.acquired) {
+          logger.info(
+            `[UserCockpit] Sync fetch deferred; extraction in-flight for ${sessionUser.email} (${siteDomain})`
+          );
+          return serveLoadingPage(workerUrl, siteDomain, siteUrl, {
+            userEmail: sessionUser.email,
+            brand,
+          });
+        }
+
+        try {
+          const { fetchGSCData } = await import('./gsc-fetcher.mjs');
+          consolidatedData = await fetchGSCData(siteUrl, accessToken, days, env);
+        } finally {
+          await releaseExtractionLock(env, userKvPrefix, extractionVariantKey, lock.token);
+        }
         // Log background fetch completion (also fired by the background path inside ctx.waitUntil)
         if (consolidatedData) {
-          const siteDomainSync = siteUrl
-            .replace(/^(sc-domain:|https?:\/\/)/, '')
-            .replace(/\/$/, '');
           logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_DATA_READY, {
             page: '/my',
-            detail: siteDomainSync,
+            detail: siteDomain,
           }).catch(() => {}); /* silent: telemetry */
         }
       } else {
@@ -811,7 +863,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       // Cache fresh data for subsequent requests
       try {
         await env.KV_ANALYTICS.put(
-          `${userKvPrefix}:latest-consolidated`,
+          consolidatedCacheKey,
           JSON.stringify({ data: consolidatedData, cachedAt: Date.now(), siteUrl, days }),
           { expirationTtl: TTL.AI_RECOMMENDATIONS }
         );
@@ -1147,9 +1199,8 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     // ── First-run banner (shown once per user) ──
     let firstRunBanner = '';
     try {
-      const firstRunKey = `user:${sessionUser.email}:first-run-seen`;
-      const seen = await env.KV_ANALYTICS.get(firstRunKey);
-      if (!seen) {
+      const firstRunKey = `${userKvPrefix}:first-run-seen`;
+      if (!firstRunSeen) {
         const headline =
           consolidatedData?.pulse?.headline || consolidatedData?.summary?.headline || '';
         firstRunBanner = buildFirstRunBanner(headline, brand.productName);
@@ -1157,6 +1208,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         env.KV_ANALYTICS.put(firstRunKey, '1', { expirationTtl: TTL.OAUTH_TOKEN }).catch(
           () => {}
         ); /* silent: non-critical UX flag */
+        firstRunSeen = '1';
       }
     } catch {
       /* fail-open — skip banner */
@@ -1377,9 +1429,24 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     contractData.appState = appState;
 
     // Try loading precomputed insight data (skips CPU-intensive pipeline)
+    const precomputeVariantKey = buildCockpitVariantKey(siteUrl, days);
     let precomputed = null;
     if (!forceRefresh) {
-      precomputed = await loadPrecomputed(env, userKvPrefix);
+      precomputed = await loadPrecomputed(env, userKvPrefix, {
+        variantKey: precomputeVariantKey,
+      });
+      if (precomputed) {
+        const precomputedMatchesVariant = isPrecomputedCompatible(precomputed, {
+          variantKey: precomputeVariantKey,
+          sourceExtractedAt: consolidatedData?.metadata?.extractedAt,
+        });
+        if (!precomputedMatchesVariant) {
+          logger.info(
+            `[UserCockpit] Precomputed cache variant mismatch/stale source for ${userEmail}; recomputing`
+          );
+          precomputed = null;
+        }
+      }
       if (precomputed) {
         // Invalidate precomputed cache if fresh enrichment data arrived since it was built.
         // Without this, AI recommendations and PageSpeed data written to KV after the
@@ -1408,7 +1475,15 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
 
     // On cache miss or refresh, precompute insights in background for next request
     if (!precomputed && ctx?.waitUntil) {
-      ctx.waitUntil(precomputeAndCache(contractData, env, userKvPrefix));
+      ctx.waitUntil(
+        precomputeAndCache(contractData, env, userKvPrefix, {
+          variantKey: precomputeVariantKey,
+          sourceMetadata: {
+            extractedAt: consolidatedData?.metadata?.extractedAt,
+            cachedAt: consolidatedData?.cachedAt,
+          },
+        })
+      );
     }
 
     return streamRenderCockpit(contractData, precomputed, {

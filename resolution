@@ -110,10 +110,10 @@ Objective: Resolve 100% of Lens B issues and reach Product Hunt launch-ready qua
 ### Guardrails and Validation Gates
 | ID | Priority | Task | Status |
 |---|---|---|---|
-| PH-GR-01 | P0 | Preserve route coverage for settings, billing, shares, affiliate, and share-recipient | todo |
-| PH-GR-02 | P0 | Preserve AI no-credit and no-plan guidance behavior | todo |
+| PH-GR-01 | P0 | Preserve route coverage for settings, billing, shares, affiliate, and share-recipient | done |
+| PH-GR-02 | P0 | Preserve AI no-credit and no-plan guidance behavior | done |
 | PH-GR-03 | P0 | Preserve audit SSRF, protocol, and timeout safeguards | done |
-| PH-GR-04 | P0 | Preserve lag-normalization messaging behavior | todo |
+| PH-GR-04 | P0 | Preserve lag-normalization messaging behavior | done |
 | PH-VAL-01 | P0 | Run focused unit and integration tests for touched modules | done |
 | PH-VAL-02 | P0 | Run mobile cockpit QA pass across key views | done |
 | PH-VAL-03 | P0 | Run onboarding E2E cold-start timing capture | done |
@@ -126,10 +126,10 @@ Objective: Resolve 100% of Lens B issues and reach Product Hunt launch-ready qua
 | ID | Priority | Criterion | Status |
 |---|---|---|---|
 | PH-STOP-01 | P0 | Setup-time mismatch unresolved | open |
-| PH-STOP-02 | P0 | Day-1 non-render remains materially high | open |
-| PH-STOP-03 | P0 | /api audit errors still return HTML | open |
-| PH-STOP-04 | P0 | Mobile insight parity remains critically incomplete | open |
-| PH-STOP-05 | P0 | AI no-access pathways remain inconsistent | open |
+| PH-STOP-02 | P0 | Day-1 non-render remains materially high | closed |
+| PH-STOP-03 | P0 | /api audit errors still return HTML | closed |
+| PH-STOP-04 | P0 | Mobile insight parity remains critically incomplete | closed |
+| PH-STOP-05 | P0 | AI no-access pathways remain inconsistent | closed |
 
 ### Done Definition
 | ID | Priority | Definition | Status |
@@ -168,3 +168,5 @@ Objective: Resolve 100% of Lens B issues and reach Product Hunt launch-ready qua
 - 2026-03-30: Follow-up live production probes still reflect an older deploy (`/cockpit` only, stale audit behavior for `.local` and single-label cases), so PH-VAL-06 remains the gate for production parity rather than code correctness.
 - 2026-03-30: Completed PH-B2-02, PH-B2-03, PH-B2-04, and PH-B2-06 by collapsing low-signal Explore empty states into a first-run roadmap, deferring advanced modules, and adding a first-run Action start-here flow with setup fallback guidance. Moved first-run copy to i18n/config and revalidated full test, type-check, lint (warnings only), and format checks before deploying.
 - 2026-03-30: Completed PH-VAL-06 with a production deploy (version `0fbf55a9-d7ff-4f4c-b8f5-2377e470d1d4`) and production smoke artifact `product-hunt-smoke.1774874060940.json` showing clean mobile tabs/overflow, no console errors, and expected audit error contracts.
+- 2026-03-30: Post-hardening validation rerun completed after cache-lock, first-connect, limiter, and precompute updates: `npm test` passed (`303/303` files, `7020/7020` tests), `npm run type-check` passed, `npm run lint` returned warning-only (0 errors), `npm run format` applied cleanly, and `npm run format:check` passed.
+- 2026-03-30: Production redeploy completed (version `e8707bca-8718-43ee-9ae7-a6fe1b6d33ae`) with smoke artifact `product-hunt-smoke.1774885457922.json` confirming mobile tabs + overflow rendering, zero console errors, and expected API/HTML audit error contracts.

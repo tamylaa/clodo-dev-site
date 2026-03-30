@@ -202,7 +202,10 @@ describe('Audit Rate Limiting — checkAuditRateLimit', () => {
 
   it('blocks requests at the rate limit', async () => {
     const mockKV = {
-      get: vi.fn(async () => '10'), // already at limit
+      get: vi.fn(async () => ({
+        count: 10,
+        windowStart: Date.now(),
+      })), // already at limit
       put: vi.fn(),
     };
 
@@ -217,7 +220,10 @@ describe('Audit Rate Limiting — checkAuditRateLimit', () => {
 
   it('blocks requests above the rate limit', async () => {
     const mockKV = {
-      get: vi.fn(async () => '50'), // way over limit
+      get: vi.fn(async () => ({
+        count: 50,
+        windowStart: Date.now(),
+      })), // way over limit
       put: vi.fn(),
     };
 

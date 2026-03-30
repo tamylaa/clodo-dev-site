@@ -28,14 +28,23 @@ import { fulfillPurchase, getSubscription } from './payment-handler.mjs';
 import { logJourneyEvent, JOURNEY_EVENTS } from './journey-tracker.mjs';
 import { z } from 'zod';
 import { TTL } from '../config/ttl.mjs';
+import { COCKPIT_CACHE } from '../config/cockpit-cache-constants.mjs';
 import { GSC_API, PAGESPEED_API, RETRY_DEFAULTS } from '../config/api-constants.mjs';
 import {
   jsonResp as _sharedJsonResp,
   jsonResponse as _sharedJsonResponse,
 } from '../utils/api-envelope.mjs';
+import { acquireKvLease, releaseKvLease } from '../utils/kv-lease.mjs';
 import { checkRateLimit } from './middleware.mjs';
 import { createLogger } from '../platform/logger.mjs';
 import { SERVICE_NAMES } from '../config/service-names.mjs';
+import {
+  buildCockpitVariantKey,
+  buildConsolidatedCacheKey,
+  buildFirstConnectKey,
+  acquireExtractionLock,
+  releaseExtractionLock,
+} from './cockpit-extraction-state.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'oauth-handler' });
 
@@ -516,29 +525,66 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
       // Also runs platform-paid AI enrichment + PageSpeed so the first cockpit
       // visit shows a fully populated dashboard, not empty sections.
       if (ctx && ctx.waitUntil) {
-        ctx.waitUntil(
-          (async () => {
-            try {
-              const { createAnalyticsOrchestrator } =
-                await import('../ai/analytics-orchestrator.mjs');
-              const orchestrator = createAnalyticsOrchestrator(env, tenant.config, tenant);
-              const siteUrl = tenant.getSiteUrl();
-              logger.info(
-                `[OAuth] Starting immediate data extraction for ${tenant.siteId} (${siteUrl})`
-              );
-              await orchestrator.executeWorkflow('refresh-only', { siteUrl });
-              logger.info(`[OAuth] ✓ Immediate data extraction complete for ${tenant.siteId}`);
-            } catch (extractErr) {
-              logger.warn('[OAuth] Immediate extraction failed (non-fatal):', extractErr.message);
-            }
-          })()
-        );
+        const userKvPrefix = `user:${email}`;
+        const callbackSiteUrl = tenant.getSiteUrl();
+        const callbackVariantKey = buildCockpitVariantKey(callbackSiteUrl, 90);
+
+        const extractionLock = await acquireExtractionLock(env, userKvPrefix, callbackVariantKey, {
+          source: 'oauth-callback-refresh-only',
+          siteUrl: callbackSiteUrl,
+          days: 90,
+        });
+        if (extractionLock.acquired) {
+          ctx.waitUntil(
+            (async () => {
+              try {
+                const { createAnalyticsOrchestrator } =
+                  await import('../ai/analytics-orchestrator.mjs');
+                const orchestrator = createAnalyticsOrchestrator(env, tenant.config, tenant);
+                logger.info(
+                  `[OAuth] Starting immediate data extraction for ${tenant.siteId} (${callbackSiteUrl})`
+                );
+                await orchestrator.executeWorkflow('refresh-only', { siteUrl: callbackSiteUrl });
+                logger.info(`[OAuth] ✓ Immediate data extraction complete for ${tenant.siteId}`);
+              } catch (extractErr) {
+                logger.warn('[OAuth] Immediate extraction failed (non-fatal):', extractErr.message);
+              } finally {
+                await releaseExtractionLock(
+                  env,
+                  userKvPrefix,
+                  callbackVariantKey,
+                  extractionLock.token
+                );
+              }
+            })()
+          );
+        } else {
+          logger.info(`[OAuth] Skipping immediate extraction; lock already active for ${email}`);
+        }
 
         // ── Platform-paid first-connect enrichment ────────────────────
         // Use company API keys to generate AI insights + PageSpeed data
         // so the cockpit is fully populated on the user's first visit.
-        const firstConnectDoneKey = `user:${email}:first-connect-enrichment-done`;
-        const firstConnectTsKey = `user:${email}:first-connect-enrichment-ts`;
+        const firstConnectDoneKey = buildFirstConnectKey(
+          userKvPrefix,
+          COCKPIT_CACHE.FIRST_CONNECT_DONE_SUFFIX
+        );
+        const firstConnectTsKey = buildFirstConnectKey(
+          userKvPrefix,
+          COCKPIT_CACHE.FIRST_CONNECT_TS_SUFFIX
+        );
+        const firstConnectPendingKey = buildFirstConnectKey(
+          userKvPrefix,
+          COCKPIT_CACHE.FIRST_CONNECT_PENDING_SUFFIX
+        );
+        const firstConnectStatusKey = buildFirstConnectKey(
+          userKvPrefix,
+          COCKPIT_CACHE.FIRST_CONNECT_STATUS_SUFFIX
+        );
+        const firstConnectLockKey = buildFirstConnectKey(
+          userKvPrefix,
+          COCKPIT_CACHE.FIRST_CONNECT_LOCK_SUFFIX
+        );
         let shouldRunFirstConnectEnrichment = false;
         try {
           const doneMarker = await env.KV_ANALYTICS.get(firstConnectDoneKey);
@@ -547,156 +593,246 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
           logger.warn('[OAuth] Non-critical error:', e.message || e);
         }
         if (shouldRunFirstConnectEnrichment) {
-          ctx.waitUntil(
-            (async () => {
-              try {
-                const { logPlatformApiUsage, isWithinPlatformBudget } =
-                  await import('../database/platform-api-tracker.mjs');
-                if (!env.DB || !(await isWithinPlatformBudget(env.DB, email))) {
-                  return;
-                }
+          const firstConnectLock = await acquireKvLease(env.KV_ANALYTICS, firstConnectLockKey, {
+            ttlSeconds: COCKPIT_CACHE.FIRST_CONNECT_LOCK_TTL_SECONDS,
+            failOpen: true,
+            metadata: { source: 'oauth-first-connect', user: email },
+          });
 
-                const userKvPrefix = `user:${email}`;
+          if (firstConnectLock.acquired) {
+            ctx.waitUntil(
+              (async () => {
+                const status = {
+                  attemptedAt: new Date().toISOString(),
+                  updatedAt: null,
+                  completed: false,
+                  reason: null,
+                  ai: { status: 'pending', reason: null },
+                  pageSpeed: { status: 'pending', reason: null },
+                };
 
-                // 1. Platform AI enrichment — generate initial insights headline
                 try {
-                  const { createAiEngineClient } = await import('../ai/ai-engine-client.mjs');
-                  const aiEngine = createAiEngineClient(env);
-                  if (aiEngine?.enabled) {
-                    // Poll KV for GSC data with exponential backoff instead of blind 8s wait
-                    let cached = null;
-                    const delays = RETRY_DEFAULTS.AI_POLLING_DELAYS; // total max ~10s
-                    for (const delay of delays) {
-                      await new Promise((r) => setTimeout(r, delay));
-                      cached = await env.KV_ANALYTICS.get(
-                        `${userKvPrefix}:latest-consolidated`,
-                        'json'
-                      );
-                      if (cached?.data) {
-                        break;
-                      }
+                  let budgetAllowed = false;
+                  let logPlatformApiUsage = null;
+                  try {
+                    const budgetModule = await import('../database/platform-api-tracker.mjs');
+                    logPlatformApiUsage = budgetModule.logPlatformApiUsage;
+                    if (env.DB) {
+                      budgetAllowed = await budgetModule.isWithinPlatformBudget(env.DB, email);
                     }
-                    if (cached?.data) {
-                      const summary = cached.data.summary || cached.data.gscSummary || {};
-                      const topQueries = (
-                        cached.data.queries ||
-                        cached.data.topQueries ||
-                        []
-                      ).slice(0, 15);
-                      const prompt =
-                        `Welcome analysis for a new user. Their site has ${summary.totalClicks || 0} clicks, ` +
-                        `${summary.totalImpressions || 0} impressions, avg position ${(summary.avgPosition || 0).toFixed(1)} ` +
-                        `over 90 days. Top keywords: ${topQueries.map((q) => q.query).join(', ')}. ` +
-                        `Provide: 1) A warm, encouraging one-sentence headline. 2) Top 3 quick wins. 3) One thing they're doing well.`;
-                      const aiResponse = await aiEngine.converse(prompt, { role: 'seo-analyst' });
-                      if (aiResponse?.response) {
-                        await env.KV_ANALYTICS.put(
-                          `${userKvPrefix}:latest-ai-result`,
-                          JSON.stringify({
-                            timestamp: new Date().toISOString(),
-                            response: aiResponse.response,
-                            source: 'platform-welcome',
-                            model: aiResponse.model || 'platform-ai',
-                            summary: _extractHeadline(aiResponse.response),
-                            recommendations: _extractRecommendations(aiResponse.response),
-                          }),
-                          { expirationTtl: TTL.AI_WELCOME_RESULT }
-                        );
-                        await logPlatformApiUsage(
-                          env.DB,
-                          email,
-                          'ai_welcome',
-                          aiResponse.model || 'unknown',
-                          {
-                            tokensUsed: aiResponse.tokensUsed || 500,
-                            costEstimateUsd: 0.005,
-                            context: 'first_connect',
+                  } catch (budgetErr) {
+                    status.reason = 'budget_check_failed';
+                    logger.warn('[OAuth] Budget check failed (non-fatal):', budgetErr.message);
+                  }
+
+                  if (!env.DB || !budgetAllowed) {
+                    status.reason = status.reason || 'budget_unavailable';
+                    status.ai = { status: 'skipped', reason: status.reason };
+                    status.pageSpeed = { status: 'skipped', reason: status.reason };
+                  } else {
+                    const consolidatedCacheKey = buildConsolidatedCacheKey(userKvPrefix);
+
+                    // 1. Platform AI enrichment — generate initial insights headline
+                    try {
+                      const { createAiEngineClient } = await import('../ai/ai-engine-client.mjs');
+                      const aiEngine = createAiEngineClient(env);
+                      if (aiEngine?.enabled) {
+                        // Poll KV for GSC data with exponential backoff instead of blind delay.
+                        let cached = null;
+                        const delays = RETRY_DEFAULTS.AI_POLLING_DELAYS;
+                        for (const delay of delays) {
+                          await new Promise((r) => setTimeout(r, delay));
+                          cached = await env.KV_ANALYTICS.get(consolidatedCacheKey, 'json');
+                          if (cached?.data) {
+                            break;
                           }
-                        );
-                        logger.info(
-                          `[OAuth] ✓ Platform AI welcome enrichment complete for ${email}`
-                        );
-                      }
-                    }
-                  }
-                } catch (aiErr) {
-                  logger.warn('[OAuth] Platform AI enrichment failed (non-fatal):', aiErr.message);
-                }
+                        }
 
-                // 2. Platform PageSpeed test — use company PAGESPEED_API_KEY
-                try {
-                  if (env.PAGESPEED_API_KEY) {
-                    const siteUrl = tenant.getSiteUrl();
-                    const domain = siteUrl
-                      .replace(/^(sc-domain:|https?:\/\/)/, '')
-                      .replace(/\/$/, '');
-                    const testUrl = `https://${domain}`;
-                    const psiUrl = `${PAGESPEED_API.BASE_URL}?url=${encodeURIComponent(testUrl)}&strategy=mobile&key=${env.PAGESPEED_API_KEY}`;
-                    const psiResp = await fetch(psiUrl);
-                    if (psiResp.ok) {
-                      const psiData = await psiResp.json();
-                      const lhr = psiData.lighthouseResult || {};
-                      const cats = lhr.categories || {};
-                      const pageSpeedResult = {
-                        timestamp: new Date().toISOString(),
-                        url: testUrl,
-                        strategy: 'mobile',
-                        scores: {
-                          performance: Math.round((cats.performance?.score || 0) * 100),
-                          accessibility: Math.round((cats.accessibility?.score || 0) * 100),
-                          bestPractices: Math.round((cats['best-practices']?.score || 0) * 100),
-                          seo: Math.round((cats.seo?.score || 0) * 100),
-                        },
-                        cwv: {
-                          lcp: lhr.audits?.['largest-contentful-paint']?.numericValue,
-                          fid: lhr.audits?.['max-potential-fid']?.numericValue,
-                          cls: lhr.audits?.['cumulative-layout-shift']?.numericValue,
-                          ttfb: lhr.audits?.['server-response-time']?.numericValue,
-                        },
-                        source: 'platform-first-connect',
-                      };
-                      await env.KV_ANALYTICS.put(
-                        `user:${email}:latest-pagespeed`,
-                        JSON.stringify(pageSpeedResult),
-                        { expirationTtl: TTL.PAGESPEED_RESULT }
+                        if (cached?.data) {
+                          const summary = cached.data.summary || cached.data.gscSummary || {};
+                          const topQueries = (
+                            cached.data.queries ||
+                            cached.data.topQueries ||
+                            []
+                          ).slice(0, 15);
+                          const prompt =
+                            `Welcome analysis for a new user. Their site has ${summary.totalClicks || 0} clicks, ` +
+                            `${summary.totalImpressions || 0} impressions, avg position ${(summary.avgPosition || 0).toFixed(1)} ` +
+                            `over 90 days. Top keywords: ${topQueries.map((q) => q.query).join(', ')}. ` +
+                            `Provide: 1) A warm, encouraging one-sentence headline. 2) Top 3 quick wins. 3) One thing they're doing well.`;
+                          const aiResponse = await aiEngine.converse(prompt, {
+                            role: 'seo-analyst',
+                          });
+
+                          if (aiResponse?.response) {
+                            await env.KV_ANALYTICS.put(
+                              `${userKvPrefix}:latest-ai-result`,
+                              JSON.stringify({
+                                timestamp: new Date().toISOString(),
+                                response: aiResponse.response,
+                                source: 'platform-welcome',
+                                model: aiResponse.model || 'platform-ai',
+                                summary: _extractHeadline(aiResponse.response),
+                                recommendations: _extractRecommendations(aiResponse.response),
+                              }),
+                              { expirationTtl: TTL.AI_WELCOME_RESULT }
+                            );
+
+                            if (logPlatformApiUsage) {
+                              await logPlatformApiUsage(
+                                env.DB,
+                                email,
+                                'ai_welcome',
+                                aiResponse.model || 'unknown',
+                                {
+                                  tokensUsed: aiResponse.tokensUsed || 500,
+                                  costEstimateUsd: 0.005,
+                                  context: 'first_connect',
+                                }
+                              );
+                            }
+
+                            status.ai = { status: 'completed', reason: null };
+                            logger.info(
+                              `[OAuth] ✓ Platform AI welcome enrichment complete for ${email}`
+                            );
+                          } else {
+                            status.ai = { status: 'failed', reason: 'empty_ai_response' };
+                          }
+                        } else {
+                          status.ai = { status: 'failed', reason: 'consolidated_missing' };
+                        }
+                      } else {
+                        status.ai = { status: 'skipped', reason: 'ai_engine_disabled' };
+                      }
+                    } catch (aiErr) {
+                      status.ai = { status: 'failed', reason: aiErr.message || 'ai_error' };
+                      logger.warn(
+                        '[OAuth] Platform AI enrichment failed (non-fatal):',
+                        aiErr.message
                       );
-                      await logPlatformApiUsage(env.DB, email, 'pagespeed', 'pagespeed', {
-                        tokensUsed: 0,
-                        costEstimateUsd: 0,
-                        context: 'first_connect',
-                      });
-                      logger.info(
-                        `[OAuth] ✓ Platform PageSpeed test complete for ${email}: perf=${pageSpeedResult.scores.performance}`
+                    }
+
+                    // 2. Platform PageSpeed test — use company PAGESPEED_API_KEY
+                    try {
+                      if (env.PAGESPEED_API_KEY) {
+                        const siteUrl = tenant.getSiteUrl();
+                        const domain = siteUrl
+                          .replace(/^(sc-domain:|https?:\/\/)/, '')
+                          .replace(/\/$/, '');
+                        const testUrl = `https://${domain}`;
+                        const psiUrl = `${PAGESPEED_API.BASE_URL}?url=${encodeURIComponent(testUrl)}&strategy=mobile&key=${env.PAGESPEED_API_KEY}`;
+                        const psiResp = await fetch(psiUrl);
+
+                        if (!psiResp.ok) {
+                          status.pageSpeed = {
+                            status: 'failed',
+                            reason: `pagespeed_http_${psiResp.status}`,
+                          };
+                        } else {
+                          const psiData = await psiResp.json();
+                          const lhr = psiData.lighthouseResult || {};
+                          const cats = lhr.categories || {};
+                          const pageSpeedResult = {
+                            timestamp: new Date().toISOString(),
+                            url: testUrl,
+                            strategy: 'mobile',
+                            scores: {
+                              performance: Math.round((cats.performance?.score || 0) * 100),
+                              accessibility: Math.round((cats.accessibility?.score || 0) * 100),
+                              bestPractices: Math.round((cats['best-practices']?.score || 0) * 100),
+                              seo: Math.round((cats.seo?.score || 0) * 100),
+                            },
+                            cwv: {
+                              lcp: lhr.audits?.['largest-contentful-paint']?.numericValue,
+                              fid: lhr.audits?.['max-potential-fid']?.numericValue,
+                              cls: lhr.audits?.['cumulative-layout-shift']?.numericValue,
+                              ttfb: lhr.audits?.['server-response-time']?.numericValue,
+                            },
+                            source: 'platform-first-connect',
+                          };
+
+                          await env.KV_ANALYTICS.put(
+                            `${userKvPrefix}:latest-pagespeed`,
+                            JSON.stringify(pageSpeedResult),
+                            { expirationTtl: TTL.PAGESPEED_RESULT }
+                          );
+
+                          if (logPlatformApiUsage) {
+                            await logPlatformApiUsage(env.DB, email, 'pagespeed', 'pagespeed', {
+                              tokensUsed: 0,
+                              costEstimateUsd: 0,
+                              context: 'first_connect',
+                            });
+                          }
+
+                          status.pageSpeed = { status: 'completed', reason: null };
+                          logger.info(
+                            `[OAuth] ✓ Platform PageSpeed test complete for ${email}: perf=${pageSpeedResult.scores.performance}`
+                          );
+                        }
+                      } else {
+                        status.pageSpeed = { status: 'skipped', reason: 'pagespeed_key_missing' };
+                      }
+                    } catch (psiErr) {
+                      status.pageSpeed = {
+                        status: 'failed',
+                        reason: psiErr.message || 'pagespeed_error',
+                      };
+                      logger.warn(
+                        '[OAuth] Platform PageSpeed test failed (non-fatal):',
+                        psiErr.message
                       );
                     }
                   }
-                } catch (psiErr) {
+                } catch (enrichErr) {
+                  status.reason = status.reason || 'unexpected_error';
                   logger.warn(
-                    '[OAuth] Platform PageSpeed test failed (non-fatal):',
-                    psiErr.message
+                    '[OAuth] First-connect enrichment failed (non-fatal):',
+                    enrichErr.message
+                  );
+                } finally {
+                  const aiDone = status.ai.status === 'completed' || status.ai.status === 'skipped';
+                  const pageSpeedDone =
+                    status.pageSpeed.status === 'completed' ||
+                    status.pageSpeed.status === 'skipped';
+                  status.completed = aiDone && pageSpeedDone && !status.reason;
+                  status.updatedAt = new Date().toISOString();
+
+                  if (status.completed) {
+                    const markerTimestamp = new Date().toISOString();
+                    await env.KV_ANALYTICS.put(firstConnectDoneKey, '1', {
+                      expirationTtl: TTL.OAUTH_TOKEN,
+                    });
+                    await env.KV_ANALYTICS.put(firstConnectTsKey, markerTimestamp, {
+                      expirationTtl: TTL.OAUTH_TOKEN,
+                    });
+                    try {
+                      await env.KV_ANALYTICS.delete(firstConnectPendingKey);
+                    } catch {
+                      /* non-critical cleanup */
+                    }
+                  } else {
+                    await env.KV_ANALYTICS.put(firstConnectPendingKey, '1', {
+                      expirationTtl: TTL.OAUTH_TOKEN,
+                    });
+                  }
+
+                  await env.KV_ANALYTICS.put(firstConnectStatusKey, JSON.stringify(status), {
+                    expirationTtl: TTL.OAUTH_TOKEN,
+                  });
+
+                  await releaseKvLease(
+                    env.KV_ANALYTICS,
+                    firstConnectLockKey,
+                    firstConnectLock.token
                   );
                 }
-
-                const markerTimestamp = new Date().toISOString();
-                await env.KV_ANALYTICS.put(firstConnectDoneKey, '1', {
-                  expirationTtl: TTL.OAUTH_TOKEN,
-                });
-                await env.KV_ANALYTICS.put(firstConnectTsKey, markerTimestamp, {
-                  expirationTtl: TTL.OAUTH_TOKEN,
-                });
-                try {
-                  await env.KV_ANALYTICS.delete(`user:${email}:first-connect-enrichment-pending`);
-                } catch {
-                  /* non-critical cleanup */
-                }
-              } catch (enrichErr) {
-                logger.warn(
-                  '[OAuth] First-connect enrichment failed (non-fatal):',
-                  enrichErr.message
-                );
-              }
-            })()
-          );
+              })()
+            );
+          } else {
+            logger.info(`[OAuth] First-connect enrichment already in-flight for ${email}`);
+          }
         }
       }
     }
@@ -928,116 +1064,88 @@ async function handleGSCData(request, env, tenant) {
       return jsonError('Not authenticated — connect your Google account first', 401, request);
     }
 
-    // Calculate date range (GSC data has ~3 day delay)
-    const endDate = new Date();
-    endDate.setDate(endDate.getDate() - 3);
-    const startDate = new Date(endDate);
-    startDate.setDate(startDate.getDate() - days);
+    const { fetchGSCData } = await import('./gsc-fetcher.mjs');
+    const consolidated = await fetchGSCData(siteUrl, accessToken, days, env);
 
-    const startStr = startDate.toISOString().split('T')[0];
-    const endStr = endDate.toISOString().split('T')[0];
+    const gsc = consolidated?.gsc || {};
+    const summary = consolidated?.summary || consolidated?.gscSummary || {};
 
-    // Run 4 essential queries in parallel (lightweight for user-facing dashboard)
-    const gscQuery = async (dimensions, rowLimit = GSC_API.ROW_LIMITS.SEARCH_APPEARANCE) => {
-      const response = await fetch(
-        `${GSC_API.BASE_URL}/${encodeURIComponent(siteUrl)}/searchAnalytics/query`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            startDate: startStr,
-            endDate: endStr,
-            dimensions,
-            rowLimit,
-          }),
-        }
-      );
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        logger.warn(`[GSC] Query ${dimensions.join('×')} failed: ${response.status}`);
-        return [];
-      }
-
-      const data = await response.json();
-      return data.rows || [];
-    };
-
-    const [queryRows, pageRows, dailyRows, deviceRows] = await Promise.allSettled([
-      gscQuery(['query'], 50), // Top 50 queries
-      gscQuery(['page'], 50), // Top 50 pages
-      gscQuery(['date'], 500), // Daily totals
-      gscQuery(['device'], 10), // Device breakdown
-    ]);
-
-    const unwrap = (result) => (result.status === 'fulfilled' ? result.value : []);
-
-    // Parse query rows
-    const queries = unwrap(queryRows).map((row) => ({
-      query: row.keys[0],
-      clicks: row.clicks,
-      impressions: row.impressions,
-      ctr: Math.round(row.ctr * 10000) / 100,
-      position: Math.round(row.position * 10) / 10,
+    const queries = (gsc.queries || []).map((row) => ({
+      query: row.query,
+      clicks: row.clicks || 0,
+      impressions: row.impressions || 0,
+      ctr: Math.round((row.ctr || 0) * 10000) / 100,
+      position: Math.round((row.position || 0) * 10) / 10,
     }));
 
-    // Parse page rows
-    const pages = unwrap(pageRows).map((row) => ({
-      page: row.keys[0],
-      clicks: row.clicks,
-      impressions: row.impressions,
-      ctr: Math.round(row.ctr * 10000) / 100,
-      position: Math.round(row.position * 10) / 10,
+    const pages = (gsc.pages || []).map((row) => ({
+      page: row.page,
+      clicks: row.clicks || 0,
+      impressions: row.impressions || 0,
+      ctr: Math.round((row.ctr || 0) * 10000) / 100,
+      position: Math.round((row.position || 0) * 10) / 10,
     }));
 
-    // Parse daily rows — sort by date
-    const daily = unwrap(dailyRows)
+    const daily = (gsc.dailyTotals || [])
       .map((row) => ({
-        date: row.keys[0],
-        clicks: row.clicks,
-        impressions: row.impressions,
-        ctr: Math.round(row.ctr * 10000) / 100,
-        position: Math.round(row.position * 10) / 10,
+        date: row.date,
+        clicks: row.clicks || 0,
+        impressions: row.impressions || 0,
+        ctr: Math.round((row.ctr || 0) * 10000) / 100,
+        position: Math.round((row.position || 0) * 10) / 10,
       }))
       .sort((a, b) => a.date.localeCompare(b.date));
 
-    // Parse device rows
-    const devices = unwrap(deviceRows).map((row) => ({
-      device: row.keys[0],
+    const byDevice = new Map();
+    for (const row of gsc.queryDeviceMap || []) {
+      const device = row.device || 'unknown';
+      const prev = byDevice.get(device) || {
+        device,
+        clicks: 0,
+        impressions: 0,
+        posWeighted: 0,
+      };
+      prev.clicks += row.clicks || 0;
+      prev.impressions += row.impressions || 0;
+      prev.posWeighted += (row.position || 0) * (row.impressions || 0);
+      byDevice.set(device, prev);
+    }
+
+    const devices = [...byDevice.values()].map((row) => ({
+      device: row.device,
       clicks: row.clicks,
       impressions: row.impressions,
-      ctr: Math.round(row.ctr * 10000) / 100,
-      position: Math.round(row.position * 10) / 10,
+      ctr: row.impressions > 0 ? Math.round((row.clicks / row.impressions) * 10000) / 100 : 0,
+      position: row.impressions > 0 ? Math.round((row.posWeighted / row.impressions) * 10) / 10 : 0,
     }));
 
-    // Compute totals
-    const totals = daily.reduce(
-      (acc, d) => ({
-        clicks: acc.clicks + d.clicks,
-        impressions: acc.impressions + d.impressions,
-      }),
-      { clicks: 0, impressions: 0 }
-    );
-
-    totals.ctr =
-      totals.impressions > 0 ? Math.round((totals.clicks / totals.impressions) * 10000) / 100 : 0;
-    totals.position =
-      queries.length > 0
-        ? Math.round((queries.reduce((sum, q) => sum + q.position, 0) / queries.length) * 10) / 10
-        : 0;
+    const totalClicks = summary.totalClicks || daily.reduce((sum, row) => sum + row.clicks, 0);
+    const totalImpressions =
+      summary.totalImpressions || daily.reduce((sum, row) => sum + row.impressions, 0);
+    const period = gsc.period || {
+      startDate: null,
+      endDate: null,
+    };
 
     return jsonSuccess({
       siteUrl,
-      period: { startDate: startStr, endDate: endStr, days },
-      totals,
+      period: {
+        startDate: period.startDate,
+        endDate: period.endDate,
+        days,
+      },
+      totals: {
+        clicks: totalClicks,
+        impressions: totalImpressions,
+        ctr: totalImpressions > 0 ? Math.round((totalClicks / totalImpressions) * 10000) / 100 : 0,
+        position: Math.round((summary.avgPosition || 0) * 10) / 10,
+      },
       queries,
       pages,
       daily,
       devices,
       fetchedAt: new Date().toISOString(),
+      meta: gsc._meta || null,
     });
   } catch (error) {
     logger.error('[OAuth] GSC Data error:', error.message);

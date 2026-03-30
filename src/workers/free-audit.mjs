@@ -54,6 +54,7 @@ import {
 } from '../config/audit-constants.mjs';
 import { PLATFORM_EVENTS, emitPlatformEvent } from '../platform/event-bus.mjs';
 import { hashKVKey, encryptObjectPII } from '../shared/pii-safe.mjs';
+import { checkRateLimit } from './middleware.mjs';
 
 // ── SSRF Protection ──────────────────────────────────────────────────────
 
@@ -135,23 +136,27 @@ function isPrivateOrReserved(hostname) {
 // ── Rate Limiting (KV-backed per-IP) ─────────────────────────────────────
 
 async function checkAuditRateLimit(req, env) {
-  if (!env?.KV_CACHE) {
-    return { allowed: true, retryAfter: null };
-  } // no KV → allow (dev mode)
   const ip =
     req.headers.get('CF-Connecting-IP') ||
     req.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
     'unknown';
-  const key = `audit-rl:${ip}`;
+
   try {
-    const count = parseInt((await env.KV_CACHE.get(key)) || '0', 10);
-    if (count >= AUDIT_RATE_LIMIT) {
-      return { allowed: false, retryAfter: AUDIT_RATE_WINDOW };
+    const result = await checkRateLimit(
+      env,
+      `free-audit:${ip}`,
+      AUDIT_RATE_LIMIT,
+      AUDIT_RATE_WINDOW
+    );
+    if (!result.allowed) {
+      return {
+        allowed: false,
+        retryAfter: result.retryAfter || AUDIT_RATE_WINDOW,
+      };
     }
-    await env.KV_CACHE.put(key, String(count + 1), { expirationTtl: AUDIT_RATE_WINDOW });
     return { allowed: true, retryAfter: null };
   } catch {
-    return { allowed: true, retryAfter: null }; // fail-open on KV errors
+    return { allowed: true, retryAfter: null }; // fail-open for public funnel resilience
   }
 }
 

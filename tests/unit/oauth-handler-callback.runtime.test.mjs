@@ -175,4 +175,38 @@ describe('OAuth callback runtime enrichment markers', () => {
         expect(ts.length).toBeGreaterThan(0);
         expect(pending).toBeNull();
     });
+
+    it('keeps pending marker and writes incomplete status when budget is unavailable', async () => {
+        await env.KV_ANALYTICS.put('user:user@test.com:first-connect-enrichment-pending', '1');
+
+        const tracker = await import('../../src/database/platform-api-tracker.mjs');
+        tracker.isWithinPlatformBudget.mockResolvedValue(false);
+
+        const ctx = {
+            waitUntil: vi.fn((promise) => {
+                pendingWaitUntil.push(Promise.resolve(promise));
+            }),
+        };
+
+        const request = new Request('https://test.example.com/api/oauth/google/callback?code=code-1&state=state-1', {
+            method: 'GET',
+            headers: {
+                Accept: 'application/json',
+            },
+        });
+
+        const response = await handleOAuthRoutes(request, env, tenant, false, ctx);
+        expect(response.status).toBe(200);
+
+        await Promise.all(pendingWaitUntil);
+
+        const done = await env.KV_ANALYTICS.get('user:user@test.com:first-connect-enrichment-done');
+        const pending = await env.KV_ANALYTICS.get('user:user@test.com:first-connect-enrichment-pending');
+        const status = await env.KV_ANALYTICS.get('user:user@test.com:first-connect-enrichment-status', 'json');
+
+        expect(done).toBeNull();
+        expect(pending).toBe('1');
+        expect(status?.completed).toBe(false);
+        expect(status?.reason).toBe('budget_unavailable');
+    });
 });
