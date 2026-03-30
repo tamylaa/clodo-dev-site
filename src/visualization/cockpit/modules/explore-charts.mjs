@@ -335,16 +335,19 @@ export function getExploreChartsCode() {
     // Geo table
     var geo = D.geo || {};
     var geoRows = geo.rows || [];
-    var geoContainer = document.getElementById('explore-geo');
-    if (geoRows.length === 0) {
-      geoContainer.innerHTML = '<p class="empty-state">No geographic data available.</p>';
-    } else {
-      var table = '<table class="geo-table"><thead><tr><th>Country</th><th>Clicks</th><th>Impressions</th><th>CTR</th><th>Position</th></tr></thead><tbody>';
-      geoRows.slice(0, 15).forEach(function(c) {
-        table += '<tr><td>' + escH(countryName(c.country)) + '</td><td>' + (c.clicks || 0) + '</td><td>' + (c.impressions || 0).toLocaleString() + '</td><td>' + ((c.avgCTR || 0) * 100).toFixed(1) + '%</td><td>' + (c.avgPosition || 0).toFixed(1) + '</td></tr>';
-      });
-      table += '</tbody></table>';
-      geoContainer.innerHTML = table;
+    var geoContainer =
+      document.getElementById('explore-geo-table') || document.getElementById('explore-geo');
+    if (geoContainer) {
+      if (geoRows.length === 0) {
+        geoContainer.innerHTML = '<p class="empty-state">No geographic data available.</p>';
+      } else {
+        var table = '<table class="geo-table"><thead><tr><th>Country</th><th>Clicks</th><th>Impressions</th><th>CTR</th><th>Position</th></tr></thead><tbody>';
+        geoRows.slice(0, 15).forEach(function(c) {
+          table += '<tr><td>' + escH(countryName(c.country)) + '</td><td>' + (c.clicks || 0) + '</td><td>' + (c.impressions || 0).toLocaleString() + '</td><td>' + ((c.avgCTR || 0) * 100).toFixed(1) + '%</td><td>' + (c.avgPosition || 0).toFixed(1) + '</td></tr>';
+        });
+        table += '</tbody></table>';
+        geoContainer.innerHTML = table;
+      }
     }
 
     // Explore trend chart (dual-axis: Clicks left, Impressions right)

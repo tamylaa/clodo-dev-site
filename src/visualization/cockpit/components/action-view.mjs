@@ -231,7 +231,7 @@ function renderMobileMoreOpportunities(remaining) {
           </div>
           <div class="mobile-more-opportunity-actions">
             <button class="mobile-more-opportunity-share" onclick="event.stopPropagation(); shareTask('${esc(task.id)}')" title="${t('share.button.share')}" aria-label="${t('share.button.shareTask')}">📤 Share</button>
-            <button class="mobile-more-opportunity-start" onclick="startPriority('${esc(task.id)}')">${isActed ? t('action.resume') : 'Start'}</button>
+            <button class="mobile-more-opportunity-start" onclick="startPriority('${esc(task.id)}')">${isActed ? t('action.resume') : t('action.start')}</button>
           </div>
         </article>`;
           })
@@ -541,7 +541,7 @@ export function buildActionView(d) {
                 <div class="fl-pages">${p.pageCount || 0}</div>
                 <div class="fl-start">
                   <button class="fl-share" onclick="event.stopPropagation(); shareTask('${esc(p.id)}')" title="${t('share.button.share')}" aria-label="${t('share.button.shareTask')}">📤</button>
-                  <button onclick="startPriority('${esc(p.id)}')">${isActed ? 'Resume' : 'Start'}</button>
+                  <button onclick="startPriority('${esc(p.id)}')">${isActed ? t('action.resume') : t('action.start')}</button>
                 </div>
               </div>`;
               })

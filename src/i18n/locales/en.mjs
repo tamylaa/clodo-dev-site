@@ -158,6 +158,7 @@ const en = {
   'action.noTasksDesc':
     'You are caught up for now. Refresh after the next sync to pull a fresh ranked queue.',
   'action.noTasksRefresh': 'Refresh data →',
+  'action.start': 'Start',
   'action.startTask': 'Start this task',
   'action.markComplete': 'Mark complete',
   'action.dismiss': 'Dismiss',

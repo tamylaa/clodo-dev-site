@@ -633,7 +633,7 @@ function buildGeoReachSection(geoData, geoOpportunities) {
     });
   }
 
-  return `<details class="explore-card">
+  return `<details class="explore-card" id="explore-geo">
       <summary class="ec-summary">
         <span class="ec-icon">🌍</span>
         <div class="ec-info">
@@ -643,7 +643,7 @@ function buildGeoReachSection(geoData, geoOpportunities) {
         <span class="ec-chevron">▸</span>
       </summary>
       <div class="ec-body">
-        <div class="geo-table-container" id="explore-geo"></div>
+        <div class="geo-table-container" id="explore-geo-table"></div>
         ${opportunities.length > 0 ? `<div class="geo-opportunities"><h3 class="subsection-heading" style="margin-top:var(--space-lg)">🌍 Geographic Opportunities</h3><p class="section-desc">Countries where your CTR is significantly below average.</p><div class="geo-opp-list">${opportunities.map((g) => '<div class="geo-opp-card"><div class="geo-opp-header"><strong>' + esc(g.country) + '</strong><span class="geo-opp-gap" style="color:var(--sev-high)">' + g.gapPercent + '% below avg CTR</span></div><div class="geo-opp-stats"><span>' + g.impressions.toLocaleString() + ' impressions</span><span>' + g.clicks + ' clicks</span><span>' + ((g.ctr || 0) * 100).toFixed(1) + '% CTR (avg: ' + ((g.avgCTR || 0) * 100).toFixed(1) + '%)</span></div><p class="geo-opp-rec">' + esc(g.recommendation) + '</p></div>').join('')}</div></div>` : ''}
         <div class="ec-so-what">
           <span class="ec-sw-icon">💡</span>
@@ -1027,72 +1027,101 @@ function buildKeywordSection(sparklineData, siteStats, consolidatedData, intentA
         
         <script>
           (function() {
-            // ── Tab Switching ──
-            const tabs = document.querySelectorAll('.kw-filter-btn');
-            tabs.forEach(tab => {
-              tab.addEventListener('click', function() {
-                const filterId = this.dataset.filter;
-                tabs.forEach(t => t.classList.remove('active'));
-                this.classList.add('active');
-                document.querySelectorAll('.kw-table-wrapper').forEach(w => w.style.display = 'none');
-                const target = document.getElementById('kw-table-' + filterId);
-                if (target) target.style.display = 'block';
-                // Reset pagination when tab changes
-                const table = target?.querySelector('.kw-ranking-table');
-                if (table) {
-                  table.dataset.currentPage = '1';
-                  showPage(table, 1);
-                }
-              });
-            });
-            
-            // ── Pagination ──
             function showPage(table, pageNum) {
+              if (!table) {
+                return;
+              }
+
               const rows = table.querySelectorAll('tbody tr');
-              const rowsPerPage = parseInt(table.dataset.rowsPerPage);
-              const totalPages = Math.ceil(rows.length / rowsPerPage);
-              
-              pageNum = Math.max(1, Math.min(pageNum, totalPages));
-              table.dataset.currentPage = pageNum;
-              
-              rows.forEach(row => {
-                const page = parseInt(row.dataset.page);
-                row.style.display = (page === pageNum) ? '' : 'none';
+              const rowsPerPage = parseInt(table.dataset.rowsPerPage, 10) || rows.length || 1;
+              const totalPages = Math.max(1, Math.ceil(rows.length / rowsPerPage));
+              const safePage = Math.max(1, Math.min(pageNum, totalPages));
+
+              table.dataset.currentPage = String(safePage);
+              rows.forEach((row) => {
+                const page = parseInt(row.dataset.page, 10) || 1;
+                row.style.display = page === safePage ? '' : 'none';
               });
-              
+
               const container = table.closest('.kw-table-container');
               const pageInfo = container?.querySelector('.kw-current-page');
               const prevBtn = container?.querySelector('.kw-page-prev');
               const nextBtn = container?.querySelector('.kw-page-next');
-              
-              if (pageInfo) pageInfo.textContent = pageNum;
-              if (prevBtn) prevBtn.disabled = pageNum === 1;
-              if (nextBtn) nextBtn.disabled = pageNum === totalPages;
+
+              if (pageInfo) {
+                pageInfo.textContent = String(safePage);
+              }
+              if (prevBtn) {
+                prevBtn.disabled = safePage === 1;
+              }
+              if (nextBtn) {
+                nextBtn.disabled = safePage === totalPages;
+              }
             }
-            
-            // Pagination button listeners
-            document.querySelectorAll('.kw-page-prev').forEach(btn => {
-              btn.addEventListener('click', function() {
-                const tableId = this.dataset.table;
-                const table = document.getElementById(tableId);
-                const currentPage = parseInt(table.dataset.currentPage) || 1;
-                showPage(table, currentPage - 1);
+
+            function initializeTables(root = document) {
+              root.querySelectorAll('.kw-ranking-table').forEach((table) => {
+                if (!table.dataset.currentPage) {
+                  table.dataset.currentPage = '1';
+                }
+                showPage(table, parseInt(table.dataset.currentPage, 10) || 1);
               });
-            });
-            
-            document.querySelectorAll('.kw-page-next').forEach(btn => {
-              btn.addEventListener('click', function() {
-                const tableId = this.dataset.table;
-                const table = document.getElementById(tableId);
-                const currentPage = parseInt(table.dataset.currentPage) || 1;
-                showPage(table, currentPage + 1);
-              });
-            });
-            
-            // Initialize pagination for all tables
-            document.querySelectorAll('.kw-ranking-table').forEach(table => {
-              table.dataset.currentPage = '1';
-              showPage(table, 1);
+            }
+
+            // Re-initialize table state after each render.
+            initializeTables();
+
+            // Bind listeners only once globally to avoid duplicated handlers.
+            if (window.__cockpitKeywordTableListenersBound) {
+              return;
+            }
+            window.__cockpitKeywordTableListenersBound = true;
+
+            document.addEventListener('click', (event) => {
+              const filterBtn = event.target.closest('.kw-filter-btn');
+              if (filterBtn) {
+                const filterId = filterBtn.dataset.filter;
+                const body = filterBtn.closest('.ec-body') || document;
+
+                body.querySelectorAll('.kw-filter-btn').forEach((tab) => tab.classList.remove('active'));
+                filterBtn.classList.add('active');
+
+                body.querySelectorAll('.kw-table-wrapper').forEach((wrapper) => {
+                  wrapper.style.display = 'none';
+                });
+
+                const target = body.querySelector('#kw-table-' + filterId);
+                if (target) {
+                  target.style.display = 'block';
+                  const table = target.querySelector('.kw-ranking-table');
+                  if (table) {
+                    table.dataset.currentPage = '1';
+                    showPage(table, 1);
+                  }
+                }
+                return;
+              }
+
+              const prevBtn = event.target.closest('.kw-page-prev');
+              if (prevBtn) {
+                const container = prevBtn.closest('.kw-table-container');
+                const table = container?.querySelector('.kw-ranking-table');
+                if (table) {
+                  const currentPage = parseInt(table.dataset.currentPage, 10) || 1;
+                  showPage(table, currentPage - 1);
+                }
+                return;
+              }
+
+              const nextBtn = event.target.closest('.kw-page-next');
+              if (nextBtn) {
+                const container = nextBtn.closest('.kw-table-container');
+                const table = container?.querySelector('.kw-ranking-table');
+                if (table) {
+                  const currentPage = parseInt(table.dataset.currentPage, 10) || 1;
+                  showPage(table, currentPage + 1);
+                }
+              }
             });
           })();
         </script>
