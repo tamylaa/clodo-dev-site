@@ -6,19 +6,20 @@ import workerModule, { scheduled } from '../../src/workers/index-notification.mj
 function makeEnv(overrides = {}) {
   const kvMock = () => ({
     get: vi.fn(async () => null),
-    put: vi.fn(async () => {}),
+    put: vi.fn(async () => { }),
     list: vi.fn(async () => ({ keys: [] })),
-    delete: vi.fn(async () => {})
+    delete: vi.fn(async () => { })
   });
   return {
     ADMIN_TOKEN: 'test-admin-token',
+    ENCRYPTION_KEY: 'test-key-32chars-for-vitest-000',
     SITE_URL: 'https://clodo.dev',
     KV_ANALYTICS: kvMock(),
     KV_NOTIFICATIONS: kvMock(),
     KV_HISTORY: kvMock(),
     R2_ANALYTICS: {
       get: vi.fn(async () => null),
-      put: vi.fn(async () => {}),
+      put: vi.fn(async () => { }),
       list: vi.fn(async () => ({ objects: [], truncated: false }))
     },
     ...overrides

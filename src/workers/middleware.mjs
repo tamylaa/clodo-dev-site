@@ -223,7 +223,7 @@ export function verifyInternalSecret(headerValue, env) {
 // ─── Startup Validation ──────────────────────────────────────────────────────
 
 /** Secrets that must be set for the worker to function correctly. */
-const REQUIRED_SECRETS = ['ADMIN_TOKEN'];
+const REQUIRED_SECRETS = ['ADMIN_TOKEN', 'ENCRYPTION_KEY'];
 
 /** Secrets that should be set for full functionality (warn if missing). */
 const RECOMMENDED_SECRETS = ['OAUTH_ENCRYPTION_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'];

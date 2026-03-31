@@ -218,7 +218,8 @@ describe('T3-05 smoke validation', () => {
             KV_ANALYTICS: createMockKV(),
             SITE_ID: 'smoke-site',
         });
-        expect(offRes.status).toBe(404);
+        // After D7-04, the lifecycle endpoint is decoupled from the flag and always returns 200 for observability
+        expect(offRes.status).toBe(200);
 
         const reqOn = new Request('https://test.local/shop/lifecycle', {
             headers: { Authorization: 'Bearer smoke' },

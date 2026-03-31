@@ -10,8 +10,8 @@ function makeKV(store = new Map()) {
       if (v === undefined) return null;
       return type === 'json' ? JSON.parse(v) : v;
     }),
-    put: vi.fn(async () => {}),
-    delete: vi.fn(async () => {}),
+    put: vi.fn(async () => { }),
+    delete: vi.fn(async () => { }),
     list: vi.fn(async () => ({ keys: [] })),
   };
 }
@@ -19,6 +19,7 @@ function makeKV(store = new Map()) {
 function makeEnv(kvStore = new Map()) {
   return {
     ADMIN_TOKEN: 'test-admin-token',
+    ENCRYPTION_KEY: 'test-key-32chars-for-vitest-000',
     SITE_URL: 'https://visibility.clodo.dev',
     KV_ANALYTICS: makeKV(kvStore),
     KV_NOTIFICATIONS: makeKV(),

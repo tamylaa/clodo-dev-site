@@ -39,6 +39,7 @@ function createMockEnv(kvData = {}) {
       put: vi.fn()
     },
     ADMIN_TOKEN: 'test-admin-token',
+    ENCRYPTION_KEY: 'test-key-32chars-for-vitest-000',
     _store: store
   };
 }

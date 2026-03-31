@@ -6,7 +6,7 @@ vi.mock('../../src/workers/session.mjs', async (importOriginal) => {
   return {
     ...actual,
     getSessionUser: vi.fn(async () => null),
-    getRememberedEmail: vi.fn(() => null),
+    getRememberedEmail: vi.fn(async () => null),
   };
 });
 
@@ -39,7 +39,7 @@ vi.mock('../../src/workers/user-pages.mjs', () => ({
 }));
 
 vi.mock('../../src/workers/cockpit-precompute.mjs', () => ({
-  precomputeAndCache: vi.fn(async () => {}),
+  precomputeAndCache: vi.fn(async () => { }),
   loadPrecomputed: vi.fn(async () => null),
   isPrecomputedCompatible: vi.fn(() => true),
 }));
@@ -70,8 +70,8 @@ function makeKV(store = new Map()) {
       if (v === undefined) return null;
       return type === 'json' ? JSON.parse(v) : v;
     }),
-    put: vi.fn(async () => {}),
-    delete: vi.fn(async () => {}),
+    put: vi.fn(async () => { }),
+    delete: vi.fn(async () => { }),
     list: vi.fn(async () => ({ keys: [] }))
   };
 }
@@ -99,7 +99,7 @@ describe('user-cockpit.mjs', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getSessionUser.mockResolvedValue(null);
-    getRememberedEmail.mockReturnValue(null);
+    getRememberedEmail.mockResolvedValue(null);
   });
 
   describe('No session, no remember cookie → auth gate', () => {
@@ -116,7 +116,7 @@ describe('user-cockpit.mjs', () => {
 
   describe('No session, with remember cookie → welcome-back page', () => {
     it('passes rememberedEmail to serveAuthGatePage', async () => {
-      getRememberedEmail.mockReturnValue('user@example.com');
+      getRememberedEmail.mockResolvedValue('user@example.com');
 
       const resp = await handleUserCockpit(makeRequest(), makeEnv(), tenant, ctx);
       const body = await resp.text();

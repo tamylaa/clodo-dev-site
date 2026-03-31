@@ -118,6 +118,7 @@ function buildRequest(url, { method = 'GET', headers = {}, body } = {}) {
 export function createMainWorkerEnv(overrides = {}) {
     return {
         ADMIN_TOKEN: 'test-admin-token',
+        ENCRYPTION_KEY: 'test-key-32chars-for-vitest-000',
         SITE_URL: 'http://localhost',
         FF_V1_PARITY_ENDPOINTS: 'true',
         KV_ANALYTICS: createInMemoryKV(),

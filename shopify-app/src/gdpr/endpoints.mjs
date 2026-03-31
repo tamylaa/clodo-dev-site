@@ -66,7 +66,7 @@ export async function handleGdprRequest(request, env) {
  * only shop-level product/content metadata and SEO metrics.
  */
 async function handleCustomerDataRequest(payload, shop, env) {
-  console.log(`[gdpr] Customer data request from ${shop}, customer: ${payload.customer?.id}`);
+  console.log(`[gdpr] Customer data request from ${shop}`);
 
   if (isUninstallPolicyEnforced(env) && shop) {
     const lifecycle = new ShopLifecycle(env.DB || null, env.KV_SHOP_DATA, shop, {
@@ -90,7 +90,7 @@ async function handleCustomerDataRequest(payload, shop, env) {
  * We don't store customer data so this is a no-op.
  */
 async function handleCustomerRedact(payload, shop, env) {
-  console.log(`[gdpr] Customer redact from ${shop}, customer: ${payload.customer?.id}`);
+  console.log(`[gdpr] Customer redact from ${shop}`);
 
   if (isUninstallPolicyEnforced(env) && shop) {
     const lifecycle = new ShopLifecycle(env.DB || null, env.KV_SHOP_DATA, shop, {

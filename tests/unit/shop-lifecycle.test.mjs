@@ -216,4 +216,24 @@ describe('ShopLifecycle', () => {
         expect(state.state).toBe('reinstalled');
         expect(state.metadata.dataRestored).toBe(false);
     });
+
+    it('TEST 5 — GDPR request explicitly asserts no customer data retention', async () => {
+        const db = createMockDB();
+        const kv = createMockKV();
+        const kvSessions = createMockKV();
+
+        // Simulate shop with customer data
+        kv._store.set('customer:epsilon-shop:user-123', 'some-user-data');
+        kv._store.set('customer:epsilon-shop:user-456', 'other-user-data');
+
+        const lifecycle = new ShopLifecycle(db, kv, 'epsilon-shop', { kvSessions, env: {} });
+        const purgeResult = await lifecycle.onGDPRRequest('shop/redact', { shopKeys: [] });
+
+        expect(purgeResult).toBeDefined();
+
+        // Verify no customer:* keys remain
+        const remainingKeys = [...kv._store.keys()];
+        const customerKeys = remainingKeys.filter(key => key.startsWith('customer:epsilon-shop:'));
+        expect(customerKeys).toHaveLength(0);
+    });
 });

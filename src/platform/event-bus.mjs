@@ -36,7 +36,7 @@
 
 import { TTL } from '../config/ttl.mjs';
 import { SB_HEADERS } from '../../shared/contracts.mjs';
-import { hashKVKey, encryptObjectPII, decryptObjectPII } from '../shared/pii-safe.mjs';
+import { hashKVKey, hashEmail, encryptObjectPII, decryptObjectPII } from '../shared/pii-safe.mjs';
 import { createLogger } from './logger.mjs';
 import { SERVICE_NAMES } from '../config/service-names.mjs';
 
@@ -519,7 +519,7 @@ export async function getLeadProfile(env, identity) {
   if (!env?.KV_ANALYTICS) {
     return null;
   }
-  const key = _leadKey(identity);
+  const key = await _leadKey(identity);
   if (!key) {
     return null;
   }
@@ -530,10 +530,11 @@ export async function getLeadProfile(env, identity) {
   }
 }
 
-function _leadKey(identity) {
-  // Prefer email-based key (more stable across nodes)
+async function _leadKey(identity) {
+  // Prefer email-based key (more stable across nodes) — email is hashed for GDPR-safe KV keys
   if (identity?.email) {
-    return `lead:email:${identity.email}`;
+    const hashed = await hashEmail(identity.email);
+    return `lead:email:${hashed}`;
   }
   if (identity?.shop) {
     return `lead:shop:${identity.shop}`;
@@ -564,7 +565,7 @@ function _newLeadProfile(identity) {
  * our read and write, we re-read and retry once.
  */
 async function _updateLeadProfile(env, event) {
-  const key = _leadKey(event.identity);
+  const key = await _leadKey(event.identity);
   if (!key || !env?.KV_ANALYTICS) {
     return;
   }

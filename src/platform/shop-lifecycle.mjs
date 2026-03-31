@@ -5,6 +5,8 @@ import { SB_HEADERS } from '../../shared/contracts.mjs';
 const PURGE_GRACE_DAYS = 30;
 const PURGE_GRACE_SECONDS = PURGE_GRACE_DAYS * 24 * 60 * 60;
 const DEFAULT_PURGE_SCAN_LIMIT = 200;
+/** Shops stuck in PENDING_PURGE for longer than this are self-healed (purged directly). */
+const PENDING_PURGE_SELF_HEAL_SECONDS = 3 * 24 * 60 * 60; // 3 days
 
 const SHOP_LIFECYCLE_STATES = Object.freeze({
   ACTIVE: 'active',
@@ -319,6 +321,18 @@ export class ShopLifecycle {
         .list({ prefix: `shop:${this.shopId}:`, limit: 1000 })
         .catch(() => ({ keys: [] }));
       for (const key of listed?.keys || []) {
+        if (key?.name) {
+          prefixedKeySet.add(key.name);
+        }
+      }
+    }
+
+    // Purge all customer:* keys for this shop (GDPR requirement)
+    if (this.kv?.list) {
+      const customerListed = await this.kv
+        .list({ prefix: `customer:${this.shopId}:`, limit: 1000 })
+        .catch(() => ({ keys: [] }));
+      for (const key of customerListed?.keys || []) {
         if (key?.name) {
           prefixedKeySet.add(key.name);
         }
@@ -640,10 +654,78 @@ export class ShopLifecycle {
       });
     }
 
+    // ── Phase 2: self-heal shops stuck in PENDING_PURGE ─────────────────
+    // If Shopify failed to deliver the shop/redact webhook after PENDING_PURGE_SELF_HEAL_SECONDS,
+    // execute the purge directly rather than waiting forever.
+    const selfHealCutoff = nowSec - PENDING_PURGE_SELF_HEAL_SECONDS;
+    const stuckPending = await this.db
+      .prepare(
+        `SELECT
+        shop_id,
+        state,
+        uninstalled_at,
+        purge_scheduled_at,
+        purged_at,
+        reinstalled_at,
+        gdpr_received_at,
+        metadata
+       FROM shop_lifecycle
+       WHERE state = ?
+         AND gdpr_received_at IS NULL
+         AND purge_scheduled_at < ?
+       ORDER BY purge_scheduled_at ASC
+       LIMIT ?`
+      )
+      .bind(SHOP_LIFECYCLE_STATES.PENDING_PURGE, selfHealCutoff, limit)
+      .all();
+
+    const stuckRows = _safeAllResults(stuckPending);
+    const selfHealed = [];
+
+    for (const row of stuckRows) {
+      const existing = this._mapRow(row);
+      const lifecycle = new ShopLifecycle(this.db, this.kv, existing.shopId, {
+        env: this.env,
+        kvSessions: this.kvSessions,
+        r2Analytics: this.r2Analytics,
+        now: this.now,
+      });
+      try {
+        await lifecycle._purgeShopKv({});
+        await lifecycle._upsertState({
+          ...existing,
+          state: SHOP_LIFECYCLE_STATES.PURGED,
+          purgedAt: nowSec,
+          gdprReceivedAt: nowSec,
+          metadata: {
+            ..._normalizeMetadata(existing.metadata),
+            source: 'scheduledPurgeCheck:selfHeal',
+            selfHealedAt: nowSec,
+          },
+        });
+        selfHealed.push(existing.shopId);
+        await lifecycle._emitLifecycleEvent('shop.lifecycle.purged', {
+          shopId: existing.shopId,
+          state: SHOP_LIFECYCLE_STATES.PURGED,
+          selfHealed: true,
+        });
+        console.log(
+          `[ShopLifecycle] Self-healed purge for shop ${existing.shopId} (webhook not received)`
+        );
+      } catch (err) {
+        console.error(
+          `[ShopLifecycle] Self-heal purge failed for shop ${existing.shopId}:`,
+          err?.message
+        );
+      }
+    }
+
     return {
       checked: rows.length,
       moved: moved.length,
       shops: moved,
+      selfHealed: selfHealed.length,
+      selfHealedShops: selfHealed,
     };
   }
 }

@@ -124,11 +124,13 @@ FF_AUTOMATION_POLICY_GATE = "false"
 FF_AGENT_KEY_ROTATION_ENDPOINTS = "true"
 FF_AGENT_KEYS_D1_READ = "true"
 FF_V1_PARITY_ENDPOINTS = "false"
+# Default/staging: lifecycle machinery off by default; enable per environment below
 FF_UNINSTALL_POLICY_ENFORCE = "false"
 
 # ── Required Secrets (set via `wrangler secret put <NAME>`) ──────────────
 # ADMIN_TOKEN              — Bearer token for admin API endpoints (REQUIRED)
 # ADMIN_TOKEN_ROLLOVER     — Previous admin token(s) during rotation (comma-separated)
+# ENCRYPTION_KEY           — AES key for encrypting PII (email, names) in KV (REQUIRED)
 # OAUTH_ENCRYPTION_KEY     — AES key for encrypting OAuth tokens at rest (REQUIRED for OAuth)
 # GOOGLE_CLIENT_ID         — Google OAuth2 client ID (REQUIRED for OAuth)
 # GOOGLE_CLIENT_SECRET     — Google OAuth2 client secret (REQUIRED for OAuth)
@@ -195,7 +197,8 @@ FF_DO_SHARE_STATE_SHADOW = "false"
 FF_DO_SHARE_STATE_ENFORCE = "false"
 FF_AUTOMATION_POLICY_GATE = "false"
 FF_V1_PARITY_ENDPOINTS = "false"
-FF_UNINSTALL_POLICY_ENFORCE = "false"
+# GDPR compliance: full shop lifecycle, 30-day grace period, and scheduled purge enabled in production
+FF_UNINSTALL_POLICY_ENFORCE = "true"
 
 # Development environment  
 [env.development]
@@ -220,6 +223,7 @@ class_name = "ShareStateDO"
 DEBUG = "true"
 VERBOSE = "true"
 FF_CREDIT_ATOMIC_SQL = "false"
+# Dev-only: CF-Worker header and localhost trusted without X-Internal-Secret (do NOT enable in production)
 FF_STRICT_INTERNAL_AUTH = "false"
 FF_AUTH_NO_ORIGIN_FALLBACK = "false"
 FF_AGENT_KEY_ROTATION_ENDPOINTS = "true"
@@ -232,4 +236,5 @@ FF_DO_SHARE_STATE_SHADOW = "false"
 FF_DO_SHARE_STATE_ENFORCE = "false"
 FF_AUTOMATION_POLICY_GATE = "false"
 FF_V1_PARITY_ENDPOINTS = "false"
+# GDPR lifecycle disabled in dev — enable only in production (see [env.production])
 FF_UNINSTALL_POLICY_ENFORCE = "false"

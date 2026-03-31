@@ -166,12 +166,12 @@ vi.mock('../../src/tenancy/tenant-context.mjs', () => ({
 
 vi.mock('../../src/workers/session.mjs', () => ({
   destroySession: vi.fn(async () => 'session=; Path=/; Max-Age=0'),
-  getRememberedEmail: vi.fn(() => null),
+  getRememberedEmail: vi.fn(async () => null),
   createSession: vi.fn(async () => ({ cookieHeader: 'session=xyz123; Path=/' })),
-  clearRememberCookie: vi.fn(() => 'remember_email=; Path=/; Max-Age=0'),
+  clearRememberCookie: vi.fn(async () => 'remember_email=; Path=/; Max-Age=0'),
   getSessionUser: vi.fn(async () => null),
   userSiteId: vi.fn((e) => e),
-  createRememberCookie: vi.fn(() => 'remember_email=test; Path=/'),
+  createRememberCookie: vi.fn(async () => 'remember_email=test; Path=/'),
 }));
 
 vi.mock('../../src/workers/journey-tracker.mjs', () => ({
@@ -397,7 +397,7 @@ describe('index-notification router', () => {
     // Reset per-test overridable mocks to safe defaults
     isServiceBindingOrAdmin.mockReturnValue(false);
     isAuthorizedAPIRequest.mockReturnValue(false);
-    getRememberedEmail.mockReturnValue(null);
+    getRememberedEmail.mockResolvedValue(null);
     getSessionUser.mockResolvedValue(null);
     destroySession.mockResolvedValue('session=; Path=/; Max-Age=0');
     createSession.mockResolvedValue({ cookieHeader: 'session=xyz123; Path=/' });
@@ -549,7 +549,7 @@ describe('index-notification router', () => {
     });
 
     it('passes rememberedEmail and sessionUser to auth gate', async () => {
-      getRememberedEmail.mockReturnValue('user@test.com');
+      getRememberedEmail.mockResolvedValue('user@test.com');
       getSessionUser.mockResolvedValue({ email: 'user@test.com' });
       await fetch(makeReq('/'), env, ctx);
       expect(serveAuthGatePage).toHaveBeenCalledWith(
@@ -825,7 +825,7 @@ describe('index-notification router', () => {
 
   describe('POST /my/quick-login', () => {
     it('returns 401 when no remembered email', async () => {
-      getRememberedEmail.mockReturnValue(null);
+      getRememberedEmail.mockResolvedValue(null);
       const resp = await fetch(makeReq('/my/quick-login', { method: 'POST' }), env, ctx);
       expect(resp.status).toBe(401);
       const body = await resp.json();
@@ -833,7 +833,7 @@ describe('index-notification router', () => {
     });
 
     it('redirects 302 when tokens expired', async () => {
-      getRememberedEmail.mockReturnValue('user@test.com');
+      getRememberedEmail.mockResolvedValue('user@test.com');
       env.KV_ANALYTICS.get.mockResolvedValue(null); // no tokens
       const resp = await fetch(makeReq('/my/quick-login', { method: 'POST' }), env, ctx);
       expect(resp.status).toBe(302);
@@ -842,7 +842,7 @@ describe('index-notification router', () => {
     });
 
     it('logs QUICK_LOGIN_FAILED when tokens expired', async () => {
-      getRememberedEmail.mockReturnValue('user@test.com');
+      getRememberedEmail.mockResolvedValue('user@test.com');
       env.KV_ANALYTICS.get.mockResolvedValue(null);
       await fetch(makeReq('/my/quick-login', { method: 'POST' }), env, ctx);
       expect(logJourneyEvent).toHaveBeenCalledWith(
@@ -854,7 +854,7 @@ describe('index-notification router', () => {
     });
 
     it('creates session and returns 200 when tokens exist', async () => {
-      getRememberedEmail.mockReturnValue('user@test.com');
+      getRememberedEmail.mockResolvedValue('user@test.com');
       env.KV_ANALYTICS.get.mockResolvedValue(JSON.stringify({ access_token: 'tok' }));
       const resp = await fetch(makeReq('/my/quick-login', { method: 'POST' }), env, ctx);
       expect(resp.status).toBe(200);
@@ -865,7 +865,7 @@ describe('index-notification router', () => {
     });
 
     it('logs QUICK_LOGIN event on success', async () => {
-      getRememberedEmail.mockReturnValue('user@test.com');
+      getRememberedEmail.mockResolvedValue('user@test.com');
       env.KV_ANALYTICS.get.mockResolvedValue(JSON.stringify({ access_token: 'tok' }));
       await fetch(makeReq('/my/quick-login', { method: 'POST' }), env, ctx);
       expect(logJourneyEvent).toHaveBeenCalledWith(
@@ -889,7 +889,7 @@ describe('index-notification router', () => {
     });
 
     it('logs FORGET_ME when a remembered email exists', async () => {
-      getRememberedEmail.mockReturnValue('user@test.com');
+      getRememberedEmail.mockResolvedValue('user@test.com');
       await fetch(makeReq('/my/forget'), env, ctx);
       expect(logJourneyEvent).toHaveBeenCalledWith(
         env,
@@ -900,7 +900,7 @@ describe('index-notification router', () => {
     });
 
     it('does not log journey event when no remembered email', async () => {
-      getRememberedEmail.mockReturnValue(null);
+      getRememberedEmail.mockResolvedValue(null);
       await fetch(makeReq('/my/forget'), env, ctx);
       expect(logJourneyEvent).not.toHaveBeenCalled();
     });

@@ -283,7 +283,7 @@ app.get('/', async (c) => {
     return handleCockpit(c.req.raw, c.env, c.get('tenant'));
   }
   // Always show public landing page (authenticated users see topbar link to /my)
-  const rememberedEmail = getRememberedEmail(c.req.raw);
+  const rememberedEmail = await getRememberedEmail(c.req.raw, c.env);
   const sessionUser = await getSessionUser(c.req.raw, c.env);
   return serveAuthGatePage(c.req.raw, { rememberedEmail, sessionUser });
 });
@@ -414,7 +414,8 @@ app.post('/api/my/nav-event', async (c) => {
     const destination =
       typeof body?.destination === 'string' ? body.destination.trim().slice(0, 160) : '';
     const sessionUser = await getSessionUser(c.req.raw, c.env);
-    const email = sessionUser?.email || getRememberedEmail(c.req.raw) || 'anonymous';
+    const rememberedEmail = await getRememberedEmail(c.req.raw, c.env);
+    const email = sessionUser?.email || rememberedEmail || 'anonymous';
     const journeyEvent =
       target === 'overflow-menu'
         ? JOURNEY_EVENTS.COCKPIT_OVERFLOW_OPENED
@@ -483,7 +484,7 @@ app.get('/my/logout', async (c) => {
 // Quick-login — re-authenticate via remember cookie without full OAuth
 app.post('/my/quick-login', async (c) => {
   const locale = c.req.header('accept-language')?.split(',')?.[0]?.trim()?.slice(0, 2) || 'en';
-  const email = getRememberedEmail(c.req.raw);
+  const email = await getRememberedEmail(c.req.raw, c.env);
   if (!email) {
     return c.json({ error: getMessage('NO_REMEMBERED_SESSION', {}, locale) }, 401);
   }
@@ -494,11 +495,12 @@ app.post('/my/quick-login', async (c) => {
     logJourneyEvent(c.env, email, JOURNEY_EVENTS.QUICK_LOGIN_FAILED, {
       detail: 'tokens_expired',
     }).catch(() => {}); /* silent: telemetry */
+    const clearCookieHdr = await clearRememberCookie(c.req.raw, c.env);
     return new Response(null, {
       status: 302,
       headers: new Headers([
         ['Location', '/my'],
-        ['Set-Cookie', clearRememberCookie()],
+        ['Set-Cookie', clearCookieHdr],
         ['Cache-Control', 'no-store'],
       ]),
     });
@@ -519,17 +521,18 @@ app.post('/my/quick-login', async (c) => {
 
 // Forget — clear remember cookie entirely (user clicked "Not you?")
 app.get('/my/forget', async (c) => {
-  const forgotEmail = getRememberedEmail(c.req.raw);
+  const forgotEmail = await getRememberedEmail(c.req.raw, c.env);
   if (forgotEmail) {
     logJourneyEvent(c.env, forgotEmail, JOURNEY_EVENTS.FORGET_ME, { page: '/my/forget' }).catch(
       () => {}
     );
   } /* silent: telemetry */
+  const clearCookieHdr = await clearRememberCookie(c.req.raw, c.env);
   return new Response(null, {
     status: 302,
     headers: new Headers([
       ['Location', '/my'],
-      ['Set-Cookie', clearRememberCookie()],
+      ['Set-Cookie', clearCookieHdr],
       ['Cache-Control', 'no-store'],
     ]),
   });

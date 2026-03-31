@@ -156,8 +156,9 @@ describe('session.mjs', () => {
   // ── Remember-Me Cookie ────────────────────────────────────────────
 
   describe('createRememberCookie()', () => {
-    it('returns Set-Cookie with base64-encoded email', () => {
-      const cookie = createRememberCookie('test@example.com', makeRequest());
+    it('returns Set-Cookie with KV UUID and writes to KV', async () => {
+      const env = makeEnv();
+      const cookie = await createRememberCookie(env, 'test@example.com', makeRequest());
       expect(cookie).toContain('__remember=');
       expect(cookie).toContain('HttpOnly');
       expect(cookie).toContain('Secure');
@@ -166,54 +167,72 @@ describe('session.mjs', () => {
       // 90 days in seconds
       expect(cookie).toContain(`Max-Age=${90 * 24 * 60 * 60}`);
 
-      // Extract and decode the value
+      // Extract value
       const value = cookie.split('__remember=')[1].split(';')[0];
-      expect(atob(value)).toBe('test@example.com');
+      expect(env.KV_ANALYTICS.put).toHaveBeenCalledWith(
+        `remember:${value}`,
+        'test@example.com',
+        expect.any(Object)
+      );
     });
 
-    it('omits Secure for HTTP', () => {
-      const cookie = createRememberCookie('a@b.com', makeRequest('', 'http://localhost:8787'));
+    it('omits Secure for HTTP', async () => {
+      const env = makeEnv();
+      const cookie = await createRememberCookie(env, 'a@b.com', makeRequest('', 'http://localhost:8787'));
       expect(cookie).not.toContain('Secure');
     });
 
-    it('handles emails with special characters', () => {
-      const cookie = createRememberCookie('user+tag@example.co.uk', makeRequest());
+    it('handles emails with special characters', async () => {
+      const env = makeEnv();
+      const cookie = await createRememberCookie(env, 'user+tag@example.co.uk', makeRequest());
       const value = cookie.split('__remember=')[1].split(';')[0];
-      expect(atob(value)).toBe('user+tag@example.co.uk');
+      expect(env.KV_ANALYTICS.put).toHaveBeenCalledWith(
+        `remember:${value}`,
+        'user+tag@example.co.uk',
+        expect.any(Object)
+      );
     });
   });
 
   describe('getRememberedEmail()', () => {
-    it('returns email from valid remember cookie', () => {
-      const encoded = btoa('remembered@gmail.com');
-      const result = getRememberedEmail(makeRequest(`__remember=${encoded}`));
+    it('returns email from KV with valid remember cookie', async () => {
+      const env = makeEnv();
+      env.KV_ANALYTICS.get.mockResolvedValueOnce('remembered@gmail.com');
+      const result = await getRememberedEmail(makeRequest('__remember=some-uuid'), env);
       expect(result).toBe('remembered@gmail.com');
+      expect(env.KV_ANALYTICS.get).toHaveBeenCalledWith('remember:some-uuid');
     });
 
-    it('returns null when no remember cookie', () => {
-      expect(getRememberedEmail(makeRequest())).toBeNull();
-      expect(getRememberedEmail(makeRequest('__session=xyz'))).toBeNull();
+    it('returns null when no remember cookie', async () => {
+      const env = makeEnv();
+      expect(await getRememberedEmail(makeRequest(), env)).toBeNull();
+      expect(await getRememberedEmail(makeRequest('__session=xyz'), env)).toBeNull();
     });
 
-    it('returns null for invalid base64', () => {
-      const result = getRememberedEmail(makeRequest('__remember=!!!invalid!!!'));
+    it('returns null when KV returns nothing', async () => {
+      const env = makeEnv();
+      env.KV_ANALYTICS.get.mockResolvedValueOnce(null);
+      const result = await getRememberedEmail(makeRequest('__remember=invalid-uuid'), env);
       expect(result).toBeNull();
     });
 
-    it('parses remember cookie alongside other cookies', () => {
-      const encoded = btoa('multi@test.com');
-      const cookies = `__session=abc; __remember=${encoded}; other=val`;
-      expect(getRememberedEmail(makeRequest(cookies))).toBe('multi@test.com');
+    it('parses remember cookie alongside other cookies', async () => {
+      const env = makeEnv();
+      env.KV_ANALYTICS.get.mockResolvedValueOnce('multi@test.com');
+      const cookies = '__session=abc; __remember=uuid-here; other=val';
+      expect(await getRememberedEmail(makeRequest(cookies), env)).toBe('multi@test.com');
     });
   });
 
   describe('clearRememberCookie()', () => {
-    it('returns expired cookie header', () => {
-      const cookie = clearRememberCookie();
+    it('returns expired cookie header and deletes KV', async () => {
+      const env = makeEnv();
+      const cookie = await clearRememberCookie(makeRequest('__remember=some-uuid'), env);
       expect(cookie).toContain('__remember=deleted');
       expect(cookie).toContain('Max-Age=0');
       expect(cookie).toContain('HttpOnly');
       expect(cookie).toContain('Secure');
+      expect(env.KV_ANALYTICS.delete).toHaveBeenCalledWith('remember:some-uuid');
     });
   });
 });

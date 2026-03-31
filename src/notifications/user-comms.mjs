@@ -46,6 +46,13 @@ const EMAIL_TYPES = {
 
 // ─── Helpers ─────────────────────────────────────────────────────────
 
+/** Mask email for safe inclusion in log output (GDPR: no plaintext PII in logs). */
+function _maskEmail(email) {
+  if (!email || !email.includes('@')) return '[email]';
+  const [local, domain] = email.split('@');
+  return `${local.slice(0, 2)}***@${domain}`;
+}
+
 /** Build the email config from env vars, with tenant brand fallback */
 function getEmailConfig(env, tenant = null) {
   const provider = env.EMAIL_PROVIDER || 'sendgrid';
@@ -140,7 +147,7 @@ export async function sendWelcomeEmail(env, email, { credits = 20, trialActivate
 
   // Don't resend
   if (await wasEmailSent(env, email, EMAIL_TYPES.welcome)) {
-    console.log(`[UserComms] Welcome email already sent to ${email}`);
+    console.log(`[UserComms] Welcome email already sent to ${_maskEmail(email)}`);
     return { sent: false, reason: 'already_sent' };
   }
 
@@ -168,7 +175,7 @@ export async function sendWelcomeEmail(env, email, { credits = 20, trialActivate
       env
     );
     await markEmailSent(env, email, EMAIL_TYPES.welcome);
-    console.log(`[UserComms] ✓ Welcome email sent to ${email}`);
+    console.log(`[UserComms] ✓ Welcome email sent to ${_maskEmail(email)}`);
     return { sent: true };
   } catch (err) {
     console.error(`[UserComms] Welcome email failed for ${email}:`, err.message);
@@ -380,7 +387,7 @@ async function _sendDripEmail(env, config, email, stage, baseUrl) {
       env
     );
     await markEmailSent(env, email, stage.id);
-    console.log(`[UserComms] ✓ ${stage.id} email sent to ${email}`);
+    console.log(`[UserComms] ✓ ${stage.id} email sent to ${_maskEmail(email)}`);
     return { sent: true };
   } catch (err) {
     console.error(`[UserComms] ${stage.id} email failed for ${email}:`, err.message);
@@ -428,7 +435,9 @@ async function _checkTrialExpiring(env, config, email, baseUrl) {
         env
       );
       await markEmailSent(env, email, emailType);
-      console.log(`[UserComms] ✓ Trial expiring (${threshold}d) email sent to ${email}`);
+      console.log(
+        `[UserComms] ✓ Trial expiring (${threshold}d) email sent to ${_maskEmail(email)}`
+      );
       break;
     }
   } catch (err) {
@@ -469,7 +478,7 @@ async function _checkPlanExpired(env, config, email, baseUrl) {
       env
     );
     await markEmailSent(env, email, EMAIL_TYPES.plan_expired);
-    console.log(`[UserComms] ✓ Plan expired email sent to ${email}`);
+    console.log(`[UserComms] ✓ Plan expired email sent to ${_maskEmail(email)}`);
   } catch (err) {
     console.error(`[UserComms] Plan expired check failed for ${email}:`, err.message);
   }
@@ -509,7 +518,7 @@ async function _checkCreditLow(env, config, email, baseUrl) {
       env
     );
     await markEmailSent(env, email, EMAIL_TYPES.credit_low);
-    console.log(`[UserComms] ✓ Credit low email sent to ${email}`);
+    console.log(`[UserComms] ✓ Credit low email sent to ${_maskEmail(email)}`);
   } catch (err) {
     console.error(`[UserComms] Credit low check failed for ${email}:`, err.message);
   }
@@ -555,7 +564,7 @@ async function _checkReEngagement(env, config, email, baseUrl) {
       env
     );
     await markEmailSent(env, email, EMAIL_TYPES.re_engagement);
-    console.log(`[UserComms] ✓ Re-engagement email sent to ${email}`);
+    console.log(`[UserComms] ✓ Re-engagement email sent to ${_maskEmail(email)}`);
   } catch (err) {
     console.error(`[UserComms] Re-engagement check failed for ${email}:`, err.message);
   }

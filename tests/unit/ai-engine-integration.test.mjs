@@ -302,6 +302,7 @@ describe('API AI Routes (/api/ai/*)', () => {
     }))
     return {
       ADMIN_TOKEN: 'test-admin-token',
+      ENCRYPTION_KEY: 'test-key-32chars-for-vitest-000',
       KV_ANALYTICS: makeKV(store),
       KV_NOTIFICATIONS: makeKV(),
       KV_HISTORY: makeKV(),
@@ -497,6 +498,7 @@ describe('Dashboard AI Proxy Routes (/dashboard/ai-*)', () => {
 
     return {
       ADMIN_TOKEN: 'test-token-for-development-only',
+      ENCRYPTION_KEY: 'test-key-32chars-for-vitest-000',
       KV_ANALYTICS: makeKV(store),
       KV_NOTIFICATIONS: makeKV(),
       KV_HISTORY: makeKV(),
@@ -589,6 +591,7 @@ describe('Dashboard AI Proxy Routes (/dashboard/ai-*)', () => {
     store.set('latest-consolidated', JSON.stringify({ summary: {}, gsc: { queries: [] } }))
     const env = {
       ADMIN_TOKEN: 'test-token-for-development-only',
+      ENCRYPTION_KEY: 'test-key-32chars-for-vitest-000',
       KV_ANALYTICS: makeKV(store),
       KV_NOTIFICATIONS: makeKV(),
       KV_HISTORY: makeKV()
@@ -860,6 +863,7 @@ describe('Health Check with AI Engine', () => {
   it('should include ai_engine as not_configured when no bindings', async () => {
     const env = {
       ADMIN_TOKEN: 'test-token-for-development-only',
+      ENCRYPTION_KEY: 'test-key-32chars-for-vitest-000',
       KV_ANALYTICS: makeKV(),
       KV_NOTIFICATIONS: makeKV(),
       KV_HISTORY: makeKV()
@@ -880,6 +884,7 @@ describe('Health Check with AI Engine', () => {
     })
     const env = {
       ADMIN_TOKEN: 'test-token-for-development-only',
+      ENCRYPTION_KEY: 'test-key-32chars-for-vitest-000',
       KV_ANALYTICS: makeKV(),
       KV_NOTIFICATIONS: makeKV(),
       KV_HISTORY: makeKV(),
@@ -900,6 +905,7 @@ describe('Health Check with AI Engine', () => {
 
     const env = {
       ADMIN_TOKEN: 'test-token-for-development-only',
+      ENCRYPTION_KEY: 'test-key-32chars-for-vitest-000',
       KV_ANALYTICS: makeKV(),
       KV_NOTIFICATIONS: makeKV(),
       KV_HISTORY: makeKV(),

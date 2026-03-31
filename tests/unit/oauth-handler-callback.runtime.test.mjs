@@ -74,8 +74,8 @@ describe('OAuth callback runtime enrichment markers', () => {
             destroySession: vi.fn(async () => 'sessionId=; Max-Age=0; Path=/'),
             getSessionUser: vi.fn(async () => null),
             userSiteId: (email) => `user:${email}`,
-            createRememberCookie: vi.fn(() => 'remember=1; Path=/; Max-Age=2592000'),
-            clearRememberCookie: vi.fn(() => 'remember=; Max-Age=0; Path=/'),
+            createRememberCookie: vi.fn(async () => 'remember=1; Path=/; Max-Age=2592000'),
+            clearRememberCookie: vi.fn(async () => 'remember=; Max-Age=0; Path=/'),
         }));
 
         vi.doMock('../../src/workers/payment-handler.mjs', () => ({

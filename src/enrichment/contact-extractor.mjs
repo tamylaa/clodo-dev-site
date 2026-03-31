@@ -30,6 +30,8 @@ import {
   PRIORITY_EMAIL_PREFIXES,
 } from '../config/audit-constants.mjs';
 
+import { isPrivateOrReserved } from '../shared/ssrf-guard.mjs';
+
 // ── Common email pattern prefixes to try when no emails found ───────────
 const COMMON_EMAIL_PREFIXES = ['info', 'hello', 'contact', 'team', 'hi', 'hey'];
 
@@ -171,21 +173,44 @@ export async function extractContacts(targetUrl, pageHtml, kv) {
 
 /**
  * Fetch a page and extract emails from its HTML.
+ * Guards against SSRF via redirects.
  * @param {string} url
  * @param {string} domain
  * @returns {Promise<{emails: ExtractedEmail[], url: string}|null>}
  */
-async function fetchAndExtract(url, domain) {
+async function fetchAndExtract(url, domain, maxRedirects = 3) {
   try {
-    const resp = await fetch(url, {
-      headers: {
-        'User-Agent': 'VisibilityAudit/1.0 (+https://visibility.clodo.dev/audit)',
-        Accept: 'text/html',
-      },
-      redirect: 'follow',
-      signal: AbortSignal.timeout(CONTACT_FETCH_TIMEOUT),
-    });
-    if (!resp.ok) {
+    let currentUrl = url;
+    let resp = null;
+    let redirects = 0;
+
+    // manual redirect loop to guard against SSRF
+    while (redirects <= maxRedirects) {
+      resp = await fetch(currentUrl, {
+        headers: {
+          'User-Agent': 'VisibilityAudit/1.0 (+https://visibility.clodo.dev/audit)',
+          Accept: 'text/html',
+        },
+        redirect: 'manual',
+        signal: AbortSignal.timeout(CONTACT_FETCH_TIMEOUT),
+      });
+
+      if ([301, 302, 303, 307, 308].includes(resp.status)) {
+        redirects++;
+        const loc = resp.headers.get('location');
+        if (!loc) break;
+        const nextUrl = new URL(loc, currentUrl);
+        // SSRF guard
+        if (isPrivateOrReserved(nextUrl.hostname)) {
+          return null;
+        }
+        currentUrl = nextUrl.toString();
+        continue;
+      }
+      break;
+    }
+
+    if (!resp || !resp.ok) {
       return null;
     }
     const ct = resp.headers.get('content-type') || '';
@@ -193,8 +218,8 @@ async function fetchAndExtract(url, domain) {
       return null;
     }
     const html = await resp.text();
-    return { emails: extractEmailsFromHTML(html, domain), url };
-  } catch {
+    return { emails: extractEmailsFromHTML(html, domain), url: currentUrl };
+  } catch (error) {
     return null; // timeout, DNS fail, TLS error — non-critical
   }
 }

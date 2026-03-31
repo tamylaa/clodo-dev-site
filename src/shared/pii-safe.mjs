@@ -54,6 +54,11 @@ export async function hashEmail(email) {
  */
 export async function encryptPII(plaintext, encryptionKey) {
   if (!encryptionKey || !plaintext) {
+    if (!encryptionKey && plaintext) {
+      console.warn(
+        '[PII] ENCRYPTION_KEY not set — storing PII as plaintext. Set the ENCRYPTION_KEY secret to enable encryption.'
+      );
+    }
     return plaintext || '';
   }
 

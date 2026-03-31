@@ -58,6 +58,7 @@ function makeEnv(overrides = {}) {
   const store = new Map();
   return {
     ADMIN_TOKEN: 'test-admin-token',
+    ENCRYPTION_KEY: 'test-key-32chars-for-vitest-000',
     SITE_URL: 'https://clodo.dev',
     KV_ANALYTICS: {
       get: vi.fn(async (k) => store.get(k) ?? null),
@@ -66,15 +67,15 @@ function makeEnv(overrides = {}) {
     },
     KV_NOTIFICATIONS: {
       get: vi.fn(async () => null),
-      put: vi.fn(async () => {})
+      put: vi.fn(async () => { })
     },
     KV_HISTORY: {
       get: vi.fn(async () => null),
-      put: vi.fn(async () => {})
+      put: vi.fn(async () => { })
     },
     R2_ANALYTICS: {
       get: vi.fn(async () => null),
-      put: vi.fn(async () => {}),
+      put: vi.fn(async () => { }),
       list: vi.fn(async () => ({ objects: [], truncated: false }))
     },
     ...overrides

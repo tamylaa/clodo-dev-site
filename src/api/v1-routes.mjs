@@ -623,11 +623,6 @@ v1.use('/*', agentAuthMiddleware());
 // ── Shop Lifecycle ────────────────────────────────────────────────
 
 v1.get('/shop/lifecycle', async (c) => {
-  const gateResponse = _requireUninstallLifecycleGate(c);
-  if (gateResponse) {
-    return gateResponse;
-  }
-
   const authError = _requireBearerAuth(c);
   if (authError) {
     return authError;

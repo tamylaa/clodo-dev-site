@@ -203,7 +203,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     const sessionUser = await getSessionUser(request, env);
     if (!sessionUser) {
       // Check for remember-me cookie → show lightweight welcome-back page
-      const rememberedEmail = getRememberedEmail(request);
+      const rememberedEmail = await getRememberedEmail(request, env);
       if (rememberedEmail) {
         logJourneyEvent(env, rememberedEmail, JOURNEY_EVENTS.WELCOME_BACK_VIEWED, {
           page: '/my',

@@ -19,6 +19,7 @@ function makeKV(store = new Map()) {
 function makeEnv(overrides = {}) {
   return {
     ADMIN_TOKEN: 'test-admin',
+    ENCRYPTION_KEY: 'test-key-32chars-for-vitest-000',
     SITE_URL: 'https://visibility.clodo.dev',
     KV_ANALYTICS: makeKV(),
     KV_NOTIFICATIONS: makeKV(),
@@ -104,13 +105,16 @@ describe('User Session Routes', () => {
     });
 
     it('redirects with remember-cookie cleared when tokens are gone from KV', async () => {
-      const encoded = btoa('expired@user.com');
+      const uuid = 'b1a2c3d4-e5f6-7890-abcd-ef1234567890';
+      const email = 'expired@user.com';
+      const store = new Map([[`remember:${uuid}`, email]]);
+      const kv = makeKV(store); // no oauth tokens — only the remember mapping
       const resp = await workerModule.fetch(
         makeRequest('/my/quick-login', {
           method: 'POST',
-          headers: { Cookie: `__remember=${encoded}` }
+          headers: { Cookie: `__remember=${uuid}` }
         }),
-        makeEnv(), // KV returns null for token lookup
+        makeEnv({ KV_ANALYTICS: kv }),
         ctx
       );
       expect(resp.status).toBe(302);
@@ -119,17 +123,18 @@ describe('User Session Routes', () => {
     });
 
     it('creates session and returns JSON when tokens exist', async () => {
+      const uuid = 'c2b3d4e5-f6a7-8901-bcde-f01234567891';
       const email = 'valid@user.com';
-      const encoded = btoa(email);
       const store = new Map();
-      // Store tokens under the correct key format
+      // Seed the remember-me UUID mapping and the OAuth tokens
+      store.set(`remember:${uuid}`, email);
       store.set(`user:${email}:oauth:gsc:tokens`, JSON.stringify({ access_token: 'tok' }));
       const kv = makeKV(store);
 
       const resp = await workerModule.fetch(
         makeRequest('/my/quick-login', {
           method: 'POST',
-          headers: { Cookie: `__remember=${encoded}` }
+          headers: { Cookie: `__remember=${uuid}` }
         }),
         makeEnv({ KV_ANALYTICS: kv }),
         ctx

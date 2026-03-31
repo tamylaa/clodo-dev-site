@@ -125,7 +125,9 @@ export async function handleCallback(request, env, ctx) {
         try {
           const { encryptPII } = await import('../../src/shared/pii-safe.mjs');
           safeEmail = await encryptPII(shopOwnerEmail, env.ENCRYPTION_KEY);
-        } catch { /* pii-safe not available in shopify context — store plaintext */ }
+        } catch (encErr) {
+          console.warn('[oauth] PII encryption unavailable — shop-email stored as plaintext. Ensure ENCRYPTION_KEY is set and pii-safe.mjs is accessible from the Shopify worker context.', encErr?.message);
+        }
         await env.KV_SHOP_DATA.put(`shop-email:${shop}`, safeEmail, {
           expirationTtl: 365 * 24 * 3600,
         });

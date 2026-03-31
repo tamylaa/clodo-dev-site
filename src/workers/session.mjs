@@ -155,21 +155,22 @@ export function userSiteId(email) {
 
 /**
  * Create a "remember me" cookie that persists across logout.
- * Stores the raw email — NOT a session. The auth gate uses it to show
- * "Welcome back" instead of the full marketing page.
+ * Stores a UUID mapped to the email in KV, NOT a session.
  *
+ * @param {Object} env — Worker env
  * @param {string} email
  * @param {Request} [request]
- * @returns {string} — Set-Cookie header value
+ * @returns {Promise<string>} — Set-Cookie header value
  */
-export function createRememberCookie(email, request) {
+export async function createRememberCookie(env, email, request) {
   const isSecure = request ? new URL(request.url).protocol === 'https:' : true;
+  const rememberId = crypto.randomUUID();
+  const kv = env.KV_SESSIONS || env.KV_ANALYTICS;
 
-  // Base64-encode the email so special chars don't break cookies
-  const encoded = btoa(email);
+  await kv.put(`remember:${rememberId}`, email, { expirationTtl: REMEMBER_TTL });
 
   return [
-    `${REMEMBER_COOKIE}=${encoded}`,
+    `${REMEMBER_COOKIE}=${rememberId}`,
     'HttpOnly',
     isSecure ? 'Secure' : '',
     'SameSite=Lax',
@@ -183,17 +184,22 @@ export function createRememberCookie(email, request) {
 /**
  * Read the remember-me cookie. Returns the email or null.
  * @param {Request} request
- * @returns {string|null} — The remembered email address
+ * @param {Object} env — Worker env
+ * @returns {Promise<string|null>} — The remembered email address
  */
-export function getRememberedEmail(request) {
+export async function getRememberedEmail(request, env) {
   const cookieHeader = request.headers.get('Cookie') || '';
   const match = cookieHeader.match(new RegExp(`${REMEMBER_COOKIE}=([^;\\s]+)`));
   if (!match) {
     return null;
   }
 
+  const rememberId = match[1];
+  const kv = env.KV_SESSIONS || env.KV_ANALYTICS;
+
   try {
-    return atob(match[1]);
+    const email = await kv.get(`remember:${rememberId}`);
+    return email || null;
   } catch {
     return null;
   }
@@ -201,8 +207,22 @@ export function getRememberedEmail(request) {
 
 /**
  * Clear the remember-me cookie. Used when the user explicitly disconnects.
- * @returns {string} — Set-Cookie header value
+ * @param {Request} request
+ * @param {Object} env
+ * @returns {Promise<string>} — Set-Cookie header value
  */
-export function clearRememberCookie() {
+export async function clearRememberCookie(request, env) {
+  const cookieHeader = request.headers.get('Cookie') || '';
+  const match = cookieHeader.match(new RegExp(`${REMEMBER_COOKIE}=([^;\\s]+)`));
+
+  if (match) {
+    const kv = env.KV_SESSIONS || env.KV_ANALYTICS;
+    try {
+      await kv.delete(`remember:${match[1]}`);
+    } catch {
+      /* ignore */
+    }
+  }
+
   return `${REMEMBER_COOKIE}=deleted; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`;
 }

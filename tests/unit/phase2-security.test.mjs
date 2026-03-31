@@ -71,6 +71,7 @@ function makeKv(data = new Map()) {
 function makeEnv(overrides = {}) {
   return {
     ADMIN_TOKEN: 'test-admin-token',
+    ENCRYPTION_KEY: 'test-key-32chars-for-vitest-000',
     SITE_URL: 'sc-domain:clodo.dev',
     APP_URL: 'https://visibility.clodo.dev',
     KV_ANALYTICS: makeKv(),
@@ -79,7 +80,7 @@ function makeEnv(overrides = {}) {
     KV_HISTORY: makeKv(),
     R2_ANALYTICS: {
       get: vi.fn(async () => null),
-      put: vi.fn(async () => {}),
+      put: vi.fn(async () => { }),
       list: vi.fn(async () => ({ objects: [], truncated: false })),
     },
     ...overrides,
@@ -255,7 +256,7 @@ describe('Affiliate click redirect (/ref/:code)', () => {
         prepare: vi.fn(() => ({
           bind: vi.fn(function () { return this; }),
           first: vi.fn(async () => ({ id: 1, status: 'active' })),
-          run: vi.fn(async () => {}),
+          run: vi.fn(async () => { }),
         })),
       },
     });

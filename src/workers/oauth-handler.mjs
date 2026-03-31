@@ -444,7 +444,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
         // Create session cookie + remember-me cookie
         const session = await createSession(env, email, request);
         cookieHeader = session.cookieHeader;
-        rememberCookieHeader = createRememberCookie(email, request);
+        rememberCookieHeader = await createRememberCookie(env, email, request);
         // Chain sequentially — both calls do KV read-modify-write on the same
         // `journey:{email}` key. Firing them simultaneously causes a race where
         // both read the same (empty) array and the last writer silently drops the

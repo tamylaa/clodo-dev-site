@@ -42,6 +42,7 @@ function createMockEnv() {
     KV_NOTIFICATIONS: makeKV(),
     KV_HISTORY: makeKV(),
     ADMIN_TOKEN: 'test-admin-token',
+    ENCRYPTION_KEY: 'test-key-32chars-for-vitest-000',
     _store: store  // exposed so tests can inspect raw state
   }
 }
