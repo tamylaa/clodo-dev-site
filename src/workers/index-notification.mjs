@@ -285,6 +285,7 @@ import {
   handleEvidencePage,
   handleMethodologyPage,
   handlePrivacyPage,
+  handleStatusJson,
   handleStatusPage,
   handleSecurityPage,
   handleSecurityTxt,
@@ -308,6 +309,7 @@ app.get('/security', (c) => handleSecurityPage(c.req.raw, c.env, c.get('tenant')
 app.get('/data-practices', (c) => handleDataPracticesPage(c.req.raw, c.env, c.get('tenant')));
 app.get('/consent', (c) => handleConsentPage(c.req.raw, c.env, c.get('tenant')));
 app.get('/status', (c) => handleStatusPage(c.req.raw, c.env, c.get('tenant')));
+app.get('/status.json', (c) => handleStatusJson(c.req.raw, c.env, c.get('tenant')));
 app.get('/changelog', (c) => handleChangelogPage(c.req.raw, c.env, c.get('tenant')));
 app.get('/methodology', (c) => handleMethodologyPage(c.req.raw, c.env, c.get('tenant')));
 app.get('/evidence', (c) => handleEvidencePage(c.req.raw, c.env, c.get('tenant')));

@@ -8,6 +8,7 @@ import {
   handlePrivacyPage,
   handleSecurityPage,
   handleSecurityTxt,
+  handleStatusJson,
   handleStatusPage,
   handleTrustPage,
 } from '../../src/workers/public-compliance-pages.mjs';
@@ -65,6 +66,20 @@ describe('public-compliance-pages.mjs', () => {
     const text = await resp.text();
     expect(text).toContain('Contact: mailto:security@example.com');
     expect(text).toContain('Policy: https://visibility.clodo.dev/security');
+  });
+
+  it('returns machine-readable status json with reliability and incident data', async () => {
+    const resp = handleStatusJson(makeRequest('/status.json'), {}, null);
+
+    expect(resp.status).toBe(200);
+    expect(resp.headers.get('Content-Type')).toContain('application/json');
+
+    const payload = await resp.json();
+    expect(payload.status).toBe('operational');
+    expect(payload.policyVersion).toBeTruthy();
+    expect(payload.reliabilityTargets?.availabilitySLO).toBe('99.9%');
+    expect(payload.endpoints?.statusPage).toContain('/status');
+    expect(Array.isArray(payload.incidents)).toBe(true);
   });
 
   it('records consent event in KV when disclosures are accepted', async () => {

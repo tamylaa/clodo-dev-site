@@ -529,6 +529,10 @@ function statusBody(workerUrl) {
     <section class="panel">
       <h2>Live Status Surfaces</h2>
       <div class="links">
+        <a class="link-card" href="${workerUrl}${COMPLIANCE_PATHS.STATUS_JSON}">
+          <strong>${escapeHtml(COMPLIANCE_PATHS.STATUS_JSON)}</strong>
+          <div class="sub">Machine-readable status feed for external monitors and integrations.</div>
+        </a>
         <a class="link-card" href="${workerUrl}/health">
           <strong>/health</strong>
           <div class="sub">Primary service health payload for uptime checks.</div>
@@ -560,6 +564,45 @@ function statusBody(workerUrl) {
         </tbody>
       </table>
     </section>`;
+}
+
+function inferPublicStatusLevel(incidents) {
+  if (incidents.some((incident) => incident.severity === 'major')) {
+    return 'degraded';
+  }
+  return 'operational';
+}
+
+function buildStatusJsonPayload(request, env, tenant) {
+  const workerUrl = new URL(request.url).origin;
+  const brand = resolveBrand(env, tenant);
+  const brandName = brand.productName || 'Visibility Engine';
+  const incidents = PUBLIC_INCIDENTS.map((incident) => ({
+    date: safeString(incident.date, 40),
+    severity: safeString(incident.severity, 20) || 'info',
+    summary: safeString(incident.summary, 260),
+    impact: safeString(incident.impact, 260),
+    resolution: safeString(incident.resolution, 260),
+  }));
+
+  return {
+    service: brandName,
+    status: inferPublicStatusLevel(incidents),
+    generatedAt: new Date().toISOString(),
+    lastUpdated: COMPLIANCE_LAST_UPDATED,
+    policyVersion: COMPLIANCE_POLICY_VERSION,
+    reliabilityTargets: {
+      availabilitySLO: RELIABILITY_TARGETS.AVAILABILITY_SLO,
+      incidentResponseTarget: RELIABILITY_TARGETS.INCIDENT_RESPONSE_TARGET,
+      cacheSeconds: RELIABILITY_TARGETS.STATUS_PAGE_CACHE_SECONDS,
+    },
+    endpoints: {
+      statusPage: `${workerUrl}${COMPLIANCE_PATHS.STATUS}`,
+      health: `${workerUrl}/health`,
+      aiStatus: `${workerUrl}/api/ai/status`,
+    },
+    incidents,
+  };
 }
 
 function changelogBody() {
@@ -707,6 +750,17 @@ export function handleConsentPage(request, env, tenant) {
 
 export function handleStatusPage(request, env, tenant) {
   return pageResponse(request, env, tenant, COMPLIANCE_PAGES.STATUS, statusBody);
+}
+
+export function handleStatusJson(request, env, tenant) {
+  const payload = buildStatusJsonPayload(request, env, tenant);
+  return new Response(JSON.stringify(payload), {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': `public, max-age=${COMPLIANCE_DEFAULTS.PAGE_CACHE_SECONDS}`,
+    },
+  });
 }
 
 export function handleChangelogPage(request, env, tenant) {

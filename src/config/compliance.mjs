@@ -20,6 +20,7 @@ export const COMPLIANCE_PATHS = Object.freeze({
   DATA_PRACTICES: '/data-practices',
   CONSENT: '/consent',
   STATUS: '/status',
+  STATUS_JSON: '/status.json',
   CHANGELOG: '/changelog',
   METHODOLOGY: '/methodology',
   EVIDENCE: '/evidence',
