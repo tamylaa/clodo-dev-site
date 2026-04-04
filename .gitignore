@@ -34,7 +34,13 @@ tr2.json
 **/storageState.json
 live-check-results.*.json
 e2e-orchestrator-summary-*.json
+product-hunt-smoke.*.json
 **/playwright-report/
+
+# Local test run artifacts
+.vitest-run.json
+vitest-*.txt
+vitest-*.xml
 
 # IDE
 .vscode/
