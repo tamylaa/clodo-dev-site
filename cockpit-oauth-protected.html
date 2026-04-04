@@ -1,9 +1,11 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cockpit - OAuth Protected</title>
+    <title>Visibility Analytics Cockpit - OAuth Protected</title>
+    <meta name="description" content="OAuth-protected analytics cockpit for Visibility Engine users.">
     <style>
         * {
             margin: 0;
@@ -42,10 +44,11 @@
         .header-title {
             font-size: 2rem;
             font-weight: bold;
+            margin: 0;
         }
 
         .oauth-section {
-            background: rgba(255,255,255,0.1);
+            background: rgba(255, 255, 255, 0.1);
             padding: 1rem;
             border-radius: 8px;
             margin-top: 1rem;
@@ -65,7 +68,7 @@
 
         .oauth-button:hover {
             transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
         }
 
         .oauth-button:disabled {
@@ -92,7 +95,7 @@
             padding: 3rem;
             border-radius: 10px;
             text-align: center;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
         }
 
         .auth-gate-title {
@@ -144,7 +147,7 @@
             background: white;
             padding: 1.5rem;
             border-radius: 10px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
             text-align: center;
         }
 
@@ -172,10 +175,24 @@
         }
 
         @keyframes dots {
-            0%, 20% { content: ''; }
-            40% { content: '.'; }
-            60% { content: '..'; }
-            80%, 100% { content: '...'; }
+
+            0%,
+            20% {
+                content: '';
+            }
+
+            40% {
+                content: '.';
+            }
+
+            60% {
+                content: '..';
+            }
+
+            80%,
+            100% {
+                content: '...';
+            }
         }
 
         .disconnect-button {
@@ -194,6 +211,7 @@
         }
     </style>
 </head>
+
 <body>
     <div class="container">
         <!-- Authentication Gate -->
@@ -212,7 +230,7 @@
             <!-- Header with OAuth Status -->
             <div class="header">
                 <div class="header-top">
-                    <div class="header-title">📊 Analytics Cockpit</div>
+                    <h1 class="header-title">📊 Analytics Cockpit</h1>
                     <div id="user-info" style="text-align: right;">
                         <div id="user-email" style="margin-bottom: 0.5rem;">Loading...</div>
                         <button id="disconnect-main" class="disconnect-button">Disconnect</button>
@@ -308,7 +326,7 @@
                         try {
                             if (popup.closed) {
                                 clearInterval(interval);
-                                
+
                                 // Check if auth was successful
                                 const checkResponse = await fetch(
                                     `${this.workerUrl}/api/oauth/google/status?provider=${this.provider}`
@@ -382,7 +400,7 @@
              */
             async loadDashboardContent() {
                 const content = document.getElementById('dashboard-content');
-                
+
                 try {
                     // Placeholder: In real scenario, would fetch analytics data
                     const data = {
@@ -457,4 +475,5 @@
         });
     </script>
 </body>
+
 </html>
