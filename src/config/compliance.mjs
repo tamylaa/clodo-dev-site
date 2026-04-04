@@ -91,6 +91,13 @@ export const RELIABILITY_TARGETS = Object.freeze({
   STATUS_PAGE_CACHE_SECONDS: COMPLIANCE_DEFAULTS.PAGE_CACHE_SECONDS,
 });
 
+export const STATUS_FEED = Object.freeze({
+  SCHEMA_VERSION: '1.0.0',
+  CORS_ALLOW_ORIGIN: '*',
+  CORS_ALLOW_METHODS: 'GET, OPTIONS',
+  CORS_ALLOW_HEADERS: 'Content-Type',
+});
+
 export const PUBLIC_CHANGELOG = Object.freeze([
   Object.freeze({
     date: '2026-04-04',

@@ -9,6 +9,7 @@ import {
   handleSecurityPage,
   handleSecurityTxt,
   handleStatusJson,
+  handleStatusJsonOptions,
   handleStatusPage,
   handleTrustPage,
 } from '../../src/workers/public-compliance-pages.mjs';
@@ -73,13 +74,23 @@ describe('public-compliance-pages.mjs', () => {
 
     expect(resp.status).toBe(200);
     expect(resp.headers.get('Content-Type')).toContain('application/json');
+    expect(resp.headers.get('Access-Control-Allow-Origin')).toBe('*');
 
     const payload = await resp.json();
+    expect(payload.schemaVersion).toBe('1.0.0');
     expect(payload.status).toBe('operational');
     expect(payload.policyVersion).toBeTruthy();
     expect(payload.reliabilityTargets?.availabilitySLO).toBe('99.9%');
     expect(payload.endpoints?.statusPage).toContain('/status');
     expect(Array.isArray(payload.incidents)).toBe(true);
+  });
+
+  it('returns CORS preflight response for status json feed', async () => {
+    const resp = handleStatusJsonOptions();
+
+    expect(resp.status).toBe(204);
+    expect(resp.headers.get('Access-Control-Allow-Origin')).toBe('*');
+    expect(resp.headers.get('Access-Control-Allow-Methods')).toContain('GET');
   });
 
   it('records consent event in KV when disclosures are accepted', async () => {

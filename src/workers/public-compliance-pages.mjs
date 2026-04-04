@@ -14,6 +14,7 @@ import {
   PUBLIC_CHANGELOG,
   PUBLIC_INCIDENTS,
   RELIABILITY_TARGETS,
+  STATUS_FEED,
 } from '../config/compliance.mjs';
 import { JOURNEY_EVENTS, logJourneyEvent } from './journey-tracker.mjs';
 
@@ -586,6 +587,7 @@ function buildStatusJsonPayload(request, env, tenant) {
   }));
 
   return {
+    schemaVersion: STATUS_FEED.SCHEMA_VERSION,
     service: brandName,
     status: inferPublicStatusLevel(incidents),
     generatedAt: new Date().toISOString(),
@@ -758,6 +760,21 @@ export function handleStatusJson(request, env, tenant) {
     status: 200,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
+      'Access-Control-Allow-Origin': STATUS_FEED.CORS_ALLOW_ORIGIN,
+      'Access-Control-Allow-Methods': STATUS_FEED.CORS_ALLOW_METHODS,
+      'Access-Control-Allow-Headers': STATUS_FEED.CORS_ALLOW_HEADERS,
+      'Cache-Control': `public, max-age=${COMPLIANCE_DEFAULTS.PAGE_CACHE_SECONDS}`,
+    },
+  });
+}
+
+export function handleStatusJsonOptions() {
+  return new Response(null, {
+    status: 204,
+    headers: {
+      'Access-Control-Allow-Origin': STATUS_FEED.CORS_ALLOW_ORIGIN,
+      'Access-Control-Allow-Methods': STATUS_FEED.CORS_ALLOW_METHODS,
+      'Access-Control-Allow-Headers': STATUS_FEED.CORS_ALLOW_HEADERS,
       'Cache-Control': `public, max-age=${COMPLIANCE_DEFAULTS.PAGE_CACHE_SECONDS}`,
     },
   });
