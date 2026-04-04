@@ -12,6 +12,7 @@
  */
 
 import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { COMPLIANCE_PATHS, COMPLIANCE_POLICY_VERSION } from '../config/compliance.mjs';
 import { NAV_ITEMS } from '../config/page-nav.mjs';
 import { t } from '../i18n/index.mjs';
 import { escapeHtml } from '../utils/sanitize.mjs';
@@ -35,7 +36,10 @@ export function serveAuthGatePage(request, options = {}) {
     brand: optBrand = null,
   } = options;
   const brand = optBrand || PLATFORM_DEFAULTS;
-  const workerUrl = new URL(request.url).origin;
+  const requestUrl = new URL(request.url);
+  const workerUrl = requestUrl.origin;
+  const canonicalPath = requestUrl.pathname === '/' ? '/' : '/my';
+  const policyVersion = COMPLIANCE_POLICY_VERSION;
 
   // ── Authenticated user: redirect to dashboard (no marketing page) ──────
   if (sessionUser && !errorMessage) {
@@ -69,13 +73,13 @@ export function serveAuthGatePage(request, options = {}) {
   <meta property="og:type" content="website">
   <meta property="og:title" content="${escapeHtml(brand.productName)} \u2014 Visibility Engine">
   <meta property="og:description" content="Know what changed. Why it matters. What to do next. A diagnostic engine for hands-on tech founders.">
-  <meta property="og:url" content="${workerUrl}/my">
+  <meta property="og:url" content="${workerUrl}${canonicalPath}">
   <meta property="og:image" content="${workerUrl}/og-image.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${escapeHtml(brand.productName)} \u2014 Visibility Engine">
   <meta name="twitter:description" content="Know what changed. Why it matters. What to do next.">
   <meta name="twitter:image" content="${workerUrl}/og-image.png">
-  <link rel="canonical" href="${workerUrl}/my">
+  <link rel="canonical" href="${workerUrl}${canonicalPath}">
   <style>
     /* \u2500\u2500 Design tokens \u2014 same as dashboard \u2500\u2500 */
     :root {
@@ -127,6 +131,24 @@ export function serveAuthGatePage(request, options = {}) {
     .hero-demo-hint { font-size:var(--text-xs); color:var(--text-tertiary); }
     .demo-link { color:var(--accent) !important; font-weight:600 !important; transition:opacity 0.2s; }
     .demo-link:hover { opacity:0.8; }
+
+    /* ── Trust and proof signals ── */
+    .proof-section { margin-bottom:var(--space-2xl); }
+    .proof-section h2 { font-size:var(--text-base); font-weight:700; margin-bottom:var(--space-sm); }
+    .proof-section .sub { font-size:var(--text-sm); color:var(--text-secondary); line-height:var(--leading-normal); margin-bottom:var(--space-md); }
+    .proof-grid { display:grid; grid-template-columns:1fr 1fr; gap:var(--space-sm); }
+    @media(max-width:640px) { .proof-grid { grid-template-columns:1fr; } }
+    .proof-card { display:block; background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-md); padding:var(--space-md); text-decoration:none; transition:border-color 0.2s, transform 0.2s; }
+    .proof-card:hover { border-color:var(--accent); transform:translateY(-1px); }
+    .proof-card .title { font-size:var(--text-sm); font-weight:600; color:var(--text-primary); margin-bottom:3px; }
+    .proof-card .desc { font-size:var(--text-xs); color:var(--text-tertiary); line-height:var(--leading-normal); }
+
+    .consent-panel { margin-top:var(--space-sm); padding:var(--space-sm); background:var(--bg-inset); border:1px solid var(--border); border-radius:var(--radius-sm); }
+    .consent-check { display:flex; align-items:flex-start; gap:8px; font-size:var(--text-xs); color:var(--text-secondary); line-height:var(--leading-normal); }
+    .consent-check input { margin-top:2px; accent-color:var(--accent); }
+    .consent-check a { color:var(--accent); text-decoration:none; }
+    .consent-check a:hover { text-decoration:underline; }
+    .consent-note { margin-top:6px; font-size:11px; color:var(--text-tertiary); }
 
     /* \u2500\u2500 Insight preview \u2500\u2500 */
     .insight-preview { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-lg); padding:var(--space-lg); margin-bottom:var(--space-xl); position:relative; overflow:hidden; }
@@ -291,6 +313,7 @@ export function serveAuthGatePage(request, options = {}) {
     /* \u2500\u2500 Footer \u2500\u2500 */
     .page-footer { text-align:center; padding:var(--space-lg) 0; border-top:1px solid var(--border); margin-top:var(--space-2xl); font-size:var(--text-xs); color:var(--text-tertiary); }
     .page-footer a { color:var(--text-secondary); text-decoration:none; }
+    .footer-links { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; margin-top:8px; }
 
     /* \u2500\u2500 Animations \u2500\u2500 */
     @keyframes fadeIn { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
@@ -337,6 +360,7 @@ export function serveAuthGatePage(request, options = {}) {
     </div>
     <div class="topbar-right">
       <a href="${workerUrl}/cockpit" class="demo-link">See Live Demo →</a>
+      <a href="${workerUrl}${COMPLIANCE_PATHS.TRUST}" style="color:var(--text-secondary);font-size:0.85rem;">Trust Center</a>
       <a href="https://shopify-seo.clodo.dev/landing" style="color:var(--text-secondary);font-size:0.85rem;" title="For Shopify merchants">🛍️ Shopify App</a>
       <a href="${workerUrl}${NAV_ITEMS.refer.path}" style="color:var(--text-secondary);font-size:0.85rem;">${NAV_ITEMS.refer.icon}\u00A0${NAV_ITEMS.refer.label}</a>
       ${sessionUser ? `<a href="${workerUrl}/my" style="color:var(--accent);font-weight:600;">My Dashboard →</a>` : ''}
@@ -357,6 +381,38 @@ export function serveAuthGatePage(request, options = {}) {
           \u25C9 Explore the live demo <span class="arrow">\u2192</span>
         </a>
         <span class="hero-demo-hint">No sign-up required \u00B7 real data \u00B7 all four views</span>
+      </div>
+    </div>
+
+    <!-- \u2550\u2550\u2550 PROOF OF EXECUTION \u2550\u2550\u2550 -->
+    <div class="proof-section">
+      <h2>Proof this is live today</h2>
+      <p class="sub">Public links you can verify before connecting any OAuth data, including reliability and methodology surfaces.</p>
+      <div class="proof-grid">
+        <a class="proof-card" href="${workerUrl}/cockpit">
+          <div class="title">Live demo cockpit</div>
+          <div class="desc">Read-only product surface with current diagnostic views.</div>
+        </a>
+        <a class="proof-card" href="${workerUrl}/health">
+          <div class="title">Platform health endpoint</div>
+          <div class="desc">Machine-readable runtime health for the production worker.</div>
+        </a>
+        <a class="proof-card" href="${workerUrl}/api/ai/status">
+          <div class="title">AI status endpoint</div>
+          <div class="desc">Current AI connectivity and capability state.</div>
+        </a>
+        <a class="proof-card" href="${workerUrl}${COMPLIANCE_PATHS.TRUST}">
+          <div class="title">Trust and compliance center</div>
+          <div class="desc">Privacy, security, data practices, and consent records.</div>
+        </a>
+        <a class="proof-card" href="${workerUrl}${COMPLIANCE_PATHS.STATUS}">
+          <div class="title">Reliability status</div>
+          <div class="desc">SLO targets, incident summary, and status endpoint references.</div>
+        </a>
+        <a class="proof-card" href="${workerUrl}${COMPLIANCE_PATHS.METHODOLOGY}">
+          <div class="title">AI methodology</div>
+          <div class="desc">Pipeline steps, prompt surfaces, and output evidence model.</div>
+        </a>
       </div>
     </div>
 
@@ -414,6 +470,19 @@ export function serveAuthGatePage(request, options = {}) {
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
           Connect Google Account
         </button>
+        <div class="consent-panel">
+          <label class="consent-check" for="consent-check">
+            <input type="checkbox" id="consent-check">
+            <span>
+              I have reviewed and accept the
+              <a href="${workerUrl}${COMPLIANCE_PATHS.PRIVACY}" target="_blank" rel="noopener">Privacy Policy</a>,
+              <a href="${workerUrl}${COMPLIANCE_PATHS.SECURITY}" target="_blank" rel="noopener">Security Overview</a>,
+              <a href="${workerUrl}${COMPLIANCE_PATHS.DATA_PRACTICES}" target="_blank" rel="noopener">Data Practices</a>, and
+              <a href="${workerUrl}${COMPLIANCE_PATHS.CONSENT}" target="_blank" rel="noopener">Consent Recording</a>.
+            </span>
+          </label>
+          <div class="consent-note">Policy version ${escapeHtml(policyVersion)}. A consent event is logged before OAuth starts.</div>
+        </div>
       </div>
 
       <div class="cta-card" id="enterprise-card">
@@ -658,6 +727,17 @@ export function serveAuthGatePage(request, options = {}) {
     <!-- \u2550\u2550\u2550 Footer \u2550\u2550\u2550 -->
     <div class="page-footer">
       <p>${escapeHtml(brand.productName)} \u00B7 Built on Cloudflare Workers \u00B7 <a href="${workerUrl}/cockpit" class="demo-link">Explore Demo \u2192</a></p>
+      <div class="footer-links">
+        <a href="${workerUrl}${COMPLIANCE_PATHS.TRUST}">Trust Center</a>
+        <a href="${workerUrl}${COMPLIANCE_PATHS.STATUS}">Status</a>
+        <a href="${workerUrl}${COMPLIANCE_PATHS.CHANGELOG}">Changelog</a>
+        <a href="${workerUrl}${COMPLIANCE_PATHS.METHODOLOGY}">Methodology</a>
+        <a href="${workerUrl}${COMPLIANCE_PATHS.EVIDENCE}">Evidence</a>
+        <a href="${workerUrl}${COMPLIANCE_PATHS.PRIVACY}">Privacy</a>
+        <a href="${workerUrl}${COMPLIANCE_PATHS.SECURITY}">Security</a>
+        <a href="${workerUrl}${COMPLIANCE_PATHS.DATA_PRACTICES}">Data Practices</a>
+        <a href="${workerUrl}${COMPLIANCE_PATHS.CONSENT}">Consent</a>
+      </div>
     </div>
   </div>
 
@@ -708,10 +788,49 @@ export function serveAuthGatePage(request, options = {}) {
       } catch (e) { alert(e.message); btn.disabled = false; btn.textContent = 'Submit inquiry'; }
     }
 
+    var CONSENT_POLICY_VERSION = '${escapeHtml(policyVersion)}';
+
+    async function ensureConsent(scope) {
+      var consentCheck = document.getElementById('consent-check');
+      if (!consentCheck || !consentCheck.checked) {
+        alert('Please review and accept the privacy and security disclosures before connecting data.');
+        if (consentCheck) consentCheck.focus();
+        return false;
+      }
+
+      try {
+        var resp = await fetch('${workerUrl}/api/compliance/consent', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            disclosuresAccepted: true,
+            scope: scope,
+            policyVersion: CONSENT_POLICY_VERSION,
+            page: window.location.pathname,
+          }),
+        });
+        if (!resp.ok) {
+          var err = await resp.json().catch(function() { return {}; });
+          throw new Error(err.error || 'Consent recording failed');
+        }
+      } catch (e) {
+        alert('Unable to record consent right now: ' + e.message);
+        return false;
+      }
+
+      return true;
+    }
+
     async function startOAuth() {
       var btn = document.getElementById('connect-btn');
       btn.disabled = true; btn.innerHTML = 'Opening Google Sign-in\u2026';
       try {
+        var consentOk = await ensureConsent('gsc-oauth');
+        if (!consentOk) {
+          btn.disabled = false;
+          btn.innerHTML = 'Connect Google Account';
+          return;
+        }
         var resp = await fetch('${workerUrl}/api/oauth/google/initiate?provider=gsc&returnUrl=${encodeURIComponent(workerUrl + '/my')}');
         if (!resp.ok) throw new Error('Failed to start OAuth');
         var d = await resp.json();
@@ -774,6 +893,8 @@ export function serveAuthGatePage(request, options = {}) {
       var token = document.getElementById('cf-token').value.trim();
       var zone = document.getElementById('cf-zone').value.trim();
       if (!token || !zone) { alert('Please enter both API Token and Zone ID.'); return; }
+      var consentOk = await ensureConsent('cloudflare-apikey');
+      if (!consentOk) return;
       var status = document.getElementById('api-key-status');
       status.style.display = 'block';
       status.style.color = 'var(--accent)';
@@ -794,6 +915,8 @@ export function serveAuthGatePage(request, options = {}) {
     async function connectGA4() {
       var propId = document.getElementById('ga4-prop').value.trim();
       if (!propId) { alert('Please enter your GA4 Property ID (e.g. properties/123456789).'); return; }
+      var consentOk = await ensureConsent('ga4-oauth');
+      if (!consentOk) return;
       // Store the property ID in localStorage, then kick off Google OAuth with analytics scope
       try {
         localStorage.setItem('_vis_ga4_prop', propId);

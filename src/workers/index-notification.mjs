@@ -109,7 +109,7 @@ export { RateLimiterDO } from '../durables/rate-limiter-do.mjs';
 export { CreditLedgerDO } from '../durables/credit-ledger-do.mjs';
 
 // T5-05: Temporary placeholder exports remain for upcoming tickets.
-export class ShareStateDO {}
+export class ShareStateDO { }
 
 // T5-05: Remaining Durable Object exports stay commented until their
 // implementation tickets land.
@@ -192,7 +192,7 @@ app.onError(async (err, c) => {
     severity: ErrorSeverity.HIGH,
     requestId,
     metadata: { url: c.req.url, method: c.req.method },
-  }).catch(() => {}); /* silent: error capture must never break the HTTP response */
+  }).catch(() => { }); /* silent: error capture must never break the HTTP response */
   return c.json({ error: getMessage('INTERNAL_SERVER_ERROR', {}, locale), requestId }, 500);
 });
 
@@ -277,6 +277,19 @@ app.post('/api/client-error', async (c) => {
 
 // Root → public landing page (always, no redirect)
 import { serveAuthGatePage } from './auth-gate-page.mjs';
+import {
+  handleChangelogPage,
+  handleConsentCapture,
+  handleConsentPage,
+  handleDataPracticesPage,
+  handleEvidencePage,
+  handleMethodologyPage,
+  handlePrivacyPage,
+  handleStatusPage,
+  handleSecurityPage,
+  handleSecurityTxt,
+  handleTrustPage,
+} from './public-compliance-pages.mjs';
 app.get('/', async (c) => {
   // Admin override: /?admin or service-binding callers → admin cockpit
   if (new URL(c.req.url).searchParams.has('admin') && isServiceBindingOrAdmin(c.req.raw, c.env)) {
@@ -288,10 +301,32 @@ app.get('/', async (c) => {
   return serveAuthGatePage(c.req.raw, { rememberedEmail, sessionUser });
 });
 
+// Public trust and compliance routes
+app.get('/trust', (c) => handleTrustPage(c.req.raw, c.env, c.get('tenant')));
+app.get('/privacy', (c) => handlePrivacyPage(c.req.raw, c.env, c.get('tenant')));
+app.get('/security', (c) => handleSecurityPage(c.req.raw, c.env, c.get('tenant')));
+app.get('/data-practices', (c) => handleDataPracticesPage(c.req.raw, c.env, c.get('tenant')));
+app.get('/consent', (c) => handleConsentPage(c.req.raw, c.env, c.get('tenant')));
+app.get('/status', (c) => handleStatusPage(c.req.raw, c.env, c.get('tenant')));
+app.get('/changelog', (c) => handleChangelogPage(c.req.raw, c.env, c.get('tenant')));
+app.get('/methodology', (c) => handleMethodologyPage(c.req.raw, c.env, c.get('tenant')));
+app.get('/evidence', (c) => handleEvidencePage(c.req.raw, c.env, c.get('tenant')));
+app.get('/.well-known/security.txt', (c) => handleSecurityTxt(c.req.raw, c.env, c.get('tenant')));
+
+// Records user disclosure acceptance before OAuth initiation.
+app.post('/api/compliance/consent', async (c) => {
+  return handleConsentCapture(c.req.raw, c.env, c.get('tenant'));
+});
+
 // Cockpit — public demo or admin analytics overview
 app.get('/cockpit', async (c) => {
-  const hasLiveAccess = isServiceBindingOrAdmin(c.req.raw, c.env);
-  return handleCockpit(c.req.raw, c.env, c.get('tenant'), { usePublicSnapshot: !hasLiveAccess });
+  const url = new URL(c.req.url);
+  const usePublicSnapshot =
+    url.searchParams.get('snapshot') === '1' || url.searchParams.get('snapshot') === 'true';
+
+  // Live data is the default for /cockpit so the demo reflects current site metrics.
+  // Snapshot mode remains available as an explicit opt-in fallback via ?snapshot=1.
+  return handleCockpit(c.req.raw, c.env, c.get('tenant'), { usePublicSnapshot });
 });
 
 // Full visualization dashboard (admin-only)
@@ -469,7 +504,7 @@ app.post('/my/settings', async (c) => {
 app.get('/my/logout', async (c) => {
   const clearCookie = await destroySession(c.req.raw, c.env);
   logJourneyEvent(c.env, 'session', JOURNEY_EVENTS.SESSION_DESTROYED, { page: '/my/logout' }).catch(
-    () => {}
+    () => { }
   ); /* silent: telemetry */
   return new Response(null, {
     status: 302,
@@ -494,7 +529,7 @@ app.post('/my/quick-login', async (c) => {
   if (!tokens) {
     logJourneyEvent(c.env, email, JOURNEY_EVENTS.QUICK_LOGIN_FAILED, {
       detail: 'tokens_expired',
-    }).catch(() => {}); /* silent: telemetry */
+    }).catch(() => { }); /* silent: telemetry */
     const clearCookieHdr = await clearRememberCookie(c.req.raw, c.env);
     return new Response(null, {
       status: 302,
@@ -507,7 +542,7 @@ app.post('/my/quick-login', async (c) => {
   }
   const session = await createSession(c.env, email, c.req.raw);
   logJourneyEvent(c.env, email, JOURNEY_EVENTS.QUICK_LOGIN, { page: '/my/quick-login' }).catch(
-    () => {}
+    () => { }
   ); /* silent: telemetry */
   return new Response(JSON.stringify({ success: true }), {
     status: 200,
@@ -524,7 +559,7 @@ app.get('/my/forget', async (c) => {
   const forgotEmail = await getRememberedEmail(c.req.raw, c.env);
   if (forgotEmail) {
     logJourneyEvent(c.env, forgotEmail, JOURNEY_EVENTS.FORGET_ME, { page: '/my/forget' }).catch(
-      () => {}
+      () => { }
     );
   } /* silent: telemetry */
   const clearCookieHdr = await clearRememberCookie(c.req.raw, c.env);
@@ -1090,6 +1125,24 @@ app.post('/admin/outbound/emit', async (c) => {
   return handleAdminOutboundEmit(c);
 });
 
+// ── Admin Pricing Controls — context-aware pricing policy/rules ──
+app.get('/admin/pricing', async (c) => {
+  const { handleAdminPricing } = await import('./admin-pricing-dashboard.mjs');
+  return handleAdminPricing(c);
+});
+app.get('/admin/pricing/config', async (c) => {
+  const { handleAdminPricingConfig } = await import('./admin-pricing-dashboard.mjs');
+  return handleAdminPricingConfig(c);
+});
+app.post('/admin/pricing/config', async (c) => {
+  const { handleAdminPricingSave } = await import('./admin-pricing-dashboard.mjs');
+  return handleAdminPricingSave(c);
+});
+app.post('/admin/pricing/reset', async (c) => {
+  const { handleAdminPricingReset } = await import('./admin-pricing-dashboard.mjs');
+  return handleAdminPricingReset(c);
+});
+
 // Admin outbound delivery health — aggregates tracking events for admin view
 app.get('/admin/outbound/health', async (c) => {
   const { isServiceBindingOrAdmin, jsonError } = await import('./middleware.mjs');
@@ -1183,6 +1236,7 @@ app.all('/admin/*', async (c) => {
     pathname.startsWith('/admin/migrations') ||
     pathname === '/admin/shares' ||
     pathname === '/admin/insights' ||
+    pathname.startsWith('/admin/pricing') ||
     pathname.startsWith('/admin/outbound')
   ) {
     return;
@@ -1194,7 +1248,7 @@ app.all('/admin/*', async (c) => {
 // Agent API v1 — Versioned, envelope-wrapped responses
 // ═══════════════════════════════════════════════════════════════════════════
 
-app.get('/api/openapi.json', (c) => handleOpenAPISpec());
+app.get('/api/openapi.json', () => handleOpenAPISpec());
 // v1Routes enforce API-key auth (agentAuthMiddleware) + requireFeature('api') tier gate
 app.route('/api/v1', v1Routes);
 
