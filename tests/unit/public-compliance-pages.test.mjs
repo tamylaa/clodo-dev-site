@@ -8,6 +8,7 @@ import {
     handlePrivacyPage,
     handleSecurityPage,
     handleSecurityTxt,
+    handleSitemapXml,
     handleStatusJson,
     handleStatusJsonOptions,
     handleStatusPage,
@@ -69,12 +70,20 @@ describe('public-compliance-pages.mjs', () => {
         expect(text).toContain('Policy: https://visibility.clodo.dev/security');
     });
 
-    it('returns machine-readable status json with reliability and incident data', async () => {
-        const resp = handleStatusJson(makeRequest('/status.json'), {}, null);
+    it('returns machine-readable status json with origin-scoped CORS policy', async () => {
+        const resp = handleStatusJson(
+            makeRequest('/status.json', {
+                headers: { Origin: 'https://evil.example' },
+            }),
+            { APP_URL: 'https://visibility.clodo.dev' },
+            null
+        );
 
         expect(resp.status).toBe(200);
         expect(resp.headers.get('Content-Type')).toContain('application/json');
-        expect(resp.headers.get('Access-Control-Allow-Origin')).toBe('*');
+        expect(resp.headers.get('Access-Control-Allow-Origin')).toBe('https://visibility.clodo.dev');
+        expect(resp.headers.get('Access-Control-Allow-Origin')).not.toBe('*');
+        expect(resp.headers.get('Vary')).toBe('Origin');
 
         const payload = await resp.json();
         expect(payload.schemaVersion).toBe('1.0.0');
@@ -85,12 +94,41 @@ describe('public-compliance-pages.mjs', () => {
         expect(Array.isArray(payload.incidents)).toBe(true);
     });
 
+    it('echoes trusted origin for status json feed', async () => {
+        const resp = handleStatusJson(
+            makeRequest('/status.json', {
+                headers: { Origin: 'https://visibility.clodo.dev' },
+            }),
+            { APP_URL: 'https://visibility.clodo.dev' },
+            null
+        );
+
+        expect(resp.headers.get('Access-Control-Allow-Origin')).toBe('https://visibility.clodo.dev');
+    });
+
     it('returns CORS preflight response for status json feed', async () => {
-        const resp = handleStatusJsonOptions();
+        const resp = handleStatusJsonOptions(
+            makeRequest('/status.json', {
+                method: 'OPTIONS',
+                headers: { Origin: 'https://evil.example' },
+            }),
+            { APP_URL: 'https://visibility.clodo.dev' }
+        );
 
         expect(resp.status).toBe(204);
-        expect(resp.headers.get('Access-Control-Allow-Origin')).toBe('*');
+        expect(resp.headers.get('Access-Control-Allow-Origin')).toBe('https://visibility.clodo.dev');
         expect(resp.headers.get('Access-Control-Allow-Methods')).toContain('GET');
+    });
+
+    it('returns sitemap.xml with trust and status URLs', async () => {
+        const resp = handleSitemapXml(makeRequest('/sitemap.xml'));
+        expect(resp.status).toBe(200);
+        expect(resp.headers.get('Content-Type')).toContain('application/xml');
+
+        const xml = await resp.text();
+        expect(xml).toContain('https://visibility.clodo.dev/trust');
+        expect(xml).toContain('https://visibility.clodo.dev/status.json');
+        expect(xml).toContain('<urlset');
     });
 
     it('records consent event in KV when disclosures are accepted', async () => {

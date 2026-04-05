@@ -23,6 +23,44 @@ describe('auth-gate-page.mjs', () => {
       expect(html).toContain('Google Search Console');
     });
 
+    it('sets nonce-based CSP and avoids unsafe-inline for script/style directives', () => {
+      const resp = serveAuthGatePage(makeRequest());
+      const csp = resp.headers.get('Content-Security-Policy') || '';
+      expect(csp).toContain("script-src 'self' 'nonce-");
+      expect(csp).not.toContain("script-src 'self' 'unsafe-inline'");
+      expect(csp).toContain("style-src 'self' 'nonce-");
+      expect(csp).toContain("style-src-attr 'none'");
+      expect(csp).not.toContain("style-src 'self' 'unsafe-inline'");
+    });
+
+    it('does not render inline onclick or onsubmit handlers', async () => {
+      const html = await serveAuthGatePage(makeRequest()).text();
+      expect(html).not.toContain('onclick=');
+      expect(html).not.toContain('onsubmit=');
+    });
+
+    it('does not render inline style attributes', async () => {
+      const html = await serveAuthGatePage(makeRequest()).text();
+      expect(html).not.toContain('style=');
+    });
+
+    it('includes compliance links and consent checkbox', async () => {
+      const html = await serveAuthGatePage(makeRequest()).text();
+      expect(html).toContain('/privacy');
+      expect(html).toContain('/security');
+      expect(html).toContain('/data-practices');
+      expect(html).toContain('/consent');
+      expect(html).toContain('id="consent-check"');
+    });
+
+    it('shows public proof links for demo and live status endpoints', async () => {
+      const html = await serveAuthGatePage(makeRequest()).text();
+      expect(html).toContain('/cockpit');
+      expect(html).toContain('/health');
+      expect(html).toContain('/api/ai/status');
+      expect(html).toContain('/trust');
+    });
+
     it('shows error message when provided', async () => {
       const resp = serveAuthGatePage(makeRequest(), {
         errorMessage: 'Your session expired'
@@ -59,6 +97,24 @@ describe('auth-gate-page.mjs', () => {
         rememberedEmail: 'user@site.com'
       }).text();
       expect(html).toContain('/my/quick-login');
+    });
+
+    it('applies nonce-based CSP on welcome-back page', () => {
+      const resp = serveAuthGatePage(makeRequest(), {
+        rememberedEmail: 'user@site.com'
+      });
+      const csp = resp.headers.get('Content-Security-Policy') || '';
+      expect(csp).toContain("script-src 'self' 'nonce-");
+      expect(csp).not.toContain("script-src 'self' 'unsafe-inline'");
+      expect(csp).toContain("style-src 'self' 'nonce-");
+      expect(csp).toContain("style-src-attr 'none'");
+    });
+
+    it('does not render inline style attributes on welcome-back page', async () => {
+      const html = await serveAuthGatePage(makeRequest(), {
+        rememberedEmail: 'user@site.com'
+      }).text();
+      expect(html).not.toContain('style=');
     });
 
     it('includes "Not you?" link to /my/forget', async () => {

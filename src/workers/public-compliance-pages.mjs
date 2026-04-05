@@ -347,7 +347,7 @@ function trustBody(workerUrl, contactEmail) {
     <section class="panel">
       <h2>Security Contact</h2>
       <p>Report security concerns to <a href="mailto:${escapeHtml(contactEmail)}">${escapeHtml(contactEmail)}</a>. Vulnerability reports are triaged daily.</p>
-      <p>Machine-readable disclosure policy: <a href="${workerUrl}/.well-known/security.txt">/.well-known/security.txt</a>.</p>
+      <p>Machine-readable disclosure policy: <a href="${workerUrl}${COMPLIANCE_PATHS.SECURITY_TXT_WELL_KNOWN}">${escapeHtml(COMPLIANCE_PATHS.SECURITY_TXT_WELL_KNOWN)}</a>.</p>
     </section>`;
 }
 
@@ -405,7 +405,7 @@ function securityBody(workerUrl, contactEmail) {
     <section class="panel">
       <h2>Disclosure and Contact</h2>
       <p>Security reports: <a href="mailto:${escapeHtml(contactEmail)}">${escapeHtml(contactEmail)}</a>.</p>
-      <p>Disclosure policy: <a href="${workerUrl}/.well-known/security.txt">security.txt</a>.</p>
+      <p>Disclosure policy: <a href="${workerUrl}${COMPLIANCE_PATHS.SECURITY_TXT_WELL_KNOWN}">${escapeHtml(COMPLIANCE_PATHS.SECURITY_TXT_WELL_KNOWN)}</a>.</p>
     </section>`;
 }
 
@@ -572,6 +572,56 @@ function inferPublicStatusLevel(incidents) {
         return 'degraded';
     }
     return 'operational';
+}
+
+function resolveStatusFeedAllowOrigin(request, env) {
+  const requestOrigin = new URL(request.url).origin;
+  const appUrl = safeString(env?.APP_URL, 200);
+  const originHeader = safeString(request.headers.get('Origin'), 200);
+  const allowedOrigins = new Set([requestOrigin, appUrl].filter(Boolean));
+
+  if (originHeader && allowedOrigins.has(originHeader)) {
+    return originHeader;
+  }
+
+  return appUrl || requestOrigin;
+}
+
+function buildStatusFeedCorsHeaders(request, env) {
+  return {
+    'Access-Control-Allow-Origin': resolveStatusFeedAllowOrigin(request, env),
+    'Access-Control-Allow-Methods': STATUS_FEED.CORS_ALLOW_METHODS,
+    'Access-Control-Allow-Headers': STATUS_FEED.CORS_ALLOW_HEADERS,
+    Vary: STATUS_FEED.CORS_VARY,
+  };
+}
+
+function buildSitemapXml(request) {
+  const workerUrl = new URL(request.url).origin;
+  const nowIso = new Date().toISOString();
+  const paths = [
+    '/',
+    COMPLIANCE_PATHS.TRUST,
+    COMPLIANCE_PATHS.PRIVACY,
+    COMPLIANCE_PATHS.SECURITY,
+    COMPLIANCE_PATHS.DATA_PRACTICES,
+    COMPLIANCE_PATHS.CONSENT,
+    COMPLIANCE_PATHS.STATUS,
+    COMPLIANCE_PATHS.STATUS_JSON,
+    COMPLIANCE_PATHS.CHANGELOG,
+    COMPLIANCE_PATHS.METHODOLOGY,
+    COMPLIANCE_PATHS.EVIDENCE,
+    COMPLIANCE_PATHS.SECURITY_TXT_WELL_KNOWN,
+  ];
+
+  const urlEntries = paths
+    .map((path) => {
+      const loc = `${workerUrl}${path}`;
+      return `  <url><loc>${escapeHtml(loc)}</loc><lastmod>${nowIso}</lastmod></url>`;
+    })
+    .join('\n');
+
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urlEntries}\n</urlset>\n`;
 }
 
 function buildStatusJsonPayload(request, env, tenant) {
@@ -756,28 +806,39 @@ export function handleStatusPage(request, env, tenant) {
 
 export function handleStatusJson(request, env, tenant) {
     const payload = buildStatusJsonPayload(request, env, tenant);
+  const corsHeaders = buildStatusFeedCorsHeaders(request, env);
     return new Response(JSON.stringify(payload), {
         status: 200,
         headers: {
             'Content-Type': 'application/json; charset=utf-8',
-            'Access-Control-Allow-Origin': STATUS_FEED.CORS_ALLOW_ORIGIN,
-            'Access-Control-Allow-Methods': STATUS_FEED.CORS_ALLOW_METHODS,
-            'Access-Control-Allow-Headers': STATUS_FEED.CORS_ALLOW_HEADERS,
             'Cache-Control': `public, max-age=${COMPLIANCE_DEFAULTS.PAGE_CACHE_SECONDS}`,
+      ...corsHeaders,
         },
     });
 }
 
-export function handleStatusJsonOptions() {
+export function handleStatusJsonOptions(request, env) {
+  const normalizedRequest =
+    request || new Request('https://visibility.clodo.dev/status.json', { method: 'OPTIONS' });
+  const corsHeaders = buildStatusFeedCorsHeaders(normalizedRequest, env || {});
     return new Response(null, {
         status: 204,
         headers: {
-            'Access-Control-Allow-Origin': STATUS_FEED.CORS_ALLOW_ORIGIN,
-            'Access-Control-Allow-Methods': STATUS_FEED.CORS_ALLOW_METHODS,
-            'Access-Control-Allow-Headers': STATUS_FEED.CORS_ALLOW_HEADERS,
             'Cache-Control': `public, max-age=${COMPLIANCE_DEFAULTS.PAGE_CACHE_SECONDS}`,
+      ...corsHeaders,
         },
     });
+}
+
+export function handleSitemapXml(request) {
+  const xml = buildSitemapXml(request);
+  return new Response(xml, {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/xml; charset=utf-8',
+      'Cache-Control': `public, max-age=${COMPLIANCE_DEFAULTS.PAGE_CACHE_SECONDS}`,
+    },
+  });
 }
 
 export function handleChangelogPage(request, env, tenant) {

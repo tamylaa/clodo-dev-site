@@ -75,6 +75,10 @@ import { getMessage } from '../config/i18n-messages.mjs';
 import { SERVICE_NAMES } from '../config/service-names.mjs';
 import { resolveBrand } from '../config/brand.mjs';
 import { requestLogger, toStructuredConsole } from '../platform/logger.mjs';
+import {
+  SECURITY_HEADERS,
+  resolveContentSecurityPolicy,
+} from '../config/security-headers.mjs';
 
 // ── Share System ──────────────────────────────────────────────────────────
 import {
@@ -133,16 +137,16 @@ app.use('/', etagMiddleware({ prefix: 'rt' }));
 // Security headers + CORS for all responses
 app.use('*', async (c, next) => {
   await next();
-  c.res.headers.set('X-Content-Type-Options', 'nosniff');
-  c.res.headers.set('X-Frame-Options', 'DENY');
-  c.res.headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
-  c.res.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-  c.res.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-  c.res.headers.set('X-XSS-Protection', '0'); // CSP is preferred; disable deprecated XSS filter
-  c.res.headers.set(
-    'Content-Security-Policy',
-    "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://static.cloudflareinsights.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
-  );
+  c.res.headers.set('X-Content-Type-Options', SECURITY_HEADERS.X_CONTENT_TYPE_OPTIONS);
+  c.res.headers.set('X-Frame-Options', SECURITY_HEADERS.X_FRAME_OPTIONS);
+  c.res.headers.set('Strict-Transport-Security', SECURITY_HEADERS.STRICT_TRANSPORT_SECURITY);
+  c.res.headers.set('Referrer-Policy', SECURITY_HEADERS.REFERRER_POLICY);
+  c.res.headers.set('Permissions-Policy', SECURITY_HEADERS.PERMISSIONS_POLICY);
+  c.res.headers.set('X-XSS-Protection', SECURITY_HEADERS.X_XSS_PROTECTION); // CSP is preferred; disable deprecated XSS filter
+  if (!c.res.headers.has('Content-Security-Policy')) {
+    const contentType = c.res.headers.get('Content-Type') || '';
+    c.res.headers.set('Content-Security-Policy', resolveContentSecurityPolicy(contentType));
+  }
   // CORS: echo allowed origins, reject unknown
   // Use APP_URL (actual browser-facing URL), not SITE_URL (which is a GSC identifier like sc-domain:...)
   const origin = c.req.header('Origin');
@@ -152,11 +156,8 @@ app.use('*', async (c, next) => {
     const allowed = new Set([appUrl, workerUrl].filter(Boolean));
     if (allowed.has(origin)) {
       c.res.headers.set('Access-Control-Allow-Origin', origin);
-      c.res.headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-      c.res.headers.set(
-        'Access-Control-Allow-Headers',
-        'Content-Type, Authorization, X-Requested-With'
-      );
+      c.res.headers.set('Access-Control-Allow-Methods', SECURITY_HEADERS.CORS_ALLOW_METHODS);
+      c.res.headers.set('Access-Control-Allow-Headers', SECURITY_HEADERS.CORS_ALLOW_HEADERS);
       c.res.headers.set('Access-Control-Allow-Credentials', 'true');
     }
   }
@@ -203,8 +204,8 @@ app.options('*', (c) => {
   const workerOrigin = new URL(c.req.url).origin;
   const allowed = new Set([appUrl, workerOrigin].filter(Boolean));
   const headers = {
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With',
+    'Access-Control-Allow-Methods': SECURITY_HEADERS.CORS_ALLOW_METHODS,
+    'Access-Control-Allow-Headers': SECURITY_HEADERS.CORS_ALLOW_HEADERS,
     'Access-Control-Max-Age': String(TTL.CORS_MAX_AGE),
   };
   if (origin && allowed.has(origin)) {
@@ -284,6 +285,7 @@ import {
   handleDataPracticesPage,
   handleEvidencePage,
   handleMethodologyPage,
+  handleSitemapXml,
   handlePrivacyPage,
   handleStatusJson,
   handleStatusJsonOptions,
@@ -292,7 +294,8 @@ import {
   handleSecurityTxt,
   handleTrustPage,
 } from './public-compliance-pages.mjs';
-app.get('/', async (c) => {
+
+async function renderPublicAuthEntry(c) {
   // Admin override: /?admin or service-binding callers → admin cockpit
   if (new URL(c.req.url).searchParams.has('admin') && isServiceBindingOrAdmin(c.req.raw, c.env)) {
     return handleCockpit(c.req.raw, c.env, c.get('tenant'));
@@ -301,7 +304,10 @@ app.get('/', async (c) => {
   const rememberedEmail = await getRememberedEmail(c.req.raw, c.env);
   const sessionUser = await getSessionUser(c.req.raw, c.env);
   return serveAuthGatePage(c.req.raw, { rememberedEmail, sessionUser });
-});
+}
+
+app.get('/', renderPublicAuthEntry);
+app.get('/login', renderPublicAuthEntry);
 
 // Public trust and compliance routes
 app.get('/trust', (c) => handleTrustPage(c.req.raw, c.env, c.get('tenant')));
@@ -311,11 +317,13 @@ app.get('/data-practices', (c) => handleDataPracticesPage(c.req.raw, c.env, c.ge
 app.get('/consent', (c) => handleConsentPage(c.req.raw, c.env, c.get('tenant')));
 app.get('/status', (c) => handleStatusPage(c.req.raw, c.env, c.get('tenant')));
 app.get('/status.json', (c) => handleStatusJson(c.req.raw, c.env, c.get('tenant')));
-app.options('/status.json', () => handleStatusJsonOptions());
+app.options('/status.json', (c) => handleStatusJsonOptions(c.req.raw, c.env));
 app.get('/changelog', (c) => handleChangelogPage(c.req.raw, c.env, c.get('tenant')));
 app.get('/methodology', (c) => handleMethodologyPage(c.req.raw, c.env, c.get('tenant')));
 app.get('/evidence', (c) => handleEvidencePage(c.req.raw, c.env, c.get('tenant')));
 app.get('/.well-known/security.txt', (c) => handleSecurityTxt(c.req.raw, c.env, c.get('tenant')));
+app.get('/security.txt', (c) => handleSecurityTxt(c.req.raw, c.env, c.get('tenant')));
+app.get('/sitemap.xml', (c) => handleSitemapXml(c.req.raw));
 
 // Records user disclosure acceptance before OAuth initiation.
 app.post('/api/compliance/consent', async (c) => {

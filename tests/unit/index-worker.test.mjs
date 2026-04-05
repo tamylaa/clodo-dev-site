@@ -49,6 +49,13 @@ describe('Worker Index (Entry Point)', () => {
       expect(body.status).toBe('healthy');
       expect(body.timestamp).toBeDefined();
     });
+
+    it('serves /login as auth-entry route', async () => {
+      const request = makeRequest('/login');
+      const response = await workerModule.fetch(request, makeEnv(), ctx);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Content-Type')).toContain('text/html');
+    });
   });
 
   describe('CORS handling', () => {
@@ -89,6 +96,51 @@ describe('Worker Index (Entry Point)', () => {
       const request = makeRequest('/health');
       const response = await workerModule.fetch(request, makeEnv(), ctx);
       expect(response.headers.get('X-Frame-Options')).toBe('DENY');
+    });
+
+    it('adds hardened CSP directives and avoids unsafe-eval', async () => {
+      const request = makeRequest('/health');
+      const response = await workerModule.fetch(request, makeEnv(), ctx);
+      const csp = response.headers.get('Content-Security-Policy') || '';
+      expect(csp).toContain("default-src 'none'");
+      expect(csp).toContain("object-src 'none'");
+      expect(csp).not.toContain("'unsafe-eval'");
+      expect(csp).not.toContain("'unsafe-inline'");
+    });
+  });
+
+  describe('Status feed CORS', () => {
+    it('does not expose wildcard CORS for untrusted Origin on /status.json', async () => {
+      const request = makeRequest('/status.json', {
+        headers: { Origin: 'https://evil.example' }
+      });
+      const response = await workerModule.fetch(
+        request,
+        makeEnv({ APP_URL: 'https://visibility.clodo.dev' }),
+        ctx,
+      );
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Access-Control-Allow-Origin')).toBe('https://visibility.clodo.dev');
+      expect(response.headers.get('Access-Control-Allow-Origin')).not.toBe('*');
+    });
+  });
+
+  describe('Discovery files', () => {
+    it('serves compatibility /security.txt', async () => {
+      const response = await workerModule.fetch(makeRequest('/security.txt'), makeEnv(), ctx);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Content-Type')).toContain('text/plain');
+      const body = await response.text();
+      expect(body).toContain('Contact: mailto:');
+    });
+
+    it('serves /sitemap.xml', async () => {
+      const response = await workerModule.fetch(makeRequest('/sitemap.xml'), makeEnv(), ctx);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Content-Type')).toContain('application/xml');
+      const body = await response.text();
+      expect(body).toContain('<urlset');
+      expect(body).toContain('/trust');
     });
   });
 

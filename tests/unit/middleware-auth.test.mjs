@@ -454,12 +454,10 @@ describe('corsHeaders', () => {
     expect(headers['Access-Control-Allow-Origin']).not.toBe('https://evil.com');
   });
 
-  it('falls back to app URL when no Origin', () => {
+  it('falls back to request origin when no Origin', () => {
     const req = createRequest('https://visibility.clodo.dev/');
     const headers = corsHeaders(req);
-    // Should not be * — should default to a known origin
-    expect(headers['Access-Control-Allow-Origin']).not.toBe('*');
-    expect(typeof headers['Access-Control-Allow-Origin']).toBe('string');
+    expect(headers['Access-Control-Allow-Origin']).toBe('https://visibility.clodo.dev');
   });
 
   it('allows localhost for development', () => {
@@ -473,6 +471,7 @@ describe('corsHeaders', () => {
     const headers = corsHeaders(req);
     expect(headers['Access-Control-Allow-Methods']).toContain('GET');
     expect(headers['Access-Control-Allow-Headers']).toContain('Authorization');
+    expect(headers['Vary']).toBe('Origin');
   });
 });
 

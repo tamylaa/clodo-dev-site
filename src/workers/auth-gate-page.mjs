@@ -17,6 +17,89 @@ import { NAV_ITEMS } from '../config/page-nav.mjs';
 import { t } from '../i18n/index.mjs';
 import { escapeHtml } from '../utils/sanitize.mjs';
 
+function createCspNonce() {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  const chars = [];
+  for (const value of bytes) {
+    chars.push(String.fromCharCode(value));
+  }
+  return btoa(chars.join('')).replace(/=+$/g, '');
+}
+
+function buildAuthPageCsp(nonce) {
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' https://static.cloudflareinsights.com`,
+    `style-src 'self' 'nonce-${nonce}'`,
+    `style-src-elem 'self' 'nonce-${nonce}'`,
+    "style-src-attr 'none'",
+    "img-src 'self' data: https:",
+    "font-src 'self' data:",
+    "connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://static.cloudflareinsights.com",
+    "object-src 'none'",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join('; ');
+}
+
+function normalizeInlineStyle(styleValue) {
+  return styleValue
+    .split(';')
+    .map((token) => token.trim())
+    .filter(Boolean)
+    .join('; ');
+}
+
+function materializeInlineStylesWithClasses(html) {
+  const styleToClassMap = new Map();
+
+  const transformedHtml = html.replace(
+    /<([a-zA-Z][a-zA-Z0-9-]*)([^>]*?)\sstyle="([^"]+)"([^>]*)>/g,
+    (match, tagName, beforeStyle, styleValue, afterStyle) => {
+      const normalizedStyle = normalizeInlineStyle(styleValue);
+      let className = styleToClassMap.get(normalizedStyle);
+      if (!className) {
+        className = `inl-${styleToClassMap.size}`;
+        styleToClassMap.set(normalizedStyle, className);
+      }
+
+      let attrs = `${beforeStyle}${afterStyle}`;
+      if (/\sclass="[^"]*"/.test(attrs)) {
+        attrs = attrs.replace(/\sclass="([^"]*)"/, (_full, classList) => {
+          const merged = `${classList} ${className}`.trim().replace(/\s+/g, ' ');
+          return ` class="${merged}"`;
+        });
+      } else {
+        attrs = `${attrs} class="${className}"`;
+      }
+
+      return `<${tagName}${attrs}>`;
+    }
+  );
+
+  if (styleToClassMap.size === 0) {
+    return transformedHtml;
+  }
+
+  const generatedStyleRules = [...styleToClassMap.entries()]
+    .map(([style, className]) => `.${className} { ${style}; }`)
+    .join('\n');
+
+  const styleCloseTag = '</style>';
+  const styleCloseIndex = transformedHtml.indexOf(styleCloseTag);
+  if (styleCloseIndex === -1) {
+    return transformedHtml;
+  }
+
+  return (
+    transformedHtml.slice(0, styleCloseIndex) +
+    `\n/* Extracted from inline style attributes */\n${generatedStyleRules}\n` +
+    transformedHtml.slice(styleCloseIndex)
+  );
+}
+
 /**
  * Render the auth gate landing page.
  * @param {Request} request
@@ -40,6 +123,8 @@ export function serveAuthGatePage(request, options = {}) {
   const workerUrl = requestUrl.origin;
   const canonicalPath = requestUrl.pathname === '/' ? '/' : '/my';
   const policyVersion = COMPLIANCE_POLICY_VERSION;
+  const cspNonce = createCspNonce();
+  const pageCsp = buildAuthPageCsp(cspNonce);
 
   // ── Authenticated user: redirect to dashboard (no marketing page) ──────
   if (sessionUser && !errorMessage) {
@@ -55,7 +140,7 @@ export function serveAuthGatePage(request, options = {}) {
   // browser navigating to the JSON initiate endpoint directly (Bug #4).
   // The onclick handler fetches the authUrl from JSON and redirects via JS.
   const reconnectBtn = reconnectUrl
-    ? ` <button onclick="reconnectOAuth(this)" data-url="${escapeHtml(reconnectUrl)}" style="display:inline-block;margin-top:10px;padding:8px 20px;background:var(--accent);color:#fff;border-radius:var(--radius-md);font-size:var(--text-sm);font-weight:600;text-decoration:none;cursor:pointer;border:none;font-family:var(--font);">Reconnect Google Account</button>`
+    ? ` <button id="reconnect-oauth-btn" type="button" data-reconnect-url="${escapeHtml(reconnectUrl)}" style="display:inline-block;margin-top:10px;padding:8px 20px;background:var(--accent);color:#fff;border-radius:var(--radius-md);font-size:var(--text-sm);font-weight:600;text-decoration:none;cursor:pointer;border:none;font-family:var(--font);">Reconnect Google Account</button>`
     : '';
   const errorHtml = errorMessage
     ? `<div class="error-msg">${escapeHtml(errorMessage)}${reconnectBtn}</div>`
@@ -80,7 +165,7 @@ export function serveAuthGatePage(request, options = {}) {
   <meta name="twitter:description" content="Know what changed. Why it matters. What to do next.">
   <meta name="twitter:image" content="${workerUrl}/og-image.png">
   <link rel="canonical" href="${workerUrl}${canonicalPath}">
-  <style>
+  <style nonce="${cspNonce}">
     /* \u2500\u2500 Design tokens \u2014 same as dashboard \u2500\u2500 */
     :root {
       --space-xs:4px; --space-sm:8px; --space-md:16px; --space-lg:24px; --space-xl:32px; --space-2xl:48px;
@@ -231,6 +316,15 @@ export function serveAuthGatePage(request, options = {}) {
     /* \u2500\u2500 Enterprise form \u2500\u2500 */
     .ent-form { display:none; margin-top:var(--space-md); }
     .ent-form.show { display:block; }
+    #api-key-form { display:none; }
+    #api-key-form.show { display:block; }
+    #cf-form, #ga4-form { display:none; }
+    #cf-form.show, #ga4-form.show { display:block; }
+    #api-key-status { display:none; }
+    #api-key-status.show { display:block; }
+    #api-key-status.state-accent { color:var(--accent); }
+    #api-key-status.state-success { color:var(--success); }
+    #api-key-status.state-danger { color:var(--danger); }
     .form-grid { display:grid; grid-template-columns:1fr 1fr; gap:var(--space-sm); }
     @media(max-width:480px) { .form-grid { grid-template-columns:1fr; } }
     .field { display:flex; flex-direction:column; gap:4px; }
@@ -352,7 +446,7 @@ export function serveAuthGatePage(request, options = {}) {
 </head>
 <body>
   <a href="#main-content" class="skip-link" style="position:absolute;top:-40px;left:16px;background:var(--accent);color:#fff;padding:8px 16px;border-radius:0 0 var(--radius-sm) var(--radius-sm);z-index:1000;font-size:var(--text-sm);font-weight:600;text-decoration:none;transition:top 0.2s;">Skip to main content</a>
-  <style>.skip-link:focus{top:0;}</style>
+  <style nonce="${cspNonce}">.skip-link:focus{top:0;}</style>
   <header class="topbar">
     <div class="topbar-left">
       <span class="logo">\u25C9</span>
@@ -448,7 +542,7 @@ export function serveAuthGatePage(request, options = {}) {
           <span class="audit-inline-title">Instant Visibility Diagnostic</span>
         </div>
         <div class="audit-inline-desc">Enter any URL to get an instant SEO score, topic analysis, SERP preview, and visibility estimate \u2014 no sign-in required.</div>
-        <form class="audit-inline-form" id="inlineAuditForm" onsubmit="runInlineAudit(event)">
+        <form class="audit-inline-form" id="inlineAuditForm">
           <input type="url" name="url" placeholder="https://your-website.com" required autocomplete="url">
           <button type="submit" class="btn btn-primary" id="inlineAuditBtn">Audit now</button>
         </form>
@@ -466,7 +560,7 @@ export function serveAuthGatePage(request, options = {}) {
           <li><span class="num">2</span>Pick which site to analyze</li>
           <li><span class="num">3</span>Read this week\u2019s headline \u2014 done</li>
         </ol>
-        <button class="btn btn-primary" id="connect-btn" onclick="startOAuth()">
+        <button class="btn btn-primary" id="connect-btn" type="button">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
           Connect Google Account
         </button>
@@ -494,7 +588,7 @@ export function serveAuthGatePage(request, options = {}) {
           <li><span class="num">\u2713</span>Custom domain & branding</li>
           <li><span class="num">\u2713</span>Multi-site management</li>
         </ol>
-        <button class="btn btn-outline" onclick="toggleEntForm()">Request a call back</button>
+        <button class="btn btn-outline" id="toggle-ent-btn" type="button">Request a call back</button>
 
         <div class="ent-form" id="ent-form">
           <div class="form-grid">
@@ -517,7 +611,7 @@ export function serveAuthGatePage(request, options = {}) {
               </select>
             </div>
             <div class="field"><label>Phone *</label><input type="tel" id="ent-phone" placeholder="555-123-4567"></div>
-            <div class="field full" style="margin-top:var(--space-xs);"><button class="btn btn-primary" id="ent-submit" onclick="submitEnterprise()">Submit inquiry</button></div>
+            <div class="field full" style="margin-top:var(--space-xs);"><button class="btn btn-primary" id="ent-submit" type="button">Submit inquiry</button></div>
           </div>
         </div>
         <div class="form-success" id="ent-success">
@@ -541,12 +635,12 @@ export function serveAuthGatePage(request, options = {}) {
           <span>Shopify SEO App</span>
           <span style="font-size:var(--text-xs);color:var(--text-tertiary);margin-top:4px;">For Shopify stores</span>
         </a>
-        <button class="btn btn-outline" onclick="showApiKeyForm('cloudflare')" style="border-color:var(--border);flex-direction:column;align-items:center;gap:0;">
+        <button class="btn btn-outline" type="button" data-platform="cloudflare" style="border-color:var(--border);flex-direction:column;align-items:center;gap:0;">
           <span style="font-size:1.25rem;margin-bottom:4px;">☁️</span>
           <span>Cloudflare</span>
           <span style="font-size:var(--text-xs);color:var(--text-tertiary);margin-top:4px;">Analytics only</span>
         </button>
-        <button class="btn btn-outline" onclick="showApiKeyForm('firebase')" style="border-color:var(--border);flex-direction:column;align-items:center;gap:0;">
+        <button class="btn btn-outline" type="button" data-platform="firebase" style="border-color:var(--border);flex-direction:column;align-items:center;gap:0;">
           <span style="font-size:1.25rem;margin-bottom:4px;">🔥</span>
           <span>Firebase / GA4</span>
           <span style="font-size:var(--text-xs);color:var(--text-tertiary);margin-top:4px;">Analytics only</span>
@@ -557,7 +651,7 @@ export function serveAuthGatePage(request, options = {}) {
           <div style="font-weight:600;margin-bottom:var(--space-sm);">\u2601\uFE0F Cloudflare Analytics</div>
           <div class="field" style="margin-bottom:var(--space-sm);"><label style="font-size:var(--text-xs);color:var(--text-secondary);display:block;margin-bottom:4px;">API Token</label><input id="cf-token" placeholder="Your Cloudflare API Token" style="width:100%;padding:8px 12px;background:var(--bg-body);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text-primary);font-size:var(--text-sm);font-family:var(--font);"></div>
           <div class="field" style="margin-bottom:var(--space-md);"><label style="font-size:var(--text-xs);color:var(--text-secondary);display:block;margin-bottom:4px;">Zone ID</label><input id="cf-zone" placeholder="Found on your domain overview page" style="width:100%;padding:8px 12px;background:var(--bg-body);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text-primary);font-size:var(--text-sm);font-family:var(--font);"></div>
-          <button class="btn btn-primary" onclick="connectCloudflare()">Connect &amp; view your dashboard</button>
+          <button class="btn btn-primary" id="connect-cloudflare-btn" type="button">Connect &amp; view your dashboard</button>
         </div>
         <div id="ga4-form" style="display:none;">
           <div style="font-weight:600;margin-bottom:var(--space-sm);">\uD83D\uDD25 Firebase / GA4</div>
@@ -565,7 +659,7 @@ export function serveAuthGatePage(request, options = {}) {
             GA4 uses the same Google sign-in as Search Console. We\u2019ll request analytics read-only access instead.
           </div>
           <div class="field" style="margin-bottom:var(--space-md);"><label style="font-size:var(--text-xs);color:var(--text-secondary);display:block;margin-bottom:4px;">GA4 Property ID</label><input id="ga4-prop" placeholder="properties/123456789" style="width:100%;padding:8px 12px;background:var(--bg-body);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text-primary);font-size:var(--text-sm);font-family:var(--font);"></div>
-          <button class="btn btn-primary" onclick="connectGA4()">Sign in with Google (Analytics)</button>
+          <button class="btn btn-primary" id="connect-ga4-btn" type="button">Sign in with Google (Analytics)</button>
         </div>
       </div>
       <div id="api-key-status" style="display:none;margin-top:var(--space-sm);font-size:var(--text-xs);text-align:center;"></div>
@@ -741,12 +835,12 @@ export function serveAuthGatePage(request, options = {}) {
     </div>
   </div>
 
-  <script>
+  <script nonce="${cspNonce}">
     async function reconnectOAuth(btn) {
       btn.disabled = true;
       btn.textContent = 'Reconnecting…';
       try {
-        var resp = await fetch(btn.dataset.url);
+        var resp = await fetch(btn.dataset.reconnectUrl);
         if (!resp.ok) throw new Error('Failed to start reconnect');
         var data = await resp.json();
         if (data.authUrl) {
@@ -783,7 +877,7 @@ export function serveAuthGatePage(request, options = {}) {
           body: JSON.stringify({ name: name, email: email, phone: phone, company: document.getElementById('ent-company').value.trim(), countryCode: document.getElementById('ent-country').value })
         });
         if (!resp.ok) throw new Error('Submission failed');
-        document.getElementById('ent-form').style.display = 'none';
+        document.getElementById('ent-form').classList.remove('show');
         document.getElementById('ent-success').classList.add('show');
       } catch (e) { alert(e.message); btn.disabled = false; btn.textContent = 'Submit inquiry'; }
     }
@@ -883,9 +977,11 @@ export function serveAuthGatePage(request, options = {}) {
 
     function showApiKeyForm(platform) {
       var form = document.getElementById('api-key-form');
-      form.style.display = 'block';
-      document.getElementById('cf-form').style.display = platform === 'cloudflare' ? 'block' : 'none';
-      document.getElementById('ga4-form').style.display = platform === 'firebase' ? 'block' : 'none';
+      var cloudflareForm = document.getElementById('cf-form');
+      var ga4Form = document.getElementById('ga4-form');
+      form.classList.add('show');
+      cloudflareForm.classList.toggle('show', platform === 'cloudflare');
+      ga4Form.classList.toggle('show', platform === 'firebase');
       form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
 
@@ -896,8 +992,8 @@ export function serveAuthGatePage(request, options = {}) {
       var consentOk = await ensureConsent('cloudflare-apikey');
       if (!consentOk) return;
       var status = document.getElementById('api-key-status');
-      status.style.display = 'block';
-      status.style.color = 'var(--accent)';
+      status.classList.add('show', 'state-accent');
+      status.classList.remove('state-success', 'state-danger');
       status.textContent = 'Validating credentials\u2026';
       try {
         // First initiate a minimal OAuth session (auto-creates session for API-key-only users)
@@ -906,10 +1002,15 @@ export function serveAuthGatePage(request, options = {}) {
           body: JSON.stringify({ platform: 'cloudflare', credentials: { cloudflareToken: token, cloudflareZoneId: zone } })
         });
         if (!resp.ok) { var err = await resp.json().catch(function() { return {}; }); throw new Error(err.error || 'Connection failed'); }
-        status.style.color = 'var(--success)';
+        status.classList.add('state-success');
+        status.classList.remove('state-accent', 'state-danger');
         status.textContent = '\u2713 Connected! Redirecting to your dashboard\u2026';
         setTimeout(function() { window.location.href = '${workerUrl}/my'; }, 1000);
-      } catch (e) { status.style.color = 'var(--danger)'; status.textContent = '\u2717 ' + e.message; }
+      } catch (e) {
+        status.classList.add('state-danger');
+        status.classList.remove('state-accent', 'state-success');
+        status.textContent = '\u2717 ' + e.message;
+      }
     }
 
     async function connectGA4() {
@@ -943,11 +1044,65 @@ export function serveAuthGatePage(request, options = {}) {
         setTimeout(function() { clearInterval(interval); if (!popup.closed) popup.close(); }, 300000);
       } catch (e) { alert(e.message); }
     }
+
+    function bindAuthGateHandlers() {
+      var reconnectBtn = document.getElementById('reconnect-oauth-btn');
+      if (reconnectBtn) {
+        reconnectBtn.addEventListener('click', function() {
+          reconnectOAuth(reconnectBtn);
+        });
+      }
+
+      var connectBtn = document.getElementById('connect-btn');
+      if (connectBtn) {
+        connectBtn.addEventListener('click', startOAuth);
+      }
+
+      var toggleEntBtn = document.getElementById('toggle-ent-btn');
+      if (toggleEntBtn) {
+        toggleEntBtn.addEventListener('click', toggleEntForm);
+      }
+
+      var entSubmitBtn = document.getElementById('ent-submit');
+      if (entSubmitBtn) {
+        entSubmitBtn.addEventListener('click', submitEnterprise);
+      }
+
+      var inlineAuditForm = document.getElementById('inlineAuditForm');
+      if (inlineAuditForm) {
+        inlineAuditForm.addEventListener('submit', runInlineAudit);
+      }
+
+      var platformButtons = document.querySelectorAll('[data-platform]');
+      for (var i = 0; i < platformButtons.length; i += 1) {
+        var btn = platformButtons[i];
+        btn.addEventListener('click', function(event) {
+          showApiKeyForm(event.currentTarget.dataset.platform);
+        });
+      }
+
+      var cloudflareBtn = document.getElementById('connect-cloudflare-btn');
+      if (cloudflareBtn) {
+        cloudflareBtn.addEventListener('click', connectCloudflare);
+      }
+
+      var ga4Btn = document.getElementById('connect-ga4-btn');
+      if (ga4Btn) {
+        ga4Btn.addEventListener('click', connectGA4);
+      }
+    }
+
+    bindAuthGateHandlers();
   </script>
 </body>
 </html>`;
-  return new Response(html, {
-    headers: { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache' },
+  const renderedHtml = materializeInlineStylesWithClasses(html);
+  return new Response(renderedHtml, {
+    headers: {
+      'Content-Type': 'text/html',
+      'Cache-Control': 'no-cache',
+      'Content-Security-Policy': pageCsp,
+    },
   });
 }
 
@@ -961,6 +1116,8 @@ export function serveAuthGatePage(request, options = {}) {
  */
 function serveAuthenticatedReturnPage(workerUrl, sessionUser, brand = PLATFORM_DEFAULTS) {
   const displayName = sessionUser.name || sessionUser.email || 'there';
+  const cspNonce = createCspNonce();
+  const pageCsp = buildAuthPageCsp(cspNonce);
   const html = `<!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
@@ -968,7 +1125,7 @@ function serveAuthenticatedReturnPage(workerUrl, sessionUser, brand = PLATFORM_D
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Redirecting \u2014 ${escapeHtml(brand.productName)}</title>
   <meta http-equiv="refresh" content="2;url=${workerUrl}/my">
-  <style>
+  <style nonce="${cspNonce}">
     :root {
       --bg-body:#0c0f17; --bg-card:#151923; --border:#262d3d;
       --text-primary:#e8ecf4; --text-secondary:#94a3b8;
@@ -1007,12 +1164,17 @@ function serveAuthenticatedReturnPage(workerUrl, sessionUser, brand = PLATFORM_D
     <p class="sub">Taking you to your dashboard\u2026</p>
     <a href="${workerUrl}/my" class="btn"><span class="spinner"></span>Open My Dashboard</a>
   </div>
-  <script>setTimeout(function(){ window.location.href = '${workerUrl}/my'; }, 1500);</script>
+  <script nonce="${cspNonce}">setTimeout(function(){ window.location.href = '${workerUrl}/my'; }, 1500);</script>
 </body>
 </html>`;
+  const renderedHtml = materializeInlineStylesWithClasses(html);
 
-  return new Response(html, {
-    headers: { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache, no-store' },
+  return new Response(renderedHtml, {
+    headers: {
+      'Content-Type': 'text/html',
+      'Cache-Control': 'no-cache, no-store',
+      'Content-Security-Policy': pageCsp,
+    },
   });
 }
 
@@ -1022,6 +1184,8 @@ function serveAuthenticatedReturnPage(workerUrl, sessionUser, brand = PLATFORM_D
  */
 function serveWelcomeBackPage(workerUrl, email, brand = PLATFORM_DEFAULTS) {
   const maskedEmail = maskEmail(email);
+  const cspNonce = createCspNonce();
+  const pageCsp = buildAuthPageCsp(cspNonce);
 
   const html = `<!DOCTYPE html>
 <html lang="en" data-theme="dark">
@@ -1029,7 +1193,7 @@ function serveWelcomeBackPage(workerUrl, email, brand = PLATFORM_DEFAULTS) {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Welcome back \u2014 ${escapeHtml(brand.productName)}</title>
-  <style>
+  <style nonce="${cspNonce}">
     :root {
       --bg-body:#0c0f17; --bg-card:#151923; --border:#262d3d; --border-focus:#3b82f6;
       --text-primary:#e8ecf4; --text-secondary:#94a3b8; --text-tertiary:#64748b;
@@ -1066,6 +1230,7 @@ function serveWelcomeBackPage(workerUrl, email, brand = PLATFORM_DEFAULTS) {
     .new-account { color:var(--text-tertiary); font-size:var(--text-xs); }
     .new-account a { color:var(--accent); text-decoration:none; }
     .status { margin-top:12px; font-size:var(--text-xs); color:var(--success); display:none; }
+    .status.show { display:block; }
   </style>
 </head>
 <body>
@@ -1073,23 +1238,23 @@ function serveWelcomeBackPage(workerUrl, email, brand = PLATFORM_DEFAULTS) {
     <div class="avatar">\u25C9</div>
     <h1>Welcome back</h1>
     <p class="email">${escapeHtml(maskedEmail)}</p>
-    <button class="btn btn-primary" id="reconnect-btn" onclick="quickReconnect()">
+    <button class="btn btn-primary" id="reconnect-btn" type="button">
       Continue to your dashboard
     </button>
     <p id="status" class="status">Reconnecting\u2026</p>
     <div class="divider">or</div>
-    <button class="btn btn-secondary" onclick="startFreshOAuth()">
+    <button class="btn btn-secondary" id="fresh-oauth-btn" type="button">
       Sign in with a different Google account
     </button>
     <p class="new-account">Not ${escapeHtml(maskedEmail)}? <a href="${workerUrl}/my/forget">Use a different account</a></p>
   </div>
 
-  <script>
+  <script nonce="${cspNonce}">
     async function quickReconnect() {
       var btn = document.getElementById('reconnect-btn');
       var status = document.getElementById('status');
       btn.disabled = true; btn.textContent = 'Reconnecting\u2026';
-      status.style.display = 'block';
+      status.classList.add('show');
       try {
         var resp = await fetch('${workerUrl}/my/quick-login', { method: 'POST', credentials: 'same-origin' });
         if (resp.ok) {
@@ -1128,12 +1293,27 @@ function serveWelcomeBackPage(workerUrl, email, brand = PLATFORM_DEFAULTS) {
         setTimeout(function() { clearInterval(interval); window.removeEventListener('message', reconnectMsgHandler); if (!popup.closed) popup.close(); }, 300000);
       } catch (e) { alert(e.message); }
     }
+
+    var reconnectBtn = document.getElementById('reconnect-btn');
+    if (reconnectBtn) {
+      reconnectBtn.addEventListener('click', quickReconnect);
+    }
+
+    var freshOauthBtn = document.getElementById('fresh-oauth-btn');
+    if (freshOauthBtn) {
+      freshOauthBtn.addEventListener('click', startFreshOAuth);
+    }
   </script>
 </body>
 </html>`;
+  const renderedHtml = materializeInlineStylesWithClasses(html);
 
-  return new Response(html, {
-    headers: { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache, no-store' },
+  return new Response(renderedHtml, {
+    headers: {
+      'Content-Type': 'text/html',
+      'Cache-Control': 'no-cache, no-store',
+      'Content-Security-Policy': pageCsp,
+    },
   });
 }
 

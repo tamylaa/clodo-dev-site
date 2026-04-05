@@ -17,6 +17,9 @@ export const COMPLIANCE_PATHS = Object.freeze({
     TRUST: '/trust',
     PRIVACY: '/privacy',
     SECURITY: '/security',
+    SECURITY_TXT: '/security.txt',
+    SECURITY_TXT_WELL_KNOWN: '/.well-known/security.txt',
+    SITEMAP: '/sitemap.xml',
     DATA_PRACTICES: '/data-practices',
     CONSENT: '/consent',
     STATUS: '/status',
@@ -93,9 +96,9 @@ export const RELIABILITY_TARGETS = Object.freeze({
 
 export const STATUS_FEED = Object.freeze({
     SCHEMA_VERSION: '1.0.0',
-    CORS_ALLOW_ORIGIN: '*',
     CORS_ALLOW_METHODS: 'GET, OPTIONS',
     CORS_ALLOW_HEADERS: 'Content-Type',
+    CORS_VARY: 'Origin',
 });
 
 export const PUBLIC_CHANGELOG = Object.freeze([
