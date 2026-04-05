@@ -865,6 +865,28 @@ describe('scheduled() — Content Auto-Crawl', () => {
     ).resolves.toBeUndefined();
   });
 
+  it('uses worker-safe crawl limits when auto-crawl runs', async () => {
+    const { analyzePages } = await import('../../src/extractors/content-analyzer.mjs');
+
+    const tenant = createScheduleMatchedTenant();
+    tenant._kvStore.set(
+      'latest-consolidated',
+      JSON.stringify({
+        gsc: {
+          pages: Array.from({ length: 10 }, (_, i) => ({ page: `https://example.com/p${i}` })),
+        },
+      })
+    );
+    mockTenants.push(tenant);
+
+    await scheduled(createMockEvent('0 * * * *'), createMockEnv(), {});
+
+    expect(analyzePages).toHaveBeenCalledTimes(1);
+    const [passedUrls, options] = analyzePages.mock.calls[0];
+    expect(passedUrls).toHaveLength(3);
+    expect(options).toMatchObject({ concurrency: 1 });
+  });
+
   it('handles zero pages gracefully (skips analyzePages call)', async () => {
     const { analyzePages } = await import('../../src/extractors/content-analyzer.mjs');
 

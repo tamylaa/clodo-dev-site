@@ -7,9 +7,6 @@ import { esc, rwStr, truncate } from '../utils/escaping.mjs';
 import { t } from '../../../i18n/index.mjs';
 import {
   formatCTR,
-  formatTrendArrow,
-  formatTrendWord,
-  formatTrendColor,
   formatHealthExplain,
   formatGreeting,
   formatDynamicGreeting,
@@ -94,9 +91,6 @@ export function buildPulseView(d) {
   const greeting = formatGreeting(hour);
   const dynamicGreeting = formatDynamicGreeting(hour, kpis, ranked || [], wowDeltas, meta);
   const healthExplain = formatHealthExplain(health.score);
-  const trendArrow = formatTrendArrow(siteStats.trafficTrend);
-  const trendWord = formatTrendWord(siteStats.trafficTrend);
-  const trendColor = formatTrendColor(siteStats.trafficTrend);
   const missedClicks = getMissedClicks(kpis);
   const { contentIssueCount } = getContentAuditSummary(contentAudit);
   const { activeCount, completedCount, readyCount } = getRankedSummary(ranked || []);
@@ -179,74 +173,71 @@ export function buildPulseView(d) {
   ${renderGscDelayNote({ timeContext, gscEndDate: meta?.gscEndDate })}
 
   <!-- Stale Data Warning (shown when GSC data is more than 7 days old) -->
-  ${
-    meta?.dataLagDays > 7
+  ${meta?.dataLagDays > 7
       ? `<div class="stale-data-chip" role="alert" aria-live="polite">
     <span class="sdc-icon">⚠️</span>
     <span class="sdc-text">Data is <strong>${meta.dataLagDays} days old</strong> — insights may not reflect recent changes. Check your scheduled analysis cron.</span>
   </div>`
       : ''
-  }
+    }
 
   <!-- KPI Strip — Organic Search (period-scoped) -->
   <div class="kpi-section">
     <h3 class="kpi-section-heading">${t('pulse.kpiSectionOrganic')} <span class="kpi-section-period">${timeContext?.label || t('pulse.kpiPeriodDefault')}</span></h3>
     <section class="kpi-strip" id="pulse-kpi-strip">
       ${renderKPICard({
-        label: t('pulse.kpiClicksFriendly'),
-        value: pk.clicks,
-        delta: pk.clicksDelta,
-        sparklineSVG: clicksSparkline,
-        milestoneText: clicksMilestone?.label || null,
-        context: generateTooltip('clicks', enrichedPK, siteProfile),
-        actionText: t('pulse.seeClickPages'),
-        actionOnClick:
-          "switchViewWithContext('explore', 'traffic-trend', { highlightMetric: 'clicks' })",
-      })}
+      label: t('pulse.kpiClicksFriendly'),
+      value: pk.clicks,
+      delta: pk.clicksDelta,
+      sparklineSVG: clicksSparkline,
+      milestoneText: clicksMilestone?.label || null,
+      context: generateTooltip('clicks', enrichedPK, siteProfile),
+      actionText: t('pulse.seeClickPages'),
+      actionOnClick:
+        "switchViewWithContext('explore', 'traffic-trend', { highlightMetric: 'clicks' })",
+    })}
       ${renderKPICard({
-        label: t('pulse.kpiImpressionsFriendly'),
-        value: pk.impressions?.toLocaleString() || '0',
-        delta: pk.impressionsDelta,
-        sparklineSVG: impressionsSparkline,
-        milestoneText: impressionsMilestone?.label || null,
-        context: generateTooltip('impressions', enrichedPK, siteProfile),
-        actionText: t('pulse.seeSearches'),
-        actionOnClick: "switchView('explore', 'traffic-trend')",
-      })}
+      label: t('pulse.kpiImpressionsFriendly'),
+      value: pk.impressions?.toLocaleString() || '0',
+      delta: pk.impressionsDelta,
+      sparklineSVG: impressionsSparkline,
+      milestoneText: impressionsMilestone?.label || null,
+      context: generateTooltip('impressions', enrichedPK, siteProfile),
+      actionText: t('pulse.seeSearches'),
+      actionOnClick: "switchView('explore', 'traffic-trend')",
+    })}
       ${renderUnconvertedRankingsCard({
-        zeroClickCount: page1ZeroClickCount,
-        zeroClickCountPrev: page1ZeroClickCountPrev,
-        ctr: pk.ctr || 0,
-        sparklineSVG: ctrSparkline,
-        milestoneText: ctrMilestone?.label || null,
-      })}
+      zeroClickCount: page1ZeroClickCount,
+      zeroClickCountPrev: page1ZeroClickCountPrev,
+      ctr: pk.ctr || 0,
+      sparklineSVG: ctrSparkline,
+      milestoneText: ctrMilestone?.label || null,
+    })}
       ${renderKPICard({
-        label: t('pulse.kpiPositionFriendly'),
-        value: pk.position ? pk.position.toFixed(1) : '—',
-        delta: pk.positionDelta,
-        modifier: 'lower-better',
-        sparklineSVG: positionSparkline,
-        milestoneText: positionMilestone?.label || null,
-        context: generateTooltip('position', enrichedPK, siteProfile),
-        actionText: t('pulse.seeTopRanked'),
-        actionOnClick: "switchView('explore', 'keyword-opportunity')",
-      })}
+      label: t('pulse.kpiPositionFriendly'),
+      value: pk.position ? pk.position.toFixed(1) : '—',
+      delta: pk.positionDelta,
+      modifier: 'lower-better',
+      sparklineSVG: positionSparkline,
+      milestoneText: positionMilestone?.label || null,
+      context: generateTooltip('position', enrichedPK, siteProfile),
+      actionText: t('pulse.seeTopRanked'),
+      actionOnClick: "switchView('explore', 'keyword-opportunity')",
+    })}
       ${renderSiteHealthCard(siteHealth, ranked)}
     </section>
-    ${
-      pk.potential > 0
-        ? renderUntappedPotentialCard({
-            potential: pk.potential,
-            potentialDelta: potentialDelta,
-            nearMissCount: nearMissCount,
-            sparklineSVG: potentialSparkline,
-          })
-        : ''
+    ${pk.potential > 0
+      ? renderUntappedPotentialCard({
+        potential: pk.potential,
+        potentialDelta: potentialDelta,
+        nearMissCount: nearMissCount,
+        sparklineSVG: potentialSparkline,
+      })
+      : ''
     }
   </div>
 
-  ${
-    siteStats.cfVisitors > 0 || siteStats.totalVisitors > 0
+  ${siteStats.cfVisitors > 0 || siteStats.totalVisitors > 0
       ? `
   <!-- KPI Strip — All Traffic Sources -->
   <div class="kpi-section kpi-section-secondary">
@@ -255,9 +246,8 @@ export function buildPulseView(d) {
     ${_buildMultiSourceComparison(pk, siteStats)}
     <section class="kpi-strip kpi-strip-compact">
       ${siteStats.cfVisitors > 0 ? renderKPICard('People Who Already Know You', siteStats.cfVisitors.toLocaleString(), null, '', 'People who came directly to your site or via referral links. Good: growing steadily. Moves when: your brand recognition and referral traffic increase.') : ''}
-      ${
-        pk.clicks > 0 && siteStats.cfVisitors > 0
-          ? `<div class="kpi-card traffic-breakdown-card">
+      ${pk.clicks > 0 && siteStats.cfVisitors > 0
+        ? `<div class="kpi-card traffic-breakdown-card">
         <span class="kpi-value">${(pk.clicks + siteStats.cfVisitors).toLocaleString()}</span>
         <span class="kpi-label">Total Visitors</span>
         <div class="traffic-breakdown">
@@ -266,17 +256,16 @@ export function buildPulseView(d) {
           <span class="tb-segment tb-direct" title="Direct &amp; referral">Other: ${siteStats.cfVisitors.toLocaleString()}</span>
         </div>
       </div>`
-          : ''
+        : ''
       }
     </section>
     ${_buildTrafficSourcesDetail(siteStats)}
   </div>`
       : ''
-  }
+    }
 
   <!-- Mini Trend Chart (always visible in Layer 1) -->
-  ${
-    kpiTrend?.hasData && kpiTrend.days.length >= 3
+  ${kpiTrend?.hasData && kpiTrend.days.length >= 3
       ? `
   <!-- Mini Trend Chart Skeleton (shown initially, replaced by content) -->
   <div id="mini-trend-skeleton" class="skeleton-container" style="display: block;">
@@ -330,7 +319,7 @@ export function buildPulseView(d) {
     </section>
   </div>`
       : ''
-  }
+    }
 
   <!-- Week-over-Week Comparison -->
   ${wowDeltas ? buildWowStrip(wowDeltas) : ''}
@@ -341,14 +330,14 @@ export function buildPulseView(d) {
       This Week's Mission
       <span class="help-text">${t('pulse.weeklyMissionHelp')}</span>
       ${(() => {
-        const streakData = computeStreak(d.streakWeeks || [], {
-          freezeUsed: d.streakFreezeUsed || false,
-        });
-        return buildStreakCounter(streakData, {
-          completed: weekState.completed,
-          total: weeklyMissionTasks.length || 3,
-        });
-      })()}
+      const streakData = computeStreak(d.streakWeeks || [], {
+        freezeUsed: d.streakFreezeUsed || false,
+      });
+      return buildStreakCounter(streakData, {
+        completed: weekState.completed,
+        total: weeklyMissionTasks.length || 3,
+      });
+    })()}
     </h2>
     ${ranked.length === 0 ? '<div class="empty-state-card"><span class="empty-icon">🎉</span><p>' + t('pulse.noGaps') + '</p></div>' : ''}
     
@@ -372,34 +361,32 @@ export function buildPulseView(d) {
     
     <!-- Weekly Mission Card (hidden initially, shown after loading) -->
     <div id="priority-cards-container" style="display: none;">
-      ${
-        weeklyMissionTasks.length > 0
-          ? renderWeeklyMissionCard({
-              task: weeklyMissionTasks[weekState.currentIndex] || weeklyMissionTasks[0],
-              weekIndex: weekState.currentIndex + 1,
-              weekTotal: weeklyMissionTasks.length,
-              weekCompleted: weekState.completed,
-              weekDone: weekState.completed >= weeklyMissionTasks.length,
-              totalImpactLow: weekState.totalImpactLow,
-              totalImpactHigh: weekState.totalImpactHigh,
-            })
-          : ranked.length > 0
-            ? renderPriorityCard(ranked[0], 0, true)
-            : ''
-      }
+      ${weeklyMissionTasks.length > 0
+      ? renderWeeklyMissionCard({
+        task: weeklyMissionTasks[weekState.currentIndex] || weeklyMissionTasks[0],
+        weekIndex: weekState.currentIndex + 1,
+        weekTotal: weeklyMissionTasks.length,
+        weekCompleted: weekState.completed,
+        weekDone: weekState.completed >= weeklyMissionTasks.length,
+        totalImpactLow: weekState.totalImpactLow,
+        totalImpactHigh: weekState.totalImpactHigh,
+      })
+      : ranked.length > 0
+        ? renderPriorityCard(ranked[0], 0, true)
+        : ''
+    }
     </div>
   </section>
 
   <!-- Impact Check-ins -->
   ${_buildImpactResultsBanner(sessionState)}
-  ${
-    impactData?.checkIns?.length > 0
+  ${impactData?.checkIns?.length > 0
       ? `
   <section class="impact-checkins">
     <h2 class="section-heading">📊 ${t('pulse.impactCheckIn')}</h2>
     ${impactData.checkIns
-      .map(
-        (checkIn) => `
+        .map(
+          (checkIn) => `
       <div class="checkin-card" data-checkin-id="${esc(checkIn.id)}" data-days="${checkIn.daysAfter}">
         <div class="checkin-header">
           <span class="checkin-icon">${checkIn.success ? '✅' : checkIn.daysAfter >= 14 ? '⏳' : '📊'}</span>
@@ -407,8 +394,7 @@ export function buildPulseView(d) {
         </div>
         <div class="checkin-body">
           <p class="checkin-message">${esc(checkIn.message)}</p>
-          ${
-            checkIn.metrics
+          ${checkIn.metrics
               ? `
             <div class="checkin-metrics">
               ${checkIn.metrics
@@ -429,7 +415,7 @@ export function buildPulseView(d) {
             </div>
           `
               : ''
-          }
+            }
           ${checkIn.recommendation ? `<p class="checkin-recommendation">${esc(checkIn.recommendation)}</p>` : ''}
         </div>
         <div class="checkin-actions">
@@ -439,11 +425,11 @@ export function buildPulseView(d) {
         </div>
       </div>
     `
-      )
-      .join('')}
+        )
+        .join('')}
   </section>`
       : ''
-  }
+    }
 
   <!-- Progress — Ambient (weekly-scoped, not full backlog) -->
   <section class="progress-ambient">
@@ -624,9 +610,8 @@ function buildExecutiveSummary(verdict, findings) {
   <section class="exec-summary-section">
     <h3 class="subsection-heading">Executive Summary</h3>
     <div class="exec-verdict">${verdict}</div>
-    ${
-      findings?.length
-        ? `
+    ${findings?.length
+      ? `
     <div class="exec-findings">
       ${findings
         .map(
@@ -639,7 +624,7 @@ function buildExecutiveSummary(verdict, findings) {
         )
         .join('')}
     </div>`
-        : ''
+      : ''
     }
   </section>`;
 }
@@ -691,9 +676,9 @@ function buildIntentMismatches(mismatches) {
     <p class="section-desc">Your page answers the wrong question. The user wants one thing, but your page delivers another — that's why they're bouncing.</p>
     <div class="mismatch-list">
       ${mismatches
-        .slice(0, 3)
-        .map(
-          (m) => `
+      .slice(0, 3)
+      .map(
+        (m) => `
       <div class="mismatch-card">
         <div class="mm-header">
           <span class="mm-query">"${esc(m.query)}"</span>
@@ -706,8 +691,8 @@ function buildIntentMismatches(mismatches) {
         </div>
         ${m.impressions ? `<span class="mm-impact">${m.impressions.toLocaleString()} people search this way</span>` : ''}
       </div>`
-        )
-        .join('')}
+      )
+      .join('')}
     </div>
     ${mismatches.length > 3 ? `<button class="show-all-btn" onclick="switchView('explore')">See all ${mismatches.length} mismatches →</button>` : ''}
   </section>`;
@@ -720,8 +705,8 @@ function buildQuickWins(quickWins) {
     <p class="section-desc">Small changes that can improve your search presence right away.</p>
     <div class="qw-grid">
       ${quickWins
-        .map(
-          (qw) => `
+      .map(
+        (qw) => `
         <div class="qw-card" data-severity="${qw.severity}">
           <span class="qw-path">${esc(qw.path)}</span>
           <span class="qw-task">${esc(qw.task)}</span>
@@ -731,8 +716,8 @@ function buildQuickWins(quickWins) {
           </div>
         </div>
       `
-        )
-        .join('')}
+      )
+      .join('')}
     </div>
   </section>`;
 }
@@ -1085,13 +1070,13 @@ function _buildTrafficSourcesDetail(siteStats) {
         <div class="ts-cat-header">Traffic by Source</div>
         <div class="ts-cat-grid">
           ${catEntries
-            .map(
-              (c) => `<div class="ts-cat-item ${c.cls}">
+          .map(
+            (c) => `<div class="ts-cat-item ${c.cls}">
             <span class="ts-cat-value">${c.value.toLocaleString()}</span>
             <span class="ts-cat-label">${esc(c.label)}</span>
           </div>`
-            )
-            .join('')}
+          )
+          .join('')}
         </div>
       </div>`;
     }
@@ -1104,13 +1089,13 @@ function _buildTrafficSourcesDetail(siteStats) {
       <div class="ts-ai-header">🤖 AI Crawler Activity</div>
       <div class="ts-ai-list">
         ${aiCrawlers
-          .map(
-            (b) => `<div class="ts-ai-item">
+        .map(
+          (b) => `<div class="ts-ai-item">
           <span class="ts-ai-name">${esc(b.userAgent)}</span>
           <span class="ts-ai-count">${b.requests.toLocaleString()} req</span>
         </div>`
-          )
-          .join('')}
+        )
+        .join('')}
       </div>
     </div>`;
   }
@@ -1135,9 +1120,8 @@ function _buildTrafficSourcesDetail(siteStats) {
       <div style="font-size:0.82rem;color:var(--fg-muted);margin-bottom:var(--space-sm)">
         ${crossPlatformAi.toLocaleString()} sessions from ChatGPT, Perplexity, Claude &amp; others — invisible in GSC
       </div>
-      ${
-        sources.length > 0
-          ? `<div class="ts-ai-list">
+      ${sources.length > 0
+        ? `<div class="ts-ai-list">
         ${sources
           .map(
             (s) => `<div class="ts-ai-item">
@@ -1147,7 +1131,7 @@ function _buildTrafficSourcesDetail(siteStats) {
           )
           .join('')}
       </div>`
-          : ''
+        : ''
       }
     </div>`;
   }
@@ -1160,24 +1144,24 @@ function _buildTrafficSourcesDetail(siteStats) {
         <div class="ts-ref-header">Top Referrers</div>
         <div class="ts-ref-list">
           ${topRefs
-            .map((r) => {
-              const catIcon =
-                r.category === 'ai'
-                  ? '🤖'
-                  : r.category === 'social'
-                    ? '📱'
-                    : r.category === 'search'
-                      ? '🔍'
-                      : r.category === 'dev'
-                        ? '💻'
-                        : '🔗';
-              return `<div class="ts-ref-item">
+          .map((r) => {
+            const catIcon =
+              r.category === 'ai'
+                ? '🤖'
+                : r.category === 'social'
+                  ? '📱'
+                  : r.category === 'search'
+                    ? '🔍'
+                    : r.category === 'dev'
+                      ? '💻'
+                      : '🔗';
+            return `<div class="ts-ref-item">
               <span class="ts-ref-icon">${catIcon}</span>
               <span class="ts-ref-domain">${esc(r.referrer)}</span>
               <span class="ts-ref-count">${r.requests.toLocaleString()}</span>
             </div>`;
-            })
-            .join('')}
+          })
+          .join('')}
         </div>
       </div>`;
     }
@@ -1300,8 +1284,8 @@ function _buildMultiSourceComparison(pk, siteStats) {
       </div>
       <div class="msc-bars">
         ${sources
-          .map(
-            (s) => `
+      .map(
+        (s) => `
           <div class="msc-row">
             <div class="msc-source">
               <span class="msc-source-icon">${s.icon}</span>
@@ -1316,8 +1300,8 @@ function _buildMultiSourceComparison(pk, siteStats) {
             </div>
           </div>
         `
-          )
-          .join('')}
+      )
+      .join('')}
       </div>
       ${gapNarrative ? `<div class="msc-narrative">${gapNarrative}</div>` : ''}
     </div>`;

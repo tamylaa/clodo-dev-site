@@ -90,35 +90,35 @@ export async function runContentRewrites(ctx, consolidatedData) {
       // AI Engine should return rewrites in same order as pages sent
       const normalizedRewrites = Array.isArray(rawRewrites)
         ? rawRewrites.map((rw, idx) => {
-            const originalPage = pages[idx]; // Get page by same index
+          const originalPage = pages[idx]; // Get page by same index
 
-            return {
-              ...rw,
-              // ALWAYS use original page title/description (most reliable)
-              originalTitle:
-                originalPage?.title || _rwStr(rw.originalTitle) || _rwStr(rw.currentTitle) || '',
-              currentTitle:
-                originalPage?.title || _rwStr(rw.currentTitle) || _rwStr(rw.originalTitle) || '',
-              originalDescription:
-                originalPage?.description ||
-                _rwStr(rw.originalDescription) ||
-                _rwStr(rw.currentDescription) ||
-                '',
-              currentDescription:
-                originalPage?.description ||
-                _rwStr(rw.currentDescription) ||
-                _rwStr(rw.originalDescription) ||
-                '',
-              title: _rwStr(rw.title) || _rwStr(rw.suggested) || _rwStr(rw.rewrite),
-              description:
-                _rwStr(rw.description) ||
-                _rwStr(rw.suggestedDescription) ||
-                _rwStr(rw.suggestedMeta) ||
-                '',
-              reasoning: _rwStr(rw.reasoning) || _rwStr(rw.reason) || '',
-              url: rw.url || originalPage?.url || '',
-            };
-          })
+          return {
+            ...rw,
+            // ALWAYS use original page title/description (most reliable)
+            originalTitle:
+              originalPage?.title || _rwStr(rw.originalTitle) || _rwStr(rw.currentTitle) || '',
+            currentTitle:
+              originalPage?.title || _rwStr(rw.currentTitle) || _rwStr(rw.originalTitle) || '',
+            originalDescription:
+              originalPage?.description ||
+              _rwStr(rw.originalDescription) ||
+              _rwStr(rw.currentDescription) ||
+              '',
+            currentDescription:
+              originalPage?.description ||
+              _rwStr(rw.currentDescription) ||
+              _rwStr(rw.originalDescription) ||
+              '',
+            title: _rwStr(rw.title) || _rwStr(rw.suggested) || _rwStr(rw.rewrite),
+            description:
+              _rwStr(rw.description) ||
+              _rwStr(rw.suggestedDescription) ||
+              _rwStr(rw.suggestedMeta) ||
+              '',
+            reasoning: _rwStr(rw.reasoning) || _rwStr(rw.reason) || '',
+            url: rw.url || originalPage?.url || '',
+          };
+        })
         : [];
 
       // Store pages reference for fallback
@@ -163,6 +163,8 @@ export async function runContentRewrites(ctx, consolidatedData) {
  */
 export async function runPageSpeedAudit(ctx, consolidatedData, appendHistoryFn) {
   let result;
+  let shouldPersistLatest = true;
+  let shouldAppendHistory = true;
   try {
     const { runPageSpeedAudit: runPSI } = await import('../extractors/pagespeed.mjs');
 
@@ -210,29 +212,75 @@ export async function runPageSpeedAudit(ctx, consolidatedData, appendHistoryFn) 
           `[Orchestrator] PageSpeed: no pages with clicks/impressions — auditing site homepage: ${siteUrl}`
         );
         topUrls.push(siteUrl);
-      } else {
-        // No SITE_URL available — skip PageSpeed audit
-        console.warn(
-          '[Orchestrator] PageSpeed: no SITE_URL available — cannot determine homepage URL. Skipping.'
-        );
       }
     }
 
-    result = await runPSI(topUrls, {
-      apiKey: ctx.env.PAGESPEED_API_KEY || null,
-      strategy: 'mobile',
-      concurrency: 2,
-      timeout: 30000,
-    });
-
-    if (result.successfulPages > 0) {
-      console.log(
-        `[Orchestrator] ✓ PageSpeed audit: ${result.successfulPages} pages — avg score ${result.summary.avgPerformanceScore}/100, CWV: ${result.summary.cwvPassing} pass / ${result.summary.cwvFailing} fail`
-      );
+    if (topUrls.length === 0) {
+      // No target URLs available. Reuse last-known-good data when possible instead of
+      // overwriting `latest-pagespeed` with an empty payload that blanks the dashboard.
+      const cached = await ctx.kvGet('latest-pagespeed', 'json').catch(() => null);
+      if (cached?.pages?.length) {
+        console.warn(
+          '[Orchestrator] PageSpeed: no target URLs available — reusing cached PageSpeed snapshot.'
+        );
+        result = {
+          ...cached,
+          stale: true,
+          staleReason: 'no_target_urls',
+          lastAuditAttemptedAt: new Date().toISOString(),
+        };
+        shouldPersistLatest = false;
+        shouldAppendHistory = false;
+      } else {
+        console.warn(
+          '[Orchestrator] PageSpeed: no SITE_URL available and no cached snapshot. Returning skipped result.'
+        );
+        result = {
+          pages: [],
+          errors: [{ url: 'system', error: 'No target URLs available for PageSpeed audit' }],
+          summary: { avgPerformanceScore: 0, cwvPassing: 0, cwvFailing: 0, topIssues: [] },
+          auditedAt: new Date().toISOString(),
+          strategy: 'mobile',
+          totalPages: 0,
+          successfulPages: 0,
+          failedPages: 1,
+          skipped: true,
+          skipReason: 'no_target_urls',
+        };
+      }
     } else {
-      console.warn(
-        `[Orchestrator] PageSpeed audit returned 0 successful pages. Errors: ${JSON.stringify(result.errors)}`
-      );
+      result = await runPSI(topUrls, {
+        apiKey: ctx.env.PAGESPEED_API_KEY || null,
+        strategy: 'mobile',
+        concurrency: 2,
+        timeout: 30000,
+      });
+
+      if (result.successfulPages > 0) {
+        console.log(
+          `[Orchestrator] ✓ PageSpeed audit: ${result.successfulPages} pages — avg score ${result.summary.avgPerformanceScore}/100, CWV: ${result.summary.cwvPassing} pass / ${result.summary.cwvFailing} fail`
+        );
+      } else {
+        console.warn(
+          `[Orchestrator] PageSpeed audit returned 0 successful pages. Errors: ${JSON.stringify(result.errors)}`
+        );
+
+        const cached = await ctx.kvGet('latest-pagespeed', 'json').catch(() => null);
+        if (cached?.pages?.length) {
+          console.warn(
+            '[Orchestrator] PageSpeed: preserving previous successful snapshot after failed audit.'
+          );
+          result = {
+            ...cached,
+            stale: true,
+            staleReason: 'latest_audit_failed',
+            lastAuditAttemptedAt: new Date().toISOString(),
+            lastAuditErrors: result.errors || [],
+          };
+          shouldPersistLatest = false;
+          shouldAppendHistory = false;
+        }
+      }
     }
   } catch (error) {
     console.warn('[Orchestrator] PageSpeed audit failed:', error.message);
@@ -254,15 +302,17 @@ export async function runPageSpeedAudit(ctx, consolidatedData, appendHistoryFn) 
   // Use CONSOLIDATED_DATA (7d) instead of CONTENT_AUDIT (3d) for PageSpeed
   // to survive missed cron cycles without dashboard blanking.
   try {
-    await ctx.kvPut('latest-pagespeed', JSON.stringify(result), {
-      expirationTtl: TTL.CONSOLIDATED_DATA, // Always use 7d TTL — don't let failed runs expire good data faster
-    });
+    if (shouldPersistLatest) {
+      await ctx.kvPut('latest-pagespeed', JSON.stringify(result), {
+        expirationTtl: TTL.CONSOLIDATED_DATA, // Always use 7d TTL — don't let failed runs expire good data faster
+      });
+    }
   } catch (kvErr) {
     console.error('[Orchestrator] PageSpeed KV write failed:', kvErr.message);
   }
 
   // Append slim snapshot to rolling history (30 entries, 90-day TTL)
-  if (result.successfulPages > 0) {
+  if (shouldAppendHistory && result.successfulPages > 0) {
     try {
       await appendHistoryFn(ctx.env, result, ctx.tenant);
     } catch (histErr) {
@@ -309,7 +359,7 @@ export async function runBacklinkAnalysis(ctx, consolidatedData) {
                     count: changes.gained.length,
                   },
                   { email: null, node: 'visibility-analytics' }
-                ).catch(() => {}); /* silent */
+                ).catch(() => { }); /* silent */
               }
               if (changes.lost.length > 0) {
                 emitPlatformEvent(
@@ -321,7 +371,7 @@ export async function runBacklinkAnalysis(ctx, consolidatedData) {
                     count: changes.lost.length,
                   },
                   { email: null, node: 'visibility-analytics' }
-                ).catch(() => {}); /* silent */
+                ).catch(() => { }); /* silent */
               }
             } catch {
               /* marketing event non-critical */

@@ -233,6 +233,36 @@ describe('runPageSpeedAudit', () => {
     expect(urls).toContain('https://example.com');
   });
 
+  it('reuses cached PageSpeed snapshot when no target URLs can be determined', async () => {
+    const cached = {
+      pages: [{ url: 'https://example.com/old', performanceScore: 84 }],
+      summary: { avgPerformanceScore: 84, cwvPassing: 1, cwvFailing: 0, topIssues: [] },
+      successfulPages: 1,
+      failedPages: 0,
+      auditedAt: '2026-02-20T00:00:00Z',
+      strategy: 'mobile',
+      totalPages: 1,
+      errors: [],
+    };
+    const ctx = createMockCtx();
+    ctx.siteUrl = '';
+    ctx.kvGet
+      .mockResolvedValueOnce(null) // latest-consolidated
+      .mockResolvedValueOnce(cached); // latest-pagespeed
+    const consolidated = makeConsolidated({ gsc: { pages: [], queryPageMap: [] } });
+    const appendHistory = vi.fn().mockResolvedValue(undefined);
+
+    const result = await runPageSpeedAudit(ctx, consolidated, appendHistory);
+
+    expect(mockRunPSI).not.toHaveBeenCalled();
+    expect(result.stale).toBe(true);
+    expect(result.staleReason).toBe('no_target_urls');
+    expect(appendHistory).not.toHaveBeenCalled();
+    expect(
+      ctx.kvPut.mock.calls.some((c) => c[0] === 'latest-pagespeed')
+    ).toBe(false);
+  });
+
   it('appends slim snapshot to history on success', async () => {
     const ctx = createMockCtx();
     const appendHistory = vi.fn().mockResolvedValue(undefined);
@@ -250,6 +280,42 @@ describe('runPageSpeedAudit', () => {
     const appendHistory = vi.fn().mockResolvedValue(undefined);
     await runPageSpeedAudit(ctx, makeConsolidated(), appendHistory);
     expect(appendHistory).not.toHaveBeenCalled();
+  });
+
+  it('preserves cached snapshot when fresh audit returns zero successful pages', async () => {
+    mockRunPSI.mockResolvedValueOnce({
+      pages: [],
+      errors: [{ url: 'https://example.com/page1', error: 'timeout' }],
+      summary: { avgPerformanceScore: 0, cwvPassing: 0, cwvFailing: 0, topIssues: [] },
+      successfulPages: 0,
+      failedPages: 1,
+      auditedAt: '2026-02-24T00:00:00Z',
+      strategy: 'mobile',
+      totalPages: 1,
+    });
+    const cached = {
+      pages: [{ url: 'https://example.com/old', performanceScore: 82 }],
+      summary: { avgPerformanceScore: 82, cwvPassing: 1, cwvFailing: 0, topIssues: [] },
+      successfulPages: 1,
+      failedPages: 0,
+      auditedAt: '2026-02-21T00:00:00Z',
+      strategy: 'mobile',
+      totalPages: 1,
+      errors: [],
+    };
+    const ctx = createMockCtx();
+    ctx.kvGet.mockResolvedValueOnce(cached); // latest-pagespeed fallback
+    const appendHistory = vi.fn().mockResolvedValue(undefined);
+
+    const result = await runPageSpeedAudit(ctx, makeConsolidated(), appendHistory);
+
+    expect(result.stale).toBe(true);
+    expect(result.staleReason).toBe('latest_audit_failed');
+    expect(result.pages[0].url).toBe('https://example.com/old');
+    expect(appendHistory).not.toHaveBeenCalled();
+    expect(
+      ctx.kvPut.mock.calls.some((c) => c[0] === 'latest-pagespeed')
+    ).toBe(false);
   });
 
   it('stores error result when PSI throws', async () => {

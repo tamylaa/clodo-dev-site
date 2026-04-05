@@ -45,7 +45,7 @@ export const SUBSCRIPTIONS_TABLE_SQL = `
 CREATE TABLE IF NOT EXISTS subscriptions (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
-  plan TEXT NOT NULL CHECK (plan IN ('free', 'trial', 'base', 'pro', 'enterprise')),
+  plan TEXT NOT NULL CHECK (plan IN ('free', 'trial', 'starter', 'growth', 'base', 'pro', 'enterprise')),
   credit_limit INTEGER NOT NULL DEFAULT 0,
   activated_at INTEGER NOT NULL,
   expires_at INTEGER,

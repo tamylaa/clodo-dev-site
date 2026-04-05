@@ -444,7 +444,7 @@ async function handleStripeWebhook(request, env) {
             previousPlan: subscription.metadata?.plan || subscription.plan?.id || 'unknown',
             daysActive,
             lastActivity: new Date().toISOString(),
-          }).catch(() => {}); /* silent: marketing event bus */
+          }).catch(() => { }); /* silent: marketing event bus */
           await env.KV_ANALYTICS.put(churnKey, new Date().toISOString(), {
             expirationTtl: TTL.SESSION,
           });
@@ -704,7 +704,7 @@ async function fulfillPurchase(env, email, p) {
             amountCents: Math.round(p.amount || 0),
             gateway: p.gateway,
             period: p.period || 'monthly',
-          }).catch(() => {}); /* silent: marketing event bus */
+          }).catch(() => { }); /* silent: marketing event bus */
           log.log(`[Billing] Emitted plan.upgraded: ${previousPlan} → ${newPlan} for ${email}`);
         } else if (newRank < prevRank && prevRank > 0) {
           const { _emitMarketingEvent } = await import('./affiliate-handler.mjs');
@@ -715,7 +715,7 @@ async function fulfillPurchase(env, email, p) {
             amountCents: Math.round(p.amount || 0),
             gateway: p.gateway,
             period: p.period || 'monthly',
-          }).catch(() => {}); /* silent: marketing event bus */
+          }).catch(() => { }); /* silent: marketing event bus */
           log.log(`[Billing] Emitted plan.downgraded: ${previousPlan} → ${newPlan} for ${email}`);
         }
       } catch {
@@ -760,7 +760,7 @@ async function fulfillPurchase(env, email, p) {
       plan: p.purchaseType === 'base' ? p.period || 'monthly' : p.purchaseType,
       amountCents,
       gateway: p.gateway,
-    }).catch(() => {}); /* silent: marketing event bus */
+    }).catch(() => { }); /* silent: marketing event bus */
   } catch {
     /* affiliate module not critical */
   }
@@ -861,7 +861,7 @@ async function checkSubscriptionStatus(env, email) {
             previousPlan: sub.plan,
             daysActive,
             lastActivity: sub.expiresAt,
-          }).catch(() => {}); /* silent: marketing event bus */
+          }).catch(() => { }); /* silent: marketing event bus */
           // Set flag for 30 days — won't re-emit on every status check
           await env.KV_ANALYTICS.put(churnKey, new Date().toISOString(), {
             expirationTtl: TTL.SESSION,
@@ -999,6 +999,22 @@ function detectCountry(request) {
   return (request.headers.get('cf-ipcountry') || 'US').toUpperCase();
 }
 
+function resolvePricingContext(request) {
+  const url = new URL(request.url);
+  const normalize = (value) => {
+    if (typeof value !== 'string') {
+      return null;
+    }
+    const cleaned = value.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    return cleaned || null;
+  };
+
+  return {
+    stage: normalize(url.searchParams.get('stage') || request.headers.get('x-pricing-stage')),
+    segment: normalize(url.searchParams.get('segment') || request.headers.get('x-pricing-segment')),
+  };
+}
+
 function detectCurrency(request) {
   return detectCountry(request) === 'IN' ? 'INR' : 'USD';
 }
@@ -1082,7 +1098,8 @@ async function handleBillingPage(request, env, tenant) {
   }
 
   const countryCode = detectCountry(request);
-  const pricing = await getLocalPricing(env, countryCode);
+  const pricingContext = resolvePricingContext(request);
+  const pricing = await getLocalPricing(env, countryCode, pricingContext);
   const gateways = getAvailableGateways(request, env);
   const subStatus = await checkSubscriptionStatus(env, email);
   const siteUrl = new URL(request.url).searchParams.get('site') || '';
@@ -1090,7 +1107,7 @@ async function handleBillingPage(request, env, tenant) {
   const workerUrl = new URL(request.url).origin;
 
   logJourneyEvent(env, email, JOURNEY_EVENTS.BILLING_VIEWED, { page: '/my/billing' }).catch(
-    () => {}
+    () => { }
   ); /* silent: telemetry */
 
   const html = buildBillingPage({
@@ -1115,7 +1132,8 @@ async function handleBillingPage(request, env, tenant) {
  */
 async function handlePricingPage(request, env, tenant) {
   const countryCode = detectCountry(request);
-  const pricing = await getLocalPricing(env, countryCode);
+  const pricingContext = resolvePricingContext(request);
+  const pricing = await getLocalPricing(env, countryCode, pricingContext);
   const workerUrl = new URL(request.url).origin;
 
   // In public mode, show both gateways as available (visitor hasn't chosen yet)
@@ -1166,7 +1184,8 @@ async function handleCheckout(request, env, tenant) {
   }
   const { gateway, purchaseType, period, pack, tier, addons, coupon } = bodyResult.data;
   const countryCode = detectCountry(request);
-  const pricing = await getLocalPricing(env, countryCode);
+  const pricingContext = resolvePricingContext(request);
+  const pricing = await getLocalPricing(env, countryCode, pricingContext);
   const currency = pricing.currency;
   const returnUrl = `${new URL(request.url).origin}/my/billing`;
   const brand = resolveBrand(env, tenant);

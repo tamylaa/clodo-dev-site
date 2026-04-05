@@ -140,8 +140,11 @@ export function buildSetupStatusBanner(workerUrl, siteUrl, userEmail, sources) {
         \uD83E\uDDE0 ${t('setup.banner.aiCredits')}
       </a>
     </div>
-    <button onclick="this.closest('#setup-status-banner').style.display='none'"
+    <button onclick="this.closest('#setup-status-banner').style.display='none';try{sessionStorage.setItem('setup-banner-dismissed','1')}catch(e){}"
       class="setup-banner-dismiss" title="${t('common.dismiss')}" aria-label="${t('common.dismiss')}">&times;</button>
+  </div>
+</div>
+<script>try{if(sessionStorage.getItem('setup-banner-dismissed')==='1'){var _b=document.getElementById('setup-status-banner');if(_b)_b.style.display='none';}}catch(e){}</script
   </div>
 </div>`;
 }
@@ -302,8 +305,11 @@ export function buildUpgradeNudge(workerUrl, siteUrl, subStatus) {
     from { transform:translateY(20px) scale(0.95); opacity:0; }
     to { transform:translateY(0) scale(1); opacity:1; }
   }
+  /* Prevent toast from overlapping scrollable content */
+  body { padding-bottom:80px; }
   @media(max-width:640px) {
     #upgrade-nudge { bottom:70px; right:8px; left:8px; max-width:none; }
+    body { padding-bottom:120px; }
   }
 </style>`;
 }

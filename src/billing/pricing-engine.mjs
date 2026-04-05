@@ -85,7 +85,6 @@ export const TIERS = {
         'ai',
         'alerts',
         'export',
-        'team',
         'api',
         'share',
       ],
@@ -307,6 +306,7 @@ export const ADDONS = {
       monthlyUSD: 250,
       category: 'seo',
       description: 'Backlink profile, DR & referring domains',
+      comingSoon: true,
     },
     semrush: {
       id: 'semrush',
@@ -314,6 +314,7 @@ export const ADDONS = {
       monthlyUSD: 250,
       category: 'seo',
       description: 'Competitive keywords & traffic estimates',
+      comingSoon: true,
     },
     duckduckgo: {
       id: 'duckduckgo',

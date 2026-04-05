@@ -104,6 +104,22 @@ const CURRENCY_CONFIG = {
 };
 
 // =====================================================================
+// ADMIN PRICING CONTROLS
+//
+// Stored in KV and applied at read-time so operations teams can tune
+// pricing by launch stage, geography, and segment without redeploying.
+// =====================================================================
+
+const PRICING_CONTROL_KV_KEY = 'pricing:controls:v1';
+const PRICING_CONTROL_SCHEMA_VERSION = 1;
+
+const DEFAULT_PRICING_CONTROL_POLICY = Object.freeze({
+  discountLabelMode: 'exact', // exact | up_to
+  creditPerUnitDecimals: 3, // precision shown on per-credit labels
+  competitorPricingMode: 'usd_benchmark', // usd_benchmark | localized_estimate
+});
+
+// =====================================================================
 // PLANS, PACKS, INTEGRATIONS
 // =====================================================================
 
@@ -340,7 +356,7 @@ async function getLiveRate(env, targetCurrency) {
     if (cached && cached.rate && Date.now() - cached.fetchedAt < FX_CACHE_TTL * 1000) {
       return cached.rate;
     }
-  } catch {} /* silent: FX cache miss is non-critical, proceed to live fetch */
+  } catch { } /* silent: FX cache miss is non-critical, proceed to live fetch */
 
   // 2. Fetch live rate — primary: frankfurter.app
   let rate = null;
@@ -385,7 +401,7 @@ async function getLiveRate(env, targetCurrency) {
         JSON.stringify({ rate, fetchedAt: Date.now(), source: 'live' }),
         { expirationTtl: FX_CACHE_TTL * 2 }
       );
-    } catch {} /* silent: FX rate cache write failure is non-critical */
+    } catch { } /* silent: FX rate cache write failure is non-critical */
   }
 
   return rate;
@@ -435,13 +451,392 @@ function charmRound(amount) {
 
 function roundTo(amount, suffix, step) {
   const base = Math.round(amount / step) * step;
-  // Snap to the nearest step - 1 (e.g., 199, 499, 999)
-  const candidate = base - (step - suffix) + step;
   const options = [base - step + suffix, base + suffix];
   // Pick the option closest to the raw amount
   return options.reduce((best, opt) =>
     Math.abs(opt - amount) < Math.abs(best - amount) ? opt : best
   );
+}
+
+function _num(value, fallback = 0) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function _clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function _normalizeToken(value) {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const normalized = value.trim().toLowerCase();
+  if (!normalized) {
+    return null;
+  }
+  return normalized.replace(/[^a-z0-9_-]/g, '');
+}
+
+function _normalizeCountryCode(value) {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const cc = value.trim().toUpperCase();
+  return /^[A-Z]{2}$/.test(cc) ? cc : null;
+}
+
+function _normalizeMultiplier(value, fallback = 1) {
+  return _clamp(_num(value, fallback), 0.1, 3.0);
+}
+
+function _normalizeDiscount(value) {
+  return _clamp(_num(value, 0), 0, 0.9);
+}
+
+function _normalizeMultiplierMap(raw) {
+  if (!raw || typeof raw !== 'object') {
+    return {};
+  }
+  const out = {};
+  for (const [k, v] of Object.entries(raw)) {
+    const key = k === '_all' ? '_all' : _normalizeToken(k);
+    if (!key) {
+      continue;
+    }
+    out[key] = _normalizeMultiplier(v, 1);
+  }
+  return out;
+}
+
+function _normalizeDiscountMap(raw) {
+  if (!raw || typeof raw !== 'object') {
+    return {};
+  }
+  const out = {};
+  for (const period of ['monthly', 'quarterly', 'annual']) {
+    if (raw[period] == null) {
+      continue;
+    }
+    out[period] = _normalizeDiscount(raw[period]);
+  }
+  return out;
+}
+
+function _normalizeBadgeLabel(value) {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const label = value.trim().slice(0, 36);
+  if (!label) {
+    return null;
+  }
+  return label.replace(/[<>]/g, '');
+}
+
+function _normalizeBadgeMap(raw) {
+  if (!raw || typeof raw !== 'object') {
+    return {};
+  }
+  const out = {};
+  for (const [k, v] of Object.entries(raw)) {
+    const key = k === '_all' ? '_all' : _normalizeToken(k);
+    const label = _normalizeBadgeLabel(v);
+    if (!key || !label) {
+      continue;
+    }
+    out[key] = label;
+  }
+  return out;
+}
+
+function _normalizePricingRule(rawRule, index) {
+  const rule = rawRule && typeof rawRule === 'object' ? rawRule : {};
+  const when = rule.when && typeof rule.when === 'object' ? rule.when : {};
+  const multipliers =
+    rule.multipliers && typeof rule.multipliers === 'object' ? rule.multipliers : {};
+  const badgeOverrides =
+    rule.badgeOverrides && typeof rule.badgeOverrides === 'object' ? rule.badgeOverrides : {};
+
+  return {
+    id: _normalizeToken(rule.id) || `rule_${index + 1}`,
+    enabled: rule.enabled !== false,
+    when: {
+      country: _normalizeCountryCode(when.country),
+      stage: _normalizeToken(when.stage),
+      segment: _normalizeToken(when.segment),
+    },
+    multipliers: {
+      trial: _normalizeMultiplier(multipliers.trial, 1),
+      tiers: _normalizeMultiplierMap(multipliers.tiers),
+      credits: _normalizeMultiplierMap(multipliers.credits),
+      addons: _normalizeMultiplierMap(multipliers.addons),
+    },
+    discountOverrides: _normalizeDiscountMap(rule.discountOverrides),
+    badgeOverrides: {
+      creditPacks: _normalizeBadgeMap(badgeOverrides.creditPacks),
+      tiers: _normalizeBadgeMap(badgeOverrides.tiers),
+    },
+    notes:
+      typeof rule.notes === 'string'
+        ? rule.notes.trim().slice(0, 160).replace(/[<>]/g, '')
+        : '',
+  };
+}
+
+function sanitizePricingControls(raw) {
+  const input = raw && typeof raw === 'object' ? raw : {};
+  const policy = input.displayPolicy && typeof input.displayPolicy === 'object' ? input.displayPolicy : {};
+  const rules = Array.isArray(input.rules) ? input.rules : [];
+
+  return {
+    version: PRICING_CONTROL_SCHEMA_VERSION,
+    updatedAt: typeof input.updatedAt === 'string' ? input.updatedAt : null,
+    updatedBy: typeof input.updatedBy === 'string' ? input.updatedBy.slice(0, 80) : 'system',
+    displayPolicy: {
+      discountLabelMode:
+        policy.discountLabelMode === 'up_to'
+          ? 'up_to'
+          : DEFAULT_PRICING_CONTROL_POLICY.discountLabelMode,
+      creditPerUnitDecimals: Math.round(
+        _clamp(
+          _num(policy.creditPerUnitDecimals, DEFAULT_PRICING_CONTROL_POLICY.creditPerUnitDecimals),
+          2,
+          4
+        )
+      ),
+      competitorPricingMode:
+        policy.competitorPricingMode === 'localized_estimate'
+          ? 'localized_estimate'
+          : DEFAULT_PRICING_CONTROL_POLICY.competitorPricingMode,
+    },
+    rules: rules.slice(0, 75).map((rule, idx) => _normalizePricingRule(rule, idx)),
+  };
+}
+
+async function getPricingControls(env) {
+  if (!env?.KV_ANALYTICS) {
+    return sanitizePricingControls(null);
+  }
+  try {
+    const raw = await env.KV_ANALYTICS.get(PRICING_CONTROL_KV_KEY, 'json');
+    return sanitizePricingControls(raw);
+  } catch (error) {
+    logger.warn(`[Pricing] Failed to load pricing controls: ${error.message}`);
+    return sanitizePricingControls(null);
+  }
+}
+
+async function savePricingControls(env, rawControls, updatedBy = 'admin') {
+  if (!env?.KV_ANALYTICS) {
+    throw new Error('KV_ANALYTICS is not configured');
+  }
+  const controls = sanitizePricingControls({
+    ...rawControls,
+    updatedAt: new Date().toISOString(),
+    updatedBy,
+  });
+  await env.KV_ANALYTICS.put(PRICING_CONTROL_KV_KEY, JSON.stringify(controls));
+  return controls;
+}
+
+function _ruleMatchesContext(rule, context) {
+  if (!rule.enabled) {
+    return false;
+  }
+  const when = rule.when || {};
+  if (when.country && when.country !== context.countryCode) {
+    return false;
+  }
+  if (when.stage && when.stage !== context.stage) {
+    return false;
+  }
+  if (when.segment && when.segment !== context.segment) {
+    return false;
+  }
+  return true;
+}
+
+function _selectRule(controls, context) {
+  const matching = (controls.rules || [])
+    .filter((rule) => _ruleMatchesContext(rule, context))
+    .map((rule, idx) => ({
+      idx,
+      rule,
+      specificity:
+        (rule.when?.country ? 1 : 0) + (rule.when?.stage ? 1 : 0) + (rule.when?.segment ? 1 : 0),
+    }))
+    .sort((a, b) => b.specificity - a.specificity || a.idx - b.idx);
+
+  return matching[0]?.rule || null;
+}
+
+function _getMapValue(map, key) {
+  if (!map || typeof map !== 'object') {
+    return null;
+  }
+  if (map[key] != null) {
+    return map[key];
+  }
+  return map._all != null ? map._all : null;
+}
+
+function _formatPerCredit(amountMinor, credits, cc, decimals) {
+  const safeCredits = Math.max(1, _num(credits, 1));
+  const value = amountMinor / cc.subunits / safeCredits;
+  const precision = Math.round(_clamp(decimals, 2, 4));
+  try {
+    const raw = new Intl.NumberFormat(cc.locale, {
+      minimumFractionDigits: precision,
+      maximumFractionDigits: precision,
+    }).format(value);
+    return `${cc.symbol}${raw}`;
+  } catch {
+    return `${cc.symbol}${value.toFixed(precision)}`;
+  }
+}
+
+function _applyDiscountLabelMode(label, mode) {
+  if (!label || typeof label !== 'string') {
+    return label;
+  }
+
+  const match = label.match(/save\s+(?:up\s+to\s+)?(\d+%)/i);
+  if (!match) {
+    return label;
+  }
+
+  if (mode === 'up_to') {
+    return `SAVE UP TO ${match[1]}`;
+  }
+  return `SAVE ${match[1]}`;
+}
+
+function _applyPricingControls(pricing, controls, countryCode, pricingContext = {}) {
+  const policy = controls.displayPolicy || DEFAULT_PRICING_CONTROL_POLICY;
+  const context = {
+    countryCode: _normalizeCountryCode(countryCode) || 'US',
+    stage: _normalizeToken(pricingContext.stage),
+    segment: _normalizeToken(pricingContext.segment),
+  };
+  const rule = _selectRule(controls, context);
+  const cc = pricing.currencyConfig || CURRENCY_CONFIG.USD;
+
+  if (rule) {
+    const trialMultiplier = _normalizeMultiplier(rule.multipliers?.trial, 1);
+    pricing.trial.amount = Math.max(0, Math.round(pricing.trial.amount * trialMultiplier));
+    pricing.trial.display = formatCurrency(pricing.trial.amount / cc.subunits, cc);
+
+    for (const [tierId, tier] of Object.entries(pricing.tiers || {})) {
+      const tierMultiplier = _normalizeMultiplier(_getMapValue(rule.multipliers?.tiers, tierId), 1);
+      const prices = tier.prices || {};
+      const monthly = prices.monthly;
+      const monthlyAmount = monthly
+        ? Math.max(0, Math.round(monthly.amount * tierMultiplier))
+        : null;
+
+      for (const [periodId, periodPricing] of Object.entries(prices)) {
+        const overrideDiscount = rule.discountOverrides?.[periodId];
+        let amount = Math.max(0, Math.round(periodPricing.amount * tierMultiplier));
+        let discount = periodPricing.discount;
+
+        if (periodId !== 'monthly' && overrideDiscount != null && monthlyAmount != null) {
+          discount = _normalizeDiscount(overrideDiscount);
+          amount = Math.max(0, Math.round(monthlyAmount * periodPricing.months * (1 - discount)));
+        }
+
+        periodPricing.amount = amount;
+        periodPricing.display = formatCurrency(amount / cc.subunits, cc);
+        periodPricing.discount = discount;
+        periodPricing.savedPercent = discount > 0 ? `${Math.round(discount * 100)}%` : null;
+        periodPricing.perMonth =
+          periodPricing.months > 0
+            ? `${formatCurrency(Math.round(amount / periodPricing.months) / cc.subunits, cc)}/mo`
+            : null;
+      }
+
+      const badgeOverride = _getMapValue(rule.badgeOverrides?.tiers, tierId);
+      if (badgeOverride) {
+        tier.badge = badgeOverride;
+      }
+    }
+
+    const legacyTierMultiplier =
+      _normalizeMultiplier(_getMapValue(rule.multipliers?.tiers, 'base'), 1) || 1;
+    for (const [periodId, periodPricing] of Object.entries(pricing.periods || {})) {
+      const overrideDiscount = rule.discountOverrides?.[periodId];
+      let amount = Math.max(0, Math.round(periodPricing.amount * legacyTierMultiplier));
+      let discount = periodPricing.discount;
+
+      if (periodId !== 'monthly' && overrideDiscount != null) {
+        discount = _normalizeDiscount(overrideDiscount);
+        const monthlyAmount = Math.round((pricing.periods.monthly?.amount || amount) * legacyTierMultiplier);
+        amount = Math.max(0, Math.round(monthlyAmount * periodPricing.months * (1 - discount)));
+      }
+
+      periodPricing.amount = amount;
+      periodPricing.display = formatCurrency(amount / cc.subunits, cc);
+      periodPricing.discount = discount;
+      periodPricing.savedPercent = discount > 0 ? `${Math.round(discount * 100)}%` : null;
+      periodPricing.perMonth =
+        periodPricing.months > 0
+          ? `${formatCurrency(Math.round(amount / periodPricing.months) / cc.subunits, cc)}/mo`
+          : null;
+    }
+
+    for (const [packId, pack] of Object.entries(pricing.creditPacks || {})) {
+      const packMultiplier = _normalizeMultiplier(_getMapValue(rule.multipliers?.credits, packId), 1);
+      const nextAmount = Math.max(0, Math.round(pack.pricing.amount * packMultiplier));
+      pack.pricing.amount = nextAmount;
+      pack.pricing.display = formatCurrency(nextAmount / cc.subunits, cc);
+
+      const badgeOverride = _getMapValue(rule.badgeOverrides?.creditPacks, packId);
+      if (badgeOverride) {
+        pack.badge = badgeOverride;
+      }
+    }
+
+    for (const [addonId, addon] of Object.entries(pricing.addons?.integrations || {})) {
+      if (!addon.pricing || addon.pricing.amount <= 0) {
+        continue;
+      }
+      const addonMultiplier = _normalizeMultiplier(_getMapValue(rule.multipliers?.addons, addonId), 1);
+      const nextAmount = Math.max(0, Math.round(addon.pricing.amount * addonMultiplier));
+      addon.pricing.amount = nextAmount;
+      addon.pricing.display = formatCurrency(nextAmount / cc.subunits, cc);
+    }
+
+    for (const [addonId, addon] of Object.entries(pricing.addons?.features || {})) {
+      if (!addon.pricing || addon.pricing.amount <= 0) {
+        continue;
+      }
+      const addonMultiplier = _normalizeMultiplier(_getMapValue(rule.multipliers?.addons, addonId), 1);
+      const nextAmount = Math.max(0, Math.round(addon.pricing.amount * addonMultiplier));
+      addon.pricing.amount = nextAmount;
+      addon.pricing.display = formatCurrency(nextAmount / cc.subunits, cc);
+    }
+  }
+
+  for (const pack of Object.values(pricing.creditPacks || {})) {
+    if (!pack?.pricing) {
+      continue;
+    }
+    pack.perCredit = _formatPerCredit(
+      pack.pricing.amount,
+      pack.credits,
+      cc,
+      policy.creditPerUnitDecimals
+    );
+    pack.badge = _applyDiscountLabelMode(pack.badge, policy.discountLabelMode);
+  }
+
+  pricing.displayPolicy = {
+    ...policy,
+    matchedRuleId: rule?.id || null,
+    context,
+  };
+
+  return pricing;
 }
 
 /**
@@ -456,19 +851,22 @@ function roundTo(amount, suffix, step) {
  *   tiers.starter.prices.monthly = { amount, display }
  *   tiers.starter.prices.quarterly = { amount, display, perMonth }
  */
-async function getLocalPricing(env, countryCode) {
+async function getLocalPricing(env, countryCode, pricingContext = {}) {
+  const controls = await getPricingControls(env);
   const currency = COUNTRY_CURRENCY[countryCode] || 'USD';
   const ppp = PPP_FACTORS[countryCode] || PPP_FACTORS._default;
   const cc = CURRENCY_CONFIG[currency] || CURRENCY_CONFIG.USD;
 
   if (currency === 'USD') {
-    return buildUSDPricing();
+    const usdPricing = buildUSDPricing(countryCode);
+    return _applyPricingControls(usdPricing, controls, countryCode, pricingContext);
   }
 
   const fxRate = await getLiveRate(env, currency);
   if (!fxRate) {
     logger.warn(`[Pricing] No FX rate for ${currency}, falling back to USD`);
-    return buildUSDPricing();
+    const usdFallback = buildUSDPricing(countryCode);
+    return _applyPricingControls(usdFallback, controls, countryCode, pricingContext);
   }
 
   const fmt = (cents) => {
@@ -482,7 +880,7 @@ async function getLocalPricing(env, countryCode) {
 
   const fmtPerCredit = (cents, credits) => {
     const local = computeLocalPrice(cents, fxRate, ppp);
-    return formatCurrency(local / cc.subunits / credits, cc);
+    return _formatPerCredit(local, credits, cc, controls.displayPolicy.creditPerUnitDecimals);
   };
 
   // Trial (from pricing-engine TRIAL config)
@@ -569,7 +967,7 @@ async function getLocalPricing(env, countryCode) {
     };
   }
 
-  return {
+  const pricing = {
     currency,
     currencyConfig: cc,
     fxRate,
@@ -588,9 +986,11 @@ async function getLocalPricing(env, countryCode) {
       cached: true,
     },
   };
+
+  return _applyPricingControls(pricing, controls, countryCode, pricingContext);
 }
 
-function buildUSDPricing() {
+function buildUSDPricing(countryCode = 'US') {
   const cc = CURRENCY_CONFIG.USD;
   const fmt = (cents) => ({
     amount: cents,
@@ -641,7 +1041,12 @@ function buildUSDPricing() {
     creditPacks[key] = {
       ...pack,
       pricing: fmt(pack.baseUSD),
-      perCredit: formatCurrency(pack.baseUSD / 100 / pack.credits, cc),
+      perCredit: _formatPerCredit(
+        pack.baseUSD,
+        pack.credits,
+        cc,
+        DEFAULT_PRICING_CONTROL_POLICY.creditPerUnitDecimals
+      ),
     };
   }
 
@@ -676,7 +1081,7 @@ function buildUSDPricing() {
     currencyConfig: cc,
     fxRate: 1,
     pppFactor: 1,
-    countryCode: 'US',
+    countryCode,
     trial,
     tiers,
     periods,
@@ -771,6 +1176,9 @@ export {
   COUNTRY_CURRENCY,
   MIN_AMOUNTS,
   CURRENCY_CONFIG,
+  PRICING_CONTROL_KV_KEY,
+  PRICING_CONTROL_SCHEMA_VERSION,
+  DEFAULT_PRICING_CONTROL_POLICY,
 
   // Dynamic pricing
   getLocalPricing,
@@ -778,6 +1186,9 @@ export {
   getLiveRate,
   computeLocalPrice,
   charmRound,
+  getPricingControls,
+  savePricingControls,
+  sanitizePricingControls,
 
   // Coupon helpers
   validateCoupon,

@@ -153,6 +153,7 @@ export const JOURNEY_EVENTS = {
   SETTINGS_VIEWED: 'settings_viewed',
   BILLING_VIEWED: 'billing_viewed',
   ENTERPRISE_INQUIRY: 'enterprise_inquiry',
+  CONSENT_RECORDED: 'consent_recorded',
   DISCONNECT: 'disconnect',
   FORGET_ME: 'forget_me',
 };

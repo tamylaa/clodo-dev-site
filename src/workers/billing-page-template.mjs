@@ -16,7 +16,7 @@
  * @module billing-page-template
  */
 
-import { CREDIT_COSTS } from './pricing-config.mjs';
+import { CREDIT_COSTS, COMPETITOR_REFERENCE } from './pricing-config.mjs';
 import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
 import { PAYMENT_URLS } from '../config/api-constants.mjs';
 import { NAV_ITEMS } from '../config/page-nav.mjs';
@@ -107,38 +107,42 @@ function buildBillingPage({
       ${credits > 0 ? `<div class="status-grid"><div class="stat"><span class="stat-label">AI Credits</span><span class="stat-value">${credits} (saved)</span></div></div>` : ''}
     </div>`;
 
-  // Build tier comparison cards
+  // Build tier comparison cards — outcome-driven features
+  // Pricing is a requirements discovery toolkit: help the user understand what outcome they need
   const tierFeatures = {
     free: [
-      '1 site',
-      'Weekly data refresh',
+      '1 site monitored',
+      'Weekly SEO snapshot',
       '5 AI credits/mo',
-      '30-day retention',
-      'GSC + PageSpeed',
+      'GSC + PageSpeed data',
+      'Share reports with anyone',
     ],
     starter: [
-      '3 sites',
+      'Everything in Free, plus:',
+      '3 sites monitored',
       'Daily data refresh',
       '50 AI credits/mo',
-      '90-day retention',
-      'GSC + PageSpeed + Bing',
-      'Alerts & exports',
+      'Alerts when rankings change',
+      'Export reports (PDF/CSV)',
+      'Refer & earn 20% commission',
     ],
     growth: [
-      '10 sites',
-      'Daily data refresh',
+      'Everything in Starter, plus:',
+      '10 sites monitored',
       '200 AI credits/mo',
-      '1-year retention',
-      '5 integrations',
-      'AI assistant + team access + API',
+      'AI-powered recommendations',
+      '1-year data history',
+      'Track share link engagement',
+      'API access for automations',
     ],
     pro: [
-      '50 sites',
-      'Real-time refresh',
+      'Everything in Growth, plus:',
+      '50 sites monitored',
       '500 AI credits/mo',
-      '2-year retention',
-      'All integrations',
-      'All features unlocked',
+      'Real-time data refresh',
+      '2-year data history',
+      'All integrations included',
+      'Priority support',
     ],
   };
   const tierIcons = {
@@ -166,7 +170,13 @@ function buildBillingPage({
          <div class="card-per-mo tier-period-label" data-tier="${tierId}">billed monthly</div>`;
 
     const features = tierFeatures[tierId] || [];
-    const featureListHtml = features.map((f) => `<li>${esc(f)}</li>`).join('');
+    const featureListHtml = features.map((f) => {
+      // "Everything in X, plus:" lines rendered as a tier-inheritance label, not a checkmark bullet
+      if (f.startsWith('Everything in ')) {
+        return `<li class="tier-inherit">${esc(f)}</li>`;
+      }
+      return `<li>${esc(f)}</li>`;
+    }).join('');
 
     return `
     <div class="tier-card${isPopular ? ' popular' : ''}${isBest ? ' best' : ''}${isFree ? ' free-tier' : ''}" data-tier="${tierId}" ${isFree ? '' : `onclick="selectTier('${tierId}')"`}>
@@ -246,17 +256,66 @@ function buildBillingPage({
     .join('');
 
   // Competitor comparison
+  const competitorPricingMode = pricing.displayPolicy?.competitorPricingMode || 'usd_benchmark';
+  const useLocalizedCompetitorPricing =
+    competitorPricingMode === 'localized_estimate' &&
+    pricing.currency !== 'USD' &&
+    Number.isFinite(pricing.fxRate) &&
+    Number.isFinite(pricing.pppFactor);
+
+  const formatMinorDisplay = (minorUnits) => {
+    const cc = pricing.currencyConfig || { symbol: '$', locale: 'en-US', subunits: 100 };
+    const value = minorUnits / (cc.subunits || 100);
+    try {
+      const raw = new Intl.NumberFormat(cc.locale || 'en-US', {
+        minimumFractionDigits: value < 1 ? 2 : 0,
+        maximumFractionDigits: value < 1 ? 2 : 0,
+      }).format(value);
+      return `${cc.symbol || '$'}${raw}`;
+    } catch {
+      return `${cc.symbol || '$'}${Math.round(value)}`;
+    }
+  };
+
+  const formatCompetitorDisplay = (usdMinorUnits) => {
+    if (useLocalizedCompetitorPricing) {
+      const localizedMinor = Math.max(
+        0,
+        Math.round(usdMinorUnits * Number(pricing.fxRate) * Number(pricing.pppFactor))
+      );
+      return formatMinorDisplay(localizedMinor);
+    }
+    return `$${Math.round(usdMinorUnits / 100)}`;
+  };
+
+  const competitorBenchmarks = [
+    { name: 'Ahrefs Lite', usdMinor: COMPETITOR_REFERENCE?.ahrefs?.entry || 2900 },
+    { name: 'Semrush Pro', usdMinor: COMPETITOR_REFERENCE?.semrush?.entry || 13995 },
+    { name: 'Moz Standard', usdMinor: COMPETITOR_REFERENCE?.moz?.entry || 9900 },
+  ];
+
+  const competitorRows = competitorBenchmarks
+    .map(
+      (item) =>
+        `<div class="comparison-row"><span>${esc(item.name)}</span><span class="comp-price">${esc(formatCompetitorDisplay(item.usdMinor))}/mo</span></div>`
+    )
+    .join('');
+
+  const growthMonthlyDisplay =
+    tiers?.growth?.prices?.monthly?.display || pricing?.periods?.monthly?.display || null;
+  const growthComparisonDisplay = growthMonthlyDisplay ? `${growthMonthlyDisplay}/mo` : 'N/A';
+
   const competitorHtml = `
-    <div class="comparison-row"><span>Ahrefs Lite</span><span class="comp-price">$29/mo</span></div>
-    <div class="comparison-row"><span>Semrush Pro</span><span class="comp-price">$140/mo</span></div>
-    <div class="comparison-row"><span>Moz Standard</span><span class="comp-price">$99/mo</span></div>
-    <div class="comparison-row you"><span>${esc(brand.productName)} Growth</span><span class="comp-price our-price">$24/mo</span></div>`;
+    ${competitorRows}
+    <div class="comparison-row you"><span>${esc(brand.productName)} Growth</span><span class="comp-price our-price">${esc(growthComparisonDisplay)}</span></div>`;
 
   return `<!DOCTYPE html><html lang="en" data-theme="dark"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pricing &mdash; ${esc(brand.productName)}</title>
+<script>try{if(localStorage.getItem('cockpit-theme')!=='dark'){document.documentElement.setAttribute('data-theme','light');}}catch(e){}</script>
 <style>
 :root{--bg:#0f172a;--card:#1e293b;--card2:#283548;--border:#334155;--text:#e2e8f0;--muted:#94a3b8;--dim:#64748b;--accent:#3b82f6;--glow:rgba(59,130,246,.2);--success:#10b981;--warn:#f59e0b;--danger:#ef4444;--purple:#8b5cf6;--gradient:linear-gradient(135deg,#3b82f6,#8b5cf6);}
+[data-theme="light"]{--bg:#f8f9fb;--card:#ffffff;--card2:#f1f5f9;--border:#e2e8f0;--text:#1e293b;--muted:#64748b;--dim:#94a3b8;--glow:rgba(59,130,246,.08);}
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
 
@@ -320,6 +379,8 @@ h1{font-size:1.5rem;font-weight:700;margin-bottom:.3rem}
 .card-features{list-style:none;text-align:left;margin-top:auto;padding-top:.75rem;border-top:1px solid var(--border);flex-grow:1}
 .card-features li{font-size:.72rem;color:var(--muted);padding:.2rem 0;display:flex;gap:.4rem}
 .card-features li::before{content:'\\2713';color:var(--success);font-weight:700;flex-shrink:0}
+.card-features li.tier-inherit{font-size:.68rem;color:var(--accent);font-style:italic;margin-bottom:.25rem}
+.card-features li.tier-inherit::before{content:'\\21B3';color:var(--accent)}
 .card-badge{position:absolute;top:-.55rem;right:.75rem;font-size:.6rem;font-weight:700;letter-spacing:.5px;padding:.15rem .5rem;border-radius:4px}
 .pop-badge{background:var(--purple);color:#fff}.rec-badge{background:var(--success);color:#fff}.save-badge{background:var(--success);color:#fff}
 
@@ -405,14 +466,13 @@ h1{font-size:1.5rem;font-weight:700;margin-bottom:.3rem}
 <header class="topbar">
   <div class="topbar-left"><span class="logo">&#x25C9;</span><span class="logo-text">${esc(brand.productName)}</span></div>
   <nav class="topbar-nav">
-    ${
-      isPublic
-        ? `
+    ${isPublic
+      ? `
     <a href="${workerUrl}/">Home</a>
     <a href="${workerUrl}/cockpit">Demo</a>
     <a href="${workerUrl}/pricing" class="active">Pricing</a>
     `
-        : `
+      : `
     <a href="${workerUrl}/my${sp}">Cockpit</a>
     <a href="${workerUrl}/my/settings${sp}">Settings</a>
     <a href="${workerUrl}${NAV_ITEMS.billing.path}${sp}" class="active">${NAV_ITEMS.billing.label}</a>
@@ -429,8 +489,8 @@ h1{font-size:1.5rem;font-weight:700;margin-bottom:.3rem}
   ${bannerHtml}
 
   <h1>Pick your plan</h1>
-  <p class="subtitle">Powerful SEO analytics at a fraction of the cost.</p>
-  <p class="value-prop">&#x2728; 5&times; cheaper than Ahrefs, Semrush &amp; Moz &mdash; same core visibility data</p>
+  <p class="subtitle">Know exactly where your site stands — and what to do next.</p>
+  <p class="value-prop">&#x2728; Start free, upgrade when you need more sites, AI credits, or deeper insights</p>
 
   ${isPublic ? '' : statusHtml}
 
@@ -457,55 +517,30 @@ h1{font-size:1.5rem;font-weight:700;margin-bottom:.3rem}
     <div class="comparison-table">${competitorHtml}</div>
   </details>
 
-  <!-- ═══ COCKPIT ACCESS (legacy — now driven by tiers above) ═══ -->
-  <p style="color:var(--muted);font-size:.85rem;margin-bottom:1rem">
-    ${
-      isActive
-        ? 'Extend your access or switch tiers. Time stacks &mdash; buy again to extend.'
-        : isExpired
-          ? 'Your access expired. Reactivate below to pick up where you left off.'
-          : 'Credits power AI features: chat, content rewrites, forecasts. Buy what you need. Credits never expire.'
-    }
-  </p>
-
-  <!-- ═══ AI CREDITS ═══ -->
-  <div class="section-title">&#x1F9E0; AI Credits <span style="font-size:.75rem;color:var(--dim);font-weight:400">&mdash; you have <strong style="color:var(--accent)">${credits}</strong> credits</span></div>
-  <p style="color:var(--muted);font-size:.85rem;margin-bottom:1rem">
-    Credits power AI features: chat, content rewrites, forecasts. Buy what you need. Credits never expire.
-  </p>
-
-  <div class="credit-grid" id="credit-grid">
-    ${creditCardsHtml}
-  </div>
-
-  <!-- What credits cost -->
-  <details style="margin-bottom:1rem">
-    <summary style="color:var(--muted);font-size:.8rem;cursor:pointer">What do credits cost per operation?</summary>
-    <div class="costs-table">${creditCostsHtml}</div>
+  <!-- ═══ AI CREDITS (collapsible) ═══ -->
+  <details style="margin-bottom:1.5rem">
+    <summary class="section-title" style="cursor:pointer;list-style:none;display:flex;align-items:center;gap:.5rem">&#x1F9E0; Need extra AI credits? <span style="font-size:.75rem;color:var(--dim);font-weight:400">&mdash; you have <strong style="color:var(--accent)">${credits}</strong></span></summary>
+    <p style="color:var(--muted);font-size:.85rem;margin:.75rem 0 1rem">
+      Credits power AI features: chat, content rewrites, forecasts. Buy what you need. Credits never expire.
+    </p>
+    <div class="credit-grid" id="credit-grid">
+      ${creditCardsHtml}
+    </div>
+    <details style="margin-bottom:1rem">
+      <summary style="color:var(--muted);font-size:.8rem;cursor:pointer">What do credits cost per operation?</summary>
+      <div class="costs-table">${creditCostsHtml}</div>
+    </details>
   </details>
 
-  <!-- ═══ ADD-ONS ═══ -->
-  ${
-    Object.keys(addonIntegrations).length > 0
-      ? `
-  <div class="section-title">&#x1F9E9; Integration Add-ons <span style="font-size:.7rem;color:var(--dim);font-weight:400">&mdash; enhance your cockpit</span></div>
-  <p style="color:var(--muted);font-size:.85rem;margin-bottom:1rem">
-    Connect more data sources. Each add-on is billed monthly and can be cancelled anytime.
-  </p>
-  <div class="addon-grid">${addonCardsHtml}</div>`
-      : ''
-  }
-
   <!-- ═══ COUPON ═══ -->
-  ${
-    isPublic
+  ${isPublic
       ? ''
       : `<div class="coupon-row">
     <input class="coupon-input" id="coupon-input" type="text" placeholder="Have a coupon code?" maxlength="20">
     <button class="btn btn-outline" onclick="applyCoupon()">Apply</button>
   </div>
   <div id="coupon-result"></div>`
-  }
+    }
 
   <!-- ═══ PAY ═══ -->
   <div class="section-title" id="pay-section">&#x1F4B3; ${isPublic ? 'Get Started' : 'Pay with'}</div>
@@ -547,10 +582,10 @@ function setPeriod(period) {
     if (period === 'monthly') el.textContent = 'billed monthly';
     else if (period === 'quarterly') {
       var pe = document.querySelector('.tier-price[data-tier="' + el.dataset.tier + '"]');
-      el.textContent = (pe ? pe.dataset.permoQuarterly : '') + ' per month';
+      el.textContent = (pe ? pe.dataset.permoQuarterly : '');
     } else {
       var pe = document.querySelector('.tier-price[data-tier="' + el.dataset.tier + '"]');
-      el.textContent = (pe ? pe.dataset.permoAnnual : '') + ' per month';
+      el.textContent = (pe ? pe.dataset.permoAnnual : '');
     }
   });
   updatePayButton();
@@ -636,8 +671,7 @@ async function applyCoupon() {
 
 async function pay() {
   if (!state.purchaseType) return;
-  ${
-    isPublic
+  ${isPublic
       ? `
   // Public mode: redirect to sign-up, preserving selected plan in URL
   var params = new URLSearchParams();
@@ -648,7 +682,7 @@ async function pay() {
   return;
   `
       : ''
-  }
+    }
   var gateway = document.querySelector('input[name=gateway]:checked')?.value || 'razorpay';
   var overlay = document.getElementById('overlay');
   overlay.classList.add('show');

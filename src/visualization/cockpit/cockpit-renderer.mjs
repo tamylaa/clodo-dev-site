@@ -390,11 +390,12 @@ export function computeCockpitData(analyticsData = {}) {
   const productName = branding.productName || PLATFORM_DEFAULTS.productName;
 
   const meta = {
-    timestamp: consolidatedData?.metadata?.extractedAt
-      ? new Date(consolidatedData.metadata.extractedAt).toISOString()
-      : consolidatedData?.cachedAt
-        ? new Date(consolidatedData.cachedAt).toISOString()
-        : null,
+    timestamp: (() => {
+      const raw = consolidatedData?.metadata?.extractedAt || consolidatedData?.cachedAt;
+      if (!raw) return null;
+      const d = new Date(raw);
+      return Number.isNaN(d.getTime()) ? null : d.toISOString();
+    })(),
     gscEndDate: consolidatedData?.metadata?.gscEndDate || null,
     dataLagDays: consolidatedData?.metadata?.dataLagDays ?? null,
     dateRange: consolidatedData?.metadata?.dateRange || null,
@@ -496,7 +497,7 @@ export function computeCockpitData(analyticsData = {}) {
   let checkIns = [];
   if (impactData?.checkIns?.length) {
     checkIns = impactData.checkIns;
-  } else if (impactData?.measurements?.length) {
+  } else if (Array.isArray(impactData?.measurements) && impactData.measurements.length) {
     // Fallback: if upstream didn't attach check-ins but measurements exist,
     // convert measurement records to minimal check-in format for display.
     checkIns = impactData.measurements

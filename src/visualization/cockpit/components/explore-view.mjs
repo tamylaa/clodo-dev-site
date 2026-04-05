@@ -91,13 +91,13 @@ function buildDeferredExploreRoadmapCard(groups) {
         </div>
         <div class="first-run-roadmap-groups">
           ${groups
-            .map(
-              (group) => `<div class="ec-so-what">
+      .map(
+        (group) => `<div class="ec-so-what">
             <span class="ec-sw-icon">•</span>
             <span><strong>${esc(group.label)}:</strong> ${esc(group.detail)}</span>
           </div>`
-            )
-            .join('')}
+      )
+      .join('')}
         </div>
         <div class="empty-state-actions">
           <button class="empty-state-cta" onclick="switchView('action')">${esc(roadmapActionStart)}</button>
@@ -224,84 +224,88 @@ export function buildExploreView(d) {
   const keywordClusters = deferFirstRunSection('exploreTopicClusters')
     ? ''
     : sectionGate(
-        'exploreTopicClusters',
-        d,
-        () =>
-          buildKeywordClusterCard(consolidatedData, intentAnalysis) ||
-          buildExploreEmptyCard(
-            t('explore.keywordTopicClusters'),
-            '🧩',
-            t('explore.empty.topicClustersSparseHeading'),
-            t('explore.empty.topicClustersSparseBody')
-          ),
-        {
-          emptyHtml: buildExploreEmptyCard(
-            t('explore.keywordTopicClusters'),
-            '🧩',
-            t('explore.empty.topicClustersHeading'),
-            isFirstVisit
-              ? t('explore.empty.topicClustersBodyFirstVisit')
-              : t('explore.empty.topicClustersBodyReturning')
-          ),
-        }
-      );
+      'exploreTopicClusters',
+      d,
+      () =>
+        buildKeywordClusterCard(consolidatedData, intentAnalysis) ||
+        buildExploreEmptyCard(
+          t('explore.keywordTopicClusters'),
+          '🧩',
+          t('explore.empty.topicClustersSparseHeading'),
+          t('explore.empty.topicClustersSparseBody')
+        ),
+      {
+        emptyHtml: buildExploreEmptyCard(
+          t('explore.keywordTopicClusters'),
+          '🧩',
+          t('explore.empty.topicClustersHeading'),
+          isFirstVisit
+            ? t('explore.empty.topicClustersBodyFirstVisit')
+            : t('explore.empty.topicClustersBodyReturning')
+        ),
+      }
+    );
   const pageDashboard =
     deferFirstRunSection('explorePagePerformance') ||
-    !sectionVisible('explorePagePerformance', true)
+      !sectionVisible('explorePagePerformance', true)
       ? ''
       : buildPageDashboard(pageData, consolidatedData);
   const intentDistribution = deferFirstRunSection('exploreIntentDistribution')
     ? ''
     : sectionGate(
-        'exploreIntentDistribution',
-        d,
-        () => buildIntentDistributionCard(intentAnalysis),
-        {
-          emptyHtml: buildExploreEmptyCard(
-            t('explore.intentDistribution'),
-            '🧭',
-            t('explore.empty.intentHeading'),
-            t('explore.empty.intentBody')
-          ),
-        }
-      );
+      'exploreIntentDistribution',
+      d,
+      () => buildIntentDistributionCard(intentAnalysis),
+      {
+        emptyHtml: buildExploreEmptyCard(
+          t('explore.intentDistribution'),
+          '🧭',
+          t('explore.empty.intentHeading'),
+          t('explore.empty.intentBody')
+        ),
+      }
+    );
   const deviceBreakdown = deferFirstRunSection('exploreDeviceBreakdown')
     ? ''
     : sectionGate(
-        'exploreDeviceBreakdown',
-        d,
-        () => buildDeviceBreakdownCard(siteStats, pageData),
-        {
-          emptyHtml: buildExploreEmptyCard(
-            t('explore.deviceBreakdown'),
-            '📱',
-            t('explore.empty.deviceBreakdownHeading'),
-            isFirstVisit
-              ? t('explore.empty.deviceBreakdownBodyFirstVisit')
-              : t('explore.empty.deviceBreakdownBodyReturning')
-          ),
-        }
-      );
+      'exploreDeviceBreakdown',
+      d,
+      () => buildDeviceBreakdownCard(siteStats, pageData),
+      {
+        emptyHtml: buildExploreEmptyCard(
+          t('explore.deviceBreakdown'),
+          '📱',
+          t('explore.empty.deviceBreakdownHeading'),
+          isFirstVisit
+            ? t('explore.empty.deviceBreakdownBodyFirstVisit')
+            : t('explore.empty.deviceBreakdownBodyReturning')
+        ),
+      }
+    );
   const indexing = deferFirstRunSection('exploreIndexing')
     ? ''
     : sectionGate('exploreIndexing', d, () => buildIndexingCard(indexingResults), {
-        emptyHtml: buildExploreEmptyCard(
-          t('explore.indexingStatus'),
-          '🕸️',
-          t('explore.empty.indexingHeading'),
-          t('explore.empty.indexingBody')
-        ),
-      });
+      emptyHtml: buildExploreEmptyCard(
+        t('explore.indexingStatus'),
+        '🕸️',
+        t('explore.empty.indexingHeading'),
+        t('explore.empty.indexingBody'),
+        'Scan pages →',
+        'triggerContentCrawl()'
+      ),
+    });
   const competitors = deferFirstRunSection('exploreCompetitorLeaderboard')
     ? ''
     : sectionGate('exploreCompetitorLeaderboard', d, () => buildCompetitorCard(serpAnalysis), {
-        emptyHtml: buildExploreEmptyCard(
-          t('explore.competitorLeaderboard'),
-          '🥊',
-          t('explore.empty.competitorHeading'),
-          t('explore.empty.competitorBody')
-        ),
-      });
+      emptyHtml: buildExploreEmptyCard(
+        t('explore.competitorLeaderboard'),
+        '🥊',
+        t('explore.empty.competitorHeading'),
+        t('explore.empty.competitorBody'),
+        'Run SERP analysis →',
+        'triggerRefresh()'
+      ),
+    });
   const mismatched = buildMismatchCard(d.intentAnalysis?.intentMismatches || []);
   const vitals = buildVitalsCard(d.pageSpeed, {
     hasRunAnalytics: Boolean(consolidatedData) && Object.keys(consolidatedData).length > 0,
@@ -310,26 +314,26 @@ export function buildExploreView(d) {
   const authority = deferFirstRunSection('exploreDomainAuthority')
     ? ''
     : sectionGate(
-        'exploreDomainAuthority',
-        d,
-        () =>
-          buildAuthorityCard(
-            d.backlinks,
-            siteDomain,
-            consolidatedData?.gsc?.queries || [],
-            d.backlinkTrends
-          ),
-        {
-          emptyHtml: buildExploreEmptyCard(
-            t('explore.domainAuthorityBacklinks'),
-            '🔗',
-            t('explore.empty.authorityHeading'),
-            t('explore.empty.authorityBody'),
-            t('common.openSettings'),
-            "window.location.href='/my/settings'"
-          ),
-        }
-      );
+      'exploreDomainAuthority',
+      d,
+      () =>
+        buildAuthorityCard(
+          d.backlinks,
+          siteDomain,
+          consolidatedData?.gsc?.queries || [],
+          d.backlinkTrends
+        ),
+      {
+        emptyHtml: buildExploreEmptyCard(
+          t('explore.domainAuthorityBacklinks'),
+          '🔗',
+          t('explore.empty.authorityHeading'),
+          t('explore.empty.authorityBody'),
+          t('common.openSettings'),
+          "window.location.href='/my/settings'"
+        ),
+      }
+    );
   const platformAnalytics = buildPlatformAnalyticsCard(siteStats);
   const keywordOpportunityMap = sectionGate(
     'exploreKeywordOpportunityMap',
@@ -354,7 +358,7 @@ export function buildExploreView(d) {
 
   // Insights Engine cards (auto-detected issues + opportunities)
   const insightsOutput = d.insightsEngine || {};
-  const insightsList = insightsOutput.insights || [];
+  const insightsList = Array.isArray(insightsOutput.insights) ? insightsOutput.insights : [];
   const insightsSummary = buildInsightsSummaryCard(insightsOutput);
   const cannibalizationCard = buildCannibalizationCard(insightsList);
   const contentDecayCard = buildContentDecayCard(insightsList);
@@ -397,12 +401,12 @@ export function buildExploreView(d) {
     ...(vitals ? [{ id: 'explore-vitals', icon: '⚡', label: 'Vitals' }] : []),
     ...(insightsList.length > 0
       ? [
-          {
-            id: 'explore-insights-engine',
-            icon: '🔍',
-            label: 'Insights (' + insightsList.length + ')',
-          },
-        ]
+        {
+          id: 'explore-insights-engine',
+          icon: '🔍',
+          label: 'Insights (' + insightsList.length + ')',
+        },
+      ]
       : []),
   ];
   const sectionNav = `<nav class="explore-section-nav explore-section-nav--sticky" aria-label="Jump to section">
@@ -523,9 +527,8 @@ export function buildExploreView(d) {
     ${authority}
 
     <!-- 16. Insights Engine — Auto-detected SEO issues & opportunities -->
-    ${
-      insightsSummary
-        ? `
+    ${insightsSummary
+      ? `
     <details id="explore-insights-engine" class="explore-card insights-engine-section"${insightsList.filter((i) => i.severity === 'critical' || i.severity === 'high').length > 0 ? ' open' : ''}>
       <summary class="ec-summary">
         <span class="ec-icon">🔍</span>
@@ -552,7 +555,7 @@ export function buildExploreView(d) {
         ${linkGraphCard}
       </div>
     </details>`
-        : ''
+      : ''
     }
 
     <!-- 17. Platform Analytics (Firebase/GA4, Vercel, Netlify) -->
@@ -695,26 +698,26 @@ function buildWowTable(wowDeltas) {
       </thead>
       <tbody>
         ${metrics
-          .map((m) => {
-            const thisWeek = m.format(m.data?.current);
-            const lastWeek = m.format(m.data?.previous);
-            const delta = m.data?.delta;
-            const isPositive = m.lowerBetter ? delta < 0 : delta > 0;
-            const color =
-              delta == null || Math.abs(delta) < 1
-                ? 'var(--text-tertiary)'
-                : isPositive
-                  ? 'var(--success)'
-                  : 'var(--sev-critical)';
-            const arrow = delta == null ? '' : delta > 0 ? '↑' : delta < 0 ? '↓' : '→';
-            return `<tr>
+      .map((m) => {
+        const thisWeek = m.format(m.data?.current);
+        const lastWeek = m.format(m.data?.previous);
+        const delta = m.data?.delta;
+        const isPositive = m.lowerBetter ? delta < 0 : delta > 0;
+        const color =
+          delta == null || Math.abs(delta) < 1
+            ? 'var(--text-tertiary)'
+            : isPositive
+              ? 'var(--success)'
+              : 'var(--sev-critical)';
+        const arrow = delta == null ? '' : delta > 0 ? '↑' : delta < 0 ? '↓' : '→';
+        return `<tr>
             <td class="wow-metric-label">${m.label}</td>
             <td class="wow-metric-value">${thisWeek}</td>
             <td class="wow-metric-value">${lastWeek}</td>
             <td class="wow-metric-delta" style="color:${color}">${arrow} ${delta != null ? Math.abs(delta).toFixed(1) + '%' : '—'}</td>
           </tr>`;
-          })
-          .join('')}
+      })
+      .join('')}
       </tbody>
     </table>
     ${lagNote}
@@ -746,25 +749,24 @@ function buildHealthDiagnostic(health) {
             <div class="health-score-number">${health.score}/100</div>
             ${showGrade ? `<div class="health-score-grade">${health.grade}</div>` : ''}
           </div>
-          ${
-            health.score < 50
-              ? `<div class="health-path-to-c">
+          ${health.score < 50
+      ? `<div class="health-path-to-c">
             <strong>What gets you to a C (50+):</strong> ${esc(health.pathToC)}
           </div>`
-              : ''
-          }
+      : ''
+    }
         </div>
 
         <div class="health-breakdown-detailed">
           ${health.breakdown
-            .map((b) => {
-              const pct = Math.round((b.score / b.max) * 100);
-              const barClass =
-                pct < 40 ? 'hb-bar-critical' : pct < 70 ? 'hb-bar-warn' : 'hb-bar-good';
-              // TODO: Add task links when priority ID mapping is implemented
-              // const taskLink = b.taskId ? `<a href="#" onclick="window.startPriority('${b.taskId}'); return false;" class="health-task-link">→ See task #${b.taskId} in Action tab</a>` : '';
+      .map((b) => {
+        const pct = Math.round((b.score / b.max) * 100);
+        const barClass =
+          pct < 40 ? 'hb-bar-critical' : pct < 70 ? 'hb-bar-warn' : 'hb-bar-good';
+        // TODO: Add task links when priority ID mapping is implemented
+        // const taskLink = b.taskId ? `<a href="#" onclick="window.startPriority('${b.taskId}'); return false;" class="health-task-link">→ See task #${b.taskId} in Action tab</a>` : '';
 
-              return `<div class="hb-detailed-item">
+        return `<div class="hb-detailed-item">
               <div class="hb-header">
                 <span class="hb-label">${esc(b.label)}</span>
                 <span class="hb-score">${b.score}/${b.max}</span>
@@ -775,8 +777,8 @@ function buildHealthDiagnostic(health) {
               <div class="hb-meaning">${esc(b.meaning)}</div>
               <div class="hb-action">${esc(b.action)}</div>
             </div>`;
-            })
-            .join('')}
+      })
+      .join('')}
         </div>
 
         <div class="ec-so-what">
@@ -1305,12 +1307,12 @@ function buildKeywordClusterCard(consolidatedData, intentAnalysis) {
     const overlapRatio =
       finalClusters.length > 0
         ? Math.max(
-            ...finalClusters.map((fc) => {
-              const fcSet = new Set(fc.keywords.map((k) => k.query));
-              const overlap = [...clusterKeywordSet].filter((k) => fcSet.has(k)).length;
-              return overlap / Math.min(clusterKeywordSet.size, fcSet.size);
-            })
-          )
+          ...finalClusters.map((fc) => {
+            const fcSet = new Set(fc.keywords.map((k) => k.query));
+            const overlap = [...clusterKeywordSet].filter((k) => fcSet.has(k)).length;
+            return overlap / Math.min(clusterKeywordSet.size, fcSet.size);
+          })
+        )
         : 0;
 
     if (overlapRatio < 0.6) {
@@ -1415,11 +1417,11 @@ function buildKeywordClusterCard(consolidatedData, intentAnalysis) {
           ? `<div class="cluster-pages">
       <span class="cluster-pages-label">Pages:</span>
       ${c.pages
-        .map((p) => {
-          const path = p.url.replace(/^https?:\/\/[^/]+/, '') || '/';
-          return `<a class="cluster-page-link" href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(p.url)} (${p.count} keywords, pos ${p.position < 999 ? p.position.toFixed(1) : '?'})">${esc(path.length > 30 ? '…' + path.slice(-28) : path)}</a>`;
-        })
-        .join('')}
+            .map((p) => {
+              const path = p.url.replace(/^https?:\/\/[^/]+/, '') || '/';
+              return `<a class="cluster-page-link" href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(p.url)} (${p.count} keywords, pos ${p.position < 999 ? p.position.toFixed(1) : '?'})">${esc(path.length > 30 ? '…' + path.slice(-28) : path)}</a>`;
+            })
+            .join('')}
       ${c.cannibalizationRisk ? '<span class="cd-issue-chip cd-issue-warning" style="font-size:0.6rem">⚠ cannibalization</span>' : ''}
     </div>`
           : '';
@@ -1499,8 +1501,8 @@ function buildKeywordOpportunityMap(d) {
       <p class="kom-mobile-intro">Start with these visible-but-not-ranking keywords while you are on mobile.</p>
       <div class="kom-mobile-list">
         ${bottomRightOpportunities
-          .map(
-            (point, index) => `<article class="kom-mobile-card" role="listitem">
+        .map(
+          (point, index) => `<article class="kom-mobile-card" role="listitem">
           <div class="kom-mobile-rank">#${index + 1}</div>
           <div class="kom-mobile-copy">
             <div class="kom-mobile-keyword">${esc(getPointLabel(point, index))}</div>
@@ -1511,8 +1513,8 @@ function buildKeywordOpportunityMap(d) {
             </div>
           </div>
         </article>`
-          )
-          .join('')}
+        )
+        .join('')}
       </div>
       <p class="kom-mobile-note">Open Explore on desktop for the full quadrant map.</p>
     </div>`
@@ -1598,6 +1600,14 @@ function buildPageDashboard(pageData, consolidatedData) {
       const url = pg.page || '';
       const path = url.replace(/^https?:\/\/[^/]+/, '') || '/';
       const m = pg.metrics || {};
+      const rawHealth = pg.health;
+      const healthValue =
+        typeof rawHealth === 'string'
+          ? rawHealth
+          : (rawHealth?.status || rawHealth?.level || rawHealth?.grade || 'yellow');
+      const normalizedHealth = ['green', 'yellow', 'red'].includes(healthValue)
+        ? healthValue
+        : 'yellow';
       const keywords = pg.keywords || [];
       const deviceInfo = (pg.devices || [])
         .map((dv) => {
@@ -1609,7 +1619,7 @@ function buildPageDashboard(pageData, consolidatedData) {
       return `<div class="page-card" data-page-index="${idx}" data-page-url="${esc(path).toLowerCase()}">
       <div class="page-card-header">
         <a class="page-card-url" href="${esc(url)}" target="_blank" rel="noopener" title="${esc(url)}">${esc(path)}</a>
-        <span class="page-health-dot ${esc(pg.health || 'yellow')}" title="${esc(pg.health || 'unknown')} health"></span>
+        <span class="page-health-dot ${esc(normalizedHealth)}" title="${esc(normalizedHealth)} health"></span>
       </div>
       <div class="page-metrics-row">
         <span class="page-metric">Pos <strong>${formatPos(m.position)}</strong></span>
@@ -1622,28 +1632,26 @@ function buildPageDashboard(pageData, consolidatedData) {
         Position ${trendLabel(pg.positionTrend)} · Clicks ${trendLabel(pg.clicksTrend)}
         ${pg.volatility > 3 ? ' · <span style="color:var(--sev-high)">⚡ volatile</span>' : ''}
       </div>
-      ${
-        keywords.length > 0
+      ${keywords.length > 0
           ? `<div class="page-keywords-row">${keywords
-              .slice(0, 6)
-              .map((kw) => {
-                const kwText = typeof kw === 'string' ? kw : kw.query || kw.keyword || '';
-                return `<span class="page-kw-tag">${esc(kwText)}</span>`;
-              })
-              .join(
-                ''
-              )}${keywords.length > 6 ? `<span class="page-kw-tag">+${keywords.length - 6}</span>` : ''}</div>`
+            .slice(0, 6)
+            .map((kw) => {
+              const kwText = typeof kw === 'string' ? kw : kw.query || kw.keyword || '';
+              return `<span class="page-kw-tag">${esc(kwText)}</span>`;
+            })
+            .join(
+              ''
+            )}${keywords.length > 6 ? `<span class="page-kw-tag">+${keywords.length - 6}</span>` : ''}</div>`
           : ''
-      }
-      ${
-        m.opportunityScore > 0 || m.potentialClicks > 0
+        }
+      ${m.opportunityScore > 0 || m.potentialClicks > 0
           ? `<div class="page-card-details">
         ${m.opportunityScore > 0 ? `Opportunity: <strong>${Math.round(m.opportunityScore)}</strong>` : ''}
         ${m.potentialClicks > 0 ? ` · Potential: <strong>+${Math.round(m.potentialClicks)} clicks</strong>` : ''}
         ${deviceInfo ? ` · Devices: ${esc(deviceInfo)}` : ''}
       </div>`
           : ''
-      }
+        }
     </div>`;
     })
     .join('');

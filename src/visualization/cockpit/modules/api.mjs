@@ -76,6 +76,58 @@ export function getAPICode() {
   window.callAPI = callAPI;
 
   window.triggerRefresh = function() {
+    // /my uses user-scoped OAuth data and must refresh through the user data API,
+    // not the admin /dashboard refresh pipeline.
+    if (window.location && window.location.pathname && window.location.pathname.startsWith('/my')) {
+      var myBtn = document.getElementById('refresh-btn') || event?.target?.closest?.('.icon-btn') || document.querySelector('button[onclick*="triggerRefresh"]');
+      var myLabelEl = myBtn ? myBtn.querySelector('.btn-label') : null;
+      var myOriginalLabel = myLabelEl ? myLabelEl.textContent : null;
+
+      if (myBtn) {
+        myBtn.disabled = true;
+        myBtn.classList.add('refreshing');
+        if (myLabelEl) myLabelEl.textContent = 'Refreshing…';
+      }
+
+      window.showToast('Refreshing your Search Console data…');
+
+      fetch('/api/my/cockpit-data?refresh=1', { method: 'GET', credentials: 'same-origin' })
+        .then(function(r) {
+          return r.json().then(function(body) {
+            return { ok: r.ok, status: r.status, body: body };
+          }).catch(function() {
+            return { ok: r.ok, status: r.status, body: {} };
+          });
+        })
+        .then(function(resp) {
+          if (!resp.ok && resp.status !== 202) {
+            throw new Error(resp.body?.error || ('HTTP ' + resp.status));
+          }
+
+          if (resp.status === 202 || resp.body?.pending) {
+            window.showToast('Refresh started. Data extraction is in progress…');
+            setTimeout(function() { location.reload(); }, 3000);
+            return;
+          }
+
+          if (myLabelEl) myLabelEl.textContent = 'Updated just now';
+          if (myBtn) myBtn.classList.remove('refreshing');
+          if (myBtn) myBtn.classList.add('refresh-done');
+          window.showToast('✓ Data refreshed! Reloading…');
+          setTimeout(function() { location.reload(); }, 1200);
+        })
+        .catch(function(err) {
+          window.showToast('⚠️ Refresh failed: ' + err.message);
+          if (myBtn) {
+            myBtn.disabled = false;
+            myBtn.classList.remove('refreshing');
+            if (myLabelEl) myLabelEl.textContent = myOriginalLabel || 'Refresh';
+          }
+        });
+
+      return;
+    }
+
     var btn = document.getElementById('refresh-btn') || event?.target?.closest?.('.icon-btn') || document.querySelector('button[onclick*="triggerRefresh"]');
     var labelEl = btn ? btn.querySelector('.btn-label') : null;
     var originalLabel = labelEl ? labelEl.textContent : null;

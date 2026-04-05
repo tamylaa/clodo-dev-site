@@ -97,11 +97,11 @@ export function buildIntentDistributionCard(intentAnalysis) {
   }
   const summary = intentAnalysis.distribution
     ? Object.entries(intentAnalysis.distribution)
-        .map(([k, v]) => {
-          const count = typeof v === 'number' ? v : v.count || 0;
-          return count + ' ' + k;
-        })
-        .join(', ')
+      .map(([k, v]) => {
+        const count = typeof v === 'number' ? v : v.count || 0;
+        return count + ' ' + k;
+      })
+      .join(', ')
     : 'Understanding why users search for you';
   // Support both .queries (legacy) and .highValueQueries (classifyAllQueries output)
   const allQueries = intentAnalysis.queries || intentAnalysis.highValueQueries || [];
@@ -143,15 +143,15 @@ export function buildIntentDistributionCard(intentAnalysis) {
             Math.min(
               100,
               pct ||
-                (count /
-                  Math.max(
-                    1,
-                    Object.values(intentAnalysis.distribution).reduce(
-                      (s, v) => s + (typeof v === 'number' ? v : v.count || 0),
-                      0
-                    )
-                  )) *
-                  100
+              (count /
+                Math.max(
+                  1,
+                  Object.values(intentAnalysis.distribution).reduce(
+                    (s, v) => s + (typeof v === 'number' ? v : v.count || 0),
+                    0
+                  )
+                )) *
+              100
             ) +
             '%;background:' +
             (colors[intent] || 'var(--text-tertiary)') +
@@ -228,19 +228,19 @@ export function buildDeviceBreakdownCard(siteStats, pageData) {
 
   const deviceSummary = devicesObj
     ? Object.entries(devicesObj)
-        .map(([dev, data]) => {
-          const clicks = typeof data === 'number' ? data : data.clicks || 0;
-          const imp = typeof data === 'object' ? data.impressions || 0 : 0;
-          // Show impressions when clicks are 0 (site may have visibility but no clicks yet)
-          if (clicks > 0) {
-            return clicks + ' ' + dev.toLowerCase() + ' visitors';
-          }
-          if (imp > 0) {
-            return imp + ' ' + dev.toLowerCase() + ' searches';
-          }
-          return dev.toLowerCase();
-        })
-        .join(' · ')
+      .map(([dev, data]) => {
+        const clicks = typeof data === 'number' ? data : data.clicks || 0;
+        const imp = typeof data === 'object' ? data.impressions || 0 : 0;
+        // Show impressions when clicks are 0 (site may have visibility but no clicks yet)
+        if (clicks > 0) {
+          return clicks + ' ' + dev.toLowerCase() + ' visitors';
+        }
+        if (imp > 0) {
+          return imp + ' ' + dev.toLowerCase() + ' searches';
+        }
+        return dev.toLowerCase();
+      })
+      .join(' · ')
     : 'See how people access you by device';
 
   let deviceGrid = '';
@@ -582,7 +582,7 @@ export function buildCompetitorCard(serpAnalysis) {
 // ═══════════════════════════════════════════════════════════════
 
 export function buildMismatchCard(mismatches) {
-  if (!mismatches || mismatches.length === 0) {
+  if (!Array.isArray(mismatches) || mismatches.length === 0) {
     return '';
   }
   const mmCards = mismatches
@@ -744,12 +744,12 @@ export function buildVitalsCard(pageSpeed, systemStatus) {
     .map((p) => {
       const path = p.url
         ? (() => {
-            try {
-              return new URL(p.url).pathname;
-            } catch {
-              return p.url;
-            }
-          })()
+          try {
+            return new URL(p.url).pathname;
+          } catch {
+            return p.url;
+          }
+        })()
         : '?';
       const score = p.performanceScore != null ? Math.round(p.performanceScore) : '?';
       const cwv = p.cwv || {};
@@ -972,7 +972,7 @@ function getSiteSpecificRecommendations(signals, authority, domain, queries) {
     )[0];
     recs.push(
       `Authority bottleneck: "${topBottleneck.query}" (${topBottleneck.impressions} searches at position ${Math.round(topBottleneck.position || 0)}) ` +
-        `needs backlinks to break top 3. This single search could unlock significant visitors.`
+      `needs backlinks to break top 3. This single search could unlock significant visitors.`
     );
   }
 
@@ -1071,11 +1071,11 @@ export function buildAuthorityCard(
   const recommendations = backlinks.recommendations?.length
     ? backlinks.recommendations
     : getSiteSpecificRecommendations(
-        backlinks.signals || [],
-        backlinks.estimatedAuthority || 'medium',
-        siteDomain,
-        queries
-      );
+      backlinks.signals || [],
+      backlinks.estimatedAuthority || 'medium',
+      siteDomain,
+      queries
+    );
 
   return backlinks
     ? `<details class="explore-card">
@@ -1097,91 +1097,88 @@ export function buildAuthorityCard(
         <div class="authority-mode-badge">${backlinks.mode === 'moz' ? '🎯 Moz Data' : backlinks.mode === 'ahrefs' ? '📡 Ahrefs Data' : '📊 Estimated from GSC'}</div>
         ${backlinkTrends?.dataPoints?.length > 1 ? '<div class="authority-sparkline">' + renderBacklinkSparkline(backlinkTrends) + '</div>' : ''}
       </div>
-      ${
-        backlinks.signals?.length
-          ? '<div class="authority-signals"><h3 class="subsection-heading">🔍 Authority Diagnostics</h3><p class="section-desc">What your ranking data reveals about domain authority:</p>' +
-            backlinks.signals
-              .slice(0, 4)
-              .map((sig) => {
-                const label = getSignalLabel(
-                  sig.signal || sig.name || '',
-                  sig.description || sig.value || ''
-                );
-                return (
-                  '<div class="auth-signal-row"><span class="auth-signal-name">' +
-                  esc(label) +
-                  '</span><span class="auth-signal-interp ' +
-                  (sig.impact === 'positive'
-                    ? 'auth-positive'
-                    : sig.impact === 'negative'
-                      ? 'auth-negative'
-                      : '') +
-                  '">' +
-                  (sig.impact === 'positive'
-                    ? '✓ Strength'
-                    : sig.impact === 'negative'
-                      ? '⚠ Weakness'
-                      : '→ Neutral') +
-                  '</span></div>'
-                );
-              })
-              .join('') +
-            '</div>'
-          : ''
-      }
-      ${
-        backlinks.pageBottlenecks?.length
-          ? '<div class="authority-bottlenecks"><h3 class="subsection-heading" style="margin-top:var(--space-lg)">🚧 Authority Bottlenecks</h3><p class="section-desc">Pages ranking 4-10 for high-volume searches — likely need backlinks, not content changes:</p>' +
-            backlinks.pageBottlenecks
-              .slice(0, 5)
-              .map((pb) => {
-                const path = pb.page
-                  ? (() => {
-                      try {
-                        return new URL(pb.page).pathname;
-                      } catch {
-                        return pb.page;
-                      }
-                    })()
-                  : '?';
-                return (
-                  '<div class="auth-bn-row"><span class="auth-bn-path">' +
-                  esc(path) +
-                  '</span><span class="auth-bn-pos">Pos #' +
-                  (pb.avgPosition?.toFixed(0) || '?') +
-                  '</span><span class="auth-bn-imp">' +
-                  (pb.impressions || 0).toLocaleString() +
-                  ' imp</span></div>'
-                );
-              })
-              .join('') +
-            '</div>'
-          : ''
-      }
-      ${
-        recommendations?.length
-          ? '<div class="authority-recs"><h3 class="subsection-heading" style="margin-top:var(--space-lg)">🎯 Backlink Strategy for ' +
-            esc(siteDomain) +
-            '</h3>' +
-            recommendations
-              .slice(0, 4)
-              .map((rec, idx) => {
-                const isString = typeof rec === 'string';
-                const action = isString ? rec : rec.action || '';
-                return (
-                  '<div class="auth-rec-row auth-rec-' +
-                  (idx === 0 ? 'priority' : 'standard') +
-                  '"><span class="auth-rec-num">' +
-                  (idx + 1) +
-                  '.</span><span class="auth-rec-action">' +
-                  esc(action) +
-                  '</span></div>'
-                );
-              })
-              .join('') +
-            '</div>'
-          : ''
-      }
+      ${backlinks.signals?.length
+      ? '<div class="authority-signals"><h3 class="subsection-heading">🔍 Authority Diagnostics</h3><p class="section-desc">What your ranking data reveals about domain authority:</p>' +
+      backlinks.signals
+        .slice(0, 4)
+        .map((sig) => {
+          const label = getSignalLabel(
+            sig.signal || sig.name || '',
+            sig.description || sig.value || ''
+          );
+          return (
+            '<div class="auth-signal-row"><span class="auth-signal-name">' +
+            esc(label) +
+            '</span><span class="auth-signal-interp ' +
+            (sig.impact === 'positive'
+              ? 'auth-positive'
+              : sig.impact === 'negative'
+                ? 'auth-negative'
+                : '') +
+            '">' +
+            (sig.impact === 'positive'
+              ? '✓ Strength'
+              : sig.impact === 'negative'
+                ? '⚠ Weakness'
+                : '→ Neutral') +
+            '</span></div>'
+          );
+        })
+        .join('') +
+      '</div>'
+      : ''
+    }
+      ${backlinks.pageBottlenecks?.length
+      ? '<div class="authority-bottlenecks"><h3 class="subsection-heading" style="margin-top:var(--space-lg)">🚧 Authority Bottlenecks</h3><p class="section-desc">Pages ranking 4-10 for high-volume searches — likely need backlinks, not content changes:</p>' +
+      backlinks.pageBottlenecks
+        .slice(0, 5)
+        .map((pb) => {
+          const path = pb.page
+            ? (() => {
+              try {
+                return new URL(pb.page).pathname;
+              } catch {
+                return pb.page;
+              }
+            })()
+            : '?';
+          return (
+            '<div class="auth-bn-row"><span class="auth-bn-path">' +
+            esc(path) +
+            '</span><span class="auth-bn-pos">Pos #' +
+            (pb.avgPosition?.toFixed(0) || '?') +
+            '</span><span class="auth-bn-imp">' +
+            (pb.impressions || 0).toLocaleString() +
+            ' imp</span></div>'
+          );
+        })
+        .join('') +
+      '</div>'
+      : ''
+    }
+      ${recommendations?.length
+      ? '<div class="authority-recs"><h3 class="subsection-heading" style="margin-top:var(--space-lg)">🎯 Backlink Strategy for ' +
+      esc(siteDomain) +
+      '</h3>' +
+      recommendations
+        .slice(0, 4)
+        .map((rec, idx) => {
+          const isString = typeof rec === 'string';
+          const action = isString ? rec : rec.action || '';
+          return (
+            '<div class="auth-rec-row auth-rec-' +
+            (idx === 0 ? 'priority' : 'standard') +
+            '"><span class="auth-rec-num">' +
+            (idx + 1) +
+            '.</span><span class="auth-rec-action">' +
+            esc(action) +
+            '</span></div>'
+          );
+        })
+        .join('') +
+      '</div>'
+      : ''
+    }
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
         <span><strong>Authority bottleneck?</strong> If a page ranks 4-10 for high-traffic searches but can't break top 3, backlinks are likely the blocker, not content quality. A well-placed backlink or two can unlock rankings. See the Authority Bottlenecks section above for your highest-impact opportunities.</span>
@@ -1189,14 +1186,14 @@ export function buildAuthorityCard(
     </div>
   </details>`
     : buildEmptyStateCard({
-        icon: '🔗',
-        heading: 'Domain Authority Analysis',
-        body: 'Connect your backlink data to see domain authority scores, identify authority bottlenecks, and get personalized backlink strategies.',
-        ctaText: 'Connect Backlink API',
-        ctaAction: 'connectBacklinkAPI()',
-        sectionTitle: 'Domain Authority',
-        sectionIcon: '🔗',
-      });
+      icon: '🔗',
+      heading: 'Domain Authority Analysis',
+      body: 'Connect your backlink data to see domain authority scores, identify authority bottlenecks, and get personalized backlink strategies.',
+      ctaText: 'Connect Backlink API',
+      ctaAction: 'connectBacklinkAPI()',
+      sectionTitle: 'Domain Authority',
+      sectionIcon: '🔗',
+    });
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1256,10 +1253,10 @@ export function buildBriefsCard(contentBriefs) {
         '</span>' +
         (intentType
           ? '<span class="cb-intent cb-intent-' +
-            intentType.toLowerCase() +
-            '">' +
-            esc(intentType) +
-            '</span>'
+          intentType.toLowerCase() +
+          '">' +
+          esc(intentType) +
+          '</span>'
           : '') +
         '</div>' +
         (brief.primaryKeyword
@@ -1268,8 +1265,8 @@ export function buildBriefsCard(contentBriefs) {
         '<div class="cb-meta">' +
         (traffic
           ? '<span class="cb-traffic">~' +
-            Math.round(traffic).toLocaleString() +
-            ' visits/mo</span>'
+          Math.round(traffic).toLocaleString() +
+          ' visits/mo</span>'
           : '') +
         (wordCount
           ? '<span class="cb-length">' + wordCount.toLocaleString() + ' words</span>'
@@ -1452,10 +1449,10 @@ export function buildPlatformAnalyticsCard(siteStats) {
   const soWhat =
     totalAiReferrals > 0
       ? 'Your site received <strong>' +
-        _fmtK(totalAiReferrals) +
-        ' AI-agent visits</strong> that Google Search Console doesn\u2019t report. This \u201cinvisible traffic\u201d means your real audience is larger than GSC suggests. Monitor this trend \u2014 AI-driven visits are growing across the web.'
+      _fmtK(totalAiReferrals) +
+      ' AI-agent visits</strong> that Google Search Console doesn\u2019t report. This \u201cinvisible traffic\u201d means your real audience is larger than GSC suggests. Monitor this trend \u2014 AI-driven visits are growing across the web.'
       : platformNames +
-        ' data gives you a complete traffic picture beyond organic search. As AI assistants start driving traffic, you\u2019ll see those referrals surface here \u2014 giving you visibility GSC can\u2019t provide.';
+      ' data gives you a complete traffic picture beyond organic search. As AI assistants start driving traffic, you\u2019ll see those referrals surface here \u2014 giving you visibility GSC can\u2019t provide.';
 
   return `<details class="explore-card" open>
     <summary class="ec-summary">

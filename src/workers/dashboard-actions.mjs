@@ -12,6 +12,7 @@ import { createAnalyticsOrchestrator } from '../ai/analytics-orchestrator.mjs';
 import { createAnalyticsConfigManager } from '../ai/config-manager.mjs';
 import { parseContactsFromEnv } from '../notifications/index.js';
 import { TTL, TTL_MS } from '../config/ttl.mjs';
+import { CONTENT_AUDIT_LIMITS } from '../config/content-audit-limits.mjs';
 import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
 import { ACTION_ROUTES } from '../config/api-constants.mjs';
 import { extractShopifyPlanContext, SHOPIFY_PLAN_LIMITS } from './shopify-plan-context.mjs';
@@ -19,8 +20,46 @@ import { jsonResp as _sharedJsonResp } from '../utils/api-envelope.mjs';
 import { recordPipelineRun, extractDataProof } from '../observability/execution-tracker.mjs';
 import { createLogger } from '../platform/logger.mjs';
 import { SERVICE_NAMES } from '../config/service-names.mjs';
+import { getSessionUser } from './session.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'dashboard-actions' });
+
+function _toIsoTimestamp(value) {
+  if (!value && value !== 0) {
+    return null;
+  }
+  if (typeof value === 'number') {
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  }
+  // Preserve valid ISO strings as-is (avoid re-serializing through Date which adds .000Z)
+  if (typeof value === 'string') {
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? null : value;
+  }
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+function _extractFreshnessTimestamp(raw) {
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+
+  // User cache shape: { data: consolidatedData, cachedAt, siteUrl, days }
+  const nested = raw.data && typeof raw.data === 'object' ? raw.data : raw;
+
+  return (
+    _toIsoTimestamp(nested?.metadata?.extractedAt) ||
+    _toIsoTimestamp(nested?.metadata?.timestamp) ||
+    _toIsoTimestamp(raw?.metadata?.extractedAt) ||
+    _toIsoTimestamp(raw?.metadata?.timestamp) ||
+    _toIsoTimestamp(raw?.cachedAt) ||
+    _toIsoTimestamp(nested?.cachedAt) ||
+    _toIsoTimestamp(raw?.timestamp) ||
+    _toIsoTimestamp(nested?.timestamp)
+  );
+}
 
 const _BRAND_HOST = new URL(PLATFORM_DEFAULTS.siteUrl).hostname;
 
@@ -71,7 +110,6 @@ function _validateContractPayload(body = {}) {
 
 /**
  * Handle dashboard action routes — accessible from the dashboard UI without admin token.
- * These routes perform the same actions as admin routes but are scoped to the dashboard.
  */
 export async function handleDashboardActions(request, env, ctx) {
   const url = new URL(request.url);
@@ -102,8 +140,34 @@ export async function handleDashboardActions(request, env, ctx) {
     // ── Data freshness endpoint (lightweight, for polling) ───────────────
     if (request.method === 'GET' && path === '/dashboard/freshness') {
       try {
-        const raw = await env.KV_HISTORY.get('consolidated:default-site', 'json');
-        const ts = raw?.metadata?.timestamp || raw?.timestamp || null;
+        let ts = null;
+
+        // /my cockpit: use user-scoped cache freshness when a valid session exists.
+        const sessionUser = await getSessionUser(request, env).catch(() => null);
+        if (sessionUser?.email) {
+          const userRaw = await env.KV_ANALYTICS.get(
+            `user:${sessionUser.email}:latest-consolidated`,
+            'json'
+          ).catch(() => null);
+          ts = _extractFreshnessTimestamp(userRaw);
+        }
+
+        // /cockpit + admin fallback: use tenant/platform latest consolidated payload.
+        if (!ts) {
+          const analyticsRaw = await env.KV_ANALYTICS.get('latest-consolidated', 'json').catch(
+            () => null
+          );
+          ts = _extractFreshnessTimestamp(analyticsRaw);
+        }
+
+        // Legacy fallback for older deployments that still store history snapshots.
+        if (!ts) {
+          const historyRaw = await env.KV_HISTORY.get('consolidated:default-site', 'json').catch(
+            () => null
+          );
+          ts = _extractFreshnessTimestamp(historyRaw);
+        }
+
         return new Response(JSON.stringify({ timestamp: ts }), {
           headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' },
         });
@@ -809,12 +873,19 @@ export async function handleDashboardActions(request, env, ctx) {
 
         // Apply plan-aware crawl limit from Shopify subscription headers
         const planCtx = extractShopifyPlanContext(request);
-        const crawlLimit = planCtx ? planCtx.limits.crawlPages : 20;
+        const requestedCrawlLimit = planCtx ? planCtx.limits.crawlPages : 20;
+        const crawlLimit = Math.min(
+          requestedCrawlLimit,
+          CONTENT_AUDIT_LIMITS.DASHBOARD_CRAWL_MAX_PAGES
+        );
         const limitedUrls = pageUrls.slice(0, crawlLimit);
         logger.info(
-          `[DashboardCrawl] Plan=${planCtx?.planId || 'default'}, crawling ${limitedUrls.length}/${pageUrls.length} pages`
+          `[DashboardCrawl] Plan=${planCtx?.planId || 'default'}, crawling ${limitedUrls.length}/${pageUrls.length} pages (requested=${requestedCrawlLimit}, applied=${crawlLimit})`
         );
-        const audit = await analyzePages(limitedUrls, { concurrency: 3, env });
+        const audit = await analyzePages(limitedUrls, {
+          concurrency: CONTENT_AUDIT_LIMITS.DASHBOARD_CRAWL_CONCURRENCY,
+          env,
+        });
 
         await env.KV_ANALYTICS.put('latest-content-audit', JSON.stringify(audit), {
           expirationTtl: TTL.CONSOLIDATED_DATA,
@@ -828,6 +899,8 @@ export async function handleDashboardActions(request, env, ctx) {
             totalIssues: audit.summary?.totalIssues || 0,
             totalSuggestions: audit.summary?.totalSuggestions || 0,
             analyzedAt: audit.analyzedAt,
+            requestedCrawlLimit,
+            appliedCrawlLimit: crawlLimit,
           }),
           { headers: { 'Content-Type': 'application/json' } }
         );
@@ -894,10 +967,15 @@ export async function handleDashboardActions(request, env, ctx) {
             }
 
             if (pageUrls.length > 0) {
+              const crawlLimit = CONTENT_AUDIT_LIMITS.AUTO_CRAWL_MAX_PAGES;
+              const crawlConcurrency = CONTENT_AUDIT_LIMITS.AUTO_CRAWL_CONCURRENCY;
               logger.info(
-                `[TriggerAnalysis] Auto-crawling ${Math.min(pageUrls.length, 15)} pages for content audit`
+                `[TriggerAnalysis] Auto-crawling ${Math.min(pageUrls.length, crawlLimit)} pages for content audit`
               );
-              const audit = await analyzePages(pageUrls.slice(0, 15), { concurrency: 2, env });
+              const audit = await analyzePages(pageUrls.slice(0, crawlLimit), {
+                concurrency: crawlConcurrency,
+                env,
+              });
               await env.KV_ANALYTICS.put('latest-content-audit', JSON.stringify(audit), {
                 expirationTtl: TTL.CONSOLIDATED_DATA,
               });
@@ -1038,7 +1116,7 @@ export async function handleDashboardActions(request, env, ctx) {
                     durationMs: Date.now() - bgStart,
                   }),
                   { expirationTtl: 300 }
-                ).catch(() => {});
+                ).catch(() => { });
                 await recordPipelineRun(env.KV_ANALYTICS, {
                   source: 'dashboard',
                   workflow: 'analysis-only',

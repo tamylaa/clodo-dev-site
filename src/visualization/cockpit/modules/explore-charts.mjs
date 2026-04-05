@@ -217,23 +217,7 @@ export function getExploreChartsCode() {
         svg += '<line x1="' + pad + '" y1="' + gy + '" x2="' + (w - pad) + '" y2="' + gy + '" stroke="var(--border)" stroke-width="0.5" opacity="0.3"/>';
       }
       
-      // Quadrant labels
-      var q1_x = pad + (w - pad * 2) * 0.75, q1_y = pad + (h - pad * 2) * 0.15; // top-right
-      var q2_x = pad + (w - pad * 2) * 0.25, q2_y = pad + (h - pad * 2) * 0.15; // top-left
-      var q3_x = pad + (w - pad * 2) * 0.25, q3_y = pad + (h - pad * 2) * 0.85; // bottom-left
-      var q4_x = pad + (w - pad * 2) * 0.75, q4_y = pad + (h - pad * 2) * 0.85; // bottom-right
-      
-      svg += '<text x="' + q4_x + '" y="' + q4_y + '" text-anchor="middle" fill="var(--accent)" font-size="11" font-weight="bold" opacity="0.8">Biggest opportunities</text>';
-      svg += '<text x="' + q4_x + '" y="' + (q4_y + 14) + '" text-anchor="middle" fill="var(--accent)" font-size="10" opacity="0.6">High visibility, not ranking</text>';
-      
-      svg += '<text x="' + q1_x + '" y="' + q1_y + '" text-anchor="middle" fill="var(--success)" font-size="11" font-weight="bold" opacity="0.8">Your winners</text>';
-      svg += '<text x="' + q1_x + '" y="' + (q1_y + 14) + '" text-anchor="middle" fill="var(--success)" font-size="10" opacity="0.6">Protect these</text>';
-      
-      svg += '<text x="' + q2_x + '" y="' + q2_y + '" text-anchor="middle" fill="var(--text-tertiary)" font-size="11" font-weight="bold" opacity="0.8">Long-tail wins</text>';
-      svg += '<text x="' + q2_x + '" y="' + (q2_y + 14) + '" text-anchor="middle" fill="var(--text-tertiary)" font-size="10" opacity="0.6">Niche but valuable</text>';
-      
-      svg += '<text x="' + q3_x + '" y="' + q3_y + '" text-anchor="middle" fill="var(--text-tertiary)" font-size="11" font-weight="bold" opacity="0.8">Low priority</text>';
-      svg += '<text x="' + q3_x + '" y="' + (q3_y + 14) + '" text-anchor="middle" fill="var(--text-tertiary)" font-size="10" opacity="0.6">Not worth optimizing</text>';
+      // Quadrant labels rendered by HTML overlay (.kom-quadrants) — removed from SVG to prevent duplication
       
       
       // Points with interactivity

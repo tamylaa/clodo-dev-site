@@ -110,10 +110,10 @@ export async function consolidateData(extractionResults, env) {
       // the cron likely missed a run or the API returned stale data.
       dataLagDays:
         hasGsc && gsc.period?.endDate
-          ? Math.max(
-              0,
-              Math.round((Date.now() - new Date(gsc.period.endDate).getTime()) / 86400000)
-            )
+          ? (() => {
+            const ms = Date.now() - new Date(gsc.period.endDate).getTime();
+            return Number.isNaN(ms) ? null : Math.max(0, Math.round(ms / 86400000));
+          })()
           : null,
       dimensions: {
         gscQueries: hasGsc ? gsc.queries?.length || 0 : 0,
@@ -159,9 +159,9 @@ function extractGSCSummary(gsc) {
 
   const topQueries = hasQueries
     ? gsc.queries
-        .sort((a, b) => b.impressions - a.impressions)
-        .slice(0, 10)
-        .map((q) => q.query)
+      .sort((a, b) => b.impressions - a.impressions)
+      .slice(0, 10)
+      .map((q) => q.query)
     : [];
 
   // CRITICAL: Use dailyTotals for click/impression totals AND avgCTR.
@@ -190,7 +190,7 @@ function extractGSCSummary(gsc) {
   const avgPosition =
     hasQueries && totalImpressionsForPos > 0
       ? gsc.queries.reduce((sum, q) => sum + q.position * (q.impressions || 0), 0) /
-        totalImpressionsForPos
+      totalImpressionsForPos
       : 0;
 
   const lowPerformingPages = (gsc.pages || [])
@@ -575,9 +575,9 @@ function buildSummary(gscSummary, bingSummary, cfSummary, dailyTrends, gsc, extr
   const topPerformingPages =
     gsc?.pages?.length > 0
       ? [...gsc.pages]
-          .sort((a, b) => (b.clicks || 0) - (a.clicks || 0))
-          .slice(0, 10)
-          .map((p) => p.page)
+        .sort((a, b) => (b.clicks || 0) - (a.clicks || 0))
+        .slice(0, 10)
+        .map((p) => p.page)
       : [];
 
   // Low performing pages (high impressions, low CTR)

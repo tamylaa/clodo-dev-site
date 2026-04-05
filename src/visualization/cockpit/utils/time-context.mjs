@@ -53,6 +53,9 @@ export function buildTimeContext(kpiTrend, mode = '7d') {
 
   // Anchor to most recent data date
   const latestDate = new Date(days[days.length - 1].date + 'T00:00:00Z');
+  if (Number.isNaN(latestDate.getTime())) {
+    return null;
+  }
 
   // Collect current period days
   const currentDays = [];
@@ -213,7 +216,10 @@ function _formatLabel(curStart, curEnd, compStart, compEnd) {
   return `${curLabel} vs ${compLabel}`;
 }
 
-/** Format a Date as YYYY-MM-DD (UTC) */
+/** Format a Date as YYYY-MM-DD (UTC). Returns null for invalid dates. */
 function _fmtDate(d) {
+  if (!(d instanceof Date) || Number.isNaN(d.getTime())) {
+    return null;
+  }
   return d.toISOString().split('T')[0];
 }

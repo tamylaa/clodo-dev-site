@@ -750,9 +750,14 @@ export class PredictiveAnalyticsService {
           text: '→ Generate description rewrites',
           onclick: `switchView('ai'); document.querySelector('button[onclick*="generateContentRewrites"]')?.click();`,
         };
+      } else if (imp.current > 0 && ctr.current >= 0.03) {
+        theOneThing =
+          'Your fundamentals are solid. Focus on expanding content around your strongest keywords to grow impressions further.';
+        taskLink = { text: '\u2192 Explore keyword opportunities', onclick: "switchView('explore');" };
       } else {
         theOneThing =
-          'Continue monitoring your performance and be ready to act on emerging opportunities.';
+          'Connect more data sources to unlock specific, actionable recommendations tailored to your site.';
+        taskLink = { text: '\u2192 Setup data sources', onclick: "window.location.href='/my/settings';" };
       }
 
       aiForecasts.theOneThing = theOneThing;
@@ -931,7 +936,7 @@ export class PredictiveAnalyticsService {
         aiForecasts.theOneThing = `Capitalize on this opportunity: ${opportunities[0]}`;
       } else {
         aiForecasts.theOneThing =
-          'Continue monitoring your search performance for emerging opportunities.';
+          'Prioritize one measurable action this week: improve snippets on your top-impression pages to lift click-through rate.';
       }
     }
 

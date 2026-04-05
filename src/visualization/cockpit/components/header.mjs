@@ -6,10 +6,25 @@ import { esc } from '../utils/escaping.mjs';
 import { NAV_ITEMS } from '../../../config/page-nav.mjs';
 
 export function buildHeader(meta, aiEngineStatus, authContext) {
+  const isAuthenticated = Boolean(authContext?.isAuthenticated);
+
   // Auth-aware button: "Log Out" for authenticated users, "Sign Up" for visitors
-  const authButton = authContext?.isAuthenticated
+  const authButton = isAuthenticated
     ? `<a href="${esc(authContext.logoutUrl || '/my/logout')}" class="icon-btn mysite-btn" title="Log out" aria-label="Log Out" style="background:linear-gradient(135deg,var(--accent),#8b5cf6);color:#fff;border-color:transparent;"><span class="btn-icon">↪</span><span class="btn-label">Log Out</span></a>`
     : `<a href="/my" class="icon-btn mysite-btn" title="Connect your Google Search Console" aria-label="Sign Up" style="background:linear-gradient(135deg,var(--accent),#8b5cf6);color:#fff;border-color:transparent;"><span class="btn-icon">⊕</span><span class="btn-label">Sign Up</span></a>`;
+
+  const settingsPath = isAuthenticated ? NAV_ITEMS.settings.path : '/my';
+  const sharesPath = isAuthenticated ? NAV_ITEMS.shares.path : '/my';
+  const billingPath = isAuthenticated ? NAV_ITEMS.billing.path : '/my';
+  const settingsLabel = isAuthenticated
+    ? `${NAV_ITEMS.settings.icon} ${NAV_ITEMS.settings.label}`
+    : `${NAV_ITEMS.settings.icon} Settings (Sign Up)`;
+  const sharesLabel = isAuthenticated
+    ? `${NAV_ITEMS.shares.icon} ${NAV_ITEMS.shares.label}`
+    : `${NAV_ITEMS.shares.icon} Shares (Sign Up)`;
+  const billingLabel = isAuthenticated
+    ? `${NAV_ITEMS.billing.icon} ${NAV_ITEMS.billing.label}`
+    : `${NAV_ITEMS.billing.icon} Billing (Sign Up)`;
 
   const activePropertyBadge = meta?.activePropertyDomain
     ? `<span class="site-badge" title="Active property">${esc(meta.activePropertyDomain)}</span>`
@@ -24,10 +39,10 @@ export function buildHeader(meta, aiEngineStatus, authContext) {
     <div class="topbar-overflow">
       <button class="icon-btn" onclick="toggleOverflowMenu()" title="More actions" aria-label="More actions" aria-haspopup="true"><span class="btn-icon">\u22EF</span></button>
       <div class="overflow-menu" id="overflow-menu" style="display:none;">
-        <a href="${NAV_ITEMS.settings.path}" class="overflow-item" data-nav-target="settings" data-nav-source="overflow" data-nav-destination="${NAV_ITEMS.settings.path}">${NAV_ITEMS.settings.icon} ${NAV_ITEMS.settings.label}</a>
-        <a href="${NAV_ITEMS.shares.path}" class="overflow-item" data-nav-target="shares" data-nav-source="overflow" data-nav-destination="${NAV_ITEMS.shares.path}">${NAV_ITEMS.shares.icon} ${NAV_ITEMS.shares.label}</a>
+        <a href="${settingsPath}" class="overflow-item" data-nav-target="settings" data-nav-source="overflow" data-nav-destination="${settingsPath}">${settingsLabel}</a>
+        <a href="${sharesPath}" class="overflow-item" data-nav-target="shares" data-nav-source="overflow" data-nav-destination="${sharesPath}">${sharesLabel}</a>
         <a href="${NAV_ITEMS.refer.path}" class="overflow-item" data-nav-target="refer" data-nav-source="overflow" data-nav-destination="${NAV_ITEMS.refer.path}">${NAV_ITEMS.refer.icon} Refer &amp; Earn</a>
-        <a href="${NAV_ITEMS.billing.path}" class="overflow-item" data-nav-target="billing" data-nav-source="overflow" data-nav-destination="${NAV_ITEMS.billing.path}">${NAV_ITEMS.billing.icon} ${NAV_ITEMS.billing.label}</a>
+        <a href="${billingPath}" class="overflow-item" data-nav-target="billing" data-nav-source="overflow" data-nav-destination="${billingPath}">${billingLabel}</a>
         <button class="overflow-item" onclick="triggerContentCrawl()" data-nav-target="scan-pages" data-nav-source="overflow" data-nav-destination="triggerContentCrawl">🔍 Scan Pages</button>
         <button class="overflow-item" onclick="openExportMenu()" data-nav-target="export-share" data-nav-source="overflow" data-nav-destination="openExportMenu">↗ Export / Share</button>
       </div>
@@ -61,12 +76,11 @@ export function buildHeader(meta, aiEngineStatus, authContext) {
   </nav>
   <div class="topbar-right">
     ${activePropertyBadge}
-    ${
-      aiEngineStatus?.available
-        ? '<span class="ai-status-dot ai-online" title="AI Engine connected via ' +
-          esc(aiEngineStatus.connectionMethod || 'http') +
-          '" role="status">⬡ AI</span>'
-        : '<span class="ai-status-dot ai-offline" title="AI Engine offline" role="status">⬡ AI</span>'
+    ${aiEngineStatus?.available
+      ? '<span class="ai-status-dot ai-online" title="AI Engine connected via ' +
+      esc(aiEngineStatus.connectionMethod || 'http') +
+      '" role="status">⬡ AI</span>'
+      : '<span class="ai-status-dot ai-offline" title="AI Engine offline" role="status">⬡ AI</span>'
     }
     ${ownerButtons}
     <button class="icon-btn" onclick="toggleCockpitTheme()" title="Toggle appearance" aria-label="Toggle appearance"><span class="btn-icon">◐</span><span class="btn-label">Theme</span></button>

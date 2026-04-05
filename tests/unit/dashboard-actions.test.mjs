@@ -118,7 +118,7 @@ beforeEach(async () => {
       executeWorkflow: vi.fn(async () => ({ consolidate: true, analyze: true })),
       runContentRewrites: vi.fn(async () => null)
     })),
-    AnalyticsOrchestrator: { appendHistory: vi.fn(async () => {}) }
+    AnalyticsOrchestrator: { appendHistory: vi.fn(async () => { }) }
   }))
 
   // Mock config-manager
@@ -1438,6 +1438,26 @@ describe('POST /dashboard/crawl-content', () => {
     expect(body.success).toBe(true)
   })
 
+  it('caps crawl size to worker-safe budget and reports applied limits', async () => {
+    const { analyzePages } = await import('../../src/extractors/content-analyzer.mjs')
+    const urls = Array.from({ length: 20 }, (_, i) => `https://example.com/p${i}`)
+    const env = makeEnv()
+    const req = makeRequest('/dashboard/crawl-content', {
+      body: { urls }
+    })
+    const res = await handleDashboardActions(req, env)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.success).toBe(true)
+    expect(body.requestedCrawlLimit).toBe(20)
+    expect(body.appliedCrawlLimit).toBe(8)
+
+    expect(analyzePages).toHaveBeenCalledTimes(1)
+    const [passedUrls, options] = analyzePages.mock.calls[0]
+    expect(passedUrls).toHaveLength(8)
+    expect(options).toMatchObject({ concurrency: 2 })
+  })
+
   it('returns 400 when no pages to crawl', async () => {
     const env = makeEnv({}, {})
     delete env.SITE_URL
@@ -1463,9 +1483,12 @@ describe('POST /dashboard/crawl-content', () => {
 
 describe('POST /dashboard/trigger-analysis', () => {
   it('auto-crawls when no content audit exists', async () => {
+    const { analyzePages } = await import('../../src/extractors/content-analyzer.mjs')
     const env = makeEnv({}, {
       'latest-consolidated': JSON.stringify({
-        gsc: { pages: [{ page: 'https://example.com/page' }] }
+        gsc: {
+          pages: Array.from({ length: 10 }, (_, i) => ({ page: `https://example.com/page-${i}` }))
+        }
       })
     })
     const req = makeRequest('/dashboard/trigger-analysis', { body: {} })
@@ -1474,6 +1497,11 @@ describe('POST /dashboard/trigger-analysis', () => {
     const body = await res.json()
     expect(body.success).toBe(true)
     expect(body.contentAuditRan).toBe(true)
+
+    expect(analyzePages).toHaveBeenCalledTimes(1)
+    const [passedUrls, options] = analyzePages.mock.calls[0]
+    expect(passedUrls).toHaveLength(3)
+    expect(options).toMatchObject({ concurrency: 1 })
   })
 
   it('skips auto-crawl when audit is fresh', async () => {
@@ -1566,7 +1594,7 @@ describe('POST /dashboard/reset — additional scopes', () => {
         objects: [{ key: 'obj1' }, { key: 'obj2' }],
         truncated: false
       })),
-      delete: vi.fn(async () => {})
+      delete: vi.fn(async () => { })
     }
     const req = makeRequest('/dashboard/reset', { body: { scopes: ['r2'] } })
     const res = await handleDashboardActions(req, env)

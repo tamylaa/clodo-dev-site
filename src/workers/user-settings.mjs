@@ -94,12 +94,12 @@ export async function handleUserSettings(request, env, tenant) {
       if (raw) {
         userSettings = raw;
       }
-    } catch {} /* silent: KV read failure — proceed with default settings */
+    } catch { } /* silent: KV read failure — proceed with default settings */
 
     const brand = resolveBrand(env, tenant);
 
     logJourneyEvent(env, userEmail, JOURNEY_EVENTS.SETTINGS_VIEWED, { page: '/my/settings' }).catch(
-      () => {}
+      () => { }
     ); /* silent: telemetry */
 
     const html = buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, userSettings, brand);
@@ -155,7 +155,7 @@ export async function handleSaveUserSettings(request, env, tenant, ctx) {
       if (raw) {
         previousSettings = raw;
       }
-    } catch {} /* silent: KV read failure — proceed with empty previous settings */
+    } catch { } /* silent: KV read failure — proceed with empty previous settings */
 
     await env.KV_ANALYTICS.put(
       `user-settings:${tenant.siteId}:${userEmail}`,
@@ -369,8 +369,10 @@ function buildSettingsPage(
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Settings — ${escapeHtml(siteDomain)} — ${escapeHtml(brand.productName)}</title>
+  <script>try{if(localStorage.getItem('cockpit-theme')!=='dark'){document.documentElement.setAttribute('data-theme','light');}}catch(e){}</script>
   <style>
     :root { --bg: #0c0f17; --bg-card: #151923; --bg-hover: #1c2233; --border: #262d3d; --text: #e8ecf4; --text-muted: #94a3b8; --accent: #3b82f6; --success: #10b981; --warning: #f59e0b; --danger: #ef4444; }
+    [data-theme="light"] { --bg: #f8f9fb; --bg-card: #ffffff; --bg-hover: #f1f5f9; --border: #e2e8f0; --text: #1e293b; --text-muted: #64748b; }
     * { margin:0; padding:0; box-sizing:border-box; }
     body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
     .topbar { background:var(--bg-card); border-bottom:1px solid var(--border); padding:0.75rem 1.5rem; display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:100; }
@@ -704,17 +706,17 @@ function buildSettingsPage(
         <label>Report Hour (0–23)</label>
         <select id="sched-hour">
           ${Array.from({ length: 24 }, (_, h) => {
-            const selected = h === (settings.reportHour ?? 9) ? 'selected' : '';
-            const label =
-              h === 0
-                ? '12 AM (midnight)'
-                : h < 12
-                  ? h + ' AM'
-                  : h === 12
-                    ? '12 PM (noon)'
-                    : h - 12 + ' PM';
-            return '<option value="' + h + '" ' + selected + '>' + label + '</option>';
-          }).join('')}
+    const selected = h === (settings.reportHour ?? 9) ? 'selected' : '';
+    const label =
+      h === 0
+        ? '12 AM (midnight)'
+        : h < 12
+          ? h + ' AM'
+          : h === 12
+            ? '12 PM (noon)'
+            : h - 12 + ' PM';
+    return '<option value="' + h + '" ' + selected + '>' + label + '</option>';
+  }).join('')}
         </select>
         <div class="hint">Default: 9 AM. Your daily SEO report will be generated and emailed at this hour.</div>
       </div>

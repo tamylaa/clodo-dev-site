@@ -492,24 +492,35 @@ async function _fetchTopReferrers(apiToken, zoneId, dateStr) {
     }
   }`;
 
-  const data = await _cfGraphQL(apiToken, query);
-  const groups = data?.viewer?.zones?.[0]?.httpRequestsAdaptiveGroups || [];
+  try {
+    const data = await _cfGraphQL(apiToken, query);
+    const groups = data?.viewer?.zones?.[0]?.httpRequestsAdaptiveGroups || [];
 
-  // Aggregate by referer host (may have multiple client request hosts)
-  const byReferrer = {};
-  for (const g of groups) {
-    const referer = g.dimensions?.clientRefererHost || '(direct)';
-    byReferrer[referer] = (byReferrer[referer] || 0) + (g.count || 0);
+    // Aggregate by referer host (may have multiple client request hosts)
+    const byReferrer = {};
+    for (const g of groups) {
+      const referer = g.dimensions?.clientRefererHost || '(direct)';
+      byReferrer[referer] = (byReferrer[referer] || 0) + (g.count || 0);
+    }
+
+    return Object.entries(byReferrer)
+      .map(([referrer, requests]) => ({
+        referrer,
+        requests,
+        category: _classifyReferrer(referrer),
+      }))
+      .sort((a, b) => b.requests - a.requests)
+      .slice(0, 30);
+  } catch (error) {
+    const message = String(error?.message || '');
+    if (/clientrefererhost|does not have access to the field/i.test(message)) {
+      console.warn(
+        '[CF-Adapter] Referrer host dimension unavailable on current plan — returning empty referrer list'
+      );
+      return [];
+    }
+    throw error;
   }
-
-  return Object.entries(byReferrer)
-    .map(([referrer, requests]) => ({
-      referrer,
-      requests,
-      category: _classifyReferrer(referrer),
-    }))
-    .sort((a, b) => b.requests - a.requests)
-    .slice(0, 30);
 }
 
 /**

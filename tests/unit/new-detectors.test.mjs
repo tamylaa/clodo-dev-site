@@ -1052,6 +1052,21 @@ describe('migration-tracker', () => {
     expect(result[0].data.clickRecoveryPct).toBeDefined();
   });
 
+  it('supports nested gsc dailyTrends metrics', () => {
+    const trends = makeMigrationTrends(200, 0.3, 10, 7).map((d) => ({
+      date: d.date,
+      gsc: {
+        clicks: d.clicks,
+        impressions: d.impressions,
+      },
+    }));
+    const data = makeConsolidated({ dailyTrends: trends });
+
+    const result = detectMigrationImpact(data);
+    expect(result.length).toBeGreaterThan(0);
+    expect(result[0].data.clickRecoveryPct).toBeDefined();
+  });
+
   it('uses explicit migration date when provided', () => {
     const migrationDate = new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10);
     const trends = makeMigrationTrends(200, 0.5, 15, 10);

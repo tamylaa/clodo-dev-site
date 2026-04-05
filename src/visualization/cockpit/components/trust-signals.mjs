@@ -196,6 +196,9 @@ function _isStale(timestamp) {
     return true;
   }
   const diffMs = Date.now() - new Date(timestamp).getTime();
+  if (Number.isNaN(diffMs)) {
+    return true;
+  }
   return diffMs > TTL_MS.FORTY_EIGHT_HOURS;
 }
 

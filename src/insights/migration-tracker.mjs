@@ -61,8 +61,8 @@ export function detectMigrationImpact(consolidatedData, options = {}) {
     for (let i = 1; i < sorted.length; i++) {
       const prev = sorted[i - 1];
       const curr = sorted[i];
-      const prevImpressions = prev.impressions || 0;
-      const currImpressions = curr.impressions || 0;
+      const prevImpressions = _dailyImpressions(prev);
+      const currImpressions = _dailyImpressions(curr);
 
       if (prevImpressions < MIN_DAILY_IMPRESSIONS) {
         continue;
@@ -91,10 +91,10 @@ export function detectMigrationImpact(consolidatedData, options = {}) {
   }
 
   // ── Step 3: Calculate aggregate metrics ───────────────────────────
-  const preAvgClicks = _avg(preMigration, 'clicks');
-  const postAvgClicks = _avg(postMigration, 'clicks');
-  const preAvgImpressions = _avg(preMigration, 'impressions');
-  const postAvgImpressions = _avg(postMigration, 'impressions');
+  const preAvgClicks = _avg(preMigration, _dailyClicks);
+  const postAvgClicks = _avg(postMigration, _dailyClicks);
+  const preAvgImpressions = _avg(preMigration, _dailyImpressions);
+  const postAvgImpressions = _avg(postMigration, _dailyImpressions);
 
   const clickRecovery = preAvgClicks > 0 ? postAvgClicks / preAvgClicks : 0;
   const impressionRecovery = preAvgImpressions > 0 ? postAvgImpressions / preAvgImpressions : 0;
@@ -104,11 +104,13 @@ export function detectMigrationImpact(consolidatedData, options = {}) {
   // ── Step 4: Track daily recovery curve ────────────────────────────
   const recoveryCurve = postMigration.map((d) => ({
     date: d.date,
-    clicks: d.clicks || 0,
-    impressions: d.impressions || 0,
-    clickRecoveryPct: preAvgClicks > 0 ? Math.round(((d.clicks || 0) / preAvgClicks) * 100) : 0,
+    clicks: _dailyClicks(d),
+    impressions: _dailyImpressions(d),
+    clickRecoveryPct: preAvgClicks > 0 ? Math.round((_dailyClicks(d) / preAvgClicks) * 100) : 0,
     impressionRecoveryPct:
-      preAvgImpressions > 0 ? Math.round(((d.impressions || 0) / preAvgImpressions) * 100) : 0,
+      preAvgImpressions > 0
+        ? Math.round((_dailyImpressions(d) / preAvgImpressions) * 100)
+        : 0,
   }));
 
   // Latest recovery percentage
@@ -268,7 +270,24 @@ function _avg(arr, key) {
   if (arr.length === 0) {
     return 0;
   }
+  if (typeof key === 'function') {
+    return arr.reduce((s, item) => s + (key(item) || 0), 0) / arr.length;
+  }
   return arr.reduce((s, item) => s + (item[key] || 0), 0) / arr.length;
+}
+
+function _dailyClicks(day) {
+  if (typeof day?.clicks === 'number') {
+    return day.clicks;
+  }
+  return (day?.gsc?.clicks || 0) + (day?.bing?.clicks || 0);
+}
+
+function _dailyImpressions(day) {
+  if (typeof day?.impressions === 'number') {
+    return day.impressions;
+  }
+  return (day?.gsc?.impressions || 0) + (day?.bing?.impressions || 0);
 }
 
 function _shortPath(url) {

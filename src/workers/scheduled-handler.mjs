@@ -14,11 +14,14 @@ import { parseContactsFromEnv } from '../notifications/index.js';
 import { createActionTracker } from '../ai/action-tracker.mjs';
 import { resolveTenantContextForSite, listAllTenants } from '../tenancy/tenant-context.mjs';
 import { TTL, TTL_MS } from '../config/ttl.mjs';
+import { CONTENT_AUDIT_LIMITS } from '../config/content-audit-limits.mjs';
 import { scheduledSLOCheck } from '../observability/sli-slo.mjs';
 import { recordPipelineRun } from '../observability/execution-tracker.mjs';
 import { runDiscovery } from '../outbound/prospect-discovery.mjs';
 import { enrichBatch, applyScoreDecay } from '../outbound/prospect-enrichment.mjs';
 import { runScheduledCreditReconciler } from './credit-reconciler.mjs';
+import { addCredits } from '../database/credit-manager.mjs';
+import { TIERS } from '../billing/pricing-engine.mjs';
 import {
   evaluateAutomationPolicy,
   isAutomationPolicyGateEnabled,
@@ -239,11 +242,11 @@ export async function scheduled(event, env, ctx) {
         const reconciliation = await runScheduledCreditReconciler(event, env);
         summary.creditReconciliation = reconciliation
           ? {
-              mode: reconciliation.mode,
-              mismatchesFound: reconciliation.summary?.mismatches_found || 0,
-              correctionsApplied: reconciliation.summary?.corrections_applied || 0,
-              flaggedForReview: reconciliation.summary?.flagged_for_review || 0,
-            }
+            mode: reconciliation.mode,
+            mismatchesFound: reconciliation.summary?.mismatches_found || 0,
+            correctionsApplied: reconciliation.summary?.corrections_applied || 0,
+            flaggedForReview: reconciliation.summary?.flagged_for_review || 0,
+          }
           : null;
       } catch (err) {
         const msg = `credit reconciliation failed: ${err.message}`;
@@ -588,6 +591,43 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
       });
       log.log(`[Scheduled:${tenant.siteId}] ✓ Monthly cleanup complete`);
 
+      // ── Monthly credit replenishment ────────────────────────────────
+      // Grant each active subscriber their tier's monthly AI credit allowance.
+      const d1 = tenant.env?.D1_DB;
+      if (d1) {
+        try {
+          const activeSubs = await d1.prepare(
+            `SELECT user_id, plan FROM subscriptions WHERE status = 'active' AND expires_at > ?`
+          )
+            .bind(Date.now())
+            .all();
+
+          const rows = activeSubs?.results || [];
+          let granted = 0;
+
+          for (const row of rows) {
+            const tierDef = TIERS[row.plan];
+            if (!tierDef || !tierDef.limits.aiCredits) {
+              continue;
+            }
+            const allowance = tierDef.limits.aiCredits;
+            try {
+              await addCredits(d1, row.user_id, allowance, 'adjustment', 'Monthly tier credit allowance', {
+                tier: row.plan,
+                month: new Date().toISOString().slice(0, 7),
+              });
+              granted++;
+            } catch (creditErr) {
+              log.warn(`[CreditReplenish] Failed for ${row.user_id}: ${creditErr.message}`);
+            }
+          }
+
+          log.log(`[Scheduled:${tenant.siteId}] ✓ Monthly credits granted to ${granted}/${rows.length} subscribers`);
+        } catch (replenishErr) {
+          log.warn(`[CreditReplenish] Replenishment query failed: ${replenishErr.message}`);
+        }
+      }
+
       // track run time
       try {
         await tenant.kvPut('cron:last-monthly-success', new Date().toISOString(), {
@@ -689,7 +729,7 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
         source: 'scheduled',
         pagesAnalyzed: result.extract?.gsc?.pages?.length || 0,
         queriesAnalyzed: result.extract?.gsc?.queries?.length || 0,
-      }).catch(() => {}); /* silent: marketing event bus */
+      }).catch(() => { }); /* silent: marketing event bus */
     } catch {
       /* analysis event emission non-critical */
     }
@@ -727,11 +767,13 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
         }
 
         if (pageUrls.length > 0) {
+          const crawlLimit = CONTENT_AUDIT_LIMITS.AUTO_CRAWL_MAX_PAGES;
+          const crawlConcurrency = CONTENT_AUDIT_LIMITS.AUTO_CRAWL_CONCURRENCY;
           log.log(
-            `[Scheduled:${tenant.siteId}] Crawling ${Math.min(pageUrls.length, 15)} pages for content audit`
+            `[Scheduled:${tenant.siteId}] Crawling ${Math.min(pageUrls.length, crawlLimit)} pages for content audit`
           );
-          const audit = await analyzePages(pageUrls.slice(0, 15), {
-            concurrency: 2,
+          const audit = await analyzePages(pageUrls.slice(0, crawlLimit), {
+            concurrency: crawlConcurrency,
             env: tenant.env,
           });
           await tenant.kvPut('latest-content-audit', JSON.stringify(audit), {
@@ -833,7 +875,7 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
               insightCount: insightsResult.insights.length,
               topInsightType: insightsResult.insights[0]?.type || 'unknown',
               severity: insightsResult.insights[0]?.severity || 'info',
-            }).catch(() => {}); /* silent: marketing event bus */
+            }).catch(() => { }); /* silent: marketing event bus */
           } catch {
             /* insight event emission non-critical */
           }
@@ -877,7 +919,7 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
                       domains: conversions,
                       count: conversions.length,
                       conversionType: 'link-prospect',
-                    }).catch(() => {}); /* silent */
+                    }).catch(() => { }); /* silent */
                   } catch {
                     /* non-critical */
                   }
@@ -958,11 +1000,11 @@ async function measureActionImpacts(actionTracker, extractedData, env, tenant = 
       clicks: extractedData.gsc.queries?.reduce((sum, q) => sum + q.clicks, 0) || 0,
       ctr: extractedData.gsc.queries?.length
         ? extractedData.gsc.queries.reduce((sum, q) => sum + q.ctr, 0) /
-          extractedData.gsc.queries.length
+        extractedData.gsc.queries.length
         : 0,
       position: extractedData.gsc.queries?.length
         ? extractedData.gsc.queries.reduce((sum, q) => sum + q.position, 0) /
-          extractedData.gsc.queries.length
+        extractedData.gsc.queries.length
         : 0,
     };
 
@@ -1252,7 +1294,7 @@ async function _checkAndEmitMilestones(tenant, extractedData) {
             milestoneType: milestone.type,
             milestoneValue: threshold,
             currentValue,
-          }).catch(() => {}); /* silent: marketing event bus */
+          }).catch(() => { }); /* silent: marketing event bus */
           await tenant.kvPut(flagKey, new Date().toISOString(), {
             expirationTtl: TTL.COUPON_USAGE,
           });
@@ -1310,7 +1352,7 @@ async function _checkTrialExpiring(env) {
         plan: row.plan,
         daysRemaining,
         expiresAt: new Date(row.expires_at * 1000).toISOString(),
-      }).catch(() => {}); /* silent: marketing event bus */
+      }).catch(() => { }); /* silent: marketing event bus */
 
       // Flag for 7 days — won't re-emit for same trial period
       await env.KV_ANALYTICS.put(flagKey, new Date().toISOString(), {

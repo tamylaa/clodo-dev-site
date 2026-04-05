@@ -176,8 +176,8 @@ export function getAICode() {
     }
 
     // Message 5: Cache performance issue
-    if (cfCacheHitRate > 0 && cfCacheHitRate < 70) {
-      messages.push('Your page speed score is only ' + (cfCacheHitRate * 100).toFixed(0) + '%. That\\'s costing you visitors. I can show you exactly what to fix.');
+    if (cfCacheHitRate > 0 && cfCacheHitRate < 0.7) {
+      messages.push('Your cache hit rate is only ' + (cfCacheHitRate * 100).toFixed(0) + '%. That\\'s adding avoidable load time. I can show you what to optimize first.');
     }
 
     // Message 6: Generic but data-driven fallback
@@ -661,8 +661,39 @@ export function getAICode() {
       html += '</div>';
     }
 
-    if (forecasts.summary) {
-      html += '<div class="ai-forecast-summary"><strong>Summary:</strong> ' + escH(forecasts.summary) + '</div>';
+    var summaryText = '';
+    if (typeof forecasts.summary === 'string') {
+      summaryText = forecasts.summary;
+      var trimmedSummary = String(summaryText).trim();
+      if (trimmedSummary.charAt(0) === '{' && trimmedSummary.charAt(trimmedSummary.length - 1) === '}') {
+        try {
+          var parsedSummary = JSON.parse(trimmedSummary);
+          var keyInsight = parsedSummary.keyInsight || parsedSummary.summary || parsedSummary.message || '';
+          if (keyInsight) {
+            summaryText = keyInsight;
+            if (parsedSummary.dataPoints && parsedSummary.forecastHorizon) {
+              summaryText += ' (based on ' + parsedSummary.dataPoints + ' data points, ' + parsedSummary.forecastHorizon + '-day horizon).';
+            }
+          }
+        } catch (_jsonErr) {
+          // Keep original text when the string is not valid JSON.
+        }
+      }
+    } else if (forecasts.summary && typeof forecasts.summary === 'object') {
+      summaryText = forecasts.summary.keyInsight || forecasts.summary.text || forecasts.summary.message || forecasts.summary.summary || '';
+      if (!summaryText) {
+        try {
+          summaryText = JSON.stringify(forecasts.summary);
+        } catch (_err) {
+          summaryText = '';
+        }
+      }
+    }
+    if (!summaryText || String(summaryText).trim() === '[object Object]') {
+      summaryText = forecasts.overallOutlook || forecasts.situation || '';
+    }
+    if (summaryText) {
+      html += '<div class="ai-forecast-summary"><strong>Summary:</strong> ' + escH(summaryText) + '</div>';
     }
     container.innerHTML = html;
   }

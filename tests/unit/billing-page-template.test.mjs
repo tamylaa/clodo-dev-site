@@ -11,27 +11,43 @@ function makePricing() {
     countryCode: 'US',
     trial: { amount: 100, currency: 'usd', display: '$1.00' },
     tiers: {
-      free:    { name: 'Free',    monthlyUSD: 0,    tagline: 'Get started',
-                 prices: { monthly:   { amount: 0,   display: '$0',     months: 1,  days: 30,  discount: 0, perMonth: null, savedPercent: null },
-                           quarterly: { amount: 0,   display: '$0',     months: 3,  days: 90,  discount: 0.15, perMonth: null, savedPercent: '15%' },
-                           annual:    { amount: 0,   display: '$0',     months: 12, days: 360, discount: 0.35, perMonth: null, savedPercent: '35%' } } },
-      starter: { name: 'Starter', monthlyUSD: 600,  tagline: 'For hobbyists',
-                 prices: { monthly:   { amount: 600,  display: '$6.00',  months: 1,  days: 30,  discount: 0,    perMonth: '$6.00/mo', savedPercent: null },
-                           quarterly: { amount: 1530, display: '$15.30', months: 3,  days: 90,  discount: 0.15, perMonth: '$5.10/mo', savedPercent: '15%' },
-                           annual:    { amount: 4680, display: '$46.80', months: 12, days: 360, discount: 0.35, perMonth: '$3.90/mo', savedPercent: '35%' } } },
-      growth:  { name: 'Growth',  monthlyUSD: 1600, tagline: 'For growing sites',
-                 prices: { monthly:   { amount: 1600, display: '$16.00', months: 1,  days: 30,  discount: 0,    perMonth: '$16.00/mo', savedPercent: null },
-                           quarterly: { amount: 4080, display: '$40.80', months: 3,  days: 90,  discount: 0.15, perMonth: '$13.60/mo', savedPercent: '15%' },
-                           annual:    { amount: 12480,display: '$124.80',months: 12, days: 360, discount: 0.35, perMonth: '$10.40/mo', savedPercent: '35%' } } },
-      pro:     { name: 'Pro',     monthlyUSD: 3000, tagline: 'Full power',
-                 prices: { monthly:   { amount: 3000, display: '$30.00', months: 1,  days: 30,  discount: 0,    perMonth: '$30.00/mo', savedPercent: null },
-                           quarterly: { amount: 7650, display: '$76.50', months: 3,  days: 90,  discount: 0.15, perMonth: '$25.50/mo', savedPercent: '15%' },
-                           annual:    { amount: 23400,display: '$234.00',months: 12, days: 360, discount: 0.35, perMonth: '$19.50/mo', savedPercent: '35%' } } },
+      free: {
+        name: 'Free', monthlyUSD: 0, tagline: 'Get started',
+        prices: {
+          monthly: { amount: 0, display: '$0', months: 1, days: 30, discount: 0, perMonth: null, savedPercent: null },
+          quarterly: { amount: 0, display: '$0', months: 3, days: 90, discount: 0.15, perMonth: null, savedPercent: '15%' },
+          annual: { amount: 0, display: '$0', months: 12, days: 360, discount: 0.35, perMonth: null, savedPercent: '35%' }
+        }
+      },
+      starter: {
+        name: 'Starter', monthlyUSD: 600, tagline: 'For hobbyists',
+        prices: {
+          monthly: { amount: 600, display: '$6.00', months: 1, days: 30, discount: 0, perMonth: '$6.00/mo', savedPercent: null },
+          quarterly: { amount: 1530, display: '$15.30', months: 3, days: 90, discount: 0.15, perMonth: '$5.10/mo', savedPercent: '15%' },
+          annual: { amount: 4680, display: '$46.80', months: 12, days: 360, discount: 0.35, perMonth: '$3.90/mo', savedPercent: '35%' }
+        }
+      },
+      growth: {
+        name: 'Growth', monthlyUSD: 1600, tagline: 'For growing sites',
+        prices: {
+          monthly: { amount: 1600, display: '$16.00', months: 1, days: 30, discount: 0, perMonth: '$16.00/mo', savedPercent: null },
+          quarterly: { amount: 4080, display: '$40.80', months: 3, days: 90, discount: 0.15, perMonth: '$13.60/mo', savedPercent: '15%' },
+          annual: { amount: 12480, display: '$124.80', months: 12, days: 360, discount: 0.35, perMonth: '$10.40/mo', savedPercent: '35%' }
+        }
+      },
+      pro: {
+        name: 'Pro', monthlyUSD: 3000, tagline: 'Full power',
+        prices: {
+          monthly: { amount: 3000, display: '$30.00', months: 1, days: 30, discount: 0, perMonth: '$30.00/mo', savedPercent: null },
+          quarterly: { amount: 7650, display: '$76.50', months: 3, days: 90, discount: 0.15, perMonth: '$25.50/mo', savedPercent: '15%' },
+          annual: { amount: 23400, display: '$234.00', months: 12, days: 360, discount: 0.35, perMonth: '$19.50/mo', savedPercent: '35%' }
+        }
+      },
     },
     periods: {
-      monthly:   { amount: 500, months: 1, days: 30, discount: 0 },
+      monthly: { amount: 500, months: 1, days: 30, discount: 0 },
       quarterly: { amount: 1300, months: 3, days: 90, discount: 0.15 },
-      annual:    { amount: 4200, months: 12, days: 360, discount: 0.35 },
+      annual: { amount: 4200, months: 12, days: 360, discount: 0.35 },
     },
     creditPacks: {
       micro: { credits: 5, pricing: { amount: 100, display: '$1.00' } },
@@ -133,10 +149,10 @@ describe('billing-page-template', () => {
 
     // ── Add-ons ────────────────────────────────────────────────────────
 
-    it('shows add-on section when addons provided', () => {
+    it('does not show add-on section inline (simplified billing page)', () => {
       const html = buildDefault();
-      expect(html.toLowerCase()).toContain('add-on');
-      expect(html).toContain('Cloudflare');
+      // Add-ons section was removed from inline view to simplify the billing page
+      expect(html.toLowerCase()).not.toContain('integration add-ons');
     });
 
     // ── Security ───────────────────────────────────────────────────────

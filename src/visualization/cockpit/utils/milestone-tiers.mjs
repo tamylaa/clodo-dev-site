@@ -275,6 +275,9 @@ export function computeWeeklyAggregates(kpiTrend, maxWeeks = 8) {
   const weekBuckets = new Map();
   for (const day of days) {
     const d = new Date(day.date + 'T00:00:00Z');
+    if (Number.isNaN(d.getTime())) {
+      continue;
+    }
     // Get Monday of this week
     const dayOfWeek = d.getUTCDay(); // 0=Sun, 1=Mon, ...
     const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;

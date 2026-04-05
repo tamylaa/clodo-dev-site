@@ -1008,6 +1008,19 @@ export function getViewsCSS() {
 .aqp-text { flex: 1; }
 .aqp-arrow { color: var(--text-tertiary); }
 
+/* Pipeline checklist (Action tab first-run diagnostic) */
+.pipeline-checklist { width: 100%; max-width: 400px; margin: var(--space-md) auto; text-align: left; }
+.pipeline-progress-track { width: 100%; height: 4px; background: var(--border); border-radius: 2px; margin-bottom: var(--space-md); overflow: hidden; }
+.pipeline-progress-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--success, #10b981)); border-radius: 2px; transition: width 0.6s ease; }
+.pipeline-steps { display: grid; gap: 6px; }
+.pipeline-step { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 8px; font-size: 0.82rem; color: var(--text-tertiary); }
+.pipeline-step-done { color: var(--success, #10b981); }
+.pipeline-step-icon { width: 20px; text-align: center; flex-shrink: 0; }
+.pipeline-step-label { flex: 1; }
+.pipeline-step-cta { padding: 4px 12px; border: 1px solid var(--accent); border-radius: 6px; background: transparent; color: var(--accent); font-size: 0.72rem; font-weight: 600; cursor: pointer; white-space: nowrap; transition: all 0.15s; }
+.pipeline-step-cta:hover { background: var(--accent); color: #fff; }
+.pipeline-next-hint { font-size: 0.75rem; color: var(--text-secondary); margin-top: var(--space-sm); text-align: center; }
+
 .section-desc {
   font-size: var(--text-sm);
   color: var(--text-secondary);

@@ -65,6 +65,10 @@ temp/
 *.bak
 *.backup
 scripts/.proxy-pid
+tmp-admin-pricing-inline.js
+issues
+WhatsApp Image *.jpeg
+visibility engine product hunt audit session 1.pdf
 
 # OS
 .DS_Store

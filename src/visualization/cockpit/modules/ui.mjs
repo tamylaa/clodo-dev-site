@@ -398,6 +398,11 @@ export function getUICode() {
 
   // ── Manual Refresh: trigger data re-fetch from sources ────────
   window.triggerManualRefresh = function() {
+    // Delegate to the path-aware triggerRefresh (handles /my vs admin)
+    if (typeof window.triggerRefresh === 'function') {
+      window.triggerRefresh();
+      return;
+    }
     var btn = document.querySelector('.freshness-refresh-btn');
     if (btn) {
       btn.disabled = true;
