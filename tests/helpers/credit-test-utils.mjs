@@ -1,5 +1,5 @@
-import { Miniflare } from 'miniflare';
 import { expect } from 'vitest';
+import { createD1HarnessWithFallback } from './d1-harness.mjs';
 
 const CREDIT_BALANCE_TABLE_SQL = `
   CREATE TABLE IF NOT EXISTS credit_balance (
@@ -25,28 +25,15 @@ const CREDITS_TABLE_SQL = `
   )
 `;
 
-const TEST_WORKER_SCRIPT = `
-export default {
-  async fetch() {
-    return new Response('ok');
-  }
-};
-`;
-
 export async function createD1Harness(bindingName = 'DB') {
-    const mf = new Miniflare({
-        modules: true,
-        script: TEST_WORKER_SCRIPT,
-        compatibilityDate: '2024-01-01',
-        d1Databases: {
-            [bindingName]: `${bindingName}-local`,
-        },
+    const harness = await createD1HarnessWithFallback({
+        bindingName,
+        databaseIdSuffix: 'local',
     });
-
-    const db = await mf.getD1Database(bindingName);
+    const { db } = harness;
     await ensureCreditTables(db);
 
-    return { mf, db };
+    return harness;
 }
 
 export async function ensureCreditTables(db) {

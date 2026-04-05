@@ -1,13 +1,5 @@
 import { Buffer } from 'node:buffer';
-import { Miniflare } from 'miniflare';
-
-const TEST_WORKER_SCRIPT = `
-export default {
-  async fetch() {
-    return new Response('ok');
-  },
-};
-`;
+import { createD1HarnessWithFallback } from './d1-harness.mjs';
 
 const AUTOMATION_POLICY_SQL = `
 CREATE TABLE IF NOT EXISTS automation_policies (
@@ -206,16 +198,11 @@ export async function buildShopifyWebhookHeaders({
 }
 
 export async function createAutomationPolicyHarness(bindingName = 'DB') {
-    const mf = new Miniflare({
-        modules: true,
-        script: TEST_WORKER_SCRIPT,
-        compatibilityDate: '2024-01-01',
-        d1Databases: {
-            [bindingName]: `${bindingName}-automation-policy-local`,
-        },
+    const harness = await createD1HarnessWithFallback({
+        bindingName,
+        databaseIdSuffix: 'automation-policy-local',
     });
-
-    const db = await mf.getD1Database(bindingName);
+    const { db } = harness;
 
     for (const statement of AUTOMATION_POLICY_SQL.split(';')) {
         const sql = statement.trim();
@@ -224,7 +211,7 @@ export async function createAutomationPolicyHarness(bindingName = 'DB') {
         }
     }
 
-    return { mf, db };
+    return harness;
 }
 
 export async function disposeHarness(harness) {

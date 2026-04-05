@@ -24,7 +24,7 @@ describe('T1-03 reconciliation audit mode', () => {
     });
 
     afterAll(async () => {
-        await harness.mf.dispose();
+        await harness?.mf?.dispose?.();
     });
 
     beforeEach(async () => {

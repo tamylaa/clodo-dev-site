@@ -58,7 +58,7 @@ describe('CreditLedgerDO (T5-04)', () => {
     });
 
     afterAll(async () => {
-        await harness.mf.dispose();
+        await harness?.mf?.dispose?.();
     });
 
     beforeEach(async () => {

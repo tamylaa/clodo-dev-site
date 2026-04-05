@@ -43,7 +43,7 @@ describe('T1-02 Suite 3 - mixed add/consume fuzz (ideal path)', () => {
     });
 
     afterAll(async () => {
-        await harness.mf.dispose();
+        await harness?.mf?.dispose?.();
     });
 
     beforeEach(async () => {

@@ -154,7 +154,7 @@ describe('T5-07 - Durable Objects correctness', () => {
     });
 
     afterAll(async () => {
-        await harness.mf.dispose();
+        await harness?.mf?.dispose?.();
     });
 
     beforeEach(async () => {

@@ -58,7 +58,7 @@ describe('T1-02 Suite 1 and Suite 2', () => {
     });
 
     afterAll(async () => {
-        await harness.mf.dispose();
+        await harness?.mf?.dispose?.();
     });
 
     beforeEach(async () => {

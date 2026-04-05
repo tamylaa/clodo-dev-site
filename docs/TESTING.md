@@ -32,4 +32,10 @@ Notes on payloads:
 
 We recommend adding an E2E job using `npm run test:api-flow` (see `.github/workflows/e2e.yml` in this repo) which installs `wrangler@4` and runs the test in a single job.
 
+## D1 Harness Fallback (Windows)
+
+- Some corporate Windows machines block `workerd.exe` via Application Control policy.
+- Credit/policy D1 test harnesses now auto-fallback to in-memory Node SQLite when Miniflare cannot spawn workerd.
+- You can force fallback mode explicitly with `TEST_D1_USE_NODE_SQLITE=true`.
+
 ---

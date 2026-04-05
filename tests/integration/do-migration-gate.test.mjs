@@ -207,7 +207,7 @@ describe('T5-07 - Migration gate validation', () => {
     });
 
     afterAll(async () => {
-        await harness.mf.dispose();
+        await harness?.mf?.dispose?.();
     });
 
     beforeEach(async () => {
