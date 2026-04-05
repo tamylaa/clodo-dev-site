@@ -215,6 +215,60 @@ describe('OAuthIntegration', () => {
     expect(result.authUrl).toContain('accounts.google.com');
   });
 
+  it('should preserve relative returnUrl in stored state', async () => {
+    const result = await integration.initiate({
+      provider: 'gsc',
+      returnUrl: '/my?_just_oauth=1#connected',
+      appUrl: 'https://visibility.clodo.dev'
+    });
+
+    const statePayload = await mockKV.get(
+      `oauth:state:gsc:${mockTenant.siteId}:${result.state}`,
+      'json'
+    );
+
+    expect(statePayload.returnUrl).toBe('/my?_just_oauth=1#connected');
+  });
+
+  it('should normalize same-origin absolute returnUrl to relative path', async () => {
+    const result = await integration.initiate({
+      provider: 'gsc',
+      returnUrl: 'https://visibility.clodo.dev/my?source=oauth#done',
+      appUrl: 'https://visibility.clodo.dev'
+    });
+
+    const statePayload = await mockKV.get(
+      `oauth:state:gsc:${mockTenant.siteId}:${result.state}`,
+      'json'
+    );
+
+    expect(statePayload.returnUrl).toBe('/my?source=oauth#done');
+  });
+
+  it('should fallback to root for unsafe returnUrl values', async () => {
+    const crossOrigin = await integration.initiate({
+      provider: 'gsc',
+      returnUrl: 'https://evil.example/path?q=1',
+      appUrl: 'https://visibility.clodo.dev'
+    });
+    const crossOriginState = await mockKV.get(
+      `oauth:state:gsc:${mockTenant.siteId}:${crossOrigin.state}`,
+      'json'
+    );
+    expect(crossOriginState.returnUrl).toBe('/');
+
+    const protocolRelative = await integration.initiate({
+      provider: 'gsc',
+      returnUrl: '//evil.example/path',
+      appUrl: 'https://visibility.clodo.dev'
+    });
+    const protocolRelativeState = await mockKV.get(
+      `oauth:state:gsc:${mockTenant.siteId}:${protocolRelative.state}`,
+      'json'
+    );
+    expect(protocolRelativeState.returnUrl).toBe('/');
+  });
+
   it('should validate config before initiation', async () => {
     const badTenant = {
       ...mockTenant,

@@ -200,14 +200,30 @@ export async function handleAIRequest(request, env, tenant) {
           email: sessionUser?.email || undefined,
           node: 'visibility-cockpit',
         }
-      ).catch(() => {}); /* silent: engagement tracking */
+      ).catch(() => { }); /* silent: engagement tracking */
     } catch {
       /* event emission non-critical */
     }
   }
 
   // ── Delegate to AI route handler ─────────────────────────────────
+  const aiCallStart = Date.now();
   const aiResponse = withCors(await handleAIRoutes(request, env, tenant), request);
+  const aiCallDurationMs = Date.now() - aiCallStart;
+
+  // ── Structured AI call telemetry ──────────────────────────────────
+  log.log('[AI Gate] call completed', {
+    event: 'ai.call_completed',
+    pathname: url.pathname,
+    method,
+    model: aiResponse.headers?.get('X-AI-Model') || 'unknown',
+    tokensUsed: Number(aiResponse.headers?.get('X-AI-Tokens')) || null,
+    cost: request._billingWarnings?.cost ?? null,
+    durationMs: aiCallDurationMs,
+    status: aiResponse.status,
+    shopId:
+      request.headers.get(SB_HEADERS.SHOP_DOMAIN) || request.headers.get('X-Shop') || 'global',
+  });
 
   // Inject billing warnings into response headers
   if (request._billingWarnings) {

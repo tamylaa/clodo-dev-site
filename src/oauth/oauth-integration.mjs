@@ -58,9 +58,33 @@ export class OAuthIntegration {
   async initiate(options = {}) {
     const provider = options.provider || 'gsc';
     const rawReturnUrl = options.returnUrl || '/';
-    // Prevent open redirect — only allow relative paths
-    const returnUrl =
-      rawReturnUrl.startsWith('/') && !rawReturnUrl.startsWith('//') ? rawReturnUrl : '/';
+
+    // Prefer explicit appUrl from request origin (ensures redirect_uri matches browsing domain)
+    const appUrl =
+      options.appUrl ||
+      this.tenant.getAppUrl?.() ||
+      this.env.APP_URL ||
+      PLATFORM_DEFAULTS.appUrlFallback;
+
+    // Prevent open redirect — allow relative paths and same-origin absolute URLs.
+    let returnUrl = '/';
+    if (typeof rawReturnUrl === 'string') {
+      const candidate = rawReturnUrl.trim();
+      if (candidate.startsWith('/') && !candidate.startsWith('//')) {
+        returnUrl = candidate;
+      } else {
+        try {
+          const parsedReturnUrl = new URL(candidate);
+          const appOrigin = new URL(appUrl).origin;
+          if (parsedReturnUrl.origin === appOrigin) {
+            returnUrl =
+              `${parsedReturnUrl.pathname}${parsedReturnUrl.search}${parsedReturnUrl.hash}` || '/';
+          }
+        } catch {
+          returnUrl = '/';
+        }
+      }
+    }
 
     // Validate OAuth is enabled — try tenant config, then fallback to env directly
     let oauthConfig =
@@ -93,12 +117,6 @@ export class OAuthIntegration {
       await import('./google-oauth-handler.mjs');
 
     const state = generateRandomState();
-    // Prefer explicit appUrl from request origin (ensures redirect_uri matches browsing domain)
-    const appUrl =
-      options.appUrl ||
-      this.tenant.getAppUrl?.() ||
-      this.env.APP_URL ||
-      PLATFORM_DEFAULTS.appUrlFallback;
     const redirectUri = `${appUrl}/api/oauth/google/callback`;
 
     // Generate URL with PKCE for web clients

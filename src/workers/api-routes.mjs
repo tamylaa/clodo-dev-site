@@ -6,6 +6,7 @@
  */
 
 import { createActionTracker } from '../ai/action-tracker.mjs';
+import { snapshotBeforeApply, executeRollback, listRollbacks } from '../ai/auto-apply-rollback.mjs';
 import { z } from 'zod';
 import { TTL } from '../config/ttl.mjs';
 import { AI_LIMITS } from '../config/api-constants.mjs';
@@ -29,6 +30,13 @@ const ActionCompleteBody = z
   .object({ notes: z.string().default(''), completedAt: z.string().optional() })
   .passthrough();
 const ActionDismissBody = z.object({ reason: z.string().default('not_relevant') }).passthrough();
+const ActionApplyBody = z.object({
+  shopId: z.string().min(1),
+  field: z.string().min(1),
+  previousValue: z.any(),
+  newValue: z.any(),
+  metadata: z.record(z.any()).optional(),
+}).passthrough();
 const FeedbackDismissBody = z.object({ checkInId: z.string().min(1) });
 const FeedbackApplyBody = z.object({ checkInId: z.string().min(1), recommendation: z.any() });
 const AIChatBody = z
@@ -393,6 +401,55 @@ export async function handleActionRoutes(request, env, tenant = null) {
         reason: body.reason || 'not_relevant',
       });
       return new Response(JSON.stringify({ success: true }), {
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    // POST /api/actions/apply/:id - Auto-apply a recommendation with rollback snapshot
+    if (method === 'POST' && path.startsWith('/api/actions/apply/')) {
+      const recId = path.split('/api/actions/apply/')[1];
+      const raw = await safeJsonParse(request);
+      const { data: body, error } = validateBody(raw ?? {}, ActionApplyBody, locale);
+      if (error) {
+        return error;
+      }
+      const rollbackId = await snapshotBeforeApply(env.KV_ANALYTICS, {
+        recommendationId: recId,
+        shopId: body.shopId,
+        field: body.field,
+        previousValue: body.previousValue,
+        newValue: body.newValue,
+        metadata: body.metadata,
+      });
+      await actionTracker.trackActionTaken(recId, {
+        type: 'auto_apply',
+        description: `Auto-applied: ${body.field}`,
+      });
+      return new Response(JSON.stringify({ success: true, rollbackId }), {
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    // POST /api/actions/rollback/:rollbackId - Execute a rollback
+    if (method === 'POST' && path.startsWith('/api/actions/rollback/')) {
+      const rollbackId = path.split('/api/actions/rollback/')[1];
+      const result = await executeRollback(env.KV_ANALYTICS, rollbackId, async () => {
+        // Consumer of this endpoint is responsible for re-applying the
+        // previous value through their own write path. The WAL marks
+        // the snapshot as rolled back for audit purposes.
+      });
+      return new Response(JSON.stringify({ success: result.success, ...result }), {
+        status: result.success ? 200 : 400,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    // GET /api/actions/rollbacks/:shopId - List rollback snapshots
+    if (method === 'GET' && path.startsWith('/api/actions/rollbacks/')) {
+      const shopId = path.split('/api/actions/rollbacks/')[1];
+      const limit = parseInt(url.searchParams.get('limit')) || 20;
+      const snapshots = await listRollbacks(env.KV_ANALYTICS, shopId, { limit });
+      return new Response(JSON.stringify({ success: true, snapshots }), {
         headers: { 'Content-Type': 'application/json' },
       });
     }
@@ -991,8 +1048,8 @@ export async function loadLatestAnalyticsData(env, tenant = null) {
         ...rawRewrites,
         rewrites: normalizeRewrites(
           rawRewrites.rewrites ||
-            rawRewrites.pages ||
-            (Array.isArray(rawRewrites) ? rawRewrites : [])
+          rawRewrites.pages ||
+          (Array.isArray(rawRewrites) ? rawRewrites : [])
         ),
       };
     }

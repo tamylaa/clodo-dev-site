@@ -54,6 +54,19 @@ function _toShadowBoolInt(value) {
   return null;
 }
 
+/**
+ * Emit a structured financial log event for audit/compliance.
+ * Events: credit_consumed, credit_added, credit_drift_detected
+ */
+function _emitFinancialLog(event, payload) {
+  logger.info(`[FinancialEvent] ${event}`, {
+    event,
+    ...payload,
+    timestamp: Date.now(),
+    stream: 'financial',
+  });
+}
+
 function _newShadowComparisonId() {
   return `shadow_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }
@@ -442,7 +455,17 @@ export async function consumeCredits(db, userId, amount, reason, metadata = {}, 
     try {
       const stub = getCreditLedgerStub(env, userId);
       const doResult = await callDODebit(stub, doPayload);
-      return _mapDOResultToConsumeResult(doResult, amount, txId);
+      const mapped = _mapDOResultToConsumeResult(doResult, amount, txId);
+      _emitFinancialLog('credit_consumed', {
+        userId,
+        amount,
+        newBalance: mapped.newBalance ?? null,
+        txId,
+        reason,
+        path: 'do_enforce',
+        success: mapped.success,
+      });
+      return mapped;
     } catch (err) {
       logger.error('[CreditManager] CreditLedgerDO enforce failed:', err.message);
       return {
@@ -488,6 +511,16 @@ export async function consumeCredits(db, userId, amount, reason, metadata = {}, 
       match: doAllowed !== null && atomicAllowed === doAllowed,
       timestamp: Date.now(),
     });
+
+    if (doAllowed !== null && atomicAllowed !== doAllowed) {
+      _emitFinancialLog('credit_drift_detected', {
+        userId,
+        amount,
+        atomicAllowed,
+        doAllowed,
+        txId,
+      });
+    }
 
     return atomicResult;
   }
@@ -539,6 +572,15 @@ export async function addCredits(db, userId, amount, type, reason, metadata = {}
         ),
       db.prepare(QUERIES.setCreditBalance).bind(newBalance, now, txId, userId),
     ]);
+
+    _emitFinancialLog('credit_added', {
+      userId,
+      amount,
+      newBalance,
+      txId,
+      type: type || 'refund',
+      reason,
+    });
 
     return { success: true, newBalance, transactionId: txId };
   } catch (err) {

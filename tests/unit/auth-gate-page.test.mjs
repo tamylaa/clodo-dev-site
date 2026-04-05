@@ -23,6 +23,13 @@ describe('auth-gate-page.mjs', () => {
       expect(html).toContain('Google Search Console');
     });
 
+    it('uses forgiving inline audit input and normalizes bare domains', async () => {
+      const html = await serveAuthGatePage(makeRequest()).text();
+      expect(html).toContain('<input type="text" name="url" placeholder="https://your-website.com"');
+      expect(html).toContain('function normalizeAuditUrlInput(raw)');
+      expect(html).toContain("value = 'https://' + value;");
+    });
+
     it('sets nonce-based CSP and avoids unsafe-inline for script/style directives', () => {
       const resp = serveAuthGatePage(makeRequest());
       const csp = resp.headers.get('Content-Security-Policy') || '';

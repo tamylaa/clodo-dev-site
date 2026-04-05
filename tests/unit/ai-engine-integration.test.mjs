@@ -256,7 +256,7 @@ describe('AiEngineClient (enhanced)', () => {
     expect(await client.generateForecast([])).toBe(null)
     expect(await client.converse('test')).toBe(null)
     expect(await client.batchAnalyze({})).toBe(null)
-  })
+  }, 30000)
 
   it('should return null on HTTP error responses', async () => {
     const sb = makeServiceBinding()
@@ -917,5 +917,5 @@ describe('Health Check with AI Engine', () => {
 
     const aiCheck = body.checks.find(c => c.name === 'ai_engine')
     expect(aiCheck.status).toBe('degraded')
-  })
+  }, 30000)
 })

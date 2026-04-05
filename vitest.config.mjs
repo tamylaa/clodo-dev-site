@@ -9,5 +9,16 @@ export default defineConfig({
     fileParallelism: false,
     maxConcurrency: 1,
     exclude: ['**/node_modules/**', '**/dist/**', 'tests/e2e/**'],
+    // Miniflare bindings for Durable Object integration tests (F11).
+    // Tests that require DO stubs should use `env` from the Miniflare test context.
+    miniflare: {
+      durableObjects: {
+        RATE_LIMITER: 'RateLimiterDO',
+        CREDIT_LEDGER: 'CreditLedgerDO',
+        SHARE_STATE: 'ShareStateDO',
+      },
+      kvNamespaces: ['KV_ANALYTICS', 'KV_SESSIONS'],
+      d1Databases: ['DB'],
+    },
   }
 })

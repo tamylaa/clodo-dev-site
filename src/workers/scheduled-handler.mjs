@@ -201,6 +201,13 @@ export async function scheduled(event, env, ctx) {
   const executionId = `exec-${startTime}`;
   const cron = event.cron || 'manual';
 
+  log.log(`[Scheduled] ▶ Execution started`, {
+    event: 'scheduled.start',
+    executionId,
+    cron,
+    startedAt: new Date(startTime).toISOString(),
+  });
+
   // ── Execution summary for admin monitoring ──
   const summary = {
     executionId,
@@ -451,7 +458,17 @@ export async function scheduled(event, env, ctx) {
       /* non-critical */
     }
     log.log(
-      `[Scheduled] ✓ Execution complete in ${summary.durationMs}ms — ${summary.tenantsSucceeded}/${summary.tenantsProcessed} tenants succeeded, ${summary.tenantsFailed} failed`
+      `[Scheduled] ✓ Execution complete in ${summary.durationMs}ms — ${summary.tenantsSucceeded}/${summary.tenantsProcessed} tenants succeeded, ${summary.tenantsFailed} failed`,
+      {
+        event: 'scheduled.complete',
+        executionId,
+        cron,
+        durationMs: summary.durationMs,
+        tenantsProcessed: summary.tenantsProcessed,
+        tenantsSucceeded: summary.tenantsSucceeded,
+        tenantsFailed: summary.tenantsFailed,
+        errorCount: summary.errors.length,
+      }
     );
   }
 }

@@ -661,6 +661,14 @@ describe('free-audit', () => {
     expect(response.headers.get('Content-Type')).toContain('text/html');
   });
 
+  it('renders forgiving audit form input for bare domains', async () => {
+    const req = new Request('https://localhost/audit');
+    const response = handleAuditPage(req);
+    const html = await response.text();
+    expect(html).toContain('<input type="text" name="url"');
+    expect(html).toContain('function normalizeAuditUrlInput(raw)');
+  });
+
   it('rejects requests without URL', async () => {
     const req = new Request('https://localhost/api/audit');
     const response = await handleAuditRequest(req, {});
@@ -771,6 +779,30 @@ describe('free-audit', () => {
       expect(body.title).toBe('Test Page');
       expect(body.issues).toBeDefined();
       expect(body.passes).toBeDefined();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('normalizes www domains without protocol', async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response('<html><head><title>WWW Test</title><meta name="viewport" content="width=device-width"></head><body><h1>Hello</h1></body></html>', {
+        status: 200,
+        headers: { 'content-type': 'text/html' },
+      })
+    );
+
+    try {
+      const req = new Request('https://localhost/api/audit?url=www.example.com', {
+        headers: { Accept: 'application/json' },
+      });
+      const response = await handleAuditRequest(req, {});
+      expect(response.status).toBe(200);
+
+      const body = await response.json();
+      expect(body.url).toBe('https://www.example.com');
+      expect(body.title).toBe('WWW Test');
     } finally {
       globalThis.fetch = originalFetch;
     }

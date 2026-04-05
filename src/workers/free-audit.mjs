@@ -298,7 +298,7 @@ export async function handleAuditRequest(req, env) {
         competitiveness: topicResult.competitiveness,
       },
       { ip }
-    ).catch(() => {});
+    ).catch(() => { });
   } catch {
     /* non-critical */
   }
@@ -424,7 +424,7 @@ export async function handleAuditConfirm(req, env) {
         url,
       },
       { email }
-    ).catch(() => {});
+    ).catch(() => { });
   } catch {
     /* non-critical */
   }
@@ -906,7 +906,7 @@ function renderAuditFormPage(errorMessage = '', brand = resolveBrand()) {
     <p class="subtitle">Not just another SEO checker. Get topic analysis, SERP preview, and visibility potential — plus see what real search data would unlock.</p>
     ${errorMessage ? `<div class="error-box">${esc(errorMessage)}</div>` : ''}
     <form method="POST" action="/audit" id="auditForm">
-      <input type="url" name="url" placeholder="https://your-website.com" required autofocus>
+      <input type="text" name="url" placeholder="https://your-website.com" required autofocus autocomplete="url" inputmode="url" autocapitalize="off" spellcheck="false">
       <button type="submit" id="auditBtn">Audit now</button>
     </form>
 
@@ -932,7 +932,23 @@ function renderAuditFormPage(errorMessage = '', brand = resolveBrand()) {
     </footer>
   </div>
   <script>
+    function normalizeAuditUrlInput(raw) {
+      var value = (raw || '').trim();
+      if (!value) return '';
+      if (value.indexOf('//') === 0) {
+        value = 'https:' + value;
+      }
+      if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(value)) {
+        value = 'https://' + value;
+      }
+      return value;
+    }
+
     document.getElementById('auditForm').addEventListener('submit', function() {
+      var input = this.querySelector('input[name="url"]');
+      if (input) {
+        input.value = normalizeAuditUrlInput(input.value);
+      }
       var btn = document.getElementById('auditBtn');
       btn.disabled = true;
       btn.textContent = 'Analyzing…';
@@ -1028,43 +1044,41 @@ function renderAuditResultsPage(audit, fromCache, brand = resolveBrand()) {
     </div>
 
     <!-- ── Topic Coverage ────────────────────────────────────────── -->
-    ${
-      topics.topics.length > 0
-        ? `
+    ${topics.topics.length > 0
+      ? `
     <div class="section">
       <h2>📊 Topic Coverage</h2>
       <div class="topic-grid">
         ${topics.topics
-          .slice(0, 8)
-          .map(
-            (t) => `
+        .slice(0, 8)
+        .map(
+          (t) => `
           <span class="topic-chip ${t.inTitle ? 'in-title' : ''} ${t.inHeadings ? 'in-heading' : ''}">
             ${esc(t.term)}${t.inTitle ? ' <small>📌 title</small>' : ''}${t.inHeadings ? ' <small>📌 heading</small>' : ''}
           </span>
         `
-          )
-          .join('')}
+        )
+        .join('')}
       </div>
-      ${
-        topics.missingTopics.length > 0
-          ? `
+      ${topics.missingTopics.length > 0
+        ? `
         <h3 style="margin-top:1.25rem;font-size:1rem;color:#f97316;">Related topics your competitors likely cover:</h3>
         <div class="topic-grid">
           ${topics.missingTopics
-            .slice(0, 6)
-            .map(
-              (t) => `
+          .slice(0, 6)
+          .map(
+            (t) => `
             <span class="topic-chip topic-missing">${esc(t.term)}</span>
           `
-            )
-            .join('')}
+          )
+          .join('')}
         </div>
         <p class="topic-hint">Pages that cover these related terms tend to rank higher for your primary topic.</p>
       `
-          : ''
+        : ''
       }
     </div>`
-        : ''
+      : ''
     }
 
     <!-- ── Visibility Potential ───────────────────────────────────── -->
@@ -1078,9 +1092,8 @@ function renderAuditResultsPage(audit, fromCache, brand = resolveBrand()) {
     </div>
 
     <!-- ── Issues ────────────────────────────────────────────────── -->
-    ${
-      audit.issues.length > 0
-        ? `
+    ${audit.issues.length > 0
+      ? `
     <div class="section">
       <h2>🔍 Issues Found</h2>
       ${audit.issues
@@ -1095,12 +1108,11 @@ function renderAuditResultsPage(audit, fromCache, brand = resolveBrand()) {
         )
         .join('')}
     </div>`
-        : ''
+      : ''
     }
 
-    ${
-      audit.passes.length > 0
-        ? `
+    ${audit.passes.length > 0
+      ? `
     <div class="section">
       <h2>✅ Passed Checks</h2>
       ${audit.passes
@@ -1115,7 +1127,7 @@ function renderAuditResultsPage(audit, fromCache, brand = resolveBrand()) {
         )
         .join('')}
     </div>`
-        : ''
+      : ''
     }
 
     <!-- ═══════ LEVEL 2: GSC connected — blurred teasers ══════════ -->
@@ -1187,23 +1199,22 @@ function renderAuditResultsPage(audit, fromCache, brand = resolveBrand()) {
 
     <div class="cta-box" id="leadCapture">
       <h2>Track your visibility score over time</h2>
-      ${
-        contacts.emails.length > 0
-          ? `
+      ${contacts.emails.length > 0
+      ? `
         <p>We found ${contacts.emails.length === 1 ? 'this contact' : 'these contacts'} on your site:</p>
         <div class="contact-options" id="contactOptions">
           ${contacts.emails
-            .slice(0, 4)
-            .map(
-              (em, i) => `
+        .slice(0, 4)
+        .map(
+          (em, i) => `
             <label class="contact-radio">
               <input type="radio" name="contact-email" value="${esc(em.email)}" ${i === 0 ? 'checked' : ''}>
               <span class="contact-label">${esc(em.email)}</span>
               <span class="contact-source">${esc(em.source)}</span>
             </label>
           `
-            )
-            .join('')}
+        )
+        .join('')}
           <label class="contact-radio">
             <input type="radio" name="contact-email" value="__custom__" id="customRadio">
             <span class="contact-label">Use a different email</span>
@@ -1211,11 +1222,11 @@ function renderAuditResultsPage(audit, fromCache, brand = resolveBrand()) {
           <input type="email" id="customEmailInput" placeholder="your@email.com" style="display:none;margin-top:0.5rem;">
         </div>
       `
-          : `
+      : `
         <p>Enter your email to save your report and get weekly score tracking:</p>
         <input type="email" id="customEmailInput" placeholder="your@email.com" class="email-input-standalone" required>
       `
-      }
+    }
       <p class="privacy-note">One report + weekly score updates. Unsubscribe anytime.</p>
       <button class="cta-btn" id="confirmBtn" onclick="confirmLead()">Send my report &amp; track weekly →</button>
       <div id="confirmResult" style="display:none;margin-top:1rem;"></div>

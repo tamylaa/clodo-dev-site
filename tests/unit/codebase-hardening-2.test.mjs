@@ -142,12 +142,11 @@ describe('Error information disclosure — no stack/message leaks', () => {
 // ─── 4. OAuth integration — returnUrl validation & script breakout ──────────
 
 describe('OAuth integration — returnUrl validation', () => {
-  it('validates returnUrl is relative path', () => {
+  it('validates returnUrl safety (relative + same-origin absolute only)', () => {
     const code = fs.readFileSync('src/oauth/oauth-integration.mjs', 'utf-8');
-    const initFn = code.match(/async initiate[\s\S]{0,500}/);
-    expect(initFn).toBeTruthy();
-    expect(initFn[0]).toContain('rawReturnUrl');
-    expect(initFn[0]).toContain("!rawReturnUrl.startsWith('//')");
+    expect(code).toContain('rawReturnUrl');
+    expect(code).toContain("candidate.startsWith('/') && !candidate.startsWith('//')");
+    expect(code).toContain('parsedReturnUrl.origin === appOrigin');
   });
 
   it('protects against </script> breakout in JSON.stringify', () => {

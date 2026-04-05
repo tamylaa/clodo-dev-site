@@ -1019,7 +1019,7 @@ v1.post('/shares', async (c) => {
     scopes: record.scopes,
     role: record.role,
     tier,
-  }).catch(() => {});
+  }).catch(() => { });
 
   return apiOk(_mapShareCreateResponse({ token, record, origin: new URL(c.req.url).origin }), {
     request: c.req.raw,
@@ -1068,7 +1068,7 @@ v1.delete('/shares/:token', async (c) => {
     return apiNotFound('Share not found or already revoked', c.req.raw);
   }
 
-  emitShareEvent(c.env, 'share.revoked', { owner: actor.email, token }).catch(() => {});
+  emitShareEvent(c.env, 'share.revoked', { owner: actor.email, token }).catch(() => { });
   return apiOk({ revoked: true }, { request: c.req.raw });
 });
 
@@ -1225,11 +1225,10 @@ v1.post('/auth/keys/revoke', async (c) => {
   }
 
   const authMethod = c.get('authMethod');
-  const isAdmin = authMethod === 'admin_token';
-  const isApiKeyCaller = authMethod === 'api_key';
-  if (!isAdmin && !isApiKeyCaller) {
-    return apiError('Bearer API key or admin token required', 401, c.req.raw, {
+  if (authMethod !== 'api_key') {
+    return apiError('Bearer API key required', 401, c.req.raw, {
       code: 'UNAUTHORIZED',
+      hint: 'Key revocation requires a valid Bearer API key. Session/admin auth is not accepted.',
     });
   }
 
@@ -1257,14 +1256,13 @@ v1.post('/auth/keys/revoke', async (c) => {
   // Timing-safe key-id comparison to avoid existence-oracle behavior via lookup checks.
   const matched = keyRow && _timingSafeEqual(String(keyRow.id || ''), requestedKeyId);
 
-  if (!isAdmin) {
-    const ownsKey =
-      matched &&
-      _timingSafeEqual(String(keyRow.user_email || ''), String(c.get('agentEmail') || ''));
-    if (!ownsKey) {
-      // Same response for non-existent and non-owned key ids.
-      return apiError('Forbidden', 403, c.req.raw, { code: 'FORBIDDEN' });
-    }
+  // Bearer-only: always enforce ownership check (no admin bypass for revocation).
+  const ownsKey =
+    matched &&
+    _timingSafeEqual(String(keyRow.user_email || ''), String(c.get('agentEmail') || ''));
+  if (!ownsKey) {
+    // Same response for non-existent and non-owned key ids.
+    return apiError('Forbidden', 403, c.req.raw, { code: 'FORBIDDEN' });
   }
 
   const now = Math.floor(Date.now() / 1000);
@@ -1713,6 +1711,62 @@ v1.get('/diagnostics/slo', async (c) => {
   }
   const { getDiagnosticData } = await loadSLI();
   return apiOk(getDiagnosticData(), { request: c.req.raw });
+});
+
+// ══════════════════════════════════════════════════════════════════════════
+// Data Export (D8) — Bulk export for agents
+// ══════════════════════════════════════════════════════════════════════════
+
+v1.get('/data/export', async (c) => {
+  const email = c.get('agentEmail');
+  if (!email) {
+    return apiError('Missing agent identity', 401, c.req.raw, { code: 'UNAUTHORIZED' });
+  }
+
+  const db = c.env.DB;
+  const kv = c.env.KV_ANALYTICS;
+  const format = c.req.query('format') || 'json';
+  const include = (c.req.query('include') || 'credits,sites,recommendations').split(',');
+
+  const exported = {};
+
+  if (include.includes('credits')) {
+    const credits = await db.prepare('SELECT * FROM credit_transactions WHERE user_id = ? ORDER BY created_at DESC LIMIT 1000')
+      .bind(email).all();
+    const balance = await db.prepare('SELECT * FROM credit_balance WHERE user_id = ?')
+      .bind(email).first();
+    exported.credits = { balance, transactions: credits?.results || [] };
+  }
+
+  if (include.includes('sites')) {
+    const sites = await db.prepare('SELECT * FROM sites WHERE user_id = ? LIMIT 500')
+      .bind(email).all();
+    exported.sites = sites?.results || [];
+  }
+
+  if (include.includes('recommendations')) {
+    const recs = await db.prepare('SELECT * FROM recommendations WHERE user_id = ? ORDER BY created_at DESC LIMIT 500')
+      .bind(email).all();
+    exported.recommendations = recs?.results || [];
+  }
+
+  if (include.includes('kv') && kv) {
+    // KV data query path: list keys with prefix scoped to user
+    const kvList = await kv.list({ prefix: `user:${email}:`, limit: 100 });
+    const kvData = [];
+    for (const key of kvList.keys || []) {
+      const value = await kv.get(key.name, 'json').catch(() => null);
+      if (value) {
+        kvData.push({ key: key.name, value, expiration: key.expiration || null });
+      }
+    }
+    exported.kv = kvData;
+  }
+
+  exported.exportedAt = new Date().toISOString();
+  exported.format = format;
+
+  return apiOk(exported, { request: c.req.raw });
 });
 
 // ── Catch-All 404 ───────────────────────────────────────────────────────

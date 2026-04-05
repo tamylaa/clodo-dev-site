@@ -543,7 +543,7 @@ export function serveAuthGatePage(request, options = {}) {
         </div>
         <div class="audit-inline-desc">Enter any URL to get an instant SEO score, topic analysis, SERP preview, and visibility estimate \u2014 no sign-in required.</div>
         <form class="audit-inline-form" id="inlineAuditForm">
-          <input type="url" name="url" placeholder="https://your-website.com" required autocomplete="url">
+          <input type="text" name="url" placeholder="https://your-website.com" required autocomplete="url" inputmode="url" autocapitalize="off" spellcheck="false">
           <button type="submit" class="btn btn-primary" id="inlineAuditBtn">Audit now</button>
         </form>
         <div class="audit-result-inline" id="auditResultInline"></div>
@@ -925,7 +925,7 @@ export function serveAuthGatePage(request, options = {}) {
           btn.innerHTML = 'Connect Google Account';
           return;
         }
-        var resp = await fetch('${workerUrl}/api/oauth/google/initiate?provider=gsc&returnUrl=${encodeURIComponent(workerUrl + '/my')}');
+        var resp = await fetch('${workerUrl}/api/oauth/google/initiate?provider=gsc&returnUrl=${encodeURIComponent('/my?_just_oauth=1')}');
         if (!resp.ok) throw new Error('Failed to start OAuth');
         var d = await resp.json();
         var popup = window.open(d.authUrl, 'oauth', 'width=600,height=700');
@@ -941,10 +941,9 @@ export function serveAuthGatePage(request, options = {}) {
             navigated = true;
             clearInterval(interval);
             window.removeEventListener('message', oauthMsgHandler);
-            // No deliberate delay needed: the KV write already completed on the
-            // server before this postMessage was sent (the success page is the
-            // response to the completed OAuth callback). Navigate immediately.
-            window.location.href = '${workerUrl}/my';
+            // Use ?_just_oauth=1 so /my can run its post-OAuth KV retry logic
+            // if this browser lands on an edge PoP before token propagation.
+            window.location.href = '${workerUrl}/my?_just_oauth=1';
           }
         }
         window.addEventListener('message', oauthMsgHandler);
@@ -963,12 +962,25 @@ export function serveAuthGatePage(request, options = {}) {
       } catch (e) { alert(e.message); btn.disabled = false; btn.innerHTML = 'Connect Google Account'; }
     }
 
+    function normalizeAuditUrlInput(raw) {
+      var value = (raw || '').trim();
+      if (!value) return '';
+      if (value.indexOf('//') === 0) {
+        value = 'https:' + value;
+      }
+      if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(value)) {
+        value = 'https://' + value;
+      }
+      return value;
+    }
+
     function runInlineAudit(e) {
       e.preventDefault();
       var btn = document.getElementById('inlineAuditBtn');
       var input = document.querySelector('#inlineAuditForm input');
-      var url = input.value.trim();
+      var url = normalizeAuditUrlInput(input.value);
       if (!url) return;
+      input.value = url;
       btn.disabled = true;
       btn.textContent = 'Analyzing\u2026';
       // Navigate to the audit results page
@@ -1023,7 +1035,7 @@ export function serveAuthGatePage(request, options = {}) {
         localStorage.setItem('_vis_ga4_prop', propId);
       } catch (e) { /* localStorage may be unavailable */ }
       try {
-        var resp = await fetch('${workerUrl}/api/oauth/google/initiate?provider=ga4&returnUrl=${encodeURIComponent(workerUrl + '/my')}&ga4PropertyId=' + encodeURIComponent(propId));
+        var resp = await fetch('${workerUrl}/api/oauth/google/initiate?provider=ga4&returnUrl=${encodeURIComponent('/my?_just_oauth=1')}&ga4PropertyId=' + encodeURIComponent(propId));
         if (!resp.ok) throw new Error('Failed to start OAuth');
         var d = await resp.json();
         var popup = window.open(d.authUrl, 'oauth', 'width=600,height=700');
@@ -1034,7 +1046,7 @@ export function serveAuthGatePage(request, options = {}) {
           if (e.data && e.data.type === 'oauth-success') {
             navigated = true; clearInterval(interval);
             window.removeEventListener('message', ga4MsgHandler);
-            window.location.href = '${workerUrl}/my';
+            window.location.href = '${workerUrl}/my?_just_oauth=1';
           }
         }
         window.addEventListener('message', ga4MsgHandler);
@@ -1272,7 +1284,7 @@ function serveWelcomeBackPage(workerUrl, email, brand = PLATFORM_DEFAULTS) {
 
     async function startFreshOAuth() {
       try {
-        var resp = await fetch('${workerUrl}/api/oauth/google/initiate?provider=gsc&returnUrl=${encodeURIComponent(workerUrl + '/my')}');
+        var resp = await fetch('${workerUrl}/api/oauth/google/initiate?provider=gsc&returnUrl=${encodeURIComponent('/my?_just_oauth=1')}');
         if (!resp.ok) throw new Error('Failed to start OAuth');
         var d = await resp.json();
         var popup = window.open(d.authUrl, 'oauth', 'width=600,height=700');
@@ -1283,7 +1295,7 @@ function serveWelcomeBackPage(workerUrl, email, brand = PLATFORM_DEFAULTS) {
           if (e.data && e.data.type === 'oauth-success') {
             navigated = true; clearInterval(interval);
             window.removeEventListener('message', reconnectMsgHandler);
-            window.location.href = '${workerUrl}/my';
+            window.location.href = '${workerUrl}/my?_just_oauth=1';
           }
         }
         window.addEventListener('message', reconnectMsgHandler);

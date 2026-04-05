@@ -111,21 +111,42 @@ SITE_URL = "sc-domain:clodo.dev"
 # URL: set to your deployed ai-engine worker URL
 AI_ENGINE_URL = "https://ai-engine.wetechfounders.workers.dev"
 APP_URL = "https://visibility.clodo.dev"
-FF_CREDIT_RECONCILE_ENFORCE = "false"
+# ── G1 Justification: Flags that default ON ────────────────────────────────
+# The following flags are ON because their migration/validation phase is COMPLETE:
+#   FF_CREDIT_ATOMIC_SQL        — Atomic SQL debit verified via shadow+concurrency tests
+#   FF_STRICT_INTERNAL_AUTH     — Cross-worker auth mandatory since launch
+#   FF_AUTH_NO_ORIGIN_FALLBACK  — Same-origin bypass removed after session audit
+#   FF_RATE_LIMIT_FAIL_CLOSED   — Rate limiter rejects on DO failure (security posture)
+#   FF_DO_RATE_LIMITER_*        — Shadow+enforce graduated after zero-drift confirmation
+#   FF_DO_CREDIT_LEDGER_*       — Shadow+enforce graduated after zero-drift confirmation
+#   FF_AUTOMATION_POLICY_GATE   — Policy engine validated via integration tests
+#   FF_AGENT_KEY_ROTATION_ENDPOINTS — Key rotation API stable since v1 launch
+#   FF_AGENT_KEYS_D1_READ       — D1 key lookup stable since v1 launch
+#   FF_V1_PARITY_ENDPOINTS      — All legacy endpoints have v1 equivalents
+#   FF_CREDIT_RECONCILE_ENFORCE — Reconciler corrections validated via scheduled runs
+#   FF_UNINSTALL_POLICY_ENFORCE — Shop lifecycle + GDPR compliance active
+FF_CREDIT_ATOMIC_SQL = "true"
+FF_CREDIT_RECONCILE_ENFORCE = "true"
 CREDIT_RECONCILE_THRESHOLD = "0"
 FF_STRICT_INTERNAL_AUTH = "true"
+FF_AUTH_NO_ORIGIN_FALLBACK = "true"
+FF_RATE_LIMIT_FAIL_CLOSED = "true"
+# ── H3: Durable Object namespaces ──────────────────────────────────────────
+# Wrangler uses a single class name per DO; env isolation is achieved by deploying
+# separate worker instances per environment (dev/staging/production). Each environment's
+# DOs are inherently namespaced to that worker's unique script ID.
 FF_DO_RATE_LIMITER_SHADOW = "true"
 FF_DO_RATE_LIMITER_ENFORCE = "true"
 FF_DO_CREDIT_LEDGER_SHADOW = "true"
 FF_DO_CREDIT_LEDGER_ENFORCE = "true"
+# DO_SHARE_STATE: share state migration not yet started — shadow/enforce both OFF
 FF_DO_SHARE_STATE_SHADOW = "false"
 FF_DO_SHARE_STATE_ENFORCE = "false"
-FF_AUTOMATION_POLICY_GATE = "false"
+FF_AUTOMATION_POLICY_GATE = "true"
 FF_AGENT_KEY_ROTATION_ENDPOINTS = "true"
 FF_AGENT_KEYS_D1_READ = "true"
-FF_V1_PARITY_ENDPOINTS = "false"
-# Default/staging: lifecycle machinery off by default; enable per environment below
-FF_UNINSTALL_POLICY_ENFORCE = "false"
+FF_V1_PARITY_ENDPOINTS = "true"
+FF_UNINSTALL_POLICY_ENFORCE = "true"
 
 # ── Required Secrets (set via `wrangler secret put <NAME>`) ──────────────
 # ADMIN_TOKEN              — Bearer token for admin API endpoints (REQUIRED)
@@ -182,11 +203,10 @@ name = "SHARE_STATE"
 class_name = "ShareStateDO"
 
 [env.production.vars]
-CACHE_TTL_SECONDS = "7200"
-DEBUG = "false"
-FF_CREDIT_ATOMIC_SQL = "false"
+FF_CREDIT_ATOMIC_SQL = "true"
 FF_STRICT_INTERNAL_AUTH = "true"
-FF_AUTH_NO_ORIGIN_FALLBACK = "false"
+FF_AUTH_NO_ORIGIN_FALLBACK = "true"
+FF_RATE_LIMIT_FAIL_CLOSED = "true"
 FF_AGENT_KEY_ROTATION_ENDPOINTS = "true"
 FF_AGENT_KEYS_D1_READ = "true"
 FF_DO_RATE_LIMITER_SHADOW = "true"
@@ -195,9 +215,10 @@ FF_DO_CREDIT_LEDGER_SHADOW = "true"
 FF_DO_CREDIT_LEDGER_ENFORCE = "true"
 FF_DO_SHARE_STATE_SHADOW = "false"
 FF_DO_SHARE_STATE_ENFORCE = "false"
-FF_AUTOMATION_POLICY_GATE = "false"
-FF_V1_PARITY_ENDPOINTS = "false"
-# GDPR compliance: full shop lifecycle, 30-day grace period, and scheduled purge enabled in production
+FF_AUTOMATION_POLICY_GATE = "true"
+FF_CREDIT_RECONCILE_ENFORCE = "true"
+FF_V1_PARITY_ENDPOINTS = "true"
+# GDPR compliance: full shop lifecycle, 30-day grace period, and scheduled purge
 FF_UNINSTALL_POLICY_ENFORCE = "true"
 
 # Development environment  

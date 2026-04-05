@@ -1471,6 +1471,81 @@ export const OPENAPI_SPEC = {
       },
     },
 
+    // ── V1 Agent Key Management (additional) ─────────────────────────
+    '/api/v1/auth/keys/current': {
+      get: {
+        tags: ['Agent Auth'],
+        summary: 'Get current API key metadata',
+        description: 'Returns metadata about the currently authenticated API key (creation date, permissions, key ID). Does not reveal the key secret.',
+        operationId: 'v1GetCurrentKey',
+        security: [{ bearerToken: [] }],
+        responses: {
+          200: { description: 'Key metadata in envelope' },
+          401: { description: 'Bearer token not provided or invalid' },
+        },
+      },
+    },
+
+    // ── V1 Click / Event Tracking ──────────────────────────────────
+    '/api/v1/events/click': {
+      post: {
+        tags: ['Events'],
+        summary: 'Track a click event',
+        description: 'Records a click/interaction event for journey tracking and engagement analytics.',
+        operationId: 'v1TrackClick',
+        security: [{ bearerToken: [] }, { sessionCookie: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  target: { type: 'string', description: 'The element or URL clicked' },
+                  context: { type: 'string', description: 'Page context (e.g. dashboard, cockpit)' },
+                  metadata: { type: 'object', description: 'Additional event metadata' },
+                },
+                required: ['target'],
+              },
+            },
+          },
+        },
+        responses: {
+          200: { description: 'Click recorded' },
+          400: { description: 'Invalid payload' },
+        },
+      },
+    },
+
+    // ── V1 Data Export ──────────────────────────────────────────────
+    '/api/v1/data/export': {
+      get: {
+        tags: ['Agent Data'],
+        summary: 'Bulk data export',
+        description: 'Exports user data (credits, sites, recommendations, KV entries) in a single request. Supports filtering via `include` query parameter.',
+        operationId: 'v1DataExport',
+        security: [{ bearerToken: [] }],
+        parameters: [
+          {
+            name: 'include',
+            in: 'query',
+            schema: { type: 'string', default: 'credits,sites,recommendations' },
+            description: 'Comma-separated list of data sections to include: credits, sites, recommendations, kv',
+          },
+          {
+            name: 'format',
+            in: 'query',
+            schema: { type: 'string', default: 'json' },
+            description: 'Output format (json)',
+          },
+        ],
+        responses: {
+          200: { description: 'Exported data in envelope' },
+          401: { description: 'Bearer token required' },
+        },
+      },
+    },
+
     // ── Legacy Analytics API (pre-v1, backward compatible) ──────────
     '/api/analytics/consolidated': {
       get: {

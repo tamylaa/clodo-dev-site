@@ -1,6 +1,12 @@
 import { clearAutomationPause, setAutomationPause } from './automation-policy.mjs';
 import { emitPlatformEvent } from './event-bus.mjs';
 import { SB_HEADERS } from '../../shared/contracts.mjs';
+import { createLogger, toStructuredConsole } from './logger.mjs';
+import { SERVICE_NAMES } from '../config/service-names.mjs';
+
+const _log = toStructuredConsole(
+  createLogger({ service: SERVICE_NAMES.CORE, component: 'shop-lifecycle' })
+);
 
 const PURGE_GRACE_DAYS = 30;
 const PURGE_GRACE_SECONDS = PURGE_GRACE_DAYS * 24 * 60 * 60;
@@ -268,8 +274,8 @@ export class ShopLifecycle {
       return;
     }
 
-    await this.kv.delete(`shop:${this.shopId}:scheduled_paused`).catch(() => {});
-    await this.kv.delete(`shop:${this.shopId}:uninstalled`).catch(() => {});
+    await this.kv.delete(`shop:${this.shopId}:scheduled_paused`).catch(() => { });
+    await this.kv.delete(`shop:${this.shopId}:uninstalled`).catch(() => { });
   }
 
   async _emitLifecycleEvent(eventType, payload) {
@@ -283,7 +289,7 @@ export class ShopLifecycle {
           shop: this.shopId,
         },
         { kvPersist: true }
-      ).catch(() => {});
+      ).catch(() => { });
       return;
     }
 
@@ -307,7 +313,7 @@ export class ShopLifecycle {
           identity: { shop: this.shopId || null },
         }),
       })
-    ).catch(() => {});
+    ).catch(() => { });
   }
 
   async _purgeShopKv(options = {}) {
@@ -341,11 +347,11 @@ export class ShopLifecycle {
 
     if (this.kv) {
       await Promise.allSettled([...prefixedKeySet].map((key) => this.kv.delete(key)));
-      await this.kv.delete(`subscription:${this.shopId}`).catch(() => {});
+      await this.kv.delete(`subscription:${this.shopId}`).catch(() => { });
     }
 
     if (this.kvSessions) {
-      await this.kvSessions.delete(`shop-session:${this.shopId}`).catch(() => {});
+      await this.kvSessions.delete(`shop-session:${this.shopId}`).catch(() => { });
     }
 
     if (this.r2Analytics) {
@@ -431,7 +437,7 @@ export class ShopLifecycle {
 
     await this._pauseAutomation(purgeAt, `uninstall:${reason}`);
     if (this.kvSessions) {
-      await this.kvSessions.delete(`shop-session:${this.shopId}`).catch(() => {});
+      await this.kvSessions.delete(`shop-session:${this.shopId}`).catch(() => { });
     }
     await this._setScheduledPauseKV(purgeAt, reason);
 
@@ -454,6 +460,30 @@ export class ShopLifecycle {
       purgeAt,
       state: SHOP_LIFECYCLE_STATES.UNINSTALLED,
     });
+
+    // ── Billing reconciliation: snapshot remaining credits before grace-period purge ──
+    if (this.db) {
+      try {
+        const creditRow = await this.db
+          .prepare('SELECT balance, updated_at FROM credit_balance WHERE shop_id = ?')
+          .bind(this.shopId)
+          .first();
+        if (creditRow) {
+          _log.info(
+            `[ShopLifecycle] Billing snapshot before uninstall: shop=${this.shopId} balance=${creditRow.balance}`
+          );
+          await this._emitLifecycleEvent('shop.billing.uninstall_snapshot', {
+            shopId: this.shopId,
+            balance: creditRow.balance,
+            updatedAt: creditRow.updated_at,
+            reason,
+          });
+        }
+      } catch {
+        // Non-blocking: billing snapshot failure should not block uninstall
+        _log.warn(`[ShopLifecycle] Billing snapshot failed for shop=${this.shopId}`);
+      }
+    }
 
     return {
       state: updated.state,
@@ -550,6 +580,22 @@ export class ShopLifecycle {
     throw new Error(`Unsupported GDPR request type: ${requestType}`);
   }
 
+  /**
+   * Reinstall path — triggered when a previously uninstalled/purged shop re-installs.
+   *
+   * Behaviour per prior state:
+   *  - ACTIVE → no-op (already active, returns dataRestored=true)
+   *  - UNINSTALLED → cancels pending purge, restores automation, moves to REINSTALLED state.
+   *    Data is fully intact (purge hasn't run yet), so dataRestored=true.
+   *  - PENDING_PURGE → same as UNINSTALLED (purge is cancelled).
+   *  - PURGED → moves to REINSTALLED but dataRestored=false — shop data was already deleted;
+   *    the merchant starts fresh. UI should prompt the user to re-configure.
+   *
+   * Side effects:
+   *  1. Clears scheduled-pause KV key (cancels purge timer).
+   *  2. Unpauses automation policy so crawlers resume.
+   *  3. Emits 'shop.lifecycle.reinstalled' platform event.
+   */
   async onReinstall() {
     this._requireShopId();
 
@@ -709,11 +755,11 @@ export class ShopLifecycle {
           state: SHOP_LIFECYCLE_STATES.PURGED,
           selfHealed: true,
         });
-        console.log(
+        _log.info(
           `[ShopLifecycle] Self-healed purge for shop ${existing.shopId} (webhook not received)`
         );
       } catch (err) {
-        console.error(
+        _log.error(
           `[ShopLifecycle] Self-heal purge failed for shop ${existing.shopId}:`,
           err?.message
         );
