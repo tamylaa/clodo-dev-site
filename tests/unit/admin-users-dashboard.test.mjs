@@ -47,6 +47,22 @@ describe('Admin Users Dashboard (/admin/users)', () => {
     expect(resp.status).toBe(403);
   });
 
+  it('allows localhost dashboard access in strict local dev without bearer token', async () => {
+    const store = new Map();
+    store.set('prospects:all', JSON.stringify([]));
+    store.set('journey:all:recent', JSON.stringify([]));
+
+    const resp = await workerModule.fetch(
+      new Request('http://localhost:9090/admin/users?format=json'),
+      { ...makeEnv(store), FF_STRICT_INTERNAL_AUTH: 'true' },
+      ctx
+    );
+
+    expect(resp.status).toBe(200);
+    const body = await resp.json();
+    expect(body.prospects).toEqual([]);
+  });
+
   it('returns HTML dashboard for authenticated admin', async () => {
     const store = new Map();
     store.set('prospects:all', JSON.stringify(['alice@test.com', 'bob@test.com']));

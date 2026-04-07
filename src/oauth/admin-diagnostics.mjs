@@ -18,6 +18,17 @@ import { jsonResponse } from '../utils/api-envelope.mjs';
 import { TTL_MS } from '../config/ttl.mjs';
 import { verifyAdminToken } from '../workers/middleware.mjs';
 
+// ─── Helpers ────────────────────────────────────────────────────────────────
+
+/** Convert a raw second count to a human-readable label like "1h 2m 3s". */
+function _formatSeconds(secs) {
+  if (secs <= 0) return '0s';
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  const s = secs % 60;
+  return [h ? `${h}h` : '', m ? `${m}m` : '', s ? `${s}s` : ''].filter(Boolean).join(' ');
+}
+
 // ─── OAuth Diagnostics ──────────────────────────────────────────────────────
 
 export class OAuthDiagnostics {
@@ -252,10 +263,13 @@ export class OAuthDiagnostics {
           const timeToExpiry = status.expiresAt - now;
           const refreshNeeded = timeToExpiry < TTL_MS.ONE_HOUR; // Less than 1 hour
 
+          const expiresInSeconds = Math.floor(timeToExpiry / 1000);
+          const expiresInHuman = _formatSeconds(expiresInSeconds);
           health[provider] = {
             status: refreshNeeded ? 'warning' : 'healthy',
             connected: true,
-            expiresIn: Math.floor(timeToExpiry / 1000),
+            expiresIn: expiresInSeconds,
+            expiresInHuman,
             refreshNeeded,
           };
         }
@@ -269,17 +283,20 @@ export class OAuthDiagnostics {
 
   async _getErrorMetrics() {
     const summary = await this.auditLogger.getSummary();
-    const errorRate =
+    const errorRateNum =
       summary.totalEvents > 0
-        ? ((summary.failedEvents / summary.totalEvents) * 100).toFixed(2)
-        : 'N/A';
+        ? (summary.failedEvents / summary.totalEvents) * 100
+        : 0;
+    const errorRateDisplay =
+      summary.totalEvents > 0 ? errorRateNum.toFixed(2) + '%' : 'N/A';
 
     return {
       successRate: summary.successRate,
-      errorRate: errorRate + '%',
+      errorRate: errorRateDisplay,
+      errorRateNum,
       totalEvents: summary.totalEvents,
       failedEvents: summary.failedEvents,
-      status: errorRate > 10 ? 'warning' : 'healthy',
+      status: errorRateNum > 10 ? 'warning' : 'healthy',
     };
   }
 
@@ -302,7 +319,7 @@ export class OAuthDiagnostics {
     ) {
       return 'warning';
     }
-    if (errors.errorRate > '10%' || config.issues.length > 0) {
+    if ((errors.errorRateNum ?? 0) > 10 || config.issues.length > 0) {
       return 'degraded';
     }
     return 'healthy';
@@ -327,7 +344,7 @@ export class OAuthDiagnostics {
       });
     }
 
-    if (errors.errorRate > '5%') {
+    if ((errors.errorRateNum ?? 0) > 5) {
       recs.push({
         severity: 'medium',
         message: 'High OAuth error rate detected',

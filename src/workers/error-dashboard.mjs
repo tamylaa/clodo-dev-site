@@ -7,7 +7,7 @@
  */
 
 import { getRecentErrors, clearOldErrorLogs } from '../monitoring/error-monitor.mjs';
-import { verifyAdminToken } from './middleware.mjs';
+import { isServiceBindingOrAdmin } from './middleware.mjs';
 
 // ── Route Handlers ────────────────────────────────────────────────────────
 
@@ -17,8 +17,7 @@ import { verifyAdminToken } from './middleware.mjs';
  *               ?limit=50     → number of errors (default 50)
  */
 export async function handleGetErrors(c) {
-  const token = c.req.raw.headers.get('Authorization');
-  if (!token || !verifyAdminToken(token, c.env)) {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
     return c.json({ error: 'Unauthorized' }, 401);
   }
 
@@ -39,8 +38,7 @@ export async function handleGetErrors(c) {
  * Query params: ?days=7 — delete logs older than N days (default 7)
  */
 export async function handleClearErrors(c) {
-  const token = c.req.raw.headers.get('Authorization');
-  if (!token || !verifyAdminToken(token, c.env)) {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
     return c.json({ error: 'Unauthorized' }, 401);
   }
 
@@ -112,15 +110,14 @@ tr:hover{background:#1e293b}
   <button class="danger" onclick="if(confirm('Clear errors older than 7 days?'))fetch('/admin/errors/clear',{method:'POST',headers:{'Authorization':document.querySelector('[data-token]')?.dataset.token||prompt('Admin token:')}}).then(r=>r.json()).then(d=>{alert(d.message);location.reload()})">Clear Old</button>
   <span class="count">${errors.length} error${errors.length === 1 ? '' : 's'}</span>
 </div>
-${
-  errors.length === 0
-    ? '<div class="empty">No errors recorded. System healthy.</div>'
-    : `
+${errors.length === 0
+      ? '<div class="empty">No errors recorded. System healthy.</div>'
+      : `
 <table>
 <thead><tr><th>Severity</th><th>Time</th><th>Context</th><th>Message</th><th>Request ID</th><th>User</th></tr></thead>
 <tbody>${rows}</tbody>
 </table>`
-}
+    }
 </body>
 </html>`;
 }

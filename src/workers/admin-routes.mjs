@@ -374,11 +374,11 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
           <div class="stat-card"><div class="stat-num">${stats.successRate}%</div><div class="stat-label">Success Rate</div></div>
           <div class="stat-card"><div class="stat-num">${stats.avgDurationMs > 1000 ? (stats.avgDurationMs / 1000).toFixed(1) + 's' : stats.avgDurationMs + 'ms'}</div><div class="stat-label">Avg Duration</div></div>
           ${Object.entries(stats.sourceBreakdown)
-            .map(
-              ([src, count]) =>
-                `<div class="stat-card"><div class="stat-num" style="color:${srcColor(src)}">${count}</div><div class="stat-label">${_escapeHtml(src)} runs</div></div>`
-            )
-            .join('')}
+          .map(
+            ([src, count]) =>
+              `<div class="stat-card"><div class="stat-num" style="color:${srcColor(src)}">${count}</div><div class="stat-label">${_escapeHtml(src)} runs</div></div>`
+          )
+          .join('')}
         </div>`;
 
       // Pipeline history table
@@ -501,12 +501,12 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
           const insightBadge =
             s.insightCount > 0
               ? `<span class="proof-badge${s.insightHighCount > 0 ? ' proof-clicks' : ''}" title="${Object.entries(
-                  s.insightTypes || {}
-                )
-                  .map(([t, c]) => t + ':' + c)
-                  .join(
-                    ', '
-                  )}">${s.insightCount} insight${s.insightCount !== 1 ? 's' : ''}${s.insightHighCount > 0 ? ' (' + s.insightHighCount + ' high)' : ''}</span>`
+                s.insightTypes || {}
+              )
+                .map(([t, c]) => t + ':' + c)
+                .join(
+                  ', '
+                )}">${s.insightCount} insight${s.insightCount !== 1 ? 's' : ''}${s.insightHighCount > 0 ? ' (' + s.insightHighCount + ' high)' : ''}</span>`
               : '<span style="color:#6b7280;font-size:0.75rem">none</span>';
 
           return `<tr>
@@ -564,8 +564,7 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
   <div class="top-bar">
     <h1>Pipeline Status Dashboard</h1>
     <div><a href="?format=json">JSON</a></div>
-  </div>
-  ${statsHtml}
+  </div>  ${stats.runsLast24h === 0 ? '<div style="background:#7f1d1d22;border:1px solid #ef4444;border-radius:6px;padding:10px 14px;margin-bottom:16px;color:#fca5a5;">⚠️ No pipeline runs in the last 24 hours. Check cron schedule and worker health.</div>' : ''}  ${statsHtml}
   ${cronInfo}
 
   <h2>Recent Pipeline Executions</h2>

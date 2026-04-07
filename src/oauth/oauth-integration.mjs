@@ -138,6 +138,9 @@ export class OAuthIntegration {
       appUrl,
       codeVerifier,
       createdAt: Date.now(),
+      // Attribution — threaded from initial landing so conversion is attributable
+      visitorId: options.visitorId || null,
+      outboundRef: options.outboundRef || null,
     };
     const stateJson = JSON.stringify(statePayload);
 

@@ -11,7 +11,7 @@
  * Extracted as a focused module per the routing architecture.
  */
 
-import { verifyAdminToken } from './middleware.mjs';
+import { isServiceBindingOrAdmin } from './middleware.mjs';
 import { getRecentJourneyEvents, getUserJourney } from './journey-tracker.mjs';
 import { TTL_MS } from '../config/ttl.mjs';
 
@@ -22,8 +22,7 @@ import { TTL_MS } from '../config/ttl.mjs';
  * Query: ?format=json → JSON. ?user=email → individual drill-down
  */
 export async function handleAdminUsers(c) {
-  const token = c.req.raw.headers.get('Authorization');
-  if (!token || !verifyAdminToken(token, c.env)) {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
     return c.json({ error: 'Unauthorized' }, 401);
   }
 
@@ -64,7 +63,7 @@ export async function handleAdminUsers(c) {
       if (p) {
         prospects.push({ ...p, email });
       }
-    } catch {} /* silent: skip individual prospect KV read failures */
+    } catch { } /* silent: skip individual prospect KV read failures */
   }
 
   // Sort by most recent first
@@ -245,15 +244,14 @@ function renderDashboard(prospects, events, costs) {
     ${eventRows ? `<table><thead><tr><th>Time</th><th>User</th><th>Event</th><th>Detail</th></tr></thead><tbody>${eventRows}</tbody></table>` : '<div class="empty">No events recorded yet. Events will appear after users interact with /my.</div>'}
   </div>
 
-  ${
-    costs.length
+  ${costs.length
       ? `
   <div class="section">
     <h2>Platform API Costs (30 days)</h2>
     <table><thead><tr><th>API Type</th><th>Provider</th><th>Calls</th><th>Cost</th></tr></thead><tbody>${costRows}</tbody></table>
   </div>`
       : ''
-  }
+    }
 
 </body>
 </html>`;
@@ -275,8 +273,11 @@ function renderUserDrillDown(email, prospect, journey) {
     .join('');
 
   const connCount = prospect?.connectionCount || 0;
-  const firstSeen = prospect?.firstConnectedAt || 'unknown';
-  const lastSeen = prospect?.lastConnectedAt || 'unknown';
+  const firstSeen = prospect?.firstConnectedAt || null;
+  const lastSeen = prospect?.lastConnectedAt || null;
+  const firstSeenDisplay = firstSeen
+    ? new Date(firstSeen).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })
+    : 'unknown';
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -306,7 +307,7 @@ function renderUserDrillDown(email, prospect, journey) {
   <h1>${_escapeHtml(email)} <a href="?user=${encodeURIComponent(email)}&format=json" class="json-link">JSON</a></h1>
   <div class="meta">
     <span><strong>Connections:</strong> ${connCount}</span>
-    <span><strong>First seen:</strong> ${_escapeHtml(firstSeen)}</span>
+    <span><strong>First seen:</strong> <span title="${_escapeHtml(firstSeen || '')}">${_escapeHtml(firstSeenDisplay)}</span></span>
     <span><strong>Last active:</strong> ${_timeAgo(lastSeen)}</span>
   </div>
 

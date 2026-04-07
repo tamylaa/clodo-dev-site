@@ -17,7 +17,7 @@
  * Protected by ADMIN_TOKEN.
  */
 
-import { verifyAdminToken } from './middleware.mjs';
+import { isServiceBindingOrAdmin } from './middleware.mjs';
 import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
 import { TTL } from '../config/ttl.mjs';
 import { PAGESPEED_API } from '../config/api-constants.mjs';
@@ -71,8 +71,7 @@ function _extractHeadline(text) {
 }
 
 export async function handleAdminEnrich(c) {
-  const authHeader = c.req.header('Authorization') || '';
-  if (!authHeader || !verifyAdminToken(authHeader, c.env)) {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
     return c.json({ error: 'Unauthorized' }, 401);
   }
 
@@ -169,10 +168,12 @@ export async function handleAdminEnrich(c) {
     } else {
       const { logPlatformApiUsage } = await import('../database/platform-api-tracker.mjs');
 
-      // Derive domain from SITE_URL or KV prospect data
-      const prospect = await env.KV_ANALYTICS.get(`prospect:${email}`, 'json');
-      const siteUrl = env.SITE_URL || PLATFORM_DEFAULTS.siteUrl.replace(/^https?:\/\//, '');
-      const normalizedDomain = siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
+      // Derive domain from KV prospect record (user's actual site), fall back to SITE_URL
+      const prospect = await env.KV_ANALYTICS?.get(`prospect:${email}`, 'json').catch(() => null);
+      const prospectDomain = prospect?.siteUrl || prospect?.domain || prospect?.gscProperty || null;
+      const fallbackUrl = env.SITE_URL || PLATFORM_DEFAULTS.siteUrl.replace(/^https?:\/\//, '');
+      const rawDomain = prospectDomain || fallbackUrl;
+      const normalizedDomain = rawDomain.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
       const testUrl = `https://${normalizedDomain}`;
 
       const psiUrl = `${PAGESPEED_API.BASE_URL}?url=${encodeURIComponent(testUrl)}&strategy=mobile&key=${env.PAGESPEED_API_KEY}`;

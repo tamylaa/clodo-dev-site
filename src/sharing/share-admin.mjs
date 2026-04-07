@@ -99,15 +99,21 @@ export async function handleAdminListShares(request, env, tenant = null) {
           status: record.status,
           tier: record.tier,
           accessCount: record.accessCount || 0,
-          lastAccessedAt: record.lastAccessedAt,
-          createdAt: record.createdAt,
-          expiresAt: record.expiresAt,
+          lastAccessedAt: record.lastAccessedAt
+            ? new Date(record.lastAccessedAt).toISOString()
+            : null,
+          createdAt: record.createdAt
+            ? new Date(record.createdAt).toISOString()
+            : null,
+          expiresAt: record.expiresAt
+            ? new Date(record.expiresAt).toISOString()
+            : null,
         });
       }
     }
 
-    // Sort by most recently created
-    allShares.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    // Sort by most recently created (ISO strings sort lexicographically correctly)
+    allShares.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
 
     // Truncate to limit
     const page = allShares.slice(0, limit);

@@ -14,6 +14,7 @@ import { callRateLimiterDO, deriveRateLimiterScope } from '../durables/rate-limi
 import { toStructuredConsole, workerLogger } from '../platform/logger.mjs';
 
 const _BRAND_HOST = new URL(PLATFORM_DEFAULTS.siteUrl).hostname;
+const LOCAL_DEV_HOSTS = new Set(['localhost', '127.0.0.1']);
 
 // ─── Auth Helpers ────────────────────────────────────────────────────────────
 
@@ -109,6 +110,15 @@ async function getValidSession(request, env) {
   }
 }
 
+function _isLocalDevRequest(request) {
+  try {
+    const url = new URL(request.url);
+    return LOCAL_DEV_HOSTS.has(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
 export async function isAuthorizedAPIRequest(request, env) {
   const auth = request.headers.get('Authorization');
   if (auth && verifyAdminToken(auth, env)) {
@@ -157,6 +167,12 @@ export function isServiceBindingOrAdmin(request, env) {
     return true;
   }
 
+  // Localhost should remain usable for local integration/dev workflows,
+  // including when strict internal auth is enabled in the root config.
+  if (_isLocalDevRequest(request)) {
+    return true;
+  }
+
   const strictInternalAuth = _isEnabled(env.FF_STRICT_INTERNAL_AUTH);
 
   // T2-03: strict mode removes cf-worker/hostname trust. Internal calls must
@@ -195,12 +211,6 @@ export function isServiceBindingOrAdmin(request, env) {
       cfWorker === 'visibility-analytics' ||
       cfWorker === 'ai-engine')
   ) {
-    return true;
-  }
-
-  // Localhost should remain usable for local integration/dev workflows.
-  const url = new URL(request.url);
-  if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') {
     return true;
   }
 
@@ -493,9 +503,9 @@ export function corsHeaders(request) {
   // Allow the request's own origin (same-origin) and known origins
   const allowed =
     origin &&
-    (_CORS_ALLOWED_ORIGINS.has(origin) ||
-      origin === workerOrigin ||
-      origin === 'http://localhost:8787')
+      (_CORS_ALLOWED_ORIGINS.has(origin) ||
+        origin === workerOrigin ||
+        origin === 'http://localhost:8787')
       ? origin
       : workerOrigin || PLATFORM_DEFAULTS.appUrlFallback;
   return {

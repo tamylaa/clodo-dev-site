@@ -137,6 +137,8 @@ export const PLATFORM_EVENTS = Object.freeze({
   OUTBOUND_EMAIL_BOUNCED: 'outbound.email_bounced',
   OUTBOUND_EMAIL_COMPLAINED: 'outbound.email_complained',
   OUTBOUND_UNSUBSCRIBED: 'outbound.unsubscribed',
+  /** Cold-email prospect completed OAuth signup — close the attribution loop. */
+  OUTBOUND_PROSPECT_CONVERTED: 'outbound.prospect_converted',
 });
 
 // ── PLG Stage Mapping ─────────────────────────────────────────────────
@@ -414,7 +416,7 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
 
   // ── 4. Flush accumulated metrics in a single KV write ──────────
   if (kvPersist) {
-    _flushMetrics(env, metrics).catch(() => {});
+    _flushMetrics(env, metrics).catch(() => { });
   }
 
   return { eventId, persisted, forwarded };

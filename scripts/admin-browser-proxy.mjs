@@ -66,6 +66,25 @@ function loadDevVar(key) {
   return null;
 }
 
+function parseTokenCandidates(...rawValues) {
+  const seen = new Set();
+  const tokens = [];
+  for (const rawValue of rawValues) {
+    if (!rawValue) {
+      continue;
+    }
+    for (const part of String(rawValue).split(',')) {
+      const token = part.trim();
+      if (!token || seen.has(token)) {
+        continue;
+      }
+      seen.add(token);
+      tokens.push(token);
+    }
+  }
+  return tokens;
+}
+
 const PROD_URL = 'https://visibility-analytics.wetechfounders.workers.dev';
 const MARKETING_URL = 'https://visibility-marketing.wetechfounders.workers.dev';
 const SHOPIFY_URL = 'https://shopify-seo.clodo.dev';
@@ -73,7 +92,14 @@ const TARGET = param('target') || process.env.BASE_URL || PROD_URL;
 const MARKETING_TARGET = param('marketing-target') || process.env.MARKETING_URL || MARKETING_URL;
 const SHOPIFY_TARGET = param('shopify-target') || process.env.SHOPIFY_URL || SHOPIFY_URL;
 const PORT = parseInt(param('port') || '9090', 10);
-const TOKEN = process.env.ADMIN_TOKEN || param('token') || loadDevVar('ADMIN_TOKEN') || null;
+const TOKEN_CANDIDATES = parseTokenCandidates(
+  process.env.ADMIN_TOKEN,
+  param('token'),
+  loadDevVar('ADMIN_TOKEN'),
+  process.env.ADMIN_TOKEN_ROLLOVER,
+  loadDevVar('ADMIN_TOKEN_ROLLOVER')
+);
+const TOKEN = TOKEN_CANDIDATES[0] || null;
 const NO_OPEN = flag('no-open');
 
 // ── Colors ───────────────────────────────────────────────────────────────
@@ -92,6 +118,32 @@ if (!TOKEN) {
   console.error(c.dim('    Or pass:     --token your-token\n'));
   console.error(c.dim('    Or set:      config/.dev.vars (ADMIN_TOKEN=...)\n'));
   process.exit(1);
+}
+
+async function fetchWithAdminToken(targetUrl, options) {
+  let lastResponse = null;
+
+  for (let i = 0; i < TOKEN_CANDIDATES.length; i++) {
+    const token = TOKEN_CANDIDATES[i];
+    const response = await fetch(targetUrl, {
+      ...options,
+      headers: {
+        ...(options.headers || {}),
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (response.status !== 401 && response.status !== 403) {
+      if (i > 0) {
+        console.log(c.yellow(`  ↺ Auth fallback succeeded with rollover token for ${new URL(targetUrl).pathname}`));
+      }
+      return response;
+    }
+
+    lastResponse = response;
+  }
+
+  return lastResponse;
 }
 
 // ── Admin page index served at /__proxy ──────────────────────────────────
@@ -515,7 +567,6 @@ const server = http.createServer(async (req, res) => {
     if (['host', 'connection', 'keep-alive', 'transfer-encoding', 'accept-encoding'].includes(key)) continue;
     forwardHeaders[key] = val;
   }
-  forwardHeaders['Authorization'] = `Bearer ${TOKEN}`;
   forwardHeaders['Accept-Encoding'] = 'identity';  // no compression
 
   // Also set Origin/Referer to match target so isAuthorizedAPIRequest passes
@@ -531,7 +582,7 @@ const server = http.createServer(async (req, res) => {
       body = Buffer.concat(chunks);
     }
 
-    const response = await fetch(targetUrl, {
+    const response = await fetchWithAdminToken(targetUrl, {
       method: req.method,
       headers: forwardHeaders,
       body,

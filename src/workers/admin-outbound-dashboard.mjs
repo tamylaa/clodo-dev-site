@@ -19,6 +19,33 @@ import { SERVICE_NAMES } from '../config/service-names.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'admin-outbound-dashboard' });
 
+// ─── Format helpers ─────────────────────────────────────────────────────────
+
+/** Format raw milliseconds to a human-readable string: 12340 → "12.3s", 850 → "850ms" */
+function _fmtMs(ms) {
+  if (!ms && ms !== 0) return '—';
+  if (ms >= 1000) return (ms / 1000).toFixed(1) + 's';
+  return ms + 'ms';
+}
+
+/**
+ * Format an ISO timestamp to "Apr 6, 2:23 PM" (locale-agnostic admin display).
+ * If the value is already relative/short text, returns it as-is.
+ */
+function _fmtDate(iso) {
+  if (!iso) return '—';
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    return d.toLocaleString('en-US', {
+      month: 'short', day: 'numeric',
+      hour: '2-digit', minute: '2-digit', hour12: true,
+    });
+  } catch {
+    return String(iso);
+  }
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // Route Handlers
 // ═══════════════════════════════════════════════════════════════════════════
@@ -42,13 +69,14 @@ export async function handleAdminOutbound(c) {
   const source = url.searchParams.get('source') || undefined;
   const limit = parseInt(url.searchParams.get('limit') || '50', 10);
 
-  const [pipeline, history, prospects, lastRun, dataQuality, lastEnrichment] = await Promise.all([
+  const [pipeline, history, prospects, lastRun, dataQuality, lastEnrichment, funnelStats] = await Promise.all([
     getProspectPipeline(c.env),
     getDiscoveryHistory(c.env),
     getRecentProspects(c.env, { limit, status, source }),
     c.env.KV_ANALYTICS?.get('outbound:discovery:last', 'json').catch(() => null),
     getDataQuality(c.env),
     c.env.KV_ANALYTICS?.get('outbound:enrichment:last', 'json').catch(() => null),
+    _getFunnelStats(c.env),
   ]);
 
   // ── Human-readable summary ──
@@ -103,6 +131,7 @@ export async function handleAdminOutbound(c) {
       score: p.score,
       status: p.status,
       email: p.contact_email || null,
+      contactName: p.contact_name || null,
       source: p.source,
       sourceUrl: p.source_url || null,
       discovered: p.created_at,
@@ -141,6 +170,7 @@ export async function handleAdminOutbound(c) {
     lastEnrichment,
     discoveryHistory: history,
     recentProspects: formattedProspects,
+    funnelStats,
   };
 
   if (format === 'html') {
@@ -304,7 +334,7 @@ export async function handleAdminOutboundEmit(c) {
       // Mark as emitted so we don't re-emit on next call
       await c.env.KV_ANALYTICS?.put(emitKey, new Date().toISOString(), {
         expirationTtl: 30 * 86400,
-      }).catch(() => {});
+      }).catch(() => { });
     } catch (err) {
       results.errors++;
       results.prospects.push({ id: p.id, domain: p.domain, error: err?.message });
@@ -372,6 +402,7 @@ function _renderDashboard(data) {
     lastEnrichment,
     discoveryHistory,
     recentProspects,
+    funnelStats,
   } = data;
 
   // ── Summary Cards ──────────────────────────────────────────────
@@ -446,9 +477,9 @@ function _renderDashboard(data) {
       const techCell =
         p.techStack?.length > 0
           ? p.techStack
-              .slice(0, 3)
-              .map((t) => `<span class="tag">${_esc(t)}</span>`)
-              .join(' ')
+            .slice(0, 3)
+            .map((t) => `<span class="tag">${_esc(t)}</span>`)
+            .join(' ')
           : '<span class="muted">—</span>';
 
       // Angles cell
@@ -467,9 +498,10 @@ function _renderDashboard(data) {
         <div class="company-name">${_esc(p.company)}</div>
         <a href="https://${_esc(p.domain)}" target="_blank" rel="noopener" class="domain-link">${_esc(p.domain)}</a>
       </td>
-      <td class="center">${_badge(p.score, p.score >= 50 ? '#10b981' : p.score >= 30 ? '#f59e0b' : '#ef4444')}</td>
+      <td class="center">${_badge(`${p.score}/100`, p.score >= 50 ? '#10b981' : p.score >= 30 ? '#f59e0b' : '#ef4444')}</td>
       <td>${_badge(p.status, sColor)}</td>
       <td>${emailCell}</td>
+      <td>${p.contactName ? `<span style="color:#94a3b8;font-size:.8rem;">${_esc(p.contactName)}</span>` : '<span class="muted">—</span>'}</td>
       <td class="center">${auditCell}</td>
       <td>${techCell}</td>
       <td class="center">${anglesCell}</td>
@@ -489,8 +521,8 @@ function _renderDashboard(data) {
     <td class="center">${h.stored ?? 0}</td>
     <td class="center">${h.duplicates ?? 0}</td>
     <td class="center">${h.errors ?? 0}</td>
-    <td class="center">${h.duration_ms ? h.duration_ms + 'ms' : '—'}</td>
-    <td class="muted small">${_esc(h.created_at || '')}</td>
+    <td class="center">${_fmtMs(h.duration_ms)}</td>
+    <td class="muted small" title="${_esc(h.created_at || '')}">${_fmtDate(h.created_at)}</td>
   </tr>`
     )
     .join('');
@@ -503,7 +535,7 @@ function _renderDashboard(data) {
         ${_card('Emails Found', lastEnrichment.emailsFound || 0, '#10b981')}
         ${_card('Qualified', lastEnrichment.qualified || 0, '#22c55e')}
         ${_card('Errors', lastEnrichment.errors || 0, lastEnrichment.errors > 0 ? '#ef4444' : '#94a3b8')}
-        ${_card('Duration', `${lastEnrichment.durationMs || 0}ms`, '#94a3b8')}
+        ${_card('Duration', _fmtMs(lastEnrichment.durationMs || 0), '#94a3b8')}
        </div>
        ${lastEnrichment.prospects?.length > 0 ? _renderEnrichmentDetails(lastEnrichment.prospects) : ''}`
     : '<p class="muted">No enrichment runs yet. Click "Enrich Batch" to start.</p>';
@@ -655,13 +687,14 @@ function _renderDashboard(data) {
       <th>Score</th>
       <th>Status</th>
       <th>Email</th>
+      <th>Contact</th>
       <th>Audit</th>
       <th>Tech Stack</th>
       <th>Angles</th>
       <th>Industry</th>
       <th>Enriched</th>
     </tr></thead>
-    <tbody>${prospectRows || '<tr><td colspan="9" class="muted center">No prospects yet</td></tr>'}</tbody>
+    <tbody>${prospectRows || '<tr><td colspan="10" class="muted center">No prospects yet</td></tr>'}</tbody>
   </table>
   </div>
 
@@ -671,6 +704,10 @@ function _renderDashboard(data) {
     <thead><tr><th>Source</th><th>Found</th><th>Stored</th><th>Dupes</th><th>Errors</th><th>Duration</th><th>Date</th></tr></thead>
     <tbody>${historyRows || '<tr><td colspan="7" class="muted center">No runs yet</td></tr>'}</tbody>
   </table>
+
+  <!-- Campaign Conversion Rates -->
+  <h2>📈 Campaign Conversion Rates (by batch)</h2>
+  ${_renderFunnelStats(funnelStats)}
 
   <script>
     async function triggerAction(url, body) {
@@ -695,6 +732,193 @@ function _renderDashboard(data) {
   </script>
 </body>
 </html>`;
+}
+
+// ── Funnel Stats ──────────────────────────────────────────────────────────
+
+/**
+ * Query D1 for cold-email campaign funnel metrics.
+ * Returns: { byStatus, byBatch, bySource } — all safe to include in JSON or HTML.
+ * Non-fatal: returns empty structure if D1 is unavailable.
+ *
+ * @param {object} env
+ * @returns {Promise<{ byStatus: Record<string,number>, byBatch: Array, bySource: Record<string,{total,converted,rate}> }>}
+ */
+async function _getFunnelStats(env) {
+  const empty = { byStatus: {}, byBatch: [], bySource: {}, funnelDrop: [] };
+  if (!env?.DB) return empty;
+
+  try {
+    const [statusRows, batchRows, sourceRows, funnelRows] = await Promise.all([
+      env.DB.prepare(
+        `SELECT status, COUNT(*) as count FROM lead_sources GROUP BY status`
+      ).all(),
+      env.DB.prepare(
+        `SELECT discovery_batch,
+                COUNT(*) as total,
+                SUM(CASE WHEN status = 'converted' THEN 1 ELSE 0 END) as converted,
+                MIN(created_at) as first_seen
+         FROM lead_sources
+         GROUP BY discovery_batch
+         ORDER BY first_seen DESC
+         LIMIT 20`
+      ).all(),
+      env.DB.prepare(
+        `SELECT source,
+                COUNT(*) as total,
+                SUM(CASE WHEN status = 'converted' THEN 1 ELSE 0 END) as converted
+         FROM lead_sources
+         GROUP BY source`
+      ).all(),
+      env.DB.prepare(
+        `SELECT event,
+                COUNT(*) as total,
+                COUNT(DISTINCT visitor_id) as unique_visitors
+         FROM journey_events
+         WHERE created_at > datetime('now', '-30 days')
+         GROUP BY event
+         ORDER BY total DESC`
+      ).all().catch(() => ({ results: [] })),
+    ]);
+
+    const byStatus = Object.fromEntries(
+      (statusRows.results || []).map((r) => [r.status, r.count])
+    );
+
+    const byBatch = (batchRows.results || []).map((r) => ({
+      batch: r.discovery_batch || '(unknown)',
+      total: r.total,
+      converted: r.converted,
+      rate: r.total > 0 ? ((r.converted / r.total) * 100).toFixed(1) : '0.0',
+      firstSeen: r.first_seen,
+    }));
+
+    const bySource = Object.fromEntries(
+      (sourceRows.results || []).map((r) => [
+        r.source,
+        {
+          total: r.total,
+          converted: r.converted,
+          rate: r.total > 0 ? ((r.converted / r.total) * 100).toFixed(1) : '0.0',
+        },
+      ])
+    );
+
+    const funnelDrop = (funnelRows.results || []).map((r) => ({
+      event: r.event,
+      total: r.total,
+      uniqueVisitors: r.unique_visitors,
+    }));
+
+    return { byStatus, byBatch, bySource, funnelDrop };
+  } catch {
+    return empty;
+  }
+}
+
+/**
+ * Render the campaign conversion rate section as HTML.
+ * @param {{ byStatus, byBatch, bySource }} funnelStats
+ * @returns {string}
+ */
+function _renderFunnelStats(funnelStats) {
+  if (!funnelStats) return '<p class="muted">No data.</p>';
+  const { byBatch, bySource } = funnelStats;
+
+  const STATUS_ORDER = ['new', 'enriched', 'qualified', 'sent', 'engaged', 'converted', 'rejected'];
+
+  // ── Funnel bar (horizontal) ──
+  const funnelByStatus = funnelStats.byStatus || {};
+  const funnelItems = STATUS_ORDER
+    .filter((s) => funnelByStatus[s] > 0)
+    .map((s) => {
+      const ct = funnelByStatus[s] || 0;
+      const color = STATUS_COLORS[s] || '#94a3b8';
+      return `<div class="breakdown-row">${_badge(s, color)}<span class="fw-600">${ct}</span></div>`;
+    })
+    .join('');
+
+  // ── Per-source table ──
+  const sourceRows = Object.entries(bySource || {})
+    .sort(([, a], [, b]) => b.converted - a.converted)
+    .map(([src, d]) => {
+      const rateColor = Number(d.rate) >= 5 ? '#10b981' : Number(d.rate) >= 1 ? '#f59e0b' : '#ef4444';
+      return `<tr>
+        <td>${_esc(src)}</td>
+        <td class="center">${d.total}</td>
+        <td class="center">${d.converted}</td>
+        <td class="center" style="color:${rateColor};font-weight:600;">${d.rate}%</td>
+      </tr>`;
+    })
+    .join('');
+
+  // ── Per-batch table ──
+  const batchRows = (byBatch || [])
+    .map((b) => {
+      const rateColor = Number(b.rate) >= 5 ? '#10b981' : Number(b.rate) >= 1 ? '#f59e0b' : '#ef4444';
+      return `<tr>
+        <td class="small muted">${_esc(b.batch)}</td>
+        <td class="center">${b.total}</td>
+        <td class="center">${b.converted}</td>
+        <td class="center" style="color:${rateColor};font-weight:600;">${b.rate}%</td>
+        <td class="muted small" title="${_esc(b.firstSeen || '')}">${_fmtDate(b.firstSeen)}</td>
+      </tr>`;
+    })
+    .join('');
+
+  return `<div class="grid-2" style="margin-bottom:16px;">
+    <div>
+      <h3 style="font-size:.9rem;color:#94a3b8;margin-bottom:8px;">Status funnel</h3>
+      <div class="panel">${funnelItems || '<span class="muted">No data</span>'}</div>
+    </div>
+    <div>
+      <h3 style="font-size:.9rem;color:#94a3b8;margin-bottom:8px;">By source</h3>
+      <table>
+        <thead><tr><th>Source</th><th>Total</th><th>Converted</th><th>Rate</th></tr></thead>
+        <tbody>${sourceRows || '<tr><td colspan="4" class="muted center">No data</td></tr>'}</tbody>
+      </table>
+    </div>
+  </div>
+  <h3 style="font-size:.9rem;color:#94a3b8;margin:12px 0 8px;">Per campaign batch (last 20)</h3>
+  <div style="overflow-x:auto;">
+  <table>
+    <thead><tr><th>Batch ID</th><th>Total</th><th>Converted</th><th>Rate</th><th>First Seen</th></tr></thead>
+    <tbody>${batchRows || '<tr><td colspan="5" class="muted center">No batches yet</td></tr>'}</tbody>
+  </table>
+  </div>
+  ${_renderFunnelDrop(funnelStats.funnelDrop)}`;
+}
+
+/**
+ * Render the journey_events funnel drop-off table (last 30 days).
+ * @param {Array<{ event: string, total: number, uniqueVisitors: number }>} rows
+ * @returns {string}
+ */
+function _renderFunnelDrop(rows) {
+  if (!rows || rows.length === 0) return '';
+  const tableRows = rows
+    .map((r, i) => {
+      const prev = i > 0 ? rows[i - 1].total : null;
+      const dropPct = prev && prev > 0
+        ? ((1 - r.total / prev) * 100).toFixed(1) + '% drop'
+        : i === 0 ? '—' : '100% drop';
+      const dropColor = prev && r.total / prev < 0.5 ? '#ef4444' : prev && r.total / prev < 0.8 ? '#f59e0b' : '#10b981';
+      return `<tr>
+      <td>${_esc(r.event)}</td>
+      <td class="center">${r.total}</td>
+      <td class="center">${r.uniqueVisitors}</td>
+      <td class="center" style="color:${i === 0 ? '#94a3b8' : dropColor};font-weight:600;">${dropPct}</td>
+    </tr>`;
+    })
+    .join('');
+  return `
+  <h3 style="font-size:.9rem;color:#94a3b8;margin:12px 0 8px;">Event funnel (last 30 days — journey_events)</h3>
+  <div style="overflow-x:auto;">
+  <table>
+    <thead><tr><th>Event</th><th>Total</th><th>Unique Visitors</th><th>Drop from prev</th></tr></thead>
+    <tbody>${tableRows}</tbody>
+  </table>
+  </div>`;
 }
 
 // ── Enrichment Details Sub-table ─────────────────────────────────────────

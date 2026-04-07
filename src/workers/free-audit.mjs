@@ -51,9 +51,12 @@ import {
   FAVICON_PROXY,
   AUDIT_ATTRIBUTION_COOKIE,
   AUDIT_ATTRIBUTION_MAX_AGE,
+  VISITOR_ID_MAX_AGE,
 } from '../config/audit-constants.mjs';
+import { readAttribution } from '../shared/attribution.mjs';
 import { PLATFORM_EVENTS, emitPlatformEvent } from '../platform/event-bus.mjs';
 import { hashKVKey, encryptObjectPII } from '../shared/pii-safe.mjs';
+import { insertJourneyEvent, JOURNEY_EVENTS } from './journey-tracker.mjs';
 import {
   isPrivateOrReserved,
   isRedirectToPrivateHost,
@@ -284,6 +287,7 @@ export async function handleAuditRequest(req, env) {
     const ip =
       req.headers.get('CF-Connecting-IP') ||
       req.headers.get('X-Forwarded-For')?.split(',')[0]?.trim();
+    const attribution = readAttribution(req);
     emitPlatformEvent(
       env,
       PLATFORM_EVENTS.AUDIT_COMPLETED,
@@ -296,6 +300,14 @@ export async function handleAuditRequest(req, env) {
         topicCount: topicResult.topics.length,
         contactsFound: contactResult.emails.length,
         competitiveness: topicResult.competitiveness,
+        // Attribution signals — close the gap between outbound email click and audit run
+        visitorId: attribution.visitorId,
+        outboundRef: attribution.outboundRef,
+        utmSource: attribution.utmSource,
+        utmMedium: attribution.utmMedium,
+        utmCampaign: attribution.utmCampaign,
+        utmContent: attribution.utmContent,
+        country: attribution.country,
       },
       { ip }
     ).catch(() => { });
@@ -410,6 +422,29 @@ export async function handleAuditConfirm(req, env) {
     }
   }
 
+  // ── 2.5. Cross-device bridge: link email → visitorId in KV ───────────
+  // Associates this email with the browser's visitor ID so that oauth-callback-router
+  // can stitch cross-device attribution (e.g. mobile email click + desktop OAuth).
+  const attribution = readAttribution(req);
+  if (env?.KV_ANALYTICS && attribution.visitorId) {
+    try {
+      const emailVidKey = await hashKVKey('email-vid', email);
+      await env.KV_ANALYTICS.put(emailVidKey, attribution.visitorId, {
+        expirationTtl: VISITOR_ID_MAX_AGE,
+      });
+    } catch {
+      /* non-critical */
+    }
+  }
+
+  // ── 2.6. Funnel D1 event — lead_captured ─────────────────────────
+  insertJourneyEvent(env, {
+    event: JOURNEY_EVENTS.LEAD_CAPTURED,
+    visitorId: attribution.visitorId || null,
+    email,
+    domain,
+  }).catch(() => { });
+
   // ── 3. Emit lead.captured event ───────────────────────────────
   try {
     emitPlatformEvent(
@@ -422,6 +457,13 @@ export async function handleAuditConfirm(req, env) {
         score: score || 0,
         grade: grade || '?',
         url,
+        // Attribution signals — present when user arrived via cold email CTA
+        visitorId: attribution.visitorId,
+        outboundRef: attribution.outboundRef,
+        utmSource: attribution.utmSource,
+        utmMedium: attribution.utmMedium,
+        utmCampaign: attribution.utmCampaign,
+        country: attribution.country,
       },
       { email }
     ).catch(() => { });
@@ -429,14 +471,23 @@ export async function handleAuditConfirm(req, env) {
     /* non-critical */
   }
 
-  // ── 4. Set attribution cookie ─────────────────────────────────
-  const cookieHeader =
+  // ── 4. Set attribution cookies ────────────────────────────────
+  // __audit_ref: stores domain string (used by cockpit to show last audited site)
+  const auditRefCookie =
     `${AUDIT_ATTRIBUTION_COOKIE}=${encodeURIComponent(domain)};` +
     ` Path=/; Max-Age=${AUDIT_ATTRIBUTION_MAX_AGE}; HttpOnly; Secure; SameSite=Lax`;
 
-  return jsonResponse({ ok: true, message: "Report saved. We'll track your score weekly." }, 200, {
-    'Set-Cookie': cookieHeader,
-  });
+  const headers = { 'Set-Cookie': auditRefCookie };
+
+  // _outbound_ref: store the or_xxx token (if from cold email) for OAuth attribution downstream
+  const { readOutboundRef, buildOutboundRefCookie } = await import('../shared/attribution.mjs');
+  const outboundRef = readOutboundRef(req);
+  if (outboundRef) {
+    // Express as array so both cookies are set (Cloudflare Workers supports multiple Set-Cookie)
+    headers['Set-Cookie'] = [auditRefCookie, buildOutboundRefCookie(outboundRef)];
+  }
+
+  return jsonResponse({ ok: true, message: "Report saved. We'll track your score weekly." }, 200, headers);
 }
 
 // ── HTML Analysis Engine ────────────────────────────────────────────────
@@ -1317,12 +1368,40 @@ function renderAuditResultsPage(audit, fromCache, brand = resolveBrand()) {
           topics: ${JSON.stringify((topics.topics || []).slice(0, 5).map((t) => t.term))}
         })
       })
-      .then(function(r) { return r.json(); })
+      .then(function(r) {
+        var status = r.status;
+        if (status === 429) {
+          var retryAfter = parseInt(r.headers.get('Retry-After') || '60', 10);
+          result.style.display = 'block';
+          result.innerHTML = '<span style="color:#fdba74;">Too many requests — retrying in <span id="retryCountdown">' + retryAfter + '</span>s\u2026</span>';
+          try { navigator.sendBeacon('/api/client-error', JSON.stringify({ type: 'confirm_failed', status: 429, retryAfter: retryAfter, ts: Date.now() })); } catch(e) {}
+          var countdown = retryAfter;
+          var timer = setInterval(function() {
+            try {
+              countdown--;
+              var el = document.getElementById('retryCountdown');
+              if (el) el.textContent = countdown;
+              if (countdown <= 0) { clearInterval(timer); confirmLead(); }
+            } catch(e) { clearInterval(timer); }
+          }, 1000);
+          return null;
+        }
+        if (!r.ok) {
+          try { navigator.sendBeacon('/api/client-error', JSON.stringify({ type: 'confirm_failed', status: status, ts: Date.now() })); } catch(e) {}
+          return r.text().then(function(text) {
+            var msg = 'Server error (' + status + ') — please try again';
+            try { var j = JSON.parse(text); if (j && j.error) msg = j.error; } catch(e) {}
+            throw new Error(msg);
+          });
+        }
+        return r.json();
+      })
       .then(function(data) {
+        if (data === null) return;
         if (data.ok) {
           result.style.display = 'block';
-          result.innerHTML = '<span style="color:#86efac;">✓ ' + (data.message || 'Saved!') + '</span>' +
-            '<div style="margin-top:1rem;"><button class="cta-btn" onclick="startOAuth()" style="font-size:0.9rem;padding:0.75rem 1.5rem;">Connect Google for deeper insights →</button></div>';
+          result.innerHTML = '<span style="color:#86efac;">\u2713 ' + (data.message || 'Saved!') + '</span>' +
+            '<div style="margin-top:1rem;"><button class="cta-btn" onclick="startOAuth()" style="font-size:0.9rem;padding:0.75rem 1.5rem;">Connect Google for deeper insights \u2192</button></div>';
           btn.style.display = 'none';
         } else {
           throw new Error(data.error || 'Failed');
@@ -1330,9 +1409,9 @@ function renderAuditResultsPage(audit, fromCache, brand = resolveBrand()) {
       })
       .catch(function(err) {
         result.style.display = 'block';
-        result.innerHTML = '<span style="color:#fca5a5;">Something went wrong: ' + err.message + '</span>';
+        result.innerHTML = '<span style="color:#fca5a5;">' + err.message + '</span>';
         btn.disabled = false;
-        btn.textContent = 'Send my report & track weekly →';
+        btn.textContent = 'Send my report & track weekly \u2192';
       });
     }
   </script>

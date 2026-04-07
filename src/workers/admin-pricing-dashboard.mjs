@@ -612,7 +612,10 @@ function renderPricingDashboard({ controls, preview, previewContext, authHeader 
     <section class="hero">
       <h1>Pricing Controls Console</h1>
       <p>Tune pricing behavior by geography, launch stage, and user segment. Changes apply live to billing and checkout responses.</p>
-      <div class="meta">KV key: ${esc(PRICING_CONTROL_KV_KEY)} | schema v${PRICING_CONTROL_SCHEMA_VERSION}</div>
+      <div class="meta">
+        KV key: ${esc(PRICING_CONTROL_KV_KEY)} | schema v${PRICING_CONTROL_SCHEMA_VERSION}
+        ${controls.updatedAt ? ` | Last saved: ${new Date(controls.updatedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })}${controls.updatedBy ? ` by ${esc(String(controls.updatedBy))}` : ''}` : ''}
+      </div>
     </section>
 
     <section class="card">

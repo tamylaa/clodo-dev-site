@@ -156,4 +156,41 @@ export const JOURNEY_EVENTS = {
   CONSENT_RECORDED: 'consent_recorded',
   DISCONNECT: 'disconnect',
   FORGET_ME: 'forget_me',
+  // Outbound cold-email funnel
+  OUTBOUND_REPORT_VIEWED: 'outbound_report_viewed',   // user opened /report/:token from email
+  OUTBOUND_CTA_CLICKED: 'outbound_cta_clicked',       // user clicked CTA → /audit?ref=or_xxx
+  OUTBOUND_CONVERTED: 'outbound_converted',           // OAuth completed, attributed to outbound ref
+  // Free-audit funnel
+  LEAD_CAPTURED: 'lead_captured',                     // user submitted email at /api/audit/confirm
 };
+
+/**
+ * Write a single funnel event to D1 `journey_events` for SQL-queryable analytics.
+ *
+ * Fire-and-forget — never throws. Always call with `.catch(()=>{})` or inside
+ * `executionCtx.waitUntil()` so it doesn't block the response path.
+ *
+ * @param {object} env
+ * @param {{ event: string, visitorId?: string|null, email?: string|null, token?: string|null, domain?: string|null }} payload
+ * @returns {Promise<void>}
+ */
+export async function insertJourneyEvent(env, payload) {
+  if (!env?.DB) return;
+  try {
+    await env.DB.prepare(
+      `INSERT INTO journey_events (id, visitor_id, email, event, token, domain, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, datetime('now'))`
+    )
+      .bind(
+        crypto.randomUUID(),
+        payload.visitorId || null,
+        payload.email || null,
+        payload.event,
+        payload.token || null,
+        payload.domain || null
+      )
+      .run();
+  } catch {
+    /* non-critical — analytics only */
+  }
+}

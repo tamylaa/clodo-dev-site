@@ -184,6 +184,30 @@ app.use('*', async (c, next) => {
 // Affiliate attribution: detect ?ref=CODE in any URL and set cookie
 app.use('*', affiliateAttributionMiddleware);
 
+// Visitor attribution: assign _vid (visitorId) + capture _outbound_ref (or_xxx token)
+// This runs after affiliate attribution so both cookie families co-exist.
+app.use('*', async (c, next) => {
+  await next();
+  // Only set cookies on navigational HTML responses (not API/JSON/beacon endpoints)
+  const ct = c.res.headers.get('Content-Type') || '';
+  if (!ct.includes('text/html')) return;
+
+  // Attribution cookie write is non-critical — never break a rendered HTML response.
+  try {
+    const { resolveVisitorId, readOutboundRef, buildAttributionCookies } = await import(
+      '../shared/attribution.mjs'
+    );
+    const { visitorId, isNew } = resolveVisitorId(c.req.raw);
+    const outboundRef = readOutboundRef(c.req.raw);
+    const cookies = buildAttributionCookies({ visitorId, isNew, outboundRef });
+    for (const cookie of cookies) {
+      c.res.headers.append('Set-Cookie', cookie);
+    }
+  } catch {
+    /* attribution cookie is non-critical — never break the response */
+  }
+});
+
 // Global error boundary — logs to KV + Sentry for critical errors
 app.onError(async (err, c) => {
   const locale = c.req.header('accept-language')?.split(',')?.[0]?.trim()?.slice(0, 2) || 'en';
@@ -391,8 +415,30 @@ app.get('/report/:token', async (c) => {
     return c.redirect('/audit');
   }
 
-  // Track the view asynchronously
-  c.executionCtx.waitUntil(trackReportView(c.env, token, c.req.raw));
+  // Track the view asynchronously — include attribution signals for PQL scoring
+  const { readAttribution } = await import('../shared/attribution.mjs');
+  const { logJourneyEvent, insertJourneyEvent, JOURNEY_EVENTS } = await import('./journey-tracker.mjs');
+  const attribution = readAttribution(c.req.raw);
+  c.executionCtx.waitUntil(
+    Promise.all([
+      trackReportView(c.env, token, c.req.raw),
+      logJourneyEvent(c.env, report.contactEmail || 'anonymous', JOURNEY_EVENTS.OUTBOUND_REPORT_VIEWED, {
+        token,
+        domain: report.domain,
+        visitorId: attribution.visitorId,
+        utmSource: attribution.utmSource,
+        utmContent: attribution.utmContent,
+        country: attribution.country,
+      }).catch(() => { }),
+      insertJourneyEvent(c.env, {
+        event: JOURNEY_EVENTS.OUTBOUND_REPORT_VIEWED,
+        visitorId: attribution.visitorId || null,
+        email: report.contactEmail || null,
+        token,
+        domain: report.domain || null,
+      }).catch(() => { }),
+    ])
+  );
 
   const html = renderReportPage(report, c.env);
   return c.html(html);
@@ -1211,16 +1257,24 @@ app.get('/admin/outbound/health', async (c) => {
     rates: {
       openRate:
         totals['outbound.email_sent'] > 0
-          ? (totals['outbound.email_opened'] / totals['outbound.email_sent']).toFixed(4)
-          : '0',
+          ? ((totals['outbound.email_opened'] / totals['outbound.email_sent']) * 100).toFixed(2) + '%'
+          : '0.00%',
       clickRate:
         totals['outbound.email_opened'] > 0
-          ? (totals['outbound.email_clicked'] / totals['outbound.email_opened']).toFixed(4)
-          : '0',
+          ? ((totals['outbound.email_clicked'] / totals['outbound.email_opened']) * 100).toFixed(2) + '%'
+          : '0.00%',
       bounceRate:
         totals['outbound.email_sent'] > 0
-          ? (totals['outbound.email_bounced'] / totals['outbound.email_sent']).toFixed(4)
-          : '0',
+          ? ((totals['outbound.email_bounced'] / totals['outbound.email_sent']) * 100).toFixed(2) + '%'
+          : '0.00%',
+      unsubscribeRate:
+        totals['outbound.email_sent'] > 0
+          ? ((totals['outbound.unsubscribed'] / totals['outbound.email_sent']) * 100).toFixed(2) + '%'
+          : '0.00%',
+      complaintRate:
+        totals['outbound.email_sent'] > 0
+          ? ((totals['outbound.email_complained'] / totals['outbound.email_sent']) * 100).toFixed(2) + '%'
+          : '0.00%',
     },
   });
 });

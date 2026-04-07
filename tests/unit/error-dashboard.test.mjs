@@ -20,12 +20,12 @@ vi.mock('../../src/monitoring/error-monitor.mjs', () => ({
   clearOldErrorLogs: vi.fn(async () => 3),
 }));
 vi.mock('../../src/workers/middleware.mjs', () => ({
-  verifyAdminToken: vi.fn(() => false),
+  isServiceBindingOrAdmin: vi.fn(() => false),
 }));
 
 import { handleGetErrors, handleClearErrors } from '../../src/workers/error-dashboard.mjs';
 import { getRecentErrors, clearOldErrorLogs } from '../../src/monitoring/error-monitor.mjs';
-import { verifyAdminToken } from '../../src/workers/middleware.mjs';
+import { isServiceBindingOrAdmin } from '../../src/workers/middleware.mjs';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -51,8 +51,8 @@ describe('handleGetErrors — auth', () => {
     expect(res.body.error).toBe('Unauthorized');
   });
 
-  it('returns 401 when verifyAdminToken returns false', async () => {
-    verifyAdminToken.mockReturnValue(false);
+  it('returns 401 when admin access check fails', async () => {
+    isServiceBindingOrAdmin.mockReturnValue(false);
     const c = makeContext('https://x.com/admin/errors', { Authorization: 'bad-token' });
     const res = await handleGetErrors(c);
     expect(res.status).toBe(401);
@@ -74,7 +74,7 @@ describe('handleClearErrors — auth', () => {
 describe('handleGetErrors — data', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    verifyAdminToken.mockReturnValue(true);
+    isServiceBindingOrAdmin.mockReturnValue(true);
   });
 
   it('returns JSON when format=json', async () => {
@@ -148,7 +148,7 @@ describe('handleGetErrors — data', () => {
 describe('handleClearErrors', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    verifyAdminToken.mockReturnValue(true);
+    isServiceBindingOrAdmin.mockReturnValue(true);
   });
 
   it('returns deleted count and message', async () => {

@@ -356,6 +356,43 @@ export const AUDIT_ATTRIBUTION_COOKIE = '__audit_ref';
 /** Attribution cookie max-age in seconds (30 days). */
 export const AUDIT_ATTRIBUTION_MAX_AGE = 86400 * 30;
 
+/**
+ * Visitor-ID cookie — a stable UUID assigned on first visit to any public
+ * page.  Survives across sessions and devices on the same browser.
+ * Used to stitch together anonymous sessions before and after OAuth.
+ * SameSite=Lax so it is sent on top-level navigations (email link clicks).
+ */
+export const VISITOR_ID_COOKIE = '_vid';
+
+/** Prefix prepended to every visitor UUID for quick validity checks. */
+export const VISITOR_ID_PREFIX = 'vid_';
+
+/** Max length of a visitor ID string (`vid_` + 16 hex chars = 20). */
+export const VISITOR_ID_MAX_LENGTH = 20;
+
+/** Visitor-ID cookie max-age in seconds (90 days). */
+export const VISITOR_ID_MAX_AGE = 86400 * 90;
+
+/**
+ * Outbound-ref cookie — stores the `or_xxx` prospect report token from a
+ * cold-email link click.  Lets the OAuth callback attribute the conversion
+ * to the originating outbound email even if the user navigates away first.
+ * SameSite=Lax — must survive the top-level Google OAuth redirect round-trip.
+ */
+export const OUTBOUND_REF_COOKIE = '_outbound_ref';
+
+/** Prefix all outbound prospect report tokens must start with. */
+export const OUTBOUND_TOKEN_PREFIX = 'or_';
+
+/**
+ * Max allowed length of an outbound prospect report token.
+ * Format: "or_" (3) + 12 random hex chars = 15; cap at 24 for safety margin.
+ */
+export const OUTBOUND_TOKEN_MAX_LENGTH = 24;
+
+/** Outbound-ref cookie max-age in seconds (30 days). */
+export const OUTBOUND_REF_MAX_AGE = 86400 * 30;
+
 // ── SERP Preview ────────────────────────────────────────────────────────
 
 /** Max title length shown in SERP preview (Google truncates at ~60). */

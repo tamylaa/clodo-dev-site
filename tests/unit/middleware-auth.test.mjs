@@ -271,6 +271,14 @@ describe('isServiceBindingOrAdmin', () => {
     expect(isServiceBindingOrAdmin(req, strictEnv)).toBe(true);
   });
 
+  it('returns true for localhost requests even when FF_STRICT_INTERNAL_AUTH is enabled', () => {
+    const strictEnv = createEnv({
+      FF_STRICT_INTERNAL_AUTH: 'true',
+    });
+    const req = createRequest('http://localhost:9090/admin/users');
+    expect(isServiceBindingOrAdmin(req, strictEnv)).toBe(true);
+  });
+
   it('returns false for untrusted cf-worker header', () => {
     const req = createRequest('https://visibility.clodo.dev/api/test', {
       'cf-worker': 'unknown-worker',

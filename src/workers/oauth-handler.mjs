@@ -224,8 +224,18 @@ async function handleOAuthInitiate(request, env, tenant) {
     // Use the actual request origin so redirect_uri matches the domain the user is on
     const appUrl = url.origin;
 
+    // Read attribution signals so they survive the Google OAuth round-trip
+    const { readAttribution } = await import('../shared/attribution.mjs');
+    const attr = readAttribution(request);
+
     const oauth = new OAuthIntegration(env, tenant);
-    const result = await oauth.initiate({ provider, returnUrl, appUrl });
+    const result = await oauth.initiate({
+      provider,
+      returnUrl,
+      appUrl,
+      visitorId: attr.visitorId,
+      outboundRef: attr.outboundRef,
+    });
 
     // Log audit event
     try {
@@ -240,7 +250,7 @@ async function handleOAuthInitiate(request, env, tenant) {
     }
 
     logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_STARTED, { detail: provider }).catch(
-      () => {}
+      () => { }
     ); /* silent: telemetry */
 
     // If the request is a direct browser navigation (Accept: text/html),
@@ -299,7 +309,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
     if (error) {
       // User denied access or Google returned an error
       logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_FAILED, { detail: error }).catch(
-        () => {}
+        () => { }
       ); /* silent: telemetry */
       try {
         const auditLogger = new OAuthAuditLogger(env, tenant.siteId);
@@ -346,7 +356,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
     if (!result.success) {
       logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_FAILED, {
         detail: result.error || 'exchange_failed',
-      }).catch(() => {}); /* silent: telemetry */
+      }).catch(() => { }); /* silent: telemetry */
       try {
         const auditLogger = new OAuthAuditLogger(env, tenant.siteId);
         await auditLogger.log({
@@ -400,7 +410,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
       );
       logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_FAILED, {
         detail: 'email_extraction_failed',
-      }).catch(() => {}); /* silent: telemetry */
+      }).catch(() => { }); /* silent: telemetry */
       const errorResp = formatOAuthErrorResponse(
         {
           code: 'email_extraction_failed',
@@ -458,7 +468,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
               detail: result.provider || 'gsc',
             })
           )
-          .catch(() => {}); /* silent: telemetry chain */
+          .catch(() => { }); /* silent: telemetry chain */
         // Emit user.signup event to marketing worker (with share attribution if applicable)
         try {
           const { _emitMarketingEvent } = await import('./affiliate-handler.mjs');
@@ -473,7 +483,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
             provider: result.provider || 'google',
             referrer: request.headers.get('Referer') || '',
             shareAttribution: shareToken || null,
-          }).catch(() => {}); /* silent: marketing event bus */
+          }).catch(() => { }); /* silent: marketing event bus */
 
           // If signup was attributed to a share link, emit share.converted
           if (shareToken) {
@@ -481,7 +491,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
               shareToken,
               newUserId: email,
               provider: result.provider || 'google',
-            }).catch(() => {}); /* silent: marketing event bus */
+            }).catch(() => { }); /* silent: marketing event bus */
             // Clear the attribution cookie (one-time attribution)
             shareAttributionClearCookie = clearShareAttributionCookie();
           }
@@ -492,7 +502,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
         logger.warn('[OAuth] Session creation failed:', sessionErr.message);
         logJourneyEvent(env, email, JOURNEY_EVENTS.OAUTH_FAILED, {
           error: sessionErr.message,
-        }).catch(() => {}); /* silent: telemetry */
+        }).catch(() => { }); /* silent: telemetry */
       }
 
       // ── Auto-activate free trial for first-time users ──────────────
@@ -977,7 +987,7 @@ async function handleOAuthDisconnect(request, env, tenant) {
 
     logJourneyEvent(env, sessionUser?.email || 'anonymous', JOURNEY_EVENTS.DISCONNECT, {
       detail: provider,
-    }).catch(() => {}); /* silent: telemetry */
+    }).catch(() => { }); /* silent: telemetry */
 
     const resp = jsonSuccess({ success: true, ...result });
     // Clear both session AND remember cookie on full disconnect

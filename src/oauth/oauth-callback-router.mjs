@@ -38,6 +38,8 @@ import { TokenManager } from './token-manager.mjs';
 import { TTL } from '../config/ttl.mjs';
 import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
 import { jsonResponse } from '../utils/api-envelope.mjs';
+import { OUTBOUND_TOKEN_PREFIX } from '../config/audit-constants.mjs';
+import { hashKVKey } from '../shared/pii-safe.mjs';
 
 // ─── OAuth Initiation ───────────────────────────────────────────────────────
 
@@ -237,15 +239,116 @@ export async function handleOAuthCallback(request, env, tenant) {
 
     // Store encrypted tokens
     const manager = new TokenManager(env, tenant.siteId, provider);
+    const extractedEmail = extractEmailFromToken(tokens.id_token);
     await manager.storeTokens({
       refreshToken: tokens.refresh_token,
       accessToken: tokens.access_token,
       expiresIn: tokens.expires_in,
       scope: tokens.scope,
-      userId: extractEmailFromToken(tokens.id_token), // if available
+      userId: extractedEmail, // if available
     });
 
     console.log(`[OAuth] ✓ Tokens stored for ${tenant.siteId}/${provider}`);
+
+    // ── 1. Update D1 lead records on outbound-attributed conversion ──────────
+    // Marks lead_sources and audit_leads as 'converted' so both tables reflect
+    // ground truth and the funnel dashboard shows accurate conversion rates.
+    if (extractedEmail && storedState.outboundRef?.startsWith(OUTBOUND_TOKEN_PREFIX)) {
+      try {
+        await Promise.all([
+          env.DB?.prepare(
+            `UPDATE lead_sources SET status = 'converted', updated_at = datetime('now')
+             WHERE contact_email = ? AND status != 'converted'`
+          ).bind(extractedEmail).run(),
+          env.DB?.prepare(
+            `UPDATE audit_leads SET status = 'converted', converted_at = datetime('now'),
+             updated_at = datetime('now') WHERE email = ? AND status != 'converted'`
+          ).bind(extractedEmail).run(),
+        ]);
+        console.log(`[OAuth] ✓ D1 lead records marked converted for ${extractedEmail}`);
+      } catch (dbErr) {
+        console.warn('[OAuth] D1 conversion update failed (non-critical):', dbErr?.message);
+      }
+    }
+
+    // ── 2. Write KV tombstone — durable receipt before fire-and-forget event ──
+    // Survives marketing worker D1 downtime. The weekly DLQ replay cron scans
+    // 'outbound-conv:*' keys and retries any conversion the marketing worker missed.
+    if (storedState.outboundRef?.startsWith(OUTBOUND_TOKEN_PREFIX)) {
+      try {
+        await env.KV_ANALYTICS?.put(
+          `outbound-conv:${storedState.outboundRef}`,
+          JSON.stringify({
+            email: extractedEmail,
+            outboundRef: storedState.outboundRef,
+            visitorId: storedState.visitorId || null,
+            provider,
+            siteId: tenant.siteId,
+            convertedAt: new Date().toISOString(),
+          }),
+          { expirationTtl: TTL.DAYS_30 }
+        );
+      } catch {
+        /* non-critical */
+      }
+    }
+
+    // ── 3. Cross-device bridge: resolve linked visitorId from audit form ──────
+    // If the prospect ran the free audit on a different device/browser, their email
+    // was recorded against that browser's visitorId. We surface it here so the
+    // marketing worker can stitch the complete cross-device journey.
+    let linkedVisitorId = null;
+    if (extractedEmail && env.KV_ANALYTICS) {
+      try {
+        const emailVidKey = await hashKVKey('email-vid', extractedEmail);
+        linkedVisitorId = await env.KV_ANALYTICS.get(emailVidKey);
+      } catch {
+        /* non-critical */
+      }
+    }
+
+    // ── 4. Emit conversion event if this is an outbound-attributed session ──
+    // storedState may carry visitorId/outboundRef only when the oauth:state:*
+    // key was written by oauth-integration.mjs (the newer flow).  Gracefully
+    // ignore if those fields are absent (older oauth-state:* key format).
+    if (storedState.outboundRef?.startsWith(OUTBOUND_TOKEN_PREFIX)) {
+      try {
+        const { emitPlatformEvent, PLATFORM_EVENTS } = await import(
+          '../platform/event-bus.mjs'
+        );
+        emitPlatformEvent(
+          env,
+          PLATFORM_EVENTS.OUTBOUND_PROSPECT_CONVERTED,
+          {
+            email: extractedEmail,
+            outboundRef: storedState.outboundRef,
+            visitorId: storedState.visitorId || null,
+            linkedVisitorId,
+            provider,
+            siteId: tenant.siteId,
+          },
+          { email: extractedEmail }
+        ).catch(() => { });
+      } catch {
+        /* non-critical — telemetry only */
+      }
+
+      // D1 funnel event — enables SQL conversion-rate queries on journey_events
+      try {
+        const { insertJourneyEvent, JOURNEY_EVENTS } = await import(
+          '../workers/journey-tracker.mjs'
+        );
+        insertJourneyEvent(env, {
+          event: JOURNEY_EVENTS.OUTBOUND_CONVERTED,
+          visitorId: storedState.visitorId || linkedVisitorId || null,
+          email: extractedEmail || null,
+          token: storedState.outboundRef || null,
+          domain: tenant.siteId || null,
+        }).catch(() => { });
+      } catch {
+        /* non-critical */
+      }
+    }
 
     // Determine response format
     const isPopup = request.headers.get('X-Requested-With') === 'XMLHttpRequest';

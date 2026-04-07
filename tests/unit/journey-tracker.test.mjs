@@ -3,6 +3,7 @@ import {
   logJourneyEvent,
   getUserJourney,
   getRecentJourneyEvents,
+  insertJourneyEvent,
   JOURNEY_EVENTS
 } from '../../src/workers/journey-tracker.mjs';
 
@@ -155,6 +156,94 @@ describe('journey-tracker.mjs', () => {
       expect(JOURNEY_EVENTS.TOKEN_EXPIRED).toBe('token_expired');
       expect(JOURNEY_EVENTS.DISCONNECT).toBe('disconnect');
       expect(JOURNEY_EVENTS.FORGET_ME).toBe('forget_me');
+    });
+
+    it('defines outbound funnel event types', () => {
+      expect(JOURNEY_EVENTS.OUTBOUND_REPORT_VIEWED).toBe('outbound_report_viewed');
+      expect(JOURNEY_EVENTS.OUTBOUND_CTA_CLICKED).toBe('outbound_cta_clicked');
+      expect(JOURNEY_EVENTS.OUTBOUND_CONVERTED).toBe('outbound_converted');
+    });
+
+    it('defines free-audit funnel event types', () => {
+      expect(JOURNEY_EVENTS.LEAD_CAPTURED).toBe('lead_captured');
+    });
+  });
+
+  describe('insertJourneyEvent()', () => {
+    function makeDB() {
+      const bound = { run: vi.fn(async () => ({})) };
+      return {
+        prepare: vi.fn(() => ({ bind: vi.fn(() => bound), _bound: bound })),
+        _bound: bound,
+      };
+    }
+
+    it('calls DB.prepare with correct SQL and binds all fields', async () => {
+      const db = makeDB();
+      const env = { DB: db };
+
+      await insertJourneyEvent(env, {
+        event: JOURNEY_EVENTS.OUTBOUND_REPORT_VIEWED,
+        visitorId: 'vid-abc',
+        email: 'prospect@example.com',
+        token: 'or_123456',
+        domain: 'example.com',
+      });
+
+      expect(db.prepare).toHaveBeenCalledOnce();
+      const sql = db.prepare.mock.calls[0][0];
+      expect(sql).toContain('INSERT INTO journey_events');
+      expect(sql).toContain('visitor_id');
+      expect(sql).toContain('email');
+      expect(sql).toContain('event');
+      expect(sql).toContain('token');
+      expect(sql).toContain('domain');
+    });
+
+    it('resolves without throwing when DB is undefined', async () => {
+      await expect(insertJourneyEvent({}, {
+        event: JOURNEY_EVENTS.LEAD_CAPTURED,
+        email: 'x@x.com',
+      })).resolves.toBeUndefined();
+    });
+
+    it('resolves without throwing when env is null', async () => {
+      await expect(insertJourneyEvent(null, {
+        event: JOURNEY_EVENTS.OUTBOUND_CONVERTED,
+      })).resolves.toBeUndefined();
+    });
+
+    it('resolves without throwing when DB.prepare throws', async () => {
+      const env = {
+        DB: { prepare: vi.fn(() => { throw new Error('D1 unavailable'); }) },
+      };
+      await expect(insertJourneyEvent(env, {
+        event: JOURNEY_EVENTS.LEAD_CAPTURED,
+        email: 'fail@x.com',
+      })).resolves.toBeUndefined();
+    });
+
+    it('resolves without throwing when DB run rejects', async () => {
+      const env = {
+        DB: {
+          prepare: vi.fn(() => ({
+            bind: vi.fn(() => ({ run: vi.fn(async () => { throw new Error('D1 write error'); }) })),
+          })),
+        },
+      };
+      await expect(insertJourneyEvent(env, {
+        event: JOURNEY_EVENTS.LEAD_CAPTURED,
+        email: 'fail@x.com',
+      })).resolves.toBeUndefined();
+    });
+
+    it('handles optional fields as null gracefully', async () => {
+      const db = makeDB();
+      const env = { DB: db };
+
+      await insertJourneyEvent(env, { event: JOURNEY_EVENTS.OUTBOUND_CONVERTED });
+
+      expect(db.prepare).toHaveBeenCalledOnce();
     });
   });
 });

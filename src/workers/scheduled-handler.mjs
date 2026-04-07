@@ -182,6 +182,74 @@ async function _replayDLQ(env) {
 
 // ─── Main Entry Point ────────────────────────────────────────────────────────
 
+// ─── Campaign Feedback Loop ───────────────────────────────────────────────────
+
+/**
+ * Aggregate per-batch and per-source conversion rates from lead_sources D1 table
+ * and write two KV summaries used by the prospect scoring pipeline:
+ *
+ *   outbound:campaign:conversion-summary  → { [source]: rate (0-1) }
+ *   outbound:campaign:batch-stats         → array of { batch, total, converted, rate }
+ *
+ * Runs during the weekly cron only (included in the score-decay + DLQ window).
+ *
+ * @param {object} env — Worker env (must have DB and KV_ANALYTICS)
+ */
+async function _computeOutboundBatchStats(env) {
+  if (!env?.DB || !env?.KV_ANALYTICS) return;
+
+  const [batchRows, sourceRows] = await Promise.all([
+    env.DB.prepare(
+      `SELECT discovery_batch,
+              COUNT(*) as total,
+              SUM(CASE WHEN status = 'converted' THEN 1 ELSE 0 END) as converted,
+              MIN(created_at) as first_seen
+       FROM lead_sources
+       GROUP BY discovery_batch
+       ORDER BY first_seen DESC
+       LIMIT 50`
+    ).all(),
+    env.DB.prepare(
+      `SELECT source,
+              COUNT(*) as total,
+              SUM(CASE WHEN status = 'converted' THEN 1 ELSE 0 END) as converted
+       FROM lead_sources
+       GROUP BY source`
+    ).all(),
+  ]);
+
+  // Per-batch stats for the dashboard (stored separately)
+  const batchStats = (batchRows.results || []).map((r) => ({
+    batch: r.discovery_batch || '(unknown)',
+    total: r.total,
+    converted: r.converted,
+    rate: r.total > 0 ? r.converted / r.total : 0,
+    firstSeen: r.first_seen,
+  }));
+
+  // Per-source conversion rates for the scoring pipeline
+  // Rate is stored as a float (0-1) so the scorer can apply it as a multiplier.
+  const conversionSummary = Object.fromEntries(
+    (sourceRows.results || []).map((r) => [
+      r.source,
+      r.total > 0 ? r.converted / r.total : 0,
+    ])
+  );
+
+  await Promise.all([
+    env.KV_ANALYTICS.put(
+      'outbound:campaign:conversion-summary',
+      JSON.stringify(conversionSummary),
+      { expirationTtl: TTL.OUTBOUND_WARMUP }
+    ),
+    env.KV_ANALYTICS.put(
+      'outbound:campaign:batch-stats',
+      JSON.stringify(batchStats),
+      { expirationTtl: TTL.OUTBOUND_WARMUP }
+    ),
+  ]);
+}
+
 /**
  * Main scheduled handler - runs cron job.
  * Wrapped in top-level try/catch to prevent KV/tenant-resolution failures
@@ -393,6 +461,17 @@ export async function scheduled(event, env, ctx) {
       } catch (err) {
         log.error(`[Scheduled] DLQ replay failed: ${err.message}`);
         summary.errors.push({ phase: 'dlq-replay', error: err.message });
+      }
+
+      // ── Campaign feedback loop — compute per-batch and per-source conversion rates ──
+      // Writes outbound:campaign:conversion-summary to KV so the scoring pipeline
+      // can apply source-level multipliers to newly discovered prospects next run.
+      try {
+        await _computeOutboundBatchStats(env);
+        log.log('[Scheduled] Campaign batch stats computed');
+      } catch (err) {
+        log.error(`[Scheduled] Batch stats computation failed: ${err.message}`);
+        summary.errors.push({ phase: 'outbound-batch-stats', error: err.message });
       }
     }
   } catch (err) {

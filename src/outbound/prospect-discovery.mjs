@@ -82,6 +82,17 @@ export async function runDiscovery(env, options = {}) {
     })
   );
 
+  // ── Read historical source-level conversion rates (campaign feedback loop) ──
+  // Written weekly by scheduled-handler._computeOutboundBatchStats.
+  // Boosts scores for sources that have historically converted well, and
+  // applies a small penalty to sources with very low conversion rates.
+  let conversionRates = null;
+  try {
+    conversionRates = await env.KV_ANALYTICS?.get('outbound:campaign:conversion-summary', 'json');
+  } catch {
+    /* non-critical — scoring works without it */
+  }
+
   for (const settled of sourceResults) {
     if (settled.status === 'rejected') {
       // Identify which source failed from the error context
@@ -104,6 +115,19 @@ export async function runDiscovery(env, options = {}) {
       prospect.score = _scoreProspect(prospect);
       prospect.source = source;
       prospect.discovery_batch = batchId;
+
+      // Apply source-level conversion signal from historical data.
+      // +10 pts for sources converting >5%; -5 pts for sources converting <1%.
+      if (conversionRates) {
+        const sourceRate = conversionRates[source];
+        if (typeof sourceRate === 'number') {
+          if (sourceRate >= 0.05) {
+            prospect.score = Math.min(100, prospect.score + 10);
+          } else if (sourceRate < 0.01 && sourceRate >= 0) {
+            prospect.score = Math.max(0, prospect.score - 5);
+          }
+        }
+      }
     }
 
     const qualified = prospects.filter((p) => p.score >= DISCOVERY_LIMITS.MIN_SCORE);
@@ -1197,7 +1221,7 @@ export async function getRecentProspects(env, options = {}) {
 
   const { limit = 25, status, source } = options;
   let query =
-    'SELECT id, source, domain, company_name, industry, score, status, contact_email, description, tech_stack, raw_data, source_url, enriched_at, created_at FROM lead_sources';
+    'SELECT id, source, domain, company_name, industry, score, status, contact_email, contact_name, description, tech_stack, raw_data, source_url, enriched_at, created_at FROM lead_sources';
   const conditions = [];
   const params = [];
 

@@ -10,7 +10,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // ── Mock dependencies ────────────────────────────────────────────────────
 
 vi.mock('../../src/workers/middleware.mjs', () => ({
-  verifyAdminToken: vi.fn(() => true),
+  isServiceBindingOrAdmin: vi.fn(() => true),
 }));
 
 vi.mock('../../src/config/brand.mjs', () => ({
@@ -41,7 +41,7 @@ vi.mock('../../src/database/platform-api-tracker.mjs', () => ({
 }));
 
 import { handleAdminEnrich } from '../../src/workers/admin-enrichment.mjs';
-import { verifyAdminToken } from '../../src/workers/middleware.mjs';
+import { isServiceBindingOrAdmin } from '../../src/workers/middleware.mjs';
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 
@@ -85,7 +85,7 @@ function makeHonoContext(body = {}, overrides = {}) {
 describe('handleAdminEnrich', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    verifyAdminToken.mockReturnValue(true);
+    isServiceBindingOrAdmin.mockReturnValue(true);
     mockAiConverse = vi.fn(async () => ({
       response: '# Welcome!\n\n1. **Fix titles** — Update your page titles\n2. **Add descriptions** — Write meta descriptions\n3. **Check indexing** — Verify pages are indexed\n\nYou are doing well with your content!',
       model: 'gpt-4',
@@ -117,8 +117,8 @@ describe('handleAdminEnrich', () => {
     });
   });
 
-  it('returns 401 when admin token is invalid', async () => {
-    verifyAdminToken.mockReturnValue(false);
+  it('returns 401 when admin access is denied', async () => {
+    isServiceBindingOrAdmin.mockReturnValue(false);
     const c = makeHonoContext({ email: 'user@test.com' });
     await handleAdminEnrich(c);
     expect(c.json).toHaveBeenCalledWith({ error: 'Unauthorized' }, 401);
@@ -127,8 +127,7 @@ describe('handleAdminEnrich', () => {
   it('returns 400 when no authorization header', async () => {
     const c = makeHonoContext({ email: 'user@test.com' });
     c.req.header = vi.fn(() => null);
-    // verifyAdminToken receives empty string
-    verifyAdminToken.mockReturnValue(false);
+    isServiceBindingOrAdmin.mockReturnValue(false);
     await handleAdminEnrich(c);
     expect(c.json).toHaveBeenCalledWith({ error: 'Unauthorized' }, 401);
   });
