@@ -290,8 +290,8 @@ export function buildExploreView(d) {
         '🕸️',
         t('explore.empty.indexingHeading'),
         t('explore.empty.indexingBody'),
-        'Scan pages →',
-        'triggerContentCrawl()'
+        'First report arriving within 24 hours',
+        null
       ),
     });
   const competitors = deferFirstRunSection('exploreCompetitorLeaderboard')
@@ -302,8 +302,8 @@ export function buildExploreView(d) {
         '🥊',
         t('explore.empty.competitorHeading'),
         t('explore.empty.competitorBody'),
-        'Run SERP analysis →',
-        'triggerRefresh()'
+        'First report arriving within 24 hours',
+        null
       ),
     });
   const mismatched = buildMismatchCard(d.intentAnalysis?.intentMismatches || []);

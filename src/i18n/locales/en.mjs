@@ -472,15 +472,15 @@ const en = {
     'This chart highlights high-impression keywords that are close to page one. It will appear once your first round of opportunity analysis finishes.',
   'explore.empty.keywordOpportunityBodyReturning':
     'Opportunity analysis has not completed yet. Refresh after the next sync to surface page-two keywords worth attacking.',
-  'explore.empty.intentHeading': 'Intent analysis needs another pass',
+  'explore.empty.intentHeading': 'Intent breakdown arrives with the first analysis run',
   'explore.empty.intentBody':
-    'We classify your queries by what people are trying to do. Refresh after the next sync to unlock this audience view.',
-  'explore.empty.indexingHeading': 'Crawl diagnostics are still running',
+    'We classify every query by what people are trying to do — buy, learn, find, compare. This view populates automatically after the first scheduled analysis pass, usually overnight.',
+  'explore.empty.indexingHeading': 'Crawl diagnostics run on a schedule',
   'explore.empty.indexingBody':
-    'Indexing checks land after your first crawl and sync cycle. Refresh to pull in the latest crawl status.',
-  'explore.empty.competitorHeading': 'Competitor comparisons are still warming up',
+    'Page indexability, redirect chains, and crawl errors are checked automatically each analysis cycle. Your first indexing report will appear within 24 hours of the next scheduled run — no action needed.',
+  'explore.empty.competitorHeading': 'Competitor data is being gathered automatically',
   'explore.empty.competitorBody':
-    'We need the first SERP analysis pass before we can show who is winning the same searches you want.',
+    'We pull SERP rankings for your top keywords each night to show who is outranking you — and by how much. Your first competitor report will appear after the next scheduled analysis pass.',
   'explore.empty.authorityHeading': 'Authority context is not connected yet',
   'explore.empty.authorityBody':
     'Backlink and authority comparisons appear once that source is connected or imported for this property.',

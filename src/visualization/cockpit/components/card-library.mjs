@@ -29,16 +29,28 @@ import { formatCTR } from '../utils/formatters.mjs';
  * - Context-specific icon
  * - 3-line hierarchy: heading (what), body (why), CTA (how)
  * - Actionable guidance for users
+ *
+ * When ctaAction is null/falsy the CTA renders as a non-interactive
+ * "⟳ Updates automatically" badge instead of a button, signalling
+ * that no user action is required — the data arrives via scheduled cron.
  */
 export function buildEmptyStateCard(config) {
-  const { icon, heading, body, ctaText, ctaAction, sectionTitle, sectionIcon } = config;
+  const { icon, heading, body, ctaText, ctaAction, sectionTitle, sectionIcon, hookText } = config;
+
+  // Scheduled sections: hook says "Updating automatically", not "Setup required"
+  const hookLabel = hookText || (ctaAction ? 'Setup required' : 'Updating automatically');
+
+  // CTA: button for user-triggered actions, badge for cron-auto sections
+  const ctaHtml = ctaAction
+    ? `<button class="empty-state-cta" onclick="${ctaAction}">${ctaText}</button>`
+    : `<span class="empty-state-auto-badge">⟳ ${ctaText || 'Updates automatically'}</span>`;
 
   return `<details class="explore-card" open>
     <summary class="ec-summary">
       <span class="ec-icon">${sectionIcon || icon}</span>
       <div class="ec-info">
         <span class="ec-title">${sectionTitle || heading.split(' ').slice(0, 3).join(' ')}</span>
-        <span class="ec-hook">Setup required</span>
+        <span class="ec-hook">${hookLabel}</span>
       </div>
       <span class="ec-chevron">▸</span>
     </summary>
@@ -47,7 +59,7 @@ export function buildEmptyStateCard(config) {
         <div class="empty-state-icon">${icon}</div>
         <h3 class="empty-state-heading">${heading}</h3>
         <p class="empty-state-body">${body}</p>
-        <button class="empty-state-cta" onclick="${ctaAction}">${ctaText}</button>
+        ${ctaHtml}
       </div>
     </div>
   </details>`;
@@ -703,10 +715,10 @@ export function buildVitalsCard(pageSpeed, systemStatus) {
     if (!hasRunAnalytics) {
       return buildEmptyStateCard({
         icon: '⚡',
-        heading: 'Page speed analysis pending',
-        body: 'Core Web Vitals data will be available after the analytics pipeline runs. This requires Google Search Console data to identify pages with search traffic. Set up GSC integration first, then analytics will run automatically.',
-        ctaText: 'Run First Test →',
-        ctaAction: 'retestPageSpeed()',
+        heading: 'Page speed scores are on their way',
+        body: 'Core Web Vitals are measured automatically once Search Console data lands. Your first results will appear after the next scheduled analysis — usually within 24 hours of connecting GSC.',
+        ctaText: 'First results arriving within 24 hours',
+        ctaAction: null,
         sectionTitle: 'Core Web Vitals',
         sectionIcon: '⚡',
       });
@@ -715,7 +727,7 @@ export function buildVitalsCard(pageSpeed, systemStatus) {
     return buildEmptyStateCard({
       icon: '⚡',
       heading: 'Page speed scores for every page on your site',
-      body: 'Google uses speed as a ranking signal — slow pages lose ground to faster competitors.',
+      body: 'Google uses speed as a ranking signal — slow pages lose ground to faster competitors. Scores update automatically each day, or click to run a fresh test now.',
       ctaText: 'Run Speed Test →',
       ctaAction: 'retestPageSpeed()',
       sectionTitle: 'Core Web Vitals',

@@ -1117,12 +1117,21 @@ export async function loadLatestAnalyticsData(env, tenant = null) {
       result.aiEngineStatus = { enabled: false, available: false };
     }
 
-    const list = await _histList({ prefix: 'recommendations:', limit: 20 });
-    for (const key of list.keys) {
-      const batch = await _histGet(key.name, 'json');
-      if (batch) {
-        result.recommendationBatches.push(batch);
+    try {
+      const list = await _histList({ prefix: 'recommendations:', limit: 20 });
+      for (const key of list.keys) {
+        try {
+          const batch = await _histGet(key.name, 'json');
+          if (batch) {
+            result.recommendationBatches.push(batch);
+          }
+        } catch (err) {
+          log.warn(`[Analytics API] Recommendation batch read failed for "${key.name}" (non-critical):`, err.message);
+        }
       }
+    } catch (err) {
+      log.warn('[Analytics API] Recommendation list read failed (non-critical):', err.message);
+      // result.recommendationBatches stays []
     }
 
     // Load impact attribution data for the virtuous cycle

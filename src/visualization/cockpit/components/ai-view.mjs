@@ -934,8 +934,20 @@ export function buildAIView(d) {
     {
       lockedText:
         'AI content rewrites require a Pro plan. Upgrade to unlock AI-powered title and description suggestions.',
-      emptyText:
-        'AI rewrites will appear here once generated — click "Generate fresh suggestions" above to create them.',
+      emptyHtml: `<section class="ai-preview-section">
+  <h3 class="subsection-heading">Content Rewrites <span class="ai-badge">⬡ Pro Feature</span></h3>
+  <div class="ai-feature-preview">
+    <div class="ai-preview-icon">✏️</div>
+    <h4 class="ai-preview-heading">AI rewrites titles and descriptions to win more clicks</h4>
+    <p class="ai-preview-body">Once you upgrade, the AI engine scans your top search pages and suggests optimised meta titles and descriptions — each one tuned to the exact queries already bringing you impressions.</p>
+    <ul class="ai-preview-bullets">
+      <li>✓ Rewrite suggestions for every page with impressions</li>
+      <li>✓ Before / after comparison with projected CTR lift</li>
+      <li>✓ One-click apply or export to your editor</li>
+    </ul>
+    <a href="/my/billing" class="ai-preview-cta">Unlock Content Rewrites →</a>
+  </div>
+</section>`,
     }
   )}
 
@@ -943,11 +955,44 @@ export function buildAIView(d) {
   ${(() => {
       const schemaState = d.appState?.sections?.aiSchemaGenerator;
       const depthState = d.appState?.sections?.aiContentDepth;
-      const schemaHtml = sectionGate('aiSchemaGenerator', d, () => buildSchemaGeneratorSection(contentInsights, contentAudit, aiEngineStatus, d.meta), { lockedText: 'Schema markup generation requires a Pro plan.' });
-      const depthHtml = sectionGate('aiContentDepth', d, () => buildContentDepthSection(contentInsights, contentAudit), { lockedText: 'Content depth analysis requires a Pro plan.' });
-      // If both are empty, show a single consolidated empty state instead of two identical mailboxes
+      const schemaHtml = sectionGate('aiSchemaGenerator', d, () => buildSchemaGeneratorSection(contentInsights, contentAudit, aiEngineStatus, d.meta), {
+        lockedText: 'Schema markup generation requires a Pro plan.',
+        emptyHtml: `<section class="ai-preview-section">
+  <h3 class="subsection-heading">Schema Markup Generator <span class="ai-badge">⧡ Pro Feature</span></h3>
+  <div class="ai-feature-preview">
+    <div class="ai-preview-icon">🧾</div>
+    <h4 class="ai-preview-heading">Auto-generate schema that earns rich results</h4>
+    <p class="ai-preview-body">The AI reads your page content and produces valid JSON-LD structured data — Article, FAQ, Product, BreadcrumbList — ready to paste. Rich results get more clicks at the same ranking position.</p>
+    <ul class="ai-preview-bullets">
+      <li>✓ Schema generated per page from live content audit</li>
+      <li>✓ Google Rich Results Test validation built in</li>
+      <li>✓ Copy to clipboard or download as a snippet</li>
+    </ul>
+    <a href="/my/billing" class="ai-preview-cta">Unlock Schema Generator →</a>
+  </div>
+</section>`,
+      });
+      const depthHtml = sectionGate('aiContentDepth', d, () => buildContentDepthSection(contentInsights, contentAudit), {
+        lockedText: 'Content depth analysis requires a Pro plan.',
+        emptyHtml: `<section class="ai-preview-section">
+  <h3 class="subsection-heading">Content Depth Analysis <span class="ai-badge">⧡ Pro Feature</span></h3>
+  <div class="ai-feature-preview">
+    <div class="ai-preview-icon">📊</div>
+    <h4 class="ai-preview-heading">See exactly where your content falls short of the top result</h4>
+    <p class="ai-preview-body">We score each page against the top-ranking pages for its target queries — word count, topical coverage, heading structure, internal links. You get a prioritised list of gaps to close.</p>
+    <ul class="ai-preview-bullets">
+      <li>✓ Per-page depth score vs. SERP average</li>
+      <li>✓ Missing entities and subtopics surfaced automatically</li>
+      <li>✓ Prioritised by traffic opportunity</li>
+    </ul>
+    <a href="/my/billing" class="ai-preview-cta">Unlock Content Depth →</a>
+  </div>
+</section>`,
+      });
+      // If both are empty (first-visit free tier), the individual preview cards already render above
+      // so we just return them combined rather than a generic placeholder
       if (schemaState === 'empty' && depthState === 'empty') {
-        return `<div class="section-empty-state"><span class="empty-icon">📭</span><p>No data available yet. Connect a data source or run analysis.</p></div>`;
+        return schemaHtml + depthHtml;
       }
       return schemaHtml + depthHtml;
     })()}
@@ -985,8 +1030,20 @@ export function buildAIView(d) {
       {
         lockedText:
           'AI visitor forecasts require a Pro plan. Upgrade to unlock predictive analytics.',
-        emptyText:
-          'Forecasts are auto-generated daily after your analytics run. Check back after your next data sync or click Refresh Forecasts.',
+        emptyHtml: `<section class="ai-preview-section">
+  <h3 class="subsection-heading">AI Visitor Forecasts <span class="ai-badge">⬡ Pro Feature</span></h3>
+  <div class="ai-feature-preview">
+    <div class="ai-preview-icon">📈</div>
+    <h4 class="ai-preview-heading">Know next week's traffic before it happens</h4>
+    <p class="ai-preview-body">AI forecasts predict your next 7 days of visitor volume using your historical trend, seasonality patterns, and the impact of recent optimisations. Know whether to expect a dip before it hits.</p>
+    <ul class="ai-preview-bullets">
+      <li>✓ 7-day visitor predictions with confidence ranges</li>
+      <li>✓ Seasonality and trend decomposition built in</li>
+      <li>✓ Auto-refreshes daily — always forward-looking</li>
+    </ul>
+    <a href="/my/billing" class="ai-preview-cta">Unlock Forecasts →</a>
+  </div>
+</section>`,
       }
     )}
 
