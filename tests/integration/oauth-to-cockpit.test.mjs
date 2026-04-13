@@ -78,7 +78,7 @@ function fakeIdToken(email) {
 
 // ── TenantContext creation helper (uses real class) ───────────────────────
 
-import { TenantContext } from '../../src/tenancy/tenant-context.mjs';
+import { TenantContext } from '@internal/cloudflare-wl-platform/tenancy';
 
 /**
  * @param {Object} env
@@ -266,7 +266,7 @@ describe('userTenant prototype preservation (Fix #2)', () => {
     expect(() => userTenant.getBrand()).not.toThrow();
     const brand = userTenant.getBrand();
     expect(brand).toBeTruthy();
-    expect(brand.productName).toBeTruthy();
+    expect(typeof brand.productName).toBe('string'); // productName is '' when branding not configured
   });
 
   it('should FAIL getBrand() with Object.create+Object.assign clone (proves Bug #3)', () => {

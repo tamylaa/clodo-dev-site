@@ -21,7 +21,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../../src/sharing/share-token-manager.mjs', () => ({
   getShare: vi.fn(),
-  recordShareAccess: vi.fn(async () => {}),
+  recordShareAccess: vi.fn(async () => { }),
   roleAllows: vi.fn((role, cap) => {
     const caps = { viewer: ['view'], collaborator: ['view', 'mark_done', 'add_notes'], contributor: ['view', 'mark_done', 'add_notes', 'trigger_crawl', 'use_ai'] };
     return (caps[role] || []).includes(cap);
@@ -29,7 +29,7 @@ vi.mock('../../src/sharing/share-token-manager.mjs', () => ({
 }));
 
 vi.mock('../../src/sharing/share-events.mjs', () => ({
-  emitShareEvent: vi.fn(async () => {}),
+  emitShareEvent: vi.fn(async () => { }),
 }));
 
 vi.mock('../../src/workers/payment-handler.mjs', () => ({
@@ -64,7 +64,7 @@ vi.mock('../../src/visualization/cockpit/cockpit-renderer.mjs', () => ({
   })),
 }));
 
-vi.mock('../../src/config/brand.mjs', () => ({
+vi.mock('@internal/cloudflare-wl-platform/brand', () => ({
   resolveBrand: vi.fn(() => ({ productName: 'TestBrand', primaryColor: '#3b82f6' })),
   PLATFORM_DEFAULTS: {
     productName: 'Visibility Engine',
@@ -106,8 +106,8 @@ function createMockKV(data = {}) {
       if (val === undefined || val === null) return null;
       return type === 'json' ? (typeof val === 'string' ? JSON.parse(val) : val) : val;
     }),
-    put: vi.fn(async () => {}),
-    delete: vi.fn(async () => {}),
+    put: vi.fn(async () => { }),
+    delete: vi.fn(async () => { }),
     _store: store,
   };
 }
@@ -149,7 +149,7 @@ function makeRequest(path, options = {}) {
 }
 
 const mockCtx = {
-  waitUntil: vi.fn((p) => p?.catch?.(() => {})),
+  waitUntil: vi.fn((p) => p?.catch?.(() => { })),
 };
 
 function makeTenant(overrides = {}) {
@@ -539,9 +539,9 @@ describe('share-cockpit.mjs', () => {
       getShare.mockResolvedValue(share);
 
       computeCockpitData.mockReturnValue({
-        ranked: [{ 
+        ranked: [{
           id: 'task-42', title: 'Fix meta tags', rank: 1, severity: 'high',
-          dataSource: 'gsc', why: 'Missing meta', evidence: '10 pages', 
+          dataSource: 'gsc', why: 'Missing meta', evidence: '10 pages',
           effort: 'low', effortTime: '30 min', pageCount: 10,
           estimatedImpact: 'high', status: 'ready',
           actions: ['Step 1', 'Step 2'],

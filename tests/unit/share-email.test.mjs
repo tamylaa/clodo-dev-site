@@ -5,7 +5,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Mock dependencies
-vi.mock('../../src/notifications/email-sender.js', () => ({
+vi.mock('@internal/cloudflare-wl-platform/email', () => ({
   sendEmailNotification: vi.fn(async () => ({ ok: true })),
 }));
 vi.mock('../../src/i18n/index.mjs', () => ({
@@ -14,15 +14,20 @@ vi.mock('../../src/i18n/index.mjs', () => ({
     return key;
   }),
 }));
-vi.mock('../../src/config/brand.mjs', () => ({
-  resolveBrand: vi.fn(() => ({
-    emailFromAddr: 'product@clodo.dev',
-    emailFromName: 'Visibility Engine',
-  })),
-}));
+vi.mock('@internal/cloudflare-wl-platform/brand', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    resolveBrand: vi.fn(() => ({
+      ...actual.PLATFORM_DEFAULTS,
+      emailFromAddr: 'product@clodo.dev',
+      emailFromName: 'Visibility Engine',
+    })),
+  };
+});
 
 import { handleShareEmail } from '../../src/sharing/share-email.mjs';
-import { sendEmailNotification } from '../../src/notifications/email-sender.js';
+import { sendEmailNotification } from '@internal/cloudflare-wl-platform/email';
 
 // ── Helpers ──────────────────────────────────────────────────────────
 
@@ -213,6 +218,62 @@ describe('share-email.mjs', () => {
     });
   });
 
+  describe('handleShareEmail — ctx async offload', () => {
+    it('calls ctx.waitUntil and returns 200 immediately', async () => {
+      const env = createEnv();
+      const ctx = { waitUntil: vi.fn() };
+      const req = makeRequest(validBody);
+
+      const res = await handleShareEmail(req, env, 'sender@test.com', ctx);
+
+      expect(res.status).toBe(200);
+      expect(ctx.waitUntil).toHaveBeenCalledTimes(1);
+      expect(ctx.waitUntil).toHaveBeenCalledWith(expect.any(Promise));
+    });
+
+    it('with ctx, delivery runs asynchronously after response', async () => {
+      const env = createEnv();
+      let captured;
+      const ctx = { waitUntil: vi.fn((p) => { captured = p; }) };
+      const req = makeRequest(validBody);
+
+      await handleShareEmail(req, env, 'sender@test.com', ctx);
+
+      // sendEmailNotification not yet called (async)
+      // (it may be called based on microtask timing, but ctx.waitUntil was invoked)
+      expect(ctx.waitUntil).toHaveBeenCalledOnce();
+
+      // Await the offloaded work
+      await captured;
+      expect(sendEmailNotification).toHaveBeenCalledOnce();
+    });
+
+    it('with ctx, delivery failure does not result in 500 response', async () => {
+      sendEmailNotification.mockRejectedValueOnce(new Error('SMTP timeout'));
+      const env = createEnv();
+      const pending = [];
+      const ctx = { waitUntil: vi.fn((p) => pending.push(p)) };
+      const req = makeRequest(validBody);
+
+      const res = await handleShareEmail(req, env, 'sender@test.com', ctx);
+
+      // Response should still be 200 (fire-and-forget — error swallowed)
+      expect(res.status).toBe(200);
+      // Awaiting the deferred work should not throw
+      await expect(Promise.allSettled(pending)).resolves.toBeDefined();
+    });
+
+    it('without ctx falls back to synchronous path and reports SMTP error as 500', async () => {
+      sendEmailNotification.mockRejectedValueOnce(new Error('SMTP timeout'));
+      const env = createEnv();
+      const req = makeRequest(validBody);
+
+      const res = await handleShareEmail(req, env, 'sender@test.com');
+
+      expect(res.status).toBe(500);
+    });
+  });
+
   describe('handleShareEmail — error handling', () => {
     it('returns 503 when EMAIL_API_KEY is missing', async () => {
       const env = createEnv({ EMAIL_API_KEY: undefined });
@@ -276,7 +337,7 @@ describe('share-email.mjs', () => {
       expect(htmlBody).toContain('View Task');
       // Footer
       expect(htmlBody).toContain('sender@test.com');
-      expect(htmlBody).toContain('via AXEO');
+      expect(htmlBody).toContain('via Visibility Engine');
     });
 
     it('plain text body is readable', async () => {

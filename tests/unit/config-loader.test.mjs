@@ -1,14 +1,36 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { loadConfig, saveConfig, loadConfigFromEnv, configKey, clearConfigCache } from '../../src/config/config-loader.mjs';
+import {
+  loadConfig,
+  saveConfig,
+  scheduleAuditRevision,
+  loadConfigFromEnv,
+  configKey,
+  clearConfigCache,
+  listConfigRevisions,
+  restoreConfigRevision,
+} from '../../src/config/config-loader.mjs';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
 /** Minimal KV mock */
 function mockKV(store = {}) {
   return {
-    get: vi.fn(async (key) => store[key] ?? null),
+    get: vi.fn(async (key, type) => {
+      const value = store[key] ?? null;
+      if (type === 'json' && typeof value === 'string') {
+        return JSON.parse(value);
+      }
+      return value;
+    }),
     put: vi.fn(async (key, val) => { store[key] = val; }),
     delete: vi.fn(async (key) => { delete store[key]; }),
+    list: vi.fn(async ({ prefix = '', limit = 1000 } = {}) => ({
+      keys: Object.keys(store)
+        .filter((key) => key.startsWith(prefix))
+        .slice(0, limit)
+        .map((name) => ({ name })),
+      list_complete: true,
+    })),
   };
 }
 
@@ -123,7 +145,7 @@ describe('loadConfig', () => {
   });
 
   it('warns but returns config on invalid config in non-strict mode', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => { });
     const env = {};
     const config = await loadConfig(env, 'lenient-test');
     expect(config).toBeDefined();
@@ -147,7 +169,7 @@ describe('loadConfig', () => {
       get: vi.fn(async () => { throw new Error('KV timeout'); }),
       put: vi.fn(),
     };
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => { });
     const env = { KV_ANALYTICS: kv, SITE_URL: 'sc-domain:fallback.com' };
 
     const config = await loadConfig(env, 'error-test');
@@ -165,7 +187,7 @@ describe('saveConfig', () => {
     await expect(saveConfig({}, 'x', {})).rejects.toThrow(/No KV binding/);
   });
 
-  it('saves config to KV and returns validation result', async () => {
+  it('saves config to KV and returns validation result with auditRevisionId null', async () => {
     const kv = mockKV({});
     const env = { KV_ANALYTICS: kv };
     const config = {
@@ -176,6 +198,7 @@ describe('saveConfig', () => {
     expect(result).toHaveProperty('valid');
     expect(result).toHaveProperty('errors');
     expect(result).toHaveProperty('warnings');
+    expect(result.auditRevisionId).toBeNull();
     expect(kv.put).toHaveBeenCalledWith('customer-config:saved', expect.any(String));
   });
 
@@ -218,6 +241,195 @@ describe('saveConfig', () => {
     // Next load should re-read from KV
     const config = await loadConfig(env, 'clear-test');
     expect(kv.get).toHaveBeenCalledTimes(3); // initial load + save's merge read + second load
+  });
+
+  it('records revision history with audit metadata via scheduleAuditRevision', async () => {
+    const kv = mockKV({});
+    const env = { KV_ANALYTICS: kv };
+    const pending = [];
+    const ctx = { waitUntil: vi.fn((p) => pending.push(p)) };
+
+    const config1 = {
+      site: { id: 'audit-site', domain: 'audit.com', siteUrl: 'sc-domain:audit.com', name: 'Audit Site' },
+    };
+    await saveConfig(env, 'audit-site', config1, { merge: false });
+    scheduleAuditRevision(env, 'audit-site', config1, ctx, {
+      audit: { actor: 'owner@test.com', source: 'user-settings', reason: 'initial_brand_publish', scope: 'instance-branding', category: 'white-label' },
+      merge: false,
+    });
+
+    const config2 = { branding: { productName: 'Audit Brand' } };
+    await saveConfig(env, 'audit-site', config2);
+    scheduleAuditRevision(env, 'audit-site', config2, ctx, {
+      audit: { actor: 'owner@test.com', source: 'tenant-api', reason: 'domain_control_update', scope: 'domain-control', category: 'white-label' },
+    });
+
+    // Flush all waitUntil promises synchronously
+    await Promise.allSettled(pending);
+
+    const revisions = await listConfigRevisions(env, 'audit-site', { limit: 10 });
+
+    expect(revisions.length).toBeGreaterThanOrEqual(2);
+    expect(revisions.some((entry) => entry.actor === 'owner@test.com')).toBe(true);
+    expect(revisions.some((entry) => entry.scope === 'domain-control')).toBe(true);
+  });
+
+  it('trims oversized branding blobs from audit snapshots while preserving change history', async () => {
+    const kv = mockKV({});
+    const env = { KV_ANALYTICS: kv };
+    const pending = [];
+    const ctx = { waitUntil: vi.fn((p) => pending.push(p)) };
+
+    await saveConfig(
+      env,
+      'asset-heavy-site',
+      {
+        site: {
+          id: 'asset-heavy-site',
+          domain: 'assets.com',
+          siteUrl: 'sc-domain:assets.com',
+          name: 'Asset Heavy Site',
+        },
+      },
+      { merge: false }
+    );
+
+    const bigConfig = {
+      branding: {
+        customJs: `console.log('${'x'.repeat(20000)}')`,
+        logoUrl: `data:image/png;base64,${'a'.repeat(25000)}`,
+      },
+    };
+    await saveConfig(env, 'asset-heavy-site', bigConfig, {
+      audit: { actor: 'owner@test.com', source: 'user-settings', reason: 'unsafe_brand_asset_publish', scope: 'instance-branding', category: 'white-label' },
+    });
+    scheduleAuditRevision(env, 'asset-heavy-site', bigConfig, ctx, {
+      audit: { actor: 'owner@test.com', source: 'user-settings', reason: 'unsafe_brand_asset_publish', scope: 'instance-branding', category: 'white-label' },
+    });
+
+    await Promise.allSettled(pending);
+
+    const revisions = await listConfigRevisions(env, 'asset-heavy-site', { limit: 5 });
+    const latest = revisions[0];
+
+    expect(latest.changedPaths).toContain('branding.customJs');
+    expect(String(latest.after.branding.customJs)).toMatch(/omitted from audit snapshot/i);
+    expect(String(latest.after.branding.logoUrl)).toMatch(/omitted from audit snapshot/i);
+  });
+
+  it('restores the previous snapshot for a selected revision', async () => {
+    const kv = mockKV({
+      'customer-config:rollback-site': JSON.stringify({
+        site: {
+          id: 'rollback-site',
+          domain: 'rollback.com',
+          siteUrl: 'sc-domain:rollback.com',
+          name: 'Rollback Site',
+        },
+        branding: { productName: 'Original Brand' },
+        domainControl: { appHostname: 'old.clientbrand.com' },
+      }),
+    });
+    const env = { KV_ANALYTICS: kv };
+    const pending = [];
+    const ctx = { waitUntil: vi.fn((p) => pending.push(p)) };
+
+    const updatedConfig = {
+      branding: { productName: 'Updated Brand' },
+      domainControl: { appHostname: 'new.clientbrand.com' },
+    };
+    await saveConfig(env, 'rollback-site', updatedConfig, { merge: true });
+    scheduleAuditRevision(env, 'rollback-site', updatedConfig, ctx, {
+      before: {
+        branding: { productName: 'Original Brand' },
+        domainControl: { appHostname: 'old.clientbrand.com' },
+      },
+      audit: { actor: 'ops@test.com', source: 'tenant-api', reason: 'domain_control_update', scope: 'domain-control', category: 'white-label' },
+      merge: true,
+    });
+    await Promise.allSettled(pending);
+
+    const revisions = await listConfigRevisions(env, 'rollback-site', { limit: 5 });
+    const targetRevision = revisions[0];
+    const rollbackResult = await restoreConfigRevision(env, 'rollback-site', targetRevision.revisionId, {
+      restoreMode: 'before',
+      audit: { actor: 'ops@test.com' },
+    });
+    const restored = await loadConfig(env, 'rollback-site', { skipCache: true });
+
+    expect(rollbackResult.restoreMode).toBe('before');
+    expect(rollbackResult.validation).toHaveProperty('valid');
+    expect(restored.branding.productName).toBe('Original Brand');
+    expect(restored.domainControl.appHostname).toBe('old.clientbrand.com');
+  });
+});
+
+
+// ─── scheduleAuditRevision ───────────────────────────────────────────────────
+
+describe('scheduleAuditRevision', () => {
+  it('calls ctx.waitUntil exactly once', () => {
+    const kv = mockKV({});
+    const env = { KV_ANALYTICS: kv };
+    const ctx = { waitUntil: vi.fn() };
+    const snapshot = { site: { id: 's1', domain: 'x.com', siteUrl: 'sc-domain:x.com', name: 'X' } };
+
+    scheduleAuditRevision(env, 's1', snapshot, ctx);
+
+    expect(ctx.waitUntil).toHaveBeenCalledTimes(1);
+    expect(ctx.waitUntil).toHaveBeenCalledWith(expect.any(Promise));
+  });
+
+  it('writes revision entry to KV when awaited', async () => {
+    const kv = mockKV({});
+    const env = { KV_ANALYTICS: kv };
+    const pending = [];
+    const ctx = { waitUntil: vi.fn((p) => pending.push(p)) };
+    const snapshot = { branding: { productName: 'Async Brand' } };
+
+    scheduleAuditRevision(env, 'async-site', snapshot, ctx, {
+      audit: { actor: 'user@test.com', source: 'partner-portal', scope: 'branding' },
+    });
+    await Promise.allSettled(pending);
+
+    const revisions = await listConfigRevisions(env, 'async-site', { limit: 5 });
+    expect(revisions.length).toBe(1);
+    expect(revisions[0].actor).toBe('user@test.com');
+    expect(revisions[0].scope).toBe('branding');
+  });
+
+  it('is a no-op when ctx is null', () => {
+    const kv = mockKV({});
+    const env = { KV_ANALYTICS: kv };
+    expect(() => scheduleAuditRevision(env, 's1', {}, null)).not.toThrow();
+    expect(() => scheduleAuditRevision(env, 's1', {}, undefined)).not.toThrow();
+  });
+
+  it('is a no-op when ctx.waitUntil is missing', () => {
+    const kv = mockKV({});
+    const env = { KV_ANALYTICS: kv };
+    expect(() => scheduleAuditRevision(env, 's1', {}, {})).not.toThrow();
+  });
+
+  it('is a no-op when env has no KV binding', () => {
+    const ctx = { waitUntil: vi.fn() };
+    expect(() => scheduleAuditRevision({}, 's1', {}, ctx)).not.toThrow();
+    expect(ctx.waitUntil).not.toHaveBeenCalled();
+  });
+
+  it('revision rejection does not propagate out of ctx.waitUntil promise', async () => {
+    const kv = {
+      put: vi.fn().mockRejectedValue(new Error('KV unavailable')),
+      get: vi.fn().mockResolvedValue(null),
+      list: vi.fn().mockResolvedValue({ keys: [] }),
+    };
+    const env = { KV_ANALYTICS: kv };
+    const pending = [];
+    const ctx = { waitUntil: vi.fn((p) => pending.push(p)) };
+
+    scheduleAuditRevision(env, 'failing-site', { branding: {} }, ctx);
+    // Should resolve (not reject) even though kv.put throws internally
+    await expect(Promise.allSettled(pending)).resolves.toBeDefined();
   });
 });
 

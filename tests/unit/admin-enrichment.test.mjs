@@ -13,7 +13,7 @@ vi.mock('../../src/workers/middleware.mjs', () => ({
   isServiceBindingOrAdmin: vi.fn(() => true),
 }));
 
-vi.mock('../../src/config/brand.mjs', () => ({
+vi.mock('@internal/cloudflare-wl-platform/brand', () => ({
   PLATFORM_DEFAULTS: { siteUrl: 'https://test.com' },
 }));
 

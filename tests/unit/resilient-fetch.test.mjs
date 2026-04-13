@@ -5,11 +5,14 @@ describe('resilientFetch', () => {
   let fetchSpy;
 
   beforeEach(() => {
+    vi.useRealTimers();
     fetchSpy = vi.fn();
     vi.stubGlobal('fetch', fetchSpy);
+    vi.spyOn(Math, 'random').mockReturnValue(0);
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 

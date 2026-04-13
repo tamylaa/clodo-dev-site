@@ -157,3 +157,44 @@ describe('User Communications', () => {
     });
   });
 });
+
+describe('User Communications — tenant sender threading', () => {
+  it('sendWelcomeEmail passes tenant emailSender.fromAddress to Brevo sender field', async () => {
+    const env = createMockEnv();
+    const tenant = {
+      config: {
+        emailSender: {
+          fromName: 'Acme Support',
+          fromAddress: 'support@acme.com',
+          subjectPrefix: '',
+          replyToAddress: '',
+        },
+      },
+    };
+    const result = await sendWelcomeEmail(env, 'user@tenant-test.com', { tenant });
+    expect(result.sent).toBe(true);
+    const brevoCall = global.fetch.mock.calls.find(
+      ([url]) => typeof url === 'string' && url.includes('brevo.com')
+    );
+    expect(brevoCall).toBeDefined();
+    const body = JSON.parse(brevoCall[1].body);
+    expect(body.sender.email).toBe('support@acme.com');
+    expect(body.sender.name).toBe('Acme Support');
+  });
+
+  it('sendWelcomeEmail with null tenant sends without error', async () => {
+    const env = createMockEnv();
+    const result = await sendWelcomeEmail(env, 'user2@tenant-test.com', { tenant: null });
+    expect(result.sent).toBe(true);
+  });
+
+  it('processLifecycleEmails accepts tenant param and processes without error', async () => {
+    const env = createMockEnv();
+    const tenant = {
+      config: { emailSender: { fromName: '', fromAddress: '', subjectPrefix: '', replyToAddress: '' } },
+    };
+    const result = await processLifecycleEmails(env, tenant);
+    expect(result).toHaveProperty('processed');
+    expect(result.processed).toBe(0); // no prospects in empty KV
+  });
+});

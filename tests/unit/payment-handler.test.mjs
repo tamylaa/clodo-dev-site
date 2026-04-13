@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
 
 // ── Mock D1 Database ─────────────────────────────────────────────────
 function createMockD1() {
@@ -305,5 +306,19 @@ describe('Payment Handler', () => {
       expect(sub.plan).toBe('base');
       expect(sub.gateway).toBe('stripe');
     });
+  });
+});
+
+// ═════════════════════════════════════════════════════════════════════
+// PROVIDER-LEAK GUARD — Stripe URLs must not appear in payment-handler
+// ═════════════════════════════════════════════════════════════════════
+
+describe('payment-handler source — provider isolation', () => {
+  it('does not contain any direct api.stripe.com references', () => {
+    const src = readFileSync(
+      new URL('../../src/workers/payment-handler.mjs', import.meta.url),
+      'utf-8'
+    );
+    expect(src).not.toContain('api.stripe.com');
   });
 });

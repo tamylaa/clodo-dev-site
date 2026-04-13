@@ -126,6 +126,221 @@ describe('domain format', () => {
 });
 
 
+describe('domain control validation', () => {
+  it('accepts valid domain-control settings', () => {
+    const result = validateConfig(validConfig({
+      domainControl: {
+        appHostname: 'app.example.com',
+        appOrigin: 'https://app.example.com',
+        docsUrl: 'https://help.example.com',
+        supportPortalUrl: 'https://support.example.com',
+        supportEmail: 'support@example.com',
+        sendingDomain: 'updates.example.com',
+        domainStatus: 'pending_dns',
+        sslStatus: 'provisioning',
+        emailAuthStatus: 'active',
+      },
+    }));
+    expect(result.errors.filter(e => e.field.startsWith('domainControl.'))).toHaveLength(0);
+  });
+
+  it('errors when appHostname is given as a URL', () => {
+    const result = validateConfig(validConfig({
+      domainControl: { appHostname: 'https://app.example.com' },
+    }));
+    expect(result.errors.some(e => e.field === 'domainControl.appHostname')).toBe(true);
+  });
+
+  it('errors on invalid domain-control status values', () => {
+    const result = validateConfig(validConfig({
+      domainControl: { domainStatus: 'waiting-on-dns' },
+    }));
+    expect(result.errors.some(e => e.field === 'domainControl.domainStatus')).toBe(true);
+  });
+
+  it('warns when docsUrl is not a full URL', () => {
+    const result = validateConfig(validConfig({
+      domainControl: { docsUrl: 'help.example.com' },
+    }));
+    expect(result.warnings.some(w => w.field === 'domainControl.docsUrl')).toBe(true);
+  });
+});
+
+describe('split domain validation parity', () => {
+  it('warns on invalid domainRouting and domainBranding URLs', () => {
+    const result = validateConfig(validConfig({
+      domainRouting: {
+        appOrigin: 'app.clientbrand.com',
+      },
+      domainBranding: {
+        docsUrl: 'help.clientbrand.com',
+      },
+    }));
+
+    expect(result.warnings.some(w => w.field === 'domainRouting.appOrigin')).toBe(true);
+    expect(result.warnings.some(w => w.field === 'domainBranding.docsUrl')).toBe(true);
+  });
+
+  it('errors on invalid split domain status values', () => {
+    const result = validateConfig(validConfig({
+      domainRouting: {
+        domainStatus: 'waiting_forever',
+      },
+      domainBranding: {
+        emailAuthStatus: 'unknown_status',
+      },
+    }));
+
+    expect(result.errors.some(e => e.field === 'domainRouting.domainStatus')).toBe(true);
+    expect(result.errors.some(e => e.field === 'domainBranding.emailAuthStatus')).toBe(true);
+  });
+});
+
+describe('branding sandbox capability validation', () => {
+  it('warns when customJsSandboxCapabilities is not an array', () => {
+    const result = validateConfig(validConfig({
+      branding: {
+        customJsSandboxCapabilities: 'allow-scripts',
+      },
+    }));
+
+    expect(result.warnings.some(w => w.field === 'branding.customJsSandboxCapabilities')).toBe(true);
+  });
+});
+
+describe('auth identity validation', () => {
+  it('accepts valid auth identity settings', () => {
+    const result = validateConfig(validConfig({
+      authIdentity: {
+        ssoMode: 'oidc',
+        oidcDiscoveryUrl: 'https://login.example.com/.well-known/openid-configuration',
+        oidcClientIdSecret: 'OIDC_CLIENT_ID',
+        mfaEnforcement: 'required',
+        sessionCookieDomain: 'app.example.com',
+        sessionCookieSameSite: 'none',
+        auditExportFormat: 'jsonl',
+        roleDefinitions: [
+          {
+            id: 'partner_admin',
+            label: 'Partner Admin',
+            permissions: ['tenant.manage', 'auth.manage'],
+          },
+        ],
+        customPermissions: ['reports.export'],
+      },
+    }));
+    expect(result.errors.filter(e => e.field.startsWith('authIdentity.'))).toHaveLength(0);
+  });
+
+  it('errors on invalid auth identity enum values', () => {
+    const result = validateConfig(validConfig({
+      authIdentity: {
+        ssoMode: 'oauth2',
+        sessionCookieSameSite: 'relaxed',
+      },
+    }));
+    expect(result.errors.some(e => e.field === 'authIdentity.ssoMode')).toBe(true);
+    expect(result.errors.some(e => e.field === 'authIdentity.sessionCookieSameSite')).toBe(true);
+  });
+
+  it('warns when SameSite=None is configured without secure-only cookies', () => {
+    const result = validateConfig(validConfig({
+      authIdentity: {
+        sessionCookieSameSite: 'none',
+        sessionCookieSecureOnly: false,
+      },
+    }));
+    expect(result.warnings.some(w => w.field === 'authIdentity.sessionCookieSecureOnly')).toBe(true);
+  });
+});
+
+describe('branding hardening validation', () => {
+  it('warns when custom JS is set without explicit unsafe opt-in', () => {
+    const result = validateConfig(validConfig({
+      branding: {
+        customJs: "document.body.dataset.brand='unsafe';",
+      },
+    }));
+    expect(result.warnings.some(w => w.field === 'branding.customJs')).toBe(true);
+  });
+
+  it('warns when large inline asset blobs are stored directly in branding config', () => {
+    const result = validateConfig(validConfig({
+      branding: {
+        logoUrl: `data:image/png;base64,${'a'.repeat(25000)}`,
+      },
+    }));
+    expect(result.warnings.some(w => w.field === 'branding.logoUrl')).toBe(true);
+  });
+
+  it('warns when branding svg assets contain active scripting content', () => {
+    const svg = Buffer.from(
+      "<svg xmlns='http://www.w3.org/2000/svg'><script>alert('x')</script></svg>"
+    ).toString('base64');
+
+    const result = validateConfig(validConfig({
+      branding: {
+        logoUrl: `data:image/svg+xml;base64,${svg}`,
+      },
+    }));
+
+    expect(result.warnings.some(w => w.field === 'branding.logoUrl')).toBe(true);
+  });
+
+  it('warns when customJs includes blocked dynamic-eval constructs', () => {
+    const result = validateConfig(validConfig({
+      branding: {
+        allowUnsafeCustomJs: true,
+        customJs: "eval('boom')",
+      },
+    }));
+
+    expect(result.warnings.some(w => w.field === 'branding.customJs')).toBe(true);
+  });
+});
+
+describe('billing reseller validation', () => {
+  it('accepts valid reseller billing settings', () => {
+    const result = validateConfig(validConfig({
+      billingReseller: {
+        mode: 'reseller',
+        vendorVisibility: 'hidden',
+        portalMode: 'external',
+        partnerPortalUrl: 'https://billing.clientbrand.com',
+        partnerSupportEmail: 'billing@clientbrand.com',
+        resellerMarginMode: 'fixed_pct',
+        defaultMarkupPercent: 25,
+        usageReportingEnabled: true,
+        downstreamInvoiceFormat: 'csv',
+      },
+    }));
+    expect(result.errors.filter(e => e.field.startsWith('billingReseller.'))).toHaveLength(0);
+  });
+
+  it('warns when an external partner portal is enabled without a URL', () => {
+    const result = validateConfig(validConfig({
+      billingReseller: {
+        mode: 'reseller',
+        portalMode: 'external',
+        partnerPortalUrl: '',
+      },
+    }));
+    expect(result.warnings.some(w => w.field === 'billingReseller.partnerPortalUrl')).toBe(true);
+  });
+
+  it('warns when custom price-book mode is enabled without an active D1 record reference', () => {
+    const result = validateConfig(validConfig({
+      billingReseller: {
+        mode: 'reseller',
+        resellerMarginMode: 'custom_pricebook',
+        activePriceBookId: '',
+      },
+    }));
+    expect(result.warnings.some(w => w.field === 'billingReseller.activePriceBookId')).toBe(true);
+  });
+});
+
+
 // ─── Enum Validations ────────────────────────────────────────────────────────
 
 describe('enum validations', () => {
@@ -281,6 +496,13 @@ describe('email validations', () => {
       email: { fromAddress: 'not-an-email' }
     }));
     expect(result.errors.some(e => e.field === 'email.fromAddress')).toBe(true);
+  });
+
+  it('warns only once for invalid communications reply-to address', () => {
+    const result = validateConfig(validConfig({
+      communications: { email: { replyToAddress: 'not-an-email' } }
+    }));
+    expect(result.warnings.filter(w => w.field === 'communications.email.replyToAddress')).toHaveLength(1);
   });
 
   it('accepts valid fromAddress', () => {

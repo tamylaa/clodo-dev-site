@@ -33,13 +33,18 @@ vi.mock('../../src/config/ttl.mjs', () => ({
   TTL: { OAUTH_TOKEN: 86400, USER_SETTINGS: 86400, RATE_LIMIT_WINDOW: 3600 },
 }));
 
-vi.mock('../../src/config/brand.mjs', () => ({
+vi.mock('@internal/cloudflare-wl-platform/brand', () => ({
   resolveBrand: vi.fn(() => ({ productName: 'Test' })),
   PLATFORM_DEFAULTS: { productName: 'Test' },
 }));
 
+vi.mock('@internal/cloudflare-wl-platform/config', () => ({
+  saveConfig: vi.fn(async () => ({ valid: true, errors: [], warnings: [] })),
+  listConfigRevisions: vi.fn(async () => []),
+}));
+
 vi.mock('../../src/config/page-nav.mjs', () => ({
-  buildNavLinks: vi.fn(() => ''),
+  buildNavLinks: vi.fn(() => []),
 }));
 
 vi.mock('../../src/oauth/oauth-integration.mjs', () => ({
@@ -52,6 +57,7 @@ vi.mock('../../src/oauth/oauth-integration.mjs', () => ({
 import { handleUserSettings, handleSaveUserSettings } from '../../src/workers/user-settings.mjs';
 import { getSessionUser } from '../../src/workers/session.mjs';
 import { serveAuthGatePage } from '../../src/workers/auth-gate-page.mjs';
+import { saveConfig, listConfigRevisions } from '@internal/cloudflare-wl-platform/config';
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 
@@ -99,6 +105,7 @@ describe('handleUserSettings (GET)', () => {
     vi.clearAllMocks();
     tenant.withSiteId.mockClear();
     getSessionUser.mockResolvedValue(null);
+    listConfigRevisions.mockResolvedValue([]);
   });
 
   it('returns auth gate when not authenticated', async () => {
@@ -143,6 +150,53 @@ describe('handleUserSettings (GET)', () => {
       tenant
     );
     expect(resp.status).toBe(200);
+  });
+
+  it('renders clear instance vs personalization guidance for branding', async () => {
+    getSessionUser.mockResolvedValue({ email: 'owner@test.com' });
+    const env = makeEnv({ WEBMASTER_EMAIL: 'owner@test.com' });
+    const resp = await handleUserSettings(makeRequest(), env, tenant);
+    const body = await resp.text();
+    expect(body).toContain('True white-labelling belongs to the product instance and its domain');
+    expect(body).toContain('Instance white-label');
+    expect(body).toContain('Personal workspace');
+    expect(body).toContain('Domain &amp; Delivery Control');
+    expect(body).toContain('Branded Sending Domain');
+    expect(body).toContain('Recommended DNS records');
+    expect(body).toContain('Tenant Hierarchy &amp; Data Isolation');
+    expect(body).toContain('Cross-tenant Learning Mode');
+    expect(body).toContain('Auth &amp; Identity Control');
+    expect(body).toContain('SSO Mode');
+    expect(body).toContain('Session Cookie Domain');
+    expect(body).toContain('Audit Export Format');
+    expect(body).toContain('Communications &amp; Notifications Control');
+    expect(body).toContain('Public event naming mode');
+    expect(body).toContain('Enable branded push foundation');
+  });
+
+  it('renders recent config history and rollback controls for instance owners', async () => {
+    getSessionUser.mockResolvedValue({ email: 'owner@test.com' });
+    listConfigRevisions.mockResolvedValue([
+      {
+        revisionId: 'rev-1',
+        timestamp: '2026-04-09T12:00:00.000Z',
+        actor: 'owner@test.com',
+        reason: 'domain_control_update',
+        scope: 'domain-control',
+        category: 'white-label',
+        before: { domainControl: { appHostname: 'old.clientbrand.com' } },
+        changedPaths: ['domainControl.appHostname', 'domainControl.docsUrl'],
+        changedFieldCount: 2,
+        validation: { valid: true, errorCount: 0, warningCount: 0 },
+      },
+    ]);
+    const env = makeEnv({ WEBMASTER_EMAIL: 'owner@test.com' });
+    const resp = await handleUserSettings(makeRequest(), env, tenant);
+    const body = await resp.text();
+    expect(body).toContain('Configuration History &amp; Rollback');
+    expect(body).toContain('Restore previous state');
+    expect(body).toContain('Run automated readiness check');
+    expect(body).toContain('domainControl.appHostname');
   });
 });
 
@@ -209,6 +263,163 @@ describe('handleSaveUserSettings (POST)', () => {
       expect.stringContaining('user-settings:'),
       expect.any(String),
       expect.any(Object)
+    );
+  });
+
+  it('saves personal branding under the personalization namespace', async () => {
+    const env = makeEnv();
+    const req = makeRequest('/my/settings', {
+      method: 'POST',
+      body: JSON.stringify({
+        brandingScope: 'personal',
+        branding: { productName: 'My Workspace Brand', primaryColor: '#123456' },
+      }),
+      headers: { 'Content-Type': 'application/json' },
+    });
+    const resp = await handleSaveUserSettings(req, env, tenant, ctx);
+    expect(resp.status).toBe(200);
+
+    const settingsPut = env.KV_ANALYTICS.put.mock.calls.find(c =>
+      c[0].includes('user-settings:')
+    );
+    const stored = JSON.parse(settingsPut[1]);
+    expect(stored.brandingScope).toBe('personal');
+    expect(stored.personalization.branding.productName).toBe('My Workspace Brand');
+    expect(stored.branding.primaryColor).toBe('#123456');
+  });
+
+  it('publishes domain-control settings for instance owners', async () => {
+    getSessionUser.mockResolvedValue({ email: 'owner@test.com' });
+    const env = makeEnv({ WEBMASTER_EMAIL: 'owner@test.com' });
+    const req = makeRequest('/my/settings', {
+      method: 'POST',
+      body: JSON.stringify({
+        brandingScope: 'instance',
+        branding: { productName: 'Client Portal' },
+        domainControl: {
+          appHostname: 'app.clientbrand.com',
+          appOrigin: 'https://app.clientbrand.com',
+          docsUrl: 'https://help.clientbrand.com',
+          supportEmail: 'support@clientbrand.com',
+          sendingDomain: 'updates.clientbrand.com',
+          sslStatus: 'active',
+          emailAuthStatus: 'active',
+        },
+        tenantIsolation: {
+          organizationId: 'acme-group',
+          tenantRole: 'master',
+          subtenantIds: ['acme-us', 'acme-eu'],
+          dataIsolationMode: 'shared_aggregates',
+          crossTenantLearningMode: 'anonymized_aggregates',
+          allowBenchmarking: true,
+        },
+        authIdentity: {
+          ssoMode: 'oidc',
+          oidcDiscoveryUrl: 'https://login.clientbrand.com/.well-known/openid-configuration',
+          oidcClientIdSecret: 'OIDC_CLIENT_ID',
+          mfaEnforcement: 'required',
+          sessionCookieDomain: 'app.clientbrand.com',
+          sessionCookieSameSite: 'none',
+          auditExportFormat: 'jsonl',
+          roleDefinitions: [
+            { id: 'partner_admin', label: 'Partner Admin', permissions: ['tenant.manage', 'auth.manage'] },
+          ],
+          customPermissions: ['reports.export'],
+        },
+        communications: {
+          email: {
+            senderDisplayName: 'ClientBrand Success',
+            replyToAddress: 'support@clientbrand.com',
+            suppressPlatformFooter: true,
+          },
+          inApp: {
+            suppressVendorMessages: true,
+            bannerStyle: 'minimal',
+            setupBannerTitle: 'Complete your ClientBrand setup',
+          },
+          webhooks: {
+            eventNameMode: 'partner_safe',
+            eventNamespace: 'clientbrand',
+          },
+          push: {
+            enabled: true,
+            provider: 'fcm',
+            senderName: 'ClientBrand',
+            iconUrl: 'https://cdn.clientbrand.com/icon.png',
+            deepLinkBaseUrl: 'https://app.clientbrand.com/my',
+          },
+        },
+      }),
+      headers: { 'Content-Type': 'application/json' },
+    });
+    const resp = await handleSaveUserSettings(req, env, tenant, ctx);
+    expect(resp.status).toBe(200);
+    expect(saveConfig).toHaveBeenCalledWith(
+      env,
+      tenant.siteId,
+      expect.objectContaining({
+        branding: expect.objectContaining({ productName: 'Client Portal' }),
+        domainControl: expect.objectContaining({
+          appHostname: 'app.clientbrand.com',
+          appOrigin: 'https://app.clientbrand.com',
+          docsUrl: 'https://help.clientbrand.com',
+          supportEmail: 'support@clientbrand.com',
+          sendingDomain: 'updates.clientbrand.com',
+          sslStatus: 'active',
+          emailAuthStatus: 'active',
+        }),
+        domainRouting: expect.objectContaining({
+          appHostname: 'app.clientbrand.com',
+          appOrigin: 'https://app.clientbrand.com',
+          sslStatus: 'active',
+        }),
+        domainBranding: expect.objectContaining({
+          docsUrl: 'https://help.clientbrand.com',
+          supportEmail: 'support@clientbrand.com',
+          sendingDomain: 'updates.clientbrand.com',
+          emailAuthStatus: 'active',
+        }),
+        tenantIsolation: expect.objectContaining({
+          organizationId: 'acme-group',
+          tenantRole: 'master',
+          subtenantIds: ['acme-us', 'acme-eu'],
+          dataIsolationMode: 'shared_aggregates',
+          crossTenantLearningMode: 'anonymized_aggregates',
+          allowBenchmarking: true,
+        }),
+        authIdentity: expect.objectContaining({
+          ssoMode: 'oidc',
+          oidcDiscoveryUrl: 'https://login.clientbrand.com/.well-known/openid-configuration',
+          oidcClientIdSecret: 'OIDC_CLIENT_ID',
+          mfaEnforcement: 'required',
+          sessionCookieDomain: 'app.clientbrand.com',
+          sessionCookieSameSite: 'none',
+          auditExportFormat: 'jsonl',
+          customPermissions: ['reports.export'],
+        }),
+        communications: expect.objectContaining({
+          email: expect.objectContaining({
+            senderDisplayName: 'ClientBrand Success',
+            replyToAddress: 'support@clientbrand.com',
+            suppressPlatformFooter: true,
+          }),
+          inApp: expect.objectContaining({
+            suppressVendorMessages: true,
+            bannerStyle: 'minimal',
+          }),
+          webhooks: expect.objectContaining({
+            eventNamespace: 'clientbrand',
+          }),
+          push: expect.objectContaining({
+            enabled: true,
+            provider: 'fcm',
+          }),
+        }),
+      }),
+      expect.objectContaining({
+        merge: false,
+        audit: expect.objectContaining({ actor: 'owner@test.com', source: 'user-settings' }),
+      })
     );
   });
 
@@ -424,6 +635,46 @@ describe('handleSaveUserSettings (POST)', () => {
     expect(resp.status).toBe(400);
   });
 
+  it('rejects branding customJs without explicit unsafe opt-in', async () => {
+    const req = makeRequest('/my/settings', {
+      method: 'POST',
+      body: JSON.stringify({
+        brandingScope: 'personal',
+        branding: {
+          productName: 'My Workspace',
+          customJs: "document.body.dataset.brand='unsafe';",
+        },
+      }),
+      headers: { 'Content-Type': 'application/json' },
+    });
+    const resp = await handleSaveUserSettings(req, makeEnv(), tenant, ctx);
+    expect(resp.status).toBe(400);
+    const body = await resp.json();
+    expect(body.error).toContain('security policy');
+    expect(body.details['branding.customJs'][0]).toContain('allowUnsafeCustomJs');
+  });
+
+  it('rejects active-content SVG uploads in branding assets', async () => {
+    const svgWithScript =
+      "<svg xmlns='http://www.w3.org/2000/svg'><script>alert('x')</script><rect width='10' height='10'/></svg>";
+    const req = makeRequest('/my/settings', {
+      method: 'POST',
+      body: JSON.stringify({
+        brandingScope: 'personal',
+        branding: {
+          productName: 'Safe Brand',
+          logoUrl: `data:image/svg+xml;base64,${Buffer.from(svgWithScript).toString('base64')}`,
+        },
+      }),
+      headers: { 'Content-Type': 'application/json' },
+    });
+
+    const resp = await handleSaveUserSettings(req, makeEnv(), tenant, ctx);
+    expect(resp.status).toBe(400);
+    const body = await resp.json();
+    expect(body.details['branding.logoUrl'][0]).toContain('SVG contains active content');
+  });
+
   it('accepts reportHour = 0', async () => {
     const env = makeEnv();
     const req = makeRequest('/my/settings', {
@@ -458,5 +709,48 @@ describe('handleSaveUserSettings (POST)', () => {
     const stored = JSON.parse(settingsPut[1]);
     expect(stored.customField).toBe('value');
     expect(stored.firstRunDismissed).toBe(true);
+  });
+
+  it('publishes instance branding through customer config for the instance owner', async () => {
+    const env = makeEnv({ WEBMASTER_EMAIL: 'owner@test.com' });
+    getSessionUser.mockResolvedValue({ email: 'owner@test.com' });
+    const req = makeRequest('/my/settings', {
+      method: 'POST',
+      body: JSON.stringify({
+        brandingScope: 'instance',
+        branding: { productName: 'Customer Branded App', primaryColor: '#112233' },
+      }),
+      headers: { 'Content-Type': 'application/json' },
+    });
+
+    const resp = await handleSaveUserSettings(req, env, tenant, ctx);
+    expect(resp.status).toBe(200);
+    expect(saveConfig).toHaveBeenCalledWith(
+      env,
+      'test-site',
+      expect.objectContaining({
+        branding: { productName: 'Customer Branded App', primaryColor: '#112233' },
+      }),
+      expect.objectContaining({
+        merge: false,
+        audit: expect.objectContaining({ actor: 'owner@test.com', source: 'user-settings' }),
+      })
+    );
+  });
+
+  it('rejects instance branding publish for non-owner users', async () => {
+    const env = makeEnv({ DEPLOY_MODE: 'saas' });
+    getSessionUser.mockResolvedValue({ email: 'user@test.com' });
+    const req = makeRequest('/my/settings', {
+      method: 'POST',
+      body: JSON.stringify({
+        brandingScope: 'instance',
+        branding: { productName: 'Blocked Brand' },
+      }),
+      headers: { 'Content-Type': 'application/json' },
+    });
+
+    const resp = await handleSaveUserSettings(req, env, tenant, ctx);
+    expect(resp.status).toBe(403);
   });
 });

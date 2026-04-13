@@ -257,7 +257,7 @@ beforeEach(async () => {
   }));
 
   // ── config mocks ──
-  vi.doMock('../../src/config/brand.mjs', () => ({
+  vi.doMock('@internal/cloudflare-wl-platform/brand', () => ({
     resolveBrand: vi.fn(() => ({ productName: 'TestBrand' })),
     PLATFORM_DEFAULTS: { productName: 'TestBrand' },
   }));

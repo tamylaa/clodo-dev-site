@@ -55,7 +55,7 @@ vi.mock('../../src/ai/action-tracker.mjs', () => ({
 
 const mockTenants = [];
 
-vi.mock('../../src/tenancy/tenant-context.mjs', () => ({
+vi.mock('@internal/cloudflare-wl-platform/tenancy', () => ({
   listAllTenants: vi.fn(async () => mockTenants.map(t => t.siteId)),
   resolveTenantContextForSite: vi.fn(async (env, id) => {
     const t = mockTenants.find(t => t.siteId === id);
@@ -135,6 +135,22 @@ const mockRunScheduledCreditReconciler = vi.fn(async () => ({
 
 vi.mock('../../src/workers/credit-reconciler.mjs', () => ({
   runScheduledCreditReconciler: mockRunScheduledCreditReconciler,
+}));
+
+vi.mock('../../src/tenancy/domain-automation-orchestrator.mjs', () => ({
+  runDomainAutomationForTenant: vi.fn(async () => ({
+    checked: false,
+    applied: false,
+    skipped: true,
+    reason: 'fresh',
+    transitions: [],
+    changedFields: [],
+    state: {
+      lastCheckedAt: '',
+      lastSuccessAt: '',
+      lastErrorAt: '',
+    },
+  })),
 }));
 
 // Now import the module under test
@@ -271,7 +287,7 @@ describe('scheduled() — Tenant Isolation', () => {
   });
 
   it('continues processing remaining tenants when one fails', async () => {
-    const { resolveTenantContextForSite } = await import('../../src/tenancy/tenant-context.mjs');
+    const { resolveTenantContextForSite } = await import('@internal/cloudflare-wl-platform/tenancy');
 
     const tenantA = createMockTenant({ siteId: 'site-a' });
     const tenantC = createMockTenant({ siteId: 'site-c' });
@@ -548,7 +564,7 @@ describe('scheduled() — Daily Pipeline Execution', () => {
   it('records cron error if tenant resolution fails during run', async () => {
     const failingTenant = createScheduleMatchedTenant({ siteId: 'failing-site' });
     mockTenants.push(failingTenant);
-    const { resolveTenantContextForSite } = await import('../../src/tenancy/tenant-context.mjs');
+    const { resolveTenantContextForSite } = await import('@internal/cloudflare-wl-platform/tenancy');
     const originalImpl = resolveTenantContextForSite.getMockImplementation();
     resolveTenantContextForSite.mockImplementation(async (_env, id) => {
       if (id === 'failing-site') throw new Error('boom');

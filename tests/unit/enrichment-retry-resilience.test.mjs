@@ -55,7 +55,7 @@ vi.mock('../../src/platform/event-bus.mjs', () => ({
     OUTBOUND_PROSPECT_ENRICHED: 'outbound.prospect_enriched',
     PROSPECT_DISCOVERED: 'outbound.prospect_discovered',
   },
-  emitPlatformEvent: vi.fn(async () => {}),
+  emitPlatformEvent: vi.fn(async () => { }),
 }));
 
 vi.mock('../../src/outbound/prospect-report.mjs', () => ({
@@ -103,6 +103,8 @@ function createEnv(dbRows = []) {
   return {
     KV_ANALYTICS: createMockKV(),
     DB: createMockDB(dbRows),
+    ENRICHMENT_RETRY_BACKOFF_MIN_MS: 1,
+    ENRICHMENT_RETRY_BACKOFF_JITTER_MS: 0,
   };
 }
 

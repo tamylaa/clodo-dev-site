@@ -104,6 +104,15 @@ describe('billing-page-template', () => {
       expect(html).toContain('$30');
     });
 
+    it('stays resilient when fxRate metadata is missing', () => {
+      const pricing = makePricing();
+      delete pricing.fxRate;
+      const html = buildDefault({ pricing });
+
+      expect(html).toContain('Pricing');
+      expect(html).not.toContain('live rate');
+    });
+
     it('marks Growth tier as popular / recommended', () => {
       const html = buildDefault();
       // Should have a "popular" or "recommended" badge/indicator on Growth
@@ -209,6 +218,27 @@ describe('billing-page-template', () => {
       const html = buildDefault({ paymentResult: null });
       expect(html).not.toContain('Payment successful');
       expect(html).not.toContain('Payment was cancelled');
+    });
+
+    it('surfaces partner-managed billing portal and support contact when configured', () => {
+      const html = buildDefault({
+        billingResellerSummary: {
+          portal: {
+            mode: 'external',
+            whiteLabeled: true,
+            partnerPortalUrl: 'https://partner.example.com/billing',
+            partnerSupportEmail: 'billing@partner.test',
+          },
+          margins: { enabled: true },
+          usageReporting: { enabled: true },
+          riskFlags: [],
+          nextSteps: [],
+        },
+      });
+
+      expect(html).toContain('https://partner.example.com/billing');
+      expect(html).toContain('billing@partner.test');
+      expect(html).toMatch(/partner-managed billing|partner billing portal|manage billing/i);
     });
 
     // ── JavaScript state ───────────────────────────────────────────────

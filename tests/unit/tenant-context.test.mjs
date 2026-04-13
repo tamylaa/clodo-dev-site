@@ -7,7 +7,7 @@ import {
   registerTenant,
   unregisterTenant,
   getDeployMode
-} from '../../src/tenancy/tenant-context.mjs';
+} from '@internal/cloudflare-wl-platform/tenancy';
 
 // ─── Mock Helpers ──────────────────────────────────────────────────────────
 

@@ -22,12 +22,61 @@ describe('customerConfigDefaults', () => {
     expect(sections).toContain('thresholds');
     expect(sections).toContain('features');
     expect(sections).toContain('branding');
+    expect(sections).toContain('tenantIsolation');
+    expect(sections).toContain('authIdentity');
     expect(sections).toContain('email');
     expect(sections).toContain('notifications');
     expect(sections).toContain('pipeline');
     expect(sections).toContain('ai');
     expect(sections).toContain('shopify');
     expect(sections).toContain('schedule');
+    expect(sections).toContain('quotas');
+    expect(sections).toContain('embed');
+    expect(sections).toContain('operations');
+    expect(sections).toContain('mobile');
+    expect(sections).toContain('compliance');
+  });
+
+  it('has all quota fields defaulting to 0 (use platform defaults)', () => {
+    const { quotas } = customerConfigDefaults;
+    expect(quotas.apiRequestsPerMinute).toBe(0);
+    expect(quotas.oauthRequestsPerMinute).toBe(0);
+    expect(quotas.billingRequestsPerMinute).toBe(0);
+    expect(quotas.triggerRequestsPerMinute).toBe(0);
+    expect(quotas.auditRequestsPerHour).toBe(0);
+    expect(quotas.monthlyAiCalls).toBe(0);
+    expect(quotas.monthlyTokens).toBe(0);
+    expect(quotas.monthlyExtractionRuns).toBe(0);
+    expect(quotas.monthlyUrlInspections).toBe(0);
+    expect(quotas.contentAuditMaxPages).toBe(0);
+  });
+
+  it('has embed.allowedEmbedOrigins defaulting to an empty array', () => {
+    expect(customerConfigDefaults.embed.allowedEmbedOrigins).toEqual([]);
+  });
+
+  it('has operations.environment defaulting to production', () => {
+    expect(customerConfigDefaults.operations.environment).toBe('production');
+  });
+
+  it('has operations SLA defaults at 99.9% / 5000ms', () => {
+    const { operations } = customerConfigDefaults;
+    expect(operations.slaUptimeTarget).toBe(99.9);
+    expect(operations.slaResponseTimeMs).toBe(5000);
+    expect(operations.maintenanceWindowCron).toBe('');
+    expect(operations.alertEmail).toBe('');
+  });
+
+  it('has domainControl.statusPageUrl defaulting to empty string', () => {
+    expect(customerConfigDefaults.domainControl.statusPageUrl).toBe('');
+  });
+
+  it('has domainControl.incidentReportingUrl defaulting to empty string', () => {
+    expect(customerConfigDefaults.domainControl.incidentReportingUrl).toBe('');
+  });
+
+  it('has domainControl.onboardingUrl defaulting to empty string', () => {
+    expect(customerConfigDefaults.domainControl.onboardingUrl).toBe('');
   });
 
   it('has empty string defaults for required site fields', () => {
@@ -57,6 +106,21 @@ describe('customerConfigDefaults', () => {
     expect(customerConfigDefaults.branding.productName).toBe('Visibility Engine');
     expect(customerConfigDefaults.branding.primaryColor).toMatch(/^#[0-9a-fA-F]{6}$/);
     expect(customerConfigDefaults.branding.theme).toBe('light');
+  });
+
+  it('defaults tenant isolation to strict standalone mode', () => {
+    expect(customerConfigDefaults.tenantIsolation.tenantRole).toBe('standalone');
+    expect(customerConfigDefaults.tenantIsolation.dataIsolationMode).toBe('strict');
+    expect(customerConfigDefaults.tenantIsolation.crossTenantLearningMode).toBe('disabled');
+    expect(customerConfigDefaults.tenantIsolation.requireExplicitConsent).toBe(true);
+  });
+
+  it('defaults auth identity to disabled SSO with secure sessions', () => {
+    expect(customerConfigDefaults.authIdentity.ssoMode).toBe('disabled');
+    expect(customerConfigDefaults.authIdentity.mfaEnforcement).toBe('optional');
+    expect(customerConfigDefaults.authIdentity.sessionCookieSameSite).toBe('lax');
+    expect(customerConfigDefaults.authIdentity.sessionCookieSecureOnly).toBe(true);
+    expect(customerConfigDefaults.authIdentity.auditExportFormat).toBe('jsonl');
   });
 
   it('has pipeline defaults with sane timeouts', () => {
@@ -200,5 +264,43 @@ describe('mergeWithDefaults', () => {
     expect(result.shopify.shopDomain).toBe('shop1.myshopify.com');
     expect(result.shopify.planTier).toBe('growth');
     expect(result.dataSources.shopify).toBe(true);
+  });
+
+  it('has `embed` section with empty allowedEmbedOrigins by default', () => {
+    const result = mergeWithDefaults({});
+    expect(result.embed).toBeDefined();
+    expect(Array.isArray(result.embed.allowedEmbedOrigins)).toBe(true);
+    expect(result.embed.allowedEmbedOrigins).toHaveLength(0);
+  });
+
+  it('has `quotas` section with all fields defaulting to 0', () => {
+    const result = mergeWithDefaults({});
+    expect(result.quotas).toBeDefined();
+    const quotaFields = [
+      'apiRequestsPerMinute',
+      'oauthRequestsPerMinute',
+      'billingRequestsPerMinute',
+      'triggerRequestsPerMinute',
+      'auditRequestsPerHour',
+      'monthlyAiCalls',
+      'monthlyTokens',
+      'monthlyExtractionRuns',
+      'monthlyUrlInspections',
+      'contentAuditMaxPages',
+    ];
+    for (const field of quotaFields) {
+      expect(result.quotas[field], `quotas.${field} should be 0`).toBe(0);
+    }
+  });
+
+  it('allows overriding specific quotas', () => {
+    const result = mergeWithDefaults({ quotas: { apiRequestsPerMinute: 120 } });
+    expect(result.quotas.apiRequestsPerMinute).toBe(120);
+    expect(result.quotas.monthlyAiCalls).toBe(0);
+  });
+
+  it('allows overriding embed allowedEmbedOrigins', () => {
+    const result = mergeWithDefaults({ embed: { allowedEmbedOrigins: ['https://app.partner.com'] } });
+    expect(result.embed.allowedEmbedOrigins).toEqual(['https://app.partner.com']);
   });
 });

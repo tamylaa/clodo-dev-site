@@ -21,8 +21,22 @@ vi.mock('../../src/utils/sanitize.mjs', () => ({
   sanitizeUrl: vi.fn((s) => s),
 }));
 
-vi.mock('../../src/config/brand.mjs', () => ({
+vi.mock('@internal/cloudflare-wl-platform/brand', () => ({
   PLATFORM_DEFAULTS: {
+    productName: 'TestProduct',
+    docsUrl: 'https://docs.test.com',
+    supportEmail: 'support@test.com',
+    socialUrl: 'https://x.com/test',
+    socialHandle: '@test',
+    feedbackEmail: 'feedback@test.com',
+    siteUrl: 'https://test.com',
+  },
+}));
+
+// app-brand.mjs spreads from PLATFORM_DEFAULTS — mock it here so cockpit-ui-components
+// reads test values instead of production app brand defaults.
+vi.mock('../../src/config/app-brand.mjs', () => ({
+  APP_BRAND_DEFAULTS: {
     productName: 'TestProduct',
     docsUrl: 'https://docs.test.com',
     supportEmail: 'support@test.com',
@@ -100,6 +114,23 @@ describe('buildSetupStatusBanner', () => {
     const result = buildSetupStatusBanner(workerUrl, siteUrl, email, sources);
     expect(result).toContain('setup-banner-dismiss');
     expect(result).toContain('&times;');
+  });
+
+  it('honors custom in-app communications copy', () => {
+    const sources = { gsc: false, bing: false, cloudflare: false, ai: false, pageSpeed: false, contentAudit: false };
+    const result = buildSetupStatusBanner(workerUrl, siteUrl, email, sources, {
+      productName: 'ClientBrand',
+    }, {
+      inApp: {
+        bannerStyle: 'minimal',
+        setupBannerTitle: 'Complete your ClientBrand setup',
+        setupBannerBody: 'Connect your final data source to go live.',
+        supportCtaLabel: 'Need help?'
+      }
+    });
+    expect(result).toContain('Complete your ClientBrand setup');
+    expect(result).toContain('Connect your final data source to go live.');
+    expect(result).toContain('Need help?');
   });
 });
 

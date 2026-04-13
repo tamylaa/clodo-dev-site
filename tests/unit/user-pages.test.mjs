@@ -11,7 +11,7 @@ vi.mock('../../src/utils/sanitize.mjs', () => ({
   sanitizeUrl: vi.fn((s) => s),
 }));
 
-vi.mock('../../src/config/brand.mjs', () => ({
+vi.mock('@internal/cloudflare-wl-platform/brand', () => ({
   PLATFORM_DEFAULTS: { productName: 'TestProduct' },
 }));
 

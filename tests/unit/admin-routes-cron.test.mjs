@@ -1,7 +1,7 @@
 import { handleDataManagementRoutes } from '../../src/workers/admin-routes.mjs';
-import { listAllTenants, resolveTenantContextForSite } from '../../src/tenancy/tenant-context.mjs';
+import { listAllTenants, resolveTenantContextForSite } from '@internal/cloudflare-wl-platform/tenancy';
 
-vi.mock('../../src/tenancy/tenant-context.mjs');
+vi.mock('@internal/cloudflare-wl-platform/tenancy');
 
 function makeRequest(path, method = 'GET', body = null) {
   const headers = new Headers();

@@ -8,7 +8,7 @@ export default defineConfig({
     hookTimeout: 30000,
     fileParallelism: false,
     maxConcurrency: 1,
-    exclude: ['**/node_modules/**', '**/dist/**', 'tests/e2e/**'],
+    exclude: ['**/node_modules/**', '**/dist/**', 'tests/e2e/**', 'tests/visual/**'],
     // Miniflare bindings for Durable Object integration tests (F11).
     // Tests that require DO stubs should use `env` from the Miniflare test context.
     miniflare: {

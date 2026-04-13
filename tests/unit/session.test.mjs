@@ -114,6 +114,43 @@ describe('session.mjs', () => {
       expect(cookieHeader).not.toContain('Secure');
     });
 
+    it('applies tenant-configured cookie domain and SameSite policy', async () => {
+      const env = makeEnv();
+      const request = makeRequest('', 'https://app.clientbrand.com/my');
+      const { cookieHeader } = await createSession(env, 'owner@clientbrand.com', request, {
+        authIdentity: {
+          sessionCookieDomain: 'app.clientbrand.com',
+          sessionCookieSameSite: 'none',
+        },
+      });
+      const rememberCookie = await createRememberCookie(env, 'owner@clientbrand.com', request, {
+        authIdentity: {
+          sessionCookieDomain: 'app.clientbrand.com',
+          sessionCookieSameSite: 'none',
+        },
+      });
+
+      expect(cookieHeader).toContain('Domain=app.clientbrand.com');
+      expect(cookieHeader).toContain('SameSite=None');
+      expect(rememberCookie).toContain('Domain=app.clientbrand.com');
+      expect(rememberCookie).toContain('SameSite=None');
+    });
+
+    it('downgrades SameSite=None on insecure local HTTP requests', async () => {
+      const env = makeEnv();
+      const request = makeRequest('', 'http://localhost:8787/my');
+      const { cookieHeader } = await createSession(env, 'local@test.com', request, {
+        authIdentity: {
+          sessionCookieSameSite: 'none',
+          sessionCookieSecureOnly: false,
+        },
+      });
+
+      expect(cookieHeader).toContain('SameSite=Lax');
+      expect(cookieHeader).not.toContain('SameSite=None');
+      expect(cookieHeader).not.toContain('Secure');
+    });
+
     it('generates unique session IDs', async () => {
       const env = makeEnv();
       const req = makeRequest('', 'https://a.com/my');

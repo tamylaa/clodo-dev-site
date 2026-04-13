@@ -528,7 +528,7 @@ describe('parseInt NaN guard — _isTenantDailyScheduleNow (production)', () => 
     vi.doMock('../../src/ai/feature-flags.mjs', () => ({ createAnalyticsFeatureFlags: vi.fn() }));
     vi.doMock('../../src/notifications/index.js', () => ({ parseContactsFromEnv: vi.fn(() => []) }));
     vi.doMock('../../src/ai/action-tracker.mjs', () => ({ createActionTracker: vi.fn() }));
-    vi.doMock('../../src/tenancy/tenant-context.mjs', () => ({ listAllTenants: vi.fn(async () => []), resolveTenantContextForSite: vi.fn() }));
+    vi.doMock('@internal/cloudflare-wl-platform/tenancy', () => ({ listAllTenants: vi.fn(async () => []), resolveTenantContextForSite: vi.fn() }));
     vi.doMock('../../src/observability/sli-slo.mjs', () => ({ scheduledSLOCheck: vi.fn() }));
     vi.doMock('../../src/workers/affiliate-handler.mjs', () => ({ _emitMarketingEvent: vi.fn() }));
     vi.doMock('../../src/extractors/content-analyzer.mjs', () => ({ analyzePages: vi.fn() }));
@@ -628,7 +628,7 @@ describe('Admin Monitoring — Execution Summary (behavioral)', () => {
     vi.doMock('../../src/ai/action-tracker.mjs', () => ({
       createActionTracker: vi.fn(() => ({ measureImpact: vi.fn(async () => null) })),
     }));
-    vi.doMock('../../src/tenancy/tenant-context.mjs', () => ({
+    vi.doMock('@internal/cloudflare-wl-platform/tenancy', () => ({
       listAllTenants: vi.fn(async () => []),
       resolveTenantContextForSite: vi.fn(async () => { throw new Error('no tenant'); }),
     }));

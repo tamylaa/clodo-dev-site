@@ -115,7 +115,7 @@ beforeEach(async () => {
   }));
 
   // Mock tenant context — return a single test tenant
-  vi.doMock('../../src/tenancy/tenant-context.mjs', () => ({
+  vi.doMock('@internal/cloudflare-wl-platform/tenancy', () => ({
     resolveTenantContext: vi.fn(),
     resolveTenantContextForSite: vi.fn(async (env, siteId) => ({
       siteId,

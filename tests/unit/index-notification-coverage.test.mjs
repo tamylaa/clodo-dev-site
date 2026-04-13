@@ -157,7 +157,7 @@ vi.mock('../../src/tenancy/tenant-api.mjs', () => ({
   handleTenantRoutes: vi.fn(async () => stubResponse('tenantRoutes')),
 }));
 
-vi.mock('../../src/tenancy/tenant-context.mjs', () => ({
+vi.mock('@internal/cloudflare-wl-platform/tenancy', () => ({
   resolveTenantContext: vi.fn(async () => ({
     siteId: 'test-site',
     email: 'test@example.com',
@@ -319,7 +319,7 @@ import { serveAuthGatePage } from '../../src/workers/auth-gate-page.mjs';
 import { handleCockpit } from '../../src/workers/cockpit-routes.mjs';
 import { handleHealthCheck } from '../../src/workers/health-routes.mjs';
 import { handleShareEmail } from '../../src/sharing/share-email.mjs';
-import { resolveTenantContext } from '../../src/tenancy/tenant-context.mjs';
+import { resolveTenantContext } from '@internal/cloudflare-wl-platform/tenancy';
 import { emitPlatformEvent } from '../../src/platform/event-bus.mjs';
 import { handleAnalyticsAPI } from '../../src/workers/api-routes.mjs';
 import { handleDashboardActions } from '../../src/workers/dashboard-actions.mjs';

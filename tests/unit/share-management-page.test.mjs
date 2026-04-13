@@ -35,7 +35,7 @@ vi.mock('../../src/sharing/share-token-manager.mjs', () => ({
   listShares: vi.fn(async () => []),
 }));
 
-vi.mock('../../src/config/brand.mjs', () => ({
+vi.mock('@internal/cloudflare-wl-platform/brand', () => ({
   resolveBrand: vi.fn(() => ({ productName: 'TestBrand', primaryColor: '#3b82f6' })),
   PLATFORM_DEFAULTS: {
     productName: 'Visibility Engine',
@@ -66,7 +66,7 @@ function createEnv() {
   return {
     KV_ANALYTICS: {
       get: vi.fn(async () => null),
-      put: vi.fn(async () => {}),
+      put: vi.fn(async () => { }),
     },
   };
 }

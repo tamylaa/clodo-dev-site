@@ -18,7 +18,7 @@ vi.mock('../../src/notifications/email-formatter.js', () => ({
   formatEmailNotificationPlainText: vi.fn(() => 'email text')
 }));
 
-vi.mock('../../src/notifications/email-sender.js', () => ({
+vi.mock('@internal/cloudflare-wl-platform/email', () => ({
   sendEmailNotification: vi.fn(async () => ({ messageId: 'msg-123' }))
 }));
 
@@ -31,9 +31,22 @@ vi.mock('../../src/notifications/slack-sender.js', () => ({
   sendSlackNotification: vi.fn(async () => ({}))
 }));
 
+vi.mock('../../src/notifications/push-sender.mjs', () => ({
+  buildPushNotificationPayload: vi.fn(() => ({
+    title: 'ClientBrand update',
+    body: 'Open the cockpit',
+    senderName: 'ClientBrand',
+    icon: 'https://cdn.clientbrand.com/icon.png',
+    deepLinkUrl: 'https://app.clientbrand.com/my',
+    topic: 'clientbrand',
+    priority: 'high',
+  })),
+  sendPushNotification: vi.fn(async () => ({ requestId: 'push-123' })),
+}));
+
 vi.mock('../../src/ai/action-tracker.mjs', () => ({
   createActionTracker: vi.fn(() => ({
-    updateRecommendationStatus: vi.fn(async () => {})
+    updateRecommendationStatus: vi.fn(async () => { })
   }))
 }));
 
@@ -100,7 +113,7 @@ describe('parseContactsFromEnv', () => {
 describe('dispatchNotifications', () => {
   it('marks recs as sent when email succeeds', async () => {
     const { createActionTracker } = await import('../../src/ai/action-tracker.mjs');
-    const updateSpy = vi.fn(async () => {});
+    const updateSpy = vi.fn(async () => { });
     createActionTracker.mockReturnValue({ updateRecommendationStatus: updateSpy });
 
     const contacts = { email: { enabled: true, recipient: 'test@example.com' } };
@@ -117,10 +130,10 @@ describe('dispatchNotifications', () => {
 
   it('does NOT mark recs as sent when all channels fail', async () => {
     const { createActionTracker } = await import('../../src/ai/action-tracker.mjs');
-    const updateSpy = vi.fn(async () => {});
+    const updateSpy = vi.fn(async () => { });
     createActionTracker.mockReturnValue({ updateRecommendationStatus: updateSpy });
 
-    const { sendEmailNotification } = await import('../../src/notifications/email-sender.js');
+    const { sendEmailNotification } = await import('@internal/cloudflare-wl-platform/email');
     sendEmailNotification.mockRejectedValueOnce(new Error('SMTP down'));
 
     const contacts = { email: { enabled: true, recipient: 'test@example.com' } };
@@ -137,10 +150,10 @@ describe('dispatchNotifications', () => {
 
   it('marks sent when at least one channel succeeds', async () => {
     const { createActionTracker } = await import('../../src/ai/action-tracker.mjs');
-    const updateSpy = vi.fn(async () => {});
+    const updateSpy = vi.fn(async () => { });
     createActionTracker.mockReturnValue({ updateRecommendationStatus: updateSpy });
 
-    const { sendEmailNotification } = await import('../../src/notifications/email-sender.js');
+    const { sendEmailNotification } = await import('@internal/cloudflare-wl-platform/email');
     sendEmailNotification.mockRejectedValueOnce(new Error('SMTP down'));
 
     const { sendSlackNotification } = await import('../../src/notifications/slack-sender.js');
@@ -161,7 +174,7 @@ describe('dispatchNotifications', () => {
   });
 
   it('skips disabled channels', async () => {
-    const { sendEmailNotification } = await import('../../src/notifications/email-sender.js');
+    const { sendEmailNotification } = await import('@internal/cloudflare-wl-platform/email');
 
     const contacts = {
       email: { enabled: false, recipient: 'test@example.com' },
@@ -185,6 +198,28 @@ describe('dispatchNotifications', () => {
     expect(result.errors[0].error).toContain('EMAIL_API_KEY');
   });
 
+  it('dispatches branded push when communications push is enabled', async () => {
+    const contacts = {
+      email: { enabled: false },
+      push: { enabled: true, gatewayUrl: 'https://push.gateway.test/send' },
+      branding: { productName: 'ClientBrand' },
+      communications: {
+        push: {
+          enabled: true,
+          provider: 'fcm',
+          senderName: 'ClientBrand',
+          iconUrl: 'https://cdn.clientbrand.com/icon.png',
+          deepLinkBaseUrl: 'https://app.clientbrand.com/my',
+        },
+      },
+    };
+
+    const result = await dispatchNotifications(makeEnv(), testRecs, testData, contacts);
+
+    expect(result.push.success).toBe(true);
+    expect(result.push.provider).toBe('fcm');
+  });
+
   it('returns results summary with all channels', async () => {
     const contacts = { email: { enabled: true, recipient: 'test@example.com' } };
     const result = await dispatchNotifications(makeEnv(), testRecs, testData, contacts);
@@ -192,6 +227,7 @@ describe('dispatchNotifications', () => {
     expect(result).toHaveProperty('email');
     expect(result).toHaveProperty('whatsapp');
     expect(result).toHaveProperty('slack');
+    expect(result).toHaveProperty('push');
     expect(result).toHaveProperty('errors');
   });
 });

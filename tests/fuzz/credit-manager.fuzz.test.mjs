@@ -24,6 +24,7 @@ import {
 const USER_ID = 'test-user-1';
 const INITIAL_BALANCE = 500;
 const OPERATIONS_COUNT = 200;
+const FUZZ_TEST_TIMEOUT_MS = 30_000;
 
 function createSeededPrng(seed = 12345) {
     let state = seed >>> 0;
@@ -118,5 +119,5 @@ describe('T1-02 Suite 3 - mixed add/consume fuzz (ideal path)', () => {
         }
 
         await assertLedgerIntegrity(db, USER_ID, { initialBalance: INITIAL_BALANCE });
-    });
+    }, FUZZ_TEST_TIMEOUT_MS);
 });

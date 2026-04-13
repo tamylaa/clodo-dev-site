@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { matchRateLimitTier, getClientIp, RATE_LIMIT_TIERS } from '../../src/workers/rate-limiter.mjs';
+import { matchRateLimitTier, getClientIp, resolveRateLimitTier, RATE_LIMIT_TIERS } from '../../src/workers/rate-limiter.mjs';
 
 // ── matchRateLimitTier ───────────────────────────────────────────────────────
 
@@ -119,5 +119,46 @@ describe('getClientIp', () => {
       'CF-Connecting-IP': '2001:db8::1',
     });
     expect(getClientIp(r)).toBe('2001:db8::1');
+  });
+});
+
+// ── resolveRateLimitTier ─────────────────────────────────────────────────────
+
+describe('resolveRateLimitTier', () => {
+  it('returns global tier when no tenant config is provided', () => {
+    const tier = resolveRateLimitTier('/api/data', null);
+    expect(tier).not.toBeNull();
+    expect(tier.maxRequests).toBe(60);
+  });
+
+  it('returns global tier when tenant quotas are all 0 (default)', () => {
+    const tenant = { config: { quotas: { apiRequestsPerMinute: 0 } } };
+    const tier = resolveRateLimitTier('/api/data', tenant);
+    expect(tier.maxRequests).toBe(60);
+  });
+
+  it('overrides global tier with tenant quota when > 0', () => {
+    const tenant = { config: { quotas: { apiRequestsPerMinute: 120 } } };
+    const tier = resolveRateLimitTier('/api/data', tenant);
+    expect(tier.maxRequests).toBe(120);
+  });
+
+  it('overrides oauth tier independently', () => {
+    const tenant = { config: { quotas: { oauthRequestsPerMinute: 15 } } };
+    const tier = resolveRateLimitTier('/api/oauth/callback', tenant);
+    expect(tier.maxRequests).toBe(15);
+  });
+
+  it('retains other tier properties (prefix, windowSeconds) when overriding', () => {
+    const tenant = { config: { quotas: { apiRequestsPerMinute: 200 } } };
+    const tier = resolveRateLimitTier('/api/data', tenant);
+    expect(tier.prefix).toBe('/api/');
+    expect(tier.windowSeconds).toBe(60);
+  });
+
+  it('returns null for excluded paths regardless of tenant config', () => {
+    const tenant = { config: { quotas: { apiRequestsPerMinute: 999 } } };
+    expect(resolveRateLimitTier('/health', tenant)).toBeNull();
+    expect(resolveRateLimitTier('/', tenant)).toBeNull();
   });
 });

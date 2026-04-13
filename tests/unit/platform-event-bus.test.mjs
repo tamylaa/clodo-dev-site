@@ -132,7 +132,9 @@ describe('emitPlatformEvent', () => {
     expect(callReq.url).toBe('https://internal/events');
     const body = await callReq.json();
     expect(body.event).toBe('user.signup');
+    expect(body.publicEvent).toBe('partner.account.created');
     expect(body.source).toBe('visibility-analytics');
+    expect(body.data._publicEventName).toBe('partner.account.created');
     // Marketing envelope has { event, source, timestamp, data } — no version at top level
     expect(body.data).toBeDefined();
   });

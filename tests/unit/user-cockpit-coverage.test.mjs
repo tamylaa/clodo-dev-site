@@ -193,8 +193,9 @@ beforeEach(async () => {
     },
   }));
 
-  vi.doMock('../../src/config/brand.mjs', () => ({
-    resolveBrand: vi.fn(() => ({ productName: 'TestProduct' })),
+  vi.doMock('@internal/cloudflare-wl-platform/brand', () => ({
+    resolveBrand: vi.fn(() => ({ productName: 'TestProduct', supportEmail: 'test@test.com' })),
+    PLATFORM_DEFAULTS: { productName: 'TestProduct', supportEmail: 'test@test.com' },
   }));
 
   vi.doMock('../../src/config/api-constants.mjs', () => ({
@@ -431,7 +432,7 @@ describe('handleUserCockpit — query param validation', () => {
     }));
     vi.doMock('../../src/contracts/index.mjs', () => ({ buildContracts: vi.fn(() => ({ analyticsData: {}, appState: {} })) }));
     vi.doMock('../../src/config/ttl.mjs', () => ({ TTL: {}, TTL_MS: { SIX_HOURS: 21600000, FOUR_HOURS: 14400000 } }));
-    vi.doMock('../../src/config/brand.mjs', () => ({ resolveBrand: vi.fn() }));
+    vi.doMock('@internal/cloudflare-wl-platform/brand', () => ({ resolveBrand: vi.fn() }));
     vi.doMock('../../src/config/api-constants.mjs', () => ({ GSC_API: { BASE_URL: 'https://www.googleapis.com/webmasters/v3/sites' } }));
     vi.doMock('../../src/sharing/share-token-manager.mjs', () => ({ listShares: vi.fn(async () => []) }));
     vi.doMock('../../src/sharing/share-metadata.mjs', () => ({ buildShareMetadataMap: vi.fn(() => ({})) }));
@@ -1525,7 +1526,11 @@ describe('handleUserCockpit — first-run banner', () => {
     });
 
     await handleUserCockpit(makeRequest('/my'), env, makeTenant(), makeCtx());
-    expect(mockBuildFirstRunBanner).toHaveBeenCalledWith('Your site is growing!', 'TestProduct');
+    expect(mockBuildFirstRunBanner).toHaveBeenCalledWith(
+      'Your site is growing!',
+      'TestProduct',
+      expect.any(Object)
+    );
     // Should also mark as seen
     expect(env.KV_ANALYTICS.put).toHaveBeenCalledWith(
       expect.stringContaining('first-run-seen'),
@@ -1579,7 +1584,11 @@ describe('handleUserCockpit — first-run banner', () => {
     });
 
     await handleUserCockpit(makeRequest('/my'), env, makeTenant(), makeCtx());
-    expect(mockBuildFirstRunBanner).toHaveBeenCalledWith('Summary headline', 'TestProduct');
+    expect(mockBuildFirstRunBanner).toHaveBeenCalledWith(
+      'Summary headline',
+      'TestProduct',
+      expect.any(Object)
+    );
   });
 });
 
@@ -1999,6 +2008,8 @@ describe('handleUserCockpit — oauth status and email fallback', () => {
       expect.any(String),
       'session@test.com',
       expect.any(Object),
+      expect.any(Object),
+      expect.any(Object)
     );
   });
 
@@ -2181,6 +2192,8 @@ describe('handleUserCockpit — multiple data source flags', () => {
         ai: true,
         pageSpeed: true,
       }),
+      expect.any(Object),
+      expect.any(Object)
     );
   });
 });

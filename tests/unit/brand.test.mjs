@@ -2,16 +2,17 @@ import { describe, it, expect } from 'vitest';
 import {
   resolveBrand,
   brandCSSOverrides,
+  brandScriptOverrides,
   renderBrandLogo,
   PLATFORM_DEFAULTS,
-} from '../../src/config/brand.mjs';
+} from '@internal/cloudflare-wl-platform/brand';
 
 describe('brand.mjs', () => {
   describe('PLATFORM_DEFAULTS', () => {
-    it('has all required brand fields', () => {
-      expect(PLATFORM_DEFAULTS.productName).toBe('Visibility Engine');
-      expect(PLATFORM_DEFAULTS.supportEmail).toContain('@');
-      expect(PLATFORM_DEFAULTS.siteUrl).toContain('https://');
+    it('has product-neutral product fields (app must configure these)', () => {
+      expect(PLATFORM_DEFAULTS.productName).toBe('');
+      expect(PLATFORM_DEFAULTS.supportEmail).toBe('');
+      expect(PLATFORM_DEFAULTS.siteUrl).toBe('');
     });
 
     it('is frozen', () => {
@@ -67,6 +68,30 @@ describe('brand.mjs', () => {
       expect(brand.emailFromAddr).toBe('hello@custom.com');
     });
 
+    it('resolves branded app/help/email identity from domain-control config', () => {
+      const tenant = {
+        config: {
+          domainControl: {
+            appHostname: 'app.clientbrand.com',
+            appOrigin: 'https://app.clientbrand.com',
+            docsUrl: 'https://help.clientbrand.com',
+            supportEmail: 'support@clientbrand.com',
+            sendingDomain: 'updates.clientbrand.com',
+            sslStatus: 'active',
+            emailAuthStatus: 'active',
+          },
+        },
+      };
+      const brand = resolveBrand({}, tenant);
+      expect(brand.siteUrl).toBe('https://app.clientbrand.com');
+      expect(brand.docsUrl).toBe('https://help.clientbrand.com');
+      expect(brand.helpCenterUrl).toBe('https://help.clientbrand.com');
+      expect(brand.supportEmail).toBe('support@clientbrand.com');
+      expect(brand.emailFromAddr).toBe('noreply@updates.clientbrand.com');
+      expect(brand.sslStatus).toBe('active');
+      expect(brand.emailAuthStatus).toBe('active');
+    });
+
     it('handles null tenant gracefully', () => {
       const brand = resolveBrand({}, null);
       expect(brand.productName).toBe(PLATFORM_DEFAULTS.productName);
@@ -89,6 +114,29 @@ describe('brand.mjs', () => {
 
     it('returns empty string for null brand', () => {
       expect(brandCSSOverrides(null)).toBe('');
+    });
+  });
+
+  describe('brandScriptOverrides', () => {
+    it('blocks tenant custom JS unless explicitly allowed', () => {
+      const blocked = resolveBrand({}, {
+        config: {
+          branding: {
+            customJs: "document.documentElement.dataset.brandHook='blocked';",
+          },
+        },
+      });
+      expect(brandScriptOverrides(blocked)).toBe('');
+
+      const allowed = resolveBrand({}, {
+        config: {
+          branding: {
+            customJs: "document.documentElement.dataset.brandHook='allowed';",
+            allowUnsafeCustomJs: true,
+          },
+        },
+      });
+      expect(brandScriptOverrides(allowed)).toContain("brandHook='allowed'");
     });
   });
 
@@ -117,7 +165,7 @@ describe('brand.mjs', () => {
 
   describe('TenantContext.getBrand()', () => {
     it('returns resolved brand from tenant context', async () => {
-      const { TenantContext } = await import('../../src/tenancy/tenant-context.mjs');
+      const { TenantContext } = await import('@internal/cloudflare-wl-platform/tenancy');
       const ctx = new TenantContext({
         siteId: 'test-site',
         domain: 'test.com',
@@ -135,7 +183,7 @@ describe('brand.mjs', () => {
     });
 
     it('memoizes the brand object', async () => {
-      const { TenantContext } = await import('../../src/tenancy/tenant-context.mjs');
+      const { TenantContext } = await import('@internal/cloudflare-wl-platform/tenancy');
       const ctx = new TenantContext({
         siteId: 'test-site',
         domain: 'test.com',
@@ -150,7 +198,7 @@ describe('brand.mjs', () => {
     });
 
     it('getProductName delegates to getBrand', async () => {
-      const { TenantContext } = await import('../../src/tenancy/tenant-context.mjs');
+      const { TenantContext } = await import('@internal/cloudflare-wl-platform/tenancy');
       const ctx = new TenantContext({
         siteId: 'test-site',
         domain: 'test.com',
@@ -165,7 +213,7 @@ describe('brand.mjs', () => {
     });
 
     it('returns platform defaults when no branding config', async () => {
-      const { TenantContext } = await import('../../src/tenancy/tenant-context.mjs');
+      const { TenantContext } = await import('@internal/cloudflare-wl-platform/tenancy');
       const ctx = new TenantContext({
         siteId: 'test-site',
         domain: 'test.com',
