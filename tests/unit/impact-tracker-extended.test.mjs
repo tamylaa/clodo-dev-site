@@ -279,23 +279,29 @@ describe('runScheduledMeasurements — category thresholds', () => {
 
 describe('getEffectivenessSummary — extended', () => {
   it('should aggregate by category and priority', async () => {
+    const daysAgoIso = (days) => {
+      const d = new Date()
+      d.setDate(d.getDate() - days)
+      return d.toISOString()
+    }
+
     const env = makeEnv({
       'impact-v2:impact-v2-r1-7d': JSON.stringify({
         id: 'impact-v2-r1-7d', recommendationId: 'r1', category: 'content_optimization',
         priority: 'high', success: true, confidence: 0.8, title: 'Improved titles',
-        narrative: '✅ "Improved titles" after 7d → +2 positions', measuredAt: '2026-01-15T10:00:00Z',
+        narrative: '✅ "Improved titles" after 7d → +2 positions', measuredAt: daysAgoIso(7),
         summary: { avgPositionDelta: 2, totalClicksDelta: 10, avgCtrDelta: 0.01 }
       }),
       'impact-v2:impact-v2-r2-7d': JSON.stringify({
         id: 'impact-v2-r2-7d', recommendationId: 'r2', category: 'technical_seo',
         priority: 'critical', success: false, confidence: 0.6, title: 'Fixed indexing',
-        narrative: '⚠️ "Fixed indexing" after 7d → no change', measuredAt: '2026-01-14T10:00:00Z',
+        narrative: '⚠️ "Fixed indexing" after 7d → no change', measuredAt: daysAgoIso(8),
         summary: { avgPositionDelta: 0, totalClicksDelta: 0, avgCtrDelta: 0 }
       }),
       'impact-v2:impact-v2-r3-14d': JSON.stringify({
         id: 'impact-v2-r3-14d', recommendationId: 'r3', category: 'content_optimization',
         priority: 'high', success: true, confidence: 0.9, title: 'Meta descriptions',
-        narrative: '✅ "Meta descriptions" after 14d → +5 clicks', measuredAt: '2026-01-13T10:00:00Z',
+        narrative: '✅ "Meta descriptions" after 14d → +5 clicks', measuredAt: daysAgoIso(9),
         summary: { avgPositionDelta: 1, totalClicksDelta: 5, avgCtrDelta: 0.005 }
       })
     })
