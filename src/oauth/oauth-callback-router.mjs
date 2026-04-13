@@ -36,7 +36,7 @@ import {
 
 import { TokenManager } from './token-manager.mjs';
 import { TTL } from '../config/ttl.mjs';
-import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { APP_BRAND_DEFAULTS as PLATFORM_DEFAULTS } from '../config/app-brand.mjs';
 import { jsonResponse } from '../utils/api-envelope.mjs';
 import { OUTBOUND_TOKEN_PREFIX } from '../config/audit-constants.mjs';
 import { hashKVKey } from '../shared/pii-safe.mjs';

@@ -37,7 +37,12 @@
  * @module workers/free-audit
  */
 
-import { resolveBrand } from '../config/brand.mjs';
+import {
+  resolveBrand,
+  brandCSSOverrides,
+  getBrandFaviconHref,
+  getBrandOgImageUrl,
+} from '@internal/cloudflare-wl-platform/brand';
 import { extractContacts } from '../enrichment/contact-extractor.mjs';
 import { extractTopics } from '../enrichment/topic-extractor.mjs';
 import { TTL } from '../config/ttl.mjs';
@@ -936,6 +941,9 @@ function jsonResponse(data, status = 200, extraHeaders = {}) {
 // ── HTML Templates ──────────────────────────────────────────────────────
 
 function renderAuditFormPage(errorMessage = '', brand = resolveBrand()) {
+  const brandCss = brandCSSOverrides(brand);
+  const faviconHref = getBrandFaviconHref(brand);
+  const ogImageUrl = getBrandOgImageUrl(brand, '/og-image.png');
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -943,12 +951,14 @@ function renderAuditFormPage(errorMessage = '', brand = resolveBrand()) {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Free Search Visibility Diagnostic — ${esc(brand.productName)}</title>
   <meta name="description" content="Get an instant search visibility diagnostic for any URL. Free, no login required. Discover your topics, see your SERP preview, and find hidden visibility gaps.">
+  <link rel="icon" href="${esc(faviconHref)}">
   <meta property="og:title" content="Free Search Visibility Diagnostic — ${esc(brand.productName)}">
   <meta property="og:description" content="Instant visibility diagnostic: on-page audit + topic analysis + SERP preview + keyword gap detection. Free, no signup.">
   <meta property="og:type" content="website">
-  <meta property="og:image" content="/og-image.png">
+  <meta property="og:image" content="${esc(ogImageUrl)}">
   <meta name="twitter:card" content="summary_large_image">
   ${auditCSS()}
+  <style>${brandCss}</style>
 </head>
 <body>
   <div class="container" style="max-width:640px;text-align:center;margin:0 auto;">
@@ -1010,6 +1020,9 @@ function renderAuditFormPage(errorMessage = '', brand = resolveBrand()) {
 }
 
 function renderAuditResultsPage(audit, fromCache, brand = resolveBrand()) {
+  const brandCss = brandCSSOverrides(brand);
+  const faviconHref = getBrandFaviconHref(brand);
+  const ogImageUrl = getBrandOgImageUrl(brand, '/og-image.png');
   const gradeColor = GRADE_COLORS[audit.grade] || '#94a3b8';
   const criticalCount = audit.issues.filter((i) => i.severity === 'critical').length;
   const warningCount = audit.issues.filter((i) => i.severity === 'warning').length;
@@ -1044,12 +1057,14 @@ function renderAuditResultsPage(audit, fromCache, brand = resolveBrand()) {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Visibility Diagnostic: ${esc(audit.title || audit.url)} — Score: ${audit.score}/100</title>
   <meta name="description" content="Diagnostic for ${esc(audit.url)}: Score ${audit.score}/100 (${audit.grade}). ${audit.issues.length} issues, ${topics.topics.length} topics detected.">
+  <link rel="icon" href="${esc(faviconHref)}">
   <meta property="og:title" content="Visibility Diagnostic: ${audit.score}/100 (${audit.grade})">
   <meta property="og:description" content="${audit.issues.length} issues found. ${topics.missingTopics.length} topic gaps. ${contacts.emails.length} contacts discovered.">
   <meta property="og:type" content="article">
-  <meta property="og:image" content="/og-image.png">
+  <meta property="og:image" content="${esc(ogImageUrl)}">
   <meta name="twitter:card" content="summary_large_image">
   ${auditCSS()}
+  <style>${brandCss}</style>
 </head>
 <body>
   <div class="container">

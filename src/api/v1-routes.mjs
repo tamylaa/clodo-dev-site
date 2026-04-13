@@ -599,7 +599,7 @@ const v1 = new Hono();
 
 // ── Public Routes (no auth required) ────────────────────────────────────
 
-v1.get('/openapi.json', (c) => handleOpenAPISpec());
+v1.get('/openapi.json', (c) => handleOpenAPISpec(c.req.raw));
 
 v1.get('/health', async (c) => {
   const { handleHealthCheck } = await loadHealth();

@@ -41,6 +41,19 @@ export const RATE_LIMIT_TIERS = Object.freeze([
 const EXCLUDED_PATHS = new Set(['/health', '/cockpit.css', '/cockpit.js', '/cockpit', '/']);
 
 /**
+ * Map a rate-limit tier prefix to the tenant quota field that overrides it.
+ * Values are keys of `tenant.config.quotas` (per-minute unless noted).
+ */
+const TIER_QUOTA_MAP = Object.freeze({
+  '/api/oauth/': 'oauthRequestsPerMinute',
+  '/my/billing/': 'billingRequestsPerMinute',
+  '/trigger': 'triggerRequestsPerMinute',
+  '/audit': 'auditRequestsPerHour', // window is 3600 for this prefix
+  '/api/': 'apiRequestsPerMinute',
+  '/my/': 'apiRequestsPerMinute',
+});
+
+/**
  * Find the matching rate limit tier for a given path.
  *
  * @param {string} path - Request URL path
@@ -66,6 +79,38 @@ export function matchRateLimitTier(path) {
 }
 
 /**
+ * Resolve the effective rate limit tier for a path, applying tenant quota overrides.
+ * If the tenant config specifies a non-zero quota for this prefix, it overrides the global tier.
+ *
+ * @param {string} path
+ * @param {object|null} [tenant] - Resolved tenant context
+ * @returns {{ maxRequests: number, windowSeconds: number, prefix: string } | null}
+ */
+export function resolveRateLimitTier(path, tenant = null) {
+  const globalTier = matchRateLimitTier(path);
+  if (!globalTier) {
+    return null;
+  }
+
+  const quotas = tenant?.config?.quotas ?? null;
+  if (!quotas) {
+    return globalTier;
+  }
+
+  const quotaField = TIER_QUOTA_MAP[globalTier.prefix];
+  if (!quotaField) {
+    return globalTier;
+  }
+
+  const tenantLimit = Number(quotas[quotaField] ?? 0);
+  if (tenantLimit > 0) {
+    return { ...globalTier, maxRequests: tenantLimit };
+  }
+
+  return globalTier;
+}
+
+/**
  * Extract client IP from Cloudflare request headers.
  * Falls back to X-Forwarded-For, then to a generic key.
  *
@@ -82,14 +127,15 @@ export function getClientIp(request) {
 
 /**
  * Hono middleware factory for IP-based rate limiting.
- * Applies `checkRateLimit()` with tier-specific limits.
+ * Applies `checkRateLimit()` with tier-specific limits, overridden by tenant quotas when set.
  *
  * @returns {import('hono').MiddlewareHandler}
  */
 export function rateLimitMiddleware() {
   return async (c, next) => {
     const path = new URL(c.req.url).pathname;
-    const tier = matchRateLimitTier(path);
+    const tenant = c.get ? c.get('tenant') : null;
+    const tier = resolveRateLimitTier(path, tenant);
 
     if (!tier) {
       // No applicable rate limit — pass through

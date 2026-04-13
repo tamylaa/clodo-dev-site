@@ -39,7 +39,8 @@ import {
 import { CockpitQueryParamsSchema } from '../validation/schemas.mjs';
 import { buildContracts } from '../contracts/index.mjs';
 import { TTL, TTL_MS } from '../config/ttl.mjs';
-import { resolveBrand } from '../config/brand.mjs';
+import { resolveBrand } from '@internal/cloudflare-wl-platform/brand';
+import { resolveCommunications } from '../config/communications.mjs';
 import { GSC_API } from '../config/api-constants.mjs';
 import { listShares } from '../sharing/share-token-manager.mjs';
 import { buildShareMetadataMap } from '../sharing/share-metadata.mjs';
@@ -222,7 +223,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     //   causing "Cannot read private member" crash on getBrand(). Use withSiteId() instead.
     /** @type {import('../tenancy/tenant-context.mjs').TenantContext} */
     const userTenant = tenant.withSiteId(userSiteId(sessionUser.email));
-    const brand = userTenant.getBrand();
+    let brand = userTenant.getBrand();
     const { OAuthIntegration } = await import('../oauth/oauth-integration.mjs');
     const oauth = new OAuthIntegration(env, userTenant);
 
@@ -282,6 +283,11 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     if (settingsResult.status === 'fulfilled' && settingsResult.value) {
       userSettings = settingsResult.value;
     }
+    brand = resolveBrand(
+      env,
+      userTenant,
+      userSettings.personalization?.branding || userSettings.branding || {}
+    );
     const cachedEntry = cacheResult.status === 'fulfilled' ? cacheResult.value : null;
     let firstRunSeen = firstRunSeenResult.status === 'fulfilled' ? firstRunSeenResult.value : null;
     let persistedSelectedSite =
@@ -1252,6 +1258,11 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     // ── 6. Build auth context & UI injections ──────────────────────
     // userSettings already loaded at step 1 — no redundant KV read needed.
 
+    const cockpitCommunications = resolveCommunications(
+      tenant?.config?.communications || {},
+      tenant?.config?.branding || {}
+    );
+
     const setupBanner = buildSetupStatusBanner(workerUrl, siteUrl, userEmail, {
       gsc: hasGsc,
       bing: Boolean(userSettings.bingApiKey),
@@ -1262,7 +1273,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       ai: Boolean(userSettings.aiApiKey),
       pageSpeed: Boolean(userSettings.pageSpeedApiKey),
       contentAudit: false,
-    });
+    }, brand, cockpitCommunications);
 
     const subStatus = await checkSubscriptionStatus(env, userEmail);
     const creditBadge = buildCreditBadge(workerUrl, siteUrl, subStatus);
@@ -1276,7 +1287,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       if (!firstRunSeen) {
         const headline =
           consolidatedData?.pulse?.headline || consolidatedData?.summary?.headline || '';
-        firstRunBanner = buildFirstRunBanner(headline, brand.productName);
+        firstRunBanner = buildFirstRunBanner(headline, brand.productName, cockpitCommunications);
         // Mark as seen (non-blocking)
         env.KV_ANALYTICS.put(firstRunKey, '1', { expirationTtl: TTL.OAUTH_TOKEN }).catch(
           () => { }
@@ -1458,7 +1469,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       outboundStats,
       outcomeScores,
       branding: {
-        productName: `${siteDomain} — ${brand.productName}`,
+        ...brand,
       },
       tenantInfo: {
         siteId: 'user-oauth',

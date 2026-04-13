@@ -6,7 +6,7 @@
  */
 
 import { escapeHtml } from '../utils/sanitize.mjs';
-import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { APP_BRAND_DEFAULTS as PLATFORM_DEFAULTS } from '../config/app-brand.mjs';
 import { TTL } from '../config/ttl.mjs';
 import { createLogger } from '../platform/logger.mjs';
 import { SERVICE_NAMES } from '../config/service-names.mjs';
@@ -113,7 +113,7 @@ export async function handleEnterpriseInquiry(request, env, tenant) {
       if (Array.isArray(existing)) {
         inquiries = existing;
       }
-    } catch {} /* silent: KV read failure — proceed with empty array */
+    } catch { } /* silent: KV read failure — proceed with empty array */
     inquiries.unshift(inquiry);
 
     await env.KV_ANALYTICS.put('enterprise-inquiries', JSON.stringify(inquiries.slice(0, 500)));

@@ -259,3 +259,47 @@ FF_AUTOMATION_POLICY_GATE = "false"
 FF_V1_PARITY_ENDPOINTS = "false"
 # GDPR lifecycle disabled in dev — enable only in production (see [env.production])
 FF_UNINSTALL_POLICY_ENFORCE = "false"
+
+# ── Visual Regression Test Environment ───────────────────────────────────────
+# Used exclusively by `npm run test:visual` / `npm run test:visual:update`.
+# SECURITY: VISUAL_TEST_MODE must NEVER appear in [env.production] or [vars].
+# The X-Test-Brand header bypass is only active when this env is deployed.
+[env.visual-test]
+name = "visibility-analytics-visual-test"
+
+[[env.visual-test.durable_objects.bindings]]
+name = "RATE_LIMITER"
+class_name = "RateLimiterDO"
+
+[[env.visual-test.durable_objects.bindings]]
+name = "CREDIT_LEDGER"
+class_name = "CreditLedgerDO"
+
+[[env.visual-test.durable_objects.bindings]]
+name = "SHARE_STATE"
+class_name = "ShareStateDO"
+
+[env.visual-test.triggers]
+crons = []
+
+[env.visual-test.vars]
+# VISUAL_TEST_MODE activates the X-Test-Brand header bypass in middleware.
+# String equality check (=== "true") — empty string, 0, or absent all result in NO bypass.
+VISUAL_TEST_MODE = "true"
+DEBUG = "true"
+FF_STRICT_INTERNAL_AUTH = "false"
+FF_AUTH_NO_ORIGIN_FALLBACK = "false"
+FF_RATE_LIMIT_FAIL_CLOSED = "false"
+FF_DO_RATE_LIMITER_SHADOW = "false"
+FF_DO_RATE_LIMITER_ENFORCE = "false"
+FF_DO_CREDIT_LEDGER_SHADOW = "false"
+FF_DO_CREDIT_LEDGER_ENFORCE = "false"
+FF_DO_SHARE_STATE_SHADOW = "false"
+FF_DO_SHARE_STATE_ENFORCE = "false"
+FF_AUTOMATION_POLICY_GATE = "false"
+FF_V1_PARITY_ENDPOINTS = "false"
+FF_UNINSTALL_POLICY_ENFORCE = "false"
+FF_CREDIT_ATOMIC_SQL = "false"
+FF_CREDIT_RECONCILE_ENFORCE = "false"
+FF_AGENT_KEY_ROTATION_ENDPOINTS = "true"
+FF_AGENT_KEYS_D1_READ = "true"

@@ -48,7 +48,8 @@ import {
   upsertSubscription as d1UpsertSubscription,
   logBillingEvent,
 } from '../database/credit-manager.mjs';
-import { resolveBrand, PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { resolveBrand } from '@internal/cloudflare-wl-platform/brand';
+import { APP_BRAND_DEFAULTS as PLATFORM_DEFAULTS } from '../config/app-brand.mjs';
 import {
   PAYMENT_URLS,
   CIRCUIT_BREAKER_DEFAULTS,
@@ -56,6 +57,8 @@ import {
 } from '../config/api-constants.mjs';
 import { TTL, TTL_MS } from '../config/ttl.mjs';
 import { buildBillingPage } from './billing-page-template.mjs';
+import { buildBillingResellerSummary } from '../tenancy/billing-reseller-service.mjs';
+import { createBillingAdapter } from '@internal/cloudflare-wl-platform/billing';
 import { logJourneyEvent, JOURNEY_EVENTS } from './journey-tracker.mjs';
 import { jsonResp } from '../utils/api-envelope.mjs';
 import { getCircuitBreaker, CircuitOpenError } from '../utils/circuit-breaker.mjs';
@@ -69,10 +72,7 @@ const razorpayBreaker = getCircuitBreaker('razorpay-api', {
   threshold: CIRCUIT_BREAKER_DEFAULTS.FAILURE_THRESHOLD,
   resetTimeoutMs: CIRCUIT_BREAKER_DEFAULTS.RESET_TIMEOUT_MS,
 });
-const stripeBreaker = getCircuitBreaker('stripe-api', {
-  threshold: CIRCUIT_BREAKER_DEFAULTS.FAILURE_THRESHOLD,
-  resetTimeoutMs: CIRCUIT_BREAKER_DEFAULTS.RESET_TIMEOUT_MS,
-});
+// Stripe circuit breaker lives in src/services/billing-adapter.mjs
 const log = toStructuredConsole(
   createLogger({ service: SERVICE_NAMES.PAYMENT_HANDLER, logInTest: true })
 );
@@ -292,46 +292,8 @@ async function handleRazorpayWebhook(request, env) {
 // =====================================================================
 // 4. STRIPE GATEWAY
 // =====================================================================
-
-async function createStripeCheckout(
-  env,
-  { email, amount, currency, name, description, metadata, returnUrl }
-) {
-  const stripeKey = env.STRIPE_SECRET_KEY;
-  if (!stripeKey) {
-    throw new Error('Stripe is not configured. Set STRIPE_SECRET_KEY secret.');
-  }
-
-  const body = [
-    'mode=payment',
-    `customer_email=${encodeURIComponent(email)}`,
-    `line_items[0][price_data][currency]=${currency}`,
-    `line_items[0][price_data][unit_amount]=${amount}`,
-    `line_items[0][price_data][product_data][name]=${encodeURIComponent(name)}`,
-    `line_items[0][quantity]=1`,
-    `success_url=${encodeURIComponent(returnUrl + '?payment=success')}`,
-    `cancel_url=${encodeURIComponent(returnUrl + '?payment=cancelled')}`,
-    ...Object.entries(metadata).map(([k, v]) => `metadata[${k}]=${encodeURIComponent(v)}`),
-  ].join('&');
-
-  const resp = await stripeBreaker.execute(() =>
-    fetch(`${PAYMENT_URLS.STRIPE_API}/checkout/sessions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${stripeKey}`,
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body,
-    })
-  );
-
-  if (!resp.ok) {
-    const err = await resp.json().catch(() => ({}));
-    log.error('[Stripe] Checkout error:', JSON.stringify(err));
-    throw new Error(err?.error?.message || 'Failed to create checkout session');
-  }
-  return resp.json();
-}
+// createStripeCheckout and createPortalSession fetch logic moved to
+// src/services/billing-adapter.mjs (createStripeAdapter).
 
 async function verifyStripeSignature(payload, signature, secret) {
   if (!signature || !secret) {
@@ -1105,6 +1067,12 @@ async function handleBillingPage(request, env, tenant) {
   const siteUrl = new URL(request.url).searchParams.get('site') || '';
   const paymentResult = new URL(request.url).searchParams.get('payment') || '';
   const workerUrl = new URL(request.url).origin;
+  const brand = resolveBrand(env, tenant);
+  const billingResellerSummary = buildBillingResellerSummary(
+    tenant?.config?.billingReseller || {},
+    brand,
+    null
+  );
 
   logJourneyEvent(env, email, JOURNEY_EVENTS.BILLING_VIEWED, { page: '/my/billing' }).catch(
     () => { }
@@ -1118,7 +1086,8 @@ async function handleBillingPage(request, env, tenant) {
     subStatus,
     siteUrl,
     paymentResult,
-    brand: resolveBrand(env, tenant),
+    brand,
+    billingResellerSummary,
   });
   return new Response(html, {
     headers: { 'Content-Type': 'text/html', 'Cache-Control': 'private, no-cache' },
@@ -1138,6 +1107,12 @@ async function handlePricingPage(request, env, tenant) {
 
   // In public mode, show both gateways as available (visitor hasn't chosen yet)
   const gateways = getAvailableGateways(request, env);
+  const brand = resolveBrand(env, tenant);
+  const billingResellerSummary = buildBillingResellerSummary(
+    tenant?.config?.billingReseller || {},
+    brand,
+    null
+  );
 
   const html = buildBillingPage({
     workerUrl,
@@ -1148,7 +1123,8 @@ async function handlePricingPage(request, env, tenant) {
     siteUrl: '',
     paymentResult: '',
     isPublic: true, // Signal to template for public-mode adjustments
-    brand: resolveBrand(env, tenant),
+    brand,
+    billingResellerSummary,
   });
   return new Response(html, {
     headers: {
@@ -1321,6 +1297,8 @@ async function handleCheckout(request, env, tenant) {
     coupon: coupon?.toUpperCase() || '',
   };
 
+  const billing = createBillingAdapter(env);
+
   try {
     if (gateway === 'razorpay') {
       const order = await createRazorpayOrder(env, {
@@ -1351,7 +1329,7 @@ async function handleCheckout(request, env, tenant) {
         durationDays,
       });
     } else {
-      const session = await createStripeCheckout(env, {
+      const session = await billing.createCheckoutSession({
         email,
         amount,
         currency: currency.toLowerCase(),
@@ -1463,26 +1441,17 @@ async function handlePortal(request, env, tenant) {
     return jsonResp({ error: getMessage('STRIPE_NOT_CONFIGURED', {}, locale) }, 500);
   }
 
+  const billing = createBillingAdapter(env);
   const returnUrl = `${new URL(request.url).origin}/my/billing`;
-  const resp = await stripeBreaker.execute(() =>
-    fetch(`${PAYMENT_URLS.STRIPE_API}/billing_portal/sessions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${stripeKey}`,
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: `customer=${sub.customerId}&return_url=${encodeURIComponent(returnUrl)}`,
-    })
-  );
-
-  if (!resp.ok) {
-    const e = await resp.json().catch(() => ({}));
+  let data;
+  try {
+    data = await billing.createPortalSession({ customerId: sub.customerId, returnUrl });
+  } catch (error) {
     return jsonResp(
-      { error: e?.error?.message || getMessage('PORTAL_CREATION_FAILED', {}, locale) },
+      { error: error.message || getMessage('PORTAL_CREATION_FAILED', {}, locale) },
       500
     );
   }
-  const data = await resp.json();
   return jsonResp({ portalUrl: data.url });
 }
 

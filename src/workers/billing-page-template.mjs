@@ -17,7 +17,12 @@
  */
 
 import { CREDIT_COSTS, COMPETITOR_REFERENCE } from './pricing-config.mjs';
-import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import {
+  PLATFORM_DEFAULTS,
+  brandCSSOverrides,
+  brandScriptOverrides,
+  getBrandFaviconHref,
+} from '@internal/cloudflare-wl-platform/brand';
 import { PAYMENT_URLS } from '../config/api-constants.mjs';
 import { NAV_ITEMS } from '../config/page-nav.mjs';
 import { escapeHtml as esc, sanitizeColor, escapeJsString } from '../utils/sanitize.mjs';
@@ -26,6 +31,68 @@ import { TIER_ORDER } from './tier-gate.mjs';
 // =====================================================================
 // BILLING PAGE HTML
 // =====================================================================
+
+function buildPartnerBillingNotice(summary = {}, { isPublic = false } = {}) {
+  const portal = summary?.portal || {};
+  const margins = summary?.margins || {};
+  const usageReporting = summary?.usageReporting || {};
+  const riskFlags = Array.isArray(summary?.riskFlags) ? summary.riskFlags.filter(Boolean).slice(0, 2) : [];
+
+  const hasPartnerBillingContext =
+    Boolean(portal.partnerPortalUrl) ||
+    Boolean(portal.partnerSupportEmail) ||
+    Boolean(portal.whiteLabeled) ||
+    Boolean(margins.enabled) ||
+    Boolean(usageReporting.enabled);
+
+  if (!hasPartnerBillingContext) {
+    return '';
+  }
+
+  const supportBits = [];
+  if (margins.enabled) {
+    supportBits.push('Partner markup controls are active for this workspace.');
+  }
+  if (usageReporting.enabled) {
+    supportBits.push('Usage rollups are enabled for downstream client invoicing.');
+  }
+  if (portal.partnerSupportEmail) {
+    supportBits.push(
+      `Need billing help? Email <a href="mailto:${esc(portal.partnerSupportEmail)}">${esc(portal.partnerSupportEmail)}</a>.`
+    );
+  }
+
+  const ctaHtml =
+    portal.mode === 'external' && portal.partnerPortalUrl
+      ? `<a class="btn btn-outline" href="${esc(portal.partnerPortalUrl)}" target="_blank" rel="noopener">Open partner billing portal</a>`
+      : '';
+
+  const riskHtml = riskFlags.length
+    ? `<ul class="partner-billing-risks">${riskFlags
+      .map((risk) => `<li>${esc(risk)}</li>`)
+      .join('')}</ul>`
+    : '';
+
+  return `
+  <section class="partner-billing-card" aria-label="Partner billing notice">
+    <div class="partner-billing-head">
+      <div>
+        <div class="partner-billing-title">${portal.partnerPortalUrl ? 'Partner-managed billing' : 'Billing support'}</div>
+        <div class="partner-billing-copy">
+          ${portal.whiteLabeled ? 'This workspace uses a white-labeled billing experience.' : 'Billing details for this workspace are managed centrally.'}
+          ${isPublic ? ' Contact the partner team below for invoicing and plan questions.' : ' Use the support route below for plan or invoice questions.'}
+        </div>
+      </div>
+      <div class="partner-billing-pills">
+        <span class="partner-pill">${esc(portal.mode || 'platform')}</span>
+        <span class="partner-pill">${portal.whiteLabeled ? 'white-labeled' : 'platform-managed'}</span>
+      </div>
+    </div>
+    <div class="partner-billing-meta">${supportBits.join(' ')}</div>
+    ${ctaHtml}
+    ${riskHtml}
+  </section>`;
+}
 
 function buildBillingPage({
   workerUrl,
@@ -37,6 +104,7 @@ function buildBillingPage({
   paymentResult,
   isPublic,
   brand: optBrand,
+  billingResellerSummary,
 }) {
   const brand = optBrand || PLATFORM_DEFAULTS;
   const _sub = subStatus || {};
@@ -52,15 +120,18 @@ function buildBillingPage({
   const tiers = pricing.tiers;
   const trialPrice = pricing.trial;
   const currSym = pricing.currencyConfig?.symbol || '$';
+  const fxRate = Number(pricing?.fxRate);
+  const normalizedFxRate = Number.isFinite(fxRate) && fxRate > 0 ? fxRate : 1;
 
   const trialUsed = sub?.trialUsed || false;
+  const partnerBillingHtml = buildPartnerBillingNotice(billingResellerSummary, { isPublic });
 
-  // FX info line (only for non-USD)
+  // FX info line (only when a real non-default FX adjustment exists)
   const fxInfoHtml =
-    pricing.fxRate !== 1
+    normalizedFxRate !== 1
       ? `
     <div style="font-size:.7rem;color:var(--dim);margin-bottom:1rem;text-align:center;">
-      Prices in ${currency} &bull; 1 USD = ${pricing.fxRate.toFixed(2)} ${currency} (live rate) &bull; PPP-adjusted for local affordability
+      Prices in ${currency} &bull; 1 USD = ${normalizedFxRate.toFixed(2)} ${currency} (live rate) &bull; PPP-adjusted for local affordability
     </div>`
       : '';
 
@@ -308,13 +379,18 @@ function buildBillingPage({
   const competitorHtml = `
     ${competitorRows}
     <div class="comparison-row you"><span>${esc(brand.productName)} Growth</span><span class="comp-price our-price">${esc(growthComparisonDisplay)}</span></div>`;
+  const brandCss = brandCSSOverrides(brand);
+  const brandJs = brandScriptOverrides(brand);
+  const faviconHref = getBrandFaviconHref(brand);
 
   return `<!DOCTYPE html><html lang="en" data-theme="dark"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pricing &mdash; ${esc(brand.productName)}</title>
+<link rel="icon" href="${esc(faviconHref)}">
 <script>try{if(localStorage.getItem('cockpit-theme')!=='dark'){document.documentElement.setAttribute('data-theme','light');}}catch(e){}</script>
 <style>
-:root{--bg:#0f172a;--card:#1e293b;--card2:#283548;--border:#334155;--text:#e2e8f0;--muted:#94a3b8;--dim:#64748b;--accent:#3b82f6;--glow:rgba(59,130,246,.2);--success:#10b981;--warn:#f59e0b;--danger:#ef4444;--purple:#8b5cf6;--gradient:linear-gradient(135deg,#3b82f6,#8b5cf6);}
+:root{--bg:#0f172a;--card:#1e293b;--card2:#283548;--border:#334155;--text:#e2e8f0;--muted:#94a3b8;--dim:#64748b;--accent:#3b82f6;--glow:rgba(59,130,246,.2);--success:#10b981;--warn:#f59e0b;--danger:#ef4444;--purple:#8b5cf6;--gradient:linear-gradient(135deg,#3b82f6,#8b5cf6);} 
+${brandCss}
 [data-theme="light"]{--bg:#f8f9fb;--card:#ffffff;--card2:#f1f5f9;--border:#e2e8f0;--text:#1e293b;--muted:#64748b;--dim:#94a3b8;--glow:rgba(59,130,246,.08);}
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
@@ -460,6 +536,15 @@ h1{font-size:1.5rem;font-weight:700;margin-bottom:.3rem}
 .overlay-text{color:var(--muted);font-size:.85rem}
 
 .secure-note{display:flex;align-items:center;gap:.5rem;color:var(--dim);font-size:.75rem;margin-top:.75rem;justify-content:center}
+.partner-billing-card{margin:0 0 1.25rem;padding:1rem 1.1rem;border:1px solid rgba(59,130,246,.28);border-radius:12px;background:linear-gradient(135deg,rgba(59,130,246,.08),rgba(139,92,246,.08))}
+.partner-billing-head{display:flex;justify-content:space-between;gap:.75rem;align-items:flex-start;flex-wrap:wrap}
+.partner-billing-title{font-size:.95rem;font-weight:700;margin-bottom:.25rem}
+.partner-billing-copy,.partner-billing-meta{font-size:.8rem;line-height:1.5;color:var(--muted)}
+.partner-billing-meta{margin-top:.5rem}
+.partner-billing-pills{display:flex;gap:.4rem;flex-wrap:wrap}
+.partner-pill{display:inline-flex;align-items:center;padding:.2rem .5rem;border-radius:999px;background:rgba(59,130,246,.12);color:var(--accent);font-size:.68rem;font-weight:700;text-transform:capitalize}
+.partner-billing-risks{margin:.65rem 0 0 1rem;color:var(--warn);font-size:.76rem}
+.partner-billing-risks li{margin:.2rem 0}
 </style>
 </head><body>
 
@@ -493,6 +578,7 @@ h1{font-size:1.5rem;font-weight:700;margin-bottom:.3rem}
   <p class="value-prop">&#x2728; Start free, upgrade when you need more sites, AI credits, or deeper insights</p>
 
   ${isPublic ? '' : statusHtml}
+  ${partnerBillingHtml}
 
   <!-- ═══ PERIOD TOGGLE ═══ -->
   <div class="period-toggle" id="period-toggle">
@@ -754,6 +840,7 @@ function openRazorpay(data) {
   } else { launch(); }
 }
 </script>
+${brandJs ? `<script>${brandJs}</script>` : ''}
 </body></html>`;
 }
 

@@ -11,7 +11,13 @@
  *   the moat (interpretations, not charts) without revealing competitive details.
  */
 
-import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import {
+  PLATFORM_DEFAULTS,
+  brandCSSOverrides,
+  brandScriptOverrides,
+  getBrandFaviconHref,
+  getBrandOgImageUrl,
+} from '@internal/cloudflare-wl-platform/brand';
 import { COMPLIANCE_PATHS, COMPLIANCE_POLICY_VERSION } from '../config/compliance.mjs';
 import { NAV_ITEMS } from '../config/page-nav.mjs';
 import { t } from '../i18n/index.mjs';
@@ -121,6 +127,10 @@ export function serveAuthGatePage(request, options = {}) {
   const brand = optBrand || PLATFORM_DEFAULTS;
   const requestUrl = new URL(request.url);
   const workerUrl = requestUrl.origin;
+  const brandCss = brandCSSOverrides(brand);
+  const brandJs = brandScriptOverrides(brand);
+  const faviconHref = getBrandFaviconHref(brand);
+  const ogImageUrl = getBrandOgImageUrl(brand, `${workerUrl}/og-image.png`);
   const canonicalPath = requestUrl.pathname === '/' ? '/' : '/my';
   const policyVersion = COMPLIANCE_POLICY_VERSION;
   const cspNonce = createCspNonce();
@@ -154,18 +164,19 @@ export function serveAuthGatePage(request, options = {}) {
   <title>${escapeHtml(brand.productName)} \u2014 ${t('auth.gate.pageTitle')}</title>
   <meta name="description" content="${t('auth.gate.metaDescription')}">
   <meta name="color-scheme" content="dark">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>&#x25C9;</text></svg>">
+  <link rel="icon" href="${escapeHtml(faviconHref)}">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="${escapeHtml(brand.productName)} \u2014 Visibility Engine">
+  <meta property="og:title" content="${escapeHtml(brand.productName)} \u2014 ${t('auth.gate.pageTitle')}">
   <meta property="og:description" content="Know what changed. Why it matters. What to do next. A diagnostic engine for hands-on tech founders.">
   <meta property="og:url" content="${workerUrl}${canonicalPath}">
-  <meta property="og:image" content="${workerUrl}/og-image.png">
+  <meta property="og:image" content="${escapeHtml(ogImageUrl)}">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="${escapeHtml(brand.productName)} \u2014 Visibility Engine">
+  <meta name="twitter:title" content="${escapeHtml(brand.productName)} \u2014 ${t('auth.gate.pageTitle')}">
   <meta name="twitter:description" content="Know what changed. Why it matters. What to do next.">
-  <meta name="twitter:image" content="${workerUrl}/og-image.png">
+  <meta name="twitter:image" content="${escapeHtml(ogImageUrl)}">
   <link rel="canonical" href="${workerUrl}${canonicalPath}">
   <style nonce="${cspNonce}">
+    ${brandCss}
     /* \u2500\u2500 Design tokens \u2014 same as dashboard \u2500\u2500 */
     :root {
       --space-xs:4px; --space-sm:8px; --space-md:16px; --space-lg:24px; --space-xl:32px; --space-2xl:48px;
@@ -1106,6 +1117,7 @@ export function serveAuthGatePage(request, options = {}) {
 
     bindAuthGateHandlers();
   </script>
+  ${brandJs ? `<script nonce="${cspNonce}">${brandJs}</script>` : ''}
 </body>
 </html>`;
   const renderedHtml = materializeInlineStylesWithClasses(html);

@@ -18,12 +18,56 @@
 import { TTL } from '../config/ttl.mjs';
 import { createLogger } from '../platform/logger.mjs';
 import { SERVICE_NAMES } from '../config/service-names.mjs';
+import { resolveSessionCookiePolicy } from '../config/auth-identity.mjs';
 
 const SESSION_TTL = TTL.SESSION; // 30 days in seconds
 const COOKIE_NAME = '__session';
 const REMEMBER_COOKIE = '__remember';
 const REMEMBER_TTL = TTL.REMEMBER_ME; // 90 days
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'session' });
+
+function formatSameSite(value = 'lax') {
+  const normalized = String(value || 'lax').trim().toLowerCase();
+  if (normalized === 'strict') return 'Strict';
+  if (normalized === 'none') return 'None';
+  return 'Lax';
+}
+
+function buildCookieHeader(name, value, { maxAge, request, authIdentity } = {}) {
+  const policy = resolveSessionCookiePolicy(request, authIdentity || {});
+  return [
+    `${name}=${value}`,
+    'HttpOnly',
+    policy.secure ? 'Secure' : '',
+    `SameSite=${formatSameSite(policy.sameSite)}`,
+    policy.domain ? `Domain=${policy.domain}` : '',
+    'Path=/',
+    `Max-Age=${maxAge}`,
+  ]
+    .filter(Boolean)
+    .join('; ');
+}
+
+async function writeAuthAuditEvent(env, siteId, event = {}) {
+  if (!env?.KV_ANALYTICS || !siteId) {
+    return;
+  }
+
+  try {
+    const { OAuthAuditLogger } = await import('../oauth/audit-logger.mjs');
+    const audit = new OAuthAuditLogger(env, siteId);
+    await audit.log({
+      provider: 'session',
+      metadata: {
+        subsystem: 'session',
+        ...(event.metadata || {}),
+      },
+      ...event,
+    });
+  } catch {
+    // Audit logging must never block auth/session flows.
+  }
+}
 
 // ─── Read ────────────────────────────────────────────────────────────────────
 
@@ -74,7 +118,7 @@ export async function getSessionUser(request, env) {
  * @param {Request} [request] — For extracting origin (secure flag)
  * @returns {Promise<{sessionId: string, cookieHeader: string}>}
  */
-export async function createSession(env, email, request) {
+export async function createSession(env, email, request, options = {}) {
   // Validate email before storing to prevent corrupted session data
   if (!email || typeof email !== 'string' || !email.includes('@')) {
     throw new Error(
@@ -98,19 +142,20 @@ export async function createSession(env, email, request) {
 
   await kv.put(`session:${sessionId}`, jsonStr, { expirationTtl: SESSION_TTL });
 
-  // Determine if secure (production always is; local dev might not be)
-  const isSecure = request ? new URL(request.url).protocol === 'https:' : true;
+  const cookieHeader = buildCookieHeader(COOKIE_NAME, sessionId, {
+    maxAge: SESSION_TTL,
+    request,
+    authIdentity: options?.authIdentity,
+  });
 
-  const cookieHeader = [
-    `${COOKIE_NAME}=${sessionId}`,
-    'HttpOnly',
-    isSecure ? 'Secure' : '',
-    'SameSite=Lax',
-    'Path=/',
-    `Max-Age=${SESSION_TTL}`,
-  ]
-    .filter(Boolean)
-    .join('; ');
+  await writeAuthAuditEvent(env, options?.siteId, {
+    action: 'session_created',
+    userId: email,
+    details: {
+      cookieDomain: options?.authIdentity?.sessionCookieDomain || 'host_only',
+      sameSite: formatSameSite(options?.authIdentity?.sessionCookieSameSite || 'lax').toLowerCase(),
+    },
+  });
 
   return { sessionId, cookieHeader };
 }
@@ -123,20 +168,33 @@ export async function createSession(env, email, request) {
  * @param {Object} env
  * @returns {Promise<string>} — Set-Cookie header value that expires the cookie
  */
-export async function destroySession(request, env) {
+export async function destroySession(request, env, options = {}) {
   const cookieHeader = request.headers.get('Cookie') || '';
   const match = cookieHeader.match(new RegExp(`${COOKIE_NAME}=([^;\\s]+)`));
+  let sessionEmail = 'unknown';
 
   if (match) {
     const kv = env.KV_SESSIONS || env.KV_ANALYTICS;
     try {
+      const data = await kv.get(`session:${match[1]}`, 'json');
+      sessionEmail = data?.email || 'unknown';
       await kv.delete(`session:${match[1]}`);
     } catch {
       /* ignore */
     }
   }
 
-  return `${COOKIE_NAME}=deleted; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`;
+  await writeAuthAuditEvent(env, options?.siteId, {
+    action: 'session_destroyed',
+    userId: sessionEmail,
+    details: { reason: 'logout' },
+  });
+
+  return buildCookieHeader(COOKIE_NAME, 'deleted', {
+    maxAge: 0,
+    request,
+    authIdentity: options?.authIdentity,
+  });
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -162,23 +220,25 @@ export function userSiteId(email) {
  * @param {Request} [request]
  * @returns {Promise<string>} — Set-Cookie header value
  */
-export async function createRememberCookie(env, email, request) {
-  const isSecure = request ? new URL(request.url).protocol === 'https:' : true;
+export async function createRememberCookie(env, email, request, options = {}) {
   const rememberId = crypto.randomUUID();
   const kv = env.KV_SESSIONS || env.KV_ANALYTICS;
 
   await kv.put(`remember:${rememberId}`, email, { expirationTtl: REMEMBER_TTL });
 
-  return [
-    `${REMEMBER_COOKIE}=${rememberId}`,
-    'HttpOnly',
-    isSecure ? 'Secure' : '',
-    'SameSite=Lax',
-    'Path=/',
-    `Max-Age=${REMEMBER_TTL}`,
-  ]
-    .filter(Boolean)
-    .join('; ');
+  await writeAuthAuditEvent(env, options?.siteId, {
+    action: 'remember_cookie_issued',
+    userId: email,
+    details: {
+      cookieDomain: options?.authIdentity?.sessionCookieDomain || 'host_only',
+    },
+  });
+
+  return buildCookieHeader(REMEMBER_COOKIE, rememberId, {
+    maxAge: REMEMBER_TTL,
+    request,
+    authIdentity: options?.authIdentity,
+  });
 }
 
 /**
@@ -211,7 +271,7 @@ export async function getRememberedEmail(request, env) {
  * @param {Object} env
  * @returns {Promise<string>} — Set-Cookie header value
  */
-export async function clearRememberCookie(request, env) {
+export async function clearRememberCookie(request, env, options = {}) {
   const cookieHeader = request.headers.get('Cookie') || '';
   const match = cookieHeader.match(new RegExp(`${REMEMBER_COOKIE}=([^;\\s]+)`));
 
@@ -224,5 +284,14 @@ export async function clearRememberCookie(request, env) {
     }
   }
 
-  return `${REMEMBER_COOKIE}=deleted; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`;
+  await writeAuthAuditEvent(env, options?.siteId, {
+    action: 'remember_cookie_cleared',
+    details: { reason: 'forget_me' },
+  });
+
+  return buildCookieHeader(REMEMBER_COOKIE, 'deleted', {
+    maxAge: 0,
+    request,
+    authIdentity: options?.authIdentity,
+  });
 }

@@ -17,7 +17,7 @@
 
 import { TokenManager } from './token-manager.mjs';
 import { TTL } from '../config/ttl.mjs';
-import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { APP_BRAND_DEFAULTS as PLATFORM_DEFAULTS } from '../config/app-brand.mjs';
 import { getMessage } from '../config/i18n-messages.mjs';
 import {
   OAUTH_DEFAULT_PROVIDER_LABEL,

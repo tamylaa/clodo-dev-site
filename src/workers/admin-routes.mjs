@@ -7,7 +7,7 @@
 
 import { createAnalyticsOrchestrator } from '../ai/analytics-orchestrator.mjs';
 import { TTL } from '../config/ttl.mjs';
-import { listAllTenants, resolveTenantContextForSite } from '../tenancy/tenant-context.mjs';
+import { listAllTenants, resolveTenantContextForSite } from '@internal/cloudflare-wl-platform/tenancy';
 import { escapeHtml as _escapeHtml } from '../utils/sanitize.mjs';
 import {
   recordPipelineRun,

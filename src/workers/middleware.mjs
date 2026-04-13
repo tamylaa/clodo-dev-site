@@ -7,11 +7,12 @@
  */
 
 import { TTL } from '../config/ttl.mjs';
-import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { APP_BRAND_DEFAULTS as PLATFORM_DEFAULTS } from '../config/app-brand.mjs';
 import { SERVICE_NAMES } from '../config/service-names.mjs';
 import { getSessionUser } from './session.mjs';
 import { callRateLimiterDO, deriveRateLimiterScope } from '../durables/rate-limiter-do.mjs';
 import { toStructuredConsole, workerLogger } from '../platform/logger.mjs';
+import { TenantContext, getDeployMode } from '@internal/cloudflare-wl-platform/tenancy';
 
 const _BRAND_HOST = new URL(PLATFORM_DEFAULTS.siteUrl).hostname;
 const LOCAL_DEV_HOSTS = new Set(['localhost', '127.0.0.1']);
@@ -533,5 +534,33 @@ export function jsonError(message, status, request) {
   return new Response(JSON.stringify({ error: message }), {
     status,
     headers: { 'Content-Type': 'application/json', ...corsHeaders(request) },
+  });
+}
+
+// ─── Visual Test Mode ────────────────────────────────────────────────────────
+
+/**
+ * Build a TenantContext purely from a plain config object — no KV lookup.
+ *
+ * SECURITY: This function is only reachable when VISUAL_TEST_MODE is explicitly
+ * set to the string "true". Verify this env var is absent from all production
+ * wrangler config sections before deployment.
+ *
+ * The brand scatter guard rule still holds: callers must use resolveBrand()
+ * on the returned context; they must NOT read config.branding.* directly.
+ *
+ * @param {string} tenantId  — Tenant identifier (arbitrary for test)
+ * @param {Object} config    — Full tenant config (branding, emailSender, domainControl, …)
+ * @param {Object} env       — Worker env bindings
+ * @returns {TenantContext}
+ */
+export function buildTenantContextFromConfig(tenantId, config, env) {
+  return new TenantContext({
+    siteId: tenantId,
+    domain: config?.domainControl?.appHostname || tenantId,
+    displayName: tenantId,
+    env,
+    config,
+    deployMode: getDeployMode(env),
   });
 }

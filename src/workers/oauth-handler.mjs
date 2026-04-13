@@ -452,9 +452,15 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
           }
         }
         // Create session cookie + remember-me cookie
-        const session = await createSession(env, email, request);
+        const session = await createSession(env, email, request, {
+          siteId: tenant?.siteId,
+          authIdentity: tenant?.config?.authIdentity,
+        });
         cookieHeader = session.cookieHeader;
-        rememberCookieHeader = await createRememberCookie(env, email, request);
+        rememberCookieHeader = await createRememberCookie(env, email, request, {
+          siteId: tenant?.siteId,
+          authIdentity: tenant?.config?.authIdentity,
+        });
         // Chain sequentially — both calls do KV read-modify-write on the same
         // `journey:{email}` key. Firing them simultaneously causes a race where
         // both read the same (empty) array and the last writer silently drops the
@@ -1273,7 +1279,10 @@ async function handleApiKeyConnect(request, env, tenant) {
       // For API-key-only users, we need an email to create a session.
       // Generate a placeholder email from the platform credentials if none provided.
       const userEmail = email || `${platform}-user-${crypto.randomUUID().slice(0, 8)}@apikey.local`;
-      const session = await createSession(env, userEmail, request);
+      const session = await createSession(env, userEmail, request, {
+        siteId: tenant?.siteId,
+        authIdentity: tenant?.config?.authIdentity,
+      });
       cookieHeader = session.cookieHeader;
       sessionUser = { email: userEmail, sessionId: session.sessionId };
     }

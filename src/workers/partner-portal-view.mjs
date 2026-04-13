@@ -1,0 +1,313 @@
+﻿/**
+ * Partner portal SPA view markup.
+ *
+ * Extracted from partner-routes so API route handlers remain focused on
+ * business logic rather than embedded HTML/JS payload size.
+ */
+
+const PARTNER_PORTAL_HTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Partner Admin Portal</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f8fafc; color: #1e293b; min-height: 100vh; }
+    header { background: #1e293b; color: #f8fafc; padding: 1rem 2rem; display: flex; align-items: center; justify-content: space-between; }
+    header h1 { font-size: 1.2rem; font-weight: 600; letter-spacing: 0.01em; }
+    header .badge { font-size: 0.7rem; background: #334155; border-radius: 4px; padding: 2px 8px; margin-left: 0.75rem; vertical-align: middle; }
+    header a { color: #94a3b8; font-size: 0.8rem; text-decoration: none; }
+    main { max-width: 1100px; margin: 2rem auto; padding: 0 1.5rem; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 1.5rem; margin-bottom: 1.5rem; }
+    .card h2 { font-size: 1rem; font-weight: 600; margin-bottom: 1rem; color: #0f172a; }
+    label { display: block; font-size: 0.85rem; color: #475569; margin-bottom: 0.25rem; }
+    input[type="password"], input[type="text"] { width: 100%; padding: 0.6rem 0.8rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.9rem; outline: none; }
+    input:focus { border-color: #6366f1; box-shadow: 0 0 0 2px rgba(99,102,241,0.15); }
+    button { cursor: pointer; border: none; border-radius: 6px; font-size: 0.875rem; font-weight: 500; padding: 0.55rem 1.1rem; transition: background 0.15s; }
+    .btn-primary { background: #6366f1; color: #fff; }
+    .btn-primary:hover { background: #4f46e5; }
+    .btn-sm { padding: 0.35rem 0.75rem; font-size: 0.8rem; }
+    .btn-outline { background: transparent; border: 1px solid #cbd5e1; color: #475569; }
+    .btn-outline:hover { background: #f1f5f9; }
+    .btn-danger { background: transparent; border: 1px solid #fca5a5; color: #dc2626; }
+    .btn-danger:hover { background: #fef2f2; }
+    #login, #app { }
+    #app { display: none; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+    th { text-align: left; padding: 0.6rem 0.75rem; background: #f1f5f9; border-bottom: 1px solid #e2e8f0; font-weight: 600; color: #475569; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    td { padding: 0.65rem 0.75rem; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+    tr:hover td { background: #f8fafc; }
+    .env-badge { display: inline-block; border-radius: 4px; padding: 2px 8px; font-size: 0.75rem; font-weight: 500; }
+    .env-production { background: #dcfce7; color: #15803d; }
+    .env-sandbox { background: #fef9c3; color: #854d0e; }
+    .status-msg { padding: 0.75rem 1rem; border-radius: 6px; margin-bottom: 1rem; font-size: 0.875rem; }
+    .status-ok { background: #dcfce7; color: #166534; }
+    .status-err { background: #fee2e2; color: #991b1b; }
+    .loading { color: #94a3b8; font-style: italic; }
+    .actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .detail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1rem; }
+    .detail-item label { font-size: 0.75rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 0.25rem; }
+    .detail-item span { font-size: 0.875rem; color: #0f172a; word-break: break-all; }
+    .detail-item span.empty { color: #94a3b8; font-style: italic; }
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; z-index: 100; }
+    .modal { background: #fff; border-radius: 10px; padding: 1.75rem; width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto; }
+    .modal h3 { font-size: 1rem; font-weight: 600; margin-bottom: 1rem; }
+    .modal .field { margin-bottom: 0.9rem; }
+    .modal footer { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.25rem; }
+    .separator { height: 1px; background: #e2e8f0; margin: 1rem 0; }
+  </style>
+</head>
+<body>
+<header>
+  <span><h1 style="display:inline">Partner Admin<span class="badge">Portal</span></h1></span>
+  <button class="btn-outline btn-sm" id="logoutBtn" style="display:none" onclick="logout()">Sign out</button>
+</header>
+<main>
+
+<!-- Login -->
+<div id="login" class="card" style="max-width:420px;margin:3rem auto">
+  <h2>Sign in</h2>
+  <div id="loginMsg"></div>
+  <div class="field" style="margin-bottom:0.9rem">
+    <label for="tokenInput">Partner access token</label>
+    <input type="password" id="tokenInput" placeholder="Bearer ..." autocomplete="current-password">
+  </div>
+  <button class="btn-primary" onclick="doLogin()">Sign in</button>
+</div>
+
+<!-- App shell -->
+<div id="app">
+  <div id="statusMsg" style="display:none"></div>
+
+  <!-- Tenant list -->
+  <div class="card">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem">
+      <h2 style="margin:0">Managed tenants</h2>
+      <button class="btn-outline btn-sm" onclick="loadTenants()">&#8635; Refresh</button>
+    </div>
+    <div id="tenantList"><span class="loading">Loading&hellip;</span></div>
+  </div>
+
+  <!-- Usage rollup -->
+  <div class="card" id="rollupCard">
+    <h2>Usage rollup</h2>
+    <div id="rollupContent"><span class="loading">Loading&hellip;</span></div>
+  </div>
+</div>
+
+<!-- Branding edit modal -->
+<div id="brandingModal" class="modal-overlay" style="display:none">
+  <div class="modal">
+    <h3>Edit branding - <span id="modalTenantId"></span></h3>
+    <div class="field"><label>Product name</label><input type="text" id="bProductName"></div>
+    <div class="field"><label>Product tagline</label><input type="text" id="bTagline"></div>
+    <div class="separator"></div>
+    <div class="field"><label>Docs URL</label><input type="text" id="bDocsUrl"></div>
+    <div class="field"><label>Help centre URL</label><input type="text" id="bHelpCenterUrl"></div>
+    <div class="field"><label>Support portal URL</label><input type="text" id="bSupportPortalUrl"></div>
+    <div class="field"><label>Support email</label><input type="text" id="bSupportEmail"></div>
+    <div class="field"><label>Status page URL</label><input type="text" id="bStatusPageUrl"></div>
+    <div class="field"><label>Incident reporting URL</label><input type="text" id="bIncidentUrl"></div>
+    <div class="field"><label>Onboarding guide URL</label><input type="text" id="bOnboardingUrl"></div>
+    <footer>
+      <button class="btn-outline" onclick="closeBrandingModal()">Cancel</button>
+      <button class="btn-primary" onclick="saveBranding()">Save</button>
+    </footer>
+  </div>
+</div>
+
+<script>
+let token = sessionStorage.getItem('partnerToken') || '';
+let currentTenantId = null;
+
+function apiHeaders() {
+  return { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' };
+}
+
+function showMsg(msg, ok = true) {
+  const el = document.getElementById('statusMsg');
+  el.style.display = 'block';
+  el.className = 'status-msg ' + (ok ? 'status-ok' : 'status-err');
+  el.textContent = msg;
+  if (ok) setTimeout(() => { el.style.display = 'none'; }, 3500);
+}
+
+async function doLogin() {
+  const raw = document.getElementById('tokenInput').value.trim();
+  const val = raw.startsWith('Bearer ') ? raw.slice(7) : raw;
+  if (!val) return;
+  token = val;
+  const res = await fetch('/api/partner/tenants', { headers: apiHeaders() });
+  if (res.ok) {
+    sessionStorage.setItem('partnerToken', token);
+    document.getElementById('login').style.display = 'none';
+    document.getElementById('app').style.display = 'block';
+    document.getElementById('logoutBtn').style.display = '';
+    loadTenants();
+    loadRollup();
+  } else {
+    document.getElementById('loginMsg').innerHTML =
+      '<div class="status-msg status-err">Invalid token or access denied.</div>';
+  }
+}
+
+function logout() {
+  sessionStorage.removeItem('partnerToken');
+  location.reload();
+}
+
+async function loadTenants() {
+  const container = document.getElementById('tenantList');
+  container.innerHTML = '<span class="loading">Loading&hellip;</span>';
+  try {
+    const res = await fetch('/api/partner/tenants', { headers: apiHeaders() });
+    const data = await res.json();
+    if (!res.ok) { container.innerHTML = '<span style="color:#dc2626">' + (data.error||'Error') + '</span>'; return; }
+    const tenants = data.tenants || [];
+    if (!tenants.length) { container.innerHTML = '<span class="loading">No tenants found.</span>'; return; }
+    container.innerHTML = '<table><thead><tr><th>ID</th><th>Name</th><th>Domain</th><th>Environment</th><th>SLA</th><th>Actions</th></tr></thead><tbody>' +
+      tenants.map(t => \`<tr>
+        <td><code>\${esc(t.id)}</code></td>
+        <td>\${esc(t.branding.productName || t.id)}</td>
+        <td>\${esc(t.domain || '-')}</td>
+        <td><span class="env-badge env-\${t.operations.environment}">\${t.operations.environment}</span></td>
+        <td>\${t.operations.slaUptimeTarget}% / \${t.operations.slaResponseTimeMs}ms</td>
+        <td class="actions">
+          <button class="btn-outline btn-sm" onclick="openBranding('\${esc(t.id)}',\${JSON.stringify(t.branding).replace(/"/g,'&quot;')},\${JSON.stringify(t.operations).replace(/"/g,'&quot;')})">Branding</button>
+          <button class="btn-outline btn-sm" onclick="viewUsage('\${esc(t.id)}')">Usage</button>
+          <button class="btn-\${t.operations.environment==='sandbox'?'danger':'outline'} btn-sm" onclick="toggleSandbox('\${esc(t.id)}','\${t.operations.environment}')">
+            \${t.operations.environment === 'sandbox' ? '&#128737; To production' : '&#9749; To sandbox'}
+          </button>
+        </td>
+      </tr>\`).join('') +
+      '</tbody></table>';
+  } catch(e) {
+    container.innerHTML = '<span style="color:#dc2626">Failed to load: ' + esc(e.message) + '</span>';
+  }
+}
+
+async function loadRollup() {
+  const el = document.getElementById('rollupContent');
+  try {
+    const res = await fetch('/api/partner/usage-rollup', { headers: apiHeaders() });
+    const d = await res.json();
+    if (!res.ok) { el.textContent = d.error || 'Error'; return; }
+    const domainStatus = d.observability?.domainStatus || {};
+    const sslStatus = d.observability?.sslStatus || {};
+    const emailStatus = d.observability?.emailAuthStatus || {};
+    const staleness = d.observability?.staleness || {};
+    el.innerHTML = '<div class="detail-grid">' +
+      item('Total tenants', d.totalTenants) +
+      item('Sandbox tenants', d.sandboxTenants) +
+      item('Production tenants', d.productionTenants) +
+      item('Total AI calls (this month)', d.totalAiCalls) +
+      item('Total AI tokens (this month)', d.totalAiTokens) +
+      item('Domain active', domainStatus.active ?? 0) +
+      item('Domain pending/provisioning', (domainStatus.pending_dns ?? 0) + (domainStatus.provisioning ?? 0)) +
+      item('Domain errors', domainStatus.error ?? 0) +
+      item('SSL active', sslStatus.active ?? 0) +
+      item('SSL errors', sslStatus.error ?? 0) +
+      item('Email auth active', emailStatus.active ?? 0) +
+      item('Email auth pending/verifying', (emailStatus.pending_dns ?? 0) + (emailStatus.verifying ?? 0)) +
+      item('Email auth errors', emailStatus.error ?? 0) +
+      item('Fresh checks (<6h)', staleness.fresh ?? 0) +
+      item('Stale checks (24h-72h)', staleness.stale ?? 0) +
+      item('Critical stale (>72h)', staleness.critical ?? 0) +
+      item('Never checked', staleness.never_checked ?? 0) +
+      '</div>';
+  } catch(e) { el.textContent = 'Failed: ' + e.message; }
+}
+
+function item(label, val) {
+  return \`<div class="detail-item"><label>\${esc(label)}</label><span>\${esc(String(val ?? '-'))}</span></div>\`;
+}
+
+async function viewUsage(tid) {
+  const res = await fetch('/api/partner/tenants/' + encodeURIComponent(tid) + '/usage', { headers: apiHeaders() });
+  const d = await res.json();
+  if (!res.ok) { showMsg(d.error || 'Error', false); return; }
+  alert('Usage for ' + tid + ':\\n' + JSON.stringify(d.usage, null, 2));
+}
+
+async function toggleSandbox(tid, current) {
+  const next = current === 'sandbox' ? 'production' : 'sandbox';
+  if (!confirm('Switch ' + tid + ' to ' + next + '?')) return;
+  const res = await fetch('/api/partner/tenants/' + encodeURIComponent(tid) + '/sandbox', {
+    method: 'POST', headers: apiHeaders(),
+    body: JSON.stringify({ environment: next })
+  });
+  const d = await res.json();
+  if (res.ok) { showMsg('Switched to ' + next); loadTenants(); }
+  else showMsg(d.error || 'Error', false);
+}
+
+function openBranding(tid, branding, ops) {
+  currentTenantId = tid;
+  document.getElementById('modalTenantId').textContent = tid;
+  document.getElementById('bProductName').value = branding.productName || '';
+  document.getElementById('bTagline').value = branding.productTagline || '';
+  document.getElementById('bDocsUrl').value = branding.docsUrl || '';
+  document.getElementById('bHelpCenterUrl').value = branding.helpCenterUrl || '';
+  document.getElementById('bSupportPortalUrl').value = branding.supportPortalUrl || '';
+  document.getElementById('bSupportEmail').value = branding.supportEmail || '';
+  document.getElementById('bStatusPageUrl').value = branding.statusPageUrl || '';
+  document.getElementById('bIncidentUrl').value = branding.incidentReportingUrl || '';
+  document.getElementById('bOnboardingUrl').value = branding.onboardingUrl || '';
+  document.getElementById('brandingModal').style.display = 'flex';
+}
+
+function closeBrandingModal() {
+  document.getElementById('brandingModal').style.display = 'none';
+  currentTenantId = null;
+}
+
+async function saveBranding() {
+  const payload = {
+    branding: {
+      productName: document.getElementById('bProductName').value,
+      productTagline: document.getElementById('bTagline').value,
+    },
+    domainControl: {
+      docsUrl: document.getElementById('bDocsUrl').value,
+      helpCenterUrl: document.getElementById('bHelpCenterUrl').value,
+      supportPortalUrl: document.getElementById('bSupportPortalUrl').value,
+      supportEmail: document.getElementById('bSupportEmail').value,
+      statusPageUrl: document.getElementById('bStatusPageUrl').value,
+      incidentReportingUrl: document.getElementById('bIncidentUrl').value,
+      onboardingUrl: document.getElementById('bOnboardingUrl').value,
+    },
+  };
+  const res = await fetch('/api/partner/tenants/' + encodeURIComponent(currentTenantId) + '/branding', {
+    method: 'PATCH', headers: apiHeaders(), body: JSON.stringify(payload)
+  });
+  const d = await res.json();
+  if (res.ok) { showMsg('Branding saved'); closeBrandingModal(); loadTenants(); }
+  else showMsg(d.error || 'Failed to save', false);
+}
+
+function esc(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// Auto-login if token cached
+if (token) {
+  fetch('/api/partner/tenants', { headers: apiHeaders() }).then(r => {
+    if (r.ok) {
+      document.getElementById('login').style.display = 'none';
+      document.getElementById('app').style.display = 'block';
+      document.getElementById('logoutBtn').style.display = '';
+      loadTenants();
+      loadRollup();
+    } else {
+      sessionStorage.removeItem('partnerToken');
+      token = '';
+    }
+  });
+}
+</script>
+</body>
+</html>`;
+
+export { PARTNER_PORTAL_HTML };
+

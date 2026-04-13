@@ -15,7 +15,8 @@
  * @module workers/affiliate-pages
  */
 
-import { resolveBrand, PLATFORM_DEFAULTS, brandCSSOverrides } from '../config/brand.mjs';
+import { resolveBrand, brandCSSOverrides } from '@internal/cloudflare-wl-platform/brand';
+import { APP_BRAND_DEFAULTS as PLATFORM_DEFAULTS } from '../config/app-brand.mjs';
 import {
   AFFILIATE_TIERS,
   AFFILIATE_BENEFITS,

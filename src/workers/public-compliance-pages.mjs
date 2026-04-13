@@ -1,4 +1,4 @@
-import { brandCSSOverrides, resolveBrand } from '../config/brand.mjs';
+import { brandCSSOverrides, resolveBrand } from '@internal/cloudflare-wl-platform/brand';
 import { TTL } from '../config/ttl.mjs';
 import { escapeHtml } from '../utils/sanitize.mjs';
 import {

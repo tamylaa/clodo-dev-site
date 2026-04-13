@@ -1,3 +1,15 @@
+/* COUPLING AUDIT — cockpit-data-api.mjs
+ * Functions receiving full tenant object where siteId alone might suffice:
+ *   - new OAuthIntegration(env, userTenant) line 68
+ *       uses: tenant.siteId (KV key prefix), tenant.getAppUrl() (redirect URL),
+ *             tenant.getOAuthConfig(provider) (client-id/secret), tenant.oauth.google.*
+ *       verdict: needs full TenantContext — NOT a candidate for siteId-only refactor.
+ *       note:    userTenant is derived via tenant.withSiteId(userSiteId(email)),
+ *                which scopes the KV namespace to the per-user GSC token store.
+ * All other I/O in this file uses env.KV_ANALYTICS directly (not tenant).
+ * Refactor deferred to Phase 4 (billing adapter extraction) — no action needed here.
+ */
+
 /**
  * Cockpit Data API — Lightweight JSON endpoint for client-side hydration
  *
@@ -60,6 +72,9 @@ export async function handleCockpitDataAPI(request, env, tenant) {
 
   try {
     // ── 2. Resolve OAuth + site ────────────────────────────────────
+    // CONTEXT: requires full TenantContext — intentional.
+    // OAuthIntegration uses tenant.siteId (KV prefix), tenant.getAppUrl(),
+    // tenant.getOAuthConfig(provider), tenant.oauth.google.* — not reducible to siteId alone.
     const userTenant = tenant.withSiteId(userSiteId(sessionUser.email));
     const oauth = new OAuthIntegration(env, userTenant);
     const accessToken = await oauth.getAccessToken('gsc');

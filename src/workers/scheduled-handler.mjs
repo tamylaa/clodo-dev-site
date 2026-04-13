@@ -12,7 +12,7 @@ import { createAnalyticsOrchestrator } from '../ai/analytics-orchestrator.mjs';
 import { createAnalyticsFeatureFlags } from '../ai/feature-flags.mjs';
 import { parseContactsFromEnv } from '../notifications/index.js';
 import { createActionTracker } from '../ai/action-tracker.mjs';
-import { resolveTenantContextForSite, listAllTenants } from '../tenancy/tenant-context.mjs';
+import { resolveTenantContextForSite, listAllTenants } from '@internal/cloudflare-wl-platform/tenancy';
 import { TTL, TTL_MS } from '../config/ttl.mjs';
 import { CONTENT_AUDIT_LIMITS } from '../config/content-audit-limits.mjs';
 import { scheduledSLOCheck } from '../observability/sli-slo.mjs';
@@ -29,6 +29,7 @@ import {
 } from '../platform/automation-policy.mjs';
 import { isUninstallPolicyEnforced, runScheduledPurgeCheck } from '../platform/shop-lifecycle.mjs';
 import { SERVICE_NAMES } from '../config/service-names.mjs';
+import { runDomainAutomationForTenant } from '../tenancy/domain-automation-orchestrator.mjs';
 
 const log = toStructuredConsole(
   createLogger({ service: SERVICE_NAMES.SCHEDULED_HANDLER, logInTest: true })
@@ -285,6 +286,13 @@ export async function scheduled(event, env, ctx) {
     tenantsSucceeded: 0,
     tenantsFailed: 0,
     tenantResults: {},
+    domainAutomation: {
+      checked: 0,
+      applied: 0,
+      skipped: 0,
+      errors: 0,
+      transitions: 0,
+    },
     errors: [],
     durationMs: 0,
   };
@@ -362,6 +370,28 @@ export async function scheduled(event, env, ctx) {
       const tenantStart = Date.now();
       try {
         const tenant = await resolveTenantContextForSite(env, tenantId);
+
+        // Run domain-control reconciliation on a bounded cadence. This is kept
+        // non-fatal so analytics workflows continue even if provider checks fail.
+        const domainAutomation = await runDomainAutomationForTenant(tenant, env, {
+          runId: `${executionId}:${tenantId}`,
+          requestId: executionId,
+        });
+        if (domainAutomation.checked) {
+          summary.domainAutomation.checked += 1;
+        }
+        if (domainAutomation.applied) {
+          summary.domainAutomation.applied += 1;
+        }
+        if (domainAutomation.skipped) {
+          summary.domainAutomation.skipped += 1;
+        }
+        if (domainAutomation.reason === 'error') {
+          summary.domainAutomation.errors += 1;
+        }
+        summary.domainAutomation.transitions +=
+          Array.isArray(domainAutomation.transitions) ? domainAutomation.transitions.length : 0;
+
         log.log(`[Scheduled] ── Tenant: ${tenant.siteId} (${tenant.domain}) ──`);
         await _runScheduledForTenant(tenant, cron, executionId, logger);
 
@@ -369,6 +399,23 @@ export async function scheduled(event, env, ctx) {
         summary.tenantResults[tenantId] = {
           status: 'success',
           durationMs: Date.now() - tenantStart,
+          domainAutomation: {
+            checked: Boolean(domainAutomation.checked),
+            applied: Boolean(domainAutomation.applied),
+            skipped: Boolean(domainAutomation.skipped),
+            reason: domainAutomation.reason || '',
+            changedFields: Array.isArray(domainAutomation.changedFields)
+              ? domainAutomation.changedFields
+              : [],
+            transitionCount: Array.isArray(domainAutomation.transitions)
+              ? domainAutomation.transitions.length
+              : 0,
+            state: {
+              lastCheckedAt: domainAutomation?.state?.lastCheckedAt || '',
+              lastSuccessAt: domainAutomation?.state?.lastSuccessAt || '',
+              lastErrorAt: domainAutomation?.state?.lastErrorAt || '',
+            },
+          },
         };
       } catch (error) {
         log.error(`[Scheduled] ❌ Tenant '${tenantId}' failed: ${error.message}`);
@@ -531,6 +578,7 @@ export async function scheduled(event, env, ctx) {
           tenantsProcessed: summary.tenantsProcessed,
           tenantsSucceeded: summary.tenantsSucceeded,
           tenantsFailed: summary.tenantsFailed,
+          domainAutomation: summary.domainAutomation,
         },
       });
     } catch {
@@ -1061,7 +1109,7 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
     // Lifecycle emails
     try {
       const { processLifecycleEmails } = await import('../notifications/user-comms.mjs');
-      const lifecycleResult = await processLifecycleEmails(tenant.env);
+      const lifecycleResult = await processLifecycleEmails(tenant.env, tenant);
       if (lifecycleResult.sent > 0) {
         log.log(
           `[Scheduled:${tenant.siteId}] ✓ Lifecycle emails: ${lifecycleResult.sent} sent (${lifecycleResult.processed} prospects processed)`

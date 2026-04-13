@@ -9,54 +9,89 @@ import { getSessionUser, userSiteId } from './session.mjs';
 import { serveAuthGatePage } from './auth-gate-page.mjs';
 import { logJourneyEvent, JOURNEY_EVENTS } from './journey-tracker.mjs';
 import { escapeHtml } from '../utils/sanitize.mjs';
-import { z } from 'zod';
 import { TTL } from '../config/ttl.mjs';
-import { resolveBrand, PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { resolveBrand } from '@internal/cloudflare-wl-platform/brand';
+import { APP_BRAND_DEFAULTS as PLATFORM_DEFAULTS } from '../config/app-brand.mjs';
+import { saveConfig, listConfigRevisions } from '@internal/cloudflare-wl-platform/config';
 import { buildNavLinks } from '../config/page-nav.mjs';
 import { createLogger } from '../platform/logger.mjs';
+import { getDeployMode } from '@internal/cloudflare-wl-platform/tenancy';
 import { SERVICE_NAMES } from '../config/service-names.mjs';
+import { renderBrandingSection } from './settings-branding-view.mjs';
+import { renderDomainControlSection } from './settings-domain-control-view.mjs';
+import { renderAuthIdentitySection } from './settings-auth-view.mjs';
+import { renderCommunicationsSection } from './settings-communications-view.mjs';
+import { renderSettingsClientScript } from './user-settings-client-script.mjs';
+import {
+  SaveSettingsBody,
+  canManageInstanceBranding,
+  getPersonalBranding,
+  getPreferredBrandingScope,
+  listInstanceOwnerEmails,
+  normalizeAuthIdentityInput,
+  normalizeBrandingInput,
+  normalizeCommunicationsInput,
+  normalizeDomainControlInput,
+  normalizeTenantIsolationInput,
+} from './user-settings-helpers.mjs';
+import { resolveDomainControl } from '@internal/cloudflare-wl-platform/domain';
+import {
+  CROSS_TENANT_LEARNING_MODE_VALUES,
+  DATA_ISOLATION_MODE_VALUES,
+  TENANT_HIERARCHY_ROLE_VALUES,
+  resolveTenantIsolation,
+} from '../config/tenant-isolation.mjs';
+import { resolveAuthIdentity } from '../config/auth-identity.mjs';
+import { resolveCommunications } from '../config/communications.mjs';
+import {
+  buildDomainControlConfigLayers,
+  buildDomainControlSummary,
+  resolveDomainControlFromConfig,
+} from '../tenancy/domain-control-service.mjs';
+import { buildTenantIsolationSummary } from '../tenancy/tenant-isolation-service.mjs';
+import { buildAuthIdentitySummary } from '../tenancy/auth-identity-service.mjs';
+import { buildCommunicationsSummary } from '../tenancy/communications-service.mjs';
+import { enforceBrandingSecurityPolicy } from '../config/branding-security-policy.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'user-settings' });
 
-// ── Settings request validation ──────────────────────────────────────────
-const SaveSettingsBody = z
-  .object({
-    bingApiKey: z.string().optional(),
-    cloudflareToken: z.string().optional(),
-    cloudflareZoneId: z.string().optional(),
-    aiApiKey: z.string().optional(),
-    pageSpeedApiKey: z.string().optional(),
-    emailNotifications: z.boolean().optional(),
-    autoRefresh: z.boolean().optional(),
-    theme: z.enum(['light', 'dark']).optional(),
-    preferredPeriod: z.enum(['7d', '28d', '90d']).optional(),
-    timezone: z.string().max(50).optional(),
-    reportHour: z.number().int().min(0).max(23).optional(),
-    emailPrefs: z
-      .object({
-        lifecycle: z.boolean().optional(),
-        productUpdates: z.boolean().optional(),
-        seoTips: z.boolean().optional(),
-        creditAlerts: z.boolean().optional(),
-      })
-      .optional(),
-    branding: z
-      .object({
-        productName: z.string().max(50).optional(),
-        logoUrl: z.string().url().max(500).optional(),
-        primaryColor: z
-          .string()
-          .regex(/^#[0-9a-fA-F]{6}$/)
-          .optional(),
-        accentBgColor: z
-          .string()
-          .regex(/^#[0-9a-fA-F]{6}$/)
-          .optional(),
-        supportEmail: z.string().email().max(100).optional(),
-      })
-      .optional(),
-  })
-  .passthrough();
+function formatStatusLabel(value, fallback = 'Unconfigured') {
+  const normalized = String(value || fallback)
+    .replace(/_/g, ' ')
+    .trim();
+  if (!normalized) {
+    return fallback;
+  }
+  return normalized.replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function formatTimestampLabel(value) {
+  if (!value) {
+    return 'Unknown time';
+  }
+
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return String(value);
+  }
+
+  return parsed
+    .toISOString()
+    .replace('T', ' ')
+    .replace(/\.\d{3}Z$/, ' UTC');
+}
+
+function buildPolicyFieldErrors(issues = [], prefix = 'branding') {
+  const map = {};
+  for (const issue of issues || []) {
+    const field = `${prefix}.${String(issue?.field || 'unknown')}`;
+    if (!map[field]) {
+      map[field] = [];
+    }
+    map[field].push(String(issue?.message || 'Policy violation'));
+  }
+  return map;
+}
 
 // ─── GET /my/settings ────────────────────────────────────────────────────────
 
@@ -96,13 +131,73 @@ export async function handleUserSettings(request, env, tenant) {
       }
     } catch { } /* silent: KV read failure — proceed with default settings */
 
+    const allowInstancePublishing = canManageInstanceBranding(sessionUser, env, tenant);
+    const personalBranding = getPersonalBranding(userSettings);
+    const activeBrandScope = getPreferredBrandingScope(userSettings, allowInstancePublishing);
+    const instanceDomainControl = resolveDomainControl(tenant?.config?.domainControl || {});
+    const instanceTenantIsolation = resolveTenantIsolation(tenant?.config?.tenantIsolation || {});
+    const instanceAuthIdentity = resolveAuthIdentity(tenant?.config?.authIdentity || {});
+    const instanceCommunications = resolveCommunications(
+      tenant?.config?.communications || {},
+      tenant?.config?.branding || {}
+    );
     const brand = resolveBrand(env, tenant);
+
+    let configHistory = [];
+    if (allowInstancePublishing && tenant?.siteId) {
+      try {
+        const revisions = await listConfigRevisions(env, tenant.siteId, { limit: 8 });
+        configHistory = revisions
+          .filter(
+            (entry) =>
+              entry?.category === 'white-label' ||
+              [
+                'instance-branding',
+                'domain-control',
+                'tenant-isolation',
+                'auth-identity',
+                'communications',
+                'tenant-config',
+              ].includes(entry?.scope)
+          )
+          .slice(0, 8)
+          .map((entry) => ({
+            revisionId: entry?.revisionId || '',
+            timestamp: entry?.timestamp || '',
+            actor: entry?.actor || 'system',
+            source: entry?.source || 'config-loader',
+            reason: entry?.reason || '',
+            scope: entry?.scope || 'tenant-config',
+            category: entry?.category || 'config',
+            canRollback: Boolean(entry?.before && typeof entry.before === 'object'),
+            changedPaths: Array.isArray(entry?.changedPaths) ? entry.changedPaths.slice(0, 8) : [],
+            changedFieldCount: Number(entry?.changedFieldCount) || 0,
+            validation: entry?.validation || { valid: true, errorCount: 0, warningCount: 0 },
+          }));
+      } catch {
+        configHistory = [];
+      }
+    }
 
     logJourneyEvent(env, userEmail, JOURNEY_EVENTS.SETTINGS_VIEWED, { page: '/my/settings' }).catch(
       () => { }
     ); /* silent: telemetry */
 
-    const html = buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, userSettings, brand);
+    const html = buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, userSettings, brand, {
+      instanceBranding: tenant?.getBranding?.() || tenant?.config?.branding || {},
+      instanceDomainControl,
+      instanceTenantIsolation,
+      instanceAuthIdentity,
+      instanceCommunications,
+      personalBranding,
+      canManageInstanceBranding: allowInstancePublishing,
+      activeBrandScope,
+      deployMode: tenant?.deployMode || getDeployMode(env),
+      currentHost: new URL(request.url).hostname,
+      instanceOwnerEmails: listInstanceOwnerEmails(env, tenant),
+      tenantSiteId: tenant?.siteId || '',
+      configHistory,
+    });
     return new Response(html, {
       headers: { 'Content-Type': 'text/html', 'Cache-Control': 'private, no-cache' },
     });
@@ -147,6 +242,48 @@ export async function handleSaveUserSettings(request, env, tenant, ctx) {
       );
     }
     const body = bodyResult.data;
+    const allowInstancePublishing = canManageInstanceBranding(sessionUser, env, tenant);
+    const requestedBrandingScope = body.brandingScope === 'instance' ? 'instance' : 'personal';
+    const normalizedBranding = normalizeBrandingInput(body.branding);
+    const brandingPolicy = enforceBrandingSecurityPolicy(normalizedBranding, {
+      mode: 'save',
+      scope: requestedBrandingScope,
+    });
+    if (brandingPolicy.errors.length > 0) {
+      return new Response(
+        JSON.stringify({
+          error: 'Branding payload violates security policy',
+          details: buildPolicyFieldErrors(brandingPolicy.errors),
+        }),
+        {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
+        }
+      );
+    }
+    const securedBranding = brandingPolicy.branding;
+    if (brandingPolicy.warnings.length > 0) {
+      logger.warn('[UserSettings] Branding policy warnings:', brandingPolicy.warnings);
+    }
+    const normalizedDomainControl = normalizeDomainControlInput(body.domainControl);
+    const normalizedTenantIsolation = normalizeTenantIsolationInput(body.tenantIsolation);
+    const normalizedAuthIdentity = normalizeAuthIdentityInput(body.authIdentity);
+    const normalizedCommunications = normalizeCommunicationsInput(
+      body.communications,
+      tenant?.config?.branding || body.branding || {}
+    );
+    if (requestedBrandingScope === 'instance' && !allowInstancePublishing) {
+      return new Response(
+        JSON.stringify({
+          error:
+            'Only the instance owner/admin can publish white-label branding for this deployment.',
+        }),
+        {
+          status: 403,
+          headers: { 'Content-Type': 'application/json' },
+        }
+      );
+    }
 
     // Read previous settings to detect newly connected platforms
     let previousSettings = {};
@@ -157,12 +294,91 @@ export async function handleSaveUserSettings(request, env, tenant, ctx) {
       }
     } catch { } /* silent: KV read failure — proceed with empty previous settings */
 
+    if (requestedBrandingScope === 'instance') {
+      const tenantConfig = tenant?.config || {};
+      const currentDomainControl = resolveDomainControlFromConfig(tenantConfig);
+      const domainLayers = buildDomainControlConfigLayers(
+        normalizedDomainControl
+          ? {
+            ...currentDomainControl,
+            ...normalizedDomainControl,
+          }
+          : currentDomainControl
+      );
+
+      const instanceScope = normalizedAuthIdentity
+        ? 'auth-identity'
+        : normalizedCommunications
+          ? 'communications'
+          : normalizedTenantIsolation
+            ? 'tenant-isolation'
+            : normalizedDomainControl
+              ? 'domain-control'
+              : 'instance-branding';
+      const instanceReason = normalizedAuthIdentity
+        ? 'instance_auth_identity_publish'
+        : normalizedCommunications
+          ? 'instance_communications_publish'
+          : normalizedTenantIsolation
+            ? 'instance_isolation_policy_publish'
+            : normalizedDomainControl
+              ? 'instance_branding_and_domain_publish'
+              : 'instance_branding_publish';
+
+      await saveConfig(
+        env,
+        tenant.siteId,
+        {
+          ...tenantConfig,
+          branding: securedBranding || tenantConfig.branding || {},
+          ...domainLayers,
+          tenantIsolation: normalizedTenantIsolation || tenantConfig.tenantIsolation || {},
+          authIdentity: normalizedAuthIdentity || tenantConfig.authIdentity || {},
+          communications: normalizedCommunications || tenantConfig.communications || {},
+        },
+        {
+          merge: false,
+          audit: {
+            actor: userEmail,
+            source: 'user-settings',
+            reason: instanceReason,
+            requestId: request.headers.get('X-Request-Id') || request.headers.get('CF-Ray') || '',
+            scope: instanceScope,
+            category: 'white-label',
+          },
+        }
+      );
+    }
+
+    const personalBranding =
+      requestedBrandingScope === 'personal'
+        ? securedBranding
+        : getPersonalBranding(previousSettings);
+
+    const nextUserSettings = {
+      ...body,
+      brandingScope: requestedBrandingScope,
+      branding: personalBranding,
+      personalization: {
+        ...(previousSettings?.personalization || {}),
+        branding: personalBranding,
+      },
+      updatedAt: new Date().toISOString(),
+    };
+
+    if (!personalBranding) {
+      delete nextUserSettings.branding;
+      if (nextUserSettings.personalization) {
+        delete nextUserSettings.personalization.branding;
+        if (Object.keys(nextUserSettings.personalization).length === 0) {
+          delete nextUserSettings.personalization;
+        }
+      }
+    }
+
     await env.KV_ANALYTICS.put(
       `user-settings:${tenant.siteId}:${userEmail}`,
-      JSON.stringify({
-        ...body,
-        updatedAt: new Date().toISOString(),
-      }),
+      JSON.stringify(nextUserSettings),
       { expirationTtl: TTL.OAUTH_TOKEN }
     );
 
@@ -206,9 +422,19 @@ export async function handleSaveUserSettings(request, env, tenant, ctx) {
       ctx.waitUntil(_triggerInstantExtraction(env, tenant, userEmail, body, previousSettings));
     }
 
-    return new Response(JSON.stringify({ success: true }), {
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return new Response(
+      JSON.stringify({
+        success: true,
+        brandingScope: requestedBrandingScope,
+        instanceBrandingSaved: requestedBrandingScope === 'instance',
+        domainControlSaved: requestedBrandingScope === 'instance' && Boolean(body.domainControl),
+        authIdentitySaved: requestedBrandingScope === 'instance' && Boolean(body.authIdentity),
+        communicationsSaved: requestedBrandingScope === 'instance' && Boolean(body.communications),
+      }),
+      {
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
   } catch (error) {
     logger.error('[UserSettings] Save error:', error);
     return new Response(JSON.stringify({ error: error.message }), {
@@ -361,8 +587,140 @@ function buildSettingsPage(
   siteDomain,
   userEmail,
   settings,
-  brand = PLATFORM_DEFAULTS
+  brand = PLATFORM_DEFAULTS,
+  options = {}
 ) {
+  const personalBranding =
+    options.personalBranding || settings?.personalization?.branding || settings?.branding || {};
+  const instanceBranding = options.instanceBranding || {};
+  const instanceDomainControl = resolveDomainControl(options.instanceDomainControl || {});
+  const instanceTenantIsolation = resolveTenantIsolation(options.instanceTenantIsolation || {});
+  const instanceAuthIdentity = resolveAuthIdentity(options.instanceAuthIdentity || {});
+  const instanceCommunications = resolveCommunications(
+    options.instanceCommunications || {},
+    instanceBranding || brand || {}
+  );
+  const tenantIsolationModel = buildTenantIsolationSummary(instanceTenantIsolation);
+  const authIdentityModel = buildAuthIdentitySummary(instanceAuthIdentity);
+  const communicationsModel = buildCommunicationsSummary(
+    instanceCommunications,
+    instanceBranding || brand || {}
+  );
+  const canManageInstanceBranding = Boolean(options.canManageInstanceBranding);
+  const activeBrandScope =
+    options.activeBrandScope === 'instance' && canManageInstanceBranding ? 'instance' : 'personal';
+  const displayedBranding = activeBrandScope === 'instance' ? instanceBranding : personalBranding;
+  const displayedBrandingCount = Object.keys(displayedBranding || {}).length;
+  const deployMode = options.deployMode || 'dedicated';
+  const currentHost = options.currentHost || '';
+  const domainControlModel = buildDomainControlSummary(instanceDomainControl, {
+    APP_URL: workerUrl,
+  });
+  const domainControlState = domainControlModel.domainControl;
+  const domainControlSummary =
+    domainControlState.appHostname || currentHost || 'Not configured yet';
+  const helpCenterSummary =
+    domainControlState.helpCenterUrl ||
+    domainControlState.docsUrl ||
+    brand.docsUrl ||
+    'Not configured yet';
+  const domainControlReady =
+    domainControlModel.readiness.domainReady && domainControlModel.readiness.sslReady;
+  const dnsPreviewRecords = [
+    ...domainControlModel.dnsRecords,
+    ...domainControlModel.emailDnsRecords,
+  ]
+    .slice(0, 6)
+    .map(
+      (record) =>
+        `<div style="padding:0.55rem 0.65rem;border:1px solid var(--border);border-radius:8px;background:var(--bg);font-size:0.75rem;line-height:1.45;"><strong>${escapeHtml(record.type)} ${escapeHtml(record.host)}</strong><div style="color:var(--text-muted);word-break:break-all;">${escapeHtml(record.target)}</div><div style="margin-top:0.25rem;color:var(--text-muted);">${escapeHtml(record.purpose)}</div></div>`
+    )
+    .join('');
+  const nextStepItems = domainControlModel.nextSteps
+    .map((step) => `<li>${escapeHtml(step)}</li>`)
+    .join('');
+  const vendorLeakNotice = domainControlModel.vendorLeaks.length
+    ? `<div class="data-note" style="margin-top:0.75rem;border-left:3px solid var(--warning);"><strong>Vendor-host leakage still detected:</strong> ${domainControlModel.vendorLeaks.map((item) => escapeHtml(item.field)).join(', ')}.</div>`
+    : '';
+  const instanceOwnerEmails = Array.isArray(options.instanceOwnerEmails)
+    ? options.instanceOwnerEmails
+    : [];
+  const brandingStateJson = JSON.stringify({
+    instance: instanceBranding,
+    personal: personalBranding,
+  }).replace(/</g, '\\u003c');
+  const ownerSummary = instanceOwnerEmails.length
+    ? instanceOwnerEmails.map((email) => escapeHtml(email)).join(', ')
+    : 'Not configured yet';
+  const tenantSiteId = String(options.tenantSiteId || '');
+  const tenantIsolationStrict =
+    tenantIsolationModel.privacy.strictIsolation && !tenantIsolationModel.learning.enabled;
+  const tenantIsolationRiskNotice = tenantIsolationModel.riskFlags.length
+    ? `<div class="data-note" style="margin-top:0.75rem;border-left:3px solid var(--warning);"><strong>Isolation warning:</strong> ${tenantIsolationModel.riskFlags.map((item) => escapeHtml(item)).join(' ')}</div>`
+    : '';
+  const tenantSubtenantList = instanceTenantIsolation.subtenantIds.join(', ');
+  const authIdentityCustomRolesJson = JSON.stringify(
+    authIdentityModel.accessControl.customRoles || [],
+    null,
+    2
+  );
+  const authIdentityCustomPermissionsText = (
+    authIdentityModel.accessControl.customPermissions || []
+  ).join(', ');
+  const authIdentityRiskNotice = authIdentityModel.riskFlags.length
+    ? `<div class="data-note" style="margin-top:0.75rem;border-left:3px solid var(--warning);"><strong>Auth warning:</strong> ${authIdentityModel.riskFlags.map((item) => escapeHtml(item)).join(' ')}</div>`
+    : '';
+  const authNextStepItems = authIdentityModel.nextSteps
+    .map((step) => `<li>${escapeHtml(step)}</li>`)
+    .join('');
+  const communicationsRiskNotice = communicationsModel.riskFlags.length
+    ? `<div class="data-note" style="margin-top:0.75rem;border-left:3px solid var(--warning);"><strong>Communications warning:</strong> ${communicationsModel.riskFlags.map((item) => escapeHtml(item)).join(' ')}</div>`
+    : '';
+  const communicationsNextStepItems = communicationsModel.nextSteps
+    .map((step) => `<li>${escapeHtml(step)}</li>`)
+    .join('');
+  const configHistory = Array.isArray(options.configHistory) ? options.configHistory : [];
+  const configHistoryItems = configHistory.length
+    ? configHistory
+      .map((entry) => {
+        const changedPaths = Array.isArray(entry?.changedPaths) ? entry.changedPaths : [];
+        const visiblePaths = changedPaths.slice(0, 6);
+        const changeChips = visiblePaths
+          .map(
+            (path) =>
+              `<span style="display:inline-flex;align-items:center;padding:0.2rem 0.5rem;border-radius:999px;background:var(--bg);border:1px solid var(--border);font-size:0.72rem;">${escapeHtml(path)}</span>`
+          )
+          .join('');
+        const overflowChip =
+          changedPaths.length > visiblePaths.length
+            ? `<span style="display:inline-flex;align-items:center;padding:0.2rem 0.5rem;border-radius:999px;background:var(--bg);border:1px solid var(--border);font-size:0.72rem;">+${changedPaths.length - visiblePaths.length} more</span>`
+            : '';
+        const validationSummary = entry?.validation?.errorCount
+          ? `<div style="margin-top:0.35rem;font-size:0.75rem;color:var(--danger);">${escapeHtml(String(entry.validation.errorCount))} validation error(s) were recorded on this save.</div>`
+          : entry?.validation?.warningCount
+            ? `<div style="margin-top:0.35rem;font-size:0.75rem;color:var(--warning);">${escapeHtml(String(entry.validation.warningCount))} warning(s) were recorded on this save.</div>`
+            : '';
+        const changeSummary =
+          changeChips || overflowChip
+            ? `${changeChips}${overflowChip}`
+            : '<span style="font-size:0.75rem;color:var(--text-muted);">Full snapshot change recorded.</span>';
+        const rollbackButton =
+          canManageInstanceBranding && entry?.revisionId && entry?.canRollback
+            ? `<button class="btn btn-outline" type="button" data-rollback-revision="${escapeHtml(String(entry.revisionId))}" onclick='rollbackConfigRevision(${JSON.stringify(String(entry.revisionId || ''))})'>Restore previous state</button>`
+            : '';
+        return `<div style="display:flex;justify-content:space-between;gap:0.85rem;align-items:flex-start;padding:0.9rem;border:1px solid var(--border);border-radius:10px;background:var(--bg);flex-wrap:wrap;">
+          <div style="flex:1;min-width:240px;">
+            <div style="font-size:0.85rem;font-weight:600;color:var(--text);">${escapeHtml(formatTimestampLabel(entry?.timestamp))}</div>
+            <div style="font-size:0.76rem;color:var(--text-muted);margin-top:0.25rem;">By ${escapeHtml(entry?.actor || 'system')} · ${escapeHtml(formatStatusLabel(entry?.scope, 'Tenant config'))}${entry?.reason ? ` · ${escapeHtml(entry.reason)}` : ''}</div>
+            <div style="display:flex;gap:0.35rem;flex-wrap:wrap;margin-top:0.55rem;">${changeSummary}</div>
+            ${validationSummary}
+          </div>
+          ${rollbackButton}
+        </div>`;
+      })
+      .join('')
+    : '<div class="data-note">No recent deployment-level branding or domain-control changes have been recorded yet.</div>';
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -415,6 +773,10 @@ function buildSettingsPage(
     .overview-card .status.on { color:var(--success); }
     .overview-card .status.off { color:var(--warning); }
     .data-note { font-size:0.8rem; color:var(--text-muted); padding:1rem; background:var(--bg); border-radius:8px; line-height:1.6; border-left:3px solid var(--accent); }
+    .scope-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:0.75rem; margin:0.75rem 0 1rem; }
+    .scope-card { border:1px solid var(--border); border-radius:10px; padding:0.85rem; background:var(--bg); }
+    .scope-card strong { display:block; margin-bottom:0.35rem; color:var(--text); }
+    .scope-card .meta { font-size:0.75rem; color:var(--text-muted); line-height:1.5; }
     @media(max-width:640px) { .container { padding:1rem; } .overview-grid { grid-template-columns:1fr 1fr; } }
   </style>
 </head>
@@ -763,63 +1125,154 @@ function buildSettingsPage(
       </div>
     </div>
 
-    <!-- White-Label Branding Section -->
-    <div class="section" id="branding-section">
+    ${renderBrandingSection({
+    brand,
+    displayedBranding,
+    displayedBrandingCount,
+    deployMode,
+    currentHost,
+    workerUrl,
+    siteDomain,
+    canManageInstanceBranding,
+    activeBrandScope,
+    ownerSummary,
+  })}
+
+    ${renderDomainControlSection({
+    domainControlReady,
+    domainControlSummary,
+    helpCenterSummary,
+    instanceDomainControl,
+    canManageInstanceBranding,
+    vendorLeakNotice,
+    nextStepItems,
+    dnsPreviewRecords,
+  })}
+
+    <div class="section" id="tenant-isolation-section">
       <div class="section-header">
-        <span class="section-title">🎨 White-Label Branding</span>
-        <span class="badge ${settings.branding?.productName || settings.branding?.logoUrl || settings.branding?.primaryColor ? 'on' : 'off'}">${settings.branding?.productName || settings.branding?.logoUrl || settings.branding?.primaryColor ? 'Custom' : 'Default'}</span>
+        <span class="section-title">🛡️ Tenant Hierarchy &amp; Data Isolation</span>
+        <span class="badge ${tenantIsolationStrict ? 'on' : 'off'}">${tenantIsolationStrict ? 'Strict default' : 'Custom policy'}</span>
       </div>
       <div class="source-desc">
-        Customize the look and feel of your cockpit instance. Changes apply to all pages and emails.
+        Model whether this deployment is standalone, a master tenant, or a sub-tenant. Keep isolation strict by default and only allow cross-tenant learning through anonymized or explicit opt-in rules.
       </div>
-      <div class="field-group">
-        <label>Product Name</label>
-        <input type="text" id="brand-name" placeholder="${escapeHtml(brand.productName)}" value="${escapeHtml(settings.branding?.productName || '')}" maxlength="50" />
-        <div class="hint">Replaces "Visibility Engine" throughout the UI. Leave blank for default.</div>
+      <div class="source-impact">
+        <strong>Role:</strong> ${escapeHtml(tenantIsolationModel.hierarchy.roleLabel)} &middot; <strong>Data boundary:</strong> ${escapeHtml(tenantIsolationModel.privacy.dataIsolationLabel)} &middot; <strong>Learning:</strong> ${escapeHtml(tenantIsolationModel.learning.modeLabel)}
       </div>
-      <div class="field-group">
-        <label>Logo URL</label>
-        <input type="url" id="brand-logo" placeholder="https://example.com/logo.png" value="${escapeHtml(settings.branding?.logoUrl || '')}" />
-        <div class="hint">Square image (min 64\u00D764px). Leave blank to use the default glyph (\u25C9).</div>
+      <div class="data-note" style="margin-top:0.75rem;">
+        Recommended default: <strong>standalone + strict + disabled</strong>. Only relax this when a white-label master tenant explicitly governs approved child tenants.
       </div>
+      ${tenantIsolationRiskNotice}
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem; margin-top:1rem;">
+        <div class="field-group">
+          <label>Organization / Group ID</label>
+          <input type="text" id="tenant-organization-id" placeholder="acme-group" value="${escapeHtml(instanceTenantIsolation.organizationId || '')}" ${!canManageInstanceBranding ? 'disabled' : ''} />
+          <div class="hint">Shared identifier used when a master tenant oversees multiple branded child tenants.</div>
+        </div>
+        <div class="field-group">
+          <label>Tenant Role</label>
+          <select id="tenant-role" ${!canManageInstanceBranding ? 'disabled' : ''}>
+            ${TENANT_HIERARCHY_ROLE_VALUES.map((value) => `<option value="${value}" ${instanceTenantIsolation.tenantRole === value ? 'selected' : ''}>${escapeHtml(formatStatusLabel(value, 'Standalone'))}</option>`).join('')}
+          </select>
+          <div class="hint">Use <em>master</em> only when this deployment governs approved sub-tenants.</div>
+        </div>
+      </div>
+
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem;">
         <div class="field-group">
-          <label>Primary Color</label>
-          <div style="display:flex; gap:0.5rem; align-items:center;">
-            <input type="color" id="brand-primary-color" value="${escapeHtml(settings.branding?.primaryColor || brand.primaryColor)}" style="width:40px;height:36px;padding:2px;border-radius:6px;cursor:pointer;" />
-            <input type="text" id="brand-primary-hex" value="${escapeHtml(settings.branding?.primaryColor || '')}" placeholder="${escapeHtml(brand.primaryColor)}" style="flex:1;" oninput="syncColorPicker(this.value, 'brand-primary-color')" />
-          </div>
-          <div class="hint">Buttons, links, and accent elements</div>
+          <label>Master Tenant ID</label>
+          <input type="text" id="tenant-master-id" placeholder="acme-master" value="${escapeHtml(instanceTenantIsolation.masterTenantId || '')}" ${!canManageInstanceBranding ? 'disabled' : ''} />
+          <div class="hint">Required when this deployment is a sub-tenant under a parent organization.</div>
         </div>
         <div class="field-group">
-          <label>Accent Background</label>
-          <div style="display:flex; gap:0.5rem; align-items:center;">
-            <input type="color" id="brand-accent-bg-color" value="${escapeHtml(settings.branding?.accentBgColor || brand.accentBgColor)}" style="width:40px;height:36px;padding:2px;border-radius:6px;cursor:pointer;" />
-            <input type="text" id="brand-accent-bg-hex" value="${escapeHtml(settings.branding?.accentBgColor || '')}" placeholder="${escapeHtml(brand.accentBgColor)}" style="flex:1;" oninput="syncColorPicker(this.value, 'brand-accent-bg-color')" />
+          <label>Known Sub-tenant IDs</label>
+          <input type="text" id="tenant-subtenant-ids" placeholder="acme-us, acme-eu" value="${escapeHtml(tenantSubtenantList)}" ${!canManageInstanceBranding ? 'disabled' : ''} />
+          <div class="hint">Comma-separated list of approved child tenants for controlled delegation and benchmarking.</div>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem;">
+        <div class="field-group">
+          <label>Data Isolation Mode</label>
+          <select id="tenant-isolation-mode" ${!canManageInstanceBranding ? 'disabled' : ''}>
+            ${DATA_ISOLATION_MODE_VALUES.map((value) => `<option value="${value}" ${instanceTenantIsolation.dataIsolationMode === value ? 'selected' : ''}>${escapeHtml(formatStatusLabel(value, 'Strict'))}</option>`).join('')}
+          </select>
+          <div class="hint">Keep this on <em>strict</em> unless you intentionally allow only aggregate rollups across approved tenants.</div>
+        </div>
+        <div class="field-group">
+          <label>Cross-tenant Learning Mode</label>
+          <select id="tenant-learning-mode" ${!canManageInstanceBranding ? 'disabled' : ''}>
+            ${CROSS_TENANT_LEARNING_MODE_VALUES.map((value) => `<option value="${value}" ${instanceTenantIsolation.crossTenantLearningMode === value ? 'selected' : ''}>${escapeHtml(formatStatusLabel(value, 'Disabled'))}</option>`).join('')}
+          </select>
+          <div class="hint">Use anonymized or explicit opt-in modes only when privacy and contract terms allow it.</div>
+        </div>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:0.75rem; margin:0.75rem 0;">
+        <label style="display:flex; align-items:center; gap:0.75rem; padding:0.75rem; background:var(--bg); border:1px solid var(--border); border-radius:8px; cursor:pointer;">
+          <input type="checkbox" id="tenant-allow-benchmarking" ${instanceTenantIsolation.allowBenchmarking ? 'checked' : ''} ${!canManageInstanceBranding ? 'disabled' : ''} style="width:18px;height:18px;accent-color:var(--accent);cursor:pointer;" />
+          <div>
+            <div style="font-weight:600;font-size:0.9rem;color:var(--text);">Allow anonymized benchmarking</div>
+            <div style="font-size:0.8rem;color:var(--text-muted);">Permits aggregate benchmarks across approved tenants without exposing raw customer data.</div>
           </div>
-          <div class="hint">Light highlight background</div>
-        </div>
+        </label>
+        <label style="display:flex; align-items:center; gap:0.75rem; padding:0.75rem; background:var(--bg); border:1px solid var(--border); border-radius:8px; cursor:pointer;">
+          <input type="checkbox" id="tenant-require-consent" ${instanceTenantIsolation.requireExplicitConsent !== false ? 'checked' : ''} ${!canManageInstanceBranding ? 'disabled' : ''} style="width:18px;height:18px;accent-color:var(--accent);cursor:pointer;" />
+          <div>
+            <div style="font-weight:600;font-size:0.9rem;color:var(--text);">Require explicit consent</div>
+            <div style="font-size:0.8rem;color:var(--text-muted);">Recommended safeguard before any learning, benchmarking, or benchmark-derived recommendations are shared across tenants.</div>
+          </div>
+        </label>
       </div>
+
       <div class="field-group">
-        <label>Support Email</label>
-        <input type="email" id="brand-support-email" placeholder="${escapeHtml(brand.supportEmail)}" value="${escapeHtml(settings.branding?.supportEmail || '')}" />
-        <div class="hint">Shown in footer and email templates. Leave blank for default.</div>
-      </div>
-      <div style="margin-top:0.5rem;">
-        <button class="btn btn-outline btn-danger" style="font-size:0.8rem;" onclick="resetBranding()">🔄 Reset to Defaults</button>
-      </div>
-      <!-- Live Preview -->
-      <div style="margin-top:1rem; padding:1rem; background:var(--bg); border:1px solid var(--border); border-radius:8px;">
-        <div style="font-size:0.8rem; color:var(--text-muted); margin-bottom:0.75rem;">Live Preview</div>
-        <div id="brand-preview" style="display:flex; align-items:center; gap:0.75rem; padding:0.75rem; background:var(--bg-card); border-radius:8px;">
-          <span id="preview-logo" style="font-size:1.5rem;">${settings.branding?.logoUrl ? '<img src="' + escapeHtml(settings.branding.logoUrl) + '" style="width:32px;height:32px;border-radius:4px;" />' : '\u25C9'}</span>
-          <span id="preview-name" style="font-weight:700; font-size:1.1rem;">${escapeHtml(settings.branding?.productName || brand.productName)}</span>
-          <span style="margin-left:auto;">
-            <button id="preview-btn" style="padding:0.4rem 1rem; border-radius:6px; border:none; color:#fff; font-weight:600; font-size:0.8rem; cursor:default; background:${escapeHtml(settings.branding?.primaryColor || brand.primaryColor)};">Sample Button</button>
-          </span>
-        </div>
+        <label>Isolation Notes</label>
+        <textarea id="tenant-isolation-notes" rows="4" placeholder="Document any privacy commitments, approved cross-tenant learning boundaries, or contractual exceptions..." style="width:100%; resize:vertical; font-family:var(--font-mono,monospace);" ${!canManageInstanceBranding ? 'disabled' : ''}>${escapeHtml(instanceTenantIsolation.notes || '')}</textarea>
+        <div class="hint">Use this to capture customer-specific privacy obligations before turning on any shared learning mode.</div>
       </div>
     </div>
+
+    ${renderAuthIdentitySection({
+    authIdentityModel,
+    instanceAuthIdentity,
+    canManageInstanceBranding,
+    authIdentityRiskNotice,
+    authNextStepItems,
+    authIdentityCustomRolesJson,
+    authIdentityCustomPermissionsText,
+    tenantSiteId,
+  })}
+
+    ${renderCommunicationsSection({
+    brandProductName: brand.productName,
+    communicationsModel,
+    instanceCommunications,
+    canManageInstanceBranding,
+    communicationsRiskNotice,
+    communicationsNextStepItems,
+  })}
+
+    ${canManageInstanceBranding
+      ? `
+    <div class="section" id="config-history-section">
+      <div class="section-header">
+        <span class="section-title">🕘 Configuration History &amp; Rollback</span>
+        <span class="badge ${configHistory.length ? 'on' : 'off'}">${configHistory.length ? `${configHistory.length} recent change${configHistory.length === 1 ? '' : 's'}` : 'No history yet'}</span>
+      </div>
+      <div class="source-desc">
+        Review recent deployment-level branding and domain-control updates. Restoring a previous state rolls the shared instance config back to the snapshot captured before the selected change.
+      </div>
+      <div class="data-note" style="margin-bottom:1rem;">
+        This affects the shared white-label deployment only. Personal workspace preferences remain untouched.
+      </div>
+      <div style="display:grid;gap:0.75rem;">
+        ${configHistoryItems}
+      </div>
+    </div>`
+      : ''
+    }
 
     <!-- Community & Support Section -->
     <div class="section">
@@ -870,105 +1323,18 @@ function buildSettingsPage(
 
   <div class="toast" id="toast">Settings saved!</div>
 
-  <script>
-    async function saveSettings() {
-      const btn = document.getElementById('save-btn');
-      btn.disabled = true; btn.textContent = 'Saving...';
-      try {
-        const settings = {
-          cloudflareToken: document.getElementById('cf-token').value.trim(),
-          cloudflareZoneId: document.getElementById('cf-zone').value.trim(),
-          aiApiKey: document.getElementById('ai-key').value.trim(),
-          pageSpeedApiKey: document.getElementById('psi-key').value.trim(),
-          bingApiKey: document.getElementById('bing-key').value.trim(),
-          ga4PropertyId: document.getElementById('ga4-property').value.trim(),
-          vercelToken: document.getElementById('vercel-token').value.trim(),
-          vercelProjectId: document.getElementById('vercel-project').value.trim(),
-          vercelTeamId: document.getElementById('vercel-team').value.trim(),
-          netlifyToken: document.getElementById('netlify-token').value.trim(),
-          netlifySiteId: document.getElementById('netlify-site').value.trim(),
-          shopifyDomain: document.getElementById('shopify-domain').value.trim(),
-          shopifyAccessToken: document.getElementById('shopify-token').value.trim(),
-          timezone: document.getElementById('sched-tz').value,
-          reportHour: parseInt(document.getElementById('sched-hour').value, 10),
-          emailPrefs: {
-            lifecycle: document.getElementById('pref-lifecycle').checked,
-            productUpdates: document.getElementById('pref-product').checked,
-            seoTips: document.getElementById('pref-seo').checked,
-            creditAlerts: document.getElementById('pref-credits').checked,
-          },
-          branding: {
-            productName: document.getElementById('brand-name').value.trim() || undefined,
-            logoUrl: document.getElementById('brand-logo').value.trim() || undefined,
-            primaryColor: document.getElementById('brand-primary-hex').value.trim() || undefined,
-            accentBgColor: document.getElementById('brand-accent-bg-hex').value.trim() || undefined,
-            supportEmail: document.getElementById('brand-support-email').value.trim() || undefined,
-          }
-        };
-        // Strip undefined branding fields
-        if (settings.branding) {
-          Object.keys(settings.branding).forEach(k => { if (settings.branding[k] === undefined) delete settings.branding[k]; });
-          if (Object.keys(settings.branding).length === 0) delete settings.branding;
-        }
-        const resp = await fetch('${workerUrl}/my/settings', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(settings)
-        });
-        if (!resp.ok) throw new Error('Save failed');
-        const toast = document.getElementById('toast');
-        toast.classList.add('show');
-        setTimeout(() => toast.classList.remove('show'), 3000);
-      } catch (e) {
-        alert('Failed to save: ' + e.message);
-      } finally {
-        btn.disabled = false; btn.textContent = '💾 Save Settings';
-      }
-    }
-
-    function syncColorPicker(hex, pickerId) {
-      if (/^#[0-9a-fA-F]{6}$$/.test(hex)) {
-        document.getElementById(pickerId).value = hex;
-      }
-      updateBrandPreview();
-    }
-
-    // Color picker → text input sync
-    document.getElementById('brand-primary-color')?.addEventListener('input', function() {
-      document.getElementById('brand-primary-hex').value = this.value;
-      updateBrandPreview();
-    });
-    document.getElementById('brand-accent-bg-color')?.addEventListener('input', function() {
-      document.getElementById('brand-accent-bg-hex').value = this.value;
-    });
-
-    // Live preview updates
-    ['brand-name','brand-logo','brand-primary-hex','brand-support-email'].forEach(function(id) {
-      var el = document.getElementById(id);
-      if (el) el.addEventListener('input', updateBrandPreview);
-    });
-
-    function updateBrandPreview() {
-      var name = document.getElementById('brand-name').value.trim() || '${escapeHtml(brand.productName)}';
-      var logo = document.getElementById('brand-logo').value.trim();
-      var color = document.getElementById('brand-primary-hex').value.trim() || '${escapeHtml(brand.primaryColor)}';
-      document.getElementById('preview-name').textContent = name;
-      document.getElementById('preview-logo').innerHTML = logo ? '<img src="' + logo + '" style="width:32px;height:32px;border-radius:4px;" />' : '\u25C9';
-      document.getElementById('preview-btn').style.background = color;
-    }
-
-    function resetBranding() {
-      if (!confirm('Reset all branding to platform defaults?')) return;
-      document.getElementById('brand-name').value = '';
-      document.getElementById('brand-logo').value = '';
-      document.getElementById('brand-primary-hex').value = '';
-      document.getElementById('brand-primary-color').value = '${escapeHtml(brand.primaryColor)}';
-      document.getElementById('brand-accent-bg-hex').value = '';
-      document.getElementById('brand-accent-bg-color').value = '${escapeHtml(brand.accentBgColor)}';
-      document.getElementById('brand-support-email').value = '';
-      updateBrandPreview();
-    }
-  </script>
+  ${renderSettingsClientScript({
+      workerUrl,
+      userEmail,
+      brand,
+      activeBrandScope,
+      canManageInstanceBranding,
+      tenantSiteId,
+      brandingState: {
+        instance: instanceBranding,
+        personal: personalBranding,
+      },
+    })}
 </body>
 </html>`;
 }

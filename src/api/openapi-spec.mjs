@@ -12,7 +12,7 @@
  * @module api/openapi-spec
  */
 
-import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { APP_BRAND_DEFAULTS as PLATFORM_DEFAULTS } from '../config/app-brand.mjs';
 import { CACHE_HEADERS } from '../config/api-constants.mjs';
 
 const _host = new URL(PLATFORM_DEFAULTS.siteUrl).hostname;
@@ -1828,11 +1828,72 @@ export const OPENAPI_SPEC = {
 };
 
 /**
+ * Build a request-aware OpenAPI spec with the active hostname as the default server.
+ * @param {Request|string|null} [request]
+ * @returns {object}
+ */
+/**
+ * Build a tenant-aware OpenAPI spec.
+ *
+ * @param {Request|string|null} [request]
+ * @param {object|null} [tenant] - Resolved tenant context (from resolveTenantContext)
+ * @returns {object} OpenAPI spec with branding injected from tenant config
+ */
+export function buildOpenAPISpec(request = null, tenant = null) {
+  const spec = JSON.parse(JSON.stringify(OPENAPI_SPEC));
+
+  // Inject tenant branding into the info block
+  const brand = tenant?.config?.branding ?? null;
+  const domainControl = tenant?.config?.domainControl ?? null;
+  const productName =
+    (typeof brand?.productName === 'string' && brand.productName.trim()) ||
+    PLATFORM_DEFAULTS.productName;
+  const productDescription =
+    (typeof brand?.productTagline === 'string' && brand.productTagline.trim()) ||
+    spec.info.description;
+  const docsUrl =
+    (typeof domainControl?.docsUrl === 'string' && domainControl.docsUrl.trim()) ||
+    PLATFORM_DEFAULTS.docsUrl;
+  const supportEmail =
+    (typeof domainControl?.supportEmail === 'string' && domainControl.supportEmail.trim()) ||
+    '';
+
+  spec.info.title = `${productName} API`;
+  spec.info.description = productDescription;
+  spec.info.contact = {
+    name: `${productName} Support`,
+    url: `${docsUrl}/api`,
+    ...(supportEmail ? { email: supportEmail } : {}),
+  };
+
+  if (!request) {
+    return spec;
+  }
+
+  try {
+    const url = request instanceof Request ? new URL(request.url) : new URL(String(request));
+    if (spec?.servers?.[0]?.variables?.host) {
+      spec.servers[0].variables.host.default = url.host;
+    }
+    // Override contact URL with the actual request origin if no branded docs URL
+    if (!domainControl?.docsUrl?.trim()) {
+      spec.info.contact.url = `${url.origin}/docs`;
+    }
+    return spec;
+  } catch {
+    return spec;
+  }
+}
+
+/**
  * Serve the OpenAPI spec as JSON.
+ * @param {Request|string|null} [request]
+ * @param {object|null} [tenant]
  * @returns {Response}
  */
-export function handleOpenAPISpec() {
-  return new Response(JSON.stringify(OPENAPI_SPEC, null, 2), {
+export function handleOpenAPISpec(request = null, tenant = null) {
+  const spec = buildOpenAPISpec(request, tenant);
+  return new Response(JSON.stringify(spec, null, 2), {
     headers: {
       'Content-Type': 'application/json',
       'Cache-Control': CACHE_HEADERS.PUBLIC_LONG,

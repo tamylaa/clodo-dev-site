@@ -33,6 +33,12 @@ import { esc } from './utils/escaping.mjs';
 import { getCriticalCSS } from '../../utils/critical-css.mjs';
 import { streamHTML, sectionChunk } from '../../utils/streaming-ssr.mjs';
 import { NAV_ITEMS } from '../../config/page-nav.mjs';
+import {
+  brandCSSOverrides,
+  brandScriptOverrides,
+  getBrandFaviconHref,
+  getBrandOgImageUrl,
+} from '@internal/cloudflare-wl-platform/brand';
 
 // ── Asset hashing for cache-busted external CSS/JS ───────────────────────
 let _cssHash = null,
@@ -133,6 +139,11 @@ export function buildCockpitHTML(d) {
   const title = esc(d.meta?.siteDomain || 'Analytics');
   const authContext = d.authContext || null;
   const injections = d.injections || {};
+  const brand = d.meta?.branding || {};
+  const brandCss = brandCSSOverrides(brand);
+  const brandJs = brandScriptOverrides(brand);
+  const faviconHref = getBrandFaviconHref(brand);
+  const ogImageUrl = getBrandOgImageUrl(brand, '/og-image.png');
 
   return (
     `<!DOCTYPE html>
@@ -143,11 +154,26 @@ export function buildCockpitHTML(d) {
   <title>${esc(d.meta?.productName || 'Visibility Engine')} · ` +
     title +
     `</title>
+  <link rel="icon" href="` +
+    esc(faviconHref) +
+    `">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="` +
+    esc(d.meta?.productName || 'Visibility Engine') +
+    ` · ` +
+    title +
+    `">
+  <meta property="og:image" content="` +
+    esc(ogImageUrl) +
+    `">
 
   <!-- Critical CSS: inlined for instant first paint -->
   <style>` +
     getCriticalCSS() +
     `</style>
+  ` +
+    (brandCss ? `<style>${brandCss}</style>` : '') +
+    `
 
   <!-- Full CSS: async-loaded via media swap (non-render-blocking) -->
   <link rel="stylesheet" href="/cockpit.css?v=` +
@@ -245,6 +271,9 @@ window.__cockpitData = ` +
 <script src="/cockpit.js?v=` +
     jsHash +
     `" defer></script>
+` +
+    (brandJs ? `\n<script>${brandJs}</script>` : '') +
+    `
 
 ` +
     (injections.beforeBody || '') +
@@ -293,6 +322,11 @@ export function streamCockpitHTML(earlyMetaOrD, computeFnOrOptions, maybeOptions
   const jsHash = getJSHash();
   const title = esc(earlyMeta.meta?.siteDomain || 'Analytics');
   const criticalCSS = getCriticalCSS();
+  const earlyBrand = earlyMeta.meta?.branding || {};
+  const brandCss = brandCSSOverrides(earlyBrand);
+  const brandJs = brandScriptOverrides(earlyBrand);
+  const faviconHref = getBrandFaviconHref(earlyBrand);
+  const ogImageUrl = getBrandOgImageUrl(earlyBrand, '/og-image.png');
 
   return streamHTML(
     async function* () {
@@ -304,7 +338,12 @@ export function streamCockpitHTML(earlyMetaOrD, computeFnOrOptions, maybeOptions
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${esc(earlyMeta.meta?.productName || 'Visibility Engine')} · ${title}</title>
+  <link rel="icon" href="${esc(faviconHref)}">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="${esc(earlyMeta.meta?.productName || 'Visibility Engine')} · ${title}">
+  <meta property="og:image" content="${esc(ogImageUrl)}">
   <style>${criticalCSS}</style>
+  ${brandCss ? `<style>${brandCss}</style>` : ''}
   <link rel="stylesheet" href="/cockpit.css?v=${cssHash}" media="print" onload="this.media='all'">
   <noscript><link rel="stylesheet" href="/cockpit.css?v=${cssHash}"></noscript>
   <link rel="preload" href="/cockpit.js?v=${jsHash}" as="script">

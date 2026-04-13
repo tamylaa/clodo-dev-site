@@ -13,7 +13,7 @@ import { createAnalyticsConfigManager } from '../ai/config-manager.mjs';
 import { parseContactsFromEnv } from '../notifications/index.js';
 import { TTL, TTL_MS } from '../config/ttl.mjs';
 import { CONTENT_AUDIT_LIMITS } from '../config/content-audit-limits.mjs';
-import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { APP_BRAND_DEFAULTS as PLATFORM_DEFAULTS } from '../config/app-brand.mjs';
 import { ACTION_ROUTES } from '../config/api-constants.mjs';
 import { extractShopifyPlanContext, SHOPIFY_PLAN_LIMITS } from './shopify-plan-context.mjs';
 import { jsonResp as _sharedJsonResp } from '../utils/api-envelope.mjs';

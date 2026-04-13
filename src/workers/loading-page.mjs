@@ -13,7 +13,7 @@
  * into an opportunity for optional configuration.
  */
 
-import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { APP_BRAND_DEFAULTS as PLATFORM_DEFAULTS } from '../config/app-brand.mjs';
 
 /**
  * Escape HTML entities for safe interpolation.

@@ -23,6 +23,7 @@ import {
   verifyAdminToken,
   verifyTestKey,
   validateRequiredSecrets,
+  buildTenantContextFromConfig,
 } from './middleware.mjs';
 import { captureError, ErrorSeverity } from '../monitoring/error-monitor.mjs';
 import { handleGetErrors, handleClearErrors } from './error-dashboard.mjs';
@@ -58,7 +59,7 @@ import { handleDashboardActions } from './dashboard-actions.mjs';
 import { handleAdminUsers } from './admin-users-dashboard.mjs';
 import { handleAdminEnrich } from './admin-enrichment.mjs';
 import { handleTenantRoutes } from '../tenancy/tenant-api.mjs';
-import { resolveTenantContext } from '../tenancy/tenant-context.mjs';
+import { resolveTenantContext } from '@internal/cloudflare-wl-platform/tenancy';
 import {
   destroySession,
   getRememberedEmail,
@@ -73,11 +74,12 @@ import { requireTier } from './tier-gate.mjs';
 import { rateLimitMiddleware } from './rate-limiter.mjs';
 import { getMessage } from '../config/i18n-messages.mjs';
 import { SERVICE_NAMES } from '../config/service-names.mjs';
-import { resolveBrand } from '../config/brand.mjs';
+import { resolveBrand } from '@internal/cloudflare-wl-platform/brand';
 import { requestLogger, toStructuredConsole } from '../platform/logger.mjs';
 import {
   SECURITY_HEADERS,
   resolveContentSecurityPolicy,
+  resolveEmbedContentSecurityPolicy,
 } from '../config/security-headers.mjs';
 
 // ── Share System ──────────────────────────────────────────────────────────
@@ -91,6 +93,35 @@ import { handleShareManagementPage } from '../sharing/share-management-page.mjs'
 import { handleShareCockpit, handleShareAction } from '../sharing/share-cockpit.mjs';
 import { handleShareCTATracking } from '../sharing/share-events.mjs';
 import { handleShareEmail } from '../sharing/share-email.mjs';
+
+// ── Webhook Delivery ──────────────────────────────────────────────────────
+import {
+  handleListWebhooks,
+  handleCreateWebhook,
+  handleUpdateWebhook,
+  handleDeleteWebhook,
+  handleInternalWebhookDeliver,
+} from './webhook-routes.mjs';
+
+// ── Partner Admin Portal ───────────────────────────────────────────
+import {
+  handlePartnerPortal,
+  handlePartnerListTenants,
+  handlePartnerGetTenantDetails,
+  handlePartnerUpdateTenantBranding,
+  handlePartnerGetTenantUsage,
+  handlePartnerSandboxToggle,
+  handlePartnerUsageRollup,
+  handleSlaStatus,
+} from './partner-routes.mjs';
+import {
+  handlePwaManifest,
+  handleMobileConfig,
+  handleDataResidency,
+  handleAuditExport,
+  handleDpaStatus,
+  handleComplianceSummary,
+} from './mobile-compliance-routes.mjs';
 
 // ── Free Audit (public, no-auth) ──────────────────────────────────────────
 import { handleAuditPage, handleAuditRequest, handleAuditConfirm } from './free-audit.mjs';
@@ -171,8 +202,35 @@ app.use('*', async (c, next) => {
   const log = toStructuredConsole(
     requestLogger(c.req.raw, c.env, { service: SERVICE_NAMES.INDEX_NOTIFICATION })
   );
+
+  // VISUAL TEST MODE — dev only, never active in production.
+  // Activated by VISUAL_TEST_MODE="true" in wrangler.toml [env.visual-test] only.
+  // SECURITY: This bypass is only active when VISUAL_TEST_MODE is explicitly set to
+  // the string "true". Verify this env var is absent from production wrangler config
+  // before deployment.
+  if (c.env.VISUAL_TEST_MODE === 'true') {
+    const testBrandHeader = c.req.header('X-Test-Brand');
+    if (testBrandHeader) {
+      try {
+        const { tenantId, config } = JSON.parse(
+          Buffer.from(testBrandHeader, 'base64').toString('utf-8')
+        );
+        const testContext = buildTenantContextFromConfig(tenantId, config, c.env);
+        c.set('tenant', testContext);
+        await next();
+        return;
+      } catch (e) {
+        console.error('[visual-test] Invalid X-Test-Brand header:', e.message);
+        // Fall through to normal resolution on malformed header
+      }
+    }
+  }
+
   try {
-    const tenant = await resolveTenantContext(c.req.raw, c.env);
+    const pathname = new URL(c.req.url).pathname;
+    const tenant = await resolveTenantContext(c.req.raw, c.env, {
+      skipConfig: pathname.startsWith('/api/v1/'),
+    });
     c.set('tenant', tenant);
   } catch (err) {
     log.error('[Router] Tenant resolution failed:', err.message);
@@ -683,14 +741,24 @@ app.patch('/my/shares/:token/pause', requireTier('starter'), async (c) => {
 });
 
 // Public share view (no auth — token-based access)
+// Applies tenant embed CSP so partners can iframe the share cockpit in their own apps.
 app.get('/s/:token', async (c) => {
-  return handleShareCockpit(
+  const response = await handleShareCockpit(
     c.req.raw,
     c.env,
     c.get('tenant'),
     c.executionCtx,
     c.req.param('token')
   );
+  const allowedOrigins = c.get('tenant')?.config?.embed?.allowedEmbedOrigins ?? [];
+  const embedCsp = resolveEmbedContentSecurityPolicy(allowedOrigins);
+  const headers = new Headers(response.headers);
+  headers.set('Content-Security-Policy', embedCsp);
+  // When embedding is allowed, X-Frame-Options must be removed so browsers honour CSP instead
+  if (allowedOrigins.length > 0) {
+    headers.delete('X-Frame-Options');
+  }
+  return new Response(response.body, { status: response.status, headers });
 });
 
 // Collaborator action (mark step done via share token)
@@ -717,8 +785,100 @@ app.post('/api/share-email', requireTier('starter'), async (c) => {
   if (!sessionUser?.email) {
     return c.json({ ok: false, error: getMessage('AUTHENTICATION_REQUIRED', {}, locale) }, 401);
   }
-  return handleShareEmail(c.req.raw, c.env, sessionUser.email);
+  return handleShareEmail(c.req.raw, c.env, sessionUser.email, c.executionCtx);
 });
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Webhook Subscription Routes (/my/webhooks — session-gated, Growth tier)
+// ═══════════════════════════════════════════════════════════════════════════
+
+app.get('/my/webhooks', requireTier('growth'), async (c) => {
+  const sessionUser = await getSessionUser(c.req.raw, c.env);
+  if (!sessionUser) {
+    return c.json({ ok: false, error: 'Authentication required' }, 401);
+  }
+  return handleListWebhooks(c.req.raw, c.env, c.get('tenant'));
+});
+
+app.post('/my/webhooks', requireTier('growth'), async (c) => {
+  const sessionUser = await getSessionUser(c.req.raw, c.env);
+  if (!sessionUser) {
+    return c.json({ ok: false, error: 'Authentication required' }, 401);
+  }
+  return handleCreateWebhook(c.req.raw, c.env, c.get('tenant'));
+});
+
+app.patch('/my/webhooks/:subId', requireTier('growth'), async (c) => {
+  const sessionUser = await getSessionUser(c.req.raw, c.env);
+  if (!sessionUser) {
+    return c.json({ ok: false, error: 'Authentication required' }, 401);
+  }
+  return handleUpdateWebhook(c.req.raw, c.env, c.get('tenant'), c.req.param('subId'));
+});
+
+app.delete('/my/webhooks/:subId', requireTier('growth'), async (c) => {
+  const sessionUser = await getSessionUser(c.req.raw, c.env);
+  if (!sessionUser) {
+    return c.json({ ok: false, error: 'Authentication required' }, 401);
+  }
+  return handleDeleteWebhook(c.req.raw, c.env, c.get('tenant'), c.req.param('subId'));
+});
+
+// Internal webhook delivery trigger (service-binding or admin token only)
+app.post('/api/webhooks/deliver', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return c.json({ ok: false, error: 'Unauthorized' }, 401);
+  }
+  return handleInternalWebhookDeliver(c.req.raw, c.env, c.executionCtx);
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Partner Admin Portal Routes
+// ═══════════════════════════════════════════════════════════════════════════
+
+// Partner portal SPA
+app.get('/partner/admin', (c) => handlePartnerPortal(c.req.raw, c.env, c.get('tenant')));
+
+// Partner API — list tenants
+app.get('/api/partner/tenants', (c) => handlePartnerListTenants(c.req.raw, c.env));
+
+// Partner API — single tenant detail
+app.get('/api/partner/tenants/:tenantId', (c) =>
+  handlePartnerGetTenantDetails(c.req.raw, c.env, c.req.param('tenantId'))
+);
+
+// Partner API — update tenant branding
+app.patch('/api/partner/tenants/:tenantId/branding', (c) =>
+  handlePartnerUpdateTenantBranding(c.req.raw, c.env, c.req.param('tenantId'), c.executionCtx)
+);
+
+// Partner API — per-tenant usage
+app.get('/api/partner/tenants/:tenantId/usage', (c) =>
+  handlePartnerGetTenantUsage(c.req.raw, c.env, c.req.param('tenantId'))
+);
+
+// Partner API — sandbox toggle
+app.post('/api/partner/tenants/:tenantId/sandbox', (c) =>
+  handlePartnerSandboxToggle(c.req.raw, c.env, c.req.param('tenantId'), c.executionCtx)
+);
+
+// Partner API — usage rollup across all tenants
+app.get('/api/partner/usage-rollup', (c) => handlePartnerUsageRollup(c.req.raw, c.env));
+
+// SLA status — tenant-scoped, vendor-agnostic
+app.get('/api/sla/status', (c) => handleSlaStatus(c.req.raw, c.env, c.get('tenant')));
+
+// ── Mobile & PWA ─────────────────────────────────────────────────────────────
+// Public manifest — served to the browser during PWA install; tenant-branded.
+app.get('/manifest.webmanifest', (c) => handlePwaManifest(c.req.raw, c.env));
+// Admin: mobile config summary for partner portal.
+app.get('/api/mobile/config', (c) => handleMobileConfig(c.req.raw, c.env));
+
+// ── Compliance & Data Residency ───────────────────────────────────────────────
+app.get('/api/compliance/data-residency', (c) => handleDataResidency(c.req.raw, c.env));
+app.get('/api/compliance/audit-export', (c) => handleAuditExport(c.req.raw, c.env));
+app.get('/api/compliance/dpa-status', (c) => handleDpaStatus(c.req.raw, c.env));
+app.get('/api/compliance/summary', (c) => handleComplianceSummary(c.req.raw, c.env));
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Infrastructure Routes
@@ -764,14 +924,18 @@ app.all('/admin/oauth/*', async (c) => {
 
 // Tenant management (admin only)
 app.all('/api/tenants/*', async (c) => {
-  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
-    return jsonError('Unauthorized — admin access required', 403, c.req.raw);
+  const hasTenantRouteAccess =
+    isServiceBindingOrAdmin(c.req.raw, c.env) || (await isAuthorizedAPIRequest(c.req.raw, c.env));
+  if (!hasTenantRouteAccess) {
+    return jsonError('Unauthorized — admin or authenticated owner access required', 403, c.req.raw);
   }
   return withCors(await handleTenantRoutes(c.req.raw, c.env), c.req.raw);
 });
 app.all('/api/tenants', async (c) => {
-  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
-    return jsonError('Unauthorized — admin access required', 403, c.req.raw);
+  const hasTenantRouteAccess =
+    isServiceBindingOrAdmin(c.req.raw, c.env) || (await isAuthorizedAPIRequest(c.req.raw, c.env));
+  if (!hasTenantRouteAccess) {
+    return jsonError('Unauthorized — admin or authenticated owner access required', 403, c.req.raw);
   }
   return withCors(await handleTenantRoutes(c.req.raw, c.env), c.req.raw);
 });
@@ -1314,13 +1478,35 @@ app.all('/admin/*', async (c) => {
 // Agent API v1 — Versioned, envelope-wrapped responses
 // ═══════════════════════════════════════════════════════════════════════════
 
-app.get('/api/openapi.json', () => handleOpenAPISpec());
+app.get('/api/openapi.json', (c) => handleOpenAPISpec(c.req.raw, c.get('tenant')));
 // v1Routes enforce API-key auth (agentAuthMiddleware) + requireFeature('api') tier gate
 app.route('/api/v1', v1Routes);
 
 // Test-only routes
 app.all('/__test/*', async (c) => {
   return handleTestRoutes(c.req.raw, c.env, verifyTestKey);
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Visual Test Dev Routes — only registered when VISUAL_TEST_MODE === "true"
+// SECURITY: These routes must never be reachable in production.
+// They are registered lazily so they do not exist in normal runtime.
+// ═══════════════════════════════════════════════════════════════════════════
+
+// Dynamic import keeps the email-preview module out of production bundles.
+// The guard ensures these routes are wired only when the flag is explicitly set.
+let _visualTestRoutesRegistered = false;
+app.use('/dev/*', async (c, next) => {
+  if (c.env.VISUAL_TEST_MODE !== 'true') {
+    return c.json({ error: 'Not found' }, 404);
+  }
+  if (!_visualTestRoutesRegistered) {
+    const { handleEmailPreview, handleEmailPreviewIndex } = await import('./dev-email-preview.mjs');
+    app.get('/dev/email-preview', handleEmailPreviewIndex);
+    app.get('/dev/email-preview/:template', handleEmailPreview);
+    _visualTestRoutesRegistered = true;
+  }
+  return next();
 });
 
 // Default JSON 404 to preserve previous behavior expected by integration tests

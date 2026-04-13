@@ -18,7 +18,7 @@
  */
 
 import { isServiceBindingOrAdmin } from './middleware.mjs';
-import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { APP_BRAND_DEFAULTS as PLATFORM_DEFAULTS } from '../config/app-brand.mjs';
 import { TTL } from '../config/ttl.mjs';
 import { PAGESPEED_API } from '../config/api-constants.mjs';
 import { createLogger } from '../platform/logger.mjs';

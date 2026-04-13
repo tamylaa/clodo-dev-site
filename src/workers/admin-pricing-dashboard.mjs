@@ -41,6 +41,8 @@ const DEFAULT_RULE_DRAFT = Object.freeze({
   proBadge: 'SAVE 40%',
 });
 
+const RESELLER_GUIDANCE_ENDPOINT = '/api/tenants/:id/billing-reseller';
+
 function normalizeToken(value) {
   if (typeof value !== 'string') {
     return null;
@@ -78,6 +80,73 @@ function buildPreviewContext(url) {
   };
 }
 
+function buildResellerGuidance(preview = {}) {
+  const growthMonthly = Number(preview?.tiers?.growth?.prices?.monthly?.amount) || 2400;
+  const proMonthly = Number(preview?.tiers?.pro?.prices?.monthly?.amount) || 4900;
+
+  return {
+    recommendedEndpoint: RESELLER_GUIDANCE_ENDPOINT,
+    principles: [
+      'Keep global pricing policy here and apply per-tenant reseller posture through the dedicated tenant endpoint.',
+      'Use external portal mode when vendor visibility must stay hidden for partner-managed invoices.',
+      'Enable usage reporting whenever downstream client invoicing or margin reconciliation is required.',
+    ],
+    modes: {
+      direct: {
+        label: 'Direct platform billing',
+        portalMode: 'platform',
+        vendorVisibility: 'visible',
+        usageReportingEnabled: false,
+        samplePayload: {
+          mode: 'direct',
+          portalMode: 'platform',
+          vendorVisibility: 'visible',
+          resellerMarginMode: 'none',
+          usageReportingEnabled: false,
+        },
+      },
+      hybrid: {
+        label: 'Hybrid co-branded billing',
+        portalMode: 'platform',
+        vendorVisibility: 'co_branded',
+        usageReportingEnabled: true,
+        samplePayload: {
+          mode: 'hybrid',
+          portalMode: 'platform',
+          vendorVisibility: 'co_branded',
+          resellerMarginMode: 'fixed_pct',
+          defaultMarkupPercent: 15,
+          usageReportingEnabled: true,
+          downstreamInvoiceFormat: 'csv',
+          usagePricing: {
+            baseMonthlyCents: Math.round(growthMonthly * 0.8),
+          },
+        },
+      },
+      reseller: {
+        label: 'Partner-managed / white-label',
+        portalMode: 'external',
+        vendorVisibility: 'hidden',
+        usageReportingEnabled: true,
+        samplePayload: {
+          mode: 'reseller',
+          portalMode: 'external',
+          partnerPortalUrl: 'https://partner.example.com/billing',
+          partnerSupportEmail: 'billing@partner.example.com',
+          vendorVisibility: 'hidden',
+          resellerMarginMode: 'fixed_pct',
+          defaultMarkupPercent: 25,
+          usageReportingEnabled: true,
+          downstreamInvoiceFormat: 'json',
+          usagePricing: {
+            baseMonthlyCents: Math.round(proMonthly * 0.72),
+          },
+        },
+      },
+    },
+  };
+}
+
 export async function handleAdminPricing(c) {
   if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
     return jsonError('Unauthorized - admin access required', 403, c.req.raw);
@@ -93,6 +162,7 @@ export async function handleAdminPricing(c) {
     stage: previewContext.stage,
     segment: previewContext.segment,
   });
+  const resellerGuidance = buildResellerGuidance(preview);
 
   if (format === 'json') {
     return c.json({
@@ -102,11 +172,12 @@ export async function handleAdminPricing(c) {
       controls,
       previewContext,
       preview,
+      resellerGuidance,
     });
   }
 
   const authHeader = c.req.raw.headers.get('Authorization') || '';
-  return new Response(renderPricingDashboard({ controls, preview, previewContext, authHeader }), {
+  return new Response(renderPricingDashboard({ controls, preview, previewContext, authHeader, resellerGuidance }), {
     headers: { 'Content-Type': 'text/html; charset=utf-8' },
   });
 }
@@ -122,6 +193,7 @@ export async function handleAdminPricingConfig(c) {
     key: PRICING_CONTROL_KV_KEY,
     schemaVersion: PRICING_CONTROL_SCHEMA_VERSION,
     controls,
+    resellerGuidance: buildResellerGuidance(),
   });
 }
 
@@ -164,6 +236,7 @@ export async function handleAdminPricingSave(c) {
     controls,
     preview,
     previewContext,
+    resellerGuidance: buildResellerGuidance(preview),
   });
 }
 
@@ -183,7 +256,7 @@ export async function handleAdminPricingReset(c) {
   return c.json({ ok: true, message: 'Pricing controls reset to defaults', controls });
 }
 
-function renderPricingDashboard({ controls, preview, previewContext, authHeader }) {
+function renderPricingDashboard({ controls, preview, previewContext, authHeader, resellerGuidance }) {
   const safeJson = (value) => JSON.stringify(value).replace(/</g, '\\u003c');
 
   const initial = {
@@ -191,6 +264,7 @@ function renderPricingDashboard({ controls, preview, previewContext, authHeader 
     preview,
     previewContext,
     authHeader,
+    resellerGuidance,
   };
 
   const tierRows = Object.entries(preview.tiers || {})
@@ -206,6 +280,22 @@ function renderPricingDashboard({ controls, preview, previewContext, authHeader 
           <td>${esc(annual)}</td>
         </tr>`;
     })
+    .join('');
+
+  const resellerModeCards = Object.entries(resellerGuidance?.modes || {})
+    .map(([modeKey, mode]) => `
+      <article class="reseller-mode-card">
+        <div class="mode-head">
+          <strong>${esc(mode.label || modeKey)}</strong>
+          <span class="mode-pill">${esc(modeKey)}</span>
+        </div>
+        <div class="hint">Portal: <code>${esc(mode.portalMode || 'platform')}</code> · Visibility: <code>${esc(mode.vendorVisibility || 'visible')}</code> · Usage reporting: <code>${String(Boolean(mode.usageReportingEnabled))}</code></div>
+        <pre class="code-sample">${esc(JSON.stringify(mode.samplePayload || {}, null, 2))}</pre>
+      </article>`)
+    .join('');
+
+  const resellerPrinciples = (resellerGuidance?.principles || [])
+    .map((item) => `<li>${esc(item)}</li>`)
     .join('');
 
   return `<!DOCTYPE html>
@@ -605,6 +695,51 @@ function renderPricingDashboard({ controls, preview, previewContext, authHeader 
       margin-bottom: 8px;
       font-size: 0.78rem;
     }
+
+    .reseller-rollout-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .reseller-mode-card {
+      border: 1px solid #d8e7f2;
+      border-radius: 12px;
+      background: #fbfdff;
+      padding: 10px;
+    }
+    .mode-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .mode-pill {
+      border-radius: 999px;
+      background: #e6f4fb;
+      color: #0f5f87;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      text-transform: capitalize;
+    }
+    .code-sample {
+      margin: 8px 0 0;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: #0f172a;
+      color: #dbeafe;
+      overflow: auto;
+      font-size: 0.74rem;
+      line-height: 1.45;
+    }
+    .rollout-list {
+      margin: 8px 0 0 18px;
+      color: var(--muted);
+      font-size: 0.82rem;
+      line-height: 1.55;
+    }
   </style>
 </head>
 <body>
@@ -637,6 +772,17 @@ function renderPricingDashboard({ controls, preview, previewContext, authHeader 
       <div class="journey-note">
         Important: Preview country is simulated here, but live billing country comes from the request geolocation header.
       </div>
+    </section>
+
+    <section class="card">
+      <h2>Reseller Billing Rollout</h2>
+      <p class="hint">Use this console for global pricing policy. Apply tenant-specific reseller posture through the dedicated control-plane endpoint so the system of record stays clean and auditable.</p>
+      <div class="draft-box">
+        <div class="k">Recommended tenant endpoint</div>
+        <div class="v"><code>${esc(resellerGuidance?.recommendedEndpoint || RESELLER_GUIDANCE_ENDPOINT)}</code></div>
+      </div>
+      <ul class="rollout-list">${resellerPrinciples}</ul>
+      <div class="reseller-rollout-grid">${resellerModeCards}</div>
     </section>
 
     <section class="grid">

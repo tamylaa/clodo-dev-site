@@ -8,7 +8,8 @@
  *   - Upgrade nudge toast
  */
 
-import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { APP_BRAND_DEFAULTS as PLATFORM_DEFAULTS } from '../config/app-brand.mjs';
+import { IN_APP_MESSAGE_STYLE, resolveCommunications } from '../config/communications.mjs';
 import { escapeHtml, sanitizeUrl } from '../utils/sanitize.mjs';
 import { t } from '../i18n/index.mjs';
 
@@ -70,7 +71,9 @@ const COMPONENT_STYLES = `
 /**
  * Build a setup status banner showing connected/missing data sources.
  */
-export function buildSetupStatusBanner(workerUrl, siteUrl, userEmail, sources) {
+export function buildSetupStatusBanner(workerUrl, siteUrl, userEmail, sources, brand = PLATFORM_DEFAULTS, communicationsConfig = {}) {
+  const communications = resolveCommunications(communicationsConfig, brand);
+  const inApp = communications.inApp;
   const items = [
     { key: 'gsc', label: t('setup.source.gsc'), icon: '\uD83D\uDD0D', connected: sources.gsc },
     { key: 'bing', label: t('setup.source.bing'), icon: '\uD83D\uDD0E', connected: sources.bing },
@@ -111,13 +114,25 @@ export function buildSetupStatusBanner(workerUrl, siteUrl, userEmail, sources) {
   if (allConnected) {
     return '';
   }
+  if (inApp.bannerStyle === IN_APP_MESSAGE_STYLE.SUPPRESSED && !inApp.setupBannerTitle && !inApp.setupBannerBody) {
+    return '';
+  }
 
   const ringSize = 40;
   const r = 16;
   const strokeColor = pct >= 50 ? 'var(--accent,#3b82f6)' : 'var(--warning,#f59e0b)';
+  const titleText = inApp.setupBannerTitle || t('setup.banner.title', { connected: connectedCount, total: totalCount });
+  const dismissLabel = inApp.dismissLabel || t('common.dismiss');
+  const secondaryLabel = inApp.supportCtaLabel || t('setup.banner.aiCredits');
+  const bannerStyle = inApp.bannerStyle === IN_APP_MESSAGE_STYLE.MINIMAL
+    ? 'background:var(--bg-card,#111827);border-bottom:1px solid var(--border,#334155);'
+    : '';
+  const bannerBody = inApp.setupBannerBody
+    ? `<div style="font-size:0.78rem;color:var(--text-muted,#94a3b8);margin-top:0.3rem;">${escapeHtml(inApp.setupBannerBody)}</div>`
+    : `<div class="setup-banner-pills">${pillsHtml}</div>`;
 
   return `${COMPONENT_STYLES}
-<div id="setup-status-banner" class="setup-banner">
+<div id="setup-status-banner" class="setup-banner" style="${bannerStyle}">
   <div class="setup-banner-inner">
     <div class="setup-banner-ring">
       <svg width="${ringSize}" height="${ringSize}" viewBox="0 0 ${ringSize} ${ringSize}" aria-hidden="true">
@@ -129,19 +144,19 @@ export function buildSetupStatusBanner(workerUrl, siteUrl, userEmail, sources) {
       <span class="setup-banner-ring-label">${connectedCount}/${totalCount}</span>
     </div>
     <div class="setup-banner-content">
-      <div class="setup-banner-title">${t('setup.banner.title', { connected: connectedCount, total: totalCount })}</div>
-      <div class="setup-banner-pills">${pillsHtml}</div>
+      <div class="setup-banner-title">${escapeHtml(titleText)}</div>
+      ${bannerBody}
     </div>
     <div class="setup-banner-actions">
       <a href="${workerUrl}/my/settings?site=${encodeURIComponent(siteUrl)}" class="setup-banner-btn primary">
         \u2699\uFE0F ${t('setup.banner.setupSources')}
       </a>
       <a href="${workerUrl}/my/billing?site=${encodeURIComponent(siteUrl)}" class="setup-banner-btn secondary">
-        \uD83E\uDDE0 ${t('setup.banner.aiCredits')}
+        \uD83E\uDDE0 ${escapeHtml(secondaryLabel)}
       </a>
     </div>
     <button onclick="this.closest('#setup-status-banner').style.display='none';try{sessionStorage.setItem('setup-banner-dismissed','1')}catch(e){}"
-      class="setup-banner-dismiss" title="${t('common.dismiss')}" aria-label="${t('common.dismiss')}">&times;</button>
+      class="setup-banner-dismiss" title="${escapeHtml(dismissLabel)}" aria-label="${escapeHtml(dismissLabel)}">&times;</button>
   </div>
 </div>
 <script>try{if(sessionStorage.getItem('setup-banner-dismissed')==='1'){var _b=document.getElementById('setup-status-banner');if(_b)_b.style.display='none';}}catch(e){}</script
@@ -218,6 +233,8 @@ export function buildCreditBadge(workerUrl, siteUrl, subStatus) {
  */
 export function buildSupportFooter(workerUrl, siteUrl, brand = PLATFORM_DEFAULTS) {
   const sp = siteUrl ? `?site=${encodeURIComponent(siteUrl)}` : '';
+  const helpUrl = sanitizeUrl(brand.helpCenterUrl || brand.supportPortalUrl || brand.docsUrl);
+  const helpLabel = brand.helpCenterUrl || brand.supportPortalUrl ? 'Help Centre' : 'Docs';
   return `
 <div id="cockpit-support-footer" style="
   background:#0c1222; border-top:1px solid #1e293b;
@@ -228,8 +245,8 @@ export function buildSupportFooter(workerUrl, siteUrl, brand = PLATFORM_DEFAULTS
   gap:1.5rem; flex-wrap:wrap;
 ">
   <span style="font-weight:600;color:#94a3b8;">Need help?</span>
-  <a href="${sanitizeUrl(brand.docsUrl)}" target="_blank" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
-    📚 Docs
+  <a href="${helpUrl}" target="_blank" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
+    📚 ${helpLabel}
   </a>
   <a href="mailto:${escapeHtml(brand.supportEmail)}" style="color:#3b82f6;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
     📧 Support
@@ -323,9 +340,12 @@ export function buildUpgradeNudge(workerUrl, siteUrl, subStatus) {
  * @param {string} productName - Brand product name (already escaped upstream)
  * @returns {string} HTML banner string for afterHeader injection
  */
-export function buildFirstRunBanner(headline, productName) {
+export function buildFirstRunBanner(headline, productName, communicationsConfig = {}) {
+  const communications = resolveCommunications(communicationsConfig, { productName });
   const safeHeadline = escapeHtml(headline || 'Your first insight is loading…');
   const safeName = escapeHtml(productName);
+  const welcomeTitle = escapeHtml(communications.inApp.welcomeHeadline || `Welcome to ${productName}!`);
+  const dismissLabel = escapeHtml(communications.inApp.dismissLabel || 'Got it');
   return `
 <div id="first-run-banner" style="
   background: linear-gradient(135deg, #1e3a5f 0%, #0f172a 100%);
@@ -341,7 +361,7 @@ export function buildFirstRunBanner(headline, productName) {
       <div style="flex-shrink:0; font-size:2rem; line-height:1;">&#x1F44B;</div>
       <div style="flex:1; min-width:240px;">
         <div style="font-size:1rem; font-weight:700; color:#f8fafc; margin-bottom:0.35rem;">
-          Welcome to ${safeName}!
+          ${welcomeTitle}
         </div>
         <div style="font-size:0.85rem; color:#cbd5e1; margin-bottom:0.5rem;">
           Here's your first headline &rarr; <strong style="color:#f8fafc;">${safeHeadline}</strong>
@@ -370,7 +390,7 @@ export function buildFirstRunBanner(headline, productName) {
         font-size:0.8rem; font-weight:600; cursor:pointer;
         transition:all 0.2s; align-self:center;
       " onmouseover="this.style.background='rgba(59,130,246,0.25)'" onmouseout="this.style.background='rgba(59,130,246,0.15)'">
-        Got it
+        ${dismissLabel}
       </button>
     </div>
   </div>
