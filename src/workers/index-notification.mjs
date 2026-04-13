@@ -42,6 +42,7 @@ import { handleUserSettings, handleSaveUserSettings } from './user-settings.mjs'
 import { handleEnterpriseInquiry } from './user-pages.mjs';
 import { handleAIRequest } from './ai-gate.mjs';
 import { handleOAuthRoutes } from './oauth-handler.mjs';
+import { handleEnterpriseSsoRoutes } from './enterprise-sso-handler.mjs';
 import {
   handleBillingPage,
   handleCheckout,
@@ -81,6 +82,7 @@ import {
   resolveContentSecurityPolicy,
   resolveEmbedContentSecurityPolicy,
 } from '../config/security-headers.mjs';
+import { buildAuthSecurityHeaders } from '../config/auth-runtime.mjs';
 
 // ── Share System ──────────────────────────────────────────────────────────
 import {
@@ -387,9 +389,17 @@ async function renderPublicAuthEntry(c) {
     return handleCockpit(c.req.raw, c.env, c.get('tenant'));
   }
   // Always show public landing page (authenticated users see topbar link to /my)
+  const tenant = c.get('tenant');
+  const brand = resolveBrand(c.req.raw, c.env, tenant);
   const rememberedEmail = await getRememberedEmail(c.req.raw, c.env);
   const sessionUser = await getSessionUser(c.req.raw, c.env);
-  return serveAuthGatePage(c.req.raw, { rememberedEmail, sessionUser });
+  return serveAuthGatePage(c.req.raw, {
+    rememberedEmail,
+    sessionUser,
+    brand,
+    authIdentity: tenant?.config?.authIdentity || {},
+    env: c.env,
+  });
 }
 
 app.get('/', renderPublicAuthEntry);
@@ -622,17 +632,28 @@ app.post('/my/settings', async (c) => {
 
 // Logout — destroy session only, keep remember cookie so user sees "Welcome back"
 app.get('/my/logout', async (c) => {
-  const clearCookie = await destroySession(c.req.raw, c.env);
+  const authIdentity = c.get('tenant')?.config?.authIdentity || {};
+  const clearCookie = await destroySession(c.req.raw, c.env, {
+    siteId: c.get('tenant')?.siteId,
+    authIdentity,
+  });
   logJourneyEvent(c.env, 'session', JOURNEY_EVENTS.SESSION_DESTROYED, { page: '/my/logout' }).catch(
     () => { }
   ); /* silent: telemetry */
+  const headers = new Headers([
+    ['Location', '/my'],
+    ['Set-Cookie', clearCookie],
+    ['Cache-Control', 'no-store'],
+  ]);
+  const authSecurityHeaders = buildAuthSecurityHeaders(c.req.raw, authIdentity, {
+    cacheControl: 'no-store',
+  });
+  for (const [key, value] of Object.entries(authSecurityHeaders)) {
+    headers.set(key, value);
+  }
   return new Response(null, {
     status: 302,
-    headers: new Headers([
-      ['Location', '/my'],
-      ['Set-Cookie', clearCookie],
-      ['Cache-Control', 'no-store'],
-    ]),
+    headers,
   });
 });
 
@@ -650,27 +671,49 @@ app.post('/my/quick-login', async (c) => {
     logJourneyEvent(c.env, email, JOURNEY_EVENTS.QUICK_LOGIN_FAILED, {
       detail: 'tokens_expired',
     }).catch(() => { }); /* silent: telemetry */
-    const clearCookieHdr = await clearRememberCookie(c.req.raw, c.env);
+    const authIdentity = c.get('tenant')?.config?.authIdentity || {};
+    const clearCookieHdr = await clearRememberCookie(c.req.raw, c.env, {
+      siteId: c.get('tenant')?.siteId,
+      authIdentity,
+    });
+    const headers = new Headers([
+      ['Location', '/my'],
+      ['Set-Cookie', clearCookieHdr],
+      ['Cache-Control', 'no-store'],
+    ]);
+    const authSecurityHeaders = buildAuthSecurityHeaders(c.req.raw, authIdentity, {
+      cacheControl: 'no-store',
+    });
+    for (const [key, value] of Object.entries(authSecurityHeaders)) {
+      headers.set(key, value);
+    }
     return new Response(null, {
       status: 302,
-      headers: new Headers([
-        ['Location', '/my'],
-        ['Set-Cookie', clearCookieHdr],
-        ['Cache-Control', 'no-store'],
-      ]),
+      headers,
     });
   }
-  const session = await createSession(c.env, email, c.req.raw);
+  const authIdentity = c.get('tenant')?.config?.authIdentity || {};
+  const session = await createSession(c.env, email, c.req.raw, {
+    siteId: c.get('tenant')?.siteId,
+    authIdentity,
+  });
   logJourneyEvent(c.env, email, JOURNEY_EVENTS.QUICK_LOGIN, { page: '/my/quick-login' }).catch(
     () => { }
   ); /* silent: telemetry */
+  const headers = new Headers([
+    ['Content-Type', 'application/json'],
+    ['Set-Cookie', session.cookieHeader],
+    ['Cache-Control', 'no-store'],
+  ]);
+  const authSecurityHeaders = buildAuthSecurityHeaders(c.req.raw, authIdentity, {
+    cacheControl: 'no-store',
+  });
+  for (const [key, value] of Object.entries(authSecurityHeaders)) {
+    headers.set(key, value);
+  }
   return new Response(JSON.stringify({ success: true }), {
     status: 200,
-    headers: new Headers([
-      ['Content-Type', 'application/json'],
-      ['Set-Cookie', session.cookieHeader],
-      ['Cache-Control', 'no-store'],
-    ]),
+    headers,
   });
 });
 
@@ -682,14 +725,25 @@ app.get('/my/forget', async (c) => {
       () => { }
     );
   } /* silent: telemetry */
-  const clearCookieHdr = await clearRememberCookie(c.req.raw, c.env);
+  const authIdentity = c.get('tenant')?.config?.authIdentity || {};
+  const clearCookieHdr = await clearRememberCookie(c.req.raw, c.env, {
+    siteId: c.get('tenant')?.siteId,
+    authIdentity,
+  });
+  const headers = new Headers([
+    ['Location', '/my'],
+    ['Set-Cookie', clearCookieHdr],
+    ['Cache-Control', 'no-store'],
+  ]);
+  const authSecurityHeaders = buildAuthSecurityHeaders(c.req.raw, authIdentity, {
+    cacheControl: 'no-store',
+  });
+  for (const [key, value] of Object.entries(authSecurityHeaders)) {
+    headers.set(key, value);
+  }
   return new Response(null, {
     status: 302,
-    headers: new Headers([
-      ['Location', '/my'],
-      ['Set-Cookie', clearCookieHdr],
-      ['Cache-Control', 'no-store'],
-    ]),
+    headers,
   });
 });
 
@@ -948,6 +1002,14 @@ app.all('/admin/oauth/*', async (c) => {
   const isAdmin = isServiceBindingOrAdmin(c.req.raw, c.env);
   return withCors(
     await handleOAuthRoutes(c.req.raw, c.env, c.get('tenant'), isAdmin, c.executionCtx),
+    c.req.raw
+  );
+});
+
+// Enterprise SSO routes (OIDC / SAML app-layer execution)
+app.all('/api/auth/sso/*', async (c) => {
+  return withCors(
+    await handleEnterpriseSsoRoutes(c.req.raw, c.env, c.get('tenant'), c.executionCtx),
     c.req.raw
   );
 });

@@ -33,6 +33,30 @@ function formatSameSite(value = 'lax') {
   return 'Lax';
 }
 
+function normalizeRoleIds(roleIds = []) {
+  if (!Array.isArray(roleIds)) {
+    return [];
+  }
+
+  const seen = new Set();
+  const normalized = [];
+  for (const roleId of roleIds) {
+    const value = String(roleId || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9:_-]/g, '_')
+      .replace(/_+/g, '_')
+      .replace(/^_+|_+$/g, '');
+    if (!value || seen.has(value)) {
+      continue;
+    }
+    seen.add(value);
+    normalized.push(value);
+  }
+
+  return normalized;
+}
+
 function buildCookieHeader(name, value, { maxAge, request, authIdentity } = {}) {
   const policy = resolveSessionCookiePolicy(request, authIdentity || {});
   return [
@@ -99,7 +123,18 @@ export async function getSessionUser(request, env) {
       return null;
     }
 
-    return { email: data.email, sessionId };
+    const response = { email: data.email, sessionId };
+    if (Array.isArray(data.roleIds) && data.roleIds.length > 0) {
+      response.roleIds = normalizeRoleIds(data.roleIds);
+    }
+    if (typeof data.displayName === 'string' && data.displayName.trim()) {
+      response.name = data.displayName.trim().slice(0, 120);
+    }
+    if (typeof data.authMethod === 'string' && data.authMethod.trim()) {
+      response.authMethod = data.authMethod.trim().toLowerCase();
+    }
+
+    return response;
   } catch (err) {
     // JSON parse error or other KV error — corrupted session data
     logger.warn('session_load_failed', {
@@ -129,8 +164,30 @@ export async function createSession(env, email, request, options = {}) {
   const sessionId = crypto.randomUUID();
   const kv = env.KV_SESSIONS || env.KV_ANALYTICS;
 
+  const roleIds = normalizeRoleIds(options?.roleIds || []);
+  const authClaims =
+    options?.authClaims && typeof options.authClaims === 'object'
+      ? {
+          subject: String(options.authClaims.subject || '').slice(0, 200),
+          issuer: String(options.authClaims.issuer || '').slice(0, 200),
+        }
+      : null;
+
   // Prepare session data object
-  const sessionData = { email, connectedAt: Date.now() };
+  const sessionData = {
+    email,
+    connectedAt: Date.now(),
+    roleIds,
+    displayName:
+      typeof options?.displayName === 'string' && options.displayName.trim()
+        ? options.displayName.trim().slice(0, 120)
+        : undefined,
+    authMethod:
+      typeof options?.authMethod === 'string' && options.authMethod.trim()
+        ? options.authMethod.trim().toLowerCase().slice(0, 40)
+        : undefined,
+    authClaims,
+  };
   const jsonStr = JSON.stringify(sessionData);
 
   // Sanity check: verify JSON is valid before storing
@@ -154,6 +211,7 @@ export async function createSession(env, email, request, options = {}) {
     details: {
       cookieDomain: options?.authIdentity?.sessionCookieDomain || 'host_only',
       sameSite: formatSameSite(options?.authIdentity?.sessionCookieSameSite || 'lax').toLowerCase(),
+      roleIds,
     },
   });
 

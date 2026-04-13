@@ -30,10 +30,67 @@ import {
 import { isUninstallPolicyEnforced, runScheduledPurgeCheck } from '../platform/shop-lifecycle.mjs';
 import { SERVICE_NAMES } from '../config/service-names.mjs';
 import { runDomainAutomationForTenant } from '../tenancy/domain-automation-orchestrator.mjs';
+import { exportAuthAuditLog, postAuthAuditWebhook } from '../tenancy/auth-audit-export.mjs';
 
 const log = toStructuredConsole(
   createLogger({ service: SERVICE_NAMES.SCHEDULED_HANDLER, logInTest: true })
 );
+
+async function _pushTenantAuthAuditStream(tenant, executionId) {
+  const compliance = tenant?.config?.compliance || {};
+  const webhookUrl = String(compliance.auditLogWebhookUrl || '').trim();
+  const exportEnabled = compliance.auditLogExportEnabled === true;
+  const formatPreference = String(compliance.auditLogSiemFormat || 'jsonl').toLowerCase();
+
+  if (!exportEnabled || !webhookUrl) {
+    return {
+      attempted: true,
+      pushed: false,
+      skipped: true,
+      events: 0,
+      reason: 'disabled_or_unset',
+    };
+  }
+
+  const cursorKey = 'auth-audit:siem:last-export-ms';
+  const cursorRaw = await tenant.kvGet(cursorKey).catch(() => null);
+  const sinceTimestampMs = Number(cursorRaw || 0);
+
+  const exported = await exportAuthAuditLog(tenant.env, tenant.siteId, {
+    sinceTimestampMs: sinceTimestampMs > 0 ? sinceTimestampMs : undefined,
+    days: 1,
+    formatPreference,
+  });
+
+  if (exported.count === 0) {
+    return {
+      attempted: true,
+      pushed: false,
+      skipped: true,
+      events: 0,
+      reason: 'no_new_events',
+    };
+  }
+
+  await postAuthAuditWebhook(webhookUrl, exported, {
+    source: 'scheduled-handler',
+    runId: executionId,
+    authToken: tenant?.env?.COMPLIANCE_AUDIT_WEBHOOK_TOKEN || '',
+  });
+
+  const nextCursor = exported.latestEventAtMs || Date.now();
+  await tenant.kvPut(cursorKey, String(nextCursor), {
+    expirationTtl: TTL.DAYS_30,
+  });
+
+  return {
+    attempted: true,
+    pushed: true,
+    skipped: false,
+    events: exported.count,
+    reason: 'delivered',
+  };
+}
 
 // ─── Pipeline Alert Helper ───────────────────────────────────────────────────
 
@@ -293,6 +350,13 @@ export async function scheduled(event, env, ctx) {
       errors: 0,
       transitions: 0,
     },
+    authAuditStream: {
+      attempted: 0,
+      pushed: 0,
+      skipped: 0,
+      errors: 0,
+      events: 0,
+    },
     errors: [],
     durationMs: 0,
   };
@@ -370,6 +434,33 @@ export async function scheduled(event, env, ctx) {
       const tenantStart = Date.now();
       try {
         const tenant = await resolveTenantContextForSite(env, tenantId);
+        let authAuditStream = {
+          attempted: false,
+          pushed: false,
+          skipped: true,
+          events: 0,
+          reason: 'not_run',
+        };
+
+        try {
+          authAuditStream = await _pushTenantAuthAuditStream(tenant, executionId);
+        } catch (streamErr) {
+          authAuditStream = {
+            attempted: true,
+            pushed: false,
+            skipped: false,
+            events: 0,
+            reason: `error:${streamErr.message}`,
+          };
+          summary.authAuditStream.errors += 1;
+          summary.errors.push({ tenant: tenantId, phase: 'auth-audit-stream', error: streamErr.message });
+          log.warn(`[Scheduled:${tenant.siteId}] Auth-audit SIEM stream failed: ${streamErr.message}`);
+        }
+
+        summary.authAuditStream.attempted += authAuditStream.attempted ? 1 : 0;
+        summary.authAuditStream.pushed += authAuditStream.pushed ? 1 : 0;
+        summary.authAuditStream.skipped += authAuditStream.skipped ? 1 : 0;
+        summary.authAuditStream.events += Number(authAuditStream.events || 0);
 
         // Run domain-control reconciliation on a bounded cadence. This is kept
         // non-fatal so analytics workflows continue even if provider checks fail.
@@ -399,6 +490,7 @@ export async function scheduled(event, env, ctx) {
         summary.tenantResults[tenantId] = {
           status: 'success',
           durationMs: Date.now() - tenantStart,
+          authAuditStream,
           domainAutomation: {
             checked: Boolean(domainAutomation.checked),
             applied: Boolean(domainAutomation.applied),

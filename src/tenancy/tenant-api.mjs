@@ -36,6 +36,7 @@ import {
 } from '@internal/cloudflare-wl-platform/config';
 import { TTL } from '../config/ttl.mjs';
 import { AUTH_AUDIT_EXPORT_FORMAT, resolveAuthIdentity } from '../config/auth-identity.mjs';
+import { AUTH_EVENT_ACTION, assertPermission } from '../config/auth-runtime.mjs';
 import {
   getTenantAuthIdentity,
   getTenantCommunications,
@@ -58,6 +59,7 @@ import {
   updateTenantBillingPriceBook as _updateTenantBillingPriceBook,
   updateTenantBillingReseller as _updateTenantBillingReseller,
 } from './tenant-api-billing-reseller.mjs';
+import { exportAuthAuditLog } from './auth-audit-export.mjs';
 import { OAuthAuditLogger } from '../oauth/audit-logger.mjs';
 import { getSessionUser } from '../workers/session.mjs';
 import { isServiceBindingOrAdmin } from '../workers/middleware.mjs';
@@ -814,36 +816,24 @@ async function _exportTenantAuthEvents(env, siteId, searchParams = new URLSearch
     return _json({ error: `Tenant '${siteId}' not found` }, 404);
   }
 
-  const format =
-    String(searchParams.get('format') || AUTH_AUDIT_EXPORT_FORMAT.JSONL).toLowerCase() === 'json'
-      ? AUTH_AUDIT_EXPORT_FORMAT.JSON
-      : AUTH_AUDIT_EXPORT_FORMAT.JSONL;
-  const days = Math.max(1, Math.min(Number(searchParams.get('days')) || 7, 90));
-  const provider = String(searchParams.get('provider') || '').trim();
-  const action = String(searchParams.get('action') || '').trim();
-  const errorsOnly = ['1', 'true', 'yes'].includes(
-    String(searchParams.get('errorsOnly') || '').toLowerCase()
-  );
-
-  const startDate = new Date();
-  startDate.setDate(startDate.getDate() - (days - 1));
-  const endDate = new Date();
-  const auditLogger = new OAuthAuditLogger(env, siteId);
-  const logs = await auditLogger.getLogs({
-    startDate: startDate.toISOString().split('T')[0],
-    endDate: endDate.toISOString().split('T')[0],
-    provider: provider || undefined,
-    action: action || undefined,
-    errorsOnly,
+  const format = String(searchParams.get('format') || AUTH_AUDIT_EXPORT_FORMAT.JSONL)
+    .toLowerCase()
+    .trim();
+  const exported = await exportAuthAuditLog(env, siteId, {
+    formatPreference: format,
+    days: Number(searchParams.get('days')) || 7,
+    provider: String(searchParams.get('provider') || '').trim(),
+    action: String(searchParams.get('action') || '').trim(),
+    errorsOnly: String(searchParams.get('errorsOnly') || '').trim(),
   });
 
   if (format === AUTH_AUDIT_EXPORT_FORMAT.JSON) {
     return new Response(
       JSON.stringify({
         siteId,
-        count: logs.length,
-        exportedAt: new Date().toISOString(),
-        logs,
+        count: exported.count,
+        exportedAt: exported.exportedAt,
+        logs: exported.logs,
       }),
       {
         status: 200,
@@ -855,11 +845,17 @@ async function _exportTenantAuthEvents(env, siteId, searchParams = new URLSearch
     );
   }
 
-  const jsonl = logs
-    .map((entry) => JSON.stringify({ siteId, eventType: 'auth', ...entry }))
-    .join('\n');
+  if (format === 'cef') {
+    return new Response(exported.cef, {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Content-Disposition': `attachment; filename="${siteId}-auth-events.cef"`,
+      },
+    });
+  }
 
-  return new Response(jsonl, {
+  return new Response(exported.jsonl, {
     status: 200,
     headers: {
       'Content-Type': 'application/x-ndjson; charset=utf-8',
@@ -1027,6 +1023,7 @@ async function _resolveTenantPermissionContext(request, env, siteId) {
         request?.headers?.get('X-Admin-Actor') ||
         'platform-admin',
       roleId: 'platform_admin',
+      roleIds: ['platform_admin'],
       isPlatformAdmin: true,
       permissions: new Set(['*']),
       tenant: siteId ? await resolveTenantContextForSite(env, siteId).catch(() => null) : null,
@@ -1051,12 +1048,48 @@ async function _resolveTenantPermissionContext(request, env, siteId) {
   const ownerEmails = _listInstanceOwnerEmails(env, tenant);
   const authIdentity = resolveAuthIdentity(tenant?.config?.authIdentity || {});
   const ownerRole = authIdentity.roleDefinitions.find((role) => role.id === 'tenant_owner');
+  const sessionRoleIds = Array.isArray(sessionUser?.roleIds)
+    ? sessionUser.roleIds
+      .map((value) => String(value || '').trim().toLowerCase())
+      .filter(Boolean)
+    : [];
+
+  if (sessionRoleIds.length > 0) {
+    const roleMap = new Map(authIdentity.roleDefinitions.map((role) => [role.id, role]));
+    const resolvedRoleIds = [];
+    const permissions = new Set();
+
+    for (const roleId of sessionRoleIds) {
+      const role = roleMap.get(roleId);
+      if (!role) {
+        continue;
+      }
+      resolvedRoleIds.push(role.id);
+      for (const permission of role.permissions || []) {
+        permissions.add(permission);
+      }
+    }
+
+    if (resolvedRoleIds.length > 0 && permissions.size > 0) {
+      return {
+        allowed: true,
+        actor: actorEmail,
+        roleId: resolvedRoleIds[0],
+        roleIds: resolvedRoleIds,
+        isPlatformAdmin: false,
+        permissions,
+        tenant,
+      };
+    }
+  }
 
   if (_hasFallbackOwnerAccess(actorEmail, env, tenant, ownerEmails)) {
+    const ownerRoleId = ownerRole?.id || 'tenant_owner';
     return {
       allowed: true,
       actor: actorEmail,
-      roleId: ownerRole?.id || 'tenant_owner',
+      roleId: ownerRoleId,
+      roleIds: [ownerRoleId],
       isPlatformAdmin: false,
       permissions: new Set(ownerRole?.permissions || []),
       tenant,
@@ -1075,6 +1108,14 @@ async function _resolveTenantPermissionContext(request, env, siteId) {
 async function _requireTenantPermission(request, env, siteId, requiredPermissions = []) {
   const access = await _resolveTenantPermissionContext(request, env, siteId);
   if (!access.allowed) {
+    await _emitTenantPermissionDeniedAuditEvent(env, siteId, {
+      actor: access.actor,
+      reason: access.error,
+      requiredPermissions,
+      statusCode: access.status || 403,
+      roleId: access.roleId || 'unauthenticated',
+    });
+
     return _json(
       {
         error: access.error,
@@ -1085,16 +1126,27 @@ async function _requireTenantPermission(request, env, siteId, requiredPermission
     );
   }
 
-  if (
+  const permissionAllowed =
     access.isPlatformAdmin ||
-    requiredPermissions.length === 0 ||
-    requiredPermissions.some(
-      (permission) => access.permissions.has(permission) || access.permissions.has('*')
-    )
-  ) {
+    assertPermission({
+      requiredPermissions,
+      roleIds: access.roleIds || (access.roleId ? [access.roleId] : []),
+      authIdentity: access.tenant?.config?.authIdentity || {},
+      grantedPermissions: access.permissions,
+    });
+
+  if (permissionAllowed) {
     request._tenantAccess = access;
     return null;
   }
+
+  await _emitTenantPermissionDeniedAuditEvent(env, siteId, {
+    actor: access.actor,
+    reason: 'missing_permission',
+    requiredPermissions,
+    statusCode: 403,
+    roleId: access.roleId || 'unknown',
+  });
 
   return _json(
     {
@@ -1105,6 +1157,34 @@ async function _requireTenantPermission(request, env, siteId, requiredPermission
     },
     403
   );
+}
+
+async function _emitTenantPermissionDeniedAuditEvent(env, siteId, details = {}) {
+  if (!siteId || !env?.KV_ANALYTICS) {
+    return;
+  }
+
+  try {
+    const auditLogger = new OAuthAuditLogger(env, siteId);
+    await auditLogger.log({
+      action: AUTH_EVENT_ACTION.PERMISSION_DENIED,
+      provider: 'tenant-api',
+      userId: details.actor || 'unknown',
+      statusCode: details.statusCode || 403,
+      errorMessage: String(details.reason || 'permission_denied'),
+      details: {
+        requiredPermissions: Array.isArray(details.requiredPermissions)
+          ? details.requiredPermissions
+          : [],
+        roleId: details.roleId || 'unknown',
+      },
+      metadata: {
+        subsystem: 'tenant-api',
+      },
+    });
+  } catch {
+    // Permission audit should not block request handling.
+  }
 }
 
 async function _enforceTenantMutationQuota(env, siteId, scope, weight = 1) {
