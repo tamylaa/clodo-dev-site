@@ -74,3 +74,67 @@ This checklist tracks consuming-application responsibilities that remain outside
 - Provider reconciliation coverage is complete for supported email providers.
 - Alerting exists for prolonged domain/SSL/email-auth failures.
 - API/UI contract tests cover core orchestration flows.
+
+## Pending Consuming-App Responsibilities (Outside Platform Package)
+
+These items are explicitly app-layer responsibilities. The platform package provides config schemas and API surfaces, but enforcement/workflow ownership lives in this repository.
+
+1. [ ] DB-level tenant isolation (D1/SQL)
+    - Ownership: consuming-app data access layer.
+    - Action:
+       - Enforce tenant scoping from authenticated session claims in every query path.
+       - Require `tenant_id = ?` filters (or tenant-isolated namespaces) for all read/write operations.
+       - Add shared query-builder helpers so tenant scoping is centralized and cannot be bypassed.
+    - Acceptance criteria:
+       - Cross-tenant reads/writes are blocked in unit/integration tests.
+       - Security tests fail when tenant predicate is omitted.
+       - No SQL path accepts tenant id directly from untrusted request payload without claim validation.
+
+2. [ ] Feature-flag/versioning admin UX for config revisions
+    - Ownership: consuming-app admin UI + API integration.
+    - Action:
+       - Add admin page for revision listing and diff visualization using `listConfigRevisions()`.
+       - Add guarded rollback action with confirmation + audit event.
+       - Expose revision metadata (actor, timestamp, reason) in UI.
+    - Acceptance criteria:
+       - Operators can browse, compare, and roll back revisions from UI.
+       - Rollback writes an audit trail event and surfaces rollback outcome to operator.
+
+3. [ ] Global quota enforcement across regions/isolates
+    - Ownership: infra/runtime layer in consuming app.
+    - Action:
+       - Keep `consumeTenantRateLimit()` for local deterministic checks.
+       - Back global counters with Durable Objects or centralized counter storage for multi-region consistency.
+       - Add fallback behavior for counter backend degradation (fail-safe policy by endpoint criticality).
+    - Acceptance criteria:
+       - Rate-limit decisions are consistent across isolate/region boundaries.
+       - Telemetry includes global counter backend status and fallback mode usage.
+
+4. [ ] SSL lifecycle automation workflow
+    - Ownership: Cloudflare API orchestration worker/job.
+    - Action:
+       - After `provisionTenant`, call Cloudflare APIs to issue/validate certificates.
+       - Patch `domainRouting.sslStatus` from `provisioning` to terminal states (`active`, `error`).
+       - Reconcile retry/backoff logic with alerting on prolonged non-active status.
+    - Acceptance criteria:
+       - New tenants automatically progress through SSL lifecycle without manual patching.
+       - Status transitions are observable via telemetry and appear in partner/admin views.
+
+5. [ ] Self-service offboarding UX with explicit consent gate
+    - Ownership: consuming-app user/admin UI and policy flow.
+    - Action:
+       - Add multi-step confirmation for destructive offboarding.
+       - Offer optional export/download before purge execution.
+       - Use `purgeSkipped` staged-deletion semantics when user chooses defer/delete-later path.
+    - Acceptance criteria:
+       - Offboarding requires explicit user consent before purge call.
+       - Export option is presented and audit-logged.
+       - UI clearly communicates irreversible outcomes and grace/defer paths.
+
+## Suggested Sequencing
+
+1. DB-level isolation guardrails (security-critical).
+2. Global quota backend consistency (runtime correctness).
+3. SSL lifecycle automation (operational reliability).
+4. Revision UI + rollback workflow (operator safety).
+5. Offboarding consent/export UX (compliance and user trust).
