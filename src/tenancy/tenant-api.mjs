@@ -61,6 +61,7 @@ import {
 import { OAuthAuditLogger } from '../oauth/audit-logger.mjs';
 import { getSessionUser } from '../workers/session.mjs';
 import { isServiceBindingOrAdmin } from '../workers/middleware.mjs';
+import { consumeGlobalTenantRateLimit } from './global-tenant-rate-limit.mjs';
 
 const TENANT_ROUTE_PERMISSIONS = Object.freeze({
   TENANT_READ: ['tenant.manage', 'audit.view'],
@@ -151,6 +152,14 @@ export async function handleTenantRoutes(request, env) {
       if (authError) {
         return authError;
       }
+      const quotaError = await _enforceTenantMutationQuota(
+        env,
+        tenantSiteId,
+        'tenant:update:config'
+      );
+      if (quotaError) {
+        return quotaError;
+      }
       return await _updateTenant(request, env, tenantSiteId);
     }
 
@@ -159,6 +168,15 @@ export async function handleTenantRoutes(request, env) {
       const authError = _requirePlatformAdmin(request, env);
       if (authError) {
         return authError;
+      }
+      const quotaError = await _enforceTenantMutationQuota(
+        env,
+        tenantSiteId,
+        'tenant:offboard:deactivate',
+        3
+      );
+      if (quotaError) {
+        return quotaError;
       }
       return await _deleteTenant(env, tenantSiteId);
     }
@@ -194,6 +212,14 @@ export async function handleTenantRoutes(request, env) {
       if (authError) {
         return authError;
       }
+      const quotaError = await _enforceTenantMutationQuota(
+        env,
+        siteId,
+        'tenant:update:domain-control'
+      );
+      if (quotaError) {
+        return quotaError;
+      }
       return await updateTenantDomainControl(request, env, siteId, _tenantControlPlaneHelpers());
     }
 
@@ -210,6 +236,17 @@ export async function handleTenantRoutes(request, env) {
       );
       if (authError) {
         return authError;
+      }
+      if (method === 'POST') {
+        const quotaError = await _enforceTenantMutationQuota(
+          env,
+          siteId,
+          'tenant:reconcile:domain-control',
+          2
+        );
+        if (quotaError) {
+          return quotaError;
+        }
       }
       return await reconcileTenantDomainControl(
         request,
@@ -246,6 +283,14 @@ export async function handleTenantRoutes(request, env) {
       if (authError) {
         return authError;
       }
+      const quotaError = await _enforceTenantMutationQuota(
+        env,
+        siteId,
+        'tenant:update:isolation'
+      );
+      if (quotaError) {
+        return quotaError;
+      }
       return await updateTenantIsolation(request, env, siteId, _tenantControlPlaneHelpers());
     }
 
@@ -274,6 +319,14 @@ export async function handleTenantRoutes(request, env) {
       );
       if (authError) {
         return authError;
+      }
+      const quotaError = await _enforceTenantMutationQuota(
+        env,
+        siteId,
+        'tenant:update:auth-identity'
+      );
+      if (quotaError) {
+        return quotaError;
       }
       return await updateTenantAuthIdentity(request, env, siteId, _tenantControlPlaneHelpers());
     }
@@ -304,6 +357,14 @@ export async function handleTenantRoutes(request, env) {
       if (authError) {
         return authError;
       }
+      const quotaError = await _enforceTenantMutationQuota(
+        env,
+        siteId,
+        'tenant:update:communications'
+      );
+      if (quotaError) {
+        return quotaError;
+      }
       return await updateTenantCommunications(request, env, siteId, _tenantControlPlaneHelpers());
     }
 
@@ -332,6 +393,14 @@ export async function handleTenantRoutes(request, env) {
       );
       if (authError) {
         return authError;
+      }
+      const quotaError = await _enforceTenantMutationQuota(
+        env,
+        siteId,
+        'tenant:update:billing-reseller'
+      );
+      if (quotaError) {
+        return quotaError;
       }
       return await _updateTenantBillingReseller(request, env, siteId, _tenantControlPlaneHelpers());
     }
@@ -363,6 +432,15 @@ export async function handleTenantRoutes(request, env) {
       if (authError) {
         return authError;
       }
+      const quotaError = await _enforceTenantMutationQuota(
+        env,
+        siteId,
+        'tenant:update:billing-pricebook',
+        2
+      );
+      if (quotaError) {
+        return quotaError;
+      }
       return await _updateTenantBillingPriceBook(request, env, siteId, _tenantControlPlaneHelpers());
     }
 
@@ -392,6 +470,15 @@ export async function handleTenantRoutes(request, env) {
       );
       if (authError) {
         return authError;
+      }
+      const quotaError = await _enforceTenantMutationQuota(
+        env,
+        siteId,
+        'tenant:create:billing-invoice-export',
+        2
+      );
+      if (quotaError) {
+        return quotaError;
       }
       return await _createTenantBillingInvoiceExport(request, env, siteId, _tenantControlPlaneHelpers());
     }
@@ -485,6 +572,15 @@ export async function handleTenantRoutes(request, env) {
       if (authError) {
         return authError;
       }
+      const quotaError = await _enforceTenantMutationQuota(
+        env,
+        siteId,
+        'tenant:rollback:config',
+        2
+      );
+      if (quotaError) {
+        return quotaError;
+      }
       return await _rollbackTenantConfigRevision(
         request,
         env,
@@ -521,6 +617,14 @@ export async function handleTenantRoutes(request, env) {
       );
       if (authError) {
         return authError;
+      }
+      const quotaError = await _enforceTenantMutationQuota(
+        env,
+        siteId,
+        'tenant:update:credentials'
+      );
+      if (quotaError) {
+        return quotaError;
       }
       return await _storeTenantCredentials(request, env, siteId);
     }
@@ -1000,6 +1104,39 @@ async function _requireTenantPermission(request, env, siteId, requiredPermission
       requiredPermissions,
     },
     403
+  );
+}
+
+async function _enforceTenantMutationQuota(env, siteId, scope, weight = 1) {
+  const quota = await consumeGlobalTenantRateLimit(env, {
+    siteId,
+    scope,
+    weight: Number.isFinite(Number(weight)) ? Math.max(1, Math.floor(Number(weight))) : 1,
+    limit: Number.isFinite(Number(env?.TENANT_MUTATION_RATE_LIMIT))
+      ? Math.max(1, Math.floor(Number(env.TENANT_MUTATION_RATE_LIMIT)))
+      : 180,
+    windowSeconds: Number.isFinite(Number(env?.TENANT_MUTATION_RATE_WINDOW_SECONDS))
+      ? Math.max(1, Math.floor(Number(env.TENANT_MUTATION_RATE_WINDOW_SECONDS)))
+      : 60,
+  });
+
+  if (quota.allowed) {
+    return null;
+  }
+
+  return _json(
+    {
+      error: 'Tenant mutation rate limit exceeded',
+      siteId,
+      rateLimit: {
+        limit: quota.limit,
+        remaining: quota.remaining,
+        resetAtMs: quota.resetAtMs,
+        retryAfterSeconds: quota.retryAfterSeconds,
+        source: quota.source,
+      },
+    },
+    429
   );
 }
 

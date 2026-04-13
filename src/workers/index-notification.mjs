@@ -112,6 +112,10 @@ import {
   handlePartnerGetTenantUsage,
   handlePartnerSandboxToggle,
   handlePartnerUsageRollup,
+  handlePartnerTenantConfigHistory,
+  handlePartnerTenantConfigRollback,
+  handlePartnerTenantOffboardingExport,
+  handlePartnerTenantOffboard,
   handleSlaStatus,
 } from './partner-routes.mjs';
 import {
@@ -864,6 +868,32 @@ app.post('/api/partner/tenants/:tenantId/sandbox', (c) =>
 
 // Partner API — usage rollup across all tenants
 app.get('/api/partner/usage-rollup', (c) => handlePartnerUsageRollup(c.req.raw, c.env));
+
+// Partner API — config revision history
+app.get('/api/partner/tenants/:tenantId/config-history', (c) =>
+  handlePartnerTenantConfigHistory(c.req.raw, c.env, c.req.param('tenantId'))
+);
+
+// Partner API — config rollback
+app.post('/api/partner/tenants/:tenantId/config-history/:revisionId/rollback', (c) =>
+  handlePartnerTenantConfigRollback(
+    c.req.raw,
+    c.env,
+    c.req.param('tenantId'),
+    c.req.param('revisionId'),
+    c.executionCtx
+  )
+);
+
+// Partner API — offboarding export bundle
+app.get('/api/partner/tenants/:tenantId/offboarding-export', (c) =>
+  handlePartnerTenantOffboardingExport(c.req.raw, c.env, c.req.param('tenantId'))
+);
+
+// Partner API — consent-gated offboarding
+app.post('/api/partner/tenants/:tenantId/offboard', (c) =>
+  handlePartnerTenantOffboard(c.req.raw, c.env, c.req.param('tenantId'), c.executionCtx)
+);
 
 // SLA status — tenant-scoped, vendor-agnostic
 app.get('/api/sla/status', (c) => handleSlaStatus(c.req.raw, c.env, c.get('tenant')));

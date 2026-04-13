@@ -95,4 +95,37 @@ describe('reseller-billing-store', () => {
         expect(recent[0].priceBookId).toBe(priceBook.id);
         expect(recent[0].exportPayload.invoiceNumber).toBe('INV-2026-04-site-1');
     });
+
+    it('drops cross-tenant priceBookId references when recording invoice exports', async () => {
+        const siteOnePriceBook = await upsertResellerPriceBook(
+            db,
+            'site-1',
+            {
+                name: 'Site One',
+                currency: 'USD',
+                status: 'active',
+                lineItems: [{ metricCode: 'base_monthly', unitPriceCents: 1000, billingUnit: 'month' }],
+            },
+            { updatedBy: 'ops@test.com' }
+        );
+
+        const record = await recordDownstreamInvoiceExport(
+            db,
+            'site-2',
+            {
+                priceBookId: siteOnePriceBook.id,
+                invoiceFormat: 'json',
+                periodStart: '2026-04-01',
+                periodEnd: '2026-04-30',
+                estimatedWholesaleCents: 1000,
+                estimatedRetailCents: 1400,
+                estimatedMarginCents: 400,
+                usageSnapshot: { calls: 12 },
+                exportPayload: { invoiceNumber: 'INV-2026-04-site-2' },
+            },
+            { createdBy: 'ops@test.com' }
+        );
+
+        expect(record.priceBookId).toBe(null);
+    });
 });

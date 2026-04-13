@@ -373,6 +373,35 @@ function getCloudflareConfig(env = {}) {
     };
 }
 
+function isTruthy(value) {
+    const normalized = String(value || '').trim().toLowerCase();
+    return normalized === '1' || normalized === 'true' || normalized === 'yes' || normalized === 'on';
+}
+
+async function provisionCloudflareCustomHostname(resolved, providerConfig, options = {}) {
+    const data = await fetchJson(
+        `https://api.cloudflare.com/client/v4/zones/${encodeURIComponent(providerConfig.zoneId)}/custom_hostnames`,
+        {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${providerConfig.token}`,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                hostname: resolved.appHostname,
+                ssl: {
+                    method: 'txt',
+                    type: 'dv',
+                    settings: { min_tls_version: '1.2' },
+                },
+            }),
+        },
+        options.fetchImpl
+    );
+
+    return Array.isArray(data?.result) ? data.result[0] : data?.result || null;
+}
+
 function getEmailProviderConfig(env = {}, options = {}) {
     const provider = String(
         env.EMAIL_PROVIDER || env.DEFAULT_EMAIL_PROVIDER || options.emailProvider || 'brevo'
@@ -476,6 +505,72 @@ async function probeCloudflareCustomHostname(domainControl, env = {}, options = 
 
         const result = Array.isArray(data?.result) ? data.result[0] : null;
         if (!result) {
+            const autoProvisionEnabled =
+                options.enableCloudflareProvisioning === true ||
+                isTruthy(
+                    env.DOMAIN_AUTOMATION_ENABLE_CLOUDFLARE_PROVISIONING ||
+                    env.CLOUDFLARE_AUTO_PROVISION_CUSTOM_HOSTNAME
+                );
+
+            if (autoProvisionEnabled) {
+                try {
+                    const provisioned = await provisionCloudflareCustomHostname(
+                        resolved,
+                        providerConfig,
+                        options
+                    );
+                    const provisionedDnsRecords = collectDnsRecords(
+                        [
+                            provisioned?.ownership_verification_http,
+                            provisioned?.ownership_verification,
+                            ...(Array.isArray(provisioned?.verification_errors)
+                                ? provisioned.verification_errors
+                                : []),
+                        ],
+                        'Publish the Cloudflare ownership verification record for this hostname.'
+                    );
+
+                    return {
+                        provider: 'cloudflare',
+                        checkedAt,
+                        mode: 'live',
+                        supported: true,
+                        ok: true,
+                        hostname: resolved.appHostname,
+                        hostnameFound: true,
+                        autoProvisioned: true,
+                        domainStatus: normalizeCloudflareDomainStatus(
+                            provisioned?.status || 'pending_validation'
+                        ),
+                        sslStatus: normalizeCloudflareSslStatus(
+                            provisioned?.ssl?.status || provisioned?.ssl_status || 'pending_issuance'
+                        ),
+                        dnsRecords: provisionedDnsRecords,
+                        message:
+                            'Cloudflare custom hostname provisioning started; waiting for DNS ownership and certificate issuance.',
+                    };
+                } catch (provisionError) {
+                    return {
+                        provider: 'cloudflare',
+                        checkedAt,
+                        mode: 'live',
+                        supported: true,
+                        ok: false,
+                        hostname: resolved.appHostname,
+                        hostnameFound: false,
+                        autoProvisioned: false,
+                        domainStatus: DOMAIN_CONTROL_STATUS.PROVISIONING,
+                        sslStatus: DOMAIN_CONTROL_STATUS.PROVISIONING,
+                        dnsRecords: [],
+                        error: String(provisionError?.message || provisionError),
+                        message: createStatusMessage(
+                            'Cloudflare auto-provisioning failed',
+                            provisionError?.message
+                        ),
+                    };
+                }
+            }
+
             return {
                 provider: 'cloudflare',
                 checkedAt,

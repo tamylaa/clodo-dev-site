@@ -150,6 +150,79 @@ describe('domain-automation-service', () => {
         expect(summary.domainControl.emailAuthStatus).toBe('active');
     });
 
+    it('auto-provisions a missing Cloudflare custom hostname when provisioning flag is enabled', async () => {
+        const calls = [];
+        const fetchImpl = async (url, init = {}) => {
+            const href = String(url);
+            const method = String(init?.method || 'GET').toUpperCase();
+            calls.push({ href, method });
+
+            if (method === 'GET' && href.includes('/custom_hostnames?hostname=')) {
+                return new Response(JSON.stringify({ result: [] }), {
+                    status: 200,
+                    headers: { 'Content-Type': 'application/json' },
+                });
+            }
+
+            if (method === 'POST' && href.endsWith('/custom_hostnames')) {
+                return new Response(
+                    JSON.stringify({
+                        result: {
+                            hostname: 'app.clientbrand.com',
+                            status: 'pending_validation',
+                            ssl: { status: 'pending_issuance' },
+                            ownership_verification: {
+                                type: 'TXT',
+                                name: '_cf-custom-hostname.app.clientbrand.com',
+                                value: 'verify-token',
+                            },
+                        },
+                    }),
+                    {
+                        status: 200,
+                        headers: { 'Content-Type': 'application/json' },
+                    }
+                );
+            }
+
+            if (href === 'https://api.brevo.com/v3/senders/domains') {
+                return new Response(JSON.stringify({ domains: [] }), {
+                    status: 200,
+                    headers: { 'Content-Type': 'application/json' },
+                });
+            }
+
+            return new Response(JSON.stringify({ error: 'unexpected url' }), {
+                status: 404,
+                headers: { 'Content-Type': 'application/json' },
+            });
+        };
+
+        const summary = await getLiveDomainAutomationSummary(
+            {
+                appHostname: 'app.clientbrand.com',
+                domainStatus: 'provisioning',
+                sslStatus: 'provisioning',
+                emailAuthStatus: 'unconfigured',
+            },
+            {
+                CLOUDFLARE_API_TOKEN: 'cf_token',
+                CLOUDFLARE_ZONE_ID: 'zone_123',
+                DOMAIN_AUTOMATION_ENABLE_CLOUDFLARE_PROVISIONING: 'true',
+                EMAIL_PROVIDER: 'brevo',
+                BREVO_API_KEY: 'brevo-token',
+            },
+            { fetchImpl }
+        );
+
+        expect(calls.some((entry) => entry.method === 'POST' && entry.href.endsWith('/custom_hostnames'))).toBe(
+            true
+        );
+        expect(summary.automation.customHostname.autoProvisioned).toBe(true);
+        expect(summary.domainControl.domainStatus).toBe('pending_dns');
+        expect(summary.domainControl.sslStatus).toBe('provisioning');
+    });
+
     it('builds deterministic runbook actions for pending DNS and provider integration gaps', () => {
         const runbook = buildDomainAutomationRunbook({
             domainControl: {

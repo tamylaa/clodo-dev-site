@@ -56,6 +56,9 @@ const PARTNER_PORTAL_HTML = `<!DOCTYPE html>
     .modal .field { margin-bottom: 0.9rem; }
     .modal footer { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.25rem; }
     .separator { height: 1px; background: #e2e8f0; margin: 1rem 0; }
+    .muted { color: #64748b; font-size: 0.8rem; }
+    .danger-note { border: 1px solid #fecaca; background: #fff1f2; color: #9f1239; border-radius: 6px; padding: 0.7rem 0.8rem; font-size: 0.82rem; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
   </style>
 </head>
 <body>
@@ -117,9 +120,64 @@ const PARTNER_PORTAL_HTML = `<!DOCTYPE html>
   </div>
 </div>
 
+<!-- Config history modal -->
+<div id="historyModal" class="modal-overlay" style="display:none">
+  <div class="modal" style="max-width:880px">
+    <h3>Config history - <span id="historyTenantId"></span></h3>
+    <div class="field" style="display:flex;gap:0.6rem;align-items:flex-end">
+      <div style="flex:1">
+        <label for="historyScope">Optional scope filter</label>
+        <input type="text" id="historyScope" placeholder="domain-control, branding, rollback...">
+      </div>
+      <button class="btn-outline btn-sm" onclick="reloadHistory()">Reload</button>
+    </div>
+    <div id="historyList"><span class="loading">Loading&hellip;</span></div>
+    <footer>
+      <button class="btn-outline" onclick="closeHistoryModal()">Close</button>
+    </footer>
+  </div>
+</div>
+
+<!-- Offboarding modal -->
+<div id="offboardModal" class="modal-overlay" style="display:none">
+  <div class="modal">
+    <h3>Offboard tenant - <span id="offboardTenantId"></span></h3>
+    <div class="danger-note" style="margin-bottom:0.9rem">
+      This action is sensitive. Export a snapshot first, then confirm explicit consent.
+    </div>
+    <div class="field">
+      <button class="btn-outline btn-sm" onclick="downloadOffboardingExport()">Download export bundle</button>
+      <div class="muted" id="offboardExportHint" style="margin-top:0.35rem">Export not downloaded yet.</div>
+    </div>
+    <div class="field">
+      <label for="offboardPhrase">Type confirmation phrase</label>
+      <input type="text" id="offboardPhrase" class="mono" placeholder="OFFBOARD tenant-id">
+    </div>
+    <div class="field">
+      <label style="display:flex;gap:0.45rem;align-items:flex-start">
+        <input type="checkbox" id="offboardConsent" style="width:auto;margin-top:0.15rem">
+        <span>I confirm this offboarding request is intentional and authorized.</span>
+      </label>
+    </div>
+    <div class="field">
+      <label style="display:flex;gap:0.45rem;align-items:flex-start">
+        <input type="checkbox" id="offboardPurgeSkipped" style="width:auto;margin-top:0.15rem" checked>
+        <span>Stage only (skip destructive purge now).</span>
+      </label>
+    </div>
+    <footer>
+      <button class="btn-outline" onclick="closeOffboardModal()">Cancel</button>
+      <button class="btn-danger" onclick="submitOffboarding()">Confirm offboarding</button>
+    </footer>
+  </div>
+</div>
+
 <script>
 let token = sessionStorage.getItem('partnerToken') || '';
 let currentTenantId = null;
+let historyTenantId = null;
+let offboardTenantId = null;
+let offboardExported = false;
 
 function apiHeaders() {
   return { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' };
@@ -176,9 +234,11 @@ async function loadTenants() {
         <td class="actions">
           <button class="btn-outline btn-sm" onclick="openBranding('\${esc(t.id)}',\${JSON.stringify(t.branding).replace(/"/g,'&quot;')},\${JSON.stringify(t.operations).replace(/"/g,'&quot;')})">Branding</button>
           <button class="btn-outline btn-sm" onclick="viewUsage('\${esc(t.id)}')">Usage</button>
+          <button class="btn-outline btn-sm" onclick="openHistory('\${esc(t.id)}')">History</button>
           <button class="btn-\${t.operations.environment==='sandbox'?'danger':'outline'} btn-sm" onclick="toggleSandbox('\${esc(t.id)}','\${t.operations.environment}')">
             \${t.operations.environment === 'sandbox' ? '&#128737; To production' : '&#9749; To sandbox'}
           </button>
+          <button class="btn-danger btn-sm" onclick="openOffboard('\${esc(t.id)}')">Offboard</button>
         </td>
       </tr>\`).join('') +
       '</tbody></table>';
@@ -284,6 +344,164 @@ async function saveBranding() {
   const d = await res.json();
   if (res.ok) { showMsg('Branding saved'); closeBrandingModal(); loadTenants(); }
   else showMsg(d.error || 'Failed to save', false);
+}
+
+function openHistory(tid) {
+  historyTenantId = tid;
+  document.getElementById('historyTenantId').textContent = tid;
+  document.getElementById('historyScope').value = '';
+  document.getElementById('historyModal').style.display = 'flex';
+  loadConfigHistory(tid);
+}
+
+function closeHistoryModal() {
+  document.getElementById('historyModal').style.display = 'none';
+  historyTenantId = null;
+}
+
+function reloadHistory() {
+  if (!historyTenantId) return;
+  loadConfigHistory(historyTenantId);
+}
+
+async function loadConfigHistory(tid) {
+  const scope = document.getElementById('historyScope').value.trim();
+  const container = document.getElementById('historyList');
+  container.innerHTML = '<span class="loading">Loading&hellip;</span>';
+
+  const qs = new URLSearchParams({ limit: '20' });
+  if (scope) qs.set('scope', scope);
+
+  try {
+    const res = await fetch('/api/partner/tenants/' + encodeURIComponent(tid) + '/config-history?' + qs.toString(), {
+      headers: apiHeaders(),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      container.innerHTML = '<span style="color:#dc2626">' + esc(data.error || 'Failed to load history') + '</span>';
+      return;
+    }
+
+    const rows = data.revisions || [];
+    if (!rows.length) {
+      container.innerHTML = '<span class="loading">No revisions found.</span>';
+      return;
+    }
+
+    container.innerHTML = '<table><thead><tr><th>Revision</th><th>Scope</th><th>Actor</th><th>Created</th><th>Actions</th></tr></thead><tbody>' +
+      rows.map(r => {
+        const created = r.createdAt || r.createdAtIso || (r.createdAtMs ? new Date(r.createdAtMs).toISOString() : '');
+        return '<tr>' +
+          '<td><code>' + esc(r.revisionId || '') + '</code></td>' +
+          '<td>' + esc(r.scope || r.category || '-') + '</td>' +
+          '<td>' + esc(r.actor || 'system') + '</td>' +
+          '<td>' + esc(created || '-') + '</td>' +
+          '<td class="actions"><button class="btn-outline btn-sm" data-tid="' + encodeURIComponent(tid) + '" data-revision="' + encodeURIComponent(r.revisionId || '') + '" onclick="rollbackRevision(this.dataset.tid,this.dataset.revision)">Rollback</button></td>' +
+        '</tr>';
+      }).join('') +
+      '</tbody></table>';
+  } catch (e) {
+    container.innerHTML = '<span style="color:#dc2626">' + esc(e.message) + '</span>';
+  }
+}
+
+async function rollbackRevision(tidEncoded, revisionIdEncoded) {
+  const tid = decodeURIComponent(tidEncoded || '');
+  const revisionId = decodeURIComponent(revisionIdEncoded || '');
+  if (!revisionId) return;
+  if (!confirm('Rollback tenant ' + tid + ' to revision ' + revisionId + '?')) return;
+
+  const res = await fetch('/api/partner/tenants/' + encodeURIComponent(tid) + '/config-history/' + encodeURIComponent(revisionId) + '/rollback', {
+    method: 'POST',
+    headers: apiHeaders(),
+    body: JSON.stringify({ restoreMode: 'before' }),
+  });
+  const d = await res.json();
+  if (res.ok) {
+    showMsg('Rollback completed for ' + tid);
+    loadConfigHistory(tid);
+    loadTenants();
+  } else {
+    showMsg(d.error || 'Rollback failed', false);
+  }
+}
+
+function openOffboard(tid) {
+  offboardTenantId = tid;
+  offboardExported = false;
+  document.getElementById('offboardTenantId').textContent = tid;
+  document.getElementById('offboardPhrase').value = '';
+  document.getElementById('offboardConsent').checked = false;
+  document.getElementById('offboardPurgeSkipped').checked = true;
+  document.getElementById('offboardExportHint').textContent = 'Export not downloaded yet.';
+  document.getElementById('offboardModal').style.display = 'flex';
+}
+
+function closeOffboardModal() {
+  document.getElementById('offboardModal').style.display = 'none';
+  offboardTenantId = null;
+}
+
+async function downloadOffboardingExport() {
+  if (!offboardTenantId) return;
+  const res = await fetch('/api/partner/tenants/' + encodeURIComponent(offboardTenantId) + '/offboarding-export', {
+    headers: apiHeaders(),
+  });
+  if (!res.ok) {
+    const d = await res.json().catch(() => ({}));
+    showMsg(d.error || 'Failed to generate export', false);
+    return;
+  }
+
+  const blob = await res.blob();
+  const href = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = href;
+  a.download = offboardTenantId + '-offboarding-export.json';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(href);
+  offboardExported = true;
+  document.getElementById('offboardExportHint').textContent = 'Export downloaded.';
+}
+
+async function submitOffboarding() {
+  if (!offboardTenantId) return;
+
+  const consent = document.getElementById('offboardConsent').checked;
+  const phrase = document.getElementById('offboardPhrase').value.trim();
+  const purgeSkipped = document.getElementById('offboardPurgeSkipped').checked;
+  const expected = 'OFFBOARD ' + offboardTenantId;
+
+  if (!consent) {
+    showMsg('Consent checkbox is required', false);
+    return;
+  }
+  if (phrase.toUpperCase() !== expected.toUpperCase()) {
+    showMsg('Type the exact phrase: ' + expected, false);
+    return;
+  }
+
+  const res = await fetch('/api/partner/tenants/' + encodeURIComponent(offboardTenantId) + '/offboard', {
+    method: 'POST',
+    headers: apiHeaders(),
+    body: JSON.stringify({
+      consent,
+      confirmPhrase: phrase,
+      purgeSkipped,
+      exportAcknowledged: offboardExported,
+    }),
+  });
+
+  const d = await res.json();
+  if (res.ok) {
+    showMsg(d.message || 'Offboarding action recorded');
+    closeOffboardModal();
+    loadTenants();
+  } else {
+    showMsg(d.error || 'Offboarding failed', false);
+  }
 }
 
 function esc(s) {

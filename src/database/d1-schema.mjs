@@ -319,14 +319,37 @@ export const QUERIES = {
     WHERE site_id = ? AND id <> ? AND status = 'active'
   `,
 
+  getResellerPriceBookOwner: `
+    SELECT id, site_id
+    FROM reseller_price_books
+    WHERE id = ?
+    LIMIT 1
+  `,
+
   deleteResellerPriceBookItems: `
-    DELETE FROM reseller_price_book_items WHERE price_book_id = ?
+    DELETE FROM reseller_price_book_items
+    WHERE price_book_id IN (
+      SELECT id
+      FROM reseller_price_books
+      WHERE site_id = ? AND id = ?
+      LIMIT 1
+    )
   `,
 
   insertResellerPriceBookItem: `
     INSERT INTO reseller_price_book_items (
       id, price_book_id, metric_code, billing_unit, unit_price_cents, included_units, display_name, metadata, created_at, updated_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `,
+
+  insertResellerPriceBookItemScoped: `
+    INSERT INTO reseller_price_book_items (
+      id, price_book_id, metric_code, billing_unit, unit_price_cents, included_units, display_name, metadata, created_at, updated_at
+    )
+    SELECT ?, p.id, ?, ?, ?, ?, ?, ?, ?, ?
+    FROM reseller_price_books p
+    WHERE p.site_id = ? AND p.id = ?
+    LIMIT 1
   `,
 
   getResellerPriceBookById: `
@@ -353,10 +376,11 @@ export const QUERIES = {
   `,
 
   listResellerPriceBookItems: `
-    SELECT id, price_book_id, metric_code, billing_unit, unit_price_cents, included_units, display_name, metadata, created_at, updated_at
-    FROM reseller_price_book_items
-    WHERE price_book_id = ?
-    ORDER BY metric_code ASC, created_at ASC
+    SELECT i.id, i.price_book_id, i.metric_code, i.billing_unit, i.unit_price_cents, i.included_units, i.display_name, i.metadata, i.created_at, i.updated_at
+    FROM reseller_price_book_items i
+    INNER JOIN reseller_price_books p ON p.id = i.price_book_id
+    WHERE p.site_id = ? AND i.price_book_id = ?
+    ORDER BY i.metric_code ASC, i.created_at ASC
   `,
 
   insertDownstreamInvoiceExport: `

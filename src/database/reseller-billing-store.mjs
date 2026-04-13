@@ -68,6 +68,14 @@ function _sanitizeToken(value = '', fallback = 'record') {
     return normalized || fallback;
 }
 
+function _normalizeSiteScope(siteId = '') {
+    const normalized = String(siteId || '').trim();
+    if (!normalized || normalized.length > 180 || /\s/.test(normalized)) {
+        throw new Error('A valid tenant/site scope is required for D1 reseller billing operations');
+    }
+    return normalized;
+}
+
 function _newId(prefix, siteId) {
     return `${prefix}_${_sanitizeToken(siteId, 'site')}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -223,11 +231,12 @@ function _hydrateInvoiceExportRecord(row = {}) {
 
 export async function getResellerPriceBook(db, siteId, priceBookId) {
     await _ensureReady(db);
-    const row = await db.prepare(QUERIES.getResellerPriceBookById).bind(siteId, priceBookId).first();
+    const scopedSiteId = _normalizeSiteScope(siteId);
+    const row = await db.prepare(QUERIES.getResellerPriceBookById).bind(scopedSiteId, priceBookId).first();
     if (!row) {
         return null;
     }
-    const itemsResult = await db.prepare(QUERIES.listResellerPriceBookItems).bind(row.id).all();
+    const itemsResult = await db.prepare(QUERIES.listResellerPriceBookItems).bind(scopedSiteId, row.id).all();
     const lineItems = _allRows(itemsResult).map((item) => ({
         id: item.id,
         priceBookId: item.price_book_id,
@@ -245,34 +254,37 @@ export async function getResellerPriceBook(db, siteId, priceBookId) {
 
 export async function getActiveResellerPriceBook(db, siteId) {
     await _ensureReady(db);
-    const row = await db.prepare(QUERIES.getLatestResellerPriceBook).bind(siteId).first();
+    const scopedSiteId = _normalizeSiteScope(siteId);
+    const row = await db.prepare(QUERIES.getLatestResellerPriceBook).bind(scopedSiteId).first();
     if (!row) {
         return null;
     }
-    return getResellerPriceBook(db, siteId, row.id);
+    return getResellerPriceBook(db, scopedSiteId, row.id);
 }
 
 export async function listResellerPriceBooks(db, siteId, options = {}) {
     await _ensureReady(db);
+    const scopedSiteId = _normalizeSiteScope(siteId);
     const limit = Math.max(1, Math.min(Number(options.limit) || 10, 50));
-    const result = await db.prepare(QUERIES.listResellerPriceBooks).bind(siteId, limit).all();
+    const result = await db.prepare(QUERIES.listResellerPriceBooks).bind(scopedSiteId, limit).all();
     const rows = _allRows(result);
 
     const books = [];
     for (const row of rows) {
-        books.push(await getResellerPriceBook(db, siteId, row.id));
+        books.push(await getResellerPriceBook(db, scopedSiteId, row.id));
     }
     return books.filter(Boolean);
 }
 
 export async function upsertResellerPriceBook(db, siteId, input = {}, options = {}) {
     await _ensureReady(db);
+    const scopedSiteId = _normalizeSiteScope(siteId);
     const now = _nowSeconds();
-    const normalized = normalizeResellerPriceBook(siteId, input, options);
+    const normalized = normalizeResellerPriceBook(scopedSiteId, input, options);
 
     await db.prepare(QUERIES.upsertResellerPriceBook).bind(
         normalized.id,
-        siteId,
+        scopedSiteId,
         normalized.name,
         normalized.currency,
         normalized.status,
@@ -285,14 +297,13 @@ export async function upsertResellerPriceBook(db, siteId, input = {}, options = 
     ).run();
 
     if (normalized.status === 'active') {
-        await db.prepare(QUERIES.archiveOtherActiveResellerPriceBooks).bind(now, siteId, normalized.id).run();
+        await db.prepare(QUERIES.archiveOtherActiveResellerPriceBooks).bind(now, scopedSiteId, normalized.id).run();
     }
 
-    await db.prepare(QUERIES.deleteResellerPriceBookItems).bind(normalized.id).run();
+    await db.prepare(QUERIES.deleteResellerPriceBookItems).bind(scopedSiteId, normalized.id).run();
     for (const item of normalized.lineItems) {
-        await db.prepare(QUERIES.insertResellerPriceBookItem).bind(
+        await db.prepare(QUERIES.insertResellerPriceBookItemScoped).bind(
             item.id,
-            normalized.id,
             item.metricCode,
             item.billingUnit,
             item.unitPriceCents,
@@ -300,30 +311,45 @@ export async function upsertResellerPriceBook(db, siteId, input = {}, options = 
             item.displayName,
             JSON.stringify(item.metadata || {}),
             now,
-            now
+            now,
+            scopedSiteId,
+            normalized.id
         ).run();
     }
 
-    return getResellerPriceBook(db, siteId, normalized.id);
+    return getResellerPriceBook(db, scopedSiteId, normalized.id);
 }
 
 export async function getDownstreamInvoiceExport(db, siteId, exportId) {
     await _ensureReady(db);
-    const row = await db.prepare(QUERIES.getDownstreamInvoiceExportById).bind(siteId, exportId).first();
+    const scopedSiteId = _normalizeSiteScope(siteId);
+    const row = await db.prepare(QUERIES.getDownstreamInvoiceExportById).bind(scopedSiteId, exportId).first();
     return row ? _hydrateInvoiceExportRecord(row) : null;
 }
 
 export async function recordDownstreamInvoiceExport(db, siteId, input = {}, options = {}) {
     await _ensureReady(db);
+    const scopedSiteId = _normalizeSiteScope(siteId);
     const now = _nowSeconds();
-    const id = _safeText(input?.id, 120) || _newId('invexp', siteId);
+    const id = _safeText(input?.id, 120) || _newId('invexp', scopedSiteId);
     const invoiceFormat = INVOICE_FORMATS.has(input?.invoiceFormat) ? input.invoiceFormat : 'json';
     const status = EXPORT_STATUSES.has(input?.status) ? input.status : 'generated';
+    let scopedPriceBookId = _safeText(input?.priceBookId, 120) || null;
+
+    if (scopedPriceBookId) {
+        const owner = await db
+            .prepare(QUERIES.getResellerPriceBookById)
+            .bind(scopedSiteId, scopedPriceBookId)
+            .first();
+        if (!owner?.id) {
+            scopedPriceBookId = null;
+        }
+    }
 
     await db.prepare(QUERIES.insertDownstreamInvoiceExport).bind(
         id,
-        siteId,
-        _safeText(input?.priceBookId, 120) || null,
+        scopedSiteId,
+        scopedPriceBookId,
         invoiceFormat,
         status,
         _normalizeDateToken(input?.periodStart, new Date().toISOString().slice(0, 10)),
@@ -339,12 +365,13 @@ export async function recordDownstreamInvoiceExport(db, siteId, input = {}, opti
         now
     ).run();
 
-    return getDownstreamInvoiceExport(db, siteId, id);
+    return getDownstreamInvoiceExport(db, scopedSiteId, id);
 }
 
 export async function listDownstreamInvoiceExports(db, siteId, options = {}) {
     await _ensureReady(db);
+    const scopedSiteId = _normalizeSiteScope(siteId);
     const limit = Math.max(1, Math.min(Number(options.limit) || 20, 100));
-    const result = await db.prepare(QUERIES.listDownstreamInvoiceExports).bind(siteId, limit).all();
+    const result = await db.prepare(QUERIES.listDownstreamInvoiceExports).bind(scopedSiteId, limit).all();
     return _allRows(result).map((row) => _hydrateInvoiceExportRecord(row));
 }

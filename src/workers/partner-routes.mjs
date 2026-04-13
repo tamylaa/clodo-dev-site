@@ -17,15 +17,27 @@
  *   PATCH /api/partner/tenants/:id/branding   -> update branding fields
  *   GET  /api/partner/tenants/:id/usage       -> per-tenant usage summary
  *   POST /api/partner/tenants/:id/sandbox     -> toggle sandbox/production mode
+ *   GET  /api/partner/tenants/:id/config-history -> list tenant config revisions
+ *   POST /api/partner/tenants/:id/config-history/:revisionId/rollback -> rollback to a revision snapshot
+ *   GET  /api/partner/tenants/:id/offboarding-export -> download offboarding evidence bundle
+ *   POST /api/partner/tenants/:id/offboard    -> consent-gated staged/execute offboarding
  *   GET  /api/partner/usage-rollup            -> aggregate usage across all tenants
  *   GET  /api/sla/status                      -> per-tenant SLA + health
  */
 
 import { verifyAdminToken } from './middleware.mjs';
-import { listAllTenants, resolveTenantContextForSite } from '@internal/cloudflare-wl-platform/tenancy';
-import { loadConfig, saveConfig, scheduleAuditRevision } from '@internal/cloudflare-wl-platform/config';
+import { listAllTenants, resolveTenantContextForSite, unregisterTenant } from '@internal/cloudflare-wl-platform/tenancy';
+import {
+    loadConfig,
+    saveConfig,
+    scheduleAuditRevision,
+    listConfigRevisions,
+    restoreConfigRevision,
+    sanitizeConfigRevisionForDisplay,
+} from '@internal/cloudflare-wl-platform/config';
 import { createAIMeter } from '../tenancy/ai-meter.mjs';
 import { resolveBrand } from '@internal/cloudflare-wl-platform/brand';
+import { consumeGlobalTenantRateLimit } from '../tenancy/global-tenant-rate-limit.mjs';
 import {
     buildDomainControlConfigLayers,
     resolveDomainControlFromConfig,
@@ -40,12 +52,62 @@ import { PARTNER_PORTAL_HTML } from './partner-portal-view.mjs';
 
 const JSON_CT = { 'Content-Type': 'application/json; charset=utf-8' };
 
-function json(data, status = 200) {
-    return new Response(JSON.stringify(data), { status, headers: JSON_CT });
+function json(data, status = 200, headers = {}) {
+    return new Response(JSON.stringify(data), {
+        status,
+        headers: {
+            ...JSON_CT,
+            ...headers,
+        },
+    });
 }
 
 function err(message, status = 400) {
     return json({ ok: false, error: message }, status);
+}
+
+function parsePositiveInt(value, fallback, max = Number.MAX_SAFE_INTEGER) {
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+        return fallback;
+    }
+    return Math.min(Math.floor(parsed), max);
+}
+
+async function enforcePartnerMutationQuota(env, tenantId, scope, weight = 1) {
+    const quota = await consumeGlobalTenantRateLimit(env, {
+        siteId: tenantId,
+        scope,
+        weight: parsePositiveInt(weight, 1, 10),
+        limit: parsePositiveInt(env?.TENANT_MUTATION_RATE_LIMIT, 120, 5000),
+        windowSeconds: parsePositiveInt(env?.TENANT_MUTATION_RATE_WINDOW_SECONDS, 60, 3600),
+    });
+
+    if (quota.allowed) {
+        return null;
+    }
+
+    return json(
+        {
+            ok: false,
+            error: 'Tenant mutation rate limit exceeded. Retry later.',
+            rateLimit: {
+                limit: quota.limit,
+                remaining: quota.remaining,
+                resetAtMs: quota.resetAtMs,
+                retryAfterSeconds: quota.retryAfterSeconds,
+                source: quota.source,
+                scope: quota.key,
+            },
+        },
+        429,
+        {
+            'Retry-After': String(Math.max(1, quota.retryAfterSeconds || 1)),
+            'X-RateLimit-Limit': String(quota.limit || 0),
+            'X-RateLimit-Remaining': String(quota.remaining || 0),
+            'X-RateLimit-Reset': String(Math.floor((quota.resetAtMs || Date.now()) / 1000)),
+        }
+    );
 }
 
 /**
@@ -203,6 +265,11 @@ export async function handlePartnerUpdateTenantBranding(request, env, tenantId, 
     if (!requirePartnerAuth(request, env)) return err('Unauthorized', 401);
     if (!tenantId) return err('tenantId is required');
 
+    const quotaError = await enforcePartnerMutationQuota(env, tenantId, 'partner:branding:update');
+    if (quotaError) {
+        return quotaError;
+    }
+
     let body;
     try {
         body = await request.json();
@@ -296,6 +363,11 @@ export async function handlePartnerSandboxToggle(request, env, tenantId, ctx) {
     if (!requirePartnerAuth(request, env)) return err('Unauthorized', 401);
     if (!tenantId) return err('tenantId is required');
 
+    const quotaError = await enforcePartnerMutationQuota(env, tenantId, 'partner:sandbox:toggle');
+    if (quotaError) {
+        return quotaError;
+    }
+
     let body;
     try {
         body = await request.json();
@@ -381,6 +453,240 @@ export async function handlePartnerUsageRollup(request, env) {
     } catch (e) {
         return err('Failed to compute rollup: ' + e.message, 500);
     }
+}
+
+/**
+ * GET /api/partner/tenants/:tenantId/config-history
+ */
+export async function handlePartnerTenantConfigHistory(request, env, tenantId) {
+    if (!requirePartnerAuth(request, env)) return err('Unauthorized', 401);
+    if (!tenantId) return err('tenantId is required');
+
+    try {
+        const tenant = await resolveTenantContextForSite(env, tenantId);
+        if (!tenant) {
+            return err('Tenant not found', 404);
+        }
+
+        const url = new URL(request.url);
+        const limit = parsePositiveInt(url.searchParams.get('limit'), 20, 100);
+        const scope = String(url.searchParams.get('scope') || '').trim();
+        let revisions = await listConfigRevisions(env, tenantId, {
+            limit: scope ? Math.min(limit * 3, 100) : limit,
+        });
+
+        if (scope) {
+            revisions = revisions
+                .filter((entry) => entry?.scope === scope || entry?.category === scope)
+                .slice(0, limit);
+        }
+
+        return json({
+            ok: true,
+            tenantId,
+            count: revisions.length,
+            revisions: revisions.map((entry) => sanitizeConfigRevisionForDisplay(entry)),
+        });
+    } catch (e) {
+        return err('Failed to load config history: ' + e.message, 500);
+    }
+}
+
+/**
+ * POST /api/partner/tenants/:tenantId/config-history/:revisionId/rollback
+ */
+export async function handlePartnerTenantConfigRollback(request, env, tenantId, revisionId, _ctx) {
+    if (!requirePartnerAuth(request, env)) return err('Unauthorized', 401);
+    if (!tenantId) return err('tenantId is required');
+    if (!revisionId) return err('revisionId is required');
+
+    const quotaError = await enforcePartnerMutationQuota(env, tenantId, 'partner:config:rollback', 2);
+    if (quotaError) {
+        return quotaError;
+    }
+
+    let body = {};
+    try {
+        body = (await request.json()) || {};
+    } catch {
+        body = {};
+    }
+
+    const restoreMode = body?.restoreMode === 'after' ? 'after' : 'before';
+    try {
+        const result = await restoreConfigRevision(env, tenantId, revisionId, {
+            restoreMode,
+            audit: {
+                actor:
+                    request.headers.get('X-Actor-Email') ||
+                    request.headers.get('X-Admin-Actor') ||
+                    'partner',
+                source: 'partner-portal',
+                reason: `partner_config_rollback:${revisionId}`,
+                scope: 'config-history',
+                category: 'rollback',
+                requestId: request.headers.get('X-Request-Id') || request.headers.get('CF-Ray') || '',
+            },
+        });
+
+        return json({
+            ok: true,
+            tenantId,
+            revisionId,
+            restoreMode,
+            restoredRevision: sanitizeConfigRevisionForDisplay(result.revision),
+            validation: result.validation,
+            message: `Rolled back tenant '${tenantId}' to ${restoreMode} snapshot for revision '${revisionId}'.`,
+        });
+    } catch (error) {
+        const message = String(error?.message || 'Failed to restore config revision');
+        const status = /not found/i.test(message) ? 404 : 400;
+        return err(message, status);
+    }
+}
+
+/**
+ * GET /api/partner/tenants/:tenantId/offboarding-export
+ */
+export async function handlePartnerTenantOffboardingExport(request, env, tenantId) {
+    if (!requirePartnerAuth(request, env)) return err('Unauthorized', 401);
+    if (!tenantId) return err('tenantId is required');
+
+    try {
+        const tenant = await resolveTenantContextForSite(env, tenantId);
+        if (!tenant) {
+            return err('Tenant not found', 404);
+        }
+
+        const config = await loadConfig(env, tenantId).catch(() => tenant?.config || {});
+        const usage = await createAIMeter(tenant).getSummary().catch(() => ({ period: '', calls: 0, tokens: 0 }));
+        const revisions = await listConfigRevisions(env, tenantId, { limit: 20 }).catch(() => []);
+
+        const payload = {
+            tenantId,
+            exportedAt: new Date().toISOString(),
+            tenant: {
+                siteId: tenant.siteId || tenantId,
+                domain: tenant.domain || '',
+                displayName: tenant.displayName || tenantId,
+            },
+            usage,
+            config,
+            recentRevisions: revisions.map((entry) => sanitizeConfigRevisionForDisplay(entry)),
+        };
+
+        return new Response(JSON.stringify(payload, null, 2), {
+            status: 200,
+            headers: {
+                'Content-Type': 'application/json; charset=utf-8',
+                'Content-Disposition': `attachment; filename="${tenantId}-offboarding-export-${Date.now()}.json"`,
+                'Cache-Control': 'no-store',
+            },
+        });
+    } catch (e) {
+        return err('Failed to generate offboarding export: ' + e.message, 500);
+    }
+}
+
+/**
+ * POST /api/partner/tenants/:tenantId/offboard
+ */
+export async function handlePartnerTenantOffboard(request, env, tenantId, ctx) {
+    if (!requirePartnerAuth(request, env)) return err('Unauthorized', 401);
+    if (!tenantId) return err('tenantId is required');
+
+    const quotaError = await enforcePartnerMutationQuota(env, tenantId, 'partner:offboarding', 3);
+    if (quotaError) {
+        return quotaError;
+    }
+
+    let body;
+    try {
+        body = await request.json();
+    } catch {
+        return err('Invalid JSON body');
+    }
+
+    const expectedPhrase = `OFFBOARD ${tenantId}`;
+    const providedPhrase = String(body?.confirmPhrase || '').trim();
+    const consent = body?.consent === true;
+    const purgeSkipped = body?.purgeSkipped !== false;
+    const exportAcknowledged = body?.exportAcknowledged === true;
+
+    if (!consent) {
+        return err('Explicit consent is required to offboard this tenant.', 400);
+    }
+    if (providedPhrase.toUpperCase() !== expectedPhrase.toUpperCase()) {
+        return err(`Confirmation phrase mismatch. Type "${expectedPhrase}" to continue.`, 400);
+    }
+
+    const auditActor =
+        request.headers.get('X-Actor-Email') ||
+        request.headers.get('X-Admin-Actor') ||
+        'partner';
+
+    const nowIso = new Date().toISOString();
+    const eventRecord = {
+        tenantId,
+        consent,
+        exportAcknowledged,
+        purgeSkipped,
+        actor: auditActor,
+        confirmPhrase: expectedPhrase,
+        requestedAt: nowIso,
+        source: 'partner-portal',
+        action: purgeSkipped ? 'offboarding_staged' : 'offboarding_executed',
+    };
+
+    try {
+        await env?.KV_ANALYTICS?.put?.(
+            `tenant-offboarding:${tenantId}:${Date.now()}`,
+            JSON.stringify(eventRecord),
+            { expirationTtl: 60 * 60 * 24 * 30 }
+        );
+    } catch {
+        // Non-fatal for offboarding execution.
+    }
+
+    try {
+        const existing = await loadConfig(env, tenantId).catch(() => null);
+        if (existing && typeof existing === 'object') {
+            existing.lifecycle = existing.lifecycle || {};
+            existing.lifecycle.offboarding = {
+                status: purgeSkipped ? 'staged' : 'executed',
+                requestedAt: nowIso,
+                consent,
+                exportAcknowledged,
+                purgeSkipped,
+                actor: auditActor,
+            };
+            await saveConfig(env, tenantId, existing);
+            scheduleAuditRevision(env, tenantId, existing, ctx, {
+                audit: {
+                    source: 'partner-portal',
+                    scope: 'offboarding',
+                    actor: auditActor,
+                },
+            });
+        }
+    } catch {
+        // Continue with deactivation even if lifecycle note persistence fails.
+    }
+
+    if (!purgeSkipped) {
+        await unregisterTenant(env, tenantId);
+    }
+
+    return json({
+        ok: true,
+        tenantId,
+        status: purgeSkipped ? 'staged' : 'deactivated',
+        purgeSkipped,
+        exportAcknowledged,
+        message: purgeSkipped
+            ? `Offboarding staged for tenant '${tenantId}'. Data purge skipped by operator choice.`
+            : `Tenant '${tenantId}' deactivated after explicit consent confirmation.`,
+    });
 }
 
 /**

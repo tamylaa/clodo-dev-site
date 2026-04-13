@@ -16,6 +16,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('@internal/cloudflare-wl-platform/tenancy', () => ({
     listAllTenants: vi.fn(async () => ['tenant-alpha', 'tenant-beta']),
+    unregisterTenant: vi.fn(async () => {}),
     resolveTenantContextForSite: vi.fn(async (_env, siteId) => ({
         siteId,
         domain: siteId + '.example.com',
@@ -53,6 +54,25 @@ vi.mock('@internal/cloudflare-wl-platform/config', () => {
         loadConfig: vi.fn(async (env, siteId) => store[siteId] || { branding: {}, domainControl: {}, operations: {} }),
         saveConfig: vi.fn(async (env, siteId, config) => { store[siteId] = config; }),
         scheduleAuditRevision: vi.fn(),
+        listConfigRevisions: vi.fn(async (_env, _siteId, _opts = {}) => [
+            {
+                revisionId: 'rev-001',
+                scope: 'domain-control',
+                actor: 'ops@example.com',
+                createdAtMs: Date.now(),
+                createdAt: new Date().toISOString(),
+            },
+        ]),
+        restoreConfigRevision: vi.fn(async (_env, _siteId, revisionId, options = {}) => ({
+            revision: {
+                revisionId,
+                scope: 'domain-control',
+                actor: 'ops@example.com',
+                createdAtMs: Date.now(),
+            },
+            validation: { valid: true, warnings: [], restoreMode: options.restoreMode || 'before' },
+        })),
+        sanitizeConfigRevisionForDisplay: vi.fn((entry) => entry),
     };
 });
 
@@ -120,10 +140,19 @@ import {
     handlePartnerGetTenantUsage,
     handlePartnerSandboxToggle,
     handlePartnerUsageRollup,
+    handlePartnerTenantConfigHistory,
+    handlePartnerTenantConfigRollback,
+    handlePartnerTenantOffboardingExport,
+    handlePartnerTenantOffboard,
     handleSlaStatus,
 } from '../../src/workers/partner-routes.mjs';
-import { saveConfig, scheduleAuditRevision } from '@internal/cloudflare-wl-platform/config';
-import { resolveTenantContextForSite } from '@internal/cloudflare-wl-platform/tenancy';
+import {
+    saveConfig,
+    scheduleAuditRevision,
+    restoreConfigRevision,
+    listConfigRevisions,
+} from '@internal/cloudflare-wl-platform/config';
+import { resolveTenantContextForSite, unregisterTenant } from '@internal/cloudflare-wl-platform/tenancy';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -444,6 +473,77 @@ describe('handlePartnerUsageRollup', () => {
         const req = new Request('https://app.example.com/api/partner/usage-rollup');
         const res = await handlePartnerUsageRollup(req, makeEnv());
         expect(res.status).toBe(401);
+    });
+});
+
+// ── Config history + rollback ───────────────────────────────────────────────
+
+describe('handlePartnerTenantConfigHistory', () => {
+    it('returns sanitized config revisions', async () => {
+        const req = authedReq('/api/partner/tenants/tenant-alpha/config-history?limit=20');
+        const res = await handlePartnerTenantConfigHistory(req, makeEnv(), 'tenant-alpha');
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.ok).toBe(true);
+        expect(body.count).toBe(1);
+        expect(body.revisions[0].revisionId).toBe('rev-001');
+        expect(listConfigRevisions).toHaveBeenCalled();
+    });
+});
+
+describe('handlePartnerTenantConfigRollback', () => {
+    it('rolls back a tenant revision', async () => {
+        const req = authedReq(
+            '/api/partner/tenants/tenant-alpha/config-history/rev-001/rollback',
+            'POST',
+            { restoreMode: 'before' }
+        );
+        const res = await handlePartnerTenantConfigRollback(req, makeEnv(), 'tenant-alpha', 'rev-001');
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.ok).toBe(true);
+        expect(body.revisionId).toBe('rev-001');
+        expect(restoreConfigRevision).toHaveBeenCalled();
+    });
+});
+
+// ── Offboarding export + consent gate ───────────────────────────────────────
+
+describe('offboarding endpoints', () => {
+    it('returns downloadable export payload', async () => {
+        const req = authedReq('/api/partner/tenants/tenant-alpha/offboarding-export');
+        const res = await handlePartnerTenantOffboardingExport(req, makeEnv(), 'tenant-alpha');
+        expect(res.status).toBe(200);
+        expect(res.headers.get('Content-Disposition')).toContain('offboarding-export');
+        const body = await res.json();
+        expect(body.tenantId).toBe('tenant-alpha');
+        expect(body.usage).toBeDefined();
+    });
+
+    it('requires explicit consent phrase before offboarding', async () => {
+        const req = authedReq('/api/partner/tenants/tenant-alpha/offboard', 'POST', {
+            consent: true,
+            confirmPhrase: 'WRONG',
+            purgeSkipped: true,
+            exportAcknowledged: true,
+        });
+        const res = await handlePartnerTenantOffboard(req, makeEnv(), 'tenant-alpha', { waitUntil: vi.fn() });
+        expect(res.status).toBe(400);
+    });
+
+    it('stages offboarding when consent is valid and purgeSkipped=true', async () => {
+        const req = authedReq('/api/partner/tenants/tenant-alpha/offboard', 'POST', {
+            consent: true,
+            confirmPhrase: 'OFFBOARD tenant-alpha',
+            purgeSkipped: true,
+            exportAcknowledged: true,
+        });
+        const res = await handlePartnerTenantOffboard(req, makeEnv(), 'tenant-alpha', { waitUntil: vi.fn() });
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.ok).toBe(true);
+        expect(body.status).toBe('staged');
+        expect(unregisterTenant).not.toHaveBeenCalled();
     });
 });
 
