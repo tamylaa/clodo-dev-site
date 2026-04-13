@@ -16,7 +16,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('@internal/cloudflare-wl-platform/tenancy', () => ({
     listAllTenants: vi.fn(async () => ['tenant-alpha', 'tenant-beta']),
-    unregisterTenant: vi.fn(async () => {}),
+    unregisterTenant: vi.fn(async () => { }),
     resolveTenantContextForSite: vi.fn(async (_env, siteId) => ({
         siteId,
         domain: siteId + '.example.com',
