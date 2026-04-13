@@ -136,7 +136,7 @@ export async function buildWeeklyDigest(shop, env) {
       <span style="color:#e1e3e5;margin:0 12px">|</span>
       <a href="${appUrl}/shopify/app?page=ai-chat" style="color:#008060;text-decoration:none;font-weight:600;font-size:14px">Ask AI</a>
     </div>
-  `);
+  `, env);
 
   const text = `Weekly SEO Digest for ${shopName}\n\n` +
     `SEO Health Score: ${currentScore} (${scoreDirection === 'up' ? `+${scoreDelta}` : scoreDirection === 'down' ? `${scoreDelta}` : 'no change'})\n` +
@@ -226,7 +226,9 @@ export async function sendAllWeeklyDigests(env) {
 
 /* ─── Email Helpers ───────────────────────────────────────── */
 
-function wrapDigestEmail(content) {
+function wrapDigestEmail(content, env = {}) {
+  const appName = env.BRAND_NAME || env.APP_NAME || 'SEO Visibility';
+  const appUrl = env.APP_URL || 'https://shopify-seo.clodo.dev';
   return `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>body{margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#202223;background:#f6f6f7}
@@ -236,7 +238,7 @@ a{color:#008060}</style></head>
 ${content}
 </div>
 <div style="text-align:center;padding:16px;font-size:12px;color:#6d7175">
-  <p>Sent by AXEO &middot; <a href="https://shopify-seo.clodo.dev/shopify/app?page=settings" style="color:#6d7175">Unsubscribe from weekly digests</a></p>
+  <p>Sent by ${appName} &middot; <a href="${appUrl}/shopify/app?page=settings" style="color:#6d7175">Unsubscribe from weekly digests</a></p>
 </div>
 </div></body></html>`;
 }

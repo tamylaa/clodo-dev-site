@@ -22,7 +22,8 @@ import {
 } from './share-constants.mjs';
 import { buildContracts } from '../contracts/index.mjs';
 import { TTL } from '../config/ttl.mjs';
-import { resolveBrand, PLATFORM_DEFAULTS, brandCSSOverrides } from '../config/brand.mjs';
+import { resolveBrand, brandCSSOverrides } from '@internal/cloudflare-wl-platform/brand';
+import { APP_BRAND_DEFAULTS as PLATFORM_DEFAULTS } from '../config/app-brand.mjs';
 import { escapeHtml } from '../utils/sanitize.mjs';
 import { t } from '../i18n/index.mjs';
 import { emitShareEvent } from './share-events.mjs';
@@ -202,17 +203,15 @@ export async function handleShareCockpit(request, env, tenant, ctx, token) {
   }
   const tierLimits = SHARE_TIER_LIMITS[ownerTier] || SHARE_TIER_LIMITS.free;
   const isBranded = tierLimits.brandedShares && share.brand;
-  const effectiveBrand = isBranded
-    ? { ...PLATFORM_DEFAULTS, ...share.brand }
-    : tenant?.getBrand?.() || PLATFORM_DEFAULTS;
-  const brandCSS = isBranded ? brandCSSOverrides(effectiveBrand) : '';
+  const resolvedBrand = resolveBrand(env, tenant, isBranded ? share.brand : null);
+  const brandCSS = isBranded ? brandCSSOverrides(resolvedBrand) : '';
 
   // Build analyticsData with only scoped sections populated
   const analyticsData = {
     consolidatedData:
       hasScope(SHARE_SCOPES.PULSE) ||
-      hasScope(SHARE_SCOPES.EXPLORE) ||
-      hasScope(SHARE_SCOPES.REPORT)
+        hasScope(SHARE_SCOPES.EXPLORE) ||
+        hasScope(SHARE_SCOPES.REPORT)
         ? consolidatedData
         : null,
     opportunities:
@@ -236,7 +235,7 @@ export async function handleShareCockpit(request, env, tenant, ctx, token) {
     recommendationBatches: [],
     // ── Branding & context ──
     branding: {
-      productName: `${escapeHtml(share.siteDomain)} — ${escapeHtml(effectiveBrand.productName)}`,
+      productName: `${escapeHtml(share.siteDomain)} — ${escapeHtml(resolvedBrand.productName)}`,
     },
     tenantInfo: {
       siteId: 'shared',
@@ -254,7 +253,7 @@ export async function handleShareCockpit(request, env, tenant, ctx, token) {
     },
     injections: {
       afterHeader:
-        buildShareBanner(share, effectiveBrand) +
+        buildShareBanner(share, resolvedBrand) +
         (brandCSS ? `<style>${brandCSS}</style>` : '') +
         `<style>
 /* Hide owner-only action buttons in shared views */
@@ -266,7 +265,7 @@ export async function handleShareCockpit(request, env, tenant, ctx, token) {
 .pc-share-mini { display: none !important; }
 </style>`,
       beforeBody:
-        buildShareCTA(share, effectiveBrand, new URL(request.url).origin, isBranded) +
+        buildShareCTA(share, resolvedBrand, new URL(request.url).origin, isBranded) +
         buildDeepLinkScript(share.scopes, deepLinkView, deepLinkSection, token),
     },
   };
@@ -351,11 +350,11 @@ export async function handleShareCockpit(request, env, tenant, ctx, token) {
             typeof kw === 'string'
               ? { query: kw }
               : {
-                  query: kw.query || '',
-                  position: kw.position || null,
-                  impressions: kw.impressions || 0,
-                  clicks: kw.clicks || 0,
-                }
+                query: kw.query || '',
+                position: kw.position || null,
+                impressions: kw.impressions || 0,
+                clicks: kw.clicks || 0,
+              }
           ),
           steps: (pd.whatToDo || []).map((step, si) => ({
             index: si + 1,
@@ -380,11 +379,11 @@ export async function handleShareCockpit(request, env, tenant, ctx, token) {
         requiresConfirmation: task.requiresConfirmation || false,
         projectedImpact: task.projectedImpact
           ? {
-              metric: task.projectedImpact.metric || 'clicks',
-              currentValue: task.projectedImpact.currentValue || null,
-              projectedValue: task.projectedImpact.projectedValue || null,
-              confidence: task.projectedImpact.confidence || null,
-            }
+            metric: task.projectedImpact.metric || 'clicks',
+            currentValue: task.projectedImpact.currentValue || null,
+            projectedValue: task.projectedImpact.projectedValue || null,
+            confidence: task.projectedImpact.confidence || null,
+          }
           : null,
       },
     }));

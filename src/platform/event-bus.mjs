@@ -39,6 +39,7 @@ import { SB_HEADERS } from '../../shared/contracts.mjs';
 import { hashKVKey, hashEmail, encryptObjectPII, decryptObjectPII } from '../shared/pii-safe.mjs';
 import { createLogger } from './logger.mjs';
 import { SERVICE_NAMES } from '../config/service-names.mjs';
+import { resolvePublicEventName } from '../config/communications.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'event-bus' });
 
@@ -72,8 +73,13 @@ export const NODE_REGISTRY = Object.freeze({
 // ── Event Schema ──────────────────────────────────────────────────────
 
 /**
- * All canonical event types emitted across the platform.
+ * All canonical internal event types emitted across the platform.
  * Organized by lifecycle stage for clarity.
+ *
+ * Contract note:
+ * - Keep these names stable for storage, replay, and analytics joins.
+ * - Public webhook/event labels may be remapped via `resolvePublicEventName()`.
+ * - Prefer additive versioning over in-place renames for downstream consumers.
  */
 export const PLATFORM_EVENTS = Object.freeze({
   // ── Acquisition ──
@@ -284,10 +290,12 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
   const node = identity.node || 'visibility-analytics';
   const plgStage = PLG_STAGE_MAP[eventType] || 'unknown';
   const pqlDelta = PQL_WEIGHTS[eventType] || 0;
+  const publicEventName = options.publicEventName || resolvePublicEventName(eventType, options.communications || {});
 
   const event = {
     id: eventId,
     event: eventType,
+    publicEvent: publicEventName,
     source: node,
     timestamp,
     plgStage,
@@ -349,6 +357,7 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
     // Build the envelope the marketing worker expects: { event, source, timestamp, data }
     const marketingEnvelope = {
       event: event.event,
+      publicEvent: event.publicEvent,
       source: 'visibility-analytics', // MUST be exactly this — marketing rejects anything else
       timestamp: event.timestamp,
       data: {
@@ -357,6 +366,7 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
         _pqlDelta: event.pqlDelta,
         _plgStage: event.plgStage,
         _platformEventId: event.id,
+        _publicEventName: event.publicEvent,
       },
     };
 

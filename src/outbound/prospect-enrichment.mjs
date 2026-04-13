@@ -42,6 +42,20 @@ const ENRICHMENT_FETCH_TIMEOUT = 12000; // 12s fetch timeout per site (increased
 const ENRICHMENT_CONCURRENCY = 3; // Parallel fetches at once
 const ENRICHMENT_USER_AGENT = 'VisibilityAudit/1.0 (+https://visibility.clodo.dev/audit)';
 const ENRICHMENT_COOLDOWN_HOURS = 48; // Don't re-enrich within 48h
+const ENRICHMENT_RETRY_BACKOFF_MIN_MS = 1500;
+const ENRICHMENT_RETRY_BACKOFF_JITTER_MS = 1000;
+
+function getEnrichmentRetryBackoffMs(env) {
+  const configuredMinMs = Number(env?.ENRICHMENT_RETRY_BACKOFF_MIN_MS);
+  const configuredJitterMs = Number(env?.ENRICHMENT_RETRY_BACKOFF_JITTER_MS);
+  const minMs = Number.isFinite(configuredMinMs) && configuredMinMs >= 0
+    ? configuredMinMs
+    : ENRICHMENT_RETRY_BACKOFF_MIN_MS;
+  const jitterMs = Number.isFinite(configuredJitterMs) && configuredJitterMs >= 0
+    ? configuredJitterMs
+    : ENRICHMENT_RETRY_BACKOFF_JITTER_MS;
+  return minMs + Math.random() * jitterMs;
+}
 
 // ── Main Batch Enrichment ───────────────────────────────────────────────
 
@@ -234,7 +248,7 @@ async function _enrichSingleProspect(env, prospect) {
         console.log(
           `[Enrichment] Retrying ${prospect.domain} after transient error: ${err.message}`
         );
-        await new Promise((r) => setTimeout(r, 1500 + Math.random() * 1000)); // jittered backoff
+        await new Promise((r) => setTimeout(r, getEnrichmentRetryBackoffMs(env)));
         continue;
       }
       // Final attempt failed or non-transient error — mark as failed
@@ -355,9 +369,9 @@ async function _enrichSingleProspect(env, prospect) {
         ? techStack
         : techStack
           ? String(techStack)
-              .split(',')
-              .map((t) => t.trim())
-              .filter(Boolean)
+            .split(',')
+            .map((t) => t.trim())
+            .filter(Boolean)
           : [];
       const reportResult = await storeProspectReport(env, audit, {
         domain: prospect.domain,
@@ -387,9 +401,9 @@ async function _enrichSingleProspect(env, prospect) {
         ? techStack
         : techStack
           ? String(techStack)
-              .split(',')
-              .map((t) => t.trim())
-              .filter(Boolean)
+            .split(',')
+            .map((t) => t.trim())
+            .filter(Boolean)
           : [];
       const eventResult = await emitPlatformEvent(
         env,

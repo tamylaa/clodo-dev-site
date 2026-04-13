@@ -4,10 +4,12 @@
  */
 
 import { formatEmailNotification, formatEmailNotificationPlainText } from './email-formatter.js';
-import { sendEmailNotification } from './email-sender.js';
+import { sendEmailNotification } from '@internal/cloudflare-wl-platform/email';
 import { formatWhatsAppNotification, sendWhatsAppNotification } from './whatsapp-sender.js';
 import { sendSlackNotification } from './slack-sender.js';
 import { createActionTracker } from '../ai/action-tracker.mjs';
+import { resolveCommunications } from '../config/communications.mjs';
+import { buildPushNotificationPayload, sendPushNotification } from './push-sender.mjs';
 
 /**
  * Send recommendations via configured notification channels
@@ -22,10 +24,15 @@ export async function dispatchNotifications(env, recommendations, consolidatedDa
   );
 
   const actionTracker = createActionTracker(env);
+  const communications = resolveCommunications(
+    contacts.communications || {},
+    contacts.branding || contacts.brand || {}
+  );
   const results = {
     email: null,
     whatsapp: null,
     slack: null,
+    push: null,
     errors: [],
   };
 
@@ -51,12 +58,17 @@ export async function dispatchNotifications(env, recommendations, consolidatedDa
         branding
       );
 
+      const alertTemplate = communications.email?.templates?.alerts || {};
       const emailConfig = {
         provider: env.EMAIL_PROVIDER || emailIdentity.provider || 'brevo',
         apiKey: env.EMAIL_API_KEY,
-        fromAddress: emailIdentity.fromAddress || '',
-        fromName: emailIdentity.fromName || '',
-        subject: emailIdentity.subject || '',
+        fromAddress: emailIdentity.fromAddress || contacts.email?.fromAddress || '',
+        fromName: communications.email?.senderDisplayName || emailIdentity.fromName || '',
+        subject:
+          alertTemplate.subject ||
+          emailIdentity.subject ||
+          '',
+        replyTo: communications.email?.replyToAddress || emailIdentity.replyTo || '',
       };
 
       if (!emailConfig.apiKey) {
@@ -124,6 +136,43 @@ export async function dispatchNotifications(env, recommendations, consolidatedDa
     }
   }
 
+  // Push notification
+  if (communications.push?.enabled && contacts.push?.enabled !== false) {
+    try {
+      const pushPayload = buildPushNotificationPayload(recommendations, consolidatedData, communications);
+      const pushResult = await sendPushNotification(
+        {
+          enabled: communications.push.enabled,
+          provider: communications.push.provider,
+          gatewayUrl:
+            contacts.push?.gatewayUrl ||
+            contacts.push?.endpointUrl ||
+            env.PUSH_GATEWAY_URL ||
+            '',
+          apiKey: contacts.push?.apiKey || env.PUSH_GATEWAY_API_KEY || '',
+          appId: communications.push.mobileAppId || contacts.push?.appId || '',
+        },
+        pushPayload
+      );
+
+      results.push = {
+        success: true,
+        provider: communications.push.provider,
+        senderName: pushPayload.senderName,
+        requestId: pushResult.requestId || null,
+      };
+      anyChannelSucceeded = true;
+
+      console.log(`✅ Push notification sent via ${communications.push.provider}`);
+    } catch (error) {
+      console.error('❌ Push notification failed:', error.message);
+      results.errors.push({
+        channel: 'push',
+        error: error.message,
+      });
+    }
+  }
+
   // Slack notification
   if (contacts.slack?.enabled && contacts.slack?.webhookUrl) {
     try {
@@ -182,6 +231,11 @@ export function parseContactsFromEnv(env) {
       enabled: env.NOTIFY_SLACK === 'true',
       webhookUrl: env.SLACK_WEBHOOK_URL,
       channel: env.SLACK_CHANNEL,
+    },
+    push: {
+      enabled: env.NOTIFY_PUSH === 'true',
+      gatewayUrl: env.PUSH_GATEWAY_URL,
+      appId: env.PUSH_APP_ID,
     },
   };
 }

@@ -81,7 +81,7 @@ export async function getShareData(shareId, env) {
  * @param {object} shareData
  * @returns {string} HTML page
  */
-export function renderSharePage(shareData) {
+export function renderSharePage(shareData, env = {}) {
   if (!shareData) return renderNotFound();
 
   const { type, data, shop, createdAt } = shareData;
@@ -104,7 +104,7 @@ export function renderSharePage(shareData) {
       content = `<p>Unknown report type.</p>`;
   }
 
-  return wrapSharePage(content, shopName);
+  return wrapSharePage(content, shopName, env);
 }
 
 /* ─── Render functions ────────────────────────────────────── */
@@ -187,14 +187,23 @@ function renderNotFound() {
   `;
 }
 
-function wrapSharePage(content, shopName) {
+function wrapSharePage(content, shopName, env = {}) {
+  const appName = env.BRAND_NAME || env.APP_NAME || 'SEO Visibility';
+  const appUrl = env.APP_URL || 'https://shopify-seo.clodo.dev';
+  const appHost = (() => {
+    try {
+      return new URL(appUrl).host;
+    } catch {
+      return appUrl.replace(/^https?:\/\//, '');
+    }
+  })();
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>${escHtml(shopName)} SEO Report — AXEO</title>
-  <meta name="description" content="SEO report for ${escHtml(shopName)} powered by AXEO"/>
+  <title>${escHtml(shopName)} SEO Report — ${escHtml(appName)}</title>
+  <meta name="description" content="SEO report for ${escHtml(shopName)} powered by ${escHtml(appName)}"/>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { font-family: system-ui, -apple-system, sans-serif; background: #F8FAFC; color: #0F172A; }
@@ -214,9 +223,9 @@ function wrapSharePage(content, shopName) {
     <div class="cta">
       <h3>Want this for your store?</h3>
       <p>Get AI-powered SEO analysis, automated improvements, and weekly progress reports.</p>
-      <a href="https://apps.shopify.com/axeo">Install AXEO Free</a>
+      <a href="https://apps.shopify.com/axeo">Install ${escHtml(appName)} Free</a>
     </div>
-    <div class="brand">Powered by AXEO · shopify-seo.clodo.dev</div>
+    <div class="brand">Powered by ${escHtml(appName)}${appHost ? ` · ${escHtml(appHost)}` : ''}</div>
   </div>
 </body>
 </html>`;
@@ -263,7 +272,7 @@ export async function handleListShares(shop, env) {
  */
 export async function handleViewShare(shareId, env) {
   const data = await getShareData(shareId, env);
-  const html = renderSharePage(data);
+  const html = renderSharePage(data, env);
   return new Response(html, {
     headers: { 'Content-Type': 'text/html;charset=utf-8' },
     status: data ? 200 : 404,

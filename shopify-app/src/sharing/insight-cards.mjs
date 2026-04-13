@@ -74,8 +74,8 @@ export function generateHealthScoreCard(data) {
   <text x="300" y="217" fill="${TEXT_COLOR}" font-family="system-ui, sans-serif" font-size="16">${displayDate}</text>
   
   <!-- Branding -->
-  <text x="300" y="275" fill="${BRAND_COLOR}" font-family="system-ui, sans-serif" font-size="12" font-weight="600">AXEO</text>
-  <text x="300" y="292" fill="${SUBTLE_TEXT}" font-family="system-ui, sans-serif" font-size="11">shopify-seo.clodo.dev</text>
+  <text x="300" y="275" fill="${BRAND_COLOR}" font-family="system-ui, sans-serif" font-size="12" font-weight="600">SEO Visibility</text>
+  <text x="300" y="292" fill="${SUBTLE_TEXT}" font-family="system-ui, sans-serif" font-size="11">Share-ready progress snapshot</text>
 </svg>`;
 }
 
@@ -134,8 +134,8 @@ export function generateImprovementCard(data) {
   ${changeLines}
   
   <!-- Branding -->
-  <text x="40" y="290" fill="${BRAND_COLOR}" font-family="system-ui, sans-serif" font-size="12" font-weight="600">AXEO</text>
-  <text x="560" y="290" text-anchor="end" fill="${SUBTLE_TEXT}" font-family="system-ui, sans-serif" font-size="11">shopify-seo.clodo.dev</text>
+  <text x="40" y="290" fill="${BRAND_COLOR}" font-family="system-ui, sans-serif" font-size="12" font-weight="600">SEO Visibility</text>
+  <text x="560" y="290" text-anchor="end" fill="${SUBTLE_TEXT}" font-family="system-ui, sans-serif" font-size="11">Share-ready proof card</text>
 </svg>`;
 }
 
@@ -169,7 +169,7 @@ export function generateMilestoneCard(data) {
   <text x="300" y="245" text-anchor="middle" fill="${SUBTLE_TEXT}" font-family="system-ui, sans-serif" font-size="13">${escSvg(shopName)} · ${displayDate}</text>
   
   <!-- Branding -->
-  <text x="300" y="290" text-anchor="middle" fill="${BRAND_COLOR}" font-family="system-ui, sans-serif" font-size="12" font-weight="600">AXEO · shopify-seo.clodo.dev</text>
+  <text x="300" y="290" text-anchor="middle" fill="${BRAND_COLOR}" font-family="system-ui, sans-serif" font-size="12" font-weight="600">SEO Visibility · Share-ready report</text>
 </svg>`;
 }
 
@@ -218,8 +218,8 @@ export function generateWeeklyProgressCard(data) {
   ${bars}
   
   <!-- Branding -->
-  <text x="40" y="290" fill="${BRAND_COLOR}" font-family="system-ui, sans-serif" font-size="12" font-weight="600">AXEO</text>
-  <text x="560" y="290" text-anchor="end" fill="${SUBTLE_TEXT}" font-family="system-ui, sans-serif" font-size="11">shopify-seo.clodo.dev</text>
+  <text x="40" y="290" fill="${BRAND_COLOR}" font-family="system-ui, sans-serif" font-size="12" font-weight="600">SEO Visibility</text>
+  <text x="560" y="290" text-anchor="end" fill="${SUBTLE_TEXT}" font-family="system-ui, sans-serif" font-size="11">Share-ready progress snapshot</text>
 </svg>`;
 }
 

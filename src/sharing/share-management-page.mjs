@@ -23,7 +23,8 @@ import {
   SHARE_TIER_LIMITS,
   SHARE_STATUS,
 } from './share-constants.mjs';
-import { resolveBrand, PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { resolveBrand } from '@internal/cloudflare-wl-platform/brand';
+import { APP_BRAND_DEFAULTS as PLATFORM_DEFAULTS } from '../config/app-brand.mjs';
 import { buildNavLinks } from '../config/page-nav.mjs';
 import { escapeHtml, escapeJsString } from '../utils/sanitize.mjs';
 import { serveAuthGatePage } from '../workers/auth-gate-page.mjs';
@@ -234,14 +235,13 @@ function renderPage({ shares, tier, limits, activeCount, brand, origin, email })
     <!-- Existing Shares -->
     <div class="card">
       <h2>📋 Your Shares</h2>
-      ${
-        shares.length === 0
-          ? `<div class="empty-state">
+      ${shares.length === 0
+      ? `<div class="empty-state">
              <div class="icon">🔗</div>
              <p>No share links yet.<br>Create one above to give someone scoped access to your cockpit.</p>
            </div>`
-          : `<ul class="share-list">${shareRows}</ul>`
-      }
+      : `<ul class="share-list">${shareRows}</ul>`
+    }
     </div>
   </div>
 
@@ -367,17 +367,16 @@ function renderShareRow(share, origin) {
         </div>
       </div>
       <div class="share-actions">
-        ${
-          isActive || isPaused
-            ? `
+        ${isActive || isPaused
+      ? `
           <button class="btn btn-ghost btn-sm" onclick="copyShareUrl('${escapeJsString(share.token)}')">📋 Copy</button>
           <button class="btn btn-ghost btn-sm" onclick="togglePause('${escapeJsString(share.token)}', ${!isPaused})">
             ${isPaused ? '▶️ Resume' : '⏸️ Pause'}
           </button>
           <button class="btn btn-danger btn-sm" onclick="revokeShareLink('${escapeJsString(share.token)}')">🗑️ Revoke</button>
         `
-            : ''
-        }
+      : ''
+    }
       </div>
     </li>`;
 }

@@ -8,7 +8,7 @@
  * All state tracked in KV to avoid duplicate sends.
  */
 
-import { sendEmailNotification } from './email-sender.js';
+import { sendEmailNotification } from '@internal/cloudflare-wl-platform/email';
 import {
   buildWelcomeEmail,
   buildDay1Email,
@@ -20,7 +20,9 @@ import {
   buildMilestoneEmail,
   buildReEngagementEmail,
 } from './lifecycle-emails.mjs';
-import { resolveBrand, PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { resolveBrand } from '@internal/cloudflare-wl-platform/brand';
+import { APP_BRAND_DEFAULTS as PLATFORM_DEFAULTS } from '../config/app-brand.mjs';
+import { resolveCommunications } from '../config/communications.mjs';
 import { TTL, TTL_MS } from '../config/ttl.mjs';
 
 // ─── Configuration ───────────────────────────────────────────────────
@@ -54,7 +56,7 @@ function _maskEmail(email) {
 }
 
 /** Build the email config from env vars, with tenant brand fallback */
-function getEmailConfig(env, tenant = null) {
+function getEmailConfig(env, tenant = null, communications = null) {
   const provider = env.EMAIL_PROVIDER || 'sendgrid';
   const apiKey = env.EMAIL_API_KEY || env.SENDGRID_API_KEY || env.BREVO_API_KEY || '';
   if (!apiKey) {
@@ -62,12 +64,14 @@ function getEmailConfig(env, tenant = null) {
   }
 
   const brand = resolveBrand(env, tenant);
+  const resolvedCommunications = communications || resolveCommunications(tenant?.config?.communications || {}, tenant?.config?.branding || brand);
   return {
     provider,
     apiKey,
     domain: env.EMAIL_DOMAIN || '',
     fromAddress: env.EMAIL_FROM || env.NOTIFICATION_FROM || brand.emailFromAddr,
-    fromName: env.EMAIL_FROM_NAME || brand.emailFromName,
+    fromName: env.EMAIL_FROM_NAME || resolvedCommunications.email.senderDisplayName || brand.emailFromName,
+    replyTo: resolvedCommunications.email.replyToAddress || brand.supportEmail || '',
   };
 }
 
@@ -75,6 +79,72 @@ function getEmailConfig(env, tenant = null) {
 function getCockpitUrl(env, tenant = null) {
   const brand = resolveBrand(env, tenant);
   return env.WORKER_URL || env.PUBLIC_URL || brand.siteUrl;
+}
+
+function getCommunicationsConfig(env, tenant = null) {
+  const brand = resolveBrand(env, tenant);
+  return resolveCommunications(tenant?.config?.communications || {}, tenant?.config?.branding || brand);
+}
+
+function mapEmailTypeToTemplateKey(emailType = '') {
+  if (String(emailType).startsWith('trial_expiring') || emailType === EMAIL_TYPES.plan_expired) {
+    return 'billing';
+  }
+  if (emailType === EMAIL_TYPES.credit_low || emailType === EMAIL_TYPES.re_engagement) {
+    return 'alerts';
+  }
+  return 'onboarding';
+}
+
+function escapeEmailHtml(value) {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function applyCommunicationTemplate(template = {}, emailType, communications) {
+  const override = communications?.email?.templates?.[mapEmailTypeToTemplateKey(emailType)] || {};
+  if (!override || typeof override !== 'object') {
+    return template;
+  }
+
+  let html = String(template.html || '');
+  let text = String(template.text || '');
+  const subject = override.subject || template.subject;
+
+  if (override.headline) {
+    html = html.replace(/(<h1\b[^>]*>)([\s\S]*?)(<\/h1>)/i, `$1${escapeEmailHtml(override.headline)}$3`);
+    text = `${override.headline}\n\n${text}`;
+  }
+  if (override.introText) {
+    html = html.replace(/(<p\b[^>]*>)([\s\S]*?)(<\/p>)/i, `$1${escapeEmailHtml(override.introText)}$3`);
+    text = `${override.introText}\n\n${text}`;
+  }
+  if (communications?.email?.suppressPlatformFooter || communications?.email?.footerText || communications?.email?.legalFooterText) {
+    const footerLines = [communications?.email?.footerText, communications?.email?.legalFooterText]
+      .filter(Boolean)
+      .map((line) => `<div>${escapeEmailHtml(line)}</div>`)
+      .join('');
+    const customFooterHtml = `<tr><td style="padding:20px 0;text-align:center;font-size:12px;color:#64748b;line-height:1.8;">${footerLines || '<div>Reply to this message to reach your support team directly.</div>'}</td></tr>`;
+    html = html.replace(/<tr><td style="padding:24px 0;text-align:center;font-size:12px;color:#64748b;line-height:1\.8;">[\s\S]*?<\/td><\/tr>/i, customFooterHtml);
+    if (communications?.email?.footerText || communications?.email?.legalFooterText) {
+      text = `${text}\n\n${[communications.email.footerText, communications.email.legalFooterText].filter(Boolean).join('\n')}`;
+    }
+  }
+  if (override.footerNote) {
+    const footerHtml = `<div style="margin-top:18px;font-size:12px;color:#94a3b8;line-height:1.6;">${escapeEmailHtml(override.footerNote)}</div>`;
+    html = html.replace('</td></tr>\n\n</table>', `${footerHtml}</td></tr>\n\n</table>`);
+    text = `${text}\n\n${override.footerNote}`;
+  }
+
+  return {
+    ...template,
+    subject,
+    html,
+    text,
+  };
 }
 
 /** Check if user has opted out of a specific email type */
@@ -138,8 +208,9 @@ async function getProspect(env, email) {
  * Send welcome email immediately after first GSC connection + trial activation.
  * Called from oauth-handler.mjs.
  */
-export async function sendWelcomeEmail(env, email, { credits = 20, trialActivated = true } = {}) {
-  const config = getEmailConfig(env);
+export async function sendWelcomeEmail(env, email, { credits = 20, trialActivated = true, tenant = null } = {}) {
+  const communications = getCommunicationsConfig(env, tenant);
+  const config = getEmailConfig(env, tenant, communications);
   if (!config) {
     console.log('[UserComms] No email provider configured — skipping welcome email');
     return { sent: false, reason: 'no_email_provider' };
@@ -156,15 +227,20 @@ export async function sendWelcomeEmail(env, email, { credits = 20, trialActivate
     return { sent: false, reason: 'opted_out' };
   }
 
-  const baseUrl = getCockpitUrl(env);
-  const template = buildWelcomeEmail({
-    email,
-    cockpitUrl: `${baseUrl}/my`,
-    billingUrl: `${baseUrl}/my/billing`,
-    settingsUrl: `${baseUrl}/my/settings`,
-    trialActivated,
-    credits,
-  });
+  const baseUrl = getCockpitUrl(env, tenant);
+  const template = applyCommunicationTemplate(
+    buildWelcomeEmail({
+      email,
+      cockpitUrl: `${baseUrl}/my`,
+      billingUrl: `${baseUrl}/my/billing`,
+      settingsUrl: `${baseUrl}/my/settings`,
+      trialActivated,
+      credits,
+      brand: resolveBrand(env, tenant),
+    }),
+    EMAIL_TYPES.welcome,
+    communications
+  );
 
   try {
     await sendEmailNotification(
@@ -172,7 +248,8 @@ export async function sendWelcomeEmail(env, email, { credits = 20, trialActivate
       email,
       template.html,
       template.text,
-      env
+      env,
+      tenant
     );
     await markEmailSent(env, email, EMAIL_TYPES.welcome);
     console.log(`[UserComms] ✓ Welcome email sent to ${_maskEmail(email)}`);
@@ -188,8 +265,9 @@ export async function sendWelcomeEmail(env, email, { credits = 20, trialActivate
  * Called from the scheduled (cron) handler.
  * Checks each prospect's journey stage and sends appropriate emails.
  */
-export async function processLifecycleEmails(env) {
-  const config = getEmailConfig(env);
+export async function processLifecycleEmails(env, tenant = null) {
+  const communications = getCommunicationsConfig(env, tenant);
+  const config = getEmailConfig(env, tenant, communications);
   if (!config) {
     console.log('[UserComms] No email provider — skipping lifecycle processing');
     return { processed: 0 };
@@ -201,14 +279,14 @@ export async function processLifecycleEmails(env) {
     if (Array.isArray(raw)) {
       prospectList = raw;
     }
-  } catch {} /* silent: KV read failure — proceed with empty prospect list */
+  } catch { } /* silent: KV read failure — proceed with empty prospect list */
 
   if (prospectList.length === 0) {
     console.log('[UserComms] No prospects to process');
     return { processed: 0 };
   }
 
-  const baseUrl = getCockpitUrl(env);
+  const baseUrl = getCockpitUrl(env, tenant);
   let processed = 0;
   let sent = 0;
   const errors = [];
@@ -242,7 +320,7 @@ export async function processLifecycleEmails(env) {
           continue;
         }
 
-        const result = await _sendDripEmail(env, config, email, stage, baseUrl);
+        const result = await _sendDripEmail(env, config, email, stage, baseUrl, communications, tenant);
         if (result.sent) {
           sent++;
         }
@@ -250,16 +328,16 @@ export async function processLifecycleEmails(env) {
       }
 
       // ── Trial expiring alerts ─────────────────────────────────────
-      await _checkTrialExpiring(env, config, email, baseUrl);
+      await _checkTrialExpiring(env, config, email, baseUrl, communications, tenant);
 
       // ── Plan expired notification ─────────────────────────────────
-      await _checkPlanExpired(env, config, email, baseUrl);
+      await _checkPlanExpired(env, config, email, baseUrl, communications, tenant);
 
       // ── Credit low alert ──────────────────────────────────────────
-      await _checkCreditLow(env, config, email, baseUrl);
+      await _checkCreditLow(env, config, email, baseUrl, communications, tenant);
 
       // ── Re-engagement (7 days after expiry) ───────────────────────
-      await _checkReEngagement(env, config, email, baseUrl);
+      await _checkReEngagement(env, config, email, baseUrl, communications, tenant);
     } catch (err) {
       errors.push({ email, error: err.message });
       console.error(`[UserComms] Error processing ${email}:`, err.message);
@@ -312,7 +390,7 @@ export async function getEmailPreferences(env, email) {
 // INTERNAL — Drip email senders
 // ═══════════════════════════════════════════════════════════════════
 
-async function _sendDripEmail(env, config, email, stage, baseUrl) {
+async function _sendDripEmail(env, config, email, stage, baseUrl, communications = null, tenant = null) {
   const cockpitUrl = `${baseUrl}/my`;
   const billingUrl = `${baseUrl}/my/billing`;
   const settingsUrl = `${baseUrl}/my/settings`;
@@ -329,7 +407,7 @@ async function _sendDripEmail(env, config, email, stage, baseUrl) {
         const gsc = consolidated?.gsc || consolidated?.gscData || {};
         topKeywords = (gsc.queries || []).slice(0, 5);
         totalImpressions = gsc.totalImpressions || gsc.summary?.impressions || 0;
-      } catch {} /* silent: analytics data unavailable — use empty defaults */
+      } catch { } /* silent: analytics data unavailable — use empty defaults */
       template = buildDay1Email({ email, cockpitUrl, topKeywords, totalImpressions });
       break;
     }
@@ -343,7 +421,7 @@ async function _sendDripEmail(env, config, email, stage, baseUrl) {
           creditsUsed = creds.totalUsed || 0;
           creditsRemaining = creds.balance || 0;
         }
-      } catch {} /* silent: credit data unavailable — use defaults */
+      } catch { } /* silent: credit data unavailable — use defaults */
       template = buildDay3Email({ email, cockpitUrl, settingsUrl, creditsUsed, creditsRemaining });
       break;
     }
@@ -361,7 +439,7 @@ async function _sendDripEmail(env, config, email, stage, baseUrl) {
         }
         const creds = await env.KV_ANALYTICS.get(`credits:${email}`, 'json');
         creditsRemaining = creds?.balance || 0;
-      } catch {} /* silent: subscription/credit data unavailable — use defaults */
+      } catch { } /* silent: subscription/credit data unavailable — use defaults */
       template = buildDay7Email({
         email,
         cockpitUrl,
@@ -378,13 +456,16 @@ async function _sendDripEmail(env, config, email, stage, baseUrl) {
       return { sent: false, reason: 'unknown_stage' };
   }
 
+  template = applyCommunicationTemplate(template, stage.id, communications);
+
   try {
     await sendEmailNotification(
       { ...config, subject: template.subject },
       email,
       template.html,
       template.text,
-      env
+      env,
+      tenant
     );
     await markEmailSent(env, email, stage.id);
     console.log(`[UserComms] ✓ ${stage.id} email sent to ${_maskEmail(email)}`);
@@ -395,7 +476,7 @@ async function _sendDripEmail(env, config, email, stage, baseUrl) {
   }
 }
 
-async function _checkTrialExpiring(env, config, email, baseUrl) {
+async function _checkTrialExpiring(env, config, email, baseUrl, communications = null, tenant = null) {
   try {
     const sub = await env.KV_ANALYTICS.get(`subscription:${email}`, 'json');
     if (!sub || sub.plan !== 'trial' || sub.status !== 'active') {
@@ -427,12 +508,18 @@ async function _checkTrialExpiring(env, config, email, baseUrl) {
         keywordsTracked: 0,
       });
 
+      const resolvedTemplate = applyCommunicationTemplate(
+        template,
+        EMAIL_TYPES.trial_expiring,
+        communications
+      );
       await sendEmailNotification(
-        { ...config, subject: template.subject },
+        { ...config, subject: resolvedTemplate.subject },
         email,
-        template.html,
-        template.text,
-        env
+        resolvedTemplate.html,
+        resolvedTemplate.text,
+        env,
+        tenant
       );
       await markEmailSent(env, email, emailType);
       console.log(
@@ -445,7 +532,7 @@ async function _checkTrialExpiring(env, config, email, baseUrl) {
   }
 }
 
-async function _checkPlanExpired(env, config, email, baseUrl) {
+async function _checkPlanExpired(env, config, email, baseUrl, communications = null, tenant = null) {
   try {
     const sub = await env.KV_ANALYTICS.get(`subscription:${email}`, 'json');
     if (!sub || !sub.expiresAt) {
@@ -470,12 +557,18 @@ async function _checkPlanExpired(env, config, email, baseUrl) {
       planName: sub.plan || 'trial',
     });
 
+    const resolvedTemplate = applyCommunicationTemplate(
+      template,
+      EMAIL_TYPES.plan_expired,
+      communications
+    );
     await sendEmailNotification(
-      { ...config, subject: template.subject },
+      { ...config, subject: resolvedTemplate.subject },
       email,
-      template.html,
-      template.text,
-      env
+      resolvedTemplate.html,
+      resolvedTemplate.text,
+      env,
+      tenant
     );
     await markEmailSent(env, email, EMAIL_TYPES.plan_expired);
     console.log(`[UserComms] ✓ Plan expired email sent to ${_maskEmail(email)}`);
@@ -484,7 +577,7 @@ async function _checkPlanExpired(env, config, email, baseUrl) {
   }
 }
 
-async function _checkCreditLow(env, config, email, baseUrl) {
+async function _checkCreditLow(env, config, email, baseUrl, communications = null, tenant = null) {
   try {
     const creds = await env.KV_ANALYTICS.get(`credits:${email}`, 'json');
     if (!creds || creds.balance > 5 || creds.balance <= 0) {
@@ -510,12 +603,18 @@ async function _checkCreditLow(env, config, email, baseUrl) {
       creditsRemaining: creds.balance,
     });
 
+    const resolvedTemplate = applyCommunicationTemplate(
+      template,
+      EMAIL_TYPES.credit_low,
+      communications
+    );
     await sendEmailNotification(
-      { ...config, subject: template.subject },
+      { ...config, subject: resolvedTemplate.subject },
       email,
-      template.html,
-      template.text,
-      env
+      resolvedTemplate.html,
+      resolvedTemplate.text,
+      env,
+      tenant
     );
     await markEmailSent(env, email, EMAIL_TYPES.credit_low);
     console.log(`[UserComms] ✓ Credit low email sent to ${_maskEmail(email)}`);
@@ -524,7 +623,7 @@ async function _checkCreditLow(env, config, email, baseUrl) {
   }
 }
 
-async function _checkReEngagement(env, config, email, baseUrl) {
+async function _checkReEngagement(env, config, email, baseUrl, communications = null, tenant = null) {
   try {
     const sub = await env.KV_ANALYTICS.get(`subscription:${email}`, 'json');
     if (!sub || !sub.expiresAt) {
@@ -556,12 +655,18 @@ async function _checkReEngagement(env, config, email, baseUrl) {
       billingUrl: `${baseUrl}/my/billing`,
     });
 
+    const resolvedTemplate = applyCommunicationTemplate(
+      template,
+      EMAIL_TYPES.re_engagement,
+      communications
+    );
     await sendEmailNotification(
-      { ...config, subject: template.subject },
+      { ...config, subject: resolvedTemplate.subject },
       email,
-      template.html,
-      template.text,
-      env
+      resolvedTemplate.html,
+      resolvedTemplate.text,
+      env,
+      tenant
     );
     await markEmailSent(env, email, EMAIL_TYPES.re_engagement);
     console.log(`[UserComms] ✓ Re-engagement email sent to ${_maskEmail(email)}`);

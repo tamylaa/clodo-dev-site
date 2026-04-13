@@ -7,9 +7,9 @@
  * @module sharing/share-email
  */
 
-import { sendEmailNotification } from '../notifications/email-sender.js';
+import { sendEmailNotification } from '@internal/cloudflare-wl-platform/email';
 import { t } from '../i18n/index.mjs';
-import { resolveBrand } from '../config/brand.mjs';
+import { resolveBrand } from '@internal/cloudflare-wl-platform/brand';
 import { emitShareEvent } from './share-events.mjs';
 
 /**
@@ -22,7 +22,7 @@ import { emitShareEvent } from './share-events.mjs';
  * @param {string} userEmail - Authenticated sender email
  * @returns {Response}
  */
-export async function handleShareEmail(request, env, userEmail) {
+export async function handleShareEmail(request, env, userEmail, ctx = null) {
   try {
     let body;
     try {
@@ -57,11 +57,11 @@ export async function handleShareEmail(request, env, userEmail) {
     const subject = t('share.channel.emailSubject', {
       title: (taskTitle || 'SEO Task').substring(0, 60),
     });
-    const htmlBody = buildShareEmailHTML(senderName, userEmail, taskTitle, shareUrl);
-    const textBody = buildShareEmailText(senderName, taskTitle, shareUrl);
 
     // Send via configured provider — use brand defaults for verified sender address
     const brand = resolveBrand(env);
+    const htmlBody = buildShareEmailHTML(senderName, userEmail, taskTitle, shareUrl, brand);
+    const textBody = buildShareEmailText(senderName, taskTitle, shareUrl, brand);
     const emailConfig = {
       provider: env.EMAIL_PROVIDER || 'brevo',
       apiKey: env.EMAIL_API_KEY,
@@ -75,19 +75,26 @@ export async function handleShareEmail(request, env, userEmail) {
       return Response.json({ ok: false, error: 'Email not configured' }, { status: 503 });
     }
 
-    await sendEmailNotification(emailConfig, to, htmlBody, textBody, env);
+    // Offload delivery + event tracking out of the response critical path
+    const deliverAndTrack = () =>
+      sendEmailNotification(emailConfig, to, htmlBody, textBody, env).then(() =>
+        emitShareEvent(env, 'share.email_sent', {
+          sender: userEmail,
+          recipient: to,
+          taskId: taskId || null,
+          taskTitle: (taskTitle || '').substring(0, 80),
+          shareUrl,
+        }).catch(() => { /* non-critical */ })
+      );
 
-    // Track email send event for admin analytics / PQL pipeline
-    try {
-      await emitShareEvent(env, 'share.email_sent', {
-        sender: userEmail,
-        recipient: to,
-        taskId: taskId || null,
-        taskTitle: (taskTitle || '').substring(0, 80),
-        shareUrl,
-      });
-    } catch {
-      /* non-critical */
+    if (ctx?.waitUntil) {
+      ctx.waitUntil(
+        deliverAndTrack().catch((err) =>
+          console.error('[share-email] Async delivery failed:', err.message)
+        )
+      );
+    } else {
+      await deliverAndTrack();
     }
 
     return Response.json({ ok: true });
@@ -100,7 +107,7 @@ export async function handleShareEmail(request, env, userEmail) {
 /**
  * Build branded HTML email for share notification.
  */
-function buildShareEmailHTML(senderName, senderEmail, taskTitle, shareUrl) {
+function buildShareEmailHTML(senderName, senderEmail, taskTitle, shareUrl, brand = resolveBrand()) {
   return `<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
@@ -118,7 +125,7 @@ function buildShareEmailHTML(senderName, senderEmail, taskTitle, shareUrl) {
     <p style="margin:20px 0 0;font-size:12px;color:#999;">Or copy this link: <a href="${escHTML(shareUrl)}" style="color:#3b82f6;word-break:break-all;">${escHTML(shareUrl)}</a></p>
   </div>
   <div style="padding:16px 32px;background:#f8fafc;border-top:1px solid #eee;font-size:11px;color:#999;">
-    Sent by ${escHTML(senderEmail)} via AXEO
+    Sent by ${escHTML(senderEmail)} via ${escHTML(brand.productName || brand.emailFromName || 'your branded workspace')}
   </div>
 </div>
 </body>
@@ -128,7 +135,7 @@ function buildShareEmailHTML(senderName, senderEmail, taskTitle, shareUrl) {
 /**
  * Build plain text email for share notification.
  */
-function buildShareEmailText(senderName, taskTitle, shareUrl) {
+function buildShareEmailText(senderName, taskTitle, shareUrl, brand = resolveBrand()) {
   return `${senderName} shared an SEO task with you:
 
 ${taskTitle || 'SEO Task'}
@@ -137,7 +144,7 @@ View the task here:
 ${shareUrl}
 
 ---
-Sent via Visibility Engine`;
+Sent via ${brand.productName || 'Visibility Engine'}`;
 }
 
 /** HTML-escape helper */

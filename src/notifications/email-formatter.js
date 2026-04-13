@@ -28,6 +28,9 @@ export function formatEmailNotification(recommendations, consolidatedData, brand
   const accentColor = branding.primaryColor || '#667eea';
   const headerGradient =
     branding.emailHeaderGradient || 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)';
+  const fontFamily =
+    branding.fontFamily || '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  const fontImport = branding.fontCssImport ? `@import url('${branding.fontCssImport}');` : '';
   const summary = consolidatedData?.summary || {};
   const period = consolidatedData?.period || {};
   const periodStart = period.start ? new Date(period.start).toISOString().split('T')[0] : 'N/A';
@@ -49,54 +52,49 @@ export function formatEmailNotification(recommendations, consolidatedData, brand
     ? `
     <div class="section">
       <div class="section-title">📈 Current Performance</div>
-      ${
-        summary.topPerformingPages?.length > 0
-          ? `
+      ${summary.topPerformingPages?.length > 0
+      ? `
       <div class="metric-box">
         <div class="metric-label">Top Performing Pages</div>
         <div class="metric-value">${summary.topPerformingPages
-          .slice(0, 3)
-          .map((p) => escapeHtml(p))
-          .join(', ')}</div>
+        .slice(0, 3)
+        .map((p) => escapeHtml(p))
+        .join(', ')}</div>
       </div>`
-          : ''
-      }
-      ${
-        summary.totalClicks
-          ? `
+      : ''
+    }
+      ${summary.totalClicks
+      ? `
       <div class="metric-box">
         <div class="metric-label">Total Clicks / Impressions</div>
         <div class="metric-value">${(summary.totalClicks || 0).toLocaleString()} / ${(summary.totalImpressions || 0).toLocaleString()}</div>
       </div>`
-          : ''
-      }
-      ${
-        summary.avgCTR
-          ? `
+      : ''
+    }
+      ${summary.avgCTR
+      ? `
       <div class="metric-box">
         <div class="metric-label">Avg CTR</div>
         <div class="metric-value">${(summary.avgCTR * 100).toFixed(2)}%</div>
       </div>`
-          : ''
-      }
-      ${
-        summary.avgPosition
-          ? `
+      : ''
+    }
+      ${summary.avgPosition
+      ? `
       <div class="metric-box">
         <div class="metric-label">Avg Position</div>
         <div class="metric-value">#${summary.avgPosition.toFixed(1)}</div>
       </div>`
-          : ''
-      }
-      ${
-        summary.trafficTrend && summary.trafficTrend !== 'insufficient_data'
-          ? `
+      : ''
+    }
+      ${summary.trafficTrend && summary.trafficTrend !== 'insufficient_data'
+      ? `
       <div class="metric-box">
         <div class="metric-label">Traffic Trend</div>
         <div class="metric-value">${summary.trafficTrend === 'increasing' ? '📈 Increasing' : summary.trafficTrend === 'decreasing' ? '📉 Decreasing' : '➡️ Stable'}</div>
       </div>`
-          : ''
-      }
+      : ''
+    }
     </div>`
     : '';
 
@@ -106,7 +104,8 @@ export function formatEmailNotification(recommendations, consolidatedData, brand
 <head>
   <meta charset="UTF-8">
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.6; color: #333; }
+    ${fontImport}
+    body { font-family: ${fontFamily}; line-height: 1.6; color: #333; }
     .container { max-width: 600px; margin: 0 auto; padding: 20px; }
     .header { background: ${headerGradient}; color: white; padding: 30px; border-radius: 8px; }
     .header h1 { margin: 0; font-size: 24px; }
@@ -140,63 +139,58 @@ export function formatEmailNotification(recommendations, consolidatedData, brand
 
     ${performanceSection}
 
-    ${
-      byPriority.critical.length > 0
-        ? `
+    ${byPriority.critical.length > 0
+      ? `
     <div class="section">
       <div class="section-title">🚨 Critical Issues (Act Immediately)</div>
       ${byPriority.critical.map((rec) => formatRecommendationBlock(rec)).join('')}
     </div>
     `
-        : ''
+      : ''
     }
 
-    ${
-      byPriority.high.length > 0
-        ? `
+    ${byPriority.high.length > 0
+      ? `
     <div class="section">
       <div class="section-title">⚠️ High Priority (This Week)</div>
       ${byPriority.high.map((rec) => formatRecommendationBlock(rec)).join('')}
     </div>
     `
-        : ''
+      : ''
     }
 
-    ${
-      byPriority.medium.length > 0
-        ? `
+    ${byPriority.medium.length > 0
+      ? `
     <div class="section">
       <div class="section-title">💡 Medium Priority</div>
       ${byPriority.medium.map((rec) => formatRecommendationBlock(rec)).join('')}
     </div>
     `
-        : ''
+      : ''
     }
 
-    ${
-      byPriority.low.length > 0
-        ? `
+    ${byPriority.low.length > 0
+      ? `
     <div class="section">
       <div class="section-title">📋 Low Priority</div>
       ${byPriority.low.map((rec) => formatRecommendationBlock(rec)).join('')}
     </div>
     `
-        : ''
+      : ''
     }
 
     <div class="section">
       <div class="section-title">🎯 Quick Wins</div>
       <div class="action-items">
-        ${
-          recommendations
-            .filter((r) => r.priority === 'high' || r.priority === 'critical')
-            .slice(0, 5)
-            .map((r) => {
-              const action = getFirstAction(r);
-              return `<div class="action-item">${action}</div>`;
-            })
-            .join('') || '<div class="action-item">Review the full dashboard for details</div>'
-        }
+        ${recommendations
+      .filter((r) => r.priority === 'high' || r.priority === 'critical')
+      .slice(0, 5)
+      .map((r) => {
+        const action = getFirstAction(r);
+        return `<div class="action-item">${action}</div>`;
+      })
+      .join('') || '<div class="action-item">Review the full dashboard for details</div>'
+    }
       </div>
     </div>
 
@@ -252,34 +246,32 @@ function formatRecommendationBlock(recommendation) {
         ${primaryPageText ? `<span class="rec-type" style="margin-left:4px">📄 ${primaryPageText}</span>` : ''}
       </div>
       <p style="margin: 10px 0; font-size: 13px;">${descText}</p>
-      ${
-        steps.length > 0
-          ? `
+      ${steps.length > 0
+      ? `
         <div style="font-size: 12px; color: #555;">
           <strong>Steps:</strong>
           <ul style="margin: 5px 0; padding-left: 20px;">
             ${steps
-              .slice(0, 3)
-              .map(
-                (s) => `
+        .slice(0, 3)
+        .map(
+          (s) => `
               <li>${escapeHtml(typeof s === 'string' ? s : s.action || JSON.stringify(s))}</li>
             `
-              )
-              .join('')}
+        )
+        .join('')}
           </ul>
         </div>
       `
-          : ''
-      }
-      ${
-        expectedOutcomeText
-          ? `
+      : ''
+    }
+      ${expectedOutcomeText
+      ? `
         <div style="font-size: 12px; color: #667eea; margin-top: 8px;">
           <strong>Expected Impact:</strong> ${expectedOutcomeText}
         </div>
       `
-          : ''
-      }
+      : ''
+    }
     </div>
   `;
 }
