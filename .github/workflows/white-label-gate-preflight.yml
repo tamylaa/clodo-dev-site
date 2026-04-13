@@ -1,0 +1,78 @@
+name: White-Label Gate Preflight
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_environment:
+        description: GitHub environment to use for vars and secrets
+        required: true
+        default: staging
+        type: choice
+        options:
+          - staging
+          - production
+      base_url:
+        description: Optional HTTPS base URL override for the smoke target
+        required: false
+        type: string
+
+jobs:
+  smoke_gate:
+    name: White-label smoke gate
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.target_environment }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Resolve smoke target
+        id: resolve_target
+        shell: bash
+        run: |
+          if [ -n "${{ inputs.base_url }}" ]; then
+            echo "base_url=${{ inputs.base_url }}" >> "$GITHUB_OUTPUT"
+          elif [ -n "${{ vars.WHITE_LABEL_GATE_BASE_URL }}" ]; then
+            echo "base_url=${{ vars.WHITE_LABEL_GATE_BASE_URL }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Provide the base_url input or set WHITE_LABEL_GATE_BASE_URL on the ${{ inputs.target_environment }} environment."
+            exit 1
+          fi
+
+      - name: Validate white-label live smoke configuration
+        env:
+          WHITE_LABEL_LIVE_SMOKE: '1'
+          BASE_URL: ${{ steps.resolve_target.outputs.base_url }}
+          WHITE_LABEL_EXPECTED_BRAND: ${{ vars.WHITE_LABEL_EXPECTED_BRAND }}
+          WHITE_LABEL_EXPECTED_SUPPORT_EMAIL: ${{ vars.WHITE_LABEL_EXPECTED_SUPPORT_EMAIL }}
+          WHITE_LABEL_EXPECTED_BILLING_URL: ${{ vars.WHITE_LABEL_EXPECTED_BILLING_URL }}
+          WHITE_LABEL_ASSERT_NO_VENDOR_LEAKS: ${{ vars.WHITE_LABEL_ASSERT_NO_VENDOR_LEAKS }}
+          ADMIN_BEARER_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+          COOKIE_SESSION: ${{ secrets.COOKIE_SESSION }}
+        run: npm run validate:white-label-gate-config
+
+      - name: Run white-label live smoke gate
+        env:
+          WHITE_LABEL_LIVE_SMOKE: '1'
+          BASE_URL: ${{ steps.resolve_target.outputs.base_url }}
+          WHITE_LABEL_EXPECTED_BRAND: ${{ vars.WHITE_LABEL_EXPECTED_BRAND }}
+          WHITE_LABEL_EXPECTED_SUPPORT_EMAIL: ${{ vars.WHITE_LABEL_EXPECTED_SUPPORT_EMAIL }}
+          WHITE_LABEL_EXPECTED_BILLING_URL: ${{ vars.WHITE_LABEL_EXPECTED_BILLING_URL }}
+          WHITE_LABEL_ASSERT_NO_VENDOR_LEAKS: ${{ vars.WHITE_LABEL_ASSERT_NO_VENDOR_LEAKS }}
+          ADMIN_BEARER_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+          COOKIE_SESSION: ${{ secrets.COOKIE_SESSION }}
+        run: npm run test:e2e:white-label:live

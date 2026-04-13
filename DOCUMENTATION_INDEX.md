@@ -30,6 +30,10 @@
 | [docs/TESTING.md](./docs/TESTING.md) | Test documentation |
 | [docs/SCHEMA_PIPELINE.md](./docs/SCHEMA_PIPELINE.md) | Schema pipeline |
 | [docs/SITE_CONFIGURATION_TEMPLATE.md](./docs/SITE_CONFIGURATION_TEMPLATE.md) | Site config template |
+| [docs/DOMAIN_CONTROL_AUTOMATION_EXPLAINER.md](./docs/DOMAIN_CONTROL_AUTOMATION_EXPLAINER.md) | Explains custom hostname, SSL, and branded email-domain automation |
+| [docs/MULTI_TENANCY_ISOLATION_RESEARCH_TODO.md](./docs/MULTI_TENANCY_ISOLATION_RESEARCH_TODO.md) | Research-backed assessment of the 5 multi-tenancy/isolation prompts |
+| [docs/WHITE_LABEL_PLATFORM_PROGRESS_2026-04-09.md](./docs/WHITE_LABEL_PLATFORM_PROGRESS_2026-04-09.md) | Progress snapshot for the white-label, domain-control, and tenancy hardening work |
+| [docs/WHITE_LABEL_IMPLEMENTATION_BACKLOG.md](./docs/WHITE_LABEL_IMPLEMENTATION_BACKLOG.md) | Master execution backlog for the white-label, domain-control, and tenancy hardening program |
 
 ---
 
@@ -67,6 +71,12 @@
 
 ### "I want to understand the roadmap"
 1. [IMPLEMENTATION.md](./IMPLEMENTATION.md) — Strategic assessment + prioritized TODO
+
+### "I need the current white-label / tenancy status"
+1. [docs/WHITE_LABEL_PLATFORM_PROGRESS_2026-04-09.md](./docs/WHITE_LABEL_PLATFORM_PROGRESS_2026-04-09.md) — current progress snapshot
+2. [docs/WHITE_LABEL_IMPLEMENTATION_BACKLOG.md](./docs/WHITE_LABEL_IMPLEMENTATION_BACKLOG.md) — prioritized execution plan and next coding targets
+3. [docs/DOMAIN_CONTROL_AUTOMATION_EXPLAINER.md](./docs/DOMAIN_CONTROL_AUTOMATION_EXPLAINER.md) — domain automation constraints and architecture
+4. [docs/MULTI_TENANCY_ISOLATION_RESEARCH_TODO.md](./docs/MULTI_TENANCY_ISOLATION_RESEARCH_TODO.md) — research findings and implementation TODOs
 
 ---
 
