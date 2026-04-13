@@ -8,6 +8,22 @@
  */
 
 import { z } from 'zod';
+import { DOMAIN_CONTROL_STATUS, EMAIL_AUTH_STATUS } from '@internal/cloudflare-wl-platform/domain';
+import { BRANDING_CUSTOM_CODE_LIMITS } from '../config/branding-security-policy.mjs';
+
+const DomainControlStatusSchema = z
+  .literal(DOMAIN_CONTROL_STATUS.UNCONFIGURED)
+  .or(z.literal(DOMAIN_CONTROL_STATUS.PENDING_DNS))
+  .or(z.literal(DOMAIN_CONTROL_STATUS.PROVISIONING))
+  .or(z.literal(DOMAIN_CONTROL_STATUS.ACTIVE))
+  .or(z.literal(DOMAIN_CONTROL_STATUS.ERROR));
+
+const EmailAuthStatusSchema = z
+  .literal(EMAIL_AUTH_STATUS.UNCONFIGURED)
+  .or(z.literal(EMAIL_AUTH_STATUS.PENDING_DNS))
+  .or(z.literal(EMAIL_AUTH_STATUS.VERIFYING))
+  .or(z.literal(EMAIL_AUTH_STATUS.ACTIVE))
+  .or(z.literal(EMAIL_AUTH_STATUS.ERROR));
 
 // ═══════════════════════════════════════════════════════════════
 // Core Types
@@ -130,6 +146,89 @@ export const UserSettingsSchema = z.object({
   autoRefresh: z.boolean().default(true),
   theme: z.enum(['light', 'dark']).default('dark'),
   preferredPeriod: z.enum(['7d', '28d', '90d']).default('7d'),
+  timezone: z.string().max(50).optional(),
+  reportHour: z.number().int().gte(0).lte(23).optional(),
+  brandingScope: z.enum(['instance', 'personal']).optional(),
+  domainControl: z
+    .object({
+      appHostname: z.string().max(120).optional(),
+      appOrigin: z.string().max(250).optional(),
+      docsUrl: z.string().max(250).optional(),
+      helpCenterUrl: z.string().max(250).optional(),
+      supportPortalUrl: z.string().max(250).optional(),
+      supportEmail: z.string().max(100).optional(),
+      sendingDomain: z.string().max(120).optional(),
+      dnsTarget: z.string().max(200).optional(),
+      domainStatus: DomainControlStatusSchema.optional(),
+      sslStatus: DomainControlStatusSchema.optional(),
+      emailAuthStatus: EmailAuthStatusSchema.optional(),
+      notes: z.string().max(500).optional(),
+    })
+    .optional(),
+  emailPrefs: z
+    .object({
+      lifecycle: z.boolean().optional(),
+      productUpdates: z.boolean().optional(),
+      seoTips: z.boolean().optional(),
+      creditAlerts: z.boolean().optional(),
+    })
+    .optional(),
+  branding: z
+    .object({
+      productName: z.string().max(50).optional(),
+      tagline: z.string().max(120).optional(),
+      logoUrl: z.string().max(200000).optional(),
+      faviconUrl: z.string().max(200000).optional(),
+      ogImageUrl: z.string().max(200000).optional(),
+      dashboardTitle: z.string().max(100).optional(),
+      reportFooter: z.string().max(160).optional(),
+      primaryColor: z.string().optional(),
+      secondaryColor: z.string().optional(),
+      accentColor: z.string().optional(),
+      accentHoverColor: z.string().optional(),
+      accentBgColor: z.string().optional(),
+      successColor: z.string().optional(),
+      errorColor: z.string().optional(),
+      supportEmail: z.string().max(100).optional(),
+      fontFamily: z.string().max(120).optional(),
+      fontCssImport: z.string().max(500).optional(),
+      fontUrl: z.string().max(200000).optional(),
+      customCss: z.string().max(BRANDING_CUSTOM_CODE_LIMITS.customCssMaxChars).optional(),
+      customJs: z.string().max(BRANDING_CUSTOM_CODE_LIMITS.customJsMaxChars).optional(),
+      allowUnsafeCustomJs: z.boolean().optional(),
+      customJsCspPolicy: z.string().max(300).optional(),
+    })
+    .optional(),
+  personalization: z
+    .object({
+      branding: z
+        .object({
+          productName: z.string().max(50).optional(),
+          tagline: z.string().max(120).optional(),
+          logoUrl: z.string().max(200000).optional(),
+          faviconUrl: z.string().max(200000).optional(),
+          ogImageUrl: z.string().max(200000).optional(),
+          dashboardTitle: z.string().max(100).optional(),
+          reportFooter: z.string().max(160).optional(),
+          primaryColor: z.string().optional(),
+          secondaryColor: z.string().optional(),
+          accentColor: z.string().optional(),
+          accentHoverColor: z.string().optional(),
+          accentBgColor: z.string().optional(),
+          successColor: z.string().optional(),
+          errorColor: z.string().optional(),
+          supportEmail: z.string().max(100).optional(),
+          fontFamily: z.string().max(120).optional(),
+          fontCssImport: z.string().max(500).optional(),
+          fontUrl: z.string().max(200000).optional(),
+          customCss: z.string().max(BRANDING_CUSTOM_CODE_LIMITS.customCssMaxChars).optional(),
+          customJs: z.string().max(BRANDING_CUSTOM_CODE_LIMITS.customJsMaxChars).optional(),
+          allowUnsafeCustomJs: z.boolean().optional(),
+          customJsCspPolicy: z.string().max(300).optional(),
+        })
+        .optional(),
+    })
+    .optional(),
 });
 
 // ═══════════════════════════════════════════════════════════════

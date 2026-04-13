@@ -28,7 +28,7 @@ export {
   saveConfig,
   configKey,
   clearConfigCache,
-} from './config-loader.mjs';
+} from '@internal/cloudflare-wl-platform/config';
 
 // Env adapter
 export { buildConfigFromEnv, extractDomain, siteUrlToHttps } from './env-adapter.mjs';

@@ -24,10 +24,23 @@
 import { customerConfigDefaults, mergeWithDefaults } from './customer-config.schema.mjs';
 import { validateConfig, assertValidConfig } from './config-validator.mjs';
 import { buildConfigFromEnv } from './env-adapter.mjs';
+import { TTL } from './ttl.mjs';
 
 // ─── KV Key Pattern ──────────────────────────────────────────────────────────
 
 const CONFIG_KEY_PREFIX = 'customer-config:';
+const CONFIG_REVISION_KEY_PREFIX = 'customer-config-revision:';
+const CONFIG_AUDIT_RETENTION_TTL = TTL.REMEMBER_ME || 90 * 24 * 60 * 60;
+const CONFIG_AUDIT_INLINE_FIELD_LIMIT = 2048;
+const CONFIG_AUDIT_SNAPSHOT_MAX_BYTES = 32 * 1024;
+const CONFIG_AUDIT_OMITTABLE_FIELDS = new Set([
+  'logoUrl',
+  'faviconUrl',
+  'ogImageUrl',
+  'fontUrl',
+  'customCss',
+  'customJs',
+]);
 
 /**
  * Build the KV key for a customer config.
@@ -38,18 +51,293 @@ export function configKey(siteId) {
   return `${CONFIG_KEY_PREFIX}${siteId}`;
 }
 
+/**
+ * Build the KV prefix for config revision history.
+ * @param {string} siteId
+ * @returns {string}
+ */
+export function configRevisionPrefix(siteId) {
+  return `${CONFIG_REVISION_KEY_PREFIX}${siteId}:`;
+}
+
+// Monotonic counter for sub-millisecond revision ordering within a Worker lifetime.
+// Ensures deterministic "latest first" sort when two writes share the same Date.now() tick.
+let _revisionSeq = 0;
+
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function trimAuditSnapshotValue(value, path = '') {
+  if (typeof value === 'string') {
+    const fieldName = String(path || '').split('.').pop() || '';
+    const isInlineAsset = /^data:/i.test(value.trim());
+    const shouldOmit =
+      value.length > CONFIG_AUDIT_INLINE_FIELD_LIMIT &&
+      (CONFIG_AUDIT_OMITTABLE_FIELDS.has(fieldName) || isInlineAsset);
+
+    if (shouldOmit) {
+      return `[omitted from audit snapshot: ${path || fieldName || 'value'} (${value.length} chars)]`;
+    }
+
+    return value;
+  }
+
+  if (Array.isArray(value)) {
+    return value.map((item, index) =>
+      trimAuditSnapshotValue(item, path ? `${path}[${index}]` : `[${index}]`)
+    );
+  }
+
+  if (isPlainObject(value)) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, nestedValue]) => {
+        const nestedPath = path ? `${path}.${key}` : key;
+        return [key, trimAuditSnapshotValue(nestedValue, nestedPath)];
+      })
+    );
+  }
+
+  return value;
+}
+
+function buildSafeAuditSnapshot(snapshot = null, label = 'snapshot') {
+  if (!snapshot || typeof snapshot !== 'object') {
+    return snapshot || null;
+  }
+
+  const trimmedSnapshot = trimAuditSnapshotValue(snapshot);
+  const serialized = JSON.stringify(trimmedSnapshot);
+  if (serialized.length <= CONFIG_AUDIT_SNAPSHOT_MAX_BYTES) {
+    return trimmedSnapshot;
+  }
+
+  return {
+    _snapshotTrimmed: true,
+    note: `${label} omitted from audit snapshot due to size (${serialized.length} bytes after trimming)`,
+    topLevelKeys: Object.keys(snapshot),
+    branding: trimAuditSnapshotValue(snapshot?.branding || {}, 'branding'),
+    site: trimAuditSnapshotValue(snapshot?.site || {}, 'site'),
+  };
+}
+
+function snapshotHasAuditOmissions(snapshot) {
+  return JSON.stringify(snapshot || {}).includes('[omitted from audit snapshot:');
+}
+
+function collectChangedPaths(beforeValue, afterValue, prefix = '') {
+  if (beforeValue === afterValue) {
+    return [];
+  }
+
+  if (Array.isArray(beforeValue) || Array.isArray(afterValue)) {
+    return [prefix || '$'];
+  }
+
+  if (isPlainObject(beforeValue) || isPlainObject(afterValue)) {
+    const beforeObj = isPlainObject(beforeValue) ? beforeValue : {};
+    const afterObj = isPlainObject(afterValue) ? afterValue : {};
+    const keys = new Set([...Object.keys(beforeObj), ...Object.keys(afterObj)]);
+    const changed = [];
+    for (const key of keys) {
+      const path = prefix ? `${prefix}.${key}` : key;
+      changed.push(...collectChangedPaths(beforeObj[key], afterObj[key], path));
+    }
+    return changed;
+  }
+
+  return [prefix || '$'];
+}
+
+function normalizeAuditMetadata(audit = {}) {
+  return {
+    actor: String(audit.actor || 'system').trim() || 'system',
+    source: String(audit.source || 'config-loader').trim() || 'config-loader',
+    reason: String(audit.reason || '').trim(),
+    requestId: String(audit.requestId || '').trim(),
+    scope: String(audit.scope || 'tenant-config').trim() || 'tenant-config',
+    category: String(audit.category || 'config').trim() || 'config',
+  };
+}
+
+export function sanitizeConfigRevisionForDisplay(revision = {}) {
+  const entry = revision && typeof revision === 'object' ? revision : {};
+  return {
+    revisionId: String(entry.revisionId || ''),
+    siteId: String(entry.siteId || ''),
+    timestamp: String(entry.timestamp || ''),
+    createdAtMs: Number(entry.createdAtMs) || 0,
+    actor: String(entry.actor || 'system'),
+    source: String(entry.source || 'config-loader'),
+    reason: String(entry.reason || ''),
+    requestId: String(entry.requestId || ''),
+    scope: String(entry.scope || 'tenant-config'),
+    category: String(entry.category || 'config'),
+    mergeMode: String(entry.mergeMode || 'merge'),
+    canRollback:
+      Boolean(entry.before && typeof entry.before === 'object') && entry.beforeSnapshotTrimmed !== true,
+    hasAfterSnapshot: Boolean(entry.after && typeof entry.after === 'object'),
+    beforeSnapshotTrimmed: entry.beforeSnapshotTrimmed === true,
+    afterSnapshotTrimmed: entry.afterSnapshotTrimmed === true,
+    changedPaths: Array.isArray(entry.changedPaths) ? entry.changedPaths.slice(0, 100) : [],
+    changedFieldCount: Number(entry.changedFieldCount) || 0,
+    validation: {
+      valid: Boolean(entry?.validation?.valid),
+      errorCount: Number(entry?.validation?.errorCount) || 0,
+      warningCount: Number(entry?.validation?.warningCount) || 0,
+    },
+  };
+}
+
+export async function getConfigRevision(env, siteId, revisionId, options = {}) {
+  const targetRevisionId = String(revisionId || '').trim();
+  if (!siteId || !targetRevisionId) {
+    return null;
+  }
+
+  const searchLimit = Math.max(1, Math.min(Number(options.searchLimit) || 100, 500));
+  const revisions = await listConfigRevisions(env, siteId, { limit: searchLimit });
+  return revisions.find((entry) => String(entry?.revisionId || '') === targetRevisionId) || null;
+}
+
+export async function restoreConfigRevision(env, siteId, revisionId, options = {}) {
+  const restoreMode = options.restoreMode === 'after' ? 'after' : 'before';
+  const revision = await getConfigRevision(env, siteId, revisionId, {
+    searchLimit: options.searchLimit,
+  });
+
+  if (!revision) {
+    throw new Error(`[ConfigLoader] Revision '${revisionId}' not found for '${siteId}'`);
+  }
+
+  const snapshotSource = restoreMode === 'after' ? revision.after : revision.before;
+  const snapshotTrimmed = restoreMode === 'after'
+    ? revision.afterSnapshotTrimmed === true
+    : revision.beforeSnapshotTrimmed === true;
+  if (!snapshotSource || typeof snapshotSource !== 'object' || snapshotTrimmed) {
+    throw new Error(
+      `[ConfigLoader] Revision '${revisionId}' does not contain a restorable ${restoreMode} snapshot`
+    );
+  }
+
+  const rollbackAudit = {
+    ...(options.audit || {}),
+    source: options?.audit?.source || 'config-rollback',
+    reason: options?.audit?.reason || `rollback_to_${restoreMode}_snapshot`,
+    scope: options?.audit?.scope || revision.scope || 'tenant-config',
+    category: options?.audit?.category || 'rollback',
+  };
+
+  const snapshot = JSON.parse(JSON.stringify(snapshotSource));
+  const validation = await saveConfig(env, siteId, snapshot, {
+    merge: false,
+    audit: rollbackAudit,
+  });
+
+  return {
+    revision,
+    restoreMode,
+    restoredConfig: snapshot,
+    validation,
+  };
+}
+
+async function writeConfigRevision(kv, siteId, beforeConfig, afterConfig, validation, audit = {}, merge = true) {
+  if (!kv?.put) {
+    return null;
+  }
+
+  const now = Date.now();
+  const seqNum = ++_revisionSeq;
+  const timestamp = new Date(now).toISOString();
+  const meta = normalizeAuditMetadata(audit);
+  const changedPaths = collectChangedPaths(beforeConfig || {}, afterConfig || {});
+  const revisionId = `${siteId}-${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const reverseTimeKey = String(9999999999999 - now).padStart(13, '0');
+  const safeBefore = buildSafeAuditSnapshot(beforeConfig, 'before snapshot');
+  const safeAfter = buildSafeAuditSnapshot(afterConfig, 'after snapshot');
+  const beforeSnapshotTrimmed = snapshotHasAuditOmissions(safeBefore) || safeBefore?._snapshotTrimmed === true;
+  const afterSnapshotTrimmed = snapshotHasAuditOmissions(safeAfter) || safeAfter?._snapshotTrimmed === true;
+  const entry = {
+    revisionId,
+    revisionSeq: seqNum,
+    siteId,
+    timestamp,
+    createdAtMs: now,
+    sortKey: reverseTimeKey,
+    actor: meta.actor,
+    source: meta.source,
+    reason: meta.reason,
+    requestId: meta.requestId,
+    scope: meta.scope,
+    category: meta.category,
+    mergeMode: merge ? 'merge' : 'overwrite',
+    changedPaths: changedPaths.slice(0, 100),
+    changedFieldCount: changedPaths.length,
+    validation: {
+      valid: Boolean(validation?.valid),
+      errorCount: Array.isArray(validation?.errors) ? validation.errors.length : 0,
+      warningCount: Array.isArray(validation?.warnings) ? validation.warnings.length : 0,
+    },
+    beforeSnapshotTrimmed,
+    afterSnapshotTrimmed,
+    before: safeBefore,
+    after: safeAfter,
+  };
+
+  await kv.put(
+    `${configRevisionPrefix(siteId)}${reverseTimeKey}:${revisionId}`,
+    JSON.stringify(entry),
+    { expirationTtl: CONFIG_AUDIT_RETENTION_TTL }
+  );
+
+  return entry;
+}
+
 // ─── In-Memory Cache ─────────────────────────────────────────────────────────
 
-// Per-request cache (Worker runtime reuses the module scope within a single request,
-// but creates a fresh scope on cold starts). This prevents hitting KV multiple times
-// within the same request.
-let _cache = new Map();
+// Request-scoped cache bucketed by the active env/KV binding. This avoids repeated
+// KV reads within a request while preventing stale config bleed across test envs or
+// other independently constructed worker contexts.
+let _cache = new WeakMap();
+const FALLBACK_CACHE_SCOPE = {};
+
+function getCacheScope(env) {
+  return env?.KV_CONFIG || env?.KV_ANALYTICS || env || FALLBACK_CACHE_SCOPE;
+}
+
+function getScopedCache(env, { create = true } = {}) {
+  const scope = getCacheScope(env);
+  let scopedCache = _cache.get(scope);
+
+  if (!scopedCache && create) {
+    scopedCache = new Map();
+    _cache.set(scope, scopedCache);
+  }
+
+  return scopedCache || null;
+}
 
 /**
  * Clear the config cache. Call between requests if the Worker is long-lived.
  */
-export function clearConfigCache() {
-  _cache = new Map();
+export function clearConfigCache(env = null, siteId = null) {
+  if (!env) {
+    _cache = new WeakMap();
+    return;
+  }
+
+  const scopedCache = getScopedCache(env, { create: false });
+  if (!scopedCache) {
+    return;
+  }
+
+  if (siteId) {
+    scopedCache.delete(siteId);
+    return;
+  }
+
+  scopedCache.clear();
 }
 
 // ─── Main Loader ─────────────────────────────────────────────────────────────
@@ -71,9 +359,11 @@ export async function loadConfig(env, siteId, options = {}) {
     throw new Error('[ConfigLoader] siteId is required');
   }
 
+  const scopedCache = getScopedCache(env);
+
   // Check cache
-  if (!skipCache && _cache.has(siteId)) {
-    return _cache.get(siteId);
+  if (!skipCache && scopedCache?.has(siteId)) {
+    return scopedCache.get(siteId);
   }
 
   const kv = env.KV_CONFIG || env.KV_ANALYTICS;
@@ -122,9 +412,53 @@ export async function loadConfig(env, siteId, options = {}) {
 
   // 5. Freeze and cache
   const frozen = deepFreeze(merged);
-  _cache.set(siteId, frozen);
+  scopedCache?.set(siteId, frozen);
 
   return frozen;
+}
+
+// ─── Config Revision History ─────────────────────────────────────────────────
+
+/**
+ * List the latest config revisions for a tenant.
+ *
+ * @param {Object} env - Worker environment
+ * @param {string} siteId - Customer site identifier
+ * @param {Object} [options]
+ * @param {number} [options.limit=20] - Max number of revisions to return
+ * @returns {Promise<Array<Object>>}
+ */
+export async function listConfigRevisions(env, siteId, options = {}) {
+  const kv = env.KV_CONFIG || env.KV_ANALYTICS;
+  if (!kv?.list || !siteId) {
+    return [];
+  }
+
+  const safeLimit = Math.max(1, Math.min(Number(options.limit) || 20, 100));
+  const listed = await kv.list({ prefix: configRevisionPrefix(siteId), limit: safeLimit }).catch(() => null);
+  const keys = listed?.keys || [];
+
+  const revisions = [];
+  for (const key of keys) {
+    if (!key?.name) {
+      continue;
+    }
+    const entry = await kv.get(key.name, 'json').catch(() => null);
+    if (entry) {
+      revisions.push(entry);
+    }
+  }
+
+  return revisions
+    .sort((a, b) => {
+      const timeDelta = (Number(b?.createdAtMs) || 0) - (Number(a?.createdAtMs) || 0);
+      if (timeDelta !== 0) {
+        return timeDelta;
+      }
+      // Tiebreaker for same-millisecond writes: higher revisionSeq = later write.
+      return (Number(b?.revisionSeq) || 0) - (Number(a?.revisionSeq) || 0);
+    })
+    .slice(0, safeLimit);
 }
 
 // ─── Save Config ─────────────────────────────────────────────────────────────
@@ -140,31 +474,28 @@ export async function loadConfig(env, siteId, options = {}) {
  * @returns {Promise<{ valid: boolean, errors: Array, warnings: Array }>}
  */
 export async function saveConfig(env, siteId, config, options = {}) {
-  const { merge = true } = options;
+  const { merge = true, audit = {} } = options;
   const kv = env.KV_CONFIG || env.KV_ANALYTICS;
 
   if (!kv) {
     throw new Error('[ConfigLoader] No KV binding available (KV_CONFIG or KV_ANALYTICS)');
   }
 
+  let existing = null;
+  try {
+    const raw = await kv.get(configKey(siteId));
+    if (raw) {
+      existing = JSON.parse(raw);
+    }
+  } catch {
+    /* no existing config */
+  }
+
   let toSave = config;
 
-  if (merge) {
-    // Load existing, merge with new values
-    let existing = null;
-    try {
-      const raw = await kv.get(configKey(siteId));
-      if (raw) {
-        existing = JSON.parse(raw);
-      }
-    } catch {
-      /* no existing config */
-    }
-
-    if (existing) {
-      const { deepMerge } = await import('./customer-config.schema.mjs');
-      toSave = deepMerge(existing, config);
-    }
+  if (merge && existing) {
+    const { deepMerge } = await import('./customer-config.schema.mjs');
+    toSave = deepMerge(existing, config);
   }
 
   // Merge with defaults for validation
@@ -184,9 +515,43 @@ export async function saveConfig(env, siteId, config, options = {}) {
   await kv.put(configKey(siteId), JSON.stringify(toSave));
 
   // Clear cache for this siteId
-  _cache.delete(siteId);
+  clearConfigCache(env, siteId);
 
-  return validation;
+  return { ...validation, auditRevisionId: null, _before: existing };
+}
+
+// ─── Async Audit Revision ─────────────────────────────────────────────────────
+
+/**
+ * Schedule a config audit revision to be written asynchronously after the response.
+ *
+ * Call this after saveConfig() in route handlers that have a Cloudflare
+ * ExecutionContext (ctx). The revision write is offloaded to ctx.waitUntil()
+ * so it does not block the HTTP response (~500ms KV write removed from critical path).
+ *
+ * @param {Object} env - Worker environment
+ * @param {string} siteId - Customer site identifier
+ * @param {Object} snapshot - The config object that was just saved (after-state)
+ * @param {Object} ctx - Cloudflare ExecutionContext (must have .waitUntil())
+ * @param {Object} [options]
+ * @param {Object} [options.before=null] - Config before the save (before-state for diff)
+ * @param {Object} [options.validation={ valid: true }] - Validation result from saveConfig
+ * @param {Object} [options.audit={}] - Audit metadata (actor, source, reason, scope, etc.)
+ * @param {boolean} [options.merge=true] - Whether the save was a merge or overwrite
+ */
+export async function scheduleAuditRevision(env, siteId, snapshot, ctx, options = {}) {
+  const { before = null, validation = { valid: true }, audit = {}, merge = true } = options;
+  const kv = env?.KV_CONFIG || env?.KV_ANALYTICS;
+  if (!kv?.put) {
+    return;
+  }
+  const work = writeConfigRevision(kv, siteId, before, snapshot, validation, audit, merge)
+    .catch((err) => console.error('[audit-revision]', siteId, err.message));
+  if (ctx?.waitUntil) {
+    ctx.waitUntil(work);
+  } else {
+    await work; // sync fallback — callers without ctx block until written
+  }
 }
 
 // ─── Convenience: Load from Env Only ─────────────────────────────────────────

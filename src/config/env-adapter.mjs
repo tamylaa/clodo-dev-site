@@ -157,6 +157,43 @@ export function buildConfigFromEnv(env, siteId) {
         webhookUrl: env.SLACK_WEBHOOK_URL || '',
         channel: env.SLACK_CHANNEL || '#analytics',
       },
+      push: {
+        enabled: env.NOTIFY_PUSH === 'true',
+        endpointUrl: env.PUSH_GATEWAY_URL || '',
+      },
+    },
+  };
+
+  config.communications = {
+    email: {
+      senderDisplayName: env.EMAIL_FROM_NAME || '',
+      replyToAddress: env.EMAIL_REPLY_TO || env.NOTIFICATION_REPLY_TO || '',
+      footerText: env.EMAIL_FOOTER_TEXT || '',
+      suppressPlatformFooter: env.SUPPRESS_VENDOR_EMAIL_FOOTER === 'true',
+    },
+    inApp: {
+      suppressVendorMessages: env.SUPPRESS_VENDOR_MESSAGES === 'true',
+      setupBannerTitle: env.SETUP_BANNER_TITLE || '',
+      setupBannerBody: env.SETUP_BANNER_BODY || '',
+      welcomeHeadline: env.WELCOME_BANNER_HEADLINE || '',
+      dismissLabel: env.BANNER_DISMISS_LABEL || '',
+      supportCtaLabel: env.SUPPORT_CTA_LABEL || '',
+    },
+    webhooks: {
+      publicSenderName: env.PUBLIC_SENDER_NAME || env.EMAIL_FROM_NAME || '',
+      publicBaseUrl: env.APP_URL || env.PUBLIC_URL || '',
+      eventNamespace: env.PUBLIC_EVENT_NAMESPACE || 'partner',
+      eventNameMode: env.PUBLIC_EVENT_NAME_MODE || 'partner_safe',
+      hideVendorMetadata: env.HIDE_VENDOR_METADATA !== 'false',
+    },
+    push: {
+      enabled: env.NOTIFY_PUSH === 'true',
+      provider: env.PUSH_PROVIDER || 'none',
+      senderName: env.PUSH_SENDER_NAME || env.EMAIL_FROM_NAME || '',
+      iconUrl: env.PUSH_ICON_URL || '',
+      deepLinkBaseUrl: env.APP_URL || env.PUBLIC_URL || '',
+      mobileAppId: env.MOBILE_APP_ID || '',
+      topicPrefix: env.PUSH_TOPIC_PREFIX || '',
     },
   };
 

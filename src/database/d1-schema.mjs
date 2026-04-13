@@ -102,6 +102,76 @@ CREATE TABLE IF NOT EXISTS platform_api_usage (
 `;
 
 /**
+ * Reseller Billing System-of-Record Tables — versioned partner price books and
+ * generated downstream invoice export records for white-label billing workflows.
+ */
+export const RESELLER_PRICE_BOOKS_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS reseller_price_books (
+  id TEXT PRIMARY KEY,
+  site_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  currency TEXT NOT NULL DEFAULT 'USD',
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'active', 'archived')),
+  notes TEXT,
+  effective_from TEXT,
+  effective_to TEXT,
+  created_by TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_reseller_price_books_site_status
+  ON reseller_price_books(site_id, status, updated_at);
+`;
+
+export const RESELLER_PRICE_BOOK_ITEMS_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS reseller_price_book_items (
+  id TEXT PRIMARY KEY,
+  price_book_id TEXT NOT NULL,
+  metric_code TEXT NOT NULL CHECK (metric_code IN ('base_monthly', 'ai_call', 'ai_1k_token', 'seat', 'overage_flat')),
+  billing_unit TEXT NOT NULL DEFAULT 'flat' CHECK (billing_unit IN ('flat', 'month', 'call', '1k_tokens', 'seat')),
+  unit_price_cents INTEGER NOT NULL DEFAULT 0,
+  included_units INTEGER NOT NULL DEFAULT 0,
+  display_name TEXT,
+  metadata TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  FOREIGN KEY (price_book_id) REFERENCES reseller_price_books(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_reseller_price_book_items_price_book_id
+  ON reseller_price_book_items(price_book_id, metric_code);
+`;
+
+export const DOWNSTREAM_INVOICE_EXPORTS_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS downstream_invoice_exports (
+  id TEXT PRIMARY KEY,
+  site_id TEXT NOT NULL,
+  price_book_id TEXT,
+  invoice_format TEXT NOT NULL DEFAULT 'json' CHECK (invoice_format IN ('none', 'csv', 'json', 'pdf')),
+  status TEXT NOT NULL DEFAULT 'generated' CHECK (status IN ('generated', 'exported', 'failed')),
+  period_start TEXT NOT NULL,
+  period_end TEXT NOT NULL,
+  currency TEXT NOT NULL DEFAULT 'USD',
+  estimated_wholesale_cents INTEGER NOT NULL DEFAULT 0,
+  estimated_retail_cents INTEGER NOT NULL DEFAULT 0,
+  estimated_margin_cents INTEGER NOT NULL DEFAULT 0,
+  usage_snapshot TEXT,
+  export_payload TEXT,
+  created_by TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  FOREIGN KEY (price_book_id) REFERENCES reseller_price_books(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_downstream_invoice_exports_site_period
+  ON downstream_invoice_exports(site_id, period_start, period_end, created_at);
+`;
+
+export const RESELLER_BILLING_TABLES_SQL = [
+  RESELLER_PRICE_BOOKS_TABLE_SQL,
+  RESELLER_PRICE_BOOK_ITEMS_TABLE_SQL,
+  DOWNSTREAM_INVOICE_EXPORTS_TABLE_SQL,
+].join('\n');
+
+/**
  * Migration: All tables
  */
 export const ALL_MIGRATIONS = [
@@ -109,6 +179,7 @@ export const ALL_MIGRATIONS = [
   SUBSCRIPTIONS_TABLE_SQL,
   EMAIL_DEDUP_TABLE_SQL,
   PLATFORM_API_USAGE_TABLE_SQL,
+  RESELLER_BILLING_TABLES_SQL,
 ];
 
 /**
@@ -224,6 +295,95 @@ export const QUERIES = {
     FROM platform_api_usage
     WHERE created_at > ?
     GROUP BY api_type
+  `,
+
+  // ─ Reseller Billing System of Record
+  upsertResellerPriceBook: `
+    INSERT INTO reseller_price_books (
+      id, site_id, name, currency, status, notes, effective_from, effective_to, created_by, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      name = excluded.name,
+      currency = excluded.currency,
+      status = excluded.status,
+      notes = excluded.notes,
+      effective_from = excluded.effective_from,
+      effective_to = excluded.effective_to,
+      created_by = excluded.created_by,
+      updated_at = excluded.updated_at
+  `,
+
+  archiveOtherActiveResellerPriceBooks: `
+    UPDATE reseller_price_books
+    SET status = 'archived', updated_at = ?
+    WHERE site_id = ? AND id <> ? AND status = 'active'
+  `,
+
+  deleteResellerPriceBookItems: `
+    DELETE FROM reseller_price_book_items WHERE price_book_id = ?
+  `,
+
+  insertResellerPriceBookItem: `
+    INSERT INTO reseller_price_book_items (
+      id, price_book_id, metric_code, billing_unit, unit_price_cents, included_units, display_name, metadata, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `,
+
+  getResellerPriceBookById: `
+    SELECT id, site_id, name, currency, status, notes, effective_from, effective_to, created_by, created_at, updated_at
+    FROM reseller_price_books
+    WHERE site_id = ? AND id = ?
+    LIMIT 1
+  `,
+
+  getLatestResellerPriceBook: `
+    SELECT id, site_id, name, currency, status, notes, effective_from, effective_to, created_by, created_at, updated_at
+    FROM reseller_price_books
+    WHERE site_id = ?
+    ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END, updated_at DESC
+    LIMIT 1
+  `,
+
+  listResellerPriceBooks: `
+    SELECT id, site_id, name, currency, status, notes, effective_from, effective_to, created_by, created_at, updated_at
+    FROM reseller_price_books
+    WHERE site_id = ?
+    ORDER BY updated_at DESC
+    LIMIT ?
+  `,
+
+  listResellerPriceBookItems: `
+    SELECT id, price_book_id, metric_code, billing_unit, unit_price_cents, included_units, display_name, metadata, created_at, updated_at
+    FROM reseller_price_book_items
+    WHERE price_book_id = ?
+    ORDER BY metric_code ASC, created_at ASC
+  `,
+
+  insertDownstreamInvoiceExport: `
+    INSERT INTO downstream_invoice_exports (
+      id, site_id, price_book_id, invoice_format, status, period_start, period_end, currency,
+      estimated_wholesale_cents, estimated_retail_cents, estimated_margin_cents,
+      usage_snapshot, export_payload, created_by, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `,
+
+  getDownstreamInvoiceExportById: `
+    SELECT id, site_id, price_book_id, invoice_format, status, period_start, period_end, currency,
+           estimated_wholesale_cents, estimated_retail_cents, estimated_margin_cents,
+           usage_snapshot, export_payload, created_by, created_at, updated_at
+    FROM downstream_invoice_exports
+    WHERE site_id = ? AND id = ?
+    LIMIT 1
+  `,
+
+  listDownstreamInvoiceExports: `
+    SELECT id, site_id, price_book_id, invoice_format, status, period_start, period_end, currency,
+           estimated_wholesale_cents, estimated_retail_cents, estimated_margin_cents,
+           usage_snapshot, export_payload, created_by, created_at, updated_at
+    FROM downstream_invoice_exports
+    WHERE site_id = ?
+    ORDER BY created_at DESC
+    LIMIT ?
   `,
 
   // ─ Keyword Position History

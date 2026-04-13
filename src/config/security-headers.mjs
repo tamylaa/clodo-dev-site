@@ -29,3 +29,46 @@ export function resolveContentSecurityPolicy(contentType = '') {
   }
   return CONTENT_SECURITY_POLICIES.NON_HTML;
 }
+
+/**
+ * Build a CSP `frame-ancestors` directive value from a tenant's allowedEmbedOrigins list.
+ * Returns `'none'` when the list is empty or invalid.
+ *
+ * Allowed entries: exact HTTPS origins or wildcard subdomain patterns.
+ * Any entry that doesn't start with `https://` is rejected for security.
+ *
+ * @param {string[]} allowedEmbedOrigins
+ * @returns {string} The frame-ancestors value, e.g. "'self' https://app.partner.com"
+ */
+export function buildFrameAncestors(allowedEmbedOrigins) {
+  if (!Array.isArray(allowedEmbedOrigins) || allowedEmbedOrigins.length === 0) {
+    return "'none'";
+  }
+  const safe = allowedEmbedOrigins
+    .filter((o) => typeof o === 'string' && /^https:\/\//i.test(o.trim()))
+    .map((o) => o.trim());
+  if (safe.length === 0) {
+    return "'none'";
+  }
+  return `'self' ${safe.join(' ')}`;
+}
+
+/**
+ * Build the HTML Content-Security-Policy for an embeddable surface (e.g. /s/:token).
+ * Replaces `frame-ancestors 'none'` with the tenant's allowed origins.
+ *
+ * Falls back to the default locked-down HTML CSP when no origins are configured.
+ *
+ * @param {string[]} allowedEmbedOrigins - From tenant.config.embed.allowedEmbedOrigins
+ * @returns {string}
+ */
+export function resolveEmbedContentSecurityPolicy(allowedEmbedOrigins) {
+  const frameAncestors = buildFrameAncestors(allowedEmbedOrigins);
+  if (frameAncestors === "'none'") {
+    return CONTENT_SECURITY_POLICIES.HTML;
+  }
+  return CONTENT_SECURITY_POLICIES.HTML.replace(
+    "frame-ancestors 'none'",
+    `frame-ancestors ${frameAncestors}`
+  );
+}

@@ -17,6 +17,26 @@
  */
 
 import { REQUIRED_FIELDS } from './customer-config.schema.mjs';
+import {
+  AUTH_AUDIT_EXPORT_FORMAT_VALUES,
+  AUTH_SESSION_SAME_SITE_VALUES,
+  AUTH_SSO_MODE_VALUES,
+  MFA_ENFORCEMENT_MODE_VALUES,
+} from './auth-identity.mjs';
+import {
+  BILLING_PORTAL_MODE_VALUES,
+  BILLING_RESELLER_MODE_VALUES,
+  BILLING_VENDOR_VISIBILITY_VALUES,
+  DOWNSTREAM_INVOICE_FORMAT_VALUES,
+  RESELLER_MARGIN_MODE_VALUES,
+} from './billing-reseller.mjs';
+import {
+  IN_APP_MESSAGE_STYLE_VALUES,
+  PUSH_PROVIDER_VALUES,
+  TOOLTIP_TONE_VALUES,
+  WEBHOOK_EVENT_NAME_MODE_VALUES,
+} from './communications.mjs';
+import { enforceBrandingSecurityPolicy } from './branding-security-policy.mjs';
 
 // ─── Field-Level Validators ─────────────────────────────────────────────────
 
@@ -27,6 +47,24 @@ const VALID_EMAIL_PROVIDERS = ['brevo', 'sendgrid', 'mailgun', 'resend'];
 const VALID_FREQUENCIES = ['daily', 'weekly', 'none'];
 const VALID_PAGESPEED_STRATEGIES = ['mobile', 'desktop', 'both'];
 const VALID_SHOPIFY_TIERS = ['starter', 'growth', 'pro'];
+const VALID_DOMAIN_CONTROL_STATUSES = ['unconfigured', 'pending_dns', 'provisioning', 'active', 'error'];
+const VALID_EMAIL_AUTH_STATUSES = ['unconfigured', 'pending_dns', 'verifying', 'active', 'error'];
+const VALID_TENANT_HIERARCHY_ROLES = ['standalone', 'master', 'subtenant'];
+const VALID_DATA_ISOLATION_MODES = ['strict', 'master_controlled', 'shared_aggregates'];
+const VALID_CROSS_TENANT_LEARNING_MODES = ['disabled', 'anonymized_aggregates', 'explicit_opt_in'];
+const VALID_AUTH_SSO_MODES = AUTH_SSO_MODE_VALUES;
+const VALID_MFA_ENFORCEMENT_MODES = MFA_ENFORCEMENT_MODE_VALUES;
+const VALID_SESSION_COOKIE_SAME_SITE = AUTH_SESSION_SAME_SITE_VALUES;
+const VALID_AUTH_AUDIT_EXPORT_FORMATS = AUTH_AUDIT_EXPORT_FORMAT_VALUES;
+const VALID_IN_APP_MESSAGE_STYLES = IN_APP_MESSAGE_STYLE_VALUES;
+const VALID_TOOLTIP_TONES = TOOLTIP_TONE_VALUES;
+const VALID_WEBHOOK_EVENT_NAME_MODES = WEBHOOK_EVENT_NAME_MODE_VALUES;
+const VALID_PUSH_PROVIDERS = PUSH_PROVIDER_VALUES;
+const VALID_BILLING_RESELLER_MODES = BILLING_RESELLER_MODE_VALUES;
+const VALID_BILLING_VENDOR_VISIBILITY = BILLING_VENDOR_VISIBILITY_VALUES;
+const VALID_BILLING_PORTAL_MODES = BILLING_PORTAL_MODE_VALUES;
+const VALID_RESELLER_MARGIN_MODES = RESELLER_MARGIN_MODE_VALUES;
+const VALID_DOWNSTREAM_INVOICE_FORMATS = DOWNSTREAM_INVOICE_FORMAT_VALUES;
 const VALID_LANGUAGES = /^[a-z]{2}(-[A-Z]{2})?$/;
 const VALID_COUNTRIES = /^[A-Z]{2}$/;
 
@@ -44,6 +82,11 @@ function getPath(obj, path) {
  */
 function isNonEmptyString(val) {
   return typeof val === 'string' && val.trim().length > 0;
+}
+
+function isHttpUrl(value) {
+  const text = String(value || '');
+  return text.startsWith('http://') || text.startsWith('https://');
 }
 
 // ─── Main Validator ──────────────────────────────────────────────────────────
@@ -100,6 +143,299 @@ export function validateConfig(config) {
     }
   }
 
+  // ── domainControl hostname / URL format ─────────────────────────
+  if (config.domainControl?.appHostname) {
+    const host = config.domainControl.appHostname;
+    if (host.includes('://') || host.includes('/')) {
+      errors.push({
+        field: 'domainControl.appHostname',
+        message: `appHostname should be a bare hostname (e.g. 'app.example.com'), not a URL — got '${host}'`,
+      });
+    }
+  }
+
+  for (const field of ['appOrigin', 'docsUrl', 'helpCenterUrl', 'supportPortalUrl', 'statusPageUrl', 'incidentReportingUrl', 'onboardingUrl']) {
+    const value = config.domainControl?.[field];
+    if (value && !isHttpUrl(value)) {
+      warnings.push({
+        field: `domainControl.${field}`,
+        message: `${field} should be a full http/https URL — got '${value}'`,
+      });
+    }
+  }
+
+  if (config.domainRouting?.appHostname) {
+    const host = config.domainRouting.appHostname;
+    if (host.includes('://') || host.includes('/')) {
+      errors.push({
+        field: 'domainRouting.appHostname',
+        message: `appHostname should be a bare hostname (e.g. 'app.example.com'), not a URL — got '${host}'`,
+      });
+    }
+  }
+
+  if (config.domainRouting?.appOrigin && !isHttpUrl(config.domainRouting.appOrigin)) {
+    warnings.push({
+      field: 'domainRouting.appOrigin',
+      message: `appOrigin should be a full http/https URL — got '${config.domainRouting.appOrigin}'`,
+    });
+  }
+
+  for (const field of ['docsUrl', 'helpCenterUrl', 'supportPortalUrl', 'statusPageUrl', 'incidentReportingUrl', 'onboardingUrl']) {
+    const value = config.domainBranding?.[field];
+    if (value && !isHttpUrl(value)) {
+      warnings.push({
+        field: `domainBranding.${field}`,
+        message: `${field} should be a full http/https URL — got '${value}'`,
+      });
+    }
+  }
+
+  if (config.domainBranding?.supportEmail && !String(config.domainBranding.supportEmail).includes('@')) {
+    warnings.push({
+      field: 'domainBranding.supportEmail',
+      message: `supportEmail should be a valid mailbox address — got '${config.domainBranding.supportEmail}'`,
+    });
+  }
+
+  if (config.domainControl?.supportEmail && !String(config.domainControl.supportEmail).includes('@')) {
+    warnings.push({
+      field: 'domainControl.supportEmail',
+      message: `supportEmail should be a valid mailbox address — got '${config.domainControl.supportEmail}'`,
+    });
+  }
+
+  if (config.tenantIsolation?.tenantRole === 'subtenant' && !config.tenantIsolation?.masterTenantId) {
+    warnings.push({
+      field: 'tenantIsolation.masterTenantId',
+      message: 'Sub-tenant mode should specify a masterTenantId to preserve clear ownership boundaries.',
+    });
+  }
+
+  if (
+    config.tenantIsolation?.crossTenantLearningMode &&
+    config.tenantIsolation.crossTenantLearningMode !== 'disabled' &&
+    config.tenantIsolation?.requireExplicitConsent === false
+  ) {
+    warnings.push({
+      field: 'tenantIsolation.requireExplicitConsent',
+      message: 'Cross-tenant learning should normally require explicit consent from each participating tenant.',
+    });
+  }
+
+  if (config.authIdentity?.sessionCookieDomain) {
+    const cookieDomain = String(config.authIdentity.sessionCookieDomain);
+    if (cookieDomain.includes('://') || cookieDomain.includes('/')) {
+      errors.push({
+        field: 'authIdentity.sessionCookieDomain',
+        message: `sessionCookieDomain should be a bare hostname/domain — got '${cookieDomain}'`,
+      });
+    }
+  }
+
+  for (const field of ['oidcDiscoveryUrl', 'samlEntryPoint', 'passwordResetUrl', 'mfaHelpUrl']) {
+    const value = config.authIdentity?.[field];
+    if (value && !String(value).startsWith('http://') && !String(value).startsWith('https://')) {
+      warnings.push({
+        field: `authIdentity.${field}`,
+        message: `${field} should be a full http/https URL — got '${value}'`,
+      });
+    }
+  }
+
+  for (const field of ['publicBaseUrl']) {
+    const value = config.communications?.webhooks?.[field];
+    if (value && !String(value).startsWith('http://') && !String(value).startsWith('https://')) {
+      warnings.push({
+        field: `communications.webhooks.${field}`,
+        message: `${field} should be a full http/https URL — got '${value}'`,
+      });
+    }
+  }
+
+  for (const field of ['iconUrl', 'deepLinkBaseUrl']) {
+    const value = config.communications?.push?.[field];
+    if (value && !String(value).startsWith('http://') && !String(value).startsWith('https://')) {
+      warnings.push({
+        field: `communications.push.${field}`,
+        message: `${field} should be a full http/https URL — got '${value}'`,
+      });
+    }
+  }
+
+  if (config.communications?.push?.enabled) {
+    if (!config.communications?.push?.provider || config.communications.push.provider === 'none') {
+      warnings.push({
+        field: 'communications.push.provider',
+        message: 'Push is enabled but no delivery provider has been selected.',
+      });
+    }
+    if (!config.communications?.push?.senderName || !config.communications?.push?.iconUrl) {
+      warnings.push({
+        field: 'communications.push',
+        message: 'Push branding should include both a sender name and icon URL for partner-facing delivery.',
+      });
+    }
+  }
+
+  if (config.billingReseller?.partnerPortalUrl) {
+    const portalUrl = String(config.billingReseller.partnerPortalUrl);
+    if (!portalUrl.startsWith('http://') && !portalUrl.startsWith('https://')) {
+      warnings.push({
+        field: 'billingReseller.partnerPortalUrl',
+        message: `partnerPortalUrl should be a full http/https URL — got '${portalUrl}'`,
+      });
+    }
+  }
+
+  if (config.billingReseller?.portalMode === 'external' && !config.billingReseller?.partnerPortalUrl) {
+    warnings.push({
+      field: 'billingReseller.partnerPortalUrl',
+      message: 'External partner billing portal mode should provide a partnerPortalUrl.',
+    });
+  }
+
+  if (
+    config.billingReseller?.vendorVisibility === 'hidden' &&
+    config.billingReseller?.portalMode === 'platform'
+  ) {
+    warnings.push({
+      field: 'billingReseller.portalMode',
+      message: 'Hidden vendor visibility usually requires an external or manually managed partner portal.',
+    });
+  }
+
+  if (
+    config.billingReseller?.usageReportingEnabled &&
+    ![
+      config.billingReseller?.usagePricing?.baseMonthlyCents,
+      config.billingReseller?.usagePricing?.aiCallCents,
+      config.billingReseller?.usagePricing?.ai1kTokenCents,
+    ].some((value) => Number(value) > 0) &&
+    config.billingReseller?.resellerMarginMode !== 'custom_pricebook'
+  ) {
+    warnings.push({
+      field: 'billingReseller.usagePricing',
+      message: 'Usage reporting is enabled but no wholesale pricing basis has been configured yet.',
+    });
+  }
+
+  if (
+    config.billingReseller?.resellerMarginMode === 'custom_pricebook' &&
+    !config.billingReseller?.activePriceBookId
+  ) {
+    warnings.push({
+      field: 'billingReseller.activePriceBookId',
+      message: 'Custom price-book margin mode should reference an active D1-backed price book record.',
+    });
+  }
+
+  if (config.authIdentity?.ssoMode === 'oidc') {
+    if (!config.authIdentity?.oidcDiscoveryUrl) {
+      warnings.push({
+        field: 'authIdentity.oidcDiscoveryUrl',
+        message: 'OIDC mode should specify a discovery URL for per-tenant SSO bootstrap.',
+      });
+    }
+    if (!config.authIdentity?.oidcClientIdSecret) {
+      warnings.push({
+        field: 'authIdentity.oidcClientIdSecret',
+        message: 'OIDC mode should specify the Wrangler secret name that holds the client ID.',
+      });
+    }
+  }
+
+  if (config.authIdentity?.ssoMode === 'saml') {
+    if (!config.authIdentity?.samlEntryPoint) {
+      warnings.push({
+        field: 'authIdentity.samlEntryPoint',
+        message: 'SAML mode should specify the IdP entry point / SSO URL.',
+      });
+    }
+    if (!config.authIdentity?.samlEntityId) {
+      warnings.push({
+        field: 'authIdentity.samlEntityId',
+        message: 'SAML mode should specify a tenant entity ID / audience value.',
+      });
+    }
+  }
+
+  if (
+    config.authIdentity?.sessionCookieSameSite === 'none' &&
+    config.authIdentity?.sessionCookieSecureOnly === false
+  ) {
+    warnings.push({
+      field: 'authIdentity.sessionCookieSecureOnly',
+      message: 'SameSite=None cookies must remain secure-only in production; local HTTP requests should be downgraded to SameSite=Lax.',
+    });
+  }
+
+  const brandingPolicy = enforceBrandingSecurityPolicy(config.branding || {}, {
+    mode: 'config',
+    scope: 'instance',
+  });
+  for (const issue of [...brandingPolicy.errors, ...brandingPolicy.warnings]) {
+    warnings.push({
+      field: `branding.${issue.field}`,
+      message: issue.message,
+    });
+  }
+
+  if (
+    config.branding?.customJsSandboxCapabilities !== undefined &&
+    !Array.isArray(config.branding.customJsSandboxCapabilities)
+  ) {
+    warnings.push({
+      field: 'branding.customJsSandboxCapabilities',
+      message: 'customJsSandboxCapabilities should be an array of iframe sandbox capability strings.',
+    });
+  }
+
+  if (Array.isArray(config.branding?.customJsSandboxCapabilities)) {
+    for (const capability of config.branding.customJsSandboxCapabilities) {
+      if (typeof capability !== 'string' || !/^allow-[a-z-]+$/i.test(capability)) {
+        warnings.push({
+          field: 'branding.customJsSandboxCapabilities',
+          message: `Invalid sandbox capability '${capability}'. Expected values like 'allow-scripts'.`,
+        });
+        break;
+      }
+    }
+  }
+
+  if (config.authIdentity?.roleDefinitions !== undefined) {
+    if (!Array.isArray(config.authIdentity.roleDefinitions)) {
+      errors.push({
+        field: 'authIdentity.roleDefinitions',
+        message: 'roleDefinitions must be an array of role objects.',
+      });
+    } else {
+      for (const role of config.authIdentity.roleDefinitions) {
+        if (!role || typeof role !== 'object' || !isNonEmptyString(role.id)) {
+          errors.push({
+            field: 'authIdentity.roleDefinitions',
+            message: 'Each roleDefinition requires a non-empty id.',
+          });
+          break;
+        }
+        if (role.permissions !== undefined && !Array.isArray(role.permissions)) {
+          errors.push({
+            field: `authIdentity.roleDefinitions.${role.id}.permissions`,
+            message: 'Role permissions must be an array of permission identifiers.',
+          });
+          break;
+        }
+      }
+    }
+  }
+
+  if (config.authIdentity?.customPermissions !== undefined && !Array.isArray(config.authIdentity.customPermissions)) {
+    errors.push({
+      field: 'authIdentity.customPermissions',
+      message: 'customPermissions must be an array of permission identifiers.',
+    });
+  }
+
   // ── Enum validations ────────────────────────────────────────────
   const enumChecks = [
     { field: 'site.platform', value: config.site?.platform, allowed: VALID_PLATFORMS },
@@ -111,9 +447,119 @@ export function validateConfig(config) {
     { field: 'branding.theme', value: config.branding?.theme, allowed: VALID_THEMES },
     { field: 'email.provider', value: config.email?.provider, allowed: VALID_EMAIL_PROVIDERS },
     {
+      field: 'domainControl.domainStatus',
+      value: config.domainControl?.domainStatus,
+      allowed: VALID_DOMAIN_CONTROL_STATUSES,
+    },
+    {
+      field: 'domainControl.sslStatus',
+      value: config.domainControl?.sslStatus,
+      allowed: VALID_DOMAIN_CONTROL_STATUSES,
+    },
+    {
+      field: 'domainControl.emailAuthStatus',
+      value: config.domainControl?.emailAuthStatus,
+      allowed: VALID_EMAIL_AUTH_STATUSES,
+    },
+    {
+      field: 'domainRouting.domainStatus',
+      value: config.domainRouting?.domainStatus,
+      allowed: VALID_DOMAIN_CONTROL_STATUSES,
+    },
+    {
+      field: 'domainRouting.sslStatus',
+      value: config.domainRouting?.sslStatus,
+      allowed: VALID_DOMAIN_CONTROL_STATUSES,
+    },
+    {
+      field: 'domainBranding.emailAuthStatus',
+      value: config.domainBranding?.emailAuthStatus,
+      allowed: VALID_EMAIL_AUTH_STATUSES,
+    },
+    {
       field: 'notifications.frequency',
       value: config.notifications?.frequency,
       allowed: VALID_FREQUENCIES,
+    },
+    {
+      field: 'tenantIsolation.tenantRole',
+      value: config.tenantIsolation?.tenantRole,
+      allowed: VALID_TENANT_HIERARCHY_ROLES,
+    },
+    {
+      field: 'tenantIsolation.dataIsolationMode',
+      value: config.tenantIsolation?.dataIsolationMode,
+      allowed: VALID_DATA_ISOLATION_MODES,
+    },
+    {
+      field: 'tenantIsolation.crossTenantLearningMode',
+      value: config.tenantIsolation?.crossTenantLearningMode,
+      allowed: VALID_CROSS_TENANT_LEARNING_MODES,
+    },
+    {
+      field: 'authIdentity.ssoMode',
+      value: config.authIdentity?.ssoMode,
+      allowed: VALID_AUTH_SSO_MODES,
+    },
+    {
+      field: 'authIdentity.mfaEnforcement',
+      value: config.authIdentity?.mfaEnforcement,
+      allowed: VALID_MFA_ENFORCEMENT_MODES,
+    },
+    {
+      field: 'authIdentity.sessionCookieSameSite',
+      value: config.authIdentity?.sessionCookieSameSite,
+      allowed: VALID_SESSION_COOKIE_SAME_SITE,
+    },
+    {
+      field: 'authIdentity.auditExportFormat',
+      value: config.authIdentity?.auditExportFormat,
+      allowed: VALID_AUTH_AUDIT_EXPORT_FORMATS,
+    },
+    {
+      field: 'communications.inApp.bannerStyle',
+      value: config.communications?.inApp?.bannerStyle,
+      allowed: VALID_IN_APP_MESSAGE_STYLES,
+    },
+    {
+      field: 'communications.inApp.tooltipTone',
+      value: config.communications?.inApp?.tooltipTone,
+      allowed: VALID_TOOLTIP_TONES,
+    },
+    {
+      field: 'communications.webhooks.eventNameMode',
+      value: config.communications?.webhooks?.eventNameMode,
+      allowed: VALID_WEBHOOK_EVENT_NAME_MODES,
+    },
+    {
+      field: 'communications.push.provider',
+      value: config.communications?.push?.provider,
+      allowed: VALID_PUSH_PROVIDERS,
+    },
+    {
+      field: 'billingReseller.mode',
+      value: config.billingReseller?.mode,
+      allowed: VALID_BILLING_RESELLER_MODES,
+    },
+    {
+      field: 'billingReseller.vendorVisibility',
+      value: config.billingReseller?.vendorVisibility,
+      allowed: VALID_BILLING_VENDOR_VISIBILITY,
+    },
+    {
+      field: 'billingReseller.portalMode',
+      value: config.billingReseller?.portalMode,
+      allowed: VALID_BILLING_PORTAL_MODES,
+    },
+    {
+      field: 'billingReseller.resellerMarginMode',
+      value: config.billingReseller?.resellerMarginMode,
+      allowed: VALID_RESELLER_MARGIN_MODES,
+    },
+    {
+      field: 'billingReseller.downstreamInvoiceFormat',
+      value: config.billingReseller?.downstreamInvoiceFormat,
+      allowed: VALID_DOWNSTREAM_INVOICE_FORMATS,
     },
     {
       field: 'pipeline.pagespeedStrategy',
@@ -225,6 +671,36 @@ export function validateConfig(config) {
       min: 1,
       max: 10,
     },
+    {
+      field: 'billingReseller.defaultMarkupPercent',
+      value: config.billingReseller?.defaultMarkupPercent,
+      min: 0,
+      max: 100,
+    },
+    {
+      field: 'billingReseller.fixedMarkupCents',
+      value: config.billingReseller?.fixedMarkupCents,
+      min: 0,
+      max: 100000,
+    },
+    {
+      field: 'billingReseller.usagePricing.baseMonthlyCents',
+      value: config.billingReseller?.usagePricing?.baseMonthlyCents,
+      min: 0,
+      max: 1000000,
+    },
+    {
+      field: 'billingReseller.usagePricing.aiCallCents',
+      value: config.billingReseller?.usagePricing?.aiCallCents,
+      min: 0,
+      max: 10000,
+    },
+    {
+      field: 'billingReseller.usagePricing.ai1kTokenCents',
+      value: config.billingReseller?.usagePricing?.ai1kTokenCents,
+      min: 0,
+      max: 10000,
+    },
   ];
 
   for (const { field, value, min, max } of numericChecks) {
@@ -284,6 +760,15 @@ export function validateConfig(config) {
       });
     }
   }
+  if (config.communications?.email?.replyToAddress) {
+    const replyTo = config.communications.email.replyToAddress;
+    if (replyTo && !replyTo.includes('@')) {
+      warnings.push({
+        field: 'communications.email.replyToAddress',
+        message: `replyToAddress doesn't look like an email: '${replyTo}'`,
+      });
+    }
+  }
 
   // ── Shopify cross-validation ────────────────────────────────────
   if (config.site?.platform === 'shopify') {
@@ -304,9 +789,13 @@ export function validateConfig(config) {
   // ── CSS color format (basic) ────────────────────────────────────
   const colorFields = [
     'branding.primaryColor',
+    'branding.secondaryColor',
+    'branding.accentColor',
     'branding.accentHoverColor',
     'branding.accentBgColor',
     'branding.successColor',
+    'branding.errorColor',
+    'branding.warningColor',
   ];
   for (const field of colorFields) {
     const val = getPath(config, field);

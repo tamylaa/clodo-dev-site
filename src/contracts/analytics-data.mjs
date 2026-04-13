@@ -17,7 +17,7 @@
  * @module contracts/analytics-data
  */
 
-import { PLATFORM_DEFAULTS } from '../config/brand.mjs';
+import { APP_BRAND_DEFAULTS as PLATFORM_DEFAULTS } from '../config/app-brand.mjs';
 const _BRAND_PRODUCT_NAME = PLATFORM_DEFAULTS.productName;
 
 // ═══════════════════════════════════════════════════════════════════
@@ -115,6 +115,22 @@ const _BRAND_PRODUCT_NAME = PLATFORM_DEFAULTS.productName;
 /**
  * @typedef {Object} Branding
  * @property {string} productName
+ * @property {string} [tagline]
+ * @property {string} [logoUrl]
+ * @property {string} [faviconUrl]
+ * @property {string} [ogImageUrl]
+ * @property {string} [primaryColor]
+ * @property {string} [secondaryColor]
+ * @property {string} [accentColor]
+ * @property {string} [accentHoverColor]
+ * @property {string} [accentBgColor]
+ * @property {string} [successColor]
+ * @property {string} [errorColor]
+ * @property {string} [fontFamily]
+ * @property {string} [reportFooter]
+ * @property {string} [dashboardTitle]
+ * @property {string} [customCss]
+ * @property {string} [customJs]
  */
 
 /**
@@ -248,7 +264,25 @@ export function defaultAIEngineStatus() {
 
 /** @returns {Branding} */
 export function defaultBranding() {
-  return { productName: _BRAND_PRODUCT_NAME };
+  return {
+    productName: _BRAND_PRODUCT_NAME,
+    tagline: PLATFORM_DEFAULTS.tagline,
+    logoUrl: PLATFORM_DEFAULTS.logoUrl,
+    faviconUrl: PLATFORM_DEFAULTS.faviconUrl,
+    ogImageUrl: PLATFORM_DEFAULTS.ogImageUrl,
+    primaryColor: PLATFORM_DEFAULTS.primaryColor,
+    secondaryColor: PLATFORM_DEFAULTS.secondaryColor,
+    accentColor: PLATFORM_DEFAULTS.accentColor,
+    accentHoverColor: PLATFORM_DEFAULTS.accentHoverColor,
+    accentBgColor: PLATFORM_DEFAULTS.accentBgColor,
+    successColor: PLATFORM_DEFAULTS.successColor,
+    errorColor: PLATFORM_DEFAULTS.errorColor,
+    fontFamily: PLATFORM_DEFAULTS.fontFamily,
+    dashboardTitle: PLATFORM_DEFAULTS.dashboardTitle,
+    reportFooter: PLATFORM_DEFAULTS.reportFooter,
+    customCss: PLATFORM_DEFAULTS.customCss,
+    customJs: PLATFORM_DEFAULTS.customJs,
+  };
 }
 
 /** @returns {TenantInfo} */

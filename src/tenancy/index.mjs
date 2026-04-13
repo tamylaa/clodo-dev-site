@@ -12,7 +12,7 @@ export {
   registerTenant,
   unregisterTenant,
   getDeployMode,
-} from './tenant-context.mjs';
+} from '@internal/cloudflare-wl-platform/tenancy';
 
 export { AIMeter, createAIMeter } from './ai-meter.mjs';
 
