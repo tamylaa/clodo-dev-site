@@ -9,7 +9,11 @@
  */
 
 import { APP_BRAND_DEFAULTS as PLATFORM_DEFAULTS } from '../config/app-brand.mjs';
-import { IN_APP_MESSAGE_STYLE, resolveCommunications } from '../config/communications.mjs';
+import {
+  IN_APP_MESSAGE_STYLE,
+  resolveCommunications,
+  resolveInAppMessagePolicy,
+} from '../config/communications.mjs';
 import { escapeHtml, sanitizeUrl } from '../utils/sanitize.mjs';
 import { t } from '../i18n/index.mjs';
 
@@ -74,6 +78,7 @@ const COMPONENT_STYLES = `
 export function buildSetupStatusBanner(workerUrl, siteUrl, userEmail, sources, brand = PLATFORM_DEFAULTS, communicationsConfig = {}) {
   const communications = resolveCommunications(communicationsConfig, brand);
   const inApp = communications.inApp;
+  const messagePolicy = resolveInAppMessagePolicy(communications);
   const items = [
     { key: 'gsc', label: t('setup.source.gsc'), icon: '\uD83D\uDD0D', connected: sources.gsc },
     { key: 'bing', label: t('setup.source.bing'), icon: '\uD83D\uDD0E', connected: sources.bing },
@@ -114,7 +119,13 @@ export function buildSetupStatusBanner(workerUrl, siteUrl, userEmail, sources, b
   if (allConnected) {
     return '';
   }
-  if (inApp.bannerStyle === IN_APP_MESSAGE_STYLE.SUPPRESSED && !inApp.setupBannerTitle && !inApp.setupBannerBody) {
+  const hasCustomSetupCopy = Boolean(inApp.setupBannerTitle || inApp.setupBannerBody);
+  if (
+    messagePolicy.shouldSuppressMessage('setup_banner', {
+      isPlatformAuthored: !hasCustomSetupCopy,
+      hasCustomCopy: hasCustomSetupCopy,
+    })
+  ) {
     return '';
   }
 
@@ -342,6 +353,16 @@ export function buildUpgradeNudge(workerUrl, siteUrl, subStatus) {
  */
 export function buildFirstRunBanner(headline, productName, communicationsConfig = {}) {
   const communications = resolveCommunications(communicationsConfig, { productName });
+  const messagePolicy = resolveInAppMessagePolicy(communications);
+  const hasCustomWelcomeCopy = Boolean(communications.inApp.welcomeHeadline);
+  if (
+    messagePolicy.shouldSuppressMessage('welcome_banner', {
+      isPlatformAuthored: !hasCustomWelcomeCopy,
+      hasCustomCopy: hasCustomWelcomeCopy,
+    })
+  ) {
+    return '';
+  }
   const safeHeadline = escapeHtml(headline || 'Your first insight is loading…');
   const safeName = escapeHtml(productName);
   const welcomeTitle = escapeHtml(communications.inApp.welcomeHeadline || `Welcome to ${productName}!`);

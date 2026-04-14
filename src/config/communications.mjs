@@ -36,6 +36,17 @@ export const PUSH_PROVIDER = Object.freeze({
 export const PUSH_PROVIDER_VALUES = Object.freeze(Object.values(PUSH_PROVIDER));
 
 const TEMPLATE_KEYS = Object.freeze(['onboarding', 'passwordReset', 'billing', 'alerts']);
+const EMAIL_TEMPLATE_KEY_MAP = Object.freeze({
+    welcome: 'onboarding',
+    day1_insights: 'onboarding',
+    day3_tips: 'onboarding',
+    day7_recap: 'onboarding',
+    trial_expiring: 'billing',
+    plan_expired: 'billing',
+    credit_low: 'alerts',
+    milestone: 'alerts',
+    re_engagement: 'alerts',
+});
 
 const DEFAULT_TEMPLATE_OVERRIDE = Object.freeze({
     enabled: true,
@@ -90,6 +101,25 @@ function normalizeTemplateOverride(value = {}) {
         ctaLabel: normalizeString(value?.ctaLabel, 80),
         footerNote: normalizeString(value?.footerNote, 280),
     });
+}
+
+function resolveCommunicationsInput(communications = {}, brand = {}) {
+    if (
+        communications &&
+        typeof communications === 'object' &&
+        communications.email &&
+        communications.inApp &&
+        communications.webhooks &&
+        communications.push
+    ) {
+        return communications;
+    }
+    return resolveCommunications(communications, brand);
+}
+
+function resolveTemplateKey(emailType = '') {
+    const normalized = String(emailType || '').trim().toLowerCase();
+    return EMAIL_TEMPLATE_KEY_MAP[normalized] || 'onboarding';
 }
 
 export function resolveCommunications(config = {}, brand = {}) {
@@ -164,4 +194,86 @@ export function resolvePublicEventName(eventName, communications = {}) {
     const namespace = resolved?.webhooks?.eventNamespace || 'partner';
     const mapped = PARTNER_SAFE_EVENT_MAP[String(eventName || '')] || String(eventName || 'event.unknown').replace(/[^a-zA-Z0-9]+/g, '_').toLowerCase();
     return `${namespace}.${mapped}`;
+}
+
+export function buildEmailTemplateContext({
+    emailType = '',
+    template = {},
+    communications = {},
+    brand = {},
+    recipientEmail = '',
+    locale = 'en',
+    metadata = {},
+} = {}) {
+    const resolved = resolveCommunicationsInput(communications, brand);
+    const templateKey = resolveTemplateKey(emailType);
+    const override = resolved?.email?.templates?.[templateKey] || {};
+
+    return Object.freeze({
+        emailType: String(emailType || '').trim() || 'onboarding',
+        templateKey,
+        locale: String(locale || 'en').trim() || 'en',
+        recipientEmail: normalizeString(recipientEmail, 320),
+        subject: normalizeString(override.subject || template.subject || '', 200),
+        preheader: normalizeString(override.preheader || template.preheader || '', 240),
+        copy: Object.freeze({
+            headline: normalizeString(override.headline || '', 200),
+            introText: normalizeString(override.introText || '', 600),
+            ctaLabel: normalizeString(override.ctaLabel || '', 120),
+            footerNote: normalizeString(override.footerNote || '', 300),
+        }),
+        sender: Object.freeze({
+            displayName: normalizeString(resolved?.email?.senderDisplayName || '', 120),
+            replyToAddress: normalizeString(resolved?.email?.replyToAddress || '', 180),
+        }),
+        footer: Object.freeze({
+            suppressPlatformFooter: resolved?.email?.suppressPlatformFooter === true,
+            footerText: normalizeString(resolved?.email?.footerText || '', 320),
+            legalFooterText: normalizeString(resolved?.email?.legalFooterText || '', 320),
+        }),
+        metadata: Object.freeze({
+            generatedAt: new Date().toISOString(),
+            ...metadata,
+        }),
+    });
+}
+
+export function resolveInAppMessagePolicy(communications = {}, options = {}) {
+    const resolved = resolveCommunicationsInput(communications, options.brand || {});
+    const inApp = resolved?.inApp || {};
+
+    function shouldSuppressMessage(messageType = '', runtime = {}) {
+        const type = String(messageType || '').trim().toLowerCase();
+        const isPlatformAuthored = runtime.isPlatformAuthored !== false;
+        const explicitCustomCopy = runtime.hasCustomCopy === true;
+        const hasSetupCopy = explicitCustomCopy || Boolean(inApp.setupBannerTitle || inApp.setupBannerBody);
+        const hasWelcomeCopy = explicitCustomCopy || Boolean(inApp.welcomeHeadline);
+
+        if (inApp.suppressVendorMessages && isPlatformAuthored) {
+            return true;
+        }
+
+        const isBanner =
+            type === 'setup_banner' ||
+            type === 'welcome_banner' ||
+            type.startsWith('banner:') ||
+            type.startsWith('banner.');
+
+        if (inApp.bannerStyle === IN_APP_MESSAGE_STYLE.SUPPRESSED && isBanner) {
+            if (type === 'setup_banner') {
+                return isPlatformAuthored && !hasSetupCopy;
+            }
+            if (type === 'welcome_banner') {
+                return isPlatformAuthored && !hasWelcomeCopy;
+            }
+            return isPlatformAuthored;
+        }
+
+        return false;
+    }
+
+    return Object.freeze({
+        inApp,
+        shouldSuppressMessage,
+    });
 }

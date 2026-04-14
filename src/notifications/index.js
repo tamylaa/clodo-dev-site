@@ -9,7 +9,7 @@ import { formatWhatsAppNotification, sendWhatsAppNotification } from './whatsapp
 import { sendSlackNotification } from './slack-sender.js';
 import { createActionTracker } from '../ai/action-tracker.mjs';
 import { resolveCommunications } from '../config/communications.mjs';
-import { buildPushNotificationPayload, sendPushNotification } from './push-sender.mjs';
+import { buildPushNotificationDescriptor, sendPushNotification } from './push-sender.mjs';
 
 /**
  * Send recommendations via configured notification channels
@@ -139,9 +139,11 @@ export async function dispatchNotifications(env, recommendations, consolidatedDa
   // Push notification
   if (communications.push?.enabled && contacts.push?.enabled !== false) {
     try {
-      const pushPayload = buildPushNotificationPayload(recommendations, consolidatedData, communications);
-      const pushResult = await sendPushNotification(
-        {
+      const pushDescriptor = buildPushNotificationDescriptor({
+        recommendations,
+        consolidatedData,
+        communications,
+        deliveryConfig: {
           enabled: communications.push.enabled,
           provider: communications.push.provider,
           gatewayUrl:
@@ -152,18 +154,28 @@ export async function dispatchNotifications(env, recommendations, consolidatedDa
           apiKey: contacts.push?.apiKey || env.PUSH_GATEWAY_API_KEY || '',
           appId: communications.push.mobileAppId || contacts.push?.appId || '',
         },
-        pushPayload
-      );
+      });
 
-      results.push = {
-        success: true,
-        provider: communications.push.provider,
-        senderName: pushPayload.senderName,
-        requestId: pushResult.requestId || null,
-      };
-      anyChannelSucceeded = true;
+      if (!pushDescriptor.ready) {
+        results.push = {
+          success: false,
+          skipped: true,
+          provider: pushDescriptor.provider,
+          reason: pushDescriptor.reason,
+        };
+      } else {
+        const pushResult = await sendPushNotification(pushDescriptor);
 
-      console.log(`✅ Push notification sent via ${communications.push.provider}`);
+        results.push = {
+          success: true,
+          provider: pushDescriptor.provider,
+          senderName: pushDescriptor.payload.senderName,
+          requestId: pushResult.requestId || null,
+        };
+        anyChannelSucceeded = true;
+
+        console.log(`✅ Push notification sent via ${pushDescriptor.provider}`);
+      }
     } catch (error) {
       console.error('❌ Push notification failed:', error.message);
       results.errors.push({

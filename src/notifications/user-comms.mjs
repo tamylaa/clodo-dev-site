@@ -22,7 +22,7 @@ import {
 } from './lifecycle-emails.mjs';
 import { resolveBrand } from '@internal/cloudflare-wl-platform/brand';
 import { APP_BRAND_DEFAULTS as PLATFORM_DEFAULTS } from '../config/app-brand.mjs';
-import { resolveCommunications } from '../config/communications.mjs';
+import { buildEmailTemplateContext, resolveCommunications } from '../config/communications.mjs';
 import { TTL, TTL_MS } from '../config/ttl.mjs';
 
 // ─── Configuration ───────────────────────────────────────────────────
@@ -86,16 +86,6 @@ function getCommunicationsConfig(env, tenant = null) {
   return resolveCommunications(tenant?.config?.communications || {}, tenant?.config?.branding || brand);
 }
 
-function mapEmailTypeToTemplateKey(emailType = '') {
-  if (String(emailType).startsWith('trial_expiring') || emailType === EMAIL_TYPES.plan_expired) {
-    return 'billing';
-  }
-  if (emailType === EMAIL_TYPES.credit_low || emailType === EMAIL_TYPES.re_engagement) {
-    return 'alerts';
-  }
-  return 'onboarding';
-}
-
 function escapeEmailHtml(value) {
   return String(value || '')
     .replace(/&/g, '&amp;')
@@ -104,47 +94,55 @@ function escapeEmailHtml(value) {
     .replace(/"/g, '&quot;');
 }
 
-function applyCommunicationTemplate(template = {}, emailType, communications) {
-  const override = communications?.email?.templates?.[mapEmailTypeToTemplateKey(emailType)] || {};
-  if (!override || typeof override !== 'object') {
-    return template;
-  }
-
+function renderEmailTemplateFromContext(template = {}, context = {}) {
   let html = String(template.html || '');
   let text = String(template.text || '');
-  const subject = override.subject || template.subject;
 
-  if (override.headline) {
-    html = html.replace(/(<h1\b[^>]*>)([\s\S]*?)(<\/h1>)/i, `$1${escapeEmailHtml(override.headline)}$3`);
-    text = `${override.headline}\n\n${text}`;
+  if (context?.copy?.headline) {
+    html = html.replace(/(<h1\b[^>]*>)([\s\S]*?)(<\/h1>)/i, `$1${escapeEmailHtml(context.copy.headline)}$3`);
+    text = `${context.copy.headline}\n\n${text}`;
   }
-  if (override.introText) {
-    html = html.replace(/(<p\b[^>]*>)([\s\S]*?)(<\/p>)/i, `$1${escapeEmailHtml(override.introText)}$3`);
-    text = `${override.introText}\n\n${text}`;
+  if (context?.copy?.introText) {
+    html = html.replace(/(<p\b[^>]*>)([\s\S]*?)(<\/p>)/i, `$1${escapeEmailHtml(context.copy.introText)}$3`);
+    text = `${context.copy.introText}\n\n${text}`;
   }
-  if (communications?.email?.suppressPlatformFooter || communications?.email?.footerText || communications?.email?.legalFooterText) {
-    const footerLines = [communications?.email?.footerText, communications?.email?.legalFooterText]
+
+  if (
+    context?.footer?.suppressPlatformFooter ||
+    context?.footer?.footerText ||
+    context?.footer?.legalFooterText
+  ) {
+    const footerLines = [context?.footer?.footerText, context?.footer?.legalFooterText]
       .filter(Boolean)
       .map((line) => `<div>${escapeEmailHtml(line)}</div>`)
       .join('');
     const customFooterHtml = `<tr><td style="padding:20px 0;text-align:center;font-size:12px;color:#64748b;line-height:1.8;">${footerLines || '<div>Reply to this message to reach your support team directly.</div>'}</td></tr>`;
     html = html.replace(/<tr><td style="padding:24px 0;text-align:center;font-size:12px;color:#64748b;line-height:1\.8;">[\s\S]*?<\/td><\/tr>/i, customFooterHtml);
-    if (communications?.email?.footerText || communications?.email?.legalFooterText) {
-      text = `${text}\n\n${[communications.email.footerText, communications.email.legalFooterText].filter(Boolean).join('\n')}`;
+    if (context?.footer?.footerText || context?.footer?.legalFooterText) {
+      text = `${text}\n\n${[context.footer.footerText, context.footer.legalFooterText].filter(Boolean).join('\n')}`;
     }
   }
-  if (override.footerNote) {
-    const footerHtml = `<div style="margin-top:18px;font-size:12px;color:#94a3b8;line-height:1.6;">${escapeEmailHtml(override.footerNote)}</div>`;
+  if (context?.copy?.footerNote) {
+    const footerHtml = `<div style="margin-top:18px;font-size:12px;color:#94a3b8;line-height:1.6;">${escapeEmailHtml(context.copy.footerNote)}</div>`;
     html = html.replace('</td></tr>\n\n</table>', `${footerHtml}</td></tr>\n\n</table>`);
-    text = `${text}\n\n${override.footerNote}`;
+    text = `${text}\n\n${context.copy.footerNote}`;
   }
 
   return {
     ...template,
-    subject,
+    subject: context?.subject || template.subject,
     html,
     text,
   };
+}
+
+function applyCommunicationTemplate(template = {}, emailType, communications) {
+  const context = buildEmailTemplateContext({
+    emailType,
+    template,
+    communications,
+  });
+  return renderEmailTemplateFromContext(template, context);
 }
 
 /** Check if user has opted out of a specific email type */

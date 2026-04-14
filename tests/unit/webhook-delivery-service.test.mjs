@@ -7,6 +7,7 @@ import {
     signWebhookPayload,
     resolveOutboundEventName,
     buildWebhookPayload,
+    sanitizeWebhookPayload,
     WEBHOOK_STATUS,
     MAX_SUBSCRIPTIONS_PER_TENANT,
 } from '../../src/tenancy/webhook-delivery-service.mjs';
@@ -248,5 +249,59 @@ describe('buildWebhookPayload', () => {
         );
         expect(payload.sender).toBe('Acme');
         expect(payload.origin).toBe('https://api.acme.com');
+    });
+
+    it('sanitizes nested payload data', () => {
+        const payload = buildWebhookPayload(
+            'account.created',
+            {
+                userId: '123',
+                attemptedAt: new Date('2025-01-01T00:00:00Z'),
+                optional: undefined,
+                fn: () => 'x',
+                nested: { count: Number.NaN, total: Number.POSITIVE_INFINITY, valid: true },
+            },
+            {},
+            'd4'
+        );
+        expect(payload.data.userId).toBe('123');
+        expect(payload.data.optional).toBeUndefined();
+        expect(payload.data.fn).toBeUndefined();
+        expect(payload.data.attemptedAt).toBe('2025-01-01T00:00:00.000Z');
+        expect(payload.data.nested.count).toBeNull();
+        expect(payload.data.nested.total).toBeNull();
+    });
+});
+
+describe('sanitizeWebhookPayload', () => {
+    it('returns empty object for non-object roots', () => {
+        expect(sanitizeWebhookPayload('string-root')).toEqual({});
+        expect(sanitizeWebhookPayload(42)).toEqual({});
+        expect(sanitizeWebhookPayload(null)).toEqual({});
+    });
+
+    it('serializes supported primitives and strips unsupported entries', () => {
+        const payload = sanitizeWebhookPayload({
+            ok: true,
+            score: 98,
+            amount: BigInt(42),
+            createdAt: new Date('2026-01-01T00:00:00Z'),
+            removeMe: undefined,
+            skipFn: () => { },
+            nested: {
+                keep: 'value',
+                nope: Symbol('x'),
+            },
+        });
+
+        expect(payload).toEqual({
+            ok: true,
+            score: 98,
+            amount: '42',
+            createdAt: '2026-01-01T00:00:00.000Z',
+            nested: {
+                keep: 'value',
+            },
+        });
     });
 });

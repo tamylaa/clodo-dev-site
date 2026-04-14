@@ -32,14 +32,24 @@ vi.mock('../../src/notifications/slack-sender.js', () => ({
 }));
 
 vi.mock('../../src/notifications/push-sender.mjs', () => ({
-  buildPushNotificationPayload: vi.fn(() => ({
-    title: 'ClientBrand update',
-    body: 'Open the cockpit',
-    senderName: 'ClientBrand',
-    icon: 'https://cdn.clientbrand.com/icon.png',
-    deepLinkUrl: 'https://app.clientbrand.com/my',
-    topic: 'clientbrand',
-    priority: 'high',
+  buildPushNotificationDescriptor: vi.fn(() => ({
+    ready: true,
+    reason: null,
+    provider: 'fcm',
+    payload: {
+      title: 'ClientBrand update',
+      body: 'Open the cockpit',
+      senderName: 'ClientBrand',
+      icon: 'https://cdn.clientbrand.com/icon.png',
+      deepLinkUrl: 'https://app.clientbrand.com/my',
+      topic: 'clientbrand',
+      priority: 'high',
+    },
+    request: {
+      gatewayUrl: 'https://push.gateway.test/send',
+      apiKey: '',
+      appId: null,
+    },
   })),
   sendPushNotification: vi.fn(async () => ({ requestId: 'push-123' })),
 }));
@@ -218,6 +228,35 @@ describe('dispatchNotifications', () => {
 
     expect(result.push.success).toBe(true);
     expect(result.push.provider).toBe('fcm');
+  });
+
+  it('skips push delivery when descriptor is not ready', async () => {
+    const { buildPushNotificationDescriptor, sendPushNotification } = await import('../../src/notifications/push-sender.mjs');
+    buildPushNotificationDescriptor.mockReturnValueOnce({
+      ready: false,
+      reason: 'missing_gateway_url',
+      provider: 'fcm',
+      payload: {},
+      request: {},
+    });
+
+    const contacts = {
+      email: { enabled: false },
+      push: { enabled: true },
+      communications: {
+        push: {
+          enabled: true,
+          provider: 'fcm',
+        },
+      },
+    };
+
+    const result = await dispatchNotifications(makeEnv(), testRecs, testData, contacts);
+
+    expect(result.push.success).toBe(false);
+    expect(result.push.skipped).toBe(true);
+    expect(result.push.reason).toBe('missing_gateway_url');
+    expect(sendPushNotification).not.toHaveBeenCalled();
   });
 
   it('returns results summary with all channels', async () => {

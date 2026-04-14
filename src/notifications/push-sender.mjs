@@ -32,7 +32,53 @@ export function buildPushNotificationPayload(recommendations = [], consolidatedD
     };
 }
 
-export async function sendPushNotification(config = {}, payload = {}) {
+export function buildPushNotificationDescriptor({
+    recommendations = [],
+    consolidatedData = {},
+    communications = {},
+    deliveryConfig = {},
+} = {}) {
+    const payload = buildPushNotificationPayload(recommendations, consolidatedData, communications);
+    const pushConfig = communications?.push || {};
+    const provider = deliveryConfig.provider || pushConfig.provider || PUSH_PROVIDER.NONE;
+    const enabled = deliveryConfig.enabled !== false && pushConfig.enabled !== false;
+    const gatewayUrl = String(deliveryConfig.gatewayUrl || '').trim();
+    const missing = [];
+
+    if (!enabled) {
+        missing.push('push_disabled');
+    }
+    if (!provider || provider === PUSH_PROVIDER.NONE) {
+        missing.push('missing_provider');
+    }
+    if (!gatewayUrl) {
+        missing.push('missing_gateway_url');
+    }
+
+    return Object.freeze({
+        ready: missing.length === 0,
+        reason: missing[0] || null,
+        missingRequirements: Object.freeze(missing),
+        provider,
+        payload,
+        request: Object.freeze({
+            enabled,
+            gatewayUrl,
+            apiKey: String(deliveryConfig.apiKey || '').trim(),
+            appId: String(deliveryConfig.appId || '').trim() || null,
+        }),
+    });
+}
+
+export async function sendPushNotification(configOrDescriptor = {}, payload = {}) {
+    if (isPushDescriptor(configOrDescriptor)) {
+        if (!configOrDescriptor.ready) {
+            return { success: false, skipped: true, reason: configOrDescriptor.reason || 'not_ready' };
+        }
+        return sendGatewayPush(configOrDescriptor.request, configOrDescriptor.provider, configOrDescriptor.payload);
+    }
+
+    const config = configOrDescriptor;
     if (!config?.enabled) {
         return { success: false, skipped: true, reason: 'push_disabled' };
     }
@@ -43,14 +89,30 @@ export async function sendPushNotification(config = {}, payload = {}) {
         return { success: false, skipped: true, reason: 'missing_provider' };
     }
 
-    const response = await fetch(config.gatewayUrl, {
+    return sendGatewayPush(
+        {
+            gatewayUrl: config.gatewayUrl,
+            apiKey: config.apiKey,
+            appId: config.appId || null,
+        },
+        config.provider,
+        payload
+    );
+}
+
+function isPushDescriptor(value) {
+    return Boolean(value && typeof value === 'object' && value.request && value.payload && 'ready' in value);
+}
+
+async function sendGatewayPush(request = {}, provider, payload = {}) {
+    const response = await fetch(request.gatewayUrl, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
-            ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {}),
+            ...(request.apiKey ? { Authorization: `Bearer ${request.apiKey}` } : {}),
         },
         body: JSON.stringify({
-            provider: config.provider,
+            provider,
             senderName: payload.senderName,
             icon: payload.icon,
             title: payload.title,
@@ -58,7 +120,7 @@ export async function sendPushNotification(config = {}, payload = {}) {
             deepLinkUrl: payload.deepLinkUrl,
             topic: payload.topic,
             priority: payload.priority,
-            appId: config.appId || null,
+            appId: request.appId || null,
         }),
     });
 
@@ -70,7 +132,7 @@ export async function sendPushNotification(config = {}, payload = {}) {
     const data = await response.json().catch(() => ({}));
     return {
         success: true,
-        provider: config.provider,
+        provider,
         requestId: data.id || data.requestId || null,
     };
 }

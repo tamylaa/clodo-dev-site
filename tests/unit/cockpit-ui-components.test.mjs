@@ -132,6 +132,16 @@ describe('buildSetupStatusBanner', () => {
     expect(result).toContain('Connect your final data source to go live.');
     expect(result).toContain('Need help?');
   });
+
+  it('suppresses platform setup banner when vendor messages are disabled', () => {
+    const sources = { gsc: false, bing: true, cloudflare: false, ai: false, pageSpeed: false, contentAudit: false };
+    const result = buildSetupStatusBanner(workerUrl, siteUrl, email, sources, {}, {
+      inApp: {
+        suppressVendorMessages: true,
+      },
+    });
+    expect(result).toBe('');
+  });
 });
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -465,5 +475,14 @@ describe('buildFirstRunBanner', () => {
   it('includes slide-down animation', () => {
     const result = buildFirstRunBanner('Hello', 'AXEO');
     expect(result).toContain('firstRunSlideDown');
+  });
+
+  it('suppresses default welcome banner when vendor messaging is disabled', () => {
+    const result = buildFirstRunBanner('Hello', 'AXEO', {
+      inApp: {
+        suppressVendorMessages: true,
+      },
+    });
+    expect(result).toBe('');
   });
 });

@@ -31,6 +31,9 @@ export const MAX_SUBSCRIPTIONS_PER_TENANT = 20;
 export const DELIVERY_TIMEOUT_MS = 10_000;
 export const MAX_DELIVERY_RETRIES = 3;
 export const DELIVERY_LOG_TTL_SECONDS = 259_200; // 72 hours
+const DELIVERY_INITIAL_BACKOFF_MS = 250;
+const DELIVERY_MAX_BACKOFF_MS = 2_000;
+const RETRYABLE_STATUS_CODES = Object.freeze([408, 425, 429, 500, 502, 503, 504]);
 
 // ── Key Helpers ──────────────────────────────────────────────────────────────
 
@@ -326,7 +329,7 @@ export function buildWebhookPayload(eventName, data, webhookCommunicationsConfig
         id: deliveryId,
         event: eventName,
         timestamp: new Date().toISOString(),
-        data,
+        data: sanitizeWebhookPayload(data),
     };
 
     if (!hideVendor) {
@@ -339,7 +342,66 @@ export function buildWebhookPayload(eventName, data, webhookCommunicationsConfig
         payload.origin = baseUrl;
     }
 
-    return payload;
+    return sanitizeWebhookPayload(payload);
+}
+
+/**
+ * Remove non-serializable and unsafe values from webhook payloads.
+ *
+ * @param {any} payload
+ * @returns {object}
+ */
+export function sanitizeWebhookPayload(payload) {
+    const MAX_DEPTH = 8;
+
+    function sanitizeValue(value, depth) {
+        if (depth > MAX_DEPTH) {
+            return '[truncated]';
+        }
+        if (value === null) {
+            return null;
+        }
+        if (Array.isArray(value)) {
+            return value
+                .map((entry) => sanitizeValue(entry, depth + 1))
+                .filter((entry) => entry !== undefined);
+        }
+        if (value instanceof Date) {
+            return value.toISOString();
+        }
+
+        const valueType = typeof value;
+        if (valueType === 'string') {
+            return value.length > 5_000 ? value.slice(0, 5_000) : value;
+        }
+        if (valueType === 'number') {
+            return Number.isFinite(value) ? value : null;
+        }
+        if (valueType === 'boolean') {
+            return value;
+        }
+        if (valueType === 'bigint') {
+            return value.toString();
+        }
+        if (valueType === 'object') {
+            const result = {};
+            for (const [key, nested] of Object.entries(value)) {
+                const sanitized = sanitizeValue(nested, depth + 1);
+                if (sanitized !== undefined) {
+                    result[key] = sanitized;
+                }
+            }
+            return result;
+        }
+
+        return undefined;
+    }
+
+    const sanitizedRoot = sanitizeValue(payload, 0);
+    if (!sanitizedRoot || typeof sanitizedRoot !== 'object' || Array.isArray(sanitizedRoot)) {
+        return {};
+    }
+    return sanitizedRoot;
 }
 
 // ── Delivery ─────────────────────────────────────────────────────────────────
@@ -439,28 +501,50 @@ export async function deliverWebhookEvent(
  * @returns {Promise<boolean>}
  */
 async function attemptDelivery(url, body, signature, deliveryId) {
-    try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), DELIVERY_TIMEOUT_MS);
-        let res;
+    for (let attempt = 0; attempt < MAX_DELIVERY_RETRIES; attempt++) {
         try {
-            res = await fetch(url, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-Webhook-Signature': `sha256=${signature}`,
-                    'X-Webhook-Delivery': deliveryId,
-                    'User-Agent': 'VisibilityAnalytics-Webhook/1.0',
-                },
-                body,
-                redirect: 'manual', // never follow redirects from untrusted endpoints
-                signal: controller.signal,
-            });
-        } finally {
-            clearTimeout(timer);
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), DELIVERY_TIMEOUT_MS);
+            let res;
+            try {
+                res = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Webhook-Signature': `sha256=${signature}`,
+                        'X-Webhook-Delivery': deliveryId,
+                        'User-Agent': 'VisibilityAnalytics-Webhook/1.0',
+                    },
+                    body,
+                    redirect: 'manual', // never follow redirects from untrusted endpoints
+                    signal: controller.signal,
+                });
+            } finally {
+                clearTimeout(timer);
+            }
+
+            if (res.status >= 200 && res.status < 300) {
+                return true;
+            }
+            if (!RETRYABLE_STATUS_CODES.includes(res.status) || attempt >= MAX_DELIVERY_RETRIES - 1) {
+                return false;
+            }
+        } catch {
+            if (attempt >= MAX_DELIVERY_RETRIES - 1) {
+                return false;
+            }
         }
-        return res.status >= 200 && res.status < 300;
-    } catch {
-        return false;
+
+        await waitForRetry(attempt);
     }
+
+    return false;
+}
+
+function waitForRetry(attempt) {
+    const delay = Math.min(
+        DELIVERY_MAX_BACKOFF_MS,
+        DELIVERY_INITIAL_BACKOFF_MS * Math.pow(2, Math.max(0, attempt))
+    );
+    return new Promise((resolve) => setTimeout(resolve, delay));
 }
