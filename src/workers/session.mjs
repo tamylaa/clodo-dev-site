@@ -168,9 +168,9 @@ export async function createSession(env, email, request, options = {}) {
   const authClaims =
     options?.authClaims && typeof options.authClaims === 'object'
       ? {
-          subject: String(options.authClaims.subject || '').slice(0, 200),
-          issuer: String(options.authClaims.issuer || '').slice(0, 200),
-        }
+        subject: String(options.authClaims.subject || '').slice(0, 200),
+        issuer: String(options.authClaims.issuer || '').slice(0, 200),
+      }
       : null;
 
   // Prepare session data object
