@@ -17,6 +17,7 @@ import {
 import { handleAIRoutes } from './api-routes.mjs';
 import { checkSubscriptionStatus, consumeCredits } from './payment-handler.mjs';
 import { AI_LIMITS } from '../config/api-constants.mjs';
+import { recordTenantUsageEvent, USAGE_EVENT_TYPE } from '../config/billing-reseller.mjs';
 import { getMessage } from '../config/i18n-messages.mjs';
 import { SERVICE_NAMES } from '../config/service-names.mjs';
 import { SB_HEADERS } from '../../shared/contracts.mjs';
@@ -132,6 +133,22 @@ export async function handleAIRequest(request, env, tenant) {
         );
       }
 
+      const usageSiteId = tenant?.siteId || userSiteId(userEmail) || '';
+      if (usageSiteId) {
+        await recordTenantUsageEvent(env, usageSiteId, {
+          type: USAGE_EVENT_TYPE.AI_CALL,
+          quantity: 1,
+          meta: {
+            operation,
+            source: 'cockpit',
+            requestId,
+          },
+        }).catch(() => {
+          // Non-fatal: request should not fail if metering write fails.
+        });
+        request._usageMeteringSiteId = usageSiteId;
+      }
+
       // Attach credit/plan warnings as request context
       const warnings = [];
       if (creditResult.balance <= 5 && creditResult.balance > 0) {
@@ -210,6 +227,20 @@ export async function handleAIRequest(request, env, tenant) {
   const aiCallStart = Date.now();
   const aiResponse = withCors(await handleAIRoutes(request, env, tenant), request);
   const aiCallDurationMs = Date.now() - aiCallStart;
+  const tokensUsed = Number(aiResponse.headers?.get('X-AI-Tokens')) || 0;
+
+  if ((request._usageMeteringSiteId || tenant?.siteId) && tokensUsed > 0) {
+    await recordTenantUsageEvent(env, request._usageMeteringSiteId || tenant?.siteId, {
+      type: USAGE_EVENT_TYPE.TOKEN_CONSUMED,
+      quantity: tokensUsed,
+      meta: {
+        operation: url.pathname.split('/').pop() || 'chat',
+        source: 'cockpit',
+      },
+    }).catch(() => {
+      // Non-fatal: token metering write should not block AI responses.
+    });
+  }
 
   // ── Structured AI call telemetry ──────────────────────────────────
   log.log('[AI Gate] call completed', {
@@ -217,7 +248,7 @@ export async function handleAIRequest(request, env, tenant) {
     pathname: url.pathname,
     method,
     model: aiResponse.headers?.get('X-AI-Model') || 'unknown',
-    tokensUsed: Number(aiResponse.headers?.get('X-AI-Tokens')) || null,
+    tokensUsed: tokensUsed || null,
     cost: request._billingWarnings?.cost ?? null,
     durationMs: aiCallDurationMs,
     status: aiResponse.status,

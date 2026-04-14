@@ -125,6 +125,87 @@ export function getClientIp(request) {
   );
 }
 
+function parseStoredCounter(raw) {
+  if (!raw) {
+    return null;
+  }
+  if (typeof raw === 'object') {
+    return raw;
+  }
+  if (typeof raw === 'string') {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+/**
+ * Build a current-IP snapshot of edge rate-limit counters across all active tiers.
+ * Useful for operator dashboards and integration diagnostics.
+ *
+ * @param {Request} request
+ * @param {object} env
+ * @param {object|null} [tenant]
+ * @param {string[]} [paths]
+ * @returns {Promise<object>}
+ */
+export async function getRateLimitUsageSnapshot(request, env, tenant = null, paths = []) {
+  const now = Date.now();
+  const ip = getClientIp(request);
+  const kv = env.KV_CACHE || env.KV_ANALYTICS;
+  const activeTiers = RATE_LIMIT_TIERS.filter((tier) => tier.maxRequests > 0);
+
+  const tiers = await Promise.all(
+    activeTiers.map(async (tier) => {
+      const effectiveTier = resolveRateLimitTier(tier.prefix, tenant) || tier;
+      const counterKey = `ratelimit:ip-rl:${ip}:${tier.prefix}`;
+      const stored = parseStoredCounter(await kv?.get(counterKey, 'json'));
+      const windowStartMs = Number(stored?.windowStart || 0);
+      const windowAgeMs = windowStartMs > 0 ? now - windowStartMs : Number.MAX_SAFE_INTEGER;
+      const expired = windowAgeMs > effectiveTier.windowSeconds * 1000;
+      const count = !expired ? Math.max(0, Number(stored?.count || 0)) : 0;
+      const resetAtMs = !expired ? windowStartMs + effectiveTier.windowSeconds * 1000 : now;
+
+      return {
+        prefix: tier.prefix,
+        key: counterKey,
+        maxRequests: effectiveTier.maxRequests,
+        windowSeconds: effectiveTier.windowSeconds,
+        count,
+        remaining: Math.max(0, effectiveTier.maxRequests - count),
+        resetAtMs,
+      };
+    })
+  );
+
+  const requestedPaths = (Array.isArray(paths) ? paths : [])
+    .filter((path) => typeof path === 'string' && path.trim())
+    .map((path) => {
+      const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+      const tier = resolveRateLimitTier(normalizedPath, tenant);
+      return {
+        path: normalizedPath,
+        tier: tier
+          ? {
+            prefix: tier.prefix,
+            maxRequests: tier.maxRequests,
+            windowSeconds: tier.windowSeconds,
+          }
+          : null,
+      };
+    });
+
+  return {
+    ip,
+    asOfMs: now,
+    tiers,
+    requestedPaths,
+  };
+}
+
 /**
  * Hono middleware factory for IP-based rate limiting.
  * Applies `checkRateLimit()` with tier-specific limits, overridden by tenant quotas when set.

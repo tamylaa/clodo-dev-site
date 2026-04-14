@@ -6,7 +6,14 @@
  */
 
 import { saveConfig } from '@internal/cloudflare-wl-platform/config';
-import { resolveBillingReseller } from '../config/billing-reseller.mjs';
+import {
+    USAGE_EVENT_TYPE,
+    aggregateTenantUsage,
+    buildDownstreamInvoiceRecord,
+    computeResellerMargin,
+    RESELLER_MARGIN_MODE,
+    resolveBillingReseller,
+} from '../config/billing-reseller.mjs';
 import {
     getActiveResellerPriceBook,
     getDownstreamInvoiceExport,
@@ -50,6 +57,27 @@ function requireHelpers(helpers = {}) {
         getTenantRegistryEntry: helpers.getTenantRegistryEntry,
         buildTenantSiteSeed: helpers.buildTenantSiteSeed,
         buildAuditContext: helpers.buildAuditContext,
+    };
+}
+
+function normalizePeriodToken(value = '') {
+    const token = String(value || '').trim();
+    return /^\d{4}-\d{2}$/.test(token) ? token : '';
+}
+
+function buildPeriodWindow(periodToken = '') {
+    const normalized = normalizePeriodToken(periodToken);
+    if (!normalized) {
+        return { period: '', periodStart: '', periodEnd: '' };
+    }
+
+    const [year, month] = normalized.split('-').map((part) => Number(part));
+    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+
+    return {
+        period: normalized,
+        periodStart: `${normalized}-01`,
+        periodEnd: `${normalized}-${String(lastDay).padStart(2, '0')}`,
     };
 }
 
@@ -469,21 +497,86 @@ export async function createTenantBillingInvoiceExport(request, env, siteId, hel
         return json({ error: 'No active reseller price book found for this tenant' }, 409);
     }
 
-    const periodStart = String(body?.periodStart || `${usage?.period || ''}-01`).slice(0, 10);
-    const periodEnd = String(body?.periodEnd || `${usage?.period || ''}-28`).slice(0, 10);
-    const invoiceExports = await listDownstreamInvoiceExports(env.DB, siteId, { limit: 10 });
-    const summary = buildBillingResellerSummary(
+    const fallbackPeriod = normalizePeriodToken(usage?.period) || new Date().toISOString().slice(0, 7);
+    const requestedPeriod =
+        normalizePeriodToken(body?.period) ||
+        normalizePeriodToken(String(body?.periodStart || '').slice(0, 7)) ||
+        fallbackPeriod;
+    const periodWindow = buildPeriodWindow(requestedPeriod);
+
+    const periodStart = String(body?.periodStart || periodWindow.periodStart).slice(0, 10);
+    const periodEnd = String(body?.periodEnd || periodWindow.periodEnd).slice(0, 10);
+
+    let usageAggregate = await aggregateTenantUsage(env, siteId, {
+        period: requestedPeriod,
+    });
+    if (
+        (usageAggregate?.eventCount || 0) === 0 &&
+        ((Number(usage?.calls) || 0) > 0 || (Number(usage?.tokens) || 0) > 0)
+    ) {
+        usageAggregate = {
+            ...usageAggregate,
+            totals: {
+                ...(usageAggregate?.totals || {}),
+                [USAGE_EVENT_TYPE.AI_CALL]: Number(usage?.calls) || 0,
+                [USAGE_EVENT_TYPE.TOKEN_CONSUMED]: Number(usage?.tokens) || 0,
+            },
+        };
+    }
+
+    const normalizedBillingReseller = resolveBillingReseller(
         {
             ...(tenant?.config?.billingReseller || {}),
             activePriceBookId: priceBook.id,
         },
+        tenant?.config?.branding || {}
+    );
+
+    const usageForSummary = {
+        period: requestedPeriod,
+        calls: Number(usageAggregate?.totals?.[USAGE_EVENT_TYPE.AI_CALL] || 0),
+        tokens: Number(usageAggregate?.totals?.[USAGE_EVENT_TYPE.TOKEN_CONSUMED] || 0),
+        lastUsed: usage?.lastUsed || null,
+    };
+
+    const invoiceExports = await listDownstreamInvoiceExports(env.DB, siteId, { limit: 10 });
+    const summary = buildBillingResellerSummary(
+        normalizedBillingReseller,
         tenant?.config?.branding || {},
-        usage,
+        usageForSummary,
         {
             priceBook,
             invoiceExports,
         }
     );
+
+    let downstreamInvoiceRecord = buildDownstreamInvoiceRecord(
+        usageAggregate,
+        normalizedBillingReseller,
+        tenant?.config?.branding || {},
+        {
+            invoiceNumber: `INV-${String(siteId || 'site').toUpperCase()}-${String(periodStart || '').replace(/[^0-9]/g, '')}`,
+            notes: body?.notes || body?.invoiceMemo || '',
+        }
+    );
+
+    if (normalizedBillingReseller.resellerMarginMode === RESELLER_MARGIN_MODE.CUSTOM_PRICEBOOK) {
+        const adjustedWholesaleCents = Math.max(
+            0,
+            Number(summary?.usageReporting?.estimatedWholesaleCents) ||
+            Number(downstreamInvoiceRecord?.subtotalCents) ||
+            0
+        );
+        const adjustedMargin = computeResellerMargin(adjustedWholesaleCents, normalizedBillingReseller);
+        downstreamInvoiceRecord = {
+            ...downstreamInvoiceRecord,
+            subtotalCents: adjustedWholesaleCents,
+            marginCents: adjustedMargin.marginCents,
+            totalCents: adjustedMargin.endClientCents,
+            effectiveMarkupPercent: adjustedMargin.effectiveMarkupPercent,
+        };
+    }
+
     const exportPayload = buildTenantBillingInvoicePayload({
         siteId,
         tenant,
@@ -492,20 +585,43 @@ export async function createTenantBillingInvoiceExport(request, env, siteId, hel
         priceBook,
         summary,
     });
+    exportPayload.totals = {
+        estimatedWholesaleCents: Number(downstreamInvoiceRecord?.subtotalCents) || 0,
+        estimatedRetailCents: Number(downstreamInvoiceRecord?.totalCents) || 0,
+        estimatedMarginCents: Number(downstreamInvoiceRecord?.marginCents) || 0,
+    };
+    exportPayload.usage = {
+        calls: Number(usageAggregate?.totals?.[USAGE_EVENT_TYPE.AI_CALL] || 0),
+        tokens: Number(usageAggregate?.totals?.[USAGE_EVENT_TYPE.TOKEN_CONSUMED] || 0),
+        extraCalls: Number(summary?.usageReporting?.extraCalls || 0),
+        extraTokenThousands: Number(summary?.usageReporting?.extraTokenThousands || 0),
+        eventCount: Number(usageAggregate?.eventCount || 0),
+    };
+    exportPayload.downstreamInvoiceRecord = downstreamInvoiceRecord;
+
+    const downstreamFormatHint =
+        body?.invoiceFormat ||
+        downstreamInvoiceRecord?.format ||
+        summary?.usageReporting?.downstreamInvoiceFormat ||
+        'json';
+
     const invoiceExport = await recordDownstreamInvoiceExport(
         env.DB,
         siteId,
         {
             priceBookId: priceBook.id,
-            invoiceFormat:
-                body?.invoiceFormat || summary.usageReporting.downstreamInvoiceFormat || 'json',
+            invoiceFormat: downstreamFormatHint,
             periodStart,
             periodEnd,
             currency: priceBook.currency || 'USD',
-            estimatedWholesaleCents: summary.usageReporting.estimatedWholesaleCents,
-            estimatedRetailCents: summary.usageReporting.estimatedRetailCents,
-            estimatedMarginCents: summary.usageReporting.estimatedMarginCents,
-            usageSnapshot: summary.usageReporting,
+            estimatedWholesaleCents: downstreamInvoiceRecord?.subtotalCents,
+            estimatedRetailCents: downstreamInvoiceRecord?.totalCents,
+            estimatedMarginCents: downstreamInvoiceRecord?.marginCents,
+            usageSnapshot: {
+                period: usageAggregate?.period || requestedPeriod,
+                eventCount: usageAggregate?.eventCount || 0,
+                totals: usageAggregate?.totals || {},
+            },
             exportPayload,
         },
         {

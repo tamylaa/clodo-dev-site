@@ -225,6 +225,7 @@ describe('billing-page-template', () => {
         billingResellerSummary: {
           portal: {
             mode: 'external',
+            ready: true,
             whiteLabeled: true,
             partnerPortalUrl: 'https://partner.example.com/billing',
             partnerSupportEmail: 'billing@partner.test',
@@ -239,6 +240,51 @@ describe('billing-page-template', () => {
       expect(html).toContain('https://partner.example.com/billing');
       expect(html).toContain('billing@partner.test');
       expect(html).toMatch(/partner-managed billing|partner billing portal|manage billing/i);
+    });
+
+    it('shows portal configuration incomplete message when external partner portal is not ready', () => {
+      const html = buildDefault({
+        billingResellerSummary: {
+          portal: {
+            mode: 'external',
+            ready: false,
+            whiteLabeled: true,
+            partnerPortalUrl: '',
+            partnerSupportEmail: 'ops@partner.test',
+          },
+          margins: { enabled: false },
+          usageReporting: { enabled: false },
+          riskFlags: [],
+          nextSteps: [],
+        },
+      });
+
+      expect(html).toContain('Portal configuration incomplete');
+      expect(html).toContain('ops@partner.test');
+      expect(html).not.toContain('Open partner billing portal');
+    });
+
+    it('applies partner portal logo and primary color when provided', () => {
+      const html = buildDefault({
+        billingResellerSummary: {
+          portal: {
+            mode: 'external',
+            ready: true,
+            whiteLabeled: true,
+            partnerPortalUrl: 'https://partner.example.com/billing',
+            partnerSupportEmail: 'billing@partner.test',
+            logoUrl: 'https://assets.partner.test/logo.svg',
+            primaryColor: '#0ea5a4',
+          },
+          margins: { enabled: true },
+          usageReporting: { enabled: true },
+          riskFlags: [],
+          nextSteps: [],
+        },
+      });
+
+      expect(html).toContain('https://assets.partner.test/logo.svg');
+      expect(html).toContain('--partner-accent:#0ea5a4');
     });
 
     // ── JavaScript state ───────────────────────────────────────────────

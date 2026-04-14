@@ -400,6 +400,16 @@ export const QUERIES = {
     LIMIT 1
   `,
 
+  getDownstreamInvoiceExportByPeriod: `
+    SELECT id, site_id, price_book_id, invoice_format, status, period_start, period_end, currency,
+           estimated_wholesale_cents, estimated_retail_cents, estimated_margin_cents,
+           usage_snapshot, export_payload, created_by, created_at, updated_at
+    FROM downstream_invoice_exports
+    WHERE site_id = ? AND period_start = ? AND period_end = ?
+    ORDER BY created_at DESC
+    LIMIT 1
+  `,
+
   listDownstreamInvoiceExports: `
     SELECT id, site_id, price_book_id, invoice_format, status, period_start, period_end, currency,
            estimated_wholesale_cents, estimated_retail_cents, estimated_margin_cents,

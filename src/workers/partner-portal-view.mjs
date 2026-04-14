@@ -22,7 +22,7 @@ const PARTNER_PORTAL_HTML = `<!DOCTYPE html>
     .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 1.5rem; margin-bottom: 1.5rem; }
     .card h2 { font-size: 1rem; font-weight: 600; margin-bottom: 1rem; color: #0f172a; }
     label { display: block; font-size: 0.85rem; color: #475569; margin-bottom: 0.25rem; }
-    input[type="password"], input[type="text"] { width: 100%; padding: 0.6rem 0.8rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.9rem; outline: none; }
+    input[type="password"], input[type="text"], select { width: 100%; padding: 0.6rem 0.8rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.9rem; outline: none; background: #fff; }
     input:focus { border-color: #6366f1; box-shadow: 0 0 0 2px rgba(99,102,241,0.15); }
     button { cursor: pointer; border: none; border-radius: 6px; font-size: 0.875rem; font-weight: 500; padding: 0.55rem 1.1rem; transition: background 0.15s; }
     .btn-primary { background: #6366f1; color: #fff; }
@@ -59,6 +59,18 @@ const PARTNER_PORTAL_HTML = `<!DOCTYPE html>
     .muted { color: #64748b; font-size: 0.8rem; }
     .danger-note { border: 1px solid #fecaca; background: #fff1f2; color: #9f1239; border-radius: 6px; padding: 0.7rem 0.8rem; font-size: 0.82rem; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .audit-badge { display: inline-block; border-radius: 999px; padding: 0.25rem 0.75rem; font-size: 0.75rem; font-weight: 600; }
+    .audit-badge-ok { background: #dcfce7; color: #166534; }
+    .audit-badge-gap { background: #fef2f2; color: #991b1b; }
+    .audit-surface { border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.8rem; margin-bottom: 0.75rem; }
+    .audit-surface h3 { font-size: 0.85rem; margin-bottom: 0.45rem; color: #334155; text-transform: uppercase; letter-spacing: 0.04em; }
+    .audit-list { margin: 0; padding-left: 1rem; color: #334155; font-size: 0.86rem; }
+    .audit-list li { margin-bottom: 0.35rem; }
+    .sandbox-banner { border: 1px solid #facc15; background: #fef9c3; color: #713f12; border-radius: 8px; padding: 0.8rem 1rem; margin-bottom: 1rem; font-size: 0.88rem; }
+    .checklist { display: grid; gap: 0.5rem; }
+    .checklist-item { display: flex; align-items: center; gap: 0.5rem; font-size: 0.86rem; color: #334155; }
+    .checklist-item.ok { color: #166534; }
+    .checklist-item.missing { color: #991b1b; }
   </style>
 </head>
 <body>
@@ -82,6 +94,7 @@ const PARTNER_PORTAL_HTML = `<!DOCTYPE html>
 <!-- App shell -->
 <div id="app">
   <div id="statusMsg" style="display:none"></div>
+  <div id="sandboxBanner" class="sandbox-banner" style="display:none"></div>
 
   <!-- Tenant list -->
   <div class="card">
@@ -96,6 +109,24 @@ const PARTNER_PORTAL_HTML = `<!DOCTYPE html>
   <div class="card" id="rollupCard">
     <h2>Usage rollup</h2>
     <div id="rollupContent"><span class="loading">Loading&hellip;</span></div>
+  </div>
+
+  <!-- Mobile white-label audit -->
+  <div class="card" id="mobileAuditCard">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;margin-bottom:1rem">
+      <h2 style="margin:0">Mobile white-label audit</h2>
+      <div style="display:flex;gap:0.5rem;align-items:center">
+        <select id="mobileAuditTenant" style="min-width:240px" onchange="loadMobileAudit()"></select>
+        <button class="btn-outline btn-sm" onclick="loadMobileAudit()">Run audit</button>
+      </div>
+    </div>
+    <div id="mobileAuditContent"><span class="loading">Select a tenant to run the mobile audit.</span></div>
+  </div>
+
+  <!-- Partner onboarding readiness -->
+  <div class="card" id="onboardingChecklistCard">
+    <h2>Partner onboarding checklist</h2>
+    <div id="onboardingChecklistContent"><span class="loading">Select a tenant to view readiness.</span></div>
   </div>
 </div>
 
@@ -113,6 +144,34 @@ const PARTNER_PORTAL_HTML = `<!DOCTYPE html>
     <div class="field"><label>Status page URL</label><input type="text" id="bStatusPageUrl"></div>
     <div class="field"><label>Incident reporting URL</label><input type="text" id="bIncidentUrl"></div>
     <div class="field"><label>Onboarding guide URL</label><input type="text" id="bOnboardingUrl"></div>
+    <div class="separator"></div>
+    <h3 style="margin-bottom:0.75rem">Mobile onboarding</h3>
+    <div class="field">
+      <label style="display:flex;gap:0.45rem;align-items:flex-start">
+        <input type="checkbox" id="mPwaEnabled" style="width:auto;margin-top:0.15rem">
+        <span>Enable PWA for this tenant</span>
+      </label>
+    </div>
+    <div class="field"><label>Platform</label>
+      <select id="mPlatform">
+        <option value="none">none</option>
+        <option value="pwa">pwa</option>
+        <option value="native-ios">native-ios</option>
+        <option value="native-android">native-android</option>
+        <option value="cross-platform">cross-platform</option>
+      </select>
+    </div>
+    <div class="field"><label>PWA name</label><input type="text" id="mPwaName"></div>
+    <div class="field"><label>PWA short name</label><input type="text" id="mPwaShortName"></div>
+    <div class="field"><label>PWA icon 192 URL</label><input type="text" id="mPwaIconUrl192"></div>
+    <div class="field"><label>PWA icon 512 URL</label><input type="text" id="mPwaIconUrl512"></div>
+    <div class="field"><label>PWA theme color</label><input type="text" id="mPwaThemeColor" placeholder="#2563eb"></div>
+    <div class="field"><label>Push sender name</label><input type="text" id="mPushSenderName"></div>
+    <div class="field"><label>Push VAPID secret name</label><input type="text" id="mPushVapidPublicKey" placeholder="PUSH_VAPID_PUBLIC_KEY_PARTNER_A"></div>
+    <div class="field"><label>App Store listing name</label><input type="text" id="mAppStoreName"></div>
+    <div class="field"><label>App Store developer</label><input type="text" id="mAppStoreDeveloper"></div>
+    <div class="field"><label>Apple App Store ID</label><input type="text" id="mAppStoreId"></div>
+    <div class="field"><label>Google Play package ID</label><input type="text" id="mPlayStoreId"></div>
     <footer>
       <button class="btn-outline" onclick="closeBrandingModal()">Cancel</button>
       <button class="btn-primary" onclick="saveBranding()">Save</button>
@@ -178,6 +237,7 @@ let currentTenantId = null;
 let historyTenantId = null;
 let offboardTenantId = null;
 let offboardExported = false;
+let tenantListCache = [];
 
 function apiHeaders() {
   return { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' };
@@ -223,6 +283,10 @@ async function loadTenants() {
     const data = await res.json();
     if (!res.ok) { container.innerHTML = '<span style="color:#dc2626">' + (data.error||'Error') + '</span>'; return; }
     const tenants = data.tenants || [];
+    tenantListCache = tenants;
+    renderSandboxBanner(tenants);
+    updateMobileAuditTenantOptions(tenants);
+    renderOnboardingChecklist(tenants[0] || null);
     if (!tenants.length) { container.innerHTML = '<span class="loading">No tenants found.</span>'; return; }
     container.innerHTML = '<table><thead><tr><th>ID</th><th>Name</th><th>Domain</th><th>Environment</th><th>SLA</th><th>Actions</th></tr></thead><tbody>' +
       tenants.map(t => \`<tr>
@@ -279,8 +343,157 @@ async function loadRollup() {
   } catch(e) { el.textContent = 'Failed: ' + e.message; }
 }
 
+function renderSandboxBanner(tenants) {
+  const banner = document.getElementById('sandboxBanner');
+  if (!banner) return;
+
+  const sandboxTenants = (Array.isArray(tenants) ? tenants : []).filter((tenant) =>
+    String(tenant?.operations?.environment || '').toLowerCase() === 'sandbox'
+  );
+
+  if (!sandboxTenants.length) {
+    banner.style.display = 'none';
+    banner.textContent = '';
+    return;
+  }
+
+  banner.style.display = 'block';
+  banner.textContent =
+    sandboxTenants.length +
+    ' tenant(s) are in sandbox mode. Mutating production routes remain blocked until promoted to production.';
+}
+
+function renderOnboardingChecklist(tenant) {
+  const target = document.getElementById('onboardingChecklistContent');
+  if (!target) return;
+
+  if (!tenant) {
+    target.innerHTML = '<span class="loading">Select a tenant to view readiness.</span>';
+    return;
+  }
+
+  const checklist = tenant.onboardingChecklist || {};
+  const sections = checklist.sections || {};
+  const missing = Array.isArray(checklist.missingSections) ? checklist.missingSections : [];
+  const order = ['onboarding', 'branding_setup', 'tenant_management', 'api_integration'];
+
+  const rows = order
+    .map((key) => {
+      const ok = sections[key] === true;
+      const cls = ok ? 'ok' : 'missing';
+      const marker = ok ? '✓' : '⚠';
+      return (
+        '<div class="checklist-item ' +
+        cls +
+        '"><span>' +
+        marker +
+        '</span><span>' +
+        esc(key) +
+        '</span></div>'
+      );
+    })
+    .join('');
+
+  const gate = tenant.certificateGate || {};
+  const gateMsg = gate.allowed
+    ? '<div class="checklist-item ok"><span>✓</span><span>Production certificate gate is ready.</span></div>'
+    : '<div class="checklist-item missing"><span>⚠</span><span>' + esc(gate.reason || 'Production certificate gate blocked') + '</span></div>';
+
+  target.innerHTML =
+    '<div class="checklist">' +
+    rows +
+    gateMsg +
+    (missing.length
+      ? '<div class="muted">Missing: ' + esc(missing.join(', ')) + '</div>'
+      : '<div class="muted">All required onboarding sections are ready.</div>') +
+    '</div>';
+}
+
 function item(label, val) {
   return \`<div class="detail-item"><label>\${esc(label)}</label><span>\${esc(String(val ?? '-'))}</span></div>\`;
+}
+
+function updateMobileAuditTenantOptions(tenants) {
+  const select = document.getElementById('mobileAuditTenant');
+  if (!select) return;
+
+  const previous = select.value;
+  if (!Array.isArray(tenants) || tenants.length === 0) {
+    select.innerHTML = '<option value="">No tenants available</option>';
+    document.getElementById('mobileAuditContent').innerHTML = '<span class="loading">No tenants available for audit.</span>';
+    return;
+  }
+
+  select.innerHTML = tenants
+    .map((tenant) => {
+      const title = tenant.branding?.productName || tenant.id;
+      return '<option value="' + esc(tenant.id) + '">' + esc(title + ' (' + tenant.id + ')') + '</option>';
+    })
+    .join('');
+
+  if (previous && tenants.some((tenant) => tenant.id === previous)) {
+    select.value = previous;
+  }
+
+  loadMobileAudit();
+}
+
+function renderAuditGaps(gaps) {
+  if (!Array.isArray(gaps) || gaps.length === 0) {
+    return '<div class="audit-badge audit-badge-ok">Mobile white-label verified</div>';
+  }
+
+  const grouped = {};
+  for (const gap of gaps) {
+    const surface = gap?.surface || 'general';
+    grouped[surface] = grouped[surface] || [];
+    grouped[surface].push(gap?.message || 'Missing mobile white-label requirement');
+  }
+
+  return (
+    '<div class="audit-badge audit-badge-gap">Action required</div>' +
+    Object.keys(grouped)
+      .map((surface) => {
+        const messages = grouped[surface]
+          .map((message) => '<li>' + esc(message) + '</li>')
+          .join('');
+        return (
+          '<section class="audit-surface">' +
+          '<h3>' + esc(surface) + '</h3>' +
+          '<ul class="audit-list">' + messages + '</ul>' +
+          '</section>'
+        );
+      })
+      .join('')
+  );
+}
+
+async function loadMobileAudit() {
+  const target = document.getElementById('mobileAuditContent');
+  const select = document.getElementById('mobileAuditTenant');
+  if (!target || !select) return;
+
+  const tenantId = (select.value || '').trim();
+  if (!tenantId) {
+    target.innerHTML = '<span class="loading">Select a tenant to run the mobile audit.</span>';
+    return;
+  }
+
+  target.innerHTML = '<span class="loading">Running mobile white-label audit&hellip;</span>';
+  try {
+    const res = await fetch('/api/admin/mobile/audit?tenantId=' + encodeURIComponent(tenantId), {
+      headers: apiHeaders(),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      target.innerHTML = '<span style="color:#dc2626">' + esc(data.error || 'Audit failed') + '</span>';
+      return;
+    }
+
+    target.innerHTML = '<div style="margin-bottom:0.6rem"><strong>' + esc(tenantId) + '</strong></div>' + renderAuditGaps(data.gaps || []);
+  } catch (e) {
+    target.innerHTML = '<span style="color:#dc2626">' + esc(e.message) + '</span>';
+  }
 }
 
 async function viewUsage(tid) {
@@ -302,7 +515,7 @@ async function toggleSandbox(tid, current) {
   else showMsg(d.error || 'Error', false);
 }
 
-function openBranding(tid, branding, ops) {
+async function openBranding(tid, branding, ops) {
   currentTenantId = tid;
   document.getElementById('modalTenantId').textContent = tid;
   document.getElementById('bProductName').value = branding.productName || '';
@@ -314,6 +527,45 @@ function openBranding(tid, branding, ops) {
   document.getElementById('bStatusPageUrl').value = branding.statusPageUrl || '';
   document.getElementById('bIncidentUrl').value = branding.incidentReportingUrl || '';
   document.getElementById('bOnboardingUrl').value = branding.onboardingUrl || '';
+
+  document.getElementById('mPwaEnabled').checked = false;
+  document.getElementById('mPlatform').value = 'none';
+  document.getElementById('mPwaName').value = '';
+  document.getElementById('mPwaShortName').value = '';
+  document.getElementById('mPwaIconUrl192').value = '';
+  document.getElementById('mPwaIconUrl512').value = '';
+  document.getElementById('mPwaThemeColor').value = '';
+  document.getElementById('mPushSenderName').value = '';
+  document.getElementById('mPushVapidPublicKey').value = '';
+  document.getElementById('mAppStoreName').value = '';
+  document.getElementById('mAppStoreDeveloper').value = '';
+  document.getElementById('mAppStoreId').value = '';
+  document.getElementById('mPlayStoreId').value = '';
+
+  try {
+    const res = await fetch('/api/mobile/config?tenantId=' + encodeURIComponent(tid), {
+      headers: apiHeaders(),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      document.getElementById('mPwaEnabled').checked = Boolean(data.pwaEnabled);
+      document.getElementById('mPlatform').value = data.platform || 'none';
+      document.getElementById('mPwaName').value = data.pwaName || '';
+      document.getElementById('mPwaShortName').value = data.pwaShortName || '';
+      document.getElementById('mPwaIconUrl192').value = data.pwaIconUrl192 || '';
+      document.getElementById('mPwaIconUrl512').value = data.pwaIconUrl512 || '';
+      document.getElementById('mPwaThemeColor').value = data.pwaThemeColor || '';
+      document.getElementById('mPushSenderName').value = data.pushSenderName || '';
+      document.getElementById('mPushVapidPublicKey').value = data.pushVapidPublicKey || '';
+      document.getElementById('mAppStoreName').value = data.appStoreName || '';
+      document.getElementById('mAppStoreDeveloper').value = data.appStoreDeveloper || '';
+      document.getElementById('mAppStoreId').value = data.appStoreId || '';
+      document.getElementById('mPlayStoreId').value = data.playStoreId || '';
+    }
+  } catch (_) {
+    // Non-fatal: partner can still save values manually.
+  }
+
   document.getElementById('brandingModal').style.display = 'flex';
 }
 
@@ -336,6 +588,21 @@ async function saveBranding() {
       statusPageUrl: document.getElementById('bStatusPageUrl').value,
       incidentReportingUrl: document.getElementById('bIncidentUrl').value,
       onboardingUrl: document.getElementById('bOnboardingUrl').value,
+    },
+    mobile: {
+      pwaEnabled: document.getElementById('mPwaEnabled').checked,
+      platform: document.getElementById('mPlatform').value,
+      pwaName: document.getElementById('mPwaName').value,
+      pwaShortName: document.getElementById('mPwaShortName').value,
+      pwaIconUrl192: document.getElementById('mPwaIconUrl192').value,
+      pwaIconUrl512: document.getElementById('mPwaIconUrl512').value,
+      pwaThemeColor: document.getElementById('mPwaThemeColor').value,
+      pushSenderName: document.getElementById('mPushSenderName').value,
+      pushVapidPublicKey: document.getElementById('mPushVapidPublicKey').value,
+      appStoreName: document.getElementById('mAppStoreName').value,
+      appStoreDeveloper: document.getElementById('mAppStoreDeveloper').value,
+      appStoreId: document.getElementById('mAppStoreId').value,
+      playStoreId: document.getElementById('mPlayStoreId').value,
     },
   };
   const res = await fetch('/api/partner/tenants/' + encodeURIComponent(currentTenantId) + '/branding', {

@@ -38,6 +38,11 @@ import { TTL } from '../config/ttl.mjs';
 import { AUTH_AUDIT_EXPORT_FORMAT, resolveAuthIdentity } from '../config/auth-identity.mjs';
 import { AUTH_EVENT_ACTION, assertPermission } from '../config/auth-runtime.mjs';
 import {
+  applyMobileOnboardingPatch,
+  normalizeMobileOnboardingPatch,
+  persistMobileOnboardingPatch,
+} from '../config/mobile-onboarding.mjs';
+import {
   getTenantAuthIdentity,
   getTenantCommunications,
   getTenantDomainControl,
@@ -680,7 +685,9 @@ async function _registerTenant(request, env) {
   await registerTenant(env, siteId, { hostname, domain, name, tier });
 
   // Save initial customer config
-  const initialConfig = {
+  const mobilePatch = normalizeMobileOnboardingPatch(body.mobile || {});
+
+  let initialConfig = {
     site: {
       id: siteId,
       domain,
@@ -691,6 +698,7 @@ async function _registerTenant(request, env) {
       planTier: tier || 'growth',
     },
   };
+  initialConfig = applyMobileOnboardingPatch(initialConfig, mobilePatch);
   await saveConfig(env, siteId, initialConfig, {
     audit: _buildAuditContext(request, {
       reason: isReactivation ? 'tenant_reactivate' : 'tenant_register',
@@ -698,6 +706,10 @@ async function _registerTenant(request, env) {
       category: 'provisioning',
     }),
   });
+
+  if (Object.keys(mobilePatch).length > 0) {
+    await persistMobileOnboardingPatch(env, siteId, mobilePatch).catch(() => false);
+  }
 
   return _json(
     {

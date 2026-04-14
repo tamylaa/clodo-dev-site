@@ -60,7 +60,11 @@ vi.mock('@internal/cloudflare-wl-platform/config', () => ({
 // ── Import after mocks ───────────────────────────────────────────────────────
 import {
     handlePwaManifest,
+    handlePwaRegisterScript,
+    handleServiceWorkerScript,
     handleMobileConfig,
+    handleMobilePushPublicKey,
+    handleMobileWhiteLabelAudit,
     handleDataResidency,
     handleAuditExport,
     handleDpaStatus,
@@ -158,6 +162,26 @@ describe('handlePwaManifest', () => {
     });
 });
 
+describe('service worker helpers', () => {
+    it('serves a PWA registration helper script', async () => {
+        const res = handlePwaRegisterScript();
+        expect(res.status).toBe(200);
+        expect(res.headers.get('content-type')).toMatch(/javascript/);
+        const text = await res.text();
+        expect(text).toContain("serviceWorker.register('/sw.js')");
+    });
+
+    it('serves a consuming-app service worker script', async () => {
+        const res = handleServiceWorkerScript();
+        expect(res.status).toBe(200);
+        expect(res.headers.get('content-type')).toMatch(/javascript/);
+        expect(res.headers.get('service-worker-allowed')).toBe('/');
+        const text = await res.text();
+        expect(text).toContain("self.addEventListener('install'");
+        expect(text).toContain("self.addEventListener('fetch'");
+    });
+});
+
 // ── handleMobileConfig ───────────────────────────────────────────────────────
 
 describe('handleMobileConfig', () => {
@@ -195,6 +219,68 @@ describe('handleMobileConfig', () => {
         expect(body.pwaName).toBe('BrandX App');
         expect(body.pushSenderName).toBe('BrandX Alerts');
         expect(body.appStoreDeveloper).toBe('BrandX Ltd');
+    });
+});
+
+describe('handleMobilePushPublicKey', () => {
+    it('returns 401 without auth', async () => {
+        const r = anonReq('/api/mobile/push/public-key?tenantId=t1');
+        const res = await handleMobilePushPublicKey(r, makeEnv());
+        expect(res.status).toBe(401);
+    });
+
+    it('returns the VAPID public key from env secret name', async () => {
+        configStore['push-tenant'] = {
+            mobile: { pushVapidPublicKey: 'PUSH_VAPID_PARTNER_A' },
+        };
+
+        const r = req('/api/mobile/push/public-key?tenantId=push-tenant');
+        const res = await handleMobilePushPublicKey(
+            r,
+            makeEnv({ PUSH_VAPID_PARTNER_A: 'BEXAMPLE_PUBLIC_KEY' })
+        );
+
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.ok).toBe(true);
+        expect(body.keyName).toBe('PUSH_VAPID_PARTNER_A');
+        expect(body.publicKey).toBe('BEXAMPLE_PUBLIC_KEY');
+    });
+});
+
+describe('handleMobileWhiteLabelAudit', () => {
+    it('returns 401 without auth', async () => {
+        const r = anonReq('/api/admin/mobile/audit?tenantId=t1');
+        const res = await handleMobileWhiteLabelAudit(r, makeEnv());
+        expect(res.status).toBe(401);
+    });
+
+    it('returns gap list for a tenant audit request', async () => {
+        configStore['audit-mobile-1'] = {
+            branding: { productName: 'Partner App' },
+            mobile: { pwaEnabled: true, pwaName: '' },
+        };
+
+        const r = req('/api/admin/mobile/audit?tenantId=audit-mobile-1');
+        const res = await handleMobileWhiteLabelAudit(r, makeEnv());
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.ok).toBe(true);
+        expect(body.tenantId).toBe('audit-mobile-1');
+        expect(Array.isArray(body.gaps)).toBe(true);
+    });
+
+    it('returns aggregate audit when tenantId is omitted', async () => {
+        configStore['tenant-a'] = { mobile: { pwaEnabled: false } };
+        configStore['tenant-b'] = { mobile: { pwaEnabled: false } };
+
+        const r = req('/api/admin/mobile/audit');
+        const res = await handleMobileWhiteLabelAudit(r, makeEnv());
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.ok).toBe(true);
+        expect(body.tenantCount).toBe(2);
+        expect(Array.isArray(body.audits)).toBe(true);
     });
 });
 

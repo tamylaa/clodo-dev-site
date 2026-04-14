@@ -19,6 +19,7 @@ import { TTL } from '../config/ttl.mjs';
 import { createLogger } from '../platform/logger.mjs';
 import { SERVICE_NAMES } from '../config/service-names.mjs';
 import { resolveSessionCookiePolicy } from '../config/auth-identity.mjs';
+import { recordTenantUsageEvent, USAGE_EVENT_TYPE } from '../config/billing-reseller.mjs';
 
 const SESSION_TTL = TTL.SESSION; // 30 days in seconds
 const COOKIE_NAME = '__session';
@@ -214,6 +215,18 @@ export async function createSession(env, email, request, options = {}) {
       roleIds,
     },
   });
+
+  if (options?.siteId) {
+    await recordTenantUsageEvent(env, options.siteId, {
+      type: USAGE_EVENT_TYPE.SEAT_ACTIVE,
+      quantity: 1,
+      meta: {
+        authMethod: sessionData.authMethod || 'session',
+      },
+    }).catch(() => {
+      // Non-fatal: session creation should not fail if metering write fails.
+    });
+  }
 
   return { sessionId, cookieHeader };
 }

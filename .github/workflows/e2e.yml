@@ -1,10 +1,10 @@
 name: E2E Playwright Tests
 
 on:
+  # Called as a required gate from deploy.yml on push to main.
+  # Standalone run kept for PRs and manual dispatch.
+  workflow_call: {}
   workflow_dispatch:
-  push:
-    branches:
-      - main
   pull_request:
 
 jobs:

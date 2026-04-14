@@ -10,8 +10,12 @@ import {
     BILLING_PORTAL_MODE,
     BILLING_RESELLER_MODE,
     BILLING_VENDOR_VISIBILITY,
+    computePartnerInvoiceAmount,
+    computeResellerMargin,
     DOWNSTREAM_INVOICE_FORMAT,
     RESELLER_MARGIN_MODE,
+    resolveBillingPortalDescriptor,
+    resolvePartnerPricingPolicy,
     resolveBillingReseller,
 } from '../config/billing-reseller.mjs';
 
@@ -55,15 +59,7 @@ export function estimateBillingResellerUsage(usage = {}, config = {}, options = 
         (pricing.baseMonthlyCents || 0) +
         extraCalls * (pricing.aiCallCents || 0) +
         extraTokenThousands * (pricing.ai1kTokenCents || 0);
-
-    let estimatedRetailCents = estimatedWholesaleCents;
-    if (billingReseller.resellerMarginMode === RESELLER_MARGIN_MODE.FIXED_PCT) {
-        estimatedRetailCents = Math.round(
-            estimatedWholesaleCents * (1 + (billingReseller.defaultMarkupPercent || 0) / 100)
-        );
-    } else if (billingReseller.resellerMarginMode === RESELLER_MARGIN_MODE.FIXED_CENTS) {
-        estimatedRetailCents = estimatedWholesaleCents + (billingReseller.fixedMarkupCents || 0);
-    }
+    const margin = computeResellerMargin(estimatedWholesaleCents, billingReseller);
 
     return {
         period: usage?.period || '',
@@ -74,8 +70,9 @@ export function estimateBillingResellerUsage(usage = {}, config = {}, options = 
         extraCalls,
         extraTokenThousands,
         estimatedWholesaleCents,
-        estimatedRetailCents,
-        estimatedMarginCents: Math.max(0, estimatedRetailCents - estimatedWholesaleCents),
+        estimatedRetailCents: margin.endClientCents,
+        estimatedMarginCents: margin.marginCents,
+        effectiveMarkupPercent: margin.effectiveMarkupPercent,
         lastUsed: usage?.lastUsed || null,
     };
 }
@@ -94,6 +91,15 @@ export function buildBillingResellerSummary(config = {}, brand = {}, usage = nul
     const usageEstimate = estimateBillingResellerUsage(usage || {}, billingReseller, {
         priceBook: options.priceBook,
     });
+    const partnerPricingPolicy = resolvePartnerPricingPolicy(billingReseller, brand);
+    const partnerInvoicePreview = computePartnerInvoiceAmount(partnerPricingPolicy, {
+        seats: partnerPricingPolicy.seatCount || 1,
+        usage: {
+            aiCalls: usageEstimate.calls || 0,
+            totalUnits: usageEstimate.calls || 0,
+        },
+    });
+    const portalDescriptor = resolveBillingPortalDescriptor(billingReseller, brand);
 
     const riskFlags = [];
     const nextSteps = [];
@@ -107,6 +113,12 @@ export function buildBillingResellerSummary(config = {}, brand = {}, usage = nul
         !billingReseller.partnerPortalUrl
     ) {
         riskFlags.push('External billing portal mode is enabled but no partner portal URL is configured.');
+    }
+
+    if (portalDescriptor.hasVendorLeaks) {
+        riskFlags.push(
+            `Vendor naming may leak in billing copy (${portalDescriptor.vendorLeaks.join(', ')}).`
+        );
     }
 
     if (
@@ -143,16 +155,30 @@ export function buildBillingResellerSummary(config = {}, brand = {}, usage = nul
         nextSteps.push('Enable usage reporting if the partner needs invoice-grade downstream consumption rollups.');
     }
 
+    if (portalDescriptor.portalMode === BILLING_PORTAL_MODE.EXTERNAL && !portalDescriptor.ready) {
+        nextSteps.push('Portal configuration incomplete. Add a partner portal URL or switch to platform mode.');
+    }
+
     return {
         billingReseller,
+        partnerPricing: {
+            policy: partnerPricingPolicy,
+            invoicePreview: partnerInvoicePreview,
+        },
         portal: {
-            mode: billingReseller.portalMode,
-            modeLabel: labelize(billingReseller.portalMode, 'Platform'),
+            mode: portalDescriptor.portalMode,
+            modeLabel: labelize(portalDescriptor.portalMode, 'Platform'),
             whiteLabeled,
             vendorVisibility: billingReseller.vendorVisibility,
             vendorVisibilityLabel: labelize(billingReseller.vendorVisibility, 'Visible'),
-            partnerPortalUrl: billingReseller.partnerPortalUrl,
-            partnerSupportEmail: billingReseller.partnerSupportEmail,
+            partnerPortalUrl: portalDescriptor.portalUrl,
+            partnerSupportEmail: portalDescriptor.supportEmail,
+            supportLabel: portalDescriptor.supportLabel,
+            ready: portalDescriptor.ready,
+            vendorLeaks: portalDescriptor.vendorLeaks,
+            hasVendorLeaks: portalDescriptor.hasVendorLeaks,
+            logoUrl: portalDescriptor.logoUrl,
+            primaryColor: portalDescriptor.primaryColor,
         },
         margins: {
             enabled: marginEnabled,

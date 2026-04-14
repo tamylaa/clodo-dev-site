@@ -58,6 +58,11 @@ import {
 import { TTL, TTL_MS } from '../config/ttl.mjs';
 import { buildBillingPage } from './billing-page-template.mjs';
 import { buildBillingResellerSummary } from '../tenancy/billing-reseller-service.mjs';
+import {
+  computePartnerInvoiceAmount,
+  resolveBillingPortalDescriptor,
+  resolvePartnerPricingPolicy,
+} from '../config/billing-reseller.mjs';
 import { createBillingAdapter } from '@internal/cloudflare-wl-platform/billing';
 import { logJourneyEvent, JOURNEY_EVENTS } from './journey-tracker.mjs';
 import { jsonResp } from '../utils/api-envelope.mjs';
@@ -1165,6 +1170,8 @@ async function handleCheckout(request, env, tenant) {
   const currency = pricing.currency;
   const returnUrl = `${new URL(request.url).origin}/my/billing`;
   const brand = resolveBrand(env, tenant);
+  const billingResellerConfig = tenant?.config?.billingReseller || {};
+  const partnerPricingPolicy = resolvePartnerPricingPolicy(billingResellerConfig, brand);
   const productName = brand.productName || PLATFORM_DEFAULTS.productName;
 
   // Resolve what's being bought
@@ -1286,6 +1293,27 @@ async function handleCheckout(request, env, tenant) {
       400
     );
   }
+
+  const partnerPricingActuals = {
+    seats: partnerPricingPolicy.seatCount || 1,
+    usage: {
+      aiCalls: purchaseType === 'credits' ? credits : 0,
+      totalUnits: purchaseType === 'credits' ? credits : 1,
+    },
+  };
+  const partnerInvoiceQuote = computePartnerInvoiceAmount(partnerPricingPolicy, partnerPricingActuals);
+
+  // Persist partner-facing quote line items for billing audit/reconciliation in D1.
+  await logPaymentEvent(env, email, 'partner_pricing_quote', {
+    amount,
+    currency,
+    purchaseType,
+    pricingModel: partnerPricingPolicy.pricingModel,
+    quoteSubtotalCents: partnerInvoiceQuote.subtotalCents,
+    quoteLineItems: partnerInvoiceQuote.lineItems,
+  }).catch(() => {
+    // Non-fatal: checkout must proceed even when audit logging fails.
+  });
 
   const metadata = {
     user_email: email,
@@ -1429,6 +1457,31 @@ async function handlePortal(request, env, tenant) {
   const email = await getAuthEmail(request, env, tenant);
   if (!email) {
     return jsonResp({ error: getMessage('NOT_AUTHENTICATED', {}, locale) }, 401);
+  }
+
+  const brand = resolveBrand(env, tenant);
+  const billingPortalDescriptor = resolveBillingPortalDescriptor(
+    tenant?.config?.billingReseller || {},
+    brand
+  );
+
+  if (billingPortalDescriptor.portalMode === 'external') {
+    if (!billingPortalDescriptor.ready) {
+      const supportEmail = billingPortalDescriptor.supportEmail || brand.supportEmail || '';
+      const supportHint = supportEmail ? ` Contact ${supportEmail}.` : '';
+      return jsonResp({ error: `Portal configuration incomplete.${supportHint}`.trim() }, 409);
+    }
+    return jsonResp({
+      portalUrl: billingPortalDescriptor.portalUrl,
+      mode: 'external',
+      supportEmail: billingPortalDescriptor.supportEmail || null,
+    });
+  }
+
+  if (billingPortalDescriptor.portalMode === 'manual') {
+    const supportEmail = billingPortalDescriptor.supportEmail || brand.supportEmail || '';
+    const supportHint = supportEmail ? ` Contact ${supportEmail}.` : '';
+    return jsonResp({ error: `Portal configuration incomplete.${supportHint}`.trim() }, 409);
   }
 
   const sub = await getSubscription(env, email);

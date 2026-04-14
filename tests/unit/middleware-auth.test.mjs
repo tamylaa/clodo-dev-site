@@ -12,6 +12,7 @@ import {
   verifyTestKey,
   isAuthorizedAPIRequest,
   isServiceBindingOrAdmin,
+  enforceProductionMutationGuard,
   checkRateLimit,
   corsHeaders,
   withCors,
@@ -311,6 +312,27 @@ describe('isServiceBindingOrAdmin', () => {
   it('returns false for public hostname without admin token', () => {
     const req = createRequest('https://visibility.clodo.dev/api/data');
     expect(isServiceBindingOrAdmin(req, env)).toBe(false);
+  });
+});
+
+describe('enforceProductionMutationGuard', () => {
+  it('blocks mutating routes when tenant environment is sandbox', () => {
+    const req = new Request('https://visibility.clodo.dev/api/partner/tenants/x/branding', {
+      method: 'PATCH',
+    });
+    const tenant = { config: { operations: { environment: 'sandbox' } } };
+    const blocked = enforceProductionMutationGuard(req, tenant);
+    expect(blocked).toBeInstanceOf(Response);
+    expect(blocked.status).toBe(409);
+  });
+
+  it('allows mutating routes when tenant environment is production', () => {
+    const req = new Request('https://visibility.clodo.dev/api/partner/tenants/x/branding', {
+      method: 'PATCH',
+    });
+    const tenant = { config: { operations: { environment: 'production' } } };
+    const blocked = enforceProductionMutationGuard(req, tenant);
+    expect(blocked).toBeNull();
   });
 });
 

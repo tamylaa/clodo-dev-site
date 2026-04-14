@@ -8,6 +8,7 @@
  */
 
 import { TTL } from '../config/ttl.mjs';
+import { recordTenantUsageEvent, USAGE_EVENT_TYPE } from '../config/billing-reseller.mjs';
 
 /**
  * Run GSC data extraction with optional backfill and parallel Shopify extraction.
@@ -108,6 +109,18 @@ export async function runIndexingInspection(ctx, consolidatedData) {
         `[Orchestrator] ✓ Indexing inspection: ${report.summary.indexed} indexed, ${report.summary.notIndexed} not indexed`
       );
 
+      if (ctx?.tenant?.siteId) {
+        await recordTenantUsageEvent(ctx.env, ctx.tenant.siteId, {
+          type: USAGE_EVENT_TYPE.URL_INSPECTION,
+          quantity: Number(report.inspected) || 0,
+          meta: {
+            source: 'orchestrator',
+          },
+        }).catch(() => {
+          // Non-fatal metering write.
+        });
+      }
+
       // Check for indexing changes (newly deindexed pages)
       const { loadIndexingHistory, detectIndexingChanges } =
         await import('../extractors/gsc-indexing.mjs');
@@ -122,7 +135,7 @@ export async function runIndexingInspection(ctx, consolidatedData) {
 
       await ctx
         .kvPut('latest-indexing', JSON.stringify(report), { expirationTtl: TTL.CONSOLIDATED_DATA })
-        .catch(() => {});
+        .catch(() => { });
     }
 
     return report;

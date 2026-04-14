@@ -46,6 +46,16 @@ import {
     collectDomainAutomationStates,
     summarizeDomainObservability,
 } from '../tenancy/domain-automation-orchestrator.mjs';
+import {
+    normalizeMobileOnboardingPatch,
+    persistMobileOnboardingPatch,
+} from '../config/mobile-onboarding.mjs';
+import {
+    buildPartnerOnboardingChecklist,
+    evaluateProductionCertificateGate,
+    resolveSupportExperienceLinks,
+    sanitizeIncidentVendorInfrastructure,
+} from '../tenancy/provisioning-gate.mjs';
 import { PARTNER_PORTAL_HTML } from './partner-portal-view.mjs';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -120,15 +130,15 @@ async function enforcePartnerMutationQuota(env, tenantId, scope, weight = 1) {
  */
 export function requirePartnerAuth(request, env) {
     const auth = request.headers.get('Authorization') || '';
-    if (!auth.startsWith('Bearer ')) return false;
+    if (!auth.startsWith('Bearer ')) {return false;}
     const raw = auth.slice(7);
-    if (!raw) return false;
+    if (!raw) {return false;}
 
     // Prefer explicit PARTNER_TOKEN
     if (env.PARTNER_TOKEN) {
         // Timing-safe length-invariant compare
         const expected = env.PARTNER_TOKEN;
-        if (raw.length !== expected.length) return false;
+        if (raw.length !== expected.length) {return false;}
         let diff = 0;
         for (let i = 0; i < expected.length; i++) {
             diff |= raw.charCodeAt(i) ^ expected.charCodeAt(i);
@@ -178,6 +188,51 @@ function extractOperationsSummary(config) {
     };
 }
 
+function buildPartnerOnboardingStatus(env, config = {}) {
+    const brand = resolveBrand(env, { config });
+    return buildPartnerOnboardingChecklist(config, {
+        brand,
+        apiDocsUrl: '/api-docs',
+        openapiUrl: '/api/openapi.json',
+        openapiServer: String(config?.domainRouting?.appOrigin || config?.domainControl?.appOrigin || ''),
+    });
+}
+
+function buildSlaDashboardPayload(env, tenant, tenantId = '') {
+    const config = tenant?.config || {};
+    const operations = extractOperationsSummary(config);
+    const brand = resolveBrand(env, tenant || { config });
+    const supportLinks = resolveSupportExperienceLinks(config, brand);
+    const onboarding = buildPartnerOnboardingChecklist(config, {
+        brand,
+        apiDocsUrl: '/api-docs',
+        openapiUrl: '/api/openapi.json',
+    });
+    const certificateGate = evaluateProductionCertificateGate(config, {
+        checklist: onboarding,
+    });
+
+    return {
+        ok: true,
+        tenantId: tenantId || tenant?.siteId || '',
+        environment: operations.environment,
+        sla: {
+            uptimeTarget: operations.slaUptimeTarget,
+            responseTimeMs: operations.slaResponseTimeMs,
+            maintenanceWindowCron: operations.maintenanceWindowCron || null,
+        },
+        serviceStatus: operations.environment === 'sandbox' ? 'sandbox' : 'operational',
+        support: supportLinks,
+        docs: {
+            sections: onboarding.sections,
+            missingSections: onboarding.missingSections,
+            ready: onboarding.ready,
+        },
+        certificateGate,
+        timestamp: new Date().toISOString(),
+    };
+}
+
 // ─── Partner Portal HTML ─────────────────────────────────────────────────────
 
 // ─── Route Handlers ───────────────────────────────────────────────────────────
@@ -201,7 +256,7 @@ export function handlePartnerPortal(_request, _env, _tenant) {
  * GET /api/partner/tenants - list all tenants with branding + operations summaries.
  */
 export async function handlePartnerListTenants(request, env) {
-    if (!requirePartnerAuth(request, env)) return err('Unauthorized', 401);
+    if (!requirePartnerAuth(request, env)) {return err('Unauthorized', 401);}
 
     try {
         const siteIds = await listAllTenants(env);
@@ -209,6 +264,10 @@ export async function handlePartnerListTenants(request, env) {
             siteIds.map(async (siteId) => {
                 try {
                     const ctx = await resolveTenantContextForSite(env, siteId);
+                    const onboardingChecklist = buildPartnerOnboardingStatus(env, ctx?.config || {});
+                    const certificateGate = evaluateProductionCertificateGate(ctx?.config || {}, {
+                        checklist: onboardingChecklist,
+                    });
                     return {
                         id: siteId,
                         domain: ctx?.domain || '',
@@ -216,9 +275,47 @@ export async function handlePartnerListTenants(request, env) {
                         branding: extractBrandingSummary(env, ctx?.config),
                         operations: extractOperationsSummary(ctx?.config),
                         organizationId: ctx?.config?.tenantIsolation?.organizationId || '',
+                        onboardingChecklist,
+                        certificateGate: {
+                            allowed: certificateGate.allowed,
+                            reason: certificateGate.reason,
+                            missingSections: certificateGate.missingSections,
+                        },
                     };
                 } catch {
-                    return { id: siteId, domain: '', displayName: siteId, branding: {}, operations: { environment: 'production' }, organizationId: '' };
+                    return {
+                        id: siteId,
+                        domain: '',
+                        displayName: siteId,
+                        branding: {},
+                        operations: { environment: 'production' },
+                        organizationId: '',
+                        onboardingChecklist: {
+                            sections: {
+                                onboarding: false,
+                                branding_setup: false,
+                                tenant_management: false,
+                                api_integration: false,
+                            },
+                            missingSections: [
+                                'onboarding',
+                                'branding_setup',
+                                'tenant_management',
+                                'api_integration',
+                            ],
+                            ready: false,
+                        },
+                        certificateGate: {
+                            allowed: false,
+                            reason: 'Tenant context unavailable',
+                            missingSections: [
+                                'onboarding',
+                                'branding_setup',
+                                'tenant_management',
+                                'api_integration',
+                            ],
+                        },
+                    };
                 }
             })
         );
@@ -233,12 +330,16 @@ export async function handlePartnerListTenants(request, env) {
  * GET /api/partner/tenants/:tenantId - full config summary for one tenant.
  */
 export async function handlePartnerGetTenantDetails(request, env, tenantId) {
-    if (!requirePartnerAuth(request, env)) return err('Unauthorized', 401);
-    if (!tenantId) return err('tenantId is required');
+    if (!requirePartnerAuth(request, env)) {return err('Unauthorized', 401);}
+    if (!tenantId) {return err('tenantId is required');}
 
     try {
         const ctx = await resolveTenantContextForSite(env, tenantId);
-        if (!ctx) return err('Tenant not found', 404);
+        if (!ctx) {return err('Tenant not found', 404);}
+        const onboardingChecklist = buildPartnerOnboardingStatus(env, ctx.config || {});
+        const certificateGate = evaluateProductionCertificateGate(ctx.config || {}, {
+            checklist: onboardingChecklist,
+        });
 
         return json({
             ok: true,
@@ -249,6 +350,8 @@ export async function handlePartnerGetTenantDetails(request, env, tenantId) {
                 branding: extractBrandingSummary(env, ctx.config),
                 operations: extractOperationsSummary(ctx.config),
                 organizationId: ctx.config?.tenantIsolation?.organizationId || '',
+                onboardingChecklist,
+                certificateGate,
             },
         });
     } catch (e) {
@@ -262,8 +365,8 @@ export async function handlePartnerGetTenantDetails(request, env, tenantId) {
  * Only the explicitly provided fields are overwritten; others are preserved.
  */
 export async function handlePartnerUpdateTenantBranding(request, env, tenantId, ctx) {
-    if (!requirePartnerAuth(request, env)) return err('Unauthorized', 401);
-    if (!tenantId) return err('tenantId is required');
+    if (!requirePartnerAuth(request, env)) {return err('Unauthorized', 401);}
+    if (!tenantId) {return err('tenantId is required');}
 
     const quotaError = await enforcePartnerMutationQuota(env, tenantId, 'partner:branding:update');
     if (quotaError) {
@@ -278,11 +381,12 @@ export async function handlePartnerUpdateTenantBranding(request, env, tenantId, 
     }
 
     const kv = env.KV_CONFIG || env.KV_ANALYTICS;
-    if (!kv) return err('Config KV not available', 500);
+    if (!kv) {return err('Config KV not available', 500);}
 
     try {
         const existing = await loadConfig(env, tenantId);
-        if (!existing) return err('Tenant not found', 404);
+        if (!existing) {return err('Tenant not found', 404);}
+        let mobilePatch = {};
 
         // Only allow safe branding + domainControl fields
         const ALLOWED_BRANDING = ['productName', 'productTagline', 'logoUrl', 'faviconUrl', 'primaryColor', 'accentColor'];
@@ -320,7 +424,20 @@ export async function handlePartnerUpdateTenantBranding(request, env, tenantId, 
             }
         }
 
+        if (body.mobile && typeof body.mobile === 'object') {
+            mobilePatch = normalizeMobileOnboardingPatch(body.mobile);
+            if (Object.keys(mobilePatch).length > 0) {
+                existing.mobile = {
+                    ...(existing.mobile || {}),
+                    ...mobilePatch,
+                };
+            }
+        }
+
         await saveConfig(env, tenantId, existing);
+        if (Object.keys(mobilePatch).length > 0) {
+            await persistMobileOnboardingPatch(env, tenantId, mobilePatch).catch(() => false);
+        }
         scheduleAuditRevision(env, tenantId, existing, ctx, {
             audit: { source: 'partner-portal', scope: 'branding', actor: 'partner' },
         });
@@ -339,12 +456,12 @@ export async function handlePartnerUpdateTenantBranding(request, env, tenantId, 
  * GET /api/partner/tenants/:tenantId/usage - AI usage summary for one tenant.
  */
 export async function handlePartnerGetTenantUsage(request, env, tenantId) {
-    if (!requirePartnerAuth(request, env)) return err('Unauthorized', 401);
-    if (!tenantId) return err('tenantId is required');
+    if (!requirePartnerAuth(request, env)) {return err('Unauthorized', 401);}
+    if (!tenantId) {return err('tenantId is required');}
 
     try {
         const ctx = await resolveTenantContextForSite(env, tenantId);
-        if (!ctx) return err('Tenant not found', 404);
+        if (!ctx) {return err('Tenant not found', 404);}
 
         const meter = createAIMeter(ctx);
         const usage = await meter.getSummary();
@@ -360,8 +477,8 @@ export async function handlePartnerGetTenantUsage(request, env, tenantId) {
  * Body: { environment: 'sandbox' | 'production' }
  */
 export async function handlePartnerSandboxToggle(request, env, tenantId, ctx) {
-    if (!requirePartnerAuth(request, env)) return err('Unauthorized', 401);
-    if (!tenantId) return err('tenantId is required');
+    if (!requirePartnerAuth(request, env)) {return err('Unauthorized', 401);}
+    if (!tenantId) {return err('tenantId is required');}
 
     const quotaError = await enforcePartnerMutationQuota(env, tenantId, 'partner:sandbox:toggle');
     if (quotaError) {
@@ -381,11 +498,11 @@ export async function handlePartnerSandboxToggle(request, env, tenantId, ctx) {
     }
 
     const kv = env.KV_CONFIG || env.KV_ANALYTICS;
-    if (!kv) return err('Config KV not available', 500);
+    if (!kv) {return err('Config KV not available', 500);}
 
     try {
         const existing = await loadConfig(env, tenantId);
-        if (!existing) return err('Tenant not found', 404);
+        if (!existing) {return err('Tenant not found', 404);}
 
         existing.operations = existing.operations || {};
         existing.operations.environment = environment;
@@ -405,7 +522,7 @@ export async function handlePartnerSandboxToggle(request, env, tenantId, ctx) {
  * GET /api/partner/usage-rollup - aggregate usage across all tenants.
  */
 export async function handlePartnerUsageRollup(request, env) {
-    if (!requirePartnerAuth(request, env)) return err('Unauthorized', 401);
+    if (!requirePartnerAuth(request, env)) {return err('Unauthorized', 401);}
 
     try {
         const siteIds = await listAllTenants(env);
@@ -420,7 +537,7 @@ export async function handlePartnerUsageRollup(request, env) {
             siteIds.map(async (siteId) => {
                 try {
                     const ctx = await resolveTenantContextForSite(env, siteId);
-                    if (!ctx) return;
+                    if (!ctx) {return;}
 
                     const env_type = ctx.config?.operations?.environment || 'production';
                     if (env_type === 'sandbox') {
@@ -459,8 +576,8 @@ export async function handlePartnerUsageRollup(request, env) {
  * GET /api/partner/tenants/:tenantId/config-history
  */
 export async function handlePartnerTenantConfigHistory(request, env, tenantId) {
-    if (!requirePartnerAuth(request, env)) return err('Unauthorized', 401);
-    if (!tenantId) return err('tenantId is required');
+    if (!requirePartnerAuth(request, env)) {return err('Unauthorized', 401);}
+    if (!tenantId) {return err('tenantId is required');}
 
     try {
         const tenant = await resolveTenantContextForSite(env, tenantId);
@@ -496,9 +613,9 @@ export async function handlePartnerTenantConfigHistory(request, env, tenantId) {
  * POST /api/partner/tenants/:tenantId/config-history/:revisionId/rollback
  */
 export async function handlePartnerTenantConfigRollback(request, env, tenantId, revisionId, _ctx) {
-    if (!requirePartnerAuth(request, env)) return err('Unauthorized', 401);
-    if (!tenantId) return err('tenantId is required');
-    if (!revisionId) return err('revisionId is required');
+    if (!requirePartnerAuth(request, env)) {return err('Unauthorized', 401);}
+    if (!tenantId) {return err('tenantId is required');}
+    if (!revisionId) {return err('revisionId is required');}
 
     const quotaError = await enforcePartnerMutationQuota(env, tenantId, 'partner:config:rollback', 2);
     if (quotaError) {
@@ -549,8 +666,8 @@ export async function handlePartnerTenantConfigRollback(request, env, tenantId, 
  * GET /api/partner/tenants/:tenantId/offboarding-export
  */
 export async function handlePartnerTenantOffboardingExport(request, env, tenantId) {
-    if (!requirePartnerAuth(request, env)) return err('Unauthorized', 401);
-    if (!tenantId) return err('tenantId is required');
+    if (!requirePartnerAuth(request, env)) {return err('Unauthorized', 401);}
+    if (!tenantId) {return err('tenantId is required');}
 
     try {
         const tenant = await resolveTenantContextForSite(env, tenantId);
@@ -592,8 +709,8 @@ export async function handlePartnerTenantOffboardingExport(request, env, tenantI
  * POST /api/partner/tenants/:tenantId/offboard
  */
 export async function handlePartnerTenantOffboard(request, env, tenantId, ctx) {
-    if (!requirePartnerAuth(request, env)) return err('Unauthorized', 401);
-    if (!tenantId) return err('tenantId is required');
+    if (!requirePartnerAuth(request, env)) {return err('Unauthorized', 401);}
+    if (!tenantId) {return err('tenantId is required');}
 
     const quotaError = await enforcePartnerMutationQuota(env, tenantId, 'partner:offboarding', 3);
     if (quotaError) {
@@ -690,6 +807,67 @@ export async function handlePartnerTenantOffboard(request, env, tenantId, ctx) {
 }
 
 /**
+ * POST /api/partner/tenants/:tenantId/incident-notification
+ * Accepts incident context and returns sanitized payload with vendor
+ * infrastructure references removed before email delivery.
+ */
+export async function handlePartnerIncidentNotification(request, env, tenantId) {
+    if (!requirePartnerAuth(request, env)) {return err('Unauthorized', 401);}
+    if (!tenantId) {return err('tenantId is required');}
+
+    let body = {};
+    try {
+        body = (await request.json()) || {};
+    } catch {
+        return err('Invalid JSON body');
+    }
+
+    const tenant = await resolveTenantContextForSite(env, tenantId).catch(() => null);
+    if (!tenant) {
+        return err('Tenant not found', 404);
+    }
+
+    const quotaError = await enforcePartnerMutationQuota(
+        env,
+        tenantId,
+        'partner:incident:notify',
+        2
+    );
+    if (quotaError) {
+        return quotaError;
+    }
+
+    const rawSubject = String(body.subject || 'Service incident update').trim();
+    const rawMessage = String(body.message || '').trim();
+    const safeSubject = sanitizeIncidentVendorInfrastructure(rawSubject);
+    const safeMessage = sanitizeIncidentVendorInfrastructure(rawMessage);
+    const support = resolveSupportExperienceLinks(tenant.config || {}, resolveBrand(env, tenant));
+
+    if (!safeMessage) {
+        return err('message is required');
+    }
+
+    const incidentEmail = {
+        to: support.supportEmail || tenant?.config?.operations?.alertEmail || '',
+        subject: safeSubject,
+        text: safeMessage,
+        statusPageUrl: support.statusPageUrl || '',
+        incidentReportingUrl: support.incidentReportingUrl || '',
+    };
+
+    return json(
+        {
+            ok: true,
+            tenantId,
+            redacted: incidentEmail,
+            redactionApplied: safeSubject !== rawSubject || safeMessage !== rawMessage,
+        },
+        200,
+        { 'Cache-Control': 'no-store' }
+    );
+}
+
+/**
  * GET /api/sla/status - per-tenant SLA config + current operational health.
  * Does NOT reference vendor infrastructure URLs in its response - only
  * uses the tenant's own statusPageUrl / incidentReportingUrl fields.
@@ -699,11 +877,8 @@ export async function handlePartnerTenantOffboard(request, env, tenantId, ctx) {
  * @param {import('../tenancy/tenant-context.mjs').TenantContext|null} tenant
  */
 export async function handleSlaStatus(request, env, tenant) {
-    const slaConfig = extractOperationsSummary(tenant?.config);
-    const supportUrls = {
-        statusPageUrl: tenant?.config?.domainControl?.statusPageUrl || '',
-        incidentReportingUrl: tenant?.config?.domainControl?.incidentReportingUrl || '',
-    };
+    const payload = buildSlaDashboardPayload(env, tenant, tenant?.siteId || '');
+    const supportUrls = payload.support || {};
 
     // Lightweight health probe (KV availability - non-blocking)
     let storageStatus = 'operational';
@@ -714,24 +889,13 @@ export async function handleSlaStatus(request, env, tenant) {
     }
 
     const serviceStatus =
-        slaConfig.environment === 'sandbox' ? 'sandbox' : storageStatus;
+        payload.environment === 'sandbox' ? 'sandbox' : storageStatus;
 
     return json({
-        ok: true,
-        environment: slaConfig.environment,
-        sla: {
-            uptimeTarget: slaConfig.slaUptimeTarget,
-            responseTimeMs: slaConfig.slaResponseTimeMs,
-            maintenanceWindowCron: slaConfig.maintenanceWindowCron || null,
-        },
+        ...payload,
         serviceStatus,
-        // Branded URLs - pointing to partner's own status page, never vendor infra
-        ...(supportUrls.statusPageUrl
-            ? { statusPageUrl: supportUrls.statusPageUrl }
-            : {}),
-        ...(supportUrls.incidentReportingUrl
-            ? { incidentReportingUrl: supportUrls.incidentReportingUrl }
-            : {}),
+        ...(supportUrls.statusPageUrl ? { statusPageUrl: supportUrls.statusPageUrl } : {}),
+        ...(supportUrls.incidentReportingUrl ? { incidentReportingUrl: supportUrls.incidentReportingUrl } : {}),
         timestamp: new Date().toISOString(),
     });
 }

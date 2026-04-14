@@ -1,0 +1,116 @@
+{
+    "exceptions": [
+        {
+            "package": "hono",
+            "advisory": "GHSA-xh87-mx6m-69f3",
+            "expiresOn": "2026-05-31",
+            "owner": "platform-security",
+            "rationale": "Temporary waiver pending dependency upgrade and compatibility validation."
+        },
+        {
+            "package": "hono",
+            "advisory": "GHSA-5pq2-9x2x-5p6w",
+            "expiresOn": "2026-05-31",
+            "owner": "platform-security",
+            "rationale": "Temporary waiver pending dependency upgrade and compatibility validation."
+        },
+        {
+            "package": "hono",
+            "advisory": "GHSA-p6xx-57qc-3wxr",
+            "expiresOn": "2026-05-31",
+            "owner": "platform-security",
+            "rationale": "Temporary waiver pending dependency upgrade and compatibility validation."
+        },
+        {
+            "package": "hono",
+            "advisory": "GHSA-q5qw-h33p-qvwr",
+            "expiresOn": "2026-05-31",
+            "owner": "platform-security",
+            "rationale": "Temporary waiver pending dependency upgrade and compatibility validation."
+        },
+        {
+            "package": "hono",
+            "advisory": "GHSA-v8w9-8mx6-g223",
+            "expiresOn": "2026-05-31",
+            "owner": "platform-security",
+            "rationale": "Temporary waiver pending dependency upgrade and compatibility validation."
+        },
+        {
+            "package": "hono",
+            "advisory": "GHSA-26pp-8wgv-hjvm",
+            "expiresOn": "2026-05-31",
+            "owner": "platform-security",
+            "rationale": "Temporary waiver pending dependency upgrade and compatibility validation."
+        },
+        {
+            "package": "hono",
+            "advisory": "GHSA-r5rp-j6wh-rvv4",
+            "expiresOn": "2026-05-31",
+            "owner": "platform-security",
+            "rationale": "Temporary waiver pending dependency upgrade and compatibility validation."
+        },
+        {
+            "package": "hono",
+            "advisory": "GHSA-xpcf-pg52-r92g",
+            "expiresOn": "2026-05-31",
+            "owner": "platform-security",
+            "rationale": "Temporary waiver pending dependency upgrade and compatibility validation."
+        },
+        {
+            "package": "hono",
+            "advisory": "GHSA-xf4j-xp2r-rqqx",
+            "expiresOn": "2026-05-31",
+            "owner": "platform-security",
+            "rationale": "Temporary waiver pending dependency upgrade and compatibility validation."
+        },
+        {
+            "package": "hono",
+            "advisory": "GHSA-wmmm-f939-6g9c",
+            "expiresOn": "2026-05-31",
+            "owner": "platform-security",
+            "rationale": "Temporary waiver pending dependency upgrade and compatibility validation."
+        },
+        {
+            "package": "undici",
+            "advisory": "GHSA-f269-vfmq-vjvj",
+            "expiresOn": "2026-05-31",
+            "owner": "platform-security",
+            "rationale": "Transient transitive dependency issue through wrangler/miniflare pending upstream release adoption."
+        },
+        {
+            "package": "undici",
+            "advisory": "GHSA-2mjp-6q6p-2qxm",
+            "expiresOn": "2026-05-31",
+            "owner": "platform-security",
+            "rationale": "Transient transitive dependency issue through wrangler/miniflare pending upstream release adoption."
+        },
+        {
+            "package": "undici",
+            "advisory": "GHSA-vrm6-8vpv-qv8q",
+            "expiresOn": "2026-05-31",
+            "owner": "platform-security",
+            "rationale": "Transient transitive dependency issue through wrangler/miniflare pending upstream release adoption."
+        },
+        {
+            "package": "undici",
+            "advisory": "GHSA-v9p9-hfj2-hcw8",
+            "expiresOn": "2026-05-31",
+            "owner": "platform-security",
+            "rationale": "Transient transitive dependency issue through wrangler/miniflare pending upstream release adoption."
+        },
+        {
+            "package": "undici",
+            "advisory": "GHSA-4992-7rv2-5pvq",
+            "expiresOn": "2026-05-31",
+            "owner": "platform-security",
+            "rationale": "Transient transitive dependency issue through wrangler/miniflare pending upstream release adoption."
+        },
+        {
+            "package": "undici",
+            "advisory": "GHSA-phc3-fgpg-7m6h",
+            "expiresOn": "2026-05-31",
+            "owner": "platform-security",
+            "rationale": "Transient transitive dependency issue through wrangler/miniflare pending upstream release adoption."
+        }
+    ]
+}

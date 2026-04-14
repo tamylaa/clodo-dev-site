@@ -39,5 +39,23 @@ describe('billing-reseller-service', () => {
         expect(summary.usageReporting.enabled).toBe(true);
         expect(summary.usageReporting.estimatedRetailCents).toBeGreaterThan(0);
         expect(summary.usageReporting.estimatedMarginCents).toBeGreaterThanOrEqual(0);
+        expect(summary.partnerPricing?.policy).toBeDefined();
+        expect(summary.partnerPricing?.invoicePreview).toBeDefined();
+    });
+
+    it('surfaces vendor leak warnings in portal preview metadata', () => {
+        const summary = buildBillingResellerSummary({
+            mode: 'reseller',
+            vendorVisibility: 'hidden',
+            portalMode: 'external',
+            billingSupportLabel: 'Stripe billing desk',
+            partnerSupportEmail: 'billing@clientbrand.com',
+        }, {
+            productName: 'ClientBrand',
+        });
+
+        expect(summary.portal.hasVendorLeaks).toBe(true);
+        expect(summary.portal.vendorLeaks).toContain('billingSupportLabel');
+        expect(summary.riskFlags.some((flag) => flag.includes('Vendor naming may leak'))).toBe(true);
     });
 });

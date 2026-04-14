@@ -16,6 +16,84 @@ import { TenantContext, getDeployMode } from '@internal/cloudflare-wl-platform/t
 
 const _BRAND_HOST = new URL(PLATFORM_DEFAULTS.siteUrl).hostname;
 const LOCAL_DEV_HOSTS = new Set(['localhost', '127.0.0.1']);
+const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const SANDBOX_MUTATION_ALLOWLIST = [
+  /^\/my\/quick-login$/,
+  /^\/my\/enterprise$/,
+  /^\/api\/compliance\/consent$/,
+  /^\/api\/client-error$/,
+  /^\/api\/my\/nav-event$/,
+  /^\/api\/report-engagement$/,
+  /^\/api\/share-cta$/,
+  /^\/api\/partner\/tenants\/[^/]+\/sandbox$/,
+  /^\/api\/oauth\/.+/,
+  /^\/admin\/oauth\/.+/,
+  /^\/api\/auth\/sso\/.+/,
+];
+
+/**
+ * Block mutating requests when a tenant is in sandbox mode.
+ * Returns a Response when blocked, otherwise null.
+ */
+export function enforceProductionMutationGuard(request, tenant, options = {}) {
+  const method = String(request?.method || 'GET').toUpperCase();
+  if (!MUTATING_METHODS.has(method)) {
+    return null;
+  }
+
+  const bypass = String(request?.headers?.get('X-Allow-Sandbox-Mutation') || '')
+    .trim()
+    .toLowerCase();
+  if (bypass === '1' || bypass === 'true' || bypass === 'yes') {
+    return null;
+  }
+
+  const environment = String(
+    options.environment || tenant?.config?.operations?.environment || 'production'
+  )
+    .trim()
+    .toLowerCase();
+
+  if (environment !== 'sandbox') {
+    return null;
+  }
+
+  const path = (() => {
+    try {
+      return new URL(request.url).pathname;
+    } catch {
+      return '';
+    }
+  })();
+
+  const allowlist = Array.isArray(options.allowlist)
+    ? options.allowlist
+    : SANDBOX_MUTATION_ALLOWLIST;
+  if (allowlist.some((pattern) => pattern.test(path))) {
+    return null;
+  }
+
+  return new Response(
+    JSON.stringify({
+      ok: false,
+      error:
+        'Sandbox safety guard blocked this mutating route. Promote tenant to production before applying production mutations.',
+      guard: {
+        environment,
+        method,
+        path,
+        reason: 'sandbox_mutation_blocked',
+      },
+    }),
+    {
+      status: 409,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+      },
+    }
+  );
+}
 
 // ─── Auth Helpers ────────────────────────────────────────────────────────────
 

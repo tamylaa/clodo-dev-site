@@ -37,6 +37,8 @@ vi.mock('../../src/workers/middleware.mjs', () => ({
   validateRequiredSecrets: vi.fn(() => ({ ok: true, missing: [], warnings: [] })),
   corsHeaders: vi.fn(() => ({})),
   checkRateLimit: vi.fn(async () => ({ limited: false })),
+  enforceProductionMutationGuard: vi.fn(() => null),
+  buildTenantContextFromConfig: vi.fn((id, config, env) => ({ tenantId: id, config, env })),
 }));
 
 vi.mock('../../src/monitoring/error-monitor.mjs', () => ({
@@ -299,6 +301,108 @@ vi.mock('../../src/workers/affiliate-pages.mjs', () => ({
 
 vi.mock('../../src/sharing/share-admin.mjs', () => ({
   handleAdminListShares: vi.fn(async () => stubResponse('adminListShares')),
+}));
+
+vi.mock('../../src/workers/integration-routes.mjs', () => ({
+  handleApiDocsPage: vi.fn(async () => stubResponse('apiDocs')),
+  handleEmbeddedIntegrationMarketplacePage: vi.fn(async () => stubResponse('embeddedMarketplace')),
+  handleEmbedConfig: vi.fn(async () => stubResponse('embedConfig')),
+  handleIntegrationMarketplacePage: vi.fn(async () => stubResponse('marketplacePage')),
+  handleProvisioningGate: vi.fn(async () => stubResponse('provisioningGate')),
+  handleProvisioningCheck: vi.fn(async () => stubResponse('provisioningCheck')),
+  handleRateLimitUsageDashboard: vi.fn(async () => stubResponse('rateLimitUsage')),
+  handleWebhookDeliveryOverview: vi.fn(async () => stubResponse('webhookOverview')),
+  handleWebhookDeliveryTest: vi.fn(async () => stubResponse('webhookTest')),
+}));
+
+vi.mock('../../src/workers/partner-routes.mjs', () => ({
+  handlePartnerPortal: vi.fn(async () => stubResponse('partnerPortal')),
+  handlePartnerListTenants: vi.fn(async () => stubResponse('partnerListTenants')),
+  handlePartnerGetTenantDetails: vi.fn(async () => stubResponse('partnerTenantDetails')),
+  handlePartnerUpdateTenantBranding: vi.fn(async () => stubResponse('partnerUpdateBranding')),
+  handlePartnerGetTenantUsage: vi.fn(async () => stubResponse('partnerTenantUsage')),
+  handlePartnerSandboxToggle: vi.fn(async () => stubResponse('partnerSandboxToggle')),
+  handlePartnerUsageRollup: vi.fn(async () => stubResponse('partnerUsageRollup')),
+  handlePartnerTenantConfigHistory: vi.fn(async () => stubResponse('partnerConfigHistory')),
+  handlePartnerTenantConfigRollback: vi.fn(async () => stubResponse('partnerConfigRollback')),
+  handlePartnerTenantOffboardingExport: vi.fn(async () => stubResponse('partnerOffboardingExport')),
+  handlePartnerTenantOffboard: vi.fn(async () => stubResponse('partnerOffboard')),
+  handlePartnerIncidentNotification: vi.fn(async () => stubResponse('partnerIncident')),
+  handleSlaStatus: vi.fn(async () => stubResponse('slaStatus')),
+}));
+
+vi.mock('../../src/workers/mobile-compliance-routes.mjs', () => ({
+  handlePwaManifest: vi.fn(async () => stubResponse('pwaManifest')),
+  handlePwaRegisterScript: vi.fn(async () => stubResponse('pwaRegister')),
+  handleServiceWorkerScript: vi.fn(async () => stubResponse('serviceWorker')),
+  handleMobileConfig: vi.fn(async () => stubResponse('mobileConfig')),
+  handleMobilePushPublicKey: vi.fn(async () => stubResponse('mobilePushKey')),
+  handleMobileWhiteLabelAudit: vi.fn(async () => stubResponse('mobileAudit')),
+  handleDataResidency: vi.fn(async () => stubResponse('dataResidency')),
+  handleAuditExport: vi.fn(async () => stubResponse('auditExport')),
+  handleDpaStatus: vi.fn(async () => stubResponse('dpaStatus')),
+  handleComplianceSummary: vi.fn(async () => stubResponse('complianceSummary')),
+}));
+
+vi.mock('../../src/workers/webhook-routes.mjs', () => ({
+  handleListWebhooks: vi.fn(async () => stubResponse('listWebhooks')),
+  handleCreateWebhook: vi.fn(async () => stubResponse('createWebhook')),
+  handleUpdateWebhook: vi.fn(async () => stubResponse('updateWebhook')),
+  handleDeleteWebhook: vi.fn(async () => stubResponse('deleteWebhook')),
+  handleInternalWebhookDeliver: vi.fn(async () => stubResponse('internalWebhookDeliver')),
+}));
+
+vi.mock('../../src/workers/enterprise-sso-handler.mjs', () => ({
+  handleEnterpriseSsoRoutes: vi.fn(async () => stubResponse('enterpriseSso')),
+}));
+
+vi.mock('../../src/workers/mobile-html-injection.mjs', () => ({
+  injectMobileHeadElements: vi.fn((html) => html),
+}));
+
+vi.mock('../../src/workers/free-audit.mjs', () => ({
+  handleAuditPage: vi.fn(async () => stubResponse('auditPage')),
+  handleAuditRequest: vi.fn(async () => stubResponse('auditRequest')),
+  handleAuditConfirm: vi.fn(async () => stubResponse('auditConfirm')),
+}));
+
+vi.mock('../../src/config/mobile.mjs', () => ({
+  buildMobileMetaTags: vi.fn(() => []),
+}));
+
+vi.mock('../../src/config/i18n-messages.mjs', async () => {
+  const actual = await vi.importActual('../../src/config/i18n-messages.mjs');
+  return actual;
+});
+
+vi.mock('../../src/config/service-names.mjs', () => ({
+  SERVICE_NAMES: { INDEX_NOTIFICATION: 'index-notification' },
+}));
+
+vi.mock('@internal/cloudflare-wl-platform/brand', () => ({
+  resolveBrand: vi.fn(() => ({ productName: 'Visibility Engine', tagline: '', docsUrl: '', helpCenterUrl: '', supportPortalUrl: '', supportEmail: '' })),
+}));
+
+vi.mock('../../src/platform/logger.mjs', () => ({
+  requestLogger: vi.fn(() => ({})),
+  toStructuredConsole: vi.fn(() => ({ info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() })),
+}));
+
+vi.mock('../../src/config/security-headers.mjs', async () => {
+  const actual = await vi.importActual('../../src/config/security-headers.mjs');
+  return actual;
+});
+
+vi.mock('../../src/config/auth-runtime.mjs', () => ({
+  buildAuthSecurityHeaders: vi.fn(() => ({})),
+}));
+
+vi.mock('../../src/tenancy/provisioning-gate.mjs', () => ({
+  resolveSupportExperienceLinks: vi.fn(() => ({})),
+  buildPartnerOnboardingChecklist: vi.fn(() => ({ items: [], complete: true })),
+  evaluateProductionCertificateGate: vi.fn(() => ({ allowed: true })),
+  sanitizeIncidentVendorInfrastructure: vi.fn((d) => d),
+  PARTNER_DOC_SECTION_KEYS: [],
 }));
 
 
@@ -879,7 +983,12 @@ describe('index-notification router', () => {
       const body = await resp.json();
       expect(body.success).toBe(true);
       expect(resp.headers.get('Set-Cookie')).toContain('session=');
-      expect(createSession).toHaveBeenCalledWith(env, 'user@test.com', expect.any(Request));
+      expect(createSession).toHaveBeenCalledWith(
+        env,
+        'user@test.com',
+        expect.any(Request),
+        expect.objectContaining({ siteId: 'test-site' }),
+      );
     });
 
     it('logs QUICK_LOGIN event on success', async () => {

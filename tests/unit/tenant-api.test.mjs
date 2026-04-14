@@ -81,6 +81,41 @@ describe('Tenant API', () => {
       );
     });
 
+    it('persists mobile onboarding fields when provided', async () => {
+      const request = makeRequest('POST', '/api/tenants', {
+        siteId: 'mobile-site',
+        domain: 'mobile.example.com',
+        tier: 'growth',
+        mobile: {
+          pwaEnabled: true,
+          pwaName: 'Partner Mobile',
+          pwaShortName: 'PMobile',
+          pwaIconUrl192: 'https://cdn.partner.com/icon-192.png',
+          pwaIconUrl512: 'https://cdn.partner.com/icon-512.png',
+          pwaThemeColor: '#2244aa',
+          pushSenderName: 'Partner Alerts',
+          pushVapidPublicKey: 'PUSH_VAPID_PUBLIC_KEY_PARTNER',
+          appStoreName: 'Partner App',
+          appStoreDeveloper: 'Partner LLC',
+          appStoreId: '123456789',
+          playStoreId: 'com.partner.app'
+        }
+      }, {
+        Authorization: 'Bearer test-admin-token',
+      });
+
+      const response = await handleTenantRoutes(request, env);
+      expect(response.status).toBe(201);
+
+      const savedConfigRaw = env.KV_ANALYTICS._store['customer-config:mobile-site'];
+      expect(savedConfigRaw).toBeDefined();
+      const savedConfig = JSON.parse(savedConfigRaw);
+      expect(savedConfig.mobile.pwaEnabled).toBe(true);
+      expect(savedConfig.mobile.pwaName).toBe('Partner Mobile');
+      expect(savedConfig.mobile.pushVapidPublicKey).toBe('PUSH_VAPID_PUBLIC_KEY_PARTNER');
+      expect(savedConfig.mobile.appStoreDeveloper).toBe('Partner LLC');
+    });
+
     it('rejects missing siteId', async () => {
       const request = makeRequest('POST', '/api/tenants', { domain: 'test.com' }, {
         Authorization: 'Bearer test-admin-token',

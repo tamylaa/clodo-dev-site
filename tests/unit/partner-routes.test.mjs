@@ -10,7 +10,7 @@
  * via vi.mock so tests are self-contained.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 
 // ── Module mocks (hoisted) ───────────────────────────────────────────────────
 
@@ -144,6 +144,7 @@ import {
     handlePartnerTenantConfigRollback,
     handlePartnerTenantOffboardingExport,
     handlePartnerTenantOffboard,
+    handlePartnerIncidentNotification,
     handleSlaStatus,
 } from '../../src/workers/partner-routes.mjs';
 import {
@@ -170,7 +171,7 @@ function authedReq(path = '/', method = 'GET', body = null, token = 'admin-secre
         method,
         headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     };
-    if (body) opts.body = JSON.stringify(body);
+    if (body) {opts.body = JSON.stringify(body);}
     return new Request('https://app.example.com' + path, opts);
 }
 
@@ -242,6 +243,8 @@ describe('handlePartnerListTenants', () => {
         const t = body.tenants[0];
         expect(t).toHaveProperty('branding');
         expect(t).toHaveProperty('operations');
+        expect(t).toHaveProperty('onboardingChecklist');
+        expect(t).toHaveProperty('certificateGate');
         expect(t.operations).toHaveProperty('environment');
         expect(t.operations).toHaveProperty('slaUptimeTarget');
     });
@@ -300,6 +303,8 @@ describe('handlePartnerGetTenantDetails', () => {
         expect(body.tenant.id).toBe('tenant-alpha');
         expect(body.tenant.branding.docsUrl).toBe('https://docs.example.com');
         expect(body.tenant.operations.slaUptimeTarget).toBe(99.9);
+        expect(body.tenant.onboardingChecklist).toBeDefined();
+        expect(body.tenant.certificateGate).toBeDefined();
     });
 
     it('returns 400 when tenantId is missing', async () => {
@@ -547,6 +552,22 @@ describe('offboarding endpoints', () => {
     });
 });
 
+describe('handlePartnerIncidentNotification', () => {
+    it('redacts vendor infrastructure references before returning incident email payload', async () => {
+        const req = authedReq('/api/partner/tenants/tenant-alpha/incident-notification', 'POST', {
+            subject: 'Cloudflare workers.dev outage',
+            message: 'cloudflare workers.dev path degraded during wrangler deploy',
+        });
+        const res = await handlePartnerIncidentNotification(req, makeEnv(), 'tenant-alpha');
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.ok).toBe(true);
+        expect(body.redactionApplied).toBe(true);
+        expect(body.redacted.subject.toLowerCase()).not.toContain('cloudflare');
+        expect(body.redacted.text.toLowerCase()).not.toContain('workers.dev');
+    });
+});
+
 // ── handleSlaStatus ──────────────────────────────────────────────────────────
 
 describe('handleSlaStatus', () => {
@@ -565,8 +586,11 @@ describe('handleSlaStatus', () => {
         expect(body.sla.uptimeTarget).toBe(99.95);
         expect(body.sla.responseTimeMs).toBe(2500);
         expect(body.environment).toBe('production');
-        expect(body.statusPageUrl).toBe('https://status.partner.com');
-        expect(body.incidentReportingUrl).toBe('https://incidents.partner.com');
+        expect(body.statusPageUrl).toBe('https://status.partner.com/');
+        expect(body.incidentReportingUrl).toBe('https://incidents.partner.com/');
+        expect(body.docs).toBeDefined();
+        expect(body.support).toBeDefined();
+        expect(body.certificateGate).toBeDefined();
     });
 
     it('returns "sandbox" service status for sandbox tenants', async () => {

@@ -327,6 +327,22 @@ export async function getDownstreamInvoiceExport(db, siteId, exportId) {
     return row ? _hydrateInvoiceExportRecord(row) : null;
 }
 
+export async function getDownstreamInvoiceExportForPeriod(db, siteId, periodStart, periodEnd) {
+    await _ensureReady(db);
+    const scopedSiteId = _normalizeSiteScope(siteId);
+    const normalizedPeriodStart = _normalizeDateToken(periodStart, '');
+    const normalizedPeriodEnd = _normalizeDateToken(periodEnd, '');
+    if (!normalizedPeriodStart || !normalizedPeriodEnd) {
+        return null;
+    }
+
+    const row = await db
+        .prepare(QUERIES.getDownstreamInvoiceExportByPeriod)
+        .bind(scopedSiteId, normalizedPeriodStart, normalizedPeriodEnd)
+        .first();
+    return row ? _hydrateInvoiceExportRecord(row) : null;
+}
+
 export async function recordDownstreamInvoiceExport(db, siteId, input = {}, options = {}) {
     await _ensureReady(db);
     const scopedSiteId = _normalizeSiteScope(siteId);
@@ -334,6 +350,9 @@ export async function recordDownstreamInvoiceExport(db, siteId, input = {}, opti
     const id = _safeText(input?.id, 120) || _newId('invexp', scopedSiteId);
     const invoiceFormat = INVOICE_FORMATS.has(input?.invoiceFormat) ? input.invoiceFormat : 'json';
     const status = EXPORT_STATUSES.has(input?.status) ? input.status : 'generated';
+    const periodStart = _normalizeDateToken(input?.periodStart, new Date().toISOString().slice(0, 10));
+    const periodEnd = _normalizeDateToken(input?.periodEnd, new Date().toISOString().slice(0, 10));
+    const enforcePeriodUniqueness = options?.enforcePeriodUniqueness !== false;
     let scopedPriceBookId = _safeText(input?.priceBookId, 120) || null;
 
     if (scopedPriceBookId) {
@@ -346,14 +365,26 @@ export async function recordDownstreamInvoiceExport(db, siteId, input = {}, opti
         }
     }
 
+    if (enforcePeriodUniqueness) {
+        const existing = await getDownstreamInvoiceExportForPeriod(
+            db,
+            scopedSiteId,
+            periodStart,
+            periodEnd
+        );
+        if (existing) {
+            return existing;
+        }
+    }
+
     await db.prepare(QUERIES.insertDownstreamInvoiceExport).bind(
         id,
         scopedSiteId,
         scopedPriceBookId,
         invoiceFormat,
         status,
-        _normalizeDateToken(input?.periodStart, new Date().toISOString().slice(0, 10)),
-        _normalizeDateToken(input?.periodEnd, new Date().toISOString().slice(0, 10)),
+        periodStart,
+        periodEnd,
         _safeUpperCurrency(input?.currency || 'USD'),
         _safeInt(input?.estimatedWholesaleCents, 0),
         _safeInt(input?.estimatedRetailCents, 0),

@@ -107,6 +107,33 @@ function materializeInlineStylesWithClasses(html) {
   );
 }
 
+function sanitizeExternalHref(value, fallback = '') {
+  const raw = String(value || '').trim();
+  if (!raw) {
+    return fallback;
+  }
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+  } catch {
+    return fallback;
+  }
+  return fallback;
+}
+
+function sanitizeMailtoHref(email) {
+  const normalized = String(email || '').trim();
+  if (!normalized) {
+    return '';
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
+    return '';
+  }
+  return `mailto:${normalized}`;
+}
+
 /**
  * Render the auth gate landing page.
  * @param {Request} request
@@ -126,6 +153,7 @@ export function serveAuthGatePage(request, options = {}) {
     brand: optBrand = null,
     authIdentity = {},
     env = {},
+    showPartnerAdminPortalLink = false,
   } = options;
   const brand = optBrand || PLATFORM_DEFAULTS;
   const requestUrl = new URL(request.url);
@@ -170,6 +198,30 @@ export function serveAuthGatePage(request, options = {}) {
     primaryConsentScope,
     primaryInitiatePath,
   }).replace(/</g, '\\u003c');
+  const docsHref = sanitizeExternalHref(
+    brand.docsUrl,
+    `${workerUrl}${COMPLIANCE_PATHS.METHODOLOGY}`
+  );
+  const helpHref = sanitizeExternalHref(
+    brand.helpCenterUrl || brand.supportPortalUrl || brand.docsUrl,
+    docsHref
+  );
+  const supportPortalHref = sanitizeExternalHref(brand.supportPortalUrl, '');
+  const supportEmailHref = sanitizeMailtoHref(brand.supportEmail);
+  const supportFooterLinks = [
+    docsHref
+      ? `<a href="${escapeHtml(docsHref)}" target="_blank" rel="noopener">Documentation</a>`
+      : '',
+    helpHref
+      ? `<a href="${escapeHtml(helpHref)}" target="_blank" rel="noopener">Help</a>`
+      : '',
+    supportPortalHref
+      ? `<a href="${escapeHtml(supportPortalHref)}" target="_blank" rel="noopener">Support Portal</a>`
+      : '',
+    supportEmailHref
+      ? `<a href="${escapeHtml(supportEmailHref)}">Support Email</a>`
+      : '',
+  ].filter(Boolean);
 
   // ── Authenticated user: redirect to dashboard (no marketing page) ──────
   if (sessionUser && !errorMessage) {
@@ -501,8 +553,10 @@ export function serveAuthGatePage(request, options = {}) {
     <div class="topbar-right">
       <a href="${workerUrl}/cockpit" class="demo-link">See Live Demo →</a>
       <a href="${workerUrl}${COMPLIANCE_PATHS.TRUST}" style="color:var(--text-secondary);font-size:0.85rem;">Trust Center</a>
+      ${helpHref ? `<a href="${escapeHtml(helpHref)}" target="_blank" rel="noopener" style="color:var(--text-secondary);font-size:0.85rem;">Help</a>` : ''}
       <a href="https://shopify-seo.clodo.dev/landing" style="color:var(--text-secondary);font-size:0.85rem;" title="For Shopify merchants">🛍️ Shopify App</a>
       <a href="${workerUrl}${NAV_ITEMS.refer.path}" style="color:var(--text-secondary);font-size:0.85rem;">${NAV_ITEMS.refer.icon}\u00A0${NAV_ITEMS.refer.label}</a>
+      ${showPartnerAdminPortalLink ? `<a href="${workerUrl}/partner/admin" style="color:var(--text-secondary);font-size:0.85rem;">Partner Admin</a>` : ''}
       ${sessionUser ? `<a href="${workerUrl}/my" style="color:var(--accent);font-weight:600;">My Dashboard →</a>` : ''}
     </div>
   </header>
@@ -868,6 +922,7 @@ export function serveAuthGatePage(request, options = {}) {
     <div class="page-footer">
       <p>${escapeHtml(brand.productName)} \u00B7 Built on Cloudflare Workers \u00B7 <a href="${workerUrl}/cockpit" class="demo-link">Explore Demo \u2192</a></p>
       <div class="footer-links">
+        ${docsHref ? `<a href="${escapeHtml(docsHref)}" target="_blank" rel="noopener">Documentation</a>` : ''}
         <a href="${workerUrl}${COMPLIANCE_PATHS.TRUST}">Trust Center</a>
         <a href="${workerUrl}${COMPLIANCE_PATHS.STATUS}">Status</a>
         <a href="${workerUrl}${COMPLIANCE_PATHS.CHANGELOG}">Changelog</a>
@@ -877,12 +932,36 @@ export function serveAuthGatePage(request, options = {}) {
         <a href="${workerUrl}${COMPLIANCE_PATHS.SECURITY}">Security</a>
         <a href="${workerUrl}${COMPLIANCE_PATHS.DATA_PRACTICES}">Data Practices</a>
         <a href="${workerUrl}${COMPLIANCE_PATHS.CONSENT}">Consent</a>
+        ${supportFooterLinks.join('')}
       </div>
     </div>
   </div>
 
   <script nonce="${cspNonce}">
     var LOGIN_BRANDING = ${loginBrandingScript};
+
+    function resolvePartnerOrigin() {
+      var fromMeta = document.querySelector('meta[name="x-partner-origin"]')?.content || '';
+      var candidate = (fromMeta || '').trim();
+      if (!candidate) {
+        return '${workerUrl}';
+      }
+      try {
+        return new URL(candidate).origin;
+      } catch (_) {
+        return '${workerUrl}';
+      }
+    }
+
+    var PARTNER_ORIGIN = resolvePartnerOrigin();
+
+    function partnerUrl(path) {
+      var normalizedPath = String(path || '');
+      if (!normalizedPath.startsWith('/')) {
+        normalizedPath = '/' + normalizedPath;
+      }
+      return PARTNER_ORIGIN + normalizedPath;
+    }
 
     async function reconnectOAuth(btn) {
       btn.disabled = true;
@@ -920,7 +999,7 @@ export function serveAuthGatePage(request, options = {}) {
       if (!name || !email || !phone) { alert('Please fill in all required fields.'); return; }
       btn.disabled = true; btn.textContent = 'Submitting...';
       try {
-        var resp = await fetch('${workerUrl}/my/enterprise', {
+        var resp = await fetch(partnerUrl('/my/enterprise'), {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ name: name, email: email, phone: phone, company: document.getElementById('ent-company').value.trim(), countryCode: document.getElementById('ent-country').value })
         });
@@ -941,7 +1020,7 @@ export function serveAuthGatePage(request, options = {}) {
       }
 
       try {
-        var resp = await fetch('${workerUrl}/api/compliance/consent', {
+        var resp = await fetch(partnerUrl('/api/compliance/consent'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -979,11 +1058,11 @@ export function serveAuthGatePage(request, options = {}) {
         }
 
         if (LOGIN_BRANDING.primaryAuthFlow === 'enterprise_sso') {
-          window.location.href = '${workerUrl}' + LOGIN_BRANDING.primaryInitiatePath;
+          window.location.href = partnerUrl(LOGIN_BRANDING.primaryInitiatePath);
           return;
         }
 
-        var resp = await fetch('${workerUrl}' + LOGIN_BRANDING.primaryInitiatePath);
+        var resp = await fetch(partnerUrl(LOGIN_BRANDING.primaryInitiatePath));
         if (!resp.ok) throw new Error('Failed to start OAuth');
         var d = await resp.json();
         var popup = window.open(d.authUrl, 'oauth', 'width=600,height=700');
@@ -1001,7 +1080,7 @@ export function serveAuthGatePage(request, options = {}) {
             window.removeEventListener('message', oauthMsgHandler);
             // Use ?_just_oauth=1 so /my can run its post-OAuth KV retry logic
             // if this browser lands on an edge PoP before token propagation.
-            window.location.href = '${workerUrl}/my?_just_oauth=1';
+            window.location.href = partnerUrl('/my?_just_oauth=1');
           }
         }
         window.addEventListener('message', oauthMsgHandler);
@@ -1013,7 +1092,7 @@ export function serveAuthGatePage(request, options = {}) {
             // popup.closed fallback: KV write happened before the success page
             // rendered, so by the time the user closes it, propagation is done.
             // ?_just_oauth=1 triggers the server retry loop for the rare cold-PoP case.
-            window.location.href = '${workerUrl}/my?_just_oauth=1';
+            window.location.href = partnerUrl('/my?_just_oauth=1');
           }
         }, 1000);
         setTimeout(function() { clearInterval(interval); window.removeEventListener('message', oauthMsgHandler); if (!popup.closed) popup.close(); }, 300000);
@@ -1030,7 +1109,7 @@ export function serveAuthGatePage(request, options = {}) {
       if (value.indexOf('//') === 0) {
         value = 'https:' + value;
       }
-      if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(value)) {
+      if (!new RegExp('^[a-zA-Z][a-zA-Z0-9+.-]*://').test(value)) {
         value = 'https://' + value;
       }
       return value;
@@ -1071,7 +1150,7 @@ export function serveAuthGatePage(request, options = {}) {
       status.textContent = 'Validating credentials\u2026';
       try {
         // First initiate a minimal OAuth session (auto-creates session for API-key-only users)
-        var resp = await fetch('${workerUrl}/api/oauth/apikey-connect', {
+        var resp = await fetch(partnerUrl('/api/oauth/apikey-connect'), {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ platform: 'cloudflare', credentials: { cloudflareToken: token, cloudflareZoneId: zone } })
         });
@@ -1079,7 +1158,7 @@ export function serveAuthGatePage(request, options = {}) {
         status.classList.add('state-success');
         status.classList.remove('state-accent', 'state-danger');
         status.textContent = '\u2713 Connected! Redirecting to your dashboard\u2026';
-        setTimeout(function() { window.location.href = '${workerUrl}/my'; }, 1000);
+        setTimeout(function() { window.location.href = partnerUrl('/my'); }, 1000);
       } catch (e) {
         status.classList.add('state-danger');
         status.classList.remove('state-accent', 'state-success');
@@ -1097,7 +1176,7 @@ export function serveAuthGatePage(request, options = {}) {
         localStorage.setItem('_vis_ga4_prop', propId);
       } catch (e) { /* localStorage may be unavailable */ }
       try {
-        var resp = await fetch('${workerUrl}/api/oauth/google/initiate?provider=ga4&returnUrl=${encodeURIComponent('/my?_just_oauth=1')}&ga4PropertyId=' + encodeURIComponent(propId));
+        var resp = await fetch(partnerUrl('/api/oauth/google/initiate?provider=ga4&returnUrl=${encodeURIComponent('/my?_just_oauth=1')}&ga4PropertyId=' + encodeURIComponent(propId));
         if (!resp.ok) throw new Error('Failed to start OAuth');
         var d = await resp.json();
         var popup = window.open(d.authUrl, 'oauth', 'width=600,height=700');
@@ -1108,12 +1187,12 @@ export function serveAuthGatePage(request, options = {}) {
           if (e.data && e.data.type === 'oauth-success') {
             navigated = true; clearInterval(interval);
             window.removeEventListener('message', ga4MsgHandler);
-            window.location.href = '${workerUrl}/my?_just_oauth=1';
+            window.location.href = partnerUrl('/my?_just_oauth=1');
           }
         }
         window.addEventListener('message', ga4MsgHandler);
         var interval = setInterval(function() {
-          if (popup.closed && !navigated) { navigated = true; clearInterval(interval); window.removeEventListener('message', ga4MsgHandler); window.location.href = '${workerUrl}/my?_just_oauth=1'; }
+          if (popup.closed && !navigated) { navigated = true; clearInterval(interval); window.removeEventListener('message', ga4MsgHandler); window.location.href = partnerUrl('/my?_just_oauth=1'); }
         }, 1000);
         setTimeout(function() { clearInterval(interval); if (!popup.closed) popup.close(); }, 300000);
       } catch (e) { alert(e.message); }
@@ -1239,7 +1318,20 @@ function serveAuthenticatedReturnPage(workerUrl, sessionUser, brand = PLATFORM_D
     <p class="sub">Taking you to your dashboard\u2026</p>
     <a href="${workerUrl}/my" class="btn"><span class="spinner"></span>Open My Dashboard</a>
   </div>
-  <script nonce="${cspNonce}">setTimeout(function(){ window.location.href = '${workerUrl}/my'; }, 1500);</script>
+  <script nonce="${cspNonce}">
+    (function() {
+      var metaOrigin = document.querySelector('meta[name="x-partner-origin"]')?.content || '';
+      var targetOrigin = '${workerUrl}';
+      if (metaOrigin) {
+        try {
+          targetOrigin = new URL(metaOrigin).origin;
+        } catch (_) {
+          targetOrigin = '${workerUrl}';
+        }
+      }
+      setTimeout(function() { window.location.href = targetOrigin + '/my'; }, 1500);
+    })();
+  </script>
 </body>
 </html>`;
   const renderedHtml = materializeInlineStylesWithClasses(html);
@@ -1325,16 +1417,39 @@ function serveWelcomeBackPage(workerUrl, email, brand = PLATFORM_DEFAULTS) {
   </div>
 
   <script nonce="${cspNonce}">
+    function resolvePartnerOrigin() {
+      var fromMeta = document.querySelector('meta[name="x-partner-origin"]')?.content || '';
+      var candidate = (fromMeta || '').trim();
+      if (!candidate) {
+        return '${workerUrl}';
+      }
+      try {
+        return new URL(candidate).origin;
+      } catch (_) {
+        return '${workerUrl}';
+      }
+    }
+
+    var PARTNER_ORIGIN = resolvePartnerOrigin();
+
+    function partnerUrl(path) {
+      var normalizedPath = String(path || '');
+      if (!normalizedPath.startsWith('/')) {
+        normalizedPath = '/' + normalizedPath;
+      }
+      return PARTNER_ORIGIN + normalizedPath;
+    }
+
     async function quickReconnect() {
       var btn = document.getElementById('reconnect-btn');
       var status = document.getElementById('status');
       btn.disabled = true; btn.textContent = 'Reconnecting\u2026';
       status.classList.add('show');
       try {
-        var resp = await fetch('${workerUrl}/my/quick-login', { method: 'POST', credentials: 'same-origin' });
+        var resp = await fetch(partnerUrl('/my/quick-login'), { method: 'POST', credentials: 'same-origin' });
         if (resp.ok) {
           var data = await resp.json();
-          if (data.success) { window.location.href = '${workerUrl}/my'; return; }
+          if (data.success) { window.location.href = partnerUrl('/my'); return; }
         }
         // Tokens expired — fall back to OAuth
         status.textContent = 'Session expired \u2014 redirecting to Google\u2026';
@@ -1347,7 +1462,7 @@ function serveWelcomeBackPage(workerUrl, email, brand = PLATFORM_DEFAULTS) {
 
     async function startFreshOAuth() {
       try {
-        var resp = await fetch('${workerUrl}/api/oauth/google/initiate?provider=gsc&returnUrl=${encodeURIComponent('/my?_just_oauth=1')}');
+        var resp = await fetch(partnerUrl('/api/oauth/google/initiate?provider=gsc&returnUrl=${encodeURIComponent('/my?_just_oauth=1')}'));
         if (!resp.ok) throw new Error('Failed to start OAuth');
         var d = await resp.json();
         var popup = window.open(d.authUrl, 'oauth', 'width=600,height=700');
@@ -1358,12 +1473,12 @@ function serveWelcomeBackPage(workerUrl, email, brand = PLATFORM_DEFAULTS) {
           if (e.data && e.data.type === 'oauth-success') {
             navigated = true; clearInterval(interval);
             window.removeEventListener('message', reconnectMsgHandler);
-            window.location.href = '${workerUrl}/my?_just_oauth=1';
+            window.location.href = partnerUrl('/my?_just_oauth=1');
           }
         }
         window.addEventListener('message', reconnectMsgHandler);
         var interval = setInterval(function() {
-          if (popup.closed && !navigated) { navigated = true; clearInterval(interval); window.removeEventListener('message', reconnectMsgHandler); window.location.href = '${workerUrl}/my?_just_oauth=1'; }
+          if (popup.closed && !navigated) { navigated = true; clearInterval(interval); window.removeEventListener('message', reconnectMsgHandler); window.location.href = partnerUrl('/my?_just_oauth=1'); }
         }, 1000);
         setTimeout(function() { clearInterval(interval); window.removeEventListener('message', reconnectMsgHandler); if (!popup.closed) popup.close(); }, 300000);
       } catch (e) { alert(e.message); }

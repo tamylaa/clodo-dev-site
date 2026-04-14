@@ -38,7 +38,7 @@ jobs:
         run: npm ci
 
       - name: Security audit
-        run: npm audit --omit=dev --audit-level=high || true
+        run: npm run ci:security-audit
 
       - name: Lint
         run: npm run lint
@@ -69,6 +69,15 @@ jobs:
 
       - name: Run tests
         run: npm run test
+
+      - name: Run tests with coverage
+        run: npm run test:coverage
+
+      - name: Enforce coverage thresholds
+        run: npm run ci:coverage
+
+      - name: Enforce skip budget
+        run: npm run ci:skip-budget
 
   do_migration_gate:
     name: DO Migration Gate (T5-07)
@@ -108,10 +117,16 @@ jobs:
       - name: Run integration suite
         run: npm run test:integration
 
+  e2e_gate:
+    name: E2E Gate
+    needs: [test, do_migration_gate, integration]
+    uses: ./.github/workflows/e2e.yml
+    secrets: inherit
+
   deploy:
     name: Deploy to Cloudflare
     runs-on: ubuntu-latest
-    needs: [test, do_migration_gate, integration]
+    needs: [test, do_migration_gate, integration, e2e_gate]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     environment:
       name: production

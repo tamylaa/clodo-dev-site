@@ -8,7 +8,11 @@
  *
  * Routes (wired in index-notification.mjs):
  *   GET  /manifest.webmanifest                  → tenant PWA manifest (JSON)
+ *   GET  /sw.js                                 → consuming-app service worker
+ *   GET  /mobile-pwa-register.js                → service-worker registration helper script
  *   GET  /api/mobile/config                     → mobile config summary (auth required)
+ *   GET  /api/mobile/push/public-key            → resolved VAPID public key (auth required)
+ *   GET  /api/admin/mobile/audit                → assertMobileWhiteLabel gaps (auth required)
  *   GET  /api/compliance/data-residency         → declared residency posture (auth)
  *   GET  /api/compliance/audit-export           → SIEM-compatible audit log export (auth)
  *   GET  /api/compliance/dpa-status             → DPA / security posture summary (auth)
@@ -20,13 +24,18 @@
 import { requirePartnerAuth } from './partner-routes.mjs';
 import { loadConfig, listConfigRevisions } from '@internal/cloudflare-wl-platform/config';
 import { listAllTenants } from '@internal/cloudflare-wl-platform/tenancy';
-import { DATA_RESIDENCY_REGION_VALUES } from '../config/mobile.mjs';
+import {
+    assertMobileWhiteLabel,
+    buildPwaManifest,
+    DATA_RESIDENCY_REGION_VALUES,
+} from '../config/mobile.mjs';
 import { resolveBrand } from '@internal/cloudflare-wl-platform/brand';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 const JSON_CT = { 'Content-Type': 'application/json; charset=utf-8' };
 const MANIFEST_CT = { 'Content-Type': 'application/manifest+json; charset=utf-8' };
+const JS_CT = { 'Content-Type': 'application/javascript; charset=utf-8' };
 
 function json(data, status = 200) {
     return new Response(JSON.stringify(data), { status, headers: JSON_CT });
@@ -42,6 +51,11 @@ function resolveTenant(request, env) {
     return url.searchParams.get('tenantId') || env.DEFAULT_TENANT_ID || '';
 }
 
+function resolveRequestedTenant(request) {
+    const url = new URL(request.url);
+    return url.searchParams.get('tenantId') || '';
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // PWA Web App Manifest
 // ─────────────────────────────────────────────────────────────────────────────
@@ -55,58 +69,104 @@ function resolveTenant(request, env) {
  */
 export async function handlePwaManifest(request, env) {
     const tenantId = resolveTenant(request, env);
-    const config = tenantId ? await loadConfig(env, tenantId) : null;
-    // Only use resolved brand values when a tenant config is present; otherwise
-    // the platform defaults in resolveBrand() would mask the 'App' last-resort
-    // fallback that browsers expect from an unconfigured manifest route.
-    const brand = config ? resolveBrand(env, { config }) : {};
-    const mobile = config?.mobile || {};
+    const config = tenantId ? (await loadConfig(env, tenantId)) || {} : {};
+    const manifest = buildPwaManifest(config);
 
-    const name = mobile.pwaName || brand.productName || 'App';
-    const shortName = mobile.pwaShortName || name.slice(0, 12);
-    const themeColor = mobile.pwaThemeColor || brand.primaryColor || '#3b82f6';
-    const bgColor = mobile.pwaBackgroundColor || '#ffffff';
-    const displayMode = mobile.pwaDisplayMode || 'standalone';
-    const orientation = mobile.pwaOrientation || 'any';
-    const startUrl = mobile.pwaStartUrl || '/';
-    const scope = mobile.pwaScope || '/';
-    const description = mobile.pwaDescription || brand.tagline || '';
-
-    const icons = [];
-    if (mobile.pwaIconUrl192) {
-        icons.push({ src: mobile.pwaIconUrl192, sizes: '192x192', type: 'image/png' });
-    }
-    if (mobile.pwaIconUrl512) {
-        icons.push({
-            src: mobile.pwaIconUrl512,
-            sizes: '512x512',
-            type: 'image/png',
-            purpose: 'maskable any',
-        });
-    }
-    // Always include a fallback favicon as a minimal icon if no app icons configured
-    if (icons.length === 0 && brand.faviconUrl) {
-        icons.push({ src: brand.faviconUrl, sizes: 'any', type: 'image/png' });
-    }
-
-    const manifest = {
+    // Keep route-level fallback behavior deterministic for unconfigured tenants.
+    const name = manifest.name || 'App';
+    const shortName = manifest.short_name || name.slice(0, 12) || 'App';
+    const mergedManifest = {
+        ...manifest,
         name,
         short_name: shortName,
-        theme_color: themeColor,
-        background_color: bgColor,
-        display: displayMode,
-        orientation,
-        start_url: startUrl,
-        scope,
-        ...(description && { description }),
-        ...(icons.length > 0 && { icons }),
+        display: manifest.display || 'standalone',
+        orientation: manifest.orientation || 'any',
+        start_url: manifest.start_url || '/',
+        scope: manifest.scope || '/',
+        theme_color: manifest.theme_color || '#3b82f6',
+        background_color: manifest.background_color || '#ffffff',
     };
 
-    return new Response(JSON.stringify(manifest, null, 2), {
+    return new Response(JSON.stringify(mergedManifest, null, 2), {
         status: 200,
         headers: {
             ...MANIFEST_CT,
             'Cache-Control': 'public, max-age=3600',
+        },
+    });
+}
+
+/**
+ * GET /mobile-pwa-register.js
+ *
+ * Small helper script injected into HTML when PWA is enabled.
+ */
+export function handlePwaRegisterScript() {
+    const script = "if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js'); }";
+    return new Response(script, {
+        status: 200,
+        headers: {
+            ...JS_CT,
+            'Cache-Control': 'public, max-age=300',
+        },
+    });
+}
+
+/**
+ * GET /sw.js
+ *
+ * Consuming-app service worker. Platform intentionally does not ship this.
+ */
+export function handleServiceWorkerScript() {
+    const script = `
+const CACHE_NAME = 'va-pwa-v1';
+const CACHE_URLS = ['/', '/manifest.webmanifest'];
+
+self.addEventListener('install', (event) => {
+    event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(CACHE_URLS)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (event) => {
+    event.waitUntil(
+        caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)))).then(() => self.clients.claim())
+    );
+});
+
+self.addEventListener('fetch', (event) => {
+    if (event.request.method !== 'GET') return;
+
+    const requestUrl = new URL(event.request.url);
+    const isStaticAsset = requestUrl.pathname.startsWith('/assets/') || requestUrl.pathname.endsWith('.js') || requestUrl.pathname.endsWith('.css');
+
+    if (!isStaticAsset) {
+        event.respondWith(fetch(event.request).catch(() => caches.match(event.request)));
+        return;
+    }
+
+    event.respondWith(
+        caches.match(event.request).then((cached) => {
+            const networkFetch = fetch(event.request)
+                .then((response) => {
+                    if (response && response.status === 200) {
+                        const copy = response.clone();
+                        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+                    }
+                    return response;
+                })
+                .catch(() => cached);
+
+            return cached || networkFetch;
+        })
+    );
+});
+`.trim();
+
+    return new Response(script, {
+        status: 200,
+        headers: {
+            ...JS_CT,
+            'Cache-Control': 'no-cache',
+            'Service-Worker-Allowed': '/',
         },
     });
 }
@@ -148,10 +208,87 @@ export async function handleMobileConfig(request, env) {
         appleWebAppCapable: Boolean(mobile.appleWebAppCapable),
         appleWebAppTitle: mobile.appleWebAppTitle || mobile.pwaName || brand.productName || '',
         pushSenderName: mobile.pushSenderName || '',
+        pushVapidPublicKey: mobile.pushVapidPublicKey || '',
+        appStoreName: mobile.appStoreName || '',
         appStoreId: mobile.appStoreId || '',
         playStoreId: mobile.playStoreId || '',
         appStoreDeveloper: mobile.appStoreDeveloper || '',
         notes: mobile.notes || '',
+    });
+}
+
+/**
+ * GET /api/mobile/push/public-key?tenantId=...
+ *
+ * Resolves the VAPID key via Wrangler secret name stored in config.mobile.
+ */
+export async function handleMobilePushPublicKey(request, env) {
+    if (!requirePartnerAuth(request, env)) {
+        return err('Unauthorized', 401);
+    }
+
+    const tenantId = resolveTenant(request, env);
+    if (!tenantId) return err('tenantId required', 400);
+
+    const config = await loadConfig(env, tenantId);
+    const secretName = String(config?.mobile?.pushVapidPublicKey || '').trim();
+    if (!secretName) {
+        return err('mobile.pushVapidPublicKey (Wrangler secret name) is not configured', 422);
+    }
+
+    const resolvedPublicKey = env?.[secretName];
+    if (!resolvedPublicKey) {
+        return err(`Wrangler secret '${secretName}' is not configured in this environment`, 404);
+    }
+
+    return json({
+        ok: true,
+        tenantId,
+        keyName: secretName,
+        publicKey: String(resolvedPublicKey),
+    });
+}
+
+/**
+ * GET /api/admin/mobile/audit?tenantId=...
+ *
+ * Surfaces white-label mobile gaps for partner admin dashboards.
+ */
+export async function handleMobileWhiteLabelAudit(request, env) {
+    if (!requirePartnerAuth(request, env)) {
+        return err('Unauthorized', 401);
+    }
+
+    const requestedTenantId = resolveRequestedTenant(request);
+    if (requestedTenantId) {
+        const config = await loadConfig(env, requestedTenantId);
+        const audit = assertMobileWhiteLabel(config || {});
+        return json({
+            ok: true,
+            tenantId: requestedTenantId,
+            complete: audit.complete,
+            gaps: audit.gaps,
+        });
+    }
+
+    const tenantIds = await listAllTenants(env).catch(() => []);
+    const audits = await Promise.all(
+        tenantIds.map(async (tenantId) => {
+            const config = await loadConfig(env, tenantId).catch(() => null);
+            const audit = assertMobileWhiteLabel(config || {});
+            return {
+                tenantId,
+                complete: audit.complete,
+                gaps: audit.gaps,
+            };
+        })
+    );
+
+    return json({
+        ok: true,
+        tenantCount: audits.length,
+        completeCount: audits.filter((entry) => entry.complete).length,
+        audits,
     });
 }
 

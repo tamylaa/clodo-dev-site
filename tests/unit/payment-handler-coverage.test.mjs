@@ -1827,6 +1827,46 @@ describe('handlePortal', () => {
     expect(resp.status).toBe(401);
   });
 
+  it('should return external partner portal URL when descriptor is ready', async () => {
+    mockGetSessionUser.mockResolvedValueOnce({ email: 'user@test.com' });
+    const env = makeEnv();
+    const req = makeRequest('/my/billing/portal', { method: 'POST' });
+
+    const resp = await handlePortal(req, env, {
+      config: {
+        billingReseller: {
+          portalMode: 'external',
+          partnerPortalUrl: 'https://partner.example.com/billing',
+          partnerSupportEmail: 'billing@partner.example.com',
+        },
+      },
+    });
+
+    expect(resp.status).toBe(200);
+    const data = await resp.json();
+    expect(data.mode).toBe('external');
+    expect(data.portalUrl).toBe('https://partner.example.com/billing');
+  });
+
+  it('should return 409 when external partner portal configuration is incomplete', async () => {
+    mockGetSessionUser.mockResolvedValueOnce({ email: 'user@test.com' });
+    const env = makeEnv();
+    const req = makeRequest('/my/billing/portal', { method: 'POST' });
+
+    const resp = await handlePortal(req, env, {
+      config: {
+        billingReseller: {
+          portalMode: 'external',
+          partnerSupportEmail: 'billing@partner.example.com',
+        },
+      },
+    });
+
+    expect(resp.status).toBe(409);
+    const data = await resp.json();
+    expect(data.error).toContain('Portal configuration incomplete');
+  });
+
   it('should return 404 when no Stripe customer on record', async () => {
     mockGetSessionUser.mockResolvedValueOnce({ email: 'user@test.com' });
     mockD1GetSubscription.mockResolvedValueOnce(null); // No subscription

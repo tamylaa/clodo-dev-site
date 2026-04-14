@@ -24,6 +24,7 @@ import {
   verifyTestKey,
   validateRequiredSecrets,
   buildTenantContextFromConfig,
+  enforceProductionMutationGuard,
 } from './middleware.mjs';
 import { captureError, ErrorSeverity } from '../monitoring/error-monitor.mjs';
 import { handleGetErrors, handleClearErrors } from './error-dashboard.mjs';
@@ -61,6 +62,7 @@ import { handleAdminUsers } from './admin-users-dashboard.mjs';
 import { handleAdminEnrich } from './admin-enrichment.mjs';
 import { handleTenantRoutes } from '../tenancy/tenant-api.mjs';
 import { resolveTenantContext } from '@internal/cloudflare-wl-platform/tenancy';
+import { buildMobileMetaTags } from '../config/mobile.mjs';
 import {
   destroySession,
   getRememberedEmail,
@@ -118,16 +120,33 @@ import {
   handlePartnerTenantConfigRollback,
   handlePartnerTenantOffboardingExport,
   handlePartnerTenantOffboard,
+  handlePartnerIncidentNotification,
   handleSlaStatus,
 } from './partner-routes.mjs';
 import {
   handlePwaManifest,
+  handlePwaRegisterScript,
+  handleServiceWorkerScript,
   handleMobileConfig,
+  handleMobilePushPublicKey,
+  handleMobileWhiteLabelAudit,
   handleDataResidency,
   handleAuditExport,
   handleDpaStatus,
   handleComplianceSummary,
 } from './mobile-compliance-routes.mjs';
+import { injectMobileHeadElements } from './mobile-html-injection.mjs';
+import {
+  handleApiDocsPage,
+  handleEmbeddedIntegrationMarketplacePage,
+  handleEmbedConfig,
+  handleIntegrationMarketplacePage,
+  handleProvisioningGate,
+  handleProvisioningCheck,
+  handleRateLimitUsageDashboard,
+  handleWebhookDeliveryOverview,
+  handleWebhookDeliveryTest,
+} from './integration-routes.mjs';
 
 // ── Free Audit (public, no-auth) ──────────────────────────────────────────
 import { handleAuditPage, handleAuditRequest, handleAuditConfirm } from './free-audit.mjs';
@@ -245,6 +264,58 @@ app.use('*', async (c, next) => {
   await next();
 });
 
+// Sandbox guard: block production mutations when tenant is marked as sandbox.
+app.use('*', async (c, next) => {
+  if (isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    await next();
+    return;
+  }
+
+  const blocked = enforceProductionMutationGuard(c.req.raw, c.get('tenant'));
+  if (blocked) {
+    c.res = blocked;
+    return;
+  }
+
+  await next();
+});
+
+// Inject mobile meta tags (including x-partner-origin) into all HTML responses.
+app.use('*', async (c, next) => {
+  await next();
+
+  const contentType = String(c.res.headers.get('Content-Type') || '').toLowerCase();
+  if (!contentType.includes('text/html')) {
+    return;
+  }
+
+  const tenant = c.get('tenant');
+  const config = tenant?.config || {};
+  const mobileTags = buildMobileMetaTags(config);
+  const hasPartnerOriginTag = mobileTags.some((tag) => tag?.name === 'x-partner-origin');
+  if (!hasPartnerOriginTag) {
+    mobileTags.push({
+      name: 'x-partner-origin',
+      content: new URL(c.req.url).origin,
+    });
+  }
+  const pwaEnabled = Boolean(config?.mobile?.pwaEnabled);
+
+  if ((!mobileTags || mobileTags.length === 0) && !pwaEnabled) {
+    return;
+  }
+
+  const html = await c.res.text();
+  const transformed = injectMobileHeadElements(html, mobileTags, { pwaEnabled });
+  const headers = new Headers(c.res.headers);
+  headers.delete('Content-Length');
+  c.res = new Response(transformed === html ? html : transformed, {
+    status: c.res.status,
+    statusText: c.res.statusText,
+    headers,
+  });
+});
+
 // Affiliate attribution: detect ?ref=CODE in any URL and set cookie
 app.use('*', affiliateAttributionMiddleware);
 
@@ -254,7 +325,7 @@ app.use('*', async (c, next) => {
   await next();
   // Only set cookies on navigational HTML responses (not API/JSON/beacon endpoints)
   const ct = c.res.headers.get('Content-Type') || '';
-  if (!ct.includes('text/html')) return;
+  if (!ct.includes('text/html')) {return;}
 
   // Attribution cookie write is non-critical — never break a rendered HTML response.
   try {
@@ -393,12 +464,17 @@ async function renderPublicAuthEntry(c) {
   const brand = resolveBrand(c.req.raw, c.env, tenant);
   const rememberedEmail = await getRememberedEmail(c.req.raw, c.env);
   const sessionUser = await getSessionUser(c.req.raw, c.env);
+  const showPartnerAdminPortalLink =
+    tenant?.config?.operations?.showPartnerAdminPortalLink === true ||
+    tenant?.config?.operations?.partnerAdminPortalEnabled === true ||
+    isServiceBindingOrAdmin(c.req.raw, c.env);
   return serveAuthGatePage(c.req.raw, {
     rememberedEmail,
     sessionUser,
     brand,
     authIdentity: tenant?.config?.authIdentity || {},
     env: c.env,
+    showPartnerAdminPortalLink,
   });
 }
 
@@ -420,6 +496,20 @@ app.get('/evidence', (c) => handleEvidencePage(c.req.raw, c.env, c.get('tenant')
 app.get('/.well-known/security.txt', (c) => handleSecurityTxt(c.req.raw, c.env, c.get('tenant')));
 app.get('/security.txt', (c) => handleSecurityTxt(c.req.raw, c.env, c.get('tenant')));
 app.get('/sitemap.xml', (c) => handleSitemapXml(c.req.raw));
+app.get('/api-docs', (c) => handleApiDocsPage(c.req.raw, c.env, c.get('tenant')));
+app.get('/integrations', (c) => handleIntegrationMarketplacePage(c.req.raw, c.env, c.get('tenant')));
+app.get('/embed/integrations', (c) => {
+  const response = handleEmbeddedIntegrationMarketplacePage(c.req.raw, c.env, c.get('tenant'));
+  const allowedOrigins = c.get('tenant')?.config?.embed?.allowedEmbedOrigins ?? [];
+  const embedCsp = resolveEmbedContentSecurityPolicy(allowedOrigins);
+  const headers = new Headers(response.headers);
+  headers.set('Content-Security-Policy', embedCsp);
+  if (allowedOrigins.length > 0) {
+    headers.delete('X-Frame-Options');
+  }
+  return new Response(response.body, { status: response.status, headers });
+});
+app.get('/.well-known/embed-config', (c) => handleEmbedConfig(c.req.raw, c.env, c.get('tenant')));
 
 // Records user disclosure acceptance before OAuth initiation.
 app.post('/api/compliance/consent', async (c) => {
@@ -890,6 +980,42 @@ app.post('/api/webhooks/deliver', async (c) => {
   return handleInternalWebhookDeliver(c.req.raw, c.env, c.executionCtx);
 });
 
+// Integration management APIs
+app.get('/api/integrations/provisioning-check', async (c) => {
+  const hasAccess =
+    isServiceBindingOrAdmin(c.req.raw, c.env) || (await isAuthorizedAPIRequest(c.req.raw, c.env));
+  if (!hasAccess) {
+    return c.json({ ok: false, error: 'Unauthorized' }, 401);
+  }
+  return handleProvisioningCheck(c.req.raw, c.env, c.get('tenant'));
+});
+
+app.get('/api/integrations/provisioning-gate', async (c) => {
+  const hasAccess =
+    isServiceBindingOrAdmin(c.req.raw, c.env) || (await isAuthorizedAPIRequest(c.req.raw, c.env));
+  if (!hasAccess) {
+    return c.json({ ok: false, error: 'Unauthorized' }, 401);
+  }
+  return handleProvisioningGate(c.req.raw, c.env, c.get('tenant'));
+});
+
+app.get('/api/integrations/usage-dashboard', async (c) => {
+  const hasAccess =
+    isServiceBindingOrAdmin(c.req.raw, c.env) || (await isAuthorizedAPIRequest(c.req.raw, c.env));
+  if (!hasAccess) {
+    return c.json({ ok: false, error: 'Unauthorized' }, 401);
+  }
+  return handleRateLimitUsageDashboard(c.req.raw, c.env, c.get('tenant'));
+});
+
+app.get('/api/integrations/webhooks/delivery', requireTier('growth'), async (c) => {
+  return handleWebhookDeliveryOverview(c.req.raw, c.env, c.get('tenant'));
+});
+
+app.post('/api/integrations/webhooks/delivery/test', requireTier('growth'), async (c) => {
+  return handleWebhookDeliveryTest(c.req.raw, c.env, c.get('tenant'), c.executionCtx);
+});
+
 // ═══════════════════════════════════════════════════════════════════════════
 // Partner Admin Portal Routes
 // ═══════════════════════════════════════════════════════════════════════════
@@ -949,14 +1075,24 @@ app.post('/api/partner/tenants/:tenantId/offboard', (c) =>
   handlePartnerTenantOffboard(c.req.raw, c.env, c.req.param('tenantId'), c.executionCtx)
 );
 
+// Partner API — incident notification payload redaction preview/delivery
+app.post('/api/partner/tenants/:tenantId/incident-notification', (c) =>
+  handlePartnerIncidentNotification(c.req.raw, c.env, c.req.param('tenantId'))
+);
+
 // SLA status — tenant-scoped, vendor-agnostic
 app.get('/api/sla/status', (c) => handleSlaStatus(c.req.raw, c.env, c.get('tenant')));
 
 // ── Mobile & PWA ─────────────────────────────────────────────────────────────
 // Public manifest — served to the browser during PWA install; tenant-branded.
 app.get('/manifest.webmanifest', (c) => handlePwaManifest(c.req.raw, c.env));
+// Public consuming-app service worker and registration helper.
+app.get('/sw.js', () => handleServiceWorkerScript());
+app.get('/mobile-pwa-register.js', () => handlePwaRegisterScript());
 // Admin: mobile config summary for partner portal.
 app.get('/api/mobile/config', (c) => handleMobileConfig(c.req.raw, c.env));
+app.get('/api/mobile/push/public-key', (c) => handleMobilePushPublicKey(c.req.raw, c.env));
+app.get('/api/admin/mobile/audit', (c) => handleMobileWhiteLabelAudit(c.req.raw, c.env));
 
 // ── Compliance & Data Residency ───────────────────────────────────────────────
 app.get('/api/compliance/data-residency', (c) => handleDataResidency(c.req.raw, c.env));
