@@ -171,7 +171,7 @@ function authedReq(path = '/', method = 'GET', body = null, token = 'admin-secre
         method,
         headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     };
-    if (body) {opts.body = JSON.stringify(body);}
+    if (body) { opts.body = JSON.stringify(body); }
     return new Request('https://app.example.com' + path, opts);
 }
 
@@ -549,6 +549,21 @@ describe('offboarding endpoints', () => {
         expect(body.ok).toBe(true);
         expect(body.status).toBe('staged');
         expect(unregisterTenant).not.toHaveBeenCalled();
+    });
+
+    it('executes deactivation when consent is valid and purgeSkipped=false', async () => {
+        const req = authedReq('/api/partner/tenants/tenant-alpha/offboard', 'POST', {
+            consent: true,
+            confirmPhrase: 'OFFBOARD tenant-alpha',
+            purgeSkipped: false,
+            exportAcknowledged: true,
+        });
+        const res = await handlePartnerTenantOffboard(req, makeEnv(), 'tenant-alpha', { waitUntil: vi.fn() });
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.ok).toBe(true);
+        expect(body.status).toBe('deactivated');
+        expect(unregisterTenant).toHaveBeenCalledWith(expect.any(Object), 'tenant-alpha');
     });
 });
 

@@ -1,0 +1,95 @@
+name: Admin Provisioning E2E (Staging Manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_environment:
+        description: GitHub environment to use (staging only)
+        required: true
+        default: staging
+        type: choice
+        options:
+          - staging
+      base_url:
+        description: Optional HTTPS staging base URL override
+        required: false
+        type: string
+
+jobs:
+  admin_provisioning_e2e:
+    name: Admin provisioning journey (staging)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: ${{ inputs.target_environment }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Resolve and validate staging target
+        id: resolve_target
+        shell: bash
+        run: |
+          if [ -n "${{ inputs.base_url }}" ]; then
+            BASE_URL="${{ inputs.base_url }}"
+          elif [ -n "${{ vars['ADMIN_PROVISIONING_E2E_BASE_URL'] }}" ]; then
+            BASE_URL="${{ vars['ADMIN_PROVISIONING_E2E_BASE_URL'] }}"
+          elif [ -n "${{ vars['WHITE_LABEL_GATE_BASE_URL'] }}" ]; then
+            BASE_URL="${{ vars['WHITE_LABEL_GATE_BASE_URL'] }}"
+          else
+            echo "::error::Provide base_url input or set ADMIN_PROVISIONING_E2E_BASE_URL on the staging environment."
+            exit 1
+          fi
+
+          if [[ "$BASE_URL" != https://* ]]; then
+            echo "::error::base_url must be an https URL."
+            exit 1
+          fi
+
+          if [[ "$BASE_URL" == *"visibility.clodo.dev"* ]]; then
+            echo "::error::Refusing to run admin provisioning mutation flow against production host. Use staging URL only."
+            exit 1
+          fi
+
+          echo "base_url=$BASE_URL" >> "$GITHUB_OUTPUT"
+          echo "Resolved staging target: $BASE_URL"
+
+      - name: Validate auth setup
+        shell: bash
+        env:
+          ADMIN_TOKEN: ${{ secrets['ADMIN_TOKEN'] }}
+          COOKIE_SESSION: ${{ secrets['COOKIE_SESSION'] }}
+        run: |
+          if [ -z "$ADMIN_TOKEN" ] && [ -z "$COOKIE_SESSION" ]; then
+            echo "::error::Set ADMIN_TOKEN or COOKIE_SESSION secret on staging environment."
+            exit 1
+          fi
+
+      - name: Run admin provisioning E2E journey
+        env:
+          ADMIN_PROVISIONING_E2E: '1'
+          ADMIN_PROVISIONING_E2E_ALLOW_PROD: '0'
+          BASE_URL: ${{ steps.resolve_target.outputs.base_url }}
+          ADMIN_BEARER_TOKEN: ${{ secrets['ADMIN_TOKEN'] }}
+          ADMIN_TOKEN: ${{ secrets['ADMIN_TOKEN'] }}
+          COOKIE_SESSION: ${{ secrets['COOKIE_SESSION'] }}
+        run: npx playwright test tests/e2e/admin-provisioning-journey.spec.mjs --config tests/e2e/playwright.config.mjs --reporter=list
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-provisioning-playwright-report
+          path: tests/e2e/playwright-report
