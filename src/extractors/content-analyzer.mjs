@@ -101,7 +101,7 @@ async function analyzeSinglePage(url, { timeout, userAgent }) {
     const finalUrl = response.url; // After redirects
 
     const elements = extractSEOElements(html, url);
-    const issues = detectSEOIssues(elements, url);
+    const issues = detectSEOIssues(elements, url, finalUrl !== url ? finalUrl : undefined);
     const suggestions = generateSpecificSuggestions(elements, issues, url);
 
     return {
@@ -431,6 +431,40 @@ function extractSEOElements(html, url) {
   const langMatch = html.match(/<html[^>]+lang=["']([^"']+)["']/i);
   elements.language = langMatch ? langMatch[1] : null;
 
+  // ── Hreflang Tags ─────────────────────────────────────────────────
+  // Extract all <link rel="alternate" hreflang="..."> for locale validation.
+  const hreflangMatches = html.matchAll(
+    /<link[^>]+rel=["']alternate["'][^>]+hreflang=["']([^"']+)["'][^>]+href=["']([^"']+)["'][^>]*>/gi
+  );
+  const hreflangMatchesAlt = html.matchAll(
+    /<link[^>]+hreflang=["']([^"']+)["'][^>]+rel=["']alternate["'][^>]+href=["']([^"']+)["'][^>]*>/gi
+  );
+  // Also capture href-first ordering
+  const hreflangHrefFirst = html.matchAll(
+    /<link[^>]+href=["']([^"']+)["'][^>]+rel=["']alternate["'][^>]+hreflang=["']([^"']+)["'][^>]*>/gi
+  );
+  const hreflangSet = new Map();
+  for (const m of hreflangMatches) {
+    hreflangSet.set(m[1], m[2]);
+  }
+  for (const m of hreflangMatchesAlt) {
+    hreflangSet.set(m[1], m[2]);
+  }
+  for (const m of hreflangHrefFirst) {
+    hreflangSet.set(m[2], m[1]);
+  }
+  elements.hreflang = Array.from(hreflangSet.entries()).map(([lang, href]) => ({ lang, href }));
+  elements.hasHreflang = elements.hreflang.length > 0;
+  elements.hasXDefault = elements.hreflang.some((h) => h.lang === 'x-default');
+
+  // ── Google Site Verification ──────────────────────────────────────
+  // Detect whether the Google Search Console ownership-verification meta tag is present.
+  const gsvMatch =
+    html.match(/<meta[^>]+name=["']google-site-verification["'][^>]+content=["']([^"']+)["']/i) ||
+    html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+name=["']google-site-verification["']/i);
+  elements.googleSiteVerification = gsvMatch ? gsvMatch[1] : null;
+  elements.hasGoogleSiteVerification = Boolean(elements.googleSiteVerification);
+
   // ── Extraction Confidence (SSR/JS blind-spot guard) ──────────────
   const extractionQuality = assessExtractionConfidence(html, elements);
   elements.renderMode = 'raw-html';
@@ -504,10 +538,11 @@ function assessExtractionConfidence(html, el) {
  * Each issue includes a type, severity, and actionable message.
  *
  * @param {SEOElements} el - Extracted SEO elements
- * @param {string} url - Page URL
+ * @param {string} url - Page URL (the URL that was requested / crawled)
+ * @param {string} [finalUrl] - Final URL after any redirects (undefined when no redirect occurred)
  * @returns {SEOIssue[]}
  */
-function detectSEOIssues(el, url) {
+function detectSEOIssues(el, url, finalUrl) {
   const issues = [];
 
   // Data trust warning: this page may be JS shell / non-rendered HTML.
@@ -667,7 +702,72 @@ function detectSEOIssues(el, url) {
     }
   }
 
+  // Canonical pointing to its own redirect source
+  // Detected when: this page was reached via a redirect (finalUrl !== url)
+  // AND the canonical in the HTML still points back to the pre-redirect URL.
+  // This is an indexing killer — Google sees canonical → redirecting URL and
+  // may refuse to index either version.
+  if (finalUrl && el.canonical) {
+    const normFinal = _normIssueUrl(finalUrl);
+    const normOriginal = _normIssueUrl(url);
+    const normCanonical = _normIssueUrl(el.canonical);
+    if (normCanonical === normOriginal && normCanonical !== normFinal) {
+      issues.push({
+        type: 'canonical_points_to_redirect',
+        severity: 'critical',
+        message:
+          `Canonical tag points to the redirect source (${url}) instead of the final URL (${finalUrl}). ` +
+          `Google reads the canonical from the served page and sees a URL that permanently redirects, ` +
+          `causing it to doubt which version to index and often suppressing both.`,
+        current: el.canonical,
+        suggested: finalUrl,
+      });
+    }
+  }
+
+  // Google Search Console verification tag
+  // Only flag on root-like pages to avoid noise on every article.
+  if (!el.hasGoogleSiteVerification) {
+    const urlPath = (() => { try { return new URL(url).pathname; } catch { return url; } })();
+    const isRootLike = urlPath === '/' || urlPath === '' || /^\/[a-z]{2}\/?$/.test(urlPath);
+    if (isRootLike) {
+      issues.push({
+        type: 'missing_gsc_verification',
+        severity: 'warning',
+        message:
+          'No Google Search Console verification meta tag found. Without GSC ownership verification, ' +
+          'you cannot submit a sitemap, inspect URLs, or request indexing — all critical for new sites.',
+      });
+    }
+  }
+
+  // Hreflang present but x-default is missing
+  if (el.hasHreflang && !el.hasXDefault) {
+    issues.push({
+      type: 'hreflang_missing_x_default',
+      severity: 'warning',
+      message:
+        'hreflang tags are present but x-default is missing. ' +
+        'Add <link rel="alternate" hreflang="x-default" href="..."> to tell Google which version to show users whose locale has no match.',
+    });
+  }
+
   return issues;
+}
+
+/**
+ * Normalise a URL to its pathname+search for canonical comparison.
+ * Strips trailing slash inconsistency for comparison purposes.
+ * @param {string} url
+ * @returns {string}
+ */
+function _normIssueUrl(url) {
+  try {
+    const u = new URL(url);
+    return (u.pathname.replace(/\/$/, '') || '/') + u.search;
+  } catch {
+    return url.replace(/\/$/, '');
+  }
 }
 
 /**

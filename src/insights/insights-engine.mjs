@@ -36,6 +36,8 @@ import { detectIndexQuality } from './index-quality-detector.mjs';
 import { detectSerpOwnershipDepth } from './serp-ownership-detector.mjs';
 import { detectOwnershipDeterioration } from './ownership-deterioration-detector.mjs';
 import { detectOwnershipMomentum } from './ownership-momentum-detector.mjs';
+import { detectSitemapHealth } from './sitemap-health-detector.mjs';
+import { detectPlatformReadiness } from './platform-readiness-detector.mjs';
 
 /**
  * @typedef {Object} InsightResult
@@ -114,6 +116,8 @@ export async function runInsightsEngine(consolidatedData, options = {}) {
       detectOwnershipDeterioration(consolidatedData, options)
     ),
     _safeRun('ownership-momentum', () => detectOwnershipMomentum(consolidatedData, options)),
+    _safeRun('sitemap-health', () => detectSitemapHealth(consolidatedData, options)),
+    _safeRun('platform-readiness', () => detectPlatformReadiness(consolidatedData, options)),
   ];
 
   const detectorResults = await Promise.all(detectorPromises);

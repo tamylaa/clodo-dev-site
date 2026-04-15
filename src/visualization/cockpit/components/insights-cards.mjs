@@ -90,6 +90,8 @@ export function buildInsightsSummaryCard(engineOutput) {
     'serp-ownership': '🏆 SERP Ownership',
     'ownership-deterioration': '📉 Ownership Deterioration',
     'ownership-momentum': '📈 Ownership Momentum',
+    'sitemap-health': '🗺️ Sitemap Health',
+    'platform-readiness': '⚙️ Platform Readiness',
   };
 
   const high = insights.filter((i) => i.severity === 'critical' || i.severity === 'high').length;

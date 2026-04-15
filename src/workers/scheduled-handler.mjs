@@ -31,6 +31,9 @@ import { isUninstallPolicyEnforced, runScheduledPurgeCheck } from '../platform/s
 import { SERVICE_NAMES } from '../config/service-names.mjs';
 import { runDomainAutomationForTenant } from '../tenancy/domain-automation-orchestrator.mjs';
 import { exportAuthAuditLog, postAuthAuditWebhook } from '../tenancy/auth-audit-export.mjs';
+import { SITEMAP_HEALTH_THRESHOLDS } from '../config/analysis-constants.mjs';
+import { fetchSitemapUrls, fetchSitemapHealth } from '../extractors/sitemap-auditor.mjs';
+import { buildPlatformReadiness } from '../insights/platform-readiness-detector.mjs';
 
 const log = toStructuredConsole(
   createLogger({ service: SERVICE_NAMES.SCHEDULED_HANDLER, logInTest: true })
@@ -995,8 +998,26 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
           [];
         let pageUrls = [...new Set(gscPages.map((p) => p.page || p.url).filter(Boolean))];
 
+        // When GSC data is sparse (new/unindexed sites), bootstrap URL discovery
+        // from the sitemap so technical issues are detectable even before indexing.
+        const siteUrl = tenant.getSiteUrl();
+        if (pageUrls.length < SITEMAP_HEALTH_THRESHOLDS.GSC_SPARSE_THRESHOLD && siteUrl) {
+          try {
+            const sitemapUrls = await fetchSitemapUrls(siteUrl, CONTENT_AUDIT_LIMITS.AUTO_CRAWL_MAX_PAGES);
+            if (sitemapUrls.length > 0) {
+              const gscSet = new Set(pageUrls);
+              for (const u of sitemapUrls) {
+                if (!gscSet.has(u)) pageUrls.push(u);
+                if (pageUrls.length >= CONTENT_AUDIT_LIMITS.AUTO_CRAWL_MAX_PAGES) break;
+              }
+              log.log(`[Scheduled:${tenant.siteId}] Sitemap bootstrap: ${sitemapUrls.length} URLs found, using ${pageUrls.length} total`);
+            }
+          } catch (sitemapBootstrapErr) {
+            log.warn(`[Scheduled:${tenant.siteId}] Sitemap URL bootstrap failed (non-fatal):`, sitemapBootstrapErr.message);
+          }
+        }
+
         if (pageUrls.length === 0) {
-          const siteUrl = tenant.getSiteUrl();
           if (siteUrl) {
             pageUrls = [siteUrl];
           }
@@ -1034,6 +1055,27 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
           await import('../insights/answer-surface-trendline.mjs');
         const contentAudit = await tenant.kvGet('latest-content-audit', 'json');
         const indexingResults = await tenant.kvGet('latest-indexing', 'json');
+
+        // Fetch sitemap health for the dedicated sitemap-health-detector.
+        // Runs on every daily pipeline because sitemap health can regress silently.
+        let sitemapHealth;
+        const siteUrlForHealth = tenant.getSiteUrl();
+        if (siteUrlForHealth) {
+          try {
+            sitemapHealth = await fetchSitemapHealth(siteUrlForHealth);
+          } catch (smErr) {
+            log.warn(`[Scheduled:${tenant.siteId}] Sitemap health fetch failed (non-fatal):`, smErr.message);
+          }
+        }
+
+        const platformReadiness = buildPlatformReadiness({
+          consolidatedData,
+          sitemapHealth,
+          contentAudit,
+          gscConnected: Boolean(consolidatedData?.gsc || consolidatedData?.gscData),
+          cloudflareConnected: Boolean(consolidatedData?.cloudflare),
+        });
+
         const ownershipTrendline = await loadOwnershipRollupsFromR2(tenant.env.R2_ANALYTICS, {
           tenantId: tenant.siteId,
           siteId: tenant.siteId,
@@ -1044,6 +1086,8 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
           siteUrl: tenant.getSiteUrl(),
           contentAudit: contentAudit || undefined,
           indexingResults: indexingResults || undefined,
+          sitemapHealth: sitemapHealth || undefined,
+          platformReadiness: platformReadiness || undefined,
           productName: tenant.brand?.productName || undefined,
           aiEngine: aiEngine?.enabled ? aiEngine : undefined,
           ownershipTrendline: ownershipTrendline || undefined,

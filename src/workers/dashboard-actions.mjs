@@ -13,6 +13,9 @@ import { createAnalyticsConfigManager } from '../ai/config-manager.mjs';
 import { parseContactsFromEnv } from '../notifications/index.js';
 import { TTL, TTL_MS } from '../config/ttl.mjs';
 import { CONTENT_AUDIT_LIMITS } from '../config/content-audit-limits.mjs';
+import { SITEMAP_HEALTH_THRESHOLDS } from '../config/analysis-constants.mjs';
+import { fetchSitemapUrls, fetchSitemapHealth } from '../extractors/sitemap-auditor.mjs';
+import { buildPlatformReadiness } from '../insights/platform-readiness-detector.mjs';
 import { APP_BRAND_DEFAULTS as PLATFORM_DEFAULTS } from '../config/app-brand.mjs';
 import { ACTION_ROUTES } from '../config/api-constants.mjs';
 import { extractShopifyPlanContext, SHOPIFY_PLAN_LIMITS } from './shopify-plan-context.mjs';
@@ -962,6 +965,17 @@ export async function handleDashboardActions(request, env, ctx) {
               consolidatedData?.pages ||
               [];
             let pageUrls = [...new Set(gscPages.map((p) => p.page || p.url).filter(Boolean))];
+            // Bootstrap from sitemap when GSC data is sparse (new/unindexed sites).
+            if (pageUrls.length < SITEMAP_HEALTH_THRESHOLDS.GSC_SPARSE_THRESHOLD && env.SITE_URL) {
+              try {
+                const sitemapUrls = await fetchSitemapUrls(env.SITE_URL, CONTENT_AUDIT_LIMITS.AUTO_CRAWL_MAX_PAGES);
+                const gscSet = new Set(pageUrls);
+                for (const u of sitemapUrls) {
+                  if (!gscSet.has(u)) pageUrls.push(u);
+                  if (pageUrls.length >= CONTENT_AUDIT_LIMITS.AUTO_CRAWL_MAX_PAGES) break;
+                }
+              } catch { /* sitemap bootstrap non-critical */ }
+            }
             if (pageUrls.length === 0 && env.SITE_URL) {
               pageUrls = [env.SITE_URL];
             }
@@ -989,6 +1003,32 @@ export async function handleDashboardActions(request, env, ctx) {
           logger.warn('[TriggerAnalysis] Auto-crawl failed (non-critical):', crawlErr.message);
         }
 
+        // Build platform readiness snapshot and persist so the cockpit can surface
+        // prerequisite issues immediately without waiting for the next cron pipeline.
+        let platformReadiness = null;
+        try {
+          const consolidatedData = await env.KV_ANALYTICS.get('latest-consolidated', 'json');
+          const latestContentAudit = await env.KV_ANALYTICS.get('latest-content-audit', 'json');
+          let sitemapHealthSnap = null;
+          if (env.SITE_URL) {
+            sitemapHealthSnap = await fetchSitemapHealth(env.SITE_URL).catch(() => null);
+          }
+          platformReadiness = buildPlatformReadiness({
+            consolidatedData,
+            sitemapHealth: sitemapHealthSnap,
+            contentAudit: latestContentAudit,
+            gscConnected: Boolean(consolidatedData?.gsc || consolidatedData?.gscData),
+            cloudflareConnected: Boolean(consolidatedData?.cloudflare),
+          });
+          await env.KV_ANALYTICS.put(
+            'platform-readiness',
+            JSON.stringify({ ...platformReadiness, computedAt: new Date().toISOString() }),
+            { expirationTtl: TTL.CONSOLIDATED_DATA }
+          );
+        } catch (prErr) {
+          logger.warn('[TriggerAnalysis] Platform readiness build failed (non-fatal):', prErr.message);
+        }
+
         return new Response(
           JSON.stringify({
             success: true,
@@ -999,6 +1039,7 @@ export async function handleDashboardActions(request, env, ctx) {
             hasData: Boolean(result.consolidate),
             hasRecommendations: Boolean(result.analyze),
             contentAuditRan,
+            platformReadiness: platformReadiness || undefined,
             timestamp: new Date().toISOString(),
           }),
           { headers: { 'Content-Type': 'application/json' } }

@@ -269,6 +269,49 @@ export const OWNERSHIP_MOMENTUM_THRESHOLDS = Object.freeze({
   MIN_CONFIDENCE: 'medium',
 });
 
+// ── Sitemap Health Audit ────────────────────────────────────────────────
+
+/**
+ * Thresholds for sitemap integrity detection.
+ * The detector fetches sitemap.xml and spot-checks each <loc> entry via HEAD request.
+ */
+export const SITEMAP_HEALTH_THRESHOLDS = Object.freeze({
+  /** GSC page count below which we bootstrap URLs from sitemap instead. */
+  GSC_SPARSE_THRESHOLD: 5,
+  /** Max <loc> entries to HEAD-check per audit run (subrequest budget). */
+  MAX_SPOT_CHECK_URLS: 10,
+  /** Redirecting entry ratio that indicates a systemic sitemap problem. */
+  REDIRECT_RATIO_WARN: 0.3,
+  /** Fetch timeout per HEAD request (ms). */
+  HEAD_REQUEST_TIMEOUT_MS: 8000,
+});
+
+/**
+ * Severity labels for sitemap-health detector outputs.
+ */
+export const SITEMAP_HEALTH_SEVERITY = Object.freeze({
+  /** All key sitemap entries redirect — indexing is severely impaired. */
+  ALL_REDIRECT: 'critical',
+  /** Majority of sampled entries redirect. */
+  MOSTLY_REDIRECT: 'high',
+  /** Material fraction of entries redirect. */
+  SOME_REDIRECT: 'medium',
+  /** Sitemap itself is missing or returns an error. */
+  SITEMAP_MISSING: 'high',
+  /** No redirecting entries found — sitemap is healthy. */
+  HEALTHY: 'info',
+});
+
+/**
+ * Output-size caps for sitemap-health insight data.
+ */
+export const SITEMAP_HEALTH_LIMITS = Object.freeze({
+  /** Max redirecting example entries to include in insight data. */
+  MAX_REDIRECT_EXAMPLES: 8,
+  /** Max sitemap URLs to parse from the XML (prevents giant sitemaps from stalling). */
+  MAX_SITEMAP_PARSE: 200,
+});
+
 // ── NER / Entity Extraction (AI Engine Route-Through) ───────────────────
 
 /**

@@ -44,6 +44,9 @@ export function detectTechnicalIntegrity(consolidatedData, options = {}) {
   const duplicates = _detectDuplicateClusters(eligiblePages, gscImpressions);
   insights.push(...duplicates);
 
+  const pageLevel = _detectPageLevelIssues(eligiblePages, gscImpressions);
+  insights.push(...pageLevel);
+
   return insights;
 }
 
@@ -224,10 +227,10 @@ function _detectRedirectIssues(pages, gscImpressions) {
   const maxChainDepth = chainAnalyses.reduce((max, item) => Math.max(max, item.chainDepth), 0);
   const avgChainDepth = chainAnalyses.length
     ? Number(
-        (
-          chainAnalyses.reduce((sum, item) => sum + item.chainDepth, 0) / chainAnalyses.length
-        ).toFixed(2)
-      )
+      (
+        chainAnalyses.reduce((sum, item) => sum + item.chainDepth, 0) / chainAnalyses.length
+      ).toFixed(2)
+    )
     : 0;
 
   const hasStaleLinkRisk =
@@ -509,4 +512,97 @@ function _analyzeRedirectChain(chain) {
 function _isConfidenceEligible(page) {
   const confidence = page?.extractionConfidence || page?.elements?.extractionConfidence;
   return !confidence || confidence === 'high' || confidence === 'medium';
+}
+
+/**
+ * Surface issue types emitted by content-analyzer.detectSEOIssues() that have
+ * no other detector consuming them:
+ *   - canonical_points_to_redirect  (critical)
+ *   - missing_gsc_verification      (warning)
+ *   - hreflang_missing_x_default    (warning)
+ */
+function _detectPageLevelIssues(pages, gscImpressions) {
+  const canonicalRedirects = [];
+  const missingGSVPages = [];
+  const hreflangNoXDefault = [];
+
+  for (const page of pages) {
+    const issues = Array.isArray(page.issues) ? page.issues : [];
+    const path = _normPath(page.finalUrl || page.url);
+    const impr = gscImpressions[path] || 0;
+
+    for (const issue of issues) {
+      if (issue.type === 'canonical_points_to_redirect') {
+        canonicalRedirects.push({ url: page.url, path, canonical: issue.canonical, redirectedTo: issue.redirectedTo, impressions: impr });
+      } else if (issue.type === 'missing_gsc_verification') {
+        missingGSVPages.push({ url: page.url, path, impressions: impr });
+      } else if (issue.type === 'hreflang_missing_x_default') {
+        hreflangNoXDefault.push({ url: page.url, path, hreflangLangs: issue.langs || [], impressions: impr });
+      }
+    }
+  }
+
+  const results = [];
+
+  if (canonicalRedirects.length > 0) {
+    const totalImpr = canonicalRedirects.reduce((s, p) => s + p.impressions, 0);
+    results.push({
+      type: 'technical-integrity',
+      severity: 'critical',
+      title: `${canonicalRedirects.length} canonical tag${canonicalRedirects.length !== 1 ? 's' : ''} point to redirecting URLs`,
+      description:
+        'These pages have canonical tags that reference a URL which performs a redirect. ' +
+        'Google will follow the redirect chain and may not consolidate signals to the intended canonical. ' +
+        'Update each canonical href to the final 200-serving URL.',
+      data: {
+        count: canonicalRedirects.length,
+        totalAffectedImpressions: totalImpr,
+        examples: canonicalRedirects.slice(0, 8),
+      },
+      suggestedAction:
+        'For each listed page, update the <link rel="canonical"> href to the final destination URL (the URL that returns HTTP 200 without redirecting).',
+      projectedImpact: Math.round(totalImpr * 0.04) + canonicalRedirects.length * 5,
+    });
+  }
+
+  if (missingGSVPages.length > 0) {
+    results.push({
+      type: 'technical-integrity',
+      severity: 'high',
+      title: 'Google Search Console ownership not verified on site homepage',
+      description:
+        'The homepage does not contain a <meta name="google-site-verification"> tag. ' +
+        'Without site ownership verified in GSC, Google Search Console cannot collect impression or click data for this property. ' +
+        'This blocks all ranking and indexing visibility.',
+      data: {
+        count: missingGSVPages.length,
+        pages: missingGSVPages.slice(0, 4),
+      },
+      suggestedAction:
+        'In Google Search Console, select your property and use the HTML tag verification method. Add the provided <meta name="google-site-verification" content="..."> to your homepage <head>. Re-verify once deployed.',
+      projectedImpact: 0,
+    });
+  }
+
+  if (hreflangNoXDefault.length > 0) {
+    const totalImpr = hreflangNoXDefault.reduce((s, p) => s + p.impressions, 0);
+    results.push({
+      type: 'technical-integrity',
+      severity: 'medium',
+      title: `${hreflangNoXDefault.length} page${hreflangNoXDefault.length !== 1 ? 's have' : ' has'} hreflang without x-default`,
+      description:
+        'These pages declare hreflang alternate links for specific locales but are missing the required x-default fallback. ' +
+        'Without x-default, Googlebot has no instruction on which locale to serve to users whose language does not match any declared variant — this suppresses international rankings.',
+      data: {
+        count: hreflangNoXDefault.length,
+        totalAffectedImpressions: totalImpr,
+        examples: hreflangNoXDefault.slice(0, 8),
+      },
+      suggestedAction:
+        'Add <link rel="alternate" hreflang="x-default" href="..."> pointing to your primary/default-language URL. Typically this is the same as your English or main-audience page.',
+      projectedImpact: Math.round(totalImpr * 0.012) + hreflangNoXDefault.length * 3,
+    });
+  }
+
+  return results;
 }
