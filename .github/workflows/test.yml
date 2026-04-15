@@ -1,4 +1,5 @@
 name: Run Scheduled Tests
+# last updated: 2026-04-15
 
 on:
   schedule:
