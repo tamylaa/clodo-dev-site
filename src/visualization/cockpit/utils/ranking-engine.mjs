@@ -9,6 +9,22 @@
  * Used by: cockpit-renderer.mjs → renderCockpit()
  */
 
+import {
+  DEFAULT_OPERATING_MODE,
+  MODE_CAPABILITY_KEYS,
+  getModeProfile,
+  normalizeOperatingMode,
+  resolveOperatingModeContext,
+} from '../../../config/visibility-modes.mjs';
+
+const EFFORT_RANK = Object.freeze({ low: 1, medium: 2, high: 3 });
+const RISK_RANK = Object.freeze({ low: 1, medium: 2, high: 3 });
+const DOMAIN_HINTS = Object.freeze({
+  technical: /technical|index|crawl|render|core web vitals|cwv|canonical|redirect|sitemap/i,
+  semantic: /semantic|entity|intent|schema|cluster|content depth|topic/i,
+  answerability: /answer|snippet|ownership|geo|aeo|aio|serp/i,
+});
+
 /**
  * Score and rank all insights + AI recommendations into a unified priority list.
  * Uses unified scoring formula: priority_score = (estimated_additional_clicks × 0.4) + (ease_score × 0.35) + (confidence_score × 0.25)
@@ -24,9 +40,13 @@ export function rankPriorities(
   aiRecs,
   recStatusMap,
   siteMetrics = {},
-  outcomeScores = {}
+  outcomeScores = {},
+  modeContextInput = null
 ) {
+  const modeContext = _resolveModeContext(modeContextInput);
+  const modeProfile = getModeProfile(modeContext.mode);
   const scored = [];
+
   // Site-level ceiling for impact projections — prevents "+50 clicks" on a 0-click site
   const totalImpressions = siteMetrics.totalImpressions || 0;
   const totalClicks = siteMetrics.totalClicks || 0;
@@ -45,15 +65,32 @@ export function rankPriorities(
     const estimatedClicks = Math.min(rawClicks, impactCeiling); // Clamp to plausible ceiling
     const easeScore = calculateEaseScore(insight);
     const confidenceScore = calculateConfidenceScore(insight, status);
+    const effort = estimateInsightEffort(insight);
+    const capabilityScores = _resolveCapabilityScores(
+      insight,
+      estimatedClicks,
+      easeScore,
+      confidenceScore
+    );
+    const modeWeightedCapabilityScore = _weightedCapabilityScore(capabilityScores, modeProfile);
+    const modeGates = _computeModeGates({
+      confidenceScore,
+      effort,
+      reversibility: insight.reversibility,
+      modeProfile,
+    });
+    const legacyScore = estimatedClicks * 0.4 + easeScore * 0.35 + confidenceScore * 0.25;
+    const capabilityMultiplier = 0.75 + (modeWeightedCapabilityScore / 100) * 0.5;
 
     // Outcome-feedback multiplier: categories with a good track record rank higher
     const outcomeMultiplier = _outcomeMultiplier(
       insight.category || insight.insightType,
       outcomeScores
     );
-    // Unified priority score formula
+
+    // Unified priority score formula with mode-aware capability modifier
     const score =
-      (estimatedClicks * 0.4 + easeScore * 0.35 + confidenceScore * 0.25) * outcomeMultiplier;
+      legacyScore * capabilityMultiplier * modeGates.multiplier * outcomeMultiplier;
 
     scored.push({
       type: 'insight',
@@ -62,8 +99,9 @@ export function rankPriorities(
       why: insight.why,
       severity: insight.severity, // Will be reassigned based on score percentiles
       score,
+      legacyScore,
       estimatedImpact: estimatedClicks,
-      effort: estimateInsightEffort(insight),
+      effort,
       // Prefer computed effortTime from insight-constants over re-estimated
       effortTime: insight.effortTime || estimateEffortTime(insight),
       pageCount: insight.pageDetails?.length || 0,
@@ -81,6 +119,11 @@ export function rankPriorities(
       requiresConfirmation: insight.requiresConfirmation ?? false,
       totalProjectedClicks: insight.totalProjectedClicks ?? 0,
       reversibility: insight.reversibility || null,
+      capabilityScores,
+      modeWeightedCapabilityScore: Math.round(modeWeightedCapabilityScore),
+      operatingMode: modeContext.mode,
+      modeRationale: modeContext.rationale,
+      modeGate: modeGates.gate,
       dataSource: 'computed',
     });
   }
@@ -98,12 +141,24 @@ export function rankPriorities(
     const estimatedClicks = Math.min(rawClicks, impactCeiling); // Clamp to plausible ceiling
     const easeScore = calculateEaseScore(rec);
     const confidenceScore = calculateConfidenceScore(rec, status);
+    const effort = rec.complexity || 'medium';
+    const capabilityScores = _resolveCapabilityScores(rec, estimatedClicks, easeScore, confidenceScore);
+    const modeWeightedCapabilityScore = _weightedCapabilityScore(capabilityScores, modeProfile);
+    const modeGates = _computeModeGates({
+      confidenceScore,
+      effort,
+      reversibility: rec.reversibility,
+      modeProfile,
+    });
+    const legacyScore = estimatedClicks * 0.4 + easeScore * 0.35 + confidenceScore * 0.25;
+    const capabilityMultiplier = 0.75 + (modeWeightedCapabilityScore / 100) * 0.5;
 
     // Outcome-feedback multiplier
     const outcomeMultiplier = _outcomeMultiplier(rec.category, outcomeScores);
-    // Unified priority score formula
+
+    // Unified priority score formula with mode-aware capability modifier
     const score =
-      (estimatedClicks * 0.4 + easeScore * 0.35 + confidenceScore * 0.25) * outcomeMultiplier;
+      legacyScore * capabilityMultiplier * modeGates.multiplier * outcomeMultiplier;
 
     scored.push({
       type: 'ai',
@@ -112,8 +167,9 @@ export function rankPriorities(
       why: rec.explanation || rec.rationale,
       severity: rec.priority, // Will be reassigned based on score percentiles
       score,
+      legacyScore,
       estimatedImpact: estimatedClicks,
-      effort: rec.complexity || 'medium',
+      effort,
       effortTime:
         rec.timeToImplement ||
         (rec.complexity === 'low'
@@ -142,7 +198,12 @@ export function rankPriorities(
       confidence: rec.projectedImpact?.confidence
         ? Math.round(rec.projectedImpact.confidence * 100) + '%'
         : null,
-      reversibility: null,
+      reversibility: rec.reversibility || null,
+      capabilityScores,
+      modeWeightedCapabilityScore: Math.round(modeWeightedCapabilityScore),
+      operatingMode: modeContext.mode,
+      modeRationale: modeContext.rationale,
+      modeGate: modeGates.gate,
       dataSource: 'ai-engine',
     });
   }
@@ -155,6 +216,151 @@ export function rankPriorities(
 
   // Assign ranks
   return scored.map((item, i) => ({ ...item, rank: i + 1 }));
+}
+
+function _resolveModeContext(modeContextInput) {
+  const explicitMode = normalizeOperatingMode(modeContextInput?.mode || modeContextInput?.operatingMode);
+  const fallbackMode =
+    normalizeOperatingMode(modeContextInput?.fallbackMode) || DEFAULT_OPERATING_MODE;
+  const resolved = resolveOperatingModeContext({
+    explicitMode,
+    appState: modeContextInput?.appState || null,
+    fallbackMode,
+  });
+
+  return {
+    ...resolved,
+    source: modeContextInput?.source || resolved.source,
+    rationale: modeContextInput?.rationale || resolved.rationale,
+  };
+}
+
+function _resolveCapabilityScores(item, estimatedClicks, easeScore, confidenceScore) {
+  const base = {
+    technicalReliability: 35,
+    semanticClarity: 35,
+    answerability: 35,
+    trustEvidence: 35,
+    opportunityEconomics: 35,
+  };
+
+  const provided = item.capabilityScores;
+  if (provided && typeof provided === 'object') {
+    for (const key of MODE_CAPABILITY_KEYS) {
+      if (typeof provided[key] === 'number') {
+        base[key] = _clamp(provided[key], 0, 100);
+      }
+    }
+  }
+
+  const inferred = _inferCapabilityDomain(item);
+  if (inferred === 'technical') {
+    base.technicalReliability += 35;
+    base.trustEvidence += 8;
+  } else if (inferred === 'semantic') {
+    base.semanticClarity += 35;
+    base.answerability += 8;
+  } else if (inferred === 'answerability') {
+    base.answerability += 35;
+    base.semanticClarity += 8;
+  }
+
+  // Opportunity economics blends impact size with implementation ease.
+  base.opportunityEconomics = _clamp(
+    (Math.min(estimatedClicks, 120) / 120) * 70 + easeScore * 3 + confidenceScore * 1.5,
+    0,
+    100
+  );
+
+  // Trust evidence combines computed confidence with concrete evidence presence.
+  base.trustEvidence = _clamp(base.trustEvidence + confidenceScore * 3 + (item.evidence ? 8 : 0), 0, 100);
+
+  for (const key of MODE_CAPABILITY_KEYS) {
+    base[key] = _clamp(base[key], 0, 100);
+  }
+
+  return base;
+}
+
+function _inferCapabilityDomain(item) {
+  const text = [
+    item?.category,
+    item?.insightType,
+    item?.title,
+    item?.why,
+    item?.rationale,
+    item?.explanation,
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  if (!text) {
+    return 'mixed';
+  }
+  if (DOMAIN_HINTS.technical.test(text)) {
+    return 'technical';
+  }
+  if (DOMAIN_HINTS.answerability.test(text)) {
+    return 'answerability';
+  }
+  if (DOMAIN_HINTS.semantic.test(text)) {
+    return 'semantic';
+  }
+  return 'mixed';
+}
+
+function _weightedCapabilityScore(capabilityScores, modeProfile) {
+  const weights = modeProfile?.modeWeights || {};
+  let weighted = 0;
+  for (const key of MODE_CAPABILITY_KEYS) {
+    weighted += (capabilityScores[key] || 0) * (weights[key] || 0);
+  }
+  return _clamp(weighted, 0, 100);
+}
+
+function _computeModeGates({ confidenceScore, effort, reversibility, modeProfile }) {
+  const confidencePct = _clamp(confidenceScore * 10, 0, 100);
+  const effortRank = EFFORT_RANK[effort] || EFFORT_RANK.medium;
+  const maxEffortRank = EFFORT_RANK[modeProfile.maxEffort] || EFFORT_RANK.high;
+  const reversibilityRank = _riskRank(reversibility);
+  const maxRiskRank = RISK_RANK[modeProfile.maxReversibilityRisk] || RISK_RANK.high;
+
+  const gate = {
+    confidencePass: confidencePct >= modeProfile.minConfidence,
+    effortPass: effortRank <= maxEffortRank,
+    reversibilityPass: reversibilityRank <= maxRiskRank,
+  };
+
+  let multiplier = 1;
+  if (!gate.confidencePass) {
+    multiplier *= 0.82;
+  }
+  if (!gate.effortPass) {
+    multiplier *= 0.86;
+  }
+  if (!gate.reversibilityPass) {
+    multiplier *= 0.9;
+  }
+
+  return { gate, multiplier };
+}
+
+function _riskRank(reversibility) {
+  const text = String(reversibility || '').toLowerCase();
+  if (text.includes('high')) {
+    return RISK_RANK.high;
+  }
+  if (text.includes('medium') || text.includes('moderate')) {
+    return RISK_RANK.medium;
+  }
+  if (text.includes('low')) {
+    return RISK_RANK.low;
+  }
+  return RISK_RANK.medium;
+}
+
+function _clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
 }
 
 /**

@@ -7,6 +7,10 @@ import { NAV_ITEMS } from '../../../config/page-nav.mjs';
 
 export function buildHeader(meta, aiEngineStatus, authContext) {
   const isAuthenticated = Boolean(authContext?.isAuthenticated);
+  const formatModeLabel = (mode) =>
+    String(mode || '')
+      .toLowerCase()
+      .replace(/^[a-z]/, (m) => m.toUpperCase());
 
   // Auth-aware button: "Log Out" for authenticated users, "Sign Up" for visitors
   const authButton = isAuthenticated
@@ -28,6 +32,9 @@ export function buildHeader(meta, aiEngineStatus, authContext) {
 
   const activePropertyBadge = meta?.activePropertyDomain
     ? `<span class="site-badge" title="Active property">${esc(meta.activePropertyDomain)}</span>`
+    : '';
+  const operatingModeBadge = meta?.operatingMode
+    ? `<span class="site-badge mode-badge" title="${esc(meta.operatingModeRationale || 'Ranking mode profile')}">Mode: ${esc(meta.operatingModeLabel || formatModeLabel(meta.operatingMode))}</span>`
     : '';
 
   // In shared view, hide owner-only action buttons (scan, refresh, export, settings, shares, refer, billing)
@@ -79,6 +86,7 @@ export function buildHeader(meta, aiEngineStatus, authContext) {
     </button>
   </nav>
   <div class="topbar-right">
+    ${operatingModeBadge}
     ${activePropertyBadge}
     ${aiEngineStatus?.available
       ? '<span class="ai-status-dot ai-online" title="AI Engine connected via ' +

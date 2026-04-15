@@ -812,7 +812,10 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
         const scope = tenant.siteId || 'default-site';
         const consolidated = await tenant.kvGet('latest-consolidated', 'json');
         if (consolidated) {
-          const outcome = await planner.recordProgress(scope, consolidated);
+          const outcome = await planner.recordProgress(scope, consolidated, {
+            tenantId: tenant.siteId,
+            siteId: tenant.siteId,
+          });
           if (outcome) {
             log.log(
               `[Scheduled:${tenant.siteId}] Growth plan snapshot: baseline14Day=${outcome.baseline14Day?.impressions}, paths=${outcome.paths?.length}`

@@ -782,6 +782,13 @@ export function getViewsCSS() {
   white-space: nowrap;
 }
 
+.mode-badge {
+  background: var(--bg-card);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  max-width: none;
+}
+
 .hero-meta {
   display: flex; flex-wrap: wrap; gap: var(--space-sm);
   margin-top: var(--space-md);

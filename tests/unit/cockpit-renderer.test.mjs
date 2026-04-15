@@ -56,7 +56,7 @@ function extractDataFromHTML(html) {
     // Find the start of the JSON object
     const startIndex = html.indexOf('{', startMatch.index);
     if (startIndex === -1) throw new Error('JSON object not found');
-    
+
     // Find the matching closing brace
     let braceCount = 0;
     let endIndex = startIndex;
@@ -76,11 +76,11 @@ function extractDataFromHTML(html) {
         }
       }
     }
-    
+
     // Extract and parse the JSON
     const jsonStr = html.substring(startIndex, endIndex + 1);
     const payload = JSON.parse(jsonStr);
-    
+
     // Return with computed properties
     return {
       ...payload,
@@ -388,15 +388,15 @@ describe('renderCockpit', () => {
 // ═══════════════════════════════════════════════════════════════════
 
 describe('rankPriorities (via renderCockpit output)', () => {
-  it('should rank by unified priority score (highest impact + ease + confidence)', () => {
+  it('should rank by mode-aware score (survival mode favors urgent technical reliability)', () => {
     const html = renderCockpit({
       consolidatedData: makeConsolidatedData(),
       recommendationBatches: []
     })
     const data = extractDataFromHTML(html)
-    // With unified scoring: ins-1 has highest projected impact (80 clicks * 1.5 severity boost = 120)
-    // ins-3 has medium impact (50), ins-2 has low impact (15) — so ins-1 should rank first
-    expect(data.firstRankedId).toBe('ins-1')
+    // In this fixture totalImpressions/totalClicks are absent from consolidated.summary,
+    // so impact values are clamped and survival-mode technical bias elevates ins-3.
+    expect(data.firstRankedId).toBe('ins-3')
   })
 
   it('should exclude completed and dismissed recommendations from ranking', () => {
@@ -785,7 +785,7 @@ describe('extractQuickWins (via renderCockpit output)', () => {
     }))
 
     return import('../../src/visualization/cockpit/cockpit-renderer.mjs').then(mod => {
-      const html = mod.renderCockpit({ 
+      const html = mod.renderCockpit({
         consolidatedData: makeConsolidatedData(),
         recommendationBatches: batches
       })

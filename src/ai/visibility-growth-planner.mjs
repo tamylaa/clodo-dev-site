@@ -26,6 +26,249 @@
  */
 
 import { TTL } from '../config/ttl.mjs';
+import { loadOwnershipRollupsFromR2 } from '../insights/answer-surface-trendline.mjs';
+import { detectOwnershipDeterioration } from '../insights/ownership-deterioration-detector.mjs';
+import { detectSerpOwnershipDepth } from '../insights/serp-ownership-detector.mjs';
+import { createAiEngineClient } from './ai-engine-client.mjs';
+
+const SURFACE_GROUPS = ['geo', 'aeo', 'aio', 'pz'];
+const HINT_SCORE = Object.freeze({ low: 0.4, medium: 0.7, high: 1.0 });
+
+function _clamp(value, min, max) {
+    return Math.min(max, Math.max(min, value));
+}
+
+function _defaultAnswerSurfaceSignals() {
+    return {
+        ownershipTrendlineAvailable: false,
+        momentumDeltaPct: 0,
+        deteriorationPressurePct: 0,
+        positionZeroOpportunityCount: 0,
+        missingSurfaceCount: 0,
+        ownershipScore: null,
+        answerabilityScore: 50,
+        trustEvidenceScore: 50,
+        deteriorationDetected: false,
+        deteriorationSeverity: null,
+        surfaceMomentum: [],
+        serpSignalCount: 0,
+    };
+}
+
+function _extractSerpSignals(serpInsights) {
+    const ownershipInsight = serpInsights.find((i) =>
+        Number.isFinite(i?.data?.ownershipScore)
+    );
+    const positionZeroInsight = serpInsights.find((i) => Number.isFinite(i?.data?.candidateCount));
+    const answerSurfaceInsight = serpInsights.find((i) => Array.isArray(i?.data?.missingSurfaces));
+
+    return {
+        ownershipScore: ownershipInsight?.data?.ownershipScore ?? null,
+        positionZeroOpportunityCount: Number(positionZeroInsight?.data?.candidateCount || 0),
+        missingSurfaceCount: Number(answerSurfaceInsight?.data?.missingSurfaces?.length || 0),
+    };
+}
+
+/**
+ * Build answer-surface momentum + deterioration signals used in growth path scoring.
+ * Deterministic and data-driven; no model calls.
+ *
+ * @param {object} consolidatedData
+ * @param {object} [options]
+ * @param {object|null} [options.ownershipTrendline]
+ * @returns {Promise<object>}
+ */
+export async function deriveAnswerSurfaceSignals(consolidatedData, options = {}) {
+    const ownershipTrendline = options?.ownershipTrendline || null;
+    const base = _defaultAnswerSurfaceSignals();
+
+    const weeklyGroups = ownershipTrendline?.rollups?.weekly?.groups || {};
+    const surfaceMomentum = SURFACE_GROUPS.map((group) => {
+        const row = weeklyGroups[group] || {};
+        const share = Number(row.share || 0);
+        const delta = Number(row.delta || 0);
+        const samples = Number(row.samples || 0);
+        const confidenceHint = String(row.confidenceHint || 'low');
+        return {
+            group,
+            share,
+            delta,
+            samples,
+            confidenceHint,
+        };
+    }).filter((r) => r.samples > 0);
+
+    const momentumDelta =
+        surfaceMomentum.length > 0
+            ? surfaceMomentum.reduce((sum, row) => sum + row.delta, 0) / surfaceMomentum.length
+            : 0;
+    const deteriorationPressure =
+        surfaceMomentum.length > 0
+            ? surfaceMomentum
+                .filter((row) => row.delta < 0)
+                .reduce((sum, row) => sum + Math.abs(row.delta), 0) / surfaceMomentum.length
+            : 0;
+
+    const avgHintScore =
+        surfaceMomentum.length > 0
+            ? surfaceMomentum.reduce((sum, row) => sum + (HINT_SCORE[row.confidenceHint] || 0.4), 0) /
+            surfaceMomentum.length
+            : 0.5;
+
+    const avgSamples =
+        surfaceMomentum.length > 0
+            ? surfaceMomentum.reduce((sum, row) => sum + row.samples, 0) / surfaceMomentum.length
+            : 0;
+
+    const serpInsights = detectSerpOwnershipDepth(consolidatedData, {
+        ownershipTrendline,
+    });
+    const serpSignals = _extractSerpSignals(serpInsights);
+
+    const deteriorationInsights = await detectOwnershipDeterioration(consolidatedData, {
+        ownershipTrendline,
+    });
+    const deteriorationDetected = deteriorationInsights.length > 0;
+    const deteriorationSeverity = deteriorationInsights[0]?.severity || null;
+
+    // Score answerability from momentum + ownership opportunity pressure.
+    const answerabilityScore = _clamp(
+        Math.round(
+            55 +
+            momentumDelta * 140 +
+            serpSignals.positionZeroOpportunityCount * 2 -
+            serpSignals.missingSurfaceCount * 4 -
+            deteriorationPressure * 120
+        ),
+        10,
+        95
+    );
+
+    // Score trust/evidence from sampling confidence and deterioration state.
+    const trustEvidenceScore = _clamp(
+        Math.round(
+            40 +
+            avgHintScore * 25 +
+            Math.min(20, avgSamples / 8) +
+            (deteriorationDetected ? -8 : 4)
+        ),
+        10,
+        95
+    );
+
+    return {
+        ...base,
+        ownershipTrendlineAvailable: Boolean(ownershipTrendline),
+        momentumDeltaPct: Number((momentumDelta * 100).toFixed(2)),
+        deteriorationPressurePct: Number((deteriorationPressure * 100).toFixed(2)),
+        positionZeroOpportunityCount: serpSignals.positionZeroOpportunityCount,
+        missingSurfaceCount: serpSignals.missingSurfaceCount,
+        ownershipScore: serpSignals.ownershipScore,
+        answerabilityScore,
+        trustEvidenceScore,
+        deteriorationDetected,
+        deteriorationSeverity,
+        surfaceMomentum,
+        serpSignalCount: serpInsights.length,
+    };
+}
+
+/**
+ * Blend answer-surface momentum + deterioration into per-path scoring.
+ * Paths remain deterministic and in fixed A/B/C order.
+ *
+ * @param {Array<object>} paths
+ * @param {object} answerSurfaceSignals
+ * @returns {{ paths:Array<object>, suggestedPath:object }}
+ */
+export function enrichPathsWithAnswerSurfaceSignals(paths, answerSurfaceSignals) {
+    const signals = answerSurfaceSignals || _defaultAnswerSurfaceSignals();
+
+    const signalMap = {
+        'quick-wins': {
+            answerabilityOffset: 10 + signals.positionZeroOpportunityCount * 1.5,
+            trustOffset: 4,
+            urgencyWeight:
+                1 +
+                _clamp(signals.deteriorationPressurePct / 100, 0, 0.35) +
+                Math.min(0.12, signals.positionZeroOpportunityCount * 0.015),
+            rationale:
+                'Snippet and title CTR fixes directly address answer-surface deterioration and position-zero opportunities.',
+        },
+        'rank-climbers': {
+            answerabilityOffset: 4 + signals.momentumDeltaPct * 0.12,
+            trustOffset: 8,
+            urgencyWeight:
+                1 +
+                _clamp(signals.momentumDeltaPct / 100, -0.08, 0.2) +
+                (signals.ownershipScore != null && signals.ownershipScore < 0.55 ? 0.08 : 0),
+            rationale:
+                'Ranking improvements stabilize ownership and recover surface share on near-win terms.',
+        },
+        'reach-expander': {
+            answerabilityOffset: 12 + signals.missingSurfaceCount * 2.5,
+            trustOffset: signals.ownershipTrendlineAvailable ? 2 : -2,
+            urgencyWeight:
+                1 +
+                Math.min(0.4, signals.missingSurfaceCount * 0.05) +
+                _clamp(-signals.momentumDeltaPct / 100, 0, 0.18),
+            rationale:
+                'Surface format gaps and topic coverage deficits make expansion paths more valuable.',
+        },
+    };
+
+    const enrichedPaths = paths.map((path) => {
+        const profile = signalMap[path.id] || {
+            answerabilityOffset: 0,
+            trustOffset: 0,
+            urgencyWeight: 1,
+            rationale: 'Default blended scoring profile.',
+        };
+
+        const answerability = _clamp(
+            Math.round(signals.answerabilityScore + profile.answerabilityOffset),
+            10,
+            95
+        );
+        const trustEvidence = _clamp(
+            Math.round(signals.trustEvidenceScore + profile.trustOffset),
+            10,
+            95
+        );
+
+        const priorityScore = Math.round(
+            path.projectedUplift.clicks * profile.urgencyWeight + answerability * 0.35 + trustEvidence * 0.25
+        );
+
+        return {
+            ...path,
+            answerability,
+            trustEvidence,
+            pathScore: priorityScore,
+            phase2Scoring: {
+                urgencyWeight: Number(profile.urgencyWeight.toFixed(3)),
+                rationale: profile.rationale,
+                momentumDeltaPct: signals.momentumDeltaPct,
+                deteriorationPressurePct: signals.deteriorationPressurePct,
+                positionZeroOpportunityCount: signals.positionZeroOpportunityCount,
+                missingSurfaceCount: signals.missingSurfaceCount,
+                deteriorationDetected: signals.deteriorationDetected,
+            },
+        };
+    });
+
+    const sorted = [...enrichedPaths].sort((a, b) => b.pathScore - a.pathScore);
+    const suggestedPath = sorted[0]
+        ? {
+            id: sorted[0].id,
+            label: sorted[0].label,
+            reason: sorted[0].phase2Scoring?.rationale || 'Highest blended path score.',
+            score: sorted[0].pathScore,
+        }
+        : null;
+
+    return { paths: enrichedPaths, suggestedPath };
+}
 
 // ── CTR Curve (industry average by position 1–10) ─────────────────────────
 // Position 1 = 31.7%, 2 = 24.6%, … 2024 industry benchmarks.
@@ -399,18 +642,22 @@ export function buildPathC_ReachExpander(consolidatedData, weeksSampled) {
  * Pure function — reads data, produces structured output, no KV writes.
  *
  * @param {object} consolidatedData — Full consolidated data from consolidator
+ * @param {object} [options]
+ * @param {object|null} [options.answerSurfaceSignals]
  * @returns {object} GrowthPlan
  */
-export function generateGrowthPlan(consolidatedData) {
+export function generateGrowthPlan(consolidatedData, options = {}) {
     const dailyTotals = consolidatedData?.gsc?.dailyTotals || [];
     const rateData = fitGrowthRate(dailyTotals);
     const baseline = project14DayBaseline(rateData);
 
-    const paths = [
+    const basePaths = [
         buildPathA_QuickWins(consolidatedData, rateData.weeksSampled),
         buildPathB_RankClimbers(consolidatedData, rateData.weeksSampled),
         buildPathC_ReachExpander(consolidatedData, rateData.weeksSampled),
     ];
+    const answerSurfaceSignals = options?.answerSurfaceSignals || _defaultAnswerSurfaceSignals();
+    const { paths, suggestedPath } = enrichPathsWithAnswerSurfaceSignals(basePaths, answerSurfaceSignals);
 
     // Combined best-case: 80% realisation factor to discount overlap
     const combinedImpressions = Math.round(
@@ -441,7 +688,9 @@ export function generateGrowthPlan(consolidatedData) {
             growthPct: baseline.growthPct,
             label: 'Status-quo trajectory (no action)',
         },
+        answerSurfaceSignals,
         paths,
+        suggestedPath,
         combinedBestCase: {
             impressions: combinedImpressions,
             clicks: combinedClicks,
@@ -461,10 +710,15 @@ export class VisibilityGrowthPlanner {
      *
      * @param {string} scope
      * @param {object} consolidatedData
+     * @param {object} [options]
      * @returns {Promise<object>} the generated plan
      */
-    async generateAndSave(scope, consolidatedData) {
-        const plan = generateGrowthPlan(consolidatedData);
+    async generateAndSave(scope, consolidatedData, options = {}) {
+        const answerSurfaceSignals = await this._resolveAnswerSurfaceSignals(scope, consolidatedData, options);
+        let plan = generateGrowthPlan(consolidatedData, { answerSurfaceSignals });
+        if (options?.aiRefinement?.enabled) {
+            plan = await this._applyOptionalAIRefinement(plan, consolidatedData, options.aiRefinement);
+        }
         plan.scope = scope;
 
         await this.env.KV_HISTORY.put(`growth-plan:${scope}`, JSON.stringify(plan), {
@@ -494,6 +748,119 @@ export class VisibilityGrowthPlanner {
         return plan;
     }
 
+    async _resolveAnswerSurfaceSignals(scope, consolidatedData, options = {}) {
+        if (options?.answerSurfaceSignals) {
+            return options.answerSurfaceSignals;
+        }
+
+        let ownershipTrendline = options?.ownershipTrendline || null;
+        if (!ownershipTrendline && this.env?.R2_ANALYTICS) {
+            const inferredSiteId =
+                options?.siteId || options?.tenantId || (String(scope || '').startsWith('user:') ? null : scope);
+            if (inferredSiteId) {
+                try {
+                    ownershipTrendline = await loadOwnershipRollupsFromR2(this.env.R2_ANALYTICS, {
+                        tenantId: options?.tenantId || inferredSiteId,
+                        siteId: inferredSiteId,
+                    });
+                } catch {
+                    ownershipTrendline = null;
+                }
+            }
+        }
+
+        return deriveAnswerSurfaceSignals(consolidatedData, { ownershipTrendline });
+    }
+
+    async _applyOptionalAIRefinement(plan, consolidatedData, aiRefinementOptions = {}) {
+        const metaBase = {
+            enabled: true,
+            applied: false,
+            source: 'ai-engine',
+        };
+
+        try {
+            const aiEngine = createAiEngineClient(this.env);
+            if (!aiEngine?.enabled) {
+                return {
+                    ...plan,
+                    aiRefinement: {
+                        ...metaBase,
+                        reason: 'ai-engine-unavailable',
+                    },
+                };
+            }
+
+            const refinementInput = plan.paths.map((path) => ({
+                id: path.id,
+                title: path.label,
+                description: path.headline,
+                priority: path.pathScore,
+                complexity: path.effort,
+                projectedImpact: {
+                    estimatedClickIncrease: path.projectedUplift?.clicks || 0,
+                    confidence: path.confidence === 'high' ? 0.9 : path.confidence === 'medium' ? 0.65 : 0.4,
+                },
+                category: 'growth-path',
+            }));
+
+            const refined = await aiEngine.refineRecommendations(refinementInput, {
+                objective: 'blended-seo-aeo-growth-planning',
+                windowDays: plan.windowDays,
+                answerSurfaceSignals: plan.answerSurfaceSignals,
+                summary: consolidatedData?.summary || {},
+                ...(aiRefinementOptions?.context || {}),
+            });
+
+            if (!Array.isArray(refined) || refined.length === 0) {
+                return {
+                    ...plan,
+                    aiRefinement: {
+                        ...metaBase,
+                        reason: 'no-refinement-returned',
+                    },
+                };
+            }
+
+            const byId = new Map(refined.map((r) => [r.id, r]));
+            const paths = plan.paths.map((path) => {
+                const ai = byId.get(path.id);
+                if (!ai) {
+                    return path;
+                }
+                return {
+                    ...path,
+                    aiSuggestion: {
+                        refinedPriority: ai.priority ?? null,
+                        refinedComplexity: ai.complexity ?? null,
+                        notes: ai.explanation || ai.rationale || null,
+                    },
+                };
+            });
+
+            return {
+                ...plan,
+                paths,
+                aiRefinement: {
+                    ...metaBase,
+                    applied: true,
+                    suggestionCount: refined.length,
+                    note:
+                        'AI suggestions attached as post-pass hints; deterministic path scores remain unchanged by default.',
+                },
+            };
+        } catch (err) {
+            return {
+                ...plan,
+                aiRefinement: {
+                    ...metaBase,
+                    reason: 'refinement-error',
+                    error: String(err?.message || err || 'unknown error'),
+                },
+            };
+        }
+    }
+
     /** Get the latest saved growth plan. Returns null if none generated yet. */
     async getLatestPlan(scope) {
         return this.env.KV_HISTORY.get(`growth-plan:${scope}`, 'json');
@@ -515,8 +882,8 @@ export class VisibilityGrowthPlanner {
 
     // ── Legacy shims ─────────────────────────────────────────────────────────
     /** @deprecated Use generateAndSave() */
-    async recordProgress(scope, consolidatedData) {
-        return this.generateAndSave(scope, consolidatedData);
+    async recordProgress(scope, consolidatedData, options = {}) {
+        return this.generateAndSave(scope, consolidatedData, options);
     }
 
     /** @deprecated Use getGrowthView() */

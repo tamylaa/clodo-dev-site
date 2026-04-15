@@ -670,6 +670,8 @@ app.get('/api/my/growth-plan', async (c) => {
 app.post('/api/my/growth-plan/generate', async (c) => {
   const sessionUser = await getSessionUser(c.req.raw, c.env);
   if (!sessionUser) return c.json({ error: 'Not authenticated' }, 401);
+  const tenant = c.get('tenant');
+  const tenantSiteId = tenant?.siteId || null;
 
   const cacheKey = `user:${sessionUser.email}:latest-consolidated`;
   const cached = await c.env.KV_ANALYTICS.get(cacheKey, 'json').catch(() => null);
@@ -682,7 +684,10 @@ app.post('/api/my/growth-plan/generate', async (c) => {
   const { createVisibilityGrowthPlanner } = await import('../ai/visibility-growth-planner.mjs');
   const planner = createVisibilityGrowthPlanner(c.env);
   const scope = `user:${sessionUser.email}`;
-  const plan = await planner.generateAndSave(scope, consolidatedData);
+  const plan = await planner.generateAndSave(scope, consolidatedData, {
+    tenantId: tenantSiteId,
+    siteId: tenantSiteId,
+  });
   return c.json({ ok: true, data: plan });
 });
 

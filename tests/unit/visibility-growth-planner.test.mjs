@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { createMockKV } from '../helpers/mock-kv.js';
 import {
     createVisibilityGrowthPlanner,
+    deriveAnswerSurfaceSignals,
+    enrichPathsWithAnswerSurfaceSignals,
     fitGrowthRate,
     project14DayBaseline,
     buildPathA_QuickWins,
@@ -50,6 +52,30 @@ function makeConsolidated({ dailyTotals, queries, pages } = {}) {
             ],
         },
         summary: { totalClicks: 124, totalImpressions: 3300, avgCTR: 0.033, avgPosition: 10.7 },
+    };
+}
+
+function makeOwnershipTrendline(overrides = {}) {
+    return {
+        rollups: {
+            weekly: {
+                groups: {
+                    geo: { share: 0.42, delta: -0.04, samples: 120, confidenceHint: 'high' },
+                    aeo: { share: 0.36, delta: -0.05, samples: 95, confidenceHint: 'high' },
+                    aio: { share: 0.31, delta: -0.03, samples: 84, confidenceHint: 'medium' },
+                    pz: { share: 0.11, delta: -0.02, samples: 52, confidenceHint: 'medium' },
+                },
+            },
+            monthly: {
+                groups: {
+                    geo: { share: 0.47, delta: 0, samples: 310, confidenceHint: 'high' },
+                    aeo: { share: 0.43, delta: 0, samples: 260, confidenceHint: 'high' },
+                    aio: { share: 0.35, delta: 0, samples: 240, confidenceHint: 'medium' },
+                    pz: { share: 0.14, delta: 0, samples: 180, confidenceHint: 'medium' },
+                },
+            },
+        },
+        ...overrides,
     };
 }
 
@@ -227,6 +253,57 @@ describe('buildPathC_ReachExpander()', () => {
     });
 });
 
+// ── Phase 2 signal derivation + blending ─────────────────────────────────────
+
+describe('deriveAnswerSurfaceSignals()', () => {
+    it('returns deterministic blended signals from ownership trendline + SERP insights', async () => {
+        const signals = await deriveAnswerSurfaceSignals(makeConsolidated(), {
+            ownershipTrendline: makeOwnershipTrendline(),
+        });
+
+        expect(signals.ownershipTrendlineAvailable).toBe(true);
+        expect(signals.deteriorationDetected).toBe(true);
+        expect(signals.surfaceMomentum.length).toBeGreaterThan(0);
+        expect(signals).toHaveProperty('answerabilityScore');
+        expect(signals).toHaveProperty('trustEvidenceScore');
+    });
+
+    it('returns neutral defaults when no trendline exists', async () => {
+        const signals = await deriveAnswerSurfaceSignals(makeConsolidated(), {});
+        expect(signals).toHaveProperty('answerabilityScore');
+        expect(signals).toHaveProperty('trustEvidenceScore');
+    });
+});
+
+describe('enrichPathsWithAnswerSurfaceSignals()', () => {
+    it('adds answerability, trustEvidence, and pathScore fields per path', () => {
+        const basePaths = [
+            buildPathA_QuickWins(makeConsolidated(), 8),
+            buildPathB_RankClimbers(makeConsolidated(), 8),
+            buildPathC_ReachExpander(makeConsolidated(), 8),
+        ];
+
+        const { paths, suggestedPath } = enrichPathsWithAnswerSurfaceSignals(basePaths, {
+            answerabilityScore: 60,
+            trustEvidenceScore: 55,
+            momentumDeltaPct: -3,
+            deteriorationPressurePct: 6,
+            positionZeroOpportunityCount: 4,
+            missingSurfaceCount: 2,
+            ownershipScore: 0.48,
+            deteriorationDetected: true,
+            ownershipTrendlineAvailable: true,
+        });
+
+        expect(paths).toHaveLength(3);
+        expect(paths[0]).toHaveProperty('answerability');
+        expect(paths[0]).toHaveProperty('trustEvidence');
+        expect(paths[0]).toHaveProperty('pathScore');
+        expect(paths[0]).toHaveProperty('phase2Scoring');
+        expect(suggestedPath).toHaveProperty('id');
+    });
+});
+
 // ── generateGrowthPlan ────────────────────────────────────────────────────────
 
 describe('generateGrowthPlan()', () => {
@@ -264,6 +341,33 @@ describe('generateGrowthPlan()', () => {
         const plan = generateGrowthPlan({});
         expect(plan.current.dailyImpressions).toBe(0);
         expect(plan.baseline14Day.impressions).toBe(0);
+    });
+
+    it('includes phase 2 fields on each path when answer surface signals are provided', () => {
+        const plan = generateGrowthPlan(makeConsolidated(), {
+            answerSurfaceSignals: {
+                answerabilityScore: 64,
+                trustEvidenceScore: 58,
+                momentumDeltaPct: -2,
+                deteriorationPressurePct: 5,
+                positionZeroOpportunityCount: 3,
+                missingSurfaceCount: 1,
+                ownershipScore: 0.52,
+                deteriorationDetected: true,
+                ownershipTrendlineAvailable: true,
+                surfaceMomentum: [],
+                serpSignalCount: 2,
+                deteriorationSeverity: 'medium',
+            },
+        });
+
+        expect(plan).toHaveProperty('answerSurfaceSignals');
+        expect(plan).toHaveProperty('suggestedPath');
+        for (const p of plan.paths) {
+            expect(typeof p.answerability).toBe('number');
+            expect(typeof p.trustEvidence).toBe('number');
+            expect(typeof p.pathScore).toBe('number');
+        }
     });
 });
 
@@ -304,6 +408,19 @@ describe('VisibilityGrowthPlanner.generateAndSave()', () => {
         expect(snap).toHaveProperty('dailyImpressions');
         expect(snap).toHaveProperty('dailyClicks');
         expect(snap).toHaveProperty('baseline14DayImpressions');
+    });
+
+    it('returns aiRefinement metadata when optional post-pass is enabled but AI engine is unavailable', async () => {
+        const saved = await planner.generateAndSave('site-a', makeConsolidated(), {
+            aiRefinement: { enabled: true },
+        });
+        expect(saved.aiRefinement).toEqual(
+            expect.objectContaining({
+                enabled: true,
+                applied: false,
+                reason: 'ai-engine-unavailable',
+            })
+        );
     });
 });
 

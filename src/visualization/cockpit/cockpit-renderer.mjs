@@ -45,6 +45,7 @@ import { buildTimeContext, computePeriodKPIs } from './utils/time-context.mjs';
 import { diagnose, extractDiagnosticSignals } from '../../analysis/diagnostic-engine.mjs';
 import { assignTier, computeWeeklyAggregates } from './utils/milestone-tiers.mjs';
 import { buildSessionState } from './utils/session-state.mjs';
+import { resolveOperatingModeContext } from '../../config/visibility-modes.mjs';
 
 // Impact tracking: check-ins are pre-generated server-side in user-cockpit.mjs
 // where KV bindings are available. No import needed here.
@@ -336,6 +337,7 @@ export function computeCockpitData(analyticsData = {}) {
   // ── Rank priorities ─────────────────────────────────────────────────
   const allInsights = computedResult?.insights || [];
   const aiRecs = aiResult?.recommendations || [];
+  const operatingMode = resolveOperatingModeContext({ appState: analyticsData?.appState || null });
   const ranked = rankPriorities(
     allInsights,
     aiRecs,
@@ -344,7 +346,8 @@ export function computeCockpitData(analyticsData = {}) {
       totalImpressions: consolidatedData?.summary?.totalImpressions || 0,
       totalClicks: consolidatedData?.summary?.totalClicks || 0,
     },
-    analyticsData?.outcomeScores || {}
+    analyticsData?.outcomeScores || {},
+    operatingMode
   );
   const quickWins = extractQuickWins(allInsights, recStatusMap);
 
@@ -405,6 +408,10 @@ export function computeCockpitData(analyticsData = {}) {
     siteDomain,
     siteUrl,
     activePropertyDomain: tenantInfo.selectedPropertyDomain || null,
+    operatingMode: operatingMode.mode,
+    operatingModeLabel: operatingMode.label,
+    operatingModeRationale: operatingMode.rationale,
+    operatingModeSource: operatingMode.source,
     productName,
     branding,
     dimensions: {

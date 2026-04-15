@@ -348,5 +348,79 @@ describe('Unified Priority Scoring System', () => {
       const result = rankPriorities([], [rec], recStatusMap)
       expect(result[0].effortTime).toBe('45 min')
     })
+
+    it('attaches mode metadata and capability scores to ranked items', () => {
+      const rec = {
+        id: 'ai-mode-meta',
+        title: 'Mode telemetry test',
+        priority: 'medium',
+        complexity: 'low',
+        projectedImpact: { estimatedClickIncrease: 20, confidence: 0.7 }
+      }
+
+      const result = rankPriorities([], [rec], new Map(), { totalImpressions: 5000, totalClicks: 250 }, {}, { mode: 'sustenance' })
+
+      expect(result[0].operatingMode).toBe('sustenance')
+      expect(result[0].modeWeightedCapabilityScore).toBeTypeOf('number')
+      expect(result[0].capabilityScores).toHaveProperty('technicalReliability')
+      expect(result[0].capabilityScores).toHaveProperty('semanticClarity')
+      expect(result[0].capabilityScores).toHaveProperty('answerability')
+      expect(result[0].capabilityScores).toHaveProperty('trustEvidence')
+      expect(result[0].capabilityScores).toHaveProperty('opportunityEconomics')
+    })
+
+    it('re-ranks equal legacy scores differently across operating modes', () => {
+      const techRec = {
+        id: 'ai-tech',
+        title: 'Fix canonical chains',
+        priority: 'medium',
+        complexity: 'medium',
+        projectedImpact: { estimatedClickIncrease: 40, confidence: 0.7 },
+        capabilityScores: {
+          technicalReliability: 95,
+          semanticClarity: 35,
+          answerability: 25,
+          trustEvidence: 70,
+          opportunityEconomics: 65,
+        },
+      }
+      const answerRec = {
+        id: 'ai-answer',
+        title: 'Improve answer-surface snippets',
+        priority: 'medium',
+        complexity: 'medium',
+        projectedImpact: { estimatedClickIncrease: 40, confidence: 0.7 },
+        capabilityScores: {
+          technicalReliability: 25,
+          semanticClarity: 70,
+          answerability: 95,
+          trustEvidence: 70,
+          opportunityEconomics: 65,
+        },
+      }
+
+      const essential = rankPriorities([], [techRec, answerRec], new Map(), { totalImpressions: 5000, totalClicks: 250 }, {}, { mode: 'essential' })
+      const growth = rankPriorities([], [techRec, answerRec], new Map(), { totalImpressions: 5000, totalClicks: 250 }, {}, { mode: 'growth' })
+
+      expect(essential[0].id).toBe('ai-tech')
+      expect(growth[0].id).toBe('ai-answer')
+    })
+
+    it('applies confidence gate penalties in stricter modes', () => {
+      const rec = {
+        id: 'ai-low-confidence',
+        title: 'Low confidence hypothesis',
+        priority: 'medium',
+        complexity: 'low',
+        projectedImpact: { estimatedClickIncrease: 30, confidence: 0.2 },
+      }
+
+      const essential = rankPriorities([], [rec], new Map(), { totalImpressions: 5000, totalClicks: 250 }, {}, { mode: 'essential' })
+      const growth = rankPriorities([], [rec], new Map(), { totalImpressions: 5000, totalClicks: 250 }, {}, { mode: 'growth' })
+
+      expect(essential[0].modeGate.confidencePass).toBe(false)
+      expect(growth[0].modeGate.confidencePass).toBe(true)
+      expect(growth[0].score).toBeGreaterThan(essential[0].score)
+    })
   })
 })

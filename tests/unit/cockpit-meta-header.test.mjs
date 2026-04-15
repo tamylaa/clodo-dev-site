@@ -23,6 +23,24 @@ describe('cockpit meta and header active property', () => {
         expect(computed.meta.activePropertyDomain).toBe('blog.example.com');
     });
 
+    it('computeCockpitData exposes operating mode metadata', () => {
+        const computed = computeCockpitData({
+            consolidatedData: {
+                summary: { totalClicks: 10, totalImpressions: 100 },
+                metadata: { extractedAt: '2026-03-30T00:00:00.000Z', dimensions: {} },
+                gsc: { pages: [{ page: 'https://example.com/' }] },
+            },
+            appState: {
+                subscriptionTier: 'growth',
+            },
+            recommendationBatches: [],
+        });
+
+        expect(computed.meta.operatingMode).toBe('sustenance');
+        expect(computed.meta.operatingModeLabel).toBe('Sustenance');
+        expect(computed.meta.operatingModeRationale).toContain('subscription tier');
+    });
+
     it('buildHeader renders active property badge when present', () => {
         const html = buildHeader(
             {
@@ -51,6 +69,24 @@ describe('cockpit meta and header active property', () => {
         );
 
         expect(html).not.toContain('title="Active property"');
+    });
+
+    it('buildHeader renders operating mode badge when mode metadata is present', () => {
+        const html = buildHeader(
+            {
+                productName: 'Visibility Engine',
+                siteUrl: 'https://example.com',
+                siteDomain: 'example.com',
+                operatingMode: 'survival',
+                operatingModeLabel: 'Survival',
+                operatingModeRationale: 'Mode mapped from subscription tier (starter) to Survival.',
+            },
+            { available: true, connectionMethod: 'http' },
+            { isAuthenticated: true, logoutUrl: '/my/logout' }
+        );
+
+        expect(html).toContain('Mode: Survival');
+        expect(html).toContain('mode-badge');
     });
 
     it('buildHeader tags overflow actions for nav telemetry', () => {
