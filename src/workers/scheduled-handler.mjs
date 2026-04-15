@@ -805,6 +805,24 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
         log.error(`[Scheduled:${tenant.siteId}] Contract evaluation failed: ${err.message}`);
       }
 
+      // Record growth plan progress snapshot using latest consolidated data
+      try {
+        const { createVisibilityGrowthPlanner } = await import('../ai/visibility-growth-planner.mjs');
+        const planner = createVisibilityGrowthPlanner(tenant.env);
+        const scope = tenant.siteId || 'default-site';
+        const consolidated = await tenant.kvGet('latest-consolidated', 'json');
+        if (consolidated) {
+          const outcome = await planner.recordProgress(scope, consolidated);
+          if (outcome) {
+            log.log(
+              `[Scheduled:${tenant.siteId}] Growth plan snapshot: baseline14Day=${outcome.baseline14Day?.impressions}, paths=${outcome.paths?.length}`
+            );
+          }
+        }
+      } catch (err) {
+        log.error(`[Scheduled:${tenant.siteId}] Growth plan snapshot failed: ${err.message}`);
+      }
+
       // track run time for admin visibility
       try {
         await tenant.kvPut('cron:last-weekly-success', new Date().toISOString(), {
@@ -1275,18 +1293,47 @@ async function measureActionImpacts(actionTracker, extractedData, env, tenant = 
       return;
     }
 
+    const dailyTotals = Array.isArray(extractedData.gsc.dailyTotals) ? extractedData.gsc.dailyTotals : [];
+    const queries = Array.isArray(extractedData.gsc.queries) ? extractedData.gsc.queries : [];
+
+    let consolidatedSummary = null;
+    try {
+      consolidatedSummary = tenant
+        ? await tenant.kvGet('latest-consolidated', 'json')
+        : await env.KV_ANALYTICS?.get('latest-consolidated', 'json');
+      consolidatedSummary = consolidatedSummary?.summary || null;
+    } catch {
+      consolidatedSummary = null;
+    }
+
     const currentMetrics = {
       date: extractedData.gsc.date,
-      impressions: extractedData.gsc.queries?.reduce((sum, q) => sum + q.impressions, 0) || 0,
-      clicks: extractedData.gsc.queries?.reduce((sum, q) => sum + q.clicks, 0) || 0,
-      ctr: extractedData.gsc.queries?.length
-        ? extractedData.gsc.queries.reduce((sum, q) => sum + q.ctr, 0) /
-        extractedData.gsc.queries.length
-        : 0,
-      position: extractedData.gsc.queries?.length
-        ? extractedData.gsc.queries.reduce((sum, q) => sum + q.position, 0) /
-        extractedData.gsc.queries.length
-        : 0,
+      impressions:
+        dailyTotals.length > 0
+          ? dailyTotals.reduce((sum, d) => sum + (d.impressions || 0), 0)
+          : consolidatedSummary?.totalImpressions ||
+          queries.reduce((sum, q) => sum + (q.impressions || 0), 0),
+      clicks:
+        dailyTotals.length > 0
+          ? dailyTotals.reduce((sum, d) => sum + (d.clicks || 0), 0)
+          : consolidatedSummary?.totalClicks || queries.reduce((sum, q) => sum + (q.clicks || 0), 0),
+      ctr:
+        dailyTotals.length > 0
+          ? (() => {
+            const totalImp = dailyTotals.reduce((sum, d) => sum + (d.impressions || 0), 0);
+            const totalClk = dailyTotals.reduce((sum, d) => sum + (d.clicks || 0), 0);
+            return totalImp > 0 ? totalClk / totalImp : 0;
+          })()
+          : consolidatedSummary?.avgCTR ??
+          consolidatedSummary?.avgCtr ??
+          (queries.length
+            ? queries.reduce((sum, q) => sum + (q.ctr || 0), 0) / queries.length
+            : 0),
+      position:
+        consolidatedSummary?.avgPosition ||
+        (queries.length
+          ? queries.reduce((sum, q) => sum + (q.position || 0), 0) / queries.length
+          : 0),
     };
 
     const actionsNeedingMeasurement = await getActionsNeedingImpactMeasurement(env, tenant);

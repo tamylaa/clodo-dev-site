@@ -41,11 +41,15 @@ export function getBaseCSS() {
   --bg-card-hover: #f1f5f9;
   --bg-inset: #f1f3f6;
   --bg-topbar: #ffffff;
+  --surface-1: var(--bg-card);
+  --surface-2: var(--bg-inset);
   --border: #e2e8f0;
+  --border-subtle: var(--border);
   --border-focus: #3b82f6;
   --text-primary: #0f172a;
   --text-secondary: #475569;
   --text-tertiary: #94a3b8;
+  --text-muted: var(--text-tertiary);
   --text-inverse: #ffffff;
   --shadow-sm: 0 1px 2px rgba(0,0,0,0.04);
   --shadow-md: 0 2px 8px rgba(0,0,0,0.06);

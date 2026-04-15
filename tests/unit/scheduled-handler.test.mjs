@@ -1089,6 +1089,93 @@ describe('scheduled() — Impact Measurement', () => {
       expect.objectContaining({ clicks: 1 })
     );
   });
+
+  // Regression: measureActionImpacts() previously summed gsc.queries for clicks/impressions.
+  // Google anonymizes per-query clicks, causing systematic undercounting.
+  // Fix: dailyTotals (date-dimension) is now the primary source.
+  it('prefers dailyTotals over queries for click/impression aggregation (regression)', async () => {
+    const { createActionTracker } = await import('../../src/ai/action-tracker.mjs');
+    const mockMeasureImpact = vi.fn(async () => ({ success: true }));
+    createActionTracker.mockReturnValueOnce({ measureImpact: mockMeasureImpact });
+
+    mockOrchestrator.executeWorkflow.mockResolvedValueOnce({
+      extract: {
+        gsc: {
+          date: '2025-01-28',
+          // dailyTotals = authoritative date-dimension data
+          dailyTotals: [
+            { date: '2025-01-27', clicks: 300, impressions: 6000 },
+            { date: '2025-01-28', clicks: 200, impressions: 4000 },
+          ],
+          // queries = anonymized; severely underreports (Google hides <10-impression queries)
+          queries: [{ clicks: 1, impressions: 50, ctr: 0.02, position: 8 }],
+          pages: [],
+        },
+      },
+      notify: { sent: 0 },
+    });
+
+    const tenant = createScheduleMatchedTenant();
+    tenant.historyList.mockResolvedValueOnce({
+      keys: [{ name: 'recommendations:batch-dt' }],
+    });
+    tenant.historyGet.mockResolvedValueOnce({
+      recommendations: [
+        { id: 'rec-dt', status: 'completed', impactMeasured: false, baselineMetrics: { clicks: 100 } },
+      ],
+    });
+    mockTenants.push(tenant);
+
+    await scheduled(createMockEvent('0 * * * *'), createMockEnv(), {});
+
+    // Must use dailyTotals total (300+200=500), not queries total (1)
+    expect(mockMeasureImpact).toHaveBeenCalledWith(
+      'rec-dt',
+      expect.objectContaining({ clicks: 500, impressions: 10000 }),
+      expect.objectContaining({ clicks: 100 })
+    );
+  });
+
+  it('computes CTR as weighted average from dailyTotals (not average-of-per-query-CTRs)', async () => {
+    const { createActionTracker } = await import('../../src/ai/action-tracker.mjs');
+    const mockMeasureImpact = vi.fn(async () => ({ success: true }));
+    createActionTracker.mockReturnValueOnce({ measureImpact: mockMeasureImpact });
+
+    mockOrchestrator.executeWorkflow.mockResolvedValueOnce({
+      extract: {
+        gsc: {
+          date: '2025-01-28',
+          dailyTotals: [
+            { date: '2025-01-27', clicks: 100, impressions: 2000 },
+            { date: '2025-01-28', clicks: 300, impressions: 6000 },
+          ],
+          queries: [],
+          pages: [],
+        },
+      },
+      notify: { sent: 0 },
+    });
+
+    const tenant = createScheduleMatchedTenant();
+    tenant.historyList.mockResolvedValueOnce({
+      keys: [{ name: 'recommendations:batch-ctr' }],
+    });
+    tenant.historyGet.mockResolvedValueOnce({
+      recommendations: [
+        { id: 'rec-ctr', status: 'completed', impactMeasured: false, baselineMetrics: { clicks: 50 } },
+      ],
+    });
+    mockTenants.push(tenant);
+
+    await scheduled(createMockEvent('0 * * * *'), createMockEnv(), {});
+
+    // Weighted CTR = (100+300) / (2000+6000) = 400/8000 = 0.05
+    expect(mockMeasureImpact).toHaveBeenCalledWith(
+      'rec-ctr',
+      expect.objectContaining({ ctr: 0.05 }),
+      expect.any(Object)
+    );
+  });
 });
 
 // ── Milestone Detection (via actual pipeline) ───────────────────────────────

@@ -325,7 +325,7 @@ app.use('*', async (c, next) => {
   await next();
   // Only set cookies on navigational HTML responses (not API/JSON/beacon endpoints)
   const ct = c.res.headers.get('Content-Type') || '';
-  if (!ct.includes('text/html')) {return;}
+  if (!ct.includes('text/html')) { return; }
 
   // Attribution cookie write is non-critical — never break a rendered HTML response.
   try {
@@ -654,6 +654,36 @@ app.get('/my/', async (c) => {
 // Cockpit data API — JSON endpoint for client-side hydration
 app.get('/api/my/cockpit-data', async (c) => {
   return handleCockpitDataAPI(c.req.raw, c.env, c.get('tenant'));
+});
+
+// Growth Plan — GET latest plan + history; POST /generate to force-refresh
+app.get('/api/my/growth-plan', async (c) => {
+  const sessionUser = await getSessionUser(c.req.raw, c.env);
+  if (!sessionUser) return c.json({ error: 'Not authenticated' }, 401);
+  const { createVisibilityGrowthPlanner } = await import('../ai/visibility-growth-planner.mjs');
+  const planner = createVisibilityGrowthPlanner(c.env);
+  const scope = `user:${sessionUser.email}`;
+  const view = await planner.getGrowthView(scope);
+  return c.json({ ok: true, data: view });
+});
+
+app.post('/api/my/growth-plan/generate', async (c) => {
+  const sessionUser = await getSessionUser(c.req.raw, c.env);
+  if (!sessionUser) return c.json({ error: 'Not authenticated' }, 401);
+
+  const cacheKey = `user:${sessionUser.email}:latest-consolidated`;
+  const cached = await c.env.KV_ANALYTICS.get(cacheKey, 'json').catch(() => null);
+  const consolidatedData = cached?.data || cached || null;
+
+  if (!consolidatedData) {
+    return c.json({ error: 'No analytics data available yet. Load the cockpit dashboard first.' }, 404);
+  }
+
+  const { createVisibilityGrowthPlanner } = await import('../ai/visibility-growth-planner.mjs');
+  const planner = createVisibilityGrowthPlanner(c.env);
+  const scope = `user:${sessionUser.email}`;
+  const plan = await planner.generateAndSave(scope, consolidatedData);
+  return c.json({ ok: true, data: plan });
 });
 
 // Cockpit nav telemetry — keepalive beacon from overflow actions

@@ -58,6 +58,12 @@ export function getNavigationCode() {
       window.__aiChatInitialized = true;
     }
 
+    // Load stored growth plan on first Growth tab visit (client-side only)
+    if (view === 'growth' && !window.__growthLoaded) {
+      window.loadGrowthPlan && window.loadGrowthPlan();
+      window.__growthLoaded = true;
+    }
+
     // Handle section scrolling after view switch
     if (section) {
       setTimeout(() => scrollToSection(view, section), 100);

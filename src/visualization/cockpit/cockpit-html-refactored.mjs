@@ -27,6 +27,7 @@ import { buildPulseView } from './components/pulse-view.mjs';
 import { buildActionView } from './components/action-view.mjs';
 import { buildExploreView } from './components/explore-view.mjs';
 import { buildAIView } from './components/ai-view.mjs';
+import { buildGrowthView } from './components/growth-view.mjs';
 import { buildClinicalsNoteModal, buildAccessibilityDIV } from './components/modals.mjs';
 import { buildClientDataJSON } from './utils/data-helpers.mjs';
 import { esc } from './utils/escaping.mjs';
@@ -98,6 +99,7 @@ const MOBILE_FOOTER_TABS = [
   },
   { view: 'explore', icon: '◈', label: 'Explore', subtitle: 'Insights' },
   { view: 'ai', icon: '⬡', label: 'AI', subtitle: 'Ask anything' },
+  { view: 'growth', icon: '⇗', label: 'Growth', subtitle: '14-day plan' },
 ];
 
 function buildMobileFooterPrimaryTab(tab, isSelected = false) {
@@ -215,6 +217,10 @@ export function buildCockpitHTML(d) {
 
 ` +
     buildAIView(d) +
+    `
+
+` +
+    buildGrowthView(d) +
     `
 
 <!-- Persistent Data Attribution Footer -->
@@ -368,6 +374,7 @@ export function streamCockpitHTML(earlyMetaOrD, computeFnOrOptions, maybeOptions
       yield sectionChunk('action', buildActionView(d));
       yield sectionChunk('explore', buildExploreView(d));
       yield sectionChunk('ai', buildAIView(d));
+      yield sectionChunk('growth', buildGrowthView(d));
 
       // ── Chunk 7: Footer + modals + scripts ─────────────────────────
       yield `

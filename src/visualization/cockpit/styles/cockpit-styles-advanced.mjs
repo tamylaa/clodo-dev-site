@@ -3822,8 +3822,8 @@ export function getAdvancedCSS() {
 
 /* ── Action Contract Form ──────────────────────────────────────────────── */
 .action-contract-form {
-  background: var(--surface-2, #1a1a2e);
-  border: 1px solid var(--border-subtle, rgba(255,255,255,0.08));
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
   border-radius: 10px;
   padding: 16px 20px;
   margin: 12px 0 16px;
@@ -3868,14 +3868,29 @@ export function getAdvancedCSS() {
 }
 .acf-input, .acf-select {
   width: 100%;
-  background: var(--surface-1, #111122);
-  border: 1px solid var(--border-subtle, rgba(255,255,255,0.12));
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
   border-radius: 6px;
   color: var(--text-primary);
+  -webkit-text-fill-color: var(--text-primary);
+  caret-color: var(--text-primary);
+  color-scheme: light;
   font-size: 0.82rem;
   padding: 6px 10px;
   box-sizing: border-box;
   transition: border-color 0.15s;
+}
+[data-theme="dark"] .acf-input,
+[data-theme="dark"] .acf-select {
+  color-scheme: dark;
+}
+.acf-input::placeholder {
+  color: var(--text-tertiary);
+  opacity: 1;
+}
+.acf-select option {
+  background: var(--surface-1);
+  color: var(--text-primary);
 }
 .acf-input:focus, .acf-select:focus {
   outline: none;

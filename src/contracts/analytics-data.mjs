@@ -28,7 +28,7 @@ const _BRAND_PRODUCT_NAME = PLATFORM_DEFAULTS.productName;
  * @typedef {Object} ConsolidatedSummary
  * @property {number} totalClicks
  * @property {number} totalImpressions
- * @property {number} avgCtr
+ * @property {number} avgCTR
  * @property {number} avgPosition
  * @property {string[]} topPerformingPages
  * @property {string[]} lowPerformingPages
@@ -206,7 +206,7 @@ export function defaultSummary() {
   return {
     totalClicks: 0,
     totalImpressions: 0,
-    avgCtr: 0,
+    avgCTR: 0,
     avgPosition: 0,
     topPerformingPages: [],
     lowPerformingPages: [],

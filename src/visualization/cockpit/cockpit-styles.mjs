@@ -26,6 +26,7 @@ import { getPulseCSS } from './styles/cockpit-styles-pulse.mjs';
 import { getViewsCSS } from './styles/cockpit-styles-views.mjs';
 import { getComponentsCSS } from './styles/cockpit-styles-components.mjs';
 import { getAdvancedCSS } from './styles/cockpit-styles-advanced.mjs';
+import { getGrowthCSS } from './styles/cockpit-styles-growth.mjs';
 
 let _cached = null;
 
@@ -37,7 +38,7 @@ let _cached = null;
  */
 export function getCockpitCSS() {
   if (!_cached) {
-    _cached = getBaseCSS() + getPulseCSS() + getViewsCSS() + getComponentsCSS() + getAdvancedCSS();
+    _cached = getBaseCSS() + getPulseCSS() + getViewsCSS() + getComponentsCSS() + getAdvancedCSS() + getGrowthCSS();
   }
   return _cached;
 }

@@ -697,10 +697,10 @@ export function buildActionView(d) {
       <!-- Rendered dynamically per page -->
     </div>
     <div class="action-nav">
-      <button class="btn-secondary" id="action-skip" onclick="actionSkipPage()">${t('action.skipPage')}</button>
-      <button class="btn-small" id="action-note" onclick="addProgressNote()">${t('action.addNote')}</button>
+      <button class="btn-secondary" id="action-skip" onclick="actionSkipPage(this)">${t('action.skipPage')}</button>
+      <button class="btn-small" id="action-note" onclick="addProgressNote(this)">${t('action.addNote')}</button>
       <button class="btn-small action-nav-share" onclick="shareTask(currentPriority?.id, 'json')" title="${t('share.button.copyContextJSON')}" aria-label="${t('share.button.copyContextJSON')}">{ } ${t('share.button.contextLabel')}</button>
-      <button class="btn-primary" id="action-done" onclick="actionDonePage()">${t('action.doneNextPage')}</button>
+      <button class="btn-primary" id="action-done" onclick="actionDonePage(this)">${t('action.doneNextPage')}</button>
     </div>
   </div>
 </main>`;

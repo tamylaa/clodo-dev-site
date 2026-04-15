@@ -19,10 +19,14 @@ export function getAPICode() {
     }
   }
 
-  function callAPI(method, path, body, callback) {
+  function callAPI(method, path, body, callback, triggerOverride) {
     var attempts = 0;
     var maxRetries = 2;
-    var triggerBtn = document.activeElement;
+    var triggerBtn = triggerOverride
+      || (typeof event !== 'undefined' && event && event.target && event.target.closest
+        ? event.target.closest('button')
+        : null)
+      || document.activeElement;
 
     // Disable the trigger button to prevent double-clicks
     if (triggerBtn && triggerBtn.tagName === 'BUTTON') {

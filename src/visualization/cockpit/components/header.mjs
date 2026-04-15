@@ -73,6 +73,10 @@ export function buildHeader(meta, aiEngineStatus, authContext) {
       <span class="nav-icon" aria-hidden="true">⬡</span> 
       <span class="nav-label">AI</span>
     </button>
+    <button class="nav-tab" data-view="growth" role="tab" aria-selected="false" aria-controls="view-growth" id="tab-growth">
+      <span class="nav-icon" aria-hidden="true">⇗</span>
+      <span class="nav-label">Growth</span>
+    </button>
   </nav>
   <div class="topbar-right">
     ${activePropertyBadge}

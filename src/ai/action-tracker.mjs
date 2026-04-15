@@ -24,6 +24,24 @@ export class ActionTracker {
     this.env = env;
   }
 
+  _buildMetricsFromConsolidated(consolidated) {
+    const summary = consolidated?.summary || {};
+    const ctr =
+      summary.avgCTR != null
+        ? Number(summary.avgCTR)
+        : summary.avgCtr != null
+          ? Number(summary.avgCtr)
+          : 0;
+
+    return {
+      date: new Date().toISOString(),
+      impressions: Number(summary.totalImpressions || 0),
+      clicks: Number(summary.totalClicks || 0),
+      ctr: Number.isFinite(ctr) ? ctr : 0,
+      position: Number(summary.avgPosition || 0),
+    };
+  }
+
   /**
    * Track when a recommendation is viewed
    */
@@ -463,8 +481,8 @@ export class ActionTracker {
           change: currentMetrics.impressions - baselineMetrics.impressions,
           changePercent: baselineMetrics.impressions
             ? ((currentMetrics.impressions - baselineMetrics.impressions) /
-                baselineMetrics.impressions) *
-              100
+              baselineMetrics.impressions) *
+            100
             : 0,
         },
         clicks: {
@@ -489,7 +507,7 @@ export class ActionTracker {
           change: baselineMetrics.position - currentMetrics.position, // Lower position number is better
           changePercent: baselineMetrics.position
             ? ((baselineMetrics.position - currentMetrics.position) / baselineMetrics.position) *
-              100
+            100
             : 0,
         },
       },
@@ -638,15 +656,18 @@ export class ActionTracker {
     // Load current site metrics once (shared baseline for comparison)
     let currentMetrics = null;
     try {
-      const consolidated = await this.env.KV_HISTORY.get(`consolidated:${scope}`, 'json');
+      let consolidated = null;
+
+      if (this.env.KV_ANALYTICS) {
+        consolidated = await this.env.KV_ANALYTICS.get('latest-consolidated', 'json');
+      }
+
+      if (!consolidated && this.env.KV_HISTORY) {
+        consolidated = await this.env.KV_HISTORY.get('consolidated:latest', 'json');
+      }
+
       if (consolidated?.summary) {
-        currentMetrics = {
-          date: new Date().toISOString(),
-          impressions: consolidated.summary.totalImpressions || 0,
-          clicks: consolidated.summary.totalClicks || 0,
-          ctr: consolidated.summary.avgCtr || 0,
-          position: consolidated.summary.avgPosition || 0,
-        };
+        currentMetrics = this._buildMetricsFromConsolidated(consolidated);
       }
     } catch {
       /* non-critical */

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createMockKV } from '../helpers/mock-kv.js';
 import { createActionTracker } from '../../src/ai/action-tracker.mjs';
+import { createActionContractEngine } from '../../src/ai/action-contract.mjs';
 
 /**
  * Tests for the complete Recommendation Lifecycle:
@@ -450,5 +451,148 @@ describe('Recommendation Lifecycle', () => {
       expect(active.find(r => r.id === 'insight-b')).toBeTruthy();
       expect(active.find(r => r.id === 'insight-a')).toBeUndefined(); // verified
     });
+  });
+});
+
+// ── Regression: evaluateDueContracts reads from KV_ANALYTICS ────────────────
+// Bug: evaluateDueContracts() previously read from KV_HISTORY.get('consolidated:{scope}'),
+// a key that is never written by the modern pipeline. Contracts were always skipped silently.
+describe('evaluateDueContracts() — reads from KV_ANALYTICS (regression)', () => {
+  let env, tracker;
+
+  beforeEach(() => {
+    env = {
+      KV_HISTORY: createMockKV(),
+      KV_ANALYTICS: createMockKV(),
+    };
+    tracker = createActionTracker(env);
+  });
+
+  it('evaluates a due contract when KV_ANALYTICS has latest-consolidated data', async () => {
+    // Seed KV_ANALYTICS with the authoritative data path
+    await env.KV_ANALYTICS.put('latest-consolidated', JSON.stringify({
+      summary: {
+        totalClicks: 500,
+        totalImpressions: 10000,
+        avgCTR: 0.05,
+        avgPosition: 4.2,
+      },
+    }));
+
+    // Create a contract via the contract engine and backdate it to be due
+    const contractEngine = createActionContractEngine(env);
+    const contract = await contractEngine.createContract('rec-eval-1', {
+      hypothesis: 'If I improve meta titles, clicks should increase by 10%',
+      kpi: 'clicks',
+      targetDelta: 50,
+      windowDays: 14,
+      baselineMetrics: { clicks: 300, impressions: 8000, ctr: 0.037, position: 5 },
+    }, 'test-scope');
+
+    // Backdate so it's past validation window
+    contract.validationDueAt = new Date(Date.now() - 1000).toISOString();
+    await env.KV_HISTORY.put('contract:test-scope:rec-eval-1', JSON.stringify(contract));
+
+    const result = await tracker.evaluateDueContracts('test-scope');
+
+    expect(result.evaluated).toBe(1);
+    expect(result.skipped).toBe(0);
+  });
+
+  it('skips contracts when no consolidated data is available in either KV store', async () => {
+    // Nothing seeded in KV_ANALYTICS or KV_HISTORY
+
+    const contractEngine = createActionContractEngine(env);
+    const contract = await contractEngine.createContract('rec-skip-1', {
+      hypothesis: 'If I improve meta titles, clicks should increase by 10%',
+      kpi: 'clicks',
+      targetDelta: 50,
+      windowDays: 14,
+      baselineMetrics: { clicks: 300, impressions: 8000, ctr: 0.037, position: 5 },
+    }, 'test-scope');
+    contract.validationDueAt = new Date(Date.now() - 1000).toISOString();
+    await env.KV_HISTORY.put('contract:test-scope:rec-skip-1', JSON.stringify(contract));
+
+    const result = await tracker.evaluateDueContracts('test-scope');
+
+    expect(result.skipped).toBe(1);
+    expect(result.evaluated).toBe(0);
+  });
+
+  it('falls back to KV_HISTORY consolidated:latest when KV_ANALYTICS is empty', async () => {
+    // Seed KV_HISTORY fallback key (written by history-manager)
+    await env.KV_HISTORY.put('consolidated:latest', JSON.stringify({
+      summary: {
+        totalClicks: 200,
+        totalImpressions: 5000,
+        avgCTR: 0.04,
+        avgPosition: 6.1,
+      },
+    }));
+
+    const contractEngine = createActionContractEngine(env);
+    const contract = await contractEngine.createContract('rec-fallback-1', {
+      hypothesis: 'If I improve meta titles, clicks should increase by 10%',
+      kpi: 'clicks',
+      targetDelta: 20,
+      windowDays: 7,
+      baselineMetrics: { clicks: 150, impressions: 4000, ctr: 0.037, position: 5 },
+    }, 'test-scope');
+    contract.validationDueAt = new Date(Date.now() - 1000).toISOString();
+    await env.KV_HISTORY.put('contract:test-scope:rec-fallback-1', JSON.stringify(contract));
+
+    const result = await tracker.evaluateDueContracts('test-scope');
+
+    expect(result.evaluated).toBe(1);
+    expect(result.skipped).toBe(0);
+  });
+});
+
+// ── Regression: _buildMetricsFromConsolidated normalizes avgCtr/avgCTR ──────
+// Bug: evaluateDueContracts read summary.avgCtr (lowercase r) but consolidator
+// writes summary.avgCTR (uppercase). CTR was always 0.
+describe('ActionTracker._buildMetricsFromConsolidated() — field name normalization (regression)', () => {
+  let tracker;
+
+  beforeEach(() => {
+    tracker = createActionTracker({ KV_HISTORY: createMockKV() });
+  });
+
+  it('reads avgCTR (uppercase) from summary', () => {
+    const metrics = tracker._buildMetricsFromConsolidated({
+      summary: { totalClicks: 100, totalImpressions: 2000, avgCTR: 0.05, avgPosition: 3.5 },
+    });
+    expect(metrics.ctr).toBe(0.05);
+    expect(metrics.clicks).toBe(100);
+    expect(metrics.impressions).toBe(2000);
+    expect(metrics.position).toBe(3.5);
+  });
+
+  it('reads avgCtr (lowercase r) from summary as fallback', () => {
+    const metrics = tracker._buildMetricsFromConsolidated({
+      summary: { totalClicks: 80, totalImpressions: 1600, avgCtr: 0.03, avgPosition: 4.8 },
+    });
+    expect(metrics.ctr).toBe(0.03);
+    expect(metrics.clicks).toBe(80);
+  });
+
+  it('prefers avgCTR over avgCtr when both are present', () => {
+    const metrics = tracker._buildMetricsFromConsolidated({
+      summary: { avgCTR: 0.07, avgCtr: 0.02 },
+    });
+    expect(metrics.ctr).toBe(0.07);
+  });
+
+  it('returns zero ctr when neither field is present', () => {
+    const metrics = tracker._buildMetricsFromConsolidated({ summary: {} });
+    expect(metrics.ctr).toBe(0);
+  });
+
+  it('returns zero metrics when consolidated is null', () => {
+    const metrics = tracker._buildMetricsFromConsolidated(null);
+    expect(metrics.ctr).toBe(0);
+    expect(metrics.clicks).toBe(0);
+    expect(metrics.impressions).toBe(0);
+    expect(metrics.position).toBe(0);
   });
 });

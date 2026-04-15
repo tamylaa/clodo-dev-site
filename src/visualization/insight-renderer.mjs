@@ -49,9 +49,9 @@ export function renderComputedInsights(insights, recStatusMap) {
           ? `
       <div class="insight-actions">
         ${insight.actions
-          .slice(0, 5)
-          .map((action) => `<div class="action-step">• ${escHtml(action)}</div>`)
-          .join('')}
+            .slice(0, 5)
+            .map((action) => `<div class="action-step">• ${escHtml(action)}</div>`)
+            .join('')}
       </div>
     `
           : '';
@@ -84,13 +84,12 @@ export function renderComputedInsights(insights, recStatusMap) {
             <div class="page-progress-bar-fill" style="width:${progressPct}%"></div>
           </div>
           <div class="page-progress-text">
-            ${
-              allDone
-                ? '🎉 All pages done!'
-                : `✅ ${doneCount}/${pageCount} pages completed` +
-                  (inProgressCount > 0 ? ` · 🔧 ${inProgressCount} in progress` : '') +
-                  (remaining > 0 ? ` · ${remaining} remaining` : '')
-            }
+            ${allDone
+            ? '🎉 All pages done!'
+            : `✅ ${doneCount}/${pageCount} pages completed` +
+            (inProgressCount > 0 ? ` · 🔧 ${inProgressCount} in progress` : '') +
+            (remaining > 0 ? ` · ${remaining} remaining` : '')
+          }
           </div>
         </div>
       `;
@@ -121,59 +120,57 @@ export function renderComputedInsights(insights, recStatusMap) {
 function renderInsightLifecycleBar(insightId, effectiveStatus, status) {
   return `
     <div class="rec-lifecycle-bar">
-      ${
-        effectiveStatus === RECOMMENDATION_STATUS.GENERATED ||
-        effectiveStatus === RECOMMENDATION_STATUS.VIEWED
-          ? `
+      ${effectiveStatus === RECOMMENDATION_STATUS.GENERATED ||
+      effectiveStatus === RECOMMENDATION_STATUS.VIEWED
+      ? `
         <button class="rec-btn rec-btn-start" onclick="recAction('start', '${insightId}', this)">🚀 Start Working</button>
         <button class="rec-btn rec-btn-dismiss" onclick="recAction('dismiss', '${insightId}', this)">⏭ Dismiss</button>
       `
-          : effectiveStatus === RECOMMENDATION_STATUS.ACTED
-            ? `
+      : effectiveStatus === RECOMMENDATION_STATUS.ACTED
+        ? `
         <button class="rec-btn rec-btn-progress" onclick="recAddNote('${insightId}', this)">📝 Add Note</button>
         <button class="rec-btn" style="background:#ecfeff;color:#0f766e;border-color:#99f6e4" onclick="recAction('verify', '${insightId}', this)">🧪 Verify & Close</button>
         <button class="rec-btn rec-btn-complete" onclick="recAction('complete', '${insightId}', this)">✅ Mark Complete</button>
         <button class="rec-btn rec-btn-dismiss" onclick="recAction('dismiss', '${insightId}', this)">⏭ Dismiss</button>
       `
-            : effectiveStatus === RECOMMENDATION_STATUS.COMPLETED
-              ? `
+        : effectiveStatus === RECOMMENDATION_STATUS.COMPLETED
+          ? `
         <button class="rec-btn" style="background:#ecfeff;color:#0f766e;border-color:#99f6e4;cursor:pointer" onclick="recAction('verify', '${insightId}', this)">🧪 Run Proof Check</button>
         <button class="rec-btn" style="background:#f0fdf4;color:#15803d;border-color:#bbf7d0;cursor:pointer" onclick="viewTimeline('${insightId}', this)">📊 View Impact</button>
         <span style="font-size: 0.8rem; color: var(--text-light);">🎯 Impact measured at 7, 14, 28 days</span>
       `
-              : effectiveStatus === RECOMMENDATION_STATUS.VERIFIED
-                ? `
+          : effectiveStatus === RECOMMENDATION_STATUS.VERIFIED
+            ? `
         <button class="rec-btn" style="background:#f0fdf4;color:#15803d;border-color:#bbf7d0;cursor:pointer" onclick="viewTimeline('${insightId}', this)">📊 View Proof</button>
         <span style="font-size: 0.8rem; color: var(--text-light);">✅ Closure proof validated</span>
       `
-              : effectiveStatus === RECOMMENDATION_STATUS.DISMISSED
-                ? `
+            : effectiveStatus === RECOMMENDATION_STATUS.DISMISSED
+              ? `
         <span style="font-size: 0.8rem; color: var(--text-light);">Dismissed: ${escHtml(status?.reason || 'not specified')}</span>
       `
-                : `
+              : `
         <button class="rec-btn rec-btn-start" onclick="recAction('start', '${insightId}', this)">🚀 Start Working</button>
         <button class="rec-btn rec-btn-dismiss" onclick="recAction('dismiss', '${insightId}', this)">⏭ Dismiss</button>
       `
-      }
+    }
     </div>
-    ${
-      status?.progressNotes?.length
-        ? `
+    ${status?.progressNotes?.length
+      ? `
       <div class="rec-progress-notes">
         <div style="font-size: 0.75rem; font-weight: 600; color: var(--text-light); margin-bottom: 0.3rem;">📝 Progress Notes</div>
         ${status.progressNotes
-          .map(
-            (note) => `
+        .map(
+          (note) => `
           <div class="rec-progress-note">
             <span class="rec-note-time">${new Date(note.timestamp).toLocaleDateString()}</span>
             <span>${escHtml(note.note)}</span>
           </div>
         `
-          )
-          .join('')}
+        )
+        .join('')}
       </div>
     `
-        : ''
+      : ''
     }
   `;
 }
@@ -193,94 +190,94 @@ export function renderPageDetailCards(pageDetails, insightId, recStatusMap) {
   return `
     <div class="page-recommendations">
       ${pageDetails
-        .map((pd, idx) => {
-          const subId = `${insightId}::page-${idx}`;
-          const subStatus = recStatusMap.get(subId)?.status || RECOMMENDATION_STATUS.GENERATED;
-          const subStatusData = recStatusMap.get(subId);
-          const isDone = DONE_RECOMMENDATION_STATUSES.has(subStatus);
-          const isDismissed = subStatus === RECOMMENDATION_STATUS.DISMISSED;
-          const isInProgress = subStatus === RECOMMENDATION_STATUS.ACTED;
-          const statusIcon = isDone ? '✅' : isDismissed ? '⏭' : isInProgress ? '🔧' : '⬜';
-          const doneClass = isDone ? ' page-rec-done' : isDismissed ? ' page-rec-dismissed' : '';
+      .map((pd, idx) => {
+        const subId = `${insightId}::page-${idx}`;
+        const subStatus = recStatusMap.get(subId)?.status || RECOMMENDATION_STATUS.GENERATED;
+        const subStatusData = recStatusMap.get(subId);
+        const isDone = DONE_RECOMMENDATION_STATUSES.has(subStatus);
+        const isDismissed = subStatus === RECOMMENDATION_STATUS.DISMISSED;
+        const isInProgress = subStatus === RECOMMENDATION_STATUS.ACTED;
+        const statusIcon = isDone ? '✅' : isDismissed ? '⏭' : isInProgress ? '🔧' : '⬜';
+        const doneClass = isDone ? ' page-rec-done' : isDismissed ? ' page-rec-dismissed' : '';
 
-          const pageLink = pd.url
-            ? `<a href="${escHtml(pd.url)}" target="_blank" rel="noopener" class="page-rec-url">${escHtml(pd.path || pd.url)}</a>`
-            : `<span class="page-rec-url">${escHtml(pd.path || 'Unknown page')}</span>`;
+        const pageLink = pd.url
+          ? `<a href="${escHtml(pd.url)}" target="_blank" rel="noopener" class="page-rec-url">${escHtml(pd.path || pd.url)}</a>`
+          : `<span class="page-rec-url">${escHtml(pd.path || 'Unknown page')}</span>`;
 
-          // Metrics badges
-          const metricsBadges = [
-            pd.position ? `<span class="metric-badge">Pos ${pd.position.toFixed(1)}</span>` : '',
-            pd.impressions
-              ? `<span class="metric-badge">${pd.impressions.toLocaleString()} imp</span>`
-              : '',
-            pd.clicks !== undefined
-              ? `<span class="metric-badge ${pd.clicks === 0 ? 'metric-badge-critical' : ''}">${pd.clicks} clicks</span>`
-              : '',
-          ]
-            .filter(Boolean)
-            .join('');
+        // Metrics badges
+        const metricsBadges = [
+          pd.position ? `<span class="metric-badge">Pos ${pd.position.toFixed(1)}</span>` : '',
+          pd.impressions
+            ? `<span class="metric-badge">${pd.impressions.toLocaleString()} imp</span>`
+            : '',
+          pd.clicks !== undefined
+            ? `<span class="metric-badge ${pd.clicks === 0 ? 'metric-badge-critical' : ''}">${pd.clicks} clicks</span>`
+            : '',
+        ]
+          .filter(Boolean)
+          .join('');
 
-          const kwCount = pd.keywords?.length || (pd.query ? 1 : 0);
-          const kwSummary =
-            kwCount > 0
-              ? `<span class="metric-badge">🔑 ${kwCount} keyword${kwCount !== 1 ? 's' : ''}</span>`
-              : '';
-          const impactBadge = pd.projectedClicks
-            ? `<span class="impact-estimate" style="margin-left:0">📈 +${pd.projectedClicks} clicks/mo</span>`
+        const kwCount = pd.keywords?.length || (pd.query ? 1 : 0);
+        const kwSummary =
+          kwCount > 0
+            ? `<span class="metric-badge">🔑 ${kwCount} keyword${kwCount !== 1 ? 's' : ''}</span>`
             : '';
+        const impactBadge = pd.projectedClicks
+          ? `<span class="impact-estimate" style="margin-left:0">📈 +${pd.projectedClicks} clicks/mo</span>`
+          : '';
 
-          // Keywords section
-          const keywordsHTML = renderKeywordsSection(pd);
+        // Keywords section
+        const keywordsHTML = renderKeywordsSection(pd);
 
-          // What to do steps
-          const whatToDoHTML = pd.whatToDo?.length
-            ? `
+        // What to do steps
+        const whatToDoHTML = pd.whatToDo?.length
+          ? `
           <div class="action-steps-box">
             <div class="action-steps-title">✅ What to do:</div>
             ${pd.whatToDo.map((step, i) => `<div class="action-step-item"><strong>${i + 1}.</strong> ${escHtml(step)}</div>`).join('')}
           </div>
         `
+          : '';
+
+        // Before/After comparisons
+        const titleCompare = renderBeforeAfterTitle(pd);
+        const descCompare = renderBeforeAfterDescription(pd);
+
+        // Problem diagnosis
+        const problemHTML =
+          pd.titleProblem || pd.problem
+            ? `<div class="action-reason">💡 ${escHtml(pd.titleProblem || pd.problem)}</div>`
             : '';
 
-          // Before/After comparisons
-          const titleCompare = renderBeforeAfterTitle(pd);
-          const descCompare = renderBeforeAfterDescription(pd);
+        // Effort badge
+        const effortHTML = pd.effort
+          ? `<span class="effort-badge effort-${pd.effort}">${pd.effort === 'low' ? '⚡' : pd.effort === 'medium' ? '🔧' : '🏗️'} ${escHtml(pd.effortTime || pd.effort)}</span>`
+          : '';
 
-          // Problem diagnosis
-          const problemHTML =
-            pd.titleProblem || pd.problem
-              ? `<div class="action-reason">💡 ${escHtml(pd.titleProblem || pd.problem)}</div>`
-              : '';
+        // Per-page lifecycle bar
+        const pageLifecycleHTML = renderPageLifecycleBar(subId, subStatus, subStatusData);
 
-          // Effort badge
-          const effortHTML = pd.effort
-            ? `<span class="effort-badge effort-${pd.effort}">${pd.effort === 'low' ? '⚡' : pd.effort === 'medium' ? '🔧' : '🏗️'} ${escHtml(pd.effortTime || pd.effort)}</span>`
-            : '';
-
-          // Per-page lifecycle bar
-          const pageLifecycleHTML = renderPageLifecycleBar(subId, subStatus, subStatusData);
-
-          // Progress notes
-          const subNotes = subStatusData?.progressNotes || [];
-          const notesHTML = subNotes.length
-            ? `
+        // Progress notes
+        const subNotes = subStatusData?.progressNotes || [];
+        const notesHTML = subNotes.length
+          ? `
           <div class="rec-progress-notes">
             <div style="font-size:0.75rem;font-weight:600;color:var(--text-light);margin-bottom:0.3rem">📝 Notes</div>
             ${subNotes
-              .map(
-                (note) => `
+            .map(
+              (note) => `
               <div class="rec-progress-note">
                 <span class="rec-note-time">${new Date(note.addedAt || note.timestamp).toLocaleDateString()}</span>
                 <span>${escHtml(note.text || note.note)}</span>
               </div>
             `
-              )
-              .join('')}
+            )
+            .join('')}
           </div>
         `
-            : '';
+          : '';
 
-          return `
+        return `
           <div class="page-rec-card${doneClass}" data-page-status="${subStatus}">
             <div class="page-rec-toggle" onclick="togglePageCard(this)">
               <div class="page-rec-toggle-left">
@@ -306,8 +303,8 @@ export function renderPageDetailCards(pageDetails, insightId, recStatusMap) {
             </div>
           </div>
         `;
-        })
-        .join('')}
+      })
+      .join('')}
     </div>
   `;
 }
@@ -320,16 +317,16 @@ function renderKeywordsSection(pd) {
       <div class="page-rec-keywords-list">
         <div class="keywords-list-title">🔑 ${pd.keywords.length} keywords ranking on this page:</div>
         ${pd.keywords
-          .map(
-            (k) => `
+        .map(
+          (k) => `
           <div class="keyword-row">
             <span class="keyword-tag">"${escHtml(k.query)}"</span>
             <span class="metric-badge">pos ${k.position != null ? k.position.toFixed(1) : '?'}</span>
             <span class="metric-badge">${k.impressions || 0} imp</span>
           </div>
         `
-          )
-          .join('')}
+        )
+        .join('')}
       </div>
     `;
   } else if (pd.query) {
@@ -346,33 +343,31 @@ function renderBeforeAfterTitle(pd) {
   }
   return `
     <div class="before-after">
-      ${
-        pd.currentTitle
-          ? `
+      ${pd.currentTitle
+      ? `
         <div class="before-box">
           <div class="ba-label">Current Title</div>
           <div class="ba-text">${escHtml(pd.currentTitle)}</div>
           <button class="copy-btn" onclick="copyText('${escHtml(pd.currentTitle).replace(/'/g, "\\'")}', this)">📋</button>
         </div>
       `
-          : `
+      : `
         <div class="before-box">
           <div class="ba-label">Current Title</div>
           <div class="ba-text" style="opacity:0.6;font-style:italic">Not yet scanned — click "🔍 Scan My Pages" above to see your actual title</div>
         </div>
       `
-      }
-      ${
-        pd.suggestedTitle
-          ? `
+    }
+      ${pd.suggestedTitle
+      ? `
         <div class="after-box">
           <div class="ba-label">${pd.currentTitle ? '✨ Suggested Title' : '✨ Suggested Title (template — scan pages for a tailored rewrite)'}</div>
           <div class="ba-text">${escHtml(pd.suggestedTitle)}</div>
           <button class="copy-btn" onclick="copyText('${escHtml(pd.suggestedTitle).replace(/'/g, "\\'")}', this)">📋 Copy</button>
         </div>
       `
-          : ''
-      }
+      : ''
+    }
     </div>
   `;
 }
@@ -383,32 +378,30 @@ function renderBeforeAfterDescription(pd) {
   }
   return `
     <div class="before-after" style="margin-top:0.5rem">
-      ${
-        pd.currentDescription
-          ? `
+      ${pd.currentDescription
+      ? `
         <div class="before-box">
           <div class="ba-label">Current Description</div>
           <div class="ba-text" style="font-size:0.85rem">${escHtml(pd.currentDescription.substring(0, 160))}</div>
         </div>
       `
-          : `
+      : `
         <div class="before-box">
           <div class="ba-label">Meta Description</div>
           <div class="ba-text" style="opacity:0.6;font-style:italic">${escHtml(pd.descProblem || 'Not set — scan pages to check')}</div>
         </div>
       `
-      }
-      ${
-        pd.suggestedDescription
-          ? `
+    }
+      ${pd.suggestedDescription
+      ? `
         <div class="after-box">
           <div class="ba-label">${pd.currentDescription ? '✨ Suggested Description' : '✨ Description Template'}</div>
           <div class="ba-text" style="font-size:0.85rem">${escHtml(pd.suggestedDescription.substring(0, 160))}</div>
           <button class="copy-btn" onclick="copyText('${escHtml(pd.suggestedDescription).replace(/'/g, "\\'")}', this)">📋 Copy</button>
         </div>
       `
-          : ''
-      }
+      : ''
+    }
     </div>
   `;
 }
@@ -489,8 +482,8 @@ export function renderAIRecommendations(recommendations, recStatusMap) {
             clicks: rec.currentMetrics?.clicks || 0,
             projectedClicks: rec.projectedImpact?.projectedValue
               ? Math.round(
-                  rec.projectedImpact.projectedValue * (rec.currentMetrics?.impressions || 0)
-                )
+                rec.projectedImpact.projectedValue * (rec.currentMetrics?.impressions || 0)
+              )
               : 0,
             problem: rec.description || '',
             effort: rec.complexity || 'medium',
@@ -528,83 +521,79 @@ export function renderAIRecommendations(recommendations, recStatusMap) {
         <div class="insight-why">${escHtml(rec.description || rec.rationale || rec.explanation || '')}</div>
         ${specificChangeHTML}
         ${pageCardsHTML}
-        ${
-          !pageCardsHTML && rec.implementation_steps?.length
-            ? `
+        ${!pageCardsHTML && rec.implementation_steps?.length
+          ? `
           <div class="insight-actions">
             ${rec.implementation_steps
-              .slice(0, 4)
-              .map((step) => `<div class="action-step">• ${escHtml(step)}</div>`)
-              .join('')}
+            .slice(0, 4)
+            .map((step) => `<div class="action-step">• ${escHtml(step)}</div>`)
+            .join('')}
           </div>
         `
-            : ''
+          : ''
         }
         ${evidenceHTML}
-        ${
-          rec.projectedImpact?.metric
-            ? `
+        ${rec.projectedImpact?.metric
+          ? `
           <div class="page-rec-footer" style="margin-top:.5rem">
             <span class="impact-estimate">📈 ${escHtml(rec.projectedImpact.metric)}: ${rec.projectedImpact.currentValue || 0} → ${rec.projectedImpact.projectedValue || '?'}</span>
             ${rec.complexity ? `<span class="effort-badge effort-${rec.complexity === 'low' ? 'low' : rec.complexity === 'high' ? 'high' : 'medium'}">${rec.complexity === 'low' ? '⚡' : rec.complexity === 'high' ? '🏗️' : '🔧'} ${escHtml(rec.timeToImplement || rec.complexity)}</span>` : ''}
           </div>
         `
-            : ''
+          : ''
         }
         <div class="rec-lifecycle-bar">
-          ${
-            effectiveStatus === RECOMMENDATION_STATUS.GENERATED ||
-            effectiveStatus === RECOMMENDATION_STATUS.VIEWED
-              ? `
+          ${effectiveStatus === RECOMMENDATION_STATUS.GENERATED ||
+          effectiveStatus === RECOMMENDATION_STATUS.VIEWED
+          ? `
             <button class="rec-btn rec-btn-start" onclick="recAction('start', '${rec.id}', this)">🚀 Start Working</button>
             <button class="rec-btn rec-btn-dismiss" onclick="recAction('dismiss', '${rec.id}', this)">⏭ Dismiss</button>
           `
-              : effectiveStatus === RECOMMENDATION_STATUS.ACTED
-                ? `
+          : effectiveStatus === RECOMMENDATION_STATUS.ACTED
+            ? `
             <button class="rec-btn rec-btn-progress" onclick="recAddNote('${rec.id}', this)">📝 Add Note</button>
             <button class="rec-btn" style="background:#ecfeff;color:#0f766e;border-color:#99f6e4" onclick="recAction('verify', '${rec.id}', this)">🧪 Verify & Close</button>
             <button class="rec-btn rec-btn-complete" onclick="recAction('complete', '${rec.id}', this)">✅ Mark Complete</button>
             <button class="rec-btn rec-btn-dismiss" onclick="recAction('dismiss', '${rec.id}', this)">⏭ Dismiss</button>
           `
-                : effectiveStatus === RECOMMENDATION_STATUS.COMPLETED
-                  ? `
+            : effectiveStatus === RECOMMENDATION_STATUS.COMPLETED
+              ? `
             <button class="rec-btn" style="background:#ecfeff;color:#0f766e;border-color:#99f6e4;cursor:pointer" onclick="recAction('verify', '${rec.id}', this)">🧪 Run Proof Check</button>
             <button class="rec-btn" style="background:#f0fdf4;color:#15803d;border-color:#bbf7d0;cursor:pointer" onclick="viewTimeline('${rec.id}', this)">📊 View Impact</button>
             <span style="font-size: 0.8rem; color: var(--text-light);">🎯 Impact measured at 7, 14, 28 days</span>
           `
-                  : effectiveStatus === RECOMMENDATION_STATUS.VERIFIED
-                    ? `
+              : effectiveStatus === RECOMMENDATION_STATUS.VERIFIED
+                ? `
             <button class="rec-btn" style="background:#f0fdf4;color:#15803d;border-color:#bbf7d0;cursor:pointer" onclick="viewTimeline('${rec.id}', this)">📊 View Proof</button>
             <span style="font-size: 0.8rem; color: var(--text-light);">✅ Closure proof validated</span>
           `
-                    : effectiveStatus === RECOMMENDATION_STATUS.DISMISSED
-                    ? `
+                : effectiveStatus === RECOMMENDATION_STATUS.DISMISSED
+                  ? `
             <span style="font-size: 0.8rem; color: var(--text-light);">Dismissed: ${escHtml(status?.reason || 'not specified')}</span>
           `
-                    : `
+                  : `
             <button class="rec-btn rec-btn-start" onclick="recAction('start', '${rec.id}', this)">🚀 Start Working</button>
             <button class="rec-btn rec-btn-dismiss" onclick="recAction('dismiss', '${rec.id}', this)">⏭ Dismiss</button>
           `
-          }
+        }
         </div>
-        ${
-          status?.progressNotes?.length
-            ? `
+        ${status?.progressNotes?.length
+          ? `
           <div class="rec-progress-notes">
             <div style="font-size: 0.75rem; font-weight: 600; color: var(--text-light); margin-bottom: 0.3rem;">📝 Progress Notes</div>
             ${status.progressNotes
-              .map(
-                (note) => `
+            .map(
+              (note) => `
               <div class="rec-progress-note">
                 <span class="rec-note-time">${new Date(note.timestamp).toLocaleDateString()}</span>
                 <span>${escHtml(note.note)}</span>
               </div>
             `
-              )
-              .join('')}
+            )
+            .join('')}
           </div>
         `
-            : ''
+          : ''
         }
       </div>
     `;

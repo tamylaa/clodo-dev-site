@@ -41,6 +41,7 @@ import { getImpactCheckinCode } from './modules/impact-checkin.mjs';
 import { getFreshnessPollCode } from './modules/freshness-poll.mjs';
 import { getGuidedTourCode } from './modules/guided-tour.mjs';
 import { getUpgradeNudgeCode } from './modules/upgrade-nudge.mjs';
+import { getGrowthCode } from './modules/growth.mjs';
 
 export function getCockpitJS() {
   return `
@@ -121,6 +122,9 @@ export function getCockpitJS() {
 
   // 19. UPGRADE NUDGE - Contextual tier-limit prompts & 402 handling
   ${getUpgradeNudgeCode()}
+
+  // 20. GROWTH TAB — 14-day generated plan, three paths
+  ${getGrowthCode()}
 
   // ═════════════════════════════════════════════════════════════
   // INITIALIZATION - Start progressive loading

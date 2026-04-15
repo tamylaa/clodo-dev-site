@@ -379,14 +379,14 @@ function buildLearningMemory(lifecycle, effectiveness, calibration) {
     overallSuccessRate:
       lifecycle.completed > 0
         ? round(
-            (Object.values(effectiveness).reduce((s, c) => s + c.successful, 0) /
-              Math.max(
-                1,
-                Object.values(effectiveness).reduce((s, c) => s + c.measured, 0)
-              )) *
-              100,
-            1
-          )
+          (Object.values(effectiveness).reduce((s, c) => s + c.successful, 0) /
+            Math.max(
+              1,
+              Object.values(effectiveness).reduce((s, c) => s + c.measured, 0)
+            )) *
+          100,
+          1
+        )
         : null,
     rankedCategories,
     priorityInsights,

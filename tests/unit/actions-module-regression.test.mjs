@@ -19,12 +19,21 @@ describe('actions module regression guards', () => {
 
     it('does not advance page index when page completion API fails', () => {
         const code = getActionsModule();
-        const doneFn = code.match(/window\.actionDonePage = function\(\) \{[\s\S]*?\n  \};/);
+        const doneFn = code.match(/window\.actionDonePage = function\(triggerBtn\) \{[\s\S]*?\n  \};/);
         expect(doneFn).toBeTruthy();
         expect(doneFn[0]).toContain('if (!ok) {');
         expect(doneFn[0]).toContain('showInlineRetryNotice(');
         expect(doneFn[0]).toContain('return;');
+        expect(doneFn[0]).toContain('}, triggerBtn);');
         expect(doneFn[0]).toMatch(/if \(!ok\) \{[\s\S]*return;[\s\S]*\}\n\n\s*clearInlineRetryNotice\(\);[\s\S]*currentPageIndex\+\+/);
+    });
+
+    it('wires the action nav buttons to pass the clicked button instance', async () => {
+        const { buildActionView } = await import('../../src/visualization/cockpit/components/action-view.mjs');
+        const html = buildActionView({});
+        expect(html).toContain('onclick="actionSkipPage(this)"');
+        expect(html).toContain('onclick="addProgressNote(this)"');
+        expect(html).toContain('onclick="actionDonePage(this)"');
     });
 
     it('does not run celebration path when final completion API fails', () => {

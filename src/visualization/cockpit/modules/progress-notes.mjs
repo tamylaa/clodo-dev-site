@@ -8,7 +8,7 @@ export function getProgressNotesCode() {
   // PROGRESS NOTES (mid-task)
   // ══════════════════════════════════════════════════════════════
 
-  window.addProgressNote = function() {
+  window.addProgressNote = function(triggerBtn) {
     if (!currentPriority) return showToast('No active task');
     openNoteModal('Add Progress Note', function(text) {
       if (!text) return;
@@ -20,7 +20,7 @@ export function getProgressNotesCode() {
       }, function(ok) {
         if (ok) showToast('Note saved');
         else showToast('Failed to save note');
-      });
+      }, triggerBtn);
     });
   };
 `;

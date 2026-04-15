@@ -573,7 +573,7 @@ export function getActionsModule() {
     saveProgress();
   };
 
-  window.actionDonePage = function() {
+  window.actionDonePage = function(triggerBtn) {
     var p = currentPriority;
     if (!p) return;
 
@@ -606,10 +606,10 @@ export function getActionsModule() {
         renderCurrentPage();
         window.showToast('Page marked done — ' + (pages.length - currentPageIndex) + ' remaining');
       }
-    });
+    }, triggerBtn);
   };
 
-  window.actionSkipPage = function() {
+  window.actionSkipPage = function(triggerBtn) {
     var p = currentPriority;
     if (!p) return;
     var pages = p.pageDetails || [];
@@ -617,7 +617,7 @@ export function getActionsModule() {
     var subId = encodeURIComponent(p.id + '::page-' + currentPageIndex);
     window.callAPI('POST', '/dashboard/actions/dismiss/' + subId, {
       reason: 'skipped_from_cockpit'
-    });
+    }, null, triggerBtn);
 
     currentPageIndex++;
     saveProgress();
